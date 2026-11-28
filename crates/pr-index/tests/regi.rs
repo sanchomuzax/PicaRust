@@ -1,0 +1,422 @@
+use std::fs::{self, OpenOptions};
+use std::io::{Seek, SeekFrom, Write};
+use std::ops::Deref;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Barrier};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use pr_index::{Hiba, Index};
+use pr_scan::{Foto, Mappa};
+
+static KOVETKEZO: AtomicU64 = AtomicU64::new(0);
+
+struct TesztMappa(PathBuf);
+
+impl TesztMappa {
+    fn uj(nev: &str) -> Result<Self, String> {
+        let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?;
+        let ido = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|hiba| hiba.to_string())?
+            .as_nanos();
+        let sorszam = KOVETKEZO.fetch_add(1, Ordering::Relaxed);
+        let ut = munkafa.join(".tmp").join(format!(
+            "pr-index-regi-{nev}-{}-{ido}-{sorszam}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
+        Ok(Self(ut))
+    }
+}
+
+impl Deref for TesztMappa {
+    type Target = Path;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for TesztMappa {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn mappa(ut: &Path, nev: &str, kepek: &[(&str, u64, u128)]) -> Mappa {
+    Mappa {
+        ut: ut.to_path_buf(),
+        nev: nev.to_string(),
+        fotok: kepek
+            .iter()
+            .map(|(nev, meret, mtime_ns)| Foto {
+                ut: ut.join(nev),
+                meret: *meret,
+                mtime_ns: *mtime_ns,
+            })
+            .collect(),
+    }
+}
+
+fn regi_ut(fajl: &Path) -> PathBuf {
+    let mut regi = fajl.as_os_str().to_os_string();
+    regi.push(".regi");
+    PathBuf::from(regi)
+}
+
+fn ut_suffixel(ut: &Path, kiegeszito: &str) -> PathBuf {
+    let mut nev = ut.as_os_str().to_os_string();
+    nev.push(kiegeszito);
+    PathBuf::from(nev)
+}
+
+#[test]
+fn ujabb_schemaverziot_nem_tesz_felre_es_megoriz() -> Result<(), String> {
+    let gy = TesztMappa::uj("ujabb-verzio")?;
+    let fajl = gy.join("index.sqlite");
+    drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .pragma_update(None, "user_version", 99_i64)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    let eredmeny = Index::megnyit(&fajl);
+
+    assert!(matches!(eredmeny, Err(Hiba::Megnyitas(_))));
+    assert!(fajl.is_file());
+    assert!(!regi_ut(&fajl).exists());
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    let verzio = kapcsolat
+        .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(verzio, 99);
+    Ok(())
+}
+
+#[test]
+fn kotelezo_extra_oszlopu_azonos_verzioju_schemat_felretesz() -> Result<(), String> {
+    let gy = TesztMappa::uj("extra-not-null")?;
+    let fajl = gy.join("index.sqlite");
+    drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .execute_batch("ALTER TABLE kepek ADD COLUMN kotelezo TEXT NOT NULL DEFAULT '';")
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+
+    assert!(regi_ut(&fajl).is_file());
+    assert!(index.mappak().map_err(|hiba| hiba.to_string())?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn negyedik_felretett_indexnel_csak_a_harom_legujabb_marad() -> Result<(), String> {
+    let gy = TesztMappa::uj("regi-megtartas")?;
+    let fajl = gy.join("index.sqlite");
+    fs::write(regi_ut(&fajl), b"elso").map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".1"), b"masodik").map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".2"), b"harmadik").map_err(|hiba| hiba.to_string())?;
+    fs::write(&fajl, b"negyedik").map_err(|hiba| hiba.to_string())?;
+
+    drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
+
+    assert!(!regi_ut(&fajl).exists());
+    assert_eq!(
+        fs::read(ut_suffixel(&regi_ut(&fajl), ".1")).map_err(|hiba| hiba.to_string())?,
+        b"masodik"
+    );
+    assert_eq!(
+        fs::read(ut_suffixel(&regi_ut(&fajl), ".2")).map_err(|hiba| hiba.to_string())?,
+        b"harmadik"
+    );
+    assert_eq!(
+        fs::read(ut_suffixel(&regi_ut(&fajl), ".3")).map_err(|hiba| hiba.to_string())?,
+        b"negyedik"
+    );
+    Ok(())
+}
+
+#[test]
+fn felretett_harmadik_valtozat_neve_regi_2() -> Result<(), String> {
+    let gy = TesztMappa::uj("regi-sorszam")?;
+    let fajl = gy.join("index.sqlite");
+    fs::write(regi_ut(&fajl), b"elso").map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".1"), b"masodik").map_err(|hiba| hiba.to_string())?;
+    fs::write(&fajl, b"harmadik").map_err(|hiba| hiba.to_string())?;
+
+    drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
+
+    assert_eq!(
+        fs::read(ut_suffixel(&regi_ut(&fajl), ".2")).map_err(|hiba| hiba.to_string())?,
+        b"harmadik"
+    );
+    Ok(())
+}
+
+#[test]
+fn parhuzamos_serult_schema_megnyitas_nem_teszi_felre_az_uj_indexet() -> Result<(), String> {
+    let gy = TesztMappa::uj("megnyitas-verseny")?;
+    let fajl = gy.join("index.sqlite");
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .execute_batch("CREATE TABLE regi_szerkezet (ertek TEXT); PRAGMA user_version = 0;")
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    let indulas = Arc::new(Barrier::new(8));
+    let fajl = Arc::new(fajl);
+    let munkasok = (0..8)
+        .map(|_| {
+            let indulas = Arc::clone(&indulas);
+            let fajl = Arc::clone(&fajl);
+            std::thread::spawn(move || -> Result<(), String> {
+                indulas.wait();
+                let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+                if !index.mappak().map_err(|hiba| hiba.to_string())?.is_empty() {
+                    return Err("az új index nem üres".to_string());
+                }
+                Ok(())
+            })
+        })
+        .collect::<Vec<_>>();
+
+    for munkas in munkasok {
+        munkas
+            .join()
+            .map_err(|_| "a megnyitó munkaszál összeomlott".to_string())??;
+    }
+
+    assert!(regi_ut(&fajl).is_file());
+    assert!(!ut_suffixel(&regi_ut(&fajl), ".1").exists());
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    assert!(index.mappak().map_err(|hiba| hiba.to_string())?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn parhuzamos_ujraepites_nem_teszi_felre_a_masik_uj_indexet() -> Result<(), String> {
+    let gy = TesztMappa::uj("ujraepites-verseny")?;
+    let fajl = gy.join("index.sqlite");
+    let album = gy.join("album");
+    let mut kezdeti = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    kezdeti
+        .frissit(&[mappa(&album, "album", &[("foto.jpg", 1, 2)])])
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kezdeti);
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    let gyokerlap = kapcsolat
+        .query_row(
+            "SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'kepek'",
+            [],
+            |sor| sor.get::<_, i64>(0),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    let lapmeret = kapcsolat
+        .query_row("PRAGMA page_size", [], |sor| sor.get::<_, i64>(0))
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+    let egyik = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    let masik = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    let mut adatbazis = OpenOptions::new()
+        .write(true)
+        .open(&fajl)
+        .map_err(|hiba| hiba.to_string())?;
+    let eltolodas = u64::try_from(gyokerlap - 1)
+        .map_err(|hiba| hiba.to_string())?
+        .checked_mul(u64::try_from(lapmeret).map_err(|hiba| hiba.to_string())?)
+        .ok_or_else(|| "a lapeltolás túl nagy".to_string())?;
+    adatbazis
+        .seek(SeekFrom::Start(eltolodas))
+        .map_err(|hiba| hiba.to_string())?;
+    adatbazis.write_all(&[0]).map_err(|hiba| hiba.to_string())?;
+    drop(adatbazis);
+    assert!(matches!(egyik.kepek(&album), Err(Hiba::Serult(_))));
+    assert!(matches!(masik.kepek(&album), Err(Hiba::Serult(_))));
+
+    let indulas = Arc::new(Barrier::new(2));
+    let egyik_szal = std::thread::spawn({
+        let indulas = Arc::clone(&indulas);
+        move || {
+            indulas.wait();
+            egyik.ujraepit().map_err(|hiba| hiba.to_string())
+        }
+    });
+    let masik_szal = std::thread::spawn({
+        let indulas = Arc::clone(&indulas);
+        move || {
+            indulas.wait();
+            masik.ujraepit().map_err(|hiba| hiba.to_string())
+        }
+    });
+    let egyik = egyik_szal
+        .join()
+        .map_err(|_| "az első újraépítő szál összeomlott".to_string())??;
+    let masik = masik_szal
+        .join()
+        .map_err(|_| "a második újraépítő szál összeomlott".to_string())??;
+
+    assert!(regi_ut(&fajl).is_file());
+    assert!(!ut_suffixel(&regi_ut(&fajl), ".1").exists());
+    assert!(egyik.mappak().map_err(|hiba| hiba.to_string())?.is_empty());
+    assert!(masik.mappak().map_err(|hiba| hiba.to_string())?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn meret_u64_max_veszteseg_nelkul_visszajon() -> Result<(), String> {
+    let gy = TesztMappa::uj("meret-max")?;
+    let fajl = gy.join("index.sqlite");
+    let album = gy.join("album");
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(&[mappa(&album, "album", &[("foto.jpg", u64::MAX, 1)])])
+        .map_err(|hiba| hiba.to_string())?;
+
+    let kepek = index.kepek(&album).map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(kepek[0].meret, u64::MAX);
+    Ok(())
+}
+
+#[test]
+fn azonos_utvonalnal_az_utolso_adat_ervenyes() -> Result<(), String> {
+    let gy = TesztMappa::uj("dupla-utvonal")?;
+    let fajl = gy.join("index.sqlite");
+    let elso_mappa = gy.join("elso");
+    let utolso_mappa = gy.join("utolso");
+    let kozos_foto = gy.join("kozos.jpg");
+    let bemenet = [
+        Mappa {
+            ut: elso_mappa.clone(),
+            nev: "elso".to_string(),
+            fotok: vec![Foto {
+                ut: kozos_foto.clone(),
+                meret: 3,
+                mtime_ns: 4,
+            }],
+        },
+        Mappa {
+            ut: utolso_mappa.clone(),
+            nev: "utolso".to_string(),
+            fotok: vec![Foto {
+                ut: kozos_foto.clone(),
+                meret: 5,
+                mtime_ns: 6,
+            }],
+        },
+    ];
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+
+    let eredmeny = index.frissit(&bemenet).map_err(|hiba| hiba.to_string())?;
+    let kepek = index
+        .kepek(&utolso_mappa)
+        .map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(eredmeny.kepek, 1);
+    assert!(index
+        .kepek(&elso_mappa)
+        .map_err(|hiba| hiba.to_string())?
+        .is_empty());
+    assert_eq!(kepek.len(), 1);
+    assert_eq!(kepek[0].ut, kozos_foto);
+    assert_eq!((kepek[0].meret, kepek[0].mtime_ns), (5, 6));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn nem_utf8_utvonalat_veszteseg_nelkul_tarol() -> Result<(), String> {
+    use std::os::unix::ffi::OsStringExt;
+
+    let gy = TesztMappa::uj("nem-utf8-utvonal")?;
+    let fajl = gy.join("index.sqlite");
+    let album = gy.join(std::ffi::OsString::from_vec(vec![b'a', 0xff]));
+    let foto = album.join(std::ffi::OsString::from_vec(vec![
+        b'f', 0xfe, b'.', b'j', b'p', b'g',
+    ]));
+    let bemenet = [Mappa {
+        ut: album.clone(),
+        nev: "album".to_string(),
+        fotok: vec![Foto {
+            ut: foto.clone(),
+            meret: 1,
+            mtime_ns: 2,
+        }],
+    }];
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    index.frissit(&bemenet).map_err(|hiba| hiba.to_string())?;
+
+    let kepek = index.kepek(&album).map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(kepek.len(), 1);
+    assert_eq!(kepek[0].ut, foto);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn parositatlan_helyettesitot_utvonalat_veszteseg_nelkul_tarol() -> Result<(), String> {
+    use std::os::windows::ffi::OsStringExt;
+
+    let gy = TesztMappa::uj("parositatlan-helyettesito")?;
+    let fajl = gy.join("index.sqlite");
+    let album = gy.join("album");
+    let foto = album.join(std::ffi::OsString::from_wide(&[
+        0xd800,
+        b'.' as u16,
+        b'j' as u16,
+    ]));
+    let bemenet = [Mappa {
+        ut: album.clone(),
+        nev: "album".to_string(),
+        fotok: vec![Foto {
+            ut: foto.clone(),
+            meret: 1,
+            mtime_ns: 2,
+        }],
+    }];
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    index.frissit(&bemenet).map_err(|hiba| hiba.to_string())?;
+
+    let kepek = index.kepek(&album).map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(kepek.len(), 1);
+    assert_eq!(kepek[0].ut, foto);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn paratlan_hosszu_tarolt_utvonal_schema_hibat_ad() -> Result<(), String> {
+    let gy = TesztMappa::uj("paratlan-utvonal")?;
+    let fajl = gy.join("index.sqlite");
+    let album = gy.join("album");
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(&[mappa(&album, "album", &[("foto.jpg", 1, 2)])])
+        .map_err(|hiba| hiba.to_string())?;
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    use std::os::windows::ffi::OsStrExt;
+    let mappa_bajtok = album
+        .as_os_str()
+        .encode_wide()
+        .flat_map(u16::to_le_bytes)
+        .collect::<Vec<_>>();
+    kapcsolat
+        .execute(
+            "INSERT INTO kepek (ut, mappa, nev_keres, meret, mtime_ns) VALUES (?1, ?2, 'rossz', '1', '2')",
+            rusqlite::params![vec![0x61_u8], mappa_bajtok],
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    assert!(matches!(index.kepek(&album), Err(Hiba::Schema(_))));
+    Ok(())
+}

@@ -9,13 +9,18 @@
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::fmt;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use pr_scan::Mappa;
 use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 
-const SHEMA_VERZIO: i64 = 1;
+mod felretetes;
+mod schema;
+
+use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
+use schema::{schema_allapot, schema_letrehoz, sqlite_szerint_serult, SchemaAllapot, SHEMA_VERZIO};
 
 /// Egy indexelt mappa összefoglaló sora.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +51,7 @@ pub struct Osszesites {
 
 /// Az index megnyitásának és lekérdezésének hibái.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Hiba {
     Megnyitas(String),
     Schema(String),
@@ -72,6 +78,7 @@ impl Error for Hiba {}
 pub struct Index {
     kapcsolat: Connection,
     fajl: PathBuf,
+    application_id: i64,
 }
 
 #[derive(Clone)]
@@ -82,67 +89,41 @@ struct KepAdat {
     mtime_ns: u128,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SchemaAllapot {
-    Ures,
-    Ervenyes,
-    Ismeretlen,
-    AdatbazisSerult,
-}
-
 impl Index {
-    /// Megnyitja vagy létrehozza az adatbázist. Sérült vagy ismeretlen sémájú fájlt félretesz.
+    /// Megnyitja vagy létrehozza az adatbázist. Sérült vagy korábbi ismeretlen sémájú fájlt
+    /// félretesz. A későbbi sémaverziót nem módosítja.
     pub fn megnyit(fajl: &Path) -> Result<Self, Hiba> {
         if let Some(szulo) = fajl.parent().filter(|ut| !ut.as_os_str().is_empty()) {
             std::fs::create_dir_all(szulo).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
         }
 
-        let mut kapcsolat = match Connection::open(fajl) {
-            Ok(kapcsolat) => kapcsolat,
-            Err(hiba) if sqlite_szerint_serult(&hiba) => {
-                regi_felretesz(fajl)?;
-                Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?
+        let (kapcsolat, allapot) = kapcsolat_ellenorzes(fajl)?;
+        let kapcsolat = match allapot {
+            SchemaAllapot::Ervenyes => {
+                felretett_regiek_torol_szukseg_eseten(fajl)?;
+                kapcsolat.ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string()))?
             }
-            Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
+            SchemaAllapot::Jovobeli(verzio) => return Err(ujabb_schema_hiba(verzio)),
+            SchemaAllapot::Ures | SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult => {
+                drop(kapcsolat);
+                helyreallit(fajl, None)?
+            }
         };
-        kapcsolat
-            .busy_timeout(Duration::from_secs(3))
-            .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-        let allapot = schema_allapot_es_letrehoz(&mut kapcsolat)?;
-        if matches!(
-            allapot,
-            SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult
-        ) {
-            drop(kapcsolat);
-            regi_felretesz(fajl)?;
-            kapcsolat = Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-            kapcsolat
-                .busy_timeout(Duration::from_secs(3))
-                .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-            if schema_allapot_es_letrehoz(&mut kapcsolat)? != SchemaAllapot::Ervenyes {
-                return Err(Hiba::Megnyitas(
-                    "az új index sémája nem hozható létre".to_string(),
-                ));
-            }
-        }
-        kapcsolat
-            .pragma_update(None, "foreign_keys", "ON")
-            .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-        Ok(Self {
-            kapcsolat,
-            fajl: fajl.to_path_buf(),
-        })
+        index_letrehozasa(kapcsolat, fajl)
     }
 
-    /// Félreteszi ezt az indexet, és üres indexet nyit újraépítéshez a képtárból.
+    /// Félreteszi ezt az indexet, és üres indexet nyit újraépítéshez a képtárból. Ha másik
+    /// példány már helyreállította, azt az új indexet nyitja meg.
     pub fn ujraepit(self) -> Result<Self, Hiba> {
         let fajl = self.fajl.clone();
+        let application_id = self.application_id;
         drop(self);
-        regi_felretesz(&fajl)?;
-        Self::megnyit(&fajl)
+        let kapcsolat = helyreallit(&fajl, Some(application_id))?;
+        index_letrehozasa(kapcsolat, &fajl)
     }
 
-    /// A kapott bejárást egy tranzakcióban az index teljes tartalmává teszi.
+    /// A kapott bejárást egy tranzakcióban az index teljes tartalmává teszi. Azonos képútvonal
+    /// többszöri előfordulásakor az utolsó érvényes bejegyzés marad az indexben.
     pub fn frissit(&mut self, mappak: &[Mappa]) -> Result<Osszesites, Hiba> {
         let mut cel_mappak = BTreeMap::<Vec<u8>, String>::new();
         let mut cel_kepek = BTreeMap::<Vec<u8>, KepAdat>::new();
@@ -267,95 +248,6 @@ impl Index {
     }
 }
 
-fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, rusqlite::Error> {
-    let verzio = kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))?;
-    if verzio == 0 {
-        let tablakszam = kapcsolat.query_row(
-            "SELECT COUNT(*) FROM sqlite_master \
-             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-            [],
-            |sor| sor.get::<_, i64>(0),
-        )?;
-        return Ok(if tablakszam == 0 {
-            SchemaAllapot::Ures
-        } else {
-            SchemaAllapot::Ismeretlen
-        });
-    }
-    if verzio != SHEMA_VERZIO {
-        return Ok(SchemaAllapot::Ismeretlen);
-    }
-    let mappa_oszlopok = tabla_oszlopok(kapcsolat, "mappak")?;
-    let kep_oszlopok = tabla_oszlopok(kapcsolat, "kepek")?;
-    if !["ut", "nev"]
-        .iter()
-        .all(|nev| mappa_oszlopok.iter().any(|oszlop| oszlop == nev))
-        || !["ut", "mappa", "nev_keres", "meret", "mtime_ns"]
-            .iter()
-            .all(|nev| kep_oszlopok.iter().any(|oszlop| oszlop == nev))
-    {
-        return Ok(SchemaAllapot::Ismeretlen);
-    }
-    Ok(SchemaAllapot::Ervenyes)
-}
-
-fn tabla_oszlopok(kapcsolat: &Connection, tabla: &str) -> Result<Vec<String>, rusqlite::Error> {
-    let lekerdezes = match tabla {
-        "mappak" => "PRAGMA table_info(mappak)",
-        "kepek" => "PRAGMA table_info(kepek)",
-        _ => return Ok(Vec::new()),
-    };
-    let mut statement = kapcsolat.prepare(lekerdezes)?;
-    let sorok = statement.query_map([], |sor| sor.get::<_, String>(1))?;
-    sorok.collect()
-}
-
-fn schema_allapot_es_letrehoz(kapcsolat: &mut Connection) -> Result<SchemaAllapot, Hiba> {
-    let tx = match kapcsolat.transaction_with_behavior(TransactionBehavior::Immediate) {
-        Ok(tx) => tx,
-        Err(hiba) if sqlite_szerint_serult(&hiba) => {
-            return Ok(SchemaAllapot::AdatbazisSerult);
-        }
-        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
-    };
-    let allapot = match schema_allapot(&tx) {
-        Ok(allapot) => allapot,
-        Err(hiba) if sqlite_szerint_serult(&hiba) => {
-            return Ok(SchemaAllapot::AdatbazisSerult);
-        }
-        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
-    };
-    if allapot == SchemaAllapot::Ures {
-        if let Err(hiba) = schema_letrehoz(&tx) {
-            if sqlite_szerint_serult(&hiba) {
-                return Ok(SchemaAllapot::AdatbazisSerult);
-            }
-            return Err(Hiba::Megnyitas(hiba.to_string()));
-        }
-    }
-    if matches!(allapot, SchemaAllapot::Ures | SchemaAllapot::Ervenyes) {
-        match tx.commit() {
-            Ok(()) => return Ok(SchemaAllapot::Ervenyes),
-            Err(hiba) if sqlite_szerint_serult(&hiba) => {
-                return Ok(SchemaAllapot::AdatbazisSerult);
-            }
-            Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
-        }
-    }
-    Ok(allapot)
-}
-
-fn sqlite_szerint_serult(hiba: &rusqlite::Error) -> bool {
-    matches!(
-        hiba,
-        rusqlite::Error::SqliteFailure(sqlite, _)
-            if matches!(
-                sqlite.code,
-                rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase
-            )
-    )
-}
-
 fn lekerdezesi_hiba(hiba: rusqlite::Error) -> Hiba {
     let reszlet = hiba.to_string();
     if sqlite_szerint_serult(&hiba) {
@@ -365,69 +257,126 @@ fn lekerdezesi_hiba(hiba: rusqlite::Error) -> Hiba {
     }
 }
 
-fn schema_letrehoz(tx: &Transaction<'_>) -> Result<(), rusqlite::Error> {
-    tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS mappak (
-            ut BLOB PRIMARY KEY NOT NULL,
-            nev TEXT NOT NULL
-         );
-         CREATE TABLE IF NOT EXISTS kepek (
-            ut BLOB PRIMARY KEY NOT NULL,
-            mappa BLOB NOT NULL REFERENCES mappak(ut) ON DELETE CASCADE,
-            nev_keres TEXT NOT NULL,
-            meret TEXT NOT NULL,
-            mtime_ns TEXT NOT NULL
-         );
-         CREATE INDEX IF NOT EXISTS kepek_mappa ON kepek(mappa);
-         PRAGMA user_version = 1;",
-    )
+fn kapcsolat_ellenorzes(fajl: &Path) -> Result<(Option<Connection>, SchemaAllapot), Hiba> {
+    if !sqlite_fejlece_ervenyes(fajl)? {
+        return Ok((None, SchemaAllapot::AdatbazisSerult));
+    }
+    let kapcsolat = match Connection::open(fajl) {
+        Ok(kapcsolat) => kapcsolat,
+        Err(hiba) if sqlite_szerint_serult(&hiba) => {
+            return Ok((None, SchemaAllapot::AdatbazisSerult));
+        }
+        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
+    };
+    kapcsolat
+        .busy_timeout(Duration::from_secs(3))
+        .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+    let allapot = match schema_allapot(&kapcsolat) {
+        Ok(allapot) => allapot,
+        Err(hiba) if sqlite_szerint_serult(&hiba) => SchemaAllapot::AdatbazisSerult,
+        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
+    };
+    Ok((Some(kapcsolat), allapot))
 }
 
-fn regi_felretesz(fajl: &Path) -> Result<(), Hiba> {
-    let mut alap = fajl.as_os_str().to_os_string();
-    alap.push(".regi");
-    let mut cel = PathBuf::from(&alap);
-    let mut sorszam = 1_u64;
-    while csalad_letezik(&cel) {
-        let mut nev = alap.clone();
-        nev.push(format!(".{sorszam}"));
-        cel = PathBuf::from(nev);
-        sorszam = sorszam
-            .checked_add(1)
-            .ok_or_else(|| Hiba::Megnyitas("elfogytak a félretett fájlnevek".to_string()))?;
+fn sqlite_fejlece_ervenyes(fajl: &Path) -> Result<bool, Hiba> {
+    let meta = match std::fs::metadata(fajl) {
+        Ok(meta) => meta,
+        Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
+    };
+    if meta.len() == 0 {
+        return Ok(true);
     }
-    let mut parok = Vec::new();
-    for kiegeszito in ["-journal", "-wal", "-shm"] {
-        parok.push((ut_suffixel(fajl, kiegeszito), ut_suffixel(&cel, kiegeszito)));
+    let mut fajl = std::fs::File::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+    let mut fejlec = [0_u8; 16];
+    match fajl.read_exact(&mut fejlec) {
+        Ok(()) => Ok(&fejlec == b"SQLite format 3\0"),
+        Err(hiba) if hiba.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(hiba) => Err(Hiba::Megnyitas(hiba.to_string())),
     }
-    parok.push((fajl.to_path_buf(), cel));
-    let mut atmozgatott = Vec::new();
-    for (eredeti, regi) in parok {
-        if !eredeti.exists() {
-            continue;
+}
+
+fn helyreallit(fajl: &Path, ujraepites_azonosito: Option<i64>) -> Result<Connection, Hiba> {
+    felretetes::zaras_alatt(fajl, || {
+        let (kapcsolat, allapot) = kapcsolat_ellenorzes(fajl)?;
+        if let SchemaAllapot::Jovobeli(verzio) = allapot {
+            return Err(ujabb_schema_hiba(verzio));
         }
-        if let Err(hiba) = std::fs::rename(&eredeti, &regi) {
-            for (forras, cel) in atmozgatott.iter().rev() {
-                let _ = std::fs::rename(cel, forras);
+        match allapot {
+            SchemaAllapot::Ervenyes if ujraepites_azonosito.is_some() => {
+                let kapcsolat = kapcsolat
+                    .ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string()))?;
+                let application_id = alkalmazas_azonosito(&kapcsolat)?;
+                if ujraepites_azonosito == Some(application_id) {
+                    drop(kapcsolat);
+                    regi_felretesz(fajl)?;
+                    uj_indexet_letrehoz(fajl)
+                } else {
+                    Ok(kapcsolat)
+                }
             }
-            return Err(Hiba::Megnyitas(hiba.to_string()));
+            SchemaAllapot::Ervenyes => {
+                kapcsolat.ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string()))
+            }
+            SchemaAllapot::Jovobeli(verzio) => Err(ujabb_schema_hiba(verzio)),
+            SchemaAllapot::Ures => {
+                drop(kapcsolat);
+                if ujraepites_azonosito.is_some() {
+                    regi_felretesz(fajl)?;
+                    uj_indexet_letrehoz(fajl)
+                } else {
+                    let mut kapcsolat =
+                        Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+                    kapcsolat
+                        .busy_timeout(Duration::from_secs(3))
+                        .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+                    schema_letrehoz(&mut kapcsolat)?;
+                    felretett_regiek_torol(fajl)?;
+                    Ok(kapcsolat)
+                }
+            }
+            SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult => {
+                drop(kapcsolat);
+                regi_felretesz(fajl)?;
+                uj_indexet_letrehoz(fajl)
+            }
         }
-        atmozgatott.push((eredeti, regi));
-    }
-    Ok(())
+    })
 }
 
-fn csalad_letezik(fajl: &Path) -> bool {
-    fajl.exists()
-        || ["-journal", "-wal", "-shm"]
-            .iter()
-            .any(|kiegeszito| ut_suffixel(fajl, kiegeszito).exists())
+fn uj_indexet_letrehoz(fajl: &Path) -> Result<Connection, Hiba> {
+    let mut kapcsolat = Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+    kapcsolat
+        .busy_timeout(Duration::from_secs(3))
+        .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+    schema_letrehoz(&mut kapcsolat)?;
+    felretett_regiek_torol(fajl)?;
+    Ok(kapcsolat)
 }
 
-fn ut_suffixel(ut: &Path, kiegeszito: &str) -> PathBuf {
-    let mut nev = ut.as_os_str().to_os_string();
-    nev.push(kiegeszito);
-    PathBuf::from(nev)
+fn index_letrehozasa(kapcsolat: Connection, fajl: &Path) -> Result<Index, Hiba> {
+    kapcsolat
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+    let application_id = alkalmazas_azonosito(&kapcsolat)?;
+    Ok(Index {
+        kapcsolat,
+        fajl: fajl.to_path_buf(),
+        application_id,
+    })
+}
+
+fn alkalmazas_azonosito(kapcsolat: &Connection) -> Result<i64, Hiba> {
+    kapcsolat
+        .query_row("PRAGMA application_id", [], |sor| sor.get::<_, i64>(0))
+        .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))
+}
+
+fn ujabb_schema_hiba(verzio: i64) -> Hiba {
+    Hiba::Megnyitas(format!(
+        "az index {verzio} sémaverziója újabb a támogatott {SHEMA_VERZIO} verziónál"
+    ))
 }
 
 fn regi_kepek(tx: &Transaction<'_>) -> Result<HashMap<Vec<u8>, RegiKep>, Hiba> {

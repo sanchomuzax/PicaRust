@@ -15,6 +15,8 @@ A munkaterület csomagjai és a köztük engedett függések. A lista gépi pár
 | `pr-render` | effektlánc alkalmazása képre | nem nyúl a lemezhez: képet kap, képet ad; nem függ más belső csomagtól |
 | `pr-app` | a Slint-felület és a vezérlők | a felület szála nem végez lemezműveletet, képdekódolást, adatbázis-lekérdezést |
 
+A `pr-index` frissítésénél ugyanazon képútvonal többszöri előfordulásakor az utolsó érvényes bejegyzés adatai maradnak az indexben.
+
 ## A bejárások különbsége (`pr-scan`)
 
 A `kulonbseg` azonos képútvonal többszöri előfordulásakor az adott bejárás
