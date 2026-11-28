@@ -1,11 +1,20 @@
 //! Memóriában futó képeffekt-lánc. A csomag nem olvas és nem ír fájlt.
 //!
 //! Az `src/effektek/` mappába kizárólag effektet megvalósító `.rs` fájl kerüljön.
-//! Minden fájl tegye közzé a kisbetűs `NEV` belső nevet, a pontos `LANC_NEV`
-//! láncnevet és az `alkalmaz` függvényt. A fájlonkénti `PARAMETER_COUNT` a
-//! láncolvasó a paraméterek számának ellenőrzéséhez használja. A `build.rs` a fájlnevekből hozza létre
-//! a modulokat és az effektjegyzéket.
+//! Minden effektfájlnak tartalmaznia kell a kisbetűs `NEV` belső nevet, a
+//! `KANONIKUS_EFFEKTEK` vagy `OROKOLT_ALIASOK` egyikében szereplő pontos
+//! `LANC_NEV` láncnevet, és ezt a függvényt:
+//! `pub fn alkalmaz(kep: &image::RgbImage, parameterek: &[String]) -> Result<image::RgbImage, crate::Hiba>`.
+//! A `NEV` értéke pontosan `LANC_NEV.to_ascii_lowercase()`. Paraméterszámot
+//! effektfájl nem ad meg: a láncolvasó a PicasaPy-ból átvett, közös
+//! `kanonikus_adatok.rs` táblát használja, és csak a táblában szereplő neveknél
+//! ellenőriz paraméterszámot. A `build.rs` a fájlnevekből hozza létre a
+//! modulokat és a feldolgozó-jegyzéket.
+//!
+//! Effektelvárás képpontértéke kizárólag a PicasaPy futtatott kimenetéből vagy
+//! rögzített elvárásokból származhat; levezetésből nem szabad elvárt értéket írni.
 
+mod kanonikus_adatok;
 pub mod lanc;
 
 use std::fmt::{Display, Formatter};
@@ -36,26 +45,31 @@ pub(crate) type EffektAlkalmazo = fn(&image::RgbImage, &[String]) -> Result<imag
 include!(concat!(env!("OUT_DIR"), "/effektek.rs"));
 
 pub fn ismert_effektek() -> Vec<&'static str> {
-    let mut nevek: Vec<_> = effektek::JEGYZEK
-        .iter()
-        .map(|(nev, _, _, _)| *nev)
-        .collect();
+    let mut nevek: Vec<_> = effektek::JEGYZEK.iter().map(|(nev, _, _)| *nev).collect();
     nevek.sort_unstable();
     nevek
 }
 
-pub(crate) fn effekt_nev_es_parameterek(lanc_nev: &str) -> Option<(&'static str, usize)> {
-    effektek::JEGYZEK
+pub(crate) fn effekt_nev_es_parameterek(lanc_nev: &str) -> Option<(String, Option<usize>)> {
+    // Az örökölt alias a PicasaPy olvasóágában nem kap paraméterszám-korlátot.
+    if kanonikus_adatok::OROKOLT_ALIASOK.contains(&lanc_nev) {
+        return Some((lanc_nev.to_owned(), None));
+    }
+    if !kanonikus_adatok::KANONIKUS_EFFEKTEK.contains(&lanc_nev) {
+        return None;
+    }
+    let parameterek = kanonikus_adatok::PARAMETER_SZAMOK
         .iter()
-        .find(|(_, kanonikus, _, _)| *kanonikus == lanc_nev)
-        .map(|(nev, _, parameterek, _)| (*nev, *parameterek))
+        .find(|(nev, _)| *nev == lanc_nev)
+        .map(|(_, darab)| *darab);
+    Some((lanc_nev.to_ascii_lowercase(), parameterek))
 }
 
 fn alkalmaz_lepest(kep: &image::RgbImage, lepes: &lanc::Lepes) -> Result<image::RgbImage, Hiba> {
     let alkalmaz = effektek::JEGYZEK
         .iter()
-        .find(|(nev, _, _, _)| *nev == lepes.nev)
-        .map(|(_, _, _, alkalmaz)| *alkalmaz)
+        .find(|(nev, _, _)| *nev == lepes.nev)
+        .map(|(_, _, alkalmaz)| *alkalmaz)
         .ok_or_else(|| Hiba::IsmeretlenEffekt(lepes.nev.clone()))?;
     alkalmaz(kep, &lepes.parameterek)
 }
@@ -92,6 +106,8 @@ pub fn alkalmaz_szigoruan(lanc: &str, kep: &image::RgbImage) -> Result<image::Rg
 #[cfg(test)]
 mod tesztek {
     use super::{alkalmaz, alkalmaz_szigoruan, effektek, Hiba};
+    use crate::kanonikus_adatok::{KANONIKUS_EFFEKTEK, OROKOLT_ALIASOK};
+    use crate::lanc;
     use std::collections::HashSet;
 
     fn tesztkep() -> image::RgbImage {
@@ -103,13 +119,20 @@ mod tesztek {
         let mut nevek = HashSet::new();
         let mut lanc_nevek = HashSet::new();
 
-        for (nev, lanc_nev, _, _) in effektek::JEGYZEK {
+        assert!(!effektek::JEGYZEK.is_empty(), "Üres az effektjegyzék");
+        for (nev, lanc_nev, _) in effektek::JEGYZEK {
             assert!(!nev.is_empty(), "Üres NEV szerepel az effektjegyzékben");
+            assert!(nev.chars().all(|karakter| !";=,".contains(karakter)));
+            assert!(lanc_nev.chars().all(|karakter| !";=,".contains(karakter)));
             assert_eq!(*nev, nev.to_ascii_lowercase(), "A NEV nem kisbetűs: {nev}");
             assert!(nevek.insert(*nev), "Ismétlődő NEV: {nev}");
             assert!(
                 lanc_nevek.insert(*lanc_nev),
                 "Ismétlődő LANC_NEV: {lanc_nev}"
+            );
+            assert!(
+                KANONIKUS_EFFEKTEK.contains(lanc_nev) || OROKOLT_ALIASOK.contains(lanc_nev),
+                "A LANC_NEV sem kanonikus, sem örökölt alias: {lanc_nev}"
             );
             assert_eq!(
                 *nev,
@@ -132,9 +155,102 @@ mod tesztek {
     #[test]
     fn nagy_veges_boost_parameternel_visszateres_utan_is_ervenyes_a_kimenet() {
         let kep = tesztkep();
-        let kapott = alkalmaz("Boost=1,1e300;", &kep);
 
-        assert_eq!(kapott, alkalmaz("Boost=1,100;", &kep));
+        assert!(matches!(
+            alkalmaz("Boost=1,1e300;", &kep),
+            Ok(ref kimenet) if kimenet.dimensions() == kep.dimensions()
+        ));
+        assert!(matches!(
+            alkalmaz_szigoruan("Boost=1,1e300;", &kep),
+            Ok(ref kimenet) if kimenet.dimensions() == kep.dimensions()
+        ));
+    }
+
+    #[test]
+    fn negativ_boost_is_lefut_a_lancban() {
+        let kep = tesztkep();
+
+        assert_eq!(
+            alkalmaz("Boost=1,-50;", &kep),
+            Ok(image::RgbImage::from_pixel(
+                1,
+                1,
+                image::Rgb([91, 119, 150])
+            ))
+        );
+    }
+
+    #[test]
+    fn szazotvenes_boost_a_picasapy_kimenetet_adja() {
+        let kep = image::RgbImage::from_pixel(1, 1, image::Rgb([81, 139, 204]));
+
+        assert_eq!(
+            alkalmaz("Boost=1,150;", &kep),
+            Ok(image::RgbImage::from_pixel(1, 1, image::Rgb([0, 255, 255])))
+        );
+    }
+
+    // Ha a sepia effekt elkészül, mindkét próbában másik, még meg nem írt
+    // kanonikus nevet kell használni.
+    #[test]
+    fn kanonikus_feldolgozo_nelkuli_lepes_kimarad_es_a_lanc_folytatodik() {
+        let kep = tesztkep();
+
+        assert_eq!(
+            alkalmaz("sepia=1;Invert=1;", &kep),
+            alkalmaz("Invert=1;", &kep)
+        );
+    }
+
+    #[test]
+    fn szigoru_alkalmazas_hibat_ad_kanonikus_feldolgozo_nelkuli_lepesre() {
+        let kep = tesztkep();
+
+        assert_eq!(
+            alkalmaz_szigoruan("sepia=1;Invert=1;", &kep),
+            Err(Hiba::IsmeretlenEffekt("sepia".to_owned()))
+        );
+    }
+
+    #[test]
+    fn moviestart_parameterekkel_is_tovabbengedi_a_lancot() {
+        let kep = tesztkep();
+
+        assert_eq!(
+            alkalmaz("moviestart=1,5;Invert=1;", &kep),
+            alkalmaz("Invert=1;", &kep)
+        );
+    }
+
+    #[test]
+    fn regi_desat_alias_tovabbengedi_a_lancot() {
+        let kep = tesztkep();
+
+        assert_eq!(
+            alkalmaz("desat=1;Invert=1;", &kep),
+            alkalmaz("Invert=1;", &kep)
+        );
+        assert_eq!(lanc::ertelmez("desat=1,1,2,3;Invert=1;").lepesek.len(), 2);
+        let tobb_param = lanc::ertelmez("desat=1,1,2,3,4;Invert=1;");
+        assert_eq!(tobb_param.lepesek.len(), 2);
+        assert_eq!(tobb_param.elvagva, None);
+        assert!(lanc::ertelmez("Desat=1;Invert=1;").elvagva.is_some());
+    }
+
+    #[test]
+    fn movieend_parameterekkel_is_tovabbengedi_a_lancot() {
+        let eredmeny = lanc::ertelmez("movieend=1,2,3,4,5;Invert=1;");
+
+        assert_eq!(eredmeny.lepesek.len(), 2);
+        assert_eq!(eredmeny.elvagva, None);
+    }
+
+    #[test]
+    fn invert_tobb_parametere_picasapy_olvasoja_szerint_elvagja_a_lancot() {
+        let eredmeny = lanc::ertelmez("Invert=1,5;Boost=1,50;");
+
+        assert!(eredmeny.lepesek.is_empty());
+        assert!(eredmeny.elvagva.is_some());
     }
 
     #[test]

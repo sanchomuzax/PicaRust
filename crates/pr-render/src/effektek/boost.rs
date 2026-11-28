@@ -1,6 +1,5 @@
 pub const NEV: &str = "boost";
 pub const LANC_NEV: &str = "Boost";
-pub const PARAMETER_COUNT: usize = 1;
 
 const KONTRASZT_TABLA: [f64; 101] = [
     0.00, 0.01, 0.02, 0.04, 0.05, 0.06, 0.07, 0.08, 0.10, 0.11, 0.12, 0.14, 0.15, 0.16,
@@ -40,7 +39,7 @@ fn hatas(parameterek: &[String]) -> Result<f64, crate::Hiba> {
         return Ok(50.0);
     };
     match nyers.trim().parse::<f64>() {
-        Ok(ertek) if ertek.is_finite() => Ok(ertek.clamp(0.0, 100.0)),
+        Ok(ertek) if ertek.is_finite() => Ok(ertek),
         Ok(_) => Ok(50.0),
         Err(_) => Err(hibas_parameter(nyers.clone())),
     }
@@ -148,13 +147,17 @@ fn alkalmaz_matrixot(kep: &image::RgbImage, matrix: &[[f32; 4]; 4]) -> image::Rg
     let mut eredmeny = kep.clone();
     let mut coeff = [[0_i64; 3]; 3];
     let mut bias = [0_i64; 3];
+    // A Rust `as i64` kaszt telít, a NaN értéke 0; az elvárt szélső képpontok
+    // az ARM gépen futtatott PicasaPy kimeneteiből származnak.
     for sor in 0..3 {
         for oszlop in 0..3 {
             let scaled = f64::from(matrix[sor][oszlop]) * 2048.0;
-            coeff[sor][oszlop] = (scaled + if scaled < 0.0 { -0.5 } else { 0.5 }).trunc() as i64;
+            coeff[sor][oszlop] =
+                (scaled + if scaled < 0.0 { -0.5 } else { 0.5 }).trunc() as i64;
         }
         let scaled = f64::from(matrix[sor][3]) * 4.0;
-        bias[sor] = (scaled + if scaled < 0.0 { -0.5 } else { 0.5 }).trunc() as i64 + 2;
+        bias[sor] = ((scaled + if scaled < 0.0 { -0.5 } else { 0.5 }).trunc() as i64)
+            .wrapping_add(2);
     }
 
     for pixel in eredmeny.pixels_mut() {
@@ -163,12 +166,119 @@ fn alkalmaz_matrixot(kep: &image::RgbImage, matrix: &[[f32; 4]; 4]) -> image::Rg
         for sor in 0..3 {
             let mut osszeg = bias[sor];
             for oszlop in 0..3 {
-                let tag = coeff[sor][oszlop] * i64::from(bemenet[oszlop]);
-                osszeg += tag >> 9;
+                let tag = coeff[sor][oszlop].wrapping_mul(i64::from(bemenet[oszlop]));
+                osszeg = osszeg.wrapping_add(tag >> 9);
             }
             kimenet[sor] = (osszeg >> 2).clamp(0, 255) as u8;
         }
         *pixel = image::Rgb(kimenet);
     }
     eredmeny
+}
+
+#[cfg(test)]
+mod tesztek {
+    use image::{Rgb, RgbImage};
+
+    const BEMENET: [[u8; 3]; 4] = [[81, 139, 204], [10, 20, 30], [128, 128, 128], [250, 5, 120]];
+
+    fn ellenoriz_picasapy_kimenetet(hatas: &str, vart: [[u8; 3]; 4]) {
+        let bemenet = RgbImage::from_fn(4, 1, |x, _| Rgb(BEMENET[x as usize]));
+        let elvart = RgbImage::from_fn(4, 1, |x, _| Rgb(vart[x as usize]));
+
+        assert_eq!(super::alkalmaz(&bemenet, &[hatas.to_owned()]), Ok(elvart));
+    }
+
+    #[test]
+    fn negativ_hatast_is_alkalmazza_hiba_nelkul() {
+        assert_eq!(super::hatas(&["-50".to_owned()]), Ok(-50.0));
+    }
+
+    #[test]
+    fn boost_minus_200_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "-200",
+            [[64, 64, 64], [64, 64, 64], [64, 64, 64], [64, 64, 64]],
+        );
+    }
+
+    #[test]
+    fn boost_minus_100_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "-100",
+            [[78, 85, 93], [61, 62, 63], [84, 84, 84], [96, 66, 80]],
+        );
+    }
+
+    #[test]
+    fn boost_minus_50_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "-50",
+            [[91, 119, 150], [44, 49, 54], [114, 114, 114], [168, 51, 106]],
+        );
+    }
+
+    #[test]
+    fn boost_minus_1_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "-1",
+            [[81, 139, 203], [11, 21, 31], [128, 128, 128], [248, 6, 120]],
+        );
+    }
+
+    #[test]
+    fn boost_0_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "0",
+            [[81, 139, 204], [10, 20, 30], [128, 128, 128], [250, 5, 120]],
+        );
+    }
+
+    #[test]
+    fn boost_101_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "101",
+            [[0, 255, 255], [0, 0, 0], [190, 190, 190], [255, 0, 255]],
+        );
+    }
+
+    #[test]
+    fn boost_150_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "150",
+            [[0, 255, 255], [0, 0, 0], [113, 113, 113], [255, 0, 255]],
+        );
+    }
+
+    #[test]
+    fn boost_300_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "300",
+            [[0, 255, 255], [0, 0, 0], [0, 0, 0], [255, 0, 255]],
+        );
+    }
+
+    #[test]
+    fn boost_1000_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "1000",
+            [[0, 255, 255], [0, 0, 214], [0, 0, 0], [255, 0, 255]],
+        );
+    }
+
+    #[test]
+    fn boost_1e6_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "1e6",
+            [[0, 255, 255], [0, 255, 255], [0, 0, 0], [255, 0, 255]],
+        );
+    }
+
+    #[test]
+    fn boost_1e300_picasapy_kimenet() {
+        ellenoriz_picasapy_kimenetet(
+            "1e300",
+            [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+        );
+    }
 }

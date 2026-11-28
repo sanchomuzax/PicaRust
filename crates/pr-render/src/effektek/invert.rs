@@ -1,6 +1,5 @@
 pub const NEV: &str = "invert";
 pub const LANC_NEV: &str = "Invert";
-pub const PARAMETER_COUNT: usize = 0;
 
 pub fn alkalmaz(
     kep: &image::RgbImage,
