@@ -614,12 +614,12 @@ fn lekerdezes_es_frissites_sorani_sqlite_serules_felismerheto_es_ujraepitheto() 
     assert!(matches!(not_adatbazis_hiba, Hiba::Serult(_)));
     let keres_hiba = match uj_index.keres("foto") {
         Err(hiba) => hiba,
-        Ok(_) => return Err("az index a hibás adatbázisfejléc után is kereshető maradt".to_string()),
+        Ok(_) => return Err("hibás fejléc mellett is kereshető maradt".to_string()),
     };
     assert!(matches!(keres_hiba, Hiba::Serult(_)));
     let frissites_hiba = match uj_index.frissit(&bejaras) {
         Err(hiba) => hiba,
-        Ok(_) => return Err("az index a hibás adatbázisfejléc után is frissíthető maradt".to_string()),
+        Ok(_) => return Err("hibás fejléc mellett is frissíthető maradt".to_string()),
     };
     assert!(matches!(frissites_hiba, Hiba::Serult(_)));
     let ujraepitett = uj_index.ujraepit().map_err(|hiba| hiba.to_string())?;
