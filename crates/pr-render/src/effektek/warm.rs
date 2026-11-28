@@ -135,7 +135,7 @@ mod tesztek {
             assert_eq!(crate::alkalmaz(lanc, &bemenet), Ok(melegitett.clone()), "{lanc}");
         }
 
-        // Hibás aritásnál az értelmező elvágja a láncot, így nem jut el a feldolgozóhoz.
+        // Hibás paraméterszámnál az értelmező elvágja a láncot, így nem jut el a feldolgozóhoz.
         for lanc in ["warm=1,abc;", "warm=1,999;"] {
             assert_eq!(crate::alkalmaz(lanc, &bemenet), Ok(bemenet.clone()), "{lanc}");
         }
