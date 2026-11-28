@@ -3,7 +3,7 @@ use std::io::{Seek, SeekFrom, Write};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Barrier};
+use std::sync::{mpsc, Arc, Barrier};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pr_index::{Hiba, Index};
@@ -72,6 +72,14 @@ fn ut_suffixel(ut: &Path, kiegeszito: &str) -> PathBuf {
     let mut nev = ut.as_os_str().to_os_string();
     nev.push(kiegeszito);
     PathBuf::from(nev)
+}
+
+fn kulso_javitas_zar(fajl: &Path) -> Result<rusqlite::Connection, String> {
+    let zar_fajl = ut_suffixel(fajl, ".javitas-zar");
+    let zar = rusqlite::Connection::open(zar_fajl).map_err(|hiba| hiba.to_string())?;
+    zar.execute_batch("BEGIN IMMEDIATE")
+        .map_err(|hiba| hiba.to_string())?;
+    Ok(zar)
 }
 
 #[test]
@@ -144,6 +152,117 @@ fn negyedik_felretett_indexnel_csak_a_harom_legujabb_marad() -> Result<(), Strin
 }
 
 #[test]
+fn ures_indexnel_hiba_utan_is_torli_a_tobbi_felretettet() -> Result<(), String> {
+    let gy = TesztMappa::uj("regi-torlesi-hiba")?;
+    let fajl = gy.join("index.sqlite");
+    drop(rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?);
+    fs::create_dir(regi_ut(&fajl)).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(ut_suffixel(&regi_ut(&fajl), "-wal")).map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".1"), b"masodik").map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".2"), b"harmadik").map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".3"), b"negyedik").map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".4"), b"otodik").map_err(|hiba| hiba.to_string())?;
+
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+
+    assert!(regi_ut(&fajl).is_dir());
+    assert!(
+        !ut_suffixel(&regi_ut(&fajl), ".1").exists(),
+        "a második legrégebbi törlendő változatot el kell távolítani"
+    );
+    for sorszam in 2..=4 {
+        assert!(
+            ut_suffixel(&regi_ut(&fajl), &format!(".{sorszam}")).exists(),
+            "a három legújabb félretett változatot meg kell tartani"
+        );
+    }
+    assert!(index
+        .figyelmeztetesek()
+        .iter()
+        .any(|szoveg| szoveg.contains("takarítása hibázott")
+            && szoveg.contains("index.sqlite.regi-wal")));
+    assert!(index.mappak().map_err(|hiba| hiba.to_string())?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn sikertelen_regi_torlesek_mellett_is_megmarad_a_harom_legujabb() -> Result<(), String> {
+    let gy = TesztMappa::uj("regi-torlesek-hibaznak")?;
+    let fajl = gy.join("index.sqlite");
+    drop(rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?);
+    fs::create_dir(regi_ut(&fajl)).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(ut_suffixel(&regi_ut(&fajl), ".1")).map_err(|hiba| hiba.to_string())?;
+    for sorszam in 2..=4 {
+        fs::write(
+            ut_suffixel(&regi_ut(&fajl), &format!(".{sorszam}")),
+            b"megtartando",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    }
+
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+
+    for sorszam in 2..=4 {
+        assert!(
+            ut_suffixel(&regi_ut(&fajl), &format!(".{sorszam}")).exists(),
+            "a három legújabb változat egyike sem törlődhet takarítási hiba esetén"
+        );
+    }
+    assert!(index
+        .figyelmeztetesek()
+        .iter()
+        .any(|szoveg| szoveg.contains("takarítása hibázott")));
+    Ok(())
+}
+
+#[test]
+fn ujraepites_figyelmeztetesei_csak_az_uj_takaritasi_hibakat_tartalmazzak() -> Result<(), String> {
+    let gy = TesztMappa::uj("ujraepites-figyelmeztetes")?;
+    let fajl = gy.join("index.sqlite");
+    drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
+    fs::create_dir(regi_ut(&fajl)).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(ut_suffixel(&regi_ut(&fajl), "-wal")).map_err(|hiba| hiba.to_string())?;
+    for sorszam in 1..=3 {
+        fs::write(
+            ut_suffixel(&regi_ut(&fajl), &format!(".{sorszam}")),
+            b"regi index",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    }
+
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+
+    assert!(!index.figyelmeztetesek().is_empty());
+    fs::remove_dir_all(regi_ut(&fajl)).map_err(|hiba| hiba.to_string())?;
+    fs::remove_dir_all(ut_suffixel(&regi_ut(&fajl), "-wal")).map_err(|hiba| hiba.to_string())?;
+    for sorszam in 1..=3 {
+        fs::remove_file(ut_suffixel(&regi_ut(&fajl), &format!(".{sorszam}")))
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    fs::write(regi_ut(&fajl), b"regi index").map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(ut_suffixel(&regi_ut(&fajl), ".1")).map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".2"), b"regi index")
+        .map_err(|hiba| hiba.to_string())?;
+    fs::write(ut_suffixel(&regi_ut(&fajl), ".3"), b"regi index")
+        .map_err(|hiba| hiba.to_string())?;
+    let uj_index = index.ujraepit().map_err(|hiba| hiba.to_string())?;
+
+    assert!(uj_index
+        .figyelmeztetesek()
+        .iter()
+        .any(|szoveg| szoveg.contains("index.sqlite.regi.1")));
+    assert!(uj_index
+        .figyelmeztetesek()
+        .iter()
+        .all(|szoveg| !szoveg.contains("index.sqlite.regi-wal")));
+    assert!(uj_index
+        .mappak()
+        .map_err(|hiba| hiba.to_string())?
+        .is_empty());
+    Ok(())
+}
+
+#[test]
 fn felretett_harmadik_valtozat_neve_regi_2() -> Result<(), String> {
     let gy = TesztMappa::uj("regi-sorszam")?;
     let fajl = gy.join("index.sqlite");
@@ -170,14 +289,18 @@ fn parhuzamos_serult_schema_megnyitas_nem_teszi_felre_az_uj_indexet() -> Result<
         .map_err(|hiba| hiba.to_string())?;
     drop(kapcsolat);
 
-    let indulas = Arc::new(Barrier::new(8));
+    let zar = kulso_javitas_zar(&fajl)?;
+    let indulas = Arc::new(Barrier::new(9));
+    let (indult_kuldo, indult_fogado) = mpsc::channel();
     let fajl = Arc::new(fajl);
     let munkasok = (0..8)
         .map(|_| {
             let indulas = Arc::clone(&indulas);
             let fajl = Arc::clone(&fajl);
+            let indult_kuldo = indult_kuldo.clone();
             std::thread::spawn(move || -> Result<(), String> {
                 indulas.wait();
+                let _ = indult_kuldo.send(());
                 let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
                 if !index.mappak().map_err(|hiba| hiba.to_string())?.is_empty() {
                     return Err("az új index nem üres".to_string());
@@ -186,6 +309,15 @@ fn parhuzamos_serult_schema_megnyitas_nem_teszi_felre_az_uj_indexet() -> Result<
             })
         })
         .collect::<Vec<_>>();
+
+    indulas.wait();
+    for _ in 0..8 {
+        indult_fogado
+            .recv()
+            .map_err(|hiba| format!("nem indult el minden megnyitó: {hiba}"))?;
+    }
+    zar.execute_batch("ROLLBACK")
+        .map_err(|hiba| hiba.to_string())?;
 
     for munkas in munkasok {
         munkas
@@ -240,21 +372,36 @@ fn parhuzamos_ujraepites_nem_teszi_felre_a_masik_uj_indexet() -> Result<(), Stri
     assert!(matches!(egyik.kepek(&album), Err(Hiba::Serult(_))));
     assert!(matches!(masik.kepek(&album), Err(Hiba::Serult(_))));
 
-    let indulas = Arc::new(Barrier::new(2));
+    let zar = kulso_javitas_zar(&fajl)?;
+    let indulas = Arc::new(Barrier::new(3));
+    let (indult_kuldo, indult_fogado) = mpsc::channel();
     let egyik_szal = std::thread::spawn({
         let indulas = Arc::clone(&indulas);
+        let indult_kuldo = indult_kuldo.clone();
         move || {
             indulas.wait();
+            let _ = indult_kuldo.send(());
             egyik.ujraepit().map_err(|hiba| hiba.to_string())
         }
     });
     let masik_szal = std::thread::spawn({
         let indulas = Arc::clone(&indulas);
+        let indult_kuldo = indult_kuldo.clone();
         move || {
             indulas.wait();
+            let _ = indult_kuldo.send(());
             masik.ujraepit().map_err(|hiba| hiba.to_string())
         }
     });
+    indulas.wait();
+    for _ in 0..2 {
+        indult_fogado
+            .recv()
+            .map_err(|hiba| format!("nem indult el minden újraépítő: {hiba}"))?;
+    }
+    // Az átnevezési újrapróba kezeli, ha a Windows a párhuzamos kapcsolat miatt megosztási hibát ad.
+    zar.execute_batch("ROLLBACK")
+        .map_err(|hiba| hiba.to_string())?;
     let egyik = egyik_szal
         .join()
         .map_err(|_| "az első újraépítő szál összeomlott".to_string())??;

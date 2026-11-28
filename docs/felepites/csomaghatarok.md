@@ -17,6 +17,18 @@ A munkaterület csomagjai és a köztük engedett függések. A lista gépi pár
 
 A `pr-index` frissítésénél ugyanazon képútvonal többszöri előfordulásakor az utolsó érvényes bejegyzés adatai maradnak az indexben.
 
+A helyreállítás a fő index mellett tartósan megtartott `.javitas-zar` SQLite-fájlon
+keresztül sorosítja a folyamatokat. A zárfájl törlése után a folyamatok külön fájlra
+is zárhatnának, ezért ez szándékosan marad a lemezen. Sikeres helyreállítás után a
+háromnál régebbi félretett indexek törlése legjobb szándékú: a törlési hiba
+nem érvényteleníti a használható új indexet, a hívó pedig az
+`Index::figyelmeztetesek()` metódussal olvashatja el. A könyvtár nem ír
+figyelmeztetést a konzolra. A takarítás minden elavult indexcsaládot megpróbál
+törölni, és az összes törlési hibát figyelmeztetésbe gyűjti. Az újraépítés az
+adott művelet takarítási hibáit jelzi, a korábban megnyitott index figyelmeztetéseit
+nem viszi tovább. Az átnevezés Windowson a megosztási hibára legfeljebb 1,575
+másodpercnyi növekvő várakozással újrapróbálkozik; más hibát azonnal visszaad.
+
 ## A bejárások különbsége (`pr-scan`)
 
 A `kulonbseg` azonos képútvonal többszöri előfordulásakor az adott bejárás

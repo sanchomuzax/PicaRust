@@ -79,6 +79,7 @@ pub struct Index {
     kapcsolat: Connection,
     fajl: PathBuf,
     application_id: i64,
+    figyelmeztetesek: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -98,18 +99,43 @@ impl Index {
         }
 
         let (kapcsolat, allapot) = kapcsolat_ellenorzes(fajl)?;
+        let mut figyelmeztetesek = Vec::new();
         let kapcsolat = match allapot {
             SchemaAllapot::Ervenyes => {
-                felretett_regiek_torol_szukseg_eseten(fajl)?;
-                kapcsolat.ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string()))?
+                let (kapcsolat, takaritasi_figyelmeztetesek) = takaritas_kapcsolat_elengedese_utan(
+                    kapcsolat,
+                    || felretett_regiek_torol_szukseg_eseten(fajl),
+                    || {
+                        let (kapcsolat, allapot) = kapcsolat_ellenorzes(fajl)?;
+                        match allapot {
+                            SchemaAllapot::Ervenyes => Ok((
+                                kapcsolat.ok_or_else(|| {
+                                    Hiba::Megnyitas("az index nem nyitható meg".to_string())
+                                })?,
+                                Vec::new(),
+                            )),
+                            SchemaAllapot::Jovobeli(verzio) => Err(ujabb_schema_hiba(verzio)),
+                            SchemaAllapot::Ures
+                            | SchemaAllapot::Ismeretlen
+                            | SchemaAllapot::AdatbazisSerult => {
+                                drop(kapcsolat);
+                                helyreallit(fajl, None)
+                            }
+                        }
+                    },
+                )?;
+                figyelmeztetesek.extend(takaritasi_figyelmeztetesek);
+                kapcsolat
             }
             SchemaAllapot::Jovobeli(verzio) => return Err(ujabb_schema_hiba(verzio)),
             SchemaAllapot::Ures | SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult => {
                 drop(kapcsolat);
-                helyreallit(fajl, None)?
+                let (kapcsolat, helyreallitasi_figyelmeztetesek) = helyreallit(fajl, None)?;
+                figyelmeztetesek.extend(helyreallitasi_figyelmeztetesek);
+                kapcsolat
             }
         };
-        index_letrehozasa(kapcsolat, fajl)
+        index_letrehozasa(kapcsolat, fajl, figyelmeztetesek)
     }
 
     /// Félreteszi ezt az indexet, és üres indexet nyit újraépítéshez a képtárból. Ha másik
@@ -118,8 +144,13 @@ impl Index {
         let fajl = self.fajl.clone();
         let application_id = self.application_id;
         drop(self);
-        let kapcsolat = helyreallit(&fajl, Some(application_id))?;
-        index_letrehozasa(kapcsolat, &fajl)
+        let (kapcsolat, figyelmeztetesek) = helyreallit(&fajl, Some(application_id))?;
+        index_letrehozasa(kapcsolat, &fajl, figyelmeztetesek)
+    }
+
+    /// A megnyitás vagy újraépítés közben kihagyott takarítási hibákat adja vissza.
+    pub fn figyelmeztetesek(&self) -> &[String] {
+        &self.figyelmeztetesek
     }
 
     /// A kapott bejárást egy tranzakcióban az index teljes tartalmává teszi. Azonos képútvonal
@@ -297,7 +328,10 @@ fn sqlite_fejlece_ervenyes(fajl: &Path) -> Result<bool, Hiba> {
     }
 }
 
-fn helyreallit(fajl: &Path, ujraepites_azonosito: Option<i64>) -> Result<Connection, Hiba> {
+fn helyreallit(
+    fajl: &Path,
+    ujraepites_azonosito: Option<i64>,
+) -> Result<(Connection, Vec<String>), Hiba> {
     felretetes::zaras_alatt(fajl, || {
         let (kapcsolat, allapot) = kapcsolat_ellenorzes(fajl)?;
         if let SchemaAllapot::Jovobeli(verzio) = allapot {
@@ -313,12 +347,12 @@ fn helyreallit(fajl: &Path, ujraepites_azonosito: Option<i64>) -> Result<Connect
                     regi_felretesz(fajl)?;
                     uj_indexet_letrehoz(fajl)
                 } else {
-                    Ok(kapcsolat)
+                    Ok((kapcsolat, Vec::new()))
                 }
             }
-            SchemaAllapot::Ervenyes => {
-                kapcsolat.ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string()))
-            }
+            SchemaAllapot::Ervenyes => kapcsolat
+                .map(|kapcsolat| (kapcsolat, Vec::new()))
+                .ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string())),
             SchemaAllapot::Jovobeli(verzio) => Err(ujabb_schema_hiba(verzio)),
             SchemaAllapot::Ures => {
                 drop(kapcsolat);
@@ -332,8 +366,8 @@ fn helyreallit(fajl: &Path, ujraepites_azonosito: Option<i64>) -> Result<Connect
                         .busy_timeout(Duration::from_secs(3))
                         .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
                     schema_letrehoz(&mut kapcsolat)?;
-                    felretett_regiek_torol(fajl)?;
-                    Ok(kapcsolat)
+                    let figyelmeztetesek = takaritas_figyelmeztetes(felretett_regiek_torol(fajl));
+                    Ok((kapcsolat, figyelmeztetesek))
                 }
             }
             SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult => {
@@ -345,17 +379,21 @@ fn helyreallit(fajl: &Path, ujraepites_azonosito: Option<i64>) -> Result<Connect
     })
 }
 
-fn uj_indexet_letrehoz(fajl: &Path) -> Result<Connection, Hiba> {
+fn uj_indexet_letrehoz(fajl: &Path) -> Result<(Connection, Vec<String>), Hiba> {
     let mut kapcsolat = Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
     kapcsolat
         .busy_timeout(Duration::from_secs(3))
         .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
     schema_letrehoz(&mut kapcsolat)?;
-    felretett_regiek_torol(fajl)?;
-    Ok(kapcsolat)
+    let figyelmeztetesek = takaritas_figyelmeztetes(felretett_regiek_torol(fajl));
+    Ok((kapcsolat, figyelmeztetesek))
 }
 
-fn index_letrehozasa(kapcsolat: Connection, fajl: &Path) -> Result<Index, Hiba> {
+fn index_letrehozasa(
+    kapcsolat: Connection,
+    fajl: &Path,
+    figyelmeztetesek: Vec<String>,
+) -> Result<Index, Hiba> {
     kapcsolat
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
@@ -364,7 +402,27 @@ fn index_letrehozasa(kapcsolat: Connection, fajl: &Path) -> Result<Index, Hiba> 
         kapcsolat,
         fajl: fajl.to_path_buf(),
         application_id,
+        figyelmeztetesek,
     })
+}
+
+fn takaritas_figyelmeztetes(eredmeny: Result<(), Hiba>) -> Vec<String> {
+    match eredmeny {
+        Ok(()) => Vec::new(),
+        Err(hiba) => vec![format!("A régi indexek takarítása hibázott: {hiba}")],
+    }
+}
+
+fn takaritas_kapcsolat_elengedese_utan<T, R>(
+    kapcsolat: T,
+    takaritas: impl FnOnce() -> Result<(), Hiba>,
+    ujranyitas: impl FnOnce() -> Result<(R, Vec<String>), Hiba>,
+) -> Result<(R, Vec<String>), Hiba> {
+    drop(kapcsolat);
+    let mut figyelmeztetesek = takaritas_figyelmeztetes(takaritas());
+    let (eredmeny, ujranyitasi_figyelmeztetesek) = ujranyitas()?;
+    figyelmeztetesek.extend(ujranyitasi_figyelmeztetesek);
+    Ok((eredmeny, figyelmeztetesek))
 }
 
 fn alkalmazas_azonosito(kapcsolat: &Connection) -> Result<i64, Hiba> {
@@ -547,4 +605,146 @@ fn ekezet_nelkul(szoveg: &str) -> String {
         eredmeny.push_str(alap);
     }
     eredmeny
+}
+
+#[cfg(test)]
+mod tranzakcio_tesztek {
+    use std::fs;
+    use std::ops::Deref;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::sync::Arc;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use super::{takaritas_kapcsolat_elengedese_utan, Hiba, Index, Mappa};
+    use pr_scan::Foto;
+    use rusqlite::Connection;
+
+    struct TesztMappa(PathBuf);
+
+    impl TesztMappa {
+        fn uj() -> Result<Self, String> {
+            let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(2)
+                .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
+            let ido = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|hiba| hiba.to_string())?
+                .as_nanos();
+            let ut = munkafa
+                .join(".tmp")
+                .join(format!("pr-index-tranzakcio-{}-{ido}", std::process::id()));
+            fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
+            Ok(Self(ut))
+        }
+    }
+
+    impl Deref for TesztMappa {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TesztMappa {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct EldobasJelzo(Arc<AtomicBool>);
+
+    impl Drop for EldobasJelzo {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    fn mappa(ut: &Path, foto_nev: &str, meret: u64, mtime_ns: u128) -> Mappa {
+        Mappa {
+            ut: ut.to_path_buf(),
+            nev: "album".to_string(),
+            fotok: vec![Foto {
+                ut: ut.join(foto_nev),
+                meret,
+                mtime_ns,
+            }],
+        }
+    }
+
+    #[test]
+    fn frissites_azonnali_tranzakcio_a_zar_feloldasara_var() -> Result<(), String> {
+        let gy = TesztMappa::uj()?;
+        let fajl = gy.join("index.sqlite");
+        let album = gy.join("album");
+        let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+        index
+            .frissit(&[mappa(&album, "eredeti.jpg", 12, 34)])
+            .map_err(|hiba| hiba.to_string())?;
+
+        let zar = Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+        zar.execute_batch("BEGIN IMMEDIATE; UPDATE mappak SET nev = 'zárolt'")
+            .map_err(|hiba| hiba.to_string())?;
+        let (busy_kuldo, busy_fogado) = mpsc::channel();
+        index
+            .kapcsolat
+            .busy_handler(Some(move |ujraproba| {
+                if ujraproba == 0 {
+                    let _ = busy_kuldo.send(());
+                }
+                true
+            }))
+            .map_err(|hiba| hiba.to_string())?;
+
+        let album_frissiteshez = album.clone();
+        let munkas = std::thread::spawn(move || -> Result<Index, String> {
+            index
+                .frissit(&[mappa(&album_frissiteshez, "uj.jpg", 56, 78)])
+                .map_err(|hiba| hiba.to_string())?;
+            Ok(index)
+        });
+        let busy_esemeny = busy_fogado.recv_timeout(Duration::from_secs(2));
+        let zar_feloldasa = zar.execute_batch("ROLLBACK");
+        let index = munkas
+            .join()
+            .map_err(|_| "a frissítő munkaszál összeomlott".to_string())?;
+
+        assert!(
+            busy_esemeny.is_ok(),
+            "a frissítés nem jelzett zárra várást a tranzakció megkezdésekor"
+        );
+        zar_feloldasa.map_err(|hiba| hiba.to_string())?;
+        let index = index?;
+        let kepek = index.kepek(&album).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(kepek.len(), 1);
+        assert_eq!(kepek[0].ut, album.join("uj.jpg"));
+        assert_eq!((kepek[0].meret, kepek[0].mtime_ns), (56, 78));
+        Ok(())
+    }
+
+    #[test]
+    fn az_ervenyes_index_kapcsolata_takaritas_elott_elengedodik() -> Result<(), String> {
+        let elengedve = Arc::new(AtomicBool::new(false));
+        let takaritas_ellenorzese = Arc::clone(&elengedve);
+        let (ujranyitas_eredmenye, figyelmeztetesek) = takaritas_kapcsolat_elengedese_utan(
+            EldobasJelzo(elengedve),
+            || {
+                if !takaritas_ellenorzese.load(Ordering::SeqCst) {
+                    return Err(Hiba::Megnyitas(
+                        "a kapcsolat a takarítás alatt még él".to_string(),
+                    ));
+                }
+                Ok(())
+            },
+            || Ok((true, Vec::new())),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        assert!(ujranyitas_eredmenye);
+        assert!(figyelmeztetesek.is_empty());
+        Ok(())
+    }
 }
