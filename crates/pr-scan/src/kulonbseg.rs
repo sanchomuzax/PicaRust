@@ -31,6 +31,9 @@ impl Valtozasok {
 ///
 /// Tiszta függvény: kizárólag a kapott memóriabeli szeletekből dolgozik,
 /// sem lemezolvasást, sem lemezírást nem végez.
+/// Azonos képútvonal többszöri előfordulásakor mindkét bejárásban az utolsó
+/// `Foto` adatai érvényesek. Különböző útvonalak bemeneti sorrendje nem
+/// befolyásolja az eredményt; a kimeneti listák növekvő `PathBuf` sorrendűek.
 #[must_use]
 pub fn kulonbseg(regi: &[Mappa], uj: &[Mappa]) -> Valtozasok {
     let mut regi_mappak = BTreeSet::new();

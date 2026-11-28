@@ -54,6 +54,98 @@ fn uj_mappa() {
 }
 
 #[test]
+fn ures_uj_mappa_is_valtozas() {
+    let valtozasok = kulonbseg(&[], &[mappa("keptar/ures", vec![])]);
+
+    assert_eq!(valtozasok.uj_mappak, vec![PathBuf::from("keptar/ures")]);
+    assert!(valtozasok.megszunt_mappak.is_empty());
+    assert!(valtozasok.uj_kepek.is_empty());
+    assert!(valtozasok.megszunt_kepek.is_empty());
+    assert!(valtozasok.modosult_kepek.is_empty());
+}
+
+#[test]
+fn ures_megszunt_mappa_is_valtozas() {
+    let valtozasok = kulonbseg(&[mappa("keptar/ures", vec![])], &[]);
+
+    assert!(valtozasok.uj_mappak.is_empty());
+    assert_eq!(
+        valtozasok.megszunt_mappak,
+        vec![PathBuf::from("keptar/ures")]
+    );
+    assert!(valtozasok.uj_kepek.is_empty());
+    assert!(valtozasok.megszunt_kepek.is_empty());
+    assert!(valtozasok.modosult_kepek.is_empty());
+}
+
+#[test]
+fn ket_azonos_mappa_bejegyzes_fotoit_egyesiti() {
+    let uj = [
+        mappa("keptar/dupla", vec![foto("keptar/dupla/a.jpg", 10, 1)]),
+        mappa("keptar/dupla", vec![foto("keptar/dupla/b.jpg", 20, 2)]),
+    ];
+
+    let valtozasok = kulonbseg(&[], &uj);
+
+    assert_eq!(valtozasok.uj_mappak, vec![PathBuf::from("keptar/dupla")]);
+    assert_eq!(
+        valtozasok.uj_kepek,
+        vec![
+            PathBuf::from("keptar/dupla/a.jpg"),
+            PathBuf::from("keptar/dupla/b.jpg"),
+        ]
+    );
+    assert!(valtozasok.megszunt_mappak.is_empty());
+    assert!(valtozasok.megszunt_kepek.is_empty());
+    assert!(valtozasok.modosult_kepek.is_empty());
+}
+
+#[test]
+fn azonos_keputnal_az_utolso_elofordulas_adata_ervenyes() {
+    let regi = [mappa(
+        "keptar/dupla",
+        vec![foto("keptar/dupla/a.jpg", 10, 1)],
+    )];
+    let egyezo_adattal_vegzodo = [mappa(
+        "keptar/dupla",
+        vec![
+            foto("keptar/dupla/a.jpg", 20, 2),
+            foto("keptar/dupla/a.jpg", 10, 1),
+        ],
+    )];
+    let modositott_adattal_vegzodo = [mappa(
+        "keptar/dupla",
+        vec![
+            foto("keptar/dupla/a.jpg", 10, 1),
+            foto("keptar/dupla/a.jpg", 20, 2),
+        ],
+    )];
+
+    let egyezo = kulonbseg(&regi, &egyezo_adattal_vegzodo);
+    let modositott = kulonbseg(&regi, &modositott_adattal_vegzodo);
+
+    assert!(egyezo.ures());
+    assert_eq!(
+        modositott.modosult_kepek,
+        vec![PathBuf::from("keptar/dupla/a.jpg")]
+    );
+    assert!(modositott.uj_kepek.is_empty());
+    assert!(modositott.megszunt_kepek.is_empty());
+}
+
+#[test]
+fn utvonal_osszevetes_szerint_rendezi_a_kimenetet() {
+    let uj = [mappa("a-b", vec![]), mappa("a/b", vec![])];
+
+    let valtozasok = kulonbseg(&[], &uj);
+
+    assert_eq!(
+        valtozasok.uj_mappak,
+        vec![PathBuf::from("a/b"), PathBuf::from("a-b")]
+    );
+}
+
+#[test]
 fn megszunt_mappa() {
     let regi = vec![
         mappa(
