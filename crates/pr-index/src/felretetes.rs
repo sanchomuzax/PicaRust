@@ -10,6 +10,7 @@ pub(super) fn zaras_alatt<T>(
     fajl: &Path,
     muvelet: impl FnOnce() -> Result<T, Hiba>,
 ) -> Result<T, Hiba> {
+    // A zárlap fájl szándékosan megmarad, hogy minden folyamat ugyanazt az SQLite-zárat használja.
     let zar_fajl = ut_suffixel(fajl, ".javitas-zar");
     let mut kapcsolat =
         Connection::open(zar_fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
@@ -44,17 +45,28 @@ pub(super) fn regi_felretesz(fajl: &Path) -> Result<(), Hiba> {
     if fajl.exists() {
         parok.push((fajl.to_path_buf(), cel));
     }
-    atmozgatas_visszagorgetessel(&parok, |forras, cel| std::fs::rename(forras, cel))
+    atmozgatas_visszagorgetessel(&parok, atnevez_windows_megosztasi_hiba_ujraprobalassal)
 }
 
 pub(super) fn felretett_regiek_torol(fajl: &Path) -> Result<(), Hiba> {
     let mut verziok = felretett_verziok(fajl)?;
     verziok.sort_by_key(|(sorszam, _)| *sorszam);
-    while verziok.len() > 3 {
-        let (_, regi) = verziok.remove(0);
-        regi_csalad_torol(&regi)?;
+    let mut torlesi_hibak = Vec::new();
+    let torlendo_db = verziok.len().saturating_sub(3);
+    for (_, regi) in verziok.into_iter().take(torlendo_db) {
+        match regi_csalad_torol(&regi) {
+            Ok(()) => {}
+            Err(hiba) => torlesi_hibak.push(hiba.to_string()),
+        }
     }
-    Ok(())
+    if torlesi_hibak.is_empty() {
+        Ok(())
+    } else {
+        Err(Hiba::Megnyitas(format!(
+            "a régi indexek törlése hibázott: {}",
+            torlesi_hibak.join("; ")
+        )))
+    }
 }
 
 pub(super) fn felretett_regiek_torol_szukseg_eseten(fajl: &Path) -> Result<(), Hiba> {
@@ -111,13 +123,20 @@ fn felretett_verziok(fajl: &Path) -> Result<Vec<(u64, PathBuf)>, Hiba> {
 }
 
 fn regi_csalad_torol(fajl: &Path) -> Result<(), Hiba> {
+    let mut torlesi_hibak = Vec::new();
     for kiegeszito in ["", "-journal", "-wal", "-shm"] {
         let ut = ut_suffixel(fajl, kiegeszito);
         if ut.exists() {
-            std::fs::remove_file(ut).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+            if let Err(hiba) = std::fs::remove_file(&ut) {
+                torlesi_hibak.push(format!("{}: {hiba}", ut.display()));
+            }
         }
     }
-    Ok(())
+    if torlesi_hibak.is_empty() {
+        Ok(())
+    } else {
+        Err(Hiba::Megnyitas(torlesi_hibak.join("; ")))
+    }
 }
 
 fn csalad_letezik(fajl: &Path) -> bool {
@@ -161,12 +180,58 @@ where
     Ok(())
 }
 
+fn atnevez_windows_megosztasi_hiba_ujraprobalassal(forras: &Path, cel: &Path) -> io::Result<()> {
+    atnevez_ujraprobalas(
+        || std::fs::rename(forras, cel),
+        windows_megosztasi_hiba,
+        std::thread::sleep,
+    )
+}
+
+fn windows_megosztasi_hiba(hiba: &io::Error) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        hiba.raw_os_error() == Some(32)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = hiba;
+        false
+    }
+}
+
+fn atnevez_ujraprobalas<F, R, V>(
+    mut atnevez: F,
+    ujraprobalhato: R,
+    mut varakozas: V,
+) -> io::Result<()>
+where
+    F: FnMut() -> io::Result<()>,
+    R: Fn(&io::Error) -> bool,
+    V: FnMut(Duration),
+{
+    let mut eredmeny = atnevez();
+    for varakozas_ms in [25, 50, 100, 200, 400, 800] {
+        let hiba = match eredmeny {
+            Ok(()) => return Ok(()),
+            Err(hiba) => hiba,
+        };
+        if !ujraprobalhato(&hiba) {
+            return Err(hiba);
+        }
+        varakozas(Duration::from_millis(varakozas_ms));
+        eredmeny = atnevez();
+    }
+    eredmeny
+}
+
 #[cfg(test)]
 mod tesztek {
     use std::io;
     use std::path::PathBuf;
+    use std::time::Duration;
 
-    use super::atmozgatas_visszagorgetessel;
+    use super::{atmozgatas_visszagorgetessel, atnevez_ujraprobalas};
     use crate::Hiba;
 
     #[test]
@@ -192,6 +257,74 @@ mod tesztek {
             }
             _ => return Err("a visszagörgetés hibája nem jutott vissza".to_string()),
         }
+        Ok(())
+    }
+
+    #[test]
+    fn az_atnevezesi_megosztasi_hibat_ujraprobalja() -> Result<(), String> {
+        let mut hivasok = 0;
+        let mut varakozasok = Vec::new();
+        let eredmeny = atnevez_ujraprobalas(
+            || {
+                hivasok += 1;
+                if hivasok == 1 {
+                    Err(io::Error::from_raw_os_error(32))
+                } else {
+                    Ok(())
+                }
+            },
+            |hiba| hiba.raw_os_error() == Some(32),
+            |varakozas| varakozasok.push(varakozas),
+        );
+
+        eredmeny.map_err(|hiba| hiba.to_string())?;
+        assert_eq!(hivasok, 2);
+        assert_eq!(varakozasok, [Duration::from_millis(25)]);
+        Ok(())
+    }
+
+    #[test]
+    fn nem_megosztasi_hibat_azonnal_visszaad() -> Result<(), String> {
+        let mut hivasok = 0;
+        let mut varakozasok = Vec::new();
+        let eredmeny = atnevez_ujraprobalas(
+            || {
+                hivasok += 1;
+                Err(io::Error::other("engedély megtagadva"))
+            },
+            |hiba| hiba.raw_os_error() == Some(32),
+            |varakozas| varakozasok.push(varakozas),
+        );
+
+        assert!(eredmeny.is_err());
+        assert_eq!(hivasok, 1);
+        assert!(varakozasok.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_megosztasi_hiba_ujraprobaja_idoben_korlatozott() -> Result<(), String> {
+        let mut hivasok = 0;
+        let mut varakozasok = Vec::new();
+        let eredmeny = atnevez_ujraprobalas(
+            || {
+                hivasok += 1;
+                Err(io::Error::from_raw_os_error(32))
+            },
+            |hiba| hiba.raw_os_error() == Some(32),
+            |varakozas| varakozasok.push(varakozas),
+        );
+
+        match eredmeny {
+            Err(hiba) if hiba.raw_os_error() == Some(32) => {}
+            Err(hiba) => return Err(format!("váratlan hibakód maradt: {hiba}")),
+            Ok(()) => return Err("a véges újrapróba sikeres eredményt adott".to_string()),
+        }
+        assert_eq!(hivasok, 7);
+        assert_eq!(
+            varakozasok,
+            [25, 50, 100, 200, 400, 800].map(Duration::from_millis)
+        );
         Ok(())
     }
 }
