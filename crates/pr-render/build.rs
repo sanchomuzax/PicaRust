@@ -42,12 +42,11 @@ fn futtat() -> Result<(), Box<dyn Error>> {
         let include_ut = rust_ut_literal(fajl);
         kimenet.push_str(&format!("    mod {modul} {{ include!({include_ut}); }}\n"));
     }
-    kimenet.push_str(
-        "    pub(crate) static JEGYZEK: &[(&str, &str, usize, crate::EffektAlkalmazo)] = &[\n",
-    );
+    kimenet
+        .push_str("    pub(crate) static JEGYZEK: &[(&str, &str, crate::EffektAlkalmazo)] = &[\n");
     for modul in &modul_nevek {
         kimenet.push_str(&format!(
-            "        ({modul}::NEV, {modul}::LANC_NEV, {modul}::PARAMETER_COUNT, {modul}::alkalmaz),\n"
+            "        ({modul}::NEV, {modul}::LANC_NEV, {modul}::alkalmaz),\n"
         ));
     }
     kimenet.push_str("    ];\n}\n");

@@ -286,3 +286,17 @@ fn valtozatlan_kimenetnel_is_elutasitja_a_rossz_effektnevet() {
         "A változatlan kimenet nem fedheti el az eltérő effektnevet"
     );
 }
+
+#[test]
+fn elfogadasi_seged_a_lancban_megallitott_tagot_jelzi() {
+    let ellenorzes = lanc_ellenorzese("sepia=1;ismeretlen=1;Invert=1;", "sepia");
+
+    assert!(matches!(&ellenorzes, Err(hiba) if hiba.contains("2. tag")));
+}
+
+#[test]
+fn elfogadasi_seged_elutasitja_a_tobb_effektlepeses_lancot() {
+    let ellenorzes = lanc_ellenorzese("sepia=1;Invert=1;", "sepia");
+
+    assert!(matches!(&ellenorzes, Err(hiba) if hiba.contains("2 lépés")));
+}

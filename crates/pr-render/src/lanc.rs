@@ -45,8 +45,14 @@ pub fn ertelmez(lanc: &str) -> Ertelmezett {
             .iter()
             .rposition(|ertek| !ertek.is_empty())
             .map_or(0, |utolso| utolso + 1);
-        if erdemi_parameterek > 0 && erdemi_parameterek != vart_parameterek {
-            return elvagja(lepesek, index, tag, "hibás az effektparaméterek száma");
+        // A PicasaPy parse_filters_prefix függvénye a timeline-jelzők
+        // paraméterszámát a táblabeli 0 érték ellenére sem ellenőrzi.
+        if !matches!(lanc_nev, "moviestart" | "movieend") {
+            if let Some(vart_parameterek) = vart_parameterek {
+                if erdemi_parameterek > 0 && erdemi_parameterek != vart_parameterek {
+                    return elvagja(lepesek, index, tag, "hibás az effektparaméterek száma");
+                }
+            }
         }
 
         lepesek.push(Lepes {
@@ -184,5 +190,16 @@ mod tesztek {
 
         assert!(eredmeny.lepesek.is_empty());
         assert!(eredmeny.elvagva.is_some());
+    }
+
+    #[test]
+    fn parametertabla_nelkuli_regiohordozo_nevnel_nem_ellenoriz_arityt() {
+        let eredmeny = ertelmez("redeye=1,10,20;Invert=1;");
+
+        assert_eq!(
+            eredmeny.lepesek,
+            vec![lepes("redeye", &["10", "20"]), lepes("invert", &[])]
+        );
+        assert_eq!(eredmeny.elvagva, None);
     }
 }
