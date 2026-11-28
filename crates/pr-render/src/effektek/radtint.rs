@@ -153,8 +153,8 @@ mod tesztek {
     }
 
     // PicasaPy 0740144f teljes láncából mért táblázat.
-    // Előállítás: PYTHONPATH=.tmp/picarust-81-py074/src python3
-    // .tmp/picarust-81-py074/measure_radtint.py a PicaRust gyökeréből.
+    // Előállítás: a PicasaPy `apply_filters(kep, tuple(parse_filters(lanc)))` futtatása
+    // a `tesztkep` függvény szerinti képen, a táblázat minden sorára.
     const PIXELERTEKEK: &[Pixelertek] = &[
         Pixelertek { nev: "alap, páratlan nem négyzetes", lanc: "radtint=1;", szelesseg: 5, magassag: 3, x: 0, y: 0, vart: [12, 46, 100] },
         Pixelertek { nev: "alap, páratlan nem négyzetes", lanc: "radtint=1;", szelesseg: 5, magassag: 3, x: 2, y: 1, vart: [115, 155, 39] },
