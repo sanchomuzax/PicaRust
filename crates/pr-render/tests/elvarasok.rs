@@ -65,7 +65,11 @@ fn lanc_ellenorzese(lanc: &str, vart_effekt: &str) -> Result<pr_render::lanc::Er
     Ok(ertelmezett)
 }
 
-fn kep_betoltese(gyoker: &Path, nev: &str, vart_meret: (u32, u32)) -> Result<RgbImage, String> {
+fn kep_betoltese(
+    gyoker: &Path,
+    nev: &str,
+    vart_meret: Option<(u32, u32)>,
+) -> Result<RgbImage, String> {
     let ut = gyoker.join(nev);
     let kep =
         image::open(&ut).map_err(|hiba| format!("Nem olvasható a kép {}: {hiba}", ut.display()))?;
@@ -76,13 +80,15 @@ fn kep_betoltese(gyoker: &Path, nev: &str, vart_meret: (u32, u32)) -> Result<Rgb
             kep.color()
         ));
     }
-    if kep.dimensions() != vart_meret {
-        return Err(format!(
-            "A kép mérete nem egyezik: {} ({:?}, elvárt {:?})",
-            ut.display(),
-            kep.dimensions(),
-            vart_meret
-        ));
+    if let Some(vart_meret) = vart_meret {
+        if kep.dimensions() != vart_meret {
+            return Err(format!(
+                "A kép mérete nem egyezik: {} ({:?}, elvárt {:?})",
+                ut.display(),
+                kep.dimensions(),
+                vart_meret
+            ));
+        }
     }
     match kep {
         DynamicImage::ImageRgb8(rgb) => Ok(rgb),
@@ -229,8 +235,8 @@ fn ismert_effektek_elvarasai_keppontra_egyeznek() {
             continue;
         }
 
-        let bemenet = kep_betoltese(&gyoker, bemenet_ut, vart_meret);
-        let elvart = kep_betoltese(&gyoker, elvart_ut, vart_meret);
+        let bemenet = kep_betoltese(&gyoker, bemenet_ut, Some(vart_meret));
+        let elvart = kep_betoltese(&gyoker, elvart_ut, None);
         let (bemenet, elvart) = match (bemenet, elvart) {
             (Ok(bemenet), Ok(elvart)) => (bemenet, elvart),
             (Err(hiba), Ok(_)) => {
@@ -299,4 +305,27 @@ fn elfogadasi_seged_elutasitja_a_tobb_effektlepeses_lancot() {
     let ellenorzes = lanc_ellenorzese("sepia=1;Invert=1;", "sepia");
 
     assert!(matches!(&ellenorzes, Err(hiba) if hiba.contains("2 lépés")));
+}
+
+#[test]
+fn meretvaltozo_effekt_referenciaja_atmegy_de_rossz_kimeneti_meret_elbukik() {
+    let gyoker = munkaterulet_gyokere();
+    let elvart = kep_betoltese(&gyoker, "elvarasok/effekt/border/alap__borton.png", None);
+    assert!(
+        elvart.is_ok(),
+        "A kimeneti referencia saját mérete eltérhet a bemenetétől: {:?}",
+        elvart.as_ref().err()
+    );
+    let elvart = match elvart {
+        Ok(elvart) => elvart,
+        Err(_) => RgbImage::new(0, 0),
+    };
+    assert_eq!(elteres(&elvart, &elvart), (0, 0));
+
+    let rossz_meretu_kimenet = RgbImage::new(256, 192);
+    assert_ne!(
+        elteres(&rossz_meretu_kimenet, &elvart),
+        (0, 0),
+        "A kimenet méreteltérését hibaként kell számolni"
+    );
 }
