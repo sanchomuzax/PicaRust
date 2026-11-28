@@ -17,7 +17,7 @@ Ami nem került át, annak az okával. Az átvétel semmit nem talál ki: ami er
 - `picnik`: történeti mód (külső szerkesztő jelzője), nem képszámító effekt
 - `picnikfocalpixelate (nem_alap, `PicnikFocalPixelate=1,0.5,0.5,60,0,75,50;`)`: a nem alapértelmezett készlet nem változtatta meg a kimenetet az alapértelmezetthez képest
 - `radsat (nem_alap, `radsat=1,0.5,0.5,0.5,0.5;`)`: a nem alapértelmezett készlet nem változtatta meg a kimenetet az alapértelmezetthez képest
-- `radtint (nem_alap, `radtint=1,0.5,0.5,0.625;`)`: a nem alapértelmezett készlet nem változtatta meg a kimenetet az alapértelmezetthez képest
+- `radtint (nem_alap, `radtint=1,0.5,0.5,0.625,ffffffff;`)`: a nem alapértelmezett készlet nem változtatta meg a kimenetet az alapértelmezetthez képest
 - `reanimatedeyecolor (nem_alap, `ReanimatedEyeColor=1,18,60;`)`: a nem alapértelmezett készlet nem változtatta meg a kimenetet az alapértelmezetthez képest
 - `redeye`: történeti mód, régió-adatot kér (a vörösszem javítása)
 - `retouch`: történeti mód, régió-adatot kér (retusálás)
