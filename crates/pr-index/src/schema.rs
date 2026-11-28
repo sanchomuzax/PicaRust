@@ -1,0 +1,227 @@
+use rusqlite::Connection;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(super) const SHEMA_VERZIO: i64 = 1;
+static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SchemaAllapot {
+    Ures,
+    Ervenyes,
+    Ismeretlen,
+    Jovobeli(i64),
+    AdatbazisSerult,
+}
+
+pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, rusqlite::Error> {
+    let verzio = kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))?;
+    if verzio > SHEMA_VERZIO {
+        return Ok(SchemaAllapot::Jovobeli(verzio));
+    }
+    if verzio == 0 {
+        let tablakszam = kapcsolat.query_row(
+            "SELECT COUNT(*) FROM sqlite_master \
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            [],
+            |sor| sor.get::<_, i64>(0),
+        )?;
+        return Ok(if tablakszam == 0 {
+            SchemaAllapot::Ures
+        } else {
+            SchemaAllapot::Ismeretlen
+        });
+    }
+    if verzio != SHEMA_VERZIO {
+        return Ok(SchemaAllapot::Ismeretlen);
+    }
+
+    let mappak = tabla_oszlopok(kapcsolat, "mappak")?;
+    let kepek = tabla_oszlopok(kapcsolat, "kepek")?;
+    let mappak_ervenyes = mappak
+        == vec![
+            ("ut".to_string(), "BLOB".to_string(), true, 1),
+            ("nev".to_string(), "TEXT".to_string(), true, 0),
+        ];
+    let kepek_ervenyes = kepek
+        == vec![
+            ("ut".to_string(), "BLOB".to_string(), true, 1),
+            ("mappa".to_string(), "BLOB".to_string(), true, 0),
+            ("nev_keres".to_string(), "TEXT".to_string(), true, 0),
+            ("meret".to_string(), "TEXT".to_string(), true, 0),
+            ("mtime_ns".to_string(), "TEXT".to_string(), true, 0),
+        ];
+    let idegen_kulcs_ervenyes = idegen_kulcs_ervenyes(kapcsolat)?;
+    let mappa_index_ervenyes = mappa_index_ervenyes(kapcsolat)?;
+    Ok(
+        if mappak_ervenyes && kepek_ervenyes && idegen_kulcs_ervenyes && mappa_index_ervenyes {
+            SchemaAllapot::Ervenyes
+        } else {
+            SchemaAllapot::Ismeretlen
+        },
+    )
+}
+
+pub(super) fn sqlite_szerint_serult(hiba: &rusqlite::Error) -> bool {
+    matches!(
+        hiba,
+        rusqlite::Error::SqliteFailure(sqlite, _)
+            if matches!(
+                sqlite.code,
+                rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase
+            )
+    )
+}
+
+fn tabla_oszlopok(
+    kapcsolat: &Connection,
+    tabla: &str,
+) -> Result<Vec<(String, String, bool, i64)>, rusqlite::Error> {
+    let mut statement = kapcsolat.prepare(&format!("PRAGMA table_info({tabla})"))?;
+    let oszlopok = statement
+        .query_map([], |sor| {
+            Ok((
+                sor.get::<_, String>(1)?,
+                sor.get::<_, String>(2)?,
+                sor.get::<_, i64>(3)? != 0,
+                sor.get::<_, i64>(5)?,
+            ))
+        })?
+        .collect();
+    oszlopok
+}
+
+fn idegen_kulcs_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
+    let mut statement = kapcsolat.prepare("PRAGMA foreign_key_list(kepek)")?;
+    let kulcsok = statement
+        .query_map([], |sor| {
+            Ok((
+                sor.get::<_, i64>(0)?,
+                sor.get::<_, i64>(1)?,
+                sor.get::<_, String>(2)?,
+                sor.get::<_, String>(3)?,
+                sor.get::<_, String>(4)?,
+                sor.get::<_, String>(5)?,
+                sor.get::<_, String>(6)?,
+                sor.get::<_, String>(7)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(kulcsok
+        == vec![(
+            0,
+            0,
+            "mappak".to_string(),
+            "mappa".to_string(),
+            "ut".to_string(),
+            "NO ACTION".to_string(),
+            "CASCADE".to_string(),
+            "NONE".to_string(),
+        )])
+}
+
+fn mappa_index_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
+    let mut lista = kapcsolat.prepare("PRAGMA index_list(kepek)")?;
+    let indexek = lista
+        .query_map([], |sor| {
+            Ok((
+                sor.get::<_, String>(1)?,
+                sor.get::<_, i64>(2)?,
+                sor.get::<_, String>(3)?,
+                sor.get::<_, i64>(4)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    if !indexek.iter().any(|(nev, egyedi, eredet, reszleges)| {
+        nev == "kepek_mappa" && *egyedi == 0 && eredet == "c" && *reszleges == 0
+    }) {
+        return Ok(false);
+    }
+
+    let mut adatok = kapcsolat.prepare("PRAGMA index_info(kepek_mappa)")?;
+    let oszlopok = adatok
+        .query_map([], |sor| {
+            Ok((
+                sor.get::<_, i64>(0)?,
+                sor.get::<_, i64>(1)?,
+                sor.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(oszlopok == vec![(0, 1, "mappa".to_string())])
+}
+
+pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::Hiba> {
+    let elozo = kapcsolat
+        .query_row("PRAGMA application_id", [], |sor| sor.get::<_, i64>(0))
+        .map_err(schema_letrehozasi_hiba)?;
+    schema_letrehoz_belso(
+        kapcsolat,
+        "CREATE TABLE mappak (
+            ut BLOB PRIMARY KEY NOT NULL,
+            nev TEXT NOT NULL
+         );
+         CREATE TABLE kepek (
+            ut BLOB PRIMARY KEY NOT NULL,
+            mappa BLOB NOT NULL REFERENCES mappak(ut) ON DELETE CASCADE,
+            nev_keres TEXT NOT NULL,
+            meret TEXT NOT NULL,
+            mtime_ns TEXT NOT NULL
+         );
+         CREATE INDEX kepek_mappa ON kepek(mappa);
+         PRAGMA user_version = 1;",
+        uj_alkalmazas_azonosito(elozo),
+    )
+}
+
+fn schema_letrehoz_belso(
+    kapcsolat: &mut Connection,
+    sql: &str,
+    alkalmazas_azonosito: i64,
+) -> Result<(), crate::Hiba> {
+    let tx = kapcsolat
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(schema_letrehozasi_hiba)?;
+    tx.execute_batch(sql).map_err(schema_letrehozasi_hiba)?;
+    tx.pragma_update(None, "application_id", alkalmazas_azonosito)
+        .map_err(schema_letrehozasi_hiba)?;
+    tx.commit().map_err(schema_letrehozasi_hiba)
+}
+
+fn uj_alkalmazas_azonosito(elozo: i64) -> i64 {
+    loop {
+        let ido = match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(ido) => ido.as_nanos() as u64,
+            Err(_) => 0,
+        };
+        let sorszam = KOVETKEZO_AZONOSITO.fetch_add(1, Ordering::Relaxed);
+        let azonosito = (ido ^ ((std::process::id() as u64) << 16) ^ sorszam) & 0x7fff_ffff;
+        if azonosito != 0 && azonosito as i64 != elozo {
+            return azonosito as i64;
+        }
+    }
+}
+
+fn schema_letrehozasi_hiba(hiba: rusqlite::Error) -> crate::Hiba {
+    crate::Hiba::Megnyitas(format!("az új index sémája nem hozható létre: {hiba}"))
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::schema_letrehoz_belso;
+
+    #[test]
+    fn az_uj_schema_hibauzenete_tartalmazza_az_sqlite_okat() -> Result<(), String> {
+        let mut kapcsolat =
+            rusqlite::Connection::open_in_memory().map_err(|hiba| hiba.to_string())?;
+        let hiba = match schema_letrehoz_belso(&mut kapcsolat, "HIBÁS SQL", 1) {
+            Ok(()) => return Err("a szándékosan hibás SQL lefutott".to_string()),
+            Err(hiba) => hiba,
+        };
+        let szoveg = hiba.to_string();
+
+        assert!(szoveg.contains("az új index sémája nem hozható létre"));
+        assert!(szoveg.contains("syntax error"));
+        Ok(())
+    }
+}

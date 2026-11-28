@@ -119,22 +119,49 @@ fn zarolt_adatbazist_nem_tesz_felre() -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())?;
     drop(kezdeti);
     let zar = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
-    zar.execute_batch("BEGIN EXCLUSIVE; UPDATE mappak SET nev = 'album-masik'")
+    zar.execute_batch("BEGIN IMMEDIATE; UPDATE mappak SET nev = 'album-masik'")
         .map_err(|hiba| hiba.to_string())?;
 
-    match Index::megnyit(&fajl) {
-        Err(Hiba::Megnyitas(_)) => {}
-        Err(hiba) => return Err(format!("nem megnyitási hibát adott: {hiba}")),
-        Ok(mut index) => {
-            let muvelet = index.frissit(&[]);
-            assert!(matches!(muvelet, Err(Hiba::Lekerdezes(_))));
-        }
-    }
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    let mappak = index.mappak().map_err(|hiba| hiba.to_string())?;
+    assert_eq!(mappak.len(), 1);
+    assert_eq!(mappak[0].nev, "album");
+    assert_eq!(
+        index.kepek(&album).map_err(|hiba| hiba.to_string())?.len(),
+        1
+    );
 
     assert!(fajl.is_file());
     assert!(!regi_ut(&fajl).exists());
     zar.execute_batch("ROLLBACK")
         .map_err(|hiba| hiba.to_string())?;
+    let mappak = index.mappak().map_err(|hiba| hiba.to_string())?;
+    assert_eq!(mappak[0].nev, "album");
+    Ok(())
+}
+
+#[test]
+fn frissites_irasizar_mellett_hibat_ad_es_epen_hagyja_az_adatot() -> Result<(), String> {
+    let gy = TesztMappa::uj("frissitesi-zar")?;
+    let fajl = gy.join("index.sqlite");
+    let album = gy.join("album");
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(&[mappa(&album, "album", &[("eredeti.jpg", 12, 34)])])
+        .map_err(|hiba| hiba.to_string())?;
+    let zar = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    zar.execute_batch("BEGIN IMMEDIATE")
+        .map_err(|hiba| hiba.to_string())?;
+
+    let eredmeny = index.frissit(&[mappa(&album, "album", &[("uj.jpg", 56, 78)])]);
+
+    assert!(matches!(eredmeny, Err(Hiba::Lekerdezes(_))));
+    zar.execute_batch("ROLLBACK")
+        .map_err(|hiba| hiba.to_string())?;
+    let kepek = index.kepek(&album).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(kepek.len(), 1);
+    assert_eq!(kepek[0].ut, album.join("eredeti.jpg"));
+    assert_eq!((kepek[0].meret, kepek[0].mtime_ns), (12, 34));
     Ok(())
 }
 
@@ -154,12 +181,10 @@ fn serult_adatbazis_mellekallomanyait_is_felreteszi() -> Result<(), String> {
     for kiegeszito in kiserok {
         assert!(!ut_suffixel(&fajl, kiegeszito).exists());
         let regi_kisero = ut_suffixel(&regi_ut(&fajl), kiegeszito);
-        if regi_kisero.exists() {
-            assert_eq!(
-                fs::read(regi_kisero).map_err(|hiba| hiba.to_string())?,
-                kiegeszito.as_bytes()
-            );
-        }
+        assert_eq!(
+            fs::read(regi_kisero).map_err(|hiba| hiba.to_string())?,
+            kiegeszito.as_bytes()
+        );
     }
     Ok(())
 }
@@ -171,7 +196,7 @@ fn ismeretlen_schemaverziot_felretesz_es_ures_indexet_nyit() -> Result<(), Strin
     drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
     let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
     kapcsolat
-        .pragma_update(None, "user_version", 99_i64)
+        .execute_batch("CREATE TABLE regi_szerkezet (ertek TEXT); PRAGMA user_version = 0;")
         .map_err(|hiba| hiba.to_string())?;
     drop(kapcsolat);
 
