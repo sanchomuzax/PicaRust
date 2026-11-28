@@ -683,7 +683,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Border=1,60,52.5;",
+   "lanc": "Border=1,60,52.5,0.000000,00000000,00ffffff,0.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -691,7 +691,11 @@
    ],
    "parameterek": [
     "60",
-    "52.5"
+    "52.5",
+    "0.000000",
+    "00000000",
+    "00ffffff",
+    "0.000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "e0c87ed0d7ca104818cabf9914609cad97c771c31b72f0ba4de31ad314f3e133",
@@ -708,7 +712,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Border=1,60,52.5;",
+   "lanc": "Border=1,60,52.5,0.000000,00000000,00ffffff,0.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -716,7 +720,11 @@
    ],
    "parameterek": [
     "60",
-    "52.5"
+    "52.5",
+    "0.000000",
+    "00000000",
+    "00ffffff",
+    "0.000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "a91904a982dfd98d7318431cb88b8a8bd4bbdbd4e009e0d1862000dfdc60bead",
@@ -1705,7 +1713,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "dir_tint=1,0.5,0.5,0.25,0.25;",
+   "lanc": "dir_tint=1,0.5,0.5,0.25,0.25,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -1715,7 +1723,8 @@
     "0.5",
     "0.5",
     "0.25",
-    "0.25"
+    "0.25",
+    "ffffffff"
    ],
    "paramkeszlet": "alap",
    "sha256": "f9ecc70ef5266c21bd4917f43722d345b90819352ac6155b5d79187d31f080c3",
@@ -1732,7 +1741,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "dir_tint=1,0.5,0.5,0.25,0.25;",
+   "lanc": "dir_tint=1,0.5,0.5,0.25,0.25,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -1742,7 +1751,8 @@
     "0.5",
     "0.5",
     "0.25",
-    "0.25"
+    "0.25",
+    "ffffffff"
    ],
    "paramkeszlet": "alap",
    "sha256": "f20389979cc5523c4dcb1d92c41636ad8de48fc0158144f56fdb37fb4b617cf6",
@@ -1759,7 +1769,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "dir_tint=1,0.5,0.5,0.625,0.625;",
+   "lanc": "dir_tint=1,0.5,0.5,0.625,0.625,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -1769,7 +1779,8 @@
     "0.5",
     "0.5",
     "0.625",
-    "0.625"
+    "0.625",
+    "ffffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "b4110a1b3737b0ec6df2eae9f0741f71e5e246b22147e397bad006c13a2106f5",
@@ -1786,7 +1797,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "dir_tint=1,0.5,0.5,0.625,0.625;",
+   "lanc": "dir_tint=1,0.5,0.5,0.625,0.625,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -1796,7 +1807,8 @@
     "0.5",
     "0.5",
     "0.625",
-    "0.625"
+    "0.625",
+    "ffffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "7f24e999f0586557898e16dd08d9874a32368855559f20f7317051593d173079",
@@ -1813,7 +1825,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "dir_tint=1,0.5,0.5,0.625,0.625;",
+   "lanc": "dir_tint=1,0.5,0.5,0.625,0.625,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -1823,7 +1835,8 @@
     "0.5",
     "0.5",
     "0.625",
-    "0.625"
+    "0.625",
+    "ffffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "caee23cba14f14aa71262583aa53d66d508d792b43e29557bceeec6efba2fe68",
@@ -1884,7 +1897,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "DropShadow=1,17,225,55,65;",
+   "lanc": "DropShadow=1,17,225,55,65,00ffffff,30.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -1894,7 +1907,9 @@
     "17",
     "225",
     "55",
-    "65"
+    "65",
+    "00ffffff",
+    "30.000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "2b609bb9a55ed1e7b93f1a07cb1b7dfcc27c13e8cc752e845972d13691206815",
@@ -1911,7 +1926,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "DropShadow=1,17,225,55,65;",
+   "lanc": "DropShadow=1,17,225,55,65,00ffffff,30.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -1921,7 +1936,9 @@
     "17",
     "225",
     "55",
-    "65"
+    "65",
+    "00ffffff",
+    "30.000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "a54b02f74b617c5fc23306ed164e731131885904ecfb6714df731fac3704ef56",
@@ -2691,17 +2708,18 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "glow=1,0.325;",
+   "lanc": "glow=1,0.325,3.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0.325"
+    "0.325",
+    "3.000000"
    ],
    "paramkeszlet": "nem_alap",
-   "sha256": "2f319c1fff1f5fee449970a9b19ef1e4320a7367bf53c66dbb49453df1c883a8",
+   "sha256": "5a17d175cc026f64b329badf313a754adc503e96b17d10947f6c450d7e0be457",
    "ut": "elvarasok/effekt/glow/nem_alap__borton.png",
    "valtozott": true
   },
@@ -2715,17 +2733,18 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "glow=1,0.325;",
+   "lanc": "glow=1,0.325,3.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0.325"
+    "0.325",
+    "3.000000"
    ],
    "paramkeszlet": "nem_alap",
-   "sha256": "63715e51453abac09dff9844635a1c3bc87ec5c679098ca2449cd53956a73a5d",
+   "sha256": "08f52066f2f2b2c20b1abe5bb46c775798d9c24f68c0ad08afb05b4f51d6cc97",
    "ut": "elvarasok/effekt/glow/nem_alap__szinatmenet.png",
    "valtozott": true
   },
@@ -2783,17 +2802,18 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "glow2=1,0.325;",
+   "lanc": "glow2=1,0.325,3.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0.325"
+    "0.325",
+    "3.000000"
    ],
    "paramkeszlet": "nem_alap",
-   "sha256": "2f319c1fff1f5fee449970a9b19ef1e4320a7367bf53c66dbb49453df1c883a8",
+   "sha256": "5a17d175cc026f64b329badf313a754adc503e96b17d10947f6c450d7e0be457",
    "ut": "elvarasok/effekt/glow2/nem_alap__borton.png",
    "valtozott": true
   },
@@ -2807,17 +2827,18 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "glow2=1,0.325;",
+   "lanc": "glow2=1,0.325,3.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0.325"
+    "0.325",
+    "3.000000"
    ],
    "paramkeszlet": "nem_alap",
-   "sha256": "63715e51453abac09dff9844635a1c3bc87ec5c679098ca2449cd53956a73a5d",
+   "sha256": "08f52066f2f2b2c20b1abe5bb46c775798d9c24f68c0ad08afb05b4f51d6cc97",
    "ut": "elvarasok/effekt/glow2/nem_alap__szinatmenet.png",
    "valtozott": true
   },
@@ -3793,7 +3814,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Matte=1,20,1.6,50;",
+   "lanc": "Matte=1,20,1.6,50,00ffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -3802,7 +3823,8 @@
    "parameterek": [
     "20",
     "1.6",
-    "50"
+    "50",
+    "00ffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "45c9a33d4934467b124a4785319fc002a21afc9e5fce9ed886125367cdf6450b",
@@ -3819,7 +3841,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Matte=1,20,1.6,50;",
+   "lanc": "Matte=1,20,1.6,50,00ffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -3828,7 +3850,8 @@
    "parameterek": [
     "20",
     "1.6",
-    "50"
+    "50",
+    "00ffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "216d3fdce3b01633baedb9bc1360dbc0548022addd910770b008086454c48b7e",
@@ -3845,7 +3868,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Matte=1,20,1.6,50;",
+   "lanc": "Matte=1,20,1.6,50,00ffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -3854,7 +3877,8 @@
    "parameterek": [
     "20",
     "1.6",
-    "50"
+    "50",
+    "00ffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "3c307829888762669b219324d20a2bdf6f6aec06c26e5628960fc32faaff1918",
@@ -3937,7 +3961,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "MuseumMatte=1,62.5,70;",
+   "lanc": "MuseumMatte=1,62.5,70,001a0e03,00f0eae4;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -3945,7 +3969,9 @@
    ],
    "parameterek": [
     "62.5",
-    "70"
+    "70",
+    "001a0e03",
+    "00f0eae4"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "43a302f338eccbb74f5ad9d78fc852a9e1de2137f260ff293cf7898be9de6d08",
@@ -3962,7 +3988,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "MuseumMatte=1,62.5,70;",
+   "lanc": "MuseumMatte=1,62.5,70,001a0e03,00f0eae4;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -3970,7 +3996,9 @@
    ],
    "parameterek": [
     "62.5",
-    "70"
+    "70",
+    "001a0e03",
+    "00f0eae4"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "24c3ff4c9f831eae1c7fe9a602d3f521b9fd088714ad5702758626f9d6a5ebb0",
@@ -4053,14 +4081,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Neon=1,50;",
+   "lanc": "Neon=1,50,00ff0000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "50"
+    "50",
+    "00ff0000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "4f655ddce07602c35124cb5a51f3c32bff81b3d196cc6a7f7f823d7f79d1bbfc",
@@ -4077,14 +4106,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Neon=1,50;",
+   "lanc": "Neon=1,50,00ff0000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "50"
+    "50",
+    "00ff0000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "27606ba6edeadd4fb2ca92329a3faa1a8e616576200449fbea857ee83512f181",
@@ -4569,14 +4599,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "PicnikGrain=1,30;",
+   "lanc": "PicnikGrain=1,30,0;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "30"
+    "30",
+    "0"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "ae857c7c26b6172b69fc4db9ec73906119cbbce58f74012cd5806d5b274b4328",
@@ -4593,14 +4624,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "PicnikGrain=1,30;",
+   "lanc": "PicnikGrain=1,30,0;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "30"
+    "30",
+    "0"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "cb98ab4d03e3f167e72af747ae81144564bc3b04950ab5d956e7a7562e566b24",
@@ -4617,14 +4649,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "PicnikGrain=1,30;",
+   "lanc": "PicnikGrain=1,30,0;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "30"
+    "30",
+    "0"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "3347c311421ff00350600a26ebd08050144b09050fcc76f6e32f2974d74d6ecd",
@@ -4967,14 +5000,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Polaroid=1,-2.5;",
+   "lanc": "Polaroid=1,-2.5,00e2e2e2;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "-2.5"
+    "-2.5",
+    "00e2e2e2"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "8644106c5c02ce2106d8f014b81fabe8c353a0166b82d4affb720a232b92d2e7",
@@ -4991,14 +5025,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Polaroid=1,-2.5;",
+   "lanc": "Polaroid=1,-2.5,00e2e2e2;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "-2.5"
+    "-2.5",
+    "00e2e2e2"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "d52980dafc47b609593391b2d5c086965fac9c83b4c616ebf57c9205b7db5543",
@@ -5015,14 +5050,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Polaroid=1,-2.5;",
+   "lanc": "Polaroid=1,-2.5,00e2e2e2;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "-2.5"
+    "-2.5",
+    "00e2e2e2"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "6751003d7f2b4984edff8be87c4318117030ce81f2366bd0a03f041c6979b72d",
@@ -5895,14 +5931,16 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Sixties=1,60;",
+   "lanc": "Sixties=1,60,00ffffff,1;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "60"
+    "60",
+    "00ffffff",
+    "1"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "48b5b038203d25f2fd65ce5c070ccb4f603d802698b6aa3c9d1ddfebc1b3ce62",
@@ -5919,14 +5957,16 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Sixties=1,60;",
+   "lanc": "Sixties=1,60,00ffffff,1;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "60"
+    "60",
+    "00ffffff",
+    "1"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "21c60bbe1ab3143c1f29bfe9d9055be9215bcb136a9137e41fd7842d21e8d39c",
@@ -6062,14 +6102,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tilt=1,0;",
+   "lanc": "tilt=1,0,0.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0"
+    "0",
+    "0.000000"
    ],
    "paramkeszlet": "alap",
    "sha256": "447e15ed07dad27542e248ab4e6a286c1dda3e9bc913283d0eb2876ea26b17b1",
@@ -6086,14 +6127,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tilt=1,0;",
+   "lanc": "tilt=1,0,0.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0"
+    "0",
+    "0.000000"
    ],
    "paramkeszlet": "alap",
    "sha256": "c7f34dc3cd57917810c98e582d5e6679e52632dcde0ee6396a5a9413df786a36",
@@ -6110,14 +6152,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tilt=1,0.5;",
+   "lanc": "tilt=1,0.5,0.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0.5"
+    "0.5",
+    "0.000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "a749f04ea5f4c465be69204cd2d5780d666422b085d2932b934f9091aba93e2d",
@@ -6134,14 +6177,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tilt=1,0.5;",
+   "lanc": "tilt=1,0.5,0.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0.5"
+    "0.5",
+    "0.000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "0b587596fcc070c23cec2a5349da09935bd418a229a6d0e1846d59343cf5626f",
@@ -6158,14 +6202,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tilt=1,0.5;",
+   "lanc": "tilt=1,0.5,0.000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0.5"
+    "0.5",
+    "0.000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "e8db50e17a8fb196dac9fe09e02568085666b9915f5f11012ce4ceb828d8a803",
@@ -6182,14 +6227,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tint=1,0;",
+   "lanc": "tint=1,0,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0"
+    "0",
+    "ffffffff"
    ],
    "paramkeszlet": "alap",
    "sha256": "6f7cad0a1fc2426f051158fd42dbcad894888a0191000960649837472680f6eb",
@@ -6206,14 +6252,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tint=1,0;",
+   "lanc": "tint=1,0,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "0"
+    "0",
+    "ffffffff"
    ],
    "paramkeszlet": "alap",
    "sha256": "2485a1d410c63c04beec993ed953a34e895b9655bd0393e70796043c0161ad94",
@@ -6230,14 +6277,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tint=1,127.5;",
+   "lanc": "tint=1,127.5,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "127.5"
+    "127.5",
+    "ffffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "a7a6a3ce2970dc121817c9fdfd003f75b3a948bcf1bf5e0a8e4389d2a04bd13e",
@@ -6254,14 +6302,15 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "tint=1,127.5;",
+   "lanc": "tint=1,127.5,ffffffff;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
     192
    ],
    "parameterek": [
-    "127.5"
+    "127.5",
+    "ffffffff"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "b98285368162b3e7723c053dd360e4995be4b519a33d4e0b6c3ac89f46d54d73",
@@ -6684,7 +6733,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "TwoTone=1,47.5,60,50;",
+   "lanc": "TwoTone=1,47.5,60,50,00004488,00ffff00;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -6693,7 +6742,9 @@
    "parameterek": [
     "47.5",
     "60",
-    "50"
+    "50",
+    "00004488",
+    "00ffff00"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "472e1d1f828a5deaba6a68e453863013c69d2ace1f65b69c91d5cfab9cbd68f5",
@@ -6710,7 +6761,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "TwoTone=1,47.5,60,50;",
+   "lanc": "TwoTone=1,47.5,60,50,00004488,00ffff00;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -6719,7 +6770,9 @@
    "parameterek": [
     "47.5",
     "60",
-    "50"
+    "50",
+    "00004488",
+    "00ffff00"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "b6511a03994b2b3a444b4f7c5d6d703d68b32cb45fac4c5dc88fafbb1fee3b07",
@@ -6964,7 +7017,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Vignette=1,17.5,1.7,50;",
+   "lanc": "Vignette=1,17.5,1.7,50,00000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -6973,7 +7026,8 @@
    "parameterek": [
     "17.5",
     "1.7",
-    "50"
+    "50",
+    "00000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "ea030bc9db7f8d000536db7867e1bb88f8d235e1602c53a036bcf16a19999f59",
@@ -6990,7 +7044,7 @@
     "picasapy_commit": "0740144f550d87ebb29e5e62cfdb70683f141ad2",
     "picasapy_verzio": "1.0.184"
    },
-   "lanc": "Vignette=1,17.5,1.7,50;",
+   "lanc": "Vignette=1,17.5,1.7,50,00000000;",
    "licenc": "GPL-3.0-or-later (programmal előállított, szintetikus)",
    "meret": [
     256,
@@ -6999,7 +7053,8 @@
    "parameterek": [
     "17.5",
     "1.7",
-    "50"
+    "50",
+    "00000000"
    ],
    "paramkeszlet": "nem_alap",
    "sha256": "a0cec35252d0ccd224cd3a16bd9077bc4659a13d4dcf2edd7a79b2e5137afe60",
