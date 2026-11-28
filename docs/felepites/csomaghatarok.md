@@ -15,6 +15,15 @@ A munkaterület csomagjai és a köztük engedett függések. A lista gépi pár
 | `pr-render` | effektlánc alkalmazása képre | nem nyúl a lemezhez: képet kap, képet ad; nem függ más belső csomagtól |
 | `pr-app` | a Slint-felület és a vezérlők | a felület szála nem végez lemezműveletet, képdekódolást, adatbázis-lekérdezést |
 
+## A bejárások különbsége (`pr-scan`)
+
+A `kulonbseg` azonos képútvonal többszöri előfordulásakor az adott bejárás
+szeletében utolsó `Foto` adatait veszi figyelembe. A mappák útvonalanként
+egyszer jelennek meg, de az azonos mappa-bejegyzésekben lévő különböző képek
+mind részt vesznek az összevetésben. A különböző útvonalak bemeneti sorrendje
+nem befolyásolja az eredményt. A kimeneti listák növekvő `PathBuf` sorrendűek,
+ami eltérhet az útvonalak egyszerű szöveges rendezésétől.
+
 ## Engedett élek
 
 - `pr-app` minden más csomagot használhat.
