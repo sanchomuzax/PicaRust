@@ -44,6 +44,9 @@ pub(crate) type EffektAlkalmazo = fn(&image::RgbImage, &[String]) -> Result<imag
 
 include!(concat!(env!("OUT_DIR"), "/effektek.rs"));
 
+#[cfg(test)]
+mod ures_kep_tesztek;
+
 pub fn ismert_effektek() -> Vec<&'static str> {
     let mut nevek: Vec<_> = effektek::JEGYZEK
         .iter()

@@ -82,6 +82,9 @@ fn parameter_hiba(nyers: &str) -> crate::Hiba {
 
 fn autofix(kep: &image::RgbImage) -> image::RgbImage {
     let (szelesseg, magassag) = kep.dimensions();
+    if szelesseg == 0 || magassag == 0 {
+        return kep.clone();
+    }
     let pixelszam = u64::from(szelesseg) * u64::from(magassag);
     let (minta_szelesseg, minta_magassag) = if pixelszam <= AUTOFIX_MINTA_KUSZOB {
         (szelesseg, magassag)
