@@ -202,13 +202,35 @@ mod tesztek {
         );
     }
 
-    // A warm még nem implementált kanonikus név, itt a kihagyást védjük.
+    #[test]
+    fn melegites_utan_a_lanc_folytatodik() {
+        let kep = tesztkep();
+        let warm_es_invert = alkalmaz("warm=1;Invert=1;", &kep);
+        let csak_invert = alkalmaz("Invert=1;", &kep);
+
+        assert_ne!(warm_es_invert, csak_invert);
+        assert_eq!(
+            warm_es_invert,
+            alkalmaz("warm=1;", &kep).and_then(|melegitett| alkalmaz("Invert=1;", &melegitett))
+        );
+    }
+
+    #[test]
+    fn szigoru_alkalmazas_elfogadja_a_kanonikus_warm_lepest() {
+        let kep = tesztkep();
+
+        assert_eq!(
+            alkalmaz_szigoruan("warm=1;Invert=1;", &kep),
+            alkalmaz("warm=1;Invert=1;", &kep)
+        );
+    }
+
     #[test]
     fn kanonikus_feldolgozo_nelkuli_lepes_kimarad_es_a_lanc_folytatodik() {
         let kep = tesztkep();
 
         assert_eq!(
-            alkalmaz("warm=1;Invert=1;", &kep),
+            alkalmaz("enhance=1;Invert=1;", &kep),
             alkalmaz("Invert=1;", &kep)
         );
     }
@@ -218,8 +240,8 @@ mod tesztek {
         let kep = tesztkep();
 
         assert_eq!(
-            alkalmaz_szigoruan("warm=1;Invert=1;", &kep),
-            Err(Hiba::IsmeretlenEffekt("warm".to_owned()))
+            alkalmaz_szigoruan("enhance=1;Invert=1;", &kep),
+            Err(Hiba::IsmeretlenEffekt("enhance".to_owned()))
         );
     }
 
