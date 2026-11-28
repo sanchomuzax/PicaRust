@@ -532,23 +532,13 @@ fn lekerdezes_es_frissites_sorani_sqlite_serules_felismerheto_es_ujraepitheto() 
     let fajl = gy.join("index.sqlite");
     let album = gy.join("album");
     drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
-    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    let bejaras = [mappa(&album, "album", &[("foto.jpg", 1, 1)])];
+    let mut feltoltes = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    feltoltes
+        .frissit(&bejaras)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(feltoltes);
     let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
-    let album_bajtok = album.to_string_lossy().as_bytes().to_vec();
-    let kep_bajtok = album.join("foto.jpg").to_string_lossy().as_bytes().to_vec();
-    kapcsolat
-        .execute(
-            "INSERT INTO mappak (ut, nev) VALUES (?1, 'album')",
-            rusqlite::params![album_bajtok],
-        )
-        .map_err(|hiba| hiba.to_string())?;
-    kapcsolat
-        .execute(
-            "INSERT INTO kepek (ut, mappa, nev_keres, meret, mtime_ns) \
-             VALUES (?1, ?2, 'foto', '1', '1')",
-            rusqlite::params![kep_bajtok, album_bajtok],
-        )
-        .map_err(|hiba| hiba.to_string())?;
     let gyokerlap = kapcsolat
         .query_row(
             "SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'kepek'",
@@ -560,6 +550,7 @@ fn lekerdezes_es_frissites_sorani_sqlite_serules_felismerheto_es_ujraepitheto() 
         .query_row("PRAGMA page_size", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
     drop(kapcsolat);
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
     let eltolodas = u64::try_from(gyokerlap - 1)
         .map_err(|hiba| hiba.to_string())?
         .checked_mul(u64::try_from(lapmeret).map_err(|hiba| hiba.to_string())?)
@@ -592,7 +583,7 @@ fn lekerdezes_es_frissites_sorani_sqlite_serules_felismerheto_es_ujraepitheto() 
     };
     assert!(matches!(frissites_hiba, Hiba::Serult(_)));
 
-    let uj_index = index.ujraepit().map_err(|hiba| hiba.to_string())?;
+    let mut uj_index = index.ujraepit().map_err(|hiba| hiba.to_string())?;
 
     assert!(regi_ut(&fajl).is_file());
     assert!(uj_index
@@ -600,21 +591,11 @@ fn lekerdezes_es_frissites_sorani_sqlite_serules_felismerheto_es_ujraepitheto() 
         .map_err(|hiba| hiba.to_string())?
         .is_empty());
 
-    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
-    kapcsolat
-        .execute(
-            "INSERT INTO mappak (ut, nev) VALUES (?1, 'album')",
-            rusqlite::params![album_bajtok],
-        )
+    let mut feltoltes = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    feltoltes
+        .frissit(&bejaras)
         .map_err(|hiba| hiba.to_string())?;
-    kapcsolat
-        .execute(
-            "INSERT INTO kepek (ut, mappa, nev_keres, meret, mtime_ns) \
-             VALUES (?1, ?2, 'foto', '1', '1')",
-            rusqlite::params![kep_bajtok, album_bajtok],
-        )
-        .map_err(|hiba| hiba.to_string())?;
-    drop(kapcsolat);
+    drop(feltoltes);
     let mut fajlkezelo = OpenOptions::new()
         .write(true)
         .open(&fajl)
@@ -631,6 +612,16 @@ fn lekerdezes_es_frissites_sorani_sqlite_serules_felismerheto_es_ujraepitheto() 
         Ok(_) => return Err("a hibás adatbázisfejlécet a lekérdezés elfogadta".to_string()),
     };
     assert!(matches!(not_adatbazis_hiba, Hiba::Serult(_)));
+    let keres_hiba = match uj_index.keres("foto") {
+        Err(hiba) => hiba,
+        Ok(_) => return Err("a hibás adatbázisfejlécű index kereshető maradt".to_string()),
+    };
+    assert!(matches!(keres_hiba, Hiba::Serult(_)));
+    let frissites_hiba = match uj_index.frissit(&bejaras) {
+        Err(hiba) => hiba,
+        Ok(_) => return Err("a hibás adatbázisfejlécű index frissíthető maradt".to_string()),
+    };
+    assert!(matches!(frissites_hiba, Hiba::Serult(_)));
     let ujraepitett = uj_index.ujraepit().map_err(|hiba| hiba.to_string())?;
     assert!(PathBuf::from(format!("{}.1", regi_ut(&fajl).display())).is_file());
     assert!(ujraepitett
