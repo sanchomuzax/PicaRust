@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use pr_scan::Mappa;
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 
 const SHEMA_VERZIO: i64 = 1;
 
@@ -50,6 +50,7 @@ pub enum Hiba {
     Megnyitas(String),
     Schema(String),
     Lekerdezes(String),
+    Serult(String),
 }
 
 impl fmt::Display for Hiba {
@@ -60,6 +61,7 @@ impl fmt::Display for Hiba {
             Self::Lekerdezes(reszlet) => {
                 write!(formatter, "Az index lekérdezése sikertelen: {reszlet}")
             }
+            Self::Serult(reszlet) => write!(formatter, "Az index adatbázisa sérült: {reszlet}"),
         }
     }
 }
@@ -69,6 +71,7 @@ impl Error for Hiba {}
 /// Az index nyitott adatbázisát birtokló objektum.
 pub struct Index {
     kapcsolat: Connection,
+    fajl: PathBuf,
 }
 
 #[derive(Clone)]
@@ -105,33 +108,38 @@ impl Index {
         kapcsolat
             .busy_timeout(Duration::from_secs(3))
             .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-        let allapot = match schema_allapot(&kapcsolat) {
-            Ok(allapot) => allapot,
-            Err(hiba) if sqlite_szerint_serult(&hiba) => SchemaAllapot::AdatbazisSerult,
-            Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
-        };
-        let kapcsolat = match allapot {
-            SchemaAllapot::Ervenyes => kapcsolat,
-            SchemaAllapot::Ures => {
-                schema_letrehoz(&mut kapcsolat)?;
-                kapcsolat
+        let allapot = schema_allapot_es_letrehoz(&mut kapcsolat)?;
+        if matches!(
+            allapot,
+            SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult
+        ) {
+            drop(kapcsolat);
+            regi_felretesz(fajl)?;
+            kapcsolat = Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+            kapcsolat
+                .busy_timeout(Duration::from_secs(3))
+                .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+            if schema_allapot_es_letrehoz(&mut kapcsolat)? != SchemaAllapot::Ervenyes {
+                return Err(Hiba::Megnyitas(
+                    "az új index sémája nem hozható létre".to_string(),
+                ));
             }
-            SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult => {
-                drop(kapcsolat);
-                regi_felretesz(fajl)?;
-                let mut kapcsolat =
-                    Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-                kapcsolat
-                    .busy_timeout(Duration::from_secs(3))
-                    .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-                schema_letrehoz(&mut kapcsolat)?;
-                kapcsolat
-            }
-        };
+        }
         kapcsolat
             .pragma_update(None, "foreign_keys", "ON")
             .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-        Ok(Self { kapcsolat })
+        Ok(Self {
+            kapcsolat,
+            fajl: fajl.to_path_buf(),
+        })
+    }
+
+    /// Félreteszi ezt az indexet, és üres indexet nyit újraépítéshez a képtárból.
+    pub fn ujraepit(self) -> Result<Self, Hiba> {
+        let fajl = self.fajl.clone();
+        drop(self);
+        regi_felretesz(&fajl)?;
+        Self::megnyit(&fajl)
     }
 
     /// A kapott bejárást egy tranzakcióban az index teljes tartalmává teszi.
@@ -161,8 +169,8 @@ impl Index {
 
         let tx = self
             .kapcsolat
-            .transaction()
-            .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(lekerdezesi_hiba)?;
         let regi_kepek = regi_kepek(&tx)?;
         let mut uj = 0_u64;
         let mut modosult = 0_u64;
@@ -185,11 +193,10 @@ impl Index {
             .count() as u64;
 
         tx.execute("DELETE FROM mappak", [])
-            .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+            .map_err(lekerdezesi_hiba)?;
         mappak_beszur(&tx, &cel_mappak)?;
         kepek_beszur(&tx, &cel_kepek)?;
-        tx.commit()
-            .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        tx.commit().map_err(lekerdezesi_hiba)?;
 
         Ok(Osszesites {
             mappak: cel_mappak.len() as u64,
@@ -209,7 +216,7 @@ impl Index {
                  FROM mappak AS m LEFT JOIN kepek AS k ON k.mappa = m.ut \
                  GROUP BY m.ut, m.nev",
             )
-            .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+            .map_err(lekerdezesi_hiba)?;
         let sorok = statement
             .query_map([], |sor| {
                 Ok((
@@ -218,10 +225,10 @@ impl Index {
                     sor.get::<_, i64>(2)?,
                 ))
             })
-            .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+            .map_err(lekerdezesi_hiba)?;
         let mut mappak = Vec::new();
         for sor in sorok {
-            let (ut, nev, kep_db) = sor.map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+            let (ut, nev, kep_db) = sor.map_err(lekerdezesi_hiba)?;
             let kep_db = u64::try_from(kep_db).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
             mappak.push(MappaSor {
                 ut: ut_betoltes(&ut)?,
@@ -278,9 +285,64 @@ fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, rusqlite::Err
     if verzio != SHEMA_VERZIO {
         return Ok(SchemaAllapot::Ismeretlen);
     }
-    kapcsolat.prepare("SELECT ut, nev FROM mappak LIMIT 0")?;
-    kapcsolat.prepare("SELECT ut, mappa, nev_keres, meret, mtime_ns FROM kepek LIMIT 0")?;
+    let mappa_oszlopok = tabla_oszlopok(kapcsolat, "mappak")?;
+    let kep_oszlopok = tabla_oszlopok(kapcsolat, "kepek")?;
+    if !["ut", "nev"]
+        .iter()
+        .all(|nev| mappa_oszlopok.iter().any(|oszlop| oszlop == nev))
+        || !["ut", "mappa", "nev_keres", "meret", "mtime_ns"]
+            .iter()
+            .all(|nev| kep_oszlopok.iter().any(|oszlop| oszlop == nev))
+    {
+        return Ok(SchemaAllapot::Ismeretlen);
+    }
     Ok(SchemaAllapot::Ervenyes)
+}
+
+fn tabla_oszlopok(kapcsolat: &Connection, tabla: &str) -> Result<Vec<String>, rusqlite::Error> {
+    let lekerdezes = match tabla {
+        "mappak" => "PRAGMA table_info(mappak)",
+        "kepek" => "PRAGMA table_info(kepek)",
+        _ => return Ok(Vec::new()),
+    };
+    let mut statement = kapcsolat.prepare(lekerdezes)?;
+    let sorok = statement.query_map([], |sor| sor.get::<_, String>(1))?;
+    sorok.collect()
+}
+
+fn schema_allapot_es_letrehoz(kapcsolat: &mut Connection) -> Result<SchemaAllapot, Hiba> {
+    let tx = match kapcsolat.transaction_with_behavior(TransactionBehavior::Immediate) {
+        Ok(tx) => tx,
+        Err(hiba) if sqlite_szerint_serult(&hiba) => {
+            return Ok(SchemaAllapot::AdatbazisSerult);
+        }
+        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
+    };
+    let allapot = match schema_allapot(&tx) {
+        Ok(allapot) => allapot,
+        Err(hiba) if sqlite_szerint_serult(&hiba) => {
+            return Ok(SchemaAllapot::AdatbazisSerult);
+        }
+        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
+    };
+    if allapot == SchemaAllapot::Ures {
+        if let Err(hiba) = schema_letrehoz(&tx) {
+            if sqlite_szerint_serult(&hiba) {
+                return Ok(SchemaAllapot::AdatbazisSerult);
+            }
+            return Err(Hiba::Megnyitas(hiba.to_string()));
+        }
+    }
+    if matches!(allapot, SchemaAllapot::Ures | SchemaAllapot::Ervenyes) {
+        match tx.commit() {
+            Ok(()) => return Ok(SchemaAllapot::Ervenyes),
+            Err(hiba) if sqlite_szerint_serult(&hiba) => {
+                return Ok(SchemaAllapot::AdatbazisSerult);
+            }
+            Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
+        }
+    }
+    Ok(allapot)
 }
 
 fn sqlite_szerint_serult(hiba: &rusqlite::Error) -> bool {
@@ -294,28 +356,31 @@ fn sqlite_szerint_serult(hiba: &rusqlite::Error) -> bool {
     )
 }
 
-fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), Hiba> {
-    let tx = kapcsolat
-        .transaction()
-        .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+fn lekerdezesi_hiba(hiba: rusqlite::Error) -> Hiba {
+    let reszlet = hiba.to_string();
+    if sqlite_szerint_serult(&hiba) {
+        Hiba::Serult(reszlet)
+    } else {
+        Hiba::Lekerdezes(reszlet)
+    }
+}
+
+fn schema_letrehoz(tx: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     tx.execute_batch(
-        "CREATE TABLE mappak (
+        "CREATE TABLE IF NOT EXISTS mappak (
             ut BLOB PRIMARY KEY NOT NULL,
             nev TEXT NOT NULL
          );
-         CREATE TABLE kepek (
+         CREATE TABLE IF NOT EXISTS kepek (
             ut BLOB PRIMARY KEY NOT NULL,
             mappa BLOB NOT NULL REFERENCES mappak(ut) ON DELETE CASCADE,
             nev_keres TEXT NOT NULL,
             meret TEXT NOT NULL,
             mtime_ns TEXT NOT NULL
          );
-         CREATE INDEX kepek_mappa ON kepek(mappa);
+         CREATE INDEX IF NOT EXISTS kepek_mappa ON kepek(mappa);
          PRAGMA user_version = 1;",
     )
-    .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-    tx.commit()
-        .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))
 }
 
 fn regi_felretesz(fajl: &Path) -> Result<(), Hiba> {
@@ -368,7 +433,7 @@ fn ut_suffixel(ut: &Path, kiegeszito: &str) -> PathBuf {
 fn regi_kepek(tx: &Transaction<'_>) -> Result<HashMap<Vec<u8>, RegiKep>, Hiba> {
     let mut statement = tx
         .prepare("SELECT ut, mappa, meret, mtime_ns FROM kepek")
-        .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        .map_err(lekerdezesi_hiba)?;
     let sorok = statement
         .query_map([], |sor| {
             Ok((
@@ -378,11 +443,10 @@ fn regi_kepek(tx: &Transaction<'_>) -> Result<HashMap<Vec<u8>, RegiKep>, Hiba> {
                 sor.get::<_, String>(3)?,
             ))
         })
-        .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        .map_err(lekerdezesi_hiba)?;
     let mut kepek = HashMap::new();
     for sor in sorok {
-        let (ut, mappa, meret, mtime_ns) =
-            sor.map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        let (ut, mappa, meret, mtime_ns) = sor.map_err(lekerdezesi_hiba)?;
         kepek.insert(
             ut,
             RegiKep {
@@ -404,11 +468,11 @@ struct RegiKep {
 fn mappak_beszur(tx: &Transaction<'_>, mappak: &BTreeMap<Vec<u8>, String>) -> Result<(), Hiba> {
     let mut statement = tx
         .prepare("INSERT INTO mappak (ut, nev) VALUES (?1, ?2)")
-        .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        .map_err(lekerdezesi_hiba)?;
     for (ut, nev) in mappak {
         statement
             .execute(params![ut, nev])
-            .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+            .map_err(lekerdezesi_hiba)?;
     }
     Ok(())
 }
@@ -419,7 +483,7 @@ fn kepek_beszur(tx: &Transaction<'_>, kepek: &BTreeMap<Vec<u8>, KepAdat>) -> Res
             "INSERT INTO kepek (ut, mappa, nev_keres, meret, mtime_ns) \
              VALUES (?1, ?2, ?3, ?4, ?5)",
         )
-        .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        .map_err(lekerdezesi_hiba)?;
     for (ut, adat) in kepek {
         statement
             .execute(params![
@@ -429,7 +493,7 @@ fn kepek_beszur(tx: &Transaction<'_>, kepek: &BTreeMap<Vec<u8>, KepAdat>) -> Res
                 adat.meret.to_string(),
                 adat.mtime_ns.to_string()
             ])
-            .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+            .map_err(lekerdezesi_hiba)?;
     }
     Ok(())
 }
@@ -439,9 +503,7 @@ fn kep_lista<P: rusqlite::Params>(
     lekerdezes: &str,
     parameterek: P,
 ) -> Result<Vec<KepSor>, Hiba> {
-    let mut statement = kapcsolat
-        .prepare(lekerdezes)
-        .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+    let mut statement = kapcsolat.prepare(lekerdezes).map_err(lekerdezesi_hiba)?;
     let sorok = statement
         .query_map(parameterek, |sor| {
             Ok((
@@ -451,11 +513,10 @@ fn kep_lista<P: rusqlite::Params>(
                 sor.get::<_, String>(3)?,
             ))
         })
-        .map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        .map_err(lekerdezesi_hiba)?;
     let mut kepek = Vec::new();
     for sor in sorok {
-        let (ut, mappa, meret, mtime_ns) =
-            sor.map_err(|hiba| Hiba::Lekerdezes(hiba.to_string()))?;
+        let (ut, mappa, meret, mtime_ns) = sor.map_err(lekerdezesi_hiba)?;
         let meret = meret
             .parse::<u64>()
             .map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
