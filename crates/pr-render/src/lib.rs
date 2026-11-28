@@ -143,6 +143,14 @@ mod tesztek {
     }
 
     #[test]
+    fn sepia_szerepel_az_effektjegyzekben() {
+        assert!(
+            effektek::JEGYZEK.iter().any(|(nev, _, _)| *nev == "sepia"),
+            "A sepia effekt nincs regisztrálva"
+        );
+    }
+
+    #[test]
     fn nem_veges_boost_parameternel_az_alaperteket_hasznalja() {
         let kep = tesztkep();
         let alap = alkalmaz("Boost=1;", &kep);
@@ -190,14 +198,13 @@ mod tesztek {
         );
     }
 
-    // Ha a sepia effekt elkészül, mindkét próbában másik, még meg nem írt
-    // kanonikus nevet kell használni.
+    // A warm még nem implementált kanonikus név, itt a kihagyást védjük.
     #[test]
     fn kanonikus_feldolgozo_nelkuli_lepes_kimarad_es_a_lanc_folytatodik() {
         let kep = tesztkep();
 
         assert_eq!(
-            alkalmaz("sepia=1;Invert=1;", &kep),
+            alkalmaz("warm=1;Invert=1;", &kep),
             alkalmaz("Invert=1;", &kep)
         );
     }
@@ -207,8 +214,8 @@ mod tesztek {
         let kep = tesztkep();
 
         assert_eq!(
-            alkalmaz_szigoruan("sepia=1;Invert=1;", &kep),
-            Err(Hiba::IsmeretlenEffekt("sepia".to_owned()))
+            alkalmaz_szigoruan("warm=1;Invert=1;", &kep),
+            Err(Hiba::IsmeretlenEffekt("warm".to_owned()))
         );
     }
 
