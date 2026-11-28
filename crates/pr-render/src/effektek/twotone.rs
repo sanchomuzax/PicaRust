@@ -448,7 +448,7 @@ mod tesztek {
             assert_eq!(
                 crate::alkalmaz(lanc, &szurke),
                 Ok(vart_szurke_atmenet(vart_hex)),
-                "Eltérő PicasaPy szürkeátmenet: {azonosito}"
+                "Eltérő PicasaPy szürke színátmenet: {azonosito}"
             );
         }
     }
