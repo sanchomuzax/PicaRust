@@ -15,6 +15,10 @@ pub fn alkalmaz(
         Some(nyers) => rgb_hex(nyers)?,
         None => ALAP_SZIN,
     };
+    Ok(alkalmaz_szin(kep, szin))
+}
+
+pub(crate) fn alkalmaz_szin(kep: &image::RgbImage, szin: [u8; 3]) -> image::RgbImage {
     let sulyok = ansel_sulyok(szin);
 
     let mut szurke = Vec::with_capacity(kep.pixels().len());
@@ -59,7 +63,7 @@ pub fn alkalmaz(
         *cel = image::Rgb([szint as u8; 3]);
     }
 
-    Ok(eredmeny)
+    eredmeny
 }
 
 fn rgb_hex(nyers: &str) -> Result<[u8; 3], crate::Hiba> {

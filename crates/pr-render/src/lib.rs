@@ -45,7 +45,11 @@ pub(crate) type EffektAlkalmazo = fn(&image::RgbImage, &[String]) -> Result<imag
 include!(concat!(env!("OUT_DIR"), "/effektek.rs"));
 
 pub fn ismert_effektek() -> Vec<&'static str> {
-    let mut nevek: Vec<_> = effektek::JEGYZEK.iter().map(|(nev, _, _)| *nev).collect();
+    let mut nevek: Vec<_> = effektek::JEGYZEK
+        .iter()
+        .filter(|(_, lanc_nev, _)| !kanonikus_adatok::OROKOLT_ALIASOK.contains(lanc_nev))
+        .map(|(nev, _, _)| *nev)
+        .collect();
     nevek.sort_unstable();
     nevek
 }
@@ -235,7 +239,11 @@ mod tesztek {
 
         assert_eq!(
             alkalmaz("desat=1;Invert=1;", &kep),
-            alkalmaz("Invert=1;", &kep)
+            Ok(image::RgbImage::from_pixel(
+                1,
+                1,
+                image::Rgb([122, 122, 122])
+            ))
         );
         assert_eq!(lanc::ertelmez("desat=1,1,2,3;Invert=1;").lepesek.len(), 2);
         let tobb_param = lanc::ertelmez("desat=1,1,2,3,4;Invert=1;");
