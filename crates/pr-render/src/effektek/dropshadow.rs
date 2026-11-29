@@ -334,7 +334,7 @@ background_long|5|3|DropShadow=1,2,45,3,000000,123456789abc,50;|15|13|0,0,52,86,
 "#;
 
     // A PicasaPy teljes lánca a hibás lépést kihagyta; a kimenet minden sorban a bemenet.
-    // Ugyanaz az előállítóparancs, mint a fenti táblánál, `report.skipped` kiírásával.
+    // Ugyanaz az előállító parancs, mint a fenti táblánál, `report.skipped` kiírásával.
     const PICASAPY_KIHAGYASOK: &str = r#"
 bad_angle|16|16|DropShadow=1,4,not-a-number,10,000000,ffffff,30;|DropShadow
 bad_blur|16|16|DropShadow=1,4,90,nope,000000,ffffff,30;|DropShadow
