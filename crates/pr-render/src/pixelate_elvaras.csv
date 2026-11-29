@@ -1,0 +1,54 @@
+# PicasaPy 0740144f teljes lánca, minden RGB-kimenet teljes képes FNV-1a 64 ellenőrzőösszegével.
+# Előállító parancs (PICAPY_SRC egy helyi klón, amely tartalmazza a 0740144f commitot):
+# PICAPY_SRC="${PICAPY_SRC}" && test -n "$PICAPY_SRC" && mkdir -p .tmp/picasapy-0740144f && git -C "$PICAPY_SRC" archive --format=tar 0740144f src/picasapy | tar -xf - -C .tmp/picasapy-0740144f && PYTHONPATH=.tmp/picasapy-0740144f/src python3 -c 'import functools,numpy as np; from picasapy.ini.filters import parse_filters; from picasapy.render.chain import apply_filters; L=np.array([0,1,126,127,128,129,254,255],dtype=np.uint8); I=lambda p,w,h: np.full((h,w,3),255,dtype=np.uint8) if p=="white" else np.fromfunction(lambda y,x:np.stack([((m*x+n*y+o)%256 if p=="periodic" else L[(m*x+n*y+o)%8]) for m,n,o in ((17,23,3),(7,47,19),(31,13,89))],axis=-1),(h,w),dtype=int).astype(np.uint8); H=lambda a:functools.reduce(lambda h,b:((h^b)*1099511628211)&0xffffffffffffffff,a.tobytes(),14695981039346656037); C=[("default","periodic",5,3,"20","9","0"),("lower-1.5","periodic",5,7,"1.5","9","0"),("lower-2","periodic",5,7,"2","9","0"),("nearest-f32-7.5","periodic",61,97,"7.5","9","0"),("nearest-f32-40.5","periodic",61,97,"40.5","9","0"),("mode-minus-1-skips","periodic",8,5,"2","-1","0"),("mode-minus-half-to-zero","periodic",8,5,"2","-0.5","0"),("nonfinite-defaults","periodic",5,3,"nan","inf","-inf"),("empty-impact-skips","periodic",5,3,"","9","0"),("nonnumeric-impact-skips","periodic",5,3,"bad","9","0"),("mode-10-skips","periodic",5,3,"2","10","0"),("hardlight-order-boundary","periodic",17,9,"2","3","0"),("overlay-order-boundary","periodic",17,9,"2","6","0"),("hardlight-constructed-boundary","boundary",17,9,"2","3","0"),("overlay-constructed-boundary","boundary",17,9,"2","6","0"),("overlay-white-special","white",8,4,"2","6","0"),("fade-0.0001-odd","boundary",17,9,"2","9","0.0001"),("fade-99.99999-odd","boundary",17,9,"2","9","99.99999"),("limit-150","periodic",226,5,"150","9","0"),("above-limit-151","periodic",226,5,"151","9","0"),("large-1280x720","periodic",1280,720,"20","9","0"),("fade-25.5-mode-3","boundary",17,9,"2","3","25.5"),("fade-25.5-mode-6","boundary",17,9,"2","6","25.5"),("fade-50-mode-3","boundary",17,9,"2","3","50"),("fade-50-mode-6","boundary",17,9,"2","6","50"),("fade-weight-1-mode-3","boundary",17,9,"2","3","99.3"),("fade-weight-1-mode-6","boundary",17,9,"2","6","99.3"),("fade-1e-5-mode-3","boundary",17,9,"2","3","0.00001"),("fade-1e-5-mode-6","boundary",17,9,"2","6","0.00001"),("fade-4e-5-mode-3","boundary",17,9,"2","3","0.00004"),("fade-4e-5-mode-6","boundary",17,9,"2","6","0.00004"),("fade-4.5e-5-mode-3","boundary",17,9,"2","3","0.000045"),("fade-4.5e-5-mode-6","boundary",17,9,"2","6","0.000045"),("fade-100-mode-3","boundary",17,9,"2","3","100"),("fade-100-mode-6","boundary",17,9,"2","6","100"),("fade-minus-10-mode-3","boundary",17,9,"2","3","-10"),("fade-minus-10-mode-6","boundary",17,9,"2","6","-10"),("fade-150-mode-3","boundary",17,9,"2","3","150"),("fade-150-mode-6","boundary",17,9,"2","6","150")]+[("mode-"+str(m),"periodic",5,3,"2",str(m),"0") for m in range(10)]; print("# Forrás: PicasaPy 0740144f teljes lánc."); print("# Ellenőrzőösszeg: FNV-1a 64 a teljes RGB-kimenet bájtsorozatán."); print("name,pattern,width,height,impact,mode,fade,fnv1a64"); [print(name+","+p+","+str(w)+","+str(h)+","+size+","+mode+","+fade+","+format(H(apply_filters(I(p,w,h),tuple(parse_filters("Pixelate=1,"+size+","+mode+","+fade+";"))).image),"016x")) for name,p,w,h,size,mode,fade in C]' > .tmp/pixelate_elvaras.inline.csv
+# A negatív mód PicasaPy-hibát ír stderr-re, majd az apply_filters kihagyja a lépést.
+name,pattern,width,height,impact,mode,fade,fnv1a64
+default,periodic,5,3,20,9,0,4b50dd5816606d7a
+lower-1.5,periodic,5,7,1.5,9,0,be671b587b1b9b23
+lower-2,periodic,5,7,2,9,0,be671b587b1b9b23
+nearest-f32-7.5,periodic,61,97,7.5,9,0,1112d1d6fda36a36
+nearest-f32-40.5,periodic,61,97,40.5,9,0,f2b7758bde874e90
+mode-minus-1-skips,periodic,8,5,2,-1,0,aa9f71c95343e4d5
+mode-minus-half-to-zero,periodic,8,5,2,-0.5,0,282e08d1113108aa
+nonfinite-defaults,periodic,5,3,nan,inf,-inf,4b50dd5816606d7a
+empty-impact-skips,periodic,5,3,,9,0,2bbe4f3c2688c097
+nonnumeric-impact-skips,periodic,5,3,bad,9,0,2bbe4f3c2688c097
+mode-10-skips,periodic,5,3,2,10,0,2bbe4f3c2688c097
+hardlight-order-boundary,periodic,17,9,2,3,0,13df9f337eb5ac02
+overlay-order-boundary,periodic,17,9,2,6,0,fabef83358a050a4
+hardlight-constructed-boundary,boundary,17,9,2,3,0,a419a5bb81567056
+overlay-constructed-boundary,boundary,17,9,2,6,0,3d046215d3b59fd2
+overlay-white-special,white,8,4,2,6,0,959504620d9ca445
+fade-0.0001-odd,boundary,17,9,2,9,0.0001,382cccd8817dd635
+fade-99.99999-odd,boundary,17,9,2,9,99.99999,59311b68e1000ef4
+limit-150,periodic,226,5,150,9,0,1d6f2e6f71cdb9b0
+above-limit-151,periodic,226,5,151,9,0,6ffd25c16894f2c1
+large-1280x720,periodic,1280,720,20,9,0,26d3c6bf7e59fba5
+fade-25.5-mode-3,boundary,17,9,2,3,25.5,1467751bef1ea893
+fade-25.5-mode-6,boundary,17,9,2,6,25.5,bcb7e5701b711e7b
+fade-50-mode-3,boundary,17,9,2,3,50,1de713fe23c6d2e6
+fade-50-mode-6,boundary,17,9,2,6,50,f9eacea79d29b76c
+fade-weight-1-mode-3,boundary,17,9,2,3,99.3,595d09e9064b774d
+fade-weight-1-mode-6,boundary,17,9,2,6,99.3,10308074546223b5
+fade-1e-5-mode-3,boundary,17,9,2,3,0.00001,a419a5bb81567056
+fade-1e-5-mode-6,boundary,17,9,2,6,0.00001,3d046215d3b59fd2
+fade-4e-5-mode-3,boundary,17,9,2,3,0.00004,a419a5bb81567056
+fade-4e-5-mode-6,boundary,17,9,2,6,0.00004,3d046215d3b59fd2
+fade-4.5e-5-mode-3,boundary,17,9,2,3,0.000045,74ef03cd3051a6da
+fade-4.5e-5-mode-6,boundary,17,9,2,6,0.000045,678dffc0f4f30a4a
+fade-100-mode-3,boundary,17,9,2,3,100,b5855fa071cb3de6
+fade-100-mode-6,boundary,17,9,2,6,100,b5855fa071cb3de6
+fade-minus-10-mode-3,boundary,17,9,2,3,-10,a419a5bb81567056
+fade-minus-10-mode-6,boundary,17,9,2,6,-10,3d046215d3b59fd2
+fade-150-mode-3,boundary,17,9,2,3,150,b5855fa071cb3de6
+fade-150-mode-6,boundary,17,9,2,6,150,b5855fa071cb3de6
+mode-0,periodic,5,3,2,0,0,8499d2ee3cbaabc5
+mode-1,periodic,5,3,2,1,0,f3caace254a6af57
+mode-2,periodic,5,3,2,2,0,acfb7486666bae39
+mode-3,periodic,5,3,2,3,0,311e974333cddaa6
+mode-4,periodic,5,3,2,4,0,e0e76eafbe8888a7
+mode-5,periodic,5,3,2,5,0,eb68c984511fc029
+mode-6,periodic,5,3,2,6,0,2c91ad2a85ec09f8
+mode-7,periodic,5,3,2,7,0,886971abece1a020
+mode-8,periodic,5,3,2,8,0,890aec47ad9506b3
+mode-9,periodic,5,3,2,9,0,2f7be5fc5d1f03d7
