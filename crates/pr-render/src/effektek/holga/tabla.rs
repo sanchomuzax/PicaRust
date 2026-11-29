@@ -1,6 +1,6 @@
 // PicasaPy 0740144f teljes láncának pixelmérései.
 //
-// Előállítás: a PICASAPY_REPO egy helyi PicasaPy Git-munkafa legyen.
+// Előállítás: a PICASAPY_REPO egy helyi PicasaPy-klón útvonala legyen.
 //
 // ```sh
 // set -euo pipefail
