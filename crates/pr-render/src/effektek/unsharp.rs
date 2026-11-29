@@ -92,7 +92,6 @@ const FIX_KEREKITO: i32 = 255;
 const FIX_ELTOLAS: u32 = 14;
 const KEVERES_SKALA: f64 = 512.0;
 const KEVERES_ELTOLAS: u32 = 8;
-const K_PLAFON: i32 = 1 << 22;
 const ALAP_EROSSEG: f64 = 0.6;
 
 pub fn alkalmaz(
@@ -100,17 +99,21 @@ pub fn alkalmaz(
     parameterek: &[String],
 ) -> Result<image::RgbImage, crate::Hiba> {
     let erosseg = hatas(parameterek)?;
+    Ok(unsharp_alkalmaz(kep, erosseg))
+}
+
+pub(super) fn unsharp_alkalmaz(kep: &image::RgbImage, erosseg: f64) -> image::RgbImage {
     if kep.width() == 0 || kep.height() == 0 {
-        return Ok(kep.clone());
+        return kep.clone();
     }
 
-    let k = ((KEVERES_SKALA * erosseg).trunc() as i32).min(K_PLAFON);
+    let k = (KEVERES_SKALA * erosseg).trunc() as i32;
     if k == 0 {
-        return Ok(kep.clone());
+        return kep.clone();
     }
 
     let elmosott = unsharp_elmosas(kep);
-    Ok(unsharp_keveres(kep, &elmosott, k))
+    unsharp_keveres(kep, &elmosott, k)
 }
 
 fn hatas(parameterek: &[String]) -> Result<f64, crate::Hiba> {
