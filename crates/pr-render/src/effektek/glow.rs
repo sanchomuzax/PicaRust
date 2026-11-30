@@ -239,7 +239,7 @@ fn gamma_tabla() -> [u8; 256] {
     })
 }
 
-fn elmosas(kep: &mut image::RgbImage, sugar: f64) {
+pub(super) fn elmosas(kep: &mut image::RgbImage, sugar: f64) {
     if sugar <= 0.0 || sugar.is_nan() {
         return;
     }
