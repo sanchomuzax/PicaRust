@@ -66,7 +66,7 @@ fn rgb_hex(ertek: &str) -> Result<[u8; 3], crate::Hiba> {
     Ok([csatorna(2)?, csatorna(4)?, csatorna(6)?])
 }
 
-fn szinthuzas(kep: &image::RgbImage) -> image::RgbImage {
+pub(super) fn szinthuzas(kep: &image::RgbImage) -> image::RgbImage {
     let (szelesseg, magassag) = kep.dimensions();
     let felso_sor = magassag * 5 / 100;
     let also_sor = magassag * 95 / 100;
@@ -148,24 +148,35 @@ fn szinthuzo_tabla(also: u8, felso: u8) -> [u8; 256] {
 fn telitetlenites(kep: &image::RgbImage, preserve: f64) -> image::RgbImage {
     let preserve = preserve as f32;
     let preserve = preserve.trunc() as i32;
+    telitetlenites_egesz(kep, preserve)
+}
+
+pub(super) fn telitetlenites_egesz(kep: &image::RgbImage, preserve: i32) -> image::RgbImage {
     if preserve == 256 {
         return kep.clone();
     }
-    let suly = 256 - preserve;
+    let suly = 256_i32.wrapping_sub(preserve);
     let mut eredmeny = kep.clone();
     for pixel in eredmeny.pixels_mut() {
         let [voros, zold, kek] = pixel.0.map(i32::from);
         let luma = (77 * voros + 151 * zold + 28 * kek) >> 8;
         *pixel = image::Rgb([
-            (voros + (((luma - voros) * suly) >> 8)).clamp(0, 255) as u8,
-            (zold + (((luma - zold) * suly) >> 8)).clamp(0, 255) as u8,
-            (kek + (((luma - kek) * suly) >> 8)).clamp(0, 255) as u8,
+            csatorna_megorzese(voros, luma, suly),
+            csatorna_megorzese(zold, luma, suly),
+            csatorna_megorzese(kek, luma, suly),
         ]);
     }
     eredmeny
 }
 
-fn gamma_tabla(szin: [u8; 3]) -> Option<[u8; 256]> {
+fn csatorna_megorzese(csatorna: i32, luma: i32, suly: i32) -> u8 {
+    let kulonbseg = luma.wrapping_sub(csatorna);
+    csatorna
+        .wrapping_add(kulonbseg.wrapping_mul(suly) >> 8)
+        .clamp(0, 255) as u8
+}
+
+pub(super) fn gamma_tabla(szin: [u8; 3]) -> Option<[u8; 256]> {
     let maximum = *szin.iter().max()?;
     let osszeg = szin.iter().map(|ertek| u32::from(*ertek)).sum::<u32>() * 85;
     if maximum == 0 || osszeg == 0 {
