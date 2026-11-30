@@ -105,10 +105,18 @@ pub fn alkalmaz(
     if parameterek.len() < 4 {
         return Err(hibas_parameter("hiányzik az x, y, Feather vagy Shade paraméter"));
     }
-    let x = super::_effekt_radtint::lebego(parameterek, 0, None)?;
-    let y = super::_effekt_radtint::lebego(parameterek, 1, None)?;
-    let feather = tartomanyba_vag(super::_effekt_radtint::lebego(parameterek, 2, None)?, 0.0, 1.0);
-    let shade = tartomanyba_vag(super::_effekt_radtint::lebego(parameterek, 3, None)?, 0.0, 1.0);
+    let x = super::_effekt_radtint::lebego(parameterek, 0, None, NEV)?;
+    let y = super::_effekt_radtint::lebego(parameterek, 1, None, NEV)?;
+    let feather = tartomanyba_vag(
+        super::_effekt_radtint::lebego(parameterek, 2, None, NEV)?,
+        0.0,
+        1.0,
+    );
+    let shade = tartomanyba_vag(
+        super::_effekt_radtint::lebego(parameterek, 3, None, NEV)?,
+        0.0,
+        1.0,
+    );
     let (szin, alfa) = match parameterek.get(4) {
         Some(ertek) => super::_effekt_radtint::szin(ertek, ertek.trim())?,
         None => (ALAP_SZIN, ALAP_ALFA),
@@ -168,7 +176,7 @@ fn tartomanyba_vag(ertek: f64, minimum: f64, maximum: f64) -> f64 {
     }
 }
 
-fn kozeppont(meret: u32, pozicio: f64, mezo: &str) -> Result<i64, crate::Hiba> {
+pub(super) fn kozeppont(meret: u32, pozicio: f64, mezo: &str) -> Result<i64, crate::Hiba> {
     let ertek = f64::from(meret) * pozicio;
     if !ertek.is_finite() || ertek < i64::MIN as f64 || ertek >= i64::MAX as f64 {
         return Err(hibas_parameter(mezo));
@@ -176,15 +184,15 @@ fn kozeppont(meret: u32, pozicio: f64, mezo: &str) -> Result<i64, crate::Hiba> {
     Ok(ertek.trunc() as i64)
 }
 
-fn lepesvektor(
-    x: f64,
-    feather: f64,
-    magassag: u32,
-) -> Result<(i64, i64), crate::Hiba> {
+pub(super) fn iranykomponens(vektor: f64, skala: f64) -> f64 {
+    vektor / skala
+}
+
+fn lepesvektor(x: f64, feather: f64, magassag: u32) -> Result<(i64, i64), crate::Hiba> {
     let szog = (x - 0.5) * SZOG_TARTOMANY * FOK_RADIAN;
     let skala = feather * f64::from(magassag);
-    let lepes_x = FIXPONTOS_EGY * szog.sin() / skala;
-    let lepes_y = FIXPONTOS_EGY * szog.cos() / skala;
+    let lepes_x = iranykomponens(FIXPONTOS_EGY * szog.sin(), skala);
+    let lepes_y = iranykomponens(FIXPONTOS_EGY * szog.cos(), skala);
     if !lepes_x.is_finite()
         || !lepes_y.is_finite()
         || lepes_x < i64::MIN as f64
@@ -648,6 +656,16 @@ mod tesztek {
                 Err(crate::Hiba::HibasParameter { .. })
             ));
         }
+    }
+
+    #[test]
+    fn hibas_lebego_parameternel_a_dir_tint_nevvel_ter_vissza() {
+        let kep = tesztkep(1, 1);
+        let parameterek = ["nem-szam", "0.5", "0.25", "0.25"].map(str::to_owned);
+        assert!(matches!(
+            super::alkalmaz(&kep, &parameterek),
+            Err(crate::Hiba::HibasParameter { effekt, .. }) if effekt == "dir_tint"
+        ));
     }
 
     #[test]
