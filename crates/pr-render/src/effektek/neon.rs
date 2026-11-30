@@ -56,7 +56,7 @@ fn szin_parameter(
     ])
 }
 
-fn hex_bajt(felso: u8, also: u8) -> u8 {
+pub(super) fn hex_bajt(felso: u8, also: u8) -> u8 {
     hex_jegy(felso) * 16 + hex_jegy(also)
 }
 
@@ -265,16 +265,19 @@ fn szinezett_el(kep: &image::RgbImage, szin: [u8; 3]) -> image::RgbImage {
         let el = kep.get_pixel(x, y).0;
         let negyzet = el.map(|csatorna| (u16::from(csatorna) * u16::from(csatorna) / 255) as u8);
         let forditott = negyzet.map(|csatorna| 255 - csatorna);
-        let szurke = (((632 * i32::from(forditott[0])) >> 9)
-            + ((1248 * i32::from(forditott[1])) >> 9)
-            + ((168 * i32::from(forditott[2])) >> 9)
-            + 2)
-            >> 2;
+        let szurke = haeberli_luma(forditott);
         image::Rgb(tabla[szurke.clamp(0, 255) as usize])
     })
 }
 
-fn ujraszinezes(szin: [u8; 3], cel: u8) -> [u8; 3] {
+pub(super) fn haeberli_luma([voros, zold, kek]: [u8; 3]) -> i32 {
+    let voros = (632 * i32::from(voros)) >> 9;
+    let zold = (1248 * i32::from(zold)) >> 9;
+    let kek = (168 * i32::from(kek)) >> 9;
+    (voros + zold + kek + 2) >> 2
+}
+
+pub(super) fn ujraszinezes(szin: [u8; 3], cel: u8) -> [u8; 3] {
     const SULYOK: [f64; 3] = [0.3086, 0.6094, 0.0820];
     let luma_szin = (SULYOK[0] * f64::from(szin[0])
         + SULYOK[1] * f64::from(szin[1])
