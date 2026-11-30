@@ -8,10 +8,13 @@ pub fn alkalmaz(
     kep: &image::RgbImage,
     parameterek: &[String],
 ) -> Result<image::RgbImage, crate::Hiba> {
-    let x = lebego(parameterek, 0, 0.5)?;
-    let y = lebego(parameterek, 1, 0.5)?;
-    let feather = lebego(parameterek, 2, 0.25)?.clamp(0.0, 1.0);
-    let szin = szin(parameterek, 3)?;
+    let x = lebego(parameterek, 0, Some(0.5))?;
+    let y = lebego(parameterek, 1, Some(0.5))?;
+    let feather = lebego(parameterek, 2, Some(0.25))?.clamp(0.0, 1.0);
+    let szin = match parameterek.get(3) {
+        Some(nyers) => szin(nyers, nyers)?.0,
+        None => ALAP_SZIN,
+    };
     let kozeppont_x = kozeppont(kep.width(), x)
         .ok_or_else(|| hibas_parameter(&parameterek[0]))?;
     let kozeppont_y = kozeppont(kep.height(), y)
@@ -47,9 +50,13 @@ pub fn alkalmaz(
     Ok(eredmeny)
 }
 
-fn lebego(parameterek: &[String], index: usize, alap: f64) -> Result<f64, crate::Hiba> {
+pub(super) fn lebego(
+    parameterek: &[String],
+    index: usize,
+    alap: Option<f64>,
+) -> Result<f64, crate::Hiba> {
     let Some(nyers) = parameterek.get(index) else {
-        return Ok(alap);
+        return alap.ok_or_else(|| hibas_parameter("hiányzó lebegőpontos paraméter"));
     };
     nyers
         .trim()
@@ -57,15 +64,13 @@ fn lebego(parameterek: &[String], index: usize, alap: f64) -> Result<f64, crate:
         .map_err(|_| hibas_parameter(nyers))
 }
 
-fn szin(parameterek: &[String], index: usize) -> Result<[u8; 3], crate::Hiba> {
-    let Some(nyers) = parameterek.get(index) else {
-        return Ok(ALAP_SZIN);
-    };
+pub(super) fn szin(
+    nyers: &str,
+    hibas_mezo: &str,
+) -> Result<([u8; 3], u8), crate::Hiba> {
     let nyers = nyers.trim().as_bytes();
     if nyers.is_empty() || !nyers.iter().all(u8::is_ascii_hexdigit) {
-        return Err(hibas_parameter(
-            parameterek.get(index).map_or("", String::as_str),
-        ));
+        return Err(hibas_parameter(hibas_mezo));
     }
 
     let mut mezo = [b'0'; 8];
@@ -75,18 +80,21 @@ fn szin(parameterek: &[String], index: usize) -> Result<[u8; 3], crate::Hiba> {
         let kezdet = mezo.len() - nyers.len();
         mezo[kezdet..].copy_from_slice(nyers);
     }
-    Ok([
-        hex_bajt(mezo[2], mezo[3]),
-        hex_bajt(mezo[4], mezo[5]),
-        hex_bajt(mezo[6], mezo[7]),
-    ])
+    Ok((
+        [
+            hex_bajt(mezo[2], mezo[3]),
+            hex_bajt(mezo[4], mezo[5]),
+            hex_bajt(mezo[6], mezo[7]),
+        ],
+        hex_bajt(mezo[0], mezo[1]),
+    ))
 }
 
-fn hex_bajt(felso: u8, also: u8) -> u8 {
+pub(super) fn hex_bajt(felso: u8, also: u8) -> u8 {
     (hex_jegy(felso) << 4) | hex_jegy(also)
 }
 
-fn hex_jegy(jegy: u8) -> u8 {
+pub(super) fn hex_jegy(jegy: u8) -> u8 {
     match jegy {
         b'0'..=b'9' => jegy - b'0',
         b'a'..=b'f' => jegy - b'a' + 10,
