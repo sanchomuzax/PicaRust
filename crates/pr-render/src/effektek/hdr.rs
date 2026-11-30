@@ -6,35 +6,36 @@ pub fn alkalmaz(
     kep: &image::RgbImage,
     parameterek: &[String],
 ) -> Result<image::RgbImage, crate::Hiba> {
-    let sugar = szam_parameter(parameterek, 0, 20.0)?.max(1.3);
-    let erosseg = szam_parameter(parameterek, 1, 3.0)?;
-    let fade = szam_parameter(parameterek, 2, 0.0)?;
+    let sugar = szam_parameter(parameterek, 0, 20.0, NEV)?.max(1.3);
+    let erosseg = szam_parameter(parameterek, 1, 3.0, NEV)?;
+    let fade = szam_parameter(parameterek, 2, 0.0, NEV)?;
     if kep.width() == 0 || kep.height() == 0 {
         return Ok(kep.clone());
     }
 
     let elmosott = nativ_elmosas(kep, sugar);
-    let q11 = erosseg_q11(erosseg)?;
+    let q11 = erosseg_q11(erosseg, NEV, "Strength Q11 értéken kívül")?;
     let kontrasztos = helyi_kontraszt(kep, &elmosott, q11);
     Ok(fade_keveres(kep, &kontrasztos, fade))
 }
 
-fn szam_parameter(
+pub(super) fn szam_parameter(
     parameterek: &[String],
     index: usize,
     alap: f64,
+    effekt: &str,
 ) -> Result<f64, crate::Hiba> {
     let Some(nyers) = parameterek.get(index) else {
         return Ok(alap);
     };
     let ertek = picasapy_float(nyers).ok_or_else(|| crate::Hiba::HibasParameter {
-        effekt: NEV.to_owned(),
+        effekt: effekt.to_owned(),
         ok: nyers.clone(),
     })?;
     Ok(if ertek.is_finite() { ertek } else { alap })
 }
 
-fn picasapy_float(nyers: &str) -> Option<f64> {
+pub(super) fn picasapy_float(nyers: &str) -> Option<f64> {
     let nyers = nyers.trim();
     let bajtok = nyers.as_bytes();
     if bajtok.iter().enumerate().any(|(index, bajt)| {
@@ -60,7 +61,11 @@ fn picasapy_float(nyers: &str) -> Option<f64> {
     }
 }
 
-fn erosseg_q11(erosseg: f64) -> Result<i32, crate::Hiba> {
+pub(super) fn erosseg_q11(
+    erosseg: f64,
+    effekt: &str,
+    tartomany_hiba: &str,
+) -> Result<i32, crate::Hiba> {
     let f32_erosseg = erosseg as f32;
     let q_float = f32_erosseg * 2048.0_f32;
     let eltol = if q_float >= 0.0 { 0.5_f32 } else { -0.5_f32 };
@@ -68,8 +73,8 @@ fn erosseg_q11(erosseg: f64) -> Result<i32, crate::Hiba> {
     let q_f64 = f64::from(q_kerek);
     if !q_kerek.is_finite() || q_f64 < f64::from(i32::MIN) || q_f64 > f64::from(i32::MAX) {
         return Err(crate::Hiba::HibasParameter {
-            effekt: NEV.to_owned(),
-            ok: format!("Strength Q11 értéken kívül: {erosseg}"),
+            effekt: effekt.to_owned(),
+            ok: format!("{tartomany_hiba}: {erosseg}"),
         });
     }
     Ok(q_kerek as i32)
@@ -98,7 +103,7 @@ fn helyi_kontraszt(
     kimenet
 }
 
-fn szorzott_resz(kulonbseg: i32, q11: i32) -> i32 {
+pub(super) fn szorzott_resz(kulonbseg: i32, q11: i32) -> i32 {
     let pixel = kulonbseg.clamp(0, 255);
     let szorzat = pixel.wrapping_mul(q11);
     let sar9 = szorzat >> 9;
@@ -146,14 +151,14 @@ fn fade_keveres(
 }
 
 #[derive(Clone, Copy)]
-struct BlurEgyutthatok {
+pub(super) struct BlurEgyutthatok {
     k: u32,
     tavolsag: usize,
     szelso_suly: u32,
     oszto: u32,
 }
 
-fn nativ_elmosas(kep: &image::RgbImage, sugar: f64) -> image::RgbImage {
+pub(super) fn nativ_elmosas(kep: &image::RgbImage, sugar: f64) -> image::RgbImage {
     let szelesseg = kep.width() as usize;
     let magassag = kep.height() as usize;
     let muveleti_sugar = sugar as f32;
@@ -184,7 +189,7 @@ fn nativ_elmosas(kep: &image::RgbImage, sugar: f64) -> image::RgbImage {
     })
 }
 
-fn sugar_kvantal(sugar: f32) -> f32 {
+pub(super) fn sugar_kvantal(sugar: f32) -> f32 {
     if sugar.is_nan() || sugar < 1.0 {
         return 0.0;
     }
@@ -206,12 +211,12 @@ fn sugar_kvantal(sugar: f32) -> f32 {
     sugar
 }
 
-fn vagott_sugar(sugar: f32, hossz: u32) -> f32 {
+pub(super) fn vagott_sugar(sugar: f32, hossz: u32) -> f32 {
     let sugar = if sugar > 0.0 { sugar } else { 0.0 };
     sugar.min(253.0).min(hossz as f32 * 0.5)
 }
 
-fn blur_egyutthatok(sugar: f32) -> BlurEgyutthatok {
+pub(super) fn blur_egyutthatok(sugar: f32) -> BlurEgyutthatok {
     let mut egesz = sugar.trunc() as u32;
     let mut k = 6_u32;
     if egesz > 1 {
@@ -244,7 +249,7 @@ fn blur_egyutthatok(sugar: f32) -> BlurEgyutthatok {
     }
 }
 
-fn blur_menet(
+pub(super) fn blur_menet(
     pixelek: &[[u8; 3]],
     szelesseg: usize,
     magassag: usize,
