@@ -8,9 +8,9 @@ pub fn alkalmaz(
     kep: &image::RgbImage,
     parameterek: &[String],
 ) -> Result<image::RgbImage, crate::Hiba> {
-    let x = lebego(parameterek, 0, Some(0.5))?;
-    let y = lebego(parameterek, 1, Some(0.5))?;
-    let feather = lebego(parameterek, 2, Some(0.25))?.clamp(0.0, 1.0);
+    let x = lebego(parameterek, 0, Some(0.5), NEV)?;
+    let y = lebego(parameterek, 1, Some(0.5), NEV)?;
+    let feather = lebego(parameterek, 2, Some(0.25), NEV)?.clamp(0.0, 1.0);
     let szin = match parameterek.get(3) {
         Some(nyers) => szin(nyers, nyers)?.0,
         None => ALAP_SZIN,
@@ -54,14 +54,21 @@ pub(super) fn lebego(
     parameterek: &[String],
     index: usize,
     alap: Option<f64>,
+    effekt: &str,
 ) -> Result<f64, crate::Hiba> {
     let Some(nyers) = parameterek.get(index) else {
-        return alap.ok_or_else(|| hibas_parameter("hiányzó lebegőpontos paraméter"));
+        return alap.ok_or_else(|| crate::Hiba::HibasParameter {
+            effekt: effekt.to_owned(),
+            ok: "hiányzó lebegőpontos paraméter".to_owned(),
+        });
     };
     nyers
         .trim()
         .parse::<f64>()
-        .map_err(|_| hibas_parameter(nyers))
+        .map_err(|_| crate::Hiba::HibasParameter {
+            effekt: effekt.to_owned(),
+            ok: nyers.clone(),
+        })
 }
 
 pub(super) fn szin(
@@ -229,9 +236,36 @@ mod tesztek {
             ];
             assert!(matches!(
                 alkalmaz(&kep, &parameterek),
-                Err(crate::Hiba::HibasParameter { .. })
+                Err(crate::Hiba::HibasParameter { effekt, .. }) if effekt == "radtint"
             ));
         }
+    }
+
+    #[test]
+    fn dir_brite_dir_tint_parameternel_a_hiba_a_hivot_nevezi() {
+        let rossz = ["nem-szam".to_owned()];
+        for effekt in ["dir_brite", "dir_tint", "radtint"] {
+            assert!(matches!(
+                super::lebego(&rossz, 0, None, effekt),
+                Err(crate::Hiba::HibasParameter { effekt: hibas_effekt, .. })
+                    if hibas_effekt == effekt
+            ));
+        }
+        let hianyzo: Vec<String> = Vec::new();
+        for effekt in ["dir_brite", "dir_tint", "radtint"] {
+            assert!(matches!(
+                super::lebego(&hianyzo, 0, None, effekt),
+                Err(crate::Hiba::HibasParameter { effekt: hibas_effekt, .. })
+                    if hibas_effekt == effekt
+            ));
+            assert_eq!(super::lebego(&hianyzo, 0, Some(0.5), effekt), Ok(0.5));
+        }
+        let kep = tesztkep(1, 1);
+        let parameterek = ["nem-szam", "0.5", "0.25", "ff8040"].map(str::to_owned);
+        assert!(matches!(
+            super::alkalmaz(&kep, &parameterek),
+            Err(crate::Hiba::HibasParameter { effekt, .. }) if effekt == "radtint"
+        ));
     }
 
     #[test]
