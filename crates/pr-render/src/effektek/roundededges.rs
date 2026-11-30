@@ -2,7 +2,7 @@
 // A táblázat utolsó oszlopa az RGB-kép összes bájtjának FNV-1a 64 bites
 // ellenőrzőösszege. Az ötödik oszlop a PicasaPy `apply_filters` kihagyott-listája.
 //
-// Előállítóparancs a PicasaPy 0740144f checkout gyökeréből:
+// Előállító parancs a PicasaPy 0740144f checkout gyökeréből:
 // ```text
 // PYTHONPATH=src python3 - <<'PY'
 // import numpy as np
