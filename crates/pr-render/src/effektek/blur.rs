@@ -559,7 +559,7 @@ mod tesztek {
     }
 
     fn hex_hash(hex: &str) -> u64 {
-        hiba_eseten_megallit(u64::from_str_radix(hex, 16), "Hibás képhashelvárás")
+        hiba_eseten_megallit(u64::from_str_radix(hex, 16), "Hibás elvárt képhash")
     }
 
     #[test]
