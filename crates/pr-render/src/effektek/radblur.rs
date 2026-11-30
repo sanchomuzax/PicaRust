@@ -34,26 +34,48 @@ pub fn alkalmaz(
 }
 
 fn beallitas(parameterek: &[String]) -> Result<Beallitas, crate::Hiba> {
-    let x = szam_param(parameterek, 0, 0.5)?;
-    let y = szam_param(parameterek, 1, 0.5)?;
+    let x = szam_param(parameterek, 0, 0.5, NEV, "érvénytelen koordináta")?;
+    let y = szam_param(parameterek, 1, 0.5, NEV, "érvénytelen koordináta")?;
     if !x.is_finite() {
-        return Err(hibas_parameter(parameterek.first()));
+        return Err(hibas_parameter(
+            NEV,
+            parameterek.first(),
+            "érvénytelen koordináta",
+        ));
     }
     if !y.is_finite() {
-        return Err(hibas_parameter(parameterek.get(1)));
+        return Err(hibas_parameter(
+            NEV,
+            parameterek.get(1),
+            "érvénytelen koordináta",
+        ));
     }
     Ok(Beallitas {
         x,
         y,
-        meret: csuszka_vagasa(szam_param(parameterek, 2, 0.0)?),
-        mennyiseg: csuszka_vagasa(szam_param(parameterek, 3, 0.0)?),
+        meret: csuszka_vagasa(szam_param(
+            parameterek,
+            2,
+            0.0,
+            NEV,
+            "érvénytelen koordináta",
+        )?),
+        mennyiseg: csuszka_vagasa(szam_param(
+            parameterek,
+            3,
+            0.0,
+            NEV,
+            "érvénytelen koordináta",
+        )?),
     })
 }
 
-fn szam_param(
+pub(super) fn szam_param(
     parameterek: &[String],
     index: usize,
     alap: f64,
+    effekt: &str,
+    hianyzo_uzenet: &str,
 ) -> Result<f64, crate::Hiba> {
     let Some(nyers) = parameterek.get(index) else {
         return Ok(alap);
@@ -61,19 +83,23 @@ fn szam_param(
     nyers
         .trim()
         .parse::<f64>()
-        .map_err(|_| hibas_parameter(Some(nyers)))
+        .map_err(|_| hibas_parameter(effekt, Some(nyers), hianyzo_uzenet))
 }
 
 fn csuszka_vagasa(ertek: f64) -> f64 {
     ertek.clamp(-1.0, 1.0)
 }
 
-fn hibas_parameter(nyers: Option<&String>) -> crate::Hiba {
+pub(super) fn hibas_parameter(
+    effekt: &str,
+    nyers: Option<&String>,
+    hianyzo_uzenet: &str,
+) -> crate::Hiba {
     crate::Hiba::HibasParameter {
-        effekt: NEV.to_owned(),
+        effekt: effekt.to_owned(),
         ok: nyers
             .map(|ertek| ertek.trim().to_owned())
-            .unwrap_or_else(|| "érvénytelen koordináta".to_owned()),
+            .unwrap_or_else(|| hianyzo_uzenet.to_owned()),
     }
 }
 
@@ -87,7 +113,11 @@ fn kozepkoordinata(
         || koordinata < i64::MIN as f64
         || koordinata >= I64_FELSO_HATAR
     {
-        return Err(hibas_parameter(nyers));
+        return Err(hibas_parameter(
+            NEV,
+            nyers,
+            "érvénytelen koordináta",
+        ));
     }
     Ok(koordinata as i64)
 }
