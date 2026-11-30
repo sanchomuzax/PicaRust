@@ -106,7 +106,7 @@ pub fn alkalmaz(
     let elmosott = if sugar <= 0.0 {
         kep.clone()
     } else {
-        blur_muvelet(kep, sugar)
+        blur_muvelet(kep, sugar, sugar_kvant)
     };
     let alfa = ((100.0 - fade) * 0.8 / 100.0).clamp(0.0, 1.0);
     Ok(alfa_keveres(kep, &elmosott, alfa))
@@ -128,7 +128,7 @@ fn szam_parameter(
 }
 
 
-fn picasapy_float(nyers: &str) -> Option<f64> {
+pub(super) fn picasapy_float(nyers: &str) -> Option<f64> {
     let nyers = nyers.trim();
     let bajtok = nyers.as_bytes();
     if bajtok.iter().enumerate().any(|(index, bajt)| {
@@ -158,11 +158,16 @@ fn picasapy_float(nyers: &str) -> Option<f64> {
     }
 }
 
-fn blur_muvelet(kep: &image::RgbImage, sugar: f64) -> image::RgbImage {
+pub(super) fn blur_muvelet(
+    kep: &image::RgbImage,
+    sugar: f64,
+    kvantal: fn(f32) -> f32,
+) -> image::RgbImage {
     let szelesseg = kep.width() as usize;
     let magassag = kep.height() as usize;
     let mut pixelek: Vec<[u8; 3]> = kep.pixels().map(|pixel| pixel.0).collect();
-    let muveleti_sugar = blur_muveleti_sugar(sugar);
+    let sugar = sugar as f32;
+    let muveleti_sugar = if sugar > 255.0 { 255.0 } else { kvantal(sugar) };
     let sugar_x = vagott_sugar(muveleti_sugar, kep.width());
     let sugar_y = vagott_sugar(muveleti_sugar, kep.height());
 
@@ -184,14 +189,6 @@ fn blur_muvelet(kep: &image::RgbImage, sugar: f64) -> image::RgbImage {
         cel.0 = pixel;
     }
     eredmeny
-}
-
-fn blur_muveleti_sugar(sugar: f64) -> f32 {
-    let sugar = sugar as f32;
-    if sugar > 255.0 {
-        return 255.0;
-    }
-    sugar_kvant(sugar)
 }
 
 fn sugar_kvant(sugar: f32) -> f32 {
@@ -222,14 +219,14 @@ fn vagott_sugar(sugar: f32, hossz: u32) -> f32 {
 }
 
 #[derive(Clone, Copy)]
-struct BlurEgyutthatok {
+pub(super) struct BlurEgyutthatok {
     k: u32,
     tavolsag: usize,
     szelso_suly: u32,
     oszto: u32,
 }
 
-fn blur_egyutthatok(sugar: f32) -> BlurEgyutthatok {
+pub(super) fn blur_egyutthatok(sugar: f32) -> BlurEgyutthatok {
     let mut egesz = sugar.trunc() as u32;
     let mut k = 6_u32;
     if egesz > 1 {
@@ -262,7 +259,7 @@ fn blur_egyutthatok(sugar: f32) -> BlurEgyutthatok {
     }
 }
 
-fn blur_menet(
+pub(super) fn blur_menet(
     pixelek: &[[u8; 3]],
     szelesseg: usize,
     magassag: usize,
@@ -316,7 +313,7 @@ fn blur_menet(
     kimenet
 }
 
-fn alfa_keveres(
+pub(super) fn alfa_keveres(
     also: &image::RgbImage,
     felso: &image::RgbImage,
     alfa: f64,

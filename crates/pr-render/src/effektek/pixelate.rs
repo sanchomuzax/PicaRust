@@ -67,7 +67,7 @@ fn hibas_parameter(nyers: Option<&String>) -> crate::Hiba {
     }
 }
 
-fn atmeretez_dobozzal(kep: &image::RgbImage, cel: (u32, u32)) -> image::RgbImage {
+pub(super) fn atmeretez_dobozzal(kep: &image::RgbImage, cel: (u32, u32)) -> image::RgbImage {
     let koztes = if cel.0 == kep.width() {
         kep.clone()
     } else {

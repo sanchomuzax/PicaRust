@@ -220,7 +220,7 @@ fn mestergorbe_tabla(fenyer: f64) -> [u8; 256] {
     let pontok = [(0.0, 0.0), (128.0, kozep), (255.0, 255.0)];
     let masodik = spline_masodik_derivaltak(&pontok);
     std::array::from_fn(|bemenet| {
-        let master = spline_ertek(&pontok, &masodik, bemenet as f64) as f32;
+        let master = spline_ertek(&pontok, &masodik, bemenet as f64, |ertek| ertek.powi(3)) as f32;
         let ertek = f64::from(master);
         if ertek.is_nan() {
             0
@@ -230,10 +230,10 @@ fn mestergorbe_tabla(fenyer: f64) -> [u8; 256] {
     })
 }
 
-fn spline_masodik_derivaltak(pontok: &[(f64, f64); 3]) -> [f64; 3] {
-    let mut masodik = [0.0_f64; 3];
-    let mut seged = [0.0_f64; 3];
-    for index in 1..2 {
+pub(super) fn spline_masodik_derivaltak(pontok: &[(f64, f64)]) -> Vec<f64> {
+    let mut masodik = vec![0.0_f64; pontok.len()];
+    let mut seged = vec![0.0_f64; pontok.len()];
+    for index in 1..pontok.len() - 1 {
         let sigma = (pontok[index].0 - pontok[index - 1].0)
             / (pontok[index + 1].0 - pontok[index - 1].0);
         let fordulo = sigma * masodik[index - 1] + 2.0;
@@ -247,22 +247,29 @@ fn spline_masodik_derivaltak(pontok: &[(f64, f64); 3]) -> [f64; 3] {
             - sigma * seged[index - 1])
             / fordulo;
     }
-    for index in (1..2).rev() {
+    for index in (1..pontok.len() - 1).rev() {
         masodik[index] = masodik[index] * masodik[index + 1] + seged[index];
     }
     masodik
 }
 
-fn spline_ertek(pontok: &[(f64, f64); 3], masodik: &[f64; 3], x: f64) -> f64 {
-    let felso = if x < pontok[1].0 { 1 } else { 2 };
+pub(super) fn spline_ertek(
+    pontok: &[(f64, f64)],
+    masodik: &[f64],
+    x: f64,
+    hatvany: impl Fn(f64) -> f64,
+) -> f64 {
+    let felso = pontok
+        .partition_point(|pont| pont.0 <= x)
+        .clamp(1, pontok.len() - 1);
     let also = felso - 1;
     let tavolsag = pontok[felso].0 - pontok[also].0;
     let bal = (pontok[felso].0 - x) / tavolsag;
     let jobb = (x - pontok[also].0) / tavolsag;
     bal * pontok[also].1
         + jobb * pontok[felso].1
-        + ((bal.powi(3) - bal) * masodik[also]
-            + (jobb.powi(3) - jobb) * masodik[felso])
+        + ((hatvany(bal) - bal) * masodik[also]
+            + (hatvany(jobb) - jobb) * masodik[felso])
             * tavolsag
             * tavolsag
             / 6.0
