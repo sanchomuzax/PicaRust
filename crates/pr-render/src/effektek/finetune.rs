@@ -382,13 +382,34 @@ pub fn alkalmaz(
     kep: &image::RgbImage,
     parameterek: &[String],
 ) -> Result<image::RgbImage, crate::Hiba> {
-    let derites = szam_parameter(parameterek, 0)?;
-    let kiemeles = szam_parameter(parameterek, 1)?;
-    let arnyek = szam_parameter(parameterek, 2)?;
-    let semleges_szin = semleges_szin(parameterek.get(3).map(String::as_str))?;
-    let homerseklet = szam_parameter(parameterek, 4)?;
+    let (mut eredmeny, homerseklet) = alkalmaz_kozos(
+        kep,
+        parameterek,
+        NEV,
+        HOMERSEKLET_MINIMUM,
+        HOMERSEKLET_MAXIMUM,
+    )?;
+    if homerseklet != 0.0 {
+        eredmeny = super::_effekt_colortemp::alkalmaz_homerseklet(&eredmeny, homerseklet, 0.0);
+    }
+    Ok(eredmeny)
+}
+
+pub(super) fn alkalmaz_kozos(
+    kep: &image::RgbImage,
+    parameterek: &[String],
+    effekt_nev: &str,
+    homerseklet_minimum: f64,
+    homerseklet_maximum: f64,
+) -> Result<(image::RgbImage, f64), crate::Hiba> {
+    let derites = szam_parameter(parameterek, 0, effekt_nev)?;
+    let kiemeles = szam_parameter(parameterek, 1, effekt_nev)?;
+    let arnyek = szam_parameter(parameterek, 2, effekt_nev)?;
+    let semleges_szin = semleges_szin(parameterek.get(3).map(String::as_str), effekt_nev)?;
+    let homerseklet = szam_parameter(parameterek, 4, effekt_nev)?;
     if homerseklet.is_nan() {
         return Err(hibas_parameter(
+            effekt_nev,
             parameterek.get(4).map_or_else(String::new, Clone::clone),
         ));
     }
@@ -403,31 +424,37 @@ pub fn alkalmaz(
     if let Some(szin) = semleges_szin {
         eredmeny = super::_effekt_whitept::alkalmaz_szin(&eredmeny, szin);
     }
-    let homerseklet = homerseklet.clamp(HOMERSEKLET_MINIMUM, HOMERSEKLET_MAXIMUM);
-    if homerseklet != 0.0 {
-        eredmeny = super::_effekt_colortemp::alkalmaz_homerseklet(&eredmeny, homerseklet, 0.0);
-    }
-    Ok(eredmeny)
+    Ok((
+        eredmeny,
+        homerseklet.clamp(homerseklet_minimum, homerseklet_maximum),
+    ))
 }
 
-fn szam_parameter(parameterek: &[String], index: usize) -> Result<f64, crate::Hiba> {
+fn szam_parameter(
+    parameterek: &[String],
+    index: usize,
+    effekt_nev: &str,
+) -> Result<f64, crate::Hiba> {
     let Some(nyers) = parameterek.get(index) else {
         return Ok(0.0);
     };
     nyers
         .trim()
         .parse::<f64>()
-        .map_err(|_| hibas_parameter(nyers.clone()))
+        .map_err(|_| hibas_parameter(effekt_nev, nyers.clone()))
 }
 
-fn hibas_parameter(ok: String) -> crate::Hiba {
+fn hibas_parameter(effekt_nev: &str, ok: String) -> crate::Hiba {
     crate::Hiba::HibasParameter {
-        effekt: NEV.to_owned(),
+        effekt: effekt_nev.to_owned(),
         ok,
     }
 }
 
-fn semleges_szin(nyers: Option<&str>) -> Result<Option<(u8, u8, u8)>, crate::Hiba> {
+fn semleges_szin(
+    nyers: Option<&str>,
+    effekt_nev: &str,
+) -> Result<Option<(u8, u8, u8)>, crate::Hiba> {
     let Some(nyers) = nyers else {
         return Ok(None);
     };
@@ -437,7 +464,7 @@ fn semleges_szin(nyers: Option<&str>) -> Result<Option<(u8, u8, u8)>, crate::Hib
     }
     let bajtok = nyers.as_bytes();
     if bajtok.len() != 8 || !bajtok.iter().all(u8::is_ascii_hexdigit) {
-        return Err(hibas_parameter(nyers.to_owned()));
+        return Err(hibas_parameter(effekt_nev, nyers.to_owned()));
     }
     if super::_effekt_radtint::hex_bajt(bajtok[0], bajtok[1]) == 0 {
         return Ok(None);
