@@ -489,7 +489,7 @@ fn nem_negativ(ertek: f64) -> f64 {
     if ertek < 0.0 { 0.0 } else { ertek }
 }
 
-fn szinthuzo_lut(kiemeles: f64, arnyek: f64) -> [i64; 257] {
+pub(super) fn szinthuzo_lut(kiemeles: f64, arnyek: f64) -> [i64; 257] {
     let feher = nem_kisebb(1.0 - kiemeles, MINIMUM_FEHERPONT);
     szinthuzo_lut_pontok(arnyek, feher)
 }
