@@ -161,10 +161,29 @@ pub fn alkalmaz(
 ) -> Result<image::RgbImage, crate::Hiba> {
     let pixel_db = u64::from(kep.width()) * u64::from(kep.height());
     let kuszob = hisztogram_kuszob(pixel_db);
+    let (fekete, feher) = vagopontok_ablakbol(kep, 0..kep.width(), 0..kep.height(), kuszob);
+
+    if feher <= fekete {
+        return Ok(kep.clone());
+    }
+
+    let lut = szint_lut(fekete, feher);
+    Ok(alkalmaz_lutot(kep, &lut))
+}
+
+pub(super) fn vagopontok_ablakbol(
+    kep: &image::RgbImage,
+    oszlopok: std::ops::Range<u32>,
+    sorok: std::ops::Range<u32>,
+    kuszob: u64,
+) -> (u8, u8) {
     let mut hisztogramok = [[0_u64; HISZTOGRAM_SZINTEK]; RGB_CSATORNAK];
-    for pixel in kep.pixels() {
-        for (csatorna, ertek) in pixel.0.into_iter().enumerate() {
-            hisztogramok[csatorna][usize::from(ertek)] += 1;
+    for y in sorok {
+        for x in oszlopok.clone() {
+            let pixel = kep.get_pixel(x, y);
+            for (csatorna, ertek) in pixel.0.into_iter().enumerate() {
+                hisztogramok[csatorna][usize::from(ertek)] += 1;
+            }
         }
     }
 
@@ -175,22 +194,23 @@ pub fn alkalmaz(
         fekete = fekete.min(csatorna_fekete);
         feher = feher.max(csatorna_feher);
     }
+    (fekete, feher)
+}
 
-    if feher <= fekete {
-        return Ok(kep.clone());
-    }
-
-    let lut = szint_lut(fekete, feher);
+pub(super) fn alkalmaz_lutot(
+    kep: &image::RgbImage,
+    lut: &[u8; HISZTOGRAM_SZINTEK],
+) -> image::RgbImage {
     let mut eredmeny = kep.clone();
     for (forras, cel) in kep.pixels().zip(eredmeny.pixels_mut()) {
         for (bemenet, kimenet) in forras.0.into_iter().zip(&mut cel.0) {
             *kimenet = lut[usize::from(bemenet)];
         }
     }
-    Ok(eredmeny)
+    eredmeny
 }
 
-fn hisztogram_kuszob(pixel_db: u64) -> u64 {
+pub(super) fn hisztogram_kuszob(pixel_db: u64) -> u64 {
     let also = pixel_db / HISZTOGRAM_KUSZOB_OSZTO;
     let maradek = pixel_db % HISZTOGRAM_KUSZOB_OSZTO;
     let fele = HISZTOGRAM_KUSZOB_OSZTO / 2;
@@ -202,7 +222,7 @@ fn hisztogram_kuszob(pixel_db: u64) -> u64 {
     kerekitett.max(HISZTOGRAM_KUSZOB_MINIMUM)
 }
 
-fn vagopontok(hisztogram: &[u64; HISZTOGRAM_SZINTEK], kuszob: u64) -> (u8, u8) {
+pub(super) fn vagopontok(hisztogram: &[u64; HISZTOGRAM_SZINTEK], kuszob: u64) -> (u8, u8) {
     let mut osszeg = 0;
     let mut fekete = u8::MAX;
     for (ertek, darab) in hisztogram.iter().enumerate() {
@@ -225,7 +245,7 @@ fn vagopontok(hisztogram: &[u64; HISZTOGRAM_SZINTEK], kuszob: u64) -> (u8, u8) {
     (fekete, feher)
 }
 
-fn szint_lut(fekete: u8, feher: u8) -> [u8; HISZTOGRAM_SZINTEK] {
+pub(super) fn szint_lut(fekete: u8, feher: u8) -> [u8; HISZTOGRAM_SZINTEK] {
     let tartomany = i64::from(feher) - i64::from(fekete);
     let erosites = (KIMENETI_MAXIMUM << FIXPONT_BIT) / tartomany;
     std::array::from_fn(|bemenet| {
