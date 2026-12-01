@@ -93,6 +93,7 @@ const TONUS_LUT_LEPES: f64 = 0.003921568859368563;
 const RAMP_MERET: usize = 384;
 const RAMP_LEPES: f64 = 1.0 / 256.0;
 const RAMP_SKALA: f64 = 255.99989318847656;
+const IRANYITOTT_SULY_SZORZO: f64 = 128.0;
 const FOK_RADIAN: f64 = 0.017453277777777776;
 const SZOG_TARTOMANY: f64 = 30.0;
 const FIXPONTOS_EGY: f64 = 65536.0;
@@ -186,6 +187,23 @@ pub(super) fn kozeppont(meret: u32, pozicio: f64, mezo: &str) -> Result<i64, cra
 
 pub(super) fn iranykomponens(vektor: f64, skala: f64) -> f64 {
     vektor / skala
+}
+
+pub(super) fn tengelyrampa(meret: u32, kezdo: f32, kozeppont: i64) -> Vec<f32> {
+    let lepes = iranykomponens(f64::from(kezdo), kozeppont.max(1) as f64) as f32;
+    let mut eredmeny = Vec::with_capacity(meret as usize);
+    let mut akkumulalt = -kezdo;
+    for index in 0..meret {
+        if index != 0 {
+            akkumulalt += lepes;
+        }
+        eredmeny.push(akkumulalt);
+    }
+    eredmeny
+}
+
+pub(super) fn tengelyrampa_suly(x_rampa: f32, y_rampa: f32) -> i32 {
+    ((f64::from(x_rampa) + f64::from(y_rampa)) * IRANYITOTT_SULY_SZORZO).trunc() as i32
 }
 
 fn lepesvektor(x: f64, feather: f64, magassag: u32) -> Result<(i64, i64), crate::Hiba> {
