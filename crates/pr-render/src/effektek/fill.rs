@@ -27,7 +27,7 @@ fn hibas_parameter(nyers: &str) -> crate::Hiba {
     }
 }
 
-fn alkalmaz_erosseget(kep: &image::RgbImage, ertek: f64) -> image::RgbImage {
+pub(super) fn alkalmaz_erosseget(kep: &image::RgbImage, ertek: f64) -> image::RgbImage {
     if ertek == 0.0 {
         return kep.clone();
     }

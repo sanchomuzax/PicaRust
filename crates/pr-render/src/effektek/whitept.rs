@@ -19,8 +19,16 @@ pub fn alkalmaz(
     let Some((voros, zold, kek)) = feherpont_szin(parameterek) else {
         return Ok(kep.clone());
     };
+    Ok(alkalmaz_szin(kep, (voros, zold, kek)))
+}
+
+pub(super) fn alkalmaz_szin(
+    kep: &image::RgbImage,
+    szin: (u8, u8, u8),
+) -> image::RgbImage {
+    let (voros, zold, kek) = szin;
     if voros == 0 && zold == 0 && kek == 0 {
-        return Ok(kep.clone());
+        return kep.clone();
     }
 
     let matrix = autocolor_matrix(voros, zold, kek);
@@ -32,7 +40,7 @@ pub fn alkalmaz(
             *kimenet = (osszeg >> 16).clamp(0, 255) as u8;
         }
     }
-    Ok(eredmeny)
+    eredmeny
 }
 
 fn feherpont_szin(parameterek: &[String]) -> Option<(u8, u8, u8)> {

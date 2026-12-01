@@ -83,7 +83,7 @@ fn kerekites_bankparosra(ertek: f64) -> f64 {
     }
 }
 
-fn alkalmaz_lutot(kep: &image::RgbImage, lut: &[i64; 257]) -> image::RgbImage {
+pub(super) fn alkalmaz_lutot(kep: &image::RgbImage, lut: &[i64; 257]) -> image::RgbImage {
     let mut eredmeny = kep.clone();
     let mut veletlen = Mt19937::uj(DIHTER_MAG);
 
