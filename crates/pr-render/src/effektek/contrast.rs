@@ -13,23 +13,8 @@ pub fn alkalmaz(
     kep: &image::RgbImage,
     parameterek: &[String],
 ) -> Result<image::RgbImage, crate::Hiba> {
-    let kontraszt = kontraszt(parameterek)?;
-    if kontraszt.is_nan() {
-        // A PicasaPy NumPy kimenete NaN csúszkánál fekete kép.
-        return Ok(image::RgbImage::from_pixel(
-            kep.width(),
-            kep.height(),
-            image::Rgb([0, 0, 0]),
-        ));
-    }
-
-    let kontraszt = kontraszt.clamp(KONTRASZT_MINIMUM, KONTRASZT_MAXIMUM);
-    let lut = kontraszt_lut(kontraszt);
-    if azonossag_lut(&lut) {
-        return Ok(kep.clone());
-    }
-
-    Ok(alkalmaz_lutot(kep, &lut))
+    let kontraszt = kontraszt(parameterek)?.clamp(KONTRASZT_MINIMUM, KONTRASZT_MAXIMUM);
+    Ok(alkalmaz_kontraszttal(kep, kontraszt, 0.0))
 }
 
 fn kontraszt(parameterek: &[String]) -> Result<f64, crate::Hiba> {
@@ -52,16 +37,36 @@ fn hibas_parameter(ok: String) -> crate::Hiba {
     }
 }
 
-fn kontraszt_lut(kontraszt: f64) -> [i64; 257] {
+pub(super) fn kontraszt_lut_fenyero(kontraszt: f64, fenyeros: f64) -> [i64; 257] {
     let szorzo = (2.0 * kontraszt).exp();
     let mut lut = [0; 257];
     for (index, ertek) in lut.iter_mut().take(256).enumerate() {
-        let gorbe = (index as f64 / 255.0) * LUT_TELJES as f64;
+        let gorbe = (index as f64 / 255.0) * LUT_TELJES as f64 + fenyeros * 25_600.0;
         let nyers = szorzo * (gorbe - LUT_KOZEP) + LUT_KOZEP;
         *ertek = kerekites_bankparosra(nyers).clamp(0.0, LUT_TELJES as f64) as i64;
     }
     lut[256] = lut[255];
     lut
+}
+
+pub(super) fn alkalmaz_kontraszttal(
+    kep: &image::RgbImage,
+    kontraszt: f64,
+    fenyeros: f64,
+) -> image::RgbImage {
+    if kontraszt.is_nan() || fenyeros.is_nan() {
+        // A PicasaPy NumPy kimenete NaN csúszkánál fekete kép.
+        return image::RgbImage::from_pixel(
+            kep.width(),
+            kep.height(),
+            image::Rgb([0, 0, 0]),
+        );
+    }
+    let lut = kontraszt_lut_fenyero(kontraszt, fenyeros);
+    if azonossag_lut(&lut) {
+        return kep.clone();
+    }
+    alkalmaz_lutot(kep, &lut)
 }
 
 fn azonossag_lut(lut: &[i64; 257]) -> bool {
