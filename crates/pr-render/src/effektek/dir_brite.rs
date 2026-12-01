@@ -59,7 +59,6 @@ pub const LANC_NEV: &str = "dir_brite";
 
 const CSUSZKA_MINIMUM: f64 = -1.0;
 const CSUSZKA_MAXIMUM: f64 = 1.0;
-const ALAPERTEK: f64 = 0.0;
 const TONUS_MAXIMUM: i32 = 255;
 const KUBOS_ELTOLAS: u32 = 16;
 const KEVERES_ALAP: i32 = 256;
@@ -69,8 +68,8 @@ pub fn alkalmaz(
     kep: &image::RgbImage,
     parameterek: &[String],
 ) -> Result<image::RgbImage, crate::Hiba> {
-    let horizontal = super::_effekt_radtint::lebego(parameterek, 0, Some(ALAPERTEK), NEV)?;
-    let vertical = super::_effekt_radtint::lebego(parameterek, 1, Some(ALAPERTEK), NEV)?;
+    let (horizontal, vertical) =
+        super::_effekt_dir_tint::irany_parameterek(parameterek, NEV)?;
     if kep.width() == 0 || kep.height() == 0 || horizontal.is_nan() || vertical.is_nan() {
         return Ok(kep.clone());
     }
