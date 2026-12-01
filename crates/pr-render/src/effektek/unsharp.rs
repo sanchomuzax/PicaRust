@@ -263,21 +263,29 @@ fn unsharp_keveres(
         .pixels_mut()
         .zip(eredeti.pixels().zip(elmosott.pixels()))
     {
-        let mut csatornak = [0u8; 3];
-        for (out_c, (&a_byte, &b_byte)) in csatornak
-            .iter_mut()
-            .zip(pixel_eredeti.0.iter().zip(pixel_elmosott.0.iter()))
-        {
-            let a = i32::from(a_byte);
-            let b = i32::from(b_byte);
-            let diff = a - b;
-            let ki = a + ((diff * k) >> KEVERES_ELTOLAS);
-            *out_c = ki.clamp(0, 255) as u8;
-        }
-        *pixel_kimenet = image::Rgb(csatornak);
+        *pixel_kimenet = unsharp_keveres_pixel(pixel_eredeti, pixel_elmosott, k);
     }
 
     kimenet
+}
+
+pub(super) fn unsharp_keveres_pixel(
+    eredeti: &image::Rgb<u8>,
+    elmosott: &image::Rgb<u8>,
+    k: i32,
+) -> image::Rgb<u8> {
+    let mut csatornak = [0u8; 3];
+    for (out_c, (&a_byte, &b_byte)) in csatornak
+        .iter_mut()
+        .zip(eredeti.0.iter().zip(elmosott.0.iter()))
+    {
+        let a = i32::from(a_byte);
+        let b = i32::from(b_byte);
+        let diff = a - b;
+        let ki = a + ((diff * k) >> KEVERES_ELTOLAS);
+        *out_c = ki.clamp(0, 255) as u8;
+    }
+    image::Rgb(csatornak)
 }
 
 #[cfg(test)]

@@ -185,6 +185,15 @@ pub(super) fn kozeppont(meret: u32, pozicio: f64, mezo: &str) -> Result<i64, cra
     Ok(ertek.trunc() as i64)
 }
 
+pub(super) fn irany_parameterek(
+    parameterek: &[String],
+    effekt: &str,
+) -> Result<(f64, f64), crate::Hiba> {
+    let horizontal = super::_effekt_radtint::lebego(parameterek, 0, Some(0.0), effekt)?;
+    let vertical = super::_effekt_radtint::lebego(parameterek, 1, Some(0.0), effekt)?;
+    Ok((horizontal, vertical))
+}
+
 pub(super) fn iranykomponens(vektor: f64, skala: f64) -> f64 {
     vektor / skala
 }
