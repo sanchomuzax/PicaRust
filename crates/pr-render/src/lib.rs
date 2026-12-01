@@ -233,7 +233,7 @@ mod tesztek {
         let kep = tesztkep();
 
         assert_eq!(
-            alkalmaz("enhance=1;Invert=1;", &kep),
+            alkalmaz("save=1;Invert=1;", &kep),
             alkalmaz("Invert=1;", &kep)
         );
     }
@@ -243,8 +243,8 @@ mod tesztek {
         let kep = tesztkep();
 
         assert_eq!(
-            alkalmaz_szigoruan("enhance=1;Invert=1;", &kep),
-            Err(Hiba::IsmeretlenEffekt("enhance".to_owned()))
+            alkalmaz_szigoruan("save=1;Invert=1;", &kep),
+            Err(Hiba::IsmeretlenEffekt("save".to_owned()))
         );
     }
 
