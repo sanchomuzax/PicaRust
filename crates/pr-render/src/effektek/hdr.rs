@@ -35,31 +35,7 @@ pub(super) fn szam_parameter(
     Ok(if ertek.is_finite() { ertek } else { alap })
 }
 
-pub(super) fn picasapy_float(nyers: &str) -> Option<f64> {
-    let nyers = nyers.trim();
-    let bajtok = nyers.as_bytes();
-    if bajtok.iter().enumerate().any(|(index, bajt)| {
-        *bajt == b'_' && (index == 0
-            || index + 1 == bajtok.len()
-            || !bajtok[index - 1].is_ascii_digit()
-            || !bajtok[index + 1].is_ascii_digit())
-    }) {
-        return None;
-    }
-    let normalizalt = nyers.replace('_', "");
-    let (negativ, szamjegyek) = if let Some(szamjegyek) = normalizalt.strip_prefix('-') {
-        (true, szamjegyek)
-    } else if let Some(szamjegyek) = normalizalt.strip_prefix('+') {
-        (false, szamjegyek)
-    } else {
-        (false, normalizalt.as_str())
-    };
-    match szamjegyek.to_ascii_lowercase().as_str() {
-        "nan" => Some(f64::NAN),
-        "inf" | "infinity" => Some(if negativ { f64::NEG_INFINITY } else { f64::INFINITY }),
-        _ => normalizalt.parse::<f64>().ok(),
-    }
-}
+pub(super) use crate::picasapy_float;
 
 pub(super) fn erosseg_q11(
     erosseg: f64,
