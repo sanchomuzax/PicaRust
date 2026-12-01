@@ -20,7 +20,7 @@ pub(super) fn alkalmaz_homerseklet(
     hideg_meleg: f64,
     fehervaltas: f64,
 ) -> image::RgbImage {
-    let meleg = (hideg_meleg * 256.0) as i32;
+    let meleg = (hideg_meleg * 256.0) as i64;
     let fehereltolas = (fehervaltas * 128.0) as i32;
     if meleg == 0 && fehereltolas == 0 {
         return kep.clone();
@@ -38,13 +38,14 @@ pub(super) fn alkalmaz_homerseklet(
     for pixel in eredmeny.pixels_mut() {
         for csatorna in 0..3 {
             let lefele_vett = lefele[usize::from(pixel[csatorna])];
-            let parabola = lefele_vett * (256 - lefele_vett);
+            let parabola = i64::from(lefele_vett) * i64::from(256 - lefele_vett);
+            // A PicasaPy NumPy int64 szorzása túlcsorduláskor körbefordul.
             let valtozas = match csatorna {
-                0 => (parabola * meleg) >> 15,
-                1 => (parabola * meleg_zold) >> 17,
-                _ => -((parabola * meleg) >> 15),
+                0 => parabola.wrapping_mul(meleg) >> 15,
+                1 => parabola.wrapping_mul(meleg_zold) >> 17,
+                _ => -((parabola.wrapping_mul(meleg)) >> 15),
             };
-            let eltolva = (lefele_vett + valtozas).clamp(0, 255) as usize;
+            let eltolva = (i64::from(lefele_vett) + valtozas).clamp(0, 255) as usize;
             pixel[csatorna] = felfele[eltolva];
         }
     }

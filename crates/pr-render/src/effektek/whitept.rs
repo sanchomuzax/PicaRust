@@ -43,7 +43,7 @@ pub(super) fn alkalmaz_szin(
     eredmeny
 }
 
-fn feherpont_szin(parameterek: &[String]) -> Option<(u8, u8, u8)> {
+pub(super) fn feherpont_szin(parameterek: &[String]) -> Option<(u8, u8, u8)> {
     parameterek.iter().find_map(|ertek| {
         let ertek = ertek.trim();
         if ertek.len() < 6 || !ertek.bytes().all(|bajt| bajt.is_ascii_hexdigit()) {
