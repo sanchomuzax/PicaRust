@@ -60,7 +60,6 @@ pub const LANC_NEV: &str = "dir_brite";
 const CSUSZKA_MINIMUM: f64 = -1.0;
 const CSUSZKA_MAXIMUM: f64 = 1.0;
 const ALAPERTEK: f64 = 0.0;
-const RAMPA_SZORZO: f64 = 128.0;
 const TONUS_MAXIMUM: i32 = 255;
 const KUBOS_ELTOLAS: u32 = 16;
 const KEVERES_ALAP: i32 = 256;
@@ -79,33 +78,19 @@ pub fn alkalmaz(
     let vertical = vertical.clamp(CSUSZKA_MINIMUM, CSUSZKA_MAXIMUM) as f32;
     let center_x = super::_effekt_dir_tint::kozeppont(kep.width(), 0.5, "x")?;
     let center_y = super::_effekt_dir_tint::kozeppont(kep.height(), 0.5, "y")?;
-    let x_rampa = tengelyrampa(kep.width(), horizontal, center_x);
-    let y_rampa = tengelyrampa(kep.height(), vertical, center_y);
+    let x_rampa = super::_effekt_dir_tint::tengelyrampa(kep.width(), horizontal, center_x);
+    let y_rampa = super::_effekt_dir_tint::tengelyrampa(kep.height(), vertical, center_y);
     let mut eredmeny = kep.clone();
     for (x, y, pixel) in eredmeny.enumerate_pixels_mut() {
-        let rampa = f64::from(x_rampa[x as usize]) + f64::from(y_rampa[y as usize]);
-        let suly = (rampa * RAMPA_SZORZO).trunc() as i32;
+        let suly = super::_effekt_dir_tint::tengelyrampa_suly(
+            x_rampa[x as usize],
+            y_rampa[y as usize],
+        );
         for csatorna in &mut pixel.0 {
             *csatorna = alkalmaz_suly(*csatorna, suly);
         }
     }
     Ok(eredmeny)
-}
-
-fn tengelyrampa(meret: u32, kezdo: f32, kozeppont: i64) -> Vec<f32> {
-    let lepes = super::_effekt_dir_tint::iranykomponens(
-        f64::from(kezdo),
-        kozeppont.max(1) as f64,
-    ) as f32;
-    let mut eredmeny = Vec::with_capacity(meret as usize);
-    let mut akkumulalt = -kezdo;
-    for index in 0..meret {
-        if index != 0 {
-            akkumulalt += lepes;
-        }
-        eredmeny.push(akkumulalt);
-    }
-    eredmeny
 }
 
 fn alkalmaz_suly(ertek: u8, suly: i32) -> u8 {
