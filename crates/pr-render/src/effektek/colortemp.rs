@@ -12,10 +12,18 @@ pub fn alkalmaz(
 ) -> Result<image::RgbImage, crate::Hiba> {
     let hideg_meleg = csuszka(parameterek, 0, HIDEG_MELEG_MINIMUM, HIDEG_MELEG_MAXIMUM)?;
     let fehervaltas = csuszka(parameterek, 1, 0.0, FEHERVALTAS_MAXIMUM)?;
+    Ok(alkalmaz_homerseklet(kep, hideg_meleg, fehervaltas))
+}
+
+pub(super) fn alkalmaz_homerseklet(
+    kep: &image::RgbImage,
+    hideg_meleg: f64,
+    fehervaltas: f64,
+) -> image::RgbImage {
     let meleg = (hideg_meleg * 256.0) as i32;
     let fehereltolas = (fehervaltas * 128.0) as i32;
     if meleg == 0 && fehereltolas == 0 {
-        return Ok(kep.clone());
+        return kep.clone();
     }
 
     let lefele = std::array::from_fn::<_, 256, _>(|szint| {
@@ -40,7 +48,7 @@ pub fn alkalmaz(
             pixel[csatorna] = felfele[eltolva];
         }
     }
-    Ok(eredmeny)
+    eredmeny
 }
 
 fn csuszka(
