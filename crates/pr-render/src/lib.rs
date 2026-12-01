@@ -17,6 +17,7 @@
 mod kanonikus_adatok;
 pub mod lanc;
 
+use std::cell::Cell;
 use std::fmt::{Display, Formatter};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -43,6 +44,30 @@ impl std::error::Error for Hiba {}
 pub(crate) type EffektAlkalmazo = fn(&image::RgbImage, &[String]) -> Result<image::RgbImage, Hiba>;
 
 include!(concat!(env!("OUT_DIR"), "/effektek.rs"));
+
+std::thread_local! {
+    static GRAIN_SORSZAM: Cell<usize> = const { Cell::new(0) };
+}
+
+pub(crate) fn grain_sorszam() -> usize {
+    GRAIN_SORSZAM.with(Cell::get)
+}
+
+struct GrainSorszamVisszaallito(usize);
+
+impl Drop for GrainSorszamVisszaallito {
+    fn drop(&mut self) {
+        GRAIN_SORSZAM.with(|sorszam| sorszam.set(self.0));
+    }
+}
+
+fn grain_sorszam_kontextusban<T>(sorszam: usize, fut: impl FnOnce() -> T) -> T {
+    GRAIN_SORSZAM.with(|aktualis| {
+        let elozo = aktualis.replace(sorszam);
+        let _visszaallito = GrainSorszamVisszaallito(elozo);
+        fut()
+    })
+}
 
 #[cfg(test)]
 mod ures_kep_tesztek;
@@ -72,13 +97,25 @@ pub(crate) fn effekt_nev_es_parameterek(lanc_nev: &str) -> Option<(String, Optio
     Some((lanc_nev.to_ascii_lowercase(), parameterek))
 }
 
-fn alkalmaz_lepest(kep: &image::RgbImage, lepes: &lanc::Lepes) -> Result<image::RgbImage, Hiba> {
+fn alkalmaz_lepest(
+    kep: &image::RgbImage,
+    lepes: &lanc::Lepes,
+    grain_sorszam: usize,
+) -> Result<image::RgbImage, Hiba> {
     let alkalmaz = effektek::JEGYZEK
         .iter()
         .find(|(nev, _, _)| *nev == lepes.nev)
         .map(|(_, _, alkalmaz)| *alkalmaz)
         .ok_or_else(|| Hiba::IsmeretlenEffekt(lepes.nev.clone()))?;
-    alkalmaz(kep, &lepes.parameterek)
+    if matches!(lepes.nev.as_str(), "grain" | "grain2") {
+        grain_sorszam_kontextusban(grain_sorszam, || alkalmaz(kep, &lepes.parameterek))
+    } else {
+        alkalmaz(kep, &lepes.parameterek)
+    }
+}
+
+fn szemcse_lepes(nev: &str) -> bool {
+    matches!(nev, "grain" | "grain2")
 }
 
 /// A PicasaPy-val egyezően az érvényes láncelőtagot dolgozza fel.
@@ -88,9 +125,13 @@ fn alkalmaz_lepest(kep: &image::RgbImage, lepes: &lanc::Lepes) -> Result<image::
 pub fn alkalmaz(lanc: &str, kep: &image::RgbImage) -> Result<image::RgbImage, Hiba> {
     let ertelmezett = lanc::ertelmez(lanc);
     let mut eredmeny = kep.clone();
+    let mut grain_sorszam = 0;
     for lepes in ertelmezett.lepesek {
-        if let Ok(uj_kep) = alkalmaz_lepest(&eredmeny, &lepes) {
+        if let Ok(uj_kep) = alkalmaz_lepest(&eredmeny, &lepes, grain_sorszam) {
             eredmeny = uj_kep;
+            if szemcse_lepes(&lepes.nev) {
+                grain_sorszam += 1;
+            }
         }
     }
     Ok(eredmeny)
@@ -104,8 +145,12 @@ pub fn alkalmaz_szigoruan(lanc: &str, kep: &image::RgbImage) -> Result<image::Rg
     }
 
     let mut eredmeny = kep.clone();
+    let mut grain_sorszam = 0;
     for lepes in ertelmezett.lepesek {
-        eredmeny = alkalmaz_lepest(&eredmeny, &lepes)?;
+        eredmeny = alkalmaz_lepest(&eredmeny, &lepes, grain_sorszam)?;
+        if szemcse_lepes(&lepes.nev) {
+            grain_sorszam += 1;
+        }
     }
     Ok(eredmeny)
 }
