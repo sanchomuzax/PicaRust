@@ -63,9 +63,6 @@ pub(super) fn alkalmaz_kontraszttal(
         );
     }
     let lut = kontraszt_lut_fenyero(kontraszt, fenyeros);
-    if azonossag_lut(&lut) {
-        return kep.clone();
-    }
     alkalmaz_lutot(kep, &lut)
 }
 
@@ -89,6 +86,10 @@ fn kerekites_bankparosra(ertek: f64) -> f64 {
 }
 
 pub(super) fn alkalmaz_lutot(kep: &image::RgbImage, lut: &[i64; 257]) -> image::RgbImage {
+    if azonossag_lut(lut) {
+        return kep.clone();
+    }
+
     let mut eredmeny = kep.clone();
     let mut veletlen = Mt19937::uj(DIHTER_MAG);
 
@@ -299,6 +300,30 @@ mod tesztek {
             .map(|ertek| super::alkalmaz(&kep, &parameter(ertek)));
         let vart = [Ok(kep.clone()), Ok(kep)];
         assert_eq!(kapott, vart);
+    }
+
+    #[test]
+    fn triple_kozos_lut_azonossag_es_kontraszt_picasapy_meres() {
+        let rampa = RgbImage::from_fn(256, 1, |x, _| {
+            let szint = x as u8;
+            Rgb([szint, szint, szint])
+        });
+        let mut lut = [0_i64; 257];
+        for (index, cel) in lut.iter_mut().take(256).enumerate() {
+            *cel = index as i64 * 256;
+        }
+        lut[256] = lut[255];
+
+        assert_eq!(
+            crate::alkalmaz("contrast=0.000005;", &rampa),
+            Ok(rampa.clone()),
+            "a PicasaPy teljes lánca ezen a majdnem semleges kontraszton azonosságot ad"
+        );
+        assert_eq!(
+            super::alkalmaz_lutot(&rampa, &lut),
+            rampa,
+            "az azonossági LUT-ot a közös segéd sem ditherezheti"
+        );
     }
 
     #[test]
