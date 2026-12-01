@@ -272,7 +272,7 @@ fn apply_noise(kep: &image::RgbImage) -> image::RgbImage {
     alpha_blend(kep, &multiply, 0.6)
 }
 
-fn mt19937(seed: u32, darab: usize) -> Vec<u32> {
+pub(super) fn mt19937(seed: u32, darab: usize) -> Vec<u32> {
     let mut allapot = vec![0_u32; MT_MERET];
     allapot[0] = seed;
     for index in 1..MT_MERET {
