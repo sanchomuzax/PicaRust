@@ -1,7 +1,7 @@
 //! GPS-koordináták olvasása EXIF-bájtokból és Picasa-geotag szövegből.
 //!
-//! A modul nem nyit fájlt. JPEG, EXIF-előtagos adat vagy önálló TIFF bájtjai
-//! adhatók meg a GPS-adat olvasásához.
+//! A modul nem nyit fájlt. JPEG, PNG, EXIF-előtagos adat vagy önálló TIFF
+//! bájtjai adhatók meg a GPS-adat olvasásához.
 
 /// Földrajzi hely tizedes fokban.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,11 +29,19 @@ impl GeoPoint {
     }
 }
 
-/// EXIF GPS-koordinátát olvas JPEG, EXIF-előtagos vagy TIFF bájtokból.
+/// EXIF GPS-koordinátát olvas JPEG, PNG, EXIF-előtagos vagy TIFF bájtokból.
 ///
 /// Sérült, hiányos vagy GPS-adat nélküli bemenet esetén `None` az eredmény.
 pub fn gps_from_exif(bajtok: &[u8]) -> Option<GeoPoint> {
-    let tiff_bajtok = exif_tiff(bajtok)?;
+    let tiff = if bajtok.starts_with(b"\x89PNG\r\n\x1a\n") {
+        super::png_exif(bajtok).ok().flatten()?
+    } else {
+        exif_tiff(bajtok)?.to_vec()
+    };
+    gps_from_tiff(&tiff)
+}
+
+fn gps_from_tiff(tiff_bajtok: &[u8]) -> Option<GeoPoint> {
     let tiff = Tiff::new(tiff_bajtok)?;
     let gps_ifd = tiff.ifd_mutato(tiff.elso_ifd, 0x8825)?;
     let latitude = tiff

@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+pr-ini = { path = "../pr-ini" }
+pr-meta = { path = "../pr-meta" }
 pr-scan = { path = "../pr-scan" }
 rusqlite.workspace = true
 

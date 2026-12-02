@@ -417,18 +417,18 @@ fn parhuzamos_ujraepites_nem_teszi_felre_a_masik_uj_indexet() -> Result<(), Stri
 }
 
 #[test]
-fn meret_u64_max_veszteseg_nelkul_visszajon() -> Result<(), String> {
+fn meret_i64_max_visszajon() -> Result<(), String> {
     let gy = TesztMappa::uj("meret-max")?;
     let fajl = gy.join("index.sqlite");
     let album = gy.join("album");
     let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
     index
-        .frissit(&[mappa(&album, "album", &[("foto.jpg", u64::MAX, 1)])])
+        .frissit(&[mappa(&album, "album", &[("foto.jpg", i64::MAX as u64, 1)])])
         .map_err(|hiba| hiba.to_string())?;
 
     let kepek = index.kepek(&album).map_err(|hiba| hiba.to_string())?;
 
-    assert_eq!(kepek[0].meret, u64::MAX);
+    assert_eq!(kepek[0].meret, i64::MAX as u64);
     Ok(())
 }
 

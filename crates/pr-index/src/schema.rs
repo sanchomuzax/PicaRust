@@ -49,8 +49,23 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
             ("ut".to_string(), "BLOB".to_string(), true, 0),
             ("mappa".to_string(), "BLOB".to_string(), true, 0),
             ("nev_keres".to_string(), "TEXT".to_string(), true, 0),
-            ("meret".to_string(), "TEXT".to_string(), true, 0),
-            ("mtime_ns".to_string(), "TEXT".to_string(), true, 0),
+            ("kind".to_string(), "TEXT".to_string(), true, 0),
+            ("meret".to_string(), "INTEGER".to_string(), true, 0),
+            ("mtime_ns".to_string(), "INTEGER".to_string(), true, 0),
+            ("star".to_string(), "INTEGER".to_string(), true, 0),
+            ("hidden".to_string(), "INTEGER".to_string(), true, 0),
+            ("caption_ini".to_string(), "TEXT".to_string(), false, 0),
+            ("keywords_ini".to_string(), "TEXT".to_string(), false, 0),
+            ("rotate_steps".to_string(), "INTEGER".to_string(), true, 0),
+            ("flip_flags".to_string(), "INTEGER".to_string(), true, 0),
+            ("filters".to_string(), "TEXT".to_string(), false, 0),
+            ("taken_at".to_string(), "TEXT".to_string(), false, 0),
+            ("orientation".to_string(), "INTEGER".to_string(), true, 0),
+            ("width".to_string(), "INTEGER".to_string(), false, 0),
+            ("height".to_string(), "INTEGER".to_string(), false, 0),
+            ("geotag_ini".to_string(), "TEXT".to_string(), false, 0),
+            ("exif_lat".to_string(), "REAL".to_string(), false, 0),
+            ("exif_lon".to_string(), "REAL".to_string(), false, 0),
         ];
     let idegen_kulcs_ervenyes = idegen_kulcs_ervenyes(kapcsolat)?;
     let mappa_index_ervenyes = mappa_index_ervenyes(kapcsolat)?;
@@ -183,8 +198,23 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             ut BLOB NOT NULL UNIQUE,
             mappa BLOB NOT NULL REFERENCES mappak(ut) ON DELETE CASCADE,
             nev_keres TEXT NOT NULL,
-            meret TEXT NOT NULL,
-            mtime_ns TEXT NOT NULL
+            kind TEXT NOT NULL,
+            meret INTEGER NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            star INTEGER NOT NULL DEFAULT 0,
+            hidden INTEGER NOT NULL DEFAULT 0,
+            caption_ini TEXT,
+            keywords_ini TEXT,
+            rotate_steps INTEGER NOT NULL DEFAULT 0,
+            flip_flags INTEGER NOT NULL DEFAULT 0,
+            filters TEXT,
+            taken_at TEXT,
+            orientation INTEGER NOT NULL DEFAULT 1,
+            width INTEGER,
+            height INTEGER,
+            geotag_ini TEXT,
+            exif_lat REAL,
+            exif_lon REAL
          );
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
