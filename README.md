@@ -6,14 +6,14 @@ GPL-3.0 licenc alatt.
 
 ## Állapot
 
-**Fejlesztés alatt, nincs kiadás.** Még nincs használható program, és nyilvános
-kiadás sem lesz a teljes funkciókészletig. A kiadott, használható program ma a
-[PicasaPy](https://github.com/sanchomuzax/PicasaPy): ha fotókezelőt keresel, azt
-telepítsd.
+**Korai fejlesztői változat, naponta új kiadással.** A cél a teljes funkciókészlet; addig a
+használható, kiadott fotókezelő a [PicasaPy](https://github.com/sanchomuzax/PicasaPy).
 
-Ebben a szakaszban csak a munkaterület és az automatikus ellenőrzés áll
-(`crates/pr-core`, CI). Az elvárt viselkedések leírása az `elvarasok/`, a
-funkcióleltár a `docs/leltar/` mappában van.
+A mostani program Windowson elindul, beolvassa a `Képek` mappát (`%USERPROFILE%\Pictures`,
+vagy amit a `--gyoker <mappa>` kapcsoló megad), mappánként bélyegképeket mutat, és egy képet
+nagyban is megnyit. A képtárba nem ír. A háttérben már elkészült többek közt a 73 képeffektus,
+a `.picasa.ini` olvasása, a metaadatok, a menük és a rendezés; ezek a felületen a következő
+kiadásokban jelennek meg. A változások listája a `CHANGELOG.md`-ben van.
 
 ## Felépítés
 
