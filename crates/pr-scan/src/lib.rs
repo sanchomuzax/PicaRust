@@ -45,11 +45,18 @@ pub fn kep_e(ut: &Path) -> bool {
 }
 
 /// Egy mappa közvetlen képei és almappái, név szerint. A parancsikon-mappákat kihagyja.
-fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<PathBuf>) {
+fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<PathBuf>, bool, bool) {
     let mut fotok = Vec::new();
     let mut almappak = Vec::new();
+    let mut van_engedelyezett_media = false;
+    let mut van_kikapcsolt_media = false;
     let Ok(bejegyzesek) = std::fs::read_dir(ut) else {
-        return (fotok, almappak);
+        return (
+            fotok,
+            almappak,
+            van_engedelyezett_media,
+            van_kikapcsolt_media,
+        );
     };
     for bejegyzes in bejegyzesek.flatten() {
         let Ok(fajta) = bejegyzes.file_type() else {
@@ -58,26 +65,36 @@ fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<PathBuf>) {
         let ut = bejegyzes.path();
         if fajta.is_dir() {
             almappak.push(ut);
-        } else if fajta.is_file() && media_fajta_engedelyezessel(&ut, kikapcsolt).is_some() {
-            let Ok(adat) = bejegyzes.metadata() else {
-                continue;
-            };
-            let mtime_ns = adat
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            fotok.push(Foto {
-                ut,
-                meret: adat.len(),
-                mtime_ns,
-            });
+        } else if fajta.is_file() {
+            if media_fajta_engedelyezessel(&ut, kikapcsolt).is_some() {
+                van_engedelyezett_media = true;
+                let Ok(adat) = bejegyzes.metadata() else {
+                    continue;
+                };
+                let mtime_ns = adat
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                fotok.push(Foto {
+                    ut,
+                    meret: adat.len(),
+                    mtime_ns,
+                });
+            } else if media_fajta(&ut).is_some() {
+                van_kikapcsolt_media = true;
+            }
         }
     }
     fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
     almappak.sort();
-    (fotok, almappak)
+    (
+        fotok,
+        almappak,
+        van_engedelyezett_media,
+        van_kikapcsolt_media,
+    )
 }
 
 pub fn almappak(ut: &Path) -> Vec<PathBuf> {
@@ -91,9 +108,9 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
 
 /// A mappa és alfái bejárása a hívó által kikapcsolt fájltípus-csoportokkal.
 pub fn fa_beolvas_kikapcsolt_csoportokkal(ut: &Path, kikapcsolt: &[Csoport]) -> Vec<Mappa> {
-    let (fotok, almappak) = tartalom(ut, kikapcsolt);
+    let (fotok, almappak, van_engedelyezett_media, van_kikapcsolt_media) = tartalom(ut, kikapcsolt);
     let mut ki = Vec::new();
-    if !fotok.is_empty() {
+    if !fotok.is_empty() || (!van_engedelyezett_media && van_kikapcsolt_media) {
         let nev = ut
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
