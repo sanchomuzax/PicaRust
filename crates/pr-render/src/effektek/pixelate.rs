@@ -22,10 +22,7 @@ pub fn alkalmaz(
 
     let beallitas = beallitas(parameterek)?;
     let meret = kep.dimensions();
-    let kicsi_meret = (
-        ((f64::from(meret.0) / beallitas.meret + 0.5).trunc() as u32).max(1),
-        ((f64::from(meret.1) / beallitas.meret + 0.5).trunc() as u32).max(1),
-    );
+    let kicsi_meret = kicsi_meret(meret, beallitas.meret);
     let kicsi = atmeretez_dobozzal(kep, kicsi_meret);
     let kockas = atmeretez_legkozelebbi_szomszeddal(&kicsi, meret);
     Ok(kever(kep, &kockas, beallitas))
@@ -65,6 +62,13 @@ fn hibas_parameter(nyers: Option<&String>) -> crate::Hiba {
         effekt: NEV.to_owned(),
         ok: nyers.cloned().unwrap_or_else(|| "érvénytelen keverési mód".to_owned()),
     }
+}
+
+pub(super) fn kicsi_meret(meret: (u32, u32), faktor: f64) -> (u32, u32) {
+    (
+        ((f64::from(meret.0) / faktor + 0.5).trunc() as u32).max(1),
+        ((f64::from(meret.1) / faktor + 0.5).trunc() as u32).max(1),
+    )
 }
 
 pub(super) fn atmeretez_dobozzal(kep: &image::RgbImage, cel: (u32, u32)) -> image::RgbImage {
@@ -154,7 +158,7 @@ fn sulyozott_pixel(
     osszeg.map(|ertek| (ertek.clamp(0, OSSZEG_FELSO) >> 14) as u8)
 }
 
-fn atmeretez_legkozelebbi_szomszeddal(
+pub(super) fn atmeretez_legkozelebbi_szomszeddal(
     kep: &image::RgbImage,
     cel: (u32, u32),
 ) -> image::RgbImage {
@@ -222,6 +226,22 @@ fn kever(
         }
         image::Rgb(kimenet)
     })
+}
+
+pub(super) fn kever_normal_fade(
+    alap: &image::RgbImage,
+    felso: &image::RgbImage,
+    halvanyitas: f64,
+) -> image::RgbImage {
+    kever(
+        alap,
+        felso,
+        Beallitas {
+            meret: 1.0,
+            keveresi_mod: 9,
+            halvanyitas,
+        },
+    )
 }
 
 fn blend_csatorna(alap: u8, felso: u8, mod_index: u8) -> u8 {
