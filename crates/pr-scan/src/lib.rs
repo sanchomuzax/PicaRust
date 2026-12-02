@@ -6,9 +6,11 @@
 
 pub mod config_files;
 pub mod exclude;
+pub mod fajltipusok;
 pub mod kulonbseg;
 pub mod scanlist;
 pub mod watched;
+use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 pub use kulonbseg::{kulonbseg, Valtozasok};
 
 #[cfg(test)]
@@ -24,6 +26,13 @@ pub struct Foto {
     pub mtime_ns: u128,
 }
 
+impl Foto {
+    /// A fájl PicasaPy szerinti médiafajtája.
+    pub fn fajta(&self) -> Option<fajltipusok::Fajta> {
+        media_fajta(&self.ut)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mappa {
     pub ut: PathBuf,
@@ -31,17 +40,12 @@ pub struct Mappa {
     pub fotok: Vec<Foto>,
 }
 
-const KITERJESZTESEK: [&str; 3] = ["jpg", "jpeg", "png"];
-
 pub fn kep_e(ut: &Path) -> bool {
-    ut.extension()
-        .and_then(|k| k.to_str())
-        .map(|k| KITERJESZTESEK.iter().any(|e| k.eq_ignore_ascii_case(e)))
-        .unwrap_or(false)
+    media_fajta(ut).is_some()
 }
 
 /// Egy mappa közvetlen képei és almappái, név szerint. A parancsikon-mappákat kihagyja.
-fn tartalom(ut: &Path) -> (Vec<Foto>, Vec<PathBuf>) {
+fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<PathBuf>) {
     let mut fotok = Vec::new();
     let mut almappak = Vec::new();
     let Ok(bejegyzesek) = std::fs::read_dir(ut) else {
@@ -54,7 +58,7 @@ fn tartalom(ut: &Path) -> (Vec<Foto>, Vec<PathBuf>) {
         let ut = bejegyzes.path();
         if fajta.is_dir() {
             almappak.push(ut);
-        } else if fajta.is_file() && kep_e(&ut) {
+        } else if fajta.is_file() && media_fajta_engedelyezessel(&ut, kikapcsolt).is_some() {
             let Ok(adat) = bejegyzes.metadata() else {
                 continue;
             };
@@ -77,12 +81,17 @@ fn tartalom(ut: &Path) -> (Vec<Foto>, Vec<PathBuf>) {
 }
 
 pub fn almappak(ut: &Path) -> Vec<PathBuf> {
-    tartalom(ut).1
+    tartalom(ut, &[]).1
 }
 
 /// A mappa és alfái közül minden, amelyikben van kép.
 pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
-    let (fotok, almappak) = tartalom(ut);
+    fa_beolvas_kikapcsolt_csoportokkal(ut, &[])
+}
+
+/// A mappa és alfái bejárása a hívó által kikapcsolt fájltípus-csoportokkal.
+pub fn fa_beolvas_kikapcsolt_csoportokkal(ut: &Path, kikapcsolt: &[Csoport]) -> Vec<Mappa> {
+    let (fotok, almappak) = tartalom(ut, kikapcsolt);
     let mut ki = Vec::new();
     if !fotok.is_empty() {
         let nev = ut
@@ -96,7 +105,7 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
         });
     }
     for al in almappak {
-        ki.extend(fa_beolvas(&al));
+        ki.extend(fa_beolvas_kikapcsolt_csoportokkal(&al, kikapcsolt));
     }
     ki
 }
