@@ -1,0 +1,165 @@
+//! A helyi (jobb gombos és előugró) menük felület nélküli adatmodellje, a PicasaPy 21 helyi
+//! menüje szerint.
+//!
+//! A modell csak adat: menük sorrendben, tételenként azonosító, angol és magyar felirat,
+//! gyorsbillentyű (angolul és, ha eltér, magyarul), elválasztó, almenü és a feltételek (változó
+//! felirat, feltételes megjelenés, futásidőben épülő tétel). A felület bekötése külön feladat.
+//! A főmenüsor modellje a `menusor` modul; a tétel jelölései (`Fajta`, `Allapot`, `Valtozat`)
+//! közösek.
+//!
+//! Az adatokat a `crates/pr-app/tests/helyimenu_kinyero.py` (a QML-elemzője a `menusor_qml.py`)
+//! olvassa ki a PicasaPy QML fájljaiból és a `picasapy_hu.ts` fordításból. Forrás: PicasaPy main
+//! `f344ecf32`; a munkafa gyökere a PICASAPY_ROOT környezeti változó. A kimenete bájtra
+//! megegyezik a beágyazott `helyimenu_tabla.rs` táblával:
+//!
+//! ```sh
+//! PICASAPY_ROOT=/ut/a/PicasaPy python3 -B crates/pr-app/tests/helyimenu_kinyero.py | cmp - crates/pr-app/src/helyimenu_tabla.rs
+//! PICASAPY_ROOT=/ut/a/PicasaPy python3 -B crates/pr-app/tests/helyimenu_kinyero.py --tsv | cmp - crates/pr-app/tests/data/helyimenu_kinyeres.tsv
+//! ```
+//!
+//! A táblát kézzel nem szerkesztjük: a forrás változásakor a kinyerőt futtatjuk újra.
+//!
+//! Mi tartozik ide: minden QML menü, amely nem a főmenüsor része (`Menu` vagy `PicasaMenu`
+//! gyökérrel), a fájlon belüli `component` sablonok példányonként kibontva. Mi nem: a
+//! `MainPhotoContextMenu` (a `PhotoContextMenu` példánya, saját tétele nincs), a
+//! `FolderPaneMenus` és a `PhotoViewerContextActions` (menüket befogadó tartók) és a
+//! `CollageFormatMenu` (legördülő választólista, nem `Menu`).
+
+pub use crate::menusor::{Allapot, Fajta, Valtozat};
+
+#[path = "helyimenu_tabla.rs"]
+mod tabla;
+
+/// Egy helyi menü tétele. A felirat a QML `qsTr` szövege a `&` gyorsbetűvel együtt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tetel {
+    /// A QML `objectName`, annak híján az `id`, végül a felirat szlugja (a funkcióleltár
+    /// azonosítóképzése szerint; ismétlődéskor `~2`, `~3` utótaggal). Elválasztónak csak akkor
+    /// van, ha a QML nevet adott neki.
+    pub azonosito: &'static str,
+    pub fajta: Fajta,
+    /// Az alap (feltétel nélküli) angol felirat; a `qsTr` szövege, `&`-val.
+    pub angol: &'static str,
+    /// Az alap magyar felirat a `picasapy_hu.ts` fordításából.
+    pub magyar: &'static str,
+    /// A felirat mellett látszó billentyű, például `Ctrl+Enter`; üres, ha nincs.
+    pub gyorsbillentyu: &'static str,
+    /// A magyar felületen látszó billentyű, ha a PicasaPy lefordítja (például `Ctrl+Törlés`);
+    /// üres, ha megegyezik az angollal.
+    pub magyar_gyorsbillentyu: &'static str,
+    pub allapot: Allapot,
+    /// A PicasaPy saját parancsa, az eredeti Picasában nem létezett.
+    pub sajat: bool,
+    /// Pipálható tétel (QML `checkable`).
+    pub kapcsolhato: bool,
+    /// Feltétel (a QML-kifejezés szó szerint), amelyhez a tétel megjelenése vagy a csoport léte
+    /// kötött; üres, ha mindig látszik. Futásidőben épülő csoportnál a modell kifejezése.
+    pub feltetel: &'static str,
+    /// A felirat feltételes változatai; sorrendben kell kiértékelni, az első egyező nyer.
+    pub valtozatok: &'static [Valtozat],
+    pub gyerekek: &'static [Tetel],
+}
+
+/// A tábla közös alapértéke; a generált sorok ebből indulnak.
+pub const ALAP: Tetel = Tetel {
+    azonosito: "",
+    fajta: Fajta::Parancs,
+    angol: "",
+    magyar: "",
+    gyorsbillentyu: "",
+    magyar_gyorsbillentyu: "",
+    allapot: Allapot::Elo,
+    sajat: false,
+    kapcsolhato: false,
+    feltetel: "",
+    valtozatok: &[],
+    gyerekek: &[],
+};
+
+/// Csoporthatár.
+pub const ELVALASZTO: Tetel = Tetel {
+    fajta: Fajta::Elvalaszto,
+    ..ALAP
+};
+
+/// Egy helyi menü: a QML gyökérelemének azonosítója és fájlja, majd a tételei sorrendben.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelyiMenu {
+    /// A QML `objectName` (annak híján az `id`).
+    pub azonosito: &'static str,
+    /// A QML fájl törzse (például `PhotoContextMenu`), ahol a menü definiálva van.
+    pub forras: &'static str,
+    pub tetelek: &'static [Tetel],
+}
+
+/// Azok a tételek (azonosító szerint), amelyeknek a parancsát a PicaRust már végrehajtja.
+/// A `pr-app` felületén ma nincs helyi menü, ezért egyetlen tétel sem érhető el menüből; a
+/// parancs viszont egynél létezik: a nézőmenü Back to Library tétele a nézőből visszaviszi a
+/// felhasználót a könyvtárba (`viewer.kerBezaras()`), és ugyanezt teszi az Esc billentyű az
+/// `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
+/// hívása). A tesztek ehhez a forráshoz kötik a listát.
+pub const MUKODO_TETELEK: &[&str] = &["viewerMenuBackToLibrary"];
+
+/// Végrehajtja-e már a PicaRust ezt a tételt.
+pub fn mukodik(tetel: &Tetel) -> bool {
+    MUKODO_TETELEK.contains(&tetel.azonosito)
+}
+
+/// Egy menüelem a bejárásban: a menü és a hely a fában.
+#[derive(Debug, Clone, Copy)]
+pub struct Hely {
+    pub menu: &'static HelyiMenu,
+    pub tetel: &'static Tetel,
+    /// 1 a menü tételei, 2 az almenü tételei, és így tovább (a 0 a menü maga).
+    pub szint: usize,
+}
+
+/// A helyi menük a kinyerő sorrendjében (a PicasaPy menüsorrendje, fájlonként forrásrendben).
+pub fn menuk() -> &'static [HelyiMenu] {
+    tabla::MENUK
+}
+
+/// A teljes fa mélységi, sorrendtartó bejárása menükként: a szülő megelőzi a gyerekeit.
+pub fn bejar() -> Vec<Hely> {
+    let mut vegeredmeny = Vec::new();
+    for menu in menuk() {
+        let mut verem: Vec<Hely> = menu
+            .tetelek
+            .iter()
+            .rev()
+            .map(|tetel| Hely {
+                menu,
+                tetel,
+                szint: 1,
+            })
+            .collect();
+        while let Some(hely) = verem.pop() {
+            vegeredmeny.push(hely);
+            for gyerek in hely.tetel.gyerekek.iter().rev() {
+                verem.push(Hely {
+                    menu,
+                    tetel: gyerek,
+                    szint: hely.szint + 1,
+                });
+            }
+        }
+    }
+    vegeredmeny
+}
+
+/// A tétel keresése azonosító szerint; az azonosítók egyediek a teljes helyi menü táblán.
+pub fn keres(azonosito: &str) -> Option<Hely> {
+    if azonosito.is_empty() {
+        return None;
+    }
+    bejar()
+        .into_iter()
+        .find(|hely| hely.tetel.azonosito == azonosito)
+}
+
+#[cfg(test)]
+#[path = "helyimenu_leltar_tesztek.rs"]
+mod leltar_tesztek;
+#[cfg(test)]
+#[path = "helyimenu_tesztek.rs"]
+mod tesztek;

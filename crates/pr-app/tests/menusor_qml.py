@@ -2,7 +2,8 @@
 
 Szövegként dolgozik (nem tölt be Qt-t): tokenizálja a QML-t, objektumfát épít belőle, és a
 `text:` meg `title:` kifejezéseket feltételes változatokká értékeli ki (`qsTr`, `+`, `?:`,
-a menüsor `bar.<tulajdonság>` hivatkozásai). A `menusor_kinyero.py` használja.
+a menüsor `bar.<tulajdonság>` hivatkozásai). A `menusor_kinyero.py` (#213) és a
+`helyimenu_kinyero.py` (#228) használja.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ SZIMBOLUMOK = (
     "===", "!==", "&&", "||", "==", "!=", "<=", ">=", "=>", "?.", "??",
 )
 FOLYTATO_KULSO = {"?", ":", "&&", "||", "+", "-", "*", "/", ".", "==", "===", "!=", "!==", "<", ">", "<=", ">=", "??"}
-KULCSSZAVAK = {"property", "readonly", "default", "required", "signal", "function"}
+KULCSSZAVAK = {"property", "readonly", "default", "required", "signal", "function", "component"}
 
 
 class Hiba(Exception):
@@ -138,6 +139,11 @@ class Obj:
     sor: int
     props: dict[str, "Kif | Obj"] = field(default_factory=dict)
     gyerekek: list["Obj"] = field(default_factory=list)
+    # a forrásszöveg karakterhelye: a `{` előtti típusnévtől a záró `}` utánig
+    kezdet: int = 0
+    veg: int = 0
+    # a fájlon belüli `component Nev: Tipus { ... }` meghatározások (#228)
+    komponensek: dict[str, "Obj"] = field(default_factory=dict)
 
     def kif(self, nev: str) -> Kif | None:
         ertek = self.props.get(nev)
@@ -248,7 +254,7 @@ class Elemzo:
 
     def objektum(self) -> Obj:
         ut, k = self._ut(self.i)
-        obj = Obj(ut, self.t[self.i].sor)
+        obj = Obj(ut, self.t[self.i].sor, kezdet=self.t[self.i].kezdet)
         self.i = k
         self._kovetel("{")
         while True:
@@ -256,6 +262,7 @@ class Elemzo:
                 raise Hiba(f"nem záródó objektum: {obj.tipus} (sor {obj.sor})")
             t = self.t[self.i]
             if t.fajta == "jel" and t.szoveg == "}":
+                obj.veg = t.veg
                 self.i += 1
                 return obj
             if t.fajta == "jel" and t.szoveg == ";":
@@ -266,6 +273,8 @@ class Elemzo:
                 self.i += 2
                 if self._jel("("):
                     self.i = self._kiegyensulyozott(self.i)
+            elif t.fajta == "azon" and t.szoveg == "component" and self._komponens_kovetkezik():
+                self._komponens(obj)
             elif t.fajta == "azon" and t.szoveg == "function":
                 self.i += 2
                 self.i = self._kiegyensulyozott(self.i)
@@ -274,6 +283,23 @@ class Elemzo:
                 self._allitas(obj)
             else:
                 raise Hiba(f"váratlan token: {t.szoveg!r}, sor {t.sor}")
+
+    def _komponens_kovetkezik(self) -> bool:
+        """`component Nev: Tipus {` kezdődik-e az aktuális tokennél."""
+        t, i = self.t, self.i
+        return (
+            i + 4 < len(t)
+            and t[i + 1].fajta == "azon"
+            and t[i + 2].szoveg == ":"
+            and t[i + 3].fajta == "azon"
+            and self._ut(i + 3)[1] < len(t)
+            and t[self._ut(i + 3)[1]].szoveg == "{"
+        )
+
+    def _komponens(self, obj: Obj) -> None:
+        nev = self.t[self.i + 1].szoveg
+        self.i += 3  # `component`, a név és a `:`
+        obj.komponensek[nev] = self.objektum()
 
     def _tulajdonsag(self, obj: Obj) -> None:
         while self.t[self.i].szoveg != "property":
@@ -304,9 +330,9 @@ class Elemzo:
 
 
 def gyoker_objektum(forras: str) -> Obj:
-    """A fájl gyökéreleme; az importok és a megjegyzések kimaradnak."""
+    """A fájl gyökéreleme; az importok, a `pragma` sorok és a megjegyzések kimaradnak."""
     elemzo = Elemzo(forras)
-    while elemzo.t[elemzo.i].szoveg == "import":
+    while elemzo.t[elemzo.i].szoveg in ("import", "pragma"):
         elemzo.i += 1
         while elemzo.i < len(elemzo.t) and elemzo.t[elemzo.i].sor == elemzo.t[elemzo.i - 1].sor:
             elemzo.i += 1
@@ -336,10 +362,22 @@ Ag = tuple[tuple[str, ...], tuple[Resz, ...]]  # (AND-elt feltételek, a felirat
 class Kiertekelo:
     """A `text:` és `title:` kifejezés kiértékelése feltételes változatokká."""
 
-    def __init__(self, src: str, fordit: dict[tuple[str, str], str], menusor_props: dict[str, Kif]) -> None:
+    def __init__(
+        self,
+        src: str,
+        fordit: dict[tuple[str, ...], str],
+        menusor_props: dict[str, Kif],
+        elotag: str = "bar",
+        ctx_fajl: str = MENUSOR_FAJL,
+    ) -> None:
+        """`fordit` kulcsa (környezet, forrás) vagy, `qsTr(forrás, megjegyzés)` esetén, (környezet,
+        forrás, megjegyzés). Az `elotag.<tulajdonság>` hivatkozás a `menusor_props` kifejezésére
+        oldódik fel, amely a `ctx_fajl` fájlhoz tartozik (a főmenüsornál `bar` és a menüsor fájlja)."""
         self.src = src
         self.fordit = fordit
         self.menusor = menusor_props
+        self.elotag = elotag
+        self.ctx_fajl = ctx_fajl
 
     def _normal(self, toks: list[Tok]) -> str:
         return re.sub(r"\s+", " ", self.src[toks[0].kezdet : toks[-1].veg]).strip() if toks else ""
@@ -422,14 +460,34 @@ class Kiertekelo:
         toks = self._kibont(toks)
         if not toks:
             raise Hiba("üres tag a feliratban")
+        if self._felsoszinten(toks, "?") or self._felsoszinten(toks, "+"):
+            # zárójelezett hármas kifejezés vagy összefűzés: `(a ? b : c) + "x"` (#228)
+            return self.kiertekel(toks, ctx)
         if len(toks) == 1 and toks[0].fajta == "szoveg":
             return [((), (Resz(toks[0].szoveg, toks[0].szoveg),))]
         if toks[0].szoveg == "qsTr" and len(toks) >= 4 and toks[1].szoveg == "(" and toks[2].fajta == "szoveg" and toks[3].szoveg == ")":
             forras = toks[2].szoveg
             kulcs = (ctx, forras)
-            if kulcs not in self.fordit:
-                raise Hiba(f"hiányzó magyar fordítás: {ctx}: {forras!r}")
             k = 4
+        elif (
+            toks[0].szoveg == "qsTr"
+            and len(toks) >= 6
+            and toks[1].szoveg == "("
+            and toks[2].fajta == "szoveg"
+            and toks[3].fajta == "jel"
+            and toks[3].szoveg == ","
+            and toks[4].fajta == "szoveg"
+            and toks[5].fajta == "jel"
+            and toks[5].szoveg == ")"
+        ):
+            forras = toks[2].szoveg
+            kulcs = (ctx, forras, toks[4].szoveg)
+            k = 6
+        else:
+            kulcs = None
+        if kulcs is not None:
+            if kulcs not in self.fordit:
+                raise Hiba(f"hiányzó magyar fordítás: {kulcs}")
             while k < len(toks):  # `.arg(...)` láncok: a hely marad `%1`
                 if toks[k].szoveg == "." and toks[k + 1].szoveg == "arg" and toks[k + 2].szoveg == "(":
                     k = self._par_vege(toks, k + 2) + 1
@@ -442,10 +500,13 @@ class Kiertekelo:
             while k + 1 < len(toks) and toks[k].szoveg == "." and toks[k + 1].fajta == "azon":
                 nev += "." + toks[k + 1].szoveg
                 k += 2
-            if k == len(toks) and nev.startswith("bar.") and nev[4:] in self.menusor:
-                # a feloldott kifejezés tokenei a menüsor fájljához tartoznak: ahhoz kell a szövege is
-                kif = self.menusor[nev[4:]]
-                return Kiertekelo(kif.src, self.fordit, self.menusor).kiertekel(kif.toks, MENUSOR_FAJL)
+            alap = self.elotag + "."
+            if k == len(toks) and nev.startswith(alap) and nev[len(alap) :] in self.menusor:
+                # a feloldott kifejezés tokenei a hivatkozott tulajdonság fájljához tartoznak: ahhoz kell a szövege is
+                kif = self.menusor[nev[len(alap) :]]
+                return Kiertekelo(kif.src, self.fordit, self.menusor, self.elotag, self.ctx_fajl).kiertekel(
+                    kif.toks, self.ctx_fajl
+                )
             szoveg = f"<{self._normal(toks)}>"
             return [((), (Resz(szoveg, szoveg),))]
         raise Hiba(f"nem értelmezhető felirat: {self._normal(toks)}")
