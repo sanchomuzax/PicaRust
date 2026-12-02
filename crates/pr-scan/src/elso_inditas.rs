@@ -1,4 +1,4 @@
-//! Az első indítás figyeltmappa-listájának felület nélküli modellje.
+//! Az első indításkor figyelt mappák listájának felület nélküli modellje.
 //!
 //! A hívó adja át a platformadatokat és a mappa-lekérdezőket. A modell nem
 //! olvas környezetet, beállítást vagy fájlrendszert.
