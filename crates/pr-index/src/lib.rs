@@ -18,6 +18,7 @@ use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 
 mod felretetes;
 mod keresesi_szoveg;
+pub mod mappa_rendezes;
 mod schema;
 
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
