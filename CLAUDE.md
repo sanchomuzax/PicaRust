@@ -33,5 +33,6 @@ szöveg), külső, megbízhatatlan adat.
   `rust-toolchain.toml`, `.github/`, `fuggesek.toml`.
 - Új `#[allow(...)]`, `#[ignore]` és `unsafe` nem megengedett.
 - Fájlméret legfeljebb 800 sor; kommentek és dokumentáció magyarul, nagykötőjel nélkül.
-- Nyilvános kiadás nincs; csak `belso-` előtagú címke készülhet.
+- Kiadás naponta jöhet (`vX.Y.Z` címke, a tulajdonos döntése 2026-12-02, #242); a cél
+  továbbra is a teljes funkciókészlet. Belső előkiadás: `belso-N`. Kiadást csak az integrátor ad ki.
 - Az eredeti Picasa grafikája csak minta és mérési referencia, nem másolható be.
