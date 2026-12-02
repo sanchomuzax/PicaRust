@@ -3,6 +3,7 @@
 //! A csomag nem végez lemezműveletet, és nem függ a felülettől vagy az indextől.
 #![forbid(unsafe_code)]
 
+mod formatumok;
 pub mod gps;
 pub mod iptc;
 pub mod objektiv;
@@ -10,7 +11,7 @@ pub mod video;
 
 const PILLOW_MAX_KEPMERET_PIXELS: u64 = 89_478_485;
 
-/// A JPEG vagy PNG fájlból olvasott, böngészéshez szükséges metaadatok.
+/// A képfájlból olvasott, böngészéshez szükséges metaadatok.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Metaadat {
     /// A készítés dátuma ISO-alakban.
@@ -34,10 +35,18 @@ impl Default for Metaadat {
     }
 }
 
-/// JPEG vagy PNG bájtokból kiolvassa a dátumot, tájolást és tárolt méretet.
+/// Képfájl bájtokból (JPEG, PNG, GIF, BMP, TIFF, WEBP) kiolvassa a dátumot,
+/// tájolást és méretet.
 ///
 /// Nem támogatott, csonka vagy olvashatatlan bemenetnél az üres metaadatot adja.
+/// WEBP-nél (a fájl végi `EXIF`-darab miatt) és TIFF-nél (a tetszőleges helyre
+/// mutató IFD-eltolások miatt) a hívónak a teljes fájlt át kell adnia.
+/// VP8 veszteséges WEBP-nél a fejlécből ellenőrizhető az első partíció hossza,
+/// de a képadatok belső bitfolyam-csonkítása teljes dekódolás nélkül nem dönthető el.
 pub fn olvas(bajtok: &[u8]) -> Metaadat {
+    if !bajtok.starts_with(b"\xff\xd8") && !bajtok.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return formatumok::olvas(bajtok);
+    }
     let Some((szelesseg, magassag)) = kepmeret(bajtok) else {
         return Metaadat::default();
     };
@@ -386,6 +395,7 @@ struct Tiff<'a> {
     bajtok: &'a [u8],
     sorrend: Bajsorrend,
     elso_ifd: usize,
+    bigtiff: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -397,23 +407,37 @@ struct Bejegyzes {
 
 impl<'a> Tiff<'a> {
     fn uj(bajtok: &'a [u8]) -> Option<Self> {
-        let sorrend = match bajtok.get(..2)? {
-            b"II" => Bajsorrend::Kis,
-            b"MM" => Bajsorrend::Nagy,
+        let sorrend = match bajtok.get(..4)? {
+            b"II*\0" | b"II\0*" => Bajsorrend::Kis,
+            // A Pillow `MM\0+` fejlécet klasszikus IFD-törzs esetén is megnyitja.
+            b"MM\0*" | b"MM*\0" | b"MM\0+" => Bajsorrend::Nagy,
             _ => return None,
         };
         let tiff = Self {
             bajtok,
             sorrend,
             elso_ifd: 0,
+            bigtiff: false,
         };
-        if tiff.u16(2)? != 42 {
-            return None;
-        }
         Some(Self {
             elso_ifd: usize::try_from(tiff.u32(4)?).ok()?,
             ..tiff
         })
+    }
+
+    fn uj_kep(bajtok: &'a [u8]) -> Option<Self> {
+        if bajtok.get(..4) == Some(b"II+\0") {
+            let tiff = Self {
+                bajtok,
+                sorrend: Bajsorrend::Kis,
+                elso_ifd: 0,
+                bigtiff: true,
+            };
+            let elso_ifd = usize::try_from(tiff.u64(8)?).ok()?;
+            return (elso_ifd != 0).then_some(Self { elso_ifd, ..tiff });
+        }
+        let tiff = Self::uj(bajtok)?;
+        (tiff.elso_ifd != 0).then_some(tiff)
     }
 
     fn u16(&self, hely: usize) -> Option<u16> {
@@ -431,6 +455,15 @@ impl<'a> Tiff<'a> {
         Some(match self.sorrend {
             Bajsorrend::Kis => u32::from_le_bytes(negy),
             Bajsorrend::Nagy => u32::from_be_bytes(negy),
+        })
+    }
+
+    fn u64(&self, hely: usize) -> Option<u64> {
+        let veg = hely.checked_add(8)?;
+        let nyolc: [u8; 8] = self.bajtok.get(hely..veg)?.try_into().ok()?;
+        Some(match self.sorrend {
+            Bajsorrend::Kis => u64::from_le_bytes(nyolc),
+            Bajsorrend::Nagy => u64::from_be_bytes(nyolc),
         })
     }
 
@@ -574,6 +607,9 @@ fn tiff_metaadat(bajtok: &[u8]) -> (Option<String>, u8) {
     let Some(tiff) = Tiff::uj(bajtok) else {
         return (None, 1);
     };
+    if tiff.elso_ifd == 0 {
+        return (None, 1);
+    }
     let original = tiff
         .ifd_mutato()
         .and_then(|exif_ifd| tiff.bejegyzes(exif_ifd, 0x9003))
