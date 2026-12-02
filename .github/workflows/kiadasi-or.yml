@@ -1,6 +1,8 @@
-# Kiadási őr: amíg nincs kiadás, csak `belso-` előtagú tag jöhet létre.
-# A nyilvános kiadás a teljes funkciókészletig tiltott; ez az őr bukik, ha más
-# tag kerül a repóba. (Ha a kiadás ideje eljön, ezt a fájlt a tulajdonos módosítja.)
+# Kiadási őr: csak két tag-alak jöhet létre.
+# - vX.Y.Z: nyilvános kiadás (SemVer). A tulajdonos 2026-12-02-én kimondta: a teljes átírás a cél,
+#   de közben naponta jöhet kiadás (#242).
+# - belso-N: belső előkiadás (N egész szám).
+# Minden más tag bukik.
 name: Kiadási őr
 
 on:
@@ -16,20 +18,15 @@ jobs:
     name: kiadasi-or
     runs-on: ubuntu-latest
     steps:
-      - name: A tag előtagja belso-
+      - name: A tag alakja vX.Y.Z vagy belso-N
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          case "$TAG" in
-            belso-*[!0-9]*|belso-)
-              echo "::error title=Hibás belső tag::A(z) '$TAG' tag nem belso-N alakú (N egész szám)."
-              exit 1
-              ;;
-            belso-*)
-              echo "belső előkiadás ($TAG): megengedett, de nem kiadás."
-              ;;
-            *)
-              echo "::error title=Nincs kiadás::A(z) '$TAG' tag nem belso- előtagú; nyilvános kiadás még nincs."
-              exit 1
-              ;;
-          esac
+          if [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "kiadás ($TAG): megengedett."
+          elif [[ "$TAG" =~ ^belso-[0-9]+$ ]]; then
+            echo "belső előkiadás ($TAG): megengedett, de nem kiadás."
+          else
+            echo "::error title=Hibás tag::A(z) '$TAG' tag sem vX.Y.Z, sem belso-N alakú."
+            exit 1
+          fi

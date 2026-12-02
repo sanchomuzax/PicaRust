@@ -1,7 +1,123 @@
 # Változásnapló
 
-A projekt még fejlesztés alatt áll, nincs kiadás. A változások töredékfájlokban
-gyűlnek a `changelog.d/` mappában (lásd az ottani `README.md`-t), és kiadáskor
-kerülnek ide.
+A PicaRust a PicasaPy teljes átírása Rustra. A munka a teljes funkciókészletig folytatódik;
+közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `changelog.d/` mappában
+(lásd az ottani `README.md`-t), és kiadáskor kerülnek ide.
 
 ## [Nem kiadott]
+
+## [0.1.0] - 2026-12-02
+
+Az első kiadás: a fejlesztés eddigi állapota.
+
+- A PicaRustnak napi kiadásai lehetnek: a kiadási őr a verziószámos címkét is engedi, és a változásnapló ezzel a kiadással indul (#242).
+- Felállt a Rust-munkaterület és az automatikus ellenőrzés (formázás, fordítás, tesztek, licenc- és titokellenőrzés, Windows-csomag); program még nincs (#1).
+- Átvette a PicaRust formátumleírásait, és rögzítette a teljes átírás alapelveit (#2).
+- Előkészítette a képtárnéző alkalmazáscsomag átvételét (#8).
+- A belső függőség- és CI-ellenőrzések most a tényleges csomag- és munkaneveket vizsgálják (#9).
+- A mappafa és az arcnapló háttérszálon töltődik be, az ablak pedig azonnal megjelenik (#11).
+- A bélyegképkészítés és az arckeresés a felülettől független csomagokba került. (#12).
+- A hibás modell- és DLL-útvonalak, valamint a csonka JPEG hibakezelését célzó tesztek most a tényleges hibautakat ellenőrzik. (#15).
+- Javult a képtár betöltés utáni állapotsora és a nagy mappák megjelenítése, az arckeresés pedig nem dolgozza fel újra a kész képeket. (#19)
+- A folytatott mappabetöltés az előző ütem utolsó sorának változását is jelzi (#24).
+- Képpontos effektlánc-feldolgozás és az Invert, Boost alap támogatása bekerült (#26).
+- A képtár bejárását a független pr-scan csomag végzi (#29).
+- A képtár két bejárása közötti változások észlelése a pr-scan csomagban (#33).
+- A pr-index csomag SQLite-alapú, helyreállítható képtárindexet és ékezetfüggetlen fájlkeresést kapott (#34).
+- A kanonikus, még meg nem írt effekt kihagyása után a renderlánc folytatódik (#36).
+- A pr-index felismeri és újraépíti a hiányos vagy sérült SQLite-indexet, versenybiztos frissítést végez, a sérülésteszt pedig a program útvonal-kódolását használja (#39).
+- Az index megőrzi a későbbi sémát, korlátozza a félretett változatokat, és jelzi a helyreállítás hibáit (#40).
+- Az ismétlődő képútvonalaknál az utolsó bejegyzés számít, az eredmény pedig útvonal szerint rendezett (#41).
+- A Sepia effekt most már a PicasaPy-val egyező szépia tónusra alakítja a képeket. (#45).
+- A fekete-fehér effekt mostantól képpontra egyező kimenetet ad (#46).
+- A Telítettség effekt most a PicasaPy szerint módosítja a képek színeit. (#49).
+- A Színezés effekt a kép tónusát és színét a PicasaPy szerinti módon módosítja (#50).
+- A pr-render most már a PicasaPy Kontraszt effektjét is feldolgozza, képpontra egyező kimenettel (#51).
+- A rögzített effekt-elvárások 41 esetének lánca kiegészült a hiányzó szín- és kapcsolómezőkkel, így a valódi olvasó egyiket sem vágja el (#53).
+- A gamma effekt a PicasaPy szerinti gammakorrekciót alkalmazza és a szint határait kezeli. (#55).
+- A Szűrt fekete-fehér (`ansel`) effekt most feldolgozza a PicasaPy képszerkesztési láncának színszűrőjét. (#58).
+- A Fehérpont effekt mostantól alkalmazza a kiválasztott szín alapján számított korrekciót. (#59).
+- A régi desat szűrő most a PicasaPy-val egyező súlyozott fekete-fehéret renderel (#62).
+- A Színhőmérséklet effekt mostantól a hideg-meleg és fehérváltás beállításait alkalmazza (#63).
+- Az index helyreállítása újrapróbálja a Windowsos átnevezési ütközést, és sikeresen nyit akkor is, ha a régi indexek közül néhányat nem lehet törölni (#66).
+- A Melegítés effekt mostantól a PicasaPy kimenetével egyező színtónust alkalmazza (#68).
+- A Hőtérkép effekt most a PicasaPy-val egyező képet ad. (#70).
+- Az Infravörös film (IR) effekt most a PicasaPy Fade-paraméterével egyezően renderel (#72).
+- A Kéttónusú effekt mostantól a beállított két szín közötti tónusátmenetet alkalmazza (#74).
+- A Vignetta effekt a PicasaPy szerint sötétíti a kép széleit; mind a négy rögzített esete képpontra egyezik (#76).
+- A pr-render mostantól alkalmazza a 60-as évek effektet. (#77).
+- A Sugaras telítettség effekt (`radsat`) mostantól működik a képfeldolgozó láncban (#79).
+- A PicaRust képfeldolgozója támogatja a Sugaras színezés (`radtint`) effektet (#81).
+- Az effektek üres képbemeneten is hiba nélkül adnak üres kimenetet. (#83).
+- A Szélesvásznú effekt levágja és tónusozza a képet, majd mozivászon-sávokat ad hozzá (#85).
+- A Keret effekt most már keretet rajzol a képekre. (#87).
+- Az effekt-elfogadási teszt a kimeneti referencia saját méretét használja, és továbbra is elutasítja az eltérő kimeneti méretet. (#90).
+- Az Orton-hatás most már a PicasaPy renderláncának paramétereivel jelenik meg a képeken. (#91).
+- A Vetett árnyék effekt a PicasaPy-val egyező vászonra és képpontokkal jelenik meg (#95).
+- Hozzáadta a Polaroid képhatást a renderelési lánchoz. (#96).
+- Hozzáadta a Múzeumi paszpartu képhatást a renderelési lánchoz. (#100).
+- Hozzáadta az Éjjellátó képhatást a renderelési lánchoz. (#102).
+- Az Áttűnés (Cross Process) effekt képpontra a PicasaPy szerint működik (#103).
+- A Neon effekt mostantól a PicasaPy kimenetével egyezik, a sarok- és színhatárokra is kiterjesztett ellenőrzéssel (#105).
+- Hozzáadja a PicasaPy-val egyező Lomo-szerű képeffektet és paraméterkezelését (#107).
+- Implementálja a Holga-szerű effektet a PicaRust renderelőjében (#109).
+- A Ragyogás effekt képpontra a PicasaPy szerint működik (#110).
+- Hozzáadta a Képpontnagyítás effektet a renderelési lánchoz (#111).
+- A Ceruzarajz effekt feldolgozása bekerült a pr-renderbe (#114).
+- Hozzáadta a Lágyítás effektet a renderelési lánchoz (#115).
+- Hozzáadja a Ragyogás második változatának képpontonkénti feldolgozását. (#118).
+- A HDR-szerű képeffekt mostantól a mentett effektek láncában is érvényesül (#120).
+- Az Élesítés effekt feldolgozása bekerült a pr-renderbe (#121).
+- Elkészült a Lágy fókusz (`radblur`) képpontos renderelése (#124).
+- A `fill` Derítőfény effekt teljes képpontos feldolgozást és a PicasaPy-val egyező paraméterkezelést kapott (#125).
+- Az Élesítés új változata (`unsharp2`) mostantól működik a renderelőben (#127).
+- Az Elhomályosítás effekt a küszöbérték szerint simítja a képeket. (#130).
+- A Képregény effekt feldolgozza a PicasaPy láncot (#132).
+- A Helyi kontraszt effekt mostantól a PicasaPy paramétereivel módosítja a képet (#134).
+- A Fókusznagyítás most már lefut a képeffekt-láncban. (#135).
+- Hozzáadta a Matte képhatást a renderelési lánchoz. (#138).
+- A Kerekített élek effekt mostantól a PicasaPy-vel egyező, kerekített sarkokat rajzol (#139).
+- A pr-render mostantól feldolgozza a dir_tint Színátmenet effektet (#141).
+- A pr-render most már feldolgozza a PicnikTint színezést a PicasaPy szabályai szerint. (#143).
+- Hozzáadja a Poszterizálás képpontos feldolgozását a pr-renderhez (#145).
+- Hozzáadtuk az Árnyék és kiemelés effektust a renderelési lánchoz. (#146).
+- Hozzáadta a Szivárvány effektet a renderelési lánchoz (#147).
+- Hozzáadta a PicasaPy-val egyező Irányított fényesség effektet (#151).
+- Elkészült a Lineáris homályosítás effekt, a PicasaPy képpontjaival egyező megjelenítéssel (#153).
+- A Finomhangolás effekt teljes lánca már a PicasaPy-val egyező képpontokat ad. (#156).
+- Hozzáadta a PicasaPy-val egyező Irányított telítettség effektet (#158).
+- Működik az automatikus fényerőhúzás és kontrasztkorrekció effektje (`autolight`) (#159).
+- Hozzáadja a Háttérfényjavítás (backlight) effektet a képfeldolgozóhoz (#162).
+- Elkészült az irányított élesítés effektje, amely a PicasaPy mért képpontjaival egyezik (#164).
+- Az Automatikus szín effekt mostantól a PicasaPy lánca szerint javítja a kép színeit. (#165).
+- A Színjavítások effekt a PicasaPy láncának megfelelően módosítja a képet. (#166).
+- Az Automatikus kontraszt effekt mostantól feldolgozza az `autocontrast` lánclépést. (#169).
+- Hozzáadta a Jó napom van képhatást a renderelési lánchoz. (#170).
+- Hozzáadtuk a Finomhangolás második lépését a Picasa viselkedéséhez igazított színhőmérséklettel. (#172).
+- Az automatikus derítőfény effekt mostantól feldolgozza az `autobacklight` lánclépést. (#173).
+- A Filmszemcse (grain2) effekt képpontra egyezik a PicasaPy-jal, egymás után több szemcselépésnél is (#179).
+- A Megvilágítási javítások (v1) (triple) effekt képpontra egyezik a PicasaPy-jal: a fényerő, a kontraszt és a derítőfény csúszkáját is alkalmazza (#181).
+- A Szemcse (grain) effekt mostantól képpontra egyezik a PicasaPy kimenetével (#183).
+- A Megvilágítási javítások (v2) (triple2) effekt képpontra egyezik a PicasaPy-jal: a derítőfény, a feketepont és a fehérpont csúszkáját is alkalmazza (#185).
+- A Megvilágítási javítások (v3) (triple3) effekt képpontra egyezik a PicasaPy-jal: a derítőfény, a kiemelés és az árnyék csúszkáját is alkalmazza (#187).
+- A Filmszemcse (Picnik-változat, picnikgrain) effekt képpontra egyezik a PicasaPy-jal, akkor is, ha előtte elhomályosítás vagy hasonló effekt fut (#188).
+- A Polaroid, a Vetett árnyék és a Múzeumi paszpartu effekt elhomályosítás vagy hasonló alfaíró effekt után is képpontra egyezik a PicasaPy-jal (#190).
+- A Képpontnövelés (picnikfocalpixelate) effekt képpontra egyezik a PicasaPy-jal (#192).
+- A Ghoul Eye (reanimatedeyecolor) lépést a lánc a PicasaPy-jal egyezően kezeli; kijelölt szem nélkül a képet nem változtatja (#194).
+- A Kiegyenesítés (tilt) effekt képpontra egyezik a PicasaPy-jal (#195).
+- A képek készítési dátuma, tájolása és mérete kiolvasható JPEG- és PNG-fájlokból (#197).
+- A mappalista fa-modellje elkészült: összecsukható ágak, részfánkénti képszám, egyszerűsített fanézet; a felület bekötése külön feladat (#200).
+- A keresés több szóra, szó eleji egyezésre, kizárásra és mappanévre is működik, a PicasaPy szabályai szerint (#202).
+- A `.picasa.ini` fájlok beolvashatók szerkezetbe, és módosítás nélkül bájtra ugyanúgy visszaírhatók (#204).
+- A figyelt és a kizárt mappák listája, valamint a beolvasási lista beolvasható és visszaírható, a régi programmal azonos formában (#206).
+- A mappalista a régi programmal egyező sorrendbe rendezhető név, dátum, méret és utolsó változás szerint, mindkét irányban; a mappák adatainak kiszámítása és a felületre kötés külön feladat (#208).
+- A pr-meta kiolvassa az EXIF GPS-helyet, és kezeli a Picasa geotag-értékeit. (#210).
+- A `.picasa.ini` képszakaszainak csillag-, rejtettség-, felirat-, forgatás-, tükrözés-, effekt- és albummezői a régi programmal egyezően kiolvashatók; a képtárba és a felületre kötés külön feladat (#212).
+- A program menüsorának teljes tartalma (a nyolc főmenü tételei, feliratai és gyorsbillentyűi) a régi programmal egyezően le van írva; a menük a felületen egy későbbi lépésben jelennek meg (#213).
+- A rács képsorrendje (dátum, név, méret, szín, kézi sorrend, albumsorrend) a régi programmal egyezően kiszámolható; a felületre kötés külön feladat (#214).
+- A képtár bejárása a régi programmal egyezően ismeri fel a fényképeket, a RAW-fájlokat és a videókat, nem csak a JPEG- és PNG-képeket (#216).
+- Az MP4 és MOV videók formátuma, képkockasebessége és hossza a régi programmal egyezően kiolvasható; a képtárba és a felületre kötés külön feladat (#217).
+- A rács kijelölési szabályai (kattintás, Ctrl, Shift, keret, horgony) a régi programmal egyezően kiszámolhatók; a felületre kötés külön feladat (#219).
+- A Canon és Nikon gépek objektív-azonosítója a régi programmal egyezően névre oldható; a képekből kiolvasás és a tulajdonságoknál megjelenítés külön feladat (#220).
+- A jobb gombbal előhívható helyi menük teljes tartalma (a tételek, feliratok és gyorsbillentyűk) a régi programmal egyezően le van írva; a menük a felületen egy későbbi lépésben jelennek meg (#228).
+- Ha egy fájltípus-csoport ki van kapcsolva, a képtár bejárása a régi programmal egyezően kezeli az ilyen fájlokat tartalmazó mappákat; a beállítás a felületen később jelenik meg (#230).
