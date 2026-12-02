@@ -10,6 +10,8 @@ mod feladat;
 mod felulet;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
+// A főmenüsor felület nélküli adatmodellje; a Slint-bekötés külön feladat.
+pub mod menusor;
 mod munkasok;
 mod prioritas;
 mod racsmodell;
