@@ -20,6 +20,7 @@ mod casefold;
 mod felretetes;
 pub mod kepsorrend;
 mod keresesi_szoveg;
+pub mod kor_szuro;
 pub mod mappa_rendezes;
 mod schema;
 
