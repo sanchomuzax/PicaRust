@@ -2,7 +2,7 @@ use rusqlite::Connection;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(super) const SHEMA_VERZIO: i64 = 1;
+pub(super) const SHEMA_VERZIO: i64 = 2;
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -45,7 +45,8 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
         ];
     let kepek_ervenyes = kepek
         == vec![
-            ("ut".to_string(), "BLOB".to_string(), true, 1),
+            ("id".to_string(), "INTEGER".to_string(), true, 1),
+            ("ut".to_string(), "BLOB".to_string(), true, 0),
             ("mappa".to_string(), "BLOB".to_string(), true, 0),
             ("nev_keres".to_string(), "TEXT".to_string(), true, 0),
             ("meret".to_string(), "TEXT".to_string(), true, 0),
@@ -53,8 +54,24 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
         ];
     let idegen_kulcs_ervenyes = idegen_kulcs_ervenyes(kapcsolat)?;
     let mappa_index_ervenyes = mappa_index_ervenyes(kapcsolat)?;
+    let keresesi_fts_ervenyes = kapcsolat
+        .query_row(
+            "SELECT lower(sql) LIKE '%using fts5%' FROM sqlite_master \
+             WHERE type = 'table' AND name = ?1",
+            ["kepek_keresesi_fts"],
+            |sor| sor.get::<_, bool>(0),
+        )
+        .unwrap_or(false)
+        && kapcsolat
+            .prepare("SELECT rowid, nev FROM kepek_keresesi_fts LIMIT 0")
+            .is_ok();
     Ok(
-        if mappak_ervenyes && kepek_ervenyes && idegen_kulcs_ervenyes && mappa_index_ervenyes {
+        if mappak_ervenyes
+            && kepek_ervenyes
+            && idegen_kulcs_ervenyes
+            && mappa_index_ervenyes
+            && keresesi_fts_ervenyes
+        {
             SchemaAllapot::Ervenyes
         } else {
             SchemaAllapot::Ismeretlen
@@ -148,7 +165,7 @@ fn mappa_index_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error>
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(oszlopok == vec![(0, 1, "mappa".to_string())])
+    Ok(oszlopok == vec![(0, 2, "mappa".to_string())])
 }
 
 pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::Hiba> {
@@ -162,14 +179,16 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             nev TEXT NOT NULL
          );
          CREATE TABLE kepek (
-            ut BLOB PRIMARY KEY NOT NULL,
+            id INTEGER PRIMARY KEY NOT NULL,
+            ut BLOB NOT NULL UNIQUE,
             mappa BLOB NOT NULL REFERENCES mappak(ut) ON DELETE CASCADE,
             nev_keres TEXT NOT NULL,
             meret TEXT NOT NULL,
             mtime_ns TEXT NOT NULL
          );
          CREATE INDEX kepek_mappa ON kepek(mappa);
-         PRAGMA user_version = 1;",
+         CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
+         PRAGMA user_version = 2;",
         uj_alkalmazas_azonosito(elozo),
     )
 }

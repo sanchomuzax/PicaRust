@@ -17,6 +17,7 @@ use pr_scan::Mappa;
 use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 
 mod felretetes;
+mod keresesi_szoveg;
 mod schema;
 
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
@@ -165,13 +166,12 @@ impl Index {
                     ut_bajtok(&foto.ut),
                     KepAdat {
                         mappa: mappa.ut.clone(),
-                        nev_keres: ekezet_nelkul(
-                            foto.ut
-                                .file_name()
-                                .unwrap_or(foto.ut.as_os_str())
-                                .to_string_lossy()
-                                .as_ref(),
-                        ),
+                        nev_keres: foto
+                            .ut
+                            .file_name()
+                            .unwrap_or(foto.ut.as_os_str())
+                            .to_string_lossy()
+                            .into_owned(),
                         meret: foto.meret,
                         mtime_ns: foto.mtime_ns,
                     },
@@ -204,10 +204,18 @@ impl Index {
             .filter(|kulcs| !cel_kepek.contains_key(*kulcs))
             .count() as u64;
 
+        tx.execute("DELETE FROM kepek_keresesi_fts", [])
+            .map_err(lekerdezesi_hiba)?;
         tx.execute("DELETE FROM mappak", [])
             .map_err(lekerdezesi_hiba)?;
         mappak_beszur(&tx, &cel_mappak)?;
         kepek_beszur(&tx, &cel_kepek)?;
+        tx.execute(
+            "INSERT INTO kepek_keresesi_fts (rowid, nev) \
+             SELECT id, nev_keres FROM kepek",
+            [],
+        )
+        .map_err(lekerdezesi_hiba)?;
         tx.commit().map_err(lekerdezesi_hiba)?;
 
         Ok(Osszesites {
@@ -264,22 +272,13 @@ impl Index {
         Ok(kepek)
     }
 
-    /// Fájlnévben keres, kis- és nagybetűre, valamint ékezetre érzéketlenül.
-    pub fn keres(&self, szo: &str) -> Result<Vec<KepSor>, Hiba> {
-        let szo = szo.trim();
-        if szo.is_empty() {
-            return Ok(Vec::new());
-        }
-        kep_lista(
-            &self.kapcsolat,
-            "SELECT ut, mappa, meret, mtime_ns FROM kepek \
-             WHERE instr(nev_keres, ?1) > 0",
-            params![ekezet_nelkul(szo)],
-        )
+    /// Szavanként keres a fájlnévben és a mappa nevében, előtaggal és kizárással.
+    pub fn keres(&self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
+        keresesi_szoveg::keres(&self.kapcsolat, kereses)
     }
 }
 
-fn lekerdezesi_hiba(hiba: rusqlite::Error) -> Hiba {
+pub(crate) fn lekerdezesi_hiba(hiba: rusqlite::Error) -> Hiba {
     let reszlet = hiba.to_string();
     if sqlite_szerint_serult(&hiba) {
         Hiba::Serult(reszlet)
@@ -505,7 +504,7 @@ fn kepek_beszur(tx: &Transaction<'_>, kepek: &BTreeMap<Vec<u8>, KepAdat>) -> Res
     Ok(())
 }
 
-fn kep_lista<P: rusqlite::Params>(
+pub(crate) fn kep_lista<P: rusqlite::Params>(
     kapcsolat: &Connection,
     lekerdezes: &str,
     parameterek: P,
@@ -541,7 +540,7 @@ fn kep_lista<P: rusqlite::Params>(
     Ok(kepek)
 }
 
-fn ut_bajtok(ut: &Path) -> Vec<u8> {
+pub(crate) fn ut_bajtok(ut: &Path) -> Vec<u8> {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -561,7 +560,7 @@ fn ut_bajtok(ut: &Path) -> Vec<u8> {
     }
 }
 
-fn ut_betoltes(bajtok: &[u8]) -> Result<PathBuf, Hiba> {
+pub(crate) fn ut_betoltes(bajtok: &[u8]) -> Result<PathBuf, Hiba> {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
@@ -586,25 +585,6 @@ fn ut_betoltes(bajtok: &[u8]) -> Result<PathBuf, Hiba> {
             String::from_utf8(bajtok.to_vec()).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
         Ok(PathBuf::from(szoveg))
     }
-}
-
-fn ekezet_nelkul(szoveg: &str) -> String {
-    let mut eredmeny = String::new();
-    for karakter in szoveg.chars().flat_map(char::to_lowercase) {
-        let alap = match karakter {
-            'á' => "a",
-            'é' => "e",
-            'í' => "i",
-            'ó' | 'ö' | 'ő' => "o",
-            'ú' | 'ü' | 'ű' => "u",
-            _ => {
-                eredmeny.push(karakter);
-                continue;
-            }
-        };
-        eredmeny.push_str(alap);
-    }
-    eredmeny
 }
 
 #[cfg(test)]
