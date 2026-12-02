@@ -1,0 +1,234 @@
+//! Generált fájl, NE szerkeszd kézzel: a tartalék leírás, a konstansok és a lenyomatok elvárt értékei.
+//! Előállító parancs: `PICASAPY_SRC="$PICASAPY_SRC" python3 crates/pr-meta/tests/generate_objektiv.py tartalek > crates/pr-meta/src/objektiv/elvart_tartalek.rs`.
+//! A PICASAPY_SRC a PicasaPy `src` könyvtára; minden elvárt érték futtatott PicasaPy-kimenet.
+//! Ellenőrzés: `generate_objektiv.py --ellenoriz` (bájtra egyezik a lemezen levő fájlokkal).
+
+pub(super) struct Eset {
+    pub(super) cimke: &'static str,
+    /// A négy f64 bitmintája: gyújtó min, gyújtó max, rekesz min, rekesz max.
+    pub(super) bitek: [u64; 4],
+    pub(super) vart: &'static str,
+}
+
+/// A PicasaPy konstansai (`ULP_TURES`, `_CANON_MIN_ELEM`, ...) futtatva kiolvasva.
+pub(super) const ULP_TURES: u32 = 8;
+pub(super) const CANON_MIN_ELEM: usize = 28;
+pub(super) const CANON_LENS_TYPE_MAX: i64 = 65534;
+pub(super) const NIKON_LENS_TYPE_MAX: i64 = 65534;
+pub(super) const NIKON_P_HOSSZ: usize = 7;
+pub(super) const NIKON_TITKOS_KEZDET: usize = 4;
+pub(super) const NIKON_D50_KULCS: u32 = 34;
+pub(super) const NIKON_ALAP_KULCS: u32 = 96;
+/// A `LensData` verziói: előtag, a 7 bájt eltolása, titkosított-e (rendezve).
+#[rustfmt::skip]
+pub(super) const NIKON_VERZIOK: &[(&str, usize, bool)] = &[("0100", 6, false), ("0101", 11, false), ("0201", 11, true), ("0202", 11, true), ("0203", 11, true), ("0204", 12, true)];
+
+/// A táblák lenyomata (FNV-1a 64): a PicasaPy táblájából számolva.
+pub(super) const CANON_DARAB: usize = 230;
+pub(super) const NIKON_DARAB: usize = 417;
+pub(super) const CANON_LENYOMAT: u64 = 0x68c72b0af4fc28ae;
+pub(super) const NIKON_LENYOMAT: u64 = 0xfbf4147ae1222394;
+
+/// Átfogó vizsgálatok lenyomata (FNV-1a 64) a PicasaPy kimenetéről.
+/// A rekesz: `_f32(2.0 ** (e / 64))` bitjei, e = 0..=65535, 4 bájt little endian.
+pub(super) const REKESZ_LENYOMAT: u64 = 0x49a7814dda020525;
+/// A gyújtó: `_f32(a / b)` bitjei 20000 párra (LCG: x = x * 6364136223846793005 + 1442695040888963407, mod 2^64,
+/// kezdet 220, a = (x >> 40) & 0xFFFF, majd újabb lépés, b = max(1, (x >> 40) & 0xFFFF)).
+pub(super) const GYUJTO_LENYOMAT: u64 = 0x8f9824a18221f801;
+/// A tartalék leírás szövege, soronként egy `\n`-nel lezárva: rekesz min = `_f32(2 ** (e / 64))`, e = 0..=65535.
+pub(super) const SZOVEG_REKESZ_LENYOMAT: u64 = 0x69309bbe4f9a1f5f;
+/// Gyújtó min = `_f32(e / 7)`, e = 0..=65535.
+pub(super) const SZOVEG_GYUJTO_LENYOMAT: u64 = 0x068d4956cefd00e6;
+/// A Nikon-ág: (5g, 5g, g, g), g = 2 ** (b / 24), b = 0..=255.
+pub(super) const SZOVEG_NIKON_LENYOMAT: u64 = 0x5f8fd96be4fad483;
+/// A Nikon-ág: (5g, 0, g, 0), g = 2 ** (b / 24), b = 0..=255.
+pub(super) const SZOVEG_NIKON_EGY_LENYOMAT: u64 = 0x74245b2fae1700f7;
+
+/// A négy mező nulla és nem nulla kombinációi (mind a 16 ág).
+#[rustfmt::skip]
+pub(super) const AGAK: &[Eset] = &[
+    Eset { cimke: "maszk 0000", bitek: [0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "maszk 0001", bitek: [0x4041800000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "35mm" },
+    Eset { cimke: "maszk 0010", bitek: [0x0000000000000000, 0x405a400000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "maszk 0011", bitek: [0x4041800000000000, 0x405a400000000000, 0x0000000000000000, 0x0000000000000000], vart: "35-105mm" },
+    Eset { cimke: "maszk 0100", bitek: [0x0000000000000000, 0x0000000000000000, 0x400c000000000000, 0x0000000000000000], vart: "f/3.5" },
+    Eset { cimke: "maszk 0101", bitek: [0x4041800000000000, 0x0000000000000000, 0x400c000000000000, 0x0000000000000000], vart: "35mm f/3.5" },
+    Eset { cimke: "maszk 0110", bitek: [0x0000000000000000, 0x405a400000000000, 0x400c000000000000, 0x0000000000000000], vart: "f/3.5" },
+    Eset { cimke: "maszk 0111", bitek: [0x4041800000000000, 0x405a400000000000, 0x400c000000000000, 0x0000000000000000], vart: "35-105mm f/3.5" },
+    Eset { cimke: "maszk 1000", bitek: [0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x4012000000000000], vart: "" },
+    Eset { cimke: "maszk 1001", bitek: [0x4041800000000000, 0x0000000000000000, 0x0000000000000000, 0x4012000000000000], vart: "35mm" },
+    Eset { cimke: "maszk 1010", bitek: [0x0000000000000000, 0x405a400000000000, 0x0000000000000000, 0x4012000000000000], vart: "" },
+    Eset { cimke: "maszk 1011", bitek: [0x4041800000000000, 0x405a400000000000, 0x0000000000000000, 0x4012000000000000], vart: "35-105mm" },
+    Eset { cimke: "maszk 1100", bitek: [0x0000000000000000, 0x0000000000000000, 0x400c000000000000, 0x4012000000000000], vart: "f/3.5-4.5" },
+    Eset { cimke: "maszk 1101", bitek: [0x4041800000000000, 0x0000000000000000, 0x400c000000000000, 0x4012000000000000], vart: "35mm f/3.5-4.5" },
+    Eset { cimke: "maszk 1110", bitek: [0x0000000000000000, 0x405a400000000000, 0x400c000000000000, 0x4012000000000000], vart: "f/3.5-4.5" },
+    Eset { cimke: "maszk 1111", bitek: [0x4041800000000000, 0x405a400000000000, 0x400c000000000000, 0x4012000000000000], vart: "35-105mm f/3.5-4.5" },
+];
+
+/// A `%.2g` formázás: kerekítés, kitevős alak, levágott nullák, döntetlenek.
+#[rustfmt::skip]
+pub(super) const REKESZ: &[Eset] = &[
+    Eset { cimke: "rekesz min 1.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ff0000000000000, 0x0000000000000000], vart: "f/1" },
+    Eset { cimke: "rekesz min 1.4", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ff6666666666666, 0x0000000000000000], vart: "f/1.4" },
+    Eset { cimke: "rekesz min 1.7", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ffb333333333333, 0x0000000000000000], vart: "f/1.7" },
+    Eset { cimke: "rekesz min 1.8", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ffccccccccccccd, 0x0000000000000000], vart: "f/1.8" },
+    Eset { cimke: "rekesz min 2.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4000000000000000, 0x0000000000000000], vart: "f/2" },
+    Eset { cimke: "rekesz min 2.8", bitek: [0x0000000000000000, 0x0000000000000000, 0x4006666666666666, 0x0000000000000000], vart: "f/2.8" },
+    Eset { cimke: "rekesz min 3.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x400c000000000000, 0x0000000000000000], vart: "f/3.5" },
+    Eset { cimke: "rekesz min 4.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4010000000000000, 0x0000000000000000], vart: "f/4" },
+    Eset { cimke: "rekesz min 5.6", bitek: [0x0000000000000000, 0x0000000000000000, 0x4016666666666666, 0x0000000000000000], vart: "f/5.6" },
+    Eset { cimke: "rekesz min 8.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4020000000000000, 0x0000000000000000], vart: "f/8" },
+    Eset { cimke: "rekesz min 9.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x4023000000000000, 0x0000000000000000], vart: "f/9.5" },
+    Eset { cimke: "rekesz min 9.95", bitek: [0x0000000000000000, 0x0000000000000000, 0x4023e66666666666, 0x0000000000000000], vart: "f/9.9" },
+    Eset { cimke: "rekesz min 9.96", bitek: [0x0000000000000000, 0x0000000000000000, 0x4023eb851eb851ec, 0x0000000000000000], vart: "f/10" },
+    Eset { cimke: "rekesz min 11.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4026000000000000, 0x0000000000000000], vart: "f/11" },
+    Eset { cimke: "rekesz min 16.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4030000000000000, 0x0000000000000000], vart: "f/16" },
+    Eset { cimke: "rekesz min 22.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4036000000000000, 0x0000000000000000], vart: "f/22" },
+    Eset { cimke: "rekesz min 32.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4040000000000000, 0x0000000000000000], vart: "f/32" },
+    Eset { cimke: "rekesz min 64.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4050000000000000, 0x0000000000000000], vart: "f/64" },
+    Eset { cimke: "rekesz min 99.4", bitek: [0x0000000000000000, 0x0000000000000000, 0x4058d9999999999a, 0x0000000000000000], vart: "f/99" },
+    Eset { cimke: "rekesz min 99.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x4058e00000000000, 0x0000000000000000], vart: "f/1e+02" },
+    Eset { cimke: "rekesz min 99.6", bitek: [0x0000000000000000, 0x0000000000000000, 0x4058e66666666666, 0x0000000000000000], vart: "f/1e+02" },
+    Eset { cimke: "rekesz min 100.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4059000000000000, 0x0000000000000000], vart: "f/1e+02" },
+    Eset { cimke: "rekesz min 101.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4059400000000000, 0x0000000000000000], vart: "f/1e+02" },
+    Eset { cimke: "rekesz min 125.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x405f400000000000, 0x0000000000000000], vart: "f/1.2e+02" },
+    Eset { cimke: "rekesz min 999.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x408f380000000000, 0x0000000000000000], vart: "f/1e+03" },
+    Eset { cimke: "rekesz min 10000.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x40c3880000000000, 0x0000000000000000], vart: "f/1e+04" },
+    Eset { cimke: "rekesz min 100000.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x40f86a0000000000, 0x0000000000000000], vart: "f/1e+05" },
+    Eset { cimke: "rekesz min 10000000000.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x4202a05f20000000, 0x0000000000000000], vart: "f/1e+10" },
+    Eset { cimke: "rekesz min 1e+22", bitek: [0x0000000000000000, 0x0000000000000000, 0x4480f0cf064dd592, 0x0000000000000000], vart: "f/1e+22" },
+    Eset { cimke: "rekesz min 3.4028234663852886e+38", bitek: [0x0000000000000000, 0x0000000000000000, 0x47efffffe0000000, 0x0000000000000000], vart: "f/3.4e+38" },
+    Eset { cimke: "rekesz min 0.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fe0000000000000, 0x0000000000000000], vart: "f/0.5" },
+    Eset { cimke: "rekesz min 0.125", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fc0000000000000, 0x0000000000000000], vart: "f/0.12" },
+    Eset { cimke: "rekesz min 0.375", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fd8000000000000, 0x0000000000000000], vart: "f/0.38" },
+    Eset { cimke: "rekesz min 1.25", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ff4000000000000, 0x0000000000000000], vart: "f/1.2" },
+    Eset { cimke: "rekesz min 2.75", bitek: [0x0000000000000000, 0x0000000000000000, 0x4006000000000000, 0x0000000000000000], vart: "f/2.8" },
+    Eset { cimke: "rekesz min 12.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x4029000000000000, 0x0000000000000000], vart: "f/12" },
+    Eset { cimke: "rekesz min 0.015625", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f90000000000000, 0x0000000000000000], vart: "f/0.016" },
+    Eset { cimke: "rekesz min 0.0625", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fb0000000000000, 0x0000000000000000], vart: "f/0.062" },
+    Eset { cimke: "rekesz min 0.1", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fb999999999999a, 0x0000000000000000], vart: "f/0.1" },
+    Eset { cimke: "rekesz min 0.01", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f847ae147ae147b, 0x0000000000000000], vart: "f/0.01" },
+    Eset { cimke: "rekesz min 0.001", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f50624dd2f1a9fc, 0x0000000000000000], vart: "f/0.001" },
+    Eset { cimke: "rekesz min 0.0001", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f1a36e2eb1c432d, 0x0000000000000000], vart: "f/0.0001" },
+    Eset { cimke: "rekesz min 0.00012345", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f202e4b6ce5dc68, 0x0000000000000000], vart: "f/0.00012" },
+    Eset { cimke: "rekesz min 9.9999e-05", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f1a36d1bd105b06, 0x0000000000000000], vart: "f/0.0001" },
+    Eset { cimke: "rekesz min 9.9e-05", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f19f3c70c996b76, 0x0000000000000000], vart: "f/9.9e-05" },
+    Eset { cimke: "rekesz min 1e-05", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ee4f8b588e368f1, 0x0000000000000000], vart: "f/1e-05" },
+    Eset { cimke: "rekesz min 2.5e-05", bitek: [0x0000000000000000, 0x0000000000000000, 0x3efa36e2eb1c432d, 0x0000000000000000], vart: "f/2.5e-05" },
+    Eset { cimke: "rekesz min 1.2345e-10", bitek: [0x0000000000000000, 0x0000000000000000, 0x3de0f782bf7cc83f, 0x0000000000000000], vart: "f/1.2e-10" },
+    Eset { cimke: "rekesz min 0.995", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fefd70a3d70a3d7, 0x0000000000000000], vart: "f/0.99" },
+    Eset { cimke: "rekesz min 0.9951", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fefd7dbf487fcb9, 0x0000000000000000], vart: "f/1" },
+    Eset { cimke: "rekesz min 0.94999", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fee66516db0dd83, 0x0000000000000000], vart: "f/0.95" },
+    Eset { cimke: "rekesz min 0.95", bitek: [0x0000000000000000, 0x0000000000000000, 0x3fee666666666666, 0x0000000000000000], vart: "f/0.95" },
+    Eset { cimke: "rekesz min 1.7999999523162842", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ffcccccc0000000, 0x0000000000000000], vart: "f/1.8" },
+    Eset { cimke: "rekesz min 4.000000476837158", bitek: [0x0000000000000000, 0x0000000000000000, 0x4010000020000000, 0x0000000000000000], vart: "f/4" },
+    Eset { cimke: "rekesz min 5.599999904632568", bitek: [0x0000000000000000, 0x0000000000000000, 0x4016666660000000, 0x0000000000000000], vart: "f/5.6" },
+    Eset { cimke: "rekesz min 1.0000001", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ff000001ad7f29b, 0x0000000000000000], vart: "f/1" },
+    Eset { cimke: "rekesz min 19.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x4033800000000000, 0x0000000000000000], vart: "f/20" },
+    Eset { cimke: "rekesz min 0.0049999", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f747ac66fbb79be, 0x0000000000000000], vart: "f/0.005" },
+    Eset { cimke: "rekesz min 0.00995", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f8460aa64c2f838, 0x0000000000000000], vart: "f/0.01" },
+    Eset { cimke: "rekesz tartom\u{e1}ny 1.4142135381698608", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ff6a09e60000000, 0x4006a09e60000000], vart: "f/1.4-2.8" },
+    Eset { cimke: "rekesz tartom\u{e1}ny 2.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x4004000000000000, 0x4014000000000000], vart: "f/2.5-5" },
+    Eset { cimke: "rekesz tartom\u{e1}ny 99.5", bitek: [0x0000000000000000, 0x0000000000000000, 0x4058e00000000000, 0x4068e00000000000], vart: "f/1e+02-2e+02" },
+    Eset { cimke: "rekesz tartom\u{e1}ny 100000.0", bitek: [0x0000000000000000, 0x0000000000000000, 0x40f86a0000000000, 0x41086a0000000000], vart: "f/1e+05-2e+05" },
+    Eset { cimke: "rekesz tartom\u{e1}ny 0.0001", bitek: [0x0000000000000000, 0x0000000000000000, 0x3f1a36e2eb1c432d, 0x3f2a36e2eb1c432d], vart: "f/0.0001-0.0002" },
+    Eset { cimke: "rekesz min \u{e9}s max sz\u{f3}k\u{f6}z n\u{e9}lk\u{fc}l gy\u{fa}jt\u{f3} n\u{e9}lk\u{fc}l", bitek: [0x0000000000000000, 0x0000000000000000, 0x4006666666666666, 0x4016666666666666], vart: "f/2.8-5.6" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} mm, rekesz max n\u{e9}lk\u{fc}l", bitek: [0x4049000000000000, 0x0000000000000000, 0x3ffccccccccccccd, 0x0000000000000000], vart: "50mm f/1.8" },
+];
+
+/// A gyújtó egészre csonkítása (`%d`), nagy és negatív értékekkel.
+#[rustfmt::skip]
+pub(super) const GYUJTO: &[Eset] = &[
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 35.0", bitek: [0x4041800000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "35mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 35.9999", bitek: [0x4041fffcb923a29c, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "35mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 35.0000001", bitek: [0x4041800000d6bf95, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "35mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 0.5", bitek: [0x3fe0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 0.999", bitek: [0x3feff7ced916872b, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 1.0", bitek: [0x3ff0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "1mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 5.0", bitek: [0x4014000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "5mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 24.99999", bitek: [0x4038ffff583a53b9, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "24mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 10000000000.0", bitek: [0x4202a05f20000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "10000000000mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 1000000000000000.0", bitek: [0x430c6bf526340000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "1000000000000000mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 1e+22", bitek: [0x4480f0cf064dd592, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "10000000000000000000000mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 1e+25", bitek: [0x45208b2a2c280291, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "10000000000000000905969664mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 1e+30", bitek: [0x46293e5939a08cea, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "1000000000000000019884624838656mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 3.4028234663852886e+38", bitek: [0x47efffffe0000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "340282346638528859811704183484516925440mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 123456789.0", bitek: [0x419d6f3454000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "123456789mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min 16777217.0", bitek: [0x4170000010000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "16777217mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min -0.5", bitek: [0xbfe0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min -1e-07", bitek: [0xbe7ad7f29abcaf48, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min -3.7", bitek: [0xc00d99999999999a, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "-3mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min -35.0", bitek: [0xc041800000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "-35mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} tartom\u{e1}ny 105.0", bitek: [0x4041800000000000, 0x405a400000000000, 0x0000000000000000, 0x0000000000000000], vart: "35-105mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} tartom\u{e1}ny 105.9999", bitek: [0x4041800000000000, 0x405a7ffe5c91d14e, 0x0000000000000000, 0x0000000000000000], vart: "35-105mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} tartom\u{e1}ny 10000000000.0", bitek: [0x4041800000000000, 0x4202a05f20000000, 0x0000000000000000, 0x0000000000000000], vart: "35-10000000000mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} tartom\u{e1}ny 3.4028234663852886e+38", bitek: [0x4041800000000000, 0x47efffffe0000000, 0x0000000000000000, 0x0000000000000000], vart: "35-340282346638528859811704183484516925440mm" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} tartom\u{e1}ny -105.5", bitek: [0x4041800000000000, 0xc05a600000000000, 0x0000000000000000, 0x0000000000000000], vart: "35--105mm" },
+];
+
+/// A nem nulla próba 8 ULP-s határa f32 bitmintán, különleges értékekkel.
+#[rustfmt::skip]
+pub(super) const HATAR: &[Eset] = &[
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x0000000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x0000000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36a0000000000000", bitek: [0x36a0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36a0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36a0000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36b0000000000000", bitek: [0x36b0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36b0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36b0000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36b8000000000000", bitek: [0x36b8000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36b8000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36b8000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36c0000000000000", bitek: [0x36c0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36c0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36c0000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36c4000000000000", bitek: [0x36c4000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36c4000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36c4000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36c8000000000000", bitek: [0x36c8000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36c8000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36c8000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36cc000000000000", bitek: [0x36cc000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36cc000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36cc000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36d0000000000000", bitek: [0x36d0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36d0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36d0000000000000, 0x0000000000000000], vart: "f/1.1e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36d2000000000000", bitek: [0x36d2000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36d2000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36d2000000000000, 0x0000000000000000], vart: "f/1.3e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36d4000000000000", bitek: [0x36d4000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36d4000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36d4000000000000, 0x0000000000000000], vart: "f/1.4e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36d6000000000000", bitek: [0x36d6000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36d6000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36d6000000000000, 0x0000000000000000], vart: "f/1.5e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x8000000000000000", bitek: [0x8000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x8000000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x8000000000000000, 0x0000000000000000], vart: "f/-0" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0xb6a0000000000000", bitek: [0xb6a0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0xb6a0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0xb6a0000000000000, 0x0000000000000000], vart: "f/-1.4e-45" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0xb6d0000000000000", bitek: [0xb6d0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0xb6d0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0xb6d0000000000000, 0x0000000000000000], vart: "f/-1.1e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x3810000000000000", bitek: [0x3810000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x3810000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x3810000000000000, 0x0000000000000000], vart: "f/1.2e-38" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x3ff0000000000000", bitek: [0x3ff0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "1mm" },
+    Eset { cimke: "rekesz min bitjei 0x3ff0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x3ff0000000000000, 0x0000000000000000], vart: "f/1" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x7ff0000000000000", bitek: [0x7ff0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x7ff0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x7ff0000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0xfff0000000000000", bitek: [0xfff0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0xfff0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0xfff0000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x7ff8000000000000", bitek: [0x7ff8000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x7ff8000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x7ff8000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36ce000000000000", bitek: [0x36ce000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36ce000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36ce000000000000, 0x0000000000000000], vart: "f/1.1e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36cd99999999999a", bitek: [0x36cd99999999999a, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36cd99999999999a", bitek: [0x0000000000000000, 0x0000000000000000, 0x36cd99999999999a, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36ce666666666666", bitek: [0x36ce666666666666, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36ce666666666666", bitek: [0x0000000000000000, 0x0000000000000000, 0x36ce666666666666, 0x0000000000000000], vart: "f/1.1e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36d0000000000000", bitek: [0x36d0000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36d0000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36d0000000000000, 0x0000000000000000], vart: "f/1.1e-44" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x0000000000000001", bitek: [0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x0000000000000001", bitek: [0x0000000000000000, 0x0000000000000000, 0x0000000000000001, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x01a56e1fc2f8f359", bitek: [0x01a56e1fc2f8f359, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x01a56e1fc2f8f359", bitek: [0x0000000000000000, 0x0000000000000000, 0x01a56e1fc2f8f359, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x81a56e1fc2f8f359", bitek: [0x81a56e1fc2f8f359, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x81a56e1fc2f8f359", bitek: [0x0000000000000000, 0x0000000000000000, 0x81a56e1fc2f8f359, 0x0000000000000000], vart: "f/-1e-300" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x3690000000000000", bitek: [0x3690000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x3690000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x3690000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36900000055e63b9", bitek: [0x36900000055e63b9, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36900000055e63b9", bitek: [0x0000000000000000, 0x0000000000000000, 0x36900000055e63b9, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36cdffffff543389", bitek: [0x36cdffffff543389, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "" },
+    Eset { cimke: "rekesz min bitjei 0x36cdffffff543389", bitek: [0x0000000000000000, 0x0000000000000000, 0x36cdffffff543389, 0x0000000000000000], vart: "" },
+    Eset { cimke: "gy\u{fa}jt\u{f3} min bitjei 0x36d1000000000000", bitek: [0x36d1000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000], vart: "0mm" },
+    Eset { cimke: "rekesz min bitjei 0x36d1000000000000", bitek: [0x0000000000000000, 0x0000000000000000, 0x36d1000000000000, 0x0000000000000000], vart: "f/1.2e-44" },
+];
