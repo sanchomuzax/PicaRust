@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod casefold_table;
+pub mod mezok;
 
 use casefold_table::CASEFOLD_DIFFERENCES;
 use std::fmt;
