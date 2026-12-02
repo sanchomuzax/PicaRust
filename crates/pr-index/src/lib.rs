@@ -16,7 +16,9 @@ use std::time::Duration;
 use pr_scan::Mappa;
 use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 
+mod casefold;
 mod felretetes;
+pub mod kepsorrend;
 mod keresesi_szoveg;
 pub mod mappa_rendezes;
 mod schema;
