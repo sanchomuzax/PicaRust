@@ -8,6 +8,8 @@ mod beallitas;
 mod elrendezes;
 mod feladat;
 mod felulet;
+// A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
+pub mod mappafa;
 mod munkasok;
 mod prioritas;
 mod racsmodell;
