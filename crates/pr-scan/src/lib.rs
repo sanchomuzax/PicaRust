@@ -1,11 +1,18 @@
-//! A képtár bejárása és a változások észlelése.
+//! A képtár bejárása, a változások észlelése és a beállításlisták modellje.
 //!
 //! Ez a csomag olvassa a lemezről a mappák és a képfájlok listáját, és megmondja, mi változott két
 //! bejárás között. A képtárba nem ír. A felülettől nem függ.
 #![forbid(unsafe_code)]
 
+pub mod config_files;
+pub mod exclude;
 pub mod kulonbseg;
+pub mod scanlist;
+pub mod watched;
 pub use kulonbseg::{kulonbseg, Valtozasok};
+
+#[cfg(test)]
+mod config_lista_tesztek;
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
