@@ -375,7 +375,7 @@ fn hibas_bejaras_engedelyhibaval(
     let olvashatatlan = if std::fs::read_dir(ismeretlen_ut).is_err() {
         pr_scan::fa_beolvas_hibaval(gyoker).olvashatatlan_mappak
     } else {
-        // Rootként a chmod-os olvasásmegtagadás nem reprodukálható. Ez az ág
+        // Rootként a jogosultság elvételével (chmod) okozott olvasási hiba nem reprodukálható. Ez az ág
         // csak az egyesítést védi; a valódi NotADirectory hibautat a
         // gyökérként is futó fájlra cserélési teszt ellenőrzi.
         use std::os::unix::process::CommandExt;
