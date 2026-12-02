@@ -5,6 +5,7 @@
 
 pub mod gps;
 pub mod objektiv;
+pub mod video;
 
 const PILLOW_MAX_KEPMERET_PIXELS: u64 = 89_478_485;
 
