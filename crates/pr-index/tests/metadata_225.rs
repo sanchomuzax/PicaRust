@@ -1,5 +1,6 @@
 use std::fmt::Write as FmtWrite;
 use std::fs::{self, FileTimes, OpenOptions};
+#[cfg(unix)]
 use std::io::Write;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
