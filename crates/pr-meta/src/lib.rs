@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod gps;
+pub mod iptc;
 pub mod objektiv;
 pub mod video;
 
