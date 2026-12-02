@@ -3,6 +3,8 @@
 //! A csomag nem végez lemezműveletet, és nem függ a felülettől vagy az indextől.
 #![forbid(unsafe_code)]
 
+pub mod gps;
+
 const PILLOW_MAX_KEPMERET_PIXELS: u64 = 89_478_485;
 
 /// A JPEG vagy PNG fájlból olvasott, böngészéshez szükséges metaadatok.
