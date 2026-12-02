@@ -271,14 +271,33 @@ fn forgatott_kimenet(
     let m5 = f64::from(forras_magassag) / 2.0
         + sin * f64::from(cel_szelesseg) / 2.0
         - cos * f64::from(cel_magassag) / 2.0;
-    let du = (cos * 65_536.0).round_ties_even() as i64;
-    let dv = (-sin * 65_536.0).round_ties_even() as i64;
-    let mut kimenet = image::RgbImage::from_pixel(cel_szelesseg, cel_magassag, image::Rgb(hatter_szin));
+    Ok(fixpontos_bilinearis(
+        kep,
+        [cos, sin, m2, -sin, cos, m5],
+        cel_szelesseg,
+        cel_magassag,
+        hatter_szin,
+    ))
+}
+
+pub(super) fn fixpontos_bilinearis(
+    kep: &image::RgbImage,
+    matrix: [f64; 6],
+    cel_szelesseg: u32,
+    cel_magassag: u32,
+    hatter_szin: [u8; 3],
+) -> image::RgbImage {
+    let (forras_szelesseg, forras_magassag) = kep.dimensions();
+    let [m0, m1, m2, m3, m4, m5] = matrix;
+    let du = (m0 * 65_536.0).round_ties_even() as i64;
+    let dv = (m3 * 65_536.0).round_ties_even() as i64;
+    let mut kimenet =
+        image::RgbImage::from_pixel(cel_szelesseg, cel_magassag, image::Rgb(hatter_szin));
 
     for y in 0..cel_magassag {
         let sor = f64::from(y) + 0.5;
-        let u0 = ((cos * 0.5 + sin * sor + m2) * 65_536.0).round_ties_even() as i64 - 32_767;
-        let v0 = ((-sin * 0.5 + cos * sor + m5) * 65_536.0).round_ties_even() as i64 - 32_767;
+        let u0 = ((m0 * 0.5 + m1 * sor + m2) * 65_536.0).round_ties_even() as i64 - 32_767;
+        let v0 = ((m3 * 0.5 + m4 * sor + m5) * 65_536.0).round_ties_even() as i64 - 32_767;
         for x in 0..cel_szelesseg {
             let u = u0 + i64::from(x) * du;
             let v = v0 + i64::from(x) * dv;
@@ -314,7 +333,7 @@ fn forgatott_kimenet(
             kimenet.put_pixel(x, y, image::Rgb(pixel));
         }
     }
-    Ok(kimenet)
+    kimenet
 }
 
 fn meret_ellenorzese(
