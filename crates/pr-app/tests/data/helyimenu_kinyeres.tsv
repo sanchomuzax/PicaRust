@@ -1,0 +1,311 @@
+szint	fajta	azonosito	angol	magyar	gyorsbillentyu	magyar_gyorsbillentyu	allapot	jelzok	feltetel	forras
+0	helyimenu	photoContextMenu								PhotoContextMenu
+1	parancs	contextMenuOpen	View and Edit	Megjelenítés és szerkesztés	Enter		elo			PhotoContextMenu
+1	almenu	contextMenuAddToAlbum	Add to Album	Hozzáadás az albumhoz			elo			PhotoContextMenu
+2	dinamikus	contextMenuAddToAlbumRepeater					elo		menu.albums	PhotoContextMenu
+3	parancs	contextMenuAddToAlbumItem	<modelData.name>	<modelData.name>			elo			PhotoContextMenu
+2	elvalaszto						elo		menu.albums.length > 0	PhotoContextMenu
+2	parancs	contextMenuAddToStarredPhotos	Starred Photos	Csillagozott képek			elo			PhotoContextMenu
+2	parancs	contextMenuAddToScreensaver	Screensaver	Képernyővédő			elo			PhotoContextMenu
+2	elvalaszto						elo			PhotoContextMenu
+2	parancs	contextMenuNewAlbum	New Album...	Új album…			elo			PhotoContextMenu
+1	parancs	contextMenuRemoveFromAlbum	Remove from Album	Eltávolítás az albumból	Ctrl+Delete	Ctrl+Törlés	elo		menu.currentAlbumToken !== ""	PhotoContextMenu
+1	parancs	contextMenuRemoveFromPeopleAlbum	Remove from People Album	Eltávolítás az Emberek albumból	Ctrl+Delete	Ctrl+Törlés	elo		menu.personName !== ""	PhotoContextMenu
+1	almenu	contextMenuAddToPeopleAlbumMenu	Add to People Album	Hozzáadás az Emberek albumhoz			elo		menu.personName !== ""	PhotoContextMenu
+2	dinamikus	contextMenuAddToPeopleAlbumItem-csoport					elo		menu._tobbiSzemely	PhotoContextMenu
+3	parancs	contextMenuAddToPeopleAlbumItem	<modelData>	<modelData>			elo			PhotoContextMenu
+1	parancs	contextMenuMoveToNewPerson	Move to New Person...	Áthelyezés új személyhez…			elo		menu.personName !== ""	PhotoContextMenu
+1	parancs	contextMenuSetAsPeopleAlbumThumbnail	Set as People Album Thumbnail	Beállítás az Emberek album indexképeként			elo		menu.personName !== ""	PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuRotateRight	Rotate Clockwise	Forgatás jobbra	Ctrl+R		elo			PhotoContextMenu
+1	parancs	contextMenuRotateLeft	Rotate Counterclockwise	Forgatás balra	Ctrl+Shift+R		elo			PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuUndoAllEdits	Undo all Edits	Összes szerkesztés visszavonása			elo			PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuHide	Hide	Elrejtés			elo			PhotoContextMenu
+2	valtozat		Unhide	Megjelenítés					menu.hideChecked	
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuMove	Move to New Folder...	Áthelyezés új mappába…			elo			PhotoContextMenu
+1	parancs	contextMenuSplitFolder	Split Folder Here...	M&appa felosztása itt...			elo		menu.currentFolder !== "" && menu.currentAlbumToken === "" && menu.personName === ""	PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuOpenFile	Open File	Fájl megnyitása	Ctrl+Shift+O		elo			PhotoContextMenu
+1	almenu	contextMenuOpenWithMenu	Open With	Társítás			elo		!menu.nativeOpenWith	PhotoContextMenu
+2	dinamikus	contextMenuOpenWithInstantiator					elo		menu.openWithApps	PhotoContextMenu
+3	parancs	contextMenuOpenWithApp	<modelData.name>	<modelData.name>			elo			PhotoContextMenu
+2	elvalaszto						elo		menu.openWithApps.length > 0	PhotoContextMenu
+2	parancs	contextMenuOpenWithChoose	Open With...	Társítás...			elo			PhotoContextMenu
+1	parancs	contextMenuOpenWithNative	Open With	Társítás			elo		menu.nativeOpenWith	PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuSave	Save	Mentés	Ctrl+S		elo			PhotoContextMenu
+1	parancs	contextMenuRevert	Revert	Visszaállítás			elo			PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuLocate	Locate on Disk	Keresés a lemezen	Ctrl+Enter		elo		!menu._keresesAlmenu	PhotoContextMenu
+1	almenu	contextMenuLocateMenu	Locate	Keresés			elo		menu._keresesAlmenu	PhotoContextMenu
+2	parancs	contextMenuLocateFile	File on Disk	Fájl a lemezen	Ctrl+Enter		elo			PhotoContextMenu
+2	parancs	contextMenuLocateOriginal	Locate Original on Disk	Eredeti a lemezen			elo			PhotoContextMenu
+1	parancs	contextMenuLocateInPicasa	Locate in PicasaPy	Keresés a PicasaPy-ban			elo		menu.currentAlbumToken !== "" || menu.personName !== ""	PhotoContextMenu
+1	parancs	contextMenuDelete	Delete from Disk	Törlés a lemezről	Ctrl+Delete	Ctrl+Törlés	elo		menu.currentAlbumToken === "" && menu.personName === ""	PhotoContextMenu
+1	parancs	contextMenuCopyFullPath	Copy Full Path	Teljes elérési út másolása			elo		menu.kijeloltKepekSzama === 1	PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuUploadToWebAlbums	Upload to &Picasa Web Albums...	Feltöltés a &Picasa Webalbumokba...			nyugdijazott			PhotoContextMenu
+1	parancs	contextMenuBlockUpload	Block from Uploading	Feltöltés tiltása			nyugdijazott			PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuResetFaces	Reset Faces	Arcok alaphelyzetbe állítása			elo			PhotoContextMenu
+1	elvalaszto						elo			PhotoContextMenu
+1	parancs	contextMenuProperties	Properties	Tulajdonságok	Alt+Enter		elo			PhotoContextMenu
+0	helyimenu	folderContextMenu								FolderContextMenu
+1	parancs	folderMenuEditDescription	&Edit Folder Description...	&Mappaleírás szerkesztése...			elo			FolderContextMenu
+1	elvalaszto						elo			FolderContextMenu
+1	parancs	folderMenuSelectAll	Select &All Pictures	&Az összes kép kijelölése	Ctrl+A		elo			FolderContextMenu
+1	parancs	folderMenuClearSelection	&Clear Selection	&Kijelölés törlése	Ctrl+D		elo			FolderContextMenu
+1	parancs	folderMenuInvertSelection	&Invert Selection	Kiválasztás &megfordítása	Ctrl+I		elo			FolderContextMenu
+1	almenu	folderContextMenuMoveToCollection	Mo&ve to Collection	Át&helyezés gyűjteménybe			elo			FolderContextMenu
+2	parancs	folderContextMenuMoveToCollectionBuiltin_ExportedPictures	Exported Pictures	Exportált képek			elo	kapcsolhato		FolderContextMenu
+2	parancs	folderContextMenuMoveToCollectionBuiltin_Folders	Folders	Mappák			elo	kapcsolhato		FolderContextMenu
+2	parancs	folderContextMenuMoveToCollectionBuiltin_HiddenFolders	Hidden Folders	Rejtett mappák			elo	kapcsolhato		FolderContextMenu
+2	parancs	folderContextMenuMoveToCollectionBuiltin_OtherStuff	Other Stuff	Egyebek			elo	kapcsolhato		FolderContextMenu
+2	parancs	folderContextMenuMoveToCollectionBuiltin_Projects	Projects	Projektek			elo	kapcsolhato		FolderContextMenu
+2	parancs	folderContextMenuMoveToCollectionBuiltin_WebAlbums	Web Albums	Webalbumok			elo	kapcsolhato		FolderContextMenu
+2	dinamikus	folderContextMenuMoveToCollectionRepeater					elo		menu.customCollections	FolderContextMenu
+3	parancs	folderContextMenuMoveToCollectionItem	<modelData.name>	<modelData.name>			elo	kapcsolhato		FolderContextMenu
+2	elvalaszto	folderContextMenuMoveToCollectionSeparator					elo			FolderContextMenu
+2	parancs	folderContextMenuNewCollection	New Collection...	Új gyűjtemény…			elo			FolderContextMenu
+1	elvalaszto						elo			FolderContextMenu
+1	parancs	folderMenuRefreshThumbnails	Refresh &Thumbnails	&Indexképek frissítése			elo			FolderContextMenu
+1	almenu	folderMenuSortBy	S&ort Folder By	Mappa r&endezésének alapja			elo			FolderContextMenu
+2	parancs	folderMenuSortByName	&Name	&Név			elo			FolderContextMenu
+2	parancs	folderMenuSortByDate	&Date	&Dátum			elo			FolderContextMenu
+2	parancs	folderMenuSortBySize	&Size	&Méret			elo			FolderContextMenu
+2	parancs	folderMenuSortByColor	&Color	&Szín			elo			FolderContextMenu
+2	parancs	folderMenuSortByPriority	&Manual order	&Kézi sorrend			elo			FolderContextMenu
+2	parancs	folderMenuSortReverse	&Reverse order	&Fordított sorrend			elo			FolderContextMenu
+1	elvalaszto						elo			FolderContextMenu
+1	parancs	folderMenuHideFolder	&Hide Folder	Mappa e&lrejtése			elo			FolderContextMenu
+2	valtozat		&Unhide Folder	Mappa m&egjelenítése					menu.folderHidden	
+1	elvalaszto						elo			FolderContextMenu
+1	parancs	folderMenuLocate	&Locate on Disk	&Keresés a lemezen	Ctrl+Enter		elo			FolderContextMenu
+1	parancs	folderMenuRemoveFromPicasa	&Remove from PicasaPy...	&Eltávolítás a PicasaPy-ból...			elo			FolderContextMenu
+1	elvalaszto						elo			FolderContextMenu
+1	parancs	folderMenuMoveFolder	&Move Folder...	&Mappa áthelyezése...			elo			FolderContextMenu
+1	parancs	folderMenuDeleteFolder	&Delete Folder...	&Mappa törlése...			elo			FolderContextMenu
+1	elvalaszto						elo			FolderContextMenu
+1	parancs	folderMenuUploadToGooglePhotos	Upload to Google &Photos...	Feltöltés a Google Fotókba...			elo			FolderContextMenu
+1	elvalaszto						elo			FolderContextMenu
+1	parancs	folderMenuExportAsHtml	E&xport as HTML Page...	E&xportálás HTML-oldalként...			elo			FolderContextMenu
+1	parancs	folderMenuAddNameTags	&Add name tags	&Névcímkék hozzáadása			elo			FolderContextMenu
+0	helyimenu	folderListContextMenu								FolderListContextMenu
+1	parancs	sort-by-date	Sort by &Date	Rendezés &dátum alapján			elo	kapcsolhato		FolderListContextMenu
+1	parancs	sort-by-recent-changes	Sort by &Recent Changes	Rendezés a leg&utóbbi változtatások alapján			elo	kapcsolhato		FolderListContextMenu
+1	parancs	sort-by-size	Sort by &Size	Rendezés &méret alapján			elo	kapcsolhato		FolderListContextMenu
+1	parancs	sort-by-name	Sort by &Name	Rendezés &név alapján			elo	kapcsolhato		FolderListContextMenu
+1	parancs	re-verse-sort	Re&verse sort	Rendezés megfordítása			elo	kapcsolhato		FolderListContextMenu
+1	elvalaszto						elo			FolderListContextMenu
+1	parancs	sort-people-by-name	Sort &People by Name	Személyek rendezése &név alapján			elo	kapcsolhato		FolderListContextMenu
+1	parancs	sort-people-by-amount	Sort People by &Amount	Személyek rendezése &mennyiség alapján			elo	kapcsolhato		FolderListContextMenu
+1	parancs	sort-people-by-top-10	Sort People by Top &10	Személyek rendezése a topl&ista alapján			elo	kapcsolhato		FolderListContextMenu
+1	elvalaszto						elo			FolderListContextMenu
+1	almenu	shortcuts	&Shortcuts	&Gyorsbillentyűk			elo			FolderListContextMenu
+2	parancs	desktop	&Desktop	&Asztal			elo	kapcsolhato		FolderListContextMenu
+2	parancs	my-do-cuments	My Do&cuments	Do&kumentumok			elo	kapcsolhato		FolderListContextMenu
+2	parancs	my-pictures	My &Pictures	&Képek			elo	kapcsolhato		FolderListContextMenu
+2	elvalaszto						elo			FolderListContextMenu
+2	parancs	my-computer	My &Computer	&Sajátgép			elo	kapcsolhato		FolderListContextMenu
+1	elvalaszto						elo			FolderListContextMenu
+1	parancs	show-thumbnails-in-library	Show &Thumbnails in Library	Indexképek &megjelenítése a könyvtárban			elo	kapcsolhato		FolderListContextMenu
+1	parancs	simplified-tree-view	&Simplified Tree View	&Egyszerűsített fanézet			elo	kapcsolhato		FolderListContextMenu
+0	helyimenu	albumContextMenu								AlbumContextMenu
+1	parancs	albumMenuDelete	&Delete Album	&Album törlése			elo			AlbumContextMenu
+1	parancs	albumMenuEditDescription	&Edit Album Description...	&Albumleírás szerkesztése...			elo			AlbumContextMenu
+1	parancs	albumMenuAddNameTags	&Add name tags	&Névcímkék hozzáadása			elo			AlbumContextMenu
+1	elvalaszto						elo			AlbumContextMenu
+1	parancs	albumMenuSelectAll	Select &All Pictures	&Az összes kép kijelölése	Ctrl+A		elo			AlbumContextMenu
+1	parancs	albumMenuClearSelection	&Clear Selection	&Kijelölés törlése	Ctrl+D		elo			AlbumContextMenu
+1	parancs	albumMenuInvertSelection	&Invert Selection	Kiválasztás &megfordítása	Ctrl+I		elo			AlbumContextMenu
+1	elvalaszto						elo			AlbumContextMenu
+1	parancs	albumMenuRefreshThumbnails	&Refresh Thumbnails	Indexképek &frissítése			elo			AlbumContextMenu
+1	almenu	albumMenuSortAlbumBy	Sort &Album By	&Album rendezésének alapja...			elo			AlbumContextMenu
+2	parancs	albumMenuSortByDate	&Date	&Dátum			elo			AlbumContextMenu
+2	parancs	albumMenuSortByName	&Name	&Név			elo			AlbumContextMenu
+2	parancs	albumMenuSortBySize	&Size	&Méret			elo			AlbumContextMenu
+2	parancs	albumMenuSortReverse	&Reverse order	&Fordított sorrend			elo			AlbumContextMenu
+1	elvalaszto						elo			AlbumContextMenu
+1	parancs	albumMenuOnlineActions	Online Actions	Online műveletek			nyugdijazott			AlbumContextMenu
+1	parancs	albumMenuUploadToGooglePhotos	Upload to Google &Photos...	Feltöltés a Google Fotókba...			elo			AlbumContextMenu
+1	parancs	albumMenuExportAsHtml	E&xport as HTML Page...	E&xportálás HTML-oldalként...			elo			AlbumContextMenu
+0	helyimenu	peopleAlbumContextMenu								PeopleAlbumContextMenu
+1	parancs	peopleAlbumMenuEdit	&Edit People Album...	Az &Emberek album szerkesztése...			elo			PeopleAlbumContextMenu
+1	elvalaszto	peopleAlbumMenuSeparatorAfterEdit					elo			PeopleAlbumContextMenu
+1	parancs	peopleAlbumMenuSelectAll	Select &All	Az ö&sszes kijelölése	Ctrl+A		elo			PeopleAlbumContextMenu
+1	parancs	peopleAlbumMenuClearSelection	&Clear Selection	&Kijelölés törlése	Ctrl+D		elo			PeopleAlbumContextMenu
+1	parancs	peopleAlbumMenuInvertSelection	&Invert Selection	Kiválasztás &megfordítása	Ctrl+I		elo			PeopleAlbumContextMenu
+1	elvalaszto	peopleAlbumMenuSeparatorAfterSelection					elo			PeopleAlbumContextMenu
+1	parancs	peopleAlbumMenuRefreshThumbnails	&Refresh Thumbnails	Indexképek &frissítése			elo			PeopleAlbumContextMenu
+1	elvalaszto	peopleAlbumMenuSeparatorBeforeDelete					elo			PeopleAlbumContextMenu
+1	parancs	peopleAlbumMenuDelete	&Delete People Album	Az Emberek &album törlése			elo			PeopleAlbumContextMenu
+0	helyimenu	collectionContextMenu								CollectionContextMenu
+1	parancs	collectionMenuRename	Rename &Collection...	&Gyűjtemény átnevezése...			elo			CollectionContextMenu
+1	parancs	collectionMenuRemove	&Remove Collection	&Gyűjtemény eltávolítása			elo			CollectionContextMenu
+1	parancs	collectionMenuPassword	&Add/Change a password...	&Jelszó megadása/módosítása...			elo			CollectionContextMenu
+0	helyimenu	tagContextMenu								TagContextMenu
+1	parancs	tagMenuAddToSelection	Add this tag to entire selection	A címke hozzáadása a teljes kijelölt részhez			elo			TagContextMenu
+1	parancs	tagMenuFindTagged	Search for items with this tag	Az ilyen címkével ellátott elemek keresése			elo			TagContextMenu
+1	elvalaszto	tagMenuSeparator					elo			TagContextMenu
+1	parancs	tagMenuRemove	Remove this tag	A címke eltávolítása			elo			TagContextMenu
+0	helyimenu	trayContextMenu								TrayContextMenu
+1	parancs	trayMenuViewAndEdit	&View and Edit	&Megjelenítés és szerkesztés			elo			TrayContextMenu
+1	parancs	trayMenuKeepSelection	&Hold Selection	Kijelölés &megtartása			elo			TrayContextMenu
+1	parancs	trayMenuRemoveSelection	&Remove Selection	Kijelölés &eltávolítása			elo			TrayContextMenu
+1	parancs	trayMenuRotateRight	R&otate Clockwise	Forgatás &jobbra			elo			TrayContextMenu
+1	parancs	trayMenuRotateLeft	Rotate &Counterclockwise	Forgatás &balra			elo			TrayContextMenu
+1	parancs	trayMenuLocate	&Locate on Disk	&Keresés a lemezen			elo			TrayContextMenu
+1	elvalaszto	trayMenuSeparator					elo			TrayContextMenu
+1	parancs	trayMenuProperties	Propert&ies	T&ulajdonságok			elo			TrayContextMenu
+0	helyimenu	viewerContextMenu								ViewerContextMenu
+1	parancs	viewerMenuBackToLibrary	Back to Library	Visszatérés a könyvtárhoz	Esc		elo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	almenu	viewerMenuAddToAlbum	Add to Album	Hozzáadás az albumhoz			elo			ViewerContextMenu
+2	dinamikus	viewerMenuAddToAlbumItem-csoport					elo		menu.albums	ViewerContextMenu
+3	parancs	viewerMenuAddToAlbumItem	<modelData.name>	<modelData.name>			elo			ViewerContextMenu
+2	elvalaszto						elo		menu.albums.length > 0	ViewerContextMenu
+2	parancs	viewerMenuAddToStarredPhotos	Starred Photos	Csillagozott képek			elo			ViewerContextMenu
+2	parancs	viewerMenuAddToScreensaver	Screensaver	Képernyővédő			elo			ViewerContextMenu
+2	elvalaszto						elo			ViewerContextMenu
+2	parancs	viewerMenuNewAlbum	New Album...	Új album…			elo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuRotateRight	Rotate Clockwise	Forgatás jobbra	Ctrl+R		elo			ViewerContextMenu
+1	parancs	viewerMenuRotateLeft	Rotate Counterclockwise	Forgatás balra	Ctrl+Shift+R		elo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuUndoAllEdits	Undo all Edits	Összes szerkesztés visszavonása			elo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuHide	Hide	Elrejtés			elo			ViewerContextMenu
+2	valtozat		Unhide	Megjelenítés					menu.hidden	
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuOpenFile	Open File	Fájl megnyitása	Ctrl+Shift+O		elo			ViewerContextMenu
+1	parancs	viewerMenuOpenWith	Open With	Társítás			helyfoglalo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuSave	Save	Mentés	Ctrl+S		elo			ViewerContextMenu
+1	parancs	viewerMenuRevert	Revert	Visszaállítás			elo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuLocate	Locate on Disk	Keresés a lemezen	Ctrl+Enter		elo		!menu._keresesAlmenu	ViewerContextMenu
+1	almenu	viewerMenuLocateMenu	Locate	Keresés			elo		menu._keresesAlmenu	ViewerContextMenu
+2	parancs	viewerMenuLocateFile	File on Disk	Fájl a lemezen	Ctrl+Enter		elo			ViewerContextMenu
+2	parancs	viewerMenuLocateOriginal	Locate Original on Disk	Eredeti a lemezen			elo			ViewerContextMenu
+1	parancs	viewerMenuDelete	Delete from Disk	Törlés lemezről	Ctrl+Delete		elo			ViewerContextMenu
+2	valtozat		Remove from Album	Eltávolítás az albumból					menu.removesFromAlbum	
+1	parancs	viewerMenuCopyFullPath	Copy Full Path	Teljes elérési út másolása			elo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuQuickUpload	Quick Upload	Gyors feltöltés			nyugdijazott			ViewerContextMenu
+1	parancs	viewerMenuBlockUpload	Block from Uploading	Feltöltés tiltása			nyugdijazott			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuResetFaces	Reset Faces	Arcok alaphelyzetbe állítása			elo			ViewerContextMenu
+1	elvalaszto						elo			ViewerContextMenu
+1	parancs	viewerMenuProperties	Properties	Tulajdonságok	Alt+Enter		elo			ViewerContextMenu
+0	helyimenu	recentlyUpdatedContextMenu								RecentlyUpdatedContextMenu
+1	parancs	recentMenuEditDescription	&Edit Album Description...	&Albumleírás szerkesztése...			elo			RecentlyUpdatedContextMenu
+1	elvalaszto	recentMenuSeparator1					elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuSelectAll	Select &All Pictures	&Az összes kép kijelölése	Ctrl+A		elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuClearSelection	&Clear Selection	&Kijelölés törlése	Ctrl+D		elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuInvertSelection	&Invert Selection	Kiválasztás &megfordítása	Ctrl+I		elo			RecentlyUpdatedContextMenu
+1	elvalaszto	recentMenuSeparator2					elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuRefreshThumbnails	&Refresh Thumbnails	Indexképek &frissítése			elo			RecentlyUpdatedContextMenu
+1	almenu	recentMenuSortAlbumBy	Sort &Album By	&Album rendezésének alapja...			elo			RecentlyUpdatedContextMenu
+2	parancs	recentMenuSortByDate	&Date	&Dátum			elo			RecentlyUpdatedContextMenu
+2	parancs	recentMenuSortByName	&Name	&Név			elo			RecentlyUpdatedContextMenu
+2	parancs	recentMenuSortBySize	&Size	&Méret			elo			RecentlyUpdatedContextMenu
+2	parancs	recentMenuSortReverse	&Reverse order	&Fordított sorrend			elo			RecentlyUpdatedContextMenu
+1	elvalaszto	recentMenuSeparator3					elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuDelete	&Delete Album	&Album törlése			elo			RecentlyUpdatedContextMenu
+1	elvalaszto	recentMenuSeparator4					elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuUploadToGooglePhotos	Upload to Google &Photos...	Feltöltés a Google Fotókba...			nyugdijazott			RecentlyUpdatedContextMenu
+1	elvalaszto	recentMenuSeparator5					elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuExportAsHtml	E&xport as HTML Page...	E&xportálás HTML-oldalként...			elo			RecentlyUpdatedContextMenu
+1	parancs	recentMenuAddNameTags	&Add name tags	&Névcímkék hozzáadása			elo			RecentlyUpdatedContextMenu
+0	helyimenu	collageNodeMenuSingle								CollageContextMenus
+1	parancs	collageMenuRemove	Remove	Eltávolítás			elo			CollageContextMenus
+1	parancs	collageMenuSetBackground	Set as Background	Beállítás háttérként			elo			CollageContextMenus
+1	parancs	collageMenuSetFrameCenter	Set as Frame Center	Beállítás képkockaközéppontként			elo			CollageContextMenus
+1	almenu	collageMenuChangeBorder	Change Border	Szegély módosítása			elo			CollageContextMenus
+2	parancs	none	None	Egyik sem			elo			CollageContextMenus
+2	parancs	white-border	White Border	Fehér szegély			elo			CollageContextMenus
+2	parancs	instant-camera	Instant Camera	Polaroid fényképezőgép			elo			CollageContextMenus
+1	almenu	collageMenuAlignRotation	Align Rotation	Forgatás igazítása			elo			CollageContextMenus
+2	parancs	0-degrees	0 Degrees	0 fok			elo			CollageContextMenus
+2	parancs	90-degrees	90 Degrees	90 fok			elo			CollageContextMenus
+2	parancs	180-degrees	180 Degrees	180 fok			elo			CollageContextMenus
+2	parancs	270-degrees	270 Degrees	270 fok			elo			CollageContextMenus
+1	parancs	collageMenuMoveTop	Bring to Top	Legfelülre helyezés			elo			CollageContextMenus
+1	parancs	collageMenuMoveBottom	Move to Bottom	Legalulra helyezés			elo			CollageContextMenus
+1	parancs	collageMenuViewAndEdit	View and Edit	Megjelenítés és szerkesztés			elo			CollageContextMenus
+0	helyimenu	collageNodeMenuGroup								CollageContextMenus
+1	parancs	collageGroupMenuRemove	Remove	Eltávolítás			elo			CollageContextMenus
+1	almenu	collageGroupMenuChangeBorder	Change Border	Szegély módosítása			elo			CollageContextMenus
+2	parancs	none~2	None	Egyik sem			elo			CollageContextMenus
+2	parancs	white-border~2	White Border	Fehér szegély			elo			CollageContextMenus
+2	parancs	instant-camera~2	Instant Camera	Polaroid fényképezőgép			elo			CollageContextMenus
+1	almenu	collageGroupMenuAlignRotation	Align Rotation	Forgatás igazítása			elo			CollageContextMenus
+2	parancs	0-degrees~2	0 Degrees	0 fok			elo			CollageContextMenus
+2	parancs	90-degrees~2	90 Degrees	90 fok			elo			CollageContextMenus
+2	parancs	180-degrees~2	180 Degrees	180 fok			elo			CollageContextMenus
+2	parancs	270-degrees~2	270 Degrees	270 fok			elo			CollageContextMenus
+0	helyimenu	collageCanvasMenu								CollageContextMenus
+1	parancs	collageCanvasMenuSelectAll	Select All	Az összes kijelölése			elo			CollageContextMenus
+1	parancs	collageCanvasMenuSelectNone	Select None	Az összes kijelölés megszüntetése			elo			CollageContextMenus
+1	parancs	collageCanvasMenuShuffle	Shuffle Pictures	Képek összekeverése			elo			CollageContextMenus
+1	parancs	collageCanvasMenuScatter	Scatter Pictures	Képek szétszórása			elo			CollageContextMenus
+0	helyimenu	textFieldContextMenu								TextFieldContextMenu
+1	parancs	textMenuUndo	Undo	Visszavonás			elo			TextFieldContextMenu
+1	elvalaszto						elo			TextFieldContextMenu
+1	parancs	textMenuCut	Cut	Kivágás			elo			TextFieldContextMenu
+1	parancs	textMenuCopy	Copy	Másolás			elo			TextFieldContextMenu
+1	parancs	textMenuPaste	Paste	Beillesztés			elo			TextFieldContextMenu
+1	parancs	textMenuDelete	Delete	Törlés			elo			TextFieldContextMenu
+1	elvalaszto						elo			TextFieldContextMenu
+1	parancs	textMenuSelectAll	Select All	Az összes kijelölése			elo			TextFieldContextMenu
+1	parancs	textMenuAutoComplete	Auto-Complete	Automatikus kitöltés			elo	kapcsolhato	menu.autoCompleteSupported && menu.autoCompleteController !== null	TextFieldContextMenu
+0	helyimenu	hierFolderContextMenu								FolderHierarchyView
+1	parancs	hierMenuExpandAll	Expand All	Az összes részletes nézete			elo			FolderHierarchyView
+1	parancs	hierMenuCollapseAll	Collapse All	Az összes kicsinyítése			elo			FolderHierarchyView
+1	elvalaszto						elo			FolderHierarchyView
+1	parancs	hierMenuLocateOnDisk	Locate on Disk	Keresés a lemezen			elo			FolderHierarchyView
+1	parancs	hierMenuRemoveFromPicasa	Remove from PicasaPy...	Eltávolítás a PicasaPy-ból...			elo			FolderHierarchyView
+1	parancs	hierMenuMoveFolder	Move Folder...	Mappa áthelyezése...			elo			FolderHierarchyView
+0	helyimenu	importSourceChooseMenu								ImportSourcePickerPanel
+1	parancs	importSourceChooseFolderItem	Folder...	Mappa…			elo			ImportSourcePickerPanel
+1	parancs	importSourceChooseFilesItem	Files...	Fájlok…			elo			ImportSourcePickerPanel
+0	helyimenu	importSourceThumbMenu								ImportSourcePreview
+1	parancs	importSourceThumbMenuIncludeFile	Include File	Fájllal együtt			elo			ImportSourcePreview
+1	parancs	importSourceThumbMenuExcludeFile	Exclude File	Fájl kihagyása			elo			ImportSourcePreview
+1	parancs	importSourceThumbMenuIncludeAll	Include All	Az összes belefoglalása			elo			ImportSourcePreview
+1	parancs	importSourceThumbMenuExcludeAll	Exclude All	Az összes kihagyása			elo			ImportSourcePreview
+0	helyimenu	headerOnlineOptionsMenu								LightboxHeaderButtons
+1	parancs	headerOnlineMenuEnableSync	Enable Sync	Szinkronizálás engedélyezése			elo			LightboxHeaderButtons
+1	elvalaszto	headerOnlineMenuSepAfterEnableSync					elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuPublic	Public on the web	Nyilvános az interneten			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuUnlisted	Limited, anyone with the link	Korlátozott, a link birtokában bárki			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuLimited	Limited	Korlátozott			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuOnlyYou	Only you	Csak Ön			elo			LightboxHeaderButtons
+1	elvalaszto	headerOnlineMenuSepAfterPrivacy					elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuWidth800	800 Max. Width	800 (maximális szélesség)			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuWidth1024	1024 Max. Width	1024 (maximális szélesség)			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuWidth1600	1600 Max. Width	1600 (maximális szélesség)			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuWidth2048	2048 Max. Width	2048 (maximális szélesség)			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuOriginalSize	Original Size Images	Eredeti méretű képek			elo			LightboxHeaderButtons
+1	elvalaszto	headerOnlineMenuSepAfterSize					elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuStarredOnly	Starred Images Only	Csak csillagozott képek			elo			LightboxHeaderButtons
+1	elvalaszto	headerOnlineMenuSepAfterStarred					elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuViewOnline	View Online	Megtekintés online			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuRefreshStatus	Refresh Online Status	Online állapot frissítése			elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuCopyUrl	Copy URL	URL-cím másolása			elo			LightboxHeaderButtons
+1	elvalaszto	headerOnlineMenuSepBeforeDelete					elo			LightboxHeaderButtons
+1	parancs	headerOnlineMenuDeleteAlbum	Delete Online Album	Online album törlése			elo			LightboxHeaderButtons
+0	helyimenu	configureButtonsContextMenu								MainWindowCommands
+1	parancs	configureButtonsContextMenuItem	Configure Buttons...	Gombok konfigurálása…			elo			MainWindowCommands
+0	helyimenu	propertiesPanelContextMenu								PropertiesPanel
+1	parancs	propertiesMenuEditTags	Edit Tags	Szerkesztési címkék			elo		panel.currentContextType === "keywords"	PropertiesPanel
+1	parancs	propertiesMenuAdjustTimestamp	Adjust &Date and Time...	&Dátum és idő beállítása…			elo		panel.currentContextType === "date"	PropertiesPanel
+0	helyimenu	trayAddToMenu								TrayScratchPanel
+1	parancs	trayAddToScreensaverItem	Screensaver	Képernyővédő			elo			TrayScratchPanel
+1	parancs	trayAddToStarredPhotosItem	Starred Photos	Csillagozott képek			elo			TrayScratchPanel
+1	dinamikus	trayAddToAlbumItem-csoport					elo		trayScratchPanel.trayController ? trayScratchPanel.trayController.albums : []	TrayScratchPanel
+2	parancs	trayAddToAlbumItem	<modelData.name>	<modelData.name>			elo			TrayScratchPanel
+1	parancs	trayAddToNewAlbumItem	New Album...	Új album...			elo			TrayScratchPanel
