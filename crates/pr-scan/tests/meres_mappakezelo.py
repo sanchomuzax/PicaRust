@@ -71,6 +71,18 @@ _MINTAK = (
         "arcvaltozas": (("/photos/private", True),),
     },
     {
+        "nev": "eredetileg_kizart_visszakapcsolva",
+        "fajlmod": "letezo",
+        "kezdeti_figyelt": (),
+        "kesz_figyelt": (),
+        "kezdeti_kizart": ("/photos/private",),
+        "kesz_kizart": ("/photos/private",),
+        "arcvaltozasok": (
+            ("/photos/private", True),
+            ("/photos/private", False),
+        ),
+    },
+    {
         "nev": "figyelt_es_kizar",
         "fajlmod": "letezo",
         "kezdeti_figyelt": (),
@@ -221,6 +233,26 @@ _MINTAK = (
         "figyelt_input_hex": "2fff70686f746f0a",
     },
     {
+        "nev": "serult_utf8_kizart_mappak",
+        "fajlmod": "serult_utf8_kizart",
+        "kezdeti_figyelt": ("/photos/ok",),
+        "kesz_figyelt": ("/photos/ok",),
+        "kezdeti_kizart": (),
+        "kesz_kizart": (),
+        "kizart_input_hex": "2fff70686f746f0a",
+    },
+    {
+        "nev": "serult_utf8_beolvasasi_lista",
+        "fajlmod": "serult_utf8_scanlista",
+        "kezdeti_figyelt": (),
+        "kesz_figyelt": (),
+        "kezdeti_kizart": (),
+        "kesz_kizart": (),
+        "scan_indulo": ((), (), ()),
+        "scan_muveletek": (("/photos/ok", "none"),),
+        "scan_input_hex": "2fff70686f746f0a",
+    },
+    {
         "nev": "scan_allapotok_duplikatumok_ures_ut",
         "fajlmod": "letezo",
         "kezdeti_figyelt": (),
@@ -316,6 +348,7 @@ def _eredmeny_alap(minta):
         "sirkovek_callback": (),
         "figyelt_hex": None,
         "kizart_hex": None,
+        "read_error_source": None,
         "hibas_lepes": minta.get("hibas_lepes"),
         "finish_hiba": minta.get("finish_hiba"),
         "hiba": None,
@@ -334,6 +367,13 @@ def _meres(minta, temp):
     scan_file = temp / "scanlist.txt"
     if minta["fajlmod"] == "serult_utf8":
         watched_file.write_bytes(bytes.fromhex(minta["figyelt_input_hex"]))
+    elif minta["fajlmod"] == "serult_utf8_kizart":
+        write_watched_folders(watched_file, minta["kezdeti_figyelt"])
+        excluded_file.write_bytes(bytes.fromhex(minta["kizart_input_hex"]))
+    elif minta["fajlmod"] == "serult_utf8_scanlista":
+        write_watched_folders(watched_file, minta["kezdeti_figyelt"])
+        write_exclude_folders(excluded_file, minta["kezdeti_kizart"])
+        scan_file.write_bytes(bytes.fromhex(minta["scan_input_hex"]))
     elif minta["fajlmod"] == "letezo":
         write_watched_folders(watched_file, minta["kezdeti_figyelt"])
         write_exclude_folders(excluded_file, minta["kezdeti_kizart"])
@@ -346,19 +386,34 @@ def _meres(minta, temp):
         kezdeti_figyelt = read_watched_folders(watched_file)
     except UnicodeDecodeError as error:
         eredmeny["figyelt_hex"] = watched_file.read_bytes().hex()
+        eredmeny["read_error_source"] = "figyelt"
         eredmeny["read_error_byte_index"] = error.start
         return eredmeny
 
-    kezdeti_kizart = read_exclude_folders(excluded_file)
+    try:
+        kezdeti_kizart = read_exclude_folders(excluded_file)
+    except UnicodeDecodeError as error:
+        eredmeny["kizart_hex"] = excluded_file.read_bytes().hex()
+        eredmeny["read_error_source"] = "kizart"
+        eredmeny["read_error_byte_index"] = error.start
+        return eredmeny
+
     eredmeny["kezdeti_figyelt"] = kezdeti_figyelt
     eredmeny["kezdeti_kizart"] = kezdeti_kizart
     if minta.get("scan_indulo") is not None:
-        write_scan_list(scan_file, *minta["scan_indulo"])
+        if "scan_input_hex" not in minta:
+            write_scan_list(scan_file, *minta["scan_indulo"])
         eredmeny["scan_elotte_hex"] = scan_file.read_bytes().hex()
         controller = _Vezerlo(watched_file)
         scan_lepesek = []
         for path, state in minta.get("scan_muveletek", ()):
-            controller.setFolderManagerState(path, state)
+            try:
+                controller.setFolderManagerState(path, state)
+            except UnicodeDecodeError as error:
+                eredmeny["scan_elotte_hex"] = scan_file.read_bytes().hex()
+                eredmeny["read_error_source"] = "scanlista"
+                eredmeny["read_error_byte_index"] = error.start
+                return eredmeny
             if scan_file.exists():
                 scan_lepesek.append(scan_file.read_bytes().hex())
             else:
@@ -450,6 +505,9 @@ def _kiir_sor(eredmeny):
         )),
         ("read_error_byte_index", _opcio(
             None if eredmeny["read_error_byte_index"] is None else str(eredmeny["read_error_byte_index"])
+        )),
+        ("read_error_source", _opcio(
+            None if eredmeny["read_error_source"] is None else _rust_szoveg(eredmeny["read_error_source"])
         )),
         ("figyelt_hex", _opcio(
             None if eredmeny["figyelt_hex"] is None else _rust_szoveg(eredmeny["figyelt_hex"])
