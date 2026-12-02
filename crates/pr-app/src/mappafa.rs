@@ -1,0 +1,621 @@
+//! A lapos mappalistából felépített, változtathatatlan hierarchia.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+/// A PicasaPy `ROOT_PATH` értéke: a virtuális gyökér nem valódi mappát jelöl.
+pub const ROOT_PATH: &str = "";
+
+/// Egy lapos mappalista útvonala és saját képszáma.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MappaBemenet {
+    pub path: String,
+    pub count: u128,
+}
+
+/// Egy mappafa-csomópont. A mezők csak olvashatók, a módosítás új fát ad.
+#[derive(Debug)]
+pub struct HierNode {
+    name: String,
+    path: String,
+    own: u128,
+    total: u128,
+    children: Vec<HierNode>,
+}
+
+impl Clone for HierNode {
+    fn clone(&self) -> Self {
+        klonoz_iterativ(self)
+    }
+}
+
+impl PartialEq for HierNode {
+    fn eq(&self, other: &Self) -> bool {
+        let mut vizsgalando = vec![(self, other)];
+        while let Some((bal, jobb)) = vizsgalando.pop() {
+            if bal.name != jobb.name
+                || bal.path != jobb.path
+                || bal.own != jobb.own
+                || bal.total != jobb.total
+                || bal.children.len() != jobb.children.len()
+            {
+                return false;
+            }
+            vizsgalando.extend(bal.children.iter().zip(&jobb.children));
+        }
+        true
+    }
+}
+
+impl Eq for HierNode {}
+
+impl Drop for HierNode {
+    fn drop(&mut self) {
+        let mut feldolgozando = std::mem::take(&mut self.children);
+        while let Some(mut node) = feldolgozando.pop() {
+            feldolgozando.append(&mut node.children);
+        }
+    }
+}
+
+impl HierNode {
+    /// A megjelenő név, tömörített láncnál annak teljes neve.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// A valódi mappaútvonal vagy a virtuális gyökér üres útvonala.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// A csomópont saját képeinek száma.
+    pub fn own(&self) -> u128 {
+        self.own
+    }
+
+    /// A csomópont és minden leszármazott képeinek száma.
+    pub fn total(&self) -> u128 {
+        self.total
+    }
+
+    /// A gyermekcsomópontok rendezett, változtathatatlan nézete.
+    pub fn children(&self) -> &[HierNode] {
+        &self.children
+    }
+}
+
+/// A lapított fanézet egyik sora.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sor {
+    kind: SorFajta,
+    name: String,
+    path: String,
+    depth: usize,
+    count: u128,
+    own: u128,
+    has_children: bool,
+    expanded: bool,
+    mentetlen: Option<bool>,
+    mentes_ut: Option<String>,
+}
+
+impl Sor {
+    /// A sor típusa.
+    pub fn kind(&self) -> SorFajta {
+        self.kind
+    }
+
+    /// A megjelenő név.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// A mappához tartozó útvonal.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// A virtuális gyökér mélysége nulla.
+    pub fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// A részfa képeinek száma.
+    pub fn count(&self) -> u128 {
+        self.count
+    }
+
+    /// A mappa saját képeinek száma.
+    pub fn own(&self) -> u128 {
+        self.own
+    }
+
+    /// Jelzi, hogy van-e a szűrő szerint látható gyermek.
+    pub fn has_children(&self) -> bool {
+        self.has_children
+    }
+
+    /// Jelzi, hogy a sor gyermekei megjelennek-e.
+    pub fn expanded(&self) -> bool {
+        self.expanded
+    }
+
+    /// A szűrt nézetben igaz, ha a sor maga a célmappák között van.
+    pub fn mentetlen(&self) -> Option<bool> {
+        self.mentetlen
+    }
+
+    /// A szűrt nézet céljának eredeti útvonala.
+    pub fn mentes_ut(&self) -> Option<&str> {
+        self.mentes_ut.as_deref()
+    }
+}
+
+/// A lapított sor megkülönbözteti a virtuális gyökeret a valódi mappától.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SorFajta {
+    Gyoker,
+    Mappa,
+}
+
+impl SorFajta {
+    /// A PicasaPy sorformátumában használt típusnév.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gyoker => "root",
+            Self::Mappa => "folder",
+        }
+    }
+}
+
+#[derive(Debug)]
+struct EpitoCsomopont {
+    name: String,
+    own: u128,
+    real_path: Option<String>,
+    children: Vec<EpitoCsomopont>,
+    child_index: HashMap<String, usize>,
+}
+
+impl EpitoCsomopont {
+    fn uj(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            own: 0,
+            real_path: None,
+            children: Vec::new(),
+            child_index: HashMap::new(),
+        }
+    }
+}
+
+fn gyermek_indexe(szulo: &mut EpitoCsomopont, nev: &str) -> usize {
+    if let Some(index) = szulo.child_index.get(nev) {
+        *index
+    } else {
+        let index = szulo.children.len();
+        szulo.children.push(EpitoCsomopont::uj(nev));
+        szulo.child_index.insert(nev.to_owned(), index);
+        index
+    }
+}
+
+fn utvonal_reszei(ut: &str) -> Vec<&str> {
+    ut.split(['/', '\\'])
+        .filter(|resz| !resz.is_empty())
+        .collect()
+}
+
+fn beszur(gyoker: &mut EpitoCsomopont, ut: &str, kep_db: u128) {
+    let reszek = utvonal_reszei(ut);
+    if reszek.is_empty() {
+        return;
+    }
+
+    let mut szulo = gyoker;
+    if ut.starts_with('/') {
+        let index = gyermek_indexe(szulo, "/");
+        szulo = &mut szulo.children[index];
+    }
+
+    for (index, resz) in reszek.iter().enumerate() {
+        let gyerek_index = gyermek_indexe(szulo, resz);
+        let gyerek = &mut szulo.children[gyerek_index];
+        if index + 1 == reszek.len() {
+            gyerek.own += kep_db;
+            gyerek.real_path = Some(ut.to_owned());
+        }
+        szulo = gyerek;
+    }
+}
+
+fn osszeg(gyerekek: &[HierNode]) -> u128 {
+    gyerekek.iter().map(|gyerek| gyerek.total).sum()
+}
+
+fn osszefuz(szulo: &str, nev: &str) -> String {
+    if szulo.is_empty() || szulo == "/" {
+        format!("{szulo}{nev}")
+    } else {
+        format!("{szulo}/{nev}")
+    }
+}
+
+struct FagyasztottAdat {
+    name: String,
+    path: String,
+    own: u128,
+    children: Vec<usize>,
+}
+
+fn befagyaszt(nyers: EpitoCsomopont) -> HierNode {
+    let mut adatok = Vec::<FagyasztottAdat>::new();
+    let mut verem: Vec<(EpitoCsomopont, Option<usize>, String)> =
+        vec![(nyers, None, String::new())];
+    while let Some((mut csomopont, szulo, szulo_ut)) = verem.pop() {
+        csomopont
+            .children
+            .sort_by_cached_key(|gyerek| gyerek.name.to_lowercase());
+        let szamitott_ut = if csomopont.name == "/" {
+            "/".to_owned()
+        } else {
+            osszefuz(&szulo_ut, &csomopont.name)
+        };
+        let ut = csomopont
+            .real_path
+            .take()
+            .unwrap_or_else(|| szamitott_ut.clone());
+        let index = adatok.len();
+        adatok.push(FagyasztottAdat {
+            name: csomopont.name,
+            path: ut,
+            own: csomopont.own,
+            children: Vec::new(),
+        });
+        if let Some(szulo_index) = szulo {
+            adatok[szulo_index].children.push(index);
+        }
+        for gyerek in std::mem::take(&mut csomopont.children).into_iter().rev() {
+            verem.push((gyerek, Some(index), szamitott_ut.clone()));
+        }
+    }
+
+    let mut felek = std::iter::repeat_with(|| None)
+        .take(adatok.len())
+        .collect::<Vec<Option<HierNode>>>();
+    for index in (0..adatok.len()).rev() {
+        let gyerek_indexek = std::mem::take(&mut adatok[index].children);
+        let mut children = Vec::with_capacity(gyerek_indexek.len());
+        for gyerek_index in gyerek_indexek {
+            if let Some(gyerek) = felek[gyerek_index].take() {
+                children.push(gyerek);
+            }
+        }
+        let total = adatok[index].own + osszeg(&children);
+        felek[index] = Some(HierNode {
+            name: std::mem::take(&mut adatok[index].name),
+            path: std::mem::take(&mut adatok[index].path),
+            own: adatok[index].own,
+            total,
+            children,
+        });
+    }
+    felek[0].take().unwrap_or_else(|| HierNode {
+        name: String::new(),
+        path: ROOT_PATH.to_owned(),
+        own: 0,
+        total: 0,
+        children: Vec::new(),
+    })
+}
+
+/// Hierarchiát épít a lapos mappalistából.
+///
+/// Az egyszerűsített változat a PicasaPy mért viselkedése szerint először a
+/// figyelt ágakra szűkít, majd összevonja az egygyermekes, saját kép nélküli
+/// köztes szinteket. Üres vagy nem található figyelőlista mellett a teljes fa marad.
+pub fn build_hierarchy(
+    folders: &[MappaBemenet],
+    simplified: bool,
+    watched_roots: &[String],
+) -> HierNode {
+    let mut nyers = EpitoCsomopont::uj("");
+    for mappa in folders {
+        beszur(&mut nyers, &mappa.path, mappa.count);
+    }
+    let mut root = befagyaszt(nyers);
+    if simplified {
+        root = figyelt_gyokerekre_szur(root, watched_roots);
+        root = simplify(&root);
+    }
+    root
+}
+
+fn node_kulcs(node: &HierNode) -> usize {
+    std::ptr::from_ref(node) as usize
+}
+
+fn klonoz_iterativ(root: &HierNode) -> HierNode {
+    let mut verem = vec![(root, false)];
+    let mut kesz = HashMap::<usize, HierNode>::new();
+    while let Some((node, kesz_e)) = verem.pop() {
+        if kesz_e {
+            let children = node
+                .children
+                .iter()
+                .filter_map(|gyerek| kesz.remove(&node_kulcs(gyerek)))
+                .collect();
+            kesz.insert(
+                node_kulcs(node),
+                HierNode {
+                    name: node.name.clone(),
+                    path: node.path.clone(),
+                    own: node.own,
+                    total: node.total,
+                    children,
+                },
+            );
+        } else {
+            verem.push((node, true));
+            verem.extend(node.children.iter().rev().map(|gyerek| (gyerek, false)));
+        }
+    }
+    kesz.remove(&node_kulcs(root)).unwrap_or_else(|| HierNode {
+        name: root.name.clone(),
+        path: root.path.clone(),
+        own: root.own,
+        total: root.total,
+        children: Vec::new(),
+    })
+}
+
+/// Összevonja az egygyermekes, saját fotó nélküli köztes szinteket.
+///
+/// A virtuális gyökér mindig külön sor marad.
+pub fn simplify(root: &HierNode) -> HierNode {
+    let virtualis_gyoker = root.path == ROOT_PATH && root.name.is_empty();
+    let mut verem = vec![(root, false)];
+    let mut kesz = HashMap::<usize, HierNode>::new();
+    while let Some((node, kesz_e)) = verem.pop() {
+        if !kesz_e {
+            verem.push((node, true));
+            verem.extend(node.children.iter().rev().map(|gyerek| (gyerek, false)));
+            continue;
+        }
+
+        let mut children = node
+            .children
+            .iter()
+            .filter_map(|gyerek| kesz.remove(&node_kulcs(gyerek)))
+            .collect::<Vec<_>>();
+        let uj = if !(virtualis_gyoker && std::ptr::eq(node, root))
+            && node.own == 0
+            && children.len() == 1
+        {
+            let mut egyetlen = children.remove(0);
+            egyetlen.name = if node.name == "/" {
+                format!("/{}", egyetlen.name)
+            } else {
+                format!("{}/{}", node.name, egyetlen.name)
+            };
+            egyetlen
+        } else {
+            HierNode {
+                name: node.name.clone(),
+                path: node.path.clone(),
+                own: node.own,
+                total: node.total,
+                children,
+            }
+        };
+        kesz.insert(node_kulcs(node), uj);
+    }
+    kesz.remove(&node_kulcs(root)).unwrap_or_else(|| HierNode {
+        name: root.name.clone(),
+        path: root.path.clone(),
+        own: root.own,
+        total: root.total,
+        children: Vec::new(),
+    })
+}
+
+fn keres<'a>(root: &'a HierNode, ut: &str) -> Option<&'a HierNode> {
+    let mut verem = vec![root];
+    while let Some(node) = verem.pop() {
+        if node.path == ut {
+            return Some(node);
+        }
+        for gyerek in node.children.iter().rev() {
+            let prefix = format!("{}/", gyerek.path.trim_end_matches('/'));
+            if ut == gyerek.path || ut.starts_with(&prefix) {
+                verem.push(gyerek);
+            }
+        }
+    }
+    None
+}
+
+fn figyelt_gyokerekre_szur(root: HierNode, watched_roots: &[String]) -> HierNode {
+    let utak = watched_roots
+        .iter()
+        .filter(|ut| ut.chars().count() >= 3)
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    if utak.is_empty() {
+        return root;
+    }
+
+    let mut agak = Vec::new();
+    for ut in utak {
+        let levagott = ut.trim_end_matches('/');
+        let keresett = if levagott.is_empty() { &ut } else { levagott };
+        if let Some(csomopont) = keres(&root, keresett) {
+            if !std::ptr::eq(csomopont, &root) {
+                agak.push(csomopont);
+            }
+        }
+    }
+    if agak.is_empty() {
+        return root;
+    }
+
+    HierNode {
+        name: root.name.clone(),
+        path: root.path.clone(),
+        own: root.own,
+        total: agak.iter().map(|ag| ag.total).sum(),
+        children: agak.into_iter().map(klonoz_iterativ).collect(),
+    }
+}
+
+/// Visszaadja azon csomópontok útvonalát, amelyeknek van gyermekük.
+pub fn expandable_paths(root: &HierNode) -> BTreeSet<String> {
+    let mut utak = BTreeSet::new();
+    let mut verem = vec![root];
+    while let Some(node) = verem.pop() {
+        if !node.children.is_empty() {
+            utak.insert(node.path.clone());
+        }
+        verem.extend(node.children.iter());
+    }
+    utak
+}
+
+/// Kinyitott útvonalak szerint megjelenítendő sorokká lapítja a fát.
+pub fn flatten<I, S>(root: &HierNode, expanded: I) -> Vec<Sor>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let open = expanded
+        .into_iter()
+        .map(|ut| ut.as_ref().to_owned())
+        .collect::<HashSet<_>>();
+    let mut sorok = Vec::new();
+    let mut verem = vec![(root, 0, SorFajta::Gyoker)];
+    while let Some((node, depth, kind)) = verem.pop() {
+        let expanded = open.contains(&node.path) && !node.children.is_empty();
+        sorok.push(Sor {
+            kind,
+            name: node.name.clone(),
+            path: node.path.clone(),
+            depth,
+            count: node.total,
+            own: node.own,
+            has_children: !node.children.is_empty(),
+            expanded,
+            mentetlen: None,
+            mentes_ut: None,
+        });
+        if expanded {
+            verem.extend(
+                node.children
+                    .iter()
+                    .rev()
+                    .map(|gyerek| (gyerek, depth + 1, SorFajta::Mappa)),
+            );
+        }
+    }
+    sorok
+}
+
+fn mentett_ut(
+    node: &HierNode,
+    cel_terkep: &HashMap<String, String>,
+    alak: &impl Fn(&str) -> String,
+) -> String {
+    if node.path == ROOT_PATH {
+        String::new()
+    } else {
+        cel_terkep
+            .get(&alak(&node.path))
+            .cloned()
+            .unwrap_or_default()
+    }
+}
+
+fn tartalmaz_celt(
+    root: &HierNode,
+    cel_terkep: &HashMap<String, String>,
+    alak: &impl Fn(&str) -> String,
+    gyorsitotar: &mut HashMap<String, bool>,
+) -> bool {
+    let mut verem = vec![(root, false)];
+    while let Some((node, kesz_e)) = verem.pop() {
+        if gyorsitotar.contains_key(&node.path) {
+            continue;
+        }
+        if !kesz_e {
+            verem.push((node, true));
+            verem.extend(
+                node.children
+                    .iter()
+                    .rev()
+                    .filter(|gyerek| !gyorsitotar.contains_key(&gyerek.path))
+                    .map(|gyerek| (gyerek, false)),
+            );
+            continue;
+        }
+
+        let van_cel = !mentett_ut(node, cel_terkep, alak).is_empty()
+            || node
+                .children
+                .iter()
+                .any(|gyerek| gyorsitotar.get(&gyerek.path).copied().unwrap_or(false));
+        gyorsitotar.insert(node.path.clone(), van_cel);
+    }
+    gyorsitotar.get(&root.path).copied().unwrap_or(false)
+}
+
+/// A célmappákat és őseiket tartalmazó szűrt sorokat adja vissza.
+///
+/// Az `alak` mindkét útvonalból az összehasonlításhoz használt kulcsot készíti,
+/// így a rendszerfüggő és az indexelt útvonalformák is egyeztethetők. A sor a
+/// cél eredeti alakját is őrzi.
+pub fn szurt_sorok<I, S, F>(root: &HierNode, celok: I, alak: F) -> Vec<Sor>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+    F: Fn(&str) -> String,
+{
+    let mut cel_terkep = HashMap::new();
+    for cel in celok {
+        let eredeti = cel.as_ref().to_owned();
+        cel_terkep.insert(alak(&eredeti), eredeti);
+    }
+    let mut gyorsitotar = HashMap::new();
+    tartalmaz_celt(root, &cel_terkep, &alak, &mut gyorsitotar);
+    let mut sorok = Vec::new();
+    let mut verem = vec![(root, 0, SorFajta::Gyoker)];
+    while let Some((node, depth, kind)) = verem.pop() {
+        let cel_gyerekek = node
+            .children
+            .iter()
+            .filter(|gyerek| gyorsitotar.get(&gyerek.path).copied().unwrap_or(false))
+            .collect::<Vec<_>>();
+        let cel = mentett_ut(node, &cel_terkep, &alak);
+        sorok.push(Sor {
+            kind,
+            name: node.name.clone(),
+            path: node.path.clone(),
+            depth,
+            count: node.total,
+            own: node.own,
+            has_children: !cel_gyerekek.is_empty(),
+            expanded: !cel_gyerekek.is_empty(),
+            mentetlen: Some(!cel.is_empty()),
+            mentes_ut: Some(cel),
+        });
+        verem.extend(
+            cel_gyerekek
+                .into_iter()
+                .rev()
+                .map(|gyerek| (gyerek, depth + 1, SorFajta::Mappa)),
+        );
+    }
+    sorok
+}
+
+#[cfg(test)]
+#[path = "mappafa_tesztek.rs"]
+mod tesztek;
