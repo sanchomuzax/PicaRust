@@ -209,6 +209,35 @@ fn ismeretlen_schemaverziot_felretesz_es_ures_indexet_nyit() -> Result<(), Strin
 }
 
 #[test]
+fn regi_keresesi_schemaverziot_felretesz_es_ujraepit() -> Result<(), String> {
+    let gy = TesztMappa::uj("regi-keresesi-verzio")?;
+    let fajl = gy.join("index.sqlite");
+    let album = gy.join("album");
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(&[mappa(&album, "album", &[("foto.jpg", 1, 1)])])
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .execute_batch("DROP TABLE kepek_keresesi_fts; PRAGMA user_version = 1;")
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+
+    assert!(regi_ut(&fajl).is_file());
+    assert!(index.mappak().map_err(|hiba| hiba.to_string())?.is_empty());
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    let verzio = kapcsolat
+        .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(verzio, 2);
+    Ok(())
+}
+
+#[test]
 fn ismetelt_frissites_nem_duplaz() -> Result<(), String> {
     let gy = TesztMappa::uj("ismetles")?;
     let fajl = gy.join("index.sqlite");
@@ -379,8 +408,13 @@ fn keres_ekezet_es_betu_nagysag_nelkul_es_szo_szerint() -> Result<(), String> {
     let nem_magyar_ekezet = index.keres("angstrom").map_err(|hiba| hiba.to_string())?;
     let ures = index.keres("   ").map_err(|hiba| hiba.to_string())?;
 
-    assert_eq!(egyezes.len(), 1);
-    assert!(egyezes[0].ut.ends_with("Árvíz_%_TŰRŐ.jpg"));
+    assert_eq!(egyezes.len(), 2);
+    assert!(egyezes
+        .iter()
+        .any(|kep| kep.ut.ends_with("Árvíz_%_TŰRŐ.jpg")));
+    assert!(egyezes
+        .iter()
+        .any(|kep| kep.ut.ends_with("arviz-xx-turo.jpg")));
     assert_eq!(teljes_magyar_keszlet.len(), 2);
     assert!(teljes_magyar_keszlet
         .iter()
@@ -394,8 +428,13 @@ fn keres_ekezet_es_betu_nagysag_nelkul_es_szo_szerint() -> Result<(), String> {
         .any(|kep| kep.ut.ends_with("aeiooouuu.jpg")));
     assert_eq!(nemet_kereses.len(), 1);
     assert!(nemet_kereses[0].ut.ends_with("strasse.jpg"));
-    assert_eq!(nem_magyar_ekezet.len(), 1);
-    assert!(nem_magyar_ekezet[0].ut.ends_with("angstrom.jpg"));
+    assert_eq!(nem_magyar_ekezet.len(), 2);
+    assert!(nem_magyar_ekezet
+        .iter()
+        .any(|kep| kep.ut.ends_with("Ångström.jpg")));
+    assert!(nem_magyar_ekezet
+        .iter()
+        .any(|kep| kep.ut.ends_with("angstrom.jpg")));
     assert!(ures.is_empty());
     Ok(())
 }
