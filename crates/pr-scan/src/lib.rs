@@ -8,6 +8,7 @@ pub mod config_files;
 pub mod exclude;
 pub mod fajltipusok;
 pub mod kulonbseg;
+pub mod mappakezelo;
 pub mod scanlist;
 pub mod watched;
 use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
