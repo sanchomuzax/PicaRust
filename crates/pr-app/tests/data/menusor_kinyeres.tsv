@@ -1,0 +1,262 @@
+szint	fajta	azonosito	angol	magyar	gyorsbillentyu	allapot	jelzok	feltetel	forras
+0	fomenu	menuFile	&File	&Fájl		elo			PicasaFileMenu
+1	parancs	menuFileNewAlbum	&New Album...	Ú&j album…	Ctrl+N	elo			PicasaFileMenu
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFileAddFolder	Add Folder to PicasaPy...	Mappa hozzáadása a PicasaPy-hoz…		elo			PicasaFileMenu
+1	parancs	menuFileAddFile	Add &File to PicasaPy...	&Fájl felvétele a PicasaPy-ba…	Ctrl+O	elo			PicasaFileMenu
+1	parancs	menuFileImportFrom	&Import From...	&Importálás forrása…	Ctrl+M	elo			PicasaFileMenu
+1	parancs	menuFileImportFromGooglePhotos	Import from Google Photos...	Importálás a Google Fotókból...		nyugdijazott			PicasaFileMenu
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFileOpenInEditor	&Open File(s) in an Editor	Fájl(ok) megnyitása szerkesztőben	Ctrl+Shift+O	elo			PicasaFileMenu
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFileMoveToNewFolder	Mo&ve to New Folder...	Áthel&yezés új mappába…		elo			PicasaFileMenu
+1	parancs	menuFileRename	&Rename...	Átne&vezés…	F2	elo			PicasaFileMenu
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFileSave	&Save	Menté&s	Ctrl+S	elo			PicasaFileMenu
+1	parancs	menuFileRevert	Rever&t	Vissz&aállítás		elo			PicasaFileMenu
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFileSaveAs	Save &As...	Mentés &másként…		elo			PicasaFileMenu
+1	parancs	menuFileSaveCopy	Save a Cop&y	&Másolat mentése		elo			PicasaFileMenu
+1	parancs	menuFileExport	Export Pi&cture to Folder...	Kép e&xportálása mappába…	Ctrl+Shift+S	elo			PicasaFileMenu
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFileLocate	Locate on Disk	Keresés a lemezen	Ctrl+Enter	elo			PicasaFileMenu
+1	parancs	menuFileDelete	Delete from Disk	Törlés lemezről	Delete	elo			PicasaFileMenu
+2	valtozat		Remove from People Album	Eltávolítás az Emberek albumból				bar.currentPersonName !== ""	
+2	valtozat		Remove from Album	Eltávolítás az albumból				bar.currentAlbumToken !== ""	
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFilePrint	&Print...	&Nyomtatás…	Ctrl+P	elo			PicasaFileMenu
+1	parancs	menuFileEmail	&E-Mail...	&E-mail…	Ctrl+E	elo			PicasaFileMenu
+1	parancs	order-prin-ts	Order Prin&ts...	Papírképek rendelé&se…		nyugdijazott			PicasaFileMenu
+1	elvalaszto					elo			PicasaFileMenu
+1	parancs	menuFileExit	E&xit	&Kilépés		elo			PicasaFileMenu
+0	fomenu	menuEdit	&Edit	S&zerkesztés		elo			PicasaEditMenu
+1	parancs	menuEditUndoPasteAllEffects	Undo Paste All Effects	Az összes effektus beillesztésének visszavonása		elo			PicasaEditMenu
+1	parancs	menuEditUndoBatchEdit	Undo Batch Edit	Csoportos szerkesztés visszavonása		elo			PicasaEditMenu
+1	elvalaszto					elo			PicasaEditMenu
+1	parancs	menuEditCut	Cu&t	&Kivágás	Ctrl+X	elo			PicasaEditMenu
+1	parancs	menuEditCopy	&Copy	&Másolás	Ctrl+C	elo			PicasaEditMenu
+1	parancs	menuEditPaste	&Paste	&Beillesztés	Ctrl+V	elo			PicasaEditMenu
+1	elvalaszto					elo			PicasaEditMenu
+1	parancs	menuEditCopyEffects	C&opy All Effects	Az összes effektus más&olása		elo			PicasaEditMenu
+1	parancs	menuEditPasteEffects	Paste All E&ffects	Az összes e&ffektus beillesztése		elo			PicasaEditMenu
+1	elvalaszto					elo			PicasaEditMenu
+1	parancs	menuEditCopyText	Copy Text	Szöveg másolása		elo			PicasaEditMenu
+1	parancs	menuEditPasteText	Paste Text	Szöveg beillesztése		elo			PicasaEditMenu
+1	elvalaszto					elo			PicasaEditMenu
+1	parancs	select-all	Select All	Összes kijelölése	Ctrl+A	elo			PicasaEditMenu
+1	parancs	select-starred	Select &Starred	&Csillagozottak kijelölése		elo			PicasaEditMenu
+1	parancs	menuEditInvertSelection	&Invert Selection	Kiválasztás &megfordítása	Ctrl+I	elo			PicasaEditMenu
+1	parancs	c-lear-selection	C&lear Selection	Kijelölés &törlése	Ctrl+D	elo			PicasaEditMenu
+0	fomenu	menuView	&View	&Nézet		elo			PicasaViewMenu
+1	parancs	menuViewLibraryView	&Library View	&Könyvtárnézet		elo	kapcsolhato		PicasaViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	parancs	menuViewSmallThumbnails	S&mall Thumbnails	&Kis indexképek	Ctrl+1	elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewNormalThumbnails	&Normal Thumbnails	&Normál indexképek	Ctrl+2	elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewEditView	&Edit View	&Szerkesztési nézet	Ctrl+3	elo	kapcsolhato		PicasaViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	parancs	menuViewProperties	Properties	Tulajdonságok		elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewTags	&Tags	&Címkék	Ctrl+T	elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewPeople	People	Személyek		elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewPlaces	&Places	&Helyek		elo	kapcsolhato		PicasaViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	parancs	menuViewEditControls	Show Edit Controls	Szerkesztési vezérlők megjelenítése		elo	kapcsolhato		PicasaViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	parancs	menuViewSlideshow	&Slideshow	&Diavetítés	Ctrl+4	elo			PicasaViewMenu
+1	parancs	menuViewTimeline	Ti&meline	I&dőrend	Ctrl+5	elo			PicasaViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	parancs	menuViewSearchOptions	Search &Options	Keresési &opciók		elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewThumbnailsOnly	Small &Pictures	Kis képek		elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewHidden	&Hidden Pictures	&Rejtett képek		elo	kapcsolhato		PicasaViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	parancs	menuViewColorManagement	Use Color Management	Színkezelés használata		elo	kapcsolhato		PicasaViewMenu
+1	parancs	menuViewDarkTheme	Dark Theme	Sötét téma		elo	sajat,kapcsolhato		PicasaViewMenu
+1	almenu	menuViewDisplayMode	&Display Mode	&Megjelenítési mód		elo			PicasaViewMenu
+2	parancs	menuViewDisplayModeAuto	&Automatic	&Automatikus		elo	kapcsolhato		PicasaViewMenu
+2	elvalaszto					elo			PicasaViewMenu
+2	parancs	menuViewDisplayModeNormal	&24-bit	&24 bites		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewDisplayMode16Bit	&16-bit (dithered)	&16 bites (szemcsézett)		elo	kapcsolhato		PicasaViewMenu
+2	elvalaszto					elo			PicasaViewMenu
+2	parancs	menuViewDisplayModeRemoteDesktop	&Remote Desktop	&Távoli asztal		nyugdijazott			PicasaViewMenu
+2	parancs	menuViewDisplayModeLcd	&LCD Whitepoint	&LCD fehérpont		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewDisplayModeProjector	&Projector Mode	&Projektor mód		elo	kapcsolhato		PicasaViewMenu
+2	elvalaszto					elo			PicasaViewMenu
+2	parancs	menuViewDisplayModeOverflow	&Show overflow pixels	Túlcsordult &képpontok megjelenítése		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewDisplayModeMacGamma	&Mac Gamma (1.6)	&Mac gamma (1.6)		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewDisplayModeLinearGamma	Linear &Gamma (2.2)	Lineáris &gamma (2.2)		elo	kapcsolhato		PicasaViewMenu
+2	elvalaszto					elo			PicasaViewMenu
+2	parancs	menuViewDisplayModeSepia	Sepia	Szépia		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewDisplayModeBlackWhite	&Black and White	&Fekete-fehér		elo	kapcsolhato		PicasaViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	almenu	menuViewThumbnailCaption	Thumbnail &Caption	Indexkép &felirata		elo			PicasaViewMenu
+2	parancs	menuViewThumbCaptionNone	&None	&Nincs		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewThumbCaptionFilename	&Filename	&Fájlnév		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewThumbCaptionCaption	&Caption	&Képfelirat		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewThumbCaptionTags	&Tags	&Címkék		elo	kapcsolhato		PicasaViewMenu
+2	parancs	menuViewThumbCaptionResolution	&Resolution	&Felbontás		elo	kapcsolhato		PicasaViewMenu
+1	almenu	menuViewFolderView	&Folder View	&Mappanézet		elo			PicasaFolderViewMenu
+2	parancs	menuViewFlatFolderView	&Flat Folder View	&Egyszerű mappanézet		elo	kapcsolhato		PicasaFolderViewMenu
+2	parancs	menuViewTreeView	&Tree View	&Fanézet		elo	kapcsolhato		PicasaFolderViewMenu
+2	elvalaszto					elo			PicasaFolderViewMenu
+2	parancs	menuViewSortByDate	Sort by &Creation Date	Rendezés létre&hozási dátum alapján		elo	kapcsolhato		PicasaFolderViewMenu
+2	parancs	menuViewSortByRecent	Sort by &Recent Changes	Rendezés a leg&utóbbi változtatások alapján		elo	kapcsolhato		PicasaFolderViewMenu
+2	parancs	menuViewSortBySize	Sort by &Size	Rendezés &méret alapján		elo	kapcsolhato		PicasaFolderViewMenu
+2	parancs	menuViewSortByName	Sort by &Name	Rendezés &név alapján		elo	kapcsolhato		PicasaFolderViewMenu
+2	parancs	menuViewSortReverse	Re&verse sort	Rendezés megfordítása		elo	kapcsolhato		PicasaFolderViewMenu
+2	elvalaszto					elo			PicasaFolderViewMenu
+2	almenu	menuViewFolderViewShortcuts	&Shortcuts	&Gyorsbillentyűk		elo			PicasaFolderViewMenu
+3	parancs	menuViewShortcutDesktop	&Desktop	&Asztal		elo	kapcsolhato		PicasaFolderViewMenu
+3	parancs	menuViewShortcutMyDocuments	My Do&cuments	Do&kumentumok		elo	kapcsolhato		PicasaFolderViewMenu
+3	parancs	menuViewShortcutMyPictures	My &Pictures	&Képek		elo	kapcsolhato		PicasaFolderViewMenu
+3	elvalaszto					elo			PicasaFolderViewMenu
+3	parancs	menuViewShortcutMyComputer	My &Computer	&Sajátgép		elo	kapcsolhato		PicasaFolderViewMenu
+2	elvalaszto					elo			PicasaFolderViewMenu
+2	parancs	menuViewAlbumThumbnails	Show &Thumbnails in Library	Indexképek &megjelenítése a könyvtárban		elo	kapcsolhato		PicasaFolderViewMenu
+2	parancs	menuViewSimplifiedTreeView	&Simplified Tree View	&Egyszerűsített fanézet		elo	kapcsolhato		PicasaFolderViewMenu
+1	elvalaszto					elo			PicasaViewMenu
+1	almenu	menuViewEffectSlice	Effect Slice	Effekt-térszelvény		elo			PicasaViewMenu
+2	parancs	menuViewEffectSliceAlways	Always	Mindig		elo	sajat,kapcsolhato		PicasaViewMenu
+2	parancs	menuViewEffectSliceEditing	While Editing	Szerkesztés közben		elo	sajat,kapcsolhato		PicasaViewMenu
+2	parancs	menuViewEffectSliceNever	Never	Soha		elo	sajat,kapcsolhato		PicasaViewMenu
+0	fomenu	menuFolder	F&older	&Mappa		elo			PicasaFolderMenu
+1	valtozat		&Album	&Album				bar.currentAlbumToken !== ""	
+1	parancs	menuFolderEditDescription	&Edit Description...	&Leírás szerkesztése…		elo			PicasaFolderMenu
+2	valtozat		&Edit Album Description...	&Albumleírás szerkesztése...				bar.currentAlbumToken !== ""	
+1	parancs	menuFolderSlideshow	&View Slideshow	&Diavetítés megtekintése	Ctrl+4	elo			PicasaFolderMenu
+1	elvalaszto					elo			PicasaFolderMenu
+1	parancs	refresh-thumbnails	Refresh &Thumbnails	&Indexképek frissítése		elo			PicasaFolderMenu
+1	almenu	menuFolderSortBy	&Sort By	&Rendezés		elo			PicasaFolderMenu
+2	parancs	menuFolderSortByDate	&Date	&Dátum		elo			PicasaFolderMenu
+2	parancs	menuFolderSortByName	&Name	&Név		elo			PicasaFolderMenu
+2	parancs	menuFolderSortBySize	&Size	&Méret		elo			PicasaFolderMenu
+2	parancs	menuFolderSortByChanged	Recent &changes	Legutóbbi &változtatások		elo	sajat,kapcsolhato		PicasaFolderMenu
+2	elvalaszto					elo			PicasaFolderMenu
+2	parancs	menuFolderSortReverse	&Reverse order	&Fordított sorrend		elo			PicasaFolderMenu
+1	elvalaszto					elo			PicasaFolderMenu
+1	parancs	menuFolderHide	&Hide	&Elrejtés		elo			PicasaFolderMenu
+1	parancs	menuFolderShow	&Unhide	Megjelenítés		elo			PicasaFolderMenu
+1	elvalaszto					elo			PicasaFolderMenu
+1	parancs	menuFolderPrintContactSheet	Print Contact Sheet...	Indexképek nyomtatása…	Ctrl+Shift+P	elo			PicasaFolderMenu
+1	parancs	menuFolderWebExport	E&xport as HTML Page...	E&xportálás HTML-oldalként…		elo			PicasaFolderMenu
+1	elvalaszto					elo			PicasaFolderMenu
+1	parancs	menuFolderLocate	Locate on Disk	Keresés a lemezen	Ctrl+Enter	elo			PicasaFolderMenu
+1	parancs	menuFolderRemoveFromPicasa	&Remove from PicasaPy...	&Eltávolítás a PicasaPy-ból…		elo			PicasaFolderMenu
+1	elvalaszto					elo			PicasaFolderMenu
+1	parancs	menuFolderMove	&Move...	Át&helyezés…		elo			PicasaFolderMenu
+1	parancs	menuFolderDelete	&Delete...	&Törlés…		elo			PicasaFolderMenu
+0	fomenu	menuPicture	&Picture	Ké&p		elo			PicasaPictureMenu
+1	parancs	menuPictureViewAndEdit	&View and Edit	&Megjelenítés és szerkesztés	Ctrl+3	elo			PicasaPictureMenu
+1	almenu	menuPictureBatchEdit	&Batch Edit	&Csoportos szerkesztés		elo			PicasaPictureMenu
+2	parancs	menuBatchRename	&Rename...	Átne&vezés…	F2	elo			PicasaPictureMenu
+2	elvalaszto					elo			PicasaPictureMenu
+2	parancs	menuBatchRotateRight	R&otate Clockwise	Forgatás jobbra		elo			PicasaPictureMenu
+2	parancs	menuBatchRotateLeft	Rotate &Counterclockwise	Forgatás balra		elo			PicasaPictureMenu
+2	elvalaszto					elo			PicasaPictureMenu
+2	parancs	menuBatchAutoContrast	A&uto Contrast	A&utomatikus kontraszt		elo			PicasaPictureMenu
+2	parancs	menuBatchAutoColor	&Auto Color	&Automatikus szín		elo			PicasaPictureMenu
+2	parancs	menuBatchEnhance	I'm Feeling Lucky	Jó napom van		elo			PicasaPictureMenu
+2	elvalaszto					elo			PicasaPictureMenu
+2	parancs	menuBatchSepia	&Sepia	&Szépia		elo			PicasaPictureMenu
+2	parancs	menuBatchSharpen	S&harpen	É&lesítés		elo			PicasaPictureMenu
+2	parancs	menuBatchWarmify	&Warmify	&Melegítés		elo			PicasaPictureMenu
+2	parancs	menuBatchFilmGrain	&Film Grain	Films&zemcse		elo			PicasaPictureMenu
+2	parancs	menuBatchBlackWhite	&Black and White	&Fekete-fehér		elo			PicasaPictureMenu
+2	elvalaszto					elo			PicasaPictureMenu
+2	parancs	menuBatchAutoRedeye	Auto Red Eye Correction	Automatikus vörösszem-eltávolítás		elo			PicasaPictureMenu
+2	elvalaszto					elo			PicasaPictureMenu
+2	parancs	menuPictureShowText	Show Text	Szöveg megjelenítése		elo			PicasaPictureMenu
+2	parancs	menuPictureHideText	Hide Text	Szöveg elrejtése		elo			PicasaPictureMenu
+1	elvalaszto					elo			PicasaPictureMenu
+1	parancs	menuPictureUndoAllEdits	Undo &All Edits	Összes szerkesztés vissz&avonása		elo			PicasaPictureMenu
+1	elvalaszto					elo			PicasaPictureMenu
+1	parancs	menuPictureHide	&Hide	&Elrejtés		elo			PicasaPictureMenu
+1	parancs	menuPictureUnhide	&Unhide	Megjelenítés		elo			PicasaPictureMenu
+1	elvalaszto					elo			PicasaPictureMenu
+1	parancs	menuPictureResetFaces	Reset &Faces	Arcok alaphelyzetbe állítása		elo			PicasaPictureMenu
+1	elvalaszto					elo			PicasaPictureMenu
+1	parancs	menuPictureProperties	Properties	Tulajdonságok	Alt+Enter	elo			PicasaPictureMenu
+0	fomenu	menuCreateRoot	&Create	Lét&rehozás		elo			PicasaCreateMenu
+1	parancs	menuCreateWallpaper	Set as &Desktop...	Beállítás háttérképként…		elo			PicasaCreateMenu
+1	parancs	menuCreatePoster	Make a &Poster...	&Poszter készítése…		elo			PicasaCreateMenu
+1	elvalaszto					elo			PicasaCreateMenu
+1	parancs	menuCreateCollage	&Picture Collage...	&Képkollázs…		elo			PicasaCreateMenu
+1	parancs	menuCreateAddScreensaver	Add to &Screensaver...	Hozzáadás a &képernyővédőhöz…		elo			PicasaCreateMenu
+1	parancs	menuCreateGiftCd	Create a &Gift CD...	Ajándék CD készítése…		elo			PicasaCreateMenu
+1	almenu	menuCreateMovieMenu	&Movie	&Mozgófilm		elo			PicasaCreateMenu
+2	parancs	menuCreateMovie	From Selection...	Kijelölésből...		elo			PicasaCreateMenu
+2	parancs	menuCreateMovieFromFaces	From Faces in Selection...	A kijelölésben lévő arcokból…		elo			PicasaCreateMenu
+2	parancs	menuCreateMovieFromPeopleAlbums	From People Albums...	Az Emberek albumból…		elo			PicasaCreateMenu
+1	elvalaszto					elo			PicasaCreateMenu
+1	parancs	publish-to-blogger	Publish to &Blogger...	Kö&zzététel a Bloggeren…		nyugdijazott			PicasaCreateMenu
+0	fomenu	menuTools	&Tools	&Eszközök		elo			PicasaToolsMenu
+1	parancs	menuToolsFolderManager	&Folder Manager...	&Mappakezelő…		elo			PicasaToolsMenu
+1	parancs	upload-manager	&Upload Manager...	&Feltöltéskezelő…		nyugdijazott			PicasaToolsMenu
+1	parancs	menuToolsPeopleManager	People Manager...	Személyek kezelése…		elo			PicasaToolsMenu
+1	elvalaszto					elo			PicasaToolsMenu
+1	parancs	menuToolsFaceScan	Find Faces...	Arcok keresése…		elo	sajat		PicasaToolsMenu
+1	elvalaszto					elo			PicasaToolsMenu
+1	parancs	menuToolsPhotoViewerSettings	Configure Photo Viewer...	Fotómegjelenítő beállítása…		elo			PicasaToolsMenu
+1	parancs	menuToolsScreensaver	Configure Screensaver...	Képernyővédő konfigurálása…		elo			PicasaToolsMenu
+1	elvalaszto					elo			PicasaToolsMenu
+1	parancs	menuToolsBackup	&Back Up Pictures...	&Képek biztonsági mentése…		elo			PicasaToolsMenu
+1	parancs	batch-upload	Batch Upload...	Csoportos feltöltés…		nyugdijazott			PicasaToolsMenu
+1	parancs	menuToolsAdjustTimestamp	Adjust &Date and Time...	&Dátum és idő beállítása…		elo			PicasaToolsMenu
+1	elvalaszto					elo			PicasaToolsMenu
+1	almenu	menuToolsUpload	U&pload	&Feltöltés		elo			PicasaToolsMenu
+2	parancs	menuToolsUploadGooglePhotos	Upload to Google &Photos	Feltöltés a Google &Fotókba		nyugdijazott			PicasaToolsMenu
+2	parancs	menuToolsUploadCollaborativeAlbum	Upload to a Collaborative Web Album	Feltöltés közös szerkesztésű webalbumba		nyugdijazott			PicasaToolsMenu
+2	parancs	menuToolsUploadYouTube	Upload to &YouTube	Feltöltés a &YouTube webhelyre		nyugdijazott			PicasaToolsMenu
+1	almenu	geotag	&Geotag	&Geocímke		elo			PicasaToolsMenu
+2	parancs	menuToolsExportEarth	Export to Google Earth File	Exportálás Google Earth-fájlba		elo			PicasaToolsMenu
+2	parancs	menuToolsViewEarth	View in Google Earth...	Megtekintés a Google Earth programban…		elo			PicasaToolsMenu
+2	parancs	menuToolsClearGeotag	Clear Geotags	Geocímkék törlése		elo			PicasaToolsMenu
+1	almenu	menuToolsExperimental	Experimental	Kísérleti		elo			PicasaToolsMenu
+2	parancs	menuToolsPublishFtp	Publish via FTP...	Közzététel FTP-n keresztül...		elo			PicasaToolsMenu
+2	parancs	menuToolsDedup	Show Duplicate Files	Fájlok másodpéldányainak megjelenítése		elo			PicasaToolsMenu
+2	parancs	menuToolsDedupManager	Manage Duplicates...	Másodpéldányok kezelése…		elo	sajat		PicasaToolsMenu
+2	almenu	search-for	Search for...	Keresés...		elo			PicasaToolsMenu
+3	parancs	menuToolsSearchRed	&Red	&Piros		elo			PicasaToolsMenu
+3	parancs	menuToolsSearchOrange	&Orange	&Narancssárga		elo			PicasaToolsMenu
+3	parancs	menuToolsSearchYellow	&Yellow	&Sárga		elo			PicasaToolsMenu
+3	parancs	menuToolsSearchGreen	&Green	&Zöld		elo			PicasaToolsMenu
+3	parancs	menuToolsSearchBlue	&Blue	&Kék		elo			PicasaToolsMenu
+3	parancs	menuToolsSearchPurple	&Purple	&Lila		elo			PicasaToolsMenu
+3	parancs	menuToolsSearchBlack	&Black and White	&Fekete-fehér		elo			PicasaToolsMenu
+2	parancs	menuToolsSaveSearch	Save &search results...	Keresési eredmények &mentése...		elo			PicasaToolsMenu
+2	parancs	menuToolsShowTagAsAlbum	Show &tag as album...	&Címke megjelenítése albumként...		elo			PicasaToolsMenu
+2	parancs	menuToolsPassportPhoto	&Passport photo...	Útle&vélkép...		elo			PicasaToolsMenu
+2	parancs	menuToolsMoveDatabase	Choose database location...	Adatbázis helyének kiválasztása…		elo			PicasaToolsMenu
+2	parancs	menuToolsWriteXmpFaces	Write faces to XMP...	Arcinformációk írása XMP-adatokba...		elo			PicasaToolsMenu
+2	parancs	menuToolsCompactDatabase	Compact Database...	Adatbázis tömörítése…		elo			PicasaToolsMenu
+1	elvalaszto					elo			PicasaToolsMenu
+1	parancs	menuConfigureButtons	Configure Buttons...	Gombok konfigurálása…		elo			PicasaToolsMenu
+1	almenu	menuToolsLanguage	Language	Nyelv		elo			PicasaToolsMenu
+2	parancs	menuLanguageSystem	System Default	Alapértelmezett rendszerbeállítás		elo	kapcsolhato		PicasaToolsMenu
+3	valtozat		System Default (%1)	Alapértelmezett rendszerbeállítás (%1)				controllerRef	
+2	parancs	menuLanguageEnglish	English (US)	English (US)		elo	kapcsolhato		PicasaToolsMenu
+3	valtozat		<controllerRef.ownLanguageName("en")>	<controllerRef.ownLanguageName("en")>				controllerRef	
+2	parancs	menuLanguageHungarian	Magyar	Magyar		elo	kapcsolhato		PicasaToolsMenu
+3	valtozat		<controllerRef.ownLanguageName("hu")>	<controllerRef.ownLanguageName("hu")>				controllerRef	
+2	dinamikus	menuLanguageAdditionalChoices				elo		controllerRef ? controllerRef.availableLanguages.filter( function (code) { return code !== "en" && code !== "hu" }) : []	PicasaToolsMenu
+3	parancs	menuLanguage	<languageCode>	<languageCode>		elo	kapcsolhato		PicasaToolsMenu
+4	valtozat		<controllerRef.ownLanguageName(languageCode)>	<controllerRef.ownLanguageName(languageCode)>				controllerRef	
+1	parancs	menuToolsOptions	&Options...	&Beállítások…		elo			PicasaToolsMenu
+1	elvalaszto					elo			PicasaToolsMenu
+1	parancs	menuToolsImportFromPicasa	Import from Picasa...	Import a Picasából…		elo	sajat		PicasaToolsMenu
+0	fomenu	menuHelp	&Help	&Súgó		elo			PicasaHelpMenu
+1	parancs	menuHelpContents	&Help Contents and Index	&Súgó - tartalom és tárgymutató	F1	elo			PicasaHelpMenu
+1	parancs	menuHelpKeyboardShortcuts	&Keyboard Shortcuts	Billentyű&kódok		elo			PicasaHelpMenu
+1	elvalaszto					elo			PicasaHelpMenu
+1	parancs	picasa-forums	Picasa &Forums	Picasa-&fórumok		nyugdijazott			PicasaHelpMenu
+1	parancs	online-information	Online Information	Online információ		nyugdijazott			PicasaHelpMenu
+1	parancs	product-release-notes	Product Release Notes	Termékkiadási tájékoztató		nyugdijazott			PicasaHelpMenu
+1	parancs	privacy-policy	Privacy Policy	Adatvédelmi irányelvek		nyugdijazott			PicasaHelpMenu
+1	parancs	terms-of-service	Terms of Service	Általános Szerződési Feltételek		nyugdijazott			PicasaHelpMenu
+1	elvalaszto					elo			PicasaHelpMenu
+1	parancs	menuHelpCheckUpdates6340	&Check for Updates…	&Frissítések keresése…		elo			PicasaHelpMenu
+1	elvalaszto					elo			PicasaHelpMenu
+1	parancs	menuHelpActivityStatus	Show background work in the status bar	Háttérmunka megjelenítése az állapotsávon		elo	sajat,kapcsolhato		PicasaHelpMenu
+1	elvalaszto					elo			PicasaHelpMenu
+1	parancs	menuHelpPerfMonitor	Performance Monitor	Teljesítmény-monitor		elo	sajat,kapcsolhato		PicasaHelpMenu
+1	parancs	menuHelpTesztuzem	Test Mode (logs the next startup)	Tesztüzem (a következő indulást naplózza)		elo	sajat,kapcsolhato		PicasaHelpMenu
+1	parancs	menuHelpSendLog	Send Log...	Napló elküldése…		elo	sajat	tesztuzemAktiv: (controllerRef && controllerRef.tesztuzemEnabled !== undefined) ? controllerRef.tesztuzemEnabled : false	PicasaHelpMenu
+1	parancs	about-picasapy	About PicasaPy	A PicasaPy névjegye		elo			PicasaHelpMenu

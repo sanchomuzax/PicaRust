@@ -1,0 +1,2 @@
+# A gépi kinyerés kimenete bájtra összevetett minta: Windowson se kapjon CRLF sorvéget (#213).
+crates/pr-app/tests/data/*.tsv text eol=lf
