@@ -167,7 +167,7 @@ fn a_timedelta_kerekitesi_ellenpeldai_a_picasapy_kimenetet_hasznaljak() {
         .find(|minta| minta.nev == "kerekitesi_ellenpelda");
     assert!(
         ellenpelda.is_some(),
-        "a rögzített CPython-ellenpélda hiányzik"
+        "a rögzített ellenpélda (CPython timedelta) hiányzik"
     );
     let ellenpelda = ellenpelda.copied().unwrap_or(&minta::VAGOPONT_MINTAK[0]);
     assert_eq!(ellenpelda.vagopont.datum_ordinal, 731642);
