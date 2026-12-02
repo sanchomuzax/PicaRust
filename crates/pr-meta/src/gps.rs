@@ -29,9 +29,11 @@ impl GeoPoint {
     }
 }
 
-/// EXIF GPS-koordinátát olvas JPEG, PNG, EXIF-előtagos vagy TIFF bájtokból.
+/// EXIF GPS-koordinátát olvas JPEG, PNG, EXIF-előtagos, TIFF vagy WEBP bájtokból.
 ///
 /// Sérült, hiányos vagy GPS-adat nélküli bemenet esetén `None` az eredmény.
+/// WEBP-nél (a fájl végi `EXIF`-darab miatt) és TIFF-nél a hívónak a teljes
+/// fájl bájtjait át kell adnia.
 pub fn gps_from_exif(bajtok: &[u8]) -> Option<GeoPoint> {
     let tiff = if bajtok.starts_with(b"\x89PNG\r\n\x1a\n") {
         super::png_exif(bajtok).ok().flatten()?
@@ -99,6 +101,9 @@ fn exif_tiff(bajtok: &[u8]) -> Option<&[u8]> {
     if let Some(tiff) = bajtok.strip_prefix(b"Exif\0\0") {
         return Some(tiff);
     }
+    if let Some(tiff) = crate::formatumok::webp_exif_szelet(bajtok) {
+        return Some(tiff);
+    }
     jpeg_exif_tiff(bajtok)
 }
 
@@ -145,33 +150,42 @@ enum Bajsorrend {
 #[derive(Clone, Copy)]
 struct Bejegyzes {
     tipus: u16,
-    darab: u32,
-    ertek: [u8; 4],
+    darab: u64,
+    ertek: [u8; 8],
 }
 
 struct Tiff<'a> {
     bajtok: &'a [u8],
     sorrend: Bajsorrend,
     elso_ifd: usize,
+    bigtiff: bool,
 }
 
 impl<'a> Tiff<'a> {
     fn new(bajtok: &'a [u8]) -> Option<Self> {
-        let sorrend = match bajtok.get(..2)? {
-            b"II" => Bajsorrend::Kis,
-            b"MM" => Bajsorrend::Nagy,
+        if bajtok.get(..4) == Some(b"II+\0") {
+            let tiff = Self {
+                bajtok,
+                sorrend: Bajsorrend::Kis,
+                elso_ifd: 0,
+                bigtiff: true,
+            };
+            let elso_ifd = usize::try_from(tiff.u64(8)?).ok()?;
+            return (elso_ifd != 0).then_some(Self { elso_ifd, ..tiff });
+        }
+        let sorrend = match bajtok.get(..4)? {
+            b"II*\0" | b"II\0*" => Bajsorrend::Kis,
+            b"MM\0*" | b"MM*\0" | b"MM\0+" => Bajsorrend::Nagy,
             _ => return None,
         };
-        let mut tiff = Self {
+        let tiff = Self {
             bajtok,
             sorrend,
             elso_ifd: 0,
+            bigtiff: false,
         };
-        if tiff.u16(2)? != 42 {
-            return None;
-        }
-        tiff.elso_ifd = usize::try_from(tiff.u32(4)?).ok()?;
-        Some(tiff)
+        let elso_ifd = usize::try_from(tiff.u32(4)?).ok()?;
+        (elso_ifd != 0).then_some(Self { elso_ifd, ..tiff })
     }
 
     fn u16(&self, hely: usize) -> Option<u16> {
@@ -192,6 +206,15 @@ impl<'a> Tiff<'a> {
         })
     }
 
+    fn u64(&self, hely: usize) -> Option<u64> {
+        let veg = hely.checked_add(8)?;
+        let nyolc: [u8; 8] = self.bajtok.get(hely..veg)?.try_into().ok()?;
+        Some(match self.sorrend {
+            Bajsorrend::Kis => u64::from_le_bytes(nyolc),
+            Bajsorrend::Nagy => u64::from_be_bytes(nyolc),
+        })
+    }
+
     fn i32(&self, hely: usize) -> Option<i32> {
         let veg = hely.checked_add(4)?;
         let negy: [u8; 4] = self.bajtok.get(hely..veg)?.try_into().ok()?;
@@ -202,17 +225,41 @@ impl<'a> Tiff<'a> {
     }
 
     fn bejegyzes(&self, ifd: usize, keresett: u16) -> Option<Bejegyzes> {
-        let darab = usize::from(self.u16(ifd)?);
-        let kezdet = ifd.checked_add(2)?;
+        let (darab, kezdet, lepes) = if self.bigtiff {
+            (
+                usize::try_from(self.u64(ifd)?).ok()?,
+                ifd.checked_add(8)?,
+                20usize,
+            )
+        } else {
+            (usize::from(self.u16(ifd)?), ifd.checked_add(2)?, 12usize)
+        };
         let mut talalat = None;
         for index in 0..darab {
-            let tol = index.checked_mul(12)?.checked_add(kezdet)?;
+            let tol = index.checked_mul(lepes)?.checked_add(kezdet)?;
             let cimke = self.u16(tol)?;
             let tipus = self.u16(tol.checked_add(2)?)?;
-            let ertek_darab = self.u32(tol.checked_add(4)?)?;
-            let ertek_hely = tol.checked_add(8)?;
-            let veg = ertek_hely.checked_add(4)?;
-            let ertek: [u8; 4] = self.bajtok.get(ertek_hely..veg)?.try_into().ok()?;
+            let (ertek_darab, ertek) = if self.bigtiff {
+                let db = self.u64(tol.checked_add(4)?)?;
+                let ertek_hely = tol.checked_add(12)?;
+                let nyolc: [u8; 8] = self
+                    .bajtok
+                    .get(ertek_hely..ertek_hely.checked_add(8)?)?
+                    .try_into()
+                    .ok()?;
+                (db, nyolc)
+            } else {
+                let db = u64::from(self.u32(tol.checked_add(4)?)?);
+                let ertek_hely = tol.checked_add(8)?;
+                let negy: [u8; 4] = self
+                    .bajtok
+                    .get(ertek_hely..ertek_hely.checked_add(4)?)?
+                    .try_into()
+                    .ok()?;
+                let mut nyolc = [0u8; 8];
+                nyolc[..4].copy_from_slice(&negy);
+                (db, nyolc)
+            };
             if cimke == keresett {
                 talalat = Some(Bejegyzes {
                     tipus,
@@ -230,8 +277,9 @@ impl<'a> Tiff<'a> {
             return None;
         }
         let ertek = match bejegyzes.tipus {
-            3 => u32::from(self.inline_u16(&bejegyzes)?),
-            4 | 13 => self.inline_u32(&bejegyzes)?,
+            3 => u64::from(self.inline_u16(&bejegyzes)?),
+            4 | 13 => u64::from(self.inline_u32(&bejegyzes)?),
+            16 if self.bigtiff => self.inline_u64(&bejegyzes),
             _ => return None,
         };
         usize::try_from(ertek).ok()
@@ -246,11 +294,26 @@ impl<'a> Tiff<'a> {
     }
 
     fn inline_u32(&self, bejegyzes: &Bejegyzes) -> Option<u32> {
-        let negy: [u8; 4] = bejegyzes.ertek;
+        let negy: [u8; 4] = bejegyzes.ertek[..4].try_into().ok()?;
         Some(match self.sorrend {
             Bajsorrend::Kis => u32::from_le_bytes(negy),
             Bajsorrend::Nagy => u32::from_be_bytes(negy),
         })
+    }
+
+    fn inline_u64(&self, bejegyzes: &Bejegyzes) -> u64 {
+        match self.sorrend {
+            Bajsorrend::Kis => u64::from_le_bytes(bejegyzes.ertek),
+            Bajsorrend::Nagy => u64::from_be_bytes(bejegyzes.ertek),
+        }
+    }
+
+    fn kulso_eltolas(&self, bejegyzes: &Bejegyzes) -> Option<usize> {
+        if self.bigtiff {
+            usize::try_from(self.inline_u64(bejegyzes)).ok()
+        } else {
+            usize::try_from(self.inline_u32(bejegyzes)?).ok()
+        }
     }
 
     fn ascii(&self, bejegyzes: &Bejegyzes) -> Option<String> {
@@ -261,10 +324,11 @@ impl<'a> Tiff<'a> {
         if darab == 0 {
             return Some(String::new());
         }
-        let adat = if darab <= 4 {
+        let inline_hatar = if self.bigtiff { 8 } else { 4 };
+        let adat = if darab <= inline_hatar {
             bejegyzes.ertek.get(..darab)?
         } else {
-            let kezdet = usize::try_from(self.inline_u32(bejegyzes)?).ok()?;
+            let kezdet = self.kulso_eltolas(bejegyzes)?;
             let veg = kezdet.checked_add(darab)?;
             self.bajtok.get(kezdet..veg)?
         };
@@ -277,7 +341,7 @@ impl<'a> Tiff<'a> {
             return None;
         }
         let darab = usize::try_from(bejegyzes.darab).ok()?.min(3);
-        let kezdet = usize::try_from(self.inline_u32(bejegyzes)?).ok()?;
+        let kezdet = self.kulso_eltolas(bejegyzes)?;
         let mut ertekek = [0.0f64; 3];
         for (index, ertek) in ertekek.iter_mut().take(darab).enumerate() {
             let tol = kezdet.checked_add(index.checked_mul(8)?)?;
