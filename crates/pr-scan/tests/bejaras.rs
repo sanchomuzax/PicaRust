@@ -103,11 +103,18 @@ fn ekezetes_szokoztartalmu_keptar_husz_kepet_beolvas_es_nem_ir_vissza() -> Resul
 
 #[test]
 fn kep_e_a_jpg_jpeg_es_png_kiterjesztest_az_esetbetutol_fuggetlenul_fogadja() {
-    for ut in ["foto.jpg", "foto.JPEG", "foto.PnG"] {
-        assert!(kep_e(Path::new(ut)), "nem kepkent felismerve: {ut}");
+    for ut in [
+        "foto.jpg",
+        "foto.JPEG",
+        "foto.PnG",
+        "foto.GIF",
+        "foto.NEF",
+        "foto.MOV",
+    ] {
+        assert!(kep_e(Path::new(ut)), "nem médiaként felismerve: {ut}");
     }
-    for ut in ["foto.gif", "foto.png.txt", "foto"] {
-        assert!(!kep_e(Path::new(ut)), "kepkent felismerve: {ut}");
+    for ut in ["foto.png.txt", "foto", "foto.unknown", "kep.jpg.tmp"] {
+        assert!(!kep_e(Path::new(ut)), "médiaként felismerve: {ut}");
     }
 }
 
