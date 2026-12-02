@@ -8,6 +8,7 @@ mod beallitas;
 mod elrendezes;
 mod feladat;
 mod felulet;
+pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
 // A főmenüsor felület nélküli adatmodellje; a Slint-bekötés külön feladat.
