@@ -5,6 +5,8 @@
 #![forbid(unsafe_code)]
 
 pub mod config_files;
+/// A PicasaPy első indítási mappalistájának és útvonalhibáinak felület nélküli modellje.
+pub mod elso_inditas;
 pub mod exclude;
 pub mod fajltipusok;
 pub mod kulonbseg;
