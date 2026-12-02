@@ -1,6 +1,6 @@
 // A PicasaPy Fókusznagyítás effektje a teljes renderelési lánc paramétereivel.
 
-use super::_effekt_radblur::{hibas_parameter, szam_param};
+use super::_effekt_radblur::{ellenoriz_fokuszpont, hibas_parameter, szam_param};
 
 pub const NEV: &str = "focalzoom";
 pub const LANC_NEV: &str = "FocalZoom";
@@ -43,22 +43,17 @@ pub fn alkalmaz(
     let hardness = szam_param(parameterek, 4, ALAP_HARDNESS, NEV, "érvénytelen paraméter")?;
     let fade = szam_param(parameterek, 5, ALAP_FADE, NEV, "érvénytelen paraméter")?;
 
-    if !x.is_finite() || !(0.0..=1.0).contains(&x) {
-        return Err(hiba(parameterek.first()));
-    }
-    if !y.is_finite() || !(0.0..=1.0).contains(&y) {
-        return Err(hiba(parameterek.get(1)));
-    }
+    ellenoriz_fokuszpont(x, y, parameterek, NEV)?;
     if !impact.is_finite() || impact < 0.0 {
-        return Err(hiba(parameterek.get(2)));
+        return Err(hiba(NEV, parameterek.get(2)));
     }
 
     let radius = dinamikus_sugar(kep.width(), kep.height(), radius_szazalek);
     if hardness < 0.0 {
-        return Err(hiba(parameterek.get(4)));
+        return Err(hiba(NEV, parameterek.get(4)));
     }
     if fade < 0.0 {
-        return Err(hiba(parameterek.get(5)));
+        return Err(hiba(NEV, parameterek.get(5)));
     }
 
     let elmosott = zoom_elmosas(kep, x, y, impact, parameterek.get(2))?;
@@ -75,7 +70,7 @@ pub fn alkalmaz(
     }
 
     let sulya = (1.0 - fade / 100.0).clamp(0.0, 1.0) as f32;
-    let maszk = fokusz_maszk(kep.width(), kep.height(), x, y, radius, hardness);
+    let maszk = fokusz_maszk(kep.width(), kep.height(), x, y, radius, hardness, false);
     let mut eredmeny = image::RgbImage::new(kep.width(), kep.height());
     for (index, (forras_pixel, cel)) in kep.pixels().zip(eredmeny.pixels_mut()).enumerate() {
         let maszk_bajt = i32::from(maszk[index]);
@@ -90,24 +85,25 @@ pub fn alkalmaz(
     Ok(eredmeny)
 }
 
-fn hiba(nyers: Option<&String>) -> crate::Hiba {
-    hibas_parameter(NEV, nyers, "érvénytelen paraméter")
+pub(super) fn hiba(effekt: &str, nyers: Option<&String>) -> crate::Hiba {
+    hibas_parameter(effekt, nyers, "érvénytelen paraméter")
 }
 
-fn dinamikus_sugar(szelesseg: u32, magassag: u32, szazalek: f64) -> f64 {
+pub(super) fn dinamikus_sugar(szelesseg: u32, magassag: u32, szazalek: f64) -> f64 {
     let t = szazalek.clamp(0.0, 100.0);
     let minimum = RADIUS_MIN as f32;
     let maximum = (f64::from(szelesseg.min(magassag)) / 2.0) as f32;
     f64::from(minimum) + (f64::from(maximum) - f64::from(minimum)) * t / 100.0
 }
 
-fn fokusz_maszk(
+pub(super) fn fokusz_maszk(
     szelesseg: u32,
     magassag: u32,
     x: f64,
     y: f64,
     radius: f64,
     hardness: f64,
+    reverse: bool,
 ) -> Vec<u8> {
     let hard = hardness.clamp(0.0, 100.0) / HARDNESS_OSZTO;
     let belso_eredeti = radius * hard;
@@ -129,7 +125,8 @@ fn fokusz_maszk(
             } else {
                 ((tavolsag - belso) / kulonbseg).clamp(0.0, 1.0)
             };
-            maszk.push((arany * 255.0_f32).round_ties_even() as u8);
+            let alpha = if reverse { 1.0_f32 - arany } else { arany };
+            maszk.push((alpha * 255.0_f32).round_ties_even() as u8);
         }
     }
     maszk
@@ -166,7 +163,7 @@ fn zoom_elmosas(
         let eltol_x = (eltolasi - f64::from(maradek_x)) as f32;
         let eltol_y = (eltolasi - f64::from(maradek_y)) as f32;
         if !skala_x.is_finite() || !skala_y.is_finite() || skala_x == 0.0 || skala_y == 0.0 {
-            return Err(hiba(nyers_impact));
+            return Err(hiba(NEV, nyers_impact));
         }
 
         let kezdo_x = celhatar_kerekit(
@@ -196,12 +193,12 @@ fn zoom_elmosas(
         if vege_x <= kezdo_x || vege_y <= kezdo_y {
             continue;
         }
-        let kezdo_x = usize::try_from(kezdo_x).map_err(|_| hiba(nyers_impact))?;
-        let kezdo_y = usize::try_from(kezdo_y).map_err(|_| hiba(nyers_impact))?;
+        let kezdo_x = usize::try_from(kezdo_x).map_err(|_| hiba(NEV, nyers_impact))?;
+        let kezdo_y = usize::try_from(kezdo_y).map_err(|_| hiba(NEV, nyers_impact))?;
         let oszlopok = usize::try_from(vege_x - kezdo_x as i64)
-            .map_err(|_| hiba(nyers_impact))?;
+            .map_err(|_| hiba(NEV, nyers_impact))?;
         let sorok = usize::try_from(vege_y - kezdo_y as i64)
-            .map_err(|_| hiba(nyers_impact))?;
+            .map_err(|_| hiba(NEV, nyers_impact))?;
 
         let bazis_x = (f64::from(skala_x) * (kezdo_x as f64 + 0.5) + f64::from(eltol_x)) as f32;
         let fix_x_kezdet = fixpontos_egesz(f64::from(bazis_x) * 65_536.0, nyers_impact)?;
@@ -254,7 +251,7 @@ fn zoom_elmosas(
             }
             let cel_y = lepes.kezdo_y + sor_index;
             let forras_y = usize::try_from(forras_y)
-                .map_err(|_| hiba(nyers_impact))?;
+                .map_err(|_| hiba(NEV, nyers_impact))?;
             let teljes_csoportok = (szelesseg_lepes / 4) * 4;
             let mut oszlop = 0;
             while oszlop < teljes_csoportok {
@@ -323,7 +320,7 @@ fn python_float_floordiv(szamlalo: f64, nevezo: f64) -> f64 {
 fn egeszre_kerekit(ertek: f64, nyers: Option<&String>) -> Result<i64, crate::Hiba> {
     let kerekitett = ertek.round_ties_even();
     if !kerekitett.is_finite() || kerekitett < i64::MIN as f64 || kerekitett >= I64_FELSO_HATAR {
-        return Err(hiba(nyers));
+        return Err(hiba(NEV, nyers));
     }
     Ok(kerekitett as i64)
 }
@@ -336,7 +333,7 @@ fn celhatar_kerekit(
 ) -> Result<i64, crate::Hiba> {
     let kerekitett = ertek.round_ties_even();
     if !kerekitett.is_finite() {
-        return Err(hiba(nyers));
+        return Err(hiba(NEV, nyers));
     }
     let maximum = i64::from(maximum);
     if kezdo {
@@ -359,7 +356,7 @@ fn celhatar_kerekit(
 fn fixpontos_egesz(ertek: f64, nyers: Option<&String>) -> Result<i64, crate::Hiba> {
     let csonkitott = ertek.trunc();
     if !csonkitott.is_finite() || csonkitott < i64::MIN as f64 || csonkitott >= I64_FELSO_HATAR {
-        return Err(hiba(nyers));
+        return Err(hiba(NEV, nyers));
     }
     Ok(csonkitott as i64)
 }
@@ -372,9 +369,9 @@ fn x_index_numpy_modon(
     let szelesseg = i64::from(szelesseg);
     let index = if index < 0 { index + szelesseg } else { index };
     if !(0..szelesseg).contains(&index) {
-        return Err(hiba(nyers_impact));
+        return Err(hiba(NEV, nyers_impact));
     }
-    usize::try_from(index).map_err(|_| hiba(nyers_impact))
+    usize::try_from(index).map_err(|_| hiba(NEV, nyers_impact))
 }
 
 // A PicasaPy 0740144f teljes parse_filters + apply_filters láncának mérései.

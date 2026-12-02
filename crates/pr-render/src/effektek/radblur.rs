@@ -86,6 +86,21 @@ pub(super) fn szam_param(
         .map_err(|_| hibas_parameter(effekt, Some(nyers), hianyzo_uzenet))
 }
 
+pub(super) fn ellenoriz_fokuszpont(
+    x: f64,
+    y: f64,
+    parameterek: &[String],
+    effekt: &str,
+) -> Result<(), crate::Hiba> {
+    if !x.is_finite() || !(0.0..=1.0).contains(&x) {
+        return Err(hibas_parameter(effekt, parameterek.first(), "érvénytelen paraméter"));
+    }
+    if !y.is_finite() || !(0.0..=1.0).contains(&y) {
+        return Err(hibas_parameter(effekt, parameterek.get(1), "érvénytelen paraméter"));
+    }
+    Ok(())
+}
+
 fn csuszka_vagasa(ertek: f64) -> f64 {
     ertek.clamp(-1.0, 1.0)
 }
