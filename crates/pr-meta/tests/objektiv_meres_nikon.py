@@ -139,7 +139,7 @@ def nikon_forras(M) -> str:
     return lezar("nikon", sorok)
 
 
-# -- Canon: canon_talalat ---------------------------------------------------------------------
+# -- Canon: canon_talalat
 
 
 VERZIOK = (b"0100", b"0101", b"0201", b"0202", b"0203", b"0204")
@@ -281,4 +281,4 @@ def nikon_leiras_forras(M) -> str:
     return lezar("nikon_leiras", sorok)
 
 
-# -- a tartalék leírás, a számítások és a konstansok ------------------------------------------
+# -- a tartalék leírás, a számítások és a konstansok

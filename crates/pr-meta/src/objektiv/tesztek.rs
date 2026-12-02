@@ -67,7 +67,7 @@ fn szoveg_lenyomat(szovegek: impl Iterator<Item = String>) -> u64 {
     }))
 }
 
-// -- a beágyazott tábla és a konstansok -------------------------------------------------------
+// -- a beágyazott tábla és a konstansok
 
 #[test]
 fn a_beagyazott_tabla_darabszama_es_lenyomata_egyezik_a_picasapy_tablajaval() {
@@ -120,7 +120,7 @@ fn a_konstansok_egyeznek_a_picasapy_konstansaival() {
     assert_eq!(verziok, vart);
 }
 
-// -- Canon: canon_objektiv --------------------------------------------------------------------
+// -- Canon: canon_objektiv
 
 fn canon_esetek(esetek: &[canon::Eset]) -> Eredmeny {
     let mut elteresek = Vec::new();
@@ -163,7 +163,7 @@ fn ismeretlen_canon_azonosito_nem_ad_nevet() -> Eredmeny {
     canon_esetek(canon::ISMERETLEN)
 }
 
-// -- Nikon: nikon_objektiv és az elosztó --------------------------------------------------------
+// -- Nikon: nikon_objektiv és az elosztó
 
 fn vart_egyezik(vart: &Vart, tenyleges: &Result<Option<&'static str>, LensAzonositoHiba>) -> bool {
     match (vart, tenyleges) {
@@ -254,7 +254,7 @@ fn az_elosztot_a_make_mezo_donti_el_mint_a_picasapyban() -> Eredmeny {
     ellenoriz(&elteresek)
 }
 
-// -- Canon: canon_leiras és canon_talalat -------------------------------------------------------
+// -- Canon: canon_leiras és canon_talalat
 
 fn canon_tomb(hossz: usize, e: [u16; 6]) -> Vec<u16> {
     if hossz < 28 {
@@ -331,7 +331,7 @@ fn a_canon_gyujto_szamitas_egyezik_a_picasapy_kimenetevel() {
     assert_eq!(fnv(bajtok.into_iter()), tartalek::GYUJTO_LENYOMAT);
 }
 
-// -- Nikon: visszafejtés, sorozat-kulcs, nikon_leiras ----------------------------------------
+// -- Nikon: visszafejtés, sorozat-kulcs, nikon_leiras
 
 #[test]
 fn a_nikon_visszafejtes_egyezik_a_picasapy_kimenetevel() -> Eredmeny {
@@ -406,7 +406,7 @@ fn a_nikon_tartalek_leiras_egyezik_a_picasapy_kimenetevel() -> Eredmeny {
     nikon_leiras_esetek(nikon_leiras::TARTALEK)
 }
 
-// -- a tartalék leírás -------------------------------------------------------------------------
+// -- a tartalék leírás
 
 fn tartalek_esetek(esetek: &[tartalek::Eset]) -> Eredmeny {
     let mut elteresek = Vec::new();

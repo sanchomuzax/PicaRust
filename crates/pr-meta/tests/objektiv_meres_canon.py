@@ -53,7 +53,7 @@ def tabla_forras(M) -> str:
     return lezar("tabla", sorok)
 
 
-# -- Canon: canon_objektiv --------------------------------------------------------------------
+# -- Canon: canon_objektiv
 
 
 def canon_hiv(M, lens_type: int, bitek):
@@ -133,7 +133,7 @@ def canon_forras(M) -> str:
     return lezar("canon", sorok)
 
 
-# -- Nikon: nikon_objektiv és az elosztó ------------------------------------------------------
+# -- Nikon: nikon_objektiv és az elosztó
 
 
 def canon_tomb(hossz: int, e) -> list[int]:

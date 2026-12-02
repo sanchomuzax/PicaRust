@@ -41,7 +41,7 @@ def betolt_modul():
     return modul
 
 
-# -- Rust-literálok ---------------------------------------------------------------------------
+# -- Rust-literálok
 
 
 def rs_str(szoveg: str) -> str:
@@ -109,7 +109,7 @@ def lezar(mod: str, sorok: list[str]) -> str:
     return szoveg
 
 
-# -- számábrázolás ----------------------------------------------------------------------------
+# -- számábrázolás
 
 
 def bits_f32(bit: int) -> float:
@@ -153,4 +153,4 @@ def py_bemenet(bemenet):
     return bytes.fromhex(bemenet[1]) if bemenet[0] == "B" else bemenet[1]
 
 
-# -- a beágyazott tábla -----------------------------------------------------------------------
+# -- a beágyazott tábla
