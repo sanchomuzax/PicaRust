@@ -75,7 +75,9 @@ pub fn alkalmaz(
         }
     }
 
-    let arnyekolt = arnyek_kompozitalasa(&keretezett, hatter_szin, arnyek_dx, arnyek_dy, pads)?;
+    let lyuk = (crate::alpha_allapot() == 0).then_some((oldalso, felso, vagasi_meret));
+    let arnyekolt =
+        arnyek_kompozitalasa(&keretezett, hatter_szin, arnyek_dx, arnyek_dy, pads, lyuk)?;
     forgatott_kimenet(
         &arnyekolt,
         forgatas,
@@ -156,12 +158,19 @@ fn arnyek_margo(szog: f64) -> (i64, i64, (u32, u32, u32, u32)) {
     (dx, dy, (bal, fent, jobb, lent))
 }
 
+fn belso_kepterulet(x: u32, y: u32, lyuk: Option<(u32, u32, u32)>) -> bool {
+    lyuk.is_some_and(|(bal, fent, meret)| {
+        x >= bal && x < bal + meret && y >= fent && y < fent + meret
+    })
+}
+
 fn arnyek_kompozitalasa(
     kep: &image::RgbImage,
     hatter_szin: [u8; 3],
     dx: i64,
     dy: i64,
     pads: (u32, u32, u32, u32),
+    lyuk: Option<(u32, u32, u32)>,
 ) -> Result<image::RgbImage, crate::Hiba> {
     let (bal, fent, jobb, lent) = pads;
     let szelesseg = kep
@@ -184,6 +193,9 @@ fn arnyek_kompozitalasa(
     }
     for y in 0..kep.height() {
         for x in 0..kep.width() {
+            if belso_kepterulet(x, y, lyuk) {
+                continue;
+            }
             let index = (cel_y as u32 + y) as usize * szelesseg as usize
                 + (cel_x as u32 + x) as usize;
             alfa[index] = 102;
@@ -199,6 +211,9 @@ fn arnyek_kompozitalasa(
     });
     for y in 0..kep.height() {
         for x in 0..kep.width() {
+            if belso_kepterulet(x, y, lyuk) {
+                continue;
+            }
             kimenet.put_pixel(x + bal, y + fent, *kep.get_pixel(x, y));
         }
     }
@@ -330,56 +345,60 @@ mod tesztek {
     use super::alkalmaz;
     use crate::{alkalmaz as alkalmaz_lancban, Hiba};
 
-    // A táblát a PicasaPy 0740144f550d87ebb29e5e62cfdb70683f141ad2
-    // teljes renderlánca állítja elő:
+    // A teljes táblát a PicasaPy 0740144f550d87ebb29e5e62cfdb70683f141ad2
+    // renderlánca állítja elő egy futtatókóddal, az alfa-0 eseteket is beleértve.
     // ```text
     // mkdir -p .tmp/picasapy-0740144f
     // # A PICAPY_SRC a helyi PicasaPy repóra mutat.
     // git -C "$PICAPY_SRC" archive 0740144f550d87ebb29e5e62cfdb70683f141ad2 | tar -x -C .tmp/picasapy-0740144f
-    // PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.tmp/picasapy-0740144f/src python3 - <<'PY'
+    // PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.tmp/picasapy-0740144f/src /usr/bin/python3 - <<'PY' > .tmp/polaroid.csv
+    // import sys
     // import logging
     // import numpy as np
     // from picasapy.ini.filters import parse_filters
     // from picasapy.render.chain import apply_filters
     // logging.disable(logging.CRITICAL)
-    // esetek = [("odd_default",9,7,"Polaroid=1;"),
-    //           ("even_negative",8,6,"Polaroid=1,-2.5,00e2e2e2;"),
-    //           ("rotate_outside_range",7,13,"Polaroid=1,90,00ff0000;"),
-    //           ("thin_1xn",1,8,"Polaroid=1,-10,0000ff;"),
-    //           ("empty_rotate",4,3,"Polaroid=1,,ffffff;"),
-    //           ("nonnumeric_rotate",4,3,"Polaroid=1,abc,ffffff;")]
-    // for nev,w,h,lanc in esetek:
+    // esetek = [
+    //     ('odd_default', 9, 7, 'Polaroid=1;', 'quarters'),
+    //     ('even_negative', 8, 6, 'Polaroid=1,-2.5,00e2e2e2;', 'quarters'),
+    //     ('rotate_outside_range', 7, 13, 'Polaroid=1,90,00ff0000;', 'quarters'),
+    //     ('thin_1xn', 1, 8, 'Polaroid=1,-10,0000ff;', 'quarters'),
+    //     ('empty_rotate', 4, 3, 'Polaroid=1,,ffffff;', 'quarters'),
+    //     ('nonnumeric_rotate', 4, 3, 'Polaroid=1,abc,ffffff;', 'quarters'),
+    //     ('ties_even_250', 250, 250, 'Polaroid=1;', 'sixths'),
+    //     ('rotate_135', 17, 13, 'Polaroid=1,135,00e2e2e2;', 'sixths'),
+    //     ('rotate_180', 17, 13, 'Polaroid=1,180,00e2e2e2;', 'sixths'),
+    //     ('rotate_neg180', 17, 13, 'Polaroid=1,-180,00e2e2e2;', 'sixths'),
+    //     ('rotate_270', 17, 13, 'Polaroid=1,270,00e2e2e2;', 'sixths'),
+    //     ('rotate_360', 17, 13, 'Polaroid=1,360,00e2e2e2;', 'sixths'),
+    //     ('pixel_limit_3x3', 3, 3, 'Polaroid=1,45,00e2e2e2;', 'sixths'),
+    //     ('short_color', 9, 7, 'Polaroid=1,5,ff;', 'sixths'),
+    //     ('long_color', 9, 7, 'Polaroid=1,5,123456789abc;', 'sixths'),
+    //     ('empty_color', 9, 7, 'Polaroid=1,5,;', 'sixths'),
+    //     ('nonhex_color', 9, 7, 'Polaroid=1,5,gg;', 'sixths'),
+    //     ('alpha_blur', 9, 7, 'blur=1,0.5;Polaroid=1,17.5,12345678;', 'sixths'),
+    //     ('alpha_dir_brite', 9, 7, 'dir_brite=1,0.5,-0.25;Polaroid=1,17.5,12345678;', 'sixths'),
+    //     ('alpha_dir_sharp', 9, 7, 'dir_sharp=1,0.5,-0.25;Polaroid=1,-12.5,abcdef;', 'sixths'),
+    //     ('alpha_dir_sat', 9, 7, 'dir_sat=1,0.5,-0.25;Polaroid=1,7.5,00336699;', 'sixths'),
+    //     ('alpha_shadow', 9, 7, 'shadow=1,0.5,0.5,0.5;Polaroid=1,17.5,12345678;', 'sixths'),
+    //     ('alpha_restored_by_warm', 9, 7, 'blur=1,0.5;warm=1;Polaroid=1,17.5,12345678;', 'sixths'),
+    //     ('alpha_blur_large', 16, 16, 'blur=1,0.5;Polaroid=1,17.5,12345678;', 'sixths'),
+    // ]
+    // sorok=[]
+    // for nev,w,h,lanc,racs in esetek:
     //     kep=np.empty((h,w,3),dtype=np.uint8)
     //     for y in range(h):
     //         for x in range(w): kep[y,x]=[(67*x+29*y+11)%256,(17*x+83*y+37)%256,(113*x+41*y+73)%256]
-    //     eredmeny=apply_filters(kep,parse_filters(lanc)); k=eredmeny.image
-    //     xs=sorted({0,k.shape[1]//4,k.shape[1]//2,3*k.shape[1]//4,k.shape[1]-1})
-    //     ys=sorted({0,k.shape[0]//4,k.shape[0]//2,3*k.shape[0]//4,k.shape[0]-1})
-    //     print(f"@{nev}|{w}|{h}|{lanc}|{k.shape[1]}|{k.shape[0]}")
-    //     print(" "+";".join(f"{x},{y},{k[y,x,0]:02x}{k[y,x,1]:02x}{k[y,x,2]:02x}" for y in ys for x in xs))
-    // ```
-    // A második kör új sorai a PicasaPy 0740144f teljes láncából készülnek:
-    // ```text
-    // PYTHONPATH=.tmp/picasapy-0740144f/src PYTHONDONTWRITEBYTECODE=1 python3 - > .tmp/polaroid_bovites.txt <<'PY'
-    // import logging
-    // import numpy as np
-    // from picasapy.ini.filters import parse_filters
-    // from picasapy.render.chain import apply_filters
-    // logging.disable(logging.CRITICAL)
-    // esetek = [("ties_even_250",250,250,"Polaroid=1;"),
-    //           ("rotate_135",17,13,"Polaroid=1,135,00e2e2e2;"), ("rotate_180",17,13,"Polaroid=1,180,00e2e2e2;"),
-    //           ("rotate_neg180",17,13,"Polaroid=1,-180,00e2e2e2;"), ("rotate_270",17,13,"Polaroid=1,270,00e2e2e2;"),
-    //           ("rotate_360",17,13,"Polaroid=1,360,00e2e2e2;"), ("pixel_limit_3x3",3,3,"Polaroid=1,45,00e2e2e2;"),
-    //           ("short_color",9,7,"Polaroid=1,5,ff;"), ("long_color",9,7,"Polaroid=1,5,123456789abc;"),
-    //           ("empty_color",9,7,"Polaroid=1,5,;"), ("nonhex_color",9,7,"Polaroid=1,5,gg;")]
-    // for nev,w,h,lanc in esetek:
-    //     kep=np.empty((h,w,3),dtype=np.uint8)
-    //     for y in range(h):
-    //         for x in range(w): kep[y,x]=[(67*x+29*y+11)%256,(17*x+83*y+37)%256,(113*x+41*y+73)%256]
-    //     k=apply_filters(kep,tuple(parse_filters(lanc))).image
-    //     xs=sorted({i*(k.shape[1]-1)//5 for i in range(6)}); ys=sorted({i*(k.shape[0]-1)//5 for i in range(6)})
-    //     print(f"@{nev}|{w}|{h}|{lanc}|{k.shape[1]}|{k.shape[0]}")
-    //     print(" "+";".join(f"{x},{y},{k[y,x,0]:02x}{k[y,x,1]:02x}{k[y,x,2]:02x}" for y in ys for x in xs))
+    //     eredmeny=apply_filters(kep.copy(),tuple(parse_filters(lanc))); k=eredmeny.image
+    //     if racs=="quarters":
+    //         xs=sorted({0,k.shape[1]//4,k.shape[1]//2,3*k.shape[1]//4,k.shape[1]-1})
+    //         ys=sorted({0,k.shape[0]//4,k.shape[0]//2,3*k.shape[0]//4,k.shape[0]-1})
+    //     else:
+    //         xs=sorted({i*(k.shape[1]-1)//5 for i in range(6)})
+    //         ys=sorted({i*(k.shape[0]-1)//5 for i in range(6)})
+    //     sorok.append(f"@{nev}|{w}|{h}|{lanc}|{k.shape[1]}|{k.shape[0]}")
+    //     sorok.append(" "+";".join(f"{x},{y},{k[y,x,0]:02x}{k[y,x,1]:02x}{k[y,x,2]:02x}" for y in ys for x in xs))
+    // sys.stdout.write("\n"+"\n".join(sorok)+"\n")
     // PY
     // ```
     const PICASAPY_MINTAK: &str = r#"
@@ -417,6 +436,20 @@ mod tesztek {
  0,0,0b2549;1,0,4e36ba;3,0,d4589c;4,0,17690d;6,0,9d8bef;8,0,23add1;0,1,287872;1,1,6b89e3;3,1,f1abc5;4,1,34bc36;6,1,bade18;8,1,4000fa;0,2,45cb9b;1,2,88dc0c;3,2,0efeee;4,2,510f5f;6,2,d73141;8,2,5d5323;0,3,621ec4;1,3,a52f35;3,3,2b5117;4,3,6e6288;6,3,f4846a;8,3,7aa64c;0,4,7f71ed;1,4,c2825e;3,4,48a440;4,4,8bb5b1;6,4,11d793;8,4,97f975;0,6,b9173f;1,6,fc28b0;3,6,824a92;4,6,c55b03;6,6,4b7de5;8,6,d19fc7
 @nonhex_color|9|7|Polaroid=1,5,gg;|9|7
  0,0,0b2549;1,0,4e36ba;3,0,d4589c;4,0,17690d;6,0,9d8bef;8,0,23add1;0,1,287872;1,1,6b89e3;3,1,f1abc5;4,1,34bc36;6,1,bade18;8,1,4000fa;0,2,45cb9b;1,2,88dc0c;3,2,0efeee;4,2,510f5f;6,2,d73141;8,2,5d5323;0,3,621ec4;1,3,a52f35;3,3,2b5117;4,3,6e6288;6,3,f4846a;8,3,7aa64c;0,4,7f71ed;1,4,c2825e;3,4,48a440;4,4,8bb5b1;6,4,11d793;8,4,97f975;0,6,b9173f;1,6,fc28b0;3,6,824a92;4,6,c55b03;6,6,4b7de5;8,6,d19fc7
+@alpha_blur|9|7|blur=1,0.5;Polaroid=1,17.5,12345678;|37|39
+ 0,0,345678;7,0,345678;14,0,345678;21,0,345678;28,0,345678;36,0,345678;0,7,345678;7,7,345678;14,7,345678;21,7,335577;28,7,345678;36,7,345678;0,15,345678;7,15,345678;14,15,335476;21,15,325375;28,15,345678;36,15,345678;0,22,345678;7,22,345678;14,22,325273;21,22,627b95;28,22,345678;36,22,345678;0,30,345678;7,30,345678;14,30,335577;21,30,335577;28,30,345678;36,30,345678;0,38,345678;7,38,345678;14,38,345678;21,38,345678;28,38,345678;36,38,345678
+@alpha_dir_brite|9|7|dir_brite=1,0.5,-0.25;Polaroid=1,17.5,12345678;|37|39
+ 0,0,345678;7,0,345678;14,0,345678;21,0,345678;28,0,345678;36,0,345678;0,7,345678;7,7,345678;14,7,345678;21,7,335577;28,7,345678;36,7,345678;0,15,345678;7,15,345678;14,15,335476;21,15,325375;28,15,345678;36,15,345678;0,22,345678;7,22,345678;14,22,325273;21,22,627b95;28,22,345678;36,22,345678;0,30,345678;7,30,345678;14,30,335577;21,30,335577;28,30,345678;36,30,345678;0,38,345678;7,38,345678;14,38,345678;21,38,345678;28,38,345678;36,38,345678
+@alpha_dir_sharp|9|7|dir_sharp=1,0.5,-0.25;Polaroid=1,-12.5,abcdef;|35|37
+ 0,0,abcdef;6,0,abcdef;13,0,abcdef;20,0,abcdef;27,0,abcdef;34,0,abcdef;0,7,abcdef;6,7,abcdef;13,7,aaccee;20,7,aaccee;27,7,abcdef;34,7,abcdef;0,14,abcdef;6,14,abcdef;13,14,a7c8ea;20,14,a6c8e9;27,14,abcdef;34,14,abcdef;0,21,abcdef;6,21,abcdef;13,21,a6c7e8;20,21,a4c5e6;27,21,abcdef;34,21,abcdef;0,28,abcdef;6,28,abcdef;13,28,a9cbed;20,28,a8c9eb;27,28,abcdef;34,28,abcdef;0,36,abcdef;6,36,abcdef;13,36,abcdef;20,36,abcdef;27,36,abcdef;34,36,abcdef
+@alpha_dir_sat|9|7|dir_sat=1,0.5,-0.25;Polaroid=1,7.5,00336699;|32|35
+ 0,0,336699;6,0,336699;12,0,336699;18,0,336699;24,0,336699;31,0,336699;0,6,336699;6,6,336699;12,6,326598;18,6,326598;24,6,336699;31,6,336699;0,13,336699;6,13,336699;12,13,326496;18,13,316395;24,13,326598;31,13,336699;0,20,336699;6,20,326598;12,20,3e6c99;18,20,e1e8ef;24,20,326598;31,20,336699;0,27,336699;6,27,336699;12,27,326496;18,27,326497;24,27,336699;31,27,336699;0,34,336699;6,34,336699;12,34,336699;18,34,336699;24,34,336699;31,34,336699
+@alpha_shadow|9|7|shadow=1,0.5,0.5,0.5;Polaroid=1,17.5,12345678;|37|39
+ 0,0,345678;7,0,345678;14,0,345678;21,0,345678;28,0,345678;36,0,345678;0,7,345678;7,7,345678;14,7,345678;21,7,335577;28,7,345678;36,7,345678;0,15,345678;7,15,345678;14,15,335476;21,15,325375;28,15,345678;36,15,345678;0,22,345678;7,22,345678;14,22,325273;21,22,627b95;28,22,345678;36,22,345678;0,30,345678;7,30,345678;14,30,335577;21,30,335577;28,30,345678;36,30,345678;0,38,345678;7,38,345678;14,38,345678;21,38,345678;28,38,345678;36,38,345678
+@alpha_restored_by_warm|9|7|blur=1,0.5;warm=1;Polaroid=1,17.5,12345678;|37|39
+ 0,0,345678;7,0,345678;14,0,345678;21,0,345678;28,0,345678;36,0,345678;0,7,345678;7,7,345678;14,7,335577;21,7,335577;28,7,345678;36,7,345678;0,15,345678;7,15,345678;14,15,2f4e6d;21,15,9ea94f;28,15,335476;36,15,345678;0,22,345678;7,22,335577;14,22,2d4b6a;21,22,5f758c;28,22,335577;36,22,345678;0,30,345678;7,30,345678;14,30,335577;21,30,335476;28,30,345678;36,30,345678;0,38,345678;7,38,345678;14,38,345678;21,38,345678;28,38,345678;36,38,345678
+@alpha_blur_large|16|16|blur=1,0.5;Polaroid=1,17.5,12345678;|51|53
+ 0,0,345678;10,0,345678;20,0,345678;30,0,345678;40,0,345678;50,0,345678;0,10,345678;10,10,345678;20,10,325375;30,10,325475;40,10,345678;50,10,345678;0,20,345678;10,20,335577;20,20,315272;30,20,305070;40,20,325475;50,20,345678;0,31,345678;10,31,325374;20,31,ffffff;30,31,305070;40,31,335577;50,31,345678;0,41,345678;10,41,335577;20,41,315272;30,41,315171;40,41,345678;50,41,345678;0,52,345678;10,52,345678;20,52,345678;30,52,345678;40,52,345678;50,52,345678
 "#;
 
     fn bemeneti_kep(szelesseg: u32, magassag: u32) -> image::RgbImage {
@@ -503,6 +536,29 @@ mod tesztek {
                 "szín: {ertek:?}"
             );
         }
+    }
+
+    #[test]
+    fn polaroid_szigoru_lancban_is_megkapja_a_nullas_alfaallapotot() {
+        let kep = bemeneti_kep(9, 7);
+        let lanc = "blur=1,0.5;Polaroid=1,17.5,12345678;";
+        let egyben = crate::alkalmaz_szigoruan(lanc, &kep);
+        assert!(egyben.is_ok(), "a teljes lánc hibát adott: {egyben:?}");
+        let Ok(egyben) = egyben else { return };
+        let elmosott = crate::alkalmaz_szigoruan("blur=1,0.5;", &kep);
+        assert!(elmosott.is_ok(), "az elmosás hibát adott: {elmosott:?}");
+        let Ok(elmosott) = elmosott else { return };
+        let kulon = crate::alkalmaz_szigoruan("Polaroid=1,17.5,12345678;", &elmosott);
+        assert!(
+            kulon.is_ok(),
+            "a külön Polaroid-lépés hibát adott: {kulon:?}"
+        );
+        let Ok(kulon) = kulon else { return };
+        assert_ne!(egyben, kulon);
+        let megengedo = alkalmaz_lancban(lanc, &kep);
+        assert!(megengedo.is_ok(), "a megengedő lánc hibát adott: {megengedo:?}");
+        let Ok(megengedo) = megengedo else { return };
+        assert_eq!(egyben, megengedo);
     }
 
 }

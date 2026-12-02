@@ -43,6 +43,13 @@ pub fn alkalmaz(
         .and_then(|meret| meret.checked_add(lent))
         .ok_or_else(|| parameter_hiba("a kimeneti magasság túl nagy"))?;
     meret_ellenorzese(kep, kimeneti_szelesseg, kimeneti_magassag)?;
+    if crate::alpha_allapot() == 0 {
+        return Ok(image::RgbImage::from_pixel(
+            kimeneti_szelesseg,
+            kimeneti_magassag,
+            image::Rgb(hatter_szin),
+        ));
+    }
 
     let mut alfa = vec![0; pixelek_szama(kimeneti_szelesseg, kimeneti_magassag)?];
     let shadow_alpha = fade_alfa(fade);
@@ -300,22 +307,40 @@ mod tesztek {
     // A tábla a PicasaPy 0740144f teljes parse_filters + apply_filters láncából készült.
     // Előállító parancs és futtatókód:
     // PYTHONPATH=.tmp/picasapy-0740144f/src /usr/bin/python3 - <<'PY' > .tmp/dropshadow.csv
+    // import sys
     // import numpy as np
     // from picasapy.ini.filters import parse_filters
     // from picasapy.render.chain import apply_filters
-    // from picasapy.render.glimmer_frame_ops import drop_shadow_padding
-    // cases = [('odd_default',5,3,'DropShadow=1;'), ('even_custom',4,3,'DropShadow=1,2,45,3,00ff0000,00ffffff,50;'), ('one_by_n',1,5,'DropShadow=1,2,270,1.5,000000ff,00cccccc,0;'), ('range_behavior',3,2,'DropShadow=1,31,-1,-1,ff0000,eeeeee,101;'), ('k0_blur100',200,150,'DropShadow=1,2,45,100,00112233,ff345678,42;'), ('blur255',200,150,'DropShadow=1,2,45,255,00112233,ff345678,42;'), ('blur300',200,150,'DropShadow=1,2,45,300,00112233,ff345678,42;'), ('nf_distance_base',33,31,'DropShadow=1,4,45,3,00ff0000,00ffffff,50;'), ('nf_angle_base',33,31,'DropShadow=1,2,90,3,00ff0000,00ffffff,50;'), ('nf_blur_base',33,31,'DropShadow=1,2,45,10,00ff0000,00ffffff,50;'), ('nf_fade_base',33,31,'DropShadow=1,2,45,3,00ff0000,00ffffff,30;'), ('background_short',5,3,'DropShadow=1,2,45,3,000000,ffff,50;'), ('background_long',5,3,'DropShadow=1,2,45,3,000000,123456789abc,50;')]
-    // for name,w,h,lanc in cases:
+    // cases = [
+    //     ('odd_default', 5, 3, 'DropShadow=1;', [(0, 0), (32, 30), (14, 10), (18, 12), (13, 11), (16, 9), (16, 13), (16, 15)]),
+    //     ('even_custom', 4, 3, 'DropShadow=1,2,45,3,00ff0000,00ffffff,50;', [(0, 0), (13, 12), (4, 4), (7, 6), (3, 5), (6, 3), (6, 7), (6, 9)]),
+    //     ('one_by_n', 1, 5, 'DropShadow=1,2,270,1.5,000000ff,00cccccc,0;', [(0, 0), (6, 10), (3, 5), (3, 9), (2, 6), (3, 4), (3, 10)]),
+    //     ('range_behavior', 3, 2, 'DropShadow=1,31,-1,-1,ff0000,eeeeee,101;', [(0, 0), (34, 5), (0, 3), (2, 4), (1, 2), (1, 5)]),
+    //     ('k0_blur100', 200, 150, 'DropShadow=1,2,45,100,00112233,ff345678,42;', [(0, 0), (471, 0), (0, 421), (471, 421), (135, 135), (334, 284), (115, 210), (134, 210), (135, 210), (136, 210), (185, 210), (235, 210), (285, 210), (334, 210), (335, 210), (355, 210), (235, 115), (235, 134), (235, 135), (235, 136), (235, 172), (235, 247), (235, 284), (235, 285), (235, 286), (235, 305)]),
+    //     ('blur255', 200, 150, 'DropShadow=1,2,45,255,00112233,ff345678,42;', [(0, 0), (889, 0), (0, 839), (889, 839), (344, 344), (543, 493), (324, 419), (343, 419), (344, 419), (345, 419), (394, 419), (444, 419), (494, 419), (543, 419), (544, 419), (564, 419), (444, 324), (444, 343), (444, 344), (444, 345), (444, 381), (444, 456), (444, 493), (444, 494), (444, 495), (444, 514)]),
+    //     ('blur300', 200, 150, 'DropShadow=1,2,45,300,00112233,ff345678,42;', [(0, 0), (889, 0), (0, 839), (889, 839), (344, 344), (543, 493), (324, 419), (343, 419), (344, 419), (345, 419), (394, 419), (444, 419), (494, 419), (543, 419), (544, 419), (564, 419), (444, 324), (444, 343), (444, 344), (444, 345), (444, 381), (444, 456), (444, 493), (444, 494), (444, 495), (444, 514)]),
+    //     ('nf_distance_base', 33, 31, 'DropShadow=1,4,45,3,00ff0000,00ffffff,50;', [(0, 0), (42, 0), (0, 40), (42, 40), (3, 3), (35, 33), (2, 18), (3, 18), (4, 18), (11, 18), (19, 18), (27, 18), (35, 18), (36, 18), (19, 2), (19, 3), (19, 4), (19, 10), (19, 26), (19, 33), (19, 34), (19, 35)]),
+    //     ('nf_angle_base', 33, 31, 'DropShadow=1,2,90,3,00ff0000,00ffffff,50;', [(0, 0), (42, 0), (0, 40), (42, 40), (5, 3), (37, 33), (4, 18), (5, 18), (6, 18), (13, 18), (21, 18), (29, 18), (37, 18), (38, 18), (21, 2), (21, 3), (21, 4), (21, 10), (21, 26), (21, 33), (21, 34), (21, 35)]),
+    //     ('nf_blur_base', 33, 31, 'DropShadow=1,2,45,10,00ff0000,00ffffff,50;', [(0, 0), (60, 0), (0, 58), (60, 58), (13, 13), (45, 43), (12, 28), (13, 28), (14, 28), (21, 28), (29, 28), (37, 28), (45, 28), (46, 28), (29, 12), (29, 13), (29, 14), (29, 20), (29, 36), (29, 43), (29, 44), (29, 45)]),
+    //     ('nf_fade_base', 33, 31, 'DropShadow=1,2,45,3,00ff0000,00ffffff,30;', [(0, 0), (42, 0), (0, 40), (42, 40), (4, 4), (36, 34), (3, 19), (4, 19), (5, 19), (12, 19), (20, 19), (28, 19), (36, 19), (37, 19), (20, 3), (20, 4), (20, 5), (20, 11), (20, 27), (20, 34), (20, 35), (20, 36)]),
+    //     ('background_short', 5, 3, 'DropShadow=1,2,45,3,000000,ffff,50;', [(0, 0), (14, 0), (0, 12), (14, 12), (4, 4), (8, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5), (9, 5), (6, 3), (6, 4), (6, 6), (6, 7), (6, 8)]),
+    //     ('background_long', 5, 3, 'DropShadow=1,2,45,3,000000,123456789abc,50;', [(0, 0), (14, 0), (0, 12), (14, 12), (4, 4), (8, 6), (3, 5), (4, 5), (5, 5), (6, 5), (7, 5), (8, 5), (9, 5), (6, 3), (6, 4), (6, 6), (6, 7), (6, 8)]),
+    //     ('alpha_blur', 9, 7, 'blur=1,0.5;DropShadow=1,6,135,12,ff00ff,00ffffff,65;', [(0, 0), (42, 40), (22, 13), (30, 19), (21, 14), (26, 12), (26, 20), (26, 22)]),
+    //     ('alpha_dir_brite', 9, 7, 'dir_brite=1,0.5,-0.25;DropShadow=1,6,135,12,ff00ff,00123456,65;', [(0, 0), (42, 40), (22, 13), (30, 19), (21, 14), (26, 12), (26, 20), (26, 22)]),
+    //     ('alpha_dir_sharp', 9, 7, 'dir_sharp=1,0.5,-0.25;DropShadow=1,4,45,8,00112233,00abcdef,40;', [(0, 0), (30, 28), (9, 9), (17, 15), (8, 10), (13, 8), (13, 16), (13, 18)]),
+    //     ('alpha_dir_sat', 9, 7, 'dir_sat=1,0.5,-0.25;DropShadow=1,6,225,10,ff00ff,00654321,55;', [(0, 0), (36, 34), (19, 19), (27, 25), (18, 20), (23, 18), (23, 26), (23, 28)]),
+    //     ('alpha_shadow', 9, 7, 'shadow=1,0.5,0.5,0.5;DropShadow=1,6,135,12,ff00ff,00ffffff,65;', [(0, 0), (42, 40), (22, 13), (30, 19), (21, 14), (26, 12), (26, 20), (26, 22)]),
+    //     ('alpha_restored_by_warm', 9, 7, 'blur=1,0.5;warm=1;DropShadow=1,6,135,12,ff00ff,00ffffff,65;', [(0, 0), (42, 40), (22, 13), (30, 19), (21, 14), (26, 12), (26, 20), (26, 22)]),
+    // ]
+    // sorok = []
+    // for name,w,h,lanc,coords in cases:
     //  src=np.empty((h,w,3),dtype=np.uint8)
     //  for y in range(h):
     //   for x in range(w): src[y,x]=[(67*x+29*y+11)%256,(17*x+83*y+37)%256,(113*x+41*y+73)%256]
     //  report=apply_filters(src.copy(),tuple(parse_filters(lanc))); assert not report.skipped; out=report.image
-    //  params=parse_filters(lanc)[0].params[1:]; number=lambda i,d: float(params[i]) if len(params)>i else d
-    //  _,_,(left,top,_,_)=drop_shadow_padding(number(0,4),number(1,90),number(2,10))
-    //  coords=[(0,0),(out.shape[1]-1,out.shape[0]-1),(left,top),(left+w-1,top+h-1)]
-    //  coords += [(left-1,top+min(1,h-1)),(left+min(w-1,w//2),top-1),(left+min(w-1,w//2),top+h),(left+min(w-1,w//2),top+h+int(min(number(2,10),2)))]
-    //  coords=list(dict.fromkeys((x,y) for x,y in coords if 0<=x<out.shape[1] and 0<=y<out.shape[0]))
-    //  print(f'{name}|{w}|{h}|{lanc}|{out.shape[1]}|{out.shape[0]}|'+';'.join(f'{x},{y},{",".join(str(int(c)) for c in out[y,x])}' for x,y in coords))
+    //  pixels=";".join(f"{x},{y},{",".join(str(int(c)) for c in out[y,x])}" for x,y in coords)
+    //  sorok.append(f"{name}|{w}|{h}|{lanc}|{out.shape[1]}|{out.shape[0]}|{pixels}")
+    // sys.stdout.write("\n"+"\n".join(sorok)+"\n")
     // PY
     const PICASAPY_ELVARASOK: &str = r#"
 odd_default|5|3|DropShadow=1;|33|31|0,0,255,255,255;32,30,255,255,255;14,10,11,37,73;18,12,81,15,95;13,11,247,247,247;16,9,248,248,248;16,13,243,243,243;16,15,242,242,242
@@ -331,6 +356,12 @@ nf_blur_base|33|31|DropShadow=1,2,45,10,00ff0000,00ffffff,50;|61|59|0,0,255,255,
 nf_fade_base|33|31|DropShadow=1,2,45,3,00ff0000,00ffffff,30;|43|41|0,0,255,255,255;42,0,255,255,255;0,40,255,255,255;42,40,255,255,255;4,4,11,37,73;36,34,209,255,55;3,19,255,229,229;4,19,190,2,176;5,19,1,19,33;12,19,214,138,56;20,19,238,18,192;28,19,6,154,72;36,19,30,34,208;37,19,255,144,144;20,3,255,229,229;20,4,59,53,89;20,5,88,136,130;20,11,6,122,120;20,27,214,170,8;20,34,161,239,39;20,35,255,144,144;20,36,255,190,190
 background_short|5|3|DropShadow=1,2,45,3,000000,ffff,50;|15|13|0,0,0,255,255;14,0,0,255,255;0,12,0,255,255;14,12,0,255,255;4,4,11,37,73;8,6,81,15,95;3,5,0,245,245;4,5,40,120,114;5,5,107,137,227;6,5,174,154,84;7,5,241,171,197;8,5,52,188,54;9,5,0,209,209;6,3,0,240,240;6,4,145,71,43;6,6,203,237,125;6,7,0,192,192;6,8,0,216,216
 background_long|5|3|DropShadow=1,2,45,3,000000,123456789abc,50;|15|13|0,0,52,86,120;14,0,52,86,120;0,12,52,86,120;14,12,52,86,120;4,4,11,37,73;8,6,81,15,95;3,5,49,82,115;4,5,40,120,114;5,5,107,137,227;6,5,174,154,84;7,5,241,171,197;8,5,52,188,54;9,5,42,70,98;6,3,48,80,112;6,4,145,71,43;6,6,203,237,125;6,7,39,64,90;6,8,44,72,101
+alpha_blur|9|7|blur=1,0.5;DropShadow=1,6,135,12,ff00ff,00ffffff,65;|43|41|0,0,255,255,255;42,40,255,255,255;22,13,255,255,255;30,19,255,255,255;21,14,255,255,255;26,12,255,255,255;26,20,255,255,255;26,22,255,255,255
+alpha_dir_brite|9|7|dir_brite=1,0.5,-0.25;DropShadow=1,6,135,12,ff00ff,00123456,65;|43|41|0,0,18,52,86;42,40,18,52,86;22,13,18,52,86;30,19,18,52,86;21,14,18,52,86;26,12,18,52,86;26,20,18,52,86;26,22,18,52,86
+alpha_dir_sharp|9|7|dir_sharp=1,0.5,-0.25;DropShadow=1,4,45,8,00112233,00abcdef,40;|31|29|0,0,171,205,239;30,28,171,205,239;9,9,171,205,239;17,15,171,205,239;8,10,171,205,239;13,8,171,205,239;13,16,171,205,239;13,18,171,205,239
+alpha_dir_sat|9|7|dir_sat=1,0.5,-0.25;DropShadow=1,6,225,10,ff00ff,00654321,55;|37|35|0,0,101,67,33;36,34,101,67,33;19,19,101,67,33;27,25,101,67,33;18,20,101,67,33;23,18,101,67,33;23,26,101,67,33;23,28,101,67,33
+alpha_shadow|9|7|shadow=1,0.5,0.5,0.5;DropShadow=1,6,135,12,ff00ff,00ffffff,65;|43|41|0,0,255,255,255;42,40,255,255,255;22,13,255,255,255;30,19,255,255,255;21,14,255,255,255;26,12,255,255,255;26,20,255,255,255;26,22,255,255,255
+alpha_restored_by_warm|9|7|blur=1,0.5;warm=1;DropShadow=1,6,135,12,ff00ff,00ffffff,65;|43|41|0,0,255,255,255;42,40,255,255,255;22,13,27,62,62;30,19,194,117,156;21,14,255,243,255;26,12,255,249,255;26,20,255,242,255;26,22,255,242,255
 "#;
 
     // A PicasaPy teljes lánca a hibás lépést kihagyta; a kimenet minden sorban a bemenet.
@@ -496,5 +527,28 @@ large_offset|16|16|DropShadow=1,1e30,90,10,000000,ffffff,30;|DropShadow
                 mezok[0]
             );
         }
+    }
+
+    #[test]
+    fn dropshadow_szigoru_lancban_is_megkapja_a_nullas_alfaallapotot() {
+        let bemenet = mintakep(9, 7);
+        let lanc = "blur=1,0.5;DropShadow=1,6,135,12,ff00ff,00ffffff,65;";
+        let egyben = crate::alkalmaz_szigoruan(lanc, &bemenet);
+        assert!(egyben.is_ok(), "a teljes lánc hibát adott: {egyben:?}");
+        let Ok(egyben) = egyben else { return };
+        let elmosott = crate::alkalmaz_szigoruan("blur=1,0.5;", &bemenet);
+        assert!(elmosott.is_ok(), "az elmosás hibát adott: {elmosott:?}");
+        let Ok(elmosott) = elmosott else { return };
+        let kulon = crate::alkalmaz_szigoruan(
+            "DropShadow=1,6,135,12,ff00ff,00ffffff,65;",
+            &elmosott,
+        );
+        assert!(kulon.is_ok(), "a külön Vetett árnyék lépés hibát adott: {kulon:?}");
+        let Ok(kulon) = kulon else { return };
+        assert_ne!(egyben, kulon);
+        let megengedo = crate::alkalmaz(lanc, &bemenet);
+        assert!(megengedo.is_ok(), "a megengedő lánc hibát adott: {megengedo:?}");
+        let Ok(megengedo) = megengedo else { return };
+        assert_eq!(egyben, megengedo);
     }
 }

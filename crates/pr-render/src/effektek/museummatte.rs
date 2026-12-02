@@ -21,10 +21,24 @@ pub fn alkalmaz(
     let belso_szin = szin_parameter(parameterek, 3, [0xf0, 0xea, 0xe4])?;
     let eredeti_legnagyobb = szelesseg.max(magassag);
 
-    let belso_ragyogas = belso_ragyogassal(kep, eredeti_legnagyobb, 0.7)?;
+    let belso_ragyogas = if crate::alpha_allapot() == 0 {
+        ures_alfa_ragyogas(kep)
+    } else {
+        belso_ragyogassal(kep, eredeti_legnagyobb, 0.7)?
+    };
     let belso_keret = gyuru(&belso_ragyogas, belso_vastagsag, belso_szin)?;
     let kulso_ragyogas = belso_ragyogassal(&belso_keret, eredeti_legnagyobb, 0.6)?;
     gyuru(&kulso_ragyogas, kulso_vastagsag, kulso_szin)
+}
+
+fn ures_alfa_ragyogas(kep: &image::RgbImage) -> image::RgbImage {
+    // Ures alfaallapotnal az elso fekete ragyogas teljes fedessel fut (255 - 178 = 77).
+    image::RgbImage::from_fn(kep.width(), kep.height(), |x, y| {
+        let pixel = kep.get_pixel(x, y).0;
+        image::Rgb(std::array::from_fn(|csatorna| {
+            ((u16::from(pixel[csatorna]) * 77) >> 8) as u8
+        }))
+    })
 }
 
 fn belso_ragyogassal(
@@ -175,12 +189,15 @@ mod tesztek {
     use crate::Hiba;
     use image::{Rgb, RgbImage};
 
-    // Előállító parancs a PicasaPy teljes parserével és láncával:
+    // A tábla PicasaPy 0740144f teljes renderláncából készül; a két #36
+    // arity-cut sort a parancs külön hozzáfűzi a PicaRust-lánc szabályaként.
     // ```text
     // mkdir -p .tmp/picasapy-0740144f
+    // # A PICAPY_SRC a helyi PicasaPy repóra mutat.
     // git -C "$PICAPY_SRC" archive 0740144f550d87ebb29e5e62cfdb70683f141ad2 src/picasapy | tar -x -C .tmp/picasapy-0740144f
-    // PYTHONPATH=.tmp/picasapy-0740144f/src python3 - <<'PY'
+    // PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.tmp/picasapy-0740144f/src /usr/bin/python3 - <<'PY' > .tmp/museummatte.csv
     // import logging
+    // import sys
     // logging.disable(logging.ERROR)
     // import numpy as np
     // from picasapy.ini.filters import parse_filters
@@ -198,13 +215,20 @@ mod tesztek {
     //           ("pixel_cap_boundary_ok",1,1,"MuseumMatte=1,5,0,00000000,00ffffff;",5,0,False),
     //           ("pixel_cap_boundary_reject",1,1,"MuseumMatte=1,6,0,00000000,00ffffff;",6,0,False),
     //           ("large_downsampled",3500,3500,"MuseumMatte=1,3,2,001a0e03,00f0eae4;",3,2,True)]
+    // alpha_esetek = [("alpha_blur",9,7,"blur=1,0.5;MuseumMatte=1,3,2,00112233,00ffeedd;",3,2,False),
+    //                 ("alpha_dir_brite",9,7,"dir_brite=1,0.5,-0.25;MuseumMatte=1,3,2,00112233,00ffeedd;",3,2,False),
+    //                 ("alpha_dir_sharp",9,7,"dir_sharp=1,0.5,-0.25;MuseumMatte=1,4,3,00aabbcc,00445566;",4,3,False),
+    //                 ("alpha_dir_sat",9,7,"dir_sat=1,0.5,-0.25;MuseumMatte=1,3,2,00112233,00ffeedd;",3,2,False),
+    //                 ("alpha_shadow",9,7,"shadow=1,0.5,0.5,0.5;MuseumMatte=1,3,2,00112233,00ffeedd;",3,2,False),
+    //                 ("alpha_restored_by_warm",9,7,"blur=1,0.5;warm=1;MuseumMatte=1,3,2,00112233,00ffeedd;",3,2,False)]
     // def bemeneti_kep(w,h):
     //     kep=np.empty((h,w,3),dtype=np.uint8)
     //     for y in range(h):
     //         for x in range(w): kep[y,x]=[(67*x+29*y+11)%256,(17*x+83*y+37)%256,(113*x+41*y+73)%256]
     //     return kep
-    // for nev,w,h,lanc,kulso,belso,racs in esetek:
-    //     report=apply_filters(bemeneti_kep(w,h),parse_filters(lanc)); out=report.image
+    // def elvart_sor(eset):
+    //     nev,w,h,lanc,kulso,belso,racs=eset
+    //     report=apply_filters(bemeneti_kep(w,h),tuple(parse_filters(lanc))); out=report.image
     //     oh,ow=out.shape[:2]
     //     if racs:
     //         pontok={(round(i*(ow-1)/8),round(j*(oh-1)/8)) for i in range(9) for j in range(9)}
@@ -215,9 +239,15 @@ mod tesztek {
     //         pontok={(0,0),(ow-1,0),(0,oh-1),(ow-1,oh-1),(ow//2,0),(0,oh//2),(ow//2,oh//2),(off,off),(off+w-1,off+h-1),(off+w//2,off+h//2),(max(0,off-1),max(0,off-1)),(min(ow-1,off+w),min(oh-1,off+h))}
     //     pontok=sorted((x,y) for x,y in pontok if 0<=x<ow and 0<=y<oh)
     //     mintak=';'.join(f'{x},{y},{out[y,x,0]:02x}{out[y,x,1]:02x}{out[y,x,2]:02x}' for x,y in pontok)
-    //     print(f'@{nev}|{w}|{h}|{lanc}|{ow}|{oh}|{int(bool(report.skipped))}|{mintak}')
+    //     return f'@{nev}|{w}|{h}|{lanc}|{ow}|{oh}|{int(bool(report.skipped))}|{mintak}'
+    // sorok=[elvart_sor(eset) for eset in esetek]
+    // sorok.append('@partial_parameters|9|7|MuseumMatte=1,2;|9|7|2|PicaRust arity cut: identity')
+    // sorok.append('@extra_parameters|9|7|MuseumMatte=1,2,3,4,5,6;|9|7|2|PicaRust arity cut: identity')
+    // sorok.extend(elvart_sor(eset) for eset in alpha_esetek)
+    // sys.stdout.write("\n"+"\n".join(sorok)+"\n")
     // PY
     // ```
+    // A két arity-cut sor PicaRust #36 láncszabálya, nem PicasaPy-mérés.
     // A következő két sor nem PicasaPy-mérés: a PicaRust #36 láncszabályát
     // rögzíti hiányos és többlet-paraméterszámú lépésre.
     const PICASAPY_ELVARASOK: &str = r#"
@@ -236,6 +266,12 @@ mod tesztek {
 @large_downsampled|3500|3500|MuseumMatte=1,3,2,001a0e03,00f0eae4;|3510|3510|0|0,0,1a0e03;0,439,1a0e03;0,877,1a0e03;0,1316,1a0e03;0,1754,1a0e03;0,1755,1a0e03;0,2193,1a0e03;0,2632,1a0e03;0,3070,1a0e03;0,3509,1a0e03;5,5,01050a;439,0,1a0e03;439,439,c9ab5b;439,877,67ad81;439,1316,2202d0;439,1754,c004f6;439,2193,7b5945;439,2632,36ae94;439,3070,d4b0ba;439,3509,1a0e03;877,0,1a0e03;877,439,6bc1b1;877,877,09c3d7;877,1316,c41826;877,1754,621a4c;877,2193,1d6f9b;877,2632,d8c4ea;877,3070,76c610;877,3509,1a0e03;1316,0,1a0e03;1316,439,50e878;1316,877,eeea9e;1316,1316,a93fed;1316,1754,474113;1316,2193,029662;1316,2632,bdebb1;1316,3070,5bedd7;1316,3509,1a0e03;1754,0,1a0e03;1754,439,f200ce;1754,877,9000f4;1754,1316,4b5543;1754,1754,e95769;1754,2193,a4acb8;1754,2632,5f0107;1754,3070,fd032d;1754,3509,1a0e03;1755,0,1a0e03;1755,1755,49bb03;2193,0,1a0e03;2193,439,d72595;2193,877,7527bb;2193,1316,307c0a;2193,1754,ce7e30;2193,2193,89d37f;2193,2632,4428ce;2193,3070,e22af4;2193,3509,1a0e03;2632,0,1a0e03;2632,439,bc4c5c;2632,877,5a4e82;2632,1316,15a3d1;2632,1754,b3a5f7;2632,2193,6efa46;2632,2632,294f95;2632,3070,c751bb;2632,3509,1a0e03;3070,0,1a0e03;3070,439,5e62b2;3070,877,fc64d8;3070,1316,b7b927;3070,1754,55bb4d;3070,2193,10109c;3070,2632,cb65eb;3070,3070,696711;3070,3509,1a0e03;3504,3504,062605;3509,0,1a0e03;3509,439,1a0e03;3509,877,1a0e03;3509,1316,1a0e03;3509,1754,1a0e03;3509,2193,1a0e03;3509,2632,1a0e03;3509,3070,1a0e03;3509,3509,1a0e03
 @partial_parameters|9|7|MuseumMatte=1,2;|9|7|2|PicaRust arity cut: identity
 @extra_parameters|9|7|MuseumMatte=1,2,3,4,5,6;|9|7|2|PicaRust arity cut: identity
+@alpha_blur|9|7|blur=1,0.5;MuseumMatte=1,3,2,00112233,00ffeedd;|19|17|0|0,0,112233;0,8,112233;0,16,112233;4,4,feeddc;5,5,051219;9,0,112233;9,8,201c27;13,11,3b2736;14,12,feeddc;18,0,112233;18,16,112233
+@alpha_dir_brite|9|7|dir_brite=1,0.5,-0.25;MuseumMatte=1,3,2,00112233,00ffeedd;|19|17|0|0,0,112233;0,8,112233;0,16,112233;4,4,feeddc;5,5,010812;9,0,112233;9,8,201c27;13,11,3f323c;14,12,feeddc;18,0,112233;18,16,112233
+@alpha_dir_sharp|9|7|dir_sharp=1,0.5,-0.25;MuseumMatte=1,4,3,00aabbcc,00445566;|23|21|0|0,0,aabbcc;0,10,aabbcc;0,20,aabbcc;6,6,435465;7,7,00030f;11,0,aabbcc;11,10,1d172a;15,13,4b374b;16,14,435465;22,0,aabbcc;22,20,aabbcc
+@alpha_dir_sat|9|7|dir_sat=1,0.5,-0.25;MuseumMatte=1,3,2,00112233,00ffeedd;|19|17|0|0,0,112233;0,8,112233;0,16,112233;4,4,feeddc;5,5,030913;9,0,112233;9,8,201c27;13,11,3e2d3b;14,12,feeddc;18,0,112233;18,16,112233
+@alpha_shadow|9|7|shadow=1,0.5,0.5,0.5;MuseumMatte=1,3,2,00112233,00ffeedd;|19|17|0|0,0,112233;0,8,112233;0,16,112233;4,4,feeddc;5,5,020b17;9,0,112233;9,8,201c28;13,11,3d2e3a;14,12,feeddc;18,0,112233;18,16,112233
+@alpha_restored_by_warm|9|7|blur=1,0.5;warm=1;MuseumMatte=1,3,2,00112233,00ffeedd;|19|17|0|0,0,112233;0,8,112233;0,16,112233;4,4,feeddc;5,5,193c3c;9,0,112233;9,8,7a5866;13,11,c0739a;14,12,feeddc;18,0,112233;18,16,112233
 "#;
 
     fn bemeneti_kep(szelesseg: u32, magassag: u32) -> RgbImage {
@@ -300,5 +336,28 @@ mod tesztek {
         assert!(matches!(alkalmaz(&kep, &["nem-szam".to_owned()]), Err(Hiba::HibasParameter { .. })));
         assert!(matches!(alkalmaz(&kep, &["2".to_owned(), "3".to_owned(), String::new()]), Err(Hiba::HibasParameter { .. })));
         assert!(matches!(alkalmaz(&kep, &["2".to_owned(), "3".to_owned(), "zz".to_owned()]), Err(Hiba::HibasParameter { .. })));
+    }
+
+    #[test]
+    fn museummatte_szigoru_lancban_is_megkapja_a_nullas_alfaallapotot() {
+        let kep = bemeneti_kep(9, 7);
+        let lanc = "blur=1,0.5;MuseumMatte=1,3,2,00112233,00ffeedd;";
+        let egyben = crate::alkalmaz_szigoruan(lanc, &kep);
+        assert!(egyben.is_ok(), "a teljes lánc hibát adott: {egyben:?}");
+        let Ok(egyben) = egyben else { return };
+        let elmosott = crate::alkalmaz_szigoruan("blur=1,0.5;", &kep);
+        assert!(elmosott.is_ok(), "az elmosás hibát adott: {elmosott:?}");
+        let Ok(elmosott) = elmosott else { return };
+        let kulon = crate::alkalmaz_szigoruan("MuseumMatte=1,3,2,00112233,00ffeedd;", &elmosott);
+        assert!(
+            kulon.is_ok(),
+            "a külön Múzeumi paszpartu lépés hibát adott: {kulon:?}"
+        );
+        let Ok(kulon) = kulon else { return };
+        assert_ne!(egyben, kulon);
+        let megengedo = crate::alkalmaz(lanc, &kep);
+        assert!(megengedo.is_ok(), "a megengedő lánc hibát adott: {megengedo:?}");
+        let Ok(megengedo) = megengedo else { return };
+        assert_eq!(egyben, megengedo);
     }
 }

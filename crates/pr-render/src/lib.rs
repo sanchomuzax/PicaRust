@@ -122,6 +122,8 @@ fn alpha_allapot_kontextusban<T>(allapot: u8, fut: impl FnOnce() -> T) -> T {
 }
 
 #[cfg(test)]
+mod alpha_tabla_tesztek;
+#[cfg(test)]
 mod ures_kep_tesztek;
 
 pub fn ismert_effektek() -> Vec<&'static str> {
@@ -162,7 +164,10 @@ fn alkalmaz_lepest(
         .ok_or_else(|| Hiba::IsmeretlenEffekt(lepes.nev.clone()))?;
     if matches!(lepes.nev.as_str(), "grain" | "grain2") {
         grain_sorszam_kontextusban(grain_sorszam, || alkalmaz(kep, &lepes.parameterek))
-    } else if lepes.nev == "picnikgrain" {
+    } else if matches!(
+        lepes.nev.as_str(),
+        "picnikgrain" | "polaroid" | "dropshadow" | "museummatte"
+    ) {
         alpha_allapot_kontextusban(alpha_allapot, || alkalmaz(kep, &lepes.parameterek))
     } else {
         alkalmaz(kep, &lepes.parameterek)
