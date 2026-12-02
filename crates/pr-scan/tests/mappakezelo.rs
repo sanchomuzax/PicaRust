@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::cell::RefCell;
 use std::error::Error;
 use std::fs;
@@ -98,6 +99,26 @@ fn meres(minta: &Minta) -> Result<(), Box<dyn Error>> {
                 .ok_or_else(|| io::Error::other("hiányzó hibás UTF-8 minta"))?;
             fs::write(&figyelt_fajl, hex_bajtok(bajtok)?)?;
         }
+        "serult_utf8_kizart" => {
+            fs::write(
+                &figyelt_fajl,
+                write_watched_folders(&szovegek(minta.kezdeti_figyelt)),
+            )?;
+            let bajtok = minta
+                .kizart_hex
+                .ok_or_else(|| io::Error::other("hiányzó kizárt UTF-8 minta"))?;
+            fs::write(&kizart_fajl, hex_bajtok(bajtok)?)?;
+        }
+        "serult_utf8_scanlista" => {
+            fs::write(
+                &figyelt_fajl,
+                write_watched_folders(&szovegek(minta.kezdeti_figyelt)),
+            )?;
+            fs::write(
+                &kizart_fajl,
+                write_exclude_folders(&szovegek(minta.kezdeti_kizart)),
+            )?;
+        }
         "hianyzik" => {}
         mas => return Err(format!("ismeretlen fájlmód: {mas}").into()),
     }
@@ -105,7 +126,10 @@ fn meres(minta: &Minta) -> Result<(), Box<dyn Error>> {
     let kezdeti_figyelt_bajtok = fs::read(&figyelt_fajl).unwrap_or_default();
     let kezdeti_kizart_bajtok = fs::read(&kizart_fajl).unwrap_or_default();
     let kezdeti_figyelt = read_watched_folders(&kezdeti_figyelt_bajtok);
-    if let Some(byte_index) = minta.read_error_byte_index {
+    if minta.read_error_source == Some("figyelt") {
+        let byte_index = minta
+            .read_error_byte_index
+            .ok_or_else(|| io::Error::other("hiányzó UTF-8 hibahely"))?;
         let error = match kezdeti_figyelt {
             Err(error) => error,
             Ok(_) => return Err("a PicasaPy hibás UTF-8-ra hibát jelzett".into()),
@@ -117,13 +141,27 @@ fn meres(minta: &Minta) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let kezdeti_figyelt = kezdeti_figyelt?;
-    let kezdeti_kizart = read_exclude_folders(&kezdeti_kizart_bajtok)?;
     assert_eq!(
         kezdeti_figyelt,
         szovegek(minta.kezdeti_figyelt),
         "{} kezdő figyelt",
         minta.nev
     );
+    let kezdeti_kizart = read_exclude_folders(&kezdeti_kizart_bajtok);
+    if minta.read_error_source == Some("kizart") {
+        let byte_index = minta
+            .read_error_byte_index
+            .ok_or_else(|| io::Error::other("hiányzó UTF-8 hibahely"))?;
+        let error = match kezdeti_kizart {
+            Err(error) => error,
+            Ok(_) => return Err("a PicasaPy hibás kizárt-lista UTF-8-ra hibát jelzett".into()),
+        };
+        assert_eq!(error.byte_index, byte_index, "{} UTF-8 hibahely", minta.nev);
+        assert_eq!(fajl_hex(&kizart_fajl).as_deref(), minta.kizart_hex);
+        assert!(minta.callback_sorrend.is_empty());
+        return Ok(());
+    }
+    let kezdeti_kizart = kezdeti_kizart?;
     assert_eq!(
         kezdeti_kizart,
         szovegek(minta.kezdeti_kizart),
@@ -132,14 +170,20 @@ fn meres(minta: &Minta) -> Result<(), Box<dyn Error>> {
     );
 
     if let Some(scan) = &minta.scan_indulo {
-        fs::write(
-            &scanlista_fajl,
+        let scan_bajtok = if minta.read_error_source == Some("scanlista") {
+            hex_bajtok(
+                minta
+                    .scan_elotte_hex
+                    .ok_or_else(|| io::Error::other("hiányzó hibás scanlista minta"))?,
+            )?
+        } else {
             write_scan_list(
                 &szovegek(scan.scanned),
                 &szovegek(scan.excluded),
                 &szovegek(scan.included),
-            ),
-        )?;
+            )
+        };
+        fs::write(&scanlista_fajl, scan_bajtok)?;
         assert_eq!(
             fajl_hex(&scanlista_fajl).as_deref(),
             minta.scan_elotte_hex,
@@ -147,7 +191,18 @@ fn meres(minta: &Minta) -> Result<(), Box<dyn Error>> {
             minta.nev
         );
         let bajtok = fs::read(&scanlista_fajl)?;
-        let mut scanlista: ScanList = read_scan_list(&bajtok)?;
+        let mut scanlista: ScanList = match read_scan_list(&bajtok) {
+            Err(error) if minta.read_error_source == Some("scanlista") => {
+                let byte_index = minta
+                    .read_error_byte_index
+                    .ok_or_else(|| io::Error::other("hiányzó UTF-8 hibahely"))?;
+                assert_eq!(error.byte_index, byte_index, "{} UTF-8 hibahely", minta.nev);
+                assert!(minta.callback_sorrend.is_empty());
+                assert_eq!(fajl_hex(&scanlista_fajl).as_deref(), minta.scan_elotte_hex);
+                return Ok(());
+            }
+            eredmeny => eredmeny?,
+        };
         if let Some(muveletek) = minta.scan_muveletek {
             assert_eq!(
                 muveletek.len(),
@@ -286,12 +341,38 @@ fn meres(minta: &Minta) -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn a_picasapybol_mert_mintak_terve_hibaagai_es_fajlbajtjai_egyeznek() -> Result<(), Box<dyn Error>>
-{
-    for minta in MINTAK {
-        meres(minta)?;
-    }
-    Ok(())
+fn a_picasapybol_mert_mintak_kulon_hibauzenettel_egyeznek() {
+    let hibak = MINTAK
+        .iter()
+        .filter_map(|minta| {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| meres(minta))) {
+                Ok(Ok(())) => None,
+                Ok(Err(error)) => Some(format!("{}: {error}", minta.nev)),
+                Err(error) => Some(format!("{}: {}", minta.nev, panic_szoveg(error.as_ref()))),
+            }
+        })
+        .collect::<Vec<_>>();
+
+    assert!(hibak.is_empty(), "Hibás mért minták:\n{}", hibak.join("\n"));
+}
+
+fn panic_szoveg(error: &(dyn Any + Send)) -> &str {
+    error
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| error.downcast_ref::<&str>().copied())
+        .unwrap_or("nem szöveges pánik")
+}
+
+#[test]
+fn a_to_plan_kulon_figyelt_es_kizart_listat_tart_meg() {
+    let watched = szovegek(&["/photos/watched"]);
+    let faces_excluded = szovegek(&["/photos/private", "/photos/no_faces"]);
+
+    let terv = MappakezeloPiszkozat::default().to_plan(&watched, &faces_excluded);
+
+    assert_eq!(terv.watched, watched);
+    assert_eq!(terv.faces_excluded, faces_excluded);
 }
 
 #[test]
