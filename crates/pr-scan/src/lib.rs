@@ -4,6 +4,7 @@
 //! bejárás között. A képtárba nem ír. A felülettől nem függ.
 #![forbid(unsafe_code)]
 
+pub mod bejaras_szabalyok;
 pub mod config_files;
 /// A PicasaPy első indítási mappalistájának és útvonalhibáinak felület nélküli modellje.
 pub mod elso_inditas;
@@ -13,13 +14,16 @@ pub mod kulonbseg;
 pub mod mappakezelo;
 pub mod scanlist;
 pub mod watched;
+pub use bejaras_szabalyok::{fa_beolvas_beallitasokkal, BejarasBeallitas, NevSzuro};
 use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 pub use kulonbseg::{kulonbseg, Valtozasok};
 
 #[cfg(test)]
 mod config_lista_tesztek;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::UNIX_EPOCH;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -48,7 +52,7 @@ pub fn kep_e(ut: &Path) -> bool {
 }
 
 /// Egy mappa közvetlen képei és almappái, név szerint. A parancsikon-mappákat kihagyja.
-fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<PathBuf>, bool, bool) {
+fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<(PathBuf, bool)>, bool, bool) {
     let mut fotok = Vec::new();
     let mut almappak = Vec::new();
     let mut van_engedelyezett_media = false;
@@ -67,7 +71,13 @@ fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<PathBuf>, bool
         };
         let ut = bejegyzes.path();
         if fajta.is_dir() {
-            almappak.push(ut);
+            almappak.push((ut, false));
+        } else if fajta.is_symlink() {
+            // A DirEntry metadata nem megbízhatóan követi a linket minden platformon;
+            // a fájlrendszer metadata függvénye a link célját adja vissza.
+            if std::fs::metadata(&ut).is_ok_and(|adat| adat.is_dir()) {
+                almappak.push((ut, true));
+            }
         } else if fajta.is_file() {
             if media_fajta_engedelyezessel(&ut, kikapcsolt).is_some() {
                 van_engedelyezett_media = true;
@@ -100,32 +110,91 @@ fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<PathBuf>, bool
     )
 }
 
+static ALMAPPAK_NEVSZURO: OnceLock<NevSzuro> = OnceLock::new();
+
 pub fn almappak(ut: &Path) -> Vec<PathBuf> {
-    tartalom(ut, &[]).1
+    let szuro = ALMAPPAK_NEVSZURO.get_or_init(NevSzuro::alapertelmezett);
+    let (_, mappak, _, _) = tartalom(ut, &[]);
+    let gyoker_feloldott = std::fs::canonicalize(ut).ok();
+    let gyoker_kizart = gyoker_feloldott
+        .as_deref()
+        .is_some_and(|gyoker| szuro.feloldott_kizart(gyoker));
+    if gyoker_kizart {
+        return Vec::new();
+    }
+    let kell_utvonalat_szurni = gyoker_feloldott
+        .as_deref()
+        .is_none_or(|gyoker| szuro.van_kizaro_elotag_alatta(gyoker));
+    if !mappak.iter().any(|(_, szimlink)| *szimlink) {
+        let mut ki = Vec::new();
+        for (mappa, _) in mappak {
+            let Some(nev) = mappa.file_name().map(|nev| nev.to_string_lossy()) else {
+                continue;
+            };
+            if nev.starts_with('.') || szuro.konyvtar_kizart(&nev) {
+                continue;
+            }
+            if kell_utvonalat_szurni {
+                let feloldott = if let Some(gyoker) = &gyoker_feloldott {
+                    gyoker.join(nev.as_ref())
+                } else {
+                    let Ok(feloldott) = std::fs::canonicalize(&mappa) else {
+                        continue;
+                    };
+                    feloldott
+                };
+                if szuro.feloldott_kizart(&feloldott) {
+                    continue;
+                }
+            }
+            ki.push(mappa);
+        }
+        return ki;
+    }
+    let mut latott = HashSet::new();
+    if let Some(gyoker_feloldott) = &gyoker_feloldott {
+        latott.insert(gyoker_feloldott.clone());
+    }
+    let mut ki = Vec::new();
+    for (mappa, szimlink) in mappak {
+        let Some(nev) = mappa.file_name().map(|nev| nev.to_string_lossy()) else {
+            continue;
+        };
+        if nev.starts_with('.') || szuro.konyvtar_kizart(&nev) {
+            continue;
+        }
+        let feloldott = if szimlink {
+            let Ok(feloldott) = std::fs::canonicalize(&mappa) else {
+                continue;
+            };
+            feloldott
+        } else if let Some(gyoker_feloldott) = &gyoker_feloldott {
+            gyoker_feloldott.join(nev.as_ref())
+        } else {
+            let Ok(feloldott) = std::fs::canonicalize(&mappa) else {
+                continue;
+            };
+            feloldott
+        };
+        if szuro.feloldott_kizart(&feloldott) || !latott.insert(feloldott) {
+            continue;
+        }
+        ki.push(mappa);
+    }
+    ki
 }
 
 /// A mappa és alfái közül minden, amelyikben van kép.
+///
+/// A bejárás szabályai a PicasaPy-éi (rejtett almappák, linkek, gyári névszűrő), az
+/// ini-only mappa nélkül: ld. [`bejaras_szabalyok`].
 pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
-    fa_beolvas_kikapcsolt_csoportokkal(ut, &[])
+    fa_beolvas_beallitasokkal(ut, &BejarasBeallitas::alap())
 }
 
 /// A mappa és alfái bejárása a hívó által kikapcsolt fájltípus-csoportokkal.
 pub fn fa_beolvas_kikapcsolt_csoportokkal(ut: &Path, kikapcsolt: &[Csoport]) -> Vec<Mappa> {
-    let (fotok, almappak, van_engedelyezett_media, van_kikapcsolt_media) = tartalom(ut, kikapcsolt);
-    let mut ki = Vec::new();
-    if !fotok.is_empty() || (!van_engedelyezett_media && van_kikapcsolt_media) {
-        let nev = ut
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| ut.display().to_string());
-        ki.push(Mappa {
-            ut: ut.to_path_buf(),
-            nev,
-            fotok,
-        });
-    }
-    for al in almappak {
-        ki.extend(fa_beolvas_kikapcsolt_csoportokkal(&al, kikapcsolt));
-    }
-    ki
+    let mut beallitas = BejarasBeallitas::alap();
+    beallitas.kikapcsolt = kikapcsolt.to_vec();
+    fa_beolvas_beallitasokkal(ut, &beallitas)
 }
