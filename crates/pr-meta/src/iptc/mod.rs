@@ -57,7 +57,10 @@ fn jpeg_meta(bajtok: &[u8]) -> Option<JpegMeta<'_>> {
         exif: Vec::new(),
     };
     let mut hely = 2usize;
-    let mut talalt_sof = false;
+    let mut soif_meret = None;
+    let mut jfif_felbontas = false;
+    // A Pillow a SOF-nál a bájtsorrendben első ICC-darab 14. bájtját olvassa.
+    let mut icc_elso: Option<&[u8]> = None;
     let mut talalt_jelolo = false;
     while hely < bajtok.len() {
         if bajtok.get(hely) != Some(&0xff) {
@@ -73,6 +76,7 @@ fn jpeg_meta(bajtok: &[u8]) -> Option<JpegMeta<'_>> {
         let jelolo = *bajtok.get(hely)?;
         hely = hely.checked_add(1)?;
         if jelolo == 0x00 {
+            talalt_jelolo = true;
             continue;
         }
         talalt_jelolo = true;
@@ -85,12 +89,23 @@ fn jpeg_meta(bajtok: &[u8]) -> Option<JpegMeta<'_>> {
         let hossz = usize::from(be_u16(bajtok, hely)?);
         let hossz_vege = hely.checked_add(2)?;
         if hossz < 2 {
+            if jpeg_sof_jelolo(jelolo) {
+                return None;
+            }
+            if jelolo == 0xda {
+                return jpeg_meta_ervenyes(soif_meret, jfif_felbontas, &meta.exif).then_some(meta);
+            }
             hely = hossz_vege;
             continue;
         }
         let veg = hely.checked_add(hossz)?;
         let adat = bajtok.get(hossz_vege..veg)?;
-        if jelolo == 0xe1 {
+        if jpeg_app_tul_rovid(jelolo, adat) {
+            return None;
+        }
+        if jelolo == 0xe0 && jpeg_jfif_felbontas(adat) {
+            jfif_felbontas = true;
+        } else if jelolo == 0xe1 {
             if adat.starts_with(b"Exif\0\0") {
                 if meta.exif.is_empty() {
                     meta.exif.extend_from_slice(adat);
@@ -99,6 +114,8 @@ fn jpeg_meta(bajtok: &[u8]) -> Option<JpegMeta<'_>> {
                     meta.exif.extend_from_slice(adat.get(6..)?);
                 }
             }
+        } else if jelolo == 0xe2 && adat.starts_with(b"ICC_PROFILE\0") {
+            icc_elso = Some(icc_elso.map_or(adat, |eddigi| eddigi.min(adat)));
         } else if jelolo == 0xed {
             match photoshop_iptc(adat) {
                 Ok(Some(iptc)) => meta.iptc = Some(iptc),
@@ -106,17 +123,18 @@ fn jpeg_meta(bajtok: &[u8]) -> Option<JpegMeta<'_>> {
                 Err(()) => return None,
             }
         }
+        if jelolo == 0xdb && !jpeg_dqt_ervenyes(adat) {
+            return None;
+        }
         if jelolo == 0xda {
-            if !talalt_sof {
-                return None;
-            }
-            return Some(meta);
+            return jpeg_meta_ervenyes(soif_meret, jfif_felbontas, &meta.exif).then_some(meta);
         }
         if jpeg_sof_jelolo(jelolo) {
-            if !jpeg_sof_ervenyes(adat) {
+            if icc_elso.take().is_some_and(|darab| darab.len() < 14) {
                 return None;
             }
-            talalt_sof = true;
+            let meret = jpeg_sof_meret(adat)?;
+            soif_meret = Some(meret);
         }
         hely = veg;
     }
@@ -132,27 +150,78 @@ fn jpeg_jelolo_hossz_nelkuli(jelolo: u8) -> bool {
     jelolo == 0xc8 || matches!(jelolo, 0xd0..=0xd9 | 0xf0..=0xfd)
 }
 
-fn jpeg_sof_ervenyes(adat: &[u8]) -> bool {
-    let Some(&pontossag) = adat.first() else {
-        return false;
+/// A Pillow a JFIF APP0 és az Adobe APP14 adatából az 5. eltolástól két bájtot
+/// feltétel nélkül olvas: ha ezek hiányoznak, a kép meg sem nyílik.
+fn jpeg_app_tul_rovid(jelolo: u8, adat: &[u8]) -> bool {
+    let elotag: &[u8] = match jelolo {
+        0xe0 => b"JFIF",
+        0xee => b"Adobe",
+        _ => return false,
     };
-    let Some(magassag) = be_u16(adat, 1) else {
-        return false;
-    };
-    let Some(szelesseg) = be_u16(adat, 3) else {
-        return false;
-    };
-    let Some(&retegek) = adat.get(5) else {
-        return false;
-    };
+    adat.len() < 7 && adat.starts_with(elotag)
+}
+
+fn jpeg_sof_meret(adat: &[u8]) -> Option<(u16, u16)> {
+    let &pontossag = adat.first()?;
+    let magassag = be_u16(adat, 1)?;
+    let szelesseg = be_u16(adat, 3)?;
+    let &retegek = adat.get(5)?;
     let retegek = usize::from(retegek);
+    (pontossag == 8 && matches!(retegek, 1 | 3 | 4) && (adat.len() - 6).is_multiple_of(3))
+        .then_some((magassag, szelesseg))
+}
+
+fn jpeg_meta_ervenyes(soif_meret: Option<(u16, u16)>, jfif_felbontas: bool, exif: &[u8]) -> bool {
+    let Some((magassag, szelesseg)) = soif_meret else {
+        return false;
+    };
     let pixelszam = u64::from(magassag).checked_mul(u64::from(szelesseg));
-    pontossag == 8
-        && magassag != 0
+    let meret_ervenyes = magassag != 0
         && szelesseg != 0
-        && matches!(retegek, 1 | 3 | 4)
-        && (adat.len() - 6).is_multiple_of(3)
-        && pixelszam.is_some_and(|ertek| ertek <= super::PILLOW_MAX_KEPMERET_PIXELS)
+        && pixelszam.is_some_and(|ertek| ertek <= super::PILLOW_MAX_KEPMERET_PIXELS);
+    let exif_ervenyes = !jfif_felbontas || jpeg_exif_ervenyes(exif);
+    meret_ervenyes && exif_ervenyes
+}
+
+fn jpeg_exif_ervenyes(exif: &[u8]) -> bool {
+    let mut tiff_kezdet = 0usize;
+    while exif
+        .get(tiff_kezdet..)
+        .is_some_and(|maradek| maradek.starts_with(b"Exif\0\0"))
+    {
+        let Some(kovetkezo) = tiff_kezdet.checked_add(6) else {
+            return false;
+        };
+        tiff_kezdet = kovetkezo;
+    }
+    let Some(tiff) = exif.get(tiff_kezdet..) else {
+        return false;
+    };
+    tiff.is_empty() || (tiff.len() >= 8 && tiff_fejlec_elfogadott(tiff))
+}
+
+fn jpeg_jfif_felbontas(adat: &[u8]) -> bool {
+    adat.get(..4) == Some(b"JFIF")
+        && matches!(adat.get(7), Some(1 | 2))
+        && adat.get(8..12).is_some()
+}
+
+fn jpeg_dqt_ervenyes(adat: &[u8]) -> bool {
+    let mut hely = 0usize;
+    while hely < adat.len() {
+        let Some(&jelzo) = adat.get(hely) else {
+            return false;
+        };
+        let tabla_hossz = if jelzo / 16 == 0 { 65 } else { 129 };
+        let Some(vege) = hely.checked_add(tabla_hossz) else {
+            return false;
+        };
+        if adat.get(hely..vege).is_none() {
+            return false;
+        }
+        hely = vege;
+    }
+    true
 }
 
 fn photoshop_iptc(adat: &[u8]) -> Result<Option<&[u8]>, ()> {
@@ -248,6 +317,9 @@ fn iptc_mezok(adat: Option<&[u8]>) -> Result<IptcMezok, ()> {
         if !matches!(csoport, 1..=9 | 240) {
             return Err(());
         }
+        if maradek.len() >= 4 && maradek[3] > 132 {
+            return Err(());
+        }
         if (csoport, rekord) == (8, 10) {
             break;
         }
@@ -255,24 +327,22 @@ fn iptc_mezok(adat: Option<&[u8]>) -> Result<IptcMezok, ()> {
             break;
         }
         let hosszelso = maradek[3];
-        if hosszelso > 132 {
-            return Err(());
-        }
         // A csonka kiterjesztett hosszjelölőnél a PicasaPy megőrzi a korábbi mezőket.
         let (hossz, fejlec_hossz) = if hosszelso == 128 {
             (0usize, 5usize)
         } else if hosszelso > 128 {
             let szamjegyek = usize::from(hosszelso - 128);
             let fejlec_hossz = 5usize.checked_add(szamjegyek).ok_or(())?;
-            match maradek.get(5..fejlec_hossz) {
-                Some(hossz_adat) => {
-                    let hossz = hossz_adat.iter().try_fold(0usize, |ertek, bajt| {
-                        ertek.checked_mul(256)?.checked_add(usize::from(*bajt))
-                    });
-                    (hossz.ok_or(())?, fejlec_hossz)
-                }
-                None => (0usize, maradek.len()),
-            }
+            // A blokk végén félbeszakadt számjegysorból a Pillow a meglévő bájtokból
+            // számol méretet: ha az nem nulla, a mező üres, nem hiányzó.
+            let (hossz_adat, fejlec_hossz) = match maradek.get(5..fejlec_hossz) {
+                Some(teljes) => (teljes, fejlec_hossz),
+                None => (maradek.get(5..).unwrap_or_default(), maradek.len()),
+            };
+            let hossz = hossz_adat.iter().try_fold(0usize, |ertek, bajt| {
+                ertek.checked_mul(256)?.checked_add(usize::from(*bajt))
+            });
+            (hossz.ok_or(())?, fejlec_hossz)
         } else {
             let Some(hosszbajt) = maradek.get(4) else {
                 return Err(());
@@ -354,7 +424,8 @@ fn tiff_ascii(tiff: &[u8], cimke: u16) -> Option<(u16, &[u8])> {
         b"MM" => false,
         _ => return None,
     };
-    if tiff_u16(tiff, 2, little)? != 42 {
+    // Az "II+\0" fejet a Pillow BigTIFF-nek veszi, és a 8 bájtos fejből nem lesz IFD.
+    if !tiff_fejlec_elfogadott(tiff) || tiff.starts_with(b"II+\0") {
         return None;
     }
     let ifd = usize::try_from(tiff_u32(tiff, 4, little)?).ok()?;
@@ -426,6 +497,15 @@ fn tiff_ascii(tiff: &[u8], cimke: u16) -> Option<(u16, &[u8])> {
         }
     }
     talalat
+}
+
+fn tiff_fejlec_elfogadott(tiff: &[u8]) -> bool {
+    tiff.get(..4).is_some_and(|fejlec| {
+        matches!(
+            fejlec,
+            b"II*\0" | b"II\0*" | b"II+\0" | b"MM\0*" | b"MM*\0" | b"MM\0+"
+        )
+    })
 }
 
 fn tiff_tipus_meret(tipus: u16) -> Option<usize> {
