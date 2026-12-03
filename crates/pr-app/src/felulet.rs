@@ -13,8 +13,10 @@ use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::feladat::Sorban;
+use crate::kijeloles::Kijeloles;
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
+use crate::valtozas_alkalmaz;
 use crate::{elrendezes, naplo, AppWindow, MappaElem};
 
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
@@ -162,6 +164,9 @@ struct Kezelo {
     arc_ki: Sender<Foto>,
     arc_szamlalo: Arc<ArcSzamlalo>,
     utolso_allapotsor: Instant,
+    kijeloles: Kijeloles,
+    figyelot_indito_mappak: Option<Vec<Mappa>>,
+    figyelo_ismert_almappak: HashSet<PathBuf>,
 }
 
 impl Kezelo {
@@ -210,6 +215,7 @@ impl Kezelo {
         if !ut_mappak.is_empty() {
             self.felvesz(ut_mappak);
         }
+        self.figyelot_indit();
         self.atmeretezes(app);
         if self.utolso_allapotsor.elapsed() >= Duration::from_millis(500) {
             self.utolso_allapotsor = Instant::now();
@@ -222,27 +228,72 @@ impl Kezelo {
         let mut uj_mappak = Vec::new();
         while let Ok(eredmeny) = self.be.try_recv() {
             match eredmeny {
-                Eredmeny::Belyegkep { id, kep } => {
-                    erintett.extend(self.allapot.borrow_mut().kep_erkezett(id, kep));
+                Eredmeny::Belyegkep { id, foto, kep } => {
+                    erintett.extend(self.allapot.borrow_mut().kep_erkezett(id, &foto, kep));
                 }
-                Eredmeny::Nagy { id, kep } => {
-                    let nezett = self.allapot.borrow().nezett;
-                    if let (true, Some(kep)) = (nezett == Some(id), kep) {
-                        app.set_nezo_kep(kep_slintbe(&kep));
+                Eredmeny::Nagy { id, foto, kep } => {
+                    let allapot = self.allapot.borrow();
+                    if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
+                        if let Some(kep) = kep {
+                            app.set_nezo_kep(kep_slintbe(&kep));
+                        }
                     }
                 }
                 Eredmeny::Indulo(eredmeny) => {
                     let teendok = self.indulo.kezeld(&self.gyoker, eredmeny);
                     if teendok.figyelot_indit {
-                        munkasok::indit_mappafigyelo(
-                            self.gyoker.clone(),
-                            teendok.ismert_almappak,
-                            self.eredmeny_ki.clone(),
-                        );
+                        self.figyelot_indito_mappak = Some(teendok.mappak.clone());
+                        self.figyelo_ismert_almappak = teendok.ismert_almappak;
                     }
                     uj_mappak.extend(teendok.mappak);
                 }
-                Eredmeny::UjMappak(mappak) => uj_mappak.extend(mappak),
+                Eredmeny::Valtozasok { valtozasok, mappak } => {
+                    self.mappa_sor.clear();
+                    if !mappak.is_empty() {
+                        self.indulo.sikeres_mappabetoltes();
+                    }
+                    let alkalmazas = {
+                        let mut allapot = self.allapot.borrow_mut();
+                        valtozas_alkalmaz::alkalmaz(
+                            &mut allapot,
+                            &mut self.kijeloles,
+                            &valtozasok,
+                            &mappak,
+                        )
+                    };
+                    self.oldalsav
+                        .set_vec(valtozas_alkalmaz::oldalsav_adatok(&mappak));
+                    if alkalmazas.racs_frissult {
+                        self.modell.ujraepit();
+                    }
+                    match valtozas_alkalmaz::feluleti_nezo_dontes(
+                        &alkalmazas.nezo,
+                        app.get_nezo_nyitva(),
+                    ) {
+                        valtozas_alkalmaz::NezoTeendo::NemTeendo => {}
+                        valtozas_alkalmaz::NezoTeendo::Ujratoltes => {
+                            if let valtozas_alkalmaz::NezoEredmeny::Ujratoltendo { id, foto } =
+                                &alkalmazas.nezo
+                            {
+                                app.set_nezo_cim(foto.ut.display().to_string().into());
+                                app.set_nezo_kep(Image::default());
+                                munkasok::nagy_kep(*id, foto.clone(), self.eredmeny_ki.clone());
+                            }
+                        }
+                        valtozas_alkalmaz::NezoTeendo::Kiurites => {
+                            app.set_nezo_cim(String::new().into());
+                            app.set_nezo_kep(Image::default());
+                        }
+                    }
+                    for munka in &alkalmazas.munkak {
+                        let foto = &munka.foto;
+                        if !munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok) {
+                            self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
+                            let _ = self.arc_ki.send(foto.clone());
+                        }
+                    }
+                    self.munkak.hatter(alkalmazas.munkak);
+                }
             }
         }
         for sor in erintett {
@@ -250,6 +301,21 @@ impl Kezelo {
         }
         self.mappa_sor
             .extend(uj_mappak.into_iter().map(UtemezettMappa::uj));
+    }
+
+    fn figyelot_indit(&mut self) {
+        if !self.mappa_sor.is_empty() {
+            return;
+        }
+        let Some(mappak) = self.figyelot_indito_mappak.take() else {
+            return;
+        };
+        munkasok::indit_mappafigyelo(
+            self.gyoker.clone(),
+            std::mem::take(&mut self.figyelo_ismert_almappak),
+            mappak,
+            self.eredmeny_ki.clone(),
+        );
     }
 
     /// Más ablakszélességnél új oszlopszám, a felül látott tartalom marad felül.
@@ -378,6 +444,9 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         arc_ki,
         arc_szamlalo,
         utolso_allapotsor: Instant::now(),
+        kijeloles: Kijeloles::uj(),
+        figyelot_indito_mappak: None,
+        figyelo_ismert_almappak: HashSet::new(),
     };
     kezelo.allapotsor(&app);
     munkasok::indit_indulo_beolvasas(beallitas.gyoker.clone(), arcnaplo_ut, eredmeny_ki.clone());

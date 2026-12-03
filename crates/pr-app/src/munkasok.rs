@@ -15,6 +15,7 @@ mod konyvtar;
 pub use crate::tipusok::{Foto, Mappa};
 use pr_faces::arc::Detektor;
 use pr_faces::arcnaplo;
+use pr_scan::{Bejaras, Valtozasok};
 use pr_thumbs::belyegkep::{self, Pixelek};
 
 pub struct Munka {
@@ -25,10 +26,21 @@ pub struct Munka {
 }
 
 pub enum Eredmeny {
-    Belyegkep { id: usize, kep: Option<Pixelek> },
-    Nagy { id: usize, kep: Option<Pixelek> },
+    Belyegkep {
+        id: usize,
+        foto: Foto,
+        kep: Option<Pixelek>,
+    },
+    Nagy {
+        id: usize,
+        foto: Foto,
+        kep: Option<Pixelek>,
+    },
     Indulo(Result<InduloAdat, String>),
-    UjMappak(Vec<Mappa>),
+    Valtozasok {
+        valtozasok: Valtozasok,
+        mappak: Vec<Mappa>,
+    },
 }
 
 pub struct InduloAdat {
@@ -115,7 +127,7 @@ pub fn indit_belyegkep_szalak(
                 )
                 .map_err(|e| naplo(&format!("belyegkep-hiba: {e}")))
                 .ok();
-                if mutat && ki.send(Eredmeny::Belyegkep { id, kep }).is_err() {
+                if mutat && ki.send(Eredmeny::Belyegkep { id, foto, kep }).is_err() {
                     break;
                 }
             }
@@ -131,7 +143,7 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
             .map_err(|e| naplo(&format!("kepnyitasi hiba: {e}")))
             .ok();
         // ha a program közben bezárult, nincs kinek küldeni
-        let _ = ki.send(Eredmeny::Nagy { id, kep });
+        let _ = ki.send(Eredmeny::Nagy { id, foto, kep });
     });
 }
 
@@ -190,28 +202,87 @@ pub fn indit_arckereso(
     ki
 }
 
-/// Másodpercenként megnézi, van-e a gyökér alatt új, képet tartalmazó mappa.
-pub fn indit_mappafigyelo(gyoker: PathBuf, mut ismert: HashSet<PathBuf>, ki: Sender<Eredmeny>) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(1));
-        for al in konyvtar::almappak(&gyoker) {
-            if ismert.contains(&al) {
-                continue;
-            }
-            let mappak = konyvtar::fa_beolvas(&al);
-            if mappak.is_empty() {
-                continue;
-            }
-            naplo(&format!(
-                "uj mappa: {} ({} kep)",
-                al.display(),
-                mappak.iter().map(|m| m.fotok.len()).sum::<usize>()
-            ));
-            ismert.insert(al);
-            if ki.send(Eredmeny::UjMappak(mappak)).is_err() {
-                return;
-            }
+const MAPPAFIGYELO_UTEM: Duration = Duration::from_secs(1);
+
+/// A nem olvasható részfákat az előző képtár-részlettel egészíti ki.
+fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
+    let mut mappak = bejaras.mappak;
+    for regi in elozo {
+        let ismeretlen_reszfa = bejaras
+            .olvashatatlan_mappak
+            .iter()
+            .any(|ismeretlen| regi.ut == *ismeretlen || regi.ut.starts_with(ismeretlen));
+        if ismeretlen_reszfa && !mappak.iter().any(|uj| uj.ut == regi.ut) {
+            mappak.push(regi.clone());
         }
+    }
+    mappak.sort_by(|a, b| a.ut.cmp(&b.ut));
+    mappak
+}
+
+/// Egy watcher-pollt futtat; üres változásnál nem küld eredményt.
+fn mappafigyelo_lepes(
+    gyoker: &std::path::Path,
+    elozo: &mut Vec<Mappa>,
+    ismert: &mut HashSet<PathBuf>,
+    ki: &Sender<Eredmeny>,
+) -> Option<bool> {
+    let mappak = mappak_egyesitese(elozo, pr_scan::fa_beolvas_hibaval(gyoker));
+    let valtozasok = pr_scan::kulonbseg(elozo, &mappak);
+    if valtozasok.ures() {
+        return Some(false);
+    }
+    for al in konyvtar::almappak(gyoker) {
+        if ismert.insert(al.clone()) {
+            let kep_db = mappak
+                .iter()
+                .filter(|mappa| mappa.ut.starts_with(&al))
+                .map(|mappa| mappa.fotok.len())
+                .sum::<usize>();
+            naplo(&format!("uj mappa: {} ({kep_db} kep)", al.display()));
+        }
+    }
+    naplo(&format!(
+        "mappavaltozas: +{} mappa, -{} mappa, +{} kep, -{} kep, {} modosult",
+        valtozasok.uj_mappak.len(),
+        valtozasok.megszunt_mappak.len(),
+        valtozasok.uj_kepek.len(),
+        valtozasok.megszunt_kepek.len(),
+        valtozasok.modosult_kepek.len()
+    ));
+    let kovetkezo = mappak.clone();
+    ki.send(Eredmeny::Valtozasok { valtozasok, mappak }).ok()?;
+    *elozo = kovetkezo;
+    Some(true)
+}
+
+fn mappafigyelo_futas(
+    prioritas: impl FnOnce(),
+    mut varakozas: impl FnMut(Duration),
+    mut lepes: impl FnMut() -> Option<bool>,
+) {
+    prioritas();
+    loop {
+        varakozas(MAPPAFIGYELO_UTEM);
+        if lepes().is_none() {
+            return;
+        }
+    }
+}
+
+/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal.
+pub fn indit_mappafigyelo(
+    gyoker: PathBuf,
+    mut ismert: HashSet<PathBuf>,
+    mut elozo: Vec<Mappa>,
+    ki: Sender<Eredmeny>,
+) {
+    std::thread::spawn(move || {
+        mappafigyelo_futas(
+            || prioritas::sajat_szal(prioritas::HATTER),
+            std::thread::sleep,
+            || mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki),
+        );
     });
 }
 
@@ -461,6 +532,7 @@ mod tesztek {
             naploja.clone(),
             Arc::clone(&szamlalo),
         );
+        let vart_foto = foto.clone();
         kuldo.send(foto).map_err(|hiba| hiba.to_string())?;
         drop(kuldo);
 
@@ -470,8 +542,9 @@ mod tesztek {
         match belyeg {
             Eredmeny::Belyegkep {
                 id: 41,
+                foto: kapott,
                 kep: Some(kep),
-            } if (kep.szel, kep.mag) == (144, 108) => {}
+            } if kapott == vart_foto && (kep.szel, kep.mag) == (144, 108) => {}
             Eredmeny::Belyegkep { kep: None, .. } => {
                 return Err("a belyegkep-munkas nem keszitett kepet".to_string())
             }
@@ -498,3 +571,7 @@ mod tesztek {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "munkasok_valtozas_tesztek.rs"]
+mod valtozas_tesztek;

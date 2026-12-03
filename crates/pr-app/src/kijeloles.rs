@@ -1,5 +1,8 @@
 //! A képrács felülettől független kijelölési állapota és műveletei.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 /// A rácsban összefüggő képcsoport zárt, abszolút indexű tartománya.
 /// Az üres csoportot az `elso > utolso` jelöli.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -224,6 +227,28 @@ impl Kijeloles {
     pub fn mappa_valtas(&mut self) {
         self.kijelolt.clear();
         self.kurzor = None;
+    }
+
+    /// A lista cseréje után a kijelölést és a kurzort fotóazonosító szerint állítja vissza.
+    /// A PicasaPy külön `selectionAnchor` mezője a régi sorszámot tartja meg.
+    pub(crate) fn valtozas_utan(&mut self, regi: &[PathBuf], uj: &[PathBuf]) {
+        let uj_sorok: HashMap<PathBuf, usize> = uj
+            .iter()
+            .enumerate()
+            .map(|(sor, azonosito)| (azonosito.clone(), sor))
+            .collect();
+        self.kijelolt = self
+            .kijelolt
+            .iter()
+            .filter_map(|&sor| {
+                regi.get(sor)
+                    .and_then(|azonosito| uj_sorok.get(azonosito).copied())
+            })
+            .collect();
+        self.kurzor = self
+            .kurzor
+            .and_then(|sor| regi.get(sor))
+            .and_then(|azonosito| uj_sorok.get(azonosito).copied());
     }
 
     /// Elmenti a keret indulásakor érvényes kijelölést.

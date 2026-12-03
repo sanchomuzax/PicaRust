@@ -19,6 +19,11 @@ mod munkasok;
 mod prioritas;
 mod racsmodell;
 mod tipusok;
+mod valtozas_alkalmaz;
+
+#[cfg(test)]
+#[path = "valtozas_alkalmaz_tesztek.rs"]
+mod valtozas_alkalmaz_tesztek;
 
 use std::path::Path;
 use std::process::ExitCode;
