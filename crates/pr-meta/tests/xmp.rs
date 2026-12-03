@@ -378,7 +378,7 @@ fn kimondott_elteres_mas_kepformatumbol_csak_a_picasapy_olvas_xmp_t() {
     }
 }
 
-/// Determinisztikus álvéletlen sorozat (xorshift), hogy a sérített bemenetek újrafuttathatók legyenek.
+/// Determinisztikus álvéletlen sorozat (xorshift), hogy a sérült bemenetek újrafuttathatók legyenek.
 struct Sorozat(u64);
 
 impl Sorozat {
