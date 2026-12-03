@@ -59,6 +59,37 @@ fn csak_a_kepet_tartalmazo_mappak_jonnek() -> Result<(), String> {
 }
 
 #[test]
+fn almappak_kihagyja_a_rejtett_es_gyari_nevu_almappakat() -> Result<(), String> {
+    let gy = TesztMappa::uj("almappak_szuro")?;
+    for nev in ["lathato", ".rejtett", "Originals", "temp"] {
+        std::fs::create_dir_all(gy.join(nev)).map_err(|e| e.to_string())?;
+    }
+
+    assert_eq!(almappak(&gy), [gy.join("lathato")]);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn almappak_koveti_a_mappalinket_es_kihagyja_a_torott_szurelt_es_koros_linket() -> Result<(), String>
+{
+    use std::os::unix::fs::symlink;
+
+    let gy = TesztMappa::uj("almappak_link")?;
+    let celo = gy.join("cel");
+    let figyelt = gy.join("figyelt");
+    std::fs::create_dir_all(&celo).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&figyelt).map_err(|e| e.to_string())?;
+    symlink(&celo, figyelt.join("linkelt")).map_err(|e| e.to_string())?;
+    symlink(&figyelt, figyelt.join("koros")).map_err(|e| e.to_string())?;
+    symlink("/usr", figyelt.join("szurt_utvonal")).map_err(|e| e.to_string())?;
+    symlink(figyelt.join("nem_letezik"), figyelt.join("torott")).map_err(|e| e.to_string())?;
+
+    assert_eq!(almappak(&figyelt), [figyelt.join("linkelt")]);
+    Ok(())
+}
+
+#[test]
 fn ures_es_nem_letezo_keptar_ures() -> Result<(), String> {
     let gy = TesztMappa::uj("ures")?;
     assert!(fa_beolvas(&gy).is_empty());
