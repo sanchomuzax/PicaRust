@@ -61,6 +61,26 @@ jobs:
           Compress-Archive -Path target/release/picarust.exe, LICENSE, README.md -DestinationPath $nev
           "CSOMAG=$nev" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # Telepítő (#274): a PicasaPy mintájára a Programok mappába telepít, mert sok gép (céges
+      # szabály) a Letöltésekből indított exe-t tiltja. PowerShell, nem bash: a Git-bash
+      # útvonalátírása a /D kapcsolót elrontja (a PicasaPy-nál mérve).
+      - name: Inno Setup telepítő
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          $verzio = $env:TAG.TrimStart('v')
+          & $iscc "/DMyAppVersion=$verzio" "packaging\windows\picarust.iss"
+          if ($LASTEXITCODE -ne 0) { Write-Error "az Inno Setup nem tudta legyártani a telepítőt"; exit 1 }
+          $setup = "packaging/dist/PicaRust-Setup-$verzio.exe"
+          # füstpróba: csendes telepítés a felhasználói profilba, és a program ott van
+          $cel = Join-Path $env:RUNNER_TEMP 'PicaRust-telepitve'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER', "/DIR=$cel" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Write-Error "a telepítő hibával lépett ki: $($p.ExitCode)"; exit 1 }
+          if (-not (Test-Path (Join-Path $cel 'picarust.exe'))) { Write-Error "a telepítés után nincs picarust.exe"; exit 1 }
+          "SETUP=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Feltöltés a kiadás mellé
         shell: bash
         env:
@@ -71,4 +91,4 @@ jobs:
             gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null && break
             sleep 20
           done
-          gh release upload "$TAG" "$CSOMAG" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" "$SETUP" "$CSOMAG" --clobber --repo "$GITHUB_REPOSITORY"
