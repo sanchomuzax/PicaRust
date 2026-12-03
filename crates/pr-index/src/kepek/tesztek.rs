@@ -39,8 +39,11 @@ fn uj_fajlnev(kiterjesztes: &str) -> Result<TorlendoFajl, String> {
         .nth(2)
         .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?
         .to_path_buf();
+    let mappa = munkafa.join(".tmp");
+    // Friss checkoutban a mappa még nem létezik.
+    fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
     let azonosito = KOVETKEZO.fetch_add(1, Ordering::Relaxed);
-    Ok(TorlendoFajl(munkafa.join(".tmp").join(format!(
+    Ok(TorlendoFajl(mappa.join(format!(
         "pr-index-225-nagy-{}-{azonosito}.{kiterjesztes}",
         std::process::id()
     ))))
@@ -117,8 +120,10 @@ fn otven_megabajtos_jpegbol_csak_a_fejlecig_olvas() -> Result<(), String> {
         .nth(2)
         .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?
         .to_path_buf();
+    let mappa = munkafa.join(".tmp");
+    fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
     let azonosito = KOVETKEZO.fetch_add(1, Ordering::Relaxed);
-    let fajl = TorlendoFajl(munkafa.join(".tmp").join(format!(
+    let fajl = TorlendoFajl(mappa.join(format!(
         "pr-index-225-sparse-{}-{azonosito}.jpg",
         std::process::id()
     )));

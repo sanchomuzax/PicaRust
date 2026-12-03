@@ -238,7 +238,11 @@ fn oracle_kep_sor(root: &Path, kep: &KepBongeszesiSor) -> Result<String, String>
         .ut
         .strip_prefix(root)
         .map_err(|hiba| hiba.to_string())?
-        .to_string_lossy();
+        .components()
+        .map(|resz| resz.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        // A PicasaPy mércéje perjellel írja az utat; Windowson is így kell összevetni.
+        .join("/");
     let opt_szam = |ertek: Option<String>| ertek.unwrap_or_else(|| "NULL".to_string());
     let lat = kep
         .exif_lat
