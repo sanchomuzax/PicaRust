@@ -120,6 +120,9 @@ fn jpeg_meret(bajtok: &[u8]) -> Option<(u32, u32)> {
         if jelolo == 0xde {
             return None;
         }
+        if jpeg_hossz_nelkuli_jelolo(jelolo) {
+            continue;
+        }
         let hossz = usize::from(be_u16(bajtok, hely)?);
         if hossz < 2 {
             hely = hely.checked_add(2)?;
@@ -198,6 +201,10 @@ fn jpeg_kovetkezo_jelolo(bajtok: &[u8], hely: &mut usize) -> Option<u8> {
 
 fn jpeg_sof_jelolo(jelolo: u8) -> bool {
     (0xc0..=0xcf).contains(&jelolo) && !matches!(jelolo, 0xc4 | 0xc8 | 0xcc)
+}
+
+fn jpeg_hossz_nelkuli_jelolo(jelolo: u8) -> bool {
+    jelolo == 0xc8 || (0xf0..=0xfd).contains(&jelolo)
 }
 
 fn png_meret(bajtok: &[u8]) -> Option<(u32, u32)> {
@@ -307,7 +314,9 @@ fn jpeg_exif(bajtok: &[u8]) -> Option<Vec<u8>> {
         if jelolo == 0x00 || jelolo == 0xd8 || jelolo == 0x01 || (0xd0..=0xd7).contains(&jelolo) {
             continue;
         }
-
+        if jpeg_hossz_nelkuli_jelolo(jelolo) {
+            continue;
+        }
         let hossz = usize::from(be_u16(bajtok, hely)?);
         if hossz < 2 {
             return None;

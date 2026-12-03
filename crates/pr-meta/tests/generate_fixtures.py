@@ -424,6 +424,19 @@ def _additional_cases() -> tuple[tuple[str, str], ...]:
         ("jpeg_dht_missing_counts", _jpeg(before_sof=_jpeg_segment(0xC4, b"\x00"))),
         ("jpeg_marker_de", _jpeg(before_sof=_jpeg_segment(0xDE, b""))),
     ])
+    rejtett_tartalom = (
+        _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff)
+        + _jpeg_segment(0xC0, _sof())
+    )
+    scan = _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"
+    for marker, nev in ((0xC8, "jpeg_c8_hidden_exif_sof"), (0xF0, "jpeg_f0_hidden_exif_sof")):
+        cases.append((nev, b"\xff\xd8\xff" + bytes([marker]) + rejtett_tartalom + scan))
+    cases.append(
+        (
+            "jpeg_fe_comment_hides_exif_sof",
+            b"\xff\xd8" + _jpeg_segment(0xFE, rejtett_tartalom) + scan,
+        )
+    )
     for name, precision, components in [
         ("jpeg_sof_precision_7", 7, 1),
         ("jpeg_sof_precision_12", 12, 1),
