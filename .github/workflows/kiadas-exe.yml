@@ -1,0 +1,67 @@
+# A kiadás mellé felkerül a letölthető Windows-program (#271).
+# Minden közzétett kiadásnál lefordítja a `picarust.exe`-t a kiadás tagjéről, tömöríti, és
+# feltölti a kiadás mellékleteként. Régebbi kiadáshoz kézzel is indítható a tag nevével.
+name: Kiadási exe
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A kiadás tagje (például v0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  # Ugyanaz a verzió, mint a rust-toolchain.toml-ban.
+  RUSTUP_TOOLCHAIN: "1.100.0"
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  exe:
+    name: exe (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Rust eszközlánc
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+
+      - name: Cargo-gyorsítótár
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-windows-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-windows-
+
+      - name: Fordítás
+        shell: bash
+        run: cargo build --release -p pr-app --locked
+
+      - name: Tömörítés
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nev = "picarust-$env:TAG-windows-x64.zip"
+          Compress-Archive -Path target/release/picarust.exe, LICENSE, README.md -DestinationPath $nev
+          "CSOMAG=$nev" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Feltöltés a kiadás mellé
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$CSOMAG" --clobber --repo "$GITHUB_REPOSITORY"
