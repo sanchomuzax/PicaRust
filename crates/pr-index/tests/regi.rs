@@ -519,6 +519,8 @@ fn parositatlan_helyettesitot_utvonalat_veszteseg_nelkul_tarol() -> Result<(), S
         0xd800,
         b'.' as u16,
         b'j' as u16,
+        b'p' as u16,
+        b'g' as u16,
     ]));
     let bemenet = [Mappa {
         ut: album.clone(),
@@ -558,7 +560,7 @@ fn paratlan_hosszu_tarolt_utvonal_schema_hibat_ad() -> Result<(), String> {
         .collect::<Vec<_>>();
     kapcsolat
         .execute(
-            "INSERT INTO kepek (ut, mappa, nev_keres, meret, mtime_ns) VALUES (?1, ?2, 'rossz', '1', '2')",
+            "INSERT INTO kepek (ut, mappa, nev_keres, kind, meret, mtime_ns) VALUES (?1, ?2, 'rossz', 'photo', '1', '2')",
             rusqlite::params![vec![0x61_u8], mappa_bajtok],
         )
         .map_err(|hiba| hiba.to_string())?;
