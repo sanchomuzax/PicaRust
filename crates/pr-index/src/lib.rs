@@ -6,7 +6,6 @@
 //! átadnia, amelyet a bejárás adott.
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::fmt;
 use std::io::Read;
@@ -14,10 +13,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use pr_scan::Mappa;
-use rusqlite::{params, Connection, Transaction, TransactionBehavior};
+use rusqlite::{params, Connection, TransactionBehavior};
 
 mod casefold;
 mod felretetes;
+mod kepek;
 pub mod kepsorrend;
 mod keresesi_szoveg;
 pub mod kor_szuro;
@@ -42,6 +42,49 @@ pub struct KepSor {
     pub mappa: PathBuf,
     pub meret: u64,
     pub mtime_ns: u128,
+}
+
+/// A böngészéshez szükséges, indexelt képadatok sora.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KepBongeszesiSor {
+    /// A kép fájlútvonala.
+    pub ut: PathBuf,
+    /// A kép mappájának útvonala.
+    pub mappa: PathBuf,
+    /// A média fajtája: `photo`, `raw` vagy `video`.
+    pub kind: String,
+    /// A fájl mérete bájtban.
+    pub meret: u64,
+    /// A fájl módosítási ideje Unix-nanoszekundumban.
+    pub mtime_ns: u128,
+    /// A csillagjelölés állapota.
+    pub csillag: bool,
+    /// A rejtettség állapota.
+    pub rejtett: bool,
+    /// A `.picasa.ini` felirata.
+    pub felirat_ini: Option<String>,
+    /// A `.picasa.ini` kulcsszavai.
+    pub kulcsszavak_ini: Option<String>,
+    /// A forgatás negyedfordulatainak száma.
+    pub rotate_steps: u32,
+    /// A tükrözési jelzők bitmaszkja.
+    pub flip_flags: u8,
+    /// A `.picasa.ini` effektlánca.
+    pub filters: Option<String>,
+    /// A képkészítés EXIF-időpontja.
+    pub taken_at: Option<String>,
+    /// Az EXIF-tájolás.
+    pub orientation: u8,
+    /// A fájlban tárolt szélesség pixelben.
+    pub width: Option<u32>,
+    /// A fájlban tárolt magasság pixelben.
+    pub height: Option<u32>,
+    /// A `.picasa.ini` geocímkéje.
+    pub geotag_ini: Option<String>,
+    /// Az EXIF szélességi foka.
+    pub exif_lat: Option<f64>,
+    /// Az EXIF hosszúsági foka.
+    pub exif_lon: Option<f64>,
 }
 
 /// A legutóbbi teljes frissítés eredménye.
@@ -85,14 +128,6 @@ pub struct Index {
     fajl: PathBuf,
     application_id: i64,
     figyelmeztetesek: Vec<String>,
-}
-
-#[derive(Clone)]
-struct KepAdat {
-    mappa: PathBuf,
-    nev_keres: String,
-    meret: u64,
-    mtime_ns: u128,
 }
 
 impl Index {
@@ -153,82 +188,88 @@ impl Index {
         index_letrehozasa(kapcsolat, &fajl, figyelmeztetesek)
     }
 
-    /// A megnyitás vagy újraépítés közben kihagyott takarítási hibákat adja vissza.
+    /// A megnyitás, újraépítés vagy legutóbbi frissítés közben kihagyott hibákat adja vissza.
     pub fn figyelmeztetesek(&self) -> &[String] {
         &self.figyelmeztetesek
     }
 
-    /// A kapott bejárást egy tranzakcióban az index teljes tartalmává teszi. Azonos képútvonal
-    /// többszöri előfordulásakor az utolsó érvényes bejegyzés marad az indexben.
+    /// A fájlok és a `.picasa.ini` olvasása az írási tranzakción kívül történik. A tranzakció előtt
+    /// ellenőrzi a korábbi indexpillanatot, a tranzakcióban pedig a képfájlok méretét és idejét;
+    /// változáskor hibával tér vissza. JPEG-nél legfeljebb 16 MiB-nyi, SOS előtti metaadatot tart
+    /// meg; ha a szegmensek átlépik a határt, a kép metaadata üres lesz. A nyers kép és a videó
+    /// tartalmát nem olvassa. Azonos képútvonal többszöri előfordulásakor az utolsó érvényes
+    /// bejegyzés marad az indexben.
     pub fn frissit(&mut self, mappak: &[Mappa]) -> Result<Osszesites, Hiba> {
-        let mut cel_mappak = BTreeMap::<Vec<u8>, String>::new();
-        let mut cel_kepek = BTreeMap::<Vec<u8>, KepAdat>::new();
-        for mappa in mappak {
-            cel_mappak.insert(ut_bajtok(&mappa.ut), mappa.nev.clone());
-            for foto in &mappa.fotok {
-                cel_kepek.insert(
-                    ut_bajtok(&foto.ut),
-                    KepAdat {
-                        mappa: mappa.ut.clone(),
-                        nev_keres: foto
-                            .ut
-                            .file_name()
-                            .unwrap_or(foto.ut.as_os_str())
-                            .to_string_lossy()
-                            .into_owned(),
-                        meret: foto.meret,
-                        mtime_ns: foto.mtime_ns,
-                    },
-                );
+        for _ in 0..3 {
+            let regi_kepek = kepek::regi_kepek(&self.kapcsolat)?;
+            let kepek::CelAdatok {
+                cel_mappak,
+                cel_kepek,
+                figyelmeztetesek,
+            } = kepek::cel_adatok(mappak, &regi_kepek)?;
+            let tx = self
+                .kapcsolat
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(lekerdezesi_hiba)?;
+            if kepek::regi_kepek(&tx)? != regi_kepek {
+                drop(tx);
+                continue;
             }
-        }
+            if !kepek::fajlok_valtozatlanok(&cel_kepek) {
+                drop(tx);
+                return Err(Hiba::Lekerdezes(
+                    "Egy kép mérete vagy módosítási ideje megváltozott a bejárás óta".to_string(),
+                ));
+            }
 
-        let tx = self
-            .kapcsolat
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(lekerdezesi_hiba)?;
-        let regi_kepek = regi_kepek(&tx)?;
-        let mut uj = 0_u64;
-        let mut modosult = 0_u64;
-        for (kulcs, adat) in &cel_kepek {
-            match regi_kepek.get(kulcs) {
-                None => uj += 1,
-                Some(regi)
-                    if regi.mappa != ut_bajtok(&adat.mappa)
-                        || regi.meret != adat.meret.to_string()
-                        || regi.mtime_ns != adat.mtime_ns.to_string() =>
-                {
-                    modosult += 1;
+            let mut uj = 0_u64;
+            let mut modosult = 0_u64;
+            for (kulcs, adat) in &cel_kepek {
+                match regi_kepek.get(kulcs) {
+                    None => uj += 1,
+                    Some(regi)
+                        if regi.mappa != ut_bajtok(&adat.mappa)
+                            || regi.meret != adat.meret
+                            || regi.mtime_ns != adat.mtime_ns =>
+                    {
+                        modosult += 1;
+                    }
+                    Some(_) => {}
                 }
-                Some(_) => {}
             }
+            let torolt = regi_kepek
+                .keys()
+                .filter(|kulcs| !cel_kepek.contains_key(*kulcs))
+                .count() as u64;
+
+            tx.execute("DELETE FROM kepek_keresesi_fts", [])
+                .map_err(lekerdezesi_hiba)?;
+            tx.execute("DELETE FROM mappak", [])
+                .map_err(lekerdezesi_hiba)?;
+            kepek::mappak_beszur(&tx, &cel_mappak)?;
+            kepek::kepek_beszur(&tx, &cel_kepek)?;
+            tx.execute(
+                "INSERT INTO kepek_keresesi_fts (rowid, nev) \
+                 SELECT id, nev_keres FROM kepek",
+                [],
+            )
+            .map_err(lekerdezesi_hiba)?;
+            tx.commit().map_err(lekerdezesi_hiba)?;
+
+            self.figyelmeztetesek
+                .retain(|figyelmeztetes| !figyelmeztetes.starts_with(kepek::FIGYELMEZTETES_ELOTAG));
+            self.figyelmeztetesek.extend(figyelmeztetesek);
+            return Ok(Osszesites {
+                mappak: cel_mappak.len() as u64,
+                kepek: cel_kepek.len() as u64,
+                uj,
+                modosult,
+                torolt,
+            });
         }
-        let torolt = regi_kepek
-            .keys()
-            .filter(|kulcs| !cel_kepek.contains_key(*kulcs))
-            .count() as u64;
-
-        tx.execute("DELETE FROM kepek_keresesi_fts", [])
-            .map_err(lekerdezesi_hiba)?;
-        tx.execute("DELETE FROM mappak", [])
-            .map_err(lekerdezesi_hiba)?;
-        mappak_beszur(&tx, &cel_mappak)?;
-        kepek_beszur(&tx, &cel_kepek)?;
-        tx.execute(
-            "INSERT INTO kepek_keresesi_fts (rowid, nev) \
-             SELECT id, nev_keres FROM kepek",
-            [],
-        )
-        .map_err(lekerdezesi_hiba)?;
-        tx.commit().map_err(lekerdezesi_hiba)?;
-
-        Ok(Osszesites {
-            mappak: cel_mappak.len() as u64,
-            kepek: cel_kepek.len() as u64,
-            uj,
-            modosult,
-            torolt,
-        })
+        Err(Hiba::Lekerdezes(
+            "Az index tartalma ismételten megváltozott a frissítés alatt".to_string(),
+        ))
     }
 
     /// Az indexelt mappákat útvonal szerint rendezve adja vissza.
@@ -274,6 +315,11 @@ impl Index {
         )?;
         kepek.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
         Ok(kepek)
+    }
+
+    /// Egy mappa képeit az új böngészési adatokkal, útvonal szerint rendezi.
+    pub fn kepek_bongeszeshez(&self, mappa: &Path) -> Result<Vec<KepBongeszesiSor>, Hiba> {
+        kepek::mappaban(&self.kapcsolat, mappa)
     }
 
     /// Szavanként keres a fájlnévben és a mappa nevében, előtaggal és kizárással.
@@ -440,74 +486,6 @@ fn ujabb_schema_hiba(verzio: i64) -> Hiba {
     ))
 }
 
-fn regi_kepek(tx: &Transaction<'_>) -> Result<HashMap<Vec<u8>, RegiKep>, Hiba> {
-    let mut statement = tx
-        .prepare("SELECT ut, mappa, meret, mtime_ns FROM kepek")
-        .map_err(lekerdezesi_hiba)?;
-    let sorok = statement
-        .query_map([], |sor| {
-            Ok((
-                sor.get::<_, Vec<u8>>(0)?,
-                sor.get::<_, Vec<u8>>(1)?,
-                sor.get::<_, String>(2)?,
-                sor.get::<_, String>(3)?,
-            ))
-        })
-        .map_err(lekerdezesi_hiba)?;
-    let mut kepek = HashMap::new();
-    for sor in sorok {
-        let (ut, mappa, meret, mtime_ns) = sor.map_err(lekerdezesi_hiba)?;
-        kepek.insert(
-            ut,
-            RegiKep {
-                mappa,
-                meret,
-                mtime_ns,
-            },
-        );
-    }
-    Ok(kepek)
-}
-
-struct RegiKep {
-    mappa: Vec<u8>,
-    meret: String,
-    mtime_ns: String,
-}
-
-fn mappak_beszur(tx: &Transaction<'_>, mappak: &BTreeMap<Vec<u8>, String>) -> Result<(), Hiba> {
-    let mut statement = tx
-        .prepare("INSERT INTO mappak (ut, nev) VALUES (?1, ?2)")
-        .map_err(lekerdezesi_hiba)?;
-    for (ut, nev) in mappak {
-        statement
-            .execute(params![ut, nev])
-            .map_err(lekerdezesi_hiba)?;
-    }
-    Ok(())
-}
-
-fn kepek_beszur(tx: &Transaction<'_>, kepek: &BTreeMap<Vec<u8>, KepAdat>) -> Result<(), Hiba> {
-    let mut statement = tx
-        .prepare(
-            "INSERT INTO kepek (ut, mappa, nev_keres, meret, mtime_ns) \
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-        )
-        .map_err(lekerdezesi_hiba)?;
-    for (ut, adat) in kepek {
-        statement
-            .execute(params![
-                ut,
-                ut_bajtok(&adat.mappa),
-                adat.nev_keres,
-                adat.meret.to_string(),
-                adat.mtime_ns.to_string()
-            ])
-            .map_err(lekerdezesi_hiba)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn kep_lista<P: rusqlite::Params>(
     kapcsolat: &Connection,
     lekerdezes: &str,
@@ -519,20 +497,16 @@ pub(crate) fn kep_lista<P: rusqlite::Params>(
             Ok((
                 sor.get::<_, Vec<u8>>(0)?,
                 sor.get::<_, Vec<u8>>(1)?,
-                sor.get::<_, String>(2)?,
-                sor.get::<_, String>(3)?,
+                sor.get::<_, i64>(2)?,
+                sor.get::<_, i64>(3)?,
             ))
         })
         .map_err(lekerdezesi_hiba)?;
     let mut kepek = Vec::new();
     for sor in sorok {
         let (ut, mappa, meret, mtime_ns) = sor.map_err(lekerdezesi_hiba)?;
-        let meret = meret
-            .parse::<u64>()
-            .map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
-        let mtime_ns = mtime_ns
-            .parse::<u128>()
-            .map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
+        let meret = u64::try_from(meret).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
+        let mtime_ns = u128::try_from(mtime_ns).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
         kepek.push(KepSor {
             ut: ut_betoltes(&ut)?,
             mappa: ut_betoltes(&mappa)?,

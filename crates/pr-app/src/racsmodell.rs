@@ -3,7 +3,8 @@
 
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ use crate::feladat::Sorban;
 use crate::munkasok::Munka;
 use crate::tipusok::{Foto, Mappa};
 use crate::{Cella, Sor};
+use pr_scan::Valtozasok;
 use pr_thumbs::belyegkep::Pixelek;
 
 /// Ennyi bélyegkép marad a memóriában; a többi a lemezes gyorstárból jön újra.
@@ -102,6 +104,109 @@ impl Allapot {
         (!folytatas, (elso..).zip(mappa.fotok).collect())
     }
 
+    /// Teljes bejárás után a rácsot útvonal szerint egyezteti és újraszámolja.
+    pub(crate) fn alkalmaz_valtozasok(
+        &mut self,
+        mappak: &[Mappa],
+        valtozasok: &Valtozasok,
+    ) -> Vec<Munka> {
+        let regi_fotok = std::mem::take(&mut self.fotok);
+        let regi_kepek = std::mem::take(&mut self.kepek);
+        let regi_sorrend = std::mem::take(&mut self.kep_sorrend);
+        let regi_kert = std::mem::take(&mut self.kert);
+        let regi_nezett = self.nezett;
+        let mut uj_fotok = Vec::new();
+        let mut uj_mappak = Vec::with_capacity(mappak.len());
+        for mappa in mappak {
+            let elso = uj_fotok.len();
+            let db = mappa.fotok.len();
+            uj_mappak.push(MappaAdat {
+                ut: mappa.ut.clone(),
+                nev: mappa.nev.clone(),
+                tartomany: Tartomany { elso, db },
+                teljes_db: db,
+            });
+            uj_fotok.extend(mappa.fotok.iter().cloned());
+        }
+
+        let uj_sorok: HashMap<PathBuf, usize> = uj_fotok
+            .iter()
+            .enumerate()
+            .map(|(sor, foto)| (foto.ut.clone(), sor))
+            .collect();
+        let modosult: HashSet<PathBuf> = valtozasok.modosult_kepek.iter().cloned().collect();
+        let mut uj_kepek = HashMap::new();
+        for (regi_id, kep) in regi_kepek {
+            let Some(regi_foto) = regi_fotok.get(regi_id) else {
+                continue;
+            };
+            if modosult.contains(&regi_foto.ut) {
+                continue;
+            }
+            let Some(&uj_id) = uj_sorok.get(&regi_foto.ut) else {
+                continue;
+            };
+            if uj_fotok.get(uj_id) == Some(regi_foto) {
+                uj_kepek.insert(uj_id, kep);
+            }
+        }
+
+        let mut uj_kep_sorrend = VecDeque::new();
+        for regi_id in regi_sorrend {
+            let Some(regi_foto) = regi_fotok.get(regi_id) else {
+                continue;
+            };
+            let Some(&uj_id) = uj_sorok.get(&regi_foto.ut) else {
+                continue;
+            };
+            if uj_kepek.contains_key(&uj_id) && uj_fotok.get(uj_id) == Some(regi_foto) {
+                uj_kep_sorrend.push_back(uj_id);
+            }
+        }
+
+        let mut uj_kert = HashSet::new();
+        for regi_id in regi_kert {
+            let Some(regi_foto) = regi_fotok.get(regi_id) else {
+                continue;
+            };
+            if modosult.contains(&regi_foto.ut) {
+                continue;
+            }
+            let Some(&uj_id) = uj_sorok.get(&regi_foto.ut) else {
+                continue;
+            };
+            if uj_fotok.get(uj_id) == Some(regi_foto) {
+                uj_kert.insert(uj_id);
+            }
+        }
+
+        // A PicasaPy nézője modellcsere után a korábbi számszerű soron marad.
+        // Ha az index kikerült az új listából, a megjelenítő üres képet kap.
+        self.nezett = regi_nezett.filter(|&index| index < uj_fotok.len());
+        self.fotok = uj_fotok;
+        self.mappak = uj_mappak;
+        self.kepek = uj_kepek;
+        self.kep_sorrend = uj_kep_sorrend;
+        self.kert = uj_kert;
+        self.sorok = elrendezes::sorok(&self.tartomanyok(), self.oszlop);
+
+        let mut felujitendo = BTreeSet::new();
+        felujitendo.extend(valtozasok.uj_kepek.iter().cloned());
+        felujitendo.extend(valtozasok.modosult_kepek.iter().cloned());
+        felujitendo
+            .into_iter()
+            .filter_map(|ut| {
+                let id = *uj_sorok.get(&ut)?;
+                let foto = self.fotok.get(id)?.clone();
+                let mutat = modosult.contains(&ut);
+                if mutat {
+                    self.kert.insert(id);
+                }
+                Some(Munka { id, foto, mutat })
+            })
+            .collect()
+    }
+
     /// Új oszlopszám; visszaadja, melyik sor legyen felül.
     pub fn atrendez(&mut self, oszlop: usize, felso: usize) -> usize {
         let uj = elrendezes::sorok(&self.tartomanyok(), oszlop);
@@ -112,7 +217,17 @@ impl Allapot {
     }
 
     /// A megérkezett bélyegkép eltárolása; visszaadja az érintett sort.
-    pub fn kep_erkezett(&mut self, id: usize, kep: Option<Pixelek>) -> Option<usize> {
+    pub fn kep_erkezett(
+        &mut self,
+        regi_id: usize,
+        foto: &Foto,
+        kep: Option<Pixelek>,
+    ) -> Option<usize> {
+        let id = if self.fotok.get(regi_id) == Some(foto) {
+            regi_id
+        } else {
+            self.fotok.iter().position(|aktualis| aktualis == foto)?
+        };
         self.kert.remove(&id);
         let kep = kep.map(|p| kep_slintbe(&p)).unwrap_or_else(hibas_kep);
         if self.kepek.insert(id, kep).is_none() {
@@ -227,6 +342,7 @@ impl Model for RacsModell {
 mod tesztek {
     use super::*;
     use crate::feladat::Sorban;
+    use std::path::PathBuf;
 
     #[test]
     fn egy_mappa_utemei_egy_fejlec_alatt_maradnak() {
@@ -263,5 +379,142 @@ mod tesztek {
         assert_eq!(allapot.mappak.len(), 1);
         assert_eq!(allapot.mappak[0].teljes_db, 2);
         assert_eq!(allapot.fotok.len(), 2);
+    }
+
+    #[test]
+    fn a_gyorsitotar_es_a_fuggoben_levo_belyegkepkeres_a_fotokkal_mozog() {
+        let munkak = Arc::new(Sorban::<Munka>::uj());
+        let mut allapot = Allapot::uj(2, Arc::clone(&munkak));
+        let regi = vec![
+            Foto {
+                ut: "album/a.jpg".into(),
+                meret: 1,
+                mtime_ns: 1,
+            },
+            Foto {
+                ut: "album/b.jpg".into(),
+                meret: 2,
+                mtime_ns: 2,
+            },
+            Foto {
+                ut: "album/c.jpg".into(),
+                meret: 3,
+                mtime_ns: 3,
+            },
+        ];
+        allapot.hozzaad(
+            Mappa {
+                ut: "album".into(),
+                nev: "album".to_string(),
+                fotok: regi.clone(),
+            },
+            3,
+        );
+        for id in [0, 2] {
+            let _ = allapot.kep_erkezett(
+                id,
+                &regi[id],
+                Some(Pixelek {
+                    szel: 1,
+                    mag: 1,
+                    rgb: vec![id as u8; 3],
+                }),
+            );
+        }
+        allapot.kert.insert(1);
+
+        let uj = vec![
+            Foto {
+                ut: "album/0.jpg".into(),
+                meret: 4,
+                mtime_ns: 4,
+            },
+            regi[0].clone(),
+            Foto {
+                ut: regi[2].ut.clone(),
+                meret: 30,
+                mtime_ns: 30,
+            },
+        ];
+        let mappak = [Mappa {
+            ut: "album".into(),
+            nev: "album".to_string(),
+            fotok: uj,
+        }];
+        let valtozasok = Valtozasok {
+            uj_kepek: vec![PathBuf::from("album/0.jpg")],
+            modosult_kepek: vec![PathBuf::from("album/c.jpg")],
+            ..Valtozasok::default()
+        };
+
+        let munkak = allapot.alkalmaz_valtozasok(&mappak, &valtozasok);
+
+        assert_eq!(allapot.kep_sorrend, VecDeque::from([1]));
+        assert_eq!(allapot.kert, HashSet::from([2]));
+        assert!(allapot.kepek.contains_key(&1));
+        assert!(!allapot.kepek.contains_key(&3));
+        assert!(munkak.iter().any(|munka| munka.mutat && munka.id == 2));
+        assert!(munkak.iter().any(|munka| !munka.mutat && munka.id == 0));
+    }
+
+    #[test]
+    fn a_folyamatban_levo_regi_belyegkep_eredmeny_az_uj_fotosorba_kerul() {
+        let munkak = Arc::new(Sorban::<Munka>::uj());
+        let mut allapot = Allapot::uj(3, Arc::clone(&munkak));
+        let regi = vec![
+            Foto {
+                ut: "album/a.jpg".into(),
+                meret: 1,
+                mtime_ns: 1,
+            },
+            Foto {
+                ut: "album/b.jpg".into(),
+                meret: 2,
+                mtime_ns: 2,
+            },
+        ];
+        allapot.hozzaad(
+            Mappa {
+                ut: "album".into(),
+                nev: "album".to_string(),
+                fotok: regi.clone(),
+            },
+            2,
+        );
+        let folyamatban = regi[1].clone();
+        allapot.kert.insert(1);
+        let uj = [Mappa {
+            ut: "album".into(),
+            nev: "album".to_string(),
+            fotok: vec![
+                Foto {
+                    ut: "album/0.jpg".into(),
+                    meret: 3,
+                    mtime_ns: 3,
+                },
+                regi[0].clone(),
+                regi[1].clone(),
+            ],
+        }];
+        let valtozasok = Valtozasok {
+            uj_kepek: vec![PathBuf::from("album/0.jpg")],
+            ..Valtozasok::default()
+        };
+        allapot.alkalmaz_valtozasok(&uj, &valtozasok);
+
+        let sor = allapot.kep_erkezett(
+            1,
+            &folyamatban,
+            Some(Pixelek {
+                szel: 1,
+                mag: 1,
+                rgb: vec![70; 3],
+            }),
+        );
+
+        assert!(sor.is_some());
+        assert!(allapot.kepek.contains_key(&2));
+        assert!(!allapot.kepek.contains_key(&1));
+        assert!(!allapot.kert.contains(&2));
     }
 }

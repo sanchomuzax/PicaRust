@@ -98,6 +98,10 @@ def _tiff_cimke_eltoltassal(cimke: int, darab: int, offset: int) -> bytes:
     )
 
 
+def _tiff_magiaval(tiff: bytes, magia: bytes) -> bytes:
+    return tiff[:2] + magia + tiff[4:]
+
+
 def _jpeg(
     *,
     iptc: bytes = b"",
@@ -124,6 +128,10 @@ def _jpeg(
     return fejlec + so_frame + scan + b"\xff\xd9"
 
 
+def _jpeg_szegmensek(*reszek: bytes) -> bytes:
+    return b"\xff\xd8" + b"".join(reszek) + b"\xff\xd9"
+
+
 def _hex_minta(hex_bajtok: str) -> bytes:
     return bytes.fromhex(hex_bajtok)
 
@@ -146,6 +154,8 @@ def _rust_opcio(ertek: str | None) -> str:
 
 
 def _mintak() -> tuple[tuple[str, bytes], ...]:
+    from generate_iptc_245_fixtures import mintak_245
+
     marker = _iptc_mezo(1, 90, b"\x1b%G")
     caption = _iptc_mezo(2, 120, "Árvíztűrő tükörfúrógép".encode())
     exif_alap = _tiff_bejegyzesek(
@@ -593,6 +603,16 @@ def _mintak() -> tuple[tuple[str, bytes], ...]:
             _hex_minta(
                 "ffd8ffed002a50686f746f73686f7020332e30003842494d040400000000000e1c027800034361701c0219820000ffc0000b080002000301011100ffda0008010100003f00ffd9"
             ),
+        ),
+        *mintak_245(
+            _iptc_mezo=_iptc_mezo,
+            _jpeg=_jpeg,
+            _jpeg_szegmensek=_jpeg_szegmensek,
+            _photoshop=_photoshop,
+            _photoshop_eroforras=_photoshop_eroforras,
+            _szegmens=_szegmens,
+            _tiff_bejegyzesek=_tiff_bejegyzesek,
+            _tiff_magiaval=_tiff_magiaval,
         ),
     )
 
