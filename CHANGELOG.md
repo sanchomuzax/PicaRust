@@ -6,6 +6,22 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.2.0] - 2026-12-03
+
+- A képek IPTC-képaláírása és kulcsszavai, valamint az EXIF szerzője és szerzői joga a régi programmal egyezően kiolvasható; a képtárba és a felületre kötés külön feladat (#209).
+- A képtár indexe a képek dátumát, tájolását, méretét, csillagát, rejtettségét, feliratát és GPS-helyét is megőrzi; a GIF, BMP, TIFF és WEBP képeknél ezek a mezők még üresek (#225).
+- Az első indítás mappalistája a PicasaPy méréseit követi, és a fel nem oldható XDG-tilde esetén hibával tér vissza (#226).
+- Az idő-csúszka korhatára és felirata a régi programmal egyezően kiszámolható; a csúszka a keresősávban később jelenik meg (#235).
+- A Mappakezelő mentésének sorrendje és az arcfelismerésből kizárt mappák változásainak nyilvántartása a régi programmal egyezően le van írva; a felületre kötés külön feladat (#236).
+- A rács követi a lemezen törölt, átnevezett, új és módosított képeket (#237).
+- A képtár bejárása kihagyja a rejtett almappákat, követi a szimbolikus linkeket körök nélkül, alkalmazza a PicasaPy névszűrőit és a csak ini-t tartalmazó mappák kapcsolóját, miközben megtartja a kikapcsolt fájltípus-csoportok kezelését (#238).
+- A GIF, BMP, TIFF és WEBP képek mérete, valamint a TIFF és WEBP képek tájolása, készítési dátuma és GPS-koordinátái is beolvasódnak (#240).
+- A JPEG és PNG képekben tárolt XMP-személynevek és az XMP-ben megadott objektívnév a régi programmal egyezően kiolvashatók (#244).
+- A sérült JPEG-ek IPTC- és EXIF-szövegei a PicasaPy viselkedéséhez igazodnak (#245).
+- A Mappakezelő mentésének ellenőrzése három további, a régi programmal mért esetre is kiterjed: a kizárt mappa ki- és visszakapcsolására, valamint a hibás karakterkódolású kizárási és beolvasási listára (#250).
+- Az almappák útvonalszűrését és célazonosság szerinti kettőzésvédelmét PicasaPy-mért tesztek védik (#256).
+- A JPEG metaadat-olvasás hossz nélkül pásztázza a C8 és F0-FD jelölőket, ahogy a PicasaPy teszi. (#264).
+
 ## [0.1.0] - 2026-12-02
 
 Az első kiadás: a fejlesztés eddigi állapota.
