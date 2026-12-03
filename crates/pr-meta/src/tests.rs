@@ -555,6 +555,45 @@ fn jpeg_app1_es_png_exif_darabok_a_picasapy_szerint_olvasodnak() {
 }
 
 #[test]
+fn jpeg_c8_es_f0_hossz_nelkuli_jelolo_mogotti_adatot_pasztaz() {
+    let vart = Metaadat {
+        keszitve: Some("2023-04-05T06:07:08".to_owned()),
+        tajolas: 6,
+        szelesseg: Some(3),
+        magassag: Some(2),
+    };
+    let vart_exif = dekodol_hex(
+        "49492a0008000000020012010300010000000600000069870400010000002600000000000000010003900200140000003800000000000000323032333a30343a30352030363a30373a303800",
+    );
+
+    for nev in ["jpeg_c8_hidden_exif_sof", "jpeg_f0_hidden_exif_sof"] {
+        let minta = meres(nev);
+        assert!(minta.is_some(), "hiányzó PicasaPy-minta: {nev}");
+        if let Some(minta) = minta {
+            let bajtok = dekodol_hex(minta.hex);
+            assert_eq!(minta.vart(), vart, "PicasaPy: {nev}");
+            assert_eq!(super::kepmeret(&bajtok), Some((3, 2)), "méret: {nev}");
+            assert_eq!(
+                super::jpeg_exif(&bajtok),
+                Some(vart_exif.clone()),
+                "EXIF bájtok: {nev}"
+            );
+            assert_eq!(olvas(&bajtok), vart, "teljes metaadat: {nev}");
+        }
+    }
+
+    let fe_minta = meres("jpeg_fe_comment_hides_exif_sof");
+    assert!(fe_minta.is_some(), "hiányzó 0xFE ellenminta");
+    if let Some(minta) = fe_minta {
+        let bajtok = dekodol_hex(minta.hex);
+        assert_eq!(minta.vart(), Metaadat::default(), "PicasaPy: 0xFE");
+        assert_eq!(super::kepmeret(&bajtok), None, "0xFE méret");
+        assert_eq!(super::jpeg_exif(&bajtok), None, "0xFE EXIF");
+        assert_eq!(olvas(&bajtok), minta.vart(), "teljes metaadat: 0xFE");
+    }
+}
+
+#[test]
 fn png_koveti_az_ihdr_crc_exif_idat_es_iend_viselkedest() {
     assert_eq!(
         eredmeny("png_exif_plain").keszitve.as_deref(),
