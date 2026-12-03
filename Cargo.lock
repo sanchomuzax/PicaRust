@@ -3302,6 +3302,8 @@ dependencies = [
 name = "pr-index"
 version = "0.0.0"
 dependencies = [
+ "pr-ini",
+ "pr-meta",
  "pr-scan",
  "rusqlite",
 ]

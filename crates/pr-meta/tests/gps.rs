@@ -69,3 +69,67 @@ fn dekodol_hex(szoveg: &str) -> Vec<u8> {
         })
         .collect()
 }
+
+#[test]
+fn png_gps_adatot_hianyt_es_hibas_exifet_olvas() {
+    let minta = gps_fixtures::EXIF_CASES
+        .iter()
+        .find(|minta| minta.name == "south_east_mm");
+    assert!(minta.is_some());
+    let jpeg = minta.map_or_else(Vec::new, |minta| dekodol_hex(minta.jpeg_hex));
+    let exif_helye = jpeg.windows(6).position(|ablak| ablak == b"Exif\0\0");
+    assert!(exif_helye.is_some());
+    let exif_helye = exif_helye.unwrap_or_default();
+    let szegmens_hossz = u16::from_be_bytes([jpeg[exif_helye - 2], jpeg[exif_helye - 1]]) as usize;
+    let szegmens_vege = exif_helye - 4 + 2 + szegmens_hossz;
+    let tiff = &jpeg[exif_helye + 6..szegmens_vege];
+
+    let gps = gps::gps_from_exif(&png_minta(Some(tiff)));
+    assert!(gps.is_some());
+    let gps = gps.unwrap_or(GeoPoint {
+        latitude: 0.0,
+        longitude: 0.0,
+    });
+    assert!((gps.latitude - -33.858333333333334).abs() < 1e-10);
+    assert!((gps.longitude - 151.20833333333331).abs() < 1e-10);
+    assert_eq!(gps::gps_from_exif(&png_minta(None)), None);
+    assert_eq!(gps::gps_from_exif(&png_minta(Some(b"bad"))), None);
+}
+
+fn png_minta(exif: Option<&[u8]>) -> Vec<u8> {
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = Vec::new();
+    ihdr.extend_from_slice(&3_u32.to_be_bytes());
+    ihdr.extend_from_slice(&2_u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    png.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
+    if let Some(exif) = exif {
+        png.extend_from_slice(&png_chunk(b"eXIf", exif));
+    }
+    png.extend_from_slice(&png_chunk(b"IDAT", b"\x78\x9c\0\0\0\0\0\0"));
+    png.extend_from_slice(&png_chunk(b"IEND", &[]));
+    png
+}
+
+fn png_chunk(nev: &[u8; 4], adat: &[u8]) -> Vec<u8> {
+    let mut chunk = Vec::new();
+    let hossz = u32::try_from(adat.len()).unwrap_or_default();
+    chunk.extend_from_slice(&hossz.to_be_bytes());
+    chunk.extend_from_slice(nev);
+    chunk.extend_from_slice(adat);
+    let crc = png_crc32(&chunk[4..]);
+    chunk.extend_from_slice(&crc.to_be_bytes());
+    chunk
+}
+
+fn png_crc32(bajtok: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for bajt in bajtok {
+        crc ^= u32::from(*bajt);
+        for _ in 0..8 {
+            let maszk = 0_u32.wrapping_sub(crc & 1);
+            crc = (crc >> 1) ^ (0xedb8_8320 & maszk);
+        }
+    }
+    !crc
+}
