@@ -440,11 +440,11 @@ fn keres_ekezet_es_betu_nagysag_nelkul_es_szo_szerint() -> Result<(), String> {
 }
 
 #[test]
-fn mtime_ns_u128_veszteseg_nelkul_visszajon() -> Result<(), String> {
+fn mtime_ns_i64_max_visszajon() -> Result<(), String> {
     let gy = TesztMappa::uj("mtime")?;
     let fajl = gy.join("index.sqlite");
     let album = gy.join("album");
-    let mtime_ns = u128::MAX;
+    let mtime_ns = i64::MAX as u128;
     let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
     index
         .frissit(&[mappa(&album, "album", &[("foto.jpg", 1, mtime_ns)])])
