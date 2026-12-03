@@ -1,11 +1,12 @@
 # A kiadás mellé felkerül a letölthető Windows-program (#271).
-# Minden közzétett kiadásnál lefordítja a `picarust.exe`-t a kiadás tagjéről, tömöríti, és
-# feltölti a kiadás mellékleteként. Régebbi kiadáshoz kézzel is indítható a tag nevével.
+# Minden vX.Y.Z tag létrehozásakor (a GitHub-kiadás hozza létre) lefordítja a `picarust.exe`-t a
+# tagről, tömöríti, és feltölti a kiadás mellékleteként. A botos kiadás közzététele nem indít
+# munkafolyamatot, a tag létrehozása igen (mérve 2026-12-03). Kézzel is indítható a tag nevével.
 name: Kiadási exe
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -19,7 +20,7 @@ env:
   CARGO_TERM_COLOR: always
   # Ugyanaz a verzió, mint a rust-toolchain.toml-ban.
   RUSTUP_TOOLCHAIN: "1.100.0"
-  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   exe:
@@ -64,4 +65,10 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$CSOMAG" --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          # a kiadás a tag-gel együtt jön létre; ha még nem látszik, várunk rá
+          for i in 1 2 3 4 5 6; do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null && break
+            sleep 20
+          done
+          gh release upload "$TAG" "$CSOMAG" --clobber --repo "$GITHUB_REPOSITORY"
