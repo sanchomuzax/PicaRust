@@ -121,6 +121,10 @@ static ALMAPPAK_NEVSZURO: OnceLock<NevSzuro> = OnceLock::new();
 
 pub fn almappak(ut: &Path) -> Vec<PathBuf> {
     let szuro = ALMAPPAK_NEVSZURO.get_or_init(NevSzuro::alapertelmezett);
+    almappak_szurovel(ut, szuro)
+}
+
+pub(crate) fn almappak_szurovel(ut: &Path, szuro: &NevSzuro) -> Vec<PathBuf> {
     let (_, mappak, _, _) = tartalom(ut, &[]);
     let gyoker_feloldott = std::fs::canonicalize(ut).ok();
     let gyoker_kizart = gyoker_feloldott

@@ -391,3 +391,7 @@ pub fn fa_beolvas_beallitasokkal(ut: &Path, beallitas: &BejarasBeallitas) -> Vec
     bejaras.mappa(ut, Some(&feloldott_utvonal(ut)), &beallitas.kikapcsolt);
     bejaras.ki
 }
+
+#[cfg(all(test, unix))]
+#[path = "almappak_tesztek.rs"]
+mod almappak_tesztek;
