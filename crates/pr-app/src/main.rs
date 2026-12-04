@@ -10,6 +10,7 @@ mod feladat;
 mod felulet;
 pub mod idobelyeg;
 pub mod idorend;
+pub mod idorend_bemenet;
 pub mod importalas;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
