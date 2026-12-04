@@ -9,9 +9,8 @@ use std::time::{Duration, Instant};
 
 use super::{indit_mappafigyelo, konyvtar, mappafigyelo_futas, mappafigyelo_lepes, Eredmeny};
 
-pub const PICASAPY_URES_GYOKER_MERES: &str = r###"gyoker_egyetlen_nem_kep_fajllal|1|1|kep.jpg
-gyoker_egyetlen_ures_mappaval|1|1|kep.jpg
-"###;
+#[path = "munkasok_ures_gyoker_tesztek.rs"]
+mod ures_gyoker;
 
 struct TesztMappa(PathBuf);
 
@@ -208,53 +207,6 @@ fn az_ures_gyoker_ismeretlen_reszfakent_megorizi_a_racsot() -> Result<(), String
     assert_eq!(elozo.len(), 1);
     assert_eq!(elozo[0].fotok[0].ut, kep);
     assert!(matches!(be.try_recv(), Err(TryRecvError::Empty)));
-    Ok(())
-}
-
-#[test]
-fn a_nem_kep_fajlos_es_ures_almappas_gyoker_a_picasapy_szerint_megorzi_a_racsot(
-) -> Result<(), String> {
-    let mut tabla = String::new();
-    for (nev, nem_kep_fajl) in [
-        ("gyoker_egyetlen_nem_kep_fajllal", true),
-        ("gyoker_egyetlen_ures_mappaval", false),
-    ] {
-        let gyoker = TesztMappa::uj()?;
-        let album = gyoker.join("album");
-        std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
-        let kep = album.join("kep.jpg");
-        std::fs::write(&kep, b"kep").map_err(|hiba| hiba.to_string())?;
-        let mut elozo = pr_scan::fa_beolvas_hibaval(&gyoker).mappak;
-        let kezdo_db: usize = elozo.iter().map(|mappa| mappa.fotok.len()).sum();
-        let mut ismert = HashSet::new();
-        let (ki, be) = mpsc::channel();
-
-        std::fs::remove_dir_all(&album).map_err(|hiba| hiba.to_string())?;
-        if nem_kep_fajl {
-            std::fs::write(gyoker.join("jegyzet.txt"), b"nem kep")
-                .map_err(|hiba| hiba.to_string())?;
-        } else {
-            std::fs::create_dir_all(gyoker.join("ures")).map_err(|hiba| hiba.to_string())?;
-        }
-
-        assert_eq!(
-            mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki),
-            Some(false)
-        );
-        assert!(matches!(be.try_recv(), Err(TryRecvError::Empty)));
-
-        let utana_db: usize = elozo.iter().map(|mappa| mappa.fotok.len()).sum();
-        let nevek = elozo
-            .iter()
-            .flat_map(|mappa| mappa.fotok.iter())
-            .filter_map(|foto| foto.ut.file_name())
-            .map(|fajlnev| fajlnev.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(",");
-        tabla.push_str(&format!("{nev}|{kezdo_db}|{utana_db}|{nevek}\n"));
-    }
-
-    assert_eq!(tabla.as_bytes(), PICASAPY_URES_GYOKER_MERES.as_bytes());
     Ok(())
 }
 

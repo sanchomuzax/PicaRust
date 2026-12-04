@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 sys.dont_write_bytecode = True
 
@@ -173,6 +174,96 @@ def _viewer_measure(root: Path) -> list[str]:
     ]
 
 
+class _Minta(NamedTuple):
+    """Egy ürülő gyökér minta: az `album/kep.jpg` törlése utáni állapot."""
+
+    nev: str
+    #: Az első indexelés előtt létrehozott további képek.
+    kepek: tuple[str, ...] = ()
+    #: Az album törlése után létrehozott üres mappák és fájlok.
+    mappak: tuple[str, ...] = ()
+    fajlok: tuple[str, ...] = ()
+    #: Az olvashatatlanná (mode 0) tett almappa.
+    zart: str | None = None
+
+
+_URES_GYOKER_MINTAK = (
+    _Minta("gyoker_egyetlen_nem_kep_fajllal", fajlok=("jegyzet.txt",)),
+    _Minta("gyoker_egyetlen_ures_mappaval", mappak=("ures",)),
+    _Minta("gyoker_csak_picasa_ini", fajlok=(".picasa.ini",)),
+    _Minta("gyoker_csak_regi_picasa_ini", fajlok=("Picasa.ini",)),
+    _Minta("kiurult_almappa_csak_inivel", fajlok=("album/.picasa.ini",)),
+    _Minta("rejtett_mappa_csak_inivel", fajlok=(".picasaoriginals/.picasa.ini",)),
+)
+
+#: Ezek a sorok csak unixon mérhetők: Windowson a mode-0 mappa olvasható marad, ezért ott a
+#: mérő nem írja ki őket, és a Rust-teszt nem unixos táblája sem várja.
+_OLVASHATATLAN_MINTAK = (
+    _Minta("gyoker_olvashatatlan_almappaval", zart="olvashatatlan"),
+    _Minta(
+        "olvashatatlan_almappa_kepes_testverrel",
+        kepek=("testver/testver.jpg", "zart/zart.jpg"),
+        zart="zart",
+    ),
+    _Minta(
+        "gyoker_ini_es_olvashatatlan_almappa",
+        kepek=("zart/zart.jpg",),
+        fajlok=(".picasa.ini",),
+        zart="zart",
+    ),
+)
+
+
+def _olvashatatlan_sorok_merhetok() -> bool:
+    return os.name == "posix"
+
+
+def _fajlt_ir(ut: Path, tartalom: bytes) -> None:
+    ut.parent.mkdir(parents=True, exist_ok=True)
+    ut.write_bytes(tartalom)
+
+
+def _olvashatatlanna_tesz(mappa: Path) -> None:
+    mappa.mkdir(exist_ok=True)
+    mappa.chmod(0)
+    if os.access(mappa, os.R_OK):
+        raise RuntimeError(
+            "A mode-0 mappa olvasható maradt (root?), az olvashatatlan mappás sor nem mérhető."
+        )
+
+
+def _ures_gyoker_sor(tmp_dir: Path, minta: _Minta) -> str:
+    from picasapy.app.photo_grid_model import PhotoGridModel
+    from picasapy.index import all_photos, open_index, sync_tree
+
+    case_dir = tmp_dir / minta.nev
+    lib_dir = case_dir / "keptar"
+    for nev in ("album/kep.jpg", *minta.kepek):
+        _fajlt_ir(lib_dir / nev, b"kep")
+    zart = lib_dir / minta.zart if minta.zart else None
+    with open_index(case_dir / "index.db") as conn:
+        sync_tree(conn, lib_dir, incremental=False)
+        model = PhotoGridModel()
+        model.set_photos(tuple(all_photos(conn)))
+        before_count = model.rowCount()
+        shutil.rmtree(lib_dir / "album")
+        for nev in minta.mappak:
+            (lib_dir / nev).mkdir(parents=True)
+        for nev in minta.fajlok:
+            _fajlt_ir(lib_dir / nev, b"[Picasa]\n" if nev.endswith(".ini") else b"nem kep")
+        try:
+            if zart is not None:
+                _olvashatatlanna_tesz(zart)
+            sync_tree(conn, lib_dir, incremental=False)
+            model.set_photos(tuple(all_photos(conn)))
+            after_count = model.rowCount()
+            after_names = [Path(model.filePathAt(i)).name for i in range(after_count)]
+        finally:
+            if zart is not None and zart.exists():
+                zart.chmod(0o700)
+    return f"{minta.nev}|{before_count}|{after_count}|{','.join(after_names)}"
+
+
 def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
     src = str(root / "src")
     if src not in sys.path:
@@ -180,39 +271,12 @@ def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
     from picasapy.app.photo_grid_model import PhotoGridModel
     from picasapy.index import all_photos, open_index, sync_tree
 
-    empty_root_rows: list[str] = []
+    mintak = _URES_GYOKER_MINTAK
+    if _olvashatatlan_sorok_merhetok():
+        mintak += _OLVASHATATLAN_MINTAK
     with tempfile.TemporaryDirectory(prefix="picasapy-valtozas-meres-") as tmp:
         tmp_dir = Path(tmp)
-        for case_name, setup_fn in (
-            (
-                "gyoker_egyetlen_nem_kep_fajllal",
-                lambda r: (r / "jegyzet.txt").write_text("nem kep", encoding="utf-8"),
-            ),
-            (
-                "gyoker_egyetlen_ures_mappaval",
-                lambda r: (r / "ures").mkdir(),
-            ),
-        ):
-            case_dir = tmp_dir / case_name
-            lib_dir = case_dir / "keptar"
-            album_dir = lib_dir / "album"
-            album_dir.mkdir(parents=True)
-            (album_dir / "kep.jpg").write_bytes(b"kep")
-            db_path = case_dir / "index.db"
-            with open_index(db_path) as conn:
-                sync_tree(conn, lib_dir, incremental=False)
-                model = PhotoGridModel()
-                model.set_photos(tuple(all_photos(conn)))
-                before_count = model.rowCount()
-                shutil.rmtree(album_dir)
-                setup_fn(lib_dir)
-                sync_tree(conn, lib_dir, incremental=False)
-                model.set_photos(tuple(all_photos(conn)))
-                after_count = model.rowCount()
-                after_names = [Path(model.filePathAt(i)).name for i in range(after_count)]
-            empty_root_rows.append(
-                f"{case_name}|{before_count}|{after_count}|{','.join(after_names)}"
-            )
+        empty_root_rows = [_ures_gyoker_sor(tmp_dir, minta) for minta in mintak]
 
         mod_dir = tmp_dir / "modosult"
         lib_dir = mod_dir / "keptar"
@@ -233,6 +297,18 @@ def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
                 r"(?m)^\.pragma library\s*$", "", selection_path.read_text(encoding="utf-8")
             )
             _evaluate(engine, selection, selection_path.name)
+            feed_selection_path = (
+                root / "src/picasapy/app/qml/PicasaPy/LightboxFeedSelection.qml"
+            )
+            _evaluate(
+                engine,
+                _function(
+                    feed_selection_path.read_text(encoding="utf-8"),
+                    "applyThumbClick",
+                    feed_selection_path,
+                ),
+                "applyThumbClick",
+            )
             for name in ("captureSelection", "restoreSelection"):
                 _evaluate(
                     engine,
@@ -243,13 +319,23 @@ def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
             _evaluate(
                 engine,
                 "var Selection = {remapByIds: remapByIds, range: range};"
+                "var Qt = {ShiftModifier: 1, ControlModifier: 2};"
                 "var hostController = {photos: photosModel};"
                 "var hostWindow = {selectedIndexes: [1], selectedIndex: 1};"
+                "hostWindow.handleThumbClick = function(index, modifiers) {"
+                "hostWindow.selectedIndexes = [Number(index)];"
+                "hostWindow.selectedIndex = Number(index);};"
+                "var feed = {selectionAnchor: -1, appWindow: hostWindow,"
+                "_csoportraVagva: function(anchor, target) { return target; }};"
                 "var photoSelectionState = {pendingSelectedIds: [], pendingAnchorId: ''};"
                 "photoSelectionState.captureSelection = captureSelection;"
-                "photoSelectionState.restoreSelection = restoreSelection;"
-                "photoSelectionState.captureSelection();",
+                "photoSelectionState.restoreSelection = restoreSelection;",
                 "módosított kép kijelölés mentése",
+            )
+            _evaluate(
+                engine,
+                "applyThumbClick(1, 0); photoSelectionState.captureSelection();",
+                "módosított kép kijelölése",
             )
             (album_dir / "b.jpg").write_bytes(b"modositott hosszabb tartalom")
             sync_tree(conn, lib_dir, incremental=False)
@@ -257,10 +343,11 @@ def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
             _evaluate(engine, "photoSelectionState.restoreSelection();", "visszaállítás")
             sel = engine.evaluate(
                 "hostWindow.selectedIndexes.join(',') + '|' + hostWindow.selectedIndex"
+                " + '|' + feed.selectionAnchor"
             )
             if sel.isError():
                 raise RuntimeError(f"QJSEngine hiba (módosult kép kijelölése): {sel.toString()}")
-            mod_row = f"modosult_kep_kijelolese|{sel.toString()}|1"
+            mod_row = f"modosult_kep_kijelolese|{sel.toString()}"
     return empty_root_rows, mod_row
 
 
@@ -400,8 +487,12 @@ def main() -> int:
         (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_MERES"),
         (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_NEZO_MERES"),
         (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_MODOSULT_MERES"),
-        (tests_dir / "munkasok_valtozas_tesztek.rs", "PICASAPY_URES_GYOKER_MERES"),
+        (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_URES_GYOKER_MERES"),
     )
+    if _olvashatatlan_sorok_merhetok():
+        expected_specs += (
+            (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_OLVASHATATLAN_MERES"),
+        )
     expected_tables = []
     for path, name in expected_specs:
         source = path.read_text(encoding="utf-8")
