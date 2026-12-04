@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use pr_scan::{kulonbseg, Foto, Mappa};
 
-fn foto(ut: &str, meret: u64, mtime_ns: u128) -> Foto {
+fn foto(ut: &str, meret: u64, mtime_ns: i128) -> Foto {
     Foto {
         ut: PathBuf::from(ut),
         meret,

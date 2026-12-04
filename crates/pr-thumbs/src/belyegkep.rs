@@ -32,7 +32,7 @@ impl From<RgbImage> for Pixelek {
 }
 
 /// A gyorstárfájl neve az útvonalból, a méretből és a módosítás idejéből.
-pub fn gyorstar_ut(gyorstar: &Path, ut: &Path, meret: u64, mtime_ns: u128) -> PathBuf {
+pub fn gyorstar_ut(gyorstar: &Path, ut: &Path, meret: u64, mtime_ns: i128) -> PathBuf {
     let mut h = DefaultHasher::new();
     ut.hash(&mut h);
     meret.hash(&mut h);
@@ -84,7 +84,7 @@ pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
 pub fn betolt_vagy_keszit(
     ut: &Path,
     meret: u64,
-    mtime_ns: u128,
+    mtime_ns: i128,
     gyorstar: &Path,
     cache_hiba: impl FnOnce(&str),
 ) -> Result<Pixelek, String> {

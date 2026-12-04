@@ -26,7 +26,6 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::DirEntry;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use crate::fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 use crate::{Foto, Mappa};
@@ -259,15 +258,10 @@ struct Almappa {
 fn foto(ut: &Path) -> Option<Foto> {
     // A metadata követi a linket: a törött link itt esik ki.
     let adat = std::fs::metadata(ut).ok()?;
-    let mtime_ns = adat
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos());
     Some(Foto {
         ut: ut.to_path_buf(),
         meret: adat.len(),
-        mtime_ns,
+        mtime_ns: crate::modositasi_ido_ns(&adat),
     })
 }
 

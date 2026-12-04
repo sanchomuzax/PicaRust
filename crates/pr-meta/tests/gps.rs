@@ -96,6 +96,38 @@ fn png_gps_adatot_hianyt_es_hibas_exifet_olvas() {
     assert_eq!(gps::gps_from_exif(&png_minta(Some(b"bad"))), None);
 }
 
+#[test]
+fn jpeg_bejaro_eoi_hossz_elotag_es_split_app1_mert_kimenete_egyezik() {
+    let vart_pont = Some(GeoPoint {
+        latitude: 37.780277777777776,
+        longitude: -122.41916666666667,
+    });
+    for (nev, vart) in [
+        ("eoi_before_exif", vart_pont),
+        ("eoi_between_split_exif", vart_pont),
+        ("segment_length_zero_before_exif", vart_pont),
+        ("segment_length_one_before_exif", vart_pont),
+        ("split_exif_app1", vart_pont),
+        ("non_ff_between_segments", vart_pont),
+        ("ff00_before_exif", vart_pont),
+        ("ffd8_00_prefix", None),
+        ("ffd8_00_len2_prefix", None),
+        ("ffd8_d0_prefix", None),
+        ("ffd8_non_ff_prefix", None),
+        ("tem_01_before_exif", None),
+        ("tem_01_after_exif", None),
+    ] {
+        let minta = gps_fixtures::EXIF_CASES
+            .iter()
+            .find(|minta| minta.name == nev);
+        assert!(minta.is_some(), "hiányzó GPS-minta: {nev}");
+        if let Some(minta) = minta {
+            let tenyleges = gps::gps_from_exif(&dekodol_hex(minta.jpeg_hex));
+            assert_eq!(tenyleges, vart, "{nev}");
+        }
+    }
+}
+
 fn png_minta(exif: Option<&[u8]>) -> Vec<u8> {
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut ihdr = Vec::new();
