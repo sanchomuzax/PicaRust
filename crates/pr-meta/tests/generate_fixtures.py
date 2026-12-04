@@ -340,6 +340,47 @@ def _additional_cases() -> tuple[tuple[str, str], ...]:
     good_tiff = _tiff(orientation, date_exif)
     cases: list[tuple[str, bytes]] = []
 
+    tiff_headers = (
+        ("ii_zero_star", b"II\0*", _tiff(orientation, date_exif, "II")),
+        ("mm_star_zero", b"MM*\0", _tiff(orientation, date_exif, "MM")),
+        ("mm_zero_plus", b"MM\0+", _tiff(orientation, date_exif, "MM")),
+    )
+    for nev, fejlec, tiff in tiff_headers:
+        exif = fejlec + tiff[4:]
+        cases.append((f"jpeg_exif_{nev}", _jpeg(exif=exif)))
+        cases.append(
+            (
+                f"png_exif_{nev}",
+                _png((
+                    _png_chunk(b"eXIf", exif),
+                    idat,
+                    _png_chunk(b"IEND", b""),
+                )),
+            )
+        )
+
+    # A fejléc nullás eltolásánál a Pillow az IFD-et a 0. bájttól olvassa.
+    nullas_ifd = (
+        b"II*\0"
+        + bytes(4)
+        + struct.pack("<H", 1)
+        + struct.pack("<HHI", 0x010F, 3, 0x00030112)
+        + struct.pack("<I", 1)
+        + struct.pack("<I", 6)
+        + bytes(20)
+    )
+    cases.append(("jpeg_exif_ifd0_offset_zero", _jpeg(exif=nullas_ifd)))
+    cases.append(
+        (
+            "png_exif_ifd0_offset_zero",
+            _png((
+                _png_chunk(b"eXIf", nullas_ifd),
+                idat,
+                _png_chunk(b"IEND", b""),
+            )),
+        )
+    )
+
     # A csoport: PNG EXIF-sorrend, IDAT-követelmények és dátum-engedékenységek.
     cases.append(("png_exif_after_idat", _png((idat, _png_chunk(b"eXIf", good_tiff), _png_chunk(b"IEND", b"")))))
     cases.append(("png_exif_junk", _png((_png_chunk(b"eXIf", b"junk"), idat, _png_chunk(b"IEND", b"")))))

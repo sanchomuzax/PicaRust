@@ -617,9 +617,6 @@ fn tiff_metaadat(bajtok: &[u8]) -> (Option<String>, u8) {
     let Some(tiff) = Tiff::uj(bajtok) else {
         return (None, 1);
     };
-    if tiff.elso_ifd == 0 {
-        return (None, 1);
-    }
     let original = tiff
         .ifd_mutato()
         .and_then(|exif_ifd| tiff.bejegyzes(exif_ifd, 0x9003))

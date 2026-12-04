@@ -92,6 +92,26 @@ fn jpeg_szandekosan_serult_fejlecei_picasapy_kimenetet_adnak() {
 }
 
 #[test]
+fn jpeg_png_exif_kiterjesztett_fejlec_es_nulla_ifd0_meresei_egyeznek() {
+    for nev in [
+        "jpeg_exif_ii_zero_star",
+        "jpeg_exif_mm_star_zero",
+        "jpeg_exif_mm_zero_plus",
+        "jpeg_exif_ifd0_offset_zero",
+        "png_exif_ii_zero_star",
+        "png_exif_mm_star_zero",
+        "png_exif_mm_zero_plus",
+        "png_exif_ifd0_offset_zero",
+    ] {
+        let minta = meres(nev);
+        assert!(minta.is_some(), "hiányzó minta: {nev}");
+        if let Some(minta) = minta {
+            assert_eq!(olvas(&dekodol_hex(minta.hex)), minta.vart(), "{nev}");
+        }
+    }
+}
+
+#[test]
 fn png_hibas_elso_exif_utan_a_kesobbi_ervenyeset_olvassa() {
     let minta = meres("png_exif_bad_then_good");
     assert!(minta.is_some());
