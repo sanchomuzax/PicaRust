@@ -454,27 +454,55 @@ fn windows_elvalaszto(bajt: u8) -> bool {
 
 fn windows_splitdrive(utvonal: &str) -> (&str, &str) {
     let bajtok = utvonal.as_bytes();
-    if bajtok.len() >= 2
+    if bajtok.len() >= 4
         && windows_elvalaszto(bajtok[0])
         && windows_elvalaszto(bajtok[1])
-        && (bajtok.len() == 2 || !windows_elvalaszto(bajtok[2]))
+        && matches!(bajtok[2], b'?' | b'.')
+        && windows_elvalaszto(bajtok[3])
     {
-        let Some(elso_utana) = bajtok[2..]
-            .iter()
-            .position(|bajt| windows_elvalaszto(*bajt))
-        else {
-            return ("", utvonal);
-        };
-        let index = 2 + elso_utana;
-        if let Some(masodik_utana) = bajtok[index + 1..]
+        if bajtok[2] == b'?'
+            && bajtok.len() >= 8
+            && bajtok[4..7].eq_ignore_ascii_case(b"UNC")
+            && windows_elvalaszto(bajtok[7])
+        {
+            let Some(szerver_utana) = bajtok[8..]
+                .iter()
+                .position(|bajt| windows_elvalaszto(*bajt))
+            else {
+                return (utvonal, "");
+            };
+            let megosztas_kezdete = 9 + szerver_utana;
+            let Some(megosztas_utana) = bajtok[megosztas_kezdete..]
+                .iter()
+                .position(|bajt| windows_elvalaszto(*bajt))
+            else {
+                return (utvonal, "");
+            };
+            let meghajto_hossza = megosztas_kezdete + megosztas_utana;
+            return (&utvonal[..meghajto_hossza], &utvonal[meghajto_hossza..]);
+        }
+        if let Some(meghajto_hossza) = bajtok[4..]
             .iter()
             .position(|bajt| windows_elvalaszto(*bajt))
         {
-            let index2 = index + 1 + masodik_utana;
-            if index2 == index + 1 {
-                return ("", utvonal);
+            let meghajto_hossza = 4 + meghajto_hossza;
+            return (&utvonal[..meghajto_hossza], &utvonal[meghajto_hossza..]);
+        }
+        return (utvonal, "");
+    }
+    if bajtok.len() >= 2 && windows_elvalaszto(bajtok[0]) && windows_elvalaszto(bajtok[1]) {
+        if let Some(szerver_utana) = bajtok[2..]
+            .iter()
+            .position(|bajt| windows_elvalaszto(*bajt))
+        {
+            let megosztas_kezdete = 3 + szerver_utana;
+            if let Some(megosztas_utana) = bajtok[megosztas_kezdete..]
+                .iter()
+                .position(|bajt| windows_elvalaszto(*bajt))
+            {
+                let meghajto_hossza = megosztas_kezdete + megosztas_utana;
+                return (&utvonal[..meghajto_hossza], &utvonal[meghajto_hossza..]);
             }
-            return (&utvonal[..index2], &utvonal[index2..]);
         }
         return (utvonal, "");
     }
@@ -498,15 +526,64 @@ fn windows_ntpath_split(utvonal: &str) -> (&str, &str) {
 }
 
 fn windows_ntpath_join(konyvtar: &str, nev: &str) -> String {
-    let bajtok = konyvtar.as_bytes();
-    if konyvtar.is_empty()
-        || windows_elvalaszto(bajtok[bajtok.len() - 1])
-        || (bajtok.len() == 2 && bajtok[1] == b':')
+    let (meghajto, alaput) = windows_splitdrive(konyvtar);
+    let (uj_meghajto, uj_ut) = windows_splitdrive(nev);
+    if uj_ut
+        .as_bytes()
+        .first()
+        .is_some_and(|bajt| windows_elvalaszto(*bajt))
     {
-        format!("{konyvtar}{nev}")
-    } else {
-        format!("{konyvtar}\\{nev}")
+        let meghajto = if uj_meghajto.is_empty() {
+            meghajto
+        } else {
+            uj_meghajto
+        };
+        let meghajto = windows_ntpath_join_meghajto(meghajto, alaput, uj_ut);
+        return format!("{meghajto}{uj_ut}");
     }
+    if !uj_meghajto.is_empty() && !uj_meghajto.eq_ignore_ascii_case(meghajto) {
+        return format!("{uj_meghajto}{uj_ut}");
+    }
+    let meghajto = if uj_meghajto.is_empty() {
+        meghajto
+    } else {
+        uj_meghajto
+    };
+    let meghajto = windows_ntpath_join_meghajto(meghajto, alaput, uj_ut);
+    let mut ut = alaput.to_owned();
+    if !uj_ut.is_empty() {
+        let ut_vege_elvalaszto = ut
+            .as_bytes()
+            .last()
+            .is_some_and(|bajt| windows_elvalaszto(*bajt));
+        let meghajto_bajtok = meghajto.as_bytes();
+        let meghajto_unc = meghajto_bajtok.len() >= 2
+            && windows_elvalaszto(meghajto_bajtok[0])
+            && windows_elvalaszto(meghajto_bajtok[1]);
+        let meghajto_elvalaszto_kell = ut.is_empty() && meghajto_unc && !meghajto.ends_with(':');
+        if !ut_vege_elvalaszto && (!ut.is_empty() || meghajto_elvalaszto_kell) {
+            ut.push('\\');
+        }
+        ut.push_str(uj_ut);
+    }
+    format!("{meghajto}{ut}")
+}
+
+fn windows_ntpath_join_meghajto<'a>(meghajto: &'a str, alaput: &str, nevut: &str) -> &'a str {
+    let bajtok = meghajto.as_bytes();
+    if !alaput.is_empty()
+        || nevut.is_empty()
+        || meghajto.ends_with(':')
+        || bajtok.len() <= 2
+        || !windows_elvalaszto(bajtok[0])
+        || !windows_elvalaszto(bajtok[1])
+    {
+        return meghajto;
+    }
+    meghajto
+        .strip_suffix('\\')
+        .or_else(|| meghajto.strip_suffix('/'))
+        .unwrap_or(meghajto)
 }
 
 fn windows_home_nev(nyers_home: &str, nev: &str, username: Option<&str>) -> Option<String> {
@@ -609,3 +686,6 @@ mod meresi_mintak;
 #[cfg(test)]
 #[path = "elso_inditas_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "elso_inditas_windows_284_tesztek.rs"]
+mod windows_284_tesztek;
