@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::feladat::Sorban;
+use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
 #[path = "konyvtar.rs"]
 mod konyvtar;
@@ -270,20 +271,34 @@ fn mappafigyelo_futas(
     }
 }
 
-/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal.
+/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal. A visszaadott jelző
+/// mutatja, ha éppen olvas.
 pub fn indit_mappafigyelo(
     gyoker: PathBuf,
     mut ismert: HashSet<PathBuf>,
     mut elozo: Vec<Mappa>,
     ki: Sender<Eredmeny>,
-) {
+) -> Arc<OlvasasJelzo> {
+    indit_figyeloszalat(move || mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki))
+}
+
+/// A figyelő szála: minden lépése alatt, az eredmény elküldéséig, olvasást jelez.
+pub fn indit_figyeloszalat(
+    mut lepes: impl FnMut() -> Option<bool> + Send + 'static,
+) -> Arc<OlvasasJelzo> {
+    let jelzo = Arc::new(OlvasasJelzo::default());
+    let sajat = Arc::clone(&jelzo);
     std::thread::spawn(move || {
         mappafigyelo_futas(
             || prioritas::sajat_szal(prioritas::HATTER),
             std::thread::sleep,
-            || mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki),
+            || {
+                let _olvasas = sajat.indul(Instant::now());
+                lepes()
+            },
         );
     });
+    jelzo
 }
 
 #[cfg(test)]

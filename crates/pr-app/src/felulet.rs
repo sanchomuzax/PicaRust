@@ -167,6 +167,7 @@ struct Kezelo {
     kijeloles: Kijeloles,
     figyelot_indito_mappak: Option<Vec<Mappa>>,
     figyelo_ismert_almappak: HashSet<PathBuf>,
+    figyelo_olvasas: Arc<crate::ures_allapot::OlvasasJelzo>,
 }
 
 impl Kezelo {
@@ -216,6 +217,12 @@ impl Kezelo {
             self.felvesz(ut_mappak);
         }
         self.figyelot_indit();
+        app.set_ures_racs_uzenet(crate::ures_allapot::uzenet_latszik(
+            self.indulo.kesz,
+            self.mappa_sor.len(),
+            self.figyelo_olvasas.olvas(Instant::now()),
+            self.allapot.borrow().fotok.len(),
+        ));
         self.atmeretezes(app);
         if self.utolso_allapotsor.elapsed() >= Duration::from_millis(500) {
             self.utolso_allapotsor = Instant::now();
@@ -310,7 +317,7 @@ impl Kezelo {
         let Some(mappak) = self.figyelot_indito_mappak.take() else {
             return;
         };
-        munkasok::indit_mappafigyelo(
+        self.figyelo_olvasas = munkasok::indit_mappafigyelo(
             self.gyoker.clone(),
             std::mem::take(&mut self.figyelo_ismert_almappak),
             mappak,
@@ -447,6 +454,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         kijeloles: Kijeloles::uj(),
         figyelot_indito_mappak: None,
         figyelo_ismert_almappak: HashSet::new(),
+        figyelo_olvasas: Arc::default(),
     };
     kezelo.allapotsor(&app);
     munkasok::indit_indulo_beolvasas(beallitas.gyoker.clone(), arcnaplo_ut, eredmeny_ki.clone());
@@ -504,6 +512,10 @@ fn visszahivasok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ki: &Sender<Er
         app.set_nezo_kep(Image::default());
     });
 }
+
+#[cfg(test)]
+#[path = "felulet_ures_racs_tesztek.rs"]
+mod ures_racs_tesztek;
 
 #[cfg(test)]
 mod tesztek {
