@@ -125,6 +125,64 @@ fn kotelezo_extra_oszlopu_azonos_verzioju_schemat_felretesz() -> Result<(), Stri
 }
 
 #[test]
+fn a_regi_v2_szoveges_meret_es_ido_oszlopu_schemat_ujraepiti() -> Result<(), String> {
+    let gy = TesztMappa::uj("regi-v2-szoveges-meret")?;
+    let fajl = gy.join("index.sqlite");
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .execute_batch(
+            "CREATE TABLE mappak (ut BLOB PRIMARY KEY NOT NULL, nev TEXT NOT NULL);
+             CREATE TABLE kepek (
+                 id INTEGER PRIMARY KEY NOT NULL,
+                 ut BLOB NOT NULL UNIQUE,
+                 mappa BLOB NOT NULL REFERENCES mappak(ut) ON DELETE CASCADE,
+                 nev_keres TEXT NOT NULL,
+                 kind TEXT NOT NULL,
+                 meret TEXT NOT NULL,
+                 mtime_ns TEXT NOT NULL,
+                 star INTEGER NOT NULL DEFAULT 0,
+                 hidden INTEGER NOT NULL DEFAULT 0,
+                 caption_ini TEXT,
+                 keywords_ini TEXT,
+                 rotate_steps INTEGER NOT NULL DEFAULT 0,
+                 flip_flags INTEGER NOT NULL DEFAULT 0,
+                 filters TEXT,
+                 taken_at TEXT,
+                 orientation INTEGER NOT NULL DEFAULT 1,
+                 width INTEGER,
+                 height INTEGER,
+                 geotag_ini TEXT,
+                 exif_lat REAL,
+                 exif_lon REAL
+             );
+             CREATE INDEX kepek_mappa ON kepek(mappa);
+             CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
+             PRAGMA user_version = 2;",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+
+    assert!(regi_ut(&fajl).is_file());
+    assert!(index.mappak().map_err(|hiba| hiba.to_string())?.is_empty());
+    let kapcsolat = rusqlite::Connection::open(fajl).map_err(|hiba| hiba.to_string())?;
+    let mut statement = kapcsolat
+        .prepare("PRAGMA table_info(kepek)")
+        .map_err(|hiba| hiba.to_string())?;
+    let tipusok = statement
+        .query_map([], |sor| {
+            Ok((sor.get::<_, String>(1)?, sor.get::<_, String>(2)?))
+        })
+        .map_err(|hiba| hiba.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(tipusok.contains(&("meret".to_string(), "INTEGER".to_string())));
+    assert!(tipusok.contains(&("mtime_ns".to_string(), "INTEGER".to_string())));
+    Ok(())
+}
+
+#[test]
 fn negyedik_felretett_indexnel_csak_a_harom_legujabb_marad() -> Result<(), String> {
     let gy = TesztMappa::uj("regi-megtartas")?;
     let fajl = gy.join("index.sqlite");
