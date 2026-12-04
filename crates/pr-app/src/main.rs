@@ -9,6 +9,7 @@ mod elrendezes;
 mod feladat;
 mod felulet;
 pub mod idobelyeg;
+pub mod importalas;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
