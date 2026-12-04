@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,11 @@ use pr_meta::{gps::gps_from_exif, olvas as metaadat_olvas};
 use pr_scan::{fajltipusok::Fajta, Mappa};
 use rusqlite::{params, Connection, Transaction};
 
-use crate::{lekerdezesi_hiba, ut_bajtok, ut_betoltes, Hiba, KepBongeszesiSor};
+use crate::{
+    lekerdezesi_hiba,
+    mappa_lista::{self, MappaAdat},
+    ut_bajtok, ut_betoltes, Hiba, KepBongeszesiSor,
+};
 
 const MAX_METAADAT_BAJT: u64 = 16 * 1024 * 1024;
 pub(crate) const FIGYELMEZTETES_ELOTAG: &str = "A fájl kimaradt az indexből";
@@ -54,7 +58,7 @@ pub(crate) struct RegiKep {
 }
 
 pub(crate) struct CelAdatok {
-    pub(crate) cel_mappak: BTreeMap<Vec<u8>, String>,
+    pub(crate) cel_mappak: BTreeMap<Vec<u8>, MappaAdat>,
     pub(crate) cel_kepek: BTreeMap<Vec<u8>, KepAdat>,
     pub(crate) figyelmeztetesek: Vec<String>,
 }
@@ -85,21 +89,13 @@ pub(crate) fn cel_adatok(
     mappak: &[Mappa],
     regi: &HashMap<Vec<u8>, RegiKep>,
 ) -> Result<CelAdatok, Hiba> {
-    let mut cel_mappak = BTreeMap::<Vec<u8>, String>::new();
+    let mut cel_mappak = BTreeMap::<Vec<u8>, MappaAdat>::new();
     let mut cel_kepek = BTreeMap::<Vec<u8>, KepAdat>::new();
     let mut figyelmeztetesek = Vec::new();
 
     for mappa in mappak {
-        cel_mappak.insert(ut_bajtok(&mappa.ut), mappa.nev.clone());
-        let uj_ini_ut = mappa.ut.join(".picasa.ini");
-        let ini_ut = if uj_ini_ut.is_file() {
-            uj_ini_ut
-        } else {
-            mappa.ut.join("Picasa.ini")
-        };
-        let dokumentum = fs::read(ini_ut)
-            .ok()
-            .and_then(|bajtok| IniDocument::parse(&bajtok).ok());
+        let mappa_ini = mappa_lista::ini_beolvas(&mappa.ut);
+        cel_mappak.insert(ut_bajtok(&mappa.ut), MappaAdat::uj(&mappa.nev, &mappa_ini));
 
         for foto in &mappa.fotok {
             let Some(fajta) = foto.fajta() else {
@@ -130,7 +126,7 @@ pub(crate) fn cel_adatok(
                 .unwrap_or(foto.ut.as_os_str())
                 .to_string_lossy()
                 .into_owned();
-            let ini = ini_mezok(dokumentum.as_ref(), &nev_keres);
+            let ini = ini_mezok(mappa_ini.dokumentum.as_ref(), &nev_keres);
             cel_kepek.insert(
                 kulcs,
                 KepAdat {
@@ -459,21 +455,6 @@ fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok {
     }
 }
 
-pub(crate) fn mappak_beszur(
-    tx: &Transaction<'_>,
-    mappak: &BTreeMap<Vec<u8>, String>,
-) -> Result<(), Hiba> {
-    let mut statement = tx
-        .prepare("INSERT INTO mappak (ut, nev) VALUES (?1, ?2)")
-        .map_err(lekerdezesi_hiba)?;
-    for (ut, nev) in mappak {
-        statement
-            .execute(params![ut, nev])
-            .map_err(lekerdezesi_hiba)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn kepek_beszur(
     tx: &Transaction<'_>,
     kepek: &BTreeMap<Vec<u8>, KepAdat>,
@@ -574,7 +555,6 @@ pub(crate) fn mappaban(
 
 fn reszletes_sor(sor: NyersKepSor) -> Result<KepBongeszesiSor, Hiba> {
     let meret = u64::try_from(sor.meret).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
-    let mtime_ns = u128::try_from(sor.mtime_ns).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
     let rotate_steps =
         u32::try_from(sor.rotate_steps).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
     let flip_flags = u8::try_from(sor.flip_flags).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
@@ -595,7 +575,7 @@ fn reszletes_sor(sor: NyersKepSor) -> Result<KepBongeszesiSor, Hiba> {
         mappa: ut_betoltes(&sor.mappa)?,
         kind: sor.kind,
         meret,
-        mtime_ns,
+        mtime_ns: i128::from(sor.mtime_ns),
         csillag: sor.star != 0,
         rejtett: sor.hidden != 0,
         felirat_ini: sor.caption_ini,

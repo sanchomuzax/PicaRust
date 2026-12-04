@@ -15,8 +15,8 @@ pub struct MappaRendezesiSor {
     pub datum: Option<String>,
     /// A képek összmérete bájtban.
     pub osszmeret: u64,
-    /// A legutóbbi képmódosítás nanomásodpercben.
-    pub utolso_valtozas: u128,
+    /// A legutóbbi képmódosítás nanomásodpercben, az Unix-korszakhoz képest.
+    pub utolso_valtozas: i128,
 }
 
 /// A sorok rendezése PicasaPy sorrendben.

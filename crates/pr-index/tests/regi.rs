@@ -47,7 +47,7 @@ impl Drop for TesztMappa {
     }
 }
 
-fn mappa(ut: &Path, nev: &str, kepek: &[(&str, u64, u128)]) -> Mappa {
+fn mappa(ut: &Path, nev: &str, kepek: &[(&str, u64, i128)]) -> Mappa {
     Mappa {
         ut: ut.to_path_buf(),
         nev: nev.to_string(),
