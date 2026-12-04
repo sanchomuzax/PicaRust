@@ -185,15 +185,14 @@ fn koteg_mintak_egyeznek_a_futtatott_picasapyval() {
 #[test]
 fn paste_megerositesi_mintak_egyeznek_a_picasapyval() {
     let m1 = PathBuf::from("/vagolap/m1");
-    let m1_nagy = PathBuf::from("/vagolap/M1");
     let m2 = PathBuf::from("/vagolap/m2");
     let alias_m1 = PathBuf::from("/vagolap/alias_m1");
     let m1_pont = PathBuf::from("/vagolap/m1/./");
     let m1_szulo = PathBuf::from("/vagolap/m2/../m1");
-    let f1 = m1.join("a.jpg");
-    let f1_nagy = m1_nagy.join("c.jpg");
-    let f2 = m2.join("b.jpg");
-    let m_jeles = PathBuf::from("/vagolap/m 3#%é");
+    // A mért minták POSIX-utak: a `join` Windowson `\\` elválasztót tenne, amit a `Posix` szabály nem bont.
+    let f1 = PathBuf::from("/vagolap/m1/a.jpg");
+    let f1_nagy = PathBuf::from("/vagolap/M1/c.jpg");
+    let f2 = PathBuf::from("/vagolap/m2/b.jpg");
     // A QML `selectedFolder.toString()` alakja: a `#` és a `%` kódolt marad.
     let m_jeles_url = PathBuf::from("file:///vagolap/m 3%23%25é");
 
@@ -264,7 +263,7 @@ fn paste_megerositesi_mintak_egyeznek_a_picasapyval() {
             ),
             "paste_azonos_mappa_url_celkent" => (
                 MuveletFajta::Masolas,
-                vec![m_jeles.join("d.jpg")],
+                vec![PathBuf::from("/vagolap/m 3#%é/d.jpg")],
                 &m_jeles_url,
                 true,
                 HashMap::new(),
