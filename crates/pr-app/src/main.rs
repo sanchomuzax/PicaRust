@@ -23,6 +23,8 @@ pub mod helyimenu;
 pub mod mappa_tulajdonsag;
 // A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).
 pub mod keptalca;
+// A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
+pub mod fajlmuveletek;
 mod munkasok;
 mod prioritas;
 mod racsmodell;
