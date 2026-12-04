@@ -6,6 +6,36 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.3.0] - 2026-12-05
+
+- A mappalista rendezéséhez az indexből előállnak a PicasaPy szerinti dátum-, darabszám-, méret- és változássorok (#223).
+- A Picasában rejtettként megjelölt mappa (`P2category=Hidden Folders` a mappa ini-fájljában) az index frissítésekor rejtetté válik (#223).
+- Az 1970 előtti módosítási idejű képek a valódi idejükkel kerülnek az indexbe; korábban mind 1970. január 1-jeinek számítottak, és két ilyen időpont közötti módosítás észrevétlen maradt (#223).
+- Az index frissítése a többi képet is menti, ha egy fájl a bejárás után változik, a változott képet pedig a következő körben olvassa újra (#247).
+- Az első indítás mappalistája Windowson a hiányzó vagy üres USERNAME és a záró perjeles USERPROFILE esetén is az ntpath.expanduser szerint oldja fel a ~név utakat, Linuxon pedig csak a közvetlen csatolási gyerekeket veszi fel (#252).
+- A mappafigyelő megtartja a rácsot akkor is, ha a gyökérben csak nem kép fájl vagy üres mappa marad, és a néző követi a kiesett sorszám újbóli feltöltését (#254).
+- Ha a betöltés befejezése után a rácsban egyetlen kép sincs, a közepén megjelenik az „A program nem talált fotókat” felirat. (#255)
+- A JPEG és PNG EXIF-olvasása követi a kiterjesztett TIFF-fejlécek és a nulla IFD-eltolás Pillow-viselkedését (#260).
+- A JPEG GPS-olvasó a 0xC8 és 0xF0-0xFD jelölőket hossz nélkül, a következő jelölőig pásztázva kezeli (#262).
+- A WebP és a TIFF képek XMP-adataiból a személyneveket és az objektívnevet a PicaRust a PicasaPyval egyezően olvassa (#263).
+- A keresősáv csillagos, arcos és videós szűrése, a keresőszöveggel együtt is, kiszámolható; az arcszűrő minden bejelölt arcot számol, a névjegy nélküli mappákban is; a gombok a keresősávban később jelennek meg (#268).
+- A kiadások mellé felkerül a letölthető Windows-program (picarust.exe, tömörítve) (#271).
+- A Windows-program telepítővel is letölthető (PicaRust-Setup), amely a Programok mappába telepít, így ott is elindul, ahol a gép a letöltött exe-t tiltja (#274).
+- Elkészült a főablak gyorsbillentyűinek felület- és állapotfüggő modellje, a menüsor kiírt kötéseinek gépi összevetésével (#276).
+- Az Időrend kártyalistája, dátumsávja és kezelése önálló modellel működik (#277).
+- Elkészült a képtálca memóriabeli adatmodellje a megtartott és kijelölt elemekkel, a törlési átmenetekkel és a vezérlők engedélyezésével (#278).
+- Elkészült a mappa tulajdonságai párbeszéd (név, dátum, leírás, helyszín, zene) viselkedése a PicasaPy-jal egyezően; a programban még nem nyitható meg, és semmit nem ír a képtárba (#279).
+- Elkészült a mappalista albumainak listáját, sorrendjét és tagságát előállító modell. (#280).
+- Ha a képtárból az utolsó kép is eltűnik, de valamelyik bejárt mappában megmarad a `.picasa.ini` vagy a `Picasa.ini`, a rács a PicasaPy szerint kiürül. (#282)
+- A Windows-útkezelés illeszkedik a mért UNC, meghajtóváltási és felhasználónév-feloldási esetekhez (#284).
+- A Windows-útkezelés ritka határesetei (záró elválasztós hálózati út, üres név, `\:x` alak, nem ASCII meghajtóbetű) is a PicasaPy szerint működnek (#291)
+- A számított mappadátum figyelembe veszi a kézi képdátumot és az első látáskori fájlidőt (4-es sémaverzió), a sémavizsgálat pedig az aktuális verzión is ellenőrzi a méret- és időoszlop típusát (#297).
+- Elkészült a képek mappába áthelyezésének és másolásának felület nélküli modellje a megerősítő és névütközési párbeszédekkel, az átnevezési/kihagyási tervvel és a kötegösszegzővel (#302).
+- Elkészült a képek dátumát és idejét módosító párbeszéd modellje: a kiválasztott képek idejéből előnézetet és képenként új időt számol eltolással vagy azonos időre állítással, az érvénytelen dátumot és a tartományon kívüli eredményt elutasítja; a párbeszéd felülete még nem készült el (#304).
+- A mappafigyelő ugyanazokkal a szabályokkal járja be a képtárat, mint az induló beolvasás és a PicasaPy: követi a szimbolikus linkes almappákat, a rejtett és a gyári névszűrővel kizárt almappák (például `temp`, `Originals`, `thumbs`) képei nem jelennek meg, és ha az utolsó kép eltűnése után csak ilyen kizárt almappa marad, a rács kiürül. (#306)
+- Elkészült az importálás paneljének modellje: a forrásból, a kijelölt képekből és a célmappa nevéből előállítja a tippsort, a gombok állapotát, az előnézetet (lapozás, csillag, forgatás, kizárás, a másodpéldányok kizárása) és a forrás törlése előtti figyelmeztetést; a panel felülete és maga a másolás még nem készült el (#309).
+- Az Időrend bemenetének előállítása a mappa- és albummodellből az eredeti `+0x148` sorrendben, az üres és `root` nevű sorok kiszűrésével (#313).
+
 ## [0.2.0] - 2026-12-03
 
 - A képek IPTC-képaláírása és kulcsszavai, valamint az EXIF szerzője és szerzői joga a régi programmal egyezően kiolvasható; a képtárba és a felületre kötés külön feladat (#209).
