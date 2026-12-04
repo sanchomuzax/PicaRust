@@ -11,6 +11,8 @@ mod felulet;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
+// A mappalista Albumok szakaszának felülettől független modellje.
+pub mod albumlista;
 // A főmenüsor felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod menusor;
 // A helyi menük felület nélküli adatmodellje; a Slint-bekötés külön feladat.
@@ -29,6 +31,10 @@ mod valtozas_alkalmaz;
 #[cfg(test)]
 #[path = "valtozas_alkalmaz_tesztek.rs"]
 mod valtozas_alkalmaz_tesztek;
+
+#[cfg(test)]
+#[path = "albumlista_tesztek.rs"]
+mod albumlista_tesztek;
 
 use std::path::Path;
 use std::process::ExitCode;
