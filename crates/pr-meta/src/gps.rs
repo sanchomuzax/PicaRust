@@ -113,18 +113,20 @@ fn jpeg_exif_tiff(bajtok: &[u8]) -> Option<&[u8]> {
     }
     let mut hely = 2usize;
     while hely < bajtok.len() {
-        while bajtok.get(hely) == Some(&0xff) {
-            hely = hely.checked_add(1)?;
+        let jelolo = super::jpeg_kovetkezo_jelolo(bajtok, &mut hely)?;
+        if (0x01..=0xbf).contains(&jelolo) {
+            return None;
         }
-        let jelolo = *bajtok.get(hely)?;
-        hely = hely.checked_add(1)?;
         if jelolo == 0xda || jelolo == 0xd9 {
             return None;
         }
-        if jelolo == 0x01 || jelolo == 0xd8 || (0xd0..=0xd7).contains(&jelolo) {
+        if jelolo == 0xd8
+            || (0xd0..=0xd7).contains(&jelolo)
+            || super::jpeg_hossz_nelkuli_jelolo(jelolo)
+        {
             continue;
         }
-        let hossz = usize::from(be_u16(bajtok, hely)?);
+        let hossz = usize::from(super::be_u16(bajtok, hely)?);
         if hossz < 2 {
             return None;
         }
@@ -362,10 +364,4 @@ impl<'a> Tiff<'a> {
         }
         Some(fok)
     }
-}
-
-fn be_u16(bajtok: &[u8], hely: usize) -> Option<u16> {
-    let veg = hely.checked_add(2)?;
-    let par: [u8; 2] = bajtok.get(hely..veg)?.try_into().ok()?;
-    Some(u16::from_be_bytes(par))
 }

@@ -133,3 +133,38 @@ fn png_crc32(bajtok: &[u8]) -> u32 {
     }
     !crc
 }
+
+#[test]
+fn jpeg_hossz_nelkuli_es_hatar_jelolok_gps_olvasasa() {
+    let nevek = [
+        ("marker_c8_before_gps", true),
+        ("marker_f0_before_gps", true),
+        ("marker_fd_before_gps", true),
+        ("marker_f0_stuffed_ff00_before_gps", true),
+        ("marker_fe_hides_gps", false),
+        ("marker_e5_hides_gps", false),
+        ("marker_ef_hides_gps", false),
+        ("marker_c9_hides_gps", false),
+        ("marker_ef_skips_ff02_before_gps", true),
+        ("marker_c9_valid_before_gps", true),
+        ("marker_f0_unknown_02_before_gps", false),
+    ];
+    for (nev, van_gps) in nevek {
+        let minta = gps_fixtures::EXIF_CASES
+            .iter()
+            .find(|eset| eset.name == nev);
+        assert!(minta.is_some(), "hiányzó PicasaPy-minta: {nev}");
+        if let Some(minta) = minta {
+            let vart = minta.expected.map(|(latitude, longitude)| GeoPoint {
+                latitude,
+                longitude,
+            });
+            assert_eq!(vart.is_some(), van_gps, "PicasaPy elvárás: {nev}");
+            assert_eq!(
+                gps::gps_from_exif(&dekodol_hex(minta.jpeg_hex)),
+                vart,
+                "Rust GPS: {nev}"
+            );
+        }
+    }
+}
