@@ -35,7 +35,7 @@ fn windows_utvonal_normalizalas_a_futtatott_picasapy_es_purepath_szerint() {
     for (utvonal, abszolut) in [
         (r"\\x", false),
         (r"\\", false),
-        ("\\\\x\\", true),
+        ("\\\\x\\", false),
         ("C:/", true),
     ] {
         let normalizalt = normalizal_windows(utvonal);
@@ -53,7 +53,7 @@ fn windows_utvonal_normalizalas_a_futtatott_picasapy_es_purepath_szerint() {
             },
             |utvonal| utvonal == "C:y",
         ),
-        vec!["C:y"]
+        mert_minta("windows_xdg_meghajto_relativ_c_y")
     );
     assert_eq!(
         windows_szuku_xdg(
@@ -65,7 +65,7 @@ fn windows_utvonal_normalizalas_a_futtatott_picasapy_es_purepath_szerint() {
             },
             |utvonal| utvonal == r"\\srv\sh\user",
         ),
-        vec![r"\\srv\sh\user"]
+        mert_minta("windows_xdg_unc_home_gyokeres")
     );
     assert_eq!(
         windows_szuku_xdg(
@@ -77,7 +77,7 @@ fn windows_utvonal_normalizalas_a_futtatott_picasapy_es_purepath_szerint() {
             },
             |utvonal| utvonal == r"\\srv\.\x\user",
         ),
-        vec![r"\\srv\.\x\user"]
+        mert_minta("windows_xdg_unc_pont_megosztas")
     );
     assert_eq!(
         windows_szuku_xdg(
@@ -89,7 +89,7 @@ fn windows_utvonal_normalizalas_a_futtatott_picasapy_es_purepath_szerint() {
             },
             |utvonal| utvonal == r"\\",
         ),
-        vec![r"\\"]
+        mert_minta("windows_xdg_csupasz_unc_asztal")
     );
     assert_eq!(
         windows_szuku_xdg(
@@ -168,21 +168,23 @@ fn windows_tilde_a_username_es_home_nev_eltereset_a_meres_szerint_oldja_fel() {
 #[test]
 fn linux_szeles_hianyzo_homeot_kihagyja() {
     let kerdezett = RefCell::new(Vec::new());
-    assert!(kezdo_mappak(
-        ElsoInditasValasztas::Szeles,
-        PlatformBemenet::Linux {
-            home: "/home/felhasznalo",
-            csatolasok: &[],
-        },
-        XdgMappak::default(),
-        |utvonal| {
-            kerdezett.borrow_mut().push(utvonal.to_owned());
-            false
-        },
-        |_| None,
-    )
-    .is_empty());
-    assert_eq!(&*kerdezett.borrow(), &["/home/felhasznalo"]);
+    assert_eq!(
+        kezdo_mappak(
+            ElsoInditasValasztas::Szeles,
+            PlatformBemenet::Linux {
+                home: "/home/felhasznalo-nincs",
+                csatolasok: &[],
+            },
+            XdgMappak::default(),
+            |utvonal| {
+                kerdezett.borrow_mut().push(utvonal.to_owned());
+                false
+            },
+            |_| None,
+        ),
+        mert_minta("linux_szeles_hianyzo_home")
+    );
+    assert_eq!(&*kerdezett.borrow(), &["/home/felhasznalo-nincs"]);
 }
 
 #[test]
@@ -201,7 +203,7 @@ fn linux_home_csatolaskent_nem_ismetlodik() {
         |utvonal| utvonal == "/media/felhasznalo/felhasznalo",
         |_| None,
     );
-    assert_eq!(letezo, vec!["/media/felhasznalo/felhasznalo"]);
+    assert_eq!(letezo, mert_minta("linux_szeles_home_dupla_csatolaskent"));
 }
 
 #[test]

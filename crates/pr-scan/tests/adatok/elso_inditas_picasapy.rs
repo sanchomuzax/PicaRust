@@ -51,6 +51,19 @@ pub const PICASAPY_MERESI_MINTAK: &[(&str, &[&str])] = &[
         "windows_xdg_tilde_username_home_nev_elter",
         &["D:\\Users\\x\\P"],
     ),
+    ("windows_xdg_tilde_gyoker_ures_username", &["C:\\y\\P"]),
+    (
+        "windows_xdg_tilde_unc_ures_username",
+        &["\\\\srv\\share\\y\\P"],
+    ),
+    (
+        "windows_xdg_tilde_zaro_perjel_ures_username",
+        &["D:\\Users\\x\\y\\P"],
+    ),
+    (
+        "windows_xdg_tilde_zaro_perjel_sajat_username",
+        &["D:\\Users\\x\\P"],
+    ),
     (
         "linux_szuku_angol_alapnevek",
         &[
@@ -133,7 +146,6 @@ pub const PICASAPY_MERESI_MINTAK: &[(&str, &[&str])] = &[
         &[
             "/home/felhasznalo",
             "/media/felhasznalo/dupla",
-            "/media/felhasznalo/sub/x",
             "/run/media/felhasznalo/usb",
         ],
     ),
@@ -154,6 +166,18 @@ pub const PICASAPY_MERESI_MINTAK: &[(&str, &[&str])] = &[
         &["/", "/media/kulso", "/run/media/usb"],
     ),
     (
+        "linux_szeles_mely_csatolas_kizarva",
+        &[
+            "/home/felhasznalo",
+            "/media/felhasznalo/sub",
+            "/run/media/felhasznalo/usb",
+        ],
+    ),
+    (
+        "linux_szeles_home_gyoker_mely_csatolas_kizarva",
+        &["/", "/media/kulso", "/run/media/usb"],
+    ),
+    (
         "linux_szeles_mentes_visszaolvasas",
         &[
             "/home/felhasznalo",
@@ -168,8 +192,21 @@ pub const PICASAPY_MERESI_MINTAK: &[(&str, &[&str])] = &[
 ];
 pub const PICASAPY_KIVETELEK: &[(&str, &str)] = &[
     ("windows_xdg_tilde_username_nem_egyezik", "RuntimeError"),
+    (
+        "windows_xdg_tilde_username_nem_egyezik_kepek",
+        "RuntimeError",
+    ),
+    (
+        "windows_xdg_tilde_username_nem_egyezik_asztal",
+        "RuntimeError",
+    ),
+    ("windows_xdg_tilde_gyoker_hianyzo_username", "RuntimeError"),
+    ("windows_xdg_tilde_unc_hianyzo_username", "RuntimeError"),
+    ("windows_xdg_tilde_zaro_perjel_username_x", "RuntimeError"),
     ("linux_xdg_tilde_visszaperjellel", "RuntimeError"),
     ("linux_xdg_ismeretlen_felhasznalo", "RuntimeError"),
+    ("linux_xdg_ismeretlen_felhasznalo_kepek", "RuntimeError"),
+    ("linux_xdg_ismeretlen_felhasznalo_asztal", "RuntimeError"),
 ];
 pub type PicasaPyElsoInditasMeresiMinta = (&'static str, usize, bool, Option<usize>, bool, bool);
 pub const PICASAPY_ELSO_IND_MERESI_MINTAK: &[PicasaPyElsoInditasMeresiMinta] = &[
