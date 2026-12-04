@@ -359,7 +359,10 @@ fn a_forraslista_a_nincs_forrast_a_meghajtokat_az_eszkozoket_es_az_elozmenyt_kin
 
 #[test]
 fn a_forrasfajtak_feliratai_a_spec_szerint_allnak() {
-    let spec = SPEC.replace('\n', " ").replace(['*', '`'], "");
+    let spec = SPEC
+        .replace("\r\n", "\n")
+        .replace('\n', " ")
+        .replace(['*', '`'], "");
     for (erteke, forras) in [
         ("Removeable → Cserélhető meghajtó (%s)", kartya()),
         (
