@@ -38,7 +38,16 @@ struct TiffIfd0<'a> {
     extra_mintak: Option<TiffMezo<'a>>,
     minta_formatum: Option<TiffMezo<'a>>,
     exif_ifd: Option<TiffMezo<'a>>,
+    xmp: Option<TiffMezo<'a>>,
     wmphoto_tiltott: bool,
+}
+
+/// A 700-as (XMP) tag abban az alakban, ahogy a Pillow az `info["xmp"]` értékbe teszi.
+pub(crate) enum TiffXmp<'a> {
+    /// 1-es (BYTE) és 7-es (UNDEFINED) típus: a nyers bájtok.
+    Bajtok(&'a [u8]),
+    /// 2-es (ASCII) típus: Latin-1 szövegként olvasandó bájtok a záró nulla nélkül.
+    Latin1(&'a [u8]),
 }
 
 /// TIFF fájl metaadatainak kiolvasása a Pillow `TiffImagePlugin` szabályai szerint.
@@ -156,6 +165,21 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
     })
 }
 
+/// A megnyitható TIFF első IFD-jének XMP-tartalma, ha a PicasaPy olvasója is eljut hozzá.
+///
+/// A 2-es típust a Pillow `str`-ként adja. Ha nincs Orientation (274) tag, a `getexif()` a nem
+/// üres szövegben bájtmintát keres, és `TypeError`-ral megáll: a PicasaPy ekkor semmit nem olvas.
+pub(super) fn xmp(bajtok: &[u8]) -> Option<TiffXmp<'_>> {
+    olvas(bajtok)?;
+    let ifd0 = ifd0_beolvas(&Tiff::uj_kep(bajtok)?);
+    let mezo = ifd0.xmp?;
+    match mezo.tipus {
+        1 | 7 => Some(TiffXmp::Bajtok(mezo.adat)),
+        2 if ifd0.tajolas.is_some() => ascii_szelet(mezo).map(TiffXmp::Latin1),
+        _ => None,
+    }
+}
+
 /// EXIF TIFF-szeletből olvassa a dátumot és tájolást a Pillow IFD-leállási szabályával.
 pub(super) fn metaadat_szigoru(bajtok: &[u8]) -> (Option<String>, u8) {
     let Some(tiff) = Tiff::uj(bajtok) else {
@@ -187,6 +211,7 @@ fn ifd0_beolvas<'a>(tiff: &Tiff<'a>) -> TiffIfd0<'a> {
         0x0144 => ifd0.csempe_eltolasok = Some(mezo),
         0x0152 => ifd0.extra_mintak = Some(mezo),
         0x0153 => ifd0.minta_formatum = Some(mezo),
+        0x02bc => ifd0.xmp = Some(mezo),
         0x8769 => ifd0.exif_ifd = Some(mezo),
         0xbc01 => ifd0.wmphoto_tiltott = true,
         _ => {}
