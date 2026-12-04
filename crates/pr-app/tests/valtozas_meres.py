@@ -175,7 +175,10 @@ def _viewer_measure(root: Path) -> list[str]:
 
 
 class _Minta(NamedTuple):
-    """Egy ürülő gyökér minta: az `album/kep.jpg` törlése utáni állapot."""
+    """Egy ürülő gyökér minta: az `album/kep.jpg` törlése utáni állapot.
+
+    Minden útvonal a képtár gyökeréhez képest értendő, a `../` kezdetű a képtáron kívül van.
+    """
 
     nev: str
     #: Az első indexelés előtt létrehozott további képek.
@@ -183,8 +186,14 @@ class _Minta(NamedTuple):
     #: Az album törlése után létrehozott üres mappák és fájlok.
     mappak: tuple[str, ...] = ()
     fajlok: tuple[str, ...] = ()
-    #: Az olvashatatlanná (mode 0) tett almappa.
+    #: Az olvashatatlanná (mode 0) tett mappa.
     zart: str | None = None
+    #: Az első indexelés előtt, illetve a törlések után létrehozott szimbolikus linkek:
+    #: (link, cél).
+    kezdo_linkek: tuple[tuple[str, str], ...] = ()
+    linkek: tuple[tuple[str, str], ...] = ()
+    #: Az albummal együtt törölt további mappák és linkek.
+    torlendo: tuple[str, ...] = ()
 
 
 _URES_GYOKER_MINTAK = (
@@ -194,6 +203,81 @@ _URES_GYOKER_MINTAK = (
     _Minta("gyoker_csak_regi_picasa_ini", fajlok=("Picasa.ini",)),
     _Minta("kiurult_almappa_csak_inivel", fajlok=("album/.picasa.ini",)),
     _Minta("rejtett_mappa_csak_inivel", fajlok=(".picasaoriginals/.picasa.ini",)),
+)
+
+#: A gyári névszűrővel kizárt almappa (#306).
+_NEVSZURT_MINTAK = (
+    _Minta("gyoker_csak_temp_mappaval", mappak=("temp",)),
+    _Minta("gyoker_csak_originals_mappaval_keppel", fajlok=("Originals/regi.jpg",)),
+    _Minta("gyoker_csak_thumbs_mappaval_keppel", fajlok=("Thumbs/kicsi.jpg",)),
+    _Minta("ures_almappaban_nevszurt_mappa", mappak=("ures/temp",)),
+    _Minta("rejtett_mappaban_nevszurt_mappa", mappak=(".rejtett/temp",)),
+    _Minta("gyoker_temp_nevu_fajllal", fajlok=("temp",)),
+    _Minta("gyoker_temp2_mappaval", mappak=("temp2",)),
+    _Minta(
+        "nevszurt_mappa_uj_kepe_nem_latszik",
+        kepek=("testver/testver.jpg",),
+        fajlok=("temp/uj.jpg",),
+    ),
+    _Minta("regi_nevszurt_mappa_kepe_nem_latszik", kepek=("Originals/eredeti.jpg",)),
+)
+
+#: Egy képtáron kívüli, képet tartalmazó mappa, és a rá mutató link.
+_KULSO_KEP = ("../kulso/kulso.jpg",)
+_KULSO_LINK = (("link", "../kulso"),)
+
+#: A szimbolikus linkes almappa (#306). Csak unixon mérhetők: Windowson a link létrehozásához
+#: külön jog kell.
+_LINK_MINTAK = (
+    _Minta("uj_linkelt_almappa_keppel", kepek=_KULSO_KEP, linkek=_KULSO_LINK),
+    _Minta(
+        "uj_linkelt_almappa_csak_inivel",
+        fajlok=("../kulso/.picasa.ini",),
+        linkek=_KULSO_LINK,
+    ),
+    _Minta("uj_linkelt_ures_almappa", mappak=("../kulso",), linkek=_KULSO_LINK),
+    _Minta("regi_linkelt_almappa_keppel", kepek=_KULSO_KEP, kezdo_linkek=_KULSO_LINK),
+    _Minta(
+        "linkelt_almappa_kiurul_ini_marad",
+        kepek=_KULSO_KEP,
+        kezdo_linkek=_KULSO_LINK,
+        torlendo=("../kulso",),
+        fajlok=("../kulso/.picasa.ini",),
+    ),
+    _Minta(
+        "linkelt_almappa_torott_linkke_valik",
+        kepek=_KULSO_KEP,
+        kezdo_linkek=_KULSO_LINK,
+        torlendo=("../kulso",),
+    ),
+    _Minta(
+        "torott_linkelt_almappa_testver_mellett",
+        kepek=("testver/testver.jpg", *_KULSO_KEP),
+        kezdo_linkek=_KULSO_LINK,
+        torlendo=("../kulso",),
+    ),
+    _Minta(
+        "linkelt_almappa_linkhurokka_valik",
+        kepek=("testver/testver.jpg", *_KULSO_KEP),
+        kezdo_linkek=_KULSO_LINK,
+        torlendo=("link",),
+        linkek=(("link", "link"),),
+    ),
+    _Minta("nevszurt_nevu_link_kepes_mappara", kepek=_KULSO_KEP, linkek=(("temp", "../kulso"),)),
+    _Minta("nevszurt_nevu_torott_link", linkek=(("temp", "../nincs_ilyen"),)),
+    _Minta("rejtett_link_kepes_mappara", kepek=_KULSO_KEP, linkek=((".rejtett", "../kulso"),)),
+    _Minta(
+        "link_nevszurt_nevu_celra",
+        kepek=("../kulso/temp/kulso.jpg",),
+        linkek=(("link", "../kulso/temp"),),
+    ),
+    _Minta("korbe_mutato_link", linkek=(("koros", "."),)),
+    _Minta("rendszerutra_mutato_link", linkek=(("rendszer", "/usr/share"),)),
+    _Minta(
+        "kepfajlra_mutato_link",
+        kepek=_KULSO_KEP,
+        linkek=(("masolat.jpg", "../kulso/kulso.jpg"),),
+    ),
 )
 
 #: Ezek a sorok csak unixon mérhetők: Windowson a mode-0 mappa olvasható marad, ezért ott a
@@ -211,10 +295,28 @@ _OLVASHATATLAN_MINTAK = (
         fajlok=(".picasa.ini",),
         zart="zart",
     ),
+    _Minta(
+        "nevszurt_es_olvashatatlan_almappa",
+        kepek=("zart/zart.jpg",),
+        mappak=("temp",),
+        zart="zart",
+    ),
+    _Minta(
+        "linkelt_olvashatatlan_celmappa",
+        kepek=("testver/testver.jpg", *_KULSO_KEP),
+        kezdo_linkek=_KULSO_LINK,
+        zart="../kulso",
+    ),
+    _Minta(
+        "linkelt_elerhetetlen_celut",
+        kepek=("testver/testver.jpg", "../szulo/kulso/kulso.jpg"),
+        kezdo_linkek=(("link", "../szulo/kulso"),),
+        zart="../szulo",
+    ),
 )
 
 
-def _olvashatatlan_sorok_merhetok() -> bool:
+def _unix_sorok_merhetok() -> bool:
     return os.name == "posix"
 
 
@@ -232,6 +334,18 @@ def _olvashatatlanna_tesz(mappa: Path) -> None:
         )
 
 
+def _linkeket_keszit(lib_dir: Path, linkek: tuple[tuple[str, str], ...]) -> None:
+    for link, cel in linkek:
+        (lib_dir / link).symlink_to(lib_dir / cel)
+
+
+def _torol(ut: Path) -> None:
+    if ut.is_symlink():
+        ut.unlink()
+    else:
+        shutil.rmtree(ut)
+
+
 def _ures_gyoker_sor(tmp_dir: Path, minta: _Minta) -> str:
     from picasapy.app.photo_grid_model import PhotoGridModel
     from picasapy.index import all_photos, open_index, sync_tree
@@ -240,17 +354,20 @@ def _ures_gyoker_sor(tmp_dir: Path, minta: _Minta) -> str:
     lib_dir = case_dir / "keptar"
     for nev in ("album/kep.jpg", *minta.kepek):
         _fajlt_ir(lib_dir / nev, b"kep")
+    _linkeket_keszit(lib_dir, minta.kezdo_linkek)
     zart = lib_dir / minta.zart if minta.zart else None
     with open_index(case_dir / "index.db") as conn:
         sync_tree(conn, lib_dir, incremental=False)
         model = PhotoGridModel()
         model.set_photos(tuple(all_photos(conn)))
         before_count = model.rowCount()
-        shutil.rmtree(lib_dir / "album")
+        for nev in ("album", *minta.torlendo):
+            _torol(lib_dir / nev)
         for nev in minta.mappak:
             (lib_dir / nev).mkdir(parents=True)
         for nev in minta.fajlok:
             _fajlt_ir(lib_dir / nev, b"[Picasa]\n" if nev.endswith(".ini") else b"nem kep")
+        _linkeket_keszit(lib_dir, minta.linkek)
         try:
             if zart is not None:
                 _olvashatatlanna_tesz(zart)
@@ -271,9 +388,9 @@ def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
     from picasapy.app.photo_grid_model import PhotoGridModel
     from picasapy.index import all_photos, open_index, sync_tree
 
-    mintak = _URES_GYOKER_MINTAK
-    if _olvashatatlan_sorok_merhetok():
-        mintak += _OLVASHATATLAN_MINTAK
+    mintak = _URES_GYOKER_MINTAK + _NEVSZURT_MINTAK
+    if _unix_sorok_merhetok():
+        mintak += _OLVASHATATLAN_MINTAK + _LINK_MINTAK
     with tempfile.TemporaryDirectory(prefix="picasapy-valtozas-meres-") as tmp:
         tmp_dir = Path(tmp)
         empty_root_rows = [_ures_gyoker_sor(tmp_dir, minta) for minta in mintak]
@@ -488,10 +605,12 @@ def main() -> int:
         (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_NEZO_MERES"),
         (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_MODOSULT_MERES"),
         (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_URES_GYOKER_MERES"),
+        (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_NEVSZURT_MERES"),
     )
-    if _olvashatatlan_sorok_merhetok():
+    if _unix_sorok_merhetok():
         expected_specs += (
             (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_OLVASHATATLAN_MERES"),
+            (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_LINK_MERES"),
         )
     expected_tables = []
     for path, name in expected_specs:
