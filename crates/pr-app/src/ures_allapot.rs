@@ -1,0 +1,87 @@
+//! A rács üres állapota: mikor látszik a „nem talált fotókat” üzenet.
+//!
+//! A mérce a PicasaPy `gridEmptyText` eleme (`docs/specs/racs-ures-allapot.md`): üres rácson
+//! látszik, de csak befejezett betöltés után, mert addig a mondat hazudna. Betöltés az induló
+//! beolvasás, a rácsba még fel nem vett mappák sora és a mappafigyelő hosszabb olvasása.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+/// A mappafigyelő olvasása ennyi idő után számít betöltésnek (PicasaPy: `SHOW_DELAY_MS`).
+/// A figyelő másodpercenként bejár, küszöb nélkül az üzenet üres képtáron villogna.
+pub const OLVASAS_KUSZOB: Duration = Duration::from_millis(300);
+
+#[derive(Clone, Copy, Default)]
+enum Olvasas {
+    #[default]
+    Nincs,
+    Tart {
+        kezdet: Instant,
+        latta: bool,
+    },
+    /// A felület által is látott olvasás véget ért; az eredménye még a csatornában lehet.
+    Atadas,
+}
+
+/// A mappafigyelő szálának jelzése a felület felé arról, hogy hosszabb olvasás tart.
+#[derive(Default)]
+pub struct OlvasasJelzo(Mutex<Olvasas>);
+
+/// Amíg él, a jelző olvasást mutat; pánikoló olvasás után sem ragad be.
+pub struct OlvasasOr<'a>(&'a OlvasasJelzo);
+
+impl OlvasasJelzo {
+    /// Olvasás kezdődik; a visszaadott őr eldobásáig tart.
+    pub fn indul(&self, most: Instant) -> OlvasasOr<'_> {
+        *self.zar() = Olvasas::Tart {
+            kezdet: most,
+            latta: false,
+        };
+        OlvasasOr(self)
+    }
+
+    /// Igaz, ha a futó olvasás elérte a küszöböt. A vége után még egyszer igaz: a felület
+    /// így előbb dolgozza fel az eredményt, és csak utána mondhatja ki, hogy nincs kép.
+    pub fn olvas(&self, most: Instant) -> bool {
+        let mut allapot = self.zar();
+        let (kovetkezo, olvas) = match *allapot {
+            Olvasas::Nincs => (Olvasas::Nincs, false),
+            Olvasas::Tart { kezdet, latta } => {
+                let latta = latta || most.saturating_duration_since(kezdet) >= OLVASAS_KUSZOB;
+                (Olvasas::Tart { kezdet, latta }, latta)
+            }
+            Olvasas::Atadas => (Olvasas::Nincs, true),
+        };
+        *allapot = kovetkezo;
+        olvas
+    }
+
+    fn zar(&self) -> MutexGuard<'_, Olvasas> {
+        // a zár alatt csak értékadás történik, a mérgezett zár tartalma is érvényes
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Drop for OlvasasOr<'_> {
+    fn drop(&mut self) {
+        let mut allapot = self.0.zar();
+        *allapot = match *allapot {
+            Olvasas::Tart { latta: true, .. } => Olvasas::Atadas,
+            _ => Olvasas::Nincs,
+        };
+    }
+}
+
+/// Igaz, ha a rács közepén látszania kell az üzenetnek: üres a rács, és nem fut betöltés.
+pub fn uzenet_latszik(
+    indulo_beolvasas_kesz: bool,
+    varakozo_mappa_db: usize,
+    figyelo_olvas: bool,
+    elemszam: usize,
+) -> bool {
+    indulo_beolvasas_kesz && varakozo_mappa_db == 0 && !figyelo_olvas && elemszam == 0
+}
+
+#[cfg(test)]
+#[path = "ures_allapot_tesztek.rs"]
+pub(crate) mod tesztek;

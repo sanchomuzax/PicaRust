@@ -35,6 +35,7 @@ export component AppWindow inherits Window {
     in property <[MappaElem]> mappak;
     in property <int> aktiv-mappa: -1;
     in property <string> allapot;
+    in property <bool> ures-racs-uzenet;
     in property <bool> nezo-nyitva;
     in property <image> nezo-kep;
     in property <string> nezo-cim;
@@ -144,6 +145,21 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    // üres rács: egy sor a rács közepén, 18 pontos betűvel (PicasaPy: gridEmptyText);
+    // hogy mikor látszik, azt az ures_allapot.rs dönti el
+    ures-racs-szoveg := Text {
+        visible: root.ures-racs-uzenet;
+        x: racs.x;
+        y: racs.y;
+        width: racs.width;
+        height: racs.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "A program nem talált fotókat";
+        font-size: 18pt;
+        color: #7a776f;
     }
 
     // állapotsor

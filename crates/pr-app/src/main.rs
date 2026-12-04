@@ -19,6 +19,7 @@ mod munkasok;
 mod prioritas;
 mod racsmodell;
 mod tipusok;
+mod ures_allapot;
 mod valtozas_alkalmaz;
 
 #[cfg(test)]
