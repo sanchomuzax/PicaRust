@@ -215,14 +215,17 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
 /// A gyökér `NotFound` vagy `NotADirectory` hibája, valamint minden olyan
 /// eset, amikor a teljes bejárás üres mappalistát ad (üres gyökér, csak nem
 /// kép fájl vagy csak üres almappa), ismeretlen részfát jelent a PicasaPy
-/// üres bejárási eredményéhez hasonlóan (#254). Bejárás közben az almappák
-/// ugyanezen hibái megszűnt útvonalat jelentenek. Minden más `read_dir` hiba
-/// ismeretlen részfa, amelyet a hívó az előző állapotból tarthat meg. A meglévő
-/// `fa_beolvas` változat viselkedése ettől független.
+/// üres bejárási eredményéhez hasonlóan (#254). Kivétel, ha a bejárás szabályai
+/// szerint bármelyik mappában `.picasa.ini` vagy `Picasa.ini` marad: a PicasaPy
+/// az ilyen mappát látottnak veszi, ezért ez elérhető, üres képtár (#282).
+/// Bejárás közben az almappák `NotFound` és `NotADirectory` hibái megszűnt
+/// útvonalat jelentenek. Minden más `read_dir` hiba ismeretlen részfa, amelyet
+/// a hívó az előző állapotból tarthat meg. A meglévő `fa_beolvas` változat
+/// viselkedése ettől független.
 pub fn fa_beolvas_hibaval(ut: &Path) -> Bejaras {
     let mut bejaras = Bejaras::default();
     fa_beolvas_hibaval_belso(ut, &[], &mut bejaras, true);
-    if bejaras.mappak.is_empty() {
+    if bejaras.mappak.is_empty() && !bejaras_szabalyok::van_csak_inis_mappa(ut) {
         bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
     }
     bejaras.olvashatatlan_mappak.sort();
