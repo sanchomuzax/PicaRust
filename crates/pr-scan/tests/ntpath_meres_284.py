@@ -17,11 +17,14 @@ def ntpath_meresi_forras(rust_szoveg):
         r"\\srv\share\Profiles\felhasznalo", r"\\?\UNC\srv\share\x",
         r"\\?\C:\x", r"\\.\C:\x", r"\\.\pipe\x",
         r"C:\Profiles\felhasznalo", "C:x", "~C:x", r"\x",
+        r"\:x", "/:x", "é:x",
     ]
     osszefuzesek = [
         (r"C:\Profiles", "~C:x"), (r"C:\Profiles", "C:x"), (r"C:\Profiles", "D:x"),
         (r"\\srv\share", "x"), (r"\\srv", "x"), ("\\\\srv\\", "x"),
         (r"\\?\UNC\srv\share", "x"), (r"\\.\C:", "x"), (r"C:\Profiles", r"\x"),
+        ("\\\\srv\\", r"\x"), ("\\\\srv/", "x"), (r"C:\Profiles", ""),
+        (r"é:\Profiles", "É:x"),
     ]
     profilok = [(r"\\srv", "srv"), (r"\\srv\share\felhasznalo", "felhasznalo"),
                 ("\\\\srv\\", "srv"), (r"C:\Profiles\felhasznalo", "felhasznalo")]

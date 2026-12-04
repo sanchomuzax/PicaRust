@@ -27,6 +27,7 @@ fn windows_ntpath_join_minden_mert_sora_egyezik() {
 
 #[test]
 fn windows_tilde_feloldas_minden_mert_sora_egyezik() {
+    let mut lemondasok = 0;
     for (home, username, bemenet, vart) in PICASAPY_WINDOWS_EXPANDUSER_MERESI_MINTAK {
         let eredmeny = super::tilde_felold(
             bemenet,
@@ -36,7 +37,26 @@ fn windows_tilde_feloldas_minden_mert_sora_egyezik() {
             true,
             &|_| None,
         );
-        let tenyleges = eredmeny.unwrap_or_else(|_| (*bemenet).to_owned());
-        assert_eq!(tenyleges, *vart, "{home:?}, {username:?}, {bemenet:?}");
+        // Lemondáskor az `ntpath.expanduser` a bemenetet adja vissza, a Rust pedig hibát.
+        let nev = bemenet
+            .strip_prefix('~')
+            .unwrap_or_default()
+            .split(['/', '\\'])
+            .next()
+            .unwrap_or_default();
+        if vart == bemenet && nev != *username {
+            lemondasok += 1;
+            assert!(
+                eredmeny.is_err(),
+                "{home:?}, {username:?}, {bemenet:?}: {eredmeny:?}"
+            );
+        } else {
+            assert_eq!(
+                eredmeny.as_deref(),
+                Ok(*vart),
+                "{home:?}, {username:?}, {bemenet:?}"
+            );
+        }
     }
+    assert!(lemondasok > 0, "a mért táblában nincs lemondó sor");
 }
