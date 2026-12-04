@@ -205,14 +205,19 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
 
 /// Bejárja a képtárat úgy, hogy a nem olvasható mappákat külön jelzi.
 ///
-/// A gyökér `NotFound` vagy `NotADirectory` hibája, valamint az üres gyökér
-/// ismeretlen részfát jelent. Bejárás közben ugyanezek a hibák megszűnt
-/// útvonalat jelentenek. Minden más `read_dir` hiba ismeretlen részfa, amelyet
-/// a hívó az előző állapotból tarthat meg. A meglévő `fa_beolvas` változat
-/// viselkedése ettől független.
+/// A gyökér `NotFound` vagy `NotADirectory` hibája, valamint minden olyan
+/// eset, amikor a teljes bejárás üres mappalistát ad (üres gyökér, csak nem
+/// kép fájl vagy csak üres almappa), ismeretlen részfát jelent a PicasaPy
+/// üres bejárási eredményéhez hasonlóan (#254). Bejárás közben az almappák
+/// ugyanezen hibái megszűnt útvonalat jelentenek. Minden más `read_dir` hiba
+/// ismeretlen részfa, amelyet a hívó az előző állapotból tarthat meg. A meglévő
+/// `fa_beolvas` változat viselkedése ettől független.
 pub fn fa_beolvas_hibaval(ut: &Path) -> Bejaras {
     let mut bejaras = Bejaras::default();
     fa_beolvas_hibaval_belso(ut, &[], &mut bejaras, true);
+    if bejaras.mappak.is_empty() {
+        bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
+    }
     bejaras.olvashatatlan_mappak.sort();
     bejaras.olvashatatlan_mappak.dedup();
     bejaras
@@ -247,7 +252,6 @@ fn fa_beolvas_hibaval_belso(
     let mut almappak = Vec::new();
     let mut van_engedelyezett_media = false;
     let mut van_kikapcsolt_media = false;
-    let mut van_bejegyzes = false;
     for bejegyzes in bejegyzesek {
         let bejegyzes = match bejegyzes {
             Ok(bejegyzes) => bejegyzes,
@@ -256,7 +260,6 @@ fn fa_beolvas_hibaval_belso(
                 return;
             }
         };
-        van_bejegyzes = true;
         let fajta = match bejegyzes.file_type() {
             Ok(fajta) => fajta,
             Err(_) => {
@@ -305,9 +308,6 @@ fn fa_beolvas_hibaval_belso(
             nev,
             fotok,
         });
-    }
-    if gyoker && !van_bejegyzes {
-        bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
     }
     for al in almappak {
         fa_beolvas_hibaval_belso(&al, kikapcsolt, bejaras, false);
