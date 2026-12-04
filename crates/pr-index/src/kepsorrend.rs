@@ -18,7 +18,7 @@ pub const ALAPERTELMEZETT_MAPPA_RENDEZES: &str = "name";
 pub const ROMLOTT_DATUM_KULCS: &str = "~";
 
 /// A színadat kulcsa: mappa, fájlnév, módosítási idő és méret.
-pub type SzinAzonosito = (String, String, u128, u64);
+pub type SzinAzonosito = (String, String, i128, u64);
 /// A kézi hely kulcsa: mappa és fájlnév.
 pub type KeziHelyAzonosito = (String, String);
 
@@ -29,7 +29,7 @@ pub struct KepSorrendRekord {
     pub mappa: String,
     pub nev: String,
     pub meret: u64,
-    pub mtime_ns: u128,
+    pub mtime_ns: i128,
     /// A felvételi dátum vagy befagyasztott fájlidő PicasaPy szerinti kulcsa.
     /// Feloldását a hívó végzi; hibás fájlidőre [`ROMLOTT_DATUM_KULCS`] való.
     pub datum_kulcs: String,

@@ -30,7 +30,20 @@ use std::time::UNIX_EPOCH;
 pub struct Foto {
     pub ut: PathBuf,
     pub meret: u64,
-    pub mtime_ns: u128,
+    /// A módosítási idő a Unix-korszakhoz mérve, nanoszekundumban; 1970 előtt negatív, mint a
+    /// PicasaPy `st_mtime_ns` értéke.
+    pub mtime_ns: i128,
+}
+
+/// A fájl módosítási ideje a Unix-korszakhoz mérve, előjeles nanoszekundumban. Ha a rendszer nem
+/// ad módosítási időt, 0.
+#[must_use]
+pub fn modositasi_ido_ns(adat: &std::fs::Metadata) -> i128 {
+    match adat.modified().map(|ido| ido.duration_since(UNIX_EPOCH)) {
+        Ok(Ok(utana)) => utana.as_nanos() as i128,
+        Ok(Err(elotte)) => -(elotte.duration().as_nanos() as i128),
+        Err(_) => 0,
+    }
 }
 
 impl Foto {
@@ -91,16 +104,10 @@ fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<(PathBuf, bool
                 let Ok(adat) = bejegyzes.metadata() else {
                     continue;
                 };
-                let mtime_ns = adat
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
                 fotok.push(Foto {
                     ut,
                     meret: adat.len(),
-                    mtime_ns,
+                    mtime_ns: modositasi_ido_ns(&adat),
                 });
             } else if media_fajta(&ut).is_some() {
                 van_kikapcsolt_media = true;
@@ -280,16 +287,10 @@ fn fa_beolvas_hibaval_belso(
                         return;
                     }
                 };
-                let mtime_ns = adat
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
                 fotok.push(Foto {
                     ut: fajl_ut,
                     meret: adat.len(),
-                    mtime_ns,
+                    mtime_ns: modositasi_ido_ns(&adat),
                 });
             } else if media_fajta(&fajl_ut).is_some() {
                 van_kikapcsolt_media = true;
