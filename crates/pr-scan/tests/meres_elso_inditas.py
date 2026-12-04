@@ -24,6 +24,7 @@ from pathlib import PurePosixPath, PureWindowsPath, Path
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
+from ntpath_meres_284 import ntpath_meresi_forras
 
 
 class MertUt:
@@ -173,10 +174,9 @@ def tabla_forras(
                 f"        {rust_bool(migracio)},",
                 "    ),",
             ])
-    sorok.extend([
-        "];",
-        "",
-    ])
+    sorok.append("];")
+    sorok.extend(ntpath_meresi_forras(rust_szoveg))
+    sorok.append("")
     return "\n".join(sorok).encode("utf-8")
 
 

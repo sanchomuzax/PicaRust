@@ -34,6 +34,13 @@ fn meresi_tabla_az_indulasi_beallitasi_mintakat_is_tartalmazza() {
 }
 
 #[test]
+fn meresi_tabla_a_windows_ntpath_mintakat_is_tartalmazza() {
+    assert!(!meresi_mintak::PICASAPY_WINDOWS_SPLITDRIVE_MERESI_MINTAK.is_empty());
+    assert!(!meresi_mintak::PICASAPY_WINDOWS_JOIN_MERESI_MINTAK.is_empty());
+    assert!(!meresi_mintak::PICASAPY_WINDOWS_EXPANDUSER_MERESI_MINTAK.is_empty());
+}
+
+#[test]
 fn linux_ismeretlen_tilde_hibat_ad_letezo_kepek_es_asztal_mellett() {
     let linux = PlatformBemenet::Linux {
         home: "/home/felhasznalo",

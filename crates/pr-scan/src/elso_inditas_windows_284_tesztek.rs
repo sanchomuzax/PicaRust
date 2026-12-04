@@ -1,0 +1,42 @@
+use super::meresi_mintak::{
+    PICASAPY_WINDOWS_EXPANDUSER_MERESI_MINTAK, PICASAPY_WINDOWS_JOIN_MERESI_MINTAK,
+    PICASAPY_WINDOWS_SPLITDRIVE_MERESI_MINTAK,
+};
+
+#[test]
+fn windows_splitdrive_minden_mert_sora_egyezik() {
+    for (utvonal, vart_meghajto, vart_maradek) in PICASAPY_WINDOWS_SPLITDRIVE_MERESI_MINTAK {
+        assert_eq!(
+            super::windows_splitdrive(utvonal),
+            (*vart_meghajto, *vart_maradek),
+            "{utvonal:?}"
+        );
+    }
+}
+
+#[test]
+fn windows_ntpath_join_minden_mert_sora_egyezik() {
+    for (konyvtar, nev, vart) in PICASAPY_WINDOWS_JOIN_MERESI_MINTAK {
+        assert_eq!(
+            super::windows_ntpath_join(konyvtar, nev),
+            *vart,
+            "{konyvtar:?} + {nev:?}"
+        );
+    }
+}
+
+#[test]
+fn windows_tilde_feloldas_minden_mert_sora_egyezik() {
+    for (home, username, bemenet, vart) in PICASAPY_WINDOWS_EXPANDUSER_MERESI_MINTAK {
+        let eredmeny = super::tilde_felold(
+            bemenet,
+            home,
+            &super::normalizal(home, true),
+            Some(username),
+            true,
+            &|_| None,
+        );
+        let tenyleges = eredmeny.unwrap_or_else(|_| (*bemenet).to_owned());
+        assert_eq!(tenyleges, *vart, "{home:?}, {username:?}, {bemenet:?}");
+    }
+}
