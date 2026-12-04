@@ -728,7 +728,7 @@ fn a_regi_v1_szerkezetet_ujraepiti() -> Result<(), String> {
     let allapot = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(allapot, 3);
+    assert_eq!(allapot, 4);
     kapcsolat
         .prepare("SELECT kind FROM kepek LIMIT 0")
         .map_err(|hiba| hiba.to_string())?;
