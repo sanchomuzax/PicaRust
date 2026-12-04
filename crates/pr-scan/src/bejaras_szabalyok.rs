@@ -386,8 +386,8 @@ pub fn fa_beolvas_beallitasokkal(ut: &Path, beallitas: &BejarasBeallitas) -> Vec
     bejaras.ki
 }
 
-/// Igaz, ha a gyári bejárási szabályok szerint a fában van csak inis mappa. Kikapcsolt
-/// fájltípus nélkül kép nélküli találat csak ini miatt keletkezik.
+/// Igaz, ha a gyári bejárási szabályok szerint a fában van olyan mappa, amelyben kép nincs,
+/// csak `.picasa.ini`. Kikapcsolt fájltípus nélkül kép nélküli találat csak ini miatt keletkezik.
 pub(crate) fn van_csak_inis_mappa(ut: &Path) -> bool {
     fa_beolvas_beallitasokkal(ut, &BejarasBeallitas::alap().ini_mappakkal(true))
         .iter()
