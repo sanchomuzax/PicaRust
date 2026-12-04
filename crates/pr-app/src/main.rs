@@ -15,6 +15,8 @@ pub mod mappafa;
 pub mod menusor;
 // A helyi menük felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod helyimenu;
+// A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
+pub mod mappa_tulajdonsag;
 mod munkasok;
 mod prioritas;
 mod racsmodell;
