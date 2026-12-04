@@ -19,6 +19,9 @@ kodlapok. Az `--ir` a hét fájlt a helyére írja, az `--ellenoriz` bájtra ös
 levőkkel (eltérésnél nem nulla kilépési kóddal áll meg). A `tablak` mód a teljes Unicode-tartományt
 végigméri, ezért kb. fél percig tart; a többi mód másodpercek alatt kész.
 
+A `--ir-pillow-kepek` előállítja és leméri a #263 képformátum-mintáit, az
+`--ellenoriz-pillow-kepek` bájtra ellenőrzi a mintákat és a mért Rust-táblát.
+
 A szkript nem hagy ideiglenes fájlt (a mappa a munkafa `.tmp/` alatt jön létre, és a végén törlődik),
 és `__pycache__`-t sem (a bájtkód írása ki van kapcsolva); a PicasaPy forrásfáját nem módosítja.
 Ha a PicasaPy egy mintára kivételt dob, a minta a táblában marad, a `kivetel` oszlopban a kivétel
@@ -42,6 +45,7 @@ import xmp_meres_getexif as getexif
 import xmp_meres_kepek as kepek
 import xmp_meres_kodolasok as kodolasok
 import xmp_meres_kozos as kozos
+import xmp_meres_pillow_kepek as pillow_kepek
 import xmp_meres_tablak as tablak
 import xmp_meres_xml as xml
 
@@ -60,6 +64,8 @@ FEJLEC = (
     "// Újramérés: PYTHONPATH=<PicasaPy src> <PicasaPy .venv>/bin/python -B \\\n"
     "//     crates/pr-meta/tests/generate_xmp_fixtures.py --ir\n"
 )
+PILLOW_ADAT = Path("crates/pr-meta/tests/data")
+PILLOW_TABLA = PILLOW_ADAT / "xmp_pillow.rs"
 
 
 def _kompakt(tartalom: csomagok.Tartalom) -> csomagok.Tartalom:
@@ -168,8 +174,6 @@ def kodolas_fajl(picasapy: kozos.PicasaPy, mappa: Path, kivetelek: list[str]) ->
     sorok += csomag_tabla("ELTERESEK", _egyedi(kodolasok.elteresek()), picasapy, mappa, kivetelek)
     sorok.append("/// Sérült képadat: a PicasaPy nem ad XMP-adatot, a Rust igen (kimondott eltérés).")
     sorok += kep_tabla("KEP_ELTERESEK", kodolasok.kep_elteresek(), picasapy, mappa, kivetelek)
-    sorok.append("/// Más képformátum: a PicasaPy olvassa az XMP-t, a Rust üres eredményt ad (vállalt hatókör).")
-    sorok += kep_tabla("FORMATUM_ELTERESEK", kodolasok.formatum_elteresek(), picasapy, mappa, kivetelek)
     return "\n".join(sorok)
 
 
@@ -207,11 +211,41 @@ def _egyedi(esetek: list[csomagok.Eset]) -> list[csomagok.Eset]:
 
 
 def fo(argv: list[str]) -> int:
-    if len(argv) != 2 or (argv[1] not in FAJLOK and argv[1] not in ("--ir", "--ellenoriz")):
+    pillow_modok = ("pillow-kepek", "--ir-pillow-kepek", "--ellenoriz-pillow-kepek")
+    if len(argv) != 2 or (argv[1] not in FAJLOK and argv[1] not in ("--ir", "--ellenoriz", *pillow_modok)):
         sys.stderr.write(__doc__ or "")
         return 2
     kozos.IDEIGLENES.mkdir(parents=True, exist_ok=True)
     picasapy = kozos.betolt()
+    if argv[1] in pillow_modok:
+        kivetelek: list[str] = []
+        with tempfile.TemporaryDirectory(dir=kozos.IDEIGLENES) as mappa_szoveg:
+            fajlok, tabla, kivetelek = pillow_kepek.tablazat(picasapy, Path(mappa_szoveg))
+        if kivetelek:
+            sys.stderr.write("A PicasaPy kivételt dobott (a táblában a `kivetel` oszlop mondja ki):\n  "
+                             + "\n  ".join(kivetelek) + "\n")
+        if argv[1] == "--ir-pillow-kepek":
+            for nev, tartalom in fajlok.items():
+                (kozos.GYOKER / PILLOW_ADAT / nev).write_bytes(tartalom)
+            (kozos.GYOKER / PILLOW_TABLA).write_text(tabla, encoding="utf-8", newline="\n")
+            return 0
+        if argv[1] == "--ellenoriz-pillow-kepek":
+            eltero = [
+                str(PILLOW_ADAT / nev)
+                for nev, tartalom in fajlok.items()
+                if not (kozos.GYOKER / PILLOW_ADAT / nev).is_file()
+                or (kozos.GYOKER / PILLOW_ADAT / nev).read_bytes() != tartalom
+            ]
+            if not (kozos.GYOKER / PILLOW_TABLA).is_file() or (
+                (kozos.GYOKER / PILLOW_TABLA).read_bytes() != tabla.encode("utf-8")
+            ):
+                eltero.append(str(PILLOW_TABLA))
+            if eltero:
+                sys.stderr.write("Nem egyezik a generátor kimenetével: " + ", ".join(eltero) + "\n")
+                return 1
+            return 0
+        sys.stdout.write(tabla)
+        return 0
     modok = list(FAJLOK) if argv[1] in ("--ir", "--ellenoriz") else [argv[1]]
     kivetelek: list[str] = []
     with tempfile.TemporaryDirectory(dir=kozos.IDEIGLENES) as mappa_szoveg:

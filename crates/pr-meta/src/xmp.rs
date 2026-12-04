@@ -1,16 +1,20 @@
-//! XMP-személynevek és XMP-objektívnév JPEG és PNG képekből, a PicasaPy olvasójával egyezően.
+//! XMP-személynevek és XMP-objektívnév JPEG, PNG, TIFF és WebP képekből.
 //!
-//! A csomag kinyerése a Pillow `info["xmp"]` szabályait követi: JPEG-nél az utolsó
-//! `http://ns.adobe.com/xap/1.0/` előtagú APP1 szegmens az első `SOS` jelölőig, PNG-nél az
-//! első `IDAT` előtti `tEXt`, `zTXt` és `iTXt` darabok. Az XML-t saját, korlátos olvasó elemzi
-//! az `expat` 2.6.3 és az `ElementTree` viselkedése szerint (`xml.rs`); a hibás XML üres
-//! eredményt ad. Ahol a PicasaPy olvasója kivételt dob (ismeretlen kódolásnév, illetve a PNG-nél
-//! a Pillow `getexif()` hibái, lásd `getexif.rs`), az eredmény szintén üres. A mérce a PicasaPy
-//! saját környezete: Python 3.12.12, expat 2.6.3, Pillow 12.3.0.
+//! A csomag kinyerése a Pillow `info["xmp"]` szabályait követi:
+//! - JPEG-nél az utolsó `http://ns.adobe.com/xap/1.0/` előtagú APP1 szegmens az első `SOS`
+//!   jelölőig;
+//! - PNG-nél az első `IDAT` előtti, tömörített vagy tömörítetlen szövegdarabok;
+//! - TIFF-nél az IFD0 700-as tagja; a 2-es (ASCII) típust a Pillow Latin-1 szövegként adja, a
+//!   PicasaPy pedig UTF-8-ra kódolja vissza, ezért a nem ASCII bájtok kétszeresen kódolódnak;
+//! - WebP-nél az első `XMP ` RIFF-darab, ha a `VP8X` darab XMP-jelzőbitje be van állítva.
+//!
+//! Az XML-t saját, korlátos olvasó elemzi az expat 2.6.3 és az `ElementTree` viselkedése szerint
+//! (`xml.rs`); a hibás XML üres eredményt ad. Üres az eredmény ott is, ahol a PicasaPy olvasója
+//! kivételt dob: ismeretlen kódolásnévnél, PNG-nél a Pillow `getexif()` hibáinál (`getexif.rs`),
+//! és TIFF-nél, ha a 700-as tag 2-es típusú, de az IFD0-ban nincs Orientation (274) tag. A mérce a
+//! PicasaPy saját környezete: Python 3.12.12, expat 2.6.3, Pillow 12.3.0.
 //!
 //! Szándékos eltérések a PicasaPytól (zárt hibakezelés, üres eredménnyel):
-//! - XMP-t csak JPEG-ből és PNG-ből olvas; a PicasaPy minden formátumból, amelynél a Pillow
-//!   `info["xmp"]` értéket ad (például WebP);
 //! - a mélység (1000), az elemszám (400 ezer) és az XML mérete (32 MiB) korlátos;
 //! - a személynevek keresése legfeljebb 8 000 000 elemlátogatást végez (az egymásba ágyazott
 //!   régiólisták bejárása ismétlődik), a visszaadott nevek együttes mérete legfeljebb 64 MiB;

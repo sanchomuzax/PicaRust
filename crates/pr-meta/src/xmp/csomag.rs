@@ -1,10 +1,12 @@
 //! Az XMP-csomag kinyerése a képből és az XMP-szöveg elemzése.
 //!
-//! A kép megnyithatóságát a `lib.rs` meglévő méretolvasója (`kepmeret`) dönti el, a JPEG
-//! szegmensek bejárása ugyanazokat az alapfüggvényeket használja, mint az EXIF-olvasó.
+//! JPEG és PNG esetén a `lib.rs` meglévő méretolvasója (`kepmeret`) ellenőrzi a képet. WebP-nél
+//! a meglévő RIFF-bejárás, TIFF-nél a közös TIFF-fejlécolvasó adja az XMP-mezőt. A JPEG-szegmensek
+//! bejárása ugyanazokat az alapfüggvényeket használja, mint az EXIF-olvasó.
 
 use super::fa::Fa;
 use super::{kodolas, png_szoveg, xml};
+use crate::formatumok::TiffXmp;
 use std::borrow::Cow;
 
 /// A JPEG APP1 szegmens XMP-előtagja (a záró nulla bájttal együtt).
@@ -13,13 +15,27 @@ const PNG_ALAIRAS: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// A kép XMP-csomagja a Pillow `info["xmp"]` szabályai szerint.
 pub(super) fn kepbol(kep: &[u8]) -> Option<Cow<'_, [u8]>> {
-    crate::kepmeret(kep)?;
     if kep.starts_with(PNG_ALAIRAS) {
+        crate::kepmeret(kep)?;
         png_szoveg::csomag(kep)
     } else if kep.starts_with(b"\xff\xd8\xff") {
+        crate::kepmeret(kep)?;
         jpeg_csomag(kep).map(Cow::Borrowed)
+    } else if kep.get(..4) == Some(b"RIFF") && kep.get(8..12) == Some(b"WEBP") {
+        crate::formatumok::webp_xmp_szelet(kep).map(Cow::Borrowed)
+    } else if kep.starts_with(b"II") || kep.starts_with(b"MM") {
+        crate::formatumok::tiff_xmp(kep).map(tiff_csomag)
     } else {
         None
+    }
+}
+
+/// A TIFF XMP-tagja a PicasaPy olvasójának bemeneteként. A 2-es típus `str` értékét a PicasaPy
+/// UTF-8-ra kódolja vissza, ezért a nem ASCII bájtok itt kétszeresen kódolódnak.
+fn tiff_csomag(xmp: TiffXmp<'_>) -> Cow<'_, [u8]> {
+    match xmp {
+        TiffXmp::Bajtok(bajtok) => Cow::Borrowed(bajtok),
+        TiffXmp::Latin1(bajtok) => Cow::Owned(png_szoveg::latin1_utf8(bajtok)),
     }
 }
 

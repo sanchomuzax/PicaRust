@@ -3,17 +3,20 @@
 //! A modul nem dekódol képadatot és nem végez lemezműveletet; csak a fejléceket,
 //! darabokat és az első IFD metaadatait vizsgálja korlátos (O(1)) memóriával.
 //! WEBP és TIFF esetén a hívónak a teljes fájl bájtjait át kell adnia, mert a
-//! WEBP-ben az EXIF a fájl végén állhat, a TIFF-ben pedig az IFD-mutatók bárhová
-//! mutathatnak a fájlon belül.
+//! WEBP-ben az EXIF és az XMP a fájl végén állhat, a TIFF-ben pedig az
+//! IFD-mutatók bárhová mutathatnak a fájlon belül.
 
 mod tiff;
 
 use crate::{Metaadat, Tiff, PILLOW_MAX_KEPMERET_PIXELS};
 
+pub(crate) use tiff::TiffXmp;
+
 struct WebpAdat<'a> {
     szelesseg: u32,
     magassag: u32,
     exif: Option<&'a [u8]>,
+    xmp: Option<&'a [u8]>,
 }
 
 /// GIF, BMP, TIFF vagy WEBP bájtokból kiolvassa a dátumot, tájolást és méretet.
@@ -36,6 +39,16 @@ pub(crate) fn olvas(bajtok: &[u8]) -> Metaadat {
 /// WEBP bájtokból kinyeri az érvényes EXIF TIFF-szeletet a GPS-olvasáshoz.
 pub(crate) fn webp_exif_szelet(bajtok: &[u8]) -> Option<&[u8]> {
     webp_elemzes(bajtok)?.exif
+}
+
+pub(crate) fn webp_xmp_szelet(bajtok: &[u8]) -> Option<&[u8]> {
+    webp_elemzes(bajtok)?.xmp
+}
+
+/// TIFF bájtokból az első IFD 700-as XMP-tagját adja vissza, ha a Pillow meg tudja nyitni a képet,
+/// és a PicasaPy olvasója nem bukik el rajta.
+pub(crate) fn tiff_xmp(bajtok: &[u8]) -> Option<TiffXmp<'_>> {
+    tiff::xmp(bajtok)
 }
 
 fn gif_olvas(bajtok: &[u8]) -> Option<Metaadat> {
@@ -241,6 +254,7 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
     let mut van_anim = false;
     let mut van_anmf = false;
     let mut elso_exif: Option<&[u8]> = None;
+    let mut elso_xmp: Option<&[u8]> = None;
 
     while hely < riff_veg {
         let (negyes, adat, kovetkezo) = riff_darab(tartalom, hely)?;
@@ -300,6 +314,9 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
             b"EXIF" if elso_exif.is_none() => {
                 elso_exif = Some(adat);
             }
+            b"XMP " if elso_xmp.is_none() => {
+                elso_xmp = Some(adat);
+            }
             _ => {}
         }
         hely = kovetkezo;
@@ -324,6 +341,9 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
     };
 
     let (szelesseg, magassag) = pixel_korlat_ervenyes(szelesseg, magassag)?;
+    let xmp = vp8x
+        .filter(|(jelzok, _, _)| jelzok & 0x04 != 0)
+        .and(elso_xmp);
     let tiszta_exif = match exif {
         Some(mut nyers) => {
             while let Some(maradek) = nyers.strip_prefix(b"Exif\0\0") {
@@ -343,6 +363,7 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
         szelesseg,
         magassag,
         exif: tiszta_exif,
+        xmp,
     })
 }
 
