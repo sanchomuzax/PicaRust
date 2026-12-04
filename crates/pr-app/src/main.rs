@@ -18,6 +18,8 @@ pub mod helyimenu;
 mod munkasok;
 mod prioritas;
 mod racsmodell;
+// A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
+pub mod szurogombok;
 mod tipusok;
 mod ures_allapot;
 mod valtozas_alkalmaz;
