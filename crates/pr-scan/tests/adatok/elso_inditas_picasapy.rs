@@ -255,6 +255,9 @@ pub const PICASAPY_WINDOWS_SPLITDRIVE_MERESI_MINTAK: &[(&str, &str, &str)] = &[
     ("C:x", "C:", "x"),
     ("~C:x", "", "~C:x"),
     ("\\x", "", "\\x"),
+    ("\\:x", "", "\\:x"),
+    ("/:x", "", "/:x"),
+    ("é:x", "é:", "x"),
 ];
 pub const PICASAPY_WINDOWS_JOIN_MERESI_MINTAK: &[(&str, &str, &str)] = &[
     ("C:\\Profiles", "~C:x", "C:\\Profiles\\~C:x"),
@@ -266,6 +269,10 @@ pub const PICASAPY_WINDOWS_JOIN_MERESI_MINTAK: &[(&str, &str, &str)] = &[
     ("\\\\?\\UNC\\srv\\share", "x", "\\\\?\\UNC\\srv\\share\\x"),
     ("\\\\.\\C:", "x", "\\\\.\\C:x"),
     ("C:\\Profiles", "\\x", "C:\\x"),
+    ("\\\\srv\\", "\\x", "\\\\srv\\\\x"),
+    ("\\\\srv/", "x", "\\\\srv/x"),
+    ("C:\\Profiles", "", "C:\\Profiles\\"),
+    ("é:\\Profiles", "É:x", "É:\\Profiles\\x"),
 ];
 pub const PICASAPY_WINDOWS_EXPANDUSER_MERESI_MINTAK: &[(&str, &str, &str, &str)] = &[
     ("\\\\srv", "srv", "~", "\\\\srv"),

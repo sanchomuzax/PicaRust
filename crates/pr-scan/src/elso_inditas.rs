@@ -452,64 +452,59 @@ fn windows_elvalaszto(bajt: u8) -> bool {
     bajt == b'/' || bajt == b'\\'
 }
 
-fn windows_splitdrive(utvonal: &str) -> (&str, &str) {
+/// A Python 3.12.12 `ntpath.splitroot` mása: meghajtó vagy UNC-megosztás, gyökér, maradék.
+fn windows_splitroot(utvonal: &str) -> (&str, &str, &str) {
     let bajtok = utvonal.as_bytes();
-    if bajtok.len() >= 4
-        && windows_elvalaszto(bajtok[0])
-        && windows_elvalaszto(bajtok[1])
-        && matches!(bajtok[2], b'?' | b'.')
-        && windows_elvalaszto(bajtok[3])
-    {
-        if bajtok[2] == b'?'
-            && bajtok.len() >= 8
-            && bajtok[4..7].eq_ignore_ascii_case(b"UNC")
-            && windows_elvalaszto(bajtok[7])
-        {
-            let Some(szerver_utana) = bajtok[8..]
-                .iter()
-                .position(|bajt| windows_elvalaszto(*bajt))
-            else {
-                return (utvonal, "");
-            };
-            let megosztas_kezdete = 9 + szerver_utana;
-            let Some(megosztas_utana) = bajtok[megosztas_kezdete..]
-                .iter()
-                .position(|bajt| windows_elvalaszto(*bajt))
-            else {
-                return (utvonal, "");
-            };
-            let meghajto_hossza = megosztas_kezdete + megosztas_utana;
-            return (&utvonal[..meghajto_hossza], &utvonal[meghajto_hossza..]);
-        }
-        if let Some(meghajto_hossza) = bajtok[4..]
-            .iter()
-            .position(|bajt| windows_elvalaszto(*bajt))
-        {
-            let meghajto_hossza = 4 + meghajto_hossza;
-            return (&utvonal[..meghajto_hossza], &utvonal[meghajto_hossza..]);
-        }
-        return (utvonal, "");
-    }
-    if bajtok.len() >= 2 && windows_elvalaszto(bajtok[0]) && windows_elvalaszto(bajtok[1]) {
-        if let Some(szerver_utana) = bajtok[2..]
-            .iter()
-            .position(|bajt| windows_elvalaszto(*bajt))
-        {
-            let megosztas_kezdete = 3 + szerver_utana;
-            if let Some(megosztas_utana) = bajtok[megosztas_kezdete..]
-                .iter()
-                .position(|bajt| windows_elvalaszto(*bajt))
-            {
-                let meghajto_hossza = megosztas_kezdete + megosztas_utana;
-                return (&utvonal[..meghajto_hossza], &utvonal[meghajto_hossza..]);
+    let elvalaszto_itt = |index: usize| bajtok.get(index).copied().is_some_and(windows_elvalaszto);
+    let (meghajto_vege, gyoker_vege) = if elvalaszto_itt(0) {
+        if elvalaszto_itt(1) {
+            match windows_unc_meghajto_vege(bajtok) {
+                Some(vege) => (vege, vege + 1),
+                None => (utvonal.len(), utvonal.len()),
             }
+        } else {
+            (0, 1)
         }
-        return (utvonal, "");
-    }
-    if bajtok.len() >= 2 && bajtok[1] == b':' {
-        return (&utvonal[..2], &utvonal[2..]);
-    }
-    ("", utvonal)
+    } else {
+        // A Python karakterenként indexel, ezért a meghajtó betűje nem ASCII is lehet.
+        match utvonal.char_indices().nth(1) {
+            Some((kettospont, ':')) => {
+                let vege = kettospont + 1;
+                (vege, vege + usize::from(elvalaszto_itt(vege)))
+            }
+            _ => (0, 0),
+        }
+    };
+    (
+        &utvonal[..meghajto_vege],
+        &utvonal[meghajto_vege..gyoker_vege],
+        &utvonal[gyoker_vege..],
+    )
+}
+
+/// A két elválasztóval kezdődő út meghajtójának vége, ha a megosztás után gyökér áll.
+fn windows_unc_meghajto_vege(bajtok: &[u8]) -> Option<usize> {
+    let unc_elotag = bajtok.len() >= 8
+        && bajtok[2] == b'?'
+        && windows_elvalaszto(bajtok[3])
+        && bajtok[4..7].eq_ignore_ascii_case(b"UNC")
+        && windows_elvalaszto(bajtok[7]);
+    let szerver_kezdete = if unc_elotag { 8 } else { 2 };
+    let szerver_vege = windows_kovetkezo_elvalaszto(bajtok, szerver_kezdete)?;
+    windows_kovetkezo_elvalaszto(bajtok, szerver_vege + 1)
+}
+
+fn windows_kovetkezo_elvalaszto(bajtok: &[u8], kezdet: usize) -> Option<usize> {
+    bajtok
+        .get(kezdet..)?
+        .iter()
+        .position(|bajt| windows_elvalaszto(*bajt))
+        .map(|index| kezdet + index)
+}
+
+fn windows_splitdrive(utvonal: &str) -> (&str, &str) {
+    let (meghajto, _, _) = windows_splitroot(utvonal);
+    utvonal.split_at(meghajto.len())
 }
 
 fn windows_ntpath_split(utvonal: &str) -> (&str, &str) {
@@ -525,65 +520,40 @@ fn windows_ntpath_split(utvonal: &str) -> (&str, &str) {
     (&utvonal[..meghajto.len() + fej_vegleges.len()], basename)
 }
 
+/// A Python 3.12.12 `ntpath.join` mása két elemre.
 fn windows_ntpath_join(konyvtar: &str, nev: &str) -> String {
-    let (meghajto, alaput) = windows_splitdrive(konyvtar);
-    let (uj_meghajto, uj_ut) = windows_splitdrive(nev);
-    if uj_ut
-        .as_bytes()
-        .first()
-        .is_some_and(|bajt| windows_elvalaszto(*bajt))
-    {
+    let (meghajto, gyoker, maradek) = windows_splitroot(konyvtar);
+    let (uj_meghajto, uj_gyoker, uj_maradek) = windows_splitroot(nev);
+    if !uj_gyoker.is_empty() {
         let meghajto = if uj_meghajto.is_empty() {
             meghajto
         } else {
             uj_meghajto
         };
-        let meghajto = windows_ntpath_join_meghajto(meghajto, alaput, uj_ut);
-        return format!("{meghajto}{uj_ut}");
+        return format!("{meghajto}{uj_gyoker}{uj_maradek}");
     }
-    if !uj_meghajto.is_empty() && !uj_meghajto.eq_ignore_ascii_case(meghajto) {
-        return format!("{uj_meghajto}{uj_ut}");
+    if !uj_meghajto.is_empty() && uj_meghajto.to_lowercase() != meghajto.to_lowercase() {
+        return format!("{uj_meghajto}{uj_maradek}");
     }
     let meghajto = if uj_meghajto.is_empty() {
         meghajto
     } else {
         uj_meghajto
     };
-    let meghajto = windows_ntpath_join_meghajto(meghajto, alaput, uj_ut);
-    let mut ut = alaput.to_owned();
-    if !uj_ut.is_empty() {
-        let ut_vege_elvalaszto = ut
-            .as_bytes()
-            .last()
-            .is_some_and(|bajt| windows_elvalaszto(*bajt));
-        let meghajto_bajtok = meghajto.as_bytes();
-        let meghajto_unc = meghajto_bajtok.len() >= 2
-            && windows_elvalaszto(meghajto_bajtok[0])
-            && windows_elvalaszto(meghajto_bajtok[1]);
-        let meghajto_elvalaszto_kell = ut.is_empty() && meghajto_unc && !meghajto.ends_with(':');
-        if !ut_vege_elvalaszto && (!ut.is_empty() || meghajto_elvalaszto_kell) {
-            ut.push('\\');
-        }
-        ut.push_str(uj_ut);
-    }
-    format!("{meghajto}{ut}")
-}
-
-fn windows_ntpath_join_meghajto<'a>(meghajto: &'a str, alaput: &str, nevut: &str) -> &'a str {
-    let bajtok = meghajto.as_bytes();
-    if !alaput.is_empty()
-        || nevut.is_empty()
-        || meghajto.ends_with(':')
-        || bajtok.len() <= 2
-        || !windows_elvalaszto(bajtok[0])
-        || !windows_elvalaszto(bajtok[1])
-    {
-        return meghajto;
-    }
-    meghajto
-        .strip_suffix('\\')
-        .or_else(|| meghajto.strip_suffix('/'))
-        .unwrap_or(meghajto)
+    // Üres név után is záró elválasztó kerül a nem üres maradék végére.
+    let elvalaszto = if maradek.is_empty() || maradek.ends_with(['/', '\\']) {
+        ""
+    } else {
+        "\\"
+    };
+    let ut = format!("{maradek}{elvalaszto}{uj_maradek}");
+    // UNC-megosztás és gyökértelen maradék közé elválasztó kell.
+    let unc_elvalaszto_kell = gyoker.is_empty()
+        && !ut.is_empty()
+        && !meghajto.is_empty()
+        && !meghajto.ends_with([':', '/', '\\']);
+    let koz = if unc_elvalaszto_kell { "\\" } else { gyoker };
+    format!("{meghajto}{koz}{ut}")
 }
 
 fn windows_home_nev(nyers_home: &str, nev: &str, username: Option<&str>) -> Option<String> {
