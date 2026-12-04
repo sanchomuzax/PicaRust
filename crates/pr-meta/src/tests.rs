@@ -559,6 +559,39 @@ fn jpeg_sof_markerhalmaz_es_szerkezeti_orok_a_picasapyval_megegyeznek() {
 }
 
 #[test]
+fn jpeg_bejaro_eoi_hossz_elotag_es_tem_jelolok_picasapy_szerintiek() {
+    let vart_teljes = Metaadat {
+        keszitve: Some("2023-04-05T06:07:08".to_owned()),
+        tajolas: 6,
+        szelesseg: Some(3),
+        magassag: Some(2),
+    };
+    for nev in [
+        "jpeg_eoi_before_exif",
+        "jpeg_eoi_between_split_exif",
+        "jpeg_segment_length_zero_before_exif",
+        "jpeg_segment_length_one_before_exif",
+    ] {
+        assert_eq!(eredmeny(nev), vart_teljes, "{nev}");
+        if let Some(minta) = meres(nev) {
+            assert!(super::jpeg_exif(&dekodol_hex(minta.hex)).is_some(), "{nev}");
+        }
+    }
+    for nev in [
+        "jpeg_third_byte_non_ff",
+        "jpeg_third_byte_d0",
+        "jpeg_third_byte_00_with_exif",
+        "jpeg_tem_before_exif",
+        "jpeg_tem_after_exif",
+    ] {
+        assert_eq!(eredmeny(nev), Metaadat::default(), "{nev}");
+        if let Some(minta) = meres(nev) {
+            assert_eq!(super::jpeg_exif(&dekodol_hex(minta.hex)), None, "{nev}");
+        }
+    }
+}
+
+#[test]
 fn jpeg_app1_es_png_exif_darabok_a_picasapy_szerint_olvasodnak() {
     for nev in ["jpeg_exif_app1_split", "jpeg_ff00_before_exif"] {
         assert_eq!(

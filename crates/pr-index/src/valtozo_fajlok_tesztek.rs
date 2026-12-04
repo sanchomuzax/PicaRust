@@ -129,7 +129,7 @@ fn picasapy_meresi_sor(eset: &str, fazis: &str) -> Result<Vec<String>, String> {
 fn picasapy_kepet_ellenoriz(kep: &crate::KepBongeszesiSor, sor: &[String]) -> Result<(), String> {
     assert_eq!(sor.len(), 9);
     let meret = sor[2].parse::<u64>().map_err(|hiba| hiba.to_string())?;
-    let mtime_ns = sor[3].parse::<u128>().map_err(|hiba| hiba.to_string())?;
+    let mtime_ns = sor[3].parse::<i128>().map_err(|hiba| hiba.to_string())?;
     assert_eq!(kep.meret, meret);
     assert_eq!(kep.mtime_ns, mtime_ns);
     assert_eq!(
@@ -406,7 +406,7 @@ fn bejaras_utan_torolt_kep_picasapy_szerint_megmarad_az_adott_korben() -> Result
     assert_eq!(
         kep.mtime_ns,
         vart_elso[3]
-            .parse::<u128>()
+            .parse::<i128>()
             .map_err(|hiba| hiba.to_string())?
     );
     assert_eq!(kep.taken_at, None);

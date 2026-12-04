@@ -45,7 +45,7 @@ impl Drop for TesztMappa {
     }
 }
 
-fn mappa(ut: &Path, nev: &str, kepek: &[(&str, u64, u128)]) -> Mappa {
+fn mappa(ut: &Path, nev: &str, kepek: &[(&str, u64, i128)]) -> Mappa {
     Mappa {
         ut: ut.to_path_buf(),
         nev: nev.to_string(),
@@ -81,7 +81,7 @@ fn hianyzo_keresesi_fts_tablat_azonos_verzioval_felretesz() -> Result<(), String
     let verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 2);
+    assert_eq!(verzio, 3);
     kapcsolat
         .execute_batch("DROP TABLE kepek_keresesi_fts")
         .map_err(|hiba| hiba.to_string())?;
@@ -113,7 +113,7 @@ fn hibas_keresesi_fts_tablat_azonos_verzioval_felretesz() -> Result<(), String> 
         .execute_batch(
             "DROP TABLE kepek_keresesi_fts;
              CREATE TABLE kepek_keresesi_fts (rowid INTEGER, nev TEXT);
-             PRAGMA user_version = 2;",
+             PRAGMA user_version = 3;",
         )
         .map_err(|hiba| hiba.to_string())?;
     drop(kapcsolat);

@@ -46,12 +46,7 @@ fn frissites_a_fajlolvasas_kozben_nem_tartja_az_irasizarat() -> Result<(), Strin
         return Err("az mkfifo nem tudta létrehozni a tesztcsövet".to_string());
     }
     let metadata = fs::metadata(&foto).map_err(|hiba| hiba.to_string())?;
-    let mtime_ns = metadata
-        .modified()
-        .ok()
-        .and_then(|ido| ido.duration_since(UNIX_EPOCH).ok())
-        .map(|ido| ido.as_nanos())
-        .unwrap_or_default();
+    let mtime_ns = pr_scan::modositasi_ido_ns(&metadata);
     let adatbazis = gy.join("index.sqlite");
     let index = Index::megnyit(&adatbazis).map_err(|hiba| hiba.to_string())?;
     let mappa = Mappa {

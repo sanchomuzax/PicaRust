@@ -4,7 +4,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 
-pub fn kulcs(ut: &Path, meret: u64, mtime_ns: u128) -> String {
+pub fn kulcs(ut: &Path, meret: u64, mtime_ns: i128) -> String {
     format!("{}\t{meret}\t{mtime_ns}", ut.display())
 }
 
@@ -12,7 +12,7 @@ pub fn hozzafuz(
     ut: &Path,
     kep_ut: &Path,
     meret: u64,
-    mtime_ns: u128,
+    mtime_ns: i128,
     arcok: usize,
 ) -> std::io::Result<()> {
     if let Some(mappa) = ut.parent() {
