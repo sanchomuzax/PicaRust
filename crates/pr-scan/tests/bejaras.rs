@@ -1,7 +1,7 @@
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
-use pr_scan::{almappak, fa_beolvas, kep_e, Foto, Mappa};
+use pr_scan::{almappak, fa_beolvas, fa_beolvas_hibaval, kep_e, Foto, Mappa};
 
 struct TesztMappa(PathBuf);
 
@@ -163,4 +163,31 @@ fn a_foto_es_mappa_mezoi_nyilvanosak_es_valtozatlan_tipusuak() {
     };
 
     assert_eq!(mappa.fotok, [foto]);
+}
+
+#[test]
+fn fa_beolvas_hibaval_minden_ures_bejarast_ismeretlennek_jelez() -> Result<(), String> {
+    let gy = TesztMappa::uj("hibaval_ures")?;
+    assert_eq!(
+        fa_beolvas_hibaval(&gy).olvashatatlan_mappak,
+        [gy.to_path_buf()]
+    );
+
+    std::fs::write(gy.join("jegyzet.txt"), b"nem kep").map_err(|e| e.to_string())?;
+    let nem_kep = fa_beolvas_hibaval(&gy);
+    assert!(nem_kep.mappak.is_empty());
+    assert_eq!(nem_kep.olvashatatlan_mappak, [gy.to_path_buf()]);
+
+    std::fs::remove_file(gy.join("jegyzet.txt")).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(gy.join("ures")).map_err(|e| e.to_string())?;
+    let ures_almappa = fa_beolvas_hibaval(&gy);
+    assert!(ures_almappa.mappak.is_empty());
+    assert_eq!(ures_almappa.olvashatatlan_mappak, [gy.to_path_buf()]);
+
+    std::fs::create_dir_all(gy.join("album")).map_err(|e| e.to_string())?;
+    std::fs::write(gy.join("album/kep.jpg"), b"x").map_err(|e| e.to_string())?;
+    let keppel = fa_beolvas_hibaval(&gy);
+    assert_eq!(keppel.mappak.len(), 1);
+    assert!(keppel.olvashatatlan_mappak.is_empty());
+    Ok(())
 }

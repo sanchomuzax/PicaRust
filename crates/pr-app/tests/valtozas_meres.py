@@ -6,13 +6,15 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 
 from PySide6.QtCore import QCoreApplication, QUrl
-from PySide6.QtQml import QQmlComponent, QQmlEngine, QJSEngine
+from PySide6.QtQml import QJSEngine, QQmlComponent, QQmlEngine
 
 
 def _function(source: str, name: str, path: Path) -> str:
@@ -93,7 +95,7 @@ def _viewer_measure(root: Path) -> list[str]:
         )
 
     model = PhotoGridModel()
-    a, b, c = photo(1, "a.jpg"), photo(2, "b.jpg"), photo(3, "c.jpg")
+    a, b, c, d = photo(1, "a.jpg"), photo(2, "b.jpg"), photo(3, "c.jpg"), photo(4, "d.jpg")
     model.set_photos((a, b, c))
 
     geometry_path = root / "src/picasapy/app/qml/PicasaPy/PhotoViewerGeometryActions.qml"
@@ -143,10 +145,123 @@ def _viewer_measure(root: Path) -> list[str]:
     if utolso.isError():
         raise RuntimeError(f"QJSEngine hiba (törölt utolsó kép): {utolso.toString()}")
     utolso_sor = state.property("currentIndex")
+
+    model.set_photos((a, b, d))
+    QCoreApplication.processEvents()
+    utolso_ujra_novekedett = engine.evaluate("viewer._photoPar(viewer.currentIndex).url")
+    if utolso_ujra_novekedett.isError():
+        raise RuntimeError(
+            f"QJSEngine hiba (megnőtt lista kiesett indexnél): {utolso_ujra_novekedett.toString()}"
+        )
+    utolso_ujra_novekedett_sor = state.property("currentIndex")
+
+    model.set_photos((a, b, c))
+    state.setProperty("currentIndex", 1)
+    engine.evaluate("viewer.currentIndex = 1")
+    QCoreApplication.processEvents()
+    model.set_photos((b, c))
+    QCoreApplication.processEvents()
+    elotte_torolt = engine.evaluate("viewer._photoPar(viewer.currentIndex).url")
+    if elotte_torolt.isError():
+        raise RuntimeError(f"QJSEngine hiba (nézett előtti kép törlése): {elotte_torolt.toString()}")
+    elotte_torolt_sor = state.property("currentIndex")
     return [
         f"nezo_kozepso_kep_torlese|{kozepso_sor}|{kozepso.toString()}",
         f"nezo_utolso_kep_torlese|{utolso_sor}|{utolso.toString()}",
+        f"nezo_utolso_kep_torlese_utan_uj_kep|{utolso_ujra_novekedett_sor}|{utolso_ujra_novekedett.toString()}",
+        f"nezo_elotte_kep_torlese|{elotte_torolt_sor}|{elotte_torolt.toString()}",
     ]
+
+
+def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
+    src = str(root / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from picasapy.app.photo_grid_model import PhotoGridModel
+    from picasapy.index import all_photos, open_index, sync_tree
+
+    empty_root_rows: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="picasapy-valtozas-meres-") as tmp:
+        tmp_dir = Path(tmp)
+        for case_name, setup_fn in (
+            (
+                "gyoker_egyetlen_nem_kep_fajllal",
+                lambda r: (r / "jegyzet.txt").write_text("nem kep", encoding="utf-8"),
+            ),
+            (
+                "gyoker_egyetlen_ures_mappaval",
+                lambda r: (r / "ures").mkdir(),
+            ),
+        ):
+            case_dir = tmp_dir / case_name
+            lib_dir = case_dir / "keptar"
+            album_dir = lib_dir / "album"
+            album_dir.mkdir(parents=True)
+            (album_dir / "kep.jpg").write_bytes(b"kep")
+            db_path = case_dir / "index.db"
+            with open_index(db_path) as conn:
+                sync_tree(conn, lib_dir, incremental=False)
+                model = PhotoGridModel()
+                model.set_photos(tuple(all_photos(conn)))
+                before_count = model.rowCount()
+                shutil.rmtree(album_dir)
+                setup_fn(lib_dir)
+                sync_tree(conn, lib_dir, incremental=False)
+                model.set_photos(tuple(all_photos(conn)))
+                after_count = model.rowCount()
+                after_names = [Path(model.filePathAt(i)).name for i in range(after_count)]
+            empty_root_rows.append(
+                f"{case_name}|{before_count}|{after_count}|{','.join(after_names)}"
+            )
+
+        mod_dir = tmp_dir / "modosult"
+        lib_dir = mod_dir / "keptar"
+        album_dir = lib_dir / "album"
+        album_dir.mkdir(parents=True)
+        for name in ("a.jpg", "b.jpg", "c.jpg"):
+            (album_dir / name).write_bytes(b"kezd")
+        db_path = mod_dir / "index.db"
+        with open_index(db_path) as conn:
+            sync_tree(conn, lib_dir, incremental=False)
+            model = PhotoGridModel()
+            model.set_photos(tuple(all_photos(conn)))
+
+            engine = QJSEngine()
+            selection_path = root / "src/picasapy/app/qml/selection.js"
+            qml_path = root / "src/picasapy/app/qml/PicasaPy/MainWindowPhotoSelection.qml"
+            selection = re.sub(
+                r"(?m)^\.pragma library\s*$", "", selection_path.read_text(encoding="utf-8")
+            )
+            _evaluate(engine, selection, selection_path.name)
+            for name in ("captureSelection", "restoreSelection"):
+                _evaluate(
+                    engine,
+                    _function(qml_path.read_text(encoding="utf-8"), name, qml_path),
+                    name,
+                )
+            engine.globalObject().setProperty("photosModel", engine.newQObject(model))
+            _evaluate(
+                engine,
+                "var Selection = {remapByIds: remapByIds, range: range};"
+                "var hostController = {photos: photosModel};"
+                "var hostWindow = {selectedIndexes: [1], selectedIndex: 1};"
+                "var photoSelectionState = {pendingSelectedIds: [], pendingAnchorId: ''};"
+                "photoSelectionState.captureSelection = captureSelection;"
+                "photoSelectionState.restoreSelection = restoreSelection;"
+                "photoSelectionState.captureSelection();",
+                "módosított kép kijelölés mentése",
+            )
+            (album_dir / "b.jpg").write_bytes(b"modositott hosszabb tartalom")
+            sync_tree(conn, lib_dir, incremental=False)
+            model.set_photos(tuple(all_photos(conn)))
+            _evaluate(engine, "photoSelectionState.restoreSelection();", "visszaállítás")
+            sel = engine.evaluate(
+                "hostWindow.selectedIndexes.join(',') + '|' + hostWindow.selectedIndex"
+            )
+            if sel.isError():
+                raise RuntimeError(f"QJSEngine hiba (módosult kép kijelölése): {sel.toString()}")
+            mod_row = f"modosult_kep_kijelolese|{sel.toString()}|1"
+    return empty_root_rows, mod_row
 
 
 def _measured_table(root: Path) -> str:
@@ -263,9 +378,14 @@ capture("horgonykezelo_fuggveny_es_modellcsere");
         raise RuntimeError(value.toString())
     measured = json.loads(value.toString())
     viewer = _viewer_measure(root)
+    empty_root_rows, mod_row = _sync_grid_measure(root)
     del application
-    return "".join("|".join(str(field) for field in row) + "\n" for row in measured) + "".join(
-        line + "\n" for line in viewer
+    return (
+        "".join("|".join(str(field) for field in row) + "\n" for row in measured)
+        + "".join(line + "\n" for line in viewer)
+        + mod_row
+        + "\n"
+        + "".join(line + "\n" for line in empty_root_rows)
     )
 
 
@@ -275,10 +395,16 @@ def main() -> int:
         print("Állítsd be a PICASAPY_ROOT változót a PicasaPy munkafára.", file=sys.stderr)
         return 2
     measured = _measured_table(Path(root_value))
-    expected_file = Path(__file__).resolve().parents[1] / "src/valtozas_alkalmaz_tesztek.rs"
-    source = expected_file.read_text(encoding="utf-8")
+    tests_dir = Path(__file__).resolve().parents[1] / "src"
+    expected_specs = (
+        (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_MERES"),
+        (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_NEZO_MERES"),
+        (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_MODOSULT_MERES"),
+        (tests_dir / "munkasok_valtozas_tesztek.rs", "PICASAPY_URES_GYOKER_MERES"),
+    )
     expected_tables = []
-    for name in ("PICASAPY_MERES", "PICASAPY_NEZO_MERES"):
+    for path, name in expected_specs:
+        source = path.read_text(encoding="utf-8")
         match = re.search(
             rf'pub const {name}: &str = r###"(.*?)"###;', source, re.DOTALL
         )

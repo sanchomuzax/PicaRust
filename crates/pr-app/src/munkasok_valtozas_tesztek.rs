@@ -9,6 +9,10 @@ use std::time::{Duration, Instant};
 
 use super::{indit_mappafigyelo, konyvtar, mappafigyelo_futas, mappafigyelo_lepes, Eredmeny};
 
+pub const PICASAPY_URES_GYOKER_MERES: &str = r###"gyoker_egyetlen_nem_kep_fajllal|1|1|kep.jpg
+gyoker_egyetlen_ures_mappaval|1|1|kep.jpg
+"###;
+
 struct TesztMappa(PathBuf);
 
 static KOVETKEZO_TESZTMAPPA: AtomicUsize = AtomicUsize::new(0);
@@ -207,6 +211,53 @@ fn az_ures_gyoker_ismeretlen_reszfakent_megorizi_a_racsot() -> Result<(), String
     Ok(())
 }
 
+#[test]
+fn a_nem_kep_fajlos_es_ures_almappas_gyoker_a_picasapy_szerint_megorzi_a_racsot(
+) -> Result<(), String> {
+    let mut tabla = String::new();
+    for (nev, nem_kep_fajl) in [
+        ("gyoker_egyetlen_nem_kep_fajllal", true),
+        ("gyoker_egyetlen_ures_mappaval", false),
+    ] {
+        let gyoker = TesztMappa::uj()?;
+        let album = gyoker.join("album");
+        std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+        let kep = album.join("kep.jpg");
+        std::fs::write(&kep, b"kep").map_err(|hiba| hiba.to_string())?;
+        let mut elozo = pr_scan::fa_beolvas_hibaval(&gyoker).mappak;
+        let kezdo_db: usize = elozo.iter().map(|mappa| mappa.fotok.len()).sum();
+        let mut ismert = HashSet::new();
+        let (ki, be) = mpsc::channel();
+
+        std::fs::remove_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+        if nem_kep_fajl {
+            std::fs::write(gyoker.join("jegyzet.txt"), b"nem kep")
+                .map_err(|hiba| hiba.to_string())?;
+        } else {
+            std::fs::create_dir_all(gyoker.join("ures")).map_err(|hiba| hiba.to_string())?;
+        }
+
+        assert_eq!(
+            mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki),
+            Some(false)
+        );
+        assert!(matches!(be.try_recv(), Err(TryRecvError::Empty)));
+
+        let utana_db: usize = elozo.iter().map(|mappa| mappa.fotok.len()).sum();
+        let nevek = elozo
+            .iter()
+            .flat_map(|mappa| mappa.fotok.iter())
+            .filter_map(|foto| foto.ut.file_name())
+            .map(|fajlnev| fajlnev.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(",");
+        tabla.push_str(&format!("{nev}|{kezdo_db}|{utana_db}|{nevek}\n"));
+    }
+
+    assert_eq!(tabla.as_bytes(), PICASAPY_URES_GYOKER_MERES.as_bytes());
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn a_gyoker_atmeneti_olvashatatlansaga_megoriz_es_visszaallas_utan_nincs_tomeges_uj_kep(
@@ -376,21 +427,31 @@ fn hibas_bejaras_engedelyhibaval(
     let olvashatatlan = if std::fs::read_dir(ismeretlen_ut).is_err() {
         pr_scan::fa_beolvas_hibaval(gyoker).olvashatatlan_mappak
     } else {
-        // Rootként a jogosultság elvételével (chmod) okozott olvasási hiba nem reprodukálható. Ez az ág
-        // csak az egyesítést védi; a valódi NotADirectory hibautat a
-        // gyökérként is futó fájlra cserélési teszt ellenőrzi.
+        // Rootként a jogosultság elvételével (chmod) okozott olvasási hiba nem reprodukálható.
+        // A gyerekfolyamat (uid/gid 65534) külön ellenőrzi, hogy eléri a szülőmappát és a
+        // célmappára valódi PermissionDenied hibát kap.
+        use std::os::unix::fs::PermissionsExt;
         use std::os::unix::process::CommandExt;
+        if let Some(szulo) = gyoker.parent() {
+            let _ = std::fs::set_permissions(szulo, std::fs::Permissions::from_mode(0o755));
+        }
+        if gyoker != ismeretlen_ut {
+            std::fs::set_permissions(gyoker, std::fs::Permissions::from_mode(0o755))
+                .map_err(|hiba| hiba.to_string())?;
+        }
         let exe = std::env::current_exe().map_err(|hiba| hiba.to_string())?;
         let output = Command::new(exe)
             .arg("permission_scan_child")
             .env("PICARUST_PERMISSION_SCAN_PATH", ismeretlen_ut)
+            .env("PICARUST_PERMISSION_SCAN_ROOT", gyoker)
             .uid(65534)
             .gid(65534)
             .output()
             .map_err(|hiba| hiba.to_string())?;
         if !output.status.success() {
             return Err(format!(
-                "a jogosultsági próbagyerek nem észlelte a hibát: {}",
+                "a jogosultsági próbagyerek nem észlelte a hibát (stdout: {}, stderr: {})",
+                String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
@@ -406,11 +467,57 @@ fn hibas_bejaras_engedelyhibaval(
 
 #[cfg(unix)]
 #[test]
-fn permission_scan_child() {
+fn permission_scan_child() -> Result<(), String> {
     let Ok(ut) = std::env::var("PICARUST_PERMISSION_SCAN_PATH") else {
-        return;
+        return Ok(());
     };
     let ut = PathBuf::from(ut);
-    let bejaras = pr_scan::fa_beolvas_hibaval(&ut);
-    assert_eq!(bejaras.olvashatatlan_mappak, [ut]);
+    let szulo = ut
+        .parent()
+        .ok_or_else(|| format!("a célmappának nincs szülője: {}", ut.display()))?;
+    std::fs::read_dir(szulo).map_err(|hiba| {
+        format!(
+            "a gyerekfolyamat nem éri el a szülőmappát ({}): {hiba}",
+            szulo.display()
+        )
+    })?;
+    let adat = std::fs::symlink_metadata(&ut).map_err(|hiba| {
+        format!(
+            "a gyerekfolyamat nem éri el a célmappát ({}): {hiba}",
+            ut.display()
+        )
+    })?;
+    assert!(adat.is_dir(), "a célútvonal nem mappa: {}", ut.display());
+    match std::fs::read_dir(&ut) {
+        Ok(_) => {
+            return Err(format!(
+                "a célmappa olvasható maradt a gyerekfolyamatban: {}",
+                ut.display()
+            ));
+        }
+        Err(hiba) => assert_eq!(
+            hiba.kind(),
+            std::io::ErrorKind::PermissionDenied,
+            "a célmappára nem PermissionDenied hiba érkezett ({}): {hiba}",
+            ut.display()
+        ),
+    }
+
+    let gyoker = std::env::var("PICARUST_PERMISSION_SCAN_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| ut.clone());
+    if gyoker != ut {
+        std::fs::read_dir(&gyoker).map_err(|hiba| {
+            format!(
+                "a gyerekfolyamat nem éri el a gyökérkönyvtárat ({}): {hiba}",
+                gyoker.display()
+            )
+        })?;
+        let bejaras = pr_scan::fa_beolvas_hibaval(&gyoker);
+        assert_eq!(bejaras.olvashatatlan_mappak, [ut]);
+    } else {
+        let bejaras = pr_scan::fa_beolvas_hibaval(&ut);
+        assert_eq!(bejaras.olvashatatlan_mappak, [ut]);
+    }
+    Ok(())
 }

@@ -180,9 +180,10 @@ impl Allapot {
             }
         }
 
-        // A PicasaPy nézője modellcsere után a korábbi számszerű soron marad.
-        // Ha az index kikerült az új listából, a megjelenítő üres képet kap.
-        self.nezett = regi_nezett.filter(|&index| index < uj_fotok.len());
+        // A PicasaPy nézője modellcsere után a korábbi számszerű soron marad,
+        // akkor is, ha az index ideiglenesen a lista végén túlra esik.
+        // Ha a lista később újra megnő, a megjelenítő az új képet mutatja.
+        self.nezett = regi_nezett;
         self.fotok = uj_fotok;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;

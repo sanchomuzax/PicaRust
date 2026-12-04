@@ -60,6 +60,7 @@ pub(crate) fn alkalmaz(
         .and_then(|id| allapot.fotok.get(id).cloned().map(|foto| (id, foto)));
     let nezo = match (regi_nezett, uj_nezett) {
         (Some((id, _)), None) => NezoEredmeny::Kiuritendo { id },
+        (None, Some((id, uj))) => NezoEredmeny::Ujratoltendo { id, foto: uj },
         (Some((_, regi)), Some((id, uj))) if regi != uj => {
             NezoEredmeny::Ujratoltendo { id, foto: uj }
         }
