@@ -212,109 +212,31 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
 
 /// Bejárja a képtárat úgy, hogy a nem olvasható mappákat külön jelzi.
 ///
-/// A gyökér `NotFound` vagy `NotADirectory` hibája, valamint minden olyan
-/// eset, amikor a teljes bejárás üres mappalistát ad (üres gyökér, csak nem
-/// kép fájl vagy csak üres almappa), ismeretlen részfát jelent a PicasaPy
-/// üres bejárási eredményéhez hasonlóan (#254). Kivétel, ha a bejárás szabályai
-/// szerint bármelyik mappában `.picasa.ini` vagy `Picasa.ini` marad: a PicasaPy
-/// az ilyen mappát látottnak veszi, ezért ez elérhető, üres képtár (#282).
-/// Bejárás közben az almappák `NotFound` és `NotADirectory` hibái megszűnt
-/// útvonalat jelentenek. Minden más `read_dir` hiba ismeretlen részfa, amelyet
-/// a hívó az előző állapotból tarthat meg. A meglévő `fa_beolvas` változat
-/// viselkedése ettől független.
+/// A bejárás szabályai a [`fa_beolvas`] szabályai (#306): ld. [`bejaras_szabalyok`]. A nem
+/// olvasható mappa és a ki nem deríthető linkcél ismeretlen részfa, amelyet a hívó az előző
+/// állapotból tarthat meg; a megszűnt útvonal, így a törött link, nem az.
+///
+/// A gyökér is ismeretlen részfa, ha a bejárás sem képet, sem `.picasa.ini` vagy `Picasa.ini`
+/// fájlt nem talál, és a névszűrő sem hagyott ki almappát: a PicasaPy `sync_tree` ilyenkor nem
+/// takarít (#254, #282, #306). Ez fedi a hiányzó, a fájlra cserélt, az üres és a csak nem kép
+/// fájlt tartalmazó gyökeret is.
 pub fn fa_beolvas_hibaval(ut: &Path) -> Bejaras {
-    let mut bejaras = Bejaras::default();
-    fa_beolvas_hibaval_belso(ut, &[], &mut bejaras, true);
-    if bejaras.mappak.is_empty() && !bejaras_szabalyok::van_csak_inis_mappa(ut) {
-        bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
+    // A csak inis mappa is találat, mint a PicasaPy indexbejárásánál (`include_ini_only`).
+    let beallitas = BejarasBeallitas::alap().ini_mappakkal(true);
+    let jarat = bejaras_szabalyok::bejar(ut, &beallitas, true);
+    let gyoker_elerheto = !jarat.mappak.is_empty() || jarat.nevszurt;
+    let mut olvashatatlan_mappak = jarat.olvashatatlan;
+    if !gyoker_elerheto {
+        olvashatatlan_mappak.push(ut.to_path_buf());
     }
-    bejaras.olvashatatlan_mappak.sort();
-    bejaras.olvashatatlan_mappak.dedup();
-    bejaras
-}
-
-fn fa_beolvas_hibaval_belso(
-    ut: &Path,
-    kikapcsolt: &[Csoport],
-    bejaras: &mut Bejaras,
-    gyoker: bool,
-) {
-    let bejegyzesek = match std::fs::read_dir(ut) {
-        Ok(bejegyzesek) => bejegyzesek,
-        Err(hiba)
-            if matches!(
-                hiba.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-            ) =>
-        {
-            if gyoker {
-                bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-            }
-            return;
-        }
-        Err(_) => {
-            bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-            return;
-        }
-    };
-
-    let mut fotok = Vec::new();
-    let mut almappak = Vec::new();
-    let mut van_engedelyezett_media = false;
-    let mut van_kikapcsolt_media = false;
-    for bejegyzes in bejegyzesek {
-        let bejegyzes = match bejegyzes {
-            Ok(bejegyzes) => bejegyzes,
-            Err(_) => {
-                bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-                return;
-            }
-        };
-        let fajta = match bejegyzes.file_type() {
-            Ok(fajta) => fajta,
-            Err(_) => {
-                bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-                return;
-            }
-        };
-        let fajl_ut = bejegyzes.path();
-        if fajta.is_dir() {
-            almappak.push(fajl_ut);
-        } else if fajta.is_file() {
-            if media_fajta_engedelyezessel(&fajl_ut, kikapcsolt).is_some() {
-                van_engedelyezett_media = true;
-                let adat = match bejegyzes.metadata() {
-                    Ok(adat) => adat,
-                    Err(_) => {
-                        bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-                        return;
-                    }
-                };
-                fotok.push(Foto {
-                    ut: fajl_ut,
-                    meret: adat.len(),
-                    mtime_ns: modositasi_ido_ns(&adat),
-                });
-            } else if media_fajta(&fajl_ut).is_some() {
-                van_kikapcsolt_media = true;
-            }
-        }
-    }
-    fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
-    almappak.sort();
-    if !fotok.is_empty() || (!van_engedelyezett_media && van_kikapcsolt_media) {
-        let nev = ut
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| ut.display().to_string());
-        bejaras.mappak.push(Mappa {
-            ut: ut.to_path_buf(),
-            nev,
-            fotok,
-        });
-    }
-    for al in almappak {
-        fa_beolvas_hibaval_belso(&al, kikapcsolt, bejaras, false);
+    olvashatatlan_mappak.sort();
+    olvashatatlan_mappak.dedup();
+    // Kikapcsolt fájltípus nélkül kép nélküli találat csak ini miatt keletkezik.
+    let mut mappak = jarat.mappak;
+    mappak.retain(|mappa| !mappa.fotok.is_empty());
+    Bejaras {
+        mappak,
+        olvashatatlan_mappak,
     }
 }
 

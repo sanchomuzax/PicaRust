@@ -9,6 +9,7 @@ mod elrendezes;
 mod feladat;
 mod felulet;
 pub mod idobelyeg;
+pub mod idorend;
 pub mod importalas;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
@@ -32,6 +33,12 @@ mod tipusok;
 mod ures_allapot;
 mod valtozas_alkalmaz;
 
+#[cfg(test)]
+#[path = "idorend_kartyalista_tesztek.rs"]
+mod idorend_kartyalista_tesztek;
+#[cfg(test)]
+#[path = "idorend_tesztek.rs"]
+mod idorend_tesztek;
 #[cfg(test)]
 #[path = "valtozas_alkalmaz_tesztek.rs"]
 mod valtozas_alkalmaz_tesztek;
