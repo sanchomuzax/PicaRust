@@ -194,11 +194,12 @@ impl Index {
     }
 
     /// A fájlok és a `.picasa.ini` olvasása az írási tranzakción kívül történik. A tranzakció előtt
-    /// ellenőrzi a korábbi indexpillanatot, a tranzakcióban pedig a képfájlok méretét és idejét;
-    /// változáskor hibával tér vissza. JPEG-nél legfeljebb 16 MiB-nyi, SOS előtti metaadatot tart
-    /// meg; ha a szegmensek átlépik a határt, a kép metaadata üres lesz. A nyers kép és a videó
-    /// tartalmát nem olvassa. Azonos képútvonal többszöri előfordulásakor az utolsó érvényes
-    /// bejegyzés marad az indexben.
+    /// ellenőrzi a korábbi indexpillanatot. A méret és az idő a bejáráskori érték marad; a kép
+    /// metaadata a frissítés közbeni fájlolvasásból származik. Ha a fájl ezután változik vagy
+    /// eltűnik, a következő frissítés átveszi az új állapotot. JPEG-nél legfeljebb 16 MiB-nyi, SOS
+    /// előtti metaadatot tart meg; ha a szegmensek átlépik a határt, a kép metaadata üres lesz. A
+    /// nyers kép és a videó tartalmát nem olvassa. Azonos képútvonal többszöri előfordulásakor az
+    /// utolsó érvényes bejegyzés marad az indexben.
     pub fn frissit(&mut self, mappak: &[Mappa]) -> Result<Osszesites, Hiba> {
         for _ in 0..3 {
             let regi_kepek = kepek::regi_kepek(&self.kapcsolat)?;
@@ -215,13 +216,6 @@ impl Index {
                 drop(tx);
                 continue;
             }
-            if !kepek::fajlok_valtozatlanok(&cel_kepek) {
-                drop(tx);
-                return Err(Hiba::Lekerdezes(
-                    "Egy kép mérete vagy módosítási ideje megváltozott a bejárás óta".to_string(),
-                ));
-            }
-
             let mut uj = 0_u64;
             let mut modosult = 0_u64;
             for (kulcs, adat) in &cel_kepek {
@@ -564,6 +558,9 @@ pub(crate) fn ut_betoltes(bajtok: &[u8]) -> Result<PathBuf, Hiba> {
         Ok(PathBuf::from(szoveg))
     }
 }
+
+#[cfg(test)]
+mod valtozo_fajlok_tesztek;
 
 #[cfg(test)]
 mod tranzakcio_tesztek {

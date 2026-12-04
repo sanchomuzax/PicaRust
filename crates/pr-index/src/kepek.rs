@@ -37,12 +37,10 @@ struct IniMezok {
 }
 
 pub(crate) struct KepAdat {
-    pub(crate) ut: PathBuf,
     pub(crate) mappa: PathBuf,
     nev_keres: String,
     pub(crate) meret: i64,
     pub(crate) mtime_ns: i64,
-    ellenorizendo: bool,
     fajl: FajlMetaadat,
     ini: IniMezok,
 }
@@ -122,8 +120,6 @@ pub(crate) fn cel_adatok(
                 ));
                 continue;
             };
-            let ellenorizendo =
-                fs::metadata(&foto.ut).is_ok_and(|metadata| metadata.file_type().is_file());
             let fajl = match regi.get(&kulcs) {
                 Some(regi) if regi.meret == meret && regi.mtime_ns == mtime_ns => regi.fajl.clone(),
                 _ => fajl_metaadat(&foto.ut, kind),
@@ -138,12 +134,10 @@ pub(crate) fn cel_adatok(
             cel_kepek.insert(
                 kulcs,
                 KepAdat {
-                    ut: foto.ut.clone(),
                     mappa: mappa.ut.clone(),
                     nev_keres,
                     meret,
                     mtime_ns,
-                    ellenorizendo,
                     fajl,
                     ini,
                 },
@@ -198,28 +192,6 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
         );
     }
     Ok(kepek)
-}
-
-pub(crate) fn fajlok_valtozatlanok(kepek: &BTreeMap<Vec<u8>, KepAdat>) -> bool {
-    kepek.values().all(|adat| {
-        if !adat.ellenorizendo {
-            return true;
-        }
-        let Ok(metadata) = fs::metadata(&adat.ut) else {
-            return false;
-        };
-        if !metadata.file_type().is_file() {
-            return false;
-        }
-        let mtime_ns = metadata
-            .modified()
-            .ok()
-            .and_then(|ido| ido.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|ido| ido.as_nanos())
-            .unwrap_or_default();
-        i64::try_from(metadata.len()).ok() == Some(adat.meret)
-            && i64::try_from(mtime_ns).ok() == Some(adat.mtime_ns)
-    })
 }
 
 fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
