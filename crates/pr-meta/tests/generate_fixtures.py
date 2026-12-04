@@ -453,6 +453,24 @@ def _additional_cases() -> tuple[tuple[str, str], ...]:
         ("jpeg_residue_after_eoi", _jpeg(before_sof=b"\xff\xd9\x00")),
         ("jpeg_resync_ff_fill", _jpeg(before_sof=b"\xff\xff")),
         ("jpeg_resync_ff00", _jpeg(before_sof=b"\xff\x00")),
+        ("jpeg_eoi_before_exif", b"\xff\xd8\xff\xd9" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        (
+            "jpeg_eoi_between_split_exif",
+            b"\xff\xd8"
+            + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff[:24])
+            + b"\xff\xd9"
+            + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff[24:])
+            + _jpeg_segment(0xC0, _sof())
+            + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00")
+            + b"\x00\xff\xd9",
+        ),
+        ("jpeg_segment_length_zero_before_exif", _jpeg(before_sof=b"\xff\xe0\x00\x00" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff))),
+        ("jpeg_segment_length_one_before_exif", _jpeg(before_sof=b"\xff\xe0\x00\x01" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff))),
+        ("jpeg_third_byte_non_ff", b"\xff\xd8\x42" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_third_byte_d0", b"\xff\xd8\xd0" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_third_byte_00_with_exif", b"\xff\xd8\x00" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_tem_before_exif", b"\xff\xd8\xff\x01" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_tem_after_exif", b"\xff\xd8" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + b"\xff\x01" + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
         ("jpeg_truncated_segment_boundary", b"\xff\xd8\xff\xe0\x00\x08\x01"),
         ("jpeg_sos_length_2", _jpeg(after_sof=_jpeg_segment(0xDA, b"", 2))),
         ("jpeg_sos_length_7", _jpeg(after_sof=_jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f", 7))),
