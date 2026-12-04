@@ -19,6 +19,8 @@ pub mod mappafa;
 pub mod albumlista;
 // A főmenüsor felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod menusor;
+// A főablak gyorsbillentyűinek felület nélküli modellje.
+pub mod gyorsbill;
 // A helyi menük felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod helyimenu;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
