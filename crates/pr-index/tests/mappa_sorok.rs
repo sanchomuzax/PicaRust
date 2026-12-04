@@ -115,6 +115,16 @@ fn bemeneti_mintak(gyoker: &Path) -> Result<Vec<Mappa>, String> {
             &[("kep.jpg", 7, 1_704_067_200_000_000_000, false)],
         ),
         (
+            "modositott-kep",
+            None,
+            &[("kep.jpg", 7, 1_704_067_200_000_000_000, false)],
+        ),
+        (
+            "kezi-kepdatum",
+            None,
+            &[("kep.jpg", 6, 1_704_067_200_000_000_000, false)],
+        ),
+        (
             "rejtett-kep",
             Some("2023-07-08"),
             &[
@@ -217,7 +227,7 @@ fn picasapy_minta_proba() -> Result<(), String> {
     let fajl = gy.join("index.sqlite");
     let konyvtar = gy.join("konyvtar");
     fs::create_dir_all(&konyvtar).map_err(|hiba| hiba.to_string())?;
-    let mappak = bemeneti_mintak(&konyvtar)?;
+    let mut mappak = bemeneti_mintak(&konyvtar)?;
     // a PicasaPy `set_folder_hidden` ugyanezt a sort írja a mappa ini-jébe
     fs::write(
         konyvtar.join("rejtett-mappa/.picasa.ini"),
@@ -226,6 +236,36 @@ fn picasapy_minta_proba() -> Result<(), String> {
     .map_err(|hiba| hiba.to_string())?;
     let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
     index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
+
+    let modositott_ut = konyvtar.join("modositott-kep/kep.jpg");
+    fs::write(&modositott_ut, b"modositva").map_err(|hiba| hiba.to_string())?;
+    ido_beallit(&modositott_ut, 1_706_745_600_000_000_000)?;
+    let kezi_ut = konyvtar.join("kezi-kepdatum/kep.jpg");
+    let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    let modositott_sorok = kapcsolat
+        .execute(
+            "UPDATE kepek
+             SET taken_at_override = '2025-02-03T04:05:06'
+             WHERE mappa = (SELECT ut FROM mappak WHERE nev = 'kezi-kepdatum')
+               AND nev_keres = 'kep.jpg'",
+            [],
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(modositott_sorok, 1);
+    drop(kapcsolat);
+    fs::write(&kezi_ut, b"modositott").map_err(|hiba| hiba.to_string())?;
+    ido_beallit(&kezi_ut, 1_709_251_200_000_000_000)?;
+    for mappa in &mut mappak {
+        if mappa.nev == "modositott-kep" {
+            mappa.fotok[0].meret = 9;
+            mappa.fotok[0].mtime_ns = 1_706_745_600_000_000_000;
+        } else if mappa.nev == "kezi-kepdatum" {
+            mappa.fotok[0].meret = 10;
+            mappa.fotok[0].mtime_ns = 1_709_251_200_000_000_000;
+        }
+    }
+    index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
+
     let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
     kapcsolat
         .execute(
@@ -413,7 +453,7 @@ fn mappalista_harmas_schemaverzio_v2_ujraepitest_ellenoriz() -> Result<(), Strin
         .map_err(|hiba| hiba.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 3);
+    assert_eq!(verzio, 4);
     assert_eq!(
         oszlopok,
         ["ut", "nev", "datum", "has_ini", "hidden"].map(str::to_string)
@@ -431,4 +471,103 @@ fn mappalista_harmas_schemaverzio_v2_ujraepitest_ellenoriz() -> Result<(), Strin
         .map_err(|hiba| hiba.to_string())?
         .is_empty());
     Ok(())
+}
+
+#[test]
+fn mappalista_elso_lataskori_fajlidot_tartja_meg_modositaskor() -> Result<(), String> {
+    rogzitett_idozonaban(
+        "mappalista_elso_lataskori_fajlidot_tartja_meg_modositaskor",
+        "UTC0",
+        || {
+            let gy = TesztMappa::uj("first-seen-mtime")?;
+            let fajl = gy.join("index.sqlite");
+            let album = gy.join("album");
+            fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+            let foto = album.join("kep.jpg");
+            fs::write(&foto, b"eredeti").map_err(|hiba| hiba.to_string())?;
+            ido_beallit(&foto, 1_704_067_200_000_000_000)?;
+            let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+            index
+                .frissit(&fa_beolvas(&album))
+                .map_err(|hiba| hiba.to_string())?;
+
+            fs::write(&foto, b"modositott").map_err(|hiba| hiba.to_string())?;
+            ido_beallit(&foto, 1_709_251_200_000_000_000)?;
+            index
+                .frissit(&fa_beolvas(&album))
+                .map_err(|hiba| hiba.to_string())?;
+
+            let sorok = index
+                .mappa_rendezesi_sorok(false)
+                .map_err(|hiba| hiba.to_string())?;
+            assert_eq!(sorok.len(), 1);
+            assert_eq!(sorok[0].datum.as_deref(), Some("2024-01-01T00:00:00"));
+            assert_eq!(sorok[0].utolso_valtozas, 1_709_251_200_000_000_000);
+
+            let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+            let (mtime_ns, first_seen): (i64, Option<i64>) = kapcsolat
+                .query_row(
+                    "SELECT mtime_ns, first_seen_mtime_ns FROM kepek LIMIT 1",
+                    [],
+                    |sor| Ok((sor.get(0)?, sor.get(1)?)),
+                )
+                .map_err(|hiba| hiba.to_string())?;
+            assert_eq!(mtime_ns, 1_709_251_200_000_000_000);
+            assert_eq!(first_seen, Some(1_704_067_200_000_000_000));
+            Ok(())
+        },
+    )
+}
+
+#[test]
+fn mappalista_kezi_kepdatumot_elonyben_reszesiti_es_megorzi() -> Result<(), String> {
+    rogzitett_idozonaban(
+        "mappalista_kezi_kepdatumot_elonyben_reszesiti_es_megorzi",
+        "UTC0",
+        || {
+            let gy = TesztMappa::uj("taken-at-override")?;
+            let fajl = gy.join("index.sqlite");
+            let album = gy.join("album");
+            fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+            let foto = album.join("foto.jpg");
+            fs::write(&foto, jpeg_exif_adott_datummal("2022:03:04 05:06:07"))
+                .map_err(|hiba| hiba.to_string())?;
+            ido_beallit(&foto, 1_704_067_200_000_000_000)?;
+            let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+            index
+                .frissit(&fa_beolvas(&album))
+                .map_err(|hiba| hiba.to_string())?;
+
+            let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+            kapcsolat
+                .execute(
+                    "UPDATE kepek SET taken_at_override = '2025-05-06T07:08:09'",
+                    [],
+                )
+                .map_err(|hiba| hiba.to_string())?;
+            drop(kapcsolat);
+
+            fs::write(&foto, jpeg_exif_adott_datummal("2023:03:04 05:06:07"))
+                .map_err(|hiba| hiba.to_string())?;
+            ido_beallit(&foto, 1_709_251_200_000_000_000)?;
+            index
+                .frissit(&fa_beolvas(&album))
+                .map_err(|hiba| hiba.to_string())?;
+
+            let sorok = index
+                .mappa_rendezesi_sorok(false)
+                .map_err(|hiba| hiba.to_string())?;
+            assert_eq!(sorok.len(), 1);
+            assert_eq!(sorok[0].datum.as_deref(), Some("2025-05-06T07:08:09"));
+
+            let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+            let feluliras: Option<String> = kapcsolat
+                .query_row("SELECT taken_at_override FROM kepek LIMIT 1", [], |sor| {
+                    sor.get(0)
+                })
+                .map_err(|hiba| hiba.to_string())?;
+            assert_eq!(feluliras.as_deref(), Some("2025-05-06T07:08:09"));
+            Ok(())
+        },
+    )
 }

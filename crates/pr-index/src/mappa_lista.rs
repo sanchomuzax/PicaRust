@@ -86,16 +86,17 @@ pub(crate) fn mappak_beszur(
     Ok(())
 }
 
-/// Az ini-ben dátum nélküli mappa dátuma a legrégebbi kép ideje: az EXIF-felvételi idő, ennek
-/// híján a fájlidő helyi időben. A PicasaPy ezen felül a kézi képdátumot (`taken_at_override`) és
-/// az első látáskor befagyasztott fájlidőt (`first_seen_mtime_ns`) is figyelembe veszi; az indexben
-/// ilyen oszlop nincs, itt az élő fájlidő számít.
+/// Az ini-ben dátum nélküli mappa dátuma a legrégebbi kép ideje: a kézi képdátum
+/// (`taken_at_override`), ennek híján az EXIF-felvételi idő (`taken_at`), különben az első
+/// látáskor befagyasztott fájlidő (`first_seen_mtime_ns`) vagy annak híján az élő fájlidő
+/// helyi időben.
 pub(crate) fn szamitott_datumok_kitoltese(tx: &Transaction<'_>) -> Result<(), Hiba> {
     tx.execute(
         "UPDATE mappak SET datum = (
             SELECT MIN(COALESCE(
-                k.taken_at,
-                strftime('%Y-%m-%dT%H:%M:%S', k.mtime_ns / 1000000000,
+                COALESCE(k.taken_at_override, k.taken_at),
+                strftime('%Y-%m-%dT%H:%M:%S',
+                         COALESCE(k.first_seen_mtime_ns, k.mtime_ns) / 1000000000,
                          'unixepoch', 'localtime')
             ))
             FROM kepek AS k WHERE k.mappa = mappak.ut

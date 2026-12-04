@@ -45,6 +45,8 @@ pub(crate) struct KepAdat {
     nev_keres: String,
     pub(crate) meret: i64,
     pub(crate) mtime_ns: i64,
+    pub(crate) taken_at_override: Option<String>,
+    pub(crate) first_seen_mtime_ns: i64,
     fajl: FajlMetaadat,
     ini: IniMezok,
 }
@@ -54,6 +56,8 @@ pub(crate) struct RegiKep {
     pub(crate) mappa: Vec<u8>,
     pub(crate) meret: i64,
     pub(crate) mtime_ns: i64,
+    pub(crate) taken_at_override: Option<String>,
+    pub(crate) first_seen_mtime_ns: Option<i64>,
     fajl: FajlMetaadat,
 }
 
@@ -116,10 +120,15 @@ pub(crate) fn cel_adatok(
                 ));
                 continue;
             };
-            let fajl = match regi.get(&kulcs) {
+            let korabbi = regi.get(&kulcs);
+            let fajl = match korabbi {
                 Some(regi) if regi.meret == meret && regi.mtime_ns == mtime_ns => regi.fajl.clone(),
                 _ => fajl_metaadat(&foto.ut, kind),
             };
+            let taken_at_override = korabbi.and_then(|regi| regi.taken_at_override.clone());
+            let first_seen_mtime_ns = korabbi
+                .and_then(|regi| regi.first_seen_mtime_ns)
+                .unwrap_or(mtime_ns);
             let nev_keres = foto
                 .ut
                 .file_name()
@@ -134,6 +143,8 @@ pub(crate) fn cel_adatok(
                     nev_keres,
                     meret,
                     mtime_ns,
+                    taken_at_override,
+                    first_seen_mtime_ns,
                     fajl,
                     ini,
                 },
@@ -151,8 +162,8 @@ pub(crate) fn cel_adatok(
 pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, RegiKep>, Hiba> {
     let mut statement = kapcsolat
         .prepare(
-            "SELECT ut, mappa, meret, mtime_ns, kind, taken_at, orientation,
-                    width, height, exif_lat, exif_lon FROM kepek",
+            "SELECT ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns,
+                    kind, taken_at, orientation, width, height, exif_lat, exif_lon FROM kepek",
         )
         .map_err(lekerdezesi_hiba)?;
     let sorok = statement
@@ -162,27 +173,32 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                 sor.get::<_, Vec<u8>>(1)?,
                 sor.get::<_, i64>(2)?,
                 sor.get::<_, i64>(3)?,
+                sor.get::<_, Option<String>>(4)?,
+                sor.get::<_, Option<i64>>(5)?,
                 FajlMetaadat {
-                    kind: sor.get(4)?,
-                    taken_at: sor.get(5)?,
-                    orientation: sor.get(6)?,
-                    width: sor.get(7)?,
-                    height: sor.get(8)?,
-                    exif_lat: sor.get(9)?,
-                    exif_lon: sor.get(10)?,
+                    kind: sor.get(6)?,
+                    taken_at: sor.get(7)?,
+                    orientation: sor.get(8)?,
+                    width: sor.get(9)?,
+                    height: sor.get(10)?,
+                    exif_lat: sor.get(11)?,
+                    exif_lon: sor.get(12)?,
                 },
             ))
         })
         .map_err(lekerdezesi_hiba)?;
     let mut kepek = HashMap::new();
     for sor in sorok {
-        let (ut, mappa, meret, mtime_ns, fajl) = sor.map_err(lekerdezesi_hiba)?;
+        let (ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns, fajl) =
+            sor.map_err(lekerdezesi_hiba)?;
         kepek.insert(
             ut,
             RegiKep {
                 mappa,
                 meret,
                 mtime_ns,
+                taken_at_override,
+                first_seen_mtime_ns,
                 fajl,
             },
         );
@@ -464,10 +480,11 @@ pub(crate) fn kepek_beszur(
             "INSERT INTO kepek (
                 ut, mappa, nev_keres, kind, meret, mtime_ns, star, hidden,
                 caption_ini, keywords_ini, rotate_steps, flip_flags, filters,
-                taken_at, orientation, width, height, geotag_ini, exif_lat, exif_lon
+                taken_at, taken_at_override, orientation, width, height,
+                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns
              ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                ?14, ?15, ?16, ?17, ?18, ?19, ?20
+                ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22
              )",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -488,12 +505,14 @@ pub(crate) fn kepek_beszur(
                 i64::from(adat.ini.flip_flags),
                 adat.ini.filters,
                 adat.fajl.taken_at,
+                adat.taken_at_override,
                 adat.fajl.orientation,
                 adat.fajl.width,
                 adat.fajl.height,
                 adat.ini.geotag_ini,
                 adat.fajl.exif_lat,
                 adat.fajl.exif_lon,
+                adat.first_seen_mtime_ns,
             ])
             .map_err(lekerdezesi_hiba)?;
     }
