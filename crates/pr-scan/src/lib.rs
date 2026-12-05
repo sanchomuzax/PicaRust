@@ -6,15 +6,19 @@
 
 pub mod bejaras_szabalyok;
 pub mod config_files;
+mod elerhetoseg;
 /// A PicasaPy első indítási mappalistájának és útvonalhibáinak felület nélküli modellje.
 pub mod elso_inditas;
 pub mod exclude;
 pub mod fajltipusok;
+#[cfg(any(not(unix), test))]
+mod kotetkulcs;
 pub mod kulonbseg;
 pub mod mappakezelo;
 pub mod scanlist;
 pub mod watched;
 pub use bejaras_szabalyok::{fa_beolvas_beallitasokkal, BejarasBeallitas, NevSzuro};
+pub use elerhetoseg::levalasztottnak_latszik;
 use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 pub use kulonbseg::{kulonbseg, Valtozasok};
 
@@ -60,11 +64,16 @@ pub struct Mappa {
     pub fotok: Vec<Foto>,
 }
 
-/// A bejárás elérhető eredményei és azok a mappák, amelyekről nem olvasható a tartalom.
+/// A bejárás elérhető eredményei, azok a mappák, amelyekről nem olvasható a tartalom, és a
+/// megtalált mappák olvashatatlan adatú képei.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Bejaras {
     pub mappak: Vec<Mappa>,
     pub olvashatatlan_mappak: Vec<PathBuf>,
+    /// A megtalált mappákban listázott képfájlok, amelyek adata nem olvasható (törött vagy
+    /// elérhetetlen fájllink, I/O-hiba). A [`Mappa::fotok`] listában nincsenek; a hívó az előző
+    /// rekordjukat tarthatja meg (#316).
+    pub olvashatatlan_kepek: Vec<PathBuf>,
 }
 
 pub fn kep_e(ut: &Path) -> bool {
@@ -214,12 +223,18 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
 ///
 /// A bejárás szabályai a [`fa_beolvas`] szabályai (#306): ld. [`bejaras_szabalyok`]. A nem
 /// olvasható mappa és a ki nem deríthető linkcél ismeretlen részfa, amelyet a hívó az előző
-/// állapotból tarthat meg; a megszűnt útvonal, így a törött link, nem az.
+/// állapotból tarthat meg; a megszűnt útvonal, így a törött mappalink, nem az. A megtalált mappa
+/// olvashatatlan adatú képei, a törött fájllink is, a [`Bejaras::olvashatatlan_kepek`] listában
+/// vannak (#316).
 ///
 /// A gyökér is ismeretlen részfa, ha a bejárás sem képet, sem `.picasa.ini` vagy `Picasa.ini`
 /// fájlt nem talál, és a névszűrő sem hagyott ki almappát: a PicasaPy `sync_tree` ilyenkor nem
 /// takarít (#254, #282, #306). Ez fedi a hiányzó, a fájlra cserélt, az üres és a csak nem kép
 /// fájlt tartalmazó gyökeret is.
+///
+/// A listázható, de be nem járható (`r--`) mappa nem találat és nem ismeretlen részfa, mert egy
+/// képének sem olvasható az adata; az almappái ismeretlen részfák. Az előző állapotból kimaradó
+/// mappáról a hívó a [`levalasztottnak_latszik`] függvénnyel dönti el, megtartja-e (#316).
 pub fn fa_beolvas_hibaval(ut: &Path) -> Bejaras {
     // A csak inis mappa is találat, mint a PicasaPy indexbejárásánál (`include_ini_only`).
     let beallitas = BejarasBeallitas::alap().ini_mappakkal(true);
@@ -231,12 +246,15 @@ pub fn fa_beolvas_hibaval(ut: &Path) -> Bejaras {
     }
     olvashatatlan_mappak.sort();
     olvashatatlan_mappak.dedup();
+    let mut olvashatatlan_kepek = jarat.hibas_kepek;
+    olvashatatlan_kepek.sort();
     // Kikapcsolt fájltípus nélkül kép nélküli találat csak ini miatt keletkezik.
     let mut mappak = jarat.mappak;
     mappak.retain(|mappa| !mappa.fotok.is_empty());
     Bejaras {
         mappak,
         olvashatatlan_mappak,
+        olvashatatlan_kepek,
     }
 }
 

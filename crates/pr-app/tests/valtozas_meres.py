@@ -10,12 +10,23 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import NamedTuple
 
 sys.dont_write_bytecode = True
 
 from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtQml import QJSEngine, QQmlComponent, QQmlEngine
+
+from valtozas_mintak import (
+    _BEJARHATATLAN_MINTAK,
+    _IDEGEN,
+    _IDEGEN_ESZKOZ_MINTAK,
+    _KULSO_KEP,
+    _KULSO_LINK,
+    _Minta,
+    _fajlt_ir,
+    _idegen_ures_mappa,
+    _reszleges_measure,
+)
 
 
 def _function(source: str, name: str, path: Path) -> str:
@@ -174,28 +185,6 @@ def _viewer_measure(root: Path) -> list[str]:
     ]
 
 
-class _Minta(NamedTuple):
-    """Egy ürülő gyökér minta: az `album/kep.jpg` törlése utáni állapot.
-
-    Minden útvonal a képtár gyökeréhez képest értendő, a `../` kezdetű a képtáron kívül van.
-    """
-
-    nev: str
-    #: Az első indexelés előtt létrehozott további képek.
-    kepek: tuple[str, ...] = ()
-    #: Az album törlése után létrehozott üres mappák és fájlok.
-    mappak: tuple[str, ...] = ()
-    fajlok: tuple[str, ...] = ()
-    #: Az olvashatatlanná (mode 0) tett mappa.
-    zart: str | None = None
-    #: Az első indexelés előtt, illetve a törlések után létrehozott szimbolikus linkek:
-    #: (link, cél).
-    kezdo_linkek: tuple[tuple[str, str], ...] = ()
-    linkek: tuple[tuple[str, str], ...] = ()
-    #: Az albummal együtt törölt további mappák és linkek.
-    torlendo: tuple[str, ...] = ()
-
-
 _URES_GYOKER_MINTAK = (
     _Minta("gyoker_egyetlen_nem_kep_fajllal", fajlok=("jegyzet.txt",)),
     _Minta("gyoker_egyetlen_ures_mappaval", mappak=("ures",)),
@@ -221,10 +210,6 @@ _NEVSZURT_MINTAK = (
     ),
     _Minta("regi_nevszurt_mappa_kepe_nem_latszik", kepek=("Originals/eredeti.jpg",)),
 )
-
-#: Egy képtáron kívüli, képet tartalmazó mappa, és a rá mutató link.
-_KULSO_KEP = ("../kulso/kulso.jpg",)
-_KULSO_LINK = (("link", "../kulso"),)
 
 #: A szimbolikus linkes almappa (#306). Csak unixon mérhetők: Windowson a link létrehozásához
 #: külön jog kell.
@@ -320,11 +305,6 @@ def _unix_sorok_merhetok() -> bool:
     return os.name == "posix"
 
 
-def _fajlt_ir(ut: Path, tartalom: bytes) -> None:
-    ut.parent.mkdir(parents=True, exist_ok=True)
-    ut.write_bytes(tartalom)
-
-
 def _olvashatatlanna_tesz(mappa: Path) -> None:
     mappa.mkdir(exist_ok=True)
     mappa.chmod(0)
@@ -334,9 +314,18 @@ def _olvashatatlanna_tesz(mappa: Path) -> None:
         )
 
 
+def _bejarhatatlanna_tesz(mappa: Path) -> None:
+    mappa.chmod(0o444)
+    if not os.access(mappa, os.R_OK) or os.access(mappa, os.X_OK):
+        raise RuntimeError(
+            "A mode-0444 mappa bejárható maradt (root?), a be nem járható mappás sor nem mérhető."
+        )
+
+
 def _linkeket_keszit(lib_dir: Path, linkek: tuple[tuple[str, str], ...]) -> None:
     for link, cel in linkek:
-        (lib_dir / link).symlink_to(lib_dir / cel)
+        celut = _idegen_ures_mappa(lib_dir) if cel == _IDEGEN else lib_dir / cel
+        (lib_dir / link).symlink_to(celut)
 
 
 def _torol(ut: Path) -> None:
@@ -356,6 +345,7 @@ def _ures_gyoker_sor(tmp_dir: Path, minta: _Minta) -> str:
         _fajlt_ir(lib_dir / nev, b"kep")
     _linkeket_keszit(lib_dir, minta.kezdo_linkek)
     zart = lib_dir / minta.zart if minta.zart else None
+    bejarhatatlan = lib_dir / minta.bejarhatatlan if minta.bejarhatatlan else None
     with open_index(case_dir / "index.db") as conn:
         sync_tree(conn, lib_dir, incremental=False)
         model = PhotoGridModel()
@@ -371,13 +361,16 @@ def _ures_gyoker_sor(tmp_dir: Path, minta: _Minta) -> str:
         try:
             if zart is not None:
                 _olvashatatlanna_tesz(zart)
+            if bejarhatatlan is not None:
+                _bejarhatatlanna_tesz(bejarhatatlan)
             sync_tree(conn, lib_dir, incremental=False)
             model.set_photos(tuple(all_photos(conn)))
             after_count = model.rowCount()
             after_names = [Path(model.filePathAt(i)).name for i in range(after_count)]
         finally:
-            if zart is not None and zart.exists():
-                zart.chmod(0o700)
+            for tiltott in (zart, bejarhatatlan):
+                if tiltott is not None and tiltott.exists():
+                    tiltott.chmod(0o700)
     return f"{minta.nev}|{before_count}|{after_count}|{','.join(after_names)}"
 
 
@@ -391,6 +384,7 @@ def _sync_grid_measure(root: Path) -> tuple[list[str], str]:
     mintak = _URES_GYOKER_MINTAK + _NEVSZURT_MINTAK
     if _unix_sorok_merhetok():
         mintak += _OLVASHATATLAN_MINTAK + _LINK_MINTAK
+        mintak += _BEJARHATATLAN_MINTAK + _IDEGEN_ESZKOZ_MINTAK
     with tempfile.TemporaryDirectory(prefix="picasapy-valtozas-meres-") as tmp:
         tmp_dir = Path(tmp)
         empty_root_rows = [_ures_gyoker_sor(tmp_dir, minta) for minta in mintak]
@@ -583,6 +577,7 @@ capture("horgonykezelo_fuggveny_es_modellcsere");
     measured = json.loads(value.toString())
     viewer = _viewer_measure(root)
     empty_root_rows, mod_row = _sync_grid_measure(root)
+    reszleges_rows = _reszleges_measure(root)
     del application
     return (
         "".join("|".join(str(field) for field in row) + "\n" for row in measured)
@@ -590,6 +585,7 @@ capture("horgonykezelo_fuggveny_es_modellcsere");
         + mod_row
         + "\n"
         + "".join(line + "\n" for line in empty_root_rows)
+        + "".join(line + "\n" for line in reszleges_rows)
     )
 
 
@@ -611,7 +607,10 @@ def main() -> int:
         expected_specs += (
             (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_OLVASHATATLAN_MERES"),
             (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_LINK_MERES"),
+            (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_BEJARHATATLAN_MERES"),
+            (tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_IDEGEN_ESZKOZ_MERES"),
         )
+    expected_specs += ((tests_dir / "munkasok_ures_gyoker_tesztek.rs", "PICASAPY_RESZLEGES_MERES"),)
     expected_tables = []
     for path, name in expected_specs:
         source = path.read_text(encoding="utf-8")
