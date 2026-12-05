@@ -124,7 +124,7 @@ fn a_lemezkep_alaphelye_es_az_alapnev_a_picasapy_szerint() -> Result<(), String>
         };
         let nyelve = nyelv(nyelve)?;
         assert_eq!(
-            lemezkep_alaphely(&dekodol(kepek)?, nyelve),
+            posix(&lemezkep_alaphely(&dekodol(kepek)?, nyelve)),
             dekodol(alaphely)?,
             "{kepek}"
         );
@@ -141,7 +141,7 @@ fn keszlet_mezok(keszletek: &[Keszlet]) -> Vec<(i64, String, &'static str, Strin
                 k.azonosito,
                 k.nev.clone(),
                 k.tipus.kulcs(),
-                k.cel.clone(),
+                posix(&k.cel),
                 k.tartalom.szuro_kulcs(),
             )
         })
@@ -214,7 +214,7 @@ fn urlap_allapot(urlap: &KeszletUrlap, keszletek: &[Keszlet]) -> Vec<String> {
         urlap.tipus().kulcs().to_owned(),
         jel(urlap.tipus_modosithato()),
         jel(urlap.tipus_modosithato()),
-        urlap.cel_mezo().to_owned(),
+        posix(urlap.cel_mezo()),
         jel(urlap.hely_valaszthato()),
         jel(urlap.hely_valaszthato()),
         urlap.tartalom().kod().to_string(),
@@ -438,4 +438,9 @@ fn a_tartalom_mod_a_mert_szurosorrendet_koveti() -> Result<(), String> {
         assert_eq!(valasztott.type_ertek(), type_ertek, "{kulcs}");
     }
     Ok(())
+}
+
+/// A Linuxon mért utak `/` elválasztóval állnak; Windowson a modell a platform `\\` elválasztójával fűz.
+fn posix(ut: &str) -> String {
+    ut.replace('\\', "/")
 }

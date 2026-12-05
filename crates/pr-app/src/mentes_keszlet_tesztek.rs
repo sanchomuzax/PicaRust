@@ -59,7 +59,7 @@ fn a_filter_es_a_type_a_szurotol_a_diskroot_a_mentes_modjatol_fugg() -> Result<(
                 terv.filter(),
                 terv.type_ertek(),
                 terv.diskroot().map(str::to_owned),
-                terv.cel.clone(),
+                posix(&terv.cel),
             ));
         }
     }
@@ -472,4 +472,9 @@ fn a_teljes_menet_utan_a_lemez_valtozatlan() -> Result<(), String> {
     assert!(!Path::new(&terv.cel).exists());
     assert!(!Path::new(&visszaallitas).exists());
     Ok(())
+}
+
+/// A Linuxon mért utak `/` elválasztóval állnak; Windowson a modell a platform `\\` elválasztójával fűz.
+fn posix(ut: &str) -> String {
+    ut.replace('\\', "/")
 }
