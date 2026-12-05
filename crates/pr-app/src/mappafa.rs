@@ -331,6 +331,19 @@ pub fn build_hierarchy(
     root
 }
 
+/// Egyszerűsített (`watched`) hierarchiát épít útvonal-összevonás nélkül.
+///
+/// A `docs/specs/picasa-mappanezet.md` (4.1, 4/b) szerint az eredeti
+/// egyszerűsített fanézet csak a figyelt gyökerekre szűkíti a fát
+/// (a PicasaPy `simplify()` egygyermekes köztes összevonása nélkül).
+pub(crate) fn build_watched_hierarchy(
+    folders: &[MappaBemenet],
+    watched_roots: &[String],
+) -> HierNode {
+    let root = build_hierarchy(folders, false, &[]);
+    figyelt_gyokerekre_szur(root, watched_roots)
+}
+
 fn node_kulcs(node: &HierNode) -> usize {
     std::ptr::from_ref(node) as usize
 }
