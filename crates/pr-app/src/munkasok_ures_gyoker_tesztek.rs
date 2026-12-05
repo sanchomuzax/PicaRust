@@ -59,6 +59,61 @@ rendszerutra_mutato_link|1|1|kep.jpg
 kepfajlra_mutato_link|1|1|masolat.jpg
 "###;
 
+/// A listázható, de be nem járható (`r--`) mappa (#316). Csak unixon mérhetők.
+#[cfg(unix)]
+pub const PICASAPY_BEJARHATATLAN_MERES: &str = r###"bejarhatatlan_almappa_kepes_testverrel|3|1|testver.jpg
+bejarhatatlan_almappa_sajat_almappaval|4|2|testver.jpg,al.jpg
+bejarhatatlan_almappaban_torolt_mappa|4|2|testver.jpg,al.jpg
+bejarhatatlan_almappa_inivel|3|1|testver.jpg
+gyoker_ini_es_bejarhatatlan_almappa|2|0|
+nevszurt_es_bejarhatatlan_almappa|2|0|
+gyoker_bejarhatatlan_kepes_almappaval|2|2|kep.jpg,zart.jpg
+gyoker_bejarhatatlan_csak_inis_almappaval|1|0|
+linkelt_bejarhatatlan_celmappa|3|1|testver.jpg
+bejarhatatlan_almappaban_linkelt_mappa|4|2|testver.jpg,kulso.jpg
+bejarhatatlan_gyoker|3|3|gyoker.jpg,kep.jpg,testver.jpg
+bejarhatatlan_gyoker_nevszurt_mappaval|3|2|kep.jpg,testver.jpg
+"###;
+
+/// A másik fájlrendszeren ülő üres mappa (#316): a link célja egy másik eszközön van.
+#[cfg(unix)]
+pub const PICASAPY_IDEGEN_ESZKOZ_MERES: &str = r###"ures_mappa_masik_fajlrendszeren|3|2|kulso.jpg,testver.jpg
+ures_mappa_azonos_fajlrendszeren|3|1|testver.jpg
+masik_fajlrendszeren_csak_maga_a_mappa_marad|4|2|kulso.jpg,testver.jpg
+ket_link_ugyanarra_az_ures_idegen_mappara|4|3|kulso.jpg,masik.jpg,testver.jpg
+gyoker_ures_idegen_mappaval|2|2|kep.jpg,kulso.jpg
+gyoker_ini_es_ures_idegen_mappa|2|1|kulso.jpg
+"###;
+
+/// Csak egyes képek adata olvashatatlan (#316): `név|képek előtte|képek utána|kép:méret,...`. A
+/// mérő a PicasaPy-ban három módon is előállítja a hibát (injektált `stat` hiba, törött fájllink,
+/// be nem járható célmappa), és mindháromnak ezt kell adnia.
+#[cfg(unix)]
+pub const PICASAPY_RESZLEGES_MERES: &str = r###"friss_index_reszleges_hiba|0|3|album/a.jpg:3,album/c.jpg:3,testver/t.jpg:3
+reszleges_hiba|4|4|album/a.jpg:3,album/b.jpg:3,album/c.jpg:3,testver/t.jpg:3
+reszleges_hiba_uj_testverkep|4|5|album/a.jpg:3,album/b.jpg:3,album/c.jpg:3,album/d.jpg:3,testver/t.jpg:3
+reszleges_hiba_atirt_testverkep|4|4|album/a.jpg:12,album/b.jpg:3,album/c.jpg:3,testver/t.jpg:3
+reszleges_hiba_torolt_testverkep|4|3|album/a.jpg:3,album/b.jpg:3,testver/t.jpg:3
+reszleges_hiba_atirt_hibas_kep|4|4|album/a.jpg:3,album/b.jpg:3,album/c.jpg:3,testver/t.jpg:3
+reszleges_hiba_uj_hibas_kep|4|4|album/a.jpg:3,album/b.jpg:3,album/c.jpg:3,testver/t.jpg:3
+reszleges_hiba_uj_almappakep|4|5|album/a.jpg:3,album/al/al.jpg:3,album/b.jpg:3,album/c.jpg:3,testver/t.jpg:3
+reszleges_hiba_torolt_almappa|5|4|album/a.jpg:3,album/b.jpg:3,album/c.jpg:3,testver/t.jpg:3
+teljes_hiba|4|1|testver/t.jpg:3
+teljes_hiba_almappaval|5|2|album/al/al.jpg:3,testver/t.jpg:3
+"###;
+
+#[cfg(unix)]
+#[path = "munkasok_nem_elerheto_tesztek.rs"]
+mod nem_elerheto;
+
+#[cfg(unix)]
+#[path = "munkasok_reszleges_tesztek.rs"]
+mod reszleges;
+
+/// Link célja a mintákban: egy másik fájlrendszeren ülő, üres mappa.
+#[cfg(unix)]
+const IDEGEN: &str = "<idegen>";
+
 /// Egy szimbolikus link: (link, cél).
 type Link = (&'static str, &'static str);
 
@@ -74,6 +129,8 @@ struct Minta {
     fajlok: &'static [&'static str],
     /// Az olvashatatlanná (mode 0) tett mappa.
     zart: Option<&'static str>,
+    /// A listázható, de be nem járható (mode 0444, `r--`) mappa; a `.` maga a gyökér.
+    bejarhatatlan: Option<&'static str>,
     /// Az első bejárás előtt, illetve a törlések után létrehozott szimbolikus linkek.
     kezdo_linkek: &'static [Link],
     linkek: &'static [Link],
@@ -87,6 +144,7 @@ const URES_MINTA: Minta = Minta {
     mappak: &[],
     fajlok: &[],
     zart: None,
+    bejarhatatlan: None,
     kezdo_linkek: &[],
     linkek: &[],
     torlendo: &[],
@@ -327,11 +385,42 @@ fn fajlt_ir(ut: &Path, tartalom: &[u8]) -> Result<(), String> {
     std::fs::write(ut, tartalom).map_err(|hiba| hiba.to_string())
 }
 
+/// Egy meglévő, üres mappa a `helyi` mappától eltérő fájlrendszeren. A teszt a munkafán kívül
+/// nem hoz létre semmit, ezért a mérővel azonos jelöltek közül keres.
+#[cfg(unix)]
+fn idegen_ures_mappa(helyi: &Path) -> Result<PathBuf, String> {
+    use std::os::unix::fs::MetadataExt;
+
+    const JELOLTEK: [&str; 5] = [
+        "/dev/mqueue",
+        "/dev/hugepages",
+        "/dev/shm",
+        "/run/lock",
+        "/run",
+    ];
+    let sajat = std::fs::metadata(helyi)
+        .map_err(|hiba| hiba.to_string())?
+        .dev();
+    JELOLTEK
+        .iter()
+        .map(Path::new)
+        .find(|jelolt| {
+            std::fs::metadata(jelolt).is_ok_and(|adat| adat.dev() != sajat)
+                && std::fs::read_dir(jelolt).is_ok_and(|mut tartalom| tartalom.next().is_none())
+        })
+        .map(Path::to_path_buf)
+        .ok_or_else(|| format!("nincs üres mappa másik fájlrendszeren: {JELOLTEK:?}"))
+}
+
 #[cfg(unix)]
 fn linkeket_keszit(gyoker: &Path, linkek: &[Link]) -> Result<(), String> {
     for (link, cel) in linkek {
-        std::os::unix::fs::symlink(gyoker.join(cel), gyoker.join(link))
-            .map_err(|hiba| hiba.to_string())?;
+        let celut = if *cel == IDEGEN {
+            idegen_ures_mappa(gyoker)?
+        } else {
+            gyoker.join(cel)
+        };
+        std::os::unix::fs::symlink(celut, gyoker.join(link)).map_err(|hiba| hiba.to_string())?;
     }
     Ok(())
 }
@@ -385,6 +474,27 @@ fn olvashatatlanna_tesz(mappa: &Path) -> Result<(), String> {
     ))
 }
 
+/// Listázható, de be nem járható (mode 0444) mappát készít a meglévő mappából; a `.` a gyökér.
+#[cfg(unix)]
+fn bejarhatatlanna_tesz(gyoker: &Path, nev: &str) -> Result<EngedelyVisszaallito, String> {
+    // A `gyoker/.` útvonalat a be nem járható gyökéren már nem lehetne visszaállítani.
+    let ut = if nev == "." {
+        gyoker.to_path_buf()
+    } else {
+        gyoker.join(nev)
+    };
+    jogokat_allit(&ut, 0o444)?;
+    Ok(EngedelyVisszaallito { ut, mod_: 0o755 })
+}
+
+#[cfg(not(unix))]
+fn bejarhatatlanna_tesz(gyoker: &Path, nev: &str) -> Result<(), String> {
+    Err(format!(
+        "a be nem járható mappás minta csak unixon mérhető: {} {nev}",
+        gyoker.display()
+    ))
+}
+
 /// A minta első bejárás előtti fája.
 fn kezdo_fat_epit(minta: &Minta, gyoker: &Path) -> Result<(), String> {
     fajlt_ir(&gyoker.join("album/kep.jpg"), b"kep")?;
@@ -431,6 +541,10 @@ fn minta_sora(minta: &Minta, alap: &Path) -> Result<String, String> {
         .zart
         .map(|nev| olvashatatlanna_tesz(&gyoker.join(nev)))
         .transpose()?;
+    let _bejarasi_orzo = minta
+        .bejarhatatlan
+        .map(|nev| bejarhatatlanna_tesz(&gyoker, nev))
+        .transpose()?;
 
     let (ki, be) = mpsc::channel();
     let valtozott = mappafigyelo_lepes(&gyoker, &mut elozo, &mut HashSet::new(), &ki)
@@ -439,7 +553,13 @@ fn minta_sora(minta: &Minta, alap: &Path) -> Result<String, String> {
         let Ok(Eredmeny::Valtozasok { valtozasok, mappak }) = be.try_recv() else {
             return Err(format!("{}: hiányzik a változáslista", minta.nev));
         };
-        assert!(valtozasok.megszunt_kepek.contains(&kep), "{}", minta.nev);
+        // A törölt album képe csak akkor marad, ha a gyökér sem járható be.
+        assert_eq!(
+            valtozasok.megszunt_kepek.contains(&kep),
+            !kep_utak(&elozo).contains(&kep),
+            "{}",
+            minta.nev
+        );
         assert_eq!(mappak, elozo, "{}", minta.nev);
     } else {
         assert!(
@@ -451,18 +571,17 @@ fn minta_sora(minta: &Minta, alap: &Path) -> Result<String, String> {
 
     let utak = kep_utak(&elozo);
     assert_eq!(valtozott, utak != kezdo_utak, "{}", minta.nev);
+    Ok(minta_kimenete(minta.nev, kezdo_utak.len(), &utak))
+}
+
+/// A mérő sora: `név|képek előtte|képek utána|a megmaradt képek nevei`.
+fn minta_kimenete(nev: &str, elotte: usize, utak: &[PathBuf]) -> String {
     let nevek = utak
         .iter()
         .filter_map(|ut| ut.file_name())
         .map(|fajlnev| fajlnev.to_string_lossy().into_owned())
         .collect::<Vec<_>>();
-    Ok(format!(
-        "{}|{}|{}|{}\n",
-        minta.nev,
-        kezdo_utak.len(),
-        utak.len(),
-        nevek.join(",")
-    ))
+    format!("{nev}|{elotte}|{}|{}\n", utak.len(), nevek.join(","))
 }
 
 fn tablat_merek(mintak: &[Minta], alap: &Path) -> Result<String, String> {
@@ -545,30 +664,41 @@ fn jogtalan_gyerekben(alap: &Path, teszt: &str) -> Result<(), String> {
     ))
 }
 
+/// A jogosultságra épülő próbát futtatja; rootként a megnevezett tesztet jogtalan
+/// gyerekfolyamatban futtatja újra.
 #[cfg(unix)]
-fn olvashatatlan_tablat_vet_ossze(alap: &Path) -> Result<(), String> {
-    assert_eq!(
-        tablat_merek(&OLVASHATATLAN_MINTAK, alap)?,
-        PICASAPY_OLVASHATATLAN_MERES
-    );
-    Ok(())
-}
-
-#[cfg(unix)]
-#[test]
-fn a_picasapy_olvashatatlan_almappa_kimenete_egyezik() -> Result<(), String> {
+fn jogtalanul(teszt: &str, proba: impl Fn(&Path) -> Result<(), String>) -> Result<(), String> {
     if let Some(alap) = std::env::var_os(JOGTALAN_ALAP) {
         let alap = Path::new(&alap);
         assert!(
             chmod_tilt(alap)?,
             "a gyerekfolyamat is olvassa a mode-0 mappát"
         );
-        return olvashatatlan_tablat_vet_ossze(alap);
+        return proba(alap);
     }
     let alap = TesztMappa::uj()?;
     if chmod_tilt(&alap)? {
-        olvashatatlan_tablat_vet_ossze(&alap)
+        proba(&alap)
     } else {
-        jogtalan_gyerekben(&alap, "a_picasapy_olvashatatlan_almappa_kimenete_egyezik")
+        jogtalan_gyerekben(&alap, teszt)
     }
+}
+
+/// A jogosultságra épülő mintatáblát veti össze a méréssel.
+#[cfg(unix)]
+fn jogosultsagi_tablat_vet_ossze(teszt: &str, mintak: &[Minta], vart: &str) -> Result<(), String> {
+    jogtalanul(teszt, |alap| {
+        assert_eq!(tablat_merek(mintak, alap)?, vart);
+        Ok(())
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn a_picasapy_olvashatatlan_almappa_kimenete_egyezik() -> Result<(), String> {
+    jogosultsagi_tablat_vet_ossze(
+        "a_picasapy_olvashatatlan_almappa_kimenete_egyezik",
+        &OLVASHATATLAN_MINTAK,
+        PICASAPY_OLVASHATATLAN_MERES,
+    )
 }
