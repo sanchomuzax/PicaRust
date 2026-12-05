@@ -111,11 +111,11 @@ fn az_alapertelmezett_celmappa_neve_forditott_a_spec_4_szerint() {
     );
     // a fordított mappanév a gyökér alá kerül, a futó rendszer elválasztójával
     assert_eq!(
-        alap_celmappa("/mnt/usb", Nyelv::Angol),
+        posix(&alap_celmappa("/mnt/usb", Nyelv::Angol)),
         "/mnt/usb/Picasa Backup"
     );
     assert_eq!(
-        alap_celmappa("/mnt/usb/", Nyelv::Magyar),
+        posix(&alap_celmappa("/mnt/usb/", Nyelv::Magyar)),
         "/mnt/usb/Picasa biztonsági másolat"
     );
 }

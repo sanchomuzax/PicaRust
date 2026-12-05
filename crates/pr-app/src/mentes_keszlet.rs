@@ -364,7 +364,7 @@ impl KeszletUrlap {
         }
         let torlendo = self.tipus == Mentestipus::CdDvd
             && tipus == Mentestipus::Lemez
-            && self.cel == self.alaphely;
+            && azonos_ut(&self.cel, &self.alaphely);
         let cel = if torlendo {
             String::new()
         } else {
@@ -475,3 +475,13 @@ mod meres_tesztek;
 #[cfg(test)]
 #[path = "mentes_keszlet_tesztek.rs"]
 mod tesztek;
+
+/// Két út azonos-e; Windowson a `/` és a `\\` elválasztó egyenértékű (a rendszer mindkettőt elfogadja),
+/// Unixon a `\\` közönséges fájlnévkarakter, ezért ott szó szerinti az összevetés.
+fn azonos_ut(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.replace('\\', "/") == b.replace('\\', "/")
+    } else {
+        a == b
+    }
+}
