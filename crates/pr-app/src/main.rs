@@ -17,6 +17,8 @@ pub mod importalas;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
+// A mappalista nézetmenüjének felület és lemez nélküli modellje (#324).
+pub mod mappalista_nezet;
 // A mappalista Albumok szakaszának felülettől független modellje.
 pub mod albumlista;
 // A rács bélyegképfeliratának felülettől független modellje.
