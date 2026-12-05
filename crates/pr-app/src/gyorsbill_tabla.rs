@@ -1,4 +1,4 @@
-//! A főablak és a menüsor gyorsbillentyűinek kötéstáblája.
+//! A főablak, a menüsor, a néző és a képtálca gyorsbillentyűinek kötéstáblája.
 //!
 //! A „spec” a `docs/specs/picasa-gyorsbillentyuk.md`, a „QML” a PicasaPy
 //! `MainKeyboardShortcuts.qml` fájlja (main `f344ecf32`).
@@ -21,7 +21,7 @@ const CSAK_ALBUM: &[Nezettipus] = &[Nezettipus::Album];
 const CSAK_EMBEREK_ALBUM: &[Nezettipus] = &[Nezettipus::EmberekAlbum];
 const MAPPA_VAGY_GYUJTEMENY: &[Nezettipus] = &[Nezettipus::Mappa, Nezettipus::Gyujtemeny];
 
-/// A főablak és a menüsor gyorsbillentyűinek kötéstáblája.
+/// A főablak, a menüsor, a néző és a képtálca gyorsbillentyűinek kötéstáblája.
 pub const KOTESEK: &[Kotes] = &[
     Kotes {
         billentyu: "Ctrl+0",
@@ -490,6 +490,42 @@ pub const KOTESEK: &[Kotes] = &[
         tiltasi_feltetel: TiltoFeltetel::TalcaiKijeloles,
         menutetelek: &[],
         forras: "spec 4.1 0x00732ee0 és 5 Ctrl+H: üres tálcán tiltott",
+    },
+    Kotes {
+        billentyu: "Ctrl+R",
+        parancsazonosito: ParancsAzonosito::ForgatasJobbra,
+        hatokor: Hatokor::Talka,
+        nezettipusok: MINDEN_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::KepCelVetitesNelkul,
+        menutetelek: &[],
+        forras: "spec 4.1 0x00732ee0 képtálca helyi menüje; 3.3 0xd6e340, cmd 0x9ca2; 5: kép nélkül tiltott; diavetítés: PicasaPy MainKeyboardShortcuts.qml shortcutRotateRight",
+    },
+    Kotes {
+        billentyu: "Ctrl+Shift+R",
+        parancsazonosito: ParancsAzonosito::ForgatasBalra,
+        hatokor: Hatokor::Talka,
+        nezettipusok: MINDEN_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::KepCelVetitesNelkul,
+        menutetelek: &[],
+        forras: "spec 4.1 0x00732ee0 képtálca helyi menüje; 3.3 0xd6e354, cmd 0x9ca3; 5: kép nélkül tiltott; diavetítés: PicasaPy MainKeyboardShortcuts.qml shortcutRotateLeft",
+    },
+    Kotes {
+        billentyu: "Ctrl+Enter",
+        parancsazonosito: ParancsAzonosito::FajlLemezenKeresese,
+        hatokor: Hatokor::Talka,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::KepCel,
+        menutetelek: &[],
+        forras: "spec 4.1 0x00732ee0 képtálca helyi menüje; 3.3 0xd6dadc, cmd 0x9c99; 5: kijelölés nélkül tiltott",
+    },
+    Kotes {
+        billentyu: "Alt+Enter",
+        parancsazonosito: ParancsAzonosito::Tulajdonsagok,
+        hatokor: Hatokor::Talka,
+        nezettipusok: MINDEN_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::KepCel,
+        menutetelek: &[],
+        forras: "spec 4.1 0x00732ee0 képtálca helyi menüje; 3.3 0xd6e560, cmd 0x9ca8; 5: a kijelölt képre hat",
     },
     Kotes {
         billentyu: "Alt+Enter",

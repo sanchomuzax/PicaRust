@@ -92,7 +92,11 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
     ),
     ("Ctrl+S", "RN", "spec 2.5 #7 és 3.3 0xd6da50"),
     ("Ctrl+Shift+S", "R", "spec 2.5 #6 és 3.3 0xd6dab4"),
-    ("Ctrl+Enter", "RN", "spec 2.5 #8 és 3.3 0xd6dadc/0xd6e2b0"),
+    (
+        "Ctrl+Enter",
+        "RNT",
+        "spec 2.5 #8 és 3.3 0xd6dadc/0xd6e2b0; 4.1 0x00732ee0",
+    ),
     ("Ctrl+P", "RN", "spec 2.5 #10 és 3.3 0xd6db18"),
     ("Ctrl+E", "RN", "spec 2.5 #11 és 3.3 0xd6db2c"),
     (
@@ -116,7 +120,7 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
         "R",
         "spec 3.3 0xd6e274, §5, §11 Z1; PicasaPy §6.2 #48/§11 #25 eltér",
     ),
-    ("Alt+Enter", "RN", "spec 3.3 0xd6e560 és 4.1"),
+    ("Alt+Enter", "RNT", "spec 3.3 0xd6e560 és 4.1 0x00732ee0"),
     (
         "F1",
         "RNE",
@@ -135,8 +139,16 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
     ("Enter", "R", "spec 3.3 0xd6e498 és 4.1"),
     ("Esc", "N", "spec 4.1 0x007327a0 és 5"),
     ("Ctrl+H", "T", "spec 4.1 0x00732ee0 és 5"),
-    ("Ctrl+R", "RN", "spec 2.5 #27 és 3.3 0xd6e340"),
-    ("Ctrl+Shift+R", "RN", "spec 2.5 #28 és 3.3 0xd6e354"),
+    (
+        "Ctrl+R",
+        "RNT",
+        "spec 2.5 #27, 3.3 0xd6e340, 4.1 0x00732ee0",
+    ),
+    (
+        "Ctrl+Shift+R",
+        "RNT",
+        "spec 2.5 #28, 3.3 0xd6e354, 4.1 0x00732ee0",
+    ),
 ];
 
 /// A PicasaPy diavetítés-kapus (`!slideshowOpen`) billentyűi.

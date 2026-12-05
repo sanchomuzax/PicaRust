@@ -1,4 +1,4 @@
-//! A főablak gyorsbillentyűinek felületfüggetlen modellje.
+//! A főablak, a néző és a képtálca gyorsbillentyűinek felületfüggetlen modellje.
 //!
 //! A mérce az eredeti Picasa (`docs/specs/picasa-gyorsbillentyuk.md`); ahol a spec hallgat, a
 //! futó PicasaPy `MainKeyboardShortcuts.qml` és `PicasaMenuBar.qml` fájlja (main `f344ecf32`).
@@ -202,7 +202,8 @@ pub struct Allapot {
     /// Igaz, ha a mostani nézet és a vágólap tartalma mellett lehet beilleszteni (PicasaPy
     /// `vagolapBeillesztesEngedelyezett`; a nézőbeli tiltást a hatókör adja).
     pub beillesztes_engedelyezett: bool,
-    /// Igaz, ha a képtálcán van megtartásra kijelölt kép.
+    /// Igaz, ha a képtálcán van kijelölt kép. A képtálca billentyűi (spec §4.1 `0x00732ee0`)
+    /// erre vonatkoznak, nem a rácsbeli kijelölésre.
     pub talcaban_van_kijeloles: bool,
 }
 
@@ -241,9 +242,9 @@ pub enum TiltoFeltetel {
     /// Nem könyvtári rács, szövegmező-fókusz vagy nincs frissíthető mappa.
     AktivMappa,
     /// Szövegmező-fókusz, vagy nincs célkép: a rácsban nincs kijelölt sor, a nézőben nincs
-    /// aktuális kép.
+    /// aktuális kép, a képtálcán nincs kijelölés.
     KepCel,
-    /// Szövegfókusz, diavetítés vagy nincs kép-kijelölés/aktuális nézőkép.
+    /// Mint a `KepCel`, és diavetítés alatt is tiltott.
     KepCelVetitesNelkul,
     /// Szövegmező-fókusz, üres mappaútvonal, vagy kijelölt kép (kivéve a mappalista
     /// gyűjteményét, ahol képkijelölés nem számít).
@@ -384,3 +385,7 @@ mod kapu_tesztek;
 #[cfg(test)]
 #[path = "gyorsbill_spec_tesztek.rs"]
 mod spec_tesztek;
+
+#[cfg(test)]
+#[path = "gyorsbill_nezo_tesztek.rs"]
+mod nezo_tesztek;
