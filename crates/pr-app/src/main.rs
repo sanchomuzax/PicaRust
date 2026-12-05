@@ -41,6 +41,8 @@ mod prioritas;
 mod racsmodell;
 // A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
 pub mod szurogombok;
+// A gyorscímkék beállításának és a címkelista párbeszédnek a felület nélküli modellje (#331).
+pub mod gyorscimke_beallitas;
 mod tipusok;
 mod ures_allapot;
 mod valtozas_alkalmaz;
