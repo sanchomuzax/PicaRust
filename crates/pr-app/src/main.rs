@@ -31,6 +31,7 @@ pub mod mappa_tulajdonsag;
 pub mod keptalca;
 // A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
 pub mod fajlmuveletek;
+pub mod mentes_keszlet;
 mod munkasok;
 mod prioritas;
 mod racsmodell;
