@@ -17,6 +17,8 @@ pub mod kijeloles;
 pub mod mappafa;
 // A mappalista Albumok szakaszának felülettől független modellje.
 pub mod albumlista;
+// A rács bélyegképfeliratának felülettől független modellje.
+pub mod belyegfelirat;
 // A főmenüsor felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod menusor;
 // A főablak gyorsbillentyűinek felület nélküli modellje.
