@@ -8,6 +8,8 @@ mod beallitas;
 mod elrendezes;
 mod feladat;
 mod felulet;
+// A Címkék panel felület nélküli modellje (#311).
+pub mod cimkepanel;
 pub mod idobelyeg;
 pub mod idorend;
 pub mod idorend_bemenet;
