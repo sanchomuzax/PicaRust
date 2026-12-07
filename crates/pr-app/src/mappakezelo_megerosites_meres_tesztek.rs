@@ -1,7 +1,7 @@
 //! A modell és a futtatott PicasaPy mért tábláinak összevetése (#335).
 //!
 //! A táblákat a `tests/mappakezelo_megerosites_meres.py` méri (a valódi `FolderManagerDialog.qml`
-//! a valódi vezérlő-mixinek mögött, a lemez, az index és a háttérszál helyén rögzítőkkel; a bemenő
+//! a valódi vezérlőosztályok mögött, a lemez, az index és a háttérszál helyén rögzítőkkel; a bemenő
 //! esetek a `tests/mappakezelo_megerosites_esetek.py` fájlban) és ágyazza be a
 //! `tests/data/mappakezelo_megerosites_mintak.rs` fájlba; a mért fa a PicasaPy `f344ecf32`
 //! commitja. A mérő `--check` kapcsolója a táblákat veti össze a futó PicasaPy mérésével. Ez a
@@ -768,7 +768,7 @@ fn a_lefedett_mappa_mindig_valasztasa_a_spec_szerint_a_listara_kerul() -> Result
         .collect();
     assert_eq!(sorok.len(), FELFUZOTT_LISTAK.len());
     for (sor, lista) in sorok.iter().zip(FELFUZOTT_LISTAK) {
-        // a mért sortól csak a látható lista, az OK-nál a hívássor és a terv tér el
+        // a mért sortól csak a látható lista, az OK gombnál a hívássor és a terv tér el
         let mut vart = sor.mert.map(str::to_owned);
         vart[4] = lista.to_owned();
         if sor.lepes == "ok" {
