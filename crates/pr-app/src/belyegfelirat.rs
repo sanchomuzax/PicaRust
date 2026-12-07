@@ -77,6 +77,15 @@ impl BelyegfeliratAllapot {
         &self.mod_ertek
     }
 
+    /// A felirat módjához tartozó rácssáv magassága.
+    pub fn sav_magassag(&self) -> u8 {
+        if self.mod_ertek == ALAPMOD {
+            0
+        } else {
+            FELIRAT_SAV_MAGASSAG
+        }
+    }
+
     /// Beállít egy menümódot. Ismeretlen értéket nem ír felül.
     pub fn valaszt(&mut self, mod_ertek: &str) -> bool {
         if !MODOK.contains(&mod_ertek) {
@@ -100,14 +109,9 @@ impl BelyegfeliratAllapot {
             "resolution" => Cow::Owned(kep.felbontas()),
             _ => Cow::Borrowed(""),
         };
-        let sav_magassag = if self.mod_ertek == ALAPMOD {
-            0
-        } else {
-            FELIRAT_SAV_MAGASSAG
-        };
         BelyegfeliratEredmeny {
             szoveg,
-            sav_magassag,
+            sav_magassag: self.sav_magassag(),
         }
     }
 }

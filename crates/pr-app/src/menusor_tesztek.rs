@@ -594,6 +594,7 @@ fn a_leltar_billentyusorai_egyeznek_a_modell_gyorsbillentyuivel() {
 fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_kodhoz() {
     let vart = [
         "menuFileExit",
+        "select-all",
         "menuViewLibraryView",
         "menuViewFlatFolderView",
         "menuViewTreeView",
@@ -616,7 +617,7 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         .collect();
     assert_eq!(mukodok, vart);
     assert_eq!(MUKODO_TETELEK, vart);
-    // a parancsok a pr-app forrásában: Esc a nézőben + a Mappanézet 13 tétele
+    // a parancsok a pr-app forrásában: kijelölés, Esc a nézőben és a Mappanézet tételei
     assert!(
         NEZET_KOD.contains("Key.Escape"),
         "az app.slint nem kezeli az Esc billentyűt"

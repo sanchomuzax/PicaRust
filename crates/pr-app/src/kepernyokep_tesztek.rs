@@ -119,6 +119,9 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_string(),
     })?;
 
     assert!(kimenet.is_file(), "a kimeneti PNG nem jött létre");
@@ -177,6 +180,9 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         aktiv_mappa: Some(0),
         allapot: Some("Teszt allapotsor".to_string()),
         nezo_id: None,
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_string(),
     })?;
     let mappas = image::open(&kimenet_mappa)
         .map_err(|h| h.to_string())?
@@ -195,6 +201,9 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         aktiv_mappa: None,
         allapot: None,
         nezo_id: Some(0),
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_string(),
     })?;
     let nezos = image::open(&kimenet_nezo)
         .map_err(|h| h.to_string())?
@@ -225,6 +234,9 @@ fn ures_keptarral_a_foablak_es_az_ures_uzenet_is_kirajzolodik() -> Result<(), St
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_string(),
     })?;
 
     let kep = image::open(&kimenet)
@@ -234,6 +246,37 @@ fn ures_keptarral_a_foablak_es_az_ures_uzenet_is_kirajzolodik() -> Result<(), St
     assert!(
         tartomanyban_van_hatter_es_rajz(&kep, 250, 200, 980, 500, Rgb([255, 255, 255])),
         "üres képtárnál a rács közepén az üres üzenet nem jelent meg"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kepernyokep_hibat_ad_ervenytelen_kijelolt_indexre() -> Result<(), String> {
+    let alap = TesztMappa::uj("hibas-kijelolt")?;
+    let keptar = alap.join("ures-keptar");
+    std::fs::create_dir_all(&keptar).map_err(|hiba| hiba.to_string())?;
+
+    let eredmeny = keszit_kulon_szalon(KepernyokepCel {
+        gyoker: keptar,
+        gyorstar: alap.join("gyorstar"),
+        kimenet: alap.join("hibas.png"),
+        szelesseg: 1000,
+        magassag: 680,
+        aktiv_mappa: None,
+        allapot: None,
+        nezo_id: None,
+        kijelolt: Some(0),
+        cella_meret: 144,
+        felirat_mod: "none".to_string(),
+    });
+
+    let hiba = match eredmeny {
+        Err(hiba) => hiba,
+        Ok(()) => return Err("az üres képtárban nincs 0. kijelölt kép".to_string()),
+    };
+    assert!(
+        hiba.contains("--kijelolt"),
+        "nem a kapcsolót nevezi meg: {hiba}"
     );
     Ok(())
 }

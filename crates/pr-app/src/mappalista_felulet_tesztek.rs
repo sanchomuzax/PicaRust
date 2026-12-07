@@ -36,12 +36,14 @@ impl Kezelo {
             (eredmeny_ki, be),
             arc_ki,
             Some(BeallitasIro::indit(gyorstar)),
+            crate::belyegfelirat::ALAPMOD,
         );
         visszahivasok(
             app,
             &kezelo.allapot,
             &kezelo.oldalsav_kezelo,
             &kezelo.eredmeny_ki,
+            &kezelo.felulet_ki,
         );
         // a háttér sorrendje: Képek, Zene, Videók, Dokumentumok, Asztal
         let fa_rendszermappak = [
@@ -100,6 +102,29 @@ impl Kezelo {
 }
 
 static TESZT_SZAMLALO: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn kezelo_uj_a_modell_szerinti_ures_racs_feliratot_allitja_be() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    app.set_ures_racs_felirat("".into());
+    let (eredmeny_ki, be) = std::sync::mpsc::channel();
+    let (arc_ki, _arc_be) = std::sync::mpsc::channel();
+    let _kezelo = Kezelo::uj(
+        &app,
+        PathBuf::from("keptar"),
+        Arc::new(Sorban::uj()),
+        (eredmeny_ki, be),
+        arc_ki,
+        None,
+        crate::belyegfelirat::ALAPMOD,
+    );
+
+    assert_eq!(
+        app.get_ures_racs_felirat().as_str(),
+        crate::ures_allapot::URES_RACS_FELIRAT
+    );
+    Ok(())
+}
 
 pub(super) struct TesztGyorstar(pub(super) PathBuf);
 

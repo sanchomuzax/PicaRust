@@ -94,6 +94,18 @@ fn a_parancsos_tetelek_a_modell_mukodo_listaja() {
 
 #[test]
 fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
+    assert!(
+        tetel_parancsa("select-all").is_some(),
+        "a menüpontnak valós kijelölési parancsot kell adnia"
+    );
+    assert!(
+        KOTESEK.iter().any(|kotes| {
+            kotes.billentyu == "Ctrl+A"
+                && kotes.menutetelek.contains(&"select-all")
+                && billentyu_parancsa(kotes).is_some()
+        }),
+        "a Ctrl+A kötésnek valós kijelölési parancsot kell adnia"
+    );
     for kotes in KOTESEK {
         for azonosito in kotes.menutetelek {
             assert_eq!(
@@ -276,6 +288,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     proba.menut_nyit(2)?;
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     let mut vart_elo = halmaz(&MAPPANEZET_ELO);
+    vart_elo.insert("select-all".to_string());
     vart_elo.insert("menuFileExit".to_string());
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
@@ -294,6 +307,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     proba.app.set_nezo_nyitva(true);
     proba.menut_nyit(2)?;
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
+    vart_elo.remove("select-all");
     vart_elo.insert("menuViewLibraryView".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
@@ -630,6 +644,9 @@ fn a_kepernyokep_a_megnevezett_menut_lenyitva_rajzolja() -> Result<(), String> {
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: crate::belyegfelirat::ALAPMOD.to_string(),
     };
     let eredmeny = crate::kepernyokep::keszit_menuvel(&cel, Some("menuView"))
         .and_then(|()| image::open(&cel.kimenet).map_err(|h| h.to_string()));

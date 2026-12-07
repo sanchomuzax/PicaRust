@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::mpsc::Sender;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use slint::{ComponentHandle, Image, Model, SharedString, VecModel};
@@ -157,7 +158,7 @@ impl Default for OldalsavKezelo {
 fn gorgetes_mappara(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
     let index = allapot.borrow().mappa_index_ut(ut);
     if let Some(index) = index {
-        super::mappa_valasztasa(app, allapot, index);
+        super::racs_felulet::mappa_valasztasa(app, allapot, index);
     }
 }
 
@@ -166,11 +167,13 @@ pub(super) fn bekot_visszahivasok(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
     oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
+    felulet_ki: &Sender<super::FeluletiEsemeny>,
 ) {
-    let (gyenge, a, ok) = (
+    let (gyenge, a, ok, felulet_ki) = (
         app.as_weak(),
         Rc::clone(allapot),
         Rc::clone(oldalsav_kezelo),
+        felulet_ki.clone(),
     );
     app.on_mappa_valasztva(move |sor_index| {
         let Some(app) = gyenge.upgrade() else { return };
@@ -184,6 +187,9 @@ pub(super) fn bekot_visszahivasok(
             valasztott
         };
         if let Some(ut) = ut {
+            if let Some(mappa) = a.borrow().mappa_index_ut(&ut) {
+                let _ = felulet_ki.send(super::FeluletiEsemeny::MappaValasztva(mappa));
+            }
             gorgetes_mappara(&app, &a, &ut);
         }
     });

@@ -217,16 +217,25 @@ impl Kijeloles {
 
     /// Törli a kijelölt indexeket és a kurzort mappaváltáskor.
     ///
-    /// A hívó dönti el, hogy a mappa ténylegesen megváltozott-e, és a
-    /// kijelölés nincs-e az új mappában, a PicasaPy #1183
-    /// `_selectionInFolder` feltételének megfelelően. A modell csak a
-    /// törlést adja. A külön tárolt egérhorgony megmarad.
-    ///
-    /// A hívó akkor hívja, ha a mappa megváltozott, és nem igaz, hogy az új
-    /// mappa nem üres és a kurzor sora benne van; üres mappanévnél mindig.
+    /// A `mappa_valtas_szukseges` adja vissza a #1183-as kivételt is. A külön
+    /// tárolt egérhorgony megmarad.
     pub fn mappa_valtas(&mut self) {
         self.kijelolt.clear();
         self.kurzor = None;
+    }
+
+    /// Eldönti, hogy mappaváltáskor törölni kell-e a kijelölést.
+    ///
+    /// A PicasaPy #1183 `_selectionInFolder` szabálya megtartja a kijelölést,
+    /// ha az új mappa nem üres és a kurzor képe abban van. Az üres vagy hiányzó
+    /// mappa, illetve a hiányzó vagy másik mappában lévő kurzor törlést jelent.
+    pub(crate) fn mappa_valtas_szukseges(&self, uj_mappa: Option<CsoportTartomany>) -> bool {
+        let Some(kurzor) = self.kurzor else {
+            return true;
+        };
+        !uj_mappa.is_some_and(|csoport| {
+            csoport.darab().is_some() && (csoport.elso..=csoport.utolso).contains(&kurzor)
+        })
     }
 
     /// A lista cseréje után a kijelölést és a kurzort fotóazonosító szerint állítja vissza.
