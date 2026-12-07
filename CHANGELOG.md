@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.6.0] - 2026-12-07
+
+- A főablakban megjelent a menüsor a nyolc főmenüvel (Fájl, Szerkesztés, Nézet, Mappa, Kép, Létrehozás, Eszközök, Súgó). Ami mögött még nincs funkció, az szürke. Ma működik a Fájl ▸ Kilépés, a nézőből a Nézet ▸ Könyvtárnézet (és az Esc), a Nézet ▸ Mappanézet tételei, valamint a Ctrl+Home és a Ctrl+End, amely a rácsot a könyvtár elejére, illetve az utolsó mappához görgeti (#350).
+- Az ablak tetején lévő különálló Nézet gomb helyét a menüsor vette át; a mappalista nézetmenüje a hasáb fejlécének gombjáról nyílik (#350).
+- A `picarust --kepernyokep` új `--menu` kapcsolója egy megnevezett menüt lenyitva rajzol (például `--menu menuView`) (#350).
+
 ## [0.5.0] - 2026-12-07
 
 - A gyorsbillentyű-modell a Ctrl+3 Kép-menürekordját a könyvtári rácshoz köti, albumokban is engedélyezi a Ctrl+Shift+P-t, lefedi a Home, End és projektlap-billentyűket, dokumentálja a PicasaPy-eltéréseket, és elhagyja a Shift+Delete többletkötést (#320).
