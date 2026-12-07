@@ -593,7 +593,7 @@ fn a_symlink_es_parent_komponensek_a_feloldott_utvonalat_kovetik() -> Result<(),
     assert_eq!(
         modell.inditasra_elojegyez(CelEllenorzes::Elfogadhato),
         Err(AthelyezesiHiba::ForrasonBelul),
-        "a relocate_cel.py 56-62. sora a symlink feloldása utáni forráson belüli célt tiltja"
+        "a relocate_cel.py 56-62. sora a szimbolikus link feloldása utáni forráson belüli célt tiltja"
     );
     Ok(())
 }
