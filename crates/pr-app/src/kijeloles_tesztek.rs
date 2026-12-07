@@ -377,3 +377,14 @@ fn masodik_lasszo_a_felengedes_utan_az_uj_kijelolesbol_indul() {
 
     assert_eq!(kijeloles.kijelolt(), [11, 10, 12]);
 }
+
+#[test]
+fn mappavaltas_modellje_alkalmazza_a_1183_as_kivetelt() {
+    let mut kijeloles = Kijeloles::uj();
+    kijeloles.kattintas(6, false, false, Some(tartomany(5, 7)));
+
+    assert!(!kijeloles.mappa_valtas_szukseges(Some(tartomany(5, 7))));
+    assert!(kijeloles.mappa_valtas_szukseges(Some(tartomany(0, 4))));
+    assert!(kijeloles.mappa_valtas_szukseges(Some(CsoportTartomany::ures())));
+    assert!(kijeloles.mappa_valtas_szukseges(None));
+}

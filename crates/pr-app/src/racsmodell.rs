@@ -13,6 +13,7 @@ use slint::{
     VecModel,
 };
 
+use crate::belyegfelirat::{BelyegfeliratAllapot, KepFeliratAdat};
 use crate::elrendezes::{self, SorTipus, Tartomany};
 use crate::feladat::Sorban;
 use crate::munkasok::Munka;
@@ -51,10 +52,13 @@ pub struct Allapot {
     pub mappak: Vec<MappaAdat>,
     pub sorok: Vec<SorTipus>,
     pub oszlop: usize,
+    cella_meret: u16,
     pub nezett: Option<usize>,
     kepek: HashMap<usize, Image>,
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
+    kijelolt: BTreeSet<usize>,
+    felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
 }
 
@@ -65,12 +69,53 @@ impl Allapot {
             mappak: Vec::new(),
             sorok: Vec::new(),
             oszlop,
+            cella_meret: 144,
             nezett: None,
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
+            kijelolt: BTreeSet::new(),
+            felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
         }
+    }
+
+    pub fn cella_meret(&self) -> u16 {
+        self.cella_meret
+    }
+
+    pub fn sor_magassag(&self) -> f32 {
+        self.sor_magassag_merettel(f32::from(self.cella_meret))
+    }
+
+    pub fn sor_magassag_merettel(&self, meret: f32) -> f32 {
+        elrendezes::sor_magassag(meret) + f32::from(self.felirat.sav_magassag())
+    }
+
+    pub fn felirat_mod_beallit(&mut self, mod_ertek: &str) -> bool {
+        self.felirat.valaszt(mod_ertek)
+    }
+
+    /// A méretváltás után újraszámolja a rács oszlopait, a felső tartalmat megőrizve.
+    pub fn meret_valaszt(&mut self, meret: u16, oszlop: usize, felso: usize) -> usize {
+        self.cella_meret = meret;
+        self.atrendez(oszlop, felso)
+    }
+
+    /// A kijelölés változását az érintett képsorokként adja vissza.
+    pub(crate) fn kijeloles_frissit(&mut self, kijelolt: &[usize]) -> Vec<usize> {
+        let uj: BTreeSet<usize> = kijelolt
+            .iter()
+            .copied()
+            .filter(|&id| id < self.fotok.len())
+            .collect();
+        let erintett: BTreeSet<usize> = self
+            .kijelolt
+            .symmetric_difference(&uj)
+            .filter_map(|&id| elrendezes::foto_sora(&self.sorok, id))
+            .collect();
+        self.kijelolt = uj;
+        erintett.into_iter().collect()
     }
 
     fn tartomanyok(&self) -> Vec<Tartomany> {
@@ -190,6 +235,7 @@ impl Allapot {
         self.kep_sorrend = uj_kep_sorrend;
         self.kert = uj_kert;
         self.sorok = elrendezes::sorok(&self.tartomanyok(), self.oszlop);
+        self.kijelolt.retain(|&id| id < self.fotok.len());
 
         let mut felujitendo = BTreeSet::new();
         felujitendo.extend(valtozasok.uj_kepek.iter().cloned());
@@ -291,24 +337,38 @@ impl Allapot {
     }
 
     fn cella(&mut self, id: usize) -> Cella {
-        if let Some(kep) = self.kepek.get(&id) {
-            return Cella {
-                kep: kep.clone(),
-                van: true,
-                id: id as i32,
-            };
-        }
-        if self.kert.insert(id) {
+        let kep = self.kepek.get(&id).cloned();
+        let kep_meret = kep.as_ref().map(slint::Image::size);
+        if kep.is_none() && self.kert.insert(id) {
             self.munkak.surgos(Munka {
                 id,
                 foto: self.fotok[id].clone(),
                 mutat: true,
             });
         }
+        let fajlnev = self.fotok[id]
+            .ut
+            .file_name()
+            .and_then(|nev| nev.to_str())
+            .unwrap_or_default();
+        let cimkek: [String; 0] = [];
+        let felirat = self.felirat.megjelenit(&KepFeliratAdat {
+            fajlnev,
+            felirat: "",
+            cimkek: &cimkek,
+            szelesseg: None,
+            magassag: None,
+            tajolas: 1,
+        });
         Cella {
-            kep: Image::default(),
-            van: false,
+            kep: kep.unwrap_or_default(),
+            van: self.kepek.contains_key(&id),
+            kep_szel: kep_meret.map_or(0, |meret| meret.width as i32),
+            kep_mag: kep_meret.map_or(0, |meret| meret.height as i32),
             id: id as i32,
+            kijelolt: self.kijelolt.contains(&id),
+            felirat: felirat.szoveg.into_owned().into(),
+            felirat_sav: i32::from(felirat.sav_magassag),
         }
     }
 
@@ -422,6 +482,32 @@ mod tesztek {
         assert_eq!(allapot.mappak.len(), 1);
         assert_eq!(allapot.mappak[0].teljes_db, 2);
         assert_eq!(allapot.fotok.len(), 2);
+    }
+
+    #[test]
+    fn a_belyegfelirat_modja_a_sormagassagba_es_a_cellaba_is_beszamit() -> Result<(), String> {
+        let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
+        allapot.hozzaad(
+            Mappa {
+                ut: "album".into(),
+                nev: "album".to_string(),
+                fotok: vec![Foto {
+                    ut: "album/foto.jpg".into(),
+                    meret: 1,
+                    mtime_ns: 0,
+                }],
+            },
+            1,
+        );
+        assert!(allapot.felirat.valaszt("filename"));
+
+        assert_eq!(allapot.sor_magassag(), 178.0);
+        let Some(cella) = allapot.sor_adat(1).and_then(|sor| sor.cellak.row_data(0)) else {
+            return Err("a bélyegfeliratú cellának léteznie kell".to_string());
+        };
+        assert_eq!(cella.felirat.as_str(), "foto.jpg");
+        assert_eq!(cella.felirat_sav, 16);
+        Ok(())
     }
 
     #[test]

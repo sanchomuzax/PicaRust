@@ -48,6 +48,9 @@ pub struct KepernyokepCel {
     pub aktiv_mappa: Option<usize>,
     pub allapot: Option<String>,
     pub nezo_id: Option<usize>,
+    pub kijelolt: Option<usize>,
+    pub cella_meret: u16,
+    pub felirat_mod: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +93,9 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         aktiv_mappa: cel.aktiv_mappa,
         allapot: cel.allapot.clone(),
         nezo_id: cel.nezo_id,
+        kijelolt: cel.kijelolt,
+        cella_meret: cel.cella_meret,
+        felirat_mod: cel.felirat_mod.clone(),
     };
     keszit_belso(
         &teljes_cel,
@@ -132,6 +138,7 @@ fn keszit_belso(
         eredmeny_ki.clone(),
         eredmeny_be,
         arc_ki,
+        &cel.felirat_mod,
     );
     kezelo.frissit_allapotsort(&app);
     // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
@@ -143,10 +150,11 @@ fn keszit_belso(
     );
 
     kezelo.varj_indulora(&app, VARAKOZAS)?;
-    // előbb a borítók: a rács képei így frissebbek maradnak a gyorsítótárban
+    // A rács állapota és az oldalsáv borítói ugyanazon a friss képen jelennek meg.
     for munka in kezelo.borito_munkak() {
         belyegkepet_kuld(&kezelo, munka, &cel.gyorstar);
     }
+    kezelo.kepernyokep_allapot(&app, cel.kijelolt, cel.cella_meret)?;
     // Az első rajz kiszámítja a rács látható szélességét, a következő ütem igazítja az oszlopokat.
     let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
     kezelo.kepernyokep_utem(&app);

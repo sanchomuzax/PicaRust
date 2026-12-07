@@ -3,7 +3,7 @@
 //! a parancsra vezeti.
 //!
 //! Ami mögött ma nincs funkció, az a menüben tiltott, a billentyűje pedig nem csinál semmit.
-//! A képtárba író tételek mind ilyenek.
+//! A képtárat módosító tételek többnyire még tiltottak.
 
 use std::rc::Rc;
 
@@ -20,6 +20,7 @@ use crate::{naplo, AppWindow, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetM
 pub enum Parancs {
     Kilepes,
     VisszaAKonyvtarba,
+    OsszesKijelolese,
     UgrasAKonyvtarElejere,
     UgrasAzUtolsoMappahoz,
     Mappakezelo,
@@ -32,15 +33,22 @@ pub enum Parancs {
 struct ProgramAllapot {
     nezo_nyitva: bool,
     mappak: usize,
+    aktiv_mappa_van_kep: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
 }
 
 impl ProgramAllapot {
     fn olvas(app: &AppWindow) -> Self {
+        let mappalista = app.get_mappak();
+        let aktiv_mappa = usize::try_from(app.get_aktiv_mappa())
+            .ok()
+            .and_then(|index| mappalista.row_data(index))
+            .or_else(|| mappalista.row_data(0));
         Self {
             nezo_nyitva: app.get_nezo_nyitva(),
-            mappak: app.get_mappak().row_count(),
+            mappak: mappalista.row_count(),
+            aktiv_mappa_van_kep: aktiv_mappa.is_some_and(|mappa| mappa.db > 0),
             nezet: app.get_nezet_menu(),
         }
     }
@@ -49,6 +57,7 @@ impl ProgramAllapot {
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
 pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     match azonosito {
+        "select-all" => Some(Parancs::OsszesKijelolese),
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuViewLibraryView" => Some(Parancs::VisszaAKonyvtarba),
         "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
@@ -97,6 +106,7 @@ fn engedelyezett(parancs: Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Kilepes => true,
         Parancs::Mappakezelo => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
+        Parancs::OsszesKijelolese => !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep,
         Parancs::UgrasAKonyvtarElejere | Parancs::UgrasAzUtolsoMappahoz => {
             !allapot.nezo_nyitva && allapot.mappak > 0
         }
@@ -241,7 +251,7 @@ pub fn billentyu_neve(szoveg: &str, ctrl: bool, shift: bool, alt: bool) -> Optio
 }
 
 /// A billentyű feloldásához a program mostani állapota. Ami még nincs a programban (keresés,
-/// projektlap, kijelölés, képtálca), az nem aktív.
+/// projektlap, képtálca), az nem aktív.
 fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
     gyorsbill::Allapot {
         felulet: if allapot.nezo_nyitva {
@@ -258,7 +268,7 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
         van_nyitott_projektlap: false,
         aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
         kijelolt_sorok: 0,
-        aktualis_nezet_ures: allapot.mappak == 0,
+        aktualis_nezet_ures: !allapot.aktiv_mappa_van_kep,
         nezoben_aktualis_kep: allapot.nezo_nyitva,
         megnyitott_sajat_album_ures: false,
         mentetlen_szerkesztes_a_celban: false,
@@ -275,6 +285,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     match parancs {
         Parancs::Kilepes => kilep(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
+        Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         // a rács görög; az oldalsáv sorszámos kattintása a fa gyökerét becsukná
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),

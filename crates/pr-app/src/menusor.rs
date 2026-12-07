@@ -111,6 +111,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// (`nezet-menu-valasztva`). A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileExit",
+    "select-all",
     "menuViewLibraryView",
     "menuViewFlatFolderView",
     "menuViewTreeView",

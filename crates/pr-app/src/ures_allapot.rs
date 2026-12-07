@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 /// A mappafigyelő olvasása ennyi idő után számít betöltésnek (PicasaPy: `SHOW_DELAY_MS`).
 /// A figyelő másodpercenként bejár, küszöb nélkül az üzenet üres képtáron villogna.
 pub const OLVASAS_KUSZOB: Duration = Duration::from_millis(300);
+pub const URES_RACS_FELIRAT: &str = "A program nem talált fotókat";
 
 #[derive(Clone, Copy, Default)]
 enum Olvasas {

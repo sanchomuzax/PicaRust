@@ -2,6 +2,10 @@
 
 use std::path::PathBuf;
 
+// Forrás mindkét határhoz: PicasaPy TrayTopRow.qml:483.
+pub(crate) const MIN_BELYEGMERET: u16 = 72;
+pub(crate) const MAX_BELYEGMERET: u16 = 256;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct KepernyokepBeallitas {
     pub kimenet: PathBuf,
@@ -10,6 +14,9 @@ pub struct KepernyokepBeallitas {
     pub aktiv_mappa: Option<usize>,
     pub allapot: Option<String>,
     pub nezo_id: Option<usize>,
+    pub kijelolt: Option<usize>,
+    pub cella_meret: u16,
+    pub felirat_mod: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -19,6 +26,7 @@ pub struct Beallitas {
     pub gyorstar: PathBuf,
     pub onteszt_kep: Option<PathBuf>,
     pub kepernyokep: Option<KepernyokepBeallitas>,
+    pub felirat_mod: String,
     /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`).
     pub kepernyokep_menu: Option<String>,
     /// A `--kepernyokep` képen nyitva látszó Mappakezelő.
@@ -39,6 +47,9 @@ impl Beallitas {
         let mut aktiv_mappa = None;
         let mut allapot = None;
         let mut nezo_id = None;
+        let mut kijelolt = None;
+        let mut cella_meret = None;
+        let mut felirat_mod = crate::belyegfelirat::ALAPMOD.to_string();
         let mut kepernyokep_menu = None;
         let mut kepernyokep_mappakezelo = false;
         let mut sor = argumentumok.into_iter();
@@ -60,6 +71,14 @@ impl Beallitas {
                 "--aktiv-mappa" => aktiv_mappa = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
                 "--allapot" => allapot = Some(ertek),
                 "--nezo" => nezo_id = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
+                "--kijelolt" => kijelolt = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
+                "--cella-meret" => cella_meret = Some(belyegmeretet_ertelmez(&ertek)?),
+                "--felirat-mod" => {
+                    if !crate::belyegfelirat::MODOK.contains(&ertek.as_str()) {
+                        return Err(format!("ismeretlen bélyegfelirat-mód: {ertek}"));
+                    }
+                    felirat_mod = ertek;
+                }
                 "--menu" => kepernyokep_menu = Some(ertek),
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
             }
@@ -77,6 +96,9 @@ impl Beallitas {
                 aktiv_mappa,
                 allapot,
                 nezo_id,
+                kijelolt,
+                cella_meret: cella_meret.unwrap_or(144),
+                felirat_mod: felirat_mod.clone(),
             }
         });
         Ok(Self {
@@ -85,6 +107,7 @@ impl Beallitas {
             gyorstar,
             onteszt_kep,
             kepernyokep,
+            felirat_mod,
             kepernyokep_menu,
             kepernyokep_mappakezelo,
         })
@@ -111,6 +134,19 @@ fn indexet_ertelmez(kapcsolo: &str, ertek: &str) -> Result<usize, String> {
     ertek
         .parse::<usize>()
         .map_err(|_| format!("hibas sorszam a {kapcsolo} kapcsoloban: {ertek}"))
+}
+
+fn belyegmeretet_ertelmez(ertek: &str) -> Result<u16, String> {
+    let meret = ertek
+        .parse::<u16>()
+        .map_err(|_| format!("hibás bélyegképméret: {ertek}"))?;
+    if !(MIN_BELYEGMERET..=MAX_BELYEGMERET).contains(&meret) {
+        return Err(format!(
+            "a bélyegképméret {} és {} közé essen: {ertek}",
+            MIN_BELYEGMERET, MAX_BELYEGMERET
+        ));
+    }
+    Ok(meret)
 }
 
 fn alap_gyorstar() -> Result<PathBuf, String> {
@@ -162,6 +198,7 @@ mod tesztek {
         assert_eq!(b.gyoker, PathBuf::from("kepek"));
         assert_eq!(b.modell, PathBuf::from("m.onnx"));
         assert_eq!(b.onteszt_kep, None);
+        assert_eq!(b.felirat_mod, crate::belyegfelirat::ALAPMOD);
         Ok(())
     }
 
@@ -235,7 +272,16 @@ mod tesztek {
             "Keszen all",
             "--nezo",
             "2",
+<<<<<<< HEAD
             "--mappakezelo",
+=======
+            "--kijelolt",
+            "4",
+            "--cella-meret",
+            "256",
+            "--felirat-mod",
+            "filename",
+>>>>>>> origin/main
         ]))?;
         assert!(b.kepernyokep_mappakezelo);
         assert_eq!(b.gyoker, PathBuf::from("keptar"));
@@ -248,6 +294,9 @@ mod tesztek {
                 aktiv_mappa: Some(1),
                 allapot: Some("Keszen all".to_string()),
                 nezo_id: Some(2),
+                kijelolt: Some(4),
+                cella_meret: 256,
+                felirat_mod: "filename".to_string(),
             })
         );
         Ok(())
@@ -260,5 +309,8 @@ mod tesztek {
         assert!(Beallitas::ertelmez(args(&["--meret", "axb"])).is_err());
         assert!(Beallitas::ertelmez(args(&["--aktiv-mappa", "nem-szam"])).is_err());
         assert!(Beallitas::ertelmez(args(&["--nezo", "-1"])).is_err());
+        assert!(Beallitas::ertelmez(args(&["--cella-meret", "71"])).is_err());
+        assert!(Beallitas::ertelmez(args(&["--cella-meret", "257"])).is_err());
+        assert!(Beallitas::ertelmez(args(&["--felirat-mod", "nem-letezik"])).is_err());
     }
 }

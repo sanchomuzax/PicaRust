@@ -6,6 +6,7 @@ use slint::{Global, Model, SharedString};
 
 use super::mappalista_felulet_tesztek::{rajz, teszt_mappa, TesztGyorstar};
 use super::*;
+use crate::elrendezes;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::MenuAllapot;
@@ -79,10 +80,11 @@ impl Proba {
             .checked_sub(1)
             .ok_or("nincs mappa a rácsban")?;
         let sor = elrendezes::mappa_sora(&allapot.sorok, utolso).ok_or("nincs fejlécsor")?;
-        Ok(elrendezes::gorgetes_sorhoz(
+        Ok(elrendezes::gorgetes_sorhoz_magassag(
             sor,
             allapot.sorok.len(),
             self.app.get_racs_magassag(),
+            allapot.sor_magassag(),
         ))
     }
 }

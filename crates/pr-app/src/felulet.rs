@@ -19,8 +19,11 @@ use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
 use crate::valtozas_alkalmaz;
-use crate::{elrendezes, naplo, AppWindow, MappaElem};
+use crate::{naplo, AppWindow, MappaElem};
 
+#[path = "racs_felulet.rs"]
+mod racs_felulet;
+use racs_felulet::FeluletiEsemeny;
 #[path = "oldalsav_felulet.rs"]
 mod oldalsav_felulet;
 use oldalsav_felulet::OldalsavKezelo;
@@ -171,6 +174,8 @@ pub(crate) struct Kezelo {
     arc_szamlalo: Arc<ArcSzamlalo>,
     utolso_allapotsor: Instant,
     kijeloles: Kijeloles,
+    felulet_ki: Sender<FeluletiEsemeny>,
+    felulet_be: Receiver<FeluletiEsemeny>,
     figyelot_indito_mappak: Option<Vec<Mappa>>,
     figyelo_ismert_almappak: HashSet<PathBuf>,
     figyelo_olvasas: Arc<crate::ures_allapot::OlvasasJelzo>,
@@ -184,9 +189,18 @@ impl Kezelo {
         eredmeny_ki: Sender<Eredmeny>,
         be: Receiver<Eredmeny>,
         arc_ki: Sender<Foto>,
+        felirat_mod: &str,
     ) -> Self {
         // a képernyőkép-mód nem ment beállítást, ezért nincs írója
-        Self::uj(app, gyoker, munkak, (eredmeny_ki, be), arc_ki, None)
+        Self::uj(
+            app,
+            gyoker,
+            munkak,
+            (eredmeny_ki, be),
+            arc_ki,
+            None,
+            felirat_mod,
+        )
     }
 
     /// Az üres modelleket az ablakhoz köti; a tartalom a háttérszálak eredményeivel érkezik.
@@ -197,12 +211,20 @@ impl Kezelo {
         (eredmeny_ki, be): (Sender<Eredmeny>, Receiver<Eredmeny>),
         arc_ki: Sender<Foto>,
         iro: Option<BeallitasIro>,
+        felirat_mod: &str,
     ) -> Self {
         let allapot = Rc::new(RefCell::new(Allapot::uj(KEZDO_OSZLOP, Arc::clone(&munkak))));
+        allapot.borrow_mut().felirat_mod_beallit(felirat_mod);
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
         let lista = Rc::new(VecModel::<MappaElem>::default());
         app.set_sorok(ModelRc::from(Rc::clone(&modell)));
         app.set_mappak(ModelRc::from(Rc::clone(&lista)));
+        app.set_min_belyegmeret(f32::from(crate::beallitas::MIN_BELYEGMERET));
+        app.set_max_belyegmeret(f32::from(crate::beallitas::MAX_BELYEGMERET));
+        app.set_ures_racs_felirat(crate::ures_allapot::URES_RACS_FELIRAT.into());
+        app.set_racs_sor_magassag(allapot.borrow().sor_magassag());
+        app.set_cella_meret(f32::from(allapot.borrow().cella_meret()));
+        let (felulet_ki, felulet_be) = mpsc::channel();
         let oldalsav_kezelo = Rc::new(RefCell::new(OldalsavKezelo::uj(
             &TaroltBeallitas::default(),
             lista,
@@ -225,6 +247,8 @@ impl Kezelo {
             arc_szamlalo: Arc::default(),
             utolso_allapotsor: Instant::now(),
             kijeloles: Kijeloles::uj(),
+            felulet_ki,
+            felulet_be,
             figyelot_indito_mappak: None,
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
@@ -271,7 +295,7 @@ impl Kezelo {
             return;
         };
         self.oldalsav_kezelo.borrow_mut().kijelol(app, &ut);
-        mappa_valasztasa(app, &self.allapot, mappa);
+        racs_felulet::mappa_valasztasa(app, &self.allapot, mappa);
     }
 
     /// Az oldalsáv borítóihoz kellő képek. Az ablakban a háttérsor tölti be őket, a
@@ -383,6 +407,7 @@ impl Kezelo {
 
     fn utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
+        self.feluleti_esemenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
         if !ut_mappak.is_empty() {
             self.felvesz(ut_mappak);
@@ -501,11 +526,19 @@ impl Kezelo {
                         &mappak,
                     )
                 };
+                let kijeloles_sorai = self
+                    .allapot
+                    .borrow_mut()
+                    .kijeloles_frissit(self.kijeloles.kijelolt());
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .alkalmaz_mappak(app, &mappak);
                 if alkalmazas.racs_frissult {
                     self.modell.ujraepit();
+                } else {
+                    for sor in kijeloles_sorai {
+                        self.modell.sor_valtozott(sor);
+                    }
                 }
                 match valtozas_alkalmaz::feluleti_nezo_dontes(
                     &alkalmazas.nezo,
@@ -552,28 +585,6 @@ impl Kezelo {
             mappak,
             self.eredmeny_ki.clone(),
         );
-    }
-
-    /// Más ablakszélességnél új oszlopszám, a felül látott tartalom marad felül.
-    fn atmeretezes(&mut self, app: &AppWindow) {
-        let szelesseg = app.get_racs_szelesseg();
-        let oszlop = elrendezes::oszlopok(szelesseg);
-        let eddigi = self.allapot.borrow().oszlop;
-        if szelesseg <= 0.0 || oszlop == eddigi {
-            return;
-        }
-        let felso = elrendezes::felso_sor(app.get_gorgetes());
-        let (cel, sor_db) = {
-            let mut allapot = self.allapot.borrow_mut();
-            let cel = allapot.atrendez(oszlop, felso);
-            (cel, allapot.sorok.len())
-        };
-        self.modell.ujraepit();
-        app.set_gorgetes(elrendezes::gorgetes_sorhoz(
-            cel,
-            sor_db,
-            app.get_racs_magassag(),
-        ));
     }
 
     fn allapotsor(&self, app: &AppWindow) {
@@ -668,6 +679,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         (eredmeny_ki.clone(), eredmeny_be),
         arc_ki,
         Some(BeallitasIro::indit(beallitas.gyorstar.clone())),
+        &beallitas.felirat_mod,
     );
     kezelo.arc_szamlalo = arc_szamlalo;
     kezelo.allapotsor(&app);
@@ -678,7 +690,13 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         eredmeny_ki.clone(),
     );
 
-    visszahivasok(&app, &kezelo.allapot, &kezelo.oldalsav_kezelo, &eredmeny_ki);
+    visszahivasok(
+        &app,
+        &kezelo.allapot,
+        &kezelo.oldalsav_kezelo,
+        &eredmeny_ki,
+        &kezelo.felulet_ki,
+    );
     crate::menusor_felulet::bekot(&app);
     let mappakezelo = crate::mappakezelo_felulet::Kezelo::bekot(
         &app,
@@ -703,31 +721,6 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
-fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
-    let magassag = app.get_racs_magassag();
-    let cel = {
-        let a = allapot.borrow();
-        elrendezes::mappa_sora(&a.sorok, mappa)
-            .map(|sor| elrendezes::gorgetes_sorhoz(sor, a.sorok.len(), magassag))
-    };
-    if let Some(y) = cel {
-        app.set_gorgetes(y);
-    }
-}
-
-/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
-/// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
-fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
-    if !vegere {
-        app.set_gorgetes(0.0);
-        return;
-    }
-    let utolso = allapot.borrow().mappak.len().checked_sub(1);
-    if let Some(mappa) = utolso {
-        mappa_valasztasa(app, allapot, mappa);
-    }
-}
-
 fn kep_megnyitasa(
     app: &AppWindow,
     allapot: &RefCell<Allapot>,
@@ -750,8 +743,24 @@ fn visszahivasok(
     allapot: &Rc<RefCell<Allapot>>,
     oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
     ki: &Sender<Eredmeny>,
+    felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
-    oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo);
+    oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
+
+    let kep_ki = felulet_ki.clone();
+    app.on_kep_kattintas(move |id, ctrl, shift| {
+        let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
+    });
+
+    let minden_ki = felulet_ki.clone();
+    app.on_minden_kijeloles(move || {
+        let _ = minden_ki.send(FeluletiEsemeny::MindenKijeloles);
+    });
+
+    let meret_ki = felulet_ki.clone();
+    app.on_cella_meret_valtozott(move |meret| {
+        let _ = meret_ki.send(FeluletiEsemeny::CellaMeret(meret));
+    });
 
     let (gyenge, a, ok) = (
         app.as_weak(),
@@ -766,7 +775,7 @@ fn visszahivasok(
     let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));
     app.on_konyvtar_szele(move |vegere| {
         let Some(app) = gyenge.upgrade() else { return };
-        konyvtar_szelere(&app, &a, vegere);
+        racs_felulet::konyvtar_szelere(&app, &a, vegere);
     });
 
     let (gyenge, a, ki) = (app.as_weak(), Rc::clone(allapot), ki.clone());
@@ -787,6 +796,10 @@ fn visszahivasok(
 #[cfg(test)]
 #[path = "felulet_ures_racs_tesztek.rs"]
 mod ures_racs_tesztek;
+
+#[cfg(test)]
+#[path = "felulet_racs_tesztek.rs"]
+mod racs_tesztek;
 
 #[cfg(test)]
 #[path = "mappalista_felulet_tesztek.rs"]
