@@ -3,11 +3,22 @@
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct KepernyokepBeallitas {
+    pub kimenet: PathBuf,
+    pub szelesseg: u32,
+    pub magassag: u32,
+    pub aktiv_mappa: Option<usize>,
+    pub allapot: Option<String>,
+    pub nezo_id: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Beallitas {
     pub gyoker: PathBuf,
     pub modell: PathBuf,
     pub gyorstar: PathBuf,
     pub onteszt_kep: Option<PathBuf>,
+    pub kepernyokep: Option<KepernyokepBeallitas>,
 }
 
 impl Beallitas {
@@ -19,17 +30,26 @@ impl Beallitas {
             .and_then(|e| e.parent().map(|m| m.join("yunet.onnx")))
             .unwrap_or_else(|| PathBuf::from("yunet.onnx"));
         let mut onteszt_kep = None;
+        let mut kepernyokep_ut = None;
+        let mut meret = None;
+        let mut aktiv_mappa = None;
+        let mut allapot = None;
+        let mut nezo_id = None;
         let mut sor = argumentumok.into_iter();
         while let Some(kapcsolo) = sor.next() {
             let ertek = sor
                 .next()
-                .map(PathBuf::from)
                 .ok_or_else(|| format!("hianyzik a(z) {kapcsolo} erteke"))?;
             match kapcsolo.as_str() {
-                "--gyoker" => gyoker = ertek,
-                "--modell" => modell = ertek,
-                "--gyorstar" => gyorstar = Some(ertek),
-                "--onteszt" => onteszt_kep = Some(ertek),
+                "--gyoker" | "--kepek" => gyoker = PathBuf::from(ertek),
+                "--modell" => modell = PathBuf::from(ertek),
+                "--gyorstar" => gyorstar = Some(PathBuf::from(ertek)),
+                "--onteszt" => onteszt_kep = Some(PathBuf::from(ertek)),
+                "--kepernyokep" => kepernyokep_ut = Some(PathBuf::from(ertek)),
+                "--meret" => meret = Some(meretet_ertelmez(&ertek)?),
+                "--aktiv-mappa" => aktiv_mappa = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
+                "--allapot" => allapot = Some(ertek),
+                "--nezo" => nezo_id = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
             }
         }
@@ -37,13 +57,47 @@ impl Beallitas {
             Some(ut) => ut,
             None => alap_gyorstar()?,
         };
+        let kepernyokep = kepernyokep_ut.map(|kimenet| {
+            let (szelesseg, magassag) = meret.unwrap_or((1000, 680));
+            KepernyokepBeallitas {
+                kimenet,
+                szelesseg,
+                magassag,
+                aktiv_mappa,
+                allapot,
+                nezo_id,
+            }
+        });
         Ok(Self {
             gyoker,
             modell,
             gyorstar,
             onteszt_kep,
+            kepernyokep,
         })
     }
+}
+
+fn meretet_ertelmez(ertek: &str) -> Result<(u32, u32), String> {
+    let (szel, mag) = ertek
+        .split_once(['x', 'X'])
+        .ok_or_else(|| format!("hibas meretformatum (elvart SZxM): {ertek}"))?;
+    let szelesseg = szel
+        .parse::<u32>()
+        .map_err(|_| format!("hibas szelesseg a --meret kapcsoloban: {ertek}"))?;
+    let magassag = mag
+        .parse::<u32>()
+        .map_err(|_| format!("hibas magassag a --meret kapcsoloban: {ertek}"))?;
+    if szelesseg == 0 || magassag == 0 {
+        return Err(format!("a meret nem lehet nulla: {ertek}"));
+    }
+    Ok((szelesseg, magassag))
+}
+
+fn indexet_ertelmez(kapcsolo: &str, ertek: &str) -> Result<usize, String> {
+    ertek
+        .parse::<usize>()
+        .map_err(|_| format!("hibas sorszam a {kapcsolo} kapcsoloban: {ertek}"))
 }
 
 fn alap_gyorstar() -> Result<PathBuf, String> {
@@ -151,5 +205,45 @@ mod tesztek {
         )?;
         assert_eq!(gyorstar, xdg.join("PicaRustProba"));
         Ok(())
+    }
+
+    #[test]
+    fn kepernyokep_kapcsolok_es_meret_ertelmezese() -> Result<(), String> {
+        let b = Beallitas::ertelmez(args(&[
+            "--kepernyokep",
+            "kimenet.png",
+            "--meret",
+            "1280x800",
+            "--kepek",
+            "keptar",
+            "--aktiv-mappa",
+            "1",
+            "--allapot",
+            "Keszen all",
+            "--nezo",
+            "2",
+        ]))?;
+        assert_eq!(b.gyoker, PathBuf::from("keptar"));
+        assert_eq!(
+            b.kepernyokep,
+            Some(KepernyokepBeallitas {
+                kimenet: PathBuf::from("kimenet.png"),
+                szelesseg: 1280,
+                magassag: 800,
+                aktiv_mappa: Some(1),
+                allapot: Some("Keszen all".to_string()),
+                nezo_id: Some(2),
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn hibas_meret_vagy_index_hibat_ad() {
+        assert!(Beallitas::ertelmez(args(&["--meret", "0x800"])).is_err());
+        assert!(Beallitas::ertelmez(args(&["--meret", "1280"])).is_err());
+        assert!(Beallitas::ertelmez(args(&["--meret", "axb"])).is_err());
+        assert!(Beallitas::ertelmez(args(&["--aktiv-mappa", "nem-szam"])).is_err());
+        assert!(Beallitas::ertelmez(args(&["--nezo", "-1"])).is_err());
     }
 }

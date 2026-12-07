@@ -45,6 +45,7 @@ mod racsmodell;
 pub mod szurogombok;
 // A gyorscímkék beállításának és a címkelista párbeszédnek a felület nélküli modellje (#331).
 pub mod gyorscimke_beallitas;
+pub mod kepernyokep;
 mod tipusok;
 mod ures_allapot;
 mod valtozas_alkalmaz;
@@ -99,6 +100,15 @@ fn main() -> ExitCode {
     };
     if let Some(kep) = &beallitas.onteszt_kep {
         return onteszt(&beallitas.modell, kep);
+    }
+    if let Some(cel) = &beallitas.kepernyokep {
+        return match kepernyokep::futtat(&beallitas, cel) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                naplo(&format!("hiba: {e}"));
+                ExitCode::FAILURE
+            }
+        };
     }
     match felulet::futtat(&beallitas) {
         Ok(()) => ExitCode::SUCCESS,

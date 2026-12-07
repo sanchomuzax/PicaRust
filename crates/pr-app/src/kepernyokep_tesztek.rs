@@ -1,0 +1,335 @@
+//! A képernyőkép-mód és a PNG-összevető tesztjei.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use image::{ImageFormat, Rgb, RgbImage};
+
+use super::*;
+
+static TESZT_SORSZAM: AtomicUsize = AtomicUsize::new(0);
+
+struct TesztMappa(PathBuf);
+
+impl TesztMappa {
+    fn uj(nev: &str) -> Result<Self, String> {
+        let sorszam = TESZT_SORSZAM.fetch_add(1, Ordering::Relaxed);
+        let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!(
+                "picarust-kk-{nev}-{}-{sorszam}",
+                std::process::id()
+            ));
+        if gyoker.exists() {
+            std::fs::remove_dir_all(&gyoker).map_err(|h| h.to_string())?;
+        }
+        std::fs::create_dir_all(&gyoker).map_err(|h| h.to_string())?;
+        Ok(Self(gyoker))
+    }
+}
+
+impl std::ops::Deref for TesztMappa {
+    type Target = Path;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for TesztMappa {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn teszt_kepet_ir(ut: &Path, szel: u32, mag: u32, szin: Rgb<u8>) -> Result<(), String> {
+    if let Some(szulo) = ut.parent() {
+        std::fs::create_dir_all(szulo).map_err(|h| h.to_string())?;
+    }
+    RgbImage::from_pixel(szel, mag, szin)
+        .save_with_format(ut, ImageFormat::Png)
+        .map_err(|h| h.to_string())
+}
+
+fn keszit_kulon_szalon(cel: KepernyokepCel) -> Result<(), String> {
+    std::thread::spawn(move || keszit(&cel))
+        .join()
+        .map_err(|_| "a képernyőkép-készítő tesztszál pánikolt".to_string())?
+}
+
+fn futtat_kulon_szalon(beallitas: Beallitas, cel: KepernyokepBeallitas) -> Result<(), String> {
+    std::thread::spawn(move || futtat(&beallitas, &cel))
+        .join()
+        .map_err(|_| "a képernyőkép-futtató tesztszál pánikolt".to_string())?
+}
+
+fn tartomanyban_van_hatter_es_rajz(
+    kep: &RgbImage,
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+    hatter: Rgb<u8>,
+) -> bool {
+    let mut van_hatter = false;
+    let mut van_mas = false;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if *kep.get_pixel(x, y) == hatter {
+                van_hatter = true;
+            } else {
+                van_mas = true;
+            }
+            if van_hatter && van_mas {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<(), String> {
+    let alap = TesztMappa::uj("foablak")?;
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    let kimenet = alap.join("ki").join("ablak.png");
+    teszt_kepet_ir(
+        &keptar.join("album-1/elso.png"),
+        200,
+        150,
+        Rgb([220, 40, 40]),
+    )?;
+    teszt_kepet_ir(
+        &keptar.join("album-2/masodik.png"),
+        200,
+        150,
+        Rgb([30, 120, 220]),
+    )?;
+
+    keszit_kulon_szalon(KepernyokepCel {
+        gyoker: keptar,
+        gyorstar,
+        kimenet: kimenet.clone(),
+        szelesseg: 1280,
+        magassag: 800,
+        aktiv_mappa: None,
+        allapot: None,
+        nezo_id: None,
+    })?;
+
+    assert!(kimenet.is_file(), "a kimeneti PNG nem jött létre");
+    let kep = image::open(&kimenet)
+        .map_err(|h| format!("a kimeneti PNG nem nyitható meg: {h}"))?
+        .into_rgb8();
+    assert_eq!(kep.dimensions(), (1280, 800));
+
+    // A mappalista (oldalsáv, y >= 40) háttere #f0f0f0; a mappasorok rajzoltak.
+    assert!(
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 40, 230, 800 - 24, Rgb([240, 240, 240])),
+        "a mappalista területe üres vagy rajzolatlan maradt"
+    );
+
+    // A rács fejléce (y: 40..200) fehér háttéren rajzolt, az első bélyegkép pedig (238..382, 208..352)
+    // a piros tesztkép színét hordozza (nem üres fehér / #fbfbfb helyőrző).
+    assert!(
+        tartomanyban_van_hatter_es_rajz(&kep, 230, 40, 1280, 200, Rgb([255, 255, 255])),
+        "a rács fejléc-területe üres vagy rajzolatlan maradt"
+    );
+    let van_piros_belyegkep = (208..352).any(|y| {
+        (238..382).any(|x| {
+            let Rgb([r, g, b]) = *kep.get_pixel(x, y);
+            r > 180 && g < 80 && b < 80
+        })
+    });
+    assert!(
+        van_piros_belyegkep,
+        "a rács első cellájában nem jelent meg a generált kép bélyegképe"
+    );
+
+    // Az állapotsor (y: 776..800) háttere #e4e4e4; a szöveg rajzolt rajta.
+    assert!(
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 800 - 24, 1280, 800, Rgb([228, 228, 228])),
+        "az állapotsor üres vagy rajzolatlan maradt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(), String> {
+    let alap = TesztMappa::uj("allapot")?;
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    let kimenet_mappa = alap.join("kivalasztott.png");
+    let kimenet_nezo = alap.join("nezo.png");
+    // Álló kép, hogy a 1000x680-as nézőben kétoldalt látszódjon a #202020 háttérsáv.
+    teszt_kepet_ir(&keptar.join("elso/a.png"), 120, 180, Rgb([20, 180, 70]))?;
+
+    keszit_kulon_szalon(KepernyokepCel {
+        gyoker: keptar.clone(),
+        gyorstar: gyorstar.clone(),
+        kimenet: kimenet_mappa.clone(),
+        szelesseg: 1000,
+        magassag: 680,
+        aktiv_mappa: Some(0),
+        allapot: Some("Teszt allapotsor".to_string()),
+        nezo_id: None,
+    })?;
+    let mappas = image::open(&kimenet_mappa)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+    assert_eq!(mappas.dimensions(), (1000, 680));
+    // A kijelölt mappasor bal széle (5, 50) a szöveg előtt is #26648a kijelölőszínű.
+    assert_eq!(*mappas.get_pixel(5, 50), Rgb([38, 100, 138]));
+
+    keszit_kulon_szalon(KepernyokepCel {
+        gyoker: keptar,
+        gyorstar,
+        kimenet: kimenet_nezo.clone(),
+        szelesseg: 1000,
+        magassag: 680,
+        aktiv_mappa: None,
+        allapot: None,
+        nezo_id: Some(0),
+    })?;
+    let nezos = image::open(&kimenet_nezo)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+    // A teljes ablakos néző sötét (#202020) hátteret és középen zöld képet rajzol.
+    assert_eq!(*nezos.get_pixel(5, 50), Rgb([32, 32, 32]));
+    let Rgb([r, g, b]) = *nezos.get_pixel(500, 340);
+    assert!(
+        g > 150 && r < 60 && b < 100,
+        "a néző közepén nem a megnyitott kép látszik: ({r}, {g}, {b})"
+    );
+    Ok(())
+}
+
+#[test]
+fn ures_keptarral_a_foablak_es_az_ures_uzenet_is_kirajzolodik() -> Result<(), String> {
+    let alap = TesztMappa::uj("ures")?;
+    let keptar = alap.join("ures-keptar");
+    std::fs::create_dir_all(&keptar).map_err(|h| h.to_string())?;
+    let kimenet = alap.join("ures.png");
+
+    keszit_kulon_szalon(KepernyokepCel {
+        gyoker: keptar,
+        gyorstar: alap.join("gyorstar"),
+        kimenet: kimenet.clone(),
+        szelesseg: 1000,
+        magassag: 680,
+        aktiv_mappa: None,
+        allapot: None,
+        nezo_id: None,
+    })?;
+
+    let kep = image::open(&kimenet)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+    assert_eq!(kep.dimensions(), (1000, 680));
+    assert!(
+        tartomanyban_van_hatter_es_rajz(&kep, 250, 200, 980, 500, Rgb([255, 255, 255])),
+        "üres képtárnál a rács közepén az üres üzenet nem jelent meg"
+    );
+    Ok(())
+}
+
+#[test]
+fn futtat_parancssori_beallitassal_pngt_ir() -> Result<(), String> {
+    let alap = TesztMappa::uj("cli")?;
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    let kimenet = alap.join("cli.png");
+    teszt_kepet_ir(&keptar.join("mappa/kep.png"), 120, 120, Rgb([40, 80, 210]))?;
+
+    let b = Beallitas::ertelmez(
+        [
+            "--kepernyokep",
+            kimenet.to_str().ok_or("érvénytelen útvonal")?,
+            "--meret",
+            "800x600",
+            "--kepek",
+            keptar.to_str().ok_or("érvénytelen útvonal")?,
+            "--gyorstar",
+            gyorstar.to_str().ok_or("érvénytelen útvonal")?,
+        ]
+        .into_iter()
+        .map(str::to_string),
+    )?;
+    let cel = b
+        .kepernyokep
+        .clone()
+        .ok_or_else(|| "hiányzik a kepernyokep beállítás".to_string())?;
+    futtat_kulon_szalon(b, cel)?;
+
+    let kep = image::open(&kimenet)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+    assert_eq!(kep.dimensions(), (800, 600));
+    Ok(())
+}
+
+#[test]
+fn az_osszeveto_azonos_kepre_nulla_eltolt_kepre_nem_nulla_elterest_ad() -> Result<(), String> {
+    let alap = TesztMappa::uj("osszevet")?;
+    let ut_a = alap.join("a.png");
+    let ut_b = alap.join("b.png");
+
+    let mut kep_a = RgbImage::from_pixel(32, 32, Rgb([255, 255, 255]));
+    let mut kep_b = RgbImage::from_pixel(32, 32, Rgb([255, 255, 255]));
+    for y in 4..12 {
+        for x in 4..12 {
+            kep_a.put_pixel(x, y, Rgb([10, 20, 200]));
+            kep_b.put_pixel(x + 2, y, Rgb([10, 20, 200]));
+        }
+    }
+    kep_a
+        .save_with_format(&ut_a, ImageFormat::Png)
+        .map_err(|h| h.to_string())?;
+    kep_b
+        .save_with_format(&ut_b, ImageFormat::Png)
+        .map_err(|h| h.to_string())?;
+
+    let azonos = png_osszevetese(&ut_a, &ut_a, 0)?;
+    assert_eq!(azonos.eltero_pixel, 0);
+    assert_eq!(azonos.max_csatorna_kulonbseg, 0);
+    assert_eq!(azonos.eltero_arany(), 0.0);
+    assert!(azonos.egyezik(0.0));
+
+    let eltolt = png_osszevetese(&ut_a, &ut_b, 0)?;
+    assert!(
+        eltolt.eltero_pixel > 0,
+        "az eltolt képen kell eltérés legyen"
+    );
+    assert!(eltolt.eltero_arany() > 0.0);
+    assert!(!eltolt.egyezik(0.0));
+    Ok(())
+}
+
+#[test]
+fn az_osszeveto_kuszobok_es_meretelteres_kezelese() -> Result<(), String> {
+    let elso = RgbImage::from_pixel(10, 10, Rgb([100, 100, 100]));
+    let mut masodik = RgbImage::from_pixel(10, 10, Rgb([100, 100, 100]));
+    // 10 képpontból 100-ból (10%) 3 egységgel tér el.
+    for x in 0..10 {
+        masodik.put_pixel(x, 0, Rgb([103, 100, 100]));
+    }
+
+    let szigoru = kepek_osszevetese(&elso, &masodik, 2)?;
+    assert_eq!(szigoru.eltero_pixel, 10);
+    assert_eq!(szigoru.max_csatorna_kulonbseg, 3);
+    assert!(szigoru.egyezik(0.10));
+    assert!(!szigoru.egyezik(0.09));
+
+    let engedo = kepek_osszevetese(&elso, &masodik, 3)?;
+    assert_eq!(engedo.eltero_pixel, 0);
+    assert_eq!(engedo.max_csatorna_kulonbseg, 3);
+    assert!(engedo.egyezik(0.0));
+
+    let mas_meret = RgbImage::from_pixel(12, 10, Rgb([100, 100, 100]));
+    assert!(kepek_osszevetese(&elso, &mas_meret, 0).is_err());
+    Ok(())
+}
