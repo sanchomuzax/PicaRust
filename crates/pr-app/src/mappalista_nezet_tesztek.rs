@@ -497,7 +497,7 @@ fn a_mappalista_kimenete_lapos_es_fa_modban_egyezik_a_mert_picasapyvel() -> Resu
             forditott: Some(if forditva { "true" } else { "false" }),
             ..TaroltBeallitas::default()
         });
-        let kimenet = allapot.mappalista_kimenet(&lapos_bemenet, &fa_bemenet, &figyelt);
+        let kimenet = allapot.mappalista_kimenet(&lapos_bemenet, &fa_bemenet, &figyelt, &[]);
         match kimenet {
             MappalistaKimenet::Lapos { sorok, belyegkepek } => {
                 let kapott_utak: Vec<&str> = sorok.iter().map(|s| s.ut.as_str()).collect();
@@ -513,18 +513,17 @@ fn a_mappalista_kimenete_lapos_es_fa_modban_egyezik_a_mert_picasapyvel() -> Resu
         .find(|(nev, _)| *nev == "fa_teljes")
         .ok_or_else(|| "hiányzó fa_teljes minta".to_owned())?
         .1;
-    // Lelet 1.2 + integrátori döntés: az egyszerűsített fanézet a docs/specs/picasa-mappanezet.md
-    // (109-117, 246-258. sor) szerint csak a figyelt gyökérre szűkít, a PicasaPy egygyermekes
-    // köztes szint összevonása (alpha/egy) nélkül.
-    let spec_egyszeru_sorok: &[(&str, &str, &str, usize, u128, u128)] = &[
-        ("root", "", "", 0, 2, 0),
-        ("folder", "alpha", "/keptar/alpha", 1, 2, 0),
-        ("folder", "egy", "/keptar/alpha/egy", 2, 2, 2),
-    ];
+    // az egyszerűsített fa a PicasaPy mért mintája szerint vonja össze az
+    // egygyermekes köztes szinteket (a spec erről hallgat)
+    let egyszeru_minta = PICASAPY_FA_SOROK
+        .iter()
+        .find(|(nev, _)| *nev == "fa_egyszerusitett")
+        .ok_or_else(|| "hiányzó fa_egyszerusitett minta".to_owned())?
+        .1;
 
     for (egyszeru, vart_sorok, cimke) in [
         (false, teljes_minta, "fa_teljes"),
-        (true, spec_egyszeru_sorok, "fa_egyszerusitett_spec"),
+        (true, egyszeru_minta, "fa_egyszerusitett"),
     ] {
         let allapot = MappalistaNezetAllapot::betolt(&TaroltBeallitas {
             fa_nezet: Some("true"),
@@ -532,7 +531,7 @@ fn a_mappalista_kimenete_lapos_es_fa_modban_egyezik_a_mert_picasapyvel() -> Resu
             belyegkepek: Some("true"),
             ..TaroltBeallitas::default()
         });
-        let kimenet = allapot.mappalista_kimenet(&lapos_bemenet, &fa_bemenet, &figyelt);
+        let kimenet = allapot.mappalista_kimenet(&lapos_bemenet, &fa_bemenet, &figyelt, &[]);
         match kimenet {
             MappalistaKimenet::Fa {
                 fa,
@@ -576,12 +575,12 @@ fn a_mappalista_kimenete_lapos_es_fa_modban_egyezik_a_mert_picasapyvel() -> Resu
         ..TaroltBeallitas::default()
     });
     let rovid_figyelt = vec!["/".to_owned(), "C:".to_owned(), "/keptar/alpha".to_owned()];
-    match egyszeru_allapot.mappalista_kimenet(&lapos_bemenet, &fa_bemenet, &rovid_figyelt) {
+    match egyszeru_allapot.mappalista_kimenet(&lapos_bemenet, &fa_bemenet, &rovid_figyelt, &[]) {
         MappalistaKimenet::Fa { fa, gyoker, .. } => {
             assert_eq!(gyoker, GyokerToken::Watched);
             let sorok = crate::mappafa::flatten(&fa, crate::mappafa::expandable_paths(&fa));
             let nevek: Vec<&str> = sorok.iter().map(|s| s.name()).collect();
-            assert_eq!(nevek, vec!["", "alpha", "egy"]);
+            assert_eq!(nevek, vec!["", "alpha/egy"]);
         }
         MappalistaKimenet::Lapos { .. } => return Err("famódban lapost adott".to_owned()),
     }

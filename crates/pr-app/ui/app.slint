@@ -1,4 +1,4 @@
-// PicaRust-próba: mappanézet, oldalsáv és egyképes néző.
+// PicaRust-próba: mappanézet, oldalsáv, nézetmenü és egyképes néző.
 // A méreteket a rust_meres.py a kattintási pontokhoz ismeri: oldalsáv 230 px, sorai 40 px-től
 // 22 px-enként; a rács 230;40-től indul, minden sora (a fejléc is) 160 px, a cellája 160 px.
 import { ListView } from "std-widgets.slint";
@@ -18,6 +18,115 @@ export struct Sor {
 export struct MappaElem {
     nev: string,
     db: int,
+    fajta: string,
+    ut: string,
+    melyseg: int,
+    van_gyerek: bool,
+    kibontva: bool,
+    borito: image,
+    van_borito: bool,
+}
+
+export struct NezetMenuAllapot {
+    flat_pipa: bool,
+    tree_pipa: bool,
+    sort_date_pipa: bool,
+    sort_recent_pipa: bool,
+    sort_size_pipa: bool,
+    sort_name_pipa: bool,
+    sort_reverse_pipa: bool,
+    shortcut_desktop_pipa: bool,
+    shortcut_desktop_aktiv: bool,
+    shortcut_mydocs_pipa: bool,
+    shortcut_mypics_pipa: bool,
+    shortcut_mypics_aktiv: bool,
+    shortcut_mycomputer_pipa: bool,
+    album_thumbs_pipa: bool,
+    album_thumbs_aktiv: bool,
+    simplified_pipa: bool,
+}
+
+// A csukott állapot jele a U+25BA: a U+25B6 több rendszer betűkészletéből hiányzik.
+component MenuSor inherits Rectangle {
+    in property <string> szoveg;
+    in property <bool> pipa: false;
+    in property <bool> aktiv: true;
+    in property <bool> almenu: false;
+    in property <bool> kiemelt: false;
+    callback kattintva();
+    callback ramutatva();
+
+    height: 22px;
+    background: (root.aktiv && (area.has-hover || root.kiemelt)) ? #83a7bd : transparent;
+
+    Text {
+        x: 6px;
+        width: 14px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.pipa ? "✓" : "";
+        color: !root.aktiv ? #8f8b83
+             : (area.has-hover || root.kiemelt) ? #ffffff : #1c1b19;
+    }
+
+    Text {
+        x: 24px;
+        width: parent.width - (root.almenu ? 42px : 30px);
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.szoveg;
+        color: !root.aktiv ? #8f8b83
+             : (area.has-hover || root.kiemelt) ? #ffffff : #1c1b19;
+    }
+
+    if root.almenu: Text {
+        x: parent.width - 16px;
+        width: 12px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: "►";
+        font-size: 9px;
+        color: !root.aktiv ? #8f8b83
+             : (area.has-hover || root.kiemelt) ? #ffffff : #1c1b19;
+    }
+
+    area := TouchArea {
+        enabled: root.aktiv;
+        changed has-hover => {
+            if (self.has-hover) {
+                root.ramutatva();
+            }
+        }
+        clicked => { root.kattintva(); }
+    }
+}
+
+component MappaIkon inherits Rectangle {
+    in property <length> meret: 13px;
+    width: root.meret;
+    height: root.meret * 0.8;
+    background: transparent;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.meret * 0.45;
+        height: parent.height * 0.3;
+        border-radius: 1px;
+        background: #9dc0e0;
+        border-width: 1px;
+        border-color: #7ba3c8;
+    }
+    Rectangle {
+        x: 0px;
+        y: parent.height * 0.18;
+        width: root.meret;
+        height: parent.height * 0.82;
+        border-radius: 2px;
+        background: #9dc0e0;
+        border-width: 1px;
+        border-color: #7ba3c8;
+    }
 }
 
 export component AppWindow inherits Window {
@@ -39,66 +148,287 @@ export component AppWindow inherits Window {
     in property <bool> nezo-nyitva;
     in property <image> nezo-kep;
     in property <string> nezo-cim;
+    in property <string> mappafejlec: "Alapértelmezett nézet";
+    in property <bool> fa-nezet: false;
+    in property <bool> mappak-csukva: false;
+    in property <NezetMenuAllapot> nezet-menu;
+    in-out property <bool> nezet-menu-nyitva: false;
+    in-out property <bool> mappanezet-almenu-nyitva: false;
+    in-out property <bool> gyorsbillentyu-almenu-nyitva: false;
     in-out property <length> gorgetes <=> racs.viewport-y;
+    in-out property <length> oldalsav-gorgetes <=> mappalista.viewport-y;
+    out property <length> oldalsav-magassag: mappalista.visible-height;
     out property <length> racs-szelesseg: racs.visible-width;
     out property <length> racs-magassag: racs.visible-height;
 
     callback mappa-valasztva(int);
+    callback fa-ag-kapcsol(int);
+    callback mappafejlec-kapcsol();
+    callback nezet-menu-valasztva(string);
     callback kep-megnyitva(int);
     callback vissza();
+
+    function zard-menut() {
+        root.nezet-menu-nyitva = false;
+        root.mappanezet-almenu-nyitva = false;
+        root.gyorsbillentyu-almenu-nyitva = false;
+    }
 
     billentyuk := FocusScope {
         width: 0px;
         height: 0px;
         key-pressed(event) => {
             if (event.text == Key.Escape) {
-                root.vissza();
+                if (root.nezet-menu-nyitva) {
+                    root.zard-menut();
+                } else {
+                    root.vissza();
+                }
             }
             accept
         }
     }
 
-    // oldalsáv
+    // menüsor (y: 0..18px)
     Rectangle {
         x: 0px;
         y: 0px;
-        width: 230px;
-        height: parent.height - 24px;
-        background: #f0f0f0;
+        width: parent.width;
+        height: 18px;
+        background: #eaeaea;
 
-        Text {
-            x: 10px;
-            y: 0px;
-            height: 40px;
-            vertical-alignment: center;
-            text: "Mappák";
-            color: #202020;
-        }
-        for mappa[i] in root.mappak: Rectangle {
+        Rectangle {
             x: 0px;
-            y: 40px + i * 22px;
-            width: 230px;
-            height: 22px;
-            background: i == root.aktiv-mappa ? #26648a : transparent;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: #cdcdcd;
+        }
+
+        Rectangle {
+            x: 4px;
+            y: 0px;
+            width: 54px;
+            height: 17px;
+            background: (root.nezet-menu-nyitva || nezet-gomb-area.has-hover) ? #83a7bd : transparent;
             Text {
-                x: 24px;
+                x: 8px;
                 height: parent.height;
                 vertical-alignment: center;
-                text: mappa.nev + " (" + mappa.db + ")";
-                color: i == root.aktiv-mappa ? #ffffff : #202020;
+                text: "Nézet";
+                color: (root.nezet-menu-nyitva || nezet-gomb-area.has-hover) ? #ffffff : #1c1b19;
             }
-            TouchArea {
-                clicked => { root.mappa-valasztva(i); }
+            nezet-gomb-area := TouchArea {
+                clicked => {
+                    if (root.nezet-menu-nyitva) {
+                        root.zard-menut();
+                    } else {
+                        root.nezet-menu-nyitva = true;
+                        root.mappanezet-almenu-nyitva = true;
+                        root.gyorsbillentyu-almenu-nyitva = false;
+                    }
+                }
             }
         }
     }
 
-    // felső sáv
+    // oldalsáv (a fejléc 18..40px, a mappasorok 40px-től 22px-enként)
+    Rectangle {
+        x: 0px;
+        y: 18px;
+        width: 230px;
+        height: parent.height - 42px;
+        background: #f3f3f3;
+
+        // gyűjtemény-fejléc (22px magas: y=18..40px)
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: 22px;
+            background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
+            border-width: 1px;
+            border-color: #cdcdcd;
+
+            TouchArea {
+                x: 0px;
+                y: 0px;
+                width: parent.width - 24px;
+                height: parent.height;
+                clicked => { root.mappafejlec-kapcsol(); }
+            }
+
+            Text {
+                x: 4px;
+                width: 12px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: root.mappak-csukva ? "►" : "▼";
+                font-size: 9px;
+                color: root.mappak-csukva ? #e04a3f : #3b8f00;
+            }
+
+            Text {
+                x: 18px;
+                width: parent.width - 44px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: root.mappafejlec;
+                font-weight: 700;
+                color: #3a3a3a;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: parent.width - 22px;
+                y: 1px;
+                width: 20px;
+                height: 20px;
+                background: fejlec-menu-area.has-hover ? #83a7bd : transparent;
+                border-radius: 2px;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    text: "▼";
+                    font-size: 8px;
+                    color: fejlec-menu-area.has-hover ? #ffffff : #3a3a3a;
+                }
+                fejlec-menu-area := TouchArea {
+                    clicked => {
+                        root.nezet-menu-nyitva = true;
+                        root.mappanezet-almenu-nyitva = true;
+                        root.gyorsbillentyu-almenu-nyitva = false;
+                    }
+                }
+            }
+        }
+
+        // mappalista / mappafa (y=22px a panelben = 40px az ablakban)
+        mappalista := ListView {
+            visible: !root.mappak-csukva;
+            x: 0px;
+            y: 22px;
+            width: parent.width;
+            height: parent.height - 22px;
+
+            for mappa[i] in root.mappak: Rectangle {
+                width: 230px;
+                height: 22px;
+                property <bool> kivalasztott: i == root.aktiv-mappa && mappa.fajta != "root" && mappa.fajta != "year";
+                background: kivalasztott ? #25648b
+                          : (mappa.fajta != "year" && sor-area.has-hover) ? #83a7bd
+                          : transparent;
+
+                if mappa.fajta == "year": HorizontalLayout {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height;
+                    spacing: 6px;
+                    Text {
+                        vertical-alignment: center;
+                        text: mappa.nev;
+                        color: #7a776f;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 1px;
+                        y: (parent.height - 1px) / 2;
+                        background: #cdcdcd;
+                    }
+                }
+
+                sor-area := TouchArea {
+                    enabled: mappa.fajta != "year";
+                    clicked => {
+                        if (mappa.fajta != "year") {
+                            root.mappa-valasztva(i);
+                        }
+                    }
+                    double-clicked => {
+                        if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "year") {
+                            root.fa-ag-kapcsol(i);
+                        }
+                    }
+                }
+
+                if mappa.fajta != "year": HorizontalLayout {
+                    x: root.fa-nezet ? (6px + mappa.melyseg * 17px) : 12px;
+                    width: max(0px, parent.width - self.x - 4px);
+                    height: parent.height;
+                    spacing: root.fa-nezet ? 4px : 5px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+
+                    if root.fa-nezet: Rectangle {
+                        width: 12px;
+                        height: 18px;
+                        background: transparent;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            text: mappa.van_gyerek ? (mappa.kibontva ? "▼" : "►") : "";
+                            font-size: 8px;
+                            color: kivalasztott ? #ffffff : #e0a92e;
+                        }
+                        TouchArea {
+                            enabled: mappa.van_gyerek;
+                            clicked => { root.fa-ag-kapcsol(i); }
+                        }
+                    }
+
+                    if mappa.fajta != "root": Rectangle {
+                        width: mappa.van_borito ? 20px : 13px;
+                        height: 18px;
+                        background: transparent;
+                        if mappa.van_borito: Image {
+                            width: 20px;
+                            height: 18px;
+                            y: 0px;
+                            source: mappa.borito;
+                            image-fit: contain;
+                        }
+                        if !mappa.van_borito: MappaIkon {
+                            x: 0px;
+                            y: 4px;
+                            meret: 13px;
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 0;
+                        vertical-alignment: center;
+                        text: mappa.nev;
+                        font-weight: mappa.fajta == "root" ? 700 : 400;
+                        color: kivalasztott ? #ffffff : #1c1b19;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        horizontal-stretch: 0;
+                        vertical-alignment: center;
+                        text: "(" + mappa.db + ")";
+                        color: kivalasztott ? #ffffff : #5a5750;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: transparent;
+                    }
+                }
+            }
+        }
+    }
+
+    // felső eszköztár (x: 230px, y: 18..40px)
     Rectangle {
         x: 230px;
-        y: 0px;
+        y: 18px;
         width: parent.width - 230px;
-        height: 40px;
+        height: 22px;
         background: #f6f6f6;
         Text {
             x: 10px;
@@ -107,9 +437,51 @@ export component AppWindow inherits Window {
             text: "PicaRust-próba";
             color: #202020;
         }
+        Rectangle {
+            x: parent.width - 134px;
+            y: 2px;
+            width: 58px;
+            height: 18px;
+            border-radius: 2px;
+            border-width: 1px;
+            border-color: !root.fa-nezet ? #c39b62 : #bbbbbb;
+            background: !root.fa-nezet ? #dadfe4 : #e8e8e8;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "Lapos";
+                color: #1c1b19;
+            }
+            TouchArea {
+                clicked => { root.nezet-menu-valasztva("menuViewFlatFolderView"); }
+            }
+        }
+        Rectangle {
+            x: parent.width - 70px;
+            y: 2px;
+            width: 60px;
+            height: 18px;
+            border-radius: 2px;
+            border-width: 1px;
+            border-color: root.fa-nezet ? #c39b62 : #bbbbbb;
+            background: root.fa-nezet ? #dadfe4 : #e8e8e8;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "Fanézet";
+                color: #1c1b19;
+            }
+            TouchArea {
+                clicked => { root.nezet-menu-valasztva("menuViewTreeView"); }
+            }
+        }
     }
 
-    // rács: csak a látható sorok jönnek létre
+    // rács: csak a látható sorok jönnek létre (x: 230px, y: 40px változatlan)
     racs := ListView {
         x: 230px;
         y: 40px;
@@ -175,6 +547,216 @@ export component AppWindow inherits Window {
             vertical-alignment: center;
             text: root.allapot;
             color: #404040;
+        }
+    }
+
+    // Nézet ▸ Mappanézet 13 tételes menü (a #342 jegy és a PicasaPy szerint; a spec
+    // három szerkezeti tételétől való eltérést az `oldalsav.rs` fejkommentje írja le)
+    if root.nezet-menu-nyitva: TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.zard-menut(); }
+    }
+
+    if root.nezet-menu-nyitva: Rectangle {
+        x: 4px;
+        y: 18px;
+        width: 186px;
+        height: 55px;
+        background: #e8e8e8;
+        border-width: 1px;
+        border-color: #bababa;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 2px;
+            spacing: 1px;
+            MenuSor {
+                szoveg: "Vissza a könyvtárba";
+                pipa: true;
+                aktiv: root.nezo-nyitva;
+                kattintva => {
+                    root.zard-menut();
+                    root.vissza();
+                }
+            }
+            Rectangle {
+                height: 1px;
+                background: #bababa;
+            }
+            MenuSor {
+                szoveg: "Mappanézet";
+                almenu: true;
+                kiemelt: root.mappanezet-almenu-nyitva;
+                ramutatva => { root.mappanezet-almenu-nyitva = true; }
+                kattintva => { root.mappanezet-almenu-nyitva = true; }
+            }
+        }
+    }
+
+    if root.nezet-menu-nyitva && root.mappanezet-almenu-nyitva: Rectangle {
+        x: 190px;
+        y: 42px;
+        width: 288px;
+        height: 242px;
+        background: #e8e8e8;
+        border-width: 1px;
+        border-color: #bababa;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 3px;
+            spacing: 1px;
+
+            MenuSor {
+                szoveg: "Egyszerű mappanézet";
+                pipa: root.nezet-menu.flat_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewFlatFolderView");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Fanézet";
+                pipa: root.nezet-menu.tree_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewTreeView");
+                    root.zard-menut();
+                }
+            }
+            Rectangle { height: 1px; background: #bababa; }
+            MenuSor {
+                szoveg: "Rendezés létrehozási dátum alapján";
+                pipa: root.nezet-menu.sort_date_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewSortByDate");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Rendezés a legutóbbi változtatások alapján";
+                pipa: root.nezet-menu.sort_recent_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewSortByRecent");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Rendezés méret alapján";
+                pipa: root.nezet-menu.sort_size_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewSortBySize");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Rendezés név alapján";
+                pipa: root.nezet-menu.sort_name_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewSortByName");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Rendezés megfordítása";
+                pipa: root.nezet-menu.sort_reverse_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewSortReverse");
+                    root.zard-menut();
+                }
+            }
+            Rectangle { height: 1px; background: #bababa; }
+            MenuSor {
+                szoveg: "Gyorsbillentyűk";
+                almenu: true;
+                kiemelt: root.gyorsbillentyu-almenu-nyitva;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = true; }
+                kattintva => { root.gyorsbillentyu-almenu-nyitva = true; }
+            }
+            Rectangle { height: 1px; background: #bababa; }
+            MenuSor {
+                szoveg: "Indexképek megjelenítése a könyvtárban";
+                pipa: root.nezet-menu.album_thumbs_pipa;
+                aktiv: root.nezet-menu.album_thumbs_aktiv;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewAlbumThumbnails");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Egyszerűsített fanézet";
+                pipa: root.nezet-menu.simplified_pipa;
+                ramutatva => { root.gyorsbillentyu-almenu-nyitva = false; }
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewSimplifiedTreeView");
+                    root.zard-menut();
+                }
+            }
+        }
+    }
+
+    if root.nezet-menu-nyitva && root.mappanezet-almenu-nyitva && root.gyorsbillentyu-almenu-nyitva: Rectangle {
+        x: 478px;
+        y: 215px;
+        width: 170px;
+        height: 102px;
+        background: #e8e8e8;
+        border-width: 1px;
+        border-color: #bababa;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 3px;
+            spacing: 1px;
+
+            MenuSor {
+                szoveg: "Asztal";
+                pipa: root.nezet-menu.shortcut_desktop_pipa;
+                aktiv: root.nezet-menu.shortcut_desktop_aktiv;
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewShortcutDesktop");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Dokumentumok";
+                pipa: root.nezet-menu.shortcut_mydocs_pipa;
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewShortcutMyDocuments");
+                    root.zard-menut();
+                }
+            }
+            MenuSor {
+                szoveg: "Képek";
+                pipa: root.nezet-menu.shortcut_mypics_pipa;
+                aktiv: root.nezet-menu.shortcut_mypics_aktiv;
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewShortcutMyPictures");
+                    root.zard-menut();
+                }
+            }
+            Rectangle { height: 1px; background: #bababa; }
+            MenuSor {
+                szoveg: "Sajátgép";
+                pipa: root.nezet-menu.shortcut_mycomputer_pipa;
+                kattintva => {
+                    root.nezet-menu-valasztva("menuViewShortcutMyComputer");
+                    root.zard-menut();
+                }
+            }
         }
     }
 

@@ -1,0 +1,253 @@
+//! A bal oldalsáv és a nézetmenü Slint-oldali vezérlője (#342).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use pr_index::mappa_rendezes::MappaRendezesiSor;
+use slint::{ComponentHandle, Image, Model, SharedString, VecModel};
+
+use crate::beallitas_tar::BeallitasIro;
+use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
+use crate::munkasok::{InduloBeallitas, Mappa};
+use crate::oldalsav::{self, OldalsavModell};
+use crate::racsmodell::Allapot;
+use crate::{AppWindow, MappaElem};
+
+/// A mappalista egy sorának magassága az `app.slint` szerint.
+const OLDALSAV_SOR: f32 = 22.0;
+
+/// A bal oldalsáv, a nézetmenü és a háttérbeállítás-író közös felületi állapota.
+pub(super) struct OldalsavKezelo {
+    pub(super) modell: OldalsavModell,
+    pub(super) lista: Rc<VecModel<MappaElem>>,
+    boritok: HashMap<String, Image>,
+    pub(super) iro: Option<BeallitasIro>,
+    volt_nezet_adat: bool,
+    volt_felhasznaloi_valtas: bool,
+}
+
+impl OldalsavKezelo {
+    pub(super) fn uj(
+        tarolt: &TaroltBeallitas<'_>,
+        lista: Rc<VecModel<MappaElem>>,
+        rendszer_mappak: RendszerMappak,
+        figyelt_gyokerek: Vec<String>,
+        iro: Option<BeallitasIro>,
+    ) -> Self {
+        Self {
+            modell: OldalsavModell::uj(tarolt, rendszer_mappak, figyelt_gyokerek),
+            lista,
+            boritok: HashMap::new(),
+            iro,
+            volt_nezet_adat: false,
+            volt_felhasznaloi_valtas: false,
+        }
+    }
+
+    pub(super) fn szinkronizal(&self, app: &AppWindow) {
+        self.lista_frissit(self.modell.slint_elemek(&self.boritok));
+        app.set_mappafejlec(SharedString::from(self.modell.fejlec_szoveg()));
+        app.set_fa_nezet(self.modell.fa_nezet());
+        app.set_mappak_csukva(self.modell.csukott());
+        app.set_nezet_menu(self.modell.menu_allapot());
+        app.set_aktiv_mappa(self.modell.aktiv_sor_index());
+    }
+
+    /// Azonos sorszámnál csak a megváltozott sorokat írja át: a teljes csere eldobná a
+    /// sorelemeket, és velük a folyamatban lévő dupla kattintást is.
+    fn lista_frissit(&self, elemek: Vec<MappaElem>) {
+        if elemek.len() != self.lista.row_count() {
+            self.lista.set_vec(elemek);
+            return;
+        }
+        for (index, elem) in elemek.into_iter().enumerate() {
+            let regi = self.lista.row_data(index);
+            if !regi.is_some_and(|regi| ugyanaz_a_sor(&regi, &elem)) {
+                self.lista.set_row_data(index, elem);
+            }
+        }
+    }
+
+    pub(super) fn alkalmaz_indulo_beallitas(&mut self, app: &AppWindow, indulo: InduloBeallitas) {
+        self.modell.frissit_kornyezet(
+            indulo.rendszer_mappak,
+            indulo.fa_rendszermappak,
+            indulo.figyelt_gyokerek,
+        );
+        if !self.volt_felhasznaloi_valtas {
+            self.modell.alkalmaz_tarolt(&indulo.tarolt.as_tarolt());
+        }
+        self.szinkronizal(app);
+    }
+
+    pub(super) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
+        let elso = !self.volt_nezet_adat;
+        self.volt_nezet_adat = true;
+        self.modell.frissit_adatok(sorok);
+        self.szinkronizal(app);
+        // a tárolt gyorsmappa célsora induláskor is látszik
+        if elso && self.modell.rendszer_gyoker_valasztva() {
+            aktiv_sorhoz_gorget(app);
+        }
+    }
+
+    pub(super) fn indulo_mappak_ha_nincs_adat(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        if self.volt_nezet_adat || mappak.is_empty() {
+            return;
+        }
+        self.alkalmaz_mappak(app, mappak);
+    }
+
+    pub(super) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        let sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
+        self.modell.frissit_adatok(sorok);
+        self.szinkronizal(app);
+    }
+
+    /// Kívülről (a képernyőkép-módból) kért mappakijelölés.
+    pub(super) fn kijelol(&mut self, app: &AppWindow, ut: &str) {
+        self.modell.kijelol_utat(ut);
+        self.szinkronizal(app);
+    }
+
+    pub(super) fn borito_erkezett(&mut self, ut: String, img: Image) -> bool {
+        self.boritok.insert(ut, img);
+        self.modell.belyegkepek_latszanak()
+    }
+}
+
+/// A Slint két üres képet nem tekint egyenlőnek, ezért a borító csak akkor számít,
+/// ha a sornak van borítója.
+fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
+    let MappaElem {
+        nev,
+        db,
+        fajta,
+        ut,
+        melyseg,
+        van_gyerek,
+        kibontva,
+        borito,
+        van_borito,
+    } = a;
+    *nev == b.nev
+        && *db == b.db
+        && *fajta == b.fajta
+        && *ut == b.ut
+        && *melyseg == b.melyseg
+        && *van_gyerek == b.van_gyerek
+        && *kibontva == b.kibontva
+        && *van_borito == b.van_borito
+        && (!van_borito || *borito == b.borito)
+}
+
+impl Default for OldalsavKezelo {
+    fn default() -> Self {
+        Self::uj(
+            &TaroltBeallitas::default(),
+            Rc::default(),
+            RendszerMappak::default(),
+            Vec::new(),
+            None,
+        )
+    }
+}
+
+fn gorgetes_mappara(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
+    let index = allapot.borrow().mappa_index_ut(ut);
+    if let Some(index) = index {
+        super::mappa_valasztasa(app, allapot, index);
+    }
+}
+
+/// Beköti a mappalista, faágak és gyűjtemény-fejléc visszahívásait.
+pub(super) fn bekot_visszahivasok(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
+) {
+    let (gyenge, a, ok) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(oldalsav_kezelo),
+    );
+    app.on_mappa_valasztva(move |sor_index| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let Ok(idx) = usize::try_from(sor_index) else {
+            return;
+        };
+        let ut = {
+            let mut ok = ok.borrow_mut();
+            let valasztott = ok.modell.sor_kattintas(idx);
+            ok.szinkronizal(&app);
+            valasztott
+        };
+        if let Some(ut) = ut {
+            gorgetes_mappara(&app, &a, &ut);
+        }
+    });
+
+    let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
+    app.on_fa_ag_kapcsol(move |sor_index| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let Ok(idx) = usize::try_from(sor_index) else {
+            return;
+        };
+        let mut ok = ok.borrow_mut();
+        ok.modell.ag_kapcsol(idx);
+        ok.szinkronizal(&app);
+    });
+
+    let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
+    app.on_mappafejlec_kapcsol(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        let mut ok = ok.borrow_mut();
+        ok.modell.fejlec_kapcsol();
+        ok.szinkronizal(&app);
+    });
+}
+
+/// A kijelölt sort a mappalista látható részébe görgeti.
+fn aktiv_sorhoz_gorget(app: &AppWindow) {
+    let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
+        return;
+    };
+    let sorok = u16::try_from(app.get_mappak().row_count()).unwrap_or(u16::MAX);
+    let teteje = f32::from(index) * OLDALSAV_SOR;
+    let magassag = app.get_oldalsav_magassag();
+    let most = -app.get_oldalsav_gorgetes();
+    if teteje >= most && teteje + OLDALSAV_SOR <= most + magassag {
+        return;
+    }
+    let legalul = (f32::from(sorok) * OLDALSAV_SOR - magassag).max(0.0);
+    let kozepre = teteje - (magassag - OLDALSAV_SOR) / 2.0;
+    app.set_oldalsav_gorgetes(-kozepre.clamp(0.0, legalul));
+}
+
+/// Végrehajtja egy Nézet ▸ Mappanézet menütétel választását és a beállítás mentését.
+/// Görgetni csak akkor görget, ha a tétel egy mappát fed fel; a többi váltás a
+/// görgetést megőrzi (`picasa-mappanezet.md` 4.4).
+pub(super) fn nezet_menu_valasztas(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
+    azonosito: &str,
+) {
+    let felfedett = {
+        let mut ok = oldalsav_kezelo.borrow_mut();
+        let Some(eredmeny) = ok.modell.valaszt_menu(azonosito) else {
+            return;
+        };
+        ok.volt_felhasznaloi_valtas = true;
+        if let Some(iro) = &ok.iro {
+            iro.ment(eredmeny.tarolt_valtozasok);
+        }
+        ok.szinkronizal(app);
+        eredmeny.felfedendo_ut
+    };
+    if let Some(ut) = felfedett {
+        gorgetes_mappara(app, allapot, &ut);
+        aktiv_sorhoz_gorget(app);
+    }
+}

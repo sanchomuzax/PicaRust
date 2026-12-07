@@ -7,11 +7,11 @@
 //! futtatott PicasaPy (`PicasaFolderViewMenu.qml`, `FolderListContextMenu.qml`,
 //! `folder_hierarchy_controller.py`, `controller_folder_view_mixin.py`) viselkedését követi.
 //!
-//! Szándékos eltérés a PicasaPy-tól: az egyszerűsített fanézet (`watched`) a spec
-//! 4.1 és 4/b szakasza (`picasa-mappanezet.md:109-117`, `246-258`) szerint csak a
-//! két karakternél hosszabb figyelt gyökerekre szűkít; a PicasaPy egygyermekes köztes
-//! összevonását (`mappafa::simplify`) nem alkalmazza. A lapos sorrendezés a
-//! `pr_index::mappa_rendezes` modulra, a mappafa a `crate::mappafa` modulra épül.
+//! Az egyszerűsített fanézet (`watched`) a spec szerint a két karakternél hosszabb
+//! figyelt gyökerekre szűkít, mellettük az öt rendszermappával
+//! (`picasa-mappanezet.md:109-117`, `246-305`); az egygyermekes köztes szinteket a
+//! PicasaPy szerint vonja össze. A lapos sorrendezés a `pr_index::mappa_rendezes`
+//! modulra, a mappafa a `crate::mappafa` modulra épül.
 
 use pr_index::mappa_rendezes::{rendezett_mappa_sorok, MappaRendezesiSor};
 
@@ -698,6 +698,7 @@ impl MappalistaNezetAllapot {
         lapos_sorok: &[MappaRendezesiSor],
         fa_bemenet: &[MappaBemenet],
         figyelt_gyokerek: &[String],
+        rendszermappak: &[String],
     ) -> MappalistaKimenet {
         if !self.fa_nezet {
             return MappalistaKimenet::Lapos {
@@ -706,7 +707,7 @@ impl MappalistaNezetAllapot {
             };
         }
         let fa = if self.egyszerusitett {
-            mappafa::build_watched_hierarchy(fa_bemenet, figyelt_gyokerek)
+            mappafa::build_watched_hierarchy(fa_bemenet, figyelt_gyokerek, rendszermappak)
         } else {
             mappafa::build_hierarchy(fa_bemenet, false, &[])
         };

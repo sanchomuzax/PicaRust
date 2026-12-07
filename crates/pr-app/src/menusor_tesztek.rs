@@ -591,15 +591,31 @@ fn a_leltar_billentyusorai_egyeznek_a_modell_gyorsbillentyuivel() {
 }
 
 #[test]
-fn ma_csak_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
+fn a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_kodhoz() {
+    let vart = [
+        "menuViewLibraryView",
+        "menuViewFlatFolderView",
+        "menuViewTreeView",
+        "menuViewSortByDate",
+        "menuViewSortByRecent",
+        "menuViewSortBySize",
+        "menuViewSortByName",
+        "menuViewSortReverse",
+        "menuViewShortcutDesktop",
+        "menuViewShortcutMyDocuments",
+        "menuViewShortcutMyPictures",
+        "menuViewShortcutMyComputer",
+        "menuViewAlbumThumbnails",
+        "menuViewSimplifiedTreeView",
+    ];
     let mukodok: Vec<&str> = bejar()
         .iter()
         .filter(|hely| hely.tetel.mukodik())
         .map(|hely| hely.tetel.azonosito)
         .collect();
-    assert_eq!(mukodok, ["menuViewLibraryView"]);
-    assert_eq!(MUKODO_TETELEK, ["menuViewLibraryView"]);
-    // a parancs a pr-app forrásában: Esc a nézőben, `vissza()`, a felület hívja a kezelőt
+    assert_eq!(mukodok, vart);
+    assert_eq!(MUKODO_TETELEK, vart);
+    // a parancsok a pr-app forrásában: Esc a nézőben + a Mappanézet 13 tétele
     assert!(
         NEZET_KOD.contains("Key.Escape"),
         "az app.slint nem kezeli az Esc billentyűt"
@@ -611,6 +627,14 @@ fn ma_csak_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
     assert!(
         FELULET_KOD.contains("app.on_vissza("),
         "a felulet.rs nem köti be a vissza() kezelőt"
+    );
+    assert!(
+        NEZET_KOD.contains("root.nezet-menu-valasztva("),
+        "az app.slint nem hívja a nezet-menu-valasztva kezelőt"
+    );
+    assert!(
+        FELULET_KOD.contains("app.on_nezet_menu_valasztva("),
+        "a felulet.rs nem köti be a nezet_menu_valasztva kezelőt"
     );
 }
 
