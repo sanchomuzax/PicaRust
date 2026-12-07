@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.7.0] - 2026-12-07
+
+- A rács képkijelölést és bélyegképméret-csúszkát kapott, az üres képtár pedig megjeleníti az üres állapotot; az Összes kijelölése menüből és Ctrl+A-val is működik (#346).
+
 ## [0.6.0] - 2026-12-07
 
 - A főablakban megjelent a menüsor a nyolc főmenüvel (Fájl, Szerkesztés, Nézet, Mappa, Kép, Létrehozás, Eszközök, Súgó). Ami mögött még nincs funkció, az szürke. Ma működik a Fájl ▸ Kilépés, a nézőből a Nézet ▸ Könyvtárnézet (és az Esc), a Nézet ▸ Mappanézet tételei, valamint a Ctrl+Home és a Ctrl+End, amely a rácsot a könyvtár elejére, illetve az utolsó mappához görgeti (#350).
