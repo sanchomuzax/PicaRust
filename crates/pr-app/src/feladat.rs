@@ -29,6 +29,10 @@ impl<T> Sorban<T> {
         self.jelzes.notify_one();
     }
 
+    pub fn kivesz_surgos(&self) -> Option<T> {
+        self.zar().surgos.pop()
+    }
+
     pub fn hatter<I: IntoIterator<Item = T>>(&self, elemek: I) {
         self.zar().hatter.extend(elemek);
         self.jelzes.notify_all();

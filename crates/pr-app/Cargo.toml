@@ -10,6 +10,7 @@ name = "picarust"
 path = "src/main.rs"
 
 [dependencies]
+image.workspace = true
 slint.workspace = true
 thread-priority.workspace = true
 pr-faces = { path = "../pr-faces" }
@@ -19,9 +20,6 @@ pr-scan = { path = "../pr-scan" }
 
 [build-dependencies]
 slint-build.workspace = true
-
-[dev-dependencies]
-image.workspace = true
 
 [lints]
 workspace = true
