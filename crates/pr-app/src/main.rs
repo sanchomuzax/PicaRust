@@ -19,6 +19,7 @@ pub mod kijeloles;
 pub mod mappafa;
 // A mappalista nézetmenüjének felület és lemez nélküli modellje (#324).
 pub mod mappalista_nezet;
+pub mod mappapanel_megerosites;
 // A mappalista Albumok szakaszának felülettől független modellje.
 pub mod albumlista;
 // A rács bélyegképfeliratának felülettől független modellje.
