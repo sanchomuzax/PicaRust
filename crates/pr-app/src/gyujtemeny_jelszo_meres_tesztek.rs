@@ -1,7 +1,7 @@
 //! A gyűjtemény-jelszó modelljének mért tesztjei (#329).
 //!
 //! A táblákat a `tests/gyujtemeny_jelszo_meres.py` méri a futtatott PicasaPy-n (a valódi
-//! `CollectionPasswordDialog.qml` a valódi jelszó-mixinek mögött, valódi kattintásokkal) és
+//! `CollectionPasswordDialog.qml` a valódi jelszókezelő osztályok mögött, valódi kattintásokkal) és
 //! ágyazza be a `tests/data/gyujtemeny_jelszo_mintak.rs` fájlba; a mért fa a PicasaPy `f344ecf32`
 //! commitja. A mérő `--check` kapcsolója a táblákat veti össze a méréssel. A jelszavak
 //! mintaértékek, a láthatatlan jelek, a `|` és a `\` `\{kódpont}` alakban állnak.
