@@ -6,6 +6,16 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.5.0] - 2026-12-07
+
+- A gyorsbillentyű-modell a Ctrl+3 Kép-menürekordját a könyvtári rácshoz köti, albumokban is engedélyezi a Ctrl+Shift+P-t, lefedi a Home, End és projektlap-billentyűket, dokumentálja a PicasaPy-eltéréseket, és elhagyja a Shift+Delete többletkötést (#320).
+- A mappapanel törlési, eltávolítási, gyűjtemény- és személyalbum-műveleteihez megerősítési modell készült (#325).
+- A modell memóriában kezeli az adatbázis következő indításra szánt helyét, és elutasítja az adatgyökér vagy gyorsítótár alatti célokat (#327).
+- A gyűjtemény jelszavának modellje: jelszóbekérés, elfogadás és elutasítás, jelszó megadása, cseréje és törlése, a rejtett mappáknál erősebb védelem, és a tárolandó lenyomat. A mappa elrejtése után, ha a rejtett mappáknak még nincs jelszava, a modell felajánlja a jelszó megadását; az ajánlat a „Ne kérdezzen újra.” jelölővel elnémítható. A felületbe még nincs bekötve (#329).
+- Elkészült a Mappakezelő figyelmeztetéseinek és megerősítéseinek modellje: a teljes meghajtó figyelésének figyelmeztetése, a figyelt mappa eltávolításának és az arcokat törlő arcfelismerés-kizárásnak a megerősítése, az elutasított választás üzenete, valamint az OK, a Mégse, a Súgó és az Esc viselkedése. A mappa állapotát a legközelebbi saját bejegyzés adja, ezért a külön figyelt vagy az arcfelismerésből külön kizárt almappa a szülőre vonatkozó döntés után is megmarad. A modell lemezre nem ír; a felületre még nincs bekötve (#335).
+- A `picarust` parancs `--kepernyokep` (valamint `--meret`, `--kepek`, `--aktiv-mappa`, `--allapot`, `--nezo`) kapcsolóval megjelenítő nélkül, a Slint szoftveres megjelenítőjével PNG-képernyőképet készít a főablakról, és a két PNG-t küszöbbel összevető segéd is elkészült (#341).
+- A bal oldali mappalista és a Nézet ▸ Mappanézet menü működik: egyszerű és fanézet, egyszerűsített fanézet a figyelt mappákkal és a rendszermappákkal, összecsukható ágak, képszám, rendezés (dátum, legutóbbi változtatások, méret, név, fordítva), gyorsmappák a célsor felfedésével, 13 menütétel pipákkal és tiltásokkal; a nézetbeállítás a következő induláskor is megmarad (#342).
+
 ## [0.4.0] - 2026-12-07
 
 - Elkészült a rács bélyegkép-feliratának modellje: a nincs, fájlnév, felirat, címkék és felbontás mód szövege, a feliratsáv magassága és a választás tárolása a PicasaPy szerint; a felületre még nincs bekötve (#305).
