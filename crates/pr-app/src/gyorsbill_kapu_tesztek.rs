@@ -5,13 +5,18 @@
 use std::collections::BTreeSet;
 
 use super::tesztek::{minden_allapot, nezo, parancs, racs};
+use super::ParancsAzonosito as P;
 use super::{felold, kotes_engedelyezett, Allapot, Felulet, Nezettipus, ParancsAzonosito, KOTESEK};
-const FUNKCIOLELTAR: &str = include_str!("../../../docs/leltar/funkcioleltar.csv");
 
-/// Billentyűnként az engedélyezett felületek: `R` rács, `N` néző, `E` más, `T` képtálca.
-/// Minden elvárt sor közvetlenül megadja az elvárás forrását.
+/// Billentyűnként az engedélyezett felületek: `R` rács, `N` néző, `E` más, `T` képtálca,
+/// `P` projektlap-sáv. Minden elvárt sor közvetlenül megadja az elvárás forrását.
 const HATOKOROK: &[(&str, &str, &str)] = &[
     ("Ctrl+0", "R", "spec 10.3 Ctrl+0"),
+    (
+        "Ctrl+9",
+        "N",
+        "spec 10.34 és 12.14; PicasaPy PhotoViewerEditWorkflow.qml",
+    ),
     ("Ctrl+A", "R", "spec 2.5 #16 és 3.3 0xd6dc48"),
     ("Ctrl+D", "R", "spec 2.5 #18 és 3.3 0xd6dc84"),
     ("Ctrl+I", "R", "spec 2.5 #17 és 3.3 0xd6dc70"),
@@ -68,12 +73,34 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
     ),
     ("Ctrl+Delete", "RN", "spec 4.1 0x00730790/0x007327a0"),
     ("Delete", "RN", "spec 3.3 0xd6daf0; 4.1"),
+    ("Home", "R", "spec 2.5 #40 és 5 Home"),
+    ("End", "R", "spec 2.5 #41 és 5 End"),
+    ("Shift+Home", "R", "picasa-eger-es-kijeloles.md 12.2"),
+    ("Shift+End", "R", "picasa-eger-es-kijeloles.md 12.2"),
+    ("Ctrl+Home", "R", "picasa-eger-es-kijeloles.md 12.2"),
+    ("Ctrl+End", "R", "picasa-eger-es-kijeloles.md 12.2"),
     (
-        "Shift+Delete",
-        "RN",
-        "PicasaPy MainKeyboardShortcuts.qml; spec 6 nem adja",
+        "Ctrl+Left",
+        "RNEP",
+        "spec 10.15/12.16; PicasaPy DocumentTabStrip.qml",
     ),
-    ("Ctrl+N", "RNE", "spec 2.5 #1 és 3.3 0xd6d960"),
+    (
+        "Ctrl+Right",
+        "RNEP",
+        "spec 10.15; PicasaPy DocumentTabStrip.qml",
+    ),
+    (
+        "Ctrl+Tab",
+        "RNEP",
+        "spec 10.15; PicasaPy DocumentTabStrip.qml",
+    ),
+    (
+        "Ctrl+Shift+Tab",
+        "RNEP",
+        "spec 10.15; PicasaPy DocumentTabStrip.qml",
+    ),
+    ("Ctrl+W", "P", "spec 10.15 Ctrl+W; PicasaPy !libraryActive"),
+    ("Ctrl+N", "RNEP", "spec 2.5 #1, 3.3 0xd6d960 és 10.13"),
     (
         "Ctrl+O",
         "R",
@@ -108,12 +135,16 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
     ("Ctrl+V", "R", "spec 2.5 #15 és 3.3 0xd6dba8"),
     ("Ctrl+1", "R", "spec 2.5 #19 és 3.3 0xd6dfb4"),
     ("Ctrl+2", "R", "spec 2.5 #20 és 3.3 0xd6dfc8"),
-    ("Ctrl+3", "RN", "spec 2.5 #21 és 3.3 0xd6dfdc/0xd6e498"),
-    ("Ctrl+4", "RNE", "spec 2.5 #23 és 3.3 0xd6e07c/0xd6e1d4"),
+    ("Ctrl+3", "R", "spec 2.5 #21 és 3.3 0xd6dfdc/0xd6e498"),
+    (
+        "Ctrl+4",
+        "RNEP",
+        "spec 2.5 #23, 3.3 0xd6e07c/0xd6e1d4 és 10.13",
+    ),
     (
         "Ctrl+5",
-        "RE",
-        "spec 2.5 #24; PicasaPy MainKeyboardShortcuts.qml:439-445",
+        "REP",
+        "spec 2.5 #24 és 10.13; PicasaPy MainKeyboardShortcuts.qml:439-445",
     ),
     (
         "Ctrl+Shift+P",
@@ -123,13 +154,13 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
     ("Alt+Enter", "RNT", "spec 3.3 0xd6e560 és 4.1 0x00732ee0"),
     (
         "F1",
-        "RNE",
-        "spec 2.5 #30 és 3.3 0xd6e9b8; PicasaPy MainKeyboardShortcuts.qml:218-224",
+        "RNEP",
+        "spec 2.5 #30, 3.3 0xd6e9b8 és 10.13; PicasaPy MainKeyboardShortcuts.qml:218-224",
     ),
     (
         "Shift+F1",
-        "RNE",
-        "spec §11 #4462; PicasaPy MainKeyboardShortcuts.qml:227-232",
+        "RNEP",
+        "spec §11 #4462 és 10.13; PicasaPy MainKeyboardShortcuts.qml:227-232",
     ),
     (
         "F11",
@@ -137,8 +168,16 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
         "spec 10.10; PicasaPy MainKeyboardShortcuts.qml:414-420",
     ),
     ("Enter", "R", "spec 3.3 0xd6e498 és 4.1"),
-    ("Esc", "N", "spec 4.1 0x007327a0 és 5"),
-    ("Ctrl+H", "T", "spec 4.1 0x00732ee0 és 5"),
+    (
+        "Esc",
+        "NP",
+        "spec 4.1 0x007327a0 és 5; kollazs-panel-ui-spec.md 3.3 escapekey 1",
+    ),
+    (
+        "Ctrl+H",
+        "T",
+        "spec 4.1 0x00732ee0 és 5; PicasaPy TrayBar.qml trayKeepSelectionShortcut",
+    ),
     (
         "Ctrl+R",
         "RNT",
@@ -166,8 +205,8 @@ const VETITES_ALATT_TILTOTT: &[&str] = &[
     "Ctrl+Shift+E",
 ];
 
-/// A modellben kötetlen billentyűk: a spec §10.5 ág nélküli sora, a modell körén kívüli
-/// `Ctrl+W` és `F12` (§10.15, §10.6), valamint hibás alakok.
+/// A modellben kötetlen billentyűk: a spec §10.5 ág nélküli sora, `F12` (§10.6), valamint hibás
+/// alakok.
 const KOTETLEN: &[&str] = &[
     "Ctrl+7",
     "Ctrl+J",
@@ -178,7 +217,6 @@ const KOTETLEN: &[&str] = &[
     "Ctrl+F3",
     "Ctrl+F4",
     "Ctrl+F5",
-    "Ctrl+W",
     "F12",
     "Ctrl+Shift+A",
     "ctrl+a",
@@ -204,6 +242,7 @@ fn minden_billentyu_a_spec_szerinti_feluleteken_el() {
             (Felulet::Nezo, 'N'),
             (Felulet::Egyeb, 'E'),
             (Felulet::Talka, 'T'),
+            (Felulet::ProjektlapSav, 'P'),
         ]
         .iter()
         .filter(|(felulet, _)| {
@@ -290,34 +329,6 @@ fn a_kotetlen_billentyu_semmire_nem_oldodik_fel() {
                 "{billentyu:?} {allapot:?}"
             );
         }
-    }
-}
-
-/// A leltár két billentyűs QML-fájljának sorai, a modell billentyűalakjára hozva.
-fn leltar_billentyui() -> Vec<String> {
-    FUNKCIOLELTAR
-        .lines()
-        .filter(|sor| {
-            sor.starts_with("shortcut:MainKeyboardShortcuts:")
-                || sor.starts_with("shortcut:PicasaMenuBar:")
-        })
-        .filter_map(|sor| sor.split(',').nth(3))
-        .filter_map(|nev| nev.split(" (").next())
-        .map(|billentyu| billentyu.replace("Return", "Enter"))
-        .collect()
-}
-
-#[test]
-fn a_leltar_minden_billentyusora_kotest_kap() {
-    let billentyuk = leltar_billentyui();
-    assert_eq!(billentyuk.len(), 49);
-    let leltarbol: BTreeSet<&str> = billentyuk.iter().map(String::as_str).collect();
-    for billentyu in &leltarbol {
-        let kotott = KOTESEK.iter().any(|kotes| kotes.billentyu == *billentyu);
-        assert!(
-            kotott,
-            "a leltári billentyű nincs a kötéstáblában: {billentyu}"
-        );
     }
 }
 
@@ -474,4 +485,152 @@ fn a_kivagas_es_a_beillesztes_csak_a_konyvtarban_el() {
     };
     assert_eq!(parancs("Ctrl+V", tiltott_vagolap), None);
     assert_eq!(parancs("Ctrl+V", nezo()), None);
+}
+
+const TORLES: &[P] = &[
+    P::LemezrolTorles,
+    P::EltavolitasAlbumbol,
+    P::EltavolitasEmberekAlbumbol,
+];
+type FeluletParancsok = &'static [(Felulet, &'static [P])];
+
+/// A több kötésű billentyűk felületenkénti teljes parancskészlete; a nem felsorolt felületen a
+/// billentyű semmilyen állapotban nem old fel.
+const TOBB_KOTESU: &[(&str, FeluletParancsok, &str)] = &[
+    (
+        "Alt+Enter",
+        &[
+            (Felulet::Racs, &[P::Tulajdonsagok]),
+            (Felulet::Nezo, &[P::Tulajdonsagok]),
+            (Felulet::Talka, &[P::Tulajdonsagok]),
+        ],
+        "spec 3.3 0xd6e560 és 4.1",
+    ),
+    (
+        "Ctrl+3",
+        &[(Felulet::Racs, &[P::SzerkesztesiNezet])],
+        "spec 10.3 0x005e624f",
+    ),
+    (
+        "Ctrl+Delete",
+        &[(Felulet::Racs, TORLES), (Felulet::Nezo, TORLES)],
+        "spec 4.1 és 5",
+    ),
+    (
+        "Ctrl+Enter",
+        &[
+            (
+                Felulet::Racs,
+                &[P::FajlLemezenKeresese, P::MappaLemezenKeresese],
+            ),
+            (Felulet::Nezo, &[P::FajlLemezenKeresese]),
+            (Felulet::Talka, &[P::FajlLemezenKeresese]),
+        ],
+        "spec 3.3 0xd6dadc és 0xd6e2b0, 4.1",
+    ),
+    (
+        "Ctrl+Left",
+        &[
+            (Felulet::Racs, &[P::ElozoKepKijelolese, P::ProjektlapElozo]),
+            (Felulet::Nezo, &[P::ProjektlapElozo]),
+            (Felulet::Egyeb, &[P::ProjektlapElozo]),
+            (Felulet::ProjektlapSav, &[P::ProjektlapElozo]),
+        ],
+        "spec 10.13, 10.15 és 12.16",
+    ),
+    (
+        "Ctrl+R",
+        &[
+            (Felulet::Racs, &[P::ForgatasJobbra]),
+            (Felulet::Nezo, &[P::ForgatasJobbra]),
+            (Felulet::Talka, &[P::ForgatasJobbra]),
+        ],
+        "spec 3.3 0xd6e340 és 4.1",
+    ),
+    (
+        "Ctrl+Shift+R",
+        &[
+            (Felulet::Racs, &[P::ForgatasBalra]),
+            (Felulet::Nezo, &[P::ForgatasBalra]),
+            (Felulet::Talka, &[P::ForgatasBalra]),
+        ],
+        "spec 3.3 0xd6e354 és 4.1",
+    ),
+    (
+        "Delete",
+        &[(Felulet::Racs, TORLES), (Felulet::Nezo, TORLES)],
+        "spec 3.3 0xd6daf0 és 5",
+    ),
+    (
+        "Esc",
+        &[
+            (Felulet::Nezo, &[P::VisszateresAKonyvtarba]),
+            (Felulet::ProjektlapSav, &[P::ProjektlapBezarasa]),
+        ],
+        "spec 4.1 0x007327a0; kollazs-panel-ui-spec.md 3.3",
+    ),
+];
+
+#[test]
+fn a_tobb_kotesu_billentyuk_feluletenkent_a_sajat_parancsaikra_oldodnak_fel() {
+    let tobb_kotesu: BTreeSet<&str> = KOTESEK
+        .iter()
+        .map(|kotes| kotes.billentyu)
+        .filter(|billentyu| {
+            KOTESEK
+                .iter()
+                .filter(|kotes| kotes.billentyu == *billentyu)
+                .count()
+                > 1
+        })
+        .collect();
+    let vartbol: BTreeSet<&str> = TOBB_KOTESU.iter().map(|(b, _, _)| *b).collect();
+    assert_eq!(tobb_kotesu, vartbol);
+
+    let allapotok = minden_allapot();
+    for (billentyu, feluletek, forras) in TOBB_KOTESU {
+        for felulet in [
+            Felulet::Racs,
+            Felulet::Nezo,
+            Felulet::Egyeb,
+            Felulet::Talka,
+            Felulet::ProjektlapSav,
+        ] {
+            let mut kapott: Vec<P> = Vec::new();
+            for allapot in allapotok.iter().filter(|a| a.felulet == felulet) {
+                if let Some(feloldott) = parancs(billentyu, *allapot) {
+                    if !kapott.contains(&feloldott) {
+                        kapott.push(feloldott);
+                    }
+                }
+            }
+            let vart = feluletek
+                .iter()
+                .find(|(f, _)| *f == felulet)
+                .map_or(&[][..], |(_, parancsok)| *parancsok);
+            assert!(
+                kapott.len() == vart.len() && vart.iter().all(|p| kapott.contains(p)),
+                "{billentyu} {felulet:?} ({forras}): {kapott:?} != {vart:?}"
+            );
+        }
+    }
+}
+
+/// Spec 10.13 #4: nyitott projektlapnál a lapsáv fogja el a `Ctrl+Left`-et, egyébként a rácsé
+/// (spec 12.16).
+#[test]
+fn a_racsban_a_ctrl_left_gazdajat_a_nyitott_projektlap_donti_el() {
+    for allapot in minden_allapot() {
+        if allapot.felulet != Felulet::Racs {
+            continue;
+        }
+        if let Some(kapott) = parancs("Ctrl+Left", allapot) {
+            let vart = if allapot.van_nyitott_projektlap {
+                P::ProjektlapElozo
+            } else {
+                P::ElozoKepKijelolese
+            };
+            assert_eq!(kapott, vart, "spec 10.13 #4 {allapot:?}");
+        }
+    }
 }

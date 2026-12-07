@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::{
     egyetlen_engedelyezett, felold, kotes_engedelyezett, Allapot, Felulet, Hatokor, Kotes,
     Nezettipus, ParancsAzonosito, TiltoFeltetel, KOTESEK,
@@ -14,6 +16,7 @@ pub(super) fn racs() -> Allapot {
         kereses_aktiv: false,
         diavetites_fut: false,
         aktiv_konyvtari_mappa: true,
+        van_nyitott_projektlap: false,
         aktualis_mappa_utvonala_nem_ures: true,
         kijelolt_sorok: 1,
         aktualis_nezet_ures: false,
@@ -35,6 +38,16 @@ pub(super) fn nezo() -> Allapot {
     }
 }
 
+/// Aktív, nem könyvtári projektlap, lemezmappából nyitott könyvtár mellett.
+pub(super) fn projektlap() -> Allapot {
+    Allapot {
+        felulet: Felulet::ProjektlapSav,
+        aktiv_konyvtari_mappa: false,
+        van_nyitott_projektlap: true,
+        ..racs()
+    }
+}
+
 pub(super) fn parancs(billentyu: &str, allapot: Allapot) -> Option<ParancsAzonosito> {
     felold(billentyu, allapot).map(|kotes| kotes.parancsazonosito)
 }
@@ -47,10 +60,16 @@ fn ellenorizd(billentyu: &str, parancsazonosito: ParancsAzonosito) {
     );
 }
 
-/// A modell 11 logikai állapotának minden kombinációja (a kijelölés 0, 1 és 3 sorral).
+/// A modell 12 logikai állapotának minden kombinációja (a kijelölés 0, 1 és 3 sorral).
 pub(super) fn minden_allapot() -> Vec<Allapot> {
     let mut allapotok = Vec::new();
-    for felulet in [Felulet::Racs, Felulet::Nezo, Felulet::Egyeb, Felulet::Talka] {
+    for felulet in [
+        Felulet::Racs,
+        Felulet::Nezo,
+        Felulet::Egyeb,
+        Felulet::Talka,
+        Felulet::ProjektlapSav,
+    ] {
         for nezettipus in [
             Nezettipus::Mappa,
             Nezettipus::Album,
@@ -58,7 +77,7 @@ pub(super) fn minden_allapot() -> Vec<Allapot> {
             Nezettipus::Gyujtemeny,
         ] {
             for kijelolt_sorok in [0, 1, 3] {
-                allapotok.extend((0_u16..2048).map(|bitek| Allapot {
+                allapotok.extend((0_u16..4096).map(|bitek| Allapot {
                     felulet,
                     nezettipus,
                     szovegmezo_fokuszban: bitek & 1 != 0,
@@ -66,6 +85,7 @@ pub(super) fn minden_allapot() -> Vec<Allapot> {
                     kereses_aktiv: bitek & 4 != 0,
                     diavetites_fut: bitek & 8 != 0,
                     aktiv_konyvtari_mappa: bitek & 16 != 0,
+                    van_nyitott_projektlap: bitek & 2048 != 0,
                     aktualis_mappa_utvonala_nem_ures: bitek & 32 != 0,
                     kijelolt_sorok,
                     aktualis_nezet_ures: bitek & 512 != 0,
@@ -171,17 +191,25 @@ fn a_leltar_tizenkent_kert_billentyuje_mind_a_kotestablaban_van() {
 #[test]
 fn semmilyen_allapotban_nem_illeszkedik_ket_kotes_ugyanarra_a_billentyure() {
     for allapot in minden_allapot() {
-        for vizsgalt in KOTESEK {
-            let talalatok = KOTESEK
-                .iter()
-                .filter(|kotes| {
-                    kotes.billentyu == vizsgalt.billentyu && kotes_engedelyezett(kotes, allapot)
-                })
-                .count();
+        let mut elok: BTreeMap<&str, Vec<ParancsAzonosito>> = BTreeMap::new();
+        for kotes in KOTESEK
+            .iter()
+            .filter(|kotes| kotes_engedelyezett(kotes, allapot))
+        {
+            elok.entry(kotes.billentyu)
+                .or_default()
+                .push(kotes.parancsazonosito);
+        }
+        for (billentyu, parancsok) in elok {
+            // Spec 3.3: a `Ctrl+3` két menürekordja a rácsban egyszerre él; más pár nem.
+            let ctrl3_menupar = billentyu == "Ctrl+3"
+                && allapot.felulet == Felulet::Racs
+                && parancsok.len() == 2
+                && parancsok.contains(&ParancsAzonosito::SzerkesztesiNezet)
+                && parancsok.contains(&ParancsAzonosito::KepNezeteSzerkesztese);
             assert!(
-                talalatok <= 1,
-                "ütközés: {} {allapot:?}",
-                vizsgalt.billentyu
+                parancsok.len() == 1 || ctrl3_menupar,
+                "ütközés: {billentyu} {parancsok:?} {allapot:?}"
             );
         }
     }
@@ -206,18 +234,58 @@ fn utkozo_tablabol_egyik_kotes_sem_oldodik_fel() {
     assert_eq!(egyetlen_engedelyezett(&[elso, masodik], "F9", racs()), None);
 }
 
+/// Spec 10.3 `Ctrl+3` (`0x005e624f`: `thumbui/fullview`) és 2.5 #21 („Edit View”): a billentyű a
+/// Nézet menü parancsát adja. Ez a két rekord táblabeli sorrendjétől nem függhet.
 #[test]
-fn lemezrol_torles_csak_lemezmappaban_oldodhat_fel() {
-    let mut lemezes_talalatok = 0_usize;
+fn a_ctrl_3_a_tabla_sorrendjetol_fuggetlenul_a_szerkesztesi_nezet() {
+    let forditott: Vec<Kotes> = KOTESEK.iter().rev().copied().collect();
+    for tabla in [KOTESEK, forditott.as_slice()] {
+        assert_eq!(
+            egyetlen_engedelyezett(tabla, "Ctrl+3", racs()).map(|kotes| kotes.parancsazonosito),
+            Some(ParancsAzonosito::SzerkesztesiNezet),
+            "spec 10.3: Ctrl+3"
+        );
+    }
+}
+
+/// Spec 5: kijelölés nélkül a `Delete` tiltott. A PicasaPy üresalbumos ágának jelzője
+/// (`canDeleteOpenEmptyAlbum`, #7208) ezért semmilyen állapotban egyetlen kötést sem kapcsol be
+/// vagy ki; a [`minden_allapot`] invariánsai így az igaz értékére is állnak.
+#[test]
+fn az_ures_sajat_album_jelzoje_egyetlen_kotest_sem_valtoztat() {
     for allapot in minden_allapot() {
-        for billentyu in ["Delete", "Ctrl+Delete"] {
-            if parancs(billentyu, allapot) == Some(ParancsAzonosito::LemezrolTorles) {
-                assert_eq!(allapot.nezettipus, Nezettipus::Mappa, "{allapot:?}");
-                lemezes_talalatok += 1;
-            }
+        let ures_albummal = Allapot {
+            megnyitott_sajat_album_ures: true,
+            ..allapot
+        };
+        for kotes in KOTESEK {
+            assert_eq!(
+                kotes_engedelyezett(kotes, ures_albummal),
+                kotes_engedelyezett(kotes, allapot),
+                "spec 5: {} {ures_albummal:?}",
+                kotes.billentyu
+            );
         }
     }
-    assert!(lemezes_talalatok > 0);
+}
+
+/// Spec 5 (`Delete` kontextusfüggő) és „A néző ága”: albumból és Emberek-albumból egyik törlő
+/// billentyű sem nyúlhat a fájlhoz, sem a Lomtárba, sem véglegesen.
+#[test]
+fn lemezrol_torles_csak_lemezmappaban_oldodhat_fel() {
+    let mut lomtaras = 0_usize;
+    for allapot in minden_allapot() {
+        for billentyu in ["Delete", "Ctrl+Delete"] {
+            let kapott = parancs(billentyu, allapot);
+            let lemezes = kapott == Some(ParancsAzonosito::LemezrolTorles);
+            assert!(
+                !lemezes || allapot.nezettipus == Nezettipus::Mappa,
+                "{billentyu} {allapot:?}"
+            );
+            lomtaras += usize::from(kapott == Some(ParancsAzonosito::LemezrolTorles));
+        }
+    }
+    assert!(lomtaras > 0);
 }
 
 #[test]
@@ -375,7 +443,7 @@ fn az_alt_enter_a_racsban_es_a_nezoben_is_a_tulajdonsagokra_oldodik_fel() {
 }
 
 #[test]
-fn a_ctrl_3_a_felulet_szerint_valaszt_parancsot() {
+fn a_ctrl_3_racsbeli_menuparja_egy_billentyus_muveletet_ad() {
     ellenorizd("Ctrl+3", ParancsAzonosito::SzerkesztesiNezet);
     let kep_nelkul = Allapot {
         kijelolt_sorok: 0,
@@ -384,19 +452,8 @@ fn a_ctrl_3_a_felulet_szerint_valaszt_parancsot() {
     assert_eq!(parancs("Ctrl+3", kep_nelkul), None);
     assert_eq!(
         parancs("Ctrl+3", nezo()),
-        Some(ParancsAzonosito::KepNezeteSzerkesztese),
-        "spec 2.5 #21 és 3.3: a nézői Kép menü külön cmd 0x9ca0 parancsa"
-    );
-    assert_eq!(
-        parancs(
-            "Ctrl+3",
-            Allapot {
-                nezoben_aktualis_kep: false,
-                ..nezo()
-            }
-        ),
         None,
-        "spec 5: a nézőben aktuális kép kell"
+        "spec 3.3: mindkét Ctrl+3 menürekord a könyvtári rácshoz tartozik"
     );
 }
 

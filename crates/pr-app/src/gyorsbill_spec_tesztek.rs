@@ -1,12 +1,13 @@
 //! A teljes specifikációs kötéslista független elvárásai és a vitás kapuk.
 
-use super::tesztek::{nezo, parancs, racs};
-use super::{felold, Allapot, Felulet, Nezettipus, KOTESEK};
+use super::tesztek::{nezo, parancs, projektlap, racs};
+use super::{felold, Allapot, Felulet, Nezettipus, ParancsAzonosito, KOTESEK};
 
 #[derive(Clone, Copy)]
 enum ProbaAllapot {
     Racs,
     Nezo,
+    ProjektlapSav,
     Talka,
 }
 
@@ -99,16 +100,88 @@ const SPEC_KOTESEK: &[SpecKotes] = &[
         forras: "spec 10.10 F11; PicasaPy shortcutViewerFullscreen",
     },
     SpecKotes {
-        billentyu: "Shift+Delete",
-        felulet: ProbaAllapot::Racs,
-        parancs: "VeglegesTorles",
-        forras: "PicasaPy PicasaMenuBar shortcutPermanentDeleteFromDisk; spec 6 nem ad Shift+Delete kötést",
+        billentyu: "Ctrl+9",
+        felulet: ProbaAllapot::Nezo,
+        parancs: "BalFiokValtas",
+        forras: "spec 10.34 és 12.14: csak a szerkesztőnézőben; 10.22 editpanel/toggle_left_drawer",
     },
     SpecKotes {
-        billentyu: "Shift+Delete",
-        felulet: ProbaAllapot::Nezo,
-        parancs: "VeglegesTorles",
-        forras: "PicasaPy MainKeyboardShortcuts.qml shortcutPermanentDeleteViewer; spec 6 nem ad Shift+Delete kötést",
+        billentyu: "Shift+Home",
+        felulet: ProbaAllapot::Racs,
+        parancs: "KijelolesBovitesAMappaElejeig",
+        forras: "picasa-eger-es-kijeloles.md 12.2, 0x00718880",
+    },
+    SpecKotes {
+        billentyu: "Shift+End",
+        felulet: ProbaAllapot::Racs,
+        parancs: "KijelolesBovitesAMappaVegeig",
+        forras: "picasa-eger-es-kijeloles.md 12.2, 0x00718930",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+Home",
+        felulet: ProbaAllapot::Racs,
+        parancs: "GorgetesAKonyvtarElejere",
+        forras: "picasa-eger-es-kijeloles.md 12.2, 0x0076a2f0",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+End",
+        felulet: ProbaAllapot::Racs,
+        parancs: "GorgetesAzUtolsoMappahoz",
+        forras: "picasa-eger-es-kijeloles.md 12.2, 0x0076a400",
+    },
+    SpecKotes {
+        billentyu: "Esc",
+        felulet: ProbaAllapot::ProjektlapSav,
+        parancs: "ProjektlapBezarasa",
+        forras: "kollazs-panel-ui-spec.md 3.3, cancelbutton escapekey 1",
+    },
+    SpecKotes {
+        billentyu: "Home",
+        felulet: ProbaAllapot::Racs,
+        parancs: "ElsoKepKijelolese",
+        forras: "spec 2.5 #40, 0x0076a390 -> 0x00718880; 5 Home",
+    },
+    SpecKotes {
+        billentyu: "End",
+        felulet: ProbaAllapot::Racs,
+        parancs: "UtolsoKepKijelolese",
+        forras: "spec 2.5 #41, 0x0076a400 -> 0x00718930; 5 End",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+Left",
+        felulet: ProbaAllapot::ProjektlapSav,
+        parancs: "ProjektlapElozo",
+        forras: "spec 10.15 Ctrl+Left, 0x005b23a6",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+Right",
+        felulet: ProbaAllapot::ProjektlapSav,
+        parancs: "ProjektlapKovetkezo",
+        forras: "spec 10.15 Ctrl+Right, 0x005b23b6",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+Tab",
+        felulet: ProbaAllapot::ProjektlapSav,
+        parancs: "ProjektlapKovetkezo",
+        forras: "spec 10.15 Ctrl+Tab, 0x005b23c8",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+Shift+Tab",
+        felulet: ProbaAllapot::ProjektlapSav,
+        parancs: "ProjektlapElozo",
+        forras: "spec 10.15 Ctrl+Shift+Tab, 0x005b23c8 Shift-ág",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+W",
+        felulet: ProbaAllapot::ProjektlapSav,
+        parancs: "ProjektlapBezarasa",
+        forras: "spec 10.15 Ctrl+W, 0x005b23dd",
+    },
+    SpecKotes {
+        billentyu: "Ctrl+Left",
+        felulet: ProbaAllapot::Racs,
+        parancs: "ElozoKepKijelolese",
+        forras: "spec 12.16: a könyvtári rácsban az előző képet jelöli ki",
     },
     SpecKotes {
         billentyu: "Shift+F1",
@@ -140,6 +213,7 @@ fn proba_allapot(hely: ProbaAllapot) -> Allapot {
     match hely {
         ProbaAllapot::Racs => racs(),
         ProbaAllapot::Nezo => nezo(),
+        ProbaAllapot::ProjektlapSav => projektlap(),
         ProbaAllapot::Talka => Allapot {
             felulet: Felulet::Talka,
             talcaban_van_kijeloles: true,
@@ -174,7 +248,18 @@ fn a_kotelezo_kotesek_nincsenek_a_kihagyott_listaban() {
         "Ctrl+Shift+H",
         "Ctrl+Shift+V",
         "F11",
-        "Shift+Delete",
+        "Ctrl+9",
+        "Home",
+        "End",
+        "Shift+Home",
+        "Shift+End",
+        "Ctrl+Home",
+        "Ctrl+End",
+        "Ctrl+Left",
+        "Ctrl+Right",
+        "Ctrl+Tab",
+        "Ctrl+Shift+Tab",
+        "Ctrl+W",
         "Shift+F1",
         "Enter",
         "Esc",
@@ -201,71 +286,72 @@ fn a_delete_es_az_alt_enter_a_nezoben_is_a_spec_parancsara_oldodik_fel() {
     );
 }
 
+/// Spec 3.3 Kép-menürekordjának rács-hatókörét és a tényleges `felold` útvonalát külön ellenőrzi;
+/// a Ctrl+3 billentyűre a spec 10.3 elsődleges Nézet-menürekordja oldódik fel.
 #[test]
-fn a_shift_delete_a_nezeti_tipus_szerinti_torlesre_oldodik_fel() {
-    let vartak = [
-        (Nezettipus::Mappa, "VeglegesTorles"),
-        (Nezettipus::Album, "EltavolitasAlbumbol"),
-        (Nezettipus::EmberekAlbum, "EltavolitasEmberekAlbumbol"),
-    ];
-    for (nezettipus, vart) in vartak {
-        let allapotok = [
-            (
-                "rács",
-                Allapot {
-                    nezettipus,
-                    ..racs()
-                },
-            ),
-            (
-                "néző",
-                Allapot {
-                    nezettipus,
-                    ..nezo()
-                },
-            ),
-        ];
-        for (felulet, allapot) in allapotok {
-            assert_eq!(
-                felold("Shift+Delete", allapot)
-                    .map(|kotes| format!("{:?}", kotes.parancsazonosito)),
-                Some(vart.to_owned()),
-                "PicasaPy activatePermanentDeleteCommand: {felulet}, {nezettipus:?}"
-            );
-        }
-    }
-    let kep_nelkul = Allapot {
-        nezoben_aktualis_kep: false,
-        ..nezo()
-    };
-    assert_eq!(parancs("Shift+Delete", kep_nelkul), None);
-}
-
-#[test]
-fn a_ctrl_3_kulon_parancsra_oldodik_fel_a_racsban_es_a_nezoben() {
-    assert_eq!(
-        felold("Ctrl+3", racs()).map(|kotes| format!("{:?}", kotes.parancsazonosito)),
-        Some("SzerkesztesiNezet".to_owned()),
-        "spec 5 Ctrl+3"
+fn a_ctrl_3_kep_menu_racsrekordja_a_feloldasi_uton_elso_nezetparancsot_adja() {
+    let kep_rekord = KOTESEK.iter().find(|kotes| {
+        kotes.billentyu == "Ctrl+3"
+            && kotes.parancsazonosito == ParancsAzonosito::KepNezeteSzerkesztese
+    });
+    assert!(
+        kep_rekord.is_some(),
+        "spec 3.3 0xd6e498: hiányzó Kép-rekord"
     );
-    let kep_nelkul = Allapot {
+    let Some(kep_rekord) = kep_rekord else { return };
+    assert_eq!(kep_rekord.hatokor, super::Hatokor::Racs);
+    assert!(kep_rekord.menutetelek.contains(&"menuPictureViewAndEdit"));
+    for nezettipus in [
+        Nezettipus::Mappa,
+        Nezettipus::Album,
+        Nezettipus::EmberekAlbum,
+    ] {
+        let allapot = Allapot {
+            nezettipus,
+            ..racs()
+        };
+        assert_eq!(
+            felold("Ctrl+3", allapot).map(|kotes| kotes.parancsazonosito),
+            Some(ParancsAzonosito::SzerkesztesiNezet),
+            "spec 10.3 0x005e624f, {allapot:?}"
+        );
+    }
+    let kijeloles_nelkul = Allapot {
         kijelolt_sorok: 0,
         ..racs()
     };
-    assert_eq!(
-        parancs("Ctrl+3", kep_nelkul),
-        None,
-        "spec 5: kép nélkül tiltott"
-    );
-    assert_eq!(
-        parancs("Ctrl+3", nezo()),
-        Some(super::ParancsAzonosito::KepNezeteSzerkesztese),
-        "spec 2.5 #21 és 3.3 0x9ca0: a Kép menü parancsa a néző felületén él"
-    );
+    let mezoben = Allapot {
+        szovegmezo_fokuszban: true,
+        ..racs()
+    };
+    let gyujtemeny = Allapot {
+        nezettipus: Nezettipus::Gyujtemeny,
+        ..racs()
+    };
+    let egyeb = Allapot {
+        felulet: Felulet::Egyeb,
+        ..racs()
+    };
+    let talka = Allapot {
+        felulet: Felulet::Talka,
+        talcaban_van_kijeloles: true,
+        ..racs()
+    };
+    for allapot in [
+        nezo(),
+        kijeloles_nelkul,
+        mezoben,
+        gyujtemeny,
+        egyeb,
+        talka,
+        projektlap(),
+    ] {
+        assert_eq!(parancs("Ctrl+3", allapot), None, "{allapot:?}");
+    }
 }
 
 #[test]
-fn a_ctrl_shift_p_csak_nem_ures_lemezmappaban_el() {
+fn a_ctrl_shift_p_mappaban_es_albumokban_nem_ures_nezetben_el() {
     let mappa_kijeloles_nelkul = Allapot {
         kijelolt_sorok: 0,
         ..racs()
@@ -286,20 +372,88 @@ fn a_ctrl_shift_p_csak_nem_ures_lemezmappaban_el() {
         "spec 5: üres mappában tiltott"
     );
 
-    for nezettipus in [
-        Nezettipus::Album,
-        Nezettipus::EmberekAlbum,
-        Nezettipus::Gyujtemeny,
-    ] {
+    for nezettipus in [Nezettipus::Album, Nezettipus::EmberekAlbum] {
         let allapot = Allapot {
             nezettipus,
             ..mappa_kijeloles_nelkul
         };
         assert_eq!(
             parancs("Ctrl+Shift+P", allapot),
-            None,
-            "spec 3.3 0xd6e274; 11. #4462 Z1: csak mappában él, {allapot:?}"
+            Some(super::ParancsAzonosito::IndexkepekNyomtatasa),
+            "spec 3.3 Mappa/Album és 5: az indexképnyomtatás albumokban is él, {allapot:?}"
         );
+    }
+
+    let gyujtemeny = Allapot {
+        nezettipus: Nezettipus::Gyujtemeny,
+        ..mappa_kijeloles_nelkul
+    };
+    assert_eq!(parancs("Ctrl+Shift+P", gyujtemeny), None);
+
+    for nezettipus in [Nezettipus::Album, Nezettipus::EmberekAlbum] {
+        let ures = Allapot {
+            nezettipus,
+            ..ures_mappa
+        };
+        assert_eq!(
+            parancs("Ctrl+Shift+P", ures),
+            None,
+            "spec 5: üres albumban tiltott, {ures:?}"
+        );
+    }
+    let mezoben = Allapot {
+        szovegmezo_fokuszban: true,
+        ..racs()
+    };
+    for allapot in [nezo(), mezoben, projektlap()] {
+        assert_eq!(parancs("Ctrl+Shift+P", allapot), None, "{allapot:?}");
+    }
+}
+
+/// Spec 10.34 (Picasa 3.9, `job-121`/`job-122`): a `Ctrl+9` a könyvtárnézetben látható hatás
+/// nélküli, a szerkesztőnézőben ki- és bekapcsolja a bal fiókot; 12.14: a könyvtárban a
+/// `0x00579330` őr tiltja. PicasaPy `PhotoViewerEditWorkflow.qml`: `enabled: viewer.visible`,
+/// tehát aktuális kép sem kell.
+#[test]
+fn a_ctrl_9_csak_a_nezoben_valtja_a_bal_fiokot() {
+    let kep_nelkul = Allapot {
+        nezoben_aktualis_kep: false,
+        ..nezo()
+    };
+    let album = Allapot {
+        nezettipus: Nezettipus::Album,
+        ..nezo()
+    };
+    let szemely = Allapot {
+        nezettipus: Nezettipus::EmberekAlbum,
+        ..nezo()
+    };
+    for allapot in [nezo(), kep_nelkul, album, szemely] {
+        assert_eq!(
+            parancs("Ctrl+9", allapot),
+            Some(ParancsAzonosito::BalFiokValtas),
+            "{allapot:?}"
+        );
+    }
+    let mezoben = Allapot {
+        szovegmezo_fokuszban: true,
+        ..nezo()
+    };
+    let gyujtemeny = Allapot {
+        nezettipus: Nezettipus::Gyujtemeny,
+        ..nezo()
+    };
+    let egyeb = Allapot {
+        felulet: Felulet::Egyeb,
+        ..racs()
+    };
+    let talka = Allapot {
+        felulet: Felulet::Talka,
+        talcaban_van_kijeloles: true,
+        ..racs()
+    };
+    for allapot in [racs(), mezoben, gyujtemeny, egyeb, talka, projektlap()] {
+        assert_eq!(parancs("Ctrl+9", allapot), None, "{allapot:?}");
     }
 }
 
@@ -383,7 +537,7 @@ fn a_f1_es_shift_f1_azonos_feluleti_hatokoru() {
         felulet: Felulet::Talka,
         ..racs
     };
-    for allapot in [racs, nezo, egyeb] {
+    for allapot in [racs, nezo, egyeb, projektlap()] {
         assert_eq!(
             parancs("F1", allapot),
             Some(super::ParancsAzonosito::Sugo),
@@ -422,6 +576,11 @@ fn az_f11_idorendben_nem_el_a_ctrl5_visszavalt() {
         Some(super::ParancsAzonosito::Idorend)
     );
     assert_eq!(parancs("Ctrl+5", nezo), None);
+    assert_eq!(
+        parancs("Ctrl+5", projektlap()),
+        Some(super::ParancsAzonosito::Idorend),
+        "spec 10.13: a lapsáv a nem saját billentyűit továbbadja"
+    );
     let diavetites = Allapot {
         diavetites_fut: true,
         ..idorend
@@ -437,6 +596,7 @@ fn a_return_alakok_az_enter_alakok_alaesesei() {
     assert_eq!(felold("Alt+Return", racs), felold("Alt+Enter", racs));
 }
 
+/// Nyitott projektlap nélkül; a lapváltó billentyűk a nézet forrásától függetlenek.
 #[test]
 fn a_gyujtemenyben_csak_a_ctrl_enter_mappakeresese_el() {
     let gyujtemeny = Allapot {

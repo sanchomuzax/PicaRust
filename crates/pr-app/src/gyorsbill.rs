@@ -1,12 +1,42 @@
 //! A főablak, a néző és a képtálca gyorsbillentyűinek felületfüggetlen modellje.
 //!
-//! A mérce az eredeti Picasa (`docs/specs/picasa-gyorsbillentyuk.md`); ahol a spec hallgat, a
-//! futó PicasaPy `MainKeyboardShortcuts.qml` és `PicasaMenuBar.qml` fájlja (main `f344ecf32`).
-//! A modell csak adat és feloldás; a felület (Slint) bekötése külön feladat.
+//! A mérce az eredeti Picasa (`docs/specs/picasa-gyorsbillentyuk.md`, a rács navigációjára a
+//! `picasa-eger-es-kijeloles.md`); ahol a spec hallgat, a futó PicasaPy QML (main `f344ecf32`).
+//! A modell csak adat és feloldás; a felület (Slint) bekötése külön feladat. Megerősítő ablak
+//! (törlés, projektlap bezárása) nyitva tartása alatt a bekötő nem ad billentyűt a modellnek.
+//!
+//! Szándékos eltérések a spectől vagy a PicasaPy-tól, tételesen a [`PICASAPY_ELTERESEK`]
+//! listában:
+//!
+//! - a modell a `Delete`-et a nézőben is feloldja a spec 5 „A néző ága” szerint, a PicasaPy ott
+//!   tiltja; a bináris a `0x9c9a` parancságát igazolja, de a gyorsítótáblával való kapcsolata a
+//!   spec 4.1 szerint nincs meg, és a nézőbeli Delete leütésről nincs élő mérés;
+//! - a megnyitott, üres saját albumot a `Delete` nem törli (spec 5), a PicasaPy igen;
+//! - a `Shift+Delete` többletkötés nincs bekötve: a 3.3 menürekordtábla és az 5. szakasz nem
+//!   rendel hozzá gyorsbillentyűt;
+//! - a `Ctrl+9` csak a nézőben él, szövegmező-fókuszban ott sem (a PicasaPy ott is engedi);
+//! - a `Ctrl+Shift+P` a spec rács- és nem üres nézet kapuját követi (a PicasaPy tágabb);
+//! - a `Ctrl+5` az Időrendből is feloldódik, az `F11` ott nem él (PicasaPy);
+//! - az `F5` mappafrissítési kérés, a lemez újraolvasásáról a bekötő dönt;
+//! - a projektlapon nincs műveleti cél, és a rácshoz kötött parancsok sem élnek;
+//! - a PicasaPy-val szemben kijelölés nélkül sem a `Ctrl+3`, sem az `Alt+Enter` nem old fel, az
+//!   `Alt+Enter` viszont a nézőben is él; a nézőben nincs `Enter`-kötés, kép nélküli nézőben
+//!   nincs `Ctrl+Enter`;
+//! - a `Ctrl+Shift+B` és a `Ctrl+Shift+E` vetítés alatt a rácsban is tiltott;
+//! - a képtálca külön felület, a saját kijelölésére csak a helyi menüje billentyűi hatnak.
+//!
+//! A `Ctrl+3` billentyűre mindig a Nézet menü `SzerkesztesiNezet` parancsa jön (spec 10.3,
+//! `0x005e624f`, és 3.3); a Kép menü `KepNezeteSzerkesztese` parancsát billentyűről az `Enter`
+//! adja. A projektlapon a lap mögötti könyvtári forrás nem szűr. A nyilak mozgása a rács
+//! kijelölésmodelljéé (`kijeloles.rs`), a táblában csak a lapsávval ütköző `Ctrl+Left`
+//! szerepel.
 
+#[path = "gyorsbill_elteresek.rs"]
+mod elteresek;
 #[path = "gyorsbill_tabla.rs"]
 mod tabla;
 
+pub use elteresek::{PicasaPyElteres, PICASAPY_ELTERESEK};
 pub use tabla::KOTESEK;
 
 /// Az a felület, ahol a billentyűt leütötték.
@@ -20,6 +50,8 @@ pub enum Felulet {
     Egyeb,
     /// A képtálca kijelölése.
     Talka,
+    /// Aktív, nem könyvtári projektlap (PicasaPy `!libraryActive`).
+    ProjektlapSav,
 }
 
 /// Azok a felületek, ahol egy kötés élhet.
@@ -31,12 +63,15 @@ pub enum Hatokor {
     Nezo,
     /// A könyvtári rácsban és az egyképes nézetben.
     RacsEsNezo,
-    /// A könyvtári rácsban és másik főablaki felületen, például az Időrendben.
+    /// A könyvtári rácsban, a projektlapon és más főablaki felületen, például az Időrendben.
     RacsEsEgyeb,
-    /// Minden főablakbeli felületen a képtálca kivételével.
+    /// Minden főablakbeli felületen, a projektlapon is; a képtálcán nem (spec 10.13: a lapsáv a
+    /// nem saját billentyűit továbbadja).
     Mindenhol,
     /// Csak a képtálcában.
     Talka,
+    /// Csak aktív, nem könyvtári projektlapon.
+    ProjektlapSav,
 }
 
 /// Annak a forrásnak a típusa, amelyből a rács vagy a néző a képeit veszi (spec §4.1 és §5).
@@ -60,6 +95,8 @@ pub enum Nezettipus {
 pub enum ParancsAzonosito {
     /// Nézet ▸ jobb oldali fiók váltása (`Ctrl+0`, PicasaPy `toggleRightDrawerShortcut`).
     JobbFiokValtas,
+    /// Nézet ▸ bal oldali szerkesztőfiók váltása (`Ctrl+9`).
+    BalFiokValtas,
     /// Fájl ▸ Új album.
     UjAlbum,
     /// Fájl ▸ Fájl felvétele.
@@ -124,6 +161,26 @@ pub enum ParancsAzonosito {
     MappaLemezenKeresese,
     /// Kép ▸ Megjelenítés és szerkesztés.
     KepNezeteSzerkesztese,
+    /// A kijelölést a jelenlegi mappa első képére szűkíti (`Home`, `0x00718880`).
+    ElsoKepKijelolese,
+    /// A kijelölést a jelenlegi mappa utolsó képére szűkíti (`End`, `0x00718930`).
+    UtolsoKepKijelolese,
+    /// A horgonytól a mappa elejéig jelöl ki (`Shift+Home`).
+    KijelolesBovitesAMappaElejeig,
+    /// A horgonytól a mappa végéig jelöl ki, horgony nélkül az egész mappát (`Shift+End`).
+    KijelolesBovitesAMappaVegeig,
+    /// A könyvtár legelejére görget (`Ctrl+Home`, `0x0076a2f0`).
+    GorgetesAKonyvtarElejere,
+    /// Az utolsó mappához görget (`Ctrl+End`).
+    GorgetesAzUtolsoMappahoz,
+    /// A rács kijelölésének mozgatása az előző képre (`Ctrl+Left`).
+    ElozoKepKijelolese,
+    /// Előző projektlap aktiválása.
+    ProjektlapElozo,
+    /// Következő projektlap aktiválása.
+    ProjektlapKovetkezo,
+    /// Aktív projektlap bezárásának kérése.
+    ProjektlapBezarasa,
     /// Kép ▸ Tulajdonságok.
     Tulajdonsagok,
     /// Súgó ▸ Tartalom és tárgymutató.
@@ -150,7 +207,8 @@ pub enum ParancsAzonosito {
     FuggolegesTukrozes,
     /// A főablak teljes képernyős módjának váltása.
     TeljesKepernyoValtas,
-    /// Fájl végleges törlése (`Shift+Delete` a PicasaPy nézőjében).
+    /// A `0x005c9b00` Shiftes lemezága Lomtár nélkül, véglegesen töröl. A spec nem ad hozzá
+    /// billentyűkötést, ezért a modell gyorsbillentyű-táblája nem adja ki.
     VeglegesTorles,
     /// Súgó ▸ Témasúgó (`Shift+F1`, PicasaPy-kötés).
     Temasugo,
@@ -183,6 +241,10 @@ pub struct Allapot {
     /// Igaz, ha a könyvtár lapja az aktív, nem egy projektlap (PicasaPy
     /// `DocumentTabStrip.libraryActive`).
     pub aktiv_konyvtari_mappa: bool,
+    /// Igaz, ha van nyitott projektlap (PicasaPy `DocumentTabStrip.hasProjectTabs`, az
+    /// eredetiben a lapsáv kezelője csak nem nulla `[panel+0xccc]` mellett fut). A lapváltó
+    /// billentyűk ettől függnek, nem attól, hogy melyik lap az aktív.
+    pub van_nyitott_projektlap: bool,
     /// Igaz, ha az aktuális mappa útvonala nem üres. Az album- és a személynézet az előző
     /// mappát megtartja (PicasaPy `currentFolder`).
     pub aktualis_mappa_utvonala_nem_ures: bool,
@@ -216,7 +278,7 @@ pub struct Kotes {
     pub parancsazonosito: ParancsAzonosito,
     /// A felületek, ahol a kötés él.
     pub hatokor: Hatokor,
-    /// A nézettípusok, amelyekben a kötés él.
+    /// A nézettípusok, amelyekben a kötés él; a projektlapon a forrás nem számít.
     pub nezettipusok: &'static [Nezettipus],
     /// A feloldást tiltó állapot.
     pub tiltasi_feltetel: TiltoFeltetel,
@@ -264,6 +326,12 @@ pub enum TiltoFeltetel {
     BeillesztesiKapu,
     /// Nem a képtálca, szövegfókusz, vagy nincs kijelölés a képtálcán.
     TalcaiKijeloles,
+    /// Mint a `NemUresNezet`, és nyitott projektlapnál is tiltott.
+    NemUresNezetProjektlapNelkul,
+    /// Szövegmező-fókusz, vagy nincs nyitott projektlap.
+    NyitottProjektlap,
+    /// Mint a `NyitottProjektlap`, és aktív könyvtárlapnál is tiltott.
+    AktivProjektlap,
 }
 
 fn konyvtari_engedelyezes(allapot: Allapot) -> bool {
@@ -275,7 +343,7 @@ fn van_celkep(allapot: Allapot) -> bool {
         Felulet::Racs => allapot.kijelolt_sorok > 0,
         Felulet::Nezo => allapot.nezoben_aktualis_kep,
         Felulet::Talka => allapot.talcaban_van_kijeloles,
-        Felulet::Egyeb => false,
+        Felulet::Egyeb | Felulet::ProjektlapSav => false,
     }
 }
 
@@ -284,15 +352,23 @@ fn hatokorben(hatokor: Hatokor, felulet: Felulet) -> bool {
         Hatokor::Racs => felulet == Felulet::Racs,
         Hatokor::Nezo => felulet == Felulet::Nezo,
         Hatokor::RacsEsNezo => matches!(felulet, Felulet::Racs | Felulet::Nezo),
-        Hatokor::RacsEsEgyeb => matches!(felulet, Felulet::Racs | Felulet::Egyeb),
+        Hatokor::RacsEsEgyeb => matches!(
+            felulet,
+            Felulet::Racs | Felulet::Egyeb | Felulet::ProjektlapSav
+        ),
         Hatokor::Mindenhol => felulet != Felulet::Talka,
         Hatokor::Talka => felulet == Felulet::Talka,
+        Hatokor::ProjektlapSav => felulet == Felulet::ProjektlapSav,
     }
 }
 
 fn kotes_engedelyezett(kotes: &Kotes, allapot: Allapot) -> bool {
+    // Spec 10.13: a projektlapon a lapsáv a saját billentyűit kezeli, a többit továbbadja; a lap
+    // mögött álló könyvtári forrás egyiket sem szűri.
+    let forras_illik = allapot.felulet == Felulet::ProjektlapSav
+        || kotes.nezettipusok.contains(&allapot.nezettipus);
     hatokorben(kotes.hatokor, allapot.felulet)
-        && kotes.nezettipusok.contains(&allapot.nezettipus)
+        && forras_illik
         && feltetel_teljesul(kotes.tiltasi_feltetel, allapot)
 }
 
@@ -343,10 +419,20 @@ fn feltetel_teljesul(feltetel: TiltoFeltetel, allapot: Allapot) -> bool {
         TiltoFeltetel::TalcaiKijeloles => {
             allapot.felulet == Felulet::Talka && nincs_szovegmezo && allapot.talcaban_van_kijeloles
         }
+        TiltoFeltetel::NemUresNezetProjektlapNelkul => {
+            konyvtari_engedelyezes(allapot)
+                && !allapot.aktualis_nezet_ures
+                && !allapot.van_nyitott_projektlap
+        }
+        TiltoFeltetel::NyitottProjektlap => nincs_szovegmezo && allapot.van_nyitott_projektlap,
+        TiltoFeltetel::AktivProjektlap => {
+            nincs_szovegmezo && allapot.van_nyitott_projektlap && !allapot.aktiv_konyvtari_mappa
+        }
     }
 }
 
-/// A tábla egyetlen engedélyezett kötése a billentyűre; ha kettő is illeszkedik, egyik sem.
+/// A tábla egyetlen engedélyezett kötése a billentyűre; ha kettő is illeszkedik, egyik sem, a
+/// `Ctrl+3` menürekord-párját kivéve ([`ctrl3_nezet_menu_rekordja`]).
 fn egyetlen_engedelyezett<'a>(
     kotesek: &'a [Kotes],
     billentyu: &str,
@@ -356,7 +442,29 @@ fn egyetlen_engedelyezett<'a>(
         .iter()
         .filter(|kotes| kotes.billentyu == billentyu && kotes_engedelyezett(kotes, allapot));
     let elso = talalatok.next()?;
-    talalatok.next().is_none().then_some(elso)
+    let Some(masodik) = talalatok.next() else {
+        return Some(elso);
+    };
+    if talalatok.next().is_some() {
+        return None;
+    }
+    ctrl3_nezet_menu_rekordja(billentyu, elso, masodik)
+}
+
+/// A `Ctrl+3`-at a Nézet és a Kép menü rekordja is kiírja. A billentyű útja a `thumbui/fullview`
+/// (spec 10.3, `0x005e624f`), ezért a Nézet menü rekordja jön, a tábla sorrendjétől függetlenül.
+/// Más kötéspárra nincs találat.
+fn ctrl3_nezet_menu_rekordja<'a>(
+    billentyu: &str,
+    elso: &'a Kotes,
+    masodik: &'a Kotes,
+) -> Option<&'a Kotes> {
+    use ParancsAzonosito::{KepNezeteSzerkesztese, SzerkesztesiNezet};
+    match (billentyu, elso.parancsazonosito, masodik.parancsazonosito) {
+        ("Ctrl+3", SzerkesztesiNezet, KepNezeteSzerkesztese) => Some(elso),
+        ("Ctrl+3", KepNezeteSzerkesztese, SzerkesztesiNezet) => Some(masodik),
+        _ => None,
+    }
 }
 
 /// A billentyű feloldása az aktuális felület és állapot szerint.
@@ -389,3 +497,23 @@ mod spec_tesztek;
 #[cfg(test)]
 #[path = "gyorsbill_nezo_tesztek.rs"]
 mod nezo_tesztek;
+
+#[cfg(test)]
+#[path = "gyorsbill_torles_tesztek.rs"]
+mod torles_tesztek;
+
+#[cfg(test)]
+#[path = "gyorsbill_navigacio_tesztek.rs"]
+mod navigacio_tesztek;
+
+#[cfg(test)]
+#[path = "gyorsbill_leltar_tesztek.rs"]
+mod leltar_tesztek;
+
+#[cfg(test)]
+#[path = "gyorsbill_elteres_tesztek.rs"]
+mod elteres_tesztek;
+
+#[cfg(test)]
+#[path = "gyorsbill_picasapy_kapu_tesztek.rs"]
+mod picasapy_kapu_tesztek;

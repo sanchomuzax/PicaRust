@@ -1,11 +1,12 @@
 //! A főablak, a menüsor, a néző és a képtálca gyorsbillentyűinek kötéstáblája.
 //!
 //! A „spec” a `docs/specs/picasa-gyorsbillentyuk.md`, a „QML” a PicasaPy
-//! `MainKeyboardShortcuts.qml` fájlja (main `f344ecf32`).
+//! `MainKeyboardShortcuts.qml` fájlja (main `f344ecf32`); a többi forrást a sorok nevezik meg.
 
 use super::{Hatokor, Kotes, Nezettipus, ParancsAzonosito, TiltoFeltetel};
 
-/// Képes nézetek; a gyűjteményben kizárólag a Ctrl+Enter mappakeresés él.
+/// Képes nézetek; a gyűjteményben a `Ctrl+Enter` mappakeresés és a lapváltó billentyűk élnek. A
+/// projektlapon a nézettípus egyik kötést sem szűri.
 const MINDEN_NEZET: &[Nezettipus] = &[
     Nezettipus::Mappa,
     Nezettipus::Album,
@@ -20,6 +21,13 @@ const CSAK_MAPPA: &[Nezettipus] = &[Nezettipus::Mappa];
 const CSAK_ALBUM: &[Nezettipus] = &[Nezettipus::Album];
 const CSAK_EMBEREK_ALBUM: &[Nezettipus] = &[Nezettipus::EmberekAlbum];
 const MAPPA_VAGY_GYUJTEMENY: &[Nezettipus] = &[Nezettipus::Mappa, Nezettipus::Gyujtemeny];
+/// Minden forrás: a lapsáv billentyűi nem függenek a mögötte álló nézettől.
+const BARMELY_FORRAS: &[Nezettipus] = &[
+    Nezettipus::Mappa,
+    Nezettipus::Album,
+    Nezettipus::EmberekAlbum,
+    Nezettipus::Gyujtemeny,
+];
 
 /// A főablak, a menüsor, a néző és a képtálca gyorsbillentyűinek kötéstáblája.
 pub const KOTESEK: &[Kotes] = &[
@@ -31,6 +39,15 @@ pub const KOTESEK: &[Kotes] = &[
         tiltasi_feltetel: TiltoFeltetel::Konyvtari,
         menutetelek: &[],
         forras: "spec 10.3 Ctrl+0, 0x005e6206; PicasaPy MainKeyboardShortcuts.qml shortcutToggleRightDrawer",
+    },
+    Kotes {
+        billentyu: "Ctrl+9",
+        parancsazonosito: ParancsAzonosito::BalFiokValtas,
+        hatokor: Hatokor::Nezo,
+        nezettipusok: MINDEN_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::MindenholSzovegNelkul,
+        menutetelek: &[],
+        forras: "spec 10.34 (Picasa 3.9: csak a szerkesztőnézőben hat) és 12.14 (a könyvtárban nincs hatása); 10.23 editpanel/toggle_left_drawer: a 0x00579330 őr [objektum+0x20c] bájtjának jelentése nyitott, a néző-hatókör a futásidejű mérésen áll; PicasaPy PhotoViewerEditWorkflow.qml toggleEditorDrawerShortcut",
     },
     Kotes {
         billentyu: "Ctrl+A",
@@ -249,33 +266,6 @@ pub const KOTESEK: &[Kotes] = &[
         forras: "spec 3.3 0xd6daf0, spec 5: kijelölés nélkül tiltott; Emberek-albumban eltávolítás, cmd 0x9c9a",
     },
     Kotes {
-        billentyu: "Shift+Delete",
-        parancsazonosito: ParancsAzonosito::VeglegesTorles,
-        hatokor: Hatokor::RacsEsNezo,
-        nezettipusok: CSAK_MAPPA,
-        tiltasi_feltetel: TiltoFeltetel::KepCel,
-        menutetelek: &[],
-        forras: "PicasaPy MainKeyboardShortcuts.qml shortcutPermanentDeleteViewer és PicasaMenuBar.activatePermanentDeleteCommand; spec 6 nem ad Shift+Delete kötést",
-    },
-    Kotes {
-        billentyu: "Shift+Delete",
-        parancsazonosito: ParancsAzonosito::EltavolitasAlbumbol,
-        hatokor: Hatokor::RacsEsNezo,
-        nezettipusok: CSAK_ALBUM,
-        tiltasi_feltetel: TiltoFeltetel::KepCel,
-        menutetelek: &[],
-        forras: "PicasaPy MainKeyboardShortcuts.qml shortcutPermanentDeleteViewer; albumág: PicasaMenuBar.activatePermanentDeleteCommand; spec 6 nem ad Shift+Delete kötést",
-    },
-    Kotes {
-        billentyu: "Shift+Delete",
-        parancsazonosito: ParancsAzonosito::EltavolitasEmberekAlbumbol,
-        hatokor: Hatokor::RacsEsNezo,
-        nezettipusok: CSAK_EMBEREK_ALBUM,
-        tiltasi_feltetel: TiltoFeltetel::KepCel,
-        menutetelek: &[],
-        forras: "PicasaPy MainKeyboardShortcuts.qml shortcutPermanentDeleteViewer; Emberek-album ág: PicasaMenuBar.activatePermanentDeleteCommand; spec 6 nem ad Shift+Delete kötést",
-    },
-    Kotes {
         billentyu: "Ctrl+N",
         parancsazonosito: ParancsAzonosito::UjAlbum,
         hatokor: Hatokor::Mindenhol,
@@ -422,11 +412,11 @@ pub const KOTESEK: &[Kotes] = &[
     Kotes {
         billentyu: "Ctrl+3",
         parancsazonosito: ParancsAzonosito::KepNezeteSzerkesztese,
-        hatokor: Hatokor::Nezo,
+        hatokor: Hatokor::Racs,
         nezettipusok: MINDEN_NEZET,
         tiltasi_feltetel: TiltoFeltetel::KepCel,
         menutetelek: &["menuPictureViewAndEdit"],
-        forras: "spec 2.5 #21/3.3 0xd6e498, cmd 0x9ca0; a Kép menü parancsa a néző felületén él",
+        forras: "spec 2.5 #21/3.3 0xd6e498, cmd 0x9ca0; rács-hatókör; a közös Ctrl+3-at a korábbi Nézet-menü rekord oldja fel",
     },
     Kotes {
         billentyu: "Ctrl+4",
@@ -450,10 +440,10 @@ pub const KOTESEK: &[Kotes] = &[
         billentyu: "Ctrl+Shift+P",
         parancsazonosito: ParancsAzonosito::IndexkepekNyomtatasa,
         hatokor: Hatokor::Racs,
-        nezettipusok: CSAK_MAPPA,
+        nezettipusok: MINDEN_NEZET,
         tiltasi_feltetel: TiltoFeltetel::NemUresNezet,
         menutetelek: &["menuFolderPrintContactSheet"],
-        forras: "spec 2.5 #25/3.3 0xd6e274, cmd 0x9cd0; spec 5 és 11. #4462 Z1: csak nem üres lemezmappában; PicasaPy §6.2 #48/§11 #25 ettől eltér",
+        forras: "spec 2.5 #25/3.3 0xd6e274, cmd 0x9cd0; spec 5: nem üres mappa vagy album; PicasaPy PicasaMenuBar.qml shortcutPrintContactSheet, tágabb kapuval (PICASAPY_ELTERESEK)",
     },
     Kotes {
         billentyu: "Ctrl+Enter",
@@ -474,6 +464,114 @@ pub const KOTESEK: &[Kotes] = &[
         forras: "spec 3.3 0xd6e498, cmd 0x9ca0; spec 5: kijelölés nélkül tiltott; 4.1 képmenük",
     },
     Kotes {
+        billentyu: "Home",
+        parancsazonosito: ParancsAzonosito::ElsoKepKijelolese,
+        hatokor: Hatokor::Racs,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::NemUresNezet,
+        menutetelek: &[],
+        forras: "spec 2.5 #40; picasa-eger-es-kijeloles.md 12.2: 0x0076a390 -> 0x00718880; PicasaPy LightboxFeed.qml jumpToGroupEdge",
+    },
+    Kotes {
+        billentyu: "End",
+        parancsazonosito: ParancsAzonosito::UtolsoKepKijelolese,
+        hatokor: Hatokor::Racs,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::NemUresNezet,
+        menutetelek: &[],
+        forras: "spec 2.5 #41; picasa-eger-es-kijeloles.md 12.2: 0x0076a400 -> 0x00718930; PicasaPy LightboxFeed.qml jumpToGroupEdge",
+    },
+    Kotes {
+        billentyu: "Shift+Home",
+        parancsazonosito: ParancsAzonosito::KijelolesBovitesAMappaElejeig,
+        hatokor: Hatokor::Racs,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::NemUresNezet,
+        menutetelek: &[],
+        forras: "picasa-eger-es-kijeloles.md 12.2: 0x00718880 Shift-ág; PicasaPy LightboxFeed.qml extendToGroupEdge",
+    },
+    Kotes {
+        billentyu: "Shift+End",
+        parancsazonosito: ParancsAzonosito::KijelolesBovitesAMappaVegeig,
+        hatokor: Hatokor::Racs,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::NemUresNezet,
+        menutetelek: &[],
+        forras: "picasa-eger-es-kijeloles.md 12.2: 0x00718930 Shift-ág, horgony nélkül 0x00716f40; PicasaPy LightboxFeed.qml extendToGroupEdge",
+    },
+    Kotes {
+        billentyu: "Ctrl+Home",
+        parancsazonosito: ParancsAzonosito::GorgetesAKonyvtarElejere,
+        hatokor: Hatokor::Racs,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::Konyvtari,
+        menutetelek: &[],
+        forras: "picasa-eger-es-kijeloles.md 12.2: 0x0076a390 Ctrl-ág -> 0x0076a2f0; PicasaPy LightboxFeed.qml scrollToFeedEdge",
+    },
+    Kotes {
+        billentyu: "Ctrl+End",
+        parancsazonosito: ParancsAzonosito::GorgetesAzUtolsoMappahoz,
+        hatokor: Hatokor::Racs,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::Konyvtari,
+        menutetelek: &[],
+        forras: "picasa-eger-es-kijeloles.md 12.2: 0x0076a400 Ctrl-ág -> 0x00768470; PicasaPy LightboxFeed.qml scrollToFeedEdge",
+    },
+    Kotes {
+        billentyu: "Ctrl+Left",
+        parancsazonosito: ParancsAzonosito::ElozoKepKijelolese,
+        hatokor: Hatokor::Racs,
+        nezettipusok: KEPES_NEZET,
+        tiltasi_feltetel: TiltoFeltetel::NemUresNezetProjektlapNelkul,
+        menutetelek: &[],
+        forras: "spec 12.14-12.16: a rácsban az előző képet jelöli ki, nyitott projektlapnál a lapsáv fogja el (10.13 #4); üres kijelölésnél is lép (picasa-eger-es-kijeloles.md 12.2, 0x00717eb0)",
+    },
+    Kotes {
+        billentyu: "Ctrl+Left",
+        parancsazonosito: ParancsAzonosito::ProjektlapElozo,
+        hatokor: Hatokor::Mindenhol,
+        nezettipusok: BARMELY_FORRAS,
+        tiltasi_feltetel: TiltoFeltetel::NyitottProjektlap,
+        menutetelek: &[],
+        forras: "spec 10.13 #4 ([panel+0xccc]) és 10.15 Ctrl+Left, 0x005b23a6; PicasaPy DocumentTabStrip.qml previousTabOnCtrlLeft: hasProjectTabs",
+    },
+    Kotes {
+        billentyu: "Ctrl+Right",
+        parancsazonosito: ParancsAzonosito::ProjektlapKovetkezo,
+        hatokor: Hatokor::Mindenhol,
+        nezettipusok: BARMELY_FORRAS,
+        tiltasi_feltetel: TiltoFeltetel::NyitottProjektlap,
+        menutetelek: &[],
+        forras: "spec 10.13 #4 ([panel+0xccc]) és 10.15 Ctrl+Right, 0x005b23b6; PicasaPy DocumentTabStrip.qml nextTabOnCtrlRight: hasProjectTabs",
+    },
+    Kotes {
+        billentyu: "Ctrl+Tab",
+        parancsazonosito: ParancsAzonosito::ProjektlapKovetkezo,
+        hatokor: Hatokor::Mindenhol,
+        nezettipusok: BARMELY_FORRAS,
+        tiltasi_feltetel: TiltoFeltetel::NyitottProjektlap,
+        menutetelek: &[],
+        forras: "spec 10.13 #4 ([panel+0xccc]) és 10.15 Ctrl+Tab, 0x005b23c8; PicasaPy DocumentTabStrip.qml nextTabOnCtrlTab: hasProjectTabs",
+    },
+    Kotes {
+        billentyu: "Ctrl+Shift+Tab",
+        parancsazonosito: ParancsAzonosito::ProjektlapElozo,
+        hatokor: Hatokor::Mindenhol,
+        nezettipusok: BARMELY_FORRAS,
+        tiltasi_feltetel: TiltoFeltetel::NyitottProjektlap,
+        menutetelek: &[],
+        forras: "spec 10.13 #4 ([panel+0xccc]) és 10.15 Ctrl+Shift+Tab, 0x005b23c8 Shift-ág; PicasaPy DocumentTabStrip.qml previousTabOnCtrlShiftTab: hasProjectTabs",
+    },
+    Kotes {
+        billentyu: "Ctrl+W",
+        parancsazonosito: ParancsAzonosito::ProjektlapBezarasa,
+        hatokor: Hatokor::ProjektlapSav,
+        nezettipusok: BARMELY_FORRAS,
+        tiltasi_feltetel: TiltoFeltetel::AktivProjektlap,
+        menutetelek: &[],
+        forras: "spec 10.15 Ctrl+W, 0x005b23dd; PicasaPy DocumentTabStrip.qml closeTabOnCtrlW: !libraryActive",
+    },
+    Kotes {
         billentyu: "Esc",
         parancsazonosito: ParancsAzonosito::VisszateresAKonyvtarba,
         hatokor: Hatokor::Nezo,
@@ -481,6 +579,15 @@ pub const KOTESEK: &[Kotes] = &[
         tiltasi_feltetel: TiltoFeltetel::MindenholSzovegNelkul,
         menutetelek: &[],
         forras: "spec 4.1 0x007327a0 és 5 Esc: visszatérés a könyvtárhoz",
+    },
+    Kotes {
+        billentyu: "Esc",
+        parancsazonosito: ParancsAzonosito::ProjektlapBezarasa,
+        hatokor: Hatokor::ProjektlapSav,
+        nezettipusok: BARMELY_FORRAS,
+        tiltasi_feltetel: TiltoFeltetel::AktivProjektlap,
+        menutetelek: &[],
+        forras: "kollazs-panel-ui-spec.md 3.3, cancelbutton escapekey 1: az Esc a Bezárás; PicasaPy DocumentTabStrip.qml closeTabOnEscape: !libraryActive",
     },
     Kotes {
         billentyu: "Ctrl+H",
