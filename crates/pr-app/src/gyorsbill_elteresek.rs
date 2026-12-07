@@ -134,6 +134,6 @@ pub const PICASAPY_ELTERESEK: &[PicasaPyElteres] = &[
         billentyu: "Ctrl+H, Ctrl+R, Ctrl+Shift+R, Ctrl+Enter, Alt+Enter",
         spec: "4.1 0x00732ee0: a képtálca helyi menüje ezt az öt billentyűt írja ki",
         picasapy: "a képtálcának nincs saját billentyűfelülete: az ablak Shortcut-jai a rácskijelölésre hatnak",
-        dontes: "a Ctrl+H csak a Talka felületre old fel; a PicasaPy rácsbeli Ctrl+H kötése kimarad",
+        dontes: "a Ctrl+H csak a tálca felületén oldódik fel; a PicasaPy rácsbeli Ctrl+H kötése kimarad",
     },
 ];
