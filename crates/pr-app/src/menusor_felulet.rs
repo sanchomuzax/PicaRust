@@ -1,0 +1,366 @@
+//! A menüsor bekötése a főablakba (#350): a `menusor.rs` modellből felépíti a felület
+//! (`ui/menusor.slint`) paneljait, és a menüpontokat meg a `gyorsbill.rs` billentyűit ugyanarra
+//! a parancsra vezeti.
+//!
+//! Ami mögött ma nincs funkció, az a menüben tiltott, a billentyűje pedig nem csinál semmit.
+//! A képtárba író tételek mind ilyenek.
+
+use std::rc::Rc;
+
+use slint::platform::Key;
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+
+use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
+use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
+use crate::menusor::{self, Fajta, Tetel};
+use crate::{naplo, AppWindow, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot};
+
+/// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Parancs {
+    Kilepes,
+    VisszaAKonyvtarba,
+    UgrasAKonyvtarElejere,
+    UgrasAzUtolsoMappahoz,
+    /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
+    Mappanezet(&'static str),
+}
+
+/// A program állapotának az a része, amelytől a menü függ.
+#[derive(Debug, Clone)]
+struct ProgramAllapot {
+    nezo_nyitva: bool,
+    mappak: usize,
+    /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
+    nezet: NezetMenuAllapot,
+}
+
+impl ProgramAllapot {
+    fn olvas(app: &AppWindow) -> Self {
+        Self {
+            nezo_nyitva: app.get_nezo_nyitva(),
+            mappak: app.get_mappak().row_count(),
+            nezet: app.get_nezet_menu(),
+        }
+    }
+}
+
+/// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
+pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
+    match azonosito {
+        "menuFileExit" => Some(Parancs::Kilepes),
+        "menuViewLibraryView" => Some(Parancs::VisszaAKonyvtarba),
+        _ => MappanezetTetel::from_menu_azonosito(azonosito)
+            .and(menusor::keres(azonosito))
+            .map(|tetel| Parancs::Mappanezet(tetel.azonosito)),
+    }
+}
+
+/// A Nézet ▸ Mappanézet tételének pipája és engedélye, ugyanabból az állapotból, amelyből a
+/// bal oldalsáv nézetmenüje rajzol; más tételnél nincs.
+fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(bool, bool)> {
+    Some(match azonosito {
+        "menuViewFlatFolderView" => (nezet.flat_pipa, true),
+        "menuViewTreeView" => (nezet.tree_pipa, true),
+        "menuViewSortByDate" => (nezet.sort_date_pipa, true),
+        "menuViewSortByRecent" => (nezet.sort_recent_pipa, true),
+        "menuViewSortBySize" => (nezet.sort_size_pipa, true),
+        "menuViewSortByName" => (nezet.sort_name_pipa, true),
+        "menuViewSortReverse" => (nezet.sort_reverse_pipa, true),
+        "menuViewShortcutDesktop" => (nezet.shortcut_desktop_pipa, nezet.shortcut_desktop_aktiv),
+        "menuViewShortcutMyDocuments" => (nezet.shortcut_mydocs_pipa, true),
+        "menuViewShortcutMyPictures" => (nezet.shortcut_mypics_pipa, nezet.shortcut_mypics_aktiv),
+        "menuViewShortcutMyComputer" => (nezet.shortcut_mycomputer_pipa, true),
+        "menuViewAlbumThumbnails" => (nezet.album_thumbs_pipa, nezet.album_thumbs_aktiv),
+        "menuViewSimplifiedTreeView" => (nezet.simplified_pipa, true),
+        _ => return None,
+    })
+}
+
+/// A gyorsbillentyű parancsa: amelyiket menüpont is kiírja, az a menüpontét hívja.
+pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
+    if let Some(azonosito) = kotes.menutetelek.first() {
+        return tetel_parancsa(azonosito);
+    }
+    match kotes.parancsazonosito {
+        ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
+        ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
+        ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
+        _ => None,
+    }
+}
+
+fn engedelyezett(parancs: Parancs, allapot: &ProgramAllapot) -> bool {
+    match parancs {
+        Parancs::Kilepes => true,
+        Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
+        Parancs::UgrasAKonyvtarElejere | Parancs::UgrasAzUtolsoMappahoz => {
+            !allapot.nezo_nyitva && allapot.mappak > 0
+        }
+        Parancs::Mappanezet(azonosito) => {
+            mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
+        }
+    }
+}
+
+/// A Mappanézet pipái a bal oldalsáv állapotát követik. A többi a mai működést írja le: a
+/// program 144 képpontos, felirat nélküli bélyegképekkel, a kis képeket is mutatva, magyarul
+/// fut, és ezen még nem lehet változtatni.
+fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
+    if let Some((pipa, _)) = mappanezet_allapota(azonosito, &allapot.nezet) {
+        return pipa;
+    }
+    match azonosito {
+        "menuViewNormalThumbnails" => !allapot.nezo_nyitva,
+        "menuViewEditView" => allapot.nezo_nyitva,
+        // a Könyvtárnézet pipája a PicasaPyban is állandó
+        "menuViewLibraryView"
+        | "menuViewThumbCaptionNone"
+        | "menuViewThumbnailsOnly"
+        | "menuLanguageHungarian" => true,
+        _ => false,
+    }
+}
+
+/// A felirat a `&` gyorsbetűjel nélkül (a `&&` egyetlen `&`).
+fn mnemonik_nelkul(felirat: &str) -> String {
+    felirat
+        .split("&&")
+        .map(|resz| resz.replace('&', ""))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// A feltételes és a futásidőben épülő tételeknek ma nincs forrásuk, ezért nem látszanak.
+fn lathato(tetel: &Tetel) -> bool {
+    tetel.feltetel.is_empty() && tetel.fajta != Fajta::Dinamikus
+}
+
+/// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
+fn panelt_epit(tetelek: &[Tetel], allapot: &ProgramAllapot, panelek: &mut Vec<MenuPanel>) -> i32 {
+    let sorok: Vec<MenuTetel> = tetelek
+        .iter()
+        .filter(|tetel| lathato(tetel))
+        .map(|tetel| menusor_eleme(tetel, allapot, panelek))
+        .collect();
+    panelek.push(MenuPanel {
+        tetelek: ModelRc::new(VecModel::from(sorok)),
+    });
+    // néhány tucat panel van, a sorszám elfér
+    i32::try_from(panelek.len() - 1).unwrap_or(-1)
+}
+
+fn menusor_eleme(
+    tetel: &Tetel,
+    allapot: &ProgramAllapot,
+    panelek: &mut Vec<MenuPanel>,
+) -> MenuTetel {
+    let almenu = match tetel.fajta {
+        Fajta::Almenu => panelt_epit(tetel.gyerekek, allapot, panelek),
+        _ => -1,
+    };
+    let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
+    let mukodik =
+        tetel_parancsa(tetel.azonosito).is_some_and(|parancs| engedelyezett(parancs, allapot));
+    MenuTetel {
+        azonosito: tetel.azonosito.into(),
+        felirat: mnemonik_nelkul(tetel.magyar).into(),
+        gyorsbillentyu: tetel.gyorsbillentyu.into(),
+        elvalaszto,
+        tiltott: !elvalaszto && almenu < 0 && !mukodik,
+        pipalt: pipalt(tetel.azonosito, allapot),
+        almenu,
+    }
+}
+
+/// A főmenük címei és az összes panel a program mostani állapota szerint.
+fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
+    let mut panelek = Vec::new();
+    let cimek = menusor::fomenuk()
+        .iter()
+        .map(|menu| MenuCim {
+            azonosito: menu.azonosito.into(),
+            felirat: mnemonik_nelkul(menu.magyar).into(),
+            panel: panelt_epit(menu.gyerekek, allapot, &mut panelek),
+        })
+        .collect();
+    (cimek, panelek)
+}
+
+fn billentyunev(karakter: char) -> Option<String> {
+    const NEVESEK: &[(Key, &str)] = &[
+        (Key::Escape, "Esc"),
+        (Key::Return, "Enter"),
+        (Key::Delete, "Delete"),
+        (Key::Home, "Home"),
+        (Key::End, "End"),
+        (Key::LeftArrow, "Left"),
+        (Key::RightArrow, "Right"),
+        (Key::Tab, "Tab"),
+        // a Shift+Tab külön karakterként érkezik
+        (Key::Backtab, "Tab"),
+        (Key::F1, "F1"),
+        (Key::F2, "F2"),
+        (Key::F3, "F3"),
+        (Key::F4, "F4"),
+        (Key::F5, "F5"),
+        (Key::F6, "F6"),
+        (Key::F7, "F7"),
+        (Key::F8, "F8"),
+        (Key::F9, "F9"),
+        (Key::F10, "F10"),
+        (Key::F11, "F11"),
+        (Key::F12, "F12"),
+    ];
+    if let Some((_, nev)) = NEVESEK.iter().find(|(k, _)| char::from(*k) == karakter) {
+        return Some((*nev).to_string());
+    }
+    karakter
+        .is_ascii_alphanumeric()
+        .then(|| karakter.to_ascii_uppercase().to_string())
+}
+
+/// A Slint billentyűeseményéből a kötéstábla billentyűneve, például `Ctrl+Shift+O`.
+pub fn billentyu_neve(szoveg: &str, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
+    // az AltGr Ctrl+Alt-ként érkezik: karaktert ír, nem parancs
+    if ctrl && alt {
+        return None;
+    }
+    let mut karakterek = szoveg.chars();
+    let (Some(karakter), None) = (karakterek.next(), karakterek.next()) else {
+        return None;
+    };
+    let elotag: String = [(ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Shift+")]
+        .into_iter()
+        .filter_map(|(lenyomva, nev)| lenyomva.then_some(nev))
+        .collect();
+    billentyunev(karakter).map(|nev| elotag + &nev)
+}
+
+/// A billentyű feloldásához a program mostani állapota. Ami még nincs a programban (keresés,
+/// projektlap, kijelölés, képtálca), az nem aktív.
+fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
+    gyorsbill::Allapot {
+        felulet: if allapot.nezo_nyitva {
+            Felulet::Nezo
+        } else {
+            Felulet::Racs
+        },
+        nezettipus: Nezettipus::Mappa,
+        szovegmezo_fokuszban: false,
+        keresomezo_fokuszban: false,
+        kereses_aktiv: false,
+        diavetites_fut: false,
+        aktiv_konyvtari_mappa: true,
+        van_nyitott_projektlap: false,
+        aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
+        kijelolt_sorok: 0,
+        aktualis_nezet_ures: allapot.mappak == 0,
+        nezoben_aktualis_kep: allapot.nezo_nyitva,
+        megnyitott_sajat_album_ures: false,
+        mentetlen_szerkesztes_a_celban: false,
+        beillesztes_engedelyezett: false,
+        talcaban_van_kijeloles: false,
+    }
+}
+
+fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
+    let allapot = ProgramAllapot::olvas(app);
+    if !engedelyezett(parancs, &allapot) {
+        return;
+    }
+    match parancs {
+        Parancs::Kilepes => kilep(),
+        Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
+        // a rács görög; az oldalsáv sorszámos kattintása a fa gyökerét becsukná
+        Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
+        Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
+        Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
+    }
+}
+
+fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
+    let menu = app.global::<MenuAllapot>();
+    if menu.get_nyitott() >= 0 {
+        // nyitott menü mellett csak az Esc számít
+        if billentyu == "Esc" {
+            menu.invoke_zarj();
+        }
+        return;
+    }
+    let allapot = billentyu_allapot(&ProgramAllapot::olvas(app));
+    if let Some(parancs) = gyorsbill::felold(billentyu, allapot).and_then(billentyu_parancsa) {
+        vegrehajt(app, parancs, kilep);
+    }
+}
+
+fn paneleket_frissit(app: &AppWindow) {
+    let (_, panelek) = menuk(&ProgramAllapot::olvas(app));
+    app.global::<MenuAllapot>()
+        .set_panelek(ModelRc::new(VecModel::from(panelek)));
+}
+
+/// A menüsor bekötése a főablakba; a Kilépés az eseményhurkot állítja le.
+pub fn bekot(app: &AppWindow) {
+    bekot_kilepessel(app, || {
+        if let Err(hiba) = slint::quit_event_loop() {
+            naplo(&format!("a kilépés nem sikerült: {hiba}"));
+        }
+    });
+}
+
+/// A `bekot` a Kilépés műveletével együtt (a teszt ide a saját számlálóját adja).
+pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
+    let menu = app.global::<MenuAllapot>();
+    let (cimek, panelek) = menuk(&ProgramAllapot::olvas(app));
+    menu.set_cimek(ModelRc::new(VecModel::from(cimek)));
+    menu.set_panelek(ModelRc::new(VecModel::from(panelek)));
+
+    // lenyitás előtt a tiltás és a pipa a mostani állapothoz igazodik
+    let gyenge = app.as_weak();
+    menu.on_frissites(move || {
+        if let Some(app) = gyenge.upgrade() {
+            paneleket_frissit(&app);
+        }
+    });
+
+    let kilep = Rc::new(kilep);
+    let (gyenge, menubol) = (app.as_weak(), Rc::clone(&kilep));
+    menu.on_valasztva(move |azonosito| {
+        let Some(app) = gyenge.upgrade() else { return };
+        if let Some(parancs) = tetel_parancsa(&azonosito) {
+            vegrehajt(&app, parancs, menubol.as_ref());
+        }
+    });
+
+    let gyenge = app.as_weak();
+    menu.on_billentyu(move |szoveg, ctrl, shift, alt, meta| {
+        let Some(app) = gyenge.upgrade() else { return };
+        if meta {
+            return;
+        }
+        if let Some(billentyu) = billentyu_neve(&szoveg, ctrl, shift, alt) {
+            billentyu_erkezett(&app, &billentyu, kilep.as_ref());
+        }
+    });
+}
+
+/// A megnevezett főmenü lenyitása (a képernyőkép-mód `--menu` kapcsolója): azonosítóval
+/// (`menuView`) vagy a magyar feliratával (`Nézet`), a kis- és nagybetű nem számít.
+pub fn nyisd(app: &AppWindow, nev: &str) -> Result<(), String> {
+    let keresett = nev.to_lowercase();
+    let sorszam = menusor::fomenuk()
+        .iter()
+        .position(|menu| {
+            menu.azonosito.to_lowercase() == keresett
+                || mnemonik_nelkul(menu.magyar).to_lowercase() == keresett
+        })
+        .ok_or_else(|| format!("nincs ilyen főmenü: {nev}"))?;
+    let sorszam = i32::try_from(sorszam).map_err(|hiba| hiba.to_string())?;
+    app.global::<MenuAllapot>().invoke_nyisd(sorszam);
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "menusor_felulet_tesztek.rs"]
+mod tesztek;

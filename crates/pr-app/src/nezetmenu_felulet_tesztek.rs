@@ -1,5 +1,6 @@
 //! A Nézet ▸ Mappanézet menü 13 tételének viselkedése valódi egérkattintással (#342):
-//! a teszt a menügombot, majd a tételt nyomja meg, és a felület állapotát olvassa.
+//! a teszt a hasáb fejlécének menügombját, majd a tételt nyomja meg, és a felület állapotát
+//! olvassa.
 
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -11,25 +12,26 @@ use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::NezetMenuAllapot;
 
-// a menü tételeinek közepe a `app.slint` elrendezése szerint
-const NEZET_GOMB: (f32, f32) = (31.0, 8.0);
-const LAPOS: (f32, f32) = (334.0, 56.0);
-const FA: (f32, f32) = (334.0, 79.0);
-const DATUM: (f32, f32) = (334.0, 104.0);
-const VALTOZAS: (f32, f32) = (334.0, 127.0);
-const MERET: (f32, f32) = (334.0, 150.0);
-const NEV: (f32, f32) = (334.0, 173.0);
-const FORDITOTT: (f32, f32) = (334.0, 196.0);
-const GYORSMENU: (f32, f32) = (334.0, 221.0);
-const INDEXKEPEK: (f32, f32) = (334.0, 246.0);
-const EGYSZERUSITETT: (f32, f32) = (334.0, 269.0);
-const ASZTAL: (f32, f32) = (563.0, 229.0);
-const DOKUMENTUMOK: (f32, f32) = (563.0, 252.0);
-const KEPEK: (f32, f32) = (563.0, 275.0);
-const SAJATGEP: (f32, f32) = (563.0, 300.0);
+// a menü tételeinek közepe az `oldalsav.slint` elrendezése szerint, a 29 képpontos menüsor alatt;
+// a menügomb a hasáb fejlécének jobb szélén van
+const NEZET_GOMB: (f32, f32) = (218.0, 40.0);
+const LAPOS: (f32, f32) = (334.0, 67.0);
+const FA: (f32, f32) = (334.0, 90.0);
+const DATUM: (f32, f32) = (334.0, 115.0);
+const VALTOZAS: (f32, f32) = (334.0, 138.0);
+const MERET: (f32, f32) = (334.0, 161.0);
+const NEV: (f32, f32) = (334.0, 184.0);
+const FORDITOTT: (f32, f32) = (334.0, 207.0);
+const GYORSMENU: (f32, f32) = (334.0, 232.0);
+const INDEXKEPEK: (f32, f32) = (334.0, 257.0);
+const EGYSZERUSITETT: (f32, f32) = (334.0, 280.0);
+const ASZTAL: (f32, f32) = (563.0, 240.0);
+const DOKUMENTUMOK: (f32, f32) = (563.0, 263.0);
+const KEPEK: (f32, f32) = (563.0, 286.0);
+const SAJATGEP: (f32, f32) = (563.0, 311.0);
 
 /// A mappasorok a fejléc alatt, 22 képpontonként; a lista alja az állapotsor teteje.
-const LISTA_TETEJE: usize = 40;
+const LISTA_TETEJE: usize = 51;
 const LISTA_ALJA: usize = 656;
 const SOR_MAGASSAG: f32 = 22.0;
 const KIJELOLES: Rgb8Pixel = Rgb8Pixel {
@@ -183,7 +185,7 @@ impl Proba {
     /// A `nev` sorának közepe `x` vízszintes helyen, görgetés nélküli listánál.
     fn sor_pontja(&self, nev: &str, x: f32) -> Result<(f32, f32), String> {
         let index = u16::try_from(self.sor_helye(nev)?).map_err(|h| h.to_string())?;
-        let y = 40.0 + f32::from(index) * SOR_MAGASSAG + SOR_MAGASSAG / 2.0;
+        let y = LISTA_TETEJE as f32 + f32::from(index) * SOR_MAGASSAG + SOR_MAGASSAG / 2.0;
         Ok((x, y))
     }
 
@@ -468,22 +470,22 @@ fn a_csukott_allapot_nyilai_is_kirajzolodnak() -> Result<(), String> {
     p.menu(FA);
     let nyil = p.nyil_pontja("teszt")?;
     p.kattint(nyil);
-    // a harmadik sor (84..106) nyila a 2. mélységben
+    // a harmadik sor (95..117) nyila a 2. mélységben
     assert!(
-        p.van_rajzolat(2, 40..52, 84),
+        p.van_rajzolat(2, 40..52, 95),
         "nincs nyíl a csukott ág előtt"
     );
 
-    p.kattint((60.0, 29.0));
+    p.kattint((60.0, 40.0));
     assert!(p.app.get_mappak_csukva());
     assert!(
-        p.van_rajzolat(2, 4..16, 18),
+        p.van_rajzolat(2, 4..16, 29),
         "nincs nyíl a csukott fejlécen"
     );
 
     p.kattint(NEZET_GOMB);
     assert!(
-        p.van_rajzolat(200, 459..471, 210),
+        p.van_rajzolat(200, 459..471, 221),
         "nincs nyíl az almenüt nyitó tételen"
     );
     Ok(())

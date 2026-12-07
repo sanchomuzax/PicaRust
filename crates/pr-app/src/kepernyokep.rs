@@ -81,7 +81,7 @@ impl KepElteres {
 }
 
 pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), String> {
-    keszit(&KepernyokepCel {
+    let teljes_cel = KepernyokepCel {
         gyoker: beallitas.gyoker.clone(),
         gyorstar: beallitas.gyorstar.clone(),
         kimenet: cel.kimenet.clone(),
@@ -90,10 +90,16 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         aktiv_mappa: cel.aktiv_mappa,
         allapot: cel.allapot.clone(),
         nezo_id: cel.nezo_id,
-    })
+    };
+    keszit_menuvel(&teljes_cel, beallitas.kepernyokep_menu.as_deref())
 }
 
 pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
+    keszit_menuvel(cel, None)
+}
+
+/// A képernyőkép a megnevezett főmenüt lenyitva (a `--menu` kapcsoló).
+pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
             "érvénytelen képernyőkép-méret: {}x{}",
@@ -102,6 +108,7 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
     }
 
     let (ablak, app) = ablakot_nyit(cel.szelesseg, cel.magassag)?;
+    crate::menusor_felulet::bekot(&app);
     let munkak = Arc::new(Sorban::uj());
     let (eredmeny_ki, eredmeny_be) = mpsc::channel();
     let (arc_ki, _arc_be) = mpsc::channel();
@@ -175,6 +182,9 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
     kezelo.frissit_allapotsort(&app);
     if let Some(allapot) = &cel.allapot {
         app.set_allapot(allapot.as_str().into());
+    }
+    if let Some(menu) = menu {
+        crate::menusor_felulet::nyisd(&app, menu)?;
     }
 
     let puffer = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);

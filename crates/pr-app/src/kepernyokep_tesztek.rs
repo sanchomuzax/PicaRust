@@ -127,19 +127,19 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         .into_rgb8();
     assert_eq!(kep.dimensions(), (1280, 800));
 
-    // A mappalista (oldalsáv, y >= 40) háttere #f3f3f3; a mappasorok rajzoltak.
+    // A mappalista (oldalsáv, y >= 51) háttere #f3f3f3; a mappasorok rajzoltak.
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 0, 40, 230, 800 - 24, Rgb([243, 243, 243])),
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 51, 230, 800 - 24, Rgb([243, 243, 243])),
         "a mappalista területe üres vagy rajzolatlan maradt"
     );
 
-    // A rács fejléce (y: 40..200) fehér háttéren rajzolt, az első bélyegkép pedig (238..382, 208..352)
+    // A rács fejléce (y: 51..211) fehér háttéren rajzolt, az első bélyegkép pedig (238..382, 219..363)
     // a piros tesztkép színét hordozza (nem üres fehér / #fbfbfb helyőrző).
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 230, 40, 1280, 200, Rgb([255, 255, 255])),
+        tartomanyban_van_hatter_es_rajz(&kep, 230, 51, 1280, 211, Rgb([255, 255, 255])),
         "a rács fejléc-területe üres vagy rajzolatlan maradt"
     );
-    let van_piros_belyegkep = (208..352).any(|y| {
+    let van_piros_belyegkep = (219..363).any(|y| {
         (238..382).any(|x| {
             let Rgb([r, g, b]) = *kep.get_pixel(x, y);
             r > 180 && g < 80 && b < 80
@@ -182,8 +182,9 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(mappas.dimensions(), (1000, 680));
-    // A kijelölt mappasor bal széle (5, 50) a szöveg előtt is #25648b kijelölőszínű.
-    assert_eq!(*mappas.get_pixel(5, 50), Rgb([37, 100, 139]));
+    // A kijelölt mappasor bal széle (5, 61) a szöveg előtt is #25648b kijelölőszínű; a sor a
+    // 29 képpontos menüsor és a 22 képpontos fejléc alatt kezdődik.
+    assert_eq!(*mappas.get_pixel(5, 61), Rgb([37, 100, 139]));
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,
