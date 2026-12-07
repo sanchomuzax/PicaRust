@@ -27,10 +27,12 @@ pub mod mappapanel_megerosites;
 pub mod albumlista;
 // A rács bélyegképfeliratának felülettől független modellje.
 pub mod belyegfelirat;
-// A főmenüsor felület nélküli adatmodellje; a Slint-bekötés külön feladat.
+// A főmenüsor felület nélküli adatmodellje.
 pub mod menusor;
 // A főablak gyorsbillentyűinek felület nélküli modellje.
 pub mod gyorsbill;
+// A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
+mod menusor_felulet;
 // A helyi menük felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod helyimenu;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
@@ -86,7 +88,9 @@ mod felulet_generalt {
     slint::include_modules!();
 }
 
-use felulet_generalt::{AppWindow, Cella, MappaElem, NezetMenuAllapot, Sor};
+use felulet_generalt::{
+    AppWindow, Cella, MappaElem, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
+};
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
 pub fn naplo(szoveg: &str) {

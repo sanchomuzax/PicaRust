@@ -89,7 +89,7 @@ fn a_slint_elem_a_picasapy_feliratat_es_betumeretet_hasznalja() {
 const SZELES: usize = 1000;
 const MAGAS: usize = 680;
 /// A rács területe az `app.slint` szerint: bal, fent, jobb, lent.
-const RACS: (usize, usize, usize, usize) = (230, 40, SZELES, MAGAS - 24);
+const RACS: (usize, usize, usize, usize) = (230, 51, SZELES, MAGAS - 24);
 
 /// Kijelző nélküli Slint-platform: egyetlen, memóriába rajzoló ablak.
 struct Proba(Rc<MinimalSoftwareWindow>);

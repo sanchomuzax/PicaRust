@@ -104,8 +104,13 @@ pub const ELVALASZTO: Tetel = Tetel {
 };
 
 /// Azok a tételek (azonosító szerint), amelyeknek a parancsát a PicaRust már végrehajtja.
-/// A tesztek ehhez a forráshoz kötik a listát.
+/// A parancsokat a `menusor_felulet.rs` osztja el: a Fájl ▸ Kilépés leállítja a programot, a
+/// Nézet ▸ Library View pedig a nézőből visszavisz a könyvtárba, ugyanúgy, mint az Esc a
+/// `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
+/// hívása). A Nézet ▸ Mappanézet 13 tétele a bal oldalsáv nézetmenüjének műveletét hívja
+/// (`nezet-menu-valasztva`). A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
+    "menuFileExit",
     "menuViewLibraryView",
     "menuViewFlatFolderView",
     "menuViewTreeView",

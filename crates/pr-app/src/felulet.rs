@@ -665,6 +665,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
 
     visszahivasok(&app, &kezelo.allapot, &kezelo.oldalsav_kezelo, &eredmeny_ki);
+    crate::menusor_felulet::bekot(&app);
 
     let idozito = Timer::default();
     let gyenge = app.as_weak();
@@ -688,6 +689,19 @@ fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
     };
     if let Some(y) = cel {
         app.set_gorgetes(y);
+    }
+}
+
+/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
+/// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
+fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
+    if !vegere {
+        app.set_gorgetes(0.0);
+        return;
+    }
+    let utolso = allapot.borrow().mappak.len().checked_sub(1);
+    if let Some(mappa) = utolso {
+        mappa_valasztasa(app, allapot, mappa);
     }
 }
 
@@ -726,6 +740,12 @@ fn visszahivasok(
         oldalsav_felulet::nezet_menu_valasztas(&app, &a, &ok, azonosito.as_str());
     });
 
+    let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));
+    app.on_konyvtar_szele(move |vegere| {
+        let Some(app) = gyenge.upgrade() else { return };
+        konyvtar_szelere(&app, &a, vegere);
+    });
+
     let (gyenge, a, ki) = (app.as_weak(), Rc::clone(allapot), ki.clone());
     app.on_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
@@ -752,6 +772,10 @@ mod mappalista_felulet_tesztek;
 #[cfg(test)]
 #[path = "nezetmenu_felulet_tesztek.rs"]
 mod nezetmenu_felulet_tesztek;
+
+#[cfg(test)]
+#[path = "menusor_oldalsav_tesztek.rs"]
+mod menusor_oldalsav_tesztek;
 
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]

@@ -19,6 +19,8 @@ pub struct Beallitas {
     pub gyorstar: PathBuf,
     pub onteszt_kep: Option<PathBuf>,
     pub kepernyokep: Option<KepernyokepBeallitas>,
+    /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`).
+    pub kepernyokep_menu: Option<String>,
 }
 
 impl Beallitas {
@@ -35,6 +37,7 @@ impl Beallitas {
         let mut aktiv_mappa = None;
         let mut allapot = None;
         let mut nezo_id = None;
+        let mut kepernyokep_menu = None;
         let mut sor = argumentumok.into_iter();
         while let Some(kapcsolo) = sor.next() {
             let ertek = sor
@@ -50,6 +53,7 @@ impl Beallitas {
                 "--aktiv-mappa" => aktiv_mappa = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
                 "--allapot" => allapot = Some(ertek),
                 "--nezo" => nezo_id = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
+                "--menu" => kepernyokep_menu = Some(ertek),
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
             }
         }
@@ -74,6 +78,7 @@ impl Beallitas {
             gyorstar,
             onteszt_kep,
             kepernyokep,
+            kepernyokep_menu,
         })
     }
 }
