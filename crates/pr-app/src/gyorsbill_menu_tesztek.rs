@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::tesztek::{nezo, parancs, racs};
-use super::{felold, Allapot, ParancsAzonosito, KOTESEK};
+use super::{felold, Allapot, Hatokor, ParancsAzonosito, KOTESEK};
 use crate::{helyimenu, menusor};
 
 const SPEC: &str = include_str!("../../../docs/specs/picasa-gyorsbillentyuk.md");
@@ -83,6 +83,8 @@ const RACSBAN_VART: &[(&str, ParancsAzonosito)] = {
         ("menuFolderPrintContactSheet", P::IndexkepekNyomtatasa),
         ("menuFolderLocate", P::FajlLemezenKeresese),
         ("menuBatchRename", P::Atnevezes),
+        // Spec 10.3 (`0x005e624f`, `thumbui/fullview`): a `Ctrl+3`-ra a Nézet menü rekordja felel.
+        ("menuPictureViewAndEdit", P::SzerkesztesiNezet),
         ("menuPictureProperties", P::Tulajdonsagok),
         ("menuHelpContents", P::Sugo),
     ]
@@ -159,15 +161,14 @@ fn cmd_parancsa(cmd: &str) -> Option<ParancsAzonosito> {
 }
 
 /// Az az állapot, amelyben a menütétel a saját parancsát jelenti. Az alap a rács lemezmappában,
-/// egy kijelölt képpel; a mappakeresés kijelölés nélkül áll. A Ctrl+3 két parancsát a felület
-/// választja szét: a Nézet menü a rácsban, a Kép menü a nézőben oldódik fel.
+/// egy kijelölt képpel; a mappakeresés kijelölés nélkül áll. A két Ctrl+3 rekord a rácshoz
+/// tartozik; billentyűleütéskor a korábban felsorolt Nézet-menü parancsa az elsődleges.
 fn tetel_allapota(azonosito: &str) -> Allapot {
     match azonosito {
         "menuFolderLocate" => Allapot {
             kijelolt_sorok: 0,
             ..racs()
         },
-        "menuPictureViewAndEdit" => nezo(),
         _ => racs(),
     }
 }
@@ -213,14 +214,22 @@ fn a_spec_rekordtablaja_es_a_menutetelek_megfeleltethetok() {
     assert_eq!(menubol, megfeleltetett);
 }
 
+/// A billentyűfeloldást a `felold` útvonalon ellenőrzi; a Kép-menürekord rács-hatókörét külön
+/// teszt őrzi.
 #[test]
-fn minden_spec_rekord_billentyuje_a_sajat_parancsara_oldodik_fel() {
+fn minden_spec_rekord_billentyuje_a_spec_szerinti_elsodleges_parancsra_oldodik_fel() {
     for rekord in spec_rekordok() {
         let vart = cmd_parancsa(rekord.cmd);
         assert!(vart.is_some(), "ismeretlen cmd: {}", rekord.cmd);
+        let allapot = rekord_allapota(rekord.rekord);
+        let billentyure = if rekord.cmd == "0x9ca0" {
+            Some(ParancsAzonosito::SzerkesztesiNezet)
+        } else {
+            vart
+        };
         assert_eq!(
-            parancs(rekord.billentyu, rekord_allapota(rekord.rekord)),
-            vart,
+            parancs(rekord.billentyu, allapot),
+            billentyure,
             "feloldási eltérés: {} ({})",
             rekord.rekord,
             rekord.billentyu
@@ -254,7 +263,7 @@ fn a_forgatas_helyi_menu_tetelei_a_spec_parancsara_oldodnek_fel() {
 }
 
 #[test]
-fn minden_menutetel_billentyuje_a_sajat_spec_parancsara_oldodik_fel() {
+fn minden_menutetel_billentyuje_a_spec_szerinti_elso_parancsra_oldodik_fel() {
     let rekordok = spec_rekordok();
     let mut vizsgalt = 0_usize;
     for tetel in billentyus_menutetelek() {
@@ -269,16 +278,25 @@ fn minden_menutetel_billentyuje_a_sajat_spec_parancsara_oldodik_fel() {
 
         let vart = cmd_parancsa(rekord.cmd);
         assert!(vart.is_some(), "ismeretlen cmd: {}", rekord.cmd);
-        let kotes = felold(tetel.gyorsbillentyu, tetel_allapota(azonosito));
+        let feloldott_vart = if azonosito == "menuPictureViewAndEdit" {
+            // A spec 10.3 Ctrl+3 ága a korábbi Nézet-menürekordot hajtja végre.
+            Some(ParancsAzonosito::SzerkesztesiNezet)
+        } else {
+            vart
+        };
+        let allapot = tetel_allapota(azonosito);
+        let kotes = felold(tetel.gyorsbillentyu, allapot);
         assert_eq!(
             kotes.map(|kotes| kotes.parancsazonosito),
-            vart,
+            feloldott_vart,
             "feloldási eltérés: {azonosito}"
         );
-        assert!(
-            kotes.is_some_and(|kotes| kotes.menutetelek.contains(&azonosito)),
-            "a feloldott kötés nem ismeri a tételt: {azonosito}"
-        );
+        if azonosito != "menuPictureViewAndEdit" {
+            assert!(
+                kotes.is_some_and(|kotes| kotes.menutetelek.contains(&azonosito)),
+                "a feloldott kötés nem ismeri a tételt: {azonosito}"
+            );
+        }
         vizsgalt += 1;
     }
     assert_eq!(vizsgalt, MENU_REKORDOK.len());
@@ -289,16 +307,12 @@ fn a_menu_minden_billentyuje_egyertelmu_a_racsban() {
     let menubol: BTreeSet<&str> = billentyus_menutetelek()
         .iter()
         .map(|tetel| tetel.azonosito)
-        .filter(|azonosito| *azonosito != "menuPictureViewAndEdit")
         .collect();
     let tablabol: BTreeSet<&str> = RACSBAN_VART.iter().map(|(tetel, _)| *tetel).collect();
     assert_eq!(menubol, tablabol);
     assert_eq!(RACSBAN_VART.len(), tablabol.len(), "ismétlődő tétel");
 
-    for tetel in billentyus_menutetelek()
-        .into_iter()
-        .filter(|tetel| tetel.azonosito != "menuPictureViewAndEdit")
-    {
+    for tetel in billentyus_menutetelek() {
         let vart = RACSBAN_VART
             .iter()
             .find(|(azonosito, _)| *azonosito == tetel.azonosito)
@@ -314,14 +328,20 @@ fn a_menu_minden_billentyuje_egyertelmu_a_racsban() {
 }
 
 #[test]
-fn a_kep_menu_ctrl3_a_nezo_sajat_parancsara_oldodik_fel() {
+fn a_kep_menu_ctrl3_kotese_a_konyvtari_racsra_mutat() {
     let tetel = menusor::keres("menuPictureViewAndEdit");
     assert_eq!(tetel.map(|tetel| tetel.gyorsbillentyu), Some("Ctrl+3"));
+    let kotes = KOTESEK.iter().find(|kotes| {
+        kotes.billentyu == "Ctrl+3"
+            && kotes.parancsazonosito == ParancsAzonosito::KepNezeteSzerkesztese
+    });
+    assert_eq!(kotes.map(|kotes| kotes.hatokor), Some(Hatokor::Racs));
     assert_eq!(
-        parancs("Ctrl+3", nezo()),
-        Some(ParancsAzonosito::KepNezeteSzerkesztese),
-        "spec 2.5 #21 és 3.3 0xd6e498: cmd 0x9ca0 a néző felületén"
+        felold("Ctrl+3", racs()).map(|kotes| kotes.parancsazonosito),
+        Some(ParancsAzonosito::SzerkesztesiNezet),
+        "a korábbi Nézet-menürekord az elsődleges billentyűművelet"
     );
+    assert_eq!(parancs("Ctrl+3", nezo()), None);
 }
 
 #[test]

@@ -14,9 +14,6 @@ const NEZO_EPITO: &str = "0x007327a0";
 /// A képtálca helyi menüjének építőcíme a spec §4.1 táblájában.
 const TALCA_EPITO: &str = "0x00732ee0";
 
-/// A párhuzamos #320 kör billentyűi: a készlet-összevetés nem ítél róluk.
-const MASIK_KOR: &[&str] = &["Ctrl+3", "Ctrl+Shift+P", "Home", "End", "Ctrl+9"];
-
 struct Elvart {
     billentyu: &'static str,
     parancs: ParancsAzonosito,
@@ -135,10 +132,10 @@ const NEZO_TOVABBI: &[Elvart] = {
             P::LemezrolTorles,
             "spec 3.3 0xd6daf0; PicasaPy PicasaMenuBar.qml shortcutDeleteFromDisk",
         ),
-        kepes(
-            "Shift+Delete",
-            P::VeglegesTorles,
-            "PicasaPy MainKeyboardShortcuts.qml shortcutPermanentDeleteViewer",
+        kep_nelkul_is(
+            "Ctrl+9",
+            P::BalFiokValtas,
+            "spec 10.34, 12.14; PicasaPy PhotoViewerEditWorkflow.qml toggleEditorDrawerShortcut",
         ),
         kepes(
             "F2",
@@ -240,16 +237,17 @@ fn billentyuk<'a>(sorok: impl IntoIterator<Item = &'a Elvart>) -> BTreeSet<&'sta
     sorok.into_iter().map(|sor| sor.billentyu).collect()
 }
 
-/// A felületen legalább egy állapotban feloldódó billentyűk, a másik kör billentyűi nélkül.
-fn felulet_billentyui(felulet: Felulet) -> BTreeSet<&'static str> {
+/// A felületen legalább egy állapotban feloldódó billentyűk, nyitott projektlappal vagy anélkül.
+fn felulet_billentyui(felulet: Felulet, nyitott_lappal: bool) -> BTreeSet<&'static str> {
     let allapotok: Vec<Allapot> = minden_allapot()
         .into_iter()
-        .filter(|allapot| allapot.felulet == felulet)
+        .filter(|allapot| {
+            allapot.felulet == felulet && allapot.van_nyitott_projektlap == nyitott_lappal
+        })
         .collect();
     KOTESEK
         .iter()
         .map(|kotes| kotes.billentyu)
-        .filter(|billentyu| !MASIK_KOR.contains(billentyu))
         .filter(|billentyu| {
             allapotok
                 .iter()
@@ -318,13 +316,26 @@ fn a_talca_helyi_menujenek_kotesei_a_talcan_feloldodnak() {
 #[test]
 fn a_nezoben_es_a_talcan_a_felsoroltakon_kivul_semmi_nem_el() {
     let nezoben = billentyuk(NEZO_HELYI_MENU.iter().chain(NEZO_TOVABBI));
-    assert_eq!(felulet_billentyui(Felulet::Nezo), nezoben, "néző");
-    // A tálcán a helyi menün kívül semmi nincs, így törlés sem indulhat onnan.
+    assert_eq!(felulet_billentyui(Felulet::Nezo, false), nezoben, "néző");
+    // Nyitott projektlapnál a néző fölött a spec 10.15 négy lapváltó billentyűje jön hozzá.
+    let lappal: BTreeSet<&str> = nezoben
+        .iter()
+        .copied()
+        .chain(["Ctrl+Left", "Ctrl+Right", "Ctrl+Tab", "Ctrl+Shift+Tab"])
+        .collect();
     assert_eq!(
-        felulet_billentyui(Felulet::Talka),
-        billentyuk(TALCA_HELYI_MENU),
-        "képtálca"
+        felulet_billentyui(Felulet::Nezo, true),
+        lappal,
+        "néző, nyitott lappal"
     );
+    // A tálcán a helyi menün kívül semmi nincs, így törlés sem indulhat onnan.
+    for nyitott_lappal in [false, true] {
+        assert_eq!(
+            felulet_billentyui(Felulet::Talka, nyitott_lappal),
+            billentyuk(TALCA_HELYI_MENU),
+            "képtálca"
+        );
+    }
 }
 
 #[test]
