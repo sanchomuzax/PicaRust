@@ -14,6 +14,8 @@ pub struct KepernyokepBeallitas {
     pub aktiv_mappa: Option<usize>,
     pub allapot: Option<String>,
     pub nezo_id: Option<usize>,
+    /// A keresőmezőbe írt szó (#355).
+    pub kereses: Option<String>,
     pub kijelolt: Option<usize>,
     pub cella_meret: u16,
     pub felirat_mod: String,
@@ -45,6 +47,7 @@ impl Beallitas {
         let mut aktiv_mappa = None;
         let mut allapot = None;
         let mut nezo_id = None;
+        let mut kereses = None;
         let mut kijelolt = None;
         let mut cella_meret = None;
         let mut felirat_mod = crate::belyegfelirat::ALAPMOD.to_string();
@@ -64,6 +67,7 @@ impl Beallitas {
                 "--aktiv-mappa" => aktiv_mappa = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
                 "--allapot" => allapot = Some(ertek),
                 "--nezo" => nezo_id = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
+                "--kereses" => kereses = Some(ertek),
                 "--kijelolt" => kijelolt = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
                 "--cella-meret" => cella_meret = Some(belyegmeretet_ertelmez(&ertek)?),
                 "--felirat-mod" => {
@@ -89,6 +93,7 @@ impl Beallitas {
                 aktiv_mappa,
                 allapot,
                 nezo_id,
+                kereses,
                 kijelolt,
                 cella_meret: cella_meret.unwrap_or(144),
                 felirat_mod: felirat_mod.clone(),
@@ -264,6 +269,8 @@ mod tesztek {
             "Keszen all",
             "--nezo",
             "2",
+            "--kereses",
+            "tenger",
             "--kijelolt",
             "4",
             "--cella-meret",
@@ -281,6 +288,7 @@ mod tesztek {
                 aktiv_mappa: Some(1),
                 allapot: Some("Keszen all".to_string()),
                 nezo_id: Some(2),
+                kereses: Some("tenger".to_string()),
                 kijelolt: Some(4),
                 cella_meret: 256,
                 felirat_mod: "filename".to_string(),

@@ -14,9 +14,12 @@ use crate::mappalista_nezet::RendszerMappak;
 use crate::oldalsav;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
+#[path = "kereso_szal.rs"]
+mod kereso_szal;
 #[path = "konyvtar.rs"]
 mod konyvtar;
 pub use crate::tipusok::{Foto, Mappa};
+pub use kereso_szal::{indit_kereso, KeresoKeres};
 use pr_faces::arc::Detektor;
 use pr_faces::arcnaplo;
 use pr_index::{mappa_rendezes::MappaRendezesiSor, Index};
@@ -50,7 +53,15 @@ pub enum Eredmeny {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
     },
+    /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
+    Kereses {
+        sorszam: u64,
+        talalat: Result<Option<HashSet<PathBuf>>, String>,
+    },
 }
+
+/// Az index fájlneve a gyorstárban.
+pub const INDEX_FAJL: &str = "index.sqlite";
 
 /// A bal oldalsáv induló környezete, háttérszálon összegyűjtve.
 #[derive(Default)]
@@ -128,7 +139,7 @@ pub fn indit_indulo_beolvasas_nezetre(
 }
 
 fn index_rendezesi_sorok(gyorstar: &Path, mappak: &[Mappa]) -> Vec<MappaRendezesiSor> {
-    let index_ut = gyorstar.join("index.sqlite");
+    let index_ut = gyorstar.join(INDEX_FAJL);
     match Index::megnyit(&index_ut).and_then(|mut idx| {
         idx.frissit(mappak)?;
         idx.mappa_rendezesi_sorok(false)

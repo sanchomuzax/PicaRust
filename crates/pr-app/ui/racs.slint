@@ -27,6 +27,8 @@ export component Racs inherits Rectangle {
     in property <length> racs-sor-magassag: 162px;
     in-out property <float> cella-meret: 144;
     in-out property <length> gorgetes <=> racs.viewport-y;
+    // a lista teljes tartalmának magassága: a keresés ebből látja, hogy a rács ki van-e mérve
+    in-out property <length> tartalom <=> racs.viewport-height;
     out property <length> racs-szelesseg: racs.visible-width;
     out property <length> racs-magassag: racs.visible-height;
 
