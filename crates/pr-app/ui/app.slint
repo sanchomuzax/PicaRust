@@ -5,8 +5,9 @@
 import { ListView } from "std-widgets.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
 import { MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
+import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 
-export { MenuAllapot, MenuTetel, MenuPanel, MenuCim, MappaElem, NezetMenuAllapot }
+export { MenuAllapot, MenuTetel, MenuPanel, MenuCim, MappaElem, NezetMenuAllapot, MappakezeloSor }
 
 export struct Cella {
     kep: image,
@@ -46,11 +47,38 @@ export component AppWindow inherits Window {
     in-out property <bool> nezet-menu-nyitva: false;
     in-out property <bool> mappanezet-almenu-nyitva: false;
     in-out property <bool> gyorsbillentyu-almenu-nyitva: false;
+    in-out property <bool> mappakezelo-nyitva: false;
+    in property <[MappakezeloSor]> mappakezelo-sorok;
+    in property <[string]> mappakezelo-figyelt;
+    in property <bool> mappakezelo-betoltes;
+    in property <string> mappakezelo-betoltes-hiba;
+    in property <string> mappakezelo-kijelolt-utvonal;
+    in property <string> mappakezelo-kijelolt-allapot;
+    in property <bool> mappakezelo-arc-bekapcsolva;
+    in property <int> mappakezelo-modal-tipus;
+    in property <string> mappakezelo-modal-cim;
+    in property <string> mappakezelo-modal-szoveg;
+    in property <string> mappakezelo-modal-igen;
+    in property <string> mappakezelo-modal-nem;
+    in property <bool> mappakezelo-modal-van-megse;
+    in property <bool> mappakezelo-modal-jelolo-lathato;
+    in property <bool> mappakezelo-modal-jelolo;
+    in property <string> mappakezelo-sugo-szoveg;
     in-out property <length> gorgetes <=> racs.viewport-y;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
     out property <length> racs-szelesseg: racs.visible-width;
     out property <length> racs-magassag: racs.visible-height;
+    out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
+    out property <length> mappakezelo-egyszer-y: mappakezelo-ablak.egyszer-y;
+    out property <length> mappakezelo-kizar-x: mappakezelo-ablak.kizar-x;
+    out property <length> mappakezelo-kizar-y: mappakezelo-ablak.kizar-y;
+    out property <length> mappakezelo-mindig-x: mappakezelo-ablak.mindig-x;
+    out property <length> mappakezelo-mindig-y: mappakezelo-ablak.mindig-y;
+    out property <length> mappakezelo-ok-x: mappakezelo-ablak.ok-x;
+    out property <length> mappakezelo-ok-y: mappakezelo-ablak.ok-y;
+    out property <length> mappakezelo-megse-x: mappakezelo-ablak.megse-x;
+    out property <length> mappakezelo-megse-y: mappakezelo-ablak.megse-y;
 
     callback mappa-valasztva(int);
     callback fa-ag-kapcsol(int);
@@ -58,6 +86,17 @@ export component AppWindow inherits Window {
     callback nezet-menu-valasztva(string);
     callback kep-megnyitva(int);
     callback vissza();
+    callback mappakezelo-kerve();
+    callback mappakezelo-allapot-valasztva(string);
+    callback mappakezelo-mappa-valasztva(string);
+    callback mappakezelo-arc-valasztva(bool);
+    callback mappakezelo-ok();
+    callback mappakezelo-megse();
+    callback mappakezelo-sugo();
+    callback mappakezelo-esc();
+    callback mappakezelo-modal-valasz(int, bool);
+    callback mappakezelo-modal-jelolo-valasztva();
+    callback mappakezelo-modal-bezar();
     // Ctrl+Home (hamis) és Ctrl+End (igaz): a rács a könyvtár elejére, illetve az utolsó mappához
     callback konyvtar-szele(bool);
 
@@ -71,7 +110,11 @@ export component AppWindow inherits Window {
         width: 0px;
         height: 0px;
         key-pressed(event) => {
-            if (root.nezet-menu-nyitva) {
+            if (root.mappakezelo-nyitva) {
+                if (event.text == Key.Escape) {
+                    root.mappakezelo-esc();
+                }
+            } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) {
                     root.zard-menut();
@@ -279,5 +322,35 @@ export component AppWindow inherits Window {
         valasztva(azonosito) => { root.nezet-menu-valasztva(azonosito); }
         vissza => { root.vissza(); }
         zarj => { root.zard-menut(); }
+    }
+
+    mappakezelo-ablak := Mappakezelo {
+        visible: root.mappakezelo-nyitva;
+        sorok: root.mappakezelo-sorok;
+        figyelt: root.mappakezelo-figyelt;
+        betoltes: root.mappakezelo-betoltes;
+        betoltes-hiba: root.mappakezelo-betoltes-hiba;
+        kijelolt-utvonal: root.mappakezelo-kijelolt-utvonal;
+        kijelolt-allapot: root.mappakezelo-kijelolt-allapot;
+        arc-bekapcsolva: root.mappakezelo-arc-bekapcsolva;
+        modal-tipus: root.mappakezelo-modal-tipus;
+        modal-cim: root.mappakezelo-modal-cim;
+        modal-szoveg: root.mappakezelo-modal-szoveg;
+        modal-igen: root.mappakezelo-modal-igen;
+        modal-nem: root.mappakezelo-modal-nem;
+        modal-van-megse: root.mappakezelo-modal-van-megse;
+        modal-jelolo-lathato: root.mappakezelo-modal-jelolo-lathato;
+        modal-jelolo: root.mappakezelo-modal-jelolo;
+        sugo-szoveg: root.mappakezelo-sugo-szoveg;
+        mappa-valasztva(ut) => { root.mappakezelo-mappa-valasztva(ut); }
+        allapot-valasztva(allapot) => { root.mappakezelo-allapot-valasztva(allapot); }
+        arc-valasztva(be) => { root.mappakezelo-arc-valasztva(be); }
+        ok => { root.mappakezelo-ok(); }
+        megse => { root.mappakezelo-megse(); }
+        sugo => { root.mappakezelo-sugo(); }
+        escre => { root.mappakezelo-esc(); }
+        modal-valasz(valasz, nema) => { root.mappakezelo-modal-valasz(valasz, nema); }
+        modal-jelolo-valasztva => { root.mappakezelo-modal-jelolo-valasztva(); }
+        modal-bezar => { root.mappakezelo-modal-bezar(); }
     }
 }

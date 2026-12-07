@@ -106,6 +106,12 @@ impl OldalsavModell {
         self.ujraepit();
     }
 
+    /// Frissíti a Mappakezelő által mentett figyelt gyökereket.
+    pub fn frissit_figyelt_gyokerek(&mut self, figyelt_gyokerek: Vec<String>) {
+        self.figyelt_gyokerek = figyelt_gyokerek;
+        self.ujraepit();
+    }
+
     /// Alkalmazza az induláskor betöltött beállításokat, ha még nem volt felhasználói váltás.
     pub fn alkalmaz_tarolt(&mut self, tarolt: &TaroltBeallitas<'_>) {
         self.nezet = MappalistaNezetAllapot::betolt(tarolt);

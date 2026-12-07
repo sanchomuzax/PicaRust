@@ -125,6 +125,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewShortcutMyComputer",
     "menuViewAlbumThumbnails",
     "menuViewSimplifiedTreeView",
+    "menuToolsFolderManager",
 ];
 
 impl Tetel {

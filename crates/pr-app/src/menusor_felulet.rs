@@ -22,6 +22,7 @@ pub enum Parancs {
     VisszaAKonyvtarba,
     UgrasAKonyvtarElejere,
     UgrasAzUtolsoMappahoz,
+    Mappakezelo,
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
 }
@@ -50,6 +51,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     match azonosito {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuViewLibraryView" => Some(Parancs::VisszaAKonyvtarba),
+        "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         _ => MappanezetTetel::from_menu_azonosito(azonosito)
             .and(menusor::keres(azonosito))
             .map(|tetel| Parancs::Mappanezet(tetel.azonosito)),
@@ -93,6 +95,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
 fn engedelyezett(parancs: Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
+        Parancs::Mappakezelo => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::UgrasAKonyvtarElejere | Parancs::UgrasAzUtolsoMappahoz => {
             !allapot.nezo_nyitva && allapot.mappak > 0
@@ -275,12 +278,38 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         // a rács görög; az oldalsáv sorszámos kattintása a fa gyökerét becsukná
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
+        Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
     }
 }
 
 fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
     let menu = app.global::<MenuAllapot>();
+    if let Some(betu) = billentyu.strip_prefix("Alt+") {
+        let betu = betu.to_lowercase();
+        if menu.get_nyitott() < 0 {
+            if let Some((index, _)) = menusor::fomenuk().iter().enumerate().find(|(_, tetel)| {
+                gyorsbetu(tetel.magyar).is_some_and(|gyors| gyors == betu)
+            }) {
+                if let Ok(index) = i32::try_from(index) {
+                    menu.invoke_nyisd(index);
+                }
+                return;
+            }
+        } else if let Ok(index) = usize::try_from(menu.get_nyitott()) {
+            if let Some(tetel) = menusor::fomenuk()
+                .get(index)
+                .and_then(|fomenu| fomenu.gyerekek.iter().find(|tetel| {
+                    gyorsbetu(tetel.magyar).is_some_and(|gyors| gyors == betu)
+                }))
+            {
+                if tetel_parancsa(tetel.azonosito).is_some() {
+                    menu.invoke_valaszt(tetel.azonosito.into());
+                    return;
+                }
+            }
+        }
+    }
     if menu.get_nyitott() >= 0 {
         // nyitott menü mellett csak az Esc számít
         if billentyu == "Esc" {
@@ -292,6 +321,21 @@ fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
     if let Some(parancs) = gyorsbill::felold(billentyu, allapot).and_then(billentyu_parancsa) {
         vegrehajt(app, parancs, kilep);
     }
+}
+
+fn gyorsbetu(felirat: &str) -> Option<String> {
+    let mut karakterek = felirat.chars().peekable();
+    while let Some(karakter) = karakterek.next() {
+        if karakter != '&' {
+            continue;
+        }
+        if karakterek.peek() == Some(&'&') {
+            karakterek.next();
+            continue;
+        }
+        return karakterek.next().map(|betu| betu.to_lowercase().to_string());
+    }
+    None
 }
 
 fn paneleket_frissit(app: &AppWindow) {

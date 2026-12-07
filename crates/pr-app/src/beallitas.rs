@@ -21,6 +21,8 @@ pub struct Beallitas {
     pub kepernyokep: Option<KepernyokepBeallitas>,
     /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`).
     pub kepernyokep_menu: Option<String>,
+    /// A `--kepernyokep` képen nyitva látszó Mappakezelő.
+    pub kepernyokep_mappakezelo: bool,
 }
 
 impl Beallitas {
@@ -38,8 +40,13 @@ impl Beallitas {
         let mut allapot = None;
         let mut nezo_id = None;
         let mut kepernyokep_menu = None;
+        let mut kepernyokep_mappakezelo = false;
         let mut sor = argumentumok.into_iter();
         while let Some(kapcsolo) = sor.next() {
+            if kapcsolo == "--mappakezelo" {
+                kepernyokep_mappakezelo = true;
+                continue;
+            }
             let ertek = sor
                 .next()
                 .ok_or_else(|| format!("hianyzik a(z) {kapcsolo} erteke"))?;
@@ -79,6 +86,7 @@ impl Beallitas {
             onteszt_kep,
             kepernyokep,
             kepernyokep_menu,
+            kepernyokep_mappakezelo,
         })
     }
 }
@@ -227,7 +235,9 @@ mod tesztek {
             "Keszen all",
             "--nezo",
             "2",
+            "--mappakezelo",
         ]))?;
+        assert!(b.kepernyokep_mappakezelo);
         assert_eq!(b.gyoker, PathBuf::from("keptar"));
         assert_eq!(
             b.kepernyokep,

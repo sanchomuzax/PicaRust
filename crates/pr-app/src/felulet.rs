@@ -367,6 +367,20 @@ impl Kezelo {
         }
     }
 
+    pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: crate::mappakezelo_felulet::Valtozas) {
+        match valtozas {
+            crate::mappakezelo_felulet::Valtozas::Beallitasok(figyelt, kizart) => {
+                self.oldalsav_kezelo
+                    .borrow_mut()
+                    .alkalmaz_mappakezelo(app, figyelt, kizart);
+            }
+            crate::mappakezelo_felulet::Valtozas::BeolvasottMappak(mappak) => {
+                self.oldalsav_kezelo.borrow_mut().hozzaad_mappak(app, &mappak);
+                self.felvesz(mappak.into_iter().map(UtemezettMappa::uj).collect());
+            }
+        }
+    }
+
     fn utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
@@ -666,11 +680,20 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
 
     visszahivasok(&app, &kezelo.allapot, &kezelo.oldalsav_kezelo, &eredmeny_ki);
     crate::menusor_felulet::bekot(&app);
+    let mappakezelo = crate::mappakezelo_felulet::Kezelo::bekot(
+        &app,
+        beallitas.gyoker.clone(),
+        beallitas.gyorstar.clone(),
+    );
 
     let idozito = Timer::default();
     let gyenge = app.as_weak();
+    let mappakezelo = Rc::clone(&mappakezelo);
     idozito.start(TimerMode::Repeated, Duration::from_millis(15), move || {
         if let Some(app) = gyenge.upgrade() {
+            for valtozas in mappakezelo.borrow_mut().utem(&app) {
+                kezelo.mappakezelo_valtozas(&app, valtozas);
+            }
             kezelo.utem(&app);
         }
     });

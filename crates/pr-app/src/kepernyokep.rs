@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use image::{ImageFormat, RgbImage};
 use pr_thumbs::belyegkep;
@@ -91,7 +91,11 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         allapot: cel.allapot.clone(),
         nezo_id: cel.nezo_id,
     };
-    keszit_menuvel(&teljes_cel, beallitas.kepernyokep_menu.as_deref())
+    keszit_belso(
+        &teljes_cel,
+        beallitas.kepernyokep_menu.as_deref(),
+        beallitas.kepernyokep_mappakezelo,
+    )
 }
 
 pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
@@ -100,6 +104,14 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett főmenüt lenyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
+    keszit_belso(cel, menu, false)
+}
+
+fn keszit_belso(
+    cel: &KepernyokepCel,
+    menu: Option<&str>,
+    mappakezelo: bool,
+) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
             "érvénytelen képernyőkép-méret: {}x{}",
@@ -187,7 +199,30 @@ pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), St
         crate::menusor_felulet::nyisd(&app, menu)?;
     }
 
+    let mappakezelo_kezelo = if mappakezelo {
+        let kezelo = crate::mappakezelo_felulet::Kezelo::bekot(
+            &app,
+            cel.gyoker.clone(),
+            cel.gyorstar.clone(),
+        );
+        app.invoke_mappakezelo_kerve();
+        let hatarido = Instant::now() + VARAKOZAS;
+        while app.get_mappakezelo_betoltes() && Instant::now() < hatarido {
+            slint::platform::update_timers_and_animations();
+            let _ = kezelo.borrow_mut().utem(&app);
+            let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if app.get_mappakezelo_betoltes() {
+            return Err("a Mappakezelő adatainak betöltése időtúllépéssel leállt".to_owned());
+        }
+        Some(kezelo)
+    } else {
+        None
+    };
+
     let puffer = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+    let _ = mappakezelo_kezelo;
     pngt_ment(&cel.kimenet, cel.szelesseg, cel.magassag, &puffer)
 }
 

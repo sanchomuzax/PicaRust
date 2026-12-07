@@ -25,6 +25,8 @@ pub(super) struct OldalsavKezelo {
     pub(super) iro: Option<BeallitasIro>,
     volt_nezet_adat: bool,
     volt_felhasznaloi_valtas: bool,
+    nezet_sorok: Vec<MappaRendezesiSor>,
+    kizart_gyokerek: Vec<String>,
 }
 
 impl OldalsavKezelo {
@@ -42,6 +44,8 @@ impl OldalsavKezelo {
             iro,
             volt_nezet_adat: false,
             volt_felhasznaloi_valtas: false,
+            nezet_sorok: Vec::new(),
+            kizart_gyokerek: Vec::new(),
         }
     }
 
@@ -84,7 +88,8 @@ impl OldalsavKezelo {
     pub(super) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
         let elso = !self.volt_nezet_adat;
         self.volt_nezet_adat = true;
-        self.modell.frissit_adatok(sorok);
+        self.nezet_sorok = sorok;
+        self.frissit_adatok();
         self.szinkronizal(app);
         // a tárolt gyorsmappa célsora induláskor is látszik
         if elso && self.modell.rendszer_gyoker_valasztva() {
@@ -100,9 +105,48 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
-        let sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
-        self.modell.frissit_adatok(sorok);
+        self.nezet_sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
+        self.frissit_adatok();
         self.szinkronizal(app);
+    }
+
+    pub(super) fn alkalmaz_mappakezelo(
+        &mut self,
+        app: &AppWindow,
+        figyelt: Vec<String>,
+        kizart: Vec<String>,
+    ) {
+        self.modell.frissit_figyelt_gyokerek(figyelt);
+        self.kizart_gyokerek = kizart;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+
+    pub(super) fn hozzaad_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        for sor in oldalsav::rendezesi_sorok_mappakbol(mappak) {
+            if let Some(regi) = self.nezet_sorok.iter_mut().find(|elem| elem.ut == sor.ut) {
+                *regi = sor;
+            } else {
+                self.nezet_sorok.push(sor);
+            }
+        }
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+
+    fn frissit_adatok(&mut self) {
+        let lathato = self
+            .nezet_sorok
+            .iter()
+            .filter(|sor| {
+                !self
+                    .kizart_gyokerek
+                    .iter()
+                    .any(|gyoker| std::path::Path::new(&sor.ut).starts_with(gyoker))
+            })
+            .cloned()
+            .collect();
+        self.modell.frissit_adatok(lathato);
     }
 
     /// Kívülről (a képernyőkép-módból) kért mappakijelölés.

@@ -328,4 +328,20 @@ mod tesztek {
         assert_eq!(kapott, vart);
         Ok(())
     }
+
+    #[test]
+    fn az_ures_figyelt_lista_mentett_ures_erteket_jelent() -> Result<(), String> {
+        let tarolo = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!("pr-360-ures-figyelt-{}", std::process::id()));
+        std::fs::create_dir_all(&tarolo).map_err(|hiba| hiba.to_string())?;
+        std::fs::write(tarolo.join("watchedfolders.txt"), []).map_err(|hiba| hiba.to_string())?;
+        let kapott = figyelt_gyokerek_beolvas(&tarolo, Path::new("/keptar"));
+        let _ = std::fs::remove_dir_all(&tarolo);
+        assert!(kapott.is_empty());
+        Ok(())
+    }
 }

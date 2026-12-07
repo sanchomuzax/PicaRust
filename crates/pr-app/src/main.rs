@@ -33,6 +33,7 @@ pub mod menusor;
 pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
 mod menusor_felulet;
+mod mappakezelo_felulet;
 // A helyi menük felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod helyimenu;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
@@ -72,6 +73,10 @@ mod valtozas_alkalmaz_tesztek;
 #[path = "albumlista_tesztek.rs"]
 mod albumlista_tesztek;
 
+#[cfg(test)]
+#[path = "mappakezelo_felulet_tesztek.rs"]
+mod mappakezelo_felulet_tesztek;
+
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::OnceLock;
@@ -89,7 +94,8 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AppWindow, Cella, MappaElem, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
+    AppWindow, Cella, MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel,
+    NezetMenuAllapot, Sor,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
