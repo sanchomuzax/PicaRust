@@ -6,6 +6,19 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.4.0] - 2026-12-07
+
+- Elkészült a rács bélyegkép-feliratának modellje: a nincs, fájlnév, felirat, címkék és felbontás mód szövege, a feliratsáv magassága és a választás tárolása a PicasaPy szerint; a felületre még nincs bekötve (#305).
+- Elkészült a biztonsági mentés párbeszédeinek modellje: az új és a szerkesztett mentési készlet űrlapja (név, mentés típusa, célhely, fájlszűrő), a készlet törlésének megerősítése, a mentés sávjának gombállapotai és a mentés visszaállításának párbeszéde. A modell lemezre nem ír; a készletek mentése, a másolás és a felület még nem készült el (#310).
+- Elkészült a Címkék panel felület nélküli modellje, az Autofill kihagyja a csak szóközös gyorscímke-jelöltet, és a mentett címkék belső szóközei megmaradnak (#311).
+- A mappafigyelő a PicasaPy szerint kezeli a listázható, de be nem járható (`r--`) mappát: a képei eltűnnek a rácsból, az almappáinak képei megmaradnak. (#316)
+- A kiürült, de a szülőjétől eltérő fájlrendszeren ülő mappa (élő, üres csatolási pont vagy oda mutató link) képei megmaradnak a rácsban, mert a program leválasztottnak tekinti. Windowson ezt az eltérő meghajtóbetű vagy hálózati megosztás alapján ismeri fel, a mappába csatolt kötetnél nem. (#316)
+- Ha egy mappában csak egyes képek adata nem olvasható (például törött fájllink), a mappafigyelő a PicasaPy szerint ezeknek a korábbi adatait tartja meg a rácsban, a mappa többi képe és az almappái pedig tovább frissülnek. A korábban nem látott hibás kép nem jelenik meg. Ha a mappa egyetlen képe sem olvasható, a mappa kimarad a rácsból, az olvasható almappái megmaradnak. (#316)
+- A gyorsbillentyűk modellje a képtálca helyi menüjének billentyűit is ismeri: a `Ctrl+R`, a `Ctrl+Shift+R`, a `Ctrl+Enter` és az `Alt+Enter` a tálcán kijelölt képekre hat (#318).
+- Elkészült a mappalista nézetmenüjének modellje: a lapos és fanézet, az egyszerűsített fanézet, a gyökérválasztás (Desktop, My Documents, My Pictures, My Computer), a rendezések, a fordított sorrend és a bélyegkép-kapcsoló állapota, menüpipái, engedélyezése és tárolása a spec és a PicasaPy szerint; a felületre még nincs bekötve (#324).
+- Elkészült a gyorscímkék beállításának és a Címkék párbeszédnek a felület nélküli modellje: tíz gyorscímke-hely, a két legfelső hely fenntartása a legutóbbi címkéknek, egyszeri automatikus kitöltés az üres helyekre a gombnyomáskor lekérdezett címkékből, valamint címke hozzáadása és levétele a kijelölt képeken. A legutóbbi címkék jelölőnégyzete az eredeti Picasa szerint a kattintáskor mentődik, a Mégse csak a beírt mezőket veti el. A képernyőn még nem jelenik meg. (#331)
+- Elkészült a geotagok törlésének és a hely módosításának megerősítő párbeszédmodellje (a menübeli és a panelbeli törlés, a helybeállítás küszöbszabályai, a térképre ejtés párbeszéde, valamint a választás utáni teendők); a lemezre írás és a felületi bekötés külön feladat (#334).
+
 ## [0.3.0] - 2026-12-05
 
 - A mappalista rendezéséhez az indexből előállnak a PicasaPy szerinti dátum-, darabszám-, méret- és változássorok (#223).
