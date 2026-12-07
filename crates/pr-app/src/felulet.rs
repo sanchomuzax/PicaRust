@@ -28,6 +28,10 @@ use racs_felulet::FeluletiEsemeny;
 mod oldalsav_felulet;
 use oldalsav_felulet::OldalsavKezelo;
 
+#[path = "kereses_felulet.rs"]
+mod kereses_felulet;
+use kereses_felulet::KeresesKezelo;
+
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
 const MAX_MAPPANKENTI_UTEM: usize = 32;
@@ -179,6 +183,7 @@ pub(crate) struct Kezelo {
     figyelot_indito_mappak: Option<Vec<Mappa>>,
     figyelo_ismert_almappak: HashSet<PathBuf>,
     figyelo_olvasas: Arc<crate::ures_allapot::OlvasasJelzo>,
+    kereses: Rc<RefCell<KeresesKezelo>>,
 }
 
 impl Kezelo {
@@ -233,6 +238,7 @@ impl Kezelo {
             iro,
         )));
         oldalsav_kezelo.borrow().szinkronizal(app);
+        let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         Self {
             allapot,
             modell,
@@ -252,6 +258,7 @@ impl Kezelo {
             figyelot_indito_mappak: None,
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
+            kereses: Rc::new(RefCell::new(kereses)),
         }
     }
 
@@ -277,13 +284,7 @@ impl Kezelo {
         if !ut_mappak.is_empty() {
             self.felvesz(ut_mappak);
         }
-        app.set_ures_racs_uzenet(crate::ures_allapot::uzenet_latszik(
-            self.indulo.kesz,
-            self.mappa_sor.len(),
-            self.figyelo_olvasas.olvas(Instant::now()),
-            self.allapot.borrow().fotok.len(),
-        ));
-        self.atmeretezes(app);
+        self.racs_utem(app);
     }
 
     pub(crate) fn frissit_allapotsort(&self, app: &AppWindow) {
@@ -399,13 +400,7 @@ impl Kezelo {
             self.felvesz(ut_mappak);
         }
         self.figyelot_indit();
-        app.set_ures_racs_uzenet(crate::ures_allapot::uzenet_latszik(
-            self.indulo.kesz,
-            self.mappa_sor.len(),
-            self.figyelo_olvasas.olvas(Instant::now()),
-            self.allapot.borrow().fotok.len(),
-        ));
-        self.atmeretezes(app);
+        self.racs_utem(app);
         if self.utolso_allapotsor.elapsed() >= Duration::from_millis(500) {
             self.utolso_allapotsor = Instant::now();
             self.allapotsor(app);
@@ -553,6 +548,10 @@ impl Kezelo {
                     }
                 }
                 self.munkak.hatter(alkalmazas.munkak);
+                self.kereses.borrow_mut().mappak_valtoztak(mappak);
+            }
+            Eredmeny::Kereses { sorszam, talalat } => {
+                self.keresesi_valasz(app, sorszam, talalat);
             }
         }
         false
@@ -574,7 +573,8 @@ impl Kezelo {
     }
 
     fn allapotsor(&self, app: &AppWindow) {
-        if let Some(szoveg) = self.indulo.allapotszoveg() {
+        let kereses_hiba = self.kereses.borrow().hibaszoveg();
+        if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
             app.set_allapot(szoveg.into());
             return;
         }
@@ -683,6 +683,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         &eredmeny_ki,
         &kezelo.felulet_ki,
     );
+    kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
 
     let idozito = Timer::default();
@@ -724,20 +725,7 @@ fn visszahivasok(
 ) {
     oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
 
-    let kep_ki = felulet_ki.clone();
-    app.on_kep_kattintas(move |id, ctrl, shift| {
-        let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
-    });
-
-    let minden_ki = felulet_ki.clone();
-    app.on_minden_kijeloles(move || {
-        let _ = minden_ki.send(FeluletiEsemeny::MindenKijeloles);
-    });
-
-    let meret_ki = felulet_ki.clone();
-    app.on_cella_meret_valtozott(move |meret| {
-        let _ = meret_ki.send(FeluletiEsemeny::CellaMeret(meret));
-    });
+    racs_felulet::bekot_visszahivasok(app, felulet_ki);
 
     let (gyenge, a, ok) = (
         app.as_weak(),
@@ -761,9 +749,13 @@ fn visszahivasok(
         kep_megnyitasa(&app, &a, id as usize, &ki);
     });
 
-    let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));
+    let (gyenge, a, esc_ki) = (app.as_weak(), Rc::clone(allapot), felulet_ki.clone());
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
+        // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
+        if !app.get_nezo_nyitva() {
+            let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
+        }
         a.borrow_mut().nezett = None;
         app.set_nezo_nyitva(false);
         app.set_nezo_kep(Image::default());

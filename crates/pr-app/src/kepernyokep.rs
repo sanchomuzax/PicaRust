@@ -48,6 +48,7 @@ pub struct KepernyokepCel {
     pub aktiv_mappa: Option<usize>,
     pub allapot: Option<String>,
     pub nezo_id: Option<usize>,
+    pub kereses: Option<String>,
     pub kijelolt: Option<usize>,
     pub cella_meret: u16,
     pub felirat_mod: String,
@@ -93,6 +94,7 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         aktiv_mappa: cel.aktiv_mappa,
         allapot: cel.allapot.clone(),
         nezo_id: cel.nezo_id,
+        kereses: cel.kereses.clone(),
         kijelolt: cel.kijelolt,
         cella_meret: cel.cella_meret,
         felirat_mod: cel.felirat_mod.clone(),
@@ -128,6 +130,7 @@ pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), St
         arc_ki,
         &cel.felirat_mod,
     );
+    kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
     kezelo.frissit_allapotsort(&app);
     // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
     munkasok::indit_indulo_beolvasas_nezetre(
@@ -156,6 +159,22 @@ pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), St
         cel.szelesseg,
         cel.magassag,
     );
+
+    if let Some(szoveg) = &cel.kereses {
+        // az ütem jelzi a keresőnek, hogy az indulás kész, ezért a keresés utána indulhat
+        kezelo.keress(&app, szoveg);
+        kezelo.varj_keresesre(&app, VARAKOZAS)?;
+        let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+        surgos_belyegkepeket_tolt(
+            &ablak,
+            &app,
+            &mut kezelo,
+            &munkak,
+            &cel.gyorstar,
+            cel.szelesseg,
+            cel.magassag,
+        );
+    }
 
     if let Some(mappa) = cel.aktiv_mappa {
         if mappa >= kezelo.mappak_szama() {

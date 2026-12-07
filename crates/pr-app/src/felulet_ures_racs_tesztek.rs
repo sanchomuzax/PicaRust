@@ -66,8 +66,10 @@ impl Proba {
         let (felulet_ki, felulet_be) = mpsc::channel();
         let (arc_ki, arc_be) = mpsc::channel();
         let allapot = Rc::new(RefCell::new(Allapot::uj(KEZDO_OSZLOP, Arc::clone(&munkak))));
+        let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
+        let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
         let kezelo = Kezelo {
-            modell: Rc::new(RacsModell::uj(Rc::clone(&allapot))),
+            modell,
             allapot,
             oldalsav_kezelo: Rc::default(),
             be,
@@ -85,6 +87,7 @@ impl Proba {
             figyelot_indito_mappak: None,
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
+            kereses: Rc::new(RefCell::new(kereses)),
         };
         Ok(Self {
             kezelo,

@@ -22,6 +22,9 @@ use crate::{Cella, Sor};
 use pr_scan::Valtozasok;
 use pr_thumbs::belyegkep::Pixelek;
 
+#[path = "racs_szuro.rs"]
+mod racs_szuro;
+
 /// Ennyi bélyegkép marad a memóriában; a többi a lemezes gyorstárból jön újra.
 const MEMORIABAN: usize = 600;
 
@@ -60,6 +63,7 @@ pub struct Allapot {
     kijelolt: BTreeSet<usize>,
     felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
+    szures: racs_szuro::Szures,
 }
 
 impl Allapot {
@@ -77,6 +81,7 @@ impl Allapot {
             kijelolt: BTreeSet::new(),
             felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
+            szures: racs_szuro::Szures::default(),
         }
     }
 
@@ -112,7 +117,8 @@ impl Allapot {
         let erintett: BTreeSet<usize> = self
             .kijelolt
             .symmetric_difference(&uj)
-            .filter_map(|&id| elrendezes::foto_sora(&self.sorok, id))
+            // a képsorok a rács helyeire mutatnak, ami szűrés közben nem az azonosító
+            .filter_map(|&id| elrendezes::foto_sora(&self.sorok, self.foto_helye(id)?))
             .collect();
         self.kijelolt = uj;
         erintett.into_iter().collect()
@@ -145,7 +151,7 @@ impl Allapot {
             });
         }
         self.fotok.extend(mappa.fotok.iter().cloned());
-        self.sorok = elrendezes::sorok(&self.tartomanyok(), self.oszlop);
+        self.elrendez();
         (!folytatas, (elso..).zip(mappa.fotok).collect())
     }
 
@@ -234,7 +240,7 @@ impl Allapot {
         self.kepek = uj_kepek;
         self.kep_sorrend = uj_kep_sorrend;
         self.kert = uj_kert;
-        self.sorok = elrendezes::sorok(&self.tartomanyok(), self.oszlop);
+        self.elrendez();
         self.kijelolt.retain(|&id| id < self.fotok.len());
 
         let mut felujitendo = BTreeSet::new();
@@ -256,7 +262,7 @@ impl Allapot {
 
     /// Új oszlopszám; visszaadja, melyik sor legyen felül.
     pub fn atrendez(&mut self, oszlop: usize, felso: usize) -> usize {
-        let uj = elrendezes::sorok(&self.tartomanyok(), oszlop);
+        let uj = self.sorok_oszlopra(oszlop);
         let cel = elrendezes::horgony(&self.sorok, &uj, felso);
         self.sorok = uj;
         self.oszlop = oszlop;
@@ -285,7 +291,7 @@ impl Allapot {
                 self.kepek.remove(&regi);
             }
         }
-        elrendezes::foto_sora(&self.sorok, id)
+        elrendezes::foto_sora(&self.sorok, self.foto_helye(id)?)
     }
 
     pub fn megnyit(&mut self, id: usize) -> Option<(Foto, Option<Image>)> {
@@ -378,12 +384,15 @@ impl Allapot {
                 let m = &self.mappak[mappa];
                 Sor {
                     fejlec: true,
-                    cim: format!("{} ({})", m.nev, m.teljes_db).into(),
+                    cim: format!("{} ({})", m.nev, self.fejlec_db(mappa)).into(),
                     cellak: ModelRc::default(),
                 }
             }
             SorTipus::Kepek { elso, db } => {
-                let cellak: Vec<Cella> = (elso..elso + db).map(|id| self.cella(id)).collect();
+                let azonositok: Vec<usize> = (elso..elso + db)
+                    .filter_map(|hely| self.foto_a_helyen(hely))
+                    .collect();
+                let cellak: Vec<Cella> = azonositok.into_iter().map(|id| self.cella(id)).collect();
                 Sor {
                     fejlec: false,
                     cim: SharedString::default(),
