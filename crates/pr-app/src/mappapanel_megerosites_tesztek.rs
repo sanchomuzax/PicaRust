@@ -685,7 +685,7 @@ fn a_modell_parancsot_ad_vissza_lemeziras_nelkul() -> Result<(), String> {
     let bemenetek = [
         (
             Kijeloles::Album {
-                token: "0123456789abcdef".to_owned(),
+                token: "album-token-minta".to_owned(),
                 nev: "Nyaralás".to_owned(),
             },
             Muvelet::AlbumTorlese,
