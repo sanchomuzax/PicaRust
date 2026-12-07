@@ -11,7 +11,7 @@ use slint::{ComponentHandle, PhysicalSize, PlatformError, Rgb8Pixel};
 use super::{uzenet_latszik, OlvasasJelzo};
 use crate::AppWindow;
 
-const FELIRAT: &str = "A program nem talált fotókat";
+const FELIRAT: &str = super::URES_RACS_FELIRAT;
 
 #[test]
 fn ures_racson_befejezett_betoltes_utan_latszik() {
@@ -69,15 +69,15 @@ fn a_hosszu_olvasas_vege_utan_meg_egy_lekerdezesig_tart() {
 
 #[test]
 fn a_slint_elem_a_picasapy_feliratat_es_betumeretet_hasznalja() {
-    let elem = include_str!("../ui/app.slint")
+    let elem = include_str!("../ui/racs.slint")
         .split_once("ures-racs-szoveg := Text {")
         .and_then(|(_, utana)| utana.split_once('}'))
         .map(|(elem, _)| elem)
         .unwrap_or_default();
 
     assert!(
-        elem.contains(&format!("text: \"{FELIRAT}\";")),
-        "hiányzik a felirat: {elem:?}"
+        elem.contains("text: root.ures-racs-felirat;"),
+        "a felirat nem a modellből érkezik: {elem:?}"
     );
     // a PicasaPy `font.pointSize: 18` megfelelője; a 18px ennél kisebb lenne
     assert!(
@@ -89,7 +89,7 @@ fn a_slint_elem_a_picasapy_feliratat_es_betumeretet_hasznalja() {
 const SZELES: usize = 1000;
 const MAGAS: usize = 680;
 /// A rács területe az `app.slint` szerint: bal, fent, jobb, lent.
-const RACS: (usize, usize, usize, usize) = (230, 51, SZELES, MAGAS - 24);
+const RACS: (usize, usize, usize, usize) = (230, 51, SZELES, MAGAS - 64);
 
 /// Kijelző nélküli Slint-platform: egyetlen, memóriába rajzoló ablak.
 struct Proba(Rc<MinimalSoftwareWindow>);
@@ -105,6 +105,9 @@ pub(crate) fn probaablak() -> Result<(Rc<MinimalSoftwareWindow>, AppWindow), Str
     let ablak = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Proba(ablak.clone()))).map_err(|h| h.to_string())?;
     let app = AppWindow::new().map_err(|h| h.to_string())?;
+    app.set_min_belyegmeret(f32::from(crate::beallitas::MIN_BELYEGMERET));
+    app.set_max_belyegmeret(f32::from(crate::beallitas::MAX_BELYEGMERET));
+    app.set_ures_racs_felirat(super::URES_RACS_FELIRAT.into());
     app.show().map_err(|h| h.to_string())?;
     ablak.set_size(PhysicalSize::new(SZELES as u32, MAGAS as u32));
     Ok((ablak, app))

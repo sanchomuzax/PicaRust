@@ -63,6 +63,7 @@ impl Proba {
         let (_, app) = probaablak()?;
         let munkak = Arc::new(Sorban::uj());
         let (eredmeny_ki, be) = mpsc::channel();
+        let (felulet_ki, felulet_be) = mpsc::channel();
         let (arc_ki, arc_be) = mpsc::channel();
         let allapot = Rc::new(RefCell::new(Allapot::uj(KEZDO_OSZLOP, Arc::clone(&munkak))));
         let kezelo = Kezelo {
@@ -79,6 +80,8 @@ impl Proba {
             arc_szamlalo: Arc::default(),
             utolso_allapotsor: Instant::now(),
             kijeloles: Kijeloles::uj(),
+            felulet_ki,
+            felulet_be,
             figyelot_indito_mappak: None,
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),

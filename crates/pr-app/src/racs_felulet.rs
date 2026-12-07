@@ -1,0 +1,266 @@
+//! A rács kijelölési, billentyű- és méreteseményei.
+
+use std::cell::RefCell;
+
+use slint::Model;
+
+use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
+use crate::elrendezes;
+use crate::kijeloles::CsoportTartomany;
+use crate::racsmodell::Allapot;
+use crate::AppWindow;
+
+use super::Kezelo;
+
+/// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.
+pub(super) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
+    let magassag = app.get_racs_magassag();
+    let cel = {
+        let a = allapot.borrow();
+        elrendezes::mappa_sora(&a.sorok, mappa).map(|sor| {
+            elrendezes::gorgetes_sorhoz_magassag(sor, a.sorok.len(), magassag, a.sor_magassag())
+        })
+    };
+    if let Some(y) = cel {
+        app.set_gorgetes(y);
+    }
+}
+
+/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen.
+pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
+    if !vegere {
+        app.set_gorgetes(0.0);
+        return;
+    }
+    let utolso = allapot.borrow().mappak.len().checked_sub(1);
+    if let Some(mappa) = utolso {
+        mappa_valasztasa(app, allapot, mappa);
+    }
+}
+
+pub(super) enum FeluletiEsemeny {
+    MappaValasztva(usize),
+    KepKattintas(usize, bool, bool),
+    MindenKijeloles,
+    CellaMeret(f32),
+}
+
+impl Kezelo {
+    pub(crate) fn kepernyokep_allapot(
+        &mut self,
+        app: &AppWindow,
+        kijelolt: Option<usize>,
+        cella_meret: u16,
+    ) -> Result<(), String> {
+        app.set_cella_meret(f32::from(cella_meret));
+        self.atmeretezes(app);
+        let Some(id) = kijelolt else { return Ok(()) };
+        if id >= self.allapot.borrow().fotok.len() {
+            return Err(format!("hibás --kijelolt index: {id}"));
+        }
+        let (mappa, csoport) = {
+            let allapot = self.allapot.borrow();
+            let mappa = allapot.mappak.iter().position(|adat| {
+                id >= adat.tartomany.elso && id < adat.tartomany.elso + adat.tartomany.db
+            });
+            let csoport = mappa.and_then(|mappa| {
+                let tartomany = allapot.mappak[mappa].tartomany;
+                CsoportTartomany::uj(tartomany.elso, tartomany.elso + tartomany.db - 1)
+            });
+            (mappa, csoport)
+        };
+        self.kijeloles.kattintas(id, false, false, csoport);
+        if let Some(mappa) = mappa {
+            self.valassz_mappat_gorgetes_nelkul(app, mappa);
+        }
+        self.kijeloles_frissites();
+        Ok(())
+    }
+
+    pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
+        while let Ok(esemeny) = self.felulet_be.try_recv() {
+            match esemeny {
+                FeluletiEsemeny::MappaValasztva(mappa) => {
+                    if !self.kijeloles.kijelolt().is_empty()
+                        && self
+                            .kijeloles
+                            .mappa_valtas_szukseges(self.mappa_csoport(mappa))
+                    {
+                        self.kijeloles.mappa_valtas();
+                        self.kijeloles_frissites();
+                    }
+                    self.valassz_mappat(app, mappa);
+                }
+                FeluletiEsemeny::KepKattintas(id, ctrl, shift) => {
+                    self.kep_kattintasa(app, id, ctrl, shift);
+                }
+                FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
+                FeluletiEsemeny::CellaMeret(meret) => {
+                    app.set_cella_meret(meret);
+                    self.atmeretezes(app);
+                }
+            }
+        }
+    }
+
+    fn kep_kattintasa(&mut self, app: &AppWindow, id: usize, ctrl: bool, shift: bool) {
+        let (mappa, kattintott_csoport, horgony_csoport, foto_db) = {
+            let allapot = self.allapot.borrow();
+            let mappa = allapot.mappak.iter().position(|adat| {
+                id >= adat.tartomany.elso && id < adat.tartomany.elso + adat.tartomany.db
+            });
+            let csoport = |sor: usize| {
+                allapot.mappak.iter().find_map(|adat| {
+                    (sor >= adat.tartomany.elso && sor < adat.tartomany.elso + adat.tartomany.db)
+                        .then(|| {
+                            CsoportTartomany::uj(
+                                adat.tartomany.elso,
+                                adat.tartomany.elso + adat.tartomany.db - 1,
+                            )
+                        })
+                        .flatten()
+                })
+            };
+            (
+                mappa,
+                csoport(id),
+                self.kijeloles
+                    .horgony()
+                    .or(self.kijeloles.kurzor())
+                    .and_then(csoport),
+                allapot.fotok.len(),
+            )
+        };
+        if id >= foto_db {
+            return;
+        }
+        if !self.kijeloles.kijelolt().is_empty()
+            && self.kijeloles.mappa_valtas_szukseges(kattintott_csoport)
+        {
+            self.kijeloles.mappa_valtas();
+        }
+        self.kijeloles.kattintas(
+            id,
+            ctrl,
+            shift,
+            if shift {
+                horgony_csoport.or(kattintott_csoport)
+            } else {
+                kattintott_csoport
+            },
+        );
+        if let Some(mappa) = mappa {
+            self.valassz_mappat_gorgetes_nelkul(app, mappa);
+        }
+        self.kijeloles_frissites();
+    }
+
+    fn valassz_mappat_gorgetes_nelkul(&self, app: &AppWindow, mappa: usize) {
+        let Some(ut) = self.allapot.borrow().mappa_utja(mappa) else {
+            return;
+        };
+        self.oldalsav_kezelo.borrow_mut().kijelol(app, &ut);
+    }
+
+    fn minden_kijeloles(&mut self, app: &AppWindow) {
+        let aktiv_mappa = self.aktiv_mappa_index(app);
+        let allapot = self.allapot.borrow();
+        let csoport = aktiv_mappa
+            .and_then(|mappa| allapot.mappak.get(mappa))
+            .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+            .or_else(|| {
+                self.kijeloles
+                    .kurzor()
+                    .and_then(|sor| csoport_sorbol(&allapot, sor))
+            })
+            .or_else(|| {
+                allapot
+                    .mappak
+                    .first()
+                    .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+            });
+        self.kijeloles
+            .minden_kijeloles(allapot.fotok.len(), csoport);
+        drop(allapot);
+        self.kijeloles_frissites();
+    }
+
+    fn aktiv_mappa_index(&self, app: &AppWindow) -> Option<usize> {
+        let sor = usize::try_from(app.get_aktiv_mappa()).ok()?;
+        let ut = self
+            .oldalsav_kezelo
+            .borrow()
+            .lista
+            .row_data(sor)?
+            .ut
+            .to_string();
+        self.allapot.borrow().mappa_index_ut(&ut)
+    }
+
+    fn mappa_csoport(&self, mappa: usize) -> Option<CsoportTartomany> {
+        self.allapot
+            .borrow()
+            .mappak
+            .get(mappa)
+            .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+    }
+
+    pub(super) fn kijeloles_frissites(&mut self) {
+        let erintett = self
+            .allapot
+            .borrow_mut()
+            .kijeloles_frissit(self.kijeloles.kijelolt());
+        for sor in erintett {
+            self.modell.sor_valtozott(sor);
+        }
+    }
+
+    pub(super) fn atmeretezes(&mut self, app: &AppWindow) {
+        let szelesseg = app.get_racs_szelesseg();
+        let meret =
+            app.get_cella_meret()
+                .round()
+                .clamp(f32::from(MIN_BELYEGMERET), f32::from(MAX_BELYEGMERET)) as u16;
+        let meret_f32 = f32::from(meret);
+        if app.get_cella_meret() != meret_f32 {
+            app.set_cella_meret(meret_f32);
+        }
+        let sor_magassag = self.allapot.borrow().sor_magassag_merettel(meret_f32);
+        app.set_racs_sor_magassag(sor_magassag);
+        let oszlop = elrendezes::oszlopok_merettel(szelesseg, meret_f32);
+        let (eddigi_oszlop, eddigi_meret, regi_sor_magassag) = {
+            let a = self.allapot.borrow();
+            (a.oszlop, a.cella_meret(), a.sor_magassag())
+        };
+        if szelesseg <= 0.0 || (oszlop == eddigi_oszlop && meret == eddigi_meret) {
+            return;
+        }
+        let felso = elrendezes::felso_sor_magassag(app.get_gorgetes(), regi_sor_magassag);
+        let (cel, sor_db) = {
+            let mut allapot = self.allapot.borrow_mut();
+            let cel = allapot.meret_valaszt(meret, oszlop, felso);
+            (cel, allapot.sorok.len())
+        };
+        self.modell.ujraepit();
+        app.set_gorgetes(elrendezes::gorgetes_sorhoz_magassag(
+            cel,
+            sor_db,
+            app.get_racs_magassag(),
+            sor_magassag,
+        ));
+    }
+}
+
+fn csoport_sorbol(allapot: &Allapot, sor: usize) -> Option<CsoportTartomany> {
+    allapot.mappak.iter().find_map(|adat| {
+        (sor >= adat.tartomany.elso && sor < adat.tartomany.elso + adat.tartomany.db)
+            .then(|| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+    })
+}
+
+fn csoport_tartomany(elso: usize, db: usize) -> CsoportTartomany {
+    if db == 0 {
+        return CsoportTartomany::ures();
+    }
+    CsoportTartomany::uj(elso, elso + db - 1).unwrap_or_else(CsoportTartomany::ures)
+}
