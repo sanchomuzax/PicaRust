@@ -34,6 +34,7 @@ pub mod mappa_tulajdonsag;
 // A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).
 pub mod keptalca;
 // A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
+pub mod adatbazis_athelyezes;
 pub mod fajlmuveletek;
 pub mod gyujtemeny_jelszo;
 // A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
