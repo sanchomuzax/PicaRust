@@ -104,12 +104,23 @@ pub const ELVALASZTO: Tetel = Tetel {
 };
 
 /// Azok a tételek (azonosító szerint), amelyeknek a parancsát a PicaRust már végrehajtja.
-/// A `pr-app` felületén ma nincs menü, ezért egyetlen tétel sem érhető el menüből; a
-/// parancs viszont egynél létezik: a Nézet ▸ Library View a nézőből visszaviszi a
-/// felhasználót a könyvtárba, és ugyanezt teszi az Esc billentyű a `ui/app.slint`
-/// `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza` hívása).
 /// A tesztek ehhez a forráshoz kötik a listát.
-pub const MUKODO_TETELEK: &[&str] = &["menuViewLibraryView"];
+pub const MUKODO_TETELEK: &[&str] = &[
+    "menuViewLibraryView",
+    "menuViewFlatFolderView",
+    "menuViewTreeView",
+    "menuViewSortByDate",
+    "menuViewSortByRecent",
+    "menuViewSortBySize",
+    "menuViewSortByName",
+    "menuViewSortReverse",
+    "menuViewShortcutDesktop",
+    "menuViewShortcutMyDocuments",
+    "menuViewShortcutMyPictures",
+    "menuViewShortcutMyComputer",
+    "menuViewAlbumThumbnails",
+    "menuViewSimplifiedTreeView",
+];
 
 impl Tetel {
     /// Végrehajtja-e már a PicaRust ezt a tételt.

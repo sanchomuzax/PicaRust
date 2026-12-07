@@ -115,13 +115,19 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
         arc_ki,
     );
     kezelo.frissit_allapotsort(&app);
-    munkasok::indit_indulo_beolvasas(
+    // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
+    munkasok::indit_indulo_beolvasas_nezetre(
         cel.gyoker.clone(),
+        cel.gyorstar.clone(),
         cel.gyorstar.join("arcok.tsv"),
         eredmeny_ki,
     );
 
     kezelo.varj_indulora(&app, VARAKOZAS)?;
+    // előbb a borítók: a rács képei így frissebbek maradnak a gyorsítótárban
+    for munka in kezelo.borito_munkak() {
+        belyegkepet_kuld(&kezelo, munka, &cel.gyorstar);
+    }
     // Az első rajz kiszámítja a rács látható szélességét, a következő ütem igazítja az oszlopokat.
     let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
     kezelo.kepernyokep_utem(&app);
@@ -220,20 +226,7 @@ fn surgos_belyegkepeket_tolt(
         let mut volt = false;
         while let Some(munka) = munkak.kivesz_surgos() {
             volt = true;
-            let kep = belyegkep::betolt_vagy_keszit(
-                &munka.foto.ut,
-                munka.foto.meret,
-                munka.foto.mtime_ns,
-                gyorstar,
-                naplo,
-            )
-            .map_err(|h| naplo(&format!("belyegkep-hiba: {h}")))
-            .ok();
-            let _ = kezelo.eredmeny_kuldo().send(Eredmeny::Belyegkep {
-                id: munka.id,
-                foto: munka.foto,
-                kep,
-            });
+            belyegkepet_kuld(kezelo, munka, gyorstar);
         }
         if !volt {
             break;
@@ -241,6 +234,23 @@ fn surgos_belyegkepeket_tolt(
         kezelo.kepernyokep_utem(app);
         let _ = rajzol_pufferbe(ablak, szel, mag);
     }
+}
+
+fn belyegkepet_kuld(kezelo: &Kezelo, munka: Munka, gyorstar: &Path) {
+    let kep = belyegkep::betolt_vagy_keszit(
+        &munka.foto.ut,
+        munka.foto.meret,
+        munka.foto.mtime_ns,
+        gyorstar,
+        naplo,
+    )
+    .map_err(|h| naplo(&format!("belyegkep-hiba: {h}")))
+    .ok();
+    let _ = kezelo.eredmeny_kuldo().send(Eredmeny::Belyegkep {
+        id: munka.id,
+        foto: munka.foto,
+        kep,
+    });
 }
 
 fn pngt_ment(ut: &Path, szel: u32, mag: u32, puffer: &[Rgb8Pixel]) -> Result<(), String> {

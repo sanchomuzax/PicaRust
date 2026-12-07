@@ -8,7 +8,10 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::beallitas_tar::{self, TaroltMappalistaAdat};
 use crate::feladat::Sorban;
+use crate::mappalista_nezet::RendszerMappak;
+use crate::oldalsav;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
 #[path = "konyvtar.rs"]
@@ -16,6 +19,7 @@ mod konyvtar;
 pub use crate::tipusok::{Foto, Mappa};
 use pr_faces::arc::Detektor;
 use pr_faces::arcnaplo;
+use pr_index::{mappa_rendezes::MappaRendezesiSor, Index};
 use pr_scan::{Bejaras, Valtozasok};
 use pr_thumbs::belyegkep::{self, Pixelek};
 
@@ -38,10 +42,24 @@ pub enum Eredmeny {
         kep: Option<Pixelek>,
     },
     Indulo(Result<InduloAdat, String>),
+    InduloBeallitas(InduloBeallitas),
+    NezetAdat {
+        rendezesi_sorok: Vec<MappaRendezesiSor>,
+    },
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
     },
+}
+
+/// A bal oldalsáv induló környezete, háttérszálon összegyűjtve.
+#[derive(Default)]
+pub struct InduloBeallitas {
+    pub tarolt: TaroltMappalistaAdat,
+    pub rendszer_mappak: RendszerMappak,
+    /// Az egyszerűsített fa rendszermappái a spec sorrendjében.
+    pub fa_rendszermappak: Vec<String>,
+    pub figyelt_gyokerek: Vec<String>,
 }
 
 pub struct InduloAdat {
@@ -56,6 +74,7 @@ pub struct ArcSzamlalo {
 }
 
 /// A mappafa és az arcnapló lemezolvasását háttérszálon végzi.
+#[cfg(test)]
 pub fn indit_indulo_beolvasas(gyoker: PathBuf, arcnaplo_ut: PathBuf, ki: Sender<Eredmeny>) {
     indit_indulo_beolvasassal(ki, move || {
         let mappak = konyvtar::fa_beolvas(&gyoker);
@@ -70,6 +89,56 @@ pub fn indit_indulo_beolvasas(gyoker: PathBuf, arcnaplo_ut: PathBuf, ki: Sender<
             arc_kesz_kulcsok,
         })
     });
+}
+
+/// Az induló beolvasást a nézetbeállításokkal, rendszermappákkal és indexadatokkal együtt indítja.
+pub fn indit_indulo_beolvasas_nezetre(
+    gyoker: PathBuf,
+    gyorstar: PathBuf,
+    arcnaplo_ut: PathBuf,
+    ki: Sender<Eredmeny>,
+) {
+    let beallitas_ki = ki.clone();
+    indit_indulo_beolvasassal(ki, move || {
+        let tarolt = beallitas_tar::beolvas(&gyorstar);
+        let rendszer_mappak = beallitas_tar::rendszermappak_feloldasa();
+        let figyelt_gyokerek = beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &gyoker);
+        let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(InduloBeallitas {
+            tarolt,
+            rendszer_mappak,
+            fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
+            figyelt_gyokerek,
+        }));
+
+        let mappak = konyvtar::fa_beolvas(&gyoker);
+        naplo(&format!(
+            "beolvasas: {} mappa, {} kep",
+            mappak.len(),
+            mappak.iter().map(|m| m.fotok.len()).sum::<usize>()
+        ));
+        let rendezesi_sorok = index_rendezesi_sorok(&gyorstar, &mappak);
+        let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
+
+        let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
+        Ok(InduloAdat {
+            mappak,
+            arc_kesz_kulcsok,
+        })
+    });
+}
+
+fn index_rendezesi_sorok(gyorstar: &Path, mappak: &[Mappa]) -> Vec<MappaRendezesiSor> {
+    let index_ut = gyorstar.join("index.sqlite");
+    match Index::megnyit(&index_ut).and_then(|mut idx| {
+        idx.frissit(mappak)?;
+        idx.mappa_rendezesi_sorok(false)
+    }) {
+        Ok(sorok) => sorok,
+        Err(hiba) => {
+            naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
+            oldalsav::rendezesi_sorok_mappakbol(mappak)
+        }
+    }
 }
 
 fn arcnaplo_beolvas(ut: &Path) -> HashSet<String> {

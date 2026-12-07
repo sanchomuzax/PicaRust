@@ -5,9 +5,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod beallitas;
+mod beallitas_tar;
 mod elrendezes;
 mod feladat;
 mod felulet;
+mod oldalsav;
 // A Címkék panel felület nélküli modellje (#311).
 pub mod cimkepanel;
 pub mod idobelyeg;
@@ -84,7 +86,7 @@ mod felulet_generalt {
     slint::include_modules!();
 }
 
-use felulet_generalt::{AppWindow, Cella, MappaElem, Sor};
+use felulet_generalt::{AppWindow, Cella, MappaElem, NezetMenuAllapot, Sor};
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
 pub fn naplo(szoveg: &str) {

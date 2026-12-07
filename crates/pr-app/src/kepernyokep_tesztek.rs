@@ -127,9 +127,9 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         .into_rgb8();
     assert_eq!(kep.dimensions(), (1280, 800));
 
-    // A mappalista (oldalsáv, y >= 40) háttere #f0f0f0; a mappasorok rajzoltak.
+    // A mappalista (oldalsáv, y >= 40) háttere #f3f3f3; a mappasorok rajzoltak.
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 0, 40, 230, 800 - 24, Rgb([240, 240, 240])),
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 40, 230, 800 - 24, Rgb([243, 243, 243])),
         "a mappalista területe üres vagy rajzolatlan maradt"
     );
 
@@ -182,8 +182,8 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(mappas.dimensions(), (1000, 680));
-    // A kijelölt mappasor bal széle (5, 50) a szöveg előtt is #26648a kijelölőszínű.
-    assert_eq!(*mappas.get_pixel(5, 50), Rgb([38, 100, 138]));
+    // A kijelölt mappasor bal széle (5, 50) a szöveg előtt is #25648b kijelölőszínű.
+    assert_eq!(*mappas.get_pixel(5, 50), Rgb([37, 100, 139]));
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,

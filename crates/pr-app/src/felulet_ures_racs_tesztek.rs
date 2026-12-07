@@ -68,7 +68,7 @@ impl Proba {
         let kezelo = Kezelo {
             modell: Rc::new(RacsModell::uj(Rc::clone(&allapot))),
             allapot,
-            oldalsav: Rc::default(),
+            oldalsav_kezelo: Rc::default(),
             be,
             eredmeny_ki,
             munkak,

@@ -248,6 +248,48 @@ impl Allapot {
         Some((foto, self.kepek.get(&id).cloned()))
     }
 
+    /// Az adott sorszámú mappa útvonala.
+    pub(crate) fn mappa_utja(&self, index: usize) -> Option<String> {
+        self.mappak
+            .get(index)
+            .map(|m| m.ut.to_string_lossy().into_owned())
+    }
+
+    pub(crate) fn mappa_index_ut(&self, ut: &str) -> Option<usize> {
+        let cel = std::path::Path::new(ut);
+        self.mappak.iter().position(|m| m.ut == cel)
+    }
+
+    pub(crate) fn borito_frissites(&self, regi_id: usize, foto: &Foto) -> Option<(String, Image)> {
+        let id = if self.fotok.get(regi_id) == Some(foto) {
+            regi_id
+        } else {
+            self.fotok.iter().position(|aktualis| aktualis == foto)?
+        };
+        let mappa = self
+            .mappak
+            .iter()
+            .find(|m| m.tartomany.db > 0 && m.tartomany.elso == id)?;
+        let kep = self.kepek.get(&id)?.clone();
+        Some((mappa.ut.to_string_lossy().into_owned(), kep))
+    }
+
+    /// Minden képes mappa első képe: ezekből lesz az oldalsáv borítója.
+    pub(crate) fn elso_kepek(&self) -> Vec<Munka> {
+        self.mappak
+            .iter()
+            .filter(|mappa| mappa.tartomany.db > 0)
+            .filter_map(|mappa| {
+                let id = mappa.tartomany.elso;
+                self.fotok.get(id).map(|foto| Munka {
+                    id,
+                    foto: foto.clone(),
+                    mutat: false,
+                })
+            })
+            .collect()
+    }
+
     fn cella(&mut self, id: usize) -> Cella {
         if let Some(kep) = self.kepek.get(&id) {
             return Cella {
