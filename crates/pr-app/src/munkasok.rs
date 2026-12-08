@@ -8,10 +8,11 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::albumlista::AlbumLista;
+use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
 use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
-use crate::oldalsav;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
 #[path = "kereso_szal.rs"]
@@ -22,7 +23,7 @@ pub use crate::tipusok::{Foto, Mappa};
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 use pr_faces::arc::Detektor;
 use pr_faces::arcnaplo;
-use pr_index::{mappa_rendezes::MappaRendezesiSor, Index};
+use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
 use pr_thumbs::belyegkep::{self, Pixelek};
 
@@ -49,6 +50,8 @@ pub enum Eredmeny {
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
     },
+    /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
+    AlbumAdat(AlbumLista, Option<AlbumForras>),
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
@@ -127,8 +130,10 @@ pub fn indit_indulo_beolvasas_nezetre(
             mappak.len(),
             mappak.iter().map(|m| m.fotok.len()).sum::<usize>()
         ));
-        let rendezesi_sorok = index_rendezesi_sorok(&gyorstar, &mappak);
+        let mut albumok = AlbumForras::uj(&gyorstar);
+        let (rendezesi_sorok, albumlista) = albumok.olvas(&mappak);
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
+        let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {
@@ -136,20 +141,6 @@ pub fn indit_indulo_beolvasas_nezetre(
             arc_kesz_kulcsok,
         })
     });
-}
-
-fn index_rendezesi_sorok(gyorstar: &Path, mappak: &[Mappa]) -> Vec<MappaRendezesiSor> {
-    let index_ut = gyorstar.join(INDEX_FAJL);
-    match Index::megnyit(&index_ut).and_then(|mut idx| {
-        idx.frissit(mappak)?;
-        idx.mappa_rendezesi_sorok(false)
-    }) {
-        Ok(sorok) => sorok,
-        Err(hiba) => {
-            naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
-            oldalsav::rendezesi_sorok_mappakbol(mappak)
-        }
-    }
 }
 
 fn arcnaplo_beolvas(ut: &Path) -> HashSet<String> {
@@ -395,15 +386,26 @@ fn mappafigyelo_futas(
     }
 }
 
-/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal. A visszaadott jelző
-/// mutatja, ha éppen olvas.
+/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal, és a képek vagy az
+/// ini-fájlok változására friss albumlistát is küld. A visszaadott jelző mutatja, ha éppen
+/// olvas.
 pub fn indit_mappafigyelo(
     gyoker: PathBuf,
     mut ismert: HashSet<PathBuf>,
     mut elozo: Vec<Mappa>,
     ki: Sender<Eredmeny>,
+    mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
-    indit_figyeloszalat(move || mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki))
+    indit_figyeloszalat(move || {
+        let valtozott = mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki)?;
+        let lista = albumok
+            .as_mut()
+            .and_then(|forras| forras.frissites(&elozo, valtozott));
+        if let Some(lista) = lista {
+            ki.send(Eredmeny::AlbumAdat(lista, None)).ok()?;
+        }
+        Some(valtozott)
+    })
 }
 
 /// A figyelő szála: minden lépése alatt, az eredmény elküldéséig, olvasást jelez.

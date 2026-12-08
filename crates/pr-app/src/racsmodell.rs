@@ -138,6 +138,8 @@ impl Allapot {
         if folytatas {
             if let Some(utolso) = self.mappak.last_mut() {
                 utolso.tartomany.db += mappa.fotok.len();
+                // album-nézetből visszalépve a fejlécszám csak a betöltött darabé
+                utolso.teljes_db = teljes_db;
             }
         } else {
             self.mappak.push(MappaAdat {
@@ -153,6 +155,22 @@ impl Allapot {
         self.fotok.extend(mappa.fotok.iter().cloned());
         self.elrendez();
         (!folytatas, (elso..).zip(mappa.fotok).collect())
+    }
+
+    /// A jelenlegi rács mappáit és képeit visszalépéshez elmenthető pillanatképként adja vissza.
+    pub(crate) fn konyvtar_pillanatkep(&self) -> Vec<Mappa> {
+        self.mappak
+            .iter()
+            .map(|m| {
+                let vege = (m.tartomany.elso + m.tartomany.db).min(self.fotok.len());
+                let elso = m.tartomany.elso.min(vege);
+                Mappa {
+                    ut: m.ut.clone(),
+                    nev: m.nev.clone(),
+                    fotok: self.fotok[elso..vege].to_vec(),
+                }
+            })
+            .collect()
     }
 
     /// Teljes bejárás után a rácsot útvonal szerint egyezteti és újraszámolja.

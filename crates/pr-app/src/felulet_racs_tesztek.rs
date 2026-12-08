@@ -285,7 +285,8 @@ impl Proba {
 
     fn helyi_menu_tetel_kattintas(&mut self, azonosito: &str) -> Result<(), String> {
         self.menupontok.borrow_mut().clear();
-        let hely = LogicalPosition::new(60.0, 62.0);
+        // az első mappasor közepe a Mappák fejléce alatt, amely az Albumok szakasszal mozog
+        let hely = LogicalPosition::new(60.0, self.app.get_mappafejlec_y() + 33.0);
         let ablak = self.app.window();
         ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
         ablak.dispatch_event(WindowEvent::PointerPressed {

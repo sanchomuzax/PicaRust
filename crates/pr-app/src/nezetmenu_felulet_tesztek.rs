@@ -13,8 +13,8 @@ use crate::ures_allapot::tesztek::probaablak;
 use crate::NezetMenuAllapot;
 
 // a menü tételeinek közepe az `oldalsav.slint` elrendezése szerint, a 29 képpontos menüsor alatt;
-// a menügomb a hasáb fejlécének jobb szélén van
-pub(super) const NEZET_GOMB: (f32, f32) = (218.0, 40.0);
+// a menügomb a hasáb Mappák fejlécének jobb szélén van
+const NEZET_GOMB_X: f32 = 218.0;
 const LAPOS: (f32, f32) = (334.0, 67.0);
 pub(super) const FA: (f32, f32) = (334.0, 90.0);
 const DATUM: (f32, f32) = (334.0, 115.0);
@@ -31,7 +31,6 @@ const KEPEK: (f32, f32) = (563.0, 286.0);
 const SAJATGEP: (f32, f32) = (563.0, 311.0);
 
 /// A mappasorok a fejléc alatt, 22 képpontonként; a lista alja az állapotsor teteje.
-const LISTA_TETEJE: usize = 51;
 const LISTA_ALJA: usize = 656;
 const SOR_MAGASSAG: f32 = 22.0;
 const KIJELOLES: Rgb8Pixel = Rgb8Pixel {
@@ -46,6 +45,11 @@ const T2022: i128 = 1_646_092_800_000_000_000;
 const T2023: i128 = 1_688_169_600_000_000_000;
 const T2024: i128 = 1_714_521_600_000_000_000;
 const T2025: i128 = 1_736_899_200_000_000_000;
+
+/// A nézetmenü gombja: a Mappák fejléce az Albumok szakasz alatt van (#362).
+pub(super) fn nezet_gomb_pontja(app: &AppWindow) -> (f32, f32) {
+    (NEZET_GOMB_X, app.get_mappafejlec_y() + 11.0)
+}
 
 struct Proba {
     ablak: Rc<MinimalSoftwareWindow>,
@@ -132,13 +136,19 @@ impl Proba {
         self.kezelo.utem(&self.app);
     }
 
+    fn lista_teteje(&self) -> usize {
+        (self.app.get_mappafejlec_y() + SOR_MAGASSAG).round() as usize
+    }
+
     fn menu(&mut self, tetel: (f32, f32)) {
-        self.kattint(NEZET_GOMB);
+        let gomb = nezet_gomb_pontja(&self.app);
+        self.kattint(gomb);
         self.kattint(tetel);
     }
 
     fn gyorsmappa(&mut self, tetel: (f32, f32)) {
-        self.kattint(NEZET_GOMB);
+        let gomb = nezet_gomb_pontja(&self.app);
+        self.kattint(gomb);
         self.kattint(GYORSMENU);
         self.kattint(tetel);
     }
@@ -179,13 +189,13 @@ impl Proba {
     fn kijeloles_latszik(&self) -> bool {
         let kep = rajz(&self.ablak);
         let szeles = self.ablak.size().width as usize;
-        (LISTA_TETEJE..LISTA_ALJA).any(|y| kep[y * szeles + 2] == KIJELOLES)
+        (self.lista_teteje()..LISTA_ALJA).any(|y| kep[y * szeles + 2] == KIJELOLES)
     }
 
     /// A `nev` sorának közepe `x` vízszintes helyen, görgetés nélküli listánál.
     fn sor_pontja(&self, nev: &str, x: f32) -> Result<(f32, f32), String> {
         let index = u16::try_from(self.sor_helye(nev)?).map_err(|h| h.to_string())?;
-        let y = LISTA_TETEJE as f32 + f32::from(index) * SOR_MAGASSAG + SOR_MAGASSAG / 2.0;
+        let y = self.lista_teteje() as f32 + f32::from(index) * SOR_MAGASSAG + SOR_MAGASSAG / 2.0;
         Ok((x, y))
     }
 
@@ -483,21 +493,23 @@ fn a_csukott_allapot_nyilai_is_kirajzolodnak() -> Result<(), String> {
     p.menu(FA);
     let nyil = p.nyil_pontja("teszt")?;
     p.kattint(nyil);
+    let fejlec_y = p.app.get_mappafejlec_y();
     // a `teszt` sorának nyila a 2. mélységben
-    let teto = LISTA_TETEJE + p.sor_helye("teszt")? * SOR_MAGASSAG as usize;
+    let teto = p.lista_teteje() + p.sor_helye("teszt")? * SOR_MAGASSAG as usize;
     assert!(
         p.van_rajzolat(2, 40..52, teto),
         "nincs nyíl a csukott ág előtt"
     );
 
-    p.kattint((60.0, 40.0));
+    p.kattint((60.0, fejlec_y + 11.0));
     assert!(p.app.get_mappak_csukva());
     assert!(
-        p.van_rajzolat(2, 4..16, 29),
+        p.van_rajzolat(2, 4..16, fejlec_y.round() as usize),
         "nincs nyíl a csukott fejlécen"
     );
 
-    p.kattint(NEZET_GOMB);
+    let gomb = nezet_gomb_pontja(&p.app);
+    p.kattint(gomb);
     assert!(
         p.van_rajzolat(200, 459..471, 221),
         "nincs nyíl az almenüt nyitó tételen"
@@ -609,7 +621,8 @@ fn beallitas_mentes_azonnali_bezaraskor_es_ujrainditaskor_megmarad() -> Result<(
     {
         let mut p = Proba::uj("azonnali_bezaras", alap_mappak(), &[])?;
         let gyorstar_ut = p._gyorstar.0.clone();
-        p.kattint(NEZET_GOMB);
+        let gomb = nezet_gomb_pontja(&p.app);
+        p.kattint(gomb);
         if let Some(iro) = &p.kezelo.oldalsav_kezelo.borrow().iro {
             iro.kesleltet(Duration::from_millis(600));
         }

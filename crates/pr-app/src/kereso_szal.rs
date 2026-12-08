@@ -1,5 +1,6 @@
 //! A keresés háttérszála (#355). Az indexet a keresősávhoz kizárólag ez a szál kérdezi; a
-//! felület üzenetet küld, a válasz a többi háttérmunkáéval közös csatornán érkezik.
+//! felület üzenetet küld, a válasz a többi háttérmunkáéval közös csatornán érkezik. Az indexen
+//! az albumfrissítéssel közös sorban dolgozik (`index_sor`).
 //!
 //! Hogy egy találat látszik-e, azt a `szurogombok` modell dönti el: itt csak az adatai
 //! gyűlnek össze az indexből. A bejelölt arcok nincsenek az indexben, ezért az arcadat üres.
@@ -12,8 +13,8 @@ use pr_index::{Hiba, Index, KepBongeszesiSor};
 use pr_scan::fajltipusok::Fajta;
 
 use super::{Eredmeny, Mappa};
-use crate::naplo;
 use crate::szurogombok::{ArcAdat, KepJellemzok, Nezet, SzurhetoKep, SzuroAllapot};
+use crate::{index_sor, naplo};
 
 pub enum KeresoKeres {
     /// A bejárás új állapota: az index a következő keresés előtt ehhez igazodik.
@@ -85,6 +86,7 @@ impl Kereso {
 
     fn frissit(&mut self, mappak: &[Mappa]) {
         self.konyvtar = None;
+        let _sor = index_sor::sorra_var();
         if let Err(hiba) = self.index().and_then(|index| index.frissit(mappak)) {
             naplo(&format!("index-frissitesi hiba a keresonel: {hiba}"));
         }
@@ -95,6 +97,8 @@ impl Kereso {
         if szuro.nezet() == Nezet::Konyvtar {
             return Ok(None);
         }
+        // a szűrés törlése fentebb sorban állás nélkül válaszol
+        let _sor = index_sor::sorra_var();
         if szuro.gomb().is_some() && self.konyvtar.is_none() {
             let konyvtar = konyvtarat_gyujt(self.index()?)?;
             self.konyvtar = Some(konyvtar);

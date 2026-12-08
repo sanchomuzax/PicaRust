@@ -58,7 +58,7 @@ fn a_mappafigyelo_a_teljes_bejaras_valtozasat_kuldi() -> Result<(), String> {
     std::fs::write(&foto, b"teszt").map_err(|hiba| hiba.to_string())?;
 
     let (ki, be) = mpsc::channel();
-    indit_mappafigyelo(gyoker.to_path_buf(), HashSet::new(), Vec::new(), ki);
+    indit_mappafigyelo(gyoker.to_path_buf(), HashSet::new(), Vec::new(), ki, None);
     let eredmeny = be
         .recv_timeout(Duration::from_secs(15))
         .map_err(|hiba| format!("nem erkezett meg a mappavaltozas: {hiba}"))?;

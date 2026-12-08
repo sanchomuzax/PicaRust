@@ -514,8 +514,8 @@ fn nyitott_menunel_a_billentyuparancs_nem_fut() -> Result<(), String> {
 fn a_menun_kivuli_kattintas_zar_es_nem_jut_at() -> Result<(), String> {
     let proba = Proba::uj()?;
     proba.menut_nyit(7)?;
-    // az oldalsáv első mappasora a menüsor alatt: nyitott menü mellett nem választ
-    let (x, y) = (60.0, 29.0 + 22.0 + 11.0);
+    // az oldalsáv első mappasora a Mappák fejléc alatt: nyitott menü mellett nem választ
+    let (x, y) = (60.0, proba.app.get_mappafejlec_y() + 22.0 + 11.0);
     proba.kattint(x, y);
     assert_eq!(proba.nyitott(), -1);
     assert!(proba.mappa_valasztasok.borrow().is_empty());
@@ -604,13 +604,16 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
     Ok(())
 }
 
-/// Az oldalsáv nézetmenüjét nyitó gomb a hasáb fejlécén.
-const FEJLEC_GOMB: (f32, f32) = (218.0, 40.0);
+/// Az oldalsáv nézetmenüjét nyitó gomb a hasáb Mappák fejlécén.
+fn fejlec_gomb(app: &AppWindow) -> (f32, f32) {
+    (218.0, app.get_mappafejlec_y() + 11.0)
+}
 
 #[test]
 fn az_oldalsav_nyitott_nezetmenujenel_csak_az_esc_hat() -> Result<(), String> {
     let proba = Proba::uj()?;
-    proba.kattint(FEJLEC_GOMB.0, FEJLEC_GOMB.1);
+    let gomb = fejlec_gomb(&proba.app);
+    proba.kattint(gomb.0, gomb.1);
     assert!(proba.app.get_nezet_menu_nyitva());
 
     proba.billentyuzik("Ctrl+End")?;
@@ -633,7 +636,8 @@ fn az_oldalsav_nyitott_nezetmenujenel_csak_az_esc_hat() -> Result<(), String> {
 fn az_oldalsav_nezetmenuje_es_a_menusor_menuje_nem_nyilik_egyszerre() -> Result<(), String> {
     let proba = Proba::uj()?;
     let fajl = proba.cimek[0].clone();
-    proba.kattint(FEJLEC_GOMB.0, FEJLEC_GOMB.1);
+    let gomb = fejlec_gomb(&proba.app);
+    proba.kattint(gomb.0, gomb.1);
     // a menün kívüli kattintás a menüsor címén is csak zár
     proba.sorra_kattint(&fajl);
     assert!(!proba.app.get_nezet_menu_nyitva());
@@ -644,7 +648,7 @@ fn az_oldalsav_nezetmenuje_es_a_menusor_menuje_nem_nyilik_egyszerre() -> Result<
     assert_eq!(proba.nyitott(), 0);
     proba.app.global::<MenuAllapot>().invoke_zarj();
     proba.menut_nyit(7)?;
-    proba.kattint(FEJLEC_GOMB.0, FEJLEC_GOMB.1);
+    proba.kattint(gomb.0, gomb.1);
     assert_eq!(proba.nyitott(), -1);
     assert!(!proba.app.get_nezet_menu_nyitva());
     Ok(())

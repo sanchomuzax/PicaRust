@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{Model, Rgb8Pixel};
 
-use super::nezetmenu_felulet_tesztek::{FA, NEZET_GOMB};
+use super::nezetmenu_felulet_tesztek::{nezet_gomb_pontja, FA};
 use super::*;
 use crate::beallitas_tar::TaroltMappalistaAdat;
 use crate::mappalista_nezet::RendszerMappak;
@@ -18,7 +18,7 @@ use crate::ures_allapot::tesztek::probaablak;
 impl Kezelo {
     /// Az ablak indításának útja: közös konstruktor, visszahívások, majd a háttér
     /// induló beállítás-üzenete.
-    pub(super) fn teszt_uj(
+    pub(crate) fn teszt_uj(
         app: &AppWindow,
         gyoker: PathBuf,
         gyorstar: PathBuf,
@@ -98,8 +98,19 @@ impl Kezelo {
         }
     }
 
-    pub(super) fn oldalsav_lista(&self) -> Rc<VecModel<MappaElem>> {
+    pub(crate) fn oldalsav_lista(&self) -> Rc<VecModel<MappaElem>> {
         Rc::clone(&self.oldalsav_kezelo.borrow().lista)
+    }
+
+    pub(crate) fn teszt_kijelolt(&self) -> Vec<usize> {
+        self.kijeloles.kijelolt().to_vec()
+    }
+
+    /// Kiüríti a munkasort, és visszaadja a benne várakozó képek útvonalait.
+    pub(crate) fn teszt_hattermunkak_utjai(&self) -> Vec<PathBuf> {
+        (0..self.munkak.hossz())
+            .map(|_| self.munkak.kivesz().foto.ut)
+            .collect()
     }
 }
 
@@ -154,7 +165,7 @@ impl Drop for TesztGyorstar {
     }
 }
 
-pub(super) fn rajz(ablak: &MinimalSoftwareWindow) -> Vec<Rgb8Pixel> {
+pub(crate) fn rajz(ablak: &MinimalSoftwareWindow) -> Vec<Rgb8Pixel> {
     let meret = ablak.size();
     let szeles = meret.width as usize;
     let magas = meret.height as usize;
@@ -689,7 +700,8 @@ fn nezetvaltaskor_a_borito_munkak_betoltodnek_a_hattersorbol() -> Result<(), Str
 
     // Valódi nézetváltás (az oldalsáv menügombja, majd Fanézet) után a borítók előtöltődnek.
     let ablak_ref = app.window();
-    for (x, y) in [NEZET_GOMB, FA] {
+    let _ = rajz(&ablak);
+    for (x, y) in [nezet_gomb_pontja(&app), FA] {
         let _ = rajz(&ablak);
         let position = slint::LogicalPosition::new(x, y);
         let button = slint::platform::PointerEventButton::Left;

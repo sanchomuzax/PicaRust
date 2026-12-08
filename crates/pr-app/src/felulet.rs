@@ -18,19 +18,20 @@ use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
-use crate::valtozas_alkalmaz;
 use crate::{naplo, AppWindow, MappaElem};
 
 #[path = "racs_felulet.rs"]
-mod racs_felulet;
+pub(crate) mod racs_felulet;
 use racs_felulet::FeluletiEsemeny;
 #[path = "oldalsav_felulet.rs"]
-mod oldalsav_felulet;
+pub(crate) mod oldalsav_felulet;
 use oldalsav_felulet::OldalsavKezelo;
 
 #[path = "kereses_felulet.rs"]
 mod kereses_felulet;
 use kereses_felulet::KeresesKezelo;
+#[path = "konyvtar_valtozas.rs"]
+mod konyvtar_valtozas;
 
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
@@ -165,7 +166,7 @@ impl InduloAllapot {
 
 /// Amit az ablak időzítője tart a kezében.
 pub(crate) struct Kezelo {
-    allapot: Rc<RefCell<Allapot>>,
+    pub(crate) allapot: Rc<RefCell<Allapot>>,
     modell: Rc<RacsModell>,
     oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
@@ -223,7 +224,6 @@ impl Kezelo {
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
         let lista = Rc::new(VecModel::<MappaElem>::default());
         app.set_sorok(ModelRc::from(Rc::clone(&modell)));
-        app.set_mappak(ModelRc::from(Rc::clone(&lista)));
         app.set_min_belyegmeret(f32::from(crate::beallitas::MIN_BELYEGMERET));
         app.set_max_belyegmeret(f32::from(crate::beallitas::MAX_BELYEGMERET));
         app.set_ures_racs_felirat(crate::ures_allapot::URES_RACS_FELIRAT.into());
@@ -237,7 +237,7 @@ impl Kezelo {
             Vec::new(),
             iro,
         )));
-        oldalsav_kezelo.borrow().szinkronizal(app);
+        oldalsav_kezelo.borrow().kot_app(app);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         Self {
             allapot,
@@ -282,7 +282,7 @@ impl Kezelo {
         self.eredmenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
         if !ut_mappak.is_empty() {
-            self.felvesz(ut_mappak);
+            self.felvesz(app, ut_mappak);
         }
         self.racs_utem(app);
     }
@@ -360,7 +360,11 @@ impl Kezelo {
         }
     }
     /// Felveszi a mappákat, és sorba teszi a bélyegkép- és arckereső munkát.
-    fn felvesz(&mut self, mappak: Vec<UtemezettMappa>) {
+    fn felvesz(&mut self, app: &AppWindow, mappak: Vec<UtemezettMappa>) {
+        if self.oldalsav_kezelo.borrow().albumok.aktiv_e() {
+            self.felvesz_album_mellett(app, mappak);
+            return;
+        }
         let felvetel = self
             .indulo
             .regisztral_mappakat(&mut self.allapot.borrow_mut(), mappak);
@@ -394,12 +398,12 @@ impl Kezelo {
         }
     }
 
-    fn utem(&mut self, app: &AppWindow) {
+    pub(crate) fn utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
         self.feluleti_esemenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
         if !ut_mappak.is_empty() {
-            self.felvesz(ut_mappak);
+            self.felvesz(app, ut_mappak);
         }
         self.figyelot_indit();
         self.racs_utem(app);
@@ -454,17 +458,15 @@ impl Kezelo {
     ) -> bool {
         match eredmeny {
             Eredmeny::Belyegkep { id, foto, kep } => {
-                let van_kep = kep.is_some();
-                let borito = {
-                    let mut allapot = self.allapot.borrow_mut();
-                    erintett.extend(allapot.kep_erkezett(id, &foto, kep));
-                    van_kep
-                        .then(|| allapot.borito_frissites(id, &foto))
-                        .flatten()
-                };
-                return borito.is_some_and(|(ut, kep)| {
-                    self.oldalsav_kezelo.borrow_mut().borito_erkezett(ut, kep)
-                });
+                let (sor, borito) = oldalsav_felulet::belyegkep_erkezett(
+                    &self.allapot,
+                    &self.oldalsav_kezelo,
+                    id,
+                    &foto,
+                    kep,
+                );
+                erintett.extend(sor);
+                return borito;
             }
             Eredmeny::InduloBeallitas(indulo) => {
                 self.oldalsav_kezelo
@@ -477,6 +479,7 @@ impl Kezelo {
                     .borrow_mut()
                     .alkalmaz_nezet_adat(app, rendezesi_sorok);
             }
+            Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
             Eredmeny::Nagy { id, foto, kep } => {
                 let allapot = self.allapot.borrow();
                 if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
@@ -497,66 +500,7 @@ impl Kezelo {
                 uj_mappak.extend(teendok.mappak);
             }
             Eredmeny::Valtozasok { valtozasok, mappak } => {
-                self.mappa_sor.clear();
-                if !mappak.is_empty() {
-                    self.indulo.sikeres_mappabetoltes();
-                }
-                let alkalmazas = {
-                    let mut allapot = self.allapot.borrow_mut();
-                    valtozas_alkalmaz::alkalmaz(
-                        &mut allapot,
-                        &mut self.kijeloles,
-                        &valtozasok,
-                        &mappak,
-                    )
-                };
-                let kijeloles_sorai = self
-                    .allapot
-                    .borrow_mut()
-                    .kijeloles_frissit(self.kijeloles.kijelolt());
-                self.kijeloles_kozzetetele(app);
-                self.oldalsav_kezelo
-                    .borrow_mut()
-                    .alkalmaz_mappak(app, &mappak);
-                if alkalmazas.racs_frissult {
-                    self.modell.ujraepit();
-                    crate::helyimenu_felulet::zarj(app); // a megjelölt sorszám elavulhatott
-                } else {
-                    for sor in kijeloles_sorai {
-                        self.modell.sor_valtozott(sor);
-                    }
-                }
-                match valtozas_alkalmaz::feluleti_nezo_dontes(
-                    &alkalmazas.nezo,
-                    app.get_nezo_nyitva(),
-                ) {
-                    valtozas_alkalmaz::NezoTeendo::NemTeendo => {}
-                    valtozas_alkalmaz::NezoTeendo::Ujratoltes => {
-                        if let valtozas_alkalmaz::NezoEredmeny::Ujratoltendo { id, foto } =
-                            &alkalmazas.nezo
-                        {
-                            app.set_nezo_cim(foto.ut.display().to_string().into());
-                            app.set_nezo_kep(Image::default());
-                            munkasok::nagy_kep(*id, foto.clone(), self.eredmeny_ki.clone());
-                        }
-                    }
-                    valtozas_alkalmaz::NezoTeendo::Kiurites => {
-                        app.set_nezo_cim(String::new().into());
-                        app.set_nezo_kep(Image::default());
-                    }
-                }
-                for munka in &alkalmazas.munkak {
-                    let foto = &munka.foto;
-                    if !munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok) {
-                        self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-                        let _ = self.arc_ki.send(foto.clone());
-                    }
-                }
-                self.munkak.hatter(alkalmazas.munkak);
-                if alkalmazas.racs_frissult {
-                    self.kuldd_borito_munkakat();
-                }
-                self.kereses.borrow_mut().mappak_valtoztak(mappak);
+                self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
             Eredmeny::Kereses { sorszam, talalat } => {
                 self.keresesi_valasz(app, sorszam, talalat);
@@ -572,11 +516,13 @@ impl Kezelo {
         let Some(mappak) = self.figyelot_indito_mappak.take() else {
             return;
         };
+        let albumok = self.oldalsav_kezelo.borrow_mut().albumok.forras_atadasa();
         self.figyelo_olvasas = munkasok::indit_mappafigyelo(
             self.gyoker.clone(),
             std::mem::take(&mut self.figyelo_ismert_almappak),
             mappak,
             self.eredmeny_ki.clone(),
+            albumok,
         );
     }
 
@@ -736,8 +682,7 @@ fn visszahivasok(
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
     oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
-
-    racs_felulet::bekot_visszahivasok(app, felulet_ki);
+    racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
 
     let (gyenge, a, ok) = (
         app.as_weak(),
@@ -747,12 +692,6 @@ fn visszahivasok(
     app.on_nezet_menu_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };
         oldalsav_felulet::nezet_menu_valasztas(&app, &a, &ok, azonosito.as_str());
-    });
-
-    let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));
-    app.on_konyvtar_szele(move |vegere| {
-        let Some(app) = gyenge.upgrade() else { return };
-        racs_felulet::konyvtar_szelere(&app, &a, vegere);
     });
 
     let (gyenge, a, ki) = (app.as_weak(), Rc::clone(allapot), ki.clone());
@@ -784,7 +723,7 @@ mod racs_tesztek;
 
 #[cfg(test)]
 #[path = "mappalista_felulet_tesztek.rs"]
-mod mappalista_felulet_tesztek;
+pub(crate) mod mappalista_felulet_tesztek;
 
 #[cfg(test)]
 #[path = "nezetmenu_felulet_tesztek.rs"]

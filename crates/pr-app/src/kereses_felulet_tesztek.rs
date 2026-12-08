@@ -23,7 +23,8 @@ const ARC: (f32, f32) = (434.0, 40.0);
 const VIDEO: (f32, f32) = (459.0, 40.0);
 
 const FOMENU: (f32, f32) = (12.0, 14.0);
-const NEZETMENU_GOMB: (f32, f32) = (218.0, 40.0);
+// a gomb a Mappák fejlécében van, amelyet az Albumok szakasz tol lejjebb (#362)
+const NEZETMENU_GOMB_X: f32 = 218.0;
 // a rács első képsorának első cellája (az első sor a mappa fejléce); a 300 képpont magas
 // ablakban a lista 236 képpontnál ér véget, alatta a méretcsúszka áll
 const ELSO_BELYEGKEP: (f32, f32) = (310.0, 228.0);
@@ -398,7 +399,8 @@ fn a_keresomezobol_nyitott_menunel_az_esc_a_menut_zarja_es_a_kereses_marad() -> 
     p.var(&["hegy.png"])?;
 
     // a bal oldalsáv nézetmenüje
-    p.kattint(NEZETMENU_GOMB);
+    let nezetmenu_gomb = (NEZETMENU_GOMB_X, p.app.get_mappafejlec_y() + 11.0);
+    p.kattint(nezetmenu_gomb);
     assert!(p.app.get_nezet_menu_nyitva(), "a nézetmenü nem nyílt le");
     p.esc();
     assert!(!p.app.get_nezet_menu_nyitva(), "az Esc a nézetmenüt zárja");

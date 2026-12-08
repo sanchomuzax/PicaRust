@@ -14,10 +14,11 @@ use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel};
 const KEP_MENU: &str = "photoContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
 
-/// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének, illetve az oldalsáv
-/// második sorának közepe.
+/// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének közepe, illetve az oldalsáv
+/// második mappasoráé. Az utóbbi y értéke a Mappák fejléc tetejétől mért, mert fölötte az
+/// Albumok szakasz magassága változó.
 const KEP_MINTAHELY: (f32, f32) = (310.0, 291.0);
-const MAPPA_MINTAHELY: (f32, f32) = (60.0, 84.0);
+const MAPPA_MINTAHELY: (f32, f32) = (60.0, 55.0);
 
 /// Csak egyetlen kijelölt képnél igaz.
 const EGY_KEP: &str = "menu.kijeloltKepekSzama === 1";
@@ -129,7 +130,10 @@ pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
             app.global::<HelyiMenuAllapot>().set_kep(0);
             nyisd(app, KEP_MENU, 1, KEP_MINTAHELY);
         }
-        MAPPA_MENU => nyisd(app, MAPPA_MENU, 1, MAPPA_MINTAHELY),
+        MAPPA_MENU => {
+            let (x, y) = MAPPA_MINTAHELY;
+            nyisd(app, MAPPA_MENU, 1, (x, app.get_mappafejlec_y() + y));
+        }
         _ => return false,
     }
     true

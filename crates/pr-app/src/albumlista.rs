@@ -9,7 +9,9 @@
 //!
 //! A modell nem szűr. A rejtett mappák, a kikapcsolt fájltípusok és a törölt albumok kiszűrése a
 //! hívó dolga: csak a megjelenítendő mappákat, képeket és albumdefiníciókat adja át (a PicasaPy
-//! ezt az `index/` lekérdezéseiben és az `ini/albums.py` `albums_of` függvényében végzi).
+//! ezt az `index/` lekérdezéseiben és az `ini/albums.py` `albums_of` függvényében végzi). A
+//! rejtett kép más: tag, és beleszámít a képszámba (PicasaPy `albums_in_index`), csak a rácsba
+//! nem kerül (PicasaPy `_show`); ezt a [`AlbumLista::lathato_tagok`] adja.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -117,12 +119,29 @@ impl AlbumSor {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AlbumLista {
     albumok: Vec<AlbumSor>,
+    rejtettek: HashSet<PathBuf>,
 }
 
 impl AlbumLista {
     /// Az albumok rendezett, változtathatatlan nézete.
     pub fn albumok(&self) -> &[AlbumSor] {
         &self.albumok
+    }
+
+    /// Ugyanez a lista a rejtett képek útvonalaival.
+    pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
+        Self { rejtettek, ..self }
+    }
+
+    /// Az album rácsban látszó tagjai; ismeretlen tokennél üres.
+    pub fn lathato_tagok(&self, token: &str) -> Vec<PathBuf> {
+        self.albumok
+            .iter()
+            .filter(|sor| sor.token == token)
+            .flat_map(|sor| &sor.tagok)
+            .filter(|ut| !self.rejtettek.contains(*ut))
+            .cloned()
+            .collect()
     }
 }
 
@@ -141,7 +160,10 @@ pub fn osszeallit(mappak: &[AlbumMappaAdat], most_ns: u128) -> AlbumLista {
         .chain(std::iter::once(csillagos_sor(&fotok)))
         .chain(felhasznaloi_sorok(album_definiciok(mappak), &fotok))
         .collect();
-    AlbumLista { albumok }
+    AlbumLista {
+        albumok,
+        rejtettek: HashSet::new(),
+    }
 }
 
 fn egyedi_fotok(mappak: &[AlbumMappaAdat]) -> Vec<&AlbumFotoAdat> {
