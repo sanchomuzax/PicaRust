@@ -142,9 +142,20 @@ impl Mintakeptar {
     }
 
     /// A mért tábla azonosítójának és útvonalának alakja.
+    /// A mintaképtár gyökere nélküli, perjeles út (Windowson is, ahol az elválasztó a fordított perjel).
     pub(crate) fn viszonylagos(&self, szoveg: &str) -> String {
-        let gyoker = format!("{}/", self.gyoker.to_string_lossy());
-        szoveg.replace(&gyoker, "")
+        let gyoker = format!(
+            "{}{}",
+            self.gyoker.to_string_lossy(),
+            std::path::MAIN_SEPARATOR
+        );
+        match szoveg.find(&gyoker) {
+            Some(hely) => {
+                let (eleje, vege) = szoveg.split_at(hely);
+                format!("{eleje}{}", vege[gyoker.len()..].replace('\\', "/"))
+            }
+            None => szoveg.to_string(),
+        }
     }
 
     pub(crate) fn nyitas() -> Result<Option<IdorendDatum>, String> {
