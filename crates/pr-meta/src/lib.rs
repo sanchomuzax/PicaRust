@@ -551,13 +551,15 @@ impl<'a> Tiff<'a> {
     }
 
     fn egesz(&self, bejegyzes: &Bejegyzes) -> Option<i64> {
-        if bejegyzes.darab == 0 || !matches!(bejegyzes.tipus, 3 | 4 | 6 | 8 | 9 | 13) {
+        // a 16-os típus (LONG8) a JPEG/PNG EXIF-ben is egész, a PicasaPy (Pillow) szerint (#401)
+        if bejegyzes.darab == 0 || !matches!(bejegyzes.tipus, 3 | 4 | 6 | 8 | 9 | 13 | 16) {
             return None;
         }
         let meret = match bejegyzes.tipus {
             3 | 8 => 2usize,
             4 | 9 | 13 => 4usize,
             6 => 1usize,
+            16 => 8usize,
             _ => return None,
         };
         let teljes_meret = meret.checked_mul(usize::try_from(bejegyzes.darab).ok()?)?;
@@ -584,6 +586,14 @@ impl<'a> Tiff<'a> {
                 }))
             }
             6 => Some(i64::from(adat[0] as i8)),
+            16 => {
+                let ertek: [u8; 8] = adat.try_into().ok()?;
+                i64::try_from(match self.sorrend {
+                    Bajsorrend::Kis => u64::from_le_bytes(ertek),
+                    Bajsorrend::Nagy => u64::from_be_bytes(ertek),
+                })
+                .ok()
+            }
             8 => {
                 let ertek: [u8; 2] = adat.try_into().ok()?;
                 Some(i64::from(match self.sorrend {

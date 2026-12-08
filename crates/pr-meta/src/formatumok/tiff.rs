@@ -94,7 +94,7 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
         None => 1,
     };
     let mut extra = [0i64; 3];
-    let extra_hossz = match ifd0.extra_mintak {
+    let mut extra_hossz = match ifd0.extra_mintak {
         Some(mezo) => egeszek(&tiff, mezo, &mut extra)?,
         None => 0,
     };
@@ -104,17 +104,29 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
     } else {
         1
     };
-    let mintak_szama = match ifd0.mintak_szama {
+    let mut mintak_szama = match ifd0.mintak_szama {
         Some(mezo) => usize::try_from(elso_egesz(&tiff, mezo)?).ok()?,
         None => alap_mintak,
     };
     if mintak_szama == 0 || mintak_szama > 6 {
         return None;
     }
+    let planar2_levagas = ifd0
+        .planar_konfiguracio
+        .and_then(|mezo| elso_szam_egesz(&tiff, mezo))
+        == Some(2)
+        && extra_hossz > 0
+        && extra[..extra_hossz].iter().all(|minta| *minta == 0);
+    let bps_levagas = if planar2_levagas { extra_hossz } else { 0 };
+    if planar2_levagas {
+        mintak_szama = mintak_szama.checked_sub(extra_hossz)?;
+        extra_hossz = 0;
+    }
 
     let mut bps = [1i64; 6];
     let bps_hossz = match ifd0.bps {
-        Some(mezo) => bps_kibont(&tiff, mezo, mintak_szama, &mut bps)?,
+        Some(mezo) => bps_kibont(&tiff, mezo, mintak_szama, bps_levagas, &mut bps)?,
+        None if planar2_levagas => 0,
         None => {
             bps[..mintak_szama].fill(1);
             mintak_szama
@@ -139,14 +151,13 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
     // Az OPEN_INFO a 230-239. sorban 16 bites RGB-nél hosszabb rawmode-ot ad;
     // a 1640-1642. sor ezt indexeli a stripeknél.
     if tomorites == 1
+        && planar2_levagas
         && planar2_extra_sik_kifutas(
             &tiff,
             &ifd0,
             (nyers_szelesseg, nyers_magassag),
             fotometria,
             &bps[..bps_hossz],
-            mintak_szama,
-            &extra[..extra_hossz],
         )
     {
         return None;
@@ -591,9 +602,10 @@ fn bps_kibont(
     tiff: &Tiff<'_>,
     mezo: TiffMezo<'_>,
     mintak_szama: usize,
+    levagott: usize,
     kimenet: &mut [i64; 6],
 ) -> Option<usize> {
-    let tenyleges = mezo.darab;
+    let tenyleges = mezo.darab.saturating_sub(levagott);
     if tenyleges == 0 {
         return None;
     }
@@ -615,27 +627,9 @@ fn planar2_extra_sik_kifutas(
     meret: (u32, u32),
     fotometria: i64,
     bps: &[i64],
-    mintak_szama: usize,
-    extra: &[i64],
 ) -> bool {
     let (szelesseg, magassag) = meret;
-    let planar = ifd0
-        .planar_konfiguracio
-        .and_then(|mezo| elso_egesz(tiff, mezo));
-    if planar != Some(2) || extra.is_empty() || extra.iter().copied().max() != Some(0) {
-        return false;
-    }
-
-    let Some(sikok_szama) = mintak_szama.checked_sub(extra.len()) else {
-        return false;
-    };
-    if sikok_szama == 0 {
-        return false;
-    }
-    let Some(bps_hossz) = bps.len().checked_sub(extra.len()) else {
-        return false;
-    };
-    let Some(rawmode_hossz) = planar2_rawmode_hossz(fotometria, &bps[..bps_hossz]) else {
+    let Some(rawmode_hossz) = planar2_rawmode_hossz(fotometria, bps) else {
         return false;
     };
 
@@ -694,8 +688,15 @@ fn planar2_extra_sik_kifutas(
 
 fn planar2_rawmode_hossz(fotometria: i64, bps: &[i64]) -> Option<usize> {
     match (fotometria, bps) {
+        (0, [1]) => Some(3),
+        (0, [2] | [4]) => Some(4),
+        (0, [8]) => Some(3),
+        (1, [1]) => Some(1),
+        (1, [2] | [4]) => Some(3),
+        (1, [8]) => Some(1),
         (2, [8, 8, 8]) => Some(3),
         (2, [16, 16, 16]) => Some(7),
+        (3, [1] | [2] | [4]) => Some(3),
         (3, [8]) => Some(1),
         (5, [8, 8, 8, 8]) => Some(4),
         _ => None,

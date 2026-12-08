@@ -5,6 +5,7 @@ from __future__ import annotations
 import struct
 
 from formatumok_meres_kozos import build_exif_tiff, pack_u16, pillow_bytes
+from formatumok_meres_tiff_planar import tiff_hatar_esetek
 from PIL import Image
 
 
@@ -692,34 +693,5 @@ def tiff_cases() -> list[tuple[str, str, bytes]]:
         ),
     ])
 
-    for name, photo, spp, bps, extra in [
-        ("tiff_planar2_rgba_extra_2", 2, 4, (8, 8, 8, 8), (2,)),
-        ("tiff_planar2_rgb_extra_0", 2, 4, (8, 8, 8, 8), (0,)),
-        ("tiff_planar2_rgb_extra_0_0", 2, 5, (8, 8, 8, 8, 8), (0, 0)),
-        ("tiff_planar2_rgb16_extra_0", 2, 4, (16, 16, 16, 16), (0,)),
-        ("tiff_planar2_rgba_extra_1", 2, 4, (8, 8, 8, 8), (1,)),
-        ("tiff_planar2_rgb_extra_2_0", 2, 5, (8, 8, 8, 8, 8), (2, 0)),
-        ("tiff_planar2_gray_extra_0_rejected", 1, 2, (8, 8), (0,)),
-    ]:
-        cases.append(
-            (
-                name,
-                ".tif",
-                build_exif_tiff(
-                    "<",
-                    extra_ifd0=(
-                        (0x0100, 4, 1, 5),
-                        (0x0101, 4, 1, 3),
-                        (0x0102, 3, len(bps), struct.pack("<" + "H" * len(bps), *bps)),
-                        (0x0103, 3, 1, pack_u16(1, "<") + b"\0\0"),
-                        (0x0106, 3, 1, pack_u16(photo, "<") + b"\0\0"),
-                        (0x0111, 4, spp, struct.pack("<" + "I" * spp, *([8] * spp))),
-                        (0x0115, 3, 1, pack_u16(spp, "<") + b"\0\0"),
-                        (0x0117, 4, spp, struct.pack("<" + "I" * spp, *([15] * spp))),
-                        (0x011C, 3, 1, pack_u16(2, "<") + b"\0\0"),
-                        (0x0152, 3, len(extra), struct.pack("<" + "H" * len(extra), *extra)),
-                    ),
-                ),
-            )
-        )
+    cases.extend(tiff_hatar_esetek())
     return cases

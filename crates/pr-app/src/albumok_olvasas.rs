@@ -30,6 +30,7 @@ type Ujjlenyomat = BTreeMap<PathBuf, (i128, u64)>;
 pub(crate) struct AlbumForras {
     index_ut: PathBuf,
     inik: Ujjlenyomat,
+    csillagos: HashSet<PathBuf>,
     fuggoben: bool,
     sikertelen: u8,
 }
@@ -39,6 +40,7 @@ impl AlbumForras {
         Self {
             index_ut: gyorstar.join(INDEX_FAJL),
             inik: Ujjlenyomat::new(),
+            csillagos: HashSet::new(),
             fuggoben: false,
             sikertelen: 0,
         }
@@ -51,14 +53,17 @@ impl AlbumForras {
     ) -> (Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>) {
         // az ujjlenyomat az olvasás előtt készül, így a közben történt írás nem vész el
         self.inik = ini_ujjlenyomat(mappak, &self.inik);
-        self.indexbol(mappak).unwrap_or_else(|hiba| {
+        let (sorok, lista, csillagos) = self.indexbol(mappak).unwrap_or_else(|hiba| {
             naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
+            let (lista, csillagos) = index_nelkul(mappak);
             (
                 oldalsav::rendezesi_sorok_mappakbol(mappak),
-                albumlista_beolvas(mappak, None, None, most_ns()),
-                HashSet::new(),
+                lista,
+                csillagos,
             )
-        })
+        });
+        self.csillagos = csillagos.clone();
+        (sorok, lista, csillagos)
     }
 
     /// Új albumlista, ha a képek vagy az ini-fájlok változtak az előző olvasás óta.
@@ -73,20 +78,25 @@ impl AlbumForras {
         if !self.fuggoben {
             return None;
         }
-        let lista = match self.indexbol(mappak) {
-            Ok((_, lista, _)) => lista,
+        let (lista, csillagos) = match self.indexbol(mappak) {
+            Ok((_, lista, csillagos)) => (lista, csillagos),
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
                 self.sikertelen += 1;
                 if self.sikertelen < INDEX_PROBAK {
                     return None;
                 }
-                albumlista_beolvas(mappak, None, None, most_ns())
+                index_nelkul(mappak)
             }
         };
         self.fuggoben = false;
         self.sikertelen = 0;
+        self.csillagos = csillagos;
         Some(lista)
+    }
+
+    pub(crate) fn csillagos_kepek(&self) -> HashSet<PathBuf> {
+        self.csillagos.clone()
     }
 
     fn indexbol(
@@ -107,6 +117,20 @@ impl AlbumForras {
             .albumdatumokkal(albumdatumok);
         Ok((sorok, lista, csillagos))
     }
+}
+
+fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {
+    let adatok = album_mappa_adatok_mappakbol(mappak);
+    let csillagos = adatok
+        .iter()
+        .flat_map(|mappa| &mappa.fotok)
+        .filter(|foto| foto.csillagos)
+        .map(|foto| foto.ut.clone())
+        .collect();
+    (
+        albumlista_beolvas(mappak, Some(&adatok), None, most_ns()),
+        csillagos,
+    )
 }
 
 fn most_ns() -> u128 {
