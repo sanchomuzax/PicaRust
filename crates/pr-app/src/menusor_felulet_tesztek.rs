@@ -17,6 +17,8 @@ mod probapad;
 // a helyi menük tesztjei ugyanezen a próbapadon (#357)
 #[path = "helyimenu_felulet_tesztek.rs"]
 mod helyi_menu;
+#[path = "idorend_felulet_tesztek.rs"]
+mod idorend;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
 
 /// A feltételes tételek, amelyek a PicaRustban nem látszanak: nincs tesztüzem és nincs
@@ -331,6 +333,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("select-all".to_string());
     vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
+    vart_elo.insert("menuViewTimeline".to_string());
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
         pipalt,
@@ -350,6 +353,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     vart_elo.remove("select-all");
     vart_elo.remove("menuEditInvertSelection");
+    vart_elo.remove("menuViewTimeline");
     vart_elo.insert("menuViewLibraryView".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
@@ -579,7 +583,8 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
     let tetelek: Vec<&str> = MUKODO_TETELEK
         .iter()
         .copied()
-        .filter(|a| a.starts_with("menuView") && *a != "menuViewLibraryView")
+        .filter(|a| a.starts_with("menuView"))
+        .filter(|a| !["menuViewLibraryView", "menuViewTimeline"].contains(a))
         .collect();
     assert_eq!(tetelek.len(), 13);
     for azonosito in tetelek {

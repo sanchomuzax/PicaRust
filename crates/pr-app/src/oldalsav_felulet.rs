@@ -189,6 +189,18 @@ fn gorgetes_mappara(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
     }
 }
 
+/// Az Időrend a mappalista adataiból él, és kilépéskor a kiválasztott mappára visz (#375).
+impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
+    fn mappa_sorok(&self) -> &[MappaRendezesiSor] {
+        self.modell.lapos_sorok()
+    }
+
+    fn mappat_mutat(&mut self, app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
+        self.kijelol(app, ut);
+        gorgetes_mappara(app, allapot, ut);
+    }
+}
+
 /// Beköti a mappalista, faágak és gyűjtemény-fejléc visszahívásait, valamint az ablak
 /// bezárását, amely megvárja a nézetbeállítások mentését.
 pub(super) fn bekot_visszahivasok(

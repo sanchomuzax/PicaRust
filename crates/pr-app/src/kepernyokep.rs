@@ -16,7 +16,7 @@ use crate::beallitas::{Beallitas, KepernyokepBeallitas};
 use crate::feladat::Sorban;
 use crate::felulet::Kezelo;
 use crate::munkasok::{self, Eredmeny, Munka};
-use crate::{naplo, AppWindow};
+use crate::{naplo, AppWindow, IdorendAllapot};
 
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
@@ -210,7 +210,20 @@ pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), St
     if let Some(allapot) = &cel.allapot {
         app.set_allapot(allapot.as_str().into());
     }
-    if let Some(menu) = menu {
+    if menu == Some(crate::idorend_felulet::MENUPONT) {
+        // az Időrend a borítóit a sürgős sorból kéri; megérkezésük után újrarajzol
+        app.global::<IdorendAllapot>().invoke_kapcsol();
+        surgos_belyegkepeket_tolt(
+            &ablak,
+            &app,
+            &mut kezelo,
+            &munkak,
+            &cel.gyorstar,
+            cel.szelesseg,
+            cel.magassag,
+        );
+        app.global::<IdorendAllapot>().invoke_frissites();
+    } else if let Some(menu) = menu {
         if !crate::helyimenu_felulet::mintanyitas(&app, menu) {
             crate::menusor_felulet::nyisd(&app, menu)?;
         }
