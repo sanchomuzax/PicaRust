@@ -135,6 +135,23 @@ impl OldalsavKezelo {
         self.szinkronizal(app);
     }
 
+    pub(super) fn alkalmaz_mappakezelo_valtozas(
+        &mut self,
+        app: &AppWindow,
+        valtozas: crate::mappakezelo_felulet::Valtozas,
+    ) -> Option<Vec<Mappa>> {
+        match valtozas {
+            crate::mappakezelo_felulet::Valtozas::Beallitasok(figyelt, kizart) => {
+                self.alkalmaz_mappakezelo(app, figyelt, kizart);
+                None
+            }
+            crate::mappakezelo_felulet::Valtozas::BeolvasottMappak(mappak) => {
+                self.hozzaad_mappak(app, &mappak);
+                Some(mappak)
+            }
+        }
+    }
+
     fn frissit_adatok(&mut self) {
         let lathato = self
             .nezet_sorok

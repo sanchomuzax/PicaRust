@@ -9,16 +9,16 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::beallitas_tar::BeallitasIro;
 use crate::feladat::Sorban;
-use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
 use crate::valtozas_alkalmaz;
+use crate::{kijeloles::Kijeloles, mappakezelo_felulet::Valtozas};
 use crate::{naplo, AppWindow, MappaElem};
 
 #[path = "racs_felulet.rs"]
@@ -392,17 +392,13 @@ impl Kezelo {
         }
     }
 
-    pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: crate::mappakezelo_felulet::Valtozas) {
-        match valtozas {
-            crate::mappakezelo_felulet::Valtozas::Beallitasok(figyelt, kizart) => {
-                self.oldalsav_kezelo
-                    .borrow_mut()
-                    .alkalmaz_mappakezelo(app, figyelt, kizart);
-            }
-            crate::mappakezelo_felulet::Valtozas::BeolvasottMappak(mappak) => {
-                self.oldalsav_kezelo.borrow_mut().hozzaad_mappak(app, &mappak);
-                self.felvesz(mappak.into_iter().map(UtemezettMappa::uj).collect());
-            }
+    pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: Valtozas) {
+        let mappak = self
+            .oldalsav_kezelo
+            .borrow_mut()
+            .alkalmaz_mappakezelo_valtozas(app, valtozas);
+        if let Some(mappak) = mappak {
+            self.felvesz(mappak.into_iter().map(UtemezettMappa::uj).collect());
         }
     }
 
@@ -699,23 +695,17 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
-    let mappakezelo = crate::mappakezelo_felulet::Kezelo::bekot(
+    let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(
         &app,
         beallitas.gyoker.clone(),
         beallitas.gyorstar.clone(),
-    );
-
-    let idozito = Timer::default();
-    let gyenge = app.as_weak();
-    let mappakezelo = Rc::clone(&mappakezelo);
-    idozito.start(TimerMode::Repeated, Duration::from_millis(15), move || {
-        if let Some(app) = gyenge.upgrade() {
-            for valtozas in mappakezelo.borrow_mut().utem(&app) {
-                kezelo.mappakezelo_valtozas(&app, valtozas);
+        move |app, valtozasok| {
+            for valtozas in valtozasok {
+                kezelo.mappakezelo_valtozas(app, valtozas);
             }
-            kezelo.utem(&app);
-        }
-    });
+            kezelo.utem(app);
+        },
+    );
     naplo("ablak indul");
     app.run()?;
     naplo("ablak bezarva");

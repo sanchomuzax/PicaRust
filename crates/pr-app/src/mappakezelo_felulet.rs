@@ -7,12 +7,17 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
+use std::time::Duration;
 
-use pr_scan::mappakezelo::{save_folder_manager, set_scan_state, MappakezeloMentesiTerv, ScanAllapot};
+use pr_scan::mappakezelo::{
+    save_folder_manager, set_scan_state, MappakezeloMentesiTerv, ScanAllapot,
+};
 use pr_scan::scanlist::{read_scan_list, write_scan_list, ScanList};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use crate::mappakezelo_megerosites::{Kulcs, Mentes, Munkamenet, Tarolt, Valasz, allapot_azonositobol};
+use crate::mappakezelo_megerosites::{
+    allapot_azonositobol, Kulcs, Mentes, Munkamenet, Tarolt, Valasz,
+};
 use crate::munkasok::Mappa;
 use crate::{naplo, AppWindow, MappakezeloSor};
 
@@ -82,6 +87,23 @@ pub(crate) struct Kezelo {
 }
 
 impl Kezelo {
+    pub(crate) fn idozito(
+        app: &AppWindow,
+        gyoker: PathBuf,
+        gyorstar: PathBuf,
+        mut frissit: impl FnMut(&AppWindow, Vec<Valtozas>) + 'static,
+    ) -> Timer {
+        let kezelo = Self::bekot(app, gyoker, gyorstar);
+        let gyenge = app.as_weak();
+        let idozito = Timer::default();
+        idozito.start(TimerMode::Repeated, Duration::from_millis(15), move || {
+            if let Some(app) = gyenge.upgrade() {
+                frissit(&app, kezelo.borrow_mut().utem(&app));
+            }
+        });
+        idozito
+    }
+
     pub(crate) fn bekot(app: &AppWindow, gyoker: PathBuf, gyorstar: PathBuf) -> Rc<RefCell<Self>> {
         let (kuldo, fogado) = mpsc::channel();
         let kezelo = Rc::new(RefCell::new(Self {
@@ -323,13 +345,8 @@ impl Kezelo {
         self.betoltes_hiba = "A beállítások mentése folyamatban van".to_owned();
         self.frissit_felulet(app);
         thread::spawn(move || {
-            let eredmeny = mentes_vegrehajtasa(
-                &gyorstar,
-                terv,
-                scanlista,
-                regi_sirkovek,
-                elnemitott,
-            );
+            let eredmeny =
+                mentes_vegrehajtasa(&gyorstar, terv, scanlista, regi_sirkovek, elnemitott);
             match eredmeny {
                 Ok(adat) => {
                     let _ = kuldo.send(Uzenet::Mentes(Ok(adat)));
@@ -414,11 +431,7 @@ impl Kezelo {
                         .unwrap_or_else(|| normalizalt(&self.gyoker));
                     self.munkamenet = Some(match self.munkamenet.as_ref() {
                         Some(regi) => regi.ujranyit(&self.figyelt, &self.arckizart),
-                        None => Munkamenet::nyit(
-                            &self.figyelt,
-                            &self.arckizart,
-                            &self.elnemitott,
-                        ),
+                        None => Munkamenet::nyit(&self.figyelt, &self.arckizart, &self.elnemitott),
                     });
                     self.betoltes = false;
                     self.betoltes_hiba.clear();
@@ -494,19 +507,16 @@ impl Kezelo {
             .iter()
             .map(|ut| ut.as_str().into())
             .collect();
-        let kijelolt_allapot = self.munkamenet.as_ref().map_or(
-            ScanAllapot::Egyszer,
-            |m| {
-                let tarolt = tarolt_allapot(&self.scanlista, &self.kijelolt);
-                m.allapot(
-                    &self.kijelolt,
-                    tarolt.as_ref().map(|(gyoker, allapot)| Tarolt {
-                        gyoker,
-                        allapot: *allapot,
-                    }),
-                )
-            },
-        );
+        let kijelolt_allapot = self.munkamenet.as_ref().map_or(ScanAllapot::Egyszer, |m| {
+            let tarolt = tarolt_allapot(&self.scanlista, &self.kijelolt);
+            m.allapot(
+                &self.kijelolt,
+                tarolt.as_ref().map(|(gyoker, allapot)| Tarolt {
+                    gyoker,
+                    allapot: *allapot,
+                }),
+            )
+        });
         let arckapcsolva = self
             .munkamenet
             .as_ref()
@@ -531,14 +541,19 @@ impl Kezelo {
         app.set_mappakezelo_modal_van_megse(modal_van_megse);
         app.set_mappakezelo_modal_jelolo_lathato(modal_tipus == 1);
         app.set_mappakezelo_modal_jelolo(self.jelolo);
-        app.set_mappakezelo_sugo_szoveg(
-            crate::mappakezelo_megerosites::SUGO_SZOVEG.magyar.into(),
-        );
+        app.set_mappakezelo_sugo_szoveg(crate::mappakezelo_megerosites::SUGO_SZOVEG.magyar.into());
     }
 
     fn modal_adatok(&self) -> (i32, String, String, bool, String, String) {
         let Some(munkamenet) = self.munkamenet.as_ref() else {
-            return (0, String::new(), String::new(), false, "Igen".into(), "Nem".into());
+            return (
+                0,
+                String::new(),
+                String::new(),
+                false,
+                "Igen".into(),
+                "Nem".into(),
+            );
         };
         if munkamenet.sugo_nyitva() {
             return (
@@ -570,7 +585,14 @@ impl Kezelo {
                 "Nem".into(),
             );
         }
-        (0, String::new(), String::new(), false, "Igen".into(), "Nem".into())
+        (
+            0,
+            String::new(),
+            String::new(),
+            false,
+            "Igen".into(),
+            "Nem".into(),
+        )
     }
 }
 
@@ -697,8 +719,18 @@ fn tarolt_allapot(scanlista: &ScanList, ut: &str) -> Option<(String, ScanAllapot
         .included
         .iter()
         .map(|gyoker| (gyoker, ScanAllapot::Mindig))
-        .chain(scanlista.scanned.iter().map(|gyoker| (gyoker, ScanAllapot::Egyszer)))
-        .chain(scanlista.excluded.iter().map(|gyoker| (gyoker, ScanAllapot::Kizar)));
+        .chain(
+            scanlista
+                .scanned
+                .iter()
+                .map(|gyoker| (gyoker, ScanAllapot::Egyszer)),
+        )
+        .chain(
+            scanlista
+                .excluded
+                .iter()
+                .map(|gyoker| (gyoker, ScanAllapot::Kizar)),
+        );
     bejegyzesek
         .filter(|(gyoker, _)| Path::new(ut).starts_with(gyoker))
         .max_by_key(|(gyoker, _)| Path::new(gyoker).components().count())

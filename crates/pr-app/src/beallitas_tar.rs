@@ -284,9 +284,7 @@ pub fn figyelt_gyokerek_beolvas(gyorstar: &Path, gyoker: &Path) -> Vec<String> {
     let watched_fajl = gyorstar.join("watchedfolders.txt");
     if let Ok(bajtok) = std::fs::read(watched_fajl) {
         if let Ok(lista) = pr_scan::watched::read_watched_folders(&bajtok) {
-            if !lista.is_empty() {
-                return lista;
-            }
+            return lista;
         }
     }
     let gyoker_str = gyoker.to_string_lossy().into_owned();

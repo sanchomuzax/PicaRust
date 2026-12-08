@@ -266,9 +266,9 @@ fn halmaz(elemek: &[&str]) -> BTreeSet<String> {
     elemek.iter().map(|e| e.to_string()).collect()
 }
 
-/// A Nézet ▸ Mappanézet alapállapotban engedélyezett tételei: kép nélkül az Asztal és a Képek
-/// gyorsmappa tiltott.
-const MAPPANEZET_ELO: [&str; 11] = [
+/// A menüsor alapállapotban engedélyezett tételei: kép nélkül az Asztal és a Képek gyorsmappa
+/// tiltott, a Mappakezelő pedig a Nézőből is elérhető.
+const MAPPANEZET_ELO: [&str; 12] = [
     "menuViewFlatFolderView",
     "menuViewTreeView",
     "menuViewSortByDate",
@@ -280,6 +280,7 @@ const MAPPANEZET_ELO: [&str; 11] = [
     "menuViewShortcutMyComputer",
     "menuViewAlbumThumbnails",
     "menuViewSimplifiedTreeView",
+    "menuToolsFolderManager",
 ];
 
 #[test]

@@ -115,11 +115,7 @@ pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), St
     keszit_belso(cel, menu, false)
 }
 
-fn keszit_belso(
-    cel: &KepernyokepCel,
-    menu: Option<&str>,
-    mappakezelo: bool,
-) -> Result<(), String> {
+fn keszit_belso(cel: &KepernyokepCel, menu: Option<&str>, mappakezelo: bool) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
             "érvénytelen képernyőkép-méret: {}x{}",

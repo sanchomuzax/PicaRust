@@ -277,12 +277,9 @@ mod tesztek {
             "Keszen all",
             "--nezo",
             "2",
-<<<<<<< HEAD
             "--mappakezelo",
-=======
             "--kereses",
             "tenger",
->>>>>>> origin/main
             "--kijelolt",
             "4",
             "--cella-meret",

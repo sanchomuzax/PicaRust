@@ -32,8 +32,8 @@ pub mod menusor;
 // A főablak gyorsbillentyűinek felület nélküli modellje.
 pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
-mod menusor_felulet;
 mod mappakezelo_felulet;
+mod menusor_felulet;
 // A helyi menük felület nélküli adatmodellje; a Slint-bekötés külön feladat.
 pub mod helyimenu;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.

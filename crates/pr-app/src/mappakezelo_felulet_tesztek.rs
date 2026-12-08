@@ -68,9 +68,8 @@ impl Proba {
         let gyoker = fs::canonicalize(konyvtar).map_err(|hiba| hiba.to_string())?;
         let kizarando = fs::canonicalize(kizarando).map_err(|hiba| hiba.to_string())?;
         let megse_mappa = fs::canonicalize(megse_mappa).map_err(|hiba| hiba.to_string())?;
-        let figyelt = pr_scan::watched::write_watched_folders(&[
-            gyoker.to_string_lossy().into_owned(),
-        ]);
+        let figyelt =
+            pr_scan::watched::write_watched_folders(&[gyoker.to_string_lossy().into_owned()]);
         fs::write(adatmappa.join("watchedfolders.txt"), figyelt)
             .map_err(|hiba| hiba.to_string())?;
 
@@ -321,15 +320,19 @@ impl Proba {
             .row_data(fa_sor_index)
             .ok_or("a mappafa második sora hiányzik")?;
         let panel_szel = (SZELESSEG as f32 - 24.0).min(550.0);
-        let panel_mag = (self.magassag as f32 - 24.0).min(450.0);
-        let panel_x = (SZELESSEG as f32 - panel_szel) / 2.0;
-        let panel_y = (self.magassag as f32 - panel_mag) / 2.0;
-        let fa_x = panel_x + 8.0 + 120.0;
-        let fa_y = panel_y + 40.0 + 20.0 + 4.0 + 1.0 + fa_sor_index as f32 * 23.0 + 11.5;
-        self.kattint(fa_x, fa_y);
-        if self.app.get_mappakezelo_kijelolt_utvonal() != fa_sor.ut {
-            return Err("a mappafa második sora nem választható ki egérrel".to_owned());
+        let vart_fa_szel = (panel_szel - 26.0) / 2.0;
+        if (self.app.get_mappakezelo_fa_szel() - vart_fa_szel).abs() > 3.0 {
+            return Err(
+                "a mappafa szélessége nem a párbeszédoszlop geometriáját követi".to_owned(),
+            );
         }
+        let fa_x = self.app.get_mappakezelo_fa_x();
+        let fa_y = self.app.get_mappakezelo_fa_y() + fa_sor_index as f32 * 23.0;
+        self.kattint(fa_x, fa_y);
+        let vart_ut = fa_sor.ut.clone();
+        self.varj("a mappafa egérrel választott sorára", |proba| {
+            proba.app.get_mappakezelo_kijelolt_utvonal() == vart_ut
+        })?;
         if !self.oldalsavban_latszik(&self.kizarando) {
             return Err("a kizárandó mappa nem jelent meg a bal oldalsávban".to_owned());
         }
@@ -340,7 +343,9 @@ impl Proba {
         for allapot in ["always", "once", "none"] {
             self.kattint_allapot(allapot);
             if self.app.get_mappakezelo_kijelolt_allapot().as_str() != allapot {
-                return Err(format!("az egérkattintás után nem ez az állapot lett kijelölve: {allapot}"));
+                return Err(format!(
+                    "az egérkattintás után nem ez az állapot lett kijelölve: {allapot}"
+                ));
             }
         }
         if self.app.get_mappakezelo_modal_tipus() != 0 {
@@ -359,7 +364,10 @@ impl Proba {
             .map_err(|hiba| format!("a scanlist mentése hiányzik: {hiba}"))?;
         let scanlista = pr_scan::scanlist::read_scan_list(&scanlista)
             .map_err(|hiba| format!("a scanlist nem olvasható: {hiba}"))?;
-        if !scanlista.excluded.contains(&self.kizarando.to_string_lossy().into_owned()) {
+        if !scanlista
+            .excluded
+            .contains(&self.kizarando.to_string_lossy().into_owned())
+        {
             return Err("a kizárt mappa nem került a mentett scanlistbe".to_owned());
         }
         let figyelt = fs::read(self.adatmappa.join("watchedfolders.txt"))
@@ -443,7 +451,11 @@ fn fajlok(gyoker: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 fn beallitasok(gyoker: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, String> {
-    fn bejar(gyoker: &Path, alap: &Path, adatok: &mut BTreeMap<PathBuf, Vec<u8>>) -> Result<(), String> {
+    fn bejar(
+        gyoker: &Path,
+        alap: &Path,
+        adatok: &mut BTreeMap<PathBuf, Vec<u8>>,
+    ) -> Result<(), String> {
         for elem in fs::read_dir(gyoker).map_err(|hiba| hiba.to_string())? {
             let ut = elem.map_err(|hiba| hiba.to_string())?.path();
             if ut.is_dir() {
@@ -462,7 +474,6 @@ fn beallitasok(gyoker: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, String> {
     bejar(gyoker, gyoker, &mut adatok)?;
     Ok(adatok)
 }
-
 #[test]
 fn a_mappakezelo_egeres_es_billentyuesemenyre_ment_es_elvet() -> Result<(), String> {
     for magassag in [675, 680, 685] {
@@ -475,4 +486,3 @@ fn a_mappakezelo_egeres_es_billentyuesemenyre_ment_es_elvet() -> Result<(), Stri
     }
     Ok(())
 }
-

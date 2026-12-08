@@ -6,11 +6,7 @@ import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.sli
 import { MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 
-<<<<<<< HEAD
-export { MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, MappakezeloSor }
-=======
-export { KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot }
->>>>>>> origin/main
+export { KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, MappakezeloSor }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -78,6 +74,9 @@ export component AppWindow inherits Window {
     out property <length> mappakezelo-ok-y: mappakezelo-ablak.ok-y;
     out property <length> mappakezelo-megse-x: mappakezelo-ablak.megse-x;
     out property <length> mappakezelo-megse-y: mappakezelo-ablak.megse-y;
+    out property <length> mappakezelo-fa-x: mappakezelo-ablak.fa-sor-x;
+    out property <length> mappakezelo-fa-y: mappakezelo-ablak.fa-sor-y;
+    out property <length> mappakezelo-fa-szel: mappakezelo-ablak.fa-sor-szel;
 
     callback mappa-valasztva(int);
     callback fa-ag-kapcsol(int);
@@ -118,19 +117,14 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
-<<<<<<< HEAD
             if (root.mappakezelo-nyitva) {
                 if (event.text == Key.Escape) {
                     root.mappakezelo-esc();
                 }
-            } else if (root.nezet-menu-nyitva) {
-=======
-            // amit a keresőmező nem kér magának, az sem könyvtári parancs
-            if (keresosav.mezo-fokuszban) {
+            } else if (keresosav.mezo-fokuszban) {
+                // amit a keresőmező nem kér magának, az sem könyvtári parancs
                 return reject;
-            }
-            if (root.nezet-menu-nyitva) {
->>>>>>> origin/main
+            } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) {
                     root.zard-menut();
