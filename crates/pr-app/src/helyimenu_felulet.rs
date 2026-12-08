@@ -98,6 +98,32 @@ fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
     }
 }
 
+fn album_nezet_sorrend(tetelek: &[Tetel], album_nezet: bool) -> Vec<Tetel> {
+    let mut sorrend = tetelek.to_vec();
+    if !album_nezet {
+        return sorrend;
+    }
+
+    // Eltérés a kinyert táblától (`helyimenu_tabla.rs`): a Picasa bináris album-menü építője
+    // (`0x00731050`) a `Remove from Album` tételt a `Locate in Picasa` után teszi, a törlés helyén.
+    let Some(eltavolitas) = sorrend
+        .iter()
+        .position(|tetel| tetel.azonosito == "contextMenuRemoveFromAlbum")
+    else {
+        return sorrend;
+    };
+    let tetel = sorrend.remove(eltavolitas);
+    let Some(picasa) = sorrend
+        .iter()
+        .position(|tetel| tetel.azonosito == "contextMenuLocateInPicasa")
+    else {
+        sorrend.insert(eltavolitas, tetel);
+        return sorrend;
+    };
+    sorrend.insert(picasa + 1, tetel);
+    sorrend
+}
+
 /// Minden mappa a Mappák gyűjteményben van, mert más gyűjtemény még nincs.
 fn pipalt(azonosito: &str) -> bool {
     azonosito == "folderContextMenuMoveToCollectionBuiltin_Folders"
@@ -132,7 +158,8 @@ fn panelt_epit(
     k: Korulmeny<'_>,
     panelek: &mut Vec<MenuPanel>,
 ) -> i32 {
-    let sorok = sorok(app, tetelek, k, panelek);
+    let sorrend = album_nezet_sorrend(tetelek, k.album_nezet);
+    let sorok = sorok(app, &sorrend, k, panelek);
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
     });
