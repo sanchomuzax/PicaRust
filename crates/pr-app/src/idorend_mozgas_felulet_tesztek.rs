@@ -18,7 +18,7 @@ fn kert_kozepe(rajz: &[Rgb8Pixel]) -> Result<usize, String> {
         .ok_or_else(|| "a kert kártyája nem látszik".to_string())
 }
 
-/// A fejléc helyén lévő fehér betűképpontok száma.
+/// A fejléc helyén lévő fehér képpontok száma (a betűk).
 fn feher_betuk(rajz: &[Rgb8Pixel]) -> usize {
     (155..235)
         .flat_map(|y| (650..875).map(move |x| y * SZELES + x))
