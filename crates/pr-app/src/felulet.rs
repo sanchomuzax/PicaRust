@@ -35,6 +35,9 @@ use kereses_felulet::KeresesKezelo;
 #[path = "konyvtar_valtozas.rs"]
 mod konyvtar_valtozas;
 
+#[path = "allapotsor.rs"]
+mod allapotsor;
+
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
 const MAX_MAPPANKENTI_UTEM: usize = 32;
@@ -79,19 +82,6 @@ impl InduloAllapot {
 
     fn sikeres_mappabetoltes(&mut self) {
         self.hiba = None;
-    }
-
-    fn darabszamos_allapotszoveg(
-        &self,
-        kepek: usize,
-        mappak: usize,
-        varakozo: usize,
-        arc_kesz: usize,
-        arc_osszes: usize,
-    ) -> String {
-        format!(
-            "{kepek} kép, {mappak} mappa   várakozó bélyegkép: {varakozo}   arckeresés: {arc_kesz}/{arc_osszes}"
-        )
     }
 }
 
@@ -179,7 +169,7 @@ pub(crate) struct Kezelo {
     mappa_sor: VecDeque<UtemezettMappa>,
     arc_ki: Sender<Foto>,
     arc_szamlalo: Arc<ArcSzamlalo>,
-    utolso_allapotsor: Instant,
+    sav: allapotsor::Sav,
     kijeloles: Kijeloles,
     felulet_ki: Sender<FeluletiEsemeny>,
     felulet_be: Receiver<FeluletiEsemeny>,
@@ -262,7 +252,7 @@ impl Kezelo {
             mappa_sor: VecDeque::new(),
             arc_ki,
             arc_szamlalo: Arc::default(),
-            utolso_allapotsor: Instant::now(),
+            sav: Default::default(),
             kijeloles: Kijeloles::uj(),
             felulet_ki,
             felulet_be,
@@ -418,10 +408,7 @@ impl Kezelo {
         }
         self.figyelot_indit();
         self.racs_utem(app);
-        if self.utolso_allapotsor.elapsed() >= Duration::from_millis(500) {
-            self.utolso_allapotsor = Instant::now();
-            self.allapotsor(app);
-        }
+        self.allapotsor_utem(app, Instant::now());
     }
 
     fn eredmenyek(&mut self, app: &AppWindow) {
@@ -488,6 +475,9 @@ impl Kezelo {
                     .borrow_mut()
                     .alkalmaz_nezet_adat(app, rendezesi_sorok);
             }
+            Eredmeny::AllapotAdatok { adatok, kerelmek } => {
+                self.allapot_adatok_erkeztek(app, adatok, kerelmek);
+            }
             Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
             Eredmeny::Nagy { id, foto, kep } => {
@@ -534,31 +524,6 @@ impl Kezelo {
             self.eredmeny_ki.clone(),
             albumok,
         );
-    }
-
-    fn allapotsor(&self, app: &AppWindow) {
-        let kereses_hiba = self.kereses.borrow().hibaszoveg();
-        if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
-            app.set_allapot(szoveg.into());
-            return;
-        }
-        if !self.indulo.kesz {
-            app.set_allapot("Képtár betöltése...".into());
-            return;
-        }
-        let (kepek, mappak) = {
-            let a = self.allapot.borrow();
-            (a.fotok.len(), a.mappak.len())
-        };
-        let szoveg = self.indulo.darabszamos_allapotszoveg(
-            kepek,
-            mappak,
-            self.munkak.hossz(),
-            self.arc_szamlalo.kesz.load(Ordering::SeqCst),
-            self.arc_szamlalo.osszes.load(Ordering::SeqCst),
-        );
-        // változatlan érték nem rajzoltat újra
-        app.set_allapot(szoveg.into());
     }
 }
 

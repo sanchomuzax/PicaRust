@@ -211,6 +211,7 @@ impl Kezelo {
 
     pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
         while let Ok(esemeny) = self.felulet_be.try_recv() {
+            self.sav.bevitel(Instant::now());
             match esemeny {
                 FeluletiEsemeny::MappaValasztva(mappa) => {
                     if !self.kijeloles.kijelolt().is_empty()
@@ -467,6 +468,7 @@ impl Kezelo {
         let helyi = app.global::<HelyiMenuAllapot>();
         helyi.set_kijelolt_db(i32::try_from(kijelolt.len()).unwrap_or(i32::MAX));
         helyi.set_elso_kijelolt(elso.unwrap_or(-1));
+        self.allapotsor(app);
     }
 
     pub(super) fn atmeretezes(&mut self, app: &AppWindow) {

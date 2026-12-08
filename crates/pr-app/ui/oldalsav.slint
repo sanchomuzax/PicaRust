@@ -128,6 +128,9 @@ export component Oldalsav inherits Rectangle {
     in property <[MappaElem]> mappak;
     in property <int> aktiv-mappa: -1;
     in property <string> mappafejlec;
+    in property <int> mappa-db;
+    // a PicasaPy `CollectionHeader` alakja: felirat és a mappák száma zárójelben
+    out property <string> fejlec-szoveg: root.mappafejlec + " (" + root.mappa-db + ")";
     in property <bool> fa-nezet;
     in property <bool> mappak-csukva;
     in-out property <length> gorgetes <=> mappalista.viewport-y;
@@ -190,7 +193,7 @@ export component Oldalsav inherits Rectangle {
             width: parent.width - 44px;
             height: parent.height;
             vertical-alignment: center;
-            text: root.mappafejlec;
+            text: root.fejlec-szoveg;
             font-weight: 700;
             color: #3a3a3a;
             overflow: elide;

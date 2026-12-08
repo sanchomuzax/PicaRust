@@ -80,7 +80,7 @@ impl Proba {
             mappa_sor: VecDeque::new(),
             arc_ki,
             arc_szamlalo: Arc::default(),
-            utolso_allapotsor: Instant::now(),
+            sav: Default::default(),
             kijeloles: Kijeloles::uj(),
             felulet_ki,
             felulet_be,
