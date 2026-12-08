@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.11.0] - 2026-12-08
+
+- A menük a PicaRust nevet használják, a mappa menüje kezeli a kijelölést. (#365).
+
 ## [0.10.0] - 2026-12-08
 
 - A teljes mappafa elején a gép rendszermappái állnak rögzített sorrendben (Képek, Zene, Videók, Dokumentumok, Asztal), a kép nélküliek is; az oldalsáv borítói előre betöltődnek, és kilépéskor a program legfeljebb 2 másodpercig megvárja a nézetbeállítások mentését (#352).
