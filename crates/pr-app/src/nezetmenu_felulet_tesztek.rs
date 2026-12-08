@@ -14,9 +14,9 @@ use crate::NezetMenuAllapot;
 
 // a menü tételeinek közepe az `oldalsav.slint` elrendezése szerint, a 29 képpontos menüsor alatt;
 // a menügomb a hasáb fejlécének jobb szélén van
-const NEZET_GOMB: (f32, f32) = (218.0, 40.0);
+pub(super) const NEZET_GOMB: (f32, f32) = (218.0, 40.0);
 const LAPOS: (f32, f32) = (334.0, 67.0);
-const FA: (f32, f32) = (334.0, 90.0);
+pub(super) const FA: (f32, f32) = (334.0, 90.0);
 const DATUM: (f32, f32) = (334.0, 115.0);
 const VALTOZAS: (f32, f32) = (334.0, 138.0);
 const MERET: (f32, f32) = (334.0, 161.0);
@@ -441,7 +441,20 @@ fn a_nyil_csak_az_agat_csukja_es_nyitja_a_kijelolest_nem() -> Result<(), String>
 
     let nyil = p.nyil_pontja("teszt")?;
     p.kattint(nyil);
-    assert_eq!(p.nevek(), ["Sajátgép", "/", "teszt"], "az ág becsukódott");
+    // #352: a teljes fa elején a rendszermappák állnak, az ágcsukás ezeket nem érinti.
+    assert_eq!(
+        p.nevek(),
+        [
+            "Sajátgép",
+            "Kepek",
+            "nyar",
+            "Dokumentumok",
+            "Asztal",
+            "/",
+            "teszt"
+        ],
+        "az ág becsukódott"
+    );
     assert_eq!(p.kijelolt_ut(), None, "a rejtett kijelölés nem ugrik át");
     assert_eq!(p.app.get_gorgetes(), -100.0);
 
@@ -470,9 +483,10 @@ fn a_csukott_allapot_nyilai_is_kirajzolodnak() -> Result<(), String> {
     p.menu(FA);
     let nyil = p.nyil_pontja("teszt")?;
     p.kattint(nyil);
-    // a harmadik sor (95..117) nyila a 2. mélységben
+    // a `teszt` sorának nyila a 2. mélységben
+    let teto = LISTA_TETEJE + p.sor_helye("teszt")? * SOR_MAGASSAG as usize;
     assert!(
-        p.van_rajzolat(2, 40..52, 95),
+        p.van_rajzolat(2, 40..52, teto),
         "nincs nyíl a csukott ág előtt"
     );
 
@@ -507,5 +521,133 @@ fn a_gorgetett_oldalsav_a_borito_erkezesekor_nem_ugrik_vissza() -> Result<(), St
     p.kezelo.utem(&p.app);
     rajz(&p.ablak);
     assert_eq!(p.app.get_oldalsav_gorgetes(), -220.0);
+    Ok(())
+}
+
+#[test]
+fn teljes_faban_a_kep_nelkuli_gyorsmappa_sora_es_kijelolese_megjelenik() -> Result<(), String> {
+    let mut p = Proba::uj("teljes_gyorsmappa", alap_mappak(), &[])?;
+    p.menu(FA);
+    assert!(!p.app.get_nezet_menu().simplified_pipa);
+    assert!(
+        p.nevek().iter().any(|n| n == "Dokumentumok"),
+        "a kép nélküli Dokumentumok sora hiányzik a teljes fából: {:?}",
+        p.nevek()
+    );
+    assert!(
+        p.nevek().iter().any(|n| n == "Asztal"),
+        "a kép nélküli Asztal sora hiányzik a teljes fából: {:?}",
+        p.nevek()
+    );
+
+    p.gyorsmappa(DOKUMENTUMOK);
+    assert!(p.app.get_fa_nezet());
+    assert!(!p.app.get_nezet_menu().simplified_pipa);
+    assert_eq!(p.app.get_mappafejlec().as_str(), "Dokumentumok");
+    assert_eq!(p.kijelolt_ut().as_deref(), Some("/teszt/Dokumentumok"));
+    assert!(p.kijeloles_latszik(), "a gyorsmappa kijelölése nem látszik");
+    Ok(())
+}
+
+/// A bezárás egy módosító kölcsönzés alatt is érkezhet (egy visszahívás közben): ettől a
+/// program nem pánikolhat, és a mentést akkor is meg kell várnia.
+#[test]
+fn a_bezaras_modosito_kolcsonzes_alatt_sem_panikol_es_megvarja_a_mentest() -> Result<(), String> {
+    let p = Proba::uj("bezaras_kolcsonzes", alap_mappak(), &[])?;
+    if let Some(iro) = &p.kezelo.oldalsav_kezelo.borrow().iro {
+        iro.kesleltet(Duration::from_millis(500));
+    }
+    // rajzolás nélkül, hogy a lassú írás a bezáráskor még biztosan folyamatban legyen
+    p.app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
+    {
+        let _zar = p.kezelo.oldalsav_kezelo.borrow_mut();
+        p.app.window().dispatch_event(WindowEvent::CloseRequested);
+    }
+    let tarolt = crate::beallitas_tar::beolvas(&p._gyorstar.0);
+    assert_eq!(tarolt.fa_nezet.as_deref(), Some("true"));
+    Ok(())
+}
+
+/// A bezárási esemény és az eseményhurok utáni hívás együtt sem várhat tovább a 2 mp-es
+/// határnál: elakadt írónál csak az első vár.
+#[test]
+fn elakadt_ironal_a_kilepes_egyszer_var_legfeljebb_ket_masodpercig() -> Result<(), String> {
+    let p = Proba::uj("egyszer_var", alap_mappak(), &[])?;
+    let iro = p
+        .kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .iro
+        .clone()
+        .ok_or("nincs beállításíró")?;
+    iro.kesleltet(Duration::from_secs(4));
+    p.app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
+
+    let kezdet = Instant::now();
+    p.app.window().dispatch_event(WindowEvent::CloseRequested);
+    let bezaras = kezdet.elapsed();
+    // ezt hívja a `futtat` az eseményhurok vége után
+    oldalsav_felulet::varj_beallitas_mentesre(Some(&iro));
+    let osszesen = kezdet.elapsed();
+
+    assert!(
+        bezaras >= Duration::from_millis(1900),
+        "a bezárás nem várt a határidőig: {bezaras:?}"
+    );
+    assert!(
+        osszesen < Duration::from_millis(3000),
+        "a kilépés másodszor is várt: {osszesen:?}"
+    );
+    // a háttérszál még befejezi az írást, mielőtt a próbamappa törlődik
+    iro.kivar();
+    Ok(())
+}
+
+#[test]
+fn beallitas_mentes_azonnali_bezaraskor_es_ujrainditaskor_megmarad() -> Result<(), String> {
+    let uj_gyorstar = TesztGyorstar::uj("azonnali_ujra")?;
+    {
+        let mut p = Proba::uj("azonnali_bezaras", alap_mappak(), &[])?;
+        let gyorstar_ut = p._gyorstar.0.clone();
+        p.kattint(NEZET_GOMB);
+        if let Some(iro) = &p.kezelo.oldalsav_kezelo.borrow().iro {
+            iro.kesleltet(Duration::from_millis(600));
+        }
+        p.kattint(FA);
+        p.app.window().dispatch_event(WindowEvent::CloseRequested);
+        let tarolt = crate::beallitas_tar::beolvas(&gyorstar_ut);
+        assert_eq!(
+            tarolt.fa_nezet.as_deref(),
+            Some("true"),
+            "a bezárási esemény nem várta meg a beállítás mentését"
+        );
+        std::fs::copy(
+            gyorstar_ut.join(crate::beallitas_tar::BEALLITAS_FAJL),
+            uj_gyorstar.0.join(crate::beallitas_tar::BEALLITAS_FAJL),
+        )
+        .map_err(|h| h.to_string())?;
+    }
+
+    let gyorstar_masodik = uj_gyorstar.0.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let (_ablak2, app2) = probaablak()?;
+        let kezelo2 = Kezelo::teszt_uj(
+            &app2,
+            PathBuf::from("/teszt"),
+            gyorstar_masodik,
+            RendszerMappak {
+                desktop: Some("/teszt/Asztal".to_owned()),
+                mydocs: Some("/teszt/Dokumentumok".to_owned()),
+                mypics: Some("/teszt/Kepek".to_owned()),
+            },
+            Vec::new(),
+        );
+        assert!(app2.get_fa_nezet());
+        assert!(app2.get_nezet_menu().tree_pipa);
+        drop(kezelo2);
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az újraindítási tesztszál pánikolt".to_owned())??;
     Ok(())
 }

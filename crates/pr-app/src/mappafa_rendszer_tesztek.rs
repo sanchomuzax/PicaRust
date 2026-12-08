@@ -102,6 +102,69 @@ fn figyelt_ag_nelkul_a_teljes_fa_marad_es_a_hianyzo_rendszermappak_melle_kerulne
     );
 }
 
+/// A teljes fa gyökere alatti sorok: név, útvonal, részfa-képszám; mellettük a gyökér képszáma.
+fn teljes_felso_szint(
+    mappak: &[(&str, u128)],
+    rendszer: &[&str],
+) -> (u128, Vec<(String, String, u128)>) {
+    let fa = build_full_hierarchy(&bemenet(mappak), &szovegek(rendszer));
+    let sorok = fa
+        .children()
+        .iter()
+        .map(|ag| (ag.name().to_owned(), ag.path().to_owned(), ag.total()))
+        .collect();
+    (fa.total(), sorok)
+}
+
+fn felso(sorok: &[(&str, &str, u128)]) -> Vec<(String, String, u128)> {
+    sorok
+        .iter()
+        .map(|&(nev, ut, db)| (nev.to_owned(), ut.to_owned(), db))
+        .collect()
+}
+
+#[test]
+fn a_teljes_fa_elejen_az_ot_rendszermappa_a_spec_sorrendjeben_all() {
+    // A képes Videók és Dokumentumok a rögzített sorrendben későbbi, mint a kép nélküli Képek
+    // és Zene: a hiányzók nem kerülhetnek a meglévők mögé, a lista végére.
+    let mappak = [
+        ("/home/user/Documents/szken", 2),
+        ("/home/user/Videos/klip", 1),
+        ("/mnt/foto", 4),
+    ];
+    assert_eq!(
+        teljes_felso_szint(&mappak, OT_MAPPA),
+        (
+            // a rendszermappák képei a `/` ágban is megvannak: egyszer számítanak
+            7,
+            felso(&[
+                ("Pictures", "/home/user/Pictures", 0),
+                ("Music", "/home/user/Music", 0),
+                ("Videos", "/home/user/Videos", 1),
+                ("Documents", "/home/user/Documents", 2),
+                ("Desktop", "/home/user/Desktop", 0),
+                ("/", "/", 7),
+            ])
+        )
+    );
+}
+
+#[test]
+fn a_teljes_fa_felso_agakent_is_meglevo_rendszermappa_egyszer_szerepel() {
+    let mappak = [("Alfa", 2), ("Pictures/nyar", 1)];
+    assert_eq!(
+        teljes_felso_szint(&mappak, &["Pictures", "Music"]),
+        (
+            3,
+            felso(&[
+                ("Pictures", "Pictures", 1),
+                ("Music", "Music", 0),
+                ("Alfa", "Alfa", 2),
+            ])
+        )
+    );
+}
+
 #[test]
 fn a_figyelt_gyokerkent_is_felvett_rendszermappa_egyszer_szerepel() {
     let mappak = [("/home/user/Pictures", 1)];

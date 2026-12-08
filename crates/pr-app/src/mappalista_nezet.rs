@@ -709,7 +709,7 @@ impl MappalistaNezetAllapot {
         let fa = if self.egyszerusitett {
             mappafa::build_watched_hierarchy(fa_bemenet, figyelt_gyokerek, rendszermappak)
         } else {
-            mappafa::build_hierarchy(fa_bemenet, false, &[])
+            mappafa::build_full_hierarchy(fa_bemenet, rendszermappak)
         };
         MappalistaKimenet::Fa {
             fa,
