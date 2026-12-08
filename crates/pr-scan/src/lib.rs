@@ -264,3 +264,5 @@ pub fn fa_beolvas_kikapcsolt_csoportokkal(ut: &Path, kikapcsolt: &[Csoport]) -> 
     beallitas.kikapcsolt = kikapcsolt.to_vec();
     fa_beolvas_beallitasokkal(ut, &beallitas)
 }
+
+// ideiglenes újrafordítási jel 1796757095888708273

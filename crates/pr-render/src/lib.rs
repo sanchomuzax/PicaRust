@@ -670,3 +670,5 @@ mod tesztek {
         );
     }
 }
+
+// ideiglenes újrafordítási jel 1796757095888708273

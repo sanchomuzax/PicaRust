@@ -21,3 +21,5 @@ mod tests {
         assert!(!verzio().is_empty());
     }
 }
+
+// ideiglenes újrafordítási jel 1796757095888708273
