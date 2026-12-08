@@ -88,6 +88,8 @@ mod albumlista_tesztek;
 #[cfg(test)]
 #[path = "mappakezelo_felulet_tesztek.rs"]
 mod mappakezelo_felulet_tesztek;
+
+#[cfg(test)]
 #[path = "racs_csillag_tesztek.rs"]
 mod racs_csillag_tesztek;
 

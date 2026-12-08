@@ -16,10 +16,10 @@ use slint::{ComponentHandle, Image, ModelRc, VecModel};
 use crate::beallitas::Beallitas;
 use crate::beallitas_tar::BeallitasIro;
 use crate::feladat::Sorban;
+use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
-use crate::{kijeloles::Kijeloles, valtozas_alkalmaz};
 use crate::{naplo, AppWindow, MappaElem};
 
 #[path = "racs_felulet.rs"]

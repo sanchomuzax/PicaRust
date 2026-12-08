@@ -206,7 +206,10 @@ impl super::Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .hozzaad_mappak(app, &mappak);
-                self.felvesz(mappak.into_iter().map(super::UtemezettMappa::uj).collect());
+                self.felvesz(
+                    app,
+                    mappak.into_iter().map(super::UtemezettMappa::uj).collect(),
+                );
             }
         }
     }
