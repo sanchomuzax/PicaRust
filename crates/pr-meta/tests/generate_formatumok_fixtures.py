@@ -1,4 +1,4 @@
-"""PicasaPy metaadat- és GPS-olvasójának mérőszkriptje GIF, BMP, TIFF és WEBP képekre."""
+"""PicasaPy metaadat- és GPS-olvasójának mérőszkriptje GIF, BMP, JPEG, PNG, TIFF és WEBP képekre."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def generate(picasapy_src: str) -> str:
             )
 
     lines = [
-        "//! PicasaPy `read_file_metadata` futtatott mérési táblája GIF, BMP, TIFF és WEBP képekre.",
+        "//! PicasaPy `read_file_metadata` futtatott mérési táblája GIF, BMP, JPEG, PNG, TIFF és WEBP képekre.",
         "//!",
         f"//! Generáló Pillow-verzió: {PIL.__version__}.",
         "//! Előállítás: `PICASAPY_SRC=<forrás>/src python3 crates/pr-meta/tests/generate_formatumok_fixtures.py`.",
