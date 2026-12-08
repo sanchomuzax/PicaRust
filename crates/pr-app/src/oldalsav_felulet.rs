@@ -265,6 +265,14 @@ impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
         self.modell.lapos_sorok()
     }
 
+    fn albumlista(&self) -> &crate::albumlista::AlbumLista {
+        &self.albumok.albumlista
+    }
+
+    fn albumban(&self) -> bool {
+        self.albumok.aktiv_e()
+    }
+
     fn mappat_mutat(&mut self, app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
         self.kijelol(app, ut);
         gorgetes_mappara(app, allapot, ut);

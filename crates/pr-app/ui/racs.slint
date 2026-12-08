@@ -111,13 +111,14 @@ export component Racs inherits Rectangle {
                     height: root.cella-meret * 1px;
                     background: #fbfbfb;
                 }
-                // A PicasaPy ThumbDelegate.qml 195. sorának saját rajzolt csillaga.
-                // A saját SVG 15 px-es, sárga, sötét körvonalas, és nem függ a betűkészlettől.
+                // A PicasaPy ThumbDelegate.qml csillagjelvénye saját rajzzal. A hely és a méret
+                // a PicasaPy offscreen renderéből mért: a jelvény a festett kép fehér
+                // kártyájának jobb alsó sarkához igazodik, fekvő és álló képnél is.
                 if cella.csillag: Image {
-                    x: (parent.width + root.cella-meret * 1px) / 2 - 18px;
-                    y: 9px + root.cella-meret * 1px - 18px;
-                    width: 15px;
-                    height: 15px;
+                    x: (parent.width + festett-szel) / 2 - 12px;
+                    y: (root.cella-meret * 1px + festett-mag) / 2 - 6px;
+                    width: 14px;
+                    height: 13px;
                     source: @image-url("csillag.svg");
                     image-fit: contain;
                 }

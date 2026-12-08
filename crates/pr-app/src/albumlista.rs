@@ -120,6 +120,15 @@ impl AlbumSor {
 pub struct AlbumLista {
     albumok: Vec<AlbumSor>,
     rejtettek: HashSet<PathBuf>,
+    /// Dobozban, hogy a szálak közt küldött lista kicsi maradjon.
+    kepidok: Box<Kepidok>,
+}
+
+/// A képek ideje az Időrendhez (#380) és a helyi idő UTC-eltérése.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Kepidok {
+    idok: HashMap<PathBuf, String>,
+    helyi_eltolas_mp: i64,
 }
 
 impl AlbumLista {
@@ -131,6 +140,45 @@ impl AlbumLista {
     /// Ugyanez a lista a rejtett képek útvonalaival.
     pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
         Self { rejtettek, ..self }
+    }
+
+    /// Ugyanez a lista a képek idejével és a helyi idő UTC-eltérésével.
+    pub fn idokkal(self, idok: Vec<(PathBuf, String)>, helyi_eltolas_mp: i64) -> Self {
+        Self {
+            kepidok: Box::new(Kepidok {
+                idok: idok.into_iter().collect(),
+                helyi_eltolas_mp,
+            }),
+            ..self
+        }
+    }
+
+    /// Minden ismert kép útja és ideje.
+    pub fn idok(&self) -> impl Iterator<Item = (&Path, &str)> {
+        self.kepidok
+            .idok
+            .iter()
+            .map(|(ut, ido)| (ut.as_path(), ido.as_str()))
+    }
+
+    /// Egy kép ideje.
+    pub fn ido(&self, ut: &Path) -> Option<&str> {
+        self.kepidok.idok.get(ut).map(String::as_str)
+    }
+
+    /// A rejtett képek útvonalai.
+    pub fn rejtettek(&self) -> &HashSet<PathBuf> {
+        &self.rejtettek
+    }
+
+    /// Igaz, ha a kép rejtett.
+    pub fn rejtett(&self, ut: &Path) -> bool {
+        self.rejtettek.contains(ut)
+    }
+
+    /// A helyi idő eltérése az UTC-től másodpercben.
+    pub fn helyi_eltolas_mp(&self) -> i64 {
+        self.kepidok.helyi_eltolas_mp
     }
 
     /// Az album rácsban látszó tagjai; ismeretlen tokennél üres.
@@ -177,7 +225,7 @@ fn osszeallit_belso(
         .collect();
     AlbumLista {
         albumok,
-        rejtettek: HashSet::new(),
+        ..AlbumLista::default()
     }
 }
 

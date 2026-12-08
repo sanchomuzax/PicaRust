@@ -19,6 +19,7 @@ pub mod albumok;
 mod allapot_adat;
 mod casefold;
 mod felretetes;
+pub mod idorend;
 mod kepek;
 pub mod kepsorrend;
 mod keresesi_szoveg;
@@ -345,6 +346,11 @@ impl Index {
     /// szakaszhoz.
     pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
         albumok::album_mappa_adatok(&self.kapcsolat, mappak)
+    }
+
+    /// A látható mappák képeinek ideje az Időrendhez.
+    pub fn idorend_idok(&self) -> Result<idorend::IndexIdorendIdok, Hiba> {
+        idorend::idok(&self.kapcsolat)
     }
 
     /// Az Albumok adatai mellett visszaadja a képek katalógusrekordjainak sorrendjét is.

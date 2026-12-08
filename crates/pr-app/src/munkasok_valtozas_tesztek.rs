@@ -11,6 +11,7 @@ use super::figyelt_gyokerek::{
     fa_beolvas_figyelt_gyokerekkel, indit_mappafigyelot_figyelt_gyokerekkel,
 };
 use super::{indit_mappafigyelo, konyvtar, mappafigyelo_futas, mappafigyelo_lepes, Eredmeny};
+use crate::albumok_olvasas::AlbumForras;
 
 #[path = "munkasok_ures_gyoker_tesztek.rs"]
 mod ures_gyoker;
@@ -188,6 +189,68 @@ fn a_kulso_figyelt_mappa_indulaskor_beolvasodik_es_a_hatterfigyelo_koveti() -> R
         }
     }
     Err("a háttérfigyelő nem észlelte a külső mappa új képét".to_owned())
+}
+
+#[test]
+fn a_futo_mappafigyelo_tovabbitja_a_csillag_be_es_kikapcsolasat() -> Result<(), String> {
+    let gyoker = TesztMappa::uj()?;
+    let album = gyoker.join("album");
+    std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    let foto = album.join("kep.jpg");
+    std::fs::write(&foto, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    let ini = album.join(".picasa.ini");
+    std::fs::write(&ini, "[kep.jpg]\n").map_err(|hiba| hiba.to_string())?;
+
+    let elozo = konyvtar::fa_beolvas(&gyoker);
+    let mut forras = AlbumForras::uj(&gyoker.join("gyorstar"));
+    let (_, _, indulok) = forras.olvas(&elozo);
+    assert!(indulok.is_empty(), "a kep kezdetben ne legyen csillagos");
+
+    let ismert = konyvtar::almappak(&gyoker).into_iter().collect();
+    let (ki, be) = mpsc::channel();
+    let figyelo = indit_mappafigyelo(gyoker.to_path_buf(), ismert, elozo, ki, Some(forras));
+    std::fs::write(&ini, "[kep.jpg]\nstar=yes\n").map_err(|hiba| hiba.to_string())?;
+    csillagvaltozasig(&be, &foto, true)?;
+
+    std::fs::write(&ini, "[kep.jpg]\n").map_err(|hiba| hiba.to_string())?;
+    csillagvaltozasig(&be, &foto, false)?;
+
+    drop(be);
+    std::fs::write(&ini, "[kep.jpg]\nstar=yes\n").map_err(|hiba| hiba.to_string())?;
+    let hatarido = Instant::now() + Duration::from_secs(8);
+    while !figyelo.figyelo_leallt() && Instant::now() < hatarido {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(
+        figyelo.figyelo_leallt(),
+        "a mappafigyelo nem allt le a csatorna zarasakor"
+    );
+    Ok(())
+}
+
+fn csillagvaltozasig(
+    be: &mpsc::Receiver<Eredmeny>,
+    foto: &Path,
+    csillagos: bool,
+) -> Result<(), String> {
+    let hatarido = std::time::Instant::now() + Duration::from_secs(8);
+    while std::time::Instant::now() < hatarido {
+        let maradek = hatarido.saturating_duration_since(std::time::Instant::now());
+        match be.recv_timeout(maradek) {
+            Ok(Eredmeny::Csillagok { kepek }) => {
+                if kepek.contains(foto) == csillagos {
+                    return Ok(());
+                }
+            }
+            Ok(_) => {}
+            Err(hiba) => {
+                return Err(format!(
+                    "a mappafigyelo nem kuldott csillagallapotot: {hiba}"
+                ))
+            }
+        }
+    }
+    Err("a mappafigyelo hataridoig nem kuldott csillagallapotot".to_string())
 }
 
 #[test]

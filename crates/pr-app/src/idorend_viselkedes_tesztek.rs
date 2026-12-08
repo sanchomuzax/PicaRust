@@ -1,0 +1,217 @@
+//! Az Időrend #380-as viselkedései valódi egér- és billentyűeseményekkel: a húzás függő
+//! kijelölése, az albumkártyák és a PicasaPy-val összevetett dátumsáv.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use slint::Model;
+
+use super::{albumlista, mappa_utja, savon, Pad, Pixelek, MAPPAK};
+use crate::idorend_kartyak::tesztek::{mert, mert_kartyak, Mintakeptar};
+
+/// A PicasaPy `pendingSliderIndex` viselkedése (`test_idorend_6902.py`): húzás közben a fejléc
+/// a fogantyú kártyáját mutatja, a kártyák és a háttér a felengedésig nem mozdulnak.
+#[test]
+fn huzas_kozben_csak_a_fejlec_es_a_huvelyk_mozog() -> Result<(), String> {
+    let pad = Pad::uj()?;
+    pad.nyitva_varva()?;
+    pad.kepek_megjonnek()?;
+    pad.var();
+    let szin_elotte = pad.fokusz_szine()?;
+
+    pad.lenyom(savon(0.0));
+    pad.mozgat(savon(1.2));
+    pad.var();
+    assert_eq!(pad.felulet().get_nev(), "ejszaka");
+    assert_eq!(pad.felulet().get_datum(), "");
+    assert_eq!(pad.felulet().get_huvelyk(), 232.0);
+    assert_eq!(pad.kijelolt(), 0, "a kártyasor húzás közben elmozdult");
+    assert_eq!(pad.fokusz_szine()?, szin_elotte, "a jelenet megváltozott");
+
+    // a fogantyú az egeret követi, nem a kártya pontját
+    pad.mozgat(savon(0.9));
+    assert!((pad.felulet().get_huvelyk() - 207.0).abs() <= 1.0);
+
+    // elengedés után indul a körhinta; a fejléc addig is a célt mutatja
+    pad.felenged(savon(1.2));
+    assert_eq!(pad.kijelolt(), 0);
+    assert_eq!(pad.felulet().get_nev(), "ejszaka");
+    pad.beall();
+    pad.var();
+    assert_eq!(pad.kijelolt(), 4);
+    assert_eq!(pad.felulet().get_nev(), "ejszaka");
+    assert_ne!(pad.fokusz_szine()?, szin_elotte);
+    Ok(())
+}
+
+/// A PicasaPy `step()` eldobja a függő kijelölést: a felengedés utána nem ugrik.
+#[test]
+fn huzas_kozben_a_nyil_eldobja_a_fuggo_kijelolest() -> Result<(), String> {
+    let pad = Pad::uj()?;
+    pad.nyitva_varva()?;
+    pad.lenyom(savon(0.0));
+    pad.mozgat(savon(1.2));
+    pad.proba.billentyuzik("Right")?;
+    assert_eq!(pad.felulet().get_nev(), "kert", "a függő név megmaradt");
+    pad.felenged(savon(1.2));
+    pad.beall();
+    assert_eq!(pad.kijelolt(), 1);
+    assert_eq!(pad.felulet().get_nev(), "tel");
+    Ok(())
+}
+
+/// A PicasaPy `closeTimeline` a `currentIndex` kártyájára lép, nem a függőre.
+#[test]
+fn huzas_kozben_az_esc_a_regi_kartyara_visz() -> Result<(), String> {
+    let pad = Pad::uj()?;
+    pad.nyitva_varva()?;
+    pad.lenyom(savon(0.0));
+    pad.mozgat(savon(1.2));
+    pad.proba.billentyuzik("Esc")?;
+    assert!(!pad.nyitva());
+    assert_eq!(
+        pad.forras.borrow().mutatott,
+        [mappa_utja("kert").to_string_lossy().into_owned()]
+    );
+    Ok(())
+}
+
+/// A mintaképtár a valódi beolvasási úton, rögzített nyitási idővel.
+fn mintapad(nev: &str) -> Result<(Pad, Mintakeptar), String> {
+    let minta = Mintakeptar::uj(nev)?;
+    let pad = Pad::mappakkal(&[])?;
+    {
+        let mut forras = pad.forras.borrow_mut();
+        forras.sorok.clone_from(&minta.sorok);
+        forras.albumok.clone_from(&minta.albumok);
+        forras.most = Mintakeptar::nyitas()?;
+    }
+    Ok((pad, minta))
+}
+
+/// Ctrl+5 után a nyilakkal végiglépett fejlécek, a sáv pontjai, két vége és a húzás célpontjai
+/// a PicasaPy futtatott kimenetét adják (`idorend_kartyak_meres.tsv`).
+#[test]
+fn ctrl_5_utan_a_kartyak_es_a_datumsav_a_picasapyet_adjak() -> Result<(), String> {
+    let (pad, _minta) = mintapad("felulet")?;
+    pad.proba.billentyuzik("Ctrl+5")?;
+    assert!(pad.nyitva(), "a Ctrl+5 nem nyitotta meg");
+
+    let vegek = mert("savvegek");
+    let vegek = vegek.first().ok_or("savvegek")?;
+    assert_eq!(pad.felulet().get_elso_datum(), vegek[0]);
+    assert_eq!(pad.felulet().get_utolso_datum(), vegek[1]);
+
+    let mertek = mert_kartyak()?;
+    for (index, kartya) in mertek.iter().enumerate() {
+        assert_eq!(
+            pad.kijelolt(),
+            i32::try_from(index).map_err(|h| h.to_string())?
+        );
+        assert_eq!(pad.felulet().get_nev(), kartya.nev);
+        assert_eq!(pad.felulet().get_datum(), kartya.felirat);
+        pad.lep("Right")?;
+    }
+    assert_eq!(pad.felulet().get_nev(), mertek[mertek.len() - 1].nev);
+
+    let kapott: Vec<(f32, f32)> = pad
+        .felulet()
+        .get_pontok()
+        .iter()
+        .map(|pont| (pont.x, pont.y))
+        .collect();
+    let vart: Vec<(f32, f32)> = mert("pont")
+        .iter()
+        .map(|mezok| Ok((mezok[0].parse()?, mezok[1].parse()?)))
+        .collect::<Result<_, std::num::ParseFloatError>>()
+        .map_err(|h| h.to_string())?;
+    assert_eq!(kapott, vart);
+
+    for mezok in mert("huzas") {
+        let arany: f32 = mezok[0].parse().map_err(|_| "arány")?;
+        let cel: usize = mezok[1].parse().map_err(|_| "index")?;
+        // a sáv két szélén belülre nyom, onnan húz a mért arányra
+        pad.lenyom(savon(0.5));
+        pad.mozgat(savon(arany));
+        assert_eq!(pad.felulet().get_nev(), mertek[cel].nev, "arány: {arany}");
+        pad.felenged(savon(arany));
+        assert_eq!(pad.felulet().get_nev(), mertek[cel].nev, "arány: {arany}");
+        pad.beall();
+        assert_eq!(
+            usize::try_from(pad.kijelolt()).ok(),
+            Some(cel),
+            "arány: {arany}"
+        );
+    }
+    Ok(())
+}
+
+/// Albumkártyáról az Esc az albumot kéri, az első képével; a „Legutóbb frissítve” kártya a
+/// PicasaPy szerint nem váltja át a főnézetet.
+#[test]
+fn albumkartyarol_az_albumot_keri_a_frissrol_nem_valt() -> Result<(), String> {
+    let (pad, minta) = mintapad("kilepes")?;
+    let kert = Rc::new(RefCell::new(Vec::new()));
+    let jegyzet = Rc::clone(&kert);
+    pad.felulet().on_album_mutatas(move |token, kep| {
+        jegyzet
+            .borrow_mut()
+            .push((token.to_string(), kep.to_string()));
+    });
+    pad.proba.billentyuzik("Ctrl+5")?;
+    assert_eq!(pad.felulet().get_nev(), "Nyári album");
+    pad.proba.billentyuzik("Esc")?;
+    let elso = minta.gyoker.join("a_nyaralas").join("n1.jpg");
+    assert_eq!(
+        *kert.borrow(),
+        [("nyar".to_string(), elso.to_string_lossy().into_owned())]
+    );
+    assert!(pad.forras.borrow().mutatott.is_empty());
+
+    kert.borrow_mut().clear();
+    pad.proba.billentyuzik("Ctrl+5")?;
+    for _ in 0..6 {
+        pad.lep("Right")?;
+    }
+    assert_eq!(pad.felulet().get_nev(), "Legutóbb frissítve");
+    pad.proba.billentyuzik("Esc")?;
+    assert!(!pad.nyitva());
+    assert!(kert.borrow().is_empty());
+    assert!(pad.forras.borrow().mutatott.is_empty());
+    assert!(pad.kattintott.borrow().is_empty());
+    Ok(())
+}
+
+/// A PicasaPy a rejtett képet a mappakártya kötegében sem mutatja (képernyőkép-összevetés).
+#[test]
+fn a_mappakartya_kotege_kihagyja_a_rejtett_kepet() -> Result<(), String> {
+    let pad = Pad::uj()?;
+    // a köteg tetején a mappa utolsó képe van, ezért azt rejtjük el
+    let rejtett = mappa_utja("kert").join("2.jpg");
+    pad.forras.borrow_mut().albumok =
+        albumlista::osszeallit(&[], 0).rejtettekkel(HashSet::from([rejtett.clone()]));
+    pad.nyitva_varva()?;
+    {
+        let mut allapot = pad.allapot.borrow_mut();
+        let fotok = allapot.fotok.clone();
+        for (id, foto) in fotok.iter().enumerate() {
+            let (_, _, szin) = MAPPAK.get(id / 2).ok_or("nincs színe a képnek")?;
+            // a rejtett kép saját színt kap, hogy látsszon, ha mégis a köteg tetejére kerül
+            let szin = if foto.ut == rejtett {
+                [90, 40, 10]
+            } else {
+                *szin
+            };
+            let pixelek = Pixelek {
+                szel: 16,
+                mag: 16,
+                rgb: szin.repeat(16 * 16),
+            };
+            allapot.kep_erkezett(id, foto, Some(pixelek));
+        }
+    }
+    pad.var();
+    assert_eq!(pad.fokusz_szine()?, [30, 200, 30], "kert látható képe");
+    Ok(())
+}

@@ -9,8 +9,8 @@
 //! hívótól kapott sorrend marad: a gyűjteményeket az eredeti listasorrendben kell átadni
 //! (kategória-prioritás, kategórianév, besorolás, név).
 //!
-//! **Eltérés a PicasaPy-tól:** az azonos dátumú kártyákat a PicasaPy név, majd azonosító szerint
-//! átrendezi (`timeline_controller.py`, `_collections_to_qml`). Itt a spec dönt.
+//! A felület (`idorend_kartyak.rs`, #380) a PicasaPy sorrendjében, név majd azonosító szerint
+//! adja át a jelölteket (`timeline_controller.py`, `_collections_to_qml`), a modell ezt őrzi.
 //!
 //! # Mely gyűjteményből lesz kártya (20-21. sor)
 //!
@@ -111,6 +111,11 @@ impl IdorendDatum {
     /// A dátum hónapja (1..=12).
     pub fn ho(self) -> u8 {
         self.honap
+    }
+
+    /// A dátum napja a hónapon belül.
+    pub fn nap(self) -> u8 {
+        self.nap
     }
 
     /// A hónap első napjára kerekített dátum.
@@ -230,6 +235,11 @@ impl IdorendForras {
     ) -> Self {
         let tipus = KartyaTipus::VirtualisAlbum;
         Self::uj(tipus, azonosito.into(), nev.into(), datum, foto_db)
+    }
+
+    /// Azonos dátumnál a PicasaPy rendezési kulcsa: a név, majd az azonosító, kisbetűsen.
+    pub(crate) fn nev_kulcs(&self) -> (String, String) {
+        (self.nev.to_lowercase(), self.azonosito.to_lowercase())
     }
 
     /// A gyűjteménysor kategórianevével kiegészített jelölt.
@@ -528,6 +538,13 @@ impl IdorendModell {
         self.vetites == Vetites::Lejatszik
     }
 
+    /// A körhinta megállásakor érvényes kijelölés.
+    pub fn kijelol(&mut self, index: usize) {
+        if self.nyitva && self.vetites == Vetites::Zarva && index < self.kartyak.len() {
+            self.kijelolt = Some(index);
+        }
+    }
+
     /// Gombműveletet hajt végre.
     pub fn gomb(&mut self, gomb: Gomb) {
         if !self.nyitva {
@@ -584,25 +601,27 @@ impl IdorendModell {
             return false;
         }
         self.huzas_aktiv = true;
-        if self.pontok.is_empty() {
+        let Some(legkozelebbi) = self.legkozelebbi_pont(arany) else {
             return false;
-        }
+        };
+        self.kijelolt = Some(legkozelebbi);
+        true
+    }
+
+    /// A sávra szorított arányhoz legközelebbi pont indexe, a kijelölés módosítása nélkül;
+    /// egyenlő távolságnál az első. Pont nélküli sávon nincs ilyen.
+    pub fn legkozelebbi_pont(&self, arany: f64) -> Option<usize> {
         let arany = if arany.is_nan() {
             0.0
         } else {
             arany.clamp(0.0, 1.0)
         };
-        let mut legjobb_index = 0;
-        let mut legkisebb_tavolsag = f64::INFINITY;
-        for (index, pont) in self.pontok.iter().enumerate() {
-            let tavolsag = (arany - pont).abs();
-            if tavolsag < legkisebb_tavolsag {
-                legjobb_index = index;
-                legkisebb_tavolsag = tavolsag;
-            }
-        }
-        self.kijelolt = Some(legjobb_index);
-        true
+        self.pontok
+            .iter()
+            .map(|pont| (arany - pont).abs())
+            .enumerate()
+            .min_by(|bal, jobb| bal.1.total_cmp(&jobb.1))
+            .map(|(index, _)| index)
     }
 
     /// A húzás felengedésekor érvényesíti a kijelölést.
