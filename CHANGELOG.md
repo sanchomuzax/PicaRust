@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.10.0] - 2026-12-08
+
+- A teljes mappafa elején a gép rendszermappái állnak rögzített sorrendben (Képek, Zene, Videók, Dokumentumok, Asztal), a kép nélküliek is; az oldalsáv borítói előre betöltődnek, és kilépéskor a program legfeljebb 2 másodpercig megvárja a nézetbeállítások mentését (#352).
+
 ## [0.9.0] - 2026-12-08
 
 - Jobb kattintásra megnyílik a bélyegkép helyi menüje a rácsban és a mappa helyi menüje a bal oldalsávban; a menüt az Esc és a mellé kattintás bezárja. Ha a kép nem volt kijelölve, a jobb kattintás azt jelöli ki, a kijelölt képen pedig a kijelölés megmarad. Ma a „Megjelenítés és szerkesztés” működik, a még el nem készült pontok szürkék. (#357)
