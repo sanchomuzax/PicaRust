@@ -282,11 +282,11 @@ fn az_albumlista_koveti_a_kepek_es_az_ini_valtozasait() -> Result<(), String> {
     ini_cserel(
         &alfa,
         "name=Alfa album\n",
-        "name=Atnevezett\n[.album:alb-uj]\nname=Vadonatúj\ntoken=alb-uj\n",
+        "name=Átnevezett\n[.album:alb-uj]\nname=Vadonatúj\ntoken=alb-uj\n",
     )?;
     pumpal(&mut p, "az átnevezés és az új albumdefiníció", |p| {
         let elemek = p.album_elemek();
-        album(&elemek, "alb-alfa").is_some_and(|e| e.nev == "Atnevezett")
+        album(&elemek, "alb-alfa").is_some_and(|e| e.nev == "Átnevezett")
             && album(&elemek, "alb-uj").is_some_and(|e| e.nev == "Vadonatúj")
     })?;
 
