@@ -21,6 +21,10 @@ export global IdorendAllapot {
     in property <int> kijelolt: -1;
     // igaz, amíg egy látható kártyához még úton van bélyegkép
     in property <bool> hianyos;
+    // a fejléc átlátszatlansága a körhinta mozgása közben
+    in property <float> felirat-alfa: 1;
+    // igaz, amíg a körhinta vagy az átúszás képkockákat kér
+    in property <bool> mozog;
     in-out property <string> uzenet;
 
     callback kapcsol();
@@ -31,7 +35,11 @@ export global IdorendAllapot {
     callback kattintas(float, float);
     callback huzas(float);
     callback felengedes();
+    // kilépés albumkártyáról (token, első kép), illetve album-nézetből mappára
+    callback album-mutatas(string, string);
+    callback mappa-albumbol(string);
     callback frissites();
+    callback utem();
 }
 
 component Haromszog inherits Rectangle {
@@ -156,6 +164,12 @@ component IdorendReteg inherits Rectangle {
     changed width => { IdorendAllapot.frissites(); }
     changed height => { IdorendAllapot.frissites(); }
 
+    Timer {
+        interval: 16ms;
+        running: IdorendAllapot.mozog;
+        triggered => { IdorendAllapot.utem(); }
+    }
+
     // a késve érkező bélyegképekhez
     Timer {
         interval: 100ms;
@@ -194,6 +208,7 @@ component IdorendReteg inherits Rectangle {
         egyseg: root.egyseg;
         betu: 20 * root.egyseg;
         szoveg: IdorendAllapot.nev;
+        opacity: IdorendAllapot.felirat-alfa;
     }
 
     Felirat {
@@ -203,6 +218,7 @@ component IdorendReteg inherits Rectangle {
         egyseg: root.egyseg;
         betu: 14 * root.egyseg;
         szoveg: IdorendAllapot.datum;
+        opacity: IdorendAllapot.felirat-alfa;
     }
 
     // kezelősáv
@@ -371,31 +387,53 @@ export component IdorendHely inherits Rectangle {
         height: root.height;
     }
 
-    // az üres képtár üzenete; kattintásra vagy 5 másodperc után eltűnik
+    // az üres képtár üzenete a PicasaPy tájékoztató sávjában (`MainErrorBanner.qml`):
+    // a Bezárás gombra vagy 8 másodperc után tűnik el
     if IdorendAllapot.uzenet != "": Rectangle {
         x: (root.width - self.width) / 2;
-        y: 40px;
-        width: min(560px, root.width - 20px);
-        height: 34px;
-        background: #fff4b8;
-        border-width: 1px;
-        border-color: #b9a74a;
+        y: 59px;
+        width: min(540px, root.width - 20px);
+        height: 40px;
+        background: #b7791f;
+        border-radius: 4px;
 
         Text {
-            width: 100%;
+            x: 8px;
+            width: parent.width - 92px;
             height: 100%;
-            horizontal-alignment: center;
             vertical-alignment: center;
             text: IdorendAllapot.uzenet;
-            color: #222222;
+            font-size: 12px;
+            color: #ffffff;
         }
 
-        TouchArea {
-            clicked => { IdorendAllapot.uzenet = ""; }
+        Rectangle {
+            x: parent.width - self.width - 8px;
+            y: 6px;
+            width: 64px;
+            height: 28px;
+            background: bezaras.pressed ? #bec6d2 : #ececec;
+            border-width: 1px;
+            border-color: #777777;
+            border-radius: 3px;
+
+            Text {
+                width: 100%;
+                height: 100%;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "Bezárás";
+                font-size: 12px;
+                color: #222222;
+            }
+
+            bezaras := TouchArea {
+                clicked => { IdorendAllapot.uzenet = ""; }
+            }
         }
 
         Timer {
-            interval: 5s;
+            interval: 8s;
             running: true;
             triggered => { IdorendAllapot.uzenet = ""; }
         }

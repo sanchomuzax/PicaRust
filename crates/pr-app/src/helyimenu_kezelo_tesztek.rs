@@ -462,3 +462,6 @@ fn a_keptar_valtozasa_bezarja_a_helyi_menut() -> Result<(), String> {
     assert_eq!(proba.app.global::<MenuAllapot>().get_nyitott(), 0);
     Ok(())
 }
+
+#[path = "idorend_kilepes_tesztek.rs"]
+mod idorend_kilepes;

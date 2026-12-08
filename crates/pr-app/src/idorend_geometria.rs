@@ -7,11 +7,11 @@ pub(super) const LAP_MAGAS: f64 = 480.0;
 pub(super) const KARTYA_SZELES: f64 = 76.0;
 pub(super) const KARTYA_MAGAS: f64 = 72.0;
 /// Két szomszédos kártya paraméterbeli távolsága a görbén.
-const KARTYA_LEPES: f64 = 0.049_999_998_882_412_91;
+pub(super) const KARTYA_LEPES: f64 = 0.049_999_998_882_412_91;
 /// Ennél kisebb w mellett a kártya nem látszik.
 const LATHATO_W: f64 = 0.1;
 /// A fókuszban álló kártya vízszintes helye a lap arányában.
-const FOKUSZ_X: f64 = 0.666;
+pub(super) const FOKUSZ_X: f64 = 0.666;
 /// A perspektivikus Bézier-görbe vezérlőpontjai: x, y, mélységsúly.
 const GORBE: [(f64, f64, f64); 4] = [
     (-3.0, -3.0, 10.0),
@@ -60,9 +60,9 @@ pub(super) fn fokusz_parameter() -> f64 {
     legjobb.1
 }
 
-/// A látható kártyák indexe és helye, hátulról előre (a rajzolás sorrendjében).
-pub(super) fn lathato_kartyak(darab: usize, kijelolt: usize, fokusz: f64) -> Vec<(usize, Pont)> {
-    let eltolas = fokusz - kijelolt as f64 * KARTYA_LEPES;
+/// A látható kártyák indexe és helye a sáv `eltolas`-ánál, hátulról előre (a rajzolás
+/// sorrendjében).
+pub(super) fn lathato_kartyak(darab: usize, eltolas: f64) -> Vec<(usize, Pont)> {
     let mut lathatok: Vec<(usize, Pont)> = (0..darab)
         .map(|i| (i, gorbe_pontja(i as f64 * KARTYA_LEPES + eltolas)))
         .filter(|(_, pont)| pont.w > LATHATO_W)

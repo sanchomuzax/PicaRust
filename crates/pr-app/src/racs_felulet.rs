@@ -41,6 +41,18 @@ pub(super) fn bekot_visszahivasok(
     app.on_kijeloles_megfordit(move || {
         let _ = megforditas_ki.send(FeluletiEsemeny::KijelolesMegforditasa);
     });
+    let idorend = app.global::<crate::IdorendAllapot>();
+    let album_ki = felulet_ki.clone();
+    idorend.on_album_mutatas(move |token, kep| {
+        let _ = album_ki.send(FeluletiEsemeny::AlbumValasztva(token.into()));
+        let _ = album_ki.send(FeluletiEsemeny::KepUtKijeloles(kep.into()));
+    });
+    let mappa_ki = felulet_ki.clone();
+    idorend.on_mappa_albumbol(move |mappa| {
+        let mappa = String::from(mappa);
+        let _ = mappa_ki.send(FeluletiEsemeny::MappaUtValasztva(mappa.clone()));
+        let _ = mappa_ki.send(FeluletiEsemeny::MappaElsoKepe(mappa));
+    });
     let meret_ki = felulet_ki.clone();
     app.on_cella_meret_valtozott(move |meret| {
         let _ = meret_ki.send(FeluletiEsemeny::CellaMeret(meret));
@@ -85,6 +97,10 @@ pub(crate) enum FeluletiEsemeny {
     MappaUtValasztva(String),
     AlbumValasztva(String),
     KepKattintas(usize, bool, bool),
+    /// Egy kép kijelölése az útja alapján (kilépés az Időrendből, #380).
+    KepUtKijeloles(String),
+    /// A mappa első képének kijelölése (kilépés az Időrendből album-nézetben).
+    MappaElsoKepe(String),
     BelyegfeliratMod(String),
     MindenKijeloles,
     KijelolesMegforditasa,
@@ -259,6 +275,25 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::KepKattintas(id, ctrl, shift) => {
                     self.kep_kattintasa(app, id, ctrl, shift);
+                }
+                FeluletiEsemeny::KepUtKijeloles(ut) => {
+                    let cel = std::path::Path::new(&ut);
+                    let id = self.allapot.borrow().fotok.iter().position(|f| f.ut == cel);
+                    if let Some(id) = id {
+                        self.kep_kattintasa(app, id, false, false);
+                    }
+                }
+                FeluletiEsemeny::MappaElsoKepe(ut) => {
+                    let id = {
+                        let a = self.allapot.borrow();
+                        a.mappa_index_ut(&ut)
+                            .and_then(|index| a.mappak.get(index))
+                            .filter(|mappa| mappa.tartomany.db > 0)
+                            .map(|mappa| mappa.tartomany.elso)
+                    };
+                    if let Some(id) = id {
+                        self.kep_kattintasa(app, id, false, false);
+                    }
                 }
                 FeluletiEsemeny::BelyegfeliratMod(mod_ertek) => {
                     self.belyegfelirat_mod_beallit(app, &mod_ertek, true);

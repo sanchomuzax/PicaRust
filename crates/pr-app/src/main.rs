@@ -44,6 +44,8 @@ pub mod helyimenu;
 mod helyimenu_felulet;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
+// Az Időrend kártyajelöltjei a mappalistából és az albumlistából (#380).
+mod idorend_kartyak;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
 pub mod mappa_tulajdonsag;
 // A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).

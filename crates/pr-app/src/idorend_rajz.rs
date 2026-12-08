@@ -364,21 +364,66 @@ fn kartya_rajza(vaszon: &mut Vaszon<'_>, kartya: &Kartya) {
     }
 }
 
-/// A teljes jelenet. A kártyák hátulról előre jönnek; a `fokusz` a kiválasztott kártya
-/// rögzített helye, odáig fut a vezetőpontsor.
-pub(super) fn jelenet(
-    (szel, mag): (u32, u32),
-    hatterkep: Option<&Keppontok>,
-    kartyak: &[Kartya],
-    fokusz: Pont,
-) -> Image {
-    let mut puffer = Keppontok::new(szel.max(1), mag.max(1));
-    let mut vaszon = Vaszon {
+fn vaszon_a(puffer: &mut Keppontok) -> Vaszon<'_> {
+    Vaszon {
         szel: puffer.width() as usize,
         mag: puffer.height() as usize,
         pontok: puffer.make_mut_slice(),
+    }
+}
+
+/// A háttér kulcsa: az ablak mérete, a kártya, és hogy a fotója megérkezett-e.
+type Hatterkulcs = ((u32, u32), usize, bool);
+
+/// Az utóbbi két háttér; a mozgás képkockái nem számolják újra.
+#[derive(Default)]
+pub(super) struct Hatterek(Vec<(Hatterkulcs, Keppontok)>);
+
+impl Hatterek {
+    pub(super) fn kep(
+        &mut self,
+        meret: (u32, u32),
+        kartya: usize,
+        foto: Option<&Keppontok>,
+    ) -> Keppontok {
+        let kulcs = (meret, kartya, foto.is_some());
+        if let Some((_, kep)) = self.0.iter().find(|(k, _)| *k == kulcs) {
+            return kep.clone();
+        }
+        let mut puffer = Keppontok::new(meret.0.max(1), meret.1.max(1));
+        hatter(&mut vaszon_a(&mut puffer), foto);
+        if self.0.len() >= 2 {
+            self.0.remove(0);
+        }
+        self.0.push((kulcs, puffer.clone()));
+        puffer
+    }
+}
+
+/// A PicasaPy két háttérrétege a szürke alapon: az előző (255-a)/256, az új a/256 fedéssel,
+/// ahol a = alfa - 1.
+pub(super) fn athatas(elozo: &Keppontok, uj: &Keppontok, alfa: u16) -> Keppontok {
+    let a = u32::from(alfa.saturating_sub(1).min(255));
+    let (uj_suly, elozo_suly) = (a * 256, (255 - a) * (256 - a));
+    let alap_suly = 65_536 - uj_suly - elozo_suly;
+    let kevert = |uj: u8, elozo: u8, alap: u8| {
+        let osszeg =
+            u32::from(uj) * uj_suly + u32::from(elozo) * elozo_suly + u32::from(alap) * alap_suly;
+        ((osszeg + 32_768) >> 16) as u8
     };
-    hatter(&mut vaszon, hatterkep);
+    let mut puffer = uj.clone();
+    for (p, e) in puffer.make_mut_slice().iter_mut().zip(elozo.as_slice()) {
+        p.r = kevert(p.r, e.r, ALAP_SZURKE[0]);
+        p.g = kevert(p.g, e.g, ALAP_SZURKE[1]);
+        p.b = kevert(p.b, e.b, ALAP_SZURKE[2]);
+    }
+    puffer
+}
+
+/// A teljes jelenet a kész háttérre. A kártyák hátulról előre jönnek; a `fokusz` a
+/// kiválasztott kártya rögzített helye, odáig fut a vezetőpontsor.
+pub(super) fn jelenet(mut puffer: Keppontok, kartyak: &[Kartya], fokusz: Pont) -> Image {
+    let mut vaszon = vaszon_a(&mut puffer);
     let egyseg = vaszon.mag as f32 / LAP_MAGAS as f32;
     let lap_szel = vaszon.szel as f32 / egyseg;
     for (x, y) in vezeto_pontok(f64::from(lap_szel), fokusz) {

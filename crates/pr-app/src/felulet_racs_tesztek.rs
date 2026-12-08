@@ -774,6 +774,11 @@ fn az_idorendbol_kilepve_az_oldalsav_es_a_racs_a_valasztott_mappat_mutatja() -> 
     let idorend = proba.app.global::<crate::IdorendAllapot>();
     idorend.invoke_kapcsol();
     idorend.invoke_lapozas(1);
+    // a körhinta mozgásának és átúszásának végére
+    for _ in 0..2 {
+        crate::idorend_felulet::ora::leptet(5.0);
+        idorend.invoke_utem();
+    }
     assert_eq!(idorend.get_nev(), "masodik");
     assert_eq!(proba.app.get_gorgetes(), 0.0);
     idorend.invoke_kilepes();
