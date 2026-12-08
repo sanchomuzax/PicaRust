@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.13.0] - 2026-12-08
+
+- Működik az Időrend nézet: a Nézet menü Időrend pontjáról vagy a Ctrl+5 billentyűvel nyílik teljes képernyőn, a mappák dátum szerinti kártyakötegekben látszanak. Lapozni a nyílbillentyűkkel, a görgővel, a lapozógombokkal, a dátumsávon vagy egy kártyára kattintva lehet; Esc vagy a kilépés gomb a kiválasztott mappánál tér vissza a könyvtárba. A diavetítés indítása még nem érhető el. (#375)
+
 ## [0.12.0] - 2026-12-08
 
 - A bal oldalsáv tetején megjelent az Albumok szakasz (Legutóbb frissítve, Csillagozott képek és a felhasználói albumok); az albumra kattintás az album képeit mutatja a rácsban, a mappára kattintás visszatér a teljes képtárhoz. A darabszámok és a nyitott album futás közben is követik az új, törölt, csillagozott és albumba tett képeket; sok albumnál a szakasz görgethető (#362).
