@@ -1,4 +1,4 @@
-//! A PicasaPy futtatott kimenetével egyező GIF, BMP, TIFF és WEBP metaadat- és GPS-tesztek.
+//! A PicasaPy futtatott kimenetével egyező GIF, BMP, JPEG, PNG, TIFF és WEBP metaadat- és GPS-tesztek.
 
 #[rustfmt::skip]
 #[path = "data/formatumok_fixtures.rs"]
@@ -217,6 +217,57 @@ fn tiff_planar2_extra_mintak_picasapy_szerint() {
         ("tiff_planar2_rgb_extra_0_0", (None, None)),
         ("tiff_planar2_rgb16_extra_0", (Some(5), Some(3))),
         ("tiff_planar2_rgba_extra_1", (Some(5), Some(3))),
+        (
+            "tiff_planar2_rgb_extra_0_float_config_at_limit",
+            (Some(5), Some(3)),
+        ),
+        (
+            "tiff_planar2_rgb_extra_0_rational_config_at_limit",
+            (Some(5), Some(3)),
+        ),
+        (
+            "tiff_planar2_rgb_extra_0_offsets_at_limit",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_rgb_extra_0_offsets_over_limit", (None, None)),
+        (
+            "tiff_planar2_rgb_extra_0_rows2_at_limit",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_rgb_extra_0_rows2_over_limit", (None, None)),
+        (
+            "tiff_planar2_rgb_extra_0_rows4_at_limit",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_rgb_extra_0_rows4_over_limit", (None, None)),
+        (
+            "tiff_planar2_rgb_extra_0_tiles_at_limit",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_rgb_extra_0_tiles_over_limit", (None, None)),
+        (
+            "tiff_planar2_rgb_extra_0_multi_tiles_at_limit",
+            (Some(5), Some(3)),
+        ),
+        (
+            "tiff_planar2_rgb_extra_0_multi_tiles_over_limit",
+            (None, None),
+        ),
+        ("tiff_planar2_palette_extra_0_over_limit", (None, None)),
+        ("tiff_planar2_cmyk_extra_0_over_limit", (None, None)),
+        ("tiff_planar2_rgb_extra_0_be_over_limit", (None, None)),
+        ("tiff_planar2_rgb16_extra_0_at_limit", (Some(5), Some(3))),
+        ("tiff_planar2_rgb16_extra_0_over_limit", (None, None)),
+        ("jpeg_exif_long8_orientation", (Some(5), Some(3))),
+        ("png_exif_long8_orientation", (Some(5), Some(3))),
+        ("tiff_planar2_gray_photo1_bps4_offsets2", (Some(5), Some(3))),
+        ("tiff_planar2_gray_photo1_bps4_offsets3", (Some(5), Some(3))),
+        ("tiff_planar2_gray_photo1_bps4_offsets4", (None, None)),
+        ("tiff_planar2_gray_photo1_bps8_offsets1", (Some(5), Some(3))),
+        ("tiff_planar2_gray_photo1_bps8_offsets2", (None, None)),
+        ("tiff_planar2_gray_photo0_bps8_offsets2", (Some(5), Some(3))),
+        ("tiff_planar2_gray_photo0_bps1_offsets2", (Some(5), Some(3))),
+        ("tiff_planar2_gray_photo1_bps1_offsets2", (None, None)),
     ] {
         let minta = keres_mintat(nev);
         assert!(minta.is_some(), "hiányzó minta: {nev}");
@@ -225,6 +276,54 @@ fn tiff_planar2_extra_mintak_picasapy_szerint() {
             assert_eq!((eredmeny.szelesseg, eredmeny.magassag), vart_meret, "{nev}");
         }
     }
+}
+
+#[test]
+fn tiff_planar2_hatarok_picasapy_szerint() {
+    let esetek = [
+        ("tiff_classic_long8_dims", (Some(5), Some(3))),
+        ("tiff_planar2_rgb_extra_0_float_config", (None, None)),
+        ("tiff_planar2_rgb_extra_0_rational_config", (None, None)),
+        ("tiff_planar2_gray_extra_0_lzw", (Some(5), Some(3))),
+        ("tiff_planar2_gray_extra_0_one_offset", (Some(5), Some(3))),
+        ("tiff_planar2_rgb_extra_0_single_bps", (None, None)),
+        (
+            "tiff_planar2_rgb_extra_0_offsets_at_limit",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_rgb_extra_0_offsets_over_limit", (None, None)),
+        (
+            "tiff_planar2_rgb_extra_0_rows2_at_limit",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_rgb_extra_0_rows2_over_limit", (None, None)),
+        (
+            "tiff_planar2_rgb_extra_0_tiles_at_limit",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_rgb_extra_0_tiles_over_limit", (None, None)),
+        ("tiff_planar2_palette_extra_0", (Some(5), Some(3))),
+        ("tiff_planar2_cmyk_extra_0", (Some(5), Some(3))),
+        ("tiff_planar2_rgb_extra_0_be_at_limit", (Some(5), Some(3))),
+        ("tiff_planar2_gray_extra_0_rejected", (None, None)),
+    ];
+    let mut elteresek = Vec::new();
+    for (nev, vart_meret) in esetek {
+        let minta = keres_mintat(nev);
+        assert!(minta.is_some(), "hiányzó minta: {nev}");
+        if let Some(minta) = minta {
+            let eredmeny = olvas(&dekodol_hex(minta.hex));
+            if eredmeny != vart_metaadat(minta)
+                || (eredmeny.szelesseg, eredmeny.magassag) != vart_meret
+            {
+                elteresek.push(format!(
+                    "{nev}: Rust={eredmeny:?}, PicasaPy={:?}",
+                    vart_metaadat(minta)
+                ));
+            }
+        }
+    }
+    assert!(elteresek.is_empty(), "{}", elteresek.join("\n"));
 }
 
 fn ellenoriz_mintakat(nevek: &[&str]) {
