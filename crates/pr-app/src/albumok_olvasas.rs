@@ -3,7 +3,7 @@
 //! Az [`AlbumForras`] az induló beolvasás után a mappafigyelő szálára kerül, és akkor ad új
 //! listát, ha a képek vagy az ini-fájlok változtak.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -44,8 +44,11 @@ impl AlbumForras {
         }
     }
 
-    /// Az induló beolvasás: a mappalista rendezési sorai és az albumlista.
-    pub(crate) fn olvas(&mut self, mappak: &[Mappa]) -> (Vec<MappaRendezesiSor>, AlbumLista) {
+    /// Az induló beolvasás: rendezési sorok, albumlista és a csillagos képek útvonalai.
+    pub(crate) fn olvas(
+        &mut self,
+        mappak: &[Mappa],
+    ) -> (Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>) {
         // az ujjlenyomat az olvasás előtt készül, így a közben történt írás nem vész el
         self.inik = ini_ujjlenyomat(mappak, &self.inik);
         self.indexbol(mappak).unwrap_or_else(|hiba| {
@@ -53,6 +56,7 @@ impl AlbumForras {
             (
                 oldalsav::rendezesi_sorok_mappakbol(mappak),
                 albumlista_beolvas(mappak, None, most_ns()),
+                HashSet::new(),
             )
         })
     }
@@ -70,7 +74,7 @@ impl AlbumForras {
             return None;
         }
         let lista = match self.indexbol(mappak) {
-            Ok((_, lista)) => lista,
+            Ok((_, lista, _)) => lista,
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
                 self.sikertelen += 1;
@@ -85,14 +89,22 @@ impl AlbumForras {
         Some(lista)
     }
 
-    fn indexbol(&self, mappak: &[Mappa]) -> Result<(Vec<MappaRendezesiSor>, AlbumLista), Hiba> {
+    fn indexbol(
+        &self,
+        mappak: &[Mappa],
+    ) -> Result<(Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>), Hiba> {
         // az őr az index lezárása után enged tovább
         let _sor = index_sor::sorra_var();
         let mut index = Index::megnyit(&self.index_ut)?;
         index.frissit(mappak)?;
         let sorok = index.mappa_rendezesi_sorok(false)?;
         let adatok = index.album_mappa_adatok(mappak)?;
-        Ok((sorok, albumlista_beolvas(mappak, Some(&adatok), most_ns())))
+        let csillagos = index.csillagos_kepek()?.into_iter().collect();
+        Ok((
+            sorok,
+            albumlista_beolvas(mappak, Some(&adatok), most_ns()),
+            csillagos,
+        ))
     }
 }
 

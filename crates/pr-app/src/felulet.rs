@@ -5,8 +5,10 @@ use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{
+    mpsc::{self, Receiver, Sender},
+    Arc,
+};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
@@ -311,7 +313,7 @@ impl Kezelo {
     }
 
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
-        kep_megnyitasa(app, &self.allapot, id, &self.eredmeny_ki)
+        racs_felulet::kep_megnyitasa(app, &self.allapot, id, &self.eredmeny_ki)
     }
 
     pub(crate) fn varj_indulora(
@@ -480,6 +482,7 @@ impl Kezelo {
                     .borrow_mut()
                     .alkalmaz_nezet_adat(app, rendezesi_sorok);
             }
+            Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
             Eredmeny::Nagy { id, foto, kep } => {
                 let allapot = self.allapot.borrow();
@@ -658,23 +661,6 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
-fn kep_megnyitasa(
-    app: &AppWindow,
-    allapot: &RefCell<Allapot>,
-    id: usize,
-    ki: &Sender<Eredmeny>,
-) -> bool {
-    let Some((foto, elonezet)) = allapot.borrow_mut().megnyit(id) else {
-        return false;
-    };
-    // a bélyegkép azonnal látszik, a nagy kép a dekódolás után váltja le
-    app.set_nezo_cim(foto.ut.display().to_string().into());
-    app.set_nezo_kep(elonezet.unwrap_or_default());
-    app.set_nezo_nyitva(true);
-    munkasok::nagy_kep(id, foto, ki.clone());
-    true
-}
-
 fn visszahivasok(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -698,7 +684,7 @@ fn visszahivasok(
     let (gyenge, a, ki) = (app.as_weak(), Rc::clone(allapot), ki.clone());
     app.on_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
-        kep_megnyitasa(&app, &a, id as usize, &ki);
+        racs_felulet::kep_megnyitasa(&app, &a, id as usize, &ki);
     });
 
     let (gyenge, a, esc_ki) = (app.as_weak(), Rc::clone(allapot), felulet_ki.clone());

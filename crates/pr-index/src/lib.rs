@@ -333,6 +333,11 @@ impl Index {
         kepek::mappaban(&self.kapcsolat, mappa)
     }
 
+    /// A csillaggal jelölt képek útvonalát adja vissza.
+    pub fn csillagos_kepek(&self) -> Result<Vec<PathBuf>, Hiba> {
+        kepek::csillagos_kepek(&self.kapcsolat)
+    }
+
     /// A látható mappák képei (a rejtett képek megjelölve) és az albumdefiníciók az Albumok
     /// szakaszhoz.
     pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {

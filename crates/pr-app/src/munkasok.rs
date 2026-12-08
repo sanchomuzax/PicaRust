@@ -50,6 +50,9 @@ pub enum Eredmeny {
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
     },
+    Csillagok {
+        kepek: HashSet<PathBuf>,
+    },
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
     Valtozasok {
@@ -131,8 +134,11 @@ pub fn indit_indulo_beolvasas_nezetre(
             mappak.iter().map(|m| m.fotok.len()).sum::<usize>()
         ));
         let mut albumok = AlbumForras::uj(&gyorstar);
-        let (rendezesi_sorok, albumlista) = albumok.olvas(&mappak);
+        let (rendezesi_sorok, albumlista, csillagos_kepek) = albumok.olvas(&mappak);
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
+        let _ = beallitas_ki.send(Eredmeny::Csillagok {
+            kepek: csillagos_kepek,
+        });
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
@@ -524,6 +530,61 @@ mod tesztek {
         assert_eq!(mappak.len(), 1);
         assert_eq!(mappak[0].nev, "album");
         assert!(arc_kesz_kulcsok.contains("felismert"));
+        Ok(())
+    }
+
+    #[test]
+    fn indulo_indexbetoltes_csillagot_es_albumot_is_tovabbit() -> Result<(), String> {
+        let gyoker = TesztMappa::uj("csillag-album-indulo")?;
+        let album_mappa = gyoker.join("album");
+        std::fs::create_dir_all(&album_mappa).map_err(|hiba| hiba.to_string())?;
+        let foto_ut = album_mappa.join("csillagos.png");
+        RgbImage::from_pixel(8, 8, Rgb([120, 80, 40]))
+            .save_with_format(&foto_ut, ImageFormat::Png)
+            .map_err(|hiba| hiba.to_string())?;
+        std::fs::write(
+            album_mappa.join(".picasa.ini"),
+            "[.album:teszt-album]\nname=Tesztalbum\ntoken=teszt-album\n\
+             [csillagos.png]\nstar=yes\nalbums=teszt-album\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        let gyorstar = gyoker.join("gyorstar");
+        let (ki, be) = mpsc::channel();
+        indit_indulo_beolvasas_nezetre(
+            gyoker.to_path_buf(),
+            gyorstar,
+            gyoker.join("arcok.tsv"),
+            ki,
+        );
+
+        let hatarido = Instant::now() + Duration::from_secs(3);
+        let mut csillagok = None;
+        let mut album_tagok = None;
+        while (csillagok.is_none() || album_tagok.is_none()) && Instant::now() < hatarido {
+            let maradek = hatarido.saturating_duration_since(Instant::now());
+            let eredmeny = be
+                .recv_timeout(maradek)
+                .map_err(|hiba| format!("az induló indexadat nem érkezett meg: {hiba}"))?;
+            match eredmeny {
+                Eredmeny::Csillagok { kepek } => csillagok = Some(kepek),
+                Eredmeny::AlbumAdat(lista, _) => {
+                    album_tagok = Some(lista.lathato_tagok("]star"));
+                }
+                _ => {}
+            }
+        }
+
+        assert_eq!(
+            csillagok,
+            Some(HashSet::from([foto_ut.clone()])),
+            "a csillagútvonal az indexből jusson el a háttérüzenetbe"
+        );
+        assert_eq!(
+            album_tagok,
+            Some(vec![foto_ut]),
+            "az albumforrás is maradjon bekötve az induló indexbetöltésbe"
+        );
         Ok(())
     }
 

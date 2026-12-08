@@ -61,6 +61,7 @@ pub struct Allapot {
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
     kijelolt: BTreeSet<usize>,
+    csillagos_kepek: HashSet<PathBuf>,
     felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
     szures: racs_szuro::Szures,
@@ -79,6 +80,7 @@ impl Allapot {
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
             kijelolt: BTreeSet::new(),
+            csillagos_kepek: HashSet::new(),
             felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
             szures: racs_szuro::Szures::default(),
@@ -99,6 +101,14 @@ impl Allapot {
 
     pub fn felirat_mod_beallit(&mut self, mod_ertek: &str) -> bool {
         self.felirat.valaszt(mod_ertek)
+    }
+
+    pub(crate) fn csillagok_beallit(&mut self, kepek: HashSet<PathBuf>) -> bool {
+        if self.csillagos_kepek == kepek {
+            return false;
+        }
+        self.csillagos_kepek = kepek;
+        true
     }
 
     /// A méretváltás után újraszámolja a rács oszlopait, a felső tartalmat megőrizve.
@@ -395,6 +405,7 @@ impl Allapot {
             kep_mag: kep_meret.map_or(0, |meret| meret.height as i32),
             id: id as i32,
             kijelolt: self.kijelolt.contains(&id),
+            csillag: self.csillagos_kepek.contains(&self.fotok[id].ut),
             felirat: felirat.szoveg.into_owned().into(),
             felirat_sav: i32::from(felirat.sav_magassag),
         }
