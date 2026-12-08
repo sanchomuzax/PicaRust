@@ -611,6 +611,72 @@ impl<'a> Tiff<'a> {
             Bajsorrend::Nagy => u32::from_be_bytes(bejegyzes.ertek),
         })
     }
+
+    fn nyers_adat<'b>(&'b self, bejegyzes: &'b Bejegyzes) -> Option<&'b [u8]> {
+        let meret = tiff_tipus_meret(bejegyzes.tipus)?;
+        let darab = usize::try_from(bejegyzes.darab).ok()?;
+        if darab == 0 {
+            return None;
+        }
+        let teljes_meret = meret.checked_mul(darab)?;
+        if teljes_meret <= 4 {
+            bejegyzes.ertek.get(..teljes_meret)
+        } else {
+            let tol = usize::try_from(self.ertek_egesz(bejegyzes)?).ok()?;
+            let veg = tol.checked_add(teljes_meret)?;
+            self.bajtok.get(tol..veg)
+        }
+    }
+
+    fn datum_bejegyzes(&self, bejegyzes: &Bejegyzes) -> Option<DatumBejegyzes> {
+        if bejegyzes.tipus == 2 {
+            let ertek = self.ascii(bejegyzes)?;
+            return (!ertek.is_empty()).then_some(DatumBejegyzes::Szoveg(ertek));
+        }
+        let adat = self.nyers_adat(bejegyzes)?;
+        let nem_ures = match bejegyzes.tipus {
+            1 | 7 => true,
+            _ if bejegyzes.darab > 1 => true,
+            3 | 4 | 6 | 8 | 9 | 13 => adat.iter().any(|bajt| *bajt != 0),
+            5 | 10 => {
+                let (szamlalo, nevezo) = adat.split_at_checked(4)?;
+                szamlalo != [0, 0, 0, 0] || nevezo == [0, 0, 0, 0]
+            }
+            11 => {
+                let negy: [u8; 4] = adat.try_into().ok()?;
+                let ertek = match self.sorrend {
+                    Bajsorrend::Kis => f32::from_le_bytes(negy),
+                    Bajsorrend::Nagy => f32::from_be_bytes(negy),
+                };
+                ertek != 0.0
+            }
+            12 => {
+                let nyolc: [u8; 8] = adat.try_into().ok()?;
+                let ertek = match self.sorrend {
+                    Bajsorrend::Kis => f64::from_le_bytes(nyolc),
+                    Bajsorrend::Nagy => f64::from_be_bytes(nyolc),
+                };
+                ertek != 0.0
+            }
+            _ => return None,
+        };
+        nem_ures.then_some(DatumBejegyzes::Megallit)
+    }
+}
+
+enum DatumBejegyzes {
+    Szoveg(Vec<u8>),
+    Megallit,
+}
+
+fn tiff_tipus_meret(tipus: u16) -> Option<usize> {
+    match tipus {
+        1 | 2 | 6 | 7 => Some(1),
+        3 | 8 => Some(2),
+        4 | 9 | 11 | 13 => Some(4),
+        5 | 10 | 12 => Some(8),
+        _ => None,
+    }
 }
 
 fn tiff_metaadat(bajtok: &[u8]) -> (Option<String>, u8) {
@@ -620,18 +686,18 @@ fn tiff_metaadat(bajtok: &[u8]) -> (Option<String>, u8) {
     if tiff.elso_ifd == 0 {
         return (None, 1);
     }
-    let original = tiff
+    let datum = match tiff
         .ifd_mutato()
         .and_then(|exif_ifd| tiff.bejegyzes(exif_ifd, 0x9003))
-        .and_then(|bejegyzes| tiff.ascii(&bejegyzes))
-        .filter(|ertek| !ertek.is_empty());
-    let datum = if let Some(original) = original {
-        datum_iso(&original)
-    } else {
-        tiff.bejegyzes(tiff.elso_ifd, 0x0132)
+        .and_then(|bejegyzes| tiff.datum_bejegyzes(&bejegyzes))
+    {
+        Some(DatumBejegyzes::Szoveg(ertek)) => datum_iso(&ertek),
+        Some(DatumBejegyzes::Megallit) => None,
+        None => tiff
+            .bejegyzes(tiff.elso_ifd, 0x0132)
             .and_then(|bejegyzes| tiff.ascii(&bejegyzes))
             .filter(|ertek| !ertek.is_empty())
-            .and_then(|ertek| datum_iso(&ertek))
+            .and_then(|ertek| datum_iso(&ertek)),
     };
 
     let tajolas = tiff
