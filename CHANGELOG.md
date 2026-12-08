@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.8.0] - 2026-12-08
+
+- Működik a keresés: a felső sáv keresőmezőjébe gépelve a rács a név (fájl vagy mappa) szerinti találatokra szűkül, a mezőt kiürítve, a × gombbal vagy Esc-kel visszaáll a teljes képtár. A csillagos és a videós szűrőgomb is használható, egyszerre legfeljebb egy; az arcos gomb még nem aktív. (#355)
+- Keresés közben a kijelölés (kattintás, Shift, Ctrl+A) csak a látszó képekre vonatkozik. A keresőmezőn kívül az Esc előbb a kijelölést szünteti meg, a következő lenyomás törli a keresést. (#355)
+
 ## [0.7.0] - 2026-12-07
 
 - A rács képkijelölést és bélyegképméret-csúszkát kapott, az üres képtár pedig megjeleníti az üres állapotot; az Összes kijelölése menüből és Ctrl+A-val is működik (#346).
