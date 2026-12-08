@@ -405,3 +405,14 @@ fn mappavaltas_modellje_alkalmazza_a_1183_as_kivetelt() {
     assert!(kijeloles.mappa_valtas_szukseges(Some(CsoportTartomany::ures())));
     assert!(kijeloles.mappa_valtas_szukseges(None));
 }
+
+#[test]
+fn kijeloles_megforditasa_az_aktiv_csoport_kiegeszitojet_valasztja() {
+    let mut kijeloles = Kijeloles::uj();
+    kijeloles.kattintas(1, false, false, Some(tartomany(0, 5)));
+    kijeloles.kattintas(3, true, false, Some(tartomany(0, 5)));
+
+    kijeloles.megfordit_kijelolest(8, Some(tartomany(0, 5)));
+
+    assert_eq!(kijeloles.kijelolt(), [0, 2, 4, 5]);
+}

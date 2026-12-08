@@ -25,6 +25,8 @@ pub enum Parancs {
     Kilepes,
     VisszaAKonyvtarba,
     OsszesKijelolese,
+    KijelolesTorlese,
+    KijelolesMegforditasa,
     UgrasAKonyvtarElejere,
     UgrasAzUtolsoMappahoz,
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
@@ -39,6 +41,7 @@ struct ProgramAllapot {
     nezo_nyitva: bool,
     mappak: usize,
     aktiv_mappa_van_kep: bool,
+    van_kijeloles: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
 }
@@ -54,6 +57,7 @@ impl ProgramAllapot {
             nezo_nyitva: app.get_nezo_nyitva(),
             mappak: mappalista.row_count(),
             aktiv_mappa_van_kep: aktiv_mappa.is_some_and(|mappa| mappa.db > 0),
+            van_kijeloles: app.get_van_kijeloles(),
             nezet: app.get_nezet_menu(),
         }
     }
@@ -62,7 +66,11 @@ impl ProgramAllapot {
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
 pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     match azonosito {
-        "select-all" => Some(Parancs::OsszesKijelolese),
+        "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
+        "c-lear-selection" | "folderMenuClearSelection" => Some(Parancs::KijelolesTorlese),
+        "menuEditInvertSelection" | "folderMenuInvertSelection" => {
+            Some(Parancs::KijelolesMegforditasa)
+        }
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
@@ -110,7 +118,10 @@ fn engedelyezett(parancs: Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
-        Parancs::OsszesKijelolese => !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep,
+        Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
+            !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
+        }
+        Parancs::KijelolesTorlese => !allapot.nezo_nyitva && allapot.van_kijeloles,
         Parancs::UgrasAKonyvtarElejere | Parancs::UgrasAzUtolsoMappahoz => {
             !allapot.nezo_nyitva && allapot.mappak > 0
         }
@@ -188,7 +199,7 @@ fn menusor_eleme(
         tetel_parancsa(tetel.azonosito).is_some_and(|parancs| engedelyezett(parancs, allapot));
     MenuTetel {
         azonosito: tetel.azonosito.into(),
-        felirat: mnemonik_nelkul(tetel.magyar).into(),
+        felirat: mnemonik_nelkul(&crate::programnev::felirat(tetel.magyar)).into(),
         gyorsbillentyu: tetel.gyorsbillentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !mukodik,
@@ -205,7 +216,7 @@ fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
         .iter()
         .map(|menu| MenuCim {
             azonosito: menu.azonosito.into(),
-            felirat: mnemonik_nelkul(menu.magyar).into(),
+            felirat: mnemonik_nelkul(&crate::programnev::felirat(menu.magyar)).into(),
             panel: panelt_epit(menu.gyerekek, allapot, &mut panelek),
         })
         .collect();
@@ -299,6 +310,8 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Kilepes => kilep(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
+        Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
+        Parancs::KijelolesMegforditasa => app.invoke_kijeloles_megfordit(),
         // a rács görög; az oldalsáv sorszámos kattintása a fa gyökerét becsukná
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),

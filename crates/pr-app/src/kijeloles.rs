@@ -1,6 +1,6 @@
 //! A képrács felülettől független kijelölési állapota és műveletei.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 /// A rácsban összefüggő képcsoport zárt, abszolút indexű tartománya.
@@ -213,6 +213,25 @@ impl Kijeloles {
         if let Some(&elso) = self.kijelolt.first() {
             self.kurzor = Some(elso);
         }
+    }
+
+    /// A megadott csoportban a kijelölt képek kiegészítőjét választja ki.
+    pub(crate) fn megfordit_kijelolest(
+        &mut self,
+        foto_db: usize,
+        csoport: Option<CsoportTartomany>,
+    ) {
+        let jelenlegi: HashSet<usize> = self.kijelolt.iter().copied().collect();
+        let (elso, utana) = csoport.map_or((0, foto_db), |csoport| {
+            (
+                csoport.elso.min(foto_db),
+                csoport.utolso.saturating_add(1).min(foto_db),
+            )
+        });
+        self.kijelolt = (elso..utana)
+            .filter(|sor| !jelenlegi.contains(sor))
+            .collect();
+        self.kurzor = self.kijelolt.first().copied();
     }
 
     /// Törli a kijelölt indexeket és a kurzort mappaváltáskor.

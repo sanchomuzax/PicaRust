@@ -283,6 +283,47 @@ impl Proba {
         self.kezelo.utem(&self.app);
     }
 
+    fn helyi_menu_tetel_kattintas(&mut self, azonosito: &str) -> Result<(), String> {
+        self.menupontok.borrow_mut().clear();
+        let hely = LogicalPosition::new(60.0, 62.0);
+        let ablak = self.app.window();
+        ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
+        ablak.dispatch_event(WindowEvent::PointerPressed {
+            position: hely,
+            button: PointerEventButton::Right,
+        });
+        ablak.dispatch_event(WindowEvent::PointerReleased {
+            position: hely,
+            button: PointerEventButton::Right,
+        });
+        self.menut_rajzol();
+
+        let panelek = self.app.global::<MenuAllapot>().get_panelek();
+        let (panel, sor, tetel) = panelek
+            .iter()
+            .enumerate()
+            .find_map(|(panel, adat)| {
+                adat.tetelek
+                    .iter()
+                    .enumerate()
+                    .find(|(_, tetel)| tetel.azonosito == azonosito)
+                    .map(|(sor, tetel)| (panel, sor, tetel))
+            })
+            .ok_or_else(|| format!("nincs {azonosito} a megnyitott mappamenüben"))?;
+        if tetel.tiltott {
+            return Err(format!("a mappamenü {azonosito} tétele szürke"));
+        }
+        let (x, y, szelesseg, magassag) = self
+            .menupontok
+            .borrow()
+            .iter()
+            .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+            .map(|(_, _, x, y, sz, m)| (*x, *y, *sz, *m))
+            .ok_or_else(|| format!("nem rajzolódott ki a(z) {azonosito} menüpont"))?;
+        self.kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
+        Ok(())
+    }
+
     fn dupla_kattintas(&mut self, x: f32, y: f32) {
         let ablak = self.app.window();
         let hely = LogicalPosition::new(x, y);
@@ -515,6 +556,28 @@ fn szerkesztes_menu_es_ctrl_a_az_aktiv_mappa_minden_kepet_kijeloli() -> Result<(
     proba.ctrl_a();
     assert_eq!(proba.kijelolt(), [0, 1, 2, 3, 4, 5]);
     assert!(proba.cella_kijelolt(5));
+    Ok(())
+}
+
+#[test]
+fn a_mappamenuben_valodi_egerkattintas_mukodteti_a_harom_kijelolest() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.app.set_aktiv_mappa(0);
+
+    for magassag in [675, 680, 685] {
+        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+        proba.helyi_menu_tetel_kattintas("folderMenuSelectAll")?;
+        assert_eq!(proba.kijelolt(), [0, 1, 2, 3, 4, 5]);
+
+        proba.helyi_menu_tetel_kattintas("folderMenuClearSelection")?;
+        assert!(proba.kijelolt().is_empty());
+
+        proba.kep_kattintas(1, &[])?;
+        proba.kep_kattintas(3, &[Key::Control])?;
+        assert_eq!(proba.kijelolt(), [1, 3]);
+        proba.helyi_menu_tetel_kattintas("folderMenuInvertSelection")?;
+        assert_eq!(proba.kijelolt(), [0, 2, 4, 5]);
+    }
     Ok(())
 }
 
