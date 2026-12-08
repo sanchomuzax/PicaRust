@@ -165,6 +165,7 @@ pub(crate) struct Kezelo {
     eredmeny_ki: Sender<Eredmeny>,
     munkak: Arc<Sorban<Munka>>,
     gyoker: PathBuf,
+    gyorstar: Option<PathBuf>,
     indulo: InduloAllapot,
     mappa_sor: VecDeque<UtemezettMappa>,
     arc_ki: Sender<Foto>,
@@ -193,6 +194,7 @@ impl Kezelo {
         Self::uj(
             app,
             gyoker,
+            None,
             munkak,
             (eredmeny_ki, be),
             arc_ki,
@@ -212,6 +214,7 @@ impl Kezelo {
     fn uj(
         app: &AppWindow,
         gyoker: PathBuf,
+        gyorstar: Option<PathBuf>,
         munkak: Arc<Sorban<Munka>>,
         (eredmeny_ki, be): (Sender<Eredmeny>, Receiver<Eredmeny>),
         arc_ki: Sender<Foto>,
@@ -248,6 +251,7 @@ impl Kezelo {
             eredmeny_ki,
             munkak,
             gyoker,
+            gyorstar,
             indulo: InduloAllapot::default(),
             mappa_sor: VecDeque::new(),
             arc_ki,
@@ -517,13 +521,24 @@ impl Kezelo {
             return;
         };
         let albumok = self.oldalsav_kezelo.borrow_mut().albumok.forras_atadasa();
-        self.figyelo_olvasas = munkasok::indit_mappafigyelo(
-            self.gyoker.clone(),
-            std::mem::take(&mut self.figyelo_ismert_almappak),
-            mappak,
-            self.eredmeny_ki.clone(),
-            albumok,
-        );
+        let ismert = std::mem::take(&mut self.figyelo_ismert_almappak);
+        self.figyelo_olvasas = match self.gyorstar.clone() {
+            Some(gyorstar) => munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
+                self.gyoker.clone(),
+                gyorstar,
+                ismert,
+                mappak,
+                self.eredmeny_ki.clone(),
+                albumok,
+            ),
+            None => munkasok::indit_mappafigyelo(
+                self.gyoker.clone(),
+                ismert,
+                mappak,
+                self.eredmeny_ki.clone(),
+                albumok,
+            ),
+        };
     }
 }
 
@@ -590,6 +605,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let mut kezelo = Kezelo::uj(
         &app,
         beallitas.gyoker.clone(),
+        Some(beallitas.gyorstar.clone()),
         munkak,
         (eredmeny_ki.clone(), eredmeny_be),
         arc_ki,

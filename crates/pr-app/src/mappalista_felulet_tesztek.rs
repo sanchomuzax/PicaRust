@@ -34,6 +34,7 @@ impl Kezelo {
         let mut kezelo = Self::uj(
             app,
             gyoker,
+            None,
             Arc::new(Sorban::uj()),
             (eredmeny_ki, be),
             arc_ki,
@@ -126,6 +127,7 @@ fn kezelo_uj_a_modell_szerinti_ures_racs_feliratot_allitja_be() -> Result<(), St
     let _kezelo = Kezelo::uj(
         &app,
         PathBuf::from("keptar"),
+        None,
         Arc::new(Sorban::uj()),
         (eredmeny_ki, be),
         arc_ki,
@@ -609,6 +611,7 @@ fn a_mappak_utan_erkezo_indulo_beallitas_is_elore_keri_a_boritokat() -> Result<(
     let mut kezelo = Kezelo::uj(
         &app,
         PathBuf::from("/teszt"),
+        None,
         Arc::new(Sorban::uj()),
         (eredmeny_ki, be),
         arc_ki,

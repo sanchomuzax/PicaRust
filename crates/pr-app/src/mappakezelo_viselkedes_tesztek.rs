@@ -27,6 +27,71 @@ fn szoveg(ut: &Path) -> String {
     ut.to_string_lossy().into_owned()
 }
 
+fn kattints_fasorra(proba: &mut Proba, ut: &Path) -> Result<(), String> {
+    let mut szulok = ut.ancestors().skip(1).collect::<Vec<_>>();
+    szulok.reverse();
+    for szulo in szulok {
+        let sorok = proba.app.get_mappakezelo_sorok();
+        let index = (0..sorok.row_count()).find(|index| {
+            sorok
+                .row_data(*index)
+                .is_some_and(|sor| sor.ut.as_str() == szulo.to_string_lossy())
+        });
+        let Some(index) = index else {
+            continue;
+        };
+        let Some(sor) = sorok.row_data(index) else {
+            continue;
+        };
+        if !sor.van_gyerek || sor.nyitva {
+            continue;
+        }
+        proba.kattint(
+            proba.app.get_mappakezelo_fa_kinyito_x(),
+            proba.app.get_mappakezelo_fa_y() + index as f32 * 23.0,
+        );
+        let szulo_ut = sor.ut.to_string();
+        proba.varj("a fa szülőmappájának kinyitására", |proba| {
+            let sorok = proba.app.get_mappakezelo_sorok();
+            (0..sorok.row_count()).any(|index| {
+                sorok
+                    .row_data(index)
+                    .is_some_and(|sor| sor.ut == szulo_ut && sor.nyitva)
+            })
+        })?;
+    }
+    let sorok = proba.app.get_mappakezelo_sorok();
+    let sor = (0..sorok.row_count())
+        .find(|index| {
+            sorok
+                .row_data(*index)
+                .is_some_and(|sor| sor.ut.as_str() == szoveg(ut))
+        })
+        .ok_or_else(|| format!("a mappafa nem tartalmazza: {}", ut.display()))?;
+    let vart = szoveg(ut);
+    proba.kattint(
+        proba.app.get_mappakezelo_fa_x(),
+        proba.app.get_mappakezelo_fa_y() + sor as f32 * 23.0,
+    );
+    proba.varj("a fa egérrel választott sorára", |proba| {
+        proba.app.get_mappakezelo_kijelolt_utvonal() == vart
+    })
+}
+
+fn kattint_jelolore(proba: &Proba) {
+    proba.kattint(
+        proba.app.get_mappakezelo_modal_jelolo_x(),
+        proba.app.get_mappakezelo_modal_jelolo_y(),
+    );
+}
+
+fn kattint_arc_igenre(proba: &Proba) {
+    proba.kattint(
+        proba.app.get_mappakezelo_modal_igen_x(),
+        proba.app.get_mappakezelo_modal_igen_y(),
+    );
+}
+
 impl Proba {
     fn megnyit_es_betolt(&mut self) -> Result<(), String> {
         self.app.invoke_mappakezelo_kerve();
@@ -122,6 +187,8 @@ fn a_zart_es_a_valtozatlan_parbeszed_nem_epiti_ujra_a_sormodellt() -> Result<(),
 fn a_lenyomas_es_a_felengedes_kozti_utem_nem_nyeli_el_a_kattintast() -> Result<(), String> {
     kulon_szalon(|proba| {
         proba.megnyit_es_betolt()?;
+        let gyoker = proba.gyoker.clone();
+        kattints_fasorra(proba, &gyoker)?;
         let vart = proba
             .app
             .get_mappakezelo_sorok()
@@ -149,6 +216,104 @@ fn a_lenyomas_es_a_felengedes_kozti_utem_nem_nyeli_el_a_kattintast() -> Result<(
         kell(
             proba.app.get_mappakezelo_kijelolt_utvonal() == vart,
             "a lenyomás és a felengedés közti ütem elnyelte a kattintást",
+        )
+    })
+}
+
+#[test]
+fn a_kizaro_allapotu_mappanal_latszik_es_nem_mukodik_az_arc_kapcsolo() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        proba.megnyit_es_betolt()?;
+        let kizarando = proba.kizarando.clone();
+        kattints_fasorra(proba, &kizarando)?;
+        kell(
+            !proba.app.get_mappakezelo_arc_aktiv(),
+            "kizárt mappánál aktívnak látszik az arcfelismerés-kapcsoló",
+        )?;
+        let eredeti = proba.app.get_mappakezelo_arc_bekapcsolva();
+        proba.kattint(
+            proba.app.get_mappakezelo_arc_kapcsolo_x(),
+            proba.app.get_mappakezelo_arc_kapcsolo_y(),
+        );
+        kell(
+            proba.app.get_mappakezelo_arc_bekapcsolva() == eredeti,
+            "a tiltott arcfelismerés-kapcsoló megváltoztatta a piszkozatot",
+        )
+    })
+}
+
+#[test]
+fn a_mappafa_gyerekei_csak_valodi_kinyitasra_toltodnek_be() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        proba.megnyit_es_betolt()?;
+        let sorok = proba.app.get_mappakezelo_sorok();
+        kell(
+            sorok.row_count() == 1,
+            "a mappafa már megnyitáskor beolvasta a gyökér összes leszármazottját",
+        )?;
+        let gyoker = sorok
+            .row_data(0)
+            .ok_or("a mappafa gyökérsora hiányzik")?
+            .ut
+            .to_string();
+        proba.kattint(
+            proba.app.get_mappakezelo_fa_kinyito_x(),
+            proba.app.get_mappakezelo_fa_y(),
+        );
+        proba.varj("a gyökérmappa gyerekeinek betöltésére", |proba| {
+            let sorok = proba.app.get_mappakezelo_sorok();
+            sorok.row_count() > 1
+                && (0..sorok.row_count()).any(|index| {
+                    sorok
+                        .row_data(index)
+                        .is_some_and(|sor| sor.ut.as_str() == proba.kizarando.to_string_lossy())
+                })
+        })?;
+        let sorok = proba.app.get_mappakezelo_sorok();
+        let gyoker_index = (0..sorok.row_count())
+            .find(|index| sorok.row_data(*index).is_some_and(|sor| sor.ut == gyoker))
+            .ok_or("a kinyitott gyökérsor hiányzik")?;
+        proba.kattint(
+            proba.app.get_mappakezelo_fa_kinyito_x(),
+            proba.app.get_mappakezelo_fa_y() + gyoker_index as f32 * 23.0,
+        );
+        proba.varj("a gyökérmappa becsukására", |proba| {
+            proba.app.get_mappakezelo_sorok().row_count() == 1
+        })
+    })
+}
+
+#[test]
+fn a_kulso_figyelt_gyoker_latszik_mentes_utan_es_ujranyitaskor() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        let figyelt = [szoveg(&proba.gyoker), szoveg(&proba.kulso)];
+        let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
+        fs::write(proba.adatmappa.join("watchedfolders.txt"), bajtok)
+            .map_err(|hiba| hiba.to_string())?;
+        proba.megnyit_es_betolt()?;
+        kell(
+            proba.app.get_mappakezelo_sorok().row_count() == 2,
+            "a képtáron kívüli figyelt gyökér nem jelent meg a fában",
+        )?;
+        let kulso = proba.kulso.clone();
+        kattints_fasorra(proba, &kulso)?;
+        proba.ok_es_bezarodik()?;
+        let mentett = fs::read(proba.adatmappa.join("watchedfolders.txt"))
+            .map_err(|hiba| hiba.to_string())?;
+        let visszaolvasott =
+            pr_scan::watched::read_watched_folders(&mentett).map_err(|hiba| hiba.to_string())?;
+        kell(
+            visszaolvasott.contains(&szoveg(&kulso)),
+            "a külső figyelt gyökér nem maradt meg mentéskor",
+        )?;
+        proba.megnyit_es_betolt()?;
+        kell(
+            proba
+                .app
+                .get_mappakezelo_sorok()
+                .row_data(1)
+                .is_some_and(|sor| sor.ut.as_str() == szoveg(&kulso)),
+            "a külső figyelt gyökér újranyitás után hiányzik a fában",
         )
     })
 }
@@ -207,6 +372,83 @@ fn a_sikertelen_mentes_hibaja_a_parbeszedben_latszik_es_ujraprobalhato() -> Resu
         kell(
             mentett.excluded.contains(&szoveg(&proba.kizarando)),
             "az újrapróbált mentés nem írta ki a kizárást",
+        )
+    })
+}
+
+#[test]
+fn a_mentes_alatt_a_fuggo_allapot_latszik_es_a_betolto_reteg_felfogja_a_kattintast(
+) -> Result<(), String> {
+    kulon_szalon(|proba| {
+        proba.megnyit_es_betolt()?;
+        proba.valaszt(&proba.kizarando);
+        proba.kattint_allapot("none");
+        proba.ok_gombra();
+        kell(
+            proba.app.get_mappakezelo_betoltes(),
+            "a mentés nem mutatott betöltőréteget",
+        )?;
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == "none",
+            "a mentési réteg a régi mappaállapotra állította vissza a felületet",
+        )?;
+        let kijelolt = proba.app.get_mappakezelo_kijelolt_utvonal();
+        proba.kattint_allapot("always");
+        kell(
+            proba.app.get_mappakezelo_kijelolt_utvonal() == kijelolt
+                && proba.app.get_mappakezelo_kijelolt_allapot() == "none",
+            "a betöltőréteg alatti kattintás módosította a piszkozatot",
+        )
+    })
+}
+
+#[test]
+fn a_modal_jelolo_elveteskor_es_mentesi_hibakor_visszaall() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        fs::write(
+            proba.kizarando.join(".picasa.ini"),
+            "[pelda.jpg]\r\nfaces=rect64(3f845bcb59418507),8e2f1a3b4c5d6e7f\r\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        proba.megnyit_es_betolt()?;
+        let kizarando = proba.kizarando.clone();
+        kattints_fasorra(proba, &kizarando)?;
+        proba.kattint(
+            proba.app.get_mappakezelo_arc_kapcsolo_x(),
+            proba.app.get_mappakezelo_arc_kapcsolo_y(),
+        );
+        proba.ok_gombra();
+        kell(
+            proba.app.get_mappakezelo_modal_tipus() == 1,
+            "az arc-megerősítés hiányzik",
+        )?;
+        // A jelölő és a válasz is valódi egér-esemény.
+        kattint_jelolore(proba);
+        proba.app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Escape.into(),
+        });
+        let _ = proba.rajz();
+        kell(
+            !proba.app.get_mappakezelo_modal_jelolo(),
+            "a Mégse után beragadt a jelölő",
+        )?;
+
+        let akadaly = proba.adatmappa.join("scanlist.txt");
+        fs::create_dir(&akadaly).map_err(|hiba| hiba.to_string())?;
+        proba.ok_gombra();
+        kell(
+            proba.app.get_mappakezelo_modal_tipus() == 1,
+            "az újra megnyitott kérdés hiányzik",
+        )?;
+        kattint_jelolore(proba);
+        kattint_arc_igenre(proba);
+        proba.varj("a sikertelen arckizárási mentésre", |proba| {
+            !proba.app.get_mappakezelo_mentesi_hiba().is_empty()
+        })?;
+        kell(
+            proba.mappakezelo.borrow().elnemitott_test().is_empty()
+                && !proba.app.get_mappakezelo_modal_jelolo(),
+            "a sikertelen mentés tartósította az elnémítási jelölőt",
         )
     })
 }

@@ -36,6 +36,10 @@ pub(super) struct SorAdat {
     pub(super) ut: String,
     pub(super) melyseg: i32,
     pub(super) van_gyerek: bool,
+    pub(super) nyitva: bool,
+    pub(super) gyerekek_betoltve: bool,
+    pub(super) betoltes: bool,
+    pub(super) gyerekek: Vec<SorAdat>,
 }
 
 pub(super) struct MentesUtan {
@@ -71,7 +75,16 @@ pub(super) fn betolt(gyoker: &Path, gyorstar: &Path) -> Result<BetoltottAdat, St
         .iter()
         .filter_map(|nev| Kulcs::azonositobol(nev))
         .collect();
-    let mut sorok = Vec::new();
+    let mut sorok = vec![sor_adat(gyoker, 0)];
+    let mut latott_sor = HashSet::from([normalizalt(gyoker)]);
+    for ut in &figyelt {
+        let ut = Path::new(ut);
+        let normal = normalizalt(ut);
+        if ut.starts_with(gyoker) || !ut.is_dir() || !latott_sor.insert(normal) {
+            continue;
+        }
+        sorok.push(sor_adat(ut, 0));
+    }
     let mut arcos_mappak = Vec::new();
     let mut latott = HashSet::new();
     let mut verem = vec![(gyoker.to_path_buf(), 0usize)];
@@ -80,28 +93,10 @@ pub(super) fn betolt(gyoker: &Path, gyorstar: &Path) -> Result<BetoltottAdat, St
         if !latott.insert(normal.clone()) {
             continue;
         }
-        let nev = if melyseg == 0 {
-            normal
-                .file_name()
-                .map(|resz| resz.to_string_lossy().into_owned())
-                .filter(|nev| !nev.is_empty())
-                .unwrap_or_else(|| normal.display().to_string())
-        } else {
-            normal
-                .file_name()
-                .map(|resz| resz.to_string_lossy().into_owned())
-                .unwrap_or_else(|| normal.display().to_string())
-        };
         let gyerekek = pr_scan::almappak(&normal);
         if tartalmaz_arcadatot(&normal) {
             arcos_mappak.push(normal.to_string_lossy().into_owned());
         }
-        sorok.push(SorAdat {
-            nev,
-            ut: normal.to_string_lossy().into_owned(),
-            melyseg: i32::try_from(melyseg).unwrap_or(i32::MAX),
-            van_gyerek: !gyerekek.is_empty(),
-        });
         for gyerek in gyerekek.into_iter().rev() {
             verem.push((gyerek, melyseg.saturating_add(1)));
         }
@@ -116,6 +111,33 @@ pub(super) fn betolt(gyoker: &Path, gyorstar: &Path) -> Result<BetoltottAdat, St
         arcos_mappak,
         kezdo_kijeloles,
     })
+}
+
+pub(super) fn gyerek_sorok(ut: &Path, melyseg: i32) -> Vec<SorAdat> {
+    pr_scan::almappak(ut)
+        .into_iter()
+        .map(|gyerek| sor_adat(&gyerek, melyseg.saturating_add(1)))
+        .collect()
+}
+
+fn sor_adat(ut: &Path, melyseg: i32) -> SorAdat {
+    let normal = fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
+    let nev = normal
+        .file_name()
+        .map(|resz| resz.to_string_lossy().into_owned())
+        .filter(|nev| !nev.is_empty())
+        .unwrap_or_else(|| normal.display().to_string());
+    let van_gyerek = !pr_scan::almappak(&normal).is_empty();
+    SorAdat {
+        nev,
+        ut: normal.to_string_lossy().into_owned(),
+        melyseg,
+        van_gyerek,
+        nyitva: false,
+        gyerekek_betoltve: false,
+        betoltes: false,
+        gyerekek: Vec::new(),
+    }
 }
 
 /// Az OK figyelési és egyszeri keresési kéréseinek elbírálása (#335): a közben eltűnt mappa

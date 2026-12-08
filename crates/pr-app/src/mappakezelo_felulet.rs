@@ -31,6 +31,7 @@ enum Uzenet {
     Betoltve(Result<BetoltottAdat, String>),
     Mentes(Result<MentesUtan, String>),
     Beolvasva(Vec<Mappa>),
+    GyerekekBetoltve(String, Vec<SorAdat>),
 }
 
 pub(super) enum Valtozas {
@@ -50,6 +51,7 @@ pub(crate) struct Kezelo {
     scanlista: ScanList,
     sirkovek: Vec<String>,
     elnemitott: Vec<Kulcs>,
+    elnemitott_visszaallitas: Option<Vec<Kulcs>>,
     sorok: Vec<SorAdat>,
     arcos_mappak: Vec<String>,
     kijelolt: String,
@@ -106,6 +108,7 @@ impl Kezelo {
             scanlista: ScanList::default(),
             sirkovek: Vec::new(),
             elnemitott: Vec::new(),
+            elnemitott_visszaallitas: None,
             sorok: Vec::new(),
             arcos_mappak: Vec::new(),
             kijelolt: String::new(),
@@ -146,6 +149,14 @@ impl Kezelo {
         app.on_mappakezelo_mappa_valasztva(move |ut| {
             if let Some(app) = gyenge.upgrade() {
                 ok.borrow_mut().mappa_valasztva(&app, ut.as_str());
+            }
+        });
+
+        let gyenge = app.as_weak();
+        let ok = Rc::clone(&kezelo);
+        app.on_mappakezelo_mappa_nyitva(move |ut| {
+            if let Some(app) = gyenge.upgrade() {
+                ok.borrow_mut().mappa_nyitas(&app, ut.as_str());
             }
         });
 
@@ -254,6 +265,32 @@ impl Kezelo {
         self.frissit_felulet(app);
     }
 
+    fn mappa_nyitas(&mut self, app: &AppWindow, ut: &str) {
+        if self.mentes_folyamatban || !self.nyitva {
+            return;
+        }
+        let Some(sor) = sor_keres_mut(&mut self.sorok, ut) else {
+            return;
+        };
+        if !sor.van_gyerek || sor.betoltes {
+            return;
+        }
+        if sor.gyerekek_betoltve {
+            sor.nyitva = !sor.nyitva;
+            self.frissit_felulet(app);
+            return;
+        }
+        sor.betoltes = true;
+        let melyseg = sor.melyseg;
+        let ut = sor.ut.clone();
+        let kuldo = self.kuldo.clone();
+        self.frissit_felulet(app);
+        thread::spawn(move || {
+            let gyerekek = tar::gyerek_sorok(Path::new(&ut), melyseg);
+            let _ = kuldo.send(Uzenet::GyerekekBetoltve(ut, gyerekek));
+        });
+    }
+
     fn allapot_valasztva(&mut self, app: &AppWindow, azonosito: &str) {
         let Some(allapot) = allapot_azonositobol(azonosito) else {
             return;
@@ -288,11 +325,11 @@ impl Kezelo {
             return;
         };
         let (uj, mentes) = regi.ok(&self.arcos_mappak);
-        self.munkamenet = Some(uj);
         self.jelolo = false;
         if let Some(mentes) = mentes {
             self.mentes_indit(app, regi, mentes);
         } else {
+            self.munkamenet = Some(uj);
             self.frissit_felulet(app);
         }
     }
@@ -307,17 +344,22 @@ impl Kezelo {
             _ => Valasz::Elvetes,
         };
         let eredmeny = regi.valaszol(valasz, nema);
+        self.jelolo = false;
+        if eredmeny.mentes.is_some() && eredmeny.elnemitando.is_some() {
+            self.elnemitott_visszaallitas = Some(self.elnemitott.clone());
+        }
         if let Some(kulcs) = eredmeny.elnemitando {
             if !self.elnemitott.contains(&kulcs) {
                 self.elnemitott.push(kulcs);
             }
         }
-        self.munkamenet = Some(eredmeny.munkamenet);
         if let Some(mentes) = eredmeny.mentes {
             // sikertelen mentés után a párbeszéd a megválaszolt kérdés nélkül folytatódik
             let folytatas = regi.valaszol(Valasz::Elvetes, false).munkamenet;
+            self.munkamenet = Some(folytatas.clone());
             self.mentes_indit(app, folytatas, mentes);
         } else {
+            self.munkamenet = Some(eredmeny.munkamenet);
             self.frissit_felulet(app);
         }
     }
@@ -395,6 +437,7 @@ impl Kezelo {
         if self.mentes_folyamatban {
             return;
         }
+        self.jelolo = false;
         if let Some(munkamenet) = self.munkamenet.as_ref() {
             let uj = munkamenet.esc();
             self.nyitva = uj.nyitva();
@@ -406,6 +449,7 @@ impl Kezelo {
     }
 
     fn modal_bezar(&mut self, app: &AppWindow) {
+        self.jelolo = false;
         if let Some(munkamenet) = self.munkamenet.as_ref() {
             self.munkamenet = Some(if munkamenet.sugo_nyitva() {
                 munkamenet.sugo_bezar()
@@ -453,6 +497,7 @@ impl Kezelo {
                     self.scanlista = adat.scanlista;
                     self.sirkovek = adat.sirkovek;
                     self.elnemitott = adat.elnemitott;
+                    self.elnemitott_visszaallitas = None;
                     self.elozomenet = None;
                     self.mentes_folyamatban = false;
                     self.betoltes = false;
@@ -471,12 +516,23 @@ impl Kezelo {
                 Uzenet::Mentes(Err(hiba)) => {
                     naplo(&format!("mappakezelo-mentesi hiba: {hiba}"));
                     self.munkamenet = self.elozomenet.take();
+                    if let Some(elnemitott) = self.elnemitott_visszaallitas.take() {
+                        self.elnemitott = elnemitott;
+                    }
                     self.mentes_folyamatban = false;
                     self.betoltes = false;
                     self.mentesi_hiba = format!("{MENTESI_HIBA}\n{hiba}");
                 }
                 Uzenet::Beolvasva(mappak) => {
                     valtozasok.push(Valtozas::BeolvasottMappak(mappak));
+                }
+                Uzenet::GyerekekBetoltve(ut, gyerekek) => {
+                    if let Some(sor) = sor_keres_mut(&mut self.sorok, &ut) {
+                        sor.gyerekek = gyerekek;
+                        sor.gyerekek_betoltve = true;
+                        sor.betoltes = false;
+                        sor.nyitva = true;
+                    }
                 }
             }
         }
@@ -491,11 +547,15 @@ impl Kezelo {
         self.sor_epitesek.get()
     }
 
+    #[cfg(test)]
+    pub(crate) fn elnemitott_test(&self) -> &[Kulcs] {
+        &self.elnemitott
+    }
+
     fn listakat_frissit(&self) {
         #[cfg(test)]
         self.sor_epitesek.set(self.sor_epitesek.get() + 1);
-        let sorok = self
-            .sorok
+        let sorok = lathato_sorok(&self.sorok)
             .iter()
             .map(|sor| MappakezeloSor {
                 nev: sor.nev.clone().into(),
@@ -503,6 +563,12 @@ impl Kezelo {
                 melyseg: sor.melyseg,
                 allapot: crate::mappakezelo_megerosites::allapot_azonosito(self.allapota(&sor.ut))
                     .into(),
+                nyitva: sor.nyitva,
+                betoltes: sor.betoltes,
+                arc_kizart: self
+                    .munkamenet
+                    .as_ref()
+                    .is_some_and(|menet| menet.arc_kizart(&sor.ut)),
                 van_gyerek: sor.van_gyerek,
             })
             .collect();
@@ -543,6 +609,16 @@ impl Kezelo {
             .munkamenet
             .as_ref()
             .is_none_or(|m| !m.arc_kizart(&self.kijelolt));
+        let arc_aktiv = self.munkamenet.as_ref().is_some_and(|menet| {
+            let tarolt = tarolt_allapot(&self.scanlista, &self.kijelolt);
+            menet.arckapcsolo_elerheto(
+                &self.kijelolt,
+                tarolt.as_ref().map(|(gyoker, allapot)| Tarolt {
+                    gyoker,
+                    allapot: *allapot,
+                }),
+            )
+        });
         let (modal_tipus, modal_cim, modal_szoveg, modal_van_megse, modal_igen, modal_nem) =
             self.modal_adatok();
         app.set_mappakezelo_betoltes(self.betoltes);
@@ -553,6 +629,7 @@ impl Kezelo {
             crate::mappakezelo_megerosites::allapot_azonosito(kijelolt_allapot).into(),
         );
         app.set_mappakezelo_arc_bekapcsolva(arckapcsolva);
+        app.set_mappakezelo_arc_aktiv(arc_aktiv);
         app.set_mappakezelo_modal_tipus(modal_tipus);
         app.set_mappakezelo_modal_cim(modal_cim.into());
         app.set_mappakezelo_modal_szoveg(modal_szoveg.into());
@@ -614,6 +691,32 @@ impl Kezelo {
             "Nem".into(),
         )
     }
+}
+
+fn sor_keres_mut<'a>(sorok: &'a mut [SorAdat], ut: &str) -> Option<&'a mut SorAdat> {
+    for sor in sorok {
+        if sor.ut == ut {
+            return Some(sor);
+        }
+        if let Some(talalt) = sor_keres_mut(&mut sor.gyerekek, ut) {
+            return Some(talalt);
+        }
+    }
+    None
+}
+
+fn lathato_sorok(sorok: &[SorAdat]) -> Vec<&SorAdat> {
+    fn hozzafuz<'a>(sorok: &'a [SorAdat], lathato: &mut Vec<&'a SorAdat>) {
+        for sor in sorok {
+            lathato.push(sor);
+            if sor.nyitva {
+                hozzafuz(&sor.gyerekek, lathato);
+            }
+        }
+    }
+    let mut lathato = Vec::new();
+    hozzafuz(sorok, &mut lathato);
+    lathato
 }
 
 /// Azonos hossznál csak a megváltozott sorokat írja át: a teljes csere eldobná a sorelemeket,

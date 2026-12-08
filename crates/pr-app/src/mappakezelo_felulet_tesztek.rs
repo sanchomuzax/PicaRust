@@ -41,6 +41,7 @@ struct Proba {
     mappakezelo: Rc<RefCell<MappakezeloKezelo>>,
     racs: crate::felulet::Kezelo,
     gyoker: PathBuf,
+    kulso: PathBuf,
     adatmappa: PathBuf,
     kizarando: PathBuf,
     megse_mappa: PathBuf,
@@ -65,12 +66,15 @@ impl Proba {
         let adatmappa = ideiglenes.join("alkalmazas-adatok");
         let kizarando = konyvtar.join("kizarando");
         let megse_mappa = konyvtar.join("megse-mappa");
+        let kulso = ideiglenes.join("kulso-keptar");
         fs::create_dir_all(&kizarando).map_err(|hiba| hiba.to_string())?;
         fs::create_dir_all(&megse_mappa).map_err(|hiba| hiba.to_string())?;
         fs::create_dir_all(&adatmappa).map_err(|hiba| hiba.to_string())?;
+        fs::create_dir_all(&kulso).map_err(|hiba| hiba.to_string())?;
         let gyoker = fs::canonicalize(konyvtar).map_err(|hiba| hiba.to_string())?;
         let kizarando = fs::canonicalize(kizarando).map_err(|hiba| hiba.to_string())?;
         let megse_mappa = fs::canonicalize(megse_mappa).map_err(|hiba| hiba.to_string())?;
+        let kulso = fs::canonicalize(kulso).map_err(|hiba| hiba.to_string())?;
         let figyelt =
             pr_scan::watched::write_watched_folders(&[gyoker.to_string_lossy().into_owned()]);
         fs::write(adatmappa.join("watchedfolders.txt"), figyelt)
@@ -132,6 +136,7 @@ impl Proba {
             mappakezelo,
             racs,
             gyoker,
+            kulso,
             adatmappa,
             kizarando,
             megse_mappa,
@@ -212,30 +217,40 @@ impl Proba {
         let _ = self.rajz();
     }
 
-    fn menubol_megnyit(&mut self) -> Result<(), String> {
+    fn plain_billentyu(&self, betu: char) {
+        let ablak = self.app.window();
+        let szoveg: SharedString = betu.to_string().into();
+        ablak.dispatch_event(WindowEvent::KeyPressed {
+            text: szoveg.clone(),
+        });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text: szoveg });
+        let _ = self.rajz();
+    }
+
+    fn menubol_megnyit(&mut self, menu_index: usize, azonosito: &str) -> Result<(), String> {
         let eszkozok = self
             .app
             .global::<MenuAllapot>()
             .get_cimek()
-            .row_data(6)
-            .ok_or("hiányzik az Eszközök menücím")?;
+            .row_data(menu_index)
+            .ok_or("hiányzik a menücím")?;
         self.varj("az Eszközök menücím kirajzolására", |proba| {
             proba
                 .rajzoltak
                 .borrow()
                 .iter()
-                .any(|sor| sor.panel == -1 && sor.sor == 6)
+                .any(|sor| sor.panel == -1 && sor.sor == menu_index as i32)
         })?;
         let cim = self
             .rajzoltak
             .borrow()
             .iter()
-            .find(|sor| sor.panel == -1 && sor.sor == 6)
+            .find(|sor| sor.panel == -1 && sor.sor == menu_index as i32)
             .copied()
-            .ok_or("az Eszközök menücím nem rajzolódott ki")?;
+            .ok_or("a menücím nem rajzolódott ki")?;
         self.kattint(cim.x + cim.szelesseg / 2.0, cim.y + cim.magassag / 2.0);
-        if self.app.global::<MenuAllapot>().get_nyitott() != 6 {
-            return Err("az Eszközök menü nem nyílt meg egérrel".to_owned());
+        if self.app.global::<MenuAllapot>().get_nyitott() != menu_index as i32 {
+            return Err("a menü nem nyílt meg egérrel".to_owned());
         }
         let panel = eszkozok.panel;
         let sor = self
@@ -248,10 +263,10 @@ impl Proba {
                     panel
                         .tetelek
                         .row_data(*index)
-                        .is_some_and(|tetel| tetel.azonosito == "menuToolsFolderManager")
+                        .is_some_and(|tetel| tetel.azonosito == azonosito)
                 })
             })
-            .ok_or("hiányzik a Mappakezelő menüpont")?;
+            .ok_or("hiányzik a kért menüpont")?;
         self.varj("a Mappakezelő menüpont kirajzolására", |proba| {
             proba
                 .rajzoltak
@@ -265,7 +280,7 @@ impl Proba {
             .iter()
             .find(|rajzolt| rajzolt.panel == panel && rajzolt.sor == sor as i32)
             .copied()
-            .ok_or("a Mappakezelő menüpont nem rajzolódott ki")?;
+            .ok_or("a kért menüpont nem rajzolódott ki")?;
         self.kattint(tetel.x + 12.0, tetel.y + tetel.magassag / 2.0);
         self.varj("a Mappakezelő menüből nyitására", |proba| {
             proba.app.get_mappakezelo_nyitva()
@@ -287,8 +302,8 @@ impl Proba {
         if self.app.global::<MenuAllapot>().get_nyitott() != 6 {
             return Err("az Alt+E nem nyitotta meg az Eszközök menüt".to_owned());
         }
-        self.billentyu('m');
-        self.varj("az Alt+M Mappakezelő megnyitására", |proba| {
+        self.plain_billentyu('m');
+        self.varj("az Alt+E utáni M Mappakezelő megnyitására", |proba| {
             proba.app.get_mappakezelo_nyitva()
         })
     }
@@ -312,11 +327,25 @@ impl Proba {
     }
 
     fn figyelt_beallitasok(&mut self) -> Result<(), String> {
-        self.menubol_megnyit()?;
+        self.menubol_megnyit(6, "menuToolsFolderManager")?;
         self.varj("a mappafa betöltésére", |proba| {
             !proba.app.get_mappakezelo_betoltes()
         })?;
-        let fa_sor_index = 1;
+        self.kattint(
+            self.app.get_mappakezelo_fa_kinyito_x(),
+            self.app.get_mappakezelo_fa_y(),
+        );
+        self.varj("a képtár gyerekeinek betöltésére", |proba| {
+            proba.app.get_mappakezelo_sorok().row_count() > 1
+        })?;
+        let fa_sorok = self.app.get_mappakezelo_sorok();
+        let fa_sor_index = (0..fa_sorok.row_count())
+            .find(|index| {
+                fa_sorok
+                    .row_data(*index)
+                    .is_some_and(|sor| sor.ut.as_str() == self.kizarando.to_string_lossy())
+            })
+            .ok_or("a kizárandó mappa nem jelent meg a kinyitott fában")?;
         let fa_sor = self
             .app
             .get_mappakezelo_sorok()
@@ -488,4 +517,16 @@ fn a_mappakezelo_egeres_es_billentyuesemenyre_ment_es_elvet() -> Result<(), Stri
         .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())??;
     }
     Ok(())
+}
+
+#[test]
+fn a_fajl_mappa_hozzaadasa_menu_valodi_kattintassal_nyitja_meg() -> Result<(), String> {
+    thread::spawn(|| {
+        let mut proba = Proba::uj(680)?;
+        proba.menubol_megnyit(0, "menuFileAddFolder")?;
+        assert!(proba.app.get_mappakezelo_nyitva());
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
 }

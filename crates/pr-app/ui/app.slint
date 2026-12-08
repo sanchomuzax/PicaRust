@@ -57,6 +57,7 @@ export component AppWindow inherits Window {
     in property <string> mappakezelo-kijelolt-utvonal;
     in property <string> mappakezelo-kijelolt-allapot;
     in property <bool> mappakezelo-arc-bekapcsolva;
+    in property <bool> mappakezelo-arc-aktiv;
     in property <int> mappakezelo-modal-tipus;
     in property <string> mappakezelo-modal-cim;
     in property <string> mappakezelo-modal-szoveg;
@@ -87,12 +88,19 @@ export component AppWindow inherits Window {
     out property <length> mappakezelo-megse-y: mappakezelo-ablak.megse-y;
     out property <length> mappakezelo-arc-x: mappakezelo-ablak.arc-x;
     out property <length> mappakezelo-arc-y: mappakezelo-ablak.arc-y;
+    out property <length> mappakezelo-arc-kapcsolo-x: mappakezelo-ablak.arc-kapcsolo-x;
+    out property <length> mappakezelo-arc-kapcsolo-y: mappakezelo-ablak.arc-kapcsolo-y;
+    out property <length> mappakezelo-modal-jelolo-x: mappakezelo-ablak.modal-jelolo-x;
+    out property <length> mappakezelo-modal-jelolo-y: mappakezelo-ablak.modal-jelolo-y;
+    out property <length> mappakezelo-modal-igen-x: mappakezelo-ablak.modal-igen-x;
+    out property <length> mappakezelo-modal-igen-y: mappakezelo-ablak.modal-igen-y;
     out property <length> mappakezelo-hiba-pont-x: mappakezelo-ablak.hiba-pont-x;
     out property <length> mappakezelo-hiba-pont-y: mappakezelo-ablak.hiba-pont-y;
     out property <length> mappakezelo-hiba-bezar-x: mappakezelo-ablak.hiba-bezar-x;
     out property <length> mappakezelo-hiba-bezar-y: mappakezelo-ablak.hiba-bezar-y;
     out property <length> mappakezelo-fa-x: mappakezelo-ablak.fa-sor-x;
     out property <length> mappakezelo-fa-y: mappakezelo-ablak.fa-sor-y;
+    out property <length> mappakezelo-fa-kinyito-x: mappakezelo-ablak.fa-kinyito-x;
     out property <length> mappakezelo-fa-szel: mappakezelo-ablak.fa-sor-szel;
 
     callback album-valasztva(string);
@@ -111,6 +119,7 @@ export component AppWindow inherits Window {
     callback mappakezelo-kerve();
     callback mappakezelo-allapot-valasztva(string);
     callback mappakezelo-mappa-valasztva(string);
+    callback mappakezelo-mappa-nyitva(string);
     callback mappakezelo-arc-valasztva(bool);
     callback mappakezelo-ok();
     callback mappakezelo-megse();
@@ -408,6 +417,7 @@ export component AppWindow inherits Window {
         kijelolt-utvonal: root.mappakezelo-kijelolt-utvonal;
         kijelolt-allapot: root.mappakezelo-kijelolt-allapot;
         arc-bekapcsolva: root.mappakezelo-arc-bekapcsolva;
+        arc-aktiv: root.mappakezelo-arc-aktiv;
         modal-tipus: root.mappakezelo-modal-tipus;
         modal-cim: root.mappakezelo-modal-cim;
         modal-szoveg: root.mappakezelo-modal-szoveg;
@@ -418,6 +428,7 @@ export component AppWindow inherits Window {
         modal-jelolo: root.mappakezelo-modal-jelolo;
         sugo-szoveg: root.mappakezelo-sugo-szoveg;
         mappa-valasztva(ut) => { root.mappakezelo-mappa-valasztva(ut); }
+        mappa-nyitva(ut) => { root.mappakezelo-mappa-nyitva(ut); }
         allapot-valasztva(allapot) => { root.mappakezelo-allapot-valasztva(allapot); }
         arc-valasztva(be) => { root.mappakezelo-arc-valasztva(be); }
         ok => { root.mappakezelo-ok(); }

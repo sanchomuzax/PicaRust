@@ -1,13 +1,5 @@
 //! Háttérszálak: bélyegképek (magonként egy), egy arckereső és egy mappafigyelő.
 
-use std::collections::{HashMap, HashSet};
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
@@ -15,6 +7,15 @@ use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
+use std::collections::{HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+#[path = "munkasok_figyelt_gyokerek.rs"]
+pub(crate) mod figyelt_gyokerek;
 #[path = "kereso_szal.rs"]
 mod kereso_szal;
 #[path = "konyvtar.rs"]
@@ -141,7 +142,7 @@ pub fn indit_indulo_beolvasas_nezetre(
             kizart_gyokerek: beallitas_tar::scanlista_beolvas(&gyorstar).excluded,
         }));
 
-        let mappak = konyvtar::fa_beolvas(&gyoker);
+        let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt_gyokerek);
         naplo(&format!(
             "beolvasas: {} mappa, {} kep",
             mappak.len(),

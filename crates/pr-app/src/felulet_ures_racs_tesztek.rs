@@ -76,6 +76,7 @@ impl Proba {
             eredmeny_ki,
             munkak,
             gyoker: gyoker(),
+            gyorstar: None,
             indulo: InduloAllapot::default(),
             mappa_sor: VecDeque::new(),
             arc_ki,

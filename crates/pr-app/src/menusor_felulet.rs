@@ -91,7 +91,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
-        "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
+        "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "contextMenuOpenWithChoose" | "contextMenuOpenWithNative" => {
             Some(Parancs::TarsitasValaszto)
@@ -139,7 +139,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
-        Parancs::Mappakezelo => true,
+        Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -387,9 +387,25 @@ fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
         }
     }
     if menu.get_nyitott() >= 0 {
-        // nyitott menü mellett csak az Esc számít
         if billentyu == "Esc" {
             menu.invoke_zarj();
+        } else if billentyu.chars().count() == 1 {
+            let betu = billentyu.to_lowercase();
+            if let Ok(index) = usize::try_from(menu.get_nyitott()) {
+                if let Some(tetel) = menusor::fomenuk().get(index).and_then(|fomenu| {
+                    fomenu
+                        .gyerekek
+                        .iter()
+                        .find(|tetel| gyorsbetu(tetel.magyar).as_deref() == Some(&betu))
+                }) {
+                    if let Some(parancs) = tetel_parancsa(tetel.azonosito) {
+                        let allapot = ProgramAllapot::olvas(app);
+                        if engedelyezett(&parancs, &allapot) {
+                            menu.invoke_valaszt(tetel.azonosito.into());
+                        }
+                    }
+                }
+            }
         }
         return;
     }

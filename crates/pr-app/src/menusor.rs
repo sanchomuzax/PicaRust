@@ -112,6 +112,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`).
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
+    "menuFileAddFolder",
     "menuFileExit",
     "select-all",
     "menuEditInvertSelection",

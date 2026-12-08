@@ -20,6 +20,8 @@ mod helyi_menu;
 #[path = "idorend_felulet_tesztek.rs"]
 mod idorend;
 // a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
+#[path = "menusor_gyorsbillentyu_tesztek.rs"]
+mod gyorsbillentyu;
 #[path = "megnyitas_ezzel_felulet_tesztek.rs"]
 mod tarsitas;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
@@ -312,8 +314,8 @@ fn halmaz(elemek: &[&str]) -> BTreeSet<String> {
 }
 
 /// A menüsor alapállapotban engedélyezett tételei: kép nélkül az Asztal és a Képek gyorsmappa
-/// tiltott, a Mappakezelő pedig a Nézőből is elérhető.
-const MAPPANEZET_ELO: [&str; 12] = [
+/// tiltott; a Mappakezelő a Nézőben szürke.
+const MAPPANEZET_ELO: [&str; 11] = [
     "menuViewFlatFolderView",
     "menuViewTreeView",
     "menuViewSortByDate",
@@ -325,7 +327,6 @@ const MAPPANEZET_ELO: [&str; 12] = [
     "menuViewShortcutMyComputer",
     "menuViewAlbumThumbnails",
     "menuViewSimplifiedTreeView",
-    "menuToolsFolderManager",
 ];
 
 #[test]
@@ -381,6 +382,11 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
             "menuLanguageHungarian",
         ])
     );
+    assert!(!elo.contains("menuToolsFolderManager"));
+
+    proba.menut_nyit(0)?;
+    let (elo, _) = engedelyezett_es_pipalt(&proba);
+    assert!(!elo.contains("menuFileAddFolder"));
     Ok(())
 }
 
@@ -501,45 +507,6 @@ fn a_tiltott_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     assert_eq!(proba.kilepesek.get(), 0);
     assert_eq!(proba.visszak.get(), 0);
     assert!(proba.nezet_valasztasok.borrow().is_empty());
-    Ok(())
-}
-
-#[test]
-fn az_alt_es_a_gyorsbetu_a_megfelelo_fomenut_nyitja() -> Result<(), String> {
-    let proba = Proba::uj()?;
-    // a magyar gyorsbetűk a PicasaPy-éi, például S&zerkesztés és &Eszközök
-    for (sorszam, betu) in ["F", "Z", "N", "M", "P", "R", "E", "S"]
-        .into_iter()
-        .enumerate()
-    {
-        proba.billentyuzik(&format!("Alt+{betu}"))?;
-        assert_eq!(proba.nyitott(), sorszam as i32, "Alt+{betu}");
-        proba.billentyuzik("Esc")?;
-        assert_eq!(proba.nyitott(), -1, "Esc az Alt+{betu} után");
-    }
-    assert_eq!(proba.kilepesek.get(), 0);
-    Ok(())
-}
-
-#[test]
-fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
-    let proba = Proba::uj()?;
-    let billentyuk: BTreeSet<&str> = bejar()
-        .iter()
-        .map(|h| h.tetel.gyorsbillentyu)
-        .filter(|b| !b.is_empty())
-        .collect();
-    assert!(billentyuk.len() >= 20, "{billentyuk:?}");
-    for nezoben in [false, true] {
-        proba.app.set_nezo_nyitva(nezoben);
-        proba.rajz();
-        for billentyu in &billentyuk {
-            let elotte = proba.lenyomat();
-            proba.billentyuzik(billentyu)?;
-            assert_eq!(proba.lenyomat(), elotte, "{billentyu}, nézőben: {nezoben}");
-            assert_eq!(proba.nyitott(), -1, "{billentyu} menüt nyitott");
-        }
-    }
     Ok(())
 }
 
