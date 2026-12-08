@@ -138,7 +138,7 @@ pub fn indit_indulo_beolvasas_nezetre(
             tarolt,
             rendszer_mappak,
             fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
-            figyelt_gyokerek,
+            figyelt_gyokerek: figyelt_gyokerek.clone(),
             kizart_gyokerek: beallitas_tar::scanlista_beolvas(&gyorstar).excluded,
         }));
 

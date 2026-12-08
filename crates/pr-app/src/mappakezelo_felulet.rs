@@ -42,6 +42,7 @@ pub(super) enum Valtozas {
 pub(crate) struct Kezelo {
     gyoker: PathBuf,
     gyorstar: PathBuf,
+    fa_gyokerek: Option<Vec<PathBuf>>,
     kuldo: Sender<Uzenet>,
     fogado: Receiver<Uzenet>,
     munkamenet: Option<Munkamenet>,
@@ -95,10 +96,30 @@ impl Kezelo {
     }
 
     pub(crate) fn bekot(app: &AppWindow, gyoker: PathBuf, gyorstar: PathBuf) -> Rc<RefCell<Self>> {
+        Self::bekot_belso(app, gyoker, gyorstar, None)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn bekot_tesztgyokerekkel(
+        app: &AppWindow,
+        gyoker: PathBuf,
+        gyorstar: PathBuf,
+        fa_gyokerek: Vec<PathBuf>,
+    ) -> Rc<RefCell<Self>> {
+        Self::bekot_belso(app, gyoker, gyorstar, Some(fa_gyokerek))
+    }
+
+    fn bekot_belso(
+        app: &AppWindow,
+        gyoker: PathBuf,
+        gyorstar: PathBuf,
+        fa_gyokerek: Option<Vec<PathBuf>>,
+    ) -> Rc<RefCell<Self>> {
         let (kuldo, fogado) = mpsc::channel();
         let kezelo = Rc::new(RefCell::new(Self {
             gyoker,
             gyorstar,
+            fa_gyokerek,
             kuldo,
             fogado,
             munkamenet: None,
@@ -250,9 +271,10 @@ impl Kezelo {
         self.frissit_felulet(app);
         let gyoker = self.gyoker.clone();
         let gyorstar = self.gyorstar.clone();
+        let fa_gyokerek = self.fa_gyokerek.clone();
         let kuldo = self.kuldo.clone();
         thread::spawn(move || {
-            let adat = betolt(&gyoker, &gyorstar);
+            let adat = betolt(&gyoker, &gyorstar, fa_gyokerek.as_deref());
             let _ = kuldo.send(Uzenet::Betoltve(adat));
         });
     }

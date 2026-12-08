@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use pr_scan::mappakezelo::{save_folder_manager, MappakezeloMentesiTerv};
 use pr_scan::scanlist::{write_scan_list, ScanList};
@@ -52,7 +52,11 @@ pub(super) struct MentesUtan {
     pub(super) elutasitasok: Vec<Elutasitas>,
 }
 
-pub(super) fn betolt(gyoker: &Path, gyorstar: &Path) -> Result<BetoltottAdat, String> {
+pub(super) fn betolt(
+    gyoker: &Path,
+    gyorstar: &Path,
+    fa_gyokerek: Option<&[PathBuf]>,
+) -> Result<BetoltottAdat, String> {
     let figyelt: Vec<String> = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker)
         .into_iter()
         .map(|ut| normalizalt(Path::new(&ut)))
@@ -75,16 +79,10 @@ pub(super) fn betolt(gyoker: &Path, gyorstar: &Path) -> Result<BetoltottAdat, St
         .iter()
         .filter_map(|nev| Kulcs::azonositobol(nev))
         .collect();
-    let mut sorok = vec![sor_adat(gyoker, 0)];
-    let mut latott_sor = HashSet::from([normalizalt(gyoker)]);
-    for ut in &figyelt {
-        let ut = Path::new(ut);
-        let normal = normalizalt(ut);
-        if ut.starts_with(gyoker) || !ut.is_dir() || !latott_sor.insert(normal) {
-            continue;
-        }
-        sorok.push(sor_adat(ut, 0));
-    }
+    let gyokerek = fa_gyokerek
+        .map(|gyokerek| gyokerek.to_vec())
+        .unwrap_or_else(|| rendszer_fa_gyokerek(gyoker, &figyelt));
+    let sorok = gyokerek.iter().map(|ut| sor_adat(ut, 0)).collect();
     let mut arcos_mappak = Vec::new();
     let mut latott = HashSet::new();
     let mut verem = vec![(gyoker.to_path_buf(), 0usize)];
@@ -114,10 +112,99 @@ pub(super) fn betolt(gyoker: &Path, gyorstar: &Path) -> Result<BetoltottAdat, St
 }
 
 pub(super) fn gyerek_sorok(ut: &Path, melyseg: i32) -> Vec<SorAdat> {
-    pr_scan::almappak(ut)
+    mappakezelo_almappak(ut)
         .into_iter()
         .map(|gyerek| sor_adat(&gyerek, melyseg.saturating_add(1)))
         .collect()
+}
+
+/// A PicasaPy gyökereinek sorrendjét adja: rendszermappák, fájlrendszergyökerek, majd azok a
+/// mentett figyelt utak, amelyeket egyik gyökér sem fed le.
+fn rendszer_fa_gyokerek(gyoker: &Path, figyelt: &[String]) -> Vec<PathBuf> {
+    let rendszer = crate::beallitas_tar::rendszermappak_feloldasa();
+    let mut utak = Vec::new();
+    for ut in [rendszer.desktop, rendszer.mypics, rendszer.mydocs]
+        .into_iter()
+        .flatten()
+    {
+        utak.push(PathBuf::from(ut));
+    }
+
+    #[cfg(windows)]
+    for betu in b'A'..=b'Z' {
+        let ut = PathBuf::from(format!("{}:\\", char::from(betu)));
+        if ut.is_dir() {
+            utak.push(ut);
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        utak.push(PathBuf::from("/"));
+        if let Some(felhasznalo) = std::env::var_os("USER") {
+            for szulo in ["/media", "/run/media"] {
+                let ut = Path::new(szulo).join(&felhasznalo);
+                if ut.is_dir() {
+                    utak.push(ut);
+                }
+            }
+        }
+    }
+
+    let mut latott = HashSet::new();
+    utak.retain(|ut| {
+        let normal = fs::canonicalize(ut).unwrap_or_else(|_| ut.clone());
+        let kulcs = utvonal_kulcs(&normal);
+        latott.insert(kulcs)
+    });
+    for ut in figyelt
+        .iter()
+        .map(PathBuf::from)
+        .chain([gyoker.to_path_buf()])
+    {
+        let normal = fs::canonicalize(&ut).unwrap_or(ut);
+        if !normal.is_dir() || utak.iter().any(|gyoker| normal.starts_with(gyoker)) {
+            continue;
+        }
+        if latott.insert(utvonal_kulcs(&normal)) {
+            utak.push(normal);
+        }
+    }
+    utak
+}
+
+/// Fájlrendszergyökér alatt egy szintet olvas be, rejtett mappákkal együtt; a szimbolikus
+/// hivatkozásokat kihagyja, így a fa nem tud hurokba kerülni.
+fn mappakezelo_almappak(ut: &Path) -> Vec<PathBuf> {
+    let Ok(bejegyzesek) = fs::read_dir(ut) else {
+        return Vec::new();
+    };
+    let mut almappak: Vec<PathBuf> = bejegyzesek
+        .filter_map(Result::ok)
+        .filter_map(|bejegyzes| {
+            bejegyzes
+                .file_type()
+                .ok()
+                .is_some_and(|tipus| tipus.is_dir())
+                .then(|| bejegyzes.path())
+        })
+        .collect();
+    almappak.sort_by_key(|ut| {
+        ut.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase()
+    });
+    almappak
+}
+
+fn utvonal_kulcs(ut: &Path) -> String {
+    let ut = ut.to_string_lossy().replace('\\', "/");
+    if cfg!(windows) {
+        ut.to_lowercase()
+    } else {
+        ut
+    }
 }
 
 fn sor_adat(ut: &Path, melyseg: i32) -> SorAdat {
@@ -127,7 +214,7 @@ fn sor_adat(ut: &Path, melyseg: i32) -> SorAdat {
         .map(|resz| resz.to_string_lossy().into_owned())
         .filter(|nev| !nev.is_empty())
         .unwrap_or_else(|| normal.display().to_string());
-    let van_gyerek = !pr_scan::almappak(&normal).is_empty();
+    let van_gyerek = !mappakezelo_almappak(&normal).is_empty();
     SorAdat {
         nev,
         ut: normal.to_string_lossy().into_owned(),
@@ -295,7 +382,7 @@ mod tesztek {
         let kerulo = keptar.join("..").join("keptar");
         let vart = fs::canonicalize(&keptar).map_err(|hiba| hiba.to_string())?;
 
-        let adat = betolt(&kerulo, &adatmappa);
+        let adat = betolt(&kerulo, &adatmappa, None);
         let _ = fs::remove_dir_all(&alap);
 
         assert_eq!(adat?.kezdo_kijeloles, vart.to_string_lossy());

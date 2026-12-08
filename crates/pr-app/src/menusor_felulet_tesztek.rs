@@ -12,6 +12,8 @@ use crate::gyorsbill::KOTESEK;
 use crate::menusor::{bejar, fomenuk, Fajta, Tetel, MUKODO_TETELEK};
 use crate::{MenuAllapot, NezetMenuAllapot};
 
+#[path = "menusor_mappakezelo_tesztek.rs"]
+mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
 // a helyi menük tesztjei ugyanezen a próbapadon (#357)

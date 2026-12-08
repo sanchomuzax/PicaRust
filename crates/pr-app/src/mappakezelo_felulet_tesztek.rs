@@ -52,6 +52,14 @@ struct Proba {
 
 impl Proba {
     fn uj(magassag: u32) -> Result<Self, String> {
+        Self::uj_belso(magassag, false)
+    }
+
+    fn uj_kulso_faval() -> Result<Self, String> {
+        Self::uj_belso(680, true)
+    }
+
+    fn uj_belso(magassag: u32, kulso_fa: bool) -> Result<Self, String> {
         let ido = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|hiba| hiba.to_string())?
@@ -112,7 +120,17 @@ impl Proba {
         racs.mappakezelo_valtozas(&app, Valtozas::BeolvasottMappak(mappak));
 
         crate::menusor_felulet::bekot(&app);
-        let mappakezelo = MappakezeloKezelo::bekot(&app, gyoker.clone(), adatmappa.clone());
+        let fa_gyoker = if kulso_fa {
+            ideiglenes.clone()
+        } else {
+            gyoker.clone()
+        };
+        let mappakezelo = MappakezeloKezelo::bekot_tesztgyokerekkel(
+            &app,
+            gyoker.clone(),
+            adatmappa.clone(),
+            vec![fa_gyoker],
+        );
         let rajzoltak = Rc::new(RefCell::new(Vec::new()));
         let naplo = Rc::clone(&rajzoltak);
         app.global::<MenuAllapot>().on_megjelent(

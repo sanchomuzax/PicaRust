@@ -194,11 +194,10 @@ impl Kezelo {
         Self::uj(
             app,
             gyoker,
-            None,
             munkak,
             (eredmeny_ki, be),
             arc_ki,
-            None,
+            (None, None),
             felirat_mod,
         )
     }
@@ -214,11 +213,10 @@ impl Kezelo {
     fn uj(
         app: &AppWindow,
         gyoker: PathBuf,
-        gyorstar: Option<PathBuf>,
         munkak: Arc<Sorban<Munka>>,
         (eredmeny_ki, be): (Sender<Eredmeny>, Receiver<Eredmeny>),
         arc_ki: Sender<Foto>,
-        iro: Option<BeallitasIro>,
+        (gyorstar, iro): (Option<PathBuf>, Option<BeallitasIro>),
         felirat_mod: &str,
     ) -> Self {
         let allapot = Rc::new(RefCell::new(Allapot::uj(KEZDO_OSZLOP, Arc::clone(&munkak))));
@@ -605,11 +603,13 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let mut kezelo = Kezelo::uj(
         &app,
         beallitas.gyoker.clone(),
-        Some(beallitas.gyorstar.clone()),
         munkak,
         (eredmeny_ki.clone(), eredmeny_be),
         arc_ki,
-        Some(BeallitasIro::indit(beallitas.gyorstar.clone())),
+        (
+            Some(beallitas.gyorstar.clone()),
+            Some(BeallitasIro::indit(beallitas.gyorstar.clone())),
+        ),
         &beallitas.felirat_mod,
     );
     kezelo.arc_szamlalo = arc_szamlalo;

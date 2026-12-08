@@ -7,7 +7,10 @@ use std::rc::Rc;
 
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, Rgb8Pixel, SharedString, VecModel};
+use slint::{
+    ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, Rgb8Pixel, SharedString,
+    VecModel,
+};
 
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::menusor_felulet::bekot_kilepessel;
@@ -61,7 +64,12 @@ pub(super) struct Proba {
 impl Proba {
     /// A főablak három mappával, a menüsor bekötve, a programfunkciók helyén jegyzők.
     pub(super) fn uj() -> Result<Self, String> {
+        Self::uj_magassag(MAGAS as u32)
+    }
+
+    pub(super) fn uj_magassag(magassag: u32) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
+        ablak.set_size(PhysicalSize::new(SZELES as u32, magassag));
         let mappak: Vec<MappaElem> = ["egy", "ketto", "harom"]
             .into_iter()
             .map(|nev| MappaElem {

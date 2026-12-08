@@ -284,6 +284,67 @@ fn a_mappafa_gyerekei_csak_valodi_kinyitasra_toltodnek_be() -> Result<(), String
 }
 
 #[test]
+fn a_rejtett_mappa_kattintasra_toltodik_be_allapot_es_arc_jelvennyel() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        let rejtett = proba.gyoker.join(".rejtett-mappa");
+        fs::create_dir(&rejtett).map_err(|hiba| hiba.to_string())?;
+        let arckizart = [szoveg(&rejtett)];
+        fs::write(
+            proba.adatmappa.join("frexcludefolders.txt"),
+            pr_scan::exclude::write_exclude_folders(&arckizart),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        proba.megnyit_es_betolt()?;
+        kell(
+            proba.app.get_mappakezelo_sorok().row_count() == 1,
+            "a mappafa a valódi egérnyitás előtt beolvasta a rejtett mappát",
+        )?;
+        proba.kattint(
+            proba.app.get_mappakezelo_fa_kinyito_x(),
+            proba.app.get_mappakezelo_fa_y(),
+        );
+        let rejtett_ut = szoveg(&rejtett);
+        proba.varj("a rejtett mappa betöltésére", |proba| {
+            let sorok = proba.app.get_mappakezelo_sorok();
+            (0..sorok.row_count()).any(|index| {
+                sorok
+                    .row_data(index)
+                    .is_some_and(|sor| sor.ut == rejtett_ut)
+            })
+        })?;
+
+        let sorok = proba.app.get_mappakezelo_sorok();
+        let index = (0..sorok.row_count())
+            .find(|index| {
+                sorok
+                    .row_data(*index)
+                    .is_some_and(|sor| sor.ut == rejtett_ut)
+            })
+            .ok_or("a betöltött rejtett mappa sora hiányzik")?;
+        let sor = sorok
+            .row_data(index)
+            .ok_or("a rejtett mappa sora nem olvasható")?;
+        kell(
+            sor.allapot == "always",
+            "a rejtett mappa nem a figyelt gyökér beolvasási jelvényét örökölte",
+        )?;
+        kell(
+            sor.arc_kizart,
+            "a rejtett mappa arckizárási jelvénye nem látszik a fasor modelljében",
+        )?;
+        proba.kattint(
+            proba.app.get_mappakezelo_fa_x(),
+            proba.app.get_mappakezelo_fa_y() + index as f32 * 23.0,
+        );
+        kell(
+            proba.app.get_mappakezelo_kijelolt_utvonal() == rejtett_ut,
+            "a tényleges egérkattintás nem választotta ki a rejtett fasort",
+        )
+    })
+}
+
+#[test]
 fn a_kulso_figyelt_gyoker_latszik_mentes_utan_es_ujranyitaskor() -> Result<(), String> {
     kulon_szalon(|proba| {
         let figyelt = [szoveg(&proba.gyoker), szoveg(&proba.kulso)];
@@ -316,6 +377,44 @@ fn a_kulso_figyelt_gyoker_latszik_mentes_utan_es_ujranyitaskor() -> Result<(), S
             "a külső figyelt gyökér újranyitás után hiányzik a fában",
         )
     })
+}
+
+#[test]
+fn a_keptaron_kivuli_mappa_fabol_felveheto_es_ujranyitas_utan_is_figyelt() -> Result<(), String> {
+    thread::spawn(|| {
+        let mut proba = Proba::uj_kulso_faval()?;
+        proba.megnyit_es_betolt()?;
+        let kulso = proba.kulso.clone();
+        fs::write(kulso.join("figyelt.jpg"), b"tesztkep").map_err(|hiba| hiba.to_string())?;
+        kattints_fasorra(&mut proba, &kulso)?;
+        proba.kattint_allapot("always");
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == "always",
+            "a képtáron kívüli mappa kijelölése után nem választható a mindig keresés",
+        )?;
+        proba.ok_es_bezarodik()?;
+        proba.varj("a külső figyelt mappa háttérbeolvasására", |proba| {
+            proba.oldalsavban_latszik(&kulso)
+        })?;
+
+        let mentett = fs::read(proba.adatmappa.join("watchedfolders.txt"))
+            .map_err(|hiba| hiba.to_string())?;
+        let mentett =
+            pr_scan::watched::read_watched_folders(&mentett).map_err(|hiba| hiba.to_string())?;
+        kell(
+            mentett.contains(&szoveg(&kulso)),
+            "a fából felvett külső mappa nem került a tartós figyelési listába",
+        )?;
+
+        proba.megnyit_es_betolt()?;
+        kattints_fasorra(&mut proba, &kulso)?;
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == "always",
+            "az újranyitott Mappakezelő nem mutatja a külső mappa mentett figyelését",
+        )
+    })
+    .join()
+    .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
 }
 
 #[test]
