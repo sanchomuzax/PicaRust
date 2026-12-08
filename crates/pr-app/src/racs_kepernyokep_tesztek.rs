@@ -37,7 +37,7 @@ impl TesztMappa {
         let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
-            .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
             .join(".tmp")
             .join(format!(
                 "picarust-racs-{nev}-{}-{sorszam}",
@@ -149,7 +149,7 @@ fn kivag_es_ment(
     mag: u32,
 ) -> Result<(), String> {
     let kep = image::open(forras)
-        .map_err(|h| format!("{} nem nyithato: {h}", forras.display()))?
+        .map_err(|h| format!("{} nem nyitható meg: {h}", forras.display()))?
         .into_rgb8();
     let kivagas = image::imageops::crop_imm(&kep, x, y, szel, mag).to_image();
     kivagas
@@ -199,7 +199,7 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
         let kulonbseg = png_osszevetese(filename_racs, racs, 0)?;
         assert!(
             kulonbseg.eltero_pixel > 0,
-            "a filename modnak el kell ternie a {mod_nev} modtol, mert fajlnevet rajzol"
+            "a filename módnak el kell térnie a(z) {mod_nev} módtól, mert fájlnevet rajzol"
         );
     }
 
@@ -280,7 +280,7 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
                     ("racsbelso", &belso_e),
                 ] {
                     assert!(e.osszes_pixel > 0, "ures osszevetes: {mod_nev} {terulet}");
-                    // a felülethűségi kapu formája (atvetel_kapu.py, FELULETHUSEG sor)
+                    // a felülethűségi kapu sorformája (FELULETHUSEG)
                     writeln!(
                         kimenet,
                         "FELULETHUSEG: {mod_nev}-{terulet} kuszob={kuszob} eltero={}/{}",
