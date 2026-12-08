@@ -261,7 +261,11 @@ impl Kezelo {
         talalat: Result<Option<HashSet<PathBuf>>, String>,
     ) {
         self.kereses.borrow_mut().valasz(app, sorszam, talalat);
-        self.kijeloles_frissites();
+        let elotte = self.kijeloles.kijelolt().len();
+        self.kijeloles_frissites(app);
+        if self.kijeloles.kijelolt().len() < elotte {
+            crate::helyimenu_felulet::zarj(app); // a nyitott menü rejtett képpel számolna
+        }
     }
 
     /// Elindítja a keresés háttérszálát a gyorstár indexére, és beköti a keresősávot.

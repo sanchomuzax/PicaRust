@@ -1,5 +1,6 @@
 // A rács, a bélyegképméret-csúszka és az üres rács állapota.
 import { ListView, Slider } from "std-widgets.slint";
+import { HelyiMenuAllapot } from "helyimenu.slint";
 
 export struct Cella {
     kep: image,
@@ -127,6 +128,11 @@ export component Racs inherits Rectangle {
                     pointer-event(event) => {
                         if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                             root.kep-kattintas(cella.id, event.modifiers.control, event.modifiers.shift);
+                        }
+                        // jobb gomb: a kép helyi menüje a mutatónál (#357)
+                        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                            HelyiMenuAllapot.kep-kerve(cella.id, cella.kijelolt,
+                                self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
                     }
                     double-clicked => { root.kep-megnyitva(cella.id); }

@@ -13,6 +13,9 @@ use crate::felulet_generalt::MenuAllapot;
 // az első képsor második cellája: a cellák 162 képpontonként állnak
 const MASODIK_BELYEGKEP: (f32, f32) = (ELSO_BELYEGKEP.0 + 162.0, ELSO_BELYEGKEP.1);
 
+#[path = "kereses_helyimenu_tesztek.rs"]
+mod helyi_menuvel;
+
 impl Proba {
     /// Kattintás és az utána következő időzítőütem, amely a kijelölést feldolgozza.
     fn valaszt(&mut self, hely: (f32, f32)) {

@@ -285,14 +285,17 @@ fn a_leltar_billentyusorai_egyeznek_a_modell_gyorsbillentyuivel() {
 }
 
 #[test]
-fn ma_csak_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
+fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
     let mukodok: Vec<&str> = bejar()
         .iter()
         .filter(|hely| mukodik(hely.tetel))
         .map(|hely| hely.tetel.azonosito)
         .collect();
-    assert_eq!(mukodok, ["viewerMenuBackToLibrary"]);
-    assert_eq!(MUKODO_TETELEK, ["viewerMenuBackToLibrary"]);
+    assert_eq!(mukodok, ["contextMenuOpen", "viewerMenuBackToLibrary"]);
+    assert_eq!(
+        MUKODO_TETELEK,
+        ["contextMenuOpen", "viewerMenuBackToLibrary"]
+    );
     // a nézőmenü tétele ugyanazt a parancsot hívja, mint az Esc billentyű (`viewer.kerBezaras()`)
     let tetel = keres("viewerMenuBackToLibrary").map(|hely| hely.tetel);
     assert_eq!(tetel.map(|t| t.gyorsbillentyu), Some("Esc"));

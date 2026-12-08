@@ -1,6 +1,7 @@
 // A bal oldalsáv (gyűjtemény-fejléc és mappalista) és a nézetmenüje (#342). Itt csak
 // megjelenítés és eseménytovábbítás van; a sorokat és a pipákat az oldalsav.rs adja.
 import { ListView } from "std-widgets.slint";
+import { HelyiMenuAllapot } from "helyimenu.slint";
 
 export struct MappaElem {
     nev: string,
@@ -238,6 +239,13 @@ export component Oldalsav inherits Rectangle {
                 double-clicked => {
                     if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "year") {
                         root.fa-ag-kapcsol(i);
+                    }
+                }
+                // jobb kattintás a mappán: helyi menü, a kijelölés nem változik
+                pointer-event(e) => {
+                    if (mappa.fajta == "folder" && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                        HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y);
                     }
                 }
             }

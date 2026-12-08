@@ -4,13 +4,13 @@ use std::cell::RefCell;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use slint::Model;
+use slint::{ComponentHandle, Model};
 
 use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::Allapot;
-use crate::AppWindow;
+use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::Kezelo;
 
@@ -111,7 +111,7 @@ impl Kezelo {
         if let Some(mappa) = mappa {
             self.valassz_mappat_gorgetes_nelkul(app, mappa);
         }
-        self.kijeloles_frissites();
+        self.kijeloles_frissites(app);
         Ok(())
     }
 
@@ -125,7 +125,7 @@ impl Kezelo {
                             .mappa_valtas_szukseges(self.mappa_csoport(mappa))
                     {
                         self.kijeloles.mappa_valtas();
-                        self.kijeloles_frissites();
+                        self.kijeloles_frissites(app);
                     }
                     self.valassz_mappat(app, mappa);
                 }
@@ -136,7 +136,7 @@ impl Kezelo {
                 FeluletiEsemeny::KijelolesTorlese => {
                     // ugyanaz a törlés, mint mappaváltáskor
                     self.kijeloles.mappa_valtas();
-                    self.kijeloles_frissites();
+                    self.kijeloles_frissites(app);
                 }
                 FeluletiEsemeny::CellaMeret(meret) => {
                     app.set_cella_meret(meret);
@@ -195,7 +195,7 @@ impl Kezelo {
         if let Some(mappa) = mappa {
             self.valassz_mappat_gorgetes_nelkul(app, mappa);
         }
-        self.kijeloles_frissites();
+        self.kijeloles_frissites(app);
     }
 
     fn valassz_mappat_gorgetes_nelkul(&self, app: &AppWindow, mappa: usize) {
@@ -232,7 +232,7 @@ impl Kezelo {
         self.kijeloles
             .minden_kijeloles(allapot.fotok.len(), csoport);
         drop(allapot);
-        self.kijeloles_frissites();
+        self.kijeloles_frissites(app);
     }
 
     fn aktiv_mappa_index(&self, app: &AppWindow) -> Option<usize> {
@@ -255,7 +255,7 @@ impl Kezelo {
             .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
     }
 
-    pub(super) fn kijeloles_frissites(&mut self) {
+    pub(super) fn kijeloles_frissites(&mut self, app: &AppWindow) {
         // a szűrés által elrejtett kép nem maradhat kijelölve
         let allapot = self.allapot.borrow();
         if allapot.szurt() {
@@ -269,6 +269,17 @@ impl Kezelo {
         for sor in erintett {
             self.modell.sor_valtozott(sor);
         }
+        self.kijeloles_kozzetetele(app);
+    }
+
+    /// A kép helyi menüje a megnyitáskor innen tudja, hány kép van kijelölve, és melyik az
+    /// első a rácsban.
+    pub(super) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
+        let kijelolt = self.kijeloles.kijelolt();
+        let elso = kijelolt.iter().min().and_then(|&id| i32::try_from(id).ok());
+        let helyi = app.global::<HelyiMenuAllapot>();
+        helyi.set_kijelolt_db(i32::try_from(kijelolt.len()).unwrap_or(i32::MAX));
+        helyi.set_elso_kijelolt(elso.unwrap_or(-1));
     }
 
     pub(super) fn atmeretezes(&mut self, app: &AppWindow) {

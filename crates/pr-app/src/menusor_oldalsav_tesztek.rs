@@ -11,6 +11,9 @@ use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::MenuAllapot;
 
+#[path = "helyimenu_kezelo_tesztek.rs"]
+mod helyimenu_kezelo;
+
 struct Proba {
     app: AppWindow,
     kezelo: Kezelo,
