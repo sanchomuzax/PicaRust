@@ -43,6 +43,8 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use pr_index::casefold;
+
 /// A kártya napra pontos dátuma.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct IdorendDatum {
@@ -237,9 +239,9 @@ impl IdorendForras {
         Self::uj(tipus, azonosito.into(), nev.into(), datum, foto_db)
     }
 
-    /// Azonos dátumnál a PicasaPy rendezési kulcsa: a név, majd az azonosító, kisbetűsen.
+    /// Azonos dátumnál a PicasaPy rendezési kulcsa: név, majd azonosító Unicode casefold szerint.
     pub(crate) fn nev_kulcs(&self) -> (String, String) {
-        (self.nev.to_lowercase(), self.azonosito.to_lowercase())
+        (casefold(&self.nev), casefold(&self.azonosito))
     }
 
     /// A gyűjteménysor kategórianevével kiegészített jelölt.

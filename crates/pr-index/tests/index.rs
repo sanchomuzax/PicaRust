@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pr_index::{Hiba, Index};
+use pr_index::{Hiba, Index, SHEMA_VERZIO};
 use pr_scan::{Foto, Mappa};
 
 static KOVETKEZO: AtomicU64 = AtomicU64::new(0);
@@ -233,7 +233,7 @@ fn regi_keresesi_schemaverziot_felretesz_es_ujraepit() -> Result<(), String> {
     let verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 4);
+    assert_eq!(verzio, SHEMA_VERZIO);
     Ok(())
 }
 

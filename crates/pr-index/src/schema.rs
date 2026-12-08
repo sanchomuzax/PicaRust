@@ -2,7 +2,12 @@ use rusqlite::Connection;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(super) const SHEMA_VERZIO: i64 = 4;
+pub const SHEMA_VERZIO: i64 = 5;
+const MIGRALHATO_VERZIO: i64 = SHEMA_VERZIO - 1;
+const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
+    token TEXT PRIMARY KEY NOT NULL,
+    date TEXT NOT NULL
+);";
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -14,8 +19,26 @@ pub(super) enum SchemaAllapot {
     AdatbazisSerult,
 }
 
+fn tarolt_verzio(kapcsolat: &Connection) -> Result<i64, rusqlite::Error> {
+    kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get(0))
+}
+
+/// A v4 indexet helyben frissíti, és az akkori `.picasa.ini` tagságokból visszatölti a dátumokat.
+pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::Error> {
+    if tarolt_verzio(kapcsolat)? != MIGRALHATO_VERZIO || !szerkezet_ervenyes(kapcsolat)? {
+        return Ok(());
+    }
+    let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    if tarolt_verzio(&tx)? == MIGRALHATO_VERZIO {
+        tx.execute_batch(ALBUMDATUM_TABLA)?;
+        crate::albumdatum::migracios_visszatoltes(&tx)?;
+        tx.pragma_update(None, "user_version", SHEMA_VERZIO)?;
+    }
+    tx.commit()
+}
+
 pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, rusqlite::Error> {
-    let verzio = kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))?;
+    let verzio = tarolt_verzio(kapcsolat)?;
     if verzio > SHEMA_VERZIO {
         return Ok(SchemaAllapot::Jovobeli(verzio));
     }
@@ -36,6 +59,23 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
         return Ok(SchemaAllapot::Ismeretlen);
     }
 
+    let albumdatum_ervenyes = tabla_oszlopok(kapcsolat, "album_timeline_dates")?
+        == vec![
+            ("token".to_string(), "TEXT".to_string(), true, 1),
+            ("date".to_string(), "TEXT".to_string(), true, 0),
+        ];
+    if !albumdatum_ervenyes {
+        return Ok(SchemaAllapot::Ismeretlen);
+    }
+    Ok(if szerkezet_ervenyes(kapcsolat)? {
+        SchemaAllapot::Ervenyes
+    } else {
+        SchemaAllapot::Ismeretlen
+    })
+}
+
+/// A v4 és v5 index közös tábláinak, kulcsainak és indexeinek ellenőrzése.
+fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
     let mappak = tabla_oszlopok(kapcsolat, "mappak")?;
     let kepek = tabla_oszlopok(kapcsolat, "kepek")?;
     let mappak_ervenyes = mappak
@@ -95,18 +135,11 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
         && kapcsolat
             .prepare("SELECT rowid, nev FROM kepek_keresesi_fts LIMIT 0")
             .is_ok();
-    Ok(
-        if mappak_ervenyes
-            && kepek_ervenyes
-            && idegen_kulcs_ervenyes
-            && mappa_index_ervenyes
-            && keresesi_fts_ervenyes
-        {
-            SchemaAllapot::Ervenyes
-        } else {
-            SchemaAllapot::Ismeretlen
-        },
-    )
+    Ok(mappak_ervenyes
+        && kepek_ervenyes
+        && idegen_kulcs_ervenyes
+        && mappa_index_ervenyes
+        && keresesi_fts_ervenyes)
 }
 
 pub(super) fn sqlite_szerint_serult(hiba: &rusqlite::Error) -> bool {
@@ -204,7 +237,9 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
         .map_err(schema_letrehozasi_hiba)?;
     schema_letrehoz_belso(
         kapcsolat,
-        "CREATE TABLE mappak (
+        &format!(
+            "{ALBUMDATUM_TABLA}
+         CREATE TABLE mappak (
             ut BLOB PRIMARY KEY NOT NULL,
             nev TEXT NOT NULL,
             datum TEXT,
@@ -238,7 +273,8 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
          );
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
-         PRAGMA user_version = 4;",
+         PRAGMA user_version = {SHEMA_VERZIO};"
+        ),
         uj_alkalmazas_azonosito(elozo),
     )
 }

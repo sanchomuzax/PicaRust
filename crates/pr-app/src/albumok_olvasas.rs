@@ -101,8 +101,10 @@ impl AlbumForras {
         let (adatok, index_sorrend) = index.album_mappa_adatok_es_index_sorrend(mappak)?;
         let csillagos = index.csillagos_kepek()?.into_iter().collect();
         let idok = index.idorend_idok()?;
+        let albumdatumok = index.idorend_albumdatumok()?;
         let lista = albumlista_beolvas(mappak, Some(&adatok), Some(&index_sorrend), most_ns())
-            .idokkal(idok.kepek, idok.helyi_eltolas_mp);
+            .idokkal(idok.kepek, idok.helyi_eltolas_mp)
+            .albumdatumokkal(albumdatumok);
         Ok((sorok, lista, csillagos))
     }
 }
