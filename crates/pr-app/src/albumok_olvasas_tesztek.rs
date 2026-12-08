@@ -1,8 +1,9 @@
 //! Az albumforrás változásészlelésének tesztjei (#362).
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
-use super::AlbumForras;
+use super::{index_nelkul, AlbumForras};
 use crate::munkasok::{Foto, Mappa};
 
 struct Gyoker(PathBuf);
@@ -75,6 +76,35 @@ fn csak_valtozasra_ad_uj_listat() -> Result<(), String> {
         forras.frissites(&mappak, true).is_some(),
         "a képek változása is új listát kér"
     );
+    Ok(())
+}
+
+#[test]
+fn az_index_nelkuli_beolvasas_atveszi_a_csillagokat_az_ini_bol() -> Result<(), String> {
+    let gyoker = Gyoker::uj("csillag-index-nelkul")?;
+    let mappa = gyoker.mappa("[a.jpg]\nstar=yes\n[b.jpg]\n")?;
+    let csillagos_ut = mappa.ut.join("a.jpg");
+
+    let (_, csillagos) = index_nelkul(&[mappa]);
+
+    assert_eq!(csillagos, HashSet::from([csillagos_ut]));
+    Ok(())
+}
+
+#[test]
+fn a_csillagos_kepek_a_frissites_utani_allapotot_adja() -> Result<(), String> {
+    let gyoker = Gyoker::uj("csillag-frissites")?;
+    let mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let csillagos_ut = mappak[0].ut.join("a.jpg");
+    let mut forras = AlbumForras::uj(&gyoker.0.join("gyorstar"));
+
+    assert!(forras.csillagos_kepek().is_empty());
+    forras.olvas(&mappak);
+    std::fs::write(mappak[0].ut.join(".picasa.ini"), "[a.jpg]\nstar=yes\n")
+        .map_err(|h| h.to_string())?;
+    assert!(forras.frissites(&mappak, false).is_some());
+
+    assert_eq!(forras.csillagos_kepek(), HashSet::from([csillagos_ut]));
     Ok(())
 }
 

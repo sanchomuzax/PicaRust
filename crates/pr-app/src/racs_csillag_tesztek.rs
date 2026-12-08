@@ -3,15 +3,44 @@
 use super::feladat::Sorban;
 use super::racsmodell::{Allapot, RacsModell};
 use super::ures_allapot::tesztek::probaablak;
+use super::{AppWindow, Cella, MenuAllapot, Sor};
 use image::{ImageFormat, Rgb, RgbImage};
 use pr_index::Index;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
-use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, Rgb8Pixel};
+use slint::{
+    ComponentHandle, Image, Model, ModelRc, PhysicalSize, Rgb8Pixel, SharedPixelBuffer, VecModel,
+};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// A PicasaPy 1.0.185 teljes ablakának offscreen renderéből mért jelvény (#384): `Main.qml`,
+/// 144-es bélyegméret, Open Sans, a csillag jele a `DejaVu Sans` tartalékbetűből jön. A sorok a
+/// 12x11 képpontos doboz színei; a doboz bal felső sarka a kép fehér kártyájának jobb alsó
+/// sarkától (-16, -19). Négyzetes, fekvő és álló képen képpontra azonos volt.
+const PICASAPY_JELVENY: [&str; 11] = [
+    "285a95 285a95 285a95 285a95 285a95 2a5c93 7b8662 285a95 285a95 285a95 285a95 ffffff",
+    "285a95 285a95 285a95 285a95 285a95 7a8563 ddb926 285a95 285a95 285a95 285a95 ffffff",
+    "285a95 285a95 285a95 285a95 285a95 cbb031 f4c418 37628d 285a95 285a95 285a95 ffffff",
+    "285a95 285a95 285a95 285a95 285a95 f1c31a f5c518 979352 285a95 285a95 285a95 ffffff",
+    "506f7c d9b729 e1bb25 e1bb25 e5bc22 f5c518 f5c518 f0c31b e1bb25 e1bb25 e1bb25 fade7c",
+    "285a95 597477 ebc01e f5c518 f5c518 f5c518 f5c518 f5c518 f5c518 f4c518 a89c46 ffffff",
+    "285a95 285a95 2e5e91 c9ae34 f5c518 f5c518 f5c518 f5c518 efc21c 637972 285a95 ffffff",
+    "285a95 285a95 285a95 6a7d6d f5c518 f5c518 f5c518 f5c518 d7b52b 285a95 285a95 ffffff",
+    "285a95 285a95 285a95 c2ab37 f5c518 f4c419 e5bc21 f5c518 f4c418 2e5e91 285a95 ffffff",
+    "285a95 285a95 285a95 efc21c e6bd22 4c6e7e 285a95 afa044 f4c518 8a8e5a 285a95 ffffff",
+    "285a95 285a95 597477 b9a53d 2a5c93 285a95 285a95 285a95 65796f b3a240 285a95 ffffff",
+];
+const DOBOZ_SZEL: usize = 12;
+/// A csillagos és a csillag nélküli PicasaPy-kép eltérő képpontjainak száma.
+const PICASAPY_VALTOZOTT: usize = 64;
+const SARGA: [u8; 3] = [0xf5, 0xc5, 0x18];
+/// A kék tesztkép bélyegképének színe a PicasaPy renderén.
+const KEPSZIN: [u8; 3] = [0x28, 0x5a, 0x95];
+const ABLAK_SZEL: usize = 1000;
+const ABLAK_MAG: usize = 680;
 
 struct ProbaKonyvtar(PathBuf);
 
@@ -44,44 +73,129 @@ impl Drop for ProbaKonyvtar {
     }
 }
 
-fn sarga_hatarok(
-    pixelek: &[Rgb8Pixel],
-    szeles: usize,
-    bal: usize,
-    jobb: usize,
-    felso: usize,
-    also: usize,
-) -> Option<(usize, usize, usize, usize)> {
-    let pontok = pixelek
-        .iter()
-        .enumerate()
-        .filter_map(|(index, pixel)| {
-            let x = index % szeles;
-            let y = index / szeles;
-            (x >= bal
-                && x < jobb
-                && y >= felso
-                && y < also
-                && pixel.r > pixel.g
-                && pixel.g.saturating_sub(pixel.b) > 5)
-                .then_some((x, y))
-        })
-        .collect::<Vec<_>>();
-    let bal = pontok.iter().map(|(x, _)| *x).min()?;
-    let jobb = pontok.iter().map(|(x, _)| *x).max()?;
-    let felso = pontok.iter().map(|(_, y)| *y).min()?;
-    let also = pontok.iter().map(|(_, y)| *y).max()?;
-    Some((bal, felso, jobb, also))
-}
-
-fn rajz(ablak: &MinimalSoftwareWindow, szeles: usize, magas: usize) -> Vec<Rgb8Pixel> {
-    let mut pixelek = vec![Rgb8Pixel::default(); szeles * magas];
+fn rajz(ablak: &MinimalSoftwareWindow) -> Vec<Rgb8Pixel> {
+    let mut pixelek = vec![Rgb8Pixel::default(); ABLAK_SZEL * ABLAK_MAG];
     slint::platform::update_timers_and_animations();
     ablak.request_redraw();
     ablak.draw_if_needed(|rajzolo| {
-        rajzolo.render(&mut pixelek, szeles);
+        rajzolo.render(&mut pixelek, ABLAK_SZEL);
     });
     pixelek
+}
+
+fn szin(pixelek: &[Rgb8Pixel], x: usize, y: usize) -> [u8; 3] {
+    let pixel = pixelek[y * ABLAK_SZEL + x];
+    [pixel.r, pixel.g, pixel.b]
+}
+
+fn kulonbseg(egyik: [u8; 3], masik: [u8; 3]) -> u8 {
+    (0..3)
+        .map(|i| egyik[i].abs_diff(masik[i]))
+        .max()
+        .unwrap_or(0)
+}
+
+fn picasapy_pontok() -> Result<Vec<[u8; 3]>, String> {
+    PICASAPY_JELVENY
+        .iter()
+        .flat_map(|sor| sor.split(' '))
+        .map(|hexa| {
+            let ertek = u32::from_str_radix(hexa, 16).map_err(|hiba| hiba.to_string())?;
+            let [_, r, g, b] = ertek.to_be_bytes();
+            Ok([r, g, b])
+        })
+        .collect()
+}
+
+fn csillagok(sor: &Sor) -> Vec<bool> {
+    (0..sor.cellak.row_count())
+        .filter_map(|index| sor.cellak.row_data(index))
+        .map(|cella| cella.csillag)
+        .collect()
+}
+
+/// A modell sorait adja a rácsnak, a cellákban adott méretű, betöltött bélyegképpel.
+fn sorokat_ad(app: &AppWindow, fejlec: &Sor, kepsor: &Sor, kep: (u32, u32), csillaggal: bool) {
+    let mut puffer = SharedPixelBuffer::<Rgb8Pixel>::new(kep.0, kep.1);
+    let [r, g, b] = KEPSZIN;
+    puffer.make_mut_slice().fill(Rgb8Pixel { r, g, b });
+    let belyeg = Image::from_rgb8(puffer);
+    let cellak = (0..kepsor.cellak.row_count())
+        .filter_map(|index| kepsor.cellak.row_data(index))
+        .map(|cella| Cella {
+            kep: belyeg.clone(),
+            van: true,
+            kep_szel: kep.0 as i32,
+            kep_mag: kep.1 as i32,
+            csillag: cella.csillag && csillaggal,
+            ..cella
+        })
+        .collect::<Vec<_>>();
+    let kepsor = Sor {
+        cellak: ModelRc::new(VecModel::from(cellak)),
+        ..kepsor.clone()
+    };
+    app.set_sorok(ModelRc::new(VecModel::from(vec![fejlec.clone(), kepsor])));
+}
+
+/// Az eltérő képpontok befoglaló doboza a kártya sarkához mérve: bal, fent, jobb, lent.
+fn eltero_doboz(pontok: &[(usize, usize)], sarok: (usize, usize)) -> Option<[isize; 4]> {
+    let x = |p: &(usize, usize)| p.0 as isize - sarok.0 as isize;
+    let y = |p: &(usize, usize)| p.1 as isize - sarok.1 as isize;
+    Some([
+        pontok.iter().map(x).min()?,
+        pontok.iter().map(y).min()?,
+        pontok.iter().map(x).max()?,
+        pontok.iter().map(y).max()?,
+    ])
+}
+
+/// A kirajzolt jelvény összevetése a mérttel; `sarok` a kártya jobb alsó sarka.
+fn jelvenyt_ellenoriz(
+    csillagos: &[Rgb8Pixel],
+    sima: &[Rgb8Pixel],
+    sarok: (usize, usize),
+) -> Result<(), String> {
+    // a kártya geometriája: fehér perem, alatta a kép
+    assert_eq!(szin(sima, sarok.0 - 3, sarok.1 - 3), [255, 255, 255]);
+    assert_eq!(szin(sima, sarok.0 - 8, sarok.1 - 8), KEPSZIN);
+
+    let eltero = (0..ABLAK_MAG)
+        .flat_map(|y| (0..ABLAK_SZEL).map(move |x| (x, y)))
+        .filter(|&(x, y)| szin(csillagos, x, y) != szin(sima, x, y))
+        .collect::<Vec<_>>();
+    let doboz = eltero_doboz(&eltero, sarok).ok_or_else(|| "nincs jelvény".to_string())?;
+    for (mert, vart) in doboz.iter().zip([-16, -19, -5, -9]) {
+        assert!(
+            mert.abs_diff(vart) <= 1,
+            "a jelvény doboza {doboz:?}, a PicasaPy-é [-16, -19, -5, -9]"
+        );
+    }
+    assert!(
+        eltero.len().abs_diff(PICASAPY_VALTOZOTT) <= 6,
+        "{} képpont változott, a PicasaPy-nál {PICASAPY_VALTOZOTT}",
+        eltero.len()
+    );
+
+    let parok = picasapy_pontok()?
+        .into_iter()
+        .enumerate()
+        .map(|(i, vart)| {
+            let x = sarok.0 - 16 + i % DOBOZ_SZEL;
+            let y = sarok.1 - 19 + i / DOBOZ_SZEL;
+            (szin(csillagos, x, y), vart)
+        })
+        .collect::<Vec<_>>();
+    let telt = parok.iter().filter(|(_, v)| kulonbseg(*v, SARGA) <= 40);
+    let telt_db = telt.clone().count();
+    let egyezo_db = telt.filter(|(m, _)| kulonbseg(*m, SARGA) <= 40).count();
+    assert!(
+        egyezo_db * 10 >= telt_db * 9,
+        "a PicasaPy kitöltött {telt_db} képpontjából csak {egyezo_db} sárga nálunk"
+    );
+    let tavoli = parok.iter().filter(|(m, v)| kulonbseg(*m, *v) > 64).count();
+    assert!(tavoli <= 2, "{tavoli} képpont tér el 64-nél jobban");
+    Ok(())
 }
 
 #[test]
@@ -113,68 +227,39 @@ fn az_index_csillagja_a_megfelelo_racsmodell_cellan_latszik() -> Result<(), Stri
     let allapot = Rc::new(RefCell::new(Allapot::uj(2, munkak)));
     allapot.borrow_mut().hozzaad(mappa, 2);
     allapot.borrow_mut().csillagok_beallit(csillagos);
-    let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
-    let cellsor = modell
-        .row_data(1)
-        .ok_or_else(|| "a rács képsora nem épült fel".to_string())?;
-    let cella_csillagok = (0..cellsor.cellak.row_count())
-        .filter_map(|index| cellsor.cellak.row_data(index))
-        .map(|cella| cella.csillag)
-        .collect::<Vec<_>>();
-    assert_eq!(cella_csillagok, [true, false]);
+    let modell = RacsModell::uj(Rc::clone(&allapot));
+    let (Some(fejlec), Some(kepsor)) = (modell.row_data(0), modell.row_data(1)) else {
+        return Err("a rács sorai nem épültek fel".to_string());
+    };
+    assert_eq!(csillagok(&kepsor), [true, false]);
 
     let (ablak, app) = probaablak()?;
-    app.set_sorok(ModelRc::from(Rc::clone(&modell)));
-    let gyoker_sor = app
-        .get_sorok()
-        .row_data(1)
-        .ok_or_else(|| "a megjelenítő nem kapta meg a rács képsorát".to_string())?;
-    let gyoker_csillagok = (0..gyoker_sor.cellak.row_count())
-        .filter_map(|index| gyoker_sor.cellak.row_data(index))
-        .map(|cella| cella.csillag)
-        .collect::<Vec<_>>();
-    assert_eq!(gyoker_csillagok, [true, false]);
-    let cella_meret = app.get_cella_meret().round() as usize;
-    let elso_cella_bal = 230 + 8;
-    let cella_szel = cella_meret + 18;
-    let kep_meret = 15;
-    let csillag_x = elso_cella_bal + cella_meret - 9;
-    let csillag_jobb = csillag_x + kep_meret;
-    let kep_jobb = elso_cella_bal + 9 + cella_meret;
-    assert_eq!(kep_jobb - csillag_jobb, 3, "a jelvény jobb oldali margója");
-    for magas in [675, 680, 685] {
-        ablak.set_size(PhysicalSize::new(1000, magas));
-        let pixelek = rajz(&ablak, 1000, magas as usize);
-        let racs_y = app.global::<super::MenuAllapot>().get_magassag() + 22.0;
-        let kep_teteje = (racs_y + app.get_racs_sor_magassag() + 9.0).round() as usize;
-        let kep_alja = kep_teteje + cella_meret;
-        let csillag_y = kep_alja - 18;
-        let csillag_alja = csillag_y + kep_meret;
-        assert_eq!(kep_alja - csillag_alja, 3, "a jelvény alsó margója");
-        let elso = sarga_hatarok(
-            &pixelek,
-            1000,
-            csillag_x,
-            csillag_jobb,
-            csillag_y,
-            csillag_alja,
+    ablak.set_size(PhysicalSize::new(ABLAK_SZEL as u32, ABLAK_MAG as u32));
+    let cella = app.get_cella_meret().round() as usize;
+    assert_eq!(cella, 144, "a mérés 144-es bélyegméretre szól");
+    for (szel, mag) in [(144, 144), (144, 72), (72, 144)] {
+        sorokat_ad(&app, &fejlec, &kepsor, (szel, mag), false);
+        rajz(&ablak);
+        let sima = rajz(&ablak);
+        sorokat_ad(&app, &fejlec, &kepsor, (szel, mag), true);
+        rajz(&ablak);
+        let pixelek = rajz(&ablak);
+
+        let racs_y = app.global::<MenuAllapot>().get_magassag() + 22.0;
+        let sor_teteje = (racs_y + app.get_racs_sor_magassag()).round() as usize;
+        let sarok = (
+            230 + 8 + (cella + 18 + szel as usize) / 2 + 5,
+            sor_teteje + 14 + (cella + mag as usize) / 2,
         );
-        let masodik = sarga_hatarok(
-            &pixelek,
-            1000,
-            csillag_x + cella_szel,
-            csillag_jobb + cella_szel,
-            csillag_y,
-            csillag_alja,
-        );
-        let Some((min_x, min_y, max_x, max_y)) = elso else {
-            return Err(format!(
-                "a csillagos cellán nem rajzolódott ki jelvény: második={masodik:?}"
-            ));
-        };
-        assert!(min_x <= csillag_x + 2 && max_x >= csillag_jobb - 3);
-        assert!(min_y <= csillag_y + 2 && max_y >= csillag_alja - 3);
-        assert_eq!(masodik, None, "a csillag nélküli cellára is jelvény került");
+        jelvenyt_ellenoriz(&pixelek, &sima, sarok)
+            .map_err(|hiba| format!("{szel}x{mag}: {hiba}"))?;
+        // a csillag nélküli második cella sarkában nincs sárga
+        let masodik = sarok.0 + cella + 18;
+        let sargak = (sarok.1 - 24..sarok.1)
+            .flat_map(|y| (masodik - 24..masodik).map(move |x| (x, y)))
+            .filter(|&(x, y)| kulonbseg(szin(&pixelek, x, y), SARGA) <= 64)
+            .count();
+        assert_eq!(sargak, 0, "a csillag nélküli cellára is jelvény került");
     }
     Ok(())
 }
