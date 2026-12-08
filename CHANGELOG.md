@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.9.0] - 2026-12-08
+
+- Jobb kattintásra megnyílik a bélyegkép helyi menüje a rácsban és a mappa helyi menüje a bal oldalsávban; a menüt az Esc és a mellé kattintás bezárja. Ha a kép nem volt kijelölve, a jobb kattintás azt jelöli ki, a kijelölt képen pedig a kijelölés megmarad. Ma a „Megjelenítés és szerkesztés” működik, a még el nem készült pontok szürkék. (#357)
+
 ## [0.8.0] - 2026-12-08
 
 - Működik a keresés: a felső sáv keresőmezőjébe gépelve a rács a név (fájl vagy mappa) szerinti találatokra szűkül, a mezőt kiürítve, a × gombbal vagy Esc-kel visszaáll a teljes képtár. A csillagos és a videós szűrőgomb is használható, egyszerre legfeljebb egy; az arcos gomb még nem aktív. (#355)

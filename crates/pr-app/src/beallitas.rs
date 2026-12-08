@@ -29,7 +29,8 @@ pub struct Beallitas {
     pub onteszt_kep: Option<PathBuf>,
     pub kepernyokep: Option<KepernyokepBeallitas>,
     pub felirat_mod: String,
-    /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`).
+    /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`) vagy helyi menü
+    /// (`photoContextMenu`, `folderContextMenu`).
     pub kepernyokep_menu: Option<String>,
     /// A `--kepernyokep` képen nyitva látszó Mappakezelő.
     pub kepernyokep_mappakezelo: bool,

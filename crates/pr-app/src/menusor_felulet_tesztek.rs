@@ -14,6 +14,9 @@ use crate::{MenuAllapot, NezetMenuAllapot};
 
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
+// a helyi menük tesztjei ugyanezen a próbapadon (#357)
+#[path = "helyimenu_felulet_tesztek.rs"]
+mod helyi_menu;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
 
 /// A feltételes tételek, amelyek a PicaRustban nem látszanak: nincs tesztüzem és nincs

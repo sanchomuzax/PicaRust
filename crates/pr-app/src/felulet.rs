@@ -521,11 +521,13 @@ impl Kezelo {
                     .allapot
                     .borrow_mut()
                     .kijeloles_frissit(self.kijeloles.kijelolt());
+                self.kijeloles_kozzetetele(app);
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .alkalmaz_mappak(app, &mappak);
                 if alkalmazas.racs_frissult {
                     self.modell.ujraepit();
+                    crate::helyimenu_felulet::zarj(app); // a megjelölt sorszám elavulhatott
                 } else {
                     for sor in kijeloles_sorai {
                         self.modell.sor_valtozott(sor);

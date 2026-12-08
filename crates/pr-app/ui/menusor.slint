@@ -1,6 +1,7 @@
 // A főmenüsor (#350): a sáv, a lenyíló menük és az almenük. A tételeket, a feliratokat, a
 // tiltást és a pipát a menusor_felulet.rs adja a menusor.rs modellből; itt csak megjelenítés
-// és eseménytovábbítás van.
+// és eseménytovábbítás van. A lenyíló panelt, az almenüket és a MenuAllapot-ot a helyi menü
+// (helyimenu.slint, #357) is használja.
 //
 // Saját elem a Slint beépített MenuBar helyett: az 1.14.1 MenuItem-je nem tud
 // gyorsbillentyű-feliratot mutatni. A méretek és a színek a PicasaPy menüsoráról mértek.
@@ -12,6 +13,8 @@ export struct MenuTetel {
     elvalaszto: bool,
     tiltott: bool,
     pipalt: bool,
+    // az alapértelmezett művelet (a helyi menü első tétele)
+    felkover: bool,
     // az almenü paneljának sorszáma, vagy -1
     almenu: int,
 }
@@ -89,6 +92,8 @@ component MenuElemSor inherits Rectangle {
     in property <int> panel;
     in property <int> sorszam;
     in property <int> szint;
+    // a panelnek nincs pipálható tétele: nincs pipahely, a billentyű a jobb szélig ér
+    in property <bool> keskeny;
     property <bool> jelezve;
     property <int> nyitott-almenu: root.szint == 1 ? MenuAllapot.al1 : MenuAllapot.al2;
     property <bool> kiemelt: !root.tetel.elvalaszto && !root.tetel.tiltott
@@ -118,12 +123,13 @@ component MenuElemSor inherits Rectangle {
     HorizontalLayout {
         padding-right: 8px;
         Rectangle {
-            width: 24px;
+            width: root.keskeny ? 6px : 24px;
         }
         felirat-szoveg := Text {
             height: root.height;
             text: root.tetel.felirat;
             color: root.szin;
+            font-weight: root.tetel.felkover ? 700 : 400;
             vertical-alignment: center;
         }
         Rectangle {
@@ -134,10 +140,12 @@ component MenuElemSor inherits Rectangle {
             height: root.height;
             text: root.tetel.gyorsbillentyu;
             color: root.szin;
+            font-weight: root.tetel.felkover ? 700 : 400;
             vertical-alignment: center;
         }
         Rectangle {
-            width: 16px;
+            // az almenünyílnak keskeny panelen is kell a hely
+            width: root.keskeny && root.tetel.almenu < 0 ? 0px : 16px;
         }
     }
 
@@ -199,10 +207,11 @@ component MenuElemSor inherits Rectangle {
     }
 }
 
-component MenuLenyilo inherits Rectangle {
+export component MenuLenyilo inherits Rectangle {
     in property <int> panel;
     in property <int> szint;
     in property <length> max-magassag;
+    in property <bool> keskeny;
 
     width: lista.preferred-width + 2px;
     height: min(lista.preferred-height + 2px, root.max-magassag);
@@ -232,6 +241,7 @@ component MenuLenyilo inherits Rectangle {
                 panel: root.panel;
                 sorszam: i;
                 szint: root.szint;
+                keskeny: root.keskeny;
             }
         }
     }
@@ -290,6 +300,27 @@ component MenuCimElem inherits Rectangle {
     }
 }
 
+// Az almenü és az al-almenü a nyitó sor mellett, ha nem fér ki, a másik oldalán. Az elem a
+// teljes ablakot fedje le: a helyek ablak-koordináták.
+export component MenuAlmenuk inherits Rectangle {
+    if MenuAllapot.al1 >= 0: MenuLenyilo {
+        property <length> jobbra: MenuAllapot.al1-hely.x + MenuAllapot.al1-hely.szelesseg;
+        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al1-hely.x - self.width);
+        y: max(0px, min(MenuAllapot.al1-hely.y - 1px, root.height - self.height));
+        panel: MenuAllapot.al1;
+        szint: 2;
+        max-magassag: root.height;
+    }
+    if MenuAllapot.al2 >= 0: MenuLenyilo {
+        property <length> jobbra: MenuAllapot.al2-hely.x + MenuAllapot.al2-hely.szelesseg;
+        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al2-hely.x - self.width);
+        y: max(0px, min(MenuAllapot.al2-hely.y - 1px, root.height - self.height));
+        panel: MenuAllapot.al2;
+        szint: 3;
+        max-magassag: root.height;
+    }
+}
+
 // A teljes ablakot lefedi (a lenyíló menük miatt), de zárt állapotban csak a sáv fog egeret.
 export component MenuSor inherits Rectangle {
     if MenuAllapot.nyitott >= 0: TouchArea {
@@ -334,21 +365,11 @@ export component MenuSor inherits Rectangle {
         }
     }
 
-    // az almenü a nyitó sor mellett, ha nem fér ki, a másik oldalán
-    if MenuAllapot.nyitott >= 0 && MenuAllapot.al1 >= 0: MenuLenyilo {
-        property <length> jobbra: MenuAllapot.al1-hely.x + MenuAllapot.al1-hely.szelesseg;
-        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al1-hely.x - self.width);
-        y: max(0px, min(MenuAllapot.al1-hely.y - 1px, root.height - self.height));
-        panel: MenuAllapot.al1;
-        szint: 2;
-        max-magassag: root.height;
-    }
-    if MenuAllapot.nyitott >= 0 && MenuAllapot.al2 >= 0: MenuLenyilo {
-        property <length> jobbra: MenuAllapot.al2-hely.x + MenuAllapot.al2-hely.szelesseg;
-        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al2-hely.x - self.width);
-        y: max(0px, min(MenuAllapot.al2-hely.y - 1px, root.height - self.height));
-        panel: MenuAllapot.al2;
-        szint: 3;
-        max-magassag: root.height;
+    // csak a sáv saját menüjénél: a helyi menü a saját rétegén rajzolja az almenüit
+    if MenuAllapot.nyitott >= 0 && MenuAllapot.nyitott < MenuAllapot.cimek.length: MenuAlmenuk {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
     }
 }

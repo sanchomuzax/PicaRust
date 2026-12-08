@@ -5,8 +5,9 @@ import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
 import { MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
+import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 
-export { KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, MappakezeloSor }
+export { KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, MappakezeloSor }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -295,6 +296,14 @@ export component AppWindow inherits Window {
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
         MenuSor {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+        }
+
+        // a helyi menü a menüsor fölött: nyitva a sáv sem kap egeret
+        HelyiMenuReteg {
             x: 0px;
             y: 0px;
             width: root.width;

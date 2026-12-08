@@ -110,7 +110,7 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
     keszit_menuvel(cel, None)
 }
 
-/// A képernyőkép a megnevezett főmenüt lenyitva (a `--menu` kapcsoló).
+/// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
     keszit_belso(cel, menu, false)
 }
@@ -219,7 +219,9 @@ fn keszit_belso(cel: &KepernyokepCel, menu: Option<&str>, mappakezelo: bool) -> 
         app.set_allapot(allapot.as_str().into());
     }
     if let Some(menu) = menu {
-        crate::menusor_felulet::nyisd(&app, menu)?;
+        if !crate::helyimenu_felulet::mintanyitas(&app, menu) {
+            crate::menusor_felulet::nyisd(&app, menu)?;
+        }
     }
 
     let mappakezelo_kezelo = if mappakezelo {

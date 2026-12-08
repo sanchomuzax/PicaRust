@@ -3,7 +3,8 @@
 //! a parancsra vezeti.
 //!
 //! Ami mögött ma nincs funkció, az a menüben tiltott, a billentyűje pedig nem csinál semmit.
-//! A képtárat módosító tételek többnyire még tiltottak.
+//! A képtárat módosító tételek többnyire még tiltottak. A helyi menük (`helyimenu_felulet.rs`,
+//! #357) tételei ugyanezen a parancselosztón mennek.
 
 use std::rc::Rc;
 
@@ -13,7 +14,10 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
-use crate::{naplo, AppWindow, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot};
+use crate::{
+    naplo, AppWindow, HelyiMenuAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel,
+    NezetMenuAllapot,
+};
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +30,8 @@ pub enum Parancs {
     Mappakezelo,
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
+    /// A helyi menüben megjelölt kép megnyitása a nézőben (mint a dupla kattintás).
+    MegjeloltKepMegnyitasa,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -59,7 +65,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     match azonosito {
         "select-all" => Some(Parancs::OsszesKijelolese),
         "menuFileExit" => Some(Parancs::Kilepes),
-        "menuViewLibraryView" => Some(Parancs::VisszaAKonyvtarba),
+        "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
+        "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
         "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         _ => MappanezetTetel::from_menu_azonosito(azonosito)
             .and(menusor::keres(azonosito))
@@ -113,7 +120,14 @@ fn engedelyezett(parancs: Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Mappanezet(azonosito) => {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
+        Parancs::MegjeloltKepMegnyitasa => !allapot.nezo_nyitva,
     }
+}
+
+/// Végrehajtható-e most a menüpont (a helyi menü szürkítéséhez).
+pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
+    tetel_parancsa(azonosito)
+        .is_some_and(|parancs| engedelyezett(parancs, &ProgramAllapot::olvas(app)))
 }
 
 /// A Mappanézet pipái a bal oldalsáv állapotát követik. A többi a mai működést írja le: a
@@ -136,7 +150,7 @@ fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
 }
 
 /// A felirat a `&` gyorsbetűjel nélkül (a `&&` egyetlen `&`).
-fn mnemonik_nelkul(felirat: &str) -> String {
+pub fn mnemonik_nelkul(felirat: &str) -> String {
     felirat
         .split("&&")
         .map(|resz| resz.replace('&', ""))
@@ -182,6 +196,7 @@ fn menusor_eleme(
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !mukodik,
         pipalt: pipalt(tetel.azonosito, allapot),
+        felkover: false,
         almenu,
     }
 }
@@ -292,6 +307,9 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
+        Parancs::MegjeloltKepMegnyitasa => {
+            app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
+        }
     }
 }
 
@@ -403,6 +421,8 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
             billentyu_erkezett(&app, &billentyu, kilep.as_ref());
         }
     });
+
+    crate::helyimenu_felulet::bekot(app);
 }
 
 /// A megnevezett főmenü lenyitása (a képernyőkép-mód `--menu` kapcsolója): azonosítóval
