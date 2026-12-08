@@ -11,6 +11,7 @@ use pr_scan::scanlist::ScanList;
 /// A nézetbeállítások mentésének maximális várakozási ideje bezáráskor.
 pub(crate) const KILEPESI_MENTES_HATARIDO: Duration = Duration::from_secs(2);
 
+use crate::belyegfelirat::BEALLITAS_KULCS as KULCS_BELYEGFELIRAT;
 use crate::mappalista_nezet::{
     RendszerMappak, TaroltBeallitas, TaroltErtek, KULCS_BELYEGKEPEK, KULCS_EGYSZERUSITETT,
     KULCS_FA_NEZET, KULCS_FORDITOTT, KULCS_GYOKER, KULCS_RENDEZES,
@@ -23,6 +24,7 @@ pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
 /// A tartós tárolóból beolvasott, birtokolt beállításértékek.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TaroltMappalistaAdat {
+    pub felirat_mod: Option<String>,
     pub fa_nezet: Option<String>,
     pub egyszerusitett: Option<String>,
     pub belyegkepek: Option<String>,
@@ -67,6 +69,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
         let kulcs = kulcs.trim();
         let ertek = ertek.trim().to_owned();
         match kulcs {
+            KULCS_BELYEGFELIRAT => adat.felirat_mod = Some(ertek),
             KULCS_FA_NEZET => adat.fa_nezet = Some(ertek),
             KULCS_EGYSZERUSITETT => adat.egyszerusitett = Some(ertek),
             KULCS_BELYEGKEPEK => adat.belyegkepek = Some(ertek),

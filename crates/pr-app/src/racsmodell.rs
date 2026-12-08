@@ -61,9 +61,12 @@ pub struct Allapot {
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
     kijelolt: BTreeSet<usize>,
+    csillagos_kepek: HashSet<PathBuf>,
     felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
     szures: racs_szuro::Szures,
+    /// A képlista és a szűrés változásszámlálója; az állapotsor ebből látja, mikor számoljon.
+    valtozat: u64,
 }
 
 impl Allapot {
@@ -79,10 +82,21 @@ impl Allapot {
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
             kijelolt: BTreeSet::new(),
+            csillagos_kepek: HashSet::new(),
             felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
             szures: racs_szuro::Szures::default(),
+            valtozat: 0,
         }
+    }
+
+    pub(crate) fn valtozat(&self) -> u64 {
+        self.valtozat
+    }
+
+    /// Vár-e még kért bélyegkép.
+    pub(crate) fn belyegkepre_var(&self) -> bool {
+        !self.kert.is_empty()
     }
 
     pub fn cella_meret(&self) -> u16 {
@@ -99,6 +113,14 @@ impl Allapot {
 
     pub fn felirat_mod_beallit(&mut self, mod_ertek: &str) -> bool {
         self.felirat.valaszt(mod_ertek)
+    }
+
+    pub(crate) fn csillagok_beallit(&mut self, kepek: HashSet<PathBuf>) -> bool {
+        if self.csillagos_kepek == kepek {
+            return false;
+        }
+        self.csillagos_kepek = kepek;
+        true
     }
 
     /// A méretváltás után újraszámolja a rács oszlopait, a felső tartalmat megőrizve.
@@ -138,6 +160,8 @@ impl Allapot {
         if folytatas {
             if let Some(utolso) = self.mappak.last_mut() {
                 utolso.tartomany.db += mappa.fotok.len();
+                // album-nézetből visszalépve a fejlécszám csak a betöltött darabé
+                utolso.teljes_db = teljes_db;
             }
         } else {
             self.mappak.push(MappaAdat {
@@ -151,8 +175,25 @@ impl Allapot {
             });
         }
         self.fotok.extend(mappa.fotok.iter().cloned());
+        self.valtozat += 1;
         self.elrendez();
         (!folytatas, (elso..).zip(mappa.fotok).collect())
+    }
+
+    /// A jelenlegi rács mappáit és képeit visszalépéshez elmenthető pillanatképként adja vissza.
+    pub(crate) fn konyvtar_pillanatkep(&self) -> Vec<Mappa> {
+        self.mappak
+            .iter()
+            .map(|m| {
+                let vege = (m.tartomany.elso + m.tartomany.db).min(self.fotok.len());
+                let elso = m.tartomany.elso.min(vege);
+                Mappa {
+                    ut: m.ut.clone(),
+                    nev: m.nev.clone(),
+                    fotok: self.fotok[elso..vege].to_vec(),
+                }
+            })
+            .collect()
     }
 
     /// Teljes bejárás után a rácsot útvonal szerint egyezteti és újraszámolja.
@@ -236,6 +277,7 @@ impl Allapot {
         // Ha a lista később újra megnő, a megjelenítő az új képet mutatja.
         self.nezett = regi_nezett;
         self.fotok = uj_fotok;
+        self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;
         self.kep_sorrend = uj_kep_sorrend;
@@ -346,7 +388,7 @@ impl Allapot {
             .collect()
     }
 
-    fn cella(&mut self, id: usize) -> Cella {
+    pub(crate) fn cella(&mut self, id: usize) -> Cella {
         let kep = self.kepek.get(&id).cloned();
         let kep_meret = kep.as_ref().map(slint::Image::size);
         if kep.is_none() && self.kert.insert(id) {
@@ -377,6 +419,7 @@ impl Allapot {
             kep_mag: kep_meret.map_or(0, |meret| meret.height as i32),
             id: id as i32,
             kijelolt: self.kijelolt.contains(&id),
+            csillag: self.csillagos_kepek.contains(&self.fotok[id].ut),
             felirat: felirat.szoveg.into_owned().into(),
             felirat_sav: i32::from(felirat.sav_magassag),
         }

@@ -1,5 +1,6 @@
 //! A keresés háttérszála (#355). Az indexet a keresősávhoz kizárólag ez a szál kérdezi; a
-//! felület üzenetet küld, a válasz a többi háttérmunkáéval közös csatornán érkezik.
+//! felület üzenetet küld, a válasz a többi háttérmunkáéval közös csatornán érkezik. Az indexen
+//! az albumfrissítéssel közös sorban dolgozik (`index_sor`).
 //!
 //! Hogy egy találat látszik-e, azt a `szurogombok` modell dönti el: itt csak az adatai
 //! gyűlnek össze az indexből. A bejelölt arcok nincsenek az indexben, ezért az arcadat üres.
@@ -12,12 +13,14 @@ use pr_index::{Hiba, Index, KepBongeszesiSor};
 use pr_scan::fajltipusok::Fajta;
 
 use super::{Eredmeny, Mappa};
-use crate::naplo;
 use crate::szurogombok::{ArcAdat, KepJellemzok, Nezet, SzurhetoKep, SzuroAllapot};
+use crate::{index_sor, naplo};
 
 pub enum KeresoKeres {
     /// A bejárás új állapota: az index a következő keresés előtt ehhez igazodik.
     Mappak(Vec<Mappa>),
+    /// Az állapotsor adatainak kérése az addig átadott mappaállapot indexéből.
+    AllapotAdatok,
     /// A keresősáv állapota; a válasz ugyanezzel a sorszámmal jön.
     Szures { sorszam: u64, szuro: SzuroAllapot },
 }
@@ -56,14 +59,19 @@ impl Kereso {
         while let Ok(elso) = be.recv() {
             let mut mappak = None;
             let mut szures = None;
+            let mut adatkeresek = 0;
             for keres in std::iter::once(elso).chain(be.try_iter()) {
                 match keres {
                     KeresoKeres::Mappak(uj) => mappak = Some(uj),
+                    KeresoKeres::AllapotAdatok => adatkeresek += 1,
                     KeresoKeres::Szures { sorszam, szuro } => szures = Some((sorszam, szuro)),
                 }
             }
             if let Some(mappak) = mappak {
                 self.frissit(&mappak);
+            }
+            if adatkeresek > 0 && !self.allapot_adatokat_kuld(ki, adatkeresek) {
+                return;
             }
             let Some((sorszam, szuro)) = szures else {
                 continue;
@@ -85,9 +93,21 @@ impl Kereso {
 
     fn frissit(&mut self, mappak: &[Mappa]) {
         self.konyvtar = None;
+        let _sor = index_sor::sorra_var();
         if let Err(hiba) = self.index().and_then(|index| index.frissit(mappak)) {
             naplo(&format!("index-frissitesi hiba a keresonel: {hiba}"));
         }
+    }
+
+    /// Hibánál is válaszol, adat nélkül. Hamis, ha már nincs, aki fogadja.
+    fn allapot_adatokat_kuld(&mut self, ki: &Sender<Eredmeny>, kerelmek: usize) -> bool {
+        let adatok = self
+            .index()
+            .and_then(|index| super::allapot_adatok(index))
+            .map_err(|hiba| naplo(&format!("az allapotsor adatai nem olvashatok: {hiba}")))
+            .ok();
+        ki.send(Eredmeny::AllapotAdatok { adatok, kerelmek })
+            .is_ok()
     }
 
     /// A rácsban látszó képek útvonalai; `None`, ha nincs szűrés.
@@ -95,6 +115,8 @@ impl Kereso {
         if szuro.nezet() == Nezet::Konyvtar {
             return Ok(None);
         }
+        // a szűrés törlése fentebb sorban állás nélkül válaszol
+        let _sor = index_sor::sorra_var();
         if szuro.gomb().is_some() && self.konyvtar.is_none() {
             let konyvtar = konyvtarat_gyujt(self.index()?)?;
             self.konyvtar = Some(konyvtar);

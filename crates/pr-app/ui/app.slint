@@ -3,11 +3,13 @@
 import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
-import { MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
+import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
+import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
+import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
 
-export { KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, MappakezeloSor }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, TarsitasAllapot, MappakezeloSor }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -21,9 +23,13 @@ export component AppWindow inherits Window {
     forward-focus: billentyuk;
 
     in property <[Sor]> sorok;
+    in property <[AlbumElem]> albumok;
+    in property <string> aktiv-album: "";
+    in property <bool> albumok-csukva: false;
     in property <[MappaElem]> mappak;
     in property <int> aktiv-mappa: -1;
     in property <string> allapot;
+    in property <string> belyegfelirat-mod: "none";
     in property <bool> ures-racs-uzenet: false;
     in property <string> ures-racs-felirat;
     in property <float> min-belyegmeret;
@@ -34,6 +40,8 @@ export component AppWindow inherits Window {
     in property <image> nezo-kep;
     in property <string> nezo-cim;
     in property <string> mappafejlec: "Alapértelmezett nézet";
+    in property <int> mappa-db;
+    out property <string> mappafejlec-kiirt: oldalsav.fejlec-szoveg;
     in property <bool> fa-nezet: false;
     in property <bool> mappak-csukva: false;
     in property <NezetMenuAllapot> nezet-menu;
@@ -64,6 +72,7 @@ export component AppWindow inherits Window {
     in property <bool> van-kijeloles;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
+    out property <length> mappafejlec-y: MenuAllapot.magassag + oldalsav.mappak-teteje;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
     out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
@@ -86,6 +95,8 @@ export component AppWindow inherits Window {
     out property <length> mappakezelo-fa-y: mappakezelo-ablak.fa-sor-y;
     out property <length> mappakezelo-fa-szel: mappakezelo-ablak.fa-sor-szel;
 
+    callback album-valasztva(string);
+    callback albumfejlec-kapcsol();
     callback mappa-valasztva(int);
     callback fa-ag-kapcsol(int);
     callback mappafejlec-kapcsol();
@@ -93,6 +104,8 @@ export component AppWindow inherits Window {
     callback kep-megnyitva(int);
     callback kep-kattintas(int, bool, bool);
     callback minden-kijeloles();
+    callback kijeloles-torles();
+    callback kijeloles-megfordit();
     callback cella-meret-valtozott(float);
     callback vissza();
     callback mappakezelo-kerve();
@@ -121,17 +134,39 @@ export component AppWindow inherits Window {
     changed fomenu-nyitva => { if (self.fomenu-nyitva) { billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
     changed nezo-nyitva => { if (self.nezo-nyitva) { billentyuk.focus(); } }
+    property <bool> idorend-nyitva: IdorendAllapot.nyitva;
+    changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
+    property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
+    changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
 
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
+            // a Társítás ablakai modálisak: csak az Esc számít
+            if (root.tarsitas-nyitva) {
+                if (event.text == Key.Escape && TarsitasAllapot.hiba != "") {
+                    TarsitasAllapot.hiba-bezar();
+                } else if (event.text == Key.Escape) {
+                    TarsitasAllapot.megse();
+                }
+                return accept;
+            }
+            // a nyitott Mappakezelőnél csak az Esc számít (#360)
             if (root.mappakezelo-nyitva) {
                 if (event.text == Key.Escape) {
                     root.mappakezelo-esc();
                 }
-            } else if (keresosav.mezo-fokuszban) {
-                // amit a keresőmező nem kér magának, az sem könyvtári parancs
+                return accept;
+            }
+            // a nyitott Időrend minden billentyűt maga kap
+            if (IdorendAllapot.nyitva) {
+                IdorendAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
+                    event.modifiers.alt);
+                return accept;
+            }
+            // amit a keresőmező nem kér magának, az sem könyvtári parancs
+            if (keresosav.mezo-fokuszban) {
                 return reject;
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
@@ -160,11 +195,17 @@ export component AppWindow inherits Window {
             y: MenuAllapot.magassag;
             width: 230px;
             height: parent.height - 24px - MenuAllapot.magassag;
+            albumok: root.albumok;
+            aktiv-album: root.aktiv-album;
+            albumok-csukva: root.albumok-csukva;
             mappak: root.mappak;
             aktiv-mappa: root.aktiv-mappa;
             mappafejlec: root.mappafejlec;
+            mappa-db: root.mappa-db;
             fa-nezet: root.fa-nezet;
             mappak-csukva: root.mappak-csukva;
+            album-valasztva(token) => { root.album-valasztva(token); }
+            albumfejlec-kapcsol => { root.albumfejlec-kapcsol(); }
             mappa-valasztva(i) => { root.mappa-valasztva(i); }
             fa-ag-kapcsol(i) => { root.fa-ag-kapcsol(i); }
             mappafejlec-kapcsol => { root.mappafejlec-kapcsol(); }
@@ -270,13 +311,19 @@ export component AppWindow inherits Window {
             y: parent.height - 24px;
             width: parent.width;
             height: 24px;
-            background: #e4e4e4;
+            // a PicasaPy `TrayInfoBar.qml` színe, betűje és igazítása
+            background: #568fb7;
             Text {
-                x: 10px;
+                x: 20px;
+                width: parent.width - 40px;
                 height: parent.height;
+                horizontal-alignment: center;
                 vertical-alignment: center;
                 text: root.allapot;
-                color: #404040;
+                color: #ffffff;
+                font-size: 12px;
+                font-weight: 700;
+                overflow: clip;
             }
         }
 
@@ -332,6 +379,22 @@ export component AppWindow inherits Window {
             valasztva(azonosito) => { root.nezet-menu-valasztva(azonosito); }
             vissza => { root.vissza(); }
             zarj => { root.zard-menut(); }
+        }
+
+        // a teljes képernyős Időrend minden fölött van (#375)
+        IdorendHely {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+        }
+
+        // a Társítás modális ablakai legfelül (#332)
+        TarsitasReteg {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
         }
     }
 

@@ -1,0 +1,122 @@
+//! Az állapotsor háttérmunka-felirata (#377): mi fut éppen a háttérben, és mikor írjuk ki.
+//! A nevek a PicasaPy `app/busy_activity.py`, a küszöbök az `app/busy_registry.py`, a bevitel
+//! utáni csend a `face_scan_activity.FaceScanActivityMonitor` szerint.
+
+use std::time::{Duration, Instant};
+
+/// Ennél rövidebb munka fel sem villan (`SHOW_DELAY_MS`).
+const MEGJELENESI_KUSZOB: Duration = Duration::from_millis(300);
+/// A megjelent jelző ennyi ideig él: addig az újrainduló munka küszöb nélkül látszik
+/// (`MIN_VISIBLE_MS`).
+const MIN_LATHATOSAG: Duration = Duration::from_millis(500);
+/// Felhasználói bevitel után ennyi ideig hallgat a csendben végezhető munka (`IDLE_SECONDS`).
+const TETLENSEG: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hattermunka {
+    MappakBetoltese,
+    ModositottMappak,
+    Belyegkepek,
+    Arckereses,
+}
+
+impl Hattermunka {
+    pub(super) fn nev(self) -> &'static str {
+        match self {
+            Self::MappakBetoltese => "Mappák betöltése",
+            Self::ModositottMappak => "Módosult mappák szinkronizálása",
+            Self::Belyegkepek => "Bélyegképek készítése",
+            Self::Arckereses => "Arcok keresése",
+        }
+    }
+}
+
+/// A program háttérmunkáinak pillanatfelvétele.
+#[derive(Clone, Copy, Default)]
+pub(super) struct MunkaHelyzet {
+    /// A beolvasott mappák még a rácsba töltődnek.
+    pub(super) mappak_toltese: bool,
+    /// A kereső szála a módosult mappák indexét frissíti.
+    pub(super) modositott_mappak: bool,
+    /// A látszó cellák kértek bélyegképet, amely még nem érkezett meg.
+    pub(super) lathato_belyegkepek: bool,
+    /// A háttérsorban még van bélyegkép.
+    pub(super) hatter_belyegkepek: bool,
+    pub(super) arckereses: bool,
+    pub(super) nezo_nyitva: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Hatterjelzo {
+    /// A futó munkák indulási sorrendben.
+    futok: Vec<Hattermunka>,
+    /// Mióta fut legalább egy munka.
+    foglalt_ota: Option<Instant>,
+    /// Mikor jelent meg a jelző.
+    lathato_ota: Option<Instant>,
+    utolso_bevitel: Option<Instant>,
+}
+
+impl Hatterjelzo {
+    pub(super) fn bevitel(&mut self, most: Instant) {
+        self.utolso_bevitel = Some(most);
+    }
+
+    pub(super) fn frissit(&mut self, helyzet: MunkaHelyzet, most: Instant) {
+        self.futokat_egyeztet(helyzet, most);
+        if self.futok.is_empty() {
+            self.foglalt_ota = None;
+            if self
+                .lathato_ota
+                .is_some_and(|ido| most.saturating_duration_since(ido) >= MIN_LATHATOSAG)
+            {
+                self.lathato_ota = None;
+            }
+        } else if self.lathato_ota.is_none() {
+            let ota = *self.foglalt_ota.get_or_insert(most);
+            if most.saturating_duration_since(ota) >= MEGJELENESI_KUSZOB {
+                self.lathato_ota = Some(most);
+            }
+        }
+    }
+
+    /// A kiírandó szöveg; `None`, ha nincs mit mutatni.
+    pub(super) fn felirat(&self) -> Option<String> {
+        self.lathato_ota.and_then(|_| kiirt(&self.futok))
+    }
+
+    /// A megszűnt munkák kiesnek, az újak a sor végére kerülnek.
+    fn futokat_egyeztet(&mut self, helyzet: MunkaHelyzet, most: Instant) {
+        let tetlen = self
+            .utolso_bevitel
+            .is_none_or(|ido| most.saturating_duration_since(ido) >= TETLENSEG);
+        // az arckeresés a PicasaPy-ban is hallgat bevitel közben és nyitott nézőnél
+        let csendben = tetlen && !helyzet.nezo_nyitva;
+        let belyegkepek = helyzet.lathato_belyegkepek || (helyzet.hatter_belyegkepek && csendben);
+        for (munka, fut) in [
+            (Hattermunka::MappakBetoltese, helyzet.mappak_toltese),
+            (Hattermunka::ModositottMappak, helyzet.modositott_mappak),
+            (Hattermunka::Belyegkepek, belyegkepek),
+            (Hattermunka::Arckereses, helyzet.arckereses && csendben),
+        ] {
+            if !fut {
+                self.futok.retain(|&futo| futo != munka);
+            } else if !self.futok.contains(&munka) {
+                self.futok.push(munka);
+            }
+        }
+    }
+}
+
+/// A legfrissebb munka neve, több munkánál a többi darabszámával (`aktivitas_szoveg`).
+fn kiirt(munkak: &[Hattermunka]) -> Option<String> {
+    let legfrissebb = munkak.last()?.nev();
+    Some(match munkak.len() - 1 {
+        0 => legfrissebb.to_string(),
+        tovabbi => format!("{legfrissebb} (+{tovabbi} további)"),
+    })
+}
+
+#[cfg(test)]
+#[path = "hattermunka_tesztek.rs"]
+mod tesztek;

@@ -17,6 +17,11 @@ mod probapad;
 // a helyi menük tesztjei ugyanezen a próbapadon (#357)
 #[path = "helyimenu_felulet_tesztek.rs"]
 mod helyi_menu;
+#[path = "idorend_felulet_tesztek.rs"]
+mod idorend;
+// a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
+#[path = "megnyitas_ezzel_felulet_tesztek.rs"]
+mod tarsitas;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
 
 /// A feltételes tételek, amelyek a PicaRustban nem látszanak: nincs tesztüzem és nincs
@@ -32,7 +37,12 @@ fn vart_sorok(tetelek: &[Tetel]) -> Vec<(String, String)> {
     tetelek
         .iter()
         .filter(|t| !REJTETT.contains(&t.azonosito))
-        .map(|t| (mnemonik_nelkul_vart(t.magyar), t.gyorsbillentyu.to_string()))
+        .map(|t| {
+            (
+                mnemonik_nelkul_vart(&crate::programnev::felirat(t.magyar)),
+                t.gyorsbillentyu.to_string(),
+            )
+        })
         .collect()
 }
 
@@ -119,6 +129,38 @@ fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
             );
         }
     }
+}
+
+#[test]
+fn a_kijelolesi_mappamenupontok_ugyanazt_a_parancsot_hivjak_mint_a_szerkesztes_menu() {
+    assert_eq!(
+        tetel_parancsa("folderMenuSelectAll"),
+        tetel_parancsa("select-all")
+    );
+    assert_eq!(
+        tetel_parancsa("folderMenuClearSelection"),
+        tetel_parancsa("c-lear-selection")
+    );
+    assert_eq!(
+        tetel_parancsa("folderMenuInvertSelection"),
+        tetel_parancsa("menuEditInvertSelection")
+    );
+    assert!(tetel_parancsa("folderMenuSelectAll").is_some());
+    assert!(tetel_parancsa("folderMenuClearSelection").is_some());
+    assert!(tetel_parancsa("folderMenuInvertSelection").is_some());
+}
+
+#[test]
+fn a_menusor_lathato_felirataiban_nincs_picasapy() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let (cimek, panelek) = super::menuk(&super::ProgramAllapot::olvas(&proba.app));
+    for cim in cimek {
+        assert!(!cim.felirat.contains("PicasaPy"), "{}", cim.felirat);
+    }
+    for tetel in panelek.iter().flat_map(|panel| panel.tetelek.iter()) {
+        assert!(!tetel.felirat.contains("PicasaPy"), "{}", tetel.felirat);
+    }
+    Ok(())
 }
 
 #[test]
@@ -293,7 +335,18 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     let mut vart_elo = halmaz(&MAPPANEZET_ELO);
     vart_elo.insert("select-all".to_string());
+    vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
+    vart_elo.insert("menuViewTimeline".to_string());
+    for azonosito in [
+        "menuViewThumbCaptionNone",
+        "menuViewThumbCaptionFilename",
+        "menuViewThumbCaptionCaption",
+        "menuViewThumbCaptionTags",
+        "menuViewThumbCaptionResolution",
+    ] {
+        vart_elo.insert(azonosito.to_string());
+    }
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
         pipalt,
@@ -312,6 +365,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     proba.menut_nyit(2)?;
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     vart_elo.remove("select-all");
+    vart_elo.remove("menuEditInvertSelection");
+    vart_elo.remove("menuViewTimeline");
     vart_elo.insert("menuViewLibraryView".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
@@ -326,6 +381,49 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
             "menuLanguageHungarian",
         ])
     );
+    Ok(())
+}
+
+#[test]
+fn az_ures_aktiv_mappaban_az_osszes_kijelolese_tiltott() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let mappak = proba.app.get_mappak();
+    let mut aktiv = mappak.row_data(0).ok_or("hiányzik az aktív mappa")?;
+    aktiv.db = 0;
+    mappak.set_row_data(0, aktiv);
+    proba.app.set_aktiv_mappa(0);
+
+    let sorok = proba.menut_nyit(1)?;
+    let select_all = proba.keresd(&sorok, "select-all")?;
+    assert!(proba.tetel(select_all.panel, select_all.sor)?.tiltott);
+    Ok(())
+}
+
+#[test]
+fn a_belyegfelirat_menu_tetelei_a_parancsfeloldoba_kotottek() {
+    for azonosito in [
+        "menuViewThumbCaptionNone",
+        "menuViewThumbCaptionFilename",
+        "menuViewThumbCaptionCaption",
+        "menuViewThumbCaptionResolution",
+        "menuViewThumbCaptionTags",
+    ] {
+        assert!(
+            tetel_parancsa(azonosito).is_some(),
+            "a(z) {azonosito} feliratmódnak nincs menüparancsa"
+        );
+    }
+}
+
+#[test]
+fn a_belyegfelirat_menu_pipaja_a_kivalasztott_modot_mutatja() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    proba.app.set_belyegfelirat_mod("tags".into());
+    proba.menut_nyit(2)?;
+    let (_, pipalt) = engedelyezett_es_pipalt(&proba);
+
+    assert!(pipalt.contains("menuViewThumbCaptionTags"));
+    assert!(!pipalt.contains("menuViewThumbCaptionNone"));
     Ok(())
 }
 
@@ -493,8 +591,8 @@ fn nyitott_menunel_a_billentyuparancs_nem_fut() -> Result<(), String> {
 fn a_menun_kivuli_kattintas_zar_es_nem_jut_at() -> Result<(), String> {
     let proba = Proba::uj()?;
     proba.menut_nyit(7)?;
-    // az oldalsáv első mappasora a menüsor alatt: nyitott menü mellett nem választ
-    let (x, y) = (60.0, 29.0 + 22.0 + 11.0);
+    // az oldalsáv első mappasora a Mappák fejléc alatt: nyitott menü mellett nem választ
+    let (x, y) = (60.0, proba.app.get_mappafejlec_y() + 22.0 + 11.0);
     proba.kattint(x, y);
     assert_eq!(proba.nyitott(), -1);
     assert!(proba.mappa_valasztasok.borrow().is_empty());
@@ -558,7 +656,9 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
     let tetelek: Vec<&str> = MUKODO_TETELEK
         .iter()
         .copied()
-        .filter(|a| a.starts_with("menuView") && *a != "menuViewLibraryView")
+        .filter(|a| a.starts_with("menuView"))
+        .filter(|a| !["menuViewLibraryView", "menuViewTimeline"].contains(a))
+        .filter(|a| !a.starts_with("menuViewThumbCaption"))
         .collect();
     assert_eq!(tetelek.len(), 13);
     for azonosito in tetelek {
@@ -583,13 +683,16 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
     Ok(())
 }
 
-/// Az oldalsáv nézetmenüjét nyitó gomb a hasáb fejlécén.
-const FEJLEC_GOMB: (f32, f32) = (218.0, 40.0);
+/// Az oldalsáv nézetmenüjét nyitó gomb a hasáb Mappák fejlécén.
+fn fejlec_gomb(app: &AppWindow) -> (f32, f32) {
+    (218.0, app.get_mappafejlec_y() + 11.0)
+}
 
 #[test]
 fn az_oldalsav_nyitott_nezetmenujenel_csak_az_esc_hat() -> Result<(), String> {
     let proba = Proba::uj()?;
-    proba.kattint(FEJLEC_GOMB.0, FEJLEC_GOMB.1);
+    let gomb = fejlec_gomb(&proba.app);
+    proba.kattint(gomb.0, gomb.1);
     assert!(proba.app.get_nezet_menu_nyitva());
 
     proba.billentyuzik("Ctrl+End")?;
@@ -612,7 +715,8 @@ fn az_oldalsav_nyitott_nezetmenujenel_csak_az_esc_hat() -> Result<(), String> {
 fn az_oldalsav_nezetmenuje_es_a_menusor_menuje_nem_nyilik_egyszerre() -> Result<(), String> {
     let proba = Proba::uj()?;
     let fajl = proba.cimek[0].clone();
-    proba.kattint(FEJLEC_GOMB.0, FEJLEC_GOMB.1);
+    let gomb = fejlec_gomb(&proba.app);
+    proba.kattint(gomb.0, gomb.1);
     // a menün kívüli kattintás a menüsor címén is csak zár
     proba.sorra_kattint(&fajl);
     assert!(!proba.app.get_nezet_menu_nyitva());
@@ -623,7 +727,7 @@ fn az_oldalsav_nezetmenuje_es_a_menusor_menuje_nem_nyilik_egyszerre() -> Result<
     assert_eq!(proba.nyitott(), 0);
     proba.app.global::<MenuAllapot>().invoke_zarj();
     proba.menut_nyit(7)?;
-    proba.kattint(FEJLEC_GOMB.0, FEJLEC_GOMB.1);
+    proba.kattint(gomb.0, gomb.1);
     assert_eq!(proba.nyitott(), -1);
     assert!(!proba.app.get_nezet_menu_nyitva());
     Ok(())

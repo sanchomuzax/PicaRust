@@ -22,7 +22,7 @@ use crate::mappalista_nezet::{
 use crate::munkasok::Mappa;
 use crate::{MappaElem, NezetMenuAllapot};
 
-const HONAPOK: [&str; 12] = [
+pub(crate) const HONAPOK: [&str; 12] = [
     "Január",
     "Február",
     "Március",
@@ -127,6 +127,11 @@ impl OldalsavModell {
             }
         }
         self.ujraepit();
+    }
+
+    /// A mappák az indexből, a nézet rendezésétől függetlenül (az Időrendnek).
+    pub fn lapos_sorok(&self) -> &[MappaRendezesiSor] {
+        &self.lapos_sorok
     }
 
     /// Frissíti a mappalista forrásadatait a háttérből kapott rendezési sorokból.
@@ -256,6 +261,11 @@ impl OldalsavModell {
             "My Computer" => "Sajátgép".to_owned(),
             mappanev => mappanev.to_owned(),
         }
+    }
+
+    /// A hasáb mappáinak száma, a nézet elválasztói és fa-ágai nélkül.
+    pub fn mappa_db(&self) -> usize {
+        self.lapos_sorok.len()
     }
 
     /// A nézetmenü 13 tételének pipái és engedélyezései a Slint-felület számára.

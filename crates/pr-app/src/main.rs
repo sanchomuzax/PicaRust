@@ -10,6 +10,7 @@ mod elrendezes;
 mod feladat;
 mod felulet;
 mod oldalsav;
+mod programnev;
 // A Címkék panel felület nélküli modellje (#311).
 pub mod cimkepanel;
 pub mod idobelyeg;
@@ -24,7 +25,11 @@ pub mod mappakezelo_megerosites;
 pub mod mappalista_nezet;
 pub mod mappapanel_megerosites;
 // A mappalista Albumok szakaszának felülettől független modellje.
+mod album_nezet;
 pub mod albumlista;
+mod albumok_felulet;
+mod albumok_olvasas;
+mod index_sor;
 // A rács bélyegképfeliratának felülettől független modellje.
 pub mod belyegfelirat;
 // A főmenüsor felület nélküli adatmodellje.
@@ -38,6 +43,8 @@ mod menusor_felulet;
 pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
 mod helyimenu_felulet;
+// Az Időrend nézet bekötése a főablakba (#375).
+mod idorend_felulet;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
 pub mod mappa_tulajdonsag;
 // A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).
@@ -48,6 +55,9 @@ pub mod fajlmuveletek;
 pub mod gyujtemeny_jelszo;
 // A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
 pub mod helyek_megerosites;
+pub mod megnyitas_ezzel;
+// A Társítás (Megnyitás ezzel) bekötése a főablakba (#332).
+mod megnyitas_ezzel_felulet;
 pub mod mentes_keszlet;
 mod munkasok;
 mod prioritas;
@@ -78,6 +88,8 @@ mod albumlista_tesztek;
 #[cfg(test)]
 #[path = "mappakezelo_felulet_tesztek.rs"]
 mod mappakezelo_felulet_tesztek;
+#[path = "racs_csillag_tesztek.rs"]
+mod racs_csillag_tesztek;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -96,8 +108,9 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AppWindow, Cella, HelyiMenuAllapot, MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel,
-    MenuTetel, NezetMenuAllapot, Sor,
+    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, IdorendAllapot, IdorendPont, MappaElem,
+    MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
+    TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

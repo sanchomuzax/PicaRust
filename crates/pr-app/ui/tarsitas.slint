@@ -1,0 +1,290 @@
+// A Társítás (Megnyitás ezzel) felülete (#332): a PicasaPy `OpenWithDialog.qml` választója és a
+// sikertelen megnyitás ablaka. A listát, a feliratokat és a hibát a megnyitas_ezzel_felulet.rs
+// adja; itt csak megjelenítés és eseménytovábbítás van. A választó méretei és színei a futó
+// PicasaPyról mértek.
+
+import { MenuAllapot } from "menusor.slint";
+
+export global TarsitasAllapot {
+    // Windowson a héj saját párbeszéde nyílik: a menüben almenü helyett egy tétel áll
+    in property <bool> nativ;
+
+    // a választó
+    in property <bool> nyitva;
+    in property <[string]> programok;
+    in property <int> kijelolt: -1;
+    in property <string> cim;
+    in property <string> ures-felirat;
+    in property <string> megnyitas-felirat;
+    in property <string> megse-felirat;
+
+    // a hibaablak: nem üres üzenetnél látszik
+    in property <string> hiba;
+    in property <string> hiba-cim;
+
+    // a kép helyi menüje megnyílt a megadott képen
+    callback menu-nyilt(int);
+    // az almenü egy programja, illetve a választót (Windowson a héjét) kérő tétel
+    callback program-kerve(string);
+    callback valaszto-kerve();
+    // a választó
+    callback sor-kerve(int);
+    callback megnyitas();
+    callback megse();
+    callback hiba-bezar();
+    // tesztkapocs (a `MenuAllapot.jelentsen` mellett): név, felirat, x, y, szélesség, magasság
+    callback megjelent(string, string, length, length, length, length);
+}
+
+// tesztkapocs: a szülőjét lefedve elmondja a nevét, a feliratát és a helyét
+component Jelento inherits Rectangle {
+    in property <string> nev;
+    in property <string> szoveg;
+    property <bool> jelezve;
+
+    Timer {
+        interval: 1ms;
+        running: MenuAllapot.jelentsen && !root.jelezve;
+        triggered => {
+            root.jelezve = true;
+            TarsitasAllapot.megjelent(root.nev, root.szoveg, root.absolute-position.x,
+                root.absolute-position.y, root.width, root.height);
+        }
+    }
+}
+
+component Gomb inherits Rectangle {
+    in property <string> nev;
+    in property <string> felirat;
+    in property <bool> zold;
+    in property <bool> tiltott;
+    callback kattintva();
+
+    width: szoveg.preferred-width + 20px;
+    height: 29px;
+    border-radius: 3px;
+    border-width: 1px;
+    // letiltani csak a zöld gombot lehet: a futó PicasaPy negyedére halványított színei. Az
+    // `opacity` itt nem jó, a szoftveres rajzoló a keretet és a kitöltést külön halványítaná.
+    border-color: root.tiltott ? #c1d1b6 : root.zold ? #2d6e00 : #bbbbbb;
+    background: root.tiltott
+        ? @linear-gradient(180deg, #c8e2b6 0%, #c5dbb6 100%)
+        : root.zold
+            ? @linear-gradient(180deg, #49b100 0%, #3c9100 100%)
+            : @linear-gradient(180deg, #f7f7f7 0%, #d2d2d2 100%);
+
+    szoveg := Text {
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.felirat;
+        color: root.tiltott ? #ffffff40 : root.zold ? #ffffff : #1c1b19;
+    }
+    TouchArea {
+        enabled: !root.tiltott;
+        clicked => { root.kattintva(); }
+    }
+    Jelento {
+        nev: root.nev;
+        szoveg: szoveg.text;
+    }
+}
+
+// A modális ablak kerete: a háttér halványul, a fejlécben a cím.
+component Ablak inherits Rectangle {
+    in property <string> nev;
+    in property <string> cim-nev;
+    in property <string> cim;
+
+    background: #f3f3f3;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: #cdcdcd;
+
+    // az ablak üres részére kattintás nem jut a háttérhez
+    TouchArea { }
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 27px;
+        border-top-left-radius: 5px;
+        border-top-right-radius: 5px;
+        background: #eaeaea;
+        felirat := Text {
+            x: 5px;
+            width: parent.width - 10px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: root.cim;
+            font-weight: 700;
+            color: #1c1b19;
+            overflow: elide;
+        }
+        Jelento {
+            nev: root.cim-nev;
+            szoveg: felirat.text;
+        }
+    }
+    Jelento {
+        nev: root.nev;
+    }
+}
+
+component Valaszto inherits Rectangle {
+    background: #00000012;
+
+    // a párbeszéden kívüli kattintás bármelyik gombbal csak bezár
+    TouchArea {
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.up) {
+                TarsitasAllapot.megse();
+            }
+        }
+        scroll-event(esemeny) => {
+            accept
+        }
+    }
+
+    ablak := Ablak {
+        nev: "ablak";
+        cim-nev: "cim";
+        cim: TarsitasAllapot.cim;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(480px, root.width - 48px);
+        height: min(420px, root.height - 48px);
+
+        if TarsitasAllapot.programok.length > 0: Flickable {
+            x: 18px;
+            y: 47px;
+            width: ablak.width - 36px;
+            height: ablak.height - 106px;
+            viewport-width: self.width;
+            viewport-height: TarsitasAllapot.programok.length * 29px;
+            // csak akkor görgethető, ha nem fér ki: a görgethető Flickable késlelteti a kattintást
+            interactive: self.viewport-height > self.height;
+
+            for nev[i] in TarsitasAllapot.programok: Rectangle {
+                x: 0px;
+                y: i * 29px;
+                width: ablak.width - 36px;
+                height: 29px;
+                background: i == TarsitasAllapot.kijelolt ? #83a7bd : #ffffff;
+                felirat := Text {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: nev;
+                    color: i == TarsitasAllapot.kijelolt ? #ffffff : #1c1b19;
+                    overflow: elide;
+                }
+                TouchArea {
+                    clicked => { TarsitasAllapot.sor-kerve(i); }
+                }
+                Jelento {
+                    nev: "program-" + i;
+                    szoveg: felirat.text;
+                }
+            }
+        }
+
+        if TarsitasAllapot.programok.length == 0: Rectangle {
+            x: 18px;
+            y: 47px;
+            width: ablak.width - 36px;
+            height: ablak.height - 106px;
+            ures := Text {
+                width: parent.width;
+                height: parent.height;
+                vertical-alignment: top;
+                text: TarsitasAllapot.ures-felirat;
+                color: #1c1b19;
+                wrap: word-wrap;
+            }
+            Jelento {
+                nev: "ures";
+                szoveg: ures.text;
+            }
+        }
+
+        nyit := Gomb {
+            x: ablak.width - 18px - self.width;
+            y: ablak.height - 47px;
+            nev: "megnyitas";
+            felirat: TarsitasAllapot.megnyitas-felirat;
+            zold: true;
+            tiltott: TarsitasAllapot.kijelolt < 0;
+            kattintva => { TarsitasAllapot.megnyitas(); }
+        }
+        Gomb {
+            x: nyit.x - 8px - self.width;
+            y: nyit.y;
+            nev: "megse";
+            felirat: TarsitasAllapot.megse-felirat;
+            kattintva => { TarsitasAllapot.megse(); }
+        }
+    }
+}
+
+// A PicasaPy `fileOpsErrorDialog` ablaka: cím, 380 széles üzenet, OK gomb.
+component Hibaablak inherits Rectangle {
+    background: #00000012;
+    TouchArea {
+        scroll-event(esemeny) => {
+            accept
+        }
+    }
+
+    ablak := Ablak {
+        nev: "hibaablak";
+        cim-nev: "hiba-cim";
+        cim: TarsitasAllapot.hiba-cim;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(404px, root.width - 24px);
+        height: uzenet.preferred-height + 93px;
+
+        Rectangle {
+            x: 12px;
+            y: 40px;
+            width: ablak.width - 24px;
+            height: uzenet.preferred-height;
+            uzenet := Text {
+                width: parent.width;
+                text: TarsitasAllapot.hiba;
+                color: #1c1b19;
+                wrap: word-wrap;
+            }
+            Jelento {
+                nev: "hiba-szoveg";
+                szoveg: uzenet.text;
+            }
+        }
+        Gomb {
+            x: ablak.width - 12px - self.width;
+            y: ablak.height - 41px;
+            nev: "hiba-rendben";
+            felirat: "OK";
+            kattintva => { TarsitasAllapot.hiba-bezar(); }
+        }
+    }
+}
+
+// A teljes ablakot lefedi; csak nyitott választónál vagy hibánál van benne bármi.
+export component TarsitasReteg inherits Rectangle {
+    if TarsitasAllapot.nyitva: Valaszto {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    if TarsitasAllapot.hiba != "": Hibaablak {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}

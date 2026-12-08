@@ -16,7 +16,7 @@ use crate::beallitas::{Beallitas, KepernyokepBeallitas};
 use crate::feladat::Sorban;
 use crate::felulet::Kezelo;
 use crate::munkasok::{self, Eredmeny, Munka};
-use crate::{naplo, AppWindow};
+use crate::{naplo, AppWindow, IdorendAllapot};
 
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
@@ -99,9 +99,10 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         cella_meret: cel.cella_meret,
         felirat_mod: cel.felirat_mod.clone(),
     };
-    keszit_belso(
+    keszit_menuvel_belso(
         &teljes_cel,
         beallitas.kepernyokep_menu.as_deref(),
+        beallitas.felirat_mod_kapcsolo,
         beallitas.kepernyokep_mappakezelo,
     )
 }
@@ -112,10 +113,15 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
-    keszit_belso(cel, menu, false)
+    keszit_menuvel_belso(cel, menu, false, false)
 }
 
-fn keszit_belso(cel: &KepernyokepCel, menu: Option<&str>, mappakezelo: bool) -> Result<(), String> {
+fn keszit_menuvel_belso(
+    cel: &KepernyokepCel,
+    menu: Option<&str>,
+    felirat_mod_kapcsolo: bool,
+    mappakezelo: bool,
+) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
             "érvénytelen képernyőkép-méret: {}x{}",
@@ -138,6 +144,11 @@ fn keszit_belso(cel: &KepernyokepCel, menu: Option<&str>, mappakezelo: bool) -> 
         arc_ki,
         &cel.felirat_mod,
     );
+    if felirat_mod_kapcsolo {
+        kezelo.felirat_mod_kapcsolo_megadva();
+    }
+    let tarsitas =
+        crate::megnyitas_ezzel_felulet::bekot_kepernyokephez(&app, &kezelo.allapot, &cel.gyorstar);
     kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
     kezelo.frissit_allapotsort(&app);
     // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
@@ -218,8 +229,26 @@ fn keszit_belso(cel: &KepernyokepCel, menu: Option<&str>, mappakezelo: bool) -> 
     if let Some(allapot) = &cel.allapot {
         app.set_allapot(allapot.as_str().into());
     }
-    if let Some(menu) = menu {
-        if !crate::helyimenu_felulet::mintanyitas(&app, menu) {
+    if menu == Some(crate::idorend_felulet::MENUPONT) {
+        // az Időrend a borítóit a sürgős sorból kéri; megérkezésük után újrarajzol
+        app.global::<IdorendAllapot>().invoke_kapcsol();
+        surgos_belyegkepeket_tolt(
+            &ablak,
+            &app,
+            &mut kezelo,
+            &munkak,
+            &cel.gyorstar,
+            cel.szelesseg,
+            cel.magassag,
+        );
+        app.global::<IdorendAllapot>().invoke_frissites();
+    } else if let Some(menu) = menu {
+        let rajzol = || {
+            let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+        };
+        if !crate::megnyitas_ezzel_felulet::mintanyitas(&app, &tarsitas, menu, rajzol)?
+            && !crate::helyimenu_felulet::mintanyitas(&app, menu)
+        {
             crate::menusor_felulet::nyisd(&app, menu)?;
         }
     }

@@ -9,6 +9,7 @@ export struct Cella {
     kep-mag: int,
     id: int,
     kijelolt: bool,
+    csillag: bool,
     felirat: string,
     felirat-sav: int,
 }
@@ -109,6 +110,16 @@ export component Racs inherits Rectangle {
                     width: root.cella-meret * 1px;
                     height: root.cella-meret * 1px;
                     background: #fbfbfb;
+                }
+                // A PicasaPy ThumbDelegate.qml 195. sorának saját rajzolt csillaga.
+                // A saját SVG 15 px-es, sárga, sötét körvonalas, és nem függ a betűkészlettől.
+                if cella.csillag: Image {
+                    x: (parent.width + root.cella-meret * 1px) / 2 - 18px;
+                    y: 9px + root.cella-meret * 1px - 18px;
+                    width: 15px;
+                    height: 15px;
+                    source: @image-url("csillag.svg");
+                    image-fit: contain;
                 }
                 if cella.felirat-sav > 0: Text {
                     x: 4px;

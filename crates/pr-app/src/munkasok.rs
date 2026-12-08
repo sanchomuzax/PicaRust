@@ -8,10 +8,11 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::albumlista::AlbumLista;
+use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
 use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
-use crate::oldalsav;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
 #[path = "kereso_szal.rs"]
@@ -20,9 +21,13 @@ mod kereso_szal;
 mod konyvtar;
 pub use crate::tipusok::{Foto, Mappa};
 pub use kereso_szal::{indit_kereso, KeresoKeres};
+#[path = "munkasok_allapot.rs"]
+mod allapot;
+pub use allapot::AllapotAdatok;
+use allapot::{allapot_adatok, allapot_adatok_indexbol};
 use pr_faces::arc::Detektor;
 use pr_faces::arcnaplo;
-use pr_index::{mappa_rendezes::MappaRendezesiSor, Index};
+use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
 use pr_thumbs::belyegkep::{self, Pixelek};
 
@@ -49,6 +54,18 @@ pub enum Eredmeny {
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
     },
+    /// Az állapotsor képenkénti adatai a friss indexből.
+    AllapotAdatok {
+        /// `None`, ha az index nem volt olvasható: a felület a korábbi adatokkal marad.
+        adatok: Option<AllapotAdatok>,
+        /// Hány adatkérésre felel ez a válasz; az induló beolvasásé nulla.
+        kerelmek: usize,
+    },
+    Csillagok {
+        kepek: HashSet<PathBuf>,
+    },
+    /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
+    AlbumAdat(AlbumLista, Option<AlbumForras>),
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
@@ -130,8 +147,18 @@ pub fn indit_indulo_beolvasas_nezetre(
             mappak.len(),
             mappak.iter().map(|m| m.fotok.len()).sum::<usize>()
         ));
-        let rendezesi_sorok = index_rendezesi_sorok(&gyorstar, &mappak);
+        let mut albumok = AlbumForras::uj(&gyorstar);
+        let (rendezesi_sorok, albumlista, csillagos_kepek) = albumok.olvas(&mappak);
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
+        // az induló mappák előtt megy, hogy a sáv már az első rajznál dátumot írjon
+        let _ = beallitas_ki.send(Eredmeny::AllapotAdatok {
+            adatok: Some(allapot_adatok_indexbol(&gyorstar)),
+            kerelmek: 0,
+        });
+        let _ = beallitas_ki.send(Eredmeny::Csillagok {
+            kepek: csillagos_kepek,
+        });
+        let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {
@@ -139,20 +166,6 @@ pub fn indit_indulo_beolvasas_nezetre(
             arc_kesz_kulcsok,
         })
     });
-}
-
-fn index_rendezesi_sorok(gyorstar: &Path, mappak: &[Mappa]) -> Vec<MappaRendezesiSor> {
-    let index_ut = gyorstar.join(INDEX_FAJL);
-    match Index::megnyit(&index_ut).and_then(|mut idx| {
-        idx.frissit(mappak)?;
-        idx.mappa_rendezesi_sorok(false)
-    }) {
-        Ok(sorok) => sorok,
-        Err(hiba) => {
-            naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
-            oldalsav::rendezesi_sorok_mappakbol(mappak)
-        }
-    }
 }
 
 fn arcnaplo_beolvas(ut: &Path) -> HashSet<String> {
@@ -398,15 +411,26 @@ fn mappafigyelo_futas(
     }
 }
 
-/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal. A visszaadott jelző
-/// mutatja, ha éppen olvas.
+/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal, és a képek vagy az
+/// ini-fájlok változására friss albumlistát is küld. A visszaadott jelző mutatja, ha éppen
+/// olvas.
 pub fn indit_mappafigyelo(
     gyoker: PathBuf,
     mut ismert: HashSet<PathBuf>,
     mut elozo: Vec<Mappa>,
     ki: Sender<Eredmeny>,
+    mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
-    indit_figyeloszalat(move || mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki))
+    indit_figyeloszalat(move || {
+        let valtozott = mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki)?;
+        let lista = albumok
+            .as_mut()
+            .and_then(|forras| forras.frissites(&elozo, valtozott));
+        if let Some(lista) = lista {
+            ki.send(Eredmeny::AlbumAdat(lista, None)).ok()?;
+        }
+        Some(valtozott)
+    })
 }
 
 /// A figyelő szála: minden lépése alatt, az eredmény elküldéséig, olvasást jelez.
@@ -525,6 +549,61 @@ mod tesztek {
         assert_eq!(mappak.len(), 1);
         assert_eq!(mappak[0].nev, "album");
         assert!(arc_kesz_kulcsok.contains("felismert"));
+        Ok(())
+    }
+
+    #[test]
+    fn indulo_indexbetoltes_csillagot_es_albumot_is_tovabbit() -> Result<(), String> {
+        let gyoker = TesztMappa::uj("csillag-album-indulo")?;
+        let album_mappa = gyoker.join("album");
+        std::fs::create_dir_all(&album_mappa).map_err(|hiba| hiba.to_string())?;
+        let foto_ut = album_mappa.join("csillagos.png");
+        RgbImage::from_pixel(8, 8, Rgb([120, 80, 40]))
+            .save_with_format(&foto_ut, ImageFormat::Png)
+            .map_err(|hiba| hiba.to_string())?;
+        std::fs::write(
+            album_mappa.join(".picasa.ini"),
+            "[.album:teszt-album]\nname=Tesztalbum\ntoken=teszt-album\n\
+             [csillagos.png]\nstar=yes\nalbums=teszt-album\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        let gyorstar = gyoker.join("gyorstar");
+        let (ki, be) = mpsc::channel();
+        indit_indulo_beolvasas_nezetre(
+            gyoker.to_path_buf(),
+            gyorstar,
+            gyoker.join("arcok.tsv"),
+            ki,
+        );
+
+        let hatarido = Instant::now() + Duration::from_secs(3);
+        let mut csillagok = None;
+        let mut album_tagok = None;
+        while (csillagok.is_none() || album_tagok.is_none()) && Instant::now() < hatarido {
+            let maradek = hatarido.saturating_duration_since(Instant::now());
+            let eredmeny = be
+                .recv_timeout(maradek)
+                .map_err(|hiba| format!("az induló indexadat nem érkezett meg: {hiba}"))?;
+            match eredmeny {
+                Eredmeny::Csillagok { kepek } => csillagok = Some(kepek),
+                Eredmeny::AlbumAdat(lista, _) => {
+                    album_tagok = Some(lista.lathato_tagok("]star"));
+                }
+                _ => {}
+            }
+        }
+
+        assert_eq!(
+            csillagok,
+            Some(HashSet::from([foto_ut.clone()])),
+            "a csillagútvonal az indexből jusson el a háttérüzenetbe"
+        );
+        assert_eq!(
+            album_tagok,
+            Some(vec![foto_ut]),
+            "az albumforrás is maradjon bekötve az induló indexbetöltésbe"
+        );
         Ok(())
     }
 

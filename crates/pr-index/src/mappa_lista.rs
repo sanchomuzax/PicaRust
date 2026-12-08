@@ -161,7 +161,7 @@ fn utvonal_szerint(mut sorok: Vec<MappaRendezesiSor>) -> Vec<MappaRendezesiSor> 
 
 /// A `[Picasa]` `P2category` (ennek híján a régi `category`) értéke `Hidden Folders`-e, a PicasaPy
 /// `read_folder_category` és `is_hidden_folders_category` szabálya szerint.
-fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
+pub(crate) fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
     let Some(szakasz) = dokumentum.section("Picasa") else {
         return false;
     };

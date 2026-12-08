@@ -18,6 +18,18 @@ pub const ALAPMOD: &str = "none";
 /// A menü módjai és a hozzájuk tartozó beállításértékek, a PicasaPy menüjének sorrendjében.
 pub const MODOK: &[&str] = &["none", "filename", "caption", "tags", "resolution"];
 
+/// A Nézet menü feliratmód-tételének tárolt értéke.
+pub(crate) fn menu_mod(azonosito: &str) -> Option<&'static str> {
+    match azonosito {
+        "menuViewThumbCaptionNone" => Some("none"),
+        "menuViewThumbCaptionFilename" => Some("filename"),
+        "menuViewThumbCaptionCaption" => Some("caption"),
+        "menuViewThumbCaptionTags" => Some("tags"),
+        "menuViewThumbCaptionResolution" => Some("resolution"),
+        _ => None,
+    }
+}
+
 const FELIRAT_SAV_MAGASSAG: u8 = 16;
 /// A PicasaPy indexe a kulcsszavakat szóköz nélküli vesszővel fűzi össze, a rács ezt mutatja.
 const CIMKE_ELVALASZTO: &str = ",";

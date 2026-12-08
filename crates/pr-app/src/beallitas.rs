@@ -29,8 +29,10 @@ pub struct Beallitas {
     pub onteszt_kep: Option<PathBuf>,
     pub kepernyokep: Option<KepernyokepBeallitas>,
     pub felirat_mod: String,
-    /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`) vagy helyi menü
-    /// (`photoContextMenu`, `folderContextMenu`).
+    pub(crate) felirat_mod_kapcsolo: bool,
+    /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`), helyi menü
+    /// (`photoContextMenu`, `folderContextMenu`) vagy Társítás-nézet (`contextMenuOpenWithMenu`,
+    /// `openWithDialog`).
     pub kepernyokep_menu: Option<String>,
     /// A `--kepernyokep` képen nyitva látszó Mappakezelő.
     pub kepernyokep_mappakezelo: bool,
@@ -54,6 +56,7 @@ impl Beallitas {
         let mut kijelolt = None;
         let mut cella_meret = None;
         let mut felirat_mod = crate::belyegfelirat::ALAPMOD.to_string();
+        let mut felirat_mod_kapcsolo = false;
         let mut kepernyokep_menu = None;
         let mut kepernyokep_mappakezelo = false;
         let mut sor = argumentumok.into_iter();
@@ -83,6 +86,7 @@ impl Beallitas {
                         return Err(format!("ismeretlen bélyegfelirat-mód: {ertek}"));
                     }
                     felirat_mod = ertek;
+                    felirat_mod_kapcsolo = true;
                 }
                 "--menu" => kepernyokep_menu = Some(ertek),
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
@@ -114,6 +118,7 @@ impl Beallitas {
             onteszt_kep,
             kepernyokep,
             felirat_mod,
+            felirat_mod_kapcsolo,
             kepernyokep_menu,
             kepernyokep_mappakezelo,
         })
@@ -205,6 +210,7 @@ mod tesztek {
         assert_eq!(b.modell, PathBuf::from("m.onnx"));
         assert_eq!(b.onteszt_kep, None);
         assert_eq!(b.felirat_mod, crate::belyegfelirat::ALAPMOD);
+        assert!(!b.felirat_mod_kapcsolo);
         Ok(())
     }
 
@@ -290,6 +296,7 @@ mod tesztek {
         ]))?;
         assert!(b.kepernyokep_mappakezelo);
         assert_eq!(b.gyoker, PathBuf::from("keptar"));
+        assert!(b.felirat_mod_kapcsolo);
         assert_eq!(
             b.kepernyokep,
             Some(KepernyokepBeallitas {

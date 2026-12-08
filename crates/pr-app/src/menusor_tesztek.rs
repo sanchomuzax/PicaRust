@@ -595,7 +595,15 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
     let vart = [
         "menuFileExit",
         "select-all",
+        "menuEditInvertSelection",
+        "c-lear-selection",
         "menuViewLibraryView",
+        "menuViewTimeline",
+        "menuViewThumbCaptionNone",
+        "menuViewThumbCaptionFilename",
+        "menuViewThumbCaptionCaption",
+        "menuViewThumbCaptionTags",
+        "menuViewThumbCaptionResolution",
         "menuViewFlatFolderView",
         "menuViewTreeView",
         "menuViewSortByDate",
@@ -618,7 +626,7 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         .collect();
     assert_eq!(mukodok, vart);
     assert_eq!(MUKODO_TETELEK, vart);
-    // a parancsok a pr-app forrásában: kijelölés, Esc a nézőben és a Mappanézet tételei
+    // a parancsok a pr-app forrásában: kijelölés, Esc, feliratmód és Mappanézet
     assert!(
         NEZET_KOD.contains("Key.Escape"),
         "az app.slint nem kezeli az Esc billentyűt"
@@ -636,8 +644,12 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "az app.slint nem hívja a nezet-menu-valasztva kezelőt"
     );
     assert!(
-        FELULET_KOD.contains("app.on_nezet_menu_valasztva("),
-        "a felulet.rs nem köti be a nezet_menu_valasztva kezelőt"
+        FELULET_KOD.contains("racs_felulet::bekot_nezet_menu("),
+        "a felulet.rs nem köti be a rács Nézet menüjét"
+    );
+    assert!(
+        include_str!("racs_felulet.rs").contains("app.on_nezet_menu_valasztva("),
+        "a racs_felulet.rs nem köti be a nezet_menu_valasztva kezelőt"
     );
 }
 

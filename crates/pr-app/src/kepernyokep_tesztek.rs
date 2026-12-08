@@ -154,9 +154,9 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         "a rács első cellájában nem jelent meg a generált kép bélyegképe"
     );
 
-    // Az állapotsor (y: 776..800) háttere #e4e4e4; a szöveg rajzolt rajta.
+    // Az állapotsor (y: 776..800) háttere a PicasaPy kékje (#568fb7); a szöveg rajzolt rajta.
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 0, 800 - 24, 1280, 800, Rgb([228, 228, 228])),
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 800 - 24, 1280, 800, Rgb([86, 143, 183])),
         "az állapotsor üres vagy rajzolatlan maradt"
     );
     Ok(())
@@ -190,9 +190,10 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(mappas.dimensions(), (1000, 680));
-    // A kijelölt mappasor bal széle (5, 61) a szöveg előtt is #25648b kijelölőszínű; a sor a
-    // 29 képpontos menüsor és a 22 képpontos fejléc alatt kezdődik.
-    assert_eq!(*mappas.get_pixel(5, 61), Rgb([37, 100, 139]));
+    // A kijelölt mappasor bal széle (5, 127) a szöveg előtt is #25648b kijelölőszínű; a sor a
+    // 29 px menüsor, az Albumok szakasz (66 px: fejléc + Legutóbb frissítve + Csillagozott) és a
+    // 22 px Mappák fejléc alatt kezdődik.
+    assert_eq!(*mappas.get_pixel(5, 127), Rgb([37, 100, 139]));
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,
@@ -217,6 +218,65 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
     assert!(
         g > 150 && r < 60 && b < 100,
         "a néző közepén nem a megnyitott kép látszik: ({r}, {g}, {b})"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kepernyokep_parancssori_feliratmodja_felulirja_a_taroltat() -> Result<(), String> {
+    let alap = TesztMappa::uj("felirat-mod-kapcsolo")?;
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    let none_kimenet = alap.join("none.png");
+    let filename_kimenet = alap.join("filename.png");
+    for index in 0..5 {
+        let szin = if index == 4 {
+            Rgb([20, 180, 70])
+        } else {
+            Rgb([220, 40, 40])
+        };
+        teszt_kepet_ir(&keptar.join(format!("album/{index}.png")), 120, 120, szin)?;
+    }
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    std::fs::write(
+        gyorstar.join(crate::beallitas_tar::BEALLITAS_FAJL),
+        "view/thumbCaption=tags\n",
+    )
+    .map_err(|h| h.to_string())?;
+
+    let masodik_sor_kezdete = |kimenet: &Path, mod_ertek: &str| -> Result<u32, String> {
+        let beallitas = Beallitas::ertelmez(
+            [
+                "--kepernyokep",
+                kimenet.to_str().ok_or("érvénytelen kimeneti útvonal")?,
+                "--meret",
+                "1000x800",
+                "--kepek",
+                keptar.to_str().ok_or("érvénytelen képtárútvonal")?,
+                "--gyorstar",
+                gyorstar.to_str().ok_or("érvénytelen gyorsítótárútvonal")?,
+                "--felirat-mod",
+                mod_ertek,
+            ]
+            .into_iter()
+            .map(str::to_string),
+        )?;
+        let cel = beallitas
+            .kepernyokep
+            .clone()
+            .ok_or("hiányzik a képernyőkép-beállítás")?;
+        futtat_kulon_szalon(beallitas, cel)?;
+        let kep = image::open(kimenet).map_err(|h| h.to_string())?.into_rgb8();
+        (0..kep.height())
+            .find(|&y| (0..kep.width()).any(|x| *kep.get_pixel(x, y) == Rgb([20, 180, 70])))
+            .ok_or_else(|| "a második sor zöld tesztképe nem látszik".to_string())
+    };
+
+    let none_sor = masodik_sor_kezdete(&none_kimenet, "none")?;
+    let filename_sor = masodik_sor_kezdete(&filename_kimenet, "filename")?;
+    assert!(
+        filename_sor > none_sor,
+        "a kapcsoló módja a tárolt tags érték maradt"
     );
     Ok(())
 }
@@ -389,9 +449,13 @@ fn kozel(kep: &RgbImage, x: u32, y: u32, szin: Rgb<u8>) -> bool {
     kapott.iter().zip(szin.0).all(|(&a, b)| a.abs_diff(b) <= 12)
 }
 
+/// A fa első sorának teteje: a 29 képpontos menüsor, az Albumok szakasz (fejléc és a friss
+/// mintán a "Legutóbb frissítve" meg a "Csillagozott képek" sor) és a Mappák fejléce (#362).
+const FA_TETEJE: u32 = 29 + 3 * 22 + 22;
+
 /// Van-e az oldalsáv `sor`-adik sorában, az `x0` oszloptól, a háttértől eltérő képpont.
 fn sorban_van_rajz(kep: &RgbImage, sor: u32, x0: u32) -> bool {
-    let teto = 51 + 22 * sor;
+    let teto = FA_TETEJE + 22 * sor;
     (teto..teto + 22).any(|y| (x0..220).any(|x| *kep.get_pixel(x, y) != Rgb([243, 243, 243])))
 }
 
@@ -466,7 +530,7 @@ fn a_teljes_fa_kepernyokep_megjeleniti_a_fat_es_a_boritokat() -> Result<(), Stri
         "a gyökérsor nem rajzolódott ki"
     );
     for (sor, &(melyseg, borito)) in (1..).zip(&sorok) {
-        let teto = 51 + 22 * sor;
+        let teto = FA_TETEJE + 22 * sor;
         // a fanyíl utáni ikonhely bal széle az `oldalsav.slint` elrendezése szerint
         let ikon = 22 + 17 * melyseg;
         let (x, y, szin) = match borito {

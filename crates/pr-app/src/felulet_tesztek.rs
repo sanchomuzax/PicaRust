@@ -120,8 +120,8 @@ fn sikertelen_indulas_utan_a_sikeres_mappa_betoltes_darabszamot_mutat() {
     assert_eq!(eredmeny.arcra_kuldo, vec![uj]);
     assert_eq!((racs.fotok.len(), racs.mappak.len()), (2, 1));
     assert_eq!(
-        allapot.darabszamos_allapotszoveg(racs.fotok.len(), racs.mappak.len(), 0, 0, 1),
-        "2 kép, 1 mappa   várakozó bélyegkép: 0   arckeresés: 0/1"
+        allapotsor::kepek_szovege(&Default::default(), &racs.fotok),
+        "2 kép   4 bájt a lemezen"
     );
 }
 

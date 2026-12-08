@@ -194,3 +194,60 @@ fn a_nem_nyithato_index_hibauzenetet_ad_nem_ures_talalatot() -> Result<(), Strin
     ));
     Ok(())
 }
+
+#[test]
+fn az_allapotsor_adatait_a_friss_indexbol_adja() -> Result<(), String> {
+    let p = Proba::uj()?;
+    fajlt_ir(&p.keptar.join("c/uj.mp4"), b"hosszabb teszt")?;
+    for keres in [
+        KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)),
+        KeresoKeres::AllapotAdatok,
+    ] {
+        p.kuldo.send(keres).map_err(|h| h.to_string())?;
+    }
+    let valasz = p
+        .valaszok
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|h| h.to_string())?;
+    let Eredmeny::AllapotAdatok {
+        adatok: Some(adatok),
+        kerelmek: 1,
+    } = valasz
+    else {
+        return Err("nem az állapotsor adatai érkeztek".to_string());
+    };
+    assert_eq!(adatok.len(), 5);
+    let uj = adatok.get(p.keptar.join("c").join("uj.mp4").as_os_str());
+    assert_eq!(uj.map(|adat| adat.meret), Some(14));
+    Ok(())
+}
+
+#[test]
+fn az_osszevont_allapotsori_keresekre_egy_valasz_jon_a_darabszammal_hibanal_is(
+) -> Result<(), String> {
+    let mappa = TesztMappa::uj()?;
+    let fajl = mappa.0.join("fajl");
+    fajlt_ir(&fajl, b"nem mappa")?;
+    let (ki, valaszok) = mpsc::channel();
+    // a kérések a szál indulása előtt felgyűlnek, a küldő zárása után a szál leáll
+    let (kuldo, be) = mpsc::channel();
+    for _ in 0..2 {
+        kuldo
+            .send(KeresoKeres::AllapotAdatok)
+            .map_err(|h| h.to_string())?;
+    }
+    drop(kuldo);
+
+    Kereso::uj(fajl.join("index.sqlite")).futtat(&be, &ki);
+
+    let valasz = valaszok.try_recv().map_err(|h| h.to_string())?;
+    assert!(matches!(
+        valasz,
+        Eredmeny::AllapotAdatok {
+            adatok: None,
+            kerelmek: 2
+        }
+    ));
+    assert!(valaszok.try_recv().is_err());
+    Ok(())
+}

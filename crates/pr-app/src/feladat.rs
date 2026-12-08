@@ -51,6 +51,12 @@ impl<T> Sorban<T> {
         self.jelzes.notify_all();
     }
 
+    /// Vár-e még háttérmunka.
+    pub fn van_hatterben(&self) -> bool {
+        !self.zar().hatter.is_empty()
+    }
+
+    #[cfg(test)]
     pub fn hossz(&self) -> usize {
         let b = self.zar();
         b.surgos.len() + b.hatter.len()

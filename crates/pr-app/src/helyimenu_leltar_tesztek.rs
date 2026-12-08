@@ -291,10 +291,31 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
         .filter(|hely| mukodik(hely.tetel))
         .map(|hely| hely.tetel.azonosito)
         .collect();
-    assert_eq!(mukodok, ["contextMenuOpen", "viewerMenuBackToLibrary"]);
+    assert_eq!(
+        mukodok,
+        [
+            "contextMenuOpen",
+            "contextMenuOpenWithApp",
+            "contextMenuOpenWithChoose",
+            "contextMenuOpenWithNative",
+            "folderMenuSelectAll",
+            "folderMenuClearSelection",
+            "folderMenuInvertSelection",
+            "viewerMenuBackToLibrary"
+        ]
+    );
     assert_eq!(
         MUKODO_TETELEK,
-        ["contextMenuOpen", "viewerMenuBackToLibrary"]
+        [
+            "contextMenuOpen",
+            "contextMenuOpenWithApp",
+            "contextMenuOpenWithChoose",
+            "contextMenuOpenWithNative",
+            "folderMenuSelectAll",
+            "folderMenuClearSelection",
+            "folderMenuInvertSelection",
+            "viewerMenuBackToLibrary"
+        ]
     );
     // a nézőmenü tétele ugyanazt a parancsot hívja, mint az Esc billentyű (`viewer.kerBezaras()`)
     let tetel = keres("viewerMenuBackToLibrary").map(|hely| hely.tetel);
