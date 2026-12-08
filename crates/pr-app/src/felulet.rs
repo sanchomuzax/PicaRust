@@ -211,6 +211,13 @@ impl Kezelo {
         )
     }
 
+    /// A képernyőkép explicit kapcsolója megelőzi az elmentett feliratmódot.
+    pub(crate) fn felirat_mod_kapcsolo_megadva(&mut self) {
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .felirat_mod_felhasznaloi_valtas = true;
+    }
+
     /// Az üres modelleket az ablakhoz köti; a tartalom a háttérszálak eredményeivel érkezik.
     fn uj(
         app: &AppWindow,
@@ -223,6 +230,7 @@ impl Kezelo {
     ) -> Self {
         let allapot = Rc::new(RefCell::new(Allapot::uj(KEZDO_OSZLOP, Arc::clone(&munkak))));
         allapot.borrow_mut().felirat_mod_beallit(felirat_mod);
+        app.set_belyegfelirat_mod(felirat_mod.into());
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
         let lista = Rc::new(VecModel::<MappaElem>::default());
         app.set_sorok(ModelRc::from(Rc::clone(&modell)));
@@ -472,9 +480,7 @@ impl Kezelo {
                 return borito;
             }
             Eredmeny::InduloBeallitas(indulo) => {
-                self.oldalsav_kezelo
-                    .borrow_mut()
-                    .alkalmaz_indulo_beallitas(app, indulo);
+                racs_felulet::alkalmaz_indulo_beallitas(self, app, indulo);
                 self.kuldd_borito_munkakat();
             }
             Eredmeny::NezetAdat { rendezesi_sorok } => {
@@ -671,15 +677,7 @@ fn visszahivasok(
     oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
 
-    let (gyenge, a, ok) = (
-        app.as_weak(),
-        Rc::clone(allapot),
-        Rc::clone(oldalsav_kezelo),
-    );
-    app.on_nezet_menu_valasztva(move |azonosito| {
-        let Some(app) = gyenge.upgrade() else { return };
-        oldalsav_felulet::nezet_menu_valasztas(&app, &a, &ok, azonosito.as_str());
-    });
+    racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
 
     let (gyenge, a, ki) = (app.as_weak(), Rc::clone(allapot), ki.clone());
     app.on_kep_megnyitva(move |id| {
@@ -707,6 +705,10 @@ mod ures_racs_tesztek;
 #[cfg(test)]
 #[path = "felulet_racs_tesztek.rs"]
 mod racs_tesztek;
+
+#[cfg(test)]
+#[path = "felulet_feliratmod_tesztek.rs"]
+mod feliratmod_tesztek;
 
 #[cfg(test)]
 #[path = "mappalista_felulet_tesztek.rs"]

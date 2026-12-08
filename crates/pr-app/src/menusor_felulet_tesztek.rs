@@ -334,6 +334,15 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
     vart_elo.insert("menuViewTimeline".to_string());
+    for azonosito in [
+        "menuViewThumbCaptionNone",
+        "menuViewThumbCaptionFilename",
+        "menuViewThumbCaptionCaption",
+        "menuViewThumbCaptionTags",
+        "menuViewThumbCaptionResolution",
+    ] {
+        vart_elo.insert(azonosito.to_string());
+    }
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
         pipalt,
@@ -368,6 +377,49 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
             "menuLanguageHungarian",
         ])
     );
+    Ok(())
+}
+
+#[test]
+fn az_ures_aktiv_mappaban_az_osszes_kijelolese_tiltott() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let mappak = proba.app.get_mappak();
+    let mut aktiv = mappak.row_data(0).ok_or("hiányzik az aktív mappa")?;
+    aktiv.db = 0;
+    mappak.set_row_data(0, aktiv);
+    proba.app.set_aktiv_mappa(0);
+
+    let sorok = proba.menut_nyit(1)?;
+    let select_all = proba.keresd(&sorok, "select-all")?;
+    assert!(proba.tetel(select_all.panel, select_all.sor)?.tiltott);
+    Ok(())
+}
+
+#[test]
+fn a_belyegfelirat_menu_tetelei_a_parancsfeloldoba_kotottek() {
+    for azonosito in [
+        "menuViewThumbCaptionNone",
+        "menuViewThumbCaptionFilename",
+        "menuViewThumbCaptionCaption",
+        "menuViewThumbCaptionResolution",
+        "menuViewThumbCaptionTags",
+    ] {
+        assert!(
+            tetel_parancsa(azonosito).is_some(),
+            "a(z) {azonosito} feliratmódnak nincs menüparancsa"
+        );
+    }
+}
+
+#[test]
+fn a_belyegfelirat_menu_pipaja_a_kivalasztott_modot_mutatja() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    proba.app.set_belyegfelirat_mod("tags".into());
+    proba.menut_nyit(2)?;
+    let (_, pipalt) = engedelyezett_es_pipalt(&proba);
+
+    assert!(pipalt.contains("menuViewThumbCaptionTags"));
+    assert!(!pipalt.contains("menuViewThumbCaptionNone"));
     Ok(())
 }
 
@@ -585,6 +637,7 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
         .copied()
         .filter(|a| a.starts_with("menuView"))
         .filter(|a| !["menuViewLibraryView", "menuViewTimeline"].contains(a))
+        .filter(|a| !a.starts_with("menuViewThumbCaption"))
         .collect();
     assert_eq!(tetelek.len(), 13);
     for azonosito in tetelek {

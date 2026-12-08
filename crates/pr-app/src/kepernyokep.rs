@@ -99,7 +99,11 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         cella_meret: cel.cella_meret,
         felirat_mod: cel.felirat_mod.clone(),
     };
-    keszit_menuvel(&teljes_cel, beallitas.kepernyokep_menu.as_deref())
+    keszit_menuvel_belso(
+        &teljes_cel,
+        beallitas.kepernyokep_menu.as_deref(),
+        beallitas.felirat_mod_kapcsolo,
+    )
 }
 
 pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
@@ -108,6 +112,14 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
+    keszit_menuvel_belso(cel, menu, false)
+}
+
+fn keszit_menuvel_belso(
+    cel: &KepernyokepCel,
+    menu: Option<&str>,
+    felirat_mod_kapcsolo: bool,
+) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
             "érvénytelen képernyőkép-méret: {}x{}",
@@ -130,6 +142,9 @@ pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), St
         arc_ki,
         &cel.felirat_mod,
     );
+    if felirat_mod_kapcsolo {
+        kezelo.felirat_mod_kapcsolo_megadva();
+    }
     kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
     kezelo.frissit_allapotsort(&app);
     // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
