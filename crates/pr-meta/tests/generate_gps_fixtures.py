@@ -7,12 +7,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.environ["PICASAPY_SRC"])
-<<<<<<< HEAD
 from picasapy.metadata.gps import format_geotag, parse_geotag
 from picasapy.metadata.reader import read_file_metadata
-=======
-from picasapy.metadata.gps import format_geotag, parse_geotag, read_exif_gps
->>>>>>> origin/main
 
 JPEG_BASE = bytes.fromhex(
     "ffd8ffc0000b080002000301011100ffda0008010100003f0000ffd9"
@@ -187,17 +183,9 @@ def emit_exif_cases(temp_dir: Path) -> None:
     all_cases.extend(raw_samples)
     for name, data in all_cases:
         path = temp_dir / f"{name}.jpg"
-<<<<<<< HEAD
-        path.write_bytes(jpeg_bytes(tiff))
+        path.write_bytes(data)
         metadata = read_file_metadata(path)
         expected_text = rust_coords(metadata.latitude, metadata.longitude)
-=======
-        path.write_bytes(data)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            expected = read_exif_gps(path)
-        expected_text = rust_pair(expected)
->>>>>>> origin/main
         print(
             "    ExifCase { name: "
             f"{rust_string(name)}, jpeg_hex: {rust_string(path.read_bytes().hex())}, "
@@ -206,10 +194,8 @@ def emit_exif_cases(temp_dir: Path) -> None:
     for name, raw_jpeg in marker_jpeg_samples():
         path = temp_dir / f"{name}.jpg"
         path.write_bytes(raw_jpeg)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            expected = read_exif_gps(path)
-        expected_text = rust_pair(expected)
+        metadata = read_file_metadata(path)
+        expected_text = rust_coords(metadata.latitude, metadata.longitude)
         print(
             "    ExifCase { name: "
             f"{rust_string(name)}, jpeg_hex: {rust_string(raw_jpeg.hex())}, "

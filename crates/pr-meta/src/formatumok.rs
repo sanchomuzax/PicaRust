@@ -10,7 +10,7 @@ mod tiff;
 
 use crate::{Metaadat, Tiff, PILLOW_MAX_KEPMERET_PIXELS};
 
-pub(crate) use tiff::TiffXmp;
+pub(crate) use tiff::{datum_bejegyzes_ertek, DatumBejegyzes, TiffXmp};
 
 struct WebpAdat<'a> {
     szelesseg: u32,

@@ -625,45 +625,11 @@ impl<'a> Tiff<'a> {
         }
     }
 
-    fn datum_bejegyzes(&self, bejegyzes: &Bejegyzes) -> Option<DatumBejegyzes> {
-        if bejegyzes.tipus == 2 {
-            let ertek = self.ascii(bejegyzes)?;
-            return (!ertek.is_empty()).then_some(DatumBejegyzes::Szoveg(ertek));
-        }
+    fn datum_bejegyzes(&self, bejegyzes: &Bejegyzes) -> Option<formatumok::DatumBejegyzes> {
         let adat = self.nyers_adat(bejegyzes)?;
-        let nem_ures = match bejegyzes.tipus {
-            1 | 7 => true,
-            _ if bejegyzes.darab > 1 => true,
-            3 | 4 | 6 | 8 | 9 | 13 => adat.iter().any(|bajt| *bajt != 0),
-            5 | 10 => {
-                let (szamlalo, nevezo) = adat.split_at_checked(4)?;
-                szamlalo != [0, 0, 0, 0] || nevezo == [0, 0, 0, 0]
-            }
-            11 => {
-                let negy: [u8; 4] = adat.try_into().ok()?;
-                let ertek = match self.sorrend {
-                    Bajsorrend::Kis => f32::from_le_bytes(negy),
-                    Bajsorrend::Nagy => f32::from_be_bytes(negy),
-                };
-                ertek != 0.0
-            }
-            12 => {
-                let nyolc: [u8; 8] = adat.try_into().ok()?;
-                let ertek = match self.sorrend {
-                    Bajsorrend::Kis => f64::from_le_bytes(nyolc),
-                    Bajsorrend::Nagy => f64::from_be_bytes(nyolc),
-                };
-                ertek != 0.0
-            }
-            _ => return None,
-        };
-        nem_ures.then_some(DatumBejegyzes::Megallit)
+        let darab = usize::try_from(bejegyzes.darab).ok()?;
+        formatumok::datum_bejegyzes_ertek(self.sorrend, bejegyzes.tipus, darab, adat)
     }
-}
-
-enum DatumBejegyzes {
-    Szoveg(Vec<u8>),
-    Megallit,
 }
 
 fn tiff_tipus_meret(tipus: u16) -> Option<usize> {
@@ -680,20 +646,13 @@ fn tiff_metaadat(bajtok: &[u8]) -> (Option<String>, u8) {
     let Some(tiff) = Tiff::uj(bajtok) else {
         return (None, 1);
     };
-<<<<<<< HEAD
-    if tiff.elso_ifd == 0 {
-        return (None, 1);
-    }
     let datum = match tiff
-=======
-    let original = tiff
->>>>>>> origin/main
         .ifd_mutato()
         .and_then(|exif_ifd| tiff.bejegyzes(exif_ifd, 0x9003))
         .and_then(|bejegyzes| tiff.datum_bejegyzes(&bejegyzes))
     {
-        Some(DatumBejegyzes::Szoveg(ertek)) => datum_iso(&ertek),
-        Some(DatumBejegyzes::Megallit) => None,
+        Some(formatumok::DatumBejegyzes::Szoveg(ertek)) => datum_iso(&ertek),
+        Some(formatumok::DatumBejegyzes::Megallit) => None,
         None => tiff
             .bejegyzes(tiff.elso_ifd, 0x0132)
             .and_then(|bejegyzes| tiff.ascii(&bejegyzes))

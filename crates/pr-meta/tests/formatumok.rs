@@ -141,6 +141,89 @@ fn animalt_es_tobboldalas_kepek_elso_kepkocka_metaadatot_adnak() {
     }
 }
 
+/// Forrás: `crates/pr-meta/tests/generate_formatumok_fixtures.py` (`picasapy.metadata.reader.read_file_metadata`).
+#[test]
+fn tiff_es_webp_float_rational_tajolas_es_tomorites_picasapy_szerint() {
+    ellenoriz_mintakat(&[
+        "tiff_orient_float_6",
+        "tiff_orient_float_5_be",
+        "tiff_orient_float_7",
+        "tiff_orient_float_8",
+        "tiff_orient_float_6_5",
+        "tiff_orient_double_6",
+        "tiff_orient_rational_6_1",
+        "tiff_orient_rational_12_2",
+        "tiff_orient_rational_13_2",
+        "tiff_orient_rational_6_0",
+        "tiff_orient_srational_neg12_neg2",
+        "tiff_bigtiff_orient_float_6",
+        "tiff_comp_float_1",
+        "tiff_comp_float_5_lzw",
+        "tiff_comp_float_1_5",
+        "tiff_comp_float_nan",
+        "tiff_comp_double_1",
+        "tiff_comp_rational_1_1",
+        "tiff_comp_rational_zero_den",
+        "tiff_comp_srational_1_1",
+        "webp_orient_float_6",
+        "webp_orient_rational_6_1",
+    ]);
+}
+
+/// Forrás: `crates/pr-meta/tests/generate_formatumok_fixtures.py` (`picasapy.metadata.reader.read_file_metadata`).
+#[test]
+fn tiff_es_webp_nem_szoveges_0x9003_megallitja_a_306_visszaesest() {
+    ellenoriz_mintakat(&[
+        "tiff_date_0x9003_int_nonzero_blocks",
+        "tiff_date_0x9003_int_zero_falls_back",
+        "tiff_date_0x9003_float_nonzero_blocks",
+        "tiff_date_0x9003_float_neg_zero_falls_back",
+        "tiff_date_0x9003_rational_nonzero_blocks",
+        "tiff_date_0x9003_rational_zero_num_falls_back",
+        "tiff_date_0x9003_rational_zero_den_blocks",
+        "tiff_date_0x9003_double_nonzero_blocks",
+        "tiff_date_0x9003_double_zero_falls_back",
+        "tiff_date_0x9003_byte_nul_blocks",
+        "tiff_date_0x9003_undef_nonempty_blocks",
+        "tiff_date_0x9003_mm_int_nonzero_blocks",
+        "tiff_bigtiff_date_0x9003_long8_nonzero_blocks",
+        "tiff_bigtiff_date_0x9003_long8_zero_falls_back",
+        "webp_date_0x9003_int_nonzero_blocks",
+        "webp_date_0x9003_int_zero_falls_back",
+        "webp_date_0x9003_float_nonzero_blocks",
+        "webp_date_0x9003_float_neg_zero_falls_back",
+        "webp_date_0x9003_rational_zero_den_blocks",
+        "webp_date_0x9003_rational_zero_num_falls_back",
+        "webp_date_0x9003_byte_nul_blocks",
+        "webp_date_0x9003_undef_nonempty_blocks",
+    ]);
+}
+
+/// Forrás: `crates/pr-meta/tests/generate_formatumok_fixtures.py` (`picasapy.metadata.reader.read_file_metadata`).
+#[test]
+fn tiff_planar2_extra_mintak_picasapy_szerint() {
+    ellenoriz_mintakat(&[
+        "tiff_planar2_rgba_extra_2",
+        "tiff_planar2_rgb_extra_0",
+        "tiff_planar2_rgb_extra_2_0",
+        "tiff_planar2_gray_extra_0_rejected",
+    ]);
+}
+
+fn ellenoriz_mintakat(nevek: &[&str]) {
+    for nev in nevek {
+        let minta = keres_mintat(nev);
+        assert!(minta.is_some(), "hiányzó minta: {nev}");
+        if let Some(minta) = minta {
+            assert_eq!(
+                olvas(&dekodol_hex(minta.hex)),
+                vart_metaadat(minta),
+                "{nev}"
+            );
+        }
+    }
+}
+
 #[test]
 fn pillow_elutasitasok_bomba_hatar_es_fejlec_valtozatok_egyeznek() {
     for nev in [
