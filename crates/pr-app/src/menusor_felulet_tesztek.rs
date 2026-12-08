@@ -644,6 +644,7 @@ fn a_kepernyokep_a_megnevezett_menut_lenyitva_rajzolja() -> Result<(), String> {
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
+        kereses: None,
         kijelolt: None,
         cella_meret: 144,
         felirat_mod: crate::belyegfelirat::ALAPMOD.to_string(),

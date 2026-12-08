@@ -250,8 +250,9 @@ pub fn billentyu_neve(szoveg: &str, ctrl: bool, shift: bool, alt: bool) -> Optio
     billentyunev(karakter).map(|nev| elotag + &nev)
 }
 
-/// A billentyű feloldásához a program mostani állapota. Ami még nincs a programban (keresés,
-/// projektlap, képtálca), az nem aktív.
+/// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
+/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
+/// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
 fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
     gyorsbill::Allapot {
         felulet: if allapot.nezo_nyitva {

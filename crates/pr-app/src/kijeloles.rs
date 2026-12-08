@@ -238,6 +238,16 @@ impl Kijeloles {
         })
     }
 
+    /// A rács szűkítésekor csak a látszó sor maradhat kijelölve. Az elrejtett kurzor az első
+    /// megmaradt sorra áll, az elrejtett horgony elvész.
+    pub(crate) fn szukit(&mut self, latszik: impl Fn(usize) -> bool) {
+        self.kijelolt.retain(|&sor| latszik(sor));
+        if self.kurzor.is_some_and(|sor| !latszik(sor)) {
+            self.kurzor = self.kijelolt.first().copied();
+        }
+        self.horgony = self.horgony.filter(|&sor| latszik(sor));
+    }
+
     /// A lista cseréje után a kijelölést és a kurzort fotóazonosító szerint állítja vissza.
     /// A PicasaPy külön `selectionAnchor` mezője a régi sorszámot tartja meg.
     pub(crate) fn valtozas_utan(&mut self, regi: &[PathBuf], uj: &[PathBuf]) {

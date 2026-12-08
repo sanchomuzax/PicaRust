@@ -53,6 +53,14 @@ pub fn mappa_sora(sorok: &[SorTipus], keresett: usize) -> Option<usize> {
         .position(|s| matches!(s, SorTipus::Fejlec { mappa } if *mappa == keresett))
 }
 
+/// Az utolsó látszó mappa: szűrés közben a találat nélküli mappának nincs fejlécsora.
+pub fn utolso_mappa(sorok: &[SorTipus]) -> Option<usize> {
+    sorok.iter().rev().find_map(|sor| match sor {
+        SorTipus::Fejlec { mappa } => Some(*mappa),
+        SorTipus::Kepek { .. } => None,
+    })
+}
+
 pub fn foto_sora(sorok: &[SorTipus], foto: usize) -> Option<usize> {
     sorok.iter().position(|s| match s {
         SorTipus::Kepek { elso, db } => foto >= *elso && foto < *elso + *db,
@@ -102,6 +110,8 @@ mod tesztek {
         assert_eq!(mappa_sora(&s, 1), Some(3));
         assert_eq!(foto_sora(&s, 4), Some(2));
         assert_eq!(foto_sora(&s, 7), None);
+        assert_eq!(utolso_mappa(&s), Some(1));
+        assert_eq!(utolso_mappa(&[]), None);
     }
 
     #[test]

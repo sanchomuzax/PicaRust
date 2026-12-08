@@ -119,6 +119,7 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
+        kereses: None,
         kijelolt: None,
         cella_meret: 144,
         felirat_mod: "none".to_string(),
@@ -180,6 +181,7 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         aktiv_mappa: Some(0),
         allapot: Some("Teszt allapotsor".to_string()),
         nezo_id: None,
+        kereses: None,
         kijelolt: None,
         cella_meret: 144,
         felirat_mod: "none".to_string(),
@@ -201,6 +203,7 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         aktiv_mappa: None,
         allapot: None,
         nezo_id: Some(0),
+        kereses: None,
         kijelolt: None,
         cella_meret: 144,
         felirat_mod: "none".to_string(),
@@ -234,6 +237,7 @@ fn ures_keptarral_a_foablak_es_az_ures_uzenet_is_kirajzolodik() -> Result<(), St
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
+        kereses: None,
         kijelolt: None,
         cella_meret: 144,
         felirat_mod: "none".to_string(),
@@ -265,6 +269,7 @@ fn a_kepernyokep_hibat_ad_ervenytelen_kijelolt_indexre() -> Result<(), String> {
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
+        kereses: None,
         kijelolt: Some(0),
         cella_meret: 144,
         felirat_mod: "none".to_string(),
@@ -375,5 +380,51 @@ fn az_osszeveto_kuszobok_es_meretelteres_kezelese() -> Result<(), String> {
 
     let mas_meret = RgbImage::from_pixel(12, 10, Rgb([100, 100, 100]));
     assert!(kepek_osszevetese(&elso, &mas_meret, 0).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_keresoszoval_a_racsban_csak_a_talalat_kepe_latszik() -> Result<(), String> {
+    let alap = TesztMappa::uj("kereses")?;
+    let keptar = alap.join("keptar");
+    let kimenet = alap.join("kereses.png");
+    teszt_kepet_ir(&keptar.join("album/alma.png"), 200, 150, Rgb([220, 40, 40]))?;
+    teszt_kepet_ir(
+        &keptar.join("album/korte.png"),
+        200,
+        150,
+        Rgb([20, 180, 70]),
+    )?;
+
+    keszit_kulon_szalon(KepernyokepCel {
+        gyoker: keptar,
+        gyorstar: alap.join("gyorstar"),
+        kimenet: kimenet.clone(),
+        szelesseg: 1280,
+        magassag: 800,
+        aktiv_mappa: None,
+        allapot: None,
+        nezo_id: None,
+        kereses: Some("korte".to_string()),
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_string(),
+    })?;
+
+    let kep = image::open(&kimenet)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+    let van_szin = |szin: fn(u8, u8) -> bool| {
+        kep.enumerate_pixels()
+            .any(|(x, y, p)| x >= 230 && y >= 51 && szin(p.0[0], p.0[1]))
+    };
+    assert!(
+        van_szin(|r, g| g > 150 && r < 60),
+        "a találat bélyegképe nem látszik a rácsban"
+    );
+    assert!(
+        !van_szin(|r, g| r > 180 && g < 80),
+        "a nem találat bélyegképe is látszik a rácsban"
+    );
     Ok(())
 }

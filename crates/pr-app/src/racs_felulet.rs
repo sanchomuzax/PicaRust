@@ -1,6 +1,8 @@
 //! A rács kijelölési, billentyű- és méreteseményei.
 
 use std::cell::RefCell;
+use std::sync::mpsc::Sender;
+use std::time::Instant;
 
 use slint::Model;
 
@@ -26,13 +28,15 @@ pub(super) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mapp
     }
 }
 
-/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen.
+/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
+/// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
 pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
     if !vegere {
         app.set_gorgetes(0.0);
         return;
     }
-    let utolso = allapot.borrow().mappak.len().checked_sub(1);
+    // szűrés közben az utolsó látszó mappa számít
+    let utolso = elrendezes::utolso_mappa(&allapot.borrow().sorok);
     if let Some(mappa) = utolso {
         mappa_valasztasa(app, allapot, mappa);
     }
@@ -42,10 +46,44 @@ pub(super) enum FeluletiEsemeny {
     MappaValasztva(usize),
     KepKattintas(usize, bool, bool),
     MindenKijeloles,
+    /// Az Esc a könyvtárban.
+    KijelolesTorlese,
     CellaMeret(f32),
 }
 
+/// A rács eseményeit (kattintás, Összes kijelölése, méretcsúszka) a sorba köti.
+pub(super) fn bekot_visszahivasok(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
+    let kep_ki = felulet_ki.clone();
+    app.on_kep_kattintas(move |id, ctrl, shift| {
+        let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
+    });
+
+    let minden_ki = felulet_ki.clone();
+    app.on_minden_kijeloles(move || {
+        let _ = minden_ki.send(FeluletiEsemeny::MindenKijeloles);
+    });
+
+    let meret_ki = felulet_ki.clone();
+    app.on_cella_meret_valtozott(move |meret| {
+        let _ = meret_ki.send(FeluletiEsemeny::CellaMeret(meret));
+    });
+}
+
 impl Kezelo {
+    /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
+    /// kijelölésjelzés és az oszlopszám.
+    pub(super) fn racs_utem(&mut self, app: &AppWindow) {
+        self.kereso_utem(app);
+        app.set_ures_racs_uzenet(crate::ures_allapot::uzenet_latszik(
+            self.indulo.kesz,
+            self.mappa_sor.len(),
+            self.figyelo_olvasas.olvas(Instant::now()),
+            self.allapot.borrow().lathato_db(),
+        ));
+        app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
+        self.atmeretezes(app);
+    }
+
     pub(crate) fn kepernyokep_allapot(
         &mut self,
         app: &AppWindow,
@@ -95,6 +133,11 @@ impl Kezelo {
                     self.kep_kattintasa(app, id, ctrl, shift);
                 }
                 FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
+                FeluletiEsemeny::KijelolesTorlese => {
+                    // ugyanaz a törlés, mint mappaváltáskor
+                    self.kijeloles.mappa_valtas();
+                    self.kijeloles_frissites();
+                }
                 FeluletiEsemeny::CellaMeret(meret) => {
                     app.set_cella_meret(meret);
                     self.atmeretezes(app);
@@ -165,19 +208,26 @@ impl Kezelo {
     fn minden_kijeloles(&mut self, app: &AppWindow) {
         let aktiv_mappa = self.aktiv_mappa_index(app);
         let allapot = self.allapot.borrow();
+        // szűrés közben a találat nélküli mappa nincs a rácsban, ezért nem lehet célpont
+        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        let mappa_csoportja = |mappa: usize| {
+            allapot
+                .mappak
+                .get(mappa)
+                .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+        };
         let csoport = aktiv_mappa
-            .and_then(|mappa| allapot.mappak.get(mappa))
-            .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+            .filter(a_racsban)
+            .and_then(mappa_csoportja)
             .or_else(|| {
                 self.kijeloles
                     .kurzor()
                     .and_then(|sor| csoport_sorbol(&allapot, sor))
             })
             .or_else(|| {
-                allapot
-                    .mappak
-                    .first()
-                    .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+                (0..allapot.mappak.len())
+                    .find(a_racsban)
+                    .and_then(mappa_csoportja)
             });
         self.kijeloles
             .minden_kijeloles(allapot.fotok.len(), csoport);
@@ -206,6 +256,12 @@ impl Kezelo {
     }
 
     pub(super) fn kijeloles_frissites(&mut self) {
+        // a szűrés által elrejtett kép nem maradhat kijelölve
+        let allapot = self.allapot.borrow();
+        if allapot.szurt() {
+            self.kijeloles.szukit(|id| allapot.foto_helye(id).is_some());
+        }
+        drop(allapot);
         let erintett = self
             .allapot
             .borrow_mut()

@@ -74,6 +74,7 @@ impl Proba {
         let oldalsav_kezelo = Rc::new(RefCell::new(oldalsav_kezelo));
 
         let (felulet_ki, felulet_be) = mpsc::channel();
+        let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
         let kezelo = Kezelo {
             allapot,
             modell,
@@ -96,6 +97,7 @@ impl Proba {
             figyelot_indito_mappak: None,
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
+            kereses: Rc::new(RefCell::new(kereses)),
         };
         visszahivasok(
             &app,

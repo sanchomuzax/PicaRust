@@ -379,6 +379,23 @@ fn masodik_lasszo_a_felengedes_utan_az_uj_kijelolesbol_indul() {
 }
 
 #[test]
+fn a_szukites_az_elrejtett_sort_es_horgonyt_elengedi_a_kurzor_atall() {
+    let mut kijeloles = Kijeloles::uj();
+    kijeloles.kattintas(1, false, false, None);
+    kijeloles.kattintas(3, true, false, None);
+
+    kijeloles.szukit(|sor| sor != 3);
+
+    assert_eq!(kijeloles.kijelolt(), [1]);
+    assert_eq!(kijeloles.kurzor(), Some(1));
+    assert_eq!(kijeloles.horgony(), None);
+
+    kijeloles.szukit(|_| false);
+    assert!(kijeloles.kijelolt().is_empty());
+    assert_eq!(kijeloles.kurzor(), None);
+}
+
+#[test]
 fn mappavaltas_modellje_alkalmazza_a_1183_as_kivetelt() {
     let mut kijeloles = Kijeloles::uj();
     kijeloles.kattintas(6, false, false, Some(tartomany(5, 7)));

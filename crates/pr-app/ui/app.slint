@@ -1,11 +1,16 @@
-// PicaRust-próba: menüsor, rács, oldalsáv, nézetmenü és egyképes néző.
+// PicaRust-próba: menüsor, rács, oldalsáv, keresősáv, nézetmenü és egyképes néző.
 // A menüsor 29 px magas, a rács a felső eszköztár alatt, 51 px-től indul.
 import { Racs, Cella, Sor } from "racs.slint";
+import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
 import { MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 
+<<<<<<< HEAD
 export { MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, MappakezeloSor }
+=======
+export { KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot }
+>>>>>>> origin/main
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -56,6 +61,9 @@ export component AppWindow inherits Window {
     in property <bool> mappakezelo-modal-jelolo;
     in property <string> mappakezelo-sugo-szoveg;
     in-out property <length> gorgetes <=> racs.gorgetes;
+    in-out property <length> racs-tartalom <=> racs.tartalom;
+    // az Esc ebből tudja, hogy a szűrés előtt a kijelölést kell törölnie
+    in property <bool> van-kijeloles;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
@@ -100,22 +108,41 @@ export component AppWindow inherits Window {
         root.gyorsbillentyu-almenu-nyitva = false;
     }
 
+    // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja
+    property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0;
+    changed fomenu-nyitva => { if (self.fomenu-nyitva) { billentyuk.focus(); } }
+    changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
+    changed nezo-nyitva => { if (self.nezo-nyitva) { billentyuk.focus(); } }
+
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
+<<<<<<< HEAD
             if (root.mappakezelo-nyitva) {
                 if (event.text == Key.Escape) {
                     root.mappakezelo-esc();
                 }
             } else if (root.nezet-menu-nyitva) {
+=======
+            // amit a keresőmező nem kér magának, az sem könyvtári parancs
+            if (keresosav.mezo-fokuszban) {
+                return reject;
+            }
+            if (root.nezet-menu-nyitva) {
+>>>>>>> origin/main
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) {
                     root.zard-menut();
                 }
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
-                // nyitott menünél az Esc a menüé
-                root.vissza();
+                // nyitott menünél az Esc a menüé. A könyvtárban előbb a kijelölést,
+                // utána a szűrést törli; a mezőben a mező maga törli a keresést.
+                if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
+                    KeresoAllapot.torles();
+                } else {
+                    root.vissza();
+                }
             } else {
                 // A menüsor gyorsbillentyű-feloldása a Ctrl+A-t is kezeli.
                 MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
@@ -203,6 +230,14 @@ export component AppWindow inherits Window {
             }
         }
 
+        // keresőmező és szűrőgombok az eszköztáron
+        keresosav := Keresosav {
+            x: 0px;
+            y: MenuAllapot.magassag;
+            width: parent.width;
+            height: 22px;
+        }
+
         // A rács és az alsó méretcsúszka külön komponensben marad.
         racs := Racs {
             x: 230px;
@@ -217,7 +252,12 @@ export component AppWindow inherits Window {
             racs-sor-magassag: root.racs-sor-magassag;
             cella-meret <=> root.cella-meret;
             kep-megnyitva(id) => { root.kep-megnyitva(id); }
-            kep-kattintas(id, ctrl, shift) => { root.kep-kattintas(id, ctrl, shift); }
+            kep-kattintas(id, ctrl, shift) => {
+                // a bélyegképre kattintás kiveszi a billentyűket a keresőmezőből, mint
+                // a PicasaPy rácsában
+                billentyuk.focus();
+                root.kep-kattintas(id, ctrl, shift);
+            }
             cella-meret-valtozott(meret) => { root.cella-meret-valtozott(meret); }
         }
 
