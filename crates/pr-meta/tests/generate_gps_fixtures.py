@@ -4,11 +4,11 @@ import os
 import struct
 import sys
 import tempfile
-import warnings
 from pathlib import Path
 
 sys.path.insert(0, os.environ["PICASAPY_SRC"])
-from picasapy.metadata.gps import format_geotag, parse_geotag, read_exif_gps
+from picasapy.metadata.gps import format_geotag, parse_geotag
+from picasapy.metadata.reader import read_file_metadata
 
 JPEG_BASE = bytes.fromhex(
     "ffd8ffc0000b080002000301011100ffda0008010100003f0000ffd9"
@@ -105,10 +105,16 @@ def rust_float(value: float) -> str:
     return repr(value)
 
 
+def rust_coords(latitude: float | None, longitude: float | None) -> str:
+    if latitude is None or longitude is None:
+        return "None"
+    return f"Some(({rust_float(latitude)}, {rust_float(longitude)}))"
+
+
 def rust_pair(point) -> str:
     if point is None:
         return "None"
-    return f"Some(({rust_float(point.latitude)}, {rust_float(point.longitude)}))"
+    return rust_coords(point.latitude, point.longitude)
 
 
 def rust_string(value: str) -> str:
@@ -178,10 +184,8 @@ def emit_exif_cases(temp_dir: Path) -> None:
     for name, data in all_cases:
         path = temp_dir / f"{name}.jpg"
         path.write_bytes(data)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            expected = read_exif_gps(path)
-        expected_text = rust_pair(expected)
+        metadata = read_file_metadata(path)
+        expected_text = rust_coords(metadata.latitude, metadata.longitude)
         print(
             "    ExifCase { name: "
             f"{rust_string(name)}, jpeg_hex: {rust_string(path.read_bytes().hex())}, "
@@ -190,10 +194,8 @@ def emit_exif_cases(temp_dir: Path) -> None:
     for name, raw_jpeg in marker_jpeg_samples():
         path = temp_dir / f"{name}.jpg"
         path.write_bytes(raw_jpeg)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            expected = read_exif_gps(path)
-        expected_text = rust_pair(expected)
+        metadata = read_file_metadata(path)
+        expected_text = rust_coords(metadata.latitude, metadata.longitude)
         print(
             "    ExifCase { name: "
             f"{rust_string(name)}, jpeg_hex: {rust_string(raw_jpeg.hex())}, "

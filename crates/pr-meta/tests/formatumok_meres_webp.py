@@ -244,4 +244,25 @@ def webp_cases() -> list[tuple[str, str, bytes]]:
     for orient in range(1, 9):
         ex = build_exif_tiff("<", orient=orient, dt_orig=b"2024:05:06 07:08:09\0")
         cases.append((f"webp_vp8x_orient_{orient}", ".webp", pillow_bytes(im, "WEBP", exif=ex)))
+
+    for name, orient_entry in [
+        ("webp_orient_float_6", (11, 1, struct.pack("<f", 6.0))),
+        ("webp_orient_rational_6_1", (5, 1, struct.pack("<II", 6, 1))),
+    ]:
+        ex = build_exif_tiff("<", orient_entry=orient_entry)
+        cases.append((name, ".webp", webp_wrap([vp8x_exif, vp8_chunk, riff_chunk(b"EXIF", ex)])))
+
+    dt_fallback = b"2023:04:05 06:07:08\0"
+    for name, dt_orig_entry in [
+        ("webp_date_0x9003_int_nonzero_blocks", (4, 1, struct.pack("<I", 2023))),
+        ("webp_date_0x9003_int_zero_falls_back", (4, 1, struct.pack("<I", 0))),
+        ("webp_date_0x9003_float_nonzero_blocks", (11, 1, struct.pack("<f", 1.5))),
+        ("webp_date_0x9003_float_neg_zero_falls_back", (11, 1, struct.pack("<f", -0.0))),
+        ("webp_date_0x9003_rational_zero_den_blocks", (5, 1, struct.pack("<II", 0, 0))),
+        ("webp_date_0x9003_rational_zero_num_falls_back", (5, 1, struct.pack("<II", 0, 5))),
+        ("webp_date_0x9003_byte_nul_blocks", (1, 1, b"\x00")),
+        ("webp_date_0x9003_undef_nonempty_blocks", (7, 4, b"abcd")),
+    ]:
+        ex = build_exif_tiff("<", dt=dt_fallback, dt_orig_entry=dt_orig_entry)
+        cases.append((name, ".webp", webp_wrap([vp8x_exif, vp8_chunk, riff_chunk(b"EXIF", ex)])))
     return cases

@@ -8,16 +8,13 @@ sys.dont_write_bytecode = True  # a segédmodulok importja előtt: ne keletkezze
 
 import argparse
 import os
-import struct
 import tempfile
-import warnings
 from pathlib import Path
 
 import PIL
 from formatumok_meres_gif_bmp import bmp_cases, gif_cases
 from formatumok_meres_tiff import tiff_cases
 from formatumok_meres_webp import webp_cases
-from PIL import Image
 
 
 def _rust_opt_str(val: str | None) -> str:
@@ -28,16 +25,15 @@ def _rust_opt_u32(val: int | None) -> str:
     return "None" if val is None else f"Some({val})"
 
 
-def _rust_gps(point: object) -> str:
-    if point is None:
+def _rust_gps(latitude: float | None, longitude: float | None) -> str:
+    if latitude is None or longitude is None:
         return "None"
-    return f"Some(({point.latitude!r}, {point.longitude!r}))"
+    return f"Some(({latitude!r}, {longitude!r}))"
 
 
 def generate(picasapy_src: str) -> str:
     """Lefuttatja a PicasaPy olvasóját az összes mérőmintán, és Rust-forrást ad vissza."""
     sys.path.insert(0, picasapy_src)
-    from picasapy.metadata.gps import gps_from_exif
     from picasapy.metadata.reader import read_file_metadata
 
     cases = gif_cases() + bmp_cases() + tiff_cases() + webp_cases()
@@ -48,25 +44,17 @@ def generate(picasapy_src: str) -> str:
             path = tmp_dir / f"{name}{suffix}"
             path.write_bytes(data)
             meta = read_file_metadata(path)
-            gps = None
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                try:
-                    with Image.open(path) as image:
-                        gps = gps_from_exif(image.getexif())
-                except (OSError, ValueError, SyntaxError, struct.error, Image.DecompressionBombError):
-                    gps = None
             rows.append(
                 f'    Meres {{ nev: "{name}", hex: "{data.hex()}", '
                 f"keszitve: {_rust_opt_str(meta.taken_at)}, "
                 f"tajolas: {meta.orientation}, "
                 f"szelesseg: {_rust_opt_u32(meta.width)}, "
                 f"magassag: {_rust_opt_u32(meta.height)}, "
-                f"gps: {_rust_gps(gps)} }},"
+                f"gps: {_rust_gps(meta.latitude, meta.longitude)} }},"
             )
 
     lines = [
-        "//! PicasaPy `read_file_metadata` és `gps_from_exif` futtatott mérési táblája GIF, BMP, TIFF és WEBP képekre.",
+        "//! PicasaPy `read_file_metadata` futtatott mérési táblája GIF, BMP, TIFF és WEBP képekre.",
         "//!",
         f"//! Generáló Pillow-verzió: {PIL.__version__}.",
         "//! Előállítás: `PICASAPY_SRC=<forrás>/src python3 crates/pr-meta/tests/generate_formatumok_fixtures.py`.",
