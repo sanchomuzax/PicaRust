@@ -54,6 +54,7 @@ pub mod fajlmuveletek;
 pub mod gyujtemeny_jelszo;
 // A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
 pub mod helyek_megerosites;
+pub mod megnyitas_ezzel;
 pub mod mentes_keszlet;
 mod munkasok;
 mod prioritas;
