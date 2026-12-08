@@ -1,6 +1,8 @@
 //! A rács kijelölési, billentyű- és méreteseményei.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
@@ -13,7 +15,7 @@ use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, HelyiMenuAllapot};
 
-use super::Kezelo;
+use super::{munkasok, Kezelo};
 
 /// A rács eseményeit (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home és Ctrl+End)
 /// köti be.
@@ -89,7 +91,31 @@ pub(crate) enum FeluletiEsemeny {
     CellaMeret(f32),
 }
 
+/// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
+pub(super) fn kep_megnyitasa(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    id: usize,
+    ki: &Sender<munkasok::Eredmeny>,
+) -> bool {
+    let Some((foto, elonezet)) = allapot.borrow_mut().megnyit(id) else {
+        return false;
+    };
+    app.set_nezo_cim(foto.ut.display().to_string().into());
+    app.set_nezo_kep(elonezet.unwrap_or_default());
+    app.set_nezo_nyitva(true);
+    munkasok::nagy_kep(id, foto, ki.clone());
+    true
+}
+
 impl Kezelo {
+    /// A háttérből érkező csillagállapotot átadja a rács modelljének.
+    pub(super) fn csillagok_beallit(&mut self, kepek: HashSet<PathBuf>) {
+        if self.allapot.borrow_mut().csillagok_beallit(kepek) {
+            self.modell.ujraepit();
+        }
+    }
+
     /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
     /// kijelölésjelzés és az oszlopszám.
     pub(super) fn racs_utem(&mut self, app: &AppWindow) {

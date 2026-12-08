@@ -56,8 +56,9 @@ fn csak_valtozasra_ad_uj_listat() -> Result<(), String> {
     let gyoker = Gyoker::uj("valtozas")?;
     let mappak = [gyoker.mappa("[a.jpg]\n")?];
     let mut forras = AlbumForras::uj(&gyoker.0.join("gyorstar"));
-    let (_, lista) = forras.olvas(&mappak);
+    let (_, lista, csillagos) = forras.olvas(&mappak);
     assert_eq!(tokenek(&lista), ["]star"]);
+    assert!(csillagos.is_empty());
     assert!(forras.frissites(&mappak, false).is_none());
 
     std::fs::write(

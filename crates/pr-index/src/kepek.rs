@@ -572,6 +572,21 @@ pub(crate) fn mappaban(
     Ok(eredmeny)
 }
 
+pub(crate) fn csillagos_kepek(kapcsolat: &Connection) -> Result<Vec<PathBuf>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare("SELECT ut FROM kepek WHERE star != 0 ORDER BY ut")
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| sor.get::<_, Vec<u8>>(0))
+        .map_err(lekerdezesi_hiba)?;
+    sorok
+        .map(|sor| {
+            let ut = sor.map_err(lekerdezesi_hiba)?;
+            ut_betoltes(&ut)
+        })
+        .collect()
+}
+
 fn reszletes_sor(sor: NyersKepSor) -> Result<KepBongeszesiSor, Hiba> {
     let meret = u64::try_from(sor.meret).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
     let rotate_steps =

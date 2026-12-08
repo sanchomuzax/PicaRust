@@ -81,6 +81,10 @@ mod valtozas_alkalmaz_tesztek;
 #[path = "albumlista_tesztek.rs"]
 mod albumlista_tesztek;
 
+#[cfg(test)]
+#[path = "racs_csillag_tesztek.rs"]
+mod racs_csillag_tesztek;
+
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::OnceLock;
