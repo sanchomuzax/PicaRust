@@ -502,7 +502,7 @@ fn valtozas_ev_honap(mtime_ns: i128) -> Option<(i64, usize)> {
     Some((ev, honap))
 }
 
-fn naptar_datum(mp: i64) -> Option<(i64, usize, i64)> {
+pub(crate) fn naptar_datum(mp: i64) -> Option<(i64, usize, i64)> {
     let napok = mp.div_euclid(86_400) + 719_468;
     let era = if napok >= 0 {
         napok / 146_097

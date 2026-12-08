@@ -13,9 +13,12 @@ use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
 
 use super::probapad::{Proba, MAGAS, SZELES};
+use crate::albumlista::{self, AlbumLista};
 use crate::feladat::Sorban;
+use crate::idorend::IdorendDatum;
 use crate::idorend::{IdorendModell, Szupercsoportok};
-use crate::idorend_felulet::{bekot, forrasok, Mappaforras, MENUPONT};
+use crate::idorend_felulet::{bekot, ora, Mappaforras, MENUPONT};
+use crate::idorend_kartyak::tartalom;
 use crate::munkasok::Munka;
 use crate::racsmodell::Allapot;
 use crate::tipusok::{Foto, Mappa};
@@ -42,12 +45,22 @@ const IDORENDBEN: [(&str, &str); 5] = [
 #[derive(Default)]
 struct Forras {
     sorok: Vec<MappaRendezesiSor>,
+    albumok: AlbumLista,
+    most: Option<IdorendDatum>,
     mutatott: Vec<String>,
 }
 
 impl Mappaforras for Forras {
     fn mappa_sorok(&self) -> &[MappaRendezesiSor] {
         &self.sorok
+    }
+
+    fn albumlista(&self) -> &AlbumLista {
+        &self.albumok
+    }
+
+    fn most(&self) -> Option<IdorendDatum> {
+        self.most
     }
 
     fn mappat_mutat(&mut self, _app: &AppWindow, _allapot: &Rc<RefCell<Allapot>>, ut: &str) {
@@ -139,6 +152,8 @@ impl Pad {
         }
         let forras = Rc::new(RefCell::new(Forras {
             sorok,
+            albumok: albumlista::osszeallit(&[], 0),
+            most: None,
             mutatott: Vec::new(),
         }));
         bekot(&proba.app, &allapot, &forras);
@@ -201,20 +216,38 @@ impl Pad {
         self.proba.rajz();
     }
 
-    fn huz(&self, honnan: (f32, f32), hova: (f32, f32)) {
-        let button = PointerEventButton::Left;
-        let window = self.proba.app.window();
-        self.proba.mutat(honnan.0, honnan.1);
-        window.dispatch_event(WindowEvent::PointerPressed {
-            position: LogicalPosition::new(honnan.0, honnan.1),
-            button,
-        });
-        self.proba.mutat(hova.0, hova.1);
-        window.dispatch_event(WindowEvent::PointerReleased {
-            position: LogicalPosition::new(hova.0, hova.1),
-            button,
-        });
+    fn lenyom(&self, (x, y): (f32, f32)) {
+        self.proba.mutat(x, y);
+        self.proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerPressed {
+                position: LogicalPosition::new(x, y),
+                button: PointerEventButton::Left,
+            });
         self.proba.rajz();
+    }
+
+    fn mozgat(&self, (x, y): (f32, f32)) {
+        self.proba.mutat(x, y);
+        self.proba.rajz();
+    }
+
+    fn felenged(&self, (x, y): (f32, f32)) {
+        self.proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased {
+                position: LogicalPosition::new(x, y),
+                button: PointerEventButton::Left,
+            });
+        self.proba.rajz();
+    }
+
+    fn huz(&self, honnan: (f32, f32), hova: (f32, f32)) {
+        self.lenyom(honnan);
+        self.mozgat(hova);
+        self.felenged(hova);
     }
 
     /// Minden mappa bélyegképe megérkezik a háttérből, egyszínűen.
@@ -232,6 +265,22 @@ impl Pad {
             };
             allapot.kep_erkezett(id, foto, Some(pixelek));
         }
+        Ok(())
+    }
+
+    /// A körhinta mozgásának és átúszásának végére lépteti az órát.
+    fn beall(&self) {
+        for _ in 0..2 {
+            ora::leptet(5.0);
+            self.felulet().invoke_utem();
+        }
+        self.proba.rajz();
+    }
+
+    /// Billentyű, majd a mozgás vége.
+    fn lep(&self, billentyu: &str) -> Result<(), String> {
+        self.proba.billentyuzik(billentyu)?;
+        self.beall();
         Ok(())
     }
 
@@ -254,7 +303,12 @@ impl Pad {
         let db = self.allapot.borrow().fotok.len();
         IdorendModell::uj(
             db,
-            forrasok(&self.forras.borrow().sorok),
+            tartalom(
+                &self.forras.borrow().sorok,
+                &self.forras.borrow().albumok,
+                None,
+            )
+            .forrasok,
             &Szupercsoportok::repository_bol([]),
         )
         .map_err(|hiba| hiba.to_string())
@@ -303,13 +357,15 @@ fn a_nyilbillentyuk_lapoznak_es_a_szeleken_megallnak() -> Result<(), String> {
         ("Right", 4),
         ("Right", 4),
     ] {
-        pad.proba.billentyuzik(billentyu)?;
+        pad.lep(billentyu)?;
         assert_eq!(pad.kijelolt(), vart, "{billentyu}");
     }
     // a fel és a le ugyanaz, mint a bal és a jobb
     pad.proba.leut(slint::platform::Key::UpArrow.into());
+    pad.beall();
     assert_eq!(pad.kijelolt(), 3);
     pad.proba.leut(slint::platform::Key::DownArrow.into());
+    pad.beall();
     assert_eq!(pad.kijelolt(), 4);
     Ok(())
 }
@@ -320,12 +376,16 @@ fn a_lapozogombok_es_a_gorgo_lapoz() -> Result<(), String> {
     pad.nyitva_varva()?;
     pad.kattint(kovetkezo_gomb());
     pad.kattint(kovetkezo_gomb());
+    pad.beall();
     assert_eq!(pad.kijelolt(), 2);
     pad.kattint(elozo_gomb());
+    pad.beall();
     assert_eq!(pad.kijelolt(), 1);
     pad.gorget(60.0);
+    pad.beall();
     assert_eq!(pad.kijelolt(), 2);
     pad.gorget(-60.0);
+    pad.beall();
     assert_eq!(pad.kijelolt(), 1);
     Ok(())
 }
@@ -343,7 +403,7 @@ fn a_kartyak_sorrendje_es_felirata_a_modelle() -> Result<(), String> {
         assert_eq!(pad.felulet().get_datum(), *felirat);
         assert_eq!(pad.felulet().get_elso_datum(), "Március 2024");
         assert_eq!(pad.felulet().get_utolso_datum(), "Október 2026");
-        pad.proba.billentyuzik("Right")?;
+        pad.lep("Right")?;
     }
     assert!(
         pad.felulet().get_pontok().row_count() > 1,
@@ -361,7 +421,7 @@ fn a_fokuszban_a_kivalasztott_mappa_kepe_latszik() -> Result<(), String> {
     pad.kepek_megjonnek()?;
     pad.var();
     assert_eq!(pad.fokusz_szine()?, [30, 200, 30], "kert");
-    pad.proba.billentyuzik("Right")?;
+    pad.lep("Right")?;
     pad.var();
     assert_eq!(pad.fokusz_szine()?, [230, 220, 20], "tel");
     Ok(())
@@ -394,6 +454,7 @@ fn a_datumsav_huzasa_a_modell_szerint_lapoz() -> Result<(), String> {
         modell.huzas(f64::from(arany));
         modell.felengedes();
         pad.huz(savon(0.5), savon(arany));
+        pad.beall();
         assert_eq!(
             Some(pad.kijelolt() as usize),
             modell.kijelolt_index(),
@@ -420,9 +481,11 @@ fn a_kartyara_kattintva_odalapoz() -> Result<(), String> {
     pad.nyitva_varva()?;
     // a fókusz utáni kártya a görbén x=0,823 és y=0,736
     pad.kattint((825.0, 500.0));
+    pad.beall();
     assert_eq!(pad.kijelolt(), 1);
     // az üres háttér nem lapoz
     pad.kattint((900.0, 60.0));
+    pad.beall();
     assert_eq!(pad.kijelolt(), 1);
     Ok(())
 }
@@ -431,7 +494,7 @@ fn a_kartyara_kattintva_odalapoz() -> Result<(), String> {
 fn az_esc_kilep_es_a_kivalasztott_mappara_visz() -> Result<(), String> {
     let pad = Pad::uj()?;
     pad.nyitva_varva()?;
-    pad.proba.billentyuzik("Right")?;
+    pad.lep("Right")?;
     pad.proba.billentyuzik("Esc")?;
     assert!(!pad.nyitva());
     assert!(!pad.proba.app.window().is_fullscreen());
@@ -466,7 +529,7 @@ fn a_kilepes_gomb_is_visszavisz_es_a_teljes_kepernyo_megmarad() -> Result<(), St
 fn kilepes_utan_az_esemenyek_nem_hatnak_az_idorendre() -> Result<(), String> {
     let pad = Pad::uj()?;
     pad.nyitva_varva()?;
-    pad.proba.billentyuzik("Right")?;
+    pad.lep("Right")?;
     pad.proba.billentyuzik("Esc")?;
     let kijelolt = pad.kijelolt();
     for billentyu in ["Right", "Left", "Right"] {
@@ -509,10 +572,10 @@ fn a_nem_bekotott_lejatszas_nem_zarja_el_a_lapozast() -> Result<(), String> {
     let pad = Pad::uj()?;
     pad.nyitva_varva()?;
     pad.proba.leut(" ".into());
-    pad.proba.billentyuzik("Right")?;
+    pad.lep("Right")?;
     assert_eq!(pad.kijelolt(), 1, "a szóköz után");
     pad.kattint(lejatszas_gomb());
-    pad.proba.billentyuzik("Right")?;
+    pad.lep("Right")?;
     assert_eq!(pad.kijelolt(), 2, "a lejátszás gomb után");
     assert!(pad.nyitva());
     Ok(())
@@ -538,7 +601,21 @@ fn a_jelenet_koveti_az_ablak_meretet() -> Result<(), String> {
 
 #[test]
 fn kep_nelkul_uzenetet_mutat_es_nem_nyilik_meg() -> Result<(), String> {
+    // a futó PicasaPy üres képtárnál Ctrl+5-re nem nyit nézetet, csak a borostyán sávot mutatja
+    // (`MainTimeline.qml` `toggleTimeline`, `test_idorend_7323.py`);
+    // egy tesztben csak egy ablak lehet, ezért a billentyű és a menü ugyanazon megy
+    const BEZARAS: (f32, f32) = (730.0, 79.0);
     let pad = Pad::mappakkal(&[])?;
+    pad.proba.billentyuzik("Ctrl+5")?;
+    assert!(!pad.nyitva());
+    assert!(!pad.felulet().get_uzenet().is_empty());
+    let rajz = pad.proba.rajz();
+    assert_eq!(rajz[63 * SZELES + 240], Rgb8Pixel::new(0xb7, 0x79, 0x1f));
+    // a sáv maga nem zár, csak a Bezárás gombja
+    pad.kattint((300.0, 79.0));
+    assert!(!pad.felulet().get_uzenet().is_empty());
+    pad.kattint(BEZARAS);
+    assert_eq!(pad.felulet().get_uzenet(), "");
     pad.menubol_nyit()?;
     assert!(!pad.nyitva());
     assert!(!pad.proba.app.window().is_fullscreen());
@@ -547,8 +624,7 @@ fn kep_nelkul_uzenetet_mutat_es_nem_nyilik_meg() -> Result<(), String> {
         pad.felulet().get_uzenet(),
         "A művelet elvégzéséhez a képtálcán elemeknek kell lenniük."
     );
-    // kattintásra eltűnik
-    pad.kattint((500.0, 57.0));
+    pad.kattint(BEZARAS);
     assert_eq!(pad.felulet().get_uzenet(), "");
     Ok(())
 }
@@ -608,3 +684,9 @@ fn a_kepernyokep_mod_nyitva_rajzolja_az_idorendet() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[path = "idorend_viselkedes_tesztek.rs"]
+mod viselkedes;
+
+#[path = "idorend_mozgas_felulet_tesztek.rs"]
+mod mozgasa;
