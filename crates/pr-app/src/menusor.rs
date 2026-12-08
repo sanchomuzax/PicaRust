@@ -116,6 +116,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuEditInvertSelection",
     "c-lear-selection",
     "menuViewLibraryView",
+    "menuViewTimeline",
     "menuViewFlatFolderView",
     "menuViewTreeView",
     "menuViewSortByDate",

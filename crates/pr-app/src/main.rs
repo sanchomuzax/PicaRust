@@ -42,6 +42,8 @@ mod menusor_felulet;
 pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
 mod helyimenu_felulet;
+// Az Időrend nézet bekötése a főablakba (#375).
+mod idorend_felulet;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
 pub mod mappa_tulajdonsag;
 // A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).
@@ -96,8 +98,8 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, MappaElem, MenuAllapot, MenuCim, MenuPanel,
-    MenuTetel, NezetMenuAllapot, Sor,
+    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, IdorendAllapot, IdorendPont, MappaElem,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

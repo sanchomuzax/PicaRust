@@ -1,0 +1,403 @@
+// Az Időrend nézet (#375): a PicasaPy `TimelinePanel.qml` elrendezése. A hátteret és a ferde
+// kártyákat kész képként a Rust adja, itt a feliratok, a kezelősáv és a dátumsáv vannak.
+// Minden méret a 480 egység magas lap egységeiben értendő.
+
+export struct IdorendPont {
+    x: float,
+    y: float,
+}
+
+export global IdorendAllapot {
+    in property <bool> nyitva;
+    // a háttér és a kártyák kész képe (a Rust rajzolja)
+    in property <image> jelenet;
+    in property <string> nev;
+    in property <string> datum;
+    in property <string> elso-datum;
+    in property <string> utolso-datum;
+    in property <[IdorendPont]> pontok;
+    // a dátumsáv hüvelykjének bal széle a sáv egységeiben
+    in property <float> huvelyk;
+    in property <int> kijelolt: -1;
+    // igaz, amíg egy látható kártyához még úton van bélyegkép
+    in property <bool> hianyos;
+    in-out property <string> uzenet;
+
+    callback kapcsol();
+    callback billentyu(string, bool, bool, bool);
+    callback kilepes();
+    callback lapozas(int);
+    // a hely a lap egységeiben
+    callback kattintas(float, float);
+    callback huzas(float);
+    callback felengedes();
+    callback frissites();
+}
+
+component Haromszog inherits Rectangle {
+    in property <bool> balra;
+    in property <color> szin;
+    property <length> lepes: self.width / 8;
+
+    for i in 8: Rectangle {
+        x: i * root.lepes;
+        width: root.lepes;
+        height: root.height * (root.balra ? i + 1 : 8 - i) / 8;
+        y: (root.height - self.height) / 2;
+        background: root.szin;
+    }
+}
+
+component Gomb inherits Rectangle {
+    in property <length> egyseg;
+    in property <bool> tiltva;
+    callback kattintva();
+
+    border-width: 1px;
+    border-color: #777777;
+    background: terulet.pressed ? #bec6d2 : #ececec;
+    opacity: self.tiltva ? 0.45 : 1;
+
+    terulet := TouchArea {
+        enabled: !root.tiltva;
+        clicked => { root.kattintva(); }
+    }
+}
+
+component Felirat inherits Rectangle {
+    in property <string> szoveg;
+    in property <length> egyseg;
+    in property <length> betu;
+    height: self.betu * 1.4;
+
+    Text {
+        x: root.egyseg;
+        y: root.egyseg;
+        width: root.width;
+        horizontal-alignment: right;
+        text: root.szoveg;
+        font-size: root.betu;
+        color: #00000080;
+    }
+
+    Text {
+        width: root.width;
+        horizontal-alignment: right;
+        text: root.szoveg;
+        font-size: root.betu;
+        color: #ffffff;
+    }
+}
+
+component Datumsav inherits Rectangle {
+    in property <length> egyseg;
+    property <color> tinta: #142348;
+
+    track := Rectangle {
+        y: 14 * root.egyseg;
+        width: 100%;
+        height: 1px;
+        background: #969696;
+    }
+
+    for pont in IdorendAllapot.pontok: Rectangle {
+        x: pont.x * root.egyseg;
+        y: pont.y * root.egyseg;
+        width: 7 * root.egyseg;
+        height: 10 * root.egyseg;
+        border-radius: 3.5 * root.egyseg;
+        background: root.tinta;
+    }
+
+    // a szoftveres megjelenítő a lekerekített színátmenetet szögletesen rajzolja, ezért a
+    // hüvelyk egyszínű korong egy világosabb csillanással
+    Rectangle {
+        x: IdorendAllapot.huvelyk * root.egyseg;
+        y: 5 * root.egyseg;
+        width: 18 * root.egyseg;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: #858585;
+        background: #bccccb;
+
+        Rectangle {
+            x: 3 * root.egyseg;
+            y: 2 * root.egyseg;
+            width: 12 * root.egyseg;
+            height: 7 * root.egyseg;
+            border-radius: self.height / 2;
+            background: #f4f8f8;
+        }
+    }
+
+    terulet := TouchArea {
+        moved => { IdorendAllapot.huzas(self.mouse-x / self.width); }
+        pointer-event(esemeny) => {
+            if (esemeny.button != PointerEventButton.left) {
+                return;
+            }
+            if (esemeny.kind == PointerEventKind.down) {
+                IdorendAllapot.huzas(self.mouse-x / self.width);
+            } else if (esemeny.kind == PointerEventKind.up) {
+                IdorendAllapot.felengedes();
+            }
+        }
+    }
+}
+
+component IdorendReteg inherits Rectangle {
+    property <length> egyseg: self.height / 480;
+    property <color> tinta: #142348;
+
+    background: #000000;
+    // a teljes képernyős átméretezés a nézet létrejötte előtt és után is érkezhet
+    init => { IdorendAllapot.frissites(); }
+    changed width => { IdorendAllapot.frissites(); }
+    changed height => { IdorendAllapot.frissites(); }
+
+    // a késve érkező bélyegképekhez
+    Timer {
+        interval: 100ms;
+        running: IdorendAllapot.hianyos;
+        triggered => { IdorendAllapot.frissites(); }
+    }
+
+    Image {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        source: IdorendAllapot.jelenet;
+        image-fit: fill;
+    }
+
+    // minden egéresemény itt megáll: a könyvtár a nézet alatt nem kap egeret
+    TouchArea {
+        clicked => {
+            IdorendAllapot.kattintas(self.mouse-x / root.egyseg, self.mouse-y / root.egyseg);
+        }
+        scroll-event(esemeny) => {
+            if (esemeny.delta-y > 0) {
+                IdorendAllapot.lapozas(1);
+            } else if (esemeny.delta-y < 0) {
+                IdorendAllapot.lapozas(-1);
+            }
+            accept
+        }
+    }
+
+    Felirat {
+        x: 0;
+        y: 111 * root.egyseg;
+        width: parent.width - 90 * root.egyseg;
+        egyseg: root.egyseg;
+        betu: 20 * root.egyseg;
+        szoveg: IdorendAllapot.nev;
+    }
+
+    Felirat {
+        x: 0;
+        y: 145 * root.egyseg;
+        width: parent.width - 90 * root.egyseg;
+        egyseg: root.egyseg;
+        betu: 14 * root.egyseg;
+        szoveg: IdorendAllapot.datum;
+    }
+
+    // kezelősáv
+    Rectangle {
+        x: 0;
+        y: 403 * root.egyseg;
+        width: parent.width;
+        height: 38 * root.egyseg;
+        border-width: 1px;
+        border-color: #8d8d8d;
+        background: @linear-gradient(180deg, #efefef 0%, #d6d6d6 45%, #b8b8b8 100%);
+    }
+
+    // kilépés: négy kis kép és egy visszafelé mutató nyíl
+    Gomb {
+        x: 9 * root.egyseg;
+        y: 405 * root.egyseg;
+        width: 40 * root.egyseg;
+        height: 29 * root.egyseg;
+        border-radius: 4 * root.egyseg;
+        egyseg: root.egyseg;
+        kattintva => { IdorendAllapot.kilepes(); }
+
+        for hely in [{ x: 4, y: 8 }, { x: 10, y: 8 }, { x: 4, y: 14 }, { x: 10, y: 14 }]: Rectangle {
+            x: hely.x * root.egyseg;
+            y: hely.y * root.egyseg;
+            width: 4 * root.egyseg;
+            height: self.width;
+            border-width: 1px;
+            border-color: root.tinta;
+        }
+
+        Haromszog {
+            x: 17 * root.egyseg;
+            y: 10 * root.egyseg;
+            width: 6 * root.egyseg;
+            height: 9 * root.egyseg;
+            balra: true;
+            szin: root.tinta;
+        }
+
+        Rectangle {
+            x: 23 * root.egyseg;
+            y: 13.5 * root.egyseg;
+            width: 10 * root.egyseg;
+            height: 2 * root.egyseg;
+            background: root.tinta;
+        }
+    }
+
+    // előző
+    Gomb {
+        x: parent.width / 2 - 72 * root.egyseg;
+        y: 405 * root.egyseg;
+        width: 30 * root.egyseg;
+        height: self.width;
+        border-radius: self.width / 2;
+        egyseg: root.egyseg;
+        kattintva => { IdorendAllapot.lapozas(-1); }
+
+        Haromszog {
+            x: 7 * root.egyseg;
+            y: 6 * root.egyseg;
+            width: 10 * root.egyseg;
+            height: 18 * root.egyseg;
+            balra: true;
+            szin: root.tinta;
+        }
+
+        Rectangle {
+            x: 16 * root.egyseg;
+            y: 13.5 * root.egyseg;
+            width: 8 * root.egyseg;
+            height: 3 * root.egyseg;
+            background: root.tinta;
+        }
+    }
+
+    // lejátszás: a diavetítés még nincs a programban, ezért tiltott
+    Gomb {
+        x: parent.width / 2 - 20 * root.egyseg;
+        y: 405 * root.egyseg;
+        width: 40 * root.egyseg;
+        height: 30 * root.egyseg;
+        border-radius: 4 * root.egyseg;
+        egyseg: root.egyseg;
+        tiltva: true;
+
+        Rectangle {
+            x: 5 * root.egyseg;
+            y: 8 * root.egyseg;
+            width: 14 * root.egyseg;
+            height: self.width;
+            border-width: 1px;
+            border-color: root.tinta;
+        }
+
+        Haromszog {
+            x: 24 * root.egyseg;
+            y: 8 * root.egyseg;
+            width: 9 * root.egyseg;
+            height: 14 * root.egyseg;
+            szin: root.tinta;
+        }
+    }
+
+    // következő
+    Gomb {
+        x: parent.width / 2 + 40 * root.egyseg;
+        y: 405 * root.egyseg;
+        width: 30 * root.egyseg;
+        height: self.width;
+        border-radius: self.width / 2;
+        egyseg: root.egyseg;
+        kattintva => { IdorendAllapot.lapozas(1); }
+
+        Haromszog {
+            x: 13 * root.egyseg;
+            y: 6 * root.egyseg;
+            width: 10 * root.egyseg;
+            height: 18 * root.egyseg;
+            szin: root.tinta;
+        }
+
+        Rectangle {
+            x: 6 * root.egyseg;
+            y: 13.5 * root.egyseg;
+            width: 8 * root.egyseg;
+            height: 3 * root.egyseg;
+            background: root.tinta;
+        }
+    }
+
+    sav := Datumsav {
+        x: parent.width / 2 - self.width / 2;
+        y: 452 * root.egyseg;
+        width: 244 * root.egyseg;
+        height: 28 * root.egyseg;
+        egyseg: root.egyseg;
+    }
+
+    Text {
+        x: sav.x - 110 * root.egyseg;
+        y: 456 * root.egyseg;
+        width: 100 * root.egyseg;
+        horizontal-alignment: right;
+        text: IdorendAllapot.elso-datum;
+        font-size: 10 * root.egyseg;
+        color: #3b3b3b;
+    }
+
+    Text {
+        x: sav.x + 249 * root.egyseg;
+        y: 456 * root.egyseg;
+        text: IdorendAllapot.utolso-datum;
+        font-size: 10 * root.egyseg;
+        color: #3b3b3b;
+    }
+}
+
+export component IdorendHely inherits Rectangle {
+    if IdorendAllapot.nyitva: IdorendReteg {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+    }
+
+    // az üres képtár üzenete; kattintásra vagy 5 másodperc után eltűnik
+    if IdorendAllapot.uzenet != "": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 40px;
+        width: min(560px, root.width - 20px);
+        height: 34px;
+        background: #fff4b8;
+        border-width: 1px;
+        border-color: #b9a74a;
+
+        Text {
+            width: 100%;
+            height: 100%;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: IdorendAllapot.uzenet;
+            color: #222222;
+        }
+
+        TouchArea {
+            clicked => { IdorendAllapot.uzenet = ""; }
+        }
+
+        Timer {
+            interval: 5s;
+            running: true;
+            triggered => { IdorendAllapot.uzenet = ""; }
+        }
+    }
+}

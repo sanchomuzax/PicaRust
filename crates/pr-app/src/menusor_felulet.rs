@@ -15,7 +15,7 @@ use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
 use crate::{
-    naplo, AppWindow, HelyiMenuAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel,
+    naplo, AppWindow, HelyiMenuAllapot, IdorendAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel,
     NezetMenuAllapot,
 };
 
@@ -33,6 +33,8 @@ pub enum Parancs {
     Mappanezet(&'static str),
     /// A helyi menüben megjelölt kép megnyitása a nézőben (mint a dupla kattintás).
     MegjeloltKepMegnyitasa,
+    /// Az Időrend nézet megnyitása.
+    Idorend,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -74,6 +76,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
+        crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         _ => MappanezetTetel::from_menu_azonosito(azonosito)
             .and(menusor::keres(azonosito))
             .map(|tetel| Parancs::Mappanezet(tetel.azonosito)),
@@ -128,7 +131,7 @@ fn engedelyezett(parancs: Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Mappanezet(azonosito) => {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
-        Parancs::MegjeloltKepMegnyitasa => !allapot.nezo_nyitva,
+        Parancs::MegjeloltKepMegnyitasa | Parancs::Idorend => !allapot.nezo_nyitva,
     }
 }
 
@@ -319,6 +322,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::MegjeloltKepMegnyitasa => {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
         }
+        Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
     }
 }
 

@@ -5,8 +5,9 @@ import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
 import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
+import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -79,11 +80,19 @@ export component AppWindow inherits Window {
     changed fomenu-nyitva => { if (self.fomenu-nyitva) { billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
     changed nezo-nyitva => { if (self.nezo-nyitva) { billentyuk.focus(); } }
+    property <bool> idorend-nyitva: IdorendAllapot.nyitva;
+    changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
 
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
+            // a nyitott Időrend minden billentyűt maga kap
+            if (IdorendAllapot.nyitva) {
+                IdorendAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
+                    event.modifiers.alt);
+                return accept;
+            }
             // amit a keresőmező nem kér magának, az sem könyvtári parancs
             if (keresosav.mezo-fokuszban) {
                 return reject;
@@ -292,6 +301,14 @@ export component AppWindow inherits Window {
             valasztva(azonosito) => { root.nezet-menu-valasztva(azonosito); }
             vissza => { root.vissza(); }
             zarj => { root.zard-menut(); }
+        }
+
+        // a teljes képernyős Időrend minden fölött van (#375)
+        IdorendHely {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
         }
     }
 }

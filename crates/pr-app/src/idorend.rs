@@ -103,6 +103,16 @@ impl IdorendDatum {
         })
     }
 
+    /// A dátum éve.
+    pub fn ev(self) -> i32 {
+        self.ev
+    }
+
+    /// A dátum hónapja (1..=12).
+    pub fn ho(self) -> u8 {
+        self.honap
+    }
+
     /// A hónap első napjára kerekített dátum.
     pub fn honap_elso_napja(self) -> Self {
         Self {

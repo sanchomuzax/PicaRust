@@ -364,7 +364,7 @@ impl Allapot {
             .collect()
     }
 
-    fn cella(&mut self, id: usize) -> Cella {
+    pub(crate) fn cella(&mut self, id: usize) -> Cella {
         let kep = self.kepek.get(&id).cloned();
         let kep_meret = kep.as_ref().map(slint::Image::size);
         if kep.is_none() && self.kert.insert(id) {

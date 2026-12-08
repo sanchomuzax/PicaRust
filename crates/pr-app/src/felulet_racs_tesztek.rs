@@ -745,3 +745,31 @@ fn csuszka_harom_ablakmagassagon_atmeretezi_a_racsot() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn az_idorendbol_kilepve_az_oldalsav_es_a_racs_a_valasztott_mappat_mutatja() -> Result<(), String> {
+    let mut proba = Proba::ket_mappas()?;
+    // alacsony ablakban a második mappa csak görgetéssel látszik
+    proba.ablak.set_size(PhysicalSize::new(1000, 400));
+    proba.menut_rajzol();
+    crate::idorend_felulet::bekot(
+        &proba.app,
+        &proba.kezelo.allapot,
+        &proba.kezelo.oldalsav_kezelo,
+    );
+    let idorend = proba.app.global::<crate::IdorendAllapot>();
+    idorend.invoke_kapcsol();
+    idorend.invoke_lapozas(1);
+    assert_eq!(idorend.get_nev(), "masodik");
+    assert_eq!(proba.app.get_gorgetes(), 0.0);
+    idorend.invoke_kilepes();
+    assert_ne!(
+        proba.app.get_gorgetes(),
+        0.0,
+        "a rács nem görgött a mappához"
+    );
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("masodik"));
+    assert_eq!(proba.kijelolt(), [6]);
+    Ok(())
+}

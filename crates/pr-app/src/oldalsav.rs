@@ -22,7 +22,7 @@ use crate::mappalista_nezet::{
 use crate::munkasok::Mappa;
 use crate::{MappaElem, NezetMenuAllapot};
 
-const HONAPOK: [&str; 12] = [
+pub(crate) const HONAPOK: [&str; 12] = [
     "Január",
     "Február",
     "Március",
@@ -121,6 +121,11 @@ impl OldalsavModell {
             }
         }
         self.ujraepit();
+    }
+
+    /// A mappák az indexből, a nézet rendezésétől függetlenül (az Időrendnek).
+    pub fn lapos_sorok(&self) -> &[MappaRendezesiSor] {
+        &self.lapos_sorok
     }
 
     /// Frissíti a mappalista forrásadatait a háttérből kapott rendezési sorokból.

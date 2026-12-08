@@ -238,6 +238,7 @@ impl Kezelo {
             iro,
         )));
         oldalsav_kezelo.borrow().kot_app(app);
+        crate::idorend_felulet::bekot(app, &allapot, &oldalsav_kezelo);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         Self {
             allapot,
