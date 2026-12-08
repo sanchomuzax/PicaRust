@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.12.0] - 2026-12-08
+
+- A bal oldalsáv tetején megjelent az Albumok szakasz (Legutóbb frissítve, Csillagozott képek és a felhasználói albumok); az albumra kattintás az album képeit mutatja a rácsban, a mappára kattintás visszatér a teljes képtárhoz. A darabszámok és a nyitott album futás közben is követik az új, törölt, csillagozott és albumba tett képeket; sok albumnál a szakasz görgethető (#362).
+
 ## [0.11.0] - 2026-12-08
 
 - A menük a PicaRust nevet használják, a mappa menüje kezeli a kijelölést. (#365).
