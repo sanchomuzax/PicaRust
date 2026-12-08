@@ -223,6 +223,65 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
 }
 
 #[test]
+fn a_kepernyokep_parancssori_feliratmodja_felulirja_a_taroltat() -> Result<(), String> {
+    let alap = TesztMappa::uj("felirat-mod-kapcsolo")?;
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    let none_kimenet = alap.join("none.png");
+    let filename_kimenet = alap.join("filename.png");
+    for index in 0..5 {
+        let szin = if index == 4 {
+            Rgb([20, 180, 70])
+        } else {
+            Rgb([220, 40, 40])
+        };
+        teszt_kepet_ir(&keptar.join(format!("album/{index}.png")), 120, 120, szin)?;
+    }
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    std::fs::write(
+        gyorstar.join(crate::beallitas_tar::BEALLITAS_FAJL),
+        "view/thumbCaption=tags\n",
+    )
+    .map_err(|h| h.to_string())?;
+
+    let masodik_sor_kezdete = |kimenet: &Path, mod_ertek: &str| -> Result<u32, String> {
+        let beallitas = Beallitas::ertelmez(
+            [
+                "--kepernyokep",
+                kimenet.to_str().ok_or("érvénytelen kimeneti útvonal")?,
+                "--meret",
+                "1000x800",
+                "--kepek",
+                keptar.to_str().ok_or("érvénytelen képtárútvonal")?,
+                "--gyorstar",
+                gyorstar.to_str().ok_or("érvénytelen gyorsítótárútvonal")?,
+                "--felirat-mod",
+                mod_ertek,
+            ]
+            .into_iter()
+            .map(str::to_string),
+        )?;
+        let cel = beallitas
+            .kepernyokep
+            .clone()
+            .ok_or("hiányzik a képernyőkép-beállítás")?;
+        futtat_kulon_szalon(beallitas, cel)?;
+        let kep = image::open(kimenet).map_err(|h| h.to_string())?.into_rgb8();
+        (0..kep.height())
+            .find(|&y| (0..kep.width()).any(|x| *kep.get_pixel(x, y) == Rgb([20, 180, 70])))
+            .ok_or_else(|| "a második sor zöld tesztképe nem látszik".to_string())
+    };
+
+    let none_sor = masodik_sor_kezdete(&none_kimenet, "none")?;
+    let filename_sor = masodik_sor_kezdete(&filename_kimenet, "filename")?;
+    assert!(
+        filename_sor > none_sor,
+        "a kapcsoló módja a tárolt tags érték maradt"
+    );
+    Ok(())
+}
+
+#[test]
 fn ures_keptarral_a_foablak_es_az_ures_uzenet_is_kirajzolodik() -> Result<(), String> {
     let alap = TesztMappa::uj("ures")?;
     let keptar = alap.join("ures-keptar");

@@ -33,6 +33,7 @@ pub(crate) struct OldalsavKezelo {
     pub(super) iro: Option<Rc<BeallitasIro>>,
     volt_nezet_adat: bool,
     volt_felhasznaloi_valtas: bool,
+    pub(super) felirat_mod_felhasznaloi_valtas: bool,
 }
 
 impl OldalsavKezelo {
@@ -52,6 +53,7 @@ impl OldalsavKezelo {
             iro: iro.map(Rc::new),
             volt_nezet_adat: false,
             volt_felhasznaloi_valtas: false,
+            felirat_mod_felhasznaloi_valtas: false,
         }
     }
 

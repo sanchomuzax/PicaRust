@@ -31,6 +31,8 @@ pub enum Parancs {
     UgrasAzUtolsoMappahoz,
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
+    /// A Nézet ▸ Indexkép felirata tétele, a feliratmóddal.
+    Belyegfelirat(&'static str),
     /// A helyi menüben megjelölt kép megnyitása a nézőben (mint a dupla kattintás).
     MegjeloltKepMegnyitasa,
     /// Az Időrend nézet megnyitása.
@@ -46,6 +48,7 @@ struct ProgramAllapot {
     van_kijeloles: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
+    belyegfelirat_mod: String,
 }
 
 impl ProgramAllapot {
@@ -61,12 +64,16 @@ impl ProgramAllapot {
             aktiv_mappa_van_kep: aktiv_mappa.is_some_and(|mappa| mappa.db > 0),
             van_kijeloles: app.get_van_kijeloles(),
             nezet: app.get_nezet_menu(),
+            belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
         }
     }
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
 pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
+    if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
+        return Some(Parancs::Belyegfelirat(mod_ertek));
+    }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
         "c-lear-selection" | "folderMenuClearSelection" => Some(Parancs::KijelolesTorlese),
@@ -131,6 +138,7 @@ fn engedelyezett(parancs: Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Mappanezet(azonosito) => {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
+        Parancs::Belyegfelirat(_) => true,
         Parancs::MegjeloltKepMegnyitasa | Parancs::Idorend => !allapot.nezo_nyitva,
     }
 }
@@ -148,14 +156,14 @@ fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
     if let Some((pipa, _)) = mappanezet_allapota(azonosito, &allapot.nezet) {
         return pipa;
     }
+    if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
+        return allapot.belyegfelirat_mod == mod_ertek;
+    }
     match azonosito {
         "menuViewNormalThumbnails" => !allapot.nezo_nyitva,
         "menuViewEditView" => allapot.nezo_nyitva,
         // a Könyvtárnézet pipája a PicasaPyban is állandó
-        "menuViewLibraryView"
-        | "menuViewThumbCaptionNone"
-        | "menuViewThumbnailsOnly"
-        | "menuLanguageHungarian" => true,
+        "menuViewLibraryView" | "menuViewThumbnailsOnly" | "menuLanguageHungarian" => true,
         _ => false,
     }
 }
@@ -319,6 +327,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
+        Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::MegjeloltKepMegnyitasa => {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
         }

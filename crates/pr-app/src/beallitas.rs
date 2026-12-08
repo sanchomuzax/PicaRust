@@ -29,6 +29,7 @@ pub struct Beallitas {
     pub onteszt_kep: Option<PathBuf>,
     pub kepernyokep: Option<KepernyokepBeallitas>,
     pub felirat_mod: String,
+    pub(crate) felirat_mod_kapcsolo: bool,
     /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`) vagy helyi menü
     /// (`photoContextMenu`, `folderContextMenu`).
     pub kepernyokep_menu: Option<String>,
@@ -52,6 +53,7 @@ impl Beallitas {
         let mut kijelolt = None;
         let mut cella_meret = None;
         let mut felirat_mod = crate::belyegfelirat::ALAPMOD.to_string();
+        let mut felirat_mod_kapcsolo = false;
         let mut kepernyokep_menu = None;
         let mut sor = argumentumok.into_iter();
         while let Some(kapcsolo) = sor.next() {
@@ -76,6 +78,7 @@ impl Beallitas {
                         return Err(format!("ismeretlen bélyegfelirat-mód: {ertek}"));
                     }
                     felirat_mod = ertek;
+                    felirat_mod_kapcsolo = true;
                 }
                 "--menu" => kepernyokep_menu = Some(ertek),
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
@@ -107,6 +110,7 @@ impl Beallitas {
             onteszt_kep,
             kepernyokep,
             felirat_mod,
+            felirat_mod_kapcsolo,
             kepernyokep_menu,
         })
     }
@@ -197,6 +201,7 @@ mod tesztek {
         assert_eq!(b.modell, PathBuf::from("m.onnx"));
         assert_eq!(b.onteszt_kep, None);
         assert_eq!(b.felirat_mod, crate::belyegfelirat::ALAPMOD);
+        assert!(!b.felirat_mod_kapcsolo);
         Ok(())
     }
 
@@ -280,6 +285,7 @@ mod tesztek {
             "filename",
         ]))?;
         assert_eq!(b.gyoker, PathBuf::from("keptar"));
+        assert!(b.felirat_mod_kapcsolo);
         assert_eq!(
             b.kepernyokep,
             Some(KepernyokepBeallitas {
