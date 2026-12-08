@@ -407,6 +407,23 @@ fn a_tiltott_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
 }
 
 #[test]
+fn az_alt_es_a_gyorsbetu_a_megfelelo_fomenut_nyitja() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    // a magyar gyorsbetűk a PicasaPy-éi, például S&zerkesztés és &Eszközök
+    for (sorszam, betu) in ["F", "Z", "N", "M", "P", "R", "E", "S"]
+        .into_iter()
+        .enumerate()
+    {
+        proba.billentyuzik(&format!("Alt+{betu}"))?;
+        assert_eq!(proba.nyitott(), sorszam as i32, "Alt+{betu}");
+        proba.billentyuzik("Esc")?;
+        assert_eq!(proba.nyitott(), -1, "Esc az Alt+{betu} után");
+    }
+    assert_eq!(proba.kilepesek.get(), 0);
+    Ok(())
+}
+
+#[test]
 fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
     let proba = Proba::uj()?;
     let billentyuk: BTreeSet<&str> = bejar()

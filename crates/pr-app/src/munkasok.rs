@@ -71,6 +71,8 @@ pub struct InduloBeallitas {
     /// Az egyszerűsített fa rendszermappái a spec sorrendjében.
     pub fa_rendszermappak: Vec<String>,
     pub figyelt_gyokerek: Vec<String>,
+    /// A Mappakezelőben kizárt mappák: az oldalsáv ezeket és az alfáikat nem mutatja.
+    pub kizart_gyokerek: Vec<String>,
 }
 
 pub struct InduloAdat {
@@ -119,6 +121,7 @@ pub fn indit_indulo_beolvasas_nezetre(
             rendszer_mappak,
             fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
             figyelt_gyokerek,
+            kizart_gyokerek: beallitas_tar::scanlista_beolvas(&gyorstar).excluded,
         }));
 
         let mappak = konyvtar::fa_beolvas(&gyoker);

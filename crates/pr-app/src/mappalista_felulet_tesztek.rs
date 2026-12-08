@@ -63,6 +63,7 @@ impl Kezelo {
                 fa_rendszermappak,
                 rendszer_mappak,
                 figyelt_gyokerek,
+                kizart_gyokerek: Vec::new(),
             }),
         );
         kezelo
@@ -617,6 +618,7 @@ fn a_mappak_utan_erkezo_indulo_beallitas_is_elore_keri_a_boritokat() -> Result<(
             rendszer_mappak: RendszerMappak::default(),
             fa_rendszermappak: Vec::new(),
             figyelt_gyokerek: Vec::new(),
+            kizart_gyokerek: Vec::new(),
         }),
     );
 

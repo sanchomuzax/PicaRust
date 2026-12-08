@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
+use pr_scan::scanlist::ScanList;
+
 /// A nézetbeállítások mentésének maximális várakozási ideje bezáráskor.
 pub(crate) const KILEPESI_MENTES_HATARIDO: Duration = Duration::from_secs(2);
 
@@ -328,6 +330,17 @@ fn xdg_felhasznaloi_mappak(home: Option<&Path>) -> HashMap<String, PathBuf> {
     terkep
 }
 
+/// A Mappakezelő bejárási listájának fájlneve az adatmappában.
+pub const SCANLIST_FAJL: &str = "scanlist.txt";
+
+/// A mentett bejárási lista; hiányzó vagy olvashatatlan fájlnál üres. Háttérszálon hívandó.
+pub fn scanlista_beolvas(gyorstar: &Path) -> ScanList {
+    std::fs::read(gyorstar.join(SCANLIST_FAJL))
+        .ok()
+        .and_then(|bajtok| pr_scan::scanlist::read_scan_list(&bajtok).ok())
+        .unwrap_or_default()
+}
+
 /// Beolvassa a figyelt gyökereket a `watchedfolders.txt`-ből, vagy visszaesik a fő gyökérre.
 pub fn figyelt_gyokerek_beolvas(gyorstar: &Path, gyoker: &Path) -> Vec<String> {
     let watched_fajl = gyorstar.join("watchedfolders.txt");
@@ -378,25 +391,28 @@ mod tesztek {
     }
 
     #[test]
-<<<<<<< HEAD
     fn az_ures_figyelt_lista_mentett_ures_erteket_jelent() -> Result<(), String> {
         let tarolo = Path::new(env!("CARGO_MANIFEST_DIR"))
-=======
-    fn a_hataridos_varakozas_megvarja_a_mentest_es_idokorlattal_visszater() -> Result<(), String> {
-        let alap = Path::new(env!("CARGO_MANIFEST_DIR"))
->>>>>>> origin/main
             .ancestors()
             .nth(2)
             .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
             .join(".tmp")
-<<<<<<< HEAD
             .join(format!("pr-360-ures-figyelt-{}", std::process::id()));
         std::fs::create_dir_all(&tarolo).map_err(|hiba| hiba.to_string())?;
         std::fs::write(tarolo.join("watchedfolders.txt"), []).map_err(|hiba| hiba.to_string())?;
         let kapott = figyelt_gyokerek_beolvas(&tarolo, Path::new("/keptar"));
         let _ = std::fs::remove_dir_all(&tarolo);
         assert!(kapott.is_empty());
-=======
+        Ok(())
+    }
+
+    #[test]
+    fn a_hataridos_varakozas_megvarja_a_mentest_es_idokorlattal_visszater() -> Result<(), String> {
+        let alap = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
             .join(format!("pr-352-iro-{}", std::process::id()));
         std::fs::create_dir_all(&alap).map_err(|h| h.to_string())?;
         let iro = BeallitasIro::indit(alap.clone());
@@ -452,7 +468,6 @@ mod tesztek {
             std::thread::sleep(Duration::from_millis(20));
         }
         let _ = std::fs::remove_dir_all(&alap);
->>>>>>> origin/main
         Ok(())
     }
 }

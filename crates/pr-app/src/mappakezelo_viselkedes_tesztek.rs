@@ -1,0 +1,359 @@
+//! A Mappakezelő kérdései, értesítése, mentési hibája, újraépítése és az újraindítás utáni
+//! kizárás (#360), a valódi főablakon.
+
+use super::*;
+
+use slint::LogicalPosition;
+
+use crate::mappakezelo_megerosites::{
+    Elutasitas, ElutasitasOk, KERDES_ARC_KIZARAS, KERDES_FIGYELT_ELTAVOLITAS,
+    KERDES_TELJES_MEGHAJTO,
+};
+
+/// Külön szálon futtatja a próbát, mert a Slint-platform szálanként egyszer állítható be.
+fn kulon_szalon(
+    proba: impl FnOnce(&mut Proba) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    thread::spawn(move || proba(&mut Proba::uj(680)?))
+        .join()
+        .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
+}
+
+fn kell(feltetel: bool, uzenet: &str) -> Result<(), String> {
+    feltetel.then_some(()).ok_or_else(|| uzenet.to_owned())
+}
+
+fn szoveg(ut: &Path) -> String {
+    ut.to_string_lossy().into_owned()
+}
+
+impl Proba {
+    fn megnyit_es_betolt(&mut self) -> Result<(), String> {
+        self.app.invoke_mappakezelo_kerve();
+        self.varj("a mappafa betöltésére", |proba| {
+            proba.app.get_mappakezelo_nyitva() && !proba.app.get_mappakezelo_betoltes()
+        })
+    }
+
+    fn valaszt(&self, ut: &Path) {
+        self.app
+            .invoke_mappakezelo_mappa_valasztva(szoveg(ut).into());
+        let _ = self.rajz();
+    }
+
+    fn ok_gombra(&self) {
+        self.kattint(
+            self.app.get_mappakezelo_ok_x(),
+            self.app.get_mappakezelo_ok_y(),
+        );
+    }
+
+    fn ok_es_bezarodik(&mut self) -> Result<(), String> {
+        self.ok_gombra();
+        self.varj("a beállítások mentésére", |proba| {
+            !proba.app.get_mappakezelo_nyitva()
+        })
+    }
+
+    /// A kérdés és az értesítés gombsora jobbra zárt; a `jobbrol` 0 értéke a jobb szélső gomb.
+    /// A méretek a `mappakezelo.slint` modáljáéi: 190 px magas, a gombok 82 px szélesek.
+    fn modal_gombra(&self, jobbrol: u8) {
+        let panel_szel = (SZELESSEG as f32 - 24.0).min(550.0);
+        let panel_mag = (self.magassag as f32 - 24.0).min(450.0);
+        let modal_szel = (panel_szel - 32.0).min(470.0);
+        let x = (SZELESSEG as f32 + modal_szel) / 2.0 - 53.0 - f32::from(jobbrol) * 89.0;
+        let y = (self.magassag as f32 - panel_mag) / 2.0 + (panel_mag + 190.0) / 2.0 - 24.0;
+        self.kattint(x, y);
+    }
+
+    fn kerdes_latszik(&self, vart: &str, van_megse: bool) -> Result<(), String> {
+        kell(
+            self.app.get_mappakezelo_modal_tipus() == 1,
+            &format!("nem jelent meg a kérdés: {vart}"),
+        )?;
+        kell(
+            self.app.get_mappakezelo_modal_szoveg() == vart,
+            &format!("más kérdés jelent meg a várt helyett: {vart}"),
+        )?;
+        kell(
+            self.app.get_mappakezelo_modal_van_megse() == van_megse,
+            &format!("a Mégse gomb megléte eltér: {vart}"),
+        )
+    }
+
+    fn sormodell_epitesek_utemek_alatt(&mut self) -> usize {
+        let elotte = self.mappakezelo.borrow().sor_epitesek();
+        for _ in 0..20 {
+            self.utem();
+        }
+        self.mappakezelo.borrow().sor_epitesek() - elotte
+    }
+}
+
+#[test]
+fn a_zart_es_a_valtozatlan_parbeszed_nem_epiti_ujra_a_sormodellt() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        proba.megnyit_es_betolt()?;
+        kell(
+            proba.sormodell_epitesek_utemek_alatt() == 0,
+            "a változatlan, nyitott párbeszéd ütemenként újraépíti a sormodellt",
+        )?;
+        let elotte = proba.mappakezelo.borrow().sor_epitesek();
+        proba.valaszt(&proba.megse_mappa);
+        kell(
+            proba.mappakezelo.borrow().sor_epitesek() > elotte,
+            "a kijelölés változása nem frissítette a modellt (a számláló nem mér)",
+        )?;
+        proba.kattint(
+            proba.app.get_mappakezelo_megse_x(),
+            proba.app.get_mappakezelo_megse_y(),
+        );
+        proba.varj("a Mégse bezárására", |proba| {
+            !proba.app.get_mappakezelo_nyitva()
+        })?;
+        kell(
+            proba.sormodell_epitesek_utemek_alatt() == 0,
+            "a zárt párbeszéd ütemenként újraépíti a sormodellt",
+        )
+    })
+}
+
+#[test]
+fn a_lenyomas_es_a_felengedes_kozti_utem_nem_nyeli_el_a_kattintast() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        proba.megnyit_es_betolt()?;
+        let vart = proba
+            .app
+            .get_mappakezelo_sorok()
+            .row_data(1)
+            .ok_or("a mappafa második sora hiányzik")?
+            .ut;
+        let position = LogicalPosition::new(
+            proba.app.get_mappakezelo_fa_x(),
+            proba.app.get_mappakezelo_fa_y() + 23.0,
+        );
+        let button = PointerEventButton::Left;
+        let ablak = proba.app.window();
+        ablak.dispatch_event(WindowEvent::PointerMoved { position });
+        ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+        // a ListView késleltetve adja tovább a lenyomást a sorának
+        thread::sleep(Duration::from_millis(150));
+        for _ in 0..3 {
+            proba.utem();
+        }
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+        let _ = proba.rajz();
+        kell(
+            proba.app.get_mappakezelo_kijelolt_utvonal() == vart,
+            "a lenyomás és a felengedés közti ütem elnyelte a kattintást",
+        )
+    })
+}
+
+#[test]
+fn a_sikertelen_mentes_hibaja_a_parbeszedben_latszik_es_ujraprobalhato() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        // írhatatlan cél: a scanlist helyén mappa áll, arra fájl rendszergazdaként sem nevezhető
+        let akadaly = proba.adatmappa.join("scanlist.txt");
+        fs::create_dir(&akadaly).map_err(|hiba| hiba.to_string())?;
+        proba.megnyit_es_betolt()?;
+        proba.valaszt(&proba.kizarando);
+        proba.kattint_allapot("none");
+        proba.ok_gombra();
+        proba.varj("a mentési hiba megjelenésére", |proba| {
+            !proba.app.get_mappakezelo_mentesi_hiba().is_empty()
+        })?;
+
+        let hiba = proba.app.get_mappakezelo_mentesi_hiba();
+        kell(
+            hiba.starts_with("A beállítást nem sikerült menteni.\n")
+                && hiba.contains("scanlist.txt"),
+            &format!("váratlan hibaszöveg: {hiba}"),
+        )?;
+        kell(
+            proba.app.get_mappakezelo_nyitva() && !proba.app.get_mappakezelo_betoltes(),
+            "hiba után a párbeszéd nem maradt nyitva, használható állapotban",
+        )?;
+        let pont = proba.pixel(
+            proba.app.get_mappakezelo_hiba_pont_x() as usize,
+            proba.app.get_mappakezelo_hiba_pont_y() as usize,
+        );
+        kell(
+            pont == Rgb8Pixel::new(0xc0, 0x39, 0x2b),
+            &format!("a hibasáv nem rajzolódott ki: {pont:?}"),
+        )?;
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == "none",
+            "hiba után elveszett a függő módosítás",
+        )?;
+
+        proba.kattint(
+            proba.app.get_mappakezelo_hiba_bezar_x(),
+            proba.app.get_mappakezelo_hiba_bezar_y(),
+        );
+        kell(
+            proba.app.get_mappakezelo_mentesi_hiba().is_empty(),
+            "a Bezárás nem tüntette el a hibasávot",
+        )?;
+
+        fs::remove_dir(&akadaly).map_err(|hiba| hiba.to_string())?;
+        proba.ok_es_bezarodik()?;
+        let mentett = fs::read(&akadaly).map_err(|hiba| hiba.to_string())?;
+        let mentett =
+            pr_scan::scanlist::read_scan_list(&mentett).map_err(|hiba| hiba.to_string())?;
+        kell(
+            mentett.excluded.contains(&szoveg(&proba.kizarando)),
+            "az újrapróbált mentés nem írta ki a kizárást",
+        )
+    })
+}
+
+#[test]
+fn az_eltunt_mappa_elutasitasa_a_kovetkezo_megnyitaskor_latszik() -> Result<(), String> {
+    for allapot in ["always", "once"] {
+        kulon_szalon(move |proba| {
+            proba.megnyit_es_betolt()?;
+            proba.valaszt(&proba.megse_mappa);
+            proba.kattint_allapot(allapot);
+            fs::remove_dir(&proba.megse_mappa).map_err(|hiba| hiba.to_string())?;
+            proba.ok_es_bezarodik()?;
+
+            let figyelt = fs::read(proba.adatmappa.join("watchedfolders.txt"))
+                .map_err(|hiba| hiba.to_string())?;
+            let figyelt = pr_scan::watched::read_watched_folders(&figyelt)
+                .map_err(|hiba| hiba.to_string())?;
+            kell(
+                figyelt == [szoveg(&proba.gyoker)],
+                &format!("az elutasított mappa bekerült a figyeltek közé: {figyelt:?}"),
+            )?;
+
+            proba.megnyit_es_betolt()?;
+            let vart = Elutasitas::uj(&szoveg(&proba.megse_mappa), ElutasitasOk::NemMappa)
+                .uzenet()
+                .magyar;
+            kell(
+                proba.app.get_mappakezelo_modal_tipus() == 2
+                    && proba.app.get_mappakezelo_modal_szoveg() == vart.as_str(),
+                &format!("nem jelent meg az elutasítás ({allapot})"),
+            )?;
+            proba.modal_gombra(0);
+            kell(
+                proba.app.get_mappakezelo_modal_tipus() == 0 && proba.app.get_mappakezelo_nyitva(),
+                "az értesítés OK gombja nem csak az értesítést zárta be",
+            )
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_harom_megerosito_kerdes_megjelenik_es_a_nemleges_valasz_nem_ment() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        fs::write(
+            proba.kizarando.join(".picasa.ini"),
+            "[pelda.jpg]\r\nfaces=rect64(3f845bcb59418507),8e2f1a3b4c5d6e7f\r\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        proba.megnyit_es_betolt()?;
+        let elotte = beallitasok(&proba.adatmappa)?;
+
+        proba.valaszt(&proba.gyoker);
+        proba.kattint_allapot("none");
+        proba.kerdes_latszik(KERDES_FIGYELT_ELTAVOLITAS.magyar, true)?;
+        proba.modal_gombra(0); // Mégse
+        kell(
+            proba.app.get_mappakezelo_modal_tipus() == 0
+                && proba.app.get_mappakezelo_kijelolt_allapot() == "always",
+            "a Mégse után a figyelt mappa állapota megváltozott",
+        )?;
+
+        proba.valaszt(Path::new("/"));
+        proba.kattint_allapot("always");
+        proba.kerdes_latszik(KERDES_TELJES_MEGHAJTO.magyar, false)?;
+        proba.modal_gombra(0); // Nem
+        kell(
+            proba.app.get_mappakezelo_modal_tipus() == 0
+                && proba.app.get_mappakezelo_kijelolt_allapot() == "none",
+            "a teljes meghajtó Nem válasza nem az eltávolítást állította be",
+        )?;
+
+        proba.valaszt(&proba.kizarando);
+        proba.kattint(
+            proba.app.get_mappakezelo_arc_x(),
+            proba.app.get_mappakezelo_arc_y(),
+        );
+        kell(
+            !proba.app.get_mappakezelo_arc_bekapcsolva(),
+            "az arcfelismerés kapcsolója nem váltott ki",
+        )?;
+        proba.ok_gombra();
+        proba.kerdes_latszik(KERDES_ARC_KIZARAS.magyar, false)?;
+        proba.modal_gombra(0); // Nem
+        kell(
+            proba.app.get_mappakezelo_modal_tipus() == 0 && proba.app.get_mappakezelo_nyitva(),
+            "a Nem után a párbeszéd nem maradt nyitva",
+        )?;
+        kell(
+            beallitasok(&proba.adatmappa)? == elotte,
+            "a kérdések nemleges válaszai után beállítás íródott",
+        )
+    })
+}
+
+/// Új vezérlő ugyanazzal az adatmappával: a valódi induló beolvasás utáni oldalsáv mappái.
+fn ujrainditott_oldalsav(gyoker: &Path, adatmappa: &Path) -> Result<Vec<String>, String> {
+    let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+    let (eredmeny_ki, eredmeny_be) = mpsc::channel();
+    let (arc_ki, _arc_be) = mpsc::channel();
+    let mut racs = crate::felulet::Kezelo::uj_kepernyokephez(
+        &app,
+        gyoker.to_path_buf(),
+        Arc::new(Sorban::<Munka>::uj()),
+        eredmeny_ki,
+        eredmeny_be,
+        arc_ki,
+        "none",
+    );
+    crate::munkasok::indit_indulo_beolvasas_nezetre(
+        gyoker.to_path_buf(),
+        adatmappa.to_path_buf(),
+        adatmappa.join("arcok.tsv"),
+        racs.eredmeny_kuldo().clone(),
+    );
+    racs.varj_indulora(&app, Duration::from_secs(20))?;
+    let mappak = app.get_mappak();
+    Ok((0..mappak.row_count())
+        .filter_map(|index| mappak.row_data(index))
+        .map(|sor| sor.ut.to_string())
+        .collect())
+}
+
+#[test]
+fn a_mentett_kizaras_ujrainditas_utan_is_ervenyes_az_oldalsavban() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        // a valódi beolvasás csak a képet tartalmazó mappákat listázza
+        for mappa in [&proba.kizarando, &proba.megse_mappa] {
+            fs::write(mappa.join("pelda.jpg"), []).map_err(|hiba| hiba.to_string())?;
+        }
+        proba.megnyit_es_betolt()?;
+        proba.valaszt(&proba.kizarando);
+        proba.kattint_allapot("none");
+        proba.ok_es_bezarodik()?;
+
+        let (gyoker, adatmappa) = (proba.gyoker.clone(), proba.adatmappa.clone());
+        let latszik = thread::spawn(move || ujrainditott_oldalsav(&gyoker, &adatmappa))
+            .join()
+            .map_err(|_| "az újraindított próbaszál pánikolt".to_owned())??;
+        kell(
+            latszik.contains(&szoveg(&proba.megse_mappa)),
+            &format!("a nem kizárt mappa hiányzik az oldalsávból: {latszik:?}"),
+        )?;
+        kell(
+            !latszik.contains(&szoveg(&proba.kizarando)),
+            "a kizárt mappa újraindítás után újra látszik az oldalsávban",
+        )
+    })
+}

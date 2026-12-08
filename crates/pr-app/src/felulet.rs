@@ -17,8 +17,7 @@ use crate::feladat::Sorban;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
-use crate::valtozas_alkalmaz;
-use crate::{kijeloles::Kijeloles, mappakezelo_felulet::Valtozas};
+use crate::{kijeloles::Kijeloles, valtozas_alkalmaz};
 use crate::{naplo, AppWindow, MappaElem};
 
 #[path = "racs_felulet.rs"]
@@ -394,17 +393,7 @@ impl Kezelo {
         }
     }
 
-    pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: Valtozas) {
-        let mappak = self
-            .oldalsav_kezelo
-            .borrow_mut()
-            .alkalmaz_mappakezelo_valtozas(app, valtozas);
-        if let Some(mappak) = mappak {
-            self.felvesz(mappak.into_iter().map(UtemezettMappa::uj).collect());
-        }
-    }
-
-    fn utem(&mut self, app: &AppWindow) {
+    pub(crate) fn utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
         self.feluleti_esemenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
@@ -703,30 +692,8 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
-<<<<<<< HEAD
-    let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(
-        &app,
-        beallitas.gyoker.clone(),
-        beallitas.gyorstar.clone(),
-        move |app, valtozasok| {
-            for valtozas in valtozasok {
-                kezelo.mappakezelo_valtozas(app, valtozas);
-            }
-            kezelo.utem(app);
-        },
-    );
-=======
-
     let kilepo_iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
-
-    let idozito = Timer::default();
-    let gyenge = app.as_weak();
-    idozito.start(TimerMode::Repeated, Duration::from_millis(15), move || {
-        if let Some(app) = gyenge.upgrade() {
-            kezelo.utem(&app);
-        }
-    });
->>>>>>> origin/main
+    let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     app.run()?;
     // a Kilépés menüpont bezárási esemény nélkül állítja le az eseményhurkot

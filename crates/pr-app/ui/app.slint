@@ -44,7 +44,8 @@ export component AppWindow inherits Window {
     in property <[MappakezeloSor]> mappakezelo-sorok;
     in property <[string]> mappakezelo-figyelt;
     in property <bool> mappakezelo-betoltes;
-    in property <string> mappakezelo-betoltes-hiba;
+    in property <string> mappakezelo-varakozas-szoveg;
+    in property <string> mappakezelo-mentesi-hiba;
     in property <string> mappakezelo-kijelolt-utvonal;
     in property <string> mappakezelo-kijelolt-allapot;
     in property <bool> mappakezelo-arc-bekapcsolva;
@@ -75,6 +76,12 @@ export component AppWindow inherits Window {
     out property <length> mappakezelo-ok-y: mappakezelo-ablak.ok-y;
     out property <length> mappakezelo-megse-x: mappakezelo-ablak.megse-x;
     out property <length> mappakezelo-megse-y: mappakezelo-ablak.megse-y;
+    out property <length> mappakezelo-arc-x: mappakezelo-ablak.arc-x;
+    out property <length> mappakezelo-arc-y: mappakezelo-ablak.arc-y;
+    out property <length> mappakezelo-hiba-pont-x: mappakezelo-ablak.hiba-pont-x;
+    out property <length> mappakezelo-hiba-pont-y: mappakezelo-ablak.hiba-pont-y;
+    out property <length> mappakezelo-hiba-bezar-x: mappakezelo-ablak.hiba-bezar-x;
+    out property <length> mappakezelo-hiba-bezar-y: mappakezelo-ablak.hiba-bezar-y;
     out property <length> mappakezelo-fa-x: mappakezelo-ablak.fa-sor-x;
     out property <length> mappakezelo-fa-y: mappakezelo-ablak.fa-sor-y;
     out property <length> mappakezelo-fa-szel: mappakezelo-ablak.fa-sor-szel;
@@ -99,6 +106,7 @@ export component AppWindow inherits Window {
     callback mappakezelo-modal-valasz(int, bool);
     callback mappakezelo-modal-jelolo-valasztva();
     callback mappakezelo-modal-bezar();
+    callback mappakezelo-hiba-bezar();
     // Ctrl+Home (hamis) és Ctrl+End (igaz): a rács a könyvtár elejére, illetve az utolsó mappához
     callback konyvtar-szele(bool);
 
@@ -332,7 +340,8 @@ export component AppWindow inherits Window {
         sorok: root.mappakezelo-sorok;
         figyelt: root.mappakezelo-figyelt;
         betoltes: root.mappakezelo-betoltes;
-        betoltes-hiba: root.mappakezelo-betoltes-hiba;
+        varakozas-szoveg: root.mappakezelo-varakozas-szoveg;
+        mentesi-hiba: root.mappakezelo-mentesi-hiba;
         kijelolt-utvonal: root.mappakezelo-kijelolt-utvonal;
         kijelolt-allapot: root.mappakezelo-kijelolt-allapot;
         arc-bekapcsolva: root.mappakezelo-arc-bekapcsolva;
@@ -355,5 +364,6 @@ export component AppWindow inherits Window {
         modal-valasz(valasz, nema) => { root.mappakezelo-modal-valasz(valasz, nema); }
         modal-jelolo-valasztva => { root.mappakezelo-modal-jelolo-valasztva(); }
         modal-bezar => { root.mappakezelo-modal-bezar(); }
+        hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
 }

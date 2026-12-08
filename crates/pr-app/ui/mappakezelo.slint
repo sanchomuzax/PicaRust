@@ -93,7 +93,8 @@ export component Mappakezelo inherits Rectangle {
     in property <[MappakezeloSor]> sorok;
     in property <[string]> figyelt;
     in property <bool> betoltes;
-    in property <string> betoltes-hiba;
+    in property <string> varakozas-szoveg;
+    in property <string> mentesi-hiba;
     in property <string> kijelolt-utvonal;
     in property <string> kijelolt-allapot: "once";
     in property <bool> arc-bekapcsolva: true;
@@ -117,6 +118,7 @@ export component Mappakezelo inherits Rectangle {
     callback modal-valasz(int, bool);
     callback modal-jelolo-valasztva();
     callback modal-bezar();
+    callback hiba-bezar();
 
     out property <length> egyszer-x: egyszer.katt-x;
     out property <length> egyszer-y: egyszer.katt-y;
@@ -128,6 +130,13 @@ export component Mappakezelo inherits Rectangle {
     out property <length> ok-y: ok-gomb.katt-y;
     out property <length> megse-x: megse-gomb.katt-x;
     out property <length> megse-y: megse-gomb.katt-y;
+    out property <length> arc-x: arc-sor.absolute-position.x + arc-sor.width / 2;
+    out property <length> arc-y: arc-sor.absolute-position.y + arc-sor.height / 2;
+    // a hibasáv bal széle (ott nincs felirat) és a bezáró gombja
+    out property <length> hiba-pont-x: hiba-sav.absolute-position.x + 3px;
+    out property <length> hiba-pont-y: hiba-sav.absolute-position.y + hiba-sav.height / 2;
+    out property <length> hiba-bezar-x: hiba-bezaras.katt-x;
+    out property <length> hiba-bezar-y: hiba-bezaras.katt-y;
     out property <length> fa-sor-x: fa-lista.absolute-position.x + fa-lista.width / 2;
     out property <length> fa-sor-y: fa-lista.absolute-position.y + 12.5px;
     out property <length> fa-sor-szel: fa-lista.width;
@@ -292,9 +301,9 @@ export component Mappakezelo inherits Rectangle {
                             height: 1px;
                             background: #d3d3d3;
                         }
-                        Rectangle {
+                        arc-sor := Rectangle {
                             height: 30px;
-                        background: arc-ta.has-hover ? #e5eef5 : transparent;
+                            background: arc-ta.has-hover ? #e5eef5 : transparent;
                             Rectangle {
                                 x: 8px;
                                 y: 7px;
@@ -377,7 +386,7 @@ export component Mappakezelo inherits Rectangle {
                 height: parent.height - 16px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
-                text: root.betoltes-hiba == "" ? "A mappafa betöltése" : root.betoltes-hiba;
+                text: root.varakozas-szoveg == "" ? "A mappafa betöltése" : root.varakozas-szoveg;
                 color: #555555;
             }
         }
@@ -400,6 +409,34 @@ export component Mappakezelo inherits Rectangle {
             MappakezeloGomb {
                 felirat: "Súgó";
                 kattintas => { root.sugo(); }
+            }
+        }
+
+        // A sikertelen mentés a párbeszédben látszik, mint a PicasaPy piros hibasávja.
+        hiba-sav := Rectangle {
+            visible: root.mentesi-hiba != "";
+            x: 8px;
+            y: parent.height - 108px;
+            width: parent.width - 16px;
+            height: 60px;
+            border-radius: 4px;
+            background: #c0392b;
+            Text {
+                x: 10px;
+                y: 4px;
+                width: parent.width - 108px;
+                height: parent.height - 8px;
+                vertical-alignment: center;
+                text: root.mentesi-hiba;
+                wrap: word-wrap;
+                overflow: elide;
+                color: #ffffff;
+            }
+            hiba-bezaras := MappakezeloGomb {
+                x: parent.width - self.width - 8px;
+                y: (parent.height - self.height) / 2;
+                felirat: "Bezárás";
+                kattintas => { root.hiba-bezar(); }
             }
         }
 

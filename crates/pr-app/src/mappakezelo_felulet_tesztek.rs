@@ -18,6 +18,9 @@ use crate::mappakezelo_felulet::{Kezelo as MappakezeloKezelo, Valtozas};
 use crate::munkasok::{Foto, Mappa, Munka};
 use crate::{AppWindow, MappaElem, MenuAllapot};
 
+#[path = "mappakezelo_viselkedes_tesztek.rs"]
+mod viselkedes;
+
 const SZELESSEG: usize = 1000;
 const VARAKOZAS: Duration = Duration::from_secs(3);
 
