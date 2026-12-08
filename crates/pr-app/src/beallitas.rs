@@ -272,16 +272,13 @@ mod tesztek {
             "Keszen all",
             "--nezo",
             "2",
-<<<<<<< HEAD
             "--mappakezelo",
-=======
             "--kijelolt",
             "4",
             "--cella-meret",
             "256",
             "--felirat-mod",
             "filename",
->>>>>>> origin/main
         ]))?;
         assert!(b.kepernyokep_mappakezelo);
         assert_eq!(b.gyoker, PathBuf::from("keptar"));

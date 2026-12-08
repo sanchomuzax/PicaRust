@@ -5,23 +5,7 @@ import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.sli
 import { MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 
-<<<<<<< HEAD
-export { MenuAllapot, MenuTetel, MenuPanel, MenuCim, MappaElem, NezetMenuAllapot, MappakezeloSor }
-
-export struct Cella {
-    kep: image,
-    van: bool,
-    id: int,
-}
-
-export struct Sor {
-    fejlec: bool,
-    cim: string,
-    cellak: [Cella],
-}
-=======
-export { MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot }
->>>>>>> origin/main
+export { MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, MappakezeloSor }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -54,7 +38,6 @@ export component AppWindow inherits Window {
     in-out property <bool> nezet-menu-nyitva: false;
     in-out property <bool> mappanezet-almenu-nyitva: false;
     in-out property <bool> gyorsbillentyu-almenu-nyitva: false;
-<<<<<<< HEAD
     in-out property <bool> mappakezelo-nyitva: false;
     in property <[MappakezeloSor]> mappakezelo-sorok;
     in property <[string]> mappakezelo-figyelt;
@@ -72,11 +55,11 @@ export component AppWindow inherits Window {
     in property <bool> mappakezelo-modal-jelolo-lathato;
     in property <bool> mappakezelo-modal-jelolo;
     in property <string> mappakezelo-sugo-szoveg;
-    in-out property <length> gorgetes <=> racs.viewport-y;
+    in-out property <length> gorgetes <=> racs.gorgetes;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
-    out property <length> racs-szelesseg: racs.visible-width;
-    out property <length> racs-magassag: racs.visible-height;
+    out property <length> racs-szelesseg: racs.racs-szelesseg;
+    out property <length> racs-magassag: racs.racs-magassag;
     out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
     out property <length> mappakezelo-egyszer-y: mappakezelo-ablak.egyszer-y;
     out property <length> mappakezelo-kizar-x: mappakezelo-ablak.kizar-x;
@@ -87,13 +70,6 @@ export component AppWindow inherits Window {
     out property <length> mappakezelo-ok-y: mappakezelo-ablak.ok-y;
     out property <length> mappakezelo-megse-x: mappakezelo-ablak.megse-x;
     out property <length> mappakezelo-megse-y: mappakezelo-ablak.megse-y;
-=======
-    in-out property <length> gorgetes <=> racs.gorgetes;
-    in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
-    out property <length> oldalsav-magassag: oldalsav.lista-magassag;
-    out property <length> racs-szelesseg: racs.racs-szelesseg;
-    out property <length> racs-magassag: racs.racs-magassag;
->>>>>>> origin/main
 
     callback mappa-valasztva(int);
     callback fa-ag-kapcsol(int);
