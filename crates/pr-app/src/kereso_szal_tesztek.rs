@@ -217,7 +217,7 @@ fn az_allapotsor_adatait_a_friss_indexbol_adja() -> Result<(), String> {
         return Err("nem az állapotsor adatai érkeztek".to_string());
     };
     assert_eq!(adatok.len(), 5);
-    let uj = adatok.get(p.keptar.join("c/uj.mp4").as_os_str());
+    let uj = adatok.get(p.keptar.join("c").join("uj.mp4").as_os_str());
     assert_eq!(uj.map(|adat| adat.meret), Some(14));
     Ok(())
 }
