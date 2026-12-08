@@ -6,6 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.14.0] - 2026-12-08
+
+- A Nézet menü bélyegfelirat-pontjai (nincs, fájlnév, felirat, felbontás, címkék) átállítják a képrács feliratát; a kiválasztott pont pipát kap, és a beállítás újraindítás után is megmarad.
+- Üres mappában az Összes kijelölése szürke.
+- Shift-kijelölésnél a horgonymappa marad aktív, az explicit képernyőkép-feliratmód felülírja a tárolt beállítást, és a Nézet menü pipája a választott módot jelzi (#359).
+- A teljes mappafában a rendszermappák már nem szerepelnek kétszer a meghajtó fáján belül (#368).
+- Album-nézetben a kép jobb gombos helyi menüje a PicasaPy szerinti album-nézetbeli tételeket mutatja (megjelenik az Eltávolítás az albumból és a Keresés a PicaRustban, a Mappa felosztása itt... és a Törlés a lemezről elmarad) (#371).
+- A csillagos képek rácsbeli bélyegképein megjelenik a PicasaPy méretű jelvény. (#376).
+
 ## [0.13.0] - 2026-12-08
 
 - Működik az Időrend nézet: a Nézet menü Időrend pontjáról vagy a Ctrl+5 billentyűvel nyílik teljes képernyőn, a mappák dátum szerinti kártyakötegekben látszanak. Lapozni a nyílbillentyűkkel, a görgővel, a lapozógombokkal, a dátumsávon vagy egy kártyára kattintva lehet; Esc vagy a kilépés gomb a kiválasztott mappánál tér vissza a könyvtárba. A diavetítés indítása még nem érhető el. (#375)
