@@ -420,10 +420,13 @@ pub fn indit_mappafigyelo(
 ) -> Arc<OlvasasJelzo> {
     indit_figyeloszalat(move || {
         let valtozott = mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki)?;
-        let lista = albumok
-            .as_mut()
-            .and_then(|forras| forras.frissites(&elozo, valtozott));
-        if let Some(lista) = lista {
+        let frissites = albumok.as_mut().and_then(|forras| {
+            forras
+                .frissites(&elozo, valtozott)
+                .map(|lista| (lista, forras.csillagos_kepek()))
+        });
+        if let Some((lista, csillagos)) = frissites {
+            ki.send(Eredmeny::Csillagok { kepek: csillagos }).ok()?;
             ki.send(Eredmeny::AlbumAdat(lista, None)).ok()?;
         }
         Some(valtozott)
@@ -445,6 +448,7 @@ pub fn indit_figyeloszalat(
                 lepes()
             },
         );
+        sajat.figyelo_leallit();
     });
     jelzo
 }
