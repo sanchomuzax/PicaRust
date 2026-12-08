@@ -295,6 +295,9 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
         mukodok,
         [
             "contextMenuOpen",
+            "contextMenuOpenWithApp",
+            "contextMenuOpenWithChoose",
+            "contextMenuOpenWithNative",
             "folderMenuSelectAll",
             "folderMenuClearSelection",
             "folderMenuInvertSelection",
@@ -305,6 +308,9 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
         MUKODO_TETELEK,
         [
             "contextMenuOpen",
+            "contextMenuOpenWithApp",
+            "contextMenuOpenWithChoose",
+            "contextMenuOpenWithNative",
             "folderMenuSelectAll",
             "folderMenuClearSelection",
             "folderMenuInvertSelection",

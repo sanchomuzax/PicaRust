@@ -5,11 +5,12 @@
 //!
 //! Ami mögött ma nincs funkció, az szürke; a képtárba író tételek mind ilyenek.
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::helyimenu::{self, Fajta, Tetel};
+use crate::megnyitas_ezzel::Program;
 use crate::menusor_felulet::{elerheto, mnemonik_nelkul};
-use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel};
+use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, TarsitasAllapot};
 
 const KEP_MENU: &str = "photoContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
@@ -24,9 +25,42 @@ const MAPPA_MINTAHELY: (f32, f32) = (60.0, 55.0);
 const EGY_KEP: &str = "menu.kijeloltKepekSzama === 1";
 
 /// A modell feltételei (QML-kifejezések) közül azok, amelyek a PicaRust mai állapotában
-/// nézettől függetlenül igazak: Linux-szerű Társítás almenüvel, keresés-almenü nélkül (a
-/// megőrzött eredetit nem keressük, mert az lemezművelet lenne a felület szálán).
-pub(crate) const IGAZ_FELTETELEK: &[&str] = &["!menu.nativeOpenWith", "!menu._keresesAlmenu"];
+/// nézettől függetlenül igazak: keresés-almenü nélkül (a megőrzött eredetit nem keressük, mert
+/// az lemezművelet lenne a felület szálán).
+pub(crate) const IGAZ_FELTETELEK: &[&str] = &["!menu._keresesAlmenu"];
+
+/// A Társítás feltételei: a rendszer saját párbeszéde és a képhez társított programok.
+const NEM_NATIV: &str = "!menu.nativeOpenWith";
+const NATIV: &str = "menu.nativeOpenWith";
+const VAN_PROGRAM: &str = "menu.openWithApps.length > 0";
+#[cfg(test)]
+pub(crate) const TARSITAS_FELTETELEK: &[&str] = &[NEM_NATIV, NATIV, VAN_PROGRAM];
+
+/// A Társítás almenü, benne a programok helyét jelölő tétel, és a programtételek azonosítója.
+const TARSITAS_ALMENU: &str = "contextMenuOpenWithMenu";
+const PROGRAMOK_HELYE: &str = "contextMenuOpenWithInstantiator";
+const PROGRAM_TETEL: &str = "contextMenuOpenWithApp";
+
+/// A programtétel azonosítójában a program; a tétel mintájánál (`contextMenuOpenWithApp`) üres.
+pub fn program_azonosito(tetel: &str) -> Option<&str> {
+    let maradek = tetel.strip_prefix(PROGRAM_TETEL)?;
+    if maradek.is_empty() {
+        Some(maradek)
+    } else {
+        maradek.strip_prefix('_')
+    }
+}
+
+/// Amitől a helyi menü tételei függenek.
+#[derive(Clone, Copy)]
+struct Korulmeny<'a> {
+    kijelolt_db: i32,
+    album_nezet: bool,
+    /// Windowson a héj párbeszéde nyílik: almenü helyett egy tétel áll.
+    nativ: bool,
+    /// A jobb kattintott képhez társított programok.
+    programok: &'a [Program],
+}
 
 /// Csak mappanézetben (`aktiv_album` üres, van mappa, nincs Emberek-nézet) igaz feltételek.
 pub(crate) const MAPPA_FELTETELEK: &[&str] = &[
@@ -44,17 +78,24 @@ fn felirat(tetel: &Tetel) -> String {
     mnemonik_nelkul(&crate::programnev::felirat(tetel.magyar))
 }
 
-/// A futásidőben épülő csoportoknak (albumok, társított programok) ma nincs forrásuk.
-fn lathato(tetel: &Tetel, kijelolt_db: i32, album_nezet: bool) -> bool {
+/// A futásidőben épülő csoportok közül az albumoknak ma nincs forrásuk; a társított programokat
+/// a `panelt_epit` rakja a helyükre.
+fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
     if tetel.fajta == Fajta::Dinamikus {
         return false;
     }
-    let feltetel = tetel.feltetel;
-    feltetel.is_empty()
-        || IGAZ_FELTETELEK.contains(&feltetel)
-        || (feltetel == EGY_KEP && kijelolt_db == 1)
-        || (!album_nezet && MAPPA_FELTETELEK.contains(&feltetel))
-        || (album_nezet && ALBUM_FELTETELEK.contains(&feltetel))
+    match tetel.feltetel {
+        "" => true,
+        EGY_KEP => k.kijelolt_db == 1,
+        NEM_NATIV => !k.nativ,
+        NATIV => k.nativ,
+        VAN_PROGRAM => !k.programok.is_empty(),
+        feltetel => {
+            IGAZ_FELTETELEK.contains(&feltetel)
+                || (!k.album_nezet && MAPPA_FELTETELEK.contains(&feltetel))
+                || (k.album_nezet && ALBUM_FELTETELEK.contains(&feltetel))
+        }
+    }
 }
 
 /// Minden mappa a Mappák gyűjteményben van, mert más gyűjtemény még nincs.
@@ -62,19 +103,36 @@ fn pipalt(azonosito: &str) -> bool {
     azonosito == "folderContextMenuMoveToCollectionBuiltin_Folders"
 }
 
+/// A panel sorai; az almenük panelje közben a `panelek` végére kerül.
+fn sorok(
+    app: &AppWindow,
+    tetelek: &[Tetel],
+    k: Korulmeny<'_>,
+    panelek: &mut Vec<MenuPanel>,
+) -> Vec<MenuTetel> {
+    let mut sorok = Vec::new();
+    for tetel in tetelek {
+        if tetel.azonosito == PROGRAMOK_HELYE {
+            sorok.extend(
+                k.programok
+                    .iter()
+                    .map(|program| program_eleme(app, program)),
+            );
+        } else if lathato(tetel, k) {
+            sorok.push(menu_eleme(app, tetel, k, panelek));
+        }
+    }
+    sorok
+}
+
 /// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
 fn panelt_epit(
     app: &AppWindow,
     tetelek: &[Tetel],
-    kijelolt_db: i32,
-    album_nezet: bool,
+    k: Korulmeny<'_>,
     panelek: &mut Vec<MenuPanel>,
 ) -> i32 {
-    let sorok: Vec<MenuTetel> = tetelek
-        .iter()
-        .filter(|tetel| lathato(tetel, kijelolt_db, album_nezet))
-        .map(|tetel| menu_eleme(app, tetel, kijelolt_db, album_nezet, panelek))
-        .collect();
+    let sorok = sorok(app, tetelek, k, panelek);
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
     });
@@ -85,14 +143,16 @@ fn panelt_epit(
 fn menu_eleme(
     app: &AppWindow,
     tetel: &Tetel,
-    kijelolt_db: i32,
-    album_nezet: bool,
+    k: Korulmeny<'_>,
     panelek: &mut Vec<MenuPanel>,
 ) -> MenuTetel {
     let almenu = match tetel.fajta {
-        Fajta::Almenu => panelt_epit(app, tetel.gyerekek, kijelolt_db, album_nezet, panelek),
+        Fajta::Almenu => panelt_epit(app, tetel.gyerekek, k, panelek),
         _ => -1,
     };
+    if tetel.azonosito == TARSITAS_ALMENU {
+        app.global::<HelyiMenuAllapot>().set_tarsitas_panel(almenu);
+    }
     let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
     let billentyu = match tetel.magyar_gyorsbillentyu {
         "" => tetel.gyorsbillentyu,
@@ -111,22 +171,77 @@ fn menu_eleme(
     }
 }
 
+/// Egy társított program tétele; a neve adat, ezért változatlanul jelenik meg.
+fn program_eleme(app: &AppWindow, program: &Program) -> MenuTetel {
+    let azonosito = format!("{PROGRAM_TETEL}_{}", program.azonosito);
+    MenuTetel {
+        tiltott: !elerheto(app, &azonosito),
+        azonosito: azonosito.into(),
+        felirat: program.nev.as_str().into(),
+        almenu: -1,
+        ..MenuTetel::default()
+    }
+}
+
+fn korulmeny<'a>(app: &AppWindow, kijelolt_db: i32, programok: &'a [Program]) -> Korulmeny<'a> {
+    Korulmeny {
+        kijelolt_db,
+        album_nezet: !app.get_aktiv_album().is_empty(),
+        nativ: app.global::<TarsitasAllapot>().get_nativ(),
+        programok,
+    }
+}
+
+/// A nyitott kép-menü Társítás almenüjébe teszi a háttérből megérkezett programokat. Ha a menü
+/// közben bezárult, vagy másik menü nyílt meg, nem tesz semmit.
+pub fn tarsitas_programok(app: &AppWindow, programok: &[Program]) {
+    let helyi = app.global::<HelyiMenuAllapot>();
+    let allapot = app.global::<MenuAllapot>();
+    if allapot.get_nyitott() != helyi.get_jel() {
+        return;
+    }
+    let Ok(panel) = usize::try_from(helyi.get_tarsitas_panel()) else {
+        return;
+    };
+    let almenu = helyimenu::menuk()
+        .iter()
+        .filter(|menu| menu.azonosito == KEP_MENU)
+        .flat_map(|menu| menu.tetelek)
+        .find(|tetel| tetel.azonosito == TARSITAS_ALMENU);
+    let mut panelek: Vec<MenuPanel> = allapot.get_panelek().iter().collect();
+    let (Some(almenu), true) = (almenu, panel < panelek.len()) else {
+        return;
+    };
+    let k = korulmeny(app, helyi.get_kijelolt_db(), programok);
+    let uj = sorok(app, almenu.gyerekek, k, &mut Vec::new());
+    panelek[panel] = MenuPanel {
+        tetelek: ModelRc::new(VecModel::from(uj)),
+    };
+    allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
+}
+
 /// A megnevezett helyi menü megnyitása az ablak adott pontján, ennyi kijelölt képre.
 fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32)) {
     let Some(menu) = helyimenu::menuk().iter().find(|m| m.azonosito == menu) else {
         return;
     };
-    let album_nezet = !app.get_aktiv_album().is_empty();
     let allapot = app.global::<MenuAllapot>();
     allapot.invoke_zarj();
-    let mut panelek = Vec::new();
-    let gyoker = panelt_epit(app, menu.tetelek, kijelolt_db, album_nezet, &mut panelek);
-    allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
     let helyi = app.global::<HelyiMenuAllapot>();
+    helyi.set_tarsitas_panel(-1);
+    let mut panelek = Vec::new();
+    // a társított programok a háttérből, a megnyitás után érkeznek
+    let k = korulmeny(app, kijelolt_db, &[]);
+    let gyoker = panelt_epit(app, menu.tetelek, k, &mut panelek);
+    allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
     helyi.set_panel(gyoker);
     helyi.set_x(x);
     helyi.set_y(y);
     allapot.set_nyitott(helyi.get_jel());
+    if menu.azonosito == KEP_MENU {
+        app.global::<TarsitasAllapot>()
+            .invoke_menu_nyilt(helyi.get_kattintott());
+    }
 }
 
 /// Bezárja a helyi menüt, ha nyitva van; a menüsor menüjéhez nem nyúl.
@@ -142,7 +257,9 @@ pub fn zarj(app: &AppWindow) {
 pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
     match nev {
         KEP_MENU => {
-            app.global::<HelyiMenuAllapot>().set_kep(0);
+            let helyi = app.global::<HelyiMenuAllapot>();
+            helyi.set_kep(0);
+            helyi.set_kattintott(0);
             nyisd(app, KEP_MENU, 1, KEP_MINTAHELY);
         }
         MAPPA_MENU => {
@@ -185,5 +302,7 @@ fn kep_jobb_kattintas(app: &AppWindow, id: i32, kijelolt: bool) -> i32 {
         (1, id)
     };
     helyi.set_kep(if elso < 0 { id } else { elso });
+    // a Társítás a kattintott képre vonatkozik (a PicasaPy `fileOpTargetRow` sora)
+    helyi.set_kattintott(id);
     db.max(1)
 }

@@ -145,6 +145,8 @@ fn keszit_menuvel_belso(
     if felirat_mod_kapcsolo {
         kezelo.felirat_mod_kapcsolo_megadva();
     }
+    let tarsitas =
+        crate::megnyitas_ezzel_felulet::bekot_kepernyokephez(&app, &kezelo.allapot, &cel.gyorstar);
     kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
     kezelo.frissit_allapotsort(&app);
     // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
@@ -239,7 +241,12 @@ fn keszit_menuvel_belso(
         );
         app.global::<IdorendAllapot>().invoke_frissites();
     } else if let Some(menu) = menu {
-        if !crate::helyimenu_felulet::mintanyitas(&app, menu) {
+        let rajzol = || {
+            let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+        };
+        if !crate::megnyitas_ezzel_felulet::mintanyitas(&app, &tarsitas, menu, rajzol)?
+            && !crate::helyimenu_felulet::mintanyitas(&app, menu)
+        {
             crate::menusor_felulet::nyisd(&app, menu)?;
         }
     }
