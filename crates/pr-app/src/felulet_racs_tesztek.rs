@@ -12,18 +12,26 @@ use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, SharedString}
 use std::cell::Cell;
 
 type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
+const RACS_TETEJE: f32 = 51.0;
 
-struct Proba {
-    ablak: Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
-    app: AppWindow,
-    kezelo: Kezelo,
+pub(super) struct Proba {
+    pub(super) ablak: Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
+    pub(super) app: AppWindow,
+    pub(super) kezelo: Kezelo,
     felulet_ki: Sender<FeluletiEsemeny>,
     menupontok: Rc<RefCell<Vec<RajzoltMenupont>>>,
     _arc_be: Receiver<Foto>,
 }
 
 impl Proba {
-    fn uj(magassag: u32) -> Result<Self, String> {
+    pub(super) fn uj(magassag: u32) -> Result<Self, String> {
+        Self::uj_beallitassal(magassag, None)
+    }
+
+    pub(super) fn uj_beallitassal(
+        magassag: u32,
+        iro: Option<crate::beallitas_tar::BeallitasIro>,
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         ablak.set_size(PhysicalSize::new(1000, magassag));
 
@@ -55,7 +63,7 @@ impl Proba {
             mappalista,
             RendszerMappak::default(),
             Vec::new(),
-            None,
+            iro,
         );
         oldalsav_kezelo.alkalmaz_mappak(
             &app,
@@ -253,7 +261,7 @@ impl Proba {
         });
         let meret = self.app.get_cella_meret();
         let x = 230.0 + 8.0 + oszlop as f32 * (meret + 18.0) + meret / 2.0;
-        let y = 40.0 + sor as f32 * sor_magassag + 9.0 + meret / 2.0 + gorgetes;
+        let y = RACS_TETEJE + sor as f32 * sor_magassag + 9.0 + meret / 2.0 + gorgetes;
         self.kattint(x, y, modositok);
         Ok(())
     }
@@ -376,7 +384,11 @@ impl Proba {
         slint::platform::update_timers_and_animations();
     }
 
-    fn menupont_kattintas(&mut self, fomenu: &str, azonosito: &str) -> Result<(), String> {
+    pub(super) fn menupont_kattintas(
+        &mut self,
+        fomenu: &str,
+        azonosito: &str,
+    ) -> Result<(), String> {
         self.menupontok.borrow_mut().clear();
         self.menut_rajzol();
         let cim_sor = {
@@ -401,10 +413,15 @@ impl Proba {
 
         self.menupontok.borrow_mut().clear();
         self.menut_rajzol();
-        let (panel_sor, item_sor) = {
+        let (gyoker_panel, panel_sor, item_sor, nyitando) = {
             let menu = self.app.global::<MenuAllapot>();
             let panelek = menu.get_panelek();
-            panelek
+            let gyoker_panel = menu
+                .get_cimek()
+                .row_data(cim_sor)
+                .ok_or_else(|| format!("nincs {fomenu} főmenüpanel"))?
+                .panel;
+            let (panel_sor, item_sor) = panelek
                 .iter()
                 .enumerate()
                 .find_map(|(panel, adatok)| {
@@ -414,8 +431,32 @@ impl Proba {
                         .position(|tetel| tetel.azonosito == azonosito)
                         .map(|sor| (panel, sor))
                 })
-                .ok_or_else(|| format!("nincs ilyen menütétel: {azonosito}"))?
+                .ok_or_else(|| format!("nincs ilyen menütétel: {azonosito}"))?;
+            let nyitando = if panel_sor as i32 == gyoker_panel {
+                None
+            } else {
+                panelek.row_data(gyoker_panel as usize).and_then(|panel| {
+                    panel
+                        .tetelek
+                        .iter()
+                        .position(|tetel| tetel.almenu == panel_sor as i32)
+                })
+            };
+            (gyoker_panel, panel_sor, item_sor, nyitando)
         };
+        if panel_sor as i32 != gyoker_panel {
+            let nyitando = nyitando.ok_or_else(|| format!("nincs almenüútvonal: {azonosito}"))?;
+            let parent = self
+                .menupontok
+                .borrow()
+                .iter()
+                .find(|(panel, sor, ..)| *panel == gyoker_panel && *sor == nyitando as i32)
+                .copied()
+                .ok_or_else(|| format!("nem rajzolódott ki az almenü: {azonosito}"))?;
+            self.kattint(parent.2 + parent.4 / 2.0, parent.3 + parent.5 / 2.0, &[]);
+            self.menupontok.borrow_mut().clear();
+            self.menut_rajzol();
+        }
         let item_pont = self
             .menupontok
             .borrow()
@@ -481,7 +522,7 @@ fn hosszu_mappaban_kepre_kattintas_nem_gorget_es_dupla_kattintas_megnyitja() -> 
         let gorgetes_kattintas_elott = proba.app.get_gorgetes();
         let meret = proba.app.get_cella_meret();
         let x = 230.0 + 8.0 + oszlop as f32 * (meret + 18.0) + meret / 2.0;
-        let y = 40.0 + sor as f32 * sor_magassag + 9.0 + meret / 2.0 + gorgetes;
+        let y = RACS_TETEJE + sor as f32 * sor_magassag + 9.0 + meret / 2.0 + gorgetes;
         utolso_hely = (x, y);
 
         proba.kattint(x, y, &[]);
@@ -676,37 +717,7 @@ fn shift_kattintas_mappahataron_a_modell_horgonycsoportjat_hasznalja() -> Result
         proba.kep_kattintas(6, &[Key::Shift])?;
 
         assert_eq!(proba.kijelolt(), [4, 5]);
-        assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("masodik"));
-    }
-    Ok(())
-}
-
-#[test]
-fn bekotott_belyegfelirat_savja_nem_log_a_kovetkezo_sorba() -> Result<(), String> {
-    let mut proba = Proba::uj(680)?;
-    assert!(proba
-        .kezelo
-        .allapot
-        .borrow_mut()
-        .felirat_mod_beallit("filename"));
-    for magassag in [675, 680, 685] {
-        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
-        proba.kezelo.atmeretezes(&proba.app);
-
-        let sor_magassag = proba.app.get_racs_sor_magassag();
-        assert_eq!(sor_magassag, 178.0);
-        let Some(cella) = proba
-            .kezelo
-            .modell
-            .row_data(1)
-            .and_then(|sor| sor.cellak.row_data(0))
-        else {
-            return Err("a bélyegfeliratos cellának léteznie kell".to_string());
-        };
-        let felirat_alja = 9.0 + proba.app.get_cella_meret() + cella.felirat_sav as f32;
-        assert_eq!(cella.felirat.as_str(), "0.jpg");
-        assert_eq!(cella.felirat_sav, 16);
-        assert!(felirat_alja <= sor_magassag);
+        assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("album"));
     }
     Ok(())
 }

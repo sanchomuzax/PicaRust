@@ -115,3 +115,18 @@ fn hibas_tarolt_modnal_nincs_menu_pipa() {
         assert!(!allapot.menu_pipa(mod_ertek), "{mod_ertek}");
     }
 }
+
+#[test]
+fn a_menu_azonositok_a_picasapy_feliratmodjaira_kepezodnek_le() {
+    let esetek = [
+        ("menuViewThumbCaptionNone", "none"),
+        ("menuViewThumbCaptionFilename", "filename"),
+        ("menuViewThumbCaptionCaption", "caption"),
+        ("menuViewThumbCaptionTags", "tags"),
+        ("menuViewThumbCaptionResolution", "resolution"),
+    ];
+    for (azonosito, vart_mod) in esetek {
+        assert_eq!(super::menu_mod(azonosito), Some(vart_mod), "{azonosito}");
+    }
+    assert_eq!(super::menu_mod("nem-felirat-menu"), None);
+}
