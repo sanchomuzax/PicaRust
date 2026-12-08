@@ -16,6 +16,7 @@ use pr_scan::Mappa;
 use rusqlite::{params, Connection, TransactionBehavior};
 
 pub mod albumok;
+mod allapot_adat;
 mod casefold;
 mod felretetes;
 mod kepek;
@@ -31,6 +32,8 @@ pub use albumok::{
 };
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
 use schema::{schema_allapot, schema_letrehoz, sqlite_szerint_serult, SchemaAllapot, SHEMA_VERZIO};
+
+pub use allapot_adat::AllapotAdat;
 
 /// Egy indexelt mappa összefoglaló sora.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,0 +1,412 @@
+//! Az alsó állapotsor (#377), a PicasaPy `app/qml/PicasaPy/TrayInfoBar.qml` szerint: fut valami
+//! a háttérben, akkor annak a neve; egy kijelölt képnél a kép adatai; különben a kijelölt, illetve
+//! a látszó képek darabszáma, dátuma, lemezmérete és címkéi (`app/formatting_status.py`). A
+//! képadatokat a háttérszálak küldik az indexből (`Eredmeny::AllapotAdatok`), a sáv csak a
+//! memóriából számol.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use pr_index::AllapotAdat;
+use slint::{ComponentHandle, SharedString};
+
+use self::hattermunka::{Hatterjelzo, MunkaHelyzet};
+use super::Kezelo;
+use crate::felulet_generalt::KeresoAllapot;
+use crate::idobelyeg::NaptariNap;
+use crate::munkasok::{AllapotAdatok, Foto};
+use crate::racsmodell::Allapot;
+use crate::AppWindow;
+
+const HONAPOK: [&str; 12] = [
+    "január",
+    "február",
+    "március",
+    "április",
+    "május",
+    "június",
+    "július",
+    "augusztus",
+    "szeptember",
+    "október",
+    "november",
+    "december",
+];
+
+/// A hét napjai hétfőtől.
+const NAPNEVEK: [&str; 7] = [
+    "hétfő",
+    "kedd",
+    "szerda",
+    "csütörtök",
+    "péntek",
+    "szombat",
+    "vasárnap",
+];
+
+/// Egy kép, ahogy az összesítő látja. A dátumok `ÉÉÉÉ-HH-NN` kezdetűek.
+#[derive(Clone, Copy)]
+struct Tetel<'a> {
+    meret: u64,
+    felvetel: Option<&'a str>,
+    fajlnap: Option<&'a str>,
+    kulcsszavak: Option<&'a str>,
+}
+
+/// Egy képhalmaz legkorábbi és legkésőbbi napja.
+#[derive(Clone, Copy, Default)]
+struct Szelsok<'a>(Option<(&'a str, &'a str)>);
+
+impl<'a> Szelsok<'a> {
+    fn bovitve(self, datum: Option<&'a str>) -> Self {
+        let Some(datum) = datum.filter(|datum| !datum.is_empty()) else {
+            return self;
+        };
+        let vege = datum.char_indices().nth(10).map_or(datum.len(), |(i, _)| i);
+        let nap = datum.get(..vege).unwrap_or(datum);
+        Self(Some(self.0.map_or((nap, nap), |(elso, utolso)| {
+            (elso.min(nap), utolso.max(nap))
+        })))
+    }
+}
+
+/// A PicasaPy `status_text` szövege. A felvételi dátumok mindent vagy semmit alapon számítanak:
+/// a fájlidő csak akkor, ha a halmazban egyetlen képnek sincs felvételi ideje.
+fn szoveg<'a>(tetelek: impl Iterator<Item = Tetel<'a>>) -> String {
+    let mut db = 0_usize;
+    let mut bajt = 0_u64;
+    let mut felvetel = Szelsok::default();
+    let mut fajl = Szelsok::default();
+    let mut cimkek = BTreeMap::<&str, usize>::new();
+    for tetel in tetelek {
+        db += 1;
+        bajt = bajt.saturating_add(tetel.meret);
+        felvetel = felvetel.bovitve(tetel.felvetel);
+        fajl = fajl.bovitve(tetel.fajlnap);
+        for cimke in cimke_nevek(tetel.kulcsszavak.unwrap_or_default()) {
+            *cimkek.entry(cimke).or_default() += 1;
+        }
+    }
+    if db == 0 {
+        return "0 kép".to_string();
+    }
+    let meret = meretszoveg(bajt);
+    let farok = match felvetel.0.or(fajl.0) {
+        None => format!("   {meret} a lemezen"),
+        Some((elso, utolso)) => {
+            // a két alak között a kiírt dátumok egyezése dönt, mint az eredetiben
+            let (elso, utolso) = (hosszu_datum(elso), hosszu_datum(utolso));
+            if elso == utolso {
+                format!("     {elso}      {meret}/lemez")
+            } else {
+                format!("     {elso}-{utolso}     {meret} a lemezen")
+            }
+        }
+    };
+    format!("{db} kép{farok}{}", cimkeresz(cimkek))
+}
+
+/// A Qt magyar hosszú dátuma (`2026. január 2., péntek`); érvénytelen napra üres, mint ott.
+fn hosszu_datum(iso: &str) -> String {
+    let Some(nap) = naptari_nap(iso) else {
+        return String::new();
+    };
+    let honapnev = HONAPOK.get(usize::from(nap.honap()).saturating_sub(1));
+    let napnev = usize::try_from(nap.heti_nap())
+        .ok()
+        .and_then(|sorszam| NAPNEVEK.get(sorszam));
+    format!(
+        "{:04}. {} {}., {}",
+        nap.ev(),
+        honapnev.copied().unwrap_or_default(),
+        nap.nap(),
+        napnev.copied().unwrap_or_default()
+    )
+}
+
+fn naptari_nap(iso: &str) -> Option<NaptariNap> {
+    let mut reszek = iso.split('-');
+    let (ev, honap, nap) = (reszek.next()?, reszek.next()?, reszek.next()?);
+    if reszek.next().is_some() || (ev.len(), honap.len(), nap.len()) != (4, 2, 2) {
+        return None;
+    }
+    NaptariNap::uj(ev.parse().ok()?, honap.parse().ok()?, nap.parse().ok()?)
+        .filter(|nap| nap.ev() >= 1)
+}
+
+/// A PicasaPy `format_size`: bájt és KB egészre, MB-tól egy tizedesre, tizedesvesszővel.
+fn meretszoveg(bajt: u64) -> String {
+    let mut oszto = 1_u64;
+    for (egyseg, tizedes) in [("bájt", 0), ("KB", 0), ("MB", 1), ("GB", 1)] {
+        if bajt < oszto * 1024 {
+            return egyseggel(bajt, oszto, tizedes, egyseg);
+        }
+        oszto *= 1024;
+    }
+    egyseggel(bajt, oszto, 1, "TB")
+}
+
+fn egyseggel(bajt: u64, oszto: u64, tizedes: usize, egyseg: &str) -> String {
+    let ertek = bajt as f64 / oszto as f64;
+    format!("{ertek:.tizedes$} {egyseg}").replace('.', ",")
+}
+
+/// A feltételes címkerész: darabszám szerint csökkenő, azon belül név szerinti sorrendben.
+fn cimkeresz(cimkek: BTreeMap<&str, usize>) -> String {
+    if cimkek.is_empty() {
+        return String::new();
+    }
+    let mut sorrend: Vec<(&str, usize)> = cimkek.into_iter().collect();
+    // a stabil rendezés megtartja a térkép név szerinti sorrendjét
+    sorrend.sort_by_key(|&(_, db)| std::cmp::Reverse(db));
+    let lista: Vec<String> = sorrend
+        .iter()
+        .map(|(nev, db)| format!("{nev} ({db})"))
+        .collect();
+    format!("     Címkék: {}", lista.join(", "))
+}
+
+/// Az index adata a képhez; amíg nincs, a bejárás mérete, dátum nélkül.
+fn tetel<'a>(adat: Option<&'a AllapotAdat>, foto: &Foto) -> Tetel<'a> {
+    Tetel {
+        meret: adat.map_or(foto.meret, |adat| adat.meret),
+        felvetel: adat.and_then(|adat| adat.felveteli_ido.as_deref()),
+        fajlnap: adat.and_then(|adat| adat.fajl_ido.as_deref()),
+        kulcsszavak: adat.and_then(|adat| adat.kulcsszavak.as_deref()),
+    }
+}
+
+/// A megadott képek összesítő szövege.
+pub(super) fn kepek_szovege<'a>(
+    adatok: &'a AllapotAdatok,
+    fotok: impl IntoIterator<Item = &'a Foto>,
+) -> String {
+    szoveg(
+        fotok
+            .into_iter()
+            .map(|foto| tetel(adatok.get(foto.ut.as_os_str()), foto)),
+    )
+}
+
+/// Egyetlen kijelölt kép sora, a PicasaPy `app/formatting_info.py` `photo_info_text`
+/// függvénye szerint (hívója a `controller_content_info_mixin.photoInfo`; a `TrayInfoBar.qml`
+/// pontosan egy kijelölt képnél ezt írja a `status_text` helyett): név, dátum, tárolt
+/// képméret, fájlméret, címkék, három szóközzel elválasztva.
+fn egy_kep_szovege(adat: Option<&AllapotAdat>, foto: &Foto) -> String {
+    let nev = foto.ut.file_name().unwrap_or(foto.ut.as_os_str());
+    let mut reszek = vec![nev.to_string_lossy().into_owned()];
+    reszek.extend(adat.and_then(kep_datuma));
+    if let Some((Some(szeles), Some(magas))) = adat.map(|adat| (adat.szelesseg, adat.magassag)) {
+        if szeles > 0 && magas > 0 {
+            reszek.push(format!("{szeles}x{magas} képpont"));
+        }
+    }
+    reszek.push(meretszoveg(adat.map_or(foto.meret, |adat| adat.meret)));
+    let cimkek: Vec<&str> = adat
+        .and_then(|adat| adat.kulcsszavak.as_deref())
+        .map(|lista| cimke_nevek(lista).collect())
+        .unwrap_or_default();
+    if !cimkek.is_empty() {
+        reszek.push(format!("Címkék: {}", cimkek.join(", ")));
+    }
+    reszek.join("   ")
+}
+
+/// A PicasaPy `_info_datum` szabálya: a felvételi idő, annak híján a fájlidő. Az érthetetlen
+/// felvételi idő nem esik vissza a fájlidőre.
+fn kep_datuma(adat: &AllapotAdat) -> Option<String> {
+    let felvetel = adat.felveteli_ido.as_deref().filter(|ido| !ido.is_empty());
+    match felvetel {
+        Some(ido) => pontos_idopont(ido),
+        None => adat
+            .fajl_ido
+            .as_deref()
+            .filter(|_| adat.fajl_ido_pozitiv)
+            .and_then(pontos_idopont),
+    }
+}
+
+/// `ÉÉÉÉ-HH-NNTóó:pp:mm` alakú időből `ÉÉÉÉ. HH. NN. ó:pp:mm`; minden más alak `None`.
+fn pontos_idopont(ido: &str) -> Option<String> {
+    let (datum, napszak) = ido.split_once('T')?;
+    let nap = naptari_nap(datum)?;
+    let mut reszek = napszak.split(':');
+    let ora = ketjegyu(reszek.next()?, 24)?;
+    let perc = ketjegyu(reszek.next()?, 60)?;
+    let masodperc = ketjegyu(reszek.next()?, 60)?;
+    reszek.next().is_none().then(|| {
+        format!(
+            "{:04}. {:02}. {:02}. {ora}:{perc:02}:{masodperc:02}",
+            nap.ev(),
+            nap.honap(),
+            nap.nap()
+        )
+    })
+}
+
+/// Pontosan két számjegy, a megadott határ alatt.
+fn ketjegyu(szoveg: &str, hatar: u8) -> Option<u8> {
+    let alakja_jo = szoveg.len() == 2 && szoveg.bytes().all(|jegy| jegy.is_ascii_digit());
+    let ertek: u8 = szoveg.parse().ok().filter(|_| alakja_jo)?;
+    (ertek < hatar).then_some(ertek)
+}
+
+/// A kulcsszólista nem üres, szóközeitől megfosztott nevei.
+fn cimke_nevek(lista: &str) -> impl Iterator<Item = &str> {
+    lista
+        .split(',')
+        .map(str::trim)
+        .filter(|cimke| !cimke.is_empty())
+}
+
+/// Az állapotsor tartalma a PicasaPy `TrayInfoBar` sorrendjében: egy kijelölt képnél annak
+/// adatai, többnél a kijelölés, kijelölés nélkül a teljes látszó nézet összesítése
+/// (`controller_photo_list_mixin._show`), nem az aktív mappáé.
+fn tartalom(adatok: &AllapotAdatok, allapot: &Allapot, kijelolt: &[usize]) -> String {
+    let foto = |id: &usize| allapot.fotok.get(*id);
+    match kijelolt {
+        [egy] => foto(egy).map_or_else(String::new, |foto| {
+            egy_kep_szovege(adatok.get(foto.ut.as_os_str()), foto)
+        }),
+        [] if allapot.szurt() => {
+            let latszo = allapot
+                .fotok
+                .iter()
+                .enumerate()
+                .filter(|&(id, _)| allapot.foto_helye(id).is_some())
+                .map(|(_, foto)| foto);
+            kepek_szovege(adatok, latszo)
+        }
+        [] => kepek_szovege(adatok, &allapot.fotok),
+        _ => kepek_szovege(adatok, kijelolt.iter().filter_map(foto)),
+    }
+}
+
+/// A legutóbb kiszámolt tartalom és ami alapján készült. A teljes képtár összesítése sok
+/// képnél drága, ezért a felület szálán csak változáskor számolunk újra.
+struct Gyorsitott {
+    valtozat: u64,
+    kijelolt: Vec<usize>,
+    szoveg: String,
+}
+
+/// A tartalom ennyinként frissül a háttérből érkező változások miatt.
+const FRISSITES: Duration = Duration::from_millis(500);
+
+/// A felhasználói bevitel látható nyomai: a rács és az oldalsáv görgetése, a keresőszó.
+type Nyom = (f32, f32, SharedString);
+
+/// Az állapotsor saját állapota a kezelőben.
+#[derive(Default)]
+pub(super) struct Sav {
+    adatok: AllapotAdatok,
+    jelzo: Hatterjelzo,
+    nyom: Option<Nyom>,
+    utolso_rajz: Option<Instant>,
+    utolso_felirat: Option<String>,
+    tartalom: RefCell<Option<Gyorsitott>>,
+}
+
+impl Sav {
+    /// Felhasználói bevitel: a csendben végezhető háttérmunka felirata visszahúzódik.
+    pub(super) fn bevitel(&mut self, most: Instant) {
+        self.jelzo.bevitel(most);
+    }
+}
+
+impl Kezelo {
+    /// Az időzítő üteme: a bevitel és a háttérmunka követése. A sáv fél másodpercenként, a
+    /// munkafelirat változásakor azonnal frissül.
+    pub(super) fn allapotsor_utem(&mut self, app: &AppWindow, most: Instant) {
+        let nyom = (
+            app.get_gorgetes(),
+            app.get_oldalsav_gorgetes(),
+            app.global::<KeresoAllapot>().get_szoveg(),
+        );
+        let elozo = self.sav.nyom.replace(nyom.clone());
+        if elozo.is_some_and(|elozo| elozo != nyom) {
+            self.sav.bevitel(most);
+        }
+        let helyzet = self.munkahelyzet(app);
+        self.sav.jelzo.frissit(helyzet, most);
+        let felirat = self.sav.jelzo.felirat();
+        let esedekes = self
+            .sav
+            .utolso_rajz
+            .is_none_or(|ido| most.saturating_duration_since(ido) >= FRISSITES);
+        if esedekes || felirat != self.sav.utolso_felirat {
+            self.sav.utolso_rajz = Some(most);
+            self.sav.utolso_felirat = felirat;
+            self.allapotsor(app);
+        }
+    }
+
+    fn munkahelyzet(&self, app: &AppWindow) -> MunkaHelyzet {
+        let arc = &self.arc_szamlalo;
+        MunkaHelyzet {
+            mappak_toltese: self.indulo.kesz && !self.mappa_sor.is_empty(),
+            modositott_mappak: self.kereses.borrow().adatkeres_fuggoben(),
+            lathato_belyegkepek: self.allapot.borrow().belyegkepre_var(),
+            hatter_belyegkepek: self.munkak.van_hatterben(),
+            arckereses: arc.kesz.load(Ordering::SeqCst) < arc.osszes.load(Ordering::SeqCst),
+            nezo_nyitva: app.get_nezo_nyitva(),
+        }
+    }
+
+    pub(super) fn allapot_adatok_erkeztek(
+        &mut self,
+        app: &AppWindow,
+        adatok: Option<AllapotAdatok>,
+        kerelmek: usize,
+    ) {
+        self.kereses.borrow_mut().adatok_megjottek(kerelmek);
+        if let Some(adatok) = adatok {
+            self.sav.adatok = adatok;
+            self.sav.tartalom.take();
+        }
+        self.allapotsor(app);
+    }
+
+    pub(super) fn allapotsor(&self, app: &AppWindow) {
+        let kereses_hiba = self.kereses.borrow().hibaszoveg();
+        if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
+            app.set_allapot(szoveg.into());
+            return;
+        }
+        if !self.indulo.kesz {
+            app.set_allapot("Képtár betöltése...".into());
+            return;
+        }
+        let munka = self.sav.jelzo.felirat();
+        // változatlan érték nem rajzoltat újra
+        app.set_allapot(munka.unwrap_or_else(|| self.kepadatok_szovege()).into());
+    }
+
+    fn kepadatok_szovege(&self) -> String {
+        let allapot = self.allapot.borrow();
+        let kijelolt = self.kijeloles.kijelolt();
+        let mut tarolo = self.sav.tartalom.borrow_mut();
+        let kesz = tarolo
+            .as_ref()
+            .filter(|gyors| gyors.valtozat == allapot.valtozat() && gyors.kijelolt == kijelolt);
+        if let Some(gyors) = kesz {
+            return gyors.szoveg.clone();
+        }
+        let szoveg = tartalom(&self.sav.adatok, &allapot, kijelolt);
+        *tarolo = Some(Gyorsitott {
+            valtozat: allapot.valtozat(),
+            kijelolt: kijelolt.to_vec(),
+            szoveg: szoveg.clone(),
+        });
+        szoveg
+    }
+}
+
+#[path = "hattermunka.rs"]
+mod hattermunka;
+
+#[cfg(test)]
+#[path = "allapotsor_tesztek.rs"]
+pub(super) mod tesztek;

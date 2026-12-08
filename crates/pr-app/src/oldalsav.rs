@@ -257,6 +257,11 @@ impl OldalsavModell {
         }
     }
 
+    /// A hasáb mappáinak száma, a nézet elválasztói és fa-ágai nélkül.
+    pub fn mappa_db(&self) -> usize {
+        self.lapos_sorok.len()
+    }
+
     /// A nézetmenü 13 tételének pipái és engedélyezései a Slint-felület számára.
     pub fn menu_allapot(&self) -> NezetMenuAllapot {
         let (asztal_elerheto, kepek_elerheto) = self.gyorsparancsok_elerhetosege();

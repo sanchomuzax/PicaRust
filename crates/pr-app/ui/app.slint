@@ -38,6 +38,8 @@ export component AppWindow inherits Window {
     in property <image> nezo-kep;
     in property <string> nezo-cim;
     in property <string> mappafejlec: "Alapértelmezett nézet";
+    in property <int> mappa-db;
+    out property <string> mappafejlec-kiirt: oldalsav.fejlec-szoveg;
     in property <bool> fa-nezet: false;
     in property <bool> mappak-csukva: false;
     in property <NezetMenuAllapot> nezet-menu;
@@ -131,6 +133,7 @@ export component AppWindow inherits Window {
             mappak: root.mappak;
             aktiv-mappa: root.aktiv-mappa;
             mappafejlec: root.mappafejlec;
+            mappa-db: root.mappa-db;
             fa-nezet: root.fa-nezet;
             mappak-csukva: root.mappak-csukva;
             album-valasztva(token) => { root.album-valasztva(token); }
@@ -240,13 +243,19 @@ export component AppWindow inherits Window {
             y: parent.height - 24px;
             width: parent.width;
             height: 24px;
-            background: #e4e4e4;
+            // a PicasaPy `TrayInfoBar.qml` színe, betűje és igazítása
+            background: #568fb7;
             Text {
-                x: 10px;
+                x: 20px;
+                width: parent.width - 40px;
                 height: parent.height;
+                horizontal-alignment: center;
                 vertical-alignment: center;
                 text: root.allapot;
-                color: #404040;
+                color: #ffffff;
+                font-size: 12px;
+                font-weight: 700;
+                overflow: clip;
             }
         }
 
