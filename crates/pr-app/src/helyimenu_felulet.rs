@@ -33,19 +33,8 @@ pub(crate) const IGAZ_FELTETELEK: &[&str] = &[
     EGY_KEP,
 ];
 
-/// A program neve a felhasználónak PicaRust (integrátori döntés, #357). A modell táblája a
-/// PicasaPy forrásaiból generált, ezért a feliratot csak itt írjuk felül.
-const SAJAT_FELIRATOK: &[(&str, &str)] =
-    &[("folderMenuRemoveFromPicasa", "Eltávolítás a PicaRustból...")];
-
 fn felirat(tetel: &Tetel) -> String {
-    SAJAT_FELIRATOK
-        .iter()
-        .find(|(azonosito, _)| *azonosito == tetel.azonosito)
-        .map_or_else(
-            || mnemonik_nelkul(tetel.magyar),
-            |(_, sajat)| (*sajat).to_string(),
-        )
+    mnemonik_nelkul(&crate::programnev::felirat(tetel.magyar))
 }
 
 /// A futásidőben épülő csoportoknak (albumok, társított programok) ma nincs forrásuk.

@@ -10,6 +10,7 @@ mod elrendezes;
 mod feladat;
 mod felulet;
 mod oldalsav;
+mod programnev;
 // A Címkék panel felület nélküli modellje (#311).
 pub mod cimkepanel;
 pub mod idobelyeg;

@@ -46,6 +46,7 @@ pub(super) enum FeluletiEsemeny {
     MappaValasztva(usize),
     KepKattintas(usize, bool, bool),
     MindenKijeloles,
+    KijelolesMegforditasa,
     /// Az Esc a könyvtárban.
     KijelolesTorlese,
     CellaMeret(f32),
@@ -61,6 +62,16 @@ pub(super) fn bekot_visszahivasok(app: &AppWindow, felulet_ki: &Sender<FeluletiE
     let minden_ki = felulet_ki.clone();
     app.on_minden_kijeloles(move || {
         let _ = minden_ki.send(FeluletiEsemeny::MindenKijeloles);
+    });
+
+    let torles_ki = felulet_ki.clone();
+    app.on_kijeloles_torles(move || {
+        let _ = torles_ki.send(FeluletiEsemeny::KijelolesTorlese);
+    });
+
+    let megforditas_ki = felulet_ki.clone();
+    app.on_kijeloles_megfordit(move || {
+        let _ = megforditas_ki.send(FeluletiEsemeny::KijelolesMegforditasa);
     });
 
     let meret_ki = felulet_ki.clone();
@@ -133,6 +144,7 @@ impl Kezelo {
                     self.kep_kattintasa(app, id, ctrl, shift);
                 }
                 FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
+                FeluletiEsemeny::KijelolesMegforditasa => self.kijeloles_megforditasa(app),
                 FeluletiEsemeny::KijelolesTorlese => {
                     // ugyanaz a törlés, mint mappaváltáskor
                     self.kijeloles.mappa_valtas();
@@ -231,6 +243,35 @@ impl Kezelo {
             });
         self.kijeloles
             .minden_kijeloles(allapot.fotok.len(), csoport);
+        drop(allapot);
+        self.kijeloles_frissites(app);
+    }
+
+    fn kijeloles_megforditasa(&mut self, app: &AppWindow) {
+        let aktiv_mappa = self.aktiv_mappa_index(app);
+        let allapot = self.allapot.borrow();
+        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        let mappa_csoportja = |mappa: usize| {
+            allapot
+                .mappak
+                .get(mappa)
+                .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+        };
+        let csoport = aktiv_mappa
+            .filter(a_racsban)
+            .and_then(mappa_csoportja)
+            .or_else(|| {
+                self.kijeloles
+                    .kurzor()
+                    .and_then(|sor| csoport_sorbol(&allapot, sor))
+            })
+            .or_else(|| {
+                (0..allapot.mappak.len())
+                    .find(a_racsban)
+                    .and_then(mappa_csoportja)
+            });
+        self.kijeloles
+            .megfordit_kijelolest(allapot.fotok.len(), csoport);
         drop(allapot);
         self.kijeloles_frissites(app);
     }

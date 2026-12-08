@@ -32,7 +32,12 @@ fn vart_sorok(tetelek: &[Tetel]) -> Vec<(String, String)> {
     tetelek
         .iter()
         .filter(|t| !REJTETT.contains(&t.azonosito))
-        .map(|t| (mnemonik_nelkul_vart(t.magyar), t.gyorsbillentyu.to_string()))
+        .map(|t| {
+            (
+                mnemonik_nelkul_vart(&crate::programnev::felirat(t.magyar)),
+                t.gyorsbillentyu.to_string(),
+            )
+        })
         .collect()
 }
 
@@ -119,6 +124,38 @@ fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
             );
         }
     }
+}
+
+#[test]
+fn a_kijelolesi_mappamenupontok_ugyanazt_a_parancsot_hivjak_mint_a_szerkesztes_menu() {
+    assert_eq!(
+        tetel_parancsa("folderMenuSelectAll"),
+        tetel_parancsa("select-all")
+    );
+    assert_eq!(
+        tetel_parancsa("folderMenuClearSelection"),
+        tetel_parancsa("c-lear-selection")
+    );
+    assert_eq!(
+        tetel_parancsa("folderMenuInvertSelection"),
+        tetel_parancsa("menuEditInvertSelection")
+    );
+    assert!(tetel_parancsa("folderMenuSelectAll").is_some());
+    assert!(tetel_parancsa("folderMenuClearSelection").is_some());
+    assert!(tetel_parancsa("folderMenuInvertSelection").is_some());
+}
+
+#[test]
+fn a_menusor_lathato_felirataiban_nincs_picasapy() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let (cimek, panelek) = super::menuk(&super::ProgramAllapot::olvas(&proba.app));
+    for cim in cimek {
+        assert!(!cim.felirat.contains("PicasaPy"), "{}", cim.felirat);
+    }
+    for tetel in panelek.iter().flat_map(|panel| panel.tetelek.iter()) {
+        assert!(!tetel.felirat.contains("PicasaPy"), "{}", tetel.felirat);
+    }
+    Ok(())
 }
 
 #[test]
@@ -292,6 +329,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     let mut vart_elo = halmaz(&MAPPANEZET_ELO);
     vart_elo.insert("select-all".to_string());
+    vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
@@ -311,6 +349,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     proba.menut_nyit(2)?;
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     vart_elo.remove("select-all");
+    vart_elo.remove("menuEditInvertSelection");
     vart_elo.insert("menuViewLibraryView".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(

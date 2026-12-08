@@ -207,12 +207,8 @@ fn vart_sorok(tetelek: &[Tetel]) -> Vec<(String, String)> {
             } else {
                 t.magyar_gyorsbillentyu
             };
-            // a modell a PicasaPy nevét írja, a felület a sajátunkat
-            let felirat = if t.azonosito == "folderMenuRemoveFromPicasa" {
-                "Eltávolítás a PicaRustból...".to_string()
-            } else {
-                t.magyar.replace('&', "")
-            };
+            let felirat =
+                crate::menusor_felulet::mnemonik_nelkul(&crate::programnev::felirat(t.magyar));
             (felirat, billentyu.to_string())
         })
         .collect()
@@ -371,9 +367,18 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
     assert!(pipalt.is_empty(), "{pipalt:?}");
 
     helyi.proba.billentyuzik("Esc")?;
+    helyi.proba.app.set_aktiv_mappa(0);
+    helyi.proba.app.set_van_kijeloles(true);
     helyi.menut_nyit(mappasor_kozepe(0))?;
     let (elo, pipalt) = elo_es_pipalt(&helyi);
-    assert!(elo.is_empty(), "{elo:?}");
+    assert_eq!(
+        elo,
+        BTreeSet::from([
+            "folderMenuSelectAll".to_string(),
+            "folderMenuClearSelection".to_string(),
+            "folderMenuInvertSelection".to_string(),
+        ])
+    );
     // minden mappa a Mappák gyűjteményben van
     assert_eq!(
         pipalt,
@@ -479,8 +484,8 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 26 + 4 + 1);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(mappasor_kozepe(0))?;
-    // 20 a gyökérben a két almenü nélkül, 8 és 6 az almenükben
-    assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6);
+    // a mappa kijelölő parancsai közül az Összes kijelölése és a Megfordítás aktív
+    assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6 - 2);
     assert!(helyi.megnyitott.borrow().is_empty());
     assert!(helyi.proba.nezet_valasztasok.borrow().is_empty());
     assert!(helyi.proba.mappa_valasztasok.borrow().is_empty());
