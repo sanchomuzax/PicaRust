@@ -28,8 +28,10 @@ struct TiffIfd0<'a> {
     fotometria: Option<TiffMezo<'a>>,
     kitoltesi_sorrend: Option<TiffMezo<'a>>,
     csik_eltolasok: Option<TiffMezo<'a>>,
+    sorok_csikonkent: Option<TiffMezo<'a>>,
     tajolas: Option<TiffMezo<'a>>,
     mintak_szama: Option<TiffMezo<'a>>,
+    planar_konfiguracio: Option<TiffMezo<'a>>,
     datum: Option<TiffMezo<'a>>,
     szintabla: Option<TiffMezo<'a>>,
     csempe_szelesseg: Option<TiffMezo<'a>>,
@@ -59,7 +61,7 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
     }
 
     let tomorites = match ifd0.tomorites {
-        Some(mezo) => u32::try_from(elso_egesz(&tiff, mezo)?).ok()?,
+        Some(mezo) => u32::try_from(elso_szam_egesz(&tiff, mezo)?).ok()?,
         None => 1,
     };
     if !TAMOGATOTT_TOMORITESEK.contains(&tomorites) {
@@ -133,6 +135,23 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
         return None;
     }
 
+    // A Pillow TiffImagePlugin.py:1497-1503 levágja a nulla extra síkokat.
+    // Az OPEN_INFO a 230-239. sorban 16 bites RGB-nél hosszabb rawmode-ot ad;
+    // a 1640-1642. sor ezt indexeli a stripeknél.
+    if tomorites == 1
+        && planar2_extra_sik_kifutas(
+            &tiff,
+            &ifd0,
+            (nyers_szelesseg, nyers_magassag),
+            fotometria,
+            &bps[..bps_hossz],
+            mintak_szama,
+            &extra[..extra_hossz],
+        )
+    {
+        return None;
+    }
+
     if tomorites == 1 {
         let van_csik = ifd0.csik_eltolasok.is_some();
         let van_csempe = ifd0.csempe_eltolasok.is_some()
@@ -155,8 +174,15 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
 
     let (nyers_szelesseg, nyers_magassag) = pixel_korlat_ervenyes(nyers_szelesseg, nyers_magassag)?;
     let (keszitve, tajolas) = ifd0_metaadat(&tiff, &ifd0);
-    // A Pillow `TiffImagePlugin` az 5-8 tájolásnál felcseréli az `image.size` oldalait.
-    let (szelesseg, magassag) = megjelenitett_meret(nyers_szelesseg, nyers_magassag, tajolas);
+    // A Pillow `TiffImagePlugin` az 5-8 tájolásnál felcseréli az `image.size` oldalait,
+    // FLOAT és RATIONAL típus esetén is, míg a `reader.py` csak egésznél adja vissza.
+    let oldalcsere_tajolas = ifd0
+        .tajolas
+        .and_then(|mezo| elso_szam_egesz(&tiff, mezo))
+        .and_then(tajolas_ervenyes)
+        .unwrap_or(1);
+    let (szelesseg, magassag) =
+        megjelenitett_meret(nyers_szelesseg, nyers_magassag, oldalcsere_tajolas);
     Some(Metaadat {
         keszitve,
         tajolas,
@@ -204,6 +230,8 @@ fn ifd0_beolvas<'a>(tiff: &Tiff<'a>) -> TiffIfd0<'a> {
         0x0111 => ifd0.csik_eltolasok = Some(mezo),
         0x0112 => ifd0.tajolas = Some(mezo),
         0x0115 => ifd0.mintak_szama = Some(mezo),
+        0x0116 => ifd0.sorok_csikonkent = Some(mezo),
+        0x011c => ifd0.planar_konfiguracio = Some(mezo),
         0x0132 => ifd0.datum = Some(mezo),
         0x0140 => ifd0.szintabla = Some(mezo),
         0x0142 => ifd0.csempe_szelesseg = Some(mezo),
@@ -421,6 +449,115 @@ fn elso_egesz(tiff: &Tiff<'_>, mezo: TiffMezo<'_>) -> Option<i64> {
     egesz_elem_at(tiff, mezo, 0)
 }
 
+pub(crate) enum DatumBejegyzes {
+    Szoveg(Vec<u8>),
+    Megallit,
+}
+
+/// EXIF `DateTimeOriginal` (0x9003) nyers mezőjét értékeli a Pillow igazságérték-szabályával.
+pub(crate) fn datum_bejegyzes_ertek(
+    sorrend: Bajsorrend,
+    tipus: u16,
+    darab: usize,
+    adat: &[u8],
+) -> Option<DatumBejegyzes> {
+    if tipus == 2 {
+        let ertek = adat.strip_suffix(&[0]).unwrap_or(adat);
+        return (!ertek.is_empty()).then(|| DatumBejegyzes::Szoveg(ertek.to_vec()));
+    }
+    if darab == 0 {
+        return None;
+    }
+    let nem_ures = match tipus {
+        1 | 7 => true,
+        _ if darab > 1 => true,
+        3 | 4 | 6 | 8 | 9 | 13 | 16 => adat.iter().any(|bajt| *bajt != 0),
+        5 | 10 => {
+            let (szamlalo, nevezo) = adat.split_at_checked(4)?;
+            szamlalo != [0, 0, 0, 0] || nevezo == [0, 0, 0, 0]
+        }
+        11 => f32_szelet(sorrend, adat)? != 0.0,
+        12 => f64_szelet(sorrend, adat)? != 0.0,
+        _ => return None,
+    };
+    nem_ures.then_some(DatumBejegyzes::Megallit)
+}
+
+/// Egész és pontos egész értékű RATIONAL/SRATIONAL/FLOAT/DOUBLE mezőt is `i64`-ként olvas.
+fn elso_szam_egesz(tiff: &Tiff<'_>, mezo: TiffMezo<'_>) -> Option<i64> {
+    if let Some(egesz) = elso_egesz(tiff, mezo) {
+        return Some(egesz);
+    }
+    if mezo.darab == 0 {
+        return None;
+    }
+    match mezo.tipus {
+        5 => {
+            let (szamlalo, nevezo) = mezo.adat.get(..8)?.split_at(4);
+            let szamlalo = u32_szelet(tiff.sorrend, szamlalo)?;
+            let nevezo = u32_szelet(tiff.sorrend, nevezo)?;
+            if nevezo == 0 || !szamlalo.is_multiple_of(nevezo) {
+                return None;
+            }
+            Some(i64::from(szamlalo / nevezo))
+        }
+        10 => {
+            let (szamlalo, nevezo) = mezo.adat.get(..8)?.split_at(4);
+            let szamlalo = i64::from(i32_szelet(tiff.sorrend, szamlalo)?);
+            let nevezo = i64::from(i32_szelet(tiff.sorrend, nevezo)?);
+            if nevezo == 0 || szamlalo % nevezo != 0 {
+                return None;
+            }
+            Some(szamlalo / nevezo)
+        }
+        11 => lebegopontos_egesz(f64::from(f32_szelet(tiff.sorrend, mezo.adat.get(..4)?)?)),
+        12 => lebegopontos_egesz(f64_szelet(tiff.sorrend, mezo.adat.get(..8)?)?),
+        _ => None,
+    }
+}
+
+fn u32_szelet(sorrend: Bajsorrend, szelet: &[u8]) -> Option<u32> {
+    let negy: [u8; 4] = szelet.try_into().ok()?;
+    Some(match sorrend {
+        Bajsorrend::Kis => u32::from_le_bytes(negy),
+        Bajsorrend::Nagy => u32::from_be_bytes(negy),
+    })
+}
+
+fn i32_szelet(sorrend: Bajsorrend, szelet: &[u8]) -> Option<i32> {
+    let negy: [u8; 4] = szelet.try_into().ok()?;
+    Some(match sorrend {
+        Bajsorrend::Kis => i32::from_le_bytes(negy),
+        Bajsorrend::Nagy => i32::from_be_bytes(negy),
+    })
+}
+
+fn f32_szelet(sorrend: Bajsorrend, szelet: &[u8]) -> Option<f32> {
+    let negy: [u8; 4] = szelet.try_into().ok()?;
+    Some(match sorrend {
+        Bajsorrend::Kis => f32::from_le_bytes(negy),
+        Bajsorrend::Nagy => f32::from_be_bytes(negy),
+    })
+}
+
+fn f64_szelet(sorrend: Bajsorrend, szelet: &[u8]) -> Option<f64> {
+    let nyolc: [u8; 8] = szelet.try_into().ok()?;
+    Some(match sorrend {
+        Bajsorrend::Kis => f64::from_le_bytes(nyolc),
+        Bajsorrend::Nagy => f64::from_be_bytes(nyolc),
+    })
+}
+
+fn lebegopontos_egesz(ertek: f64) -> Option<i64> {
+    if !ertek.is_finite() || ertek.fract() != 0.0 {
+        return None;
+    }
+    if ertek < 0.0 || ertek > f64::from(u32::MAX) {
+        return None;
+    }
+    Some(i64::from(ertek as u32))
+}
+
 fn egeszek(tiff: &Tiff<'_>, mezo: TiffMezo<'_>, kimenet: &mut [i64]) -> Option<usize> {
     if mezo.darab > kimenet.len() {
         return None;
@@ -472,6 +609,99 @@ fn bps_kibont(
     Some(masolando)
 }
 
+fn planar2_extra_sik_kifutas(
+    tiff: &Tiff<'_>,
+    ifd0: &TiffIfd0<'_>,
+    meret: (u32, u32),
+    fotometria: i64,
+    bps: &[i64],
+    mintak_szama: usize,
+    extra: &[i64],
+) -> bool {
+    let (szelesseg, magassag) = meret;
+    let planar = ifd0
+        .planar_konfiguracio
+        .and_then(|mezo| elso_egesz(tiff, mezo));
+    if planar != Some(2) || extra.is_empty() || extra.iter().copied().max() != Some(0) {
+        return false;
+    }
+
+    let Some(sikok_szama) = mintak_szama.checked_sub(extra.len()) else {
+        return false;
+    };
+    if sikok_szama == 0 {
+        return false;
+    }
+    let Some(bps_hossz) = bps.len().checked_sub(extra.len()) else {
+        return false;
+    };
+    let Some(rawmode_hossz) = planar2_rawmode_hossz(fotometria, &bps[..bps_hossz]) else {
+        return false;
+    };
+
+    let (eltolasok, csempek_sikonkent) = if let Some(eltolasok) = ifd0.csik_eltolasok {
+        let sorok = match ifd0.sorok_csikonkent {
+            Some(mezo) => {
+                let Some(sorok) =
+                    elso_egesz(tiff, mezo).and_then(|ertek| u32::try_from(ertek).ok())
+                else {
+                    return false;
+                };
+                sorok
+            }
+            None => magassag,
+        };
+        if sorok == 0 {
+            return false;
+        }
+        (eltolasok, magassag.div_ceil(sorok))
+    } else if let Some(eltolasok) = ifd0.csempe_eltolasok {
+        let Some(csempe_szelesseg) = ifd0
+            .csempe_szelesseg
+            .and_then(|mezo| elso_egesz(tiff, mezo))
+            .and_then(|ertek| u32::try_from(ertek).ok())
+        else {
+            return false;
+        };
+        let Some(csempe_magassag) = ifd0
+            .csempe_magassag
+            .and_then(|mezo| elso_egesz(tiff, mezo))
+            .and_then(|ertek| u32::try_from(ertek).ok())
+        else {
+            return false;
+        };
+        if csempe_szelesseg == 0 || csempe_magassag == 0 {
+            return false;
+        }
+        let csempe_oszlopok = szelesseg.div_ceil(csempe_szelesseg);
+        let csempe_sorok = magassag.div_ceil(csempe_magassag);
+        let Some(csempek) = csempe_oszlopok.checked_mul(csempe_sorok) else {
+            return false;
+        };
+        (eltolasok, csempek)
+    } else {
+        return false;
+    };
+
+    let Some(ervenyes_sik_eltolasok) = usize::try_from(csempek_sikonkent)
+        .ok()
+        .and_then(|csempek| rawmode_hossz.checked_mul(csempek))
+    else {
+        return false;
+    };
+    eltolasok.darab > ervenyes_sik_eltolasok
+}
+
+fn planar2_rawmode_hossz(fotometria: i64, bps: &[i64]) -> Option<usize> {
+    match (fotometria, bps) {
+        (2, [8, 8, 8]) => Some(3),
+        (2, [16, 16, 16]) => Some(7),
+        (3, [8]) => Some(1),
+        (5, [8, 8, 8, 8]) => Some(4),
+        _ => None,
+    }
+}
+
 fn mod_tamogatott(
     sorrend: Bajsorrend,
     fotometria: i64,
@@ -515,19 +745,20 @@ fn mod_tamogatott(
 }
 
 fn ifd0_metaadat(tiff: &Tiff<'_>, ifd0: &TiffIfd0<'_>) -> (Option<String>, u8) {
-    let original = ifd0
+    let datum = match ifd0
         .exif_ifd
         .and_then(|mezo| elso_egesz(tiff, mezo))
         .and_then(|eltolas| usize::try_from(eltolas).ok())
-        .and_then(|exif_ifd| szigoru_ascii(tiff, exif_ifd, 0x9003))
-        .filter(|ertek| !ertek.is_empty());
-    let datum = if let Some(original) = original {
-        datum_iso(original)
-    } else {
-        ifd0.datum
+        .and_then(|exif_ifd| szigoru_bejegyzes(tiff, exif_ifd, 0x9003))
+        .and_then(|mezo| datum_bejegyzes_ertek(tiff.sorrend, mezo.tipus, mezo.darab, mezo.adat))
+    {
+        Some(DatumBejegyzes::Szoveg(ertek)) => datum_iso(&ertek),
+        Some(DatumBejegyzes::Megallit) => None,
+        None => ifd0
+            .datum
             .and_then(ascii_szelet)
             .filter(|ertek| !ertek.is_empty())
-            .and_then(datum_iso)
+            .and_then(datum_iso),
     };
     let tajolas = ifd0
         .tajolas
@@ -537,14 +768,14 @@ fn ifd0_metaadat(tiff: &Tiff<'_>, ifd0: &TiffIfd0<'_>) -> (Option<String>, u8) {
     (datum, tajolas)
 }
 
-fn szigoru_ascii<'a>(tiff: &Tiff<'a>, ifd: usize, keresett: u16) -> Option<&'a [u8]> {
+fn szigoru_bejegyzes<'a>(tiff: &Tiff<'a>, ifd: usize, keresett: u16) -> Option<TiffMezo<'a>> {
     let mut talalat = None;
     ifd_bejar(tiff, ifd, |cimke, mezo| {
         if cimke == keresett {
             talalat = Some(mezo);
         }
     });
-    talalat.and_then(ascii_szelet)
+    talalat
 }
 
 fn ascii_szelet(mezo: TiffMezo<'_>) -> Option<&[u8]> {

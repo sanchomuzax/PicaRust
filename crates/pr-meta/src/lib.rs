@@ -608,24 +608,56 @@ impl<'a> Tiff<'a> {
             Bajsorrend::Nagy => u32::from_be_bytes(bejegyzes.ertek),
         })
     }
+
+    fn nyers_adat<'b>(&'b self, bejegyzes: &'b Bejegyzes) -> Option<&'b [u8]> {
+        let meret = tiff_tipus_meret(bejegyzes.tipus)?;
+        let darab = usize::try_from(bejegyzes.darab).ok()?;
+        if darab == 0 {
+            return None;
+        }
+        let teljes_meret = meret.checked_mul(darab)?;
+        if teljes_meret <= 4 {
+            bejegyzes.ertek.get(..teljes_meret)
+        } else {
+            let tol = usize::try_from(self.ertek_egesz(bejegyzes)?).ok()?;
+            let veg = tol.checked_add(teljes_meret)?;
+            self.bajtok.get(tol..veg)
+        }
+    }
+
+    fn datum_bejegyzes(&self, bejegyzes: &Bejegyzes) -> Option<formatumok::DatumBejegyzes> {
+        let adat = self.nyers_adat(bejegyzes)?;
+        let darab = usize::try_from(bejegyzes.darab).ok()?;
+        formatumok::datum_bejegyzes_ertek(self.sorrend, bejegyzes.tipus, darab, adat)
+    }
+}
+
+fn tiff_tipus_meret(tipus: u16) -> Option<usize> {
+    match tipus {
+        1 | 2 | 6 | 7 => Some(1),
+        3 | 8 => Some(2),
+        4 | 9 | 11 | 13 => Some(4),
+        5 | 10 | 12 => Some(8),
+        _ => None,
+    }
 }
 
 fn tiff_metaadat(bajtok: &[u8]) -> (Option<String>, u8) {
     let Some(tiff) = Tiff::uj(bajtok) else {
         return (None, 1);
     };
-    let original = tiff
+    let datum = match tiff
         .ifd_mutato()
         .and_then(|exif_ifd| tiff.bejegyzes(exif_ifd, 0x9003))
-        .and_then(|bejegyzes| tiff.ascii(&bejegyzes))
-        .filter(|ertek| !ertek.is_empty());
-    let datum = if let Some(original) = original {
-        datum_iso(&original)
-    } else {
-        tiff.bejegyzes(tiff.elso_ifd, 0x0132)
+        .and_then(|bejegyzes| tiff.datum_bejegyzes(&bejegyzes))
+    {
+        Some(formatumok::DatumBejegyzes::Szoveg(ertek)) => datum_iso(&ertek),
+        Some(formatumok::DatumBejegyzes::Megallit) => None,
+        None => tiff
+            .bejegyzes(tiff.elso_ifd, 0x0132)
             .and_then(|bejegyzes| tiff.ascii(&bejegyzes))
             .filter(|ertek| !ertek.is_empty())
-            .and_then(|ertek| datum_iso(&ertek))
+            .and_then(|ertek| datum_iso(&ertek)),
     };
 
     let tajolas = tiff

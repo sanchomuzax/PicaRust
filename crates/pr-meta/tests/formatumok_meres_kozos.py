@@ -22,7 +22,9 @@ def build_exif_tiff(
     endian: str = "<",
     *,
     orient: int | None = None,
+    orient_entry: tuple[int, int, bytes] | None = None,
     dt_orig: bytes | None = None,
+    dt_orig_entry: tuple[int, int, bytes] | None = None,
     dt: bytes | None = None,
     gps: tuple[str, tuple[tuple[int, int], ...], str, tuple[tuple[int, int], ...]] | None = None,
     extra_ifd0: tuple[tuple[int, int, int, bytes | int], ...] = (),
@@ -36,15 +38,18 @@ def build_exif_tiff(
         order = b"II" if endian == "<" else b"MM"
         fej_magic = order + pack_u16(42, endian)
 
+    orig_entry = (2, len(dt_orig), dt_orig) if dt_orig is not None else dt_orig_entry
     entries: list[tuple[int, int, int, bytes | str]] = []
     for tag, typ, cnt, val in extra_ifd0:
         raw = pack_u32(val, endian) if isinstance(val, int) else val
         entries.append((tag, typ, cnt, raw))
     if orient is not None:
         entries.append((0x0112, 3, 1, pack_u16(orient, endian) + b"\0\0"))
+    elif orient_entry is not None:
+        entries.append((0x0112, orient_entry[0], orient_entry[1], orient_entry[2]))
     if dt is not None:
         entries.append((0x0132, 2, len(dt), dt))
-    if dt_orig is not None:
+    if orig_entry is not None:
         entries.append((0x8769, 4, 1, "EXIF_IFD"))
     if gps is not None:
         entries.append((0x8825, 4, 1, "GPS_IFD"))
@@ -53,15 +58,16 @@ def build_exif_tiff(
     off = 8 + 2 + 12 * len(entries) + 4
     exif_ifd_off = 0
     exif_bytes = b""
-    if dt_orig is not None:
+    if orig_entry is not None:
         exif_ifd_off = off
-        if len(dt_orig) <= 4:
+        typ, cnt, raw = orig_entry
+        if len(raw) <= 4:
             exif_bytes = (
                 pack_u16(1, endian)
                 + pack_u16(0x9003, endian)
-                + pack_u16(2, endian)
-                + pack_u32(len(dt_orig), endian)
-                + dt_orig.ljust(4, b"\0")
+                + pack_u16(typ, endian)
+                + pack_u32(cnt, endian)
+                + raw.ljust(4, b"\0")
                 + pack_u32(0, endian)
             )
         else:
@@ -69,11 +75,11 @@ def build_exif_tiff(
             exif_bytes = (
                 pack_u16(1, endian)
                 + pack_u16(0x9003, endian)
-                + pack_u16(2, endian)
-                + pack_u32(len(dt_orig), endian)
+                + pack_u16(typ, endian)
+                + pack_u32(cnt, endian)
                 + pack_u32(dt_off, endian)
                 + pack_u32(0, endian)
-                + dt_orig
+                + raw
             )
         off += len(exif_bytes)
 
