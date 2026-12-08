@@ -265,7 +265,10 @@ fn a_teljes_faban_egymasba_agyazott_rendszermappak_sem_duplazodnak() {
 
 #[test]
 fn a_teljes_faban_a_nem_erintett_nulla_kepes_mappa_megmarad() {
-    let mappak = [("D:/Archive", 0), (r"C:\Users\felhasznalo\Pictures\nyar", 3)];
+    let mappak = [
+        ("D:/Archive", 0),
+        (r"C:\Users\felhasznalo\Pictures\nyar", 3),
+    ];
     assert_eq!(
         teljes_sorok(&mappak, &[r"C:\Users\felhasznalo\Pictures"]),
         vart(&[
