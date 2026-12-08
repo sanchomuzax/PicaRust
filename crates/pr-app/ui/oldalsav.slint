@@ -1,7 +1,10 @@
 // A bal oldalsáv (gyűjtemény-fejléc és mappalista) és a nézetmenüje (#342). Itt csak
 // megjelenítés és eseménytovábbítás van; a sorokat és a pipákat az oldalsav.rs adja.
 import { ListView } from "std-widgets.slint";
+import { AlbumElem, AlbumokSzakasz } from "albumok.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
+
+export { AlbumElem }
 
 export struct MappaElem {
     nev: string,
@@ -119,6 +122,9 @@ component MappaIkon inherits Rectangle {
 
 // 230 px széles hasáb: 22 px fejléc, alatta a mappasorok 22 px-enként
 export component Oldalsav inherits Rectangle {
+    in property <[AlbumElem]> albumok;
+    in property <string> aktiv-album: "";
+    in property <bool> albumok-csukva: false;
     in property <[MappaElem]> mappak;
     in property <int> aktiv-mappa: -1;
     in property <string> mappafejlec;
@@ -126,7 +132,10 @@ export component Oldalsav inherits Rectangle {
     in property <bool> mappak-csukva;
     in-out property <length> gorgetes <=> mappalista.viewport-y;
     out property <length> lista-magassag: mappalista.visible-height;
+    out property <length> mappak-teteje: albumok-szakasz.height;
 
+    callback album-valasztva(string);
+    callback albumfejlec-kapcsol();
     callback mappa-valasztva(int);
     callback fa-ag-kapcsol(int);
     callback mappafejlec-kapcsol();
@@ -134,10 +143,24 @@ export component Oldalsav inherits Rectangle {
 
     background: #f3f3f3;
 
-    // gyűjtemény-fejléc (22px magas; az ablakban y=29..51px)
-    Rectangle {
+    albumok-szakasz := AlbumokSzakasz {
         x: 0px;
         y: 0px;
+        width: parent.width;
+        albumok: root.albumok;
+        aktiv-album: root.aktiv-album;
+        csukva: root.albumok-csukva;
+        // nyitott Mappák mellett a két lista felezi a helyet, csukottnál az albumoké mind
+        max-lista-magassag: max(0px, root.mappak-csukva ? root.height - 44px
+            : (root.height - 44px) / 2);
+        album-valasztva(token) => { root.album-valasztva(token); }
+        fejlec-kapcsol => { root.albumfejlec-kapcsol(); }
+    }
+
+    // gyűjtemény-fejléc (22px magas; az Albumok szakasz alatt)
+    Rectangle {
+        x: 0px;
+        y: albumok-szakasz.height;
         width: parent.width;
         height: 22px;
         background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
@@ -195,18 +218,18 @@ export component Oldalsav inherits Rectangle {
         }
     }
 
-    // mappalista / mappafa (y=22px a panelben = 51px az ablakban)
+    // mappalista / mappafa (az Albumok szakasz és a Mappák fejléc alatt)
     mappalista := ListView {
         visible: !root.mappak-csukva;
         x: 0px;
-        y: 22px;
+        y: albumok-szakasz.height + 22px;
         width: parent.width;
-        height: parent.height - 22px;
+        height: max(0px, parent.height - albumok-szakasz.height - 22px);
 
         for mappa[i] in root.mappak: Rectangle {
             width: 230px;
             height: 22px;
-            property <bool> kivalasztott: i == root.aktiv-mappa && mappa.fajta != "root" && mappa.fajta != "year";
+            property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year";
             background: kivalasztott ? #25648b
                       : (mappa.fajta != "year" && sor-area.has-hover) ? #83a7bd
                       : transparent;

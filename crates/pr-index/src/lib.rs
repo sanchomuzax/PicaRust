@@ -15,6 +15,7 @@ use std::time::Duration;
 use pr_scan::Mappa;
 use rusqlite::{params, Connection, TransactionBehavior};
 
+pub mod albumok;
 mod casefold;
 mod felretetes;
 mod kepek;
@@ -25,6 +26,9 @@ mod mappa_lista;
 pub mod mappa_rendezes;
 mod schema;
 
+pub use albumok::{
+    album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
+};
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
 use schema::{schema_allapot, schema_letrehoz, sqlite_szerint_serult, SchemaAllapot, SHEMA_VERZIO};
 
@@ -327,6 +331,12 @@ impl Index {
     /// Egy mappa képeit az új böngészési adatokkal, útvonal szerint rendezi.
     pub fn kepek_bongeszeshez(&self, mappa: &Path) -> Result<Vec<KepBongeszesiSor>, Hiba> {
         kepek::mappaban(&self.kapcsolat, mappa)
+    }
+
+    /// A látható mappák képei (a rejtett képek megjelölve) és az albumdefiníciók az Albumok
+    /// szakaszhoz.
+    pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
+        albumok::album_mappa_adatok(&self.kapcsolat, mappak)
     }
 
     /// Szavanként keres a fájlnévben és a mappa nevében, előtaggal és kizárással.

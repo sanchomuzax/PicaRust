@@ -11,6 +11,7 @@ use slint::{ComponentHandle, LogicalPosition, Model, SharedString};
 
 use super::super::mappalista_felulet_tesztek::{rajz, teszt_mappa, TesztGyorstar};
 use super::super::*;
+use crate::albumlista::{self, AlbumDefinicio, AlbumFotoAdat, AlbumLista, AlbumMappaAdat};
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::{HelyiMenuAllapot, MenuAllapot};
@@ -303,12 +304,67 @@ fn a_valodi_mappasoron_a_mappa_menuje_nyilik() -> Result<(), String> {
         .and_then(|i| u16::try_from(i).ok())
         .ok_or("nincs mappasor az oldalsávban")?;
     let aktiv = proba.app.get_aktiv_mappa();
-    // a mappasorok 51 képponttól 22 képpontonként állnak
-    proba.jobb_kattint((60.0, 62.0 + 22.0 * f32::from(sor)));
+    // a mappasorok 22 képpontonként állnak a Mappák fejléce alatt
+    let elso = proba.app.get_mappafejlec_y() + 33.0;
+    proba.jobb_kattint((60.0, elso + 22.0 * f32::from(sor)));
     assert!(proba.helyi_nyitva(), "a mappasoron nem nyílt menü");
     proba.sor("Mappaleírás szerkesztése...")?;
     assert_eq!(proba.app.get_aktiv_mappa(), aktiv);
     Ok(())
+}
+
+/// A próbamappa adott sorszámú képei egy `tok` jelű albumban.
+fn album(sorszamok: &[usize]) -> AlbumLista {
+    let fotok = sorszamok
+        .iter()
+        .map(|i| AlbumFotoAdat {
+            ut: PathBuf::from(format!("/teszt/keptar/egy/kep-{i}.jpg")),
+            modositva_ns: 0,
+            felvetel_mp: None,
+            kezi_datum_mp: None,
+            csillagos: false,
+            album_tokenek: vec!["tok".to_owned()],
+            albumorder: None,
+        })
+        .collect();
+    let mappa = AlbumMappaAdat {
+        albumok: vec![AlbumDefinicio::uj("tok", Some("Próba"))],
+        fotok,
+    };
+    albumlista::osszeallit(&[mappa], u128::MAX)
+}
+
+#[test]
+fn album_nezetben_a_kep_menuje_az_album_kijeloleset_latja_es_a_valtozas_bezarja(
+) -> Result<(), String> {
+    let mut proba = Proba::kepekkel("helyimenu-album", 3)?;
+    proba.kijelol(ELSO_KEP, false);
+    proba.kijelol(MASODIK_KEP, true);
+    proba
+        .kezelo
+        .egy_eredmeny(&proba.app, Eredmeny::AlbumAdat(album(&[0, 1, 2]), None));
+    proba.app.invoke_album_valasztva("tok".into());
+    proba.feldolgoz();
+    assert_eq!(proba.app.get_aktiv_album().as_str(), "tok");
+    // az album-váltás törölte a kijelölést, a menü állapota sem őrizheti a régit
+    let helyi = proba.app.global::<HelyiMenuAllapot>();
+    assert_eq!(helyi.get_kijelolt_db(), 0);
+
+    proba.kijelol(MASODIK_KEP, false);
+    proba.kijelol(HARMADIK_KEP, true);
+    proba.jobb_kattint_es_feldolgoz(HARMADIK_KEP);
+    assert!(proba.helyi_nyitva());
+    // a harmadik kép kikerül az albumból: a menü sorszáma elavult
+    proba
+        .kezelo
+        .egy_eredmeny(&proba.app, Eredmeny::AlbumAdat(album(&[0, 1]), None));
+    proba.rajzol();
+    assert!(!proba.helyi_nyitva(), "a menü elavult sorszámmal nyitva");
+    assert_eq!(proba.kijeloltek(), [1]);
+
+    proba.jobb_kattint_es_feldolgoz(MASODIK_KEP);
+    proba.sor(EGY_KEPES_TETEL)?;
+    proba.megnyitva("kep-1.jpg")
 }
 
 #[test]

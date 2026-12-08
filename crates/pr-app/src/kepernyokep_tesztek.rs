@@ -190,9 +190,10 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(mappas.dimensions(), (1000, 680));
-    // A kijelölt mappasor bal széle (5, 61) a szöveg előtt is #25648b kijelölőszínű; a sor a
-    // 29 képpontos menüsor és a 22 képpontos fejléc alatt kezdődik.
-    assert_eq!(*mappas.get_pixel(5, 61), Rgb([37, 100, 139]));
+    // A kijelölt mappasor bal széle (5, 127) a szöveg előtt is #25648b kijelölőszínű; a sor a
+    // 29 px menüsor, az Albumok szakasz (66 px: fejléc + Legutóbb frissítve + Csillagozott) és a
+    // 22 px Mappák fejléc alatt kezdődik.
+    assert_eq!(*mappas.get_pixel(5, 127), Rgb([37, 100, 139]));
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,
@@ -389,9 +390,13 @@ fn kozel(kep: &RgbImage, x: u32, y: u32, szin: Rgb<u8>) -> bool {
     kapott.iter().zip(szin.0).all(|(&a, b)| a.abs_diff(b) <= 12)
 }
 
+/// A fa első sorának teteje: a 29 képpontos menüsor, az Albumok szakasz (fejléc és a friss
+/// mintán a "Legutóbb frissítve" meg a "Csillagozott képek" sor) és a Mappák fejléce (#362).
+const FA_TETEJE: u32 = 29 + 3 * 22 + 22;
+
 /// Van-e az oldalsáv `sor`-adik sorában, az `x0` oszloptól, a háttértől eltérő képpont.
 fn sorban_van_rajz(kep: &RgbImage, sor: u32, x0: u32) -> bool {
-    let teto = 51 + 22 * sor;
+    let teto = FA_TETEJE + 22 * sor;
     (teto..teto + 22).any(|y| (x0..220).any(|x| *kep.get_pixel(x, y) != Rgb([243, 243, 243])))
 }
 
@@ -466,7 +471,7 @@ fn a_teljes_fa_kepernyokep_megjeleniti_a_fat_es_a_boritokat() -> Result<(), Stri
         "a gyökérsor nem rajzolódott ki"
     );
     for (sor, &(melyseg, borito)) in (1..).zip(&sorok) {
-        let teto = 51 + 22 * sor;
+        let teto = FA_TETEJE + 22 * sor;
         // a fanyíl utáni ikonhely bal széle az `oldalsav.slint` elrendezése szerint
         let ikon = 22 + 17 * melyseg;
         let (x, y, szin) = match borito {

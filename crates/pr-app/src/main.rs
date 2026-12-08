@@ -25,7 +25,11 @@ pub mod mappakezelo_megerosites;
 pub mod mappalista_nezet;
 pub mod mappapanel_megerosites;
 // A mappalista Albumok szakaszának felülettől független modellje.
+mod album_nezet;
 pub mod albumlista;
+mod albumok_felulet;
+mod albumok_olvasas;
+mod index_sor;
 // A rács bélyegképfeliratának felülettől független modellje.
 pub mod belyegfelirat;
 // A főmenüsor felület nélküli adatmodellje.
@@ -92,8 +96,8 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AppWindow, Cella, HelyiMenuAllapot, MappaElem, MenuAllapot, MenuCim, MenuPanel, MenuTetel,
-    NezetMenuAllapot, Sor,
+    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, MappaElem, MenuAllapot, MenuCim, MenuPanel,
+    MenuTetel, NezetMenuAllapot, Sor,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

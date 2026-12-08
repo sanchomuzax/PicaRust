@@ -103,11 +103,6 @@ fn kep_kozepe(oszlop: u8) -> (f32, f32) {
     (310.0 + 160.0 * f32::from(oszlop), 291.0)
 }
 
-/// Az oldalsáv mappasorainak közepe (51 képponttól 22 képpontonként).
-fn mappasor_kozepe(sor: u8) -> (f32, f32) {
-    (60.0, 62.0 + 22.0 * f32::from(sor))
-}
-
 struct Helyi {
     proba: Proba,
     megnyitott: Rc<RefCell<Vec<i32>>>,
@@ -153,6 +148,13 @@ impl Helyi {
         ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
         ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
         self.proba.rajz();
+    }
+
+    /// Az oldalsáv mappasorainak közepe: 22 képpontonként a Mappák fejléce alatt, amely az
+    /// Albumok szakasz magasságával együtt mozog.
+    fn mappasor_kozepe(&self, sor: u8) -> (f32, f32) {
+        let elso = self.proba.app.get_mappafejlec_y() + 33.0;
+        (60.0, elso + 22.0 * f32::from(sor))
     }
 
     fn bal_kattint(&self, (x, y): (f32, f32)) {
@@ -270,7 +272,7 @@ fn jobb_kattintas_a_belyegkepen_a_kep_menujet_nyitja_a_modell_szerint() -> Resul
 #[test]
 fn jobb_kattintas_a_mappan_a_mappa_menujet_nyitja_a_mutatonal() -> Result<(), String> {
     let helyi = Helyi::uj()?;
-    let (x, y) = mappasor_kozepe(1);
+    let (x, y) = helyi.mappasor_kozepe(1);
     let sorok = helyi.menut_nyit((x, y))?;
     let feliratok: Vec<&str> = sorok.iter().map(|r| r.felirat.as_str()).collect();
     assert_eq!(feliratok, MAPPA_MENU_SPEC);
@@ -301,10 +303,10 @@ fn evszam_es_gyoker_soron_nincs_mappamenu() -> Result<(), String> {
         .set_mappak(ModelRc::new(VecModel::from(sorok)));
     helyi.proba.rajz();
     for sor in [0, 1] {
-        helyi.jobb_kattint(mappasor_kozepe(sor));
+        helyi.jobb_kattint(helyi.mappasor_kozepe(sor));
         assert_eq!(helyi.proba.nyitott(), -1, "{sor}. sor");
     }
-    helyi.menut_nyit(mappasor_kozepe(2))?;
+    helyi.menut_nyit(helyi.mappasor_kozepe(2))?;
     Ok(())
 }
 
@@ -313,7 +315,7 @@ fn a_bal_gomb_nem_nyit_helyi_menut() -> Result<(), String> {
     let helyi = Helyi::uj()?;
     helyi.bal_kattint(kep_kozepe(0));
     assert_eq!(helyi.proba.nyitott(), -1);
-    helyi.bal_kattint(mappasor_kozepe(1));
+    helyi.bal_kattint(helyi.mappasor_kozepe(1));
     assert_eq!(helyi.proba.nyitott(), -1);
     assert_eq!(*helyi.proba.mappa_valasztasok.borrow(), [1]);
     Ok(())
@@ -369,7 +371,7 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
     helyi.proba.billentyuzik("Esc")?;
     helyi.proba.app.set_aktiv_mappa(0);
     helyi.proba.app.set_van_kijeloles(true);
-    helyi.menut_nyit(mappasor_kozepe(0))?;
+    helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     let (elo, pipalt) = elo_es_pipalt(&helyi);
     assert_eq!(
         elo,
@@ -483,7 +485,7 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     // 28 a gyökérben (a Megjelenítés és a két almenü nélkül), 4 és 1 az almenükben
     assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 26 + 4 + 1);
     helyi.proba.billentyuzik("Esc")?;
-    let mappa = helyi.menut_nyit(mappasor_kozepe(0))?;
+    let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa kijelölő parancsai közül az Összes kijelölése és a Megfordítás aktív
     assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6 - 2);
     assert!(helyi.megnyitott.borrow().is_empty());
@@ -495,7 +497,7 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
 #[test]
 fn az_esc_bezarja_es_nyitott_menunel_a_billentyuparancs_nem_fut() -> Result<(), String> {
     let helyi = Helyi::uj()?;
-    for pont in [kep_kozepe(0), mappasor_kozepe(0)] {
+    for pont in [kep_kozepe(0), helyi.mappasor_kozepe(0)] {
         helyi.menut_nyit(pont)?;
         helyi.proba.billentyuzik("Ctrl+End")?;
         assert!(helyi.proba.konyvtar_szelek.borrow().is_empty());
@@ -514,13 +516,13 @@ fn a_menun_kivuli_kattintas_zar_es_nem_jut_at() -> Result<(), String> {
     let helyi = Helyi::uj()?;
     // bal gombbal az oldalsáv mappáján: zár, nem választ
     helyi.menut_nyit(kep_kozepe(0))?;
-    helyi.bal_kattint(mappasor_kozepe(0));
+    helyi.bal_kattint(helyi.mappasor_kozepe(0));
     assert_eq!(helyi.proba.nyitott(), -1);
     assert!(helyi.proba.mappa_valasztasok.borrow().is_empty());
 
     // jobb gombbal: zár, és nem nyit másik menüt
     helyi.menut_nyit(kep_kozepe(0))?;
-    helyi.jobb_kattint(mappasor_kozepe(0));
+    helyi.jobb_kattint(helyi.mappasor_kozepe(0));
     assert_eq!(helyi.proba.nyitott(), -1);
 
     // a menüsor címén is csak zár
@@ -529,7 +531,7 @@ fn a_menun_kivuli_kattintas_zar_es_nem_jut_at() -> Result<(), String> {
     assert_eq!(helyi.proba.nyitott(), -1);
 
     // bezárva a kattintás megint a mappasoré
-    helyi.bal_kattint(mappasor_kozepe(0));
+    helyi.bal_kattint(helyi.mappasor_kozepe(0));
     assert_eq!(*helyi.proba.mappa_valasztasok.borrow(), [0]);
     assert!(helyi.megnyitott.borrow().is_empty());
     Ok(())
@@ -581,10 +583,13 @@ fn a_kepernyokep_a_helyi_menut_nyitva_rajzolja() -> Result<(), String> {
         .collect();
     std::fs::remove_dir_all(&alap).map_err(|h| h.to_string())?;
     let kepek = kepek?;
-    // a panel bal kerete a megnyitás pontján: a kép menüje 310;291, a mappáé 60;84 körül
+    // a panel bal kerete a megnyitás pontján: a kép menüje 310;291-nél, a mappáé x = 60-nál,
+    // a második mappasor magasságában
     let keret = image::Rgb([0xa7, 0xa7, 0xa7]);
     assert_eq!(*kepek[0].get_pixel(310, 300), keret);
     assert_eq!(*kepek[1].get_pixel(60, 200), keret);
+    // a mappamenü nem az Albumok szakaszon nyílik, hanem lejjebb, a mappasorok között
+    assert_ne!(*kepek[1].get_pixel(60, 100), keret);
     assert_ne!(*kepek[1].get_pixel(310, 300), keret);
     // a kép menüjében nincs pipálható tétel: a feliratok a kerethez közel kezdődnek, mint a
     // PicasaPy menüjében, nem a menüsor 24 képpontos pipahelye után

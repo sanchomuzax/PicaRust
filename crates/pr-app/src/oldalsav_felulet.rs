@@ -7,22 +7,25 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
-use slint::{ComponentHandle, Image, Model, SharedString, VecModel};
+use pr_thumbs::belyegkep::Pixelek;
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
+use crate::albumok_felulet::AlbumokKezelo;
 use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO};
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
-use crate::racsmodell::Allapot;
+use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, MappaElem};
 
 /// A mappalista egy sorának magassága az `app.slint` szerint.
 const OLDALSAV_SOR: f32 = 22.0;
 
 /// A bal oldalsáv, a nézetmenü és a háttérbeállítás-író közös felületi állapota.
-pub(super) struct OldalsavKezelo {
+pub(crate) struct OldalsavKezelo {
     pub(super) modell: OldalsavModell,
     pub(super) lista: Rc<VecModel<MappaElem>>,
+    pub(crate) albumok: AlbumokKezelo,
     boritok: HashMap<String, Image>,
     /// Mappánként a legutóbb borítónak kért kép.
     borito_kerve: HashMap<PathBuf, Foto>,
@@ -43,12 +46,19 @@ impl OldalsavKezelo {
         Self {
             modell: OldalsavModell::uj(tarolt, rendszer_mappak, figyelt_gyokerek),
             lista,
+            albumok: AlbumokKezelo::default(),
             boritok: HashMap::new(),
             borito_kerve: HashMap::new(),
             iro: iro.map(Rc::new),
             volt_nezet_adat: false,
             volt_felhasznaloi_valtas: false,
         }
+    }
+
+    pub(super) fn kot_app(&self, app: &AppWindow) {
+        app.set_mappak(ModelRc::from(Rc::clone(&self.lista)));
+        app.set_albumok(ModelRc::from(Rc::clone(&self.albumok.lista)));
+        self.szinkronizal(app);
     }
 
     pub(super) fn szinkronizal(&self, app: &AppWindow) {
@@ -58,6 +68,7 @@ impl OldalsavKezelo {
         app.set_mappak_csukva(self.modell.csukott());
         app.set_nezet_menu(self.modell.menu_allapot());
         app.set_aktiv_mappa(self.modell.aktiv_sor_index());
+        self.albumok.szinkronizal(app);
     }
 
     /// Azonos sorszámnál csak a megváltozott sorokat írja át: a teljes csere eldobná a
@@ -186,6 +197,7 @@ pub(super) fn bekot_visszahivasok(
     oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
     felulet_ki: &Sender<super::FeluletiEsemeny>,
 ) {
+    let felulet_ki_eredeti = felulet_ki.clone();
     let (gyenge, a, ok, felulet_ki) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -204,12 +216,18 @@ pub(super) fn bekot_visszahivasok(
             valasztott
         };
         if let Some(ut) = ut {
+            if ok.borrow().albumok.aktiv_e() {
+                let _ = felulet_ki.send(super::FeluletiEsemeny::MappaUtValasztva(ut));
+                return;
+            }
             if let Some(mappa) = a.borrow().mappa_index_ut(&ut) {
                 let _ = felulet_ki.send(super::FeluletiEsemeny::MappaValasztva(mappa));
             }
             gorgetes_mappara(&app, &a, &ut);
         }
     });
+
+    crate::albumok_felulet::bekot_visszahivasok(app, oldalsav_kezelo, &felulet_ki_eredeti);
 
     let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
     app.on_fa_ag_kapcsol(move |sor_index| {
@@ -286,10 +304,52 @@ pub(super) fn borito_munkak_allapotbol(
     allapot: &RefCell<Allapot>,
     oldalsav_kezelo: &RefCell<OldalsavKezelo>,
 ) -> Vec<Munka> {
-    if !oldalsav_kezelo.borrow().modell.belyegkepek_latszanak() {
+    let ok = oldalsav_kezelo.borrow();
+    if !ok.modell.belyegkepek_latszanak() {
         return Vec::new();
     }
-    allapot.borrow().elso_kepek()
+    match ok.albumok.felretett() {
+        // a kép nincs feltétlenül a rácsban, az eredményt útvonal szerint ismerjük fel
+        Some(konyvtar) => konyvtar
+            .elso_kepek()
+            .map(|foto| Munka {
+                id: 0,
+                foto: foto.clone(),
+                mutat: true,
+            })
+            .collect(),
+        None => allapot.borrow().elso_kepek(),
+    }
+}
+
+/// A megérkezett bélyegkép a rácsba kerül, és ha egy mappa első képe, az oldalsáv borítója
+/// lesz. Visszaadja az érintett rácssort, és hogy változott-e látszó borító.
+pub(super) fn belyegkep_erkezett(
+    allapot: &RefCell<Allapot>,
+    oldalsav_kezelo: &RefCell<OldalsavKezelo>,
+    id: usize,
+    foto: &Foto,
+    kep: Option<Pixelek>,
+) -> (Option<usize>, bool) {
+    let mut ok = oldalsav_kezelo.borrow_mut();
+    // album-nézetben a rács szakaszai nem a mappák, ezért a félretett képtár dönt
+    let album_borito = ok.albumok.felretett().map(|konyvtar| {
+        let mappa = konyvtar.borito_mappaja(foto)?;
+        let kep = kep_slintbe(kep.as_ref()?);
+        Some((mappa.to_string_lossy().into_owned(), kep))
+    });
+    let van_kep = kep.is_some();
+    let mut allapot = allapot.borrow_mut();
+    let sor = allapot.kep_erkezett(id, foto, kep);
+    let borito = album_borito.unwrap_or_else(|| {
+        van_kep
+            .then(|| allapot.borito_frissites(id, foto))
+            .flatten()
+    });
+    (
+        sor,
+        borito.is_some_and(|(ut, kep)| ok.borito_erkezett(ut, kep)),
+    )
 }
 
 pub(super) fn kuldd_borito_munkakat(

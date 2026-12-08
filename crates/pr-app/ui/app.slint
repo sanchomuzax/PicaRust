@@ -3,10 +3,10 @@
 import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
-import { MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
+import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 
-export { KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -20,6 +20,9 @@ export component AppWindow inherits Window {
     forward-focus: billentyuk;
 
     in property <[Sor]> sorok;
+    in property <[AlbumElem]> albumok;
+    in property <string> aktiv-album: "";
+    in property <bool> albumok-csukva: false;
     in property <[MappaElem]> mappak;
     in property <int> aktiv-mappa: -1;
     in property <string> allapot;
@@ -45,9 +48,12 @@ export component AppWindow inherits Window {
     in property <bool> van-kijeloles;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
+    out property <length> mappafejlec-y: MenuAllapot.magassag + oldalsav.mappak-teteje;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
 
+    callback album-valasztva(string);
+    callback albumfejlec-kapcsol();
     callback mappa-valasztva(int);
     callback fa-ag-kapcsol(int);
     callback mappafejlec-kapcsol();
@@ -109,11 +115,16 @@ export component AppWindow inherits Window {
             y: MenuAllapot.magassag;
             width: 230px;
             height: parent.height - 24px - MenuAllapot.magassag;
+            albumok: root.albumok;
+            aktiv-album: root.aktiv-album;
+            albumok-csukva: root.albumok-csukva;
             mappak: root.mappak;
             aktiv-mappa: root.aktiv-mappa;
             mappafejlec: root.mappafejlec;
             fa-nezet: root.fa-nezet;
             mappak-csukva: root.mappak-csukva;
+            album-valasztva(token) => { root.album-valasztva(token); }
+            albumfejlec-kapcsol => { root.albumfejlec-kapcsol(); }
             mappa-valasztva(i) => { root.mappa-valasztva(i); }
             fa-ag-kapcsol(i) => { root.fa-ag-kapcsol(i); }
             mappafejlec-kapcsol => { root.mappafejlec-kapcsol(); }
