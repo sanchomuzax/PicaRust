@@ -347,6 +347,14 @@ impl Index {
         albumok::album_mappa_adatok(&self.kapcsolat, mappak)
     }
 
+    /// Az Albumok adatai mellett visszaadja a képek katalógusrekordjainak sorrendjét is.
+    pub fn album_mappa_adatok_es_index_sorrend(
+        &self,
+        mappak: &[Mappa],
+    ) -> Result<(Vec<IndexAlbumMappaAdat>, Vec<PathBuf>), Hiba> {
+        albumok::album_mappa_adatok_es_index_sorrend(&self.kapcsolat, mappak)
+    }
+
     /// Szavanként keres a fájlnévben és a mappa nevében, előtaggal és kizárással.
     pub fn keres(&self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
         keresesi_szoveg::keres(&self.kapcsolat, kereses)

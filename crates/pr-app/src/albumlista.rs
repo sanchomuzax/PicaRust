@@ -64,7 +64,7 @@ pub struct AlbumFotoAdat {
 pub struct AlbumMappaAdat {
     /// A mappa `.picasa.ini` fájljából kiolvasott albumok.
     pub albumok: Vec<AlbumDefinicio>,
-    /// A mappa képei a katalógus rekordsorrendjében.
+    /// A mappa képei a katalóguson belüli rekordsorrendjükben.
     pub fotok: Vec<AlbumFotoAdat>,
 }
 
@@ -147,15 +147,30 @@ impl AlbumLista {
 
 /// Albumlistát épít a mappánként már kiolvasott adatokból.
 ///
-/// A mappák és a képek sorrendje a hívó katalógusának rekordsorrendje (a PicasaPy-ban
-/// `photos.id`). A `]updated` tagja az a kép, amelynek dátumkulcsa (kézi dátum, ennek hiányában
-/// EXIF felvételi dátum, mindkettő hiányában a fájl módosítási ideje) szigorúan újabb a `most_ns`
-/// előtti hét napnál; sorrendje a bemenet fordítottja, legfeljebb 250 kép, és friss kép nélkül a
-/// sor elmarad. A csillagos képek és a kézi hely nélküli albumtagok mappaútvonal, majd fájlnév
-/// szerint állnak.
+/// A `]updated` tagja a bemenet dátumkulcsa szerint szigorúan újabb a `most_ns` előtti hét
+/// napnál; sorrendje a bemenet fordítottja, legfeljebb 250 kép, és friss kép nélkül a sor
+/// elmarad. Az index teljes rekordsorrendjét az [`osszeallit_index_sorrenddel`] változat kapja.
+/// A csillagos képek és a kézi hely nélküli albumtagok mappaútvonal, majd fájlnév szerint állnak.
 pub fn osszeallit(mappak: &[AlbumMappaAdat], most_ns: u128) -> AlbumLista {
+    osszeallit_belso(mappak, most_ns, None)
+}
+
+/// Albumlistát épít az indexből kapott globális katalógussorrenddel.
+pub(crate) fn osszeallit_index_sorrenddel(
+    mappak: &[AlbumMappaAdat],
+    most_ns: u128,
+    index_sorrend: &[PathBuf],
+) -> AlbumLista {
+    osszeallit_belso(mappak, most_ns, Some(index_sorrend))
+}
+
+fn osszeallit_belso(
+    mappak: &[AlbumMappaAdat],
+    most_ns: u128,
+    index_sorrend: Option<&[PathBuf]>,
+) -> AlbumLista {
     let fotok = egyedi_fotok(mappak);
-    let albumok = friss_sor(&fotok, most_ns)
+    let albumok = friss_sor(&fotok, most_ns, index_sorrend)
         .into_iter()
         .chain(std::iter::once(csillagos_sor(&fotok)))
         .chain(felhasznaloi_sorok(album_definiciok(mappak), &fotok))
@@ -175,12 +190,33 @@ fn egyedi_fotok(mappak: &[AlbumMappaAdat]) -> Vec<&AlbumFotoAdat> {
         .collect()
 }
 
-fn friss_sor(fotok: &[&AlbumFotoAdat], most_ns: u128) -> Option<AlbumSor> {
+fn friss_sor(
+    fotok: &[&AlbumFotoAdat],
+    most_ns: u128,
+    index_sorrend: Option<&[PathBuf]>,
+) -> Option<AlbumSor> {
     let kuszob_ns = elojeles_ns(most_ns) - FRISS_ELETKOR_NS;
-    let tagok: Vec<PathBuf> = fotok
+    let mut friss: Vec<_> = fotok
         .iter()
-        .rev()
+        .copied()
         .filter(|foto| datumkulcs_ns(foto) > kuszob_ns)
+        .collect();
+    if let Some(index_sorrend) = index_sorrend {
+        let index_poziciok: HashMap<&Path, usize> = index_sorrend
+            .iter()
+            .enumerate()
+            .map(|(pozicio, ut)| (ut.as_path(), pozicio))
+            .collect();
+        friss.sort_by(|bal, jobb| {
+            index_poziciok
+                .get(jobb.ut.as_path())
+                .cmp(&index_poziciok.get(bal.ut.as_path()))
+        });
+    } else {
+        friss.reverse();
+    }
+    let tagok: Vec<PathBuf> = friss
+        .into_iter()
         .take(FRISS_MAXIMUM)
         .map(|foto| foto.ut.clone())
         .collect();
