@@ -26,6 +26,11 @@ horgonykezelo_fuggveny_es_modellcsere|1|1|2
 
 pub const PICASAPY_NEZO_MERES: &str = r###"nezo_kozepso_kep_torlese|1|file:///picasapy-meres/album/c.jpg
 nezo_utolso_kep_torlese|2|
+nezo_utolso_kep_torlese_utan_uj_kep|2|file:///picasapy-meres/album/d.jpg
+nezo_elotte_kep_torlese|1|file:///picasapy-meres/album/c.jpg
+"###;
+
+pub const PICASAPY_MODOSULT_MERES: &str = r###"modosult_kep_kijelolese|1|1|1
 "###;
 
 fn rogzits(tabla: &mut String, nev: &str, kijeloles: &Kijeloles) {
@@ -117,6 +122,23 @@ fn meresi_tabla() -> String {
     tabla
 }
 
+fn nezo_sor(allapot: &Allapot, eredmeny: NezoEredmeny) -> (String, String) {
+    match eredmeny {
+        NezoEredmeny::Ujratoltendo { id, foto } => (
+            id.to_string(),
+            format!("file://{}", foto.ut.to_string_lossy()),
+        ),
+        NezoEredmeny::Kiuritendo { id } => {
+            assert_eq!(allapot.nezett, Some(id));
+            (id.to_string(), String::new())
+        }
+        NezoEredmeny::Valtozatlan => (
+            allapot.nezett.map_or(-1, |id| id as isize).to_string(),
+            String::new(),
+        ),
+    }
+}
+
 fn nezo_meresi_tabla() -> String {
     let munkak = Arc::new(Sorban::<Munka>::uj());
     let regi = [mappa(
@@ -128,10 +150,11 @@ fn nezo_meresi_tabla() -> String {
         ],
     )];
     let mut tabla = String::new();
-    for (nev, kezdo_index, uj_fotok) in [
+    for (nev, kezdo_index, torolt, uj_fotok) in [
         (
             "nezo_kozepso_kep_torlese",
             1,
+            "/picasapy-meres/album/b.jpg",
             vec![
                 foto("/picasapy-meres/album/a.jpg", 1, 1),
                 foto("/picasapy-meres/album/c.jpg", 3, 3),
@@ -140,6 +163,7 @@ fn nezo_meresi_tabla() -> String {
         (
             "nezo_utolso_kep_torlese",
             2,
+            "/picasapy-meres/album/c.jpg",
             vec![
                 foto("/picasapy-meres/album/a.jpg", 1, 1),
                 foto("/picasapy-meres/album/b.jpg", 2, 2),
@@ -149,11 +173,6 @@ fn nezo_meresi_tabla() -> String {
         let mut allapot = Allapot::uj(2, Arc::clone(&munkak));
         allapot.hozzaad(regi[0].clone(), 3);
         allapot.nezett = Some(kezdo_index);
-        let torolt = if kezdo_index == 1 {
-            "/picasapy-meres/album/b.jpg"
-        } else {
-            "/picasapy-meres/album/c.jpg"
-        };
         let eredmeny = valtozas_alkalmaz::alkalmaz(
             &mut allapot,
             &mut Kijeloles::uj(),
@@ -163,26 +182,56 @@ fn nezo_meresi_tabla() -> String {
             },
             &[mappa("/picasapy-meres/album", uj_fotok)],
         );
-        let (index, ut) = match eredmeny.nezo {
-            NezoEredmeny::Ujratoltendo { id, foto } => (
-                id.to_string(),
-                format!("file://{}", foto.ut.to_string_lossy()),
-            ),
-            NezoEredmeny::Kiuritendo { id } => {
-                assert_eq!(allapot.nezett, None);
-                (id.to_string(), String::new())
-            }
-            NezoEredmeny::Valtozatlan => (
-                allapot.nezett.map_or(-1, |id| id as isize).to_string(),
-                String::new(),
-            ),
-        };
+        let (index, ut) = nezo_sor(&allapot, eredmeny.nezo);
         tabla.push_str(&format!("{nev}|{index}|{ut}\n"));
+        if nev == "nezo_utolso_kep_torlese" {
+            let novekedett = valtozas_alkalmaz::alkalmaz(
+                &mut allapot,
+                &mut Kijeloles::uj(),
+                &Valtozasok {
+                    uj_kepek: vec![PathBuf::from("/picasapy-meres/album/d.jpg")],
+                    ..Valtozasok::default()
+                },
+                &[mappa(
+                    "/picasapy-meres/album",
+                    vec![
+                        foto("/picasapy-meres/album/a.jpg", 1, 1),
+                        foto("/picasapy-meres/album/b.jpg", 2, 2),
+                        foto("/picasapy-meres/album/d.jpg", 4, 4),
+                    ],
+                )],
+            );
+            let (uj_index, uj_ut) = nezo_sor(&allapot, novekedett.nezo);
+            tabla.push_str(&format!(
+                "nezo_utolso_kep_torlese_utan_uj_kep|{uj_index}|{uj_ut}\n"
+            ));
+        }
     }
+
+    let mut elotte_allapot = Allapot::uj(2, Arc::clone(&munkak));
+    elotte_allapot.hozzaad(regi[0].clone(), 3);
+    elotte_allapot.nezett = Some(1);
+    let eredmeny = valtozas_alkalmaz::alkalmaz(
+        &mut elotte_allapot,
+        &mut Kijeloles::uj(),
+        &Valtozasok {
+            megszunt_kepek: vec![PathBuf::from("/picasapy-meres/album/a.jpg")],
+            ..Valtozasok::default()
+        },
+        &[mappa(
+            "/picasapy-meres/album",
+            vec![
+                foto("/picasapy-meres/album/b.jpg", 2, 2),
+                foto("/picasapy-meres/album/c.jpg", 3, 3),
+            ],
+        )],
+    );
+    let (index, ut) = nezo_sor(&elotte_allapot, eredmeny.nezo);
+    tabla.push_str(&format!("nezo_elotte_kep_torlese|{index}|{ut}\n"));
     tabla
 }
 
-fn foto(ut: &str, meret: u64, mtime_ns: u128) -> Foto {
+fn foto(ut: &str, meret: u64, mtime_ns: i128) -> Foto {
     Foto {
         ut: PathBuf::from(ut),
         meret,
@@ -370,8 +419,160 @@ fn az_ervenytelen_nezett_index_torleskor_kiuritendo_nezokepet_jelez() {
     let alkalmazas =
         valtozas_alkalmaz::alkalmaz(&mut allapot, &mut Kijeloles::uj(), &valtozasok, &uj);
 
-    assert_eq!(allapot.nezett, None);
+    assert_eq!(allapot.nezett, Some(1));
     assert_eq!(alkalmazas.nezo, NezoEredmeny::Kiuritendo { id: 1 });
+}
+
+#[test]
+fn modosult_kepnel_a_kijeloles_a_futtatott_picasapy_kimenetet_adja() {
+    let munkak = Arc::new(Sorban::<Munka>::uj());
+    let mut allapot = Allapot::uj(2, Arc::clone(&munkak));
+    allapot.hozzaad(
+        mappa(
+            "/picasapy-meres/album",
+            vec![
+                foto("/picasapy-meres/album/a.jpg", 1, 1),
+                foto("/picasapy-meres/album/b.jpg", 2, 2),
+                foto("/picasapy-meres/album/c.jpg", 3, 3),
+            ],
+        ),
+        3,
+    );
+    let mut kijeloles = Kijeloles::uj();
+    kijeloles.kattintas(1, false, false, None);
+    let uj = vec![mappa(
+        "/picasapy-meres/album",
+        vec![
+            foto("/picasapy-meres/album/a.jpg", 1, 1),
+            foto("/picasapy-meres/album/b.jpg", 20, 20),
+            foto("/picasapy-meres/album/c.jpg", 3, 3),
+        ],
+    )];
+    let valtozasok = Valtozasok {
+        modosult_kepek: vec![PathBuf::from("/picasapy-meres/album/b.jpg")],
+        ..Valtozasok::default()
+    };
+
+    let alkalmazas = valtozas_alkalmaz::alkalmaz(&mut allapot, &mut kijeloles, &valtozasok, &uj);
+
+    assert!(alkalmazas.racs_frissult);
+    let mut tabla = String::new();
+    rogzits(&mut tabla, "modosult_kep_kijelolese", &kijeloles);
+    assert_eq!(tabla.as_bytes(), PICASAPY_MODOSULT_MERES.as_bytes());
+}
+
+#[test]
+fn a_kiesett_nezett_index_ujra_megno_listanal_betolti_az_uj_kepet() {
+    let munkak = Arc::new(Sorban::<Munka>::uj());
+    let mut allapot = Allapot::uj(2, Arc::clone(&munkak));
+    allapot.hozzaad(
+        mappa(
+            "keptar/album",
+            vec![
+                foto("keptar/album/a.jpg", 1, 1),
+                foto("keptar/album/b.jpg", 2, 2),
+            ],
+        ),
+        2,
+    );
+    allapot.nezett = Some(1);
+
+    let elso = valtozas_alkalmaz::alkalmaz(
+        &mut allapot,
+        &mut Kijeloles::uj(),
+        &Valtozasok {
+            megszunt_kepek: vec![PathBuf::from("keptar/album/b.jpg")],
+            ..Valtozasok::default()
+        },
+        &[mappa(
+            "keptar/album",
+            vec![foto("keptar/album/a.jpg", 1, 1)],
+        )],
+    );
+    assert_eq!(elso.nezo, NezoEredmeny::Kiuritendo { id: 1 });
+    assert_eq!(allapot.nezett, Some(1));
+
+    let masodik = valtozas_alkalmaz::alkalmaz(
+        &mut allapot,
+        &mut Kijeloles::uj(),
+        &Valtozasok {
+            uj_kepek: vec![PathBuf::from("keptar/album/c.jpg")],
+            ..Valtozasok::default()
+        },
+        &[mappa(
+            "keptar/album",
+            vec![
+                foto("keptar/album/a.jpg", 1, 1),
+                foto("keptar/album/c.jpg", 3, 3),
+            ],
+        )],
+    );
+    assert_eq!(allapot.nezett, Some(1));
+    assert_eq!(
+        masodik.nezo,
+        NezoEredmeny::Ujratoltendo {
+            id: 1,
+            foto: foto("keptar/album/c.jpg", 3, 3),
+        }
+    );
+}
+
+#[test]
+fn a_nezett_kep_elotti_kep_torlese_elmozdult_indexen_ujratolt_vagy_kiurit() {
+    let munkak = Arc::new(Sorban::<Munka>::uj());
+    let mut allapot = Allapot::uj(2, Arc::clone(&munkak));
+    allapot.hozzaad(
+        mappa(
+            "keptar/album",
+            vec![
+                foto("keptar/album/a.jpg", 1, 1),
+                foto("keptar/album/b.jpg", 2, 2),
+                foto("keptar/album/c.jpg", 3, 3),
+            ],
+        ),
+        3,
+    );
+    allapot.nezett = Some(1);
+
+    let eltolodott = valtozas_alkalmaz::alkalmaz(
+        &mut allapot,
+        &mut Kijeloles::uj(),
+        &Valtozasok {
+            megszunt_kepek: vec![PathBuf::from("keptar/album/a.jpg")],
+            ..Valtozasok::default()
+        },
+        &[mappa(
+            "keptar/album",
+            vec![
+                foto("keptar/album/b.jpg", 2, 2),
+                foto("keptar/album/c.jpg", 3, 3),
+            ],
+        )],
+    );
+    assert_eq!(allapot.nezett, Some(1));
+    assert_eq!(
+        eltolodott.nezo,
+        NezoEredmeny::Ujratoltendo {
+            id: 1,
+            foto: foto("keptar/album/c.jpg", 3, 3),
+        }
+    );
+
+    allapot.nezett = Some(1);
+    let kiesett = valtozas_alkalmaz::alkalmaz(
+        &mut allapot,
+        &mut Kijeloles::uj(),
+        &Valtozasok {
+            megszunt_kepek: vec![PathBuf::from("keptar/album/b.jpg")],
+            ..Valtozasok::default()
+        },
+        &[mappa(
+            "keptar/album",
+            vec![foto("keptar/album/c.jpg", 3, 3)],
+        )],
+    );
+    assert_eq!(allapot.nezett, Some(1));
+    assert_eq!(kiesett.nezo, NezoEredmeny::Kiuritendo { id: 1 });
 }
 
 #[test]
@@ -450,18 +651,35 @@ fn a_nezett_foto_csak_valtozaskor_toltodik_ujra() {
 
 #[test]
 fn a_nyitott_nezo_harom_allapotahoz_a_felulet_helyes_muveletet_valasztja() {
-    let foto = foto("keptar/album/a.jpg", 10, 10);
+    let minta = foto("keptar/album/a.jpg", 10, 10);
     assert_eq!(
         valtozas_alkalmaz::feluleti_nezo_dontes(&NezoEredmeny::Valtozatlan, true),
         NezoTeendo::NemTeendo
     );
     assert_eq!(
-        valtozas_alkalmaz::feluleti_nezo_dontes(&NezoEredmeny::Ujratoltendo { id: 0, foto }, true,),
+        valtozas_alkalmaz::feluleti_nezo_dontes(
+            &NezoEredmeny::Ujratoltendo {
+                id: 0,
+                foto: minta.clone(),
+            },
+            true,
+        ),
         NezoTeendo::Ujratoltes
     );
     assert_eq!(
         valtozas_alkalmaz::feluleti_nezo_dontes(&NezoEredmeny::Kiuritendo { id: 0 }, true),
         NezoTeendo::Kiurites
+    );
+    assert_eq!(
+        valtozas_alkalmaz::feluleti_nezo_dontes(&NezoEredmeny::Valtozatlan, false),
+        NezoTeendo::NemTeendo
+    );
+    assert_eq!(
+        valtozas_alkalmaz::feluleti_nezo_dontes(
+            &NezoEredmeny::Ujratoltendo { id: 0, foto: minta },
+            false,
+        ),
+        NezoTeendo::NemTeendo
     );
     assert_eq!(
         valtozas_alkalmaz::feluleti_nezo_dontes(&NezoEredmeny::Kiuritendo { id: 0 }, false),

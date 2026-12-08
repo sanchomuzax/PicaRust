@@ -17,16 +17,28 @@
 //!    útvonal-előtagok alatti fák kimaradnak.
 //! 4. **Ini-only mappa.** A [`BejarasBeallitas::ini_mappak`] kapcsolóval a csak `.picasa.ini`
 //!    (vagy `Picasa.ini`) fájlt tartalmazó mappa is bekerül, kép nélkül. Kapcsoló nélkül nem.
+//! 5. **Olvasási hibák (#306, #316).** A [`crate::fa_beolvas_hibaval`] ugyanezekkel a
+//!    szabályokkal jár, de jelzi a nem olvasható mappát és a ki nem deríthető linkcélt
+//!    (jogosultság, linkhurok); a megszűnt útvonal, így a törött mappalink, nem az. Jelzi azt is,
+//!    ha a névszűrő kihagyott egy almappát: a PicasaPy ebből tudja, hogy a gyökér elérhető.
+//!    A kép, amelynek az adata nem olvasható (törött vagy elérhetetlen fájllink, I/O-hiba),
+//!    mindkét bejárásban kimarad a találatok közül, a mappa többi képe és az almappái nem. Ha
+//!    egy mappának egy képe sem olvasható, mint a listázható, de be nem járható (`r--`) mappának,
+//!    a mappa maga is kimarad. A szigorú bejárás a megtalált mappa hibás képeit külön jelzi,
+//!    hogy a hívó a korábbi rekordjukat tartsa meg, ahogy a PicasaPy meglévő indexe a hibás kép
+//!    sorát (mérve); az induló beolvasásnak nincs korábbi állapota. A két bejárás találata csak
+//!    akkor térhet el, ha egy bejegyzés fajtája nem deríthető ki: ezt a szigorú bejárás
+//!    ismeretlen mappaként jelzi.
 //!
 //! Nem része a bejárásnak, szándékosan: a PicasaPy kizárólistája (`exclude`), a kihagyás-
-//! predikátum, a hibás bejegyzések listája, és a megszakadt írások ideiglenes fájljainak
+//! predikátum, a hibás bejegyzések naplója, és a megszakadt írások ideiglenes fájljainak
 //! törlése (a csomag csak olvas). A gyökér útvonalát a hívó adja meg, a PicasaPy feloldja.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::DirEntry;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use crate::fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 use crate::{Foto, Mappa};
@@ -256,41 +268,116 @@ struct Almappa {
     szimlink: bool,
 }
 
-fn foto(ut: &Path) -> Option<Foto> {
-    // A metadata követi a linket: a törött link itt esik ki.
-    let adat = std::fs::metadata(ut).ok()?;
-    let mtime_ns = adat
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos());
-    Some(Foto {
-        ut: ut.to_path_buf(),
-        meret: adat.len(),
-        mtime_ns,
-    })
+/// Egy mappának nem számító bejegyzés.
+struct Fajl {
+    bejegyzes: DirEntry,
+    szimlink: bool,
 }
 
-/// Mappa-e a bejegyzés, a linket követve; a hibát a PicasaPy-hoz hasonlóan "nem mappa"-nak veszi.
-fn mappa_e(bejegyzes: &DirEntry) -> (bool, bool) {
-    match bejegyzes.file_type() {
-        Ok(fajta) if fajta.is_dir() => (true, false),
-        Ok(fajta) if fajta.is_symlink() => (
-            std::fs::metadata(bejegyzes.path()).is_ok_and(|adat| adat.is_dir()),
-            true,
-        ),
-        Ok(_) => (false, false),
-        Err(_) => (false, true),
+impl Fajl {
+    /// A fájl képként. A linket követi, ezért a törött link hibát ad; a nem link bejegyzés
+    /// adata a mappalistából jön, mint a PicasaPy `DirEntry.stat()` hívásánál.
+    fn foto(&self) -> std::io::Result<Foto> {
+        let ut = self.bejegyzes.path();
+        let adat = if self.szimlink {
+            std::fs::metadata(&ut)?
+        } else {
+            self.bejegyzes.metadata()?
+        };
+        Ok(Foto {
+            ut,
+            meret: adat.len(),
+            mtime_ns: crate::modositasi_ido_ns(&adat),
+        })
     }
 }
 
-struct Bejaras<'a> {
-    beallitas: &'a BejarasBeallitas,
-    latott: HashSet<Azonosito>,
-    ki: Vec<Mappa>,
+/// A képfájl adatának olvasója: a bejárás a [`Fajl::foto`] függvényt használja, a teszt cseréli.
+type FotoOlvaso = fn(&Fajl) -> std::io::Result<Foto>;
+
+/// Igaz, ha a hiba azt jelenti, hogy az útvonal megszűnt (nincs meg, vagy nem mappán vezet át).
+pub(crate) fn megszunt_ut(hiba: &std::io::Error) -> bool {
+    matches!(hiba.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
-impl Bejaras<'_> {
+/// A bejárás találatai és a hibagyűjtő hívónak szóló jelzések.
+#[derive(Default)]
+pub(crate) struct Jarat {
+    pub(crate) mappak: Vec<Mappa>,
+    /// A nem olvasható mappák és a ki nem deríthető linkcélok; a megszűnt útvonal nem az.
+    pub(crate) olvashatatlan: Vec<PathBuf>,
+    /// A találatok mappáiban listázott képfájlok, amelyek adata nem olvasható.
+    pub(crate) hibas_kepek: Vec<PathBuf>,
+    /// Igaz, ha a névszűrő legalább egy almappát kihagyott.
+    pub(crate) nevszurt: bool,
+}
+
+struct Bejaro<'a> {
+    beallitas: &'a BejarasBeallitas,
+    /// Igaz esetén egy bejegyzés fajtájának hibája az egész mappát ismeretlenné teszi; hamis
+    /// esetén csak az érintett bejegyzés marad ki.
+    szigoru: bool,
+    foto_olvaso: FotoOlvaso,
+    latott: HashSet<Azonosito>,
+    jarat: Jarat,
+}
+
+impl Bejaro<'_> {
+    /// Nyilvántartja a hibás útvonalat, ha a hiba nem azt jelenti, hogy megszűnt.
+    fn hiba(&mut self, ut: &Path, hiba: &std::io::Error) {
+        if !megszunt_ut(hiba) {
+            self.jarat.olvashatatlan.push(ut.to_path_buf());
+        }
+    }
+
+    /// Mappa-e a bejegyzés (a linket követve), és szimbolikus link-e. A hibát a PicasaPy-hoz
+    /// hasonlóan "nem mappa"-nak veszi, a ki nem deríthető linkcélt viszont jelzi is: a
+    /// PicasaPy az ilyen helyen megtartja a korábbi képeket. `None`, ha a szigorú bejárás a
+    /// bejegyzés fajtáját sem tudja meg.
+    fn mappa_e(&mut self, bejegyzes: &DirEntry) -> Option<(bool, bool)> {
+        match bejegyzes.file_type() {
+            Ok(fajta) if fajta.is_symlink() => {
+                let ut = bejegyzes.path();
+                let cel = std::fs::metadata(&ut).inspect_err(|hiba| self.hiba(&ut, hiba));
+                Some((cel.is_ok_and(|adat| adat.is_dir()), true))
+            }
+            Ok(fajta) => Some((fajta.is_dir(), false)),
+            Err(_) if self.szigoru => None,
+            Err(_) => Some((false, true)),
+        }
+    }
+
+    /// A mappa bejegyzései almappákra és fájlokra bontva. `None`, ha a mappa nem listázható,
+    /// vagy a szigorú bejárásnak bármelyik bejegyzése bizonytalan; ilyenkor jelzi is.
+    fn listaz(&mut self, ut: &Path) -> Option<(Vec<Almappa>, Vec<Fajl>)> {
+        let bejegyzesek = std::fs::read_dir(ut)
+            .inspect_err(|hiba| self.hiba(ut, hiba))
+            .ok()?;
+        let (mut almappak, mut fajlok) = (Vec::new(), Vec::new());
+        for bejegyzes in bejegyzesek {
+            let besorolt = bejegyzes.ok().and_then(|bejegyzes| {
+                let fajta = self.mappa_e(&bejegyzes)?;
+                Some((bejegyzes, fajta))
+            });
+            match besorolt {
+                Some((bejegyzes, (true, szimlink))) => almappak.push(Almappa {
+                    nev: bejegyzes.file_name(),
+                    szimlink,
+                }),
+                Some((bejegyzes, (false, szimlink))) => fajlok.push(Fajl {
+                    bejegyzes,
+                    szimlink,
+                }),
+                None if self.szigoru => {
+                    self.jarat.olvashatatlan.push(ut.to_path_buf());
+                    return None;
+                }
+                None => {}
+            }
+        }
+        Some((almappak, fajlok))
+    }
+
     /// Egy mappa és a fája. A `feloldott` az útvonal ismert, feloldott alakja; linken át
     /// elért mappánál és alatta `None`, ott minden szűrés előtt fel kell oldani.
     fn mappa(&mut self, ut: &Path, feloldott: Option<&Path>, kikapcsolt: &[Csoport]) {
@@ -301,35 +388,25 @@ impl Bejaras<'_> {
         if kizart {
             return;
         }
-        let Ok(adat) = std::fs::metadata(ut) else {
+        let Ok(adat) = std::fs::metadata(ut).inspect_err(|hiba| self.hiba(ut, hiba)) else {
             return;
         };
         if !self.latott.insert(azonosito(&adat, ut)) {
             return;
         }
-        let Ok(bejegyzesek) = std::fs::read_dir(ut) else {
+        let Some((mut almappak, fajlok)) = self.listaz(ut) else {
             return;
         };
-        let mut fajlok = Vec::new();
-        let mut almappak = Vec::new();
-        for bejegyzes in bejegyzesek.flatten() {
-            let (mappa, szimlink) = mappa_e(&bejegyzes);
-            if mappa {
-                almappak.push(Almappa {
-                    nev: bejegyzes.file_name(),
-                    szimlink,
-                });
-            } else {
-                fajlok.push(bejegyzes.file_name());
-            }
-        }
-        if let Some(mappa) = self.mappa_tartalma(ut, &fajlok, kikapcsolt) {
-            self.ki.push(mappa);
-        }
+        let talalat = self.mappa_tartalma(ut, fajlok, kikapcsolt);
+        self.jarat.mappak.extend(talalat);
         almappak.sort_by(|a, b| a.nev.cmp(&b.nev));
         for almappa in almappak {
             let nev = almappa.nev.to_string_lossy();
-            if nev.starts_with('.') || self.beallitas.szuro.konyvtar_kizart(&nev) {
+            if nev.starts_with('.') {
+                continue;
+            }
+            if self.beallitas.szuro.konyvtar_kizart(&nev) {
+                self.jarat.nevszurt = true;
                 continue;
             }
             // A feloldottság csak nem-link bejegyzésen öröklődik.
@@ -344,21 +421,29 @@ impl Bejaras<'_> {
         }
     }
 
-    /// A mappa találata, ha a PicasaPy `_scan_folder` szerint bekerül.
+    /// A mappa találata, ha a PicasaPy `_scan_folder` szerint bekerül: a képfájlt tartalmazó mappa
+    /// csak akkor, ha legalább egy kép adata olvasható, ezért a listázható, de be nem járható
+    /// (`r--`) mappa nem kerül be (#316). A bekerülő mappa olvashatatlan adatú képeit a járat a
+    /// hibás képek közé veszi.
     fn mappa_tartalma(
-        &self,
+        &mut self,
         ut: &Path,
-        fajlok: &[OsString],
+        fajlok: Vec<Fajl>,
         kikapcsolt: &[Csoport],
     ) -> Option<Mappa> {
         let (mut van_media, mut van_kikapcsolt_media, mut van_ini) = (false, false, false);
         let mut fotok = Vec::new();
-        for nev in fajlok {
-            van_ini |= INI_NEVEK.iter().any(|ini| nev == ini);
-            let nev_ut = Path::new(nev);
+        let mut hibasak = Vec::new();
+        for fajl in fajlok {
+            let nev = fajl.bejegyzes.file_name();
+            van_ini |= INI_NEVEK.iter().any(|ini| nev == *ini);
+            let nev_ut = Path::new(&nev);
             if media_fajta_engedelyezessel(nev_ut, kikapcsolt).is_some() {
                 van_media = true;
-                fotok.extend(foto(&ut.join(nev)));
+                match (self.foto_olvaso)(&fajl) {
+                    Ok(foto) => fotok.push(foto),
+                    Err(_) => hibasak.push(fajl.bejegyzes.path()),
+                }
             } else if media_fajta(nev_ut).is_some() {
                 van_kikapcsolt_media = true;
             }
@@ -368,8 +453,12 @@ impl Bejaras<'_> {
         } else {
             (self.beallitas.ini_mappak && van_ini) || van_kikapcsolt_media
         };
+        if !bekerul {
+            return None;
+        }
+        self.jarat.hibas_kepek.append(&mut hibasak);
         fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
-        bekerul.then(|| Mappa {
+        Some(Mappa {
             ut: ut.to_path_buf(),
             nev: ut.file_name().map_or_else(
                 || ut.display().to_string(),
@@ -380,14 +469,38 @@ impl Bejaras<'_> {
     }
 }
 
+/// A mappa és alfái bejárása; a `szigoru` kapcsoló a hibagyűjtő hívóé.
+pub(crate) fn bejar(ut: &Path, beallitas: &BejarasBeallitas, szigoru: bool) -> Jarat {
+    bejar_olvasoval(ut, beallitas, szigoru, Fajl::foto)
+}
+
+fn bejar_olvasoval(
+    ut: &Path,
+    beallitas: &BejarasBeallitas,
+    szigoru: bool,
+    foto_olvaso: FotoOlvaso,
+) -> Jarat {
+    let mut bejaro = Bejaro {
+        beallitas,
+        szigoru,
+        foto_olvaso,
+        latott: HashSet::new(),
+        jarat: Jarat::default(),
+    };
+    bejaro.mappa(ut, Some(&feloldott_utvonal(ut)), &beallitas.kikapcsolt);
+    bejaro.jarat
+}
+
 /// A mappa és alfái bejárása a megadott szabályokkal; a találatok útvonal szerint rendezettek.
 /// A nem létező vagy olvashatatlan gyökérre üres listát ad.
 pub fn fa_beolvas_beallitasokkal(ut: &Path, beallitas: &BejarasBeallitas) -> Vec<Mappa> {
-    let mut bejaras = Bejaras {
-        beallitas,
-        latott: HashSet::new(),
-        ki: Vec::new(),
-    };
-    bejaras.mappa(ut, Some(&feloldott_utvonal(ut)), &beallitas.kikapcsolt);
-    bejaras.ki
+    bejar(ut, beallitas, false).mappak
 }
+
+#[cfg(all(test, unix))]
+#[path = "almappak_tesztek.rs"]
+mod almappak_tesztek;
+
+#[cfg(test)]
+#[path = "stat_hiba_tesztek.rs"]
+mod stat_hiba_tesztek;

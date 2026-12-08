@@ -1,0 +1,159 @@
+// A bal oldalsáv Albumok szakasza (a PicasaPy AlbumsSection.qml és CollectionHeader.qml szerint).
+import { ListView } from "std-widgets.slint";
+import { KeresoAllapot } from "keresosav.slint";
+
+export struct AlbumElem {
+    token: string,
+    nev: string,
+    db: int,
+    kulonleges: bool,
+    mutat-darab: bool,
+}
+
+// Rendes album ikonja: narancs könyv gerinccel (Theme.albumOrange / Theme.albumOrangeBorder).
+component AlbumIkon inherits Rectangle {
+    width: 13px;
+    height: 15px;
+    border-radius: 1px;
+    background: #eeae5e;
+    border-width: 1px;
+    border-color: #cf8f42;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 3px;
+        height: parent.height;
+        background: #cf8f42;
+    }
+}
+
+// Különleges album ikonja: zöld könyv csillaggal (Theme.specialAlbumGreen / Theme.starYellow).
+component KulonlegesAlbumIkon inherits Rectangle {
+    width: 13px;
+    height: 15px;
+    border-radius: 1px;
+    background: #7fbe78;
+    border-width: 1px;
+    border-color: #5d9d57;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 3px;
+        height: parent.height;
+        background: #5d9d57;
+    }
+
+    // rajzolt csillag, mint a keresősávban: a U+2605 jel nincs meg minden betűkészletben
+    Image {
+        x: 5px;
+        y: 4px;
+        width: 7px;
+        height: 7px;
+        source: KeresoAllapot.csillag-ikon;
+        colorize: #f5c518;
+    }
+}
+
+export component AlbumokSzakasz inherits Rectangle {
+    in property <[AlbumElem]> albumok;
+    in property <string> aktiv-album: "";
+    in property <bool> csukva: false;
+    // a sorok legfeljebb ennyi helyet foglalnak, a többi album görgethető
+    in property <length> max-lista-magassag;
+    property <length> lista-magassag: root.csukva ? 0px
+        : min(root.albumok.length * 22px, root.max-lista-magassag);
+
+    callback album-valasztva(string);
+    callback fejlec-kapcsol();
+
+    background: #f3f3f3;
+    height: 22px + root.lista-magassag;
+
+    // Szakaszfej ("Albumok (N)"): 22 px magas, megegyezik a Mappák fejlécével.
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 22px;
+        background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
+        border-width: 1px;
+        border-color: #cdcdcd;
+
+        TouchArea {
+            clicked => { root.fejlec-kapcsol(); }
+        }
+
+        Text {
+            x: 4px;
+            width: 12px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: root.csukva ? "►" : "▼";
+            font-size: 9px;
+            color: root.csukva ? #e04a3f : #3b8f00;
+        }
+
+        Text {
+            x: 18px;
+            width: parent.width - 24px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: "Albumok (" + root.albumok.length + ")";
+            font-weight: 700;
+            color: #3a3a3a;
+            overflow: elide;
+        }
+    }
+
+    if !root.csukva: ListView {
+        x: 0px;
+        y: 22px;
+        width: parent.width;
+        height: root.lista-magassag;
+
+        for album in root.albumok: Rectangle {
+            width: root.width;
+            height: 22px;
+            property <bool> kivalasztott: root.aktiv-album != "" && album.token == root.aktiv-album;
+            background: kivalasztott ? #25648b
+                      : sor-area.has-hover ? #83a7bd
+                      : transparent;
+
+            sor-area := TouchArea {
+                clicked => { root.album-valasztva(album.token); }
+            }
+
+            HorizontalLayout {
+                x: 16px;
+                width: max(0px, parent.width - 20px);
+                height: parent.height;
+                spacing: 5px;
+
+                Rectangle {
+                    width: 13px;
+                    height: parent.height;
+                    background: transparent;
+
+                    if album.kulonleges: KulonlegesAlbumIkon {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    if !album.kulonleges: AlbumIkon {
+                        x: 0px;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    text: album.mutat-darab ? (album.nev + " (" + album.db + ")") : album.nev;
+                    color: (kivalasztott || sor-area.has-hover) ? #ffffff : #1c1b19;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}

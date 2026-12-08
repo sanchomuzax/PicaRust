@@ -93,17 +93,14 @@ fn kepmeret(bajtok: &[u8]) -> Option<(u32, u32)> {
 }
 
 fn jpeg_meret(bajtok: &[u8]) -> Option<(u32, u32)> {
-    if !bajtok.starts_with(b"\xff\xd8") {
-        return None;
-    }
-    if bajtok.get(2) == Some(&0) {
+    if !bajtok.starts_with(b"\xff\xd8\xff") {
         return None;
     }
     let mut hely = 2usize;
     let mut meret = None;
     while hely < bajtok.len() {
         let jelolo = jpeg_kovetkezo_jelolo(bajtok, &mut hely)?;
-        if (0x02..=0xbf).contains(&jelolo) {
+        if (0x01..=0xbf).contains(&jelolo) {
             return None;
         }
         if jelolo == 0xda {
@@ -111,12 +108,6 @@ fn jpeg_meret(bajtok: &[u8]) -> Option<(u32, u32)> {
             let veg = hely.checked_add(hossz)?;
             bajtok.get(hely..veg)?;
             return meret;
-        }
-        if jelolo == 0x01 {
-            return None;
-        }
-        if jelolo == 0xd8 || jelolo == 0xd9 || (0xd0..=0xd7).contains(&jelolo) {
-            continue;
         }
         if jelolo == 0xde {
             return None;
@@ -205,7 +196,7 @@ fn jpeg_sof_jelolo(jelolo: u8) -> bool {
 }
 
 fn jpeg_hossz_nelkuli_jelolo(jelolo: u8) -> bool {
-    jelolo == 0xc8 || (0xf0..=0xfd).contains(&jelolo)
+    jelolo == 0xc8 || (0xd0..=0xd9).contains(&jelolo) || (0xf0..=0xfd).contains(&jelolo)
 }
 
 fn png_meret(bajtok: &[u8]) -> Option<(u32, u32)> {
@@ -300,27 +291,33 @@ fn zlib_fejlec_ervenyes(bajtok: &[u8]) -> bool {
     cmf & 0x0f == 8 && cmf >> 4 <= 7 && fejlec.is_multiple_of(31)
 }
 
-fn jpeg_exif(bajtok: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn jpeg_exif(bajtok: &[u8]) -> Option<Vec<u8>> {
+    if !bajtok.starts_with(b"\xff\xd8\xff") {
+        return None;
+    }
     let mut hely = 2usize;
     let mut tiff = Vec::new();
     let mut talalt = false;
+    let mut sos = false;
     while hely < bajtok.len() {
         let jelolo = jpeg_kovetkezo_jelolo(bajtok, &mut hely)?;
-        if (0x02..=0xbf).contains(&jelolo) {
+        if (0x01..=0xbf).contains(&jelolo) {
             return None;
         }
-        if jelolo == 0xda || jelolo == 0xd9 {
+        if jelolo == 0xda {
+            let hossz = usize::from(be_u16(bajtok, hely)?);
+            let veg = hely.checked_add(hossz.max(2))?;
+            bajtok.get(hely..veg)?;
+            sos = true;
             break;
-        }
-        if jelolo == 0x00 || jelolo == 0xd8 || jelolo == 0x01 || (0xd0..=0xd7).contains(&jelolo) {
-            continue;
         }
         if jpeg_hossz_nelkuli_jelolo(jelolo) {
             continue;
         }
         let hossz = usize::from(be_u16(bajtok, hely)?);
         if hossz < 2 {
-            return None;
+            hely = hely.checked_add(2)?;
+            continue;
         }
         let adatkezdet = hely.checked_add(2)?;
         let veg = hely.checked_add(hossz)?;
@@ -331,7 +328,7 @@ fn jpeg_exif(bajtok: &[u8]) -> Option<Vec<u8>> {
         }
         hely = veg;
     }
-    talalt.then_some(tiff)
+    (sos && talalt).then_some(tiff)
 }
 
 fn png_exif(bajtok: &[u8]) -> Result<Option<Vec<u8>>, ()> {
@@ -683,10 +680,14 @@ fn tiff_metaadat(bajtok: &[u8]) -> (Option<String>, u8) {
     let Some(tiff) = Tiff::uj(bajtok) else {
         return (None, 1);
     };
+<<<<<<< HEAD
     if tiff.elso_ifd == 0 {
         return (None, 1);
     }
     let datum = match tiff
+=======
+    let original = tiff
+>>>>>>> origin/main
         .ifd_mutato()
         .and_then(|exif_ifd| tiff.bejegyzes(exif_ifd, 0x9003))
         .and_then(|bejegyzes| tiff.datum_bejegyzes(&bejegyzes))

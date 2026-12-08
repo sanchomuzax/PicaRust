@@ -2,7 +2,7 @@ use rusqlite::Connection;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(super) const SHEMA_VERZIO: i64 = 2;
+pub(super) const SHEMA_VERZIO: i64 = 4;
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,9 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
         == vec![
             ("ut".to_string(), "BLOB".to_string(), true, 1),
             ("nev".to_string(), "TEXT".to_string(), true, 0),
+            ("datum".to_string(), "TEXT".to_string(), false, 0),
+            ("has_ini".to_string(), "INTEGER".to_string(), true, 0),
+            ("hidden".to_string(), "INTEGER".to_string(), true, 0),
         ];
     let kepek_ervenyes = kepek
         == vec![
@@ -60,12 +63,24 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
             ("flip_flags".to_string(), "INTEGER".to_string(), true, 0),
             ("filters".to_string(), "TEXT".to_string(), false, 0),
             ("taken_at".to_string(), "TEXT".to_string(), false, 0),
+            (
+                "taken_at_override".to_string(),
+                "TEXT".to_string(),
+                false,
+                0,
+            ),
             ("orientation".to_string(), "INTEGER".to_string(), true, 0),
             ("width".to_string(), "INTEGER".to_string(), false, 0),
             ("height".to_string(), "INTEGER".to_string(), false, 0),
             ("geotag_ini".to_string(), "TEXT".to_string(), false, 0),
             ("exif_lat".to_string(), "REAL".to_string(), false, 0),
             ("exif_lon".to_string(), "REAL".to_string(), false, 0),
+            (
+                "first_seen_mtime_ns".to_string(),
+                "INTEGER".to_string(),
+                false,
+                0,
+            ),
         ];
     let idegen_kulcs_ervenyes = idegen_kulcs_ervenyes(kapcsolat)?;
     let mappa_index_ervenyes = mappa_index_ervenyes(kapcsolat)?;
@@ -191,7 +206,10 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
         kapcsolat,
         "CREATE TABLE mappak (
             ut BLOB PRIMARY KEY NOT NULL,
-            nev TEXT NOT NULL
+            nev TEXT NOT NULL,
+            datum TEXT,
+            has_ini INTEGER NOT NULL DEFAULT 0,
+            hidden INTEGER NOT NULL DEFAULT 0
          );
          CREATE TABLE kepek (
             id INTEGER PRIMARY KEY NOT NULL,
@@ -209,16 +227,18 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             flip_flags INTEGER NOT NULL DEFAULT 0,
             filters TEXT,
             taken_at TEXT,
+            taken_at_override TEXT,
             orientation INTEGER NOT NULL DEFAULT 1,
             width INTEGER,
             height INTEGER,
             geotag_ini TEXT,
             exif_lat REAL,
-            exif_lon REAL
+            exif_lon REAL,
+            first_seen_mtime_ns INTEGER
          );
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
-         PRAGMA user_version = 2;",
+         PRAGMA user_version = 4;",
         uj_alkalmazas_azonosito(elozo),
     )
 }

@@ -197,7 +197,7 @@ fn felhasznaloi_csatolas_e(utvonal: &str, gyoker: CsatolasiGyoker, felhasznalo: 
     };
     utvonal
         .strip_prefix(&prefix)
-        .is_some_and(|maradek| !maradek.is_empty())
+        .is_some_and(|maradek| !maradek.is_empty() && !maradek.contains('/'))
 }
 
 fn linux_mappanev(utvonal: &str) -> &str {
@@ -216,7 +216,7 @@ fn szuku_mappak(
     mappa_letezik: &impl Fn(&str) -> bool,
     felhasznalo_home: &impl Fn(&str) -> Option<String>,
 ) -> Result<Vec<String>, TildeFeloldasiHiba> {
-    let home = normalizal(home, windows);
+    let normalizalt_home = normalizal(home, windows);
     let mut mappak = Vec::new();
     for (ertek, alapertelmezett) in [
         (xdg.dokumentumok, "Documents"),
@@ -224,7 +224,8 @@ fn szuku_mappak(
         (xdg.asztal, "Desktop"),
     ] {
         let utvonal = xdg_utvonal(
-            &home,
+            home,
+            &normalizalt_home,
             username,
             ertek,
             alapertelmezett,
@@ -239,7 +240,8 @@ fn szuku_mappak(
 }
 
 fn xdg_utvonal(
-    home: &str,
+    nyers_home: &str,
+    normalizalt_home: &str,
     username: Option<&str>,
     ertek: Option<&str>,
     alapertelmezett: &str,
@@ -248,14 +250,29 @@ fn xdg_utvonal(
 ) -> Result<String, TildeFeloldasiHiba> {
     let ertek = ertek.unwrap_or("").trim_matches(picasapy_whitespace);
     if ertek.is_empty() {
-        return Ok(utvonal_osszeilleszt(home, alapertelmezett, windows));
+        return Ok(utvonal_osszeilleszt(
+            normalizalt_home,
+            alapertelmezett,
+            windows,
+        ));
     }
-    let kibontott = tilde_felold(ertek, home, username, windows, felhasznalo_home)?;
+    let kibontott = tilde_felold(
+        ertek,
+        nyers_home,
+        normalizalt_home,
+        username,
+        windows,
+        felhasznalo_home,
+    )?;
     let normalizalt = normalizal(&kibontott, windows);
     if ut_abszolut_e(&normalizalt, windows) {
         Ok(normalizalt)
     } else {
-        Ok(utvonal_osszeilleszt(home, &normalizalt, windows))
+        Ok(utvonal_osszeilleszt(
+            normalizalt_home,
+            &normalizalt,
+            windows,
+        ))
     }
 }
 
@@ -265,7 +282,8 @@ fn picasapy_whitespace(karakter: char) -> bool {
 
 fn tilde_felold(
     ertek: &str,
-    home: &str,
+    nyers_home: &str,
+    normalizalt_home: &str,
     username: Option<&str>,
     windows: bool,
     felhasznalo_home: &impl Fn(&str) -> Option<String>,
@@ -281,9 +299,9 @@ fn tilde_felold(
     let nev_hossza = elvalaszto.map_or(ertek.len(), |(index, _)| index);
     let nev = &ertek[1..nev_hossza];
     let alap = if nev.is_empty() {
-        Some(home.to_owned())
+        Some(normalizalt_home.to_owned())
     } else if windows {
-        windows_home_nev(home, nev, username)
+        windows_home_nev(nyers_home, nev, username)
     } else {
         felhasznalo_home(nev)
     }
@@ -360,14 +378,13 @@ fn windows_utreszek(utvonal: &str) -> WindowsUtreszek {
                 unc: true,
             },
             [szerver] => {
-                let gyoker = utvonal.ends_with('\\');
                 let mut meghajto = format!("\\\\{szerver}");
-                if gyoker {
+                if utvonal.ends_with('\\') {
                     meghajto.push('\\');
                 }
                 WindowsUtreszek {
                     meghajto,
-                    gyoker,
+                    gyoker: false,
                     reszek: Vec::new(),
                     unc: true,
                 }
@@ -416,7 +433,8 @@ fn windows_utreszek_szovege(utvonal: &WindowsUtreszek) -> String {
     if utvonal.gyoker && (eredmeny.is_empty() || !eredmeny.ends_with('\\')) {
         eredmeny.push('\\');
     }
-    let elvalaszto_kell = utvonal.gyoker || eredmeny.is_empty();
+    let elvalaszto_kell =
+        utvonal.gyoker || eredmeny.is_empty() || (utvonal.unc && eredmeny.len() > 2);
     for (index, resz) in utvonal.reszek.iter().enumerate() {
         if index > 0 || (elvalaszto_kell && !eredmeny.is_empty() && !eredmeny.ends_with('\\')) {
             eredmeny.push('\\');
@@ -430,17 +448,124 @@ fn windows_utreszek_szovege(utvonal: &WindowsUtreszek) -> String {
     }
 }
 
-fn windows_home_nev(home: &str, nev: &str, username: Option<&str>) -> Option<String> {
-    let mut home = windows_utreszek(home);
-    if username == Some(nev) {
-        return Some(windows_utreszek_szovege(&home));
+fn windows_elvalaszto(bajt: u8) -> bool {
+    bajt == b'/' || bajt == b'\\'
+}
+
+/// A Python 3.12.12 `ntpath.splitroot` mása: meghajtó vagy UNC-megosztás, gyökér, maradék.
+fn windows_splitroot(utvonal: &str) -> (&str, &str, &str) {
+    let bajtok = utvonal.as_bytes();
+    let elvalaszto_itt = |index: usize| bajtok.get(index).copied().is_some_and(windows_elvalaszto);
+    let (meghajto_vege, gyoker_vege) = if elvalaszto_itt(0) {
+        if elvalaszto_itt(1) {
+            match windows_unc_meghajto_vege(bajtok) {
+                Some(vege) => (vege, vege + 1),
+                None => (utvonal.len(), utvonal.len()),
+            }
+        } else {
+            (0, 1)
+        }
+    } else {
+        // A Python karakterenként indexel, ezért a meghajtó betűje nem ASCII is lehet.
+        match utvonal.char_indices().nth(1) {
+            Some((kettospont, ':')) => {
+                let vege = kettospont + 1;
+                (vege, vege + usize::from(elvalaszto_itt(vege)))
+            }
+            _ => (0, 0),
+        }
+    };
+    (
+        &utvonal[..meghajto_vege],
+        &utvonal[meghajto_vege..gyoker_vege],
+        &utvonal[gyoker_vege..],
+    )
+}
+
+/// A két elválasztóval kezdődő út meghajtójának vége, ha a megosztás után gyökér áll.
+fn windows_unc_meghajto_vege(bajtok: &[u8]) -> Option<usize> {
+    let unc_elotag = bajtok.len() >= 8
+        && bajtok[2] == b'?'
+        && windows_elvalaszto(bajtok[3])
+        && bajtok[4..7].eq_ignore_ascii_case(b"UNC")
+        && windows_elvalaszto(bajtok[7]);
+    let szerver_kezdete = if unc_elotag { 8 } else { 2 };
+    let szerver_vege = windows_kovetkezo_elvalaszto(bajtok, szerver_kezdete)?;
+    windows_kovetkezo_elvalaszto(bajtok, szerver_vege + 1)
+}
+
+fn windows_kovetkezo_elvalaszto(bajtok: &[u8], kezdet: usize) -> Option<usize> {
+    bajtok
+        .get(kezdet..)?
+        .iter()
+        .position(|bajt| windows_elvalaszto(*bajt))
+        .map(|index| kezdet + index)
+}
+
+fn windows_splitdrive(utvonal: &str) -> (&str, &str) {
+    let (meghajto, _, _) = windows_splitroot(utvonal);
+    utvonal.split_at(meghajto.len())
+}
+
+fn windows_ntpath_split(utvonal: &str) -> (&str, &str) {
+    let (meghajto, maradek) = windows_splitdrive(utvonal);
+    let vagas = maradek
+        .bytes()
+        .rposition(windows_elvalaszto)
+        .map_or(0, |index| index + 1);
+    let fej = &maradek[..vagas];
+    let basename = &maradek[vagas..];
+    let fej_vagva = fej.trim_end_matches(['/', '\\']);
+    let fej_vegleges = if fej_vagva.is_empty() { fej } else { fej_vagva };
+    (&utvonal[..meghajto.len() + fej_vegleges.len()], basename)
+}
+
+/// A Python 3.12.12 `ntpath.join` mása két elemre.
+fn windows_ntpath_join(konyvtar: &str, nev: &str) -> String {
+    let (meghajto, gyoker, maradek) = windows_splitroot(konyvtar);
+    let (uj_meghajto, uj_gyoker, uj_maradek) = windows_splitroot(nev);
+    if !uj_gyoker.is_empty() {
+        let meghajto = if uj_meghajto.is_empty() {
+            meghajto
+        } else {
+            uj_meghajto
+        };
+        return format!("{meghajto}{uj_gyoker}{uj_maradek}");
     }
-    if username != home.reszek.last().map(String::as_str) {
+    if !uj_meghajto.is_empty() && uj_meghajto.to_lowercase() != meghajto.to_lowercase() {
+        return format!("{uj_meghajto}{uj_maradek}");
+    }
+    let meghajto = if uj_meghajto.is_empty() {
+        meghajto
+    } else {
+        uj_meghajto
+    };
+    // Üres név után is záró elválasztó kerül a nem üres maradék végére.
+    let elvalaszto = if maradek.is_empty() || maradek.ends_with(['/', '\\']) {
+        ""
+    } else {
+        "\\"
+    };
+    let ut = format!("{maradek}{elvalaszto}{uj_maradek}");
+    // UNC-megosztás és gyökértelen maradék közé elválasztó kell.
+    let unc_elvalaszto_kell = gyoker.is_empty()
+        && !ut.is_empty()
+        && !meghajto.is_empty()
+        && !meghajto.ends_with([':', '/', '\\']);
+    let koz = if unc_elvalaszto_kell { "\\" } else { gyoker };
+    format!("{meghajto}{koz}{ut}")
+}
+
+fn windows_home_nev(nyers_home: &str, nev: &str, username: Option<&str>) -> Option<String> {
+    let jelenlegi = username?;
+    if jelenlegi == nev {
+        return Some(nyers_home.to_owned());
+    }
+    let (konyvtar, basename) = windows_ntpath_split(nyers_home);
+    if jelenlegi != basename {
         return None;
     }
-    home.reszek.pop();
-    home.reszek.push(nev.to_owned());
-    Some(windows_utreszek_szovege(&home))
+    Some(windows_ntpath_join(konyvtar, nev))
 }
 
 fn normalizal_windows(utvonal: &str) -> String {
@@ -531,3 +656,6 @@ mod meresi_mintak;
 #[cfg(test)]
 #[path = "elso_inditas_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "elso_inditas_windows_284_tesztek.rs"]
+mod windows_284_tesztek;

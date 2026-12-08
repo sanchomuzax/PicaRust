@@ -1,0 +1,452 @@
+//! A rács kijelölési, billentyű- és méreteseményei.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+use std::time::Instant;
+
+use slint::{ComponentHandle, Model};
+
+use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
+use crate::elrendezes;
+use crate::kijeloles::CsoportTartomany;
+use crate::racsmodell::Allapot;
+use crate::{AppWindow, HelyiMenuAllapot};
+
+use super::{munkasok, Kezelo};
+
+/// A rács eseményeit (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home és Ctrl+End)
+/// köti be.
+pub(super) fn bekot_visszahivasok(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    felulet_ki: &Sender<FeluletiEsemeny>,
+) {
+    let kep_ki = felulet_ki.clone();
+    app.on_kep_kattintas(move |id, ctrl, shift| {
+        let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
+    });
+    let minden_ki = felulet_ki.clone();
+    app.on_minden_kijeloles(move || {
+        let _ = minden_ki.send(FeluletiEsemeny::MindenKijeloles);
+    });
+    let torles_ki = felulet_ki.clone();
+    app.on_kijeloles_torles(move || {
+        let _ = torles_ki.send(FeluletiEsemeny::KijelolesTorlese);
+    });
+    let megforditas_ki = felulet_ki.clone();
+    app.on_kijeloles_megfordit(move || {
+        let _ = megforditas_ki.send(FeluletiEsemeny::KijelolesMegforditasa);
+    });
+    let meret_ki = felulet_ki.clone();
+    app.on_cella_meret_valtozott(move |meret| {
+        let _ = meret_ki.send(FeluletiEsemeny::CellaMeret(meret));
+    });
+    let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));
+    app.on_konyvtar_szele(move |vegere| {
+        let Some(app) = gyenge.upgrade() else { return };
+        konyvtar_szelere(&app, &a, vegere);
+    });
+}
+
+/// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.
+pub(super) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
+    let magassag = app.get_racs_magassag();
+    let cel = {
+        let a = allapot.borrow();
+        elrendezes::mappa_sora(&a.sorok, mappa).map(|sor| {
+            elrendezes::gorgetes_sorhoz_magassag(sor, a.sorok.len(), magassag, a.sor_magassag())
+        })
+    };
+    if let Some(y) = cel {
+        app.set_gorgetes(y);
+    }
+}
+
+/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
+/// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
+pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
+    if !vegere {
+        app.set_gorgetes(0.0);
+        return;
+    }
+    // szűrés közben az utolsó látszó mappa számít
+    let utolso = elrendezes::utolso_mappa(&allapot.borrow().sorok);
+    if let Some(mappa) = utolso {
+        mappa_valasztasa(app, allapot, mappa);
+    }
+}
+
+pub(crate) enum FeluletiEsemeny {
+    MappaValasztva(usize),
+    MappaUtValasztva(String),
+    AlbumValasztva(String),
+    KepKattintas(usize, bool, bool),
+    MindenKijeloles,
+    KijelolesMegforditasa,
+    /// Az Esc a könyvtárban.
+    KijelolesTorlese,
+    CellaMeret(f32),
+}
+
+/// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
+pub(super) fn kep_megnyitasa(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    id: usize,
+    ki: &Sender<munkasok::Eredmeny>,
+) -> bool {
+    let Some((foto, elonezet)) = allapot.borrow_mut().megnyit(id) else {
+        return false;
+    };
+    app.set_nezo_cim(foto.ut.display().to_string().into());
+    app.set_nezo_kep(elonezet.unwrap_or_default());
+    app.set_nezo_nyitva(true);
+    munkasok::nagy_kep(id, foto, ki.clone());
+    true
+}
+
+impl Kezelo {
+    /// A háttérből érkező csillagállapotot átadja a rács modelljének.
+    pub(super) fn csillagok_beallit(&mut self, kepek: HashSet<PathBuf>) {
+        if self.allapot.borrow_mut().csillagok_beallit(kepek) {
+            self.modell.ujraepit();
+        }
+    }
+
+    /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
+    /// kijelölésjelzés és az oszlopszám.
+    pub(super) fn racs_utem(&mut self, app: &AppWindow) {
+        self.kereso_utem(app);
+        app.set_ures_racs_uzenet(crate::ures_allapot::uzenet_latszik(
+            self.indulo.kesz,
+            self.mappa_sor.len(),
+            self.figyelo_olvasas.olvas(Instant::now()),
+            self.allapot.borrow().lathato_db(),
+        ));
+        app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
+        self.atmeretezes(app);
+    }
+
+    pub(crate) fn kepernyokep_allapot(
+        &mut self,
+        app: &AppWindow,
+        kijelolt: Option<usize>,
+        cella_meret: u16,
+    ) -> Result<(), String> {
+        app.set_cella_meret(f32::from(cella_meret));
+        self.atmeretezes(app);
+        let Some(id) = kijelolt else { return Ok(()) };
+        if id >= self.allapot.borrow().fotok.len() {
+            return Err(format!("hibás --kijelolt index: {id}"));
+        }
+        let (mappa, csoport) = {
+            let allapot = self.allapot.borrow();
+            let mappa = mappa_a_kepnel(&allapot, id);
+            let csoport = mappa.and_then(|mappa| {
+                let tartomany = allapot.mappak[mappa].tartomany;
+                CsoportTartomany::uj(tartomany.elso, tartomany.elso + tartomany.db - 1)
+            });
+            (mappa, csoport)
+        };
+        self.kijeloles.kattintas(id, false, false, csoport);
+        if let Some(mappa) = mappa {
+            self.valassz_mappat_gorgetes_nelkul(app, mappa);
+        }
+        self.kijeloles_frissites(app);
+        Ok(())
+    }
+
+    pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
+        while let Ok(esemeny) = self.felulet_be.try_recv() {
+            match esemeny {
+                FeluletiEsemeny::MappaValasztva(mappa) => {
+                    if !self.kijeloles.kijelolt().is_empty()
+                        && self
+                            .kijeloles
+                            .mappa_valtas_szukseges(self.mappa_csoport(mappa))
+                    {
+                        self.kijeloles.mappa_valtas();
+                        self.kijeloles_frissites(app);
+                    }
+                    self.valassz_mappat(app, mappa);
+                }
+                FeluletiEsemeny::MappaUtValasztva(ut) => {
+                    {
+                        let mut ok = self.oldalsav_kezelo.borrow_mut();
+                        let mut a = self.allapot.borrow_mut();
+                        ok.albumok.vissza_konyvtarba(
+                            app,
+                            &mut a,
+                            &mut self.kijeloles,
+                            &self.modell,
+                        );
+                    }
+                    let mappa = self.allapot.borrow().mappa_index_ut(&ut);
+                    if let Some(mappa) = mappa {
+                        self.kijeloles.mappa_valtas();
+                        self.kijeloles_frissites(app);
+                        self.valassz_mappat(app, mappa);
+                    }
+                }
+                FeluletiEsemeny::AlbumValasztva(token) => {
+                    {
+                        let mut ok = self.oldalsav_kezelo.borrow_mut();
+                        let mut a = self.allapot.borrow_mut();
+                        ok.albumok.album_valasztas(
+                            app,
+                            &mut a,
+                            &mut self.kijeloles,
+                            &self.modell,
+                            &token,
+                        );
+                    }
+                    // az album-váltás törli a kijelölést, a kép helyi menüje is ezt lássa
+                    self.kijeloles_kozzetetele(app);
+                }
+                FeluletiEsemeny::KepKattintas(id, ctrl, shift) => {
+                    self.kep_kattintasa(app, id, ctrl, shift);
+                }
+                FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
+                FeluletiEsemeny::KijelolesMegforditasa => self.kijeloles_megforditasa(app),
+                FeluletiEsemeny::KijelolesTorlese => {
+                    // ugyanaz a törlés, mint mappaváltáskor
+                    self.kijeloles.mappa_valtas();
+                    self.kijeloles_frissites(app);
+                }
+                FeluletiEsemeny::CellaMeret(meret) => {
+                    app.set_cella_meret(meret);
+                    self.atmeretezes(app);
+                }
+            }
+        }
+    }
+
+    fn kep_kattintasa(&mut self, app: &AppWindow, id: usize, ctrl: bool, shift: bool) {
+        let (mappa, kattintott_csoport, horgony_csoport, foto_db) = {
+            let allapot = self.allapot.borrow();
+            let mappa = mappa_a_kepnel(&allapot, id);
+            let csoport = |sor: usize| {
+                allapot.mappak.iter().find_map(|adat| {
+                    (sor >= adat.tartomany.elso && sor < adat.tartomany.elso + adat.tartomany.db)
+                        .then(|| {
+                            CsoportTartomany::uj(
+                                adat.tartomany.elso,
+                                adat.tartomany.elso + adat.tartomany.db - 1,
+                            )
+                        })
+                        .flatten()
+                })
+            };
+            (
+                mappa,
+                csoport(id),
+                self.kijeloles
+                    .horgony()
+                    .or(self.kijeloles.kurzor())
+                    .and_then(csoport),
+                allapot.fotok.len(),
+            )
+        };
+        if id >= foto_db {
+            return;
+        }
+        if !self.kijeloles.kijelolt().is_empty()
+            && self.kijeloles.mappa_valtas_szukseges(kattintott_csoport)
+        {
+            self.kijeloles.mappa_valtas();
+        }
+        self.kijeloles.kattintas(
+            id,
+            ctrl,
+            shift,
+            if shift {
+                horgony_csoport.or(kattintott_csoport)
+            } else {
+                kattintott_csoport
+            },
+        );
+        if let Some(mappa) = mappa {
+            self.valassz_mappat_gorgetes_nelkul(app, mappa);
+        }
+        self.kijeloles_frissites(app);
+    }
+
+    fn valassz_mappat_gorgetes_nelkul(&self, app: &AppWindow, mappa: usize) {
+        let Some(ut) = self.allapot.borrow().mappa_utja(mappa) else {
+            return;
+        };
+        self.oldalsav_kezelo.borrow_mut().kijelol(app, &ut);
+    }
+
+    fn minden_kijeloles(&mut self, app: &AppWindow) {
+        let aktiv_mappa = self.aktiv_mappa_index(app);
+        let allapot = self.allapot.borrow();
+        // szűrés közben a találat nélküli mappa nincs a rácsban, ezért nem lehet célpont
+        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        let mappa_csoportja = |mappa: usize| {
+            allapot
+                .mappak
+                .get(mappa)
+                .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+        };
+        let csoport = aktiv_mappa
+            .filter(a_racsban)
+            .and_then(mappa_csoportja)
+            .or_else(|| {
+                self.kijeloles
+                    .kurzor()
+                    .and_then(|sor| csoport_sorbol(&allapot, sor))
+            })
+            .or_else(|| {
+                (0..allapot.mappak.len())
+                    .find(a_racsban)
+                    .and_then(mappa_csoportja)
+            });
+        self.kijeloles
+            .minden_kijeloles(allapot.fotok.len(), csoport);
+        drop(allapot);
+        self.kijeloles_frissites(app);
+    }
+
+    fn kijeloles_megforditasa(&mut self, app: &AppWindow) {
+        let aktiv_mappa = self.aktiv_mappa_index(app);
+        let allapot = self.allapot.borrow();
+        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        let mappa_csoportja = |mappa: usize| {
+            allapot
+                .mappak
+                .get(mappa)
+                .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+        };
+        let csoport = aktiv_mappa
+            .filter(a_racsban)
+            .and_then(mappa_csoportja)
+            .or_else(|| {
+                self.kijeloles
+                    .kurzor()
+                    .and_then(|sor| csoport_sorbol(&allapot, sor))
+            })
+            .or_else(|| {
+                (0..allapot.mappak.len())
+                    .find(a_racsban)
+                    .and_then(mappa_csoportja)
+            });
+        self.kijeloles
+            .megfordit_kijelolest(allapot.fotok.len(), csoport);
+        drop(allapot);
+        self.kijeloles_frissites(app);
+    }
+
+    fn aktiv_mappa_index(&self, app: &AppWindow) -> Option<usize> {
+        let sor = usize::try_from(app.get_aktiv_mappa()).ok()?;
+        let ut = self
+            .oldalsav_kezelo
+            .borrow()
+            .lista
+            .row_data(sor)?
+            .ut
+            .to_string();
+        let allapot = self.allapot.borrow();
+        // album-nézetben egy mappa több szakaszban is állhat: a kurzoré az elsőbbség
+        self.kijeloles
+            .kurzor()
+            .and_then(|id| mappa_a_kepnel(&allapot, id))
+            .filter(|&mappa| allapot.mappa_utja(mappa).as_ref() == Some(&ut))
+            .or_else(|| allapot.mappa_index_ut(&ut))
+    }
+
+    fn mappa_csoport(&self, mappa: usize) -> Option<CsoportTartomany> {
+        self.allapot
+            .borrow()
+            .mappak
+            .get(mappa)
+            .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+    }
+
+    pub(super) fn kijeloles_frissites(&mut self, app: &AppWindow) {
+        // a szűrés által elrejtett kép nem maradhat kijelölve
+        let allapot = self.allapot.borrow();
+        if allapot.szurt() {
+            self.kijeloles.szukit(|id| allapot.foto_helye(id).is_some());
+        }
+        drop(allapot);
+        let erintett = self
+            .allapot
+            .borrow_mut()
+            .kijeloles_frissit(self.kijeloles.kijelolt());
+        for sor in erintett {
+            self.modell.sor_valtozott(sor);
+        }
+        self.kijeloles_kozzetetele(app);
+    }
+
+    /// A kép helyi menüje a megnyitáskor innen tudja, hány kép van kijelölve, és melyik az
+    /// első a rácsban.
+    pub(super) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
+        let kijelolt = self.kijeloles.kijelolt();
+        let elso = kijelolt.iter().min().and_then(|&id| i32::try_from(id).ok());
+        let helyi = app.global::<HelyiMenuAllapot>();
+        helyi.set_kijelolt_db(i32::try_from(kijelolt.len()).unwrap_or(i32::MAX));
+        helyi.set_elso_kijelolt(elso.unwrap_or(-1));
+    }
+
+    pub(super) fn atmeretezes(&mut self, app: &AppWindow) {
+        let szelesseg = app.get_racs_szelesseg();
+        let meret =
+            app.get_cella_meret()
+                .round()
+                .clamp(f32::from(MIN_BELYEGMERET), f32::from(MAX_BELYEGMERET)) as u16;
+        let meret_f32 = f32::from(meret);
+        if app.get_cella_meret() != meret_f32 {
+            app.set_cella_meret(meret_f32);
+        }
+        let sor_magassag = self.allapot.borrow().sor_magassag_merettel(meret_f32);
+        app.set_racs_sor_magassag(sor_magassag);
+        let oszlop = elrendezes::oszlopok_merettel(szelesseg, meret_f32);
+        let (eddigi_oszlop, eddigi_meret, regi_sor_magassag) = {
+            let a = self.allapot.borrow();
+            (a.oszlop, a.cella_meret(), a.sor_magassag())
+        };
+        if szelesseg <= 0.0 || (oszlop == eddigi_oszlop && meret == eddigi_meret) {
+            return;
+        }
+        let felso = elrendezes::felso_sor_magassag(app.get_gorgetes(), regi_sor_magassag);
+        let (cel, sor_db) = {
+            let mut allapot = self.allapot.borrow_mut();
+            let cel = allapot.meret_valaszt(meret, oszlop, felso);
+            (cel, allapot.sorok.len())
+        };
+        self.modell.ujraepit();
+        app.set_gorgetes(elrendezes::gorgetes_sorhoz_magassag(
+            cel,
+            sor_db,
+            app.get_racs_magassag(),
+            sor_magassag,
+        ));
+    }
+}
+
+/// A rács azon mappaszakasza, amelyben az adott sorszámú kép áll.
+fn mappa_a_kepnel(allapot: &Allapot, id: usize) -> Option<usize> {
+    allapot
+        .mappak
+        .iter()
+        .position(|adat| id >= adat.tartomany.elso && id < adat.tartomany.elso + adat.tartomany.db)
+}
+
+fn csoport_sorbol(allapot: &Allapot, sor: usize) -> Option<CsoportTartomany> {
+    allapot.mappak.iter().find_map(|adat| {
+        (sor >= adat.tartomany.elso && sor < adat.tartomany.elso + adat.tartomany.db)
+            .then(|| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
+    })
+}
+
+fn csoport_tartomany(elso: usize, db: usize) -> CsoportTartomany {
+    if db == 0 {
+        return CsoportTartomany::ures();
+    }
+    CsoportTartomany::uj(elso, elso + db - 1).unwrap_or_else(CsoportTartomany::ures)
+}

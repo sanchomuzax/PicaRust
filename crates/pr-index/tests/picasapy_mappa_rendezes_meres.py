@@ -24,6 +24,8 @@ MINTA = (
     ("ures\\beta", None, ()),
     ("datum-nelkul", None, (("kep.jpg", 8, 1_700_000_100_000_000_000, False),)),
     ("szamitott-datum", None, (("kep.jpg", 7, 1_704_067_200_000_000_000, False),)),
+    ("modositott-kep", None, (("kep.jpg", 7, 1_704_067_200_000_000_000, False),)),
+    ("kezi-kepdatum", None, (("kep.jpg", 6, 1_704_067_200_000_000_000, False),)),
     (
         "rejtett-kep",
         "2023-07-08",
@@ -130,7 +132,7 @@ def _meres(picasapy_src: Path) -> str:
     if hasattr(time, "tzset"):
         time.tzset()
     sys.path.insert(0, str(picasapy_src / "src"))
-    from picasapy.index import open_index, set_folder_hidden, sync_tree
+    from picasapy.index import open_index, set_folder_hidden, sync_tree, update_photo_fields
     repo = Path(__file__).resolve().parents[3]
     ideiglenes = repo / ".tmp"
     ideiglenes.mkdir(parents=True, exist_ok=True)
@@ -143,6 +145,27 @@ def _meres(picasapy_src: Path) -> str:
             for relativ, datum, kepek in MINTA
         }
         with open_index(munkater / "index.db") as kapcsolat:
+            sync_tree(kapcsolat, gyoker, incremental=False)
+            modositott = mappautak["modositott-kep"] / "kep.jpg"
+            modositott.write_bytes(b"modositva")
+            os.utime(
+                modositott,
+                ns=(1_706_745_600_000_000_000, 1_706_745_600_000_000_000),
+            )
+            kezi_id = kapcsolat.execute(
+                "SELECT p.id FROM photos p JOIN folders f ON f.id = p.folder_id "
+                "WHERE f.path = ? AND p.name = ?",
+                (str(mappautak["kezi-kepdatum"]), "kep.jpg"),
+            ).fetchone()[0]
+            update_photo_fields(
+                kapcsolat, kezi_id, taken_at_override="2025-02-03T04:05:06"
+            )
+            kezi_foto = mappautak["kezi-kepdatum"] / "kep.jpg"
+            kezi_foto.write_bytes(b"modositott")
+            os.utime(
+                kezi_foto,
+                ns=(1_709_251_200_000_000_000, 1_709_251_200_000_000_000),
+            )
             sync_tree(kapcsolat, gyoker, incremental=False)
             set_folder_hidden(kapcsolat, mappautak["rejtett-mappa"], True)
             ures_mappak = (mappautak["ures/alpha"], mappautak["ures\\beta"])

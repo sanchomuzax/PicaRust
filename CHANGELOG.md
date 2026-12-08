@@ -6,6 +6,110 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.13.0] - 2026-12-08
+
+- Működik az Időrend nézet: a Nézet menü Időrend pontjáról vagy a Ctrl+5 billentyűvel nyílik teljes képernyőn, a mappák dátum szerinti kártyakötegekben látszanak. Lapozni a nyílbillentyűkkel, a görgővel, a lapozógombokkal, a dátumsávon vagy egy kártyára kattintva lehet; Esc vagy a kilépés gomb a kiválasztott mappánál tér vissza a könyvtárba. A diavetítés indítása még nem érhető el. (#375)
+
+## [0.12.0] - 2026-12-08
+
+- A bal oldalsáv tetején megjelent az Albumok szakasz (Legutóbb frissítve, Csillagozott képek és a felhasználói albumok); az albumra kattintás az album képeit mutatja a rácsban, a mappára kattintás visszatér a teljes képtárhoz. A darabszámok és a nyitott album futás közben is követik az új, törölt, csillagozott és albumba tett képeket; sok albumnál a szakasz görgethető (#362).
+
+## [0.11.0] - 2026-12-08
+
+- A menük a PicaRust nevet használják, a mappa menüje kezeli a kijelölést. (#365).
+
+## [0.10.0] - 2026-12-08
+
+- A teljes mappafa elején a gép rendszermappái állnak rögzített sorrendben (Képek, Zene, Videók, Dokumentumok, Asztal), a kép nélküliek is; az oldalsáv borítói előre betöltődnek, és kilépéskor a program legfeljebb 2 másodpercig megvárja a nézetbeállítások mentését (#352).
+
+## [0.9.0] - 2026-12-08
+
+- Jobb kattintásra megnyílik a bélyegkép helyi menüje a rácsban és a mappa helyi menüje a bal oldalsávban; a menüt az Esc és a mellé kattintás bezárja. Ha a kép nem volt kijelölve, a jobb kattintás azt jelöli ki, a kijelölt képen pedig a kijelölés megmarad. Ma a „Megjelenítés és szerkesztés” működik, a még el nem készült pontok szürkék. (#357)
+
+## [0.8.0] - 2026-12-08
+
+- Működik a keresés: a felső sáv keresőmezőjébe gépelve a rács a név (fájl vagy mappa) szerinti találatokra szűkül, a mezőt kiürítve, a × gombbal vagy Esc-kel visszaáll a teljes képtár. A csillagos és a videós szűrőgomb is használható, egyszerre legfeljebb egy; az arcos gomb még nem aktív. (#355)
+- Keresés közben a kijelölés (kattintás, Shift, Ctrl+A) csak a látszó képekre vonatkozik. A keresőmezőn kívül az Esc előbb a kijelölést szünteti meg, a következő lenyomás törli a keresést. (#355)
+
+## [0.7.0] - 2026-12-07
+
+- A rács képkijelölést és bélyegképméret-csúszkát kapott, az üres képtár pedig megjeleníti az üres állapotot; az Összes kijelölése menüből és Ctrl+A-val is működik (#346).
+
+## [0.6.0] - 2026-12-07
+
+- A főablakban megjelent a menüsor a nyolc főmenüvel (Fájl, Szerkesztés, Nézet, Mappa, Kép, Létrehozás, Eszközök, Súgó). Ami mögött még nincs funkció, az szürke. Ma működik a Fájl ▸ Kilépés, a nézőből a Nézet ▸ Könyvtárnézet (és az Esc), a Nézet ▸ Mappanézet tételei, valamint a Ctrl+Home és a Ctrl+End, amely a rácsot a könyvtár elejére, illetve az utolsó mappához görgeti (#350).
+- Az ablak tetején lévő különálló Nézet gomb helyét a menüsor vette át; a mappalista nézetmenüje a hasáb fejlécének gombjáról nyílik (#350).
+- A `picarust --kepernyokep` új `--menu` kapcsolója egy megnevezett menüt lenyitva rajzol (például `--menu menuView`) (#350).
+
+## [0.5.0] - 2026-12-07
+
+- A gyorsbillentyű-modell a Ctrl+3 Kép-menürekordját a könyvtári rácshoz köti, albumokban is engedélyezi a Ctrl+Shift+P-t, lefedi a Home, End és projektlap-billentyűket, dokumentálja a PicasaPy-eltéréseket, és elhagyja a Shift+Delete többletkötést (#320).
+- A mappapanel törlési, eltávolítási, gyűjtemény- és személyalbum-műveleteihez megerősítési modell készült (#325).
+- A modell memóriában kezeli az adatbázis következő indításra szánt helyét, és elutasítja az adatgyökér vagy gyorsítótár alatti célokat (#327).
+- A gyűjtemény jelszavának modellje: jelszóbekérés, elfogadás és elutasítás, jelszó megadása, cseréje és törlése, a rejtett mappáknál erősebb védelem, és a tárolandó lenyomat. A mappa elrejtése után, ha a rejtett mappáknak még nincs jelszava, a modell felajánlja a jelszó megadását; az ajánlat a „Ne kérdezzen újra.” jelölővel elnémítható. A felületbe még nincs bekötve (#329).
+- Elkészült a Mappakezelő figyelmeztetéseinek és megerősítéseinek modellje: a teljes meghajtó figyelésének figyelmeztetése, a figyelt mappa eltávolításának és az arcokat törlő arcfelismerés-kizárásnak a megerősítése, az elutasított választás üzenete, valamint az OK, a Mégse, a Súgó és az Esc viselkedése. A mappa állapotát a legközelebbi saját bejegyzés adja, ezért a külön figyelt vagy az arcfelismerésből külön kizárt almappa a szülőre vonatkozó döntés után is megmarad. A modell lemezre nem ír; a felületre még nincs bekötve (#335).
+- A `picarust` parancs `--kepernyokep` (valamint `--meret`, `--kepek`, `--aktiv-mappa`, `--allapot`, `--nezo`) kapcsolóval megjelenítő nélkül, a Slint szoftveres megjelenítőjével PNG-képernyőképet készít a főablakról, és a két PNG-t küszöbbel összevető segéd is elkészült (#341).
+- A bal oldali mappalista és a Nézet ▸ Mappanézet menü működik: egyszerű és fanézet, egyszerűsített fanézet a figyelt mappákkal és a rendszermappákkal, összecsukható ágak, képszám, rendezés (dátum, legutóbbi változtatások, méret, név, fordítva), gyorsmappák a célsor felfedésével, 13 menütétel pipákkal és tiltásokkal; a nézetbeállítás a következő induláskor is megmarad (#342).
+
+## [0.4.0] - 2026-12-07
+
+- Elkészült a rács bélyegkép-feliratának modellje: a nincs, fájlnév, felirat, címkék és felbontás mód szövege, a feliratsáv magassága és a választás tárolása a PicasaPy szerint; a felületre még nincs bekötve (#305).
+- Elkészült a biztonsági mentés párbeszédeinek modellje: az új és a szerkesztett mentési készlet űrlapja (név, mentés típusa, célhely, fájlszűrő), a készlet törlésének megerősítése, a mentés sávjának gombállapotai és a mentés visszaállításának párbeszéde. A modell lemezre nem ír; a készletek mentése, a másolás és a felület még nem készült el (#310).
+- Elkészült a Címkék panel felület nélküli modellje, az Autofill kihagyja a csak szóközös gyorscímke-jelöltet, és a mentett címkék belső szóközei megmaradnak (#311).
+- A mappafigyelő a PicasaPy szerint kezeli a listázható, de be nem járható (`r--`) mappát: a képei eltűnnek a rácsból, az almappáinak képei megmaradnak. (#316)
+- A kiürült, de a szülőjétől eltérő fájlrendszeren ülő mappa (élő, üres csatolási pont vagy oda mutató link) képei megmaradnak a rácsban, mert a program leválasztottnak tekinti. Windowson ezt az eltérő meghajtóbetű vagy hálózati megosztás alapján ismeri fel, a mappába csatolt kötetnél nem. (#316)
+- Ha egy mappában csak egyes képek adata nem olvasható (például törött fájllink), a mappafigyelő a PicasaPy szerint ezeknek a korábbi adatait tartja meg a rácsban, a mappa többi képe és az almappái pedig tovább frissülnek. A korábban nem látott hibás kép nem jelenik meg. Ha a mappa egyetlen képe sem olvasható, a mappa kimarad a rácsból, az olvasható almappái megmaradnak. (#316)
+- A gyorsbillentyűk modellje a képtálca helyi menüjének billentyűit is ismeri: a `Ctrl+R`, a `Ctrl+Shift+R`, a `Ctrl+Enter` és az `Alt+Enter` a tálcán kijelölt képekre hat (#318).
+- Elkészült a mappalista nézetmenüjének modellje: a lapos és fanézet, az egyszerűsített fanézet, a gyökérválasztás (Desktop, My Documents, My Pictures, My Computer), a rendezések, a fordított sorrend és a bélyegkép-kapcsoló állapota, menüpipái, engedélyezése és tárolása a spec és a PicasaPy szerint; a felületre még nincs bekötve (#324).
+- Elkészült a gyorscímkék beállításának és a Címkék párbeszédnek a felület nélküli modellje: tíz gyorscímke-hely, a két legfelső hely fenntartása a legutóbbi címkéknek, egyszeri automatikus kitöltés az üres helyekre a gombnyomáskor lekérdezett címkékből, valamint címke hozzáadása és levétele a kijelölt képeken. A legutóbbi címkék jelölőnégyzete az eredeti Picasa szerint a kattintáskor mentődik, a Mégse csak a beírt mezőket veti el. A képernyőn még nem jelenik meg. (#331)
+- Elkészült a geotagok törlésének és a hely módosításának megerősítő párbeszédmodellje (a menübeli és a panelbeli törlés, a helybeállítás küszöbszabályai, a térképre ejtés párbeszéde, valamint a választás utáni teendők); a lemezre írás és a felületi bekötés külön feladat (#334).
+
+## [0.3.0] - 2026-12-05
+
+- A mappalista rendezéséhez az indexből előállnak a PicasaPy szerinti dátum-, darabszám-, méret- és változássorok (#223).
+- A Picasában rejtettként megjelölt mappa (`P2category=Hidden Folders` a mappa ini-fájljában) az index frissítésekor rejtetté válik (#223).
+- Az 1970 előtti módosítási idejű képek a valódi idejükkel kerülnek az indexbe; korábban mind 1970. január 1-jeinek számítottak, és két ilyen időpont közötti módosítás észrevétlen maradt (#223).
+- Az index frissítése a többi képet is menti, ha egy fájl a bejárás után változik, a változott képet pedig a következő körben olvassa újra (#247).
+- Az első indítás mappalistája Windowson a hiányzó vagy üres USERNAME és a záró perjeles USERPROFILE esetén is az ntpath.expanduser szerint oldja fel a ~név utakat, Linuxon pedig csak a közvetlen csatolási gyerekeket veszi fel (#252).
+- A mappafigyelő megtartja a rácsot akkor is, ha a gyökérben csak nem kép fájl vagy üres mappa marad, és a néző követi a kiesett sorszám újbóli feltöltését (#254).
+- Ha a betöltés befejezése után a rácsban egyetlen kép sincs, a közepén megjelenik az „A program nem talált fotókat” felirat. (#255)
+- A JPEG és PNG EXIF-olvasása követi a kiterjesztett TIFF-fejlécek és a nulla IFD-eltolás Pillow-viselkedését (#260).
+- A JPEG GPS-olvasó a 0xC8 és 0xF0-0xFD jelölőket hossz nélkül, a következő jelölőig pásztázva kezeli (#262).
+- A WebP és a TIFF képek XMP-adataiból a személyneveket és az objektívnevet a PicaRust a PicasaPyval egyezően olvassa (#263).
+- A keresősáv csillagos, arcos és videós szűrése, a keresőszöveggel együtt is, kiszámolható; az arcszűrő minden bejelölt arcot számol, a névjegy nélküli mappákban is; a gombok a keresősávban később jelennek meg (#268).
+- A kiadások mellé felkerül a letölthető Windows-program (picarust.exe, tömörítve) (#271).
+- A Windows-program telepítővel is letölthető (PicaRust-Setup), amely a Programok mappába telepít, így ott is elindul, ahol a gép a letöltött exe-t tiltja (#274).
+- Elkészült a főablak gyorsbillentyűinek felület- és állapotfüggő modellje, a menüsor kiírt kötéseinek gépi összevetésével (#276).
+- Az Időrend kártyalistája, dátumsávja és kezelése önálló modellel működik (#277).
+- Elkészült a képtálca memóriabeli adatmodellje a megtartott és kijelölt elemekkel, a törlési átmenetekkel és a vezérlők engedélyezésével (#278).
+- Elkészült a mappa tulajdonságai párbeszéd (név, dátum, leírás, helyszín, zene) viselkedése a PicasaPy-jal egyezően; a programban még nem nyitható meg, és semmit nem ír a képtárba (#279).
+- Elkészült a mappalista albumainak listáját, sorrendjét és tagságát előállító modell. (#280).
+- Ha a képtárból az utolsó kép is eltűnik, de valamelyik bejárt mappában megmarad a `.picasa.ini` vagy a `Picasa.ini`, a rács a PicasaPy szerint kiürül. (#282)
+- A Windows-útkezelés illeszkedik a mért UNC, meghajtóváltási és felhasználónév-feloldási esetekhez (#284).
+- A Windows-útkezelés ritka határesetei (záró elválasztós hálózati út, üres név, `\:x` alak, nem ASCII meghajtóbetű) is a PicasaPy szerint működnek (#291)
+- A számított mappadátum figyelembe veszi a kézi képdátumot és az első látáskori fájlidőt (4-es sémaverzió), a sémavizsgálat pedig az aktuális verzión is ellenőrzi a méret- és időoszlop típusát (#297).
+- Elkészült a képek mappába áthelyezésének és másolásának felület nélküli modellje a megerősítő és névütközési párbeszédekkel, az átnevezési/kihagyási tervvel és a kötegösszegzővel (#302).
+- Elkészült a képek dátumát és idejét módosító párbeszéd modellje: a kiválasztott képek idejéből előnézetet és képenként új időt számol eltolással vagy azonos időre állítással, az érvénytelen dátumot és a tartományon kívüli eredményt elutasítja; a párbeszéd felülete még nem készült el (#304).
+- A mappafigyelő ugyanazokkal a szabályokkal járja be a képtárat, mint az induló beolvasás és a PicasaPy: követi a szimbolikus linkes almappákat, a rejtett és a gyári névszűrővel kizárt almappák (például `temp`, `Originals`, `thumbs`) képei nem jelennek meg, és ha az utolsó kép eltűnése után csak ilyen kizárt almappa marad, a rács kiürül. (#306)
+- Elkészült az importálás paneljének modellje: a forrásból, a kijelölt képekből és a célmappa nevéből előállítja a tippsort, a gombok állapotát, az előnézetet (lapozás, csillag, forgatás, kizárás, a másodpéldányok kizárása) és a forrás törlése előtti figyelmeztetést; a panel felülete és maga a másolás még nem készült el (#309).
+- Az Időrend bemenetének előállítása a mappa- és albummodellből az eredeti `+0x148` sorrendben, az üres és `root` nevű sorok kiszűrésével (#313).
+
+## [0.2.0] - 2026-12-03
+
+- A képek IPTC-képaláírása és kulcsszavai, valamint az EXIF szerzője és szerzői joga a régi programmal egyezően kiolvasható; a képtárba és a felületre kötés külön feladat (#209).
+- A képtár indexe a képek dátumát, tájolását, méretét, csillagát, rejtettségét, feliratát és GPS-helyét is megőrzi; a GIF, BMP, TIFF és WEBP képeknél ezek a mezők még üresek (#225).
+- Az első indítás mappalistája a PicasaPy méréseit követi, és a fel nem oldható XDG-tilde esetén hibával tér vissza (#226).
+- Az idő-csúszka korhatára és felirata a régi programmal egyezően kiszámolható; a csúszka a keresősávban később jelenik meg (#235).
+- A Mappakezelő mentésének sorrendje és az arcfelismerésből kizárt mappák változásainak nyilvántartása a régi programmal egyezően le van írva; a felületre kötés külön feladat (#236).
+- A rács követi a lemezen törölt, átnevezett, új és módosított képeket (#237).
+- A képtár bejárása kihagyja a rejtett almappákat, követi a szimbolikus linkeket körök nélkül, alkalmazza a PicasaPy névszűrőit és a csak ini-t tartalmazó mappák kapcsolóját, miközben megtartja a kikapcsolt fájltípus-csoportok kezelését (#238).
+- A GIF, BMP, TIFF és WEBP képek mérete, valamint a TIFF és WEBP képek tájolása, készítési dátuma és GPS-koordinátái is beolvasódnak (#240).
+- A JPEG és PNG képekben tárolt XMP-személynevek és az XMP-ben megadott objektívnév a régi programmal egyezően kiolvashatók (#244).
+- A sérült JPEG-ek IPTC- és EXIF-szövegei a PicasaPy viselkedéséhez igazodnak (#245).
+- A Mappakezelő mentésének ellenőrzése három további, a régi programmal mért esetre is kiterjed: a kizárt mappa ki- és visszakapcsolására, valamint a hibás karakterkódolású kizárási és beolvasási listára (#250).
+- Az almappák útvonalszűrését és célazonosság szerinti kettőzésvédelmét PicasaPy-mért tesztek védik (#256).
+- A JPEG metaadat-olvasás hossz nélkül pásztázza a C8 és F0-FD jelölőket, ahogy a PicasaPy teszi. (#264).
+
 ## [0.1.0] - 2026-12-02
 
 Az első kiadás: a fejlesztés eddigi állapota.

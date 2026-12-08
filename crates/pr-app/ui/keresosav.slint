@@ -1,0 +1,166 @@
+// A keresősáv: a keresőmező és a csillagos, arcos, videós szűrőgomb (#355).
+//
+// A sáv csak megjelenít és eseményt továbbít. A gombok szabályai a `szurogombok.rs` modellben,
+// a lekérdezés a keresés háttérszálán él; a Rust oldal a `KeresoAllapot` globálist köti be.
+// A helyek a PicasaPy eszköztáráéi (`MainToolbar.qml`): a szűrőzóna 0,4·W - 2, a mező
+// 0,4·W + 238 képpontnál kezdődik. A mező jobb széle az eszköztár két nézetgombja előtt áll meg.
+
+export global KeresoAllapot {
+    in-out property <string> szoveg;
+    in property <bool> csillag-aktiv;
+    in property <bool> arc-aktiv;
+    in property <bool> video-aktiv;
+    // a bejelölt arcok `.picasa.ini` adata még nincs a programban, ezért az arcgomb tiltott
+    in property <bool> arc-engedelyezett: false;
+    // a mező háttere: 0 nincs keresés, 1 van találat, 2 nincs találat
+    in property <int> jelzes;
+    in property <image> csillag-ikon;
+    in property <image> arc-ikon;
+    in property <image> video-ikon;
+    in property <image> nagyito-ikon;
+    // van mit törölni: az Esc ilyenkor a teljes rácsot adja vissza
+    out property <bool> aktiv: self.szoveg != "" || self.csillag-aktiv || self.arc-aktiv
+        || self.video-aktiv;
+
+    callback szoveg-valtozott(string);
+    // 0 csillag, 1 arc, 2 videó
+    callback gomb-nyomva(int);
+    callback torles();
+}
+
+component SzuroGomb inherits Rectangle {
+    in property <image> ikon;
+    in property <bool> aktiv;
+    in property <bool> engedelyezett: true;
+    callback lenyomva();
+
+    width: 22px;
+    height: 20px;
+    border-radius: 2px;
+    background: root.aktiv ? #4e9258
+        : (root.engedelyezett && terulet.has-hover) ? #bbd9bf : transparent;
+
+    Image {
+        x: 4px;
+        y: 3px;
+        width: 14px;
+        height: 14px;
+        source: root.ikon;
+        colorize: root.aktiv ? #ffffff : root.engedelyezett ? #61996a : #c4c7c4;
+    }
+
+    // a szűrők lenyomásra váltanak, mint az eredetiben (PicasaPy #885)
+    terulet := TouchArea {
+        enabled: root.engedelyezett;
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down
+                && esemeny.button == PointerEventButton.left) {
+                root.lenyomva();
+            }
+        }
+    }
+}
+
+export component Keresosav inherits Rectangle {
+    out property <bool> mezo-fokuszban: mezo.has-focus;
+    // a bal korlát az eszköztár bal oldali felirata
+    private property <length> gomb-bal: max(root.width * 0.4 - 2px, 345px);
+    // a jobb oldalon a „Lapos” és a „Fanézet” gomb áll
+    private property <length> mezo-jobb: root.width - 140px;
+    private property <bool> gombok-latszanak: root.mezo-jobb - root.gomb-bal >= 160px;
+    private property <length> mezo-bal: root.gombok-latszanak
+        ? max(root.gomb-bal + 80px, min(root.width * 0.4 + 238px, root.mezo-jobb - 120px))
+        : 345px;
+
+    if root.gombok-latszanak: SzuroGomb {
+        x: root.gomb-bal;
+        y: 1px;
+        ikon: KeresoAllapot.csillag-ikon;
+        aktiv: KeresoAllapot.csillag-aktiv;
+        lenyomva => { KeresoAllapot.gomb-nyomva(0); }
+    }
+    if root.gombok-latszanak: SzuroGomb {
+        x: root.gomb-bal + 25px;
+        y: 1px;
+        ikon: KeresoAllapot.arc-ikon;
+        aktiv: KeresoAllapot.arc-aktiv;
+        engedelyezett: KeresoAllapot.arc-engedelyezett;
+        lenyomva => { KeresoAllapot.gomb-nyomva(1); }
+    }
+    if root.gombok-latszanak: SzuroGomb {
+        x: root.gomb-bal + 50px;
+        y: 1px;
+        ikon: KeresoAllapot.video-ikon;
+        aktiv: KeresoAllapot.video-aktiv;
+        lenyomva => { KeresoAllapot.gomb-nyomva(2); }
+    }
+
+    Rectangle {
+        x: root.mezo-bal;
+        y: 1px;
+        width: max(0px, root.mezo-jobb - root.mezo-bal);
+        height: 20px;
+        clip: true;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        background: KeresoAllapot.jelzes == 1 ? #e4f1e5
+            : KeresoAllapot.jelzes == 2 ? #ffcbcb : #ffffff;
+
+        Image {
+            x: 6px;
+            y: 4px;
+            width: 12px;
+            height: 12px;
+            source: KeresoAllapot.nagyito-ikon;
+            colorize: #8f8b83;
+        }
+
+        mezo := TextInput {
+            x: 23px;
+            y: 1px;
+            width: max(0px, parent.width - 43px);
+            height: parent.height - 2px;
+            text <=> KeresoAllapot.szoveg;
+            single-line: true;
+            vertical-alignment: center;
+            color: #1c1b19;
+            edited => { KeresoAllapot.szoveg-valtozott(self.text); }
+            key-pressed(esemeny) => {
+                if (esemeny.text == Key.Escape) {
+                    KeresoAllapot.torles();
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        if mezo.text == "" && !mezo.has-focus: Text {
+            x: 23px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: "Keresés";
+            color: #8f8b83;
+        }
+
+        if mezo.text != "": Rectangle {
+            x: parent.width - 18px;
+            y: 3px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: torlo.has-hover ? #c94b3d : #b0b0b0;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "×";
+                color: #ffffff;
+            }
+            torlo := TouchArea {
+                clicked => { KeresoAllapot.torles(); }
+            }
+        }
+    }
+}

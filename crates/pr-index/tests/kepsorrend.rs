@@ -103,7 +103,7 @@ fn rekord(
     mappa: &str,
     nev: &str,
     meret: u64,
-    mtime_ns: u128,
+    mtime_ns: i128,
     datum_kulcs: &str,
 ) -> KepSorrendRekord {
     KepSorrendRekord {

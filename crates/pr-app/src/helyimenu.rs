@@ -92,13 +92,21 @@ pub struct HelyiMenu {
     pub tetelek: &'static [Tetel],
 }
 
-/// Azok a tételek (azonosító szerint), amelyeknek a parancsát a PicaRust már végrehajtja.
-/// A `pr-app` felületén ma nincs helyi menü, ezért egyetlen tétel sem érhető el menüből; a
-/// parancs viszont egynél létezik: a nézőmenü Back to Library tétele a nézőből visszaviszi a
-/// felhasználót a könyvtárba (`viewer.kerBezaras()`), és ugyanezt teszi az Esc billentyű az
-/// `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
-/// hívása). A tesztek ehhez a forráshoz kötik a listát.
-pub const MUKODO_TETELEK: &[&str] = &["viewerMenuBackToLibrary"];
+/// Azok a tételek (azonosító szerint), amelyeknek a parancsát a PicaRust már végrehajtja
+/// (`menusor_felulet::tetel_parancsa`):
+///
+/// - a kép menüjének View and Edit tétele a nézőben nyitja a képet, mint a dupla kattintás;
+/// - a mappa menüjének három kijelölési tétele a rács kijelölésmodelljét használja;
+/// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
+///   `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
+///   hívása). A nézőmenü maga még nincs bekötve (a #357 a rácsot és az oldalsávot köti be).
+pub const MUKODO_TETELEK: &[&str] = &[
+    "contextMenuOpen",
+    "folderMenuSelectAll",
+    "folderMenuClearSelection",
+    "folderMenuInvertSelection",
+    "viewerMenuBackToLibrary",
+];
 
 /// Végrehajtja-e már a PicaRust ezt a tételt.
 pub fn mukodik(tetel: &Tetel) -> bool {

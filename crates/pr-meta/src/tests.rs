@@ -92,6 +92,26 @@ fn jpeg_szandekosan_serult_fejlecei_picasapy_kimenetet_adnak() {
 }
 
 #[test]
+fn jpeg_png_exif_kiterjesztett_fejlec_es_nulla_ifd0_meresei_egyeznek() {
+    for nev in [
+        "jpeg_exif_ii_zero_star",
+        "jpeg_exif_mm_star_zero",
+        "jpeg_exif_mm_zero_plus",
+        "jpeg_exif_ifd0_offset_zero",
+        "png_exif_ii_zero_star",
+        "png_exif_mm_star_zero",
+        "png_exif_mm_zero_plus",
+        "png_exif_ifd0_offset_zero",
+    ] {
+        let minta = meres(nev);
+        assert!(minta.is_some(), "hiányzó minta: {nev}");
+        if let Some(minta) = minta {
+            assert_eq!(olvas(&dekodol_hex(minta.hex)), minta.vart(), "{nev}");
+        }
+    }
+}
+
+#[test]
 fn png_hibas_elso_exif_utan_a_kesobbi_ervenyeset_olvassa() {
     let minta = meres("png_exif_bad_then_good");
     assert!(minta.is_some());
@@ -567,6 +587,39 @@ fn jpeg_sof_markerhalmaz_es_szerkezeti_orok_a_picasapyval_megegyeznek() {
     }
     assert_eq!(eredmeny("jpeg_exif_after_sos").keszitve, None);
     assert_eq!(eredmeny("jpeg_truncated_after_sos").szelesseg, Some(3));
+}
+
+#[test]
+fn jpeg_bejaro_eoi_hossz_elotag_es_tem_jelolok_picasapy_szerintiek() {
+    let vart_teljes = Metaadat {
+        keszitve: Some("2023-04-05T06:07:08".to_owned()),
+        tajolas: 6,
+        szelesseg: Some(3),
+        magassag: Some(2),
+    };
+    for nev in [
+        "jpeg_eoi_before_exif",
+        "jpeg_eoi_between_split_exif",
+        "jpeg_segment_length_zero_before_exif",
+        "jpeg_segment_length_one_before_exif",
+    ] {
+        assert_eq!(eredmeny(nev), vart_teljes, "{nev}");
+        if let Some(minta) = meres(nev) {
+            assert!(super::jpeg_exif(&dekodol_hex(minta.hex)).is_some(), "{nev}");
+        }
+    }
+    for nev in [
+        "jpeg_third_byte_non_ff",
+        "jpeg_third_byte_d0",
+        "jpeg_third_byte_00_with_exif",
+        "jpeg_tem_before_exif",
+        "jpeg_tem_after_exif",
+    ] {
+        assert_eq!(eredmeny(nev), Metaadat::default(), "{nev}");
+        if let Some(minta) = meres(nev) {
+            assert_eq!(super::jpeg_exif(&dekodol_hex(minta.hex)), None, "{nev}");
+        }
+    }
 }
 
 #[test]

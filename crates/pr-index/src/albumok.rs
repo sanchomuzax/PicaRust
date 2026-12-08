@@ -1,0 +1,330 @@
+//! Az Albumok szakaszhoz szükséges adatok kiolvasása az indexből és a `.picasa.ini`-ből.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use pr_ini::mezok::{albums as ini_albumok, photo_fields};
+use pr_ini::IniDocument;
+use pr_scan::Mappa;
+use rusqlite::Connection;
+
+use crate::mappa_lista::{ini_beolvas, rejtett_besorolas};
+use crate::{lekerdezesi_hiba, ut_betoltes, Hiba};
+
+/// Egy `.picasa.ini` `[.album:<token>]` szakaszából kiolvasott definíció.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexAlbumDefinicio {
+    pub token: String,
+    pub nev: Option<String>,
+}
+
+/// Egy kép albumlista-építéshez szükséges, indexből és `.picasa.ini`-ből kiolvasott adatai.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexAlbumFotoAdat {
+    pub ut: PathBuf,
+    pub modositva_ns: u128,
+    pub felvetel_mp: Option<i64>,
+    pub kezi_datum_mp: Option<i64>,
+    pub csillagos: bool,
+    /// Rejtett kép: az albumnak tagja és beleszámít a képszámába, de a rácsban nem látszik.
+    pub rejtett: bool,
+    pub album_tokenek: Vec<String>,
+    pub albumorder: Option<String>,
+}
+
+/// Egy mappa albumdefiníciói és képei, a rejtett képekkel együtt. Rejtett mappánál a definíciók képek nélkül
+/// jönnek: a PicasaPy `albums_in_index` az ilyen albumot is felsorolja, 0 képpel.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IndexAlbumMappaAdat {
+    pub albumok: Vec<IndexAlbumDefinicio>,
+    pub fotok: Vec<IndexAlbumFotoAdat>,
+}
+
+struct IndexKepSor {
+    ut: PathBuf,
+    mtime_ns: i128,
+    felvetel_mp: Option<i64>,
+    kezi_datum_mp: Option<i64>,
+    csillagos: bool,
+    rejtett: bool,
+}
+
+fn ini_album_definiciok(dokumentum: Option<&IniDocument>) -> Vec<IndexAlbumDefinicio> {
+    let Some(dokumentum) = dokumentum else {
+        return Vec::new();
+    };
+    ini_albumok(dokumentum)
+        .map(|album| IndexAlbumDefinicio {
+            token: album.token.to_owned(),
+            nev: album.name.map(str::to_owned),
+        })
+        .collect()
+}
+
+fn ini_kep_albumok(
+    dokumentum: Option<&IniDocument>,
+    kep_ut: &Path,
+) -> (Option<bool>, Option<bool>, Vec<String>, Option<String>) {
+    let Some(dokumentum) = dokumentum else {
+        return (None, None, Vec::new(), None);
+    };
+    let nev = kep_ut
+        .file_name()
+        .unwrap_or(kep_ut.as_os_str())
+        .to_string_lossy();
+    let mezok = photo_fields(dokumentum, &nev);
+    let albumorder = dokumentum
+        .section(&nev)
+        .and_then(|szakasz| szakasz.get("albumorder"))
+        .map(str::to_owned);
+    let tokenek = mezok.album_refs.into_iter().map(str::to_owned).collect();
+    (Some(mezok.hidden), Some(mezok.star), tokenek, albumorder)
+}
+
+/// A látható mappák képei, a rejtett képekkel együtt.
+fn lathato_mappak_kepei(
+    kapcsolat: &Connection,
+) -> Result<HashMap<PathBuf, Vec<IndexKepSor>>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare(
+            "SELECT k.ut, k.mappa, k.mtime_ns,
+                    CAST(strftime('%s', k.taken_at, 'utc') AS INTEGER),
+                    CAST(strftime('%s', k.taken_at_override, 'utc') AS INTEGER),
+                    k.star,
+                    k.hidden
+             FROM kepek AS k
+             JOIN mappak AS m ON m.ut = k.mappa
+             WHERE m.hidden = 0
+             ORDER BY k.id",
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| {
+            Ok((
+                sor.get::<_, Vec<u8>>(0)?,
+                sor.get::<_, Vec<u8>>(1)?,
+                sor.get::<_, i64>(2)?,
+                sor.get::<_, Option<i64>>(3)?,
+                sor.get::<_, Option<i64>>(4)?,
+                sor.get::<_, i64>(5)?,
+                sor.get::<_, i64>(6)?,
+            ))
+        })
+        .map_err(lekerdezesi_hiba)?;
+    let mut mappankent: HashMap<PathBuf, Vec<IndexKepSor>> = HashMap::new();
+    for sor in sorok {
+        let (ut_b, mappa_b, mtime_ns, felvetel_mp, kezi_datum_mp, star, hidden) =
+            sor.map_err(lekerdezesi_hiba)?;
+        let mappa = ut_betoltes(&mappa_b)?;
+        mappankent.entry(mappa).or_default().push(IndexKepSor {
+            ut: ut_betoltes(&ut_b)?,
+            mtime_ns: i128::from(mtime_ns),
+            felvetel_mp,
+            kezi_datum_mp,
+            csillagos: star != 0,
+            rejtett: hidden != 0,
+        });
+    }
+    Ok(mappankent)
+}
+
+pub(crate) fn album_mappa_adatok(
+    kapcsolat: &Connection,
+    mappak: &[Mappa],
+) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
+    let mut kepek = lathato_mappak_kepei(kapcsolat)?;
+    let mut eredmeny = Vec::new();
+    for mappa in mappak {
+        let ini = ini_beolvas(&mappa.ut);
+        let doc = ini.dokumentum.as_ref();
+        let albumok = ini_album_definiciok(doc);
+        let fotok = kepek
+            .remove(&mappa.ut)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|kep| {
+                let (_, _, album_tokenek, albumorder) = ini_kep_albumok(doc, &kep.ut);
+                IndexAlbumFotoAdat {
+                    ut: kep.ut,
+                    modositva_ns: u128::try_from(kep.mtime_ns).unwrap_or(0),
+                    felvetel_mp: kep.felvetel_mp,
+                    kezi_datum_mp: kep.kezi_datum_mp,
+                    csillagos: kep.csillagos,
+                    rejtett: kep.rejtett,
+                    album_tokenek,
+                    albumorder,
+                }
+            })
+            .collect();
+        eredmeny.push(IndexAlbumMappaAdat { albumok, fotok });
+    }
+    Ok(eredmeny)
+}
+
+/// Tartalék beolvasás index nélkül, közvetlenül a bejárási mappákból és `.picasa.ini`-kből.
+pub fn album_mappa_adatok_mappakbol(mappak: &[Mappa]) -> Vec<IndexAlbumMappaAdat> {
+    let mut eredmeny = Vec::new();
+    for mappa in mappak {
+        let ini = ini_beolvas(&mappa.ut);
+        let doc = ini.dokumentum.as_ref();
+        let rejtett_mappa = doc.is_some_and(rejtett_besorolas);
+        let albumok = ini_album_definiciok(doc);
+        let fotok = mappa
+            .fotok
+            .iter()
+            .filter(|foto| !rejtett_mappa && foto.fajta().is_some())
+            .map(|foto| {
+                let (rejtett, csillag, album_tokenek, albumorder) = ini_kep_albumok(doc, &foto.ut);
+                IndexAlbumFotoAdat {
+                    ut: foto.ut.clone(),
+                    modositva_ns: u128::try_from(foto.mtime_ns).unwrap_or(0),
+                    felvetel_mp: None,
+                    kezi_datum_mp: None,
+                    csillagos: csillag.unwrap_or(false),
+                    rejtett: rejtett.unwrap_or(false),
+                    album_tokenek,
+                    albumorder,
+                }
+            })
+            .collect();
+        eredmeny.push(IndexAlbumMappaAdat { albumok, fotok });
+    }
+    eredmeny
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+    use crate::Index;
+    use pr_scan::Foto;
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TESZT_SZAMLALO: AtomicU64 = AtomicU64::new(0);
+
+    struct TesztGyoker(PathBuf);
+
+    impl TesztGyoker {
+        fn uj() -> Result<Self, String> {
+            let az = TESZT_SZAMLALO.fetch_add(1, Ordering::Relaxed);
+            let gyoker = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(2)
+                .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+                .join(".tmp")
+                .join(format!("pr-index-albumok-{}-{az}", std::process::id()));
+            if gyoker.exists() {
+                fs::remove_dir_all(&gyoker).map_err(|h| h.to_string())?;
+            }
+            fs::create_dir_all(&gyoker).map_err(|h| h.to_string())?;
+            Ok(Self(gyoker))
+        }
+    }
+
+    impl Drop for TesztGyoker {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_ket_olvasas_a_rejtett_mappat_kihagyja_a_rejtett_kepet_megjeloli() -> Result<(), String> {
+        let gyoker = TesztGyoker::uj()?;
+        let alfa = gyoker.0.join("01-Alfa");
+        let rejtett = gyoker.0.join("02-Rejtett");
+        fs::create_dir_all(&alfa).map_err(|h| h.to_string())?;
+        fs::create_dir_all(&rejtett).map_err(|h| h.to_string())?;
+
+        let a1 = alfa.join("a1.jpg");
+        let a2 = alfa.join("a2.jpg");
+        let r1 = rejtett.join("r1.jpg");
+        for fajl in [&a1, &a2, &r1] {
+            fs::write(fajl, b"ures-kep").map_err(|h| h.to_string())?;
+        }
+        let a2_ut = a2.clone();
+        fs::write(
+            alfa.join(".picasa.ini"),
+            "[.album:nyar]\nname=Nyár\ntoken=nyar\n\
+             [a1.jpg]\nstar=yes\nalbums=nyar\nalbumorder=nyar:1.5\n\
+             [a2.jpg]\nhidden=yes\nalbums=nyar\n",
+        )
+        .map_err(|h| h.to_string())?;
+        fs::write(
+            rejtett.join(".picasa.ini"),
+            "[Picasa]\nP2category=Hidden Folders\n\
+             [.album:titkos]\nname=Titkos\ntoken=titkos\n\
+             [r1.jpg]\nstar=yes\nalbums=titkos\n",
+        )
+        .map_err(|h| h.to_string())?;
+
+        let mappak = vec![
+            Mappa {
+                ut: alfa,
+                nev: "01-Alfa".to_string(),
+                fotok: vec![
+                    Foto {
+                        ut: a1.clone(),
+                        meret: 8,
+                        mtime_ns: 1_700_000_000_000_000_000,
+                    },
+                    Foto {
+                        ut: a2,
+                        meret: 8,
+                        mtime_ns: 1_700_000_000_000_000_000,
+                    },
+                ],
+            },
+            Mappa {
+                ut: rejtett,
+                nev: "02-Rejtett".to_string(),
+                fotok: vec![Foto {
+                    ut: r1,
+                    meret: 8,
+                    mtime_ns: 1_700_000_000_000_000_000,
+                }],
+            },
+        ];
+
+        let mut index =
+            Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        index.frissit(&mappak).map_err(|h| h.to_string())?;
+
+        let indexelt = index
+            .album_mappa_adatok(&mappak)
+            .map_err(|h| h.to_string())?;
+        let tartalek = album_mappa_adatok_mappakbol(&mappak);
+
+        assert_eq!(indexelt.len(), 2);
+        assert_eq!(indexelt, tartalek);
+        assert_eq!(
+            indexelt[1].albumok,
+            vec![IndexAlbumDefinicio {
+                token: "titkos".to_string(),
+                nev: Some("Titkos".to_string()),
+            }]
+        );
+        assert!(indexelt[1].fotok.is_empty(), "a rejtett mappa képe nem tag");
+        assert_eq!(
+            indexelt[0].albumok,
+            vec![IndexAlbumDefinicio {
+                token: "nyar".to_string(),
+                nev: Some("Nyár".to_string()),
+            }]
+        );
+        let jelolesek: Vec<_> = indexelt[0]
+            .fotok
+            .iter()
+            .map(|foto| (&foto.ut, foto.rejtett, foto.album_tokenek.as_slice()))
+            .collect();
+        let nyar = ["nyar".to_string()];
+        assert_eq!(
+            jelolesek,
+            [(&a1, false, &nyar[..]), (&a2_ut, true, &nyar[..])],
+            "a rejtett kép is tag, megjelölve"
+        );
+        assert!(indexelt[0].fotok[0].csillagos);
+        assert_eq!(indexelt[0].fotok[0].album_tokenek, vec!["nyar".to_string()]);
+        assert_eq!(indexelt[0].fotok[0].albumorder.as_deref(), Some("nyar:1.5"));
+        Ok(())
+    }
+}

@@ -20,7 +20,6 @@ from xmp_meres_kozos import (
     png_elso_idat,
     png_idat_elott,
     png_itxt,
-    webp_xmp,
 )
 from xmp_meres_szerkezet import aux_objektiv_elem, csomag, mwg_lista, mwg_regio
 
@@ -122,12 +121,6 @@ def esetek() -> list[Eset]:
 
 def elteresek() -> list[Eset]:
     return [_nevvel(*eset) for eset in ELTERESEK]
-
-
-def formatum_elteresek() -> list[KepEset]:
-    """Más Pillow-formátum: a PicasaPy olvassa az XMP-t, a Rust csak JPEG-ből és PNG-ből."""
-    xmp = csomag(mwg_lista(mwg_regio("attr", "Anna")) + aux_objektiv_elem("EF 50mm"))
-    return [KepEset("elteres_webp_xmp", "webp", webp_xmp(xmp))]
 
 
 def _hibas_kepkocka(alap: bytes) -> bytes:

@@ -1,6 +1,6 @@
 //! A képrács felülettől független kijelölési állapota és műveletei.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 /// A rácsban összefüggő képcsoport zárt, abszolút indexű tartománya.
@@ -215,18 +215,56 @@ impl Kijeloles {
         }
     }
 
+    /// A megadott csoportban a kijelölt képek kiegészítőjét választja ki.
+    pub(crate) fn megfordit_kijelolest(
+        &mut self,
+        foto_db: usize,
+        csoport: Option<CsoportTartomany>,
+    ) {
+        let jelenlegi: HashSet<usize> = self.kijelolt.iter().copied().collect();
+        let (elso, utana) = csoport.map_or((0, foto_db), |csoport| {
+            (
+                csoport.elso.min(foto_db),
+                csoport.utolso.saturating_add(1).min(foto_db),
+            )
+        });
+        self.kijelolt = (elso..utana)
+            .filter(|sor| !jelenlegi.contains(sor))
+            .collect();
+        self.kurzor = self.kijelolt.first().copied();
+    }
+
     /// Törli a kijelölt indexeket és a kurzort mappaváltáskor.
     ///
-    /// A hívó dönti el, hogy a mappa ténylegesen megváltozott-e, és a
-    /// kijelölés nincs-e az új mappában, a PicasaPy #1183
-    /// `_selectionInFolder` feltételének megfelelően. A modell csak a
-    /// törlést adja. A külön tárolt egérhorgony megmarad.
-    ///
-    /// A hívó akkor hívja, ha a mappa megváltozott, és nem igaz, hogy az új
-    /// mappa nem üres és a kurzor sora benne van; üres mappanévnél mindig.
+    /// A `mappa_valtas_szukseges` adja vissza a #1183-as kivételt is. A külön
+    /// tárolt egérhorgony megmarad.
     pub fn mappa_valtas(&mut self) {
         self.kijelolt.clear();
         self.kurzor = None;
+    }
+
+    /// Eldönti, hogy mappaváltáskor törölni kell-e a kijelölést.
+    ///
+    /// A PicasaPy #1183 `_selectionInFolder` szabálya megtartja a kijelölést,
+    /// ha az új mappa nem üres és a kurzor képe abban van. Az üres vagy hiányzó
+    /// mappa, illetve a hiányzó vagy másik mappában lévő kurzor törlést jelent.
+    pub(crate) fn mappa_valtas_szukseges(&self, uj_mappa: Option<CsoportTartomany>) -> bool {
+        let Some(kurzor) = self.kurzor else {
+            return true;
+        };
+        !uj_mappa.is_some_and(|csoport| {
+            csoport.darab().is_some() && (csoport.elso..=csoport.utolso).contains(&kurzor)
+        })
+    }
+
+    /// A rács szűkítésekor csak a látszó sor maradhat kijelölve. Az elrejtett kurzor az első
+    /// megmaradt sorra áll, az elrejtett horgony elvész.
+    pub(crate) fn szukit(&mut self, latszik: impl Fn(usize) -> bool) {
+        self.kijelolt.retain(|&sor| latszik(sor));
+        if self.kurzor.is_some_and(|sor| !latszik(sor)) {
+            self.kurzor = self.kijelolt.first().copied();
+        }
+        self.horgony = self.horgony.filter(|&sor| latszik(sor));
     }
 
     /// A lista cseréje után a kijelölést és a kurzort fotóazonosító szerint állítja vissza.

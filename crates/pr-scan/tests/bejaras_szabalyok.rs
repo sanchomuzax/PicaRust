@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use pr_scan::fajltipusok::Csoport;
 use pr_scan::{
-    fa_beolvas, fa_beolvas_beallitasokkal, fa_beolvas_kikapcsolt_csoportokkal, BejarasBeallitas,
-    Mappa, NevSzuro,
+    fa_beolvas, fa_beolvas_beallitasokkal, fa_beolvas_hibaval, fa_beolvas_kikapcsolt_csoportokkal,
+    BejarasBeallitas, Mappa, NevSzuro,
 };
 
 include!("adatok/picasapy_szabalyok_meres.rs");
@@ -206,6 +206,40 @@ fn minden_forgatokonyv_valamelyik_csoportba_esik() {
         .filter(|sor| CSOPORTOK.iter().any(|csoport| sor.0.starts_with(csoport)))
         .count();
     assert_eq!(besorolt, PICASAPY_SZABALYOK_MERES.len());
+}
+
+/// A futó felhasználó otthonától független, gyári szűrős mért forgatókönyvek: a hibagyűjtő
+/// bejárás a saját otthonával építi a szűrőt.
+const HIBAGYUJTO_FORGATOKONYVEK: [&str; 9] = [
+    "rejtett_alap",
+    "rejtett_gyoker",
+    "link_mappa",
+    "link_fajl",
+    "link_kor",
+    "nev_alap",
+    "nev_gyoker",
+    "nev_link",
+    "ini_alap",
+];
+
+#[test]
+fn a_hibagyujto_bejaras_is_a_meres_szerinti_szabalyokkal_jar() -> Result<(), String> {
+    let fa = TesztFa::uj("hibagyujto")?;
+    for nev in HIBAGYUJTO_FORGATOKONYVEK {
+        let (_, relativis, _, _, vart) = PICASAPY_SZABALYOK_MERES
+            .iter()
+            .copied()
+            .find(|sor| sor.0 == nev)
+            .ok_or_else(|| format!("nincs ilyen mért forgatókönyv: {nev}"))?;
+        let bejaras = fa_beolvas_hibaval(&fa.gyoker(relativis));
+        assert_eq!(
+            kimenet(&bejaras.mappak, &fa)?,
+            vart,
+            "eltérő hibagyűjtő bejárás: {nev}"
+        );
+        assert_eq!(bejaras.olvashatatlan_mappak, Vec::<PathBuf>::new(), "{nev}");
+    }
+    Ok(())
 }
 
 #[test]

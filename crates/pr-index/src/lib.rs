@@ -15,15 +15,20 @@ use std::time::Duration;
 use pr_scan::Mappa;
 use rusqlite::{params, Connection, TransactionBehavior};
 
+pub mod albumok;
 mod casefold;
 mod felretetes;
 mod kepek;
 pub mod kepsorrend;
 mod keresesi_szoveg;
 pub mod kor_szuro;
+mod mappa_lista;
 pub mod mappa_rendezes;
 mod schema;
 
+pub use albumok::{
+    album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
+};
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
 use schema::{schema_allapot, schema_letrehoz, sqlite_szerint_serult, SchemaAllapot, SHEMA_VERZIO};
 
@@ -41,7 +46,8 @@ pub struct KepSor {
     pub ut: PathBuf,
     pub mappa: PathBuf,
     pub meret: u64,
-    pub mtime_ns: u128,
+    /// A fájl módosítási ideje a Unix-korszakhoz mérve, nanoszekundumban; 1970 előtt negatív.
+    pub mtime_ns: i128,
 }
 
 /// A böngészéshez szükséges, indexelt képadatok sora.
@@ -55,8 +61,8 @@ pub struct KepBongeszesiSor {
     pub kind: String,
     /// A fájl mérete bájtban.
     pub meret: u64,
-    /// A fájl módosítási ideje Unix-nanoszekundumban.
-    pub mtime_ns: u128,
+    /// A fájl módosítási ideje a Unix-korszakhoz mérve, nanoszekundumban; 1970 előtt negatív.
+    pub mtime_ns: i128,
     /// A csillagjelölés állapota.
     pub csillag: bool,
     /// A rejtettség állapota.
@@ -194,11 +200,12 @@ impl Index {
     }
 
     /// A fájlok és a `.picasa.ini` olvasása az írási tranzakción kívül történik. A tranzakció előtt
-    /// ellenőrzi a korábbi indexpillanatot, a tranzakcióban pedig a képfájlok méretét és idejét;
-    /// változáskor hibával tér vissza. JPEG-nél legfeljebb 16 MiB-nyi, SOS előtti metaadatot tart
-    /// meg; ha a szegmensek átlépik a határt, a kép metaadata üres lesz. A nyers kép és a videó
-    /// tartalmát nem olvassa. Azonos képútvonal többszöri előfordulásakor az utolsó érvényes
-    /// bejegyzés marad az indexben.
+    /// ellenőrzi a korábbi indexpillanatot. A méret és az idő a bejáráskori érték marad; a kép
+    /// metaadata a frissítés közbeni fájlolvasásból származik. Ha a fájl ezután változik vagy
+    /// eltűnik, a következő frissítés átveszi az új állapotot. JPEG-nél legfeljebb 16 MiB-nyi, SOS
+    /// előtti metaadatot tart meg; ha a szegmensek átlépik a határt, a kép metaadata üres lesz. A
+    /// nyers kép és a videó tartalmát nem olvassa. Azonos képútvonal többszöri előfordulásakor az
+    /// utolsó érvényes bejegyzés marad az indexben.
     pub fn frissit(&mut self, mappak: &[Mappa]) -> Result<Osszesites, Hiba> {
         for _ in 0..3 {
             let regi_kepek = kepek::regi_kepek(&self.kapcsolat)?;
@@ -215,13 +222,7 @@ impl Index {
                 drop(tx);
                 continue;
             }
-            if !kepek::fajlok_valtozatlanok(&cel_kepek) {
-                drop(tx);
-                return Err(Hiba::Lekerdezes(
-                    "Egy kép mérete vagy módosítási ideje megváltozott a bejárás óta".to_string(),
-                ));
-            }
-
+            let korabban_rejtettek = mappa_lista::rejtett_mappak(&tx)?;
             let mut uj = 0_u64;
             let mut modosult = 0_u64;
             for (kulcs, adat) in &cel_kepek {
@@ -246,8 +247,9 @@ impl Index {
                 .map_err(lekerdezesi_hiba)?;
             tx.execute("DELETE FROM mappak", [])
                 .map_err(lekerdezesi_hiba)?;
-            kepek::mappak_beszur(&tx, &cel_mappak)?;
+            mappa_lista::mappak_beszur(&tx, &cel_mappak, &korabban_rejtettek)?;
             kepek::kepek_beszur(&tx, &cel_kepek)?;
+            mappa_lista::szamitott_datumok_kitoltese(&tx)?;
             tx.execute(
                 "INSERT INTO kepek_keresesi_fts (rowid, nev) \
                  SELECT id, nev_keres FROM kepek",
@@ -305,6 +307,15 @@ impl Index {
         Ok(mappak)
     }
 
+    /// A mappalista rendezéséhez szükséges sorokat útvonal szerint rendezi.
+    /// Rejtett képek és mappák az `include_hidden` kapcsolóval kérhetők.
+    pub fn mappa_rendezesi_sorok(
+        &self,
+        include_hidden: bool,
+    ) -> Result<Vec<mappa_rendezes::MappaRendezesiSor>, Hiba> {
+        mappa_lista::rendezesi_sorok(&self.kapcsolat, include_hidden)
+    }
+
     /// Egy mappa képeit útvonal szerint rendezve adja vissza.
     pub fn kepek(&self, mappa: &Path) -> Result<Vec<KepSor>, Hiba> {
         let bajtok = ut_bajtok(mappa);
@@ -320,6 +331,17 @@ impl Index {
     /// Egy mappa képeit az új böngészési adatokkal, útvonal szerint rendezi.
     pub fn kepek_bongeszeshez(&self, mappa: &Path) -> Result<Vec<KepBongeszesiSor>, Hiba> {
         kepek::mappaban(&self.kapcsolat, mappa)
+    }
+
+    /// A csillaggal jelölt képek útvonalát adja vissza.
+    pub fn csillagos_kepek(&self) -> Result<Vec<PathBuf>, Hiba> {
+        kepek::csillagos_kepek(&self.kapcsolat)
+    }
+
+    /// A látható mappák képei (a rejtett képek megjelölve) és az albumdefiníciók az Albumok
+    /// szakaszhoz.
+    pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
+        albumok::album_mappa_adatok(&self.kapcsolat, mappak)
     }
 
     /// Szavanként keres a fájlnévben és a mappa nevében, előtaggal és kizárással.
@@ -506,12 +528,11 @@ pub(crate) fn kep_lista<P: rusqlite::Params>(
     for sor in sorok {
         let (ut, mappa, meret, mtime_ns) = sor.map_err(lekerdezesi_hiba)?;
         let meret = u64::try_from(meret).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
-        let mtime_ns = u128::try_from(mtime_ns).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
         kepek.push(KepSor {
             ut: ut_betoltes(&ut)?,
             mappa: ut_betoltes(&mappa)?,
             meret,
-            mtime_ns,
+            mtime_ns: i128::from(mtime_ns),
         });
     }
     kepek.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
@@ -564,6 +585,9 @@ pub(crate) fn ut_betoltes(bajtok: &[u8]) -> Result<PathBuf, Hiba> {
         Ok(PathBuf::from(szoveg))
     }
 }
+
+#[cfg(test)]
+mod valtozo_fajlok_tesztek;
 
 #[cfg(test)]
 mod tranzakcio_tesztek {
@@ -621,7 +645,7 @@ mod tranzakcio_tesztek {
         }
     }
 
-    fn mappa(ut: &Path, foto_nev: &str, meret: u64, mtime_ns: u128) -> Mappa {
+    fn mappa(ut: &Path, foto_nev: &str, meret: u64, mtime_ns: i128) -> Mappa {
         Mappa {
             ut: ut.to_path_buf(),
             nev: "album".to_string(),

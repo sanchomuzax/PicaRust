@@ -104,12 +104,33 @@ pub const ELVALASZTO: Tetel = Tetel {
 };
 
 /// Azok a tételek (azonosító szerint), amelyeknek a parancsát a PicaRust már végrehajtja.
-/// A `pr-app` felületén ma nincs menü, ezért egyetlen tétel sem érhető el menüből; a
-/// parancs viszont egynél létezik: a Nézet ▸ Library View a nézőből visszaviszi a
-/// felhasználót a könyvtárba, és ugyanezt teszi az Esc billentyű a `ui/app.slint`
-/// `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza` hívása).
+/// A parancsokat a `menusor_felulet.rs` osztja el: a Fájl ▸ Kilépés leállítja a programot, a
+/// Nézet ▸ Library View pedig a nézőből visszavisz a könyvtárba, ugyanúgy, mint az Esc a
+/// `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
+/// hívása). A Szerkesztés menü kijelölési tételei a rács kijelölését módosítják, a Nézet ▸
+/// Mappanézet 13 tétele pedig a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`).
 /// A tesztek ehhez a forráshoz kötik a listát.
-pub const MUKODO_TETELEK: &[&str] = &["menuViewLibraryView"];
+pub const MUKODO_TETELEK: &[&str] = &[
+    "menuFileExit",
+    "select-all",
+    "menuEditInvertSelection",
+    "c-lear-selection",
+    "menuViewLibraryView",
+    "menuViewTimeline",
+    "menuViewFlatFolderView",
+    "menuViewTreeView",
+    "menuViewSortByDate",
+    "menuViewSortByRecent",
+    "menuViewSortBySize",
+    "menuViewSortByName",
+    "menuViewSortReverse",
+    "menuViewShortcutDesktop",
+    "menuViewShortcutMyDocuments",
+    "menuViewShortcutMyPictures",
+    "menuViewShortcutMyComputer",
+    "menuViewAlbumThumbnails",
+    "menuViewSimplifiedTreeView",
+];
 
 impl Tetel {
     /// Végrehajtja-e már a PicaRust ezt a tételt.

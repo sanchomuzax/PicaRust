@@ -1,0 +1,375 @@
+// A főmenüsor (#350): a sáv, a lenyíló menük és az almenük. A tételeket, a feliratokat, a
+// tiltást és a pipát a menusor_felulet.rs adja a menusor.rs modellből; itt csak megjelenítés
+// és eseménytovábbítás van. A lenyíló panelt, az almenüket és a MenuAllapot-ot a helyi menü
+// (helyimenu.slint, #357) is használja.
+//
+// Saját elem a Slint beépített MenuBar helyett: az 1.14.1 MenuItem-je nem tud
+// gyorsbillentyű-feliratot mutatni. A méretek és a színek a PicasaPy menüsoráról mértek.
+
+export struct MenuTetel {
+    azonosito: string,
+    felirat: string,
+    gyorsbillentyu: string,
+    elvalaszto: bool,
+    tiltott: bool,
+    pipalt: bool,
+    // az alapértelmezett művelet (a helyi menü első tétele)
+    felkover: bool,
+    // az almenü paneljának sorszáma, vagy -1
+    almenu: int,
+}
+
+export struct MenuPanel {
+    tetelek: [MenuTetel],
+}
+
+export struct MenuCim {
+    azonosito: string,
+    felirat: string,
+    panel: int,
+}
+
+// az almenüt nyitó sor helye az ablakban
+export struct MenuHely {
+    x: length,
+    y: length,
+    szelesseg: length,
+}
+
+export global MenuAllapot {
+    in property <[MenuCim]> cimek;
+    in property <[MenuPanel]> panelek;
+    out property <length> magassag: 29px;
+    // a nyitott főmenü sorszáma, vagy -1
+    in-out property <int> nyitott: -1;
+    // a kinyitott almenü és al-almenü paneljának sorszáma, vagy -1
+    in-out property <int> al1: -1;
+    in-out property <MenuHely> al1-hely;
+    in-out property <int> al2: -1;
+    in-out property <MenuHely> al2-hely;
+    // tesztkapocs: ha igaz, minden kirajzolt cím és sor elmondja a feliratát és a helyét
+    in property <bool> jelentsen;
+
+    callback frissites();
+    callback valasztva(string);
+    // billentyű: szöveg, Ctrl, Shift, Alt, Meta
+    callback billentyu(string, bool, bool, bool, bool);
+    // panel (a sávon -1), sorszám, felirat, billentyűfelirat, x, y, szélesség, magasság
+    callback megjelent(int, int, string, string, length, length, length, length);
+
+    public function nyisd(sorszam: int) {
+        self.frissites();
+        self.al1 = -1;
+        self.al2 = -1;
+        self.nyitott = sorszam;
+    }
+    public function zarj() {
+        self.al1 = -1;
+        self.al2 = -1;
+        self.nyitott = -1;
+    }
+    public function valaszt(azonosito: string) {
+        self.zarj();
+        self.valasztva(azonosito);
+    }
+    // az 1. szint soraiból almenü, a 2. szintéből al-almenü nyílik; -1 bezár
+    public function almenut-nyit(szint: int, panel: int, hely: MenuHely) {
+        if (szint == 1) {
+            if (self.al1 != panel) {
+                self.al2 = -1;
+            }
+            self.al1 = panel;
+            self.al1-hely = hely;
+        } else if (szint == 2) {
+            self.al2 = panel;
+            self.al2-hely = hely;
+        }
+    }
+}
+
+component MenuElemSor inherits Rectangle {
+    in property <MenuTetel> tetel;
+    in property <int> panel;
+    in property <int> sorszam;
+    in property <int> szint;
+    // a panelnek nincs pipálható tétele: nincs pipahely, a billentyű a jobb szélig ér
+    in property <bool> keskeny;
+    property <bool> jelezve;
+    property <int> nyitott-almenu: root.szint == 1 ? MenuAllapot.al1 : MenuAllapot.al2;
+    property <bool> kiemelt: !root.tetel.elvalaszto && !root.tetel.tiltott
+        && (ta.has-hover || (root.tetel.almenu >= 0 && root.nyitott-almenu == root.tetel.almenu));
+    property <color> szin: root.tetel.tiltott ? #7a776f : root.kiemelt ? #ffffff : #1c1b19;
+
+    height: root.tetel.elvalaszto ? 3px : 29px;
+    background: root.kiemelt ? #308cc6 : transparent;
+
+    function almenut-nyit() {
+        MenuAllapot.almenut-nyit(root.szint, root.tetel.almenu, {
+            x: root.absolute-position.x,
+            y: root.absolute-position.y,
+            szelesseg: root.width,
+        });
+    }
+
+    if root.tetel.elvalaszto: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: #c3c3c3;
+    }
+
+    // a sor szélességét ez adja: pipahely, felirat, billentyű, almenünyíl
+    HorizontalLayout {
+        padding-right: 8px;
+        Rectangle {
+            width: root.keskeny ? 6px : 24px;
+        }
+        felirat-szoveg := Text {
+            height: root.height;
+            text: root.tetel.felirat;
+            color: root.szin;
+            font-weight: root.tetel.felkover ? 700 : 400;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: root.tetel.gyorsbillentyu == "" ? 0px : 24px;
+        }
+        billentyu-szoveg := Text {
+            height: root.height;
+            text: root.tetel.gyorsbillentyu;
+            color: root.szin;
+            font-weight: root.tetel.felkover ? 700 : 400;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            // az almenünyílnak keskeny panelen is kell a hely
+            width: root.keskeny && root.tetel.almenu < 0 ? 0px : 16px;
+        }
+    }
+
+    // pipa és almenünyíl apró téglalapokból, hogy ne függjön a betűkészlettől
+    if root.tetel.pipalt: Rectangle {
+        x: 6px;
+        y: (parent.height - self.height) / 2;
+        width: 12px;
+        height: 12px;
+        for magassag[i] in [5, 6, 7, 8, 7, 6, 5, 4, 3, 2]: Rectangle {
+            x: (1 + i) * 1px;
+            y: magassag * 1px;
+            width: 2px;
+            height: 2px;
+            background: root.szin;
+        }
+    }
+    if root.tetel.almenu >= 0: Rectangle {
+        x: parent.width - 16px;
+        y: (parent.height - self.height) / 2;
+        width: 4px;
+        height: 7px;
+        for hossz[i] in [7, 5, 3, 1]: Rectangle {
+            x: i * 1px;
+            y: i * 1px;
+            width: 1px;
+            height: hossz * 1px;
+            background: root.szin;
+        }
+    }
+
+    ta := TouchArea {
+        clicked => {
+            if (root.tetel.almenu >= 0) {
+                root.almenut-nyit();
+            } else if (!root.tetel.tiltott && !root.tetel.elvalaszto) {
+                MenuAllapot.valaszt(root.tetel.azonosito);
+            }
+        }
+    }
+
+    // késleltetve nyit és zár, hogy a mutató átvághasson más sorokon az almenü felé
+    Timer {
+        interval: 300ms;
+        running: ta.has-hover && root.szint < 3 && root.nyitott-almenu != root.tetel.almenu;
+        triggered => {
+            root.almenut-nyit();
+        }
+    }
+
+    Timer {
+        interval: 1ms;
+        running: MenuAllapot.jelentsen && !root.jelezve;
+        triggered => {
+            root.jelezve = true;
+            MenuAllapot.megjelent(root.panel, root.sorszam, felirat-szoveg.text, billentyu-szoveg.text,
+                root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+        }
+    }
+}
+
+export component MenuLenyilo inherits Rectangle {
+    in property <int> panel;
+    in property <int> szint;
+    in property <length> max-magassag;
+    in property <bool> keskeny;
+
+    width: lista.preferred-width + 2px;
+    height: min(lista.preferred-height + 2px, root.max-magassag);
+    background: #ffffff;
+    border-width: 1px;
+    border-color: #a7a7a7;
+
+    // a panel szélén a kattintás és a görgetés nem jut tovább
+    TouchArea {
+        scroll-event(event) => {
+            accept
+        }
+    }
+    Flickable {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        viewport-width: self.width;
+        viewport-height: lista.preferred-height;
+        // csak akkor görgethető, ha nem fér ki: a görgethető Flickable késlelteti a kattintást
+        interactive: self.viewport-height > self.height;
+
+        lista := VerticalLayout {
+            for tetel[i] in MenuAllapot.panelek[root.panel].tetelek: MenuElemSor {
+                tetel: tetel;
+                panel: root.panel;
+                sorszam: i;
+                szint: root.szint;
+                keskeny: root.keskeny;
+            }
+        }
+    }
+}
+
+component MenuCimElem inherits Rectangle {
+    in property <MenuCim> cim;
+    in property <int> sorszam;
+    in property <length> ablak-szelesseg;
+    in property <length> ablak-magassag;
+    property <bool> jelezve;
+    property <bool> kiemelt: ta.has-hover || MenuAllapot.nyitott == root.sorszam;
+
+    width: szoveg.preferred-width + 12px;
+    background: root.kiemelt ? #308cc6 : transparent;
+
+    szoveg := Text {
+        x: 6px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.cim.felirat;
+        color: root.kiemelt ? #ffffff : #1c1b19;
+    }
+    ta := TouchArea {
+        clicked => {
+            if (MenuAllapot.nyitott == root.sorszam) {
+                MenuAllapot.zarj();
+            } else {
+                MenuAllapot.nyisd(root.sorszam);
+            }
+        }
+        // nyitott menü mellett a másik címre mutatva átvált
+        changed has-hover => {
+            if (self.has-hover && MenuAllapot.nyitott >= 0 && MenuAllapot.nyitott != root.sorszam) {
+                MenuAllapot.nyisd(root.sorszam);
+            }
+        }
+    }
+    Timer {
+        interval: 1ms;
+        running: MenuAllapot.jelentsen && !root.jelezve;
+        triggered => {
+            root.jelezve = true;
+            MenuAllapot.megjelent(-1, root.sorszam, szoveg.text, "",
+                root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+        }
+    }
+
+    if MenuAllapot.nyitott == root.sorszam: MenuLenyilo {
+        // a cím alatt, az ablak jobb szélén balra tolva
+        x: min(0px, root.ablak-szelesseg - root.absolute-position.x - self.width);
+        y: parent.height;
+        panel: root.cim.panel;
+        szint: 1;
+        max-magassag: root.ablak-magassag - root.height;
+    }
+}
+
+// Az almenü és az al-almenü a nyitó sor mellett, ha nem fér ki, a másik oldalán. Az elem a
+// teljes ablakot fedje le: a helyek ablak-koordináták.
+export component MenuAlmenuk inherits Rectangle {
+    if MenuAllapot.al1 >= 0: MenuLenyilo {
+        property <length> jobbra: MenuAllapot.al1-hely.x + MenuAllapot.al1-hely.szelesseg;
+        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al1-hely.x - self.width);
+        y: max(0px, min(MenuAllapot.al1-hely.y - 1px, root.height - self.height));
+        panel: MenuAllapot.al1;
+        szint: 2;
+        max-magassag: root.height;
+    }
+    if MenuAllapot.al2 >= 0: MenuLenyilo {
+        property <length> jobbra: MenuAllapot.al2-hely.x + MenuAllapot.al2-hely.szelesseg;
+        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al2-hely.x - self.width);
+        y: max(0px, min(MenuAllapot.al2-hely.y - 1px, root.height - self.height));
+        panel: MenuAllapot.al2;
+        szint: 3;
+        max-magassag: root.height;
+    }
+}
+
+// A teljes ablakot lefedi (a lenyíló menük miatt), de zárt állapotban csak a sáv fog egeret.
+export component MenuSor inherits Rectangle {
+    if MenuAllapot.nyitott >= 0: TouchArea {
+        x: 0px;
+        y: MenuAllapot.magassag;
+        width: root.width;
+        height: root.height - MenuAllapot.magassag;
+        clicked => {
+            MenuAllapot.zarj();
+        }
+        scroll-event(event) => {
+            accept
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: MenuAllapot.magassag;
+        background: #eaeaea;
+        Rectangle {
+            x: 0px;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: #cdcdcd;
+        }
+        TouchArea {
+            clicked => {
+                MenuAllapot.zarj();
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            for cim[i] in MenuAllapot.cimek: MenuCimElem {
+                cim: cim;
+                sorszam: i;
+                ablak-szelesseg: root.width;
+                ablak-magassag: root.height;
+            }
+        }
+    }
+
+    // csak a sáv saját menüjénél: a helyi menü a saját rétegén rajzolja az almenüit
+    if MenuAllapot.nyitott >= 0 && MenuAllapot.nyitott < MenuAllapot.cimek.length: MenuAlmenuk {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}

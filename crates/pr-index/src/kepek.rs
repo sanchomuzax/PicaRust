@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,11 @@ use pr_meta::{gps::gps_from_exif, olvas as metaadat_olvas};
 use pr_scan::{fajltipusok::Fajta, Mappa};
 use rusqlite::{params, Connection, Transaction};
 
-use crate::{lekerdezesi_hiba, ut_bajtok, ut_betoltes, Hiba, KepBongeszesiSor};
+use crate::{
+    lekerdezesi_hiba,
+    mappa_lista::{self, MappaAdat},
+    ut_bajtok, ut_betoltes, Hiba, KepBongeszesiSor,
+};
 
 const MAX_METAADAT_BAJT: u64 = 16 * 1024 * 1024;
 pub(crate) const FIGYELMEZTETES_ELOTAG: &str = "A fájl kimaradt az indexből";
@@ -37,12 +41,12 @@ struct IniMezok {
 }
 
 pub(crate) struct KepAdat {
-    pub(crate) ut: PathBuf,
     pub(crate) mappa: PathBuf,
     nev_keres: String,
     pub(crate) meret: i64,
     pub(crate) mtime_ns: i64,
-    ellenorizendo: bool,
+    pub(crate) taken_at_override: Option<String>,
+    pub(crate) first_seen_mtime_ns: i64,
     fajl: FajlMetaadat,
     ini: IniMezok,
 }
@@ -52,11 +56,13 @@ pub(crate) struct RegiKep {
     pub(crate) mappa: Vec<u8>,
     pub(crate) meret: i64,
     pub(crate) mtime_ns: i64,
+    pub(crate) taken_at_override: Option<String>,
+    pub(crate) first_seen_mtime_ns: Option<i64>,
     fajl: FajlMetaadat,
 }
 
 pub(crate) struct CelAdatok {
-    pub(crate) cel_mappak: BTreeMap<Vec<u8>, String>,
+    pub(crate) cel_mappak: BTreeMap<Vec<u8>, MappaAdat>,
     pub(crate) cel_kepek: BTreeMap<Vec<u8>, KepAdat>,
     pub(crate) figyelmeztetesek: Vec<String>,
 }
@@ -87,21 +93,13 @@ pub(crate) fn cel_adatok(
     mappak: &[Mappa],
     regi: &HashMap<Vec<u8>, RegiKep>,
 ) -> Result<CelAdatok, Hiba> {
-    let mut cel_mappak = BTreeMap::<Vec<u8>, String>::new();
+    let mut cel_mappak = BTreeMap::<Vec<u8>, MappaAdat>::new();
     let mut cel_kepek = BTreeMap::<Vec<u8>, KepAdat>::new();
     let mut figyelmeztetesek = Vec::new();
 
     for mappa in mappak {
-        cel_mappak.insert(ut_bajtok(&mappa.ut), mappa.nev.clone());
-        let uj_ini_ut = mappa.ut.join(".picasa.ini");
-        let ini_ut = if uj_ini_ut.is_file() {
-            uj_ini_ut
-        } else {
-            mappa.ut.join("Picasa.ini")
-        };
-        let dokumentum = fs::read(ini_ut)
-            .ok()
-            .and_then(|bajtok| IniDocument::parse(&bajtok).ok());
+        let mappa_ini = mappa_lista::ini_beolvas(&mappa.ut);
+        cel_mappak.insert(ut_bajtok(&mappa.ut), MappaAdat::uj(&mappa.nev, &mappa_ini));
 
         for foto in &mappa.fotok {
             let Some(fajta) = foto.fajta() else {
@@ -122,28 +120,31 @@ pub(crate) fn cel_adatok(
                 ));
                 continue;
             };
-            let ellenorizendo =
-                fs::metadata(&foto.ut).is_ok_and(|metadata| metadata.file_type().is_file());
-            let fajl = match regi.get(&kulcs) {
+            let korabbi = regi.get(&kulcs);
+            let fajl = match korabbi {
                 Some(regi) if regi.meret == meret && regi.mtime_ns == mtime_ns => regi.fajl.clone(),
                 _ => fajl_metaadat(&foto.ut, kind),
             };
+            let taken_at_override = korabbi.and_then(|regi| regi.taken_at_override.clone());
+            let first_seen_mtime_ns = korabbi
+                .and_then(|regi| regi.first_seen_mtime_ns)
+                .unwrap_or(mtime_ns);
             let nev_keres = foto
                 .ut
                 .file_name()
                 .unwrap_or(foto.ut.as_os_str())
                 .to_string_lossy()
                 .into_owned();
-            let ini = ini_mezok(dokumentum.as_ref(), &nev_keres);
+            let ini = ini_mezok(mappa_ini.dokumentum.as_ref(), &nev_keres);
             cel_kepek.insert(
                 kulcs,
                 KepAdat {
-                    ut: foto.ut.clone(),
                     mappa: mappa.ut.clone(),
                     nev_keres,
                     meret,
                     mtime_ns,
-                    ellenorizendo,
+                    taken_at_override,
+                    first_seen_mtime_ns,
                     fajl,
                     ini,
                 },
@@ -161,8 +162,8 @@ pub(crate) fn cel_adatok(
 pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, RegiKep>, Hiba> {
     let mut statement = kapcsolat
         .prepare(
-            "SELECT ut, mappa, meret, mtime_ns, kind, taken_at, orientation,
-                    width, height, exif_lat, exif_lon FROM kepek",
+            "SELECT ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns,
+                    kind, taken_at, orientation, width, height, exif_lat, exif_lon FROM kepek",
         )
         .map_err(lekerdezesi_hiba)?;
     let sorok = statement
@@ -172,54 +173,37 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                 sor.get::<_, Vec<u8>>(1)?,
                 sor.get::<_, i64>(2)?,
                 sor.get::<_, i64>(3)?,
+                sor.get::<_, Option<String>>(4)?,
+                sor.get::<_, Option<i64>>(5)?,
                 FajlMetaadat {
-                    kind: sor.get(4)?,
-                    taken_at: sor.get(5)?,
-                    orientation: sor.get(6)?,
-                    width: sor.get(7)?,
-                    height: sor.get(8)?,
-                    exif_lat: sor.get(9)?,
-                    exif_lon: sor.get(10)?,
+                    kind: sor.get(6)?,
+                    taken_at: sor.get(7)?,
+                    orientation: sor.get(8)?,
+                    width: sor.get(9)?,
+                    height: sor.get(10)?,
+                    exif_lat: sor.get(11)?,
+                    exif_lon: sor.get(12)?,
                 },
             ))
         })
         .map_err(lekerdezesi_hiba)?;
     let mut kepek = HashMap::new();
     for sor in sorok {
-        let (ut, mappa, meret, mtime_ns, fajl) = sor.map_err(lekerdezesi_hiba)?;
+        let (ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns, fajl) =
+            sor.map_err(lekerdezesi_hiba)?;
         kepek.insert(
             ut,
             RegiKep {
                 mappa,
                 meret,
                 mtime_ns,
+                taken_at_override,
+                first_seen_mtime_ns,
                 fajl,
             },
         );
     }
     Ok(kepek)
-}
-
-pub(crate) fn fajlok_valtozatlanok(kepek: &BTreeMap<Vec<u8>, KepAdat>) -> bool {
-    kepek.values().all(|adat| {
-        if !adat.ellenorizendo {
-            return true;
-        }
-        let Ok(metadata) = fs::metadata(&adat.ut) else {
-            return false;
-        };
-        if !metadata.file_type().is_file() {
-            return false;
-        }
-        let mtime_ns = metadata
-            .modified()
-            .ok()
-            .and_then(|ido| ido.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|ido| ido.as_nanos())
-            .unwrap_or_default();
-        i64::try_from(metadata.len()).ok() == Some(adat.meret)
-            && i64::try_from(mtime_ns).ok() == Some(adat.mtime_ns)
-    })
 }
 
 fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
@@ -487,21 +471,6 @@ fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok {
     }
 }
 
-pub(crate) fn mappak_beszur(
-    tx: &Transaction<'_>,
-    mappak: &BTreeMap<Vec<u8>, String>,
-) -> Result<(), Hiba> {
-    let mut statement = tx
-        .prepare("INSERT INTO mappak (ut, nev) VALUES (?1, ?2)")
-        .map_err(lekerdezesi_hiba)?;
-    for (ut, nev) in mappak {
-        statement
-            .execute(params![ut, nev])
-            .map_err(lekerdezesi_hiba)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn kepek_beszur(
     tx: &Transaction<'_>,
     kepek: &BTreeMap<Vec<u8>, KepAdat>,
@@ -511,10 +480,11 @@ pub(crate) fn kepek_beszur(
             "INSERT INTO kepek (
                 ut, mappa, nev_keres, kind, meret, mtime_ns, star, hidden,
                 caption_ini, keywords_ini, rotate_steps, flip_flags, filters,
-                taken_at, orientation, width, height, geotag_ini, exif_lat, exif_lon
+                taken_at, taken_at_override, orientation, width, height,
+                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns
              ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                ?14, ?15, ?16, ?17, ?18, ?19, ?20
+                ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22
              )",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -535,12 +505,14 @@ pub(crate) fn kepek_beszur(
                 i64::from(adat.ini.flip_flags),
                 adat.ini.filters,
                 adat.fajl.taken_at,
+                adat.taken_at_override,
                 adat.fajl.orientation,
                 adat.fajl.width,
                 adat.fajl.height,
                 adat.ini.geotag_ini,
                 adat.fajl.exif_lat,
                 adat.fajl.exif_lon,
+                adat.first_seen_mtime_ns,
             ])
             .map_err(lekerdezesi_hiba)?;
     }
@@ -600,9 +572,23 @@ pub(crate) fn mappaban(
     Ok(eredmeny)
 }
 
+pub(crate) fn csillagos_kepek(kapcsolat: &Connection) -> Result<Vec<PathBuf>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare("SELECT ut FROM kepek WHERE star != 0 ORDER BY ut")
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| sor.get::<_, Vec<u8>>(0))
+        .map_err(lekerdezesi_hiba)?;
+    sorok
+        .map(|sor| {
+            let ut = sor.map_err(lekerdezesi_hiba)?;
+            ut_betoltes(&ut)
+        })
+        .collect()
+}
+
 fn reszletes_sor(sor: NyersKepSor) -> Result<KepBongeszesiSor, Hiba> {
     let meret = u64::try_from(sor.meret).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
-    let mtime_ns = u128::try_from(sor.mtime_ns).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
     let rotate_steps =
         u32::try_from(sor.rotate_steps).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
     let flip_flags = u8::try_from(sor.flip_flags).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
@@ -623,7 +609,7 @@ fn reszletes_sor(sor: NyersKepSor) -> Result<KepBongeszesiSor, Hiba> {
         mappa: ut_betoltes(&sor.mappa)?,
         kind: sor.kind,
         meret,
-        mtime_ns,
+        mtime_ns: i128::from(sor.mtime_ns),
         csillag: sor.star != 0,
         rejtett: sor.hidden != 0,
         felirat_ini: sor.caption_ini,

@@ -1,0 +1,230 @@
+//! A bal oldalsáv Albumok szakaszának Slint-oldali vezérlője (#362).
+//!
+//! Ez a modul kizárólag a felület szálán futó állapotot és szinkronizálást tartja;
+//! lemezműveletet és adatbázis-lekérdezést nem végez.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+
+use pr_scan::Valtozasok;
+use slint::{ComponentHandle, Model, SharedString, VecModel};
+
+use crate::album_nezet::FelretettKonyvtar;
+use crate::albumlista::{self, AlbumLista, AlbumSor, AlbumSorTipus};
+use crate::albumok_olvasas::AlbumForras;
+use crate::felulet::{oldalsav_felulet::OldalsavKezelo, racs_felulet::FeluletiEsemeny};
+use crate::kijeloles::Kijeloles;
+use crate::munkasok::Mappa;
+use crate::racsmodell::{Allapot, RacsModell};
+use crate::{AlbumElem, AppWindow};
+
+/// A bal oldalsáv Albumok szakaszának felületi állapota.
+pub(crate) struct AlbumokKezelo {
+    pub(crate) albumlista: AlbumLista,
+    pub(crate) lista: Rc<VecModel<AlbumElem>>,
+    aktiv_token: Option<String>,
+    csukva: bool,
+    /// Album-nézet alatt a teljes képtár; könyvtárnézetben üres.
+    felretett: FelretettKonyvtar,
+    /// A mappafigyelőnek átadandó forrás.
+    forras: Option<AlbumForras>,
+}
+
+impl Default for AlbumokKezelo {
+    fn default() -> Self {
+        Self::uj(Rc::new(VecModel::default()))
+    }
+}
+
+impl AlbumokKezelo {
+    pub(crate) fn uj(lista: Rc<VecModel<AlbumElem>>) -> Self {
+        Self {
+            albumlista: albumlista::osszeallit(&[], 0),
+            lista,
+            aktiv_token: None,
+            csukva: false,
+            felretett: FelretettKonyvtar::default(),
+            forras: None,
+        }
+    }
+
+    pub(crate) fn szinkronizal(&self, app: &AppWindow) {
+        self.lista_frissit(self.slint_elemek());
+        app.set_aktiv_album(SharedString::from(
+            self.aktiv_token.as_deref().unwrap_or(""),
+        ));
+        app.set_albumok_csukva(self.csukva);
+    }
+
+    fn slint_elemek(&self) -> Vec<AlbumElem> {
+        self.albumlista
+            .albumok()
+            .iter()
+            .map(slint_album_elem)
+            .collect()
+    }
+
+    fn lista_frissit(&self, elemek: Vec<AlbumElem>) {
+        if elemek.len() != self.lista.row_count() {
+            self.lista.set_vec(elemek);
+            return;
+        }
+        for (index, elem) in elemek.into_iter().enumerate() {
+            let egyezik = self
+                .lista
+                .row_data(index)
+                .is_some_and(|regi| ugyanaz_az_album(&regi, &elem));
+            if !egyezik {
+                self.lista.set_row_data(index, elem);
+            }
+        }
+    }
+
+    pub(crate) fn alkalmaz(&mut self, app: &AppWindow, lista: AlbumLista) {
+        self.albumlista = lista;
+        self.szinkronizal(app);
+    }
+
+    pub(crate) fn fejlec_kapcsol(&mut self, app: &AppWindow) {
+        self.csukva = !self.csukva;
+        self.szinkronizal(app);
+    }
+
+    pub(crate) fn aktiv_e(&self) -> bool {
+        self.aktiv_token.is_some()
+    }
+
+    /// Album-nézetben a félretett teljes képtár: a mappaborítók ebből jönnek (#352).
+    pub(crate) fn felretett(&self) -> Option<&FelretettKonyvtar> {
+        self.aktiv_e().then_some(&self.felretett)
+    }
+
+    /// Album-nézetben a rács tartalma, könyvtárnézetben `None`. Az eltűnt album nézete üres,
+    /// mint a PicasaPy-ban.
+    pub(crate) fn nezet(&self) -> Option<Vec<Mappa>> {
+        let token = self.aktiv_token.as_deref()?;
+        Some(self.felretett.nezet(&self.albumlista.lathato_tagok(token)))
+    }
+
+    pub(crate) fn konyvtar_valtozott(&mut self, mappak: &[Mappa]) {
+        if self.aktiv_e() {
+            self.felretett = FelretettKonyvtar::uj(mappak.to_vec());
+        }
+    }
+
+    /// Az album-nézet alatt betöltött mappadarabok.
+    pub(crate) fn betoltott(&mut self, mappak: impl IntoIterator<Item = Mappa>) {
+        for mappa in mappak {
+            self.felretett.hozzafuz(mappa);
+        }
+    }
+
+    pub(crate) fn forras_atvetele(&mut self, forras: Option<AlbumForras>) {
+        if forras.is_some() {
+            self.forras = forras;
+        }
+    }
+
+    pub(crate) fn forras_atadasa(&mut self) -> Option<AlbumForras> {
+        self.forras.take()
+    }
+
+    pub(crate) fn album_valasztas(
+        &mut self,
+        app: &AppWindow,
+        allapot: &mut Allapot,
+        kijeloles: &mut Kijeloles,
+        modell: &RacsModell,
+        token: &str,
+    ) {
+        if !self.albumlista.albumok().iter().any(|s| s.token() == token) {
+            return;
+        }
+        if !self.aktiv_e() {
+            self.felretett = FelretettKonyvtar::uj(allapot.konyvtar_pillanatkep());
+        }
+        self.aktiv_token = Some(token.to_owned());
+        let nezet = self.nezet().unwrap_or_default();
+        kijeloles.mappa_valtas();
+        let _ = allapot.alkalmaz_valtozasok(&nezet, &Valtozasok::default());
+        let _ = allapot.kijeloles_frissit(kijeloles.kijelolt());
+        modell.ujraepit();
+        app.set_gorgetes(0.0);
+        self.szinkronizal(app);
+    }
+
+    pub(crate) fn vissza_konyvtarba(
+        &mut self,
+        app: &AppWindow,
+        allapot: &mut Allapot,
+        kijeloles: &mut Kijeloles,
+        modell: &RacsModell,
+    ) -> bool {
+        if self.aktiv_token.take().is_none() {
+            return false;
+        }
+        let mappak = std::mem::take(&mut self.felretett).kivesz();
+        kijeloles.mappa_valtas();
+        let _ = allapot.alkalmaz_valtozasok(&mappak, &Valtozasok::default());
+        let _ = allapot.kijeloles_frissit(kijeloles.kijelolt());
+        modell.ujraepit();
+        self.szinkronizal(app);
+        true
+    }
+}
+
+fn slint_album_elem(sor: &AlbumSor) -> AlbumElem {
+    let nev = match sor.nev() {
+        Some(nev) if !nev.trim().is_empty() => match nev {
+            "Recently Updated" => "Legutóbb frissítve".to_owned(),
+            "Starred photos" => "Csillagozott képek".to_owned(),
+            mas => mas.to_owned(),
+        },
+        _ => {
+            let rovid: String = sor.token().chars().take(8).collect();
+            format!("Album {rovid}")
+        }
+    };
+    let kulonleges = matches!(
+        sor.tipus(),
+        AlbumSorTipus::LegutobbFrissitett | AlbumSorTipus::Csillagozott
+    );
+    AlbumElem {
+        token: SharedString::from(sor.token()),
+        nev: SharedString::from(nev),
+        db: sor.kepszam().min(i32::MAX as usize) as i32,
+        kulonleges,
+        mutat_darab: sor.tipus() != AlbumSorTipus::Csillagozott,
+    }
+}
+
+fn ugyanaz_az_album(a: &AlbumElem, b: &AlbumElem) -> bool {
+    a.token == b.token
+        && a.nev == b.nev
+        && a.db == b.db
+        && a.kulonleges == b.kulonleges
+        && a.mutat_darab == b.mutat_darab
+}
+
+/// Beköti az Albumok szakasz fejlécének és sorainak visszahívásait.
+pub(crate) fn bekot_visszahivasok(
+    app: &AppWindow,
+    oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
+    felulet_ki: &Sender<FeluletiEsemeny>,
+) {
+    let ki = felulet_ki.clone();
+    app.on_album_valasztva(move |token| {
+        let _ = ki.send(FeluletiEsemeny::AlbumValasztva(token.into()));
+    });
+
+    let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
+    app.on_albumfejlec_kapcsol(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        ok.borrow_mut().albumok.fejlec_kapcsol(&app);
+    });
+}
+
+#[cfg(test)]
+#[path = "albumok_felulet_tesztek.rs"]
+mod tesztek;

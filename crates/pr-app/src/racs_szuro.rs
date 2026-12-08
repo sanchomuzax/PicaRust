@@ -1,0 +1,229 @@
+//! A rács szűkítése (#355): keresés vagy szűrőgomb közben a rács csak a találatokat mutatja,
+//! ugyanazzal a mappánkénti elrendezéssel. A képek azonosítója nem változik: szűrés közben a
+//! képsorok a látszó képek listájának helyeire mutatnak.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use super::Allapot;
+use crate::elrendezes::{self, SorTipus, Tartomany};
+
+/// A rács érvényes szűrése. Szűrés nélkül a két lista üres, és a hely maga az azonosító.
+#[derive(Default)]
+pub(super) struct Szures {
+    talalatok: Option<HashSet<PathBuf>>,
+    /// A látszó képek azonosítói növekvő sorrendben, ami a mappák sorrendje.
+    lathato: Vec<usize>,
+    /// Mappánként a látszó képek helye a `lathato` listában.
+    mappankent: Vec<Tartomany>,
+}
+
+impl Allapot {
+    /// A rács a megadott útvonalú képekre szűkül; `None` a teljes képtár.
+    pub(crate) fn szurd(&mut self, talalatok: Option<HashSet<PathBuf>>) {
+        self.szures.talalatok = talalatok;
+        self.elrendez();
+    }
+
+    pub(crate) fn szurt(&self) -> bool {
+        self.szures.talalatok.is_some()
+    }
+
+    /// A rácsban látszó képek száma.
+    pub(crate) fn lathato_db(&self) -> usize {
+        if self.szurt() {
+            self.szures.lathato.len()
+        } else {
+            self.fotok.len()
+        }
+    }
+
+    pub(super) fn elrendez(&mut self) {
+        self.sorok = self.sorok_oszlopra(self.oszlop);
+    }
+
+    /// A sorok a megadott oszlopszámmal; szűrés közben a találat nélküli mappa kimarad.
+    pub(super) fn sorok_oszlopra(&mut self, oszlop: usize) -> Vec<SorTipus> {
+        let Some(talalatok) = &self.szures.talalatok else {
+            return elrendezes::sorok(&self.tartomanyok(), oszlop);
+        };
+        let mut lathato = Vec::new();
+        let mut mappankent = Vec::with_capacity(self.mappak.len());
+        for mappa in &self.mappak {
+            let Tartomany { elso, db } = mappa.tartomany;
+            let eddig = lathato.len();
+            lathato.extend((elso..elso + db).filter(|id| {
+                self.fotok
+                    .get(*id)
+                    .is_some_and(|foto| talalatok.contains(&foto.ut))
+            }));
+            mappankent.push(Tartomany {
+                elso: eddig,
+                db: lathato.len() - eddig,
+            });
+        }
+        let mut sorok = elrendezes::sorok(&mappankent, oszlop);
+        sorok.retain(|sor| match sor {
+            SorTipus::Fejlec { mappa } => mappankent.get(*mappa).is_some_and(|t| t.db > 0),
+            SorTipus::Kepek { .. } => true,
+        });
+        self.szures.lathato = lathato;
+        self.szures.mappankent = mappankent;
+        sorok
+    }
+
+    /// A rács egy helyén álló kép azonosítója.
+    pub(super) fn foto_a_helyen(&self, hely: usize) -> Option<usize> {
+        if self.szurt() {
+            self.szures.lathato.get(hely).copied()
+        } else {
+            Some(hely)
+        }
+    }
+
+    /// A kép helye a rácsban; `None`, ha a szűrés elrejti.
+    pub(crate) fn foto_helye(&self, id: usize) -> Option<usize> {
+        if self.szurt() {
+            self.szures.lathato.binary_search(&id).ok()
+        } else {
+            Some(id)
+        }
+    }
+
+    /// A mappa fejlécébe írt képszám: szűrés közben a találatoké.
+    pub(crate) fn fejlec_db(&self, mappa: usize) -> usize {
+        let teljes = self.mappak.get(mappa).map_or(0, |m| m.teljes_db);
+        if !self.szurt() {
+            return teljes;
+        }
+        self.szures.mappankent.get(mappa).map_or(0, |t| t.db)
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use std::collections::HashSet;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::feladat::Sorban;
+    use crate::tipusok::{Foto, Mappa};
+    use pr_scan::Valtozasok;
+    use pr_thumbs::belyegkep::Pixelek;
+    use slint::Model;
+
+    fn mappa(nev: &str, fotok: &[&str]) -> Mappa {
+        Mappa {
+            ut: nev.into(),
+            nev: nev.to_string(),
+            fotok: fotok
+                .iter()
+                .map(|foto| Foto {
+                    ut: PathBuf::from(nev).join(foto),
+                    meret: 1,
+                    mtime_ns: 1,
+                })
+                .collect(),
+        }
+    }
+
+    fn utak(utak: &[&str]) -> Option<HashSet<PathBuf>> {
+        Some(utak.iter().map(PathBuf::from).collect())
+    }
+
+    /// Három mappa, két oszlop: az azonosítók 0..=2, 3, 4..=5.
+    fn allapot() -> Allapot {
+        let mut allapot = Allapot::uj(2, Arc::new(Sorban::uj()));
+        for m in [
+            mappa("a", &["1", "2", "3"]),
+            mappa("b", &["4"]),
+            mappa("c", &["5", "6"]),
+        ] {
+            let db = m.fotok.len();
+            allapot.hozzaad(m, db);
+        }
+        allapot
+    }
+
+    /// A rács sorai úgy, ahogy a felület megkapja: fejléc címmel, képsor azonosítókkal.
+    fn sorok(allapot: &mut Allapot) -> Vec<String> {
+        (0..allapot.sorok.len())
+            .filter_map(|i| allapot.sor_adat(i))
+            .map(|sor| {
+                if sor.fejlec {
+                    return sor.cim.to_string();
+                }
+                (0..sor.cellak.row_count())
+                    .filter_map(|c| sor.cellak.row_data(c))
+                    .map(|cella| cella.id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_szurt_racs_a_talalatokat_mappankent_mutatja_az_ures_mappat_elhagyja() {
+        let mut allapot = allapot();
+        allapot.szurd(utak(&["a/1", "a/3", "c/6"]));
+
+        assert_eq!(sorok(&mut allapot), ["a (2)", "0 2", "c (1)", "5"]);
+        assert_eq!(allapot.lathato_db(), 3);
+        // a fejléc sorszáma a mappáé marad: az oldalsávról ugrás a helyes mappára visz
+        assert_eq!(elrendezes::mappa_sora(&allapot.sorok, 2), Some(2));
+        assert_eq!(elrendezes::mappa_sora(&allapot.sorok, 1), None);
+
+        allapot.szurd(None);
+        assert_eq!(
+            sorok(&mut allapot),
+            ["a (3)", "0 1", "2", "b (1)", "3", "c (2)", "4 5"]
+        );
+        assert_eq!(allapot.lathato_db(), 6);
+    }
+
+    #[test]
+    fn a_belyegkep_a_szurt_racs_soraba_erkezik_a_rejtett_kep_nem_frissit_sort() {
+        let mut allapot = allapot();
+        allapot.szurd(utak(&["c/6"]));
+        let kep = || {
+            Some(Pixelek {
+                szel: 1,
+                mag: 1,
+                rgb: vec![0; 3],
+            })
+        };
+        let lathato = allapot.fotok[5].clone();
+        let rejtett = allapot.fotok[0].clone();
+
+        assert_eq!(allapot.kep_erkezett(5, &lathato, kep()), Some(1));
+        assert_eq!(allapot.kep_erkezett(0, &rejtett, kep()), None);
+    }
+
+    #[test]
+    fn szurt_racsban_a_kijeloles_a_kep_latszo_sorat_frissiti() {
+        let mut allapot = allapot();
+        allapot.szurd(utak(&["c/6"]));
+
+        // az 5-ös azonosítójú kép a szűrt rács 0. helye, az 1. sorban
+        assert_eq!(allapot.kijeloles_frissit(&[5]), [1]);
+        // a rejtett kép egyetlen sort sem érint
+        assert_eq!(allapot.kijeloles_frissit(&[5, 0]), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_szures_az_atrendezest_es_a_mappavaltozast_is_tuleli() {
+        let mut allapot = allapot();
+        allapot.szurd(utak(&["a/1", "a/2", "a/3", "c/5"]));
+
+        allapot.atrendez(4, 0);
+        assert_eq!(sorok(&mut allapot), ["a (3)", "0 1 2", "c (1)", "4"]);
+
+        // új kép kerül az elejére: a szűrés útvonal szerint követi a képeket
+        allapot.alkalmaz_valtozasok(
+            &[mappa("a", &["0", "1", "2", "3"]), mappa("c", &["5"])],
+            &Valtozasok::default(),
+        );
+        assert_eq!(sorok(&mut allapot), ["a (3)", "1 2 3", "c (1)", "4"]);
+    }
+}

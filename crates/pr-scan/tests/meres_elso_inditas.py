@@ -24,6 +24,7 @@ from pathlib import PurePosixPath, PureWindowsPath, Path
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
+from ntpath_meres_284 import ntpath_meresi_forras
 
 
 class MertUt:
@@ -140,7 +141,16 @@ def tabla_forras(
         sorok.append("    ),")
     sorok.extend(["];", "pub const PICASAPY_KIVETELEK: &[(&str, &str)] = &["])
     for nev, tipus in hibak:
-        sorok.append(f"    ({rust_szoveg(nev)}, {rust_szoveg(tipus)}),")
+        sor = f"    ({rust_szoveg(nev)}, {rust_szoveg(tipus)}),"
+        if len(sor) <= 67:
+            sorok.append(sor)
+        else:
+            sorok.extend([
+                "    (",
+                f"        {rust_szoveg(nev)},",
+                f"        {rust_szoveg(tipus)},",
+                "    ),",
+            ])
     sorok.extend([
         "];",
         "pub type PicasaPyElsoInditasMeresiMinta = (&'static str, usize, bool, Option<usize>, bool, bool);",
@@ -164,10 +174,9 @@ def tabla_forras(
                 f"        {rust_bool(migracio)},",
                 "    ),",
             ])
-    sorok.extend([
-        "];",
-        "",
-    ])
+    sorok.append("];")
+    sorok.extend(ntpath_meresi_forras(rust_szoveg))
+    sorok.append("")
     return "\n".join(sorok).encode("utf-8")
 
 
@@ -181,11 +190,18 @@ def picasapy_modulok(forras: Path):
 
 def kornyezet(windows: bool, mappak=(), gyerekek=None, home_nevek=None) -> None:
     MertUt.windows = windows
+    tipus = PureWindowsPath if windows else PurePosixPath
     MertUt.letezo_mappak = {str(MertUt(mappa)) for mappa in mappak}
-    MertUt.gyerekek = {
-        str(MertUt(szulo)): tuple(str(MertUt(gyerek)) for gyerek in gyerekek.get(szulo, ()))
-        for szulo in (gyerekek or {})
-    }
+    MertUt.gyerekek = {}
+    for szulo, lista in (gyerekek or {}).items():
+        szulo_ut = str(MertUt(szulo))
+        elemek = []
+        for gyerek in lista:
+            gyerek_ut = str(MertUt(gyerek))
+            if tipus(gyerek_ut).parent != tipus(szulo_ut):
+                raise ValueError(f"Nem közvetlen gyerek: {gyerek_ut!r} szülője nem {szulo_ut!r}")
+            elemek.append(gyerek_ut)
+        MertUt.gyerekek[szulo_ut] = tuple(elemek)
     MertUt.home_nevek = {
         nev: str(MertUt(home)) for nev, home in (home_nevek or {}).items()
     }
@@ -215,19 +231,19 @@ def meres(forras: Path, tmp: Path):
         else:
             mintak.append((nev, eredmeny))
 
-    def windows_minta(nev, home, valtozo, ertek, vart, username=None):
+    _ALAP_USERNAME = object()
+
+    def windows_minta(nev, home, valtozo, ertek, vart, username=_ALAP_USERNAME):
         valtozok = xdg()
         valtozok[valtozo] = ertek
-        with patch.dict(
-            os.environ,
-            {
-                **valtozok,
-                "USERPROFILE": home,
-                "USERNAME": (
-                    PureWindowsPath(home).name if username is None else username
-                ),
-            },
-        ):
+        korny = {**valtozok, "USERPROFILE": home}
+        if username is _ALAP_USERNAME:
+            korny["USERNAME"] = PureWindowsPath(home).name
+        elif username is not None:
+            korny["USERNAME"] = username
+        with patch.dict(os.environ, korny):
+            if username is None:
+                os.environ.pop("USERNAME", None)
             kornyezet(True, () if vart is None else (vart,))
             rogzit(
                 nev,
@@ -373,6 +389,29 @@ def meres(forras: Path, tmp: Path):
                 None,
                 "y",
             ),
+            (
+                "windows_xdg_tilde_username_nem_egyezik_kepek",
+                r"D:\Users\x",
+                "XDG_PICTURES_DIR",
+                "~z/P",
+                None,
+                "y",
+            ),
+            (
+                "windows_xdg_tilde_username_nem_egyezik_asztal",
+                r"D:\Users\x",
+                "XDG_DESKTOP_DIR",
+                "~z/P",
+                None,
+                "y",
+            ),
+            ("windows_xdg_tilde_gyoker_hianyzo_username", "C:\\", "XDG_DOCUMENTS_DIR", "~y/P", None, None),
+            ("windows_xdg_tilde_gyoker_ures_username", "C:\\", "XDG_DOCUMENTS_DIR", "~y/P", r"C:\y\P", ""),
+            ("windows_xdg_tilde_unc_hianyzo_username", r"\\srv\share", "XDG_DOCUMENTS_DIR", "~y/P", None, None),
+            ("windows_xdg_tilde_unc_ures_username", r"\\srv\share", "XDG_DOCUMENTS_DIR", "~y/P", r"\\srv\share\y\P", ""),
+            ("windows_xdg_tilde_zaro_perjel_username_x", "D:\\Users\\x\\", "XDG_DOCUMENTS_DIR", "~y/P", None, "x"),
+            ("windows_xdg_tilde_zaro_perjel_ures_username", "D:\\Users\\x\\", "XDG_DOCUMENTS_DIR", "~y/P", r"D:\Users\x\y\P", ""),
+            ("windows_xdg_tilde_zaro_perjel_sajat_username", "D:\\Users\\x\\", "XDG_DOCUMENTS_DIR", "~x/P", r"D:\Users\x\P", "x"),
         ]
         for minta in windows_mintak:
             windows_minta(*minta)
@@ -468,11 +507,16 @@ def meres(forras: Path, tmp: Path):
                     initial_scan.SCAN_NARROW, MertUt(linux_home)
                 ),
             )
-        with patch.dict(os.environ, xdg("~ismeretlen/Képek")):
-            rogzit(
-                "linux_xdg_ismeretlen_felhasznalo",
-                lambda: initial_scan.folders_for_choice(initial_scan.SCAN_NARROW, MertUt(linux_home)),
-            )
+        for minta_nev, korny_xdg in [
+            ("linux_xdg_ismeretlen_felhasznalo", xdg("~ismeretlen/Képek")),
+            ("linux_xdg_ismeretlen_felhasznalo_kepek", xdg("", "~ismeretlen/Képek", "")),
+            ("linux_xdg_ismeretlen_felhasznalo_asztal", xdg("", "", "~ismeretlen/Asztal")),
+        ]:
+            with patch.dict(os.environ, korny_xdg):
+                rogzit(
+                    minta_nev,
+                    lambda: initial_scan.folders_for_choice(initial_scan.SCAN_NARROW, MertUt(linux_home)),
+                )
 
     media_children = ("/media/felhasznalo/kulso", "/media/felhasznalo/nem-mappa")
     run_children = ("/run/media/felhasznalo/usb",)
@@ -515,9 +559,11 @@ def meres(forras: Path, tmp: Path):
             "/media/felhasznalo/nem-mappa",
             "/media/felhasznalo/dupla",
             "/media/felhasznalo/dupla",
-            "/media/felhasznalo/sub/x",
+            "/media/felhasznalo/sub",
         ),
-        "/mnt": ("/mnt/felhasznalo/ignoralt",),
+        "/media/felhasznalo/sub": ("/media/felhasznalo/sub/x",),
+        "/mnt": ("/mnt/felhasznalo",),
+        "/mnt/felhasznalo": ("/mnt/felhasznalo/ignoralt",),
     }
     kornyezet(False, mount_dirs_special, mount_children_special, linux_home_nevek)
     with ExitStack() as stack:
@@ -561,6 +607,26 @@ def meres(forras: Path, tmp: Path):
         kornyezet(False, ("/", "/media/kulso", "/run/media/usb"), gyoker_gyerekek)
         rogzit(
             "linux_szeles_home_gyoker",
+            lambda: initial_scan.folders_for_choice(initial_scan.SCAN_WIDE, MertUt("/")),
+        )
+        mely_dirs = (linux_home, "/media/felhasznalo/sub", "/media/felhasznalo/sub/x", "/run/media/felhasznalo/usb")
+        mely_gyerekek = {
+            "/media/felhasznalo": ("/media/felhasznalo/sub",),
+            "/media/felhasznalo/sub": ("/media/felhasznalo/sub/x",),
+            "/run/media/felhasznalo": ("/run/media/felhasznalo/usb",),
+        }
+        kornyezet(False, mely_dirs, mely_gyerekek, linux_home_nevek)
+        rogzit(
+            "linux_szeles_mely_csatolas_kizarva",
+            lambda: initial_scan.folders_for_choice(initial_scan.SCAN_WIDE, MertUt(linux_home)),
+        )
+        kornyezet(
+            False,
+            ("/", "/media/kulso", "/media/kulso/x", "/run/media/usb"),
+            {"/media": ("/media/kulso",), "/media/kulso": ("/media/kulso/x",), "/run/media": ("/run/media/usb",)},
+        )
+        rogzit(
+            "linux_szeles_home_gyoker_mely_csatolas_kizarva",
             lambda: initial_scan.folders_for_choice(initial_scan.SCAN_WIDE, MertUt("/")),
         )
 

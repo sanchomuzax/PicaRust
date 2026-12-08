@@ -1,0 +1,374 @@
+//! A főablak képernyőképének elkészítése megjelenítő nélkül, és PNG-összevetés.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
+
+use image::{ImageFormat, RgbImage};
+use pr_thumbs::belyegkep;
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{Platform, WindowAdapter};
+use slint::{ComponentHandle, PhysicalSize, PlatformError, Rgb8Pixel};
+
+use crate::beallitas::{Beallitas, KepernyokepBeallitas};
+use crate::feladat::Sorban;
+use crate::felulet::Kezelo;
+use crate::munkasok::{self, Eredmeny, Munka};
+use crate::{naplo, AppWindow, IdorendAllapot};
+
+const VARAKOZAS: Duration = Duration::from_secs(15);
+
+thread_local! {
+    static PLATFORM_TELEPITVE: Cell<bool> = const { Cell::new(false) };
+    static KOVETKEZO_ABLAK: RefCell<Option<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(None) };
+}
+
+struct KepernyokepPlatform;
+
+impl Platform for KepernyokepPlatform {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+        KOVETKEZO_ABLAK.with(|hely| {
+            hely.borrow_mut()
+                .take()
+                .map(|ablak| ablak as Rc<dyn WindowAdapter>)
+                .ok_or_else(|| PlatformError::Other("nincs előkészített képernyőkép-ablak".into()))
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct KepernyokepCel {
+    pub gyoker: PathBuf,
+    pub gyorstar: PathBuf,
+    pub kimenet: PathBuf,
+    pub szelesseg: u32,
+    pub magassag: u32,
+    pub aktiv_mappa: Option<usize>,
+    pub allapot: Option<String>,
+    pub nezo_id: Option<usize>,
+    pub kereses: Option<String>,
+    pub kijelolt: Option<usize>,
+    pub cella_meret: u16,
+    pub felirat_mod: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KepElteres {
+    pub szelesseg: u32,
+    pub magassag: u32,
+    pub osszes_pixel: usize,
+    pub eltero_pixel: usize,
+    pub max_csatorna_kulonbseg: u8,
+    pub osszes_csatorna_elteres: u64,
+}
+
+impl KepElteres {
+    pub fn eltero_arany(&self) -> f64 {
+        if self.osszes_pixel == 0 {
+            return 0.0;
+        }
+        self.eltero_pixel as f64 / self.osszes_pixel as f64
+    }
+
+    pub fn egyezik(&self, max_eltero_arany: f64) -> bool {
+        self.eltero_arany() <= max_eltero_arany
+    }
+
+    pub fn atlagos_elteres(&self) -> f64 {
+        if self.osszes_pixel == 0 {
+            return 0.0;
+        }
+        self.osszes_csatorna_elteres as f64 / (self.osszes_pixel as f64 * 3.0)
+    }
+}
+
+pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), String> {
+    let teljes_cel = KepernyokepCel {
+        gyoker: beallitas.gyoker.clone(),
+        gyorstar: beallitas.gyorstar.clone(),
+        kimenet: cel.kimenet.clone(),
+        szelesseg: cel.szelesseg,
+        magassag: cel.magassag,
+        aktiv_mappa: cel.aktiv_mappa,
+        allapot: cel.allapot.clone(),
+        nezo_id: cel.nezo_id,
+        kereses: cel.kereses.clone(),
+        kijelolt: cel.kijelolt,
+        cella_meret: cel.cella_meret,
+        felirat_mod: cel.felirat_mod.clone(),
+    };
+    keszit_menuvel(&teljes_cel, beallitas.kepernyokep_menu.as_deref())
+}
+
+pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
+    keszit_menuvel(cel, None)
+}
+
+/// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
+pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
+    if cel.szelesseg == 0 || cel.magassag == 0 {
+        return Err(format!(
+            "érvénytelen képernyőkép-méret: {}x{}",
+            cel.szelesseg, cel.magassag
+        ));
+    }
+
+    let (ablak, app) = ablakot_nyit(cel.szelesseg, cel.magassag)?;
+    crate::menusor_felulet::bekot(&app);
+    let munkak = Arc::new(Sorban::uj());
+    let (eredmeny_ki, eredmeny_be) = mpsc::channel();
+    let (arc_ki, _arc_be) = mpsc::channel();
+
+    let mut kezelo = Kezelo::uj_kepernyokephez(
+        &app,
+        cel.gyoker.clone(),
+        Arc::clone(&munkak),
+        eredmeny_ki.clone(),
+        eredmeny_be,
+        arc_ki,
+        &cel.felirat_mod,
+    );
+    kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
+    kezelo.frissit_allapotsort(&app);
+    // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
+    munkasok::indit_indulo_beolvasas_nezetre(
+        cel.gyoker.clone(),
+        cel.gyorstar.clone(),
+        cel.gyorstar.join("arcok.tsv"),
+        eredmeny_ki,
+    );
+
+    kezelo.varj_indulora(&app, VARAKOZAS)?;
+    // A rács állapota és az oldalsáv borítói ugyanazon a friss képen jelennek meg.
+    for munka in kezelo.borito_munkak() {
+        belyegkepet_kuld(&kezelo, munka, &cel.gyorstar);
+    }
+    kezelo.kepernyokep_allapot(&app, cel.kijelolt, cel.cella_meret)?;
+    // Az első rajz kiszámítja a rács látható szélességét, a következő ütem igazítja az oszlopokat.
+    let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+    kezelo.kepernyokep_utem(&app);
+    let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+    surgos_belyegkepeket_tolt(
+        &ablak,
+        &app,
+        &mut kezelo,
+        &munkak,
+        &cel.gyorstar,
+        cel.szelesseg,
+        cel.magassag,
+    );
+
+    if let Some(szoveg) = &cel.kereses {
+        // az ütem jelzi a keresőnek, hogy az indulás kész, ezért a keresés utána indulhat
+        kezelo.keress(&app, szoveg);
+        kezelo.varj_keresesre(&app, VARAKOZAS)?;
+        let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+        surgos_belyegkepeket_tolt(
+            &ablak,
+            &app,
+            &mut kezelo,
+            &munkak,
+            &cel.gyorstar,
+            cel.szelesseg,
+            cel.magassag,
+        );
+    }
+
+    if let Some(mappa) = cel.aktiv_mappa {
+        if mappa >= kezelo.mappak_szama() {
+            return Err(format!(
+                "nincs ilyen sorszámú mappa: {mappa} (összesen: {})",
+                kezelo.mappak_szama()
+            ));
+        }
+        kezelo.valassz_mappat(&app, mappa);
+        let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+        surgos_belyegkepeket_tolt(
+            &ablak,
+            &app,
+            &mut kezelo,
+            &munkak,
+            &cel.gyorstar,
+            cel.szelesseg,
+            cel.magassag,
+        );
+    }
+
+    if let Some(id) = cel.nezo_id {
+        if id >= kezelo.fotok_szama() || !kezelo.nyiss_nezot(&app, id) {
+            return Err(format!(
+                "nincs ilyen sorszámú kép a nézőhöz: {id} (összesen: {})",
+                kezelo.fotok_szama()
+            ));
+        }
+        kezelo.varj_nagy_kepre(&app, VARAKOZAS)?;
+    }
+
+    kezelo.frissit_allapotsort(&app);
+    if let Some(allapot) = &cel.allapot {
+        app.set_allapot(allapot.as_str().into());
+    }
+    if menu == Some(crate::idorend_felulet::MENUPONT) {
+        // az Időrend a borítóit a sürgős sorból kéri; megérkezésük után újrarajzol
+        app.global::<IdorendAllapot>().invoke_kapcsol();
+        surgos_belyegkepeket_tolt(
+            &ablak,
+            &app,
+            &mut kezelo,
+            &munkak,
+            &cel.gyorstar,
+            cel.szelesseg,
+            cel.magassag,
+        );
+        app.global::<IdorendAllapot>().invoke_frissites();
+    } else if let Some(menu) = menu {
+        if !crate::helyimenu_felulet::mintanyitas(&app, menu) {
+            crate::menusor_felulet::nyisd(&app, menu)?;
+        }
+    }
+
+    let puffer = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+    pngt_ment(&cel.kimenet, cel.szelesseg, cel.magassag, &puffer)
+}
+
+fn ablakot_nyit(szel: u32, mag: u32) -> Result<(Rc<MinimalSoftwareWindow>, AppWindow), String> {
+    let ablak = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    KOVETKEZO_ABLAK.with(|hely| {
+        *hely.borrow_mut() = Some(Rc::clone(&ablak));
+    });
+    if !PLATFORM_TELEPITVE.get() {
+        if let Err(hiba) = slint::platform::set_platform(Box::new(KepernyokepPlatform)) {
+            KOVETKEZO_ABLAK.with(|hely| {
+                hely.borrow_mut().take();
+            });
+            return Err(format!(
+                "a Slint szoftveres megjelenítő nem állítható be: {hiba}"
+            ));
+        }
+        PLATFORM_TELEPITVE.set(true);
+    }
+    let app = AppWindow::new().map_err(|h| h.to_string())?;
+    app.show().map_err(|h| h.to_string())?;
+    ablak.set_size(PhysicalSize::new(szel, mag));
+    Ok((ablak, app))
+}
+
+fn rajzol_pufferbe(ablak: &MinimalSoftwareWindow, szel: u32, mag: u32) -> Vec<Rgb8Pixel> {
+    let szeles = szel as usize;
+    let mut puffer = vec![Rgb8Pixel::default(); szeles * (mag as usize)];
+    ablak.request_redraw();
+    ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, szeles);
+    });
+    puffer
+}
+
+fn surgos_belyegkepeket_tolt(
+    ablak: &MinimalSoftwareWindow,
+    app: &AppWindow,
+    kezelo: &mut Kezelo,
+    munkak: &Arc<Sorban<Munka>>,
+    gyorstar: &Path,
+    szel: u32,
+    mag: u32,
+) {
+    for _ in 0..64 {
+        let mut volt = false;
+        while let Some(munka) = munkak.kivesz_surgos() {
+            volt = true;
+            belyegkepet_kuld(kezelo, munka, gyorstar);
+        }
+        if !volt {
+            break;
+        }
+        kezelo.kepernyokep_utem(app);
+        let _ = rajzol_pufferbe(ablak, szel, mag);
+    }
+}
+
+fn belyegkepet_kuld(kezelo: &Kezelo, munka: Munka, gyorstar: &Path) {
+    let kep = belyegkep::betolt_vagy_keszit(
+        &munka.foto.ut,
+        munka.foto.meret,
+        munka.foto.mtime_ns,
+        gyorstar,
+        naplo,
+    )
+    .map_err(|h| naplo(&format!("belyegkep-hiba: {h}")))
+    .ok();
+    let _ = kezelo.eredmeny_kuldo().send(Eredmeny::Belyegkep {
+        id: munka.id,
+        foto: munka.foto,
+        kep,
+    });
+}
+
+fn pngt_ment(ut: &Path, szel: u32, mag: u32, puffer: &[Rgb8Pixel]) -> Result<(), String> {
+    if let Some(szulo) = ut.parent().filter(|m| !m.as_os_str().is_empty()) {
+        std::fs::create_dir_all(szulo)
+            .map_err(|h| format!("{} mappája nem hozható létre: {h}", ut.display()))?;
+    }
+    let nyers: Vec<u8> = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+    let kep = RgbImage::from_raw(szel, mag, nyers)
+        .ok_or_else(|| "a kirajzolt puffer mérete nem egyezik a kért mérettel".to_string())?;
+    kep.save_with_format(ut, ImageFormat::Png)
+        .map_err(|h| format!("{} mentése sikertelen: {h}", ut.display()))
+}
+
+pub fn kepek_osszevetese(
+    elso: &RgbImage,
+    masodik: &RgbImage,
+    csatorna_kuszob: u8,
+) -> Result<KepElteres, String> {
+    let (szel_a, mag_a) = elso.dimensions();
+    let (szel_b, mag_b) = masodik.dimensions();
+    if (szel_a, mag_a) != (szel_b, mag_b) {
+        return Err(format!(
+            "eltérő képméret: {szel_a}x{mag_a} != {szel_b}x{mag_b}"
+        ));
+    }
+
+    let mut eltero_pixel = 0usize;
+    let mut max_csatorna_kulonbseg = 0u8;
+    let mut osszes_csatorna_elteres = 0u64;
+    for (a, b) in elso.pixels().zip(masodik.pixels()) {
+        let dr = a.0[0].abs_diff(b.0[0]);
+        let dg = a.0[1].abs_diff(b.0[1]);
+        let db = a.0[2].abs_diff(b.0[2]);
+        let max_px = dr.max(dg).max(db);
+        max_csatorna_kulonbseg = max_csatorna_kulonbseg.max(max_px);
+        osszes_csatorna_elteres += u64::from(dr) + u64::from(dg) + u64::from(db);
+        if max_px > csatorna_kuszob {
+            eltero_pixel += 1;
+        }
+    }
+
+    Ok(KepElteres {
+        szelesseg: szel_a,
+        magassag: mag_a,
+        osszes_pixel: (szel_a as usize) * (mag_a as usize),
+        eltero_pixel,
+        max_csatorna_kulonbseg,
+        osszes_csatorna_elteres,
+    })
+}
+
+pub fn png_osszevetese(
+    elso_ut: &Path,
+    masodik_ut: &Path,
+    csatorna_kuszob: u8,
+) -> Result<KepElteres, String> {
+    let elso = image::open(elso_ut)
+        .map_err(|h| format!("{} nem olvasható: {h}", elso_ut.display()))?
+        .into_rgb8();
+    let masodik = image::open(masodik_ut)
+        .map_err(|h| format!("{} nem olvasható: {h}", masodik_ut.display()))?
+        .into_rgb8();
+    kepek_osszevetese(&elso, &masodik, csatorna_kuszob)
+}
+
+#[cfg(test)]
+#[path = "kepernyokep_tesztek.rs"]
+mod tesztek;

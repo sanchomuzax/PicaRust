@@ -1,9 +1,17 @@
 //! A rács sorai: mappánként egy fejlécsor, utána a képsorok. Minden sor egyforma magas, ezért a
 //! mappára ugrás helye pontosan kiszámolható.
 
-pub const CELLA: f32 = 160.0;
-pub const SOR_MAGAS: f32 = 160.0;
 const MARGO: f32 = 8.0;
+// Forrás: PicasaPy `LightboxFeed.qml:131-133`, a névleges cellaszélesség és -magasság.
+const CELLA_KOZ: f32 = 18.0;
+
+pub fn cella_szelesseg(belyegmeret: f32) -> f32 {
+    belyegmeret + CELLA_KOZ
+}
+
+pub fn sor_magassag(belyegmeret: f32) -> f32 {
+    cella_szelesseg(belyegmeret)
+}
 
 /// Egy mappa képei a közös képlistában.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -18,8 +26,10 @@ pub enum SorTipus {
     Kepek { elso: usize, db: usize },
 }
 
-pub fn oszlopok(szelesseg: f32) -> usize {
-    (((szelesseg - MARGO) / CELLA).floor().max(1.0)) as usize
+pub fn oszlopok_merettel(szelesseg: f32, belyegmeret: f32) -> usize {
+    (((szelesseg - MARGO) / cella_szelesseg(belyegmeret))
+        .floor()
+        .max(1.0)) as usize
 }
 
 pub fn sorok(mappak: &[Tartomany], oszlop: usize) -> Vec<SorTipus> {
@@ -43,6 +53,14 @@ pub fn mappa_sora(sorok: &[SorTipus], keresett: usize) -> Option<usize> {
         .position(|s| matches!(s, SorTipus::Fejlec { mappa } if *mappa == keresett))
 }
 
+/// Az utolsó látszó mappa: szűrés közben a találat nélküli mappának nincs fejlécsora.
+pub fn utolso_mappa(sorok: &[SorTipus]) -> Option<usize> {
+    sorok.iter().rev().find_map(|sor| match sor {
+        SorTipus::Fejlec { mappa } => Some(*mappa),
+        SorTipus::Kepek { .. } => None,
+    })
+}
+
 pub fn foto_sora(sorok: &[SorTipus], foto: usize) -> Option<usize> {
     sorok.iter().position(|s| match s {
         SorTipus::Kepek { elso, db } => foto >= *elso && foto < *elso + *db,
@@ -51,13 +69,13 @@ pub fn foto_sora(sorok: &[SorTipus], foto: usize) -> Option<usize> {
 }
 
 /// A ListView `viewport-y` értéke, amellyel a `sor` kerül felülre (a lista végén visszafogva).
-pub fn gorgetes_sorhoz(sor: usize, sor_db: usize, lathato: f32) -> f32 {
-    let legtobb = (sor_db as f32 * SOR_MAGAS - lathato).max(0.0);
-    -((sor as f32 * SOR_MAGAS).min(legtobb))
+pub fn gorgetes_sorhoz_magassag(sor: usize, sor_db: usize, lathato: f32, magassag: f32) -> f32 {
+    let legtobb = (sor_db as f32 * magassag - lathato).max(0.0);
+    -((sor as f32 * magassag).min(legtobb))
 }
 
-pub fn felso_sor(viewport_y: f32) -> usize {
-    ((-viewport_y).max(0.0) / SOR_MAGAS).floor() as usize
+pub fn felso_sor_magassag(viewport_y: f32, magassag: f32) -> usize {
+    ((-viewport_y).max(0.0) / magassag).floor() as usize
 }
 
 /// Átrendezéskor (más oszlopszám) ugyanaz a tartalom maradjon felül.
@@ -92,22 +110,34 @@ mod tesztek {
         assert_eq!(mappa_sora(&s, 1), Some(3));
         assert_eq!(foto_sora(&s, 4), Some(2));
         assert_eq!(foto_sora(&s, 7), None);
+        assert_eq!(utolso_mappa(&s), Some(1));
+        assert_eq!(utolso_mappa(&[]), None);
     }
 
     #[test]
     fn oszlopszam_a_szelessegbol() {
-        assert_eq!(oszlopok(794.0), 4);
-        assert_eq!(oszlopok(0.0), 1);
-        assert_eq!(oszlopok(1000.0), 6);
+        assert_eq!(oszlopok_merettel(794.0, 142.0), 4);
+        assert_eq!(oszlopok_merettel(0.0, 142.0), 1);
+        assert_eq!(oszlopok_merettel(1000.0, 142.0), 6);
+    }
+
+    #[test]
+    fn a_belyegmeret_szerint_valtozik_az_oszlop_es_a_gorgetes() {
+        assert_eq!(cella_szelesseg(144.0), 162.0);
+        assert_eq!(oszlopok_merettel(770.0, 72.0), 8);
+        assert_eq!(oszlopok_merettel(770.0, 256.0), 2);
+        assert_eq!(sor_magassag(256.0), 274.0);
+        assert_eq!(gorgetes_sorhoz_magassag(2, 10, 640.0, 274.0), -548.0);
+        assert_eq!(felso_sor_magassag(-550.0, 274.0), 2);
     }
 
     #[test]
     fn a_gorgetes_a_lista_vegen_megall() {
-        assert_eq!(gorgetes_sorhoz(1, 10, 640.0), -160.0);
-        assert_eq!(gorgetes_sorhoz(9, 10, 640.0), -960.0);
-        assert_eq!(gorgetes_sorhoz(1, 2, 640.0), 0.0);
-        assert_eq!(felso_sor(-330.0), 2);
-        assert_eq!(felso_sor(5.0), 0);
+        assert_eq!(gorgetes_sorhoz_magassag(1, 10, 640.0, 160.0), -160.0);
+        assert_eq!(gorgetes_sorhoz_magassag(9, 10, 640.0, 160.0), -960.0);
+        assert_eq!(gorgetes_sorhoz_magassag(1, 2, 640.0, 160.0), 0.0);
+        assert_eq!(felso_sor_magassag(-330.0, 160.0), 2);
+        assert_eq!(felso_sor_magassag(5.0, 160.0), 0);
     }
 
     #[test]

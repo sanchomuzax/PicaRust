@@ -140,6 +140,24 @@ KIKAPCSOLT_CSOPORTOK = {
     "minden_ini_kikapcsolt": ("movies", "quicktime"),
 }
 
+# Az almappák közvetlen listázásának ismétlődő célú linkjei.
+ALMAPPAK_FA = (
+    ("fajl", "felhasznalo/dupla/cel/kep.jpg", ""),
+    ("link", "felhasznalo/dupla/a_link", "@felhasznalo/dupla/cel"),
+    ("link", "felhasznalo/dupla/b_link", "@felhasznalo/dupla/cel"),
+    ("fajl", "felhasznalo/link_es_valodi/z_valodi/kep.jpg", ""),
+    (
+        "link",
+        "felhasznalo/link_es_valodi/a_link",
+        "@felhasznalo/link_es_valodi/z_valodi",
+    ),
+)
+ALMAPPAK_FORGATOKONYVEK = (
+    ("almappak_dupla_link", "felhasznalo/dupla"),
+    ("almappak_link_es_valodi", "felhasznalo/link_es_valodi"),
+)
+ALMAPPAK_UTVONALAK = ("/proc", "/sys", "/usr", "/usrbin", "/tmp")
+
 
 def teljes_fa() -> tuple[tuple[str, str, str], ...]:
     nevek = tuple(("fajl", f"nevek/{nev}/kep.jpg", "") for nev in KIZART_NEVEK)
@@ -154,6 +172,18 @@ def teljes_fa() -> tuple[tuple[str, str, str], ...]:
 
 def fa_epitese(gyoker: Path) -> None:
     for fajta, relativis_ut, cel in teljes_fa():
+        ut = gyoker / relativis_ut
+        ut.parent.mkdir(parents=True, exist_ok=True)
+        if fajta == "fajl":
+            ut.write_bytes(b"x")
+        elif cel.startswith("@"):
+            os.symlink(gyoker / cel[1:], ut)
+        else:
+            os.symlink(cel, ut)
+
+
+def almappak_fa_epitese(gyoker: Path) -> None:
+    for fajta, relativis_ut, cel in ALMAPPAK_FA:
         ut = gyoker / relativis_ut
         ut.parent.mkdir(parents=True, exist_ok=True)
         if fajta == "fajl":
@@ -255,11 +285,78 @@ def meres(picasapy_src: Path) -> str:
     return "\n".join(sorok) + "\n"
 
 
+def meres_almappak(picasapy_src: Path) -> str:
+    sys.path.insert(0, str(picasapy_src))
+    from picasapy.scanner.name_filters import NameFilters, default_name_filters
+    from picasapy.scanner.walker import scan_tree
+
+    logging.disable(logging.CRITICAL)
+    munkafa = Path(__file__).resolve().parents[3]
+    ideiglenes_gyoker = munkafa / ".tmp"
+    ideiglenes_gyoker.mkdir(parents=True, exist_ok=True)
+    sorok = ["const PICASAPY_ALMAPPAK_FA: &[(&str, &str, &str)] = &["]
+    sorok += [
+        f"    ({rust_szoveg(f)}, {rust_szoveg(u)}, {rust_szoveg(c)}),"
+        for f, u, c in ALMAPPAK_FA
+    ]
+    sorok += [
+        "];",
+        "const PICASAPY_ALMAPPAK_MERES: &[(&str, &str, &str)] = &[",
+    ]
+    with tempfile.TemporaryDirectory(
+        prefix="picarust-almappak-", dir=ideiglenes_gyoker
+    ) as ideiglenes:
+        gyoker = Path(ideiglenes).resolve() / "gyoker"
+        gyoker.mkdir()
+        almappak_fa_epitese(gyoker)
+        otthon = gyoker / "otthon"
+        otthon.mkdir()
+        os.environ["HOME"] = str(otthon)
+        szuro = default_name_filters()
+        for nev, relativis in ALMAPPAK_FORGATOKONYVEK:
+            adat = kimenet(scan_tree(gyoker / relativis, name_filters=szuro), gyoker)
+            sorok.append(
+                f"    ({rust_szoveg(nev)}, {rust_szoveg(relativis)}, {rust_szoveg(adat)}),"
+            )
+        utvonal_gyoker = gyoker / "felhasznalo"
+        for nev in ("proc", "sys", "usr", "tmp"):
+            (utvonal_gyoker / nev).mkdir(parents=True, exist_ok=True)
+        celzott_szuro = NameFilters(
+            path_prefix_filters=tuple(
+                utvonal_gyoker / nev for nev in ("proc", "sys", "usr")
+            )
+        )
+        sorok += [
+            "];",
+            "const PICASAPY_ALMAPPAK_UTVONAL_MERES: &[(&str, bool)] = &[",
+        ]
+        for utvonal in ALMAPPAK_UTVONALAK:
+            kizart = szuro.is_path_excluded(utvonal)
+            sorok.append(
+                f"    ({rust_szoveg(utvonal)}, {'true' if kizart else 'false'}),"
+            )
+        for nev in ("proc", "sys", "usr", "tmp"):
+            relativis = f"felhasznalo/{nev}"
+            kizart = celzott_szuro.is_path_excluded(gyoker / relativis)
+            sorok.append(
+                f"    ({rust_szoveg(relativis)}, {'true' if kizart else 'false'}),"
+            )
+    sorok.append("];")
+    return "\n".join(sorok) + "\n"
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("Használat: meres_szabalyok.py <PicasaPy-src>", file=sys.stderr)
+    if len(sys.argv) not in (2, 3) or (
+        len(sys.argv) == 3 and sys.argv[2] != "--almappak-only"
+    ):
+        print(
+            "Használat: meres_szabalyok.py <PicasaPy-src> [--almappak-only]",
+            file=sys.stderr,
+        )
         return 2
-    print(meres(Path(sys.argv[1]).resolve()), end="")
+    picasapy_src = Path(sys.argv[1]).resolve()
+    meres_kimenet = meres_almappak(picasapy_src) if len(sys.argv) == 3 else meres(picasapy_src)
+    print(meres_kimenet, end="")
     return 0
 
 

@@ -340,6 +340,47 @@ def _additional_cases() -> tuple[tuple[str, str], ...]:
     good_tiff = _tiff(orientation, date_exif)
     cases: list[tuple[str, bytes]] = []
 
+    tiff_headers = (
+        ("ii_zero_star", b"II\0*", _tiff(orientation, date_exif, "II")),
+        ("mm_star_zero", b"MM*\0", _tiff(orientation, date_exif, "MM")),
+        ("mm_zero_plus", b"MM\0+", _tiff(orientation, date_exif, "MM")),
+    )
+    for nev, fejlec, tiff in tiff_headers:
+        exif = fejlec + tiff[4:]
+        cases.append((f"jpeg_exif_{nev}", _jpeg(exif=exif)))
+        cases.append(
+            (
+                f"png_exif_{nev}",
+                _png((
+                    _png_chunk(b"eXIf", exif),
+                    idat,
+                    _png_chunk(b"IEND", b""),
+                )),
+            )
+        )
+
+    # A fejléc nullás eltolásánál a Pillow az IFD-et a 0. bájttól olvassa.
+    nullas_ifd = (
+        b"II*\0"
+        + bytes(4)
+        + struct.pack("<H", 1)
+        + struct.pack("<HHI", 0x010F, 3, 0x00030112)
+        + struct.pack("<I", 1)
+        + struct.pack("<I", 6)
+        + bytes(20)
+    )
+    cases.append(("jpeg_exif_ifd0_offset_zero", _jpeg(exif=nullas_ifd)))
+    cases.append(
+        (
+            "png_exif_ifd0_offset_zero",
+            _png((
+                _png_chunk(b"eXIf", nullas_ifd),
+                idat,
+                _png_chunk(b"IEND", b""),
+            )),
+        )
+    )
+
     # A csoport: PNG EXIF-sorrend, IDAT-követelmények és dátum-engedékenységek.
     cases.append(("png_exif_after_idat", _png((idat, _png_chunk(b"eXIf", good_tiff), _png_chunk(b"IEND", b"")))))
     cases.append(("png_exif_junk", _png((_png_chunk(b"eXIf", b"junk"), idat, _png_chunk(b"IEND", b"")))))
@@ -412,6 +453,24 @@ def _additional_cases() -> tuple[tuple[str, str], ...]:
         ("jpeg_residue_after_eoi", _jpeg(before_sof=b"\xff\xd9\x00")),
         ("jpeg_resync_ff_fill", _jpeg(before_sof=b"\xff\xff")),
         ("jpeg_resync_ff00", _jpeg(before_sof=b"\xff\x00")),
+        ("jpeg_eoi_before_exif", b"\xff\xd8\xff\xd9" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        (
+            "jpeg_eoi_between_split_exif",
+            b"\xff\xd8"
+            + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff[:24])
+            + b"\xff\xd9"
+            + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff[24:])
+            + _jpeg_segment(0xC0, _sof())
+            + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00")
+            + b"\x00\xff\xd9",
+        ),
+        ("jpeg_segment_length_zero_before_exif", _jpeg(before_sof=b"\xff\xe0\x00\x00" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff))),
+        ("jpeg_segment_length_one_before_exif", _jpeg(before_sof=b"\xff\xe0\x00\x01" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff))),
+        ("jpeg_third_byte_non_ff", b"\xff\xd8\x42" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_third_byte_d0", b"\xff\xd8\xd0" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_third_byte_00_with_exif", b"\xff\xd8\x00" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_tem_before_exif", b"\xff\xd8\xff\x01" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
+        ("jpeg_tem_after_exif", b"\xff\xd8" + _jpeg_segment(0xE1, b"Exif\0\0" + good_tiff) + b"\xff\x01" + _jpeg_segment(0xC0, _sof()) + _jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x00\xff\xd9"),
         ("jpeg_truncated_segment_boundary", b"\xff\xd8\xff\xe0\x00\x08\x01"),
         ("jpeg_sos_length_2", _jpeg(after_sof=_jpeg_segment(0xDA, b"", 2))),
         ("jpeg_sos_length_7", _jpeg(after_sof=_jpeg_segment(0xDA, b"\x01\x01\x00\x00\x3f", 7))),

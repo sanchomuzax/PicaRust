@@ -6,15 +6,19 @@
 
 pub mod bejaras_szabalyok;
 pub mod config_files;
+mod elerhetoseg;
 /// A PicasaPy első indítási mappalistájának és útvonalhibáinak felület nélküli modellje.
 pub mod elso_inditas;
 pub mod exclude;
 pub mod fajltipusok;
+#[cfg(any(not(unix), test))]
+mod kotetkulcs;
 pub mod kulonbseg;
 pub mod mappakezelo;
 pub mod scanlist;
 pub mod watched;
 pub use bejaras_szabalyok::{fa_beolvas_beallitasokkal, BejarasBeallitas, NevSzuro};
+pub use elerhetoseg::levalasztottnak_latszik;
 use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 pub use kulonbseg::{kulonbseg, Valtozasok};
 
@@ -30,7 +34,20 @@ use std::time::UNIX_EPOCH;
 pub struct Foto {
     pub ut: PathBuf,
     pub meret: u64,
-    pub mtime_ns: u128,
+    /// A módosítási idő a Unix-korszakhoz mérve, nanoszekundumban; 1970 előtt negatív, mint a
+    /// PicasaPy `st_mtime_ns` értéke.
+    pub mtime_ns: i128,
+}
+
+/// A fájl módosítási ideje a Unix-korszakhoz mérve, előjeles nanoszekundumban. Ha a rendszer nem
+/// ad módosítási időt, 0.
+#[must_use]
+pub fn modositasi_ido_ns(adat: &std::fs::Metadata) -> i128 {
+    match adat.modified().map(|ido| ido.duration_since(UNIX_EPOCH)) {
+        Ok(Ok(utana)) => utana.as_nanos() as i128,
+        Ok(Err(elotte)) => -(elotte.duration().as_nanos() as i128),
+        Err(_) => 0,
+    }
 }
 
 impl Foto {
@@ -47,11 +64,16 @@ pub struct Mappa {
     pub fotok: Vec<Foto>,
 }
 
-/// A bejárás elérhető eredményei és azok a mappák, amelyekről nem olvasható a tartalom.
+/// A bejárás elérhető eredményei, azok a mappák, amelyekről nem olvasható a tartalom, és a
+/// megtalált mappák olvashatatlan adatú képei.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Bejaras {
     pub mappak: Vec<Mappa>,
     pub olvashatatlan_mappak: Vec<PathBuf>,
+    /// A megtalált mappákban listázott képfájlok, amelyek adata nem olvasható (törött vagy
+    /// elérhetetlen fájllink, I/O-hiba). A [`Mappa::fotok`] listában nincsenek; a hívó az előző
+    /// rekordjukat tarthatja meg (#316).
+    pub olvashatatlan_kepek: Vec<PathBuf>,
 }
 
 pub fn kep_e(ut: &Path) -> bool {
@@ -91,16 +113,10 @@ fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<(PathBuf, bool
                 let Ok(adat) = bejegyzes.metadata() else {
                     continue;
                 };
-                let mtime_ns = adat
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
                 fotok.push(Foto {
                     ut,
                     meret: adat.len(),
-                    mtime_ns,
+                    mtime_ns: modositasi_ido_ns(&adat),
                 });
             } else if media_fajta(&ut).is_some() {
                 van_kikapcsolt_media = true;
@@ -121,6 +137,10 @@ static ALMAPPAK_NEVSZURO: OnceLock<NevSzuro> = OnceLock::new();
 
 pub fn almappak(ut: &Path) -> Vec<PathBuf> {
     let szuro = ALMAPPAK_NEVSZURO.get_or_init(NevSzuro::alapertelmezett);
+    almappak_szurovel(ut, szuro)
+}
+
+pub(crate) fn almappak_szurovel(ut: &Path, szuro: &NevSzuro) -> Vec<PathBuf> {
     let (_, mappak, _, _) = tartalom(ut, &[]);
     let gyoker_feloldott = std::fs::canonicalize(ut).ok();
     let gyoker_kizart = gyoker_feloldott
@@ -201,112 +221,40 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
 
 /// Bejárja a képtárat úgy, hogy a nem olvasható mappákat külön jelzi.
 ///
-/// A gyökér `NotFound` vagy `NotADirectory` hibája, valamint az üres gyökér
-/// ismeretlen részfát jelent. Bejárás közben ugyanezek a hibák megszűnt
-/// útvonalat jelentenek. Minden más `read_dir` hiba ismeretlen részfa, amelyet
-/// a hívó az előző állapotból tarthat meg. A meglévő `fa_beolvas` változat
-/// viselkedése ettől független.
+/// A bejárás szabályai a [`fa_beolvas`] szabályai (#306): ld. [`bejaras_szabalyok`]. A nem
+/// olvasható mappa és a ki nem deríthető linkcél ismeretlen részfa, amelyet a hívó az előző
+/// állapotból tarthat meg; a megszűnt útvonal, így a törött mappalink, nem az. A megtalált mappa
+/// olvashatatlan adatú képei, a törött fájllink is, a [`Bejaras::olvashatatlan_kepek`] listában
+/// vannak (#316).
+///
+/// A gyökér is ismeretlen részfa, ha a bejárás sem képet, sem `.picasa.ini` vagy `Picasa.ini`
+/// fájlt nem talál, és a névszűrő sem hagyott ki almappát: a PicasaPy `sync_tree` ilyenkor nem
+/// takarít (#254, #282, #306). Ez fedi a hiányzó, a fájlra cserélt, az üres és a csak nem kép
+/// fájlt tartalmazó gyökeret is.
+///
+/// A listázható, de be nem járható (`r--`) mappa nem találat és nem ismeretlen részfa, mert egy
+/// képének sem olvasható az adata; az almappái ismeretlen részfák. Az előző állapotból kimaradó
+/// mappáról a hívó a [`levalasztottnak_latszik`] függvénnyel dönti el, megtartja-e (#316).
 pub fn fa_beolvas_hibaval(ut: &Path) -> Bejaras {
-    let mut bejaras = Bejaras::default();
-    fa_beolvas_hibaval_belso(ut, &[], &mut bejaras, true);
-    bejaras.olvashatatlan_mappak.sort();
-    bejaras.olvashatatlan_mappak.dedup();
-    bejaras
-}
-
-fn fa_beolvas_hibaval_belso(
-    ut: &Path,
-    kikapcsolt: &[Csoport],
-    bejaras: &mut Bejaras,
-    gyoker: bool,
-) {
-    let bejegyzesek = match std::fs::read_dir(ut) {
-        Ok(bejegyzesek) => bejegyzesek,
-        Err(hiba)
-            if matches!(
-                hiba.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-            ) =>
-        {
-            if gyoker {
-                bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-            }
-            return;
-        }
-        Err(_) => {
-            bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-            return;
-        }
-    };
-
-    let mut fotok = Vec::new();
-    let mut almappak = Vec::new();
-    let mut van_engedelyezett_media = false;
-    let mut van_kikapcsolt_media = false;
-    let mut van_bejegyzes = false;
-    for bejegyzes in bejegyzesek {
-        let bejegyzes = match bejegyzes {
-            Ok(bejegyzes) => bejegyzes,
-            Err(_) => {
-                bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-                return;
-            }
-        };
-        van_bejegyzes = true;
-        let fajta = match bejegyzes.file_type() {
-            Ok(fajta) => fajta,
-            Err(_) => {
-                bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-                return;
-            }
-        };
-        let fajl_ut = bejegyzes.path();
-        if fajta.is_dir() {
-            almappak.push(fajl_ut);
-        } else if fajta.is_file() {
-            if media_fajta_engedelyezessel(&fajl_ut, kikapcsolt).is_some() {
-                van_engedelyezett_media = true;
-                let adat = match bejegyzes.metadata() {
-                    Ok(adat) => adat,
-                    Err(_) => {
-                        bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-                        return;
-                    }
-                };
-                let mtime_ns = adat
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
-                fotok.push(Foto {
-                    ut: fajl_ut,
-                    meret: adat.len(),
-                    mtime_ns,
-                });
-            } else if media_fajta(&fajl_ut).is_some() {
-                van_kikapcsolt_media = true;
-            }
-        }
+    // A csak inis mappa is találat, mint a PicasaPy indexbejárásánál (`include_ini_only`).
+    let beallitas = BejarasBeallitas::alap().ini_mappakkal(true);
+    let jarat = bejaras_szabalyok::bejar(ut, &beallitas, true);
+    let gyoker_elerheto = !jarat.mappak.is_empty() || jarat.nevszurt;
+    let mut olvashatatlan_mappak = jarat.olvashatatlan;
+    if !gyoker_elerheto {
+        olvashatatlan_mappak.push(ut.to_path_buf());
     }
-    fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
-    almappak.sort();
-    if !fotok.is_empty() || (!van_engedelyezett_media && van_kikapcsolt_media) {
-        let nev = ut
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| ut.display().to_string());
-        bejaras.mappak.push(Mappa {
-            ut: ut.to_path_buf(),
-            nev,
-            fotok,
-        });
-    }
-    if gyoker && !van_bejegyzes {
-        bejaras.olvashatatlan_mappak.push(ut.to_path_buf());
-    }
-    for al in almappak {
-        fa_beolvas_hibaval_belso(&al, kikapcsolt, bejaras, false);
+    olvashatatlan_mappak.sort();
+    olvashatatlan_mappak.dedup();
+    let mut olvashatatlan_kepek = jarat.hibas_kepek;
+    olvashatatlan_kepek.sort();
+    // Kikapcsolt fájltípus nélkül kép nélküli találat csak ini miatt keletkezik.
+    let mut mappak = jarat.mappak;
+    mappak.retain(|mappa| !mappa.fotok.is_empty());
+    Bejaras {
+        mappak,
+        olvashatatlan_mappak,
+        olvashatatlan_kepek,
     }
 }
 

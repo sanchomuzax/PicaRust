@@ -331,6 +331,156 @@ pub fn build_hierarchy(
     root
 }
 
+/// Teljes hierarchia: elöl a rendszermappák a rögzített sorrendjükben (a képes is, a kép
+/// nélküli is), utánuk a teljes mappafa (`picasa-mappanezet.md`, "Mindkét gyökér megkapja
+/// ugyanazt az öt rendszermappát, ebben a sorrendben").
+pub(crate) fn build_full_hierarchy(
+    folders: &[MappaBemenet],
+    rendszermappak: &[String],
+) -> HierNode {
+    let teljes = build_hierarchy(folders, false, &[]);
+    if rendszermappak.is_empty() {
+        return teljes;
+    }
+    let mut agak = rendszer_agak(&teljes, &[], rendszermappak, true);
+    // a rendszermappaként már felvett felső ág nem szerepel kétszer
+    let rendszer_kulcsok = utkulcsok(agak.iter().map(|ag| ag.path.as_str()));
+    agak.extend(
+        teljes
+            .children
+            .iter()
+            .filter(|ag| !rendszer_kulcsok.contains(&utkulcs(&ag.path)))
+            .map(klonoz_iterativ),
+    );
+    gyoker_agakkal(&teljes, agak, rendszermappak)
+}
+
+/// Egyszerűsített (`watched`) hierarchia: a figyelt gyökerek ágai, mellettük a
+/// rendszermappák (`picasa-mappanezet.md`, "az öt rendszermappa"), az egygyermekes
+/// köztes szintek a PicasaPy `simplify()` szerint összevonva (a spec erről hallgat).
+///
+/// Rendszermappa nem olvad bele a gyermekébe, mert a gyorsparancs célsora maga a
+/// mappa. Figyelt ág nélkül a teljes fa marad az alap.
+pub(crate) fn build_watched_hierarchy(
+    folders: &[MappaBemenet],
+    watched_roots: &[String],
+    rendszermappak: &[String],
+) -> HierNode {
+    let teljes = build_hierarchy(folders, false, &[]);
+    let figyelt = figyelt_agak(&teljes, watched_roots);
+    let szukitett = !figyelt.is_empty();
+    let mut agak: Vec<HierNode> = if szukitett {
+        figyelt.into_iter().map(klonoz_iterativ).collect()
+    } else {
+        teljes.children.iter().map(klonoz_iterativ).collect()
+    };
+    let rendszer_agak = rendszer_agak(&teljes, &agak, rendszermappak, szukitett);
+    agak.extend(rendszer_agak);
+    let gyoker = gyoker_agakkal(&teljes, agak, rendszermappak);
+    let rendszer = utkulcsok(rendszermappak.iter().map(String::as_str));
+    simplify_megtartva(&gyoker, |node| rendszer.contains(&utkulcs(&node.path)))
+}
+
+/// A gyökér alá még felveendő rendszermappák a kapott sorrendben. A már ágként szereplő
+/// kimarad; a fában mélyebben meglévő csak `meglevot_is` mellett jön, a részfájával együtt.
+fn rendszer_agak(
+    teljes: &HierNode,
+    agak: &[HierNode],
+    rendszermappak: &[String],
+    meglevot_is: bool,
+) -> Vec<HierNode> {
+    let mut felvett = utkulcsok(agak.iter().map(|ag| ag.path.as_str()));
+    let mut ujak = Vec::new();
+    for mappa in rendszermappak {
+        let kulcs = utkulcs(mappa);
+        if !felvett.insert(kulcs.clone()) {
+            continue;
+        }
+        let meglevo = keres_kulcsra(teljes, &kulcs);
+        if !meglevot_is && meglevo.is_some() {
+            continue;
+        }
+        ujak.push(meglevo.map_or_else(|| ures_mappa(mappa), klonoz_iterativ));
+    }
+    ujak
+}
+
+/// A virtuális gyökér a megadott ágakkal és az átfedés nélküli képszámmal.
+fn gyoker_agakkal(teljes: &HierNode, agak: Vec<HierNode>, rendszermappak: &[String]) -> HierNode {
+    let rendszer = utkulcsok(rendszermappak.iter().map(String::as_str));
+    HierNode {
+        name: teljes.name.clone(),
+        path: teljes.path.clone(),
+        own: teljes.own,
+        total: teljes.own + atfedes_nelkuli_osszeg(&agak, &rendszer),
+        children: agak,
+    }
+}
+
+fn utkulcsok<'a>(utak: impl Iterator<Item = &'a str>) -> HashSet<String> {
+    utak.map(utkulcs).collect()
+}
+
+/// Az útvonal összehasonlítási kulcsa: egységes elválasztó, záró perjel nélkül.
+fn utkulcs(ut: &str) -> String {
+    let egyseges = ut.replace('\\', "/");
+    let levagott = egyseges.trim_end_matches('/');
+    let alap = if levagott.is_empty() {
+        egyseges.as_str()
+    } else {
+        levagott
+    };
+    if cfg!(windows) {
+        alap.to_lowercase()
+    } else {
+        alap.to_owned()
+    }
+}
+
+fn keres_kulcsra<'a>(root: &'a HierNode, kulcs: &str) -> Option<&'a HierNode> {
+    let mut verem = vec![root];
+    while let Some(node) = verem.pop() {
+        if node.path != ROOT_PATH && utkulcs(&node.path) == kulcs {
+            return Some(node);
+        }
+        verem.extend(node.children.iter());
+    }
+    None
+}
+
+/// Indexelt kép nélküli rendszermappa sora.
+fn ures_mappa(ut: &str) -> HierNode {
+    HierNode {
+        name: utvonal_reszei(ut)
+            .last()
+            .map_or_else(|| ut.to_owned(), |&resz| resz.to_owned()),
+        path: ut.trim_end_matches('/').to_owned(),
+        own: 0,
+        total: 0,
+        children: Vec::new(),
+    }
+}
+
+/// A gyökér képszáma: a rendszermappa miatt egymásba eső ágak képei egyszer számítanak.
+/// Két egymásba ágyazott figyelt gyökér a PicasaPy szerint kétszer számít.
+fn atfedes_nelkuli_osszeg(agak: &[HierNode], rendszer: &HashSet<String>) -> u128 {
+    let kulcsok = agak.iter().map(|ag| utkulcs(&ag.path)).collect::<Vec<_>>();
+    agak.iter()
+        .zip(&kulcsok)
+        .filter(|(_, kulcs)| {
+            !kulcsok.iter().any(|szulo| {
+                alatta(kulcs, szulo) && (rendszer.contains(*kulcs) || rendszer.contains(szulo))
+            })
+        })
+        .map(|(ag, _)| ag.total)
+        .sum()
+}
+
+fn alatta(ut: &str, szulo: &str) -> bool {
+    ut.strip_prefix(szulo.trim_end_matches('/'))
+        .is_some_and(|maradek| maradek.len() > 1 && maradek.starts_with('/'))
+}
+
 fn node_kulcs(node: &HierNode) -> usize {
     std::ptr::from_ref(node) as usize
 }
@@ -373,6 +523,11 @@ fn klonoz_iterativ(root: &HierNode) -> HierNode {
 ///
 /// A virtuális gyökér mindig külön sor marad.
 pub fn simplify(root: &HierNode) -> HierNode {
+    simplify_megtartva(root, |_| false)
+}
+
+/// A `megtart` szerinti csomópontok akkor is önálló sorok maradnak, ha egy gyermekük van.
+fn simplify_megtartva(root: &HierNode, megtart: impl Fn(&HierNode) -> bool) -> HierNode {
     let virtualis_gyoker = root.path == ROOT_PATH && root.name.is_empty();
     let mut verem = vec![(root, false)];
     let mut kesz = HashMap::<usize, HierNode>::new();
@@ -391,6 +546,7 @@ pub fn simplify(root: &HierNode) -> HierNode {
         let uj = if !(virtualis_gyoker && std::ptr::eq(node, root))
             && node.own == 0
             && children.len() == 1
+            && !megtart(node)
         {
             let mut egyetlen = children.remove(0);
             egyetlen.name = if node.name == "/" {
@@ -435,37 +591,38 @@ fn keres<'a>(root: &'a HierNode, ut: &str) -> Option<&'a HierNode> {
     None
 }
 
-fn figyelt_gyokerekre_szur(root: HierNode, watched_roots: &[String]) -> HierNode {
+/// A figyelt gyökerek csomópontjai; a két karakternél rövidebb bejegyzések kimaradnak.
+fn figyelt_agak<'a>(root: &'a HierNode, watched_roots: &[String]) -> Vec<&'a HierNode> {
     let utak = watched_roots
         .iter()
         .filter(|ut| ut.chars().count() >= 3)
-        .cloned()
         .collect::<BTreeSet<_>>();
-    if utak.is_empty() {
-        return root;
-    }
+    utak.into_iter()
+        .filter_map(|ut| {
+            let levagott = ut.trim_end_matches('/');
+            let keresett = if levagott.is_empty() {
+                ut.as_str()
+            } else {
+                levagott
+            };
+            keres(root, keresett)
+        })
+        .filter(|csomopont| !std::ptr::eq(*csomopont, root))
+        .collect()
+}
 
-    let mut agak = Vec::new();
-    for ut in utak {
-        let levagott = ut.trim_end_matches('/');
-        let keresett = if levagott.is_empty() { &ut } else { levagott };
-        if let Some(csomopont) = keres(&root, keresett) {
-            if !std::ptr::eq(csomopont, &root) {
-                agak.push(csomopont);
-            }
-        }
-    }
-    if agak.is_empty() {
-        return root;
-    }
-
-    HierNode {
-        name: root.name.clone(),
-        path: root.path.clone(),
-        own: root.own,
-        total: agak.iter().map(|ag| ag.total).sum(),
-        children: agak.into_iter().map(klonoz_iterativ).collect(),
-    }
+fn figyelt_gyokerekre_szur(root: HierNode, watched_roots: &[String]) -> HierNode {
+    let szukitett = {
+        let agak = figyelt_agak(&root, watched_roots);
+        (!agak.is_empty()).then(|| HierNode {
+            name: root.name.clone(),
+            path: root.path.clone(),
+            own: root.own,
+            total: agak.iter().map(|ag| ag.total).sum(),
+            children: agak.into_iter().map(klonoz_iterativ).collect(),
+        })
+    };
+    szukitett.unwrap_or(root)
 }
 
 /// Visszaadja azon csomópontok útvonalát, amelyeknek van gyermekük.
@@ -619,3 +776,7 @@ where
 #[cfg(test)]
 #[path = "mappafa_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "mappafa_rendszer_tesztek.rs"]
+mod rendszer_tesztek;

@@ -47,7 +47,7 @@ impl Drop for TesztMappa {
     }
 }
 
-fn mappa(ut: &Path, nev: &str, kepek: &[(&str, u64, u128)]) -> Mappa {
+fn mappa(ut: &Path, nev: &str, kepek: &[(&str, u64, i128)]) -> Mappa {
     Mappa {
         ut: ut.to_path_buf(),
         nev: nev.to_string(),
@@ -233,7 +233,7 @@ fn regi_keresesi_schemaverziot_felretesz_es_ujraepit() -> Result<(), String> {
     let verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 2);
+    assert_eq!(verzio, 4);
     Ok(())
 }
 
@@ -444,7 +444,7 @@ fn mtime_ns_i64_max_visszajon() -> Result<(), String> {
     let gy = TesztMappa::uj("mtime")?;
     let fajl = gy.join("index.sqlite");
     let album = gy.join("album");
-    let mtime_ns = i64::MAX as u128;
+    let mtime_ns = i128::from(i64::MAX);
     let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
     index
         .frissit(&[mappa(&album, "album", &[("foto.jpg", 1, mtime_ns)])])

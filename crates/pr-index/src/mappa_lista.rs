@@ -1,0 +1,342 @@
+//! A mappák ini-ből és képekből származó indexadatai, valamint a mappalista sorai.
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+use pr_ini::IniDocument;
+use rusqlite::{params, Connection, Transaction};
+
+use crate::{
+    casefold::casefold, lekerdezesi_hiba, mappa_rendezes::MappaRendezesiSor, ut_betoltes, Hiba,
+};
+
+/// A mappa ini-fájljai elsőbbségi sorrendben: a régi nevű csak a modern hiányában forrás.
+const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
+const REJTETT_BESOROLAS: &str = "hidden folders";
+
+/// A mappa ini-forrása a PicasaPy szabálya szerint.
+pub(crate) struct MappaIni {
+    /// Van-e ini-fájl a mappában (akkor is, ha nem olvasható).
+    van: bool,
+    /// A beolvasott tartalom; ini nélkül vagy olvasási hibánál `None`.
+    pub(crate) dokumentum: Option<IniDocument>,
+}
+
+pub(crate) fn ini_beolvas(mappa: &Path) -> MappaIni {
+    let forras = INI_NEVEK
+        .iter()
+        .map(|nev| mappa.join(nev))
+        .find(|ut| ut.is_file());
+    MappaIni {
+        van: forras.is_some(),
+        dokumentum: forras
+            .and_then(|ut| fs::read(ut).ok())
+            .and_then(|bajtok| IniDocument::parse(&bajtok).ok()),
+    }
+}
+
+/// A `mappak` tábla egy sorának a bejárásból és az ini-ből származó mezői.
+pub(crate) struct MappaAdat {
+    nev: String,
+    /// Az ini kézi dátuma; ennek híján a képekből számolt dátum kerül a helyére.
+    datum: Option<String>,
+    has_ini: bool,
+    /// Az ini szerinti rejtettség; `None`, ha nincs olvasható ini, ilyenkor a korábbi állapot él.
+    rejtett: Option<bool>,
+}
+
+impl MappaAdat {
+    pub(crate) fn uj(nev: &str, ini: &MappaIni) -> Self {
+        Self {
+            nev: nev.to_string(),
+            datum: ini.dokumentum.as_ref().and_then(datum_feluliras),
+            has_ini: ini.van,
+            rejtett: ini.dokumentum.as_ref().map(rejtett_besorolas),
+        }
+    }
+}
+
+pub(crate) fn rejtett_mappak(kapcsolat: &Connection) -> Result<HashSet<Vec<u8>>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare("SELECT ut FROM mappak WHERE hidden")
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| sor.get::<_, Vec<u8>>(0))
+        .map_err(lekerdezesi_hiba)?;
+    sorok.map(|sor| sor.map_err(lekerdezesi_hiba)).collect()
+}
+
+pub(crate) fn mappak_beszur(
+    tx: &Transaction<'_>,
+    mappak: &BTreeMap<Vec<u8>, MappaAdat>,
+    korabban_rejtettek: &HashSet<Vec<u8>>,
+) -> Result<(), Hiba> {
+    let mut statement = tx
+        .prepare("INSERT INTO mappak (ut, nev, datum, has_ini, hidden) VALUES (?1, ?2, ?3, ?4, ?5)")
+        .map_err(lekerdezesi_hiba)?;
+    for (ut, adat) in mappak {
+        let rejtett = adat
+            .rejtett
+            .unwrap_or_else(|| korabban_rejtettek.contains(ut));
+        statement
+            .execute(params![ut, adat.nev, adat.datum, adat.has_ini, rejtett])
+            .map_err(lekerdezesi_hiba)?;
+    }
+    Ok(())
+}
+
+/// Az ini-ben dátum nélküli mappa dátuma a legrégebbi kép ideje: a kézi képdátum
+/// (`taken_at_override`), ennek híján az EXIF-felvételi idő (`taken_at`), különben az első
+/// látáskor befagyasztott fájlidő (`first_seen_mtime_ns`) vagy annak híján az élő fájlidő
+/// helyi időben.
+pub(crate) fn szamitott_datumok_kitoltese(tx: &Transaction<'_>) -> Result<(), Hiba> {
+    tx.execute(
+        "UPDATE mappak SET datum = (
+            SELECT MIN(COALESCE(
+                COALESCE(k.taken_at_override, k.taken_at),
+                strftime('%Y-%m-%dT%H:%M:%S',
+                         COALESCE(k.first_seen_mtime_ns, k.mtime_ns) / 1000000000,
+                         'unixepoch', 'localtime')
+            ))
+            FROM kepek AS k WHERE k.mappa = mappak.ut
+         ) WHERE datum IS NULL",
+        [],
+    )
+    .map_err(lekerdezesi_hiba)?;
+    Ok(())
+}
+
+pub(crate) fn rendezesi_sorok(
+    kapcsolat: &Connection,
+    include_hidden: bool,
+) -> Result<Vec<MappaRendezesiSor>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare(
+            "SELECT m.ut, m.datum,
+                    COUNT(CASE WHEN ?1 OR k.hidden = 0 THEN k.ut END),
+                    COALESCE(SUM(k.meret), 0), COALESCE(MAX(k.mtime_ns), 0)
+             FROM mappak AS m LEFT JOIN kepek AS k ON k.mappa = m.ut
+             WHERE ?1 OR m.hidden = 0
+             GROUP BY m.ut, m.datum
+             HAVING m.has_ini = 0 OR COUNT(k.ut) > 0
+             ORDER BY m.ut",
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([include_hidden], |sor| {
+            Ok((
+                sor.get::<_, Vec<u8>>(0)?,
+                sor.get::<_, Option<String>>(1)?,
+                sor.get::<_, i64>(2)?,
+                sor.get::<_, i64>(3)?,
+                sor.get::<_, i64>(4)?,
+            ))
+        })
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = sorok
+        .map(|sor| {
+            let (ut, datum, kep_db, osszmeret, utolso_valtozas) = sor.map_err(lekerdezesi_hiba)?;
+            let ut = ut_betoltes(&ut)?;
+            Ok(MappaRendezesiSor {
+                nev: mappa_nev(&ut),
+                ut: ut.to_string_lossy().into_owned(),
+                kep_db: u64::try_from(kep_db).map_err(|hiba| Hiba::Schema(hiba.to_string()))?,
+                datum,
+                osszmeret: u64::try_from(osszmeret)
+                    .map_err(|hiba| Hiba::Schema(hiba.to_string()))?,
+                utolso_valtozas: i128::from(utolso_valtozas),
+            })
+        })
+        .collect::<Result<Vec<_>, Hiba>>()?;
+    Ok(utvonal_szerint(sorok))
+}
+
+/// A sorok a PicasaPy `ORDER BY f.path` sorrendjében, az útvonal UTF-8 bájtjai szerint. A tárolt
+/// bájtsor Windowson UTF-16LE, annak a sorrendje ettől eltér.
+fn utvonal_szerint(mut sorok: Vec<MappaRendezesiSor>) -> Vec<MappaRendezesiSor> {
+    sorok.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+    sorok
+}
+
+/// A `[Picasa]` `P2category` (ennek híján a régi `category`) értéke `Hidden Folders`-e, a PicasaPy
+/// `read_folder_category` és `is_hidden_folders_category` szabálya szerint.
+pub(crate) fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
+    let Some(szakasz) = dokumentum.section("Picasa") else {
+        return false;
+    };
+    ["P2category", "category"]
+        .into_iter()
+        .filter_map(|kulcs| szakasz.get(kulcs))
+        .map(str::trim)
+        .find(|ertek| !ertek.is_empty())
+        .is_some_and(|ertek| casefold(ertek) == REJTETT_BESOROLAS)
+}
+
+fn datum_feluliras(dokumentum: &IniDocument) -> Option<String> {
+    let ertek = dokumentum.section("Picasa")?.get("date")?.trim();
+    if ervenyes_iso_datum(ertek) {
+        return Some(ertek.to_string());
+    }
+    variant_datum(ertek)
+}
+
+/// A Picasa OLE Variant-ideje (napok 1899-12-30 óta) ISO napként: a PicasaPy `^\d+(\.\d+)?$`
+/// alakja, 1 és 73500 közötti értékkel.
+fn variant_datum(ertek: &str) -> Option<String> {
+    let szamjegyek = match ertek.split_once('.') {
+        Some((egesz, tort)) => csak_szamjegy(egesz) && csak_szamjegy(tort),
+        None => csak_szamjegy(ertek),
+    };
+    if !szamjegyek {
+        return None;
+    }
+    let napok = ertek.parse::<f64>().ok()?;
+    (1.0..=73_500.0)
+        .contains(&napok)
+        .then(|| nap_datum(napok.floor() as i64 - 25_569))
+}
+
+fn csak_szamjegy(resz: &str) -> bool {
+    !resz.is_empty() && resz.bytes().all(|bajt| bajt.is_ascii_digit())
+}
+
+fn ervenyes_iso_datum(ertek: &str) -> bool {
+    let bajtok = ertek.as_bytes();
+    if bajtok.len() != 10
+        || bajtok[4] != b'-'
+        || bajtok[7] != b'-'
+        || bajtok
+            .iter()
+            .enumerate()
+            .any(|(index, bajt)| index != 4 && index != 7 && !bajt.is_ascii_digit())
+    {
+        return false;
+    }
+    let ev = ertek[0..4].parse::<i64>().unwrap_or_default();
+    let honap = ertek[5..7].parse::<i64>().unwrap_or_default();
+    let nap = ertek[8..10].parse::<i64>().unwrap_or_default();
+    let napok = match honap {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if szokoev(ev) => 29,
+        2 => 28,
+        _ => return false,
+    };
+    // a Python `datetime` legkisebb éve 1
+    ev >= 1 && (1..=napok).contains(&nap)
+}
+
+fn szokoev(ev: i64) -> bool {
+    ev % 4 == 0 && (ev % 100 != 0 || ev % 400 == 0)
+}
+
+fn nap_datum(napok: i64) -> String {
+    let napok = napok + 719_468;
+    let era = if napok >= 0 {
+        napok / 146_097
+    } else {
+        (napok - 146_096) / 146_097
+    };
+    let nap_era = napok - era * 146_097;
+    let ev_era = (nap_era - nap_era / 1_460 + nap_era / 36_524 - nap_era / 146_096) / 365;
+    let mut ev = ev_era + era * 400;
+    let ev_napja = nap_era - (365 * ev_era + ev_era / 4 - ev_era / 100);
+    let honap_kezdet = (5 * ev_napja + 2) / 153;
+    let nap = ev_napja - (153 * honap_kezdet + 2) / 5 + 1;
+    let honap = honap_kezdet + if honap_kezdet < 10 { 3 } else { -9 };
+    ev += i64::from(honap <= 2);
+    format!("{ev:04}-{honap:02}-{nap:02}")
+}
+
+/// A PicasaPy `split(r"[/\\]")[-1]` szabálya: záró elválasztónál (gyökérnél) üres.
+fn mappa_nev(ut: &Path) -> String {
+    ut.to_string_lossy()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::{datum_feluliras, ervenyes_iso_datum, mappa_nev, utvonal_szerint};
+    use crate::mappa_rendezes::MappaRendezesiSor;
+    use pr_ini::IniDocument;
+    use std::path::Path;
+
+    fn datum(ertek: &str) -> Result<Option<String>, String> {
+        IniDocument::parse(format!("[Picasa]\ndate={ertek}\n").as_bytes())
+            .map(|dokumentum| datum_feluliras(&dokumentum))
+            .map_err(|hiba| hiba.to_string())
+    }
+
+    #[test]
+    fn a_picasapy_altal_elutasitott_datumot_nem_fogadja_el() -> Result<(), String> {
+        for ertek in [
+            "2023-02-29",
+            "0000-01-01",
+            "46269.",
+            ".5",
+            "46269.3.1",
+            "0.5",
+            "73500.1",
+            "46269,5",
+            "4.6e4",
+            "+46269",
+            "inf",
+            "nan",
+        ] {
+            assert_eq!(datum(ertek)?, None, "bemenet: {ertek}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_picasapy_altal_elfogadott_hatarerteket_atveszi() -> Result<(), String> {
+        for (ertek, vart) in [
+            ("0001-01-01", "0001-01-01"),
+            ("46269", "2026-09-04"),
+            ("1", "1899-12-31"),
+            ("73500", "2101-03-26"),
+            ("  46269  ", "2026-09-04"),
+        ] {
+            assert_eq!(datum(ertek)?.as_deref(), Some(vart), "bemenet: {ertek}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_sorok_utf8_utvonal_szerint_allnak_a_tarolt_bajtsorrendtol_fuggetlenul() {
+        let sor = |ut: &str| MappaRendezesiSor {
+            nev: mappa_nev(Path::new(ut)),
+            ut: ut.to_string(),
+            kep_db: 1,
+            datum: None,
+            osszmeret: 0,
+            utolso_valtozas: 0,
+        };
+        // a Windowson tárolt UTF-16LE bájtsorrend az `Ő`-t a `Pa` elé tenné
+        let rendezett = utvonal_szerint(vec![sor("k/Ő"), sor("k/Za"), sor("k/Pa")]);
+
+        assert_eq!(
+            rendezett.iter().map(|sor| &sor.ut).collect::<Vec<_>>(),
+            ["k/Pa", "k/Za", "k/Ő"]
+        );
+    }
+
+    #[test]
+    fn a_mappanev_a_picasapy_szerint_az_utolso_utvonaltag() {
+        for (ut, vart) in [("/a/b", "b"), ("a\\b", "b"), ("/", ""), ("/a/", "")] {
+            assert_eq!(mappa_nev(Path::new(ut)), vart, "útvonal: {ut}");
+        }
+    }
+
+    #[test]
+    fn a_mappa_datumat_iso_es_variant_alakban_is_beolvassa() -> Result<(), String> {
+        assert_eq!(datum("2024-02-29")?.as_deref(), Some("2024-02-29"));
+        assert_eq!(datum("46269.390486")?.as_deref(), Some("2026-09-04"));
+        assert!(!ervenyes_iso_datum("2024-02-30"));
+        Ok(())
+    }
+}

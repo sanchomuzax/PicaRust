@@ -486,30 +486,53 @@ fn ismeretlen_tilde_hibat_ad_es_a_letezo_kepek_es_asztal_sem_kerul_vissza() {
         mert_kivetel("linux_xdg_tilde_visszaperjellel"),
         "RuntimeError"
     );
-    assert_eq!(
-        mert_kivetel("linux_xdg_ismeretlen_felhasznalo"),
-        "RuntimeError"
-    );
     let linux = PlatformBemenet::Linux {
         home: "/home/felhasznalo",
         csatolasok: &[],
     };
-    let letezo_xdg_mappak = ["/home/felhasznalo/Pictures", "/home/felhasznalo/Desktop"];
-    assert!(letezik_e(&letezo_xdg_mappak, "/home/felhasznalo/Pictures"));
-    assert!(letezik_e(&letezo_xdg_mappak, "/home/felhasznalo/Desktop"));
-    let eredmenyek = [
-        ("~\\Documents", "linux_xdg_tilde_visszaperjellel"),
-        ("~ismeretlen/Képek", "linux_xdg_ismeretlen_felhasznalo"),
-    ]
-    .into_iter()
-    .map(|(dokumentumok, minta)| {
-        let xdg = XdgMappak {
-            dokumentumok: Some(dokumentumok),
-            kepek: Some("/home/felhasznalo/Pictures"),
-            asztal: Some("/home/felhasznalo/Desktop"),
-        };
+    let letezo_xdg_mappak = [
+        "/home/felhasznalo/Documents",
+        "/home/felhasznalo/Pictures",
+        "/home/felhasznalo/Desktop",
+    ];
+    let linux_esetek = [
+        (
+            "linux_xdg_tilde_visszaperjellel",
+            XdgMappak {
+                dokumentumok: Some("~\\Documents"),
+                kepek: Some("/home/felhasznalo/Pictures"),
+                asztal: Some("/home/felhasznalo/Desktop"),
+            },
+        ),
+        (
+            "linux_xdg_ismeretlen_felhasznalo",
+            XdgMappak {
+                dokumentumok: Some("~ismeretlen/Képek"),
+                kepek: Some("/home/felhasznalo/Pictures"),
+                asztal: Some("/home/felhasznalo/Desktop"),
+            },
+        ),
+        (
+            "linux_xdg_ismeretlen_felhasznalo_kepek",
+            XdgMappak {
+                dokumentumok: None,
+                kepek: Some("~ismeretlen/Képek"),
+                asztal: Some("/home/felhasznalo/Desktop"),
+            },
+        ),
+        (
+            "linux_xdg_ismeretlen_felhasznalo_asztal",
+            XdgMappak {
+                dokumentumok: None,
+                kepek: None,
+                asztal: Some("~ismeretlen/Asztal"),
+            },
+        ),
+    ];
+    for (minta, xdg) in linux_esetek {
+        assert_eq!(mert_kivetel(minta), "RuntimeError", "{minta}");
         let kerdezett = RefCell::new(Vec::new());
-        let mappak = kezdo_mappak_eredmeny(
+        let eredmeny = kezdo_mappak_eredmeny(
             ElsoInditasValasztas::Szuku,
             linux,
             xdg,
@@ -519,14 +542,64 @@ fn ismeretlen_tilde_hibat_ad_es_a_letezo_kepek_es_asztal_sem_kerul_vissza() {
             },
             |_| None,
         );
-        assert!(kerdezett.borrow().is_empty(), "{minta}");
-        mappak
-    })
-    .collect::<Vec<_>>();
-    assert_eq!(
-        eredmenyek,
-        vec![Err(TildeFeloldasiHiba), Err(TildeFeloldasiHiba),]
-    );
+        assert_eq!(eredmeny, Err(TildeFeloldasiHiba), "{minta}");
+        if xdg.dokumentumok.is_some() {
+            assert!(kerdezett.borrow().is_empty(), "{minta}");
+        } else {
+            assert!(
+                !kerdezett
+                    .borrow()
+                    .iter()
+                    .any(|u| u == "/home/felhasznalo/Desktop"),
+                "{minta}"
+            );
+        }
+    }
+
+    let windows = PlatformBemenet::Windows {
+        home: r"D:\Users\x",
+        username: Some("y"),
+        meghajtok: &[],
+    };
+    for (minta, xdg) in [
+        (
+            "windows_xdg_tilde_username_nem_egyezik",
+            XdgMappak {
+                dokumentumok: Some("~z/P"),
+                kepek: None,
+                asztal: None,
+            },
+        ),
+        (
+            "windows_xdg_tilde_username_nem_egyezik_kepek",
+            XdgMappak {
+                dokumentumok: None,
+                kepek: Some("~z/P"),
+                asztal: None,
+            },
+        ),
+        (
+            "windows_xdg_tilde_username_nem_egyezik_asztal",
+            XdgMappak {
+                dokumentumok: None,
+                kepek: None,
+                asztal: Some("~z/P"),
+            },
+        ),
+    ] {
+        assert_eq!(mert_kivetel(minta), "RuntimeError", "{minta}");
+        assert_eq!(
+            kezdo_mappak_eredmeny(
+                ElsoInditasValasztas::Szuku,
+                windows,
+                xdg,
+                |_| false,
+                |_| None
+            ),
+            Err(TildeFeloldasiHiba),
+            "{minta}"
+        );
+    }
 }
 
 #[test]

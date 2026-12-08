@@ -3,6 +3,7 @@
 use crate::kijeloles::Kijeloles;
 use crate::munkasok::{Foto, Mappa, Munka};
 use crate::racsmodell::Allapot;
+#[cfg(test)]
 use crate::MappaElem;
 use pr_scan::Valtozasok;
 
@@ -60,6 +61,7 @@ pub(crate) fn alkalmaz(
         .and_then(|id| allapot.fotok.get(id).cloned().map(|foto| (id, foto)));
     let nezo = match (regi_nezett, uj_nezett) {
         (Some((id, _)), None) => NezoEredmeny::Kiuritendo { id },
+        (None, Some((id, uj))) => NezoEredmeny::Ujratoltendo { id, foto: uj },
         (Some((_, regi)), Some((id, uj))) if regi != uj => {
             NezoEredmeny::Ujratoltendo { id, foto: uj }
         }
@@ -73,12 +75,20 @@ pub(crate) fn alkalmaz(
 }
 
 /// A bal oldali mappasáv a változás után érvényes bejárási képszámokat kapja.
+#[cfg(test)]
 pub(crate) fn oldalsav_adatok(mappak: &[Mappa]) -> Vec<MappaElem> {
     mappak
         .iter()
         .map(|mappa| MappaElem {
             nev: mappa.nev.clone().into(),
             db: mappa.fotok.len() as i32,
+            fajta: "folder".into(),
+            ut: mappa.ut.to_string_lossy().into_owned().into(),
+            melyseg: 0,
+            van_gyerek: false,
+            kibontva: false,
+            van_borito: false,
+            borito: slint::Image::default(),
         })
         .collect()
 }

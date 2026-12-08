@@ -37,6 +37,8 @@ impl GeoPoint {
 pub fn gps_from_exif(bajtok: &[u8]) -> Option<GeoPoint> {
     let tiff = if bajtok.starts_with(b"\x89PNG\r\n\x1a\n") {
         super::png_exif(bajtok).ok().flatten()?
+    } else if bajtok.starts_with(b"\xff\xd8") {
+        super::jpeg_exif(bajtok)?
     } else {
         exif_tiff(bajtok)?.to_vec()
     };
@@ -101,44 +103,7 @@ fn exif_tiff(bajtok: &[u8]) -> Option<&[u8]> {
     if let Some(tiff) = bajtok.strip_prefix(b"Exif\0\0") {
         return Some(tiff);
     }
-    if let Some(tiff) = crate::formatumok::webp_exif_szelet(bajtok) {
-        return Some(tiff);
-    }
-    jpeg_exif_tiff(bajtok)
-}
-
-fn jpeg_exif_tiff(bajtok: &[u8]) -> Option<&[u8]> {
-    if !bajtok.starts_with(b"\xff\xd8") {
-        return None;
-    }
-    let mut hely = 2usize;
-    while hely < bajtok.len() {
-        while bajtok.get(hely) == Some(&0xff) {
-            hely = hely.checked_add(1)?;
-        }
-        let jelolo = *bajtok.get(hely)?;
-        hely = hely.checked_add(1)?;
-        if jelolo == 0xda || jelolo == 0xd9 {
-            return None;
-        }
-        if jelolo == 0x01 || jelolo == 0xd8 || (0xd0..=0xd7).contains(&jelolo) {
-            continue;
-        }
-        let hossz = usize::from(be_u16(bajtok, hely)?);
-        if hossz < 2 {
-            return None;
-        }
-        let adatkezdet = hely.checked_add(2)?;
-        let veg = hely.checked_add(hossz)?;
-        let szegmens = bajtok.get(adatkezdet..veg)?;
-        if jelolo == 0xe1 {
-            if let Some(tiff) = szegmens.strip_prefix(b"Exif\0\0") {
-                return Some(tiff);
-            }
-        }
-        hely = veg;
-    }
-    None
+    crate::formatumok::webp_exif_szelet(bajtok)
 }
 
 #[derive(Clone, Copy)]
@@ -362,10 +327,4 @@ impl<'a> Tiff<'a> {
         }
         Some(fok)
     }
-}
-
-fn be_u16(bajtok: &[u8], hely: usize) -> Option<u16> {
-    let veg = hely.checked_add(2)?;
-    let par: [u8; 2] = bajtok.get(hely..veg)?.try_into().ok()?;
-    Some(u16::from_be_bytes(par))
 }

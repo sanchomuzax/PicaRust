@@ -7,8 +7,12 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.environ["PICASAPY_SRC"])
+<<<<<<< HEAD
 from picasapy.metadata.gps import format_geotag, parse_geotag
 from picasapy.metadata.reader import read_file_metadata
+=======
+from picasapy.metadata.gps import format_geotag, parse_geotag, read_exif_gps
+>>>>>>> origin/main
 
 JPEG_BASE = bytes.fromhex(
     "ffd8ffc0000b080002000301011100ffda0008010100003f0000ffd9"
@@ -70,12 +74,35 @@ def tiff_bytes(
     return header + primary + gps + bytes(payloads)
 
 
+def jpeg_segment(marker: int, payload: bytes) -> bytes:
+    return b"\xff" + bytes([marker]) + struct.pack(">H", len(payload) + 2) + payload
+
+
 def jpeg_bytes(tiff: bytes | None) -> bytes:
     if tiff is None:
         return JPEG_BASE
-    payload = b"Exif\0\0" + tiff
-    segment = b"\xff\xe1" + struct.pack(">H", len(payload) + 2) + payload
-    return JPEG_BASE[:2] + segment + JPEG_BASE[2:]
+    return JPEG_BASE[:2] + jpeg_segment(0xE1, b"Exif\0\0" + tiff) + JPEG_BASE[2:]
+
+
+def marker_jpeg_samples() -> list[tuple[str, bytes]]:
+    tiff = tiff_bytes("<", "N", ((37, 1), (46, 1), (49, 1)), "W", ((122, 1), (25, 1), (9, 1)))
+    app1 = jpeg_segment(0xE1, b"Exif\0\0" + tiff)
+    sof9 = jpeg_segment(0xC9, b"\x08\x00\x02\x00\x03\x01\x01\x11\x00")
+    scan = JPEG_BASE[15:]
+    tail = JPEG_BASE[2:]
+    return [
+        ("marker_c8_before_gps", b"\xff\xd8" + jpeg_segment(0xC8, app1) + tail),
+        ("marker_f0_before_gps", b"\xff\xd8" + jpeg_segment(0xF0, app1) + tail),
+        ("marker_fd_before_gps", b"\xff\xd8" + jpeg_segment(0xFD, app1) + tail),
+        ("marker_f0_stuffed_ff00_before_gps", b"\xff\xd8\xff\xf0A\xff\x00\xff\xff" + app1 + tail),
+        ("marker_fe_hides_gps", b"\xff\xd8" + jpeg_segment(0xFE, app1) + tail),
+        ("marker_e5_hides_gps", b"\xff\xd8" + jpeg_segment(0xE5, app1) + tail),
+        ("marker_ef_hides_gps", b"\xff\xd8" + jpeg_segment(0xEF, app1) + tail),
+        ("marker_c9_hides_gps", b"\xff\xd8" + jpeg_segment(0xC9, app1) + tail),
+        ("marker_ef_skips_ff02_before_gps", b"\xff\xd8" + jpeg_segment(0xEF, b"\xff\x02\x00\x02") + app1 + tail),
+        ("marker_c9_valid_before_gps", b"\xff\xd8" + sof9 + app1 + scan),
+        ("marker_f0_unknown_02_before_gps", b"\xff\xd8" + jpeg_segment(0xF0, b"\xff\x02\x00\x02" + app1) + tail),
+    ]
 
 
 def rust_float(value: float) -> str:
@@ -118,20 +145,74 @@ def emit_exif_cases(temp_dir: Path) -> None:
         ("empty_gps_ifd", "<", None, None, None, None),
         ("no_exif", None, None, None, None, None),
     ]
+    sample_tiff = tiff_bytes("<", "N", ((37, 1), (46, 1), (49, 1)), "W", ((122, 1), (25, 1), (9, 1)))
+    exif_app1 = jpeg_segment(0xE1, b"Exif\0\0" + sample_tiff)
+    raw_samples = [
+        ("eoi_before_exif", b"\xff\xd8\xff\xd9" + exif_app1 + JPEG_BASE[2:]),
+        (
+            "eoi_between_split_exif",
+            b"\xff\xd8"
+            + jpeg_segment(0xE1, b"Exif\0\0" + sample_tiff[:20])
+            + b"\xff\xd9"
+            + jpeg_segment(0xE1, b"Exif\0\0" + sample_tiff[20:])
+            + JPEG_BASE[2:],
+        ),
+        ("segment_length_zero_before_exif", b"\xff\xd8\xff\xe0\x00\x00" + exif_app1 + JPEG_BASE[2:]),
+        ("segment_length_one_before_exif", b"\xff\xd8\xff\xe0\x00\x01" + exif_app1 + JPEG_BASE[2:]),
+        ("ffd8_00_prefix", b"\xff\xd8\x00" + exif_app1 + JPEG_BASE[2:]),
+        ("ffd8_00_len2_prefix", b"\xff\xd8\x00\x00\x02" + exif_app1 + JPEG_BASE[2:]),
+        ("ffd8_d0_prefix", b"\xff\xd8\xd0" + exif_app1 + JPEG_BASE[2:]),
+        ("ffd8_non_ff_prefix", b"\xff\xd8\x42" + exif_app1 + JPEG_BASE[2:]),
+        (
+            "split_exif_app1",
+            b"\xff\xd8"
+            + jpeg_segment(0xE1, b"Exif\0\0" + sample_tiff[:20])
+            + jpeg_segment(0xE1, b"Exif\0\0" + sample_tiff[20:])
+            + JPEG_BASE[2:],
+        ),
+        ("tem_01_before_exif", b"\xff\xd8\xff\x01" + exif_app1 + JPEG_BASE[2:]),
+        ("tem_01_after_exif", b"\xff\xd8" + exif_app1 + b"\xff\x01" + JPEG_BASE[2:]),
+        ("non_ff_between_segments", b"\xff\xd8\xff\xe0\x00\x02\x00" + exif_app1 + JPEG_BASE[2:]),
+        ("ff00_before_exif", b"\xff\xd8\xff\x00" + exif_app1 + JPEG_BASE[2:]),
+    ]
     print("pub(crate) struct ExifCase {")
     print("    pub(crate) name: &'static str,")
     print("    pub(crate) jpeg_hex: &'static str,")
     print("    pub(crate) expected: Option<(f64, f64)>,")
     print("}\npub(crate) const EXIF_CASES: &[ExifCase] = &[")
+    all_cases: list[tuple[str, bytes]] = []
     for name, endian, lat_ref, latitude, lon_ref, longitude in samples:
         tiff = None if endian is None else tiff_bytes(endian, lat_ref, latitude, lon_ref, longitude)
+        all_cases.append((name, jpeg_bytes(tiff)))
+    all_cases.extend(raw_samples)
+    for name, data in all_cases:
         path = temp_dir / f"{name}.jpg"
+<<<<<<< HEAD
         path.write_bytes(jpeg_bytes(tiff))
         metadata = read_file_metadata(path)
         expected_text = rust_coords(metadata.latitude, metadata.longitude)
+=======
+        path.write_bytes(data)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            expected = read_exif_gps(path)
+        expected_text = rust_pair(expected)
+>>>>>>> origin/main
         print(
             "    ExifCase { name: "
             f"{rust_string(name)}, jpeg_hex: {rust_string(path.read_bytes().hex())}, "
+            f"expected: {expected_text} }},"
+        )
+    for name, raw_jpeg in marker_jpeg_samples():
+        path = temp_dir / f"{name}.jpg"
+        path.write_bytes(raw_jpeg)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            expected = read_exif_gps(path)
+        expected_text = rust_pair(expected)
+        print(
+            "    ExifCase { name: "
+            f"{rust_string(name)}, jpeg_hex: {rust_string(raw_jpeg.hex())}, "
             f"expected: {expected_text} }},"
         )
     print("];\n")

@@ -29,8 +29,25 @@ impl<T> Sorban<T> {
         self.jelzes.notify_one();
     }
 
+    pub fn kivesz_surgos(&self) -> Option<T> {
+        self.zar().surgos.pop()
+    }
+
     pub fn hatter<I: IntoIterator<Item = T>>(&self, elemek: I) {
         self.zar().hatter.extend(elemek);
+        self.jelzes.notify_all();
+    }
+
+    /// A háttérsor elejére teszi az elemeket, így megelőzik a többi háttérmunkát.
+    pub fn hatter_elore<I: IntoIterator<Item = T>>(&self, elemek: I) {
+        let lista: Vec<T> = elemek.into_iter().collect();
+        if lista.is_empty() {
+            return;
+        }
+        let mut b = self.zar();
+        for elem in lista.into_iter().rev() {
+            b.hatter.push_front(elem);
+        }
         self.jelzes.notify_all();
     }
 
@@ -72,6 +89,20 @@ mod tesztek {
         assert_eq!(
             [s.kivesz(), s.kivesz(), s.kivesz(), s.kivesz()],
             [4, 3, 1, 2]
+        );
+        assert_eq!(s.hossz(), 0);
+    }
+
+    #[test]
+    fn a_hatter_elore_megelozi_a_hatteret_de_a_surgos_mogott_marad() {
+        let s = Sorban::uj();
+        s.hatter([1, 2]);
+        s.hatter_elore([10, 11]);
+        s.surgos(99);
+        assert_eq!(s.hossz(), 5);
+        assert_eq!(
+            [s.kivesz(), s.kivesz(), s.kivesz(), s.kivesz(), s.kivesz()],
+            [99, 10, 11, 1, 2]
         );
         assert_eq!(s.hossz(), 0);
     }

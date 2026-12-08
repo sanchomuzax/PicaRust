@@ -60,7 +60,7 @@ struct Allapot<'a> {
 }
 
 /// A bájtok Latin-1 szövegként, majd UTF-8-ra alakítva (a Pillow `decode("latin-1")` lépése).
-fn latin1_utf8(bajtok: &[u8]) -> Vec<u8> {
+pub(super) fn latin1_utf8(bajtok: &[u8]) -> Vec<u8> {
     bajtok
         .iter()
         .map(|bajt| char::from(*bajt))

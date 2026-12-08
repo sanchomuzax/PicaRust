@@ -21,6 +21,9 @@ mod xmp_csomagok_kodolasok;
 #[rustfmt::skip]
 #[path = "data/xmp_kepek.rs"]
 mod xmp_kepek;
+#[rustfmt::skip]
+#[path = "data/xmp_pillow.rs"]
+mod xmp_pillow;
 
 use pr_meta::xmp;
 
@@ -86,6 +89,15 @@ pub(crate) enum KepTartalom {
 pub(crate) struct Kep {
     pub(crate) nev: &'static str,
     pub(crate) kep: KepTartalom,
+    pub(crate) szemelyek: &'static [&'static str],
+    pub(crate) objektiv: Option<&'static str>,
+    pub(crate) kivetel: Option<&'static str>,
+}
+
+/// A PicasaPy által mért képformátum-minta a #263 ellenőrzéséhez.
+pub(crate) struct PillowXmp {
+    pub(crate) nev: &'static str,
+    pub(crate) kep: &'static [u8],
     pub(crate) szemelyek: &'static [&'static str],
     pub(crate) objektiv: Option<&'static str>,
     pub(crate) kivetel: Option<&'static str>,
@@ -287,6 +299,39 @@ fn kepek_picasapy_meresi_tablaja() {
 }
 
 #[test]
+fn picasapy_pillow_xmp_kepek_merese() {
+    let mut elteresek = Vec::new();
+    let mut kivetelek = 0usize;
+    for minta in xmp_pillow::MINTAK {
+        let nevek = xmp::szemelynevek(minta.kep);
+        let objektiv = xmp::aux_objektiv(minta.kep);
+        if nevek != minta.szemelyek {
+            elteresek.push(format!(
+                "{}: nevek Rust={nevek:?}, PicasaPy={:?}",
+                minta.nev, minta.szemelyek
+            ));
+        }
+        if objektiv.as_deref() != minta.objektiv {
+            elteresek.push(format!(
+                "{}: objektív Rust={objektiv:?}, PicasaPy={:?}, kivétel={:?}",
+                minta.nev, minta.objektiv, minta.kivetel
+            ));
+        }
+        if minta.kivetel.is_some() {
+            kivetelek += 1;
+            if xmp::csomag(minta.kep).is_some() {
+                elteresek.push(format!(
+                    "{}: a PicasaPy kivételt dob ({:?}), a Rust mégis ad csomagot",
+                    minta.nev, minta.kivetel
+                ));
+            }
+        }
+    }
+    eltereseket_jelent(&elteresek);
+    assert!(kivetelek >= 2, "kivételt mérő sorok: {kivetelek}");
+}
+
+#[test]
 fn ahol_a_picasapy_kivetelt_dob_a_rust_ures_eredmenyt_ad() {
     let mut elteresek = Vec::new();
     let mut kepek = 0usize;
@@ -353,26 +398,6 @@ fn kimondott_elteres_a_serult_kepadatu_png_bol_csak_a_rust_olvas() {
         assert!(
             !xmp::szemelynevek(&kep).is_empty() && xmp::aux_objektiv(&kep).is_some(),
             "{}: a Rust sem olvassa, az eltérést ki kell venni a listából",
-            minta.nev
-        );
-    }
-}
-
-#[test]
-fn kimondott_elteres_mas_kepformatumbol_csak_a_picasapy_olvas_xmp_t() {
-    assert!(!xmp_csomagok_kodolasok::FORMATUM_ELTERESEK.is_empty());
-    for minta in xmp_csomagok_kodolasok::FORMATUM_ELTERESEK {
-        assert!(
-            !minta.szemelyek.is_empty() && minta.objektiv.is_some() && minta.kivetel.is_none(),
-            "{}: a PicasaPy sem olvassa, ez nem eltérés",
-            minta.nev
-        );
-        let kep = kep_bajtok(&minta.kep);
-        assert!(
-            xmp::csomag(&kep).is_none()
-                && xmp::szemelynevek(&kep).is_empty()
-                && xmp::aux_objektiv(&kep).is_none(),
-            "{}: a Rust már olvassa, az eltérést ki kell venni a listából",
             minta.nev
         );
     }

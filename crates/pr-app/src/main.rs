@@ -5,25 +5,85 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod beallitas;
+mod beallitas_tar;
 mod elrendezes;
 mod feladat;
 mod felulet;
+mod oldalsav;
+mod programnev;
+// A Címkék panel felület nélküli modellje (#311).
+pub mod cimkepanel;
+pub mod idobelyeg;
+pub mod idorend;
+pub mod idorend_bemenet;
+pub mod importalas;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
-// A főmenüsor felület nélküli adatmodellje; a Slint-bekötés külön feladat.
+pub mod mappakezelo_megerosites;
+// A mappalista nézetmenüjének felület és lemez nélküli modellje (#324).
+pub mod mappalista_nezet;
+pub mod mappapanel_megerosites;
+// A mappalista Albumok szakaszának felülettől független modellje.
+mod album_nezet;
+pub mod albumlista;
+mod albumok_felulet;
+mod albumok_olvasas;
+mod index_sor;
+// A rács bélyegképfeliratának felülettől független modellje.
+pub mod belyegfelirat;
+// A főmenüsor felület nélküli adatmodellje.
 pub mod menusor;
-// A helyi menük felület nélküli adatmodellje; a Slint-bekötés külön feladat.
+// A főablak gyorsbillentyűinek felület nélküli modellje.
+pub mod gyorsbill;
+// A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
+mod menusor_felulet;
+// A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;
+// A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
+mod helyimenu_felulet;
+// Az Időrend nézet bekötése a főablakba (#375).
+mod idorend_felulet;
+// A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
+pub mod mappa_tulajdonsag;
+// A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).
+pub mod keptalca;
+// A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
+pub mod adatbazis_athelyezes;
+pub mod fajlmuveletek;
+pub mod gyujtemeny_jelszo;
+// A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
+pub mod helyek_megerosites;
+pub mod mentes_keszlet;
 mod munkasok;
 mod prioritas;
 mod racsmodell;
+// A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
+pub mod szurogombok;
+// A gyorscímkék beállításának és a címkelista párbeszédnek a felület nélküli modellje (#331).
+pub mod gyorscimke_beallitas;
+pub mod kepernyokep;
 mod tipusok;
+mod ures_allapot;
 mod valtozas_alkalmaz;
 
 #[cfg(test)]
+#[path = "idorend_kartyalista_tesztek.rs"]
+mod idorend_kartyalista_tesztek;
+#[cfg(test)]
+#[path = "idorend_tesztek.rs"]
+mod idorend_tesztek;
+#[cfg(test)]
 #[path = "valtozas_alkalmaz_tesztek.rs"]
 mod valtozas_alkalmaz_tesztek;
+
+#[cfg(test)]
+#[path = "albumlista_tesztek.rs"]
+mod albumlista_tesztek;
+
+#[cfg(test)]
+#[path = "racs_csillag_tesztek.rs"]
+mod racs_csillag_tesztek;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -41,7 +101,10 @@ mod felulet_generalt {
     slint::include_modules!();
 }
 
-use felulet_generalt::{AppWindow, Cella, MappaElem, Sor};
+use felulet_generalt::{
+    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, IdorendAllapot, IdorendPont, MappaElem,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
+};
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
 pub fn naplo(szoveg: &str) {
@@ -61,6 +124,15 @@ fn main() -> ExitCode {
     };
     if let Some(kep) = &beallitas.onteszt_kep {
         return onteszt(&beallitas.modell, kep);
+    }
+    if let Some(cel) = &beallitas.kepernyokep {
+        return match kepernyokep::futtat(&beallitas, cel) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                naplo(&format!("hiba: {e}"));
+                ExitCode::FAILURE
+            }
+        };
     }
     match felulet::futtat(&beallitas) {
         Ok(()) => ExitCode::SUCCESS,

@@ -1,0 +1,324 @@
+//! A mappalista Albumok szakaszának felülettől és adatbázistól független modellje.
+//!
+//! A sorok a PicasaPy hasábját követik (`AlbumsSection.qml`): a nem üres „Recently Updated”
+//! (`]updated`), a „Starred photos” (`]star`), majd a felhasználói albumok (`index/albums.py`).
+//! Képernyővédő (`]screensaver`) sor nincs: a token és a `saverlist.txt` írója a binárisban
+//! igazolt, az viszont nem, hogy a mappalistában sorként állna (PicasaPy
+//! `docs/specs/paritas-ellenorzes-archiv-2.md`, „CAlbumList-dupla kattintás”: a beépített sorok
+//! leképezése nyitott, `0x004b8470`).
+//!
+//! A modell nem szűr. A rejtett mappák, a kikapcsolt fájltípusok és a törölt albumok kiszűrése a
+//! hívó dolga: csak a megjelenítendő mappákat, képeket és albumdefiníciókat adja át (a PicasaPy
+//! ezt az `index/` lekérdezéseiben és az `ini/albums.py` `albums_of` függvényében végzi). A
+//! rejtett kép más: tag, és beleszámít a képszámba (PicasaPy `albums_in_index`), csak a rácsba
+//! nem kerül (PicasaPy `_show`); ezt a [`AlbumLista::lathato_tagok`] adja.
+
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+const NS_PER_MP: i128 = 1_000_000_000;
+const FRISS_ELETKOR_NS: i128 = 7 * 86_400 * NS_PER_MP;
+const FRISS_MAXIMUM: usize = 250;
+
+/// A `.picasa.ini` album-szakaszából átvett név és token.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AlbumDefinicio {
+    token: String,
+    nev: Option<String>,
+}
+
+impl AlbumDefinicio {
+    /// Létrehoz egy, az INI-olvasó eredményének megfelelő albumdefiníciót.
+    pub fn uj(token: &str, nev: Option<&str>) -> Self {
+        Self {
+            token: token.to_owned(),
+            nev: nev.map(str::to_owned),
+        }
+    }
+}
+
+/// Egy kép albumlista-építéshez szükséges, már kiolvasott jellemzői.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AlbumFotoAdat {
+    /// A kép stabil útvonala, a mappával együtt.
+    pub ut: PathBuf,
+    /// A fájl módosítási ideje nanoszekundumban.
+    pub modositva_ns: u128,
+    /// Az EXIF felvételi dátum (`taken_at`) Unix-időben, egész másodpercben. A hívó a helyi időből
+    /// alakítja át; hiányzó vagy hibás értéknél `None`. Az 1970 előtti dátum negatív.
+    pub felvetel_mp: Option<i64>,
+    /// A kézzel beállított dátum (`taken_at_override`), a felvételi dátummal azonos alakban.
+    pub kezi_datum_mp: Option<i64>,
+    /// Igaz, ha a képszakasz `star=yes` értéket tartalmaz.
+    pub csillagos: bool,
+    /// A képszakasz `albums=` mezőjének tokenjei, sorrendben.
+    pub album_tokenek: Vec<String>,
+    /// A képszakasz opcionális `albumorder=` mezője.
+    pub albumorder: Option<String>,
+}
+
+/// Egy mappából kiolvasott albumdefiníciók és képek.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AlbumMappaAdat {
+    /// A mappa `.picasa.ini` fájljából kiolvasott albumok.
+    pub albumok: Vec<AlbumDefinicio>,
+    /// A mappa képei a katalógus rekordsorrendjében.
+    pub fotok: Vec<AlbumFotoAdat>,
+}
+
+/// Az albumlistában megjelenő sor fajtája.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AlbumSorTipus {
+    /// A legfeljebb 250, hét napnál frissebb dátumú kép sora.
+    LegutobbFrissitett,
+    /// A `star=yes` képek virtuális albuma.
+    Csillagozott,
+    /// Egy `.picasa.ini` album-szakaszból származó album.
+    Felhasznaloi,
+}
+
+/// Egy album sora és a képeinek rendezett listája.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AlbumSor {
+    token: String,
+    nev: Option<String>,
+    tipus: AlbumSorTipus,
+    tagok: Vec<PathBuf>,
+}
+
+impl AlbumSor {
+    /// Az album egyedi tokenje.
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// Az album neve, ha a definíció tartalmaz nevet.
+    pub fn nev(&self) -> Option<&str> {
+        self.nev.as_deref()
+    }
+
+    /// Az album sora által képviselt albumfajta.
+    pub fn tipus(&self) -> AlbumSorTipus {
+        self.tipus
+    }
+
+    /// Az album tagjai a megjelenítési sorrendben.
+    pub fn tagok(&self) -> &[PathBuf] {
+        &self.tagok
+    }
+
+    /// Az album tagjainak száma.
+    pub fn kepszam(&self) -> usize {
+        self.tagok.len()
+    }
+}
+
+/// A bal oldali hasábhoz rendezett albumok változtathatatlan listája.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AlbumLista {
+    albumok: Vec<AlbumSor>,
+    rejtettek: HashSet<PathBuf>,
+}
+
+impl AlbumLista {
+    /// Az albumok rendezett, változtathatatlan nézete.
+    pub fn albumok(&self) -> &[AlbumSor] {
+        &self.albumok
+    }
+
+    /// Ugyanez a lista a rejtett képek útvonalaival.
+    pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
+        Self { rejtettek, ..self }
+    }
+
+    /// Az album rácsban látszó tagjai; ismeretlen tokennél üres.
+    pub fn lathato_tagok(&self, token: &str) -> Vec<PathBuf> {
+        self.albumok
+            .iter()
+            .filter(|sor| sor.token == token)
+            .flat_map(|sor| &sor.tagok)
+            .filter(|ut| !self.rejtettek.contains(*ut))
+            .cloned()
+            .collect()
+    }
+}
+
+/// Albumlistát épít a mappánként már kiolvasott adatokból.
+///
+/// A mappák és a képek sorrendje a hívó katalógusának rekordsorrendje (a PicasaPy-ban
+/// `photos.id`). A `]updated` tagja az a kép, amelynek dátumkulcsa (kézi dátum, ennek hiányában
+/// EXIF felvételi dátum, mindkettő hiányában a fájl módosítási ideje) szigorúan újabb a `most_ns`
+/// előtti hét napnál; sorrendje a bemenet fordítottja, legfeljebb 250 kép, és friss kép nélkül a
+/// sor elmarad. A csillagos képek és a kézi hely nélküli albumtagok mappaútvonal, majd fájlnév
+/// szerint állnak.
+pub fn osszeallit(mappak: &[AlbumMappaAdat], most_ns: u128) -> AlbumLista {
+    let fotok = egyedi_fotok(mappak);
+    let albumok = friss_sor(&fotok, most_ns)
+        .into_iter()
+        .chain(std::iter::once(csillagos_sor(&fotok)))
+        .chain(felhasznaloi_sorok(album_definiciok(mappak), &fotok))
+        .collect();
+    AlbumLista {
+        albumok,
+        rejtettek: HashSet::new(),
+    }
+}
+
+fn egyedi_fotok(mappak: &[AlbumMappaAdat]) -> Vec<&AlbumFotoAdat> {
+    let mut utvonalak = HashSet::new();
+    mappak
+        .iter()
+        .flat_map(|mappa| &mappa.fotok)
+        .filter(|foto| utvonalak.insert(foto.ut.as_path()))
+        .collect()
+}
+
+fn friss_sor(fotok: &[&AlbumFotoAdat], most_ns: u128) -> Option<AlbumSor> {
+    let kuszob_ns = elojeles_ns(most_ns) - FRISS_ELETKOR_NS;
+    let tagok: Vec<PathBuf> = fotok
+        .iter()
+        .rev()
+        .filter(|foto| datumkulcs_ns(foto) > kuszob_ns)
+        .take(FRISS_MAXIMUM)
+        .map(|foto| foto.ut.clone())
+        .collect();
+    (!tagok.is_empty()).then(|| AlbumSor {
+        token: "]updated".to_owned(),
+        nev: Some("Recently Updated".to_owned()),
+        tipus: AlbumSorTipus::LegutobbFrissitett,
+        tagok,
+    })
+}
+
+/// A PicasaPy `_RECENT_DATE_KEY_SQL` kulcsa nanoszekundumban.
+fn datumkulcs_ns(foto: &AlbumFotoAdat) -> i128 {
+    match foto.kezi_datum_mp.or(foto.felvetel_mp) {
+        Some(masodperc) => i128::from(masodperc) * NS_PER_MP,
+        None => elojeles_ns(foto.modositva_ns),
+    }
+}
+
+fn elojeles_ns(ns: u128) -> i128 {
+    i128::try_from(ns).unwrap_or(i128::MAX)
+}
+
+fn csillagos_sor(fotok: &[&AlbumFotoAdat]) -> AlbumSor {
+    let mut tagok: Vec<PathBuf> = fotok
+        .iter()
+        .filter(|foto| foto.csillagos)
+        .map(|foto| foto.ut.clone())
+        .collect();
+    tagok.sort_by(|bal, jobb| utvonal_sorrend(bal, jobb));
+    AlbumSor {
+        token: "]star".to_owned(),
+        nev: Some("Starred photos".to_owned()),
+        tipus: AlbumSorTipus::Csillagozott,
+        tagok,
+    }
+}
+
+fn felhasznaloi_sorok(
+    nevek: HashMap<String, Option<String>>,
+    fotok: &[&AlbumFotoAdat],
+) -> Vec<AlbumSor> {
+    let mut sorok: Vec<AlbumSor> = nevek
+        .into_iter()
+        .map(|(token, nev)| AlbumSor {
+            tagok: album_tagjai(fotok, &token),
+            token,
+            nev,
+            tipus: AlbumSorTipus::Felhasznaloi,
+        })
+        .collect();
+    sorok.sort_by(album_sorrend);
+    sorok
+}
+
+fn album_definiciok(mappak: &[AlbumMappaAdat]) -> HashMap<String, Option<String>> {
+    let mut albumok = HashMap::<String, Option<String>>::new();
+    for definicio in mappak.iter().flat_map(|mappa| &mappa.albumok) {
+        let nev = albumok.entry(definicio.token.clone()).or_default();
+        if let Some(uj_nev) = &definicio.nev {
+            let felulir = match nev.as_ref() {
+                Some(regi_nev) => uj_nev > regi_nev,
+                None => true,
+            };
+            if felulir {
+                *nev = Some(uj_nev.clone());
+            }
+        }
+    }
+    albumok
+}
+
+/// Az album tagjai: a tagságot kizárólag az `albums=` adja, az `albumorder=` csak sorrend.
+fn album_tagjai(fotok: &[&AlbumFotoAdat], token: &str) -> Vec<PathBuf> {
+    let mut tagok: Vec<(Option<f64>, &Path)> = fotok
+        .iter()
+        .filter(|foto| {
+            foto.album_tokenek
+                .iter()
+                .any(|hivatkozas| hivatkozas == token)
+        })
+        .map(|foto| (album_hely(foto, token), foto.ut.as_path()))
+        .collect();
+    tagok.sort_by(albumtag_sorrend);
+    tagok.into_iter().map(|(_, ut)| ut.to_path_buf()).collect()
+}
+
+/// Az `albumorder=` mező első érvényes helye a tokenhez.
+fn album_hely(foto: &AlbumFotoAdat, token: &str) -> Option<f64> {
+    let nyers = foto.albumorder.as_deref()?;
+    for par in nyers.split(',') {
+        let Some((par_token, nyers_hely)) = par.split_once(':') else {
+            continue;
+        };
+        if par_token.trim() != token {
+            continue;
+        }
+        if let Ok(hely) = nyers_hely.trim().parse::<f64>() {
+            if hely.is_finite() {
+                return Some(hely);
+            }
+        }
+    }
+    None
+}
+
+fn albumtag_sorrend(
+    (bal_hely, bal): &(Option<f64>, &Path),
+    (jobb_hely, jobb): &(Option<f64>, &Path),
+) -> Ordering {
+    match (bal_hely, jobb_hely) {
+        (Some(bal_hely), Some(jobb_hely)) => bal_hely.total_cmp(jobb_hely),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+    .then_with(|| utvonal_sorrend(bal, jobb))
+}
+
+/// A PicasaPy `ORDER BY f.path, p.name` sorrendje: a mappa útja egyetlen szövegként, bájtonként,
+/// majd a fájlnév. A `Path` saját rendezése útkomponensenként hasonlít, ezért az `a-b` és az
+/// `a/b` mappánál más sorrendet adna.
+fn utvonal_sorrend(bal: &Path, jobb: &Path) -> Ordering {
+    mappa_es_nev(bal).cmp(&mappa_es_nev(jobb))
+}
+
+fn mappa_es_nev(ut: &Path) -> (Option<&OsStr>, Option<&OsStr>) {
+    (ut.parent().map(Path::as_os_str), ut.file_name())
+}
+
+fn album_sorrend(bal: &AlbumSor, jobb: &AlbumSor) -> Ordering {
+    match (&bal.nev, &jobb.nev) {
+        (Some(bal_nev), Some(jobb_nev)) => bal_nev
+            .to_ascii_lowercase()
+            .cmp(&jobb_nev.to_ascii_lowercase()),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+    .then_with(|| bal.token.cmp(&jobb.token))
+}
