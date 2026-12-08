@@ -55,7 +55,7 @@ impl AlbumForras {
             naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
             (
                 oldalsav::rendezesi_sorok_mappakbol(mappak),
-                albumlista_beolvas(mappak, None, most_ns()),
+                albumlista_beolvas(mappak, None, None, most_ns()),
                 HashSet::new(),
             )
         })
@@ -81,7 +81,7 @@ impl AlbumForras {
                 if self.sikertelen < INDEX_PROBAK {
                     return None;
                 }
-                albumlista_beolvas(mappak, None, most_ns())
+                albumlista_beolvas(mappak, None, None, most_ns())
             }
         };
         self.fuggoben = false;
@@ -98,11 +98,11 @@ impl AlbumForras {
         let mut index = Index::megnyit(&self.index_ut)?;
         index.frissit(mappak)?;
         let sorok = index.mappa_rendezesi_sorok(false)?;
-        let adatok = index.album_mappa_adatok(mappak)?;
+        let (adatok, index_sorrend) = index.album_mappa_adatok_es_index_sorrend(mappak)?;
         let csillagos = index.csillagos_kepek()?.into_iter().collect();
         Ok((
             sorok,
-            albumlista_beolvas(mappak, Some(&adatok), most_ns()),
+            albumlista_beolvas(mappak, Some(&adatok), Some(&index_sorrend), most_ns()),
             csillagos,
         ))
     }
@@ -139,6 +139,7 @@ fn ini_ujjlenyomat(mappak: &[Mappa], elozo: &Ujjlenyomat) -> Ujjlenyomat {
 pub(crate) fn albumlista_beolvas(
     mappak: &[Mappa],
     index_adatok: Option<&[IndexAlbumMappaAdat]>,
+    index_sorrend: Option<&[PathBuf]>,
     most_ns: u128,
 ) -> AlbumLista {
     let tartalek;
@@ -178,7 +179,11 @@ pub(crate) fn albumlista_beolvas(
                 .collect(),
         })
         .collect();
-    albumlista::osszeallit(&atalakitott, most_ns).rejtettekkel(rejtettek)
+    let lista = match index_sorrend {
+        Some(sorrend) => albumlista::osszeallit_index_sorrenddel(&atalakitott, most_ns, sorrend),
+        None => albumlista::osszeallit(&atalakitott, most_ns),
+    };
+    lista.rejtettekkel(rejtettek)
 }
 
 #[cfg(test)]

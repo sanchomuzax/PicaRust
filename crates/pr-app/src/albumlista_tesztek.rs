@@ -258,6 +258,48 @@ fn a_friss_album_legfeljebb_250_kepet_ad_a_picasapy_meres_szerint() -> Result<()
 }
 
 #[test]
+fn a_friss_album_ket_mappa_kepeit_a_katalogus_sorrendje_szerint_forditja() -> Result<(), String> {
+    // A katalógus felvételi sorrendje: A1, B2, B3, A4. A mappákon belüli
+    // rekordsorrend ezt nem őrzi meg: A1, A4, majd B2, B3.
+    let mappak = vec![
+        AlbumMappaAdat {
+            albumok: Vec::new(),
+            fotok: vec![
+                foto("mappa-a/1-regi.jpg", 1, false, &[], None),
+                foto("mappa-a/4-legujabb.jpg", 1, false, &[], None),
+            ],
+        },
+        AlbumMappaAdat {
+            albumok: Vec::new(),
+            fotok: vec![
+                foto("mappa-b/2-masodik.jpg", 1, false, &[], None),
+                foto("mappa-b/3-harmadik.jpg", 1, false, &[], None),
+            ],
+        },
+    ];
+    let index_sorrend = utak(&[
+        "mappa-a/1-regi.jpg",
+        "mappa-b/2-masodik.jpg",
+        "mappa-b/3-harmadik.jpg",
+        "mappa-a/4-legujabb.jpg",
+    ])
+    .into_iter()
+    .map(PathBuf::from)
+    .collect::<Vec<_>>();
+    let lista = albumlista::osszeallit_index_sorrenddel(&mappak, MOST_NS, &index_sorrend);
+    assert_eq!(
+        tagok(album(&lista, "]updated")?),
+        utak(&[
+            "mappa-a/4-legujabb.jpg",
+            "mappa-b/3-harmadik.jpg",
+            "mappa-b/2-masodik.jpg",
+            "mappa-a/1-regi.jpg",
+        ])
+    );
+    Ok(())
+}
+
+#[test]
 fn a_datumkulcs_a_kezi_datum_majd_a_felveteli_datum_vegul_a_fajlido() -> Result<(), String> {
     let friss_ns = MOST_NS - NAP_NS;
     let regi_ns = MOST_NS - 30 * NAP_NS;
