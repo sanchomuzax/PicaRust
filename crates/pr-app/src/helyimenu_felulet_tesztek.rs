@@ -12,7 +12,7 @@ use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel};
 
 use super::probapad::{Proba, Rajzolt, MAGAS, SZELES};
 use crate::helyimenu::{self, Fajta, Tetel, MUKODO_TETELEK};
-use crate::helyimenu_felulet::IGAZ_FELTETELEK;
+use crate::helyimenu_felulet::{ALBUM_FELTETELEK, IGAZ_FELTETELEK, MAPPA_FELTETELEK};
 use crate::menusor_felulet::tetel_parancsa;
 use crate::{Cella, HelyiMenuAllapot, MappaElem, MenuAllapot, Sor};
 
@@ -30,14 +30,12 @@ const REJTETT: [&str; 8] = [
 ];
 
 /// A modell többi feltétele: ma hamisak.
-const HAMIS_FELTETELEK: [&str; 7] = [
-    "menu.currentAlbumToken !== \"\"",
+const HAMIS_FELTETELEK: [&str; 5] = [
     "menu.personName !== \"\"",
     "menu.nativeOpenWith",
     "menu.albums.length > 0",
     "menu.openWithApps.length > 0",
     "menu._keresesAlmenu",
-    "menu.currentAlbumToken !== \"\" || menu.personName !== \"\"",
 ];
 
 /// A kép menüje a spec 2. szakasza szerint; az üres sor elválasztó.
@@ -96,6 +94,38 @@ const MAPPA_MENU_SPEC: [&str; 22] = [
     "",
     "Exportálás HTML-oldalként...",
     "Névcímkék hozzáadása",
+];
+
+/// A kép menüje a spec 2. szakasza szerint album-nézetben; az üres sor elválasztó.
+const KEP_ALBUM_MENU_SPEC: [&str; 28] = [
+    "Megjelenítés és szerkesztés",
+    "Hozzáadás az albumhoz",
+    "Eltávolítás az albumból",
+    "",
+    "Forgatás jobbra",
+    "Forgatás balra",
+    "",
+    "Összes szerkesztés visszavonása",
+    "",
+    "Elrejtés",
+    "",
+    "Áthelyezés új mappába…",
+    "",
+    "Fájl megnyitása",
+    "Társítás",
+    "",
+    "Mentés",
+    "Visszaállítás",
+    "",
+    "Keresés a lemezen",
+    "Keresés a PicaRustban",
+    "Teljes elérési út másolása",
+    "",
+    "Feltöltés a Picasa Webalbumokba...",
+    "Feltöltés tiltása",
+    "",
+    "Arcok alaphelyzetbe állítása",
+    "",
 ];
 
 /// A rács a 230;51 ponttól indul: egy 162 képpontos fejlécsor, alatta a cellák.
@@ -192,17 +222,33 @@ fn gyokertetelek(menu: &str) -> Result<&'static [Tetel], String> {
         .ok_or_else(|| format!("nincs ilyen helyi menü: {menu}"))
 }
 
-fn latszik(tetel: &Tetel) -> bool {
-    !REJTETT.contains(&tetel.azonosito)
-        && tetel.fajta != Fajta::Dinamikus
-        && !(tetel.fajta == Fajta::Elvalaszto && !tetel.feltetel.is_empty())
+fn latszik_allapottal(tetel: &Tetel, album_nezet: bool) -> bool {
+    if tetel.fajta == Fajta::Dinamikus {
+        return false;
+    }
+    if tetel.fajta == Fajta::Elvalaszto && !tetel.feltetel.is_empty() {
+        return false;
+    }
+    if !album_nezet && REJTETT.contains(&tetel.azonosito) {
+        return false;
+    }
+    match tetel.feltetel {
+        "" | "!menu.nativeOpenWith" | "!menu._keresesAlmenu" | "menu.kijeloltKepekSzama === 1" => {
+            true
+        }
+        "menu.currentFolder !== \"\" && menu.currentAlbumToken === \"\" && menu.personName === \"\""
+        | "menu.currentAlbumToken === \"\" && menu.personName === \"\"" => !album_nezet,
+        "menu.currentAlbumToken !== \"\""
+        | "menu.currentAlbumToken !== \"\" || menu.personName !== \"\"" => album_nezet,
+        _ => false,
+    }
 }
 
 /// A modellből várt sorok: felirat és billentyűfelirat (a magyar, ha eltér az angoltól).
-fn vart_sorok(tetelek: &[Tetel]) -> Vec<(String, String)> {
+fn vart_sorok_allapottal(tetelek: &[Tetel], album_nezet: bool) -> Vec<(String, String)> {
     tetelek
         .iter()
-        .filter(|t| latszik(t))
+        .filter(|t| latszik_allapottal(t, album_nezet))
         .map(|t| {
             let billentyu = if t.magyar_gyorsbillentyu.is_empty() {
                 t.gyorsbillentyu
@@ -222,11 +268,21 @@ fn panelt_ellenoriz(
     sorok: &[Rajzolt],
     tetelek: &'static [Tetel],
 ) -> Result<usize, String> {
+    panelt_ellenoriz_allapottal(helyi, sorok, tetelek, false, MAGAS)
+}
+
+fn panelt_ellenoriz_allapottal(
+    helyi: &Helyi,
+    sorok: &[Rajzolt],
+    tetelek: &'static [Tetel],
+    album_nezet: bool,
+    magas: usize,
+) -> Result<usize, String> {
     let latott: Vec<(String, String)> = sorok
         .iter()
         .map(|r| (r.felirat.clone(), r.billentyu.clone()))
         .collect();
-    assert_eq!(latott, vart_sorok(tetelek));
+    assert_eq!(latott, vart_sorok_allapottal(tetelek, album_nezet));
     assert!(
         sorok.windows(2).all(|p| p[0].y < p[1].y),
         "a sorok nem egymás alatt állnak"
@@ -235,11 +291,15 @@ fn panelt_ellenoriz(
         sorok.iter().all(|r| r.x >= 0.0
             && r.y >= 0.0
             && r.x + r.szelesseg <= SZELES as f32 + 0.5
-            && r.y + r.magassag <= MAGAS as f32 + 0.5),
+            && r.y + r.magassag <= magas as f32 + 0.5),
         "a panel kilóg az ablakból: {sorok:?}"
     );
     let mut ellenorzott = sorok.len();
-    for (sor, tetel) in sorok.iter().zip(tetelek.iter().filter(|t| latszik(t))) {
+    for (sor, tetel) in sorok.iter().zip(
+        tetelek
+            .iter()
+            .filter(|t| latszik_allapottal(t, album_nezet)),
+    ) {
         if tetel.fajta != Fajta::Almenu {
             continue;
         }
@@ -249,7 +309,8 @@ fn panelt_ellenoriz(
         helyi.proba.sorra_kattint(sor);
         assert!(helyi.nyitva(), "az almenü bezárta a menüt");
         let alsorok = helyi.proba.panel_sorai(panel);
-        ellenorzott += panelt_ellenoriz(helyi, &alsorok, tetel.gyerekek)?;
+        ellenorzott +=
+            panelt_ellenoriz_allapottal(helyi, &alsorok, tetel.gyerekek, album_nezet, magas)?;
     }
     Ok(ellenorzott)
 }
@@ -427,6 +488,9 @@ fn a_kep_es_mappa_menu_minden_feltetele_el_van_dontve() {
         .collect();
     let eldontott: BTreeSet<&str> = IGAZ_FELTETELEK
         .iter()
+        .chain(MAPPA_FELTETELEK)
+        .chain(ALBUM_FELTETELEK)
+        .chain(&["menu.kijeloltKepekSzama === 1"])
         .chain(&HAMIS_FELTETELEK)
         .copied()
         .collect();
@@ -598,5 +662,48 @@ fn a_kepernyokep_a_helyi_menut_nyitva_rajzolja() -> Result<(), String> {
         .filter(|y| *menu.get_pixel(310, *y) == keret)
         .any(|y| (317..328).any(|x| menu.get_pixel(x, y).0[0] < 0x90));
     assert!(felirat_a_bal_szelen);
+    Ok(())
+}
+
+#[test]
+fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> Result<(), String> {
+    let helyi = Helyi::uj()?;
+    helyi.proba.app.set_aktiv_album("alb-nyar".into());
+    let sorok = helyi.menut_nyit(kep_kozepe(0))?;
+    let feliratok: Vec<&str> = sorok.iter().map(|r| r.felirat.as_str()).collect();
+    assert_eq!(feliratok[..KEP_ALBUM_MENU_SPEC.len()], KEP_ALBUM_MENU_SPEC);
+    assert_eq!(feliratok[KEP_ALBUM_MENU_SPEC.len()..], ["Tulajdonságok"]);
+
+    // a gyökér 29 sora, az album-almenü 4 és a Társítás 1 sora
+    let ellenorzott = panelt_ellenoriz_allapottal(
+        &helyi,
+        &sorok,
+        gyokertetelek("photoContextMenu")?,
+        true,
+        MAGAS,
+    )?;
+    assert_eq!(ellenorzott, 29 + 4 + 1);
+
+    // az Eltávolítás az albumból és a Keresés a PicaRustban a 2. mérföldkőben tiltott (szürke)
+    let (elo, _) = elo_es_pipalt(&helyi);
+    assert_eq!(elo, BTreeSet::from(["contextMenuOpen".to_string()]));
+    for azonosito in ["contextMenuRemoveFromAlbum", "contextMenuLocateInPicasa"] {
+        let sor = helyi.proba.keresd(&sorok, azonosito)?;
+        assert!(
+            helyi.proba.tetel(sor.panel, sor.sor)?.tiltott,
+            "{azonosito}"
+        );
+        let elotte = helyi.lenyomat();
+        helyi.proba.sorra_kattint(&sor);
+        assert_eq!(helyi.lenyomat(), elotte, "{azonosito}");
+        assert!(helyi.nyitva(), "{azonosito}");
+    }
+
+    // mappanézetbe visszatérve ismét a mappanézet tételei jelennek meg
+    helyi.proba.billentyuzik("Esc")?;
+    helyi.proba.app.set_aktiv_album("".into());
+    let mappa_sorok = helyi.menut_nyit(kep_kozepe(0))?;
+    let mappa_feliratok: Vec<&str> = mappa_sorok.iter().map(|r| r.felirat.as_str()).collect();
+    assert_eq!(mappa_feliratok[..KEP_MENU_SPEC.len()], KEP_MENU_SPEC);
     Ok(())
 }

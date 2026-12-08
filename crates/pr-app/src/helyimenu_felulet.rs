@@ -24,14 +24,20 @@ const MAPPA_MINTAHELY: (f32, f32) = (60.0, 55.0);
 const EGY_KEP: &str = "menu.kijeloltKepekSzama === 1";
 
 /// A modell feltételei (QML-kifejezések) közül azok, amelyek a PicaRust mai állapotában
-/// igazak: mappanézet, nincs album- és Emberek-nézet; az `EGY_KEP` a kijelöléstől is függ. A
-/// többi hamis; a megőrzött eredetit nem keressük, mert az lemezművelet lenne a felület szálán.
-pub(crate) const IGAZ_FELTETELEK: &[&str] = &[
+/// nézettől függetlenül igazak: Linux-szerű Társítás almenüvel, keresés-almenü nélkül (a
+/// megőrzött eredetit nem keressük, mert az lemezművelet lenne a felület szálán).
+pub(crate) const IGAZ_FELTETELEK: &[&str] = &["!menu.nativeOpenWith", "!menu._keresesAlmenu"];
+
+/// Csak mappanézetben (`aktiv_album` üres, van mappa, nincs Emberek-nézet) igaz feltételek.
+pub(crate) const MAPPA_FELTETELEK: &[&str] = &[
     "menu.currentFolder !== \"\" && menu.currentAlbumToken === \"\" && menu.personName === \"\"",
-    "!menu.nativeOpenWith",
-    "!menu._keresesAlmenu",
     "menu.currentAlbumToken === \"\" && menu.personName === \"\"",
-    EGY_KEP,
+];
+
+/// Csak album-nézetben (`aktiv_album` nem üres) igaz feltételek.
+pub(crate) const ALBUM_FELTETELEK: &[&str] = &[
+    "menu.currentAlbumToken !== \"\"",
+    "menu.currentAlbumToken !== \"\" || menu.personName !== \"\"",
 ];
 
 fn felirat(tetel: &Tetel) -> String {
@@ -39,10 +45,16 @@ fn felirat(tetel: &Tetel) -> String {
 }
 
 /// A futásidőben épülő csoportoknak (albumok, társított programok) ma nincs forrásuk.
-fn lathato(tetel: &Tetel, kijelolt_db: i32) -> bool {
-    tetel.fajta != Fajta::Dinamikus
-        && (tetel.feltetel.is_empty() || IGAZ_FELTETELEK.contains(&tetel.feltetel))
-        && (tetel.feltetel != EGY_KEP || kijelolt_db == 1)
+fn lathato(tetel: &Tetel, kijelolt_db: i32, album_nezet: bool) -> bool {
+    if tetel.fajta == Fajta::Dinamikus {
+        return false;
+    }
+    let feltetel = tetel.feltetel;
+    feltetel.is_empty()
+        || IGAZ_FELTETELEK.contains(&feltetel)
+        || (feltetel == EGY_KEP && kijelolt_db == 1)
+        || (!album_nezet && MAPPA_FELTETELEK.contains(&feltetel))
+        || (album_nezet && ALBUM_FELTETELEK.contains(&feltetel))
 }
 
 /// Minden mappa a Mappák gyűjteményben van, mert más gyűjtemény még nincs.
@@ -55,12 +67,13 @@ fn panelt_epit(
     app: &AppWindow,
     tetelek: &[Tetel],
     kijelolt_db: i32,
+    album_nezet: bool,
     panelek: &mut Vec<MenuPanel>,
 ) -> i32 {
     let sorok: Vec<MenuTetel> = tetelek
         .iter()
-        .filter(|tetel| lathato(tetel, kijelolt_db))
-        .map(|tetel| menu_eleme(app, tetel, kijelolt_db, panelek))
+        .filter(|tetel| lathato(tetel, kijelolt_db, album_nezet))
+        .map(|tetel| menu_eleme(app, tetel, kijelolt_db, album_nezet, panelek))
         .collect();
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
@@ -73,10 +86,11 @@ fn menu_eleme(
     app: &AppWindow,
     tetel: &Tetel,
     kijelolt_db: i32,
+    album_nezet: bool,
     panelek: &mut Vec<MenuPanel>,
 ) -> MenuTetel {
     let almenu = match tetel.fajta {
-        Fajta::Almenu => panelt_epit(app, tetel.gyerekek, kijelolt_db, panelek),
+        Fajta::Almenu => panelt_epit(app, tetel.gyerekek, kijelolt_db, album_nezet, panelek),
         _ => -1,
     };
     let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
@@ -102,10 +116,11 @@ fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32)) {
     let Some(menu) = helyimenu::menuk().iter().find(|m| m.azonosito == menu) else {
         return;
     };
+    let album_nezet = !app.get_aktiv_album().is_empty();
     let allapot = app.global::<MenuAllapot>();
     allapot.invoke_zarj();
     let mut panelek = Vec::new();
-    let gyoker = panelt_epit(app, menu.tetelek, kijelolt_db, &mut panelek);
+    let gyoker = panelt_epit(app, menu.tetelek, kijelolt_db, album_nezet, &mut panelek);
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
     let helyi = app.global::<HelyiMenuAllapot>();
     helyi.set_panel(gyoker);
