@@ -671,19 +671,14 @@ fn teljes_faban_az_ot_rendszermappa_hianyzo_sorai_is_megjelennek() -> Result<(),
         parok,
         vec![
             ("", "", 0, 3),
-            // elöl az öt rendszermappa a spec sorrendjében, a képes Képek is
+            // elöl az öt rendszermappa a spec sorrendjében, a képes Képek is;
+            // a meghajtófa kiürült ága a kivétel után elmarad (`0x004b6190`, `0x004b7830`)
             ("Pictures", "/home/user/Pictures", 1, 3),
             ("nyar", "/home/user/Pictures/nyar", 2, 3),
             ("Music", "/home/user/Music", 1, 0),
             ("Videos", "/home/user/Videos", 1, 0),
             ("Documents", "/home/user/Documents", 1, 0),
             ("Desktop", "/home/user/Desktop", 1, 0),
-            // utána a teljes mappafa
-            ("/", "/", 1, 3),
-            ("home", "/home", 2, 3),
-            ("user", "/home/user", 3, 3),
-            ("Pictures", "/home/user/Pictures", 4, 3),
-            ("nyar", "/home/user/Pictures/nyar", 5, 3),
         ]
     );
     Ok(())
