@@ -1,0 +1,284 @@
+"""A #389 képrács és bélyegfelirat-módok PicasaPy-oldali offscreen képkészítője.
+
+Közös próbaképtárat készít, felépíti rajta a futó PicasaPy főablakát kijelző
+nélkül (`1000x680`, magyar felülettel, `paneSort=name`, lapos mappanézet), és az
+öt bélyegfelirat-módban (`none`, `filename`, `caption`, `tags`, `resolution`)
+menti a képernyőképeket és a rács kivágásait.
+
+Használat:
+
+    PYTHONPATH=/ut/a/picasapy/src python3 crates/pr-app/tests/racs_kep_picasapy.py \
+        --picasapy /ut/a/picasapy --munka .tmp/munka --kimenet .tmp/kepek
+
+A közös képtár Rust-mintájának előállításához:
+
+    PYTHONPATH=/ut/a/picasapy/src python3 crates/pr-app/tests/racs_kep_picasapy.py \
+        --picasapy /ut/a/picasapy --rust-minta > crates/pr-app/tests/data/racs_keptar_mintak.rs
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+SZELES, MAGAS = 1000, 680
+MENUSOR_MAGAS = 29
+RACS_X, RACS_Y, RACS_SZEL, RACS_MAG = 230, 51, 770, 565
+RACS_TELJES_MAG = 605
+ALAP_IDO = 1_700_000_000
+MODOK = ("none", "filename", "caption", "tags", "resolution")
+
+# (mappa, fajlnev, meret, szin, felirat, cimkek, exif_tajolas, mtime_eltolas)
+KEPEK = (
+    ("2024-nyar", "kep-0.jpg", (320, 240), (70, 110, 160), "Topart", ("csalad", "nyar"), 1, 0),
+    ("2024-nyar", "kep-1.jpg", (320, 240), (170, 60, 50), "Naplemente", ("nyar",), 1, 60),
+    ("2024-nyar", "kep-2.jpg", (240, 320), (60, 140, 90), "Erdo", ("termeszet", "fa"), 1, 120),
+    ("2024-nyar", "kep-3.jpg", (320, 240), (190, 150, 40), "Virag", ("kert",), 6, 180),
+    ("2024-nyar", "kep-4.jpg", (320, 240), (120, 90, 150), "Hegyek", ("tura", "2024"), 1, 240),
+    ("2025-tel", "tel-0.jpg", (320, 240), (40, 150, 170), "Hoeses", ("tel",), 1, 1_000_000),
+    ("2025-tel", "tel-1.jpg", (240, 320), (200, 100, 50), "Sieles", ("sport", "tel"), 1, 1_000_060),
+)
+
+
+def _picasapy_src(picasapy: Path) -> Path:
+    src = picasapy / "src"
+    if (src / "picasapy").is_dir():
+        return src
+    if (picasapy / "picasapy").is_dir():
+        return picasapy
+    raise FileNotFoundError(f"Nem talalhato a picasapy csomag itt: {picasapy}")
+
+
+def keptar_keszit(gyoker: Path, picasapy: Path) -> list[tuple[str, bytes, int]]:
+    """Elokesziti a kozos mintakeptarat, es visszaadja a fajlok tartalmat."""
+    src = str(_picasapy_src(picasapy))
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from picasapy.metadata.iptc_writer import write_iptc_caption, write_iptc_keywords
+    from PIL import Image
+
+    eredmeny: list[tuple[str, bytes, int]] = []
+    for mappa, nev, meret, szin, felirat, cimkek, tajolas, eltolas in KEPEK:
+        cel_mappa = gyoker / mappa
+        cel_mappa.mkdir(parents=True, exist_ok=True)
+        ut = cel_mappa / nev
+        exif = Image.Exif()
+        exif[0x0112] = tajolas
+        Image.new("RGB", meret, szin).save(ut, "JPEG", quality=92, exif=exif)
+        write_iptc_caption(ut, felirat)
+        write_iptc_keywords(ut, cimkek)
+        ido = ALAP_IDO + eltolas
+        os.utime(ut, (ido, ido))
+        eredmeny.append((f"{mappa}/{nev}", ut.read_bytes(), ido))
+    return eredmeny
+
+
+def rust_minta_kiir(picasapy: Path) -> str:
+    """A kozos keptar Rust-tombkent, hogy a Colabon ugyanazok a fajlok szulessenek."""
+    with tempfile.TemporaryDirectory(prefix="racs-minta-") as tmp:
+        elemek = keptar_keszit(Path(tmp), picasapy)
+    sorok = [
+        "// A racs_kep_picasapy.py altal generalt kozos mintakeptar (#389).",
+        "pub struct MintaKep {",
+        "    pub ut: &'static str,",
+        "    pub mtime: u64,",
+        "    pub hexa: &'static str,",
+        "}",
+        "",
+        "pub const RACS_MINTA_KEPEK: &[MintaKep] = &[",
+    ]
+    for rel_ut, bajtok, ido in elemek:
+        hexa = bajtok.hex()
+        sorok.append(
+            f'    MintaKep {{ ut: "{rel_ut}", mtime: {ido}, hexa: "{hexa}" }},'
+        )
+    sorok.append("];")
+    return "\n".join(sorok) + "\n"
+
+
+def _var_allando_kepre(alkalmazas, ablak):
+    hatarido = time.monotonic() + 20.0
+    elozo, egyezes = None, 0
+    while time.monotonic() < hatarido:
+        alkalmazas.processEvents()
+        time.sleep(0.05)
+        kep = ablak.grabWindow()
+        egyezes = egyezes + 1 if elozo is not None and kep == elozo else 0
+        elozo = kep
+        if egyezes >= 6:
+            return kep
+    return ablak.grabWindow()
+
+
+def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+    src = str(_picasapy_src(picasapy))
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    if munka.exists():
+        shutil.rmtree(munka)
+    munka.mkdir(parents=True)
+    kimenet.mkdir(parents=True, exist_ok=True)
+
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    os.environ["QT_QUICK_BACKEND"] = "software"
+    os.environ["QML_DISABLE_DISK_CACHE"] = "1"
+    os.environ["QT_QPA_PLATFORMTHEME"] = ""
+    os.environ["HOME"] = str(munka / "home")
+    os.environ["XDG_DATA_HOME"] = str(munka / "xdg_data")
+    os.environ["XDG_CACHE_HOME"] = str(munka / "xdg_cache")
+    os.environ["XDG_CONFIG_HOME"] = str(munka / "xdg_config")
+    for kulcs in ("HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"):
+        Path(os.environ[kulcs]).mkdir(parents=True, exist_ok=True)
+
+    keptar = munka / "keptar"
+    keptar_keszit(keptar, picasapy)
+    (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
+    (munka / "xdg_config" / "picasapy" / "WatchedFolders.txt").write_text(
+        str(keptar) + "\n", encoding="utf-8"
+    )
+
+    from picasapy.app import application as app_mod
+    from picasapy.app.application_services import _indulasi_idovonal
+    from picasapy.app.application_startup_state import _startup_step_read_arguments
+    from picasapy.app.quick_view import parse_launch_arguments
+    from picasapy.index import open_index
+    from picasapy.index.sync import sync_tree
+    from PySide6.QtCore import QObject, QPointF, QSettings, Qt
+    from PySide6.QtGui import QGuiApplication
+
+    QGuiApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
+    app_mod.allitsd_be_a_stilust()
+    qt_app = QGuiApplication.instance() or QGuiApplication(["picasapy", str(keptar)])
+    qt_app.setApplicationName("PicasaPy")
+    qt_app.setOrganizationName("PicasaPy")
+    app_mod._install_ui_font(qt_app)
+    if app_mod._install_translator(qt_app, "hu") is None:
+        raise RuntimeError("a magyar forditas nem toltheto be")
+
+    settings = QSettings("PicasaPy", "PicasaPy")
+    settings.setValue("general/language", "hu")
+    settings.setValue("general/language_asked", True)
+    settings.setValue("view/paneSort", "name")
+    settings.setValue("view/folderTreeView", False)
+    settings.setValue("view/thumbCaption", "none")
+    settings.sync()
+
+    argv = ["picasapy", str(keptar)]
+    elso = _startup_step_read_arguments(argv, None)
+    timeline, argv = _indulasi_idovonal(elso.argv)
+    launch_arguments = parse_launch_arguments(argv)
+    state = app_mod._startup_step_prepare_state(
+        elso, argv, timeline, launch_arguments, argv
+    )
+    state.app = qt_app
+    state.early_error_log = munka / "early.log"
+    app_mod._startup_step_prepare_storage(
+        state, bootstrap_storage=lambda: app_mod._bootstrap_storage()
+    )
+    state.startup_status.finish()
+    state.roots = (str(keptar),)
+    app_mod._startup_step_prepare_index_and_main_controller(state)
+    app_mod._startup_step_create_edit_and_file_controllers(state)
+    app_mod._startup_step_create_library_controllers(state)
+    app_mod._startup_step_create_qml_engine(state)
+    app_mod._startup_step_register_qml_context(state)
+    if app_mod._startup_step_load_qml(state) is not None:
+        raise RuntimeError("a Main.qml betoltese sikertelen")
+
+    ablak = state.engine.rootObjects()[0]
+    ablak.resize(SZELES, MAGAS)
+    ablak.show()
+
+    with open_index(state.data_dir / "index.db") as conn:
+        sync_tree(conn, keptar)
+
+    sync_kesz = [False]
+    state.controller.syncFinished.connect(lambda: sync_kesz.__setitem__(0, True))
+    state.controller.start()
+
+    hatarido = time.monotonic() + 20.0
+    while not sync_kesz[0] and time.monotonic() < hatarido:
+        qt_app.processEvents()
+        time.sleep(0.02)
+    for _ in range(20):
+        qt_app.processEvents()
+        time.sleep(0.02)
+    if state.controller.photos.rowCount() == 0:
+        state.controller._reload()
+        for _ in range(20):
+            qt_app.processEvents()
+            time.sleep(0.02)
+
+    try:
+        grid = ablak.findChild(QObject, "photoGrid")
+        menubar = ablak.property("menuBar")
+        menu_mag = int(menubar.property("height")) if menubar else MENUSOR_MAGAS
+        if grid is None:
+            raise RuntimeError("a photoGrid nem talalhato")
+        grid_sarok = grid.mapToScene(QPointF(0, 0))
+        gx, gy = int(grid_sarok.x()), int(grid_sarok.y())
+        gw, gh = int(grid.property("width")), int(grid.property("height"))
+        print(
+            f"picasapy geometria: ablak={SZELES}x{MAGAS}, menubar_h={menu_mag}, "
+            f"photoGrid=({gx},{gy},{gw}x{gh}), fotok={state.controller.photos.rowCount()}"
+        )
+
+        for mod in MODOK:
+            state.controller.setThumbCaptionMode(mod)
+            kep = _var_allando_kepre(qt_app, ablak)
+            kep.save(str(kimenet / f"picasapy-{mod}.png"))
+            kep.copy(0, menu_mag, SZELES, MAGAS - menu_mag).save(
+                str(kimenet / f"picasapy-{mod}-menualatt.png")
+            )
+            kep.copy(RACS_X, RACS_Y, RACS_SZEL, RACS_MAG).save(
+                str(kimenet / f"picasapy-{mod}-racs.png")
+            )
+            kep.copy(RACS_X, RACS_Y, RACS_SZEL, RACS_TELJES_MAG).save(
+                str(kimenet / f"picasapy-{mod}-racsteljes.png")
+            )
+            kep.copy(gx, gy, gw, gh).save(
+                str(kimenet / f"picasapy-{mod}-racsbelso.png")
+            )
+    finally:
+        state.controller.shutdown()
+        state.screen_capture_controller.shutdown()
+        state.edit_controller.cancelPendingPreview()
+        state.edit_controller.waitForBackgroundWorkers(2.0)
+        app_mod._shutdown_application_qml(state, 0)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--picasapy",
+        type=Path,
+        default=Path(os.environ.get("PICASAPY_ROOT", ".")),
+        help="a PicasaPy forras vagy gyoker utvonala",
+    )
+    parser.add_argument("--rust-minta", action="store_true", help="Rust-mintatabla kiirasa")
+    parser.add_argument("--ki-fajl", type=Path, help="kimeneti fajl a Rust-mintatablanak")
+    parser.add_argument("--munka", type=Path, help="ideiglenes munkamappa")
+    parser.add_argument("--kimenet", type=Path, help="kimeneti kepmappa")
+    args = parser.parse_args()
+    picasapy = args.picasapy.expanduser().resolve()
+    if args.rust_minta:
+        szoveg = rust_minta_kiir(picasapy)
+        if args.ki_fajl is not None:
+            args.ki_fajl.parent.mkdir(parents=True, exist_ok=True)
+            args.ki_fajl.write_text(szoveg, encoding="utf-8")
+        else:
+            sys.stdout.write(szoveg)
+        return 0
+    if args.munka is None or args.kimenet is None:
+        parser.error("--munka es --kimenet szukseges, ha nincs --rust-minta")
+    kepeket_keszit(picasapy, args.munka.resolve(), args.kimenet.resolve())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

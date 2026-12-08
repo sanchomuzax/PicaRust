@@ -417,5 +417,8 @@ pub fn png_osszevetese(
 }
 
 #[cfg(test)]
+#[path = "racs_kepernyokep_tesztek.rs"]
+mod racs_tesztek;
+#[cfg(test)]
 #[path = "kepernyokep_tesztek.rs"]
 mod tesztek;
