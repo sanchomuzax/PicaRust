@@ -538,6 +538,22 @@ def _additional_cases() -> tuple[tuple[str, str], ...]:
         ("tiff_orientation_extended_oob", _jpeg(exif=_tiff(((0x0112, 4, 2, ("offset", 0xFFFFFFF0)),)))),
         ("tiff_date_integer_type", _jpeg(exif=_tiff((), ((0x9003, 4, 1, 2023),)))),
         ("tiff_date_ascii_offset_oob", _jpeg(exif=_tiff((), ((0x9003, 2, 20, ("offset", 0xFFFFFFF0)),)))),
+        # #249: nem szöveges, nem üres 0x9003 megállítja a 0x0132 (306) tartalékágat; üres/nulla/OOB visszaesik.
+        ("date_original_int_nonzero_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 4, 1, 2023),)))),
+        ("date_original_int_zero_falls_back", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 4, 1, 0),)))),
+        ("date_original_float_nonzero_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 11, 1, struct.pack("<f", 6.0)),)))),
+        ("date_original_float_zero_falls_back", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 11, 1, struct.pack("<f", 0.0)),)))),
+        ("date_original_rational_nonzero_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 5, 1, struct.pack("<II", 6, 1)),)))),
+        ("date_original_rational_zero_falls_back", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 5, 1, struct.pack("<II", 0, 1)),)))),
+        ("date_original_rational_zero_denom_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 5, 1, struct.pack("<II", 0, 0)),)))),
+        ("date_original_byte_nul_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 1, 1, b"\x00"),)))),
+        ("date_original_undef_nonempty_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 7, 4, b"abcd"),)))),
+        ("date_original_short_array_zeros_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 3, 2, struct.pack("<HH", 0, 0)),)))),
+        ("date_original_zero_count_falls_back", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 4, 0, b""),)))),
+        ("date_original_ascii_oob_falls_back", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 2, 20, ("offset", 0xFFFFFFF0)),)))),
+        ("date_original_unknown_type_falls_back", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 99, 1, b"\x01\x00\x00\x00"),)))),
+        ("date_original_mm_int_nonzero_blocks_datetime", _jpeg(exif=_tiff(((0x0132, 2, len(date), date),), ((0x9003, 4, 1, 2023),), endian="MM"))),
+        ("png_date_original_int_nonzero_blocks_datetime", _png((_png_chunk(b"eXIf", _tiff(((0x0132, 2, len(date), date),), ((0x9003, 4, 1, 2023),))), idat, _png_chunk(b"IEND", b"")))),
         (
             "tiff_bad_earlier_offset_date",
             _jpeg(

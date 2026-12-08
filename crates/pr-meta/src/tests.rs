@@ -352,6 +352,37 @@ fn datum_elsosegi_sorrendje_es_null_levagasa_picasapy_szerinti() {
 }
 
 #[test]
+fn nem_szoveges_nem_ures_0x9003_megallitja_a_306_datumkeresest() {
+    for nev in [
+        "date_original_int_nonzero_blocks_datetime",
+        "date_original_float_nonzero_blocks_datetime",
+        "date_original_rational_nonzero_blocks_datetime",
+        "date_original_rational_zero_denom_blocks_datetime",
+        "date_original_byte_nul_blocks_datetime",
+        "date_original_undef_nonempty_blocks_datetime",
+        "date_original_short_array_zeros_blocks_datetime",
+        "date_original_mm_int_nonzero_blocks_datetime",
+        "png_date_original_int_nonzero_blocks_datetime",
+    ] {
+        assert_eq!(eredmeny(nev).keszitve, None, "{nev}");
+    }
+    for nev in [
+        "date_original_int_zero_falls_back",
+        "date_original_float_zero_falls_back",
+        "date_original_rational_zero_falls_back",
+        "date_original_zero_count_falls_back",
+        "date_original_ascii_oob_falls_back",
+        "date_original_unknown_type_falls_back",
+    ] {
+        assert_eq!(
+            eredmeny(nev).keszitve.as_deref(),
+            Some("2023-04-05T06:07:08"),
+            "{nev}"
+        );
+    }
+}
+
+#[test]
 fn tajolas_minden_tiff_egesz_tipust_es_elemelsoseget_mer() {
     for nev in [
         "orientation_6",
