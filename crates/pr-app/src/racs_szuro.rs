@@ -22,6 +22,7 @@ impl Allapot {
     /// A rács a megadott útvonalú képekre szűkül; `None` a teljes képtár.
     pub(crate) fn szurd(&mut self, talalatok: Option<HashSet<PathBuf>>) {
         self.szures.talalatok = talalatok;
+        self.valtozat += 1;
         self.elrendez();
     }
 

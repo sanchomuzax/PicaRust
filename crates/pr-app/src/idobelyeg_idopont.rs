@@ -121,7 +121,7 @@ impl NaptariNap {
     }
 
     /// A hét napja, hétfőtől 0-val számozva (a 0001-01-01 hétfő).
-    pub(super) fn heti_nap(self) -> i64 {
+    pub(crate) fn heti_nap(self) -> i64 {
         self.sorszam().rem_euclid(7)
     }
 }

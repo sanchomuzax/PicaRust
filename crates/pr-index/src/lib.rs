@@ -16,6 +16,7 @@ use pr_scan::Mappa;
 use rusqlite::{params, Connection, TransactionBehavior};
 
 pub mod albumok;
+mod allapot_adat;
 mod casefold;
 mod felretetes;
 mod kepek;
@@ -31,6 +32,8 @@ pub use albumok::{
 };
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
 use schema::{schema_allapot, schema_letrehoz, sqlite_szerint_serult, SchemaAllapot, SHEMA_VERZIO};
+
+pub use allapot_adat::AllapotAdat;
 
 /// Egy indexelt mappa összefoglaló sora.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -342,6 +345,14 @@ impl Index {
     /// szakaszhoz.
     pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
         albumok::album_mappa_adatok(&self.kapcsolat, mappak)
+    }
+
+    /// Az Albumok adatai mellett visszaadja a képek katalógusrekordjainak sorrendjét is.
+    pub fn album_mappa_adatok_es_index_sorrend(
+        &self,
+        mappak: &[Mappa],
+    ) -> Result<(Vec<IndexAlbumMappaAdat>, Vec<PathBuf>), Hiba> {
+        albumok::album_mappa_adatok_es_index_sorrend(&self.kapcsolat, mappak)
     }
 
     /// Szavanként keres a fájlnévben és a mappa nevében, előtaggal és kizárással.

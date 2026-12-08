@@ -65,6 +65,8 @@ pub struct Allapot {
     felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
     szures: racs_szuro::Szures,
+    /// A képlista és a szűrés változásszámlálója; az állapotsor ebből látja, mikor számoljon.
+    valtozat: u64,
 }
 
 impl Allapot {
@@ -84,7 +86,17 @@ impl Allapot {
             felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
             szures: racs_szuro::Szures::default(),
+            valtozat: 0,
         }
+    }
+
+    pub(crate) fn valtozat(&self) -> u64 {
+        self.valtozat
+    }
+
+    /// Vár-e még kért bélyegkép.
+    pub(crate) fn belyegkepre_var(&self) -> bool {
+        !self.kert.is_empty()
     }
 
     pub fn cella_meret(&self) -> u16 {
@@ -163,6 +175,7 @@ impl Allapot {
             });
         }
         self.fotok.extend(mappa.fotok.iter().cloned());
+        self.valtozat += 1;
         self.elrendez();
         (!folytatas, (elso..).zip(mappa.fotok).collect())
     }
@@ -264,6 +277,7 @@ impl Allapot {
         // Ha a lista később újra megnő, a megjelenítő az új képet mutatja.
         self.nezett = regi_nezett;
         self.fotok = uj_fotok;
+        self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;
         self.kep_sorrend = uj_kep_sorrend;

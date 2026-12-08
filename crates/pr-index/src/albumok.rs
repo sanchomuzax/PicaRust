@@ -49,6 +49,9 @@ struct IndexKepSor {
     rejtett: bool,
 }
 
+type MappankentOlvasottKepek = HashMap<PathBuf, Vec<IndexKepSor>>;
+type IndexKepekSorrendben = (MappankentOlvasottKepek, Vec<PathBuf>);
+
 fn ini_album_definiciok(dokumentum: Option<&IniDocument>) -> Vec<IndexAlbumDefinicio> {
     let Some(dokumentum) = dokumentum else {
         return Vec::new();
@@ -82,9 +85,7 @@ fn ini_kep_albumok(
 }
 
 /// A látható mappák képei, a rejtett képekkel együtt.
-fn lathato_mappak_kepei(
-    kapcsolat: &Connection,
-) -> Result<HashMap<PathBuf, Vec<IndexKepSor>>, Hiba> {
+fn lathato_mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, Hiba> {
     let mut statement = kapcsolat
         .prepare(
             "SELECT k.ut, k.mappa, k.mtime_ns,
@@ -112,12 +113,15 @@ fn lathato_mappak_kepei(
         })
         .map_err(lekerdezesi_hiba)?;
     let mut mappankent: HashMap<PathBuf, Vec<IndexKepSor>> = HashMap::new();
+    let mut index_sorrend = Vec::new();
     for sor in sorok {
         let (ut_b, mappa_b, mtime_ns, felvetel_mp, kezi_datum_mp, star, hidden) =
             sor.map_err(lekerdezesi_hiba)?;
         let mappa = ut_betoltes(&mappa_b)?;
+        let ut = ut_betoltes(&ut_b)?;
+        index_sorrend.push(ut.clone());
         mappankent.entry(mappa).or_default().push(IndexKepSor {
-            ut: ut_betoltes(&ut_b)?,
+            ut,
             mtime_ns: i128::from(mtime_ns),
             felvetel_mp,
             kezi_datum_mp,
@@ -125,14 +129,21 @@ fn lathato_mappak_kepei(
             rejtett: hidden != 0,
         });
     }
-    Ok(mappankent)
+    Ok((mappankent, index_sorrend))
 }
 
 pub(crate) fn album_mappa_adatok(
     kapcsolat: &Connection,
     mappak: &[Mappa],
 ) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
-    let mut kepek = lathato_mappak_kepei(kapcsolat)?;
+    album_mappa_adatok_es_index_sorrend(kapcsolat, mappak).map(|(adatok, _)| adatok)
+}
+
+pub(crate) fn album_mappa_adatok_es_index_sorrend(
+    kapcsolat: &Connection,
+    mappak: &[Mappa],
+) -> Result<(Vec<IndexAlbumMappaAdat>, Vec<PathBuf>), Hiba> {
+    let (mut kepek, index_sorrend) = lathato_mappak_kepei(kapcsolat)?;
     let mut eredmeny = Vec::new();
     for mappa in mappak {
         let ini = ini_beolvas(&mappa.ut);
@@ -158,7 +169,7 @@ pub(crate) fn album_mappa_adatok(
             .collect();
         eredmeny.push(IndexAlbumMappaAdat { albumok, fotok });
     }
-    Ok(eredmeny)
+    Ok((eredmeny, index_sorrend))
 }
 
 /// Tartalék beolvasás index nélkül, közvetlenül a bejárási mappákból és `.picasa.ini`-kből.

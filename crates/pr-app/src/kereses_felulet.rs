@@ -43,6 +43,8 @@ pub(super) struct KeresesKezelo {
     elotti_gorgetes: f32,
     /// A még be nem állított visszatérési hely: a teljes rács kirajzolása után érvényes.
     visszaallitando: Option<f32>,
+    /// A még meg nem válaszolt állapotsori adatkérések száma.
+    fuggo_adatkeresek: usize,
     hiba: Option<String>,
 }
 
@@ -68,6 +70,7 @@ impl KeresesKezelo {
             indulas_kesz: false,
             elotti_gorgetes: 0.0,
             visszaallitando: None,
+            fuggo_adatkeresek: 0,
             hiba: None,
         }
     }
@@ -168,12 +171,24 @@ impl KeresesKezelo {
     /// A mappafigyelő változása: az index követi, a látszó szűrés újrafut.
     pub(super) fn mappak_valtoztak(&mut self, mappak: Vec<Mappa>) {
         let Some(kereso) = &self.kereso else { return };
-        if kereso.send(KeresoKeres::Mappak(mappak)).is_err() {
+        if kereso.send(KeresoKeres::Mappak(mappak)).is_err()
+            || kereso.send(KeresoKeres::AllapotAdatok).is_err()
+        {
             self.hibat_jegyez("a keresés háttérszála leállt".to_string());
             return;
         }
+        self.fuggo_adatkeresek += 1;
         self.sorszam += 1;
         self.kerest_kuld();
+    }
+
+    /// Dolgozik-e még a háttérszál a módosult mappákon.
+    pub(super) fn adatkeres_fuggoben(&self) -> bool {
+        self.fuggo_adatkeresek > 0
+    }
+
+    pub(super) fn adatok_megjottek(&mut self, kerelmek: usize) {
+        self.fuggo_adatkeresek = self.fuggo_adatkeresek.saturating_sub(kerelmek);
     }
 
     /// A rács szűkítése. Új szűrés a rács tetejéről indul, a megismételt a helyén marad, a

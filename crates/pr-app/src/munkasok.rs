@@ -21,6 +21,10 @@ mod kereso_szal;
 mod konyvtar;
 pub use crate::tipusok::{Foto, Mappa};
 pub use kereso_szal::{indit_kereso, KeresoKeres};
+#[path = "munkasok_allapot.rs"]
+mod allapot;
+pub use allapot::AllapotAdatok;
+use allapot::{allapot_adatok, allapot_adatok_indexbol};
 use pr_faces::arc::Detektor;
 use pr_faces::arcnaplo;
 use pr_index::mappa_rendezes::MappaRendezesiSor;
@@ -49,6 +53,13 @@ pub enum Eredmeny {
     InduloBeallitas(InduloBeallitas),
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
+    },
+    /// Az állapotsor képenkénti adatai a friss indexből.
+    AllapotAdatok {
+        /// `None`, ha az index nem volt olvasható: a felület a korábbi adatokkal marad.
+        adatok: Option<AllapotAdatok>,
+        /// Hány adatkérésre felel ez a válasz; az induló beolvasásé nulla.
+        kerelmek: usize,
     },
     Csillagok {
         kepek: HashSet<PathBuf>,
@@ -136,6 +147,11 @@ pub fn indit_indulo_beolvasas_nezetre(
         let mut albumok = AlbumForras::uj(&gyorstar);
         let (rendezesi_sorok, albumlista, csillagos_kepek) = albumok.olvas(&mappak);
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
+        // az induló mappák előtt megy, hogy a sáv már az első rajznál dátumot írjon
+        let _ = beallitas_ki.send(Eredmeny::AllapotAdatok {
+            adatok: Some(allapot_adatok_indexbol(&gyorstar)),
+            kerelmek: 0,
+        });
         let _ = beallitas_ki.send(Eredmeny::Csillagok {
             kepek: csillagos_kepek,
         });

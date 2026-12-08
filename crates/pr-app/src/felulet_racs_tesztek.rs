@@ -11,6 +11,9 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, SharedString};
 use std::cell::Cell;
 
+#[path = "allapotsor_felulet_tesztek.rs"]
+mod allapotsor_felulet;
+
 type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
 const RACS_TETEJE: f32 = 51.0;
 
@@ -98,7 +101,7 @@ impl Proba {
             mappa_sor: VecDeque::new(),
             arc_ki,
             arc_szamlalo: Arc::default(),
-            utolso_allapotsor: Instant::now(),
+            sav: Default::default(),
             kijeloles: Kijeloles::uj(),
             felulet_ki: felulet_ki.clone(),
             felulet_be,

@@ -154,9 +154,9 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         "a rács első cellájában nem jelent meg a generált kép bélyegképe"
     );
 
-    // Az állapotsor (y: 776..800) háttere #e4e4e4; a szöveg rajzolt rajta.
+    // Az állapotsor (y: 776..800) háttere a PicasaPy kékje (#568fb7); a szöveg rajzolt rajta.
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 0, 800 - 24, 1280, 800, Rgb([228, 228, 228])),
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 800 - 24, 1280, 800, Rgb([86, 143, 183])),
         "az állapotsor üres vagy rajzolatlan maradt"
     );
     Ok(())
