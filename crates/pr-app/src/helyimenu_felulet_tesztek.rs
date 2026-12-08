@@ -100,7 +100,6 @@ const MAPPA_MENU_SPEC: [&str; 22] = [
 const KEP_ALBUM_MENU_SPEC: [&str; 28] = [
     "Megjelenítés és szerkesztés",
     "Hozzáadás az albumhoz",
-    "Eltávolítás az albumból",
     "",
     "Forgatás jobbra",
     "Forgatás balra",
@@ -119,6 +118,7 @@ const KEP_ALBUM_MENU_SPEC: [&str; 28] = [
     "",
     "Keresés a lemezen",
     "Keresés a PicaRustban",
+    "Eltávolítás az albumból",
     "Teljes elérési út másolása",
     "",
     "Feltöltés a Picasa Webalbumokba...",
@@ -245,10 +245,33 @@ fn latszik_allapottal(tetel: &Tetel, album_nezet: bool) -> bool {
 }
 
 /// A modellből várt sorok: felirat és billentyűfelirat (a magyar, ha eltér az angoltól).
-fn vart_sorok_allapottal(tetelek: &[Tetel], album_nezet: bool) -> Vec<(String, String)> {
-    tetelek
-        .iter()
+fn tetelek_allapottal_sorrendben(tetelek: &[Tetel], album_nezet: bool) -> Vec<&Tetel> {
+    let mut sorrend: Vec<&Tetel> = tetelek.iter().collect();
+    if album_nezet {
+        if let Some(eltavolitas) = sorrend
+            .iter()
+            .position(|t| t.azonosito == "contextMenuRemoveFromAlbum")
+        {
+            let tetel = sorrend.remove(eltavolitas);
+            if let Some(picasa) = sorrend
+                .iter()
+                .position(|t| t.azonosito == "contextMenuLocateInPicasa")
+            {
+                sorrend.insert(picasa + 1, tetel);
+            } else {
+                sorrend.insert(eltavolitas, tetel);
+            }
+        }
+    }
+    sorrend
+        .into_iter()
         .filter(|t| latszik_allapottal(t, album_nezet))
+        .collect()
+}
+
+fn vart_sorok_allapottal(tetelek: &[Tetel], album_nezet: bool) -> Vec<(String, String)> {
+    tetelek_allapottal_sorrendben(tetelek, album_nezet)
+        .into_iter()
         .map(|t| {
             let billentyu = if t.magyar_gyorsbillentyu.is_empty() {
                 t.gyorsbillentyu
@@ -295,11 +318,10 @@ fn panelt_ellenoriz_allapottal(
         "a panel kilóg az ablakból: {sorok:?}"
     );
     let mut ellenorzott = sorok.len();
-    for (sor, tetel) in sorok.iter().zip(
-        tetelek
-            .iter()
-            .filter(|t| latszik_allapottal(t, album_nezet)),
-    ) {
+    for (sor, tetel) in sorok
+        .iter()
+        .zip(tetelek_allapottal_sorrendben(tetelek, album_nezet))
+    {
         if tetel.fajta != Fajta::Almenu {
             continue;
         }
