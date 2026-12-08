@@ -1,0 +1,52 @@
+// A helyi (jobb gombos) menük (#357): a menüsor lenyíló panelje a mutatónál. A tételeket a
+// helyimenu_felulet.rs adja a helyimenu.rs modellből; a menü állapota a menüsoré
+// (MenuAllapot), ezért az Esc, a billentyűtiltás, az almenük és a választás ugyanúgy működik.
+
+import { MenuAllapot, MenuLenyilo, MenuAlmenuk } from "menusor.slint";
+
+export global HelyiMenuAllapot {
+    // a `MenuAllapot.nyitott` értéke nyitott helyi menünél: a "van nyitott menü" szabályok (Esc,
+    // billentyűtiltás) így erre is állnak
+    out property <int> jel: 1000;
+    // a menü gyökérpanelja a `MenuAllapot.panelek` listában, és a mutató helye az ablakban
+    in property <int> panel: -1;
+    in property <length> x;
+    in property <length> y;
+    // a Megjelenítés és szerkesztés célképének sorszáma, a menü megnyitásakor dől el
+    in-out property <int> kep: -1;
+    // a rács kijelölése (a racs_felulet.rs írja): a kijelölt képek száma és a rács szerinti első
+    in property <int> kijelolt-db: 0;
+    in property <int> elso-kijelolt: -1;
+
+    // a kép sorszáma, kijelölt-e, és a mutató helye
+    callback kep-kerve(int, bool, length, length);
+    callback mappa-kerve(length, length);
+}
+
+// A teljes ablakot lefedi; csak nyitott helyi menünél van benne bármi.
+export component HelyiMenuReteg inherits Rectangle {
+    if MenuAllapot.nyitott == HelyiMenuAllapot.jel: Rectangle {
+        // a menün kívüli kattintás bármelyik gombbal csak zár, nem jut tovább
+        TouchArea {
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.up) {
+                    MenuAllapot.zarj();
+                }
+            }
+            scroll-event(event) => {
+                accept
+            }
+        }
+        // a mutatótól jobbra le; ha nem fér ki, balra, illetve feljebb
+        MenuLenyilo {
+            x: HelyiMenuAllapot.x + self.width <= root.width ? HelyiMenuAllapot.x : max(0px, HelyiMenuAllapot.x - self.width);
+            y: max(0px, min(HelyiMenuAllapot.y, root.height - self.height));
+            panel: HelyiMenuAllapot.panel;
+            szint: 1;
+            max-magassag: root.height;
+            // a két helyi menü felső szintjén nincs pipálható tétel (az almenükben lehet)
+            keskeny: true;
+        }
+        MenuAlmenuk { }
+    }
+}

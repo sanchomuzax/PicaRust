@@ -1,0 +1,348 @@
+//! A helyi menük a valódi `Kezelo`-n (#357): a háttérből betöltött rácson és oldalsávon a jobb
+//! kattintás menüt nyit, a Megjelenítés és szerkesztés a nézőt a kattintott képpel nyitja, és
+//! a képtár változásakor a helyi menü bezárul (a megjelölt sorszám elavulhat).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use slint::platform::software_renderer::MinimalSoftwareWindow;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model, SharedString};
+
+use super::super::mappalista_felulet_tesztek::{rajz, teszt_mappa, TesztGyorstar};
+use super::super::*;
+use crate::mappalista_nezet::RendszerMappak;
+use crate::ures_allapot::tesztek::probaablak;
+use crate::{HelyiMenuAllapot, MenuAllapot};
+
+/// A rács második bélyegképének közepe (fejlécsor alatt).
+const MASODIK_KEP: (f32, f32) = (470.0, 291.0);
+
+/// A kirajzolt menüsorok: felirat és a sor közepe.
+type Sorok = Rc<RefCell<Vec<(String, f32, f32)>>>;
+
+struct Proba {
+    ablak: Rc<MinimalSoftwareWindow>,
+    app: AppWindow,
+    kezelo: Kezelo,
+    sorok: Sorok,
+    _gyorstar: TesztGyorstar,
+}
+
+impl Proba {
+    fn uj(nev: &str) -> Result<Self, String> {
+        Self::kepekkel(nev, 2)
+    }
+
+    /// A valódi `Kezelo` egy mappával, benne ennyi képpel.
+    fn kepekkel(nev: &str, kepek: u64) -> Result<Self, String> {
+        let gyorstar = TesztGyorstar::uj(nev)?;
+        let (ablak, app) = probaablak()?;
+        let mut kezelo = Kezelo::teszt_uj(
+            &app,
+            PathBuf::from("/teszt"),
+            gyorstar.0.clone(),
+            RendszerMappak::default(),
+            Vec::new(),
+        );
+        crate::menusor_felulet::bekot_kilepessel(&app, || {});
+        let sorok = Sorok::default();
+        let jegyzet = Rc::clone(&sorok);
+        app.global::<MenuAllapot>().on_megjelent(
+            move |_, _, felirat: SharedString, _, x, y, _, magassag| {
+                jegyzet
+                    .borrow_mut()
+                    .push((felirat.into(), x + 12.0, y + magassag / 2.0));
+            },
+        );
+        app.global::<MenuAllapot>().set_jelentsen(true);
+        kezelo.teszt_betolt(&app, vec![mappa(kepek)])?;
+        let proba = Self {
+            ablak,
+            app,
+            kezelo,
+            sorok,
+            _gyorstar: gyorstar,
+        };
+        proba.rajzol();
+        Ok(proba)
+    }
+
+    fn rajzol(&self) {
+        slint::platform::update_timers_and_animations();
+        rajz(&self.ablak);
+        std::thread::sleep(Duration::from_millis(3));
+        slint::platform::update_timers_and_animations();
+    }
+
+    fn kattint(&self, (x, y): (f32, f32), button: PointerEventButton) {
+        let position = LogicalPosition::new(x, y);
+        let ablak = self.app.window();
+        ablak.dispatch_event(WindowEvent::PointerMoved { position });
+        ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+        ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+        self.rajzol();
+    }
+
+    fn jobb_kattint(&self, pont: (f32, f32)) {
+        self.sorok.borrow_mut().clear();
+        self.kattint(pont, PointerEventButton::Right);
+    }
+
+    fn sor(&self, felirat: &str) -> Result<(f32, f32), String> {
+        self.sorok
+            .borrow()
+            .iter()
+            .find(|(f, ..)| f == felirat)
+            .map(|(_, x, y)| (*x, *y))
+            .ok_or_else(|| format!("nincs kirajzolt sor: {felirat}"))
+    }
+
+    fn helyi_nyitva(&self) -> bool {
+        self.app.global::<MenuAllapot>().get_nyitott()
+            == self.app.global::<HelyiMenuAllapot>().get_jel()
+    }
+
+    /// A rács sorban álló eseményeinek feldolgozása (az ablakban ezt az ütemező végzi).
+    fn feldolgoz(&mut self) {
+        self.kezelo.feluleti_esemenyek(&self.app);
+        self.rajzol();
+    }
+
+    fn billentyu(&self, text: SharedString) {
+        let ablak = self.app.window();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+    }
+
+    fn ctrl_lenyomva(&mut self, muvelet: impl FnOnce(&Self)) {
+        let text: SharedString = Key::Control.into();
+        self.app
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        muvelet(self);
+        self.app
+            .window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        self.feldolgoz();
+    }
+
+    /// Bal kattintás a bélyegképen, Ctrl-lal hozzáadva a kijelöléshez.
+    fn kijelol(&mut self, pont: (f32, f32), ctrl: bool) {
+        if ctrl {
+            self.ctrl_lenyomva(|proba| proba.kattint(pont, PointerEventButton::Left));
+        } else {
+            self.kattint(pont, PointerEventButton::Left);
+            self.feldolgoz();
+        }
+    }
+
+    fn jobb_kattint_es_feldolgoz(&mut self, pont: (f32, f32)) {
+        self.jobb_kattint(pont);
+        self.feldolgoz();
+    }
+
+    fn kijeloltek(&self) -> Vec<usize> {
+        let mut sorok = self.kezelo.kijeloles.kijelolt().to_vec();
+        sorok.sort_unstable();
+        sorok
+    }
+
+    /// A kirajzolt rács kijelölt cellái, a bélyegkép sorszáma szerint.
+    fn kiemelt_cellak(&self) -> Vec<i32> {
+        let sorok = self.app.get_sorok();
+        (0..sorok.row_count())
+            .filter_map(|i| sorok.row_data(i))
+            .flat_map(|sor| {
+                (0..sor.cellak.row_count())
+                    .filter_map(|i| sor.cellak.row_data(i))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|cella| cella.kijelolt)
+            .map(|cella| cella.id)
+            .collect()
+    }
+
+    /// A nyitott menü Megjelenítés és szerkesztés tétele a nézőt ezzel a képpel nyitja.
+    fn megnyitva(&self, fajl: &str) -> Result<(), String> {
+        self.kattint(
+            self.sor("Megjelenítés és szerkesztés")?,
+            PointerEventButton::Left,
+        );
+        assert!(self.app.get_nezo_nyitva(), "a néző nem nyílt meg");
+        assert!(
+            self.app.get_nezo_cim().ends_with(fajl),
+            "nem a várt kép: {}",
+            self.app.get_nezo_cim()
+        );
+        Ok(())
+    }
+}
+
+/// A rács első és harmadik bélyegképének közepe.
+const ELSO_KEP: (f32, f32) = (310.0, 291.0);
+const HARMADIK_KEP: (f32, f32) = (630.0, 291.0);
+/// Csak egyetlen kijelölt képnél látszó tétel (PicasaPy `kijeloltKepekSzama === 1`).
+const EGY_KEPES_TETEL: &str = "Teljes elérési út másolása";
+
+#[test]
+fn jobb_kattintas_a_nem_kijelolt_kepre_csak_azt_jeloli_ki() -> Result<(), String> {
+    let mut proba = Proba::kepekkel("helyimenu-nem-kijelolt", 3)?;
+    proba.kijelol(ELSO_KEP, false);
+    proba.kijelol(MASODIK_KEP, true);
+    assert_eq!(proba.kijeloltek(), [0, 1]);
+
+    proba.jobb_kattint_es_feldolgoz(HARMADIK_KEP);
+    assert!(proba.helyi_nyitva());
+    assert_eq!(proba.kijeloltek(), [2]);
+    assert_eq!(proba.kiemelt_cellak(), [2]);
+    proba.sor(EGY_KEPES_TETEL)?;
+    proba.megnyitva("kep-2.jpg")
+}
+
+#[test]
+fn jobb_kattintas_a_kijelolt_kepre_megtartja_a_kijelolest() -> Result<(), String> {
+    let mut proba = Proba::kepekkel("helyimenu-kijelolt", 3)?;
+    proba.kijelol(MASODIK_KEP, false);
+    proba.kijelol(HARMADIK_KEP, true);
+
+    proba.jobb_kattint_es_feldolgoz(HARMADIK_KEP);
+    assert!(proba.helyi_nyitva());
+    assert_eq!(proba.kijeloltek(), [1, 2]);
+    assert_eq!(proba.kiemelt_cellak(), [1, 2]);
+    assert!(
+        proba.sor(EGY_KEPES_TETEL).is_err(),
+        "két kijelölt képnél az egyképes tétel nem látszhat"
+    );
+    // PicasaPy `onOpenRequested`: a kijelöltek közül a rács szerinti első nyílik
+    proba.megnyitva("kep-1.jpg")
+}
+
+#[test]
+fn a_helyi_menu_a_keptar_valtozasa_utan_a_megmaradt_kijelolest_latja() -> Result<(), String> {
+    let mut proba = Proba::kepekkel("helyimenu-torles-utan", 3)?;
+    proba.kijelol(MASODIK_KEP, false);
+    proba.kijelol(HARMADIK_KEP, true);
+
+    let valtozasok = pr_scan::Valtozasok {
+        megszunt_kepek: vec![PathBuf::from("/teszt/keptar/egy/kep-2.jpg")],
+        ..pr_scan::Valtozasok::default()
+    };
+    proba.kezelo.egy_eredmeny(
+        &proba.app,
+        Eredmeny::Valtozasok {
+            valtozasok,
+            mappak: vec![mappa(2)],
+        },
+    );
+    proba.rajzol();
+    assert_eq!(proba.kijeloltek(), [1]);
+
+    proba.jobb_kattint_es_feldolgoz(MASODIK_KEP);
+    assert_eq!(proba.kijeloltek(), [1]);
+    proba.sor(EGY_KEPES_TETEL)?;
+    proba.megnyitva("kep-1.jpg")
+}
+
+#[test]
+fn nyitott_helyi_menunel_a_ctrl_a_nem_jelol_es_az_esc_csak_zar() -> Result<(), String> {
+    let mut proba = Proba::kepekkel("helyimenu-billentyuk", 3)?;
+    proba.jobb_kattint_es_feldolgoz(ELSO_KEP);
+    assert_eq!(proba.kijeloltek(), [0]);
+
+    proba.ctrl_lenyomva(|p| p.billentyu("a".into()));
+    assert!(proba.helyi_nyitva());
+    assert_eq!(proba.kijeloltek(), [0]);
+
+    proba.billentyu(Key::Escape.into());
+    proba.feldolgoz();
+    assert!(!proba.helyi_nyitva());
+    assert_eq!(proba.kijeloltek(), [0]);
+
+    proba.ctrl_lenyomva(|p| p.billentyu("a".into()));
+    assert_eq!(proba.kijeloltek(), [0, 1, 2]);
+    Ok(())
+}
+
+fn mappa(kepek: u64) -> Mappa {
+    teszt_mappa(
+        "/teszt/keptar/egy",
+        (1..=kepek)
+            .map(|meret| (meret, 1_646_092_800_000_000_000))
+            .collect(),
+    )
+}
+
+#[test]
+fn a_belyegkep_menujebol_a_nezo_a_kattintott_keppel_nyilik() -> Result<(), String> {
+    let proba = Proba::uj("helyimenu-nezo")?;
+    proba.jobb_kattint(MASODIK_KEP);
+    assert!(proba.helyi_nyitva(), "a bélyegképen nem nyílt menü");
+    assert!(!proba.app.get_nezo_nyitva());
+
+    proba.kattint(
+        proba.sor("Megjelenítés és szerkesztés")?,
+        PointerEventButton::Left,
+    );
+    assert!(proba.app.get_nezo_nyitva(), "a néző nem nyílt meg");
+    assert!(
+        proba.app.get_nezo_cim().ends_with("kep-1.jpg"),
+        "nem a kattintott kép: {}",
+        proba.app.get_nezo_cim()
+    );
+    assert!(!proba.helyi_nyitva());
+    Ok(())
+}
+
+#[test]
+fn a_valodi_mappasoron_a_mappa_menuje_nyilik() -> Result<(), String> {
+    let proba = Proba::uj("helyimenu-mappa")?;
+    let lista = proba.kezelo.oldalsav_lista();
+    let sor = (0..lista.row_count())
+        .find(|&i| lista.row_data(i).is_some_and(|e| e.fajta == "folder"))
+        .and_then(|i| u16::try_from(i).ok())
+        .ok_or("nincs mappasor az oldalsávban")?;
+    let aktiv = proba.app.get_aktiv_mappa();
+    // a mappasorok 51 képponttól 22 képpontonként állnak
+    proba.jobb_kattint((60.0, 62.0 + 22.0 * f32::from(sor)));
+    assert!(proba.helyi_nyitva(), "a mappasoron nem nyílt menü");
+    proba.sor("Mappaleírás szerkesztése...")?;
+    assert_eq!(proba.app.get_aktiv_mappa(), aktiv);
+    Ok(())
+}
+
+#[test]
+fn a_keptar_valtozasa_bezarja_a_helyi_menut() -> Result<(), String> {
+    let mut proba = Proba::uj("helyimenu-valtozas")?;
+    proba.jobb_kattint(MASODIK_KEP);
+    assert!(proba.helyi_nyitva());
+
+    let valtozasok = pr_scan::Valtozasok {
+        uj_kepek: vec![PathBuf::from("/teszt/keptar/egy/kep-2.jpg")],
+        ..pr_scan::Valtozasok::default()
+    };
+    proba.kezelo.egy_eredmeny(
+        &proba.app,
+        Eredmeny::Valtozasok {
+            valtozasok,
+            mappak: vec![mappa(3)],
+        },
+    );
+    assert!(!proba.helyi_nyitva(), "a menü elavult sorszámmal nyitva");
+
+    // a menüsor nyitott menüjét a változás nem zárja be
+    proba.app.global::<MenuAllapot>().invoke_nyisd(0);
+    let valtozasok = pr_scan::Valtozasok {
+        uj_kepek: vec![PathBuf::from("/teszt/keptar/egy/kep-3.jpg")],
+        ..pr_scan::Valtozasok::default()
+    };
+    proba.kezelo.egy_eredmeny(
+        &proba.app,
+        Eredmeny::Valtozasok {
+            valtozasok,
+            mappak: vec![mappa(4)],
+        },
+    );
+    assert_eq!(proba.app.global::<MenuAllapot>().get_nyitott(), 0);
+    Ok(())
+}
