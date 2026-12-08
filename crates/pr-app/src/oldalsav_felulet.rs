@@ -2,15 +2,16 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use slint::{ComponentHandle, Image, Model, SharedString, VecModel};
 
-use crate::beallitas_tar::BeallitasIro;
+use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO};
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
-use crate::munkasok::{InduloBeallitas, Mappa};
+use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, MappaElem};
@@ -23,7 +24,10 @@ pub(super) struct OldalsavKezelo {
     pub(super) modell: OldalsavModell,
     pub(super) lista: Rc<VecModel<MappaElem>>,
     boritok: HashMap<String, Image>,
-    pub(super) iro: Option<BeallitasIro>,
+    /// Mappánként a legutóbb borítónak kért kép.
+    borito_kerve: HashMap<PathBuf, Foto>,
+    /// Külön megosztott, hogy a kilépési várakozásnak ne kelljen az oldalsávot kölcsönöznie.
+    pub(super) iro: Option<Rc<BeallitasIro>>,
     volt_nezet_adat: bool,
     volt_felhasznaloi_valtas: bool,
     nezet_sorok: Vec<MappaRendezesiSor>,
@@ -42,7 +46,8 @@ impl OldalsavKezelo {
             modell: OldalsavModell::uj(tarolt, rendszer_mappak, figyelt_gyokerek),
             lista,
             boritok: HashMap::new(),
-            iro,
+            borito_kerve: HashMap::new(),
+            iro: iro.map(Rc::new),
             volt_nezet_adat: false,
             volt_felhasznaloi_valtas: false,
             nezet_sorok: Vec::new(),
@@ -177,6 +182,17 @@ impl OldalsavKezelo {
         self.boritok.insert(ut, img);
         self.modell.belyegkepek_latszanak()
     }
+
+    /// Feljegyzi a mappa borítókérését; hamis, ha ugyanezt a képet már kértük. Új kép vagy
+    /// módosult fájl (méret, idő) ugyanabban a mappában újra kérésnek számít.
+    fn borito_kerese_uj(&mut self, foto: &Foto) -> bool {
+        let mappa = foto.ut.parent().map(Path::to_path_buf).unwrap_or_default();
+        if self.borito_kerve.get(&mappa) == Some(foto) {
+            return false;
+        }
+        self.borito_kerve.insert(mappa, foto.clone());
+        true
+    }
 }
 
 /// A Slint két üres képet nem tekint egyenlőnek, ezért a borító csak akkor számít,
@@ -223,7 +239,8 @@ fn gorgetes_mappara(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
     }
 }
 
-/// Beköti a mappalista, faágak és gyűjtemény-fejléc visszahívásait.
+/// Beköti a mappalista, faágak és gyűjtemény-fejléc visszahívásait, valamint az ablak
+/// bezárását, amely megvárja a nézetbeállítások mentését.
 pub(super) fn bekot_visszahivasok(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -273,6 +290,12 @@ pub(super) fn bekot_visszahivasok(
         ok.modell.fejlec_kapcsol();
         ok.szinkronizal(&app);
     });
+
+    let iro = oldalsav_kezelo.borrow().iro.clone();
+    app.window().on_close_requested(move || {
+        varj_beallitas_mentesre(iro.as_deref());
+        slint::CloseRequestResponse::HideWindow
+    });
 }
 
 /// A kijelölt sort a mappalista látható részébe görgeti.
@@ -316,5 +339,44 @@ pub(super) fn nezet_menu_valasztas(
     if let Some(ut) = felfedett {
         gorgetes_mappara(app, allapot, &ut);
         aktiv_sorhoz_gorget(app);
+    }
+    kuldd_borito_munkakat(allapot, oldalsav_kezelo);
+}
+
+pub(super) fn borito_munkak_allapotbol(
+    allapot: &RefCell<Allapot>,
+    oldalsav_kezelo: &RefCell<OldalsavKezelo>,
+) -> Vec<Munka> {
+    if !oldalsav_kezelo.borrow().modell.belyegkepek_latszanak() {
+        return Vec::new();
+    }
+    allapot.borrow().elso_kepek()
+}
+
+pub(super) fn kuldd_borito_munkakat(
+    allapot: &RefCell<Allapot>,
+    oldalsav_kezelo: &RefCell<OldalsavKezelo>,
+) {
+    let jeloltek = borito_munkak_allapotbol(allapot, oldalsav_kezelo);
+    if jeloltek.is_empty() {
+        return;
+    }
+    let ujak: Vec<Munka> = {
+        let mut ok = oldalsav_kezelo.borrow_mut();
+        jeloltek
+            .into_iter()
+            .filter(|m| ok.borito_kerese_uj(&m.foto))
+            .collect()
+    };
+    if !ujak.is_empty() {
+        allapot.borrow().munkak().hatter_elore(ujak);
+    }
+}
+
+/// A bezárási esemény és az eseményhurok vége is ezt hívja. Szándékosan magát az írót kapja,
+/// nem az oldalsáv állapotát: a bezárás egy módosító kölcsönzés közben is érkezhet.
+pub(super) fn varj_beallitas_mentesre(iro: Option<&BeallitasIro>) {
+    if let Some(iro) = iro {
+        let _ = iro.varj_kilepeskor(KILEPESI_MENTES_HATARIDO);
     }
 }

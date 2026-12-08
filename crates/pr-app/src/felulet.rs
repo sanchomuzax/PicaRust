@@ -302,10 +302,11 @@ impl Kezelo {
     /// Az oldalsáv borítóihoz kellő képek. Az ablakban a háttérsor tölti be őket, a
     /// képernyőkép-módnak viszont nincsenek bélyegkép-szálai.
     pub(crate) fn borito_munkak(&self) -> Vec<Munka> {
-        if !self.oldalsav_kezelo.borrow().modell.belyegkepek_latszanak() {
-            return Vec::new();
-        }
-        self.allapot.borrow().elso_kepek()
+        oldalsav_felulet::borito_munkak_allapotbol(&self.allapot, &self.oldalsav_kezelo)
+    }
+
+    fn kuldd_borito_munkakat(&self) {
+        oldalsav_felulet::kuldd_borito_munkakat(&self.allapot, &self.oldalsav_kezelo);
     }
 
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -377,6 +378,7 @@ impl Kezelo {
                 foto,
                 mutat: false,
             }));
+        self.kuldd_borito_munkakat();
         if let Some((elso_erintett_sor, erintett_sor_db)) = felvetel.uj_sorok {
             let vegso_erintett_sor = elso_erintett_sor + erintett_sor_db;
             let regi_sor_vege = vegso_erintett_sor.min(felvetel.regi_sor_db);
@@ -478,6 +480,7 @@ impl Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .alkalmaz_indulo_beallitas(app, indulo);
+                self.kuldd_borito_munkakat();
             }
             Eredmeny::NezetAdat { rendezesi_sorok } => {
                 self.oldalsav_kezelo
@@ -560,6 +563,9 @@ impl Kezelo {
                     }
                 }
                 self.munkak.hatter(alkalmazas.munkak);
+                if alkalmazas.racs_frissult {
+                    self.kuldd_borito_munkakat();
+                }
                 self.kereses.borrow_mut().mappak_valtoztak(mappak);
             }
             Eredmeny::Kereses { sorszam, talalat } => {
@@ -697,6 +703,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
+<<<<<<< HEAD
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(
         &app,
         beallitas.gyoker.clone(),
@@ -708,8 +715,22 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
             kezelo.utem(app);
         },
     );
+=======
+
+    let kilepo_iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
+
+    let idozito = Timer::default();
+    let gyenge = app.as_weak();
+    idozito.start(TimerMode::Repeated, Duration::from_millis(15), move || {
+        if let Some(app) = gyenge.upgrade() {
+            kezelo.utem(&app);
+        }
+    });
+>>>>>>> origin/main
     naplo("ablak indul");
     app.run()?;
+    // a Kilépés menüpont bezárási esemény nélkül állítja le az eseményhurkot
+    oldalsav_felulet::varj_beallitas_mentesre(kilepo_iro.as_deref());
     naplo("ablak bezarva");
     Ok(())
 }

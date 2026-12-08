@@ -383,6 +383,114 @@ fn az_osszeveto_kuszobok_es_meretelteres_kezelese() -> Result<(), String> {
     Ok(())
 }
 
+/// A képpont a várt szín közelében van (a bélyegkép JPEG-gyorstáron át érkezik).
+fn kozel(kep: &RgbImage, x: u32, y: u32, szin: Rgb<u8>) -> bool {
+    let kapott = kep.get_pixel(x, y).0;
+    kapott.iter().zip(szin.0).all(|(&a, b)| a.abs_diff(b) <= 12)
+}
+
+/// Van-e az oldalsáv `sor`-adik sorában, az `x0` oszloptól, a háttértől eltérő képpont.
+fn sorban_van_rajz(kep: &RgbImage, sor: u32, x0: u32) -> bool {
+    let teto = 51 + 22 * sor;
+    (teto..teto + 22).any(|y| (x0..220).any(|x| *kep.get_pixel(x, y) != Rgb([243, 243, 243])))
+}
+
+#[test]
+fn a_teljes_fa_kepernyokep_megjeleniti_a_fat_es_a_boritokat() -> Result<(), String> {
+    const MAPPAIKON: Rgb<u8> = Rgb([157, 192, 224]);
+    const TEL: Rgb<u8> = Rgb([70, 110, 160]);
+    const ALMA: Rgb<u8> = Rgb([170, 60, 50]);
+    const ZETA: Rgb<u8> = Rgb([190, 150, 40]);
+    let alap = TesztMappa::uj("teljes-fa")?;
+    // Relatív képtárútvonal: így a fa mélysége, és vele a borító helye, nem függ attól, hol a
+    // munkafa. A teszt munkakönyvtára a csomag mappája.
+    let nev = alap.file_name().ok_or("nincs próbamappanév")?;
+    let keptar = Path::new("../../.tmp").join(nev).join("kepek");
+    let gyorstar = alap.join("gyorstar");
+    let kimenet = alap.join("picarust-fa.png");
+    // A `zeta` a rácsban már nem látszik: borítót csak az előre kért borítómunkából kaphat.
+    for (mappa, darab, szin) in [
+        ("2022 tel", 2, TEL),
+        ("alma", 1, ALMA),
+        ("nyaralas/balaton", 3, Rgb([60, 140, 90])),
+        ("nyaralas/hegyek", 2, Rgb([120, 90, 150])),
+        ("zeta", 1, ZETA),
+    ] {
+        for i in 0..darab {
+            let ut = keptar.join(mappa).join(format!("kep-{i}.png"));
+            teszt_kepet_ir(&ut, 160, 120, szin)?;
+        }
+    }
+    crate::beallitas_tar::kiir(
+        &gyorstar,
+        &[
+            (
+                crate::mappalista_nezet::KULCS_FA_NEZET,
+                crate::mappalista_nezet::TaroltErtek::Logikai(true),
+            ),
+            (
+                crate::mappalista_nezet::KULCS_RENDEZES,
+                crate::mappalista_nezet::TaroltErtek::Szoveg("name".to_owned()),
+            ),
+        ],
+    )?;
+
+    keszit_kulon_szalon(KepernyokepCel {
+        gyoker: keptar,
+        gyorstar,
+        kimenet: kimenet.clone(),
+        szelesseg: 1000,
+        magassag: 680,
+        aktiv_mappa: None,
+        allapot: None,
+        nezo_id: None,
+        kereses: None,
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_string(),
+    })?;
+    let kep = image::open(&kimenet)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+
+    // A sorok (mélység, borítószín) a gyökér alatt: a gép rendszermappái, a képtárig vezető
+    // öt szint (`..`, `..`, `.tmp`, a próbamappa, `kepek`), majd a négy mappa.
+    let rendszer = crate::beallitas_tar::fa_rendszermappak().len();
+    let sorok: Vec<(u32, Option<Rgb<u8>>)> = std::iter::repeat_n((1, None), rendszer)
+        .chain((1..=5).map(|melyseg| (melyseg, None)))
+        .chain([Some(TEL), Some(ALMA), None, Some(ZETA)].map(|borito| (6, borito)))
+        .collect();
+
+    assert!(
+        sorban_van_rajz(&kep, 0, 0),
+        "a gyökérsor nem rajzolódott ki"
+    );
+    for (sor, &(melyseg, borito)) in (1..).zip(&sorok) {
+        let teto = 51 + 22 * sor;
+        // a fanyíl utáni ikonhely bal széle az `oldalsav.slint` elrendezése szerint
+        let ikon = 22 + 17 * melyseg;
+        let (x, y, szin) = match borito {
+            Some(szin) => (ikon + 10, teto + 11, szin),
+            None => (ikon + 6, teto + 12, MAPPAIKON),
+        };
+        assert!(
+            kozel(&kep, x, y, szin),
+            "{sor}. sor: az ikon helyén {:?} van {szin:?} helyett",
+            kep.get_pixel(x, y)
+        );
+        assert!(
+            sorban_van_rajz(&kep, sor, ikon + 21),
+            "{sor}. sor: a mappanév nem rajzolódott ki"
+        );
+    }
+    let utan = u32::try_from(sorok.len() + 1).map_err(|h| h.to_string())?;
+    assert!(
+        !sorban_van_rajz(&kep, utan, 0),
+        "a fa a vártnál több sort rajzolt"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_keresoszoval_a_racsban_csak_a_talalat_kepe_latszik() -> Result<(), String> {
     let alap = TesztMappa::uj("kereses")?;

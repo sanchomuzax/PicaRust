@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{Model, Rgb8Pixel};
 
+use super::nezetmenu_felulet_tesztek::{FA, NEZET_GOMB};
 use super::*;
+use crate::beallitas_tar::TaroltMappalistaAdat;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::menusor;
 use crate::munkasok::InduloBeallitas;
@@ -428,5 +430,299 @@ fn a_nezetmenu_a_bal_oldalsav_es_a_perzisztencia_a_modellek_szerint_mukodik() ->
     assert!(menu_ujra.sort_reverse_pipa);
     assert!(menu_ujra.shortcut_mypics_pipa);
     drop(kezelo_ujra);
+    Ok(())
+}
+
+fn valodi_teszt_kep(ut: &Path, szin: image::Rgb<u8>) -> Result<Foto, String> {
+    if let Some(szulo) = ut.parent() {
+        std::fs::create_dir_all(szulo).map_err(|h| h.to_string())?;
+    }
+    image::RgbImage::from_pixel(32, 24, szin)
+        .save_with_format(ut, image::ImageFormat::Png)
+        .map_err(|h| h.to_string())?;
+    let meta = std::fs::metadata(ut).map_err(|h| h.to_string())?;
+    let mtime_ns = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos() as i128);
+    Ok(Foto {
+        ut: ut.to_path_buf(),
+        meret: meta.len(),
+        mtime_ns,
+    })
+}
+
+#[test]
+fn inditaskor_a_borito_munkak_a_hatter_elejere_kerulnek() -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("borito_sorrend")?;
+    crate::beallitas_tar::kiir(
+        &gyorstar.0,
+        &[(
+            crate::mappalista_nezet::KULCS_FA_NEZET,
+            crate::mappalista_nezet::TaroltErtek::Logikai(true),
+        )],
+    )?;
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = Kezelo::teszt_uj(
+        &app,
+        PathBuf::from("/teszt"),
+        gyorstar.0.clone(),
+        RendszerMappak::default(),
+        Vec::new(),
+    );
+    let mappak = vec![
+        teszt_mappa("/teszt/a", vec![(10, 1), (20, 2), (30, 3), (40, 4)]),
+        teszt_mappa("/teszt/b", vec![(50, 5)]),
+    ];
+    kezelo.teszt_betolt(&app, mappak)?;
+
+    assert_eq!(kezelo.borito_munkak().len(), 2);
+    let elso = kezelo.munkak.kivesz();
+    let masodik = kezelo.munkak.kivesz();
+    assert!(
+        elso.mutat && masodik.mutat,
+        "a borítómunkák nem kerültek előre megjelenítő kéréssel: ({}, {})",
+        elso.mutat,
+        masodik.mutat
+    );
+    let elso_utak = [elso.foto.ut, masodik.foto.ut];
+    assert_eq!(
+        elso_utak,
+        [
+            PathBuf::from("/teszt/a/kep-0.jpg"),
+            PathBuf::from("/teszt/b/kep-0.jpg"),
+        ]
+    );
+    Ok(())
+}
+
+/// A háttérsorban álló megjelenítő kérések útvonalai, a sorrendjükben; a sort kiüríti.
+/// A sürgős sor a rács látható celláié, az nem borítókérés.
+fn sorban_allo_boritok(kezelo: &Kezelo) -> Vec<PathBuf> {
+    while kezelo.munkak.kivesz_surgos().is_some() {}
+    std::iter::from_fn(|| (kezelo.munkak.hossz() > 0).then(|| kezelo.munkak.kivesz()))
+        .filter(|munka| munka.mutat)
+        .map(|munka| munka.foto.ut)
+        .collect()
+}
+
+/// Fanézettel induló ablak (a borítók látszanak), két mappával; az induló kéréseket is adja.
+fn fanezetes_ket_mappa(nev: &str) -> Result<(TesztGyorstar, AppWindow, Kezelo), String> {
+    let gyorstar = TesztGyorstar::uj(nev)?;
+    crate::beallitas_tar::kiir(
+        &gyorstar.0,
+        &[(
+            crate::mappalista_nezet::KULCS_FA_NEZET,
+            crate::mappalista_nezet::TaroltErtek::Logikai(true),
+        )],
+    )?;
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = Kezelo::teszt_uj(
+        &app,
+        PathBuf::from("/teszt"),
+        gyorstar.0.clone(),
+        RendszerMappak::default(),
+        Vec::new(),
+    );
+    kezelo.teszt_betolt(&app, ket_mappa())?;
+    Ok((gyorstar, app, kezelo))
+}
+
+fn ket_mappa() -> Vec<Mappa> {
+    vec![
+        teszt_mappa("/teszt/a", vec![(10, 1), (20, 2)]),
+        teszt_mappa("/teszt/b", vec![(50, 5)]),
+    ]
+}
+
+#[test]
+fn valtozaskor_csak_a_meg_nem_kert_boritok_mennek_ujra() -> Result<(), String> {
+    let (_gyorstar, app, mut kezelo) = fanezetes_ket_mappa("borito_valtozas")?;
+    assert_eq!(
+        sorban_allo_boritok(&kezelo),
+        [
+            PathBuf::from("/teszt/a/kep-0.jpg"),
+            PathBuf::from("/teszt/b/kep-0.jpg"),
+        ]
+    );
+
+    // az `a` változatlan, a `b` első képe módosult, a `c` új mappa
+    let mappak = vec![
+        teszt_mappa("/teszt/a", vec![(10, 1), (20, 2)]),
+        teszt_mappa("/teszt/b", vec![(51, 6)]),
+        teszt_mappa("/teszt/c", vec![(70, 7)]),
+    ];
+    let valtozasok = pr_scan::Valtozasok {
+        uj_mappak: vec![PathBuf::from("/teszt/c")],
+        uj_kepek: vec![PathBuf::from("/teszt/c/kep-0.jpg")],
+        modosult_kepek: vec![PathBuf::from("/teszt/b/kep-0.jpg")],
+        ..pr_scan::Valtozasok::default()
+    };
+    kezelo.egy_eredmeny(&app, Eredmeny::Valtozasok { valtozasok, mappak });
+
+    // a módosult képet a rács is megjelenítő kéréssel frissíti, a háttérsor végén
+    assert_eq!(
+        sorban_allo_boritok(&kezelo),
+        [
+            PathBuf::from("/teszt/b/kep-0.jpg"),
+            PathBuf::from("/teszt/c/kep-0.jpg"),
+            PathBuf::from("/teszt/b/kep-0.jpg"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_mar_kert_boritot_ujabb_nezetvaltas_sem_keri_megegyszer() -> Result<(), String> {
+    let (_gyorstar, app, kezelo) = fanezetes_ket_mappa("borito_kettozes")?;
+    assert_eq!(sorban_allo_boritok(&kezelo).len(), 2);
+
+    // a két váltás mindegyike újra végigmegy a borítókérésen
+    app.invoke_nezet_menu_valasztva("menuViewFlatFolderView".into());
+    app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
+
+    assert!(app.get_fa_nezet());
+    assert_eq!(sorban_allo_boritok(&kezelo), Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// Induláskor a tárolt fanézet a mappalista után is érkezhet: a borítók akkor kerülnek a
+/// háttérsor elejére, a már sorban álló rácsmunkák elé.
+#[test]
+fn a_mappak_utan_erkezo_indulo_beallitas_is_elore_keri_a_boritokat() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let (eredmeny_ki, be) = mpsc::channel();
+    let (arc_ki, _arc_be) = mpsc::channel();
+    let mut kezelo = Kezelo::uj(
+        &app,
+        PathBuf::from("/teszt"),
+        Arc::new(Sorban::uj()),
+        (eredmeny_ki, be),
+        arc_ki,
+        None,
+        crate::belyegfelirat::ALAPMOD,
+    );
+    kezelo.teszt_betolt(&app, ket_mappa())?;
+    // lapos nézet indexképek nélkül: eddig csak a három rácsmunka áll sorban
+    assert_eq!(kezelo.munkak.hossz(), 3);
+
+    kezelo.egy_eredmeny(
+        &app,
+        Eredmeny::InduloBeallitas(InduloBeallitas {
+            tarolt: TaroltMappalistaAdat {
+                fa_nezet: Some("true".to_owned()),
+                ..TaroltMappalistaAdat::default()
+            },
+            rendszer_mappak: RendszerMappak::default(),
+            fa_rendszermappak: Vec::new(),
+            figyelt_gyokerek: Vec::new(),
+        }),
+    );
+
+    assert!(app.get_fa_nezet());
+    assert_eq!(kezelo.munkak.hossz(), 5);
+    let elol = [kezelo.munkak.kivesz(), kezelo.munkak.kivesz()];
+    assert!(elol.iter().all(|munka| munka.mutat));
+    assert_eq!(
+        elol.map(|munka| munka.foto.ut),
+        [
+            PathBuf::from("/teszt/a/kep-0.jpg"),
+            PathBuf::from("/teszt/b/kep-0.jpg"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn nezetvaltaskor_a_borito_munkak_betoltodnek_a_hattersorbol() -> Result<(), String> {
+    let alap = TesztGyorstar::uj("borito_valtas")?;
+    let keptar = alap.0.join("keptar");
+    let gyorstar = alap.0.join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    let m1_fotok = vec![
+        valodi_teszt_kep(&keptar.join("alpha/0.png"), image::Rgb([200, 30, 30]))?,
+        valodi_teszt_kep(&keptar.join("alpha/1.png"), image::Rgb([200, 30, 30]))?,
+    ];
+    let m2_fotok = vec![valodi_teszt_kep(
+        &keptar.join("beta/0.png"),
+        image::Rgb([30, 120, 220]),
+    )?];
+    let mappak = vec![
+        Mappa {
+            ut: keptar.join("alpha"),
+            nev: "alpha".to_owned(),
+            fotok: m1_fotok,
+        },
+        Mappa {
+            ut: keptar.join("beta"),
+            nev: "beta".to_owned(),
+            fotok: m2_fotok,
+        },
+    ];
+
+    let (ablak, app) = probaablak()?;
+    let mut kezelo = Kezelo::teszt_uj(
+        &app,
+        keptar,
+        gyorstar.clone(),
+        RendszerMappak::default(),
+        Vec::new(),
+    );
+    munkasok::indit_belyegkep_szalak(1, &kezelo.munkak, kezelo.eredmeny_kuldo(), &gyorstar);
+    kezelo.teszt_betolt(&app, mappak)?;
+
+    let hatar = Instant::now() + Duration::from_secs(3);
+    while kezelo.munkak.hossz() > 0 && Instant::now() < hatar {
+        kezelo.utem(&app);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    kezelo.utem(&app);
+    let _ = rajz(&ablak);
+    let oldalsav = kezelo.oldalsav_lista();
+    assert!(
+        (0..oldalsav.row_count())
+            .filter_map(|i| oldalsav.row_data(i))
+            .all(|e| !e.van_borito),
+        "lapos módban kikapcsolt indexképnél nem lehet borító"
+    );
+
+    // Valódi nézetváltás (az oldalsáv menügombja, majd Fanézet) után a borítók előtöltődnek.
+    let ablak_ref = app.window();
+    for (x, y) in [NEZET_GOMB, FA] {
+        let _ = rajz(&ablak);
+        let position = slint::LogicalPosition::new(x, y);
+        let button = slint::platform::PointerEventButton::Left;
+        ablak_ref.dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+        ablak_ref.dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+        std::thread::sleep(Duration::from_millis(120));
+        slint::platform::update_timers_and_animations();
+        ablak_ref
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+        slint::platform::update_timers_and_animations();
+        kezelo.utem(&app);
+        let _ = rajz(&ablak);
+    }
+
+    assert!(app.get_fa_nezet(), "a fanézetre kattintás nem váltott át");
+
+    let hatar = Instant::now() + Duration::from_secs(3);
+    let mut kesz = false;
+    while Instant::now() < hatar {
+        kezelo.utem(&app);
+        let mappasorok: Vec<MappaElem> = (0..oldalsav.row_count())
+            .filter_map(|i| oldalsav.row_data(i))
+            .filter(|e| e.fajta == "folder" && (e.nev == "alpha" || e.nev == "beta"))
+            .collect();
+        if mappasorok.len() == 2 && mappasorok.iter().all(|e| e.van_borito) {
+            kesz = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        kesz,
+        "nézetváltáskor a borítómunkák nem töltötték be az oldalsáv borítóit"
+    );
     Ok(())
 }

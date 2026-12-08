@@ -1,8 +1,13 @@
 //! A nézetbeállítások, rendszermappák és figyelt gyökerek lemezkezelése (háttérszálon hívandó).
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
+use std::time::Duration;
+
+/// A nézetbeállítások mentésének maximális várakozási ideje bezáráskor.
+pub(crate) const KILEPESI_MENTES_HATARIDO: Duration = Duration::from_secs(2);
 
 use crate::mappalista_nezet::{
     RendszerMappak, TaroltBeallitas, TaroltErtek, KULCS_BELYEGKEPEK, KULCS_EGYSZERUSITETT,
@@ -126,13 +131,16 @@ pub fn kiir(gyorstar: &Path, valtozasok: &[(&str, TaroltErtek)]) -> Result<(), S
 
 enum MentesUzenet {
     Ir(Vec<(&'static str, TaroltErtek)>),
-    #[cfg(test)]
     Szinkron(Sender<()>),
+    #[cfg(test)]
+    Kesleltetes(Duration),
 }
 
 /// Sorosított háttérszálon író beállításmentő, hogy a felület szála sose végezzen lemezműveletet.
 pub struct BeallitasIro {
     ki: Sender<MentesUzenet>,
+    /// Igaz, amíg van olyan sorba tett mentés, amelyre kilépéskor még nem vártunk.
+    varando: Cell<bool>,
 }
 
 impl BeallitasIro {
@@ -147,14 +155,20 @@ impl BeallitasIro {
                             naplo(&format!("beallitas-mentesi hiba: {hiba}"));
                         }
                     }
-                    #[cfg(test)]
                     MentesUzenet::Szinkron(ack) => {
                         let _ = ack.send(());
+                    }
+                    #[cfg(test)]
+                    MentesUzenet::Kesleltetes(ido) => {
+                        std::thread::sleep(ido);
                     }
                 }
             }
         });
-        Self { ki }
+        Self {
+            ki,
+            varando: Cell::new(false),
+        }
     }
 
     /// Sorba teszi a beállításváltozások háttérbeli mentését.
@@ -164,15 +178,50 @@ impl BeallitasIro {
         }
         if self.ki.send(MentesUzenet::Ir(valtozasok)).is_err() {
             naplo("a beallitasmento szal leallt");
+            return;
         }
+        self.varando.set(true);
+    }
+
+    /// Kilépéskor megvárja a sorban álló mentéseket, legfeljebb a megadott ideig.
+    ///
+    /// Több kilépési út is hívja (bezárási esemény, az eseményhurok vége, eldobás), de egy
+    /// mentésre csak az első vár, így a kilépés együtt sem tart tovább a határidőnél.
+    /// `None`: nem volt mire várni; `Some(false)`: a határidő lejárt.
+    pub fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
+        if !self.varando.replace(false) {
+            return None;
+        }
+        let kesz = self.varj_hataridovel(hatarido);
+        if !kesz {
+            naplo("a beallitasok mentese bezaraskor tullepte a hataridot");
+        }
+        Some(kesz)
+    }
+
+    /// Megvárja a sorba tett mentések lefutását a megadott határidőn belül.
+    pub fn varj_hataridovel(&self, hatarido: Duration) -> bool {
+        let (ack_ki, ack_be) = mpsc::channel();
+        if self.ki.send(MentesUzenet::Szinkron(ack_ki)).is_err() {
+            return false;
+        }
+        ack_be.recv_timeout(hatarido).is_ok()
     }
 
     #[cfg(test)]
     pub fn kivar(&self) {
-        let (ack_ki, ack_be) = mpsc::channel();
-        if self.ki.send(MentesUzenet::Szinkron(ack_ki)).is_ok() {
-            let _ = ack_be.recv();
-        }
+        let _ = self.varj_hataridovel(Duration::from_secs(5));
+    }
+
+    #[cfg(test)]
+    pub fn kesleltet(&self, ido: Duration) {
+        let _ = self.ki.send(MentesUzenet::Kesleltetes(ido));
+    }
+}
+
+impl Drop for BeallitasIro {
+    fn drop(&mut self) {
+        let _ = self.varj_kilepeskor(KILEPESI_MENTES_HATARIDO);
     }
 }
 
@@ -298,6 +347,7 @@ pub fn figyelt_gyokerek_beolvas(gyorstar: &Path, gyoker: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tesztek {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn a_rendszermappak_a_spec_sorrendjeben_a_letezok_a_sajatmappa_nelkul() -> Result<(), String> {
@@ -328,18 +378,81 @@ mod tesztek {
     }
 
     #[test]
+<<<<<<< HEAD
     fn az_ures_figyelt_lista_mentett_ures_erteket_jelent() -> Result<(), String> {
         let tarolo = Path::new(env!("CARGO_MANIFEST_DIR"))
+=======
+    fn a_hataridos_varakozas_megvarja_a_mentest_es_idokorlattal_visszater() -> Result<(), String> {
+        let alap = Path::new(env!("CARGO_MANIFEST_DIR"))
+>>>>>>> origin/main
             .ancestors()
             .nth(2)
             .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
             .join(".tmp")
+<<<<<<< HEAD
             .join(format!("pr-360-ures-figyelt-{}", std::process::id()));
         std::fs::create_dir_all(&tarolo).map_err(|hiba| hiba.to_string())?;
         std::fs::write(tarolo.join("watchedfolders.txt"), []).map_err(|hiba| hiba.to_string())?;
         let kapott = figyelt_gyokerek_beolvas(&tarolo, Path::new("/keptar"));
         let _ = std::fs::remove_dir_all(&tarolo);
         assert!(kapott.is_empty());
+=======
+            .join(format!("pr-352-iro-{}", std::process::id()));
+        std::fs::create_dir_all(&alap).map_err(|h| h.to_string())?;
+        let iro = BeallitasIro::indit(alap.clone());
+        iro.kesleltet(Duration::from_millis(200));
+        iro.ment(vec![(KULCS_FA_NEZET, TaroltErtek::Logikai(true))]);
+        assert!(
+            !iro.varj_hataridovel(Duration::from_millis(20)),
+            "a rövid határidőnek le kell járnia a lassú írás közben"
+        );
+        assert!(
+            iro.varj_hataridovel(Duration::from_secs(2)),
+            "a megfelelő határidőnek meg kell várnia a mentést"
+        );
+        assert_eq!(beolvas(&alap).fa_nezet.as_deref(), Some("true"));
+        drop(iro);
+        let _ = std::fs::remove_dir_all(&alap);
+        Ok(())
+    }
+
+    #[test]
+    fn kilepeskor_csak_egyszer_var_az_eldobas_sem_var_ujra() -> Result<(), String> {
+        let alap = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!("pr-352-egyszer-{}", std::process::id()));
+        std::fs::create_dir_all(&alap).map_err(|h| h.to_string())?;
+        let iro = BeallitasIro::indit(alap.clone());
+        let rovid = Duration::from_millis(20);
+        assert_eq!(
+            iro.varj_kilepeskor(rovid),
+            None,
+            "mentés nélkül nincs várakozás"
+        );
+
+        // az elakadt író jóval tovább dolgozik, mint amit az eldobás megvárhatna
+        iro.kesleltet(Duration::from_secs(1));
+        iro.ment(vec![(KULCS_FA_NEZET, TaroltErtek::Logikai(true))]);
+        assert_eq!(iro.varj_kilepeskor(rovid), Some(false), "lejárt határidő");
+        assert_eq!(iro.varj_kilepeskor(rovid), None, "másodszor nem vár");
+        let kezdet = Instant::now();
+        drop(iro);
+        let eldobas = kezdet.elapsed();
+        assert!(
+            eldobas < Duration::from_millis(500),
+            "az eldobás újra várt: {eldobas:?}"
+        );
+
+        // a háttérszál még befejezi az írást; a mappát csak utána törölhetjük
+        let hatar = Instant::now() + Duration::from_secs(5);
+        while beolvas(&alap).fa_nezet.is_none() && Instant::now() < hatar {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = std::fs::remove_dir_all(&alap);
+>>>>>>> origin/main
         Ok(())
     }
 }

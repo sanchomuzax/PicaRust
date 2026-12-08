@@ -326,6 +326,10 @@ impl Allapot {
         Some((mappa.ut.to_string_lossy().into_owned(), kep))
     }
 
+    pub(crate) fn munkak(&self) -> &Arc<Sorban<Munka>> {
+        &self.munkak
+    }
+
     /// Minden képes mappa első képe: ezekből lesz az oldalsáv borítója.
     pub(crate) fn elso_kepek(&self) -> Vec<Munka> {
         self.mappak
@@ -336,7 +340,7 @@ impl Allapot {
                 self.fotok.get(id).map(|foto| Munka {
                     id,
                     foto: foto.clone(),
-                    mutat: false,
+                    mutat: true,
                 })
             })
             .collect()
