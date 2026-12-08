@@ -12,7 +12,9 @@ use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel};
 
 use super::probapad::{Proba, Rajzolt, MAGAS, SZELES};
 use crate::helyimenu::{self, Fajta, Tetel, MUKODO_TETELEK};
-use crate::helyimenu_felulet::{ALBUM_FELTETELEK, IGAZ_FELTETELEK, MAPPA_FELTETELEK};
+use crate::helyimenu_felulet::{
+    ALBUM_FELTETELEK, IGAZ_FELTETELEK, MAPPA_FELTETELEK, TARSITAS_FELTETELEK,
+};
 use crate::menusor_felulet::tetel_parancsa;
 use crate::{Cella, HelyiMenuAllapot, MappaElem, MenuAllapot, Sor};
 
@@ -30,11 +32,9 @@ const REJTETT: [&str; 8] = [
 ];
 
 /// A modell többi feltétele: ma hamisak.
-const HAMIS_FELTETELEK: [&str; 5] = [
+const HAMIS_FELTETELEK: [&str; 3] = [
     "menu.personName !== \"\"",
-    "menu.nativeOpenWith",
     "menu.albums.length > 0",
-    "menu.openWithApps.length > 0",
     "menu._keresesAlmenu",
 ];
 
@@ -421,12 +421,20 @@ fn elo_es_pipalt(helyi: &Helyi) -> (BTreeSet<String>, BTreeSet<String>) {
     )
 }
 
+/// A kép menüjének élő tételei, ha a képhez nincs társított program.
+fn tarsitassal_elo() -> BTreeSet<String> {
+    BTreeSet::from([
+        "contextMenuOpen".to_string(),
+        "contextMenuOpenWithChoose".to_string(),
+    ])
+}
+
 #[test]
 fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
     let helyi = Helyi::uj()?;
     helyi.menut_nyit(kep_kozepe(0))?;
     let (elo, pipalt) = elo_es_pipalt(&helyi);
-    assert_eq!(elo, BTreeSet::from(["contextMenuOpen".to_string()]));
+    assert_eq!(elo, tarsitassal_elo());
     assert!(pipalt.is_empty(), "{pipalt:?}");
 
     helyi.proba.billentyuzik("Esc")?;
@@ -491,6 +499,8 @@ fn a_kep_es_mappa_menu_minden_feltetele_el_van_dontve() {
         .chain(MAPPA_FELTETELEK)
         .chain(ALBUM_FELTETELEK)
         .chain(&["menu.kijeloltKepekSzama === 1"])
+        // a Társítás feltételeit a `megnyitas_ezzel_felulet_tesztek.rs` próbálja (#332)
+        .chain(TARSITAS_FELTETELEK)
         .chain(&HAMIS_FELTETELEK)
         .copied()
         .collect();
@@ -547,7 +557,8 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     let helyi = Helyi::uj()?;
     let kep = helyi.menut_nyit(kep_kozepe(0))?;
     // 28 a gyökérben (a Megjelenítés és a két almenü nélkül), 4 és 1 az almenükben
-    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 26 + 4 + 1);
+    // a Társítás... él (#332), ezért az almenüjében nincs szürke sor
+    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 26 + 4);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa kijelölő parancsai közül az Összes kijelölése és a Megfordítás aktív
@@ -686,7 +697,7 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
 
     // az Eltávolítás az albumból és a Keresés a PicaRustban a 2. mérföldkőben tiltott (szürke)
     let (elo, _) = elo_es_pipalt(&helyi);
-    assert_eq!(elo, BTreeSet::from(["contextMenuOpen".to_string()]));
+    assert_eq!(elo, tarsitassal_elo());
     for azonosito in ["contextMenuRemoveFromAlbum", "contextMenuLocateInPicasa"] {
         let sor = helyi.proba.keresd(&sorok, azonosito)?;
         assert!(

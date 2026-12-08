@@ -19,6 +19,9 @@ mod probapad;
 mod helyi_menu;
 #[path = "idorend_felulet_tesztek.rs"]
 mod idorend;
+// a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
+#[path = "megnyitas_ezzel_felulet_tesztek.rs"]
+mod tarsitas;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
 
 /// A feltételes tételek, amelyek a PicaRustban nem látszanak: nincs tesztüzem és nincs

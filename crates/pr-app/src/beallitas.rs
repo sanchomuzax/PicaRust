@@ -30,8 +30,9 @@ pub struct Beallitas {
     pub kepernyokep: Option<KepernyokepBeallitas>,
     pub felirat_mod: String,
     pub(crate) felirat_mod_kapcsolo: bool,
-    /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`) vagy helyi menü
-    /// (`photoContextMenu`, `folderContextMenu`).
+    /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`), helyi menü
+    /// (`photoContextMenu`, `folderContextMenu`) vagy Társítás-nézet (`contextMenuOpenWithMenu`,
+    /// `openWithDialog`).
     pub kepernyokep_menu: Option<String>,
 }
 

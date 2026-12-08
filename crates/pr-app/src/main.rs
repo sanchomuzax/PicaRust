@@ -54,6 +54,9 @@ pub mod fajlmuveletek;
 pub mod gyujtemeny_jelszo;
 // A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
 pub mod helyek_megerosites;
+pub mod megnyitas_ezzel;
+// A Társítás (Megnyitás ezzel) bekötése a főablakba (#332).
+mod megnyitas_ezzel_felulet;
 pub mod mentes_keszlet;
 mod munkasok;
 mod prioritas;
@@ -103,7 +106,7 @@ mod felulet_generalt {
 
 use felulet_generalt::{
     AlbumElem, AppWindow, Cella, HelyiMenuAllapot, IdorendAllapot, IdorendPont, MappaElem,
-    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor, TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

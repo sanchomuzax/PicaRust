@@ -14,6 +14,10 @@ export global HelyiMenuAllapot {
     in property <length> y;
     // a Megjelenítés és szerkesztés célképének sorszáma, a menü megnyitásakor dől el
     in-out property <int> kep: -1;
+    // a jobb kattintott kép sorszáma (a Társítás célja)
+    in-out property <int> kattintott: -1;
+    // a nyitott menü Társítás almenüjének panelje, vagy -1
+    in-out property <int> tarsitas-panel: -1;
     // a rács kijelölése (a racs_felulet.rs írja): a kijelölt képek száma és a rács szerinti első
     in property <int> kijelolt-db: 0;
     in property <int> elso-kijelolt: -1;
