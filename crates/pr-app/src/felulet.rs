@@ -702,6 +702,10 @@ mod ures_racs_tesztek;
 mod racs_tesztek;
 
 #[cfg(test)]
+#[path = "talca_csuszka_tesztek.rs"]
+mod talca_csuszka_tesztek;
+
+#[cfg(test)]
 #[path = "felulet_feliratmod_tesztek.rs"]
 mod feliratmod_tesztek;
 

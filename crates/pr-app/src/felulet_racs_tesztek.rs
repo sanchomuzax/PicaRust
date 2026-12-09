@@ -620,7 +620,8 @@ fn csuszka_utan_a_ctrl_a_es_az_esc_is_elerheto() -> Result<(), String> {
 
     for (index, magassag) in [675, 680, 685].into_iter().enumerate() {
         proba.ablak.set_size(PhysicalSize::new(1000, magassag));
-        let csuszka_kozep = LogicalPosition::new(286.0 + 120.0, magassag as f32 - 65.0);
+        // a foglalat x 598..725, a vájat közepe 74 px-re az ablak aljától (#415)
+        let csuszka_kozep = LogicalPosition::new(598.0 + 63.5, magassag as f32 - 74.0);
         {
             let ablak = proba.app.window();
             ablak.dispatch_event(WindowEvent::PointerMoved {
@@ -698,15 +699,16 @@ fn shift_kattintas_mappahataron_a_modell_horgonycsoportjat_hasznalja() -> Result
 fn csuszka_harom_ablakmagassagon_atmeretezi_a_racsot() -> Result<(), String> {
     let mut proba = Proba::uj(675)?;
     let ablak = proba.app.window();
-    let csuszka_x = 286.0;
-    let csuszka_szelesseg = 240.0;
+    // a foglalat a PicasaPy szerint x 598, 127 px széles (#415)
+    let csuszka_x = 598.0;
+    let csuszka_szelesseg = 127.0;
     for magassag in [675, 680, 685] {
         proba.ablak.set_size(PhysicalSize::new(1000, magassag));
         for (x, kicsi) in [
             (csuszka_x + 4.0, true),
             (csuszka_x + csuszka_szelesseg - 4.0, false),
         ] {
-            let hely = LogicalPosition::new(x, magassag as f32 - 65.0);
+            let hely = LogicalPosition::new(x, magassag as f32 - 74.0);
             ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
             ablak.dispatch_event(WindowEvent::PointerPressed {
                 position: hely,

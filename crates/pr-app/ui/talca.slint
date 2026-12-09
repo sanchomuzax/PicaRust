@@ -1,0 +1,139 @@
+// Az alsó tálca elemei a PicasaPy `TrayBar.qml`, `TrayScratchPanel.qml` és `TrayTopRow.qml` szerint (#415):
+// a képtálca doboza és a bélyegméret-csúszka (`EditorSlider`, `scaleslider` család).
+// Minden szám a PicasaPy offscreen futásából mért (`tests/talca_csuszka_picasapy.py`).
+
+// A képtálca doboza (`trayScratchBack`): fehér, 1 px-es kerettel, 2 px-es sarokkal, 81 px magas.
+export component Keptalcadoboz inherits Rectangle {
+    height: 81px;
+    background: #ffffff;
+    border-width: 1px;
+    border-color: #d0d0c8;
+    border-radius: 2px;
+}
+
+// A bélyegméret-csúszka. A foglalat 127x22 px; a vájat 121x9 px (3 px behúzással), a fogantyú 16x22 px
+// (14x19 tömör rajz és lágy árnyék), a közepe a foglalat szélétől 8 px-re kezd. A kattintás vagy húzás a
+// fogantyú közepét a kurzor alá viszi, és a tartományból levágott egész értéket ad, mint a PicasaPy
+// `int thumbSize` tulajdonsága; a fogantyún megfogva sincs eltolás (QTest-tel mérve).
+export component Meretcsuszka inherits Rectangle {
+    in property <float> minimum: 72;
+    in property <float> maximum: 256;
+    in-out property <float> value: 144;
+    /// Az érték felhasználói mozdulatra változott (a PicasaPy `moved` jelzése).
+    callback changed(float);
+
+    width: 127px;
+    height: 22px;
+
+    property <length> fogantyu-szel: 16px;
+    property <length> ut: root.width - root.fogantyu-szel;
+    property <float> arany: root.maximum > root.minimum
+        ? clamp((root.value - root.minimum) / (root.maximum - root.minimum), 0, 1) : 0;
+    // a fogantyú egész képpontra kerekített helye, mint a PicasaPy-ban
+    property <length> fogantyu-x: round(root.arany * root.ut / 1px) * 1px;
+    property <bool> nyomva: ta.pressed;
+
+    // a nyomott fogantyú sötétebb (a PicasaPy `sliderHandle*Pressed` tokenjei)
+    property <color> bal-fent: root.nyomva ? #e1e1e1 : #f5f5f5;
+    property <color> bal-lent: root.nyomva ? #cdcdcd : #e1e1e1;
+    property <color> jobb-fent: root.nyomva ? #d6d6d6 : #eaeaea;
+    property <color> jobb-lent: root.nyomva ? #bfbfbf : #d3d3d3;
+
+    function ertek-helyen(x: length) -> float {
+        floor(root.minimum + clamp((x - root.fogantyu-szel / 2) / root.ut, 0, 1)
+            * (root.maximum - root.minimum))
+    }
+
+    function allit(x: length) {
+        let uj = root.ertek-helyen(x);
+        if (uj != root.value) {
+            root.value = uj;
+            root.changed(uj);
+        }
+    }
+
+    // a vájat: kékesszürke, 1 px-es kerettel és három világos jelölővonallal (két vég és a közép)
+    Rectangle {
+        x: 3px;
+        y: 7px;
+        width: root.width - 6px;
+        height: 9px;
+        background: #cad5e5;
+        border-width: 1px;
+        border-color: #9aa2ae;
+        border-radius: 4.5px;
+        for jel in 3: Rectangle {
+            x: round(1 + jel / 2 * (parent.width / 1px - 3)) * 1px;
+            y: 1px;
+            width: 1px;
+            height: parent.height - 2px;
+            background: #f3f5f9;
+        }
+    }
+
+    Rectangle {
+        x: root.fogantyu-x;
+        y: 2px;
+        width: root.fogantyu-szel;
+        height: 22px;
+
+        // a lágy árnyék jobbra és lefelé: három, egyre halványabb réteg
+        Rectangle { x: 1px; y: 1px; width: 14px; height: 19px; border-radius: 3px; background: #0000001a; }
+        Rectangle { x: 2px; y: 2px; width: 14px; height: 19px; border-radius: 3px; background: #00000012; }
+        Rectangle { x: 2px; y: 3px; width: 14px; height: 19px; border-radius: 3px; background: #0000000a; }
+
+        // a jobb fél a teljes lekerekített téglalap, a bal fél 7 px-re vágva fölé kerül
+        // (x és y nélkül a Slint a szülő közepére tenné az elemet, ezért mindenhol ki van írva)
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 14px;
+            height: 19px;
+            border-radius: 3px;
+            background: @linear-gradient(180deg, root.jobb-fent 0%, root.jobb-lent 100%);
+        }
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 7px;
+            height: 19px;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 14px;
+                height: 19px;
+                border-radius: 3px;
+                background: @linear-gradient(180deg, root.bal-fent 0%, root.bal-lent 100%);
+            }
+        }
+        // a keret
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 14px;
+            height: 19px;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: root.nyomva ? #8f8f8f : #b5b5b5;
+        }
+        // a vésett vonal: egy sötét és egy világos oszlop a fogantyú közepén
+        Rectangle { x: 6px; y: 5px; width: 1px; height: 9px; background: #c7c7c7; }
+        Rectangle { x: 7px; y: 5px; width: 1px; height: 9px; background: #f4f4f4; }
+    }
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+                root.allit(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.allit(self.mouse-x);
+            }
+        }
+    }
+}
