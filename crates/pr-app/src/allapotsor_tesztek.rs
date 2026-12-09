@@ -95,3 +95,33 @@ fn egy_kep_indexadat_nelkul_a_nevet_es_a_bejaras_meretet_irja() {
     };
     assert_eq!(egy_kep_szovege(None, &foto), "kep.jpg   2 KB");
 }
+
+#[test]
+fn a_mappafejlec_datuma_a_legkorabbi_felvetel_vagy_annak_hijan_a_fajlido() {
+    let adat = |felvetel: Option<&str>, fajl: &str| AllapotAdat {
+        meret: 1,
+        felveteli_ido: felvetel.map(str::to_owned),
+        fajl_ido: Some(fajl.to_owned()),
+        fajl_ido_pozitiv: true,
+        szelesseg: None,
+        magassag: None,
+        kulcsszavak: None,
+    };
+    let adatok: AllapotAdatok = [
+        (
+            "a/1.jpg",
+            adat(Some("2026-05-18T10:00:00"), "2020-01-01T10:00:00"),
+        ),
+        ("a/2.jpg", adat(None, "2019-01-01T10:00:00")),
+        ("b/1.jpg", adat(None, "2026-01-03T10:00:00")),
+        ("b/2.jpg", adat(None, "2026-01-02T10:00:00")),
+    ]
+    .into_iter()
+    .map(|(ut, adat)| (ut.into(), adat))
+    .collect();
+    let datumok = mappa_datumok(&adatok);
+    let datum = |mappa: &str| datumok.get(std::path::Path::new(mappa)).map(String::as_str);
+    assert_eq!(datum("a"), Some("2026. május 18., hétfő"));
+    assert_eq!(datum("b"), Some("2026. január 2., péntek"));
+    assert_eq!(datum("c"), None);
+}

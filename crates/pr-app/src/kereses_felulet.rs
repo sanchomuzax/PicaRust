@@ -208,9 +208,9 @@ impl KeresesKezelo {
         self.allapot.borrow_mut().szurd(utak);
         self.modell.ujraepit();
         if teljes {
-            // A lista a teljes rácsot csak a következő rajzoláskor méri ki, addig a régi,
-            // rövidebb tartalomhoz igazítaná a görgetést. A nullázott magasság jelzi, hogy a
-            // mérés még hátravan.
+            // A teljes rács magasságát a következő rácsütem írja be, addig a görgetés a régi,
+            // rövidebb tartalom határai közé szorulna. A nullázott magasság jelzi, hogy a
+            // visszaállítás még várat magára.
             app.set_racs_tartalom(0.0);
             self.visszaallitando = Some(self.elotti_gorgetes);
         } else if self.racson != self.szuro {

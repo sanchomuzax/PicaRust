@@ -227,6 +227,7 @@ impl Tarsitas {
                 ..Sor::default()
             },
             Sor {
+                teteje: crate::elrendezes::FEJLEC_MAGASSAG,
                 cellak: ModelRc::new(VecModel::from(cellak)),
                 ..Sor::default()
             },
@@ -267,7 +268,7 @@ impl Tarsitas {
     }
 
     pub(super) fn jobb_kattint(&self, oszlop: u8) {
-        let (x, y) = (310.0 + 160.0 * f32::from(oszlop), 291.0);
+        let (x, y) = (362.0 + 180.0 * f32::from(oszlop), 306.0);
         self.proba.rajzoltak.borrow_mut().clear();
         self.proba.mutat(x, y);
         let position = LogicalPosition::new(x, y);

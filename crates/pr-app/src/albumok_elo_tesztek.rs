@@ -9,7 +9,7 @@ use image::Rgb;
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize};
 
-use super::{teszt_kepet_ir, Proba, TesztMappa, SOR_MAGASSAG};
+use super::{teszt_kepet_ir, Proba, TesztMappa, OLDALSAV_TETEJE, SOR_MAGASSAG};
 use crate::albumlista::{self, AlbumDefinicio, AlbumFotoAdat, AlbumLista, AlbumMappaAdat};
 use crate::felulet::mappalista_felulet_tesztek::rajz;
 use crate::felulet::Kezelo;
@@ -392,7 +392,7 @@ fn sok_albumnal_a_mappalista_lathato_marad_es_az_albumok_gorgethetok() -> Result
             let fejlec = p.app.get_mappafejlec_y();
             assert!(fejlec + SOR_MAGASSAG + lista_magassag <= f32::from(magassag));
 
-            let elso_sor = 29.0 + SOR_MAGASSAG * 1.5;
+            let elso_sor = OLDALSAV_TETEJE + SOR_MAGASSAG * 1.5;
             p.kattint(80.0, elso_sor);
             assert_eq!(p.app.get_aktiv_album().as_str(), "]star");
 

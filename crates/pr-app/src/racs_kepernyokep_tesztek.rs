@@ -260,11 +260,12 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
                 PY_RACS_SZEL,
                 PY_RACS_MAG,
             )?;
+            // A képrács belseje mindkét képen a PicasaPy (272,90) pontján kezdődik.
             kivag_es_ment(
                 &teljesek[idx].1,
                 &pr_belso,
-                RACS_X,
-                RACS_Y,
+                PY_RACS_X,
+                PY_RACS_Y,
                 PY_RACS_SZEL,
                 PY_RACS_MAG,
             )?;

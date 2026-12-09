@@ -25,6 +25,8 @@ mod elo;
 static TESZT_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 const SOR_MAGASSAG: f32 = 22.0;
+/// Menüsor (29) és eszköztár (35): az oldalsáv itt kezdődik.
+const OLDALSAV_TETEJE: f32 = 29.0 + 35.0;
 const KIJELOLES: Rgb8Pixel = Rgb8Pixel {
     r: 0x25,
     g: 0x64,
@@ -231,7 +233,7 @@ impl Proba {
             .iter()
             .position(|e| e.token == token)
             .ok_or_else(|| format!("hiányzó album a felületen: {token}"))?;
-        let y = 29.0 + SOR_MAGASSAG + (idx as f32) * SOR_MAGASSAG + SOR_MAGASSAG / 2.0;
+        let y = OLDALSAV_TETEJE + SOR_MAGASSAG + (idx as f32) * SOR_MAGASSAG + SOR_MAGASSAG / 2.0;
         Ok((80.0, y))
     }
 
@@ -406,10 +408,11 @@ fn valodi_egerkattintas_albumra_es_vissza_mappara() -> Result<(), String> {
 
             // 5. Az "Albumok" fejlécre kattintva összecsukódik és a Mappák fejléc feljebb lép.
             let fejlec_nyitva = p.app.get_mappafejlec_y();
-            p.kattint(80.0, 40.0);
+            let szakaszfej = OLDALSAV_TETEJE + SOR_MAGASSAG / 2.0;
+            p.kattint(80.0, szakaszfej);
             assert!(p.app.get_albumok_csukva());
             assert!(p.app.get_mappafejlec_y() < fejlec_nyitva);
-            p.kattint(80.0, 40.0);
+            p.kattint(80.0, szakaszfej);
             assert!(!p.app.get_albumok_csukva());
             assert_eq!(p.app.get_mappafejlec_y(), fejlec_nyitva);
             Ok(())
@@ -487,14 +490,14 @@ fn a_kepernyokep_megjeleniti_az_albumok_szakaszt() -> Result<(), String> {
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(kep.dimensions(), (1000, 680));
-    // A zöld nyíl (▼) az Albumok szakasz fejlécében (y=29..51) és a különleges/rendes album
+    // A zöld nyíl (▼) az Albumok szakasz fejlécében (y=64..86) és a különleges/rendes album
     // ikonok színe (#7fbe78 zöld könyv és #eeae5e narancs könyv) megjelenik az oldalsávban.
     let van_zold_ikon =
-        (51..140).any(|y| (10..40).any(|x| *kep.get_pixel(x, y) == Rgb([127, 190, 120])));
+        (86..175).any(|y| (10..40).any(|x| *kep.get_pixel(x, y) == Rgb([127, 190, 120])));
     let van_narancs_ikon =
-        (51..160).any(|y| (10..40).any(|x| *kep.get_pixel(x, y) == Rgb([238, 174, 94])));
+        (86..195).any(|y| (10..40).any(|x| *kep.get_pixel(x, y) == Rgb([238, 174, 94])));
     let van_csillag =
-        (51..95).any(|y| (16..30).any(|x| *kep.get_pixel(x, y) == Rgb([245, 197, 24])));
+        (86..130).any(|y| (16..30).any(|x| *kep.get_pixel(x, y) == Rgb([245, 197, 24])));
     assert!(van_zold_ikon, "hiányzik a zöld különleges album ikon");
     assert!(
         van_csillag,
