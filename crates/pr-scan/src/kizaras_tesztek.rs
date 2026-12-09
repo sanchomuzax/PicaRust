@@ -92,7 +92,7 @@ fn a_kizart_mappa_a_fajaval_egyutt_kimarad_a_testverei_nem() -> Result<(), Strin
     assert_eq!(
         keptar.mappak(&[keptar.ut("nyito/kizart")]),
         ["", "nyito", "nyito/kizartas", "nyito/masik"],
-        "a kizart mappa, az alfái vagy a hasonló nevű testvér rossz helyen szerepel"
+        "a kizárt mappa, az alfái vagy a hasonló nevű testvér rossz helyen szerepel"
     );
     Ok(())
 }
