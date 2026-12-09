@@ -8,10 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, RgbImage};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits, RgbImage};
 
 pub const MERET: u32 = 144;
 const MINOSEG: u8 = 85;
+/// A bélyegkép tartalmának változata a gyorstár kulcsában: ha ugyanabból a fájlból más kép
+/// készül (2: EXIF-tájolás szerinti forgatás, #399), a régi bejegyzés nem kerülhet elő.
+const BELYEG_VALTOZAT: u8 = 2;
 
 /// Kész képpontok, amelyek szálak között átadhatók (a Slint képe nem az).
 pub struct Pixelek {
@@ -34,6 +38,7 @@ impl From<RgbImage> for Pixelek {
 /// A gyorstárfájl neve az útvonalból, a méretből és a módosítás idejéből.
 pub fn gyorstar_ut(gyorstar: &Path, ut: &Path, meret: u64, mtime_ns: i128) -> PathBuf {
     let mut h = DefaultHasher::new();
+    BELYEG_VALTOZAT.hash(&mut h);
     ut.hash(&mut h);
     meret.hash(&mut h);
     mtime_ns.hash(&mut h);
@@ -43,31 +48,61 @@ pub fn gyorstar_ut(gyorstar: &Path, ut: &Path, meret: u64, mtime_ns: i128) -> Pa
 }
 
 /// Dekódolás. JPEG-nél DCT-léptékezéssel: csak annyi képpont, hogy `legalabb` még meglegyen.
+/// Az EXIF-tájolást nem alkalmazza.
 pub fn dekodol(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
+    dekodol_tajolassal(ut, legalabb).map(|(kep, _)| kep)
+}
+
+/// A még forgatatlan képpontok és a fájl EXIF-tájolása.
+fn dekodol_tajolassal(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), String> {
     let jpeg = ut
         .extension()
         .and_then(|k| k.to_str())
         .map(|k| k.eq_ignore_ascii_case("jpg") || k.eq_ignore_ascii_case("jpeg"))
         .unwrap_or(false);
     if jpeg {
-        if let Some(kep) = jpeg_kicsiben(ut, legalabb) {
-            return Ok(kep);
+        if let Some(eredmeny) = jpeg_kicsiben(ut, legalabb) {
+            return Ok(eredmeny);
         }
     }
-    image::open(ut)
-        .map(DynamicImage::into_rgb8)
-        .map_err(|e| format!("{}: {e}", ut.display()))
+    teljes_meretben(ut).map_err(|e| format!("{}: {e}", ut.display()))
+}
+
+/// Dekódolás az `image` crate-tel, ugyanazzal a memóriakorláttal, mint az `image::open`.
+fn teljes_meretben(ut: &Path) -> ImageResult<(RgbImage, Orientation)> {
+    let mut dekoder = ImageReader::open(ut)?.into_decoder()?;
+    // ugyanaz a sorrend, mint az `ImageReader::decode`-ban: a lefoglalt bájtokkal csökkentett
+    // korlát a dekóderre is érvényes
+    let mut korlat = Limits::default();
+    korlat.reserve(dekoder.total_bytes())?;
+    dekoder.set_limits(korlat)?;
+    // a sérült EXIF nem akadálya a kép megjelenítésének
+    let tajolas = dekoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let kep = DynamicImage::from_decoder(dekoder)?;
+    Ok((kep.into_rgb8(), tajolas))
 }
 
 /// `None`, ha nem sima RGB JPEG: azt az `image` crate dekódolja.
-fn jpeg_kicsiben(ut: &Path, legalabb: u16) -> Option<RgbImage> {
+fn jpeg_kicsiben(ut: &Path, legalabb: u16) -> Option<(RgbImage, Orientation)> {
     let mut dekoder = jpeg_decoder::Decoder::new(BufReader::new(File::open(ut).ok()?));
     let (szel, mag) = dekoder.scale(legalabb, legalabb).ok()?;
     let adat = dekoder.decode().ok()?;
     if adat.len() != usize::from(szel) * usize::from(mag) * 3 {
         return None;
     }
-    RgbImage::from_raw(u32::from(szel), u32::from(mag), adat)
+    let tajolas = dekoder
+        .exif_data()
+        .and_then(Orientation::from_exif_chunk)
+        .unwrap_or(Orientation::NoTransforms);
+    let kep = RgbImage::from_raw(u32::from(szel), u32::from(mag), adat)?;
+    Some((kep, tajolas))
+}
+
+/// A kép az EXIF-tájolás szerint forgatva és tükrözve.
+fn forgat(kep: RgbImage, tajolas: Orientation) -> RgbImage {
+    let mut kep = DynamicImage::ImageRgb8(kep);
+    kep.apply_orientation(tajolas);
+    kep.into_rgb8()
 }
 
 /// Arányosan befér a megadott dobozba; nagyítás nincs.
@@ -81,6 +116,7 @@ pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
 }
 
 /// A bélyegkép a gyorstárból; ha nincs meg vagy sérült, elkészíti és elmenti.
+/// Az elkészült bélyegkép az EXIF-tájolás szerint áll, ahogy a PicasaPy-ban.
 pub fn betolt_vagy_keszit(
     ut: &Path,
     meret: u64,
@@ -92,7 +128,9 @@ pub fn betolt_vagy_keszit(
     if let Ok(kep) = image::open(&cel) {
         return Ok(kep.into_rgb8().into());
     }
-    let kicsi = kicsinyit(dekodol(ut, MERET as u16)?, MERET, MERET);
+    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16)?;
+    // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
+    let kicsi = forgat(kicsinyit(kep, MERET, MERET), tajolas);
     if let Err(hiba) = ment(&cel, &kicsi) {
         cache_hiba(&format!("gyorstar-iras sikertelen: {hiba}"));
     }
