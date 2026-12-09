@@ -182,7 +182,8 @@ fn a_regi_v2_szoveges_meret_es_ido_oszlopu_schemat_ujraepiti() -> Result<(), Str
     Ok(())
 }
 
-fn v4_schema_sql(meret_tipus: &str, mtime_tipus: &str) -> String {
+fn elozo_schema_sql(meret_tipus: &str, mtime_tipus: &str) -> String {
+    let elozo_verzio = 4;
     format!(
         "CREATE TABLE mappak (
              ut BLOB PRIMARY KEY NOT NULL,
@@ -218,7 +219,7 @@ fn v4_schema_sql(meret_tipus: &str, mtime_tipus: &str) -> String {
          );
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
-         PRAGMA user_version = 4;"
+         PRAGMA user_version = {elozo_verzio};"
     )
 }
 
@@ -228,7 +229,7 @@ fn aktualis_verzioju_szoveges_meret_es_ido_oszlopu_schemat_ujraepiti() -> Result
     let fajl = gy.join("index.sqlite");
     let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
     kapcsolat
-        .execute_batch(&v4_schema_sql("TEXT", "TEXT"))
+        .execute_batch(&elozo_schema_sql("TEXT", "TEXT"))
         .map_err(|hiba| hiba.to_string())?;
     drop(kapcsolat);
 
@@ -250,11 +251,11 @@ fn aktualis_verzioju_szoveges_meret_es_ido_oszlopu_schemat_ujraepiti() -> Result
     assert!(tipusok.contains(&("meret".to_string(), "INTEGER".to_string())));
     assert!(tipusok.contains(&("mtime_ns".to_string(), "INTEGER".to_string())));
 
-    // Ugyanez a v4 séma INTEGER meret/mtime_ns oszlopokkal nem vált ki újraépítést.
+    // Ugyanez az előző séma INTEGER meret/mtime_ns oszlopokkal nem vált ki újraépítést.
     let ep_fajl = gy.join("ep.sqlite");
     let ep_kapcsolat = rusqlite::Connection::open(&ep_fajl).map_err(|hiba| hiba.to_string())?;
     ep_kapcsolat
-        .execute_batch(&v4_schema_sql("INTEGER", "INTEGER"))
+        .execute_batch(&elozo_schema_sql("INTEGER", "INTEGER"))
         .map_err(|hiba| hiba.to_string())?;
     drop(ep_kapcsolat);
     drop(Index::megnyit(&ep_fajl).map_err(|hiba| hiba.to_string())?);

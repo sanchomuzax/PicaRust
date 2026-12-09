@@ -1,6 +1,6 @@
 //! PicasaPy névkulcsokhoz használt Unicode casefold.
 
-pub(crate) fn casefold(nev: &str) -> String {
+pub fn casefold(nev: &str) -> String {
     let mut kulcs = String::with_capacity(nev.len());
     for karakter in nev.chars() {
         match casefold_kivetel(karakter) {

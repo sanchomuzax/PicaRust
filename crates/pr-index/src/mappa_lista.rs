@@ -23,6 +23,13 @@ pub(crate) struct MappaIni {
     pub(crate) dokumentum: Option<IniDocument>,
 }
 
+impl MappaIni {
+    /// Hamis, ha van ini-fájl, de nem sikerült beolvasni vagy feldolgozni.
+    pub(crate) fn olvashato(&self) -> bool {
+        !self.van || self.dokumentum.is_some()
+    }
+}
+
 pub(crate) fn ini_beolvas(mappa: &Path) -> MappaIni {
     let forras = INI_NEVEK
         .iter()

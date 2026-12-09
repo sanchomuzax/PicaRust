@@ -453,7 +453,7 @@ fn mappalista_harmas_schemaverzio_v2_ujraepitest_ellenoriz() -> Result<(), Strin
         .map_err(|hiba| hiba.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 4);
+    assert_eq!(verzio, 5);
     assert_eq!(
         oszlopok,
         ["ut", "nev", "datum", "has_ini", "hidden"].map(str::to_string)

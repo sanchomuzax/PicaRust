@@ -2,15 +2,12 @@
 //!
 //! A mérce a PicasaPy `TimelineController` gyűjteményépítése:
 //! - a mappakártya dátuma a látható képek legkorábbi ideje (a mappa ini-dátuma nem számít);
-//! - a felhasználói album dátuma minden tagjának (a rejtetteknek is) legkorábbi ideje egész
-//!   másodpercre; a darabszám és a borító csak a látható tagoké;
+//! - a felhasználói album dátumát az első nem üres tagságkor rögzíti az index; a darabszám és a
+//!   borító csak a látható tagoké;
 //! - a „Legutóbb frissítve” dátuma a megnyitás ideje; a csillagos képeknek nincs kártyája;
 //! - azonos dátumnál a név, majd az azonosító dönt;
 //! - a dátumsáv két vége a látható képek és a kártyák dátumainak legkisebbje és legnagyobbja.
 //!
-//! **Eltérés a PicasaPy-tól:** a PicasaPy az album dátumát az első nem üres tagságkor rögzíti az
-//! indexben (`album_timeline_dates`), itt minden megnyitáskor a mostani tagokból számolódik.
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -108,15 +105,6 @@ fn kepidok(albumok: &AlbumLista) -> Kepidok<'_> {
     eredmeny
 }
 
-/// Az album dátuma: minden tag legkorábbi ideje egész másodpercre.
-fn album_datuma(albumok: &AlbumLista, sor: &AlbumSor) -> Option<IdorendDatum> {
-    sor.tagok()
-        .iter()
-        .filter_map(|ut| albumok.ido(ut))
-        .filter_map(|ido| datum(ido.split('.').next().unwrap_or(ido)))
-        .min()
-}
-
 fn album_neve(sor: &AlbumSor) -> String {
     if sor.tipus() == AlbumSorTipus::LegutobbFrissitett {
         return FRISS_NEV.to_owned();
@@ -168,7 +156,7 @@ pub(crate) fn tartalom(
         let ido = if sor.tipus() == AlbumSorTipus::LegutobbFrissitett {
             most
         } else {
-            album_datuma(albumok, sor)
+            albumok.albumdatum(sor.token()).and_then(datum)
         };
         tartomany.extend(ido);
         let mut bemenet = IdorendAlbumBemenet::album_sorbol(sor, ido, None);
@@ -192,3 +180,7 @@ pub(crate) fn tartalom(
 #[cfg(test)]
 #[path = "idorend_kartyak_tesztek.rs"]
 pub(crate) mod tesztek;
+
+#[cfg(test)]
+#[path = "idorend_albumdatum_tesztek.rs"]
+mod albumdatum_tesztek;

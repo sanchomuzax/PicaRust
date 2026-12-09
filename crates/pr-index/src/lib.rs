@@ -15,6 +15,7 @@ use std::time::Duration;
 use pr_scan::Mappa;
 use rusqlite::{params, Connection, TransactionBehavior};
 
+mod albumdatum;
 pub mod albumok;
 mod allapot_adat;
 mod casefold;
@@ -31,8 +32,12 @@ mod schema;
 pub use albumok::{
     album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
 };
+pub use casefold::casefold;
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
-use schema::{schema_allapot, schema_letrehoz, sqlite_szerint_serult, SchemaAllapot, SHEMA_VERZIO};
+pub use schema::SHEMA_VERZIO;
+use schema::{
+    schema_allapot, schema_letrehoz, schema_migral, sqlite_szerint_serult, SchemaAllapot,
+};
 
 pub use allapot_adat::AllapotAdat;
 
@@ -216,6 +221,7 @@ impl Index {
             let kepek::CelAdatok {
                 cel_mappak,
                 cel_kepek,
+                albumok,
                 figyelmeztetesek,
             } = kepek::cel_adatok(mappak, &regi_kepek)?;
             let tx = self
@@ -254,6 +260,7 @@ impl Index {
             mappa_lista::mappak_beszur(&tx, &cel_mappak, &korabban_rejtettek)?;
             kepek::kepek_beszur(&tx, &cel_kepek)?;
             mappa_lista::szamitott_datumok_kitoltese(&tx)?;
+            albumdatum::rogzit(&tx, &albumok, &cel_kepek)?;
             tx.execute(
                 "INSERT INTO kepek_keresesi_fts (rowid, nev) \
                  SELECT id, nev_keres FROM kepek",
@@ -353,6 +360,11 @@ impl Index {
         idorend::idok(&self.kapcsolat)
     }
 
+    /// A felhasználói albumok rögzített Időrend-dátuma token szerint rendezve.
+    pub fn idorend_albumdatumok(&self) -> Result<Vec<(String, String)>, Hiba> {
+        albumdatum::olvas(&self.kapcsolat)
+    }
+
     /// Az Albumok adatai mellett visszaadja a képek katalógusrekordjainak sorrendjét is.
     pub fn album_mappa_adatok_es_index_sorrend(
         &self,
@@ -380,7 +392,7 @@ fn kapcsolat_ellenorzes(fajl: &Path) -> Result<(Option<Connection>, SchemaAllapo
     if !sqlite_fejlece_ervenyes(fajl)? {
         return Ok((None, SchemaAllapot::AdatbazisSerult));
     }
-    let kapcsolat = match Connection::open(fajl) {
+    let mut kapcsolat = match Connection::open(fajl) {
         Ok(kapcsolat) => kapcsolat,
         Err(hiba) if sqlite_szerint_serult(&hiba) => {
             return Ok((None, SchemaAllapot::AdatbazisSerult));
@@ -390,6 +402,9 @@ fn kapcsolat_ellenorzes(fajl: &Path) -> Result<(Option<Connection>, SchemaAllapo
     kapcsolat
         .busy_timeout(Duration::from_secs(3))
         .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+    if let Err(hiba) = schema_migral(&mut kapcsolat) {
+        return Err(Hiba::Megnyitas(hiba.to_string()));
+    }
     let allapot = match schema_allapot(&kapcsolat) {
         Ok(allapot) => allapot,
         Err(hiba) if sqlite_szerint_serult(&hiba) => SchemaAllapot::AdatbazisSerult,

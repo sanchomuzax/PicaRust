@@ -1,0 +1,200 @@
+//! Az Időrend albumkártyáinak rögzített dátuma a PicasaPy szerint (#404).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use pr_ini::mezok::{albums, photo_fields};
+use rusqlite::{Connection, Transaction};
+
+use crate::mappa_lista::{self, MappaIni};
+use crate::{kepek::KepAdat, lekerdezesi_hiba, ut_betoltes, Hiba};
+
+/// A PicasaPy-kifejezés: kézi dátum, EXIF-idő, majd a rögzített első látáskori helyi fájlidő.
+const KEP_IDEJE: &str = "SELECT COALESCE(
+        NULLIF(substr(COALESCE(taken_at_override, taken_at), 1, 19), ''),
+        strftime('%Y-%m-%dT%H:%M:%S',
+                 COALESCE(first_seen_mtime_ns, mtime_ns) / 1000000000,
+                 'unixepoch', 'localtime'))
+     FROM kepek WHERE ut = ?1";
+
+/// A bejárt mappák albumdefiníciói.
+#[derive(Default)]
+pub(crate) struct AlbumDefiniciok {
+    tokenek: BTreeSet<String>,
+    mappak: usize,
+    olvashatatlan: usize,
+}
+
+impl AlbumDefiniciok {
+    /// Egy mappa definícióinak felvétele.
+    pub(crate) fn mappa(&mut self, ut: &Path, ini: &MappaIni) {
+        self.mappak += 1;
+        self.olvashatatlan += usize::from(!ut.is_dir() || !ini.olvashato());
+        if let Some(dokumentum) = ini.dokumentum.as_ref() {
+            self.tokenek
+                .extend(albums(dokumentum).map(|album| album.token.to_owned()));
+        }
+    }
+
+    /// Hiányzó definíció csak teljes bejárásnál jelent törlést.
+    fn torolheto(&self) -> bool {
+        self.mappak > 0 && self.olvashatatlan == 0
+    }
+}
+
+/// A v4 index tagságaiból visszaállítja a dátumokat. A lemezolvasás a tranzakció előtt történik.
+pub(crate) fn migracios_visszatoltes(
+    kapcsolat: &Connection,
+) -> Result<Vec<(String, String)>, rusqlite::Error> {
+    let tagok = if tabla_letezik(kapcsolat, "photo_albums")? {
+        let mut statement = kapcsolat.prepare(
+            "SELECT k.ut, pa.token FROM photo_albums AS pa
+             JOIN kepek AS k ON k.id = pa.photo_id ORDER BY pa.token, k.ut",
+        )?;
+        let rows = statement
+            .query_map([], |sor| {
+                Ok((sor.get::<_, Vec<u8>>(0)?, sor.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    } else {
+        jelenlegi_ini_tagsagok(kapcsolat)?
+    };
+
+    let mut datum_statement = kapcsolat.prepare(KEP_IDEJE)?;
+    let mut legkorabbiak = BTreeMap::<String, String>::new();
+    for (kep_ut, token) in tagok {
+        let ido = datum_statement.query_row([&kep_ut], |sor| sor.get::<_, Option<String>>(0))?;
+        let Some(ido) = ido else {
+            continue;
+        };
+        let eddigi = legkorabbiak.entry(token).or_insert_with(|| ido.clone());
+        if ido < *eddigi {
+            *eddigi = ido;
+        }
+    }
+
+    Ok(legkorabbiak.into_iter().collect())
+}
+
+/// Az előzetesen kiszámított albumdátumokat a sémamódosító tranzakcióba írja.
+pub(crate) fn migracios_rogzites(
+    tx: &Transaction<'_>,
+    datumok: &[(String, String)],
+) -> Result<(), rusqlite::Error> {
+    let mut statement =
+        tx.prepare("INSERT OR IGNORE INTO album_timeline_dates (token, date) VALUES (?1, ?2)")?;
+    for (token, datum) in datumok {
+        statement.execute([token, datum])?;
+    }
+    Ok(())
+}
+
+fn tabla_letezik(kapcsolat: &Connection, tabla: &str) -> Result<bool, rusqlite::Error> {
+    kapcsolat.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [tabla],
+        |sor| sor.get(0),
+    )
+}
+
+/// A PicaRust v4-es séma nem tárol tagságot, ezért a szokásos migráció az ini-kből olvas.
+fn jelenlegi_ini_tagsagok(
+    kapcsolat: &Connection,
+) -> Result<Vec<(Vec<u8>, String)>, rusqlite::Error> {
+    let kep_sorok = {
+        let mut statement =
+            kapcsolat.prepare("SELECT ut, mappa, nev_keres FROM kepek ORDER BY ut")?;
+        let rows = statement
+            .query_map([], |sor| {
+                Ok((
+                    sor.get::<_, Vec<u8>>(0)?,
+                    sor.get::<_, Vec<u8>>(1)?,
+                    sor.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    let mut mappank = BTreeMap::<Vec<u8>, Vec<(Vec<u8>, String)>>::new();
+    for (kep_ut, mappa_ut, nev) in kep_sorok {
+        mappank.entry(mappa_ut).or_default().push((kep_ut, nev));
+    }
+
+    let mut tagok = Vec::new();
+    for (mappa_bajtok, kepek) in mappank {
+        let Ok(mappa) = ut_betoltes(&mappa_bajtok) else {
+            continue;
+        };
+        let ini = mappa_lista::ini_beolvas(&mappa);
+        let Some(dokumentum) = ini.dokumentum else {
+            continue;
+        };
+        for (kep_ut, nev) in kepek {
+            tagok.extend(
+                photo_fields(&dokumentum, &nev)
+                    .album_refs
+                    .into_iter()
+                    .map(|token| (kep_ut.clone(), token.to_owned())),
+            );
+        }
+    }
+    Ok(tagok)
+}
+
+/// A rögzített (token, dátum) párok.
+pub(crate) fn olvas(kapcsolat: &Connection) -> Result<Vec<(String, String)>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare("SELECT token, date FROM album_timeline_dates ORDER BY token")
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| Ok((sor.get(0)?, sor.get(1)?)))
+        .map_err(lekerdezesi_hiba)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(lekerdezesi_hiba);
+    sorok
+}
+
+/// A szinkron végén, a képsorok beírása után rögzíti az új albumok dátumát.
+pub(crate) fn rogzit(
+    tx: &Transaction<'_>,
+    definiciok: &AlbumDefiniciok,
+    kepek: &BTreeMap<Vec<u8>, KepAdat>,
+) -> Result<(), Hiba> {
+    let rogzitettek: BTreeSet<String> = olvas(tx)?.into_iter().map(|(token, _)| token).collect();
+    if definiciok.torolheto() {
+        for token in rogzitettek.difference(&definiciok.tokenek) {
+            tx.execute("DELETE FROM album_timeline_dates WHERE token = ?1", [token])
+                .map_err(lekerdezesi_hiba)?;
+        }
+    }
+
+    let mut kep_ideje = tx.prepare(KEP_IDEJE).map_err(lekerdezesi_hiba)?;
+    let mut legkorabbiak = BTreeMap::<&str, String>::new();
+    for (ut, kep) in kepek {
+        let ujak = kep
+            .album_tokenek()
+            .iter()
+            .filter(|token| definiciok.tokenek.contains(*token) && !rogzitettek.contains(*token));
+        for token in ujak {
+            let ido: Option<String> = kep_ideje
+                .query_row([ut], |sor| sor.get(0))
+                .map_err(lekerdezesi_hiba)?;
+            let Some(ido) = ido else {
+                continue;
+            };
+            let eddigi = legkorabbiak.entry(token).or_insert_with(|| ido.clone());
+            if ido < *eddigi {
+                *eddigi = ido;
+            }
+        }
+    }
+    for (token, datum) in legkorabbiak {
+        tx.execute(
+            "INSERT OR IGNORE INTO album_timeline_dates (token, date) VALUES (?1, ?2)",
+            [token, datum.as_str()],
+        )
+        .map_err(lekerdezesi_hiba)?;
+    }
+    Ok(())
+}
