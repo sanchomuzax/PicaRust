@@ -747,5 +747,3 @@ mod tranzakcio_tesztek {
         Ok(())
     }
 }
-
-// ideiglenes újrafordítási jel 1796757095888708273

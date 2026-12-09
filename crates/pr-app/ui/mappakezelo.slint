@@ -29,7 +29,10 @@ component MappakezeloGomb inherits Rectangle {
     background: ta.has-hover ? @linear-gradient(180deg, #dadfe4 0%, #c6cacf 100%)
         : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
 
+    // A feliratok a PicasaPy (Qt) rajzához mérve ülnek lejjebb a középnél.
     Text {
+        x: 0px;
+        y: 2px;
         width: parent.width;
         height: parent.height;
         horizontal-alignment: center;
@@ -207,7 +210,7 @@ component MappakezeloAllapotSor inherits Rectangle {
     }
     Text {
         x: 45px;
-        y: 0px;
+        y: 1px;
         width: parent.width - 45px;
         height: parent.height;
         vertical-alignment: center;
@@ -240,6 +243,7 @@ export component Mappakezelo inherits Rectangle {
     in property <string> sugo-szoveg;
 
     callback mappa-valasztva(string);
+    callback figyelt-valasztva(string);
     callback mappa-nyitva(string);
     callback allapot-valasztva(string);
     callback arc-valasztva(bool);
@@ -289,6 +293,16 @@ export component Mappakezelo inherits Rectangle {
     width: 100%;
     height: 100%;
 
+    // A fa sorát látótérbe hozza (a PicasaPy `ListView.Contain` módja): a már látszó sornál
+    // nem mozdul.
+    public function fa-latoterbe(sor: int) {
+        if (sor * 22px < -fa-lista.viewport-y) {
+            fa-lista.viewport-y = -sor * 22px;
+        } else if ((sor + 1) * 22px > fa-lista.visible-height - fa-lista.viewport-y) {
+            fa-lista.viewport-y = fa-lista.visible-height - (sor + 1) * 22px;
+        }
+    }
+
     background := Rectangle {
         width: parent.width;
         height: parent.height;
@@ -334,7 +348,7 @@ export component Mappakezelo inherits Rectangle {
 
             Text {
                 x: 4px;
-                y: 4px;
+                y: 5px;
                 width: parent.oszlop;
                 height: 17px;
                 vertical-alignment: center;
@@ -422,6 +436,7 @@ export component Mappakezelo inherits Rectangle {
                         }
                         Text {
                             x: parent.ikon-x + 17px;
+                            y: 1px;
                             width: parent.width - self.x;
                             height: parent.height;
                             vertical-alignment: center;
@@ -433,19 +448,23 @@ export component Mappakezelo inherits Rectangle {
                 }
             }
 
-            Text {
-                x: parent.jobb;
-                y: 4px;
-                width: 232px;
-                height: 85px;
-                vertical-alignment: top;
-                text: "Minden mappa esetében megadhatja, hogy a PicaRust keressen-e bennük képeket. Kijelölhet egyes mappákat is, és beállíthatja, hogy a program figyelje bennük az új képek megjelenését.";
-                wrap: word-wrap;
+            // A Slint szövegének nincs sorköz-beállítása, a Qt 17 képpontos sorai ezért külön
+            // elemek; a tördelés a PicasaPy 232 képpontos dobozáé.
+            for sor[i] in [
+                "Minden mappa esetében megadhatja,",
+                "hogy a PicaRust keressen-e bennük",
+                "képeket. Kijelölhet egyes mappákat is, és",
+                "beállíthatja, hogy a program figyelje",
+                "bennük az új képek megjelenését.",
+            ]: Text {
+                x: tartalom.jobb;
+                y: 5px + i * 17px;
+                text: sor;
                 color: #1c1b19;
             }
             Text {
                 x: parent.jobb;
-                y: 93px;
+                y: 94px;
                 width: parent.oszlop;
                 height: 17px;
                 vertical-alignment: center;
@@ -456,7 +475,7 @@ export component Mappakezelo inherits Rectangle {
             }
             Text {
                 x: parent.jobb;
-                y: 114px;
+                y: 115px;
                 width: parent.oszlop;
                 height: 17px;
                 vertical-alignment: center;
@@ -523,6 +542,7 @@ export component Mappakezelo inherits Rectangle {
                         }
                         Text {
                             x: 24px;
+                            y: 1px;
                             width: parent.width - 24px;
                             height: parent.height;
                             vertical-alignment: center;
@@ -539,7 +559,7 @@ export component Mappakezelo inherits Rectangle {
 
             Text {
                 x: parent.jobb;
-                y: 311px;
+                y: 312px;
                 width: parent.oszlop;
                 height: 17px;
                 vertical-alignment: center;
@@ -567,6 +587,7 @@ export component Mappakezelo inherits Rectangle {
                         background: self.kijelolt ? #83a7bd : transparent;
                         Text {
                             x: 6px;
+                            y: 1px;
                             width: parent.width - 12px;
                             height: parent.height;
                             vertical-alignment: center;
@@ -575,7 +596,7 @@ export component Mappakezelo inherits Rectangle {
                             overflow: elide;
                         }
                         TouchArea {
-                            clicked => { root.mappa-valasztva(ut); }
+                            clicked => { root.figyelt-valasztva(ut); }
                         }
                     }
                 }

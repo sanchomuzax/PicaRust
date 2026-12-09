@@ -775,5 +775,3 @@ fn szokoev(ev: u32) -> bool {
 
 #[cfg(test)]
 mod tests;
-
-// ideiglenes újrafordítási jel 1796757095888708273

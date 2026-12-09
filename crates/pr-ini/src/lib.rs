@@ -463,5 +463,3 @@ impl Iterator for CaseFold<'_> {
 
 #[cfg(test)]
 mod tests;
-
-// ideiglenes újrafordítási jel 1796757095888708273

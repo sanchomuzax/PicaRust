@@ -19,8 +19,11 @@ use crate::mappakezelo_megerosites::{
 use crate::munkasok::Mappa;
 use crate::{naplo, AppWindow, MappakezeloSor};
 
+#[path = "mappakezelo_fa.rs"]
+mod fa;
 #[path = "mappakezelo_tar.rs"]
 mod tar;
+use fa::{fat_megorizve, lathato_sorok, Ugras};
 use tar::{betolt, mentes_vegrehajtasa, ujakat_beolvas, BetoltottAdat, MentesUtan, SorAdat};
 
 /// A PicasaPy "The setting could not be saved." szövegének magyar alakja; alá a hiba kerül,
@@ -56,6 +59,7 @@ pub(crate) struct Kezelo {
     sorok: Vec<SorAdat>,
     arcos_mappak: Vec<String>,
     kijelolt: String,
+    ugras: Ugras,
     nyitva: bool,
     betoltes: bool,
     varakozas_szoveg: String,
@@ -133,6 +137,7 @@ impl Kezelo {
             sorok: Vec::new(),
             arcos_mappak: Vec::new(),
             kijelolt: String::new(),
+            ugras: Ugras::default(),
             nyitva: false,
             betoltes: false,
             varakozas_szoveg: String::new(),
@@ -255,6 +260,7 @@ impl Kezelo {
             }
         });
 
+        fa::bekot(app, &kezelo);
         kezelo
     }
 
@@ -267,6 +273,7 @@ impl Kezelo {
         self.varakozas_szoveg.clear();
         self.mentesi_hiba.clear();
         self.mentes_folyamatban = false;
+        self.ugras = Ugras::default();
         self.frissit_felulet(app);
         let gyoker = self.gyoker.clone();
         let gyorstar = self.gyorstar.clone();
@@ -283,33 +290,8 @@ impl Kezelo {
             return;
         }
         self.kijelolt = ut.to_owned();
+        self.ugras = Ugras::default();
         self.frissit_felulet(app);
-    }
-
-    fn mappa_nyitas(&mut self, app: &AppWindow, ut: &str) {
-        if self.mentes_folyamatban || !self.nyitva {
-            return;
-        }
-        let Some(sor) = sor_keres_mut(&mut self.sorok, ut) else {
-            return;
-        };
-        if !sor.van_gyerek || sor.betoltes {
-            return;
-        }
-        if sor.gyerekek_betoltve {
-            sor.nyitva = !sor.nyitva;
-            self.frissit_felulet(app);
-            return;
-        }
-        sor.betoltes = true;
-        let melyseg = sor.melyseg;
-        let ut = sor.ut.clone();
-        let kuldo = self.kuldo.clone();
-        self.frissit_felulet(app);
-        thread::spawn(move || {
-            let gyerekek = tar::gyerek_sorok(Path::new(&ut), melyseg);
-            let _ = kuldo.send(Uzenet::GyerekekBetoltve(ut, gyerekek));
-        });
     }
 
     fn allapot_valasztva(&mut self, app: &AppWindow, azonosito: &str) {
@@ -551,19 +533,13 @@ impl Kezelo {
                 Uzenet::Beolvasva(mappak) => {
                     valtozasok.push(Valtozas::BeolvasottMappak(mappak));
                 }
-                Uzenet::GyerekekBetoltve(ut, gyerekek) => {
-                    if let Some(sor) = sor_keres_mut(&mut self.sorok, &ut) {
-                        sor.gyerekek = gyerekek;
-                        sor.gyerekek_betoltve = true;
-                        sor.betoltes = false;
-                        sor.nyitva = true;
-                    }
-                }
+                Uzenet::GyerekekBetoltve(ut, gyerekek) => self.gyerekek_erkeztek(&ut, gyerekek),
             }
         }
         if erkezett {
             self.frissit_felulet(app);
         }
+        self.gorgetes_lep(app);
         valtozasok
     }
 
@@ -716,44 +692,6 @@ impl Kezelo {
             "Nem".into(),
         )
     }
-}
-
-fn sor_keres_mut<'a>(sorok: &'a mut [SorAdat], ut: &str) -> Option<&'a mut SorAdat> {
-    for sor in sorok {
-        if sor.ut == ut {
-            return Some(sor);
-        }
-        if let Some(talalt) = sor_keres_mut(&mut sor.gyerekek, ut) {
-            return Some(talalt);
-        }
-    }
-    None
-}
-
-/// A friss gyökerek, de a már ismert gyökér a kinyitott ágaival marad.
-fn fat_megorizve(regi: &[SorAdat], uj: Vec<SorAdat>) -> Vec<SorAdat> {
-    uj.into_iter()
-        .map(|sor| {
-            regi.iter()
-                .find(|eddigi| eddigi.ut == sor.ut)
-                .cloned()
-                .unwrap_or(sor)
-        })
-        .collect()
-}
-
-fn lathato_sorok(sorok: &[SorAdat]) -> Vec<&SorAdat> {
-    fn hozzafuz<'a>(sorok: &'a [SorAdat], lathato: &mut Vec<&'a SorAdat>) {
-        for sor in sorok {
-            lathato.push(sor);
-            if sor.nyitva {
-                hozzafuz(&sor.gyerekek, lathato);
-            }
-        }
-    }
-    let mut lathato = Vec::new();
-    hozzafuz(sorok, &mut lathato);
-    lathato
 }
 
 /// Azonos hossznál csak a megváltozott sorokat írja át: a teljes csere eldobná a sorelemeket,

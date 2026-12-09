@@ -20,6 +20,8 @@ use crate::{AppWindow, MappaElem, MenuAllapot};
 
 #[path = "mappakezelo_kepernyokep_tesztek.rs"]
 mod kepernyokep_meres;
+#[path = "mappakezelo_ugras_tesztek.rs"]
+mod ugras;
 #[path = "mappakezelo_viselkedes_tesztek.rs"]
 mod viselkedes;
 

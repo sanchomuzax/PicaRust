@@ -124,6 +124,7 @@ export component AppWindow inherits Window {
     callback mappakezelo-kerve();
     callback mappakezelo-allapot-valasztva(string);
     callback mappakezelo-mappa-valasztva(string);
+    callback mappakezelo-figyelt-valasztva(string);
     callback mappakezelo-mappa-nyitva(string);
     callback mappakezelo-arc-valasztva(bool);
     callback mappakezelo-ok();
@@ -134,6 +135,9 @@ export component AppWindow inherits Window {
     callback mappakezelo-modal-jelolo-valasztva();
     callback mappakezelo-modal-bezar();
     callback mappakezelo-hiba-bezar();
+    public function mappakezelo-fa-latoterbe(sor: int) {
+        mappakezelo-ablak.fa-latoterbe(sor);
+    }
     // Ctrl+Home (hamis) és Ctrl+End (igaz): a rács a könyvtár elejére, illetve az utolsó mappához
     callback konyvtar-szele(bool);
 
@@ -433,6 +437,7 @@ export component AppWindow inherits Window {
         modal-jelolo: root.mappakezelo-modal-jelolo;
         sugo-szoveg: root.mappakezelo-sugo-szoveg;
         mappa-valasztva(ut) => { root.mappakezelo-mappa-valasztva(ut); }
+        figyelt-valasztva(ut) => { root.mappakezelo-figyelt-valasztva(ut); }
         mappa-nyitva(ut) => { root.mappakezelo-mappa-nyitva(ut); }
         allapot-valasztva(allapot) => { root.mappakezelo-allapot-valasztva(allapot); }
         arc-valasztva(be) => { root.mappakezelo-arc-valasztva(be); }
