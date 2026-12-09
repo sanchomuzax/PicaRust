@@ -9,6 +9,7 @@ use pr_scan::{fajltipusok::Fajta, Mappa};
 use rusqlite::{params, Connection, Transaction};
 
 use crate::{
+    albumdatum::AlbumDefiniciok,
     lekerdezesi_hiba,
     mappa_lista::{self, MappaAdat},
     ut_bajtok, ut_betoltes, Hiba, KepBongeszesiSor,
@@ -38,6 +39,8 @@ struct IniMezok {
     flip_flags: u8,
     filters: Option<String>,
     geotag_ini: Option<String>,
+    /// Az `albums=` kulcs tokenjei.
+    albumok: Vec<String>,
 }
 
 pub(crate) struct KepAdat {
@@ -49,6 +52,12 @@ pub(crate) struct KepAdat {
     pub(crate) first_seen_mtime_ns: i64,
     fajl: FajlMetaadat,
     ini: IniMezok,
+}
+
+impl KepAdat {
+    pub(crate) fn album_tokenek(&self) -> &[String] {
+        &self.ini.albumok
+    }
 }
 
 #[derive(PartialEq)]
@@ -64,6 +73,7 @@ pub(crate) struct RegiKep {
 pub(crate) struct CelAdatok {
     pub(crate) cel_mappak: BTreeMap<Vec<u8>, MappaAdat>,
     pub(crate) cel_kepek: BTreeMap<Vec<u8>, KepAdat>,
+    pub(crate) albumok: AlbumDefiniciok,
     pub(crate) figyelmeztetesek: Vec<String>,
 }
 
@@ -95,10 +105,12 @@ pub(crate) fn cel_adatok(
 ) -> Result<CelAdatok, Hiba> {
     let mut cel_mappak = BTreeMap::<Vec<u8>, MappaAdat>::new();
     let mut cel_kepek = BTreeMap::<Vec<u8>, KepAdat>::new();
+    let mut albumok = AlbumDefiniciok::default();
     let mut figyelmeztetesek = Vec::new();
 
     for mappa in mappak {
         let mappa_ini = mappa_lista::ini_beolvas(&mappa.ut);
+        albumok.mappa(&mappa.ut, &mappa_ini);
         cel_mappak.insert(ut_bajtok(&mappa.ut), MappaAdat::uj(&mappa.nev, &mappa_ini));
 
         for foto in &mappa.fotok {
@@ -155,6 +167,7 @@ pub(crate) fn cel_adatok(
     Ok(CelAdatok {
         cel_mappak,
         cel_kepek,
+        albumok,
         figyelmeztetesek,
     })
 }
@@ -468,6 +481,7 @@ fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok {
         geotag_ini: szakasz
             .and_then(|szakasz| szakasz.get("geotag"))
             .map(str::to_owned),
+        albumok: mezok.album_refs.into_iter().map(str::to_owned).collect(),
     }
 }
 

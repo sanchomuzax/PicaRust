@@ -129,6 +129,8 @@ pub struct AlbumLista {
 struct Kepidok {
     idok: HashMap<PathBuf, String>,
     helyi_eltolas_mp: i64,
+    /// Tokenenként az első tagságkor rögzített Időrend-dátum (#404).
+    albumdatumok: HashMap<String, String>,
 }
 
 impl AlbumLista {
@@ -148,9 +150,26 @@ impl AlbumLista {
             kepidok: Box::new(Kepidok {
                 idok: idok.into_iter().collect(),
                 helyi_eltolas_mp,
+                albumdatumok: HashMap::new(),
             }),
             ..self
         }
+    }
+
+    /// Ugyanez a lista az albumok rögzített Időrend-dátumaival.
+    pub(crate) fn albumdatumokkal(self, albumdatumok: Vec<(String, String)>) -> Self {
+        Self {
+            kepidok: Box::new(Kepidok {
+                albumdatumok: albumdatumok.into_iter().collect(),
+                ..*self.kepidok
+            }),
+            ..self
+        }
+    }
+
+    /// Az album rögzített Időrend-dátuma.
+    pub(crate) fn albumdatum(&self, token: &str) -> Option<&str> {
+        self.kepidok.albumdatumok.get(token).map(String::as_str)
     }
 
     /// Minden ismert kép útja és ideje.

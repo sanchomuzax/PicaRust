@@ -112,8 +112,8 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, IdorendAllapot, IdorendPont, MappaElem,
-    MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
+    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont,
+    MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
     TarsitasAllapot,
 };
 

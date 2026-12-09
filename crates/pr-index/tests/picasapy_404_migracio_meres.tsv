@@ -1,0 +1,8 @@
+# Mérés: PicasaPy database._migrate(27), SCHEMA_VERSION=28, TZ=UTC0.
+# PicasaPy sync_photos._prune_albums törli a már nem definiált albumot.
+# schema.py sha256: b791f10807750b825343887c26480ea99a5f1faab0f94d7031847a9f05eb1c78
+# database.py sha256: bcc7319626121b7fb82d56eca6eaa601cae0086d9419427a4e8a5cc857441602
+# sync_photos.py sha256: c2d547bbc65bbd342be4e6769e94c023891307d4f6271d2d180879dd20d12270
+hiba	RuntimeError	27	token
+siker	28	orphan	2001-02-03T04:05:06
+szinkron	0

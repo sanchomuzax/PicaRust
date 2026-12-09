@@ -111,6 +111,7 @@ impl Proba {
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
             kereses: Rc::new(RefCell::new(kereses)),
+            leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
         };
         visszahivasok(
             &app,
@@ -141,7 +142,7 @@ impl Proba {
         })
     }
 
-    fn ket_mappas() -> Result<Self, String> {
+    pub(super) fn ket_mappas() -> Result<Self, String> {
         let proba = Self::uj(680)?;
         let fotok = (0..2)
             .map(|index| Foto {
@@ -277,7 +278,7 @@ impl Proba {
         Ok(())
     }
 
-    fn kattint(&mut self, x: f32, y: f32, modositok: &[Key]) {
+    pub(super) fn kattint(&mut self, x: f32, y: f32, modositok: &[Key]) {
         let ablak = self.app.window();
         for &billentyu in modositok {
             ablak.dispatch_event(WindowEvent::KeyPressed {
@@ -361,11 +362,11 @@ impl Proba {
         self.kezelo.utem(&self.app);
     }
 
-    fn kijelolt(&self) -> Vec<usize> {
+    pub(super) fn kijelolt(&self) -> Vec<usize> {
         self.kezelo.kijeloles.kijelolt().to_vec()
     }
 
-    fn aktiv_mappa_ut(&self) -> Option<String> {
+    pub(super) fn aktiv_mappa_ut(&self) -> Option<String> {
         let sor = usize::try_from(self.app.get_aktiv_mappa()).ok()?;
         self.kezelo
             .oldalsav_kezelo
@@ -375,7 +376,7 @@ impl Proba {
             .map(|elem| elem.ut.to_string())
     }
 
-    fn cella_kijelolt(&self, index: usize) -> bool {
+    pub(super) fn cella_kijelolt(&self, index: usize) -> bool {
         self.kezelo
             .modell
             .row_data(1 + index / 4)

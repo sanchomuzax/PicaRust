@@ -17,10 +17,14 @@ export struct Cella {
 
 export struct Sor {
     fejlec: bool,
+    mappa: int,
     // a mappa neve a darabszámmal (a próbák a szűrést ezen látják); a fejlécen a `nev` áll
     cim: string,
     nev: string,
     datum: string,
+    leiras: string,
+    leiras-valtozat: int,
+    csillagos-db: int,
     // a sor alatt a következő mappacsoport előtti térköz
     koz: bool,
     // a sor teteje a lista tetejétől (`elrendezes::sor_teteje`)
@@ -34,6 +38,7 @@ export component Racs inherits Rectangle {
     in property <string> ures-racs-felirat;
     in property <float> min-belyegmeret;
     in property <float> max-belyegmeret;
+    in property <int> kijelolt-db: 0;
     in property <length> racs-sor-magassag: 162px;
     in-out property <float> cella-meret: 144;
     in-out property <length> gorgetes <=> racs.viewport-y;
@@ -41,6 +46,8 @@ export component Racs inherits Rectangle {
     in-out property <length> tartalom;
     out property <length> racs-szelesseg: racs.width;
     out property <length> racs-magassag: racs.height;
+    private property <int> fokuszolt-mappa: -1;
+    out property <bool> szovegmezo-fokuszban: root.fokuszolt-mappa >= 0;
     private property <float> cella-oszlopok: max(1, floor(root.racs-szelesseg
         / (root.cella-meret * 1px + 18px)));
     private property <length> cella-szelesseg: floor(root.racs-szelesseg / 1px
@@ -50,6 +57,9 @@ export component Racs inherits Rectangle {
     callback kep-kattintas(int, bool, bool);
     callback cella-meret-valtozott(float);
     callback album-ugras(bool);
+    callback leiras-szerkesztve(int, string);
+    callback csillagozottak-kerve();
+    callback fokusz-vissza();
     // a görgetésnél látható első sor (`elrendezes::elso_lathato_sor`)
     pure callback elso-lathato(length, length, int) -> int;
     // a lista teljes magassága (`elrendezes::sor_teteje`); a `Flickable` ehhez határol
@@ -85,8 +95,30 @@ export component Racs inherits Rectangle {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
+                mappa-index: sor.mappa;
                 nev: sor.nev;
                 datum: sor.datum;
+                leiras: sor.leiras;
+                leiras-valtozat: sor.leiras-valtozat;
+                csillagos-db: sor.csillagos-db;
+                kijelolt-db: root.kijelolt-db;
+                leiras-szerkesztve(szoveg) => {
+                    root.leiras-szerkesztve(sor.mappa, szoveg);
+                }
+                csillagozottak-kerve => {
+                    root.csillagozottak-kerve();
+                }
+                fokusz-valtozott(aktiv) => {
+                    if (aktiv) {
+                        root.fokuszolt-mappa = sor.mappa;
+                    } else if (root.fokuszolt-mappa == sor.mappa) {
+                        root.fokuszolt-mappa = -1;
+                    }
+                }
+                fokusz-vissza => {
+                    root.fokuszolt-mappa = -1;
+                    root.fokusz-vissza();
+                }
             }
             for cella[c] in sor.cellak: Rectangle {
                 x: c * root.cella-szelesseg;

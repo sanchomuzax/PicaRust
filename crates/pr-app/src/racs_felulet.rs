@@ -90,6 +90,16 @@ pub(super) fn bekot_visszahivasok(
         let Some(app) = gyenge.upgrade() else { return };
         album_ugras(&app, &a, lefele);
     });
+    let leiras_ki = felulet_ki.clone();
+    app.on_leiras_szerkesztve(move |mappa, szoveg| {
+        if let Ok(mappa) = usize::try_from(mappa) {
+            let _ = leiras_ki.send(FeluletiEsemeny::LeirasSzerkesztve(mappa, szoveg.into()));
+        }
+    });
+    let csillag_ki = felulet_ki.clone();
+    app.on_fejlec_csillagozottak(move || {
+        let _ = csillag_ki.send(FeluletiEsemeny::CsillagozottakKijelolese);
+    });
 }
 
 /// A görgetősáv album-ugró gombja: a rácsot a szomszédos mappa fejlécéhez viszi.
@@ -148,6 +158,8 @@ pub(crate) enum FeluletiEsemeny {
     /// Az Esc a könyvtárban.
     KijelolesTorlese,
     CellaMeret(f32),
+    LeirasSzerkesztve(usize, String),
+    CsillagozottakKijelolese,
 }
 
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
@@ -352,6 +364,13 @@ impl Kezelo {
                     app.set_cella_meret(meret);
                     self.atmeretezes(app);
                 }
+                FeluletiEsemeny::LeirasSzerkesztve(mappa, szoveg) => {
+                    let ut = self.allapot.borrow().mappa_ut(mappa);
+                    if let Some(ut) = ut {
+                        self.leiras_iro.ment(ut, szoveg);
+                    }
+                }
+                FeluletiEsemeny::CsillagozottakKijelolese => self.csillagozottak_kijelolese(app),
             }
         }
     }
@@ -427,6 +446,36 @@ impl Kezelo {
                 )]);
             }
         }
+    }
+
+    /// A fejléc ☆ gombja a PicasaPy `selectStarred()` szerint (paraméter nélkül hívódik): a
+    /// csoportot a kijelölés vagy a mostani mappa adja, nem a megnyomott fejléc. Ha a csoportban
+    /// nincs csillagos kép, a kijelölés üres lesz, mint a PicasaPyban.
+    fn csillagozottak_kijelolese(&mut self, app: &AppWindow) {
+        let Some(mappa) = self.kijelolesi_csoport(app) else {
+            return;
+        };
+        let idk = self.allapot.borrow().csillagos_idk_csoportban(mappa);
+        let van_csillagos = !idk.is_empty();
+        self.kijeloles.kijelol_listat(idk);
+        if van_csillagos {
+            self.valassz_mappat_gorgetes_nelkul(app, mappa);
+        }
+        self.kijeloles_frissites(app);
+    }
+
+    /// A PicasaPy `_currentGroup()` sorrendje: a kurzor csoportja, ennek híján a mostani
+    /// (oldalsávban választott) mappa, végül a rács első csoportja.
+    fn kijelolesi_csoport(&self, app: &AppWindow) -> Option<usize> {
+        let aktiv_mappa = self.aktiv_mappa_index(app);
+        let allapot = self.allapot.borrow();
+        // szűrés közben a találat nélküli mappa nincs a rácsban, ezért nem lehet célpont
+        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        self.kijeloles
+            .kurzor()
+            .and_then(|sor| mappa_a_kepnel(&allapot, sor))
+            .or_else(|| aktiv_mappa.filter(a_racsban))
+            .or_else(|| (0..allapot.mappak.len()).find(a_racsban))
     }
 
     fn valassz_mappat_gorgetes_nelkul(&self, app: &AppWindow, mappa: usize) {
@@ -542,9 +591,11 @@ impl Kezelo {
     /// első a rácsban.
     pub(super) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
         let kijelolt = self.kijeloles.kijelolt();
+        let kijelolt_db = i32::try_from(kijelolt.len()).unwrap_or(i32::MAX);
+        app.set_kijelolt_db(kijelolt_db);
         let elso = kijelolt.iter().min().and_then(|&id| i32::try_from(id).ok());
         let helyi = app.global::<HelyiMenuAllapot>();
-        helyi.set_kijelolt_db(i32::try_from(kijelolt.len()).unwrap_or(i32::MAX));
+        helyi.set_kijelolt_db(kijelolt_db);
         helyi.set_elso_kijelolt(elso.unwrap_or(-1));
         self.allapotsor(app);
     }
