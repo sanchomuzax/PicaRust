@@ -1,0 +1,52 @@
+// A főablak hibasávja (PicasaPy `MainErrorBanner.qml`, #459): piros sáv az ablak tetején
+// középen, benne a hiba szövege és egy Bezárás gomb; 8 másodperc múlva magától eltűnik.
+import { FejlecGomb } from "racsfejlec.slint";
+
+export global HibasavAllapot {
+    // A megjelenített hibaüzenet; üres szövegnél a sáv nem látszik.
+    in-out property <string> szoveg;
+}
+
+export component Hibasav inherits Rectangle {
+    in property <length> ablak-szelesseg;
+
+    visible: HibasavAllapot.szoveg != "";
+    y: 8px;
+    x: max(0px, (root.ablak-szelesseg - self.width) / 2);
+    width: sor.preferred-width + 16px;
+    height: sor.preferred-height + 12px;
+    background: #c0392b;
+    border-radius: 4px;
+
+    sor := HorizontalLayout {
+        x: 8px;
+        y: 6px;
+        width: parent.width - 16px;
+        height: parent.height - 12px;
+        spacing: 12px;
+        Text {
+            max-width: 480px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            text: HibasavAllapot.szoveg;
+            color: #ffffff;
+            font-size: 12px;
+        }
+        FejlecGomb {
+            width: 56px;
+            felirat: "Bezárás";
+            interaktiv: true;
+            lenyomva => {
+                HibasavAllapot.szoveg = "";
+            }
+        }
+    }
+
+    Timer {
+        interval: 8s;
+        running: HibasavAllapot.szoveg != "";
+        triggered => {
+            HibasavAllapot.szoveg = "";
+        }
+    }
+}

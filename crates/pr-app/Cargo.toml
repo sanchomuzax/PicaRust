@@ -15,6 +15,7 @@ slint.workspace = true
 thread-priority.workspace = true
 pr-faces = { path = "../pr-faces" }
 pr-index = { path = "../pr-index" }
+pr-ini = { path = "../pr-ini" }
 pr-thumbs = { path = "../pr-thumbs" }
 pr-scan = { path = "../pr-scan" }
 

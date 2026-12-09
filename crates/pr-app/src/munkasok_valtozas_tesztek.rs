@@ -178,6 +178,58 @@ fn a_futo_mappafigyelo_tovabbitja_a_csillag_be_es_kikapcsolasat() -> Result<(), 
     Ok(())
 }
 
+#[test]
+fn a_futo_mappafigyelo_tovabbitja_a_mappaleiras_valtozasat() -> Result<(), String> {
+    let gyoker = TesztMappa::uj()?;
+    let album = gyoker.join("album");
+    std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    let foto = album.join("kep.jpg");
+    std::fs::write(&foto, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    let ini = album.join(".picasa.ini");
+    std::fs::write(&ini, "[kep.jpg]\n").map_err(|hiba| hiba.to_string())?;
+
+    let elozo = konyvtar::fa_beolvas(&gyoker);
+    let mut forras = AlbumForras::uj(&gyoker.join("gyorstar"));
+    let _ = forras.olvas(&elozo);
+
+    let ismert = konyvtar::almappak(&gyoker).into_iter().collect();
+    let (ki, be) = mpsc::channel();
+    let _figyelo = indit_mappafigyelo(gyoker.to_path_buf(), ismert, elozo, ki, Some(forras));
+
+    std::fs::write(&ini, "[Picasa]\ndescription=Külső leírás\n[kep.jpg]\n")
+        .map_err(|hiba| hiba.to_string())?;
+    leirasvaltozasig(&be, &album, Some("Külső leírás"))?;
+
+    std::fs::write(&ini, "[kep.jpg]\n").map_err(|hiba| hiba.to_string())?;
+    leirasvaltozasig(&be, &album, None)?;
+    Ok(())
+}
+
+fn leirasvaltozasig(
+    be: &mpsc::Receiver<Eredmeny>,
+    album: &Path,
+    vart: Option<&str>,
+) -> Result<(), String> {
+    let hatarido = std::time::Instant::now() + Duration::from_secs(8);
+    while std::time::Instant::now() < hatarido {
+        let maradek = hatarido.saturating_duration_since(std::time::Instant::now());
+        match be.recv_timeout(maradek) {
+            Ok(Eredmeny::MappaLeirasok { leirasok }) => {
+                if leirasok.get(album).map(String::as_str) == vart {
+                    return Ok(());
+                }
+            }
+            Ok(_) => {}
+            Err(hiba) => {
+                return Err(format!(
+                    "a mappafigyelo nem kuldott leirasfrissitest: {hiba}"
+                ))
+            }
+        }
+    }
+    Err("a mappafigyelo hataridoig nem kuldott leirasfrissitest".to_string())
+}
+
 fn csillagvaltozasig(
     be: &mpsc::Receiver<Eredmeny>,
     foto: &Path,

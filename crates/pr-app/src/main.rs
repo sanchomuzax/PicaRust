@@ -107,8 +107,8 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, IdorendAllapot, IdorendPont, MappaElem,
-    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor, TarsitasAllapot,
+    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont,
+    MappaElem, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor, TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

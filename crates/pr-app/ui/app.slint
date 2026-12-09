@@ -8,8 +8,9 @@ import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "old
 import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
+import { Hibasav, HibasavAllapot } from "hibasav.slint";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, TarsitasAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, TarsitasAllapot, HibasavAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -52,6 +53,7 @@ export component AppWindow inherits Window {
     in-out property <length> racs-tartalom <=> racs.tartalom;
     // az Esc ebből tudja, hogy a szűrés előtt a kijelölést kell törölnie
     in property <bool> van-kijeloles;
+    in property <int> kijelolt-db: 0;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
     out property <length> mappafejlec-y: MenuAllapot.magassag + 35px + oldalsav.mappak-teteje;
@@ -70,6 +72,8 @@ export component AppWindow inherits Window {
     callback kijeloles-torles();
     callback kijeloles-megfordit();
     callback cella-meret-valtozott(float);
+    callback leiras-szerkesztve(int, string);
+    callback fejlec-csillagozottak();
     callback vissza();
     // Ctrl+Home (hamis) és Ctrl+End (igaz): a rács a könyvtár elejére, illetve az utolsó mappához
     callback konyvtar-szele(bool);
@@ -113,8 +117,8 @@ export component AppWindow inherits Window {
                     event.modifiers.alt);
                 return accept;
             }
-            // amit a keresőmező nem kér magának, az sem könyvtári parancs
-            if (keresosav.mezo-fokuszban) {
+            // amit a kereső- vagy leírásmező nem kér magának, az sem könyvtári parancs
+            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban) {
                 return reject;
             }
             if (root.nezet-menu-nyitva) {
@@ -258,6 +262,7 @@ export component AppWindow inherits Window {
                     ures-racs-felirat: root.ures-racs-felirat;
                     min-belyegmeret: root.min-belyegmeret;
                     max-belyegmeret: root.max-belyegmeret;
+                    kijelolt-db: root.kijelolt-db;
                     racs-sor-magassag: root.racs-sor-magassag;
                     cella-meret <=> root.cella-meret;
                     elso-lathato(gorgetes, kepsor, db) => { root.racs-elso-sor(gorgetes, kepsor, db) }
@@ -267,6 +272,15 @@ export component AppWindow inherits Window {
                     kep-kattintas(id, ctrl, shift) => {
                         billentyuk.focus();
                         root.kep-kattintas(id, ctrl, shift);
+                    }
+                    leiras-szerkesztve(mappa, szoveg) => {
+                        root.leiras-szerkesztve(mappa, szoveg);
+                    }
+                    csillagozottak-kerve => {
+                        root.fejlec-csillagozottak();
+                    }
+                    fokusz-vissza => {
+                        billentyuk.focus();
                     }
                 }
             }
@@ -389,6 +403,11 @@ export component AppWindow inherits Window {
             y: 0px;
             width: root.width;
             height: root.height;
+        }
+
+        // a hibasáv az összes ablak fölött látszik (#414, PicasaPy `MainErrorBanner.qml`)
+        Hibasav {
+            ablak-szelesseg: root.width;
         }
     }
 }

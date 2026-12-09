@@ -1,0 +1,439 @@
+//! A `.picasa.ini` dokumentumok módosítása és atomikus mentése a PicasaPy szabályai szerint.
+
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use crate::{
+    is_python_whitespace, python_casefold_eq, Encoding, IniDocument, IniError, LineEnding,
+};
+
+/// Ennyiszer játssza újra a módosítást, ha a fájl a betöltés és a mentés között megváltozott.
+const MAX_UJRAPROBA: usize = 3;
+static ATMENETI_SZAMLALO: AtomicU64 = AtomicU64::new(0);
+
+/// Az azonos útvonalra író szálak sorosítására szolgáló zár.
+fn utvonal_zar(cel: &Path) -> Arc<Mutex<()>> {
+    static NYILVANTARTAS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let kulcs = match (cel.parent(), cel.file_name()) {
+        (Some(szulo), Some(nev)) => {
+            let abszolut_szulo = fs::canonicalize(szulo).unwrap_or_else(|_| szulo.to_path_buf());
+            abszolut_szulo.join(nev)
+        }
+        _ => cel.to_path_buf(),
+    };
+    let nyilvantartas = NYILVANTARTAS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut zarolt = match nyilvantartas.lock() {
+        Ok(zarolt) => zarolt,
+        Err(megmergezett) => megmergezett.into_inner(),
+    };
+    Arc::clone(
+        zarolt
+            .entry(kulcs)
+            .or_insert_with(|| Arc::new(Mutex::new(()))),
+    )
+}
+
+/// Egy szakaszsor szövege, sorvége és (kulcs-érték sornál) a kulcsa.
+struct SorElem {
+    szoveg: String,
+    sorveg: LineEnding,
+    kulcs: Option<String>,
+}
+
+/// Egy szakasz fejlécsora és a sorai, a módosításhoz szerkeszthető alakban.
+struct SzakaszSorok {
+    fejlec_szoveg: String,
+    fejlec_sorveg: LineEnding,
+    sorok: Vec<SorElem>,
+}
+
+fn szakaszok_gyujtese(dokumentum: &IniDocument) -> Vec<SzakaszSorok> {
+    dokumentum
+        .sections()
+        .map(|szakasz| SzakaszSorok {
+            fejlec_szoveg: szakasz.header().text().to_owned(),
+            fejlec_sorveg: szakasz.header().ending(),
+            sorok: szakasz
+                .lines()
+                .map(|sor| SorElem {
+                    szoveg: sor.text().to_owned(),
+                    sorveg: sor.ending(),
+                    kulcs: sor.key_value().map(|(kulcs, _)| kulcs.to_owned()),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn kulcs_egyezik(elem: &SorElem, kulcs: &str) -> bool {
+    elem.kulcs
+        .as_deref()
+        .is_some_and(|jelolt| python_casefold_eq(jelolt, kulcs))
+}
+
+/// A sorvég nélküli sort lezárja, hogy a utána következő sor ne ragadjon hozzá.
+fn sor_lezar(sorveg: &mut LineEnding, lezaro: LineEnding) {
+    if *sorveg == LineEnding::None {
+        *sorveg = lezaro;
+    }
+}
+
+/// Beállítja a kulcsot egy meglévő szakaszban: a meglévő sort felülírja, különben az utolsó
+/// kulcs-érték sor után beszúrja.
+fn szakaszban_beallit(szakasz: &mut SzakaszSorok, kulcs: &str, ertek: &str, sorveg: LineEnding) {
+    if let Some(elem) = szakasz
+        .sorok
+        .iter_mut()
+        .find(|elem| kulcs_egyezik(elem, kulcs))
+    {
+        let kulcs_neve = elem.kulcs.as_deref().unwrap_or(kulcs);
+        elem.szoveg = format!("{kulcs_neve}={ertek}");
+        return;
+    }
+    let beszuras = szakasz
+        .sorok
+        .iter()
+        .rposition(|elem| elem.kulcs.is_some())
+        .map_or(0, |hely| hely + 1);
+    if beszuras > 0 {
+        sor_lezar(&mut szakasz.sorok[beszuras - 1].sorveg, sorveg);
+    } else {
+        sor_lezar(&mut szakasz.fejlec_sorveg, sorveg);
+    }
+    szakasz.sorok.insert(
+        beszuras,
+        SorElem {
+            szoveg: format!("{kulcs}={ertek}"),
+            sorveg,
+            kulcs: Some(kulcs.to_owned()),
+        },
+    );
+}
+
+/// Új szakaszt fűz a dokumentum végére; az addigi utolsó sort előbb lezárja.
+fn uj_szakasz_hozzafuz(
+    bevezeto: &mut [(String, LineEnding)],
+    szakaszok: &mut Vec<SzakaszSorok>,
+    szakasz_neve: &str,
+    kulcs: &str,
+    ertek: &str,
+    sorveg: LineEnding,
+) {
+    if let Some(utolso) = szakaszok.last_mut() {
+        match utolso.sorok.last_mut() {
+            Some(sor) => sor_lezar(&mut sor.sorveg, sorveg),
+            None => sor_lezar(&mut utolso.fejlec_sorveg, sorveg),
+        }
+    } else if let Some((_, utolso_sorveg)) = bevezeto.last_mut() {
+        sor_lezar(utolso_sorveg, sorveg);
+    }
+    szakaszok.push(SzakaszSorok {
+        fejlec_szoveg: format!("[{szakasz_neve}]"),
+        fejlec_sorveg: sorveg,
+        sorok: vec![SorElem {
+            szoveg: format!("{kulcs}={ertek}"),
+            sorveg,
+            kulcs: Some(kulcs.to_owned()),
+        }],
+    });
+}
+
+impl IniDocument {
+    /// Üres UTF-8 dokumentum (még nem létező `.picasa.ini`-hez).
+    pub fn ures() -> Self {
+        Self {
+            text: String::new(),
+            encoding: Encoding::Utf8,
+            bom: false,
+            lines: Vec::new(),
+            preamble: 0..0,
+            sections: Vec::new(),
+        }
+    }
+
+    /// A dokumentum domináns sorvégjele; sorvégek híján (új fájl) CRLF.
+    pub fn sorveg(&self) -> LineEnding {
+        self.line_indices()
+            .map(|index| self.lines[index].ending)
+            .find(|sorveg| *sorveg != LineEnding::None)
+            .unwrap_or(LineEnding::CrLf)
+    }
+
+    /// Új dokumentum a megadott szakasz és kulcs beállított értékével; hiányzó szakaszt létrehoz.
+    pub fn ertek_beallitva(
+        &self,
+        szakasz_neve: &str,
+        kulcs: &str,
+        ertek: &str,
+    ) -> Result<Self, IniError> {
+        let sorveg = self.sorveg();
+        let mut bevezeto = self.bevezeto_sorok();
+        let mut szakaszok = szakaszok_gyujtese(self);
+        match self.szakasz_indexe(szakasz_neve) {
+            Some(index) => szakaszban_beallit(&mut szakaszok[index], kulcs, ertek, sorveg),
+            None => uj_szakasz_hozzafuz(
+                &mut bevezeto,
+                &mut szakaszok,
+                szakasz_neve,
+                kulcs,
+                ertek,
+                sorveg,
+            ),
+        }
+        dokumentum_ujraepit(self.encoding, self.bom, bevezeto, szakaszok)
+    }
+
+    /// Új dokumentum az első egyező kulcs-sor nélkül; üressé váló szakasz eltűnik.
+    pub fn kulcs_torolve(&self, szakasz_neve: &str, kulcs: &str) -> Result<Self, IniError> {
+        let Some(index) = self.szakasz_indexe(szakasz_neve) else {
+            return Ok(self.clone());
+        };
+        let mut szakaszok = szakaszok_gyujtese(self);
+        let sorok = &mut szakaszok[index].sorok;
+        let Some(hely) = sorok.iter().position(|elem| kulcs_egyezik(elem, kulcs)) else {
+            return Ok(self.clone());
+        };
+        sorok.remove(hely);
+        let szakasz_ures = sorok.iter().all(|elem| {
+            elem.kulcs.is_none() && elem.szoveg.trim_matches(is_python_whitespace).is_empty()
+        });
+        if szakasz_ures {
+            szakaszok.remove(index);
+        }
+        dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
+    }
+
+    fn bevezeto_sorok(&self) -> Vec<(String, LineEnding)> {
+        self.preamble()
+            .map(|sor| (sor.text().to_owned(), sor.ending()))
+            .collect()
+    }
+
+    fn szakasz_indexe(&self, nev: &str) -> Option<usize> {
+        let mut kisbetus_talalat = None;
+        for (index, szakasz) in self.sections.iter().enumerate() {
+            let szakasz_neve = &self.text[szakasz.name.clone()];
+            if szakasz_neve == nev {
+                return Some(index);
+            }
+            if kisbetus_talalat.is_none() && python_casefold_eq(szakasz_neve, nev) {
+                kisbetus_talalat = Some(index);
+            }
+        }
+        kisbetus_talalat
+    }
+}
+
+/// A szerkesztett sorokból új dokumentumot épít. Latin-1 fájlba nem illő karakternél UTF-8-ra
+/// vált, különben az eredeti kódolás marad (a PicasaPy `save_document` szabálya).
+fn dokumentum_ujraepit(
+    eredeti_kodolas: Encoding,
+    bom: bool,
+    bevezeto: Vec<(String, LineEnding)>,
+    szakaszok: Vec<SzakaszSorok>,
+) -> Result<IniDocument, IniError> {
+    let mut sorok = Vec::with_capacity(
+        bevezeto.len()
+            + szakaszok
+                .iter()
+                .map(|szakasz| 1 + szakasz.sorok.len())
+                .sum::<usize>(),
+    );
+    sorok.extend(bevezeto);
+    for szakasz in szakaszok {
+        sorok.push((szakasz.fejlec_szoveg, szakasz.fejlec_sorveg));
+        for elem in szakasz.sorok {
+            sorok.push((elem.szoveg, elem.sorveg));
+        }
+    }
+
+    let szoveg_hossz = sorok
+        .iter()
+        .try_fold(0usize, |osszeg, (szoveg, _)| {
+            osszeg.checked_add(szoveg.len())
+        })
+        .ok_or(IniError::LengthOverflow)?;
+    let mut szoveg = String::new();
+    szoveg
+        .try_reserve_exact(szoveg_hossz)
+        .map_err(|_| IniError::AllocationFailed)?;
+
+    let mut dokumentum = IniDocument {
+        text: szoveg,
+        encoding: eredeti_kodolas,
+        bom,
+        lines: Vec::new(),
+        preamble: 0..0,
+        sections: Vec::new(),
+    };
+    let mut bevezeto_vege = 0;
+    let mut aktualis_szakasz = None;
+    for (sor_szoveg, sorveg) in sorok {
+        let kezdet = dokumentum.text.len();
+        dokumentum.text.push_str(&sor_szoveg);
+        let veg = dokumentum.text.len();
+        dokumentum.push_line(
+            kezdet..veg,
+            sorveg,
+            &mut bevezeto_vege,
+            &mut aktualis_szakasz,
+        )?;
+    }
+    dokumentum.preamble = 0..bevezeto_vege;
+    if dokumentum.encoding == Encoding::Latin1
+        && !dokumentum.text.chars().all(|ch| u32::from(ch) <= 0xff)
+    {
+        dokumentum.encoding = Encoding::Utf8;
+    }
+    Ok(dokumentum)
+}
+
+/// Az olvasási kiindulópont: `.picasa.ini`, ennek hiányában a régi `Picasa.ini`.
+///
+/// Ez a PicasaPy viselkedése: a `load_or_empty` (`ini/io.py`) a hiányzó `.picasa.ini` helyett a
+/// régi fájlt tölti be, és a mappafejléc leírását is ezen át olvassa. Mérve 2026-12-09-én: csak
+/// `Picasa.ini`-t tartalmazó mappánál a PicasaPy fejléce a régi fájl leírását adja vissza.
+pub fn forras_utvonal(cel: &Path) -> Option<PathBuf> {
+    if cel.is_file() {
+        return Some(cel.to_path_buf());
+    }
+    if cel.file_name() == Some(OsStr::new(".picasa.ini")) {
+        let regi = cel.with_file_name("Picasa.ini");
+        if regi.is_file() {
+            return Some(regi);
+        }
+    }
+    None
+}
+
+/// Meglévő `.picasa.ini` (vagy `Picasa.ini`) betöltése, hiányzó fájlnál üres dokumentum.
+pub fn betolt_vagy_ures(cel: &Path) -> io::Result<IniDocument> {
+    let Some(forras) = forras_utvonal(cel) else {
+        return Ok(IniDocument::ures());
+    };
+    let bajtok = fs::read(&forras)?;
+    IniDocument::parse(&bajtok).map_err(|hiba| io::Error::new(io::ErrorKind::InvalidData, hiba))
+}
+
+/// A cél mellé írt átmeneti fájlon át, átnevezéssel írja ki a bájtokat, így az olvasó sosem lát
+/// félig kész fájlt.
+fn atomikus_iras(cel: &Path, bajtok: &[u8]) -> io::Result<()> {
+    let szulo = cel.parent().unwrap_or_else(|| Path::new("."));
+    let fajlnev = cel
+        .file_name()
+        .and_then(|nev| nev.to_str())
+        .unwrap_or("picasa.ini");
+    let sorszam = ATMENETI_SZAMLALO.fetch_add(1, Ordering::Relaxed);
+    let atmeneti = szulo.join(format!(".{fajlnev}.tmp.{}.{sorszam}", std::process::id()));
+
+    let eredmeny = (|| -> io::Result<()> {
+        let mut fajl = File::create(&atmeneti)?;
+        fajl.write_all(bajtok)?;
+        fajl.sync_all()?;
+        drop(fajl);
+        fs::rename(&atmeneti, cel)?;
+        Ok(())
+    })();
+    if eredmeny.is_err() {
+        let _ = fs::remove_file(&atmeneti);
+    }
+    eredmeny
+}
+
+/// Párhuzamos módosítások ellen védett betöltés, módosítás és atomikus mentés (`.bak` mentéssel).
+///
+/// Ha a fájl a betöltés és a mentés között megváltozik, frissen újratölt és újrajátssza a
+/// `modosit` függvényt, ezért annak mellékhatásmentesnek kell lennie.
+pub fn dokumentum_frissit<F>(
+    cel: &Path,
+    biztonsagi_mentes: bool,
+    mut modosit: F,
+) -> io::Result<IniDocument>
+where
+    F: FnMut(&IniDocument) -> Result<IniDocument, IniError>,
+{
+    let zar = utvonal_zar(cel);
+    let _zarolt = match zar.lock() {
+        Ok(zarolt) => zarolt,
+        Err(megmergezett) => megmergezett.into_inner(),
+    };
+
+    for _ in 0..=MAX_UJRAPROBA {
+        let forras = forras_utvonal(cel);
+        let eredeti_bajtok = match &forras {
+            Some(ut) => Some(fs::read(ut)?),
+            None => None,
+        };
+        let dokumentum = match &eredeti_bajtok {
+            Some(bajtok) => IniDocument::parse(bajtok)
+                .map_err(|hiba| io::Error::new(io::ErrorKind::InvalidData, hiba))?,
+            None => IniDocument::ures(),
+        };
+        let modositott = modosit(&dokumentum)
+            .map_err(|hiba| io::Error::new(io::ErrorKind::InvalidData, hiba))?;
+
+        let mostani_forras = forras_utvonal(cel);
+        let mostani_bajtok = match &mostani_forras {
+            Some(ut) => Some(fs::read(ut)?),
+            None => None,
+        };
+        if mostani_forras == forras && mostani_bajtok == eredeti_bajtok {
+            let bajtok = modositott
+                .serialize()
+                .map_err(|hiba| io::Error::new(io::ErrorKind::InvalidData, hiba))?;
+            if forras.is_none() && bajtok.is_empty() {
+                return Ok(modositott);
+            }
+            if biztonsagi_mentes && cel.is_file() {
+                if let Some(nev) = cel.file_name().and_then(|nev| nev.to_str()) {
+                    let mentes_utja = cel.with_file_name(format!("{nev}.bak"));
+                    let jelenlegi = fs::read(cel)?;
+                    atomikus_iras(&mentes_utja, &jelenlegi)?;
+                }
+            }
+            atomikus_iras(cel, &bajtok)?;
+            return Ok(modositott);
+        }
+    }
+
+    Err(io::Error::other(
+        "a .picasa.ini fájl a betöltés és mentés között megváltozott",
+    ))
+}
+
+/// A mappa `[Picasa]/description` értékének beolvasása (`.picasa.ini` vagy `Picasa.ini`).
+pub fn mappa_leiras_olvas(mappa: &Path) -> String {
+    let cel = mappa.join(".picasa.ini");
+    let Ok(dokumentum) = betolt_vagy_ures(&cel) else {
+        return String::new();
+    };
+    dokumentum
+        .section("Picasa")
+        .and_then(|szakasz| szakasz.get("description"))
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// A mappa `[Picasa]/description` értékének mentése a PicasaPy szerint: egy sorba húzza, a
+/// szélső szóközöket levágja, üres szövegnél törli a kulcsot. A mentett szöveget adja vissza.
+pub fn mappa_leiras_ir(mappa: &Path, szoveg: &str) -> io::Result<String> {
+    let egy_soros: String = szoveg
+        .chars()
+        .filter(|ch| *ch != '\r' && *ch != '\n')
+        .collect();
+    let levagott = egy_soros.trim_matches(is_python_whitespace).to_owned();
+    let cel = mappa.join(".picasa.ini");
+    dokumentum_frissit(&cel, true, |dokumentum| {
+        if levagott.is_empty() {
+            dokumentum.kulcs_torolve("Picasa", "description")
+        } else {
+            dokumentum.ertek_beallitva("Picasa", "description", &levagott)
+        }
+    })?;
+    Ok(levagott)
+}
