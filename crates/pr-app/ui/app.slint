@@ -1,6 +1,6 @@
 // PicaRust-próba: menüsor, rács, oldalsáv, keresősáv, nézetmenü és egyképes néző.
 // A 29 px-es menüsor után 35 px-es eszköztár, majd a keretezett rácsvászon következik.
-import { Slider } from "std-widgets.slint";
+import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
 import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
@@ -294,13 +294,16 @@ export component AppWindow inherits Window {
             height: 35px;
         }
 
-        // A 105 px-es alsó sávban felül a 14 px-es állapotsor, alatta a méretcsúszka.
+        // Az alsó sáv a PicasaPy `TrayBar.qml` szerint 105 px magas: felül a 14 px-es állapotsor, alatta 1 px-es
+        // vonal, balra a 81 px-es képtálca doboza, jobbra horgonyozva a bélyegméret-csúszka (#415).
         Rectangle {
             x: 0px;
             y: parent.height - 105px;
             width: parent.width;
             height: 105px;
-            background: #f0f0f0;
+            background: #f8f8f8;
+            // az osztópont: az ablakszélesség 0,365-szöröse, egész képpontra kerekítve
+            property <length> osztopont: round(self.width / 1px * 0.365) * 1px;
 
             Rectangle {
                 // y nélkül a Slint a tálca közepére tenné
@@ -322,16 +325,27 @@ export component AppWindow inherits Window {
                 }
             }
 
-            Slider {
-                x: 286px;
-                y: 24px;
-                width: 240px;
-                height: 32px;
+            Rectangle {
+                y: 14px;
+                width: parent.width;
+                height: 1px;
+                background: #d0d0c8;
+            }
+
+            Keptalcadoboz {
+                x: 5px;
+                y: 20px;
+                width: max(0px, parent.osztopont - 20px);
+            }
+
+            // A foglalat 402 px-re van a jobb szélétől, de keskeny ablakban sem csúszik a doboz alá.
+            Meretcsuszka {
+                x: max(parent.width - 402px, parent.osztopont);
+                y: 20px;
                 minimum: root.min-belyegmeret;
                 maximum: root.max-belyegmeret;
-                step: 1;
                 value <=> root.cella-meret;
-                changed(value) => { root.cella-meret-valtozott(value); }
+                changed(ertek) => { root.cella-meret-valtozott(ertek); }
             }
         }
 
