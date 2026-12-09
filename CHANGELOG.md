@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.17.0] - 2026-12-09
+
+- Az Eszközök ▸ Mappakezelő menüpont és az Alt+E, majd M gyorsbillentyű megnyitja a Mappakezelőt PicasaPy-val egyező Open Sans betűtípussal; a fa soronként nyílik, a figyelt mappák listájából választott mappáig magától kinyílik és odagörget, a képtáron kívüli figyelt mappák újraindítás után is beolvasódnak és figyeltek maradnak, a kizárt mappa eltűnik az oldalsávból, a sikertelen mentést a párbeszéd jelzi, az arcadatot tartalmazó, képtáron kívüli figyelt mappa arckizárása is megerősítést kér, és az Alt+gyorsbetű minden főmenüt megnyit, nyitott menünél a másik főmenüre vált, a tételt pedig a sima gyorsbetű váltja ki, ahogy a PicasaPy-ban (#360).
+- A képrács alatti sávban a bélyegméret-csúszka a PicasaPy szerinti vájattal, fogantyúval és helyen áll, mellette a képtálca doboza látszik, és kattintásra vagy húzásra a fogantyú a kurzor alá ugrik (#415).
+
 ## [0.16.0] - 2026-12-09
 
 - Az Időrend albumkártyáinak dátuma az első tagságkor rögzül, a névrendezés pedig a PicasaPy Unicode casefold szabályát követi (#404).
