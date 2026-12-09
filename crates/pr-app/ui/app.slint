@@ -10,6 +10,8 @@ import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
+// A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
+// a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 
@@ -80,6 +82,8 @@ export component AppWindow inherits Window {
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
     out property <length> mappafejlec-y: MenuAllapot.magassag + 35px + oldalsav.mappak-teteje;
+    // tesztkapocs: az állapotsor vastag feliratának természetes szélessége, a betű mérésére
+    out property <length> allapot-szoveg-szelesseg: allapot-szoveg.preferred-width;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
     out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
@@ -386,7 +390,7 @@ export component AppWindow inherits Window {
                 width: parent.width;
                 height: 14px;
                 background: #568fb7;
-                Text {
+                allapot-szoveg := Text {
                     x: 20px;
                     width: parent.width - 40px;
                     height: parent.height;

@@ -26,6 +26,9 @@ mod idorend;
 mod gyorsbillentyu;
 #[path = "megnyitas_ezzel_felulet_tesztek.rs"]
 mod tarsitas;
+// a beágyazott Open Sans szélességei ugyanezen a próbapadon (#419)
+#[path = "betu_felulet_tesztek.rs"]
+mod betu;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
 
 /// A feltételes tételek, amelyek a PicaRustban nem látszanak: nincs tesztüzem és nincs

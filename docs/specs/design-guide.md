@@ -132,7 +132,8 @@ cellaszélesség) egyben változna, ezért külön jegyet érdemel.
 
 ## Tipográfia
 
-- Alap UI: rendszer sans (Picasán: Segoe UI), ~12px.
+- Alap UI: beágyazott Open Sans Regular és Bold, ~12px (Picasán: Segoe UI; a PicasaPy és a
+  PicaRust is a mért Open Sanst használja, a fájlok a `crates/pr-app/ui/fonts/` mappában).
 - **Mappa-cím: Georgia (szerif), ~17px, `#634b45`** - a Picasa
   legfelismerhetőbb tipográfiai jegye. Alatta a dátumsor is Georgia, ~12px.
 - Infó-sáv: félkövér, fehér, ~12px.

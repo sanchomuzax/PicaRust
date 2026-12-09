@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use image::ImageFormat;
 
-use super::{futtat, png_osszevetese, Beallitas, KepernyokepBeallitas};
+use super::{futtat, kepek_osszevetese, png_osszevetese, Beallitas, KepernyokepBeallitas};
 
 include!("../tests/data/racs_keptar_mintak.rs");
 
@@ -28,6 +28,15 @@ const PY_RACS_MAG: u32 = 459;
 const FEJLEC_MAPPA: &str = "2024-nyar";
 /// A mappafejléc magassága a PicasaPy-rács tetejétől.
 const FEJLEC_MAG: u32 = 135;
+
+// az alsó sáv 105 px magas, felső 14 px-es kék csíkja az állapotsor (#419)
+const ALSO_SAV_MAG: u32 = 105;
+const ALLAPOTSOR_MAG: u32 = 14;
+/// A felülethűségi cél: a 64-es csatornaküszöbön eltérő képpontok aránya ez alatt marad.
+const FELULETHUSEG_HATAR: f64 = 0.05;
+/// A főmenü címeinek száma, és a címek helyének megengedett eltérése képpontban (#419).
+const MENUCIMEK_SZAMA: usize = 8;
+const CIM_TURES: u32 = 4;
 
 const MODOK: [&str; 5] = ["none", "filename", "caption", "tags", "resolution"];
 const KUSZOBOK: [u8; 3] = [0, 16, 64];
@@ -560,4 +569,131 @@ fn picasapy_referenciak(
         .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
     let alapertelmezett = munkafa.join(".meres").join(almappa);
     Ok(alapertelmezett.is_dir().then_some(alapertelmezett))
+}
+
+/// A menüsor feliratainak vízszintes sávjai: a festett oszlopok összefüggő szakaszai, hatképpontos
+/// résnél kisebb hézaggal egyesítve, így egy cím betűi egy sávba kerülnek.
+fn cimsavok(kep: &image::RgbImage) -> Vec<(u32, u32)> {
+    let hatter = *kep.get_pixel(SZELESSEG / 2, 5);
+    let festett = |x: u32| {
+        (2..MENUSOR_MAGAS - 3).any(|y| {
+            let pont = kep.get_pixel(x, y);
+            (0..3).any(|csatorna| pont.0[csatorna].abs_diff(hatter.0[csatorna]) > 60)
+        })
+    };
+    let mut savok: Vec<(u32, u32)> = Vec::new();
+    for x in (0..SZELESSEG).filter(|&x| festett(x)) {
+        match savok.last_mut() {
+            Some(sav) if x - sav.1 <= 6 => sav.1 = x,
+            _ => savok.push((x, x)),
+        }
+    }
+    savok
+}
+
+/// A főablak, a menüsor és az állapotsor a PicasaPy képével, a program beágyazott Open Sans
+/// betűjével (#419). A területek a PicasaPy 1000x680-as képéről valók: a teljes ablak, a 29 px-es
+/// menüsor és a 14 px-es állapotsor az alsó sáv tetején. A főablakra az 5%-os cél kötelező; a két
+/// sávra csak mért sort ír, mert a maradék eltérésük nem a betűből jön (a mérés: #419 jelentése):
+/// a PicasaPy menüsora aláhúzza a gyorsbetűket, és jobbra kiírja a Google-bejelentkezés linkjét,
+/// a címek fél képpontos törtszélességgel követik egymást (a Slint egész képpontra kerekít), az
+/// állapotsor pedig a PicaRust indexéből nem kapja meg a Címkék részt.
+#[test]
+fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), String> {
+    let mut kimenet = std::io::stdout();
+    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?
+    else {
+        writeln!(
+            kimenet,
+            "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        return Ok(());
+    };
+    let py_teljes = py_mappa.join("picasapy-none.png");
+    if !py_teljes.is_file() {
+        return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
+    }
+    let alap = TesztMappa::uj("foablak")?;
+    let keptar = alap.0.join("keptar");
+    let gyorstar = alap.0.join("gyorstar");
+    keptar_ir(&keptar, &gyorstar)?;
+    let pr_teljes = alap.0.join("pr-none.png");
+    kepernyokep_moddal(&keptar, &gyorstar, &pr_teljes, "none")?;
+    let pr_kep = image::open(&pr_teljes)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+    let py_kep = image::open(&py_teljes)
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+
+    let allapotsor_y = MAGASSAG - ALSO_SAV_MAG;
+    // (név, x, y, szélesség, magasság, kötelező-e az 5%-os cél)
+    let teruletek = [
+        ("foablak", 0, 0, SZELESSEG, MAGASSAG, true),
+        ("menusor", 0, 0, SZELESSEG, MENUSOR_MAGAS, false),
+        (
+            "allapotsor",
+            0,
+            allapotsor_y,
+            SZELESSEG,
+            ALLAPOTSOR_MAG,
+            false,
+        ),
+    ];
+    let mut hibak = Vec::new();
+    for (nev, x, y, szel, mag, kotelezo) in teruletek {
+        let pr_resz = image::imageops::crop_imm(&pr_kep, x, y, szel, mag).to_image();
+        let py_resz = image::imageops::crop_imm(&py_kep, x, y, szel, mag).to_image();
+        for kuszob in KUSZOBOK {
+            let e = kepek_osszevetese(&pr_resz, &py_resz, kuszob)?;
+            assert!(e.osszes_pixel > 0, "ures osszevetes: {nev}");
+            writeln!(
+                kimenet,
+                "FELULETHUSEG: {nev} kuszob={kuszob} eltero={}/{}",
+                e.eltero_pixel, e.osszes_pixel
+            )
+            .map_err(|hiba| hiba.to_string())?;
+            if kotelezo && kuszob == 64 && e.eltero_arany() >= FELULETHUSEG_HATAR {
+                hibak.push(format!(
+                    "{nev}: {}/{} eltero keppont ({:.2}%) a 64-es kuszobon",
+                    e.eltero_pixel,
+                    e.osszes_pixel,
+                    e.eltero_arany() * 100.0
+                ));
+            }
+        }
+    }
+    // A képernyőkép a beágyazott betűvel rajzol: a nyolc menücím sávja a PicasaPy képén mértek
+    // közelében kezdődik és végződik. A tartalékbetű 10 px fölötti eltérést adna; a megengedett
+    // négy képpont a Slint egész képpontra kerekített címszélességeinek halmozódó eltérése.
+    let (pr_savok, py_savok) = (cimsavok(&pr_kep), cimsavok(&py_kep));
+    if pr_savok.len() < MENUCIMEK_SZAMA || py_savok.len() < MENUCIMEK_SZAMA {
+        hibak.push(format!(
+            "a menucimek savjai: PicaRust {pr_savok:?}, PicasaPy {py_savok:?}"
+        ));
+    }
+    for (sorszam, (pr_sav, py_sav)) in pr_savok
+        .iter()
+        .zip(&py_savok)
+        .take(MENUCIMEK_SZAMA)
+        .enumerate()
+    {
+        writeln!(
+            kimenet,
+            "BETU_MERES: menucim-{sorszam} picarust={pr_sav:?} picasapy={py_sav:?}"
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        if pr_sav.0.abs_diff(py_sav.0) > CIM_TURES || pr_sav.1.abs_diff(py_sav.1) > CIM_TURES {
+            hibak.push(format!(
+                "a(z) {sorszam}. menucim helye {pr_sav:?}, a PicasaPy-ban {py_sav:?}"
+            ));
+        }
+    }
+    assert!(
+        hibak.is_empty(),
+        "a PicasaPy-tol 5% fole teres vagy eltero menucimek: {}",
+        hibak.join("; ")
+    );
+    Ok(())
 }
