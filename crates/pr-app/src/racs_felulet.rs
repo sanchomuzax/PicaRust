@@ -18,7 +18,7 @@ use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::{munkasok, Kezelo};
 
-/// A rácsot a modellhez köti az ablakolás két kérdésével együtt: melyik az első látható sor,
+/// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
 pub(super) fn modellt_beallit(
     app: &AppWindow,

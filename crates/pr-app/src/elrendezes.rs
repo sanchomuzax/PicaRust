@@ -3,7 +3,7 @@
 
 // Forrás: PicasaPy `LightboxFeed.qml:131-133`, a névleges cellaszélesség és -magasság.
 const CELLA_KOZ: f32 = 18.0;
-/// A PicasaPy `LightboxHeader` mért 131 px-e és az utána álló 4 px-es hézag.
+/// A PicasaPy `LightboxHeader` mért 131 px-es magassága és az utána álló 4 px-es hézag.
 pub const FEJLEC_MAGASSAG: f32 = 135.0;
 /// A PicasaPy `LightboxFeed.spacing`: két mappacsoport közti térköz.
 pub const CSOPORT_KOZ: f32 = 14.0;
