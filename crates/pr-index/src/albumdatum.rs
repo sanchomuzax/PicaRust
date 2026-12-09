@@ -42,11 +42,70 @@ impl AlbumDefiniciok {
     }
 }
 
-/// A v4 index fájljainak jelenlegi ini-tagságaiból visszaállítja a tárolt albumdátumokat.
-pub(crate) fn migracios_visszatoltes(tx: &Transaction<'_>) -> Result<(), rusqlite::Error> {
+/// A v4 index tagságaiból visszaállítja a dátumokat. A lemezolvasás a tranzakció előtt történik.
+pub(crate) fn migracios_visszatoltes(
+    kapcsolat: &Connection,
+) -> Result<Vec<(String, String)>, rusqlite::Error> {
+    let tagok = if tabla_letezik(kapcsolat, "photo_albums")? {
+        let mut statement = kapcsolat.prepare(
+            "SELECT k.ut, pa.token FROM photo_albums AS pa
+             JOIN kepek AS k ON k.id = pa.photo_id ORDER BY pa.token, k.ut",
+        )?;
+        let rows = statement
+            .query_map([], |sor| {
+                Ok((sor.get::<_, Vec<u8>>(0)?, sor.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    } else {
+        jelenlegi_ini_tagsagok(kapcsolat)?
+    };
+
+    let mut datum_statement = kapcsolat.prepare(KEP_IDEJE)?;
+    let mut legkorabbiak = BTreeMap::<String, String>::new();
+    for (kep_ut, token) in tagok {
+        let ido = datum_statement.query_row([&kep_ut], |sor| sor.get::<_, Option<String>>(0))?;
+        let Some(ido) = ido else {
+            continue;
+        };
+        let eddigi = legkorabbiak.entry(token).or_insert_with(|| ido.clone());
+        if ido < *eddigi {
+            *eddigi = ido;
+        }
+    }
+
+    Ok(legkorabbiak.into_iter().collect())
+}
+
+/// Az előzetesen kiszámított albumdátumokat a sémamódosító tranzakcióba írja.
+pub(crate) fn migracios_rogzites(
+    tx: &Transaction<'_>,
+    datumok: &[(String, String)],
+) -> Result<(), rusqlite::Error> {
+    let mut statement =
+        tx.prepare("INSERT OR IGNORE INTO album_timeline_dates (token, date) VALUES (?1, ?2)")?;
+    for (token, datum) in datumok {
+        statement.execute([token, datum])?;
+    }
+    Ok(())
+}
+
+fn tabla_letezik(kapcsolat: &Connection, tabla: &str) -> Result<bool, rusqlite::Error> {
+    kapcsolat.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [tabla],
+        |sor| sor.get(0),
+    )
+}
+
+/// A PicaRust v4-es séma nem tárol tagságot, ezért a szokásos migráció az ini-kből olvas.
+fn jelenlegi_ini_tagsagok(
+    kapcsolat: &Connection,
+) -> Result<Vec<(Vec<u8>, String)>, rusqlite::Error> {
     let kep_sorok = {
-        let mut statement = tx.prepare("SELECT ut, mappa, nev_keres FROM kepek ORDER BY ut")?;
-        let sorok = statement
+        let mut statement =
+            kapcsolat.prepare("SELECT ut, mappa, nev_keres FROM kepek ORDER BY ut")?;
+        let rows = statement
             .query_map([], |sor| {
                 Ok((
                     sor.get::<_, Vec<u8>>(0)?,
@@ -55,15 +114,14 @@ pub(crate) fn migracios_visszatoltes(tx: &Transaction<'_>) -> Result<(), rusqlit
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        sorok
+        rows
     };
     let mut mappank = BTreeMap::<Vec<u8>, Vec<(Vec<u8>, String)>>::new();
     for (kep_ut, mappa_ut, nev) in kep_sorok {
         mappank.entry(mappa_ut).or_default().push((kep_ut, nev));
     }
 
-    let mut datum_statement = tx.prepare(KEP_IDEJE)?;
-    let mut legkorabbiak = BTreeMap::<String, String>::new();
+    let mut tagok = Vec::new();
     for (mappa_bajtok, kepek) in mappank {
         let Ok(mappa) = ut_betoltes(&mappa_bajtok) else {
             continue;
@@ -73,32 +131,15 @@ pub(crate) fn migracios_visszatoltes(tx: &Transaction<'_>) -> Result<(), rusqlit
             continue;
         };
         for (kep_ut, nev) in kepek {
-            let tokenek = photo_fields(&dokumentum, &nev).album_refs;
-            if tokenek.is_empty() {
-                continue;
-            }
-            let ido =
-                datum_statement.query_row([&kep_ut], |sor| sor.get::<_, Option<String>>(0))?;
-            let Some(ido) = ido else {
-                continue;
-            };
-            for token in tokenek {
-                let eddigi = legkorabbiak
-                    .entry(token.to_owned())
-                    .or_insert_with(|| ido.clone());
-                if ido < *eddigi {
-                    *eddigi = ido.clone();
-                }
-            }
+            tagok.extend(
+                photo_fields(&dokumentum, &nev)
+                    .album_refs
+                    .into_iter()
+                    .map(|token| (kep_ut.clone(), token.to_owned())),
+            );
         }
     }
-
-    let mut statement =
-        tx.prepare("INSERT OR IGNORE INTO album_timeline_dates (token, date) VALUES (?1, ?2)")?;
-    for (token, datum) in legkorabbiak {
-        statement.execute([token, datum])?;
-    }
-    Ok(())
+    Ok(tagok)
 }
 
 /// A rögzített (token, dátum) párok.

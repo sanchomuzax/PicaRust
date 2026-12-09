@@ -402,7 +402,10 @@ fn kapcsolat_ellenorzes(fajl: &Path) -> Result<(Option<Connection>, SchemaAllapo
     kapcsolat
         .busy_timeout(Duration::from_secs(3))
         .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-    let allapot = match schema_migral(&mut kapcsolat).and_then(|()| schema_allapot(&kapcsolat)) {
+    if let Err(hiba) = schema_migral(&mut kapcsolat) {
+        return Err(Hiba::Megnyitas(hiba.to_string()));
+    }
+    let allapot = match schema_allapot(&kapcsolat) {
         Ok(allapot) => allapot,
         Err(hiba) if sqlite_szerint_serult(&hiba) => SchemaAllapot::AdatbazisSerult,
         Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),

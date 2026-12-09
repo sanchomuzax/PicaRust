@@ -23,15 +23,16 @@ fn tarolt_verzio(kapcsolat: &Connection) -> Result<i64, rusqlite::Error> {
     kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get(0))
 }
 
-/// A v4 indexet helyben frissíti, és az akkori `.picasa.ini` tagságokból visszatölti a dátumokat.
+/// A v4 indexet helyben frissíti, az elérhető tagságokból visszatölti a dátumokat.
 pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::Error> {
-    if tarolt_verzio(kapcsolat)? != MIGRALHATO_VERZIO || !szerkezet_ervenyes(kapcsolat)? {
+    if tarolt_verzio(kapcsolat)? != MIGRALHATO_VERZIO {
         return Ok(());
     }
+    let albumdatumok = crate::albumdatum::migracios_visszatoltes(kapcsolat)?;
     let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     if tarolt_verzio(&tx)? == MIGRALHATO_VERZIO {
         tx.execute_batch(ALBUMDATUM_TABLA)?;
-        crate::albumdatum::migracios_visszatoltes(&tx)?;
+        crate::albumdatum::migracios_rogzites(&tx, &albumdatumok)?;
         tx.pragma_update(None, "user_version", SHEMA_VERZIO)?;
     }
     tx.commit()

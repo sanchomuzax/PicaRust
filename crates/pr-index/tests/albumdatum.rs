@@ -3,15 +3,19 @@
 use std::fs;
 use std::path::Path;
 
-use pr_index::{Index, SHEMA_VERZIO};
+use pr_index::{Hiba, Index};
 use pr_scan::fa_beolvas;
 use rusqlite::Connection;
 
+#[path = "mappa_segedek/idozona.rs"]
+mod idozona;
 mod mappa_segedek;
 
+use idozona::rogzitett_idozonaban;
 use mappa_segedek::{ido_beallit, TesztMappa};
 
 const MERES: &str = include_str!("../../pr-app/tests/idorend_albumdatum_meres.tsv");
+const MIGRACIO_MERES: &str = include_str!("picasapy_404_migracio_meres.tsv");
 
 fn mert(nev: &str) -> impl Iterator<Item = Vec<&'static str>> + '_ {
     MERES
@@ -86,8 +90,26 @@ fn vart(lepes: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+fn migracios_meres(nev: &str) -> Vec<Vec<&'static str>> {
+    MIGRACIO_MERES
+        .lines()
+        .filter(|sor| !sor.starts_with('#'))
+        .filter_map(|sor| sor.split_once('\t'))
+        .filter(|(elso, _)| *elso == nev)
+        .map(|(_, tobbi)| tobbi.split('\t').collect())
+        .collect()
+}
+
 #[test]
 fn a_rogzitett_datumok_lepesenkent_a_picasapye() -> Result<(), String> {
+    rogzitett_idozonaban(
+        "a_rogzitett_datumok_lepesenkent_a_picasapye",
+        "UTC0",
+        rogzitett_datumok_lepesenkent_proba,
+    )
+}
+
+fn rogzitett_datumok_lepesenkent_proba() -> Result<(), String> {
     let gy = TesztMappa::uj("albumdatum-lepesek")?;
     let gyoker = gy.join("keptar");
     let fajl = gy.join("index.sqlite");
@@ -103,6 +125,14 @@ fn a_rogzitett_datumok_lepesenkent_a_picasapye() -> Result<(), String> {
 
 #[test]
 fn a_regi_index_elso_frissitese_visszatolti_az_albumdatumokat() -> Result<(), String> {
+    rogzitett_idozonaban(
+        "a_regi_index_elso_frissitese_visszatolti_az_albumdatumokat",
+        "UTC0",
+        regi_index_migracio_proba,
+    )
+}
+
+fn regi_index_migracio_proba() -> Result<(), String> {
     let gy = TesztMappa::uj("albumdatum-migracio")?;
     let gyoker = gy.join("keptar");
     let fajl = gy.join("index.sqlite");
@@ -116,7 +146,7 @@ fn a_regi_index_elso_frissitese_visszatolti_az_albumdatumokat() -> Result<(), St
     let regi_verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(regi_verzio, SHEMA_VERZIO);
+    assert_eq!(regi_verzio, 5);
     kapcsolat
         .execute_batch(
             "DROP TABLE IF EXISTS album_timeline_dates;
@@ -124,7 +154,7 @@ fn a_regi_index_elso_frissitese_visszatolti_az_albumdatumokat() -> Result<(), St
         )
         .map_err(|hiba| hiba.to_string())?;
     kapcsolat
-        .pragma_update(None, "user_version", SHEMA_VERZIO - 1)
+        .pragma_update(None, "user_version", 4)
         .map_err(|hiba| hiba.to_string())?;
     drop(kapcsolat);
 
@@ -145,6 +175,153 @@ fn a_regi_index_elso_frissitese_visszatolti_az_albumdatumokat() -> Result<(), St
     let uj_verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(uj_verzio, SHEMA_VERZIO);
+    assert_eq!(uj_verzio, 5);
+    Ok(())
+}
+
+#[test]
+fn hibas_regi_shema_migracioja_hibaval_megallitja_a_megnyitast() -> Result<(), String> {
+    rogzitett_idozonaban(
+        "hibas_regi_shema_migracioja_hibaval_megallitja_a_megnyitast",
+        "UTC0",
+        hibas_migracio_proba,
+    )
+}
+
+fn hibas_migracio_proba() -> Result<(), String> {
+    let gy = TesztMappa::uj("hibas-albumdatum-migracio")?;
+    let fajl = gy.join("index.sqlite");
+    drop(Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?);
+    let kapcsolat = Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .execute_batch(
+            "DROP TABLE album_timeline_dates;
+             ALTER TABLE kepek RENAME COLUMN first_seen_mtime_ns TO elrontott_oszlop;",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .pragma_update(None, "user_version", 4)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    let eredmeny = Index::megnyit(&fajl);
+    assert!(matches!(eredmeny, Err(Hiba::Megnyitas(_))));
+
+    let kapcsolat = Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    let verzio = kapcsolat
+        .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(verzio, 4);
+    let hibas_oszlopok = kapcsolat
+        .prepare("SELECT name FROM pragma_table_info('kepek') ORDER BY cid")
+        .map_err(|hiba| hiba.to_string())?
+        .query_map([], |sor| sor.get::<_, String>(0))
+        .map_err(|hiba| hiba.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(hibas_oszlopok.contains(&"elrontott_oszlop".to_string()));
+    assert!(!fajl.with_extension("sqlite.regi").exists());
+
+    let hibas_tabla = gy.join("hibas-celtabla.sqlite");
+    drop(Index::megnyit(&hibas_tabla).map_err(|hiba| hiba.to_string())?);
+    let kapcsolat = Connection::open(&hibas_tabla).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .execute_batch(
+            "DROP TABLE album_timeline_dates;
+             CREATE TABLE album_timeline_dates (token TEXT PRIMARY KEY NOT NULL);",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .pragma_update(None, "user_version", 4)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+    assert!(matches!(
+        Index::megnyit(&hibas_tabla),
+        Err(Hiba::Megnyitas(_))
+    ));
+    let kapcsolat = Connection::open(&hibas_tabla).map_err(|hiba| hiba.to_string())?;
+    let verzio = kapcsolat
+        .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(verzio, 4);
+    let oszlopok = kapcsolat
+        .prepare("SELECT name FROM pragma_table_info('album_timeline_dates')")
+        .map_err(|hiba| hiba.to_string())?
+        .query_map([], |sor| sor.get::<_, String>(0))
+        .map_err(|hiba| hiba.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(oszlopok, ["token"]);
+    assert_eq!(migracios_meres("hiba")[0], ["RuntimeError", "27", "token"]);
+    Ok(())
+}
+
+#[test]
+fn sikeres_migracio_atveszi_az_arva_tagsagot_es_a_szinkron_torli() -> Result<(), String> {
+    rogzitett_idozonaban(
+        "sikeres_migracio_atveszi_az_arva_tagsagot_es_a_szinkron_torli",
+        "UTC0",
+        sikeres_migracio_proba,
+    )
+}
+
+fn sikeres_migracio_proba() -> Result<(), String> {
+    let gy = TesztMappa::uj("arva-albumdatum-migracio")?;
+    let gyoker = gy.join("keptar");
+    let mappa = gyoker.join("mappa");
+    fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    let kep = mappa.join("kep.jpg");
+    fs::write(&kep, b"kep").map_err(|hiba| hiba.to_string())?;
+    fs::write(mappa.join(".picasa.ini"), "[Picasa]\n").map_err(|hiba| hiba.to_string())?;
+    let fajl = gy.join("index.sqlite");
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(&fa_beolvas(&gyoker))
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+
+    let kapcsolat = Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .execute_batch(
+            "DROP TABLE album_timeline_dates;
+             CREATE TABLE photo_albums (photo_id INTEGER NOT NULL, token TEXT NOT NULL);
+             INSERT INTO photo_albums SELECT id, 'orphan' FROM kepek;
+             UPDATE kepek SET taken_at = '2001-02-03T04:05:06.789';",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .pragma_update(None, "user_version", 4)
+        .map_err(|hiba| hiba.to_string())?;
+    let regi_sor: (i64, String, String) = kapcsolat
+        .query_row("SELECT id, taken_at, nev_keres FROM kepek", [], |sor| {
+            Ok((sor.get(0)?, sor.get(1)?, sor.get(2)?))
+        })
+        .map_err(|hiba| hiba.to_string())?;
+    drop(kapcsolat);
+
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    let vart = migracios_meres("siker")[0].clone();
+    assert_eq!(
+        rogzitett(&fajl)?,
+        vec![(vart[1].to_string(), vart[2].to_string())]
+    );
+    let kapcsolat = Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
+    let uj_sor: (i64, String, String) = kapcsolat
+        .query_row("SELECT id, taken_at, nev_keres FROM kepek", [], |sor| {
+            Ok((sor.get(0)?, sor.get(1)?, sor.get(2)?))
+        })
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(uj_sor, regi_sor, "a migráció megőrzi a régi képsort");
+    drop(kapcsolat);
+    drop(index);
+
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        rogzitett(&fajl)?,
+        vec![(vart[1].to_string(), vart[2].to_string())]
+    );
+    frissit(&mut index, &gyoker)?;
+    assert_eq!(rogzitett(&fajl)?, Vec::<(String, String)>::new());
+    assert_eq!(migracios_meres("szinkron")[0], ["0"]);
     Ok(())
 }

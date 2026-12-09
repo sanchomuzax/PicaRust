@@ -8,7 +8,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use pr_index::{Index, KepBongeszesiSor, SHEMA_VERZIO};
+use pr_index::{Index, KepBongeszesiSor};
 use pr_scan::{fa_beolvas, Foto, Mappa};
 
 include!("fixtures/metadata_225/oracle.rs");
@@ -728,7 +728,7 @@ fn a_regi_v1_szerkezetet_ujraepiti() -> Result<(), String> {
     let allapot = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(allapot, SHEMA_VERZIO);
+    assert_eq!(allapot, 5);
     kapcsolat
         .prepare("SELECT kind FROM kepek LIMIT 0")
         .map_err(|hiba| hiba.to_string())?;

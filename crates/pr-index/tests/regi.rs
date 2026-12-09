@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Barrier};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pr_index::{Hiba, Index, SHEMA_VERZIO};
+use pr_index::{Hiba, Index};
 use pr_scan::{Foto, Mappa};
 
 static KOVETKEZO: AtomicU64 = AtomicU64::new(0);
@@ -183,7 +183,7 @@ fn a_regi_v2_szoveges_meret_es_ido_oszlopu_schemat_ujraepiti() -> Result<(), Str
 }
 
 fn elozo_schema_sql(meret_tipus: &str, mtime_tipus: &str) -> String {
-    let elozo_verzio = SHEMA_VERZIO - 1;
+    let elozo_verzio = 4;
     format!(
         "CREATE TABLE mappak (
              ut BLOB PRIMARY KEY NOT NULL,
