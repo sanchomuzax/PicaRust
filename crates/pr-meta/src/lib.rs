@@ -521,7 +521,7 @@ impl<'a> Tiff<'a> {
 
     fn ifd_mutato(&self) -> Option<usize> {
         let bejegyzes = self.bejegyzes(self.elso_ifd, 0x8769)?;
-        if !matches!(bejegyzes.tipus, 3 | 4 | 6 | 8 | 9 | 13) || bejegyzes.darab == 0 {
+        if !matches!(bejegyzes.tipus, 3 | 4 | 6 | 8 | 9 | 13 | 16) || bejegyzes.darab == 0 {
             return None;
         }
         usize::try_from(self.egesz(&bejegyzes)?).ok()
@@ -567,8 +567,8 @@ impl<'a> Tiff<'a> {
             bejegyzes.ertek.get(..meret)?
         } else {
             let tol = usize::try_from(self.ertek_egesz(bejegyzes)?).ok()?;
-            let veg = tol.checked_add(meret)?;
-            self.bajtok.get(tol..veg)?
+            let veg = tol.checked_add(teljes_meret)?;
+            self.bajtok.get(tol..veg)?.get(..meret)?
         };
         match bejegyzes.tipus {
             3 => {
