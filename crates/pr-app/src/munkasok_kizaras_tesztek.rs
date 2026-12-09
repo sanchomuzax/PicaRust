@@ -80,7 +80,8 @@ fn nevek(e: &Elrendezes, mappak: &[Mappa]) -> Result<Vec<String>, String> {
     Ok(mappak
         .iter()
         .filter_map(|mappa| mappa.ut.strip_prefix(alap).ok())
-        .map(szoveg)
+        // Windowson is perjeles név, hogy a várt lista platformfüggetlen legyen
+        .map(|ut| szoveg(ut).replace('\\', "/"))
         .collect())
 }
 

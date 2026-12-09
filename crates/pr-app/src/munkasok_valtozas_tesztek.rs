@@ -162,10 +162,13 @@ fn a_kulso_figyelt_mappa_indulaskor_beolvasodik_es_a_hatterfigyelo_koveti() -> R
     std::fs::write(gyorstar.join("watchedfolders.txt"), bajtok).map_err(|hiba| hiba.to_string())?;
 
     let indulo = fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &[]);
-    assert!(indulo.iter().any(|mappa| mappa.ut == kulso));
+    // Windowson a beolvasó a figyelt gyökeret kanonikus alakban adhatja vissza
+    let azonos =
+        |a: &Path, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
+    assert!(indulo.iter().any(|mappa| azonos(&mappa.ut, &kulso)));
     assert!(indulo
         .iter()
-        .any(|mappa| { mappa.fotok.iter().any(|foto| foto.ut == elso) }));
+        .any(|mappa| { mappa.fotok.iter().any(|foto| azonos(&foto.ut, &elso)) }));
 
     let (ki, be) = mpsc::channel();
     let _jelzo = indit_mappafigyelot_figyelt_gyokerekkel(
