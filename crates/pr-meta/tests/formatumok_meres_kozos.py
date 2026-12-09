@@ -27,6 +27,8 @@ def build_exif_tiff(
     dt_orig_entry: tuple[int, int, bytes] | None = None,
     dt: bytes | None = None,
     gps: tuple[str, tuple[tuple[int, int], ...], str, tuple[tuple[int, int], ...]] | None = None,
+    exif_pointer_type: int = 4,
+    gps_pointer_type: int = 4,
     extra_ifd0: tuple[tuple[int, int, int, bytes | int], ...] = (),
     next_ifd0: tuple[tuple[int, int, int, bytes | int], ...] | None = None,
     magic: bytes | None = None,
@@ -50,9 +52,9 @@ def build_exif_tiff(
     if dt is not None:
         entries.append((0x0132, 2, len(dt), dt))
     if orig_entry is not None:
-        entries.append((0x8769, 4, 1, "EXIF_IFD"))
+        entries.append((0x8769, exif_pointer_type, 1, "EXIF_IFD"))
     if gps is not None:
-        entries.append((0x8825, 4, 1, "GPS_IFD"))
+        entries.append((0x8825, gps_pointer_type, 1, "GPS_IFD"))
     entries.sort(key=lambda item: item[0])
 
     off = 8 + 2 + 12 * len(entries) + 4
@@ -113,9 +115,17 @@ def build_exif_tiff(
     for tag, typ, cnt, val in entries:
         ifd0_tbl.extend(pack_u16(tag, endian) + pack_u16(typ, endian) + pack_u32(cnt, endian))
         if val == "EXIF_IFD":
-            ifd0_tbl.extend(pack_u32(exif_ifd_off, endian))
+            if exif_pointer_type == 16:
+                ifd0_tbl.extend(pack_u32(off + len(ifd0_pay), endian))
+                ifd0_pay.extend(struct.pack(endian + "Q", exif_ifd_off))
+            else:
+                ifd0_tbl.extend(pack_u32(exif_ifd_off, endian))
         elif val == "GPS_IFD":
-            ifd0_tbl.extend(pack_u32(gps_ifd_off, endian))
+            if gps_pointer_type == 16:
+                ifd0_tbl.extend(pack_u32(off + len(ifd0_pay), endian))
+                ifd0_pay.extend(struct.pack(endian + "Q", gps_ifd_off))
+            else:
+                ifd0_tbl.extend(pack_u32(gps_ifd_off, endian))
         else:
             assert isinstance(val, bytes)
             if len(val) <= 4:
