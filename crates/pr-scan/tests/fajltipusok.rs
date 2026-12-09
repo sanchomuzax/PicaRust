@@ -15,7 +15,7 @@ impl TesztMappa {
         let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
-            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
+            .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?;
         let ut = munkafa
             .join(".tmp")
             .join(format!("picarust-fajltipusok-{nev}-{}", std::process::id()));

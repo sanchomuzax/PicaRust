@@ -37,7 +37,7 @@ fn uj_fajlnev(kiterjesztes: &str) -> Result<TorlendoFajl, String> {
     let munkafa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+        .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?
         .to_path_buf();
     let mappa = munkafa.join(".tmp");
     // Friss checkoutban a mappa még nem létezik.
@@ -118,7 +118,7 @@ fn otven_megabajtos_jpegbol_csak_a_fejlecig_olvas() -> Result<(), String> {
     let munkafa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+        .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?
         .to_path_buf();
     let mappa = munkafa.join(".tmp");
     fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
