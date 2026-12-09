@@ -356,6 +356,8 @@ fn a_kulso_figyelt_gyoker_latszik_mentes_utan_es_ujranyitaskor() -> Result<(), S
             "a képtáron kívüli figyelt gyökér nem jelent meg a fában",
         )?;
         let kulso = proba.kulso.clone();
+        // a valódi beolvasás csak a képet tartalmazó mappákat listázza
+        fs::write(kulso.join("kulso.jpg"), b"tesztkep").map_err(|hiba| hiba.to_string())?;
         kattints_fasorra(proba, &kulso)?;
         proba.ok_es_bezarodik()?;
         let mentett = fs::read(proba.adatmappa.join("watchedfolders.txt"))
@@ -366,6 +368,14 @@ fn a_kulso_figyelt_gyoker_latszik_mentes_utan_es_ujranyitaskor() -> Result<(), S
             visszaolvasott.contains(&szoveg(&kulso)),
             "a külső figyelt gyökér nem maradt meg mentéskor",
         )?;
+        // újraindítás: új vezérlő, ugyanaz az adatmappa, a valódi induló beolvasással
+        let latszik = ujrainditas_utan_az_oldalsavban(proba)?;
+        kell(
+            latszik.contains(&szoveg(&kulso)),
+            &format!(
+                "a külső figyelt gyökér az újraindítás után hiányzik az oldalsávból: {latszik:?}"
+            ),
+        )?;
         proba.megnyit_es_betolt()?;
         kell(
             proba
@@ -374,6 +384,44 @@ fn a_kulso_figyelt_gyoker_latszik_mentes_utan_es_ujranyitaskor() -> Result<(), S
                 .row_data(1)
                 .is_some_and(|sor| sor.ut.as_str() == szoveg(&kulso)),
             "a külső figyelt gyökér újranyitás után hiányzik a fában",
+        )
+    })
+}
+
+/// A futtatott PicasaPy (`FolderManagerDialog.qml`, `acceptChanges`) a képtáron kívüli figyelt
+/// gyökér arckizárásánál is kérdez; a spec szerint a kérdés akkor jön, ha arcadat törlődne.
+#[test]
+fn a_kulso_figyelt_gyoker_arckizarasa_megerositest_ker() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        let figyelt = [szoveg(&proba.gyoker), szoveg(&proba.kulso)];
+        fs::write(
+            proba.adatmappa.join("watchedfolders.txt"),
+            pr_scan::watched::write_watched_folders(&figyelt),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        let arcos = proba.kulso.join("arcos-alatta");
+        fs::create_dir_all(&arcos).map_err(|hiba| hiba.to_string())?;
+        fs::write(
+            arcos.join(".picasa.ini"),
+            "[pelda.jpg]\r\nfaces=rect64(3f845bcb59418507),8e2f1a3b4c5d6e7f\r\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        proba.megnyit_es_betolt()?;
+        let kulso = proba.kulso.clone();
+        kattints_fasorra(proba, &kulso)?;
+        proba.kattint(
+            proba.app.get_mappakezelo_arc_kapcsolo_x(),
+            proba.app.get_mappakezelo_arc_kapcsolo_y(),
+        );
+        kell(
+            !proba.app.get_mappakezelo_arc_bekapcsolva(),
+            "az arcfelismerés kapcsolója a külső gyökéren nem váltott ki",
+        )?;
+        proba.ok_gombra();
+        proba.kerdes_latszik(KERDES_ARC_KIZARAS.magyar, false)?;
+        kell(
+            proba.app.get_mappakezelo_nyitva(),
+            "a kérdés nélkül bezárult a Mappakezelő",
         )
     })
 }
@@ -403,6 +451,21 @@ fn a_keptaron_kivuli_mappa_fabol_felveheto_es_ujranyitas_utan_is_figyelt() -> Re
         kell(
             mentett.contains(&szoveg(&kulso)),
             "a fából felvett külső mappa nem került a tartós figyelési listába",
+        )?;
+
+        // újraindítás: új vezérlő, ugyanaz az adatmappa, a valódi induló beolvasással
+        let latszik = ujrainditas_utan_az_oldalsavban(&proba)?;
+        kell(
+            latszik.contains(&szoveg(&kulso)),
+            &format!("a külső mappa az újraindítás után hiányzik az oldalsávból: {latszik:?}"),
+        )?;
+        let scanlista = pr_scan::scanlist::read_scan_list(
+            &fs::read(proba.adatmappa.join("scanlist.txt")).map_err(|hiba| hiba.to_string())?,
+        )
+        .map_err(|hiba| format!("{hiba:?}"))?;
+        kell(
+            scanlista.included.contains(&szoveg(&kulso)),
+            "a mindig állapot nem maradt meg a lemezen az újraindításhoz",
         )?;
 
         proba.megnyit_es_betolt()?;
@@ -677,6 +740,14 @@ fn ujrainditott_oldalsav(gyoker: &Path, adatmappa: &Path) -> Result<Vec<String>,
         .filter_map(|index| mappak.row_data(index))
         .map(|sor| sor.ut.to_string())
         .collect())
+}
+
+/// A próba képtárával és adatmappájával újraindított alkalmazás oldalsávjának mappái.
+fn ujrainditas_utan_az_oldalsavban(proba: &Proba) -> Result<Vec<String>, String> {
+    let (gyoker, adatmappa) = (proba.gyoker.clone(), proba.adatmappa.clone());
+    thread::spawn(move || ujrainditott_oldalsav(&gyoker, &adatmappa))
+        .join()
+        .map_err(|_| "az újraindított próbaszál pánikolt".to_owned())?
 }
 
 #[test]

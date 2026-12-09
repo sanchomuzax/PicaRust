@@ -2,8 +2,31 @@
 
 use super::*;
 
-pub(crate) fn fa_beolvas_figyelt_gyokerekkel(gyoker: &Path, figyelt: &[String]) -> Vec<Mappa> {
-    let mut mappak = konyvtar::fa_beolvas(gyoker);
+/// A bal oldalsáv induló környezete: a mentett nézet, a rendszermappák, a figyelt gyökerek és a
+/// Mappakezelőben kizárt mappák. Háttérszálon hívandó.
+pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallitas {
+    InduloBeallitas {
+        tarolt: beallitas_tar::beolvas(gyorstar),
+        rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
+        fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
+        figyelt_gyokerek: beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
+        kizart_gyokerek: beallitas_tar::scanlista_beolvas(gyorstar).excluded,
+    }
+}
+
+fn kizart_utak(kizart: &[String]) -> Vec<PathBuf> {
+    kizart.iter().map(PathBuf::from).collect()
+}
+
+/// A képtár és a rajta kívüli figyelt gyökerek mappái. A scanlist kizárt mappái és a fájuk
+/// kimaradnak, mint a PicasaPy bejárásából (#360).
+pub(crate) fn fa_beolvas_figyelt_gyokerekkel(
+    gyoker: &Path,
+    figyelt: &[String],
+    kizart: &[String],
+) -> Vec<Mappa> {
+    let kizart = kizart_utak(kizart);
+    let mut mappak = pr_scan::fa_beolvas_kizarasokkal(gyoker, &kizart);
     let mut gyokerek = HashSet::new();
     for ut in figyelt {
         let ut = Path::new(ut);
@@ -12,7 +35,7 @@ pub(crate) fn fa_beolvas_figyelt_gyokerekkel(gyoker: &Path, figyelt: &[String]) 
         }
         let normal = std::fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
         if gyokerek.insert(normal.clone()) {
-            mappak.extend(konyvtar::fa_beolvas(&normal));
+            mappak.extend(pr_scan::fa_beolvas_kizarasokkal(&normal, &kizart));
         }
     }
     mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
@@ -54,9 +77,11 @@ fn mappafigyelo_lepes(
             gyokerek.push(ut);
         }
     }
+    // a Mappakezelő mentése a következő lépésben már érvényesül
+    let kizart = kizart_utak(&beallitas_tar::scanlista_beolvas(gyorstar).excluded);
     let mut bejaras = Bejaras::default();
     for ut in &gyokerek {
-        let resz = pr_scan::fa_beolvas_hibaval(ut);
+        let resz = pr_scan::fa_beolvas_hibaval_kizarasokkal(ut, &kizart);
         bejaras.mappak.extend(resz.mappak);
         bejaras
             .olvashatatlan_mappak

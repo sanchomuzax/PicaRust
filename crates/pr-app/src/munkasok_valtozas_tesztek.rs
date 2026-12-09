@@ -13,6 +13,8 @@ use super::figyelt_gyokerek::{
 use super::{indit_mappafigyelo, konyvtar, mappafigyelo_futas, mappafigyelo_lepes, Eredmeny};
 use crate::albumok_olvasas::AlbumForras;
 
+#[path = "munkasok_kizaras_tesztek.rs"]
+mod kizaras;
 #[path = "munkasok_ures_gyoker_tesztek.rs"]
 mod ures_gyoker;
 
@@ -159,7 +161,7 @@ fn a_kulso_figyelt_mappa_indulaskor_beolvasodik_es_a_hatterfigyelo_koveti() -> R
     let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
     std::fs::write(gyorstar.join("watchedfolders.txt"), bajtok).map_err(|hiba| hiba.to_string())?;
 
-    let indulo = fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt);
+    let indulo = fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &[]);
     assert!(indulo.iter().any(|mappa| mappa.ut == kulso));
     assert!(indulo
         .iter()

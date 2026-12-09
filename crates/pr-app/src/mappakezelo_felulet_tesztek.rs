@@ -443,7 +443,6 @@ impl Proba {
             return Err("a Mappakezelő fájlt írt a képtárba".to_owned());
         }
 
-        let mentett = beallitasok(&self.adatmappa)?;
         self.billentyuvel_megnyit()?;
         self.varj("az újranyitott mappafa betöltésére", |proba| {
             !proba.app.get_mappakezelo_betoltes()
@@ -456,6 +455,8 @@ impl Proba {
         if visszaolvasott.allapot != "none" {
             return Err("az újranyitás nem mutatta a mentett kizárt állapotot".to_owned());
         }
+        self.egyszeri_allapot_ment_es_visszaolvas()?;
+        let mentett = beallitasok(&self.adatmappa)?;
         self.app.invoke_mappakezelo_mappa_valasztva(
             self.megse_mappa.to_string_lossy().into_owned().into(),
         );
@@ -473,6 +474,68 @@ impl Proba {
         }
         if !fajlok(&self.gyoker)?.is_empty() {
             return Err("a Mégse után fájl került a képtárba".to_owned());
+        }
+        Ok(())
+    }
+
+    /// Az egyszeri állapot oda-vissza mentése valódi egérrel és billentyűvel: a scanlist előtag nélküli
+    /// sora, a kizárás és a figyelt lista változatlan, az újranyitott párbeszéd `once` állapotot
+    /// mutat. A PicasaPy a figyelt gyökér alatti mappánál csak a scanlistet írja (a `scanFolderOnce`
+    /// ott nem csinál semmit), a mappa a következő induláskor is bejárt marad.
+    fn egyszeri_allapot_ment_es_visszaolvas(&mut self) -> Result<(), String> {
+        let mappa = self.megse_mappa.to_string_lossy().into_owned();
+        self.app
+            .invoke_mappakezelo_mappa_valasztva(mappa.clone().into());
+        let _ = self.rajz();
+        self.kattint_allapot("once");
+        if self.app.get_mappakezelo_kijelolt_allapot().as_str() != "once" {
+            return Err("az egérkattintás után nem az egyszer állapot lett kijelölve".to_owned());
+        }
+        let (x, y) = (
+            self.app.get_mappakezelo_ok_x(),
+            self.app.get_mappakezelo_ok_y(),
+        );
+        self.kattingomb(x, y);
+        self.varj("az egyszeri állapot mentésére", |proba| {
+            !proba.app.get_mappakezelo_nyitva()
+        })?;
+
+        let scanlista = fs::read(self.adatmappa.join("scanlist.txt"))
+            .map_err(|hiba| format!("a scanlist mentése hiányzik: {hiba}"))?;
+        let scanlista = pr_scan::scanlist::read_scan_list(&scanlista)
+            .map_err(|hiba| format!("a scanlist nem olvasható: {hiba}"))?;
+        let kizarando = self.kizarando.to_string_lossy().into_owned();
+        if scanlista.scanned != [mappa.clone()]
+            || scanlista.excluded != [kizarando]
+            || !scanlista.included.is_empty()
+        {
+            let (egyszer, kizart, mindig) =
+                (&scanlista.scanned, &scanlista.excluded, &scanlista.included);
+            return Err(format!(
+                "scanlist: egyszer {egyszer:?}, kizárt {kizart:?}, mindig {mindig:?}"
+            ));
+        }
+        let figyelt = fs::read(self.adatmappa.join("watchedfolders.txt"))
+            .map_err(|hiba| format!("a figyelt mappák mentése hiányzik: {hiba}"))?;
+        let figyelt = pr_scan::watched::read_watched_folders(&figyelt)
+            .map_err(|hiba| format!("a figyelt mappák nem olvashatók: {hiba}"))?;
+        if figyelt != [self.gyoker.to_string_lossy().into_owned()] {
+            return Err(format!(
+                "az egyszeri mappa a figyeltek közé került: {figyelt:?}"
+            ));
+        }
+        if !self.oldalsavban_latszik(&self.megse_mappa) {
+            return Err("az egyszer keresett mappa eltűnt az oldalsávból".to_owned());
+        }
+
+        self.billentyuvel_megnyit()?;
+        self.varj("az újranyitott mappafa betöltésére", |proba| {
+            !proba.app.get_mappakezelo_betoltes()
+        })?;
+        self.app.invoke_mappakezelo_mappa_valasztva(mappa.into());
+        let _ = self.rajz();
+        if self.app.get_mappakezelo_kijelolt_allapot().as_str() != "once" {
+            return Err("az újranyitás nem mutatta a mentett egyszeri állapotot".to_owned());
         }
         Ok(())
     }

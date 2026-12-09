@@ -360,30 +360,18 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
 fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
     let menu = app.global::<MenuAllapot>();
     if let Some(betu) = billentyu.strip_prefix("Alt+") {
+        // A PicasaPy főmenüsorában az Alt+betű a gyorsbetűs főmenüt nyitja, nyitott menünél
+        // átvált rá; tételt nem vált ki (azt a sima betű teszi, lent).
         let betu = betu.to_lowercase();
-        if menu.get_nyitott() < 0 {
-            if let Some((index, _)) = menusor::fomenuk()
-                .iter()
-                .enumerate()
-                .find(|(_, tetel)| gyorsbetu(tetel.magyar).is_some_and(|gyors| gyors == betu))
-            {
-                if let Ok(index) = i32::try_from(index) {
-                    menu.invoke_nyisd(index);
-                }
-                return;
+        if let Some((index, _)) = menusor::fomenuk()
+            .iter()
+            .enumerate()
+            .find(|(_, tetel)| gyorsbetu(tetel.magyar).is_some_and(|gyors| gyors == betu))
+        {
+            if let Ok(index) = i32::try_from(index) {
+                menu.invoke_nyisd(index);
             }
-        } else if let Ok(index) = usize::try_from(menu.get_nyitott()) {
-            if let Some(tetel) = menusor::fomenuk().get(index).and_then(|fomenu| {
-                fomenu
-                    .gyerekek
-                    .iter()
-                    .find(|tetel| gyorsbetu(tetel.magyar).is_some_and(|gyors| gyors == betu))
-            }) {
-                if tetel_parancsa(tetel.azonosito).is_some() {
-                    menu.invoke_valaszt(tetel.azonosito.into());
-                    return;
-                }
-            }
+            return;
         }
     }
     if menu.get_nyitott() >= 0 {

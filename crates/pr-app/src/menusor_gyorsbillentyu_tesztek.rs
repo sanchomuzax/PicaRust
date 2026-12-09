@@ -27,6 +27,38 @@ fn a_mappakezelo_gyorsbetuje_alt_e_utan_mukodik_valodi_billentyuvel() -> Result<
     Ok(())
 }
 
+/// A futtatott PicasaPy főmenüsora (`PicasaMenuBar`, a címekben `&` gyorsbetű): nyitott menünél az
+/// Alt+betű a másik főmenüre vált, és nem vált ki tételt. A tételt a sima betű váltja ki.
+#[test]
+fn nyitott_menunel_az_alt_betu_a_masik_fomenure_valt_es_tetelt_nem_valt_ki() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    proba.billentyuzik("Alt+E")?;
+    assert_eq!(proba.nyitott(), 6);
+    // az Eszközök menü tétele a „&Mappakezelő”, a Mappa főmenü gyorsbetűje is M
+    proba.billentyuzik("Alt+M")?;
+    assert_eq!(proba.nyitott(), 3, "az Alt+M nem a Mappa főmenüre váltott");
+    assert!(
+        !proba.app.get_mappakezelo_nyitva(),
+        "az Alt+M a Mappakezelő tételt váltotta ki"
+    );
+    Ok(())
+}
+
+/// A PicasaPy zárt menünél a sima betűt nem veszi gyorsbetűnek.
+#[test]
+fn zart_menunel_a_sima_gyorsbetu_semmit_nem_csinal() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    for betu in ["M", "E", "F"] {
+        proba.billentyuzik(betu)?;
+        assert_eq!(proba.nyitott(), -1, "a {betu} menüt nyitott");
+        assert!(
+            !proba.app.get_mappakezelo_nyitva(),
+            "a {betu} megnyitotta a Mappakezelőt"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
     let proba = Proba::uj()?;

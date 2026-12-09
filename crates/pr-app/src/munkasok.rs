@@ -131,18 +131,14 @@ pub fn indit_indulo_beolvasas_nezetre(
 ) {
     let beallitas_ki = ki.clone();
     indit_indulo_beolvasassal(ki, move || {
-        let tarolt = beallitas_tar::beolvas(&gyorstar);
-        let rendszer_mappak = beallitas_tar::rendszermappak_feloldasa();
-        let figyelt_gyokerek = beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &gyoker);
-        let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(InduloBeallitas {
-            tarolt,
-            rendszer_mappak,
-            fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
-            figyelt_gyokerek: figyelt_gyokerek.clone(),
-            kizart_gyokerek: beallitas_tar::scanlista_beolvas(&gyorstar).excluded,
-        }));
+        let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+        let (figyelt, kizart) = (
+            beallitas.figyelt_gyokerek.clone(),
+            beallitas.kizart_gyokerek.clone(),
+        );
+        let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(beallitas));
 
-        let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt_gyokerek);
+        let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
         naplo(&format!(
             "beolvasas: {} mappa, {} kep",
             mappak.len(),

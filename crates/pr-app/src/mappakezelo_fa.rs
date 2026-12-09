@@ -68,6 +68,8 @@ impl Kezelo {
             return;
         }
         self.kijelolt = ut.to_owned();
+        // amíg a fa a sorhoz nem ér, a kiemelés a listában marad; a fa átveszi, ha a sor megvan
+        self.kijelolt_a_listaban = true;
         self.ugras = Ugras {
             cel: Some(ut.to_owned()),
             gorgetes: None,
@@ -83,6 +85,8 @@ impl Kezelo {
         };
         match kinyit_a_celig(&mut self.sorok, Path::new(&cel)) {
             Lepes::Megvan => {
+                // a fa a sort kijelöli, a figyelt lista kijelölése törlődik (14.4)
+                self.kijelolt_a_listaban = false;
                 self.ugras = Ugras {
                     cel: None,
                     gorgetes: Some((cel, GORGETESI_UTEMEK)),

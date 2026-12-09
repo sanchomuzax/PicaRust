@@ -21,6 +21,9 @@ use crate::{naplo, AppWindow, MappakezeloSor};
 
 #[path = "mappakezelo_fa.rs"]
 mod fa;
+#[cfg(any(windows, test))]
+#[path = "mappakezelo_meghajtok.rs"]
+mod meghajtok;
 #[path = "mappakezelo_tar.rs"]
 mod tar;
 use fa::{fat_megorizve, lathato_sorok, Ugras};
@@ -59,6 +62,8 @@ pub(crate) struct Kezelo {
     sorok: Vec<SorAdat>,
     arcos_mappak: Vec<String>,
     kijelolt: String,
+    /// A kiemelés a figyelt mappák listájában van (amíg a fa a sorhoz nem ér), nem a fában.
+    kijelolt_a_listaban: bool,
     ugras: Ugras,
     nyitva: bool,
     betoltes: bool,
@@ -137,6 +142,7 @@ impl Kezelo {
             sorok: Vec::new(),
             arcos_mappak: Vec::new(),
             kijelolt: String::new(),
+            kijelolt_a_listaban: false,
             ugras: Ugras::default(),
             nyitva: false,
             betoltes: false,
@@ -274,6 +280,7 @@ impl Kezelo {
         self.mentesi_hiba.clear();
         self.mentes_folyamatban = false;
         self.ugras = Ugras::default();
+        self.kijelolt_a_listaban = false;
         self.frissit_felulet(app);
         let gyoker = self.gyoker.clone();
         let gyorstar = self.gyorstar.clone();
@@ -290,6 +297,7 @@ impl Kezelo {
             return;
         }
         self.kijelolt = ut.to_owned();
+        self.kijelolt_a_listaban = false;
         self.ugras = Ugras::default();
         self.frissit_felulet(app);
     }
@@ -405,10 +413,13 @@ impl Kezelo {
                 elnemitott,
             );
             // sikertelen mentés után nincs beolvasás
-            let elutasitasok = eredmeny.as_ref().ok().map(|adat| adat.elutasitasok.clone());
+            let utana = eredmeny
+                .as_ref()
+                .ok()
+                .map(|adat| (adat.elutasitasok.clone(), adat.scanlista.excluded.clone()));
             let _ = kuldo.send(Uzenet::Mentes(eredmeny));
-            if let Some(elutasitasok) = elutasitasok {
-                let mappak = ujakat_beolvas(&kerelmek, &elutasitasok, &gyoker);
+            if let Some((elutasitasok, kizart)) = utana {
+                let mappak = ujakat_beolvas(&kerelmek, &elutasitasok, &gyoker, &kizart);
                 if !mappak.is_empty() {
                     let _ = kuldo.send(Uzenet::Beolvasva(mappak));
                 }
@@ -626,6 +637,7 @@ impl Kezelo {
         app.set_mappakezelo_varakozas_szoveg(self.varakozas_szoveg.clone().into());
         app.set_mappakezelo_mentesi_hiba(self.mentesi_hiba.clone().into());
         app.set_mappakezelo_kijelolt_utvonal(self.kijelolt.clone().into());
+        app.set_mappakezelo_kijelolt_a_listaban(self.kijelolt_a_listaban);
         app.set_mappakezelo_kijelolt_allapot(
             crate::mappakezelo_megerosites::allapot_azonosito(kijelolt_allapot).into(),
         );

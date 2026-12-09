@@ -82,22 +82,7 @@ pub(super) fn betolt(
     let alap = fa_gyokerek.map_or_else(rendszer_fa_gyokerek, <[PathBuf]>::to_vec);
     let gyokerek = figyelt_utakkal(alap, gyoker, &figyelt);
     let sorok = gyokerek.iter().map(|ut| sor_adat(ut, 0)).collect();
-    let mut arcos_mappak = Vec::new();
-    let mut latott = HashSet::new();
-    let mut verem = vec![(gyoker.to_path_buf(), 0usize)];
-    while let Some((ut, melyseg)) = verem.pop() {
-        let normal = fs::canonicalize(&ut).unwrap_or_else(|_| ut.clone());
-        if !latott.insert(normal.clone()) {
-            continue;
-        }
-        let gyerekek = pr_scan::almappak(&normal);
-        if tartalmaz_arcadatot(&normal) {
-            arcos_mappak.push(normal.to_string_lossy().into_owned());
-        }
-        for gyerek in gyerekek.into_iter().rev() {
-            verem.push((gyerek, melyseg.saturating_add(1)));
-        }
-    }
+    let arcos_mappak = arcos_mappak_keresese(gyoker, &figyelt);
     Ok(BetoltottAdat {
         figyelt,
         arckizart,
@@ -108,6 +93,33 @@ pub(super) fn betolt(
         arcos_mappak,
         kezdo_kijeloles,
     })
+}
+
+/// Az arcot vagy névcímkét tartalmazó mappák a képtárban és a figyelt gyökerekben. A PicasaPy
+/// minden új arckizárásnál kérdez, a képtáron kívüli figyelt gyökérnél is, ezért az ottani
+/// arcadat sem maradhat ki a listából.
+fn arcos_mappak_keresese(gyoker: &Path, figyelt: &[String]) -> Vec<String> {
+    let mut arcos_mappak = Vec::new();
+    let mut latott = HashSet::new();
+    // a verem tetején a képtár áll, így a lista a képtárral kezdődik
+    let mut verem: Vec<PathBuf> = figyelt
+        .iter()
+        .rev()
+        .map(PathBuf::from)
+        .chain([gyoker.to_path_buf()])
+        .collect();
+    while let Some(ut) = verem.pop() {
+        let normal = fs::canonicalize(&ut).unwrap_or_else(|_| ut.clone());
+        if !latott.insert(normal.clone()) {
+            continue;
+        }
+        let gyerekek = pr_scan::almappak(&normal);
+        if tartalmaz_arcadatot(&normal) {
+            arcos_mappak.push(normal.to_string_lossy().into_owned());
+        }
+        verem.extend(gyerekek.into_iter().rev());
+    }
+    arcos_mappak
 }
 
 pub(super) fn gyerek_sorok(ut: &Path, melyseg: i32) -> Vec<SorAdat> {
@@ -129,12 +141,7 @@ fn rendszer_fa_gyokerek() -> Vec<PathBuf> {
     }
 
     #[cfg(windows)]
-    for betu in b'A'..=b'Z' {
-        let ut = PathBuf::from(format!("{}:\\", char::from(betu)));
-        if ut.is_dir() {
-            utak.push(ut);
-        }
-    }
+    utak.extend(super::meghajtok::windows_gyokerek());
 
     #[cfg(unix)]
     {
@@ -252,18 +259,20 @@ fn kerelmek_elbiralasa(kerelmek: &[(Kerelem, String)]) -> Vec<Elutasitas> {
 }
 
 /// Az elfogadott, a képtáron kívüli kérések mappáinak beolvasása; a képtárat az induló
-/// beolvasás már ismeri.
+/// beolvasás már ismeri. A mentett scanlist kizárt mappái és a fájuk kimaradnak.
 pub(super) fn ujakat_beolvas(
     kerelmek: &[(Kerelem, String)],
     elutasitasok: &[Elutasitas],
     gyoker: &Path,
+    kizart: &[String],
 ) -> Vec<Mappa> {
+    let kizart: Vec<PathBuf> = kizart.iter().map(PathBuf::from).collect();
     let mut mappak: Vec<Mappa> = kerelmek
         .iter()
         .map(|(_, ut)| ut)
         .filter(|ut| !elutasitasok.iter().any(|elem| elem.utvonal == **ut))
         .filter(|ut| !Path::new(ut).starts_with(gyoker))
-        .flat_map(|ut| pr_scan::fa_beolvas(Path::new(ut)))
+        .flat_map(|ut| pr_scan::fa_beolvas_kizarasokkal(Path::new(ut), &kizart))
         .collect();
     mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
@@ -294,20 +303,41 @@ pub(super) fn mentes_vegrehajtasa(
         .iter()
         .map(|kulcs| kulcs.azonosito().to_owned())
         .collect::<Vec<_>>();
-    save_folder_manager(
+    // Előbb minden tartalom és ideiglenes fájl elkészül: ha egy írás bukik, egyetlen beállításfájl
+    // sem változik. Csak ezután jön a csere; ha az bukik, a hiba megjelenik (teljes visszagörgetés
+    // nincs, a korábban már cserélt fájlok az újak maradnak).
+    let mut tartalmak = vec![
+        (
+            FIGYELT_FAJL,
+            pr_scan::watched::write_watched_folders(&terv.watched),
+        ),
+        (SIRKOVEK_FAJL, sirkov_bajtok),
+    ];
+    if terv.faces_dirty() {
+        tartalmak.push((
+            ARCKIZARAS_FAJL,
+            pr_scan::exclude::write_exclude_folders(&terv.faces_excluded),
+        ));
+    }
+    tartalmak.push((SCANLIST_FAJL, scan_bajtok));
+    tartalmak.push((
+        ELMENITES_FAJL,
+        pr_scan::watched::write_watched_folders(&elnemitott_bajtok),
+    ));
+    let kesz = fajlokat_elokeszit(gyorstar, &tartalmak)?;
+    let csere = |nev: &str| kesz.csere(nev);
+    let eredmeny = save_folder_manager(
         &terv,
-        |bajtok| atomikus_kiiras(gyorstar, FIGYELT_FAJL, bajtok),
-        |_| atomikus_kiiras(gyorstar, SIRKOVEK_FAJL, &sirkov_bajtok),
-        |bajtok| atomikus_kiiras(gyorstar, ARCKIZARAS_FAJL, bajtok),
+        |_| csere(FIGYELT_FAJL),
+        |_| csere(SIRKOVEK_FAJL),
+        |_| csere(ARCKIZARAS_FAJL),
         || {
-            atomikus_kiiras(gyorstar, SCANLIST_FAJL, &scan_bajtok)?;
-            atomikus_kiiras(
-                gyorstar,
-                ELMENITES_FAJL,
-                &pr_scan::watched::write_watched_folders(&elnemitott_bajtok),
-            )
+            csere(SCANLIST_FAJL)?;
+            csere(ELMENITES_FAJL)
         },
-    )?;
+    );
+    kesz.takarit();
+    eredmeny?;
     Ok(MentesUtan {
         figyelt: terv.watched,
         arckizart: terv.faces_excluded,
@@ -318,17 +348,49 @@ pub(super) fn mentes_vegrehajtasa(
     })
 }
 
-fn atomikus_kiiras(gyorstar: &Path, nev: &str, bajtok: &[u8]) -> Result<(), String> {
+/// A mentés elkészült, de még nem cserélt fájljai: az ideiglenes fájl a cél mellett vár.
+struct Elokeszitett {
+    fajlok: Vec<(&'static str, PathBuf, PathBuf)>,
+}
+
+/// Minden fájl tartalmát ideiglenes fájlba írja. Ha egy írás bukik, az addigi ideiglenes fájlok
+/// törlődnek, és a cél egyik fájlja sem változik.
+fn fajlokat_elokeszit(
+    gyorstar: &Path,
+    tartalmak: &[(&'static str, Vec<u8>)],
+) -> Result<Elokeszitett, String> {
     fs::create_dir_all(gyorstar).map_err(|hiba| hiba.to_string())?;
-    let cel = gyorstar.join(nev);
-    let ideiglenes = gyorstar.join(format!("{nev}.tmp.{}", std::process::id()));
-    fs::write(&ideiglenes, bajtok)
-        .and_then(|()| fs::rename(&ideiglenes, &cel))
-        .map_err(|hiba| {
-            // a félbemaradt ideiglenes fájl ne maradjon az adatmappában
-            let _ = fs::remove_file(&ideiglenes);
-            format!("{}: {hiba}", cel.display())
-        })
+    let mut kesz = Elokeszitett { fajlok: Vec::new() };
+    for (nev, bajtok) in tartalmak {
+        let cel = gyorstar.join(nev);
+        let ideiglenes = gyorstar.join(format!("{nev}.tmp.{}", std::process::id()));
+        // a félbemaradt ideiglenes fájl is a takarítandók közé kerül
+        kesz.fajlok.push((*nev, cel.clone(), ideiglenes.clone()));
+        if let Err(hiba) = fs::write(&ideiglenes, bajtok) {
+            kesz.takarit();
+            return Err(format!("{}: {hiba}", cel.display()));
+        }
+    }
+    Ok(kesz)
+}
+
+impl Elokeszitett {
+    /// Az ideiglenes fájlt a helyére cseréli; a nem készített fájlnál (például az arckizárási
+    /// listánál, ha nem változott) nincs teendő.
+    fn csere(&self, nev: &str) -> Result<(), String> {
+        let Some((_, cel, ideiglenes)) = self.fajlok.iter().find(|(kulcs, _, _)| *kulcs == nev)
+        else {
+            return Ok(());
+        };
+        fs::rename(ideiglenes, cel).map_err(|hiba| format!("{}: {hiba}", cel.display()))
+    }
+
+    /// A cserére nem került ideiglenes fájlok törlése; a már cserélt fájl nem létezik.
+    fn takarit(&self) {
+        for (_, _, ideiglenes) in &self.fajlok {
+            let _ = fs::remove_file(ideiglenes);
+        }
+    }
 }
 
 fn tartalmaz_arcadatot(ut: &Path) -> bool {
@@ -356,6 +418,10 @@ fn normalizalt(ut: &Path) -> String {
         .to_string_lossy()
         .into_owned()
 }
+
+#[cfg(test)]
+#[path = "mappakezelo_mentes_tesztek.rs"]
+mod mentes_tesztek;
 
 #[cfg(test)]
 mod tesztek {
@@ -391,6 +457,44 @@ mod tesztek {
         let _ = fs::remove_dir_all(&alap);
 
         assert_eq!(adat?.kezdo_kijeloles, vart.to_string_lossy());
+        Ok(())
+    }
+
+    /// A futtatott PicasaPy a képtáron kívüli figyelt gyökér arckizárásánál is kérdez, ezért az
+    /// ottani arcadat is a listába kerül; a sem képtárban, sem figyelt gyökérben nem álló mappa
+    /// nem, hogy a keresés ne járja be a teljes lemezt.
+    #[test]
+    fn az_arcos_mappak_a_keptarat_es_a_figyelt_gyokereket_is_bejarjak() -> Result<(), String> {
+        let alap = ideiglenes("arcos")?;
+        let adatmappa = alap.join("adatok");
+        let arcos = ["keptar/a", "kulso/b/c", "kulso", "masik/d"];
+        for mappa in arcos {
+            let ut = alap.join(mappa);
+            fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
+            fs::write(ut.join(".picasa.ini"), "[x.jpg]\r\nfaces=rect64(1),ff\r\n")
+                .map_err(|hiba| hiba.to_string())?;
+        }
+        fs::create_dir_all(&adatmappa).map_err(|hiba| hiba.to_string())?;
+        let keptar = fs::canonicalize(alap.join("keptar")).map_err(|hiba| hiba.to_string())?;
+        let kulso = fs::canonicalize(alap.join("kulso")).map_err(|hiba| hiba.to_string())?;
+        let figyelt = [keptar.to_string_lossy(), kulso.to_string_lossy()].map(String::from);
+        fs::write(
+            adatmappa.join(FIGYELT_FAJL),
+            pr_scan::watched::write_watched_folders(&figyelt),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        let adat = betolt(&keptar, &adatmappa, Some(std::slice::from_ref(&keptar)));
+        let _ = fs::remove_dir_all(&alap);
+
+        let mut kapott = adat?.arcos_mappak;
+        kapott.sort();
+        let mut vart: Vec<String> = [keptar.join("a"), kulso.clone(), kulso.join("b/c")]
+            .iter()
+            .map(|ut| ut.to_string_lossy().into_owned())
+            .collect();
+        vart.sort();
+        assert_eq!(kapott, vart);
         Ok(())
     }
 }

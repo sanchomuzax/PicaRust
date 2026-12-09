@@ -9,6 +9,9 @@ const FIGYELT_ELSO_SOR_Y: f32 = 344.0;
 const SOR_MAGAS: usize = 22;
 const FA_LATHATO: usize = 388;
 const KIJELOLES: [u8; 3] = [0x25, 0x64, 0x8b];
+/// A figyelt lista kijelölt sorának háttere, és egy sor jobb szélének helye (a szöveg után).
+const LISTA_KIJELOLES: [u8; 3] = [0x83, 0xa7, 0xbd];
+const FIGYELT_JOBB_X: f32 = 542.0;
 /// Ennyi testvérmappa tolja a célt a fa látótere alá.
 const TOLTELEK: usize = 30;
 
@@ -208,6 +211,109 @@ fn a_toltes_kozben_valasztott_celig_eljut_az_eltunt_mappanal_nincs_kiemeles() ->
         kell(
             kijelolt_sav(proba).is_none(),
             "a fában elavult kiemelés maradt",
+        )
+    })
+}
+
+/// A figyelt lista adott sorának háttere kiemelt-e (a sor jobb szélén, a szöveg után mérve).
+fn lista_kiemelt(proba: &Proba, sorszam: u8) -> bool {
+    let kep = proba.rajz();
+    let x = (proba.app.get_mappakezelo_tartalom_x() + FIGYELT_JOBB_X) as usize;
+    let y = (proba.app.get_mappakezelo_tartalom_y()
+        + FIGYELT_ELSO_SOR_Y
+        + f32::from(sorszam) * SOR_MAGAS as f32) as usize;
+    let pont = kep[y * SZELESSEG + x];
+    [pont.r, pont.g, pont.b] == LISTA_KIJELOLES
+}
+
+fn kell_lista(proba: &Proba, kiemelt: [bool; 2], uzenet: &str) -> Result<(), String> {
+    let latott = [lista_kiemelt(proba, 0), lista_kiemelt(proba, 1)];
+    kell(
+        latott == kiemelt,
+        &format!("{uzenet}; a lista sorai: {latott:?}"),
+    )
+}
+
+#[test]
+fn a_fa_es_a_figyelt_lista_kijelolese_kizarja_egymast() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        let utak = elokeszit(proba, |u| vec![&u.gyoker, &u.cel])?;
+        // nyitáskor a kezdő kijelölés a fában van, ugyanaz a mappa a listában nem kiemelt
+        varj_savra(proba, "a kezdő kijelölés kiemelésére a fában", 0)?;
+        kell_lista(
+            proba,
+            [false, false],
+            "a fában kijelölt mappa a listában is kiemelt",
+        )?;
+
+        // a fában kattintva a lista kijelölése törlődik
+        proba.kattint(
+            proba.app.get_mappakezelo_fa_x(),
+            proba.app.get_mappakezelo_fa_y(),
+        );
+        varj_savra(proba, "a fasor kiemelésére", 0)?;
+        kell_lista(
+            proba,
+            [false, false],
+            "a fa kattintása nem törölte a lista kiemelését",
+        )?;
+
+        // a listából választva a kiemelés átkerül a listába, amíg a fa a sorhoz nem ér
+        figyelt_sorra(proba, 1);
+        kell(
+            proba.app.get_mappakezelo_kijelolt_utvonal() == utak.cel.as_str(),
+            "a lista sora nem jelölte ki a mappát",
+        )?;
+        kell(
+            kijelolt_sav(proba).is_none(),
+            "a lista kattintása után a fában is kiemelt sor maradt",
+        )?;
+        kell_lista(
+            proba,
+            [false, true],
+            "a választott lista sora nem emelődött ki",
+        )?;
+
+        // a fa odaér: a kiemelés a fában van, a lista sora nem kiemelt
+        varj_savra(proba, "a cél sorának látótérbe görgetésére", ALSO_SOR)?;
+        kell_lista(
+            proba,
+            [false, false],
+            "a fa kiemelése mellett a lista sora is kiemelt",
+        )?;
+
+        // újra a fában kattintva (a cél fölötti szülősor) továbbra is csak a fa kiemelt
+        let y = fa_teteje(proba) + ALSO_SOR - SOR_MAGAS / 2;
+        proba.kattint(proba.app.get_mappakezelo_fa_x(), y as f32);
+        varj_savra(proba, "a szülősor kiemelésére", ALSO_SOR - SOR_MAGAS)?;
+        kell_lista(
+            proba,
+            [false, false],
+            "a fa kattintása után a lista sora kiemelt",
+        )
+    })
+}
+
+#[test]
+fn az_el_nem_ert_figyelt_sor_a_listaban_marad_kiemelve() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        let utak = elokeszit(proba, |u| vec![&u.gyoker, &u.eltunt])?;
+        figyelt_sorra(proba, 1);
+        for _ in 0..10 {
+            proba.utem();
+        }
+        kell(
+            proba.app.get_mappakezelo_kijelolt_utvonal() == utak.eltunt.as_str(),
+            "az eltűnt figyelt mappa nem lett kijelölve",
+        )?;
+        kell(
+            kijelolt_sav(proba).is_none(),
+            "a fában elavult kiemelés maradt",
+        )?;
+        kell_lista(
+            proba,
+            [false, true],
+            "a fában nem található sor a listában sem látszik",
         )
     })
 }

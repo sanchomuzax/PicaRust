@@ -229,6 +229,9 @@ export component Mappakezelo inherits Rectangle {
     in property <string> varakozas-szoveg;
     in property <string> mentesi-hiba;
     in property <string> kijelolt-utvonal;
+    /// A kiemelés a figyelt mappák listájában van, nem a fában: a két lista kijelölése kizárja
+    /// egymást (picasa-mappakezelo.md 14.4).
+    in property <bool> kijelolt-a-listaban;
     in property <string> kijelolt-allapot: "once";
     in property <bool> arc-bekapcsolva: true;
     in property <bool> arc-aktiv;
@@ -370,7 +373,7 @@ export component Mappakezelo inherits Rectangle {
                     width: parent.width - 2px;
                     height: parent.height - 2px;
                     for sor in root.sorok: Rectangle {
-                        property <bool> kijelolt: root.kijelolt-utvonal == sor.ut;
+                        property <bool> kijelolt: !root.kijelolt-a-listaban && root.kijelolt-utvonal == sor.ut;
                         property <length> behuzas: sor.melyseg * 17px;
                         property <length> ikon-x: self.behuzas + (sor.arc-kizart ? 51px : 37px);
                         property <color> tint: self.kijelolt ? #ffffff : #83a7bd;
@@ -581,7 +584,7 @@ export component Mappakezelo inherits Rectangle {
                     width: parent.width - 2px;
                     height: parent.height - 2px;
                     for ut in root.figyelt: Rectangle {
-                        property <bool> kijelolt: root.kijelolt-utvonal == ut;
+                        property <bool> kijelolt: root.kijelolt-a-listaban && root.kijelolt-utvonal == ut;
                         width: parent.width;
                         height: 22px;
                         background: self.kijelolt ? #83a7bd : transparent;

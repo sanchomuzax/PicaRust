@@ -236,10 +236,27 @@ pub fn fa_beolvas(ut: &Path) -> Vec<Mappa> {
 /// képének sem olvasható az adata; az almappái ismeretlen részfák. Az előző állapotból kimaradó
 /// mappáról a hívó a [`levalasztottnak_latszik`] függvénnyel dönti el, megtartja-e (#316).
 pub fn fa_beolvas_hibaval(ut: &Path) -> Bejaras {
+    fa_beolvas_hibaval_kizarasokkal(ut, &[])
+}
+
+/// A mappa és alfái bejárása a scanlist kizárt mappáinak kihagyásával (#360), mint a
+/// [`fa_beolvas`].
+///
+/// A kizárt mappa és a fája kimarad (ld. [`bejaras_szabalyok`] 6.). A szándékosan kizárt gyökér
+/// üres találat, nem ismeretlen részfa: a hívó nem tartja meg az előző állapotát.
+pub fn fa_beolvas_kizarasokkal(ut: &Path, kizart: &[PathBuf]) -> Vec<Mappa> {
+    let beallitas = BejarasBeallitas::alap().kizartakkal(kizart.to_vec());
+    fa_beolvas_beallitasokkal(ut, &beallitas)
+}
+
+/// A [`fa_beolvas_hibaval`] a scanlist kizárt mappáinak kihagyásával (#360).
+pub fn fa_beolvas_hibaval_kizarasokkal(ut: &Path, kizart: &[PathBuf]) -> Bejaras {
     // A csak inis mappa is találat, mint a PicasaPy indexbejárásánál (`include_ini_only`).
-    let beallitas = BejarasBeallitas::alap().ini_mappakkal(true);
+    let beallitas = BejarasBeallitas::alap()
+        .ini_mappakkal(true)
+        .kizartakkal(kizart.to_vec());
     let jarat = bejaras_szabalyok::bejar(ut, &beallitas, true);
-    let gyoker_elerheto = !jarat.mappak.is_empty() || jarat.nevszurt;
+    let gyoker_elerheto = !jarat.mappak.is_empty() || jarat.nevszurt || jarat.kizarva;
     let mut olvashatatlan_mappak = jarat.olvashatatlan;
     if !gyoker_elerheto {
         olvashatatlan_mappak.push(ut.to_path_buf());

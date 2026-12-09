@@ -1,9 +1,12 @@
 """A #360 Mappakezelő PicasaPy-oldali offscreen képkészítője.
 
 A PicasaPy `FolderManagerDialog.qml` ablakát (550x450) magyar felülettel, rögzített
-állapotban rajzolja ki: egy gyökérsor (`keptar`), kijelölve, figyelt mappaként. A lemezhez
-nem nyúl; ugyanezt az állapotot a `mappakezelo_kepernyokep_tesztek.rs` állítja be a
-PicaRust oldalán.
+állapotban rajzolja ki: egy gyökérsor (`keptar`) és egy figyelt mappa (`figyelt`). Két képet
+készít, mert a fa és a figyelt lista kijelölése kizárja egymást (picasa-mappakezelo.md 14.4):
+`fa` (a fa sora kijelölve) és `lista` (a figyelt lista sora kijelölve). A PicasaPy QML ugyanazt
+az útvonalat mindkét oldalon kiemelné, ezért a két állapot útvonala különbözik, és a kép
+egyik állapotban sem ütközik a specifikációval. A lemezhez nem nyúl; ugyanezeket az
+állapotokat a `mappakezelo_kepernyokep_tesztek.rs` állítja be a PicaRust oldalán.
 
 Használat:
 
@@ -22,6 +25,7 @@ from pathlib import Path
 
 SZELES, MAGAS = 550, 450
 UTVONAL = "/meres/keptar"
+FIGYELT = "/meres/figyelt"
 
 QML = """
 import QtQuick
@@ -77,7 +81,7 @@ def kepet_keszit(picasapy: Path, kimenet: Path) -> None:
     class Vezerlo(QObject):
         @Property("QVariantList", constant=True)
         def watchedFolders(self):
-            return [UTVONAL]
+            return [FIGYELT]
 
         @Property("QVariantList", constant=True)
         def faceExcludedFolders(self):
@@ -118,6 +122,7 @@ def kepet_keszit(picasapy: Path, kimenet: Path) -> None:
     )
     ablak.setProperty("selectedPath", UTVONAL)
     porog(1.0)
+    kep_fa = ablak.grabWindow()
 
     elemek = {e.objectName(): e for e in _bejar(ablak.contentItem()) if e.objectName()}
     for nev in GEOMETRIA:
@@ -130,10 +135,13 @@ def kepet_keszit(picasapy: Path, kimenet: Path) -> None:
             f"geometria {nev}: x={sarok.x():.1f} y={sarok.y():.1f} "
             f"sz={elem.width():.1f} m={elem.height():.1f}"
         )
-    kep = ablak.grabWindow()
-    if (kep.width(), kep.height()) != (SZELES, MAGAS):
-        raise RuntimeError(f"varatlan kepmeret: {kep.width()}x{kep.height()}")
-    kep.save(str(kimenet / "picasapy-mappakezelo.png"))
+    ablak.setProperty("selectedPath", FIGYELT)
+    porog(1.0)
+    kep_lista = ablak.grabWindow()
+    for nev, kep in (("fa", kep_fa), ("lista", kep_lista)):
+        if (kep.width(), kep.height()) != (SZELES, MAGAS):
+            raise RuntimeError(f"varatlan kepmeret: {kep.width()}x{kep.height()}")
+        kep.save(str(kimenet / f"picasapy-mappakezelo-{nev}.png"))
     ablak.setProperty("visible", False)
 
 
