@@ -67,6 +67,8 @@ pub struct Allapot {
     szures: racs_szuro::Szures,
     /// A képlista és a szűrés változásszámlálója; az állapotsor ebből látja, mikor számoljon.
     valtozat: u64,
+    /// A mappafejlécek dátumsora, mappaútvonal szerint.
+    datumok: HashMap<PathBuf, String>,
 }
 
 impl Allapot {
@@ -87,7 +89,31 @@ impl Allapot {
             munkak,
             szures: racs_szuro::Szures::default(),
             valtozat: 0,
+            datumok: HashMap::new(),
         }
+    }
+
+    /// Új fejlécdátumok; visszaadja azokat a fejlécsorokat, amelyek felirata változott.
+    pub(crate) fn datumok_beallit(&mut self, datumok: HashMap<PathBuf, String>) -> Vec<usize> {
+        let valtozott = self
+            .sorok
+            .iter()
+            .enumerate()
+            .filter_map(|(sor, tipus)| {
+                let SorTipus::Fejlec { mappa } = tipus else {
+                    return None;
+                };
+                let ut = &self.mappak.get(*mappa)?.ut;
+                (self.datumok.get(ut) != datumok.get(ut)).then_some(sor)
+            })
+            .collect();
+        self.datumok = datumok;
+        valtozott
+    }
+
+    /// A rács teljes magassága: a görgetés határa és a görgetősáv hüvelykje.
+    pub(crate) fn teljes_magassag(&self) -> f32 {
+        elrendezes::sor_teteje(&self.sorok, self.sorok.len(), self.sor_magassag())
     }
 
     pub(crate) fn valtozat(&self) -> u64 {
@@ -426,12 +452,19 @@ impl Allapot {
     }
 
     fn sor_adat(&mut self, i: usize) -> Option<Sor> {
+        let koz = elrendezes::koz_utana(&self.sorok, i);
+        let teteje = elrendezes::sor_teteje(&self.sorok, i, self.sor_magassag());
         Some(match self.sorok.get(i)?.clone() {
             SorTipus::Fejlec { mappa } => {
                 let m = &self.mappak[mappa];
+                let datum = self.datumok.get(&m.ut).map(String::as_str);
                 Sor {
                     fejlec: true,
                     cim: format!("{} ({})", m.nev, self.fejlec_db(mappa)).into(),
+                    nev: m.nev.as_str().into(),
+                    datum: datum.unwrap_or_default().into(),
+                    koz,
+                    teteje,
                     cellak: ModelRc::default(),
                 }
             }
@@ -443,6 +476,10 @@ impl Allapot {
                 Sor {
                     fejlec: false,
                     cim: SharedString::default(),
+                    nev: SharedString::default(),
+                    datum: SharedString::default(),
+                    koz,
+                    teteje,
                     cellak: ModelRc::new(VecModel::from(cellak)),
                 }
             }

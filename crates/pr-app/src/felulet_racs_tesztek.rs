@@ -8,14 +8,15 @@ use crate::racsmodell::Allapot;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::MenuAllapot;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, SharedString};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString};
 use std::cell::Cell;
 
 #[path = "allapotsor_felulet_tesztek.rs"]
 mod allapotsor_felulet;
 
 type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
-const RACS_TETEJE: f32 = 51.0;
+const RACS_BAL: f32 = 272.0;
+const RACS_TETEJE: f32 = 90.0;
 
 pub(super) struct Proba {
     pub(super) ablak: Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
@@ -58,7 +59,7 @@ impl Proba {
             6,
         );
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
-        app.set_sorok(ModelRc::from(Rc::clone(&modell)));
+        super::racs_felulet::modellt_beallit(&app, &allapot, &modell);
         let mappalista = Rc::new(VecModel::<MappaElem>::default());
         app.set_mappak(ModelRc::from(Rc::clone(&mappalista)));
         let mut oldalsav_kezelo = OldalsavKezelo::uj(
@@ -235,7 +236,7 @@ impl Proba {
     }
 
     fn kep_kattintas(&mut self, index: usize, modositok: &[Key]) -> Result<(), String> {
-        let (sor, oszlop, sor_magassag, sor_db) = {
+        let (sor, oszlop, sor_magassag, sorok) = {
             let allapot = self.kezelo.allapot.borrow();
             let sor = crate::elrendezes::foto_sora(&allapot.sorok, index)
                 .ok_or_else(|| format!("a(z) {index}. képnek nincs rácssora"))?;
@@ -247,12 +248,12 @@ impl Proba {
                 sor,
                 index - elso,
                 allapot.sor_magassag(),
-                allapot.sorok.len(),
+                allapot.sorok.clone(),
             )
         };
-        let gorgetes = crate::elrendezes::gorgetes_sorhoz_magassag(
+        let gorgetes = crate::elrendezes::gorgetes_sorhoz(
+            &sorok,
             sor,
-            sor_db,
             self.app.get_racs_magassag(),
             sor_magassag,
         );
@@ -264,8 +265,14 @@ impl Proba {
             rajzolo.render(&mut puffer, 1000);
         });
         let meret = self.app.get_cella_meret();
-        let x = 230.0 + 8.0 + oszlop as f32 * (meret + 18.0) + meret / 2.0;
-        let y = RACS_TETEJE + sor as f32 * sor_magassag + 9.0 + meret / 2.0 + gorgetes;
+        let cella_szel =
+            crate::elrendezes::cella_kiosztott_szelesseg(self.app.get_racs_szelesseg(), meret);
+        let x = RACS_BAL + oszlop as f32 * cella_szel + cella_szel / 2.0;
+        let y = RACS_TETEJE
+            + crate::elrendezes::sor_teteje(&sorok, sor, sor_magassag)
+            + 9.0
+            + meret / 2.0
+            + gorgetes;
         self.kattint(x, y, modositok);
         Ok(())
     }
@@ -500,57 +507,18 @@ fn egerkattintas_ctrl_es_shift_a_kijeloles_modell_szerint_frissit() -> Result<()
 }
 
 #[test]
-fn hosszu_mappaban_kepre_kattintas_nem_gorget_es_dupla_kattintas_megnyitja() -> Result<(), String> {
-    let mut proba = Proba::hosszu_mappa()?;
-    let cel = 30;
-    let mut utolso_hely = (0.0, 0.0);
-    for magassag in [675, 680, 685] {
-        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
-        let (sor, oszlop, sor_magassag, sor_db) = {
-            let allapot = proba.kezelo.allapot.borrow();
-            let sor = crate::elrendezes::foto_sora(&allapot.sorok, cel)
-                .ok_or_else(|| "a célképnek nincs rácssora".to_string())?;
-            let Some(crate::elrendezes::SorTipus::Kepek { elso, .. }) = allapot.sorok.get(sor)
-            else {
-                return Err("a célkép sora nem képsor".to_string());
-            };
-            (sor, cel - elso, allapot.sor_magassag(), allapot.sorok.len())
-        };
-        let gorgetes = crate::elrendezes::gorgetes_sorhoz_magassag(
-            sor,
-            sor_db,
-            proba.app.get_racs_magassag(),
-            sor_magassag,
-        );
-        proba.app.set_gorgetes(gorgetes);
-        let gorgetes_kattintas_elott = proba.app.get_gorgetes();
-        let meret = proba.app.get_cella_meret();
-        let x = 230.0 + 8.0 + oszlop as f32 * (meret + 18.0) + meret / 2.0;
-        let y = RACS_TETEJE + sor as f32 * sor_magassag + 9.0 + meret / 2.0 + gorgetes;
-        utolso_hely = (x, y);
-
-        proba.kattint(x, y, &[]);
-        assert_eq!(proba.app.get_gorgetes(), gorgetes_kattintas_elott);
-    }
-    proba.dupla_kattintas(utolso_hely.0, utolso_hely.1);
-    assert!(proba.app.get_nezo_nyitva());
-    assert_eq!(proba.app.get_nezo_cim().as_str(), "album/30.jpg");
-    Ok(())
-}
-
-#[test]
 fn kepernyokep_kijelolese_nem_gorgeti_a_racsot() -> Result<(), String> {
     let mut proba = Proba::hosszu_mappa()?;
     let cel = 30;
-    let (sor, sor_magassag, sor_db) = {
+    let (sor, sor_magassag, sorok) = {
         let allapot = proba.kezelo.allapot.borrow();
         let sor = crate::elrendezes::foto_sora(&allapot.sorok, cel)
             .ok_or_else(|| "a célképnek nincs rácssora".to_string())?;
-        (sor, allapot.sor_magassag(), allapot.sorok.len())
+        (sor, allapot.sor_magassag(), allapot.sorok.clone())
     };
-    let gorgetes = crate::elrendezes::gorgetes_sorhoz_magassag(
+    let gorgetes = crate::elrendezes::gorgetes_sorhoz(
+        &sorok,
         sor,
-        sor_db,
         proba.app.get_racs_magassag(),
         sor_magassag,
     );
@@ -652,7 +620,7 @@ fn csuszka_utan_a_ctrl_a_es_az_esc_is_elerheto() -> Result<(), String> {
 
     for (index, magassag) in [675, 680, 685].into_iter().enumerate() {
         proba.ablak.set_size(PhysicalSize::new(1000, magassag));
-        let csuszka_kozep = LogicalPosition::new(230.0 + 40.0 + 120.0, magassag as f32 - 44.0);
+        let csuszka_kozep = LogicalPosition::new(286.0 + 120.0, magassag as f32 - 65.0);
         {
             let ablak = proba.app.window();
             ablak.dispatch_event(WindowEvent::PointerMoved {
@@ -730,7 +698,7 @@ fn shift_kattintas_mappahataron_a_modell_horgonycsoportjat_hasznalja() -> Result
 fn csuszka_harom_ablakmagassagon_atmeretezi_a_racsot() -> Result<(), String> {
     let mut proba = Proba::uj(675)?;
     let ablak = proba.app.window();
-    let csuszka_x = 230.0 + 40.0;
+    let csuszka_x = 286.0;
     let csuszka_szelesseg = 240.0;
     for magassag in [675, 680, 685] {
         proba.ablak.set_size(PhysicalSize::new(1000, magassag));
@@ -738,7 +706,7 @@ fn csuszka_harom_ablakmagassagon_atmeretezi_a_racsot() -> Result<(), String> {
             (csuszka_x + 4.0, true),
             (csuszka_x + csuszka_szelesseg - 4.0, false),
         ] {
-            let hely = LogicalPosition::new(x, magassag as f32 - 44.0);
+            let hely = LogicalPosition::new(x, magassag as f32 - 65.0);
             ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
             ablak.dispatch_event(WindowEvent::PointerPressed {
                 position: hely,
@@ -751,7 +719,13 @@ fn csuszka_harom_ablakmagassagon_atmeretezi_a_racsot() -> Result<(), String> {
             proba.kezelo.utem(&proba.app);
             if kicsi {
                 assert!(proba.app.get_cella_meret() < 100.0);
-                assert_eq!(proba.kezelo.allapot.borrow().oszlop, 8);
+                // a 722 px-es rácsban 8 oszlop csak a legkisebb méretnél fér el
+                let vart = crate::elrendezes::oszlopok_merettel(
+                    proba.app.get_racs_szelesseg(),
+                    proba.app.get_cella_meret(),
+                );
+                assert!(vart >= 7);
+                assert_eq!(proba.kezelo.allapot.borrow().oszlop, vart);
             } else {
                 assert!(proba.app.get_cella_meret() > 230.0);
                 assert_eq!(proba.kezelo.allapot.borrow().oszlop, 2);
@@ -793,3 +767,6 @@ fn az_idorendbol_kilepve_az_oldalsav_es_a_racs_a_valasztott_mappat_mutatja() -> 
     assert_eq!(proba.kijelolt(), [6]);
     Ok(())
 }
+
+#[path = "felulet_racs_gorgetes_tesztek.rs"]
+mod gorgetes;

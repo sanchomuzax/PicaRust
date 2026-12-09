@@ -14,21 +14,16 @@ use crate::felulet_generalt::{KeresoAllapot, MenuAllapot};
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::tesztek::probaablak;
 
-// az 1000 képpont széles próbaablak keresősávja a `keresosav.slint` képletei szerint, a
-// 29 képpontos menüsor alatt
-const MEZO: (f32, f32) = (700.0, 40.0);
-const TORLOGOMB: (f32, f32) = (849.0, 40.0);
-const CSILLAG: (f32, f32) = (409.0, 40.0);
-const ARC: (f32, f32) = (434.0, 40.0);
-const VIDEO: (f32, f32) = (459.0, 40.0);
+// Az 1000 px-es próbaablak eszköztárának közepe a 29 px-es menüsor alatt.
+const MEZO: (f32, f32) = (700.0, 46.5);
+const TORLOGOMB: (f32, f32) = (849.0, 46.5);
+const CSILLAG: (f32, f32) = (409.0, 46.5);
+const ARC: (f32, f32) = (434.0, 46.5);
+const VIDEO: (f32, f32) = (459.0, 46.5);
 
 const FOMENU: (f32, f32) = (12.0, 14.0);
 // a gomb a Mappák fejlécében van, amelyet az Albumok szakasz tol lejjebb (#362)
 const NEZETMENU_GOMB_X: f32 = 218.0;
-// a rács első képsorának első cellája (az első sor a mappa fejléce); a 300 képpont magas
-// ablakban a lista 236 képpontnál ér véget, alatta a méretcsúszka áll
-const ELSO_BELYEGKEP: (f32, f32) = (310.0, 228.0);
-
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
 #[path = "kereses_kijeloles_tesztek.rs"]
@@ -83,6 +78,30 @@ fn keptarat_ir(keptar: &Path) -> Result<(), String> {
 }
 
 impl Proba {
+    fn belyegkep_kattintasi_pont(&self, oszlop: usize) -> (f32, f32) {
+        let meret = self.app.get_cella_meret();
+        let cella_szel =
+            crate::elrendezes::cella_kiosztott_szelesseg(self.app.get_racs_szelesseg(), meret);
+        (
+            272.0 + oszlop as f32 * cella_szel + cella_szel / 2.0,
+            90.0 + crate::elrendezes::FEJLEC_MAGASSAG + 8.0 + meret / 2.0,
+        )
+    }
+
+    fn utolso_mappa_gorgetese(&self) -> Result<f32, String> {
+        let allapot = self.kezelo.allapot.borrow();
+        let mappa = crate::elrendezes::utolso_mappa(&allapot.sorok)
+            .ok_or("nincs látható mappa a rácsban")?;
+        let sor = crate::elrendezes::mappa_sora(&allapot.sorok, mappa)
+            .ok_or("nincs fejlécsor a látható mappához")?;
+        Ok(crate::elrendezes::gorgetes_sorhoz(
+            &allapot.sorok,
+            sor,
+            self.app.get_racs_magassag(),
+            allapot.sor_magassag(),
+        ))
+    }
+
     fn uj(nev: &str) -> Result<Self, String> {
         Self::uj_tovabbi(nev, &[])
     }
@@ -171,7 +190,7 @@ impl Proba {
     }
 
     fn alacsony_ablak(&mut self) {
-        self.ablak.set_size(slint::PhysicalSize::new(1000, 300));
+        self.ablak.set_size(slint::PhysicalSize::new(1000, 450));
         rajz(&self.ablak);
     }
 
@@ -429,9 +448,10 @@ fn kereses_utan_a_belyegkepre_kattintva_a_gyorsbillentyuk_ujra_elnek() -> Result
     assert_eq!(p.app.get_gorgetes(), 0.0);
 
     // a bélyegképre kattintás visszaadja a billentyűket a könyvtárnak
-    p.kattint(ELSO_BELYEGKEP);
+    let belyegkep = p.belyegkep_kattintasi_pont(0);
+    p.kattint(belyegkep);
     p.ctrl(Key::End);
-    assert_eq!(p.app.get_gorgetes(), -324.0);
+    assert_eq!(p.app.get_gorgetes(), p.utolso_mappa_gorgetese()?);
     Ok(())
 }
 
@@ -446,7 +466,7 @@ fn szures_kozben_a_ctrl_end_az_utolso_talalatos_mappahoz_gorget() -> Result<(), 
 
     p.ctrl(Key::End);
     // a harmadik mappában nincs találat: az utolsó látszó mappa fejléce jön felülre
-    assert_eq!(p.app.get_gorgetes(), -324.0);
+    assert_eq!(p.app.get_gorgetes(), p.utolso_mappa_gorgetese()?);
     Ok(())
 }
 

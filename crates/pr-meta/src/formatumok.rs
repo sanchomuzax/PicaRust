@@ -7,6 +7,7 @@
 //! IFD-mutatók bárhová mutathatnak a fájlon belül.
 
 mod tiff;
+mod tiff_planar2;
 
 use crate::{Metaadat, Tiff, PILLOW_MAX_KEPMERET_PIXELS};
 

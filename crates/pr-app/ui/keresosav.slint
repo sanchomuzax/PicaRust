@@ -74,14 +74,14 @@ export component Keresosav inherits Rectangle {
 
     if root.gombok-latszanak: SzuroGomb {
         x: root.gomb-bal;
-        y: 1px;
+        y: (root.height - 20px) / 2;
         ikon: KeresoAllapot.csillag-ikon;
         aktiv: KeresoAllapot.csillag-aktiv;
         lenyomva => { KeresoAllapot.gomb-nyomva(0); }
     }
     if root.gombok-latszanak: SzuroGomb {
         x: root.gomb-bal + 25px;
-        y: 1px;
+        y: (root.height - 20px) / 2;
         ikon: KeresoAllapot.arc-ikon;
         aktiv: KeresoAllapot.arc-aktiv;
         engedelyezett: KeresoAllapot.arc-engedelyezett;
@@ -89,7 +89,7 @@ export component Keresosav inherits Rectangle {
     }
     if root.gombok-latszanak: SzuroGomb {
         x: root.gomb-bal + 50px;
-        y: 1px;
+        y: (root.height - 20px) / 2;
         ikon: KeresoAllapot.video-ikon;
         aktiv: KeresoAllapot.video-aktiv;
         lenyomva => { KeresoAllapot.gomb-nyomva(2); }
@@ -97,7 +97,7 @@ export component Keresosav inherits Rectangle {
 
     Rectangle {
         x: root.mezo-bal;
-        y: 1px;
+        y: (root.height - 20px) / 2;
         width: max(0px, root.mezo-jobb - root.mezo-bal);
         height: 20px;
         clip: true;

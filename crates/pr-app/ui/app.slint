@@ -1,5 +1,6 @@
 // PicaRust-próba: menüsor, rács, oldalsáv, keresősáv, nézetmenü és egyképes néző.
-// A menüsor 29 px magas, a rács a felső eszköztár alatt, 51 px-től indul.
+// A 29 px-es menüsor után 35 px-es eszköztár, majd a keretezett rácsvászon következik.
+import { Slider } from "std-widgets.slint";
 import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
@@ -75,7 +76,7 @@ export component AppWindow inherits Window {
     in property <bool> van-kijeloles;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
-    out property <length> mappafejlec-y: MenuAllapot.magassag + oldalsav.mappak-teteje;
+    out property <length> mappafejlec-y: MenuAllapot.magassag + 35px + oldalsav.mappak-teteje;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
     out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
@@ -140,6 +141,10 @@ export component AppWindow inherits Window {
     }
     // Ctrl+Home (hamis) és Ctrl+End (igaz): a rács a könyvtár elejére, illetve az utolsó mappához
     callback konyvtar-szele(bool);
+    // a rács görgetősávjának album-ugró gombjai (igaz: lefelé)
+    callback album-ugras(bool);
+    pure callback racs-elso-sor(length, length, int) -> int;
+    pure callback racs-lista-magassag(length, int) -> length;
 
     function zard-menut() {
         root.nezet-menu-nyitva = false;
@@ -207,12 +212,12 @@ export component AppWindow inherits Window {
             accept
         }
 
-        // oldalsáv (a fejléc 29..51px, a mappasorok 51px-től 22px-enként)
+        // A 240 px-es bal hasáb az eszköztár alatt kezdődik.
         oldalsav := Oldalsav {
             x: 0px;
-            y: MenuAllapot.magassag;
-            width: 230px;
-            height: parent.height - 24px - MenuAllapot.magassag;
+            y: MenuAllapot.magassag + 35px;
+            width: 240px;
+            height: parent.height - 105px - MenuAllapot.magassag - 35px;
             albumok: root.albumok;
             aktiv-album: root.aktiv-album;
             albumok-csukva: root.albumok-csukva;
@@ -234,12 +239,12 @@ export component AppWindow inherits Window {
             }
         }
 
-        // felső eszköztár (x: 230px, y: 29..51px)
+        // A PicasaPy 35 px-es eszköztára a teljes ablak szélességén fut.
         Rectangle {
-            x: 230px;
+            x: 0px;
             y: MenuAllapot.magassag;
-            width: parent.width - 230px;
-            height: 22px;
+            width: parent.width;
+            height: 35px;
             background: #f6f6f6;
             Text {
                 x: 10px;
@@ -250,7 +255,7 @@ export component AppWindow inherits Window {
             }
             Rectangle {
                 x: parent.width - 134px;
-                y: 2px;
+                y: (parent.height - 18px) / 2;
                 width: 58px;
                 height: 18px;
                 border-radius: 2px;
@@ -271,7 +276,7 @@ export component AppWindow inherits Window {
             }
             Rectangle {
                 x: parent.width - 70px;
-                y: 2px;
+                y: (parent.height - 18px) / 2;
                 width: 60px;
                 height: 18px;
                 border-radius: 2px;
@@ -292,56 +297,101 @@ export component AppWindow inherits Window {
             }
         }
 
+        // A bal hasáb 6 px-es elválasztó-fogantyúja a tálca fölött ér véget.
+        Rectangle {
+            x: 240px;
+            y: MenuAllapot.magassag + 35px;
+            width: 6px;
+            height: parent.height - MenuAllapot.magassag - 35px - 105px;
+            background: #cdcdcd;
+        }
+
+        // Külső világosszürke vászonmargó, rajta belső fehér kártyával.
+        Rectangle {
+            x: 246px;
+            y: MenuAllapot.magassag + 35px;
+            width: parent.width - 246px;
+            height: parent.height - MenuAllapot.magassag - 35px - 105px;
+            background: #eaeaea;
+
+            Rectangle {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 12px;
+                height: parent.height - 24px;
+                background: #ffffff;
+
+                racs := Racs {
+                    x: 14px;
+                    y: 14px;
+                    // A rács jobb szélén 6 px marad a görgetősávnak.
+                    width: parent.width - 20px;
+                    height: parent.height - 28px;
+                    sorok: root.sorok;
+                    ures-racs-uzenet: root.ures-racs-uzenet;
+                    ures-racs-felirat: root.ures-racs-felirat;
+                    min-belyegmeret: root.min-belyegmeret;
+                    max-belyegmeret: root.max-belyegmeret;
+                    racs-sor-magassag: root.racs-sor-magassag;
+                    cella-meret <=> root.cella-meret;
+                    elso-lathato(gorgetes, kepsor, db) => { root.racs-elso-sor(gorgetes, kepsor, db) }
+                    lista-magassag(kepsor, db) => { root.racs-lista-magassag(kepsor, db) }
+                    album-ugras(lefele) => { root.album-ugras(lefele); }
+                    kep-megnyitva(id) => { root.kep-megnyitva(id); }
+                    kep-kattintas(id, ctrl, shift) => {
+                        billentyuk.focus();
+                        root.kep-kattintas(id, ctrl, shift);
+                    }
+                }
+            }
+        }
+
         // keresőmező és szűrőgombok az eszköztáron
         keresosav := Keresosav {
             x: 0px;
             y: MenuAllapot.magassag;
             width: parent.width;
-            height: 22px;
+            height: 35px;
         }
 
-        // A rács és az alsó méretcsúszka külön komponensben marad.
-        racs := Racs {
-            x: 230px;
-            y: MenuAllapot.magassag + 22px;
-            width: parent.width - 230px;
-            height: parent.height - 46px - MenuAllapot.magassag;
-            sorok: root.sorok;
-            ures-racs-uzenet: root.ures-racs-uzenet;
-            ures-racs-felirat: root.ures-racs-felirat;
-            min-belyegmeret: root.min-belyegmeret;
-            max-belyegmeret: root.max-belyegmeret;
-            racs-sor-magassag: root.racs-sor-magassag;
-            cella-meret <=> root.cella-meret;
-            kep-megnyitva(id) => { root.kep-megnyitva(id); }
-            kep-kattintas(id, ctrl, shift) => {
-                // a bélyegképre kattintás kiveszi a billentyűket a keresőmezőből, mint
-                // a PicasaPy rácsában
-                billentyuk.focus();
-                root.kep-kattintas(id, ctrl, shift);
-            }
-            cella-meret-valtozott(meret) => { root.cella-meret-valtozott(meret); }
-        }
-
-        // állapotsor
+        // A 105 px-es alsó sávban felül a 14 px-es állapotsor, alatta a méretcsúszka.
         Rectangle {
             x: 0px;
-            y: parent.height - 24px;
+            y: parent.height - 105px;
             width: parent.width;
-            height: 24px;
-            // a PicasaPy `TrayInfoBar.qml` színe, betűje és igazítása
-            background: #568fb7;
-            Text {
-                x: 20px;
-                width: parent.width - 40px;
-                height: parent.height;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                text: root.allapot;
-                color: #ffffff;
-                font-size: 12px;
-                font-weight: 700;
-                overflow: clip;
+            height: 105px;
+            background: #f0f0f0;
+
+            Rectangle {
+                // y nélkül a Slint a tálca közepére tenné
+                y: 0px;
+                width: parent.width;
+                height: 14px;
+                background: #568fb7;
+                Text {
+                    x: 20px;
+                    width: parent.width - 40px;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    text: root.allapot;
+                    color: #ffffff;
+                    font-size: 12px;
+                    font-weight: 700;
+                    overflow: clip;
+                }
+            }
+
+            Slider {
+                x: 286px;
+                y: 24px;
+                width: 240px;
+                height: 32px;
+                minimum: root.min-belyegmeret;
+                maximum: root.max-belyegmeret;
+                step: 1;
+                value <=> root.cella-meret;
+                changed(value) => { root.cella-meret-valtozott(value); }
             }
         }
 

@@ -131,20 +131,25 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         .into_rgb8();
     assert_eq!(kep.dimensions(), (1280, 800));
 
-    // A mappalista (oldalsáv, y >= 51) háttere #f3f3f3; a mappasorok rajzoltak.
+    // A 240 px-es mappalista az eszköztár alatt kezdődik, és a 105 px-es tálca fölött ér véget.
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 0, 51, 230, 800 - 24, Rgb([243, 243, 243])),
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 64, 240, 800 - 105, Rgb([243, 243, 243])),
         "a mappalista területe üres vagy rajzolatlan maradt"
     );
 
-    // A rács fejléce (y: 51..211) fehér háttéren rajzolt, az első bélyegkép pedig (238..382, 219..363)
-    // a piros tesztkép színét hordozza (nem üres fehér / #fbfbfb helyőrző).
+    // A 105 px-es fejléc a fehér kártyán rajzolódik ki.
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 230, 51, 1280, 211, Rgb([255, 255, 255])),
+        tartomanyban_van_hatter_es_rajz(&kep, 272, 90, 1274, 195, Rgb([255, 255, 255])),
         "a rács fejléc-területe üres vagy rajzolatlan maradt"
     );
-    let van_piros_belyegkep = (219..363).any(|y| {
-        (238..382).any(|x| {
+
+    // A bélyegkép helyét a 722 px-es névleges rácsszélességből és a cella geometriájából számítjuk.
+    let racs_szel = 1280.0 - 278.0;
+    let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(racs_szel, 144.0) as u32;
+    let kep_bal = 272 + (cella_szel - 144) / 2;
+    let kep_felso = 90 + crate::elrendezes::FEJLEC_MAGASSAG as u32 + 9 + 18;
+    let van_piros_belyegkep = (kep_felso + 3..kep_felso + 108 - 3).any(|y| {
+        (kep_bal + 3..kep_bal + 144 - 3).any(|x| {
             let Rgb([r, g, b]) = *kep.get_pixel(x, y);
             r > 180 && g < 80 && b < 80
         })
@@ -154,9 +159,9 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         "a rács első cellájában nem jelent meg a generált kép bélyegképe"
     );
 
-    // Az állapotsor (y: 776..800) háttere a PicasaPy kékje (#568fb7); a szöveg rajzolt rajta.
+    // A tálca tetején a 14 px-es állapotsor a PicasaPy kékjét (#568fb7) használja.
     assert!(
-        tartomanyban_van_hatter_es_rajz(&kep, 0, 800 - 24, 1280, 800, Rgb([86, 143, 183])),
+        tartomanyban_van_hatter_es_rajz(&kep, 0, 800 - 105, 1280, 800 - 91, Rgb([86, 143, 183])),
         "az állapotsor üres vagy rajzolatlan maradt"
     );
     Ok(())
@@ -190,10 +195,8 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(mappas.dimensions(), (1000, 680));
-    // A kijelölt mappasor bal széle (5, 127) a szöveg előtt is #25648b kijelölőszínű; a sor a
-    // 29 px menüsor, az Albumok szakasz (66 px: fejléc + Legutóbb frissítve + Csillagozott) és a
-    // 22 px Mappák fejléc alatt kezdődik.
-    assert_eq!(*mappas.get_pixel(5, 127), Rgb([37, 100, 139]));
+    // A mappasor az eszköztár, az Albumok szakasz és a Mappák fejléc alatt kezdődik.
+    assert_eq!(*mappas.get_pixel(5, 162), Rgb([37, 100, 139]));
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,
@@ -449,9 +452,9 @@ fn kozel(kep: &RgbImage, x: u32, y: u32, szin: Rgb<u8>) -> bool {
     kapott.iter().zip(szin.0).all(|(&a, b)| a.abs_diff(b) <= 12)
 }
 
-/// A fa első sorának teteje: a 29 képpontos menüsor, az Albumok szakasz (fejléc és a friss
-/// mintán a "Legutóbb frissítve" meg a "Csillagozott képek" sor) és a Mappák fejléce (#362).
-const FA_TETEJE: u32 = 29 + 3 * 22 + 22;
+/// A fa első sorának teteje: a 29 képpontos menüsor, a 35 képpontos eszköztár, az Albumok szakasz
+/// (fejléc és a friss mintán a "Legutóbb frissítve" meg a "Csillagozott képek" sor) és a Mappák fejléce (#362).
+const FA_TETEJE: u32 = 29 + 35 + 3 * 22 + 22;
 
 /// Van-e az oldalsáv `sor`-adik sorában, az `x0` oszloptól, a háttértől eltérő képpont.
 fn sorban_van_rajz(kep: &RgbImage, sor: u32, x0: u32) -> bool {
@@ -588,7 +591,7 @@ fn a_keresoszoval_a_racsban_csak_a_talalat_kepe_latszik() -> Result<(), String> 
         .into_rgb8();
     let van_szin = |szin: fn(u8, u8) -> bool| {
         kep.enumerate_pixels()
-            .any(|(x, y, p)| x >= 230 && y >= 51 && szin(p.0[0], p.0[1]))
+            .any(|(x, y, p)| x >= 272 && y >= 195 && szin(p.0[0], p.0[1]))
     };
     assert!(
         van_szin(|r, g| g > 150 && r < 60),

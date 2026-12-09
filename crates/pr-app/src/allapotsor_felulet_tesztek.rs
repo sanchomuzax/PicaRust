@@ -432,7 +432,7 @@ fn a_mappaszam_a_mappalista_fejleceben_all() -> Result<(), String> {
 /// A PicasaPy `TrayInfoBar.qml` háttérszíne.
 const SAV_HATTER: (u8, u8, u8) = (0x56, 0x8f, 0xb7);
 
-/// A kirajzolt ablak alsó 24 sora.
+/// A 105 képpontos tálca tetején ülő 14 soros állapotsor, kirajzolva.
 fn savkep(proba: &Proba) -> Vec<Vec<(u8, u8, u8)>> {
     let magas = proba.ablak.size().height as usize;
     let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magas];
@@ -442,7 +442,8 @@ fn savkep(proba: &Proba) -> Vec<Vec<(u8, u8, u8)>> {
     });
     puffer
         .chunks(1000)
-        .skip(magas.saturating_sub(24))
+        .skip(magas.saturating_sub(105))
+        .take(14)
         .map(|sor| sor.iter().map(|p| (p.r, p.g, p.b)).collect())
         .collect()
 }
@@ -470,7 +471,7 @@ fn a_sav_kek_a_felirata_feher_es_kozepre_zart_a_hosszu_szoveg_a_margonal_vagva(
     let proba = proba()?;
     proba.app.set_allapot("12 kép   3 MB a lemezen".into());
     let kep = savkep(&proba);
-    for (sor, oszlop) in [(0, 2), (0, 997), (23, 2), (23, 997)] {
+    for (sor, oszlop) in [(0, 2), (0, 997), (13, 2), (13, 997)] {
         let kapott = kep.get(sor).and_then(|s| s.get(oszlop)).copied();
         assert_eq!(kapott, Some(SAV_HATTER), "({sor}, {oszlop})");
     }
