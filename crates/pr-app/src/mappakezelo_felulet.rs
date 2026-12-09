@@ -267,7 +267,6 @@ impl Kezelo {
         self.varakozas_szoveg.clear();
         self.mentesi_hiba.clear();
         self.mentes_folyamatban = false;
-        self.sorok.clear();
         self.frissit_felulet(app);
         let gyoker = self.gyoker.clone();
         let gyorstar = self.gyorstar.clone();
@@ -494,9 +493,13 @@ impl Kezelo {
                     self.scanlista = adat.scanlista;
                     self.sirkovek = adat.sirkovek;
                     self.elnemitott = adat.elnemitott;
-                    self.sorok = adat.sorok;
+                    // mint a PicasaPy megtartott ablakában: a kinyitott ágak és a kijelölés
+                    // az újranyitást is túlélik
+                    self.sorok = fat_megorizve(&self.sorok, adat.sorok);
                     self.arcos_mappak = adat.arcos_mappak;
-                    self.kijelolt = adat.kezdo_kijeloles;
+                    if self.kijelolt.is_empty() {
+                        self.kijelolt = adat.kezdo_kijeloles;
+                    }
                     self.munkamenet = Some(match self.munkamenet.as_ref() {
                         Some(regi) => regi.ujranyit(&self.figyelt, &self.arckizart),
                         None => Munkamenet::nyit(&self.figyelt, &self.arckizart, &self.elnemitott),
@@ -725,6 +728,18 @@ fn sor_keres_mut<'a>(sorok: &'a mut [SorAdat], ut: &str) -> Option<&'a mut SorAd
         }
     }
     None
+}
+
+/// A friss gyökerek, de a már ismert gyökér a kinyitott ágaival marad.
+fn fat_megorizve(regi: &[SorAdat], uj: Vec<SorAdat>) -> Vec<SorAdat> {
+    uj.into_iter()
+        .map(|sor| {
+            regi.iter()
+                .find(|eddigi| eddigi.ut == sor.ut)
+                .cloned()
+                .unwrap_or(sor)
+        })
+        .collect()
 }
 
 fn lathato_sorok(sorok: &[SorAdat]) -> Vec<&SorAdat> {

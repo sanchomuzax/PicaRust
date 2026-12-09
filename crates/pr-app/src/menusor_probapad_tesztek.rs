@@ -45,10 +45,13 @@ pub(super) struct Lenyomat {
     nezo_nyitva: bool,
     aktiv_mappa: i32,
     gorgetes: f32,
+    mappakezelo_nyitva: bool,
 }
 
 pub(super) struct Proba {
     pub(super) ablak: Rc<MinimalSoftwareWindow>,
+    /// Az ablak magassága: a rajzpuffer ehhez igazodik.
+    magassag: usize,
     pub(super) app: AppWindow,
     pub(super) rajzoltak: Rc<RefCell<Vec<Rajzolt>>>,
     pub(super) cimek: Vec<Rajzolt>,
@@ -103,6 +106,12 @@ impl Proba {
                 app.set_nezo_nyitva(false);
             }
         });
+        let gyenge = app.as_weak();
+        app.on_mappakezelo_kerve(move || {
+            if let Some(app) = gyenge.upgrade() {
+                app.set_mappakezelo_nyitva(true);
+            }
+        });
         let jegyzet = Rc::clone(&mappa_valasztasok);
         app.on_mappa_valasztva(move |mappa| jegyzet.borrow_mut().push(mappa));
         let jegyzet = Rc::clone(&konyvtar_szelek);
@@ -130,6 +139,7 @@ impl Proba {
 
         let mut proba = Self {
             ablak,
+            magassag: magassag as usize,
             app,
             rajzoltak,
             cimek: Vec::new(),
@@ -148,7 +158,7 @@ impl Proba {
     /// időzítője elmondja, mit rajzoltak ki.
     pub(super) fn rajz(&self) -> Vec<Rgb8Pixel> {
         slint::platform::update_timers_and_animations();
-        let mut puffer = vec![Rgb8Pixel::default(); SZELES * MAGAS];
+        let mut puffer = vec![Rgb8Pixel::default(); SZELES * self.magassag];
         self.ablak.request_redraw();
         self.ablak.draw_if_needed(|rajzolo| {
             rajzolo.render(&mut puffer, SZELES);
@@ -295,6 +305,7 @@ impl Proba {
             nezo_nyitva: self.app.get_nezo_nyitva(),
             aktiv_mappa: self.app.get_aktiv_mappa(),
             gorgetes: self.app.get_gorgetes(),
+            mappakezelo_nyitva: self.app.get_mappakezelo_nyitva(),
         }
     }
 }

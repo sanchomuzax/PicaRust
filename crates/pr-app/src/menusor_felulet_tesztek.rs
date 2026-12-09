@@ -341,6 +341,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
     vart_elo.insert("menuViewTimeline".to_string());
+    vart_elo.insert("menuFileAddFolder".to_string());
+    vart_elo.insert("menuToolsFolderManager".to_string());
     for azonosito in [
         "menuViewThumbCaptionNone",
         "menuViewThumbCaptionFilename",
@@ -370,6 +372,9 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.remove("select-all");
     vart_elo.remove("menuEditInvertSelection");
     vart_elo.remove("menuViewTimeline");
+    // a Mappakezelő két belépési pontja a Nézőben szürke, mint a PicasaPy-ban
+    vart_elo.remove("menuFileAddFolder");
+    vart_elo.remove("menuToolsFolderManager");
     vart_elo.insert("menuViewLibraryView".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(

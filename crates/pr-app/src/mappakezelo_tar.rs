@@ -79,9 +79,8 @@ pub(super) fn betolt(
         .iter()
         .filter_map(|nev| Kulcs::azonositobol(nev))
         .collect();
-    let gyokerek = fa_gyokerek
-        .map(|gyokerek| gyokerek.to_vec())
-        .unwrap_or_else(|| rendszer_fa_gyokerek(gyoker, &figyelt));
+    let alap = fa_gyokerek.map_or_else(rendszer_fa_gyokerek, <[PathBuf]>::to_vec);
+    let gyokerek = figyelt_utakkal(alap, gyoker, &figyelt);
     let sorok = gyokerek.iter().map(|ut| sor_adat(ut, 0)).collect();
     let mut arcos_mappak = Vec::new();
     let mut latott = HashSet::new();
@@ -118,9 +117,8 @@ pub(super) fn gyerek_sorok(ut: &Path, melyseg: i32) -> Vec<SorAdat> {
         .collect()
 }
 
-/// A PicasaPy gyökereinek sorrendjét adja: rendszermappák, fájlrendszergyökerek, majd azok a
-/// mentett figyelt utak, amelyeket egyik gyökér sem fed le.
-fn rendszer_fa_gyokerek(gyoker: &Path, figyelt: &[String]) -> Vec<PathBuf> {
+/// A PicasaPy gyökereinek sorrendjét adja: rendszermappák, majd fájlrendszergyökerek.
+fn rendszer_fa_gyokerek() -> Vec<PathBuf> {
     let rendszer = crate::beallitas_tar::rendszermappak_feloldasa();
     let mut utak = Vec::new();
     for ut in [rendszer.desktop, rendszer.mypics, rendszer.mydocs]
@@ -151,6 +149,13 @@ fn rendszer_fa_gyokerek(gyoker: &Path, figyelt: &[String]) -> Vec<PathBuf> {
         }
     }
 
+    utak
+}
+
+/// A gyökerek ismétlés nélkül, utánuk azok a mentett figyelt utak (és a képtár), amelyeket
+/// egyik gyökér sem fed le.
+fn figyelt_utakkal(alap: Vec<PathBuf>, gyoker: &Path, figyelt: &[String]) -> Vec<PathBuf> {
+    let mut utak = alap;
     let mut latott = HashSet::new();
     utak.retain(|ut| {
         let normal = fs::canonicalize(ut).unwrap_or_else(|_| ut.clone());

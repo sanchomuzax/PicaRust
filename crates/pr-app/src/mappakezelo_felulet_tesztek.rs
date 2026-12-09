@@ -18,11 +18,15 @@ use crate::mappakezelo_felulet::{Kezelo as MappakezeloKezelo, Valtozas};
 use crate::munkasok::{Foto, Mappa, Munka};
 use crate::{AppWindow, MappaElem, MenuAllapot};
 
+#[path = "mappakezelo_kepernyokep_tesztek.rs"]
+mod kepernyokep_meres;
 #[path = "mappakezelo_viselkedes_tesztek.rs"]
 mod viselkedes;
 
 const SZELESSEG: usize = 1000;
-const VARAKOZAS: Duration = Duration::from_secs(3);
+// csak határidő a háttérszálas lépésekre: a sikeres próba nem vár ennyit, a terhelt
+// gépen viszont a 3 mp kevésnek bizonyult
+const VARAKOZAS: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy)]
 struct Rajzolt {
@@ -377,7 +381,7 @@ impl Proba {
             );
         }
         let fa_x = self.app.get_mappakezelo_fa_x();
-        let fa_y = self.app.get_mappakezelo_fa_y() + fa_sor_index as f32 * 23.0;
+        let fa_y = self.fa_sor_y(fa_sor_index);
         self.kattint(fa_x, fa_y);
         let vart_ut = fa_sor.ut.clone();
         self.varj("a mappafa egérrel választott sorára", |proba| {
@@ -469,6 +473,11 @@ impl Proba {
             return Err("a Mégse után fájl került a képtárba".to_owned());
         }
         Ok(())
+    }
+
+    /// A fa `index`-edik sorának közepe.
+    fn fa_sor_y(&self, index: usize) -> f32 {
+        self.app.get_mappakezelo_fa_y() + index as f32 * self.app.get_mappakezelo_fa_sormagas()
     }
 
     fn oldalsavban_latszik(&self, ut: &Path) -> bool {
