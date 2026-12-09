@@ -9,7 +9,7 @@ fn ideiglenes_gyoker() -> Result<PathBuf, String> {
         .ancestors()
         .nth(2)
         .map(|gyoker| gyoker.join(".tmp"))
-        .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())
+        .ok_or_else(|| "nem található a munkafa gyökere".to_string())
 }
 
 #[test]
