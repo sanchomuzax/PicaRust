@@ -1,6 +1,6 @@
 //! A keresősáv saját rajzú ikonjai (#355).
 //!
-//! A szoftveres megjelenítő egyetlen betűkészletből rajzol, tartalék nélkül (a Segoe UI-ban
+//! A szoftveres megjelenítő egyetlen betűkészletből rajzol, tartalék nélkül (az Open Sansban
 //! például nincs csillag), ezért az ikonok nem betűjelek. Fehér maszkok; a színt a felület adja.
 
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
