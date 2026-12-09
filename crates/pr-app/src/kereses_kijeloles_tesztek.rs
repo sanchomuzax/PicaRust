@@ -7,16 +7,17 @@ use std::rc::Rc;
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
-use super::{Proba, ELSO_BELYEGKEP, MEZO, MIND};
+use super::{Proba, MEZO, MIND};
 use crate::felulet_generalt::MenuAllapot;
-
-// az első képsor második cellája: a cellák 162 képpontonként állnak
-const MASODIK_BELYEGKEP: (f32, f32) = (ELSO_BELYEGKEP.0 + 162.0, ELSO_BELYEGKEP.1);
 
 #[path = "kereses_helyimenu_tesztek.rs"]
 mod helyi_menuvel;
 
 impl Proba {
+    fn masodik_belyegkep(&self) -> (f32, f32) {
+        self.belyegkep_kattintasi_pont(1)
+    }
+
     /// Kattintás és az utána következő időzítőütem, amely a kijelölést feldolgozza.
     fn valaszt(&mut self, hely: (f32, f32)) {
         self.kattint(hely);
@@ -103,8 +104,10 @@ fn szures_kozben_a_shift_tartomany_a_rejtett_kepet_kihagyja() -> Result<(), Stri
     )?;
     p.keress_es_var("lila", &["1-lila.png", "3-lila.png"])?;
 
-    p.valaszt(ELSO_BELYEGKEP);
-    p.shift_valaszt(MASODIK_BELYEGKEP);
+    let elso = p.belyegkep_kattintasi_pont(0);
+    p.valaszt(elso);
+    let masodik = p.masodik_belyegkep();
+    p.shift_valaszt(masodik);
 
     assert_eq!(p.kijelolt_nevek(), ["1-lila.png", "3-lila.png"]);
     Ok(())
@@ -114,7 +117,7 @@ fn szures_kozben_a_shift_tartomany_a_rejtett_kepet_kihagyja() -> Result<(), Stri
 fn a_szures_elengedi_az_elrejtett_kep_kijeloleset() -> Result<(), String> {
     let mut p = Proba::uj("rejtett")?;
     p.var(&MIND)?;
-    p.valaszt(ELSO_BELYEGKEP);
+    p.valaszt(p.belyegkep_kattintasi_pont(0));
     assert_eq!(p.kijelolt_nevek(), ["kutya.png"]);
 
     p.keress_es_var("hegy", &["hegy.png"])?;
@@ -133,7 +136,7 @@ fn a_racson_az_esc_elobb_a_kijelolest_masodszorra_a_szurest_torli() -> Result<()
     p.kattint(MEZO);
     p.gepel("tenger");
     p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
-    p.valaszt(ELSO_BELYEGKEP);
+    p.valaszt(p.belyegkep_kattintasi_pont(0));
     assert_eq!(p.kijelolt_nevek(), ["tenger-este.png"]);
 
     p.esc_utem();
@@ -151,7 +154,7 @@ fn a_racson_az_esc_elobb_a_kijelolest_masodszorra_a_szurest_torli() -> Result<()
 fn a_keresomezoben_az_esc_a_keresest_torli_a_kijeloles_marad() -> Result<(), String> {
     let mut p = Proba::uj("mezo-esc")?;
     p.keress_es_var("tenger", &["tenger-este.png", "Tenger-reggel.png"])?;
-    p.valaszt(ELSO_BELYEGKEP);
+    p.valaszt(p.belyegkep_kattintasi_pont(0));
 
     p.kattint(MEZO);
     p.esc_utem();
@@ -166,7 +169,7 @@ fn a_keresomezoben_az_esc_a_keresest_torli_a_kijeloles_marad() -> Result<(), Str
 fn kereses_nelkul_az_esc_a_kijelolest_torli_a_nezoben_viszont_megtartja() -> Result<(), String> {
     let mut p = Proba::uj("esc-nezo")?;
     p.var(&MIND)?;
-    p.valaszt(ELSO_BELYEGKEP);
+    p.valaszt(p.belyegkep_kattintasi_pont(0));
 
     assert!(p.kezelo.nyiss_nezot(&p.app, 0));
     slint::platform::update_timers_and_animations();
@@ -194,7 +197,7 @@ fn a_keresomezo_billentyui_nem_jutnak_a_konyvtar_gyorsbillentyuihez() -> Result<
     p.billentyu(Key::F5.into());
     assert_eq!(*erkezett.borrow(), 0);
 
-    p.valaszt(ELSO_BELYEGKEP);
+    p.valaszt(p.belyegkep_kattintasi_pont(0));
     p.billentyu(Key::F5.into());
     assert_eq!(*erkezett.borrow(), 1);
     Ok(())

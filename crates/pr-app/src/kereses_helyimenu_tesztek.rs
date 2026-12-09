@@ -9,7 +9,7 @@ use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, SharedString};
 
 use super::super::rajz;
-use super::{Proba, ELSO_BELYEGKEP, MASODIK_BELYEGKEP, MEZO, MIND};
+use super::{Proba, MEZO, MIND};
 use crate::felulet_generalt::MenuAllapot;
 use crate::HelyiMenuAllapot;
 
@@ -73,8 +73,10 @@ impl Proba {
 fn kereses_kozben_a_talalat_helyi_menuje_a_lathato_kijelolest_mutatja() -> Result<(), String> {
     let mut p = Proba::uj("menu-talalat")?;
     p.var(&MIND)?;
-    p.valaszt(ELSO_BELYEGKEP);
-    p.shift_valaszt(MASODIK_BELYEGKEP);
+    let elso = p.belyegkep_kattintasi_pont(0);
+    p.valaszt(elso);
+    let masodik = p.masodik_belyegkep();
+    p.shift_valaszt(masodik);
     assert_eq!(p.kijelolt_nevek(), ["kutya.png", "tenger-este.png"]);
 
     // a keresés elrejti a rács szerinti első kijelöltet
@@ -83,7 +85,7 @@ fn kereses_kozben_a_talalat_helyi_menuje_a_lathato_kijelolest_mutatja() -> Resul
     p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
 
     let sorok = p.menusorokat_figyel();
-    p.jobb_kattint(ELSO_BELYEGKEP);
+    p.jobb_kattint(p.belyegkep_kattintasi_pont(0));
 
     assert!(p.helyi_nyitva(), "a találaton nem nyílt menü");
     assert_eq!(p.kijelolt_nevek(), ["tenger-este.png"]);
@@ -105,11 +107,12 @@ fn kereses_kozben_a_shift_tartomany_rejtett_kepe_nem_szamit_a_menuben() -> Resul
         &["zoo/1-lila.png", "zoo/2.png", "zoo/3-lila.png"],
     )?;
     p.keress_es_var("lila", &["1-lila.png", "3-lila.png"])?;
-    p.valaszt(ELSO_BELYEGKEP);
-    p.shift_valaszt(MASODIK_BELYEGKEP);
+    p.valaszt(p.belyegkep_kattintasi_pont(0));
+    let masodik = p.masodik_belyegkep();
+    p.shift_valaszt(masodik);
 
     let sorok = p.menusorokat_figyel();
-    p.jobb_kattint(MASODIK_BELYEGKEP);
+    p.jobb_kattint(masodik);
 
     assert!(p.helyi_nyitva());
     assert_eq!(p.menu_db(), 2, "a rejtett 2.png nem számít");
@@ -125,7 +128,7 @@ fn kereses_kozben_az_esc_csak_a_helyi_menut_zarja() -> Result<(), String> {
     p.gepel("tenger");
     p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
     // a billentyűk a keresőmezőéi, amíg a menü meg nem nyílik
-    p.jobb_kattint(ELSO_BELYEGKEP);
+    p.jobb_kattint(p.belyegkep_kattintasi_pont(0));
     assert!(p.helyi_nyitva());
 
     p.esc_utem();
@@ -140,8 +143,9 @@ fn kereses_kozben_az_esc_csak_a_helyi_menut_zarja() -> Result<(), String> {
 fn a_kijelolt_kepet_elrejto_talalat_bezarja_a_nyitott_helyi_menut() -> Result<(), String> {
     let mut p = Proba::uj("menu-keso-valasz")?;
     p.keress_es_var("tenger", &["tenger-este.png", "Tenger-reggel.png"])?;
-    p.valaszt(ELSO_BELYEGKEP);
-    p.jobb_kattint(ELSO_BELYEGKEP);
+    let elso = p.belyegkep_kattintasi_pont(0);
+    p.valaszt(elso);
+    p.jobb_kattint(elso);
     assert!(p.helyi_nyitva());
 
     p.kezelo.keress(&p.app, "tenge");

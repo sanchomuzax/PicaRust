@@ -1,6 +1,7 @@
-// A rács, a bélyegképméret-csúszka és az üres rács állapota.
-import { ListView, Slider } from "std-widgets.slint";
+// A rács és az üres rács állapota.
 import { HelyiMenuAllapot } from "helyimenu.slint";
+import { RacsFejlec } from "racsfejlec.slint";
+import { RacsGorgeto } from "racsgorgeto.slint";
 
 export struct Cella {
     kep: image,
@@ -16,7 +17,14 @@ export struct Cella {
 
 export struct Sor {
     fejlec: bool,
+    // a mappa neve a darabszámmal (a próbák a szűrést ezen látják); a fejlécen a `nev` áll
     cim: string,
+    nev: string,
+    datum: string,
+    // a sor alatt a következő mappacsoport előtti térköz
+    koz: bool,
+    // a sor teteje a lista tetejétől (`elrendezes::sor_teteje`)
+    teteje: length,
     cellak: [Cella],
 }
 
@@ -29,36 +37,60 @@ export component Racs inherits Rectangle {
     in property <length> racs-sor-magassag: 162px;
     in-out property <float> cella-meret: 144;
     in-out property <length> gorgetes <=> racs.viewport-y;
-    // a lista teljes tartalmának magassága: a keresés ebből látja, hogy a rács ki van-e mérve
-    in-out property <length> tartalom <=> racs.viewport-height;
-    out property <length> racs-szelesseg: racs.visible-width;
-    out property <length> racs-magassag: racs.visible-height;
+    // a keresés jelzője: a visszagörgetés addig vár, amíg a rácsütem ide nem írja a magasságot
+    in-out property <length> tartalom;
+    out property <length> racs-szelesseg: racs.width;
+    out property <length> racs-magassag: racs.height;
+    private property <float> cella-oszlopok: max(1, floor(root.racs-szelesseg
+        / (root.cella-meret * 1px + 18px)));
+    private property <length> cella-szelesseg: floor(root.racs-szelesseg / 1px
+        / root.cella-oszlopok) * 1px;
 
     callback kep-megnyitva(int);
     callback kep-kattintas(int, bool, bool);
     callback cella-meret-valtozott(float);
+    callback album-ugras(bool);
+    // a görgetésnél látható első sor (`elrendezes::elso_lathato_sor`)
+    pure callback elso-lathato(length, length, int) -> int;
+    // a lista teljes magassága (`elrendezes::sor_teteje`); a `Flickable` ehhez határol
+    pure callback lista-magassag(length, int) -> length;
 
-    // rács: csak a látható sorok jönnek létre (x: 230px, y: 40px változatlan)
-    racs := ListView {
+    // Saját sorablak-kezelés: a Slint `ListView` eltérő sormagasságnál átlaggal becsli a görgetést,
+    // ezért itt a `viewport-y` valódi képpont, és csak a látható sorok épülnek fel.
+    private property <int> elso-sor: root.elso-lathato(racs.viewport-y, root.racs-sor-magassag,
+        root.sorok.length);
+    private property <int> sor-ablak: max(0, min(root.sorok.length - root.elso-sor,
+        ceil(racs.height / min(135px, root.racs-sor-magassag)) + 2));
+
+    // Rácssorok: a 135 px-es mappafejléc és a felirattól függő képsorok; a mappacsoport utolsó
+    // sora alatt 14 px a térköz (az `elrendezes.rs` ugyanígy számol).
+    racs := Flickable {
         x: 0px;
         y: 0px;
         width: parent.width;
-        height: parent.height - 40px;
+        height: parent.height;
+        viewport-width: self.width;
+        viewport-height: root.lista-magassag(root.racs-sor-magassag, root.sorok.length);
+        // egérhúzás nem görget, a kerék igen (mint a `ScrollView`-nál)
+        interactive: false;
 
-        for sor in root.sorok: Rectangle {
-            width: parent.width;
-            height: root.racs-sor-magassag;
+        for i in root.sor-ablak: Rectangle {
+            private property <Sor> sor: root.sorok[root.elso-sor + i];
+            x: 0px;
+            y: sor.teteje;
+            width: racs.width;
+            height: (sor.fejlec ? 135px : root.racs-sor-magassag) + (sor.koz ? 14px : 0px);
 
-            if sor.fejlec: Text {
-                x: 16px;
-                y: parent.height - 50px;
-                text: sor.cim;
-                font-size: 22px;
-                color: #6b4a3a;
+            if sor.fejlec: RacsFejlec {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                nev: sor.nev;
+                datum: sor.datum;
             }
             for cella[c] in sor.cellak: Rectangle {
-                x: 8px + c * (root.cella-meret * 1px + 18px);
-                width: root.cella-meret * 1px + 18px;
+                x: c * root.cella-szelesseg;
+                width: root.cella-szelesseg;
                 height: parent.height;
                 property <length> festett-szel: cella.kep-szel > 0 && cella.kep-mag > 0
                     ? (cella.kep-szel >= cella.kep-mag
@@ -94,7 +126,7 @@ export component Racs inherits Rectangle {
                     height: festett-mag + 10px;
                     background: #ffffff;
                     border-width: 1px;
-                    border-color: cella.kijelolt ? #ffffff : #d1d1d1;
+                    border-color: cella.kijelolt ? #ffffff : #d9d9d9;
                 }
                 if cella.van: Image {
                     x: (parent.width - root.cella-meret * 1px) / 2;
@@ -122,15 +154,18 @@ export component Racs inherits Rectangle {
                     source: @image-url("csillag.svg");
                     image-fit: contain;
                 }
+                // PicasaPy `thumbCaption`: 2 px-szel a kép kerete alatt, 10 px-es szürke betűvel
                 if cella.felirat-sav > 0: Text {
-                    x: 4px;
-                    y: root.cella-meret * 1px + 9px;
-                    width: parent.width - 8px;
-                    height: cella.felirat-sav * 1px;
+                    x: (parent.width - self.width) / 2;
+                    y: 16px + (root.cella-meret * 1px - festett-mag) / 2 + festett-mag;
+                    width: root.cella-meret * 1px + 10px;
+                    height: 14px;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                    overflow: elide;
                     text: cella.felirat;
-                    color: #404040;
+                    font-size: 10px;
+                    color: #7a776f;
                 }
                 TouchArea {
                     x: (parent.width - root.cella-meret * 1px) / 2;
@@ -153,6 +188,17 @@ export component Racs inherits Rectangle {
         }
     }
 
+    // a PicasaPy 10 px-es sávja a rács fölött ül, nem vesz el a cellák szélességéből
+    if racs.viewport-height > racs.height: RacsGorgeto {
+        x: root.width - 10px;
+        y: 0px;
+        height: root.height;
+        tartalom: racs.viewport-height;
+        lathato: racs.height;
+        gorgetes <=> racs.viewport-y;
+        album-ugras(lefele) => { root.album-ugras(lefele); }
+    }
+
     // üres rács: egy sor a rács közepén, 18 pontos betűvel (PicasaPy: gridEmptyText);
     // hogy mikor látszik, azt az ures_allapot.rs dönti el
     ures-racs-szoveg := Text {
@@ -166,26 +212,6 @@ export component Racs inherits Rectangle {
         text: root.ures-racs-felirat;
         font-size: 18pt;
         color: #7a776f;
-    }
-
-    // A rács alatt a bélyegképméretet állító csúszka.
-    Rectangle {
-        x: 0px;
-        y: parent.height - 40px;
-        width: parent.width;
-        height: 40px;
-        background: #f0f0f0;
-        Slider {
-            x: 40px;
-            y: 4px;
-            width: 240px;
-            height: 32px;
-            minimum: root.min-belyegmeret;
-            maximum: root.max-belyegmeret;
-            step: 1;
-            value <=> root.cella-meret;
-            changed(value) => { root.cella-meret-valtozott(value); }
-        }
     }
 
 }

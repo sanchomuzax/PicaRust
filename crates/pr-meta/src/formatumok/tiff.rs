@@ -94,9 +94,12 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
         None => 1,
     };
     let mut extra = [0i64; 3];
-    let mut extra_hossz = match ifd0.extra_mintak {
-        Some(mezo) => egeszek(&tiff, mezo, &mut extra)?,
-        None => 0,
+    let (mut extra_hossz, extra_darab, extra_maximum) = match ifd0.extra_mintak {
+        Some(mezo) => {
+            let (darab, maximum) = egeszek(&tiff, mezo, &mut extra)?;
+            (darab.min(extra.len()), darab, maximum)
+        }
+        None => (0, 0, None),
     };
 
     let alap_mintak = if tomorites == 6 && matches!(fotometria, 2 | 6) {
@@ -108,19 +111,25 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
         Some(mezo) => usize::try_from(elso_egesz(&tiff, mezo)?).ok()?,
         None => alap_mintak,
     };
-    if mintak_szama == 0 || mintak_szama > 6 {
+    if mintak_szama == 0 {
         return None;
     }
     let planar2_levagas = ifd0
         .planar_konfiguracio
         .and_then(|mezo| elso_szam_egesz(&tiff, mezo))
         == Some(2)
-        && extra_hossz > 0
-        && extra[..extra_hossz].iter().all(|minta| *minta == 0);
-    let bps_levagas = if planar2_levagas { extra_hossz } else { 0 };
+        && extra_darab > 0
+        && extra_maximum == Some(0);
+    if extra_darab > extra.len() && !planar2_levagas {
+        return None;
+    }
+    let bps_levagas = if planar2_levagas { extra_darab } else { 0 };
     if planar2_levagas {
-        mintak_szama = mintak_szama.checked_sub(extra_hossz)?;
+        mintak_szama = mintak_szama.checked_sub(extra_darab)?;
         extra_hossz = 0;
+    }
+    if mintak_szama == 0 || mintak_szama > 6 {
+        return None;
     }
 
     let mut bps = [1i64; 6];
@@ -147,9 +156,8 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
         return None;
     }
 
-    // A Pillow TiffImagePlugin.py:1497-1503 levágja a nulla extra síkokat.
-    // Az OPEN_INFO a 230-239. sorban 16 bites RGB-nél hosszabb rawmode-ot ad;
-    // a 1640-1642. sor ezt indexeli a stripeknél.
+    // A Pillow TiffImagePlugin.py levágja a nulla extra síkokat, majd a rawmode
+    // hosszával korlátozza az egy síkhoz tartozó eltolások számát.
     if tomorites == 1
         && planar2_levagas
         && planar2_extra_sik_kifutas(
@@ -157,6 +165,8 @@ pub(super) fn olvas(bajtok: &[u8]) -> Option<Metaadat> {
             &ifd0,
             (nyers_szelesseg, nyers_magassag),
             fotometria,
+            minta_formatum,
+            kitoltes,
             &bps[..bps_hossz],
         )
     {
@@ -569,14 +579,20 @@ fn lebegopontos_egesz(ertek: f64) -> Option<i64> {
     Some(i64::from(ertek as u32))
 }
 
-fn egeszek(tiff: &Tiff<'_>, mezo: TiffMezo<'_>, kimenet: &mut [i64]) -> Option<usize> {
-    if mezo.darab > kimenet.len() {
-        return None;
+fn egeszek(
+    tiff: &Tiff<'_>,
+    mezo: TiffMezo<'_>,
+    kimenet: &mut [i64],
+) -> Option<(usize, Option<i64>)> {
+    let mut maximum = None;
+    for index in 0..mezo.darab {
+        let ertek = egesz_elem_at(tiff, mezo, index)?;
+        if let Some(cel) = kimenet.get_mut(index) {
+            *cel = ertek;
+        }
+        maximum = Some(maximum.map_or(ertek, |eddigi: i64| eddigi.max(ertek)));
     }
-    for (index, cel) in kimenet.iter_mut().take(mezo.darab).enumerate() {
-        *cel = egesz_elem_at(tiff, mezo, index)?;
-    }
-    Some(mezo.darab)
+    Some((mezo.darab, maximum))
 }
 
 fn minta_formatum_ertek(tiff: &Tiff<'_>, mezo: TiffMezo<'_>) -> Option<i64> {
@@ -626,11 +642,19 @@ fn planar2_extra_sik_kifutas(
     ifd0: &TiffIfd0<'_>,
     meret: (u32, u32),
     fotometria: i64,
+    minta_formatum: i64,
+    kitoltes: i64,
     bps: &[i64],
 ) -> bool {
     let (szelesseg, magassag) = meret;
-    let Some(rawmode_hossz) = planar2_rawmode_hossz(fotometria, bps) else {
-        return false;
+    let Some(rawmode_hossz) = super::tiff_planar2::planar2_rawmode_hossz(
+        tiff.sorrend,
+        fotometria,
+        minta_formatum,
+        kitoltes,
+        bps,
+    ) else {
+        return true;
     };
 
     let (eltolasok, csempek_sikonkent) = if let Some(eltolasok) = ifd0.csik_eltolasok {
@@ -684,23 +708,6 @@ fn planar2_extra_sik_kifutas(
         return false;
     };
     eltolasok.darab > ervenyes_sik_eltolasok
-}
-
-fn planar2_rawmode_hossz(fotometria: i64, bps: &[i64]) -> Option<usize> {
-    match (fotometria, bps) {
-        (0, [1]) => Some(3),
-        (0, [2] | [4]) => Some(4),
-        (0, [8]) => Some(3),
-        (1, [1]) => Some(1),
-        (1, [2] | [4]) => Some(3),
-        (1, [8]) => Some(1),
-        (2, [8, 8, 8]) => Some(3),
-        (2, [16, 16, 16]) => Some(7),
-        (3, [1] | [2] | [4]) => Some(3),
-        (3, [8]) => Some(1),
-        (5, [8, 8, 8, 8]) => Some(4),
-        _ => None,
-    }
 }
 
 fn mod_tamogatott(
@@ -785,3 +792,6 @@ fn ascii_szelet(mezo: TiffMezo<'_>) -> Option<&[u8]> {
     }
     Some(mezo.adat.strip_suffix(&[0]).unwrap_or(mezo.adat))
 }
+
+#[cfg(test)]
+mod tests;

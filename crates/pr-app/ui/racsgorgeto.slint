@@ -1,0 +1,75 @@
+// A rács 10 px-es görgetősávja (PicasaPy `PicasaScrollBar.qml`): sín, hüvelyk, és a két végén
+// a 24 px-es album-ugró gomb.
+
+component AlbumUgroGomb inherits Rectangle {
+    in property <bool> felfele;
+    callback aktivalva();
+    width: 10px;
+    height: 24px;
+    background: terulet.pressed ? #b5b5b5 : terulet.has-hover ? #cdcdcd : #eeeeee;
+    Image {
+        x: 2px;
+        y: 7px;
+        width: 6px;
+        height: 9px;
+        source: root.felfele ? @image-url("ugras-fel.svg") : @image-url("ugras-le.svg");
+    }
+    terulet := TouchArea {
+        clicked => { root.aktivalva(); }
+    }
+}
+
+export component RacsGorgeto inherits Rectangle {
+    // a lista teljes és látható magassága; a görgetés a lista `viewport-y` értéke (nem pozitív)
+    in property <length> tartalom;
+    in property <length> lathato;
+    in-out property <length> gorgetes;
+    callback album-ugras(bool);
+
+    private property <length> sin: max(0px, root.height - 48px);
+    private property <length> huvelyk: root.tartalom > 0px
+        ? min(root.sin, max(root.sin * 0.06, root.sin * (root.lathato / root.tartalom)))
+        : root.sin;
+    private property <length> legtobb: max(1px, root.tartalom - root.lathato);
+    private property <float> arany: clamp(-root.gorgetes / root.legtobb, 0, 1);
+
+    width: 10px;
+    background: #eeeeee;
+
+    // sínre kattintva egy képernyőnyit lép
+    TouchArea {
+        clicked => {
+            root.gorgetes = self.mouse-y < thumb.y
+                ? min(0px, root.gorgetes + root.lathato)
+                : max(-root.legtobb, root.gorgetes - root.lathato);
+        }
+    }
+    thumb := Rectangle {
+        x: 0px;
+        y: 24px + (root.sin - root.huvelyk) * root.arany;
+        width: 10px;
+        height: root.huvelyk;
+        border-radius: 5px;
+        background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
+        TouchArea {
+            moved => {
+                if (self.pressed && root.sin > root.huvelyk) {
+                    root.gorgetes = clamp(
+                        root.gorgetes - (self.mouse-y - self.pressed-y)
+                            * (root.legtobb / (root.sin - root.huvelyk)),
+                        -root.legtobb, 0px);
+                }
+            }
+        }
+    }
+    AlbumUgroGomb {
+        y: 0px;
+        felfele: true;
+        aktivalva => { root.album-ugras(false); }
+    }
+    AlbumUgroGomb {
+        y: root.height - 24px;
+        felfele: false;
+        aktivalva => { root.album-ugras(true); }
+    }
+}

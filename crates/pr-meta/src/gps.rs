@@ -245,6 +245,10 @@ impl<'a> Tiff<'a> {
             3 => u64::from(self.inline_u16(&bejegyzes)?),
             4 | 13 => u64::from(self.inline_u32(&bejegyzes)?),
             16 if self.bigtiff => self.inline_u64(&bejegyzes),
+            16 => {
+                let tol = self.kulso_eltolas(&bejegyzes)?;
+                self.u64(tol)?
+            }
             _ => return None,
         };
         usize::try_from(ertek).ok()

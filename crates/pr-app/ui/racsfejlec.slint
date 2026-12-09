@@ -1,0 +1,198 @@
+// A mappafejléc a PicasaPy `LightboxHeader*.qml` mért helyein (1000x680-as ablakban a rács bal
+// felső sarkához képest). A gombok egyelőre csak az elrendezés részei, mint a PicasaPy
+// "Szinkronizálás az internettel" kapcsolója: a mögöttük álló műveletek még nincsenek meg.
+
+// A PicasaPy `PicasaButton` nyugalmi alakja; tiltva 25%-os átlátszóságú.
+component FejlecGomb inherits Rectangle {
+    in property <bool> tiltott: false;
+    in property <string> felirat;
+    height: 22px;
+    border-width: 1px;
+    border-color: #bbbbbb;
+    border-radius: 2px;
+    background: @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+    opacity: root.tiltott ? 0.25 : 1;
+    Text {
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.felirat;
+        color: #1c1b19;
+        font-size: 12px;
+    }
+}
+
+export component RacsFejlec inherits Rectangle {
+    in property <string> nev;
+    in property <string> datum;
+    height: 131px;
+
+    // mappaikon: fül és test (PicasaPy `FolderIcon.qml`, 20 px)
+    Rectangle {
+        x: 8px;
+        y: 13px;
+        width: 9px;
+        height: 5px;
+        background: #9dc0e0;
+        border-width: 1px;
+        border-color: #7ba3c8;
+    }
+    Rectangle {
+        x: 8px;
+        y: 16px;
+        width: 20px;
+        height: 13px;
+        background: #9dc0e0;
+        border-width: 1px;
+        border-color: #7ba3c8;
+    }
+    Text {
+        x: 50px;
+        y: 2px;
+        // a hosszú nevet a szinkron-sor előtt vágjuk le
+        width: max(0px, root.width - 270px);
+        height: 37px;
+        vertical-alignment: center;
+        overflow: clip;
+        text: root.nev;
+        font-family: "Georgia";
+        font-size: 20pt;
+        font-weight: 600;
+        color: #634b45;
+    }
+    Text {
+        x: root.width - 392px;
+        y: 8px;
+        width: 200px;
+        height: 14px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        text: "Szinkronizálás az internettel";
+        font-size: 10px;
+        color: #7a776f;
+    }
+    // a tiltott kapcsoló két fele
+    Rectangle {
+        x: root.width - 49px;
+        y: 7px;
+        width: 20px;
+        height: 16px;
+        background: @linear-gradient(180deg, #ffffff 0%, #eeeeee 100%);
+        border-width: 1px;
+        border-color: #a6a6a6;
+    }
+    Rectangle {
+        x: root.width - 29px;
+        y: 7px;
+        width: 20px;
+        height: 16px;
+        background: @linear-gradient(180deg, #bababa 0%, #dadada 100%);
+        border-width: 1px;
+        border-color: #a6a6a6;
+    }
+    Text {
+        x: 50px;
+        y: 44px;
+        height: 26px;
+        vertical-alignment: center;
+        text: root.datum;
+        font-family: "Georgia";
+        font-size: 14pt;
+        color: #5a5750;
+    }
+
+    // gombsor: diavetítés, csillagozottak, mentés, kollázs, film, feltöltés, online beállítások
+    Rectangle {
+        x: 28px;
+        y: 80px;
+        width: 26px;
+        height: 22px;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        background: #ffffff;
+        Image {
+            x: 10px;
+            y: 7px;
+            width: 6px;
+            height: 8px;
+            source: @image-url("nyil-jobbra.svg");
+        }
+    }
+    FejlecGomb {
+        x: 60px;
+        y: 80px;
+        width: 31px;
+        tiltott: true;
+        Image {
+            x: 10px;
+            y: 6px;
+            width: 11px;
+            height: 11px;
+            source: @image-url("csillag-ures.svg");
+        }
+    }
+    FejlecGomb {
+        x: 97px;
+        y: 80px;
+        width: 61px;
+        tiltott: true;
+        felirat: "Mentés";
+    }
+    FejlecGomb {
+        x: 164px;
+        y: 77px;
+        width: 29px;
+        height: 27px;
+        Image {
+            x: 7px;
+            y: 6px;
+            width: 16px;
+            height: 16px;
+            source: @image-url("kollazs.svg");
+        }
+    }
+    FejlecGomb {
+        x: 199px;
+        y: 77px;
+        width: 29px;
+        height: 27px;
+        Image {
+            x: 7px;
+            y: 6px;
+            width: 16px;
+            height: 16px;
+            source: @image-url("film.svg");
+        }
+    }
+    FejlecGomb {
+        x: 234px;
+        y: 80px;
+        width: 68px;
+        felirat: "Feltöltés";
+    }
+    FejlecGomb {
+        x: 302px;
+        y: 80px;
+        width: 24px;
+        Image {
+            x: 9px;
+            y: 9px;
+            width: 7px;
+            height: 6px;
+            source: @image-url("nyil-le.svg");
+        }
+    }
+
+    Text {
+        x: 28px;
+        y: 113px;
+        height: 18px;
+        vertical-alignment: center;
+        text: "Leírás hozzáadása";
+        font-size: 13px;
+        font-italic: true;
+        color: #a29e96;
+    }
+}

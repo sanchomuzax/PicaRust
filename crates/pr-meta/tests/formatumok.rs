@@ -326,6 +326,203 @@ fn tiff_planar2_hatarok_picasapy_szerint() {
     assert!(elteresek.is_empty(), "{}", elteresek.join("\n"));
 }
 
+#[test]
+fn tiff_planar2_fillorder_es_nyersmodu_hatarmintak_picasapy_szerint() {
+    for (fotometria, bps, fillorder, rawmode_hossz) in [
+        (0, 1, 1, 3),
+        (0, 1, 2, 4),
+        (0, 2, 1, 4),
+        (0, 2, 2, 5),
+        (0, 4, 1, 4),
+        (0, 4, 2, 5),
+        (0, 8, 1, 3),
+        (0, 8, 2, 4),
+        (1, 1, 1, 1),
+        (1, 1, 2, 3),
+        (1, 2, 1, 3),
+        (1, 2, 2, 4),
+        (1, 4, 1, 3),
+        (1, 4, 2, 4),
+        (1, 8, 1, 1),
+        (1, 8, 2, 3),
+        (3, 1, 1, 3),
+        (3, 1, 2, 4),
+        (3, 2, 1, 3),
+        (3, 2, 2, 4),
+        (3, 4, 1, 3),
+        (3, 4, 2, 4),
+        (3, 8, 1, 1),
+        (3, 8, 2, 3),
+    ] {
+        for offsets in [rawmode_hossz, rawmode_hossz + 1] {
+            let nev =
+                format!("tiff_planar2_photo{fotometria}_bps{bps}_fill{fillorder}_offsets{offsets}");
+            let vart_meret = if offsets == rawmode_hossz {
+                (Some(5), Some(3))
+            } else {
+                (None, None)
+            };
+            ellenoriz_planar2_minta(&nev, vart_meret);
+        }
+    }
+
+    for (nev_alap, rawmode_hossz) in [
+        ("photo1_bps12_fill1_ii", 4),
+        ("photo1_bps16_fill1_ii", 4),
+        ("photo1_bps16_fill1_mm", 5),
+        ("photo1_bps16_fill2_ii", 5),
+    ] {
+        let offsets = if nev_alap.ends_with("fill2_ii") {
+            [rawmode_hossz - 1, rawmode_hossz, rawmode_hossz + 1]
+        } else {
+            [rawmode_hossz, rawmode_hossz + 1, 0]
+        };
+        for eltolasszam in offsets {
+            if eltolasszam == 0 {
+                continue;
+            }
+            let nev = format!("tiff_planar2_{nev_alap}_offsets{eltolasszam}");
+            let vart_meret = if eltolasszam <= rawmode_hossz {
+                (Some(5), Some(3))
+            } else {
+                (None, None)
+            };
+            ellenoriz_planar2_minta(&nev, vart_meret);
+        }
+    }
+
+    for (sample_format, photo, bit_depth, suffix, rawmode_hossz) in [
+        (2, 1, 8, "ii", 1),
+        (2, 1, 8, "mm", 1),
+        (2, 1, 16, "ii", 5),
+        (2, 1, 16, "mm", 6),
+        (2, 1, 32, "ii", 5),
+        (2, 1, 32, "mm", 6),
+        (3, 0, 32, "ii", 5),
+        (3, 0, 32, "mm", 6),
+        (3, 1, 32, "ii", 5),
+        (3, 1, 32, "mm", 6),
+    ] {
+        for offsets in [rawmode_hossz, rawmode_hossz + 1] {
+            let nev = format!(
+                "tiff_planar2_photo{photo}_sf{sample_format}_bps{bit_depth}_{suffix}_offsets{offsets}"
+            );
+            let vart_meret = if offsets == rawmode_hossz {
+                (Some(5), Some(3))
+            } else {
+                (None, None)
+            };
+            ellenoriz_planar2_minta(&nev, vart_meret);
+        }
+    }
+
+    for (nev, vart_meret) in [
+        ("tiff_planar2_rgb_bps8_fill2_offsets5", (Some(5), Some(3))),
+        ("tiff_planar2_rgb_bps8_fill2_offsets6", (None, None)),
+        (
+            "tiff_planar2_photo1_bps8_fill2_offsets2",
+            (Some(5), Some(3)),
+        ),
+        (
+            "tiff_planar2_photo1_bps16_fill2_ii_offsets4",
+            (Some(5), Some(3)),
+        ),
+        (
+            "tiff_planar2_photo1_bps16_fill2_ii_offsets5",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_photo1_bps16_fill2_ii_offsets6", (None, None)),
+        ("tiff_planar2_photo1_bps16_fill2_mm_offsets1", (None, None)),
+        ("tiff_planar2_photo1_bps16_fill2_mm_offsets5", (None, None)),
+        (
+            "tiff_planar2_photo1_bps32_fill1_ii_offsets5",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_photo1_bps32_fill1_ii_offsets6", (None, None)),
+        ("tiff_planar2_photo1_bps32_fill1_mm_offsets5", (None, None)),
+        ("tiff_planar2_photo1_bps32_fill1_mm_offsets6", (None, None)),
+        ("tiff_planar2_photo1_bps32_fill2_ii_offsets5", (None, None)),
+        ("tiff_planar2_photo1_bps32_fill2_ii_offsets6", (None, None)),
+        (
+            "tiff_planar2_photo1_bps12_fill1_ii_offsets4",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_photo1_bps12_fill1_ii_offsets5", (None, None)),
+        ("tiff_planar2_photo1_bps12_fill1_mm_offsets1", (None, None)),
+        ("tiff_planar2_photo1_bps12_fill1_mm_offsets4", (None, None)),
+        ("tiff_planar2_rgb16_ii_offsets7", (Some(5), Some(3))),
+        ("tiff_planar2_rgb16_ii_offsets8", (None, None)),
+        ("tiff_planar2_rgb16_mm_offsets7", (Some(5), Some(3))),
+        ("tiff_planar2_rgb16_mm_offsets8", (None, None)),
+        ("tiff_planar2_cmyk16_ii_fill1_offsets8", (Some(5), Some(3))),
+        ("tiff_planar2_cmyk16_ii_fill1_offsets9", (None, None)),
+        ("tiff_planar2_cmyk16_mm_fill1_offsets8", (Some(5), Some(3))),
+        ("tiff_planar2_cmyk16_mm_fill1_offsets9", (None, None)),
+        (
+            "tiff_planar2_signed_extra_fill1_offsets1",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_signed_extra_fill1_offsets2", (None, None)),
+        (
+            "tiff_planar2_planar_config_1_2_offsets5",
+            (Some(5), Some(3)),
+        ),
+        ("tiff_planar2_planar_config_2_1_offsets4", (None, None)),
+        (
+            "tiff_planar2_photo1_bps8_single_bps_extra0_offsets1",
+            (None, None),
+        ),
+        (
+            "tiff_planar2_photo1_bps8_single_bps_extra0_offsets2",
+            (None, None),
+        ),
+        (
+            "tiff_planar2_photo1_bps8_single_bps_fill2_offsets1",
+            (None, None),
+        ),
+        (
+            "tiff_planar2_photo1_bps8_single_bps_fill2_offsets2",
+            (None, None),
+        ),
+        (
+            "tiff_planar2_photo1_missing_bps_fill1_offsets1",
+            (None, None),
+        ),
+        (
+            "tiff_planar2_missing_bps_photo1_fill2_offsets1",
+            (None, None),
+        ),
+        (
+            "tiff_planar2_photo1_bps8_zero_remaining_samples",
+            (None, None),
+        ),
+        ("tiff_planar2_rgb_extra4_zeros_clipped", (Some(5), Some(3))),
+        ("tiff_planar2_photo0_sf2_bps8_fill1_offsets1", (None, None)),
+        ("tiff_planar2_photo0_sf2_bps8_fill1_offsets2", (None, None)),
+        ("tiff_planar2_photo1_sf2_bps16_fill2_offsets1", (None, None)),
+        ("tiff_planar2_photo1_sf3_bps32_fill2_offsets1", (None, None)),
+    ] {
+        ellenoriz_planar2_minta(nev, vart_meret);
+    }
+
+    for suffix in ["ii", "mm"] {
+        for offsets in [1, 4, 7, 8, 9] {
+            let nev = format!("tiff_planar2_cmyk16_{suffix}_fill2_offsets{offsets}");
+            ellenoriz_planar2_minta(&nev, (None, None));
+        }
+    }
+}
+
+fn ellenoriz_planar2_minta(nev: &str, vart_meret: (Option<u32>, Option<u32>)) {
+    let minta = keres_mintat(nev);
+    assert!(minta.is_some(), "hiányzó minta: {nev}");
+    if let Some(minta) = minta {
+        let vart = vart_metaadat(minta);
+        assert_eq!((vart.szelesseg, vart.magassag), vart_meret, "{nev}");
+        assert_eq!(olvas(&dekodol_hex(minta.hex)), vart, "{nev}");
+    }
+}
+
 fn ellenoriz_mintakat(nevek: &[&str]) {
     for nev in nevek {
         let minta = keres_mintat(nev);
@@ -584,3 +781,6 @@ fn dekodol_hex(szoveg: &str) -> Vec<u8> {
     assert!(eredmeny.is_ok(), "érvénytelen hex tesztbemenet");
     eredmeny.unwrap_or_default()
 }
+
+#[path = "support/formatumok_tiff_planar2.rs"]
+mod tiff_planar2_tovabbi_tesztek;
