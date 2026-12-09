@@ -62,7 +62,8 @@ fn nevek(gyoker: &Path, mappak: &[crate::Mappa]) -> Vec<String> {
         .map(|mappa| {
             mappa.ut.strip_prefix(gyoker).map_or_else(
                 |_| mappa.ut.display().to_string(),
-                |resz| resz.display().to_string(),
+                // Windowson is perjeles név, hogy a várt lista platformfüggetlen legyen
+                |resz| resz.display().to_string().replace('\\', "/"),
             )
         })
         .collect()
