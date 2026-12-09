@@ -498,8 +498,8 @@ fn a_leirassor_a_pontos_leirasszoveget_rajzolja_a_picasapy_szerint() -> Result<(
         600,
         18,
     )?;
-    // A Colabon nincs a PicasaPy betűtípusa: ugyanaz a 13 px-es szöveg ott 99 px széles a PicasaPy
-    // 79 px-ével szemben (arány 1,25, mért 2026-12-09). A határ ezért csak a durva eltérést fogja
+    // A Colabon nincs a PicasaPy betűtípusa: ugyanaz a 13 px-es szöveg ott 99 px széles, a PicasaPy-ban
+    // 79 px (arány 1,25, mért 2026-12-09). A határ ezért csak a durva eltérést fogja
     // meg (törölt, elcsúszott vagy más hosszúságú szöveg); a pontos szöveget a fenti, betű szerinti
     // és arányossági próba igazolja.
     let (py_elso, py_szel) = tinta_merete(&py_csik)?;
@@ -551,7 +551,7 @@ fn picasapy_referenciak(kornyezeti_valtozo: &str, almappa: &str) -> Result<PathB
         Ok(alapertelmezett)
     } else {
         Err(format!(
-            "hianyzik a PicasaPy-referencia mappa: {} (vagy add meg a {kornyezeti_valtozo} valtozoban)",
+            "hiányzik a PicasaPy-referencia mappa: {} (vagy add meg a {kornyezeti_valtozo} változóban)",
             alapertelmezett.display()
         ))
     }
