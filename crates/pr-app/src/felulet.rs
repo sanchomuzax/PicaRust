@@ -20,7 +20,7 @@ use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
-use crate::{naplo, AppWindow, MappaElem};
+use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 
 #[path = "racs_felulet.rs"]
 pub(crate) mod racs_felulet;
@@ -179,6 +179,7 @@ pub(crate) struct Kezelo {
     figyelo_ismert_almappak: HashSet<PathBuf>,
     figyelo_olvasas: Arc<crate::ures_allapot::OlvasasJelzo>,
     kereses: Rc<RefCell<KeresesKezelo>>,
+    leiras_iro: munkasok::LeirasIro,
 }
 
 impl Kezelo {
@@ -242,6 +243,7 @@ impl Kezelo {
         oldalsav_kezelo.borrow().kot_app(app);
         crate::idorend_felulet::bekot(app, &allapot, &oldalsav_kezelo);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
+        let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         Self {
             allapot,
             modell,
@@ -262,6 +264,7 @@ impl Kezelo {
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
             kereses: Rc::new(RefCell::new(kereses)),
+            leiras_iro,
         }
     }
 
@@ -481,6 +484,29 @@ impl Kezelo {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
             Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
+            Eredmeny::MappaLeirasok { leirasok } => {
+                let sorok = self.allapot.borrow_mut().leirasok_beallit(leirasok);
+                erintett.extend(sorok);
+            }
+            Eredmeny::MappaLeirasMentve { mappa, eredmeny } => {
+                self.leiras_iro.befejezve();
+                let szoveg = match eredmeny {
+                    Ok(szoveg) => Some(szoveg),
+                    Err(hiba) => {
+                        naplo(&format!("mappaleiras-mentesi hiba: {hiba}"));
+                        // a PicasaPy `jelentsdAzIrasiHibat` szerint a felületen is látszik
+                        let ini = mappa.join(".picasa.ini");
+                        app.global::<HibasavAllapot>()
+                            .set_szoveg(format!("{}: {hiba}", ini.display()).into());
+                        None
+                    }
+                };
+                let sorok = self
+                    .allapot
+                    .borrow_mut()
+                    .mappa_leiras_frissit(&mappa, szoveg);
+                erintett.extend(sorok);
+            }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
             Eredmeny::Nagy { id, foto, kep } => {
                 let allapot = self.allapot.borrow();
@@ -678,6 +704,10 @@ mod racs_tesztek;
 #[cfg(test)]
 #[path = "felulet_feliratmod_tesztek.rs"]
 mod feliratmod_tesztek;
+
+#[cfg(test)]
+#[path = "racs_fejlec_tesztek.rs"]
+mod racs_fejlec_tesztek;
 
 #[cfg(test)]
 #[path = "mappalista_felulet_tesztek.rs"]

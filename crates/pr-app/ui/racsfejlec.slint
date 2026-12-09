@@ -1,18 +1,40 @@
 // A mappafejléc a PicasaPy `LightboxHeader*.qml` mért helyein (1000x680-as ablakban a rács bal
-// felső sarkához képest). A gombok egyelőre csak az elrendezés részei, mint a PicasaPy
-// "Szinkronizálás az internettel" kapcsolója: a mögöttük álló műveletek még nincsenek meg.
+// felső sarkához képest). A háttérfunkcióval bíró elemek (leírás olvasása/mentése,
+// csillagozottak kijelölése) élnek; a még nem implementált gombok tiltottak (25% átlátszóság).
 
-// A PicasaPy `PicasaButton` nyugalmi alakja; tiltva 25%-os átlátszóságú.
-component FejlecGomb inherits Rectangle {
+// A PicasaPy `PicasaButton` nyugalmi, rámutatott, lenyomott és tiltott (25% átlátszóság) alakja.
+export component FejlecGomb inherits Rectangle {
     in property <bool> tiltott: false;
     in property <string> felirat;
+    in property <bool> interaktiv: false;
+    out property <length> szoveg-szelesseg: szoveg.preferred-width;
+    callback lenyomva();
+
     height: 22px;
     border-width: 1px;
     border-color: #bbbbbb;
     border-radius: 2px;
-    background: @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+    background: !root.tiltott && root.interaktiv && erint.pressed
+        ? @linear-gradient(180deg, #cbc6c2 0%, #e4e1de 100%)
+        : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
     opacity: root.tiltott ? 0.25 : 1;
-    Text {
+
+    if !root.tiltott && root.interaktiv && erint.has-hover && !erint.pressed: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 2px;
+        background: #00000018;
+    }
+    if !root.tiltott && root.interaktiv && erint.has-hover && !erint.pressed: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: 2px;
+        height: parent.height - 2px;
+        background: #00000018;
+    }
+
+    szoveg := Text {
         width: parent.width;
         height: parent.height;
         horizontal-alignment: center;
@@ -21,12 +43,49 @@ component FejlecGomb inherits Rectangle {
         color: #1c1b19;
         font-size: 12px;
     }
+
+    erint := TouchArea {
+        enabled: root.interaktiv && !root.tiltott;
+        pointer-event(esemeny) => {
+            if (root.interaktiv
+                && !root.tiltott
+                && esemeny.kind == PointerEventKind.down
+                && esemeny.button == PointerEventButton.left) {
+                root.lenyomva();
+            }
+        }
+    }
 }
 
 export component RacsFejlec inherits Rectangle {
+    in property <int> mappa-index: -1;
     in property <string> nev;
     in property <string> datum;
+    in property <string> leiras;
+    in property <int> leiras-valtozat: 0;
+    in property <int> csillagos-db: 0;
+    in property <int> kijelolt-db: 0;
+
+    callback leiras-szerkesztve(string);
+    callback csillagozottak-kerve();
+    callback fokusz-valtozott(bool);
+    callback fokusz-vissza();
+
     height: 131px;
+
+    changed leiras => {
+        if (!leiras-mezo.has-focus) {
+            leiras-mezo.text = root.leiras;
+        }
+    }
+    changed leiras-valtozat => {
+        if (!leiras-mezo.has-focus) {
+            leiras-mezo.text = root.leiras;
+        }
+    }
+    changed mappa-index => {
+        leiras-mezo.text = root.leiras;
+    }
 
     // mappaikon: fül és test (PicasaPy `FolderIcon.qml`, 20 px)
     Rectangle {
@@ -102,8 +161,9 @@ export component RacsFejlec inherits Rectangle {
         color: #5a5750;
     }
 
-    // gombsor: diavetítés, csillagozottak, mentés, kollázs, film, feltöltés, online beállítások
-    Rectangle {
+    // gombsor: diavetítés (tiltott), csillagozottak, mentés (tiltott), kollázs (tiltott),
+    // film (tiltott), feltöltés (tiltott), online beállítások (tiltott)
+    play-gomb := Rectangle {
         x: 28px;
         y: 80px;
         width: 26px;
@@ -112,6 +172,7 @@ export component RacsFejlec inherits Rectangle {
         border-width: 1px;
         border-color: #cdcdcd;
         background: #ffffff;
+        opacity: 0.25;
         Image {
             x: 10px;
             y: 7px;
@@ -120,11 +181,16 @@ export component RacsFejlec inherits Rectangle {
             source: @image-url("nyil-jobbra.svg");
         }
     }
-    FejlecGomb {
-        x: 60px;
+    csillag-gomb := FejlecGomb {
+        x: play-gomb.x + play-gomb.width + 6px;
         y: 80px;
-        width: 31px;
-        tiltott: true;
+        width: root.kijelolt-db > 0 ? 31px + csillag-szam.preferred-width : 31px;
+        tiltott: root.csillagos-db <= 0;
+        interaktiv: true;
+        lenyomva => {
+            root.fokusz-vissza();
+            root.csillagozottak-kerve();
+        }
         Image {
             x: 10px;
             y: 6px;
@@ -132,19 +198,29 @@ export component RacsFejlec inherits Rectangle {
             height: 11px;
             source: @image-url("csillag-ures.svg");
         }
+        csillag-szam := Text {
+            visible: root.kijelolt-db > 0;
+            x: 21px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: root.kijelolt-db > 0 ? " (" + root.kijelolt-db + ")" : "";
+            color: #1c1b19;
+            font-size: 12px;
+        }
     }
-    FejlecGomb {
-        x: 97px;
+    mentes-gomb := FejlecGomb {
+        x: csillag-gomb.x + csillag-gomb.width + 6px;
         y: 80px;
-        width: 61px;
+        felirat: root.kijelolt-db > 0 ? "Mentés (" + root.kijelolt-db + ")" : "Mentés";
+        width: root.kijelolt-db > 0 ? max(61px, self.szoveg-szelesseg + 20px) : 61px;
         tiltott: true;
-        felirat: "Mentés";
     }
-    FejlecGomb {
-        x: 164px;
+    kollazs-gomb := FejlecGomb {
+        x: mentes-gomb.x + mentes-gomb.width + 6px;
         y: 77px;
         width: 29px;
         height: 27px;
+        tiltott: true;
         Image {
             x: 7px;
             y: 6px;
@@ -153,11 +229,12 @@ export component RacsFejlec inherits Rectangle {
             source: @image-url("kollazs.svg");
         }
     }
-    FejlecGomb {
-        x: 199px;
+    film-gomb := FejlecGomb {
+        x: kollazs-gomb.x + kollazs-gomb.width + 6px;
         y: 77px;
         width: 29px;
         height: 27px;
+        tiltott: true;
         Image {
             x: 7px;
             y: 6px;
@@ -166,16 +243,18 @@ export component RacsFejlec inherits Rectangle {
             source: @image-url("film.svg");
         }
     }
-    FejlecGomb {
-        x: 234px;
+    feltoltes-gomb := FejlecGomb {
+        x: film-gomb.x + film-gomb.width + 6px;
         y: 80px;
-        width: 68px;
-        felirat: "Feltöltés";
+        felirat: root.kijelolt-db > 0 ? "Feltöltés (" + root.kijelolt-db + ")" : "Feltöltés";
+        width: root.kijelolt-db > 0 ? max(68px, self.szoveg-szelesseg + 20px) : 68px;
+        tiltott: true;
     }
     FejlecGomb {
-        x: 302px;
+        x: feltoltes-gomb.x + feltoltes-gomb.width;
         y: 80px;
         width: 24px;
+        tiltott: true;
         Image {
             x: 9px;
             y: 9px;
@@ -185,7 +264,33 @@ export component RacsFejlec inherits Rectangle {
         }
     }
 
-    Text {
+    leiras-mezo := TextInput {
+        x: 28px;
+        y: 113px;
+        width: max(0px, root.width - 56px);
+        height: 18px;
+        single-line: true;
+        vertical-alignment: center;
+        text: root.leiras;
+        font-size: 13px;
+        color: #5a5750;
+        changed has-focus => {
+            root.fokusz-valtozott(self.has-focus);
+        }
+        accepted => {
+            root.fokusz-vissza();
+            root.leiras-szerkesztve(self.text);
+        }
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                self.text = root.leiras;
+                root.fokusz-vissza();
+                return accept;
+            }
+            reject
+        }
+    }
+    if leiras-mezo.text == "" && !leiras-mezo.has-focus: Text {
         x: 28px;
         y: 113px;
         height: 18px;

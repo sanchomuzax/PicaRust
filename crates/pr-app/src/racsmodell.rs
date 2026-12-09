@@ -22,6 +22,8 @@ use crate::{Cella, Sor};
 use pr_scan::Valtozasok;
 use pr_thumbs::belyegkep::Pixelek;
 
+#[path = "racs_leiras.rs"]
+mod racs_leiras;
 #[path = "racs_szuro.rs"]
 mod racs_szuro;
 
@@ -69,6 +71,10 @@ pub struct Allapot {
     valtozat: u64,
     /// A mappafejlécek dátumsora, mappaútvonal szerint.
     datumok: HashMap<PathBuf, String>,
+    /// A mappafejlécek `[Picasa]/description` leírása, mappaútvonal szerint.
+    leirasok: HashMap<PathBuf, String>,
+    /// A leírásmező újrakötését jelző változáslépcső (sikertelen mentés visszaállításához is).
+    leiras_valtozat: i32,
 }
 
 impl Allapot {
@@ -90,6 +96,8 @@ impl Allapot {
             szures: racs_szuro::Szures::default(),
             valtozat: 0,
             datumok: HashMap::new(),
+            leirasok: HashMap::new(),
+            leiras_valtozat: 0,
         }
     }
 
@@ -375,6 +383,10 @@ impl Allapot {
             .map(|m| m.ut.to_string_lossy().into_owned())
     }
 
+    pub(crate) fn mappa_ut(&self, index: usize) -> Option<PathBuf> {
+        self.mappak.get(index).map(|m| m.ut.clone())
+    }
+
     pub(crate) fn mappa_index_ut(&self, ut: &str) -> Option<usize> {
         let cel = std::path::Path::new(ut);
         self.mappak.iter().position(|m| m.ut == cel)
@@ -458,11 +470,17 @@ impl Allapot {
             SorTipus::Fejlec { mappa } => {
                 let m = &self.mappak[mappa];
                 let datum = self.datumok.get(&m.ut).map(String::as_str);
+                let leiras = self.leirasok.get(&m.ut).map(String::as_str);
+                let csillagos_db = self.csillagos_db_csoportban(mappa);
                 Sor {
                     fejlec: true,
+                    mappa: i32::try_from(mappa).unwrap_or(-1),
                     cim: format!("{} ({})", m.nev, self.fejlec_db(mappa)).into(),
                     nev: m.nev.as_str().into(),
                     datum: datum.unwrap_or_default().into(),
+                    leiras: leiras.unwrap_or_default().into(),
+                    leiras_valtozat: self.leiras_valtozat,
+                    csillagos_db: i32::try_from(csillagos_db).unwrap_or(i32::MAX),
                     koz,
                     teteje,
                     cellak: ModelRc::default(),
@@ -475,9 +493,13 @@ impl Allapot {
                 let cellak: Vec<Cella> = azonositok.into_iter().map(|id| self.cella(id)).collect();
                 Sor {
                     fejlec: false,
+                    mappa: -1,
                     cim: SharedString::default(),
                     nev: SharedString::default(),
                     datum: SharedString::default(),
+                    leiras: SharedString::default(),
+                    leiras_valtozat: 0,
+                    csillagos_db: 0,
                     koz,
                     teteje,
                     cellak: ModelRc::new(VecModel::from(cellak)),

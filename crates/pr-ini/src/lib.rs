@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod casefold_table;
+pub mod iras;
 pub mod mezok;
 
 use casefold_table::CASEFOLD_DIFFERENCES;
@@ -461,5 +462,8 @@ impl Iterator for CaseFold<'_> {
     }
 }
 
+#[cfg(test)]
+#[path = "iras_tesztek.rs"]
+mod iras_tesztek;
 #[cfg(test)]
 mod tests;
