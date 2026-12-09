@@ -128,9 +128,9 @@ const KEP_ALBUM_MENU_SPEC: [&str; 28] = [
     "",
 ];
 
-/// A rács a 230;51 ponttól indul: egy 162 képpontos fejlécsor, alatta a cellák.
+/// A rács a 272;90 ponttól indul: a 105 px-es mappafejléc után következnek a cellák.
 fn kep_kozepe(oszlop: u8) -> (f32, f32) {
-    (310.0 + 160.0 * f32::from(oszlop), 291.0)
+    (362.0 + 180.0 * f32::from(oszlop), 276.0)
 }
 
 struct Helyi {
@@ -155,6 +155,7 @@ impl Helyi {
                 ..Sor::default()
             },
             Sor {
+                teteje: crate::elrendezes::FEJLEC_MAGASSAG,
                 cellak: ModelRc::new(VecModel::from(cellak)),
                 ..Sor::default()
             },

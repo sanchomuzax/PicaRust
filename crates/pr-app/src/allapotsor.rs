@@ -5,7 +5,8 @@
 //! memóriából számol.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -70,6 +71,27 @@ impl<'a> Szelsok<'a> {
             (elso.min(nap), utolso.max(nap))
         })))
     }
+}
+
+/// A mappafejlécek dátuma (PicasaPy `first_date_text`): a mappa legkorábbi felvételi napja, és
+/// csak ha egyetlen képének sincs felvételi ideje, a legkorábbi fájlidő napja.
+fn mappa_datumok(adatok: &AllapotAdatok) -> HashMap<PathBuf, String> {
+    let mut szelsok = HashMap::<&Path, (Szelsok, Szelsok)>::new();
+    for (ut, adat) in adatok {
+        let Some(mappa) = Path::new(ut).parent() else {
+            continue;
+        };
+        let (felvetel, fajl) = szelsok.entry(mappa).or_default();
+        *felvetel = felvetel.bovitve(adat.felveteli_ido.as_deref());
+        *fajl = fajl.bovitve(adat.fajl_ido.as_deref());
+    }
+    szelsok
+        .into_iter()
+        .filter_map(|(mappa, (felvetel, fajl))| {
+            let (elso, _) = felvetel.0.or(fajl.0)?;
+            Some((mappa.to_path_buf(), hosszu_datum(elso)))
+        })
+        .collect()
 }
 
 /// A PicasaPy `status_text` szövege. A felvételi dátumok mindent vagy semmit alapon számítanak:
@@ -363,6 +385,11 @@ impl Kezelo {
     ) {
         self.kereses.borrow_mut().adatok_megjottek(kerelmek);
         if let Some(adatok) = adatok {
+            let datumok = mappa_datumok(&adatok);
+            let fejlecek = self.allapot.borrow_mut().datumok_beallit(datumok);
+            for sor in fejlecek {
+                self.modell.sor_valtozott(sor);
+            }
             self.sav.adatok = adatok;
             self.sav.tartalom.take();
         }

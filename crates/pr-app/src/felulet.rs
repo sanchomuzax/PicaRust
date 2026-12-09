@@ -11,7 +11,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, Timer, TimerMode, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::beallitas_tar::BeallitasIro;
@@ -144,9 +144,11 @@ impl InduloAllapot {
         if volt_mappa {
             self.sikeres_mappabetoltes();
         }
-        let megvaltozott_regi_sor = regi_sorok
-            .checked_sub(1)
-            .filter(|sor| allapot.sorok.get(*sor) != regi_utolso_sor.as_ref());
+        // a régi utolsó sor akkor is változik, ha új mappa került alá: csoportközt kap
+        let megvaltozott_regi_sor = regi_sorok.checked_sub(1).filter(|sor| {
+            allapot.sorok.get(*sor) != regi_utolso_sor.as_ref()
+                || crate::elrendezes::koz_utana(&allapot.sorok, *sor)
+        });
         let elso_erintett_sor = megvaltozott_regi_sor.unwrap_or(regi_sorok);
         let sor_db = allapot.sorok.len();
         if sor_db > elso_erintett_sor {
@@ -223,7 +225,7 @@ impl Kezelo {
         app.set_belyegfelirat_mod(felirat_mod.into());
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
         let lista = Rc::new(VecModel::<MappaElem>::default());
-        app.set_sorok(ModelRc::from(Rc::clone(&modell)));
+        racs_felulet::modellt_beallit(app, &allapot, &modell);
         app.set_min_belyegmeret(f32::from(crate::beallitas::MIN_BELYEGMERET));
         app.set_max_belyegmeret(f32::from(crate::beallitas::MAX_BELYEGMERET));
         app.set_ures_racs_felirat(crate::ures_allapot::URES_RACS_FELIRAT.into());

@@ -17,7 +17,10 @@ use crate::ures_allapot::tesztek::probaablak;
 use crate::{HelyiMenuAllapot, MenuAllapot};
 
 /// A rács második bélyegképének közepe (fejlécsor alatt).
-const MASODIK_KEP: (f32, f32) = (470.0, 291.0);
+const MASODIK_KEP: (f32, f32) = (542.0, 306.0);
+
+/// Az oldalsáv első albumsorának teteje: menüsor (29), eszköztár (35), szakaszfejléc (22).
+const ELSO_ALBUMSOR: f32 = 29.0 + 35.0 + 22.0;
 
 /// A kirajzolt menüsorok: felirat és a sor közepe.
 type Sorok = Rc<RefCell<Vec<(String, f32, f32)>>>;
@@ -181,8 +184,8 @@ impl Proba {
 }
 
 /// A rács első és harmadik bélyegképének közepe.
-const ELSO_KEP: (f32, f32) = (310.0, 291.0);
-const HARMADIK_KEP: (f32, f32) = (630.0, 291.0);
+const ELSO_KEP: (f32, f32) = (362.0, 306.0);
+const HARMADIK_KEP: (f32, f32) = (722.0, 306.0);
 /// Csak egyetlen kijelölt képnél látszó tétel (PicasaPy `kijeloltKepekSzama === 1`).
 const EGY_KEPES_TETEL: &str = "Teljes elérési út másolása";
 
@@ -378,7 +381,7 @@ fn album_nezetben_valodi_kattintassal_az_album_tetelei_jelennek_meg() -> Result<
     let idx = (0..albumok.row_count())
         .find(|&i| albumok.row_data(i).is_some_and(|e| e.token == "tok"))
         .ok_or("hiányzó Próba album az oldalsávban")?;
-    let album_y = 29.0 + 22.0 + (idx as f32) * 22.0 + 11.0;
+    let album_y = ELSO_ALBUMSOR + (idx as f32) * 22.0 + 11.0;
     proba.kijelol((60.0, album_y), false);
     assert_eq!(proba.app.get_aktiv_album().as_str(), "tok");
 
@@ -411,7 +414,7 @@ fn album_nezetben_ablakmagassag_eltolassal_a_kep_menuje_kattinthato() -> Result<
             let idx = (0..albumok.row_count())
                 .find(|&i| albumok.row_data(i).is_some_and(|e| e.token == "tok"))
                 .ok_or("hiányzó Próba album az oldalsávban")?;
-            let album_y = 29.0 + 22.0 + (idx as f32) * 22.0 + 11.0;
+            let album_y = ELSO_ALBUMSOR + (idx as f32) * 22.0 + 11.0;
             proba.kijelol((60.0, album_y), false);
             assert_eq!(proba.app.get_aktiv_album().as_str(), "tok");
 

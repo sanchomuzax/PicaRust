@@ -120,7 +120,7 @@ component MappaIkon inherits Rectangle {
     }
 }
 
-// 230 px széles hasáb: 22 px fejléc, alatta a mappasorok 22 px-enként
+// 240 px széles hasáb: 22 px fejléc, alatta a mappasorok 22 px-enként
 export component Oldalsav inherits Rectangle {
     in property <[AlbumElem]> albumok;
     in property <string> aktiv-album: "";
@@ -230,7 +230,7 @@ export component Oldalsav inherits Rectangle {
         height: max(0px, parent.height - albumok-szakasz.height - 22px);
 
         for mappa[i] in root.mappak: Rectangle {
-            width: 230px;
+            width: parent.width;
             height: 22px;
             property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year";
             background: kivalasztott ? #25648b

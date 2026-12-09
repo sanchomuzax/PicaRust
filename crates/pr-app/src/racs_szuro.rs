@@ -165,6 +165,39 @@ mod tesztek {
     }
 
     #[test]
+    fn a_fejlecsor_a_mappa_nevet_datumat_es_a_csoportkozt_viszi() {
+        let mut allapot = allapot();
+        let datum = (PathBuf::from("b"), "2026. január 2., péntek".to_owned());
+        let datumok: std::collections::HashMap<_, _> = [datum].into_iter().collect();
+        let fejlec_b = allapot.datumok_beallit(datumok.clone());
+        assert_eq!(fejlec_b.len(), 1);
+        assert!(allapot.datumok_beallit(datumok).is_empty());
+        let sorok: Vec<_> = (0..allapot.sorok.len())
+            .filter_map(|i| allapot.sor_adat(i))
+            .collect();
+        let fejlecek: Vec<(String, String)> = sorok
+            .iter()
+            .filter(|sor| sor.fejlec)
+            .map(|sor| (sor.nev.to_string(), sor.datum.to_string()))
+            .collect();
+        assert_eq!(
+            fejlecek,
+            [
+                ("a".to_owned(), String::new()),
+                ("b".to_owned(), "2026. január 2., péntek".to_owned()),
+                ("c".to_owned(), String::new()),
+            ]
+        );
+        // térköz csak a következő fejléc előtti sor alatt van, a lista végén nincs
+        let kozok: Vec<bool> = sorok.iter().map(|sor| sor.koz).collect();
+        let vart: Vec<bool> = (0..sorok.len())
+            .map(|i| sorok.get(i + 1).is_some_and(|sor| sor.fejlec))
+            .collect();
+        assert_eq!(kozok, vart);
+        assert_eq!(kozok.iter().filter(|koz| **koz).count(), 2);
+    }
+
+    #[test]
     fn a_szurt_racs_a_talalatokat_mappankent_mutatja_az_ures_mappat_elhagyja() {
         let mut allapot = allapot();
         allapot.szurd(utak(&["a/1", "a/3", "c/6"]));

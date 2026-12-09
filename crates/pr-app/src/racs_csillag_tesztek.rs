@@ -40,7 +40,6 @@ const SARGA: [u8; 3] = [0xf5, 0xc5, 0x18];
 /// A kék tesztkép bélyegképének színe a PicasaPy renderén.
 const KEPSZIN: [u8; 3] = [0x28, 0x5a, 0x95];
 const ABLAK_SZEL: usize = 1000;
-const ABLAK_MAG: usize = 680;
 
 struct ProbaKonyvtar(PathBuf);
 
@@ -73,8 +72,8 @@ impl Drop for ProbaKonyvtar {
     }
 }
 
-fn rajz(ablak: &MinimalSoftwareWindow) -> Vec<Rgb8Pixel> {
-    let mut pixelek = vec![Rgb8Pixel::default(); ABLAK_SZEL * ABLAK_MAG];
+fn rajz(ablak: &MinimalSoftwareWindow, magas: usize) -> Vec<Rgb8Pixel> {
+    let mut pixelek = vec![Rgb8Pixel::default(); ABLAK_SZEL * magas];
     slint::platform::update_timers_and_animations();
     ablak.request_redraw();
     ablak.draw_if_needed(|rajzolo| {
@@ -155,12 +154,13 @@ fn jelvenyt_ellenoriz(
     csillagos: &[Rgb8Pixel],
     sima: &[Rgb8Pixel],
     sarok: (usize, usize),
+    magas: usize,
 ) -> Result<(), String> {
     // a kártya geometriája: fehér perem, alatta a kép
     assert_eq!(szin(sima, sarok.0 - 3, sarok.1 - 3), [255, 255, 255]);
     assert_eq!(szin(sima, sarok.0 - 8, sarok.1 - 8), KEPSZIN);
 
-    let eltero = (0..ABLAK_MAG)
+    let eltero = (0..magas)
         .flat_map(|y| (0..ABLAK_SZEL).map(move |x| (x, y)))
         .filter(|&(x, y)| szin(csillagos, x, y) != szin(sima, x, y))
         .collect::<Vec<_>>();
@@ -234,32 +234,46 @@ fn az_index_csillagja_a_megfelelo_racsmodell_cellan_latszik() -> Result<(), Stri
     assert_eq!(csillagok(&kepsor), [true, false]);
 
     let (ablak, app) = probaablak()?;
-    ablak.set_size(PhysicalSize::new(ABLAK_SZEL as u32, ABLAK_MAG as u32));
     let cella = app.get_cella_meret().round() as usize;
     assert_eq!(cella, 144, "a mérés 144-es bélyegméretre szól");
     for (szel, mag) in [(144, 144), (144, 72), (72, 144)] {
-        sorokat_ad(&app, &fejlec, &kepsor, (szel, mag), false);
-        rajz(&ablak);
-        let sima = rajz(&ablak);
-        sorokat_ad(&app, &fejlec, &kepsor, (szel, mag), true);
-        rajz(&ablak);
-        let pixelek = rajz(&ablak);
+        let cella_szel =
+            crate::elrendezes::cella_kiosztott_szelesseg(app.get_racs_szelesseg(), cella as f32)
+                as usize;
+        let festett_szel = if szel >= mag {
+            cella
+        } else {
+            cella * szel as usize / mag as usize
+        };
+        let festett_mag = if mag >= szel {
+            cella
+        } else {
+            cella * mag as usize / szel as usize
+        };
+        for magas in [675, 680, 685] {
+            ablak.set_size(PhysicalSize::new(ABLAK_SZEL as u32, magas));
+            sorokat_ad(&app, &fejlec, &kepsor, (szel, mag), false);
+            let sima = rajz(&ablak, magas as usize);
+            sorokat_ad(&app, &fejlec, &kepsor, (szel, mag), true);
+            let pixelek = rajz(&ablak, magas as usize);
 
-        let racs_y = app.global::<MenuAllapot>().get_magassag() + 22.0;
-        let sor_teteje = (racs_y + app.get_racs_sor_magassag()).round() as usize;
-        let sarok = (
-            230 + 8 + (cella + 18 + szel as usize) / 2 + 5,
-            sor_teteje + 14 + (cella + mag as usize) / 2,
-        );
-        jelvenyt_ellenoriz(&pixelek, &sima, sarok)
-            .map_err(|hiba| format!("{szel}x{mag}: {hiba}"))?;
-        // a csillag nélküli második cella sarkában nincs sárga
-        let masodik = sarok.0 + cella + 18;
-        let sargak = (sarok.1 - 24..sarok.1)
-            .flat_map(|y| (masodik - 24..masodik).map(move |x| (x, y)))
-            .filter(|&(x, y)| kulonbseg(szin(&pixelek, x, y), SARGA) <= 64)
-            .count();
-        assert_eq!(sargak, 0, "a csillag nélküli cellára is jelvény került");
+            let racs_y =
+                (app.global::<MenuAllapot>().get_magassag() + 35.0 + 26.0).round() as usize;
+            let fejlec = crate::elrendezes::FEJLEC_MAGASSAG.round() as usize;
+            let sarok = (
+                272 + (cella_szel + festett_szel + 10) / 2,
+                racs_y + fejlec + 14 + (cella + festett_mag) / 2,
+            );
+            jelvenyt_ellenoriz(&pixelek, &sima, sarok, magas as usize)
+                .map_err(|hiba| format!("{szel}x{mag}, {magas}px: {hiba}"))?;
+            // a csillag nélküli második cella sarkában nincs sárga
+            let masodik = sarok.0 + cella_szel;
+            let sargak = (sarok.1 - 24..sarok.1)
+                .flat_map(|y| (masodik - 24..masodik).map(move |x| (x, y)))
+                .filter(|&(x, y)| kulonbseg(szin(&pixelek, x, y), SARGA) <= 64)
+                .count();
+            assert_eq!(sargak, 0, "a csillag nélküli cellára is jelvény került");
+        }
     }
     Ok(())
 }

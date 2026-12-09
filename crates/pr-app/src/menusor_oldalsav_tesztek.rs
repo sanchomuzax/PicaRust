@@ -83,9 +83,9 @@ impl Proba {
             .checked_sub(1)
             .ok_or("nincs mappa a rácsban")?;
         let sor = elrendezes::mappa_sora(&allapot.sorok, utolso).ok_or("nincs fejlécsor")?;
-        Ok(elrendezes::gorgetes_sorhoz_magassag(
+        Ok(elrendezes::gorgetes_sorhoz(
+            &allapot.sorok,
             sor,
-            allapot.sorok.len(),
             self.app.get_racs_magassag(),
             allapot.sor_magassag(),
         ))

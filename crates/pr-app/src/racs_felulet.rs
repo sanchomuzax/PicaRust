@@ -7,16 +7,39 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc};
 
 use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::mappalista_nezet::TaroltErtek;
-use crate::racsmodell::Allapot;
+use crate::racsmodell::{Allapot, RacsModell};
 use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::{munkasok, Kezelo};
+
+/// A rácsot a modellhez köti az ablakolás két kérdésével együtt: melyik az első látható sor,
+/// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
+pub(super) fn modellt_beallit(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    modell: &Rc<RacsModell>,
+) {
+    app.set_sorok(ModelRc::from(Rc::clone(modell)));
+    // rajzolás közben senki nem írja az állapotot; ha mégis, a lista eleje látszik
+    let a = Rc::clone(allapot);
+    app.on_racs_elso_sor(move |gorgetes, kepsor, _sor_db| {
+        a.try_borrow().map_or(0, |a| {
+            i32::try_from(elrendezes::elso_lathato_sor(gorgetes, &a.sorok, kepsor)).unwrap_or(0)
+        })
+    });
+    let a = Rc::clone(allapot);
+    app.on_racs_lista_magassag(move |kepsor, _sor_db| {
+        a.try_borrow().map_or(0.0, |a| {
+            elrendezes::sor_teteje(&a.sorok, a.sorok.len(), kepsor)
+        })
+    });
+}
 
 /// A rács eseményeit (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home és Ctrl+End)
 /// köti be.
@@ -62,6 +85,25 @@ pub(super) fn bekot_visszahivasok(
         let Some(app) = gyenge.upgrade() else { return };
         konyvtar_szelere(&app, &a, vegere);
     });
+    let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));
+    app.on_album_ugras(move |lefele| {
+        let Some(app) = gyenge.upgrade() else { return };
+        album_ugras(&app, &a, lefele);
+    });
+}
+
+/// A görgetősáv album-ugró gombja: a rácsot a szomszédos mappa fejlécéhez viszi.
+fn album_ugras(app: &AppWindow, allapot: &RefCell<Allapot>, lefele: bool) {
+    let (gorgetes, magassag) = (app.get_gorgetes(), app.get_racs_magassag());
+    let cel = {
+        let a = allapot.borrow();
+        let kepsor = a.sor_magassag();
+        elrendezes::album_ugras_sora(&a.sorok, gorgetes, kepsor, lefele)
+            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, kepsor))
+    };
+    if let Some(y) = cel {
+        app.set_gorgetes(y);
+    }
 }
 
 /// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.
@@ -69,9 +111,8 @@ pub(super) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mapp
     let magassag = app.get_racs_magassag();
     let cel = {
         let a = allapot.borrow();
-        elrendezes::mappa_sora(&a.sorok, mappa).map(|sor| {
-            elrendezes::gorgetes_sorhoz_magassag(sor, a.sorok.len(), magassag, a.sor_magassag())
-        })
+        elrendezes::mappa_sora(&a.sorok, mappa)
+            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, a.sor_magassag()))
     };
     if let Some(y) = cel {
         app.set_gorgetes(y);
@@ -185,6 +226,8 @@ impl Kezelo {
     /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
     /// kijelölésjelzés és az oszlopszám.
     pub(super) fn racs_utem(&mut self, app: &AppWindow) {
+        // a keresés utáni visszagörgetés erre a jelzőre vár
+        app.set_racs_tartalom(self.allapot.borrow().teljes_magassag());
         self.kereso_utem(app);
         app.set_ures_racs_uzenet(crate::ures_allapot::uzenet_latszik(
             self.indulo.kesz,
@@ -519,23 +562,24 @@ impl Kezelo {
         let sor_magassag = self.allapot.borrow().sor_magassag_merettel(meret_f32);
         app.set_racs_sor_magassag(sor_magassag);
         let oszlop = elrendezes::oszlopok_merettel(szelesseg, meret_f32);
-        let (eddigi_oszlop, eddigi_meret, regi_sor_magassag) = {
+        let (eddigi_oszlop, eddigi_meret, regi_sor_magassag, regi_sorok) = {
             let a = self.allapot.borrow();
-            (a.oszlop, a.cella_meret(), a.sor_magassag())
+            (a.oszlop, a.cella_meret(), a.sor_magassag(), a.sorok.clone())
         };
         if szelesseg <= 0.0 || (oszlop == eddigi_oszlop && meret == eddigi_meret) {
             return;
         }
-        let felso = elrendezes::felso_sor_magassag(app.get_gorgetes(), regi_sor_magassag);
-        let (cel, sor_db) = {
+        let felso =
+            elrendezes::elso_lathato_sor(app.get_gorgetes(), &regi_sorok, regi_sor_magassag);
+        let (cel, uj_sorok) = {
             let mut allapot = self.allapot.borrow_mut();
             let cel = allapot.meret_valaszt(meret, oszlop, felso);
-            (cel, allapot.sorok.len())
+            (cel, allapot.sorok.clone())
         };
         self.modell.ujraepit();
-        app.set_gorgetes(elrendezes::gorgetes_sorhoz_magassag(
+        app.set_gorgetes(elrendezes::gorgetes_sorhoz(
+            &uj_sorok,
             cel,
-            sor_db,
             app.get_racs_magassag(),
             sor_magassag,
         ));
