@@ -27,6 +27,6 @@ kiadásokban jelennek meg. A változások listája a `CHANGELOG.md`-ben van.
 GPL-3.0-only, lásd a `LICENSE` fájlt.
 
 A programba ágyazott Open Sans betű (Regular és Bold) a SIL Open Font License 1.1 alatt áll,
-a teljes szöveg a `crates/pr-app/assets/fonts/OFL.txt` fájlban van (a Windowsos telepítő is
+a teljes szöveg a `crates/pr-app/ui/fonts/OFL.txt` fájlban van (a Windowsos telepítő is
 a `licencek` mappába teszi). Copyright 2020 The Open Sans Project Authors
 (https://github.com/googlefonts/opensans).

@@ -234,6 +234,13 @@ impl Kijeloles {
         self.kurzor = self.kijelolt.first().copied();
     }
 
+    /// Explicit indexlistát jelöl ki (pl. a mappa csillagozott képei), az elsőn a kurzorral.
+    pub fn kijelol_listat(&mut self, sorok: Vec<usize>) {
+        self.kijelolt = sorok;
+        self.kurzor = self.kijelolt.first().copied();
+        self.horgony = self.kurzor;
+    }
+
     /// Törli a kijelölt indexeket és a kurzort mappaváltáskor.
     ///
     /// A `mappa_valtas_szukseges` adja vissza a #1183-as kivételt is. A külön

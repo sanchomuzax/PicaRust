@@ -73,9 +73,10 @@ impl Proba {
             allapot,
             oldalsav_kezelo: Rc::default(),
             be,
-            eredmeny_ki,
+            eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: gyoker(),
+            gyorstar: None,
             indulo: InduloAllapot::default(),
             mappa_sor: VecDeque::new(),
             arc_ki,
@@ -88,6 +89,7 @@ impl Proba {
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
             kereses: Rc::new(RefCell::new(kereses)),
+            leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki),
         };
         Ok(Self {
             kezelo,

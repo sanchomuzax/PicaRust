@@ -34,6 +34,8 @@ pub struct Beallitas {
     /// (`photoContextMenu`, `folderContextMenu`) vagy Társítás-nézet (`contextMenuOpenWithMenu`,
     /// `openWithDialog`).
     pub kepernyokep_menu: Option<String>,
+    /// A `--kepernyokep` képen nyitva látszó Mappakezelő.
+    pub kepernyokep_mappakezelo: bool,
 }
 
 impl Beallitas {
@@ -56,8 +58,13 @@ impl Beallitas {
         let mut felirat_mod = crate::belyegfelirat::ALAPMOD.to_string();
         let mut felirat_mod_kapcsolo = false;
         let mut kepernyokep_menu = None;
+        let mut kepernyokep_mappakezelo = false;
         let mut sor = argumentumok.into_iter();
         while let Some(kapcsolo) = sor.next() {
+            if kapcsolo == "--mappakezelo" {
+                kepernyokep_mappakezelo = true;
+                continue;
+            }
             let ertek = sor
                 .next()
                 .ok_or_else(|| format!("hianyzik a(z) {kapcsolo} erteke"))?;
@@ -113,6 +120,7 @@ impl Beallitas {
             felirat_mod,
             felirat_mod_kapcsolo,
             kepernyokep_menu,
+            kepernyokep_mappakezelo,
         })
     }
 }
@@ -276,6 +284,7 @@ mod tesztek {
             "Keszen all",
             "--nezo",
             "2",
+            "--mappakezelo",
             "--kereses",
             "tenger",
             "--kijelolt",
@@ -285,6 +294,7 @@ mod tesztek {
             "--felirat-mod",
             "filename",
         ]))?;
+        assert!(b.kepernyokep_mappakezelo);
         assert_eq!(b.gyoker, PathBuf::from("keptar"));
         assert!(b.felirat_mod_kapcsolo);
         assert_eq!(

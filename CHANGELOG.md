@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.16.0] - 2026-12-09
+
+- Az Időrend albumkártyáinak dátuma az első tagságkor rögzül, a névrendezés pedig a PicasaPy Unicode casefold szabályát követi (#404).
+- A képrács mappafejléce a mappa `.picasa.ini`-jében tárolt leírást mutatja és menti (a sikertelen mentést piros hibasáv jelzi), a ☆ gomb a PicasaPy szerint a kijelölés vagy a mostani mappa csillagozott képeit jelöli ki, a még nem működő fejlécgombok pedig halványan, tiltva látszanak (#414).
+
 ## [0.15.0] - 2026-12-09
 
 - A ritka TIFF/WEBP tájolás- és tömörítés-típusok (FLOAT, RATIONAL), a nem szöveges, nem üres 0x9003 dátumcímke megállító hatása és a GPS-mérés a régi program `read_file_metadata` viselkedését követi (#249).

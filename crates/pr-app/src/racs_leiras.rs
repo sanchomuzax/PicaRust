@@ -1,0 +1,86 @@
+//! A mappafejléc leírása és csillagozott képeinek száma a rács állapotában (#414).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use super::Allapot;
+use crate::elrendezes::SorTipus;
+
+impl Allapot {
+    /// Új fejlécleírások; visszaadja azokat a fejlécsorokat, amelyek leírása változott.
+    pub(crate) fn leirasok_beallit(&mut self, leirasok: HashMap<PathBuf, String>) -> Vec<usize> {
+        let valtozott = self
+            .sorok
+            .iter()
+            .enumerate()
+            .filter_map(|(sor, tipus)| {
+                let SorTipus::Fejlec { mappa } = tipus else {
+                    return None;
+                };
+                let ut = &self.mappak.get(*mappa)?.ut;
+                (self.leirasok.get(ut) != leirasok.get(ut)).then_some(sor)
+            })
+            .collect::<Vec<_>>();
+        if !valtozott.is_empty() {
+            self.leiras_valtozat = self.leiras_valtozat.wrapping_add(1);
+        }
+        self.leirasok = leirasok;
+        valtozott
+    }
+
+    /// Egy mappa mentett leírását frissíti; `None` (sikertelen mentés) esetén a régi leírás marad,
+    /// és a változáslépcső a leírásmezőt is visszaállítja. Visszaadja a mappa fejlécsorait.
+    pub(crate) fn mappa_leiras_frissit(
+        &mut self,
+        mappa_ut: &Path,
+        szoveg: Option<String>,
+    ) -> Vec<usize> {
+        if let Some(szoveg) = szoveg {
+            if szoveg.is_empty() {
+                self.leirasok.remove(mappa_ut);
+            } else {
+                self.leirasok.insert(mappa_ut.to_path_buf(), szoveg);
+            }
+        }
+        self.leiras_valtozat = self.leiras_valtozat.wrapping_add(1);
+        self.sorok
+            .iter()
+            .enumerate()
+            .filter_map(|(sor, tipus)| {
+                let SorTipus::Fejlec { mappa } = tipus else {
+                    return None;
+                };
+                (self.mappak.get(*mappa)?.ut == mappa_ut).then_some(sor)
+            })
+            .collect()
+    }
+
+    /// Egy csoport csillagozott képeinek azonosítói a rács jelenlegi szűrésében.
+    pub(crate) fn csillagos_idk_csoportban(&self, mappa: usize) -> Vec<usize> {
+        self.csoport_csillagosai(mappa).collect()
+    }
+
+    /// Egy csoport csillagozott képeinek száma a rács jelenlegi szűrésében.
+    pub(super) fn csillagos_db_csoportban(&self, mappa: usize) -> usize {
+        self.csoport_csillagosai(mappa).count()
+    }
+
+    fn csoport_csillagosai(&self, mappa: usize) -> impl Iterator<Item = usize> + '_ {
+        let idk: Box<dyn Iterator<Item = usize> + '_> = if self.szurt() {
+            Box::new(self.szurt_csoport_idk(mappa).iter().copied())
+        } else {
+            match self.mappak.get(mappa) {
+                Some(adat) => {
+                    let vege = (adat.tartomany.elso + adat.tartomany.db).min(self.fotok.len());
+                    Box::new(adat.tartomany.elso..vege)
+                }
+                None => Box::new(std::iter::empty()),
+            }
+        };
+        idk.filter(|id| {
+            self.fotok
+                .get(*id)
+                .is_some_and(|foto| self.csillagos_kepek.contains(&foto.ut))
+        })
+    }
+}

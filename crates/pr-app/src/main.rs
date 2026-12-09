@@ -37,6 +37,7 @@ pub mod menusor;
 // A főablak gyorsbillentyűinek felület nélküli modellje.
 pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
+mod mappakezelo_felulet;
 mod menusor_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;
@@ -87,6 +88,10 @@ mod valtozas_alkalmaz_tesztek;
 mod albumlista_tesztek;
 
 #[cfg(test)]
+#[path = "mappakezelo_felulet_tesztek.rs"]
+mod mappakezelo_felulet_tesztek;
+
+#[cfg(test)]
 #[path = "racs_csillag_tesztek.rs"]
 mod racs_csillag_tesztek;
 
@@ -107,8 +112,9 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, IdorendAllapot, IdorendPont, MappaElem,
-    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor, TarsitasAllapot,
+    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont,
+    MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
+    TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

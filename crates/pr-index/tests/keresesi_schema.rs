@@ -81,7 +81,7 @@ fn hianyzo_keresesi_fts_tablat_azonos_verzioval_felretesz() -> Result<(), String
     let verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 4);
+    assert_eq!(verzio, 5);
     kapcsolat
         .execute_batch("DROP TABLE kepek_keresesi_fts")
         .map_err(|hiba| hiba.to_string())?;
@@ -112,9 +112,11 @@ fn hibas_keresesi_fts_tablat_azonos_verzioval_felretesz() -> Result<(), String> 
     kapcsolat
         .execute_batch(
             "DROP TABLE kepek_keresesi_fts;
-             CREATE TABLE kepek_keresesi_fts (rowid INTEGER, nev TEXT);
-             PRAGMA user_version = 4;",
+             CREATE TABLE kepek_keresesi_fts (rowid INTEGER, nev TEXT);",
         )
+        .map_err(|hiba| hiba.to_string())?;
+    kapcsolat
+        .pragma_update(None, "user_version", 5)
         .map_err(|hiba| hiba.to_string())?;
     drop(kapcsolat);
 

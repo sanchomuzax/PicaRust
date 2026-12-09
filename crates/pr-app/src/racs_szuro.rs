@@ -99,6 +99,17 @@ impl Allapot {
         }
         self.szures.mappankent.get(mappa).map_or(0, |t| t.db)
     }
+
+    /// Szűrés közben egy mappa látható képazonosítói.
+    pub(super) fn szurt_csoport_idk(&self, mappa: usize) -> &[usize] {
+        let Some(t) = self.szures.mappankent.get(mappa) else {
+            return &[];
+        };
+        self.szures
+            .lathato
+            .get(t.elso..t.elso + t.db)
+            .unwrap_or(&[])
+    }
 }
 
 #[cfg(test)]

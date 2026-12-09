@@ -23,6 +23,12 @@ const PY_RACS_X: u32 = 272;
 const PY_RACS_Y: u32 = 90;
 const PY_RACS_SZEL: u32 = 722;
 const PY_RACS_MAG: u32 = 459;
+
+/// A mappafejléc-méréshez a leírással és csillaggal ellátott mappa a mintaképtárban.
+const FEJLEC_MAPPA: &str = "2024-nyar";
+/// A mappafejléc magassága a PicasaPy-rács tetejétől.
+const FEJLEC_MAG: u32 = 135;
+
 // az alsó sáv 105 px magas, felső 14 px-es kék csíkja az állapotsor (#419)
 const ALSO_SAV_MAG: u32 = 105;
 const ALLAPOTSOR_MAG: u32 = 14;
@@ -165,19 +171,6 @@ fn kivag_es_ment(
         .map_err(|h| format!("{} mentese sikertelen: {h}", cel.display()))
 }
 
-/// A PicasaPy-referencia (`racs_kep_picasapy.py` kimenete): a környezeti változóból vagy a
-/// munkafa `.meres/picasapy-racs/` mappájából; ha egyik sincs, nincs mit összevetni.
-fn picasapy_referencia_mappa() -> Option<PathBuf> {
-    let alapertelmezett = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .map(|munkafa| munkafa.join(".meres").join("picasapy-racs"))
-        .filter(|mappa| mappa.is_dir());
-    std::env::var_os("PICARUST_PICASAPY_RACS_DIR")
-        .map(PathBuf::from)
-        .or(alapertelmezett)
-}
-
 #[test]
 fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> {
     let alap = TesztMappa::uj("ot-mod")?;
@@ -224,88 +217,358 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
         );
     }
 
-    // A PicasaPy-referencia (racs_kep_picasapy.py kimenete) a környezeti változóból vagy a munkafa
-    // `.meres/picasapy-racs/` mappájából jön (a `.tmp` nem jut ki a Colabra, a `.meres` igen, de a
-    // gitből kizárt); ha egyik sincs, az összevetés kimarad.
-    if let Some(py_mappa) = picasapy_referencia_mappa() {
-        let mut kimenet = std::io::stdout();
-        for (idx, mod_nev) in MODOK.iter().enumerate() {
-            let py_teljes = py_mappa.join(format!("picasapy-{mod_nev}.png"));
-            if !py_teljes.is_file() {
-                return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
-            }
-            let py_racs = alap.0.join(format!("py-{mod_nev}-racs.png"));
-            let py_racs_t = alap.0.join(format!("py-{mod_nev}-racsteljes.png"));
-            let py_menu = alap.0.join(format!("py-{mod_nev}-menualatt.png"));
-            let py_belso = alap.0.join(format!("py-{mod_nev}-racsbelso.png"));
-            let pr_racs_t = alap.0.join(format!("pr-{mod_nev}-racsteljes.png"));
-            let pr_belso = alap.0.join(format!("pr-{mod_nev}-racsbelso.png"));
-            kivag_es_ment(&py_teljes, &py_racs, RACS_X, RACS_Y, RACS_SZEL, RACS_MAG)?;
-            kivag_es_ment(
-                &py_teljes,
-                &py_racs_t,
-                RACS_X,
-                RACS_Y,
-                RACS_SZEL,
-                RACS_TELJES_MAG,
-            )?;
-            kivag_es_ment(
-                &teljesek[idx].1,
-                &pr_racs_t,
-                RACS_X,
-                RACS_Y,
-                RACS_SZEL,
-                RACS_TELJES_MAG,
-            )?;
-            kivag_es_ment(
-                &py_teljes,
-                &py_menu,
-                0,
-                MENUSOR_MAGAS,
-                SZELESSEG,
-                MAGASSAG - MENUSOR_MAGAS,
-            )?;
-            kivag_es_ment(
-                &py_teljes,
-                &py_belso,
-                PY_RACS_X,
-                PY_RACS_Y,
-                PY_RACS_SZEL,
-                PY_RACS_MAG,
-            )?;
-            // A képrács belseje mindkét képen a PicasaPy (272,90) pontján kezdődik.
-            kivag_es_ment(
-                &teljesek[idx].1,
-                &pr_belso,
-                PY_RACS_X,
-                PY_RACS_Y,
-                PY_RACS_SZEL,
-                PY_RACS_MAG,
-            )?;
-            for kuszob in KUSZOBOK {
-                let racs_e = png_osszevetese(&racsok[idx].1, &py_racs, kuszob)?;
-                let teljes_e = png_osszevetese(&pr_racs_t, &py_racs_t, kuszob)?;
-                let menu_e = png_osszevetese(&menualattak[idx].1, &py_menu, kuszob)?;
-                let belso_e = png_osszevetese(&pr_belso, &py_belso, kuszob)?;
-                for (terulet, e) in [
-                    ("racs", &racs_e),
-                    ("racsteljes", &teljes_e),
-                    ("menualatt", &menu_e),
-                    ("racsbelso", &belso_e),
-                ] {
-                    assert!(e.osszes_pixel > 0, "ures osszevetes: {mod_nev} {terulet}");
-                    // a felülethűségi kapu sorformája (FELULETHUSEG)
-                    writeln!(
-                        kimenet,
-                        "FELULETHUSEG: {mod_nev}-{terulet} kuszob={kuszob} eltero={}/{}",
-                        e.eltero_pixel, e.osszes_pixel
-                    )
-                    .map_err(|hiba| hiba.to_string())?;
-                }
+    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?
+    else {
+        return Ok(());
+    };
+    let mut kimenet = std::io::stdout();
+    for (idx, mod_nev) in MODOK.iter().enumerate() {
+        let py_teljes = py_mappa.join(format!("picasapy-{mod_nev}.png"));
+        if !py_teljes.is_file() {
+            return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
+        }
+        let py_racs = alap.0.join(format!("py-{mod_nev}-racs.png"));
+        let py_racs_t = alap.0.join(format!("py-{mod_nev}-racsteljes.png"));
+        let py_menu = alap.0.join(format!("py-{mod_nev}-menualatt.png"));
+        let py_belso = alap.0.join(format!("py-{mod_nev}-racsbelso.png"));
+        let pr_racs_t = alap.0.join(format!("pr-{mod_nev}-racsteljes.png"));
+        let pr_belso = alap.0.join(format!("pr-{mod_nev}-racsbelso.png"));
+        kivag_es_ment(&py_teljes, &py_racs, RACS_X, RACS_Y, RACS_SZEL, RACS_MAG)?;
+        kivag_es_ment(
+            &py_teljes,
+            &py_racs_t,
+            RACS_X,
+            RACS_Y,
+            RACS_SZEL,
+            RACS_TELJES_MAG,
+        )?;
+        kivag_es_ment(
+            &teljesek[idx].1,
+            &pr_racs_t,
+            RACS_X,
+            RACS_Y,
+            RACS_SZEL,
+            RACS_TELJES_MAG,
+        )?;
+        kivag_es_ment(
+            &py_teljes,
+            &py_menu,
+            0,
+            MENUSOR_MAGAS,
+            SZELESSEG,
+            MAGASSAG - MENUSOR_MAGAS,
+        )?;
+        kivag_es_ment(
+            &py_teljes,
+            &py_belso,
+            PY_RACS_X,
+            PY_RACS_Y,
+            PY_RACS_SZEL,
+            PY_RACS_MAG,
+        )?;
+        // A képrács belseje mindkét képen a PicasaPy (272,90) pontján kezdődik.
+        kivag_es_ment(
+            &teljesek[idx].1,
+            &pr_belso,
+            PY_RACS_X,
+            PY_RACS_Y,
+            PY_RACS_SZEL,
+            PY_RACS_MAG,
+        )?;
+        for kuszob in KUSZOBOK {
+            let racs_e = png_osszevetese(&racsok[idx].1, &py_racs, kuszob)?;
+            let teljes_e = png_osszevetese(&pr_racs_t, &py_racs_t, kuszob)?;
+            let menu_e = png_osszevetese(&menualattak[idx].1, &py_menu, kuszob)?;
+            let belso_e = png_osszevetese(&pr_belso, &py_belso, kuszob)?;
+            for (terulet, e) in [
+                ("racs", &racs_e),
+                ("racsteljes", &teljes_e),
+                ("menualatt", &menu_e),
+                ("racsbelso", &belso_e),
+            ] {
+                assert!(e.osszes_pixel > 0, "ures osszevetes: {mod_nev} {terulet}");
+                // a felülethűségi kapu sorformája (FELULETHUSEG)
+                writeln!(
+                    kimenet,
+                    "FELULETHUSEG: {mod_nev}-{terulet} kuszob={kuszob} eltero={}/{}",
+                    e.eltero_pixel, e.osszes_pixel
+                )
+                .map_err(|hiba| hiba.to_string())?;
             }
         }
     }
     Ok(())
+}
+
+#[test]
+fn a_mappafejlec_leirassal_es_csillaggal_egyezik_a_picasapyvel() -> Result<(), String> {
+    let alap = TesztMappa::uj("fejlec-leiras-csillag")?;
+    let keptar = alap.0.join("keptar");
+    let gyorstar = alap.0.join("gyorstar");
+    keptar_ir(&keptar, &gyorstar)?;
+    std::fs::write(
+        keptar.join(FEJLEC_MAPPA).join(".picasa.ini"),
+        "[Picasa]\ndescription=Balatoni nyar\n[kep-0.jpg]\nstar=yes\n",
+    )
+    .map_err(|h| h.to_string())?;
+
+    let pr_teljes = alap.0.join("pr-fejlec.png");
+    let pr_racs = alap.0.join("pr-fejlec-racs.png");
+    let pr_fejlec = alap.0.join("pr-fejlec-sav.png");
+    kepernyokep_moddal(&keptar, &gyorstar, &pr_teljes, "none")?;
+    kivag_es_ment(&pr_teljes, &pr_racs, RACS_X, RACS_Y, RACS_SZEL, RACS_MAG)?;
+    kivag_es_ment(
+        &pr_teljes,
+        &pr_fejlec,
+        PY_RACS_X,
+        PY_RACS_Y,
+        PY_RACS_SZEL,
+        FEJLEC_MAG,
+    )?;
+
+    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?
+    else {
+        return Ok(());
+    };
+    let py_teljes = py_mappa.join("picasapy-fejlec.png");
+    if !py_teljes.is_file() {
+        return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
+    }
+    let py_racs = alap.0.join("py-fejlec-racs.png");
+    let py_fejlec = alap.0.join("py-fejlec-sav.png");
+    kivag_es_ment(&py_teljes, &py_racs, RACS_X, RACS_Y, RACS_SZEL, RACS_MAG)?;
+    kivag_es_ment(
+        &py_teljes,
+        &py_fejlec,
+        PY_RACS_X,
+        PY_RACS_Y,
+        PY_RACS_SZEL,
+        FEJLEC_MAG,
+    )?;
+
+    let mut kimenet = std::io::stdout();
+    for kuszob in KUSZOBOK {
+        let racs_e = png_osszevetese(&pr_racs, &py_racs, kuszob)?;
+        let fejlec_e = png_osszevetese(&pr_fejlec, &py_fejlec, kuszob)?;
+        for (terulet, e) in [
+            ("fejlec-racs", &racs_e),
+            ("fejlec-leiras-csillag", &fejlec_e),
+        ] {
+            assert!(e.osszes_pixel > 0, "ures osszevetes: {terulet}");
+            // a felülethűségi kapu sorformája (FELULETHUSEG)
+            writeln!(
+                kimenet,
+                "FELULETHUSEG: {terulet} kuszob={kuszob} eltero={}/{}",
+                e.eltero_pixel, e.osszes_pixel
+            )
+            .map_err(|hiba| hiba.to_string())?;
+            if kuszob == 64 {
+                assert!(
+                    e.eltero_arany() <= 0.05,
+                    "{terulet} elteres 5% felett: {}/{}",
+                    e.eltero_pixel,
+                    e.osszes_pixel
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A leírás és a csillag nem csak a PicasaPy-összevetés zajában tűnhet el: ugyanaz a képtár
+/// `.picasa.ini` nélkül a leírássoron és a ☆ gombon is kimutathatóan másképp rajzolódik.
+#[test]
+fn a_leiras_es_a_csillagozott_gomb_latszik_a_rajzolt_fejlecen() -> Result<(), String> {
+    let alap = TesztMappa::uj("fejlec-latszik")?;
+    let gyorstar = alap.0.join("gyorstar");
+    let ini_nelkul = alap.0.join("keptar-ini-nelkul");
+    let ini_val = alap.0.join("keptar-ini-val");
+    keptar_ir(&ini_nelkul, &gyorstar)?;
+    keptar_ir(&ini_val, &gyorstar)?;
+    std::fs::write(
+        ini_val.join(FEJLEC_MAPPA).join(".picasa.ini"),
+        "[Picasa]\ndescription=Balatoni nyar\n[kep-0.jpg]\nstar=yes\n",
+    )
+    .map_err(|h| h.to_string())?;
+
+    let teljes_nelkul = alap.0.join("nelkul.png");
+    let teljes_val = alap.0.join("val.png");
+    kepernyokep_moddal(&ini_nelkul, &gyorstar, &teljes_nelkul, "none")?;
+    kepernyokep_moddal(&ini_val, &gyorstar, &teljes_val, "none")?;
+
+    for (terulet, x, y, szel, mag) in [
+        ("leirassor", PY_RACS_X + 28, PY_RACS_Y + 113, 600, 18),
+        ("csillag-gomb", PY_RACS_X + 60, PY_RACS_Y + 80, 31, 22),
+    ] {
+        let nelkul = alap.0.join(format!("nelkul-{terulet}.png"));
+        let val = alap.0.join(format!("val-{terulet}.png"));
+        kivag_es_ment(&teljes_nelkul, &nelkul, x, y, szel, mag)?;
+        kivag_es_ment(&teljes_val, &val, x, y, szel, mag)?;
+        let kulonbseg = png_osszevetese(&nelkul, &val, 16)?;
+        assert!(
+            kulonbseg.eltero_pixel > 0,
+            "a {terulet} nem valtozott a .picasa.ini hatasara"
+        );
+    }
+    Ok(())
+}
+
+/// A leírássor tintájának első oszlopa és szélessége: a nem közel fehér képpontokat tartalmazó
+/// oszlopok szélső értékei (a fejléc háttere fehér, a leírás szövege `#5a5750`).
+fn tinta_merete(ut: &Path) -> Result<(u32, u32), String> {
+    let kep = image::open(ut).map_err(|h| h.to_string())?.to_rgb8();
+    let tintas_oszlopok: Vec<u32> = (0..kep.width())
+        .filter(|&x| {
+            (0..kep.height()).any(|y| kep.get_pixel(x, y).0.iter().min().is_some_and(|c| *c < 200))
+        })
+        .collect();
+    match (tintas_oszlopok.first(), tintas_oszlopok.last()) {
+        (Some(elso), Some(utolso)) => Ok((*elso, utolso - elso + 1)),
+        _ => Err(format!("nincs tinta a leírássorban: {}", ut.display())),
+    }
+}
+
+/// Az első oszlop, ahol a két csík képpontra eltér.
+fn elso_eltero_oszlop(egyik: &Path, masik: &Path) -> Result<Option<u32>, String> {
+    let egyik = image::open(egyik).map_err(|h| h.to_string())?.to_rgb8();
+    let masik = image::open(masik).map_err(|h| h.to_string())?.to_rgb8();
+    if egyik.dimensions() != masik.dimensions() {
+        return Err("a két csík mérete eltér".to_string());
+    }
+    Ok((0..egyik.width())
+        .find(|&x| (0..egyik.height()).any(|y| egyik.get_pixel(x, y) != masik.get_pixel(x, y))))
+}
+
+/// A leírássor a pontos leírásszöveget rajzolja (#414): a tinta a mező bal szélén kezdődik, a
+/// szélessége a szöveg hosszával arányos és a PicasaPy leírássorához közel áll, egyetlen betű
+/// cseréje csak a betű helyén változtat a képen, és a PicasaPy leírássorához a helyes szöveg áll
+/// a legközelebb (a hiányzó és a hosszabb, más szöveg távolabb van), nem csak "valami változott".
+#[test]
+fn a_leirassor_a_pontos_leirasszoveget_rajzolja_a_picasapy_szerint() -> Result<(), String> {
+    const ROVID: &str = "Balatoni nyar";
+    const HOSSZU: &str = "Balatoni nyar es a Tisza-to kornyeke";
+    const MASIK_VEGZODES: &str = "Balatoni nyal";
+    let alap = TesztMappa::uj("fejlec-leirassor")?;
+    let gyorstar = alap.0.join("gyorstar");
+    let mut csikok = Vec::new();
+    for (nev, szoveg) in [
+        ("nelkul", ""),
+        ("rovid", ROVID),
+        ("hosszu", HOSSZU),
+        ("masik", MASIK_VEGZODES),
+    ] {
+        let keptar = alap.0.join(format!("keptar-{nev}"));
+        keptar_ir(&keptar, &gyorstar)?;
+        if !szoveg.is_empty() {
+            std::fs::write(
+                keptar.join(FEJLEC_MAPPA).join(".picasa.ini"),
+                format!("[Picasa]\ndescription={szoveg}\n[kep-0.jpg]\nstar=yes\n"),
+            )
+            .map_err(|h| h.to_string())?;
+        }
+        let teljes = alap.0.join(format!("{nev}.png"));
+        kepernyokep_moddal(&keptar, &gyorstar, &teljes, "none")?;
+        let csik = alap.0.join(format!("{nev}-csik.png"));
+        kivag_es_ment(&teljes, &csik, PY_RACS_X + 28, PY_RACS_Y + 113, 600, 18)?;
+        csikok.push(csik);
+    }
+    let (nelkul, rovid, hosszu, masik) = (&csikok[0], &csikok[1], &csikok[2], &csikok[3]);
+
+    let (rovid_elso, rovid_szel) = tinta_merete(rovid)?;
+    let (hosszu_elso, hosszu_szel) = tinta_merete(hosszu)?;
+    assert!(
+        rovid_elso <= 6 && hosszu_elso <= 6,
+        "a leírás nem a mező bal szélén kezdődik: {rovid_elso} és {hosszu_elso}"
+    );
+    let arany = f64::from(hosszu_szel) / f64::from(rovid_szel);
+    let var = HOSSZU.chars().count() as f64 / ROVID.chars().count() as f64;
+    assert!(
+        arany > var * 0.75 && arany < var * 1.25,
+        "a tinta szélessége nem a szöveg hosszával arányos: {rovid_szel} és {hosszu_szel} px, \
+         arány {arany:.2}, várt {var:.2}"
+    );
+
+    // Az utolsó betű cseréje előtt a csík oszlopról oszlopra azonos, a változás a szöveg végén van.
+    let eltero_oszlop =
+        elso_eltero_oszlop(rovid, masik)?.ok_or("a különböző leírás ugyanazt a csíkot rajzolta")?;
+    assert!(
+        f64::from(eltero_oszlop) >= f64::from(rovid_elso) + f64::from(rovid_szel) * 0.75
+            && eltero_oszlop <= rovid_elso + rovid_szel,
+        "az utolsó betű cseréje nem a szöveg végén változtat: {eltero_oszlop}. oszlop, a tinta \
+         {rovid_elso}..{} között van",
+        rovid_elso + rovid_szel
+    );
+
+    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?
+    else {
+        return Ok(());
+    };
+    let py_teljes = py_mappa.join("picasapy-fejlec.png");
+    if !py_teljes.is_file() {
+        return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
+    }
+    let py_csik = alap.0.join("py-csik.png");
+    kivag_es_ment(
+        &py_teljes,
+        &py_csik,
+        PY_RACS_X + 28,
+        PY_RACS_Y + 113,
+        600,
+        18,
+    )?;
+    // A Colabon nincs a PicasaPy betűtípusa: ugyanaz a 13 px-es szöveg ott 99 px széles, a PicasaPy-ban
+    // 79 px (arány 1,25, mért 2026-12-09). A határ ezért csak a durva eltérést fogja
+    // meg (törölt, elcsúszott vagy más hosszúságú szöveg); a pontos szöveget a fenti, betű szerinti
+    // és arányossági próba igazolja.
+    let (py_elso, py_szel) = tinta_merete(&py_csik)?;
+    let szel_arany = f64::from(rovid_szel) / f64::from(py_szel);
+    let mut kimenet = std::io::stdout();
+    writeln!(
+        kimenet,
+        "FELULETHUSEG: fejlec-leirassor-tinta py={py_elso}+{py_szel} pr={rovid_elso}+{rovid_szel} arany={szel_arany:.2}"
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    assert!(
+        (0.6..=1.7).contains(&szel_arany),
+        "a leírás tintájának szélessége a PicasaPyétól eltér: pr {rovid_szel}, py {py_szel}"
+    );
+    let mut eltero = Vec::new();
+    for (nev, csik) in [("nelkul", nelkul), ("rovid", rovid), ("hosszu", hosszu)] {
+        let e = png_osszevetese(csik, &py_csik, 64)?;
+        writeln!(
+            kimenet,
+            "FELULETHUSEG: fejlec-leirassor-{nev} kuszob=64 eltero={}/{}",
+            e.eltero_pixel, e.osszes_pixel
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        eltero.push(e.eltero_pixel);
+    }
+    assert!(
+        eltero[1] < eltero[0] && eltero[1] < eltero[2],
+        "a PicasaPy leírássorához nem a helyes szöveg áll legközelebb: nélkül {}, helyes {}, hosszú {}",
+        eltero[0],
+        eltero[1],
+        eltero[2]
+    );
+    Ok(())
+}
+
+/// A PicasaPy-referenciaképek mappája (a `racs_kep_picasapy.py` és társa kimenete): a környezeti
+/// változóból, annak híján a munkafa `.meres/<almappa>/` mappájából. Ha egyik sincs (például a CI-n,
+/// mert a `.meres` gitből kizárt), az összevetés kimarad; a Colabon futó `ell teszt` megkapja.
+fn picasapy_referenciak(
+    kornyezeti_valtozo: &str,
+    almappa: &str,
+) -> Result<Option<PathBuf>, String> {
+    if let Some(mappa) = std::env::var_os(kornyezeti_valtozo).map(PathBuf::from) {
+        return Ok(Some(mappa));
+    }
+    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
+    let alapertelmezett = munkafa.join(".meres").join(almappa);
+    Ok(alapertelmezett.is_dir().then_some(alapertelmezett))
 }
 
 /// A menüsor feliratainak vízszintes sávjai: a festett oszlopok összefüggő szakaszai, hatképpontos
@@ -338,7 +601,8 @@ fn cimsavok(kep: &image::RgbImage) -> Vec<(u32, u32)> {
 #[test]
 fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     let mut kimenet = std::io::stdout();
-    let Some(py_mappa) = picasapy_referencia_mappa() else {
+    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?
+    else {
         writeln!(
             kimenet,
             "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"

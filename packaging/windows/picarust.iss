@@ -45,7 +45,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; \
 Source: "..\..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; az Open Sans betű licence (SIL OFL 1.1): a betű a programba van ágyazva, a szöveg mellé kerül
-Source: "..\..\crates\pr-app\assets\fonts\OFL.txt"; DestDir: "{app}\licencek"; DestName: "OpenSans-OFL.txt"; Flags: ignoreversion
+Source: "..\..\crates\pr-app\ui\fonts\OFL.txt"; DestDir: "{app}\licencek"; DestName: "OpenSans-OFL.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

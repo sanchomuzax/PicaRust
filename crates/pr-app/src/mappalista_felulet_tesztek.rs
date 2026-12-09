@@ -37,7 +37,7 @@ impl Kezelo {
             Arc::new(Sorban::uj()),
             (eredmeny_ki, be),
             arc_ki,
-            Some(BeallitasIro::indit(gyorstar)),
+            (Some(gyorstar.clone()), Some(BeallitasIro::indit(gyorstar))),
             crate::belyegfelirat::ALAPMOD,
         );
         visszahivasok(
@@ -63,6 +63,7 @@ impl Kezelo {
                 fa_rendszermappak,
                 rendszer_mappak,
                 figyelt_gyokerek,
+                kizart_gyokerek: Vec::new(),
             }),
         );
         kezelo
@@ -128,7 +129,7 @@ fn kezelo_uj_a_modell_szerinti_ures_racs_feliratot_allitja_be() -> Result<(), St
         Arc::new(Sorban::uj()),
         (eredmeny_ki, be),
         arc_ki,
-        None,
+        (None, None),
         crate::belyegfelirat::ALAPMOD,
     );
 
@@ -611,7 +612,7 @@ fn a_mappak_utan_erkezo_indulo_beallitas_is_elore_keri_a_boritokat() -> Result<(
         Arc::new(Sorban::uj()),
         (eredmeny_ki, be),
         arc_ki,
-        None,
+        (None, None),
         crate::belyegfelirat::ALAPMOD,
     );
     kezelo.teszt_betolt(&app, ket_mappa())?;
@@ -628,6 +629,7 @@ fn a_mappak_utan_erkezo_indulo_beallitas_is_elore_keri_a_boritokat() -> Result<(
             rendszer_mappak: RendszerMappak::default(),
             fa_rendszermappak: Vec::new(),
             figyelt_gyokerek: Vec::new(),
+            kizart_gyokerek: Vec::new(),
         }),
     );
 
