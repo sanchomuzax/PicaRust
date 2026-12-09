@@ -6,6 +6,31 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.15.0] - 2026-12-09
+
+- A ritka TIFF/WEBP tájolás- és tömörítés-típusok (FLOAT, RATIONAL), a nem szöveges, nem üres 0x9003 dátumcímke megállító hatása és a GPS-mérés a régi program `read_file_metadata` viselkedését követi (#249).
+- Működik a kép jobb gombos menüjének Társítás (Megnyitás ezzel) pontja: az almenü a kép típusához a rendszerben társított programokat mutatja, és a kiválasztott program megnyitja a képet (#332).
+- A Társítás... pont saját választóablakot nyit a programok listájával, Megnyitás és Mégse gombbal; a Mégse, az Esc és az ablakon kívüli kattintás indítás nélkül zárja be (#332).
+- A választóban elfogadott programot a PicaRust képtípusonként megjegyzi, és legközelebb, újraindítás után is, azt jelöli ki (#332).
+- Windowson az almenü helyett egyetlen Társítás pont van, amely a rendszer saját „Megnyitás ezzel” párbeszédét nyitja meg (#332).
+- Ha a program nem indítható el, vagy a kép közben eltűnt, hibaablak mondja meg; ha egy társítás magát a képet indítaná programként, a PicaRust biztonsági okból nem futtatja (#332).
+- Az alsó állapotsor a PicasaPy-t követi. Egy kijelölt képnél a nevét, dátumát, felbontását és méretét írja; több kijelölt képnél, kijelölés nélkül pedig a teljes látható nézetre a darabszámot, a dátumot vagy dátumtartományt, a lemezméretet és a címkéket. Háttérmunka közben a munka neve látszik (mappák betöltése, módosult mappák szinkronizálása, bélyegképek készítése, arcok keresése). A sáv kék, középre zárt, félkövér fehér felirattal, a mappák száma pedig a mappalista fejlécébe került. (#377)
+- A Legutóbb frissítve album több mappából érkező képeit a katalógussorrend fordítottjában jeleníti meg (#378).
+- Az Időrend a mappák mellett a nem üres albumokat és a „Legutóbb frissítve” albumot is kártyaként mutatja; albumkártyáról kilépve az album nyílik meg, az első képét kijelölve. (#380)
+- Az Időrend mappakártyájának dátuma a látható képek legkorábbi ideje (a mappa kézi dátuma és a rejtett képek nem számítanak), a dátumsáv két vége pedig a legrégebbi és a legújabb dátum. (#380)
+- Az Időrend dátumsávját húzva a fogantyú az egeret követi, és csak a felirat mutatja a kiválasztandó kártyát; a kártyák a gomb felengedésekor indulnak el oda. (#380)
+- Az Időrend mappakártyájának képkötegében a rejtett képek nem jelennek meg. (#380)
+- Az Időrend nem ugrik a kártyára: nyílra, lapozógombra és görgőre 2 másodperc, kártyakattintásra és a dátumsáv elengedésére 4 másodperc alatt siklik oda, a kijelölés a megálláskor vált, a háttér és a felirat pedig átúszik. (#380)
+- Az üres képtár Időrend-üzenete a PicasaPy-hoz hasonló borostyán sávban jelenik meg, Bezárás gombbal, és 8 másodperc után tűnik el. (#380)
+- A képtár csillagjelvénye külső változtatás után újraindítás nélkül frissül. (#384).
+- A bélyegkép csillagjelvénye méretben, színben és helyben a PicasaPy-t követi: fekvő és álló képnél is a kép fehér keretének jobb alsó sarkában áll, körvonal nélkül. (#384).
+- Az albumban a kép helyi menüje az „Eltávolítás az albumból” tételt a Picasa mérésének megfelelően a „Keresés a Picasában” után mutatja. (#387)
+- A képrács és az öt bélyegfelirat-mód képernyőképes PicasaPy-összevető tesztje és mintakészítője elkészült (#389).
+- A képrács bélyegképe a fénykép EXIF-tájolása szerint, forgatva és tükrözve jelenik meg: az álló képek állva látszanak. A korábban elkészült bélyegképek egyszer újra elkészülnek (#399).
+- A képrács eszköztára, kártyakerete, fejléce, alsó tálcája és cellaszélessége a PicasaPy méreteit követi; a mappafejlécen ikon, név, dátum és gombsor látszik, a rács jobb szélén 10 px-es görgetősáv áll album-ugró gombokkal (#400).
+- A TIFF-metaadat-olvasó a síkonként tárolt szélső képeknél is a PicasaPy értékeit adja, és a JPEG/PNG képek 8 bájtos tájolásértékét is felismeri (#401).
+- A síkonként tárolt TIFF fordított bitsorrenddel (FillOrder 2) és a ritka mintaelrendezésekkel (ExtraSamples levágása, SampleFormat, LONG8 mutatók) is a PicasaPy értékeit adja (#407).
+
 ## [0.14.0] - 2026-12-08
 
 - A Nézet menü bélyegfelirat-pontjai (nincs, fájlnév, felirat, felbontás, címkék) átállítják a képrács feliratát; a kiválasztott pont pipát kap, és a beállítás újraindítás után is megmarad.
