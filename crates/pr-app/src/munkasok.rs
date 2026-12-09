@@ -1,13 +1,5 @@
 //! Háttérszálak: bélyegképek (magonként egy), egy arckereső és egy mappafigyelő.
 
-use std::collections::{HashMap, HashSet};
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
@@ -15,6 +7,15 @@ use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
+use std::collections::{HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+#[path = "munkasok_figyelt_gyokerek.rs"]
+pub(crate) mod figyelt_gyokerek;
 #[path = "kereso_szal.rs"]
 mod kereso_szal;
 #[path = "konyvtar.rs"]
@@ -101,6 +102,8 @@ pub struct InduloBeallitas {
     /// Az egyszerűsített fa rendszermappái a spec sorrendjében.
     pub fa_rendszermappak: Vec<String>,
     pub figyelt_gyokerek: Vec<String>,
+    /// A Mappakezelőben kizárt mappák: az oldalsáv ezeket és az alfáikat nem mutatja.
+    pub kizart_gyokerek: Vec<String>,
 }
 
 pub struct InduloAdat {
@@ -141,17 +144,14 @@ pub fn indit_indulo_beolvasas_nezetre(
 ) {
     let beallitas_ki = ki.clone();
     indit_indulo_beolvasassal(ki, move || {
-        let tarolt = beallitas_tar::beolvas(&gyorstar);
-        let rendszer_mappak = beallitas_tar::rendszermappak_feloldasa();
-        let figyelt_gyokerek = beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &gyoker);
-        let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(InduloBeallitas {
-            tarolt,
-            rendszer_mappak,
-            fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
-            figyelt_gyokerek,
-        }));
+        let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+        let (figyelt, kizart) = (
+            beallitas.figyelt_gyokerek.clone(),
+            beallitas.kizart_gyokerek.clone(),
+        );
+        let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(beallitas));
 
-        let mappak = konyvtar::fa_beolvas(&gyoker);
+        let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
         naplo(&format!(
             "beolvasas: {} mappa, {} kep",
             mappak.len(),

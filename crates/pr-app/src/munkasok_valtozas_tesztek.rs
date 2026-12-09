@@ -7,9 +7,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::{Duration, Instant};
 
+use super::figyelt_gyokerek::{
+    fa_beolvas_figyelt_gyokerekkel, indit_mappafigyelot_figyelt_gyokerekkel,
+};
 use super::{indit_mappafigyelo, konyvtar, mappafigyelo_futas, mappafigyelo_lepes, Eredmeny};
 use crate::albumok_olvasas::AlbumForras;
 
+#[path = "munkasok_kizaras_tesztek.rs"]
+mod kizaras;
 #[path = "munkasok_ures_gyoker_tesztek.rs"]
 mod ures_gyoker;
 
@@ -139,6 +144,56 @@ fn a_mappafigyelo_nem_kuld_ures_esemenyt_es_tobb_valtozast_kezel() -> Result<(),
     );
     assert!(matches!(be.try_recv(), Err(TryRecvError::Empty)));
     Ok(())
+}
+
+#[test]
+fn a_kulso_figyelt_mappa_indulaskor_beolvasodik_es_a_hatterfigyelo_koveti() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let gyoker = temp.join("keptar");
+    let kulso = temp.join("kulso");
+    let gyorstar = temp.join("alkalmazas-adatok");
+    std::fs::create_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(&kulso).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
+    let elso = kulso.join("elso.jpg");
+    std::fs::write(&elso, b"kep").map_err(|hiba| hiba.to_string())?;
+    let figyelt = [kulso.to_string_lossy().into_owned()];
+    let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
+    std::fs::write(gyorstar.join("watchedfolders.txt"), bajtok).map_err(|hiba| hiba.to_string())?;
+
+    let indulo = fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &[]);
+    // Windowson a beolvasó a figyelt gyökeret kanonikus alakban adhatja vissza
+    let azonos =
+        |a: &Path, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
+    assert!(indulo.iter().any(|mappa| azonos(&mappa.ut, &kulso)));
+    assert!(indulo
+        .iter()
+        .any(|mappa| { mappa.fotok.iter().any(|foto| azonos(&foto.ut, &elso)) }));
+
+    let (ki, be) = mpsc::channel();
+    let _jelzo = indit_mappafigyelot_figyelt_gyokerekkel(
+        gyoker.clone(),
+        gyorstar,
+        HashSet::new(),
+        konyvtar::fa_beolvas(&gyoker),
+        ki,
+        None,
+    );
+    let uj = kulso.join("utana.jpg");
+    std::thread::sleep(Duration::from_millis(100));
+    std::fs::write(&uj, b"uj kep").map_err(|hiba| hiba.to_string())?;
+    let hatarido = Instant::now() + Duration::from_secs(15);
+    while Instant::now() < hatarido {
+        let Ok(eredmeny) = be.recv_timeout(Duration::from_millis(250)) else {
+            continue;
+        };
+        if let Eredmeny::Valtozasok { valtozasok, .. } = eredmeny {
+            if valtozasok.uj_kepek.contains(&uj) {
+                return Ok(());
+            }
+        }
+    }
+    Err("a háttérfigyelő nem észlelte a külső mappa új képét".to_owned())
 }
 
 #[test]

@@ -30,9 +30,17 @@
 //!    akkor térhet el, ha egy bejegyzés fajtája nem deríthető ki: ezt a szigorú bejárás
 //!    ismeretlen mappaként jelzi.
 //!
-//! Nem része a bejárásnak, szándékosan: a PicasaPy kizárólistája (`exclude`), a kihagyás-
-//! predikátum, a hibás bejegyzések naplója, és a megszakadt írások ideiglenes fájljainak
-//! törlése (a csomag csak olvas). A gyökér útvonalát a hívó adja meg, a PicasaPy feloldja.
+//! 6. **Scanlist-kizárás (#360).** A [`BejarasBeallitas::kizart_mappak`] a scanlist `-` soraiban
+//!    kizárt mappák: a mappa és a fája kimarad, mint a PicasaPy `_walk` `_is_under_any` ágánál.
+//!    A PicasaPy csak a bejárt gyökérrel azonos vagy alatta lévő kizárást adja át
+//!    (`_folder_manager_excludes_for_root`), a gyökér feletti kizárás nem hat. Az összevetés a
+//!    feloldott útvonalon megy (a kizárt mappára mutató link is kimarad), Linuxon betűérzékenyen,
+//!    Windowson betűfüggetlenül. A scanlist `+` (mindig) és előtag nélküli (egyszer) sora a
+//!    bejárást nem szűri, a PicasaPy sem használja.
+//!
+//! Nem része a bejárásnak, szándékosan: a kihagyás-predikátum, a hibás bejegyzések naplója, és a
+//! megszakadt írások ideiglenes fájljainak törlése (a csomag csak olvas). A gyökér útvonalát a
+//! hívó adja meg, a PicasaPy feloldja.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -108,6 +116,17 @@ fn utvonal_elotagja(ut: &Path, elotag: &Path) -> bool {
             .next()
             .is_some_and(|resz| kisbetu_egyezes(resz.as_os_str(), elotag_resz.as_os_str()))
     })
+}
+
+/// Igaz, ha a feloldott útvonal a feloldott gyökérrel azonos vagy alatta van, komponenshatáron:
+/// a PicasaPy `resolved == root or root in resolved.parents` összevetése. Windowson a kis- és
+/// nagybetű nem számít, mint a `PureWindowsPath` összevetésében.
+fn gyoker_alatt(feloldott: &Path, gyoker: &Path, betufuggetlen: bool) -> bool {
+    if betufuggetlen {
+        utvonal_elotagja(feloldott, gyoker)
+    } else {
+        feloldott.starts_with(gyoker)
+    }
 }
 
 fn egyezik_a_nevekkel(nev: &str, nevek: &[String]) -> bool {
@@ -224,6 +243,9 @@ pub struct BejarasBeallitas {
     /// Igaz esetén a csak `.picasa.ini`-t tartalmazó mappa is bekerül (`include_ini_only`).
     pub ini_mappak: bool,
     pub szuro: NevSzuro,
+    /// A scanlist kizárt (`-`) mappái: ezek és a fájuk kimarad a bejárásból. A hívó adja a
+    /// scanlist útvonalait; a bejáró csak a gyökérrel azonos vagy alatta lévőket veszi figyelembe.
+    pub kizart_mappak: Vec<PathBuf>,
 }
 
 impl BejarasBeallitas {
@@ -232,6 +254,16 @@ impl BejarasBeallitas {
             kikapcsolt: Vec::new(),
             ini_mappak: false,
             szuro: NevSzuro::alapertelmezett(),
+            kizart_mappak: Vec::new(),
+        }
+    }
+
+    /// A bejárásból kihagyott, scanlistben kizárt mappák.
+    #[must_use]
+    pub fn kizartakkal(self, kizart_mappak: Vec<PathBuf>) -> Self {
+        Self {
+            kizart_mappak,
+            ..self
         }
     }
 
@@ -310,6 +342,8 @@ pub(crate) struct Jarat {
     pub(crate) hibas_kepek: Vec<PathBuf>,
     /// Igaz, ha a névszűrő legalább egy almappát kihagyott.
     pub(crate) nevszurt: bool,
+    /// Igaz, ha a scanlist kizárása a gyökeret vagy egy almappát kihagyta.
+    pub(crate) kizarva: bool,
 }
 
 struct Bejaro<'a> {
@@ -318,6 +352,8 @@ struct Bejaro<'a> {
     /// esetén csak az érintett bejegyzés marad ki.
     szigoru: bool,
     foto_olvaso: FotoOlvaso,
+    /// A gyökérrel azonos vagy alatta lévő, feloldott kizárások.
+    kizart: Vec<PathBuf>,
     latott: HashSet<Azonosito>,
     jarat: Jarat,
 }
@@ -378,14 +414,33 @@ impl Bejaro<'_> {
         Some((almappak, fajlok))
     }
 
+    /// Igaz, ha a névszűrő útvonal-előtagja vagy a scanlist kizárása kihagyatja a mappát. A
+    /// `feloldott` az útvonal ismert, feloldott alakja; nélküle ez oldja fel.
+    fn kizart_e(&mut self, ut: &Path, feloldott: Option<&Path>) -> bool {
+        let sajat;
+        let feloldott = match feloldott {
+            Some(feloldott) => feloldott,
+            None => {
+                sajat = feloldott_utvonal(ut);
+                &sajat
+            }
+        };
+        if self.beallitas.szuro.feloldott_kizart(feloldott) {
+            return true;
+        }
+        let betufuggetlen = cfg!(windows);
+        let kizart = self
+            .kizart
+            .iter()
+            .any(|gyoker| gyoker_alatt(feloldott, gyoker, betufuggetlen));
+        self.jarat.kizarva |= kizart;
+        kizart
+    }
+
     /// Egy mappa és a fája. A `feloldott` az útvonal ismert, feloldott alakja; linken át
     /// elért mappánál és alatta `None`, ott minden szűrés előtt fel kell oldani.
     fn mappa(&mut self, ut: &Path, feloldott: Option<&Path>, kikapcsolt: &[Csoport]) {
-        let kizart = match feloldott {
-            Some(feloldott) => self.beallitas.szuro.feloldott_kizart(feloldott),
-            None => self.beallitas.szuro.utvonal_kizart(ut),
-        };
-        if kizart {
+        if self.kizart_e(ut, feloldott) {
             return;
         }
         let Ok(adat) = std::fs::metadata(ut).inspect_err(|hiba| self.hiba(ut, hiba)) else {
@@ -469,6 +524,18 @@ impl Bejaro<'_> {
     }
 }
 
+/// A feloldott gyökérrel azonos vagy alatta lévő kizárások feloldva, mint a PicasaPy
+/// `_folder_manager_excludes_for_root`. A gyökér feletti kizárás nem hat a gyökérre.
+fn gyokeret_erinto_kizarasok(gyoker: &Path, kizart: &[PathBuf]) -> Vec<PathBuf> {
+    let betufuggetlen = cfg!(windows);
+    kizart
+        .iter()
+        .filter(|ut| !ut.as_os_str().is_empty())
+        .map(|ut| feloldott_utvonal(ut))
+        .filter(|ut| gyoker_alatt(ut, gyoker, betufuggetlen))
+        .collect()
+}
+
 /// A mappa és alfái bejárása; a `szigoru` kapcsoló a hibagyűjtő hívóé.
 pub(crate) fn bejar(ut: &Path, beallitas: &BejarasBeallitas, szigoru: bool) -> Jarat {
     bejar_olvasoval(ut, beallitas, szigoru, Fajl::foto)
@@ -480,14 +547,16 @@ fn bejar_olvasoval(
     szigoru: bool,
     foto_olvaso: FotoOlvaso,
 ) -> Jarat {
+    let gyoker = feloldott_utvonal(ut);
     let mut bejaro = Bejaro {
         beallitas,
         szigoru,
         foto_olvaso,
+        kizart: gyokeret_erinto_kizarasok(&gyoker, &beallitas.kizart_mappak),
         latott: HashSet::new(),
         jarat: Jarat::default(),
     };
-    bejaro.mappa(ut, Some(&feloldott_utvonal(ut)), &beallitas.kikapcsolt);
+    bejaro.mappa(ut, Some(&gyoker), &beallitas.kikapcsolt);
     bejaro.jarat
 }
 
@@ -500,6 +569,10 @@ pub fn fa_beolvas_beallitasokkal(ut: &Path, beallitas: &BejarasBeallitas) -> Vec
 #[cfg(all(test, unix))]
 #[path = "almappak_tesztek.rs"]
 mod almappak_tesztek;
+
+#[cfg(test)]
+#[path = "kizaras_tesztek.rs"]
+mod kizaras_tesztek;
 
 #[cfg(test)]
 #[path = "stat_hiba_tesztek.rs"]

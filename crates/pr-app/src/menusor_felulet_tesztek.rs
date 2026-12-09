@@ -12,6 +12,8 @@ use crate::gyorsbill::KOTESEK;
 use crate::menusor::{bejar, fomenuk, Fajta, Tetel, MUKODO_TETELEK};
 use crate::{MenuAllapot, NezetMenuAllapot};
 
+#[path = "menusor_mappakezelo_tesztek.rs"]
+mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
 // a helyi menük tesztjei ugyanezen a próbapadon (#357)
@@ -20,6 +22,8 @@ mod helyi_menu;
 #[path = "idorend_felulet_tesztek.rs"]
 mod idorend;
 // a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
+#[path = "menusor_gyorsbillentyu_tesztek.rs"]
+mod gyorsbillentyu;
 #[path = "megnyitas_ezzel_felulet_tesztek.rs"]
 mod tarsitas;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
@@ -311,8 +315,8 @@ fn halmaz(elemek: &[&str]) -> BTreeSet<String> {
     elemek.iter().map(|e| e.to_string()).collect()
 }
 
-/// A Nézet ▸ Mappanézet alapállapotban engedélyezett tételei: kép nélkül az Asztal és a Képek
-/// gyorsmappa tiltott.
+/// A menüsor alapállapotban engedélyezett tételei: kép nélkül az Asztal és a Képek gyorsmappa
+/// tiltott; a Mappakezelő a Nézőben szürke.
 const MAPPANEZET_ELO: [&str; 11] = [
     "menuViewFlatFolderView",
     "menuViewTreeView",
@@ -337,6 +341,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
     vart_elo.insert("menuViewTimeline".to_string());
+    vart_elo.insert("menuFileAddFolder".to_string());
+    vart_elo.insert("menuToolsFolderManager".to_string());
     for azonosito in [
         "menuViewThumbCaptionNone",
         "menuViewThumbCaptionFilename",
@@ -366,6 +372,9 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.remove("select-all");
     vart_elo.remove("menuEditInvertSelection");
     vart_elo.remove("menuViewTimeline");
+    // a Mappakezelő két belépési pontja a Nézőben szürke, mint a PicasaPy-ban
+    vart_elo.remove("menuFileAddFolder");
+    vart_elo.remove("menuToolsFolderManager");
     vart_elo.insert("menuViewLibraryView".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
@@ -380,6 +389,11 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
             "menuLanguageHungarian",
         ])
     );
+    assert!(!elo.contains("menuToolsFolderManager"));
+
+    proba.menut_nyit(0)?;
+    let (elo, _) = engedelyezett_es_pipalt(&proba);
+    assert!(!elo.contains("menuFileAddFolder"));
     Ok(())
 }
 
@@ -500,28 +514,6 @@ fn a_tiltott_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     assert_eq!(proba.kilepesek.get(), 0);
     assert_eq!(proba.visszak.get(), 0);
     assert!(proba.nezet_valasztasok.borrow().is_empty());
-    Ok(())
-}
-
-#[test]
-fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
-    let proba = Proba::uj()?;
-    let billentyuk: BTreeSet<&str> = bejar()
-        .iter()
-        .map(|h| h.tetel.gyorsbillentyu)
-        .filter(|b| !b.is_empty())
-        .collect();
-    assert!(billentyuk.len() >= 20, "{billentyuk:?}");
-    for nezoben in [false, true] {
-        proba.app.set_nezo_nyitva(nezoben);
-        proba.rajz();
-        for billentyu in &billentyuk {
-            let elotte = proba.lenyomat();
-            proba.billentyuzik(billentyu)?;
-            assert_eq!(proba.lenyomat(), elotte, "{billentyu}, nézőben: {nezoben}");
-            assert_eq!(proba.nyitott(), -1, "{billentyu} menüt nyitott");
-        }
-    }
     Ok(())
 }
 

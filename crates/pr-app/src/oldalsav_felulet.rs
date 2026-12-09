@@ -12,6 +12,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO};
+use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
@@ -33,6 +34,8 @@ pub(crate) struct OldalsavKezelo {
     pub(super) iro: Option<Rc<BeallitasIro>>,
     volt_nezet_adat: bool,
     volt_felhasznaloi_valtas: bool,
+    nezet_sorok: Vec<MappaRendezesiSor>,
+    kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
 }
 
@@ -53,6 +56,8 @@ impl OldalsavKezelo {
             iro: iro.map(Rc::new),
             volt_nezet_adat: false,
             volt_felhasznaloi_valtas: false,
+            nezet_sorok: Vec::new(),
+            kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
         }
     }
@@ -98,13 +103,18 @@ impl OldalsavKezelo {
         if !self.volt_felhasznaloi_valtas {
             self.modell.alkalmaz_tarolt(&indulo.tarolt.as_tarolt());
         }
+        self.kizart_gyokerek = indulo.kizart_gyokerek;
+        if !self.nezet_sorok.is_empty() {
+            self.frissit_adatok();
+        }
         self.szinkronizal(app);
     }
 
     pub(super) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
         let elso = !self.volt_nezet_adat;
         self.volt_nezet_adat = true;
-        self.modell.frissit_adatok(sorok);
+        self.nezet_sorok = sorok;
+        self.frissit_adatok();
         self.szinkronizal(app);
         // a tárolt gyorsmappa célsora induláskor is látszik
         if elso && self.modell.rendszer_gyoker_valasztva() {
@@ -120,9 +130,43 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
-        let sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
-        self.modell.frissit_adatok(sorok);
+        self.nezet_sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
+        self.frissit_adatok();
         self.szinkronizal(app);
+    }
+
+    fn alkalmaz_mappakezelo(&mut self, app: &AppWindow, figyelt: Vec<String>, kizart: Vec<String>) {
+        self.modell.frissit_figyelt_gyokerek(figyelt);
+        self.kizart_gyokerek = kizart;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+
+    fn hozzaad_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        for sor in oldalsav::rendezesi_sorok_mappakbol(mappak) {
+            if let Some(regi) = self.nezet_sorok.iter_mut().find(|elem| elem.ut == sor.ut) {
+                *regi = sor;
+            } else {
+                self.nezet_sorok.push(sor);
+            }
+        }
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+
+    fn frissit_adatok(&mut self) {
+        let lathato = self
+            .nezet_sorok
+            .iter()
+            .filter(|sor| {
+                !self
+                    .kizart_gyokerek
+                    .iter()
+                    .any(|gyoker| std::path::Path::new(&sor.ut).starts_with(gyoker))
+            })
+            .cloned()
+            .collect();
+        self.modell.frissit_adatok(lathato);
     }
 
     /// Kívülről (a képernyőkép-módból) kért mappakijelölés.
@@ -145,6 +189,29 @@ impl OldalsavKezelo {
         }
         self.borito_kerve.insert(mappa, foto.clone());
         true
+    }
+}
+
+impl super::Kezelo {
+    /// A Mappakezelő eredményének átvétele: az oldalsáv azonnal követi a beállításokat, a
+    /// frissen beolvasott mappák pedig a rácsba is bekerülnek.
+    pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: Valtozas) {
+        match valtozas {
+            Valtozas::Beallitasok(figyelt, kizart) => {
+                self.oldalsav_kezelo
+                    .borrow_mut()
+                    .alkalmaz_mappakezelo(app, figyelt, kizart);
+            }
+            Valtozas::BeolvasottMappak(mappak) => {
+                self.oldalsav_kezelo
+                    .borrow_mut()
+                    .hozzaad_mappak(app, &mappak);
+                self.felvesz(
+                    app,
+                    mappak.into_iter().map(super::UtemezettMappa::uj).collect(),
+                );
+            }
+        }
     }
 }
 

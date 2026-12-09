@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use image::{ImageFormat, RgbImage};
 use pr_thumbs::belyegkep;
@@ -103,6 +103,7 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         &teljes_cel,
         beallitas.kepernyokep_menu.as_deref(),
         beallitas.felirat_mod_kapcsolo,
+        beallitas.kepernyokep_mappakezelo,
     )
 }
 
@@ -112,13 +113,14 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
-    keszit_menuvel_belso(cel, menu, false)
+    keszit_menuvel_belso(cel, menu, false, false)
 }
 
 fn keszit_menuvel_belso(
     cel: &KepernyokepCel,
     menu: Option<&str>,
     felirat_mod_kapcsolo: bool,
+    mappakezelo: bool,
 ) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
@@ -251,7 +253,30 @@ fn keszit_menuvel_belso(
         }
     }
 
+    let mappakezelo_kezelo = if mappakezelo {
+        let kezelo = crate::mappakezelo_felulet::Kezelo::bekot(
+            &app,
+            cel.gyoker.clone(),
+            cel.gyorstar.clone(),
+        );
+        app.invoke_mappakezelo_kerve();
+        let hatarido = Instant::now() + VARAKOZAS;
+        while app.get_mappakezelo_betoltes() && Instant::now() < hatarido {
+            slint::platform::update_timers_and_animations();
+            let _ = kezelo.borrow_mut().utem(&app);
+            let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if app.get_mappakezelo_betoltes() {
+            return Err("a Mappakezelő adatainak betöltése időtúllépéssel leállt".to_owned());
+        }
+        Some(kezelo)
+    } else {
+        None
+    };
+
     let puffer = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+    let _ = mappakezelo_kezelo;
     pngt_ment(&cel.kimenet, cel.szelesseg, cel.magassag, &puffer)
 }
 

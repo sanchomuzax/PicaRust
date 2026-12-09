@@ -29,6 +29,7 @@ pub enum Parancs {
     KijelolesMegforditasa,
     UgrasAKonyvtarElejere,
     UgrasAzUtolsoMappahoz,
+    Mappakezelo,
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
     /// A Nézet ▸ Indexkép felirata tétele, a feliratmóddal.
@@ -90,6 +91,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
+        "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "contextMenuOpenWithChoose" | "contextMenuOpenWithNative" => {
             Some(Parancs::TarsitasValaszto)
@@ -137,6 +139,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
+        Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -339,6 +342,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         // a rács görög; az oldalsáv sorszámos kattintása a fa gyökerét becsukná
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
+        Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::MegjeloltKepMegnyitasa => {
@@ -355,10 +359,41 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
 
 fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
     let menu = app.global::<MenuAllapot>();
+    if let Some(betu) = billentyu.strip_prefix("Alt+") {
+        // A PicasaPy főmenüsorában az Alt+betű a gyorsbetűs főmenüt nyitja, nyitott menünél
+        // átvált rá; tételt nem vált ki (azt a sima betű teszi, lent).
+        let betu = betu.to_lowercase();
+        if let Some((index, _)) = menusor::fomenuk()
+            .iter()
+            .enumerate()
+            .find(|(_, tetel)| gyorsbetu(tetel.magyar).is_some_and(|gyors| gyors == betu))
+        {
+            if let Ok(index) = i32::try_from(index) {
+                menu.invoke_nyisd(index);
+            }
+            return;
+        }
+    }
     if menu.get_nyitott() >= 0 {
-        // nyitott menü mellett csak az Esc számít
         if billentyu == "Esc" {
             menu.invoke_zarj();
+        } else if billentyu.chars().count() == 1 {
+            let betu = billentyu.to_lowercase();
+            if let Ok(index) = usize::try_from(menu.get_nyitott()) {
+                if let Some(tetel) = menusor::fomenuk().get(index).and_then(|fomenu| {
+                    fomenu
+                        .gyerekek
+                        .iter()
+                        .find(|tetel| gyorsbetu(tetel.magyar).as_deref() == Some(&betu))
+                }) {
+                    if let Some(parancs) = tetel_parancsa(tetel.azonosito) {
+                        let allapot = ProgramAllapot::olvas(app);
+                        if engedelyezett(&parancs, &allapot) {
+                            menu.invoke_valaszt(tetel.azonosito.into());
+                        }
+                    }
+                }
+            }
         }
         return;
     }
@@ -366,6 +401,23 @@ fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
     if let Some(parancs) = gyorsbill::felold(billentyu, allapot).and_then(billentyu_parancsa) {
         vegrehajt(app, parancs, kilep);
     }
+}
+
+fn gyorsbetu(felirat: &str) -> Option<String> {
+    let mut karakterek = felirat.chars().peekable();
+    while let Some(karakter) = karakterek.next() {
+        if karakter != '&' {
+            continue;
+        }
+        if karakterek.peek() == Some(&'&') {
+            karakterek.next();
+            continue;
+        }
+        return karakterek
+            .next()
+            .map(|betu| betu.to_lowercase().to_string());
+    }
+    None
 }
 
 fn paneleket_frissit(app: &AppWindow) {

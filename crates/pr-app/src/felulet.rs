@@ -11,7 +11,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::beallitas_tar::BeallitasIro;
@@ -167,6 +167,7 @@ pub(crate) struct Kezelo {
     eredmeny_ki: Sender<Eredmeny>,
     munkak: Arc<Sorban<Munka>>,
     gyoker: PathBuf,
+    gyorstar: Option<PathBuf>,
     indulo: InduloAllapot,
     mappa_sor: VecDeque<UtemezettMappa>,
     arc_ki: Sender<Foto>,
@@ -199,7 +200,7 @@ impl Kezelo {
             munkak,
             (eredmeny_ki, be),
             arc_ki,
-            None,
+            (None, None),
             felirat_mod,
         )
     }
@@ -218,7 +219,7 @@ impl Kezelo {
         munkak: Arc<Sorban<Munka>>,
         (eredmeny_ki, be): (Sender<Eredmeny>, Receiver<Eredmeny>),
         arc_ki: Sender<Foto>,
-        iro: Option<BeallitasIro>,
+        (gyorstar, iro): (Option<PathBuf>, Option<BeallitasIro>),
         felirat_mod: &str,
     ) -> Self {
         let allapot = Rc::new(RefCell::new(Allapot::uj(KEZDO_OSZLOP, Arc::clone(&munkak))));
@@ -252,6 +253,7 @@ impl Kezelo {
             eredmeny_ki,
             munkak,
             gyoker,
+            gyorstar,
             indulo: InduloAllapot::default(),
             mappa_sor: VecDeque::new(),
             arc_ki,
@@ -545,13 +547,24 @@ impl Kezelo {
             return;
         };
         let albumok = self.oldalsav_kezelo.borrow_mut().albumok.forras_atadasa();
-        self.figyelo_olvasas = munkasok::indit_mappafigyelo(
-            self.gyoker.clone(),
-            std::mem::take(&mut self.figyelo_ismert_almappak),
-            mappak,
-            self.eredmeny_ki.clone(),
-            albumok,
-        );
+        let ismert = std::mem::take(&mut self.figyelo_ismert_almappak);
+        self.figyelo_olvasas = match self.gyorstar.clone() {
+            Some(gyorstar) => munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
+                self.gyoker.clone(),
+                gyorstar,
+                ismert,
+                mappak,
+                self.eredmeny_ki.clone(),
+                albumok,
+            ),
+            None => munkasok::indit_mappafigyelo(
+                self.gyoker.clone(),
+                ismert,
+                mappak,
+                self.eredmeny_ki.clone(),
+                albumok,
+            ),
+        };
     }
 }
 
@@ -621,7 +634,10 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         munkak,
         (eredmeny_ki.clone(), eredmeny_be),
         arc_ki,
-        Some(BeallitasIro::indit(beallitas.gyorstar.clone())),
+        (
+            Some(beallitas.gyorstar.clone()),
+            Some(BeallitasIro::indit(beallitas.gyorstar.clone())),
+        ),
         &beallitas.felirat_mod,
     );
     kezelo.arc_szamlalo = arc_szamlalo;
@@ -646,14 +662,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
     let kilepo_iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
-
-    let idozito = Timer::default();
-    let gyenge = app.as_weak();
-    idozito.start(TimerMode::Repeated, Duration::from_millis(15), move || {
-        if let Some(app) = gyenge.upgrade() {
-            kezelo.utem(&app);
-        }
-    });
+    let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     app.run()?;
     // a Kilépés menüpont bezárási esemény nélkül állítja le az eseményhurkot

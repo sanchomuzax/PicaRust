@@ -95,6 +95,7 @@ impl Proba {
             eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: PathBuf::from("album"),
+            gyorstar: None,
             indulo: InduloAllapot {
                 kesz: true,
                 ..InduloAllapot::default()

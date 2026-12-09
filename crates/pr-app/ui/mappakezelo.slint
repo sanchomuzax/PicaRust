@@ -1,0 +1,773 @@
+// A Mappakezelő (#360): a fa és az állapotválasztó csak eseményeket továbbít.
+
+import { ListView } from "std-widgets.slint";
+
+export struct MappakezeloSor {
+    nev: string,
+    ut: string,
+    melyseg: int,
+    allapot: string,
+    nyitva: bool,
+    betoltes: bool,
+    arc-kizart: bool,
+    van-gyerek: bool,
+}
+
+// A PicasaPy PicasaButton nyugalmi színei.
+component MappakezeloGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <length> gomb-szelesseg: 82px;
+    callback kattintas();
+    out property <length> katt-x: root.absolute-position.x + root.width / 2;
+    out property <length> katt-y: root.absolute-position.y + root.height / 2;
+
+    width: root.gomb-szelesseg;
+    height: 28px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: #bbbbbb;
+    background: ta.has-hover ? @linear-gradient(180deg, #dadfe4 0%, #c6cacf 100%)
+        : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+    // A feliratok a PicasaPy (Qt) rajzához mérve ülnek lejjebb a középnél.
+    Text {
+        x: 0px;
+        y: 2px;
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    ta := TouchArea {
+        clicked => { root.kattintas(); }
+    }
+}
+
+// A jelvények és a nyíl apró téglalapokból állnak: nem függnek a betűkészlettől, és a
+// szoftveres megjelenítő nem forgat.
+component MappakezeloNyil inherits Rectangle {
+    in property <bool> nyitva;
+    in property <color> szin;
+    width: 12px;
+    height: 7px;
+    Rectangle {
+        visible: !root.nyitva;
+        x: 0px;
+        y: 0px;
+        width: 4px;
+        height: 7px;
+        for oszlop in 4: Rectangle {
+            x: oszlop * 1px;
+            y: oszlop * 1px;
+            width: 1px;
+            height: (7 - 2 * oszlop) * 1px;
+            background: root.szin;
+        }
+    }
+    Rectangle {
+        visible: root.nyitva;
+        x: 0px;
+        y: 1px;
+        width: 7px;
+        height: 4px;
+        for sor in 4: Rectangle {
+            x: sor * 1px;
+            y: sor * 1px;
+            width: (7 - 2 * sor) * 1px;
+            height: 1px;
+            background: root.szin;
+        }
+    }
+}
+
+// A PicasaPy FolderStateBadge rajza, 11 px-en.
+component MappakezeloJel inherits Rectangle {
+    in property <string> allapot;
+    in property <color> tint: #83a7bd;
+    width: 11px;
+    height: 11px;
+    Rectangle {
+        width: 11px;
+        height: 11px;
+        border-radius: 5.5px;
+        border-width: 1px;
+        border-color: root.allapot == "none" ? #c21d1e : root.tint;
+        background: root.allapot == "always" ? root.tint : transparent;
+    }
+    Rectangle {
+        visible: root.allapot == "once";
+        x: 0px;
+        y: 0px;
+        width: 6px;
+        height: 11px;
+        background: root.tint;
+    }
+    Rectangle {
+        visible: root.allapot == "always";
+        x: 0px;
+        y: 0px;
+        width: 11px;
+        height: 11px;
+        for magassag[i] in [4, 5, 6, 5, 4, 3]: Rectangle {
+            x: (2 + i) * 1px;
+            y: magassag * 1px;
+            width: 2px;
+            height: 2px;
+            background: #ffffff;
+        }
+    }
+    Rectangle {
+        visible: root.allapot == "none";
+        x: 0px;
+        y: 0px;
+        width: 11px;
+        height: 11px;
+        for i in 6: Rectangle {
+            x: (7 - i) * 1px;
+            y: (2 + i) * 1px;
+            width: 2px;
+            height: 2px;
+            background: #c21d1e;
+        }
+    }
+}
+
+// Az arcfelismerésből kizárt mappa jelvénye: áthúzott kör.
+component MappakezeloArcJel inherits Rectangle {
+    in property <color> tint;
+    width: 11px;
+    height: 11px;
+    border-radius: 5.5px;
+    border-width: 1px;
+    border-color: root.tint;
+    for i in 9: Rectangle {
+        x: (8 - i) * 1px;
+        y: (1 + i) * 1px;
+        width: 2px;
+        height: 2px;
+        background: root.tint;
+    }
+}
+
+component MappakezeloJelolo inherits Rectangle {
+    in property <bool> be;
+    width: 14px;
+    height: 14px;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    background: #ffffff;
+    Rectangle {
+        visible: root.be;
+        x: 1px;
+        y: 1px;
+        width: 12px;
+        height: 12px;
+        for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
+            x: (2 + i) * 1px;
+            y: magassag * 1px;
+            width: 1px;
+            height: 2px;
+            background: #83a7bd;
+        }
+    }
+}
+
+component MappakezeloAllapotSor inherits Rectangle {
+    in property <string> allapot;
+    in property <string> felirat;
+    in property <string> kivalasztott;
+    callback kattintas();
+    out property <length> katt-x: root.absolute-position.x + root.width / 2;
+    out property <length> katt-y: root.absolute-position.y + root.height / 2;
+
+    height: 33px;
+
+    Rectangle {
+        x: 0px;
+        y: 5px;
+        width: 24px;
+        height: 24px;
+        border-width: 1px;
+        border-radius: 12px;
+        border-color: #cdcdcd;
+        background: #ffffff;
+        Rectangle {
+            x: 6px;
+            y: 6px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: #83a7bd;
+            visible: root.allapot == root.kivalasztott;
+        }
+    }
+    MappakezeloJel {
+        x: 29px;
+        y: 11px;
+        allapot: root.allapot;
+    }
+    Text {
+        x: 45px;
+        y: 1px;
+        width: parent.width - 45px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    ta := TouchArea {
+        clicked => { root.kattintas(); }
+    }
+}
+
+export component Mappakezelo inherits Rectangle {
+    in property <[MappakezeloSor]> sorok;
+    in property <[string]> figyelt;
+    in property <bool> betoltes;
+    in property <string> varakozas-szoveg;
+    in property <string> mentesi-hiba;
+    in property <string> kijelolt-utvonal;
+    /// A kiemelés a figyelt mappák listájában van, nem a fában: a két lista kijelölése kizárja
+    /// egymást (picasa-mappakezelo.md 14.4).
+    in property <bool> kijelolt-a-listaban;
+    in property <string> kijelolt-allapot: "once";
+    in property <bool> arc-bekapcsolva: true;
+    in property <bool> arc-aktiv;
+    in property <int> modal-tipus: 0;
+    in property <string> modal-cim;
+    in property <string> modal-szoveg;
+    in property <string> modal-igen: "Igen";
+    in property <string> modal-nem: "Nem";
+    in property <bool> modal-van-megse;
+    in property <bool> modal-jelolo-lathato;
+    in property <bool> modal-jelolo;
+    in property <string> sugo-szoveg;
+
+    callback mappa-valasztva(string);
+    callback figyelt-valasztva(string);
+    callback mappa-nyitva(string);
+    callback allapot-valasztva(string);
+    callback arc-valasztva(bool);
+    callback ok();
+    callback megse();
+    callback sugo();
+    callback escre();
+    callback modal-valasz(int, bool);
+    callback modal-jelolo-valasztva();
+    callback modal-bezar();
+    callback hiba-bezar();
+
+    out property <length> egyszer-x: egyszer.katt-x;
+    out property <length> egyszer-y: egyszer.katt-y;
+    out property <length> kizar-x: kizar.katt-x;
+    out property <length> kizar-y: kizar.katt-y;
+    out property <length> mindig-x: mindig.katt-x;
+    out property <length> mindig-y: mindig.katt-y;
+    out property <length> ok-x: ok-gomb.katt-x;
+    out property <length> ok-y: ok-gomb.katt-y;
+    out property <length> megse-x: megse-gomb.katt-x;
+    out property <length> megse-y: megse-gomb.katt-y;
+    out property <length> arc-x: arc-sor.absolute-position.x + arc-sor.width / 2;
+    out property <length> arc-y: arc-sor.absolute-position.y + arc-sor.height / 2;
+    out property <length> arc-kapcsolo-x: arc-sor.absolute-position.x + arc-sor.width / 2;
+    out property <length> arc-kapcsolo-y: arc-sor.absolute-position.y + arc-sor.height / 2;
+    out property <length> modal-jelolo-x: modal-jelolo-sor.absolute-position.x + modal-jelolo-sor.width / 2;
+    out property <length> modal-jelolo-y: modal-jelolo-sor.absolute-position.y + modal-jelolo-sor.height / 2;
+    // az Igen a jobbra zárt gombsor bal szélső gombja (82 px gomb, 7 px köz)
+    out property <length> modal-igen-x: modal-gombsor.absolute-position.x + modal-gombsor.width
+        - 41px - (root.modal-van-megse ? 2 : 1) * 89px;
+    out property <length> modal-igen-y: modal-gombsor.absolute-position.y + 14px;
+    // a hibasáv bal széle (ott nincs felirat) és a bezáró gombja
+    out property <length> hiba-pont-x: hiba-sav.absolute-position.x + 3px;
+    out property <length> hiba-pont-y: hiba-sav.absolute-position.y + hiba-sav.height / 2;
+    out property <length> hiba-bezar-x: hiba-bezaras.katt-x;
+    out property <length> hiba-bezar-y: hiba-bezaras.katt-y;
+    out property <length> fa-sor-x: fa-lista.absolute-position.x + fa-lista.width / 2;
+    out property <length> fa-sor-y: fa-lista.absolute-position.y + 11px;
+    out property <length> fa-sor-magas: 22px;
+    out property <length> fa-kinyito-x: fa-lista.absolute-position.x + 12px;
+    out property <length> fa-sor-szel: fa-lista.width;
+    // a PicasaPy 550 x 450-es ablaktartalmának bal felső sarka
+    out property <length> tartalom-x: tartalom.absolute-position.x;
+    out property <length> tartalom-y: tartalom.absolute-position.y;
+
+    width: 100%;
+    height: 100%;
+
+    // A fa sorát látótérbe hozza (a PicasaPy `ListView.Contain` módja): a már látszó sornál
+    // nem mozdul.
+    public function fa-latoterbe(sor: int) {
+        if (sor * 22px < -fa-lista.viewport-y) {
+            fa-lista.viewport-y = -sor * 22px;
+        } else if ((sor + 1) * 22px > fa-lista.visible-height - fa-lista.viewport-y) {
+            fa-lista.viewport-y = fa-lista.visible-height - (sor + 1) * 22px;
+        }
+    }
+
+    background := Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+        TouchArea { }
+    }
+
+    // Felül a címsor (a PicasaPy-nál az ablakkezelőé), alatta a PicasaPy 550 x 450-es
+    // ablaktartalma ugyanazokon a helyeken.
+    panel := Rectangle {
+        x: floor((parent.width - self.width) / 2px) * 1px;
+        y: floor((parent.height - self.height) / 2px) * 1px;
+        width: min(parent.width - 24px, 550px);
+        height: min(parent.height - 24px, 478px);
+        background: #eaeaea;
+
+        Text {
+            x: 8px;
+            y: 0px;
+            width: parent.width - 16px;
+            height: 28px;
+            vertical-alignment: center;
+            text: "Mappakezelő";
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        Rectangle {
+            x: 0px;
+            y: 27px;
+            width: parent.width;
+            height: 1px;
+            background: #cdcdcd;
+        }
+
+        tartalom := Rectangle {
+            x: 0px;
+            y: 28px;
+            width: parent.width;
+            height: parent.height - 28px;
+            property <length> oszlop: floor((self.width - 18px) / 2px) * 1px;
+            property <length> jobb: 14px + self.oszlop;
+            property <length> alja: self.height - 36px;
+
+            Text {
+                x: 4px;
+                y: 5px;
+                width: parent.oszlop;
+                height: 17px;
+                vertical-alignment: center;
+                text: "Mappalista";
+                font-weight: 700;
+                color: #1c1b19;
+            }
+            Rectangle {
+                x: 4px;
+                y: 24px;
+                width: parent.oszlop;
+                height: parent.alja - 24px;
+                border-width: 1px;
+                border-color: #cdcdcd;
+                background: #ffffff;
+                fa-lista := ListView {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height - 2px;
+                    for sor in root.sorok: Rectangle {
+                        property <bool> kijelolt: !root.kijelolt-a-listaban && root.kijelolt-utvonal == sor.ut;
+                        property <length> behuzas: sor.melyseg * 17px;
+                        property <length> ikon-x: self.behuzas + (sor.arc-kizart ? 51px : 37px);
+                        property <color> tint: self.kijelolt ? #ffffff : #83a7bd;
+                        width: parent.width;
+                        height: 22px;
+                        background: self.kijelolt ? #25648b : tree-ta.has-hover ? #83a7bd : transparent;
+                        tree-ta := TouchArea {
+                            clicked => { root.mappa-valasztva(sor.ut); }
+                        }
+                        MappakezeloNyil {
+                            visible: sor.van-gyerek && !sor.betoltes;
+                            x: parent.behuzas + 6px;
+                            y: 7px;
+                            nyitva: sor.nyitva;
+                            szin: parent.kijelolt ? #ffffff : #e0a92e;
+                        }
+                        Text {
+                            visible: sor.betoltes;
+                            x: parent.behuzas + 6px;
+                            width: 12px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: "…";
+                            color: parent.kijelolt ? #ffffff : #1c1b19;
+                        }
+                        TouchArea {
+                            x: parent.behuzas + 6px;
+                            width: 12px;
+                            enabled: sor.van-gyerek && !sor.betoltes;
+                            clicked => { root.mappa-nyitva(sor.ut); }
+                        }
+                        MappakezeloJel {
+                            x: parent.behuzas + 22px;
+                            y: 5px;
+                            allapot: sor.allapot;
+                            tint: parent.tint;
+                        }
+                        MappakezeloArcJel {
+                            visible: sor.arc-kizart;
+                            x: parent.behuzas + 36px;
+                            y: 5px;
+                            tint: parent.tint;
+                        }
+                        // mappaikon (a PicasaPy FolderIcon rajza, 13 px)
+                        Rectangle {
+                            x: parent.ikon-x;
+                            y: 6px;
+                            width: 6px;
+                            height: 3px;
+                            background: #9dc0e0;
+                            border-width: 1px;
+                            border-color: #7ba3c8;
+                        }
+                        Rectangle {
+                            x: parent.ikon-x;
+                            y: 8px;
+                            width: 13px;
+                            height: 8px;
+                            border-radius: 2px;
+                            background: #9dc0e0;
+                            border-width: 1px;
+                            border-color: #7ba3c8;
+                        }
+                        Text {
+                            x: parent.ikon-x + 17px;
+                            y: 1px;
+                            width: parent.width - self.x;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: sor.nev;
+                            color: parent.kijelolt ? #ffffff : #1c1b19;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            // A Slint szövegének nincs sorköz-beállítása, a Qt 17 képpontos sorai ezért külön
+            // elemek; a tördelés a PicasaPy 232 képpontos dobozáé.
+            for sor[i] in [
+                "Minden mappa esetében megadhatja,",
+                "hogy a PicaRust keressen-e bennük",
+                "képeket. Kijelölhet egyes mappákat is, és",
+                "beállíthatja, hogy a program figyelje",
+                "bennük az új képek megjelenését.",
+            ]: Text {
+                x: tartalom.jobb;
+                y: 5px + i * 17px;
+                text: sor;
+                color: #1c1b19;
+            }
+            Text {
+                x: parent.jobb;
+                y: 94px;
+                width: parent.oszlop;
+                height: 17px;
+                vertical-alignment: center;
+                text: root.kijelolt-utvonal == "" ? "Jelölj ki egy mappát bal oldalt." : root.kijelolt-utvonal;
+                font-weight: 700;
+                overflow: elide;
+                color: #1c1b19;
+            }
+            Text {
+                x: parent.jobb;
+                y: 115px;
+                width: parent.oszlop;
+                height: 17px;
+                vertical-alignment: center;
+                text: "A jelenlegi mappára:";
+                color: #1c1b19;
+            }
+            Rectangle {
+                x: parent.jobb;
+                y: 135px;
+                width: 231px;
+                height: 172px;
+                border-width: 1px;
+                border-radius: 2px;
+                border-color: #cdcdcd;
+                background: #ffffff;
+
+                egyszer := MappakezeloAllapotSor {
+                    x: 8px;
+                    y: 21px;
+                    width: parent.width - 16px;
+                    allapot: "once";
+                    felirat: "Keresés egyszer";
+                    kivalasztott: root.kijelolt-allapot;
+                    kattintas => { root.allapot-valasztva("once"); }
+                }
+                kizar := MappakezeloAllapotSor {
+                    x: 8px;
+                    y: 54px;
+                    width: parent.width - 16px;
+                    allapot: "none";
+                    felirat: "Eltávolítás a PicaRustból";
+                    kivalasztott: root.kijelolt-allapot;
+                    kattintas => { root.allapot-valasztva("none"); }
+                }
+                mindig := MappakezeloAllapotSor {
+                    x: 8px;
+                    y: 87px;
+                    width: parent.width - 16px;
+                    allapot: "always";
+                    felirat: "Keresés mindig";
+                    kivalasztott: root.kijelolt-allapot;
+                    kattintas => { root.allapot-valasztva("always"); }
+                }
+                Rectangle {
+                    x: 8px;
+                    y: 137px;
+                    width: parent.width - 16px;
+                    height: 1px;
+                    background: #cdcdcd;
+                }
+                // Az `opacity` belül van: a burkolóeleme elrontaná a sor kivezetett
+                // `absolute-position` értékét.
+                arc-sor := Rectangle {
+                    x: 8px;
+                    y: 145px;
+                    width: parent.width - 16px;
+                    height: 17px;
+                    Rectangle {
+                        opacity: root.arc-aktiv ? 1 : 0.4;
+                        MappakezeloJelolo {
+                            x: 0px;
+                            y: 2px;
+                            be: root.arc-bekapcsolva;
+                        }
+                        Text {
+                            x: 24px;
+                            y: 1px;
+                            width: parent.width - 24px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: root.arc-bekapcsolva ? "Arcfelismerés bekapcsolva" : "Arcfelismerés kikapcsolva";
+                            color: #1c1b19;
+                        }
+                    }
+                    TouchArea {
+                        enabled: root.arc-aktiv;
+                        clicked => { root.arc-valasztva(!root.arc-bekapcsolva); }
+                    }
+                }
+            }
+
+            Text {
+                x: parent.jobb;
+                y: 312px;
+                width: parent.oszlop;
+                height: 17px;
+                vertical-alignment: center;
+                text: "Figyelt mappák";
+                font-weight: 700;
+                color: #1c1b19;
+            }
+            Rectangle {
+                x: parent.jobb;
+                y: 332px;
+                width: parent.oszlop;
+                height: max(0px, parent.alja - 332px);
+                border-width: 1px;
+                border-color: #cdcdcd;
+                background: #ffffff;
+                ListView {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height - 2px;
+                    for ut in root.figyelt: Rectangle {
+                        property <bool> kijelolt: root.kijelolt-a-listaban && root.kijelolt-utvonal == ut;
+                        width: parent.width;
+                        height: 22px;
+                        background: self.kijelolt ? #83a7bd : transparent;
+                        Text {
+                            x: 6px;
+                            y: 1px;
+                            width: parent.width - 12px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: ut;
+                            color: parent.kijelolt ? #ffffff : #1c1b19;
+                            overflow: elide;
+                        }
+                        TouchArea {
+                            clicked => { root.figyelt-valasztva(ut); }
+                        }
+                    }
+                }
+            }
+
+            ok-gomb := MappakezeloGomb {
+                x: parent.width - 312px;
+                y: parent.height - 32px;
+                gomb-szelesseg: 98px;
+                felirat: "OK";
+                kattintas => { root.ok(); }
+            }
+            megse-gomb := MappakezeloGomb {
+                x: parent.width - 207px;
+                y: parent.height - 32px;
+                gomb-szelesseg: 98px;
+                felirat: "Mégse";
+                kattintas => { root.megse(); }
+            }
+            MappakezeloGomb {
+                x: parent.width - 102px;
+                y: parent.height - 32px;
+                gomb-szelesseg: 98px;
+                felirat: "Súgó";
+                kattintas => { root.sugo(); }
+            }
+        }
+
+        if root.betoltes: Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: #f3f3f399;
+            TouchArea { }
+            Text {
+                x: 8px;
+                y: 8px;
+                width: parent.width - 16px;
+                height: parent.height - 16px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: root.varakozas-szoveg == "" ? "A mappafa betöltése" : root.varakozas-szoveg;
+                color: #555555;
+            }
+        }
+
+        // A sikertelen mentés a párbeszédben látszik, mint a PicasaPy piros hibasávja.
+        hiba-sav := Rectangle {
+            visible: root.mentesi-hiba != "";
+            x: 8px;
+            y: parent.height - 108px;
+            width: parent.width - 16px;
+            height: 60px;
+            border-radius: 4px;
+            background: #c0392b;
+            Text {
+                x: 10px;
+                y: 4px;
+                width: parent.width - 108px;
+                height: parent.height - 8px;
+                vertical-alignment: center;
+                text: root.mentesi-hiba;
+                wrap: word-wrap;
+                overflow: elide;
+                color: #ffffff;
+            }
+            hiba-bezaras := MappakezeloGomb {
+                x: parent.width - self.width - 8px;
+                y: (parent.height - self.height) / 2;
+                felirat: "Bezárás";
+                kattintas => { root.hiba-bezar(); }
+            }
+        }
+
+        Rectangle {
+            visible: root.modal-tipus != 0;
+            width: parent.width;
+            height: parent.height;
+            background: #00000099;
+            TouchArea { }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(parent.width - 32px, 470px);
+                height: root.modal-tipus == 3 ? 250px : 190px;
+                border-width: 1px;
+                border-color: #888888;
+                background: #f5f5f5;
+                VerticalLayout {
+                    x: 12px;
+                    y: 10px;
+                    width: parent.width - 24px;
+                    height: parent.height - 20px;
+                    spacing: 8px;
+                    Text {
+                        height: 24px;
+                        text: root.modal-cim;
+                        font-weight: 700;
+                        color: #252525;
+                    }
+                    Text {
+                        min-height: 0px;
+                        vertical-stretch: 1;
+                        text: root.modal-tipus == 3 ? root.sugo-szoveg : root.modal-szoveg;
+                        wrap: word-wrap;
+                        color: #303030;
+                    }
+                    // a `visible` belül van, ugyanazért, mint az arc-sornál az `opacity`
+                    modal-jelolo-sor := Rectangle {
+                        height: root.modal-jelolo-lathato ? 25px : 0px;
+                        Rectangle {
+                            visible: root.modal-jelolo-lathato;
+                            MappakezeloJelolo {
+                                x: 0px;
+                                y: (parent.height - self.height) / 2;
+                                be: root.modal-jelolo;
+                            }
+                            Text {
+                                x: 22px;
+                                width: parent.width - 22px;
+                                height: parent.height;
+                                vertical-alignment: center;
+                                text: "Ne kérdezze meg újra";
+                                color: #1c1b19;
+                            }
+                            TouchArea {
+                                clicked => { root.modal-jelolo-valasztva(); }
+                            }
+                        }
+                    }
+                    // Jobbra zárt gombsor elrendezés és `if` nélkül: a rejtett gomb nem foglal
+                    // helyet, és a szoftveres megjelenítő sem pánikol (az elrendezésen belül
+                    // eltűnő elem "RefCell already borrowed" hibát ad).
+                    modal-gombsor := Rectangle {
+                        height: 28px;
+                        property <length> megse-helye: root.modal-van-megse ? 89px : 0px;
+                        MappakezeloGomb {
+                            x: parent.width - 171px - parent.megse-helye;
+                            visible: root.modal-tipus == 1;
+                            felirat: root.modal-igen;
+                            kattintas => { root.modal-valasz(0, root.modal-jelolo); }
+                        }
+                        MappakezeloGomb {
+                            x: parent.width - 82px - parent.megse-helye;
+                            visible: root.modal-tipus == 1;
+                            felirat: root.modal-nem;
+                            kattintas => { root.modal-valasz(1, root.modal-jelolo); }
+                        }
+                        MappakezeloGomb {
+                            x: parent.width - 82px;
+                            visible: root.modal-van-megse;
+                            felirat: "Mégse";
+                            kattintas => { root.modal-valasz(2, root.modal-jelolo); }
+                        }
+                        MappakezeloGomb {
+                            x: parent.width - 82px;
+                            visible: root.modal-tipus == 2;
+                            felirat: "OK";
+                            kattintas => { root.modal-bezar(); }
+                        }
+                        MappakezeloGomb {
+                            x: parent.width - 82px;
+                            visible: root.modal-tipus == 3;
+                            felirat: "Bezárás";
+                            kattintas => { root.modal-bezar(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

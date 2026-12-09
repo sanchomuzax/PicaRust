@@ -5,12 +5,15 @@ import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
 import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
+import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
+import "fonts/OpenSans-Regular.ttf";
+import "fonts/OpenSans-Bold.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, TarsitasAllapot, HibasavAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, TarsitasAllapot, MappakezeloSor, HibasavAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -19,7 +22,7 @@ export component AppWindow inherits Window {
     min-width: 400px;
     min-height: 300px;
     background: #ffffff;
-    default-font-family: "Segoe UI";
+    default-font-family: "Open Sans";
     default-font-size: 12px;
     forward-focus: billentyuk;
 
@@ -49,6 +52,26 @@ export component AppWindow inherits Window {
     in-out property <bool> nezet-menu-nyitva: false;
     in-out property <bool> mappanezet-almenu-nyitva: false;
     in-out property <bool> gyorsbillentyu-almenu-nyitva: false;
+    in-out property <bool> mappakezelo-nyitva: false;
+    in property <[MappakezeloSor]> mappakezelo-sorok;
+    in property <[string]> mappakezelo-figyelt;
+    in property <bool> mappakezelo-betoltes;
+    in property <string> mappakezelo-varakozas-szoveg;
+    in property <string> mappakezelo-mentesi-hiba;
+    in property <string> mappakezelo-kijelolt-utvonal;
+    in property <bool> mappakezelo-kijelolt-a-listaban;
+    in property <string> mappakezelo-kijelolt-allapot;
+    in property <bool> mappakezelo-arc-bekapcsolva;
+    in property <bool> mappakezelo-arc-aktiv;
+    in property <int> mappakezelo-modal-tipus;
+    in property <string> mappakezelo-modal-cim;
+    in property <string> mappakezelo-modal-szoveg;
+    in property <string> mappakezelo-modal-igen;
+    in property <string> mappakezelo-modal-nem;
+    in property <bool> mappakezelo-modal-van-megse;
+    in property <bool> mappakezelo-modal-jelolo-lathato;
+    in property <bool> mappakezelo-modal-jelolo;
+    in property <string> mappakezelo-sugo-szoveg;
     in-out property <length> gorgetes <=> racs.gorgetes;
     in-out property <length> racs-tartalom <=> racs.tartalom;
     // az Esc ebből tudja, hogy a szűrés előtt a kijelölést kell törölnie
@@ -59,6 +82,35 @@ export component AppWindow inherits Window {
     out property <length> mappafejlec-y: MenuAllapot.magassag + 35px + oldalsav.mappak-teteje;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
+    out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
+    out property <length> mappakezelo-egyszer-y: mappakezelo-ablak.egyszer-y;
+    out property <length> mappakezelo-kizar-x: mappakezelo-ablak.kizar-x;
+    out property <length> mappakezelo-kizar-y: mappakezelo-ablak.kizar-y;
+    out property <length> mappakezelo-mindig-x: mappakezelo-ablak.mindig-x;
+    out property <length> mappakezelo-mindig-y: mappakezelo-ablak.mindig-y;
+    out property <length> mappakezelo-ok-x: mappakezelo-ablak.ok-x;
+    out property <length> mappakezelo-ok-y: mappakezelo-ablak.ok-y;
+    out property <length> mappakezelo-megse-x: mappakezelo-ablak.megse-x;
+    out property <length> mappakezelo-megse-y: mappakezelo-ablak.megse-y;
+    out property <length> mappakezelo-arc-x: mappakezelo-ablak.arc-x;
+    out property <length> mappakezelo-arc-y: mappakezelo-ablak.arc-y;
+    out property <length> mappakezelo-arc-kapcsolo-x: mappakezelo-ablak.arc-kapcsolo-x;
+    out property <length> mappakezelo-arc-kapcsolo-y: mappakezelo-ablak.arc-kapcsolo-y;
+    out property <length> mappakezelo-modal-jelolo-x: mappakezelo-ablak.modal-jelolo-x;
+    out property <length> mappakezelo-modal-jelolo-y: mappakezelo-ablak.modal-jelolo-y;
+    out property <length> mappakezelo-modal-igen-x: mappakezelo-ablak.modal-igen-x;
+    out property <length> mappakezelo-modal-igen-y: mappakezelo-ablak.modal-igen-y;
+    out property <length> mappakezelo-hiba-pont-x: mappakezelo-ablak.hiba-pont-x;
+    out property <length> mappakezelo-hiba-pont-y: mappakezelo-ablak.hiba-pont-y;
+    out property <length> mappakezelo-hiba-bezar-x: mappakezelo-ablak.hiba-bezar-x;
+    out property <length> mappakezelo-hiba-bezar-y: mappakezelo-ablak.hiba-bezar-y;
+    out property <length> mappakezelo-fa-x: mappakezelo-ablak.fa-sor-x;
+    out property <length> mappakezelo-fa-y: mappakezelo-ablak.fa-sor-y;
+    out property <length> mappakezelo-fa-kinyito-x: mappakezelo-ablak.fa-kinyito-x;
+    out property <length> mappakezelo-fa-szel: mappakezelo-ablak.fa-sor-szel;
+    out property <length> mappakezelo-fa-sormagas: mappakezelo-ablak.fa-sor-magas;
+    out property <length> mappakezelo-tartalom-x: mappakezelo-ablak.tartalom-x;
+    out property <length> mappakezelo-tartalom-y: mappakezelo-ablak.tartalom-y;
 
     callback album-valasztva(string);
     callback albumfejlec-kapcsol();
@@ -75,6 +127,23 @@ export component AppWindow inherits Window {
     callback leiras-szerkesztve(int, string);
     callback fejlec-csillagozottak();
     callback vissza();
+    callback mappakezelo-kerve();
+    callback mappakezelo-allapot-valasztva(string);
+    callback mappakezelo-mappa-valasztva(string);
+    callback mappakezelo-figyelt-valasztva(string);
+    callback mappakezelo-mappa-nyitva(string);
+    callback mappakezelo-arc-valasztva(bool);
+    callback mappakezelo-ok();
+    callback mappakezelo-megse();
+    callback mappakezelo-sugo();
+    callback mappakezelo-esc();
+    callback mappakezelo-modal-valasz(int, bool);
+    callback mappakezelo-modal-jelolo-valasztva();
+    callback mappakezelo-modal-bezar();
+    callback mappakezelo-hiba-bezar();
+    public function mappakezelo-fa-latoterbe(sor: int) {
+        mappakezelo-ablak.fa-latoterbe(sor);
+    }
     // Ctrl+Home (hamis) és Ctrl+End (igaz): a rács a könyvtár elejére, illetve az utolsó mappához
     callback konyvtar-szele(bool);
     // a rács görgetősávjának album-ugró gombjai (igaz: lefelé)
@@ -111,6 +180,13 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
+            // a nyitott Mappakezelőnél csak az Esc számít (#360)
+            if (root.mappakezelo-nyitva) {
+                if (event.text == Key.Escape) {
+                    root.mappakezelo-esc();
+                }
+                return accept;
+            }
             // a nyitott Időrend minden billentyűt maga kap
             if (IdorendAllapot.nyitva) {
                 IdorendAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
@@ -120,8 +196,7 @@ export component AppWindow inherits Window {
             // amit a kereső- vagy leírásmező nem kér magának, az sem könyvtári parancs
             if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban) {
                 return reject;
-            }
-            if (root.nezet-menu-nyitva) {
+            } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) {
                     root.zard-menut();
@@ -423,5 +498,41 @@ export component AppWindow inherits Window {
         Hibasav {
             ablak-szelesseg: root.width;
         }
+    }
+
+    mappakezelo-ablak := Mappakezelo {
+        visible: root.mappakezelo-nyitva;
+        sorok: root.mappakezelo-sorok;
+        figyelt: root.mappakezelo-figyelt;
+        betoltes: root.mappakezelo-betoltes;
+        varakozas-szoveg: root.mappakezelo-varakozas-szoveg;
+        mentesi-hiba: root.mappakezelo-mentesi-hiba;
+        kijelolt-utvonal: root.mappakezelo-kijelolt-utvonal;
+        kijelolt-a-listaban: root.mappakezelo-kijelolt-a-listaban;
+        kijelolt-allapot: root.mappakezelo-kijelolt-allapot;
+        arc-bekapcsolva: root.mappakezelo-arc-bekapcsolva;
+        arc-aktiv: root.mappakezelo-arc-aktiv;
+        modal-tipus: root.mappakezelo-modal-tipus;
+        modal-cim: root.mappakezelo-modal-cim;
+        modal-szoveg: root.mappakezelo-modal-szoveg;
+        modal-igen: root.mappakezelo-modal-igen;
+        modal-nem: root.mappakezelo-modal-nem;
+        modal-van-megse: root.mappakezelo-modal-van-megse;
+        modal-jelolo-lathato: root.mappakezelo-modal-jelolo-lathato;
+        modal-jelolo: root.mappakezelo-modal-jelolo;
+        sugo-szoveg: root.mappakezelo-sugo-szoveg;
+        mappa-valasztva(ut) => { root.mappakezelo-mappa-valasztva(ut); }
+        figyelt-valasztva(ut) => { root.mappakezelo-figyelt-valasztva(ut); }
+        mappa-nyitva(ut) => { root.mappakezelo-mappa-nyitva(ut); }
+        allapot-valasztva(allapot) => { root.mappakezelo-allapot-valasztva(allapot); }
+        arc-valasztva(be) => { root.mappakezelo-arc-valasztva(be); }
+        ok => { root.mappakezelo-ok(); }
+        megse => { root.mappakezelo-megse(); }
+        sugo => { root.mappakezelo-sugo(); }
+        escre => { root.mappakezelo-esc(); }
+        modal-valasz(valasz, nema) => { root.mappakezelo-modal-valasz(valasz, nema); }
+        modal-jelolo-valasztva => { root.mappakezelo-modal-jelolo-valasztva(); }
+        modal-bezar => { root.mappakezelo-modal-bezar(); }
+        hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
 }

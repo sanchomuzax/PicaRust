@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
+use pr_scan::scanlist::ScanList;
+
 /// A nézetbeállítások mentésének maximális várakozási ideje bezáráskor.
 pub(crate) const KILEPESI_MENTES_HATARIDO: Duration = Duration::from_secs(2);
 
@@ -331,14 +333,23 @@ fn xdg_felhasznaloi_mappak(home: Option<&Path>) -> HashMap<String, PathBuf> {
     terkep
 }
 
+/// A Mappakezelő bejárási listájának fájlneve az adatmappában.
+pub const SCANLIST_FAJL: &str = "scanlist.txt";
+
+/// A mentett bejárási lista; hiányzó vagy olvashatatlan fájlnál üres. Háttérszálon hívandó.
+pub fn scanlista_beolvas(gyorstar: &Path) -> ScanList {
+    std::fs::read(gyorstar.join(SCANLIST_FAJL))
+        .ok()
+        .and_then(|bajtok| pr_scan::scanlist::read_scan_list(&bajtok).ok())
+        .unwrap_or_default()
+}
+
 /// Beolvassa a figyelt gyökereket a `watchedfolders.txt`-ből, vagy visszaesik a fő gyökérre.
 pub fn figyelt_gyokerek_beolvas(gyorstar: &Path, gyoker: &Path) -> Vec<String> {
     let watched_fajl = gyorstar.join("watchedfolders.txt");
     if let Ok(bajtok) = std::fs::read(watched_fajl) {
         if let Ok(lista) = pr_scan::watched::read_watched_folders(&bajtok) {
-            if !lista.is_empty() {
-                return lista;
-            }
+            return lista;
         }
     }
     let gyoker_str = gyoker.to_string_lossy().into_owned();
@@ -379,6 +390,22 @@ mod tesztek {
             .collect();
         let _ = std::fs::remove_dir_all(&sajat);
         assert_eq!(kapott, vart);
+        Ok(())
+    }
+
+    #[test]
+    fn az_ures_figyelt_lista_mentett_ures_erteket_jelent() -> Result<(), String> {
+        let tarolo = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!("pr-360-ures-figyelt-{}", std::process::id()));
+        std::fs::create_dir_all(&tarolo).map_err(|hiba| hiba.to_string())?;
+        std::fs::write(tarolo.join("watchedfolders.txt"), []).map_err(|hiba| hiba.to_string())?;
+        let kapott = figyelt_gyokerek_beolvas(&tarolo, Path::new("/keptar"));
+        let _ = std::fs::remove_dir_all(&tarolo);
+        assert!(kapott.is_empty());
         Ok(())
     }
 
