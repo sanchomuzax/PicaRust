@@ -55,7 +55,7 @@ export component Racs inherits Rectangle {
     // a lista teljes magassága (`elrendezes::sor_teteje`); a `Flickable` ehhez határol
     pure callback lista-magassag(length, int) -> length;
 
-    // Saját ablakolás: a Slint `ListView` eltérő sormagasságnál átlaggal becsli a görgetést,
+    // Saját sorablak-kezelés: a Slint `ListView` eltérő sormagasságnál átlaggal becsli a görgetést,
     // ezért itt a `viewport-y` valódi képpont, és csak a látható sorok épülnek fel.
     private property <int> elso-sor: root.elso-lathato(racs.viewport-y, root.racs-sor-magassag,
         root.sorok.length);
