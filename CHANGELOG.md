@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.18.0] - 2026-12-10
+
+- A felület feliratait (a Georgia betűs mappafejléc kivételével) a programba ágyazott Open Sans betű rajzolja, mint a PicasaPy-ban, ezért a szöveg szélessége és kinézete a rendszer betűitől függetlenül ugyanaz Windowson és Linuxon (#419).
+
 ## [0.17.0] - 2026-12-09
 
 - Az Eszközök ▸ Mappakezelő menüpont és az Alt+E, majd M gyorsbillentyű megnyitja a Mappakezelőt PicasaPy-val egyező Open Sans betűtípussal; a fa soronként nyílik, a figyelt mappák listájából választott mappáig magától kinyílik és odagörget, a képtáron kívüli figyelt mappák újraindítás után is beolvasódnak és figyeltek maradnak, a kizárt mappa eltűnik az oldalsávból, a sikertelen mentést a párbeszéd jelzi, az arcadatot tartalmazó, képtáron kívüli figyelt mappa arckizárása is megerősítést kér, és az Alt+gyorsbetű minden főmenüt megnyit, nyitott menünél a másik főmenüre vált, a tételt pedig a sima gyorsbetű váltja ki, ahogy a PicasaPy-ban (#360).
