@@ -105,7 +105,12 @@ impl Keptar {
             &Szupercsoportok::repository_bol([]),
         )
         .map_err(|hiba| hiba.to_string())?;
-        let gyoker = format!("{}/", self.gyoker.to_string_lossy());
+        // Windowson a mappaazonosító a rendszer elválasztójával épül
+        let gyoker = format!(
+            "{}{}",
+            self.gyoker.to_string_lossy(),
+            std::path::MAIN_SEPARATOR
+        );
         Ok(modell
             .kartyak()
             .iter()
