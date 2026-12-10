@@ -12,6 +12,8 @@ use crate::gyorsbill::KOTESEK;
 use crate::menusor::{bejar, fomenuk, Fajta, Tetel, MUKODO_TETELEK};
 use crate::{MenuAllapot, NezetMenuAllapot};
 
+#[path = "diavetites_felulet_tesztek.rs"]
+mod diavetites;
 #[path = "menusor_mappakezelo_tesztek.rs"]
 mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
@@ -21,8 +23,6 @@ mod probapad;
 mod helyi_menu;
 #[path = "idorend_felulet_tesztek.rs"]
 mod idorend;
-#[path = "diavetites_felulet_tesztek.rs"]
-mod diavetites;
 // a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
 #[path = "menusor_gyorsbillentyu_tesztek.rs"]
 mod gyorsbillentyu;
