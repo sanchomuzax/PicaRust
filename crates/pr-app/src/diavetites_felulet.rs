@@ -42,6 +42,8 @@ pub(crate) struct DiavetitesKezelo {
     kepek: HashMap<PathBuf, Pixelek>,
     kep_sorrend: VecDeque<PathBuf>,
     kert: HashSet<PathBuf>,
+    /// Nem dekódolható képek: amíg a dia az aktuális vagy a következő, nem kérjük újra (#441).
+    hibas: HashSet<PathBuf>,
     atmenet: Option<AtmenetAllapot>,
     elozo_mozgas: Option<(f32, f32, f64)>,
 }
@@ -63,14 +65,24 @@ impl DiavetitesKezelo {
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
+            hibas: HashSet::new(),
             atmenet: None,
             elozo_mozgas: None,
         }
     }
 
+    /// Van-e még meg nem érkezett dekódolási válasz (a tesztek erre várnak).
+    #[cfg(test)]
+    pub(crate) fn dekodolas_folyamatban(&self) -> bool {
+        !self.kert.is_empty()
+    }
+
     /// A háttérszálról megérkezett teljes felbontású kép átvétele.
     pub(crate) fn kep_erkezett(&mut self, app: &AppWindow, ut: &Path, kep: Option<Pixelek>) {
         self.kert.remove(ut);
+        if kep.is_none() && self.modell.nyitva() {
+            self.hibas.insert(ut.to_path_buf());
+        }
         if let Some(pixelek) = kep {
             if !self.kepek.contains_key(ut) {
                 self.kep_sorrend.push_back(ut.to_path_buf());
@@ -243,6 +255,8 @@ impl DiavetitesKezelo {
         self.modell.leallit();
         self.atmenet = None;
         self.elozo_mozgas = None;
+        // a következő indítás a sérült képeket is újra megpróbálja
+        self.hibas.clear();
 
         let idorend = app.global::<IdorendAllapot>();
         idorend.set_zarodik(false);
@@ -279,12 +293,17 @@ impl DiavetitesKezelo {
         if let Some(pix) = self.kepek.get(&dia.ut) {
             return Some(kep_slintbe(&forgatott_pixelek(pix, dia.forgatas)));
         }
-        if self.kert.insert(dia.ut.clone()) {
-            munkasok::diavetites_kep(dia.ut.clone(), self.eredmeny_ki.clone());
+        self.kepet_ker(&dia.ut);
+        // A PicasaPy-ban a sérült dia fekete: a rács bélyegképe és helyőrzője sem látszik.
+        if self.hibas.contains(&dia.ut) {
+            return None;
         }
         let Ok(mut allapot) = self.allapot.try_borrow_mut() else {
             return None;
         };
+        if allapot.belyegkep_hibas(&dia.ut) {
+            return None;
+        }
         let id = dia
             .grid_id
             .filter(|&id| allapot.fotok.get(id).is_some_and(|f| f.ut == dia.ut))
@@ -307,18 +326,25 @@ impl DiavetitesKezelo {
         Some(kep_slintbe(&forgatott_pixelek(&pix, dia.forgatas)))
     }
 
+    /// Egy képet egyszerre egyszer kérünk, a sikertelent pedig nem kérjük újra.
+    fn kepet_ker(&mut self, ut: &Path) {
+        if !self.hibas.contains(ut) && self.kert.insert(ut.to_path_buf()) {
+            munkasok::diavetites_kep(ut.to_path_buf(), self.eredmeny_ki.clone());
+        }
+    }
+
+    fn kovetkezo_ut(&self) -> Option<PathBuf> {
+        let most = self.modell.aktualis_index()?;
+        let kov = self.modell.kovetkezo_index(most, 1)?;
+        self.modell.diak_ut(kov).map(PathBuf::from)
+    }
+
     fn elobetolt(&mut self) {
-        let Some(most) = self.modell.aktualis_index() else {
+        let Some(ut) = self.kovetkezo_ut() else {
             return;
         };
-        let Some(kov) = self.modell.kovetkezo_index(most, 1) else {
-            return;
-        };
-        let Some(ut) = self.modell.diak_ut(kov).map(PathBuf::from) else {
-            return;
-        };
-        if !self.kepek.contains_key(&ut) && self.kert.insert(ut.clone()) {
-            munkasok::diavetites_kep(ut, self.eredmeny_ki.clone());
+        if !self.kepek.contains_key(&ut) {
+            self.kepet_ker(&ut);
         }
     }
 
@@ -326,6 +352,11 @@ impl DiavetitesKezelo {
         let Some(dia) = self.modell.aktualis_dia().cloned() else {
             return;
         };
+        // A PicasaPy a forrás újbóli beállításakor próbálja újra: ami már se nem látszik, se
+        // nem a következő, azt a visszatéréskor megint dekódoljuk.
+        let kovetkezo = self.kovetkezo_ut();
+        self.hibas
+            .retain(|ut| *ut == dia.ut || Some(ut) == kovetkezo.as_ref());
         let kep = self.dia_kep(&dia).unwrap_or_default();
         app.global::<DiavetitesAllapot>().set_kep(kep);
         self.elobetolt();
@@ -480,6 +511,16 @@ impl DiavetitesKezelo {
         }
         let elozo_kep = app.global::<DiavetitesAllapot>().get_kep();
         match self.modell.lejatszas_kapcsol() {
+            // A PicasaPy kártyaképe sérült fotónál üres: nincs mit felúsztatni (#441).
+            KapcsolasEredmeny::CimkartyaFeluszas
+                if self
+                    .modell
+                    .aktualis_dia()
+                    .is_some_and(|d| self.hibas.contains(&d.ut)) =>
+            {
+                self.modell.cimkartya_feluszas_vege();
+                self.felulet_szinkronizal(&app, false);
+            }
             KapcsolasEredmeny::CimkartyaFeluszas => {
                 let szurke = self.cimkartya_kep(&elozo_kep);
                 self.felulet_szinkronizal(&app, false);
