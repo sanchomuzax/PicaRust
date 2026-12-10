@@ -272,7 +272,7 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
         let kep: Option<Pixelek> = belyegkep::dekodol(&ut, 1920)
             .map(|k| belyegkep::kicsinyit(k, 2560, 2560).into())
-            .map_err(|e| naplo(&format!("diavetites kepnyitasi hiba: {e}")))
+            .map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}")))
             .ok();
         let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });
     });
