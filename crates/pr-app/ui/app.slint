@@ -8,6 +8,7 @@ import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "old
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
+import { PicasaAtvetelDialog, PicasaMappaAjanlat } from "picasa_atvetel.slint";
 import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
@@ -15,7 +16,7 @@ import { Hibasav, HibasavAllapot } from "hibasav.slint";
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, TarsitasAllapot, MappakezeloSor, HibasavAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, MappakezeloSor, HibasavAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -78,6 +79,38 @@ export component AppWindow inherits Window {
     in-out property <length> racs-tartalom <=> racs.tartalom;
     // az Esc ebből tudja, hogy a szűrés előtt a kijelölést kell törölnie
     in property <bool> van-kijeloles;
+    in-out property <bool> picasa-dialog-open: false;
+    in-out property <string> picasa-dialog-mode: "adat";
+    in-out property <string> picasa-source-folder;
+    in-out property <[PicasaMappaAjanlat]> picasa-javaslatok;
+    in-out property <string> picasa-feedback;
+    in-out property <string> picasa-import-headline: "Válasszon ki kézzel egy Picasa2-mappát, vagy hagyja üresen a mezőt az automatikusan felismert telepítések használatához.";
+    in-out property <string> picasa-import-result;
+    in-out property <string> picasa-import-video-dates;
+    in-out property <string> picasa-import-video-errors;
+    in-out property <string> picasa-import-skipped;
+    in-out property <bool> picasa-import-result-visible: false;
+    in-out property <bool> picasa-import-running: false;
+    in-out property <string> picasa-import-close-label: "OK";
+    in-out property <string> picasa-discovery-status;
+    in-out property <bool> picasa-discovery-searching: false;
+    in-out property <string> picasa-data-title: "Import a Picasából";
+    out property <length> picasa-lista-gorgetese: picasa-dialog.lista-gorgetese;
+    out property <bool> picasa-lista-latszik: picasa-dialog.lista-latszik;
+    out property <length> picasa-halasztas-gomb-x: picasa-dialog.halasztas-gomb-x;
+    out property <length> picasa-halasztas-gomb-y: picasa-dialog.halasztas-gomb-y;
+    out property <length> picasa-atvetel-gomb-x: picasa-dialog.atvetel-gomb-x;
+    out property <length> picasa-atvetel-gomb-y: picasa-dialog.atvetel-gomb-y;
+    out property <length> picasa-import-gomb-x: picasa-dialog.adat-import-gomb-x;
+    out property <length> picasa-import-gomb-y: picasa-dialog.adat-import-gomb-y;
+    out property <string> picasa-statusz-kiirt: picasa-dialog.statusz-kiirt;
+    out property <length> picasa-import-skipped-y: picasa-dialog.adat-kihagyott-y;
+    out property <length> picasa-kezi-tallozas-gomb-x: picasa-dialog.kezi-tallozas-gomb-x;
+    out property <length> picasa-kezi-tallozas-gomb-y: picasa-dialog.kezi-tallozas-gomb-y;
+    out property <length> picasa-adat-tallozas-gomb-x: picasa-dialog.adat-tallozas-gomb-x;
+    out property <length> picasa-adat-tallozas-gomb-y: picasa-dialog.adat-tallozas-gomb-y;
+    out property <length> picasa-bezaras-gomb-x: picasa-dialog.adat-bezaras-gomb-x;
+    out property <length> picasa-bezaras-gomb-y: picasa-dialog.adat-bezaras-gomb-y;
     in property <int> kijelolt-db: 0;
     in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
@@ -86,6 +119,19 @@ export component AppWindow inherits Window {
     out property <length> allapot-szoveg-szelesseg: allapot-szoveg.preferred-width;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
+    out property <length> picasa-dialog-cel-szelesseg: root.picasa-dialog-mode == "ajanlat" ? 480px : 620px;
+    out property <length> picasa-dialog-cel-magassag: root.picasa-dialog-mode == "ajanlat" ? 420px : 410px;
+    out property <length> picasa-dialog-x: max(12px, (root.width - root.picasa-dialog-cel-szelesseg) / 2);
+    out property <length> picasa-dialog-y: max(12px, (root.height - root.picasa-dialog-cel-magassag) / 2);
+    out property <length> picasa-dialog-szelesseg: min(root.picasa-dialog-cel-szelesseg, root.width - 24px);
+    out property <length> picasa-dialog-magassag: min(root.picasa-dialog-cel-magassag, root.height - 24px);
+    out property <length> picasa-dialog-akcio-y: root.picasa-dialog-y + root.picasa-dialog-magassag - 33px;
+    out property <length> picasa-dialog-tallozas-y: root.picasa-dialog-y + 128px;
+    out property <length> picasa-dialog-javaslat-x: root.picasa-dialog-x + 44px;
+    out property <length> picasa-dialog-javaslat-elso-y: root.picasa-dialog-y + 105px;
+    out property <length> picasa-dialog-javaslat-masodik-y: root.picasa-dialog-y + 131px;
+    out property <length> picasa-dialog-bezaras-x: root.picasa-dialog-x + root.picasa-dialog-szelesseg - 60px;
+    out property <length> picasa-dialog-muvelet-x: root.picasa-dialog-x + root.picasa-dialog-szelesseg - 174px;
     out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
     out property <length> mappakezelo-egyszer-y: mappakezelo-ablak.egyszer-y;
     out property <length> mappakezelo-kizar-x: mappakezelo-ablak.kizar-x;
@@ -150,6 +196,15 @@ export component AppWindow inherits Window {
     }
     // Ctrl+Home (hamis) és Ctrl+End (igaz): a rács a könyvtár elejére, illetve az utolsó mappához
     callback konyvtar-szele(bool);
+    callback picasa-import-requested();
+    // az első indítás migrációs ágának "frissítés" választása: a PicasaImportDialog újranyitása
+    callback picasa-offer-requested();
+    callback picasa-tallozas-kerve();
+    callback picasa-adat-import-kerve(string);
+    callback picasa-bezaras-kerve();
+    callback picasa-halasztas-kerve();
+    callback picasa-atvetel-kerve();
+    callback picasa-mappa-kijeloles-valtozott(int);
     // a rács görgetősávjának album-ugró gombjai (igaz: lefelé)
     callback album-ugras(bool);
     pure callback racs-elso-sor(length, length, int) -> int;
@@ -170,11 +225,22 @@ export component AppWindow inherits Window {
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
     changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
+    // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
+    // megnyílhat, ilyenkor a gépelés és az Esc nem juthat a párbeszéd alatti mezőbe
+    changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
 
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
+            if (root.picasa-dialog-open) {
+                if (root.picasa-dialog-mode == "ajanlat" && event.text == Key.Escape) {
+                    root.picasa-halasztas-kerve();
+                } else if (root.picasa-dialog-mode == "adat" && event.text == Key.Escape) {
+                    root.picasa-bezaras-kerve();
+                }
+                return accept;
+            }
             // a Társítás ablakai modálisak: csak az Esc számít
             if (root.tarsitas-nyitva) {
                 if (event.text == Key.Escape && TarsitasAllapot.hiba != "") {
@@ -496,6 +562,37 @@ export component AppWindow inherits Window {
             y: 0px;
             width: root.width;
             height: root.height;
+        }
+
+        picasa-dialog := PicasaAtvetelDialog {
+            visible: root.picasa-dialog-open;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            mod: root.picasa-dialog-mode;
+            forras <=> root.picasa-source-folder;
+            javaslatok: root.picasa-javaslatok;
+            visszajelzes: root.picasa-feedback;
+            adat-cimsor: root.picasa-import-headline;
+            adat-cim: root.picasa-data-title;
+            adat-eredmeny: root.picasa-import-result;
+            adat-video-datumok: root.picasa-import-video-dates;
+            adat-video-hibak: root.picasa-import-video-errors;
+            adat-kihagyott: root.picasa-import-skipped;
+            adat-eredmeny-latszik: root.picasa-import-result-visible;
+            adat-futasban: root.picasa-import-running;
+            adat-bezaras-felirat: root.picasa-import-close-label;
+            felderitesi-statusz: root.picasa-discovery-status;
+            felderites-futasban: root.picasa-discovery-searching;
+            tallozas => { root.picasa-tallozas-kerve(); }
+            inditas(utvonal) => { root.picasa-adat-import-kerve(utvonal); }
+            bezaras => { root.picasa-bezaras-kerve(); }
+            halasztas => { root.picasa-halasztas-kerve(); }
+            atvetel => { root.picasa-atvetel-kerve(); }
+            mappa-kijeloles-valtozott(index) => {
+                root.picasa-mappa-kijeloles-valtozott(index);
+            }
         }
 
         // a hibasáv az összes ablak fölött látszik (#414, PicasaPy `MainErrorBanner.qml`)

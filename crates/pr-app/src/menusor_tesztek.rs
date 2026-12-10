@@ -619,6 +619,7 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "menuViewAlbumThumbnails",
         "menuViewSimplifiedTreeView",
         "menuToolsFolderManager",
+        "menuToolsImportFromPicasa",
     ];
     let mukodok: Vec<&str> = bejar()
         .iter()

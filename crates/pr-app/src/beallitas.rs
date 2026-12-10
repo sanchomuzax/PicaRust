@@ -31,8 +31,8 @@ pub struct Beallitas {
     pub felirat_mod: String,
     pub(crate) felirat_mod_kapcsolo: bool,
     /// A `--kepernyokep` képén lenyitva látszó főmenü (`menuView` vagy `Nézet`), helyi menü
-    /// (`photoContextMenu`, `folderContextMenu`) vagy Társítás-nézet (`contextMenuOpenWithMenu`,
-    /// `openWithDialog`).
+    /// (`photoContextMenu`, `folderContextMenu`), Társítás-nézet (`contextMenuOpenWithMenu`,
+    /// `openWithDialog`) vagy Picasa importpárbeszéd (`picasa-offer`, `picasa-data`).
     pub kepernyokep_menu: Option<String>,
     /// A `--kepernyokep` képen nyitva látszó Mappakezelő.
     pub kepernyokep_mappakezelo: bool,

@@ -158,6 +158,7 @@ pub(crate) enum FeluletiEsemeny {
     /// Az Esc a könyvtárban.
     KijelolesTorlese,
     CellaMeret(f32),
+    PicasaMappakUjratoltese(PathBuf),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
 }
@@ -363,6 +364,13 @@ impl Kezelo {
                 FeluletiEsemeny::CellaMeret(meret) => {
                     app.set_cella_meret(meret);
                     self.atmeretezes(app);
+                }
+                FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar) => {
+                    munkasok::picasa::indit_mappak_ujratoltes(
+                        self.gyoker.clone(),
+                        gyorstar,
+                        self.eredmeny_ki.clone(),
+                    );
                 }
                 FeluletiEsemeny::LeirasSzerkesztve(mappa, szoveg) => {
                     let ut = self.allapot.borrow().mappa_ut(mappa);

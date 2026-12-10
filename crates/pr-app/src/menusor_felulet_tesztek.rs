@@ -346,6 +346,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuViewTimeline".to_string());
     vart_elo.insert("menuFileAddFolder".to_string());
     vart_elo.insert("menuToolsFolderManager".to_string());
+    vart_elo.insert("menuToolsImportFromPicasa".to_string());
     for azonosito in [
         "menuViewThumbCaptionNone",
         "menuViewThumbCaptionFilename",

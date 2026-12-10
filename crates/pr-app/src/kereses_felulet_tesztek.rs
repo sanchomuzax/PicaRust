@@ -29,6 +29,9 @@ const VARAKOZAS: Duration = Duration::from_secs(15);
 #[path = "kereses_kijeloles_tesztek.rs"]
 mod kijelolessel;
 
+#[path = "kereses_picasa_tesztek.rs"]
+mod picasa;
+
 const MIND: [&str; 6] = [
     "kutya.png",
     "tenger-este.png",
