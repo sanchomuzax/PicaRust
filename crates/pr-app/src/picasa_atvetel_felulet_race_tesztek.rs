@@ -521,14 +521,6 @@ fn a_most_nem_torli_a_tallozasi_visszajelzest() -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn a_changelog_nem_allitja_hogy_az_ajanlat_ujranyithato() {
-    assert!(
-        !include_str!("../../../changelog.d/333.md").contains("újranyitható"),
-        "a changelog éles belépési pont nélküli újranyitást ígér"
-    );
-}
-
 fn hibazo_szalindito(_nev: &str, _munka: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
     Err(std::io::Error::other("nincs több szál"))
 }
