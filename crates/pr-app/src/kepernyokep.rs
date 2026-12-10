@@ -16,7 +16,7 @@ use crate::beallitas::{Beallitas, KepernyokepBeallitas};
 use crate::feladat::Sorban;
 use crate::felulet::Kezelo;
 use crate::munkasok::{self, Eredmeny, Munka};
-use crate::{naplo, AppWindow, IdorendAllapot};
+use crate::{naplo, AppWindow, DiavetitesAllapot, IdorendAllapot};
 
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
@@ -104,6 +104,8 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         beallitas.kepernyokep_menu.as_deref(),
         beallitas.felirat_mod_kapcsolo,
         beallitas.kepernyokep_mappakezelo,
+        0,
+        0,
     )
 }
 
@@ -113,7 +115,23 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
-    keszit_menuvel_belso(cel, menu, false, false)
+    keszit_menuvel_belso(cel, menu, false, false, 0, 0)
+}
+
+#[cfg(test)]
+pub(crate) fn keszit_diavetitessel(
+    cel: &KepernyokepCel,
+    felirat_lepesek: usize,
+    dia_lepesek: usize,
+) -> Result<(), String> {
+    keszit_menuvel_belso(
+        cel,
+        Some("menuViewSlideshow"),
+        false,
+        false,
+        felirat_lepesek,
+        dia_lepesek,
+    )
 }
 
 fn keszit_menuvel_belso(
@@ -121,6 +139,8 @@ fn keszit_menuvel_belso(
     menu: Option<&str>,
     felirat_mod_kapcsolo: bool,
     mappakezelo: bool,
+    felirat_lepesek: usize,
+    dia_lepesek: usize,
 ) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
@@ -242,6 +262,23 @@ fn keszit_menuvel_belso(
             cel.magassag,
         );
         app.global::<IdorendAllapot>().invoke_frissites();
+    } else if menu == Some("menuViewSlideshow") {
+        let dia = app.global::<DiavetitesAllapot>();
+        dia.invoke_indits();
+        if dia.get_nyitva() {
+            let _ = kezelo.varj_diavetites_kepre(&app, VARAKOZAS);
+            dia.invoke_billentyu(" ".into(), false, false, false);
+            for _ in 0..felirat_lepesek {
+                dia.invoke_felirat_mod_leptet();
+            }
+            if dia_lepesek > 0 {
+                dia.invoke_atmenet_valasztva(0);
+                for _ in 0..dia_lepesek {
+                    dia.invoke_kovetkezo();
+                }
+                let _ = kezelo.varj_diavetites_kepre(&app, VARAKOZAS);
+            }
+        }
     } else if let Some(menu) = menu {
         let rajzol = || {
             let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);

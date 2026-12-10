@@ -55,6 +55,10 @@ pub enum Eredmeny {
         foto: Foto,
         kep: Option<Pixelek>,
     },
+    DiavetitesKep {
+        ut: PathBuf,
+        kep: Option<Pixelek>,
+    },
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
     NezetAdat {
@@ -261,6 +265,17 @@ pub fn indit_belyegkep_szalak(
             }
         });
     }
+}
+
+/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon.
+pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
+    std::thread::spawn(move || {
+        let kep: Option<Pixelek> = belyegkep::dekodol(&ut, 1920)
+            .map(|k| belyegkep::kicsinyit(k, 2560, 2560).into())
+            .map_err(|e| naplo(&format!("diavetites kepnyitasi hiba: {e}")))
+            .ok();
+        let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });
+    });
 }
 
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.

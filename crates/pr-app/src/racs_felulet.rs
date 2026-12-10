@@ -212,7 +212,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
 }
 
 /// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
-pub(super) fn kep_megnyitasa(
+pub(crate) fn kep_megnyitasa(
     app: &AppWindow,
     allapot: &RefCell<Allapot>,
     id: usize,

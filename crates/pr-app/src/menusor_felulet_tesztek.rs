@@ -21,6 +21,9 @@ mod probapad;
 mod helyi_menu;
 #[path = "idorend_felulet_tesztek.rs"]
 mod idorend;
+// a Diavetítés felületi tesztjei ugyanezen a próbapadon (#403)
+#[path = "diavetites_felulet_tesztek.rs"]
+mod diavetites;
 // a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
 #[path = "menusor_gyorsbillentyu_tesztek.rs"]
 mod gyorsbillentyu;
@@ -343,7 +346,9 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("select-all".to_string());
     vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
+    vart_elo.insert("menuViewSlideshow".to_string());
     vart_elo.insert("menuViewTimeline".to_string());
+    vart_elo.insert("menuFolderSlideshow".to_string());
     vart_elo.insert("menuFileAddFolder".to_string());
     vart_elo.insert("menuToolsFolderManager".to_string());
     vart_elo.insert("menuToolsImportFromPicasa".to_string());
@@ -635,7 +640,14 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
         .iter()
         .copied()
         .filter(|a| a.starts_with("menuView"))
-        .filter(|a| !["menuViewLibraryView", "menuViewTimeline"].contains(a))
+        .filter(|a| {
+            ![
+                "menuViewLibraryView",
+                "menuViewSlideshow",
+                "menuViewTimeline",
+            ]
+            .contains(a)
+        })
         .filter(|a| !a.starts_with("menuViewThumbCaption"))
         .collect();
     assert_eq!(tetelek.len(), 13);

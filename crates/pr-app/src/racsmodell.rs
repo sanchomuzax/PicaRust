@@ -153,6 +153,14 @@ impl Allapot {
         self.felirat.valaszt(mod_ertek)
     }
 
+    /// A kép felirata (beágyazott, hiányában ini); felirat nélkül üres szöveg.
+    pub(crate) fn felirat_utja(&self, ut: &std::path::Path) -> String {
+        self.felirat_adatok
+            .get(ut.as_os_str())
+            .and_then(|adat| adat.felirat.clone())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn felirat_adatok(&self) -> &HashMap<OsString, AllapotAdat> {
         &self.felirat_adatok
     }
@@ -419,6 +427,34 @@ impl Allapot {
         self.mappak
             .get(index)
             .map(|m| m.ut.to_string_lossy().into_owned())
+    }
+
+    pub(crate) fn kijelolt_elso(&self) -> Option<usize> {
+        self.kijelolt.iter().next().copied()
+    }
+
+    pub(crate) fn csillag_e(&self, ut: &std::path::Path) -> bool {
+        self.csillagos_kepek.contains(ut)
+    }
+
+    pub(crate) fn csillag_kapcsol(&mut self, ut: &std::path::Path) -> Vec<usize> {
+        if !self.csillagos_kepek.remove(ut) {
+            self.csillagos_kepek.insert(ut.to_path_buf());
+        }
+        let mut sorok = Vec::new();
+        for (id, foto) in self.fotok.iter().enumerate() {
+            if foto.ut == ut {
+                if let Some(sor) = self
+                    .foto_helye(id)
+                    .and_then(|hely| elrendezes::foto_sora(&self.sorok, hely))
+                {
+                    if !sorok.contains(&sor) {
+                        sorok.push(sor);
+                    }
+                }
+            }
+        }
+        sorok
     }
 
     pub(crate) fn mappa_ut(&self, index: usize) -> Option<PathBuf> {

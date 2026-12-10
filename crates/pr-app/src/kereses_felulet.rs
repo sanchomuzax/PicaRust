@@ -19,7 +19,7 @@ use crate::szurogombok::{Gomb, Nezet, SzuroAllapot};
 use crate::{naplo, AppWindow};
 
 #[path = "kereses_ikonok.rs"]
-mod ikonok;
+pub(crate) mod ikonok;
 
 /// A keresőmező hátterének jelzése, ahogy a `keresosav.slint` érti.
 const NINCS_KERESES: i32 = 0;

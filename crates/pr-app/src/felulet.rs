@@ -33,7 +33,7 @@ use oldalsav_felulet::OldalsavKezelo;
 #[path = "elso_inditas_felulet.rs"]
 pub(crate) mod elso_inditas_felulet;
 #[path = "kereses_felulet.rs"]
-mod kereses_felulet;
+pub(crate) mod kereses_felulet;
 use kereses_felulet::KeresesKezelo;
 #[path = "konyvtar_valtozas.rs"]
 mod konyvtar_valtozas;
@@ -187,6 +187,7 @@ pub(crate) struct Kezelo {
     figyelo_ismert_almappak: HashSet<PathBuf>,
     figyelo_olvasas: Arc<crate::ures_allapot::OlvasasJelzo>,
     kereses: Rc<RefCell<KeresesKezelo>>,
+    diavetites: Rc<RefCell<crate::diavetites_felulet::DiavetitesKezelo>>,
     leiras_iro: munkasok::LeirasIro,
 }
 
@@ -250,6 +251,8 @@ impl Kezelo {
         )));
         oldalsav_kezelo.borrow().kot_app(app);
         crate::idorend_felulet::bekot(app, &allapot, &oldalsav_kezelo);
+        let diavetites =
+            crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         Self {
@@ -275,6 +278,7 @@ impl Kezelo {
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
             kereses: Rc::new(RefCell::new(kereses)),
+            diavetites,
             leiras_iro,
         }
     }
@@ -372,6 +376,30 @@ impl Kezelo {
             self.egy_eredmeny(app, eredmeny);
             self.kepernyokep_utem(app);
             if nagy_erkezett {
+                return Ok(());
+            }
+        }
+    }
+
+    pub(crate) fn varj_diavetites_kepre(
+        &mut self,
+        app: &AppWindow,
+        hatarido: Duration,
+    ) -> Result<(), String> {
+        let veg = Instant::now() + hatarido;
+        loop {
+            let maradek = veg.saturating_duration_since(Instant::now());
+            if maradek.is_zero() {
+                return Err("a diavetítés első képének betöltése időtúllépéssel leállt".to_string());
+            }
+            let eredmeny = self
+                .be
+                .recv_timeout(maradek)
+                .map_err(|h| format!("a diavetítés képe nem érkezett meg: {h}"))?;
+            let erkezett = matches!(eredmeny, Eredmeny::DiavetitesKep { .. });
+            self.egy_eredmeny(app, eredmeny);
+            self.kepernyokep_utem(app);
+            if erkezett {
                 return Ok(());
             }
         }
@@ -527,6 +555,9 @@ impl Kezelo {
                         app.set_nezo_kep(kep_slintbe(&kep));
                     }
                 }
+            }
+            Eredmeny::DiavetitesKep { ut, kep } => {
+                self.diavetites.borrow_mut().kep_erkezett(app, &ut, kep);
             }
             Eredmeny::Indulo(eredmeny) => {
                 let teendok = self.indulo.kezeld(&self.gyoker, eredmeny);

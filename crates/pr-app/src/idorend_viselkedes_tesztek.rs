@@ -5,10 +5,13 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use slint::Model;
+use slint::{ComponentHandle, Model};
 
-use super::{albumlista, mappa_utja, savon, Pad, Pixelek, MAPPAK};
+use super::{
+    albumlista, lejatszas_gomb, mappa_utja, ora, savon, Pad, Pixelek, MAGAS, MAPPAK, SZELES,
+};
 use crate::idorend_kartyak::tesztek::{mert, mert_kartyak, Mintakeptar};
+use crate::DiavetitesAllapot;
 
 /// A PicasaPy `pendingSliderIndex` viselkedése (`test_idorend_6902.py`): húzás közben a fejléc
 /// a fogantyú kártyáját mutatja, a kártyák és a háttér a felengedésig nem mozdulnak.
@@ -183,6 +186,30 @@ fn albumkartyarol_az_albumot_keri_a_frissrol_nem_valt() -> Result<(), String> {
     Ok(())
 }
 
+/// A „Legutóbb frissítve” kártya vetítése a PicasaPy `startTimelineSlideshow` szerint az albumra
+/// vált (`selectTimelineCollection`: minden albumra `showAlbum`), a kilépő Esc kivételével.
+#[test]
+fn a_friss_kartya_vetitese_az_albumra_vezeto_nezetet_kerik() -> Result<(), String> {
+    let (pad, _minta) = mintapad("kilepes")?;
+    let kert = Rc::new(RefCell::new(Vec::new()));
+    let jegyzet = Rc::clone(&kert);
+    pad.felulet().on_album_mutatas(move |token, kep| {
+        jegyzet
+            .borrow_mut()
+            .push((token.to_string(), kep.to_string()));
+    });
+    pad.proba.billentyuzik("Ctrl+5")?;
+    for _ in 0..6 {
+        pad.lep("Right")?;
+    }
+    assert_eq!(pad.felulet().get_nev(), "Legutóbb frissítve");
+    pad.proba.billentyuzik("Space")?;
+    let kert = kert.borrow();
+    assert_eq!(kert.len(), 1, "a vetítés nem kérte az album nézetét");
+    assert_eq!(kert[0].0, "]updated");
+    Ok(())
+}
+
 /// A PicasaPy a rejtett képet a mappakártya kötegében sem mutatja (képernyőkép-összevetés).
 #[test]
 fn a_mappakartya_kotege_kihagyja_a_rejtett_kepet() -> Result<(), String> {
@@ -213,5 +240,149 @@ fn a_mappakartya_kotege_kihagyja_a_rejtett_kepet() -> Result<(), String> {
     }
     pad.var();
     assert_eq!(pad.fokusz_szine()?, [30, 200, 30], "kert látható képe");
+    Ok(())
+}
+
+#[test]
+fn a_szokoz_es_a_lejatszas_gomb_diavetitest_indit() -> Result<(), String> {
+    let pad = Pad::mappakkal_es_keppel(&MAPPAK, 6)?;
+    assert!(!pad.proba.app.window().is_fullscreen());
+    pad.nyitva_varva()?;
+
+    // A Ctrl+szóköz elnyelődik, és a lapozás utána is működik.
+    pad.proba.billentyuzik("Ctrl+Space")?;
+    assert!(pad.nyitva());
+    assert!(!pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+    pad.lep("Right")?;
+    assert_eq!(pad.kijelolt(), 1);
+    pad.lep("Left")?;
+    assert_eq!(pad.kijelolt(), 0);
+
+    // A lejátszás gombra kattintva főnézetre vált, kijelölést töröl, majd minden látható képpel
+    // (nem csak 4-gyel) és címkártyával szünetelve indítja a diavetítést.
+    pad.kattint(lejatszas_gomb());
+    assert!(!pad.nyitva());
+    assert!(pad.felulet().get_zarodik());
+    assert_eq!(
+        pad.forras.borrow().mutatott,
+        vec![mappa_utja("kert").to_string_lossy().into_owned()]
+    );
+    assert_eq!(pad.kattintott.borrow().len(), 1);
+    assert_eq!(pad.kijeloles_torlesek.get(), 1);
+    assert!(pad.proba.app.window().is_fullscreen());
+
+    {
+        let dia = pad.proba.app.global::<DiavetitesAllapot>();
+        assert!(dia.get_nyitva());
+        assert!(!dia.get_lejatszik());
+        assert!(dia.get_idorendbol());
+        assert_eq!(dia.get_aktualis_index(), 0);
+        assert_eq!(dia.get_darab(), 6, "minden látható kép kell, nem csak 4");
+        assert_eq!(dia.get_gyujtemeny_nev(), "kert");
+    }
+
+    // Az 1 s-os záró áttűnés lefutása után a záródás törlődik.
+    pad.felulet().invoke_zaras_vege();
+    assert!(!pad.felulet().get_zarodik());
+
+    // Az első szóköz felúsztatja a címkártyát a 0. kép átugrása nélkül.
+    pad.proba.billentyuzik("Space")?;
+    {
+        let dia = pad.proba.app.global::<DiavetitesAllapot>();
+        assert!(dia.get_lejatszik());
+        assert!(dia.get_cimkartya_feluszas());
+        assert_eq!(dia.get_aktualis_index(), 0);
+    }
+
+    // Kilépéskor visszaáll az ablak, a kijelölést nem írja át, az Időrend nem nyílik újra.
+    pad.proba.billentyuzik("Esc")?;
+    assert!(!pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+    assert!(!pad.nyitva());
+    assert!(!pad.proba.app.window().is_fullscreen());
+    assert_eq!(pad.kattintott.borrow().len(), 1);
+
+    // Szóköz Ctrl nélkül, eleve teljes képernyőből indulva.
+    pad.proba.app.window().set_fullscreen(true);
+    pad.nyitva_varva()?;
+    pad.proba.billentyuzik("Space")?;
+    assert!(pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+    pad.proba.billentyuzik("Esc")?;
+    assert!(!pad.nyitva());
+    // a PicasaPy kilépéskor a teljes képernyős előzményből is ablakosat ad
+    assert!(!pad.proba.app.window().is_fullscreen());
+    Ok(())
+}
+
+#[test]
+fn mozgas_kozben_inditva_a_regi_kartyat_vetiti() -> Result<(), String> {
+    let pad = Pad::uj()?;
+    pad.nyitva_varva()?;
+    assert_eq!(pad.kijelolt(), 0);
+
+    // Körhinta mozgása közben még a régi kijelölt kártyáról ("kert") vetít.
+    pad.proba.billentyuzik("Right")?;
+    ora::leptet(0.5);
+    let _ = pad.var();
+    assert_eq!(pad.kijelolt(), 0);
+    pad.proba.billentyuzik("Space")?;
+    {
+        let dia = pad.proba.app.global::<DiavetitesAllapot>();
+        assert!(dia.get_nyitva());
+        assert_eq!(dia.get_gyujtemeny_nev(), "kert");
+    }
+    pad.proba.billentyuzik("Esc")?;
+
+    // Dátumsáv-húzás közben is még az eredeti kijelölt kártyáról vetít.
+    pad.nyitva_varva()?;
+    pad.lenyom(savon(0.0));
+    pad.mozgat(savon(0.95));
+    assert_eq!(pad.felulet().get_nev(), "ejszaka");
+    pad.proba.billentyuzik("Space")?;
+    {
+        let dia = pad.proba.app.global::<DiavetitesAllapot>();
+        assert!(dia.get_nyitva());
+        assert_eq!(dia.get_gyujtemeny_nev(), "kert");
+    }
+    Ok(())
+}
+
+#[test]
+fn ures_kartyanal_a_szokoz_es_a_lejatszas_nem_indit() -> Result<(), String> {
+    let pad = Pad::uj()?;
+    // A "kert" kártya a modellben látszik, de a rácsforrásban már 0 látható képe maradt.
+    let kert_ut = mappa_utja("kert").to_string_lossy().into_owned();
+    let kert_idx = pad.allapot.borrow().mappa_index_ut(&kert_ut);
+    if let Some(idx) = kert_idx {
+        pad.allapot.borrow_mut().mappak[idx].tartomany.db = 0;
+    }
+    pad.nyitva_varva()?;
+    pad.proba.billentyuzik("Space")?;
+    assert!(pad.nyitva());
+    assert!(!pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+    pad.kattint(lejatszas_gomb());
+    assert!(pad.nyitva());
+    assert!(!pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+    Ok(())
+}
+
+#[test]
+fn a_lejatszas_gomb_kulonbozo_ablakmagassagoknal_is_talal() -> Result<(), String> {
+    for magassag in [MAGAS as u32 - 5, MAGAS as u32, MAGAS as u32 + 5] {
+        std::thread::spawn(move || -> Result<(), String> {
+            let pad = Pad::uj()?;
+            pad.proba
+                .ablak
+                .set_size(slint::PhysicalSize::new(SZELES as u32, magassag));
+            pad.nyitva_varva()?;
+            let egyseg_kor = magassag as f32 / 480.0;
+            pad.kattint((SZELES as f32 / 2.0, 420.0 * egyseg_kor));
+            assert!(pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+            pad.proba.billentyuzik("Esc")?;
+            assert!(!pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+            Ok(())
+        })
+        .join()
+        .map_err(|_| format!("tesztszál pánikolt {magassag} magasságnál"))??;
+    }
     Ok(())
 }

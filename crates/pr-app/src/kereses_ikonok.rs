@@ -79,7 +79,7 @@ pub(super) fn video() -> Image {
     maszk(OLDAL, |x, y| sokszogben(&haromszog, x, y))
 }
 
-pub(super) fn nagyito() -> Image {
+pub(crate) fn nagyito() -> Image {
     let nyel = [(0.56, 0.68), (0.68, 0.56), (0.97, 0.85), (0.85, 0.97)];
     maszk(NAGYITO_OLDAL, |x, y| {
         (0.25..=0.38).contains(&tavolsag(x, y, 0.40, 0.40)) || sokszogben(&nyel, x, y)

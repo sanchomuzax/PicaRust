@@ -68,6 +68,7 @@ impl Proba {
         let allapot = Rc::new(RefCell::new(Allapot::uj(KEZDO_OSZLOP, Arc::clone(&munkak))));
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
+        let diavetites = crate::diavetites_felulet::bekot(&app, &allapot, None, &eredmeny_ki);
         let kezelo = Kezelo {
             modell,
             allapot,
@@ -91,6 +92,7 @@ impl Proba {
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
             kereses: Rc::new(RefCell::new(kereses)),
+            diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki),
         };
         Ok(Self {
