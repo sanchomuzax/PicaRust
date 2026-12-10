@@ -79,7 +79,11 @@ fn kattints_import_gombra(app: &crate::AppWindow) {
         .dispatch_event(WindowEvent::PointerReleased { position, button });
 }
 
-fn varj_import_hibara(ablak: &MinimalSoftwareWindow, app: &crate::AppWindow) -> bool {
+fn varj_import_hibara(
+    ablak: &MinimalSoftwareWindow,
+    app: &crate::AppWindow,
+    vart_cimsor: &str,
+) -> bool {
     let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while std::time::Instant::now() < hatarido {
         slint::platform::update_timers_and_animations();
@@ -91,10 +95,7 @@ fn varj_import_hibara(ablak: &MinimalSoftwareWindow, app: &crate::AppWindow) -> 
         ablak.draw_if_needed(|rajzolo| {
             rajzolo.render(&mut puffer, szelesseg);
         });
-        if app
-            .get_picasa_import_headline()
-            .contains("Az adatátvétel még nem érhető el")
-        {
+        if app.get_picasa_import_headline().as_str() == vart_cimsor {
             return true;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -103,7 +104,7 @@ fn varj_import_hibara(ablak: &MinimalSoftwareWindow, app: &crate::AppWindow) -> 
 }
 
 #[test]
-fn a_teljes_modell_nem_ir_es_nem_modosit_a_lemezen() -> Result<(), String> {
+fn a_hibas_adatmappa_nem_hoz_letre_indexet_es_semmit_nem_modosit() -> Result<(), String> {
     let proba = Probamappa::uj("irhato")?;
     let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
     let _picasa = crate::picasa_atvetel_felulet::teszthez_bekot(
@@ -126,17 +127,36 @@ fn a_teljes_modell_nem_ir_es_nem_modosit_a_lemezen() -> Result<(), String> {
             .into_owned()
             .into(),
     );
+    let picasa2 = proba
+        .gyoker
+        .join("Home/.wine/drive_c/users/teszt/AppData/Local/Google/Picasa2");
+    let index_fajl = proba
+        .gyoker
+        .join("gyorstar")
+        .join(crate::munkasok::INDEX_FAJL);
     let elotte = pillanatkep(&proba.gyoker)?;
 
     kattints_import_gombra(&app);
+    let vart = format!(
+        "Az átvétel nem fejeződött be: Nem található thumbindex.db névindex a db3 \
+         könyvtárban: {}. Ellenőrizze, hogy a teljes Picasa adatbázis-mappát (db3) \
+         átmásolta-e; ha a fájl valóban hiányzik, indítsa el az eredeti Picasát azon a \
+         gépen, hogy újraépítse az adatbázist, majd próbálja meg újra az importot.",
+        picasa2.display()
+    );
     assert!(
-        varj_import_hibara(&_ablak, &app),
-        "a valódi Import gomb útja nem jelezte a későbbi #408 motor hiányát"
+        varj_import_hibara(&_ablak, &app, &vart),
+        "a valódi Import gomb útja nem a PicasaPy hibaszövegét jelezte: {:?}",
+        app.get_picasa_import_headline()
+    );
+    assert!(
+        !index_fajl.exists(),
+        "hibás db3-nál nem jöhet létre a PicaRust-index"
     );
     assert_eq!(
         pillanatkep(&proba.gyoker)?,
         elotte,
-        "az Import gomb UI-útja megváltoztatta a próbakönyvtár lemezállapotát"
+        "az Import gomb UI-útja módosította a Picasa forrását vagy a próbakönyvtárat (a gyorstárat is beleértve)"
     );
     Ok(())
 }

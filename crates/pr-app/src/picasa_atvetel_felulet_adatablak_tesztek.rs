@@ -1,5 +1,6 @@
 //! Az adatablak (PicasaDataImportDialog) felületi próbái, valódi egéreseményekkel.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
@@ -10,6 +11,11 @@ use slint::{Model, PhysicalSize, Rgb8Pixel};
 use super::*;
 use crate::picasa_atvetel_felulet::segedek::{kattint, varj_feltetel, TesztPicasa};
 use crate::ures_allapot::tesztek::probaablak;
+
+#[path = "picasa_atvetel_felulet_minta_tesztek.rs"]
+mod minta_tesztek;
+#[path = "picasa_atvetel_felulet_motor_tesztek.rs"]
+mod motor_tesztek;
 
 const SZELES: usize = 1000;
 const MAGAS: usize = 680;

@@ -95,11 +95,11 @@ pub(crate) struct Szolgaltatasok {
 }
 
 impl Szolgaltatasok {
-    fn eles() -> Self {
+    fn eles(index_fajl: PathBuf) -> Self {
         Self {
             mappavalaszto: Arc::new(konyvtarvalaszto),
-            adatimport: Arc::new(|muvelet, telepitesek| {
-                szalak::picasa_adatimport_futtatasa(muvelet, telepitesek)
+            adatimport: Arc::new(move |muvelet, telepitesek| {
+                szalak::picasa_adatimport_futtatasa(muvelet, telepitesek, &index_fajl)
             }),
         }
     }
@@ -107,7 +107,12 @@ impl Szolgaltatasok {
 
 impl Default for Szolgaltatasok {
     fn default() -> Self {
-        Self::eles()
+        Self {
+            mappavalaszto: Arc::new(konyvtarvalaszto),
+            adatimport: Arc::new(|_, _| {
+                Err("Az adatimport háttérszolgáltatása nincs bekötve".to_string())
+            }),
+        }
     }
 }
 
@@ -158,7 +163,7 @@ pub(crate) fn bekot(
     ujratoltes: impl Fn() + 'static,
 ) -> Kezelo {
     let kornyezet = keresesi_kornyezet();
-    let szolgaltatasok = Szolgaltatasok::eles();
+    let szolgaltatasok = Szolgaltatasok::eles(gyorstar.join(crate::munkasok::INDEX_FAJL));
     bekot_belso(
         app,
         Bekotes {
@@ -181,13 +186,14 @@ pub(crate) fn teszthez_bekot(
     kornyezet: KeresesiKornyezet,
     lekepzes: UtvonalLekepzes,
 ) -> Kezelo {
+    let szolgaltatasok = Szolgaltatasok::eles(gyorstar.join(crate::munkasok::INDEX_FAJL));
     teszthez_bekot_szolgaltatasokkal(
         app,
         gyorstar,
         iro,
         kornyezet,
         lekepzes,
-        Szolgaltatasok::default(),
+        szolgaltatasok,
         || {},
     )
 }
@@ -201,13 +207,14 @@ pub(crate) fn teszthez_bekot_ujratoltes(
     lekepzes: UtvonalLekepzes,
     ujratoltes: impl Fn() + 'static,
 ) -> Kezelo {
+    let szolgaltatasok = Szolgaltatasok::eles(gyorstar.join(crate::munkasok::INDEX_FAJL));
     teszthez_bekot_szolgaltatasokkal(
         app,
         gyorstar,
         iro,
         kornyezet,
         lekepzes,
-        Szolgaltatasok::default(),
+        szolgaltatasok,
         ujratoltes,
     )
 }

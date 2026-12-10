@@ -5,6 +5,10 @@
 #![forbid(unsafe_code)]
 
 mod casefold_table;
+pub mod db3_arc;
+pub mod db3_atvetel;
+mod db3_formatum;
+pub mod db3_futtato;
 pub mod iras;
 pub mod mezok;
 

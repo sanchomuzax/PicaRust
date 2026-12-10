@@ -1,0 +1,112 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static KOVETKEZO: AtomicU64 = AtomicU64::new(0);
+
+struct TesztFajl(PathBuf);
+
+impl Drop for TesztFajl {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn fajlnev() -> Result<TesztFajl, String> {
+    let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?
+        .join(".tmp");
+    fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    let sorszam = KOVETKEZO.fetch_add(1, Ordering::Relaxed);
+    Ok(TesztFajl(mappa.join(format!(
+        "pmp-column-{}-{sorszam}.pmp",
+        std::process::id()
+    ))))
+}
+
+fn fejlec(tipus: u16, darab: u32) -> Vec<u8> {
+    let mut adat = Vec::new();
+    adat.extend_from_slice(&0x3fcccccd_u32.to_le_bytes());
+    adat.extend_from_slice(&tipus.to_le_bytes());
+    adat.extend_from_slice(&0x1332_u16.to_le_bytes());
+    adat.extend_from_slice(&2_u32.to_le_bytes());
+    adat.extend_from_slice(&tipus.to_le_bytes());
+    adat.extend_from_slice(&0x1332_u16.to_le_bytes());
+    adat.extend_from_slice(&darab.to_le_bytes());
+    adat
+}
+
+#[test]
+fn a_picasapy_altal_olvasott_utf8_oszlop_sorrendben_jon_vissza() -> Result<(), String> {
+    let fajl = fajlnev()?;
+    let mut adat = fejlec(0x06, 3);
+    adat.extend_from_slice("első kép".as_bytes());
+    adat.push(0);
+    adat.extend_from_slice(b"masodik");
+    adat.push(0);
+    adat.push(0);
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+
+    let oszlop = crate::pmp_column::read_pmp_column(&fajl.0, Some("tags"))
+        .map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(oszlop.field_type, 0x06);
+    assert_eq!(
+        oszlop.values,
+        [
+            crate::pmp_column::PmpValue::Szoveg("első kép".to_string()),
+            crate::pmp_column::PmpValue::Szoveg("masodik".to_string()),
+            crate::pmp_column::PmpValue::Szoveg(String::new()),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_picasapy_altal_mert_elojeles_es_double_tipusok_egyeznek() -> Result<(), String> {
+    let fajl = fajlnev()?;
+    let mut adat = fejlec(0x07, 2);
+    adat.extend_from_slice(&(-86_i32).to_le_bytes());
+    adat.extend_from_slice(&19_i32.to_le_bytes());
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+
+    let elojeles =
+        crate::pmp_column::read_pmp_column(&fajl.0, None).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        elojeles.values,
+        [
+            crate::pmp_column::PmpValue::I32(-86),
+            crate::pmp_column::PmpValue::I32(19),
+        ]
+    );
+
+    let mut adat = fejlec(0x02, 2);
+    adat.extend_from_slice(&47.4979_f64.to_le_bytes());
+    adat.extend_from_slice(&19.0402_f64.to_le_bytes());
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+    let double = crate::pmp_column::read_pmp_column(&fajl.0, Some("lat"))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        double.values,
+        [
+            crate::pmp_column::PmpValue::Double(47.4979),
+            crate::pmp_column::PmpValue::Double(19.0402),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_serult_header_es_csonka_adat_hiba() -> Result<(), String> {
+    let fajl = fajlnev()?;
+    fs::write(&fajl.0, [0_u8; 10]).map_err(|hiba| hiba.to_string())?;
+    assert!(crate::pmp_column::read_pmp_column(&fajl.0, None).is_err());
+
+    let mut adat = fejlec(0x06, 1);
+    adat.extend_from_slice(b"lezaratlan");
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+    assert!(crate::pmp_column::read_pmp_column(&fajl.0, None).is_err());
+    Ok(())
+}
