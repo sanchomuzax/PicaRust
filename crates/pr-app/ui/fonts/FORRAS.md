@@ -37,3 +37,27 @@ használhatja az "Open Sans" nevet.
 Az `OFL.txt` a PicasaPy-ban lévő, kitöltetlen sablonból készült: a sablon első öt sora (a
 tulajdonosi nyilatkozat helye) egyetlen, kitöltött sorra cserélődött, a licenc szövege betűre
 azonos.
+
+# A beágyazott Liberation Sans forrása
+
+Az eszköztipp (`ui/eszkoztipp.slint`, #445) betűje. A PicasaPy `PicasaStyle/ToolTip.qml` az
+eredeti Picasából mért Arialt kéri; ahol az nincs telepítve, a Qt a metrikusan azonos
+Liberation Sansszal rajzol. A Slint hiányzó családnál nem helyettesít rokonnal, ezért a
+PicaRust ezt a betűt a programba ágyazza.
+
+## Honnan
+
+A Debian `fonts-liberation` 1:2.1.5-3 csomagjából, bájtra változatlanul átmásolva
+(`/usr/share/fonts/truetype/liberation/`). A betű eredete:
+https://github.com/liberationfonts (a névtáblában: `Version 2.1.5`).
+
+| fájl | méret (bájt) | SHA-256 |
+|---|---|---|
+| `LiberationSans-Regular.ttf` | 410820 | `bade59d822652f76e6941aa87b40a87c13d1cc70db98ededb5011127efafd1d3` |
+| `OFL-Liberation.txt` | 4470 | `a0fd5cfba3c229577764b17de12f845663ee13021a138027218ebd905d2338f1` |
+
+## Licenc
+
+SIL Open Font License 1.1, a kitöltött szöveg az `OFL-Liberation.txt`. Fenntartott betűnév
+(Arimo, Tinos, Cousine, Liberation): módosított változat ezeket nem viselheti, ezért a fájlt
+nem szabad átalakítani (például karakterkészletre szűkíteni) átnevezés nélkül.

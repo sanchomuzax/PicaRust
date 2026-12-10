@@ -46,6 +46,8 @@ Source: "..\..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignorev
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; az Open Sans betű licence (SIL OFL 1.1): a betű a programba van ágyazva, a szöveg mellé kerül
 Source: "..\..\crates\pr-app\ui\fonts\OFL.txt"; DestDir: "{app}\licencek"; DestName: "OpenSans-OFL.txt"; Flags: ignoreversion
+; az eszköztipp Liberation Sans betűjének licence (SIL OFL 1.1)
+Source: "..\..\crates\pr-app\ui\fonts\OFL-Liberation.txt"; DestDir: "{app}\licencek"; DestName: "LiberationSans-OFL.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
