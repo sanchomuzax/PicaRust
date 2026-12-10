@@ -246,7 +246,8 @@ fn keszit_menuvel_belso(
         let rajzol = || {
             let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
         };
-        if !crate::megnyitas_ezzel_felulet::mintanyitas(&app, &tarsitas, menu, rajzol)?
+        if !crate::picasa_atvetel_felulet::kepernyokep_dialogus_minta(&app, menu)
+            && !crate::megnyitas_ezzel_felulet::mintanyitas(&app, &tarsitas, menu, rajzol)?
             && !crate::helyimenu_felulet::mintanyitas(&app, menu)
         {
             crate::menusor_felulet::nyisd(&app, menu)?;
@@ -416,6 +417,9 @@ pub fn png_osszevetese(
     kepek_osszevetese(&elso, &masodik, csatorna_kuszob)
 }
 
+#[cfg(test)]
+#[path = "picasa_atvetel_kepernyokep_tesztek.rs"]
+mod picasa_atvetel_meres_tesztek;
 #[cfg(test)]
 #[path = "racs_kepernyokep_tesztek.rs"]
 mod racs_tesztek;

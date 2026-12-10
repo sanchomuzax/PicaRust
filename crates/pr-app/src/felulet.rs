@@ -532,6 +532,14 @@ impl Kezelo {
             Eredmeny::Valtozasok { valtozasok, mappak } => {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
+            Eredmeny::MappakUjratoltes(mappak) => {
+                let regiek = self.allapot.borrow().konyvtar_pillanatkep();
+                munkasok::picasa::indit_mappak_osszevetese(
+                    regiek,
+                    mappak,
+                    self.eredmeny_ki.clone(),
+                );
+            }
             Eredmeny::Kereses { sorszam, talalat } => {
                 self.keresesi_valasz(app, sorszam, talalat);
             }
@@ -658,6 +666,13 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
+    let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
+        &app,
+        beallitas.gyoker.clone(),
+        beallitas.gyorstar.clone(),
+        kezelo.oldalsav_kezelo.borrow().iro.clone(),
+        picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
+    );
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
@@ -669,6 +684,16 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     oldalsav_felulet::varj_beallitas_mentesre(kilepo_iro.as_deref());
     naplo("ablak bezarva");
     Ok(())
+}
+
+/// A Picasa-átvétel mentése után a képtár újraolvasását kéri a felület eseménysorától.
+fn picasa_ujratoltes_kerese(
+    felulet_ki: Sender<FeluletiEsemeny>,
+    gyorstar: PathBuf,
+) -> impl Fn() + 'static {
+    move || {
+        let _ = felulet_ki.send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar.clone()));
+    }
 }
 
 fn visszahivasok(

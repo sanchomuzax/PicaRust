@@ -176,6 +176,14 @@ impl BeallitasIro {
         }
     }
 
+    /// A háttérfeladat számára külön várakozójelzővel másolja az író csatornáját.
+    pub(crate) fn masolat(&self) -> Self {
+        Self {
+            ki: self.ki.clone(),
+            varando: Cell::new(false),
+        }
+    }
+
     /// Sorba teszi a beállításváltozások háttérbeli mentését.
     pub fn ment(&self, valtozasok: Vec<(&'static str, TaroltErtek)>) {
         if valtozasok.is_empty() {

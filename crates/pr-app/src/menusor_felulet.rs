@@ -38,6 +38,8 @@ pub enum Parancs {
     MegjeloltKepMegnyitasa,
     /// Az Időrend nézet megnyitása.
     Idorend,
+    /// A Picasa adatimport párbeszédének megnyitása.
+    PicasaAdatImport,
     /// A helyi menü „Társítás...” tétele (Windowson a „Társítás”).
     TarsitasValaszto,
     /// A helyi menü Társítás almenüjének egy programja, az azonosítójával.
@@ -89,6 +91,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
             Some(Parancs::KijelolesMegforditasa)
         }
         "menuFileExit" => Some(Parancs::Kilepes),
+        "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
@@ -156,6 +159,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Idorend
         | Parancs::TarsitasValaszto
         | Parancs::TarsitasProgram(_) => !allapot.nezo_nyitva,
+        Parancs::PicasaAdatImport => true,
     }
 }
 
@@ -349,6 +353,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
         }
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
+        Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),
         Parancs::TarsitasProgram(program) => {
             app.global::<TarsitasAllapot>()

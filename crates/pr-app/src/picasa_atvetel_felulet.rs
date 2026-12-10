@@ -1,0 +1,315 @@
+//! A régi Picasa adatainak párbeszédét köti a háttérben kereső könyvtárhoz.
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use slint::{ComponentHandle, Timer, TimerMode};
+
+use crate::beallitas_tar::BeallitasIro;
+use crate::picasa_atvetel::{
+    AdatImportEredmeny, JavasoltMappa, KeresesiKornyezet, Muvelet, PicasaTelepites, UtvonalLekepzes,
+};
+use crate::AppWindow;
+
+#[path = "picasa_atvetel_felulet_fajlmuveletek.rs"]
+mod fajlmuveletek;
+#[path = "picasa_atvetel_felulet_kezelok.rs"]
+mod kezelok;
+#[path = "picasa_atvetel_felulet_megjelenites.rs"]
+mod megjelenites;
+#[path = "picasa_atvetel_felulet_szalak.rs"]
+mod szalak;
+#[path = "picasa_atvetel_felulet_utvonal.rs"]
+mod utvonal;
+#[path = "picasa_atvetel_felulet_uzenetek.rs"]
+mod uzenetek;
+
+#[cfg(all(test, unix))]
+use fajlmuveletek::Fajlrendszer;
+#[cfg(test)]
+use fajlmuveletek::{
+    figyelt_mappak_egyesitese, figyelt_mappak_mentese, windows_mappavalaszto_parancs,
+};
+use fajlmuveletek::{konyvtarvalaszto, mappavalaszto_cime, MentesEredmeny};
+use kezelok::{kezeloket_bekot, Kozos};
+pub(crate) use megjelenites::kepernyokep_dialogus_minta;
+#[cfg(test)]
+use std::path::Path;
+#[cfg(test)]
+use std::sync::mpsc::Sender;
+use szalak::{inditsd_indulasi_felderitest, keresesi_kornyezet};
+use uzenetek::uzenetet_feldolgoz;
+
+#[derive(Clone, Copy)]
+pub(super) enum TallozasiCel {
+    Ajanlat,
+    Adat,
+}
+
+struct FelderitesiAdat {
+    telepitesek: Vec<PicasaTelepites>,
+    javaslatok: Vec<JavasoltMappa>,
+}
+
+enum Uzenet {
+    IndulasiFelderites {
+        mar_megvolt: bool,
+        adat: Option<FelderitesiAdat>,
+    },
+    InteraktivFelderites(Result<FelderitesiAdat, String>),
+    /// A PicasaPy `detectedDataFolder()` megfelelője: az első felismert Picasa2-adatmappa.
+    AdatMappaFelismerve(Option<String>),
+    TallozasKesz {
+        cel: TallozasiCel,
+        valasztott: Option<PathBuf>,
+        hiba: Option<String>,
+    },
+    MentesKesz {
+        eredmeny: Result<MentesEredmeny, String>,
+    },
+    /// A mentő szál el sem indult: ez a felületen látszó hiba, a mentés hibájától eltérően.
+    MentesNemIndult(String),
+    AdatImportKesz(Result<Option<AdatImportEredmeny>, String>),
+}
+
+/// A mappaválasztó: `(kiindulóútvonal, cím)` alapján a választott mappa, `None` a mégse.
+pub(crate) type MappaValaszto =
+    Arc<dyn Fn(&str, &str) -> Result<Option<PathBuf>, String> + Send + Sync>;
+
+/// Az adatátvétel futtatója: a háttérszálon hívódik, a #408 motorja ide kerül.
+pub(crate) type AdatImportFuttato = Arc<
+    dyn Fn(&Muvelet, &[PicasaTelepites]) -> Result<Option<AdatImportEredmeny>, String>
+        + Send
+        + Sync,
+>;
+
+/// A párbeszéd külvilágot elérő részei; a próbák ezeket cserélik.
+#[derive(Clone)]
+pub(crate) struct Szolgaltatasok {
+    pub(crate) mappavalaszto: MappaValaszto,
+    pub(crate) adatimport: AdatImportFuttato,
+}
+
+impl Szolgaltatasok {
+    fn eles() -> Self {
+        Self {
+            mappavalaszto: Arc::new(konyvtarvalaszto),
+            adatimport: Arc::new(|muvelet, telepitesek| {
+                szalak::picasa_adatimport_futtatasa(muvelet, telepitesek)
+            }),
+        }
+    }
+}
+
+impl Default for Szolgaltatasok {
+    fn default() -> Self {
+        Self::eles()
+    }
+}
+
+#[derive(Default)]
+struct Allapot {
+    keres_fut: bool,
+    kereses_befejezodott: bool,
+    keresesi_hiba: Option<String>,
+    indulasi_ajanlat_halasztva: bool,
+    varakozo_automatikus_import: bool,
+    /// A kézi újranyitás az induláskori keresésre vár; ha az nem hoz eredményt, új keresés indul.
+    interaktiv_kereses_kell: bool,
+    adat: crate::picasa_atvetel::AdatImportAllapot,
+    telepitesek: Vec<PicasaTelepites>,
+    javaslatok: Vec<JavasoltMappa>,
+    kornyezet: KeresesiKornyezet,
+    lekepzes: UtvonalLekepzes,
+    szolgaltatasok: Szolgaltatasok,
+}
+
+/// A Slint-időzítőt életben tartó, ablakkal együtt eldobható vezérlő.
+pub(crate) struct Kezelo {
+    _idozito: Timer,
+    #[cfg(test)]
+    ki: Sender<Uzenet>,
+}
+
+/// A `bekot_belso` bemenete egyben.
+struct Bekotes {
+    fo_gyoker: PathBuf,
+    gyorstar: PathBuf,
+    iro: Option<Rc<BeallitasIro>>,
+    kornyezet: KeresesiKornyezet,
+    lekepzes: UtvonalLekepzes,
+    ujratoltes: Rc<dyn Fn()>,
+    szolgaltatasok: Szolgaltatasok,
+}
+
+/// Az ablakhoz kapcsolja a Picasa-párbeszédet. A beállításíró és az ablak is a hívóé.
+pub(crate) fn bekot(
+    app: &AppWindow,
+    fo_gyoker: PathBuf,
+    gyorstar: PathBuf,
+    iro: Option<Rc<BeallitasIro>>,
+    ujratoltes: impl Fn() + 'static,
+) -> Kezelo {
+    let kornyezet = keresesi_kornyezet();
+    let szolgaltatasok = Szolgaltatasok::eles();
+    bekot_belso(
+        app,
+        Bekotes {
+            fo_gyoker,
+            gyorstar,
+            iro,
+            kornyezet,
+            lekepzes: UtvonalLekepzes::Alapertelmezett,
+            ujratoltes: Rc::new(ujratoltes),
+            szolgaltatasok,
+        },
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn teszthez_bekot(
+    app: &AppWindow,
+    gyorstar: PathBuf,
+    iro: Option<Rc<BeallitasIro>>,
+    kornyezet: KeresesiKornyezet,
+    lekepzes: UtvonalLekepzes,
+) -> Kezelo {
+    teszthez_bekot_szolgaltatasokkal(
+        app,
+        gyorstar,
+        iro,
+        kornyezet,
+        lekepzes,
+        Szolgaltatasok::default(),
+        || {},
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn teszthez_bekot_ujratoltes(
+    app: &AppWindow,
+    gyorstar: PathBuf,
+    iro: Option<Rc<BeallitasIro>>,
+    kornyezet: KeresesiKornyezet,
+    lekepzes: UtvonalLekepzes,
+    ujratoltes: impl Fn() + 'static,
+) -> Kezelo {
+    teszthez_bekot_szolgaltatasokkal(
+        app,
+        gyorstar,
+        iro,
+        kornyezet,
+        lekepzes,
+        Szolgaltatasok::default(),
+        ujratoltes,
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn teszthez_bekot_szolgaltatasokkal(
+    app: &AppWindow,
+    gyorstar: PathBuf,
+    iro: Option<Rc<BeallitasIro>>,
+    kornyezet: KeresesiKornyezet,
+    lekepzes: UtvonalLekepzes,
+    szolgaltatasok: Szolgaltatasok,
+    ujratoltes: impl Fn() + 'static,
+) -> Kezelo {
+    let fo_gyoker = gyorstar.parent().map(Path::to_path_buf).unwrap_or_default();
+    bekot_belso(
+        app,
+        Bekotes {
+            fo_gyoker,
+            gyorstar,
+            iro,
+            kornyezet,
+            lekepzes,
+            ujratoltes: Rc::new(ujratoltes),
+            szolgaltatasok,
+        },
+    )
+}
+
+fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
+    let Bekotes {
+        fo_gyoker,
+        gyorstar,
+        iro,
+        kornyezet,
+        lekepzes,
+        ujratoltes,
+        szolgaltatasok,
+    } = bekotes;
+    let (ki, be) = mpsc::channel();
+    let allapot = Rc::new(RefCell::new(Allapot {
+        keres_fut: true,
+        kornyezet: kornyezet.clone(),
+        lekepzes,
+        szolgaltatasok,
+        ..Allapot::default()
+    }));
+    inditsd_indulasi_felderitest(
+        ki.clone(),
+        gyorstar.clone(),
+        kornyezet,
+        lekepzes,
+        iro.as_ref().map(|iro| iro.masolat()),
+    );
+    kezeloket_bekot(
+        app,
+        &Kozos {
+            allapot: Rc::clone(&allapot),
+            ki: ki.clone(),
+            fo_gyoker: fo_gyoker.clone(),
+            gyorstar: gyorstar.clone(),
+        },
+    );
+
+    let idozito = Timer::default();
+    let gyenge = app.as_weak();
+    #[cfg(test)]
+    let teszt_ki = ki.clone();
+    idozito.start(TimerMode::Repeated, Duration::from_millis(20), move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        while let Ok(uzenet) = be.try_recv() {
+            uzenetet_feldolgoz(
+                &app,
+                &allapot,
+                uzenet,
+                &fo_gyoker,
+                &gyorstar,
+                &ki,
+                ujratoltes.as_ref(),
+            );
+        }
+    });
+    Kezelo {
+        _idozito: idozito,
+        #[cfg(test)]
+        ki: teszt_ki,
+    }
+}
+
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_segedek_tesztek.rs"]
+pub(crate) mod segedek;
+
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_race_tesztek.rs"]
+mod race_tesztek;
+
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_statusz_tesztek.rs"]
+mod statusz_tesztek;
+
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_ajanlat_tesztek.rs"]
+mod ajanlat_tesztek;
+
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_adatablak_tesztek.rs"]
+mod adatablak_tesztek;

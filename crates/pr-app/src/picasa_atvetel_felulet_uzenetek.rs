@@ -1,0 +1,271 @@
+//! A háttérszálak üzeneteinek feldolgozása a felület szálán.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
+
+use slint::SharedString;
+
+use crate::naplo;
+use crate::picasa_atvetel::{AdatImportEredmeny, Muvelet, NyitasiMod, PicasaAtvetel};
+use crate::AppWindow;
+
+use super::fajlmuveletek::MentesEredmeny;
+use super::megjelenites::{
+    adatimport_feluletet_frissit, frissit_felderitesi_felulet, javaslatokat_frissit,
+};
+use super::szalak::{
+    inditsd_figyelt_mappak_menteset, inditsd_interaktiv_felderitest, inditsd_picasa_adatimportot,
+};
+use super::{Allapot, FelderitesiAdat, TallozasiCel, Uzenet};
+
+/// Hová menti a program a figyelt mappákat.
+struct MentesiHely<'a> {
+    fo_gyoker: &'a Path,
+    gyorstar: &'a Path,
+}
+
+pub(super) fn uzenetet_feldolgoz(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    uzenet: Uzenet,
+    fo_gyoker: &Path,
+    gyorstar: &Path,
+    ki: &Sender<Uzenet>,
+    mappak_ujratoltese: &dyn Fn(),
+) {
+    match uzenet {
+        Uzenet::IndulasiFelderites { mar_megvolt, adat } => {
+            indulasi_felderites_kesz(app, allapot, mar_megvolt, adat, ki);
+        }
+        Uzenet::InteraktivFelderites(eredmeny) => {
+            interaktiv_felderites_kesz(app, allapot, eredmeny, ki);
+        }
+        Uzenet::AdatMappaFelismerve(mappa) => adatmappa_felismerve(app, allapot, mappa),
+        Uzenet::TallozasKesz {
+            cel,
+            valasztott,
+            hiba,
+        } => {
+            let hely = MentesiHely {
+                fo_gyoker,
+                gyorstar,
+            };
+            tallozas_kesz(app, allapot, (cel, valasztott, hiba), &hely, ki);
+        }
+        Uzenet::MentesKesz { eredmeny } => mentes_kesz(eredmeny, mappak_ujratoltese),
+        Uzenet::MentesNemIndult(hiba) => mentes_nem_indult(app, &hiba),
+        Uzenet::AdatImportKesz(eredmeny) => adat_import_kesz(app, allapot, eredmeny),
+    }
+}
+
+fn indulasi_felderites_kesz(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    mar_megvolt: bool,
+    adat: Option<FelderitesiAdat>,
+    ki: &Sender<Uzenet>,
+) {
+    {
+        let mut allapot = allapot.borrow_mut();
+        allapot.keres_fut = false;
+        allapot.kereses_befejezodott = adat.is_some();
+        allapot.keresesi_hiba = None;
+        if adat.is_some() {
+            // az induláskori találat ugyanaz, amit a kézi újranyitás keresése adna
+            allapot.interaktiv_kereses_kell = false;
+        }
+    }
+    if let Some(adat) = adat {
+        {
+            let mut allapot = allapot.borrow_mut();
+            allapot.telepitesek.clone_from(&adat.telepitesek);
+            allapot.javaslatok.clone_from(&adat.javaslatok);
+        }
+        javaslatokat_frissit(app, &adat.javaslatok);
+        frissit_felderitesi_felulet(app, &allapot.borrow());
+        if PicasaAtvetel::parbeszed_nyithato(
+            NyitasiMod::Indulasi,
+            mar_megvolt,
+            adat.telepitesek.len(),
+        ) && !app.get_picasa_dialog_open()
+            && !allapot.borrow().indulasi_ajanlat_halasztva
+        {
+            app.set_picasa_dialog_mode("ajanlat".into());
+            app.set_picasa_feedback(SharedString::default());
+            app.set_picasa_dialog_open(true);
+        }
+    } else {
+        interaktiv_kereses_ha_kell(app, allapot, ki);
+    }
+    automatikus_import_kereses_utan(&mut allapot.borrow_mut(), ki);
+}
+
+/// A kézi újranyitás az induláskori keresésre várt, de az nem hozott eredményt: most indul a sajátja.
+fn interaktiv_kereses_ha_kell(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    ki: &Sender<Uzenet>,
+) {
+    let (kornyezet, lekepzes) = {
+        let mut allapot = allapot.borrow_mut();
+        let kell = std::mem::take(&mut allapot.interaktiv_kereses_kell);
+        if !kell || allapot.keres_fut {
+            return;
+        }
+        allapot.keres_fut = true;
+        allapot.kereses_befejezodott = false;
+        allapot.keresesi_hiba = None;
+        (allapot.kornyezet.clone(), allapot.lekepzes)
+    };
+    frissit_felderitesi_felulet(app, &allapot.borrow());
+    inditsd_interaktiv_felderitest(ki.clone(), kornyezet, lekepzes);
+}
+
+fn interaktiv_felderites_kesz(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    eredmeny: Result<FelderitesiAdat, String>,
+    ki: &Sender<Uzenet>,
+) {
+    let mut allapot = allapot.borrow_mut();
+    allapot.keres_fut = false;
+    allapot.kereses_befejezodott = true;
+    allapot.interaktiv_kereses_kell = false;
+    match eredmeny {
+        Ok(adat) => {
+            allapot.keresesi_hiba = None;
+            allapot.telepitesek.clone_from(&adat.telepitesek);
+            allapot.javaslatok.clone_from(&adat.javaslatok);
+            javaslatokat_frissit(app, &adat.javaslatok);
+        }
+        Err(hiba) => allapot.keresesi_hiba = Some(hiba),
+    }
+    frissit_felderitesi_felulet(app, &allapot);
+    automatikus_import_kereses_utan(&mut allapot, ki);
+}
+
+/// A PicasaPy `detectedDataFolder()` megfelelője: csak a még üres mezőt tölti ki.
+fn adatmappa_felismerve(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, mappa: Option<String>) {
+    let Some(mappa) = mappa else { return };
+    if app.get_picasa_dialog_open()
+        && app.get_picasa_dialog_mode() == "adat"
+        && app.get_picasa_source_folder().trim().is_empty()
+        && !allapot.borrow().varakozo_automatikus_import
+    {
+        allapot.borrow_mut().adat.forras_mezo.clone_from(&mappa);
+        app.set_picasa_source_folder(mappa.into());
+    }
+}
+
+fn tallozas_kesz(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    (cel, valasztott, hiba): (TallozasiCel, Option<PathBuf>, Option<String>),
+    hely: &MentesiHely,
+    ki: &Sender<Uzenet>,
+) {
+    if let Some(hiba) = hiba {
+        if app.get_picasa_dialog_open() {
+            app.set_picasa_feedback(format!("A mappaválasztó nem indult el: {hiba}").into());
+        }
+        return;
+    }
+    let Some(mappa) = valasztott else { return };
+    let ut = mappa.to_string_lossy().into_owned();
+    app.set_picasa_feedback(SharedString::default());
+    match cel {
+        TallozasiCel::Ajanlat => {
+            let valasz = PicasaAtvetel::kezi_mappa_kivalasztva(&ut);
+            if let Muvelet::FigyeltMappaHozzaadas(utvonal) = valasz.muvelet {
+                inditsd_figyelt_mappak_menteset(
+                    ki.clone(),
+                    hely.fo_gyoker.to_path_buf(),
+                    hely.gyorstar.to_path_buf(),
+                    vec![utvonal],
+                );
+            }
+            // a PicasaPy `manualFolderDialog.onAccepted` az `addWatchedFolder` után feltétel
+            // nélkül bezárja a párbeszédet, az elutasítás üzenetét az importablak nem mutatja
+            if valasz.dialogus_lezarul
+                && app.get_picasa_dialog_open()
+                && app.get_picasa_dialog_mode() == "ajanlat"
+            {
+                app.set_picasa_dialog_open(false);
+            }
+        }
+        TallozasiCel::Adat => {
+            allapot.borrow_mut().adat.forras_mezo.clone_from(&ut);
+            app.set_picasa_source_folder(ut.into());
+        }
+    }
+}
+
+/// A mentés eredménye: a felvett mappák újraolvastatják a képtárat, a többi csak a naplóba kerül.
+fn mentes_kesz(eredmeny: Result<MentesEredmeny, String>, mappak_ujratoltese: &dyn Fn()) {
+    match eredmeny {
+        Ok(eredmeny) => {
+            if !eredmeny.felvett.is_empty() {
+                mappak_ujratoltese();
+            }
+            for (utvonal, ok) in &eredmeny.elutasitott {
+                naplo(&format!(
+                    "a Picasa átvétel elutasított egy mappát ({ok}): {utvonal}"
+                ));
+            }
+        }
+        // a mentés hibája a PicasaPyban sem látszik az ablakban: csak a napló kapja
+        Err(hiba) => naplo(&format!(
+            "a Picasa figyelt mappáinak mentése nem sikerült: {hiba}"
+        )),
+    }
+}
+
+/// A mentő szál nem indult el: ez nem a mentés hibája, a felhasználó látja, hogy nem történt mentés.
+fn mentes_nem_indult(app: &AppWindow, hiba: &str) {
+    let uzenet = format!("A Picasa figyelt mappáinak mentése nem sikerült: {hiba}");
+    app.set_picasa_dialog_mode("ajanlat".into());
+    app.set_picasa_feedback(uzenet.clone().into());
+    app.set_picasa_dialog_open(true);
+    naplo(&uzenet);
+}
+
+fn adat_import_kesz(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    eredmeny: Result<Option<AdatImportEredmeny>, String>,
+) {
+    let mut allapot = allapot.borrow_mut();
+    allapot.adat.futas_beallit(false);
+    match eredmeny {
+        Ok(Some(eredmeny)) => allapot.adat.sikeres_befejezes(eredmeny),
+        Ok(None) => allapot.adat.nincs_telepites(),
+        Err(hiba) => allapot.adat.hibaval_leallt(&hiba),
+    }
+    adatimport_feluletet_frissit(app, &allapot.adat);
+}
+
+/// Az adatimport a futó keresésre vár: amint az lezárult, indul. A PicasaPy
+/// `PicasaImportController` csak a telepítéseket keresi (`discover_installations()`), a
+/// `WatchedFolders.txt`-t nem olvassa, ezért a keresés hibája az importot nem állítja le: ha a
+/// keresés hibával zárult, az importszál maga keresi meg újra a telepítéseket.
+fn automatikus_import_kereses_utan(allapot: &mut Allapot, ki: &Sender<Uzenet>) {
+    if !allapot.varakozo_automatikus_import || allapot.keres_fut {
+        return;
+    }
+    allapot.varakozo_automatikus_import = false;
+    let telepitesek = if allapot.keresesi_hiba.is_some() {
+        Vec::new()
+    } else {
+        allapot.telepitesek.clone()
+    };
+    inditsd_picasa_adatimportot(
+        ki.clone(),
+        Muvelet::AutomatikusAdatAtvetel,
+        telepitesek,
+        allapot.kornyezet.clone(),
+        Arc::clone(&allapot.szolgaltatasok.adatimport),
+    );
+}

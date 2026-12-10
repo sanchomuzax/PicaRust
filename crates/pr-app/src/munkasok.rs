@@ -20,6 +20,8 @@ pub(crate) mod figyelt_gyokerek;
 mod kereso_szal;
 #[path = "konyvtar.rs"]
 mod konyvtar;
+#[path = "munkasok_picasa.rs"]
+pub mod picasa;
 pub use crate::tipusok::{Foto, Mappa};
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 #[path = "munkasok_allapot.rs"]
@@ -30,8 +32,7 @@ use allapot::{allapot_adatok, allapot_adatok_indexbol};
 mod leiras;
 use leiras::mappa_leirasok_olvas;
 pub(crate) use leiras::LeirasIro;
-use pr_faces::arc::Detektor;
-use pr_faces::arcnaplo;
+use pr_faces::{arc::Detektor, arcnaplo};
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
 use pr_thumbs::belyegkep::{self, Pixelek};
@@ -84,6 +85,7 @@ pub enum Eredmeny {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
     },
+    MappakUjratoltes(Vec<Mappa>),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
     Kereses {
         sorszam: u64,
@@ -425,8 +427,7 @@ fn mappafigyelo_futas(
 }
 
 /// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal, és a képek vagy az
-/// ini-fájlok változására friss albumlistát is küld. A visszaadott jelző mutatja, ha éppen
-/// olvas.
+/// ini-fájlok változására friss albumlistát is küld; a visszaadott jelző mutatja, ha éppen olvas.
 pub fn indit_mappafigyelo(
     gyoker: PathBuf,
     mut ismert: HashSet<PathBuf>,

@@ -109,7 +109,8 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
 /// hívása). A Szerkesztés menü kijelölési tételei a rács kijelölését módosítják, a Nézet ▸
 /// Nézet ▸ Indexkép felirata öt tétele a rács feliratmódját állítja, a Mappanézet 13 tétele pedig
-/// a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`).
+/// a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`). Az Eszközök ▸ Import a
+/// Picasából tétel megnyitja a régi Picasa adatainak párbeszédét.
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileAddFolder",
@@ -138,6 +139,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewAlbumThumbnails",
     "menuViewSimplifiedTreeView",
     "menuToolsFolderManager",
+    "menuToolsImportFromPicasa",
 ];
 
 impl Tetel {

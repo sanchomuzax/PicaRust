@@ -39,6 +39,7 @@ pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
 mod mappakezelo_felulet;
 mod menusor_felulet;
+mod picasa_atvetel_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
@@ -62,6 +63,7 @@ pub mod megnyitas_ezzel;
 mod megnyitas_ezzel_felulet;
 pub mod mentes_keszlet;
 mod munkasok;
+pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
 // A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
@@ -113,8 +115,8 @@ mod felulet_generalt {
 
 use felulet_generalt::{
     AlbumElem, AppWindow, Cella, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont,
-    MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, Sor,
-    TarsitasAllapot,
+    MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
+    PicasaMappaAjanlat, Sor, TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
