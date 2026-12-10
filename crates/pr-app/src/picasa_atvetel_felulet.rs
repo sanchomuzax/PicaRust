@@ -28,9 +28,11 @@ mod utvonal;
 #[path = "picasa_atvetel_felulet_uzenetek.rs"]
 mod uzenetek;
 
+#[cfg(all(test, unix))]
+use fajlmuveletek::Fajlrendszer;
 #[cfg(test)]
 use fajlmuveletek::{
-    figyelt_mappak_egyesitese, figyelt_mappak_mentese, windows_mappavalaszto_parancs, Fajlrendszer,
+    figyelt_mappak_egyesitese, figyelt_mappak_mentese, windows_mappavalaszto_parancs,
 };
 use fajlmuveletek::{konyvtarvalaszto, mappavalaszto_cime, MentesEredmeny};
 use kezelok::{kezeloket_bekot, Kozos};

@@ -207,6 +207,9 @@ pub(super) fn windows_mappavalaszto_parancs(cim: &str) -> String {
 }
 
 pub(super) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathBuf>, String> {
+    // a kezdőmappát csak a linuxos választó használja
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    let _ = kiindulo;
     #[cfg(target_os = "windows")]
     let kimenet = Command::new("powershell.exe")
         .args([
