@@ -9,11 +9,18 @@ GPL-3.0 licenc alatt.
 **Korai fejlesztői változat, naponta új kiadással.** A cél a teljes funkciókészlet; addig a
 használható, kiadott fotókezelő a [PicasaPy](https://github.com/sanchomuzax/PicasaPy).
 
-A mostani program Windowson elindul, beolvassa a `Képek` mappát (`%USERPROFILE%\Pictures`,
-vagy amit a `--gyoker <mappa>` kapcsoló megad), mappánként bélyegképeket mutat, és egy képet
-nagyban is megnyit. A képtárba nem ír. A háttérben már elkészült többek közt a 73 képeffektus,
+A mostani program Windowson elindul, az első indításkor megkérdezi, hol keressen képeket,
+mappánként bélyegképeket mutat,
+és egy képet nagyban is megnyit. A képtárba nem ír. A háttérben már elkészült többek közt a 73 képeffektus,
 a `.picasa.ini` olvasása, a metaadatok, a menük és a rendezés; ezek a felületen a következő
 kiadásokban jelennek meg. A változások listája a `CHANGELOG.md`-ben van.
+
+Parancssorban megadott, létező mappánál (`--gyoker <mappa>` vagy `--kepek <mappa>`) a program
+nem kérdez, hanem csak azt a mappát nyitja meg (a mentett figyelt mappák nem olvasódnak
+mellette), ahogy a PicasaPy sem kérdez a parancssorban kapott mappánál. A nem létező útvonalat a PicasaPy-hoz hasonlóan figyelmen kívül hagyja: a mentett
+mappákkal indul, és ha nincs mentett mappa, és a kérdést sem kapcsolták ki, a kérdés megjelenik.
+Ezért a próbákban (például a Windows füstpróbában) létező mappát kell megadni, ha a kérdés nem
+jelenhet meg.
 
 ## Felépítés
 

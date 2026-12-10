@@ -18,6 +18,19 @@ fn kizart_utak(kizart: &[String]) -> Vec<PathBuf> {
     kizart.iter().map(PathBuf::from).collect()
 }
 
+/// Az útvonal a fő gyökér alatt van; üres gyökér alatt semmi sincs (az üres előtag mindenre illene).
+fn gyoker_alatt(ut: &Path, gyoker: &Path) -> bool {
+    !gyoker.as_os_str().is_empty() && ut.starts_with(gyoker)
+}
+
+/// A kizárt mappák a program saját adatmappájával: a bélyegképei nem kerülhetnek a képtárba, ha a
+/// választott gyökér (például az első indításkor a teljes gép) fölötte áll (#410).
+pub(crate) fn kizart_a_sajat_adatmappaval(kizart: &[String], gyorstar: &Path) -> Vec<String> {
+    let mut tel = kizart.to_vec();
+    tel.push(gyorstar.to_string_lossy().into_owned());
+    tel
+}
+
 /// A képtár és a rajta kívüli figyelt gyökerek mappái. A scanlist kizárt mappái és a fájuk
 /// kimaradnak, mint a PicasaPy bejárásából (#360).
 pub(crate) fn fa_beolvas_figyelt_gyokerekkel(
@@ -26,11 +39,16 @@ pub(crate) fn fa_beolvas_figyelt_gyokerekkel(
     kizart: &[String],
 ) -> Vec<Mappa> {
     let kizart = kizart_utak(kizart);
-    let mut mappak = pr_scan::fa_beolvas_kizarasokkal(gyoker, &kizart);
+    // gyökér nélkül (az első indítás kérdését lezáró Esc) nincs mit bejárni
+    let mut mappak = if gyoker.as_os_str().is_empty() {
+        Vec::new()
+    } else {
+        pr_scan::fa_beolvas_kizarasokkal(gyoker, &kizart)
+    };
     let mut gyokerek = HashSet::new();
     for ut in figyelt {
         let ut = Path::new(ut);
-        if ut.starts_with(gyoker) || !ut.is_dir() {
+        if gyoker_alatt(ut, gyoker) || !ut.is_dir() {
             continue;
         }
         let normal = std::fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
@@ -71,14 +89,18 @@ fn mappafigyelo_lepes(
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
     let mut gyokerek = vec![gyoker.to_path_buf()];
+    gyokerek.retain(|ut| !ut.as_os_str().is_empty());
     for ut in beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker) {
         let ut = PathBuf::from(ut);
-        if !ut.starts_with(gyoker) && ut.is_dir() && !gyokerek.iter().any(|regi| regi == &ut) {
+        if !gyoker_alatt(&ut, gyoker) && ut.is_dir() && !gyokerek.iter().any(|regi| regi == &ut) {
             gyokerek.push(ut);
         }
     }
     // a Mappakezelő mentése a következő lépésben már érvényesül
-    let kizart = kizart_utak(&beallitas_tar::scanlista_beolvas(gyorstar).excluded);
+    let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(
+        &beallitas_tar::scanlista_beolvas(gyorstar).excluded,
+        gyorstar,
+    ));
     let mut bejaras = Bejaras::default();
     for ut in &gyokerek {
         let resz = pr_scan::fa_beolvas_hibaval_kizarasokkal(ut, &kizart);

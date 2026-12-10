@@ -14,7 +14,10 @@ pub fn indit_mappak_ujratoltes(gyoker: PathBuf, gyorstar: PathBuf, ki: Sender<Er
             prioritas::sajat_szal(prioritas::HATTER);
             let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
             let figyelt = beallitas.figyelt_gyokerek.clone();
-            let kizart = beallitas.kizart_gyokerek.clone();
+            let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
+                &beallitas.kizart_gyokerek,
+                &gyorstar,
+            );
             let _ = ki.send(Eredmeny::InduloBeallitas(beallitas));
             let mappak =
                 figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);

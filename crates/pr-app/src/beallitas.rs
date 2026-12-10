@@ -24,6 +24,9 @@ pub struct KepernyokepBeallitas {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Beallitas {
     pub gyoker: PathBuf,
+    /// Igaz, ha a gyökeret parancssorban adták meg. Csak a kapcsoló jelenlétét jelzi: hogy a mappa
+    /// létezik-e, és így elnyomja-e az első indítási kérdést, az indulás dönti el (lemezművelet).
+    pub(crate) gyoker_megadva: bool,
     pub modell: PathBuf,
     pub gyorstar: PathBuf,
     pub onteszt_kep: Option<PathBuf>,
@@ -41,6 +44,7 @@ pub struct Beallitas {
 impl Beallitas {
     pub fn ertelmez<I: IntoIterator<Item = String>>(argumentumok: I) -> Result<Self, String> {
         let mut gyoker = kornyezeti_mappa("USERPROFILE").join("Pictures");
+        let mut gyoker_megadva = false;
         let mut gyorstar = None;
         let mut modell = std::env::current_exe()
             .ok()
@@ -69,7 +73,10 @@ impl Beallitas {
                 .next()
                 .ok_or_else(|| format!("hianyzik a(z) {kapcsolo} erteke"))?;
             match kapcsolo.as_str() {
-                "--gyoker" | "--kepek" => gyoker = PathBuf::from(ertek),
+                "--gyoker" | "--kepek" => {
+                    gyoker = PathBuf::from(ertek);
+                    gyoker_megadva = true;
+                }
                 "--modell" => modell = PathBuf::from(ertek),
                 "--gyorstar" => gyorstar = Some(PathBuf::from(ertek)),
                 "--onteszt" => onteszt_kep = Some(PathBuf::from(ertek)),
@@ -113,6 +120,7 @@ impl Beallitas {
         });
         Ok(Self {
             gyoker,
+            gyoker_megadva,
             modell,
             gyorstar,
             onteszt_kep,
@@ -211,6 +219,15 @@ mod tesztek {
         assert_eq!(b.onteszt_kep, None);
         assert_eq!(b.felirat_mod, crate::belyegfelirat::ALAPMOD);
         assert!(!b.felirat_mod_kapcsolo);
+        Ok(())
+    }
+
+    #[test]
+    fn csak_a_parancssori_gyoker_szamit_megadottnak() -> Result<(), String> {
+        for kapcsolo in ["--gyoker", "--kepek"] {
+            assert!(Beallitas::ertelmez(args(&[kapcsolo, "kepek"]))?.gyoker_megadva);
+        }
+        assert!(!Beallitas::ertelmez(args(&["--modell", "m.onnx"]))?.gyoker_megadva);
         Ok(())
     }
 
