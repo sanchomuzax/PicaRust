@@ -63,13 +63,27 @@ fn thumbindex(windows_gyoker: &str) -> Result<Vec<u8>, String> {
     Ok(adat)
 }
 
-/// A minta fájljai (név, bájtok) a megadott helyi fotógyökérrel.
+/// A minta fájljai (név, bájtok) a megadott helyi fotógyökérrel, a Wine `Z:` meghajtójának alakjában
+/// (így mérte a PicasaPy).
 pub(super) fn minta_fajlok(fotogyoker: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let windows_gyoker = format!(
+    minta_fajlok_tarolt_gyokerrel(&format!(
         "Z:\\{}",
         fotogyoker.trim_start_matches('/').replace('/', "\\")
-    );
-    let mut fajlok = vec![("thumbindex.db".to_string(), thumbindex(&windows_gyoker)?)];
+    ))
+}
+
+/// A futtatott importhoz: Windowson a Picasa a valódi helyi utat tárolja, és a motor azt
+/// változatlanul veszi át (PicasaPy `remap.py`); Linuxon a Wine `Z:` meghajtója a gyökérre mutat.
+fn helyi_minta_fajlok(fotogyoker: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    if cfg!(windows) {
+        minta_fajlok_tarolt_gyokerrel(fotogyoker)
+    } else {
+        minta_fajlok(fotogyoker)
+    }
+}
+
+fn minta_fajlok_tarolt_gyokerrel(windows_gyoker: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut fajlok = vec![("thumbindex.db".to_string(), thumbindex(windows_gyoker)?)];
     for (nev, ertekek, tipus) in [
         ("caption", ["", "Tópart", "", "kívül", ""], 0x00),
         ("tags", ["", "tópart, nyaralás", "", "", ""], 0x06),
@@ -100,7 +114,7 @@ pub(super) fn minta_fajlok(fotogyoker: &str) -> Result<Vec<(String, Vec<u8>)>, S
 
 /// A mintát a `db3` mappába írja; a fotók a `fotogyoker` mappában vannak (a=jpg, b=jpg, c=mp4).
 pub(super) fn picasapy_meres_minta_ir(db3: &Path, fotogyoker: &Path) -> Result<(), String> {
-    for (nev, bajtok) in minta_fajlok(&fotogyoker.to_string_lossy())? {
+    for (nev, bajtok) in helyi_minta_fajlok(&fotogyoker.to_string_lossy())? {
         std::fs::write(db3.join(nev), bajtok).map_err(|hiba| hiba.to_string())?;
     }
     Ok(())
