@@ -7,8 +7,11 @@
 mod beallitas;
 mod beallitas_tar;
 mod elrendezes;
+// Az első indítás beolvasási kérdésének felület nélküli része (#410).
+mod elso_inditas;
 mod feladat;
 mod felulet;
+// Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;
 // A Címkék panel felület nélküli modellje (#311).
@@ -117,9 +120,9 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont,
-    MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
-    PicasaMappaAjanlat, Sor, TarsitasAllapot,
+    AlbumElem, AppWindow, Cella, ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot,
+    IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel,
+    MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

@@ -144,15 +144,31 @@ pub fn indit_indulo_beolvasas_nezetre(
     arcnaplo_ut: PathBuf,
     ki: Sender<Eredmeny>,
 ) {
+    indit_indulo_beolvasas_csak_gyokerrel(gyoker, gyorstar, arcnaplo_ut, ki, false);
+}
+
+/// Mint az előző; `csak_gyoker` esetén (parancssori gyökér, PicasaPy `_resolve_roots`) a mentett
+/// figyelt mappák nem olvasódnak a gyökér mellett.
+pub fn indit_indulo_beolvasas_csak_gyokerrel(
+    gyoker: PathBuf,
+    gyorstar: PathBuf,
+    arcnaplo_ut: PathBuf,
+    ki: Sender<Eredmeny>,
+    csak_gyoker: bool,
+) {
     let beallitas_ki = ki.clone();
     indit_indulo_beolvasassal(ki, move || {
-        let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+        let mut beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+        if csak_gyoker {
+            beallitas.figyelt_gyokerek = vec![gyoker.to_string_lossy().into_owned()];
+        }
         let (figyelt, kizart) = (
             beallitas.figyelt_gyokerek.clone(),
             beallitas.kizart_gyokerek.clone(),
         );
         let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(beallitas));
 
+        let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, &gyorstar);
         let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
         naplo(&format!(
             "beolvasas: {} mappa, {} kep",

@@ -10,13 +10,14 @@ import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 import { PicasaAtvetelDialog, PicasaMappaAjanlat } from "picasa_atvetel.slint";
 import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
+import { ElsoInditasAllapot, ElsoInditasReteg } from "elso_inditas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, MappakezeloSor, HibasavAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -254,6 +255,8 @@ export component AppWindow inherits Window {
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
     changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
+    property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
+    changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
     // megnyílhat, ilyenkor a gépelés és az Esc nem juthat a párbeszéd alatti mezőbe
     changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
@@ -262,6 +265,11 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
+            // az első indítás párbeszéde modális: minden billentyű az övé (#410)
+            if (root.elso-inditas-nyitva) {
+                ElsoInditasAllapot.billentyu(event.text, event.modifiers.shift);
+                return accept;
+            }
             if (root.picasa-dialog-open) {
                 if (root.picasa-dialog-mode == "ajanlat" && event.text == Key.Escape) {
                     root.picasa-halasztas-kerve();
@@ -665,6 +673,14 @@ export component AppWindow inherits Window {
         // a hibasáv az összes ablak fölött látszik (#414, PicasaPy `MainErrorBanner.qml`)
         Hibasav {
             ablak-szelesseg: root.width;
+        }
+
+        // az első indítás párbeszéde mindennél feljebb (#410)
+        ElsoInditasReteg {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
         }
     }
 

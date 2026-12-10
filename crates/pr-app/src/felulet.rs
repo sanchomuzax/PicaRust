@@ -15,6 +15,7 @@ use slint::{ComponentHandle, Image, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::beallitas_tar::BeallitasIro;
+use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
@@ -29,6 +30,8 @@ use racs_felulet::FeluletiEsemeny;
 pub(crate) mod oldalsav_felulet;
 use oldalsav_felulet::OldalsavKezelo;
 
+#[path = "elso_inditas_felulet.rs"]
+pub(crate) mod elso_inditas_felulet;
 #[path = "kereses_felulet.rs"]
 mod kereses_felulet;
 use kereses_felulet::KeresesKezelo;
@@ -168,6 +171,10 @@ pub(crate) struct Kezelo {
     munkak: Arc<Sorban<Munka>>,
     gyoker: PathBuf,
     gyorstar: Option<PathBuf>,
+    /// Az induló kérdés, amíg a beolvasás el nem indult.
+    elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,
+    /// Parancssori gyökérnél csak az olvasódik, a mentett figyelt mappák nem (PicasaPy).
+    csak_gyoker: bool,
     indulo: InduloAllapot,
     mappa_sor: VecDeque<UtemezettMappa>,
     arc_ki: Sender<Foto>,
@@ -254,6 +261,8 @@ impl Kezelo {
             munkak,
             gyoker,
             gyorstar,
+            elso_inditas: None,
+            csak_gyoker: false,
             indulo: InduloAllapot::default(),
             mappa_sor: VecDeque::new(),
             arc_ki,
@@ -407,6 +416,7 @@ impl Kezelo {
     }
 
     pub(crate) fn utem(&mut self, app: &AppWindow) {
+        self.elso_inditas_utem(app);
         self.eredmenyek(app);
         self.feluleti_esemenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
@@ -556,7 +566,8 @@ impl Kezelo {
         };
         let albumok = self.oldalsav_kezelo.borrow_mut().albumok.forras_atadasa();
         let ismert = std::mem::take(&mut self.figyelo_ismert_almappak);
-        self.figyelo_olvasas = match self.gyorstar.clone() {
+        let figyelt_gyorstar = self.gyorstar.clone().filter(|_| !self.csak_gyoker);
+        self.figyelo_olvasas = match figyelt_gyorstar {
             Some(gyorstar) => munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
                 self.gyoker.clone(),
                 gyorstar,
@@ -573,6 +584,21 @@ impl Kezelo {
                 albumok,
             ),
         };
+    }
+
+    /// Az induló beolvasást a választott gyökerekkel indítja; a lemezt a háttérszál olvassa. A
+    /// figyelt gyökerek egyetlen forrása a mentett lista (`watchedfolders.txt`, #360), az első
+    /// választott mappa a fő gyökér; gyökér nélkül (Esc) üres a képtár.
+    fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
+        self.gyoker = gyokerek.first().cloned().unwrap_or_default();
+        self.csak_gyoker = csak_gyoker;
+        munkasok::indit_indulo_beolvasas_csak_gyokerrel(
+            self.gyoker.clone(),
+            gyorstar.to_path_buf(),
+            gyorstar.join("arcok.tsv"),
+            self.eredmeny_ki.clone(),
+            csak_gyoker,
+        );
     }
 }
 
@@ -629,10 +655,9 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     munkasok::indit_belyegkep_szalak(magok, &munkak, &eredmeny_ki, &beallitas.gyorstar);
 
     let arc_szamlalo = Arc::new(ArcSzamlalo::default());
-    let arcnaplo_ut = beallitas.gyorstar.join("arcok.tsv");
     let arc_ki = munkasok::indit_arckereso(
         beallitas.modell.clone(),
-        arcnaplo_ut.clone(),
+        beallitas.gyorstar.join("arcok.tsv"),
         Arc::clone(&arc_szamlalo),
     );
 
@@ -650,11 +675,13 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     kezelo.arc_szamlalo = arc_szamlalo;
     kezelo.allapotsor(&app);
-    munkasok::indit_indulo_beolvasas_nezetre(
-        beallitas.gyoker.clone(),
-        beallitas.gyorstar.clone(),
-        arcnaplo_ut,
-        eredmeny_ki.clone(),
+    // csak létező parancssori gyökérrel indul azonnal a beolvasás, különben az első indítás
+    // kérdése után
+    kezelo.indulj(
+        &app,
+        &beallitas.gyorstar,
+        beallitas.gyoker_megadva.then(|| beallitas.gyoker.clone()),
+        Kornyezet::rendszer,
     );
 
     visszahivasok(

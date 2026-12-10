@@ -59,6 +59,19 @@ pub fn beolvas(gyorstar: &Path) -> TaroltMappalistaAdat {
     ertelmez(&tartalom)
 }
 
+/// Egy kulcs tárolt értéke a beállításfájlból. Háttérszálon hívandó.
+pub(crate) fn ertek(gyorstar: &Path, kulcs: &str) -> Option<String> {
+    let tartalom = std::fs::read_to_string(gyorstar.join(BEALLITAS_FAJL)).ok()?;
+    tartalom
+        .lines()
+        .map(str::trim)
+        .filter(|sor| !sor.starts_with('#') && !sor.starts_with(';'))
+        .filter_map(|sor| sor.split_once('='))
+        .filter(|(talalt, _)| talalt.trim() == kulcs)
+        .map(|(_, ertek)| ertek.trim().to_owned())
+        .next_back()
+}
+
 fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
     let mut adat = TaroltMappalistaAdat::default();
     for sor in tartalom.lines() {

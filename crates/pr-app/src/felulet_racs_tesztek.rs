@@ -96,6 +96,8 @@ impl Proba {
             munkak,
             gyoker: PathBuf::from("album"),
             gyorstar: None,
+            elso_inditas: None,
+            csak_gyoker: false,
             indulo: InduloAllapot {
                 kesz: true,
                 ..InduloAllapot::default()

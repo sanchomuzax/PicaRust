@@ -1,0 +1,273 @@
+// Az első indítás beolvasási párbeszéde (#410): a PicasaPy `InitialScanDialog.qml` megfelelője.
+// A szövegeket és az állapotot az elso_inditas_felulet.rs adja; itt csak megjelenítés és
+// eseménytovábbítás van. A méretek és a színek a futó PicasaPy offscreen képéről mértek
+// (`tests/elso_inditas_kep_picasapy.py`).
+
+import { MenuAllapot } from "menusor.slint";
+
+export global ElsoInditasAllapot {
+    in property <bool> nyitva;
+    // a második választás áll
+    in property <bool> szeles;
+    // a billentyűzet fókusza: -1 nincs, 0 és 1 a két választás, 2 a gomb
+    in property <int> fokusz: -1;
+    in property <string> cim;
+    in property <string> kerdes;
+    in property <string> elso-felirat;
+    in property <string> elso-reszlet;
+    in property <string> masodik-felirat;
+    in property <string> masodik-reszlet;
+    // a beolvasandó mappák soronként; üresen a sor nem látszik
+    in property <string> hatokor;
+    in property <string> megnyugtatas;
+    in property <string> folytatas-felirat;
+
+    callback valasztas(bool);
+    callback folytatas();
+    callback billentyu(string, bool);
+    // tesztkapocs (a `MenuAllapot.jelentsen` mellett): név, x, y, szélesség, magasság
+    callback megjelent(string, length, length, length, length);
+}
+
+component Jelento inherits Rectangle {
+    in property <string> nev;
+    // a változó hely vagy méret újra jelentkezik
+    property <string> hely: self.absolute-position.x / 1px + "," + self.absolute-position.y / 1px
+        + "," + self.width / 1px + "," + self.height / 1px;
+    property <string> jelentett;
+
+    Timer {
+        interval: 1ms;
+        running: MenuAllapot.jelentsen && root.jelentett != root.hely;
+        triggered => {
+            root.jelentett = root.hely;
+            ElsoInditasAllapot.megjelent(root.nev, root.absolute-position.x,
+                root.absolute-position.y, root.width, root.height);
+        }
+    }
+}
+
+component Szurke inherits Text {
+    in property <string> nev;
+    font-size: 11px;
+    color: #7a776f;
+    wrap: word-wrap;
+    height: self.preferred-height;
+
+    Jelento {
+        nev: root.nev;
+        width: parent.width;
+        height: parent.height;
+    }
+}
+
+component Radio inherits Rectangle {
+    in property <string> nev;
+    in property <string> felirat;
+    in property <bool> kivalasztva;
+    in property <bool> fokuszban;
+    callback kattintva();
+
+    width: szoveg.preferred-width + 32px;
+    height: 29px;
+
+    // a Fusion stílus rádiója: 14 képpontos kör, benne a sötét pont
+    Rectangle {
+        x: 6px;
+        y: 7px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: root.fokuszban ? #3d7eb8 : #9e9e9e;
+        background: #ffffff;
+        if root.kivalasztva: Rectangle {
+            x: 4px;
+            y: 4px;
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            background: #5b5b5a;
+        }
+    }
+    szoveg := Text {
+        x: 26px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.felirat;
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    if root.fokuszban: Rectangle {
+        x: 23px;
+        y: 5px;
+        width: szoveg.preferred-width + 6px;
+        height: 19px;
+        border-width: 1px;
+        border-color: #3d7eb8;
+    }
+    TouchArea {
+        clicked => { root.kattintva(); }
+    }
+    Jelento {
+        nev: root.nev;
+        width: parent.width;
+        height: parent.height;
+    }
+}
+
+component Gomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> fokuszban;
+    callback kattintva();
+
+    width: max(80px, szoveg.preferred-width + 20px);
+    height: 25px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: root.fokuszban ? #3d7eb8 : #a7a7a7;
+    background: terulet.pressed
+        ? @linear-gradient(180deg, #d6d6d6 0%, #d6d6d6 100%)
+        : @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
+
+    szoveg := Text {
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    terulet := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+    Jelento {
+        nev: "folytatas";
+        width: parent.width;
+        height: parent.height;
+    }
+}
+
+// A teljes ablakot lefedő modális réteg: a párbeszéden kívüli kattintás nem zár, és nem jut át.
+component Reteg inherits Rectangle {
+    background: #00000012;
+    TouchArea {
+        scroll-event(esemeny) => {
+            accept
+        }
+    }
+
+    ablak := Rectangle {
+        x: Math.ceil((root.width - self.width) / 2px) * 1px;
+        // a PicasaPyban a párbeszéd közepe az ablak közepe fölött 20 képponttal van, a fél
+        // képpont felfelé kerekül
+        y: Math.max(0, Math.ceil((root.height - 40px - self.height) / 2px)) * 1px;
+        width: 612px;
+        height: gomb.y + gomb.height + 6px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 3px;
+
+        Jelento {
+            nev: "ablak";
+            width: parent.width;
+            height: parent.height;
+        }
+        Text {
+            x: 6px;
+            y: 0px;
+            width: 600px;
+            height: 29px;
+            vertical-alignment: center;
+            text: ElsoInditasAllapot.cim;
+            font-weight: 700;
+            color: #1c1b19;
+
+            Jelento {
+                nev: "cim";
+                width: parent.width;
+                height: parent.height;
+            }
+        }
+        kerdes := Text {
+            x: 6px;
+            y: 36px;
+            width: 600px;
+            height: self.preferred-height;
+            wrap: word-wrap;
+            text: ElsoInditasAllapot.kerdes;
+            font-size: 15px;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        elso := Radio {
+            x: 6px;
+            y: kerdes.y + kerdes.height + 9px;
+            nev: "elso";
+            felirat: ElsoInditasAllapot.elso-felirat;
+            kivalasztva: !ElsoInditasAllapot.szeles;
+            fokuszban: ElsoInditasAllapot.fokusz == 0;
+            kattintva => { ElsoInditasAllapot.valasztas(false); }
+        }
+        elso-reszlet := Szurke {
+            x: 42px;
+            y: elso.y + elso.height + 11px;
+            width: 549px;
+            nev: "elso-reszlet";
+            text: ElsoInditasAllapot.elso-reszlet;
+        }
+        masodik := Radio {
+            x: 6px;
+            y: elso-reszlet.y + elso-reszlet.height + 9px;
+            nev: "masodik";
+            felirat: ElsoInditasAllapot.masodik-felirat;
+            kivalasztva: ElsoInditasAllapot.szeles;
+            fokuszban: ElsoInditasAllapot.fokusz == 1;
+            kattintva => { ElsoInditasAllapot.valasztas(true); }
+        }
+        masodik-reszlet := Szurke {
+            x: 42px;
+            y: masodik.y + masodik.height + 11px;
+            width: 549px;
+            nev: "masodik-reszlet";
+            text: ElsoInditasAllapot.masodik-reszlet;
+        }
+        hatokor := Text {
+            x: 6px;
+            y: masodik-reszlet.y + masodik-reszlet.height + 10px;
+            width: 600px;
+            height: ElsoInditasAllapot.hatokor == "" ? 0px : self.preferred-height;
+            visible: ElsoInditasAllapot.hatokor != "";
+            wrap: word-wrap;
+            text: ElsoInditasAllapot.hatokor;
+            font-size: 11px;
+            color: #7a776f;
+        }
+        megnyugtatas := Szurke {
+            x: 6px;
+            y: ElsoInditasAllapot.hatokor == ""
+                ? masodik-reszlet.y + masodik-reszlet.height + 9px
+                : hatokor.y + hatokor.height + 9px;
+            width: 600px;
+            nev: "megnyugtatas";
+            text: ElsoInditasAllapot.megnyugtatas;
+        }
+        gomb := Gomb {
+            x: ablak.width - 6px - self.width;
+            y: megnyugtatas.y + megnyugtatas.height + 10px;
+            felirat: ElsoInditasAllapot.folytatas-felirat;
+            fokuszban: ElsoInditasAllapot.fokusz == 2;
+            kattintva => { ElsoInditasAllapot.folytatas(); }
+        }
+    }
+}
+
+export component ElsoInditasReteg inherits Rectangle {
+    if ElsoInditasAllapot.nyitva: Reteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}
