@@ -131,7 +131,7 @@ impl Kornyezet {
         };
         let letezik = |ut: &str| Path::new(ut).is_dir();
         kezdo_mappak(valasztas, platform, xdg, letezik, felhasznalo_home).unwrap_or_else(|_| {
-            naplo("elso inditas: egy XDG-mappa ~nev alakja nem oldhato fel");
+            naplo("első indítás: egy XDG-mappa ~név alakja nem oldható fel");
             Vec::new()
         })
     }

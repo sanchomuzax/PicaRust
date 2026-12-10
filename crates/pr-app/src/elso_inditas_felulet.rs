@@ -2,7 +2,7 @@
 //!
 //! A döntést és a lemezműveleteket háttérszál végzi (`elso_inditas.rs`); a felület szála csak a
 //! kész választ jeleníti meg. A beolvasás a döntés után indul: első indításkor a „Folytatás”
-//! mappáival, Escre üres képtárral (a kérdés a következő induláskor újra jön).
+//! mappáival, Esc lenyomására üres képtárral (a kérdés a következő induláskor újra jön).
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
