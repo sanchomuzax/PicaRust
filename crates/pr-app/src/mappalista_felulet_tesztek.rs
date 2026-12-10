@@ -29,9 +29,35 @@ impl Kezelo {
         let tarolt = std::thread::spawn(move || crate::beallitas_tar::beolvas(&gyorstar_olvas))
             .join()
             .unwrap_or_default();
+        let mut kezelo = Self::teszt_uj_indulo_nelkul(app, gyoker, gyorstar);
+        kezelo.egy_eredmeny(
+            app,
+            Eredmeny::InduloBeallitas(InduloBeallitas {
+                tarolt,
+                fa_rendszermappak: [
+                    &rendszer_mappak.mypics,
+                    &rendszer_mappak.mydocs,
+                    &rendszer_mappak.desktop,
+                ]
+                .into_iter()
+                .filter_map(Clone::clone)
+                .collect(),
+                rendszer_mappak,
+                figyelt_gyokerek,
+                kizart_gyokerek: Vec::new(),
+            }),
+        );
+        kezelo
+    }
+
+    pub(crate) fn teszt_uj_indulo_nelkul(
+        app: &AppWindow,
+        gyoker: PathBuf,
+        gyorstar: PathBuf,
+    ) -> Self {
         let (eredmeny_ki, be) = mpsc::channel();
         let (arc_ki, _arc_be) = mpsc::channel();
-        let mut kezelo = Self::uj(
+        let kezelo = Self::uj(
             app,
             gyoker,
             Arc::new(Sorban::uj()),
@@ -46,25 +72,6 @@ impl Kezelo {
             &kezelo.oldalsav_kezelo,
             &kezelo.eredmeny_ki,
             &kezelo.felulet_ki,
-        );
-        // a háttér sorrendje: Képek, Zene, Videók, Dokumentumok, Asztal
-        let fa_rendszermappak = [
-            &rendszer_mappak.mypics,
-            &rendszer_mappak.mydocs,
-            &rendszer_mappak.desktop,
-        ]
-        .into_iter()
-        .filter_map(Clone::clone)
-        .collect();
-        kezelo.egy_eredmeny(
-            app,
-            Eredmeny::InduloBeallitas(InduloBeallitas {
-                tarolt,
-                fa_rendszermappak,
-                rendszer_mappak,
-                figyelt_gyokerek,
-                kizart_gyokerek: Vec::new(),
-            }),
         );
         kezelo
     }

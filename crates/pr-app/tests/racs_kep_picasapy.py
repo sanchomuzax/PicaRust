@@ -182,6 +182,7 @@ def kepeket_keszit(
     munka: Path,
     kimenet: Path,
     felirat_minta: Path | None = None,
+    splitter_measure: bool = False,
 ) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
@@ -215,8 +216,9 @@ def kepeket_keszit(
     from picasapy.app.quick_view import parse_launch_arguments
     from picasapy.index import open_index
     from picasapy.index.sync import sync_tree
-    from PySide6.QtCore import QObject, QPointF, QSettings, Qt
-    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtCore import QObject, QPoint, QPointF, QSettings, Qt, QUrl
+    from PySide6.QtGui import QColor, QGuiApplication
+    from PySide6.QtQml import QQmlComponent
 
     QGuiApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
     app_mod.allitsd_be_a_stilust()
@@ -313,6 +315,73 @@ def kepeket_keszit(
             kep.copy(gx, gy, gw, gh).save(
                 str(kimenet / f"picasapy-{mod}-racsbelso.png")
             )
+
+        if splitter_measure:
+            from PySide6.QtTest import QTest
+
+            fogantyu = ablak.findChild(QObject, "folderPaneHandle")
+            hasab = ablak.findChild(QObject, "folderPane")
+            if fogantyu is None or hasab is None:
+                raise RuntimeError("a splitter vagy a folderPane nem talalhato")
+            sarok = fogantyu.mapToScene(QPointF(0, 0))
+            x, y = round(sarok.x()), round(sarok.y())
+            szel = round(float(fogantyu.property("width")))
+            magas = round(float(fogantyu.property("height")))
+            fogasi_x = x + 3
+            fogasi_y = y + magas // 2
+            print(
+                f"splitter geometria: x={x}, y={y}, szelesseg={szel}, magassag={magas}, "
+                f"folderPaneWidth={hasab.property('width')}"
+            )
+            print(
+                f"splitter fogasmeres: fogas=({fogasi_x},{fogasi_y}), cel=(420,{fogasi_y})"
+            )
+            (kimenet / "picasapy-splitter-geometria.txt").write_text(
+                f"x={x}\ny={y}\nszelesseg={szel}\nmagassag={magas}\n",
+                encoding="utf-8",
+            )
+
+            def splitter_kep(nev: str) -> None:
+                kep = _var_allando_kepre(qt_app, ablak)
+                kep.save(str(kimenet / f"picasapy-splitter-{nev}.png"))
+                kep.copy(x, y, szel, magas).save(
+                    str(kimenet / f"picasapy-splitter-{nev}-crop.png")
+                )
+
+            QTest.mouseMove(ablak, QPoint(10, MAGAS - 10))
+            qt_app.processEvents()
+            splitter_kep("idle")
+
+            QTest.mouseMove(ablak, QPoint(x + szel // 2, fogasi_y))
+            QTest.mousePress(ablak, Qt.MouseButton.LeftButton, pos=QPoint(fogasi_x, fogasi_y))
+            qt_app.processEvents()
+            splitter_kep("pressed")
+            QTest.mouseRelease(ablak, Qt.MouseButton.LeftButton, pos=QPoint(fogasi_x, fogasi_y))
+            qt_app.processEvents()
+
+            # Az offscreen QML SplitView.hovered alapértéke hamis, ezért az
+            # eredeti Qt.darker QML-kifejezést külön kiértékeljük, majd annak
+            # színét a futó PicasaPy-fogantyún mérjük le.
+            szin_meres = QQmlComponent(state.engine)
+            szin_meres.setData(
+                b'import QtQuick; QtObject { property color hoverColor: Qt.darker("#cdcdcd", 1.15) }',
+                QUrl(),
+            )
+            szin_objektum = szin_meres.create()
+            if szin_objektum is None:
+                raise RuntimeError("a Qt.darker splitter-szin nem merheto: " + str(szin_meres.errors()))
+            hover_szin = QColor(szin_objektum.property("hoverColor"))
+            fogantyu.setProperty("color", hover_szin)
+            qt_app.processEvents()
+            splitter_kep("hover")
+            print(f"picasapy splitter szin: nyugalmi=#cdcdcd hover={hover_szin.name()} nyomott=#989898")
+
+            QTest.mousePress(ablak, Qt.MouseButton.LeftButton, pos=QPoint(fogasi_x, fogasi_y))
+            QTest.mouseMove(ablak, QPoint(420, fogasi_y))
+            qt_app.processEvents()
+            print(f"splitter fogasmeres eredmeny: folderPaneWidth={hasab.property('width')}")
+            QTest.mouseRelease(ablak, Qt.MouseButton.LeftButton, pos=QPoint(420, fogasi_y))
+            qt_app.processEvents()
     finally:
         state.controller.shutdown()
         state.screen_capture_controller.shutdown()
@@ -338,6 +407,11 @@ def main() -> int:
         type=Path,
         help="a PicasaPy által mért cellafeliratok Rust-teszttáblája",
     )
+    parser.add_argument(
+        "--splitter-measure",
+        action="store_true",
+        help="a splitter nyugalmi, hover, pressed kepet es az eltolt fogashuzast meri",
+    )
     args = parser.parse_args()
     picasapy = args.picasapy.expanduser().resolve()
     if args.rust_minta:
@@ -355,6 +429,7 @@ def main() -> int:
         args.munka.resolve(),
         args.kimenet.resolve(),
         args.felirat_minta.resolve() if args.felirat_minta is not None else None,
+        splitter_measure=args.splitter_measure,
     )
     return 0
 
