@@ -1,7 +1,6 @@
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::{fs, process::Command};
 
 static KOVETKEZO: AtomicU64 = AtomicU64::new(0);
 
@@ -540,6 +539,9 @@ fn videorekord(
 
 #[test]
 fn a_videodatum_a_picasapy_szerint_kerul_az_indexbe() -> Result<(), String> {
+    if cfg!(windows) {
+        return Ok(()); // Windowson nincs IANA-zónaadatbázis a budapesti méréshez
+    }
     const ZONA_BERENDEZETT: &str = "PICARUST_408_PICASAPY_ZONA_BERENDEZETT";
     if std::env::var_os(ZONA_BERENDEZETT).is_none() {
         let exe = std::env::current_exe().map_err(|hiba| hiba.to_string())?;
