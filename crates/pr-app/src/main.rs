@@ -90,6 +90,9 @@ mod valtozas_alkalmaz_tesztek;
 mod albumlista_tesztek;
 
 #[cfg(test)]
+#[path = "elvalaszto_felulet_tesztek.rs"]
+mod elvalaszto_felulet_tesztek;
+#[cfg(test)]
 #[path = "mappakezelo_felulet_tesztek.rs"]
 mod mappakezelo_felulet_tesztek;
 

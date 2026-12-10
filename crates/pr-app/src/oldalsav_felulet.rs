@@ -11,9 +11,9 @@ use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::albumok_felulet::AlbumokKezelo;
-use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO};
+use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO, KULCS_OLDALSAV_SZELESSEG};
 use crate::mappakezelo_felulet::Valtozas;
-use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
+use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
 use crate::racsmodell::{kep_slintbe, Allapot};
@@ -21,6 +21,56 @@ use crate::{AppWindow, MappaElem};
 
 /// A mappalista egy sorának magassága az `app.slint` szerint.
 const OLDALSAV_SOR: f32 = 22.0;
+const OLDALSAV_ALAP: f32 = 240.0;
+const OLDALSAV_MAX: f32 = 4000.0;
+
+fn ertelmezett_oldalsav_szelesseg(ertek: Option<&str>) -> f32 {
+    let Some(szoveg) = ertek else {
+        return OLDALSAV_ALAP;
+    };
+    let szoveg = szoveg.trim();
+    let (negativ, szam) = if let Some(szam) = szoveg.strip_prefix('-') {
+        (true, szam)
+    } else if let Some(szam) = szoveg.strip_prefix('+') {
+        (false, szam)
+    } else {
+        (false, szoveg)
+    };
+    if szam.is_empty() {
+        return OLDALSAV_ALAP;
+    }
+
+    let bajtok = szam.as_bytes();
+    let mut tiszta = String::with_capacity(szam.len());
+    for (index, bajt) in bajtok.iter().copied().enumerate() {
+        if bajt.is_ascii_digit() {
+            tiszta.push(char::from(bajt));
+        } else if bajt == b'_'
+            && index > 0
+            && index + 1 < bajtok.len()
+            && bajtok[index - 1].is_ascii_digit()
+            && bajtok[index + 1].is_ascii_digit()
+        {
+            continue;
+        } else {
+            return OLDALSAV_ALAP;
+        }
+    }
+
+    if negativ {
+        return OLDALSAV_ALAP;
+    }
+    let szam = tiszta.trim_start_matches('0');
+    if szam.is_empty() {
+        return OLDALSAV_ALAP;
+    }
+    if szam.len() > 4 || (szam.len() == 4 && szam > "4000") {
+        return OLDALSAV_MAX;
+    }
+    szam.parse::<f32>()
+        .unwrap_or(OLDALSAV_MAX)
+        .clamp(OLDALSAV_ALAP, OLDALSAV_MAX)
+}
 
 /// A bal oldalsáv, a nézetmenü és a háttérbeállítás-író közös felületi állapota.
 pub(crate) struct OldalsavKezelo {
@@ -34,6 +84,7 @@ pub(crate) struct OldalsavKezelo {
     pub(super) iro: Option<Rc<BeallitasIro>>,
     volt_nezet_adat: bool,
     volt_felhasznaloi_valtas: bool,
+    volt_szelesseg_felhasznaloi_valtas: bool,
     nezet_sorok: Vec<MappaRendezesiSor>,
     kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
@@ -56,6 +107,7 @@ impl OldalsavKezelo {
             iro: iro.map(Rc::new),
             volt_nezet_adat: false,
             volt_felhasznaloi_valtas: false,
+            volt_szelesseg_felhasznaloi_valtas: false,
             nezet_sorok: Vec::new(),
             kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
@@ -103,6 +155,12 @@ impl OldalsavKezelo {
         if !self.volt_felhasznaloi_valtas {
             self.modell.alkalmaz_tarolt(&indulo.tarolt.as_tarolt());
         }
+        if !self.volt_szelesseg_felhasznaloi_valtas {
+            app.set_oldalsav_szelesseg(ertelmezett_oldalsav_szelesseg(
+                indulo.tarolt.oldalsav_szelesseg.as_deref(),
+            ));
+        }
+        app.set_oldalsav_mentes_engedelyezett(true);
         self.kizart_gyokerek = indulo.kizart_gyokerek;
         if !self.nezet_sorok.is_empty() {
             self.frissit_adatok();
@@ -317,6 +375,22 @@ pub(super) fn bekot_visszahivasok(
         }
     });
 
+    let ok = Rc::clone(oldalsav_kezelo);
+    app.on_oldalsav_szelesseg_mentese(move |szelesseg| {
+        let iro = {
+            let mut ok = ok.borrow_mut();
+            ok.volt_szelesseg_felhasznaloi_valtas = true;
+            ok.iro.clone()
+        };
+        if let Some(iro) = iro {
+            let szelesseg = szelesseg.clamp(OLDALSAV_ALAP, OLDALSAV_MAX).round();
+            iro.ment(vec![(
+                KULCS_OLDALSAV_SZELESSEG,
+                TaroltErtek::Szoveg(format!("{szelesseg:.0}")),
+            )]);
+        }
+    });
+
     crate::albumok_felulet::bekot_visszahivasok(app, oldalsav_kezelo, &felulet_ki_eredeti);
 
     let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
@@ -467,5 +541,36 @@ pub(super) fn kuldd_borito_munkakat(
 pub(super) fn varj_beallitas_mentesre(iro: Option<&BeallitasIro>) {
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(KILEPESI_MENTES_HATARIDO);
+    }
+}
+
+#[cfg(test)]
+mod oldalsav_szelesseg_tesztek {
+    use super::{ertelmezett_oldalsav_szelesseg, OLDALSAV_ALAP, OLDALSAV_MAX};
+
+    #[test]
+    fn a_tarolt_szelesseg_a_picasapy_int_es_hatarait_koveti() {
+        for (ertek, vart) in [
+            (None, OLDALSAV_ALAP),
+            (Some("hibas"), OLDALSAV_ALAP),
+            (Some("420.5"), OLDALSAV_ALAP),
+            (Some("1e2"), OLDALSAV_ALAP),
+            (Some("4__20"), OLDALSAV_ALAP),
+            (Some("-240"), OLDALSAV_ALAP),
+            (Some("239"), OLDALSAV_ALAP),
+            (Some("240"), OLDALSAV_ALAP),
+            (Some("  +00420  "), 420.0),
+            (Some("4_000"), OLDALSAV_MAX),
+            (Some("4000"), OLDALSAV_MAX),
+            (Some("4001"), OLDALSAV_MAX),
+            (Some("999999999999999999999999999999"), OLDALSAV_MAX),
+            (Some("-999999999999999999999999999999"), OLDALSAV_ALAP),
+        ] {
+            assert_eq!(
+                ertelmezett_oldalsav_szelesseg(ertek),
+                vart,
+                "tárolt érték: {ertek:?}"
+            );
+        }
     }
 }

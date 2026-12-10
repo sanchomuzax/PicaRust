@@ -48,6 +48,7 @@ export component AppWindow inherits Window {
     in property <string> nezo-cim;
     in property <string> mappafejlec: "Alapértelmezett nézet";
     in property <int> mappa-db;
+    in-out property <length> oldalsav-szelesseg: 240px;
     out property <string> mappafejlec-kiirt: oldalsav.fejlec-szoveg;
     in property <bool> fa-nezet: false;
     in property <bool> mappak-csukva: false;
@@ -132,6 +133,11 @@ export component AppWindow inherits Window {
     out property <length> picasa-dialog-javaslat-masodik-y: root.picasa-dialog-y + 131px;
     out property <length> picasa-dialog-bezaras-x: root.picasa-dialog-x + root.picasa-dialog-szelesseg - 60px;
     out property <length> picasa-dialog-muvelet-x: root.picasa-dialog-x + root.picasa-dialog-szelesseg - 174px;
+    private property <length> oldalsav-latszo-szel: min(max(240px, root.oldalsav-szelesseg),
+        max(240px, root.width - 240px));
+    in property <bool> oldalsav-mentes-engedelyezett: false;
+    private property <length> utolso-oldalsav-latszo-szel: oldalsav-latszo-szel;
+    private property <length> fogasi-eltolas: 0px;
     out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
     out property <length> mappakezelo-egyszer-y: mappakezelo-ablak.egyszer-y;
     out property <length> mappakezelo-kizar-x: mappakezelo-ablak.kizar-x;
@@ -174,6 +180,7 @@ export component AppWindow inherits Window {
     callback kijeloles-torles();
     callback kijeloles-megfordit();
     callback cella-meret-valtozott(float);
+    callback oldalsav-szelesseg-mentese(length);
     callback leiras-szerkesztve(int, string);
     callback fejlec-csillagozottak();
     callback vissza();
@@ -209,6 +216,28 @@ export component AppWindow inherits Window {
     callback album-ugras(bool);
     pure callback racs-elso-sor(length, length, int) -> int;
     pure callback racs-lista-magassag(length, int) -> length;
+
+    function kezelje-oldalsav-szelesseg-valtozasat() {
+        let latszo-szel = min(max(240px, root.oldalsav-szelesseg),
+            max(240px, root.width - 240px));
+        if (root.oldalsav-mentes-engedelyezett) {
+            if (mentes-idozito.running) {
+                mentes-idozito.restart();
+            } else {
+                mentes-idozito.start();
+            }
+        } else {
+            root.utolso-oldalsav-latszo-szel = latszo-szel;
+        }
+    }
+    changed oldalsav-szelesseg => { root.kezelje-oldalsav-szelesseg-valtozasat(); }
+    changed width => { root.kezelje-oldalsav-szelesseg-valtozasat(); }
+    changed oldalsav-mentes-engedelyezett => {
+        if (root.oldalsav-mentes-engedelyezett) {
+            root.utolso-oldalsav-latszo-szel = min(max(240px, root.oldalsav-szelesseg),
+                max(240px, root.width - 240px));
+        }
+    }
 
     function zard-menut() {
         root.nezet-menu-nyitva = false;
@@ -291,7 +320,7 @@ export component AppWindow inherits Window {
         oldalsav := Oldalsav {
             x: 0px;
             y: MenuAllapot.magassag + 35px;
-            width: 240px;
+            width: root.oldalsav-latszo-szel;
             height: parent.height - 105px - MenuAllapot.magassag - 35px;
             albumok: root.albumok;
             aktiv-album: root.aktiv-album;
@@ -374,18 +403,56 @@ export component AppWindow inherits Window {
 
         // A bal hasáb 6 px-es elválasztó-fogantyúja a tálca fölött ér véget.
         Rectangle {
-            x: 240px;
+            x: root.oldalsav-latszo-szel;
             y: MenuAllapot.magassag + 35px;
             width: 6px;
             height: parent.height - MenuAllapot.magassag - 35px - 105px;
-            background: #cdcdcd;
+            background: fogantyu-terulet.pressed ? #989898
+                : fogantyu-terulet.has-hover ? #b2b2b2 : #cdcdcd;
+            animate background { duration: 100ms; }
+
+            fogantyu-terulet := TouchArea {
+                mouse-cursor: ew-resize;
+                moved => {
+                    if (self.pressed) {
+                        root.oldalsav-szelesseg = min(max(root.oldalsav-latszo-szel
+                            + self.mouse-x - root.fogasi-eltolas, 240px),
+                            max(240px, root.width - 240px));
+                    }
+                }
+                pointer-event(esemeny) => {
+                    if (esemeny.button == PointerEventButton.left) {
+                        if (esemeny.kind == PointerEventKind.down) {
+                            root.fogasi-eltolas = self.mouse-x;
+                        }
+                    }
+                }
+            }
+        }
+
+        mentes-idozito := Timer {
+            interval: 400ms;
+            running: false;
+            triggered => {
+                mentes-idozito.stop();
+                if (root.oldalsav-mentes-engedelyezett && root.oldalsav-latszo-szel > 0px) {
+                    let vegso-szel = root.oldalsav-latszo-szel;
+                    if (root.utolso-oldalsav-latszo-szel != vegso-szel) {
+                        root.utolso-oldalsav-latszo-szel = vegso-szel;
+                        if (root.oldalsav-szelesseg != vegso-szel) {
+                            root.oldalsav-szelesseg = vegso-szel;
+                        }
+                        root.oldalsav-szelesseg-mentese(vegso-szel);
+                    }
+                }
+            }
         }
 
         // Külső világosszürke vászonmargó, rajta belső fehér kártyával.
         Rectangle {
-            x: 246px;
+            x: root.oldalsav-latszo-szel + 6px;
             y: MenuAllapot.magassag + 35px;
-            width: parent.width - 246px;
+            width: parent.width - root.oldalsav-latszo-szel - 6px;
             height: parent.height - MenuAllapot.magassag - 35px - 105px;
             background: #eaeaea;
 
