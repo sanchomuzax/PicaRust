@@ -30,9 +30,12 @@ impl Probahely {
         &self.0
     }
 
-    /// Új mappa a próbahelyen.
+    /// Új mappa a próbahelyen; a `/` tagolású nevet szegmensenként fűzi,
+    /// hogy Windowson is a platform elválasztója kerüljön az útba.
     pub(crate) fn mappa(&self, nev: &str) -> Result<PathBuf, String> {
-        let ut = self.0.join(nev);
+        let ut = nev
+            .split('/')
+            .fold(self.0.clone(), |ut, resz| ut.join(resz));
         std::fs::create_dir_all(&ut).map_err(|h| h.to_string())?;
         Ok(ut)
     }
