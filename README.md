@@ -37,3 +37,7 @@ A programba ágyazott Open Sans betű (Regular és Bold) a SIL Open Font License
 a teljes szöveg a `crates/pr-app/ui/fonts/OFL.txt` fájlban van (a Windowsos telepítő is
 a `licencek` mappába teszi). Copyright 2020 The Open Sans Project Authors
 (https://github.com/googlefonts/opensans).
+
+Az eszköztippek beágyazott Liberation Sans betűje (Regular) szintén SIL OFL 1.1, a szövege a
+`crates/pr-app/ui/fonts/OFL-Liberation.txt` fájlban van (a telepítő ezt is mellé teszi).
+Copyright (c) 2010 Google Corporation, copyright (c) 2012 Red Hat, Inc.

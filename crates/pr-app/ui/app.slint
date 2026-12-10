@@ -13,10 +13,13 @@ import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
 import { DiavetitesAllapot, DiavetitesReteg } from "diavetites.slint";
 import { ElsoInditasAllapot, ElsoInditasReteg } from "elso_inditas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
+import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
+// az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
+import "fonts/LiberationSans-Regular.ttf";
 
 export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
 
@@ -265,9 +268,9 @@ export component AppWindow inherits Window {
 
     // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja
     property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0;
-    changed fomenu-nyitva => { if (self.fomenu-nyitva) { billentyuk.focus(); } }
+    changed fomenu-nyitva => { if (self.fomenu-nyitva) { talcaMuv.tovabbi-nyitva = false; billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
-    changed nezo-nyitva => { if (self.nezo-nyitva) { billentyuk.focus(); } }
+    changed nezo-nyitva => { if (self.nezo-nyitva) { talcaMuv.tovabbi-nyitva = false; billentyuk.focus(); } }
     property <bool> idorend-nyitva: IdorendAllapot.nyitva;
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
@@ -592,6 +595,26 @@ export component AppWindow inherits Window {
                 value <=> root.cella-meret;
                 changed(ertek) => { root.cella-meret-valtozott(ertek); }
             }
+
+            talcaMuv := KeptalcaMuveletsor {
+                x: 0px;
+                y: 14px;
+                width: parent.width;
+                height: 91px;
+                ablak-magassag: root.height;
+            }
+        }
+
+        // a tálca „További...” menüje; a menüsor és a néző fölötte van
+        KeptalcaMenuReteg {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            nyitva <=> talcaMuv.tovabbi-nyitva;
+            gomb-x: talcaMuv.tovabbi-gomb-x;
+            gomb-y: talcaMuv.tovabbi-gomb-y;
+            lathato: talcaMuv.lathato;
         }
 
         // Az egyképes néző a menüsor alatt marad.

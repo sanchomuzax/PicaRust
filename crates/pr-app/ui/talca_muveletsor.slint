@@ -1,0 +1,334 @@
+// A képtálca kimeneti gombsora (#445) a PicasaPy `TrayActionArea.qml`, `TrayActionCell.qml`,
+// `TrayActionButton.qml` és `TrayActionSeparator.qml` szerint; a számok a futó PicasaPy mérései
+// (`tests/keptalca_muveletsor_picasapy.py`). A cella 55 px széles, a gomb benne 53x36.
+// A PicaRust még nem nyomtat, nem küld, nem exportál, nem ment és nem tölt fel, ezért a
+// kimeneti gombok tiltottak; a „További lehetőségek...” gomb és a menü működik.
+
+import { Eszkoztipp } from "eszkoztipp.slint";
+
+// a kimeneti gombok a PicasaPy sorrendjében: 0 nyomtatás, 1 e-mail, 2 exportálás, 3 kollázs, 4 film
+global Kimenet {
+    public pure function felirat(sorszam: int) -> string {
+        sorszam == 0 ? "Nyomtatás" : sorszam == 1 ? "E-mail" :
+        sorszam == 2 ? "Exportálás" : sorszam == 3 ? "Kollázs" : ""
+    }
+
+    public pure function ikon(sorszam: int) -> image {
+        sorszam == 0 ? @image-url("nyomtatas.svg") :
+        sorszam == 1 ? @image-url("email.svg") :
+        sorszam == 2 ? @image-url("exportalas.svg") :
+        sorszam == 3 ? @image-url("kollazs.svg") : @image-url("film.svg")
+    }
+
+    public pure function sugo(sorszam: int) -> string {
+        sorszam == 0 ? "Nyomtatás" : sorszam == 1 ? "E-mail" :
+        sorszam == 2 ? "Exportálás" : sorszam == 3
+            ? "Készítsen fotókollázst a kijelölt képekből"
+            : "Mozgófilmes prezentáció létrehozása"
+    }
+}
+
+component KeptalcaGomb inherits Rectangle {
+    in property <length> gomb-szel: 53px;
+    in property <length> ablak-szel;
+    in property <string> felirat;
+    in property <image> ikon;
+    in property <string> sugo;
+    in property <bool> engedelyezett;
+    callback kattintva();
+
+    property <length> ikon-meret: root.felirat == "" ? 24px : 16px;
+    // a PicasaPy `Text.HorizontalFit`-je: ami 11 px-en nem fér el, egész lépésben 7-ig zsugorodik
+    property <length> felirat-meret: root.felirat == "" ? 11px
+        : max(7, min(11, floor(11 * (root.gomb-szel - 2px) / merce.preferred-width))) * 1px;
+    property <bool> sugo-latszik: false;
+
+    width: root.gomb-szel;
+    height: 36px;
+
+    merce := Text {
+        visible: false;
+        text: root.felirat;
+        font-size: 11px;
+    }
+
+    // a letiltott gomb mindene negyed alfával jelenik meg, az eszköztippje nem
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.engedelyezett ? 1 : 0.25;
+        border-width: 1px;
+        border-color: #bbbbbb;
+        border-radius: 2.5px;
+        background: root.engedelyezett && terulet.pressed
+            ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+            : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+        if root.engedelyezett && terulet.has-hover && !terulet.pressed: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: 2px;
+            background: #d6d6d6;
+        }
+        if root.engedelyezett && terulet.has-hover && !terulet.pressed: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 2px;
+            height: parent.height - 2px;
+            background: #d6d6d6;
+        }
+
+        Image {
+            x: (parent.width - root.ikon-meret) / 2;
+            y: root.felirat == "" ? 6px : 2px;
+            width: root.ikon-meret;
+            height: root.ikon-meret;
+            image-fit: contain;
+            source: root.ikon;
+        }
+
+        if root.felirat != "": Rectangle {
+            x: 1px;
+            y: 20px;
+            width: parent.width - 2px;
+            height: 15px;
+            clip: true;
+            Text {
+                // a hosszabb szöveg mindkét szélén egyformán lóg ki
+                x: (parent.width - self.preferred-width) / 2;
+                y: 0px;
+                height: parent.height;
+                text: root.felirat;
+                font-size: root.felirat-meret;
+                color: #2b2b2b;
+                vertical-alignment: top;
+            }
+        }
+    }
+
+    terulet := TouchArea {
+        clicked => {
+            if (root.engedelyezett) {
+                root.kattintva();
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.sugo-latszik = false;
+            }
+        }
+    }
+
+    Timer {
+        interval: 600ms;
+        running: terulet.has-hover && root.sugo != "" && !root.sugo-latszik;
+        triggered => { root.sugo-latszik = true; }
+    }
+
+    // a gomb fölött középen, 4 px-re; a szélső gomboknál az ablakon belül marad
+    if root.sugo-latszik && terulet.has-hover: Eszkoztipp {
+        x: clamp(root.x + root.width / 2 - self.width / 2, 0px, root.ablak-szel - self.width) - root.x;
+        y: -self.height - 4px;
+        szoveg: root.sugo;
+    }
+}
+
+component KeptalcaElvalaszto inherits Rectangle {
+    width: 55px;
+    height: 40px;
+    Rectangle {
+        x: 28px;
+        y: 8px;
+        width: 2px;
+        height: 27px;
+        background: #d0d0c8;
+    }
+}
+
+export component KeptalcaMuveletsor inherits Rectangle {
+    in property <length> ablak-magassag;
+    in-out property <bool> tovabbi-nyitva;
+
+    // a PicasaPy `TrayBar.qml` szélesség-modellje: a sor az osztópont + 140 px-en kezdődik
+    property <length> kezdet: round(root.width / 1px * 0.365) * 1px + 140px;
+    property <bool> kivezetett: root.width / 1px >= ceil((10 + 140 + 10 * 55 + 4) / 0.635);
+    property <bool> elvalasztok: root.width / 1px >= ceil((10 + 140 + 8 * 55 + 4) / 0.635);
+    property <float> kifero: floor(max(0, 0.635 * root.width / 1px - 154
+        - (root.kivezetett ? 110 : 0) - (root.elvalasztok ? 110 : 0)) / 55);
+    // a „További...” gombnak egy cella kell, ha nem fér ki mind az öt kimeneti gomb
+    out property <int> lathato: root.kifero >= 5 ? 5 : max(0, root.kifero - 1);
+
+    // a rejtett cella nem foglal helyet (a PicasaPy `Row` kihagyja)
+    property <int> elso-harom: min(root.lathato, 3);
+    property <int> kivezetett-db: root.kivezetett ? 1 : 0;
+    property <int> elvalaszto-db: root.elvalasztok ? 1 : 0;
+    property <int> elso-elvalaszto: root.elso-harom + 2 * root.kivezetett-db + 1;
+    property <int> kollazs-cella: root.elso-elvalaszto + root.elvalaszto-db;
+    property <int> masodik-elvalaszto: root.kollazs-cella + max(0, root.lathato - 3);
+    property <int> tovabbi-cella: root.masodik-elvalaszto + root.elvalaszto-db;
+
+    pure function gomb-x(cella: int) -> length {
+        root.kezdet + cella * 55px + 1px
+    }
+
+    out property <bool> tovabbi-latszik: root.lathato < 5;
+    out property <length> tovabbi-gomb-x: root.gomb-x(root.tovabbi-cella);
+    out property <length> tovabbi-gomb-y: root.ablak-magassag - 45px;
+
+    changed tovabbi-latszik => {
+        if (!self.tovabbi-latszik) {
+            self.tovabbi-nyitva = false;
+        }
+    }
+
+    for sorszam in 3: KeptalcaGomb {
+        x: root.gomb-x(sorszam);
+        y: 46px;
+        visible: sorszam < root.lathato;
+        ablak-szel: root.width;
+        felirat: Kimenet.felirat(sorszam);
+        ikon: Kimenet.ikon(sorszam);
+        sugo: Kimenet.sugo(sorszam);
+    }
+
+    // megszűnt szolgáltatás: papírképek rendelése
+    KeptalcaGomb {
+        x: root.gomb-x(root.elso-harom);
+        y: 46px;
+        visible: root.kivezetett;
+        ablak-szel: root.width;
+        ikon: @image-url("megosztas.svg");
+        sugo: "Papírképek rendelése (a szolgáltatás megszűnt)";
+    }
+
+    // megosztás: a PicasaPy-ban is tiltott helyőrző, eszköztipp nélkül
+    KeptalcaGomb {
+        x: root.gomb-x(root.elso-harom + root.kivezetett-db);
+        y: 46px;
+        ablak-szel: root.width;
+        ikon: @image-url("megosztas.svg");
+    }
+
+    // megszűnt szolgáltatás: Blogger
+    KeptalcaGomb {
+        x: root.gomb-x(root.elso-harom + root.kivezetett-db + 1);
+        y: 46px;
+        visible: root.kivezetett;
+        ablak-szel: root.width;
+        ikon: @image-url("megosztas.svg");
+        sugo: "Közzététel a Bloggeren (a szolgáltatás megszűnt)";
+    }
+
+    KeptalcaElvalaszto {
+        x: root.kezdet + root.elso-elvalaszto * 55px;
+        y: 44px;
+        visible: root.elvalasztok;
+    }
+
+    for sorszam in 2: KeptalcaGomb {
+        x: root.gomb-x(root.kollazs-cella + sorszam);
+        y: 46px;
+        visible: sorszam + 3 < root.lathato;
+        ablak-szel: root.width;
+        felirat: Kimenet.felirat(sorszam + 3);
+        ikon: Kimenet.ikon(sorszam + 3);
+        sugo: Kimenet.sugo(sorszam + 3);
+    }
+
+    KeptalcaElvalaszto {
+        x: root.kezdet + root.masodik-elvalaszto * 55px;
+        y: 44px;
+        visible: root.elvalasztok;
+    }
+
+    // a PicasaPy-ban az újabb kattintás sem zárja be
+    KeptalcaGomb {
+        x: root.tovabbi-gomb-x;
+        y: 46px;
+        visible: root.tovabbi-latszik;
+        ablak-szel: root.width;
+        felirat: "További lehetőségek...";
+        ikon: @image-url("talca-tovabbi.svg");
+        sugo: "Kattintson ide a további opciókért";
+        engedelyezett: true;
+        kattintva => { root.tovabbi-nyitva = true; }
+    }
+}
+
+// a menün kívüli lenyomás zár (a PicasaPy `CloseOnPressOutside`)
+component ZaroTerulet inherits TouchArea {
+    callback zar();
+    pointer-event(esemeny) => {
+        if (esemeny.kind == PointerEventKind.down) {
+            root.zar();
+        }
+    }
+}
+
+// A teljes ablakot lefedi; csak nyitott menünél van benne bármi. A „További...” gomb helye
+// szabadon marad, hogy az újabb lenyomás ne zárja be a menüt.
+export component KeptalcaMenuReteg inherits Rectangle {
+    in-out property <bool> nyitva;
+    in property <length> gomb-x;
+    in property <length> gomb-y;
+    // ennyi kimeneti gomb fér ki a sorba; a menü a többit mutatja
+    in property <int> lathato;
+
+    property <length> menu-magassag: (5 - root.lathato) * 36px;
+
+    if root.nyitva: Rectangle {
+        ZaroTerulet {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: root.gomb-y;
+            zar => { root.nyitva = false; }
+        }
+        ZaroTerulet {
+            x: 0px;
+            y: root.gomb-y + 36px;
+            width: parent.width;
+            height: parent.height - self.y;
+            zar => { root.nyitva = false; }
+        }
+        ZaroTerulet {
+            x: 0px;
+            y: root.gomb-y;
+            width: root.gomb-x;
+            height: 36px;
+            zar => { root.nyitva = false; }
+        }
+        ZaroTerulet {
+            x: root.gomb-x + 53px;
+            y: root.gomb-y;
+            width: parent.width - self.x;
+            height: 36px;
+            zar => { root.nyitva = false; }
+        }
+
+        Rectangle {
+            x: root.gomb-x;
+            y: root.gomb-y - root.menu-magassag - 2px;
+            width: 55px;
+            height: root.menu-magassag;
+            border-width: 1px;
+            border-color: #d0d0c8;
+            background: #ffffff;
+
+            // a menün belüli kattintás nem jut a menü alatti elemekre, és nem is zár
+            TouchArea { }
+
+            for sorszam in 5: KeptalcaGomb {
+                x: 0px;
+                y: (sorszam - root.lathato) * 36px;
+                visible: sorszam >= root.lathato;
+                gomb-szel: 55px;
+                felirat: Kimenet.felirat(sorszam);
+                ikon: Kimenet.ikon(sorszam);
+            }
+        }
+    }
+}

@@ -1,0 +1,41 @@
+// Buboréksúgó a PicasaPy `PicasaStyle/ToolTip.qml` mérése szerint: krém kitöltés, 1 px-es keret,
+// árnyék csak a jobb és az alsó élen, 12 px-es betű, 6 px oldalmargó, 20 px magas. A PicasaPy
+// Arialt kér (az eredeti Picasa betűje); a PicaRust ennek metrikus párját, a beágyazott
+// Liberation Sanst rajzolja, mert a Slint hiányzó családnál nem helyettesít rokonnal.
+// A helyét a hívó adja meg.
+
+export component Eszkoztipp inherits Rectangle {
+    in property <string> szoveg;
+
+    width: felirat.preferred-width + 12px;
+    height: 20px;
+
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        width: root.width;
+        height: root.height;
+        background: #0000004d;
+    }
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #f4f1e5;
+        border-width: 1px;
+        border-color: #b7b5ac;
+
+        // a Slint 1 px-lel feljebb teszi a betűt, mint a Qt
+        felirat := Text {
+            x: 6px;
+            y: 1px;
+            height: parent.height;
+            text: root.szoveg;
+            font-family: "Liberation Sans";
+            font-size: 12px;
+            color: #1c1b19;
+            vertical-alignment: center;
+        }
+    }
+}
