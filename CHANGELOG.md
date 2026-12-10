@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.21.0] - 2026-12-10
+
+- Teljes képernyős diavetítés (Ctrl+4) kezelősávval és átmenetekkel, valamint a lejátszás indítása az Időrendből (#403).
+
 ## [0.20.0] - 2026-12-10
 
 - Első indításkor a program megkérdezi, hol keressen képeket (a Dokumentumok, a Képek és az Asztal mappái, vagy a teljes számítógép), és csak a Folytatás után kezdi a beolvasást. Korábbi telepítés frissítésekor a meglévő képtár frissítését vagy az újrakeresést kínálja fel, a frissítés után pedig a régi Picasa adatainak átvételét (#410).
