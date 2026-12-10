@@ -2,6 +2,7 @@ use super::*;
 use crate::picasa_atvetel::PicasaTelepites;
 use crate::picasa_atvetel_felulet::segedek::picasa_ajanlat_gomb_kattint;
 use crate::ures_allapot::tesztek::probaablak;
+use slint::Model;
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -629,5 +630,103 @@ fn a_figyelt_mappak_mentesenek_szalhibaja_uzenetet_ad_a_feluletnek() -> Result<(
 
     assert!(app.get_picasa_dialog_open());
     assert!(app.get_picasa_feedback().contains("nincs több szál"));
+    Ok(())
+}
+
+#[test]
+fn nyitott_adatablak_bezarasa_utan_megjelenik_a_fuggoben_levo_indulasi_ajanlat(
+) -> Result<(), String> {
+    use crate::beallitas_tar::BeallitasIro;
+    use crate::picasa_atvetel_felulet::segedek::{varj_feltetel, TesztPicasa};
+
+    let minta = TesztPicasa::uj(false)?;
+    let iro = Rc::new(BeallitasIro::indit(minta.gyorstar.clone()));
+    let (ablak, app) = probaablak()?;
+    let _picasa = teszthez_bekot(
+        &app,
+        minta.gyorstar.clone(),
+        Some(Rc::clone(&iro)),
+        minta.kornyezet(),
+        UtvonalLekepzes::Azonos,
+    );
+
+    // Az induláskori háttérkeresés vége előtt megnyitjuk a Picasa-adatok ablakot.
+    app.invoke_picasa_import_requested();
+    assert!(app.get_picasa_dialog_open());
+    assert_eq!(app.get_picasa_dialog_mode().as_str(), "adat");
+
+    // Megvárjuk, hogy az induláskori keresés feldolgozódjon; az adatablak nyitva marad.
+    assert!(
+        varj_feltetel(&ablak, || app.get_picasa_javaslatok().row_count() > 0),
+        "az induláskori keresés nem töltötte fel a javaslatokat"
+    );
+    assert!(app.get_picasa_dialog_open());
+    assert_eq!(app.get_picasa_dialog_mode().as_str(), "adat");
+
+    // Az adatablak bezárásakor a függőben lévő indulási ajánlatnak meg kell jelennie.
+    app.invoke_picasa_bezaras_kerve();
+    assert!(
+        varj_feltetel(&ablak, || {
+            app.get_picasa_dialog_open() && app.get_picasa_dialog_mode().as_str() == "ajanlat"
+        }),
+        "az adatablak bezárása után sem nyílt meg az induláskori ajánlat"
+    );
+    assert!(app.get_picasa_javaslatok().row_count() > 0);
+    iro.kivar();
+    assert!(
+        std::fs::read_to_string(minta.gyorstar.join("beallitasok.ini"))
+            .is_ok_and(|tartalom| tartalom.contains("discovery/startupOfferDone=true")),
+        "a megjelenített indulási ajánlat után a jelző nem került mentésre"
+    );
+    Ok(())
+}
+
+#[test]
+fn nyitott_adatablak_alatt_elmaradt_ajanlat_ujrainditaskor_meg_mindig_megjelenik(
+) -> Result<(), String> {
+    use crate::beallitas_tar::BeallitasIro;
+    use crate::picasa_atvetel_felulet::segedek::{varj_feltetel, TesztPicasa};
+
+    let minta = TesztPicasa::uj(false)?;
+    let iro = Rc::new(BeallitasIro::indit(minta.gyorstar.clone()));
+    let (ablak, app) = probaablak()?;
+    let picasa = teszthez_bekot(
+        &app,
+        minta.gyorstar.clone(),
+        Some(Rc::clone(&iro)),
+        minta.kornyezet(),
+        UtvonalLekepzes::Azonos,
+    );
+    app.invoke_picasa_import_requested();
+    assert!(varj_feltetel(&ablak, || {
+        app.get_picasa_javaslatok().row_count() > 0
+    }));
+    iro.kivar();
+    assert!(
+        !std::fs::read_to_string(minta.gyorstar.join("beallitasok.ini"))
+            .is_ok_and(|tartalom| tartalom.contains("discovery/startupOfferDone=true")),
+        "a meg nem jelent ajánlat mellett is mentésre került a startupOfferDone jelző"
+    );
+    drop(picasa);
+    drop(app);
+    drop(iro);
+
+    // A felhasználó bezárta a programot az adatablak bezárása nélkül: a következő
+    // indításkor az ajánlatnak továbbra is meg kell jelennie.
+    let iro2 = Rc::new(BeallitasIro::indit(minta.gyorstar.clone()));
+    let app2 = AppWindow::new().map_err(|h| h.to_string())?;
+    let _picasa2 = teszthez_bekot(
+        &app2,
+        minta.gyorstar.clone(),
+        Some(Rc::clone(&iro2)),
+        minta.kornyezet(),
+        UtvonalLekepzes::Azonos,
+    );
+    assert!(
+        varj_feltetel(&ablak, || {
+            app2.get_picasa_dialog_open() && app2.get_picasa_dialog_mode().as_str() == "ajanlat"
+        }),
+        "a nyitott adatablak miatt elmaradt ajánlat a következő indításkor sem jött fel"
+    );
     Ok(())
 }

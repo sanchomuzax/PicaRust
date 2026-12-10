@@ -117,6 +117,8 @@ struct Allapot {
     kereses_befejezodott: bool,
     keresesi_hiba: Option<String>,
     indulasi_ajanlat_halasztva: bool,
+    fuggoben_levo_indulasi_ajanlat: bool,
+    indulasi_jelzo_mentendo: bool,
     varakozo_automatikus_import: bool,
     /// A kézi újranyitás az induláskori keresésre vár; ha az nem hoz eredményt, új keresés indul.
     interaktiv_kereses_kell: bool,
@@ -126,6 +128,7 @@ struct Allapot {
     kornyezet: KeresesiKornyezet,
     lekepzes: UtvonalLekepzes,
     szolgaltatasok: Szolgaltatasok,
+    iro: Option<Rc<BeallitasIro>>,
 }
 
 /// A Slint-időzítőt életben tartó, ablakkal együtt eldobható vezérlő.
@@ -250,6 +253,7 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
         kornyezet: kornyezet.clone(),
         lekepzes,
         szolgaltatasok,
+        iro: iro.clone(),
         ..Allapot::default()
     }));
     inditsd_indulasi_felderitest(

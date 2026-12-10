@@ -92,12 +92,23 @@ fn link_cel(jelolt: &Path, eddigi_linkek: usize) -> Option<PathBuf> {
 
 fn windows_alak(szoveg: &str) -> String {
     let unc = szoveg.starts_with(r"\\") || szoveg.starts_with("//");
-    let (elotag, maradek) = if unc {
-        (String::new(), szoveg.trim_start_matches(['\\', '/']))
+    let (elotag, maradek, gyokeres) = if unc {
+        (String::new(), szoveg.trim_start_matches(['\\', '/']), false)
     } else {
-        match szoveg.split_once(':') {
-            Some((meghajto, maradek)) if meghajto.len() == 1 => (format!("{meghajto}:"), maradek),
-            _ => (String::new(), szoveg),
+        let bajtok = szoveg.as_bytes();
+        if bajtok.len() >= 2
+            && bajtok[0].is_ascii_alphabetic()
+            && bajtok[1] == b':'
+            && (bajtok.len() == 2 || matches!(bajtok[2], b'\\' | b'/'))
+        {
+            let (meghajto, maradek) = szoveg.split_at(2);
+            (
+                meghajto.to_string(),
+                maradek,
+                maradek.starts_with(['\\', '/']),
+            )
+        } else {
+            (String::new(), szoveg, szoveg.starts_with(['\\', '/']))
         }
     };
     let mut elemek: Vec<&str> = Vec::new();
@@ -114,8 +125,22 @@ fn windows_alak(szoveg: &str) -> String {
     }
     if unc {
         format!(r"\\{}", elemek.join("\\"))
+    } else if !elotag.is_empty() {
+        if elemek.is_empty() {
+            if gyokeres {
+                format!("{elotag}\\")
+            } else {
+                elotag
+            }
+        } else {
+            format!("{elotag}\\{}", elemek.join("\\"))
+        }
+    } else if gyokeres {
+        format!("\\{}", elemek.join("\\"))
+    } else if elemek.is_empty() {
+        ".".to_string()
     } else {
-        format!("{elotag}\\{}", elemek.join("\\"))
+        elemek.join("\\")
     }
 }
 
@@ -166,5 +191,18 @@ mod tesztek {
         assert_eq!(feloldott, format!("{}/cel/uj", gyoker.display()));
         let _ = fs::remove_dir_all(&gyoker);
         Ok(())
+    }
+
+    #[test]
+    fn a_windows_alak_relativ_ut_nem_kap_vezeto_visszaperjelet_es_hatar_eseteket_kezel() {
+        assert_eq!(normalizal_utvonal("relativ/ut", true), r"relativ\ut");
+        assert_eq!(normalizal_utvonal(r"relativ\ut", true), r"relativ\ut");
+        assert_eq!(normalizal_utvonal("foo", true), "foo");
+        assert_eq!(normalizal_utvonal("C:foo", true), "C:foo");
+        assert_eq!(normalizal_utvonal("C:", true), "C:");
+        assert_eq!(normalizal_utvonal(r"C:\", true), r"C:\");
+        assert_eq!(normalizal_utvonal("C:/", true), r"C:\");
+        assert_eq!(normalizal_utvonal("/gyoker/ut", true), r"\gyoker\ut");
+        assert_eq!(normalizal_utvonal(r"\gyoker\ut", true), r"\gyoker\ut");
     }
 }

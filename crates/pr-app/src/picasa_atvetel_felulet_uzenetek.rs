@@ -8,8 +8,11 @@ use std::sync::Arc;
 
 use slint::SharedString;
 
+use crate::mappalista_nezet::TaroltErtek;
 use crate::naplo;
-use crate::picasa_atvetel::{AdatImportEredmeny, Muvelet, NyitasiMod, PicasaAtvetel};
+use crate::picasa_atvetel::{
+    AdatImportEredmeny, Muvelet, NyitasiMod, PicasaAtvetel, INDULASI_AJANLAT_KULCSA,
+};
 use crate::AppWindow;
 
 use super::fajlmuveletek::MentesEredmeny;
@@ -61,6 +64,25 @@ pub(super) fn uzenetet_feldolgoz(
     }
 }
 
+/// A `discovery/startupOfferDone` tartós jelzőt csak akkor menti, ha még függőben van.
+pub(super) fn indulasi_jelzot_ment(allapot: &mut Allapot) {
+    if !std::mem::take(&mut allapot.indulasi_jelzo_mentendo) {
+        return;
+    }
+    if let Some(iro) = allapot.iro.as_ref() {
+        iro.ment(vec![(INDULASI_AJANLAT_KULCSA, TaroltErtek::Logikai(true))]);
+    }
+}
+
+/// Megnyitja az induláskori ajánlatot, és rögzíti a `discovery/startupOfferDone` jelzőt.
+pub(super) fn indulasi_ajanlatot_megnyit(app: &AppWindow, allapot: &mut Allapot) {
+    allapot.fuggoben_levo_indulasi_ajanlat = false;
+    indulasi_jelzot_ment(allapot);
+    app.set_picasa_dialog_mode("ajanlat".into());
+    app.set_picasa_feedback(SharedString::default());
+    app.set_picasa_dialog_open(true);
+}
+
 fn indulasi_felderites_kesz(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -73,12 +95,16 @@ fn indulasi_felderites_kesz(
         allapot.keres_fut = false;
         allapot.kereses_befejezodott = adat.is_some();
         allapot.keresesi_hiba = None;
+        if !mar_megvolt {
+            allapot.indulasi_jelzo_mentendo = true;
+        }
         if adat.is_some() {
             // az induláskori találat ugyanaz, amit a kézi újranyitás keresése adna
             allapot.interaktiv_kereses_kell = false;
         }
     }
     if let Some(adat) = adat {
+        let talalt_telepitesek = adat.telepitesek.len();
         {
             let mut allapot = allapot.borrow_mut();
             allapot.telepitesek.clone_from(&adat.telepitesek);
@@ -86,18 +112,24 @@ fn indulasi_felderites_kesz(
         }
         javaslatokat_frissit(app, &adat.javaslatok);
         frissit_felderitesi_felulet(app, &allapot.borrow());
-        if PicasaAtvetel::parbeszed_nyithato(
-            NyitasiMod::Indulasi,
-            mar_megvolt,
-            adat.telepitesek.len(),
-        ) && !app.get_picasa_dialog_open()
-            && !allapot.borrow().indulasi_ajanlat_halasztva
+        if PicasaAtvetel::parbeszed_nyithato(NyitasiMod::Indulasi, mar_megvolt, talalt_telepitesek)
         {
-            app.set_picasa_dialog_mode("ajanlat".into());
-            app.set_picasa_feedback(SharedString::default());
-            app.set_picasa_dialog_open(true);
+            let mut allapot_mut = allapot.borrow_mut();
+            if allapot_mut.indulasi_ajanlat_halasztva {
+                indulasi_jelzot_ment(&mut allapot_mut);
+            } else if app.get_picasa_dialog_open() && app.get_picasa_dialog_mode() != "ajanlat" {
+                // Az adatablak nyitva van: nem írjuk felül, de megőrizzük az ajánlatot bezárásig.
+                allapot_mut.fuggoben_levo_indulasi_ajanlat = true;
+            } else if !app.get_picasa_dialog_open() {
+                indulasi_ajanlatot_megnyit(app, &mut allapot_mut);
+            } else {
+                indulasi_jelzot_ment(&mut allapot_mut);
+            }
+        } else {
+            indulasi_jelzot_ment(&mut allapot.borrow_mut());
         }
     } else {
+        indulasi_jelzot_ment(&mut allapot.borrow_mut());
         interaktiv_kereses_ha_kell(app, allapot, ki);
     }
     automatikus_import_kereses_utan(&mut allapot.borrow_mut(), ki);
@@ -167,15 +199,23 @@ fn tallozas_kesz(
     hely: &MentesiHely,
     ki: &Sender<Uzenet>,
 ) {
+    let vart_mod = match cel {
+        TallozasiCel::Ajanlat => "ajanlat",
+        TallozasiCel::Adat => "adat",
+    };
+    let dialogus_nyitva_megfelelo_modban =
+        app.get_picasa_dialog_open() && app.get_picasa_dialog_mode() == vart_mod;
     if let Some(hiba) = hiba {
-        if app.get_picasa_dialog_open() {
+        if dialogus_nyitva_megfelelo_modban {
             app.set_picasa_feedback(format!("A mappaválasztó nem indult el: {hiba}").into());
         }
         return;
     }
     let Some(mappa) = valasztott else { return };
     let ut = mappa.to_string_lossy().into_owned();
-    app.set_picasa_feedback(SharedString::default());
+    if dialogus_nyitva_megfelelo_modban {
+        app.set_picasa_feedback(SharedString::default());
+    }
     match cel {
         TallozasiCel::Ajanlat => {
             let valasz = PicasaAtvetel::kezi_mappa_kivalasztva(&ut);
@@ -189,16 +229,15 @@ fn tallozas_kesz(
             }
             // a PicasaPy `manualFolderDialog.onAccepted` az `addWatchedFolder` után feltétel
             // nélkül bezárja a párbeszédet, az elutasítás üzenetét az importablak nem mutatja
-            if valasz.dialogus_lezarul
-                && app.get_picasa_dialog_open()
-                && app.get_picasa_dialog_mode() == "ajanlat"
-            {
+            if valasz.dialogus_lezarul && dialogus_nyitva_megfelelo_modban {
                 app.set_picasa_dialog_open(false);
             }
         }
         TallozasiCel::Adat => {
-            allapot.borrow_mut().adat.forras_mezo.clone_from(&ut);
-            app.set_picasa_source_folder(ut.into());
+            if dialogus_nyitva_megfelelo_modban {
+                allapot.borrow_mut().adat.forras_mezo.clone_from(&ut);
+                app.set_picasa_source_folder(ut.into());
+            }
         }
     }
 }

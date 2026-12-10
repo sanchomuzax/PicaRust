@@ -596,3 +596,59 @@ fn linuxon_a_home_megelozi_a_userprofile_t_windowson_forditva() {
     assert_eq!(linux.home.as_deref(), Some("/home/felhasznalo"));
     assert_eq!(windows.home.as_deref(), Some("C:\\Users\\felhasznalo"));
 }
+
+#[test]
+fn bezart_adatablakba_erkezo_tallozasi_eredmeny_nem_tolti_ki_a_forrasmezot() -> Result<(), String> {
+    let minta = TesztPicasa::uj(true)?;
+    let (_ablak, app) = probaablak()?;
+    let allapot = Rc::new(RefCell::new(Allapot::default()));
+    allapot.borrow_mut().adat.forras_mezo = ADAT_MEZO.to_string();
+    let (ki, _be) = mpsc::channel();
+    app.set_picasa_dialog_mode("adat".into());
+    app.set_picasa_source_folder(ADAT_MEZO.into());
+    app.set_picasa_feedback("marad".into());
+    app.set_picasa_dialog_open(false);
+
+    uzenetet_feldolgoz(
+        &app,
+        &allapot,
+        Uzenet::TallozasKesz {
+            cel: TallozasiCel::Adat,
+            valasztott: Some(PathBuf::from(&minta.adatmappa)),
+            hiba: None,
+        },
+        Path::new("."),
+        &minta.gyorstar,
+        &ki,
+        &|| {},
+    );
+
+    assert_eq!(
+        app.get_picasa_source_folder().as_str(),
+        ADAT_MEZO,
+        "a bezárt adatablak forrásmezejét felülírta a későn érkező tallózás"
+    );
+    assert_eq!(allapot.borrow().adat.forras_mezo, ADAT_MEZO);
+    assert_eq!(app.get_picasa_feedback().as_str(), "marad");
+
+    // Nyitott, de ajánlat módba váltott ablaknál sem írhat az adatmezőbe.
+    app.set_picasa_dialog_mode("ajanlat".into());
+    app.set_picasa_dialog_open(true);
+    uzenetet_feldolgoz(
+        &app,
+        &allapot,
+        Uzenet::TallozasKesz {
+            cel: TallozasiCel::Adat,
+            valasztott: Some(PathBuf::from(&minta.adatmappa)),
+            hiba: None,
+        },
+        Path::new("."),
+        &minta.gyorstar,
+        &ki,
+        &|| {},
+    );
+    assert_eq!(app.get_picasa_source_folder().as_str(), ADAT_MEZO);
+    assert_eq!(allapot.borrow().adat.forras_mezo, ADAT_MEZO);
+    assert_eq!(app.get_picasa_feedback().as_str(), "marad");
+    Ok(())
+}
