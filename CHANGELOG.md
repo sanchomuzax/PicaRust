@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.20.0] - 2026-12-10
+
+- Első indításkor a program megkérdezi, hol keressen képeket (a Dokumentumok, a Képek és az Asztal mappái, vagy a teljes számítógép), és csak a Folytatás után kezdi a beolvasást. Korábbi telepítés frissítésekor a meglévő képtár frissítését vagy az újrakeresést kínálja fel, a frissítés után pedig a régi Picasa adatainak átvételét (#410).
+- Mappa megadása nélkül indítva a program a mentett figyelt mappákat olvassa be, parancssori mappával csak azt (#410).
+- A régi Picasa adatainak átvételi ajánlata akkor is megjelenik, ha induláskor épp nyitva van a Picasa-adatok ablak, és a Windows- és Wine-útvonalak szélső esetei a PicasaPy szerint alakulnak át (#428).
+
 ## [0.19.0] - 2026-12-10
 
 - Átvehetők a régi Picasa adatai: induláskor a program megkeresi a régi Picasa-telepítést, és felajánlja a figyelt mappák átvételét (jelölőnégyzetes lista, kézi tallózás, "Most nem"); az Eszközök menüből megnyitható a Picasa-adatok ablak. Az adatbázis tényleges beolvasása a következő kiadások egyikében jön (#333).
