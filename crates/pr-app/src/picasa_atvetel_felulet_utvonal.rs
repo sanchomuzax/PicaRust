@@ -123,6 +123,8 @@ fn windows_alak(szoveg: &str) -> String {
 mod tesztek {
     use super::*;
 
+    // a POSIX-feloldás a futtató gép útvonal-szabályait követi, ezért csak unixon mérhető
+    #[cfg(unix)]
     #[test]
     fn a_pontpont_es_a_pont_szegmens_feloldodik() {
         assert_eq!(normalizal_utvonal("/a/b/../c/./d/", false), "/a/c/d");
