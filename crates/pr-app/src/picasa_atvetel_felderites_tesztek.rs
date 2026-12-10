@@ -468,3 +468,62 @@ fn az_olvasasi_hiba_hibakent_marad_a_hianyzo_fajl_ures_lista() -> Result<(), Str
     assert!(ures.is_empty());
     Ok(())
 }
+
+#[test]
+fn az_utvonal_hatar_esetek_a_picasapy_path_remapper_viselkedeset_kovetik() -> Result<(), String> {
+    // A PicasaPy `src/picasapy/pmpimport/remap.py` futtatásával mért esetek (`PathRemapper`):
+    // - alapertelmezett_lekepezes() Linuxon (`{"Z:\\": "/"}`):
+    //   "Z:fotok" -> None, "Z:" -> "/", "Z:\\" -> "/", "Z:\\fotok" -> "/fotok"
+    let mut fs_alapertelmezett = MemoriaKonyvtarForras::uj();
+    fs_alapertelmezett.fajltartalom(
+        "/minta/WatchedFolders.txt",
+        "Z:fotok\nZ:fotok\\kep\nZ:\\\nZ:\\fotok\nC:foo\n",
+    );
+    let alapertelmezett = watched_folders_javaslatok(
+        &fs_alapertelmezett,
+        &watched_telepites(),
+        UtvonalLekepzes::Alapertelmezett,
+    )?;
+    let vart_alap = if cfg!(windows) {
+        vec![
+            PicasaAtvetel::javaslat("Z:fotok"),
+            PicasaAtvetel::javaslat("Z:fotok/kep"),
+            PicasaAtvetel::javaslat("Z:\\"),
+            PicasaAtvetel::javaslat("Z:\\fotok"),
+            PicasaAtvetel::javaslat("C:foo"),
+        ]
+    } else {
+        vec![
+            PicasaAtvetel::javaslat("/"),
+            PicasaAtvetel::javaslat("/fotok"),
+        ]
+    };
+    assert_eq!(alapertelmezett, vart_alap);
+
+    // - azonos_lekepezes() (és Windows alapértelmezett):
+    //   "C:foo" -> "C:foo", "C:foo\\bar" -> "C:foo/bar", "Z:fotok" -> "Z:fotok",
+    //   "C:\\" -> "C:\\", "C:/" -> "C:\\", "C:\\." -> "C:\\", "C:" -> "C:",
+    //   "relativ\\ut" -> "relativ/ut", "\\gyoker\\ut" -> "/gyoker/ut",
+    //   "\\\\server\\share\\dir" -> "//server/share/dir"
+    let mut fs_azonos = MemoriaKonyvtarForras::uj();
+    fs_azonos.fajltartalom(
+        "/minta/WatchedFolders.txt",
+        "C:foo\nC:foo\\bar\nZ:fotok\nC:\\\nC:/\nC:\\.\nC:\nrelativ\\ut\n\\gyoker\\ut\n\\\\server\\share\\dir\n",
+    );
+    let azonos =
+        watched_folders_javaslatok(&fs_azonos, &watched_telepites(), UtvonalLekepzes::Azonos)?;
+    assert_eq!(
+        azonos,
+        vec![
+            PicasaAtvetel::javaslat("C:foo"),
+            PicasaAtvetel::javaslat("C:foo/bar"),
+            PicasaAtvetel::javaslat("Z:fotok"),
+            PicasaAtvetel::javaslat("C:\\"),
+            PicasaAtvetel::javaslat("C:"),
+            PicasaAtvetel::javaslat("relativ/ut"),
+            PicasaAtvetel::javaslat("/gyoker/ut"),
+            PicasaAtvetel::javaslat("//server/share/dir"),
+        ]
+    );
+    Ok(())
+}

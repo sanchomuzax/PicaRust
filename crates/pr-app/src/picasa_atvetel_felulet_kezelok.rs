@@ -18,6 +18,7 @@ use super::szalak::{
     inditsd_adatmappa_felismerest, inditsd_figyelt_mappak_menteset, inditsd_interaktiv_felderitest,
     inditsd_picasa_adatimportot, inditsd_tallozast,
 };
+use super::uzenetek::{indulasi_ajanlatot_megnyit, indulasi_jelzot_ment};
 use super::{mappavalaszto_cime, Allapot, TallozasiCel, Uzenet};
 
 /// A kezelők közös bemenete.
@@ -53,6 +54,8 @@ fn ajanlat_ujranyitasa(app: &AppWindow, kozos: &Kozos) {
             allapot.javaslatok.clear();
             allapot.kereses_befejezodott = false;
             allapot.keresesi_hiba = None;
+            allapot.fuggoben_levo_indulasi_ajanlat = false;
+            indulasi_jelzot_ment(&mut allapot);
             let indul = !allapot.keres_fut;
             if indul {
                 allapot.keres_fut = true;
@@ -169,7 +172,16 @@ fn bezaras(app: &AppWindow, kozos: &Kozos) {
     app.on_picasa_bezaras_kerve(move || {
         let Some(app) = gyenge.upgrade() else { return };
         if allapot.borrow().adat.bezaras_valasz().dialogus_lezarul {
-            app.set_picasa_dialog_open(false);
+            let mut allapot_mut = allapot.borrow_mut();
+            let fuggoben = std::mem::take(&mut allapot_mut.fuggoben_levo_indulasi_ajanlat)
+                && !allapot_mut.indulasi_ajanlat_halasztva;
+            if fuggoben {
+                javaslatokat_frissit(&app, &allapot_mut.javaslatok);
+                frissit_felderitesi_felulet(&app, &allapot_mut);
+                indulasi_ajanlatot_megnyit(&app, &mut allapot_mut);
+            } else {
+                app.set_picasa_dialog_open(false);
+            }
         }
     });
 }
@@ -187,6 +199,8 @@ fn halasztas(app: &AppWindow, kozos: &Kozos) {
         let mut allapot = allapot.borrow_mut();
         allapot.javaslatok.clear();
         allapot.indulasi_ajanlat_halasztva = true;
+        allapot.fuggoben_levo_indulasi_ajanlat = false;
+        indulasi_jelzot_ment(&mut allapot);
     });
 }
 

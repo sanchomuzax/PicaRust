@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
@@ -280,7 +279,7 @@ fn sikeres_atvetel_utan_ujratoltest_ker_a_keptarhoz() -> Result<(), String> {
 fn az_indulasi_jelzo_az_indulasi_kereses_kozben_mar_tartos() -> Result<(), String> {
     let minta = TesztPicasa::uj(false)?;
     let iro = Rc::new(BeallitasIro::indit(minta.gyorstar.clone()));
-    let (_ablak, app) = probaablak()?;
+    let (ablak, app) = probaablak()?;
     let _picasa = crate::picasa_atvetel_felulet::teszthez_bekot(
         &app,
         minta.gyorstar.clone(),
@@ -290,16 +289,14 @@ fn az_indulasi_jelzo_az_indulasi_kereses_kozben_mar_tartos() -> Result<(), Strin
     );
 
     let fajl = minta.gyorstar.join("beallitasok.ini");
-    let hatarido = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < hatarido {
-        if std::fs::read_to_string(&fajl)
-            .is_ok_and(|tartalom| tartalom.contains("discovery/startupOfferDone=true"))
-        {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(5));
+    if varj_feltetel(&ablak, || {
+        app.get_picasa_dialog_open()
+            && std::fs::read_to_string(&fajl)
+                .is_ok_and(|tartalom| tartalom.contains("discovery/startupOfferDone=true"))
+    }) {
+        return Ok(());
     }
-    Err("a keresés indulásakor még nem íródott ki az indulási jelző".to_string())
+    Err("az indulási ajánlat megjelenésekor nem íródott ki az indulási jelző".to_string())
 }
 
 #[test]

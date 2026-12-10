@@ -4,10 +4,8 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
-use std::time::Duration;
 
 use crate::beallitas_tar::{BeallitasIro, BEALLITAS_FAJL};
-use crate::mappalista_nezet::TaroltErtek;
 use crate::naplo;
 use crate::picasa_atvetel::{
     AdatImportEredmeny, KeresesiKornyezet, Muvelet, PicasaAtvetel, PicasaTelepites,
@@ -39,7 +37,7 @@ pub(super) fn inditsd_indulasi_felderitest(
 
 pub(super) fn inditsd_indulasi_felderitest_szallal(
     ki: Sender<Uzenet>,
-    (gyorstar, kornyezet, lekepzes, iro): (
+    (gyorstar, kornyezet, lekepzes, _iro): (
         PathBuf,
         KeresesiKornyezet,
         UtvonalLekepzes,
@@ -53,15 +51,10 @@ pub(super) fn inditsd_indulasi_felderitest_szallal(
         Box::new(move || {
             let mar_megvolt = indulasi_ajanlat_megvolt(&gyorstar);
             let dontes = PicasaAtvetel::indulasi_kereses_inditasa(mar_megvolt);
-            if dontes.tarolando_jelzo == Some(true) {
-                if let Some(iro) = iro {
-                    iro.ment(vec![(INDULASI_AJANLAT_KULCSA, TaroltErtek::Logikai(true))]);
-                    if iro.varj_kilepeskor(Duration::from_secs(2)) == Some(false) {
-                        naplo("az indulási jelző mentése túllépte az időkorlátot");
-                    }
-                }
-            }
-            // az induláskori keresés hibáját a PicasaPy nem mutatja (discoveryFailed "startup")
+            // A `discovery/startupOfferDone` kulcsot a felületi szál csak akkor írja ki,
+            // amikor az ajánlat ténylegesen megnyílik (vagy nincs mit felajánlani): így a
+            // közben megnyitott adatablak miatt elmaradt ajánlat a következő indításkor sem vész el.
+            // Az induláskori keresés hibáját a PicasaPy nem mutatja (discoveryFailed "startup").
             let adat = if dontes.keres_indul {
                 felderites(&kornyezet, lekepzes)
                     .map_err(|hiba| {

@@ -217,10 +217,13 @@ fn watched_utvonal_atirasa(
             if windows_meghajto_e(&windows_alak) {
                 Some(normalizal_windows_utvonal(&windows_alak))
             } else {
-                Some(normalizal_posix_utvonal(&windows_alak))
+                Some(pure_posix_path(&windows_alak))
             }
         }
         (UtvonalLekepzes::Alapertelmezett, false) => {
+            if !windows_meghajto_e(&windows_alak) {
+                return None;
+            }
             let (meghajto, maradek) = windows_alak.split_once(':')?;
             if !meghajto.eq_ignore_ascii_case("Z") {
                 return None;
@@ -233,7 +236,30 @@ fn watched_utvonal_atirasa(
 
 fn windows_meghajto_e(utvonal: &str) -> bool {
     let bajtok = utvonal.as_bytes();
-    bajtok.len() >= 2 && bajtok[0].is_ascii_alphabetic() && bajtok[1] == b':'
+    bajtok.len() >= 2
+        && bajtok[0].is_ascii_alphabetic()
+        && bajtok[1] == b':'
+        && (bajtok.len() == 2 || matches!(bajtok[2], b'/' | b'\\'))
+}
+
+fn pure_posix_path(utvonal: &str) -> String {
+    let slash_db = utvonal.bytes().take_while(|b| *b == b'/').count();
+    let elotag = match slash_db {
+        0 => "",
+        2 => "//",
+        _ => "/",
+    };
+    let elemek: Vec<&str> = utvonal
+        .split('/')
+        .filter(|elem| !elem.is_empty() && *elem != ".")
+        .collect();
+    if !elotag.is_empty() {
+        format!("{elotag}{}", elemek.join("/"))
+    } else if elemek.is_empty() {
+        ".".to_string()
+    } else {
+        elemek.join("/")
+    }
 }
 
 fn normalizal_posix_utvonal(utvonal: &str) -> String {
@@ -254,26 +280,35 @@ fn normalizal_windows_utvonal(utvonal: &str) -> String {
     let Some((meghajto, maradek)) = utvonal.split_once(':') else {
         return utvonal.replace('/', "\\");
     };
+    let gyokeres = maradek.starts_with('/');
     let elemek: Vec<&str> = maradek
         .split('/')
         .filter(|elem| !elem.is_empty() && *elem != ".")
         .collect();
     if elemek.is_empty() {
-        format!("{meghajto}:")
+        if gyokeres {
+            format!("{meghajto}:\\")
+        } else {
+            format!("{meghajto}:")
+        }
     } else {
         format!("{meghajto}:\\{}", elemek.join("\\"))
     }
 }
 
 pub(crate) fn utvonal_kulcs(utvonal: &str, windows_e: bool) -> String {
+    if utvonal.is_empty() {
+        return String::new();
+    }
     if windows_e {
-        utvonal
-            .replace('/', "\\")
-            .split('\\')
-            .filter(|elem| !elem.is_empty() && *elem != ".")
-            .collect::<Vec<_>>()
-            .join("\\")
-            .to_lowercase()
+        let windows_alak = utvonal.replace('\\', "/");
+        if windows_meghajto_e(&windows_alak) {
+            normalizal_windows_utvonal(&windows_alak).to_lowercase()
+        } else {
+            pure_posix_path(&windows_alak)
+                .replace('/', "\\")
+                .to_lowercase()
+        }
     } else {
         normalizal_posix_utvonal(utvonal)
     }
