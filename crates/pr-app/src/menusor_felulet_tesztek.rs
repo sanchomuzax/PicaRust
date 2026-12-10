@@ -12,6 +12,8 @@ use crate::gyorsbill::KOTESEK;
 use crate::menusor::{bejar, fomenuk, Fajta, Tetel, MUKODO_TETELEK};
 use crate::{MenuAllapot, NezetMenuAllapot};
 
+#[path = "diavetites_felulet_tesztek.rs"]
+mod diavetites;
 #[path = "menusor_mappakezelo_tesztek.rs"]
 mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
@@ -343,7 +345,9 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("select-all".to_string());
     vart_elo.insert("menuEditInvertSelection".to_string());
     vart_elo.insert("menuFileExit".to_string());
+    vart_elo.insert("menuViewSlideshow".to_string());
     vart_elo.insert("menuViewTimeline".to_string());
+    vart_elo.insert("menuFolderSlideshow".to_string());
     vart_elo.insert("menuFileAddFolder".to_string());
     vart_elo.insert("menuToolsFolderManager".to_string());
     vart_elo.insert("menuToolsImportFromPicasa".to_string());
@@ -635,7 +639,12 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
         .iter()
         .copied()
         .filter(|a| a.starts_with("menuView"))
-        .filter(|a| !["menuViewLibraryView", "menuViewTimeline"].contains(a))
+        .filter(|a| {
+            !matches!(
+                *a,
+                "menuViewLibraryView" | "menuViewSlideshow" | "menuViewTimeline"
+            )
+        })
         .filter(|a| !a.starts_with("menuViewThumbCaption"))
         .collect();
     assert_eq!(tetelek.len(), 13);

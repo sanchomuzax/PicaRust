@@ -70,6 +70,15 @@ impl FelretettKonyvtar {
         eredmeny
     }
 
+    /// Az adott mappa fotói a félretett könyvtárból.
+    pub(crate) fn mappa_fotok(&self, ut: &Path) -> Vec<Foto> {
+        self.mappak
+            .iter()
+            .find(|m| m.ut == ut)
+            .map(|m| m.fotok.clone())
+            .unwrap_or_default()
+    }
+
     /// Mappánként az első kép: ezekből lesz az oldalsáv borítója.
     pub(crate) fn elso_kepek(&self) -> impl Iterator<Item = &Foto> {
         self.mappak.iter().filter_map(|mappa| mappa.fotok.first())

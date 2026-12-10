@@ -2,10 +2,10 @@
 //! menüsor próbapadján. A kártyák sorrendjét és feliratát a kész modellel vetik össze, a
 //! kirajzolt kártyát pedig a képernyő képpontjaival.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_thumbs::belyegkep::Pixelek;
@@ -75,6 +75,7 @@ struct Pad {
     munkak: Arc<Sorban<Munka>>,
     /// A rács kijelölő kattintásai: kép, Ctrl, Shift.
     kattintott: Rc<RefCell<Vec<(i32, bool, bool)>>>,
+    kijeloles_torlesek: Rc<Cell<usize>>,
 }
 
 fn mappa_utja(nev: &str) -> PathBuf {
@@ -120,31 +121,39 @@ impl Pad {
     }
 
     fn mappakkal(mappak: &[(&str, Option<&str>, [u8; 3])]) -> Result<Self, String> {
+        Self::mappakkal_es_keppel(mappak, 2)
+    }
+
+    fn mappakkal_es_keppel(
+        mappak: &[(&str, Option<&str>, [u8; 3])],
+        kep_per_mappa: usize,
+    ) -> Result<Self, String> {
         let proba = Proba::uj()?;
         let munkak = Arc::new(Sorban::uj());
         let allapot = Rc::new(RefCell::new(Allapot::uj(4, Arc::clone(&munkak))));
         let mut sorok = Vec::new();
         for (nev, datum, _) in mappak {
             let ut = mappa_utja(nev);
-            let fotok = (1..=2)
+            let fotok: Vec<Foto> = (1..=kep_per_mappa)
                 .map(|i| Foto {
                     ut: ut.join(format!("{i}.jpg")),
-                    meret: i,
+                    meret: i as u64,
                     mtime_ns: 0,
                 })
                 .collect();
+            let db = fotok.len();
             allapot.borrow_mut().hozzaad(
                 Mappa {
                     ut: ut.clone(),
                     nev: (*nev).to_string(),
                     fotok,
                 },
-                2,
+                db,
             );
             sorok.push(MappaRendezesiSor {
                 nev: (*nev).to_string(),
                 ut: ut.to_string_lossy().into_owned(),
-                kep_db: 2,
+                kep_db: u64::try_from(db).unwrap_or(0),
                 datum: datum.map(str::to_string),
                 osszmeret: 0,
                 utolso_valtozas: 0,
@@ -157,10 +166,17 @@ impl Pad {
             mutatott: Vec::new(),
         }));
         bekot(&proba.app, &allapot, &forras);
+        let (ki, _be) = mpsc::channel();
+        let _dia = crate::diavetites_felulet::bekot(&proba.app, &allapot, None, &ki);
         let kattintott = Rc::new(RefCell::new(Vec::new()));
         let jegyzet = Rc::clone(&kattintott);
         proba.app.on_kep_kattintas(move |id, ctrl, shift| {
             jegyzet.borrow_mut().push((id, ctrl, shift));
+        });
+        let kijeloles_torlesek = Rc::new(Cell::new(0));
+        let torles = Rc::clone(&kijeloles_torlesek);
+        proba.app.on_kijeloles_torles(move || {
+            torles.set(torles.get() + 1);
         });
         Ok(Self {
             proba,
@@ -168,6 +184,7 @@ impl Pad {
             forras,
             munkak,
             kattintott,
+            kijeloles_torlesek,
         })
     }
 
@@ -563,20 +580,6 @@ fn nyitva_a_konyvtar_nem_kap_billentyut_es_kattintast() -> Result<(), String> {
     pad.proba.sorra_kattint(&pad.proba.cimek[0].clone());
     assert_eq!(pad.proba.lenyomat(), elotte);
     assert_eq!(pad.proba.nyitott(), -1);
-    assert!(pad.nyitva());
-    Ok(())
-}
-
-#[test]
-fn a_nem_bekotott_lejatszas_nem_zarja_el_a_lapozast() -> Result<(), String> {
-    let pad = Pad::uj()?;
-    pad.nyitva_varva()?;
-    pad.proba.leut(" ".into());
-    pad.lep("Right")?;
-    assert_eq!(pad.kijelolt(), 1, "a szóköz után");
-    pad.kattint(lejatszas_gomb());
-    pad.lep("Right")?;
-    assert_eq!(pad.kijelolt(), 2, "a lejátszás gomb után");
     assert!(pad.nyitva());
     Ok(())
 }

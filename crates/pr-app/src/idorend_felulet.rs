@@ -20,7 +20,7 @@ use crate::idorend::{Gomb, IdorendDatum, IdorendKartya, IdorendModell, Szupercso
 use crate::idorend_kartyak::{self, ALBUM_ELOTAG, FRISS_TOKEN, MAPPA_ELOTAG};
 use crate::oldalsav::HONAPOK;
 use crate::racsmodell::Allapot;
-use crate::{AppWindow, IdorendAllapot, IdorendPont};
+use crate::{AppWindow, DiavetitesAllapot, IdorendAllapot, IdorendPont};
 
 #[path = "idorend_geometria.rs"]
 mod geometria;
@@ -345,6 +345,7 @@ impl<F: Mappaforras> Kezelo<F> {
             .collect();
         felulet.set_pontok(ModelRc::new(VecModel::from(pontok)));
         felulet.set_uzenet(SharedString::default());
+        felulet.set_zarodik(false);
 
         let mut nezet = Nezet {
             mozgas: Mozgas::uj(modell.kartyak().len()),
@@ -375,6 +376,7 @@ impl<F: Mappaforras> Kezelo<F> {
         };
         let felulet = app.global::<IdorendAllapot>();
         felulet.set_nyitva(false);
+        felulet.set_zarodik(false);
         felulet.set_hianyos(false);
         felulet.set_mozog(false);
         felulet.set_jelenet(Image::default());
@@ -451,10 +453,115 @@ impl<F: Mappaforras> Kezelo<F> {
         }
     }
 
+    /// A kijelölt kártya diavetítésének indítása (`MainTimeline.qml:131`).
+    fn indits_vetitest(&self) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let cel = {
+            let Ok(hely) = self.nezet.try_borrow() else {
+                return;
+            };
+            let Some(nezet) = hely.as_ref() else {
+                return;
+            };
+            let Some(kartya) = nezet
+                .modell
+                .kijelolt_index()
+                .and_then(|index| nezet.modell.kartyak().get(index))
+            else {
+                return;
+            };
+            let azonosito = kartya.azonosito().to_string();
+            let nev = kartya.nev().to_string();
+            let Ok(forras) = self.forras.try_borrow() else {
+                return;
+            };
+            let Ok(allapot) = self.allapot.try_borrow() else {
+                return;
+            };
+            if let Some(token) = azonosito.strip_prefix(ALBUM_ELOTAG).map(str::to_owned) {
+                let Some(kepek) = nezet.kotegforras.albumok.get(&azonosito) else {
+                    return;
+                };
+                if kepek.is_empty() {
+                    return;
+                }
+                let elso_ut = kepek.first().and_then(|ut| ut.to_str()).map(str::to_owned);
+                (
+                    azonosito,
+                    nev,
+                    None,
+                    Some((token, elso_ut)),
+                    nezet.volt_teljes_kepernyo,
+                )
+            } else if let Some(ut) = mappa_utja(kartya) {
+                let van_kep = if forras.albumban() {
+                    forras
+                        .mappa_sorok()
+                        .iter()
+                        .find(|sor| sor.ut == ut)
+                        .is_some_and(|sor| sor.kep_db > 0)
+                } else {
+                    kepek_helye(&allapot, ut).is_some_and(|(elso, db)| {
+                        (elso..elso + db).any(|id| {
+                            allapot
+                                .fotok
+                                .get(id)
+                                .is_some_and(|f| !nezet.kotegforras.rejtettek.contains(&f.ut))
+                        })
+                    })
+                };
+                if !van_kep {
+                    return;
+                }
+                (
+                    azonosito.clone(),
+                    nev,
+                    Some(ut.to_owned()),
+                    None,
+                    nezet.volt_teljes_kepernyo,
+                )
+            } else {
+                return;
+            }
+        };
+
+        let (azonosito, nev, mappa_ut, album_cel, volt_teljes_kepernyo) = cel;
+        if let Some(ut) = mappa_ut.as_deref() {
+            self.mappara_lep(&app, ut);
+            app.invoke_kijeloles_torles();
+        } else if let Some((token, Some(elso))) = album_cel {
+            // `startTimelineSlideshow` minden albumra `showAlbum`-ot hív, a frissre is.
+            app.global::<IdorendAllapot>()
+                .invoke_album_mutatas(token.into(), elso.into());
+        }
+
+        // Az Időrend 1 s alatt záródik feketére, miközben a diavetítés már mögötte teljes képernyőre áll.
+        let _ = self.nezet.borrow_mut().take();
+        let felulet = app.global::<IdorendAllapot>();
+        felulet.set_nyitva(false);
+        felulet.set_hianyos(false);
+        felulet.set_mozog(false);
+        felulet.set_zarodik(true);
+
+        let vetito = app.global::<DiavetitesAllapot>();
+        vetito.invoke_idorend_indits(azonosito.into(), nev.into(), volt_teljes_kepernyo);
+        if !vetito.get_nyitva() {
+            felulet.set_zarodik(false);
+            felulet.set_jelenet(Image::default());
+            app.window().set_fullscreen(volt_teljes_kepernyo);
+        }
+    }
+
     /// Billentyű a nyitott nézetben. Ami itt nem jelent semmit, azt a nézet elnyeli.
     fn billentyu(&self, szoveg: &str, ctrl: bool, shift: bool, alt: bool) {
-        // A szóköz a diavetítést indítaná, az még nincs a programban: a modellhez sem jut el,
-        // különben a vetítés állapota elzárná a lapozást.
+        if szoveg == " " {
+            if !ctrl {
+                self.indits_vetitest();
+            }
+            return;
+        }
         let lenyomott = |gomb: Key| SharedString::from(gomb).as_str() == szoveg;
         if lenyomott(Key::Escape) {
             self.bemenet(|nezet| nezet.modell.gomb(Gomb::Kilepes));
@@ -525,5 +632,15 @@ pub(crate) fn bekot<F: Mappaforras + 'static>(
     felulet.on_felengedes(move || k.bemenet(|nezet| nezet.felenged(ora::most())));
     let k = Rc::clone(&kezelo);
     felulet.on_utem(move || k.bemenet(|nezet| nezet.utem(ora::most())));
+    let k = Rc::clone(&kezelo);
+    felulet.on_lejatszas(move || k.indits_vetitest());
+    let gyenge = app.as_weak();
+    felulet.on_zaras_vege(move || {
+        if let Some(app) = gyenge.upgrade() {
+            let felulet = app.global::<IdorendAllapot>();
+            felulet.set_zarodik(false);
+            felulet.set_jelenet(Image::default());
+        }
+    });
     felulet.on_frissites(move || kezelo.bemenet(|_| {}));
 }

@@ -15,8 +15,8 @@ use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
 use crate::{
-    naplo, AppWindow, HelyiMenuAllapot, IdorendAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel,
-    NezetMenuAllapot, TarsitasAllapot,
+    naplo, AppWindow, DiavetitesAllapot, HelyiMenuAllapot, IdorendAllapot, MenuAllapot, MenuCim,
+    MenuPanel, MenuTetel, NezetMenuAllapot, TarsitasAllapot,
 };
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
@@ -36,6 +36,8 @@ pub enum Parancs {
     Belyegfelirat(&'static str),
     /// A helyi menüben megjelölt kép megnyitása a nézőben (mint a dupla kattintás).
     MegjeloltKepMegnyitasa,
+    /// A diavetítés elindítása a kijelölt gyűjteményből vagy az aktuális nézetből (#403).
+    Diavetites,
     /// Az Időrend nézet megnyitása.
     Idorend,
     /// A Picasa adatimport párbeszédének megnyitása.
@@ -52,6 +54,7 @@ struct ProgramAllapot {
     nezo_nyitva: bool,
     mappak: usize,
     aktiv_mappa_van_kep: bool,
+    van_kep: bool,
     van_kijeloles: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
@@ -65,10 +68,14 @@ impl ProgramAllapot {
             .ok()
             .and_then(|index| mappalista.row_data(index))
             .or_else(|| mappalista.row_data(0));
+        let nezo_nyitva = app.get_nezo_nyitva();
+        let van_mappakep = (0..mappalista.row_count())
+            .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
         Self {
-            nezo_nyitva: app.get_nezo_nyitva(),
+            nezo_nyitva,
             mappak: mappalista.row_count(),
             aktiv_mappa_van_kep: aktiv_mappa.is_some_and(|mappa| mappa.db > 0),
+            van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
@@ -94,6 +101,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
+        "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "contextMenuOpenWithChoose" | "contextMenuOpenWithNative" => {
@@ -155,6 +163,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
         Parancs::Belyegfelirat(_) => true,
+        Parancs::Diavetites => allapot.van_kep,
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
         | Parancs::TarsitasValaszto
@@ -352,6 +361,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::MegjeloltKepMegnyitasa => {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
         }
+        Parancs::Diavetites => app.global::<DiavetitesAllapot>().invoke_indits(),
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
         Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),

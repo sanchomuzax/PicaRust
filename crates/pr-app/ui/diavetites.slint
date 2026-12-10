@@ -1,0 +1,746 @@
+// A teljes képernyős diavetítés rétege (#403): a PicasaPy `SlideshowView.qml` és
+// `SlideshowControls.qml` elrendezése, gombjai, feliratai és időzítői.
+
+import { MenuAllapot } from "menusor.slint";
+
+export global DiavetitesAllapot {
+    in property <bool> nyitva;
+    in property <bool> lejatszik;
+    in property <bool> idorendbol;
+    in property <bool> lista-vegen;
+    in property <bool> vezerlok-latszanak;
+    in property <bool> space-szunet;
+    in property <bool> elrejtes-idozito-fut;
+    in property <int> masodperc: 3;
+    in property <int> atmenet-index: 2;
+    in property <[string]> atmenetek: [
+        "Kivágás",
+        "Pásztázás és nagyítás",
+        "Szétoszlás",
+        "Törlés",
+        "Kör",
+        "Tolás",
+        "Négyszög",
+    ];
+    in property <string> felirat-mod: "caption";
+    in property <string> felirat;
+    in property <bool> csillagos;
+    in property <int> aktualis-index: -1;
+    in property <int> darab: 0;
+    in-out property <float> nagyitas-ertek: 0;
+
+    in property <image> kep;
+    in property <image> elozo-kep;
+    in property <float> kep-opacitas: 1;
+    in property <float> elozo-opacitas: 0;
+    in property <float> kep-eltolas-x: 0;
+    in property <float> elozo-eltolas-x: 0;
+    in property <float> kep-skala: 1;
+    in property <bool> atmenet-fut;
+    in property <bool> cimkartya-feluszas;
+    in property <string> gyujtemeny-nev;
+
+    // A kezelősáv ikonjai (`diavetites_ikonok.rs`)
+    in property <image> bezar-ikon;
+    in property <image> forgat-balra-ikon;
+    in property <image> forgat-jobbra-ikon;
+    in property <image> elozo-ikon;
+    in property <image> lejatszas-ikon;
+    in property <image> szunet-ikon;
+    in property <image> kovetkezo-ikon;
+    in property <image> csillag-feher-ikon;
+    in property <image> csillag-sarga-ikon;
+    in property <image> nyil-le-ikon;
+    in property <image> nagyito-ikon;
+    in property <image> hosszu-kotojel-ikon;
+
+    // Tesztkapocs a vezérlők valódi helyének lekérdezéséhez
+    in property <bool> jelentsen;
+    callback megjelent(string, string, length, length, length, length);
+
+    callback indits();
+    callback idorend-indits(string, string, bool);
+    callback kilepes();
+    callback lejatszas-kapcsol();
+    callback elozo();
+    callback kovetkezo();
+    callback ido-valtozott(int);
+    callback atmenet-valasztva(int);
+    callback felirat-mod-leptet();
+    callback csillag-kapcsol();
+    callback forgatas(int);
+    callback eger-mozdult(float, float);
+    callback kep-kattintva();
+    callback billentyu(string, bool, bool, bool);
+    callback lepes-idozito();
+    callback elrejtes-lejart();
+    callback elrejtes-ujraindit();
+    callback atmenet-utem();
+}
+
+component Jelento inherits Rectangle {
+    in property <string> nev;
+    in property <string> szoveg;
+    property <bool> jelezve;
+
+    Timer {
+        interval: 1ms;
+        running: (MenuAllapot.jelentsen || DiavetitesAllapot.jelentsen) && !root.jelezve;
+        triggered => {
+            root.jelezve = true;
+            DiavetitesAllapot.megjelent(
+                root.nev,
+                root.szoveg,
+                root.absolute-position.x,
+                root.absolute-position.y,
+                root.width,
+                root.height
+            );
+        }
+    }
+}
+
+component PicasaGomb inherits Rectangle {
+    in property <string> nev;
+    in property <string> szoveg;
+    in property <bool> tiltva: false;
+    in property <bool> lenyomasra: false;
+    in property <bool> ismetel: false;
+    callback kattintva();
+
+    property <bool> lenyomva: terulet.pressed && !root.tiltva;
+    property <bool> felette: terulet.has-hover && !root.lenyomva && !root.tiltva;
+
+    height: 28px;
+    border-radius: 2.5px;
+    border-width: 1px;
+    border-color: #bbbbbb;
+    opacity: root.tiltva ? 0.25 : 1.0;
+    background: root.lenyomva
+        ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+        : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+    // Rámutatás belső árnyéka (`PicasaButton.qml:287-302`)
+    if root.felette: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 2px;
+        background: #d6d6d6;
+    }
+    if root.felette: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: 2px;
+        height: parent.height - 2px;
+        background: #d6d6d6;
+    }
+
+    Timer {
+        interval: 300ms;
+        running: root.ismetel && root.lenyomva;
+        triggered => { root.kattintva(); }
+    }
+
+    terulet := TouchArea {
+        enabled: !root.tiltva;
+        pointer-event(esemeny) => {
+            if (root.lenyomasra
+                && esemeny.kind == PointerEventKind.down
+                && esemeny.button == PointerEventButton.left) {
+                root.kattintva();
+            }
+        }
+        clicked => {
+            if (!root.lenyomasra) {
+                root.kattintva();
+            }
+        }
+    }
+
+    Jelento {
+        nev: root.nev;
+        szoveg: root.szoveg;
+    }
+}
+
+export component DiavetitesReteg inherits Rectangle {
+    property <bool> atmenet-lista-nyitva: false;
+    property <bool> sav-felett: sav-terulet.has-hover || combo-terulet.has-hover;
+    property <bool> sav-lathato: DiavetitesAllapot.vezerlok-latszanak;
+    property <length> gomb-magas: 28px;
+    property <length> egyseg-hely: 157px;
+    property <length> combo-szel: 150px;
+    property <length> ido-szel: max(48px, ido-mertek.preferred-width + 4px);
+    property <length> fix-szel: max(73px, kilepes-belso.preferred-width + 20px)
+        + 34px + 34px + 34px + 34px + 38px + 34px + 34px
+        + (ido-cimke.preferred-width + 6px + 26px + 2px + root.ido-szel + 2px + 26px)
+        + 10 * 6px;
+    property <length> szabad-szel: max(0px, root.width - 40px - root.fix-szel);
+    property <length> csuszka-hely-szel: DiavetitesAllapot.lista-vegen
+        ? max(0px, min(157px, root.szabad-szel - 90px))
+        : max(0px, min(157px, root.szabad-szel - 150px));
+    property <length> atmenet-doboz-szel: DiavetitesAllapot.lista-vegen
+        ? max(90px, min(150px, root.szabad-szel - root.csuszka-hely-szel))
+        : max(90px, min(150px, root.szabad-szel));
+
+    // Függőleges nagyítás a lista végén (`SlideshowCurrentImage.qml:121-122`, közelítés)
+    property <float> nagyitas-skala: DiavetitesAllapot.lista-vegen
+        ? (DiavetitesAllapot.nagyitas-ertek < 0.5
+            ? 1.0 + (pow(2.0, 2.0 * DiavetitesAllapot.nagyitas-ertek) - 1.0) * 0.5
+            : 1.5 * pow(2.0, 4.0 * (DiavetitesAllapot.nagyitas-ertek - 0.5)))
+        : 1.0;
+
+    // A kezelősáv áttűnése (`SlideshowControls.qml:145-170`)
+    property <float> sav-opacitas: root.sav-lathato ? 1.0 : 0.0;
+    animate sav-opacitas {
+        duration: DiavetitesAllapot.space-szunet ? 0ms
+            : (root.sav-lathato ? 250ms : 1200ms);
+    }
+
+    background: #000000;
+    clip: true;
+
+    // Léptető időzítő (`SlideshowTiming.qml`)
+    Timer {
+        interval: max(1, DiavetitesAllapot.masodperc) * 1000ms;
+        running: DiavetitesAllapot.nyitva && DiavetitesAllapot.lejatszik;
+        triggered => { DiavetitesAllapot.lepes-idozito(); }
+    }
+
+    // Kezelősáv elrejtése 1500 ms tétlenség után (`SlideshowControls.qml:110-118`)
+    Timer {
+        interval: 1500ms;
+        running: DiavetitesAllapot.nyitva && DiavetitesAllapot.elrejtes-idozito-fut;
+        triggered => {
+            if (!root.sav-felett && !root.atmenet-lista-nyitva) {
+                DiavetitesAllapot.elrejtes-lejart();
+            }
+        }
+    }
+
+    // Átmenet-animáció ütemezője
+    Timer {
+        interval: 16ms;
+        running: DiavetitesAllapot.nyitva && DiavetitesAllapot.atmenet-fut;
+        triggered => { DiavetitesAllapot.atmenet-utem(); }
+    }
+
+    changed sav-felett => {
+        if (!root.sav-felett && DiavetitesAllapot.vezerlok-latszanak && !DiavetitesAllapot.space-szunet) {
+            DiavetitesAllapot.elrejtes-ujraindit();
+        }
+    }
+
+    // Kimenő dia rétege
+    if DiavetitesAllapot.elozo-opacitas > 0.001: Image {
+        x: DiavetitesAllapot.elozo-eltolas-x * root.width;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        source: DiavetitesAllapot.elozo-kep;
+        image-fit: contain;
+        opacity: DiavetitesAllapot.elozo-opacitas;
+    }
+
+    // Időrend-címkártya felirata (`slideshow_label_card.py:55-69`)
+    if DiavetitesAllapot.cimkartya-feluszas && DiavetitesAllapot.gyujtemeny-nev != "": Text {
+        width: root.width - 40px;
+        height: root.height;
+        x: 20px;
+        y: 0px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: DiavetitesAllapot.gyujtemeny-nev;
+        font-size: 20px;
+        color: #cfcfcf;
+        opacity: 0.81 * DiavetitesAllapot.elozo-opacitas;
+    }
+
+    // Aktuális dia rétege
+    Image {
+        x: (root.width - self.width) / 2 + DiavetitesAllapot.kep-eltolas-x * root.width;
+        y: (root.height - self.height) / 2;
+        width: root.width * DiavetitesAllapot.kep-skala * root.nagyitas-skala;
+        height: root.height * DiavetitesAllapot.kep-skala * root.nagyitas-skala;
+        source: DiavetitesAllapot.kep;
+        image-fit: contain;
+        opacity: DiavetitesAllapot.kep-opacitas;
+    }
+
+    // Teljes képfelületi egérmozgás-figyelő, kattintás és felső 14 px-es sáv (`SlideshowControls.qml:17-84`)
+    TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        mouse-cursor: (DiavetitesAllapot.lejatszik && !root.sav-felett) ? none : default;
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.move) {
+                DiavetitesAllapot.eger-mozdult(self.mouse-x / 1px, self.mouse-y / 1px);
+            }
+        }
+        clicked => {
+            if (root.atmenet-lista-nyitva) {
+                root.atmenet-lista-nyitva = false;
+                return;
+            }
+            if (self.mouse-y < 14px) {
+                DiavetitesAllapot.lejatszas-kapcsol();
+                return;
+            }
+            if (!DiavetitesAllapot.idorendbol
+                && (DiavetitesAllapot.lejatszik || self.mouse-y < root.height - 97px)) {
+                DiavetitesAllapot.kep-kattintva();
+            }
+        }
+    }
+
+    // Vetített felirat (`SlideshowControls.qml:91-108`)
+    if DiavetitesAllapot.felirat != "": Rectangle {
+        x: 48px;
+        y: root.height - 72px - felirat-szoveg.preferred-height;
+        width: root.width - 96px;
+        height: felirat-szoveg.preferred-height;
+        background: transparent;
+
+        Text {
+            x: 1px;
+            y: 1px;
+            width: parent.width;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            text: DiavetitesAllapot.felirat;
+            font-size: 16px;
+            color: #000000;
+        }
+        felirat-szoveg := Text {
+            width: parent.width;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            text: DiavetitesAllapot.felirat;
+            font-size: 16px;
+            color: #ffffff;
+        }
+    }
+
+    // Rejtett szövegmérték a diaidő mezőjéhez (`SlideshowControls.qml:441-447`)
+    ido-mertek := Text {
+        visible: false;
+        font-size: 10px;
+        text: "99 másodperc";
+    }
+
+    // Lebegő kezelősáv (`SlideshowControls.qml:120-473`)
+    controlsBar := Rectangle {
+        visible: root.sav-lathato || root.sav-opacitas > 0.004;
+        opacity: root.sav-opacitas;
+        x: (root.width - self.width) / 2;
+        y: root.height - 24px - 40px;
+        width: min(sav-sor.preferred-width + 24px, root.width - 16px);
+        height: 40px;
+        border-radius: 6px;
+        // A QML `#2b2b2bd9` #AARRGGBB alakja Slint #RRGGBBAA-ban (`#2b2bd92b`).
+        background: #2b2bd92b;
+
+        sav-terulet := TouchArea { }
+
+        Jelento {
+            nev: "slideshowControls";
+            szoveg: "";
+        }
+
+        sav-sor := HorizontalLayout {
+            x: (parent.width - self.preferred-width) / 2;
+            y: (parent.height - root.gomb-magas) / 2;
+            width: self.preferred-width;
+            height: root.gomb-magas;
+            spacing: 6px;
+
+            // 1. Kilépés
+            PicasaGomb {
+                nev: "slideshowExitButton";
+                szoveg: "Kilépés";
+                width: max(73px, kilepes-belso.preferred-width + 20px);
+                kattintva => { DiavetitesAllapot.kilepes(); }
+
+                kilepes-belso := HorizontalLayout {
+                    x: (parent.width - self.preferred-width) / 2;
+                    y: (parent.height - self.preferred-height) / 2;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    spacing: 4px;
+                    Rectangle {
+                        width: 10px;
+                        height: 16px;
+                        Image {
+                            y: 3px;
+                            width: 10px;
+                            height: 10px;
+                            source: DiavetitesAllapot.bezar-ikon;
+                            colorize: #1c1b19cc;
+                        }
+                    }
+                    Text {
+                        text: "Kilépés";
+                        font-size: 12px;
+                        color: #1c1b19cc;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // 2. Képikon / nagyítócsúszka helye (157 px)
+            Rectangle {
+                width: root.csuszka-hely-szel;
+                height: root.gomb-magas;
+                background: transparent;
+
+                if DiavetitesAllapot.lista-vegen && parent.width >= 70px: Rectangle {
+                    x: 0px;
+                    y: (parent.height - 18px) / 2;
+                    width: 24px;
+                    height: 18px;
+                    border-radius: 3px;
+                    background: #ffffff;
+                    Image {
+                        x: 6px;
+                        y: 3px;
+                        width: 12px;
+                        height: 12px;
+                        source: DiavetitesAllapot.nagyito-ikon;
+                        colorize: #1c1b19;
+                    }
+                }
+                if DiavetitesAllapot.lista-vegen && parent.width >= 70px: Rectangle {
+                    x: 30px;
+                    y: (parent.height - 27px) / 2;
+                    width: parent.width - 30px;
+                    height: 27px;
+                    background: transparent;
+
+                    Rectangle {
+                        x: 3px;
+                        y: (parent.height - 9px) / 2;
+                        width: parent.width - 6px;
+                        height: 9px;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: #9aa2ae;
+                        background: #cad5e5;
+                    }
+                    Rectangle {
+                        property <length> ut: max(1px, parent.width - 16px);
+                        x: DiavetitesAllapot.nagyitas-ertek * ut;
+                        y: (parent.height - 22px) / 2 + 2px;
+                        width: 16px;
+                        height: 22px;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: #b5b5b5;
+                        background: @linear-gradient(180deg, #f5f5f5 0%, #d3d3d3 100%);
+                    }
+                    TouchArea {
+                        moved => {
+                            if (self.pressed) {
+                                DiavetitesAllapot.nagyitas-ertek = clamp(
+                                    (self.mouse-x - 8px) / max(1px, self.width - 16px),
+                                    0.0,
+                                    1.0
+                                );
+                            }
+                        }
+                        pointer-event(esemeny) => {
+                            if (esemeny.kind == PointerEventKind.down
+                                && esemeny.button == PointerEventButton.left) {
+                                DiavetitesAllapot.nagyitas-ertek = clamp(
+                                    (self.mouse-x - 8px) / max(1px, self.width - 16px),
+                                    0.0,
+                                    1.0
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Forgatás balra
+            PicasaGomb {
+                nev: "slideshowRotateLeftButton";
+                width: 34px;
+                kattintva => { DiavetitesAllapot.forgatas(-1); }
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    source: DiavetitesAllapot.forgat-balra-ikon;
+                    colorize: #1c1b19cc;
+                }
+            }
+
+            // 4. Forgatás jobbra
+            PicasaGomb {
+                nev: "slideshowRotateRightButton";
+                width: 34px;
+                kattintva => { DiavetitesAllapot.forgatas(1); }
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    source: DiavetitesAllapot.forgat-jobbra-ikon;
+                    colorize: #1c1b19cc;
+                }
+            }
+
+            // 5. Előző
+            PicasaGomb {
+                nev: "slideshowPrevButton";
+                width: 34px;
+                lenyomasra: true;
+                kattintva => { DiavetitesAllapot.elozo(); }
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 10px;
+                    height: 12px;
+                    source: DiavetitesAllapot.elozo-ikon;
+                    colorize: #1c1b19cc;
+                }
+            }
+
+            // 6. Lejátszás / Szünet
+            PicasaGomb {
+                nev: "slideshowPlayButton";
+                width: 34px;
+                kattintva => { DiavetitesAllapot.lejatszas-kapcsol(); }
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 10px;
+                    height: 12px;
+                    source: DiavetitesAllapot.lejatszik
+                        ? DiavetitesAllapot.szunet-ikon
+                        : DiavetitesAllapot.lejatszas-ikon;
+                    colorize: #1c1b19cc;
+                }
+            }
+
+            // 7. Következő
+            PicasaGomb {
+                nev: "slideshowNextButton";
+                width: 38px;
+                lenyomasra: true;
+                tiltva: DiavetitesAllapot.lista-vegen;
+                kattintva => { DiavetitesAllapot.kovetkezo(); }
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 12px;
+                    source: DiavetitesAllapot.kovetkezo-ikon;
+                    colorize: #1c1b19cc;
+                }
+            }
+
+            // 8. Csillag
+            PicasaGomb {
+                nev: "slideshowStarButton";
+                width: 34px;
+                kattintva => { DiavetitesAllapot.csillag-kapcsol(); }
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 16px;
+                    source: DiavetitesAllapot.csillagos
+                        ? DiavetitesAllapot.csillag-sarga-ikon
+                        : DiavetitesAllapot.csillag-feher-ikon;
+                }
+            }
+
+            // 9. Átmenet-választó
+            atmenet-doboz := Rectangle {
+                width: root.atmenet-doboz-szel;
+                height: root.gomb-magas;
+                border-radius: 2.5px;
+                border-width: 1px;
+                border-color: #bbbbbb;
+                background: combo-terulet.pressed
+                    ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+                    : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+                Text {
+                    x: 8px;
+                    width: parent.width - 26px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: DiavetitesAllapot.atmenetek[DiavetitesAllapot.atmenet-index];
+                    font-size: 11px;
+                    color: #1c1b19;
+                    overflow: elide;
+                }
+                Image {
+                    x: parent.width - 17px;
+                    y: (parent.height - 6px) / 2;
+                    width: 10px;
+                    height: 6px;
+                    source: DiavetitesAllapot.nyil-le-ikon;
+                    colorize: #1c1b19;
+                }
+                combo-terulet := TouchArea {
+                    clicked => {
+                        root.atmenet-lista-nyitva = !root.atmenet-lista-nyitva;
+                    }
+                }
+                Jelento {
+                    nev: "slideshowTransitionBox";
+                    szoveg: DiavetitesAllapot.atmenetek[DiavetitesAllapot.atmenet-index];
+                }
+            }
+
+            // 10. Feliratmód (T / F / -)
+            PicasaGomb {
+                nev: "slideshowCaptionModeButton";
+                width: 34px;
+                szoveg: DiavetitesAllapot.felirat-mod;
+                kattintva => { DiavetitesAllapot.felirat-mod-leptet(); }
+
+                if DiavetitesAllapot.felirat-mod != "none": Text {
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    text: DiavetitesAllapot.felirat-mod == "caption" ? "T" : "F";
+                    font-size: 12px;
+                    color: #1c1b19cc;
+                }
+                if DiavetitesAllapot.felirat-mod == "none": Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 12px;
+                    height: 12px;
+                    source: DiavetitesAllapot.hosszu-kotojel-ikon;
+                    colorize: #1c1b19cc;
+                }
+            }
+
+            // 11. Diaidő blokk
+            HorizontalLayout {
+                width: self.preferred-width;
+                height: root.gomb-magas;
+                spacing: 2px;
+
+                ido-cimke := Text {
+                    text: "Megjelenítési idő";
+                    font-size: 10px;
+                    color: #ffffff;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 2px;
+                    background: transparent;
+                }
+                PicasaGomb {
+                    nev: "slideshowTimeMinus";
+                    szoveg: "-";
+                    width: 26px;
+                    tiltva: DiavetitesAllapot.masodperc <= 1;
+                    ismetel: true;
+                    kattintva => {
+                        DiavetitesAllapot.ido-valtozott(DiavetitesAllapot.masodperc - 1);
+                    }
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        text: "-";
+                        font-size: 12px;
+                        color: #1c1b19cc;
+                    }
+                }
+                Text {
+                    width: root.ido-szel;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    text: DiavetitesAllapot.masodperc + " másodperc";
+                    font-size: 10px;
+                    color: #ffffff;
+                }
+                PicasaGomb {
+                    nev: "slideshowTimePlus";
+                    szoveg: "+";
+                    width: 26px;
+                    tiltva: DiavetitesAllapot.masodperc >= 20;
+                    ismetel: true;
+                    kattintva => {
+                        DiavetitesAllapot.ido-valtozott(DiavetitesAllapot.masodperc + 1);
+                    }
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        text: "+";
+                        font-size: 12px;
+                        color: #1c1b19cc;
+                    }
+                }
+            }
+        }
+    }
+
+    // Átmenet-választó legördülő lista a sáv fölé (`SlideshowControls.qml:378`)
+    if root.atmenet-lista-nyitva && controlsBar.visible: Rectangle {
+        x: atmenet-doboz.absolute-position.x;
+        y: controlsBar.y + 6px - self.height - 2px;
+        width: atmenet-doboz.width;
+        height: DiavetitesAllapot.atmenetek.length * 20px + 4px;
+        background: #d6d6d6;
+
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            background: #e8e8e8;
+            border-width: 1px;
+            border-color: #bababa;
+
+            VerticalLayout {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+
+                for nev[idx] in DiavetitesAllapot.atmenetek: Rectangle {
+                    height: 20px;
+                    border-radius: 2px;
+                    background: lista-sor.has-hover
+                        ? #83a7bd
+                        : (idx == DiavetitesAllapot.atmenet-index ? #d4dde3 : transparent);
+
+                    Text {
+                        x: 5px;
+                        width: parent.width - 10px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: nev;
+                        font-size: 11px;
+                        color: lista-sor.has-hover ? #ffffff : #1c1b19;
+                        overflow: elide;
+                    }
+                    lista-sor := TouchArea {
+                        clicked => {
+                            root.atmenet-lista-nyitva = false;
+                            DiavetitesAllapot.atmenet-valasztva(idx);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

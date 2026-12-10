@@ -87,6 +87,8 @@ impl Proba {
 
         let (felulet_ki, felulet_be) = mpsc::channel();
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
+        let diavetites =
+            crate::diavetites_felulet::bekot(&app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kezelo = Kezelo {
             allapot,
             modell,
@@ -113,6 +115,7 @@ impl Proba {
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
             kereses: Rc::new(RefCell::new(kereses)),
+            diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
         };
         visszahivasok(

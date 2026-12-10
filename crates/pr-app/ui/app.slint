@@ -10,6 +10,7 @@ import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 import { PicasaAtvetelDialog, PicasaMappaAjanlat } from "picasa_atvetel.slint";
 import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
+import { DiavetitesAllapot, DiavetitesReteg } from "diavetites.slint";
 import { ElsoInditasAllapot, ElsoInditasReteg } from "elso_inditas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
@@ -17,7 +18,7 @@ import { Hibasav, HibasavAllapot } from "hibasav.slint";
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -253,6 +254,8 @@ export component AppWindow inherits Window {
     changed nezo-nyitva => { if (self.nezo-nyitva) { billentyuk.focus(); } }
     property <bool> idorend-nyitva: IdorendAllapot.nyitva;
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
+    property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
+    changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
     property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
     changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
@@ -297,6 +300,12 @@ export component AppWindow inherits Window {
             // a nyitott Időrend minden billentyűt maga kap
             if (IdorendAllapot.nyitva) {
                 IdorendAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
+                    event.modifiers.alt);
+                return accept;
+            }
+            // a nyitott Diavetítés minden billentyűt maga kap (#403)
+            if (DiavetitesAllapot.nyitva) {
+                DiavetitesAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
                     event.modifiers.alt);
                 return accept;
             }
@@ -621,6 +630,14 @@ export component AppWindow inherits Window {
             valasztva(azonosito) => { root.nezet-menu-valasztva(azonosito); }
             vissza => { root.vissza(); }
             zarj => { root.zard-menut(); }
+        }
+
+        // a teljes képernyős diavetítés minden nézet fölött áll (#403)
+        if DiavetitesAllapot.nyitva: DiavetitesReteg {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
         }
 
         // a teljes képernyős Időrend minden fölött van (#375)

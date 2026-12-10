@@ -74,7 +74,7 @@ impl Allapot {
     }
 
     /// A rács egy helyén álló kép azonosítója.
-    pub(super) fn foto_a_helyen(&self, hely: usize) -> Option<usize> {
+    pub(crate) fn foto_a_helyen(&self, hely: usize) -> Option<usize> {
         if self.szurt() {
             self.szures.lathato.get(hely).copied()
         } else {

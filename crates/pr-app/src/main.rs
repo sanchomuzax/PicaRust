@@ -49,6 +49,11 @@ pub mod helyimenu;
 mod helyimenu_felulet;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
+// A diavetítés modellje és felületi bekötése (#403).
+pub mod diavetites;
+mod diavetites_atmenet;
+mod diavetites_felulet;
+mod diavetites_ikonok;
 // Az Időrend kártyajelöltjei a mappalistából és az albumlistából (#380).
 mod idorend_kartyak;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.
@@ -120,9 +125,9 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot,
-    IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel,
-    MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, TarsitasAllapot,
+    AlbumElem, AppWindow, Cella, DiavetitesAllapot, ElsoInditasAllapot, HelyiMenuAllapot,
+    HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
+    MenuPanel, MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

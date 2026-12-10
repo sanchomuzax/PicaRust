@@ -119,6 +119,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuEditInvertSelection",
     "c-lear-selection",
     "menuViewLibraryView",
+    "menuViewSlideshow",
     "menuViewTimeline",
     "menuViewThumbCaptionNone",
     "menuViewThumbCaptionFilename",
@@ -138,6 +139,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewShortcutMyComputer",
     "menuViewAlbumThumbnails",
     "menuViewSimplifiedTreeView",
+    "menuFolderSlideshow",
     "menuToolsFolderManager",
     "menuToolsImportFromPicasa",
 ];

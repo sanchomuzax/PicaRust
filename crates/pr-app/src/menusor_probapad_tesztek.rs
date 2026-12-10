@@ -158,10 +158,13 @@ impl Proba {
     /// időzítője elmondja, mit rajzoltak ki.
     pub(super) fn rajz(&self) -> Vec<Rgb8Pixel> {
         slint::platform::update_timers_and_animations();
-        let mut puffer = vec![Rgb8Pixel::default(); SZELES * self.magassag];
+        let meret = self.ablak.size();
+        let szel = (meret.width as usize).max(SZELES);
+        let mag = (meret.height as usize).max(self.magassag);
+        let mut puffer = vec![Rgb8Pixel::default(); szel * mag];
         self.ablak.request_redraw();
         self.ablak.draw_if_needed(|rajzolo| {
-            rajzolo.render(&mut puffer, SZELES);
+            rajzolo.render(&mut puffer, szel);
         });
         std::thread::sleep(std::time::Duration::from_millis(3));
         slint::platform::update_timers_and_animations();
@@ -323,6 +326,9 @@ pub(super) fn esemeny(nev: &str) -> Result<(SharedString, bool, bool, bool), Str
         ("End", Key::End),
         ("Left", Key::LeftArrow),
         ("Right", Key::RightArrow),
+        ("Up", Key::UpArrow),
+        ("Down", Key::DownArrow),
+        ("Space", Key::Space),
         ("Tab", Key::Tab),
         ("F1", Key::F1),
         ("F2", Key::F2),

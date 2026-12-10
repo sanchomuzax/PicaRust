@@ -9,6 +9,7 @@ export struct IdorendPont {
 
 export global IdorendAllapot {
     in property <bool> nyitva;
+    in property <bool> zarodik;
     // a háttér és a kártyák kész képe (a Rust rajzolja)
     in property <image> jelenet;
     in property <string> nev;
@@ -40,6 +41,8 @@ export global IdorendAllapot {
     callback mappa-albumbol(string);
     callback frissites();
     callback utem();
+    callback lejatszas();
+    callback zaras-vege();
 }
 
 component Haromszog inherits Rectangle {
@@ -297,7 +300,7 @@ component IdorendReteg inherits Rectangle {
         }
     }
 
-    // lejátszás: a diavetítés még nincs a programban, ezért tiltott
+    // lejátszás
     Gomb {
         x: parent.width / 2 - 20 * root.egyseg;
         y: 405 * root.egyseg;
@@ -305,7 +308,7 @@ component IdorendReteg inherits Rectangle {
         height: 30 * root.egyseg;
         border-radius: 4 * root.egyseg;
         egyseg: root.egyseg;
-        tiltva: true;
+        kattintva => { IdorendAllapot.lejatszas(); }
 
         Rectangle {
             x: 5 * root.egyseg;
@@ -385,6 +388,49 @@ export component IdorendHely inherits Rectangle {
         y: 0;
         width: root.width;
         height: root.height;
+    }
+
+    if IdorendAllapot.zarodik: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        property <float> sotet: 0.0;
+
+        init => {
+            self.sotet = 1.0;
+        }
+
+        Image {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            source: IdorendAllapot.jelenet;
+            image-fit: fill;
+        }
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            background: #000000;
+            opacity: parent.sotet;
+
+            animate opacity {
+                duration: 1000ms;
+                easing: ease-out;
+            }
+        }
+
+        Timer {
+            interval: 1000ms;
+            running: IdorendAllapot.zarodik;
+            triggered => { IdorendAllapot.zaras-vege(); }
+        }
     }
 
     // az üres képtár üzenete a PicasaPy tájékoztató sávjában (`MainErrorBanner.qml`):
