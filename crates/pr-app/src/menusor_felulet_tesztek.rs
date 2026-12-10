@@ -21,7 +21,6 @@ mod probapad;
 mod helyi_menu;
 #[path = "idorend_felulet_tesztek.rs"]
 mod idorend;
-// a Diavetítés felületi tesztjei ugyanezen a próbapadon (#403)
 #[path = "diavetites_felulet_tesztek.rs"]
 mod diavetites;
 // a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
@@ -641,12 +640,10 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
         .copied()
         .filter(|a| a.starts_with("menuView"))
         .filter(|a| {
-            ![
-                "menuViewLibraryView",
-                "menuViewSlideshow",
-                "menuViewTimeline",
-            ]
-            .contains(a)
+            !matches!(
+                *a,
+                "menuViewLibraryView" | "menuViewSlideshow" | "menuViewTimeline"
+            )
         })
         .filter(|a| !a.starts_with("menuViewThumbCaption"))
         .collect();
