@@ -138,6 +138,9 @@ export component AppWindow inherits Window {
     private property <length> oldalsav-latszo-szel: min(max(240px, root.oldalsav-szelesseg),
         max(240px, root.width - 240px));
     in property <bool> oldalsav-mentes-engedelyezett: false;
+    // a fogantyút már a tárolt beállítás megérkezése előtt elhúzták (#432)
+    out property <bool> oldalsav-korai-huzas: false;
+    private property <bool> oldalsav-mentheto: oldalsav-mentes-engedelyezett || oldalsav-korai-huzas;
     private property <length> utolso-oldalsav-latszo-szel: oldalsav-latszo-szel;
     private property <length> fogasi-eltolas: 0px;
     out property <length> mappakezelo-egyszer-x: mappakezelo-ablak.egyszer-x;
@@ -222,7 +225,7 @@ export component AppWindow inherits Window {
     function kezelje-oldalsav-szelesseg-valtozasat() {
         let latszo-szel = min(max(240px, root.oldalsav-szelesseg),
             max(240px, root.width - 240px));
-        if (root.oldalsav-mentes-engedelyezett) {
+        if (root.oldalsav-mentheto) {
             if (mentes-idozito.running) {
                 mentes-idozito.restart();
             } else {
@@ -235,9 +238,22 @@ export component AppWindow inherits Window {
     changed oldalsav-szelesseg => { root.kezelje-oldalsav-szelesseg-valtozasat(); }
     changed width => { root.kezelje-oldalsav-szelesseg-valtozasat(); }
     changed oldalsav-mentes-engedelyezett => {
-        if (root.oldalsav-mentes-engedelyezett) {
+        // korai húzás után a még függő mentést nem szabad elejteni
+        if (root.oldalsav-mentes-engedelyezett && !root.oldalsav-korai-huzas) {
             root.utolso-oldalsav-latszo-szel = min(max(240px, root.oldalsav-szelesseg),
                 max(240px, root.width - 240px));
+        }
+    }
+
+    // A tárolt érték megérkezése előtt a felhasználó húzása nyer: a végérték akkor is
+    // mentődik, ha éppen a kiinduló szélességre tér vissza.
+    function huzd-az-oldalsavot(uj-szel: length) {
+        let korai = !root.oldalsav-mentes-engedelyezett && uj-szel != root.oldalsav-latszo-szel;
+        root.oldalsav-szelesseg = uj-szel;
+        if (korai) {
+            root.oldalsav-korai-huzas = true;
+            root.utolso-oldalsav-latszo-szel = 0px;
+            root.kezelje-oldalsav-szelesseg-valtozasat();
         }
     }
 
@@ -432,9 +448,9 @@ export component AppWindow inherits Window {
                 mouse-cursor: ew-resize;
                 moved => {
                     if (self.pressed) {
-                        root.oldalsav-szelesseg = min(max(root.oldalsav-latszo-szel
+                        root.huzd-az-oldalsavot(min(max(root.oldalsav-latszo-szel
                             + self.mouse-x - root.fogasi-eltolas, 240px),
-                            max(240px, root.width - 240px));
+                            max(240px, root.width - 240px)));
                     }
                 }
                 pointer-event(esemeny) => {
@@ -452,7 +468,7 @@ export component AppWindow inherits Window {
             running: false;
             triggered => {
                 mentes-idozito.stop();
-                if (root.oldalsav-mentes-engedelyezett && root.oldalsav-latszo-szel > 0px) {
+                if (root.oldalsav-mentheto && root.oldalsav-latszo-szel > 0px) {
                     let vegso-szel = root.oldalsav-latszo-szel;
                     if (root.utolso-oldalsav-latszo-szel != vegso-szel) {
                         root.utolso-oldalsav-latszo-szel = vegso-szel;

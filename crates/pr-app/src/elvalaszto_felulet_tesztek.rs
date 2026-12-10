@@ -12,7 +12,7 @@ use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize, Rgb8Pixel};
 
-use crate::beallitas_tar::BEALLITAS_FAJL;
+use crate::beallitas_tar::{TaroltMappalistaAdat, BEALLITAS_FAJL};
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::munkasok::{Eredmeny, InduloBeallitas};
@@ -649,6 +649,150 @@ fn a_nyugalmi_hover_es_nyomott_kep_szine_a_picasapyval_egyezik() -> Result<(), S
         position: LogicalPosition::new(243.0, 120.0),
         button: PointerEventButton::Left,
     });
+
+    drop(kezelo);
+    Ok(())
+}
+
+fn erkezik_a_beallitas(
+    kezelo: &mut Kezelo,
+    app: &AppWindow,
+    tarolt: TaroltMappalistaAdat,
+) -> Result<(), String> {
+    kezelo
+        .eredmeny_kuldo()
+        .send(Eredmeny::InduloBeallitas(InduloBeallitas {
+            tarolt,
+            ..InduloBeallitas::default()
+        }))
+        .map_err(|hiba| hiba.to_string())?;
+    kezelo.kepernyokep_utem(app);
+    Ok(())
+}
+
+/// 360 px a tárolt érték; a háttérszál a húzás előtt olvasta be, de csak utána ér célba.
+fn korai_huzas_proba(huzas: &[f32], vart: f32, mentes_utan_erkezik: bool) -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    let gyorstar = TesztGyorstar::uj()?;
+    let beallitas_ut = gyorstar.0.join(BEALLITAS_FAJL);
+    std::fs::write(&beallitas_ut, "view/folderPaneWidth=360\n").map_err(|h| h.to_string())?;
+    let mut kezelo =
+        Kezelo::teszt_uj_indulo_nelkul(&app, gyorstar.0.join("keptar"), gyorstar.0.clone());
+    let tarolt = crate::beallitas_tar::beolvas(&gyorstar.0);
+    let _ = rajzol(&ablak);
+
+    // egyetlen lenyomás, köztes rajzolás nélkül: a nettó változás akár nulla is lehet
+    let mut pont = LogicalPosition::new(243.0, 120.0);
+    app.window()
+        .dispatch_event(WindowEvent::PointerMoved { position: pont });
+    app.window().dispatch_event(WindowEvent::PointerPressed {
+        position: pont,
+        button: PointerEventButton::Left,
+    });
+    for x in huzas {
+        pont = LogicalPosition::new(*x, 120.0);
+        app.window()
+            .dispatch_event(WindowEvent::PointerMoved { position: pont });
+    }
+    app.window().dispatch_event(WindowEvent::PointerReleased {
+        position: pont,
+        button: PointerEventButton::Left,
+    });
+    let _ = rajzol(&ablak);
+
+    let vart_sor = format!("view/folderPaneWidth={vart:.0}");
+    if mentes_utan_erkezik {
+        varj_beallitasra(&ablak, &beallitas_ut, &vart_sor)?;
+    }
+    erkezik_a_beallitas(&mut kezelo, &app, tarolt)?;
+    assert!(
+        (app.get_oldalsav_szelesseg() - vart).abs() <= 0.1,
+        "a késve érkező 360 px nem írhatja felül a húzást: {} px",
+        app.get_oldalsav_szelesseg()
+    );
+    varj_beallitasra(&ablak, &beallitas_ut, &vart_sor)?;
+    assert!((app.get_oldalsav_szelesseg() - vart).abs() <= 0.1);
+
+    drop(kezelo);
+    Ok(())
+}
+
+#[test]
+fn a_beallitas_elotti_huzas_nyer_es_mentodik() -> Result<(), String> {
+    korai_huzas_proba(&[420.0], 417.0, false)
+}
+
+#[test]
+fn a_beallitas_elott_mar_mentett_huzast_a_keso_ertek_nem_irja_felul() -> Result<(), String> {
+    korai_huzas_proba(&[420.0], 417.0, true)
+}
+
+#[test]
+fn a_beallitas_elott_oda_vissza_huzott_alapszelesseg_is_mentodik() -> Result<(), String> {
+    korai_huzas_proba(&[420.0, 243.0], 240.0, false)
+}
+
+#[test]
+fn a_szelesseget_nem_valtoztato_korai_huzas_utan_a_tarolt_ertek_ervenyesul() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    let gyorstar = TesztGyorstar::uj()?;
+    let beallitas_ut = gyorstar.0.join(BEALLITAS_FAJL);
+    std::fs::write(&beallitas_ut, "view/folderPaneWidth=360\n").map_err(|h| h.to_string())?;
+    let mut kezelo =
+        Kezelo::teszt_uj_indulo_nelkul(&app, gyorstar.0.join("keptar"), gyorstar.0.clone());
+    let eredeti_adat = std::fs::read(&beallitas_ut).map_err(|h| h.to_string())?;
+    let eredeti_modositva = std::fs::metadata(&beallitas_ut)
+        .and_then(|adat| adat.modified())
+        .map_err(|h| h.to_string())?;
+    let _ = rajzol(&ablak);
+
+    // a 240 px-es alsó korlátnál balra húzva semmi sem változik
+    huz(&ablak, &app, 243.0, 10.0, 120.0);
+    let tarolt = crate::beallitas_tar::beolvas(&gyorstar.0);
+    erkezik_a_beallitas(&mut kezelo, &app, tarolt)?;
+    assert!((app.get_oldalsav_szelesseg() - 360.0).abs() <= 0.1);
+    varj_fajl_valtozasra(
+        &ablak,
+        &beallitas_ut,
+        &eredeti_adat,
+        eredeti_modositva,
+        Duration::from_millis(900),
+    )?;
+
+    drop(kezelo);
+    Ok(())
+}
+
+#[test]
+fn az_ablaknal_szelesebb_tarolt_szelesseg_indulaskor_a_fajlban_erintetlen() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    let gyorstar = TesztGyorstar::uj()?;
+    let beallitas_ut = gyorstar.0.join(BEALLITAS_FAJL);
+    std::fs::write(&beallitas_ut, "view/folderPaneWidth = 1500\n").map_err(|h| h.to_string())?;
+    let eredeti_adat = std::fs::read(&beallitas_ut).map_err(|h| h.to_string())?;
+    let eredeti_modositva = std::fs::metadata(&beallitas_ut)
+        .and_then(|adat| adat.modified())
+        .map_err(|h| h.to_string())?;
+    let kezelo = Kezelo::teszt_uj(
+        &app,
+        gyorstar.0.join("keptar"),
+        gyorstar.0.clone(),
+        RendszerMappak::default(),
+        Vec::new(),
+    );
+
+    varj_fajl_valtozasra(
+        &ablak,
+        &beallitas_ut,
+        &eredeti_adat,
+        eredeti_modositva,
+        Duration::from_millis(900),
+    )?;
+    // a látható hasáb az 1000 px-es ablakban 760 px, a tárolt 1500 megmarad
+    assert!(
+        fogantyu_kurzora(&app, 763.0, 120.0).is_some(),
+        "a fogantyúnak az ablak szélétől 240 px-re kell állnia"
+    );
 
     drop(kezelo);
     Ok(())
