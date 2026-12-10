@@ -60,7 +60,9 @@ pub(super) fn uzenetet_feldolgoz(
         }
         Uzenet::MentesKesz { eredmeny } => mentes_kesz(eredmeny, mappak_ujratoltese),
         Uzenet::MentesNemIndult(hiba) => mentes_nem_indult(app, &hiba),
-        Uzenet::AdatImportKesz(eredmeny) => adat_import_kesz(app, allapot, eredmeny),
+        Uzenet::AdatImportKesz(eredmeny) => {
+            adat_import_kesz(app, allapot, eredmeny, mappak_ujratoltese)
+        }
     }
 }
 
@@ -271,19 +273,28 @@ fn mentes_nem_indult(app: &AppWindow, hiba: &str) {
     naplo(&uzenet);
 }
 
+/// A sikeres átvétel után a képtár újraolvasódik, mint a PicasaPy `importFinished` jelére
+/// (`application_startup_qml.py:283-285`): az átvett adatok a rácsban is látszanak.
 fn adat_import_kesz(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
     eredmeny: Result<Option<AdatImportEredmeny>, String>,
+    mappak_ujratoltese: &dyn Fn(),
 ) {
-    let mut allapot = allapot.borrow_mut();
-    allapot.adat.futas_beallit(false);
-    match eredmeny {
-        Ok(Some(eredmeny)) => allapot.adat.sikeres_befejezes(eredmeny),
-        Ok(None) => allapot.adat.nincs_telepites(),
-        Err(hiba) => allapot.adat.hibaval_leallt(&hiba),
+    let sikeres = matches!(eredmeny, Ok(Some(_)));
+    {
+        let mut allapot = allapot.borrow_mut();
+        allapot.adat.futas_beallit(false);
+        match eredmeny {
+            Ok(Some(eredmeny)) => allapot.adat.sikeres_befejezes(eredmeny),
+            Ok(None) => allapot.adat.nincs_telepites(),
+            Err(hiba) => allapot.adat.hibaval_leallt(&hiba),
+        }
+        adatimport_feluletet_frissit(app, &allapot.adat);
     }
-    adatimport_feluletet_frissit(app, &allapot.adat);
+    if sikeres {
+        mappak_ujratoltese();
+    }
 }
 
 /// Az adatimport a futó keresésre vár: amint az lezárult, indul. A PicasaPy

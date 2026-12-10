@@ -592,3 +592,44 @@ fn a_valtozas_nelkuli_mentes_nem_olvastatja_ujra_a_keptarat() -> Result<(), Stri
     );
     Ok(())
 }
+
+/// A PicasaPy az `importFinished` jelre újratölti a képtárat (`application_startup_qml.py:283-285`),
+/// hogy az átvett kulcsszavak, helyek és videódátumok a rácsban is látsszanak (#408).
+#[test]
+fn a_sikeres_adatatvetel_utan_ujraolvastatja_a_keptarat() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let allapot = Rc::new(RefCell::new(Allapot::default()));
+    let (ki, _be) = std::sync::mpsc::channel();
+    let ujratoltesek = std::cell::Cell::new(0_usize);
+    let kuld = |eredmeny: Result<Option<crate::picasa_atvetel::AdatImportEredmeny>, String>| {
+        uzenetet_feldolgoz(
+            &app,
+            &allapot,
+            Uzenet::AdatImportKesz(eredmeny),
+            Path::new("/fo"),
+            Path::new("/gyorstar"),
+            &ki,
+            &|| ujratoltesek.set(ujratoltesek.get() + 1),
+        );
+    };
+
+    kuld(Err("a mappa nem olvasható".to_string()));
+    kuld(Ok(None));
+    let siker_nelkul = ujratoltesek.get();
+    kuld(Ok(Some(crate::picasa_atvetel::AdatImportEredmeny {
+        mappak: 1,
+        kulcsszo: 2,
+        ..Default::default()
+    })));
+
+    assert_eq!(
+        siker_nelkul, 0,
+        "sikertelen átvétel után is újraolvastatta a képtárat"
+    );
+    assert_eq!(
+        ujratoltesek.get(),
+        1,
+        "a sikeres átvétel nem kért újratöltést"
+    );
+    Ok(())
+}

@@ -60,11 +60,17 @@ fn eszkozok_menu_egeresemenyre_megnyitja_a_picasa_adatablakot() -> Result<(), St
                 app.get_picasa_import_gomb_x(),
                 app.get_picasa_import_gomb_y(),
             );
+            let vart = format!(
+                "Az átvétel nem fejeződött be: Nem található thumbindex.db névindex a db3 \
+                 könyvtárban: {}. Ellenőrizze, hogy a teljes Picasa adatbázis-mappát (db3) \
+                 átmásolta-e; ha a fájl valóban hiányzik, indítsa el az eredeti Picasát azon a \
+                 gépen, hogy újraépítse az adatbázist, majd próbálja meg újra az importot.",
+                minta.adatmappa
+            );
             assert!(
-                varj_feltetel(&ablak, || app
-                    .get_picasa_import_headline()
-                    .contains("Az adatátvétel még nem érhető el")),
-                "az importgomb nem jelezte érthetően, hogy az adatátvétel még nem érhető el"
+                varj_feltetel(&ablak, || app.get_picasa_import_headline().as_str() == vart),
+                "az üres Picasa2-mappa olvasási hibája nem a PicasaPy szövege: {:?}",
+                app.get_picasa_import_headline()
             );
         }
         kattint(

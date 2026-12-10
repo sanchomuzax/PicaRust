@@ -224,6 +224,7 @@ pub(super) fn inditsd_picasa_adatimportot_szallal(
 pub(super) fn picasa_adatimport_futtatasa(
     muvelet: &Muvelet,
     telepitesek: &[PicasaTelepites],
+    index_fajl: &Path,
 ) -> Result<Option<AdatImportEredmeny>, String> {
     let mappak = match muvelet {
         Muvelet::AutomatikusAdatAtvetel => telepitesek
@@ -231,16 +232,53 @@ pub(super) fn picasa_adatimport_futtatasa(
             .filter_map(|telepites| telepites.picasa2_mappa.as_deref())
             .map(PathBuf::from)
             .collect::<Vec<_>>(),
+        Muvelet::KeziAdatAtvetel(ut) if ut.trim().is_empty() => {
+            return Err(crate::picasa_atvetel::HIBA_KOD_KEZI_FORRAS_KELL.to_string())
+        }
         Muvelet::KeziAdatAtvetel(ut) => vec![PathBuf::from(ut)],
         _ => return Ok(None),
     };
     if mappak.is_empty() {
         return Ok(None);
     }
-    if mappak.iter().any(|mappa| !mappa.is_dir()) {
-        return Err("A kiválasztott Picasa2-adatmappa nem olvasható.".to_string());
+
+    let remapper = if cfg!(windows) {
+        pr_index::pmp_thumbindex::PathRemapper::azonos_lekepezes()
+    } else {
+        pr_index::pmp_thumbindex::PathRemapper::from_mappings([(
+            "Z:\\".to_string(),
+            "/".to_string(),
+        )])
+    };
+    // A PicasaPy menete: mappánként beolvassa a db3-at és kiírja a `.picasa.ini`-be, az indexet
+    // csak a végén nyitja (videódátum), így hibás db3-nál nem jön létre index.
+    let mut eredmeny = AdatImportEredmeny::default();
+    let mut rekordok = Vec::new();
+    for mappa in mappak {
+        let (mappa_rekordok, _) = pr_index::pmp_importer::beolvas_db3(&mappa, &remapper)
+            .map_err(|hiba| hiba.to_string())?;
+        let jelent =
+            pr_index::pmp_atvetel::ini_atvetel(&mappa_rekordok).map_err(|hiba| hiba.to_string())?;
+        osszead_szamlalot(&mut eredmeny.mappak, jelent.mappak)?;
+        osszead_szamlalot(&mut eredmeny.kulcsszo, jelent.kulcsszo)?;
+        osszead_szamlalot(&mut eredmeny.hely, jelent.hely)?;
+        osszead_szamlalot(&mut eredmeny.arc, jelent.arc)?;
+        osszead_szamlalot(&mut eredmeny.kihagyott, jelent.kihagyott)?;
+        rekordok.extend(mappa_rekordok);
     }
-    Err("Az adatátvétel még nem érhető el ebben a PicaRust-verzióban.".to_string())
+    let _index_sor = crate::index_sor::sorra_var();
+    let video = pr_index::pmp_atvetel::videodatumok_atvetele(&rekordok, index_fajl);
+    osszead_szamlalot(&mut eredmeny.videodatum, video.videodatum)?;
+    osszead_szamlalot(&mut eredmeny.videodatum_hiba, video.videodatum_hiba)?;
+    Ok(Some(eredmeny))
+}
+
+fn osszead_szamlalot(cel: &mut usize, ertek: u64) -> Result<(), String> {
+    let ertek = usize::try_from(ertek).map_err(|hiba| hiba.to_string())?;
+    *cel = cel
+        .checked_add(ertek)
+        .ok_or_else(|| "Az adatátvételi számláló túl nagy".to_string())?;
+    Ok(())
 }
 
 /// A PicasaPy `detectedDataFolder()` megfelelője: csak a telepítéseket kérdezi, javaslatot nem tölt.

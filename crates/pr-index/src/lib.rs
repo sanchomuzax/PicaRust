@@ -27,6 +27,25 @@ mod keresesi_szoveg;
 pub mod kor_szuro;
 mod mappa_lista;
 pub mod mappa_rendezes;
+#[cfg(test)]
+#[path = "../tests/data/pmp_408_picasapy_meres.rs"]
+mod picasapy_meres;
+pub mod pmp_atvetel;
+pub mod pmp_column;
+#[cfg(test)]
+mod pmp_column_tesztek;
+mod pmp_contacts;
+mod pmp_idozona;
+pub mod pmp_importer;
+#[cfg(test)]
+mod pmp_importer_tesztek;
+pub mod pmp_table;
+#[cfg(test)]
+mod pmp_table_tesztek;
+pub mod pmp_thumbindex;
+#[cfg(test)]
+mod pmp_thumbindex_tesztek;
+mod pmp_wordhash;
 mod schema;
 
 pub use albumok::{
@@ -206,6 +225,13 @@ impl Index {
     /// A megnyitás, újraépítés vagy legutóbbi frissítés közben kihagyott hibákat adja vissza.
     pub fn figyelmeztetesek(&self) -> &[String] {
         &self.figyelmeztetesek
+    }
+
+    /// A Picasában módosított videódátumokat a `taken_at_override` oszlopba írja, ahol még nincs
+    /// kézi dátum, és a metaadat-dátumtól is eltér. A beírt sorok számát adja vissza; az indexben
+    /// nem szereplő kép kimarad.
+    pub fn videodatumokat_beir(&mut self, tetelek: &[(PathBuf, String)]) -> Result<u64, Hiba> {
+        pmp_atvetel::videodatumokat_beir(&mut self.kapcsolat, tetelek)
     }
 
     /// A fájlok és a `.picasa.ini` olvasása az írási tranzakción kívül történik. A tranzakció előtt
