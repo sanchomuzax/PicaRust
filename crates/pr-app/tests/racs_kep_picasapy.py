@@ -19,6 +19,7 @@ A közös képtár Rust-mintájának előállításához:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -115,7 +116,73 @@ def _var_allando_kepre(alkalmazas, ablak):
     return ablak.grabWindow()
 
 
-def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+def _rust_szoveg(szoveg: str) -> str:
+    """Rust-karakterlánc a mért cellaszövegek táblájához."""
+    return (
+        '"'
+        + szoveg.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+        + '"'
+    )
+
+
+def _cellafelirat_meres(photos) -> list[tuple[str, str, str, str]]:
+    """A PicasaPy modelljének tényleges rács-szerepeit adja vissza."""
+    meres = []
+    for sor in range(photos.rowCount()):
+        adat = photos.itemAt(sor)
+        meres.append(
+            (
+                str(adat["name"]),
+                str(adat["caption"]),
+                str(adat["keywords"]),
+                str(adat["resolution"]),
+            )
+        )
+    if len(meres) != len(KEPEK):
+        raise RuntimeError(f"a PicasaPy modell {len(meres)} képet adott, várt: {len(KEPEK)}")
+    return meres
+
+
+def _merest_kiir(meres: list[tuple[str, str, str, str]], kimenet: Path, rusztabla: Path | None) -> None:
+    json_ut = kimenet / "cellafeliratok.json"
+    json_ut.write_text(
+        json.dumps(
+            [
+                {"fajlnev": nev, "felirat": felirat, "cimkek": cimkek, "felbontas": felbontas}
+                for nev, felirat, cimkek, felbontas in meres
+            ],
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    if rusztabla is not None:
+        rusztabla.parent.mkdir(parents=True, exist_ok=True)
+        sorok = [
+            "// A PicasaPy futtatásával mért cellafeliratok (#389, #398).",
+            "pub const RACS_PICASAPY_FELIRATOK: &[(&str, &str, &str, &str)] = &[",
+        ]
+        sorok.extend(
+            "    ("
+            + ", ".join(_rust_szoveg(ertek) for ertek in sor)
+            + "),"
+            for sor in meres
+        )
+        sorok.append("];")
+        rusztabla.write_text("\n".join(sorok) + "\n", encoding="utf-8")
+
+
+def kepeket_keszit(
+    picasapy: Path,
+    munka: Path,
+    kimenet: Path,
+    felirat_minta: Path | None = None,
+) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
         sys.path.insert(0, src)
@@ -214,6 +281,8 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             qt_app.processEvents()
             time.sleep(0.02)
 
+    _merest_kiir(_cellafelirat_meres(state.controller.photos), kimenet, felirat_minta)
+
     try:
         grid = ablak.findChild(QObject, "photoGrid")
         menubar = ablak.property("menuBar")
@@ -264,6 +333,11 @@ def main() -> int:
     parser.add_argument("--ki-fajl", type=Path, help="kimeneti fajl a Rust-mintatablanak")
     parser.add_argument("--munka", type=Path, help="ideiglenes munkamappa")
     parser.add_argument("--kimenet", type=Path, help="kimeneti kepmappa")
+    parser.add_argument(
+        "--felirat-minta",
+        type=Path,
+        help="a PicasaPy által mért cellafeliratok Rust-teszttáblája",
+    )
     args = parser.parse_args()
     picasapy = args.picasapy.expanduser().resolve()
     if args.rust_minta:
@@ -276,7 +350,12 @@ def main() -> int:
         return 0
     if args.munka is None or args.kimenet is None:
         parser.error("--munka es --kimenet szukseges, ha nincs --rust-minta")
-    kepeket_keszit(picasapy, args.munka.resolve(), args.kimenet.resolve())
+    kepeket_keszit(
+        picasapy,
+        args.munka.resolve(),
+        args.kimenet.resolve(),
+        args.felirat_minta.resolve() if args.felirat_minta is not None else None,
+    )
     return 0
 
 

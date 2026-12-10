@@ -2,8 +2,7 @@ use rusqlite::Connection;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 5;
-const MIGRALHATO_VERZIO: i64 = SHEMA_VERZIO - 1;
+pub const SHEMA_VERZIO: i64 = 6;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -23,19 +22,30 @@ fn tarolt_verzio(kapcsolat: &Connection) -> Result<i64, rusqlite::Error> {
     kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get(0))
 }
 
-/// A v4 indexet helyben frissíti, az elérhető tagságokból visszatölti a dátumokat.
+/// A v4 és v5 indexet helyben, lépcsőzetesen frissíti a 6-os verzióra.
 pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::Error> {
-    if tarolt_verzio(kapcsolat)? != MIGRALHATO_VERZIO {
-        return Ok(());
+    if tarolt_verzio(kapcsolat)? == 4 {
+        let albumdatumok = crate::albumdatum::migracios_visszatoltes(kapcsolat)?;
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 4 {
+            tx.execute_batch(ALBUMDATUM_TABLA)?;
+            crate::albumdatum::migracios_rogzites(&tx, &albumdatumok)?;
+            tx.pragma_update(None, "user_version", 5)?;
+        }
+        tx.commit()?;
     }
-    let albumdatumok = crate::albumdatum::migracios_visszatoltes(kapcsolat)?;
-    let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    if tarolt_verzio(&tx)? == MIGRALHATO_VERZIO {
-        tx.execute_batch(ALBUMDATUM_TABLA)?;
-        crate::albumdatum::migracios_rogzites(&tx, &albumdatumok)?;
-        tx.pragma_update(None, "user_version", SHEMA_VERZIO)?;
+    if tarolt_verzio(kapcsolat)? == 5 {
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 5 {
+            tx.execute_batch(
+                "ALTER TABLE kepek ADD COLUMN caption_iptc TEXT;
+                 ALTER TABLE kepek ADD COLUMN keywords_iptc TEXT;",
+            )?;
+            tx.pragma_update(None, "user_version", SHEMA_VERZIO)?;
+        }
+        tx.commit()?;
     }
-    tx.commit()
+    Ok(())
 }
 
 pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, rusqlite::Error> {
@@ -75,7 +85,7 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
     })
 }
 
-/// A v4 és v5 index közös tábláinak, kulcsainak és indexeinek ellenőrzése.
+/// A v6 index tábláinak, kulcsainak és indexeinek ellenőrzése.
 fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
     let mappak = tabla_oszlopok(kapcsolat, "mappak")?;
     let kepek = tabla_oszlopok(kapcsolat, "kepek")?;
@@ -122,6 +132,8 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
                 false,
                 0,
             ),
+            ("caption_iptc".to_string(), "TEXT".to_string(), false, 0),
+            ("keywords_iptc".to_string(), "TEXT".to_string(), false, 0),
         ];
     let idegen_kulcs_ervenyes = idegen_kulcs_ervenyes(kapcsolat)?;
     let mappa_index_ervenyes = mappa_index_ervenyes(kapcsolat)?;
@@ -270,7 +282,9 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             geotag_ini TEXT,
             exif_lat REAL,
             exif_lon REAL,
-            first_seen_mtime_ns INTEGER
+            first_seen_mtime_ns INTEGER,
+            caption_iptc TEXT,
+            keywords_iptc TEXT
          );
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);

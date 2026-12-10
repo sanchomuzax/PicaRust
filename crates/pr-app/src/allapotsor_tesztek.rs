@@ -63,6 +63,9 @@ fn egy_kep(sor: &EgyKepSor) -> (AllapotAdat, Foto) {
         fajl_ido_pozitiv: sor.fajlido_pozitiv,
         szelesseg: sor.szelesseg,
         magassag: sor.magassag,
+        felirat: None,
+        cimkek: Vec::new(),
+        tajolas: 1,
         kulcsszavak: sor.kulcsszavak.map(str::to_owned),
     };
     let foto = Foto {
@@ -105,6 +108,9 @@ fn a_mappafejlec_datuma_a_legkorabbi_felvetel_vagy_annak_hijan_a_fajlido() {
         fajl_ido_pozitiv: true,
         szelesseg: None,
         magassag: None,
+        felirat: None,
+        cimkek: Vec::new(),
+        tajolas: 1,
         kulcsszavak: None,
     };
     let adatok: AllapotAdatok = [

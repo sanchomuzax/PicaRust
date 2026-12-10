@@ -4,6 +4,7 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use crate::feladat::Sorban;
 use crate::munkasok::Munka;
 use crate::tipusok::{Foto, Mappa};
 use crate::{Cella, Sor};
+use pr_index::AllapotAdat;
 use pr_scan::Valtozasok;
 use pr_thumbs::belyegkep::Pixelek;
 
@@ -64,6 +66,7 @@ pub struct Allapot {
     kert: HashSet<usize>,
     kijelolt: BTreeSet<usize>,
     csillagos_kepek: HashSet<PathBuf>,
+    felirat_adatok: HashMap<OsString, AllapotAdat>,
     felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
     szures: racs_szuro::Szures,
@@ -91,6 +94,7 @@ impl Allapot {
             kert: HashSet::new(),
             kijelolt: BTreeSet::new(),
             csillagos_kepek: HashSet::new(),
+            felirat_adatok: HashMap::new(),
             felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
             szures: racs_szuro::Szures::default(),
@@ -147,6 +151,40 @@ impl Allapot {
 
     pub fn felirat_mod_beallit(&mut self, mod_ertek: &str) -> bool {
         self.felirat.valaszt(mod_ertek)
+    }
+
+    pub(crate) fn felirat_adatok(&self) -> &HashMap<OsString, AllapotAdat> {
+        &self.felirat_adatok
+    }
+
+    /// Új képfelirat-adatok; visszaadja azokat a képsorokat, amelyek cellafelirata változott.
+    pub(crate) fn felirat_adatok_beallit(
+        &mut self,
+        adatok: HashMap<OsString, AllapotAdat>,
+    ) -> Vec<usize> {
+        let valtozott = if matches!(self.felirat.mod_ertek(), "caption" | "tags" | "resolution") {
+            self.sorok
+                .iter()
+                .enumerate()
+                .filter_map(|(sor, tipus)| {
+                    let SorTipus::Kepek { elso, db } = tipus else {
+                        return None;
+                    };
+                    let erintett = (*elso..*elso + *db)
+                        .filter_map(|hely| self.foto_a_helyen(hely))
+                        .any(|id| {
+                            let kulcs = self.fotok[id].ut.as_os_str();
+                            self.cella_felirat(id, self.felirat_adatok.get(kulcs))
+                                != self.cella_felirat(id, adatok.get(kulcs))
+                        });
+                    erintett.then_some(sor)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.felirat_adatok = adatok;
+        valtozott
     }
 
     pub(crate) fn csillagok_beallit(&mut self, kepek: HashSet<PathBuf>) -> bool {
@@ -426,6 +464,28 @@ impl Allapot {
             .collect()
     }
 
+    fn cella_felirat<'a>(
+        &'a self,
+        id: usize,
+        adat: Option<&'a AllapotAdat>,
+    ) -> crate::belyegfelirat::BelyegfeliratEredmeny<'a> {
+        let fajlnev = self.fotok[id]
+            .ut
+            .file_name()
+            .and_then(|nev| nev.to_str())
+            .unwrap_or_default();
+        self.felirat.megjelenit(&KepFeliratAdat {
+            fajlnev,
+            felirat: adat
+                .and_then(|adat| adat.felirat.as_deref())
+                .unwrap_or_default(),
+            cimkek: adat.map(|adat| adat.cimkek.as_slice()).unwrap_or_default(),
+            szelesseg: adat.and_then(|adat| adat.szelesseg),
+            magassag: adat.and_then(|adat| adat.magassag),
+            tajolas: adat.map_or(1, |adat| adat.tajolas),
+        })
+    }
+
     pub(crate) fn cella(&mut self, id: usize) -> Cella {
         let kep = self.kepek.get(&id).cloned();
         let kep_meret = kep.as_ref().map(slint::Image::size);
@@ -436,20 +496,8 @@ impl Allapot {
                 mutat: true,
             });
         }
-        let fajlnev = self.fotok[id]
-            .ut
-            .file_name()
-            .and_then(|nev| nev.to_str())
-            .unwrap_or_default();
-        let cimkek: [String; 0] = [];
-        let felirat = self.felirat.megjelenit(&KepFeliratAdat {
-            fajlnev,
-            felirat: "",
-            cimkek: &cimkek,
-            szelesseg: None,
-            magassag: None,
-            tajolas: 1,
-        });
+        let adat = self.felirat_adatok.get(self.fotok[id].ut.as_os_str());
+        let felirat = self.cella_felirat(id, adat);
         Cella {
             kep: kep.unwrap_or_default(),
             van: self.kepek.contains_key(&id),
@@ -512,6 +560,10 @@ impl Allapot {
 pub struct RacsModell {
     allapot: Rc<RefCell<Allapot>>,
     jelzo: ModelNotify,
+    #[cfg(test)]
+    ujraepitesek: std::cell::Cell<usize>,
+    #[cfg(test)]
+    valtozott_sorok: RefCell<Vec<usize>>,
 }
 
 impl RacsModell {
@@ -519,11 +571,17 @@ impl RacsModell {
         Self {
             allapot,
             jelzo: ModelNotify::default(),
+            #[cfg(test)]
+            ujraepitesek: std::cell::Cell::new(0),
+            #[cfg(test)]
+            valtozott_sorok: RefCell::new(Vec::new()),
         }
     }
 
     // A hívó ezek előtt engedje el az állapot kölcsönzését: a jelzés után sorokat kérnek el.
     pub fn sor_valtozott(&self, sor: usize) {
+        #[cfg(test)]
+        self.valtozott_sorok.borrow_mut().push(sor);
         self.jelzo.row_changed(sor);
     }
 
@@ -532,7 +590,23 @@ impl RacsModell {
     }
 
     pub fn ujraepit(&self) {
+        #[cfg(test)]
+        self.ujraepitesek.set(self.ujraepitesek.get() + 1);
         self.jelzo.reset();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_jelzesek_torol(&self) {
+        self.ujraepitesek.set(0);
+        self.valtozott_sorok.borrow_mut().clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_jelzesek(&self) -> (usize, Vec<usize>) {
+        (
+            self.ujraepitesek.get(),
+            self.valtozott_sorok.borrow().clone(),
+        )
     }
 }
 
@@ -557,208 +631,5 @@ impl Model for RacsModell {
 }
 
 #[cfg(test)]
-mod tesztek {
-    use super::*;
-    use crate::feladat::Sorban;
-    use std::path::PathBuf;
-
-    #[test]
-    fn egy_mappa_utemei_egy_fejlec_alatt_maradnak() {
-        let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
-        let (uj_mappa, elso) = allapot.hozzaad(
-            Mappa {
-                ut: "album".into(),
-                nev: "album".to_string(),
-                fotok: vec![Foto {
-                    ut: "album/1.jpg".into(),
-                    meret: 1,
-                    mtime_ns: 0,
-                }],
-            },
-            2,
-        );
-        let (uj_mappa_masodik, masodik) = allapot.hozzaad(
-            Mappa {
-                ut: "album".into(),
-                nev: "album".to_string(),
-                fotok: vec![Foto {
-                    ut: "album/2.jpg".into(),
-                    meret: 2,
-                    mtime_ns: 0,
-                }],
-            },
-            2,
-        );
-
-        assert!(uj_mappa);
-        assert_eq!(elso.len(), 1);
-        assert!(!uj_mappa_masodik);
-        assert_eq!(masodik[0].0, 1);
-        assert_eq!(allapot.mappak.len(), 1);
-        assert_eq!(allapot.mappak[0].teljes_db, 2);
-        assert_eq!(allapot.fotok.len(), 2);
-    }
-
-    #[test]
-    fn a_belyegfelirat_modja_a_sormagassagba_es_a_cellaba_is_beszamit() -> Result<(), String> {
-        let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
-        allapot.hozzaad(
-            Mappa {
-                ut: "album".into(),
-                nev: "album".to_string(),
-                fotok: vec![Foto {
-                    ut: "album/foto.jpg".into(),
-                    meret: 1,
-                    mtime_ns: 0,
-                }],
-            },
-            1,
-        );
-        assert!(allapot.felirat.valaszt("filename"));
-
-        assert_eq!(allapot.sor_magassag(), 178.0);
-        let Some(cella) = allapot.sor_adat(1).and_then(|sor| sor.cellak.row_data(0)) else {
-            return Err("a bélyegfeliratú cellának léteznie kell".to_string());
-        };
-        assert_eq!(cella.felirat.as_str(), "foto.jpg");
-        assert_eq!(cella.felirat_sav, 16);
-        Ok(())
-    }
-
-    #[test]
-    fn a_gyorsitotar_es_a_fuggoben_levo_belyegkepkeres_a_fotokkal_mozog() {
-        let munkak = Arc::new(Sorban::<Munka>::uj());
-        let mut allapot = Allapot::uj(2, Arc::clone(&munkak));
-        let regi = vec![
-            Foto {
-                ut: "album/a.jpg".into(),
-                meret: 1,
-                mtime_ns: 1,
-            },
-            Foto {
-                ut: "album/b.jpg".into(),
-                meret: 2,
-                mtime_ns: 2,
-            },
-            Foto {
-                ut: "album/c.jpg".into(),
-                meret: 3,
-                mtime_ns: 3,
-            },
-        ];
-        allapot.hozzaad(
-            Mappa {
-                ut: "album".into(),
-                nev: "album".to_string(),
-                fotok: regi.clone(),
-            },
-            3,
-        );
-        for id in [0, 2] {
-            let _ = allapot.kep_erkezett(
-                id,
-                &regi[id],
-                Some(Pixelek {
-                    szel: 1,
-                    mag: 1,
-                    rgb: vec![id as u8; 3],
-                }),
-            );
-        }
-        allapot.kert.insert(1);
-
-        let uj = vec![
-            Foto {
-                ut: "album/0.jpg".into(),
-                meret: 4,
-                mtime_ns: 4,
-            },
-            regi[0].clone(),
-            Foto {
-                ut: regi[2].ut.clone(),
-                meret: 30,
-                mtime_ns: 30,
-            },
-        ];
-        let mappak = [Mappa {
-            ut: "album".into(),
-            nev: "album".to_string(),
-            fotok: uj,
-        }];
-        let valtozasok = Valtozasok {
-            uj_kepek: vec![PathBuf::from("album/0.jpg")],
-            modosult_kepek: vec![PathBuf::from("album/c.jpg")],
-            ..Valtozasok::default()
-        };
-
-        let munkak = allapot.alkalmaz_valtozasok(&mappak, &valtozasok);
-
-        assert_eq!(allapot.kep_sorrend, VecDeque::from([1]));
-        assert_eq!(allapot.kert, HashSet::from([2]));
-        assert!(allapot.kepek.contains_key(&1));
-        assert!(!allapot.kepek.contains_key(&3));
-        assert!(munkak.iter().any(|munka| munka.mutat && munka.id == 2));
-        assert!(munkak.iter().any(|munka| !munka.mutat && munka.id == 0));
-    }
-
-    #[test]
-    fn a_folyamatban_levo_regi_belyegkep_eredmeny_az_uj_fotosorba_kerul() {
-        let munkak = Arc::new(Sorban::<Munka>::uj());
-        let mut allapot = Allapot::uj(3, Arc::clone(&munkak));
-        let regi = vec![
-            Foto {
-                ut: "album/a.jpg".into(),
-                meret: 1,
-                mtime_ns: 1,
-            },
-            Foto {
-                ut: "album/b.jpg".into(),
-                meret: 2,
-                mtime_ns: 2,
-            },
-        ];
-        allapot.hozzaad(
-            Mappa {
-                ut: "album".into(),
-                nev: "album".to_string(),
-                fotok: regi.clone(),
-            },
-            2,
-        );
-        let folyamatban = regi[1].clone();
-        allapot.kert.insert(1);
-        let uj = [Mappa {
-            ut: "album".into(),
-            nev: "album".to_string(),
-            fotok: vec![
-                Foto {
-                    ut: "album/0.jpg".into(),
-                    meret: 3,
-                    mtime_ns: 3,
-                },
-                regi[0].clone(),
-                regi[1].clone(),
-            ],
-        }];
-        let valtozasok = Valtozasok {
-            uj_kepek: vec![PathBuf::from("album/0.jpg")],
-            ..Valtozasok::default()
-        };
-        allapot.alkalmaz_valtozasok(&uj, &valtozasok);
-
-        let sor = allapot.kep_erkezett(
-            1,
-            &folyamatban,
-            Some(Pixelek {
-                szel: 1,
-                mag: 1,
-                rgb: vec![70; 3],
-            }),
-        );
-
-        assert!(sor.is_some());
-        assert!(allapot.kepek.contains_key(&2));
-        assert!(!allapot.kepek.contains_key(&1));
-        assert!(!allapot.kert.contains(&2));
-    }
-}
+#[path = "racsmodell_tesztek.rs"]
+mod tesztek;

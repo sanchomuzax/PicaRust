@@ -1,11 +1,9 @@
-/// A PicasaPy által JPEG-ből olvasott IPTC és EXIF szövegmezők.
-///
-/// A nem JPEG formátumok, köztük a PNG eXIf, TIFF és WebP, nem részei ennek a modulnak.
+/// A PicasaPy által JPEG-ből olvasott IPTC- és EXIF-mezők, valamint TIFF IPTC-mezők.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct IptcAdatok {
-    /// A JPEG IPTC képaláírása.
+    /// A JPEG vagy TIFF IPTC képaláírása.
     pub felirat: Option<String>,
-    /// A JPEG IPTC kulcsszavai az eredeti sorrendben.
+    /// A JPEG vagy TIFF IPTC kulcsszavai az eredeti sorrendben.
     pub kulcsszavak: Vec<String>,
     /// Az EXIF szerző mezője.
     pub szerzo: Option<String>,
@@ -24,14 +22,28 @@ struct JpegMeta<'a> {
     exif: Vec<u8>,
 }
 
-/// JPEG bájtokból kiolvassa az IPTC képaláírást és kulcsszavakat, valamint
+/// Kép-bájtokból kiolvassa az IPTC képaláírást és kulcsszavakat, valamint JPEG-nél
 /// az EXIF szerzőt és szerzői jogot. Az EXIF ASCII típus Latin-1, a BYTE és
 /// UNDEFINED típus UTF-8, CP1250, majd Latin-1 szerint dekódol. Fájlt nem nyit.
 pub fn olvas(bajtok: &[u8]) -> IptcAdatok {
-    let Some(jpeg) = jpeg_meta(bajtok) else {
-        return IptcAdatok::default();
-    };
-    let Ok(iptc) = iptc_mezok(jpeg.iptc) else {
+    if bajtok.starts_with(b"\xff\xd8") {
+        let Some(jpeg) = jpeg_meta(bajtok) else {
+            return IptcAdatok::default();
+        };
+        return iptc_adatok(jpeg.iptc, Some(&jpeg.exif));
+    }
+
+    if tiff_fejlec_elfogadott(bajtok) {
+        let iptc = tiff_ascii(bajtok, 0x83bb)
+            .and_then(|(tipus, adat)| matches!(tipus, 1 | 7).then_some(adat));
+        return iptc_adatok(iptc, None);
+    }
+
+    IptcAdatok::default()
+}
+
+fn iptc_adatok(iptc_bajtok: Option<&[u8]>, exif: Option<&[u8]>) -> IptcAdatok {
+    let Ok(iptc) = iptc_mezok(iptc_bajtok) else {
         return IptcAdatok::default();
     };
     IptcAdatok {
@@ -43,8 +55,8 @@ pub fn olvas(bajtok: &[u8]) -> IptcAdatok {
             .map(dekodol)
             .filter(|szo| !szo.is_empty())
             .collect(),
-        szerzo: exif_szoveg(&jpeg.exif, 315),
-        szerzoi_jog: exif_szoveg(&jpeg.exif, 33_432),
+        szerzo: exif.and_then(|adat| exif_szoveg(adat, 315)),
+        szerzoi_jog: exif.and_then(|adat| exif_szoveg(adat, 33_432)),
     }
 }
 

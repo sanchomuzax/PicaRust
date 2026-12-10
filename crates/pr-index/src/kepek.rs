@@ -25,6 +25,8 @@ struct FajlMetaadat {
     orientation: i64,
     width: Option<i64>,
     height: Option<i64>,
+    caption_iptc: Option<String>,
+    keywords_iptc: Option<String>,
     exif_lat: Option<f64>,
     exif_lon: Option<f64>,
 }
@@ -134,7 +136,16 @@ pub(crate) fn cel_adatok(
             };
             let korabbi = regi.get(&kulcs);
             let fajl = match korabbi {
-                Some(regi) if regi.meret == meret && regi.mtime_ns == mtime_ns => regi.fajl.clone(),
+                Some(regi) if regi.meret == meret && regi.mtime_ns == mtime_ns => {
+                    if kind == "photo"
+                        && regi.fajl.caption_iptc.is_none()
+                        && regi.fajl.keywords_iptc.is_none()
+                    {
+                        iptc_kiegeszit(&foto.ut, regi.fajl.clone())
+                    } else {
+                        regi.fajl.clone()
+                    }
+                }
                 _ => fajl_metaadat(&foto.ut, kind),
             };
             let taken_at_override = korabbi.and_then(|regi| regi.taken_at_override.clone());
@@ -176,7 +187,8 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
     let mut statement = kapcsolat
         .prepare(
             "SELECT ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns,
-                    kind, taken_at, orientation, width, height, exif_lat, exif_lon FROM kepek",
+                    kind, taken_at, orientation, width, height, caption_iptc, keywords_iptc,
+                    exif_lat, exif_lon FROM kepek",
         )
         .map_err(lekerdezesi_hiba)?;
     let sorok = statement
@@ -194,8 +206,10 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                     orientation: sor.get(8)?,
                     width: sor.get(9)?,
                     height: sor.get(10)?,
-                    exif_lat: sor.get(11)?,
-                    exif_lon: sor.get(12)?,
+                    caption_iptc: sor.get(11)?,
+                    keywords_iptc: sor.get(12)?,
+                    exif_lat: sor.get(13)?,
+                    exif_lon: sor.get(14)?,
                 },
             ))
         })
@@ -219,6 +233,23 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
     Ok(kepek)
 }
 
+fn iptc_mezok(bajtok: &[u8]) -> (Option<String>, Option<String>) {
+    let iptc = pr_meta::iptc::olvas(bajtok);
+    let keywords_iptc = serde_json::to_string(&iptc.kulcsszavak).ok();
+    (iptc.felirat, keywords_iptc)
+}
+
+/// A v4/v5-ről migrált sorok hiányzó IPTC-adatait a következő beolvasáskor pótolja.
+fn iptc_kiegeszit(fajl_ut: &Path, mut fajl: FajlMetaadat) -> FajlMetaadat {
+    let bajtok = File::open(fajl_ut)
+        .and_then(olvas_metaadat_elotagot)
+        .unwrap_or_default();
+    let (caption_iptc, keywords_iptc) = iptc_mezok(&bajtok);
+    fajl.caption_iptc = caption_iptc;
+    fajl.keywords_iptc = keywords_iptc;
+    fajl
+}
+
 fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
     let ures = FajlMetaadat {
         kind: kind.to_string(),
@@ -226,6 +257,8 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
         orientation: 1,
         width: None,
         height: None,
+        caption_iptc: None,
+        keywords_iptc: None,
         exif_lat: None,
         exif_lon: None,
     };
@@ -236,6 +269,7 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
         .and_then(olvas_metaadat_elotagot)
         .unwrap_or_default();
     let metaadat = metaadat_olvas(&bajtok);
+    let (caption_iptc, keywords_iptc) = iptc_mezok(&bajtok);
     let gps = if metaadat.szelesseg.is_some() && metaadat.magassag.is_some() {
         gps_from_exif(&bajtok)
     } else {
@@ -247,13 +281,16 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
         orientation: i64::from(metaadat.tajolas),
         width: metaadat.szelesseg.map(i64::from),
         height: metaadat.magassag.map(i64::from),
+        caption_iptc,
+        keywords_iptc,
         exif_lat: gps.map(|pont| pont.latitude),
         exif_lon: gps.map(|pont| pont.longitude),
     }
 }
 
 /// A megtartott metaadat legfeljebb 16 MiB. Ha egy JPEG SOS előtti szegmensei átlépik a határt,
-/// az üres előtag üres képmetaadatot eredményez. PNG-nél az IDAT-adatokat keresés közben átugorja,
+/// az üres előtag üres képmetaadatot eredményez. TIFF-nél a teljes korlátozott előtag kell az
+/// IFD-eltolások és az IPTC-adat olvasásához. PNG-nél az IDAT-adatokat keresés közben átugorja,
 /// így azok bájtjai nem csökkentik a megtartható metaadatkeretet.
 fn olvas_metaadat_elotagot<R: Read + Seek>(mut olvaso: R) -> io::Result<Vec<u8>> {
     let mut elotag = Vec::new();
@@ -266,6 +303,18 @@ fn olvas_metaadat_elotagot<R: Read + Seek>(mut olvaso: R) -> io::Result<Vec<u8>>
     }
     if !append_read(&mut olvaso, &mut elotag, 6)? {
         return Ok(Vec::new());
+    }
+    if elotag.starts_with(b"II*\0")
+        || elotag.starts_with(b"II\0*")
+        || elotag.starts_with(b"II+\0")
+        || elotag.starts_with(b"MM\0*")
+        || elotag.starts_with(b"MM*\0")
+        || elotag.starts_with(b"MM\0+")
+    {
+        elotag.clear();
+        olvaso.seek(SeekFrom::Start(0))?;
+        olvaso.take(MAX_METAADAT_BAJT).read_to_end(&mut elotag)?;
+        return Ok(elotag);
     }
     if elotag.as_slice() != b"\x89PNG\r\n\x1a\n" {
         return Ok(Vec::new());
@@ -493,12 +542,13 @@ pub(crate) fn kepek_beszur(
         .prepare(
             "INSERT INTO kepek (
                 ut, mappa, nev_keres, kind, meret, mtime_ns, star, hidden,
-                caption_ini, keywords_ini, rotate_steps, flip_flags, filters,
+                caption_ini, keywords_ini, caption_iptc, keywords_iptc,
+                rotate_steps, flip_flags, filters,
                 taken_at, taken_at_override, orientation, width, height,
                 geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns
              ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
              )",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -515,6 +565,8 @@ pub(crate) fn kepek_beszur(
                 bool_i64(adat.ini.hidden),
                 adat.ini.caption_ini,
                 adat.ini.keywords_ini,
+                adat.fajl.caption_iptc,
+                adat.fajl.keywords_iptc,
                 i64::from(adat.ini.rotate_steps),
                 i64::from(adat.ini.flip_flags),
                 adat.ini.filters,

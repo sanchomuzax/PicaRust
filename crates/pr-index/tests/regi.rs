@@ -225,7 +225,7 @@ fn elozo_schema_sql(meret_tipus: &str, mtime_tipus: &str) -> String {
 
 #[test]
 fn aktualis_verzioju_szoveges_meret_es_ido_oszlopu_schemat_ujraepiti() -> Result<(), String> {
-    let gy = TesztMappa::uj("regi-v4-szoveges-meret")?;
+    let gy = TesztMappa::uj("aktualis-schema-szoveges-meret")?;
     let fajl = gy.join("index.sqlite");
     let kapcsolat = rusqlite::Connection::open(&fajl).map_err(|hiba| hiba.to_string())?;
     kapcsolat
