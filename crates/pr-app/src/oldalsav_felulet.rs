@@ -155,7 +155,8 @@ impl OldalsavKezelo {
         if !self.volt_felhasznaloi_valtas {
             self.modell.alkalmaz_tarolt(&indulo.tarolt.as_tarolt());
         }
-        if !self.volt_szelesseg_felhasznaloi_valtas {
+        // a beállítás előtti húzás a később érkező tárolt értéknél erősebb (#432)
+        if !self.volt_szelesseg_felhasznaloi_valtas && !app.get_oldalsav_korai_huzas() {
             app.set_oldalsav_szelesseg(ertelmezett_oldalsav_szelesseg(
                 indulo.tarolt.oldalsav_szelesseg.as_deref(),
             ));
@@ -565,6 +566,16 @@ mod oldalsav_szelesseg_tesztek {
             (Some("4001"), OLDALSAV_MAX),
             (Some("999999999999999999999999999999"), OLDALSAV_MAX),
             (Some("-999999999999999999999999999999"), OLDALSAV_ALAP),
+            // a futó PicasaPy `folderPaneWidth` olvasójával mérve (#432)
+            (Some(""), OLDALSAV_ALAP),
+            (Some("0"), OLDALSAV_ALAP),
+            (Some("-0"), OLDALSAV_ALAP),
+            (Some("+0"), OLDALSAV_ALAP),
+            (Some("_420"), OLDALSAV_ALAP),
+            (Some("420_"), OLDALSAV_ALAP),
+            (Some(" 420 "), 420.0),
+            // az ablakhoz a felület szorítja, az értelmezés nem
+            (Some("1500"), 1500.0),
         ] {
             assert_eq!(
                 ertelmezett_oldalsav_szelesseg(ertek),
