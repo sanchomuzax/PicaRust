@@ -11,6 +11,7 @@ pr-ini = { path = "../pr-ini" }
 pr-meta = { path = "../pr-meta" }
 pr-scan = { path = "../pr-scan" }
 rusqlite.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

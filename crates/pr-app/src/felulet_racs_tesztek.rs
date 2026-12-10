@@ -190,7 +190,7 @@ impl Proba {
         Ok(proba)
     }
 
-    fn hosszu_mappa() -> Result<Self, String> {
+    pub(super) fn hosszu_mappa() -> Result<Self, String> {
         let proba = Self::uj(680)?;
         let fotok = (6..42)
             .map(|index| Foto {
@@ -236,7 +236,7 @@ impl Proba {
         self.kezelo.utem(&self.app);
     }
 
-    fn kep_kattintas(&mut self, index: usize, modositok: &[Key]) -> Result<(), String> {
+    pub(super) fn kep_kattintas(&mut self, index: usize, modositok: &[Key]) -> Result<(), String> {
         let (sor, oszlop, sor_magassag, sorok) = {
             let allapot = self.kezelo.allapot.borrow();
             let sor = crate::elrendezes::foto_sora(&allapot.sorok, index)

@@ -146,10 +146,12 @@ fn regi_index_migracio_proba() -> Result<(), String> {
     let regi_verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(regi_verzio, 5);
+    assert_eq!(regi_verzio, pr_index::SHEMA_VERZIO);
     kapcsolat
         .execute_batch(
             "DROP TABLE IF EXISTS album_timeline_dates;
+             ALTER TABLE kepek DROP COLUMN caption_iptc;
+             ALTER TABLE kepek DROP COLUMN keywords_iptc;
              UPDATE kepek SET first_seen_mtime_ns = 946728000000000000 WHERE nev_keres = 'uj.jpg';",
         )
         .map_err(|hiba| hiba.to_string())?;
@@ -175,7 +177,7 @@ fn regi_index_migracio_proba() -> Result<(), String> {
     let uj_verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(uj_verzio, 5);
+    assert_eq!(uj_verzio, pr_index::SHEMA_VERZIO);
     Ok(())
 }
 
@@ -284,6 +286,8 @@ fn sikeres_migracio_proba() -> Result<(), String> {
     kapcsolat
         .execute_batch(
             "DROP TABLE album_timeline_dates;
+             ALTER TABLE kepek DROP COLUMN caption_iptc;
+             ALTER TABLE kepek DROP COLUMN keywords_iptc;
              CREATE TABLE photo_albums (photo_id INTEGER NOT NULL, token TEXT NOT NULL);
              INSERT INTO photo_albums SELECT id, 'orphan' FROM kepek;
              UPDATE kepek SET taken_at = '2001-02-03T04:05:06.789';",

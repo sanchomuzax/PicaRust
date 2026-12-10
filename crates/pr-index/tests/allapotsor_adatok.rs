@@ -1,5 +1,5 @@
 //! Az alsó állapotsor képenkénti adatai (#377): méret, felvételi idő, a befagyasztott fájlidő
-//! helyi időben, felbontás és a `.picasa.ini` kulcsszavai. A szabály a PicasaPy `photo_dates`,
+//! helyi időben, felbontás, IPTC-felirat és kulcsszavak, valamint a `.picasa.ini` kulcsszavai. A szabály a PicasaPy `photo_dates`,
 //! `photo_date` és `_info_datum` függvényéé: a kézi képdátum az EXIF előtt, a fájlidő az első
 //! látáskori.
 
@@ -54,6 +54,25 @@ fn jpeg_exif_datummal(datum: &str) -> Vec<u8> {
 
 fn ir(fajl: &Path, tartalom: &[u8]) -> Result<(), String> {
     fs::write(fajl, tartalom).map_err(|hiba| hiba.to_string())
+}
+
+fn jpeg_iptc_mintaval() -> Result<Vec<u8>, String> {
+    let hex = concat!(
+        "ffd8ffed003f50686f746f73686f7020332e30003842494d04040000000000121c02780003436170",
+        "1c021900056b756c63733842494d040c0000000013887468756d62ffc0000b080002000301011100",
+        "ffda0008010100003f00ffd9"
+    );
+    if !hex.len().is_multiple_of(2) {
+        return Err("a hex adat hossza legyen páros".to_owned());
+    }
+    let (parok, _) = hex.as_bytes().as_chunks::<2>();
+    parok
+        .iter()
+        .map(|par| {
+            let par = std::str::from_utf8(par).map_err(|hiba| hiba.to_string())?;
+            u8::from_str_radix(par, 16).map_err(|hiba| hiba.to_string())
+        })
+        .collect()
 }
 
 fn frissit(index: &mut Index, konyvtar: &Path) -> Result<(), String> {
@@ -144,6 +163,92 @@ fn a_felveteli_ido_a_kezi_datumot_tartja_elonyben_es_a_kulcsszo_az_inibol_jon() 
             ("sima.jpg", 10, None, (None, None), Some("tó,nyár")),
         ]
     );
+    let sima = kapott
+        .iter()
+        .find(|(nev, _)| nev == "sima.jpg")
+        .ok_or("a .picasa.ini kulcsszavas kép adatának meg kell lennie")?;
+    assert_eq!(sima.1.cimkek, ["tó", "nyár"]);
+    Ok(())
+}
+
+#[test]
+fn a_picasapy_szerinti_ini_visszaeses_es_hibas_iptc_json_mukodik() -> Result<(), String> {
+    let gy = TesztMappa::uj("felirat-ini-visszaeses")?;
+    let konyvtar = gy.join("konyvtar");
+    let album = konyvtar.join("album");
+    fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    ir(&album.join("ini.jpg"), b"nincs IPTC")?;
+    ir(&album.join("hibas-json.jpg"), &jpeg_iptc_mintaval()?)?;
+    fs::write(
+        album.join(".picasa.ini"),
+        "[ini.jpg]\r\ncaption=Ini felirat\r\nkeywords=tó, nyár\r\n\
+         [hibas-json.jpg]\r\ncaption=Ini tartalék\r\nkeywords=tó, nyár\r\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let fajl = gy.join("index.sqlite");
+    let mut index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    frissit(&mut index, &konyvtar)?;
+    let kepek = index.allapot_adatok().map_err(|hiba| hiba.to_string())?;
+    let ini = kepek
+        .iter()
+        .find(|(ut, _)| ut.file_name().is_some_and(|nev| nev == "ini.jpg"))
+        .map(|(_, adat)| adat)
+        .ok_or("az ini-s kép hiányzik az indexből")?;
+    assert_eq!(ini.felirat.as_deref(), Some("Ini felirat"));
+    assert_eq!(ini.cimkek, ["tó", " nyár"]);
+    assert_eq!(ini.kulcsszavak.as_deref(), Some("tó, nyár"));
+
+    drop(index);
+    Connection::open(&fajl)
+        .and_then(|kapcsolat| {
+            kapcsolat.execute(
+                "UPDATE kepek SET keywords_iptc = 'hibás JSON' WHERE nev_keres = 'hibas-json.jpg'",
+                [],
+            )
+        })
+        .map_err(|hiba| hiba.to_string())?;
+    let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    let hibas = index
+        .allapot_adatok()
+        .map_err(|hiba| hiba.to_string())?
+        .into_iter()
+        .find(|(ut, _)| ut.file_name().is_some_and(|nev| nev == "hibas-json.jpg"))
+        .map(|(_, adat)| adat)
+        .ok_or("a hibás JSON-os kép hiányzik az indexből")?;
+    assert_eq!(hibas.felirat.as_deref(), Some("Cap"));
+    assert_eq!(hibas.cimkek, ["tó", " nyár"]);
+    assert_eq!(hibas.kulcsszavak.as_deref(), Some("tó, nyár"));
+    Ok(())
+}
+
+#[test]
+fn az_iptc_felirat_es_cimkek_a_hatteri_indexadatban_megjelennek() -> Result<(), String> {
+    let gy = TesztMappa::uj("allapot-iptc")?;
+    let konyvtar = gy.join("konyvtar");
+    let album = konyvtar.join("album");
+    fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    ir(&album.join("kep.jpg"), &jpeg_iptc_mintaval()?)?;
+    ir(
+        &album.join(".picasa.ini"),
+        b"[kep.jpg]\ncaption=INI felirat\nkeywords=ini-cimke\n",
+    )?;
+    let mut index = Index::megnyit(&gy.join("index.sqlite")).map_err(|hiba| hiba.to_string())?;
+    frissit(&mut index, &konyvtar)?;
+
+    let kapott = adatok(&index)?;
+    let adat = &kapott
+        .first()
+        .ok_or("az indexelt kép adatának meg kell érkeznie")?
+        .1;
+
+    assert_eq!(adat.felirat.as_deref(), Some("Cap"));
+    assert_eq!(adat.cimkek, ["kulcs"]);
+    assert_eq!(
+        (adat.szelesseg, adat.magassag, adat.tajolas),
+        (Some(3), Some(2), 1)
+    );
+    assert_eq!(adat.kulcsszavak.as_deref(), Some("ini-cimke"));
     Ok(())
 }
 

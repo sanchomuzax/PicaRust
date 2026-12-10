@@ -5,7 +5,7 @@
 //! memóriából számol.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -323,7 +323,6 @@ type Nyom = (f32, f32, SharedString);
 /// Az állapotsor saját állapota a kezelőben.
 #[derive(Default)]
 pub(super) struct Sav {
-    adatok: AllapotAdatok,
     jelzo: Hatterjelzo,
     nyom: Option<Nyom>,
     utolso_rajz: Option<Instant>,
@@ -386,11 +385,15 @@ impl Kezelo {
         self.kereses.borrow_mut().adatok_megjottek(kerelmek);
         if let Some(adatok) = adatok {
             let datumok = mappa_datumok(&adatok);
-            let fejlecek = self.allapot.borrow_mut().datumok_beallit(datumok);
-            for sor in fejlecek {
+            let mut erintett = BTreeSet::new();
+            {
+                let mut allapot = self.allapot.borrow_mut();
+                erintett.extend(allapot.datumok_beallit(datumok));
+                erintett.extend(allapot.felirat_adatok_beallit(adatok));
+            }
+            for sor in erintett {
                 self.modell.sor_valtozott(sor);
             }
-            self.sav.adatok = adatok;
             self.sav.tartalom.take();
         }
         self.allapotsor(app);
@@ -421,7 +424,7 @@ impl Kezelo {
         if let Some(gyors) = kesz {
             return gyors.szoveg.clone();
         }
-        let szoveg = tartalom(&self.sav.adatok, &allapot, kijelolt);
+        let szoveg = tartalom(allapot.felirat_adatok(), &allapot, kijelolt);
         *tarolo = Some(Gyorsitott {
             valtozat: allapot.valtozat(),
             kijelolt: kijelolt.to_vec(),

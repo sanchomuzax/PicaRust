@@ -1,4 +1,4 @@
-use super::olvas_metaadat_elotagot;
+use super::{fajl_metaadat, olvas_metaadat_elotagot};
 use std::fs::{self, File};
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
@@ -49,6 +49,21 @@ fn uj_fajlnev(kiterjesztes: &str) -> Result<TorlendoFajl, String> {
     ))))
 }
 
+fn hex_bajtok(hex: &str) -> Result<Vec<u8>, String> {
+    if !hex.len().is_multiple_of(2) {
+        return Err("a hex adat hossza legyen páros".to_owned());
+    }
+    hex.as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|par| {
+            let par = std::str::from_utf8(par).map_err(|hiba| hiba.to_string())?;
+            u8::from_str_radix(par, 16).map_err(|hiba| hiba.to_string())
+        })
+        .collect()
+}
+
 fn png_darab(ki: &mut File, tipus: &[u8; 4], adat: &[u8]) -> io::Result<()> {
     ki.write_all(&u32::try_from(adat.len()).unwrap_or_default().to_be_bytes())?;
     ki.write_all(tipus)?;
@@ -68,6 +83,46 @@ fn png_crc32(bajtok: &[u8]) -> u32 {
         }
     }
     !crc
+}
+
+#[test]
+fn az_indexbe_kerulo_jpegmeta_az_iptc_feliratot_es_cimkeket_is_megorizi() -> Result<(), String> {
+    let fajl = uj_fajlnev("jpg")?;
+    let bajtok = hex_bajtok(
+        "ffd8ffed003f50686f746f73686f7020332e30003842494d04040000000000121c02780003436170\
+         1c021900056b756c63733842494d040c0000000013887468756d62ffc0000b080002000301011100\
+         ffda0008010100003f00ffd9"
+            .replace(' ', "")
+            .as_str(),
+    )?;
+    fs::write(&fajl.0, bajtok).map_err(|hiba| hiba.to_string())?;
+
+    let metaadat = fajl_metaadat(&fajl.0, "photo");
+
+    assert_eq!(metaadat.caption_iptc.as_deref(), Some("Cap"));
+    assert_eq!(metaadat.keywords_iptc.as_deref(), Some("[\"kulcs\"]"));
+    assert_eq!(
+        (metaadat.width, metaadat.height, metaadat.orientation),
+        (Some(3), Some(2), 1)
+    );
+    Ok(())
+}
+
+#[test]
+fn az_index_a_picasapy_altal_olvasott_tiff_iptc_adatot_is_megorizi() -> Result<(), String> {
+    // A PicasaPy Pillow-olvasója ezen a TIFF-en "TIFF" feliratot és "tag" kulcsszót adott.
+    let fajl = uj_fajlnev("tif")?;
+    let bajtok = hex_bajtok(
+        "49492a00080000000b000001040001000000030000000101040001000000020000000201030003000000920000000301030001000000010000000601030001000000020000001101040001000000aa0000001501030001000000030000001601040001000000020000001701040001000000120000001c0103000100000001000000bb8307001100000098000000000000000800080008001c02780004544946461c0219000374616700000000000000000000000000000000000000",
+    )?;
+    fs::write(&fajl.0, bajtok).map_err(|hiba| hiba.to_string())?;
+
+    let metaadat = fajl_metaadat(&fajl.0, "photo");
+
+    assert_eq!(metaadat.caption_iptc.as_deref(), Some("TIFF"));
+    assert_eq!(metaadat.keywords_iptc.as_deref(), Some("[\"tag\"]"));
+    assert_eq!((metaadat.width, metaadat.height), (Some(3), Some(2)));
+    Ok(())
 }
 
 fn exif_minta() -> Vec<u8> {

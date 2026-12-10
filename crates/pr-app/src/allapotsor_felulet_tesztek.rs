@@ -51,6 +51,9 @@ fn indexadatok() -> Result<AllapotAdatok, String> {
                     fajl_ido_pozitiv: kep.fajlnap.is_some(),
                     szelesseg: None,
                     magassag: None,
+                    felirat: None,
+                    cimkek: Vec::new(),
+                    tajolas: 1,
                     kulcsszavak: kep.kulcsszavak.map(str::to_owned),
                 },
             );
