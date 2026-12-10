@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.23.0] - 2026-12-10
+
+- A régi Picasa kulcsszavai, helyei, arcnevei és kézi sorrendjei a fotók melletti `.picasa.ini` fájlokba kerülnek; a módosított videódátumok az indexbe íródnak. (#408).
+- Ha egy kép sérült, a Diavetítés fekete diát mutat, nem próbálja újra meg újra beolvasni, és a beállított idő után a szokott módon lép tovább, ahogy a PicasaPy is. (#441)
+
 ## [0.22.0] - 2026-12-10
 
 - Ha a bal oldalsáv elválasztóját még a mentett beállítások betöltése előtt elhúzod, a húzott szélesség marad meg és mentődik. (#432)
