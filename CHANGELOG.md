@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.22.0] - 2026-12-10
+
+- Ha a bal oldalsáv elválasztóját még a mentett beállítások betöltése előtt elhúzod, a húzott szélesség marad meg és mentődik. (#432)
+
 ## [0.21.0] - 2026-12-10
 
 - Teljes képernyős diavetítés (Ctrl+4) kezelősávval és átmenetekkel, valamint a lejátszás indítása az Időrendből (#403).
