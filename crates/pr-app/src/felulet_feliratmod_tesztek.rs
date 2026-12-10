@@ -155,7 +155,9 @@ fn a_picasapy_meresebol_minden_mintakep_harom_felirata_megjelenik() -> Result<()
             std::fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
         }
         std::fs::write(&ut, hex_bajtok(minta.hexa)?).map_err(|hiba| hiba.to_string())?;
-        std::fs::File::open(&ut)
+        std::fs::File::options()
+            .write(true)
+            .open(&ut)
             .and_then(|fajl| {
                 fajl.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(minta.mtime))
             })
