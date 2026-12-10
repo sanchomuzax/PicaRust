@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.19.0] - 2026-12-10
+
+- Átvehetők a régi Picasa adatai: induláskor a program megkeresi a régi Picasa-telepítést, és felajánlja a figyelt mappák átvételét (jelölőnégyzetes lista, kézi tallózás, "Most nem"); az Eszközök menüből megnyitható a Picasa-adatok ablak. Az adatbázis tényleges beolvasása a következő kiadások egyikében jön (#333).
+- A képrács Felirat, Címkék és Felbontás módja a PicasaPy szerint mutatja a kép beágyazott feliratát és címkéit (ha nincsenek, a Picasa-mappában tároltakat), illetve a kép felbontását (#398).
+- A bal oldalsáv és a képrács közti elválasztó egérrel húzható, és a beállított szélesség újraindítás után is megmarad (#413).
+
 ## [0.18.0] - 2026-12-10
 
 - A felület feliratait (a Georgia betűs mappafejléc kivételével) a programba ágyazott Open Sans betű rajzolja, mint a PicasaPy-ban, ezért a szöveg szélessége és kinézete a rendszer betűitől függetlenül ugyanaz Windowson és Linuxon (#419).
