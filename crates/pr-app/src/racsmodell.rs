@@ -64,6 +64,8 @@ pub struct Allapot {
     kepek: HashMap<usize, Image>,
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
+    /// Azok a képek, amelyeknek a bélyegképe nem készíthető el (a rácsban helyőrző áll).
+    hibas_belyegkepek: HashSet<PathBuf>,
     kijelolt: BTreeSet<usize>,
     csillagos_kepek: HashSet<PathBuf>,
     felirat_adatok: HashMap<OsString, AllapotAdat>,
@@ -92,6 +94,7 @@ impl Allapot {
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
+            hibas_belyegkepek: HashSet::new(),
             kijelolt: BTreeSet::new(),
             csillagos_kepek: HashSet::new(),
             felirat_adatok: HashMap::new(),
@@ -404,6 +407,11 @@ impl Allapot {
             self.fotok.iter().position(|aktualis| aktualis == foto)?
         };
         self.kert.remove(&id);
+        if kep.is_some() {
+            self.hibas_belyegkepek.remove(&foto.ut);
+        } else {
+            self.hibas_belyegkepek.insert(foto.ut.clone());
+        }
         let kep = kep.map(|p| kep_slintbe(&p)).unwrap_or_else(hibas_kep);
         if self.kepek.insert(id, kep).is_none() {
             self.kep_sorrend.push_back(id);
@@ -414,6 +422,11 @@ impl Allapot {
             }
         }
         elrendezes::foto_sora(&self.sorok, self.foto_helye(id)?)
+    }
+
+    /// Igaz, ha a kép cellájában a hibás kép helyőrzője áll.
+    pub(crate) fn belyegkep_hibas(&self, ut: &std::path::Path) -> bool {
+        self.hibas_belyegkepek.contains(ut)
     }
 
     pub fn megnyit(&mut self, id: usize) -> Option<(Foto, Option<Image>)> {

@@ -23,6 +23,9 @@ use crate::racsmodell::Allapot;
 use crate::tipusok::{Foto, Mappa};
 use crate::{DiavetitesAllapot, MappaElem};
 
+#[path = "diavetites_hibas_tesztek.rs"]
+mod hibas_kep;
+
 #[derive(Debug, Clone)]
 struct VezerloHely {
     szoveg: String,

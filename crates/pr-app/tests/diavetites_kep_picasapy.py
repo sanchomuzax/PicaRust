@@ -6,6 +6,10 @@ PicaRusttal összevethető képernyőképeket:
 - `szunet`: első kép, szüneteltetve, látható kezelősávval;
 - `felirat`: első kép fájlnév-felirattal (`filename` mód);
 - `listavege`: utolsó kép szüneteltetve (nagyítócsúszka, tiltott Következő gomb).
+
+`--hibas` (#441): a második kép nem dekódolható, a vetítés azon, szüneteltetve
+indul, és csak a `hibas` kép készül (`picasapy-diavetites-hibas.png`); ezt a
+külön `.meres/picasapy-diavetites-hibas` mappába kell kérni.
 """
 
 from __future__ import annotations
@@ -72,7 +76,29 @@ def _var_allando_kepre(alkalmazas, ablak):
     return ablak.grabWindow()
 
 
-def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+def _hibas_kepet_keszit(qt_app, ablak, kimenet: Path) -> None:
+    """A vetítés a nem dekódolható második dián (#441)."""
+    from PySide6.QtCore import QObject
+    from PySide6.QtGui import QWindow
+    from PySide6.QtQml import QQmlExpression, qmlContext
+
+    ablak.startSlideshow(1, True)
+    ablak.setVisibility(QWindow.Visibility.Windowed)
+    ablak.resize(SZELES, MAGAS)
+    slideshow = _var_feltetelre(
+        qt_app, lambda: ablak.findChild(QObject, "slideshowView"), "slideshowView"
+    )
+    dia = slideshow.findChild(QObject, "slideshowImage")
+    # a `status` felsorolás típusát a PySide nem alakítja át, ezért QML-kifejezés
+    hibas_e = QQmlExpression(qmlContext(dia), dia, "status === Image.Error")
+    _var_feltetelre(qt_app, lambda: hibas_e.evaluate()[0], "slideshowImage Error")
+    kep = _var_allando_kepre(qt_app, ablak)
+    kep.save(str(kimenet / "picasapy-diavetites-hibas.png"))
+
+
+def kepeket_keszit(
+    picasapy: Path, munka: Path, kimenet: Path, hibas: bool = False
+) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
         sys.path.insert(0, src)
@@ -94,6 +120,10 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
 
     keptar = munka / "keptar"
     keptar_keszit(keptar)
+    if hibas:
+        serult = keptar / KEPEK[1][0] / KEPEK[1][1]
+        serult.write_bytes(b"ez nem kep, csak szoveg")
+        os.utime(serult, (ALAP_IDO + 60, ALAP_IDO + 60))
     (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
     (munka / "xdg_config" / "picasapy" / "WatchedFolders.txt").write_text(
         str(keptar) + "\n", encoding="utf-8"
@@ -169,6 +199,10 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         state.controller.setSlideshowTransition("dissolve")
         state.controller.setSlideshowSeconds(3)
 
+        if hibas:
+            _hibas_kepet_keszit(qt_app, ablak, kimenet)
+            return
+
         ablak.startSlideshow(0, False)
         ablak.setVisibility(QWindow.Visibility.Windowed)
         ablak.resize(SZELES, MAGAS)
@@ -230,11 +264,15 @@ def main() -> int:
     )
     parser.add_argument("--munka", type=Path, required=True, help="ideiglenes munkamappa")
     parser.add_argument("--kimenet", type=Path, required=True, help="kimeneti kepmappa")
+    parser.add_argument(
+        "--hibas", action="store_true", help="a nem dekodolhato kep allapota (#441)"
+    )
     args = parser.parse_args()
     kepeket_keszit(
         args.picasapy.expanduser().resolve(),
         args.munka.resolve(),
         args.kimenet.resolve(),
+        args.hibas,
     )
     return 0
 
