@@ -16,7 +16,6 @@ use crate::ures_allapot::tesztek::probaablak;
 
 // Az 1000 px-es próbaablak eszköztárának közepe a 29 px-es menüsor alatt.
 const MEZO: (f32, f32) = (700.0, 46.5);
-const TORLOGOMB: (f32, f32) = (849.0, 46.5);
 const CSILLAG: (f32, f32) = (409.0, 46.5);
 const ARC: (f32, f32) = (434.0, 46.5);
 const VIDEO: (f32, f32) = (459.0, 46.5);
@@ -323,7 +322,9 @@ fn az_esc_es_a_torlogomb_a_teljes_racsot_adja_vissza() -> Result<(), String> {
 
     p.gepel("hegy");
     p.var(&["hegy.png"])?;
-    p.kattint(TORLOGOMB);
+    let opciok_gomb_x = p.app.get_keresesi_opcio_gomb_x();
+    let opciok_gomb_y = p.app.get_keresesi_opcio_gomb_y();
+    p.kattint((opciok_gomb_x + 22.0, opciok_gomb_y));
     assert_eq!(p.mezo(), "");
     p.var(&MIND)?;
     Ok(())
