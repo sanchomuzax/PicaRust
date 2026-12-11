@@ -1,8 +1,9 @@
+use crate::arc::ARC_TABLAK;
 use rusqlite::Connection;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 6;
+pub const SHEMA_VERZIO: i64 = 7;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -22,7 +23,7 @@ fn tarolt_verzio(kapcsolat: &Connection) -> Result<i64, rusqlite::Error> {
     kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get(0))
 }
 
-/// A v4 és v5 indexet helyben, lépcsőzetesen frissíti a 6-os verzióra.
+/// A v4, v5 és v6 indexet helyben, lépcsőzetesen frissíti a 7-es verzióra.
 pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::Error> {
     if tarolt_verzio(kapcsolat)? == 4 {
         let albumdatumok = crate::albumdatum::migracios_visszatoltes(kapcsolat)?;
@@ -41,7 +42,15 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
                 "ALTER TABLE kepek ADD COLUMN caption_iptc TEXT;
                  ALTER TABLE kepek ADD COLUMN keywords_iptc TEXT;",
             )?;
-            tx.pragma_update(None, "user_version", SHEMA_VERZIO)?;
+            tx.pragma_update(None, "user_version", 6)?;
+        }
+        tx.commit()?;
+    }
+    if tarolt_verzio(kapcsolat)? == 6 {
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 6 {
+            tx.execute_batch(ARC_TABLAK)?;
+            tx.pragma_update(None, "user_version", 7)?;
         }
         tx.commit()?;
     }
@@ -85,7 +94,7 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
     })
 }
 
-/// A v6 index tábláinak, kulcsainak és indexeinek ellenőrzése.
+/// A v7 index tábláinak, kulcsainak és indexeinek ellenőrzése.
 fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
     let mappak = tabla_oszlopok(kapcsolat, "mappak")?;
     let kepek = tabla_oszlopok(kapcsolat, "kepek")?;
@@ -152,7 +161,8 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
         && kepek_ervenyes
         && idegen_kulcs_ervenyes
         && mappa_index_ervenyes
-        && keresesi_fts_ervenyes)
+        && keresesi_fts_ervenyes
+        && crate::arc::sema_ervenyes(kapcsolat)?)
 }
 
 pub(super) fn sqlite_szerint_serult(hiba: &rusqlite::Error) -> bool {
@@ -288,6 +298,7 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
          );
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
+         {ARC_TABLAK}
          PRAGMA user_version = {SHEMA_VERZIO};"
         ),
         uj_alkalmazas_azonosito(elozo),

@@ -13,7 +13,7 @@ use crate::pmp_thumbindex::{
 const ALBUM_WORD_PREFIX: &str = "]album:";
 const ALBUM_CATEGORY: u32 = 0;
 const FOLDER_CATEGORY: u32 = 2;
-const UNASSIGNED_CONTACT_ID: &str = "ffffffffffffffff";
+pub(crate) const UNASSIGNED_CONTACT_ID: &str = "ffffffffffffffff";
 
 #[derive(Default)]
 struct ManualOrders {

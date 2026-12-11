@@ -142,7 +142,7 @@ fn otos_index_hatosra_frissul_adatvesztes_nelkul_es_kovetkezo_beolvasas_kitolti_
     let verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 6);
+    assert_eq!(verzio, pr_index::SHEMA_VERZIO);
     drop(kapcsolat);
 
     let oszlopok = oszlopnevek(&fajl)?;
@@ -228,7 +228,7 @@ fn negyes_index_lepcsozetesen_hatosra_frissul_albumdatummal_es_adatvesztes_nelku
     let verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 6);
+    assert_eq!(verzio, pr_index::SHEMA_VERZIO);
     drop(kapcsolat);
 
     assert_eq!(

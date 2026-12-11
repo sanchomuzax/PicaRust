@@ -119,3 +119,13 @@ pub(super) fn picasapy_meres_minta_ir(db3: &Path, fotogyoker: &Path) -> Result<(
     }
     Ok(())
 }
+
+/// Az a.jpg-n egy ismeretlen (`ffffffffffffffff`) arc a db3 `deferredface` oszlopában (#442).
+pub(super) fn nevtelen_arc_oszlop_ir(db3: &Path) -> Result<(), String> {
+    let ertekek = ["", "rect64(1000200040008000),ffffffffffffffff;", "", "", ""];
+    std::fs::write(
+        db3.join("imagedata_deferredface.pmp"),
+        pmp_oszlop(0x00, &szovegek(&ertekek))?,
+    )
+    .map_err(|hiba| hiba.to_string())
+}

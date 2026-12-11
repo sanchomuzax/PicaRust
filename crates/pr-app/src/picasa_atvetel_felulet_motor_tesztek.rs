@@ -1,7 +1,7 @@
 //! Az adatablak Importálás gombja a valódi motorral (#408): a `.picasa.ini` és a jelentés a
 //! PicasaPy futtatott kimenetével egyezik (`tests/picasa_atvetel_ini_picasapy.py`).
 
-use super::minta_tesztek::{minta_fajlok, picasapy_meres_minta_ir};
+use super::minta_tesztek::{minta_fajlok, nevtelen_arc_oszlop_ir, picasapy_meres_minta_ir};
 use super::*;
 use crate::picasa_atvetel::{AdatImportAllapot, AdatImportEredmeny};
 
@@ -205,5 +205,52 @@ fn a_nem_letezo_nem_ures_adatmappa_a_motorig_eljut() -> Result<(), String> {
         "a nem létező adatmappa hibaszövege nem a PicasaPy szövege: {:?}",
         app.get_picasa_import_headline()
     );
+    Ok(())
+}
+
+/// A PicasaPy-mérés mintája egy ismeretlen arccal, a már indexelt fotómappával; az a.jpg valódi
+/// JPEG, hogy legyen mérete. A második elem az indexfájl.
+fn nevtelen_arcos_minta() -> Result<(TesztPicasa, PathBuf), String> {
+    let minta = TesztPicasa::uj(true)?;
+    let fotogyoker = minta.gyoker.join("fotok");
+    std::fs::create_dir_all(&fotogyoker).map_err(|hiba| hiba.to_string())?;
+    picasapy_meres_minta_ir(Path::new(&minta.adatmappa), &fotogyoker)?;
+    nevtelen_arc_oszlop_ir(Path::new(&minta.adatmappa))?;
+    let index_fajl = fotok_es_index(&minta, &fotogyoker)?;
+    image::RgbImage::new(40, 30)
+        .save(fotogyoker.join("a.jpg"))
+        .map_err(|hiba| hiba.to_string())?;
+    pr_index::Index::megnyit(&index_fajl)
+        .and_then(|mut index| index.frissit(&pr_scan::fa_beolvas(&fotogyoker)))
+        .map_err(|hiba| hiba.to_string())?;
+    Ok((minta, index_fajl))
+}
+
+#[test]
+fn az_import_a_db3_nevtelen_arcat_az_indexbe_veszi() -> Result<(), String> {
+    let (minta, index_fajl) = nevtelen_arcos_minta()?;
+
+    let muvelet = Muvelet::KeziAdatAtvetel(minta.adatmappa.clone());
+    szalak::picasa_adatimport_futtatasa(&muvelet, &[], &index_fajl)?;
+
+    let db = pr_index::Index::megnyit(&index_fajl)
+        .and_then(|index| index.picasa_arcok_szama())
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(db, 1);
+    Ok(())
+}
+
+/// A PicasaPy-ban a névtelen arcok lépésének indexhibája az egész átvételt hibával zárja.
+#[test]
+fn a_nevtelen_arcok_indexhibaja_hibaval_zarja_az_atvetelt() -> Result<(), String> {
+    let (minta, _) = nevtelen_arcos_minta()?;
+    // könyvtár az indexfájl helyén: az index nem nyitható meg
+    let nem_index = minta.gyorstar.join("nem-index");
+    std::fs::create_dir_all(&nem_index).map_err(|hiba| hiba.to_string())?;
+
+    let muvelet = Muvelet::KeziAdatAtvetel(minta.adatmappa.clone());
+    let eredmeny = szalak::picasa_adatimport_futtatasa(&muvelet, &[], &nem_index);
+
+    assert!(eredmeny.is_err(), "az indexhiba elveszett: {eredmeny:?}");
     Ok(())
 }
