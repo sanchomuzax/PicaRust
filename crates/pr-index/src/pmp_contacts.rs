@@ -146,13 +146,15 @@ impl Ovaso<'_> {
             if ertek.contains('<') {
                 return Err(());
             }
-            let ertek = entitasokat_felold(ertek)?;
+            let ertek = ertek.replace("\r\n", " ").replace(['\r', '\n', '\t'], " ");
+            let ertek = entitasokat_felold(&ertek)?;
             self.hely = zaras + idezo.len_utf8();
             if elem.attrib.insert(kulcs, ertek).is_some() {
                 return Err(());
             }
         }
 
+        // az ElementTree `.text` csak az első gyerekelem előtti szöveg, a többi a gyerek `tail`-je
         loop {
             if self.maradek().starts_with("</") {
                 self.hely += 2;
@@ -172,7 +174,10 @@ impl Ovaso<'_> {
                 self.hely += "<![CDATA[".len();
                 let kezdet = self.hely;
                 let vege = self.xml[kezdet..].find("]]>").ok_or(())? + kezdet;
-                elem.szoveg.push_str(&self.xml[kezdet..vege]);
+                if elem.gyerekek.is_empty() {
+                    elem.szoveg
+                        .push_str(&sortores_egyseges(&self.xml[kezdet..vege]));
+                }
                 self.hely = vege + "]]>".len();
             } else if self.maradek().starts_with("<!") {
                 return Err(());
@@ -183,8 +188,11 @@ impl Ovaso<'_> {
                 let vege = self.xml[kezdet..]
                     .find('<')
                     .map_or(self.xml.len(), |hely| kezdet + hely);
-                elem.szoveg
-                    .push_str(&entitasokat_felold(&self.xml[kezdet..vege])?);
+                // a feloldás a gyerek utáni szövegen is fut: a hibás entitás ott is hiba
+                let szoveg = entitasokat_felold(&sortores_egyseges(&self.xml[kezdet..vege]))?;
+                if elem.gyerekek.is_empty() {
+                    elem.szoveg.push_str(&szoveg);
+                }
                 self.hely = vege;
             }
         }
@@ -261,6 +269,11 @@ impl Ovaso<'_> {
     fn maradek(&self) -> &str {
         &self.xml[self.hely..]
     }
+}
+
+/// Az XML sortörés-egységesítése (az entitásként írt `&#13;` ezen kívül marad).
+fn sortores_egyseges(szoveg: &str) -> String {
+    szoveg.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 fn entitasokat_felold(szoveg: &str) -> Result<String, ()> {

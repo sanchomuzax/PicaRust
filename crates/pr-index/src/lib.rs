@@ -47,6 +47,7 @@ pub mod pmp_importer;
 #[cfg(test)]
 mod pmp_importer_tesztek;
 mod pmp_iso_ido;
+mod pmp_python_repr;
 pub mod pmp_rejtett_jelszo;
 #[cfg(test)]
 mod pmp_rejtett_jelszo_tesztek;
@@ -56,6 +57,8 @@ mod pmp_table_tesztek;
 pub mod pmp_thumbindex;
 #[cfg(test)]
 mod pmp_thumbindex_tesztek;
+mod pmp_utf8;
+mod pmp_utvonal_kulcs;
 mod pmp_wordhash;
 mod schema;
 mod szin_gyorsitar;
