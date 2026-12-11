@@ -21,6 +21,8 @@ pub enum Gomb {
     Arc,
     /// Videók (`searchcontainer/moviesearch`).
     Video,
+    /// Olyan képek, amelyeknek a Picasa-gyorskulcsa többször szerepel.
+    Masodpeldany,
 }
 
 /// Egy kép bejelölt arcai a mappa `.picasa.ini` `faces=` sora alapján.
@@ -52,6 +54,8 @@ pub struct KepJellemzok {
     pub arcok: ArcAdat,
     /// A fájl médiafajtája.
     pub fajta: Fajta,
+    /// Van-e legalább egy másik kép azonos Picasa-gyorskulccsal.
+    pub masodpeldany: bool,
 }
 
 impl Gomb {
@@ -61,6 +65,7 @@ impl Gomb {
             Self::Csillag => kep.csillag,
             Self::Arc => kep.arcok.latott() > 0,
             Self::Video => kep.fajta == Fajta::Video,
+            Self::Masodpeldany => kep.masodpeldany,
         }
     }
 }
@@ -126,6 +131,19 @@ impl SzuroAllapot {
         }
     }
 
+    /// A másodpéldány-nézet önálló mód: bekapcsoláskor törli a keresést és más szűrőt.
+    #[must_use]
+    pub(crate) fn masodpeldany_nezet(&self) -> Self {
+        if self.gomb == Some(Gomb::Masodpeldany) {
+            Self::default()
+        } else {
+            Self {
+                gomb: Some(Gomb::Masodpeldany),
+                ..Self::default()
+            }
+        }
+    }
+
     /// A gomb kikapcsolása (`clearButtonFilter`): keresés közben a szöveg megmarad, keresés
     /// nélkül a teljes könyvtár jön vissza.
     #[must_use]
@@ -137,12 +155,14 @@ impl SzuroAllapot {
     }
 
     /// A keresőmező új tartalma. A bekapcsolt gomb megmarad, üres szövegnél a saját nézete jön.
+    /// A másodpéldány-nézet kivétel: a beírt szöveg kilép belőle, nem szűkíti.
     #[must_use]
     pub fn kereses(&self, szoveg: &str) -> Self {
-        Self {
-            keresoszoveg: python_strip(szoveg).to_string(),
-            ..self.clone()
-        }
+        let keresoszoveg = python_strip(szoveg).to_string();
+        let gomb = self
+            .gomb
+            .filter(|gomb| *gomb != Gomb::Masodpeldany || keresoszoveg.is_empty());
+        Self { keresoszoveg, gomb }
     }
 
     /// A „Back to View All” és a keresőmező törlőgombja (`clearFilter`): a szöveget és a gombot
@@ -181,7 +201,9 @@ fn illeszkedok(kepek: &[SzurhetoKep], gomb: Gomb) -> Vec<&SzurhetoKep> {
 /// A gomb saját, keresés nélküli nézete: az illeszkedő képek mappa, majd név szerint.
 fn gomb_nezete(konyvtar: &[SzurhetoKep], gomb: Gomb) -> Vec<&SzurhetoKep> {
     let mut kepek = illeszkedok(konyvtar, gomb);
-    kepek.sort_by(|bal, jobb| (&bal.mappa, &bal.nev).cmp(&(&jobb.mappa, &jobb.nev)));
+    if gomb != Gomb::Masodpeldany {
+        kepek.sort_by(|bal, jobb| (&bal.mappa, &bal.nev).cmp(&(&jobb.mappa, &jobb.nev)));
+    }
     kepek
 }
 

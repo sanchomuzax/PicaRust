@@ -99,6 +99,7 @@ impl KeresesKezelo {
         felulet.set_csillag_aktiv(gomb == Some(Gomb::Csillag));
         felulet.set_arc_aktiv(gomb == Some(Gomb::Arc));
         felulet.set_video_aktiv(gomb == Some(Gomb::Video));
+        felulet.set_dupe_aktiv(gomb == Some(Gomb::Masodpeldany));
         self.sorszam += 1;
         self.valaszra_var = false;
         self.hiba = None;
@@ -197,6 +198,7 @@ impl KeresesKezelo {
         let szurt_volt = self.allapot.borrow().szurt();
         if utak.is_none() && !szurt_volt {
             app.global::<KeresoAllapot>().set_jelzes(NINCS_KERESES);
+            self.opciok_szoveget_frissit(app);
             return;
         }
         // egy még függőben lévő visszaállítás a valódi hely, nem a rács mostani görgetése
@@ -225,7 +227,71 @@ impl KeresesKezelo {
             NINCS_TALALAT
         };
         app.global::<KeresoAllapot>().set_jelzes(jelzes);
+        self.opciok_szoveget_frissit(app);
     }
+
+    /// A keresőbeállítások eredményszövege a PicasaPy `searchBarText` szabálya szerint.
+    fn opciok_szoveget_frissit(&self, app: &AppWindow) {
+        let felulet = app.global::<KeresoAllapot>();
+        let szoveg = if !self.szuro.keresoszoveg().is_empty() {
+            if self.allapot.borrow().lathato_db() == 0 {
+                "Nincs találat".to_string()
+            } else {
+                format!(
+                    "Találatok a(z) \"{}\" kifejezésre",
+                    self.szuro.keresoszoveg()
+                )
+            }
+        } else {
+            let allapot = self.allapot.borrow();
+            let darab = ezres(allapot.lathato_db());
+            match self.szuro.gomb() {
+                Some(Gomb::Csillag) => format!("{darab} találat: csillagozott"),
+                Some(Gomb::Arc) => format!("{darab} találat: arc"),
+                Some(Gomb::Video) => format!("{darab} találat: mozgófilm"),
+                Some(Gomb::Masodpeldany) => masodpeldany_szoveg(&allapot),
+                None => String::new(),
+            }
+        };
+        felulet.set_opciok_szoveg(szoveg.into());
+    }
+}
+
+/// A PicasaPy másodpéldány-nézetének sávszövege (`filter_status_text`): a látható mappák és
+/// képek száma, valamint a méretük. Az eltelt idő ott is mindig 0.
+fn masodpeldany_szoveg(allapot: &Allapot) -> String {
+    let latszo = allapot
+        .fotok
+        .iter()
+        .enumerate()
+        .filter(|&(id, _)| allapot.foto_helye(id).is_some());
+    let mut mappak = HashSet::new();
+    let (mut db, mut bajt) = (0_usize, 0_u64);
+    for (_, foto) in latszo {
+        let adat = allapot.felirat_adatok().get(foto.ut.as_os_str());
+        db += 1;
+        mappak.insert(foto.ut.parent());
+        bajt = bajt.saturating_add(adat.map_or(foto.meret, |adat| adat.meret));
+    }
+    let gb = format!("{:.1}", bajt as f64 / f64::from(1_u32 << 30)).replace('.', ",");
+    format!(
+        "{} mappa / {} kép látható (0,000 másodperc) {gb} GB",
+        ezres(mappak.len()),
+        ezres(db),
+    )
+}
+
+/// Ezres tagolás nem törő szóközzel, 1000-től (PicasaPy `group_digits`).
+fn ezres(szam: usize) -> String {
+    let jegyek = szam.to_string();
+    let mut tagolt = String::with_capacity(jegyek.len() * 2);
+    for (sorszam, jel) in jegyek.chars().enumerate() {
+        if sorszam > 0 && (jegyek.len() - sorszam).is_multiple_of(3) {
+            tagolt.push('\u{a0}');
+        }
+        tagolt.push(jel);
+    }
+    tagolt
 }
 
 /// A keresősáv eseményeit a kezelőhöz köti.
@@ -248,6 +314,33 @@ fn visszahivasokat_bekot(app: &AppWindow, kereses: &Rc<RefCell<KeresesKezelo>>) 
             _ => return,
         };
         k.borrow_mut().gombnyomas(&app, gomb);
+    });
+
+    let (gyenge, k) = (app.as_weak(), Rc::clone(kereses));
+    felulet.on_opcio_nyomva(move |sorszam| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let mut kereses = k.borrow_mut();
+        match sorszam {
+            0 => kereses.gombnyomas(&app, Gomb::Arc),
+            1 => {
+                kereses.szuro = kereses.szuro.masodpeldany_nezet();
+                kereses.ervenyesit(&app);
+            }
+            _ => {}
+        }
+    });
+
+    let gyenge = app.as_weak();
+    felulet.on_opciok_gomb(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        let nyitva = app.global::<KeresoAllapot>().get_opciok_nyitva();
+        app.global::<KeresoAllapot>().set_opciok_nyitva(!nyitva);
+    });
+
+    let gyenge = app.as_weak();
+    felulet.on_opciok_kulso_kattintas(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        app.global::<KeresoAllapot>().set_opciok_nyitva(false);
     });
 
     let (gyenge, k) = (app.as_weak(), Rc::clone(kereses));

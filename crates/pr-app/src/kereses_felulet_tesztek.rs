@@ -32,6 +32,9 @@ mod kijelolessel;
 #[path = "kereses_picasa_tesztek.rs"]
 mod picasa;
 
+#[path = "kereses_opciok_tesztek.rs"]
+mod opciok;
+
 const MIND: [&str; 6] = [
     "kutya.png",
     "tenger-este.png",
@@ -339,14 +342,13 @@ fn a_gombok_valodi_egerrel_a_modell_szerint_kapcsolnak() -> Result<(), String> {
     assert_eq!(p.gombok(), (false, false, true));
     p.var(&["balaton.mp4"])?;
 
-    // az arcok adata még nincs a programban: a gomb tiltott
-    assert!(!p.app.global::<KeresoAllapot>().get_arc_engedelyezett());
+    // az arcgomb is működik: ebben a képtárban nincs bejelölt arc
     p.kattint(ARC);
-    assert_eq!(p.gombok(), (false, false, true));
-    p.var(&["balaton.mp4"])?;
+    assert_eq!(p.gombok(), (false, true, false));
+    p.var(&[])?;
 
     // a bekapcsolt gomb újabb lenyomása kikapcsol
-    p.kattint(VIDEO);
+    p.kattint(ARC);
     assert_eq!(p.gombok(), (false, false, false));
     p.var(&MIND)?;
     Ok(())
