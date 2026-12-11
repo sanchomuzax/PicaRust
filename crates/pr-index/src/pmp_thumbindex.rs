@@ -88,7 +88,12 @@ pub fn read_thumb_index(path: &Path) -> Result<Vec<ThumbIndexEntry>, ThumbIndexF
                     "Hiányzó thumbindex névlezáró a(z) {index}. bejegyzésnél"
                 ))
             })?;
-        let name = String::from_utf8_lossy(&data[offset..terminator]).into_owned();
+        let name = crate::pmp_utf8::decode_with_warning(
+            &data[offset..terminator],
+            path,
+            crate::pmp_utf8::Utf8HibaTipus::ThumbindexNev,
+            |figyelmeztetes| eprintln!("{figyelmeztetes}"),
+        );
         let tail_start = terminator + 1;
         let tail_end = tail_start.checked_add(ENTRY_TAIL_SIZE).ok_or_else(|| {
             ThumbIndexFormatError("Túl nagy thumbindex bejegyzéseltolás".to_string())
@@ -153,7 +158,7 @@ impl PathRemapper {
             .map(|(source, target)| {
                 let parts = path_parts(&source);
                 Mapping {
-                    prefix_len: source.len(),
+                    prefix_len: source.chars().count(),
                     folded_parts: parts
                         .iter()
                         .map(|part| crate::casefold::casefold(part))
@@ -163,13 +168,7 @@ impl PathRemapper {
                 }
             })
             .collect();
-        mappings.sort_by(|left, right| {
-            right
-                .folded_parts
-                .len()
-                .cmp(&left.folded_parts.len())
-                .then_with(|| right.prefix_len.cmp(&left.prefix_len))
-        });
+        mappings.sort_by_key(|mapping| std::cmp::Reverse(mapping.prefix_len));
         Self {
             mappings,
             azonose: false,
@@ -187,6 +186,9 @@ impl PathRemapper {
     /// A helyi útvonal, vagy `None`, ha egy leképezési előtag sem illeszkedik.
     pub fn remap(&self, windows_path: &str) -> Option<String> {
         if self.azonose {
+            if windows_path.is_empty() {
+                return Some(".".to_string());
+            }
             if meghajtos_utvonal(windows_path) {
                 let perjeles = windows_path.replace('/', "\\");
                 let gyoker = perjeles
@@ -218,7 +220,11 @@ impl PathRemapper {
             } else {
                 ""
             };
-            let ut = format!("{kezdet}{}", reszek.join("/"));
+            let ut = if reszek.is_empty() && kezdet.is_empty() {
+                ".".to_string()
+            } else {
+                format!("{kezdet}{}", reszek.join("/"))
+            };
             return Some(ut);
         }
         let parts = path_parts(windows_path);

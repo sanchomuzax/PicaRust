@@ -791,10 +791,10 @@ thumbs_index.db nevű fájl, de az a bélyegkép-gyorstár indexe, nem a névind
 fn a_nem_letezo_mappa_hibaszovege_a_picasapy_szovege() -> Result<(), String> {
     let mappa = mappa()?;
     let nincs = mappa.0.join("nincs-ilyen");
-
+    let nincs_repr = nincs.to_string_lossy().replace('\\', "\\\\");
     assert_eq!(
         beolvasas_hibaja(&nincs)?,
-        format!("[Errno 2] No such file or directory: '{}'", nincs.display())
+        format!("[Errno 2] No such file or directory: '{nincs_repr}'")
     );
     Ok(())
 }

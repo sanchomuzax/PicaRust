@@ -196,10 +196,9 @@ fn a_nem_letezo_nem_ures_adatmappa_a_motorig_eljut() -> Result<(), String> {
     adatablak_megnyitasa(&app, &nem_letezo.to_string_lossy());
     import_kattintas(&app);
 
-    let vart = format!(
-        "Az átvétel nem fejeződött be: [Errno 2] No such file or directory: '{}'",
-        nem_letezo.display()
-    );
+    let path_repr = nem_letezo.to_string_lossy().replace('\\', "\\\\");
+    let vart =
+        format!("Az átvétel nem fejeződött be: [Errno 2] No such file or directory: '{path_repr}'");
     assert!(
         varj_feltetel(&ablak, || app.get_picasa_import_headline().as_str() == vart),
         "a nem létező adatmappa hibaszövege nem a PicasaPy szövege: {:?}",

@@ -1,7 +1,7 @@
 //! A beolvasott db3-rekordok átvétele a PicasaPy `db3_atvetel.py` szerint: a kulcsszó, a hely, az
 //! arc és a sorrend a `.picasa.ini`-be megy (a `pr-ini` ír), a videódátum az indexbe.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -9,6 +9,7 @@ use pr_ini::db3_atvetel::{AtvetelJelentes, Db3Arc, Db3Foto};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 use crate::pmp_importer::PhotoRecord;
+use crate::pmp_utvonal_kulcs::path_key;
 use crate::Hiba;
 
 /// A `thumbindex` rekord JPEG típusa: ott az eredeti Picasa az EXIF-et írja át, nem a FILETIME-ot.
@@ -107,43 +108,22 @@ pub(crate) fn videodatumokat_beir(
     kapcsolat: &mut Connection,
     tetelek: &[(PathBuf, String)],
 ) -> Result<u64, Hiba> {
+    videodatumokat_beir_kulccsal(kapcsolat, tetelek, path_key)
+}
+
+fn videodatumokat_beir_kulccsal(
+    kapcsolat: &mut Connection,
+    tetelek: &[(PathBuf, String)],
+    kulcs: impl Fn(&Path) -> PathBuf,
+) -> Result<u64, Hiba> {
+    // a fájlrendszeri és hálózati lekérdezés az írási tranzakció előtt fut le, nem a zár alatt
+    let mappak = mappak_megfeleltetese(kapcsolat, tetelek, kulcs)?;
     let tx = kapcsolat
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(crate::lekerdezesi_hiba)?;
     let mut beirt = 0_u64;
-    let mut mappa_kulcsok = HashMap::<PathBuf, Vec<u8>>::new();
-    let mut mappa_kulcsok_felepitve = false;
     for (kep, datum) in tetelek {
-        let mappa = kep.parent().unwrap_or_else(|| Path::new(""));
-        let mappa_bajtok = crate::ut_bajtok(mappa);
-        let pontos: Option<Vec<u8>> = tx
-            .query_row(
-                "SELECT ut FROM mappak WHERE ut = ?1",
-                [&mappa_bajtok],
-                |sor| sor.get(0),
-            )
-            .optional()
-            .map_err(crate::lekerdezesi_hiba)?;
-        let tarolt_mappa = if let Some(pontos) = pontos {
-            Some(pontos)
-        } else {
-            if !mappa_kulcsok_felepitve {
-                let mut lekerdezes = tx
-                    .prepare("SELECT ut FROM mappak ORDER BY rowid")
-                    .map_err(crate::lekerdezesi_hiba)?;
-                let sorok = lekerdezes
-                    .query_map([], |sor| sor.get::<_, Vec<u8>>(0))
-                    .map_err(crate::lekerdezesi_hiba)?;
-                for sor in sorok {
-                    let bajtok = sor.map_err(crate::lekerdezesi_hiba)?;
-                    let ut = crate::ut_betoltes(&bajtok)?;
-                    mappa_kulcsok.entry(path_key(&ut)).or_insert(bajtok);
-                }
-                mappa_kulcsok_felepitve = true;
-            }
-            mappa_kulcsok.get(&path_key(mappa)).cloned()
-        };
-        let Some(tarolt_mappa) = tarolt_mappa else {
+        let Some(tarolt_mappa) = mappak.get(tetel_mappaja(kep)) else {
             continue;
         };
         let Some(nev) = kep.file_name() else {
@@ -164,13 +144,64 @@ pub(crate) fn videodatumokat_beir(
     Ok(beirt)
 }
 
-fn path_key(path: &Path) -> PathBuf {
-    let normalized = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    if cfg!(windows) {
-        PathBuf::from(crate::casefold::casefold(&normalized.to_string_lossy()))
-    } else {
-        normalized
+fn tetel_mappaja(kep: &Path) -> &Path {
+    kep.parent().unwrap_or_else(|| Path::new(""))
+}
+
+/// A tételek mappáihoz tartozó tárolt útvonalak: előbb pontos egyezés, aztán `path_key` szerint.
+/// A kulcstábla csak az első pontos tévesztés után épül fel (fájlrendszer-hívások).
+fn mappak_megfeleltetese<'a>(
+    kapcsolat: &Connection,
+    tetelek: &'a [(PathBuf, String)],
+    kulcs: impl Fn(&Path) -> PathBuf,
+) -> Result<HashMap<&'a Path, Vec<u8>>, Hiba> {
+    let mut talalatok = HashMap::new();
+    let mut hianyzok = HashSet::new();
+    for (kep, _) in tetelek {
+        let mappa = tetel_mappaja(kep);
+        if talalatok.contains_key(mappa) || hianyzok.contains(mappa) {
+            continue;
+        }
+        let pontos: Option<Vec<u8>> = kapcsolat
+            .query_row(
+                "SELECT ut FROM mappak WHERE ut = ?1",
+                [crate::ut_bajtok(mappa)],
+                |sor| sor.get(0),
+            )
+            .optional()
+            .map_err(crate::lekerdezesi_hiba)?;
+        match pontos {
+            Some(pontos) => {
+                talalatok.insert(mappa, pontos);
+            }
+            None => {
+                hianyzok.insert(mappa);
+            }
+        }
     }
+    if hianyzok.is_empty() {
+        return Ok(talalatok);
+    }
+    // előbb minden sor beolvasása, hogy a kulcsképzés alatt ne éljen olvasási zár sem
+    let taroltak = kapcsolat
+        .prepare("SELECT ut FROM mappak ORDER BY rowid")
+        .and_then(|mut lekerdezes| {
+            lekerdezes
+                .query_map([], |sor| sor.get::<_, Vec<u8>>(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(crate::lekerdezesi_hiba)?;
+    let mut kulcsok = HashMap::<PathBuf, Vec<u8>>::new();
+    for bajtok in taroltak {
+        let ut = crate::ut_betoltes(&bajtok)?;
+        kulcsok.entry(kulcs(&ut)).or_insert(bajtok);
+    }
+    for mappa in hianyzok {
+        if let Some(tarolt) = kulcsok.get(&kulcs(mappa)) {
+            talalatok.insert(mappa, tarolt.clone());
+        }
+    }
+    Ok(talalatok)
 }
 
 /// A Picasában módosított videódátumok átvétele az indexbe. Az index hibája nem dobódik tovább:
@@ -197,3 +228,7 @@ pub fn videodatumok_atvetele(rekordok: &[PhotoRecord], index_fajl: &Path) -> Vid
         },
     }
 }
+
+#[cfg(test)]
+#[path = "pmp_atvetel_450_tesztek.rs"]
+mod pmp_atvetel_450_tesztek;

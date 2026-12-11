@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::pmp_column::PmpValue;
+use crate::pmp_python_repr::ut_repr;
 use crate::pmp_table::{read_table, PmpTable, PmpTableError};
 use crate::pmp_thumbindex::{
     read_thumb_index, resolve_path, PathRemapper, ThumbIndexEntry, ThumbIndexFormatError,
@@ -93,13 +94,22 @@ pub fn beolvas_db3(
     db3_dir: &Path,
     remapper: &PathRemapper,
 ) -> Result<(Vec<PhotoRecord>, Db3Beolvasas), PmpImportError> {
+    beolvas_db3_platformon(db3_dir, remapper, cfg!(windows))
+}
+
+/// A beolvasás adott platform útvonal-egyezésével (Windowson kis-nagybetű-független).
+fn beolvas_db3_platformon(
+    db3_dir: &Path,
+    remapper: &PathRemapper,
+    windows_e: bool,
+) -> Result<(Vec<PhotoRecord>, Db3Beolvasas), PmpImportError> {
     let db3_dir = Path::new(db3_dir);
     let index_path = find_thumb_index(db3_dir)?;
     let entries = read_thumb_index(&index_path).map_err(PmpImportError::ThumbIndex)?;
     let table = read_table(db3_dir, "imagedata").map_err(PmpImportError::Table)?;
     let contacts = contact_names(db3_dir);
     let starred = read_starlist(db3_dir);
-    let manual_orders = wordhash_manual_orders(db3_dir, &entries, remapper);
+    let manual_orders = wordhash_manual_orders(db3_dir, &entries, remapper, windows_e);
 
     let mut records = Vec::new();
     for entry in &entries {
@@ -164,9 +174,22 @@ pub fn beolvas_db3(
 fn mappa_olvasasi_hiba(db3_dir: &Path, hiba: &std::io::Error) -> PmpImportError {
     if hiba.kind() == std::io::ErrorKind::NotFound {
         return PmpImportError::Io(format!(
-            "[Errno 2] No such file or directory: '{}'",
-            db3_dir.display()
+            "[Errno 2] No such file or directory: {}",
+            ut_repr(db3_dir)
         ));
+    }
+    if hiba.kind() == std::io::ErrorKind::NotADirectory {
+        #[cfg(windows)]
+        {
+            return PmpImportError::Io(format!(
+                "[WinError 267] The directory name is invalid: {}",
+                ut_repr(db3_dir)
+            ));
+        }
+        #[cfg(not(windows))]
+        {
+            return PmpImportError::Io(format!("[Errno 20] Not a directory: {}", ut_repr(db3_dir)));
+        }
     }
     PmpImportError::Io(hiba.to_string())
 }
@@ -295,6 +318,7 @@ fn parse_deferred(value: &str, with_contact: bool) -> Result<Vec<DeferredFace>, 
     for entry in value.split(';').filter(|entry| !entry.is_empty()) {
         let (rect, suffix) = entry.split_once(',').ok_or(())?;
         let rect_value = rect
+            .trim_end()
             .strip_prefix("rect64(")
             .and_then(|value| value.strip_suffix(')'))
             .filter(|value| {
@@ -403,6 +427,7 @@ fn wordhash_manual_orders(
     db3_dir: &Path,
     entries: &[ThumbIndexEntry],
     remapper: &PathRemapper,
+    windows_e: bool,
 ) -> ManualOrders {
     let wordhash_path = std::fs::read_dir(db3_dir).ok().and_then(|iter| {
         iter.filter_map(Result::ok)
@@ -445,10 +470,13 @@ fn wordhash_manual_orders(
             let Some(filename) = string_value(&albumdata, "filename", album_row) else {
                 continue;
             };
+            if filename.is_empty() {
+                continue;
+            }
             let Some(folder) = remapper.remap(&filename) else {
                 continue;
             };
-            Some(normalize_local_path(&folder))
+            Some(normalize_local_path(&folder, windows_e))
         } else {
             None
         };
@@ -481,10 +509,9 @@ fn wordhash_manual_orders(
                 skipped += 1;
                 continue;
             };
-            if folder_path
-                .as_ref()
-                .is_some_and(|folder| normalize_local_path(&local_parent(&local)) != *folder)
-                || !seen.insert(row)
+            if folder_path.as_ref().is_some_and(|folder| {
+                normalize_local_path(&local_parent(&local), windows_e) != *folder
+            }) || !seen.insert(row)
             {
                 skipped += 1;
                 continue;
@@ -511,8 +538,13 @@ fn wordhash_manual_orders(
     }
 }
 
-fn normalize_local_path(path: &str) -> String {
-    path.replace('\\', "/").trim_end_matches('/').to_string()
+fn normalize_local_path(path: &str, windows_e: bool) -> String {
+    let normalized = path.replace('\\', "/").trim_end_matches('/').to_string();
+    if windows_e {
+        normalized.to_lowercase()
+    } else {
+        normalized
+    }
 }
 
 fn local_parent(path: &str) -> String {
@@ -521,3 +553,7 @@ fn local_parent(path: &str) -> String {
         .rsplit_once('/')
         .map_or_else(String::new, |(parent, _)| parent.to_string())
 }
+
+#[cfg(test)]
+#[path = "pmp_importer_450_tesztek.rs"]
+mod pmp_importer_450_tesztek;
