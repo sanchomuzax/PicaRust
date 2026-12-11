@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.30.0] - 2026-12-11
+
+- A Picasa-adatátvétel a rejtett mappák jelszavát mappánként azonnal átveszi és elmenti (akkor is, ha egy későbbi lépés hibázik), a meglévő saját jelszót nem írja felül, és a hibás névjegy-XML-ről naplóbejegyzést ír (#439).
+
 ## [0.29.0] - 2026-12-11
 
 - A Picasa-adatbázis átvétele pontosabban követi a PicasaPy viselkedését (útvonal-leképezés, üres mappanév, wordhash-sorrend, névjegyek, hibaszövegek): a nem szabványos kódolású mappanevek nem mosódnak össze, a lógó linkek és a hálózati meghajtók útjai helyesen egyeznek, és a lassú meghajtólekérdezés nem akasztja meg az adatbázist. (#450)
