@@ -86,13 +86,14 @@ fn a_nezet_menu_belyegfelirataval_atszabja_a_racscellat() -> Result<(), String> 
 }
 
 #[test]
-fn a_latin1_meresi_sor_a_cp1250_tol_eltero_ekezetet_tartalmazza() {
+fn a_latin1_meresi_sor_a_cp1250_tol_eltero_ekezetet_tartalmazza() -> Result<(), String> {
     let (_, felirat, _, _) = RACS_PICASAPY_FELIRATOK
         .iter()
         .find(|(nev, _, _, _)| *nev == "ini_latin1.jpg")
-        .expect("a PicasaPy Latin-1 mérési sora hiányzik");
+        .ok_or("a PicasaPy Latin-1 mérési sora hiányzik")?;
     assert_eq!(*felirat, "Tópart, ñar");
     assert_ne!(*felirat, "Tópart, ńar");
+    Ok(())
 }
 
 #[test]
