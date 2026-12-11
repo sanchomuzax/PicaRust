@@ -251,7 +251,7 @@ pub(super) fn picasa_adatimport_futtatasa(
         )])
     };
     // A PicasaPy menete: mappánként beolvassa a db3-at és kiírja a `.picasa.ini`-be, az indexet
-    // csak a végén nyitja (videódátum), így hibás db3-nál nem jön létre index.
+    // csak a végén nyitja (névtelen arcok, videódátum), így hibás db3-nál nem jön létre index.
     let mut eredmeny = AdatImportEredmeny::default();
     let mut rekordok = Vec::new();
     for mappa in mappak {
@@ -267,6 +267,8 @@ pub(super) fn picasa_adatimport_futtatasa(
         rekordok.extend(mappa_rekordok);
     }
     let _index_sor = crate::index_sor::sorra_var();
+    pr_index::pmp_arc_atvetel::nevtelen_arcok_atvetele(&rekordok, index_fajl)
+        .map_err(|hiba| hiba.to_string())?;
     let video = pr_index::pmp_atvetel::videodatumok_atvetele(&rekordok, index_fajl);
     osszead_szamlalot(&mut eredmeny.videodatum, video.videodatum)?;
     osszead_szamlalot(&mut eredmeny.videodatum_hiba, video.videodatum_hiba)?;

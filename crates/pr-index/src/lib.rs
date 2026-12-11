@@ -18,6 +18,7 @@ use rusqlite::{params, Connection, TransactionBehavior};
 mod albumdatum;
 pub mod albumok;
 mod allapot_adat;
+mod arc;
 mod casefold;
 mod felretetes;
 pub mod idorend;
@@ -30,6 +31,7 @@ pub mod mappa_rendezes;
 #[cfg(test)]
 #[path = "../tests/data/pmp_408_picasapy_meres.rs"]
 mod picasapy_meres;
+pub mod pmp_arc_atvetel;
 pub mod pmp_atvetel;
 pub mod pmp_column;
 #[cfg(test)]
@@ -279,12 +281,14 @@ impl Index {
                 .filter(|kulcs| !cel_kepek.contains_key(*kulcs))
                 .count() as u64;
 
+            arc::felretesz(&tx)?;
             tx.execute("DELETE FROM kepek_keresesi_fts", [])
                 .map_err(lekerdezesi_hiba)?;
             tx.execute("DELETE FROM mappak", [])
                 .map_err(lekerdezesi_hiba)?;
             mappa_lista::mappak_beszur(&tx, &cel_mappak, &korabban_rejtettek)?;
             kepek::kepek_beszur(&tx, &cel_kepek)?;
+            arc::visszair(&tx)?;
             mappa_lista::szamitott_datumok_kitoltese(&tx)?;
             albumdatum::rogzit(&tx, &albumok, &cel_kepek)?;
             tx.execute(
