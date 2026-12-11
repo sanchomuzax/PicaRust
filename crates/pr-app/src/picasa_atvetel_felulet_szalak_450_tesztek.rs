@@ -118,7 +118,9 @@ fn pmp_450_wordhash_import_public_child() -> Result<(), String> {
         return Ok(());
     };
     let muvelet = super::Muvelet::KeziAdatAtvetel(db3);
-    if super::picasa_adatimport_futtatasa(&muvelet, &[], std::path::Path::new(&index))?.is_none() {
+    if super::picasa_adatimport_futtatasa(&muvelet, &[], std::path::Path::new(&index), &|_| {})?
+        .is_none()
+    {
         return Err("az import nem indult el".to_string());
     }
     Ok(())
