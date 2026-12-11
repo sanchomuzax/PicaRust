@@ -372,6 +372,7 @@ impl Kezelo {
             lathato_belyegkepek: self.allapot.borrow().belyegkepre_var(),
             hatter_belyegkepek: self.munkak.van_hatterben(),
             arckereses: arc.kesz.load(Ordering::SeqCst) < arc.osszes.load(Ordering::SeqCst),
+            szinindexeles: self.kereses.borrow().szinindex_fut(),
             nezo_nyitva: app.get_nezo_nyitva(),
         }
     }

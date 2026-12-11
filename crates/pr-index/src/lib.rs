@@ -76,6 +76,7 @@ use schema::{
 };
 
 pub use allapot_adat::AllapotAdat;
+pub use szin_gyorsitar::szintokenes_kereses;
 
 /// Egy indexelt mappa összefoglaló sora.
 #[derive(Debug, Clone, PartialEq, Eq)]

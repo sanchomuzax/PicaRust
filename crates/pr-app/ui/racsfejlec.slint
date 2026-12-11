@@ -7,8 +7,12 @@ export component FejlecGomb inherits Rectangle {
     in property <bool> tiltott: false;
     in property <string> felirat;
     in property <bool> interaktiv: false;
+    // a felirat függőleges igazítása a PicasaPy képéhez (a Slint 1 px-lel feljebb rajzol)
+    in property <length> felirat-eltolas: 0px;
     out property <length> szoveg-szelesseg: szoveg.preferred-width;
     callback lenyomva();
+    // felengedéskor, a gombon belül (a PicasaPy műveletgombjai így sülnek el)
+    callback kattintva();
 
     height: 22px;
     border-width: 1px;
@@ -35,6 +39,7 @@ export component FejlecGomb inherits Rectangle {
     }
 
     szoveg := Text {
+        y: root.felirat-eltolas;
         width: parent.width;
         height: parent.height;
         horizontal-alignment: center;
@@ -53,6 +58,9 @@ export component FejlecGomb inherits Rectangle {
                 && esemeny.button == PointerEventButton.left) {
                 root.lenyomva();
             }
+        }
+        clicked => {
+            root.kattintva();
         }
     }
 }

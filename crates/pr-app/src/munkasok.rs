@@ -22,8 +22,11 @@ mod kereso_szal;
 mod konyvtar;
 #[path = "munkasok_picasa.rs"]
 pub mod picasa;
+#[path = "munkasok_szinindex.rs"]
+pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
 pub use kereso_szal::{indit_kereso, KeresoKeres};
+pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
 mod allapot;
 pub use allapot::AllapotAdatok;
@@ -95,6 +98,8 @@ pub enum Eredmeny {
         sorszam: u64,
         talalat: Result<Option<HashSet<PathBuf>>, String>,
     },
+    /// A színbesorolás haladása (#455).
+    Szinindex(SzinindexJel),
 }
 
 /// Az index fájlneve a gyorstárban.

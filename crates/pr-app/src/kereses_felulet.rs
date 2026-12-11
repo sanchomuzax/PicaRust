@@ -13,13 +13,16 @@ use slint::ComponentHandle;
 
 use super::Kezelo;
 use crate::felulet_generalt::KeresoAllapot;
-use crate::munkasok::{self, Eredmeny, KeresoKeres, Mappa};
+use crate::munkasok::{self, Eredmeny, KeresoKeres, Mappa, SzinindexJel};
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::szurogombok::{Gomb, Nezet, SzuroAllapot};
-use crate::{naplo, AppWindow};
+use crate::{naplo, AppWindow, HibasavAllapot};
 
 #[path = "kereses_ikonok.rs"]
 pub(crate) mod ikonok;
+#[path = "kereses_szinindex.rs"]
+pub(crate) mod szinindex;
+use szinindex::{KeresOka, SzinFeltoltes};
 
 /// A keresőmező hátterének jelzése, ahogy a `keresosav.slint` érti.
 const NINCS_KERESES: i32 = 0;
@@ -46,6 +49,8 @@ pub(super) struct KeresesKezelo {
     /// A még meg nem válaszolt állapotsori adatkérések száma.
     fuggo_adatkeresek: usize,
     hiba: Option<String>,
+    /// A színkeresés gyorsítótárának háttérbeli feltöltése.
+    szin: SzinFeltoltes,
 }
 
 impl KeresesKezelo {
@@ -72,6 +77,7 @@ impl KeresesKezelo {
             visszaallitando: None,
             fuggo_adatkeresek: 0,
             hiba: None,
+            szin: SzinFeltoltes::uj(),
         }
     }
 
@@ -103,6 +109,7 @@ impl KeresesKezelo {
         self.sorszam += 1;
         self.valaszra_var = false;
         self.hiba = None;
+        self.szin.felhasznaloi_keres();
         if self.szuro.nezet() == Nezet::Konyvtar {
             self.racsot_szur(app, None);
         } else {
@@ -129,6 +136,34 @@ impl KeresesKezelo {
     fn hibat_jegyez(&mut self, hiba: String) {
         naplo(&format!("keresesi hiba: {hiba}"));
         self.hiba = Some(format!("A keresés nem sikerült: {hiba}"));
+    }
+
+    pub(super) fn szinindex_fut(&self) -> bool {
+        self.szin.fut()
+    }
+
+    fn szinindex_jel(&mut self, app: &AppWindow, jel: SzinindexJel) {
+        match jel {
+            SzinindexJel::Hiany {
+                sorszam,
+                kesz,
+                osszes,
+            } if sorszam == self.sorszam => self.szin.hiany(app, kesz, osszes),
+            SzinindexJel::Hiany { .. } => {}
+            SzinindexJel::Haladas { kesz, osszes } => self.szin.haladas(app, kesz, osszes),
+            SzinindexJel::Vege => self.szinindex_vege(app),
+        }
+    }
+
+    /// A besorolás végén a még nyitott színes keresés magától frissül (PicasaPy
+    /// `_refresh_after_color_index`).
+    fn szinindex_vege(&mut self, app: &AppWindow) {
+        let oka = self.szin.vege(app);
+        if pr_index::szintokenes_kereses(self.szuro.keresoszoveg()) {
+            self.szin.belso_keres(oka, self.valaszra_var);
+            self.sorszam += 1;
+            self.kerest_kuld();
+        }
     }
 
     pub(super) fn hibaszoveg(&self) -> Option<String> {
@@ -179,6 +214,7 @@ impl KeresesKezelo {
             return;
         }
         self.fuggo_adatkeresek += 1;
+        self.szin.belso_keres(KeresOka::Valtozas, self.valaszra_var);
         self.sorszam += 1;
         self.kerest_kuld();
     }
@@ -343,6 +379,10 @@ fn visszahivasokat_bekot(app: &AppWindow, kereses: &Rc<RefCell<KeresesKezelo>>) 
         app.global::<KeresoAllapot>().set_opciok_nyitva(false);
     });
 
+    let k = Rc::clone(kereses);
+    app.global::<HibasavAllapot>()
+        .on_szinindex_leallitasa(move || k.borrow_mut().szin.leallit());
+
     let (gyenge, k) = (app.as_weak(), Rc::clone(kereses));
     felulet.on_torles(move || {
         let Some(app) = gyenge.upgrade() else { return };
@@ -378,12 +418,24 @@ impl Kezelo {
 
     /// Elindítja a keresés háttérszálát a gyorstár indexére, és beköti a keresősávot.
     pub(crate) fn inditsd_a_keresot(&mut self, app: &AppWindow, gyorstar: &Path) {
-        let kereso = munkasok::indit_kereso(
-            gyorstar.join(munkasok::INDEX_FAJL),
-            self.eredmeny_ki.clone(),
-        );
-        self.kereses.borrow_mut().kereso = Some(kereso);
+        let index_ut = gyorstar.join(munkasok::INDEX_FAJL);
+        let kereso = munkasok::indit_kereso(index_ut.clone(), self.eredmeny_ki.clone());
+        {
+            let mut kereses = self.kereses.borrow_mut();
+            kereses.kereso = Some(kereso);
+            kereses.szin.bekot(index_ut, self.eredmeny_ki.clone());
+        }
         visszahivasokat_bekot(app, &self.kereses);
+    }
+
+    /// A besorolás háttérmunkásának üzenete.
+    pub(super) fn szinindex_jel(&self, app: &AppWindow, jel: SzinindexJel) {
+        self.kereses.borrow_mut().szinindex_jel(app, jel);
+    }
+
+    #[cfg(test)]
+    pub(super) fn szin_besorolo_teszthez(&self, besorolo: munkasok::Besorolo) {
+        self.kereses.borrow_mut().szin.besorolo = besorolo;
     }
 
     /// Egy keresőszó beírása kívülről (képernyőkép-mód), mintha a felhasználó gépelte volna.

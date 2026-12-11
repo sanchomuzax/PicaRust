@@ -143,3 +143,64 @@ fn a_regi_meres_nem_gyorsitotarozza_a_megvaltozott_keppontot() -> Result<(), Str
         .any(|kep| kep.ut.file_name().is_some_and(|nev| nev == "piros.jpg")));
     Ok(())
 }
+
+#[test]
+fn a_haladas_a_fenykepeket_es_a_nyers_kepeket_szamolja() -> Result<(), String> {
+    let proba = ProbaMappa::uj()?;
+    for nev in ["nyers.nef", "film.mp4"] {
+        std::fs::write(proba.keptar().join(nev), b"teszt").map_err(|h| h.to_string())?;
+    }
+    let mut index = proba.index()?;
+
+    let haladas = index.szinindex_haladas().map_err(|h| h.to_string())?;
+    assert_eq!(haladas, (0, 4), "a videó nem számít");
+    let jeloltek = index.szinindex_jeloltek().map_err(|h| h.to_string())?;
+    assert_eq!(
+        nevek(&jeloltek),
+        ["kek.jpg", "nyers.nef", "piros.jpg", "szurke.jpg"]
+    );
+
+    let elso: Vec<_> = jeloltek
+        .into_iter()
+        .take(3)
+        .map(|kep| elvart(kep, &[]))
+        .collect();
+    index
+        .szintokeneket_tarol(&elso)
+        .map_err(|h| h.to_string())?;
+    assert_eq!(
+        index.szinindex_haladas().map_err(|h| h.to_string())?,
+        (3, 4)
+    );
+    assert_eq!(
+        nevek(&index.szinindex_jeloltek().map_err(|h| h.to_string())?),
+        ["szurke.jpg"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_hiany_csak_szinkeresesnel_es_hianyos_gyorstarnal_van() -> Result<(), String> {
+    let proba = ProbaMappa::uj()?;
+    let mut index = proba.index()?;
+    let hiany =
+        |index: &mut Index, szoveg: &str| index.szinindex_hiany(szoveg).map_err(|h| h.to_string());
+
+    assert_eq!(hiany(&mut index, "color:red")?, Some((0, 3)));
+    assert_eq!(hiany(&mut index, "piros")?, None);
+    assert_eq!(hiany(&mut index, "-color:red")?, None);
+    assert!(crate::szintokenes_kereses("piros color:red"));
+    assert!(!crate::szintokenes_kereses("piros"));
+
+    let mind: Vec<_> = index
+        .szinindex_jeloltek()
+        .map_err(|h| h.to_string())?
+        .into_iter()
+        .map(|kep| elvart(kep, &[]))
+        .collect();
+    index
+        .szintokeneket_tarol(&mind)
+        .map_err(|h| h.to_string())?;
+    assert_eq!(hiany(&mut index, "color:red")?, None);
+    Ok(())
+}
