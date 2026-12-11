@@ -16,7 +16,7 @@ const KINT: (f32, f32) = (300.0, 100.0);
 // a másodpéldány-jelző az eszköztáron, a videó gombja mellett
 const DUPE_JELZO: (f32, f32) = (484.0, 46.5);
 // a mező jobb széle az 1000 px-es ablakban
-const MEZO_JOBB: f32 = 860.0;
+const MEZO_JOBB: f32 = 953.0;
 
 const MASODPELDANYOK: [&str; 5] = [
     "kutya.png",
@@ -317,7 +317,9 @@ fn picasapy_referencia() -> Option<PathBuf> {
         .nth(2)?
         .join(".meres")
         .join("picasapy-keresesi-opciok");
-    alap.join("picasapy-dupe.png").is_file().then_some(alap)
+    alap.join("1000/picasapy-dupe.png")
+        .is_file()
+        .then_some(alap)
 }
 
 fn kepernyo(p: &mut Proba) -> Result<RgbImage, String> {
@@ -334,6 +336,28 @@ fn kepernyo(p: &mut Proba) -> Result<RgbImage, String> {
         .collect();
     RgbImage::from_raw(meret.width, meret.height, nyers)
         .ok_or_else(|| "a kirajzolt puffer mérete nem egyezik a képével".to_string())
+}
+
+/// A keret sötét, szöveg nélküli vízszintes képpontsora.
+fn sotet_sor_szakasza(kep: &RgbImage, y: u32, x0: u32, x1: u32) -> Option<(u32, u32)> {
+    if y >= kep.height() || x0 >= x1 || x1 > kep.width() {
+        return None;
+    }
+    let mut legjobb = None;
+    let mut kezdet = None;
+    for x in x0..=x1 {
+        let sotet = x < x1 && kep.get_pixel(x, y).0.iter().all(|csatorna| *csatorna < 220);
+        if sotet && kezdet.is_none() {
+            kezdet = Some(x);
+        } else if !sotet {
+            if let Some(bal) = kezdet.take() {
+                if legjobb.is_none_or(|(regi_bal, regi_jobb)| regi_jobb - regi_bal < x - bal) {
+                    legjobb = Some((bal, x));
+                }
+            }
+        }
+    }
+    legjobb.filter(|(bal, jobb)| jobb - bal >= 100)
 }
 
 /// Egy elem összevetése: a PicasaPy-ban és itt is a saját helyéről kivágva.
@@ -390,9 +414,9 @@ fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> 
         &kep,
         &Elem {
             allapot: "kereso-nyito-gomb",
-            py_kep: "picasapy-mezo-szoveg.png",
+            py_kep: "1000/picasapy-mezo-szoveg.png",
             py_hely: (908, 39),
-            hely: (815, 37),
+            hely: (908, 39),
             meret: (20, 18),
         },
     )?);
@@ -404,9 +428,9 @@ fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> 
         &kep,
         &Elem {
             allapot: "legordulo-kereses",
-            py_kep: "picasapy-nyitva-kereses.png",
+            py_kep: "1000/picasapy-nyitva-kereses.png",
             py_hely: (673, 64),
-            hely: (580, 64),
+            hely: (673, 64),
             meret: (280, 101),
         },
     )?);
@@ -423,9 +447,9 @@ fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> 
         &kep,
         &Elem {
             allapot: "legordulo-arc",
-            py_kep: "picasapy-arc.png",
+            py_kep: "1000/picasapy-arc.png",
             py_hely: (673, 64),
-            hely: (580, 64),
+            hely: (673, 64),
             meret: (280, 101),
         },
     )?);
@@ -441,9 +465,9 @@ fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> 
         &kep,
         &Elem {
             allapot: "legordulo-masodpeldany",
-            py_kep: "picasapy-dupe.png",
-            py_hely: (654, 64),
-            hely: (580, 64),
+            py_kep: "1000/picasapy-dupe.png",
+            py_hely: (673, 64),
+            hely: (673, 64),
             meret: (280, 101),
         },
     )?);
@@ -452,12 +476,191 @@ fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> 
         &kep,
         &Elem {
             allapot: "masodpeldany-jelzo",
-            py_kep: "picasapy-dupe.png",
+            py_kep: "1000/picasapy-dupe.png",
             py_hely: (473, 41),
             hely: (473, 37),
             meret: (22, 20),
         },
     )?);
+
+    assert!(hibak.is_empty(), "{hibak:?}");
+    Ok(())
+}
+
+#[test]
+fn a_keresomezo_es_a_legordulo_helye_a_picasapy_meresehez_igazodik() -> Result<(), String> {
+    let Some(mappa) = picasapy_referencia() else {
+        return writeln!(
+            std::io::stdout().lock(),
+            "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"
+        )
+        .map_err(|hiba| hiba.to_string());
+    };
+    let mut hibak = Vec::new();
+    let mut p = Proba::uj("keresesi-opciok-elrendezes-462")?;
+    p.var(&MIND)?;
+
+    // A PicasaPy mindkét ablakméreténél futtatott offscreen mérésből származó adatok.
+    for (szelesseg, mezo_x, mezo_szel, mezo_jobb, legordulo_x, gomb_x, kepnev) in [
+        (
+            1000_u32,
+            638_u32,
+            315_u32,
+            953_u32,
+            673_u32,
+            681_u32,
+            "1000/picasapy-nyitva-kereses.png",
+        ),
+        (
+            1280_u32,
+            750_u32,
+            483_u32,
+            1233_u32,
+            953_u32,
+            961_u32,
+            "1280/picasapy-nyitva-kereses.png",
+        ),
+    ] {
+        p.ablak.set_size(PhysicalSize::new(szelesseg, 680));
+        p.kattint((szelesseg as f32 - 300.0, 46.5));
+        if p.mezo().is_empty() {
+            p.gepel("tenger");
+            p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
+        }
+        if !nyitva(&p) {
+            p.kattint(opciok_gomb(&p));
+        }
+        if !nyitva(&p) {
+            hibak.push(format!("a legördülő nem nyílt ki {szelesseg}px-nél"));
+            continue;
+        }
+
+        let kep = kepernyo(&mut p)?;
+        let py_ut = mappa.join(kepnev);
+        let py = image::open(&py_ut)
+            .map_err(|hiba| format!("{} nem olvasható: {hiba}", py_ut.display()))?
+            .into_rgb8();
+        let mezo_jobb_pr = opciok_gomb(&p).0 + 35.0;
+        println!(
+            "FELULETPOZICIO: keresomezo-{szelesseg} PicasaPy=({mezo_x},36,{mezo_szel},24) PicaRust=jobb:{mezo_jobb_pr:.1}"
+        );
+        if (mezo_jobb_pr - mezo_jobb as f32).abs() > 3.0 {
+            hibak.push(format!(
+                "a keresőmező jobb széle {szelesseg}px-nél {mezo_jobb_pr:.1}, várt {mezo_jobb}"
+            ));
+        }
+
+        for (sor, nev) in [(36_u32, "felso"), (59_u32, "also")] {
+            let roi_x = mezo_x.saturating_sub(4);
+            let roi_jobb = (mezo_x + mezo_szel + 4).min(kep.width());
+            let py_szakasz = sotet_sor_szakasza(&py, sor, roi_x, roi_jobb);
+            let pr_szakasz = sotet_sor_szakasza(&kep, sor, roi_x, roi_jobb);
+            println!(
+                "FELULETPOZICIO: keresomezo-{szelesseg}-{nev} PicasaPy={py_szakasz:?} PicaRust={pr_szakasz:?}"
+            );
+            match (py_szakasz, pr_szakasz) {
+                (Some((py_bal, py_jobb)), Some((pr_bal, pr_jobb)))
+                    if py_bal.abs_diff(pr_bal) <= 3 && py_jobb.abs_diff(pr_jobb) <= 3 => {}
+                _ => hibak.push(format!(
+                    "a keresőmező {nev} kerete {szelesseg}px-nél nem egyezik: PicasaPy={py_szakasz:?}, PicaRust={pr_szakasz:?}"
+                )),
+            }
+            let allapot = match (szelesseg, nev) {
+                (1000, "felso") => "eszkoztar-keresomezo-1000-felso",
+                (1000, _) => "eszkoztar-keresomezo-1000-also",
+                (1280, "felso") => "eszkoztar-keresomezo-1280-felso",
+                _ => "eszkoztar-keresomezo-1280-also",
+            };
+            if let Some(hiba) = merj(
+                &mappa,
+                &kep,
+                &Elem {
+                    allapot,
+                    py_kep: kepnev,
+                    py_hely: (mezo_x, sor),
+                    hely: (mezo_x, sor),
+                    meret: (mezo_szel, 1),
+                },
+            )? {
+                hibak.push(hiba);
+            }
+        }
+
+        let arc = opcio(&p, true);
+        let dupe = opcio(&p, false);
+        let legordulo_pr_x = arc.0 - 113.5;
+        println!(
+            "FELULETPOZICIO: legordulo-{szelesseg} PicasaPy=({legordulo_x},64,280,101) PicaRust-x={legordulo_pr_x:.1}; arc PicasaPy=({},108.5) PicaRust=({:.1},{:.1}); dupe PicasaPy=({},142.5) PicaRust=({:.1},{:.1})",
+            gomb_x + 105,
+            arc.0,
+            arc.1,
+            gomb_x + 105,
+            dupe.0,
+            dupe.1,
+        );
+        for (nev, mert, vart) in [
+            ("legördülő bal széle", legordulo_pr_x, legordulo_x as f32),
+            ("arc gomb középpontja", arc.0, gomb_x as f32 + 105.5),
+            ("arc gomb függőleges középpontja", arc.1, 108.5),
+            ("másodpéldány gomb függőleges középpontja", dupe.1, 142.5),
+        ] {
+            if (mert - vart).abs() > 3.0 {
+                hibak.push(format!(
+                    "{nev} {szelesseg}px-nél {mert:.1}, PicasaPy {vart:.1}"
+                ));
+            }
+        }
+
+        for (sor, nev, py_x, meret) in [
+            (64_u32, "legordulo-keret", legordulo_x, 280_u32),
+            (94_u32, "legordulo-arc-felso", gomb_x, 211_u32),
+            (122_u32, "legordulo-arc-also", gomb_x, 211_u32),
+            (128_u32, "legordulo-dupe-felso", gomb_x, 211_u32),
+            (156_u32, "legordulo-dupe-also", gomb_x, 211_u32),
+        ] {
+            if sor != 64 {
+                let roi_x = py_x.saturating_sub(4);
+                let roi_jobb = (py_x + meret + 4).min(kep.width());
+                let py_szakasz = sotet_sor_szakasza(&py, sor, roi_x, roi_jobb);
+                let pr_szakasz = sotet_sor_szakasza(&kep, sor, roi_x, roi_jobb);
+                println!(
+                    "FELULETPOZICIO: {nev}-{szelesseg} PicasaPy={py_szakasz:?} PicaRust={pr_szakasz:?}"
+                );
+                match (py_szakasz, pr_szakasz) {
+                    (Some((py_bal, py_jobb)), Some((pr_bal, pr_jobb)))
+                        if py_bal.abs_diff(pr_bal) <= 3 && py_jobb.abs_diff(pr_jobb) <= 3 => {}
+                    _ => hibak.push(format!(
+                        "{nev} {szelesseg}px-nél nem egyezik: PicasaPy={py_szakasz:?}, PicaRust={pr_szakasz:?}"
+                    )),
+                }
+            }
+            let allapot = match (szelesseg, nev) {
+                (1000, "legordulo-keret") => "legordulo-kereses-1000-keret",
+                (1000, "legordulo-arc-felso") => "legordulo-kereses-1000-arc-felso",
+                (1000, "legordulo-arc-also") => "legordulo-kereses-1000-arc-also",
+                (1000, "legordulo-dupe-felso") => "legordulo-kereses-1000-dupe-felso",
+                (1000, _) => "legordulo-kereses-1000-dupe-also",
+                (1280, "legordulo-keret") => "legordulo-kereses-1280-keret",
+                (1280, "legordulo-arc-felso") => "legordulo-kereses-1280-arc-felso",
+                (1280, "legordulo-arc-also") => "legordulo-kereses-1280-arc-also",
+                (1280, "legordulo-dupe-felso") => "legordulo-kereses-1280-dupe-felso",
+                _ => "legordulo-kereses-1280-dupe-also",
+            };
+            if let Some(hiba) = merj(
+                &mappa,
+                &kep,
+                &Elem {
+                    allapot,
+                    py_kep: kepnev,
+                    py_hely: (py_x, sor),
+                    hely: (py_x, sor),
+                    meret: (meret, 1),
+                },
+            )? {
+                hibak.push(hiba);
+            }
+        }
+    }
 
     assert!(hibak.is_empty(), "{hibak:?}");
     Ok(())

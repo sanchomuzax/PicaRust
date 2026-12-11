@@ -3,8 +3,8 @@
 //
 // A sáv csak megjelenít és eseményt továbbít. A gombok szabályai a `szurogombok.rs` modellben,
 // a lekérdezés a keresés háttérszálán él; a Rust oldal a `KeresoAllapot` globálist köti be.
-// A helyek a PicasaPy eszköztáráéi (`MainToolbar.qml`): a szűrőzóna 0,4·W - 2, a mező
-// 0,4·W + 238 képpontnál kezdődik. A mező jobb széle az eszköztár két nézetgombja előtt áll meg.
+// A szűrőzóna 0,4·W - 2 képpontnál kezdődik, a keresőmező 0,4·W + 238-nál. A mező jobb széle
+// a mért PicasaPy-érték szerint 47 képpontra áll az ablak jobb szélétől.
 
 export global KeresoAllapot {
     in-out property <string> szoveg;
@@ -153,8 +153,8 @@ export component Keresosav inherits Rectangle {
     out property <length> opciok-gomb-y: root.height / 2;
     // a bal korlát az eszköztár bal oldali felirata
     private property <length> gomb-bal: max(root.width * 0.4 - 2px, 345px);
-    // a jobb oldalon a „Lapos” és a „Fanézet” gomb áll
-    private property <length> mezo-jobb: root.width - 140px;
+    // a mező jobb széle a PicasaPy mérése szerint 47 px-re van az ablak szélétől
+    private property <length> mezo-jobb: root.width - 47px;
     private property <bool> gombok-latszanak: root.mezo-jobb - root.gomb-bal >= 160px;
     private property <length> mezo-bal: root.gombok-latszanak
         ? max(root.gomb-bal + (KeresoAllapot.dupe-aktiv ? 105px : 80px),
@@ -190,9 +190,9 @@ export component Keresosav inherits Rectangle {
 
     Rectangle {
         x: root.mezo-bal;
-        y: (root.height - 20px) / 2;
+        y: 7px;
         width: max(0px, root.mezo-jobb - root.mezo-bal);
-        height: 20px;
+        height: 24px;
         clip: true;
         border-radius: 3px;
         border-width: 1px;
@@ -202,7 +202,7 @@ export component Keresosav inherits Rectangle {
 
         Image {
             x: 6px;
-            y: 4px;
+            y: 6px;
             width: 12px;
             height: 12px;
             source: KeresoAllapot.nagyito-ikon;
@@ -211,9 +211,9 @@ export component Keresosav inherits Rectangle {
 
         mezo := TextInput {
             x: 23px;
-            y: 1px;
+            y: 4px;
             width: max(0px, (opciok-gomb.visible ? opciok-gomb.x - 5px : parent.width - 6px) - 23px);
-            height: parent.height - 2px;
+            height: 17px;
             text <=> KeresoAllapot.szoveg;
             single-line: true;
             vertical-alignment: center;
@@ -240,7 +240,7 @@ export component Keresosav inherits Rectangle {
         // legördülőnél látszik (PicasaPy `searchbutton`)
         opciok-gomb := NyomoGomb {
             x: parent.width - (mezo.text == "" ? 26px : 45px);
-            y: 1px;
+            y: 3px;
             width: 20px;
             height: 18px;
             visible: mezo.has-focus || mezo.text != "" || KeresoAllapot.opciok-nyitva;
@@ -263,7 +263,7 @@ export component Keresosav inherits Rectangle {
 
         if mezo.text != "": Rectangle {
             x: parent.width - 20px;
-            y: 3px;
+            y: 5px;
             width: 14px;
             height: 14px;
             border-radius: 7px;
@@ -292,8 +292,8 @@ export component KeresesiOpciok inherits Rectangle {
     private property <bool> nyitva: KeresoAllapot.opciok-nyitva;
     changed nyitva => { if (self.nyitva) { root.fokusz-kerve(); } }
 
-    // a jobb szél a keresőmezőéhez igazodik (`Keresosav.mezo-jobb`)
-    private property <length> bal: max(8px, root.width - 420px);
+    // a 280 px-es legördülő jobb széle a keresőmező jobb széléhez igazodik
+    private property <length> bal: max(8px, root.width - 327px);
     // a gombok olyan szélesek, mint a leghosszabb elem (PicasaPy `ColumnLayout`)
     private property <length> gomb-szelesseg: max(211px, meretezo.preferred-width);
     private property <length> elso-y: KeresoAllapot.opciok-szoveg == "" ? 8px : 30px;
