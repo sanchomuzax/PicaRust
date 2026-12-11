@@ -44,6 +44,7 @@ struct Proba {
     valaszok: Receiver<Eredmeny>,
     keptar: PathBuf,
     sorszam: u64,
+    index_ut: PathBuf,
     _mappa: TesztMappa,
 }
 
@@ -71,12 +72,34 @@ impl Proba {
             .map_err(|h| h.to_string())?;
         let (ki, valaszok) = mpsc::channel();
         Ok(Self {
-            kuldo: indit_kereso(index_ut, ki),
+            kuldo: indit_kereso(index_ut.clone(), ki),
             valaszok,
             keptar,
             sorszam: 0,
+            index_ut,
             _mappa: mappa,
         })
+    }
+
+    fn bejaras_ujra(&self) -> Result<(), String> {
+        self.kuldo
+            .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&self.keptar)))
+            .map_err(|h| h.to_string())
+    }
+
+    fn relativ<'a>(&self, utak: impl IntoIterator<Item = &'a PathBuf>) -> BTreeSet<String> {
+        utak.into_iter()
+            .filter_map(|ut| ut.strip_prefix(&self.keptar).ok())
+            .map(|ut| ut.to_string_lossy().replace('\\', "/"))
+            .collect()
+    }
+
+    /// A még színtoken nélkül álló képek: ezeket a következő színkeresés dolgozza fel.
+    fn fuggoben(&self) -> Result<Option<BTreeSet<String>>, String> {
+        let kepek = Index::megnyit(&self.index_ut)
+            .and_then(|mut index| index.szinre_varo_kepek("color:red"))
+            .map_err(|h| h.to_string())?;
+        Ok(Some(self.relativ(kepek.iter().map(|kep| &kep.ut))))
     }
 
     /// A kért állapot látszó képei a képtárhoz viszonyítva; `None` a teljes képtár.
@@ -96,12 +119,7 @@ impl Proba {
             return Err("nem keresési válasz érkezett".to_string());
         };
         assert_eq!(sorszam, self.sorszam, "a válasz a kérés sorszámát viszi");
-        Ok(talalat?.map(|utak| {
-            utak.iter()
-                .filter_map(|ut| ut.strip_prefix(&self.keptar).ok())
-                .map(|ut| ut.to_string_lossy().replace('\\', "/"))
-                .collect()
-        }))
+        Ok(talalat?.map(|utak| self.relativ(&utak)))
     }
 }
 
@@ -119,6 +137,214 @@ fn a_szoveg_a_nev_talalatait_adja_az_ures_allapot_a_teljes_keptarat() -> Result<
         nevek(["a/tenger.jpg", "b/tenger.mp4"])
     );
     assert_eq!(p.keres(alap.kereses("nincsilyen"))?, nevek([]));
+    Ok(())
+}
+
+#[test]
+fn a_szinkereso_a_hatterben_szamol_es_a_racsot_szintoken_szerint_szuri() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    for (nev, rgb) in [
+        ("a/holiday-piros.png", [255, 0, 0]),
+        ("a/holiday-kek.png", [0, 0, 255]),
+        ("a/holiday-szurke.png", [128, 128, 128]),
+    ] {
+        let ut = p.keptar.join(nev);
+        if let Some(szulo) = ut.parent() {
+            std::fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
+        }
+        image::RgbImage::from_pixel(1, 1, image::Rgb(rgb))
+            .save(&ut)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    p.kuldo
+        .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
+        .map_err(|hiba| hiba.to_string())?;
+
+    let alap = SzuroAllapot::default();
+    assert_eq!(
+        p.keres(alap.kereses("color:red"))?,
+        nevek(["a/holiday-piros.png"])
+    );
+    assert_eq!(
+        p.keres(alap.kereses("color:white"))?,
+        nevek(["a/holiday-szurke.png"])
+    );
+    assert_eq!(
+        p.keres(alap.kereses("color:red holiday"))?,
+        nevek(["a/holiday-piros.png"])
+    );
+    Ok(())
+}
+
+/// Hexa leírás bájtokká; a minták a PicasaPy (Pillow) által írt fájlok.
+fn hexbol(hex: &str) -> Result<Vec<u8>, String> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| {
+            let ketto = hex.get(i..i + 2).ok_or("páratlan hexa")?;
+            u8::from_str_radix(ketto, 16).map_err(|h| h.to_string())
+        })
+        .collect()
+}
+
+/// 2x2-es egyszínű képek: sárga TIFF, zöld BMP, kék GIF, lila WebP, `.jpg` nevű narancs PNG
+/// és piros TGA. A PicasaPy az első ötöt a megnevezett színbe sorolja, a TGA-t nem tudja
+/// dekódolni (az `compute_photo_color` futtatásával mérve).
+const FORMATUM_MINTAK: [(&str, &str); 6] = [
+    (
+        "a/minta.tif",
+        "49492a00080000000a0000010400010000000200000001010400010000000200000002010300030000008600000003010300010000000100000006010300010000000200000011010400010000008c00000015010300010000000300000016010400010000000200000017010400010000000c0000001c010300010000000100000000000000080008000800ffff00ffff00ffff00ffff00",
+    ),
+    (
+        "a/minta.bmp",
+        "424d460000000000000036000000280000000200000002000000010018000000000010000000c40e0000c40e0000000000000000000000ff0000ff00000000ff0000ff000000",
+    ),
+    (
+        "a/minta.gif",
+        "474946383761020002008100000000ff0000000000000000002c0000000002000200000806000108041010003b",
+    ),
+    (
+        "a/minta.webp",
+        "524946461c000000574542505650384c100000002f01400000071005ec7fff0311d1ff00",
+    ),
+    (
+        "a/alnevu.jpg",
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001649444154789c63fcdfc0c0c0c0c0c4c0c0c0c0c00000131d0183191f647d0000000049454e44ae426082",
+    ),
+    (
+        "a/minta.tga",
+        "0000020000000000000000000200020018000000ff0000ff0000ff0000ff000000000000000054525545564953494f4e2d5846494c452e00",
+    ),
+];
+
+#[test]
+fn besorolas_a_tobbi_formatumban_es_alnevu_png_nel_is_tortenik() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    for (nev, hex) in FORMATUM_MINTAK {
+        fajlt_ir(&p.keptar.join(nev), &hexbol(hex)?)?;
+    }
+    p.bejaras_ujra()?;
+
+    let alap = SzuroAllapot::default();
+    for (szin, nev) in [
+        ("color:yellow", "a/minta.tif"),
+        ("color:green", "a/minta.bmp"),
+        ("color:blue", "a/minta.gif"),
+        ("color:purple", "a/minta.webp"),
+        ("color:orange", "a/alnevu.jpg"),
+    ] {
+        assert_eq!(p.keres(alap.kereses(szin))?, nevek([nev]), "{szin}");
+    }
+    // a TGA-t a PicasaPy sem tudja dekódolni: üres sort kap, nem próbáljuk újra
+    assert_eq!(p.keres(alap.kereses("color:red"))?, nevek([]));
+    assert_eq!(p.fuggoben()?, nevek([]));
+    Ok(())
+}
+
+const PIROS: image::Rgb<u8> = image::Rgb([255, 0, 0]);
+const ZOLD: image::Rgb<u8> = image::Rgb([0, 255, 0]);
+const KEK: image::Rgb<u8> = image::Rgb([0, 0, 255]);
+
+#[test]
+fn besorolas_a_picasapy_kicsinyitett_rasztere_szerint_tortenik() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    // 4x4-es blokkok, a középső 2x2 kék: teljes felbontásban piros, a negyedelt raszter
+    // viszont a középső képpontokat mintázza (PicasaPy: `blue`)
+    let kozep = |v: u32| v % 4 == 1 || v % 4 == 2;
+    image::RgbImage::from_fn(
+        1024,
+        1024,
+        |x, y| {
+            if kozep(x) && kozep(y) {
+                KEK
+            } else {
+                PIROS
+            }
+        },
+    )
+    .save(p.keptar.join("a/blokk.png"))
+    .map_err(|h| h.to_string())?;
+    // egy képpont széles piros és zöld oszlopok: teljes felbontásban zöld, a felezett JPEG
+    // rasztere a kettő átlaga (PicasaPy: `yellow`)
+    let oszlopok = image::RgbImage::from_fn(512, 8, |x, _| if x % 2 == 0 { PIROS } else { ZOLD });
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95)
+        .encode_image(&oszlopok)
+        .map_err(|h| h.to_string())?;
+    fajlt_ir(&p.keptar.join("a/oszlop.jpg"), &jpeg)?;
+    p.bejaras_ujra()?;
+
+    let alap = SzuroAllapot::default();
+    assert_eq!(p.keres(alap.kereses("color:blue"))?, nevek(["a/blokk.png"]));
+    assert_eq!(
+        p.keres(alap.kereses("color:yellow"))?,
+        nevek(["a/oszlop.jpg"])
+    );
+    Ok(())
+}
+
+#[test]
+fn besorolas_olvasasi_hiba_utan_ujraprobalkozik_serult_fajlnal_nem() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    let zart = p.keptar.join("a/zart.png");
+    let felretett = p.keptar.join("a/zart.felre");
+    image::RgbImage::from_pixel(1, 1, PIROS)
+        .save(&zart)
+        .map_err(|h| h.to_string())?;
+    fajlt_ir(&p.keptar.join("a/serult.png"), b"nem kep")?;
+    fajlt_ir(&p.keptar.join("a/ures.jpg"), b"")?;
+    p.bejaras_ujra()?;
+    let alap = SzuroAllapot::default();
+    // a sima szöveges keresés megvárja, hogy a bejárás bekerüljön az indexbe
+    assert_eq!(p.keres(alap.kereses("zart"))?, nevek(["a/zart.png"]));
+
+    // a fájl helyén mappa áll: az olvasás hibát ad, mint egy lecsatolt meghajtónál
+    std::fs::rename(&zart, &felretett).map_err(|h| h.to_string())?;
+    std::fs::create_dir(&zart).map_err(|h| h.to_string())?;
+    assert_eq!(p.keres(alap.kereses("color:red"))?, nevek([]));
+    // a sérült és az üres fájl üres sort kapott, az olvashatatlan még függőben van
+    assert_eq!(p.fuggoben()?, nevek(["a/zart.png"]));
+
+    // az átnevezés megőrzi a méretet és a módosítás idejét
+    std::fs::remove_dir(&zart).map_err(|h| h.to_string())?;
+    std::fs::rename(&felretett, &zart).map_err(|h| h.to_string())?;
+    assert_eq!(p.keres(alap.kereses("color:red"))?, nevek(["a/zart.png"]));
+    assert_eq!(p.fuggoben()?, nevek([]));
+    Ok(())
+}
+
+fn egyszinu_jpeg(szel: u32, mag: u32, szin: image::Rgb<u8>) -> Result<Vec<u8>, String> {
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+        .encode_image(&image::RgbImage::from_pixel(szel, mag, szin))
+        .map_err(|h| h.to_string())?;
+    Ok(jpeg)
+}
+
+#[test]
+fn besorolas_nyers_fajlnal_a_legnagyobb_beagyazott_elonezetbol_tortenik() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    // nyers tároló: kis kék bélyegkép, hamis JPEG-kezdet, nagy piros előnézet (a LibRaw is a
+    // legnagyobbat adja: mesterséges DNG-n mérve `red`)
+    let tartalom = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        egyszinu_jpeg(32, 24, KEK)?,
+        vec![0xff, 0xd8, 0xff, 0x00, 0x11, 0x22],
+        egyszinu_jpeg(320, 240, PIROS)?,
+        vec![0x5a; 64],
+    ]
+    .concat();
+    fajlt_ir(&p.keptar.join("a/felvetel.NEF"), &tartalom)?;
+    p.bejaras_ujra()?;
+
+    let alap = SzuroAllapot::default();
+    assert_eq!(
+        p.keres(alap.kereses("color:red"))?,
+        nevek(["a/felvetel.NEF"])
+    );
+    assert_eq!(p.keres(alap.kereses("color:blue"))?, nevek([]));
+    // az előnézet nélküli `b/nyers.nef` is kapott (üres) sort
+    assert_eq!(p.fuggoben()?, nevek([]));
     Ok(())
 }
 

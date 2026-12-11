@@ -621,6 +621,13 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "menuViewSimplifiedTreeView",
         "menuFolderSlideshow",
         "menuToolsFolderManager",
+        "menuToolsSearchRed",
+        "menuToolsSearchOrange",
+        "menuToolsSearchYellow",
+        "menuToolsSearchGreen",
+        "menuToolsSearchBlue",
+        "menuToolsSearchPurple",
+        "menuToolsSearchBlack",
         "menuToolsImportFromPicasa",
     ];
     let mukodok: Vec<&str> = bejar()

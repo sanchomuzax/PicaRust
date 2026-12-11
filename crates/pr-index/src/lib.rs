@@ -49,6 +49,9 @@ pub mod pmp_thumbindex;
 mod pmp_thumbindex_tesztek;
 mod pmp_wordhash;
 mod schema;
+mod szin_gyorsitar;
+#[cfg(test)]
+mod szintokenek_tesztek;
 
 pub use albumok::{
     album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,

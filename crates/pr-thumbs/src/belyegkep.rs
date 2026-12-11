@@ -3,7 +3,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
-use std::io::BufReader;
+use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -70,7 +70,18 @@ fn dekodol_tajolassal(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation
 
 /// Dekódolás az `image` crate-tel, ugyanazzal a memóriakorláttal, mint az `image::open`.
 fn teljes_meretben(ut: &Path) -> ImageResult<(RgbImage, Orientation)> {
-    let mut dekoder = ImageReader::open(ut)?.into_decoder()?;
+    olvasobol(ImageReader::open(ut)?)
+}
+
+/// A már beolvasott fájl dekódolása; a formátumot a tartalom adja, nem a kiterjesztés.
+/// Az EXIF-tájolást nem alkalmazza.
+pub(crate) fn dekodol_bajtokbol(bajtok: &[u8]) -> ImageResult<RgbImage> {
+    let olvaso = ImageReader::new(Cursor::new(bajtok)).with_guessed_format()?;
+    olvasobol(olvaso).map(|(kep, _)| kep)
+}
+
+fn olvasobol<R: BufRead + Seek>(olvaso: ImageReader<R>) -> ImageResult<(RgbImage, Orientation)> {
+    let mut dekoder = olvaso.into_decoder()?;
     // ugyanaz a sorrend, mint az `ImageReader::decode`-ban: a lefoglalt bájtokkal csökkentett
     // korlát a dekóderre is érvényes
     let mut korlat = Limits::default();
@@ -177,6 +188,57 @@ mod tesztek {
         assert_eq!(nagy.dimensions(), (144, 108));
         let kicsi = kicsinyit(RgbImage::new(20, 10), 144, 144);
         assert_eq!(kicsi.dimensions(), (20, 10));
+        Ok(())
+    }
+
+    /// 2x2-es egyszínű képek: sárga TIFF, zöld BMP, kék GIF és lila WebP.
+    const TOVABBI_FORMATUMOK: [(&str, &str); 4] = [
+        (
+            "minta.tif",
+            "49492a00080000000a0000010400010000000200000001010400010000000200000002010300030000008600000003010300010000000100000006010300010000000200000011010400010000008c00000015010300010000000300000016010400010000000200000017010400010000000c0000001c010300010000000100000000000000080008000800ffff00ffff00ffff00ffff00",
+        ),
+        (
+            "minta.bmp",
+            "424d460000000000000036000000280000000200000002000000010018000000000010000000c40e0000c40e0000000000000000000000ff0000ff00000000ff0000ff000000",
+        ),
+        (
+            "minta.gif",
+            "474946383761020002008100000000ff0000000000000000002c0000000002000200000806000108041010003b",
+        ),
+        (
+            "minta.webp",
+            "524946461c000000574542505650384c100000002f01400000071005ec7fff0311d1ff00",
+        ),
+    ];
+
+    #[test]
+    fn a_tovabbi_formatumokbol_is_keszul_belyegkep() -> Result<(), String> {
+        let gy = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem talalhato a munkafa gyokere".to_string())?
+            .join(".tmp")
+            .join(format!("pr-444-belyeg-{}", std::process::id()));
+        std::fs::create_dir_all(&gy).map_err(|e| e.to_string())?;
+        let eredmenyek: Vec<_> = TOVABBI_FORMATUMOK
+            .iter()
+            .map(|(nev, hex)| {
+                let bajtok = (0..hex.len())
+                    .step_by(2)
+                    .filter_map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+                    .collect::<Vec<_>>();
+                let ut = gy.join(nev);
+                let meret = std::fs::write(&ut, bajtok)
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| betolt_vagy_keszit(&ut, 1, 1, &gy.join("gyorstar"), |_| {}))
+                    .map(|kep| (kep.szel, kep.mag));
+                (*nev, meret)
+            })
+            .collect();
+        let _ = std::fs::remove_dir_all(&gy);
+        for (nev, meret) in eredmenyek {
+            assert_eq!(meret, Ok((2, 2)), "{nev}");
+        }
         Ok(())
     }
 
