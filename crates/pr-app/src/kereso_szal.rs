@@ -176,7 +176,7 @@ fn szintokenek_a_fajlbol(ut: &Path) -> Option<Vec<String>> {
         Err(RaszterHiba::Tartalom(hiba)) => {
             // a PicasaPy is csak a nyers fájl sikertelen dekódolását naplózza
             if nyers {
-                naplo(&format!("a nyers fajl nem sorolhato be: {hiba}"));
+                naplo(&format!("a nyers fajl nem sorolható be: {hiba}"));
             }
             Some(Vec::new())
         }

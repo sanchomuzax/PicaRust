@@ -4,7 +4,23 @@ use std::collections::HashSet;
 
 use rusqlite::{params, params_from_iter, Connection, TransactionBehavior};
 
-use crate::{lekerdezesi_hiba, ut_bajtok, ut_betoltes, Hiba, KepSor};
+use crate::{keresesi_szoveg, lekerdezesi_hiba, ut_bajtok, ut_betoltes, Hiba, Index, KepSor};
+
+impl Index {
+    /// A színkereséshez hiányzó, feldolgozható képek. Színtoken nélküli keresésnél nem olvas indexet.
+    pub fn szinre_varo_kepek(&mut self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
+        if !keresesi_szoveg::szin_token_van(kereses) {
+            return Ok(Vec::new());
+        }
+        feldolgozatlan(&self.kapcsolat)
+    }
+
+    /// A dekódolt képek Picasa-színtokenjeit tárolja, ha a fájl azonossága az indexfrissítés óta
+    /// nem változott. A nem besorolható képet üres tokenlista jelöli.
+    pub fn szintokeneket_tarol(&mut self, tokenek: &[(KepSor, Vec<String>)]) -> Result<(), Hiba> {
+        tarol(&mut self.kapcsolat, tokenek)
+    }
+}
 
 const AKROMATIKUS: [&str; 3] = ["black", "white", "gray"];
 const SZINES: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "purple", "pink"];

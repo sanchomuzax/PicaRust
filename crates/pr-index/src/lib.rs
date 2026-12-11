@@ -377,20 +377,6 @@ impl Index {
         kepek::mappaban(&self.kapcsolat, mappa)
     }
 
-    /// A színkereséshez hiányzó, feldolgozható képek. Színtoken nélküli keresésnél nem olvas indexet.
-    pub fn szinre_varo_kepek(&mut self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
-        if !keresesi_szoveg::szin_token_van(kereses) {
-            return Ok(Vec::new());
-        }
-        szin_gyorsitar::feldolgozatlan(&self.kapcsolat)
-    }
-
-    /// A dekódolt képek Picasa-színtokenjeit tárolja, ha a fájl azonossága az indexfrissítés óta
-    /// nem változott. A nem besorolható képet üres tokenlista jelöli.
-    pub fn szintokeneket_tarol(&mut self, tokenek: &[(KepSor, Vec<String>)]) -> Result<(), Hiba> {
-        szin_gyorsitar::tarol(&mut self.kapcsolat, tokenek)
-    }
-
     /// A csillaggal jelölt képek útvonalát adja vissza.
     pub fn csillagos_kepek(&self) -> Result<Vec<PathBuf>, Hiba> {
         kepek::csillagos_kepek(&self.kapcsolat)
