@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.29.0] - 2026-12-11
+
+- A Picasa-adatbázis átvétele pontosabban követi a PicasaPy viselkedését (útvonal-leképezés, üres mappanév, wordhash-sorrend, névjegyek, hibaszövegek): a nem szabványos kódolású mappanevek nem mosódnak össze, a lógó linkek és a hálózati meghajtók útjai helyesen egyeznek, és a lassú meghajtólekérdezés nem akasztja meg az adatbázist. (#450)
+
 ## [0.28.0] - 2026-12-11
 
 - A keresőmezőben megjelent a PicasaPy `⌄` gombja a két kapcsolóval (csak arcos fotók, csak másodpéldányok), a csillag melletti arcgomb pedig mostantól működik. (#443)
