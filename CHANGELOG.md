@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.27.0] - 2026-12-11
+
+- A szín szerinti menüpontok és a color: keresés most szűrik a képeket (JPEG, PNG, TIFF, BMP, GIF, WebP, és beágyazott előnézet alapján a nyers képek is), a pillanatnyilag olvashatatlan képet a következő színkeresés újra megpróbálja, és a TIFF, BMP, GIF és WebP képek bélyegképe is látszik a képrácsban. (#444)
+
 ## [0.26.0] - 2026-12-11
 
 - A képrács ékezetes feliratokat is helyesen olvas, a TIFF-fájlokból pedig csak a szükséges metaadatot tölti be, és a ritkább szerkezetű fájlok (BigTIFF, csonka vagy al-képes TIFF) dátuma, felirata és helye is úgy jelenik meg, mint a PicasaPy-ban (#430).
