@@ -3,6 +3,9 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+mod tiff_olvasas;
+use tiff_olvasas::tiff_metaadat_elotag;
+
 use pr_ini::{mezok::photo_fields, IniDocument};
 use pr_meta::{gps::gps_from_exif, olvas as metaadat_olvas};
 use pr_scan::{fajltipusok::Fajta, Mappa};
@@ -289,9 +292,9 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
 }
 
 /// A megtartott metaadat legfeljebb 16 MiB. Ha egy JPEG SOS előtti szegmensei átlépik a határt,
-/// az üres előtag üres képmetaadatot eredményez. TIFF-nél a teljes korlátozott előtag kell az
-/// IFD-eltolások és az IPTC-adat olvasásához. PNG-nél az IDAT-adatokat keresés közben átugorja,
-/// így azok bájtjai nem csökkentik a megtartható metaadatkeretet.
+/// az üres előtag üres képmetaadatot eredményez. TIFF-nél csak az IFD0, valamint az Exif- és
+/// GPS-al-IFD szükséges mezőit olvassa. PNG-nél az IDAT-adatokat keresés közben átugorja, így azok
+/// bájtjai nem csökkentik a megtartható metaadatkeretet.
 fn olvas_metaadat_elotagot<R: Read + Seek>(mut olvaso: R) -> io::Result<Vec<u8>> {
     let mut elotag = Vec::new();
     if !append_read(&mut olvaso, &mut elotag, 2)? {
@@ -311,10 +314,7 @@ fn olvas_metaadat_elotagot<R: Read + Seek>(mut olvaso: R) -> io::Result<Vec<u8>>
         || elotag.starts_with(b"MM*\0")
         || elotag.starts_with(b"MM\0+")
     {
-        elotag.clear();
-        olvaso.seek(SeekFrom::Start(0))?;
-        olvaso.take(MAX_METAADAT_BAJT).read_to_end(&mut elotag)?;
-        return Ok(elotag);
+        return tiff_metaadat_elotag(&mut olvaso, elotag);
     }
     if elotag.as_slice() != b"\x89PNG\r\n\x1a\n" {
         return Ok(Vec::new());

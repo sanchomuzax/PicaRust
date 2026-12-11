@@ -45,6 +45,14 @@ KEPEK = (
     ("2025-tel", "tel-1.jpg", (240, 320), (200, 100, 50), "Sieles", ("sport", "tel"), 1, 1_000_060),
 )
 
+# Ezek a mérési esetek nem kerülnek a képernyőképek képtárába. A rácsadatot
+# külön, a képernyőképek után olvassuk ki a futó PicasaPy-modellből.
+MERESI_KEPEK = (
+    ("iptc_utf8.jpg", "Tópart"),
+    ("ini_cp1250.jpg", "Tópart, ősz"),
+    ("ini_latin1.jpg", "Tópart, ñar"),
+)
+
 
 def _picasapy_src(picasapy: Path) -> Path:
     src = picasapy / "src"
@@ -77,6 +85,31 @@ def keptar_keszit(gyoker: Path, picasapy: Path) -> list[tuple[str, bytes, int]]:
         os.utime(ut, (ido, ido))
         eredmeny.append((f"{mappa}/{nev}", ut.read_bytes(), ido))
     return eredmeny
+
+
+def meresi_kepek_keszit(gyoker: Path, picasapy: Path) -> None:
+    """Előkészíti az ékezetes IPTC- és ini-mérési eseteket."""
+    src = str(_picasapy_src(picasapy))
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from picasapy.metadata.iptc_writer import write_iptc_caption, write_iptc_keywords
+    from PIL import Image
+
+    for nev, _felirat in MERESI_KEPEK:
+        Image.new("RGB", (320, 240), (80, 120, 160)).save(gyoker / nev, "JPEG", quality=90)
+    if not write_iptc_caption(gyoker / MERESI_KEPEK[0][0], MERESI_KEPEK[0][1]):
+        raise RuntimeError("az ékezetes IPTC-felirat nem írható a mérési JPEG-be")
+    write_iptc_keywords(gyoker / MERESI_KEPEK[0][0], ("család", "nyár"))
+
+    # A PicasaPy a CP1250 bájtokat a régi fájlok Latin-1 tartalék dekódolásával
+    # jeleníti meg; a Rust mérésnek a tényleges modellelt eredményt kell követnie.
+    cp1250_szakasz = (
+        f"[{MERESI_KEPEK[1][0]}]\ncaption={MERESI_KEPEK[1][1]}\n".encode("cp1250")
+    )
+    latin1_szakasz = (
+        f"[{MERESI_KEPEK[2][0]}]\ncaption={MERESI_KEPEK[2][1]}\n".encode("latin-1")
+    )
+    (gyoker / ".picasa.ini").write_bytes(cp1250_szakasz + latin1_szakasz)
 
 
 def rust_minta_kiir(picasapy: Path) -> str:
@@ -142,12 +175,21 @@ def _cellafelirat_meres(photos) -> list[tuple[str, str, str, str]]:
                 str(adat["resolution"]),
             )
         )
-    if len(meres) != len(KEPEK):
-        raise RuntimeError(f"a PicasaPy modell {len(meres)} képet adott, várt: {len(KEPEK)}")
+    if len(meres) != len(KEPEK) + len(MERESI_KEPEK):
+        raise RuntimeError(
+            f"a PicasaPy modell {len(meres)} képet adott, "
+            f"várt: {len(KEPEK) + len(MERESI_KEPEK)}"
+        )
     return meres
 
 
-def _merest_kiir(meres: list[tuple[str, str, str, str]], kimenet: Path, rusztabla: Path | None) -> None:
+def _merest_kiir(
+    meres: list[tuple[str, str, str, str]],
+    kimenet: Path,
+    rusztabla: Path | None,
+    iptc_minta: bytes,
+) -> None:
+    """A mért cellafeliratokat és a megmért IPTC-mintafájlt írja ki."""
     json_ut = kimenet / "cellafeliratok.json"
     json_ut.write_text(
         json.dumps(
@@ -174,6 +216,11 @@ def _merest_kiir(meres: list[tuple[str, str, str, str]], kimenet: Path, rusztabl
             for sor in meres
         )
         sorok.append("];")
+        sorok.append("")
+        sorok.append("// A megmért IPTC UTF-8 mintafájl bájtjai: a Rust-próba ugyanezt olvassa.")
+        sorok.append(
+            f'pub const RACS_PICASAPY_IPTC_UTF8_MINTA_HEXA: &str = "{iptc_minta.hex()}";'
+        )
         rusztabla.write_text("\n".join(sorok) + "\n", encoding="utf-8")
 
 
@@ -283,8 +330,6 @@ def kepeket_keszit(
             qt_app.processEvents()
             time.sleep(0.02)
 
-    _merest_kiir(_cellafelirat_meres(state.controller.photos), kimenet, felirat_minta)
-
     try:
         grid = ablak.findChild(QObject, "photoGrid")
         menubar = ablak.property("menuBar")
@@ -315,6 +360,24 @@ def kepeket_keszit(
             kep.copy(gx, gy, gw, gh).save(
                 str(kimenet / f"picasapy-{mod}-racsbelso.png")
             )
+
+        meresi_kepek_keszit(keptar, picasapy)
+        with open_index(state.data_dir / "index.db") as conn:
+            sync_tree(conn, keptar)
+        state.controller._reload()
+        meres_hatarido = time.monotonic() + 20.0
+        while (
+            state.controller.photos.rowCount() < len(KEPEK) + len(MERESI_KEPEK)
+            and time.monotonic() < meres_hatarido
+        ):
+            qt_app.processEvents()
+            time.sleep(0.02)
+        _merest_kiir(
+            _cellafelirat_meres(state.controller.photos),
+            kimenet,
+            felirat_minta,
+            (keptar / MERESI_KEPEK[0][0]).read_bytes(),
+        )
 
         if splitter_measure:
             from PySide6.QtTest import QTest

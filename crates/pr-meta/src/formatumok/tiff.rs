@@ -13,10 +13,10 @@ const TAMOGATOTT_TOMORITESEK: &[u32] = &[
 ];
 
 #[derive(Clone, Copy)]
-struct TiffMezo<'a> {
-    tipus: u16,
+pub(super) struct TiffMezo<'a> {
+    pub(super) tipus: u16,
     darab: usize,
-    adat: &'a [u8],
+    pub(super) adat: &'a [u8],
 }
 
 #[derive(Default)]
@@ -268,7 +268,7 @@ fn ifd0_beolvas<'a>(tiff: &Tiff<'a>) -> TiffIfd0<'a> {
     ifd0
 }
 
-fn ifd_bejar<'a, F>(tiff: &Tiff<'a>, ifd: usize, mut feldolgoz: F)
+pub(super) fn ifd_bejar<'a, F>(tiff: &Tiff<'a>, ifd: usize, mut feldolgoz: F)
 where
     F: FnMut(u16, TiffMezo<'a>),
 {
