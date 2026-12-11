@@ -49,6 +49,9 @@ pub mod pmp_thumbindex;
 mod pmp_thumbindex_tesztek;
 mod pmp_wordhash;
 mod schema;
+mod szin_gyorsitar;
+#[cfg(test)]
+mod szintokenek_tesztek;
 
 pub use albumok::{
     album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
@@ -372,6 +375,20 @@ impl Index {
     /// Egy mappa képeit az új böngészési adatokkal, útvonal szerint rendezi.
     pub fn kepek_bongeszeshez(&self, mappa: &Path) -> Result<Vec<KepBongeszesiSor>, Hiba> {
         kepek::mappaban(&self.kapcsolat, mappa)
+    }
+
+    /// A színkereséshez hiányzó, feldolgozható képek. Színtoken nélküli keresésnél nem olvas indexet.
+    pub fn szinre_varo_kepek(&mut self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
+        if !keresesi_szoveg::szin_token_van(kereses) {
+            return Ok(Vec::new());
+        }
+        szin_gyorsitar::feldolgozatlan(&self.kapcsolat)
+    }
+
+    /// A dekódolt képek Picasa-színtokenjeit tárolja, ha a fájl azonossága az indexfrissítés óta
+    /// nem változott. A nem besorolható képet üres tokenlista jelöli.
+    pub fn szintokeneket_tarol(&mut self, tokenek: &[(KepSor, Vec<String>)]) -> Result<(), Hiba> {
+        szin_gyorsitar::tarol(&mut self.kapcsolat, tokenek)
     }
 
     /// A csillaggal jelölt képek útvonalát adja vissza.

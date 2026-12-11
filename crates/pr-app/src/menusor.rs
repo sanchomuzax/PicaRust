@@ -141,6 +141,13 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewSimplifiedTreeView",
     "menuFolderSlideshow",
     "menuToolsFolderManager",
+    "menuToolsSearchRed",
+    "menuToolsSearchOrange",
+    "menuToolsSearchYellow",
+    "menuToolsSearchGreen",
+    "menuToolsSearchBlue",
+    "menuToolsSearchPurple",
+    "menuToolsSearchBlack",
     "menuToolsImportFromPicasa",
 ];
 

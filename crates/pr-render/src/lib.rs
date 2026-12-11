@@ -16,6 +16,9 @@
 
 mod kanonikus_adatok;
 pub mod lanc;
+mod szin_besorolas;
+
+pub use szin_besorolas::szintokenek;
 
 use std::cell::Cell;
 use std::fmt::{Display, Formatter};
@@ -123,6 +126,8 @@ fn alpha_allapot_kontextusban<T>(allapot: u8, fut: impl FnOnce() -> T) -> T {
 
 #[cfg(test)]
 mod alpha_tabla_tesztek;
+#[cfg(test)]
+mod szintokenek_tesztek;
 #[cfg(test)]
 mod ures_kep_tesztek;
 

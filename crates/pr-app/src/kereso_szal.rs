@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use pr_index::{Hiba, Index, KepBongeszesiSor};
-use pr_scan::fajltipusok::Fajta;
+use pr_scan::fajltipusok::{media_fajta, Fajta};
+use pr_thumbs::keresoraszter::{kep_rasztere, nyers_rasztere, RaszterHiba};
 
 use super::{Eredmeny, Mappa};
 use crate::szurogombok::{ArcAdat, KepJellemzok, Nezet, SzurhetoKep, SzuroAllapot};
@@ -124,7 +125,9 @@ impl Kereso {
         let talalat_utak: Vec<PathBuf> = if szuro.keresoszoveg().is_empty() {
             Vec::new()
         } else {
-            let talalatok = self.index()?.keres(szuro.keresoszoveg())?;
+            let index = self.index()?;
+            szinindex_feltoltese(index, szuro.keresoszoveg())?;
+            let talalatok = index.keres(szuro.keresoszoveg())?;
             talalatok.into_iter().map(|kep| kep.ut).collect()
         };
         let ures = Konyvtar::default();
@@ -133,6 +136,50 @@ impl Kereso {
             _ => &ures,
         };
         Ok(Some(modell_szerint(szuro, konyvtar, &talalat_utak)))
+    }
+}
+
+/// A színtoken-képzés és -mentés kizárólag a kereső háttérszálán történik.
+fn szinindex_feltoltese(index: &mut Index, kereses: &str) -> Result<(), Hiba> {
+    let feldolgozatlan = index.szinre_varo_kepek(kereses)?;
+    let mut adag = Vec::with_capacity(32);
+    for kep in feldolgozatlan {
+        let Some(tokenek) = szintokenek_a_fajlbol(&kep.ut) else {
+            continue;
+        };
+        adag.push((kep, tokenek));
+        if adag.len() == 32 {
+            index.szintokeneket_tarol(&adag)?;
+            adag.clear();
+        }
+    }
+    index.szintokeneket_tarol(&adag)
+}
+
+/// `None`: a fájl most nem olvasható, a következő színkeresés újra próbálja. Üres lista: a
+/// tartalom nem dekódolható (a PicasaPy üres sora), a fájl változásáig marad.
+fn szintokenek_a_fajlbol(ut: &Path) -> Option<Vec<String>> {
+    let nyers = media_fajta(ut) == Some(Fajta::Nyers);
+    let raszter = if nyers {
+        nyers_rasztere(ut)
+    } else {
+        kep_rasztere(ut)
+    };
+    match raszter {
+        Ok(kep) => Some(
+            pr_render::szintokenek(&kep)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        ),
+        Err(RaszterHiba::Olvasas(_)) => None,
+        Err(RaszterHiba::Tartalom(hiba)) => {
+            // a PicasaPy is csak a nyers fájl sikertelen dekódolását naplózza
+            if nyers {
+                naplo(&format!("a nyers fajl nem sorolhato be: {hiba}"));
+            }
+            Some(Vec::new())
+        }
     }
 }
 

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use rusqlite::{params, Connection};
 
-use crate::{kep_lista, lekerdezesi_hiba, ut_bajtok, ut_betoltes, Hiba, KepSor};
+use crate::{kep_lista, lekerdezesi_hiba, szin_gyorsitar, ut_bajtok, ut_betoltes, Hiba, KepSor};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct KeresesiSzo {
@@ -59,38 +59,53 @@ pub(super) fn cimke_csak(kereses: &str) -> bool {
 }
 
 pub(super) fn ismert_szintoken(szo: &str) -> bool {
-    let Some(szin) = ["color:", "szín:", "szin:"]
+    kanonikus_szintoken(szo).is_some()
+}
+
+fn kanonikus_szintoken(szo: &str) -> Option<&'static str> {
+    let szin = ["color:", "szín:", "szin:"]
         .iter()
-        .find_map(|elotag| szo.strip_prefix(*elotag))
-    else {
-        return false;
-    };
-    matches!(
-        szin,
-        "red"
-            | "orange"
-            | "yellow"
-            | "green"
-            | "blue"
-            | "purple"
-            | "pink"
-            | "black"
-            | "white"
-            | "gray"
-            | "piros"
-            | "vörös"
-            | "narancs"
-            | "narancssárga"
-            | "sárga"
-            | "zöld"
-            | "kék"
-            | "lila"
-            | "bíbor"
-            | "rózsaszín"
-            | "fekete"
-            | "fehér"
-            | "szürke"
-    )
+        .find_map(|elotag| szo.strip_prefix(*elotag))?;
+    Some(match szin {
+        "red" | "piros" | "vörös" => "red",
+        "orange" | "narancs" | "narancssárga" => "orange",
+        "yellow" | "sárga" => "yellow",
+        "green" | "zöld" => "green",
+        "blue" | "kék" => "blue",
+        "purple" | "lila" | "bíbor" => "purple",
+        "pink" | "rózsaszín" => "pink",
+        "black" | "fekete" => "black",
+        "white" | "fehér" => "white",
+        "gray" | "szürke" => "gray",
+        _ => return None,
+    })
+}
+
+pub(super) fn szin_token_van(kereses: &str) -> bool {
+    normalizal_keresest(kereses)
+        .iter()
+        .any(|szo| !szo.kizart && ismert_szintoken(&szo.szoveg))
+}
+
+/// A kizárt (`-color:...`) szó a PicasaPy szerint szöveges kizárás marad.
+fn szinek_kivalasztasa(szavak: Vec<KeresesiSzo>) -> (Vec<String>, Vec<KeresesiSzo>) {
+    let mut szinek = Vec::new();
+    let mut szoveges = Vec::new();
+    for szo in szavak {
+        let szin = if szo.kizart {
+            None
+        } else {
+            kanonikus_szintoken(&szo.szoveg)
+        };
+        let Some(szin) = szin else {
+            szoveges.push(szo);
+            continue;
+        };
+        if !szinek.iter().any(|regi| regi == szin) {
+            szinek.push(szin.to_string());
+        }
+    }
+    (szinek, szoveges)
 }
 
 fn keresesi_szo_karakter(karakter: char) -> bool {
@@ -103,13 +118,10 @@ fn szeli_elvalaszto(karakter: char) -> bool {
 
 pub(super) fn keres(kapcsolat: &Connection, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
     let szavak = normalizal_keresest(kereses);
-    if szavak.is_empty()
-        || szavak
-            .iter()
-            .any(|szo| !szo.kizart && ismert_szintoken(&szo.szoveg))
-    {
+    if szavak.is_empty() {
         return Ok(Vec::new());
     }
+    let (szinek, szavak) = szinek_kivalasztasa(szavak);
 
     let csak_cimke = cimke_csak(kereses);
     let mut pozitiv_szavak = HashSet::new();
@@ -166,6 +178,14 @@ pub(super) fn keres(kapcsolat: &Connection, kereses: &str) -> Result<Vec<KepSor>
             !kizart_kepek.contains(&ut_bajtok(&kep.ut))
                 && !kizart_mappak.contains(&ut_bajtok(&kep.mappa))
         });
+    }
+
+    if !szinek.is_empty() {
+        let szin_talalatok = szin_gyorsitar::talalatok(kapcsolat, &szinek)?
+            .into_iter()
+            .map(|kep| ut_bajtok(&kep.ut))
+            .collect::<HashSet<_>>();
+        kepek.retain(|kep| szin_talalatok.contains(&ut_bajtok(&kep.ut)));
     }
 
     kepek.sort_by(|bal, jobb| {
@@ -271,7 +291,9 @@ fn mappak_keresese(
 
 #[cfg(test)]
 mod tesztek {
-    use super::{cimke_csak, ismert_szintoken, normalizal_keresest, KeresesiSzo};
+    use super::{
+        cimke_csak, ismert_szintoken, normalizal_keresest, szinek_kivalasztasa, KeresesiSzo,
+    };
 
     #[test]
     fn normalizalas_szavakra_bont_es_kizarast_jelol() {
@@ -360,6 +382,22 @@ mod tesztek {
         assert!(ismert_szintoken("szin:kék"));
         assert!(!ismert_szintoken("color:unknown"));
         assert!(!ismert_szintoken("-color:red"));
+    }
+
+    #[test]
+    fn negativ_szintoken_a_picasapy_szerint_szoveges_kizaras_marad() {
+        let (szinek, szavak) = szinek_kivalasztasa(normalizal_keresest("-color:red"));
+
+        assert!(super::szin_token_van("color:red"));
+        assert!(!super::szin_token_van("-color:red"));
+        assert!(szinek.is_empty());
+        assert_eq!(
+            szavak,
+            [KeresesiSzo {
+                szoveg: "color:red".to_string(),
+                kizart: true,
+            }]
+        );
     }
 
     #[test]

@@ -6,7 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-image.workspace = true
+# a színkeresés ezeket is besorolja (#444); új külső csomag nincs, a Cargo.lock nem változik
+image = { workspace = true, features = ["bmp", "gif", "tiff", "webp"] }
 jpeg-decoder.workspace = true
 
 [lints]
