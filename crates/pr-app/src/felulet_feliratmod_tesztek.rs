@@ -86,6 +86,32 @@ fn a_nezet_menu_belyegfelirataval_atszabja_a_racscellat() -> Result<(), String> 
 }
 
 #[test]
+fn a_latin1_meresi_sor_a_cp1250_tol_eltero_ekezetet_tartalmazza() -> Result<(), String> {
+    let (_, felirat, _, _) = RACS_PICASAPY_FELIRATOK
+        .iter()
+        .find(|(nev, _, _, _)| *nev == "ini_latin1.jpg")
+        .ok_or("a PicasaPy Latin-1 mérési sora hiányzik")?;
+    assert_eq!(*felirat, "Tópart, ñar");
+    assert_ne!(*felirat, "Tópart, ńar");
+    Ok(())
+}
+
+#[test]
+fn a_picasapy_iptc_utf8_mintaban_egyetlen_karakterkeszlet_jelolo_van() -> Result<(), String> {
+    let bajtok = hex_bajtok(RACS_PICASAPY_IPTC_UTF8_MINTA_HEXA)?;
+    let jelolo = b"\x1c\x01\x5a\x00\x03\x1b%G";
+    let db = bajtok
+        .windows(jelolo.len())
+        .filter(|ablak| *ablak == jelolo)
+        .count();
+    assert_eq!(
+        db, 1,
+        "a PicasaPy-val mért UTF-8 fájl jelölője nem ismétlődhet"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_hatterszal_indexadatai_mindharom_feliratmodban_megjelennek() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
     let mut adatok = AllapotAdatok::new();
@@ -143,9 +169,17 @@ fn a_hatterszal_indexadatai_mindharom_feliratmodban_megjelennek() -> Result<(), 
 fn a_picasapy_meresebol_minden_mintakep_harom_felirata_megjelenik() -> Result<(), String> {
     assert_eq!(
         RACS_PICASAPY_FELIRATOK.len(),
-        RACS_MINTA_KEPEK.len(),
-        "a PicasaPy-mérési táblának a hét képrácsmintához kell tartoznia"
+        RACS_MINTA_KEPEK.len() + 3,
+        "a hét képrácsminta mellett a három ékezetes adatforrás-mérésnek is szerepelnie kell"
     );
+    for nev in ["iptc_utf8.jpg", "ini_cp1250.jpg", "ini_latin1.jpg"] {
+        assert!(
+            RACS_PICASAPY_FELIRATOK
+                .iter()
+                .any(|(mert_nev, _, _, _)| *mert_nev == nev),
+            "hiányzó, futtatott PicasaPy-mérési sor: {nev}"
+        );
+    }
 
     let meres = MeresiMappa::uj()?;
     let keptar = meres.0.join("keptar");
@@ -163,6 +197,19 @@ fn a_picasapy_meresebol_minden_mintakep_harom_felirata_megjelenik() -> Result<()
             })
             .map_err(|hiba| hiba.to_string())?;
     }
+
+    let iptc = hex_bajtok(RACS_PICASAPY_IPTC_UTF8_MINTA_HEXA)?;
+    std::fs::write(keptar.join("iptc_utf8.jpg"), iptc).map_err(|hiba| hiba.to_string())?;
+    let kep = hex_bajtok(RACS_MINTA_KEPEK[0].hexa)?;
+    let kep = jpeg_iptc_nelkul(kep)?;
+    for nev in ["ini_cp1250.jpg", "ini_latin1.jpg"] {
+        std::fs::write(keptar.join(nev), &kep).map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::write(
+        keptar.join(".picasa.ini"),
+        b"[ini_cp1250.jpg]\ncaption=T\xf3part, \xf5sz\n[ini_latin1.jpg]\ncaption=T\xf3part, \xf1ar\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
 
     let mappak = pr_scan::fa_beolvas(&keptar);
     let mut index =
@@ -238,6 +285,50 @@ fn a_picasapy_meresebol_minden_mintakep_harom_felirata_megjelenik() -> Result<()
         );
     }
     Ok(())
+}
+
+fn jpeg_iptc_nelkul(bajtok: Vec<u8>) -> Result<Vec<u8>, String> {
+    let mut eredmeny = bajtok.get(..2).ok_or("rövid JPEG-minta")?.to_vec();
+    let mut hely = 2;
+    while hely < bajtok.len() {
+        let kezdet = hely;
+        if bajtok.get(hely) != Some(&0xff) {
+            return Err("hibás JPEG-jelölő a mérési mintában".to_owned());
+        }
+        while bajtok.get(hely) == Some(&0xff) {
+            hely += 1;
+        }
+        let jelolo = *bajtok.get(hely).ok_or("csonka JPEG-jelölő")?;
+        hely += 1;
+        if jelolo == 0xda {
+            eredmeny.extend_from_slice(&bajtok[kezdet..]);
+            break;
+        }
+        if (0xd0..=0xd9).contains(&jelolo) || jelolo == 0x01 {
+            eredmeny.extend_from_slice(&bajtok[kezdet..hely]);
+            continue;
+        }
+        let hossz = usize::from(u16::from_be_bytes(
+            bajtok
+                .get(hely..hely + 2)
+                .ok_or("csonka JPEG-szegmenshossz")?
+                .try_into()
+                .map_err(|hiba: std::array::TryFromSliceError| hiba.to_string())?,
+        ));
+        let veg = hely
+            .checked_add(hossz)
+            .filter(|&veg| veg <= bajtok.len())
+            .ok_or("csonka JPEG-szegmens")?;
+        let photoshop = jelolo == 0xed
+            && bajtok
+                .get(hely + 2..veg)
+                .is_some_and(|adat| adat.starts_with(b"Photoshop 3.0\0"));
+        if !photoshop {
+            eredmeny.extend_from_slice(&bajtok[kezdet..veg]);
+        }
+        hely = veg;
+    }
+    Ok(eredmeny)
 }
 
 #[test]
@@ -407,5 +498,78 @@ fn indexadatok_erkezesekor_a_gorgetes_es_a_kijeloles_megmarad_ujraepites_nelkul(
         .and_then(|sor| sor.cellak.row_data(30 % 4))
         .ok_or("a 30. kép cellája hiányzik")?;
     assert_eq!(cella.felirat.as_str(), "Kék tó");
+    Ok(())
+}
+
+#[test]
+fn indexadatok_erkezesekor_cimkek_es_felbontas_modban_frissulnek_es_megtartjak_allapotot(
+) -> Result<(), String> {
+    let mut proba = Proba::hosszu_mappa()?;
+    proba.menupont_kattintas("menuView", "menuViewThumbCaptionTags")?;
+    proba.kep_kattintas(30, &[])?;
+    for (mod_ertek, vart) in [("tags", "család,nyaralás"), ("resolution", "30x40")] {
+        if mod_ertek != "tags" {
+            assert!(proba
+                .kezelo
+                .allapot
+                .borrow_mut()
+                .felirat_mod_beallit(mod_ertek));
+        }
+        let gorgetes_elotte = proba.app.get_gorgetes();
+        assert!(
+            gorgetes_elotte < 0.0,
+            "{mod_ertek}: a rács nincs legörgetve"
+        );
+        assert_eq!(proba.kijelolt(), vec![30], "{mod_ertek}");
+
+        let mut adatok = AllapotAdatok::new();
+        let adat = if mod_ertek == "tags" {
+            AllapotAdat {
+                cimkek: vec!["család".to_owned(), "nyaralás".to_owned()],
+                ..AllapotAdat::default()
+            }
+        } else {
+            AllapotAdat {
+                szelesseg: Some(40),
+                magassag: Some(30),
+                tajolas: 6,
+                ..AllapotAdat::default()
+            }
+        };
+        adatok.insert(OsString::from("album/30.jpg"), adat);
+        adatok.insert(OsString::from("album/0.jpg"), AllapotAdat::default());
+
+        proba.kezelo.modell.teszt_jelzesek_torol();
+        proba
+            .kezelo
+            .eredmeny_ki
+            .send(Eredmeny::AllapotAdatok {
+                adatok: Some(adatok),
+                kerelmek: 0,
+            })
+            .map_err(|hiba| hiba.to_string())?;
+        proba.kezelo.utem(&proba.app);
+
+        let (ujraepitesek, valtozott_sorok) = proba.kezelo.modell.teszt_jelzesek();
+        assert_eq!(ujraepitesek, 0, "{mod_ertek}: a rács nem épülhet újra");
+        assert_eq!(valtozott_sorok, vec![8], "{mod_ertek}: érintett képsor");
+        assert_eq!(proba.app.get_gorgetes(), gorgetes_elotte, "{mod_ertek}");
+        assert_eq!(proba.kijelolt(), vec![30], "{mod_ertek}");
+
+        let cella = proba
+            .kezelo
+            .modell
+            .row_data(8)
+            .and_then(|sor| sor.cellak.row_data(30 % 4))
+            .ok_or_else(|| format!("{mod_ertek}: a 30. kép rácscellája hiányzik"))?;
+        assert_eq!(cella.felirat.as_str(), vart, "{mod_ertek}");
+        let valtozatlan = proba
+            .kezelo
+            .modell
+            .row_data(1)
+            .and_then(|sor| sor.cellak.row_data(0))
+            .ok_or_else(|| format!("{mod_ertek}: a 0. kép rácscellája hiányzik"))?;
+        assert!(valtozatlan.felirat.is_empty(), "{mod_ertek}: 0. kép");
+    }
     Ok(())
 }

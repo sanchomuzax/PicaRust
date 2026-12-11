@@ -201,39 +201,54 @@ impl<'a> Tiff<'a> {
         };
         let mut talalat = None;
         for index in 0..darab {
-            let tol = index.checked_mul(lepes)?.checked_add(kezdet)?;
-            let cimke = self.u16(tol)?;
-            let tipus = self.u16(tol.checked_add(2)?)?;
-            let (ertek_darab, ertek) = if self.bigtiff {
-                let db = self.u64(tol.checked_add(4)?)?;
-                let ertek_hely = tol.checked_add(12)?;
-                let nyolc: [u8; 8] = self
-                    .bajtok
-                    .get(ertek_hely..ertek_hely.checked_add(8)?)?
-                    .try_into()
-                    .ok()?;
-                (db, nyolc)
-            } else {
-                let db = u64::from(self.u32(tol.checked_add(4)?)?);
-                let ertek_hely = tol.checked_add(8)?;
-                let negy: [u8; 4] = self
-                    .bajtok
-                    .get(ertek_hely..ertek_hely.checked_add(4)?)?
-                    .try_into()
-                    .ok()?;
-                let mut nyolc = [0u8; 8];
-                nyolc[..4].copy_from_slice(&negy);
-                (db, nyolc)
+            // A Pillow az első olvashatatlan bejegyzésnél megáll, a korábbiakat megtartja.
+            let Some((cimke, bejegyzes)) = index
+                .checked_mul(lepes)
+                .and_then(|eltolas| eltolas.checked_add(kezdet))
+                .and_then(|tol| self.tabla_sor(tol))
+            else {
+                break;
             };
             if cimke == keresett {
-                talalat = Some(Bejegyzes {
-                    tipus,
-                    darab: ertek_darab,
-                    ertek,
-                });
+                talalat = Some(bejegyzes);
             }
         }
         talalat
+    }
+
+    /// Egy IFD-sor címkéje és tartalma; `None`, ha a sor nem olvasható végig.
+    fn tabla_sor(&self, tol: usize) -> Option<(u16, Bejegyzes)> {
+        let cimke = self.u16(tol)?;
+        let tipus = self.u16(tol.checked_add(2)?)?;
+        let (darab, ertek) = if self.bigtiff {
+            let db = self.u64(tol.checked_add(4)?)?;
+            let ertek_hely = tol.checked_add(12)?;
+            let nyolc: [u8; 8] = self
+                .bajtok
+                .get(ertek_hely..ertek_hely.checked_add(8)?)?
+                .try_into()
+                .ok()?;
+            (db, nyolc)
+        } else {
+            let db = u64::from(self.u32(tol.checked_add(4)?)?);
+            let ertek_hely = tol.checked_add(8)?;
+            let negy: [u8; 4] = self
+                .bajtok
+                .get(ertek_hely..ertek_hely.checked_add(4)?)?
+                .try_into()
+                .ok()?;
+            let mut nyolc = [0u8; 8];
+            nyolc[..4].copy_from_slice(&negy);
+            (db, nyolc)
+        };
+        Some((
+            cimke,
+            Bejegyzes {
+                tipus,
+                darab,
+                ertek,
+            },
+        ))
     }
 
     fn ifd_mutato(&self, ifd: usize, cimke: u16) -> Option<usize> {
@@ -244,6 +259,10 @@ impl<'a> Tiff<'a> {
         let ertek = match bejegyzes.tipus {
             3 => u64::from(self.inline_u16(&bejegyzes)?),
             4 | 13 => u64::from(self.inline_u32(&bejegyzes)?),
+            // Az előjeles típusú mutatót a Pillow is követi; negatív eltolás nincs.
+            6 => u64::try_from(bejegyzes.ertek[0].cast_signed()).ok()?,
+            8 => u64::try_from(self.inline_u16(&bejegyzes)?.cast_signed()).ok()?,
+            9 => u64::try_from(self.inline_u32(&bejegyzes)?.cast_signed()).ok()?,
             16 if self.bigtiff => self.inline_u64(&bejegyzes),
             16 => {
                 let tol = self.kulso_eltolas(&bejegyzes)?;

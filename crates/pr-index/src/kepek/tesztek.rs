@@ -1,3 +1,6 @@
+#[path = "tesztek/tiff.rs"]
+mod tiff;
+
 use super::{fajl_metaadat, olvas_metaadat_elotagot};
 use std::fs::{self, File};
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
@@ -105,23 +108,6 @@ fn az_indexbe_kerulo_jpegmeta_az_iptc_feliratot_es_cimkeket_is_megorizi() -> Res
         (metaadat.width, metaadat.height, metaadat.orientation),
         (Some(3), Some(2), 1)
     );
-    Ok(())
-}
-
-#[test]
-fn az_index_a_picasapy_altal_olvasott_tiff_iptc_adatot_is_megorizi() -> Result<(), String> {
-    // A PicasaPy Pillow-olvasója ezen a TIFF-en "TIFF" feliratot és "tag" kulcsszót adott.
-    let fajl = uj_fajlnev("tif")?;
-    let bajtok = hex_bajtok(
-        "49492a00080000000b000001040001000000030000000101040001000000020000000201030003000000920000000301030001000000010000000601030001000000020000001101040001000000aa0000001501030001000000030000001601040001000000020000001701040001000000120000001c0103000100000001000000bb8307001100000098000000000000000800080008001c02780004544946461c0219000374616700000000000000000000000000000000000000",
-    )?;
-    fs::write(&fajl.0, bajtok).map_err(|hiba| hiba.to_string())?;
-
-    let metaadat = fajl_metaadat(&fajl.0, "photo");
-
-    assert_eq!(metaadat.caption_iptc.as_deref(), Some("TIFF"));
-    assert_eq!(metaadat.keywords_iptc.as_deref(), Some("[\"tag\"]"));
-    assert_eq!((metaadat.width, metaadat.height), (Some(3), Some(2)));
     Ok(())
 }
 

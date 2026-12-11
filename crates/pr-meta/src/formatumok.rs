@@ -46,6 +46,18 @@ pub(crate) fn webp_xmp_szelet(bajtok: &[u8]) -> Option<&[u8]> {
     webp_elemzes(bajtok)?.xmp
 }
 
+/// TIFF fájl első IFD-jének egy mezője (típus és adat), klasszikus és BigTIFF alakban is.
+pub(crate) fn tiff_ifd0_mezo(bajtok: &[u8], cimke: u16) -> Option<(u16, &[u8])> {
+    let kep = crate::Tiff::uj_kep(bajtok)?;
+    let mut talalat = None;
+    tiff::ifd_bejar(&kep, kep.elso_ifd, |egy_cimke, mezo| {
+        if egy_cimke == cimke {
+            talalat = Some((mezo.tipus, mezo.adat));
+        }
+    });
+    talalat
+}
+
 /// TIFF bájtokból az első IFD 700-as XMP-tagját adja vissza, ha a Pillow meg tudja nyitni a képet,
 /// és a PicasaPy olvasója nem bukik el rajta.
 pub(crate) fn tiff_xmp(bajtok: &[u8]) -> Option<TiffXmp<'_>> {

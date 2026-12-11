@@ -34,7 +34,7 @@ pub fn olvas(bajtok: &[u8]) -> IptcAdatok {
     }
 
     if tiff_fejlec_elfogadott(bajtok) {
-        let iptc = tiff_ascii(bajtok, 0x83bb)
+        let iptc = crate::formatumok::tiff_ifd0_mezo(bajtok, 0x83bb)
             .and_then(|(tipus, adat)| matches!(tipus, 1 | 7).then_some(adat));
         return iptc_adatok(iptc, None);
     }
@@ -512,6 +512,7 @@ fn tiff_ascii(tiff: &[u8], cimke: u16) -> Option<(u16, &[u8])> {
 }
 
 fn tiff_fejlec_elfogadott(tiff: &[u8]) -> bool {
+    // A hat alak a PicasaPy által használt Pillow TiffImagePlugin.PREFIXES listájából jön.
     tiff.get(..4).is_some_and(|fejlec| {
         matches!(
             fejlec,
