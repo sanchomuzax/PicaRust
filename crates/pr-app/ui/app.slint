@@ -2,7 +2,7 @@
 // A 29 px-es menüsor után 35 px-es eszköztár, majd a keretezett rácsvászon következik.
 import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
 import { Racs, Cella, Sor } from "racs.slint";
-import { Keresosav, KeresoAllapot } from "keresosav.slint";
+import { Keresosav, KeresesiOpciok, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
 import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
@@ -125,6 +125,12 @@ export component AppWindow inherits Window {
     out property <length> allapot-szoveg-szelesseg: allapot-szoveg.preferred-width;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
+    out property <length> keresesi-opcio-gomb-x: keresosav.opciok-gomb-x;
+    out property <length> keresesi-opcio-gomb-y: MenuAllapot.magassag + keresosav.opciok-gomb-y;
+    out property <length> keresesi-opcio-arc-x: keresesi-opciok.arc-x;
+    out property <length> keresesi-opcio-arc-y: keresesi-opciok.arc-y;
+    out property <length> keresesi-opcio-dupe-x: keresesi-opciok.dupe-x;
+    out property <length> keresesi-opcio-dupe-y: keresesi-opciok.dupe-y;
     out property <length> picasa-dialog-cel-szelesseg: root.picasa-dialog-mode == "ajanlat" ? 480px : 620px;
     out property <length> picasa-dialog-cel-magassag: root.picasa-dialog-mode == "ajanlat" ? 420px : 410px;
     out property <length> picasa-dialog-x: max(12px, (root.width - root.picasa-dialog-cel-szelesseg) / 2);
@@ -268,7 +274,7 @@ export component AppWindow inherits Window {
 
     // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja
     property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0;
-    changed fomenu-nyitva => { if (self.fomenu-nyitva) { talcaMuv.tovabbi-nyitva = false; billentyuk.focus(); } }
+    changed fomenu-nyitva => { if (self.fomenu-nyitva) { talcaMuv.tovabbi-nyitva = false; KeresoAllapot.opciok-nyitva = false; billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
     changed nezo-nyitva => { if (self.nezo-nyitva) { talcaMuv.tovabbi-nyitva = false; billentyuk.focus(); } }
     property <bool> idorend-nyitva: IdorendAllapot.nyitva;
@@ -298,6 +304,11 @@ export component AppWindow inherits Window {
                 } else if (root.picasa-dialog-mode == "adat" && event.text == Key.Escape) {
                     root.picasa-bezaras-kerve();
                 }
+                return accept;
+            }
+            // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
+            if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) {
+                KeresoAllapot.opciok-nyitva = false;
                 return accept;
             }
             // a Társítás ablakai modálisak: csak az Esc számít
@@ -645,6 +656,16 @@ export component AppWindow inherits Window {
             y: 0px;
             width: root.width;
             height: root.height;
+        }
+
+        // A keresési beállítások a fő sáv fölött, a teljes képernyős rétegek alatt vannak.
+        keresesi-opciok := KeresesiOpciok {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            eszkoz-sor-alja: MenuAllapot.magassag + 35px;
+            fokusz-kerve => { billentyuk.focus(); }
         }
 
         // a helyi menü a menüsor fölött: nyitva a sáv sem kap egeret

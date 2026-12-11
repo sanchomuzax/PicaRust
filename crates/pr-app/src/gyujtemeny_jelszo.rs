@@ -57,6 +57,11 @@ pub use szovegek::{
     KAPCSOLO_EROSEBB, KERDES_HASZNALAT, KERDES_MEGNYITAS, NEM_EGYEZNEK, NINCS_JELSZO,
 };
 
+/// A Picasa gyors másodpéldány-kulcsához használt MD5.
+pub(crate) fn md5(adat: &[u8]) -> [u8; 16] {
+    hash::md5(adat)
+}
+
 /// Amit a jelszó kapuz.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cel {

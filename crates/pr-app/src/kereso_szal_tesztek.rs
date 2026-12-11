@@ -123,6 +123,19 @@ impl Proba {
     }
 }
 
+/// Fájlokat ír a képtárba, majd a kereső indexét hozzájuk igazítja.
+fn hozzaad(p: &mut Proba, fajlok: &[(&str, &[u8])]) -> Result<(), String> {
+    for (nev, tartalom) in fajlok {
+        fajlt_ir(&p.keptar.join(nev), tartalom)?;
+    }
+    p.kuldo
+        .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
+        .map_err(|h| h.to_string())
+}
+
+const NEVJEGY: &str = "[Contacts2]\r\n0123456789abcdef=Minta Nev;;\r\n";
+const ARC: &str = "faces=rect64(3f845bcb59418507),0123456789abcdef\r\n";
+
 fn nevek<const N: usize>(nevek: [&str; N]) -> Option<BTreeSet<String>> {
     Some(nevek.iter().map(|nev| (*nev).to_string()).collect())
 }
@@ -369,6 +382,117 @@ fn a_gombok_az_index_csillagat_es_fajtajat_a_modell_szerint_szurik() -> Result<(
     assert_eq!(
         p.keres(alap.kereses("hegy").gombnyomas(Gomb::Csillag))?,
         nevek([])
+    );
+    Ok(())
+}
+
+#[test]
+fn az_arc_szuro_a_picasapy_ervenyes_ini_arcadatabol_fotot_ad() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    fajlt_ir(
+        &p.keptar.join("a/.picasa.ini"),
+        b"[Contacts2]\r\n0123456789abcdef=Minta Nev;;\r\n[tenger.jpg]\r\nfaces=rect64(3f845bcb59418507),0123456789abcdef\r\n",
+    )?;
+    assert_eq!(
+        p.keres(SzuroAllapot::default().gombnyomas(Gomb::Arc))?,
+        nevek(["a/tenger.jpg"])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_duplikatum_szuro_a_picasapy_gyorskulcsu_videot_is_visszaadja() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    assert_eq!(
+        p.keres(SzuroAllapot::default().gombnyomas(Gomb::Masodpeldany))?,
+        nevek(["a/hegy.jpg", "a/tenger.jpg", "b/nyers.nef", "b/tenger.mp4",])
+    );
+    Ok(())
+}
+
+// Az elvárások a futtatott PicasaPy `photos_with_faces` és `_duplicate_records` eredményei.
+
+#[test]
+fn az_arc_szuro_a_regi_picasa_ini_arcadatat_is_latja() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    let ini = format!("{NEVJEGY}[regi.jpg]\r\n{ARC}");
+    hozzaad(
+        &mut p,
+        &[("c/regi.jpg", b"regi"), ("c/Picasa.ini", ini.as_bytes())],
+    )?;
+    assert_eq!(
+        p.keres(SzuroAllapot::default().gombnyomas(Gomb::Arc))?,
+        nevek(["c/regi.jpg"])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_rejtett_kep_szamit_a_masodpeldanyhoz_de_sem_ott_sem_az_arcoknal_nem_latszik(
+) -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    let ini = format!("{NEVJEGY}[latszik.jpg]\r\n{ARC}[rejtett.jpg]\r\nhidden=yes\r\n{ARC}");
+    hozzaad(
+        &mut p,
+        &[
+            ("c/latszik.jpg", b"rejtett-par"),
+            ("c/rejtett.jpg", b"rejtett-par"),
+            ("c/.picasa.ini", ini.as_bytes()),
+        ],
+    )?;
+    let alap = SzuroAllapot::default();
+    assert_eq!(
+        p.keres(alap.gombnyomas(Gomb::Masodpeldany))?,
+        nevek([
+            "a/hegy.jpg",
+            "a/tenger.jpg",
+            "b/nyers.nef",
+            "b/tenger.mp4",
+            "c/latszik.jpg",
+        ])
+    );
+    assert_eq!(
+        p.keres(alap.gombnyomas(Gomb::Arc))?,
+        nevek(["c/latszik.jpg"])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_rejtett_mappa_sem_a_masodpeldanyba_sem_az_arcok_koze_nem_szamit() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    let lathato = format!("{NEVJEGY}[ikertag.jpg]\r\n{ARC}");
+    let rejtett =
+        format!("[Picasa]\r\nP2category=Hidden Folders\r\n{NEVJEGY}[titkos.jpg]\r\n{ARC}");
+    hozzaad(
+        &mut p,
+        &[
+            ("c/ikertag.jpg", b"mappa-par"),
+            ("c/.picasa.ini", lathato.as_bytes()),
+            ("d/titkos.jpg", b"mappa-par"),
+            ("d/.picasa.ini", rejtett.as_bytes()),
+        ],
+    )?;
+    let alap = SzuroAllapot::default();
+    assert_eq!(
+        p.keres(alap.gombnyomas(Gomb::Masodpeldany))?,
+        nevek(["a/hegy.jpg", "a/tenger.jpg", "b/nyers.nef", "b/tenger.mp4",])
+    );
+    assert_eq!(
+        p.keres(alap.gombnyomas(Gomb::Arc))?,
+        nevek(["c/ikertag.jpg"])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_masodpeldany_nezetben_beirt_kereses_minden_talalatot_mutat() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    hozzaad(&mut p, &[("c/hegyes.jpg", b"egyedi")])?;
+    let dupe = SzuroAllapot::default().masodpeldany_nezet();
+    assert_eq!(
+        p.keres(dupe.kereses("heg"))?,
+        nevek(["a/hegy.jpg", "c/hegyes.jpg"])
     );
     Ok(())
 }

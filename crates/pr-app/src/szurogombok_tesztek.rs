@@ -106,6 +106,7 @@ fn kep(ut: &str, csillag: bool, fajta: Fajta, arcok: ArcAdat) -> SzurhetoKep {
             csillag,
             arcok,
             fajta,
+            masodpeldany: false,
         },
     }
 }
@@ -189,6 +190,7 @@ fn gomb_neve(gomb: Option<Gomb>) -> &'static str {
         Some(Gomb::Csillag) => "starred",
         Some(Gomb::Arc) => "faces",
         Some(Gomb::Video) => "videos",
+        Some(Gomb::Masodpeldany) => "dupes",
         None => "",
     }
 }
@@ -451,8 +453,64 @@ fn a_videogomb_a_fajtat_nezi() {
     }
 }
 
+#[test]
+fn a_masodpeldany_gombot_csak_a_duplikatumkulcs_jeloli() {
+    let masolat = kep("m/a.jpg", false, Fajta::Foto, ArcAdat::default()).jellemzok;
+    let kulonbozo = KepJellemzok {
+        masodpeldany: true,
+        ..masolat
+    };
+
+    assert!(Gomb::Masodpeldany.illeszkedik(&kulonbozo));
+    assert!(!Gomb::Masodpeldany.illeszkedik(&masolat));
+}
+
+#[test]
+fn a_masodpeldanyok_a_konyvtar_racs_sorrendjeben_maradnak() {
+    let konyvtar = [
+        kep("m/kutya.jpg", false, Fajta::Foto, ArcAdat::default()),
+        kep("m/tenger.jpg", false, Fajta::Foto, ArcAdat::default()),
+        kep("m/Árvíz.jpg", false, Fajta::Foto, ArcAdat::default()),
+    ];
+    let konyvtar: Vec<SzurhetoKep> = konyvtar
+        .into_iter()
+        .map(|mut kep| {
+            kep.jellemzok.masodpeldany = true;
+            kep
+        })
+        .collect();
+    let allapot = SzuroAllapot::default().gombnyomas(Gomb::Masodpeldany);
+
+    assert_eq!(
+        utak(&allapot.lathato(&konyvtar, &[])),
+        "m/kutya.jpg,m/tenger.jpg,m/Árvíz.jpg"
+    );
+}
+
+#[test]
+fn a_masodpeldany_nezet_kikapcsolja_a_keresest_es_a_masik_szurot() {
+    let allapot = SzuroAllapot::default()
+        .kereses("tenger")
+        .gombnyomas(Gomb::Arc);
+
+    let masodpeldany = allapot.masodpeldany_nezet();
+    assert_eq!(masodpeldany.keresoszoveg(), "");
+    assert_eq!(masodpeldany.gomb(), Some(Gomb::Masodpeldany));
+    assert_eq!(masodpeldany.masodpeldany_nezet(), SzuroAllapot::default());
+}
+
 /// A mért kereső mappa, majd név szerint ad találatot, ezért a sorrend megőrzését külön,
 /// fordított sorrendű bemenet védi (PicasaPy: `intersect_with_button`).
+#[test]
+fn a_masodpeldany_nezetbol_a_beirt_szoveg_sima_keresesbe_valt() {
+    let nezet = SzuroAllapot::default().masodpeldany_nezet();
+    let keresett = nezet.kereses("teng");
+    assert_eq!(keresett.gomb(), None);
+    assert_eq!(keresett.nezet(), Nezet::Kereses(None));
+    // az üres szöveg a módot nem érinti
+    assert_eq!(nezet.kereses("  ").gomb(), Some(Gomb::Masodpeldany));
+}
+
 #[test]
 fn a_metszet_a_talalatok_sorrendjet_orzi() {
     let konyvtar = konyvtar();

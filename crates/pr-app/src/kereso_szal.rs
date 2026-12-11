@@ -2,10 +2,11 @@
 //! felület üzenetet küld, a válasz a többi háttérmunkáéval közös csatornán érkezik. Az indexen
 //! az albumfrissítéssel közös sorban dolgozik (`index_sor`).
 //!
-//! Hogy egy találat látszik-e, azt a `szurogombok` modell dönti el: itt csak az adatai
-//! gyűlnek össze az indexből. A bejelölt arcok nincsenek az indexben, ezért az arcadat üres.
+//! Hogy egy találat látszik-e, azt a `szurogombok` modell dönti el: az adatai az indexből és a
+//! mappák `.picasa.ini` fájljaiból, ezen a szálon gyűlnek össze.
 
 use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -14,7 +15,7 @@ use pr_scan::fajltipusok::{media_fajta, Fajta};
 use pr_thumbs::keresoraszter::{kep_rasztere, nyers_rasztere, RaszterHiba};
 
 use super::{Eredmeny, Mappa};
-use crate::szurogombok::{ArcAdat, KepJellemzok, Nezet, SzurhetoKep, SzuroAllapot};
+use crate::szurogombok::{ArcAdat, Gomb, KepJellemzok, Nezet, SzurhetoKep, SzuroAllapot};
 use crate::{index_sor, naplo};
 
 pub enum KeresoKeres {
@@ -38,6 +39,7 @@ pub fn indit_kereso(index_ut: PathBuf, ki: Sender<Eredmeny>) -> Sender<KeresoKer
 struct Konyvtar {
     kepek: Vec<SzurhetoKep>,
     jellemzok: HashMap<PathBuf, KepJellemzok>,
+    masodpeldanyok_gyujtve: bool,
 }
 
 struct Kereso {
@@ -118,8 +120,13 @@ impl Kereso {
         }
         // a szűrés törlése fentebb sorban állás nélkül válaszol
         let _sor = index_sor::sorra_var();
-        if szuro.gomb().is_some() && self.konyvtar.is_none() {
-            let konyvtar = konyvtarat_gyujt(self.index()?)?;
+        let masodpeldany_kell = szuro.gomb() == Some(Gomb::Masodpeldany);
+        let masodpeldany_hianyzik = self
+            .konyvtar
+            .as_ref()
+            .is_none_or(|konyvtar| masodpeldany_kell && !konyvtar.masodpeldanyok_gyujtve);
+        if szuro.gomb().is_some() && (self.konyvtar.is_none() || masodpeldany_hianyzik) {
+            let konyvtar = konyvtarat_gyujt(self.index()?, masodpeldany_kell)?;
             self.konyvtar = Some(konyvtar);
         }
         let talalat_utak: Vec<PathBuf> = if szuro.keresoszoveg().is_empty() {
@@ -183,22 +190,164 @@ fn szintokenek_a_fajlbol(ut: &Path) -> Option<Vec<String>> {
     }
 }
 
-fn konyvtarat_gyujt(index: &Index) -> Result<Konyvtar, Hiba> {
-    let mut konyvtar = Konyvtar::default();
-    for mappa in index.mappak()? {
-        for sor in index.kepek_bongeszeshez(&mappa.ut)? {
-            let jellemzok = jellemzok(&sor);
-            konyvtar.kepek.push(szurheto(&sor.ut, jellemzok));
-            konyvtar.jellemzok.insert(sor.ut, jellemzok);
+fn konyvtarat_gyujt(index: &Index, masodpeldanyokkal: bool) -> Result<Konyvtar, Hiba> {
+    // a PicasaPy az arcokat és a másodpéldányokat a rejtett mappák nélkül gyűjti
+    let lathato_mappak: HashSet<String> = index
+        .mappa_rendezesi_sorok(false)?
+        .into_iter()
+        .map(|sor| sor.ut)
+        .collect();
+    let lathato = |mappa: &Path| lathato_mappak.contains(mappa.to_string_lossy().as_ref());
+    let mut sorok = Vec::new();
+    let mut arcadatok = HashMap::new();
+    for mappa in &index.mappak()? {
+        let mappa_sorok = index.kepek_bongeszeshez(&mappa.ut)?;
+        if lathato(&mappa.ut) {
+            arcadatok.extend(mappa_arcadatai(&mappa.ut, &mappa_sorok));
         }
+        sorok.extend(mappa_sorok);
+    }
+    let duplikatum_utak = if masodpeldanyokkal {
+        masodpeldany_utak(sorok.iter().filter(|sor| lathato(&sor.mappa)))
+    } else {
+        HashSet::new()
+    };
+    let mut konyvtar = Konyvtar {
+        masodpeldanyok_gyujtve: masodpeldanyokkal,
+        ..Konyvtar::default()
+    };
+    for sor in sorok {
+        let jellemzok = jellemzok(
+            &sor,
+            duplikatum_utak.contains(&sor.ut),
+            arcadatok.get(&sor.ut).copied().unwrap_or_default(),
+        );
+        konyvtar.kepek.push(szurheto(&sor.ut, jellemzok));
+        konyvtar.jellemzok.insert(sor.ut, jellemzok);
     }
     Ok(konyvtar)
 }
 
-fn jellemzok(sor: &KepBongeszesiSor) -> KepJellemzok {
+/// A Picasa `originfast` kulcsa legfeljebb 33 672 fájlbájtot olvas, a keresőszálon.
+fn picasa_gyorskulcs(ut: &Path) -> Option<u64> {
+    const FEJ_MERET: u64 = 16_834;
+    const FAROK_HATAR: u64 = 33_668;
+    let meret = std::fs::metadata(ut).ok()?.len();
+    if meret == 0 {
+        return None;
+    }
+    let fej_meret = meret.min(FEJ_MERET);
+    let farok_meret = if meret > FAROK_HATAR {
+        FEJ_MERET
+    } else {
+        meret - fej_meret
+    };
+    let mut fajl = std::fs::File::open(ut).ok()?;
+    let mut adat = Vec::with_capacity(4 + fej_meret as usize + farok_meret as usize);
+    adat.extend_from_slice(&(meret as u32).to_le_bytes());
+    let mut fej = vec![0; fej_meret as usize];
+    fajl.read_exact(&mut fej).ok()?;
+    adat.extend_from_slice(&fej);
+    if farok_meret > 0 {
+        fajl.seek(SeekFrom::Start(meret - farok_meret)).ok()?;
+        let mut farok = vec![0; farok_meret as usize];
+        fajl.read_exact(&mut farok).ok()?;
+        adat.extend_from_slice(&farok);
+    }
+    let lenyomat = crate::gyujtemeny_jelszo::md5(&adat);
+    Some(u64::from_le_bytes(lenyomat[..8].try_into().ok()?))
+}
+
+/// A legalább kétszer előforduló gyorskulcs fotói. A rejtett kép beleszámít a csoportba, de
+/// maga nem jelenik meg (PicasaPy `_duplicate_records` és a rács rejtett-szűrője).
+fn masodpeldany_utak<'a>(sorok: impl Iterator<Item = &'a KepBongeszesiSor>) -> HashSet<PathBuf> {
+    let mut kulcsok: HashMap<u64, Vec<&KepBongeszesiSor>> = HashMap::new();
+    for sor in sorok {
+        if let Some(kulcs) = picasa_gyorskulcs(&sor.ut) {
+            kulcsok.entry(kulcs).or_default().push(sor);
+        }
+    }
+    kulcsok
+        .into_values()
+        .filter(|csoport| csoport.len() > 1)
+        .flatten()
+        .filter(|sor| !sor.rejtett)
+        .map(|sor| sor.ut.clone())
+        .collect()
+}
+
+/// A PicasaPy a bejelölt arcokat az ini-ből (ennek híján a régi `Picasa.ini`-ből) olvassa; a
+/// névjegy nélküli mappa adatát kihagyja. A rejtett kép nem találat.
+fn mappa_arcadatai(mappa: &Path, sorok: &[KepBongeszesiSor]) -> HashMap<PathBuf, ArcAdat> {
+    let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")) else {
+        return HashMap::new();
+    };
+    let Some(contacts) = dokumentum.section("Contacts2") else {
+        return HashMap::new();
+    };
+    let nevek: HashSet<String> = contacts
+        .items()
+        .filter_map(|(azonosito, ertek)| {
+            let mut mezok = ertek.split(';');
+            let nev = mezok.next()?;
+            let email = mezok.next()?;
+            let gaia = mezok.next()?;
+            (mezok.next().is_none() && !nev.is_empty()).then_some((azonosito, email, gaia))
+        })
+        .map(|(azonosito, _, _)| azonosito.to_ascii_lowercase())
+        .collect();
+    if nevek.is_empty() {
+        return HashMap::new();
+    }
+    sorok
+        .iter()
+        .filter(|sor| sor.mappa == mappa && !sor.rejtett)
+        .filter_map(|sor| {
+            let nev = sor.ut.file_name()?.to_str()?;
+            let arcok = dokumentum
+                .section(nev)
+                .and_then(|szakasz| szakasz.get("faces"))
+                .map(|ertek| arc_adat(ertek, &nevek))
+                .unwrap_or_default();
+            (arcok.latott() > 0).then(|| (sor.ut.clone(), arcok))
+        })
+        .collect()
+}
+
+/// A PicasaPy `parse_faces` elfogadási szabálya: rect64 és 1..16 jegyű hex azonosító.
+fn arc_adat(ertek: &str, nevek: &HashSet<String>) -> ArcAdat {
+    let mut arcok = ArcAdat::default();
+    for bejegyzes in ertek.split(';') {
+        let Some((teglalap, azonosito)) = bejegyzes.split_once(',') else {
+            continue;
+        };
+        let Some(kod) = teglalap
+            .strip_prefix("rect64(")
+            .and_then(|resz| resz.strip_suffix(')'))
+        else {
+            continue;
+        };
+        if !(1..=16).contains(&kod.len())
+            || !kod.bytes().all(|jel| jel.is_ascii_hexdigit())
+            || !(1..=16).contains(&azonosito.len())
+            || !azonosito.bytes().all(|jel| jel.is_ascii_hexdigit())
+        {
+            continue;
+        }
+        if nevek.contains(&azonosito.to_ascii_lowercase()) {
+            arcok.megnevezett += 1;
+        } else {
+            arcok.megnevezetlen += 1;
+        }
+    }
+    arcok
+}
+
+fn jellemzok(sor: &KepBongeszesiSor, masodpeldany: bool, arcok: ArcAdat) -> KepJellemzok {
     KepJellemzok {
         csillag: sor.csillag,
-        arcok: ArcAdat::default(),
+        arcok,
+        masodpeldany,
         fajta: match sor.kind.as_str() {
             "video" => Fajta::Video,
             "raw" => Fajta::Nyers,
@@ -238,6 +387,7 @@ fn modell_szerint(
         csillag: false,
         arcok: ArcAdat::default(),
         fajta: Fajta::Foto,
+        masodpeldany: false,
     };
     let talalatok: Vec<SzurhetoKep> = talalat_utak
         .iter()
