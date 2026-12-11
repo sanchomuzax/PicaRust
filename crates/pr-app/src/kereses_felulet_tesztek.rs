@@ -34,6 +34,9 @@ mod picasa;
 #[path = "kereses_opciok_tesztek.rs"]
 mod opciok;
 
+#[path = "kereses_szinindex_tesztek.rs"]
+mod szinindex_sav;
+
 const MIND: [&str; 6] = [
     "kutya.png",
     "tenger-este.png",
@@ -549,6 +552,7 @@ fn a_felulet_szalan_nincs_index_lekerdezes() {
         ("felulet.rs", include_str!("felulet.rs")),
         ("kereses_felulet.rs", include_str!("kereses_felulet.rs")),
         ("kereses_ikonok.rs", include_str!("kereses_ikonok.rs")),
+        ("kereses_szinindex.rs", include_str!("kereses_szinindex.rs")),
         ("racsmodell.rs", include_str!("racsmodell.rs")),
         ("racs_szuro.rs", include_str!("racs_szuro.rs")),
     ];

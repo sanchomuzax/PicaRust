@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use super::*;
+use crate::munkasok::{fajl_besorolo, indit_szinindex};
 use crate::szurogombok::Gomb;
 
 static SORSZAM: AtomicUsize = AtomicUsize::new(0);
@@ -45,6 +46,8 @@ struct Proba {
     keptar: PathBuf,
     sorszam: u64,
     index_ut: PathBuf,
+    /// A legutóbbi hiányjelzés: sorszám, kész, összes.
+    hiany: Option<(u64, u64, u64)>,
     _mappa: TesztMappa,
 }
 
@@ -77,6 +80,7 @@ impl Proba {
             keptar,
             sorszam: 0,
             index_ut,
+            hiany: None,
             _mappa: mappa,
         })
     }
@@ -111,15 +115,45 @@ impl Proba {
                 szuro,
             })
             .map_err(|h| h.to_string())?;
-        let valasz = self
-            .valaszok
-            .recv_timeout(Duration::from_secs(10))
-            .map_err(|h| h.to_string())?;
+        let valasz = loop {
+            let valasz = self
+                .valaszok
+                .recv_timeout(Duration::from_secs(10))
+                .map_err(|h| h.to_string())?;
+            let Eredmeny::Szinindex(jel) = valasz else {
+                break valasz;
+            };
+            if let SzinindexJel::Hiany {
+                sorszam,
+                kesz,
+                osszes,
+            } = jel
+            {
+                self.hiany = Some((sorszam, kesz, osszes));
+            }
+        };
         let Eredmeny::Kereses { sorszam, talalat } = valasz else {
             return Err("nem keresési válasz érkezett".to_string());
         };
         assert_eq!(sorszam, self.sorszam, "a válasz a kérés sorszámát viszi");
         Ok(talalat?.map(|utak| self.relativ(&utak)))
+    }
+
+    /// A háttérbesorolás végigfuttatása a program saját munkásával, mint egy színkeresés után.
+    fn besorol(&mut self) -> Result<(), String> {
+        // ez a körfordulat bevárja a korábban küldött bejárást
+        self.keres(SzuroAllapot::default().kereses("nincsilyen"))?;
+        let (ki, be) = mpsc::channel();
+        indit_szinindex(self.index_ut.clone(), fajl_besorolo(), ki)
+            .ok_or("a besorolás nem indult el")?;
+        loop {
+            let jel = be
+                .recv_timeout(Duration::from_secs(20))
+                .map_err(|h| h.to_string())?;
+            if matches!(jel, Eredmeny::Szinindex(SzinindexJel::Vege)) {
+                return Ok(());
+            }
+        }
     }
 }
 
@@ -172,6 +206,7 @@ fn a_szinkereso_a_hatterben_szamol_es_a_racsot_szintoken_szerint_szuri() -> Resu
     p.kuldo
         .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
         .map_err(|hiba| hiba.to_string())?;
+    p.besorol()?;
 
     let alap = SzuroAllapot::default();
     assert_eq!(
@@ -186,6 +221,30 @@ fn a_szinkereso_a_hatterben_szamol_es_a_racsot_szintoken_szerint_szuri() -> Resu
         p.keres(alap.kereses("color:red holiday"))?,
         nevek(["a/holiday-piros.png"])
     );
+    Ok(())
+}
+
+#[test]
+fn a_szinkereses_nem_sorol_be_a_keresoszalon_hanem_a_hianyt_jelzi() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    image::RgbImage::from_pixel(1, 1, image::Rgb([255, 0, 0]))
+        .save(p.keptar.join("a/piros.png"))
+        .map_err(|h| h.to_string())?;
+    p.bejaras_ujra()?;
+    let alap = SzuroAllapot::default();
+
+    assert_eq!(p.keres(alap.kereses("color:red"))?, nevek([]));
+    // három fénykép és egy nyers kép vár, a videó nem számít
+    assert_eq!(p.hiany.take(), Some((p.sorszam, 0, 4)));
+    assert_eq!(
+        p.fuggoben()?,
+        nevek(["a/hegy.jpg", "a/piros.png", "a/tenger.jpg", "b/nyers.nef"])
+    );
+
+    p.besorol()?;
+    p.hiany = None;
+    assert_eq!(p.keres(alap.kereses("color:red"))?, nevek(["a/piros.png"]));
+    assert_eq!(p.hiany, None);
     Ok(())
 }
 
@@ -237,6 +296,7 @@ fn besorolas_a_tobbi_formatumban_es_alnevu_png_nel_is_tortenik() -> Result<(), S
         fajlt_ir(&p.keptar.join(nev), &hexbol(hex)?)?;
     }
     p.bejaras_ujra()?;
+    p.besorol()?;
 
     let alap = SzuroAllapot::default();
     for (szin, nev) in [
@@ -286,6 +346,7 @@ fn besorolas_a_picasapy_kicsinyitett_rasztere_szerint_tortenik() -> Result<(), S
         .map_err(|h| h.to_string())?;
     fajlt_ir(&p.keptar.join("a/oszlop.jpg"), &jpeg)?;
     p.bejaras_ujra()?;
+    p.besorol()?;
 
     let alap = SzuroAllapot::default();
     assert_eq!(p.keres(alap.kereses("color:blue"))?, nevek(["a/blokk.png"]));
@@ -314,6 +375,7 @@ fn besorolas_olvasasi_hiba_utan_ujraprobalkozik_serult_fajlnal_nem() -> Result<(
     // a fájl helyén mappa áll: az olvasás hibát ad, mint egy lecsatolt meghajtónál
     std::fs::rename(&zart, &felretett).map_err(|h| h.to_string())?;
     std::fs::create_dir(&zart).map_err(|h| h.to_string())?;
+    p.besorol()?;
     assert_eq!(p.keres(alap.kereses("color:red"))?, nevek([]));
     // a sérült és az üres fájl üres sort kapott, az olvashatatlan még függőben van
     assert_eq!(p.fuggoben()?, nevek(["a/zart.png"]));
@@ -321,6 +383,7 @@ fn besorolas_olvasasi_hiba_utan_ujraprobalkozik_serult_fajlnal_nem() -> Result<(
     // az átnevezés megőrzi a méretet és a módosítás idejét
     std::fs::remove_dir(&zart).map_err(|h| h.to_string())?;
     std::fs::rename(&felretett, &zart).map_err(|h| h.to_string())?;
+    p.besorol()?;
     assert_eq!(p.keres(alap.kereses("color:red"))?, nevek(["a/zart.png"]));
     assert_eq!(p.fuggoben()?, nevek([]));
     Ok(())
@@ -349,6 +412,7 @@ fn besorolas_nyers_fajlnal_a_legnagyobb_beagyazott_elonezetbol_tortenik() -> Res
     .concat();
     fajlt_ir(&p.keptar.join("a/felvetel.NEF"), &tartalom)?;
     p.bejaras_ujra()?;
+    p.besorol()?;
 
     let alap = SzuroAllapot::default();
     assert_eq!(

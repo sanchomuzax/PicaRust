@@ -18,6 +18,7 @@ pub(super) enum Hattermunka {
     ModositottMappak,
     Belyegkepek,
     Arckereses,
+    Szinindexeles,
 }
 
 impl Hattermunka {
@@ -27,6 +28,8 @@ impl Hattermunka {
             Self::ModositottMappak => "Módosult mappák szinkronizálása",
             Self::Belyegkepek => "Bélyegképek készítése",
             Self::Arckereses => "Arcok keresése",
+            // a PicasaPy-nak a színindex szálára nincs saját neve: az alap munkanév
+            Self::Szinindexeles => "Háttérmunka folyamatban",
         }
     }
 }
@@ -43,6 +46,8 @@ pub(super) struct MunkaHelyzet {
     /// A háttérsorban még van bélyegkép.
     pub(super) hatter_belyegkepek: bool,
     pub(super) arckereses: bool,
+    /// A színbesorolás munkása fut.
+    pub(super) szinindexeles: bool,
     pub(super) nezo_nyitva: bool,
 }
 
@@ -98,6 +103,8 @@ impl Hatterjelzo {
             (Hattermunka::ModositottMappak, helyzet.modositott_mappak),
             (Hattermunka::Belyegkepek, belyegkepek),
             (Hattermunka::Arckereses, helyzet.arckereses && csendben),
+            // a besorolást a felhasználó kérte, bevitel közben is látszik
+            (Hattermunka::Szinindexeles, helyzet.szinindexeles),
         ] {
             if !fut {
                 self.futok.retain(|&futo| futo != munka);

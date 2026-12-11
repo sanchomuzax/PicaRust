@@ -11,10 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use pr_index::{Hiba, Index, KepBongeszesiSor};
-use pr_scan::fajltipusok::{media_fajta, Fajta};
-use pr_thumbs::keresoraszter::{kep_rasztere, nyers_rasztere, RaszterHiba};
+use pr_scan::fajltipusok::Fajta;
 
-use super::{Eredmeny, Mappa};
+use super::{Eredmeny, Mappa, SzinindexJel};
 use crate::szurogombok::{ArcAdat, Gomb, KepJellemzok, Nezet, SzurhetoKep, SzuroAllapot};
 use crate::{index_sor, naplo};
 
@@ -80,6 +79,17 @@ impl Kereso {
                 continue;
             };
             let talalat = self.latszo_utak(&szuro).map_err(|hiba| hiba.to_string());
+            // a hiányos színgyorsítótárról a felület a találatok előtt értesül
+            if let Some((kesz, osszes)) = self.szin_hiany(&szuro) {
+                let jel = SzinindexJel::Hiany {
+                    sorszam,
+                    kesz,
+                    osszes,
+                };
+                if ki.send(Eredmeny::Szinindex(jel)).is_err() {
+                    return;
+                }
+            }
             if ki.send(Eredmeny::Kereses { sorszam, talalat }).is_err() {
                 return;
             }
@@ -113,6 +123,20 @@ impl Kereso {
             .is_ok()
     }
 
+    /// `(kész, összes)`, ha színkeresés fut hiányos gyorsítótárral (PicasaPy
+    /// `_note_color_search`). A besorolás nem itt, hanem a saját munkásán fut.
+    fn szin_hiany(&mut self, szuro: &SzuroAllapot) -> Option<(u64, u64)> {
+        if !pr_index::szintokenes_kereses(szuro.keresoszoveg()) {
+            return None;
+        }
+        let _sor = index_sor::sorra_var();
+        self.index()
+            .and_then(|index| index.szinindex_hiany(szuro.keresoszoveg()))
+            .map_err(|hiba| naplo(&format!("a szinindex allapota nem olvashato: {hiba}")))
+            .ok()
+            .flatten()
+    }
+
     /// A rácsban látszó képek útvonalai; `None`, ha nincs szűrés.
     fn latszo_utak(&mut self, szuro: &SzuroAllapot) -> Result<Option<HashSet<PathBuf>>, Hiba> {
         if szuro.nezet() == Nezet::Konyvtar {
@@ -132,9 +156,7 @@ impl Kereso {
         let talalat_utak: Vec<PathBuf> = if szuro.keresoszoveg().is_empty() {
             Vec::new()
         } else {
-            let index = self.index()?;
-            szinindex_feltoltese(index, szuro.keresoszoveg())?;
-            let talalatok = index.keres(szuro.keresoszoveg())?;
+            let talalatok = self.index()?.keres(szuro.keresoszoveg())?;
             talalatok.into_iter().map(|kep| kep.ut).collect()
         };
         let ures = Konyvtar::default();
@@ -143,50 +165,6 @@ impl Kereso {
             _ => &ures,
         };
         Ok(Some(modell_szerint(szuro, konyvtar, &talalat_utak)))
-    }
-}
-
-/// A színtoken-képzés és -mentés kizárólag a kereső háttérszálán történik.
-fn szinindex_feltoltese(index: &mut Index, kereses: &str) -> Result<(), Hiba> {
-    let feldolgozatlan = index.szinre_varo_kepek(kereses)?;
-    let mut adag = Vec::with_capacity(32);
-    for kep in feldolgozatlan {
-        let Some(tokenek) = szintokenek_a_fajlbol(&kep.ut) else {
-            continue;
-        };
-        adag.push((kep, tokenek));
-        if adag.len() == 32 {
-            index.szintokeneket_tarol(&adag)?;
-            adag.clear();
-        }
-    }
-    index.szintokeneket_tarol(&adag)
-}
-
-/// `None`: a fájl most nem olvasható, a következő színkeresés újra próbálja. Üres lista: a
-/// tartalom nem dekódolható (a PicasaPy üres sora), a fájl változásáig marad.
-fn szintokenek_a_fajlbol(ut: &Path) -> Option<Vec<String>> {
-    let nyers = media_fajta(ut) == Some(Fajta::Nyers);
-    let raszter = if nyers {
-        nyers_rasztere(ut)
-    } else {
-        kep_rasztere(ut)
-    };
-    match raszter {
-        Ok(kep) => Some(
-            pr_render::szintokenek(&kep)
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        ),
-        Err(RaszterHiba::Olvasas(_)) => None,
-        Err(RaszterHiba::Tartalom(hiba)) => {
-            // a PicasaPy is csak a nyers fájl sikertelen dekódolását naplózza
-            if nyers {
-                naplo(&format!("a nyers fajl nem sorolható be: {hiba}"));
-            }
-            Some(Vec::new())
-        }
     }
 }
 

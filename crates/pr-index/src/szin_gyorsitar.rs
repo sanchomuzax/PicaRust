@@ -6,10 +6,36 @@ use rusqlite::{params, params_from_iter, Connection, TransactionBehavior};
 
 use crate::{keresesi_szoveg, lekerdezesi_hiba, ut_bajtok, ut_betoltes, Hiba, Index, KepSor};
 
+/// Igaz, ha a keresésben nem kizárt színtoken van; indexet nem olvas.
+pub fn szintokenes_kereses(kereses: &str) -> bool {
+    keresesi_szoveg::szin_token_van(kereses)
+}
+
 impl Index {
+    /// `(kész, összes)`: a besorolható (fénykép és nyers) képek közül hánynak van érvényes sora.
+    /// A feltétel ugyanaz, mint a jelöltlistáé, így a haladás nem állhat meg a vége előtt.
+    pub fn szinindex_haladas(&mut self) -> Result<(u64, u64), Hiba> {
+        haladas(&self.kapcsolat)
+    }
+
+    /// A még be nem sorolt képek, útvonal szerint.
+    pub fn szinindex_jeloltek(&mut self) -> Result<Vec<KepSor>, Hiba> {
+        feldolgozatlan(&self.kapcsolat)
+    }
+
+    /// Színkeresésnél `(kész, összes)`, ha a gyorsítótár még hiányos. Színtoken nélküli keresésnél
+    /// nem olvas indexet.
+    pub fn szinindex_hiany(&mut self, kereses: &str) -> Result<Option<(u64, u64)>, Hiba> {
+        if !szintokenes_kereses(kereses) {
+            return Ok(None);
+        }
+        let (kesz, osszes) = haladas(&self.kapcsolat)?;
+        Ok((kesz < osszes).then_some((kesz, osszes)))
+    }
+
     /// A színkereséshez hiányzó, feldolgozható képek. Színtoken nélküli keresésnél nem olvas indexet.
     pub fn szinre_varo_kepek(&mut self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
-        if !keresesi_szoveg::szin_token_van(kereses) {
+        if !szintokenes_kereses(kereses) {
             return Ok(Vec::new());
         }
         feldolgozatlan(&self.kapcsolat)
@@ -38,6 +64,23 @@ fn tabla_biztositasa(kapcsolat: &Connection) -> Result<(), Hiba> {
              ON kepek_szin_tokenek(tokenek);",
         )
         .map_err(lekerdezesi_hiba)
+}
+
+fn haladas(kapcsolat: &Connection) -> Result<(u64, u64), Hiba> {
+    tabla_biztositasa(kapcsolat)?;
+    let (kesz, osszes) = kapcsolat
+        .query_row(
+            "SELECT COUNT(s.ut), COUNT(*)
+             FROM kepek AS k
+             LEFT JOIN kepek_szin_tokenek AS s
+               ON s.ut = k.ut AND s.meret = k.meret AND s.mtime_ns = k.mtime_ns
+             WHERE k.kind IN ('photo', 'raw')",
+            [],
+            |sor| Ok((sor.get::<_, i64>(0)?, sor.get::<_, i64>(1)?)),
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let szam = |ertek| u64::try_from(ertek).map_err(|_| Hiba::Schema("negatív darabszám".into()));
+    Ok((szam(kesz)?, szam(osszes)?))
 }
 
 pub(super) fn feldolgozatlan(kapcsolat: &Connection) -> Result<Vec<KepSor>, Hiba> {

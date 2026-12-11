@@ -561,9 +561,8 @@ impl Kezelo {
                     self.eredmeny_ki.clone(),
                 );
             }
-            Eredmeny::Kereses { sorszam, talalat } => {
-                self.keresesi_valasz(app, sorszam, talalat);
-            }
+            Eredmeny::Kereses { sorszam, talalat } => self.keresesi_valasz(app, sorszam, talalat),
+            Eredmeny::Szinindex(jel) => self.szinindex_jel(app, jel),
         }
         false
     }
