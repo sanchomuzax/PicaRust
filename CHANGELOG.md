@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.28.0] - 2026-12-11
+
+- A keresőmezőben megjelent a PicasaPy `⌄` gombja a két kapcsolóval (csak arcos fotók, csak másodpéldányok), a csillag melletti arcgomb pedig mostantól működik. (#443)
+
 ## [0.27.0] - 2026-12-11
 
 - A szín szerinti menüpontok és a color: keresés most szűrik a képeket (JPEG, PNG, TIFF, BMP, GIF, WebP, és beágyazott előnézet alapján a nyers képek is), a pillanatnyilag olvashatatlan képet a következő színkeresés újra megpróbálja, és a TIFF, BMP, GIF és WebP képek bélyegképe is látszik a képrácsban. (#444)
