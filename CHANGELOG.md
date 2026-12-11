@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.32.0] - 2026-12-11
+
+- A színes keresés az első alkalommal sem akasztja meg a programot: a képek színe a háttérben készül el, a tájékoztató sáv mutatja, hány képnél tart, a Leállítás gombbal megszakítható, a végén pedig a találati lista magától kiegészül (#455).
+
 ## [0.31.0] - 2026-12-11
 
 - A keresőmező a PicasaPy szerinti méretben és helyen áll az eszköztár jobb szélén, és a keresési beállítások legördülője is a mező jobb széléhez igazodva nyílik (#462).
