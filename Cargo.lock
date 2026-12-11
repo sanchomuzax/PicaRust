@@ -3280,6 +3280,7 @@ dependencies = [
  "pr-faces",
  "pr-index",
  "pr-ini",
+ "pr-render",
  "pr-scan",
  "pr-thumbs",
  "slint",

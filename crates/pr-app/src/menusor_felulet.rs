@@ -11,6 +11,7 @@ use std::rc::Rc;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
+use crate::felulet_generalt::KeresoAllapot;
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
@@ -46,6 +47,8 @@ pub enum Parancs {
     TarsitasValaszto,
     /// A helyi menü Társítás almenüjének egy programja, az azonosítójával.
     TarsitasProgram(String),
+    /// A Picasa keresőszín-menüpontjának szűrője.
+    SzinKereses(&'static str),
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -99,6 +102,13 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
+        "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
+        "menuToolsSearchOrange" => Some(Parancs::SzinKereses("orange")),
+        "menuToolsSearchYellow" => Some(Parancs::SzinKereses("yellow")),
+        "menuToolsSearchGreen" => Some(Parancs::SzinKereses("green")),
+        "menuToolsSearchBlue" => Some(Parancs::SzinKereses("blue")),
+        "menuToolsSearchPurple" => Some(Parancs::SzinKereses("purple")),
+        "menuToolsSearchBlack" => Some(Parancs::SzinKereses("black")),
         "menuViewLibraryView" | "viewerMenuBackToLibrary" => Some(Parancs::VisszaAKonyvtarba),
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
         "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
@@ -169,6 +179,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::TarsitasValaszto
         | Parancs::TarsitasProgram(_) => !allapot.nezo_nyitva,
         Parancs::PicasaAdatImport => true,
+        Parancs::SzinKereses(_) => true,
     }
 }
 
@@ -368,6 +379,12 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::TarsitasProgram(program) => {
             app.global::<TarsitasAllapot>()
                 .invoke_program_kerve(program.into());
+        }
+        Parancs::SzinKereses(szin) => {
+            let keresosav = app.global::<KeresoAllapot>();
+            let kereses = format!("color:{szin}");
+            keresosav.set_szoveg(kereses.clone().into());
+            keresosav.invoke_szoveg_valtozott(kereses.into());
         }
     }
 }

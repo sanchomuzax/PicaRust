@@ -28,21 +28,21 @@ const MASODPELDANYOK: [&str; 5] = [
 
 fn opciok_gomb(p: &Proba) -> (f32, f32) {
     (
-        p.app.get_keresesi_opcio_gomb_x() as f32,
-        p.app.get_keresesi_opcio_gomb_y() as f32,
+        p.app.get_keresesi_opcio_gomb_x(),
+        p.app.get_keresesi_opcio_gomb_y(),
     )
 }
 
 fn opcio(p: &Proba, arc: bool) -> (f32, f32) {
     if arc {
         (
-            p.app.get_keresesi_opcio_arc_x() as f32,
-            p.app.get_keresesi_opcio_arc_y() as f32,
+            p.app.get_keresesi_opcio_arc_x(),
+            p.app.get_keresesi_opcio_arc_y(),
         )
     } else {
         (
-            p.app.get_keresesi_opcio_dupe_x() as f32,
-            p.app.get_keresesi_opcio_dupe_y() as f32,
+            p.app.get_keresesi_opcio_dupe_x(),
+            p.app.get_keresesi_opcio_dupe_y(),
         )
     }
 }

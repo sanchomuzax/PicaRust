@@ -4,8 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use slint::platform::Key;
-use slint::{ComponentHandle, Model, Rgb8Pixel, SharedString};
+use slint::{platform::Key, ComponentHandle, Model, Rgb8Pixel, SharedString};
 
 use super::*;
 use crate::gyorsbill::KOTESEK;
@@ -19,18 +18,19 @@ mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
 // a helyi menük tesztjei ugyanezen a próbapadon (#357)
+#[path = "betu_felulet_tesztek.rs"]
+mod betu; // a beágyazott Open Sans szélességei ugyanezen a próbapadon (#419)
+#[path = "menusor_gyorsbillentyu_tesztek.rs"]
+mod gyorsbillentyu;
 #[path = "helyimenu_felulet_tesztek.rs"]
 mod helyi_menu;
 #[path = "idorend_felulet_tesztek.rs"]
 mod idorend;
+#[path = "menusor_szin_tesztek.rs"]
+mod szinkeres;
 // a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
-#[path = "menusor_gyorsbillentyu_tesztek.rs"]
-mod gyorsbillentyu;
 #[path = "megnyitas_ezzel_felulet_tesztek.rs"]
 mod tarsitas;
-// a beágyazott Open Sans szélességei ugyanezen a próbapadon (#419)
-#[path = "betu_felulet_tesztek.rs"]
-mod betu;
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
 
 /// A feltételes tételek, amelyek a PicaRustban nem látszanak: nincs tesztüzem és nincs
@@ -320,6 +320,10 @@ fn halmaz(elemek: &[&str]) -> BTreeSet<String> {
     elemek.iter().map(|e| e.to_string()).collect()
 }
 
+fn szavak_halmaza(elemek: &str) -> BTreeSet<String> {
+    elemek.split_whitespace().map(str::to_owned).collect()
+}
+
 /// A menüsor alapállapotban engedélyezett tételei: kép nélkül az Asztal és a Képek gyorsmappa
 /// tiltott; a Mappakezelő a Nézőben szürke.
 const MAPPANEZET_ELO: [&str; 11] = [
@@ -342,24 +346,16 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     proba.menut_nyit(2)?;
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     let mut vart_elo = halmaz(&MAPPANEZET_ELO);
-    vart_elo.insert("select-all".to_string());
-    vart_elo.insert("menuEditInvertSelection".to_string());
-    vart_elo.insert("menuFileExit".to_string());
-    vart_elo.insert("menuViewSlideshow".to_string());
-    vart_elo.insert("menuViewTimeline".to_string());
-    vart_elo.insert("menuFolderSlideshow".to_string());
-    vart_elo.insert("menuFileAddFolder".to_string());
-    vart_elo.insert("menuToolsFolderManager".to_string());
-    vart_elo.insert("menuToolsImportFromPicasa".to_string());
-    for azonosito in [
-        "menuViewThumbCaptionNone",
-        "menuViewThumbCaptionFilename",
-        "menuViewThumbCaptionCaption",
-        "menuViewThumbCaptionTags",
-        "menuViewThumbCaptionResolution",
-    ] {
-        vart_elo.insert(azonosito.to_string());
-    }
+    vart_elo.extend(szavak_halmaza(concat!(
+        "select-all menuEditInvertSelection menuFileExit menuViewSlideshow ",
+        "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
+        "menuToolsFolderManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
+        "menuToolsSearchPurple menuToolsSearchBlack menuToolsImportFromPicasa ",
+        "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
+        "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
+        "menuViewThumbCaptionResolution"
+    )));
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
         pipalt,
