@@ -163,7 +163,12 @@ fn read_strings(data: &[u8], count: usize, path: &Path) -> Result<Vec<PmpValue>,
             .ok_or_else(|| {
                 PmpFormatError(format!("Hiányzó PMP sztringlezáró: {}", path.display()))
             })?;
-        let value = String::from_utf8_lossy(&remaining[..length]).into_owned();
+        let value = crate::pmp_utf8::decode_with_warning(
+            &remaining[..length],
+            path,
+            crate::pmp_utf8::Utf8HibaTipus::PmpErtek,
+            |figyelmeztetes| eprintln!("{figyelmeztetes}"),
+        );
         values.push(PmpValue::Szoveg(value));
         offset = offset
             .checked_add(length + 1)

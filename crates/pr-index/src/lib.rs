@@ -41,12 +41,15 @@ mod pmp_idozona;
 pub mod pmp_importer;
 #[cfg(test)]
 mod pmp_importer_tesztek;
+mod pmp_python_repr;
 pub mod pmp_table;
 #[cfg(test)]
 mod pmp_table_tesztek;
 pub mod pmp_thumbindex;
 #[cfg(test)]
 mod pmp_thumbindex_tesztek;
+mod pmp_utf8;
+mod pmp_utvonal_kulcs;
 mod pmp_wordhash;
 mod schema;
 mod szin_gyorsitar;

@@ -255,8 +255,9 @@ pub(super) fn picasa_adatimport_futtatasa(
     let mut eredmeny = AdatImportEredmeny::default();
     let mut rekordok = Vec::new();
     for mappa in mappak {
-        let (mappa_rekordok, _) = pr_index::pmp_importer::beolvas_db3(&mappa, &remapper)
+        let (mappa_rekordok, beolvasas) = pr_index::pmp_importer::beolvas_db3(&mappa, &remapper)
             .map_err(|hiba| hiba.to_string())?;
+        wordhash_kihagyott_naplo(beolvasas.wordhash_kihagyott, crate::naplo);
         let jelent =
             pr_index::pmp_atvetel::ini_atvetel(&mappa_rekordok).map_err(|hiba| hiba.to_string())?;
         osszead_szamlalot(&mut eredmeny.mappak, jelent.mappak)?;
@@ -356,3 +357,14 @@ pub(super) fn indulasi_ajanlat_megvolt(gyorstar: &Path) -> bool {
         .next_back()
         .is_some_and(|ertek| PicasaAtvetel::indulasi_ajanlat_megvolt_ertek(Some(ertek)))
 }
+
+fn wordhash_kihagyott_naplo(darab: u64, naplozo: impl FnOnce(&str)) {
+    if darab > 0 {
+        let sor = format!("Picasa-import: wordhash_kihagyott={darab}");
+        naplozo(&sor);
+    }
+}
+
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_szalak_450_tesztek.rs"]
+mod picasa_atvetel_felulet_szalak_450_tesztek;
