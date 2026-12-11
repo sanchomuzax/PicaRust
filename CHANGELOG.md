@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.25.0] - 2026-12-11
+
+- A Picasa-adatátvétel a régi Picasában még meg nem nevezett arcokat is átveszi a program indexébe, és a mappák újraolvasása után is megtartja őket. (#442)
+
 ## [0.24.0] - 2026-12-10
 
 - A képtálcán megjelentek a kimeneti gombok a PicasaPy helyén, eszköztippel: Nyomtatás, E-mail, Exportálás, Megosztás, Kollázs, Mozgófilm, és széles ablakban a megszűnt szolgáltatások (papírkép-rendelés, Blogger) gombjai. Ami még nem működik, tiltva látszik; keskeny ablakban a „További lehetőségek...” gomb menüje mutatja a ki nem férő gombokat (#445).
