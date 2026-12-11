@@ -191,6 +191,7 @@ fn menu_eleme(
         gyorsbillentyu: billentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !elerheto(app, tetel.azonosito),
+        kapcsolhato: tetel.kapcsolhato,
         pipalt: pipalt(tetel.azonosito),
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: tetel.azonosito == "contextMenuOpen",

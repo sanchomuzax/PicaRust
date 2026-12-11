@@ -12,6 +12,7 @@ export struct MenuTetel {
     gyorsbillentyu: string,
     elvalaszto: bool,
     tiltott: bool,
+    kapcsolhato: bool,
     pipalt: bool,
     // az alapértelmezett művelet (a helyi menü első tétele)
     felkover: bool,
@@ -92,18 +93,35 @@ component MenuElemSor inherits Rectangle {
     in property <int> panel;
     in property <int> sorszam;
     in property <int> szint;
-    // a panelnek nincs pipálható tétele: nincs pipahely, a billentyű a jobb szélig ér
-    in property <bool> keskeny;
+    // a panel aktuális sora (a Qt Menu currentIndex-e); csak az almenükben (2. és 3. szint) számít
+    in property <int> aktualis: -1;
     property <bool> jelezve;
     property <int> nyitott-almenu: root.szint == 1 ? MenuAllapot.al1 : MenuAllapot.al2;
+    // a sorból nyílt almenü panelje; a 3. szintnek nincs alatta szint (ott az `al2` a panel maga)
+    property <int> gyermek-almenu: root.szint >= 3 ? -1 : root.nyitott-almenu;
+    // Az almenükben egyszerre csak az aktuális sor kiemelt, ahogy a PicasaPy-ban: nyitáskor az
+    // első, aztán az, amelyre az egér utoljára ért. Az 1. szinten az egér alatti és a nyitó sor.
     property <bool> kiemelt: !root.tetel.elvalaszto && !root.tetel.tiltott
-        && (ta.has-hover || (root.tetel.almenu >= 0 && root.nyitott-almenu == root.tetel.almenu));
+        && (root.szint >= 2
+            ? root.aktualis == root.sorszam
+            : (ta.has-hover
+                || (root.tetel.almenu >= 0 && root.nyitott-almenu == root.tetel.almenu)));
     property <color> szin: root.tetel.tiltott ? #7a776f : root.kiemelt ? #ffffff : #1c1b19;
 
     height: root.tetel.elvalaszto ? 3px : 29px;
-    background: root.kiemelt ? #308cc6 : transparent;
+    background: root.kiemelt ? #83a7bd : transparent;
+
+    // a panelnek: ez a sor lett az aktuális (a letiltott és az elválasztó sor nem lehet az)
+    callback aktualis-lett(int);
+
+    function aktualissa-valik() {
+        if (!root.tetel.elvalaszto && !root.tetel.tiltott) {
+            root.aktualis-lett(root.sorszam);
+        }
+    }
 
     function almenut-nyit() {
+        root.aktualissa-valik();
         MenuAllapot.almenut-nyit(root.szint, root.tetel.almenu, {
             x: root.absolute-position.x,
             y: root.absolute-position.y,
@@ -121,9 +139,11 @@ component MenuElemSor inherits Rectangle {
 
     // a sor szélességét ez adja: pipahely, felirat, billentyű, almenünyíl
     HorizontalLayout {
-        padding-right: 8px;
+        // a PicasaPy menüsora a szöveg és a sor jobb széle közt 6 px-t hagy (mérve: 288,97 és 294,97)
+        padding-right: 6px;
         Rectangle {
-            width: root.keskeny ? 6px : 24px;
+            // Csak a kapcsolható sornak kell a jelölő helye; a többi felirat 6 px-ről indul.
+            width: root.tetel.kapcsolhato ? 24px : 6px;
         }
         felirat-szoveg := Text {
             height: root.height;
@@ -144,8 +164,8 @@ component MenuElemSor inherits Rectangle {
             vertical-alignment: center;
         }
         Rectangle {
-            // az almenünyílnak keskeny panelen is kell a hely
-            width: root.keskeny && root.tetel.almenu < 0 ? 0px : 16px;
+            // csak az almenüt nyitó sor tart fenn helyet a nyílnak
+            width: root.tetel.almenu >= 0 ? 16px : 0px;
         }
     }
 
@@ -185,6 +205,14 @@ component MenuElemSor inherits Rectangle {
                 MenuAllapot.valaszt(root.tetel.azonosito);
             }
         }
+        // Ha a panelből már nyílt almenü, a kijelölés a 300 ms-os időzítővel megy át, hogy a
+        // mutató átvághasson más soron az almenü felé.
+        changed has-hover => {
+            if (self.has-hover
+                && (root.gyermek-almenu < 0 || root.gyermek-almenu == root.tetel.almenu)) {
+                root.aktualissa-valik();
+            }
+        }
     }
 
     // késleltetve nyit és zár, hogy a mutató átvághasson más sorokon az almenü felé
@@ -211,9 +239,15 @@ export component MenuLenyilo inherits Rectangle {
     in property <int> panel;
     in property <int> szint;
     in property <length> max-magassag;
-    in property <bool> keskeny;
+    // Az almenük aktuális sora (a Qt Menu currentIndex-e): nyitáskor az első, a sorok állítják.
+    property <int> aktualis: root.szint >= 2 ? 0 : -1;
 
-    width: lista.preferred-width + 2px;
+    // másik almenü ugyanebben a panelben: az új menü az első sorral kezdődik
+    changed panel => {
+        root.aktualis = root.szint >= 2 ? 0 : -1;
+    }
+
+    width: max(202px, lista.preferred-width + 2px);
     height: min(lista.preferred-height + 2px, root.max-magassag);
     background: #ffffff;
     border-width: 1px;
@@ -241,7 +275,10 @@ export component MenuLenyilo inherits Rectangle {
                 panel: root.panel;
                 sorszam: i;
                 szint: root.szint;
-                keskeny: root.keskeny;
+                aktualis: root.aktualis;
+                aktualis-lett(sor) => {
+                    root.aktualis = sor;
+                }
             }
         }
     }
@@ -256,7 +293,7 @@ component MenuCimElem inherits Rectangle {
     property <bool> kiemelt: ta.has-hover || MenuAllapot.nyitott == root.sorszam;
 
     width: szoveg.preferred-width + 12px;
-    background: root.kiemelt ? #308cc6 : transparent;
+    background: root.kiemelt ? #83a7bd : transparent;
 
     szoveg := Text {
         x: 6px;
