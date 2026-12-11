@@ -81,6 +81,16 @@ pub struct GyujtemenyAllapot {
     pub feloldva: bool,
 }
 
+impl Default for GyujtemenyAllapot {
+    fn default() -> Self {
+        Self {
+            cel: Cel::RejtettMappak,
+            lenyomat: Lenyomat::default(),
+            feloldva: false,
+        }
+    }
+}
+
 /// A rejtett képek nézetkapcsolójának válasza.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KapcsoloValasz {

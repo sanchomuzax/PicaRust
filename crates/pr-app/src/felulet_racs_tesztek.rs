@@ -94,6 +94,7 @@ impl Proba {
         let diavetites =
             crate::diavetites_felulet::bekot(&app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kezelo = Kezelo {
+            rejtett_jelszo: Rc::default(),
             allapot,
             modell,
             oldalsav_kezelo,

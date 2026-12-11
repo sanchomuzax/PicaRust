@@ -191,3 +191,13 @@ fn nezeten_kivuli_munkak(valtozasok: &Valtozasok, mappak: &[Mappa], nezet: &[Map
         .map(|foto| gyorstar_munka(foto.clone()))
         .collect()
 }
+
+/// A gyökér közvetlen almappái, amelyek alatt a mappák már ismertek.
+pub(super) fn ismert_almappak(gyoker: &Path, mappak: &[Mappa]) -> HashSet<PathBuf> {
+    mappak
+        .iter()
+        .filter_map(|m| m.ut.strip_prefix(gyoker).ok())
+        .filter_map(|r| r.components().next())
+        .map(|c| gyoker.join(c))
+        .collect()
+}

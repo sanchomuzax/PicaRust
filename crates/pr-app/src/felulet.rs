@@ -71,7 +71,7 @@ impl InduloAllapot {
         self.kesz = true;
         self.hiba = hiba;
         self.arc_kesz_kulcsok = arc_kesz_kulcsok;
-        let ismert_almappak = ismert_almappak(gyoker, &mappak);
+        let ismert_almappak = konyvtar_valtozas::ismert_almappak(gyoker, &mappak);
         InduloMuvelet {
             mappak,
             ismert_almappak,
@@ -166,6 +166,7 @@ impl InduloAllapot {
 /// Amit az ablak időzítője tart a kezében.
 pub(crate) struct Kezelo {
     pub(crate) allapot: Rc<RefCell<Allapot>>,
+    pub(crate) rejtett_jelszo: Rc<RefCell<crate::gyujtemeny_jelszo::GyujtemenyAllapot>>,
     modell: Rc<RacsModell>,
     oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
@@ -259,6 +260,7 @@ impl Kezelo {
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         Self {
             allapot,
+            rejtett_jelszo: Rc::default(),
             modell,
             oldalsav_kezelo,
             be,
@@ -611,16 +613,6 @@ impl Kezelo {
     }
 }
 
-/// A gyökér közvetlen almappái, amelyek alatt a mappák már ismertek.
-fn ismert_almappak(gyoker: &Path, mappak: &[Mappa]) -> HashSet<PathBuf> {
-    mappak
-        .iter()
-        .filter_map(|m| m.ut.strip_prefix(gyoker).ok())
-        .filter_map(|r| r.components().next())
-        .map(|c| gyoker.join(c))
-        .collect()
-}
-
 fn kovetkezo_mappa_utem(mappak: &mut VecDeque<UtemezettMappa>) -> Vec<UtemezettMappa> {
     let mut utem = Vec::new();
     let mut kep_db = 0;
@@ -707,6 +699,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         beallitas.gyoker.clone(),
         beallitas.gyorstar.clone(),
         kezelo.oldalsav_kezelo.borrow().iro.clone(),
+        Rc::clone(&kezelo.rejtett_jelszo),
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
     let _tarsitas =

@@ -541,7 +541,7 @@ fn az_adatimport_szalinditasi_hibaja_uzenetet_ad_es_feloldja_a_gombokat() -> Res
         crate::picasa_atvetel::Muvelet::AutomatikusAdatAtvetel,
         Vec::new(),
         crate::picasa_atvetel::KeresesiKornyezet::default(),
-        Arc::new(|_, _| Ok(None)),
+        Arc::new(|_, _, _| Ok(None)),
         &hibazo_szalindito,
     );
     let uzenet = be

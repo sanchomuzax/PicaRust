@@ -43,7 +43,7 @@ fn importalo(
         + 'static,
 ) -> Szolgaltatasok {
     Szolgaltatasok {
-        adatimport: Arc::new(futtato),
+        adatimport: Arc::new(move |muvelet, telepitesek, _| futtato(muvelet, telepitesek)),
         ..Szolgaltatasok::default()
     }
 }
@@ -315,7 +315,7 @@ fn futo_import_alatt_a_modell_sem_zarja_be_az_adatablakot() -> Result<(), String
 fn az_adat_mod_visszajelzese_torlodik_import_inditasakor() -> Result<(), String> {
     let minta = TesztPicasa::uj(true)?;
     let (mut szolgaltatasok, _naplo) = valaszto_sorban(vec![Err("nincs zenity".to_string())]);
-    szolgaltatasok.adatimport = Arc::new(|_, _| Ok(Some(eredmeny())));
+    szolgaltatasok.adatimport = Arc::new(|_, _, _| Ok(Some(eredmeny())));
     let (ablak, app) = probaablak()?;
     let _picasa = teszthez_bekot_szolgaltatasokkal(
         &app,

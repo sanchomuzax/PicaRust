@@ -10,6 +10,8 @@ use std::time::Duration;
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::beallitas_tar::BeallitasIro;
+use crate::gyujtemeny_jelszo::GyujtemenyAllapot;
+use crate::naplo;
 use crate::picasa_atvetel::{
     AdatImportEredmeny, JavasoltMappa, KeresesiKornyezet, Muvelet, PicasaTelepites, UtvonalLekepzes,
 };
@@ -19,6 +21,8 @@ use crate::AppWindow;
 mod fajlmuveletek;
 #[path = "picasa_atvetel_felulet_kezelok.rs"]
 mod kezelok;
+#[path = "picasa_atvetel_kiegeszites.rs"]
+mod kiegeszites;
 #[path = "picasa_atvetel_felulet_megjelenites.rs"]
 mod megjelenites;
 #[path = "picasa_atvetel_felulet_szalak.rs"]
@@ -73,34 +77,56 @@ enum Uzenet {
     },
     /// A mentő szál el sem indult: ez a felületen látszó hiba, a mentés hibájától eltérően.
     MentesNemIndult(String),
+    /// Egy db3-mappa mellékága, még az átvétel futása közben.
+    AdatImportReszlet(AdatImportReszlet),
     AdatImportKesz(Result<Option<AdatImportEredmeny>, String>),
+}
+
+/// Amit az átvétel mappánként, azonnal átad (a PicasaPy `hiddenPasswordFound` jele és a
+/// `contacts.xml` figyelmeztetése): egy későbbi hiba már nem viheti el.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AdatImportReszlet {
+    /// A `contacts.xml` nem vehető át: a szöveg a naplóba kerül.
+    Figyelmeztetes(String),
+    /// A db3 rejtettmappa-jelszavának lenyomata.
+    RejtettJelszo(String),
 }
 
 /// A mappaválasztó: `(kiindulóútvonal, cím)` alapján a választott mappa, `None` a mégse.
 pub(crate) type MappaValaszto =
     Arc<dyn Fn(&str, &str) -> Result<Option<PathBuf>, String> + Send + Sync>;
 
-/// Az adatátvétel futtatója: a háttérszálon hívódik, a #408 motorja ide kerül.
+/// Az adatátvétel futtatója: a háttérszálon hívódik, a #408 motorja ide kerül. A harmadik
+/// paraméter a mappánkénti részleteket viszi a felület szálára.
 pub(crate) type AdatImportFuttato = Arc<
-    dyn Fn(&Muvelet, &[PicasaTelepites]) -> Result<Option<AdatImportEredmeny>, String>
+    dyn Fn(
+            &Muvelet,
+            &[PicasaTelepites],
+            &dyn Fn(AdatImportReszlet),
+        ) -> Result<Option<AdatImportEredmeny>, String>
         + Send
         + Sync,
 >;
+
+/// A felület szálának naplózója; élesben a program naplója.
+pub(crate) type Naplozo = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// A párbeszéd külvilágot elérő részei; a próbák ezeket cserélik.
 #[derive(Clone)]
 pub(crate) struct Szolgaltatasok {
     pub(crate) mappavalaszto: MappaValaszto,
     pub(crate) adatimport: AdatImportFuttato,
+    pub(crate) naplozo: Naplozo,
 }
 
 impl Szolgaltatasok {
     fn eles(index_fajl: PathBuf) -> Self {
         Self {
             mappavalaszto: Arc::new(konyvtarvalaszto),
-            adatimport: Arc::new(move |muvelet, telepitesek| {
-                szalak::picasa_adatimport_futtatasa(muvelet, telepitesek, &index_fajl)
+            adatimport: Arc::new(move |muvelet, telepitesek, atad| {
+                szalak::picasa_adatimport_futtatasa(muvelet, telepitesek, &index_fajl, atad)
             }),
+            naplozo: Arc::new(naplo),
         }
     }
 }
@@ -109,9 +135,10 @@ impl Default for Szolgaltatasok {
     fn default() -> Self {
         Self {
             mappavalaszto: Arc::new(konyvtarvalaszto),
-            adatimport: Arc::new(|_, _| {
+            adatimport: Arc::new(|_, _, _| {
                 Err("Az adatimport háttérszolgáltatása nincs bekötve".to_string())
             }),
+            naplozo: Arc::new(naplo),
         }
     }
 }
@@ -128,6 +155,7 @@ struct Allapot {
     /// A kézi újranyitás az induláskori keresésre vár; ha az nem hoz eredményt, új keresés indul.
     interaktiv_kereses_kell: bool,
     adat: crate::picasa_atvetel::AdatImportAllapot,
+    rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
     telepitesek: Vec<PicasaTelepites>,
     javaslatok: Vec<JavasoltMappa>,
     kornyezet: KeresesiKornyezet,
@@ -141,6 +169,15 @@ pub(crate) struct Kezelo {
     _idozito: Timer,
     #[cfg(test)]
     ki: Sender<Uzenet>,
+    #[cfg(test)]
+    allapot: Rc<RefCell<Allapot>>,
+}
+
+#[cfg(test)]
+impl Kezelo {
+    fn rejtett_jelszo_allapot(&self) -> GyujtemenyAllapot {
+        self.allapot.borrow().rejtett_jelszo.borrow().clone()
+    }
 }
 
 /// A `bekot_belso` bemenete egyben.
@@ -148,6 +185,7 @@ struct Bekotes {
     fo_gyoker: PathBuf,
     gyorstar: PathBuf,
     iro: Option<Rc<BeallitasIro>>,
+    rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
     kornyezet: KeresesiKornyezet,
     lekepzes: UtvonalLekepzes,
     ujratoltes: Rc<dyn Fn()>,
@@ -160,6 +198,7 @@ pub(crate) fn bekot(
     fo_gyoker: PathBuf,
     gyorstar: PathBuf,
     iro: Option<Rc<BeallitasIro>>,
+    rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
     ujratoltes: impl Fn() + 'static,
 ) -> Kezelo {
     let kornyezet = keresesi_kornyezet();
@@ -170,6 +209,7 @@ pub(crate) fn bekot(
             fo_gyoker,
             gyorstar,
             iro,
+            rejtett_jelszo,
             kornyezet,
             lekepzes: UtvonalLekepzes::Alapertelmezett,
             ujratoltes: Rc::new(ujratoltes),
@@ -236,6 +276,7 @@ pub(crate) fn teszthez_bekot_szolgaltatasokkal(
             fo_gyoker,
             gyorstar,
             iro,
+            rejtett_jelszo: Rc::new(RefCell::new(GyujtemenyAllapot::default())),
             kornyezet,
             lekepzes,
             ujratoltes: Rc::new(ujratoltes),
@@ -249,6 +290,7 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
         fo_gyoker,
         gyorstar,
         iro,
+        rejtett_jelszo,
         kornyezet,
         lekepzes,
         ujratoltes,
@@ -261,6 +303,7 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
         lekepzes,
         szolgaltatasok,
         iro: iro.clone(),
+        rejtett_jelszo,
         ..Allapot::default()
     }));
     inditsd_indulasi_felderitest(
@@ -284,6 +327,8 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
     let gyenge = app.as_weak();
     #[cfg(test)]
     let teszt_ki = ki.clone();
+    #[cfg(test)]
+    let teszt_allapot = Rc::clone(&allapot);
     idozito.start(TimerMode::Repeated, Duration::from_millis(20), move || {
         let Some(app) = gyenge.upgrade() else { return };
         while let Ok(uzenet) = be.try_recv() {
@@ -302,6 +347,8 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
         _idozito: idozito,
         #[cfg(test)]
         ki: teszt_ki,
+        #[cfg(test)]
+        allapot: teszt_allapot,
     }
 }
 
@@ -324,3 +371,9 @@ mod ajanlat_tesztek;
 #[cfg(test)]
 #[path = "picasa_atvetel_felulet_adatablak_tesztek.rs"]
 mod adatablak_tesztek;
+#[cfg(test)]
+#[path = "picasa_atvetel_kiegeszites_folyamat_tesztek.rs"]
+mod kiegeszites_folyamat_tesztek;
+#[cfg(test)]
+#[path = "picasa_atvetel_kiegeszites_tesztek.rs"]
+mod kiegeszites_tesztek;

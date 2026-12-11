@@ -70,6 +70,7 @@ impl Proba {
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
         let diavetites = crate::diavetites_felulet::bekot(&app, &allapot, None, &eredmeny_ki);
         let kezelo = Kezelo {
+            rejtett_jelszo: Rc::default(),
             modell,
             allapot,
             oldalsav_kezelo: Rc::default(),

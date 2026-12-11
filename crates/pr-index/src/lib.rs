@@ -8,7 +8,6 @@
 
 use std::error::Error;
 use std::fmt;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -31,17 +30,27 @@ pub mod mappa_rendezes;
 #[cfg(test)]
 #[path = "../tests/data/pmp_408_picasapy_meres.rs"]
 mod picasapy_meres;
+#[cfg(test)]
+#[path = "../tests/data/pmp_439_picasapy_meres.rs"]
+mod picasapy_meres_439;
 pub mod pmp_arc_atvetel;
 pub mod pmp_atvetel;
 pub mod pmp_column;
 #[cfg(test)]
 mod pmp_column_tesztek;
 mod pmp_contacts;
+pub mod pmp_contacts_tar;
+#[cfg(test)]
+mod pmp_contacts_tar_tesztek;
 mod pmp_idozona;
 pub mod pmp_importer;
 #[cfg(test)]
 mod pmp_importer_tesztek;
+mod pmp_iso_ido;
 mod pmp_python_repr;
+pub mod pmp_rejtett_jelszo;
+#[cfg(test)]
+mod pmp_rejtett_jelszo_tesztek;
 pub mod pmp_table;
 #[cfg(test)]
 mod pmp_table_tesztek;
@@ -425,7 +434,7 @@ pub(crate) fn lekerdezesi_hiba(hiba: rusqlite::Error) -> Hiba {
 }
 
 fn kapcsolat_ellenorzes(fajl: &Path) -> Result<(Option<Connection>, SchemaAllapot), Hiba> {
-    if !sqlite_fejlece_ervenyes(fajl)? {
+    if !schema::sqlite_fejlece_ervenyes(fajl)? {
         return Ok((None, SchemaAllapot::AdatbazisSerult));
     }
     let mut kapcsolat = match Connection::open(fajl) {
@@ -447,24 +456,6 @@ fn kapcsolat_ellenorzes(fajl: &Path) -> Result<(Option<Connection>, SchemaAllapo
         Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
     };
     Ok((Some(kapcsolat), allapot))
-}
-
-fn sqlite_fejlece_ervenyes(fajl: &Path) -> Result<bool, Hiba> {
-    let meta = match std::fs::metadata(fajl) {
-        Ok(meta) => meta,
-        Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return Ok(true),
-        Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
-    };
-    if meta.len() == 0 {
-        return Ok(true);
-    }
-    let mut fajl = std::fs::File::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
-    let mut fejlec = [0_u8; 16];
-    match fajl.read_exact(&mut fejlec) {
-        Ok(()) => Ok(&fejlec == b"SQLite format 3\0"),
-        Err(hiba) if hiba.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
-        Err(hiba) => Err(Hiba::Megnyitas(hiba.to_string())),
-    }
 }
 
 fn helyreallit(
