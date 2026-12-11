@@ -13,7 +13,9 @@ use crate::picasa_atvetel::{
 };
 
 use super::fajlmuveletek::{figyelt_mappak_mentese, Fajlrendszer};
-use super::{AdatImportFuttato, FelderitesiAdat, MappaValaszto, TallozasiCel, Uzenet};
+use super::{
+    AdatImportFuttato, AdatImportReszlet, FelderitesiAdat, MappaValaszto, TallozasiCel, Uzenet,
+};
 
 /// A háttérmunkát elindító szál: `(név, munka)`; a próbák ezt cserélik hibázóra.
 type SzalIndito<'a> = &'a dyn Fn(&str, Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
@@ -211,7 +213,10 @@ pub(super) fn inditsd_picasa_adatimportot_szallal(
                 } else {
                     telepitesek
                 };
-            let eredmeny = importalo(&muvelet, &telepitesek);
+            let reszlet_ki = ki.clone();
+            let eredmeny = importalo(&muvelet, &telepitesek, &|reszlet| {
+                let _ = reszlet_ki.send(Uzenet::AdatImportReszlet(reszlet));
+            });
             let _ = ki.send(Uzenet::AdatImportKesz(eredmeny));
         }),
     );
@@ -225,6 +230,7 @@ pub(super) fn picasa_adatimport_futtatasa(
     muvelet: &Muvelet,
     telepitesek: &[PicasaTelepites],
     index_fajl: &Path,
+    atad: &dyn Fn(AdatImportReszlet),
 ) -> Result<Option<AdatImportEredmeny>, String> {
     let mappak = match muvelet {
         Muvelet::AutomatikusAdatAtvetel => telepitesek
@@ -252,11 +258,16 @@ pub(super) fn picasa_adatimport_futtatasa(
     };
     // A PicasaPy menete: mappánként beolvassa a db3-at és kiírja a `.picasa.ini`-be, az indexet
     // csak a végén nyitja (névtelen arcok, videódátum), így hibás db3-nál nem jön létre index.
+    // A névjegyzék figyelmeztetése és a jelszó mappánként, azonnal megy tovább: egy későbbi
+    // lépés hibája így nem nyeli el őket.
     let mut eredmeny = AdatImportEredmeny::default();
     let mut rekordok = Vec::new();
     for mappa in mappak {
         let (mappa_rekordok, _) = pr_index::pmp_importer::beolvas_db3(&mappa, &remapper)
             .map_err(|hiba| hiba.to_string())?;
+        if let Some(figyelmeztetes) = super::kiegeszites::nevjegyzek_egyesites(&mappa, index_fajl) {
+            atad(AdatImportReszlet::Figyelmeztetes(figyelmeztetes));
+        }
         let jelent =
             pr_index::pmp_atvetel::ini_atvetel(&mappa_rekordok).map_err(|hiba| hiba.to_string())?;
         osszead_szamlalot(&mut eredmeny.mappak, jelent.mappak)?;
@@ -265,6 +276,9 @@ pub(super) fn picasa_adatimport_futtatasa(
         osszead_szamlalot(&mut eredmeny.arc, jelent.arc)?;
         osszead_szamlalot(&mut eredmeny.kihagyott, jelent.kihagyott)?;
         rekordok.extend(mappa_rekordok);
+        if let Some(lenyomat) = super::kiegeszites::rejtett_jelszo_atvetel(&mappa, index_fajl) {
+            atad(AdatImportReszlet::RejtettJelszo(lenyomat));
+        }
     }
     let _index_sor = crate::index_sor::sorra_var();
     pr_index::pmp_arc_atvetel::nevtelen_arcok_atvetele(&rekordok, index_fajl)

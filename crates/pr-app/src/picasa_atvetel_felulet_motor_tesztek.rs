@@ -231,7 +231,7 @@ fn az_import_a_db3_nevtelen_arcat_az_indexbe_veszi() -> Result<(), String> {
     let (minta, index_fajl) = nevtelen_arcos_minta()?;
 
     let muvelet = Muvelet::KeziAdatAtvetel(minta.adatmappa.clone());
-    szalak::picasa_adatimport_futtatasa(&muvelet, &[], &index_fajl)?;
+    szalak::picasa_adatimport_futtatasa(&muvelet, &[], &index_fajl, &|_| {})?;
 
     let db = pr_index::Index::megnyit(&index_fajl)
         .and_then(|index| index.picasa_arcok_szama())
@@ -249,7 +249,7 @@ fn a_nevtelen_arcok_indexhibaja_hibaval_zarja_az_atvetelt() -> Result<(), String
     std::fs::create_dir_all(&nem_index).map_err(|hiba| hiba.to_string())?;
 
     let muvelet = Muvelet::KeziAdatAtvetel(minta.adatmappa.clone());
-    let eredmeny = szalak::picasa_adatimport_futtatasa(&muvelet, &[], &nem_index);
+    let eredmeny = szalak::picasa_adatimport_futtatasa(&muvelet, &[], &nem_index, &|_| {});
 
     assert!(eredmeny.is_err(), "az indexhiba elveszett: {eredmeny:?}");
     Ok(())

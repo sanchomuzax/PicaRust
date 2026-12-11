@@ -15,9 +15,27 @@ struct Ovaso<'a> {
     hely: usize,
 }
 
+pub(crate) struct BeolvasottKontakt {
+    pub(crate) person_id: String,
+    pub(crate) name: String,
+    pub(crate) gaia_id: String,
+    pub(crate) modified_time: String,
+    pub(crate) local_contact: String,
+}
+
 pub(crate) fn contact_names(xml: &str) -> Result<HashMap<String, String>, ()> {
-    let gyoker = Ovaso { xml, hely: 0 }.dokumentum()?;
     let mut nevek = HashMap::new();
+    for elem in parse_contact_entries(xml)? {
+        nevek.insert(crate::casefold::casefold(&elem.person_id), elem.name);
+    }
+    Ok(nevek)
+}
+
+pub(crate) fn parse_contact_entries(xml: &str) -> Result<Vec<BeolvasottKontakt>, ()> {
+    // A PicasaPy (Python `ElementTree`) egyetlen kezdő bájtsorrend-jelet (BOM) elfogad.
+    let xml = xml.strip_prefix('\u{feff}').unwrap_or(xml);
+    let gyoker = Ovaso { xml, hely: 0 }.dokumentum()?;
+    let mut bejegyzesek = Vec::new();
     if local_name(&gyoker.nev) == "contacts" {
         for kontakt in gyoker
             .gyerekek
@@ -27,10 +45,26 @@ pub(crate) fn contact_names(xml: &str) -> Result<HashMap<String, String>, ()> {
             let id = kontakt.attrib.get("id").map_or("", String::as_str).trim();
             let nev = kontakt.attrib.get("name").map_or("", String::as_str).trim();
             if !id.is_empty() && !nev.is_empty() {
-                nevek.insert(crate::casefold::casefold(id), nev.to_string());
+                bejegyzesek.push(BeolvasottKontakt {
+                    person_id: id.to_string(),
+                    name: nev.to_string(),
+                    gaia_id: String::new(),
+                    modified_time: kontakt
+                        .attrib
+                        .get("modified_time")
+                        .map_or("", String::as_str)
+                        .trim()
+                        .to_string(),
+                    local_contact: kontakt
+                        .attrib
+                        .get("local_contact")
+                        .map_or("", String::as_str)
+                        .trim()
+                        .to_string(),
+                });
             }
         }
-        return Ok(nevek);
+        return Ok(bejegyzesek);
     }
 
     for bejegyzes in gyoker
@@ -40,18 +74,26 @@ pub(crate) fn contact_names(xml: &str) -> Result<HashMap<String, String>, ()> {
     {
         let mut id = "";
         let mut nev = "";
+        let mut gaia_id = "";
         for mezo in &bejegyzes.gyerekek {
             match local_name(&mezo.nev) {
                 "personid2" => id = mezo.szoveg.trim(),
                 "fullname" => nev = mezo.szoveg.trim(),
+                "gaia_id" => gaia_id = mezo.szoveg.trim(),
                 _ => {}
             }
         }
         if !id.is_empty() && !nev.is_empty() {
-            nevek.insert(crate::casefold::casefold(id), nev.to_string());
+            bejegyzesek.push(BeolvasottKontakt {
+                person_id: id.to_string(),
+                name: nev.to_string(),
+                gaia_id: gaia_id.to_string(),
+                modified_time: String::new(),
+                local_contact: String::new(),
+            });
         }
     }
-    Ok(nevek)
+    Ok(bejegyzesek)
 }
 
 fn local_name(nev: &str) -> &str {

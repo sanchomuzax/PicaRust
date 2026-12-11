@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use slint::SharedString;
 
+use crate::gyujtemeny_jelszo::{Cel, GyujtemenyAllapot, Lenyomat};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::naplo;
 use crate::picasa_atvetel::{
@@ -22,7 +23,7 @@ use super::megjelenites::{
 use super::szalak::{
     inditsd_figyelt_mappak_menteset, inditsd_interaktiv_felderitest, inditsd_picasa_adatimportot,
 };
-use super::{Allapot, FelderitesiAdat, TallozasiCel, Uzenet};
+use super::{AdatImportReszlet, Allapot, FelderitesiAdat, TallozasiCel, Uzenet};
 
 /// Hová menti a program a figyelt mappákat.
 struct MentesiHely<'a> {
@@ -60,6 +61,7 @@ pub(super) fn uzenetet_feldolgoz(
         }
         Uzenet::MentesKesz { eredmeny } => mentes_kesz(eredmeny, mappak_ujratoltese),
         Uzenet::MentesNemIndult(hiba) => mentes_nem_indult(app, &hiba),
+        Uzenet::AdatImportReszlet(reszlet) => adat_import_reszlet(allapot, reszlet),
         Uzenet::AdatImportKesz(eredmeny) => {
             adat_import_kesz(app, allapot, eredmeny, mappak_ujratoltese)
         }
@@ -288,12 +290,54 @@ fn adat_import_kesz(
         match eredmeny {
             Ok(Some(eredmeny)) => allapot.adat.sikeres_befejezes(eredmeny),
             Ok(None) => allapot.adat.nincs_telepites(),
-            Err(hiba) => allapot.adat.hibaval_leallt(&hiba),
+            Err(hiba) => {
+                // A PicasaPy a váratlan hibát naplózza is; a hiányzó kézi forrás nem az.
+                if hiba != crate::picasa_atvetel::HIBA_KOD_KEZI_FORRAS_KELL {
+                    (allapot.szolgaltatasok.naplozo)(&format!("A Picasa-import elakadt: {hiba}"));
+                }
+                allapot.adat.hibaval_leallt(&hiba);
+            }
         }
         adatimport_feluletet_frissit(app, &allapot.adat);
     }
     if sikeres {
         mappak_ujratoltese();
+    }
+}
+
+/// Egy db3-mappa mellékága: a PicasaPy is mappánként, futás közben kezeli
+/// (`picasa_import_controller.py`, `application_startup_qml.py:289`).
+fn adat_import_reszlet(allapot: &Rc<RefCell<Allapot>>, reszlet: AdatImportReszlet) {
+    match reszlet {
+        AdatImportReszlet::Figyelmeztetes(sor) => (allapot.borrow().szolgaltatasok.naplozo)(&sor),
+        AdatImportReszlet::RejtettJelszo(lenyomat) => {
+            rejtett_jelszo_atvetele(&allapot.borrow(), lenyomat);
+        }
+    }
+}
+
+fn rejtett_jelszo_atvetele(allapot: &Allapot, lenyomat: String) {
+    let mut rejtett_jelszo = allapot.rejtett_jelszo.borrow_mut();
+    if rejtett_jelszo.van_jelszo() {
+        return;
+    }
+    *rejtett_jelszo = GyujtemenyAllapot {
+        cel: Cel::RejtettMappak,
+        lenyomat: Lenyomat::tarolt(&lenyomat),
+        feloldva: false,
+    };
+    // A PicasaPy átvételkor a rejtettek mutatását is kikapcsolja (`lockHidden`).
+    if let Some(iro) = allapot.iro.as_ref() {
+        iro.ment(vec![
+            (
+                super::kiegeszites::HIDDEN_PWD_KEY,
+                TaroltErtek::Szoveg(lenyomat),
+            ),
+            (
+                super::kiegeszites::SHOW_HIDDEN_KEY,
+                TaroltErtek::Logikai(false),
+            ),
+        ]);
     }
 }
 
