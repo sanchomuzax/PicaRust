@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.31.0] - 2026-12-11
+
+- A keresőmező a PicasaPy szerinti méretben és helyen áll az eszköztár jobb szélén, és a keresési beállítások legördülője is a mező jobb széléhez igazodva nyílik (#462).
+
 ## [0.30.0] - 2026-12-11
 
 - A Picasa-adatátvétel a rejtett mappák jelszavát mappánként azonnal átveszi és elmenti (akkor is, ha egy későbbi lépés hibázik), a meglévő saját jelszót nem írja felül, és a hibás névjegy-XML-ről naplóbejegyzést ír (#439).
