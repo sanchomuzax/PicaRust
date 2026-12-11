@@ -25,6 +25,7 @@ pub const PICASAPY_ATOM_FORRAS: &str = "<feed xmlns=\"http://www.w3.org/2005/Ato
 pub const PICASAPY_ATOM_ELSO_VALTOZAS: usize = 2;
 pub const PICASAPY_ATOM_MASODIK_VALTOZAS: usize = 0;
 pub const PICASAPY_ATOM_MERES_IDO: &str = "2025-01-02T03:04:05+01:00";
+#[cfg(unix)]
 pub const PICASAPY_JOG_UTANA: u32 = 0o604;
 pub struct EgyesitesMinta {
     pub nev: &'static str,

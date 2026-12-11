@@ -366,6 +366,7 @@ def main() -> None:
             f"pub const PICASAPY_ATOM_ELSO_VALTOZAS: usize = {changed_b1};",
             f"pub const PICASAPY_ATOM_MASODIK_VALTOZAS: usize = {changed_b2};",
             _rust_const_str("PICASAPY_ATOM_MERES_IDO", atom_ido),
+            "#[cfg(unix)]",
             f"pub const PICASAPY_JOG_UTANA: u32 = 0o{jog_utana:o};",
             "pub struct EgyesitesMinta {",
             "    pub nev: &'static str,",
