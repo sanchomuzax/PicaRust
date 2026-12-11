@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.26.0] - 2026-12-11
+
+- A képrács ékezetes feliratokat is helyesen olvas, a TIFF-fájlokból pedig csak a szükséges metaadatot tölti be, és a ritkább szerkezetű fájlok (BigTIFF, csonka vagy al-képes TIFF) dátuma, felirata és helye is úgy jelenik meg, mint a PicasaPy-ban (#430).
+
 ## [0.25.0] - 2026-12-11
 
 - A Picasa-adatátvétel a régi Picasában még meg nem nevezett arcokat is átveszi a program indexébe, és a mappák újraolvasása után is megtartja őket. (#442)
