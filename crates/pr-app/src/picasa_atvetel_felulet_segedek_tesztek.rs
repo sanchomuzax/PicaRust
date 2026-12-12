@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use slint::platform::software_renderer::MinimalSoftwareWindow;
@@ -11,6 +12,7 @@ use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
 
 use crate::menusor;
 use crate::picasa_atvetel::KeresesiKornyezet;
+use crate::ures_allapot::tesztek::HATTERVARAS_FELSO_KORLAT;
 use crate::{AppWindow, MenuAllapot};
 
 pub(crate) type RajzoltSor = (i32, i32, f32, f32, f32, f32);
@@ -129,7 +131,7 @@ pub(crate) fn varj_sorra(
     panel: i32,
     sor: i32,
 ) {
-    let hatarido = Instant::now() + Duration::from_secs(3);
+    let hatarido = Instant::now() + HATTERVARAS_FELSO_KORLAT;
     loop {
         slint::platform::update_timers_and_animations();
         rajz(ablak);
@@ -146,7 +148,7 @@ pub(crate) fn varj_sorra(
 }
 
 pub(crate) fn varj_feltetel(ablak: &MinimalSoftwareWindow, feltetel: impl Fn() -> bool) -> bool {
-    let hatarido = Instant::now() + Duration::from_secs(3);
+    let hatarido = Instant::now() + HATTERVARAS_FELSO_KORLAT;
     loop {
         slint::platform::update_timers_and_animations();
         rajz(ablak);
@@ -158,6 +160,32 @@ pub(crate) fn varj_feltetel(ablak: &MinimalSoftwareWindow, feltetel: impl Fn() -
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// A háttérszál üzenetére vár: az üzenet érkeztekor azonnal visszatér, a közös felső korlát
+/// csak a hiányzó üzenetet jelzi.
+pub(crate) fn varj_uzenetre<T>(fogado: &Receiver<T>) -> Result<T, RecvTimeoutError> {
+    fogado.recv_timeout(HATTERVARAS_FELSO_KORLAT)
+}
+
+#[test]
+fn a_hattereredmeny_varasa_tuleri_a_harom_masodpercet() -> Result<(), String> {
+    let (ablak, _app) = crate::ures_allapot::tesztek::probaablak()?;
+    let (kuldo, fogado) = std::sync::mpsc::channel();
+    let munkas = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(4_500));
+        let _ = kuldo.send(());
+    });
+
+    let megerkezett = varj_feltetel(&ablak, || fogado.try_recv().is_ok());
+    munkas
+        .join()
+        .map_err(|_| "a háttérszál hibával leállt".to_string())?;
+    assert!(
+        megerkezett,
+        "a 3 másodpercnél később érkező háttéresemény nem jutott el a felületig"
+    );
+    Ok(())
 }
 
 /// A megadott ideig pörgeti az időzítőket: a háttérszálak üzenetei feldolgozódnak, és az

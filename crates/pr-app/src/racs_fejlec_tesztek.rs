@@ -1,6 +1,7 @@
 //! A képrács mappafejlécének (leírás szerkesztése, háttér-olvasás/írás, gombok) próbái (#414).
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
@@ -59,13 +60,77 @@ fn rajz_puffer(
     ablak: &slint::platform::software_renderer::MinimalSoftwareWindow,
     magas: usize,
 ) -> Vec<Rgb8Pixel> {
-    let mut puffer = vec![Rgb8Pixel::default(); ABLAK_SZEL * magas];
+    rajz_puffer_merettel(ablak, ABLAK_SZEL, magas)
+}
+
+fn rajz_puffer_merettel(
+    ablak: &slint::platform::software_renderer::MinimalSoftwareWindow,
+    szeles: usize,
+    magas: usize,
+) -> Vec<Rgb8Pixel> {
+    let mut puffer = vec![Rgb8Pixel::default(); szeles * magas];
     slint::platform::update_timers_and_animations();
     ablak.request_redraw();
     ablak.draw_if_needed(|rajzolo| {
-        rajzolo.render(&mut puffer, ABLAK_SZEL);
+        rajzolo.render(&mut puffer, szeles);
     });
     puffer
+}
+
+fn hibasav_teglalap(
+    puffer: &[Rgb8Pixel],
+    szeles: usize,
+    magas: usize,
+) -> Option<(usize, usize, usize, usize)> {
+    let kozep_x = szeles / 2;
+    let felso = (0..magas).find(|&y| puffer[y * szeles + kozep_x] == HIBASAV_SZIN)?;
+    let also = (0..magas)
+        .rev()
+        .find(|&y| puffer[y * szeles + kozep_x] == HIBASAV_SZIN)?;
+    let kozep_y = (felso + also) / 2;
+    let bal = (0..szeles).find(|&x| puffer[kozep_y * szeles + x] == HIBASAV_SZIN)?;
+    let jobb = (0..szeles)
+        .rev()
+        .find(|&x| puffer[kozep_y * szeles + x] == HIBASAV_SZIN)?;
+    Some((bal, felso, jobb - bal + 1, also - felso + 1))
+}
+
+fn picasapy_hibasav_merete(szeles: usize) -> Result<Option<(usize, usize, usize, usize)>, String> {
+    let meres =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.meres/picasapy-hibasav/geometria.txt");
+    if !meres.is_file() {
+        return Ok(None);
+    }
+    let tartalom = fs::read_to_string(meres).map_err(|h| h.to_string())?;
+    let sor = tartalom
+        .lines()
+        .find(|sor| sor.starts_with(&format!("{szeles} ")))
+        .ok_or_else(|| format!("hiányzó PicasaPy-mérés: {szeles} px"))?;
+    let mut mezo = sor.split_whitespace();
+    let _szelesseg = mezo.next();
+    let mut ertek = [0usize; 4];
+    for (index, nev) in ["x=", "y=", "w=", "h="].iter().enumerate() {
+        let token = mezo.next().ok_or("hiányos hibasáv-mérés")?;
+        ertek[index] = token
+            .strip_prefix(nev)
+            .ok_or("hibás hibasáv-mérés")?
+            .parse()
+            .map_err(|h: std::num::ParseIntError| h.to_string())?;
+    }
+    Ok(Some((ertek[0], ertek[1], ertek[2], ertek[3])))
+}
+
+fn perem_maszk(kep: &RgbImage) -> RgbImage {
+    let (szeles, magas) = kep.dimensions();
+    let mut maszk = RgbImage::from_pixel(szeles, magas, Rgb([255, 0, 255]));
+    for y in 0..magas {
+        for x in 0..szeles {
+            if y < 6 || y + 6 >= magas || x < 6 || x + 6 >= szeles {
+                maszk.put_pixel(x, y, *kep.get_pixel(x, y));
+            }
+        }
+    }
+    maszk
 }
 
 fn gepel(proba: &mut Proba, szoveg: &str) {
@@ -309,6 +374,7 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     // mentődött volna: a felület a korábbi (üres) leírást, vagyis a helyőrzőt mutatja újra.
     fs::remove_dir_all(tmp.0.join("01-album")).map_err(|h| h.to_string())?;
     let magassag = proba.ablak.size().height as usize;
+    let mappafejlec_y_elotte = proba.app.get_mappafejlec_y();
     let mentes_elotti_kep = leiras_csik(&rajz_puffer(&proba.ablak, magassag));
     let hibasav_elotte = rajz_puffer(&proba.ablak, magassag)[HIBASAV_PIXEL_Y * ABLAK_SZEL + 500];
     assert_ne!(hibasav_elotte, HIBASAV_SZIN, "hibasáv a hiba előtt");
@@ -333,6 +399,28 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
         mentes_elotti_kep == leiras_csik(&utani_puffer),
         "a sikertelen mentés után a leírásmezőnek a korábbi állapotot kell mutatnia"
     );
+    for proba_magassag in [675, 680, 685] {
+        proba
+            .ablak
+            .set_size(PhysicalSize::new(1000, proba_magassag));
+        proba.kezelo.atmeretezes(&proba.app);
+        let puffer = rajz_puffer(&proba.ablak, proba_magassag as usize);
+        assert_eq!(
+            puffer[HIBASAV_PIXEL_Y * ABLAK_SZEL + 500],
+            HIBASAV_SZIN,
+            "a hibasáv y=74 pontja {proba_magassag} px ablakmagasságnál"
+        );
+        assert_eq!(
+            proba.app.get_mappafejlec_y(),
+            mappafejlec_y_elotte,
+            "a mappafejléc y helye nem változik {proba_magassag} px magasságnál"
+        );
+    }
+    proba
+        .ablak
+        .set_size(PhysicalSize::new(1000, magassag as u32));
+    proba.kezelo.atmeretezes(&proba.app);
+    let utani_puffer = rajz_puffer(&proba.ablak, magassag);
 
     // A PicasaPy a hibát a felületi hibasávban is jelzi (`jelentsdAzIrasiHibat`): piros sáv az
     // ablak tetején középen, benne a hiba szövege és egy Bezárás gomb.
@@ -346,13 +434,24 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
         HIBASAV_SZIN,
         "a hibasáv nem látszik a rajzolt képen"
     );
+    assert_eq!(
+        proba.app.get_mappafejlec_y(),
+        mappafejlec_y_elotte,
+        "a mappafejléc nem mozdul"
+    );
 
-    // A Bezárás gomb eltünteti: a sáv jobb szélétől 8 px belső margó és a 56 px-es gomb közepe.
-    let jobb_szel = (0..ABLAK_SZEL)
+    // A Bezárás gomb ténylegesen mért helyének közepére kattintunk.
+    let (_, sav_teteje, _sav_szel, sav_magas) =
+        hibasav_teglalap(&utani_puffer, ABLAK_SZEL, magassag).ok_or("nincs piros hibasáv")?;
+    let gomb_x = (0..ABLAK_SZEL)
         .rev()
-        .find(|&x| utani_puffer[HIBASAV_PIXEL_Y * ABLAK_SZEL + x] == HIBASAV_SZIN)
-        .ok_or("nincs piros képpont a hibasáv sorában")?;
-    proba.kattint((jobb_szel - 36) as f32, 25.0, &[]);
+        .find(|&x| utani_puffer[((sav_teteje + sav_magas / 2) * ABLAK_SZEL) + x] == HIBASAV_SZIN)
+        .ok_or("nincs piros képpont a hibasáv középső sorában")?;
+    proba.kattint(
+        (gomb_x - 36) as f32,
+        (sav_teteje + sav_magas / 2) as f32,
+        &[],
+    );
     assert!(proba
         .app
         .global::<crate::HibasavAllapot>()
@@ -366,10 +465,108 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     Ok(())
 }
 
-/// A hibasáv háttere (`#c0392b`, PicasaPy `MainErrorBanner.qml`) és egy olyan sor, ahol csak a
-/// sáv felső belső margója van (a sáv az ablak tetejétől 8 px-re kezdődik, 6 px belső margóval).
+/// A hibasáv háttere (`#c0392b`, PicasaPy `MainErrorBanner.qml`) és egy olyan sor a sáv felső
+/// belső margóján belül, amely nem metszi a szöveget.
 const HIBASAV_SZIN: Rgb8Pixel = Rgb8Pixel::new(192, 57, 43);
-const HIBASAV_PIXEL_Y: usize = 10;
+const HIBASAV_PIXEL_Y: usize = 74;
+
+#[test]
+fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegnel(
+) -> Result<(), String> {
+    const UZENET: &str =
+        "A .picasa.ini fájl írása nem sikerült: engedély megtagadva a 01-album mappában.";
+
+    let tmp = IdeiglenesMappa::uj("hibasav-meret")?;
+    let proba = Proba::uj(680)?;
+    proba
+        .app
+        .global::<crate::HibasavAllapot>()
+        .set_szoveg(UZENET.into());
+    let meres_ut = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.meres/picasapy-hibasav");
+    let van_picasapy_kep = meres_ut.join("picasapy-1000.png").is_file();
+
+    for szeles in [1000usize, 1280] {
+        for magas in [675usize, 680, 685] {
+            proba
+                .ablak
+                .set_size(PhysicalSize::new(szeles as u32, magas as u32));
+            let puffer = rajz_puffer_merettel(&proba.ablak, szeles, magas);
+            let rust =
+                hibasav_teglalap(&puffer, szeles, magas).ok_or("a piros hibasáv nem látszik")?;
+            let (x, y, doboz_szel, doboz_magas) = rust;
+            let vart_y = proba.app.global::<crate::MenuAllapot>().get_magassag() as usize + 35 + 8;
+            assert_eq!(y, vart_y, "a hibasáv teljes ablakhoz mért y helye");
+            assert!(
+                (x + doboz_szel / 2).abs_diff(szeles / 2) <= 1,
+                "a hibasáv nincs középen: {rust:?}, ablak={szeles}"
+            );
+            let meretsor = format!(
+                "HIBASAV_MERES: {szeles}x{magas} x={x} y={y} w={doboz_szel} h={doboz_magas}\n"
+            );
+            std::io::stdout()
+                .write_all(meretsor.as_bytes())
+                .map_err(|h| h.to_string())?;
+
+            if let Some((py_x, py_y, py_szel, py_magas)) = picasapy_hibasav_merete(szeles)? {
+                for (nev, kapott, vart) in [
+                    ("x", x, py_x),
+                    ("y", y, py_y),
+                    ("szélesség", doboz_szel, py_szel),
+                    ("magasság", doboz_magas, py_magas),
+                ] {
+                    assert!(
+                        kapott.abs_diff(vart) <= 3,
+                        "hibasáv {nev}: PicaRust={kapott}, PicasaPy={vart}, ablak={szeles}"
+                    );
+                }
+
+                let py_ut = meres_ut.join(format!("picasapy-{szeles}.png"));
+                if py_ut.is_file() {
+                    let py_teljes = image::open(py_ut).map_err(|h| h.to_string())?.to_rgb8();
+                    let py = image::imageops::crop_imm(
+                        &py_teljes,
+                        py_x as u32,
+                        py_y as u32,
+                        py_szel as u32,
+                        py_magas as u32,
+                    )
+                    .to_image();
+                    let rust_teljes = RgbImage::from_fn(szeles as u32, magas as u32, |x, y| {
+                        let pont = puffer[y as usize * szeles + x as usize];
+                        Rgb([pont.r, pont.g, pont.b])
+                    });
+                    let rust = image::imageops::crop_imm(
+                        &rust_teljes,
+                        py_x as u32,
+                        py_y as u32,
+                        py_szel as u32,
+                        py_magas as u32,
+                    )
+                    .to_image();
+                    let py_maszk = perem_maszk(&py);
+                    let rust_maszk = perem_maszk(&rust);
+                    let py_maszk_ut = tmp.0.join(format!("picasapy-{szeles}-perem.png"));
+                    let rust_maszk_ut = tmp.0.join(format!("picarust-{szeles}-perem.png"));
+                    py_maszk.save(&py_maszk_ut).map_err(|h| h.to_string())?;
+                    rust_maszk.save(&rust_maszk_ut).map_err(|h| h.to_string())?;
+                    let elteres =
+                        crate::kepernyokep::png_osszevetese(&rust_maszk_ut, &py_maszk_ut, 64)?;
+                    let sor = format!(
+                        "FELULETHUSEG: hibasav-hiba-{szeles}x{magas} kuszob=64 eltero={}/{}\n",
+                        elteres.eltero_pixel, elteres.osszes_pixel
+                    );
+                    std::io::stdout()
+                        .write_all(sor.as_bytes())
+                        .map_err(|h| h.to_string())?;
+                    assert!(elteres.eltero_arany() < 0.05, "{sor}");
+                }
+            } else if van_picasapy_kep {
+                return Err(format!("hiányzik a PicasaPy-mérés: {szeles} px"));
+            }
+        }
+    }
+    Ok(())
+}
 
 /// A leírássor (a fejléc leírásmezője) képpontjai az ablak puffereből.
 fn leiras_csik(puffer: &[Rgb8Pixel]) -> Vec<Rgb8Pixel> {

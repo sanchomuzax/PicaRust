@@ -25,6 +25,9 @@ mod ugras;
 #[path = "mappakezelo_viselkedes_tesztek.rs"]
 mod viselkedes;
 
+#[path = "mappakezelo_kizaras_tesztek.rs"]
+mod kizaras;
+
 const SZELESSEG: usize = 1000;
 // csak határidő a háttérszálas lépésekre: a sikeres próba nem vár ennyit, a terhelt
 // gépen viszont a 3 mp kevésnek bizonyult
@@ -58,14 +61,32 @@ struct Proba {
 
 impl Proba {
     fn uj(magassag: u32) -> Result<Self, String> {
-        Self::uj_belso(magassag, false)
+        Self::uj_belso(magassag, false, true, false)
     }
 
     fn uj_kulso_faval() -> Result<Self, String> {
-        Self::uj_belso(680, true)
+        Self::uj_belso(680, true, true, false)
     }
 
-    fn uj_belso(magassag: u32, kulso_fa: bool) -> Result<Self, String> {
+    fn uj_indexelt() -> Result<Self, String> {
+        Self::uj_belso(680, false, false, false)
+    }
+
+    fn uj_indexelt_kulso_faval() -> Result<Self, String> {
+        Self::uj_belso(680, true, false, false)
+    }
+
+    #[cfg(unix)]
+    fn uj_indexelt_symlinkes_gyokerrel() -> Result<Self, String> {
+        Self::uj_belso(680, false, false, true)
+    }
+
+    fn uj_belso(
+        magassag: u32,
+        kulso_fa: bool,
+        probamodell: bool,
+        symlinkes_gyoker: bool,
+    ) -> Result<Self, String> {
         let ido = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|hiba| hiba.to_string())?
@@ -85,10 +106,35 @@ impl Proba {
         fs::create_dir_all(&megse_mappa).map_err(|hiba| hiba.to_string())?;
         fs::create_dir_all(&adatmappa).map_err(|hiba| hiba.to_string())?;
         fs::create_dir_all(&kulso).map_err(|hiba| hiba.to_string())?;
-        let gyoker = fs::canonicalize(konyvtar).map_err(|hiba| hiba.to_string())?;
-        let kizarando = fs::canonicalize(kizarando).map_err(|hiba| hiba.to_string())?;
-        let megse_mappa = fs::canonicalize(megse_mappa).map_err(|hiba| hiba.to_string())?;
-        let kulso = fs::canonicalize(kulso).map_err(|hiba| hiba.to_string())?;
+        if !probamodell {
+            // a kizárandó mappa alatt alfa is van: a kizárás a teljes ágat érinti
+            let alfa = kizarando.join("alfa");
+            fs::create_dir_all(&alfa).map_err(|hiba| hiba.to_string())?;
+            for (mappa, kep) in [
+                (&kizarando, "kizarando-egyedi.jpg"),
+                (&alfa, "kizarando-alfa.jpg"),
+                (&megse_mappa, "marado-egyedi.jpg"),
+            ] {
+                fs::write(mappa.join(kep), b"kep").map_err(|hiba| hiba.to_string())?;
+            }
+        }
+        let fizikai_gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&konyvtar);
+        #[cfg(unix)]
+        let gyoker = if symlinkes_gyoker {
+            let link = ideiglenes.join("keptar-link");
+            std::os::unix::fs::symlink(&fizikai_gyoker, &link).map_err(|hiba| hiba.to_string())?;
+            link
+        } else {
+            fizikai_gyoker
+        };
+        #[cfg(not(unix))]
+        let gyoker = {
+            let _ = symlinkes_gyoker;
+            fizikai_gyoker
+        };
+        let kizarando = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&kizarando);
+        let megse_mappa = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&megse_mappa);
+        let kulso = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&kulso);
         let figyelt =
             pr_scan::watched::write_watched_folders(&[gyoker.to_string_lossy().into_owned()]);
         fs::write(adatmappa.join("watchedfolders.txt"), figyelt)
@@ -99,35 +145,47 @@ impl Proba {
 
         let (eredmeny_ki, eredmeny_be) = mpsc::channel();
         let (arc_ki, arc_be) = mpsc::channel();
-        let mut racs = crate::felulet::Kezelo::uj_kepernyokephez(
-            &app,
-            gyoker.clone(),
-            Arc::new(Sorban::<Munka>::uj()),
-            eredmeny_ki,
-            eredmeny_be,
-            arc_ki,
-            "none",
-        );
-        let mappak = [&gyoker, &kizarando, &megse_mappa]
-            .into_iter()
-            .map(|ut| Mappa {
-                ut: ut.to_path_buf(),
-                nev: ut
-                    .file_name()
-                    .map(|nev| nev.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-                fotok: vec![Foto {
-                    ut: ut.join("pelda.jpg"),
-                    meret: 0,
-                    mtime_ns: 0,
-                }],
-            })
-            .collect();
-        racs.mappakezelo_valtozas(&app, Valtozas::BeolvasottMappak(mappak));
+        let mut racs = if probamodell {
+            crate::felulet::Kezelo::uj_kepernyokephez(
+                &app,
+                gyoker.clone(),
+                Arc::new(Sorban::<Munka>::uj()),
+                eredmeny_ki,
+                eredmeny_be,
+                arc_ki,
+                "none",
+            )
+        } else {
+            crate::felulet::Kezelo::teszt_uj(
+                &app,
+                gyoker.clone(),
+                adatmappa.clone(),
+                Default::default(),
+                vec![gyoker.to_string_lossy().into_owned()],
+            )
+        };
+        if probamodell {
+            let mappak = [&gyoker, &kizarando, &megse_mappa]
+                .into_iter()
+                .map(|ut| Mappa {
+                    ut: ut.to_path_buf(),
+                    nev: ut
+                        .file_name()
+                        .map(|nev| nev.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    fotok: vec![Foto {
+                        ut: ut.join("pelda.jpg"),
+                        meret: 0,
+                        mtime_ns: 0,
+                    }],
+                })
+                .collect();
+            racs.mappakezelo_valtozas(&app, Valtozas::BeolvasottMappak(mappak));
+        }
 
         crate::menusor_felulet::bekot(&app);
         let fa_gyoker = if kulso_fa {
-            ideiglenes.clone()
+            kulso.clone()
         } else {
             gyoker.clone()
         };
@@ -189,6 +247,7 @@ impl Proba {
         for valtozas in valtozasok {
             self.racs.mappakezelo_valtozas(&self.app, valtozas);
         }
+        self.racs.utem(&self.app);
         let _ = self.rajz();
     }
 

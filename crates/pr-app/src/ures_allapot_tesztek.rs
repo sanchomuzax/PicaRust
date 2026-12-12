@@ -1,6 +1,7 @@
 //! A rács üres állapotának tesztjei: a szabály, az olvasásjelző és a Slint-elem.
 //! A `Kezelo`-n átmenő állapotátmeneteket a `felulet_ures_racs_tesztek.rs` méri.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -91,12 +92,84 @@ const MAGAS: usize = 680;
 /// A rács területe az `app.slint` szerint: bal, fent, jobb, lent.
 const RACS: (usize, usize, usize, usize) = (272, 90, 994, 549);
 
+/// A háttérszálak eredményére várás felső korlátja a felületi próbákban. Nem az elvárt idő:
+/// a próbák az eseményre várnak, és az érkezésekor azonnal továbbmennek. A korlát csak a
+/// terhelt gép késését fedi, és megóv a végtelen várakozástól.
+pub(crate) const HATTERVARAS_FELSO_KORLAT: Duration = Duration::from_secs(30);
+
+/// A próbaplatform órája. Alapból a valódi idővel jár; a `ProbaOra` megállíthatja és kézzel
+/// léptetheti, így az időzítős (késleltetett) viselkedés a falióra nélkül, terhelés alatt is
+/// ugyanúgy mérhető. Az óra mindig monoton, ahogy a Slint megköveteli.
+#[derive(Clone, Copy)]
+struct OraAllapot {
+    /// A próbaóra értéke a `horgony` pillanatában.
+    alap: Duration,
+    /// A valódi idő, amelytől a próbaóra jár.
+    horgony: Instant,
+    /// Igaz, ha az óra áll: ilyenkor az `alap` az értéke.
+    all: bool,
+}
+
+thread_local! {
+    static ORA: Cell<OraAllapot> = Cell::new(OraAllapot {
+        alap: Duration::ZERO,
+        horgony: Instant::now(),
+        all: false,
+    });
+}
+
+fn ora_most() -> Duration {
+    let ora = ORA.get();
+    if ora.all {
+        ora.alap
+    } else {
+        ora.alap + ora.horgony.elapsed()
+    }
+}
+
+/// Megállítja a próbaplatform óráját; a `leptet` vagy az eldobás újra járatja.
+pub(crate) struct ProbaOra;
+
+impl ProbaOra {
+    pub(crate) fn megallit() -> Self {
+        ORA.set(OraAllapot {
+            alap: ora_most(),
+            all: true,
+            ..ORA.get()
+        });
+        Self
+    }
+
+    /// Előreléptet, lefuttatja a lejárt időzítőket, majd újra járatja az órát.
+    pub(crate) fn leptet(self, ido: Duration) {
+        ORA.set(OraAllapot {
+            alap: ora_most() + ido,
+            ..ORA.get()
+        });
+        slint::platform::update_timers_and_animations();
+    }
+}
+
+impl Drop for ProbaOra {
+    fn drop(&mut self) {
+        ORA.set(OraAllapot {
+            alap: ora_most(),
+            horgony: Instant::now(),
+            all: false,
+        });
+    }
+}
+
 /// Kijelző nélküli Slint-platform: egyetlen, memóriába rajzoló ablak.
 struct Proba(Rc<MinimalSoftwareWindow>);
 
 impl Platform for Proba {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(self.0.clone())
+    }
+
+    fn duration_since_start(&self) -> Duration {
+        ora_most()
     }
 }
 
@@ -185,5 +258,31 @@ fn a_felulet_alapbol_rejti_es_a_racs_kozepen_irja_ki() -> Result<(), String> {
         racs_belseje_ures(&rajz(&ablak)),
         "az üzenet nem tűnik el, ha a tulajdonság hamis"
     );
+    Ok(())
+}
+
+#[test]
+fn a_megallitott_ora_alatt_az_idozito_nem_jar_le_a_faliora_szerint() -> Result<(), String> {
+    let (_ablak, _app) = probaablak()?;
+    let lejart = Rc::new(Cell::new(false));
+    let idozito = slint::Timer::default();
+    let ora = ProbaOra::megallit();
+    let lejart_cb = Rc::clone(&lejart);
+    idozito.start(
+        slint::TimerMode::SingleShot,
+        Duration::from_millis(400),
+        move || lejart_cb.set(true),
+    );
+
+    // a falióra túlhalad a késleltetésen, a megállított próbaóra nem
+    std::thread::sleep(Duration::from_millis(450));
+    slint::platform::update_timers_and_animations();
+    assert!(!lejart.get(), "a megállított óra alatt lejárt az időzítő");
+
+    ora.leptet(Duration::from_millis(400));
+    assert!(lejart.get(), "a léptetett óra után nem járt le az időzítő");
+
+    // a visszaindított óra monoton marad
+    slint::platform::update_timers_and_animations();
     Ok(())
 }

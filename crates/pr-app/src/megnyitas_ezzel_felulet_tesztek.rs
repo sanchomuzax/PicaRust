@@ -433,7 +433,7 @@ fn a_kepernyokep_a_tarsitas_almenut_nyitva_rajzolja() -> Eredmeny {
     }
     // a nyitott almenü sora kiemelt a 310 képpontnál nyíló helyi menüben
     let kep = eredmeny?;
-    let kiemelt = image::Rgb([0x30, 0x8c, 0xc6]);
+    let kiemelt = image::Rgb([0x83, 0xa7, 0xbd]);
     assert!((0..kep.height()).any(|y| *kep.get_pixel(312, y) == kiemelt));
     Ok(())
 }

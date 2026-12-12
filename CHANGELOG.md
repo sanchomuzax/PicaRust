@@ -6,6 +6,26 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.36.0] - 2026-12-12
+
+- A Mappakezelőben kizárt mappa és alfái képei eltűnnek a rácsból, az oldalsávból és a keresésből, parancssori gyökérrel indított programban, szimbolikus linkes gyökérnél és az egyszer keresett mappánál is; album nézetben mentett kizárás után az albumon kívüli mappák sem tűnnek el; ha a kizárás után egyetlen kép sem maradna, a PicasaPy szerint a korábbi állapot marad (#373).
+
+## [0.35.0] - 2026-12-12
+
+- A nézetváltó most két ikongombként jelenik meg az eszköztár bal oldalán. (#478).
+
+## [0.34.0] - 2026-12-12
+
+- A hibasáv most a menüsor alatt, a PicasaPy-mért helyen jelenik meg (#472).
+
+## [0.33.1] - 2026-12-12
+
+- A Picasa-átvételi és elválasztó felületi próbák terhelés alatt is megvárják a háttéreredményeket. (#464).
+
+## [0.33.0] - 2026-12-12
+
+- A menük a PicasaPy kinézetét követik: az almenükben egyszerre csak egy sor kiemelt, és a kijelölést az egér viszi tovább, a gyorsbillentyű és a menü jobb széle közt pedig a PicasaPy-val azonos hely van. (#460)
+
 ## [0.32.0] - 2026-12-11
 
 - A színes keresés az első alkalommal sem akasztja meg a programot: a képek színe a háttérben készül el, a tájékoztató sáv mutatja, hány képnél tart, a Leállítás gombbal megszakítható, a végén pedig a találati lista magától kiegészül (#455).

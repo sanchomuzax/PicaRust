@@ -38,10 +38,17 @@ const FELULETHUSEG_HATAR: f64 = 0.05;
 const MENUCIMEK_SZAMA: usize = 8;
 const CIM_TURES: u32 = 4;
 
+#[cfg(test)]
+#[path = "nezetvalto_meres_tesztek.rs"]
+mod nezetvalto_meres_tesztek;
+
 const MODOK: [&str; 5] = ["none", "filename", "caption", "tags", "resolution"];
 const KUSZOBOK: [u8; 3] = [0, 16, 64];
 
 static TESZT_SORSZAM: AtomicUsize = AtomicUsize::new(0);
+
+#[path = "mappakezelo_kizaras_meres_tesztek.rs"]
+mod mappakezelo_kizaras_meres_tesztek;
 
 struct TesztMappa(PathBuf);
 
