@@ -4,9 +4,12 @@
 //! (`megnyitas_ezzel_munkas.rs`), a felület szála csak üzen neki.
 //!
 //! A mérce a PicasaPy `PhotoContextMenu.qml`, `OpenWithDialog.qml` és
-//! `fileops_controller_open_mixin.py`. Egy eltérés van, a #332 jegy kérésére: a választóban
-//! elfogadott programot a PicaRust típusonként megjegyzi, és legközelebb azt jelöli ki. Az
-//! almenü sorrendje a rendszeré marad, és az onnan indítás nem számít választásnak.
+//! `fileops_controller_open_mixin.py`. Két eltérés van. A #332 jegy kérésére a választóban
+//! elfogadott programot a PicaRust típusonként megjegyzi, és legközelebb azt jelöli ki; az
+//! almenü sorrendje a rendszeré marad, és az onnan indítás nem számít választásnak. A #395
+//! jegy szerint Windowson a spec 6.3 szerint a héj tölti fel az almenüt (a regisztrációs
+//! adatbázis programjaival, `megnyitas_ezzel_regiszter_lekerdezes.rs`), a PicasaPy egyetlen
+//! natív tétele helyett; az almenü végén a héj párbeszédét nyitó pont áll.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -27,6 +30,8 @@ mod emlek;
 mod inditas;
 #[path = "megnyitas_ezzel_kepernyokep.rs"]
 mod kepernyokep;
+#[path = "megnyitas_ezzel_regiszter_lekerdezes.rs"]
+mod lekerdezes;
 #[path = "megnyitas_ezzel_lemez.rs"]
 mod lemez;
 #[path = "megnyitas_ezzel_munkas.rs"]
@@ -34,6 +39,9 @@ mod munkas;
 #[cfg(test)]
 #[path = "megnyitas_ezzel_probamappa_tesztek.rs"]
 pub(crate) mod probamappa;
+#[cfg(test)]
+#[path = "megnyitas_ezzel_windows_tesztek.rs"]
+mod windows_tesztek;
 
 pub use kepernyokep::{bekot_kepernyokephez, mintanyitas};
 pub use munkas::{Forras, Indito, Szolgaltatasok, Tarsitasok};
@@ -95,7 +103,7 @@ impl Felulet {
         self.valaszto_sorszam.set(self.valaszto_sorszam.get() + 1);
         let kep = (self.kep_utja)(id);
         self.menu_kep.replace(kep.clone());
-        if let (Rendszer::Egyeb, Some(kep)) = (self.rendszer, kep) {
+        if let Some(kep) = kep {
             self.kuld(Keres::Menu {
                 sorszam: self.menu_sorszam.get(),
                 kep,

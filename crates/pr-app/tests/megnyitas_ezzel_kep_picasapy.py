@@ -5,7 +5,9 @@ Saját XDG-fát (három társított program JPEG-re) és képtárat készít a `
 felépíti rajta a futó PicasaPy főablakát kijelző nélkül, valódi egérműveletekkel megnyitja a
 kért állapotot, és menti a teljes ablakot, valamint a vizsgált panel kivágását:
 
-- ``almenu``: a kép helyi menüje, nyitott Társítás almenüvel;
+- ``almenu``: a kép helyi menüje, nyitott Társítás almenüvel (két kivágás: az almenü
+  ``picasapy-almenu-panel.png`` és a gyökérmenü ``picasapy-almenu-menu.png``, mert a két menü
+  külön popup-ablak, és a főablak képén nem látszik);
 - ``valaszto``: a Társítás... pontból nyílt választó;
 - ``ures``: a választó társítás nélküli típusra.
 
@@ -243,9 +245,11 @@ def main(allapot: str, munka: Path, kimenet: Path) -> None:
         ablak.resize(SZELES, MAGAS)
         ablak.show()
         var_allando_kepre(alkalmazas, ablak)
+        menu_panel = None
         if allapot == "almenu":
             almenu = almenu_nyit(alkalmazas, ablak)
             panel = almenu.property("background")
+            menu_panel = keresd(ablak, "photoContextMenu").property("background")
         else:
             parbeszed = valaszto_nyit(alkalmazas, ablak)
             panel = parbeszed.property("background")
@@ -263,6 +267,20 @@ def main(allapot: str, munka: Path, kimenet: Path) -> None:
             f" a saját ablakában; az ablak helye {hely.x()},{hely.y()},"
             f" mérete {panel_ablak.width()}x{panel_ablak.height()}"
         )
+        if menu_panel is not None:
+            # a gyökérmenü külön popup-ablak: az almenüvel együtt, a mérés két kivágásaként mentjük
+            menu_ablak = menu_panel.window()
+            menu_kep = var_allando_kepre(alkalmazas, menu_ablak)
+            mx, my, mszelesseg, mmagassag = teglalap(menu_panel)
+            menu_kep.copy(mx, my, mszelesseg, mmagassag).save(
+                str(kimenet / f"picasapy-{allapot}-menu.png")
+            )
+            mhely = menu_ablak.position() - ablak.position()
+            print(
+                f"{allapot}-menu: panel {mx},{my} {mszelesseg}x{mmagassag} a saját ablakában;"
+                f" az ablak helye {mhely.x()},{mhely.y()},"
+                f" mérete {menu_ablak.width()}x{menu_ablak.height()}"
+            )
         if allapot != "almenu":
             for nev in (
                 "openWithAppList",

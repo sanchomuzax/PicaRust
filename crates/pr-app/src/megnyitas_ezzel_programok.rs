@@ -131,6 +131,9 @@ pub struct Programlista {
     pub gyorsitotarak: Vec<BTreeMap<String, String>>,
     /// Az azonos azonosítójú bejegyzések közül csak az első számít.
     pub bejegyzesek: Vec<DesktopFajl>,
+    /// Windowson a képhez a regisztrációs adatbázisból feloldott programok (#395), a héj
+    /// sorrendjében. Máshol üres.
+    pub regisztralt: Vec<Program>,
 }
 
 /// Egy társított, megjeleníthető program.

@@ -10,8 +10,8 @@ use std::path::Path;
 
 use super::{
     parancs_argumentumai, AlmenuSor, DesktopFajl, Hiba, Kep, Kornyezet, MimeApps, Parancs,
-    Programlista, Rendszer, TarsitasMenu, TipusTabla, ValasztasKeres, Valaszto, INDITASI_HIBA,
-    MEGNYITAS_GOMB, MEGSE_GOMB, MENU_CIM, MENU_NATIV, MENU_VALASZTO, URES_LISTA, VALASZTO_CIM,
+    Programlista, Rendszer, TipusTabla, ValasztasKeres, Valaszto, INDITASI_HIBA, MEGNYITAS_GOMB,
+    MEGSE_GOMB, MENU_CIM, MENU_NATIV, MENU_VALASZTO, URES_LISTA, VALASZTO_CIM,
 };
 
 include!("../tests/data/megnyitas_ezzel_meres.rs");
@@ -135,6 +135,7 @@ fn programlista(eset: &str) -> Result<Programlista, String> {
         mimeapps,
         gyorsitotarak,
         bejegyzesek,
+        regisztralt: Vec::new(),
     })
 }
 
@@ -498,48 +499,49 @@ fn a_hej_parbeszed_csak_windowson_a_mert() -> Eredmeny {
     Ok(())
 }
 
+/// A PicasaPy helyi menüje a mért jelenetekben. Windowson (a `nativ` = 1 sor) a PicasaPy egyetlen
+/// natív tételt mutat; ott a PicaRust szándékosan eltér (#395, spec 6.3): a héj tölti fel az
+/// almenüt, ezért a mért tételt csak a felirata őrzi, a menü pedig a választó pontig üres.
 #[test]
 fn a_helyi_menu_tarsitas_resze_a_mert() -> Eredmeny {
     let tipusok = tipusok()?;
     let jelenetek = jelenetek()?;
     let ures = Programlista::default();
     for [nev, nativ, tetelek, almenu] in sorok::<4>(PICASAPY_MENU)? {
-        let menu = if nativ == "1" {
+        if nativ == "1" {
+            assert_eq!(
+                vec![format!("contextMenuOpenWithNative:{}", MENU_NATIV.angol)],
+                elemek(tetelek)?,
+                "{nev}"
+            );
             let kornyezet = Kornyezet {
                 rendszer: Rendszer::Windows,
                 tipusok: &tipusok,
                 programok: &ures,
                 nyelv: "",
             };
-            kornyezet.menu(Kep {
+            let kep = Kep {
                 ut: Path::new("@K/kep.jpg"),
                 elerheto: true,
+            };
+            assert_eq!(kornyezet.menu(kep), [AlmenuSor::Valaszto], "{nev}");
+            continue;
+        }
+        let j = jelenet(&jelenetek, nev)?;
+        let sorok = j.kornyezet(&tipusok, Rendszer::Egyeb).menu(j.kep());
+        let kapott_sorok: Vec<String> = sorok
+            .into_iter()
+            .map(|sor| match sor {
+                AlmenuSor::Program(p) => {
+                    format!("contextMenuOpenWithApp_{}:{}", p.azonosito, p.nev)
+                }
+                AlmenuSor::Elvalaszto => "elvalaszto".to_owned(),
+                AlmenuSor::Valaszto => {
+                    format!("contextMenuOpenWithChoose:{}", MENU_VALASZTO.angol)
+                }
             })
-        } else {
-            let j = jelenet(&jelenetek, nev)?;
-            j.kornyezet(&tipusok, Rendszer::Egyeb).menu(j.kep())
-        };
-        let (vart_tetel, kapott_sorok) = match &menu {
-            TarsitasMenu::Nativ => (
-                format!("contextMenuOpenWithNative:{}", MENU_NATIV.angol),
-                Vec::new(),
-            ),
-            TarsitasMenu::Almenu(_) => (
-                format!("contextMenuOpenWith:{}", MENU_CIM.angol),
-                menu.almenu_sorai()
-                    .into_iter()
-                    .map(|sor| match sor {
-                        AlmenuSor::Program(p) => {
-                            format!("contextMenuOpenWithApp_{}:{}", p.azonosito, p.nev)
-                        }
-                        AlmenuSor::Elvalaszto => "elvalaszto".to_owned(),
-                        AlmenuSor::Valaszto => {
-                            format!("contextMenuOpenWithChoose:{}", MENU_VALASZTO.angol)
-                        }
-                    })
-                    .collect(),
-            ),
-        };
+            .collect();
+        let vart_tetel = format!("contextMenuOpenWith:{}", MENU_CIM.angol);
         assert_eq!(vec![vart_tetel], elemek(tetelek)?, "{nev}");
         assert_eq!(kapott_sorok, elemek(almenu)?, "{nev}");
     }

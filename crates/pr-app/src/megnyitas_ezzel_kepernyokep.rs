@@ -57,7 +57,7 @@ pub fn mintanyitas(
     }
     if app.global::<TarsitasAllapot>().get_nativ() {
         return Err(format!(
-            "{nev}: Windowson a Társítás a rendszer párbeszéde, a képernyőkép nem nyitja meg"
+            "{nev}: Windowson a Társítás a héj regisztrált programjaira és párbeszédére épül, a képernyőkép nem nyitja meg"
         ));
     }
     if nev == ALMENU_KEP {

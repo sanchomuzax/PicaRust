@@ -16,7 +16,9 @@ use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, SharedString, VecModel};
 
 use super::super::probapad::{Proba, Rajzolt, SZELES};
-use crate::megnyitas_ezzel::{DesktopFajl, MimeApps, Parancs, Programlista, Rendszer, TipusTabla};
+use crate::megnyitas_ezzel::{
+    DesktopFajl, MimeApps, Parancs, Program, Programlista, Rendszer, TipusTabla,
+};
 use crate::megnyitas_ezzel_felulet::probamappa::Probamappa;
 use crate::megnyitas_ezzel_felulet::{
     bekot_szolgaltatasokkal, Forras, Indito, Orzo, Szolgaltatasok, Tarsitasok,
@@ -30,6 +32,21 @@ pub(super) const HAROM: &[(&str, &str, &str)] = &[
     ("eog.desktop", "Képnézegető", "eog %U"),
     ("gimp.desktop", "GIMP", "gimp-2.10 %U"),
     ("ristretto.desktop", "Ristretto", "ristretto"),
+];
+
+/// Ugyanez a három program Windowson, a regisztrációs adatbázis parancssoraival.
+pub(super) const HAROM_WINDOWS: &[(&str, &str, &str)] = &[
+    (
+        r"Applications\eog.exe",
+        "Képnézegető",
+        r#"C:\Programok\eog.exe "%1""#,
+    ),
+    (
+        r"Applications\gimp.exe",
+        "GIMP",
+        r#""C:\Program Files\GIMP\gimp.exe" "%1""#,
+    ),
+    ("ristretto", "Ristretto", r"C:\ristretto.exe %1"),
 ];
 
 pub(super) const ALMENU_HAROMMAL: [&str; 5] =
@@ -77,6 +94,14 @@ fn programlista(programok: &[(&str, &str, &str)]) -> Programlista {
             ..MimeApps::default()
         }],
         gyorsitotarak: Vec::new(),
+        regisztralt: programok
+            .iter()
+            .map(|&(azonosito, nev, exec)| Program {
+                azonosito: azonosito.into(),
+                nev: nev.into(),
+                exec: exec.into(),
+            })
+            .collect(),
         bejegyzesek: programok
             .iter()
             .map(|&(azonosito, nev, exec)| DesktopFajl {
@@ -268,7 +293,11 @@ impl Tarsitas {
     }
 
     pub(super) fn jobb_kattint(&self, oszlop: u8) {
-        let (x, y) = (362.0 + 180.0 * f32::from(oszlop), 306.0);
+        self.jobb_kattint_helyen(362.0 + 180.0 * f32::from(oszlop), 306.0);
+    }
+
+    /// Jobb kattintás az ablak megadott pontján (a rács egy celláján).
+    pub(super) fn jobb_kattint_helyen(&self, x: f32, y: f32) {
         self.proba.rajzoltak.borrow_mut().clear();
         self.proba.mutat(x, y);
         let position = LogicalPosition::new(x, y);
@@ -335,7 +364,12 @@ impl Tarsitas {
 
     /// Jobb kattintás, a lista megérkezése, az almenü kinyitása.
     pub(super) fn almenut_nyit(&self, oszlop: u8) -> Result<Vec<Rajzolt>, String> {
-        self.jobb_kattint(oszlop);
+        self.almenut_nyit_helyen(362.0 + 180.0 * f32::from(oszlop), 306.0)
+    }
+
+    /// Ugyanez az ablak megadott pontján.
+    pub(super) fn almenut_nyit_helyen(&self, x: f32, y: f32) -> Result<Vec<Rajzolt>, String> {
+        self.jobb_kattint_helyen(x, y);
         self.szinkron()?;
         let panel = self.almenu()?;
         Ok(self.panel(panel))
