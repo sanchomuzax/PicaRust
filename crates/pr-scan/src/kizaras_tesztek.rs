@@ -175,6 +175,53 @@ fn a_kizart_mappara_mutato_link_is_kimarad() -> Result<(), String> {
     Ok(())
 }
 
+/// A gyökér szimbolikus link, a Mappakezelő pedig a feloldott utat menti: a kizárásnak mindkét
+/// alakban (feloldott és linkes) érvényesülnie kell. A link neve a folyamaton egyedi.
+#[cfg(unix)]
+#[test]
+fn a_symlink_gyoker_alatti_kizaras_a_feloldott_utvonalat_koveti() -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    let keptar = Keptar::uj("symlink-gyoker")?;
+    let link = keptar
+        .0
+        .parent()
+        .ok_or_else(|| "nincs szülőmappa".to_string())?
+        .join(format!("picarust-kizaras-link-{}", std::process::id()));
+    if link.symlink_metadata().is_ok() {
+        std::fs::remove_file(&link).map_err(|hiba| hiba.to_string())?;
+    }
+    symlink(&keptar.0, &link).map_err(|hiba| hiba.to_string())?;
+    let _link = Symlink(link.clone());
+
+    let varhato = ["", "nyito", "nyito/kizartas", "nyito/masik"];
+    // a valós eset: a gyökér link, a mentett kizárás a feloldott út
+    let feloldott = fa_beolvas_kizarasokkal(&link, &[keptar.ut("nyito/kizart")]);
+    assert_eq!(
+        nevek(&link, &feloldott),
+        varhato,
+        "a feloldott úton mentett kizárás nem fogta a linkes gyökér alatti mappát"
+    );
+    // a linkes alakban megadott kizárás is érvényes
+    let linkes = fa_beolvas_kizarasokkal(&link, &[link.join("nyito/kizart")]);
+    assert_eq!(
+        nevek(&link, &linkes),
+        varhato,
+        "a linkes alakban megadott kizárás nem fogta a mappát"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+struct Symlink(PathBuf);
+
+#[cfg(unix)]
+impl Drop for Symlink {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_kizaras_linuxon_kis_es_nagybetu_erzekeny() -> Result<(), String> {
