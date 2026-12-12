@@ -135,8 +135,9 @@ fn sorok(
     tetelek: &[Tetel],
     k: Korulmeny<'_>,
     panelek: &mut Vec<MenuPanel>,
-) -> Vec<MenuTetel> {
+) -> (Vec<MenuTetel>, Vec<MenuTetel>) {
     let mut sorok = Vec::new();
+    let mut meres_tetelek = Vec::new();
     for tetel in tetelek {
         if tetel.azonosito == PROGRAMOK_HELYE {
             sorok.extend(
@@ -144,11 +145,16 @@ fn sorok(
                     .iter()
                     .map(|program| program_eleme(app, program)),
             );
-        } else if lathato(tetel, k) {
-            sorok.push(menu_eleme(app, tetel, k, panelek));
+        } else if tetel.fajta != Fajta::Dinamikus {
+            let elem = menu_eleme(app, tetel, k, panelek);
+            if lathato(tetel, k) {
+                sorok.push(elem);
+            } else {
+                meres_tetelek.push(elem);
+            }
         }
     }
-    sorok
+    (sorok, meres_tetelek)
 }
 
 /// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
@@ -159,9 +165,10 @@ fn panelt_epit(
     panelek: &mut Vec<MenuPanel>,
 ) -> i32 {
     let sorrend = album_nezet_sorrend(tetelek, k.album_nezet);
-    let sorok = sorok(app, &sorrend, k, panelek);
+    let (sorok, meres_tetelek) = sorok(app, &sorrend, k, panelek);
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
+        meres_tetelek: ModelRc::new(VecModel::from(meres_tetelek)),
     });
     // egy helyi menünek néhány panelje van, a sorszám elfér
     i32::try_from(panelek.len() - 1).unwrap_or(-1)
@@ -241,9 +248,10 @@ pub fn tarsitas_programok(app: &AppWindow, programok: &[Program]) {
         return;
     };
     let k = korulmeny(app, helyi.get_kijelolt_db(), programok);
-    let uj = sorok(app, almenu.gyerekek, k, &mut Vec::new());
+    let (uj, meres_tetelek) = sorok(app, almenu.gyerekek, k, &mut Vec::new());
     panelek[panel] = MenuPanel {
         tetelek: ModelRc::new(VecModel::from(uj)),
+        meres_tetelek: ModelRc::new(VecModel::from(meres_tetelek)),
     };
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
 }

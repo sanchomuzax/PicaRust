@@ -17,6 +17,9 @@ use crate::{HelyiMenuAllapot, MenuAllapot};
 mod pad;
 use pad::{feliratok, kep_utja, parancs, zar, Eredmeny, Tarsitas, ALMENU_HAROMMAL, HAROM};
 
+#[path = "megnyitas_ezzel_kep_meres_tesztek.rs"]
+mod kep_meres;
+
 #[test]
 fn az_almenu_a_programokat_mutatja_es_a_kattintott_elindul() -> Eredmeny {
     let t = Tarsitas::uj("almenu")?;
