@@ -173,7 +173,21 @@ impl Proba {
 
         let (eredmeny_ki, eredmeny_be) = mpsc::channel();
         let (arc_ki, arc_be) = mpsc::channel();
-        let mut racs = if probamodell {
+        let mut racs = if indulasi_szimlinkes_kizaras {
+            let gyorstar = adatmappa.clone();
+            let indulo_gyoker = gyoker.clone();
+            let indulo = thread::spawn(move || {
+                crate::munkasok::figyelt_gyokerek::indulo_beallitas(&gyorstar, &indulo_gyoker)
+            })
+            .join()
+            .map_err(|_| "az induló beállítás próbája pánikolt".to_owned())?;
+            crate::felulet::Kezelo::teszt_uj_indulo_beallitassal(
+                &app,
+                gyoker.clone(),
+                adatmappa.clone(),
+                indulo,
+            )
+        } else if probamodell {
             crate::felulet::Kezelo::uj_kepernyokephez(
                 &app,
                 gyoker.clone(),
@@ -184,29 +198,13 @@ impl Proba {
                 "none",
             )
         } else {
-            if indulasi_szimlinkes_kizaras {
-                let gyorstar = adatmappa.clone();
-                let indulo_gyoker = gyoker.clone();
-                let indulo = thread::spawn(move || {
-                    crate::munkasok::figyelt_gyokerek::indulo_beallitas(&gyorstar, &indulo_gyoker)
-                })
-                .join()
-                .map_err(|_| "az induló beállítás próbája pánikolt".to_owned())?;
-                crate::felulet::Kezelo::teszt_uj_indulo_beallitassal(
-                    &app,
-                    gyoker.clone(),
-                    adatmappa.clone(),
-                    indulo,
-                )
-            } else {
-                crate::felulet::Kezelo::teszt_uj(
-                    &app,
-                    gyoker.clone(),
-                    adatmappa.clone(),
-                    Default::default(),
-                    vec![gyoker.to_string_lossy().into_owned()],
-                )
-            }
+            crate::felulet::Kezelo::teszt_uj(
+                &app,
+                gyoker.clone(),
+                adatmappa.clone(),
+                Default::default(),
+                vec![gyoker.to_string_lossy().into_owned()],
+            )
         };
         if probamodell {
             let mappak = [&gyoker, &kizarando, &megse_mappa]
