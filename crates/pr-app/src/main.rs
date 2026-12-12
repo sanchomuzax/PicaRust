@@ -108,6 +108,10 @@ mod mappakezelo_felulet_tesztek;
 #[path = "racs_csillag_tesztek.rs"]
 mod racs_csillag_tesztek;
 
+#[cfg(test)]
+#[path = "nezetvalto_felulet_tesztek.rs"]
+mod nezetvalto_felulet_tesztek;
+
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::OnceLock;
