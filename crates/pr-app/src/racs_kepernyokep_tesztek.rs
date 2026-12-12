@@ -559,21 +559,14 @@ fn a_leirassor_a_pontos_leirasszoveget_rajzolja_a_picasapy_szerint() -> Result<(
 }
 
 /// A PicasaPy-referenciaképek mappája a verziózott készletek közös helyéről.
-fn picasapy_referenciak(
-    kornyezeti_valtozo: &str,
-    almappa: &str,
-) -> Result<PathBuf, String> {
+fn picasapy_referenciak(kornyezeti_valtozo: &str, almappa: &str) -> Result<PathBuf, String> {
     let generator = match almappa {
         "picasapy-racs" => "racs_kep_picasapy.py",
         "picasapy-fejlec" => "racs_fejlec_kep_picasapy.py",
         "picasapy-kizart" => "kizart_mappa_kep_picasapy.py",
         _ => "racs_kep_picasapy.py",
     };
-    crate::kepernyokep::picasapy_referencia_mappa(
-        almappa,
-        generator,
-        Some(kornyezeti_valtozo),
-    )
+    crate::kepernyokep::picasapy_referencia_mappa(almappa, generator, Some(kornyezeti_valtozo))
 }
 
 #[test]
@@ -583,8 +576,8 @@ fn hianyzo_picasapy_referencia_hibaval_all_le() {
         "picasapy-nemletezo-tesztkeszlet",
     );
     assert!(
-        eredmeny.is_err(),
-        "hiányzó referencia esetén a tesztnek hibával kell leállnia"
+        matches!(&eredmeny, Err(hiba) if hiba.contains("picasapy-nemletezo-tesztkeszlet") && hiba.contains("racs_kep_picasapy.py")),
+        "hiányzó vagy nem egyértelmű referenciahiba: {eredmeny:?}"
     );
 }
 

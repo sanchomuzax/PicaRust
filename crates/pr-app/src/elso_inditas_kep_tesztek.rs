@@ -1,11 +1,11 @@
 //! A párbeszéd képösszevetése a futó PicasaPy offscreen képével (#410).
 //!
 //! A referenciát a `tests/elso_inditas_kep_picasapy.py` veszi fel a munkafa
-//! `.meres/picasapy-elso-inditas/` mappájába (a gitből kizárt), vagy a
+//! `crates/pr-app/referencia/picasapy-elso-inditas/` mappájába, vagy a
 //! `PICARUST_PICASAPY_ELSO_INDITAS_DIR` környezeti változó mutat rá. A felület a program
 //! beágyazott Open Sans betűjével rajzol (#419), ugyanazzal, mint a PicasaPy. A 64-es küszöbön
-//! mért eltérés nem lehet a határ fölött. Referencia nélkül (például a CI-n, mert a `.meres`
-//! gitből kizárt) a teszt kimarad, és kiírja, hogy a felülethűség nincs mérve.
+//! mért eltérés nem lehet a határ fölött. A verziózott referencia hiánya hibát ad, és megnevezi
+//! a készletet előállító szkriptet.
 
 use std::io::Write as _;
 

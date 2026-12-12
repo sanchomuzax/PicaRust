@@ -1,6 +1,7 @@
 //! A Mappakezelő PicasaPy-hoz mért képe (#360). A PicasaPy-oldali képeket a
-//! `tests/mappakezelo_kep_picasapy.py` készíti a `.meres/picasapy-mappakezelo/` mappába, két
-//! állapotban: a fa sora kijelölve (`fa`), és a figyelt lista sora kijelölve (`lista`). A két
+//! `tests/mappakezelo_kep_picasapy.py` készíti a
+//! `crates/pr-app/referencia/picasapy-mappakezelo/` mappába, két állapotban: a fa sora kijelölve
+//! (`fa`), és a figyelt lista sora kijelölve (`lista`). A két
 //! lista kijelölése kizárja egymást (picasa-mappakezelo.md 14.4), ezért a két állapot útvonala
 //! különbözik: a PicasaPy QML ugyanazt az útvonalat mindkét oldalon kiemelné.
 
@@ -188,7 +189,7 @@ fn felulethuseget_mer(
             "FELULETHUSEG: mappakezelo-{nev} kuszob={kuszob} eltero={}/{}",
             elteres.eltero_pixel, elteres.osszes_pixel
         )
-        .map_err(irt)?;
+        .map_err(|hiba| hiba.to_string())?;
     }
     let nyit = |ut: &Path| {
         image::open(ut)
@@ -295,7 +296,10 @@ fn a_hianyzo_referencia_hibaval_all_le() -> Result<(), String> {
         &ALLAPOTOK[0],
         &mut ki,
     );
-    let hiba = eredmeny.expect_err("a hiányzó referencia nem maradhat zöld");
+    let hiba = match eredmeny {
+        Err(hiba) => hiba,
+        Ok(()) => return Err("a hiányzó referencia nem maradhat zöld".to_owned()),
+    };
     assert!(hiba.contains(&minta.display().to_string()), "{hiba}");
     assert!(hiba.contains("mappakezelo_kep_picasapy.py"), "{hiba}");
     assert!(ki.is_empty());

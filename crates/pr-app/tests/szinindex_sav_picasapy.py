@@ -9,7 +9,7 @@ Használat:
 
     PICASAPY_ROOT=/ut/a/picasapy QT_QPA_PLATFORM=offscreen python3 \
         crates/pr-app/tests/szinindex_sav_picasapy.py \
-        --munka .tmp/szinindex_munka --kimenet .meres/picasapy-szinindex
+        --munka .tmp/szinindex_munka --kimenet crates/pr-app/referencia/picasapy-szinindex
 """
 
 from __future__ import annotations

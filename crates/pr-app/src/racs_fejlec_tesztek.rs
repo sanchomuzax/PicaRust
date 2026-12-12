@@ -528,63 +528,62 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                 .map_err(|h| h.to_string())?;
 
             let (py_x, py_y, py_szel, py_magas) = picasapy_hibasav_merete(&meres_ut, szeles)?;
-                for (nev, kapott, vart) in [
-                    ("x", x, py_x),
-                    ("y", y, py_y),
-                    ("szélesség", doboz_szel, py_szel),
-                    ("magasság", doboz_magas, py_magas),
-                ] {
-                    assert!(
-                        kapott.abs_diff(vart) <= 3,
-                        "hibasáv {nev}: PicaRust={kapott}, PicasaPy={vart}, ablak={szeles}"
-                    );
-                }
+            for (nev, kapott, vart) in [
+                ("x", x, py_x),
+                ("y", y, py_y),
+                ("szélesség", doboz_szel, py_szel),
+                ("magasság", doboz_magas, py_magas),
+            ] {
+                assert!(
+                    kapott.abs_diff(vart) <= 3,
+                    "hibasáv {nev}: PicaRust={kapott}, PicasaPy={vart}, ablak={szeles}"
+                );
+            }
 
-                let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
-                    &meres_ut,
-                    "picasapy-hibasav",
-                    &format!("picasapy-{szeles}.png"),
-                    "szinindex_sav_picasapy.py --hibasav",
-                )?;
-                {
-                    let py_teljes = image::open(py_ut).map_err(|h| h.to_string())?.to_rgb8();
-                    let py = image::imageops::crop_imm(
-                        &py_teljes,
-                        py_x as u32,
-                        py_y as u32,
-                        py_szel as u32,
-                        py_magas as u32,
-                    )
-                    .to_image();
-                    let rust_teljes = RgbImage::from_fn(szeles as u32, magas as u32, |x, y| {
-                        let pont = puffer[y as usize * szeles + x as usize];
-                        Rgb([pont.r, pont.g, pont.b])
-                    });
-                    let rust = image::imageops::crop_imm(
-                        &rust_teljes,
-                        py_x as u32,
-                        py_y as u32,
-                        py_szel as u32,
-                        py_magas as u32,
-                    )
-                    .to_image();
-                    let py_maszk = perem_maszk(&py);
-                    let rust_maszk = perem_maszk(&rust);
-                    let py_maszk_ut = tmp.0.join(format!("picasapy-{szeles}-perem.png"));
-                    let rust_maszk_ut = tmp.0.join(format!("picarust-{szeles}-perem.png"));
-                    py_maszk.save(&py_maszk_ut).map_err(|h| h.to_string())?;
-                    rust_maszk.save(&rust_maszk_ut).map_err(|h| h.to_string())?;
-                    let elteres =
-                        crate::kepernyokep::png_osszevetese(&rust_maszk_ut, &py_maszk_ut, 64)?;
-                    let sor = format!(
-                        "FELULETHUSEG: hibasav-hiba-{szeles}x{magas} kuszob=64 eltero={}/{}\n",
-                        elteres.eltero_pixel, elteres.osszes_pixel
-                    );
-                    std::io::stdout()
-                        .write_all(sor.as_bytes())
-                        .map_err(|h| h.to_string())?;
-                    assert!(elteres.eltero_arany() < 0.05, "{sor}");
-                }
+            let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+                &meres_ut,
+                "picasapy-hibasav",
+                &format!("picasapy-{szeles}.png"),
+                "szinindex_sav_picasapy.py --hibasav",
+            )?;
+            {
+                let py_teljes = image::open(py_ut).map_err(|h| h.to_string())?.to_rgb8();
+                let py = image::imageops::crop_imm(
+                    &py_teljes,
+                    py_x as u32,
+                    py_y as u32,
+                    py_szel as u32,
+                    py_magas as u32,
+                )
+                .to_image();
+                let rust_teljes = RgbImage::from_fn(szeles as u32, magas as u32, |x, y| {
+                    let pont = puffer[y as usize * szeles + x as usize];
+                    Rgb([pont.r, pont.g, pont.b])
+                });
+                let rust = image::imageops::crop_imm(
+                    &rust_teljes,
+                    py_x as u32,
+                    py_y as u32,
+                    py_szel as u32,
+                    py_magas as u32,
+                )
+                .to_image();
+                let py_maszk = perem_maszk(&py);
+                let rust_maszk = perem_maszk(&rust);
+                let py_maszk_ut = tmp.0.join(format!("picasapy-{szeles}-perem.png"));
+                let rust_maszk_ut = tmp.0.join(format!("picarust-{szeles}-perem.png"));
+                py_maszk.save(&py_maszk_ut).map_err(|h| h.to_string())?;
+                rust_maszk.save(&rust_maszk_ut).map_err(|h| h.to_string())?;
+                let elteres =
+                    crate::kepernyokep::png_osszevetese(&rust_maszk_ut, &py_maszk_ut, 64)?;
+                let sor = format!(
+                    "FELULETHUSEG: hibasav-hiba-{szeles}x{magas} kuszob=64 eltero={}/{}\n",
+                    elteres.eltero_pixel, elteres.osszes_pixel
+                );
+                std::io::stdout()
+                    .write_all(sor.as_bytes())
+                    .map_err(|h| h.to_string())?;
+                assert!(elteres.eltero_arany() < 0.05, "{sor}");
             }
         }
     }

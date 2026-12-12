@@ -1,7 +1,7 @@
 //! A fő eszköztár nézetváltójának mért képi összevetése (#478).
 
-use std::io::Write;
 use super::{kepek_osszevetese, kepernyokep_moddal, keptar_ir, TesztMappa};
+use std::io::Write;
 
 const NEZETVALTO_X: u32 = 160;
 const NEZETVALTO_Y: u32 = 38;

@@ -2,9 +2,9 @@
 //!
 //! A képtár három mappából áll, az egyiket a `scanlist.txt` kizárja (a Mappakezelő `-` sora). A
 //! kizárt mappa nem lehet az oldalsávban, a képei nem lehetnek a rácsban. A PicasaPy képeit a
-//! `.meres/kizart_mappa_kep_picasapy.py` készíti a `.meres/picasapy-kizart` mappába (kizárással
-//! és kizárás nélkül; a `.meres` a gitből kizárt, a `tests/` pedig védett útvonal); nélkülük az
-//! összevetés kimarad, mint a többi képtesztnél.
+//! `tests/kizart_mappa_kep_picasapy.py` készíti a `crates/pr-app/referencia/picasapy-kizart`
+//! mappába (kizárással és kizárás nélkül); nélkülük az összevetés kimarad, mint a többi
+//! képtesztnél.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

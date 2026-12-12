@@ -401,4 +401,3 @@ fn a_panel_szelessege_nem_all_a_picasapy_alsokorlat_alatt() -> Result<(), String
     );
     Ok(())
 }
-

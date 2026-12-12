@@ -83,6 +83,21 @@ faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
 movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
 dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
 mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- nyitva keresessel 1280
+popup nyitva=True mezo_fokusz=False szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
+popup x=953,y=64,w=280,h=101
+toolbarSearchBox: x=750,y=36,w=483,h=24,visible=True,text=None
+searchField: x=773,y=40,w=410,h=17,visible=True,text='tenger'
+searchbutton: x=1188,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=1213,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=961,y=72,w=211,h=17,visible=True,text='Találatok a(z) "tenger" kifejezésre'
+facesearch: x=961,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=961,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=510,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=535,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=560,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=510,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1280,h=35,visible=True,text=None
 --- Esc a gombfokusszal
 popup nyitva=True mezo_fokusz=False szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
 popup x=673,y=64,w=280,h=101

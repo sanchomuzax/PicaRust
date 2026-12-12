@@ -21,6 +21,7 @@ use crate::{naplo, AppWindow, DiavetitesAllapot, IdorendAllapot};
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
 /// A PicasaPy felületi referenciájának mappája, környezeti felülírással.
+#[cfg(test)]
 pub(crate) fn picasapy_referencia_mappa(
     keszlet: &str,
     generator: &str,
@@ -29,7 +30,11 @@ pub(crate) fn picasapy_referencia_mappa(
     let mappa = kornyezeti_valtozo
         .and_then(std::env::var_os)
         .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("referencia").join(keszlet));
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("referencia")
+                .join(keszlet)
+        });
     if !mappa.is_dir() {
         return Err(format!(
             "Hiányzik a PicasaPy-referencia '{keszlet}': {}. Előállítás: crates/pr-app/tests/{generator}",
@@ -40,6 +45,7 @@ pub(crate) fn picasapy_referencia_mappa(
 }
 
 /// Egy készlet szükséges fájlját ellenőrzi, és hiány esetén megnevezi a mérőszkriptet.
+#[cfg(test)]
 pub(crate) fn picasapy_referencia_fajl(
     mappa: &Path,
     keszlet: &str,

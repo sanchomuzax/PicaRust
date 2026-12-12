@@ -358,11 +358,7 @@ fn a_sav_kepe_megfelel_a_picasapy_savjanak() -> Result<(), String> {
     });
     let kimenet = p._mappa.0.join("picarust-sav.png");
     kivagas.save(&kimenet).map_err(|h| h.to_string())?;
-    let elteres = crate::kepernyokep::png_osszevetese(
-        &kimenet,
-        &referencia,
-        FELULET_KUSZOB,
-    )?;
+    let elteres = crate::kepernyokep::png_osszevetese(&kimenet, &referencia, FELULET_KUSZOB)?;
     let sor = format!(
         "FELULETHUSEG: szinindex-sav kuszob={} eltero={}/{}\n",
         FELULET_KUSZOB, elteres.eltero_pixel, elteres.osszes_pixel
