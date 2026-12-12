@@ -22,6 +22,11 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
         .nth(2)
         .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
         .join(".meres/picasapy-toolbar");
+    // a `.meres` gitből kizárt: a CI-n nincs PicasaPy-referencia, ott az összevetés kimarad
+    if !py_mappa.is_dir() {
+        println!("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
+        return Ok(());
+    }
 
     for (fa_nezet, nev, py_nev) in [(false, "lapos", "flat"), (true, "fa", "tree")] {
         crate::beallitas_tar::kiir(
