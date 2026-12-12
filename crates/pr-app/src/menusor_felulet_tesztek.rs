@@ -17,6 +17,8 @@ mod diavetites;
 mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
+#[path = "rejtett_kepek_felulet_tesztek.rs"]
+mod rejtett_kepek;
 // a helyi menük tesztjei ugyanezen a próbapadon (#357)
 #[path = "betu_felulet_tesztek.rs"]
 mod betu; // a beágyazott Open Sans szélességei ugyanezen a próbapadon (#419)

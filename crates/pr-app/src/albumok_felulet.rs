@@ -29,6 +29,7 @@ pub(crate) struct AlbumokKezelo {
     felretett: FelretettKonyvtar,
     /// A mappafigyelőnek átadandó forrás.
     forras: Option<AlbumForras>,
+    rejtettek_latszanak: bool,
 }
 
 impl Default for AlbumokKezelo {
@@ -46,6 +47,7 @@ impl AlbumokKezelo {
             csukva: false,
             felretett: FelretettKonyvtar::default(),
             forras: None,
+            rejtettek_latszanak: false,
         }
     }
 
@@ -104,7 +106,14 @@ impl AlbumokKezelo {
     /// mint a PicasaPy-ban.
     pub(crate) fn nezet(&self) -> Option<Vec<Mappa>> {
         let token = self.aktiv_token.as_deref()?;
-        Some(self.felretett.nezet(&self.albumlista.lathato_tagok(token)))
+        Some(
+            self.felretett
+                .nezet(&self.albumlista.tagok(token, self.rejtettek_latszanak)),
+        )
+    }
+
+    pub(crate) fn rejtettek_latszanak(&mut self, latszanak: bool) {
+        self.rejtettek_latszanak = latszanak;
     }
 
     pub(crate) fn konyvtar_valtozott(&mut self, mappak: &[Mappa]) {

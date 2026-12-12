@@ -107,14 +107,30 @@ impl AlbumForras {
         let _sor = index_sor::sorra_var();
         let mut index = Index::megnyit(&self.index_ut)?;
         index.frissit(mappak)?;
-        let sorok = index.mappa_rendezesi_sorok(false)?;
+        let sorok = index.mappa_rendezesi_sorok(true)?;
+        let lathato_mappak: HashSet<PathBuf> = index
+            .mappa_rendezesi_sorok(false)?
+            .into_iter()
+            .map(|sor| PathBuf::from(sor.ut))
+            .collect();
+        let rejtett_mappak: HashSet<PathBuf> = sorok
+            .iter()
+            .map(|sor| PathBuf::from(&sor.ut))
+            .filter(|ut| !lathato_mappak.contains(ut))
+            .collect();
         let (adatok, index_sorrend) = index.album_mappa_adatok_es_index_sorrend(mappak)?;
         let csillagos = index.csillagos_kepek()?.into_iter().collect();
         let idok = index.idorend_idok()?;
         let albumdatumok = index.idorend_albumdatumok()?;
+        let rejtett_mappa_kepek = mappak
+            .iter()
+            .filter(|mappa| rejtett_mappak.contains(&mappa.ut))
+            .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
+            .collect();
         let lista = albumlista_beolvas(mappak, Some(&adatok), Some(&index_sorrend), most_ns())
             .idokkal(idok.kepek, idok.helyi_eltolas_mp)
-            .albumdatumokkal(albumdatumok);
+            .albumdatumokkal(albumdatumok)
+            .rejtett_mappakkal(rejtett_mappak, rejtett_mappa_kepek);
         Ok((sorok, lista, csillagos))
     }
 }

@@ -1,6 +1,7 @@
 // PicaRust-próba: menüsor, rács, oldalsáv, keresősáv, nézetmenü és egyképes néző.
 // A 29 px-es menüsor után 35 px-es eszköztár, majd a keretezett rácsvászon következik.
 import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
+import { RejtettJelszoAllapot, RejtettJelszoReteg } from "rejtett_jelszo.slint";
 import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresesiOpciok, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
@@ -21,8 +22,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
-
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, RejtettJelszoAllapot }
 export component AppWindow inherits Window {
     title: "PicaRust";
     preferred-width: 1000px;
@@ -796,4 +796,5 @@ export component AppWindow inherits Window {
         modal-bezar => { root.mappakezelo-modal-bezar(); }
         hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
+    RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

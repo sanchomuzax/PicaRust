@@ -292,7 +292,7 @@ fn tartalom(adatok: &AllapotAdatok, allapot: &Allapot, kijelolt: &[usize]) -> St
         [egy] => foto(egy).map_or_else(String::new, |foto| {
             egy_kep_szovege(adatok.get(foto.ut.as_os_str()), foto)
         }),
-        [] if allapot.szurt() => {
+        [] if allapot.racs_szurt() => {
             let latszo = allapot
                 .fotok
                 .iter()

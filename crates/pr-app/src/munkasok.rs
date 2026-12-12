@@ -64,6 +64,7 @@ pub enum Eredmeny {
     },
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
+    RejtettJelszoEredmeny(crate::gyujtemeny_jelszo::Valasz),
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
     },
@@ -186,7 +187,6 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         ));
         let mut albumok = AlbumForras::uj(&gyorstar);
         let (rendezesi_sorok, albumlista, csillagos_kepek) = albumok.olvas(&mappak);
-        let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
         // az induló mappák előtt megy, hogy a sáv már az első rajznál dátumot írjon
         let _ = beallitas_ki.send(Eredmeny::AllapotAdatok {
             adatok: Some(allapot_adatok_indexbol(&gyorstar)),
@@ -199,6 +199,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
             leirasok: mappa_leirasok_olvas(&mappak),
         });
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
+        let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {

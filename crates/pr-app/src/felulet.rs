@@ -39,6 +39,8 @@ use kereses_felulet::KeresesKezelo;
 mod diavetites_varas;
 #[path = "konyvtar_valtozas.rs"]
 mod konyvtar_valtozas;
+#[path = "rejtett_kepek_felulet.rs"]
+mod rejtett_kepek_felulet;
 
 #[path = "allapotsor.rs"]
 mod allapotsor;
@@ -167,6 +169,7 @@ impl InduloAllapot {
 pub(crate) struct Kezelo {
     pub(crate) allapot: Rc<RefCell<Allapot>>,
     pub(crate) rejtett_jelszo: Rc<RefCell<crate::gyujtemeny_jelszo::GyujtemenyAllapot>>,
+    pub(crate) rejtett_tarolt: bool,
     modell: Rc<RacsModell>,
     oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
@@ -261,6 +264,7 @@ impl Kezelo {
         Self {
             allapot,
             rejtett_jelszo: Rc::default(),
+            rejtett_tarolt: false,
             modell,
             oldalsav_kezelo,
             be,
@@ -528,6 +532,9 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
+            Eredmeny::RejtettJelszoEredmeny(valasz) => {
+                rejtett_kepek_felulet::jelszo_valasz(self, app, valasz);
+            }
             Eredmeny::Nagy { id, foto, kep } => {
                 let allapot = self.allapot.borrow();
                 if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {

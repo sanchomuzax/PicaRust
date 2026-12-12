@@ -17,6 +17,8 @@ mod keptalca_muveletsor_tesztek;
 
 #[path = "allapotsor_felulet_tesztek.rs"]
 mod allapotsor_felulet;
+#[path = "rejtett_kepek_racs_tesztek.rs"]
+mod rejtett_kepek;
 
 type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
 const RACS_BAL: f32 = 272.0;
@@ -95,6 +97,7 @@ impl Proba {
             crate::diavetites_felulet::bekot(&app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
+            rejtett_tarolt: false,
             allapot,
             modell,
             oldalsav_kezelo,

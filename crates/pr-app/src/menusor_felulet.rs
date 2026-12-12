@@ -35,6 +35,8 @@ pub enum Parancs {
     Mappanezet(&'static str),
     /// A Nézet ▸ Indexkép felirata tétele, a feliratmóddal.
     Belyegfelirat(&'static str),
+    /// A rejtett képek és mappák láthatóságának kapcsolója.
+    RejtettKepek,
     /// A helyi menüben megjelölt kép megnyitása a nézőben (mint a dupla kattintás).
     MegjeloltKepMegnyitasa,
     /// A diavetítés elindítása a kijelölt gyűjteményből vagy az aktuális nézetből (#403).
@@ -62,6 +64,7 @@ struct ProgramAllapot {
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
     belyegfelirat_mod: String,
+    rejtettek_latszanak: bool,
 }
 
 impl ProgramAllapot {
@@ -82,6 +85,9 @@ impl ProgramAllapot {
             van_kijeloles: app.get_van_kijeloles(),
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
+            rejtettek_latszanak: app
+                .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
+                .get_rejtettek_latszanak(),
         }
     }
 }
@@ -102,6 +108,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
+        "menuViewHidden" => Some(Parancs::RejtettKepek),
         "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
         "menuToolsSearchOrange" => Some(Parancs::SzinKereses("orange")),
         "menuToolsSearchYellow" => Some(Parancs::SzinKereses("yellow")),
@@ -173,6 +180,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
         Parancs::Belyegfelirat(_) => true,
+        Parancs::RejtettKepek => true,
         Parancs::Diavetites => allapot.van_kep,
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
@@ -204,6 +212,7 @@ fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
         "menuViewEditView" => allapot.nezo_nyitva,
         // a Könyvtárnézet pipája a PicasaPyban is állandó
         "menuViewLibraryView" | "menuViewThumbnailsOnly" | "menuLanguageHungarian" => true,
+        "menuViewHidden" => allapot.rejtettek_latszanak,
         _ => false,
     }
 }
@@ -369,6 +378,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
+        Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),
         Parancs::MegjeloltKepMegnyitasa => {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
         }
