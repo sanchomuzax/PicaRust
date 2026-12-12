@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.36.0] - 2026-12-12
+
+- A Mappakezelőben kizárt mappa és alfái képei eltűnnek a rácsból, az oldalsávból és a keresésből, parancssori gyökérrel indított programban, szimbolikus linkes gyökérnél és az egyszer keresett mappánál is; album nézetben mentett kizárás után az albumon kívüli mappák sem tűnnek el; ha a kizárás után egyetlen kép sem maradna, a PicasaPy szerint a korábbi állapot marad (#373).
+
 ## [0.35.0] - 2026-12-12
 
 - A nézetváltó most két ikongombként jelenik meg az eszköztár bal oldalán. (#478).
