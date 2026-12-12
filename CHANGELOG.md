@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.34.0] - 2026-12-12
+
+- A hibasáv most a menüsor alatt, a PicasaPy-mért helyen jelenik meg (#472).
+
 ## [0.33.1] - 2026-12-12
 
 - A Picasa-átvételi és elválasztó felületi próbák terhelés alatt is megvárják a háttéreredményeket. (#464).
