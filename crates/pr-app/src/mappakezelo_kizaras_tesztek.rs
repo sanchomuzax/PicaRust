@@ -63,6 +63,7 @@ fn mappa_alatt(proba: &Proba, utvonal: &Path, mappa: &Path) -> bool {
     utvonal.starts_with(mappa) || link_alak.is_some_and(|link| utvonal.starts_with(link))
 }
 
+#[cfg(unix)]
 /// A felület és a háttérfigyelő pár másodpercig dolgozik; a figyelő első körei után a rács és az
 /// oldalsáv a figyelő beolvasását mutatja, nem az induló beolvasásét.
 fn figyelokorok_alatt(proba: &mut Proba, idotartam: Duration) {

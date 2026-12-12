@@ -92,7 +92,7 @@ fn kep_cellameretre(
     args.extend(["--cella-meret".to_owned(), cella_meret.to_string()]);
     // a PicasaPy induláskor az első mappát jelöli ki: azonos állapot az összevetéshez
     args.extend(["--aktiv-mappa".to_owned(), "0".to_owned()]);
-    let beallitas = Beallitas::ertelmez(args.into_iter())?;
+    let beallitas = Beallitas::ertelmez(args)?;
     let cel = beallitas
         .kepernyokep
         .clone()
