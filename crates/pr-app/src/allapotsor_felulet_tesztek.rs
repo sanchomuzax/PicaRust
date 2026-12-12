@@ -465,6 +465,28 @@ fn savkep_png(proba: &Proba, cel: &Path) -> Result<(), String> {
     kep.save(cel).map_err(|hiba| hiba.to_string())
 }
 
+/// A PicasaPy állapotsorának két szöveg nélküli, 20 px-es oldalsó sávja.
+fn sav_szeles_png(forras: &Path, cel: &Path) -> Result<(), String> {
+    let forras = image::open(forras)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    if forras.dimensions() != (960, 14) {
+        return Err(format!(
+            "hibás állapotsorkép-méret: {}x{}",
+            forras.width(),
+            forras.height()
+        ));
+    }
+    let mut szel = image::RgbImage::new(40, 14);
+    for y in 0..14 {
+        for x in 0..20 {
+            szel.put_pixel(x, y, *forras.get_pixel(x, y));
+            szel.put_pixel(x + 20, y, *forras.get_pixel(940 + x, y));
+        }
+    }
+    szel.save(cel).map_err(|hiba| hiba.to_string())
+}
+
 /// A fehér felirat bal szélső és jobb szélső oszlopa a sávban.
 fn felirat_szelei(kep: &[Vec<(u8, u8, u8)>]) -> Result<(usize, usize), String> {
     let feher: Vec<usize> = kep
@@ -522,9 +544,29 @@ fn a_roviditett_sor_a_picasapy_futtatott_ertekeivel_harom_ablakszelessegen() -> 
     ] {
         proba.ablak.set_size(PhysicalSize::new(szelesseg, magassag));
         super::super::allapotsor::allapotot_kiirva_rovidit(&proba.app, NYERS);
+        if szelesseg == 680 {
+            let aktualis = sav(&proba);
+            proba.app.set_allapot(keskeny.into());
+            let vart_szel = proba.app.get_allapot_szoveg_szelesseg();
+            proba.app.set_allapot(aktualis.into());
+            let aktualis_szel = proba.app.get_allapot_szoveg_szelesseg();
+            let hely = proba.ablak.size().width as f32 / proba.ablak.scale_factor() - 40.0;
+            let sor = format!(
+                "PICASARUST_MERET: hely={hely:.3} vart={vart_szel:.3} aktualis={aktualis_szel:.3}\n"
+            );
+            std::io::stdout()
+                .write_all(sor.as_bytes())
+                .map_err(|hiba| hiba.to_string())?;
+            super::super::allapotsor::allapotot_kiirva_rovidit(&proba.app, NYERS);
+        }
         assert_eq!(sav(&proba), vart, "ablakszélesség: {szelesseg}");
 
         if szelesseg == 960 {
+            let (bal, jobb) = felirat_szelei(&savkep(&proba))?;
+            assert!(
+                (bal + jobb).abs_diff(960) <= 4,
+                "a rövidített felirat középpontja több mint 2 px-cel eltér: {bal}..{jobb}"
+            );
             let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .ancestors()
                 .nth(2)
@@ -533,8 +575,21 @@ fn a_roviditett_sor_a_picasapy_futtatott_ertekeivel_harom_ablakszelessegen() -> 
             let mappa = pr_kep.parent().ok_or("hiányzik a képfájl mappája")?;
             std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
             savkep_png(&proba, &pr_kep)?;
+            let kepadat = std::fs::read(&pr_kep).map_err(|hiba| hiba.to_string())?;
+            let mut kimenet = std::io::stdout();
+            for (sorszam, darab) in kepadat.chunks(2000).enumerate() {
+                let hexa: String = darab.iter().map(|bajt| format!("{bajt:02x}")).collect();
+                let sor = format!("KIADASKÉP allapotsor-477 {sorszam} {hexa}\n");
+                kimenet
+                    .write_all(sor.as_bytes())
+                    .map_err(|hiba| hiba.to_string())?;
+            }
             let py_kep = gyoker.join(".meres/picasapy-infosav/picasapy-960.png");
-            let elteres = crate::kepernyokep::png_osszevetese(&pr_kep, &py_kep, 64)?;
+            let pr_szel = gyoker.join(".tmp/allapotsor-roviditett-960-picasarust-szel.png");
+            let py_szel = gyoker.join(".tmp/allapotsor-roviditett-960-picasapy-szel.png");
+            sav_szeles_png(&pr_kep, &pr_szel)?;
+            sav_szeles_png(&py_kep, &py_szel)?;
+            let elteres = crate::kepernyokep::png_osszevetese(&pr_szel, &py_szel, 64)?;
             let mut kimenet = std::io::stdout();
             writeln!(
                 kimenet,

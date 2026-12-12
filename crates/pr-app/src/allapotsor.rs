@@ -94,6 +94,23 @@ fn nev_kozepen_vagva(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) ->
         far = jelolt;
     }
 
+    // A PicaRust egész képpontra kerekített szélességmérése hagyhat helyet a 60/40-es osztásban.
+    let fej_hossz = fej.chars().count();
+    let mut far_hossz = far.chars().count();
+    while fej_hossz + far_hossz < karakterek.len() {
+        let kezdet = karakterek.len() - far_hossz - 1;
+        if kezdet < fej_hossz {
+            break;
+        }
+        let jelolt: String = karakterek[kezdet..].iter().collect();
+        let teljes = format!("{fej}{HAROMPONT}{jelolt}{elvalaszto}{farok}");
+        if szelesseg(&teljes) > hely {
+            break;
+        }
+        far = jelolt;
+        far_hossz += 1;
+    }
+
     format!("{fej}{HAROMPONT}{far}{elvalaszto}{farok}")
 }
 
