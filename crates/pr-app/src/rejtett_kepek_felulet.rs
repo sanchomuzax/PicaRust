@@ -34,18 +34,15 @@ pub(super) fn indulo_beallitas(
     drop(jelszo);
     kezelo.rejtett_tarolt = tarolt && !zarolt;
     megjelenit(kezelo, app, kezelo.rejtett_tarolt);
-    if tarolt && zarolt {
-        mentes(kezelo, false);
-    }
 }
 
 pub(super) fn kapcsolo(kezelo: &mut Kezelo, app: &AppWindow) {
     let felulet = app.global::<RejtettJelszoAllapot>();
     if felulet.get_rejtettek_latszanak() {
-        kezelo.rejtett_jelszo.borrow_mut().feloldva = false;
         kezelo.rejtett_tarolt = false;
         mentes(kezelo, false);
         megjelenit(kezelo, app, false);
+        rejtett_mappakat_ujraolvas(kezelo);
         return;
     }
 
@@ -59,6 +56,7 @@ pub(super) fn kapcsolo(kezelo: &mut Kezelo, app: &AppWindow) {
     kezelo.rejtett_tarolt = true;
     mentes(kezelo, true);
     megjelenit(kezelo, app, true);
+    rejtett_mappakat_ujraolvas(kezelo);
 }
 
 pub(super) fn jelszo_bekuldese(kezelo: &mut Kezelo, app: &AppWindow, jelszo: &str) {
@@ -90,6 +88,7 @@ pub(super) fn jelszo_valasz(kezelo: &mut Kezelo, app: &AppWindow, valasz: Valasz
                 kezelo.rejtett_tarolt = latszik;
                 mentes(kezelo, latszik);
                 megjelenit(kezelo, app, latszik);
+                rejtett_mappakat_ujraolvas(kezelo);
             }
             felulet.set_jelszo(Default::default());
             felulet.set_nyitva(false);
@@ -111,7 +110,18 @@ pub(super) fn zarj_importalt_jelszoval(kezelo: &mut Kezelo, app: &AppWindow) {
         kezelo.rejtett_tarolt = false;
         mentes(kezelo, false);
         megjelenit(kezelo, app, false);
+        rejtett_mappakat_ujraolvas(kezelo);
     }
+}
+
+fn rejtett_mappakat_ujraolvas(kezelo: &Kezelo) {
+    let Some(gyorstar) = kezelo.gyorstar.clone() else {
+        return;
+    };
+    crate::munkasok::indit_rejtett_mappak_ujraolvasast(
+        gyorstar,
+        kezelo.eredmeny_kuldo().clone(),
+    );
 }
 
 fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {

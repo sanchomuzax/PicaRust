@@ -135,6 +135,26 @@ impl AlbumForras {
     }
 }
 
+/// A már felépített indexből ismét lekéri a rejtett mappákat. Háttérszálon hívandó.
+pub(crate) fn rejtett_mappak_ujraolvasasa(gyorstar: &Path) -> Result<HashSet<PathBuf>, String> {
+    let _sor = index_sor::sorra_var();
+    let index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    let minden = index
+        .mappa_rendezesi_sorok(true)
+        .map_err(|hiba| hiba.to_string())?;
+    let lathato: HashSet<PathBuf> = index
+        .mappa_rendezesi_sorok(false)
+        .map_err(|hiba| hiba.to_string())?
+        .into_iter()
+        .map(|sor| PathBuf::from(sor.ut))
+        .collect();
+    Ok(minden
+        .into_iter()
+        .map(|sor| PathBuf::from(sor.ut))
+        .filter(|ut| !lathato.contains(ut))
+        .collect())
+}
+
 fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {
     let adatok = album_mappa_adatok_mappakbol(mappak);
     let csillagos = adatok

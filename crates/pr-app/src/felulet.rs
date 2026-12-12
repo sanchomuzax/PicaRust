@@ -532,6 +532,13 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
+            Eredmeny::RejtettMappak(Ok(mappak)) => self
+                .oldalsav_kezelo
+                .borrow_mut()
+                .rejtett_mappak_beallit(app, mappak),
+            Eredmeny::RejtettMappak(Err(hiba)) => {
+                naplo(&format!("rejtett mappák újraolvasási hiba: {hiba}"));
+            }
             Eredmeny::RejtettJelszoEredmeny(valasz) => {
                 rejtett_kepek_felulet::jelszo_valasz(self, app, valasz);
             }

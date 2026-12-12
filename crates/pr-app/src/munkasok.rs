@@ -89,6 +89,8 @@ pub enum Eredmeny {
     },
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
+    /// A háttérből újraolvasott rejtettmappa-útvonalak.
+    RejtettMappak(Result<HashSet<PathBuf>, String>),
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
@@ -121,6 +123,15 @@ pub struct InduloBeallitas {
 pub struct InduloAdat {
     pub mappak: Vec<Mappa>,
     pub arc_kesz_kulcsok: HashSet<String>,
+}
+
+/// A rejtett mappák listáját az indexből, a felület szálától függetlenül frissíti.
+pub(crate) fn indit_rejtett_mappak_ujraolvasast(gyorstar: PathBuf, ki: Sender<Eredmeny>) {
+    std::thread::spawn(move || {
+        prioritas::sajat_szal(prioritas::HATTER);
+        let mappak = crate::albumok_olvasas::rejtett_mappak_ujraolvasasa(&gyorstar);
+        let _ = ki.send(Eredmeny::RejtettMappak(mappak));
+    });
 }
 
 #[derive(Default)]

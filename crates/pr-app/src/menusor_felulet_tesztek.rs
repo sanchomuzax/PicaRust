@@ -354,6 +354,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuToolsFolderManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsImportFromPicasa ",
+        "menuViewHidden ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
         "menuViewThumbCaptionResolution"
@@ -640,7 +641,10 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
         .filter(|a| {
             !matches!(
                 *a,
-                "menuViewLibraryView" | "menuViewSlideshow" | "menuViewTimeline"
+                "menuViewLibraryView"
+                    | "menuViewSlideshow"
+                    | "menuViewTimeline"
+                    | "menuViewHidden"
             )
         })
         .filter(|a| !a.starts_with("menuViewThumbCaption"))
