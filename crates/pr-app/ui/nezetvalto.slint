@@ -1,0 +1,152 @@
+// A lapos és a fa mappanézet kapcsolópárja a PicasaPy MainToolbar.qml szerint.
+// Az elemleírást nem ez a komponens rajzolja: a PicasaPy-ban a gomb fölött a menüsor sávjára
+// is ráér, ezért a hívó (app.slint) a menüsor fölötti rétegben, a kapott szöveggel és
+// középponttal rajzolja ki.
+
+component LaposNezetIkon inherits Rectangle {
+    in property <color> szin;
+
+    width: 9px;
+    height: 10px;
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: root.szin;
+    background: #00000000;
+
+    Rectangle {
+        x: 1px;
+        y: 2px;
+        width: 7px;
+        height: 1px;
+        background: root.szin;
+    }
+
+    Rectangle {
+        x: 1px;
+        y: 5px;
+        width: 7px;
+        height: 1px;
+        background: root.szin;
+    }
+
+    Rectangle {
+        x: 1px;
+        y: 7px;
+        width: 7px;
+        height: 1px;
+        background: root.szin;
+    }
+}
+
+component FaNezetIkon inherits Rectangle {
+    in property <color> szin;
+
+    width: 8px;
+    height: 8px;
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: root.szin;
+    background: #00000000;
+
+    Rectangle {
+        x: 3.5px;
+        y: 1px;
+        width: 1px;
+        height: 6px;
+        background: root.szin;
+    }
+
+    Rectangle {
+        x: 1px;
+        y: 3.5px;
+        width: 6px;
+        height: 1px;
+        background: root.szin;
+    }
+}
+
+component NezetvaltoGomb inherits Rectangle {
+    in property <string> azonosito;
+    in property <string> ikon;
+    in property <string> sugo;
+    in property <bool> aktiv;
+    // a megjelenő elemleírás szövege: a késleltetés letelte után, amíg a kurzor a gombon áll
+    out property <string> megjeleno-sugo: root.kesleltetes-letelt && terulet.has-hover
+        ? root.sugo : "";
+    callback valaszt(string);
+
+    property <bool> kesleltetes-letelt: false;
+
+    width: 30px;
+    height: 22px;
+    border-radius: 2px;
+    border-width: root.aktiv ? 1px : 0px;
+    border-color: #83a7bd;
+    background: root.aktiv ? #ffffff : #00000000;
+
+    if root.ikon == "▤": LaposNezetIkon {
+        x: (parent.width - self.width - 1px) / 2;
+        y: (parent.height - self.height) / 2 + 1px;
+        szin: root.aktiv || terulet.has-hover ? #83a7bd : #8f8b83;
+    }
+
+    if root.ikon == "⊞": FaNezetIkon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        szin: root.aktiv || terulet.has-hover ? #83a7bd : #8f8b83;
+    }
+
+    terulet := TouchArea {
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down
+                && esemeny.button == PointerEventButton.left) {
+                root.valaszt(root.azonosito);
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.kesleltetes-letelt = false;
+            }
+        }
+    }
+
+    Timer {
+        interval: 600ms;
+        running: terulet.has-hover && !root.kesleltetes-letelt;
+        triggered => { root.kesleltetes-letelt = true; }
+    }
+}
+
+export component Nezetvalto inherits Rectangle {
+    in property <bool> fa-nezet;
+    // a megjelenő elemleírás szövege (üres, ha nincs) és közepe ennek a komponensnek a bal széléhez
+    out property <string> sugo-szoveg: lapos-gomb.megjeleno-sugo != ""
+        ? lapos-gomb.megjeleno-sugo : fa-gomb.megjeleno-sugo;
+    out property <length> sugo-kozep: lapos-gomb.megjeleno-sugo != ""
+        ? lapos-gomb.x + lapos-gomb.width / 2 : fa-gomb.x + fa-gomb.width / 2;
+    callback nezet-valasztva(string);
+
+    width: 60px;
+    height: 22px;
+    background: #00000000;
+
+    lapos-gomb := NezetvaltoGomb {
+        x: 0px;
+        y: 0px;
+        azonosito: "menuViewFlatFolderView";
+        ikon: "▤";
+        sugo: "Egydimenziós mappanézet beállítása";
+        aktiv: !root.fa-nezet;
+        valaszt(azonosito) => { root.nezet-valasztva(azonosito); }
+    }
+
+    fa-gomb := NezetvaltoGomb {
+        x: 30px;
+        y: 0px;
+        azonosito: "menuViewTreeView";
+        ikon: "⊞";
+        sugo: "Fastruktúrájú mappanézet beállítása";
+        aktiv: root.fa-nezet;
+        valaszt(azonosito) => { root.nezet-valasztva(azonosito); }
+    }
+}

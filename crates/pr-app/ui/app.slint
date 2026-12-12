@@ -14,6 +14,8 @@ import { DiavetitesAllapot, DiavetitesReteg } from "diavetites.slint";
 import { ElsoInditasAllapot, ElsoInditasReteg } from "elso_inditas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
+import { Nezetvalto } from "nezetvalto.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -404,46 +406,12 @@ export component AppWindow inherits Window {
                 text: "PicaRust-próba";
                 color: #202020;
             }
-            Rectangle {
-                x: parent.width - 134px;
-                y: (parent.height - 18px) / 2;
-                width: 58px;
-                height: 18px;
-                border-radius: 2px;
-                border-width: 1px;
-                border-color: !root.fa-nezet ? #c39b62 : #bbbbbb;
-                background: !root.fa-nezet ? #dadfe4 : #e8e8e8;
-                Text {
-                    width: parent.width;
-                    height: parent.height;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    text: "Lapos";
-                    color: #1c1b19;
-                }
-                TouchArea {
-                    clicked => { root.nezet-menu-valasztva("menuViewFlatFolderView"); }
-                }
-            }
-            Rectangle {
-                x: parent.width - 70px;
-                y: (parent.height - 18px) / 2;
-                width: 60px;
-                height: 18px;
-                border-radius: 2px;
-                border-width: 1px;
-                border-color: root.fa-nezet ? #c39b62 : #bbbbbb;
-                background: root.fa-nezet ? #dadfe4 : #e8e8e8;
-                Text {
-                    width: parent.width;
-                    height: parent.height;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    text: "Fanézet";
-                    color: #1c1b19;
-                }
-                TouchArea {
-                    clicked => { root.nezet-menu-valasztva("menuViewTreeView"); }
+            nezetvalto := Nezetvalto {
+                x: 160px;
+                y: 9px;
+                fa-nezet: root.fa-nezet;
+                nezet-valasztva(azonosito) => {
+                    root.nezet-menu-valasztva(azonosito);
                 }
             }
         }
@@ -656,6 +624,16 @@ export component AppWindow inherits Window {
             y: 0px;
             width: root.width;
             height: root.height;
+        }
+
+        // A nézetváltó elemleírása a gombok fölött, a menüsor sávjára is ráérve jelenik meg (a
+        // PicasaPy-ban a gomb teteje y=38, a buborék teteje y=14), ezért a menüsor után rajzolódik.
+        // Az ablakbeli y a nézetváltó tényleges helyéből jön: a menüsor alja + a nézetváltó y-ja.
+        if nezetvalto.sugo-szoveg != "": Eszkoztipp {
+            x: clamp(nezetvalto.x + nezetvalto.sugo-kozep - self.width / 2,
+                0px, root.width - self.width);
+            y: MenuAllapot.magassag + nezetvalto.y - self.height - 4px;
+            szoveg: nezetvalto.sugo-szoveg;
         }
 
         // A keresési beállítások a fő sáv fölött, a teljes képernyős rétegek alatt vannak.
