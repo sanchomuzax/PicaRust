@@ -487,7 +487,7 @@ mod tesztek {
 
         let mut kapott = adat?.arcos_mappak;
         kapott.sort();
-        let mut vart: Vec<String> = [keptar.join("a"), kulso.clone(), kulso.join("b/c")]
+        let mut vart: Vec<String> = [keptar.join("a"), kulso.clone(), kulso.join("b").join("c")]
             .iter()
             .map(|ut| ut.to_string_lossy().into_owned())
             .collect();
