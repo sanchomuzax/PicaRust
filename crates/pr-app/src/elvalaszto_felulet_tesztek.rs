@@ -16,7 +16,7 @@ use crate::beallitas_tar::{TaroltMappalistaAdat, BEALLITAS_FAJL};
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::munkasok::{Eredmeny, InduloBeallitas};
-use crate::ures_allapot::tesztek::probaablak;
+use crate::ures_allapot::tesztek::{probaablak, ProbaOra, HATTERVARAS_FELSO_KORLAT};
 use crate::AppWindow;
 
 const ABLAK_SZELESSEG: usize = 1000;
@@ -69,7 +69,7 @@ fn rajzol(ablak: &MinimalSoftwareWindow) -> Vec<Rgb8Pixel> {
 }
 
 fn varj_stabil_kepre(ablak: &MinimalSoftwareWindow) -> Result<Vec<Rgb8Pixel>, String> {
-    let hatarido = Instant::now() + Duration::from_secs(3);
+    let hatarido = Instant::now() + HATTERVARAS_FELSO_KORLAT;
     let mut elozo = None;
     let mut egyezo = 0;
     while Instant::now() < hatarido {
@@ -85,7 +85,7 @@ fn varj_stabil_kepre(ablak: &MinimalSoftwareWindow) -> Result<Vec<Rgb8Pixel>, St
         elozo = Some(kep);
         thread::sleep(Duration::from_millis(20));
     }
-    Err("a fogantyú képe 3 másodpercen belül nem állandósult".to_string())
+    Err("a fogantyú képe a határidőn belül nem állandósult".to_string())
 }
 
 fn varj_ablakot(ablak: &MinimalSoftwareWindow, ido: Duration) {
@@ -357,7 +357,7 @@ fn varj_beallitasra(
     ut: &Path,
     vart_sor: &str,
 ) -> Result<(), String> {
-    let hatarido = Instant::now() + Duration::from_secs(4);
+    let hatarido = Instant::now() + HATTERVARAS_FELSO_KORLAT;
     while Instant::now() < hatarido {
         let _ = rajzol(ablak);
         if std::fs::read_to_string(ut)
@@ -562,6 +562,8 @@ fn a_mentes_a_lathato_szelre_kesik_es_uj_ablakon_is_visszajon() -> Result<(), St
     assert!((app.get_oldalsav_szelesseg() - 800.0).abs() <= 0.1);
     varj_beallitasra(&ablak, &beallitas_ut, "view/folderPaneWidth=800")?;
 
+    // az időzítő a próbaórán jár: a régi értékre vonatkozó állítás nem függ a falióra-időtől
+    let ora = ProbaOra::megallit();
     for magassag in [675, 680, 685] {
         app.window().set_size(PhysicalSize::new(600, magassag));
         let _ = rajzol(&ablak);
@@ -572,9 +574,9 @@ fn a_mentes_a_lathato_szelre_kesik_es_uj_ablakon_is_visszajon() -> Result<(), St
             .any(|sor| sor.trim() == "view/folderPaneWidth=800")),
         "a 400 ms-os késleltetés előtt még a korábbi érték maradjon"
     );
+    ora.leptet(Duration::from_millis(400));
     varj_beallitasra(&ablak, &beallitas_ut, "view/folderPaneWidth=360")?;
     assert!((app.get_oldalsav_szelesseg() - 360.0).abs() <= 0.1);
-
     drop(kezelo);
     drop(app);
 
@@ -585,8 +587,7 @@ fn a_mentes_a_lathato_szelre_kesik_es_uj_ablakon_is_visszajon() -> Result<(), St
         ALAP_MAGASSAG as u32,
     ));
     assert_eq!(uj_app.window().size().width, ABLAK_SZELESSEG as u32);
-    let uj_ablak_rajz = rajzol(&ablak);
-    let _ = uj_ablak_rajz;
+    let _ = rajzol(&ablak);
     let uj_kezelo = Kezelo::teszt_uj(
         &uj_app,
         gyorstar.0.join("keptar"),
