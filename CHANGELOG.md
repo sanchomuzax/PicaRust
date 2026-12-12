@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.33.0] - 2026-12-12
+
+- A menük a PicasaPy kinézetét követik: az almenükben egyszerre csak egy sor kiemelt, és a kijelölést az egér viszi tovább, a gyorsbillentyű és a menü jobb széle közt pedig a PicasaPy-val azonos hely van. (#460)
+
 ## [0.32.0] - 2026-12-11
 
 - A színes keresés az első alkalommal sem akasztja meg a programot: a képek színe a háttérben készül el, a tájékoztató sáv mutatja, hány képnél tart, a Leállítás gombbal megszakítható, a végén pedig a találati lista magától kiegészül (#455).
