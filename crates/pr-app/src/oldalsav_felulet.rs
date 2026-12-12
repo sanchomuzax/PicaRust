@@ -4,16 +4,16 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::Sender;
+use std::sync::{mpsc::Sender, Arc};
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
+use crate::album_nezet::FelretettKonyvtar;
 use crate::albumok_felulet::AlbumokKezelo;
-use crate::beallitas_tar::{
-    BeallitasIro, KILEPESI_MENTES_HATARIDO, KULCS_OLDALSAV_SZELESSEG,
-};
+use crate::albumok_olvasas::AlbumForras;
+use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO, KULCS_OLDALSAV_SZELESSEG};
 use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
@@ -25,6 +25,30 @@ use crate::{AppWindow, MappaElem};
 const OLDALSAV_SOR: f32 = 22.0;
 const OLDALSAV_ALAP: f32 = 240.0;
 const OLDALSAV_MAX: f32 = 4000.0;
+
+pub(crate) fn indit_mappafigyelot(
+    gyoker: PathBuf,
+    figyelt_gyorstar: Option<PathBuf>,
+    gyorstar: Option<PathBuf>,
+    ismert: HashSet<PathBuf>,
+    mappak: Vec<Mappa>,
+    ki: Sender<crate::munkasok::Eredmeny>,
+    albumok: Option<AlbumForras>,
+) -> Arc<crate::ures_allapot::OlvasasJelzo> {
+    match figyelt_gyorstar {
+        Some(gyorstar) => {
+            crate::munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
+                gyoker, gyorstar, ismert, mappak, ki, albumok,
+            )
+        }
+        None => match gyorstar {
+            Some(gyorstar) => crate::munkasok::indit_mappafigyelot_gyorstarral(
+                gyoker, gyorstar, ismert, mappak, ki, albumok,
+            ),
+            None => crate::munkasok::indit_mappafigyelo(gyoker, ismert, mappak, ki, albumok),
+        },
+    }
+}
 
 fn ertelmezett_oldalsav_szelesseg(ertek: Option<&str>) -> f32 {
     let Some(szoveg) = ertek else {
@@ -213,11 +237,18 @@ impl OldalsavKezelo {
         self.szinkronizal(app);
     }
 
-    fn alkalmaz_mappakezelo(&mut self, app: &AppWindow, figyelt: Vec<String>, kizart: Vec<String>) {
+    fn alkalmaz_mappakezelo(
+        &mut self,
+        app: &AppWindow,
+        figyelt: Vec<String>,
+        kizart: Vec<String>,
+    ) -> bool {
         self.modell.frissit_figyelt_gyokerek(figyelt);
+        let kizart_valtozott = self.kizart_gyokerek != kizart;
         self.kizart_gyokerek = kizart;
         self.frissit_adatok();
         self.szinkronizal(app);
+        kizart_valtozott
     }
 
     fn hozzaad_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
@@ -278,9 +309,29 @@ impl super::Kezelo {
     pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: Valtozas) {
         match valtozas {
             Valtozas::Beallitasok(figyelt, kizart) => {
-                self.oldalsav_kezelo
+                let kizart_valtozott = self
+                    .oldalsav_kezelo
                     .borrow_mut()
                     .alkalmaz_mappakezelo(app, figyelt, kizart);
+                if kizart_valtozott && self.gyorstar.is_some() {
+                    // album-nézetben a rács csak az album részhalmaza: a teljes képtár a
+                    // félretett könyvtárban van, könyvtárnézetben maga a rács
+                    let (felretett, kizart) = {
+                        let oldalsav = self.oldalsav_kezelo.borrow();
+                        let felretett = oldalsav
+                            .albumok
+                            .felretett()
+                            .map(FelretettKonyvtar::mappak_masolata);
+                        (felretett, oldalsav.kizart_gyokerek.clone())
+                    };
+                    let mappak =
+                        felretett.unwrap_or_else(|| self.allapot.borrow().konyvtar_pillanatkep());
+                    crate::munkasok::picasa::indit_kizaras_utani_frissites(
+                        mappak,
+                        kizart,
+                        self.eredmeny_ki.clone(),
+                    );
+                }
             }
             Valtozas::BeolvasottMappak(mappak) => {
                 self.oldalsav_kezelo

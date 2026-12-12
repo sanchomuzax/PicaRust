@@ -263,6 +263,7 @@ fn menusor_eleme(
         gyorsbillentyu: tetel.gyorsbillentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !mukodik,
+        kapcsolhato: tetel.kapcsolhato,
         pipalt: pipalt(tetel.azonosito, allapot),
         felkover: false,
         almenu,

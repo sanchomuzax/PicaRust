@@ -9,7 +9,9 @@
 //!
 //! # Viselkedés
 //!
-//! - Windowson a rendszer saját párbeszéde nyílik ([`ValasztasKeres::Nativ`]).
+//! - Windowson a „Társítás” almenüt a héj tölti fel: a kép kiterjesztéséhez a regisztrációs
+//!   adatbázisban társított programok állnak benne ([`Regisztracio`]), a vége a rendszer saját
+//!   párbeszédét nyitó pont ([`ValasztasKeres::Nativ`]). Saját választó ott nincs.
 //! - Máshol a saját választó: a lista első eleme az alapértelmezés ([`Valaszto`]).
 //! - A választóban elfogadott program megjegyezhető ([`Valaszto::with_megjegyzett`]): az
 //!   újranyitás azt jelöli ki. Windowson a tartós beállítást a héj maga tárolja.
@@ -19,13 +21,11 @@
 //! - A freedesktop-társításokat a modell minden nem windowsos rendszeren használja: a PicasaPy
 //!   `apps_for_file` sem vizsgál platformot, macOS-en is az XDG-könyvtárakat olvassa.
 //!
-//! # Eltérés a spectől
-//!
-//! - A spec 6.3 szerint a „Társítás ▸” almenü tartalmát a Windows héja adja. A modell Windowson a
-//!   PicasaPy-val egyezően nem almenüt, hanem egyetlen tételt ad, amely a héj párbeszédét nyitja.
-//!
 //! # Eltérés a PicasaPytól
 //!
+//! - Windowson a PicasaPy egyetlen natív tételt mutat (`nativeOpenWith`), amely a héj
+//!   párbeszédét nyitja. A modell a spec 6.3 és a #395 jegy szerint almenüt ad, a héj
+//!   regisztrált programjaival, és az almenü végén ugyanazt a párbeszédet nyitó pontot.
 //! - A #332 jegy kérésére a választás megmarad; a PicasaPy nem jegyez meg semmit, nála az
 //!   újranyitás mindig az első sort jelöli ki.
 //! - Szándékos, biztonsági eltérés: ha az `Exec` sor nem nevez meg programot (például csak `%f`),
@@ -47,6 +47,8 @@
 //!   olvassa.
 //! - A rendszer típustáblájának (`/etc/mime.types`) beolvasása
 //!   ([`TipusTabla::with_rendszer`]).
+//! - Windowson a regisztrációs adatbázis lekérdezése a kép kiterjesztésére, és a kivonatának
+//!   átadása ([`Regisztracio::kivonatbol`]); a modell abból állítja elő a programokat.
 //! - Annak eldöntése, hogy a kép elérhető-e ([`Kep::elerheto`]).
 //! - A parancs indítása: a három szabványos csatorna a semmibe, és ahol
 //!   [`Parancs::uj_munkamenet`] igaz, a PicaRusttól leválasztva. Ha az indítás nem sikerül, az
@@ -62,9 +64,14 @@ use std::path::{Path, PathBuf};
 mod exec;
 #[path = "megnyitas_ezzel_programok.rs"]
 mod programok;
+#[path = "megnyitas_ezzel_regiszter.rs"]
+mod regiszter;
+#[path = "megnyitas_ezzel_windows_parancs.rs"]
+mod windows_parancs;
 
 pub use exec::parancs_argumentumai;
 pub use programok::{levagott, terkoz, DesktopFajl, MimeApps, Program, Programlista, TipusTabla};
+pub use regiszter::Regisztracio;
 
 /// A választás módját eldöntő rendszer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +122,7 @@ pub const URES_LISTA: Felirat = felirat(
 );
 /// A helyi menü almenüjének címe.
 pub const MENU_CIM: Felirat = felirat("Open With", "Társítás");
-/// A helyi menü tétele ott, ahol a héj párbeszéde nyílik.
+/// A PicasaPy helyi menüjének tétele Windowson (mérce); a PicaRust ott almenüt ad (#395).
 pub const MENU_NATIV: Felirat = felirat("Open With", "Társítás");
 /// Az almenü utolsó tétele, amely a választót nyitja.
 pub const MENU_VALASZTO: Felirat = felirat("Open With...", "Társítás...");
@@ -158,18 +165,21 @@ impl Kornyezet<'_> {
         if !kep.hasznalhato() {
             return Vec::new();
         }
-        self.tipusok
-            .tipus(kep.ut)
-            .map(|tipus| self.programok.programok(tipus, self.nyelv))
-            .unwrap_or_default()
+        match self.rendszer {
+            // a héj a kiterjesztés regisztrációjából tölti fel, MIME-típus nélkül
+            Rendszer::Windows => self.programok.regisztralt.clone(),
+            Rendszer::Egyeb => self
+                .tipusok
+                .tipus(kep.ut)
+                .map(|tipus| self.programok.programok(tipus, self.nyelv))
+                .unwrap_or_default(),
+        }
     }
 
-    /// A helyi menü „Társítás” része.
-    pub fn menu(&self, kep: Kep<'_>) -> TarsitasMenu {
-        match self.rendszer {
-            Rendszer::Windows => TarsitasMenu::Nativ,
-            Rendszer::Egyeb => TarsitasMenu::Almenu(self.programok_a_kephez(kep)),
-        }
+    /// A helyi menü „Társítás” almenüjének sorai. Windowson is almenü áll, a héj regisztrált
+    /// programjaival; a vége a héj párbeszédét nyitó pont (#395, spec 6.3).
+    pub fn menu(&self, kep: Kep<'_>) -> Vec<AlmenuSor> {
+        almenu_sorai(self.programok_a_kephez(kep))
     }
 
     /// A „Társítás...” tétel hatása.
@@ -193,8 +203,12 @@ impl Kornyezet<'_> {
             .into_iter()
             .find(|program| program.azonosito == azonosito)
             .ok_or(Hiba::NincsProgram)?;
+        let argv = match self.rendszer {
+            Rendszer::Windows => windows_parancs::parancs_argumentumai(&program.exec, kep.ut)?,
+            Rendszer::Egyeb => parancs_argumentumai(&program.exec, kep.ut)?,
+        };
         Ok(Parancs {
-            argv: parancs_argumentumai(&program.exec, kep.ut)?,
+            argv,
             uj_munkamenet: true,
         })
     }
@@ -259,30 +273,15 @@ pub struct Uzenet {
     pub magyar: String,
 }
 
-/// A helyi menü „Társítás” része.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TarsitasMenu {
-    /// Egyetlen tétel, amely a héj párbeszédét nyitja.
-    Nativ,
-    /// Almenü a társított programokkal és a választóval.
-    Almenu(Vec<Program>),
-}
-
-impl TarsitasMenu {
-    /// Az almenü sorai; a natív tételnek nincsenek.
-    pub fn almenu_sorai(&self) -> Vec<AlmenuSor> {
-        let Self::Almenu(programok) = self else {
-            return Vec::new();
-        };
-        let elvalaszto = (!programok.is_empty()).then_some(AlmenuSor::Elvalaszto);
-        programok
-            .iter()
-            .cloned()
-            .map(AlmenuSor::Program)
-            .chain(elvalaszto)
-            .chain([AlmenuSor::Valaszto])
-            .collect()
-    }
+/// Az almenü sorai: a programok, ha vannak, elválasztó, majd a választót nyitó tétel.
+fn almenu_sorai(programok: Vec<Program>) -> Vec<AlmenuSor> {
+    let elvalaszto = (!programok.is_empty()).then_some(AlmenuSor::Elvalaszto);
+    programok
+        .into_iter()
+        .map(AlmenuSor::Program)
+        .chain(elvalaszto)
+        .chain([AlmenuSor::Valaszto])
+        .collect()
 }
 
 /// A „Társítás” almenü egy sora.

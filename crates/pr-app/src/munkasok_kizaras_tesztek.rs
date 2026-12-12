@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+use super::super::mappafigyelo_lepes_gyorstarral;
 use super::TesztMappa;
+#[cfg(unix)]
+use crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes as figyelt_lepes;
 use crate::munkasok::figyelt_gyokerek::{
     fa_beolvas_figyelt_gyokerekkel, indit_mappafigyelot_figyelt_gyokerekkel,
 };
@@ -29,7 +32,7 @@ fn iras(ut: &Path, tartalom: &[u8]) -> Result<(), String> {
 }
 
 fn elrendezes(temp: &TesztMappa) -> Result<Elrendezes, String> {
-    let alap = std::fs::canonicalize(&**temp).map_err(|hiba| hiba.to_string())?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(temp);
     let elrendezes = Elrendezes {
         gyoker: alap.join("keptar"),
         kulso: alap.join("kulso"),
@@ -240,6 +243,196 @@ fn a_hatterfigyelo_a_mentes_utan_elengedi_a_kizart_mappat() -> Result<(), String
         !valtozas.uj_kepek.contains(&kizart_uj),
         "a kizárt mappa új képe bekerült: {:?}",
         valtozas.uj_kepek
+    );
+    Ok(())
+}
+
+/// A parancssori gyökér figyelője (`csak_gyoker`) a mentett scanlist kizárásait is érvényesíti.
+#[test]
+fn a_parancssori_gyoker_figyeloje_nem_veszi_vissza_a_scanlist_kizart_agat() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let kizart = e.gyoker.join("kizart");
+    // a kizárás mentése előtti állapot: a kizárt mappa a képtárban van
+    let mut elozo = pr_scan::fa_beolvas_kizarasokkal(&e.gyoker, &[]);
+    assert!(elozo.iter().any(|mappa| mappa.ut == kizart));
+    scanlistat_ir(&e, std::slice::from_ref(&kizart))?;
+
+    let (ki, be) = mpsc::channel();
+    let mut ismert = HashSet::new();
+    let valtozott =
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki);
+    assert_eq!(valtozott, Some(true), "a kizárás nem hozott változást");
+    let Eredmeny::Valtozasok { valtozasok, mappak } = be
+        .try_recv()
+        .map_err(|hiba| format!("nem érkezett változás: {hiba}"))?
+    else {
+        return Err("a figyelő nem mappaváltozást küldött".to_owned());
+    };
+    assert!(
+        valtozasok.uj_mappak.is_empty() && valtozasok.uj_kepek.is_empty(),
+        "a figyelő új mappaként visszahozta a kizárt ágat"
+    );
+    assert_eq!(
+        valtozasok.megszunt_mappak.len(),
+        2,
+        "a kizárt mappa és az alfája"
+    );
+    let utak = nevek(&e, &mappak)?;
+    assert!(
+        utak.iter().all(|ut| !ut.starts_with("keptar/kizart")),
+        "a kizárt ág a mappák között maradt: {utak:?}"
+    );
+    assert!(utak.contains(&"keptar/marad".to_owned()));
+
+    // a következő kör már nem talál változást: a kizárt ág nem tér vissza
+    assert_eq!(
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        Some(false)
+    );
+    assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    Ok(())
+}
+
+/// A PicasaPy az üres bejárás után megtartja a korábbi indexet (védelem a leválasztott meghajtó
+/// ellen), ezért ha a kizárás után egyetlen kép sem marad, a figyelő nem üríti ki a képtárat.
+#[test]
+fn a_parancssori_figyelo_megtartja_a_kepeket_ha_a_kizaras_utan_nem_marad_kep() -> Result<(), String>
+{
+    let temp = TesztMappa::uj()?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&temp);
+    let e = Elrendezes {
+        gyoker: alap.join("keptar"),
+        kulso: alap.join("kulso"),
+        gyorstar: alap.join("alkalmazas-adatok"),
+    };
+    iras(&e.gyoker.join("kizart/b.jpg"), b"kep")?;
+    std::fs::create_dir_all(&e.gyorstar).map_err(|hiba| hiba.to_string())?;
+    let kizart = e.gyoker.join("kizart");
+    let mut elozo = pr_scan::fa_beolvas_kizarasokkal(&e.gyoker, &[]);
+    scanlistat_ir(&e, std::slice::from_ref(&kizart))?;
+
+    let (ki, be) = mpsc::channel();
+    let mut ismert = HashSet::new();
+    assert_eq!(
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        Some(false),
+        "az üres bejárás kiürítette a képtárat"
+    );
+    assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    assert!(
+        elozo
+            .iter()
+            .any(|mappa| mappa.ut == kizart && !mappa.fotok.is_empty()),
+        "a korábbi állapot nem maradt meg"
+    );
+    Ok(())
+}
+
+/// A scanlist kizárása linkes úton is állhat (kézzel szerkesztett vagy régi fájl). Az induló
+/// beállítás a háttérszálon oldja fel, így a felület szálán nincs mit feloldani.
+#[cfg(unix)]
+#[test]
+fn az_indulo_beallitas_feloldja_a_linkes_scanlist_kizarast() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let link = e.gyoker.with_file_name("keptar-link");
+    std::os::unix::fs::symlink(&e.gyoker, &link).map_err(|hiba| hiba.to_string())?;
+    scanlistat_ir(&e, &[link.join("kizart")])?;
+
+    let beallitas = crate::munkasok::figyelt_gyokerek::indulo_beallitas(&e.gyorstar, &link);
+    assert_eq!(
+        beallitas.kizart_gyokerek,
+        [szoveg(&e.gyoker.join("kizart"))],
+        "a linkes kizárás nem a feloldott úton jutott az oldalsávhoz"
+    );
+    Ok(())
+}
+
+/// A link nevén mentett figyelt gyökér feloldva a fő gyökér maga: a figyelő nem olvassa be még
+/// egyszer, linkes útalakban (különben a rács és az oldalsáv két alakban kapná ugyanazt a fát, és
+/// a feloldott úton mentett kizárás a linkes alakot nem fogná).
+#[cfg(unix)]
+#[test]
+fn a_linkkent_mentett_gyoker_nem_olvasodik_be_masodszor_a_figyeloben() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let link = e.gyoker.with_file_name("keptar-link");
+    std::os::unix::fs::symlink(&e.gyoker, &link).map_err(|hiba| hiba.to_string())?;
+    let figyelt = vec![szoveg(&link)];
+    iras(
+        &e.gyorstar.join("watchedfolders.txt"),
+        &pr_scan::watched::write_watched_folders(&figyelt),
+    )?;
+
+    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&link, &figyelt, &[]);
+    assert!(
+        elozo.iter().all(|mappa| mappa.ut.starts_with(&e.gyoker)),
+        "az induló beolvasás nem a feloldott úton járt"
+    );
+    let (ki, be) = mpsc::channel();
+    let mut ismert = HashSet::new();
+    assert_eq!(
+        figyelt_lepes(&link, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        Some(false),
+        "a link nevén mentett gyökér másodszor is beolvasódott"
+    );
+    assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    Ok(())
+}
+
+/// A relatív gyökér marad, ahogy megadták: a fa sorai és a mappák útvonalai nem változnak meg
+/// attól, hogy a képtárat `..`-tal adták meg (a teljes fa képernyőképe is erre épül). Az abszolút
+/// gyökér feloldott alakot kap, hogy a Mappakezelő feloldott kizárásaival összevethető legyen.
+#[test]
+fn a_relativ_gyoker_marad_az_abszolut_feloldodik() -> Result<(), String> {
+    use crate::munkasok::figyelt_gyokerek::feloldott_gyoker;
+
+    let relativ = Path::new("../../.tmp/nincs-ilyen-keptar");
+    assert_eq!(feloldott_gyoker(relativ), relativ);
+
+    let temp = TesztMappa::uj()?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&temp);
+    assert_eq!(feloldott_gyoker(&alap), alap);
+    #[cfg(unix)]
+    {
+        let cel = alap.join("keptar");
+        std::fs::create_dir_all(&cel).map_err(|hiba| hiba.to_string())?;
+        let link = alap.join("keptar-link");
+        std::os::unix::fs::symlink(&cel, &link).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(feloldott_gyoker(&link), cel);
+    }
+    Ok(())
+}
+
+/// A relatív gyökér a mentett figyelt utak közt nyers és feloldott alakban is szerepelhet, de a
+/// fő gyökér ettől nem olvasódik be másodszor, abszolút útalakban (a fa sorai megkettőződnének).
+#[cfg(unix)]
+#[test]
+fn a_relativ_gyoker_nem_olvasodik_be_masodszor_a_figyelt_utak_miatt() -> Result<(), String> {
+    use std::path::Component;
+
+    let temp = TesztMappa::uj()?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&temp);
+    iras(&alap.join("keptar/marad/a.jpg"), b"kep")?;
+    // a gyökér a próba munkakönyvtárától számított relatív útja: annyi `..`, ahány szint van
+    let szintek = std::env::current_dir()
+        .map_err(|hiba| hiba.to_string())?
+        .components()
+        .filter(|resz| matches!(resz, Component::Normal(_)))
+        .count();
+    let mut relativ = PathBuf::new();
+    relativ.extend(std::iter::repeat_n("..", szintek));
+    relativ.extend(alap.join("keptar").components().skip(1));
+    let feloldva = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&relativ);
+    assert_eq!(feloldva, alap.join("keptar"));
+
+    let figyelt = vec![szoveg(&relativ), szoveg(&alap.join("keptar"))];
+    let mappak = fa_beolvas_figyelt_gyokerekkel(&relativ, &figyelt, &[]);
+    assert_eq!(mappak.len(), 1, "a fő gyökér többször olvasódott be");
+    assert!(
+        mappak.iter().all(|mappa| mappa.ut.starts_with(&relativ)),
+        "a relatív gyökér útalakja megváltozott"
     );
     Ok(())
 }
