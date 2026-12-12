@@ -25,7 +25,6 @@
 //! célt viszont érintetlenül hagyja. Ezért a modell külön kezeli a memóriában
 //! tárolt következő célt és az előjegyzés gombokon látható állapotát.
 
-use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 /// A cél fájlrendszeréről a hívó által megállapított ellenőrzési eredmény.
@@ -233,9 +232,8 @@ fn feloldott_utvonal(ut: &Path) -> PathBuf {
             }
             Component::Normal(_) => {
                 eredmeny.push(resz.as_os_str());
-                if let Ok(feloldott) = fs::canonicalize(&eredmeny) {
-                    eredmeny = feloldott;
-                }
+                // a közös segéd Windowson előtag nélküli alakot ad, mint a PicasaPy
+                eredmeny = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&eredmeny);
             }
         }
     }

@@ -27,7 +27,7 @@ fn szoveg(ut: &Path) -> String {
     ut.to_string_lossy().into_owned()
 }
 
-fn kattints_fasorra(proba: &mut Proba, ut: &Path) -> Result<(), String> {
+pub(super) fn kattints_fasorra(proba: &mut Proba, ut: &Path) -> Result<(), String> {
     let mut szulok = ut.ancestors().skip(1).collect::<Vec<_>>();
     szulok.reverse();
     for szulo in szulok {
@@ -47,18 +47,20 @@ fn kattints_fasorra(proba: &mut Proba, ut: &Path) -> Result<(), String> {
             continue;
         }
         proba.kattint(
-            proba.app.get_mappakezelo_fa_kinyito_x(),
+            proba.app.get_mappakezelo_fa_kinyito_x() + sor.melyseg as f32 * 17.0,
             proba.fa_sor_y(index),
         );
         let szulo_ut = sor.ut.to_string();
-        proba.varj("a fa szülőmappájának kinyitására", |proba| {
-            let sorok = proba.app.get_mappakezelo_sorok();
-            (0..sorok.row_count()).any(|index| {
-                sorok
-                    .row_data(index)
-                    .is_some_and(|sor| sor.ut == szulo_ut && sor.nyitva)
+        proba
+            .varj("a fa szülőmappájának kinyitására", |proba| {
+                let sorok = proba.app.get_mappakezelo_sorok();
+                (0..sorok.row_count()).any(|index| {
+                    sorok
+                        .row_data(index)
+                        .is_some_and(|sor| sor.ut == szulo_ut && sor.nyitva)
+                })
             })
-        })?;
+            .map_err(|hiba| format!("{hiba}: {szulo_ut}"))?;
     }
     let sorok = proba.app.get_mappakezelo_sorok();
     let sor = (0..sorok.row_count())

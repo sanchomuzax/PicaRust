@@ -47,6 +47,9 @@ const KUSZOBOK: [u8; 3] = [0, 16, 64];
 
 static TESZT_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
+#[path = "mappakezelo_kizaras_meres_tesztek.rs"]
+mod mappakezelo_kizaras_meres_tesztek;
+
 struct TesztMappa(PathBuf);
 
 impl TesztMappa {
