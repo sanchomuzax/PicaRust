@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.35.0] - 2026-12-12
+
+- A nézetváltó most két ikongombként jelenik meg az eszköztár bal oldalán. (#478).
+
 ## [0.34.0] - 2026-12-12
 
 - A hibasáv most a menüsor alatt, a PicasaPy-mért helyen jelenik meg (#472).
