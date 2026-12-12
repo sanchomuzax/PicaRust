@@ -285,10 +285,8 @@ impl Allapot {
         mappak: &[Mappa],
         valtozasok: &Valtozasok,
     ) -> Vec<Munka> {
-        let regi_nezett_ut = self
-            .nezett
-            .and_then(|id| self.fotok.get(id))
-            .map(|foto| foto.ut.clone());
+        // A PicasaPy a modellcsere után a számszerű nézősoron marad.
+        let regi_nezett = self.nezett;
         let regi_fotok = std::mem::take(&mut self.fotok);
         let regi_kepek = std::mem::take(&mut self.kepek);
         let regi_sorrend = std::mem::take(&mut self.kep_sorrend);
@@ -359,9 +357,7 @@ impl Allapot {
         }
 
         self.fotok = uj_fotok;
-        self.nezett = regi_nezett_ut
-            .as_ref()
-            .and_then(|ut| self.fotok.iter().position(|foto| &foto.ut == ut));
+        self.nezett = regi_nezett;
         self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;

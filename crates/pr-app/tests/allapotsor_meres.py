@@ -107,10 +107,11 @@ def _nezo_esetek() -> list[tuple[str, list[NezoRekord], int]]:
     metadatos = list(keptar)
     metadatos[0] = metadatos[0]._replace(width=320, height=240, keywords="csalad, nyar")
     esetek.append(("keptar_0_meta", metadatos, 0))
+    esetek.append(("torles_utani_keptar_4", [*keptar[:4], *keptar[5:]], 4))
     behelyezett = NezoRekord(
         "00.jpg", "album", 1, None, _nanosec("2020-06-15T12:00:00"), None, None, None
     )
-    esetek.append(("azonosito_elotet_utan", [behelyezett, *keptar], 3))
+    esetek.append(("sorszam_elotet_utan", [behelyezett, *keptar], 2))
     cimkes = NezoRekord(
         "kep.jpg", "/foto/Nyaralás 2026", 826_368, "2026-01-02T10:11:12",
         _nanosec("2020-06-15T12:00:00"), 896, 1344, "AI image, tó",

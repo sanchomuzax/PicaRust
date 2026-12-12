@@ -92,19 +92,19 @@ fn egerrel_megnyitott_nezoben_a_sav_azonnal_a_mert_kepadatokat_es_a_lapozast_mut
     assert!(proba.app.get_nezo_nyitva());
     assert_eq!(sav(&proba), mert_nezo("keptar_0_meta")?);
 
-    billentyu(&proba, Key::RightArrow);
+    // A meglévő képkérés útvonalát hívja, a nyilas nézőlapozás nincs bekötve.
+    proba.app.invoke_kep_megnyitva(1);
     assert_eq!(sav(&proba), mert_nezo("keptar_1")?);
-    billentyu(&proba, Key::LeftArrow);
-    assert_eq!(sav(&proba), mert_nezo("keptar_0_meta")?);
 
     billentyu(&proba, Key::Escape);
     assert!(!proba.app.get_nezo_nyitva());
+    proba.kezelo.utem(&proba.app);
     assert_eq!(sav(&proba), mert_egy("felulet_0_meta")?);
     Ok(())
 }
 
 #[test]
-fn bezaras_utan_az_eltunt_nezett_kepnel_azonnal_a_mappaosszesites_latszik() -> Result<(), String> {
+fn a_torolt_sor_helyen_a_nezo_a_picasapy_kovetkezo_kepet_mutatja() -> Result<(), String> {
     let mut proba = proba()?;
     assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
     assert_eq!(sav(&proba), mert_nezo("keptar_4")?);
@@ -114,17 +114,26 @@ fn bezaras_utan_az_eltunt_nezett_kepnel_azonnal_a_mappaosszesites_latszik() -> R
     proba
         .kezelo
         .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
-    assert_eq!(proba.kezelo.allapot.borrow().nezett, None);
+    assert_eq!(proba.kezelo.allapot.borrow().fotok.len(), 7);
+    assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 7);
+    assert_eq!(
+        proba.kezelo.allapot.borrow().fotok[4].ut,
+        PathBuf::from("album/5.jpg")
+    );
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(4));
+    assert_eq!(sav(&proba), mert_nezo("torles_utani_keptar_4")?);
 
     billentyu(&proba, Key::Escape);
     assert!(!proba.app.get_nezo_nyitva());
+    proba
+        .kezelo
+        .allapotsor_utem(&proba.app, Instant::now() + Duration::from_secs(1));
     assert_eq!(sav(&proba), mert("felulet_keptar_4_torolve")?);
     Ok(())
 }
 
 #[test]
-fn beszuras_utan_a_nezo_azonositoja_marad_es_a_szamlalo_is_az_uj_sorhoz_igazodik(
-) -> Result<(), String> {
+fn beszuras_utan_a_nezo_szamszeru_sora_marad_es_a_sav_azt_mutatja() -> Result<(), String> {
     let mut proba = proba()?;
     egerrel_megnyit(&mut proba, 2)?;
     assert_eq!(sav(&proba), mert_nezo("keptar_2")?);
@@ -143,10 +152,25 @@ fn beszuras_utan_a_nezo_azonositoja_marad_es_a_szamlalo_is_az_uj_sorhoz_igazodik
         .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
 
     assert_eq!(
-        proba.kezelo.allapot.borrow().fotok[3].ut,
-        PathBuf::from("album/2.jpg")
+        proba.kezelo.allapot.borrow().fotok[2].ut,
+        PathBuf::from("album/1.jpg")
     );
-    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(3));
-    assert_eq!(sav(&proba), mert_nezo("azonosito_elotet_utan")?);
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(2));
+    assert_eq!(sav(&proba), mert_nezo("sorszam_elotet_utan")?);
+    Ok(())
+}
+
+#[test]
+fn a_nezo_bezarasa_megtartja_a_tobbszoros_kijelolest() -> Result<(), String> {
+    let mut proba = proba()?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[0, 2]);
+
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
+    billentyu(&proba, Key::Escape);
+    proba.kezelo.utem(&proba.app);
+
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[0, 2]);
     Ok(())
 }

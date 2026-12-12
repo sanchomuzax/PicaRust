@@ -145,7 +145,8 @@ pub const PICASAPY_NEZO: &[(&str, &str)] = &[
     ("szurt_1", "album > 3.jpg   2026. 03. 15. 9:00:00   3,8 MB   (3 / 2)"),
     ("szurt_2", "masodik > 0.jpg   2025. 03. 15. 12:00:00   2 KB   (3 / 3)"),
     ("keptar_0_meta", "album > 0.jpg   2026. 01. 02. 10:00:00   320x240 képpont   1,5 MB   (8 / 1)   Címkék: csalad, nyar"),
-    ("azonosito_elotet_utan", "album > 2.jpg   2026. 05. 18. 9:00:00   2,9 MB   (9 / 4)"),
+    ("torles_utani_keptar_4", "album > 5.jpg   2026. 02. 15. 9:00:00   684 KB   (7 / 5)"),
+    ("sorszam_elotet_utan", "album > 1.jpg   2026. 01. 02. 18:00:00   1,9 MB   (9 / 3)"),
     ("cimkek_a_szamlalo_utan", "Nyaralás 2026 > kep.jpg   2026. 01. 02. 10:11:12   896x1344 képpont   807 KB   (3 / 2)   Címkék: AI image, tó"),
 ];
 

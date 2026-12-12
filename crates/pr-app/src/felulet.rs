@@ -752,56 +752,16 @@ fn visszahivasok(
         }
     });
 
-    let (gyenge, a, lapozas_ki, lapoz_prioritas) = (
-        app.as_weak(),
-        Rc::clone(allapot),
-        ki.clone(),
-        Rc::clone(&prioritas),
-    );
-    app.on_lapozas(move |irany| {
-        let Some(app) = gyenge.upgrade() else { return };
-        if racs_felulet::nezo_lapozasa(&app, &a, irany, &lapozas_ki) {
-            allapotsor::esemenykori_frissites(&app, &a.borrow(), &lapoz_prioritas, &[]);
-        }
-    });
-
-    let (gyenge, a, esc_ki, zar_prioritas) = (
-        app.as_weak(),
-        Rc::clone(allapot),
-        felulet_ki.clone(),
-        prioritas,
-    );
+    let (gyenge, a, esc_ki) = (app.as_weak(), Rc::clone(allapot), felulet_ki.clone());
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
-        let nezo_nyitva = app.get_nezo_nyitva();
-        let (ut, kijelolt): (Option<PathBuf>, Vec<usize>) = if nezo_nyitva {
-            let mut allapot = a.borrow_mut();
-            let ut = allapot
-                .nezett
-                .and_then(|id| allapot.fotok.get(id))
-                .map(|foto| foto.ut.clone());
-            allapot.nezett = None;
-            let kijelolt = ut
-                .as_ref()
-                .and_then(|ut| allapot.fotok.iter().position(|foto| &foto.ut == ut))
-                .into_iter()
-                .collect();
-            (ut, kijelolt)
-        } else {
-            a.borrow_mut().nezett = None;
-            (None, Vec::new())
-        };
-        if nezo_nyitva {
-            app.set_nezo_nyitva(false);
-            app.set_nezo_kep(Image::default());
-            allapotsor::esemenykori_frissites(&app, &a.borrow(), &zar_prioritas, &kijelolt);
-            let _ = esc_ki.send(FeluletiEsemeny::NezoBezarva(ut));
-        } else {
+        if !app.get_nezo_nyitva() {
             let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
-            app.set_nezo_nyitva(false);
-            app.set_nezo_kep(Image::default());
         }
+        a.borrow_mut().nezett = None;
+        app.set_nezo_nyitva(false);
+        app.set_nezo_kep(Image::default());
     });
 }
 

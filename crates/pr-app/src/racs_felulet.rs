@@ -157,8 +157,6 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesMegforditasa,
     /// Az Esc a könyvtárban.
     KijelolesTorlese,
-    /// A nézőből visszatéréskor a kép útja alapján állítja vissza a kijelölést.
-    NezoBezarva(Option<PathBuf>),
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
     LeirasSzerkesztve(usize, String),
@@ -228,37 +226,6 @@ pub(crate) fn kep_megnyitasa(
     app.set_nezo_nyitva(true);
     munkasok::nagy_kep(id, foto, ki.clone());
     true
-}
-
-/// A nézőben a mappa látható szomszédjára lapoz.
-pub(crate) fn nezo_lapozasa(
-    app: &AppWindow,
-    allapot: &RefCell<Allapot>,
-    irany: i32,
-    ki: &Sender<munkasok::Eredmeny>,
-) -> bool {
-    if !app.get_nezo_nyitva() {
-        return false;
-    }
-    let cel = {
-        let allapot = allapot.borrow();
-        let Some(id) = allapot.nezett else {
-            return false;
-        };
-        let Some(mappa) = mappa_a_kepnel(&allapot, id) else {
-            return false;
-        };
-        let tartomany = allapot.mappak[mappa].tartomany;
-        let latszik = |cel: &usize| allapot.foto_helye(*cel).is_some();
-        if irany > 0 {
-            id.checked_add(1)
-                .filter(|&elso| elso < tartomany.elso + tartomany.db)
-                .and_then(|elso| (elso..tartomany.elso + tartomany.db).find(latszik))
-        } else {
-            (tartomany.elso..id).rev().find(latszik)
-        }
-    };
-    cel.is_some_and(|id| kep_megnyitasa(app, allapot, id, ki))
 }
 
 impl Kezelo {
@@ -393,19 +360,6 @@ impl Kezelo {
                     // ugyanaz a törlés, mint mappaváltáskor
                     self.kijeloles.mappa_valtas();
                     self.kijeloles_frissites(app);
-                }
-                FeluletiEsemeny::NezoBezarva(ut) => {
-                    let id = ut.as_ref().and_then(|ut| {
-                        self.allapot
-                            .borrow()
-                            .fotok
-                            .iter()
-                            .position(|foto| &foto.ut == ut)
-                    });
-                    if let Some(id) = id {
-                        self.kep_kattintasa(app, id, false, false);
-                    }
-                    self.allapotsor(app);
                 }
                 FeluletiEsemeny::CellaMeret(meret) => {
                     app.set_cella_meret(meret);

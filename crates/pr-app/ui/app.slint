@@ -191,7 +191,6 @@ export component AppWindow inherits Window {
     callback mappafejlec-kapcsol();
     callback nezet-menu-valasztva(string);
     callback kep-megnyitva(int);
-    callback lapozas(int);
     callback kep-kattintas(int, bool, bool);
     callback minden-kijeloles();
     callback kijeloles-torles();
@@ -350,10 +349,6 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape) {
                     root.zard-menut();
                 }
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
-                && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
-                && (event.text == Key.LeftArrow || event.text == Key.RightArrow)) {
-                root.lapozas(event.text == Key.RightArrow ? 1 : -1);
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
                 // nyitott menünél az Esc a menüé. A könyvtárban előbb a kijelölést,
                 // utána a szűrést törli; a mezőben a mező maga törli a keresést.
