@@ -70,6 +70,12 @@ impl FelretettKonyvtar {
         eredmeny
     }
 
+    /// A félretett teljes képtár mappái másolatban: ebből számol az album-nézetben mentett
+    /// kizárás utáni frissítés, mert a rács ilyenkor csak az album részhalmaza.
+    pub(crate) fn mappak_masolata(&self) -> Vec<Mappa> {
+        self.mappak.clone()
+    }
+
     /// Az adott mappa fotói a félretett könyvtárból.
     pub(crate) fn mappa_fotok(&self, ut: &Path) -> Vec<Foto> {
         self.mappak

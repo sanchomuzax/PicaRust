@@ -15,7 +15,11 @@ use crate::{HelyiMenuAllapot, MenuAllapot};
 
 #[path = "megnyitas_ezzel_probapad_tesztek.rs"]
 mod pad;
-use pad::{feliratok, kep_utja, parancs, zar, Eredmeny, Tarsitas, ALMENU_HAROMMAL, HAROM};
+use pad::{
+    feliratok, kep_utja, parancs, zar, Eredmeny, Tarsitas, ALMENU_HAROMMAL, HAROM, HAROM_WINDOWS,
+};
+#[path = "megnyitas_ezzel_kep_meres_tesztek.rs"]
+mod kep_meres;
 
 #[test]
 fn az_almenu_a_programokat_mutatja_es_a_kattintott_elindul() -> Eredmeny {
@@ -285,27 +289,46 @@ fn az_idokozben_eltunt_kep_uzenete_az_utvonalat_mondja() -> Eredmeny {
     Ok(())
 }
 
+/// A Windowson regisztrált program parancsa a 8-as képre.
+fn windowsos_parancs(program: &str) -> Parancs {
+    Parancs {
+        argv: vec![program.into(), kep_utja(8).into_os_string()],
+        uj_munkamenet: true,
+    }
+}
+
 #[test]
-fn windowson_egyetlen_tarsitas_tetel_a_hej_parbeszedet_nyitja() -> Eredmeny {
-    let t = Tarsitas::programokkal("windows", Rendszer::Windows, HAROM)?;
-    t.jobb_kattint(1);
-    t.szinkron()?;
-    let sorok = t.gyokerpanel();
-    let tarsitas = Tarsitas::sor(&sorok, "Társítás")?;
+fn windowson_az_almenu_a_regisztralt_programokat_mutatja_es_a_valasztott_a_kepet_nyitja() -> Eredmeny
+{
+    let t = Tarsitas::programokkal("windows-almenu", Rendszer::Windows, HAROM_WINDOWS)?;
+    let sorok = t.almenut_nyit(1)?;
+    assert_eq!(feliratok(&sorok), ALMENU_HAROMMAL);
+    let gyoker = t.gyokerpanel();
+    let tarsitas = Tarsitas::sor(&gyoker, "Társítás")?;
     let tetel = t.proba.tetel(tarsitas.panel, tarsitas.sor)?;
-    assert_eq!(tetel.azonosito, "contextMenuOpenWithNative");
-    assert_eq!(tetel.almenu, -1);
-    assert!(!tetel.tiltott);
-    assert_eq!(
-        feliratok(&sorok)
-            .iter()
-            .filter(|f| **f == "Társítás")
-            .count(),
-        1
-    );
-    t.proba.sorra_kattint(&tarsitas);
+    assert_eq!(tetel.azonosito, "contextMenuOpenWithMenu");
+    assert!(tetel.almenu >= 0, "a Társítás almenü, nem natív tétel");
+    assert!(!feliratok(&gyoker).is_empty());
+
+    t.kattint_sorra(&sorok, "GIMP")?;
+    assert_eq!(t.proba.nyitott(), -1, "a választás bezárja a menüt");
     t.szinkron()?;
+    assert_eq!(
+        t.inditasok(),
+        [windowsos_parancs(r"C:\Program Files\GIMP\gimp.exe")]
+    );
     assert!(!t.allapot().get_nyitva());
+    assert_eq!(t.allapot().get_hiba(), "");
+    Ok(())
+}
+
+#[test]
+fn windowson_az_almenu_vege_a_hej_parbeszedet_nyitja_nem_a_sajat_valasztot() -> Eredmeny {
+    let t = Tarsitas::programokkal("windows-hej", Rendszer::Windows, HAROM_WINDOWS)?;
+    let sorok = t.almenut_nyit(1)?;
+    t.kattint_sorra(&sorok, "Társítás...")?;
+    t.szinkron()?;
+    assert!(!t.allapot().get_nyitva(), "Windowson nincs saját választó");
     assert_eq!(
         t.inditasok(),
         [Parancs {
@@ -317,6 +340,18 @@ fn windowson_egyetlen_tarsitas_tetel_a_hej_parbeszedet_nyitja() -> Eredmeny {
             uj_munkamenet: false,
         }]
     );
+    Ok(())
+}
+
+#[test]
+fn windowson_a_menu_nyitasakor_a_hatterszal_olvassa_a_regisztraciot() -> Eredmeny {
+    let t = Tarsitas::programokkal("windows-olvasas", Rendszer::Windows, HAROM_WINDOWS)?;
+    t.jobb_kattint(1);
+    t.szinkron()?;
+    let felulet = std::thread::current().id();
+    let olvasasok = zar(&t.naplo.olvasasok).clone();
+    assert_eq!(olvasasok.len(), 1, "{olvasasok:?}");
+    assert!(olvasasok.iter().all(|(_, szal)| *szal != felulet));
     Ok(())
 }
 

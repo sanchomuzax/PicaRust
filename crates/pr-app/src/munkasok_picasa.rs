@@ -44,6 +44,42 @@ pub fn indit_mappak_osszevetese(regiek: Vec<Mappa>, mappak: Vec<Mappa>, ki: Send
     }
 }
 
+/// A mentett kizárások a jelenleg látható képtárból és az indexből is eltávolítják az érintett
+/// mappákat. A fájlrendszer-útvonalak feloldása ezen a háttérszálon történik. Ha a kizárás után
+/// egyetlen kép sem maradna, a PicasaPy védelme szerint a korábbi állapot marad, és nem megy
+/// frissítés.
+pub fn indit_kizaras_utani_frissites(
+    mappak: Vec<Mappa>,
+    kizart: Vec<String>,
+    ki: Sender<Eredmeny>,
+) {
+    let inditas = std::thread::Builder::new()
+        .name("picarust-kizaras-frissitese".to_owned())
+        .spawn(move || {
+            prioritas::sajat_szal(prioritas::HATTER);
+            let kizart = kizart
+                .into_iter()
+                .map(PathBuf::from)
+                .map(|ut| figyelt_gyokerek::feloldott_utvonal(&ut))
+                .collect::<Vec<_>>();
+            let maradt = mappak
+                .iter()
+                .filter(|mappa| {
+                    let ut = figyelt_gyokerek::feloldott_utvonal(&mappa.ut);
+                    !kizart.iter().any(|gyoker| ut.starts_with(gyoker))
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            if figyelt_gyokerek::kizaras_kiuritene(&mappak, &maradt, &kizart) {
+                return;
+            }
+            let _ = ki.send(Eredmeny::MappakUjratoltes(maradt));
+        });
+    if let Err(hiba) = inditas {
+        crate::naplo(&format!("a kizárás utáni frissítés nem indult el: {hiba}"));
+    }
+}
+
 #[cfg(test)]
 #[path = "munkasok_picasa_tesztek.rs"]
 mod tesztek;
