@@ -690,6 +690,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         &kezelo.oldalsav_kezelo,
         &eredmeny_ki,
         &kezelo.felulet_ki,
+        kezelo.sav.prioritas(),
     );
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
@@ -730,28 +731,76 @@ fn visszahivasok(
     oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
     ki: &Sender<Eredmeny>,
     felulet_ki: &Sender<FeluletiEsemeny>,
+    prioritas: allapotsor::StatusPrioritas,
 ) {
     oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
 
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
 
-    let (gyenge, a, ki) = (app.as_weak(), Rc::clone(allapot), ki.clone());
+    let (gyenge, a, ki, nyitas_prioritas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        ki.clone(),
+        Rc::clone(&prioritas),
+    );
     app.on_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
-        racs_felulet::kep_megnyitasa(&app, &a, id as usize, &ki);
+        if racs_felulet::kep_megnyitasa(&app, &a, id as usize, &ki) {
+            allapotsor::esemenykori_frissites(&app, &a.borrow(), &nyitas_prioritas, &[]);
+        }
     });
 
-    let (gyenge, a, esc_ki) = (app.as_weak(), Rc::clone(allapot), felulet_ki.clone());
+    let (gyenge, a, ki, lapoz_prioritas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        ki.clone(),
+        Rc::clone(&prioritas),
+    );
+    app.on_lapozas(move |irany| {
+        let Some(app) = gyenge.upgrade() else { return };
+        if racs_felulet::nezo_lapozasa(&app, &a, irany, &ki) {
+            allapotsor::esemenykori_frissites(&app, &a.borrow(), &lapoz_prioritas, &[]);
+        }
+    });
+
+    let (gyenge, a, esc_ki, zar_prioritas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        felulet_ki.clone(),
+        prioritas,
+    );
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
-        if !app.get_nezo_nyitva() {
+        let nezo_nyitva = app.get_nezo_nyitva();
+        let (ut, kijelolt): (Option<PathBuf>, Vec<usize>) = if nezo_nyitva {
+            let mut allapot = a.borrow_mut();
+            let ut = allapot
+                .nezett
+                .and_then(|id| allapot.fotok.get(id))
+                .map(|foto| foto.ut.clone());
+            allapot.nezett = None;
+            let kijelolt = ut
+                .as_ref()
+                .and_then(|ut| allapot.fotok.iter().position(|foto| &foto.ut == ut))
+                .into_iter()
+                .collect();
+            (ut, kijelolt)
+        } else {
+            a.borrow_mut().nezett = None;
+            (None, Vec::new())
+        };
+        if nezo_nyitva {
+            app.set_nezo_nyitva(false);
+            app.set_nezo_kep(Image::default());
+            allapotsor::esemenykori_frissites(&app, &a.borrow(), &zar_prioritas, &kijelolt);
+            let _ = esc_ki.send(FeluletiEsemeny::NezoBezarva(ut));
+        } else {
             let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
+            app.set_nezo_nyitva(false);
+            app.set_nezo_kep(Image::default());
         }
-        a.borrow_mut().nezett = None;
-        app.set_nezo_nyitva(false);
-        app.set_nezo_kep(Image::default());
     });
 }
 

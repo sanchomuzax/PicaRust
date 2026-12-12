@@ -154,6 +154,47 @@ fn kepernyokep_moddal(
     futtat_kulon_szalon(beallitas, cel)
 }
 
+fn kepernyokep_allapotsorral(
+    keptar: &Path,
+    gyorstar: &Path,
+    kimenet: &Path,
+    szelesseg: u32,
+    nezo: Option<usize>,
+) -> Result<(), String> {
+    let mut kapcsolok = vec![
+        "--kepernyokep".to_string(),
+        kimenet
+            .to_str()
+            .ok_or("ervenytelen kimeneti utvonal")?
+            .to_string(),
+        "--meret".to_string(),
+        format!("{szelesseg}x{MAGASSAG}"),
+        "--kepek".to_string(),
+        keptar
+            .to_str()
+            .ok_or("ervenytelen keptarutvonal")?
+            .to_string(),
+        "--gyorstar".to_string(),
+        gyorstar
+            .to_str()
+            .ok_or("ervenytelen gyorsitotarutvonal")?
+            .to_string(),
+        "--felirat-mod".to_string(),
+        "none".to_string(),
+    ];
+    if let Some(id) = nezo {
+        kapcsolok.extend(["--nezo".to_string(), id.to_string()]);
+    } else {
+        kapcsolok.extend(["--kijelolt".to_string(), "0".to_string()]);
+    }
+    let beallitas = Beallitas::ertelmez(kapcsolok)?;
+    let cel = beallitas
+        .kepernyokep
+        .clone()
+        .ok_or_else(|| "hianyzik a kepernyokep-beallitas".to_string())?;
+    futtat_kulon_szalon(beallitas, cel)
+}
+
 fn kivag_es_ment(
     forras: &Path,
     cel: &Path,
@@ -169,6 +210,36 @@ fn kivag_es_ment(
     kivagas
         .save_with_format(cel, ImageFormat::Png)
         .map_err(|h| format!("{} mentese sikertelen: {h}", cel.display()))
+}
+
+fn allapotsor_index_frissit(keptar: &Path, gyorstar: &Path) -> Result<(), String> {
+    let mappak = pr_scan::fa_beolvas(keptar);
+    let mut index = pr_index::Index::megnyit(&gyorstar.join(crate::munkasok::INDEX_FAJL))
+        .map_err(|hiba| hiba.to_string())?;
+    index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
+    Ok(())
+}
+
+fn allapotsor_cimkek_irasa(keptar: &Path) -> Result<(), String> {
+    for (mappa, tartalom) in [
+        (
+            "2024-nyar",
+            "[kep-0.jpg]\nkeywords=csalad,nyar\n\
+             [kep-1.jpg]\nkeywords=nyar\n\
+             [kep-2.jpg]\nkeywords=termeszet,fa\n\
+             [kep-3.jpg]\nkeywords=kert\n\
+             [kep-4.jpg]\nkeywords=tura,2024\n",
+        ),
+        (
+            "2025-tel",
+            "[tel-0.jpg]\nkeywords=tel\n\
+             [tel-1.jpg]\nkeywords=sport,tel\n",
+        ),
+    ] {
+        std::fs::write(keptar.join(mappa).join(".picasa.ini"), tartalom)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    Ok(())
 }
 
 #[test]
@@ -694,6 +765,68 @@ fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), St
         hibak.is_empty(),
         "a PicasaPy-tol 5% fole teres vagy eltero menucimek: {}",
         hibak.join("; ")
+    );
+    Ok(())
+}
+
+/// A PicasaPy nyitott néző- és rácssávjának mért képei az indexelt mintaképtárral.
+#[test]
+fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), String> {
+    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?
+        .ok_or("hiányzik a PicasaPy állapotsor-mérés")?;
+    let alap = TesztMappa::uj("allapotsor")?;
+    let keptar = alap.0.join("keptar");
+    let gyorstar = alap.0.join("gyorstar");
+    keptar_ir(&keptar, &gyorstar)?;
+    allapotsor_cimkek_irasa(&keptar)?;
+    allapotsor_index_frissit(&keptar, &gyorstar)?;
+
+    let mut nagy_elteres = Vec::new();
+    for (nev, nezo) in [("racs", None), ("nezo", Some(0))] {
+        let py_kep = py_mappa.join(format!("picasapy-allapotsor-{nev}.png"));
+        if !py_kep.is_file() {
+            return Err(format!("hiányzik a PicasaPy-kép: {}", py_kep.display()));
+        }
+        let (szelesseg, magassag) = image::image_dimensions(&py_kep)
+            .map_err(|hiba| format!("{} mérete nem olvasható: {hiba}", py_kep.display()))?;
+        assert_eq!(magassag, ALLAPOTSOR_MAG, "PicasaPy-sáv: {nev}");
+
+        let teljes = alap.0.join(format!("picarust-{nev}.png"));
+        kepernyokep_allapotsorral(&keptar, &gyorstar, &teljes, szelesseg, nezo)?;
+        let rust_sav = alap.0.join(format!("picarust-allapotsor-{nev}.png"));
+        kivag_es_ment(
+            &teljes,
+            &rust_sav,
+            0,
+            MAGASSAG - ALSO_SAV_MAG,
+            szelesseg,
+            ALLAPOTSOR_MAG,
+        )?;
+
+        // A betűk képpontjait a platformok betűkészlete miatt nem mérjük. A felső, szöveg nélküli
+        // sort vetjük össze; a pontos szöveget a PicasaPy futtatásával mért próbák ellenőrzik.
+        let py_hatter = alap.0.join(format!("picasapy-allapotsor-{nev}-hatter.png"));
+        let rust_hatter = alap.0.join(format!("picarust-allapotsor-{nev}-hatter.png"));
+        kivag_es_ment(&py_sav, &py_hatter, 0, 0, szelesseg, 1)?;
+        kivag_es_ment(&rust_sav, &rust_hatter, 0, 0, szelesseg, 1)?;
+        let elteres = png_osszevetese(&rust_hatter, &py_hatter, 64)?;
+        writeln!(
+            std::io::stdout(),
+            "FELULETHUSEG: allapotsor-{nev} kuszob=64 eltero={}/{}",
+            elteres.eltero_pixel, elteres.osszes_pixel
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        if elteres.eltero_arany() > FELULETHUSEG_HATAR {
+            nagy_elteres.push(format!(
+                "{nev}: {}/{}",
+                elteres.eltero_pixel, elteres.osszes_pixel
+            ));
+        }
+    }
+    assert!(
+        nagy_elteres.is_empty(),
+        "az állapotsor szöveg nélküli sávja több mint 5%-ban eltér: {}",
+        nagy_elteres.join(", ")
     );
     Ok(())
 }

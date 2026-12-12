@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Az alsó állapotsor futtatott PicasaPy-mérése (#377).
+"""Az alsó állapotsor futtatott PicasaPy-mérése (#377, #391).
 
 A `formatting_status.status_text` fut, ugyanazzal a hívással, mint a PicasaPy vezérlőjében: a
 névtelen kontextus fordítója (`formatting.fordit`), a többes szám az `AppController`
@@ -8,7 +8,8 @@ csak a formázó által olvasott mezőket hordozzák. A fájlidőt a PicasaPy `p
 függvénye adja, UTC időzónában; a PicaRust oldalán ezt az index adja.
 
 Egy kijelölt képnél a `formatting_info.photo_info_text` fut (a vezérlő `photoInfo` slotjának
-hívása), a háttérmunka feliratát a `busy_activity.munka_neve` és `aktivitas_szoveg` adja.
+hívása); nyitott nézőnél a vezérlő `viewerInfo` slotja adja a sáv szövegét. A háttérmunka
+feliratát a `busy_activity.munka_neve` és `aktivitas_szoveg` adja.
 
 Futtatás a PicasaPy saját Python-környezetével, a repó gyökeréből:
 
@@ -31,6 +32,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import NamedTuple
 
 sys.dont_write_bytecode = True
@@ -80,12 +82,41 @@ def _felulet_esetek() -> list[tuple[str, list[Kep]]]:
         ("felulet_album", list(ALBUM)),
         ("felulet_masodik", list(MASODIK)),
         ("felulet_keptar", [*ALBUM, *MASODIK]),
+        ("felulet_keptar_4_torolve", [*ALBUM[:4], *ALBUM[5:], *MASODIK]),
         ("felulet_0", [ALBUM[0]]),
         ("felulet_1", [ALBUM[1]]),
         ("felulet_0_1", [ALBUM[0], ALBUM[1]]),
         ("felulet_0_2", [ALBUM[0], ALBUM[2]]),
         ("felulet_0_1_2", [ALBUM[0], ALBUM[1], ALBUM[2]]),
     ]
+
+
+def _nezo_esetek() -> list[tuple[str, list[NezoRekord], int]]:
+    """A néző képlistája és a mutatott sora a futtatott PicasaPy slothoz."""
+    keptar = [
+        NezoRekord(
+            f"{sorszam}.jpg", mappa, kep.meret, kep.felvetel, _nanosec(kep.fajlido),
+            None, None, kep.cimkek,
+        )
+        for mappa, kepek in (("album", ALBUM), ("masodik", MASODIK))
+        for sorszam, kep in enumerate(kepek)
+    ]
+    esetek = [(f"keptar_{sor}", keptar, sor) for sor in range(len(keptar))]
+    szurt = [keptar[1], keptar[3], keptar[6]]
+    esetek += [(f"szurt_{sor}", szurt, sor) for sor in range(len(szurt))]
+    metadatos = list(keptar)
+    metadatos[0] = metadatos[0]._replace(width=320, height=240, keywords="csalad, nyar")
+    esetek.append(("keptar_0_meta", metadatos, 0))
+    behelyezett = NezoRekord(
+        "00.jpg", "album", 1, None, _nanosec("2020-06-15T12:00:00"), None, None, None
+    )
+    esetek.append(("azonosito_elotet_utan", [behelyezett, *keptar], 3))
+    cimkes = NezoRekord(
+        "kep.jpg", "/foto/Nyaralás 2026", 826_368, "2026-01-02T10:11:12",
+        _nanosec("2020-06-15T12:00:00"), 896, 1344, "AI image, tó",
+    )
+    esetek.append(("cimkek_a_szamlalo_utan", [keptar[0], cimkes, keptar[1]], 1))
+    return esetek
 
 
 def _esetek() -> list[tuple[str, list[Kep]]]:
@@ -160,6 +191,17 @@ class KepRekord(NamedTuple):
     keywords: str | None
 
 
+class NezoRekord(NamedTuple):
+    name: str
+    folder_path: str
+    size: int
+    taken_at: str | None
+    sort_mtime_ns: int
+    width: int | None
+    height: int | None
+    keywords: str | None
+
+
 def _egy_kep_esetek() -> list[Egy]:
     esetek = [
         Egy("teljes"),
@@ -187,6 +229,19 @@ def _egy_kep_esetek() -> list[Egy]:
     esetek += [Egy(f"hibas_{sorszam}", felvetel=ido) for sorszam, ido in enumerate(hibas)]
     # a felületteszt képei (`ALBUM` 0. és 4. eleme)
     esetek.append(Egy("felulet_0", "0.jpg", ALBUM[0].meret, ALBUM[0].felvetel, szelesseg=None, magassag=None))
+    esetek.append(
+        Egy(
+            "felulet_0_meta",
+            "0.jpg",
+            ALBUM[0].meret,
+            ALBUM[0].felvetel,
+            ALBUM[0].fajlido,
+            szelesseg=320,
+            magassag=240,
+            cimkek="csalad, nyar",
+        )
+    )
+    esetek.append(Egy("felulet_1", "1.jpg", ALBUM[1].meret, ALBUM[1].felvetel, szelesseg=None, magassag=None))
     esetek.append(Egy("felulet_4", "4.jpg", ALBUM[4].meret, None, ALBUM[4].fajlido, szelesseg=None, magassag=None))
     return esetek
 
@@ -310,6 +365,7 @@ def _merj() -> str:
         )
     sorok.append("];")
     sorok += _egy_kep_tabla(terulet, formatting, formatting_info, photo_date)
+    sorok += _nezo_tabla()
     sorok += _munka_tabla(busy_activity)
     return "\n".join(sorok) + "\n"
 
@@ -346,6 +402,22 @@ def _egy_kep_tabla(terulet, formatting, formatting_info, photo_date) -> list[str
             f"szelesseg: {_rust_szam(kep.szelesseg)}, magassag: {_rust_szam(kep.magassag)}, "
             f"kulcsszavak: {_rust_opcio(kep.cimkek)}, vart: {_rust_szoveg(vart)} }},"
         )
+    sorok.append("];")
+    return sorok
+
+
+def _nezo_tabla() -> list[str]:
+    from picasapy.app.controller import AppController
+    from picasapy.app.controller_content_info_mixin import ContentInfoMixin
+
+    sorok = ["", "pub const PICASAPY_NEZO: &[(&str, &str)] = &["]
+    for eset, rekordok, sor in _nezo_esetek():
+        vezerlo = SimpleNamespace(
+            _photos=SimpleNamespace(photos=rekordok),
+            szamlalo_szoveg=AppController.szamlalo_szoveg,
+        )
+        vart = ContentInfoMixin.viewerInfo(vezerlo, sor)
+        sorok.append(f"    ({_rust_szoveg(eset)}, {_rust_szoveg(vart)}),")
     sorok.append("];")
     return sorok
 

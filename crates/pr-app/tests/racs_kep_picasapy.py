@@ -149,6 +149,27 @@ def _var_allando_kepre(alkalmazas, ablak):
     return ablak.grabWindow()
 
 
+def _allapotsor_kivagas(ablak, kep, cel: Path) -> None:
+    from PySide6.QtCore import QObject, QPointF
+
+    sav = ablak.findChild(QObject, "trayInfoBar")
+    if sav is None:
+        raise RuntimeError("a trayInfoBar nem talalhato")
+    sarok = sav.mapToScene(QPointF(0, 0))
+    x, y = round(sarok.x()), round(sarok.y())
+    szeles = min(round(sav.property("width")), kep.width() - x)
+    magas = round(sav.property("height"))
+    print(
+        f"picasapy allapotsor: hely=({x},{y}), lathato={szeles}x{magas}, "
+        f"elem={round(sav.property('width'))}x{magas}"
+    )
+    felirat = ablak.findChild(QObject, "trayInfoText")
+    if felirat is not None:
+        print(f"picasapy allapotsor szoveg ({cel.stem}): {felirat.property('nyersSzoveg')}")
+    if not kep.copy(x, y, szeles, magas).save(str(cel)):
+        raise RuntimeError(f"az allapotsor kep nem mentheto: {cel}")
+
+
 def _rust_szoveg(szoveg: str) -> str:
     """Rust-karakterlánc a mért cellaszövegek táblájához."""
     return (
@@ -360,6 +381,26 @@ def kepeket_keszit(
             kep.copy(gx, gy, gw, gh).save(
                 str(kimenet / f"picasapy-{mod}-racsbelso.png")
             )
+
+        state.controller.setThumbCaptionMode("none")
+        ablak.setProperty("selectedIndexes", [0])
+        ablak.setProperty("selectedIndex", 0)
+        racs_kep = _var_allando_kepre(qt_app, ablak)
+        _allapotsor_kivagas(ablak, racs_kep, kimenet / "picasapy-allapotsor-racs.png")
+        ablak.setProperty("viewerOpen", True)
+        hatarido = time.monotonic() + 5.0
+        viewer = None
+        while time.monotonic() < hatarido:
+            qt_app.processEvents()
+            viewer = ablak.findChild(QObject, "photoViewer")
+            if viewer is not None:
+                break
+            time.sleep(0.05)
+        if viewer is None:
+            raise RuntimeError("a photoViewer nem toltodott be")
+        viewer.setProperty("currentIndex", 0)
+        nezo_kep = _var_allando_kepre(qt_app, ablak)
+        _allapotsor_kivagas(ablak, nezo_kep, kimenet / "picasapy-allapotsor-nezo.png")
 
         meresi_kepek_keszit(keptar, picasapy)
         with open_index(state.data_dir / "index.db") as conn:

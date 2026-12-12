@@ -128,6 +128,9 @@ impl Kezelo {
             }
         }
         self.nezot_igazit(app, &alkalmazas.nezo);
+        if app.get_nezo_nyitva() {
+            self.allapotsor(app);
+        }
         alkalmazas.munkak
     }
 

@@ -1,0 +1,154 @@
+//! A néző állapotsora és lapozása valódi ablak-eseményekkel.
+
+use super::*;
+use crate::munkasok::Foto;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition};
+use std::path::PathBuf;
+
+fn egerrel_megnyit(proba: &mut Proba, id: usize) -> Result<(), String> {
+    let (sor, oszlop, sor_magassag, sorok) = {
+        let allapot = proba.kezelo.allapot.borrow();
+        let sor = crate::elrendezes::foto_sora(&allapot.sorok, id)
+            .ok_or_else(|| format!("a(z) {id}. képnek nincs rácssora"))?;
+        let Some(crate::elrendezes::SorTipus::Kepek { elso, .. }) = allapot.sorok.get(sor) else {
+            return Err(format!("a(z) {id}. kép sora nem képsor"));
+        };
+        (sor, id - elso, allapot.sor_magassag(), allapot.sorok.clone())
+    };
+    let gorgetes = crate::elrendezes::gorgetes_sorhoz(
+        &sorok,
+        sor,
+        proba.app.get_racs_magassag(),
+        sor_magassag,
+    );
+    proba.app.set_gorgetes(gorgetes);
+    let meret = proba.app.get_cella_meret();
+    let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(
+        proba.app.get_racs_szelesseg(),
+        meret,
+    );
+    let hely = LogicalPosition::new(
+        super::super::RACS_BAL + oszlop as f32 * cella_szel + cella_szel / 2.0,
+        super::super::RACS_TETEJE
+            + crate::elrendezes::sor_teteje(&sorok, sor, sor_magassag)
+            + 9.0
+            + meret / 2.0
+            + gorgetes,
+    );
+    let ablak = proba.app.window();
+    ablak.request_redraw();
+    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * proba.ablak.size().height as usize];
+    proba.ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, 1000);
+    });
+    ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
+    for _ in 0..2 {
+        ablak.dispatch_event(WindowEvent::PointerPressed {
+            position: hely,
+            button: PointerEventButton::Left,
+        });
+        ablak.dispatch_event(WindowEvent::PointerReleased {
+            position: hely,
+            button: PointerEventButton::Left,
+        });
+    }
+    Ok(())
+}
+
+fn billentyu(proba: &Proba, billentyu: Key) {
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: billentyu.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: billentyu.into(),
+    });
+}
+
+fn adatok_metaadatokkal() -> Result<AllapotAdatok, String> {
+    let mut adatok = indexadatok()?;
+    let adat = adatok
+        .get_mut(std::ffi::OsStr::new("album/0.jpg"))
+        .ok_or("hiányzik az első kép indexadata")?;
+    adat.szelesseg = Some(320);
+    adat.magassag = Some(240);
+    adat.kulcsszavak = Some("csalad, nyar".to_owned());
+    Ok(adatok)
+}
+
+#[test]
+fn egerrel_megnyitott_nezoben_a_sav_azonnal_a_mert_kepadatokat_es_a_lapozast_mutatja(
+) -> Result<(), String> {
+    let mut proba = proba()?;
+    proba
+        .kezelo
+        .allapot_adatok_erkeztek(&proba.app, Some(adatok_metaadatokkal()?), 0);
+
+    egerrel_megnyit(&mut proba, 0)?;
+    assert!(proba.app.get_nezo_nyitva());
+    assert_eq!(sav(&proba), mert_nezo("keptar_0_meta")?);
+
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(sav(&proba), mert_nezo("keptar_1")?);
+    billentyu(&proba, Key::LeftArrow);
+    assert_eq!(sav(&proba), mert_nezo("keptar_0_meta")?);
+
+    billentyu(&proba, Key::Escape);
+    assert!(!proba.app.get_nezo_nyitva());
+    assert_eq!(sav(&proba), mert_egy("felulet_0_meta")?);
+    Ok(())
+}
+
+#[test]
+fn bezaras_utan_az_eltunt_nezett_kepnel_azonnal_a_mappaosszesites_latszik(
+) -> Result<(), String> {
+    let mut proba = proba()?;
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
+    assert_eq!(sav(&proba), mert_nezo("keptar_4")?);
+
+    let mut mappak = proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[0].fotok.remove(4);
+    proba.kezelo.valtozasok_erkeztek(
+        &proba.app,
+        pr_scan::Valtozasok::default(),
+        mappak,
+    );
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, None);
+
+    billentyu(&proba, Key::Escape);
+    assert!(!proba.app.get_nezo_nyitva());
+    assert_eq!(sav(&proba), mert("felulet_keptar_4_torolve")?);
+    Ok(())
+}
+
+#[test]
+fn beszuras_utan_a_nezo_azonositoja_marad_es_a_szamlalo_is_az_uj_sorhoz_igazodik(
+) -> Result<(), String> {
+    let mut proba = proba()?;
+    egerrel_megnyit(&mut proba, 2)?;
+    assert_eq!(sav(&proba), mert_nezo("keptar_2")?);
+
+    let mut mappak = proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[0].fotok.insert(
+        0,
+        Foto {
+            ut: PathBuf::from("album/00.jpg"),
+            meret: 1,
+            mtime_ns: 0,
+        },
+    );
+    proba.kezelo.valtozasok_erkeztek(
+        &proba.app,
+        pr_scan::Valtozasok::default(),
+        mappak,
+    );
+
+    assert_eq!(
+        proba.kezelo.allapot.borrow().fotok[3].ut,
+        PathBuf::from("album/2.jpg")
+    );
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(3));
+    assert_eq!(sav(&proba), mert_nezo("azonosito_elotet_utan")?);
+    Ok(())
+}

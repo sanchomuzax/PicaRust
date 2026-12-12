@@ -289,7 +289,10 @@ impl Allapot {
         let regi_kepek = std::mem::take(&mut self.kepek);
         let regi_sorrend = std::mem::take(&mut self.kep_sorrend);
         let regi_kert = std::mem::take(&mut self.kert);
-        let regi_nezett = self.nezett;
+        let regi_nezett_ut = self
+            .nezett
+            .and_then(|id| self.fotok.get(id))
+            .map(|foto| foto.ut.clone());
         let mut uj_fotok = Vec::new();
         let mut uj_mappak = Vec::with_capacity(mappak.len());
         for mappa in mappak {
@@ -355,11 +358,10 @@ impl Allapot {
             }
         }
 
-        // A PicasaPy nézője modellcsere után a korábbi számszerű soron marad,
-        // akkor is, ha az index ideiglenesen a lista végén túlra esik.
-        // Ha a lista később újra megnő, a megjelenítő az új képet mutatja.
-        self.nezett = regi_nezett;
         self.fotok = uj_fotok;
+        self.nezett = regi_nezett_ut
+            .as_ref()
+            .and_then(|ut| self.fotok.iter().position(|foto| &foto.ut == ut));
         self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;

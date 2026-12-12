@@ -9,7 +9,9 @@ use std::sync::atomic::Ordering;
 
 use pr_index::AllapotAdat;
 
-use super::super::allapotsor::tesztek::{MeresSor, PICASAPY_EGY_KEP, PICASAPY_MERES};
+use super::super::allapotsor::tesztek::{
+    MeresSor, PICASAPY_EGY_KEP, PICASAPY_MERES, PICASAPY_NEZO,
+};
 use super::super::mappalista_felulet_tesztek::TesztGyorstar;
 use super::*;
 use crate::felulet_generalt::KeresoAllapot;
@@ -35,6 +37,14 @@ fn mert_egy(eset: &str) -> Result<&'static str, String> {
         .find(|sor| sor.eset == eset)
         .map(|sor| sor.vart)
         .ok_or_else(|| format!("nincs ilyen egyképes mérés: {eset}"))
+}
+
+fn mert_nezo(eset: &str) -> Result<&'static str, String> {
+    PICASAPY_NEZO
+        .iter()
+        .find(|(nev, _)| *nev == eset)
+        .map(|(_, vart)| *vart)
+        .ok_or_else(|| format!("nincs ilyen nézőmérés: {eset}"))
 }
 
 /// A mérés két mappája képenként úgy, ahogy az index adná.
@@ -503,6 +513,9 @@ fn fajlt_ir(ut: &Path, meret: usize, masodperc: u64) -> Result<(), String> {
         .and_then(|fajl| fajl.set_times(std::fs::FileTimes::new().set_modified(ido)))
         .map_err(|hiba| hiba.to_string())
 }
+
+#[path = "allapotsor_nezo_tesztek.rs"]
+mod nezo;
 
 fn varj_savra(kezelo: &mut Kezelo, app: &AppWindow, vart: &str) -> Result<(), String> {
     let veg = Instant::now() + VARAKOZAS;
