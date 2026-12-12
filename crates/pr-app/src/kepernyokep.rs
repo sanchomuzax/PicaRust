@@ -20,6 +20,42 @@ use crate::{naplo, AppWindow, DiavetitesAllapot, IdorendAllapot};
 
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
+/// A PicasaPy felületi referenciájának mappája, környezeti felülírással.
+pub(crate) fn picasapy_referencia_mappa(
+    keszlet: &str,
+    generator: &str,
+    kornyezeti_valtozo: Option<&str>,
+) -> Result<PathBuf, String> {
+    let mappa = kornyezeti_valtozo
+        .and_then(std::env::var_os)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("referencia").join(keszlet));
+    if !mappa.is_dir() {
+        return Err(format!(
+            "Hiányzik a PicasaPy-referencia '{keszlet}': {}. Előállítás: crates/pr-app/tests/{generator}",
+            mappa.display()
+        ));
+    }
+    Ok(mappa)
+}
+
+/// Egy készlet szükséges fájlját ellenőrzi, és hiány esetén megnevezi a mérőszkriptet.
+pub(crate) fn picasapy_referencia_fajl(
+    mappa: &Path,
+    keszlet: &str,
+    fajl: &str,
+    generator: &str,
+) -> Result<PathBuf, String> {
+    let ut = mappa.join(fajl);
+    if !ut.is_file() {
+        return Err(format!(
+            "Hiányzik a PicasaPy-referencia '{keszlet}/{fajl}': {}. Előállítás: crates/pr-app/tests/{generator}",
+            ut.display()
+        ));
+    }
+    Ok(ut)
+}
+
 thread_local! {
     static PLATFORM_TELEPITVE: Cell<bool> = const { Cell::new(false) };
     static KOVETKEZO_ABLAK: RefCell<Option<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(None) };

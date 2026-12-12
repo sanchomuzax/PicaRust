@@ -135,7 +135,17 @@ fn menu_kepmeres(
     let pr_teljes = munka.join(format!("{nev}-picarust.png"));
     let pr_kivagat = munka.join(format!("{nev}-picarust-resz.png"));
     let py_kivagat = munka.join(format!("{nev}-picasapy-resz.png"));
-    let py_teljes = gyoker.join(".meres/picasapy-menu460").join(referencia);
+    let py_mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-menu460",
+        "menusor_460_kep_picasapy.py",
+        None,
+    )?;
+    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+        &py_mappa,
+        "picasapy-menu460",
+        referencia,
+        "menusor_460_kep_picasapy.py",
+    )?;
     kepfajl(puffer, &pr_teljes)?;
     menureszt_ment(&pr_teljes, &pr_kivagat, x, y, szelesseg, magassag)?;
     menureszt_ment(&py_teljes, &py_kivagat, x, y, szelesseg, magassag)?;
@@ -217,10 +227,6 @@ fn a_kereses_almenu_elso_sora_kijelolt_es_a_picasapy_helyen_all() -> Result<(), 
 fn a_kereses_almenu_kepe_ot_szazalek_alatt_egyezik_a_picasapyval() -> Result<(), String> {
     let proba = Proba::uj_magassag(MAGAS as u32)?;
     let almenuk = keresesi_almenu(&proba)?;
-    if !picasapy_referencia_megvan() {
-        println!("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
-        return Ok(());
-    }
     let elteres = menu_kepmeres(
         "kereses-almenu",
         "picasapy-kereses-almenu.png",
@@ -246,10 +252,6 @@ fn a_fajl_fomenu_kepe_ot_szazalek_alatt_egyezik_a_picasapyval() -> Result<(), St
     let elso = sorok.first().ok_or("üres a Fájl főmenü")?;
     println!("MENUGEO: fajl-elso={elso:?}");
     let puffer = proba.rajz();
-    if !picasapy_referencia_megvan() {
-        println!("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
-        return Ok(());
-    }
     let elteres = menu_kepmeres(
         "fajl-fomenu",
         "picasapy-fajl-fomenu.png",
@@ -400,10 +402,3 @@ fn a_panel_szelessege_nem_all_a_picasapy_alsokorlat_alatt() -> Result<(), String
     Ok(())
 }
 
-/// A PicasaPy-referenciaképek mappája (`.meres/picasapy-menu460`) megvan-e. A CI-n nincs (a `.meres`
-/// gitből kizárt), ott az összevetés kimarad; a Colabon futó `ell teszt` megkapja.
-fn picasapy_referencia_megvan() -> bool {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.meres/picasapy-menu460")
-        .is_dir()
-}

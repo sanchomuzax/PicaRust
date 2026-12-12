@@ -166,28 +166,20 @@ fn ideiglenes_mappa(nev: &str) -> Result<PathBuf, String> {
 }
 
 /// Kiírja a `FELULETHUSEG:` sorokat, és hibát ad, ha egy terület átlépi a határát. A referenciát a
-/// `tests/mappakezelo_kep_picasapy.py` készíti a PicasaPy-ból; a `.meres` a gitből kizárt, a
-/// Colab-feltöltésben benne van. Referencia nélkül (a CI-n) az összevetés a fő ág szabálya szerint
-/// kimarad, és a `FELULETHUSEG NINCS MERVE` sor jelzi.
+/// `tests/mappakezelo_kep_picasapy.py` készíti a PicasaPy-ból.
 fn felulethuseget_mer(
     kep: &Path,
     minta: &Path,
     allapot: &Allapot,
     ki: &mut impl Write,
 ) -> Result<(), String> {
-    let irt = |hiba: std::io::Error| hiba.to_string();
     let nev = allapot.nev;
     if !minta.is_file() {
-        writeln!(
-            ki,
-            "FELULETHUSEG NINCS MERVE: mappakezelo-{nev} - hiányzik a PicasaPy-referencia: {}. \
-             Előállítás a PicasaPy-ból: QT_QPA_PLATFORM=offscreen <picasapy-python> \
-             crates/pr-app/tests/mappakezelo_kep_picasapy.py --picasapy <picasapy> \
-             --kimenet .meres/picasapy-mappakezelo",
+        return Err(format!(
+            "Hiányzik a PicasaPy-referencia 'picasapy-mappakezelo/{}': {}. Előállítás: crates/pr-app/tests/mappakezelo_kep_picasapy.py",
+            minta.file_name().unwrap_or_default().to_string_lossy(),
             minta.display()
-        )
-        .map_err(irt)?;
-        return Ok(());
+        ));
     }
     for kuszob in [0, 16, 64] {
         let elteres = png_osszevetese(kep, minta, kuszob)?;
@@ -278,29 +270,35 @@ fn allapot_kepe_a_picasapy_szerint(mappa: &Path, allapot: &Allapot) -> Result<()
         );
     }
 
-    let minta = munkafa()?
-        .join(".meres")
-        .join("picasapy-mappakezelo")
-        .join(format!("picasapy-mappakezelo-{}.png", allapot.nev));
+    let mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-mappakezelo",
+        "mappakezelo_kep_picasapy.py",
+        None,
+    )?;
+    let nev = format!("picasapy-mappakezelo-{}.png", allapot.nev);
+    let minta = crate::kepernyokep::picasapy_referencia_fajl(
+        &mappa,
+        "picasapy-mappakezelo",
+        &nev,
+        "mappakezelo_kep_picasapy.py",
+    )?;
     felulethuseget_mer(&cel, &minta, allapot, &mut std::io::stdout())
 }
 
 #[test]
-fn a_hianyzo_referencia_nem_szamit_mert_sornak() -> Result<(), String> {
+fn a_hianyzo_referencia_hibaval_all_le() -> Result<(), String> {
     let minta = Path::new("nincs-ilyen-mappa").join("picasapy-mappakezelo.png");
     let mut ki = Vec::new();
-    felulethuseget_mer(
+    let eredmeny = felulethuseget_mer(
         Path::new("nincs-ilyen-kep.png"),
         &minta,
         &ALLAPOTOK[0],
         &mut ki,
-    )?;
-    let kimenet = String::from_utf8(ki).map_err(|hiba| hiba.to_string())?;
-    assert!(kimenet.contains("FELULETHUSEG NINCS MERVE"), "{kimenet}");
-    assert!(kimenet.contains(&minta.display().to_string()), "{kimenet}");
-    assert!(kimenet.contains("mappakezelo_kep_picasapy.py"), "{kimenet}");
-    // a hiány nem számíthat mért sornak az átvételnél
-    assert!(!kimenet.contains("eltero="), "{kimenet}");
+    );
+    let hiba = eredmeny.expect_err("a hiányzó referencia nem maradhat zöld");
+    assert!(hiba.contains(&minta.display().to_string()), "{hiba}");
+    assert!(hiba.contains("mappakezelo_kep_picasapy.py"), "{hiba}");
+    assert!(ki.is_empty());
     Ok(())
 }
 
@@ -398,17 +396,17 @@ fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
     if kep.get_pixel(1, 1) == foablak.get_pixel(1, 1) {
         return Err("a --mappakezelo kép háttere nem sötétült el: nem nyílt meg".to_owned());
     }
-    let minta = munkafa()?
-        .join(".meres")
-        .join("picasapy-mappakezelo")
-        .join("picasapy-mappakezelo-lista.png");
-    if !minta.is_file() {
-        println!(
-            "FELULETHUSEG NINCS MERVE: mappakezelo-cli - hiányzik a PicasaPy-referencia: {}",
-            minta.display()
-        );
-        return Ok(());
-    }
+    let mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-mappakezelo",
+        "mappakezelo_kep_picasapy.py",
+        None,
+    )?;
+    let minta = crate::kepernyokep::picasapy_referencia_fajl(
+        &mappa,
+        "picasapy-mappakezelo",
+        "picasapy-mappakezelo-lista.png",
+        "mappakezelo_kep_picasapy.py",
+    )?;
     let minta = image::open(&minta)
         .map_err(|h| format!("hiányzik a PicasaPy-referencia: {}: {h}", minta.display()))?
         .into_rgb8();

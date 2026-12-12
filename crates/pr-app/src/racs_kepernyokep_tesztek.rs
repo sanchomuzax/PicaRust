@@ -224,16 +224,16 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
         );
     }
 
-    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?
-    else {
-        return Ok(());
-    };
+    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?;
     let mut kimenet = std::io::stdout();
     for (idx, mod_nev) in MODOK.iter().enumerate() {
-        let py_teljes = py_mappa.join(format!("picasapy-{mod_nev}.png"));
-        if !py_teljes.is_file() {
-            return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
-        }
+        let fajl = format!("picasapy-{mod_nev}.png");
+        let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+            &py_mappa,
+            "picasapy-racs",
+            &fajl,
+            "racs_kep_picasapy.py",
+        )?;
         let py_racs = alap.0.join(format!("py-{mod_nev}-racs.png"));
         let py_racs_t = alap.0.join(format!("py-{mod_nev}-racsteljes.png"));
         let py_menu = alap.0.join(format!("py-{mod_nev}-menualatt.png"));
@@ -333,14 +333,13 @@ fn a_mappafejlec_leirassal_es_csillaggal_egyezik_a_picasapyvel() -> Result<(), S
         FEJLEC_MAG,
     )?;
 
-    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?
-    else {
-        return Ok(());
-    };
-    let py_teljes = py_mappa.join("picasapy-fejlec.png");
-    if !py_teljes.is_file() {
-        return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
-    }
+    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?;
+    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+        &py_mappa,
+        "picasapy-fejlec",
+        "picasapy-fejlec.png",
+        "racs_fejlec_kep_picasapy.py",
+    )?;
     let py_racs = alap.0.join("py-fejlec-racs.png");
     let py_fejlec = alap.0.join("py-fejlec-sav.png");
     kivag_es_ment(&py_teljes, &py_racs, RACS_X, RACS_Y, RACS_SZEL, RACS_MAG)?;
@@ -506,14 +505,13 @@ fn a_leirassor_a_pontos_leirasszoveget_rajzolja_a_picasapy_szerint() -> Result<(
         rovid_elso + rovid_szel
     );
 
-    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?
-    else {
-        return Ok(());
-    };
-    let py_teljes = py_mappa.join("picasapy-fejlec.png");
-    if !py_teljes.is_file() {
-        return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
-    }
+    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?;
+    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+        &py_mappa,
+        "picasapy-fejlec",
+        "picasapy-fejlec.png",
+        "racs_fejlec_kep_picasapy.py",
+    )?;
     let py_csik = alap.0.join("py-csik.png");
     kivag_es_ment(
         &py_teljes,
@@ -560,22 +558,34 @@ fn a_leirassor_a_pontos_leirasszoveget_rajzolja_a_picasapy_szerint() -> Result<(
     Ok(())
 }
 
-/// A PicasaPy-referenciaképek mappája (a `racs_kep_picasapy.py` és társa kimenete): a környezeti
-/// változóból, annak híján a munkafa `.meres/<almappa>/` mappájából. Ha egyik sincs (például a CI-n,
-/// mert a `.meres` gitből kizárt), az összevetés kimarad; a Colabon futó `ell teszt` megkapja.
+/// A PicasaPy-referenciaképek mappája a verziózott készletek közös helyéről.
 fn picasapy_referenciak(
     kornyezeti_valtozo: &str,
     almappa: &str,
-) -> Result<Option<PathBuf>, String> {
-    if let Some(mappa) = std::env::var_os(kornyezeti_valtozo).map(PathBuf::from) {
-        return Ok(Some(mappa));
-    }
-    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
-    let alapertelmezett = munkafa.join(".meres").join(almappa);
-    Ok(alapertelmezett.is_dir().then_some(alapertelmezett))
+) -> Result<PathBuf, String> {
+    let generator = match almappa {
+        "picasapy-racs" => "racs_kep_picasapy.py",
+        "picasapy-fejlec" => "racs_fejlec_kep_picasapy.py",
+        "picasapy-kizart" => "kizart_mappa_kep_picasapy.py",
+        _ => "racs_kep_picasapy.py",
+    };
+    crate::kepernyokep::picasapy_referencia_mappa(
+        almappa,
+        generator,
+        Some(kornyezeti_valtozo),
+    )
+}
+
+#[test]
+fn hianyzo_picasapy_referencia_hibaval_all_le() {
+    let eredmeny = picasapy_referenciak(
+        "PICARUST_PICASAPY_NEMLETEZO_TESZT_DIR",
+        "picasapy-nemletezo-tesztkeszlet",
+    );
+    assert!(
+        eredmeny.is_err(),
+        "hiányzó referencia esetén a tesztnek hibával kell leállnia"
+    );
 }
 
 /// A menüsor feliratainak vízszintes sávjai: a festett oszlopok összefüggő szakaszai, hatképpontos
@@ -608,19 +618,13 @@ fn cimsavok(kep: &image::RgbImage) -> Vec<(u32, u32)> {
 #[test]
 fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     let mut kimenet = std::io::stdout();
-    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?
-    else {
-        writeln!(
-            kimenet,
-            "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"
-        )
-        .map_err(|hiba| hiba.to_string())?;
-        return Ok(());
-    };
-    let py_teljes = py_mappa.join("picasapy-none.png");
-    if !py_teljes.is_file() {
-        return Err(format!("hianyzik a PicasaPy-kep: {}", py_teljes.display()));
-    }
+    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?;
+    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+        &py_mappa,
+        "picasapy-racs",
+        "picasapy-none.png",
+        "racs_kep_picasapy.py",
+    )?;
     let alap = TesztMappa::uj("foablak")?;
     let keptar = alap.0.join("keptar");
     let gyorstar = alap.0.join("gyorstar");

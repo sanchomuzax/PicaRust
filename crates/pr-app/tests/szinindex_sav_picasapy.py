@@ -44,6 +44,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--munka", required=True, type=Path)
     parser.add_argument("--kimenet", required=True, type=Path)
+    parser.add_argument("--hibasav", action="store_true")
+    parser.add_argument("--szelesseg", type=int, default=SZELES)
     args = parser.parse_args()
     picasapy = Path(os.environ["PICASAPY_ROOT"])
 
@@ -53,7 +55,8 @@ def main() -> None:
     from PySide6.QtCore import QObject, QPointF
 
     vezerlo = state.controller
-    ablak.resize(SZELES, MAGAS)
+    szelesseg = args.szelesseg if args.hibasav else SZELES
+    ablak.resize(szelesseg, MAGAS)
 
     def porget(masodperc: float) -> None:
         veg = time.monotonic() + masodperc
@@ -87,9 +90,32 @@ def main() -> None:
         teglalap(nev)
 
     args.kimenet.mkdir(parents=True, exist_ok=True)
-    kep = ablak.grabWindow()
-    kep.save(str(args.kimenet / "picasapy-ablak.png"))
-    kep.copy(*sav).save(str(args.kimenet / "picasapy-sav.png"))
+    if args.hibasav:
+        # A méretváltást az eseményhurok dolgozza fel, a képet a tényleges geometriához kötve mentjük.
+        hatarido = time.monotonic() + 3.0
+        elozo = None
+        egyezes = 0
+        kep = None
+        while time.monotonic() < hatarido:
+            qt_app.processEvents()
+            jelenlegi = ablak.grabWindow()
+            egyezes = egyezes + 1 if elozo is not None and jelenlegi == elozo else 0
+            elozo = jelenlegi
+            kep = jelenlegi
+            if egyezes >= 3:
+                break
+            time.sleep(0.05)
+        if kep is None:
+            raise RuntimeError("a hibasav ablakkepe nem keszult el")
+        kep.save(str(args.kimenet / f"picasapy-{szelesseg}.png"))
+        with (args.kimenet / "geometria.txt").open("a", encoding="utf-8") as fajl:
+            fajl.write(
+                f"{szelesseg} x={sav[0]} y={sav[1]} w={sav[2]} h={sav[3]}\n"
+            )
+    else:
+        kep = ablak.grabWindow()
+        kep.save(str(args.kimenet / "picasapy-ablak.png"))
+        kep.copy(*sav).save(str(args.kimenet / "picasapy-sav.png"))
 
     kapu.set()
     vezerlo.cancelColorIndex()

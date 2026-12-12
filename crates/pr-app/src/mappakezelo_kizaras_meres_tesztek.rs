@@ -214,12 +214,21 @@ fn a_kizart_mappa_nincs_az_oldalsavban_es_a_racsban_a_picasapy_szerint() -> Resu
         "a kizárás nem változtatta meg a rácsot"
     );
 
-    let Some(py_mappa) = picasapy_referenciak("PICARUST_PICASAPY_KIZART_DIR", "picasapy-kizart")?
-    else {
-        return Ok(());
-    };
-    let py_utana = betolt(&py_mappa.join("picasapy-kizart.png"))?;
-    let py_elotte = betolt(&py_mappa.join("picasapy-elotte.png"))?;
+    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_KIZART_DIR", "picasapy-kizart")?;
+    let py_utana_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        &py_mappa,
+        "picasapy-kizart",
+        "picasapy-kizart.png",
+        "kizart_mappa_kep_picasapy.py",
+    )?;
+    let py_elotte_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        &py_mappa,
+        "picasapy-kizart",
+        "picasapy-elotte.png",
+        "kizart_mappa_kep_picasapy.py",
+    )?;
+    let py_utana = betolt(&py_utana_ut)?;
+    let py_elotte = betolt(&py_elotte_ut)?;
     let oldalsav_utana = merd("kizart-mappa-oldalsav", &utana, &py_utana, OLDALSAV)?;
     let oldalsav_elotte = merd("kizaras-nelkul-oldalsav", &elotte, &py_elotte, OLDALSAV)?;
     merd_mappasorokat("kizart-mappa-mappasorok", &utana, &py_utana, 2)?;

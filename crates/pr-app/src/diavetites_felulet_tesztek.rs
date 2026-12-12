@@ -579,11 +579,11 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
             .map_err(|h| h.to_string())?;
     }
 
-    let py_mappa = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .map(|munkafa| munkafa.join(".meres").join("picasapy-diavetites"))
-        .filter(|m| m.is_dir());
+    let py_mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-diavetites",
+        "diavetites_kep_picasapy.py",
+        None,
+    )?;
 
     let esetek = [
         ("szunet", 0_usize, 0_usize),
@@ -616,11 +616,16 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
         eredmenyek.push((nev, kimenet));
     }
 
-    if let Some(py_dir) = py_mappa {
-        let mut stdout = std::io::stdout();
-        let mut hibak = Vec::new();
-        for (nev, pr_ut) in &eredmenyek {
-            let py_ut = py_dir.join(format!("picasapy-diavetites-{nev}.png"));
+    let mut stdout = std::io::stdout();
+    let mut hibak = Vec::new();
+    for (nev, pr_ut) in &eredmenyek {
+            let fajl = format!("picasapy-diavetites-{nev}.png");
+            let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+                &py_mappa,
+                "picasapy-diavetites",
+                &fajl,
+                "diavetites_kep_picasapy.py",
+            )?;
             if !py_ut.is_file() {
                 let _ = std::fs::remove_dir_all(&alap);
                 return Err(format!("hiányzik a PicasaPy kép: {}", py_ut.display()));
@@ -663,7 +668,6 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
         if !hibak.is_empty() {
             let _ = std::fs::remove_dir_all(&alap);
             return Err(hibak.join("; "));
-        }
     }
 
     let _ = std::fs::remove_dir_all(&alap);

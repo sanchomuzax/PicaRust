@@ -229,24 +229,30 @@ fn a_hibas_kep_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Strin
     );
 
     // A referenciát a `tests/diavetites_kep_picasapy.py --hibas` készíti.
-    let py_mappa = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.meres/picasapy-diavetites-hibas");
-    if py_mappa.is_dir() {
-        let py_ut = py_mappa.join("picasapy-diavetites-hibas.png");
-        let e = crate::kepernyokep::png_osszevetese(&kimenet, &py_ut, 64)?;
-        writeln!(
-            std::io::stdout(),
-            "FELULETHUSEG: diavetites-hibas kuszob=64 eltero={}/{}",
-            e.eltero_pixel,
-            e.osszes_pixel
-        )
-        .map_err(|h| h.to_string())?;
-        if !e.egyezik(0.05) {
-            return Err(format!(
-                "diavetites-hibas eltérés > 5% (64-es küszöb): {}/{}",
-                e.eltero_pixel, e.osszes_pixel
-            ));
-        }
+    let py_mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-diavetites-hibas",
+        "diavetites_kep_picasapy.py",
+        None,
+    )?;
+    let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        &py_mappa,
+        "picasapy-diavetites-hibas",
+        "picasapy-diavetites-hibas.png",
+        "diavetites_kep_picasapy.py",
+    )?;
+    let e = crate::kepernyokep::png_osszevetese(&kimenet, &py_ut, 64)?;
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG: diavetites-hibas kuszob=64 eltero={}/{}",
+        e.eltero_pixel,
+        e.osszes_pixel
+    )
+    .map_err(|h| h.to_string())?;
+    if !e.egyezik(0.05) {
+        return Err(format!(
+            "diavetites-hibas eltérés > 5% (64-es küszöb): {}/{}",
+            e.eltero_pixel, e.osszes_pixel
+        ));
     }
     Ok(())
 }

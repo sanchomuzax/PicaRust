@@ -230,6 +230,8 @@ def kepeket_keszit(
     kimenet: Path,
     felirat_minta: Path | None = None,
     splitter_measure: bool = False,
+    menusor_measure: bool = False,
+    gyoker_mappa_nevek: tuple[str, ...] | None = None,
 ) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
@@ -253,8 +255,16 @@ def kepeket_keszit(
     keptar = munka / "keptar"
     keptar_keszit(keptar, picasapy)
     (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
+    figyelt_mappak = (
+        [keptar / nev for nev in gyoker_mappa_nevek]
+        if gyoker_mappa_nevek is not None
+        else [keptar]
+    )
+    for mappa in figyelt_mappak:
+        if not mappa.is_dir():
+            raise FileNotFoundError(f"A figyelt PicasaPy-mappa nem letezik: {mappa}")
     (munka / "xdg_config" / "picasapy" / "WatchedFolders.txt").write_text(
-        str(keptar) + "\n", encoding="utf-8"
+        "".join(f"{mappa}\n" for mappa in figyelt_mappak), encoding="utf-8"
     )
 
     from picasapy.app import application as app_mod
@@ -297,7 +307,7 @@ def kepeket_keszit(
         state, bootstrap_storage=lambda: app_mod._bootstrap_storage()
     )
     state.startup_status.finish()
-    state.roots = (str(keptar),)
+    state.roots = tuple(str(mappa) for mappa in figyelt_mappak)
     app_mod._startup_step_prepare_index_and_main_controller(state)
     app_mod._startup_step_create_edit_and_file_controllers(state)
     app_mod._startup_step_create_library_controllers(state)
@@ -311,7 +321,8 @@ def kepeket_keszit(
     ablak.show()
 
     with open_index(state.data_dir / "index.db") as conn:
-        sync_tree(conn, keptar)
+        for mappa in figyelt_mappak:
+            sync_tree(conn, mappa)
 
     sync_kesz = [False]
     state.controller.syncFinished.connect(lambda: sync_kesz.__setitem__(0, True))
@@ -361,23 +372,112 @@ def kepeket_keszit(
                 str(kimenet / f"picasapy-{mod}-racsbelso.png")
             )
 
-        meresi_kepek_keszit(keptar, picasapy)
-        with open_index(state.data_dir / "index.db") as conn:
-            sync_tree(conn, keptar)
-        state.controller._reload()
-        meres_hatarido = time.monotonic() + 20.0
-        while (
-            state.controller.photos.rowCount() < len(KEPEK) + len(MERESI_KEPEK)
-            and time.monotonic() < meres_hatarido
-        ):
-            qt_app.processEvents()
-            time.sleep(0.02)
-        _merest_kiir(
-            _cellafelirat_meres(state.controller.photos),
-            kimenet,
-            felirat_minta,
-            (keptar / MERESI_KEPEK[0][0]).read_bytes(),
-        )
+        if menusor_measure:
+            from PySide6.QtQml import QQmlExpression, qmlContext
+            from PySide6.QtTest import QTest
+
+            def invoke(obj, expression: str) -> None:
+                eredmeny = QQmlExpression(qmlContext(obj), obj, expression)
+                eredmeny.evaluate()
+                if eredmeny.hasError():
+                    raise RuntimeError(eredmeny.error().toString())
+
+            menuk = [
+                elem
+                for elem in ablak.findChildren(QObject)
+                if elem.property("title") is not None
+            ]
+            fajl_menu = next(
+                (
+                    elem
+                    for elem in menuk
+                    if str(elem.property("title")).replace("&", "") in ("Fájl", "File")
+                ),
+                None,
+            )
+            if fajl_menu is None:
+                raise RuntimeError("a menuFile nem talalhato")
+            invoke(fajl_menu, "open()")
+            fajl_kep = _var_allando_kepre(qt_app, ablak)
+            fajl_kep.save(str(kimenet / "picasapy-fajl-fomenu.png"))
+            invoke(fajl_menu, "close()")
+
+            eszkoz_menu = next(
+                (
+                    elem
+                    for elem in menuk
+                    if str(elem.property("title")).replace("&", "") in ("Eszközök", "Tools")
+                ),
+                None,
+            )
+            if eszkoz_menu is None:
+                raise RuntimeError("a menuTools nem talalhato")
+            kiserleti_menu = next(
+                (
+                    elem
+                    for elem in ablak.findChildren(QObject)
+                    if elem.objectName() == "menuToolsExperimental"
+                ),
+                None,
+            )
+            kereses_menu = next(
+                (
+                    elem
+                    for elem in menuk
+                    if elem.property("title") in ("Search for...", "Keresés...")
+                ),
+                None,
+            )
+            piros_tetel = next(
+                (
+                    elem
+                    for elem in ablak.findChildren(QObject)
+                    if elem.objectName() == "menuToolsSearchRed"
+                ),
+                None,
+            )
+            if any(elem is None for elem in (eszkoz_menu, kiserleti_menu, kereses_menu, piros_tetel)):
+                raise RuntimeError("az Eszkozok/Kiserleti/Kereses menu nem talalhato")
+            invoke(eszkoz_menu, "open()")
+            invoke(kiserleti_menu, "open()")
+            invoke(kereses_menu, "open()")
+            pont_expr = QQmlExpression(
+                qmlContext(piros_tetel),
+                piros_tetel,
+                "[mapToGlobal(Qt.point(width / 2, height / 2)).x, "
+                "mapToGlobal(Qt.point(width / 2, height / 2)).y]",
+            )
+            global_pont = pont_expr.evaluate().toVariant()
+            if pont_expr.hasError() or global_pont is None:
+                raise RuntimeError("a Keresés első sorának helye nem mérhető")
+            helyi_pont = ablak.mapFromGlobal(
+                QPoint(round(float(global_pont[0])), round(float(global_pont[1])))
+            )
+            QTest.mouseMove(ablak, helyi_pont)
+            keres_kep = _var_allando_kepre(qt_app, ablak)
+            keres_kep.save(str(kimenet / "picasapy-kereses-almenu.png"))
+            invoke(kereses_menu, "close()")
+            invoke(kiserleti_menu, "close()")
+            invoke(eszkoz_menu, "close()")
+
+        if gyoker_mappa_nevek is None:
+            meresi_kepek_keszit(keptar, picasapy)
+            with open_index(state.data_dir / "index.db") as conn:
+                sync_tree(conn, keptar)
+            state.controller._reload()
+            meres_hatarido = time.monotonic() + 20.0
+            while (
+                state.controller.photos.rowCount() < len(KEPEK) + len(MERESI_KEPEK)
+                and time.monotonic() < meres_hatarido
+            ):
+                qt_app.processEvents()
+                time.sleep(0.02)
+            _merest_kiir(
+                _cellafelirat_meres(state.controller.photos),
+                kimenet,
+                felirat_minta,
+                (keptar / MERESI_KEPEK[0][0]).read_bytes(),
+            )
 
         if splitter_measure:
             from PySide6.QtTest import QTest
@@ -475,6 +575,11 @@ def main() -> int:
         action="store_true",
         help="a splitter nyugalmi, hover, pressed kepet es az eltolt fogashuzast meri",
     )
+    parser.add_argument(
+        "--menusor-measure",
+        action="store_true",
+        help="a Fajl fomenu es a Kereses almenut is kepkent meri",
+    )
     args = parser.parse_args()
     picasapy = args.picasapy.expanduser().resolve()
     if args.rust_minta:
@@ -493,6 +598,7 @@ def main() -> int:
         args.kimenet.resolve(),
         args.felirat_minta.resolve() if args.felirat_minta is not None else None,
         splitter_measure=args.splitter_measure,
+        menusor_measure=args.menusor_measure,
     )
     return 0
 

@@ -51,19 +51,22 @@ const PY_MENU: &str = "picasapy-almenu-menu.png";
 /// Az almenü kivágása a PicasaPy-ból.
 const PY_ALMENU: &str = "picasapy-almenu-panel.png";
 
-/// A referenciaképek mappája, ha mindkét kép megvan (a `.meres` gitből kizárt, a CI-n nincs).
-/// A mappa létéből nem lehet következtetni: az ell sor törléskor csak a fájlt veszi le a
-/// Colabról, az üres mappa ott marad.
-fn referencia() -> Result<Option<PathBuf>, String> {
-    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or("nem található a munkafa gyökere")?;
-    let mappa = munkafa.join(".meres").join("395");
-    let megvan = [PY_MENU, PY_ALMENU]
-        .iter()
-        .all(|nev| mappa.join(nev).is_file());
-    Ok(megvan.then_some(mappa))
+/// A #395-ből átvett, verziózott PicasaPy-referenciaképek mappája.
+fn referencia() -> Result<PathBuf, String> {
+    let mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "395",
+        "megnyitas_ezzel_kep_picasapy.py almenu",
+        None,
+    )?;
+    for fajl in [PY_MENU, PY_ALMENU] {
+        crate::kepernyokep::picasapy_referencia_fajl(
+            &mappa,
+            "395",
+            fajl,
+            "megnyitas_ezzel_kep_picasapy.py almenu",
+        )?;
+    }
+    Ok(mappa)
 }
 
 fn kep_olvas(mappa: &Path, nev: &str) -> Result<RgbImage, String> {
@@ -135,9 +138,7 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
     if cfg!(windows) {
         return kiir("FELULETHUSEG: kimarad, Windowson nincs Társítás almenü");
     }
-    let Some(mappa) = referencia()? else {
-        return kiir("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
-    };
+    let mappa = referencia()?;
     let py_menu = kep_olvas(&mappa, PY_MENU)?;
     let py_almenu = kep_olvas(&mappa, PY_ALMENU)?;
     let (rust, (rust_x, rust_y)) = picarust_kep()?;

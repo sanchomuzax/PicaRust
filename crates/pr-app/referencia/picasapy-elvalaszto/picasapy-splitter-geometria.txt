@@ -1,0 +1,4 @@
+x=240
+y=64
+szelesseg=6
+magassag=511

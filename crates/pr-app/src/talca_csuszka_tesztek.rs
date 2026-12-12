@@ -305,26 +305,22 @@ fn keskeny_ablakban_a_csuszka_a_talcadoboz_jobb_oldalan_marad() -> Result<(), St
     Ok(())
 }
 
-/// A PicasaPy-referenciaképek mappája (a `talca_csuszka_picasapy.py` kimenete): a környezeti változóból,
-/// annak híján a munkafa `.meres/picasapy-talca/` mappájából. Ha egyik sincs (például a CI-n, mert a
-/// `.meres` gitből kizárt), az összevetés kimarad; a Colabon futó `ell teszt` megkapja.
-fn picasapy_referencia() -> Result<Option<PathBuf>, String> {
-    if let Some(mappa) = std::env::var_os("PICARUST_PICASAPY_TALCA_DIR").map(PathBuf::from) {
-        return Ok(Some(mappa));
-    }
-    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
-    let alap = munkafa.join(".meres").join("picasapy-talca");
-    Ok(alap.is_dir().then_some(alap))
+/// A PicasaPy-referenciaképek mappája.
+fn picasapy_referencia() -> Result<PathBuf, String> {
+    crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-talca",
+        "talca_csuszka_picasapy.py",
+        Some("PICARUST_PICASAPY_TALCA_DIR"),
+    )
 }
 
 fn py_kep(mappa: &Path, nev: &str) -> Result<RgbImage, String> {
-    let ut = mappa.join(nev);
-    if !ut.is_file() {
-        return Err(format!("hiányzik a PicasaPy-kép: {}", ut.display()));
-    }
+    let ut = crate::kepernyokep::picasapy_referencia_fajl(
+        mappa,
+        "picasapy-talca",
+        nev,
+        "talca_csuszka_picasapy.py",
+    )?;
     Ok(image::open(&ut)
         .map_err(|h| format!("{} nem nyitható meg: {h}", ut.display()))?
         .into_rgb8())
@@ -337,9 +333,7 @@ fn kivag(kep: &RgbImage, x: u32, y: u32, szel: u32, mag: u32) -> RgbImage {
 /// A mért összevetés: a csúszka és a tálcadoboz területe, a PicasaPy offscreen képéhez.
 #[test]
 fn a_talca_csuszkaja_es_doboza_egyezik_a_picasapyvel() -> Result<(), String> {
-    let Some(mappa) = picasapy_referencia()? else {
-        return Ok(());
-    };
+    let mappa = picasapy_referencia()?;
     // (név, x, y, szélesség, magasság): a csúszka foglalata 6 px ráhagyással, a doboz a három gomb nélkül
     let teruletek = [
         ("talca-csuszka", 590, 592, 150, 30),

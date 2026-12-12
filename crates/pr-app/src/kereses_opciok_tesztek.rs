@@ -307,19 +307,13 @@ fn a_darabszam_ezres_tagolasu() {
     assert_eq!(ezres(1_234_567), "1\u{a0}234\u{a0}567");
 }
 
-/// A PicasaPy referenciaképeinek mappája; `None`, ha nincs lemérve.
-fn picasapy_referencia() -> Option<PathBuf> {
-    if let Some(mappa) = std::env::var_os("PICARUST_PICASAPY_KERESES_DIR") {
-        return Some(PathBuf::from(mappa));
-    }
-    let alap = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)?
-        .join(".meres")
-        .join("picasapy-keresesi-opciok");
-    alap.join("1000/picasapy-dupe.png")
-        .is_file()
-        .then_some(alap)
+/// A PicasaPy referenciaképeinek mappája.
+fn picasapy_referencia() -> Result<PathBuf, String> {
+    crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-keresesi-opciok",
+        "keresesi_opciok_picasapy.py",
+        Some("PICARUST_PICASAPY_KERESES_DIR"),
+    )
 }
 
 fn kepernyo(p: &mut Proba) -> Result<RgbImage, String> {
@@ -394,13 +388,20 @@ fn merj(mappa: &Path, kep: &RgbImage, elem: &Elem) -> Result<Option<String>, Str
 
 #[test]
 fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> {
-    let Some(mappa) = picasapy_referencia() else {
-        return writeln!(
-            std::io::stdout().lock(),
-            "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"
-        )
-        .map_err(|h| h.to_string());
-    };
+    let mappa = picasapy_referencia()?;
+    for fajl in [
+        "1000/picasapy-mezo-szoveg.png",
+        "1000/picasapy-nyitva-kereses.png",
+        "1000/picasapy-arc.png",
+        "1000/picasapy-dupe.png",
+    ] {
+        crate::kepernyokep::picasapy_referencia_fajl(
+            &mappa,
+            "picasapy-keresesi-opciok",
+            fajl,
+            "keresesi_opciok_picasapy.py",
+        )?;
+    }
     let mut hibak = Vec::new();
     let mut p = Proba::uj("keresesi-opciok-kep")?;
     p.var(&MIND)?;
@@ -489,13 +490,18 @@ fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> 
 
 #[test]
 fn a_keresomezo_es_a_legordulo_helye_a_picasapy_meresehez_igazodik() -> Result<(), String> {
-    let Some(mappa) = picasapy_referencia() else {
-        return writeln!(
-            std::io::stdout().lock(),
-            "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"
-        )
-        .map_err(|hiba| hiba.to_string());
-    };
+    let mappa = picasapy_referencia()?;
+    for fajl in [
+        "1000/picasapy-nyitva-kereses.png",
+        "1280/picasapy-nyitva-kereses.png",
+    ] {
+        crate::kepernyokep::picasapy_referencia_fajl(
+            &mappa,
+            "picasapy-keresesi-opciok",
+            fajl,
+            "keresesi_opciok_picasapy.py",
+        )?;
+    }
     let mut hibak = Vec::new();
     let mut p = Proba::uj("keresesi-opciok-elrendezes-462")?;
     p.var(&MIND)?;

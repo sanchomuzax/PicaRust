@@ -18,10 +18,7 @@ const KUSZOBOK: [u8; 3] = [0, 16, 64];
 /// Ezen a küszöbön a projekt felülethűségi határa érvényes.
 const HATAR_KUSZOB: u8 = 64;
 const HATAR_SZAZALEK: usize = 5;
-/// A referenciát előállító generátor és a hívása (a PicasaPy venv Pythonjával, kijelző nélkül).
-const GENERATOR: &str = "PICASAPY_ROOT=<a PicasaPy mappa> PYTEST_HELY=<a pytest mappája> \
-<PicasaPy>/.venv/bin/python crates/pr-app/tests/elso_inditas_kep_picasapy.py .tmp/meres \
-.meres/picasapy-elso-inditas";
+const GENERATOR: &str = "elso_inditas_kep_picasapy.py";
 
 /// A PicasaPy-kép felvételekor rögzített hatókörök.
 const SZUK_HATOKOR: &str = "/proba/Documents\n/proba/Pictures\n/proba/Desktop";
@@ -34,43 +31,13 @@ const ALLAPOTOK: [(&str, [u32; 4]); 3] = [
     ("migracio", [194, 155, 612, 331]),
 ];
 
-/// A mappából hiányzó referenciaképek; nem létező mappánál mind.
-fn hianyzo_fajlok(mappa: &Path) -> Vec<String> {
-    let mut hianyzik = ALLAPOTOK
-        .map(|(allapot, _)| format!("picasapy-{allapot}.png"))
-        .to_vec();
-    hianyzik.retain(|nev| !mappa.join(nev).is_file());
-    hianyzik
-}
-
-/// A PicasaPy-referenciaképek mappája: a környezeti változóból, annak híján a munkafa
-/// `.meres/picasapy-elso-inditas/` mappájából. Ha egyik sincs (a CI-n a `.meres` gitből kizárt),
-/// az összevetés kimarad; a Colabon futó `ell teszt` megkapja. Ha a mappa megvan, de hiányos,
-/// a teszt bukik: félig mért felülethűséget nem takarhat zöld teszt.
-fn referencia_mappa() -> Result<Option<PathBuf>, String> {
-    let mappa = match std::env::var_os("PICARUST_PICASAPY_ELSO_INDITAS_DIR") {
-        Some(ut) => PathBuf::from(ut),
-        None => {
-            let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .ancestors()
-                .nth(2)
-                .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
-            let alap = munkafa.join(".meres").join("picasapy-elso-inditas");
-            if !alap.is_dir() {
-                return Ok(None);
-            }
-            alap
-        }
-    };
-    let hianyzik = hianyzo_fajlok(&mappa);
-    if !hianyzik.is_empty() {
-        return Err(format!(
-            "hiányos PicasaPy-referencia ({}): {}. Előállítás: {GENERATOR}",
-            mappa.display(),
-            hianyzik.join(", ")
-        ));
-    }
-    Ok(Some(mappa))
+/// A PicasaPy-referenciaképek verziózott mappája, környezeti felülírással.
+fn referencia_mappa() -> Result<PathBuf, String> {
+    crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-elso-inditas",
+        GENERATOR,
+        Some("PICARUST_PICASAPY_ELSO_INDITAS_DIR"),
+    )
 }
 
 fn kirajzolt(allapot: &str) -> Result<(RgbImage, Elem), String> {
@@ -106,11 +73,7 @@ fn kivag(kep: &RgbImage, [x, y, szelesseg, magassag]: [u32; 4]) -> RgbImage {
 
 #[test]
 fn a_parbeszed_harom_allapota_kirajzolodik_es_osszevetheto() -> Eredmeny {
-    let Some(py_mappa) = referencia_mappa()? else {
-        // a kimenet jelzi, hogy ez a futás nem mért felülethűséget
-        println!("FELULETHUSEG NINCS MERVE: nincs PicasaPy-referencia (elso-inditas)");
-        return Ok(());
-    };
+    let py_mappa = referencia_mappa()?;
     // közvetlen írás: ezt a tesztfuttató a sikeres tesztnél sem nyeli el
     let mut kimenet = std::io::stdout();
     let mut tul_nagy = Vec::new();
@@ -126,7 +89,12 @@ fn a_parbeszed_harom_allapota_kirajzolodik_es_osszevetheto() -> Eredmeny {
             pr.pixels().any(|p| p.0 == [0xea, 0xea, 0xea]),
             "{allapot}: nincs kirajzolva a párbeszéd háttere"
         );
-        let py_ut = py_mappa.join(format!("picasapy-{allapot}.png"));
+        let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+            &py_mappa,
+            "picasapy-elso-inditas",
+            &format!("picasapy-{allapot}.png"),
+            GENERATOR,
+        )?;
         let py = image::open(&py_ut)
             .map_err(|h| format!("{} nem olvasható: {h}", py_ut.display()))?
             .into_rgb8();

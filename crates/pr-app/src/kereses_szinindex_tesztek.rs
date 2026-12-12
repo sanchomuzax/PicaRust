@@ -333,11 +333,17 @@ fn a_sav_sorai_a_picasapy_qt_tordelese_szerint_esnek() {
 
 #[test]
 fn a_sav_kepe_megfelel_a_picasapy_savjanak() -> Result<(), String> {
-    let meres = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.meres/picasapy-szinindex");
-    // referencia nélkül (például a CI-n) az összevetés kimarad
-    if !meres.is_dir() {
-        return Ok(());
-    }
+    let meres = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-szinindex",
+        "szinindex_sav_picasapy.py",
+        None,
+    )?;
+    let referencia = crate::kepernyokep::picasapy_referencia_fajl(
+        &meres,
+        "picasapy-szinindex",
+        "picasapy-sav.png",
+        "szinindex_sav_picasapy.py",
+    )?;
     let (mut p, kapu) = szinproba("szin-kep", &[1])?;
     szinkeresest_ir(&mut p);
     var_megallasra(&mut p, &kapu)?;
@@ -354,7 +360,7 @@ fn a_sav_kepe_megfelel_a_picasapy_savjanak() -> Result<(), String> {
     kivagas.save(&kimenet).map_err(|h| h.to_string())?;
     let elteres = crate::kepernyokep::png_osszevetese(
         &kimenet,
-        &meres.join("picasapy-sav.png"),
+        &referencia,
         FELULET_KUSZOB,
     )?;
     let sor = format!(

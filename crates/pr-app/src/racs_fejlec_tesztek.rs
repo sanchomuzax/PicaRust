@@ -95,13 +95,17 @@ fn hibasav_teglalap(
     Some((bal, felso, jobb - bal + 1, also - felso + 1))
 }
 
-fn picasapy_hibasav_merete(szeles: usize) -> Result<Option<(usize, usize, usize, usize)>, String> {
-    let meres =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.meres/picasapy-hibasav/geometria.txt");
-    if !meres.is_file() {
-        return Ok(None);
-    }
-    let tartalom = fs::read_to_string(meres).map_err(|h| h.to_string())?;
+fn picasapy_hibasav_merete(
+    mappa: &Path,
+    szeles: usize,
+) -> Result<(usize, usize, usize, usize), String> {
+    let meres = crate::kepernyokep::picasapy_referencia_fajl(
+        mappa,
+        "picasapy-hibasav",
+        "geometria.txt",
+        "szinindex_sav_picasapy.py --hibasav",
+    )?;
+    let tartalom = fs::read_to_string(&meres).map_err(|h| h.to_string())?;
     let sor = tartalom
         .lines()
         .find(|sor| sor.starts_with(&format!("{szeles} ")))
@@ -117,7 +121,7 @@ fn picasapy_hibasav_merete(szeles: usize) -> Result<Option<(usize, usize, usize,
             .parse()
             .map_err(|h: std::num::ParseIntError| h.to_string())?;
     }
-    Ok(Some((ertek[0], ertek[1], ertek[2], ertek[3])))
+    Ok((ertek[0], ertek[1], ertek[2], ertek[3]))
 }
 
 fn perem_maszk(kep: &RgbImage) -> RgbImage {
@@ -481,8 +485,25 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
         .app
         .global::<crate::HibasavAllapot>()
         .set_szoveg(UZENET.into());
-    let meres_ut = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.meres/picasapy-hibasav");
-    let van_picasapy_kep = meres_ut.join("picasapy-1000.png").is_file();
+    let meres_ut = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-hibasav",
+        "szinindex_sav_picasapy.py --hibasav",
+        None,
+    )?;
+    for szeles in [1000usize, 1280] {
+        crate::kepernyokep::picasapy_referencia_fajl(
+            &meres_ut,
+            "picasapy-hibasav",
+            &format!("picasapy-{szeles}.png"),
+            "szinindex_sav_picasapy.py --hibasav",
+        )?;
+    }
+    crate::kepernyokep::picasapy_referencia_fajl(
+        &meres_ut,
+        "picasapy-hibasav",
+        "geometria.txt",
+        "szinindex_sav_picasapy.py --hibasav",
+    )?;
 
     for szeles in [1000usize, 1280] {
         for magas in [675usize, 680, 685] {
@@ -506,7 +527,7 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                 .write_all(meretsor.as_bytes())
                 .map_err(|h| h.to_string())?;
 
-            if let Some((py_x, py_y, py_szel, py_magas)) = picasapy_hibasav_merete(szeles)? {
+            let (py_x, py_y, py_szel, py_magas) = picasapy_hibasav_merete(&meres_ut, szeles)?;
                 for (nev, kapott, vart) in [
                     ("x", x, py_x),
                     ("y", y, py_y),
@@ -519,8 +540,13 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                     );
                 }
 
-                let py_ut = meres_ut.join(format!("picasapy-{szeles}.png"));
-                if py_ut.is_file() {
+                let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+                    &meres_ut,
+                    "picasapy-hibasav",
+                    &format!("picasapy-{szeles}.png"),
+                    "szinindex_sav_picasapy.py --hibasav",
+                )?;
+                {
                     let py_teljes = image::open(py_ut).map_err(|h| h.to_string())?.to_rgb8();
                     let py = image::imageops::crop_imm(
                         &py_teljes,
@@ -559,8 +585,6 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                         .map_err(|h| h.to_string())?;
                     assert!(elteres.eltero_arany() < 0.05, "{sor}");
                 }
-            } else if van_picasapy_kep {
-                return Err(format!("hiányzik a PicasaPy-mérés: {szeles} px"));
             }
         }
     }
