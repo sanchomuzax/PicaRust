@@ -5,12 +5,13 @@ use super::*;
 /// A bal oldalsáv induló környezete: a mentett nézet, a rendszermappák, a figyelt gyökerek és a
 /// Mappakezelőben kizárt mappák. Háttérszálon hívandó.
 pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallitas {
+    let kizart_gyokerek = feloldott_kizarasok(&beallitas_tar::scanlista_beolvas(gyorstar).excluded);
     InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
         fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
         figyelt_gyokerek: beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
-        kizart_gyokerek: feloldott_kizarasok(&beallitas_tar::scanlista_beolvas(gyorstar).excluded),
+        kizart_gyokerek,
     }
 }
 
@@ -19,7 +20,7 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
 pub(crate) fn feloldott_kizarasok(kizart: &[String]) -> Vec<String> {
     kizart
         .iter()
-        .map(|ut| pr_scan::bejaras_szabalyok::feloldott_utvonal(Path::new(ut)))
+        .map(|ut| feloldott_utvonal(Path::new(ut)))
         .map(|ut| ut.to_string_lossy().into_owned())
         .collect()
 }
@@ -41,6 +42,77 @@ pub(crate) fn kizart_a_sajat_adatmappaval(kizart: &[String], gyorstar: &Path) ->
     tel
 }
 
+/// Az útvonal feloldott alakja; a fájlrendszert olvassa, ezért háttérszálon hívandó.
+pub(crate) fn feloldott_utvonal(ut: &Path) -> PathBuf {
+    std::fs::canonicalize(ut)
+        .map(elotag_nelkul)
+        .unwrap_or_else(|_| ut.to_path_buf())
+}
+
+/// Windowson a `canonicalize` `\\?\` előtagú alakot ad, a Python `Path.resolve()` (és így a
+/// PicasaPy) nem; az előtag nélküli alak a felületen és a mentett kizárásokban is összevethető.
+fn elotag_nelkul(ut: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let szoveg = ut.to_string_lossy();
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{maradek}"));
+        }
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
+            return PathBuf::from(maradek);
+        }
+    }
+    ut
+}
+
+/// A képtár gyökere feloldva, hogy a bejárt útvonalak a Mappakezelő feloldott kizárásaival
+/// összevethetők legyenek. A relatív gyökér marad, ahogy megadták: a fa sorai és a mappák
+/// útvonalai így nem változnak meg attól, hogy a gyökeret `..`-tal adták meg. Háttérszálon hívandó.
+pub(crate) fn feloldott_gyoker(gyoker: &Path) -> PathBuf {
+    if gyoker.is_relative() {
+        gyoker.to_path_buf()
+    } else {
+        feloldott_utvonal(gyoker)
+    }
+}
+
+/// A PicasaPy védelme a leválasztott meghajtó ellen: ha a bejárás egyetlen képet sem talál,
+/// a korábbi index megmarad (tényleges törléshez külön eltávolítás kell). A kizárásra is
+/// érvényes: ha a kizárt ágak voltak a képtár egyetlen képes részei, a korábbi állapot marad.
+/// A `kizart` útvonalak feloldottak.
+pub(crate) fn kizaras_kiuritene(elozo: &[Mappa], uj: &[Mappa], kizart: &[PathBuf]) -> bool {
+    fn kepes(mappa: &Mappa) -> bool {
+        !mappa.fotok.is_empty()
+    }
+    !uj.iter().any(kepes)
+        && elozo.iter().filter(|mappa| kepes(mappa)).any(|mappa| {
+            kizart
+                .iter()
+                .any(|ut| !ut.as_os_str().is_empty() && mappa.ut.starts_with(ut))
+        })
+}
+
+/// A mentett figyelt utak feloldva, a fő gyökéren kívüliek ismétlés nélkül. A link nevén mentett
+/// gyökér feloldva a fő gyökér maga, ezért nem olvasódik be még egyszer, linkes útalakban; a
+/// relatív gyökér sem, mert a mentett nyers út és a gyökér feloldott alakja is számít.
+/// Háttérszálon hívandó: a fájlrendszert olvassa.
+fn kulso_gyokerek(gyoker: &Path, figyelt: &[String]) -> Vec<PathBuf> {
+    let gyoker_feloldva = feloldott_utvonal(gyoker);
+    let mut gyokerek: Vec<PathBuf> = Vec::new();
+    for ut in figyelt {
+        let nyers = Path::new(ut);
+        let normal = feloldott_utvonal(nyers);
+        let fo_gyoker_alatt = gyoker_alatt(nyers, gyoker)
+            || gyoker_alatt(&normal, gyoker)
+            || gyoker_alatt(&normal, &gyoker_feloldva);
+        if fo_gyoker_alatt || !normal.is_dir() || gyokerek.contains(&normal) {
+            continue;
+        }
+        gyokerek.push(normal);
+    }
+    gyokerek
+}
+
 /// A képtár és a rajta kívüli figyelt gyökerek mappái. A scanlist kizárt mappái és a fájuk
 /// kimaradnak, mint a PicasaPy bejárásából (#360).
 pub(crate) fn fa_beolvas_figyelt_gyokerekkel(
@@ -49,22 +121,15 @@ pub(crate) fn fa_beolvas_figyelt_gyokerekkel(
     kizart: &[String],
 ) -> Vec<Mappa> {
     let kizart = kizart_utak(kizart);
+    let gyoker = feloldott_gyoker(gyoker);
     // gyökér nélkül (az első indítás kérdését lezáró Esc) nincs mit bejárni
     let mut mappak = if gyoker.as_os_str().is_empty() {
         Vec::new()
     } else {
-        pr_scan::fa_beolvas_kizarasokkal(gyoker, &kizart)
+        pr_scan::fa_beolvas_kizarasokkal(&gyoker, &kizart)
     };
-    let mut gyokerek = HashSet::new();
-    for ut in figyelt {
-        let ut = Path::new(ut);
-        if gyoker_alatt(ut, gyoker) || !ut.is_dir() {
-            continue;
-        }
-        let normal = std::fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
-        if gyokerek.insert(normal.clone()) {
-            mappak.extend(pr_scan::fa_beolvas_kizarasokkal(&normal, &kizart));
-        }
+    for normal in kulso_gyokerek(&gyoker, figyelt) {
+        mappak.extend(pr_scan::fa_beolvas_kizarasokkal(&normal, &kizart));
     }
     mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
@@ -91,21 +156,20 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     })
 }
 
-fn mappafigyelo_lepes(
+pub(crate) fn mappafigyelo_lepes(
     gyoker: &Path,
     gyorstar: &Path,
     elozo: &mut Vec<Mappa>,
     ismert: &mut HashSet<PathBuf>,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
-    let mut gyokerek = vec![gyoker.to_path_buf()];
+    let gyoker = feloldott_gyoker(gyoker);
+    let mut gyokerek = vec![gyoker.clone()];
     gyokerek.retain(|ut| !ut.as_os_str().is_empty());
-    for ut in beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker) {
-        let ut = PathBuf::from(ut);
-        if !gyoker_alatt(&ut, gyoker) && ut.is_dir() && !gyokerek.iter().any(|regi| regi == &ut) {
-            gyokerek.push(ut);
-        }
-    }
+    gyokerek.extend(kulso_gyokerek(
+        &gyoker,
+        &beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, &gyoker),
+    ));
     // a Mappakezelő mentése a következő lépésben már érvényesül
     let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(
         &beallitas_tar::scanlista_beolvas(gyorstar).excluded,
@@ -121,6 +185,13 @@ fn mappafigyelo_lepes(
         bejaras.olvashatatlan_kepek.extend(resz.olvashatatlan_kepek);
     }
     let mappak = mappak_egyesitese(elozo, bejaras);
+    let kizart_feloldva = kizart
+        .iter()
+        .map(|ut| feloldott_utvonal(ut))
+        .collect::<Vec<_>>();
+    if kizaras_kiuritene(elozo, &mappak, &kizart_feloldva) {
+        return Some(false);
+    }
     let valtozasok = pr_scan::kulonbseg(elozo, &mappak);
     if valtozasok.ures() {
         return Some(false);

@@ -577,23 +577,15 @@ impl Kezelo {
         let albumok = self.oldalsav_kezelo.borrow_mut().albumok.forras_atadasa();
         let ismert = std::mem::take(&mut self.figyelo_ismert_almappak);
         let figyelt_gyorstar = self.gyorstar.clone().filter(|_| !self.csak_gyoker);
-        self.figyelo_olvasas = match figyelt_gyorstar {
-            Some(gyorstar) => munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
-                self.gyoker.clone(),
-                gyorstar,
-                ismert,
-                mappak,
-                self.eredmeny_ki.clone(),
-                albumok,
-            ),
-            None => munkasok::indit_mappafigyelo(
-                self.gyoker.clone(),
-                ismert,
-                mappak,
-                self.eredmeny_ki.clone(),
-                albumok,
-            ),
-        };
+        self.figyelo_olvasas = oldalsav_felulet::indit_mappafigyelot(
+            self.gyoker.clone(),
+            figyelt_gyorstar,
+            self.gyorstar.clone(),
+            ismert,
+            mappak,
+            self.eredmeny_ki.clone(),
+            albumok,
+        );
     }
 
     /// Az induló beolvasást a választott gyökerekkel indítja; a lemezt a háttérszál olvassa. A
