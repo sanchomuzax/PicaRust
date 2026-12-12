@@ -187,7 +187,7 @@ fn a_symlink_gyoker_alatti_kizaras_a_feloldott_utvonalat_koveti() -> Result<(), 
         .0
         .parent()
         .ok_or_else(|| "nincs szülőmappa".to_string())?
-        .join(format!("picarust-kizaras-link-{}", std::process::id()));
+        .join(format!("picarust-gyokerlink-{}", std::process::id()));
     if link.symlink_metadata().is_ok() {
         std::fs::remove_file(&link).map_err(|hiba| hiba.to_string())?;
     }
