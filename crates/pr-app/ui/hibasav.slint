@@ -1,8 +1,9 @@
-// A főablak hibasávja (PicasaPy `MainErrorBanner.qml`, #459): piros sáv az ablak tetején
-// középen, benne a hiba szövege és egy Bezárás gomb; 8 másodperc múlva magától eltűnik.
+// A főablak hibasávja (PicasaPy `MainErrorBanner.qml`, #459): piros sáv a menüsor és az
+// eszköztár alatt, középen, benne a hiba szövege és egy Bezárás gomb; 8 másodperc múlva eltűnik.
 // Ugyanennek a sávnak a borostyán változata a színkeresés tájékoztatója (#455): a háttérben
 // futó besorolás élő számai, Leállítás és Bezárás gombbal.
 import { FejlecGomb } from "racsfejlec.slint";
+import { MenuAllapot } from "menusor.slint";
 
 export global HibasavAllapot {
     // A megjelenített hibaüzenet; üres szövegnél a sáv nem látszik.
@@ -18,7 +19,7 @@ component HibaPanel inherits Rectangle {
     in property <length> ablak-szelesseg;
 
     visible: HibasavAllapot.szoveg != "";
-    y: 8px;
+    y: MenuAllapot.magassag + 35px + 8px;
     x: max(0px, (root.ablak-szelesseg - self.width) / 2);
     width: sor.preferred-width + 16px;
     height: sor.preferred-height + 12px;
@@ -40,7 +41,8 @@ component HibaPanel inherits Rectangle {
             font-size: 12px;
         }
         FejlecGomb {
-            width: 56px;
+            width: 65px;
+            height: 29px;
             felirat: "Bezárás";
             interaktiv: true;
             lenyomva => {
@@ -58,8 +60,8 @@ component HibaPanel inherits Rectangle {
     }
 }
 
-// A méretek a PicasaPy sávjáéi (futtatással mérve): 8 px margó, 480 px szöveg 17 px-es
-// sorokban, 12 px köz, 66x29-es és 65x29-es gomb. A hibaüzenet elé nem takar.
+// A méretek a PicasaPy sávjáéi (futtatással mérve): 8 px margó, legfeljebb 480 px-es szöveg,
+// 12 px köz és 65x29-es Bezárás gomb. A hibaüzenet elé nem takar.
 component SzinindexPanel inherits Rectangle {
     in property <length> ablak-szelesseg;
 
