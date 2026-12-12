@@ -11,8 +11,10 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{Forras, Tarsitasok};
-use crate::megnyitas_ezzel::{levagott, terkoz, DesktopFajl, MimeApps, Programlista, TipusTabla};
+use super::{lekerdezes, Forras, Tarsitasok};
+use crate::megnyitas_ezzel::{
+    levagott, terkoz, DesktopFajl, MimeApps, Program, Programlista, Regisztracio, TipusTabla,
+};
 
 /// Szakasznév, azon belül kulcs és érték.
 pub type Ini = BTreeMap<String, BTreeMap<String, String>>;
@@ -88,6 +90,9 @@ pub struct LemezForras {
     pub helyek: Helyek,
     /// A `LANG` értéke: a programnevek nyelve.
     pub nyelv: String,
+    /// A regisztrációs adatbázis kivonata a kiterjesztésre (ponttal); Windowson a héj
+    /// társításai innen jönnek, máshol nincs.
+    pub regiszter: fn(&str) -> Option<String>,
 }
 
 impl LemezForras {
@@ -96,6 +101,11 @@ impl LemezForras {
         Self {
             helyek: Helyek::kornyezetbol(|nev| std::env::var_os(nev)),
             nyelv: std::env::var("LANG").unwrap_or_default(),
+            regiszter: if cfg!(windows) {
+                lekerdezes::kivonat
+            } else {
+                |_| None
+            },
         }
     }
 
@@ -123,6 +133,7 @@ impl LemezForras {
             mimeapps,
             gyorsitotarak,
             bejegyzesek: Vec::new(),
+            regisztralt: Vec::new(),
         };
         let bejegyzesek = tarsitasok
             .azonositok(tipus)
@@ -133,6 +144,20 @@ impl LemezForras {
             bejegyzesek,
             ..tarsitasok
         }
+    }
+
+    /// A kép kiterjesztéséhez a regisztrációs adatbázisban társított programok; üres, ha a kép
+    /// nevének nincs kiterjesztése, vagy a lekérdezés nem sikerült.
+    fn regisztralt(&self, kep: &Path) -> Vec<Program> {
+        let Some(kiterjesztes) = kep
+            .extension()
+            .map(|kiterjesztes| format!(".{}", kiterjesztes.to_string_lossy()))
+        else {
+            return Vec::new();
+        };
+        (self.regiszter)(&kiterjesztes)
+            .map(|kivonat| Regisztracio::kivonatbol(&kivonat).programok(&kiterjesztes))
+            .unwrap_or_default()
     }
 
     /// Az első adatkönyvtár ilyen nevű fájlja; ha nem olvasható, mezők nélkül (a későbbi,
@@ -163,10 +188,13 @@ impl Forras for LemezForras {
                 .filter_map(|fajl| std::fs::read_to_string(fajl).ok())
                 .flat_map(|tartalom| tipussorok(&tartalom)),
         );
-        let programok = tipusok
-            .tipus(kep)
-            .map(|tipus| self.programlista(tipus))
-            .unwrap_or_default();
+        let programok = Programlista {
+            regisztralt: self.regisztralt(kep),
+            ..tipusok
+                .tipus(kep)
+                .map(|tipus| self.programlista(tipus))
+                .unwrap_or_default()
+        };
         Tarsitasok {
             elerheto: elerheto(kep),
             tipusok,
