@@ -32,7 +32,7 @@ fn iras(ut: &Path, tartalom: &[u8]) -> Result<(), String> {
 }
 
 fn elrendezes(temp: &TesztMappa) -> Result<Elrendezes, String> {
-    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&temp);
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(temp);
     let elrendezes = Elrendezes {
         gyoker: alap.join("keptar"),
         kulso: alap.join("kulso"),
