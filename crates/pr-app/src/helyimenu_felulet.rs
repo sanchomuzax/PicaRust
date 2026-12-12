@@ -29,7 +29,9 @@ const EGY_KEP: &str = "menu.kijeloltKepekSzama === 1";
 /// az lemezművelet lenne a felület szálán).
 pub(crate) const IGAZ_FELTETELEK: &[&str] = &["!menu._keresesAlmenu"];
 
-/// A Társítás feltételei: a rendszer saját párbeszéde és a képhez társított programok.
+/// A Társítás feltételei: a natív tétel és a képhez társított programok. A natív tétel
+/// (`menu.nativeOpenWith`) a PicasaPy Windowsos menüje; a PicaRust ott is almenüt ad (#395), ezért
+/// a natív tétel soha, az almenü mindig látszik.
 const NEM_NATIV: &str = "!menu.nativeOpenWith";
 const NATIV: &str = "menu.nativeOpenWith";
 const VAN_PROGRAM: &str = "menu.openWithApps.length > 0";
@@ -56,8 +58,6 @@ pub fn program_azonosito(tetel: &str) -> Option<&str> {
 struct Korulmeny<'a> {
     kijelolt_db: i32,
     album_nezet: bool,
-    /// Windowson a héj párbeszéde nyílik: almenü helyett egy tétel áll.
-    nativ: bool,
     /// A jobb kattintott képhez társított programok.
     programok: &'a [Program],
 }
@@ -87,8 +87,8 @@ fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
     match tetel.feltetel {
         "" => true,
         EGY_KEP => k.kijelolt_db == 1,
-        NEM_NATIV => !k.nativ,
-        NATIV => k.nativ,
+        NEM_NATIV => true,
+        NATIV => false,
         VAN_PROGRAM => !k.programok.is_empty(),
         feltetel => {
             IGAZ_FELTETELEK.contains(&feltetel)
@@ -215,7 +215,6 @@ fn korulmeny<'a>(app: &AppWindow, kijelolt_db: i32, programok: &'a [Program]) ->
     Korulmeny {
         kijelolt_db,
         album_nezet: !app.get_aktiv_album().is_empty(),
-        nativ: app.global::<TarsitasAllapot>().get_nativ(),
         programok,
     }
 }

@@ -61,6 +61,7 @@ fn a_teljes_xdg_fan_a_picasapy_programlistaja_all_elo() -> Result<(), String> {
             tipustablak: vec![gyoker.join("nincs.types"), gyoker.join("mime.types")],
         },
         nyelv: FA_NYELV.into(),
+        regiszter: |_| None,
     };
     for &(kep, vart) in FA_EREDMENYEK {
         let ut = gyoker.join(kep);
@@ -92,6 +93,7 @@ fn elerheto_a_meglevo_fajl_es_a_halozati_utvonal() -> Result<(), String> {
     let olvaso = LemezForras {
         helyek: Helyek::default(),
         nyelv: String::new(),
+        regiszter: |_| None,
     };
     assert!(olvaso.olvas(&fajl).elerheto);
     assert!(!olvaso.olvas(&mappa.ut().join("nincs.jpg")).elerheto);
@@ -149,4 +151,51 @@ fn a_konyvtarak_a_picasapy_xdg_rendje_szerint_allnak_ossze() {
         alap.tipustablak.first(),
         Some(&PathBuf::from("/etc/mime.types"))
     );
+}
+
+/// A regisztráció kivonata a `.jpg` kiterjesztésre: egy program az `OpenWithList` forrásból.
+const JPG_KIVONAT: &str = concat!(
+    "K\tHKCR\\.jpg\\OpenWithList\n",
+    "S\tpaint.exe\n",
+    "K\tHKCR\\Applications\\paint.exe\\shell\\open\\command\n",
+    "V\t\tC:\\Windows\\mspaint.exe \"%1\"\n",
+);
+
+fn jpg_regiszter(kiterjesztes: &str) -> Option<String> {
+    (kiterjesztes == ".jpg").then(|| JPG_KIVONAT.to_owned())
+}
+
+#[test]
+fn a_regisztralt_programok_a_kep_kiterjesztese_szerint_kerulnek_a_listaba() {
+    let olvaso = LemezForras {
+        helyek: Helyek::default(),
+        nyelv: String::new(),
+        regiszter: jpg_regiszter,
+    };
+    let regisztralt = |ut: &str| olvaso.olvas(&PathBuf::from(ut)).programok.regisztralt;
+
+    let kapott = regisztralt("/k/kep.jpg");
+    assert_eq!(kapott.len(), 1);
+    assert_eq!(kapott[0].azonosito, r"Applications\paint.exe");
+    assert_eq!(kapott[0].nev, "paint");
+    assert_eq!(kapott[0].exec, r#"C:\Windows\mspaint.exe "%1""#);
+
+    // más kiterjesztésre, kiterjesztés nélkülire és rejtett fájlra nincs lekérdezés eredménye
+    for ut in ["/k/kep.png", "/k/kep", "/k/.jpg", "/k/kep."] {
+        assert!(regisztralt(ut).is_empty(), "{ut}");
+    }
+}
+
+#[test]
+fn a_sikertelen_lekerdezes_ures_listat_ad() {
+    let olvaso = LemezForras {
+        helyek: Helyek::default(),
+        nyelv: String::new(),
+        regiszter: |_| None,
+    };
+    assert!(olvaso
+        .olvas(&PathBuf::from("/k/kep.jpg"))
+        .programok
+        .regisztralt
+        .is_empty());
 }

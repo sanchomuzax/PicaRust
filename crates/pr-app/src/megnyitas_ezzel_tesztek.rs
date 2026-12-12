@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::{
-    AlmenuSor, DesktopFajl, Hiba, Kep, Kornyezet, MimeApps, Parancs, Programlista, Rendszer,
-    TarsitasMenu, TipusTabla, ValasztasKeres, Valaszto,
+    AlmenuSor, DesktopFajl, Hiba, Kep, Kornyezet, MimeApps, Parancs, Program, Programlista,
+    Rendszer, TipusTabla, ValasztasKeres, Valaszto,
 };
 
 type Eredmeny = Result<(), String>;
@@ -36,6 +36,7 @@ fn jpeg_programok(programok: &[(&str, &str)]) -> Programlista {
         }],
         gyorsitotarak: Vec::new(),
         bejegyzesek: programok.iter().map(|(a, e)| bejegyzes(a, e)).collect(),
+        regisztralt: Vec::new(),
     }
 }
 
@@ -91,7 +92,7 @@ fn ismeretlen_tipusnal_ures_a_lista_es_nincs_mit_megnyitni() {
     let ismeretlen = kep("/k/valami.ismeretlen");
 
     assert!(k.programok_a_kephez(ismeretlen).is_empty());
-    assert_eq!(k.menu(ismeretlen).almenu_sorai(), [AlmenuSor::Valaszto]);
+    assert_eq!(k.menu(ismeretlen), [AlmenuSor::Valaszto]);
     let valaszto = Valaszto::nyit(&k, ismeretlen);
     assert!(valaszto.ures());
     assert_eq!(valaszto.kijelolt(), None);
@@ -193,22 +194,123 @@ fn ures_utnal_nincs_programlista_es_nincs_keres() {
     }
 }
 
-#[test]
-fn windowson_a_menu_es_a_keres_a_hej_parbeszedet_adja() {
-    let tipusok = TipusTabla::beepitett();
-    let programok = jpeg_programok(&[("elso.desktop", "elso %f")]);
-    let k = kornyezet(&tipusok, &programok, Rendszer::Windows);
-    let ut = "C:\\Képek\\tó parti kép.jpg";
+const WINDOWS_KEP: &str = "C:\\Képek\\tó parti kép.jpg";
 
-    assert_eq!(k.menu(kep(ut)), TarsitasMenu::Nativ);
-    assert!(k.menu(kep(ut)).almenu_sorai().is_empty());
+fn windowsos_program(azonosito: &str, nev: &str, exec: &str) -> Program {
+    Program {
+        azonosito: azonosito.to_owned(),
+        nev: nev.to_owned(),
+        exec: exec.to_owned(),
+    }
+}
+
+/// A regisztrációs adatbázisból feloldott két program, a héj sorrendjében.
+fn regisztralt_ketto() -> Programlista {
+    Programlista {
+        regisztralt: vec![
+            windowsos_program(
+                "Applications\\paint.exe",
+                "Paint",
+                "C:\\Windows\\mspaint.exe \"%1\"",
+            ),
+            windowsos_program(
+                "jpegfile",
+                "Nézőke",
+                "\"C:\\Program Files\\Nézőke\\nezoke.exe\" /o \"%1\"",
+            ),
+        ],
+        ..Programlista::default()
+    }
+}
+
+#[test]
+fn windowson_a_menu_a_regisztralt_programokat_adja_a_valaszto_pontig() {
+    let tipusok = TipusTabla::beepitett();
+    let programok = regisztralt_ketto();
+    let k = kornyezet(&tipusok, &programok, Rendszer::Windows);
+
     assert_eq!(
-        k.valasztas_keres(kep(ut)),
+        k.menu(kep(WINDOWS_KEP)),
+        [
+            AlmenuSor::Program(programok.regisztralt[0].clone()),
+            AlmenuSor::Program(programok.regisztralt[1].clone()),
+            AlmenuSor::Elvalaszto,
+            AlmenuSor::Valaszto,
+        ]
+    );
+}
+
+#[test]
+fn windowson_program_nelkul_csak_a_valaszto_pont_all_az_almenuben() {
+    let tipusok = TipusTabla::beepitett();
+    let programok = Programlista::default();
+    let k = kornyezet(&tipusok, &programok, Rendszer::Windows);
+    assert_eq!(k.menu(kep(WINDOWS_KEP)), [AlmenuSor::Valaszto]);
+}
+
+#[test]
+fn windowson_az_utolso_pont_tovabbra_is_a_hej_parbeszedet_nyitja() {
+    let tipusok = TipusTabla::beepitett();
+    let programok = regisztralt_ketto();
+    let k = kornyezet(&tipusok, &programok, Rendszer::Windows);
+
+    assert_eq!(
+        k.valasztas_keres(kep(WINDOWS_KEP)),
         ValasztasKeres::Nativ(Ok(Parancs {
-            argv: argv(&["rundll32.exe", "shell32.dll,OpenAs_RunDLL", ut]),
+            argv: argv(&["rundll32.exe", "shell32.dll,OpenAs_RunDLL", WINDOWS_KEP]),
             uj_munkamenet: false,
         }))
     );
+}
+
+#[test]
+fn windowson_a_regisztralt_program_a_kep_utjaval_indul() {
+    let tipusok = TipusTabla::beepitett();
+    let programok = regisztralt_ketto();
+    let k = kornyezet(&tipusok, &programok, Rendszer::Windows);
+
+    assert_eq!(
+        k.inditas(kep(WINDOWS_KEP), "Applications\\paint.exe"),
+        Ok(Parancs {
+            argv: argv(&["C:\\Windows\\mspaint.exe", WINDOWS_KEP]),
+            uj_munkamenet: true,
+        })
+    );
+    assert_eq!(
+        k.inditas(kep(WINDOWS_KEP), "jpegfile"),
+        Ok(Parancs {
+            argv: argv(&["C:\\Program Files\\Nézőke\\nezoke.exe", "/o", WINDOWS_KEP]),
+            uj_munkamenet: true,
+        })
+    );
+    assert_eq!(
+        k.inditas(kep(WINDOWS_KEP), "nincs.exe"),
+        Err(Hiba::NincsProgram)
+    );
+    let eltunt = Kep {
+        ut: Path::new(WINDOWS_KEP),
+        elerheto: false,
+    };
+    assert_eq!(k.inditas(eltunt, "jpegfile"), Err(Hiba::NincsFajl));
+}
+
+#[test]
+fn windowson_a_freedesktop_tarsitas_nem_szamit_es_maskor_a_regisztralt_nem() {
+    let tipusok = TipusTabla::beepitett();
+    let mut programok = jpeg_programok(&[("nezo.desktop", "nezo %f")]);
+    programok.regisztralt = regisztralt_ketto().regisztralt;
+
+    let windows = kornyezet(&tipusok, &programok, Rendszer::Windows);
+    let nevek = |k: &Kornyezet<'_>| -> Vec<String> {
+        k.programok_a_kephez(kep(WINDOWS_KEP))
+            .into_iter()
+            .map(|program| program.nev)
+            .collect()
+    };
+    assert_eq!(nevek(&windows), ["Paint", "Nézőke"]);
+
+    let egyeb = kornyezet(&tipusok, &programok, Rendszer::Egyeb);
+    assert_eq!(nevek(&egyeb), ["nezo.desktop"]);
 }
 
 #[cfg(unix)]
@@ -226,7 +328,7 @@ fn a_nem_utf8_fajlnev_valtozatlanul_kerul_az_argumentumba() {
 }
 
 /// A modell forrásfájljai; új almodul ide is felkerül (a teszt ellenőrzi).
-const MODELL_FORRASOK: [(&str, &str); 3] = [
+const MODELL_FORRASOK: [(&str, &str); 5] = [
     ("megnyitas_ezzel.rs", include_str!("megnyitas_ezzel.rs")),
     (
         "megnyitas_ezzel_exec.rs",
@@ -235,6 +337,14 @@ const MODELL_FORRASOK: [(&str, &str); 3] = [
     (
         "megnyitas_ezzel_programok.rs",
         include_str!("megnyitas_ezzel_programok.rs"),
+    ),
+    (
+        "megnyitas_ezzel_regiszter.rs",
+        include_str!("megnyitas_ezzel_regiszter.rs"),
+    ),
+    (
+        "megnyitas_ezzel_windows_parancs.rs",
+        include_str!("megnyitas_ezzel_windows_parancs.rs"),
     ),
 ];
 
@@ -392,7 +502,12 @@ fn a_teljes_menet_utan_a_lemez_valtozatlan_es_a_csali_nem_indult() -> Eredmeny {
     let jel = proba.0.join("elindult");
     // ha a modell bármit elindítana, a csaliprogram nyomot hagyna a próbamappában
     let csali = format!("touch \"{}\" %f", jel.display());
-    let programok = jpeg_programok(&[("csali.desktop", &csali), ("masik.desktop", &csali)]);
+    let mut programok = jpeg_programok(&[("csali.desktop", &csali), ("masik.desktop", &csali)]);
+    // Windowson a lista a regisztrációs adatbázisból jön: ugyanaz a csali, Windows-parancssorban
+    let csali_windowson = format!("touch \"{}\" %1", jel.display());
+    programok.regisztralt = ["csali.desktop", "masik.desktop"]
+        .map(|azonosito| windowsos_program(azonosito, azonosito, &csali_windowson))
+        .to_vec();
     let tipusok = TipusTabla::beepitett();
     let ut = proba.0.join("Nyári képek/tó parti kép.jpg");
     let kep = Kep {
@@ -404,7 +519,7 @@ fn a_teljes_menet_utan_a_lemez_valtozatlan_es_a_csali_nem_indult() -> Eredmeny {
     for rendszer in [Rendszer::Egyeb, Rendszer::Windows] {
         let k = kornyezet(&tipusok, &programok, rendszer);
         assert_eq!(k.programok_a_kephez(kep).len(), 2);
-        let _ = k.menu(kep).almenu_sorai();
+        let _ = k.menu(kep);
         let _ = k.valasztas_keres(kep);
         let valaszto = Valaszto::nyit(&k, kep).with_kijeloles(1);
         let parancs = valaszto
