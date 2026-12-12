@@ -27,6 +27,8 @@ mod viselkedes;
 
 #[path = "mappakezelo_kizaras_tesztek.rs"]
 mod kizaras;
+#[path = "mappakezelo_felulet_488_tesztek.rs"]
+mod regresszio_488;
 
 const SZELESSEG: usize = 1000;
 // csak határidő a háttérszálas lépésekre: a sikeres próba nem vár ennyit, a terhelt
@@ -87,6 +89,21 @@ impl Proba {
         probamodell: bool,
         symlinkes_gyoker: bool,
     ) -> Result<Self, String> {
+        Self::uj_belso_beallitassal(magassag, kulso_fa, probamodell, symlinkes_gyoker, false)
+    }
+
+    #[cfg(unix)]
+    fn uj_regi_szimlinkes_kizarassal() -> Result<Self, String> {
+        Self::uj_belso_beallitassal(680, false, true, false, true)
+    }
+
+    fn uj_belso_beallitassal(
+        magassag: u32,
+        kulso_fa: bool,
+        probamodell: bool,
+        symlinkes_gyoker: bool,
+        indulasi_szimlinkes_kizaras: bool,
+    ) -> Result<Self, String> {
         let ido = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|hiba| hiba.to_string())?
@@ -139,6 +156,17 @@ impl Proba {
             pr_scan::watched::write_watched_folders(&[gyoker.to_string_lossy().into_owned()]);
         fs::write(adatmappa.join("watchedfolders.txt"), figyelt)
             .map_err(|hiba| hiba.to_string())?;
+        #[cfg(unix)]
+        if indulasi_szimlinkes_kizaras {
+            let link = ideiglenes.join("regi-kizaras-link");
+            std::os::unix::fs::symlink(&kizarando, &link).map_err(|hiba| hiba.to_string())?;
+            let kizaras = link.to_string_lossy().into_owned();
+            fs::write(
+                adatmappa.join("scanlist.txt"),
+                pr_scan::scanlist::write_scan_list(&[], std::slice::from_ref(&kizaras), &[]),
+            )
+            .map_err(|hiba| hiba.to_string())?;
+        }
 
         let (ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
         ablak.set_size(PhysicalSize::new(SZELESSEG as u32, magassag));
@@ -156,13 +184,29 @@ impl Proba {
                 "none",
             )
         } else {
-            crate::felulet::Kezelo::teszt_uj(
-                &app,
-                gyoker.clone(),
-                adatmappa.clone(),
-                Default::default(),
-                vec![gyoker.to_string_lossy().into_owned()],
-            )
+            if indulasi_szimlinkes_kizaras {
+                let gyorstar = adatmappa.clone();
+                let indulo_gyoker = gyoker.clone();
+                let indulo = thread::spawn(move || {
+                    crate::munkasok::figyelt_gyokerek::indulo_beallitas(&gyorstar, &indulo_gyoker)
+                })
+                .join()
+                .map_err(|_| "az induló beállítás próbája pánikolt".to_owned())?;
+                crate::felulet::Kezelo::teszt_uj_indulo_beallitassal(
+                    &app,
+                    gyoker.clone(),
+                    adatmappa.clone(),
+                    indulo,
+                )
+            } else {
+                crate::felulet::Kezelo::teszt_uj(
+                    &app,
+                    gyoker.clone(),
+                    adatmappa.clone(),
+                    Default::default(),
+                    vec![gyoker.to_string_lossy().into_owned()],
+                )
+            }
         };
         if probamodell {
             let mappak = [&gyoker, &kizarando, &megse_mappa]
@@ -676,39 +720,6 @@ fn a_fajl_mappa_hozzaadasa_menu_valodi_kattintassal_nyitja_meg() -> Result<(), S
         let mut proba = Proba::uj(680)?;
         proba.menubol_megnyit(0, "menuFileAddFolder")?;
         assert!(proba.app.get_mappakezelo_nyitva());
-        Ok(())
-    })
-    .join()
-    .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
-}
-
-#[cfg(unix)]
-#[test]
-fn a_regi_szimlinkes_kizaras_a_mappakezelo_megnyitasa_utan_is_rejtve_marad() -> Result<(), String> {
-    use std::os::unix::fs::symlink;
-
-    thread::spawn(|| {
-        let mut proba = Proba::uj(680)?;
-        let link = proba.ideiglenes.join("regi-kizaras-link");
-        symlink(&proba.kizarando, &link).map_err(|hiba| hiba.to_string())?;
-        let kizaras = link.to_string_lossy().into_owned();
-        fs::write(
-            proba.adatmappa.join("scanlist.txt"),
-            pr_scan::scanlist::write_scan_list(&[], std::slice::from_ref(&kizaras), &[]),
-        )
-        .map_err(|hiba| hiba.to_string())?;
-
-        if !proba.oldalsavban_latszik(&proba.kizarando) {
-            return Err("a próba induló oldalsávjából hiányzik a kizárandó mappa".to_owned());
-        }
-        proba.menubol_megnyit(6, "menuToolsFolderManager")?;
-        proba.varj("a Mappakezelő scanlist-betöltésére", |proba| {
-            !proba.app.get_mappakezelo_betoltes()
-        })?;
-
-        if proba.oldalsavban_latszik(&proba.kizarando) {
-            return Err("a szimbolikus linkkel kizárt mappa visszakerült az oldalsávba".to_owned());
-        }
         Ok(())
     })
     .join()

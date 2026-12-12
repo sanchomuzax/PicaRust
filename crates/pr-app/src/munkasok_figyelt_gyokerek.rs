@@ -15,8 +15,8 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
     }
 }
 
-/// A scanlistben tárolt kizárásokat ugyanazzal a feloldóval alakítja az oldalsáv előtagjaivá,
-/// amelyet a képtár bejárása is használ.
+/// A scanlist útvonalait a `canonicalize`-zal oldja fel, hiba esetén megtartja az eredetit,
+/// Windowson pedig elhagyja a `\\?\` előtagot.
 pub(crate) fn feloldott_kizarasok(kizart: &[String]) -> Vec<String> {
     kizart
         .iter()

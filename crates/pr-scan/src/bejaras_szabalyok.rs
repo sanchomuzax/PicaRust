@@ -89,8 +89,7 @@ fn casefold(szoveg: &str) -> String {
 
 /// Az útvonal feloldva, mint a Python `Path.resolve()`: a nem létező végű útvonalnál a
 /// legmélyebb létező előtagot oldja fel, a maradékot változatlanul hagyja.
-#[must_use]
-pub fn feloldott_utvonal(ut: &Path) -> PathBuf {
+fn feloldott_utvonal(ut: &Path) -> PathBuf {
     if let Ok(feloldott) = std::fs::canonicalize(ut) {
         return feloldott;
     }

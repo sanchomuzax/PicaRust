@@ -29,10 +29,11 @@ impl Kezelo {
         let tarolt = std::thread::spawn(move || crate::beallitas_tar::beolvas(&gyorstar_olvas))
             .join()
             .unwrap_or_default();
-        let mut kezelo = Self::teszt_uj_indulo_nelkul(app, gyoker, gyorstar);
-        kezelo.egy_eredmeny(
+        Self::teszt_uj_indulo_beallitassal(
             app,
-            Eredmeny::InduloBeallitas(InduloBeallitas {
+            gyoker,
+            gyorstar,
+            InduloBeallitas {
                 tarolt,
                 fa_rendszermappak: [
                     &rendszer_mappak.mypics,
@@ -45,8 +46,18 @@ impl Kezelo {
                 rendszer_mappak,
                 figyelt_gyokerek,
                 kizart_gyokerek: Vec::new(),
-            }),
-        );
+            },
+        )
+    }
+
+    pub(crate) fn teszt_uj_indulo_beallitassal(
+        app: &AppWindow,
+        gyoker: PathBuf,
+        gyorstar: PathBuf,
+        indulo: InduloBeallitas,
+    ) -> Self {
+        let mut kezelo = Self::teszt_uj_indulo_nelkul(app, gyoker, gyorstar);
+        kezelo.egy_eredmeny(app, Eredmeny::InduloBeallitas(indulo));
         kezelo
     }
 
