@@ -11,6 +11,7 @@ use crate::beallitas_tar::{scanlista_beolvas, SCANLIST_FAJL};
 use crate::mappakezelo_megerosites::{
     beadas_dontes, Dontes, Elutasitas, Kerelem, Kulcs, MappaTeny,
 };
+use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::Mappa;
 
 const FIGYELT_FAJL: &str = "watchedfolders.txt";
@@ -109,7 +110,7 @@ fn arcos_mappak_keresese(gyoker: &Path, figyelt: &[String]) -> Vec<String> {
         .chain([gyoker.to_path_buf()])
         .collect();
     while let Some(ut) = verem.pop() {
-        let normal = fs::canonicalize(&ut).unwrap_or_else(|_| ut.clone());
+        let normal = feloldott_utvonal(&ut);
         if !latott.insert(normal.clone()) {
             continue;
         }
@@ -165,7 +166,7 @@ fn figyelt_utakkal(alap: Vec<PathBuf>, gyoker: &Path, figyelt: &[String]) -> Vec
     let mut utak = alap;
     let mut latott = HashSet::new();
     utak.retain(|ut| {
-        let normal = fs::canonicalize(ut).unwrap_or_else(|_| ut.clone());
+        let normal = feloldott_utvonal(ut);
         let kulcs = utvonal_kulcs(&normal);
         latott.insert(kulcs)
     });
@@ -174,7 +175,7 @@ fn figyelt_utakkal(alap: Vec<PathBuf>, gyoker: &Path, figyelt: &[String]) -> Vec
         .map(PathBuf::from)
         .chain([gyoker.to_path_buf()])
     {
-        let normal = fs::canonicalize(&ut).unwrap_or(ut);
+        let normal = feloldott_utvonal(&ut);
         if !normal.is_dir() || utak.iter().any(|gyoker| normal.starts_with(gyoker)) {
             continue;
         }
@@ -220,7 +221,7 @@ fn utvonal_kulcs(ut: &Path) -> String {
 }
 
 fn sor_adat(ut: &Path, melyseg: i32) -> SorAdat {
-    let normal = fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
+    let normal = feloldott_utvonal(ut);
     let nev = normal
         .file_name()
         .map(|resz| resz.to_string_lossy().into_owned())
@@ -413,10 +414,7 @@ fn listat_olvas(ut: &Path) -> Vec<String> {
 }
 
 fn normalizalt(ut: &Path) -> String {
-    fs::canonicalize(ut)
-        .unwrap_or_else(|_| ut.to_path_buf())
-        .to_string_lossy()
-        .into_owned()
+    feloldott_utvonal(ut).to_string_lossy().into_owned()
 }
 
 #[cfg(test)]
@@ -451,7 +449,7 @@ mod tesztek {
         fs::create_dir_all(&adatmappa).map_err(|hiba| hiba.to_string())?;
         fs::write(adatmappa.join(FIGYELT_FAJL), []).map_err(|hiba| hiba.to_string())?;
         let kerulo = keptar.join("..").join("keptar");
-        let vart = fs::canonicalize(&keptar).map_err(|hiba| hiba.to_string())?;
+        let vart = feloldott_utvonal(&keptar);
 
         let adat = betolt(&kerulo, &adatmappa, None);
         let _ = fs::remove_dir_all(&alap);
@@ -475,8 +473,8 @@ mod tesztek {
                 .map_err(|hiba| hiba.to_string())?;
         }
         fs::create_dir_all(&adatmappa).map_err(|hiba| hiba.to_string())?;
-        let keptar = fs::canonicalize(alap.join("keptar")).map_err(|hiba| hiba.to_string())?;
-        let kulso = fs::canonicalize(alap.join("kulso")).map_err(|hiba| hiba.to_string())?;
+        let keptar = feloldott_utvonal(&alap.join("keptar"));
+        let kulso = feloldott_utvonal(&alap.join("kulso"));
         let figyelt = [keptar.to_string_lossy(), kulso.to_string_lossy()].map(String::from);
         fs::write(
             adatmappa.join(FIGYELT_FAJL),

@@ -315,6 +315,123 @@ fn uresre_kizaro_symlink_gyoker_eseten_megmarad_a_regi_rac_es_index() -> Result<
     .map_err(|_| "az üres symlink-gyökér próbaszála pánikolt".to_owned())?
 }
 
+/// Az Albumok szakasz sorának közepe az oldalsávban: 22 px-es sorok a menüsor (29) és az
+/// eszköztár (35) alatt, a szakasz fejléce után, mint az Albumok szakasz saját tesztjében.
+fn album_pont(proba: &Proba, token: &str) -> Result<(f32, f32), String> {
+    const SOR_MAGASSAG: f32 = 22.0;
+    const OLDALSAV_TETEJE: f32 = 29.0 + 35.0;
+    let modell = proba.app.get_albumok();
+    let index = (0..modell.row_count())
+        .filter_map(|index| modell.row_data(index))
+        .position(|elem| elem.token == token)
+        .ok_or_else(|| format!("hiányzó album a felületen: {token}"))?;
+    Ok((80.0, OLDALSAV_TETEJE + SOR_MAGASSAG * (index as f32 + 1.5)))
+}
+
+/// Egy mappasor közepe az oldalsávban (a Mappák fejléc alatt, 22 px-es sorokkal).
+fn mappa_pont(proba: &Proba, mappa: &Path) -> Result<(f32, f32), String> {
+    const SOR_MAGASSAG: f32 = 22.0;
+    let lista = proba.racs.oldalsav_lista();
+    let index = (0..lista.row_count())
+        .filter_map(|index| lista.row_data(index))
+        .position(|sor| sor.ut.as_str() == mappa.to_string_lossy())
+        .ok_or_else(|| format!("hiányzó mappa az oldalsávban: {}", mappa.display()))?;
+    Ok((
+        80.0,
+        proba.app.get_mappafejlec_y() + SOR_MAGASSAG * (index as f32 + 1.5),
+    ))
+}
+
+/// Egy `.picasa.ini`, amely az `alb-kiz` albumba teszi a megadott képet.
+fn album_tagsag_ini(kep: &str) -> String {
+    format!("[.album:alb-kiz]\nname=Kizárás\ntoken=alb-kiz\n[{kep}]\nalbums=alb-kiz\n")
+}
+
+/// Az album két mappából álló tagsága (a kizárandó és a megmaradó mappa egy-egy képe), és egy
+/// harmadik mappa, amely nincs az albumban; visszaadja ennek az útját.
+fn album_tagsagot_keszit(proba: &Proba) -> Result<PathBuf, String> {
+    let kivul = proba.gyoker.join("albumon-kivul");
+    std::fs::create_dir_all(&kivul).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(kivul.join("kivul-egyedi.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
+    for (mappa, kep) in [
+        (&proba.kizarando, "kizarando-egyedi.jpg"),
+        (&proba.megse_mappa, "marado-egyedi.jpg"),
+    ] {
+        std::fs::write(mappa.join(".picasa.ini"), album_tagsag_ini(kep))
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    Ok(kivul)
+}
+
+/// Album nézetben a rács az album részhalmaza, a teljes képtár félre van téve. A Mappakezelőben
+/// mentett kizárás után a félretett képtárnak kell frissülnie: az album rácsa nem mutat kizárt
+/// képet, az albumon kívüli, nem kizárt mappa pedig a könyvtárnézetbe lépve is megvan.
+#[test]
+fn album_nezetben_a_kizaras_utan_megmarad_az_albumon_kivuli_mappa() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        let kivul_mappa = album_tagsagot_keszit(proba)?;
+        let kizarando = proba.kizarando.clone();
+        indulo_beolvasas(proba)?;
+        proba.varj("az album megjelenésére az oldalsávban", |proba| {
+            album_pont(proba, "alb-kiz").is_ok()
+        })?;
+        let (x, y) = album_pont(proba, "alb-kiz")?;
+        proba.kattint(x, y);
+        proba.varj("az album rácsára", |proba| {
+            proba.app.get_aktiv_album() == "alb-kiz"
+        })?;
+        kell(
+            racsban_van(proba, &proba.kizarando) && racsban_van(proba, &proba.megse_mappa),
+            "az album rácsa nem a két tag képét mutatja",
+        )?;
+        kell(
+            !racsban_van(proba, &kivul_mappa),
+            "az album rácsában az albumon kívüli mappa képe látszik",
+        )?;
+
+        kizaras_egerrel(proba, &kizarando)?;
+
+        proba.varj("a kizárás rácsfrissítésére album nézetben", |proba| {
+            !racsban_van(proba, &proba.kizarando)
+        })?;
+        kell(
+            proba.app.get_aktiv_album() == "alb-kiz",
+            "a kizárás kidobott az album nézetből",
+        )?;
+        kell(
+            racsban_van(proba, &proba.megse_mappa),
+            "a kizárás az album megmaradó tagját is eltávolította a rácsból",
+        )?;
+        kell(
+            !racsban_van(proba, &kivul_mappa),
+            "a kizárás után az album rácsába az albumon kívüli mappa képe került",
+        )?;
+        kell(
+            proba.oldalsavban_latszik(&kivul_mappa) && !oldalsav_alatt(proba, &kizarando),
+            "az albumon kívüli mappa kiesett az oldalsávból, vagy a kizárt mappa maradt",
+        )?;
+
+        let (x, y) = mappa_pont(proba, &kivul_mappa)?;
+        proba.kattint(x, y);
+        proba.varj("a visszalépésre a könyvtárnézetbe", |proba| {
+            proba.app.get_aktiv_album() == ""
+        })?;
+        kell(
+            racsban_van(proba, &kivul_mappa) && racsban_van(proba, &proba.megse_mappa),
+            "a könyvtárnézetből eltűnt az albumon kívüli, nem kizárt mappa vagy a megmaradó mappa",
+        )?;
+        kell(
+            !racsban_van(proba, &proba.kizarando),
+            "a kizárt mappa képe a könyvtárnézetbe lépve visszakerült a rácsba",
+        )?;
+        kell(
+            // a keresőszóban a kötőjel utáni szó kizárást jelentene, ezért egyszavas keresés
+            keres_es_var(proba, "kivul")? == 1,
+            "az albumon kívüli, nem kizárt mappa képe nem található a kereséssel",
+        )
+    })
+}
+
 /// A képtáron kívüli, egyszer keresett mappa képei nem a figyelőből, hanem a Mappakezelő
 /// `BeolvasottMappak` útján kerülnek a rácsba; a kizárás után onnan is el kell tűnniük.
 #[test]

@@ -10,6 +10,7 @@ use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
+use crate::album_nezet::FelretettKonyvtar;
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO, KULCS_OLDALSAV_SZELESSEG};
@@ -294,8 +295,18 @@ impl super::Kezelo {
                     .borrow_mut()
                     .alkalmaz_mappakezelo(app, figyelt, kizart);
                 if kizart_valtozott && self.gyorstar.is_some() {
-                    let mappak = self.allapot.borrow().konyvtar_pillanatkep();
-                    let kizart = self.oldalsav_kezelo.borrow().kizart_gyokerek.clone();
+                    // album-nézetben a rács csak az album részhalmaza: a teljes képtár a
+                    // félretett könyvtárban van, könyvtárnézetben maga a rács
+                    let (felretett, kizart) = {
+                        let oldalsav = self.oldalsav_kezelo.borrow();
+                        let felretett = oldalsav
+                            .albumok
+                            .felretett()
+                            .map(FelretettKonyvtar::mappak_masolata);
+                        (felretett, oldalsav.kizart_gyokerek.clone())
+                    };
+                    let mappak =
+                        felretett.unwrap_or_else(|| self.allapot.borrow().konyvtar_pillanatkep());
                     crate::munkasok::picasa::indit_kizaras_utani_frissites(
                         mappak,
                         kizart,
