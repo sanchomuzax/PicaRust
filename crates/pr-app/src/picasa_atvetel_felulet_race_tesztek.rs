@@ -1,6 +1,6 @@
 use super::*;
 use crate::picasa_atvetel::PicasaTelepites;
-use crate::picasa_atvetel_felulet::segedek::picasa_ajanlat_gomb_kattint;
+use crate::picasa_atvetel_felulet::segedek::{picasa_ajanlat_gomb_kattint, varj_uzenetre};
 use crate::ures_allapot::tesztek::probaablak;
 use slint::Model;
 use std::cell::RefCell;
@@ -110,10 +110,7 @@ fn kezi_tallozas_az_mar_figyelt_gyoker_alatti_mappat_elfogadja() -> Result<(), S
         &ki,
         &|| {},
     );
-    match be
-        .recv_timeout(std::time::Duration::from_secs(3))
-        .map_err(|hiba| hiba.to_string())?
-    {
+    match varj_uzenetre(&be).map_err(|hiba| hiba.to_string())? {
         Uzenet::MentesKesz {
             eredmeny: Ok(eredmeny),
         } => assert_eq!(
@@ -386,8 +383,7 @@ fn az_indulasi_kereses_szalinditasi_hibaja_is_lezarja_a_keresest() -> Result<(),
         &hibazo_indito,
     );
 
-    let uzenet = be
-        .recv_timeout(std::time::Duration::from_secs(2))
+    let uzenet = varj_uzenetre(&be)
         .map_err(|hiba| format!("a szálindítási hiba után nem érkezett üzenet: {hiba}"))?;
     assert!(
         matches!(uzenet, Uzenet::IndulasiFelderites { adat: None, .. }),
@@ -544,11 +540,9 @@ fn az_adatimport_szalinditasi_hibaja_uzenetet_ad_es_feloldja_a_gombokat() -> Res
         Arc::new(|_, _, _| Ok(None)),
         &hibazo_szalindito,
     );
-    let uzenet = be
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .map_err(|hiba| {
-            format!("az adatimport szálindítási hibája nem küldött UI-üzenetet: {hiba}")
-        })?;
+    let uzenet = varj_uzenetre(&be).map_err(|hiba| {
+        format!("az adatimport szálindítási hibája nem küldött UI-üzenetet: {hiba}")
+    })?;
     uzenetet_feldolgoz(
         &app,
         &allapot,
@@ -580,11 +574,9 @@ fn a_tallozas_szalinditasi_hibaja_visszajelzest_ad_a_feluletnek() -> Result<(), 
         Arc::new(|_, _| Ok(None)),
         &hibazo_szalindito,
     );
-    let uzenet = be
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .map_err(|hiba| {
-            format!("a tallózás szálindítási hibája nem küldött UI-üzenetet: {hiba}")
-        })?;
+    let uzenet = varj_uzenetre(&be).map_err(|hiba| {
+        format!("a tallózás szálindítási hibája nem küldött UI-üzenetet: {hiba}")
+    })?;
     uzenetet_feldolgoz(
         &app,
         &allapot,
@@ -613,11 +605,9 @@ fn a_figyelt_mappak_mentesenek_szalhibaja_uzenetet_ad_a_feluletnek() -> Result<(
         Vec::new(),
         &hibazo_szalindito,
     );
-    let uzenet = be
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .map_err(|hiba| {
-            format!("a figyeltmappa-mentés szálindítási hibája nem küldött UI-üzenetet: {hiba}")
-        })?;
+    let uzenet = varj_uzenetre(&be).map_err(|hiba| {
+        format!("a figyeltmappa-mentés szálindítási hibája nem küldött UI-üzenetet: {hiba}")
+    })?;
     uzenetet_feldolgoz(
         &app,
         &allapot,
