@@ -52,14 +52,11 @@ fn keres_es_var(proba: &mut Proba, szoveg: &str) -> Result<usize, String> {
 /// Az útvonal a mappa alatt van, akár feloldott, akár a link nevén megadott gyökérrel. A hibás
 /// működés (a sor linkes alakban marad) így a valódi állításon bukik, nem az előfeltételen.
 fn mappa_alatt(proba: &Proba, utvonal: &Path, mappa: &Path) -> bool {
-    let link_alak = std::fs::canonicalize(&proba.gyoker)
+    let gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&proba.gyoker);
+    let link_alak = mappa
+        .strip_prefix(gyoker)
         .ok()
-        .and_then(|gyoker| {
-            mappa
-                .strip_prefix(gyoker)
-                .ok()
-                .map(|reszut| proba.gyoker.join(reszut))
-        });
+        .map(|reszut| proba.gyoker.join(reszut));
     utvonal.starts_with(mappa) || link_alak.is_some_and(|link| utvonal.starts_with(link))
 }
 

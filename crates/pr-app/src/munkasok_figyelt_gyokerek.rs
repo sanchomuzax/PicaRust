@@ -9,7 +9,7 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
         .excluded
         .into_iter()
         .map(PathBuf::from)
-        .map(|ut| std::fs::canonicalize(&ut).unwrap_or(ut))
+        .map(|ut| feloldott_utvonal(&ut))
         .map(|ut| ut.to_string_lossy().into_owned())
         .collect();
     InduloBeallitas {
@@ -40,7 +40,25 @@ pub(crate) fn kizart_a_sajat_adatmappaval(kizart: &[String], gyorstar: &Path) ->
 
 /// Az útvonal feloldott alakja; a fájlrendszert olvassa, ezért háttérszálon hívandó.
 pub(crate) fn feloldott_utvonal(ut: &Path) -> PathBuf {
-    std::fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf())
+    std::fs::canonicalize(ut)
+        .map(elotag_nelkul)
+        .unwrap_or_else(|_| ut.to_path_buf())
+}
+
+/// Windowson a `canonicalize` `\\?\` előtagú alakot ad, a Python `Path.resolve()` (és így a
+/// PicasaPy) nem; az előtag nélküli alak a felületen és a mentett kizárásokban is összevethető.
+fn elotag_nelkul(ut: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let szoveg = ut.to_string_lossy();
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{maradek}"));
+        }
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
+            return PathBuf::from(maradek);
+        }
+    }
+    ut
 }
 
 /// A képtár gyökere feloldva, hogy a bejárt útvonalak a Mappakezelő feloldott kizárásaival

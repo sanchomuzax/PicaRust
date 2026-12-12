@@ -32,7 +32,7 @@ fn iras(ut: &Path, tartalom: &[u8]) -> Result<(), String> {
 }
 
 fn elrendezes(temp: &TesztMappa) -> Result<Elrendezes, String> {
-    let alap = std::fs::canonicalize(&**temp).map_err(|hiba| hiba.to_string())?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&**temp);
     let elrendezes = Elrendezes {
         gyoker: alap.join("keptar"),
         kulso: alap.join("kulso"),
@@ -300,7 +300,7 @@ fn a_parancssori_gyoker_figyeloje_nem_veszi_vissza_a_scanlist_kizart_agat() -> R
 fn a_parancssori_figyelo_megtartja_a_kepeket_ha_a_kizaras_utan_nem_marad_kep() -> Result<(), String>
 {
     let temp = TesztMappa::uj()?;
-    let alap = std::fs::canonicalize(&*temp).map_err(|hiba| hiba.to_string())?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&*temp);
     let e = Elrendezes {
         gyoker: alap.join("keptar"),
         kulso: alap.join("kulso"),
@@ -392,7 +392,7 @@ fn a_relativ_gyoker_marad_az_abszolut_feloldodik() -> Result<(), String> {
     assert_eq!(feloldott_gyoker(relativ), relativ);
 
     let temp = TesztMappa::uj()?;
-    let alap = std::fs::canonicalize(&*temp).map_err(|hiba| hiba.to_string())?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&*temp);
     assert_eq!(feloldott_gyoker(&alap), alap);
     #[cfg(unix)]
     {
@@ -413,7 +413,7 @@ fn a_relativ_gyoker_nem_olvasodik_be_masodszor_a_figyelt_utak_miatt() -> Result<
     use std::path::Component;
 
     let temp = TesztMappa::uj()?;
-    let alap = std::fs::canonicalize(&*temp).map_err(|hiba| hiba.to_string())?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&*temp);
     iras(&alap.join("keptar/marad/a.jpg"), b"kep")?;
     // a gyökér a próba munkakönyvtárától számított relatív útja: annyi `..`, ahány szint van
     let szintek = std::env::current_dir()
@@ -424,7 +424,7 @@ fn a_relativ_gyoker_nem_olvasodik_be_masodszor_a_figyelt_utak_miatt() -> Result<
     let mut relativ = PathBuf::new();
     relativ.extend(std::iter::repeat_n("..", szintek));
     relativ.extend(alap.join("keptar").components().skip(1));
-    let feloldva = std::fs::canonicalize(&relativ).map_err(|hiba| hiba.to_string())?;
+    let feloldva = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&relativ);
     assert_eq!(feloldva, alap.join("keptar"));
 
     let figyelt = vec![szoveg(&relativ), szoveg(&alap.join("keptar"))];

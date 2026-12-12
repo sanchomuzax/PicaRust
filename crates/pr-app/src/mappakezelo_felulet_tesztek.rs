@@ -118,7 +118,7 @@ impl Proba {
                 fs::write(mappa.join(kep), b"kep").map_err(|hiba| hiba.to_string())?;
             }
         }
-        let fizikai_gyoker = fs::canonicalize(konyvtar).map_err(|hiba| hiba.to_string())?;
+        let fizikai_gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&konyvtar);
         #[cfg(unix)]
         let gyoker = if symlinkes_gyoker {
             let link = ideiglenes.join("keptar-link");
@@ -132,9 +132,9 @@ impl Proba {
             let _ = symlinkes_gyoker;
             fizikai_gyoker
         };
-        let kizarando = fs::canonicalize(kizarando).map_err(|hiba| hiba.to_string())?;
-        let megse_mappa = fs::canonicalize(megse_mappa).map_err(|hiba| hiba.to_string())?;
-        let kulso = fs::canonicalize(kulso).map_err(|hiba| hiba.to_string())?;
+        let kizarando = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&kizarando);
+        let megse_mappa = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&megse_mappa);
+        let kulso = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&kulso);
         let figyelt =
             pr_scan::watched::write_watched_folders(&[gyoker.to_string_lossy().into_owned()]);
         fs::write(adatmappa.join("watchedfolders.txt"), figyelt)
