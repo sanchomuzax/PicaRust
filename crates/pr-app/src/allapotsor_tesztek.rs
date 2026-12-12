@@ -4,6 +4,45 @@
 
 use super::*;
 
+#[test]
+fn a_sav_szelessege_elott_az_elotag_marad_el() {
+    let teljes = "Mappa > ABCDEFGHIJKLMNOPQRSTUVWXYZ.jpg   DATE   SIZE";
+    let elotag_nelkul = "ABCDEFGHIJKLMNOPQRSTUVWXYZ.jpg   DATE   SIZE";
+    let szelesseg = |szoveg: &str| szoveg.chars().count() as f32 * 10.0;
+
+    assert_eq!(allapot_roviditese(teljes, 440.0, szelesseg), elotag_nelkul);
+}
+
+#[test]
+fn a_sav_nevkozepen_vag_es_megtartja_a_jobb_mezoket() {
+    let teljes = "Mappa > ABCDEFGHIJKLMNOPQRSTUVWXYZ.jpg   DATE   SIZE";
+    let vart = "ABCDEFG...Z.jpg   DATE   SIZE";
+    let szelesseg = |szoveg: &str| szoveg.chars().count() as f32 * 10.0;
+
+    assert_eq!(allapot_roviditese(teljes, 300.0, szelesseg), vart);
+}
+
+#[test]
+fn a_racsosszesito_tul_hosszu_farka_mellett_az_elso_mezo_harompont() {
+    let teljes =
+        "12 kép   2026. január 2., péntek   14 MB a lemezen   Címkék: család (12), természet (8)";
+    let farok = "   2026. január 2., péntek   14 MB a lemezen   Címkék: család (12), természet (8)";
+    let szelesseg = |szoveg: &str| szoveg.chars().count() as f32 * 10.0;
+
+    assert_eq!(
+        allapot_roviditese(teljes, 100.0, szelesseg),
+        format!("...{farok}")
+    );
+}
+
+#[test]
+fn a_savba_fero_szoveg_valtozatlan_marad() {
+    let teljes = "Mappa > kep.jpg   DATE   SIZE";
+    let szelesseg = |szoveg: &str| szoveg.chars().count() as f32 * 10.0;
+
+    assert_eq!(allapot_roviditese(teljes, 400.0, szelesseg), teljes);
+}
+
 include!("../tests/data/allapotsor_picasapy_meres.rs");
 
 fn tetelek(sor: &'static MeresSor) -> impl Iterator<Item = Tetel<'static>> {

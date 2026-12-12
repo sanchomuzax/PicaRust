@@ -21,6 +21,102 @@ use crate::munkasok::{AllapotAdatok, Foto};
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
 
+const MEZO_ELVALASZTO: &str = "   ";
+const ELOTAG_JEL: &str = " > ";
+const HAROMPONT: &str = "...";
+const FEJ_ARANY: f32 = 0.6;
+
+/// A PicasaPy kétlépcsős rövidítése. A mérőt a megjelenített betű adja meg.
+fn allapot_roviditese(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) -> f32) -> String {
+    if szoveg.is_empty() || hely <= 0.0 {
+        return szoveg.to_owned();
+    }
+    if szelesseg(szoveg) <= hely {
+        return szoveg.to_owned();
+    }
+
+    let elotag_nelkuli = elotag_nelkuli(szoveg);
+    let mut meres = szelesseg;
+    if elotag_nelkuli != szoveg && meres(&elotag_nelkuli) <= hely {
+        return elotag_nelkuli;
+    }
+    nev_kozepen_vagva(&elotag_nelkuli, hely, meres)
+}
+
+/// Az első mező `mappa > ` előtagja, a dátumban és a címkékben szereplő `>` érintetlen marad.
+fn elotag_nelkuli(szoveg: &str) -> String {
+    let (nev, farok, elvalaszto) = elso_mezo(szoveg);
+    let Some(hely) = nev.find(ELOTAG_JEL) else {
+        return szoveg.to_owned();
+    };
+    format!("{}{}{}", &nev[hely + ELOTAG_JEL.len()..], elvalaszto, farok)
+}
+
+/// A név közepét vágja, a jobb oldali mezőket változatlanul hagyja.
+fn nev_kozepen_vagva(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) -> f32) -> String {
+    let (nev, farok, elvalaszto) = elso_mezo(szoveg);
+    let karakterek: Vec<char> = nev.chars().collect();
+    if karakterek.len() <= HAROMPONT.len() {
+        return szoveg.to_owned();
+    }
+
+    let maradek = if elvalaszto.is_empty() {
+        String::new()
+    } else {
+        format!("{elvalaszto}{farok}")
+    };
+    let maradek_szel = if maradek.is_empty() {
+        0.0
+    } else {
+        szelesseg(&maradek)
+    };
+    let nev_hely = hely - maradek_szel - szelesseg(HAROMPONT);
+    if nev_hely <= 0.0 {
+        return format!("{HAROMPONT}{elvalaszto}{farok}");
+    }
+
+    let fej_hely = nev_hely * FEJ_ARANY;
+    let far_hely = nev_hely - fej_hely;
+    let mut fej = String::new();
+    for hossz in 1..=karakterek.len() {
+        let jelolt: String = karakterek[..hossz].iter().collect();
+        if szelesseg(&jelolt) > fej_hely {
+            break;
+        }
+        fej = jelolt;
+    }
+    let mut far = String::new();
+    for hossz in 1..=karakterek.len() - fej.chars().count() {
+        let jelolt: String = karakterek[karakterek.len() - hossz..].iter().collect();
+        if szelesseg(&jelolt) > far_hely {
+            break;
+        }
+        far = jelolt;
+    }
+
+    format!("{fej}{HAROMPONT}{far}{elvalaszto}{farok}")
+}
+
+/// Az első mező és az utána következő, változatlan mezősor.
+fn elso_mezo(szoveg: &str) -> (&str, &str, &str) {
+    szoveg
+        .split_once(MEZO_ELVALASZTO)
+        .map_or((szoveg, "", ""), |(nev, farok)| {
+            (nev, farok, MEZO_ELVALASZTO)
+        })
+}
+
+/// A valódi állapotsor betűjével mér, majd visszaállítja a rövidített feliratot.
+pub(super) fn allapotot_kiirva_rovidit(app: &AppWindow, szoveg: &str) {
+    let ablak = app.window();
+    let hely = ablak.size().width as f32 / ablak.scale_factor() - 40.0;
+    let rovid = allapot_roviditese(szoveg, hely, |jelolt| {
+        app.set_allapot(jelolt.into());
+        app.get_allapot_szoveg_szelesseg()
+    });
+    app.set_allapot(rovid.into());
+}
+
 const HONAPOK: [&str; 12] = [
     "január",
     "február",
@@ -403,16 +499,17 @@ impl Kezelo {
     pub(super) fn allapotsor(&self, app: &AppWindow) {
         let kereses_hiba = self.kereses.borrow().hibaszoveg();
         if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
-            app.set_allapot(szoveg.into());
+            allapotot_kiirva_rovidit(app, &szoveg);
             return;
         }
         if !self.indulo.kesz {
-            app.set_allapot("Képtár betöltése...".into());
+            allapotot_kiirva_rovidit(app, "Képtár betöltése...");
             return;
         }
         let munka = self.sav.jelzo.felirat();
         // változatlan érték nem rajzoltat újra
-        app.set_allapot(munka.unwrap_or_else(|| self.kepadatok_szovege()).into());
+        let szoveg = munka.unwrap_or_else(|| self.kepadatok_szovege());
+        allapotot_kiirva_rovidit(app, &szoveg);
     }
 
     fn kepadatok_szovege(&self) -> String {

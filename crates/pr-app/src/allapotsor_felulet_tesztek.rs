@@ -4,6 +4,7 @@
 //! kijelölt képnél a `photo_info_text`, minden másnál a `status_text`.
 
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
@@ -437,18 +438,31 @@ const SAV_HATTER: (u8, u8, u8) = (0x56, 0x8f, 0xb7);
 
 /// A 105 képpontos tálca tetején ülő 14 soros állapotsor, kirajzolva.
 fn savkep(proba: &Proba) -> Vec<Vec<(u8, u8, u8)>> {
+    let szelesseg = proba.ablak.size().width as usize;
     let magas = proba.ablak.size().height as usize;
-    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magas];
+    let mut puffer = vec![slint::Rgb8Pixel::default(); szelesseg * magas];
     proba.ablak.request_redraw();
     proba.ablak.draw_if_needed(|rajzolo| {
-        rajzolo.render(&mut puffer, 1000);
+        rajzolo.render(&mut puffer, szelesseg);
     });
     puffer
-        .chunks(1000)
+        .chunks(szelesseg)
         .skip(magas.saturating_sub(105))
         .take(14)
         .map(|sor| sor.iter().map(|p| (p.r, p.g, p.b)).collect())
         .collect()
+}
+
+fn savkep_png(proba: &Proba, cel: &Path) -> Result<(), String> {
+    let meret = proba.ablak.size();
+    let bajtok = savkep(proba)
+        .into_iter()
+        .flatten()
+        .flat_map(|(r, g, b)| [r, g, b])
+        .collect();
+    let kep = image::RgbImage::from_raw(meret.width, 14, bajtok)
+        .ok_or("az állapotsor-kép puffere hibás méretű")?;
+    kep.save(cel).map_err(|hiba| hiba.to_string())
 }
 
 /// A fehér felirat bal szélső és jobb szélső oszlopa a sávban.
@@ -490,6 +504,51 @@ fn a_sav_kek_a_felirata_feher_es_kozepre_zart_a_hosszu_szoveg_a_margonal_vagva(
         (20..40).contains(&bal) && (960..980).contains(&jobb),
         "a hosszú felirat nem a 20 px-es margónál vágódik: {bal}..{jobb}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_roviditett_sor_a_picasapy_futtatott_ertekeivel_harom_ablakszelessegen() -> Result<(), String> {
+    const NYERS: &str = "AI > JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishing-ro_0291672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
+    let teljes = NYERS;
+    let kozepes = "JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishi...1672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
+    let keskeny = "JonasBen_he_sits_on_a_ladder_ab...195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
+    let proba = proba()?;
+
+    for (szelesseg, magassag, vart) in [
+        (1920, 675, teljes),
+        (960, 680, kozepes),
+        (680, 685, keskeny),
+    ] {
+        proba.ablak.set_size(PhysicalSize::new(szelesseg, magassag));
+        super::super::allapotsor::allapotot_kiirva_rovidit(&proba.app, NYERS);
+        assert_eq!(sav(&proba), vart, "ablakszélesség: {szelesseg}");
+
+        if szelesseg == 960 {
+            let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(2)
+                .ok_or("nem található a munkafa gyökere")?;
+            let pr_kep = gyoker.join(".tmp/allapotsor-roviditett-960.png");
+            let mappa = pr_kep.parent().ok_or("hiányzik a képfájl mappája")?;
+            std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+            savkep_png(&proba, &pr_kep)?;
+            let py_kep = gyoker.join(".meres/picasapy-infosav/picasapy-960.png");
+            let elteres = crate::kepernyokep::png_osszevetese(&pr_kep, &py_kep, 64)?;
+            let mut kimenet = std::io::stdout();
+            writeln!(
+                kimenet,
+                "FELULETHUSEG: allapotsor-roviditett-960 kuszob=64 eltero={}/{}",
+                elteres.eltero_pixel, elteres.osszes_pixel
+            )
+            .map_err(|hiba| hiba.to_string())?;
+            assert!(
+                elteres.eltero_arany() < 0.05,
+                "a rövidített állapotsor eltérése {:.2}% a 64-es küszöbön",
+                elteres.eltero_arany() * 100.0
+            );
+        }
+    }
     Ok(())
 }
 
