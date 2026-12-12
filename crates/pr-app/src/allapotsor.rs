@@ -25,6 +25,8 @@ const MEZO_ELVALASZTO: &str = "   ";
 const ELOTAG_JEL: &str = " > ";
 const HAROMPONT: &str = "...";
 const FEJ_ARANY: f32 = 0.6;
+// A Slint szélessége egész képpontra kerekül; a Qt tört méréséhez 1 px eltérés maradhat.
+const MERESI_KEREKITES: f32 = 1.0;
 
 /// A PicasaPy kétlépcsős rövidítése. A mérőt a megjelenített betű adja meg.
 fn allapot_roviditese(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) -> f32) -> String {
@@ -80,7 +82,7 @@ fn nev_kozepen_vagva(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) ->
     let mut fej = String::new();
     for hossz in 1..=karakterek.len() {
         let jelolt: String = karakterek[..hossz].iter().collect();
-        if szelesseg(&jelolt) > fej_hely {
+        if szelesseg(&jelolt) > fej_hely + MERESI_KEREKITES {
             break;
         }
         fej = jelolt;
@@ -88,27 +90,10 @@ fn nev_kozepen_vagva(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) ->
     let mut far = String::new();
     for hossz in 1..=karakterek.len() - fej.chars().count() {
         let jelolt: String = karakterek[karakterek.len() - hossz..].iter().collect();
-        if szelesseg(&jelolt) > far_hely {
+        if szelesseg(&jelolt) > far_hely + MERESI_KEREKITES {
             break;
         }
         far = jelolt;
-    }
-
-    // A PicaRust egész képpontra kerekített szélességmérése hagyhat helyet a 60/40-es osztásban.
-    let fej_hossz = fej.chars().count();
-    let mut far_hossz = far.chars().count();
-    while fej_hossz + far_hossz < karakterek.len() {
-        let kezdet = karakterek.len() - far_hossz - 1;
-        if kezdet < fej_hossz {
-            break;
-        }
-        let jelolt: String = karakterek[kezdet..].iter().collect();
-        let teljes = format!("{fej}{HAROMPONT}{jelolt}{elvalaszto}{farok}");
-        if szelesseg(&teljes) > hely {
-            break;
-        }
-        far = jelolt;
-        far_hossz += 1;
     }
 
     format!("{fej}{HAROMPONT}{far}{elvalaszto}{farok}")
