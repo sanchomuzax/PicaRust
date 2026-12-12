@@ -11,7 +11,7 @@ use super::probapad::{Proba, Rajzolt, MAGAS, SZELES};
 const PY_KERESES_SOR_X: f32 = 751.53;
 const PY_KERESES_SOR_SZEL: f32 = 200.0;
 const PY_KERESES_NYITO_X: f32 = 511.0;
-const PY_KERESES_NYITO_SZEL: f32 = 240.734375;
+const PY_KERESES_NYITO_SZEL: f32 = 240.0 + 47.0 / 64.0;
 /// A Kísérleti panel (2. szint) szélességének tűrése. A 6 px-es jobb margóval a PicaRust panelje
 /// 5,3 px-szel szélesebb a PicasaPy-énál: a leghosszabb felirat Slint-szélessége 1,3 px-szel több
 /// (230 és 228,73 px), a többi kb. 4 px elrendezési különbség (a 0 px-es margó eddig ezt
