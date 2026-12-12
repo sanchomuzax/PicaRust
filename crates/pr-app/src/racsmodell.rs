@@ -285,14 +285,14 @@ impl Allapot {
         mappak: &[Mappa],
         valtozasok: &Valtozasok,
     ) -> Vec<Munka> {
-        let regi_fotok = std::mem::take(&mut self.fotok);
-        let regi_kepek = std::mem::take(&mut self.kepek);
-        let regi_sorrend = std::mem::take(&mut self.kep_sorrend);
-        let regi_kert = std::mem::take(&mut self.kert);
         let regi_nezett_ut = self
             .nezett
             .and_then(|id| self.fotok.get(id))
             .map(|foto| foto.ut.clone());
+        let regi_fotok = std::mem::take(&mut self.fotok);
+        let regi_kepek = std::mem::take(&mut self.kepek);
+        let regi_sorrend = std::mem::take(&mut self.kep_sorrend);
+        let regi_kert = std::mem::take(&mut self.kert);
         let mut uj_fotok = Vec::new();
         let mut uj_mappak = Vec::with_capacity(mappak.len());
         for mappa in mappak {

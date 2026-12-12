@@ -477,13 +477,9 @@ impl Kezelo {
         let nezo = app.get_nezo_nyitva().then_some(allapot.nezett).flatten();
         let kijelolt = self.kijeloles.kijelolt();
         let mut tarolo = self.sav.tartalom.borrow_mut();
-        let kesz = tarolo
-            .as_ref()
-            .filter(|gyors| {
-                gyors.valtozat == allapot.valtozat()
-                    && gyors.nezo == nezo
-                    && gyors.kijelolt == kijelolt
-            });
+        let kesz = tarolo.as_ref().filter(|gyors| {
+            gyors.valtozat == allapot.valtozat() && gyors.nezo == nezo && gyors.kijelolt == kijelolt
+        });
         if let Some(gyors) = kesz {
             return gyors.szoveg.clone();
         }

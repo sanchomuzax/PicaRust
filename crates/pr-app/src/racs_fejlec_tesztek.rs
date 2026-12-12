@@ -147,6 +147,7 @@ fn valos_konyvtar_proba(gyoker: &Path, magassag: u32) -> Result<Proba, String> {
         &kezelo.oldalsav_kezelo,
         &eredmeny_ki,
         &kezelo.felulet_ki,
+        kezelo.sav.prioritas(),
     );
     proba.kezelo = kezelo;
     proba.kezelo.utem(&proba.app);

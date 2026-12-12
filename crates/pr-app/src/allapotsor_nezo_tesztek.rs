@@ -14,7 +14,12 @@ fn egerrel_megnyit(proba: &mut Proba, id: usize) -> Result<(), String> {
         let Some(crate::elrendezes::SorTipus::Kepek { elso, .. }) = allapot.sorok.get(sor) else {
             return Err(format!("a(z) {id}. kép sora nem képsor"));
         };
-        (sor, id - elso, allapot.sor_magassag(), allapot.sorok.clone())
+        (
+            sor,
+            id - elso,
+            allapot.sor_magassag(),
+            allapot.sorok.clone(),
+        )
     };
     let gorgetes = crate::elrendezes::gorgetes_sorhoz(
         &sorok,
@@ -24,10 +29,8 @@ fn egerrel_megnyit(proba: &mut Proba, id: usize) -> Result<(), String> {
     );
     proba.app.set_gorgetes(gorgetes);
     let meret = proba.app.get_cella_meret();
-    let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(
-        proba.app.get_racs_szelesseg(),
-        meret,
-    );
+    let cella_szel =
+        crate::elrendezes::cella_kiosztott_szelesseg(proba.app.get_racs_szelesseg(), meret);
     let hely = LogicalPosition::new(
         super::super::RACS_BAL + oszlop as f32 * cella_szel + cella_szel / 2.0,
         super::super::RACS_TETEJE
@@ -101,19 +104,16 @@ fn egerrel_megnyitott_nezoben_a_sav_azonnal_a_mert_kepadatokat_es_a_lapozast_mut
 }
 
 #[test]
-fn bezaras_utan_az_eltunt_nezett_kepnel_azonnal_a_mappaosszesites_latszik(
-) -> Result<(), String> {
+fn bezaras_utan_az_eltunt_nezett_kepnel_azonnal_a_mappaosszesites_latszik() -> Result<(), String> {
     let mut proba = proba()?;
     assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
     assert_eq!(sav(&proba), mert_nezo("keptar_4")?);
 
     let mut mappak = proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
     mappak[0].fotok.remove(4);
-    proba.kezelo.valtozasok_erkeztek(
-        &proba.app,
-        pr_scan::Valtozasok::default(),
-        mappak,
-    );
+    proba
+        .kezelo
+        .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
     assert_eq!(proba.kezelo.allapot.borrow().nezett, None);
 
     billentyu(&proba, Key::Escape);
@@ -138,11 +138,9 @@ fn beszuras_utan_a_nezo_azonositoja_marad_es_a_szamlalo_is_az_uj_sorhoz_igazodik
             mtime_ns: 0,
         },
     );
-    proba.kezelo.valtozasok_erkeztek(
-        &proba.app,
-        pr_scan::Valtozasok::default(),
-        mappak,
-    );
+    proba
+        .kezelo
+        .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
 
     assert_eq!(
         proba.kezelo.allapot.borrow().fotok[3].ut,

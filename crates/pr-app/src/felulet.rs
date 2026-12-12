@@ -335,7 +335,16 @@ impl Kezelo {
     }
 
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
-        racs_felulet::kep_megnyitasa(app, &self.allapot, id, &self.eredmeny_ki)
+        let megnyitotta = racs_felulet::kep_megnyitasa(app, &self.allapot, id, &self.eredmeny_ki);
+        if megnyitotta {
+            allapotsor::esemenykori_frissites(
+                app,
+                &self.allapot.borrow(),
+                &self.sav.prioritas(),
+                &[],
+            );
+        }
+        megnyitotta
     }
 
     pub(crate) fn varj_indulora(
@@ -738,7 +747,7 @@ fn visszahivasok(
 
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
 
-    let (gyenge, a, ki, nyitas_prioritas) = (
+    let (gyenge, a, nyitas_ki, nyitas_prioritas) = (
         app.as_weak(),
         Rc::clone(allapot),
         ki.clone(),
@@ -746,12 +755,12 @@ fn visszahivasok(
     );
     app.on_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
-        if racs_felulet::kep_megnyitasa(&app, &a, id as usize, &ki) {
+        if racs_felulet::kep_megnyitasa(&app, &a, id as usize, &nyitas_ki) {
             allapotsor::esemenykori_frissites(&app, &a.borrow(), &nyitas_prioritas, &[]);
         }
     });
 
-    let (gyenge, a, ki, lapoz_prioritas) = (
+    let (gyenge, a, lapozas_ki, lapoz_prioritas) = (
         app.as_weak(),
         Rc::clone(allapot),
         ki.clone(),
@@ -759,7 +768,7 @@ fn visszahivasok(
     );
     app.on_lapozas(move |irany| {
         let Some(app) = gyenge.upgrade() else { return };
-        if racs_felulet::nezo_lapozasa(&app, &a, irany, &ki) {
+        if racs_felulet::nezo_lapozasa(&app, &a, irany, &lapozas_ki) {
             allapotsor::esemenykori_frissites(&app, &a.borrow(), &lapoz_prioritas, &[]);
         }
     });

@@ -807,13 +807,14 @@ fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), S
         // sort vetjük össze; a pontos szöveget a PicasaPy futtatásával mért próbák ellenőrzik.
         let py_hatter = alap.0.join(format!("picasapy-allapotsor-{nev}-hatter.png"));
         let rust_hatter = alap.0.join(format!("picarust-allapotsor-{nev}-hatter.png"));
-        kivag_es_ment(&py_sav, &py_hatter, 0, 0, szelesseg, 1)?;
+        kivag_es_ment(&py_kep, &py_hatter, 0, 0, szelesseg, 1)?;
         kivag_es_ment(&rust_sav, &rust_hatter, 0, 0, szelesseg, 1)?;
         let elteres = png_osszevetese(&rust_hatter, &py_hatter, 64)?;
         writeln!(
             std::io::stdout(),
             "FELULETHUSEG: allapotsor-{nev} kuszob=64 eltero={}/{}",
-            elteres.eltero_pixel, elteres.osszes_pixel
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
         )
         .map_err(|hiba| hiba.to_string())?;
         if elteres.eltero_arany() > FELULETHUSEG_HATAR {
