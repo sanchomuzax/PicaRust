@@ -622,3 +622,36 @@ fn a_fajl_mappa_hozzaadasa_menu_valodi_kattintassal_nyitja_meg() -> Result<(), S
     .join()
     .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
 }
+
+#[cfg(unix)]
+#[test]
+fn a_regi_szimlinkes_kizaras_a_mappakezelo_megnyitasa_utan_is_rejtve_marad() -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    thread::spawn(|| {
+        let mut proba = Proba::uj(680)?;
+        let link = proba.ideiglenes.join("regi-kizaras-link");
+        symlink(&proba.kizarando, &link).map_err(|hiba| hiba.to_string())?;
+        let kizaras = link.to_string_lossy().into_owned();
+        fs::write(
+            proba.adatmappa.join("scanlist.txt"),
+            pr_scan::scanlist::write_scan_list(&[], std::slice::from_ref(&kizaras), &[]),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        if !proba.oldalsavban_latszik(&proba.kizarando) {
+            return Err("a próba induló oldalsávjából hiányzik a kizárandó mappa".to_owned());
+        }
+        proba.menubol_megnyit(6, "menuToolsFolderManager")?;
+        proba.varj("a Mappakezelő scanlist-betöltésére", |proba| {
+            !proba.app.get_mappakezelo_betoltes()
+        })?;
+
+        if proba.oldalsavban_latszik(&proba.kizarando) {
+            return Err("a szimbolikus linkkel kizárt mappa visszakerült az oldalsávba".to_owned());
+        }
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
+}

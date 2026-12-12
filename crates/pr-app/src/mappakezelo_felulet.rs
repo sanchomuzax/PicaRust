@@ -501,7 +501,7 @@ impl Kezelo {
                     self.varakozas_szoveg.clear();
                     valtozasok.push(Valtozas::Beallitasok(
                         self.figyelt.clone(),
-                        self.scanlista.excluded.clone(),
+                        adat.kizart_gyokerek,
                     ));
                 }
                 Uzenet::Betoltve(Err(hiba)) => {
@@ -528,7 +528,7 @@ impl Kezelo {
                     });
                     valtozasok.push(Valtozas::Beallitasok(
                         self.figyelt.clone(),
-                        self.scanlista.excluded.clone(),
+                        adat.kizart_gyokerek,
                     ));
                 }
                 Uzenet::Mentes(Err(hiba)) => {

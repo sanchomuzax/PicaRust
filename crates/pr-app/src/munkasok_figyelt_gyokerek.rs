@@ -10,8 +10,18 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
         fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
         figyelt_gyokerek: beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
-        kizart_gyokerek: beallitas_tar::scanlista_beolvas(gyorstar).excluded,
+        kizart_gyokerek: feloldott_kizarasok(&beallitas_tar::scanlista_beolvas(gyorstar).excluded),
     }
+}
+
+/// A scanlistben tárolt kizárásokat ugyanazzal a feloldóval alakítja az oldalsáv előtagjaivá,
+/// amelyet a képtár bejárása is használ.
+pub(crate) fn feloldott_kizarasok(kizart: &[String]) -> Vec<String> {
+    kizart
+        .iter()
+        .map(|ut| pr_scan::bejaras_szabalyok::feloldott_utvonal(Path::new(ut)))
+        .map(|ut| ut.to_string_lossy().into_owned())
+        .collect()
 }
 
 fn kizart_utak(kizart: &[String]) -> Vec<PathBuf> {

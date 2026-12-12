@@ -22,6 +22,7 @@ pub(super) struct BetoltottAdat {
     pub(super) figyelt: Vec<String>,
     pub(super) arckizart: Vec<String>,
     pub(super) scanlista: ScanList,
+    pub(super) kizart_gyokerek: Vec<String>,
     pub(super) sirkovek: Vec<String>,
     pub(super) elnemitott: Vec<Kulcs>,
     pub(super) sorok: Vec<SorAdat>,
@@ -46,6 +47,7 @@ pub(super) struct MentesUtan {
     pub(super) figyelt: Vec<String>,
     pub(super) arckizart: Vec<String>,
     pub(super) scanlista: ScanList,
+    pub(super) kizart_gyokerek: Vec<String>,
     pub(super) sirkovek: Vec<String>,
     pub(super) elnemitott: Vec<Kulcs>,
     /// A mentés közben elutasított figyelési és keresési kérések.
@@ -74,6 +76,8 @@ pub(super) fn betolt(
         .map(|ut| normalizalt(Path::new(ut)))
         .collect();
     let scanlista = scanlista_beolvas(gyorstar);
+    let kizart_gyokerek =
+        crate::munkasok::figyelt_gyokerek::feloldott_kizarasok(&scanlista.excluded);
     let sirkovek = listat_olvas(&gyorstar.join(SIRKOVEK_FAJL));
     let elnemitott = listat_olvas(&gyorstar.join(ELMENITES_FAJL))
         .iter()
@@ -87,6 +91,7 @@ pub(super) fn betolt(
         figyelt,
         arckizart,
         scanlista,
+        kizart_gyokerek,
         sirkovek,
         elnemitott,
         sorok,
@@ -298,6 +303,8 @@ pub(super) fn mentes_vegrehajtasa(
         }
     }
     let scan_bajtok = write_scan_list(&scanlista.scanned, &scanlista.excluded, &scanlista.included);
+    let kizart_gyokerek =
+        crate::munkasok::figyelt_gyokerek::feloldott_kizarasok(&scanlista.excluded);
     let sirkov_bajtok = pr_scan::watched::write_watched_folders(&vegso_sirkovek);
     let elnemitott_bajtok = elnemitott
         .iter()
@@ -342,6 +349,7 @@ pub(super) fn mentes_vegrehajtasa(
         figyelt: terv.watched,
         arckizart: terv.faces_excluded,
         scanlista,
+        kizart_gyokerek,
         sirkovek: vegso_sirkovek,
         elnemitott,
         elutasitasok,
