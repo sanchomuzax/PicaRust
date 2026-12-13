@@ -28,6 +28,7 @@ import talca_csuszka_picasapy as talca  # noqa: E402
 
 SZELES, MAGAS = 1000, 680
 DARAB = 65
+HIBAUZENET = "A .picasa.ini fájl írása nem sikerült: engedély megtagadva a 01-album mappában."
 
 
 def piros_keptar(gyoker: Path, _picasapy: Path) -> None:
@@ -111,6 +112,19 @@ def main() -> None:
         with (args.kimenet / "geometria.txt").open("a", encoding="utf-8") as fajl:
             fajl.write(
                 f"{szelesseg} x={sav[0]} y={sav[1]} w={sav[2]} h={sav[3]}\n"
+            )
+        banner = ablak.findChild(QObject, "errorBanner")
+        felirat = ablak.findChild(QObject, "errorBannerText")
+        if banner is None or felirat is None:
+            raise RuntimeError("a hibasav elemei nem talalhatok")
+        banner.setProperty("notice", False)
+        banner.setProperty("colorNoticeActive", False)
+        felirat.setProperty("text", HIBAUZENET)
+        racs._var_allando_kepre(qt_app, ablak)
+        hiba = teglalap("errorBanner")
+        with (args.kimenet / "geometria.txt").open("a", encoding="utf-8") as fajl:
+            fajl.write(
+                f"hiba {szelesseg} x={hiba[0]} y={hiba[1]} w={hiba[2]} h={hiba[3]}\n"
             )
     else:
         kep = ablak.grabWindow()

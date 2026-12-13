@@ -139,8 +139,9 @@ component MenuElemSor inherits Rectangle {
 
     // a sor szélességét ez adja: pipahely, felirat, billentyű, almenünyíl
     HorizontalLayout {
-        // a PicasaPy menüsora a szöveg és a sor jobb széle közt 6 px-t hagy (mérve: 288,97 és 294,97)
-        padding-right: 6px;
+        // A Kísérleti panel sora 6 px-es margónál 246 px, a PicasaPy-ban 240,73 px. A 2 px-es
+        // margóval 242 px lesz; a maradék 1,27 px a mért betűszélesség-különbség.
+        padding-right: root.szint == 2 ? 2px : 6px;
         Rectangle {
             // Csak a kapcsolható sornak kell a jelölő helye; a többi felirat 6 px-ről indul.
             width: root.tetel.kapcsolhato ? 24px : 6px;
@@ -239,12 +240,12 @@ export component MenuLenyilo inherits Rectangle {
     in property <int> panel;
     in property <int> szint;
     in property <length> max-magassag;
-    // Az almenük aktuális sora (a Qt Menu currentIndex-e): nyitáskor az első, a sorok állítják.
-    property <int> aktualis: root.szint >= 2 ? 0 : -1;
+    // A PicasaPy programozott megnyitáskor nem jelöl ki sort; rámutatáskor a sor állítja.
+    property <int> aktualis: -1;
 
-    // másik almenü ugyanebben a panelben: az új menü az első sorral kezdődik
+    // másik almenü ugyanebben a panelben: az új menü sor nélkül nyílik meg
     changed panel => {
-        root.aktualis = root.szint >= 2 ? 0 : -1;
+        root.aktualis = -1;
     }
 
     width: max(202px, lista.preferred-width + 2px);
@@ -337,12 +338,14 @@ component MenuCimElem inherits Rectangle {
     }
 }
 
-// Az almenü és az al-almenü a nyitó sor mellett, ha nem fér ki, a másik oldalán. Az elem a
-// teljes ablakot fedje le: a helyek ablak-koordináták.
+// Az almenü és az al-almenü 3 px-t fedjen rá a nyitó sor szélére, mint a PicasaPy QMenu. Ha nem
+// fér ki, a másik oldalán nyílik. Az elem a teljes ablakot fedje le: a helyek ablak-koordináták.
 export component MenuAlmenuk inherits Rectangle {
     if MenuAllapot.al1 >= 0: MenuLenyilo {
         property <length> jobbra: MenuAllapot.al1-hely.x + MenuAllapot.al1-hely.szelesseg;
-        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al1-hely.x - self.width);
+        x: self.jobbra + self.width <= root.width
+            ? self.jobbra - 3px
+            : max(0px, MenuAllapot.al1-hely.x - self.width + 3px);
         y: max(0px, min(MenuAllapot.al1-hely.y - 1px, root.height - self.height));
         panel: MenuAllapot.al1;
         szint: 2;
@@ -350,7 +353,9 @@ export component MenuAlmenuk inherits Rectangle {
     }
     if MenuAllapot.al2 >= 0: MenuLenyilo {
         property <length> jobbra: MenuAllapot.al2-hely.x + MenuAllapot.al2-hely.szelesseg;
-        x: self.jobbra + self.width <= root.width ? self.jobbra : max(0px, MenuAllapot.al2-hely.x - self.width);
+        x: self.jobbra + self.width <= root.width
+            ? self.jobbra - 3px
+            : max(0px, MenuAllapot.al2-hely.x - self.width + 3px);
         y: max(0px, min(MenuAllapot.al2-hely.y - 1px, root.height - self.height));
         panel: MenuAllapot.al2;
         szint: 3;
