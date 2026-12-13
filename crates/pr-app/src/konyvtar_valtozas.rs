@@ -51,6 +51,16 @@ impl Kezelo {
         lista: AlbumLista,
         forras: Option<AlbumForras>,
     ) {
+        let rejtett_kepek = lista.rejtettek().clone();
+        let rejtett_mappak = lista.rejtett_mappak().clone();
+        self.allapot
+            .borrow_mut()
+            .rejtettek_beallit(rejtett_kepek);
+        self.modell.ujraepit();
+        self.kijeloles_frissites(app);
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .rejtett_mappak_beallit(app, rejtett_mappak);
         let nezet = {
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
             oldalsav.albumok.forras_atvetele(forras);
@@ -86,7 +96,7 @@ impl Kezelo {
     }
 
     /// Csak akkor cseréli az album-rácsot, ha a képei megváltoztak.
-    fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
+    pub(super) fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
         if !self.ugyanazok_a_kepek(nezet) {
             let munkak = self.racsot_cserel(app, &Valtozasok::default(), nezet);
             self.hatterbe_kuld(munkak);

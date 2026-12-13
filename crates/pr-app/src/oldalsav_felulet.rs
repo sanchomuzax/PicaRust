@@ -112,6 +112,8 @@ pub(crate) struct OldalsavKezelo {
     volt_felhasznaloi_valtas: bool,
     volt_szelesseg_felhasznaloi_valtas: bool,
     nezet_sorok: Vec<MappaRendezesiSor>,
+    rejtett_mappak: HashSet<PathBuf>,
+    rejtettek_latszanak: bool,
     kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
 }
@@ -135,6 +137,8 @@ impl OldalsavKezelo {
             volt_felhasznaloi_valtas: false,
             volt_szelesseg_felhasznaloi_valtas: false,
             nezet_sorok: Vec::new(),
+            rejtett_mappak: HashSet::new(),
+            rejtettek_latszanak: false,
             kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
         }
@@ -207,6 +211,19 @@ impl OldalsavKezelo {
         }
     }
 
+    pub(super) fn rejtett_mappak_beallit(&mut self, app: &AppWindow, mappak: HashSet<PathBuf>) {
+        self.rejtett_mappak = mappak;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+
+    pub(super) fn rejtettek_latszanak(&mut self, app: &AppWindow, latszanak: bool) {
+        self.rejtettek_latszanak = latszanak;
+        self.albumok.rejtettek_latszanak(latszanak);
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+
     pub(super) fn indulo_mappak_ha_nincs_adat(&mut self, app: &AppWindow, mappak: &[Mappa]) {
         if self.volt_nezet_adat || mappak.is_empty() {
             return;
@@ -251,7 +268,9 @@ impl OldalsavKezelo {
             .nezet_sorok
             .iter()
             .filter(|sor| {
-                !self
+                (self.rejtettek_latszanak
+                    || !self.rejtett_mappak.contains(Path::new(&sor.ut)))
+                    && !self
                     .kizart_gyokerek
                     .iter()
                     .any(|gyoker| std::path::Path::new(&sor.ut).starts_with(gyoker))

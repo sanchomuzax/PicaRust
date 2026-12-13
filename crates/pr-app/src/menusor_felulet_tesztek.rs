@@ -17,6 +17,8 @@ mod diavetites;
 mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
+#[path = "rejtett_kepek_felulet_tesztek.rs"]
+mod rejtett_kepek;
 // a helyi menük tesztjei ugyanezen a próbapadon (#357)
 #[path = "betu_felulet_tesztek.rs"]
 mod betu; // a beágyazott Open Sans szélességei ugyanezen a próbapadon (#419)
@@ -352,6 +354,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuToolsFolderManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsImportFromPicasa ",
+        "menuViewHidden ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
         "menuViewThumbCaptionResolution"
@@ -638,7 +641,10 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
         .filter(|a| {
             !matches!(
                 *a,
-                "menuViewLibraryView" | "menuViewSlideshow" | "menuViewTimeline"
+                "menuViewLibraryView"
+                    | "menuViewSlideshow"
+                    | "menuViewTimeline"
+                    | "menuViewHidden"
             )
         })
         .filter(|a| !a.starts_with("menuViewThumbCaption"))

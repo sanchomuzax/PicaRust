@@ -71,6 +71,7 @@ impl Proba {
         let diavetites = crate::diavetites_felulet::bekot(&app, &allapot, None, &eredmeny_ki);
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
+            rejtett_tarolt: false,
             modell,
             allapot,
             oldalsav_kezelo: Rc::default(),

@@ -22,6 +22,10 @@ use crate::naplo;
 pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
 /// A mappapanel szélességének programbeállítás-kulcsa.
 pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
+/// A rejtett képek és mappák láthatóságának tárolt értéke.
+pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
+/// A rejtett gyűjtemény tárolt jelszólenyomata.
+pub(crate) const KULCS_REJTETT_JELSZO: &str = "view/hiddenPasswordHash";
 
 /// A tartós tárolóból beolvasott, birtokolt beállításértékek.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -34,6 +38,8 @@ pub struct TaroltMappalistaAdat {
     pub gyoker: Option<String>,
     pub rendezes: Option<String>,
     pub forditott: Option<String>,
+    pub(crate) rejtettek_latszanak: Option<String>,
+    pub(crate) rejtett_jelszo_lenyomat: Option<String>,
 }
 
 impl TaroltMappalistaAdat {
@@ -93,6 +99,8 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_GYOKER => adat.gyoker = Some(ertek),
             KULCS_RENDEZES => adat.rendezes = Some(ertek),
             KULCS_FORDITOTT => adat.forditott = Some(ertek),
+            KULCS_REJTETT_KEPEK => adat.rejtettek_latszanak = Some(ertek),
+            KULCS_REJTETT_JELSZO => adat.rejtett_jelszo_lenyomat = Some(ertek),
             _ => {}
         }
     }
