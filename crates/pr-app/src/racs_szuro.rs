@@ -3,7 +3,7 @@
 //! képsorok a látszó képek listájának helyeire mutatnak.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::Allapot;
 use crate::elrendezes::{self, SorTipus, Tartomany};
@@ -41,6 +41,10 @@ impl Allapot {
         self.szures.rejtettek = rejtettek;
         self.valtozat += 1;
         self.elrendez();
+    }
+
+    pub(super) fn rejtett_e(&self, ut: &Path) -> bool {
+        self.szures.rejtettek.contains(ut)
     }
 
     pub(crate) fn rejtettek_latszanak(&mut self, latszanak: bool) {

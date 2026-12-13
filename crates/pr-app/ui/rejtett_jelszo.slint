@@ -16,26 +16,28 @@ export component RejtettJelszoReteg inherits Rectangle {
     in property <length> ablak-szel;
     in property <length> ablak-mag;
     visible: RejtettJelszoAllapot.nyitva;
-    background: #00000066;
+    background: #00000012;
 
     TouchArea { }
 
     Rectangle {
-        x: max(12px, (root.ablak-szel - 420px) / 2);
-        y: max(12px, (root.ablak-mag - 190px) / 2);
-        width: min(420px, root.ablak-szel - 24px);
-        height: 164px;
+        x: max(12px, (root.ablak-szel - 432px) / 2);
+        y: max(42px, (root.ablak-mag - 204px) / 2 + 30px);
+        width: min(432px, root.ablak-szel - 24px);
+        height: 175px;
+        border-width: 1px;
+        border-color: #c6c6c6;
         background: #eaeaea;
 
         Rectangle {
             x: 0px;
-            y: -26px;
+            y: -30px;
             width: parent.width;
-            height: 26px;
+            height: 30px;
             background: #d6d6d6;
             Text {
-                x: 10px;
-                width: parent.width - 20px;
+                x: 6px;
+                width: parent.width - 12px;
                 height: parent.height;
                 text: RejtettJelszoAllapot.cim;
                 font-size: 12px;
@@ -45,10 +47,10 @@ export component RejtettJelszoReteg inherits Rectangle {
         }
 
         FocusScope {
-            x: 14px;
-            y: 12px;
-            width: parent.width - 28px;
-            height: parent.height - 24px;
+            x: 6px;
+            y: 7px;
+            width: parent.width - 12px;
+            height: parent.height - 14px;
             forward-focus: jelszo-mezo;
 
             key-pressed(esemeny) => {
@@ -60,19 +62,20 @@ export component RejtettJelszoReteg inherits Rectangle {
             }
 
             Text {
+                x: 0px;
+                y: 0px;
                 width: parent.width;
-                height: 32px;
+                height: 16px;
                 text: RejtettJelszoAllapot.kerdes;
                 font-size: 12px;
                 color: #202020;
-                wrap: word-wrap;
             }
 
             Rectangle {
                 x: 0px;
-                y: 38px;
-                width: parent.width;
-                height: 24px;
+                y: 24px;
+                width: min(390px, parent.width);
+                height: 25px;
                 border-width: 1px;
                 border-color: #b7b7b7;
                 background: #ffffff;
@@ -94,10 +97,10 @@ export component RejtettJelszoReteg inherits Rectangle {
             }
 
             Rectangle {
-                x: parent.width - 178px;
-                y: 91px;
-                width: 78px;
-                height: 29px;
+                x: 340px;
+                y: 137px;
+                width: 80px;
+                height: 27px;
                 border-radius: 2px;
                 border-width: 1px;
                 border-color: #bbbbbb;
@@ -107,7 +110,7 @@ export component RejtettJelszoReteg inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: RejtettJelszoAllapot.megse;
-                    font-size: 16px;
+                    font-size: 14px;
                     color: RejtettJelszoAllapot.folyamatban ? #8b8b8b : #202020;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -119,9 +122,9 @@ export component RejtettJelszoReteg inherits Rectangle {
             }
 
             Rectangle {
-                x: parent.width - 92px;
-                y: 91px;
-                width: 92px;
+                x: 0px;
+                y: 96px;
+                width: 78px;
                 height: 29px;
                 border-radius: 2px;
                 border-width: 1px;
@@ -132,7 +135,7 @@ export component RejtettJelszoReteg inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: RejtettJelszoAllapot.megnyitas;
-                    font-size: 16px;
+                    font-size: 14px;
                     color: jelszo-mezo.text == "" || RejtettJelszoAllapot.folyamatban
                         ? #ffffffb0 : #ffffff;
                     horizontal-alignment: center;

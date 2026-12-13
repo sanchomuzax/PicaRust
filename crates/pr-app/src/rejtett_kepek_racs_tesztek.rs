@@ -7,7 +7,9 @@ use crate::munkasok::{Foto, Mappa};
 use crate::felulet_generalt::RejtettJelszoAllapot;
 use slint::{ComponentHandle, Model};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+
+include!("../tests/data/racs_keptar_mintak.rs");
 
 fn proba() -> Result<(Proba, PathBuf), String> {
     let gyoker = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -82,9 +84,9 @@ fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
         rajzolo.render(&mut puffer, 1000);
     });
     let ablak = proba.ablak.size();
-    // A párbeszéd 420 px-es doboza és a 92x29 px-es Megnyitás-gomb helye a Slint-elrendezésből.
-    let vart_x = ((ablak.width as f32 - 420.0) / 2.0).max(12.0) + 14.0 + 300.0;
-    let vart_y = ((ablak.height as f32 - 190.0) / 2.0).max(12.0) + 12.0 + 91.0;
+    // A párbeszéd 432x204 px-es teljes dobozához és a gomb Slint-geometriájához igazodik.
+    let vart_x = ((ablak.width as f32 - 432.0) / 2.0).max(12.0) + 6.0;
+    let vart_y = ((ablak.height as f32 - 204.0) / 2.0 + 30.0).max(42.0) + 7.0 + 96.0;
     let komponens = WindowInner::from_pub(proba.app.window()).component();
     let komponens_pin = VRc::borrow_pin(&komponens);
     komponens_pin
@@ -101,7 +103,7 @@ fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
             elem.downcast::<TouchArea>()?;
             let geometria = elem.geometry();
             let eredet = elem.map_to_window(geometria.origin);
-            (geometria.size.width == 92.0
+            (geometria.size.width == 78.0
                 && geometria.size.height == 29.0
                 && (eredet.x - vart_x).abs() < 1.0
                 && (eredet.y - vart_y).abs() < 1.0)
@@ -326,6 +328,222 @@ fn a_kapcsolo_hatterben_ujraolvassa_a_rejtett_mappakat() -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(50));
     }
     Ok(())
+}
+
+#[test]
+fn indulaskor_a_rejtett_mappak_nem_jelennek_meg_a_mappalistaban() -> Result<(), String> {
+    let (mut proba, gyorstar) = proba()?;
+    let _tak = Torles(&gyorstar);
+    let konyvtar = gyorstar.with_file_name(format!("pr-461-konyvtar-{}", std::process::id()));
+    if konyvtar.exists() {
+        std::fs::remove_dir_all(&konyvtar).map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::create_dir_all(&konyvtar).map_err(|hiba| hiba.to_string())?;
+    let _konyvtar_tak = Torles(&konyvtar);
+    let gyoker = konyvtar.join("konyvtar");
+    let rejtett = gyoker.join("rejtett");
+    std::fs::create_dir_all(&rejtett).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        rejtett.join(".picasa.ini"),
+        "[Picasa]\nP2category=Hidden Folders\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let foto_ut = rejtett.join("kep.png");
+    image::RgbImage::from_pixel(2, 2, image::Rgb([30, 60, 90]))
+        .save(&foto_ut)
+        .map_err(|hiba| hiba.to_string())?;
+    proba.kezelo.gyorstar = Some(gyorstar.clone());
+    proba.kezelo.indulo.kesz = false;
+
+    crate::munkasok::indit_indulo_beolvasas_nezetre(
+        gyoker,
+        gyorstar.clone(),
+        gyorstar.join("arcok.tsv"),
+        proba.kezelo.eredmeny_kuldo().clone(),
+    );
+
+    let hatarido = Instant::now() + Duration::from_secs(5);
+    while !proba.kezelo.indulo.kesz || !proba.kezelo.mappa_sor.is_empty() {
+        proba.kezelo.utem(&proba.app);
+        if Instant::now() >= hatarido {
+            return Err("a képtár induló feldolgozása időtúllépéssel leállt".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let rejtett_mappak =
+        crate::albumok_olvasas::rejtett_mappak_ujraolvasasa(&gyorstar)?;
+    assert!(
+        rejtett_mappak.contains(&rejtett),
+        "a próba könyvtárát az index nem jelölte rejtettnek: {rejtett_mappak:?}"
+    );
+    assert_eq!(
+        proba.app.get_mappak().row_count(),
+        0,
+        "indulás után látható maradt a rejtett mappa"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<(), String> {
+    let munkafa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?
+        .to_path_buf();
+    let alap = munkafa
+        .join(".tmp")
+        .join(format!("pr-461-kepernyokep-{}", std::process::id()));
+    if alap.exists() {
+        std::fs::remove_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::create_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
+    let _tak = Torles(&alap);
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    for minta in RACS_MINTA_KEPEK {
+        let cel = keptar.join(minta.ut);
+        if let Some(szulo) = cel.parent() {
+            std::fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
+        }
+        std::fs::write(&cel, hex_bajtok(minta.hexa)?).map_err(|hiba| hiba.to_string())?;
+        std::fs::File::options()
+            .write(true)
+            .open(&cel)
+            .and_then(|fajl| {
+                fajl.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(minta.mtime))
+            })
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::write(
+        keptar.join("2024-nyar").join(".picasa.ini"),
+        "[kep-0.jpg]\nhidden=yes\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        keptar.join("2025-tel").join(".picasa.ini"),
+        "[Picasa]\nP2category=Hidden Folders\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let picasapy_meres = munkafa.join(".meres/picasapy-rejtett");
+    let picasapy_racs = picasapy_meres.join("picasapy-rejtett-racs.png");
+    let picasapy_kapu = picasapy_meres.join("picasapy-jelszo-kapu.png");
+    if !picasapy_racs.is_file() || !picasapy_kapu.is_file() {
+        return Err("hiányzik a futtatott PicasaPy rejtett nézetének képe".to_owned());
+    }
+
+    let racs_gyorstar = gyorstar.join("racs");
+    beallitas_tar::kiir(
+        &racs_gyorstar,
+        &[
+            (
+                crate::mappalista_nezet::KULCS_FA_NEZET,
+                crate::mappalista_nezet::TaroltErtek::Logikai(false),
+            ),
+            (
+                crate::mappalista_nezet::KULCS_RENDEZES,
+                crate::mappalista_nezet::TaroltErtek::Szoveg("name".to_owned()),
+            ),
+            (
+                beallitas_tar::KULCS_REJTETT_KEPEK,
+                crate::mappalista_nezet::TaroltErtek::Logikai(true),
+            ),
+        ],
+    )?;
+    let racs_kimenet = gyorstar.join("picarust-rejtett-racs.png");
+    let racs_cel = kepernyokep_cel(&keptar, &racs_gyorstar, &racs_kimenet);
+    crate::kepernyokep::keszit(&racs_cel)?;
+    let racs_elteres = felulethuseg_merese("rejtett-racs", &racs_kimenet, &picasapy_racs)?;
+    let kapu_gyorstar = gyorstar.join("kapu");
+    let lenyomat = Lenyomat::picasa(&Jelszo::uj("titok"));
+    beallitas_tar::kiir(
+        &kapu_gyorstar,
+        &[
+            (
+                crate::mappalista_nezet::KULCS_FA_NEZET,
+                crate::mappalista_nezet::TaroltErtek::Logikai(false),
+            ),
+            (
+                crate::mappalista_nezet::KULCS_RENDEZES,
+                crate::mappalista_nezet::TaroltErtek::Szoveg("name".to_owned()),
+            ),
+            (
+                beallitas_tar::KULCS_REJTETT_KEPEK,
+                crate::mappalista_nezet::TaroltErtek::Logikai(true),
+            ),
+            (
+                beallitas_tar::KULCS_REJTETT_JELSZO,
+                crate::mappalista_nezet::TaroltErtek::Szoveg(lenyomat.szoveg().to_owned()),
+            ),
+        ],
+    )?;
+    let kapu_kimenet = gyorstar.join("picarust-jelszo-kapu.png");
+    let kapu_cel = kepernyokep_cel(&keptar, &kapu_gyorstar, &kapu_kimenet);
+    crate::kepernyokep::keszit_rejtett_jelszo_kapu(&kapu_cel)?;
+    let kapu_elteres = felulethuseg_merese("jelszo-kapu", &kapu_kimenet, &picasapy_kapu)?;
+    if !racs_elteres.egyezik(0.05) || !kapu_elteres.egyezik(0.05) {
+        return Err(format!(
+            "felülethűségi eltérés meghaladja az 5%-ot: rács={}/{}, jelszókapu={}/{}",
+            racs_elteres.eltero_pixel,
+            racs_elteres.osszes_pixel,
+            kapu_elteres.eltero_pixel,
+            kapu_elteres.osszes_pixel
+        ));
+    }
+    Ok(())
+}
+
+fn kepernyokep_cel(
+    keptar: &std::path::Path,
+    gyorstar: &std::path::Path,
+    kimenet: &std::path::Path,
+) -> crate::kepernyokep::KepernyokepCel {
+    crate::kepernyokep::KepernyokepCel {
+        gyoker: keptar.to_path_buf(),
+        gyorstar: gyorstar.to_path_buf(),
+        kimenet: kimenet.to_path_buf(),
+        szelesseg: 1000,
+        magassag: 680,
+        aktiv_mappa: Some(0),
+        allapot: None,
+        nezo_id: None,
+        kereses: None,
+        kijelolt: None,
+        cella_meret: 144,
+        // A PicasaPy mérés utolsó beállított módja a felbontás.
+        felirat_mod: "resolution".to_owned(),
+    }
+}
+
+fn hex_bajtok(szoveg: &str) -> Result<Vec<u8>, String> {
+    let bajtok = szoveg.as_bytes();
+    if !bajtok.len().is_multiple_of(2) {
+        return Err("páratlan hosszú hexa adat".to_owned());
+    }
+    bajtok
+        .chunks_exact(2)
+        .map(|par| {
+            let par = std::str::from_utf8(par).map_err(|hiba| hiba.to_string())?;
+            u8::from_str_radix(par, 16).map_err(|hiba| hiba.to_string())
+        })
+        .collect()
+}
+
+fn felulethuseg_merese(
+    nev: &str,
+    rust: &std::path::Path,
+    picasapy: &std::path::Path,
+) -> Result<crate::kepernyokep::KepElteres, String> {
+    let elteres = crate::kepernyokep::png_osszevetese(rust, picasapy, 64)?;
+    use std::io::Write;
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG: {nev} kuszob=64 eltero={}/{}",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    Ok(elteres)
 }
 
 #[test]
