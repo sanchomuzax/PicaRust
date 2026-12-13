@@ -85,10 +85,8 @@ fn a_mentes_utan_beolvasott_kulso_mappa_kihagyja_a_linkes_kizarast() -> Result<(
         let lathato = uj_kulso.join("lathato");
         fs::create_dir_all(&kizarando).map_err(|hiba| hiba.to_string())?;
         fs::create_dir_all(&lathato).map_err(|hiba| hiba.to_string())?;
-        fs::write(kizarando.join("kizart.jpg"), b"kep")
-            .map_err(|hiba| hiba.to_string())?;
-        fs::write(lathato.join("lathato.jpg"), b"kep")
-            .map_err(|hiba| hiba.to_string())?;
+        fs::write(kizarando.join("kizart.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
+        fs::write(lathato.join("lathato.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
         let link = proba.ideiglenes.join("regi-kizaras-link");
         symlink(&kizarando, &link).map_err(|hiba| hiba.to_string())?;
 
@@ -103,9 +101,9 @@ fn a_mentes_utan_beolvasott_kulso_mappa_kihagyja_a_linkes_kizarast() -> Result<(
         if proba.app.get_mappakezelo_kijelolt_allapot().as_str() != "none" {
             return Err("a linkes kizárás nem lett kijelölve".to_owned());
         }
-        proba.app.invoke_mappakezelo_mappa_valasztva(
-            uj_kulso.to_string_lossy().into_owned().into(),
-        );
+        proba
+            .app
+            .invoke_mappakezelo_mappa_valasztva(uj_kulso.to_string_lossy().into_owned().into());
         proba.kattint_allapot("always");
         if proba.app.get_mappakezelo_kijelolt_allapot().as_str() != "always" {
             return Err("az új külső mappa figyelése nem lett kijelölve".to_owned());
