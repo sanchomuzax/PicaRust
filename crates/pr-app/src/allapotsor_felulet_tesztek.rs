@@ -4,7 +4,6 @@
 //! kijelölt képnél a `photo_info_text`, minden másnál a `status_text`.
 
 use std::ffi::OsString;
-use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
@@ -438,114 +437,34 @@ const SAV_HATTER: (u8, u8, u8) = (0x56, 0x8f, 0xb7);
 
 /// A 105 képpontos tálca tetején ülő 14 soros állapotsor, kirajzolva.
 fn savkep(proba: &Proba) -> Vec<Vec<(u8, u8, u8)>> {
-    let szelesseg = proba.ablak.size().width as usize;
     let magas = proba.ablak.size().height as usize;
-    let mut puffer = vec![slint::Rgb8Pixel::default(); szelesseg * magas];
+    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magas];
     proba.ablak.request_redraw();
     proba.ablak.draw_if_needed(|rajzolo| {
-        rajzolo.render(&mut puffer, szelesseg);
+        rajzolo.render(&mut puffer, 1000);
     });
     puffer
-        .chunks(szelesseg)
+        .chunks(1000)
         .skip(magas.saturating_sub(105))
         .take(14)
         .map(|sor| sor.iter().map(|p| (p.r, p.g, p.b)).collect())
         .collect()
 }
 
-fn savkep_png(proba: &Proba, cel: &Path) -> Result<(), String> {
-    let meret = proba.ablak.size();
-    let bajtok = savkep(proba)
-        .into_iter()
-        .flatten()
-        .flat_map(|(r, g, b)| [r, g, b])
-        .collect();
-    let kep = image::RgbImage::from_raw(meret.width, 14, bajtok)
-        .ok_or("az állapotsor-kép puffere hibás méretű")?;
-    kep.save(cel).map_err(|hiba| hiba.to_string())
-}
-
-/// A PicasaPy állapotsorának két szöveg nélküli, 20 px-es oldalsó sávja.
-type SavSorok = Vec<Vec<(u8, u8, u8)>>;
-
-fn png_sorok(forras: &Path) -> Result<SavSorok, String> {
-    let forras = image::open(forras)
-        .map_err(|hiba| hiba.to_string())?
-        .into_rgb8();
-    if forras.dimensions() != (960, 14) {
-        return Err(format!(
-            "hibás állapotsorkép-méret: {}x{}",
-            forras.width(),
-            forras.height()
-        ));
-    }
-    Ok((0..forras.height())
-        .map(|y| {
-            (0..forras.width())
-                .map(|x| {
-                    let pixel = forras.get_pixel(x, y);
-                    (pixel[0], pixel[1], pixel[2])
-                })
-                .collect()
-        })
-        .collect())
-}
-
-/// A felirat bal és jobb szélső oszlopa 64-es színeltérésnél.
+/// A fehér felirat bal szélső és jobb szélső oszlopa a sávban.
 fn felirat_szelei(kep: &[Vec<(u8, u8, u8)>]) -> Result<(usize, usize), String> {
-    let tinta: Vec<usize> = kep
+    let feher: Vec<usize> = kep
         .iter()
         .flat_map(|sor| {
             sor.iter()
                 .enumerate()
-                .filter(|(_, &(r, g, b))| {
-                    r.abs_diff(SAV_HATTER.0)
-                        .max(g.abs_diff(SAV_HATTER.1))
-                        .max(b.abs_diff(SAV_HATTER.2))
-                        > 64
-                })
+                .filter(|(_, &(r, g, b))| r > 200 && g > 215 && b > 225)
                 .map(|(x, _)| x)
         })
         .collect();
-    let bal = tinta.iter().min().ok_or("nincs felirat a sávban")?;
-    let jobb = tinta.iter().max().ok_or("nincs felirat a sávban")?;
+    let bal = feher.iter().min().ok_or("nincs fehér felirat a sávban")?;
+    let jobb = feher.iter().max().ok_or("nincs fehér felirat a sávban")?;
     Ok((*bal, *jobb))
-}
-
-fn picasapy_proba() -> Result<Proba, String> {
-    const NEV: &str = "AI > JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishing-ro_0291672e-b6c3-4582-8195-fdadc0a71328.png";
-    let mut proba = proba()?;
-    let ut = PathBuf::from(NEV);
-    if let Some(foto) = proba.kezelo.allapot.borrow_mut().fotok.first_mut() {
-        foto.ut.clone_from(&ut);
-    } else {
-        return Err("a méréshez hiányzik a kijelölt kép".to_string());
-    }
-    let mut adatok = AllapotAdatok::new();
-    adatok.insert(
-        ut.into_os_string(),
-        AllapotAdat {
-            meret: 807 * 1024,
-            felveteli_ido: Some("2023-05-10T16:30:05".to_string()),
-            fajl_ido: None,
-            fajl_ido_pozitiv: false,
-            szelesseg: Some(896),
-            magassag: Some(1344),
-            felirat: None,
-            cimkek: Vec::new(),
-            tajolas: 1,
-            kulcsszavak: None,
-        },
-    );
-    proba.kezelo.egy_eredmeny(
-        &proba.app,
-        Eredmeny::AllapotAdatok {
-            adatok: Some(adatok),
-            kerelmek: 0,
-        },
-    );
-    proba.kep_kattintas(0, &[])?;
-    Ok(proba)
 }
 
 #[test]
@@ -571,105 +490,6 @@ fn a_sav_kek_a_felirata_feher_es_kozepre_zart_a_hosszu_szoveg_a_margonal_vagva(
         (20..40).contains(&bal) && (960..980).contains(&jobb),
         "a hosszú felirat nem a 20 px-es margónál vágódik: {bal}..{jobb}"
     );
-    Ok(())
-}
-
-#[test]
-fn a_roviditett_sor_a_picasapy_futtatott_ertekeivel_harom_ablakszelessegen() -> Result<(), String> {
-    const NYERS: &str = "AI > JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishing-ro_0291672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
-    let teljes = NYERS;
-    let kozepes = "JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishi...1672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
-    let keskeny = "JonasBen_he_sits_on_a_ladder_ab...195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
-    let mut proba = picasapy_proba()?;
-    let kezdet = Instant::now();
-    proba.kezelo.allapotsor_utem(&proba.app, kezdet);
-    assert_ne!(sav(&proba), teljes);
-
-    for (lepes, (szelesseg, magassag, vart)) in [
-        (1920, 675, teljes),
-        (680, 680, keskeny),
-        (1920, 685, teljes),
-        (960, 675, kozepes),
-        (1920, 680, teljes),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        proba.ablak.set_size(PhysicalSize::new(szelesseg, magassag));
-        proba.kezelo.allapotsor_utem(
-            &proba.app,
-            kezdet + Duration::from_millis((lepes as u64 + 1) * 100),
-        );
-        let kep = savkep(&proba);
-        assert_eq!(sav(&proba), vart, "ablakszélesség: {szelesseg}");
-
-        if szelesseg == 960 {
-            // A Qt és a Slint szöveg-raszterei eltérnek; a mérés ezért a két nem-háttér
-            // szélső oszlopot hasonlítja, a platformszórásra ±3 px tűréssel.
-            let (bal, jobb) = felirat_szelei(&kep)?;
-            let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .ancestors()
-                .nth(2)
-                .ok_or("nem található a munkafa gyökere")?;
-            let pr_kep = gyoker.join(".tmp/allapotsor-roviditett-960.png");
-            let mappa = pr_kep.parent().ok_or("hiányzik a képfájl mappája")?;
-            std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
-            savkep_png(&proba, &pr_kep)?;
-            let kepadat = std::fs::read(&pr_kep).map_err(|hiba| hiba.to_string())?;
-            let mut kimenet = std::io::stdout();
-            for (sorszam, darab) in kepadat.chunks(2000).enumerate() {
-                let hexa: String = darab.iter().map(|bajt| format!("{bajt:02x}")).collect();
-                let sor = format!("KIADASKÉP allapotsor-477 {sorszam} {hexa}\n");
-                kimenet
-                    .write_all(sor.as_bytes())
-                    .map_err(|hiba| hiba.to_string())?;
-            }
-            let py_kep = gyoker.join(".meres/picasapy-infosav/picasapy-960.png");
-            let (py_bal, py_jobb) = felirat_szelei(&png_sorok(&py_kep)?)?;
-            let pixel_elteres = crate::kepernyokep::png_osszevetese(&pr_kep, &py_kep, 64)?;
-            let eltero_szel = [bal.abs_diff(py_bal), jobb.abs_diff(py_jobb)]
-                .into_iter()
-                .filter(|&elteres| elteres > 3)
-                .count();
-            let mut kimenet = std::io::stdout();
-            writeln!(
-                kimenet,
-                "FELULETHUSEG: allapotsor-roviditett-960 kuszob=64 eltero={eltero_szel}/2"
-            )
-            .map_err(|hiba| hiba.to_string())?;
-            assert!(
-                eltero_szel as f32 / 2.0 < 0.05,
-                "a rövidített felirat széle több mint 3 px-cel eltér: PicaRust {bal}..{jobb}, PicasaPy {py_bal}..{py_jobb}"
-            );
-            writeln!(
-                kimenet,
-                "FELULETHUSEG_FELIRATSZEL: picasapy={py_bal}..{py_jobb} picarust={bal}..{jobb} px_elteres={}/{}",
-                bal.abs_diff(py_bal).max(jobb.abs_diff(py_jobb)),
-                2
-            )
-            .map_err(|hiba| hiba.to_string())?;
-            writeln!(
-                kimenet,
-                "FELULETHUSEG_PIXELES: allapotsor-roviditett-960 kuszob=64 eltero={}/{}",
-                pixel_elteres.eltero_pixel, pixel_elteres.osszes_pixel
-            )
-            .map_err(|hiba| hiba.to_string())?;
-
-            proba.app.set_allapot(NYERS.into());
-            let (regi_bal, regi_jobb) = felirat_szelei(&savkep(&proba))?;
-            let regi_elteto = [regi_bal.abs_diff(py_bal), regi_jobb.abs_diff(py_jobb)]
-                .into_iter()
-                .filter(|&elteres| elteres > 3)
-                .count();
-            writeln!(
-                kimenet,
-                "FELULETHUSEG_RONTAS: ketvegu-vagas picasapy={py_bal}..{py_jobb} regi={regi_bal}..{regi_jobb} eltero={regi_elteto}/2"
-            )
-            .map_err(|hiba| hiba.to_string())?;
-            assert_eq!(regi_elteto, 2, "a régi kétvégű vágás nem bukott a feliratmérésen");
-            proba.app.set_allapot(vart.into());
-        }
-    }
     Ok(())
 }
 

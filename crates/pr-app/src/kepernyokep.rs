@@ -148,7 +148,6 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         beallitas.kepernyokep_mappakezelo,
         0,
         0,
-        false,
     )
 }
 
@@ -158,12 +157,7 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
-    keszit_menuvel_belso(cel, menu, false, false, 0, 0, false)
-}
-
-#[cfg(test)]
-pub(crate) fn keszit_rejtett_jelszo_kapu(cel: &KepernyokepCel) -> Result<(), String> {
-    keszit_menuvel_belso(cel, None, false, false, 0, 0, true)
+    keszit_menuvel_belso(cel, menu, false, false, 0, 0)
 }
 
 #[cfg(test)]
@@ -179,7 +173,6 @@ pub(crate) fn keszit_diavetitessel(
         false,
         felirat_lepesek,
         dia_lepesek,
-        false,
     )
 }
 
@@ -190,7 +183,6 @@ fn keszit_menuvel_belso(
     mappakezelo: bool,
     felirat_lepesek: usize,
     dia_lepesek: usize,
-    rejtett_jelszo_kapu: bool,
 ) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
@@ -339,11 +331,6 @@ fn keszit_menuvel_belso(
         {
             crate::menusor_felulet::nyisd(&app, menu)?;
         }
-    }
-
-    if rejtett_jelszo_kapu {
-        app.global::<crate::felulet_generalt::RejtettJelszoAllapot>()
-            .set_nyitva(true);
     }
 
     let mappakezelo_kezelo = if mappakezelo {

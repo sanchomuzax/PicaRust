@@ -3,7 +3,7 @@
 //! képsorok a látszó képek listájának helyeire mutatnak.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::Allapot;
 use crate::elrendezes::{self, SorTipus, Tartomany};
@@ -12,8 +12,6 @@ use crate::elrendezes::{self, SorTipus, Tartomany};
 #[derive(Default)]
 pub(super) struct Szures {
     talalatok: Option<HashSet<PathBuf>>,
-    rejtettek: HashSet<PathBuf>,
-    rejtettek_latszanak: bool,
     /// A látszó képek azonosítói növekvő sorrendben, ami a mappák sorrendje.
     lathato: Vec<usize>,
     /// Mappánként a látszó képek helye a `lathato` listában.
@@ -32,33 +30,9 @@ impl Allapot {
         self.szures.talalatok.is_some()
     }
 
-    pub(crate) fn racs_szurt(&self) -> bool {
-        self.szures.talalatok.is_some()
-            || (!self.szures.rejtettek_latszanak && !self.szures.rejtettek.is_empty())
-    }
-
-    pub(crate) fn rejtettek_beallit(&mut self, rejtettek: HashSet<PathBuf>) {
-        self.szures.rejtettek = rejtettek;
-        self.valtozat += 1;
-        self.elrendez();
-    }
-
-    pub(super) fn rejtett_e(&self, ut: &Path) -> bool {
-        self.szures.rejtettek.contains(ut)
-    }
-
-    pub(crate) fn rejtettek_latszanak(&mut self, latszanak: bool) {
-        if self.szures.rejtettek_latszanak == latszanak {
-            return;
-        }
-        self.szures.rejtettek_latszanak = latszanak;
-        self.valtozat += 1;
-        self.elrendez();
-    }
-
     /// A rácsban látszó képek száma.
     pub(crate) fn lathato_db(&self) -> usize {
-        if self.racs_szurt() {
+        if self.szurt() {
             self.szures.lathato.len()
         } else {
             self.fotok.len()
@@ -71,23 +45,18 @@ impl Allapot {
 
     /// A sorok a megadott oszlopszámmal; szűrés közben a találat nélküli mappa kimarad.
     pub(super) fn sorok_oszlopra(&mut self, oszlop: usize) -> Vec<SorTipus> {
-        if !self.racs_szurt() {
+        let Some(talalatok) = &self.szures.talalatok else {
             return elrendezes::sorok(&self.tartomanyok(), oszlop);
-        }
+        };
         let mut lathato = Vec::new();
         let mut mappankent = Vec::with_capacity(self.mappak.len());
         for mappa in &self.mappak {
             let Tartomany { elso, db } = mappa.tartomany;
             let eddig = lathato.len();
             lathato.extend((elso..elso + db).filter(|id| {
-                self.fotok.get(*id).is_some_and(|foto| {
-                    self.szures
-                        .talalatok
-                        .as_ref()
-                        .map_or(true, |talalatok| talalatok.contains(&foto.ut))
-                        && (self.szures.rejtettek_latszanak
-                            || !self.szures.rejtettek.contains(&foto.ut))
-                })
+                self.fotok
+                    .get(*id)
+                    .is_some_and(|foto| talalatok.contains(&foto.ut))
             }));
             mappankent.push(Tartomany {
                 elso: eddig,
@@ -106,7 +75,7 @@ impl Allapot {
 
     /// A rács egy helyén álló kép azonosítója.
     pub(crate) fn foto_a_helyen(&self, hely: usize) -> Option<usize> {
-        if self.racs_szurt() {
+        if self.szurt() {
             self.szures.lathato.get(hely).copied()
         } else {
             Some(hely)
@@ -115,7 +84,7 @@ impl Allapot {
 
     /// A kép helye a rácsban; `None`, ha a szűrés elrejti.
     pub(crate) fn foto_helye(&self, id: usize) -> Option<usize> {
-        if self.racs_szurt() {
+        if self.szurt() {
             self.szures.lathato.binary_search(&id).ok()
         } else {
             Some(id)
@@ -125,7 +94,7 @@ impl Allapot {
     /// A mappa fejlécébe írt képszám: szűrés közben a találatoké.
     pub(crate) fn fejlec_db(&self, mappa: usize) -> usize {
         let teljes = self.mappak.get(mappa).map_or(0, |m| m.teljes_db);
-        if !self.racs_szurt() {
+        if !self.szurt() {
             return teljes;
         }
         self.szures.mappankent.get(mappa).map_or(0, |t| t.db)

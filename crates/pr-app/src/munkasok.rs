@@ -64,7 +64,6 @@ pub enum Eredmeny {
     },
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
-    RejtettJelszoEredmeny(crate::gyujtemeny_jelszo::Valasz),
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
     },
@@ -89,8 +88,6 @@ pub enum Eredmeny {
     },
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
-    /// A háttérből újraolvasott rejtettmappa-útvonalak.
-    RejtettMappak(Result<HashSet<PathBuf>, String>),
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
@@ -123,15 +120,6 @@ pub struct InduloBeallitas {
 pub struct InduloAdat {
     pub mappak: Vec<Mappa>,
     pub arc_kesz_kulcsok: HashSet<String>,
-}
-
-/// A rejtett mappák listáját az indexből, a felület szálától függetlenül frissíti.
-pub(crate) fn indit_rejtett_mappak_ujraolvasast(gyorstar: PathBuf, ki: Sender<Eredmeny>) {
-    std::thread::spawn(move || {
-        prioritas::sajat_szal(prioritas::HATTER);
-        let mappak = crate::albumok_olvasas::rejtett_mappak_ujraolvasasa(&gyorstar);
-        let _ = ki.send(Eredmeny::RejtettMappak(mappak));
-    });
 }
 
 #[derive(Default)]
@@ -198,6 +186,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         ));
         let mut albumok = AlbumForras::uj(&gyorstar);
         let (rendezesi_sorok, albumlista, csillagos_kepek) = albumok.olvas(&mappak);
+        let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
         // az induló mappák előtt megy, hogy a sáv már az első rajznál dátumot írjon
         let _ = beallitas_ki.send(Eredmeny::AllapotAdatok {
             adatok: Some(allapot_adatok_indexbol(&gyorstar)),
@@ -210,7 +199,6 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
             leirasok: mappa_leirasok_olvas(&mappak),
         });
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
-        let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {

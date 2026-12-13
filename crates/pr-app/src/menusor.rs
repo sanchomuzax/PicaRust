@@ -121,7 +121,6 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewLibraryView",
     "menuViewSlideshow",
     "menuViewTimeline",
-    "menuViewHidden",
     "menuViewThumbCaptionNone",
     "menuViewThumbCaptionFilename",
     "menuViewThumbCaptionCaption",
