@@ -23,6 +23,20 @@ fn a_sav_nevkozepen_vag_es_megtartja_a_jobb_mezoket() {
 }
 
 #[test]
+fn a_fejnel_a_picasapy_meresi_hataran_torik() {
+    let szelesseg = |szoveg: &str| match szoveg {
+        "..." | "   DATE   SIZE" | "H" => 1.0,
+        "A" => 11.3,
+        _ => 100.0,
+    };
+
+    assert_eq!(
+        allapot_roviditese("Mappa > ABCDEFGH   DATE   SIZE", 20.0, szelesseg),
+        "...H   DATE   SIZE"
+    );
+}
+
+#[test]
 fn a_racsosszesito_tul_hosszu_farka_mellett_az_elso_mezo_harompont() {
     let teljes =
         "12 kép   2026. január 2., péntek   14 MB a lemezen   Címkék: család (12), természet (8)";

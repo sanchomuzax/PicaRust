@@ -4,7 +4,7 @@
 //! képadatokat a háttérszálak küldik az indexből (`Eredmeny::AllapotAdatok`), a sáv csak a
 //! memóriából számol.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -25,8 +25,6 @@ const MEZO_ELVALASZTO: &str = "   ";
 const ELOTAG_JEL: &str = " > ";
 const HAROMPONT: &str = "...";
 const FEJ_ARANY: f32 = 0.6;
-// A Slint szélessége egész képpontra kerekül; a Qt tört méréséhez 1 px eltérés maradhat.
-const MERESI_KEREKITES: f32 = 1.0;
 
 /// A PicasaPy kétlépcsős rövidítése. A mérőt a megjelenített betű adja meg.
 fn allapot_roviditese(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) -> f32) -> String {
@@ -82,7 +80,7 @@ fn nev_kozepen_vagva(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) ->
     let mut fej = String::new();
     for hossz in 1..=karakterek.len() {
         let jelolt: String = karakterek[..hossz].iter().collect();
-        if szelesseg(&jelolt) > fej_hely + MERESI_KEREKITES {
+        if szelesseg(&jelolt) > fej_hely {
             break;
         }
         fej = jelolt;
@@ -90,7 +88,7 @@ fn nev_kozepen_vagva(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) ->
     let mut far = String::new();
     for hossz in 1..=karakterek.len() - fej.chars().count() {
         let jelolt: String = karakterek[karakterek.len() - hossz..].iter().collect();
-        if szelesseg(&jelolt) > far_hely + MERESI_KEREKITES {
+        if szelesseg(&jelolt) > far_hely {
             break;
         }
         far = jelolt;
@@ -110,13 +108,17 @@ fn elso_mezo(szoveg: &str) -> (&str, &str, &str) {
 
 /// A valódi állapotsor betűjével mér, majd visszaállítja a rövidített feliratot.
 pub(super) fn allapotot_kiirva_rovidit(app: &AppWindow, szoveg: &str) {
-    let ablak = app.window();
-    let hely = ablak.size().width as f32 / ablak.scale_factor() - 40.0;
+    let hely = allapotsor_hely(app);
     let rovid = allapot_roviditese(szoveg, hely, |jelolt| {
         app.set_allapot(jelolt.into());
         app.get_allapot_szoveg_szelesseg()
     });
     app.set_allapot(rovid.into());
+}
+
+fn allapotsor_hely(app: &AppWindow) -> f32 {
+    let ablak = app.window();
+    ablak.size().width as f32 / ablak.scale_factor() - 40.0
 }
 
 const HONAPOK: [&str; 12] = [
@@ -426,9 +428,25 @@ pub(super) struct Sav {
     utolso_rajz: Option<Instant>,
     utolso_felirat: Option<String>,
     tartalom: RefCell<Option<Gyorsitott>>,
+    nyers_szoveg: RefCell<Option<String>>,
+    utolso_szel: Cell<Option<f32>>,
 }
 
 impl Sav {
+    fn allapotot_kiirva_rovidit(&self, app: &AppWindow, szoveg: &str) {
+        self.nyers_szoveg.replace(Some(szoveg.to_owned()));
+        allapotot_kiirva_rovidit(app, szoveg);
+        self.utolso_szel.set(Some(allapotsor_hely(app)));
+    }
+
+    fn ujrarovidit(&self, app: &AppWindow) {
+        let Some(szoveg) = self.nyers_szoveg.borrow().clone() else {
+            return;
+        };
+        allapotot_kiirva_rovidit(app, &szoveg);
+        self.utolso_szel.set(Some(allapotsor_hely(app)));
+    }
+
     /// Felhasználói bevitel: a csendben végezhető háttérmunka felirata visszahúzódik.
     pub(super) fn bevitel(&mut self, most: Instant) {
         self.jelzo.bevitel(most);
@@ -451,6 +469,12 @@ impl Kezelo {
         let helyzet = self.munkahelyzet(app);
         self.sav.jelzo.frissit(helyzet, most);
         let felirat = self.sav.jelzo.felirat();
+        let hely = allapotsor_hely(app);
+        let meret_valtozott = self
+            .sav
+            .utolso_szel
+            .get()
+            .is_some_and(|utolso| utolso != hely);
         let esedekes = self
             .sav
             .utolso_rajz
@@ -459,6 +483,8 @@ impl Kezelo {
             self.sav.utolso_rajz = Some(most);
             self.sav.utolso_felirat = felirat;
             self.allapotsor(app);
+        } else if meret_valtozott {
+            self.sav.ujrarovidit(app);
         }
     }
 
@@ -501,17 +527,18 @@ impl Kezelo {
     pub(super) fn allapotsor(&self, app: &AppWindow) {
         let kereses_hiba = self.kereses.borrow().hibaszoveg();
         if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
-            allapotot_kiirva_rovidit(app, &szoveg);
+            self.sav.allapotot_kiirva_rovidit(app, &szoveg);
             return;
         }
         if !self.indulo.kesz {
-            allapotot_kiirva_rovidit(app, "Képtár betöltése...");
+            self.sav
+                .allapotot_kiirva_rovidit(app, "Képtár betöltése...");
             return;
         }
         let munka = self.sav.jelzo.felirat();
         // változatlan érték nem rajzoltat újra
         let szoveg = munka.unwrap_or_else(|| self.kepadatok_szovege());
-        allapotot_kiirva_rovidit(app, &szoveg);
+        self.sav.allapotot_kiirva_rovidit(app, &szoveg);
     }
 
     fn kepadatok_szovege(&self) -> String {
