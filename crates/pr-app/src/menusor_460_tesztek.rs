@@ -1,7 +1,7 @@
 //! A fő- és almenük megjelenése a PicasaPy futásidejű méréséhez (#460).
 
-use std::path::{Path, PathBuf};
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use slint::{PhysicalSize, Rgb8Pixel};
@@ -195,14 +195,27 @@ fn a_kereses_almenu_elso_sora_kijelolt_es_a_picasapy_helyen_all() -> Result<(), 
         );
         let nyitas_utan = pixel(&puffer, elso.x + 3.0, elso.y + elso.magassag / 2.0)
             .ok_or("a Keresés első sora kívül esik a rajzpufferen")?;
+        // Mérve a PicasaPy-ban valódi egérkattintással (Kísérleti, majd Keresés): az almenü
+        // currentIndex-e 0, az első sor kiemelt, a többi nem, és ez az egér elvitele után is marad.
         assert_eq!(
-            nyitas_utan, MENU_HATTER,
-            "a PicasaPy a programozott megnyitás után nem jelöli ki az első sort; panel={panel}, sor={elso:?}"
+            nyitas_utan, KIJELOLT_HATTER,
+            "a PicasaPy-ban a nyitó sorra kattintva az almenü első sora kiemelt; panel={panel}, sor={elso:?}"
         );
-        proba.mutat(elso.x + 3.0, elso.y + elso.magassag / 2.0);
-        let ra_mutatas = proba.rajz();
+        let masodik = sorok
+            .get(1)
+            .ok_or("a Keresés almenünek nincs második sora")?;
         assert_eq!(
-            pixel(&ra_mutatas, elso.x + 3.0, elso.y + elso.magassag / 2.0),
+            pixel(&puffer, masodik.x + 3.0, masodik.y + masodik.magassag / 2.0),
+            Some(MENU_HATTER),
+            "nyitáskor csak az első sor kiemelt"
+        );
+        let ra_mutatas = egeret_sorra(&proba, masodik);
+        assert_eq!(
+            pixel(
+                &ra_mutatas,
+                masodik.x + 3.0,
+                masodik.y + masodik.magassag / 2.0
+            ),
             Some(KIJELOLT_HATTER),
             "a valódi rámutatás jelölje ki a PicasaPy szerint a sort"
         );

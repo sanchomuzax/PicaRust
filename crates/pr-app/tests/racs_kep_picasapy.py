@@ -438,22 +438,43 @@ def kepeket_keszit(
             )
             if any(elem is None for elem in (eszkoz_menu, kiserleti_menu, kereses_menu, piros_tetel)):
                 raise RuntimeError("az Eszkozok/Kiserleti/Kereses menu nem talalhato")
+            def sorra_kattint(menu, szuro: str) -> None:
+                """A menü azon tételére kattint valódi egéresemény(ek)kel, amelyre a szűrő igaz."""
+                kifejezes = QQmlExpression(
+                    qmlContext(menu),
+                    menu,
+                    "(function(){for(var i=0;i<count;i++){var it=itemAt(i);"
+                    f"if({szuro}){{var p=it.mapToGlobal(Qt.point(it.width/2,it.height/2));"
+                    "return [p.x,p.y]}}return null})()",
+                )
+                eredmeny = kifejezes.evaluate()
+                if kifejezes.hasError():
+                    raise RuntimeError(kifejezes.error().toString())
+                eredmeny = eredmeny[0] if isinstance(eredmeny, tuple) else eredmeny
+                pont = eredmeny.toVariant() if hasattr(eredmeny, "toVariant") else eredmeny
+                if pont is None:
+                    raise RuntimeError(f"a menütétel nem található: {szuro}")
+                helyi = ablak.mapFromGlobal(QPoint(round(float(pont[0])), round(float(pont[1]))))
+                QTest.mouseMove(ablak, helyi)
+                _var_allando_kepre(qt_app, ablak)
+                QTest.mouseClick(
+                    ablak, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, helyi
+                )
+                _var_allando_kepre(qt_app, ablak)
+
+            # A programozott open() nem állít currentIndex-et. A felhasználó a nyitó sorra kattint:
+            # így az almenü első sora kiemelt (currentIndex=0), és ez az egér elvitele után is marad.
             invoke(eszkoz_menu, "open()")
-            invoke(kiserleti_menu, "open()")
-            invoke(kereses_menu, "open()")
-            pont_expr = QQmlExpression(
-                qmlContext(piros_tetel),
-                piros_tetel,
-                "[mapToGlobal(Qt.point(width / 2, height / 2)).x, "
-                "mapToGlobal(Qt.point(width / 2, height / 2)).y]",
+            sorra_kattint(
+                eszkoz_menu,
+                "it.subMenu && it.subMenu.objectName === 'menuToolsExperimental'",
             )
-            global_pont = pont_expr.evaluate().toVariant()
-            if pont_expr.hasError() or global_pont is None:
-                raise RuntimeError("a Keresés első sorának helye nem mérhető")
-            helyi_pont = ablak.mapFromGlobal(
-                QPoint(round(float(global_pont[0])), round(float(global_pont[1])))
+            sorra_kattint(
+                kiserleti_menu,
+                "it.subMenu && (it.subMenu.title === 'Keresés...'"
+                " || it.subMenu.title === 'Search for...')",
             )
-            QTest.mouseMove(ablak, helyi_pont)
+            QTest.mouseMove(ablak, QPoint(SZELES - 10, 660))
             keres_kep = _var_allando_kepre(qt_app, ablak)
             keres_kep.save(str(kimenet / "picasapy-kereses-almenu.png"))
             invoke(kereses_menu, "close()")

@@ -240,12 +240,15 @@ export component MenuLenyilo inherits Rectangle {
     in property <int> panel;
     in property <int> szint;
     in property <length> max-magassag;
-    // A PicasaPy programozott megnyitáskor nem jelöl ki sort; rámutatáskor a sor állítja.
-    property <int> aktualis: -1;
+    // Az almenük aktuális sora (a Qt Menu currentIndex-e). A PicasaPy-ban a nyitó sorra
+    // kattintva (valódi egéresemény) az almenü currentIndex-e 0, az első sor kiemelt, és ez az
+    // egér elvitele után is marad; a rámutatás és a sorok ezt állítják tovább. Csak a
+    // programozott open() hagyja sor nélkül, a felületen ilyen út nincs.
+    property <int> aktualis: root.szint >= 2 ? 0 : -1;
 
-    // másik almenü ugyanebben a panelben: az új menü sor nélkül nyílik meg
+    // másik almenü ugyanebben a panelben: az új menü az első sorral kezdődik
     changed panel => {
-        root.aktualis = -1;
+        root.aktualis = root.szint >= 2 ? 0 : -1;
     }
 
     width: max(202px, lista.preferred-width + 2px);
