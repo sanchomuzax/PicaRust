@@ -141,7 +141,11 @@ struct Helyi {
 impl Helyi {
     /// A menüsor próbapadja négy bélyegképpel (sorszámuk 7..11) a rácsban.
     fn uj() -> Result<Self, String> {
-        let proba = Proba::uj()?;
+        Self::uj_magassag(MAGAS as u32)
+    }
+
+    fn uj_magassag(magassag: u32) -> Result<Self, String> {
+        let proba = Proba::uj_magassag(magassag)?;
         let cellak: Vec<Cella> = (7..11)
             .map(|id| Cella {
                 id,
@@ -372,33 +376,35 @@ fn jobb_kattintas_a_mappan_a_mappa_menujet_nyitja_a_mutatonal() -> Result<(), St
 
 #[test]
 fn a_mappa_almenuje_a_fomenusor_kijelolesi_szinere_marad() -> Result<(), String> {
-    let helyi = Helyi::uj()?;
-    let sorok = helyi.menut_nyit(helyi.mappasor_kozepe(1))?;
-    let nyito = sorok
-        .iter()
-        .find(|sor| sor.felirat == "Áthelyezés gyűjteménybe")
-        .ok_or("nincs Áthelyezés gyűjteménybe sor")?;
-    helyi.proba.sorra_kattint(nyito);
+    for magassag in [MAGAS as u32 - 5, MAGAS as u32, MAGAS as u32 + 5] {
+        let helyi = Helyi::uj_magassag(magassag)?;
+        let sorok = helyi.menut_nyit(helyi.mappasor_kozepe(1))?;
+        let nyito = sorok
+            .iter()
+            .find(|sor| sor.felirat == "Áthelyezés gyűjteménybe")
+            .ok_or("nincs Áthelyezés gyűjteménybe sor")?;
+        helyi.proba.sorra_kattint(nyito);
 
-    let allapot = helyi.proba.app.global::<MenuAllapot>();
-    let panel = allapot.get_al1();
-    assert!(panel >= 0, "nem nyílt ki a mappa almenüje");
-    let almenusorok = helyi.proba.panel_sorai(panel);
-    let elso = almenusorok.first().ok_or("üres a mappa almenüje")?;
-    helyi.proba.mutat(elso.x + 3.0, elso.y + 3.0);
-    let puffer = helyi.proba.rajz();
-    let szin = [0x83, 0xa7, 0xbd];
+        let allapot = helyi.proba.app.global::<MenuAllapot>();
+        let panel = allapot.get_al1();
+        assert!(panel >= 0, "nem nyílt ki a mappa almenüje");
+        let almenusorok = helyi.proba.panel_sorai(panel);
+        let elso = almenusorok.first().ok_or("üres a mappa almenüje")?;
+        helyi.proba.mutat(elso.x + 3.0, elso.y + 3.0);
+        let puffer = helyi.proba.rajz();
+        let szin = [0x83, 0xa7, 0xbd];
 
-    // A PicasaPy mappa menüje az ablak palettáján rajzolódik. Csak a szöveg nélküli háttérsávot
-    // mérjük, hogy a gépenként eltérő betűrajz ne befolyásolja a próbát.
-    for y in 1..5 {
-        for x in 1..5 {
-            let pixel = puffer[(elso.y as usize + y) * SZELES + elso.x as usize + x];
-            assert_eq!(
-                [pixel.r, pixel.g, pixel.b],
-                szin,
-                "a mappa almenü kiemelőszíne eltér a főmenüsorétól; sor={elso:?}"
-            );
+        // A PicasaPy mappa menüje az ablak palettáján rajzolódik. Csak a szöveg nélküli
+        // háttérsávot mérjük, hogy a gépenként eltérő betűrajz ne befolyásolja a próbát.
+        for y in 1..5 {
+            for x in 1..5 {
+                let pixel = puffer[(elso.y as usize + y) * SZELES + elso.x as usize + x];
+                assert_eq!(
+                    [pixel.r, pixel.g, pixel.b],
+                    szin,
+                    "a mappa almenü kiemelőszíne eltér a főmenüsorétól; magasság={magassag}, sor={elso:?}"
+                );
+            }
         }
     }
     Ok(())
