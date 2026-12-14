@@ -3,12 +3,12 @@
 use std::thread;
 
 use crate::beallitas_tar::KULCS_REJTETT_KEPEK;
+use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::gyujtemeny_jelszo::{
     GyujtemenyAllapot, JelszoParbeszed, Lenyomat, Mezo, Valasz, SO_HOSSZ,
 };
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Eredmeny;
-use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::AppWindow;
 use slint::ComponentHandle;
 
@@ -72,7 +72,7 @@ pub(super) fn jelszo_bekuldese(kezelo: &mut Kezelo, app: &AppWindow, jelszo: &st
     let ki = kezelo.eredmeny_kuldo().clone();
     thread::spawn(move || {
         let valasz = parbeszed.bekuldes(&[0; SO_HOSSZ]);
-        let _ = ki.send(Eredmeny::RejtettJelszoEredmeny(valasz));
+        let _ = ki.send(Eredmeny::RejtettJelszo(valasz));
     });
 }
 
@@ -118,10 +118,7 @@ fn rejtett_mappakat_ujraolvas(kezelo: &Kezelo) {
     let Some(gyorstar) = kezelo.gyorstar.clone() else {
         return;
     };
-    crate::munkasok::indit_rejtett_mappak_ujraolvasast(
-        gyorstar,
-        kezelo.eredmeny_kuldo().clone(),
-    );
+    crate::munkasok::indit_rejtett_mappak_ujraolvasast(gyorstar, kezelo.eredmeny_kuldo().clone());
 }
 
 fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {
@@ -142,14 +139,13 @@ fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {
 
 fn mentes(kezelo: &Kezelo, latszik: bool) {
     if let Some(iro) = kezelo.oldalsav_kezelo.borrow().iro.as_ref() {
-        iro.ment(vec![(
-            KULCS_REJTETT_KEPEK,
-            TaroltErtek::Logikai(latszik),
-        )]);
+        iro.ment(vec![(KULCS_REJTETT_KEPEK, TaroltErtek::Logikai(latszik))]);
     }
 }
 
 fn igaz(ertek: &str) -> bool {
-    matches!(ertek.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes")
+    matches!(
+        ertek.trim().to_ascii_lowercase().as_str(),
+        "true" | "1" | "yes"
+    )
 }
-

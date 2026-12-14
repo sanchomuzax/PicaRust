@@ -268,12 +268,11 @@ impl OldalsavKezelo {
             .nezet_sorok
             .iter()
             .filter(|sor| {
-                (self.rejtettek_latszanak
-                    || !self.rejtett_mappak.contains(Path::new(&sor.ut)))
+                (self.rejtettek_latszanak || !self.rejtett_mappak.contains(Path::new(&sor.ut)))
                     && !self
-                    .kizart_gyokerek
-                    .iter()
-                    .any(|gyoker| std::path::Path::new(&sor.ut).starts_with(gyoker))
+                        .kizart_gyokerek
+                        .iter()
+                        .any(|gyoker| std::path::Path::new(&sor.ut).starts_with(gyoker))
             })
             .cloned()
             .collect();

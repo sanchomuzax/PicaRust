@@ -641,10 +641,7 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
         .filter(|a| {
             !matches!(
                 *a,
-                "menuViewLibraryView"
-                    | "menuViewSlideshow"
-                    | "menuViewTimeline"
-                    | "menuViewHidden"
+                "menuViewLibraryView" | "menuViewSlideshow" | "menuViewTimeline" | "menuViewHidden"
             )
         })
         .filter(|a| !a.starts_with("menuViewThumbCaption"))

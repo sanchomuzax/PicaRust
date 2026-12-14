@@ -64,7 +64,7 @@ pub enum Eredmeny {
     },
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
-    RejtettJelszoEredmeny(crate::gyujtemeny_jelszo::Valasz),
+    RejtettJelszo(crate::gyujtemeny_jelszo::Valasz),
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
     },

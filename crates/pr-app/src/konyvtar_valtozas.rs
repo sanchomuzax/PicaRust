@@ -53,9 +53,7 @@ impl Kezelo {
     ) {
         let rejtett_kepek = lista.rejtettek().clone();
         let rejtett_mappak = lista.rejtett_mappak().clone();
-        self.allapot
-            .borrow_mut()
-            .rejtettek_beallit(rejtett_kepek);
+        self.allapot.borrow_mut().rejtettek_beallit(rejtett_kepek);
         self.modell.ujraepit();
         self.kijeloles_frissites(app);
         self.oldalsav_kezelo

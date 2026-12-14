@@ -2,9 +2,9 @@
 
 use super::Proba;
 use crate::beallitas_tar::{self, BeallitasIro};
+use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::gyujtemeny_jelszo::{GyujtemenyAllapot, Jelszo, Lenyomat};
 use crate::munkasok::{Foto, Mappa};
-use crate::felulet_generalt::RejtettJelszoAllapot;
 use slint::{ComponentHandle, Model};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
@@ -27,7 +27,9 @@ fn proba() -> Result<(Proba, PathBuf), String> {
         .kezelo
         .allapot
         .borrow_mut()
-        .rejtettek_beallit(std::collections::HashSet::from([PathBuf::from("album/2.jpg")]));
+        .rejtettek_beallit(std::collections::HashSet::from([PathBuf::from(
+            "album/2.jpg",
+        )]));
     Ok((proba, gyoker))
 }
 
@@ -107,14 +109,12 @@ fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
                 && geometria.size.height == 29.0
                 && (eredet.x - vart_x).abs() < 1.0
                 && (eredet.y - vart_y).abs() < 1.0)
-                .then(|| {
-                    (
-                        eredet.x,
-                        eredet.y,
-                        geometria.size.width,
-                        geometria.size.height,
-                    )
-                })
+                .then_some((
+                    eredet.x,
+                    eredet.y,
+                    geometria.size.width,
+                    geometria.size.height,
+                ))
         })
         .next()
         .ok_or_else(|| {
@@ -173,7 +173,9 @@ fn a_rejtett_kepek_menu_kattintasa_a_racsban_lathatova_teszi_es_elmenti() -> Res
         assert_eq!(allapot.borrow().lathato_db(), 6);
         mentes_megvarasa(&proba);
         assert_eq!(
-            beallitas_tar::beolvas(&gyoker).rejtettek_latszanak.as_deref(),
+            beallitas_tar::beolvas(&gyoker)
+                .rejtettek_latszanak
+                .as_deref(),
             Some("true")
         );
 
@@ -185,7 +187,9 @@ fn a_rejtett_kepek_menu_kattintasa_a_racsban_lathatova_teszi_es_elmenti() -> Res
         assert_eq!(allapot.borrow().lathato_db(), 5);
         mentes_megvarasa(&proba);
         assert_eq!(
-            beallitas_tar::beolvas(&gyoker).rejtettek_latszanak.as_deref(),
+            beallitas_tar::beolvas(&gyoker)
+                .rejtettek_latszanak
+                .as_deref(),
             Some("false")
         );
     }
@@ -197,7 +201,10 @@ fn a_rejtett_kepek_menu_az_albumracsban_is_szuri_a_rejtett_kepeket() -> Result<(
     let (mut proba, gyoker) = proba()?;
     let _tak = Torles(&gyoker);
     let adatok = crate::albumlista::AlbumMappaAdat {
-        albumok: vec![crate::albumlista::AlbumDefinicio::uj("album-461", Some("Album"))],
+        albumok: vec![crate::albumlista::AlbumDefinicio::uj(
+            "album-461",
+            Some("Album"),
+        )],
         fotok: (0..6)
             .map(|index| crate::albumlista::AlbumFotoAdat {
                 ut: PathBuf::from(format!("album/{index}.jpg")),
@@ -270,16 +277,15 @@ fn indulaskor_betolti_a_rejtett_jelszot_es_a_tarolt_kapcsolot() -> Result<(), St
     assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 5);
     mentes_megvarasa(&proba);
     assert_eq!(
-        beallitas_tar::beolvas(&gyoker).rejtettek_latszanak.as_deref(),
+        beallitas_tar::beolvas(&gyoker)
+            .rejtettek_latszanak
+            .as_deref(),
         Some("true"),
         "a zárolt indulás nem törölheti a tárolt kapcsolót"
     );
 
     rejtett_menupont_kattintasa(&mut proba)?;
-    assert!(proba
-        .app
-        .global::<RejtettJelszoAllapot>()
-        .get_nyitva());
+    assert!(proba.app.global::<RejtettJelszoAllapot>().get_nyitva());
     Ok(())
 }
 
@@ -370,8 +376,7 @@ fn indulaskor_a_rejtett_mappak_nem_jelennek_meg_a_mappalistaban() -> Result<(), 
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    let rejtett_mappak =
-        crate::albumok_olvasas::rejtett_mappak_ujraolvasasa(&gyorstar)?;
+    let rejtett_mappak = crate::albumok_olvasas::rejtett_mappak_ujraolvasasa(&gyorstar)?;
     assert!(
         rejtett_mappak.contains(&rejtett),
         "a próba könyvtárát az index nem jelölte rejtettnek: {rejtett_mappak:?}"
@@ -522,7 +527,9 @@ fn hex_bajtok(szoveg: &str) -> Result<Vec<u8>, String> {
         return Err("páratlan hosszú hexa adat".to_owned());
     }
     bajtok
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|par| {
             let par = std::str::from_utf8(par).map_err(|hiba| hiba.to_string())?;
             u8::from_str_radix(par, 16).map_err(|hiba| hiba.to_string())
@@ -539,8 +546,9 @@ fn felulethuseg_merese(
     use std::io::Write;
     writeln!(
         std::io::stdout(),
-        "FELULETHUSEG: {nev} kuszob=64 eltero={}/{}",
-        elteres.eltero_pixel, elteres.osszes_pixel
+        "FELULETHUSEG: {nev} terulet=0,0,1000x680 kuszob=64 eltero={}/{}",
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
     )
     .map_err(|hiba| hiba.to_string())?;
     Ok(elteres)
@@ -569,10 +577,7 @@ fn a_jelszokapu_a_helytelent_elutasitja_es_kikapcsolas_utan_feloldva_marad() -> 
             .set_size(slint::PhysicalSize::new(1000, magassag));
         rejtett_menupont_kattintasa(&mut proba)?;
         assert!(
-            proba
-                .app
-                .global::<RejtettJelszoAllapot>()
-                .get_nyitva(),
+            proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
             "jelszó nélkül a kapu nem nyílt meg"
         );
         assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 5);
@@ -584,10 +589,7 @@ fn a_jelszokapu_a_helytelent_elutasitja_es_kikapcsolas_utan_feloldva_marad() -> 
         jelszo_gombra_kattint(&mut proba)?;
         jelszo_ellenorzes_megvarasa(&mut proba)?;
         assert!(
-            proba
-                .app
-                .global::<RejtettJelszoAllapot>()
-                .get_nyitva(),
+            proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
             "a hibás jelszó bezárta a kaput"
         );
         assert!(!proba
@@ -603,10 +605,7 @@ fn a_jelszokapu_a_helytelent_elutasitja_es_kikapcsolas_utan_feloldva_marad() -> 
         jelszo_gombra_kattint(&mut proba)?;
         jelszo_ellenorzes_megvarasa(&mut proba)?;
         assert!(
-            !proba
-                .app
-                .global::<RejtettJelszoAllapot>()
-                .get_nyitva(),
+            !proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
             "a helyes jelszó nem zárta be a kaput"
         );
         assert!(proba
@@ -627,7 +626,9 @@ fn a_jelszokapu_a_helytelent_elutasitja_es_kikapcsolas_utan_feloldva_marad() -> 
         );
         mentes_megvarasa(&proba);
         assert_eq!(
-            beallitas_tar::beolvas(&gyoker).rejtettek_latszanak.as_deref(),
+            beallitas_tar::beolvas(&gyoker)
+                .rejtettek_latszanak
+                .as_deref(),
             Some("false")
         );
 
@@ -637,10 +638,7 @@ fn a_jelszokapu_a_helytelent_elutasitja_es_kikapcsolas_utan_feloldva_marad() -> 
             .global::<RejtettJelszoAllapot>()
             .get_rejtettek_latszanak());
         assert!(
-            !proba
-                .app
-                .global::<RejtettJelszoAllapot>()
-                .get_nyitva(),
+            !proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
             "a már feloldott jelszót újra kérte"
         );
         rejtett_menupont_kattintasa(&mut proba)?;

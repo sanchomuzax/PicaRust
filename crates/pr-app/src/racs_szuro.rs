@@ -84,7 +84,7 @@ impl Allapot {
                     self.szures
                         .talalatok
                         .as_ref()
-                        .map_or(true, |talalatok| talalatok.contains(&foto.ut))
+                        .is_none_or(|talalatok| talalatok.contains(&foto.ut))
                         && (self.szures.rejtettek_latszanak
                             || !self.szures.rejtettek.contains(&foto.ut))
                 })

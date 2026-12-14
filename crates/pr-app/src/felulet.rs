@@ -539,7 +539,7 @@ impl Kezelo {
             Eredmeny::RejtettMappak(Err(hiba)) => {
                 naplo(&format!("rejtett mappák újraolvasási hiba: {hiba}"));
             }
-            Eredmeny::RejtettJelszoEredmeny(valasz) => {
+            Eredmeny::RejtettJelszo(valasz) => {
                 rejtett_kepek_felulet::jelszo_valasz(self, app, valasz);
             }
             Eredmeny::Nagy { id, foto, kep } => {
