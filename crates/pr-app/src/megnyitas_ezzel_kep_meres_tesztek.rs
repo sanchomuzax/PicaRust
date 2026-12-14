@@ -30,12 +30,11 @@
 //!
 //! A teszt két értéket ír ki és őriz: a maszkolt `FELULETHUSEG:` sort (korlátja 5%) és a
 //! maszkolatlan `FELULETHUSEG-NYERS:` sort (a mért érték fölötti korlát, hogy ne romoljon).
-//! Végül a PicaRust képét `KIADASKEP` sorokban a kimenetre írja (a kiadás képernyőképe).
 
-use std::io::{Cursor, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use image::{imageops, DynamicImage, ImageFormat, Rgb, RgbImage};
+use image::{imageops, Rgb, RgbImage};
 use slint::Rgb8Pixel;
 
 use super::super::probapad::SZELES;
@@ -168,25 +167,19 @@ fn kiir(sor: &str) -> Result<(), String> {
     writeln!(std::io::stdout().lock(), "{sor}").map_err(|hiba| hiba.to_string())
 }
 
-/// A kép PNG-ként, `KIADASKEP <név> <sorszám> <hexa>` sorokban a kimenetre (a kiadás
-/// képernyőképe; a naplóból a `kiadaskep.py dekodol` állítja vissza).
-fn kiadaskep(nev: &str, kep: &RgbImage) -> Result<(), String> {
-    let mut png = Cursor::new(Vec::new());
-    DynamicImage::ImageRgb8(kep.clone())
-        .write_to(&mut png, ImageFormat::Png)
-        .map_err(|hiba| hiba.to_string())?;
-    for (sorszam, darab) in png.into_inner().chunks(1800).enumerate() {
-        let hexa: String = darab.iter().map(|bajt| format!("{bajt:02x}")).collect();
-        kiir(&format!("KIADASKEP {nev} {sorszam} {hexa}"))?;
-    }
-    Ok(())
+/// A PicaRust képe és két mért adata az ablak képpontjaiban.
+struct PicarustKep {
+    kep: RgbImage,
+    /// a kiemelt Társítás sor bal felső sarka
+    sarok: (u32, u32),
+    /// a gyökérmenü letiltott sorainak függőleges sávjai (`(felső, alsó)` képpontsor)
+    tiltott: Vec<(u32, u32)>,
 }
 
-/// A PicaRust képe (kép helyi menüje, nyitott Társítás almenüvel), a kiemelt Társítás sor
-/// bal felső sarka az ablakban és a gyökérmenü letiltott sorainak függőleges sávjai (az ablak
-/// képpontsoraiban). A jobb kattintás a 8-as kép celláján esik (a 7-es képhez a próbapad
-/// csak egy programot ad), úgy, hogy a PicasaPy-ban mért helyű almenü is kiférjen az ablakba.
-fn picarust_kep() -> Result<(RgbImage, (u32, u32), Vec<(u32, u32)>), String> {
+/// A PicaRust képe (kép helyi menüje, nyitott Társítás almenüvel). A jobb kattintás a 8-as kép
+/// celláján esik (a 7-es képhez a próbapad csak egy programot ad), úgy, hogy a PicasaPy-ban
+/// mért helyű almenü is kiférjen az ablakba.
+fn picarust_kep() -> Result<PicarustKep, String> {
     let tarsitas = Tarsitas::uj("almenu-kep")?;
     tarsitas.almenut_nyit_helyen(KATTINTAS.0, KATTINTAS.1)?;
     let gyoker = tarsitas.gyokerpanel();
@@ -205,7 +198,11 @@ fn picarust_kep() -> Result<(RgbImage, (u32, u32), Vec<(u32, u32)>), String> {
             tiltott.push((sor.y.round() as u32, (sor.y + sor.magassag).round() as u32));
         }
     }
-    Ok((kep, sarok, tiltott))
+    Ok(PicarustKep {
+        kep,
+        sarok,
+        tiltott,
+    })
 }
 
 #[test]
@@ -218,7 +215,11 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
     };
     let py_menu = kep_olvas(&mappa, PY_MENU)?;
     let py_almenu = kep_olvas(&mappa, PY_ALMENU)?;
-    let (rust, (rust_x, rust_y), tiltott) = picarust_kep()?;
+    let PicarustKep {
+        kep: rust,
+        sarok: (rust_x, rust_y),
+        tiltott,
+    } = picarust_kep()?;
 
     // a PicasaPy popup-ja a képernyőhöz, a PicaRust menüje az ablakhoz igazodik, ezért a
     // gyökérmenü helyét a kiemelt Társítás sor adja
@@ -278,7 +279,6 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
     kiir(&format!(
         "FELULETHUSEG: tarsitas-almenu kuszob={KUSZOB} eltero={eltero}/{osszes} {maszkolt_jelzes}"
     ))?;
-    kiadaskep("tarsitas-almenu", &rust)?;
 
     assert!(osszes > 0, "üres összevetés");
     assert!(
