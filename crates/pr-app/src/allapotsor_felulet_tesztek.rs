@@ -467,11 +467,11 @@ pub(super) fn savkep_png(proba: &Proba, cel: &Path) -> Result<(), String> {
 /// A PicasaPy állapotsorának két szöveg nélküli, 20 px-es oldalsó sávja.
 pub(super) type SavSorok = Vec<Vec<(u8, u8, u8)>>;
 
-pub(super) fn png_sorok(forras: &Path) -> Result<SavSorok, String> {
+pub(super) fn png_sorok(forras: &Path, vart_szelesseg: u32) -> Result<SavSorok, String> {
     let forras = image::open(forras)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
-    if forras.dimensions() != (960, 14) {
+    if forras.dimensions() != (vart_szelesseg, 14) {
         return Err(format!(
             "hibás állapotsorkép-méret: {}x{}",
             forras.width(),
@@ -577,6 +577,7 @@ fn a_sav_kek_a_felirata_feher_es_kozepre_zart_a_hosszu_szoveg_a_margonal_vagva(
 fn a_roviditett_sor_a_picasapy_futtatott_ertekeivel_harom_ablakszelessegen() -> Result<(), String> {
     const NYERS: &str = "AI > JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishing-ro_0291672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
     let teljes = NYERS;
+    let kozepes = "JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishi...1672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
     let keskeny = "JonasBen_he_sits_on_a_ladder_ab...195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
     let mut proba = picasapy_proba()?;
     let kezdet = Instant::now();
@@ -585,6 +586,7 @@ fn a_roviditett_sor_a_picasapy_futtatott_ertekeivel_harom_ablakszelessegen() -> 
 
     for (lepes, (szelesseg, magassag, vart)) in [
         (1920, 675, teljes),
+        (960, 680, kozepes),
         (680, 680, keskeny),
         (1920, 685, teljes),
     ]
