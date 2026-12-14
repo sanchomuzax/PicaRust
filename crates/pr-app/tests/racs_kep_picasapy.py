@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -149,7 +150,7 @@ def _var_allando_kepre(alkalmazas, ablak):
     return ablak.grabWindow()
 
 
-def _allapotsor_kivagas(ablak, kep, cel: Path) -> None:
+def _allapotsor_kivagas(ablak, kep, cel: Path) -> str:
     from PySide6.QtCore import QObject, QPointF
 
     sav = ablak.findChild(QObject, "trayInfoBar")
@@ -164,10 +165,14 @@ def _allapotsor_kivagas(ablak, kep, cel: Path) -> None:
         f"elem={round(sav.property('width'))}x{magas}"
     )
     felirat = ablak.findChild(QObject, "trayInfoText")
-    if felirat is not None:
-        print(f"picasapy allapotsor szoveg ({cel.stem}): {felirat.property('nyersSzoveg')}")
+    nyers_szoveg = str(felirat.property("nyersSzoveg")) if felirat is not None else ""
+    if not nyers_szoveg.strip():
+        raise RuntimeError(f"ures a PicasaPy allapotsorszovege: {cel.stem}")
+    cel.with_suffix(".txt").write_text(nyers_szoveg, encoding="utf-8")
+    print(f"picasapy allapotsor szoveg ({cel.stem}): {nyers_szoveg}")
     if not kep.copy(x, y, szeles, magas).save(str(cel)):
         raise RuntimeError(f"az allapotsor kep nem mentheto: {cel}")
+    return nyers_szoveg
 
 
 def _rust_szoveg(szoveg: str) -> str:
@@ -400,7 +405,13 @@ def kepeket_keszit(
             raise RuntimeError("a photoViewer nem toltodott be")
         viewer.setProperty("currentIndex", 0)
         nezo_kep = _var_allando_kepre(qt_app, ablak)
-        _allapotsor_kivagas(ablak, nezo_kep, kimenet / "picasapy-allapotsor-nezo.png")
+        nezo_szoveg = _allapotsor_kivagas(
+            ablak, nezo_kep, kimenet / "picasapy-allapotsor-nezo.png"
+        )
+        if not re.fullmatch(
+            r"2024-nyar > kep-0\.jpg\s+.+?\s+\(7 / 1\)(?:\s+.+)?", nezo_szoveg
+        ):
+            raise RuntimeError(f"a PicasaPy nézőszöveg alakja nem mért képadatsor: {nezo_szoveg!r}")
 
         meresi_kepek_keszit(keptar, picasapy)
         with open_index(state.data_dir / "index.db") as conn:
@@ -528,6 +539,9 @@ def main() -> int:
         return 0
     if args.munka is None or args.kimenet is None:
         parser.error("--munka es --kimenet szukseges, ha nincs --rust-minta")
+    os.environ["TZ"] = "UTC"
+    if hasattr(time, "tzset"):
+        time.tzset()
     kepeket_keszit(
         picasapy,
         args.munka.resolve(),

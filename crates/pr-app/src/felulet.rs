@@ -752,6 +752,22 @@ fn visszahivasok(
         }
     });
 
+    let (gyenge, a, lapozas_ki, lapozas_prioritas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        ki.clone(),
+        Rc::clone(&prioritas),
+    );
+    app.on_nezo_lapozas(move |irany| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let Some(id) = a.borrow().nezo_szomszed(irany) else {
+            return;
+        };
+        if racs_felulet::kep_megnyitasa(&app, &a, id, &lapozas_ki) {
+            allapotsor::esemenykori_frissites(&app, &a.borrow(), &lapozas_prioritas, &[]);
+        }
+    });
+
     let (gyenge, a, esc_ki) = (app.as_weak(), Rc::clone(allapot), felulet_ki.clone());
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };

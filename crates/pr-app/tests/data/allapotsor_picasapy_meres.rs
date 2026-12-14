@@ -141,6 +141,7 @@ pub const PICASAPY_NEZO: &[(&str, &str)] = &[
     ("keptar_5", "album > 5.jpg   2026. 02. 15. 9:00:00   684 KB   (8 / 6)"),
     ("keptar_6", "masodik > 0.jpg   2025. 03. 15. 12:00:00   2 KB   (8 / 7)"),
     ("keptar_7", "masodik > 1.jpg   2025. 03. 20. 12:00:00   4 KB   (8 / 8)"),
+    ("torolt_utolso", ""),
     ("szurt_0", "album > 1.jpg   2026. 01. 02. 18:00:00   1,9 MB   (3 / 1)"),
     ("szurt_1", "album > 3.jpg   2026. 03. 15. 9:00:00   3,8 MB   (3 / 2)"),
     ("szurt_2", "masodik > 0.jpg   2025. 03. 15. 12:00:00   2 KB   (3 / 3)"),

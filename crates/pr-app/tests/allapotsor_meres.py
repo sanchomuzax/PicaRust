@@ -102,6 +102,7 @@ def _nezo_esetek() -> list[tuple[str, list[NezoRekord], int]]:
         for sorszam, kep in enumerate(kepek)
     ]
     esetek = [(f"keptar_{sor}", keptar, sor) for sor in range(len(keptar))]
+    esetek.append(("torolt_utolso", keptar[:-1], len(keptar) - 1))
     szurt = [keptar[1], keptar[3], keptar[6]]
     esetek += [(f"szurt_{sor}", szurt, sor) for sor in range(len(szurt))]
     metadatos = list(keptar)

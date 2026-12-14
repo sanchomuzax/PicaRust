@@ -191,6 +191,7 @@ export component AppWindow inherits Window {
     callback mappafejlec-kapcsol();
     callback nezet-menu-valasztva(string);
     callback kep-megnyitva(int);
+    callback nezo-lapozas(int);
     callback kep-kattintas(int, bool, bool);
     callback minden-kijeloles();
     callback kijeloles-torles();
@@ -344,6 +345,10 @@ export component AppWindow inherits Window {
             // amit a kereső- vagy leírásmező nem kér magának, az sem könyvtári parancs
             if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban) {
                 return reject;
+            } else if (root.nezo-nyitva && event.text == Key.LeftArrow) {
+                root.nezo-lapozas(-1);
+            } else if (root.nezo-nyitva && event.text == Key.RightArrow) {
+                root.nezo-lapozas(1);
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) {

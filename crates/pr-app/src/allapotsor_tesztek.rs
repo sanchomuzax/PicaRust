@@ -3,6 +3,8 @@
 //! a PicasaPy `app/formatting_status.py` futtatásával, magyar fordítással állít elő.
 
 use super::*;
+use crate::munkasok::Foto;
+use std::path::PathBuf;
 
 include!("../tests/data/allapotsor_picasapy_meres.rs");
 
@@ -97,6 +99,35 @@ fn egy_kep_indexadat_nelkul_a_nevet_es_a_bejaras_meretet_irja() {
         mtime_ns: 0,
     };
     assert_eq!(egy_kep_szovege(None, &foto), "kep.jpg   2 KB");
+}
+
+#[test]
+fn a_nezo_sora_a_picasapy_mert_ekezetes_mappat_es_cimkesorrendet_hasznalja() -> Result<(), String> {
+    let adat = AllapotAdat {
+        meret: 826_368,
+        felveteli_ido: Some("2026-01-02T10:11:12".to_owned()),
+        fajl_ido: Some("2020-06-15T12:00:00".to_owned()),
+        fajl_ido_pozitiv: true,
+        szelesseg: Some(896),
+        magassag: Some(1344),
+        felirat: None,
+        cimkek: Vec::new(),
+        tajolas: 1,
+        kulcsszavak: Some("AI image, tó".to_owned()),
+    };
+    let foto = Foto {
+        ut: PathBuf::from("Nyaralás 2026/kep.jpg"),
+        meret: 826_368,
+        mtime_ns: 0,
+    };
+    let vart = PICASAPY_NEZO
+        .iter()
+        .find(|(eset, _)| *eset == "cimkek_a_szamlalo_utan")
+        .map(|(_, vart)| *vart)
+        .ok_or("hiányzik a PicasaPy nézőmérése")?;
+
+    assert_eq!(nezo_sora(Some(&adat), &foto, 2, 3), vart);
+    Ok(())
 }
 
 #[test]

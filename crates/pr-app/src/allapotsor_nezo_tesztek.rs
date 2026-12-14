@@ -92,9 +92,10 @@ fn egerrel_megnyitott_nezoben_a_sav_azonnal_a_mert_kepadatokat_es_a_lapozast_mut
     assert!(proba.app.get_nezo_nyitva());
     assert_eq!(sav(&proba), mert_nezo("keptar_0_meta")?);
 
-    // A meglévő képkérés útvonalát hívja, a nyilas nézőlapozás nincs bekötve.
-    proba.app.invoke_kep_megnyitva(1);
+    billentyu(&proba, Key::RightArrow);
     assert_eq!(sav(&proba), mert_nezo("keptar_1")?);
+    billentyu(&proba, Key::LeftArrow);
+    assert_eq!(sav(&proba), mert_nezo("keptar_0_meta")?);
 
     billentyu(&proba, Key::Escape);
     assert!(!proba.app.get_nezo_nyitva());
@@ -157,6 +158,40 @@ fn beszuras_utan_a_nezo_szamszeru_sora_marad_es_a_sav_azt_mutatja() -> Result<()
     );
     assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(2));
     assert_eq!(sav(&proba), mert_nezo("sorszam_elotet_utan")?);
+    Ok(())
+}
+
+#[test]
+fn szurt_nezoben_a_picasapy_szerinti_lathato_szamlalo_jelenik_meg() -> Result<(), String> {
+    let mut proba = proba()?;
+    let szurt = ["album/1.jpg", "album/3.jpg", "masodik/0.jpg"]
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    proba.kezelo.allapot.borrow_mut().szurd(Some(szurt));
+
+    for (id, eset) in [(1, "szurt_0"), (3, "szurt_1"), (6, "szurt_2")] {
+        assert!(proba.kezelo.nyiss_nezot(&proba.app, id));
+        assert_eq!(sav(&proba), mert_nezo(eset)?, "eset: {eset}");
+        billentyu(&proba, Key::Escape);
+        proba.kezelo.utem(&proba.app);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_torolt_utolso_kep_nezoindexe_a_lista_vegen_kivul_ures_sort_ad() -> Result<(), String> {
+    let mut proba = proba()?;
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 7));
+
+    let mut mappak = proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[1].fotok.pop();
+    proba
+        .kezelo
+        .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
+
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(7));
+    assert_eq!(sav(&proba), mert_nezo("torolt_utolso")?);
     Ok(())
 }
 
