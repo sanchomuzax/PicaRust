@@ -1,5 +1,9 @@
 //! A linkes kizárás indulási, betöltési és mentési regressziói (#488).
 
+#[cfg(unix)]
+#[path = "mappakezelo_felulet_488_meres.rs"]
+mod meres;
+
 use super::*;
 
 #[cfg(unix)]
@@ -30,6 +34,13 @@ fn a_mappakezelo_betoltese_ervenyesiti_a_futaskor_rogzitett_linkes_kizarast() ->
         if proba.oldalsavban_latszik(&proba.kizarando) {
             return Err("a szimbolikus linkkel kizárt mappa visszakerült az oldalsávba".to_owned());
         }
+        if !proba.oldalsavban_latszik(&proba.megse_mappa)
+            || !proba.oldalsavban_latszik(&proba.gyoker)
+        {
+            return Err(
+                "a kizáratlan testvérmappa vagy a képtárgyökér eltűnt az oldalsávból".to_owned(),
+            );
+        }
         Ok(())
     })
     .join()
@@ -42,6 +53,7 @@ fn az_indulas_elott_mentett_linkes_kizaras_indulaskor_es_mappakezelo_utan_is_rej
 ) -> Result<(), String> {
     thread::spawn(|| {
         let mut proba = Proba::uj_regi_szimlinkes_kizarassal()?;
+        proba.indulo_beolvasas()?;
         let link = proba.ideiglenes.join("regi-kizaras-link");
         let scanlista = crate::beallitas_tar::scanlista_beolvas(&proba.adatmappa);
         if !scanlista
@@ -52,6 +64,7 @@ fn az_indulas_elott_mentett_linkes_kizaras_indulaskor_es_mappakezelo_utan_is_rej
         }
         proba.varj("az induló mappák betöltésére", |proba| {
             proba.oldalsavban_latszik(&proba.megse_mappa)
+                && proba.oldalsavban_latszik(&proba.gyoker)
         })?;
         if !proba.oldalsavban_latszik(&proba.megse_mappa) {
             return Err("a kizáratlan testvérmappa nem jelent meg induláskor".to_owned());
@@ -66,6 +79,20 @@ fn az_indulas_elott_mentett_linkes_kizaras_indulaskor_es_mappakezelo_utan_is_rej
         })?;
         if proba.oldalsavban_latszik(&proba.kizarando) {
             return Err("a Mappakezelő megnyitása után látható lett a kizárt mappa".to_owned());
+        }
+        if !proba.oldalsavban_latszik(&proba.megse_mappa)
+            || !proba.oldalsavban_latszik(&proba.gyoker)
+        {
+            return Err(
+                "a Mappakezelő megnyitása után eltűnt a testvérmappa vagy a képtárgyökér"
+                    .to_owned(),
+            );
+        }
+        proba.app.invoke_mappakezelo_mappa_valasztva(
+            proba.kizarando.to_string_lossy().into_owned().into(),
+        );
+        if proba.app.get_mappakezelo_kijelolt_allapot().as_str() != "none" {
+            return Err("a fában a linkesen kizárt mappa nem kizárt állapotú".to_owned());
         }
         Ok(())
     })
@@ -122,6 +149,14 @@ fn a_mentes_utan_beolvasott_kulso_mappa_kihagyja_a_linkes_kizarast() -> Result<(
         if !proba.oldalsavban_latszik(&lathato) {
             return Err("a kizáratlan külső testvérmappa nem olvasódott be".to_owned());
         }
+        if !proba.oldalsavban_latszik(&proba.megse_mappa)
+            || !proba.oldalsavban_latszik(&proba.gyoker)
+        {
+            return Err(
+                "a külső mappa beolvasása után eltűnt a belső testvérmappa vagy a képtárgyökér"
+                    .to_owned(),
+            );
+        }
         if proba.oldalsavban_latszik(&kizarando) {
             return Err("a linkes kizárású külső mappa is beolvasódott".to_owned());
         }
@@ -142,6 +177,13 @@ fn a_mappakezeloben_mentett_linkes_kizaras_azonnal_elrejti_a_mappat() -> Result<
         symlink(&proba.kizarando, &link).map_err(|hiba| hiba.to_string())?;
         if !proba.oldalsavban_latszik(&proba.kizarando) {
             return Err("a mentési próba induló oldalsávjából hiányzik a mappa".to_owned());
+        }
+        if !proba.oldalsavban_latszik(&proba.megse_mappa)
+            || !proba.oldalsavban_latszik(&proba.gyoker)
+        {
+            return Err(
+                "a mentési próba induló oldalsávjából hiányzik a pozitív kontroll".to_owned(),
+            );
         }
 
         proba.menubol_megnyit(6, "menuToolsFolderManager")?;
@@ -172,6 +214,14 @@ fn a_mappakezeloben_mentett_linkes_kizaras_azonnal_elrejti_a_mappat() -> Result<
         }
         if proba.oldalsavban_latszik(&proba.kizarando) {
             return Err("a mentett linkes kizárás után a mappa az oldalsávban maradt".to_owned());
+        }
+        if !proba.oldalsavban_latszik(&proba.megse_mappa)
+            || !proba.oldalsavban_latszik(&proba.gyoker)
+        {
+            return Err(
+                "a mentett linkes kizárás után eltűnt a testvérmappa vagy a képtárgyökér"
+                    .to_owned(),
+            );
         }
         Ok(())
     })

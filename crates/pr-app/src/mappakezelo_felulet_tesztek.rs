@@ -94,7 +94,7 @@ impl Proba {
 
     #[cfg(unix)]
     fn uj_regi_szimlinkes_kizarassal() -> Result<Self, String> {
-        Self::uj_belso_beallitassal(680, false, true, false, true)
+        Self::uj_belso_beallitassal(680, false, false, false, true)
     }
 
     fn uj_belso_beallitassal(
@@ -134,6 +134,9 @@ impl Proba {
             ] {
                 fs::write(mappa.join(kep), b"kep").map_err(|hiba| hiba.to_string())?;
             }
+        }
+        if indulasi_szimlinkes_kizaras {
+            fs::write(konyvtar.join("gyokeri-kep.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
         }
         let fizikai_gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&konyvtar);
         #[cfg(unix)]
@@ -291,6 +294,20 @@ impl Proba {
         }
         self.racs.utem(&self.app);
         let _ = self.rajz();
+    }
+
+    fn indulo_beolvasas(&mut self) -> Result<(), String> {
+        self.racs.inditsd_a_keresot(&self.app, &self.adatmappa);
+        crate::munkasok::indit_indulo_beolvasas_nezetre(
+            self.gyoker.clone(),
+            self.adatmappa.clone(),
+            self.adatmappa.join("arcok.tsv"),
+            self.racs.eredmeny_kuldo().clone(),
+        );
+        self.racs
+            .varj_indulora(&self.app, Duration::from_secs(20))?;
+        self.racs.utem(&self.app);
+        Ok(())
     }
 
     fn varj<F>(&mut self, uzenet: &str, kesz: F) -> Result<(), String>

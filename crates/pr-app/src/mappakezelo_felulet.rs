@@ -56,6 +56,7 @@ pub(crate) struct Kezelo {
     figyelt: Vec<String>,
     arckizart: Vec<String>,
     scanlista: ScanList,
+    kizart_gyokerek: Vec<String>,
     sirkovek: Vec<String>,
     elnemitott: Vec<Kulcs>,
     elnemitott_visszaallitas: Option<Vec<Kulcs>>,
@@ -136,6 +137,7 @@ impl Kezelo {
             figyelt: Vec::new(),
             arckizart: Vec::new(),
             scanlista: ScanList::default(),
+            kizart_gyokerek: Vec::new(),
             sirkovek: Vec::new(),
             elnemitott: Vec::new(),
             elnemitott_visszaallitas: None,
@@ -319,7 +321,7 @@ impl Kezelo {
         let Some(munkamenet) = self.munkamenet.as_ref() else {
             return;
         };
-        let tarolt = tarolt_allapot(&self.scanlista, &self.kijelolt);
+        let tarolt = tarolt_allapot(&self.scanlista, &self.kizart_gyokerek, &self.kijelolt);
         self.munkamenet = Some(munkamenet.arckapcsolo(
             &self.kijelolt,
             bekapcsolva,
@@ -484,6 +486,7 @@ impl Kezelo {
                     self.figyelt = adat.figyelt;
                     self.arckizart = adat.arckizart;
                     self.scanlista = adat.scanlista;
+                    self.kizart_gyokerek = adat.kizart_gyokerek.clone();
                     self.sirkovek = adat.sirkovek;
                     self.elnemitott = adat.elnemitott;
                     // mint a PicasaPy megtartott ablakában: a kinyitott ágak és a kijelölés
@@ -513,6 +516,7 @@ impl Kezelo {
                     self.figyelt = adat.figyelt;
                     self.arckizart = adat.arckizart;
                     self.scanlista = adat.scanlista;
+                    self.kizart_gyokerek = adat.kizart_gyokerek.clone();
                     self.sirkovek = adat.sirkovek;
                     self.elnemitott = adat.elnemitott;
                     self.elnemitott_visszaallitas = None;
@@ -599,7 +603,7 @@ impl Kezelo {
         self.munkamenet
             .as_ref()
             .map_or(ScanAllapot::Egyszer, |menet| {
-                let tarolt = tarolt_allapot(&self.scanlista, ut);
+                let tarolt = tarolt_allapot(&self.scanlista, &self.kizart_gyokerek, ut);
                 menet.allapot(
                     ut,
                     tarolt.as_ref().map(|(gyoker, allapot)| Tarolt {
@@ -622,7 +626,7 @@ impl Kezelo {
             .as_ref()
             .is_none_or(|m| !m.arc_kizart(&self.kijelolt));
         let arc_aktiv = self.munkamenet.as_ref().is_some_and(|menet| {
-            let tarolt = tarolt_allapot(&self.scanlista, &self.kijelolt);
+            let tarolt = tarolt_allapot(&self.scanlista, &self.kizart_gyokerek, &self.kijelolt);
             menet.arckapcsolo_elerheto(
                 &self.kijelolt,
                 tarolt.as_ref().map(|(gyoker, allapot)| Tarolt {
@@ -720,7 +724,11 @@ fn modellt_frissit<T: Clone + PartialEq + 'static>(modell: &VecModel<T>, elemek:
     }
 }
 
-fn tarolt_allapot(scanlista: &ScanList, ut: &str) -> Option<(String, ScanAllapot)> {
+fn tarolt_allapot(
+    scanlista: &ScanList,
+    kizart_gyokerek: &[String],
+    ut: &str,
+) -> Option<(String, ScanAllapot)> {
     let bejegyzesek = scanlista
         .included
         .iter()
@@ -732,8 +740,7 @@ fn tarolt_allapot(scanlista: &ScanList, ut: &str) -> Option<(String, ScanAllapot
                 .map(|gyoker| (gyoker, ScanAllapot::Egyszer)),
         )
         .chain(
-            scanlista
-                .excluded
+            kizart_gyokerek
                 .iter()
                 .map(|gyoker| (gyoker, ScanAllapot::Kizar)),
         );
