@@ -824,7 +824,7 @@ fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), S
             ALLAPOTSOR_MAG,
         )?;
 
-        // A teljes sávot mérjük. A betűpixeleket a CI-k eltérő raszterizálása miatt maszkoljuk,
+        // A teljes sávot mérjük. A betűpixeleket a CI-gépek eltérő raszterizálása miatt maszkoljuk,
         // a szöveg tartalmát és széleit külön, a két fenti állítással ellenőrizzük.
         let py_kivagas = image::open(&py_kep)
             .map_err(|hiba| format!("{} nem nyitható meg: {hiba}", py_kep.display()))?
