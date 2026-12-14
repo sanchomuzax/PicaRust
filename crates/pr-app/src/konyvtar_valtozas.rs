@@ -30,6 +30,7 @@ impl Kezelo {
         }
         let nezet = {
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.uj_kepek_erkeztek(&valtozasok.uj_kepek);
             oldalsav.alkalmaz_mappak(app, &mappak);
             oldalsav.albumok.konyvtar_valtozott(&mappak);
             oldalsav.albumok.nezet()

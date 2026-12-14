@@ -312,6 +312,14 @@ impl Kezelo {
         self.racs_utem(app);
     }
 
+    #[cfg(test)]
+    pub(crate) fn kepernyokep_olvasatlannak_jelol(&self, app: &AppWindow, mappa: &Path) {
+        let kep = mappa.join("uj-kepernyokephez.jpg");
+        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+        oldalsav.uj_kepek_erkeztek(std::slice::from_ref(&kep));
+        oldalsav.szinkronizal(app);
+    }
+
     pub(crate) fn frissit_allapotsort(&self, app: &AppWindow) {
         self.allapotsor(app);
     }
