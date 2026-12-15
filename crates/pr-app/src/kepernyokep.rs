@@ -454,6 +454,17 @@ pub fn png_osszevetese(
     kepek_osszevetese(&elso, &masodik, csatorna_kuszob)
 }
 
+pub fn picasapy_referencia_fajl(keszlet: &str, fajl: &str) -> Result<PathBuf, String> {
+    let ut = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("referencia")
+        .join(keszlet)
+        .join(fajl);
+    if !ut.is_file() {
+        return Err(format!("hiányzik a PicasaPy-referencia: {}", ut.display()));
+    }
+    Ok(ut)
+}
+
 #[cfg(test)]
 #[path = "picasa_atvetel_kepernyokep_tesztek.rs"]
 mod picasa_atvetel_meres_tesztek;
