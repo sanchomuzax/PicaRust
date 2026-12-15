@@ -442,10 +442,7 @@ impl Allapot {
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
         let id = self.nezett?;
-        let torolt_utolso = irany == -1 && id == self.fotok.len();
-        let hely = self
-            .foto_helye(id)
-            .or_else(|| torolt_utolso.then_some(self.lathato_db()))?;
+        let hely = self.foto_helye(id)?;
         let cel_hely = match irany {
             -1 => hely.checked_sub(1)?,
             1 => hely.checked_add(1)?,
@@ -457,7 +454,7 @@ impl Allapot {
                 id >= m.tartomany.elso && id.saturating_sub(m.tartomany.elso) < m.tartomany.db
             })
         };
-        (torolt_utolso || mappa(id) == mappa(cel)).then_some(cel)
+        (mappa(id) == mappa(cel)).then_some(cel)
     }
 
     /// Az adott sorszámú mappa útvonala.

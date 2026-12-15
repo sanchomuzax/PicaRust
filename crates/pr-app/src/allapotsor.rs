@@ -465,22 +465,75 @@ fn nezo_szovege(allapot: &Allapot, id: Option<usize>) -> String {
     .unwrap_or_default()
 }
 
+/// A rácsban és a nézőben látható, magasabb elsőbbségű állapotok.
+#[derive(Clone, Default)]
+pub(super) struct PrioritasSzovegek {
+    pub(super) altalanos: Option<String>,
+    pub(super) nezo: Option<String>,
+}
+
+impl PrioritasSzovegek {
+    fn mindketto(szoveg: String) -> Self {
+        Self {
+            altalanos: Some(szoveg.clone()),
+            nezo: Some(szoveg),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct SavAllapot {
+    pub(super) prioritas: PrioritasSzovegek,
+    nyers_szoveg: Option<String>,
+}
+
 /// A néző közvetlen eseményei nem várják meg a következő időzítőütemet.
-pub(super) type StatusPrioritas = Rc<RefCell<Option<String>>>;
+pub(super) type StatusPrioritas = Rc<RefCell<SavAllapot>>;
+
+/// Egy közös szabály választja ki az ütemezett és az azonnali frissítés feliratát.
+fn allapotsor_szovege(
+    app: &AppWindow,
+    allapot: &Allapot,
+    prioritasok: &PrioritasSzovegek,
+    kepadatok: impl FnOnce() -> String,
+) -> (String, Option<String>) {
+    let prioritas = if app.get_nezo_nyitva() {
+        prioritasok.nezo.as_ref()
+    } else {
+        prioritasok.altalanos.as_ref()
+    };
+    if let Some(prioritas) = prioritas {
+        return (prioritas.clone(), Some(prioritas.clone()));
+    }
+    if app.get_kollazs_keszul() {
+        return (KOLLAZS_VARAKOZAS.to_owned(), None);
+    }
+    if app.get_nezo_nyitva() && app.get_nezo_rovid_allapot() {
+        return (nezo_rovid_szoveg(allapot), None);
+    }
+    (kepadatok(), None)
+}
 
 pub(super) fn esemenykori_frissites(
     app: &AppWindow,
     allapot: &Allapot,
-    _prioritas: &StatusPrioritas,
+    prioritas: &StatusPrioritas,
     kijelolt: &[usize],
 ) {
-    // A közvetlen nézőesemény a már megváltozott nézetet írja ki. A legutóbbi ütemből
-    // megmaradt háttérmunka-feliratot a következő időzítő csak később cserélné le.
-    let szoveg = if app.get_nezo_nyitva() {
-        nezo_szovege(allapot, allapot.nezett)
-    } else {
-        tartalom(allapot.felirat_adatok(), allapot, kijelolt)
-    };
+    let prioritasok = prioritas.borrow().prioritas.clone();
+    let (szoveg, latszo_prioritas) = allapotsor_szovege(app, allapot, &prioritasok, || {
+        if app.get_nezo_nyitva() {
+            nezo_szovege(allapot, allapot.nezett)
+        } else {
+            tartalom(allapot.felirat_adatok(), allapot, kijelolt)
+        }
+    });
+    {
+        let mut status = prioritas.borrow_mut();
+        status.prioritas =
+            latszo_prioritas.map_or_else(PrioritasSzovegek::default, PrioritasSzovegek::mindketto);
+        status.nyers_szoveg = Some(szoveg.clone());
+    }
     allapotot_kiirva_rovidit(app, &szoveg);
 }
 
@@ -513,19 +566,18 @@ pub(super) struct Sav {
     utolso_jelzo: AllapotJelzo,
     tartalom: RefCell<Option<Gyorsitott>>,
     prioritas: StatusPrioritas,
-    nyers_szoveg: RefCell<Option<String>>,
     utolso_szel: Cell<Option<f32>>,
 }
 
 impl Sav {
     fn allapotot_kiirva_rovidit(&self, app: &AppWindow, szoveg: &str) {
-        self.nyers_szoveg.replace(Some(szoveg.to_owned()));
+        self.prioritas.borrow_mut().nyers_szoveg = Some(szoveg.to_owned());
         allapotot_kiirva_rovidit(app, szoveg);
         self.utolso_szel.set(Some(allapotsor_hely(app)));
     }
 
-    fn ujrarovidit(&self, app: &AppWindow) {
-        let Some(szoveg) = self.nyers_szoveg.borrow().clone() else {
+    pub(super) fn ujrarovidit(&self, app: &AppWindow) {
+        let Some(szoveg) = self.prioritas.borrow().nyers_szoveg.clone() else {
             return;
         };
         allapotot_kiirva_rovidit(app, &szoveg);
@@ -622,41 +674,25 @@ impl Kezelo {
 
     pub(super) fn allapotsor(&self, app: &AppWindow) {
         let kereses_hiba = self.kereses.borrow().hibaszoveg();
-        if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
-            *self.sav.prioritas.borrow_mut() = Some(szoveg.clone());
-            self.sav.allapotot_kiirva_rovidit(app, &szoveg);
-            return;
-        }
-        if !self.indulo.kesz {
-            *self.sav.prioritas.borrow_mut() = Some("Képtár betöltése...".to_string());
-            self.sav
-                .allapotot_kiirva_rovidit(app, "Képtár betöltése...");
-            return;
-        }
-        if let Some(munka) = self.sav.jelzo.felirat() {
-            *self.sav.prioritas.borrow_mut() = Some(munka.clone());
-            self.sav.allapotot_kiirva_rovidit(app, &munka);
-            return;
-        }
-        if app.get_kollazs_keszul() {
-            *self.sav.prioritas.borrow_mut() = None;
-            self.sav.allapotot_kiirva_rovidit(app, KOLLAZS_VARAKOZAS);
-            return;
-        }
-        if app.get_nezo_nyitva() && app.get_nezo_rovid_allapot() {
-            *self.sav.prioritas.borrow_mut() = None;
-            let szoveg = nezo_rovid_szoveg(&self.allapot.borrow());
-            self.sav.allapotot_kiirva_rovidit(app, &szoveg);
-            return;
-        }
-        // változatlan érték nem rajzoltat újra
-        *self.sav.prioritas.borrow_mut() = None;
-        let szoveg = self.kepadatok_szovege(app);
+        let prioritasok = if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
+            PrioritasSzovegek::mindketto(szoveg)
+        } else if !self.indulo.kesz {
+            PrioritasSzovegek::mindketto("Képtár betöltése...".to_owned())
+        } else {
+            PrioritasSzovegek {
+                altalanos: self.sav.jelzo.felirat(),
+                nezo: self.sav.jelzo.nezo_felirat(),
+            }
+        };
+        let allapot = self.allapot.borrow();
+        let (szoveg, _) = allapotsor_szovege(app, &allapot, &prioritasok, || {
+            self.kepadatok_szovege(app, &allapot)
+        });
+        self.sav.prioritas.borrow_mut().prioritas = prioritasok;
         self.sav.allapotot_kiirva_rovidit(app, &szoveg);
     }
 
-    fn kepadatok_szovege(&self, app: &AppWindow) -> String {
-        let allapot = self.allapot.borrow();
+    fn kepadatok_szovege(&self, app: &AppWindow, allapot: &Allapot) -> String {
         let nezo_nyitva = app.get_nezo_nyitva();
         let nezo = nezo_nyitva.then_some(allapot.nezett).flatten();
         let kijelolt = self.kijeloles.kijelolt();
@@ -671,9 +707,9 @@ impl Kezelo {
             return gyors.szoveg.clone();
         }
         let szoveg = if app.get_nezo_nyitva() {
-            nezo_szovege(&allapot, nezo)
+            nezo_szovege(allapot, nezo)
         } else {
-            tartalom(allapot.felirat_adatok(), &allapot, kijelolt)
+            tartalom(allapot.felirat_adatok(), allapot, kijelolt)
         };
         *tarolo = Some(Gyorsitott {
             valtozat: allapot.valtozat(),
@@ -683,6 +719,19 @@ impl Kezelo {
             szoveg: szoveg.clone(),
         });
         szoveg
+    }
+
+    #[cfg(test)]
+    pub(super) fn szinindex_allapotsor_teszthez(&mut self, app: &AppWindow, most: Instant) {
+        let helyzet = MunkaHelyzet {
+            szinindexeles: true,
+            ..MunkaHelyzet::default()
+        };
+        self.sav.jelzo.frissit(helyzet, most);
+        self.sav
+            .jelzo
+            .frissit(helyzet, most + Duration::from_millis(300));
+        self.allapotsor(app);
     }
 }
 

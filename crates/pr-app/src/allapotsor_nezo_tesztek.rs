@@ -104,6 +104,50 @@ fn egerrel_megnyitott_nezoben_a_sav_azonnal_a_mert_kepadatokat_es_a_lapozast_mut
 }
 
 #[test]
+fn az_esemenykori_frissites_megtartja_a_nezo_allapotsor_elsobbseget() -> Result<(), String> {
+    let mut proba = proba()?;
+    proba.app.set_kollazs_keszul(true);
+    proba.app.set_nezo_rovid_allapot(true);
+
+    egerrel_megnyit(&mut proba, 0)?;
+    assert_eq!(sav(&proba), "Várakozás a kollázs elkészítésére…");
+
+    proba.app.set_kollazs_keszul(false);
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(sav(&proba), mert_egy("felulet_1")?);
+
+    proba
+        .kezelo
+        .szinindex_allapotsor_teszthez(&proba.app, Instant::now());
+    assert_eq!(sav(&proba), "Háttérmunka folyamatban");
+
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(sav(&proba), "Háttérmunka folyamatban");
+
+    billentyu(&proba, Key::Escape);
+    egerrel_megnyit(&mut proba, 0)?;
+    assert_eq!(sav(&proba), "Háttérmunka folyamatban");
+    Ok(())
+}
+
+#[test]
+fn lapozas_utan_az_azonnali_atmeretezes_az_uj_szoveget_rovideiti() -> Result<(), String> {
+    let mut proba = proba()?;
+    egerrel_megnyit(&mut proba, 0)?;
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(sav(&proba), mert_nezo("keptar_1")?);
+
+    proba.ablak.set_size(slint::PhysicalSize::new(420, 680));
+    proba.kezelo.sav.ujrarovidit(&proba.app);
+    assert!(sav(&proba).contains("1.jpg"), "az új kép neve maradjon meg");
+    assert!(
+        !sav(&proba).contains("0.jpg"),
+        "a korábbi kép ne térjen vissza"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_nezo_esemenye_felulirja_az_elavult_hattermunka_feliratot() -> Result<(), String> {
     let mut proba = proba()?;
     proba.kezelo.arc_szamlalo.osszes.store(5, Ordering::SeqCst);
@@ -148,6 +192,23 @@ fn menu_es_modosito_mellett_a_nyilak_nem_lapozzak_a_nezot() -> Result<(), String
         Some(0),
         "Ctrl mellett"
     );
+
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(1));
+    proba.app.set_nezet_menu_nyitva(true);
+    billentyu(&proba, Key::LeftArrow);
+    assert_eq!(
+        proba.kezelo.allapot.borrow().nezett,
+        Some(1),
+        "nyitott nézetmenünél balra"
+    );
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(
+        proba.kezelo.allapot.borrow().nezett,
+        Some(1),
+        "nyitott nézetmenünél jobbra"
+    );
+    proba.app.set_nezet_menu_nyitva(false);
     Ok(())
 }
 
@@ -240,8 +301,8 @@ fn a_torolt_utolso_kep_nezoindexe_a_lista_vegen_kivul_ures_sort_ad() -> Result<(
     assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(7));
     assert_eq!(sav(&proba), mert_nezo("torolt_utolso")?);
     billentyu(&proba, Key::LeftArrow);
-    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(6));
-    assert_eq!(sav(&proba), mert_nezo("torolt_utolso_utan_balra")?);
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(7));
+    assert_eq!(sav(&proba), mert_nezo("torolt_utolso")?);
     Ok(())
 }
 

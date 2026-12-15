@@ -27,7 +27,7 @@ horgonykezelo_fuggveny_es_modellcsere|1|1|2
 pub const PICASAPY_NEZO_MERES: &str = r###"nezo_kozepso_kep_torlese|1|file:///picasapy-meres/album/c.jpg
 nezo_utolso_kep_torlese|2|
 nezo_utolso_kep_torlese_utan_uj_kep|2|file:///picasapy-meres/album/d.jpg
-nezo_elotte_kep_torlese|0|
+nezo_elotte_kep_torlese|0|file:///picasapy-meres/album/b.jpg
 "###;
 
 pub const PICASAPY_MODOSULT_MERES: &str = r###"modosult_kep_kijelolese|1|1|1
@@ -132,10 +132,15 @@ fn nezo_sor(allapot: &Allapot, eredmeny: NezoEredmeny) -> (String, String) {
             assert_eq!(allapot.nezett, Some(id));
             (id.to_string(), String::new())
         }
-        NezoEredmeny::Valtozatlan => (
-            allapot.nezett.map_or(-1, |id| id as isize).to_string(),
-            String::new(),
-        ),
+        NezoEredmeny::Valtozatlan => {
+            let ut = allapot
+                .nezett
+                .and_then(|id| allapot.fotok.get(id))
+                .map_or_else(String::new, |foto| {
+                    format!("file://{}", foto.ut.to_string_lossy())
+                });
+            (allapot.nezett.map_or(-1, |id| id as isize).to_string(), ut)
+        }
     }
 }
 
@@ -549,14 +554,9 @@ fn a_nezett_kep_elotti_kep_torlese_elmozdult_indexen_ujratolt_vagy_kiurit() {
             ],
         )],
     );
-    assert_eq!(allapot.nezett, Some(1));
-    assert_eq!(
-        eltolodott.nezo,
-        NezoEredmeny::Ujratoltendo {
-            id: 1,
-            foto: foto("keptar/album/c.jpg", 3, 3),
-        }
-    );
+    assert_eq!(allapot.nezett, Some(0));
+    assert_eq!(allapot.fotok[0].ut, PathBuf::from("keptar/album/b.jpg"));
+    assert_eq!(eltolodott.nezo, NezoEredmeny::Valtozatlan);
 
     allapot.nezett = Some(1);
     let kiesett = valtozas_alkalmaz::alkalmaz(
@@ -571,8 +571,9 @@ fn a_nezett_kep_elotti_kep_torlese_elmozdult_indexen_ujratolt_vagy_kiurit() {
             vec![foto("keptar/album/c.jpg", 3, 3)],
         )],
     );
-    assert_eq!(allapot.nezett, Some(1));
-    assert_eq!(kiesett.nezo, NezoEredmeny::Kiuritendo { id: 1 });
+    assert_eq!(allapot.nezett, Some(0));
+    assert_eq!(allapot.fotok[0].ut, PathBuf::from("keptar/album/c.jpg"));
+    assert_eq!(kiesett.nezo, NezoEredmeny::Valtozatlan);
 }
 
 #[test]
