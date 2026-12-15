@@ -1,9 +1,12 @@
 # PicasaPy-referenciák
 
+A PicaRust felületi összevető tesztjeinek offscreen PicasaPy-referenciaképei (Open Sans betűvel, magyar felülettel).
+
 | készlet | tartalom | előállítás |
 |---|---|---|
 | `allapotsor-roviditett` | A 14 px-es kék állapotsor 1920, 960 és 680 px-es ablaknál. | `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=<PicasaPy>/src python3 crates/pr-app/tests/allapotsor_picasapy.py --picasapy <PicasaPy> --munka .tmp/allapotsor-picasapy --kimenet crates/pr-app/referencia/allapotsor-roviditett` |
 | `picasapy-racs-unread/` | 1000x680-as PicasaPy-kép, a `megse-mappa` olvasatlan, a `masik-mappa` kijelölt állapotával. | `racs_kep_picasapy.py --olvasatlan-mappa` |
+| `picasapy-allapotsor` | `picasapy-kollazs-varakozas-sav.png` | `PICASAPY_ROOT=/ut/a/picasapy python3 crates/pr-app/tests/allapotsor_meres.py --kep-kimenet crates/pr-app/referencia/picasapy-allapotsor` |
 | `mappakezelo-kizaras-utan-picasapy.png` | A főablak oldalsávja a Mappakezelőben kizárt mappa után (#488); egyetlen kép, külön mappa nélkül. | `crates/pr-app/tests/mappakezelo_kizaras_utan_picasapy.py`, a kapcsolók a szkript fejlécében |
 | `picasapy-megnyitas-ezzel` | Linux, 1000x680, kép helyi menüje nyitott Társítás almenüvel; a gyökérmenü és az almenü külön kivágása | `QT_QPA_PLATFORM=offscreen PICASAPY_ROOT="$PICASAPY_ROOT" "$PICASAPY_ROOT/.venv/bin/python" crates/pr-app/tests/megnyitas_ezzel_kep_picasapy.py almenu .tmp/meres_munka crates/pr-app/referencia/picasapy-megnyitas-ezzel` |
 | `picasapy-atvetel` | A magyar PicasaPy felület induláskori átvételi ajánlata 1000x680-as főablakból, valamint a Picasa-adatmappa párbeszéd 620x410-es képe. A Rust-próba az ajánlat 480x420-as ablakrészét hasonlítja. | A képek a #496 előtti PicasaPy offscreen mérésből valók; a képmentő szkript nem maradt meg, ezért ez a készlet jelenleg nem állítható elő újra. |
