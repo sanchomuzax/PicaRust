@@ -579,11 +579,11 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
             .map_err(|h| h.to_string())?;
     }
 
-    let py_mappa = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .map(|munkafa| munkafa.join(".meres").join("picasapy-diavetites"))
-        .filter(|m| m.is_dir());
+    let py_mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-diavetites",
+        "diavetites_kep_picasapy.py",
+        None,
+    )?;
 
     let esetek = [
         ("szunet", 0_usize, 0_usize),
@@ -616,54 +616,54 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
         eredmenyek.push((nev, kimenet));
     }
 
-    if let Some(py_dir) = py_mappa {
-        let mut stdout = std::io::stdout();
-        let mut hibak = Vec::new();
-        for (nev, pr_ut) in &eredmenyek {
-            let py_ut = py_dir.join(format!("picasapy-diavetites-{nev}.png"));
-            if !py_ut.is_file() {
-                let _ = std::fs::remove_dir_all(&alap);
-                return Err(format!("hiányzik a PicasaPy kép: {}", py_ut.display()));
-            }
-            let e = crate::kepernyokep::png_osszevetese(pr_ut, &py_ut, 64)?;
-            writeln!(
-                stdout,
-                "FELULETHUSEG: diavetites-{nev} kuszob=64 eltero={}/{}",
-                e.eltero_pixel, e.osszes_pixel
-            )
-            .map_err(|h| h.to_string())?;
-            let pr_sav = image::open(pr_ut).map_err(|h| h.to_string())?.into_rgb8();
-            let py_sav = image::open(&py_ut).map_err(|h| h.to_string())?.into_rgb8();
-            let pr_sav = image::imageops::crop_imm(&pr_sav, 0, 616, SZELES as u32, 40).to_image();
-            let py_sav = image::imageops::crop_imm(&py_sav, 0, 616, SZELES as u32, 40).to_image();
-            let sav_e = crate::kepernyokep::kepek_osszevetese(&pr_sav, &py_sav, 64)?;
-            writeln!(
-                stdout,
-                "FELULETHUSEG: diavetites-{nev}-sav kuszob=64 eltero={}/{}",
-                sav_e.eltero_pixel, sav_e.osszes_pixel
-            )
-            .map_err(|h| h.to_string())?;
-            if !e.egyezik(0.05) {
-                hibak.push(format!(
-                    "diavetites-{nev} eltérés > 5% (64-es küszöb): {}/{} ({:.2}%)",
-                    e.eltero_pixel,
-                    e.osszes_pixel,
-                    e.eltero_arany() * 100.0
-                ));
-            }
-            if !sav_e.egyezik(0.05) {
-                hibak.push(format!(
-                    "diavetites-{nev}-sav eltérés > 5% (64-es küszöb): {}/{} ({:.2}%)",
-                    sav_e.eltero_pixel,
-                    sav_e.osszes_pixel,
-                    sav_e.eltero_arany() * 100.0
-                ));
-            }
+    let mut stdout = std::io::stdout();
+    let mut hibak = Vec::new();
+    for (nev, pr_ut) in &eredmenyek {
+        let fajl = format!("picasapy-diavetites-{nev}.png");
+        let py_ut = crate::kepernyokep::referencia_mappabol(
+            &py_mappa,
+            "picasapy-diavetites",
+            &fajl,
+            "diavetites_kep_picasapy.py",
+        )?;
+        let e = crate::kepernyokep::png_osszevetese(pr_ut, &py_ut, 64)?;
+        writeln!(
+            stdout,
+            "FELULETHUSEG: diavetites-{nev} kuszob=64 eltero={}/{}",
+            e.eltero_pixel, e.osszes_pixel
+        )
+        .map_err(|h| h.to_string())?;
+        let pr_sav = image::open(pr_ut).map_err(|h| h.to_string())?.into_rgb8();
+        let py_sav = image::open(&py_ut).map_err(|h| h.to_string())?.into_rgb8();
+        let pr_sav = image::imageops::crop_imm(&pr_sav, 0, 616, SZELES as u32, 40).to_image();
+        let py_sav = image::imageops::crop_imm(&py_sav, 0, 616, SZELES as u32, 40).to_image();
+        let sav_e = crate::kepernyokep::kepek_osszevetese(&pr_sav, &py_sav, 64)?;
+        writeln!(
+            stdout,
+            "FELULETHUSEG: diavetites-{nev}-sav kuszob=64 eltero={}/{}",
+            sav_e.eltero_pixel, sav_e.osszes_pixel
+        )
+        .map_err(|h| h.to_string())?;
+        if !e.egyezik(0.05) {
+            hibak.push(format!(
+                "diavetites-{nev} eltérés > 5% (64-es küszöb): {}/{} ({:.2}%)",
+                e.eltero_pixel,
+                e.osszes_pixel,
+                e.eltero_arany() * 100.0
+            ));
         }
-        if !hibak.is_empty() {
-            let _ = std::fs::remove_dir_all(&alap);
-            return Err(hibak.join("; "));
+        if !sav_e.egyezik(0.05) {
+            hibak.push(format!(
+                "diavetites-{nev}-sav eltérés > 5% (64-es küszöb): {}/{} ({:.2}%)",
+                sav_e.eltero_pixel,
+                sav_e.osszes_pixel,
+                sav_e.eltero_arany() * 100.0
+            ));
         }
+    }
+    if !hibak.is_empty() {
+        let _ = std::fs::remove_dir_all(&alap);
+        return Err(hibak.join("; "));
     }
 
     let _ = std::fs::remove_dir_all(&alap);

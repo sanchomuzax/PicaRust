@@ -7,7 +7,7 @@ import { MenuAllapot, MenuLenyilo, MenuAlmenuk } from "menusor.slint";
 export global HelyiMenuAllapot {
     // a `MenuAllapot.nyitott` értéke nyitott helyi menünél: a "van nyitott menü" szabályok (Esc,
     // billentyűtiltás) így erre is állnak
-    out property <int> jel: 1000;
+    out property <int> jel: MenuAllapot.helyi-jel;
     // a menü gyökérpanelja a `MenuAllapot.panelek` listában, és a mutató helye az ablakban
     in property <int> panel: -1;
     in property <length> x;

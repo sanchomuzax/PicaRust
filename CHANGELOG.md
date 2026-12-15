@@ -6,6 +6,21 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.41.0] - 2026-12-15
+
+- A felülethűségi tesztek most a repóban tárolt PicasaPy-referenciaképekkel futnak (#496).
+- A hibasáv-mérések most külön kezelik a színindexelési tájékoztatást és a hibaüzenetet (#497).
+- A Keresés almenü elrendezése és megnyitáskori kijelölése a PicasaPy-hoz igazodik (#498).
+
+## [0.40.0] - 2026-12-15
+
+- A szimbolikus linkkel kizárt mappa az indulás után és a Mappakezelő megnyitása után sem jelenik meg az oldalsávban (#488).
+- A kép helyi menüje ugyanolyan széles, mint a PicasaPy-ban, ezért a Társítás almenü ugyanott nyílik, és az almenü első sora a PicasaPy kékjével emelődik ki. (#490)
+
+## [0.39.0] - 2026-12-15
+
+- Az állapotsor a képfájlba írt IPTC-kulcsszavakat is kiírja a `Címkék:` szakaszban, a rácsban és a képnézőben is, nem csak a `.picasa.ini` címkéit. (#500)
+
 ## [0.38.0] - 2026-12-15
 
 - A hosszú állapotsori felirat a PicasaPy kétlépcsős rövidítésével követi az ablakméretet (#477).

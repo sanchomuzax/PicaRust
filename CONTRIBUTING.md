@@ -13,6 +13,8 @@ A projekt még alakul, nincs kiadás. Hozzájárulás előtt nyiss hibajegyet
   5 fájl és 400 sor, kivéve a gépi másolást.
 - Kódkommentek, dokumentáció magyarul. Embernek szóló szövegben nincs nagykötőjel,
   csak sima kötőjel.
+- A PicasaPy felületi referenciaképei a `crates/pr-app/referencia/<készlet>/` alá
+  kerülnek; a `.meres/` és `.tmp/` mappa nem tárolóhely referenciáknak.
 - Titok és személyes adat (felhasználónév, saját útvonal, e-mail) soha nem kerül
   a repóba.
 
