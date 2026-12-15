@@ -147,6 +147,10 @@ fn a_680_px_es_kilepesi_szelessegek_a_picasapy_qt_meresevel_egyeznek() -> Result
             (qt - rust).abs()
         )
         .map_err(|hiba| hiba.to_string())?;
+        assert!(
+            (qt - rust).abs() <= 1.0,
+            "a(z) {nev} szélessége több mint 1 px-szel tér el: Qt={qt:.3}, PicaRust={rust:.3}"
+        );
     }
     writeln!(
         kimenet,
