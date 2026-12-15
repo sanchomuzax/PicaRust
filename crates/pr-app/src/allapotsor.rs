@@ -496,44 +496,44 @@ fn allapotsor_szovege(
     allapot: &Allapot,
     prioritasok: &PrioritasSzovegek,
     kepadatok: impl FnOnce() -> String,
-) -> (String, Option<String>) {
+) -> String {
     let prioritas = if app.get_nezo_nyitva() {
         prioritasok.nezo.as_ref()
     } else {
         prioritasok.altalanos.as_ref()
     };
     if let Some(prioritas) = prioritas {
-        return (prioritas.clone(), Some(prioritas.clone()));
+        return prioritas.clone();
     }
     if app.get_kollazs_keszul() {
-        return (KOLLAZS_VARAKOZAS.to_owned(), None);
+        return KOLLAZS_VARAKOZAS.to_owned();
     }
     if app.get_nezo_nyitva() && app.get_nezo_rovid_allapot() {
-        return (nezo_rovid_szoveg(allapot), None);
+        return nezo_rovid_szoveg(allapot);
     }
-    (kepadatok(), None)
+    kepadatok()
 }
 
+/// A néző és a lapozás közvetlen eseményei nem várják meg a következő időzítőütemet. A
+/// rácsban és a nézőben látszó elsőbbségi feliratot csak az időzítőütem állítja: az azonnali
+/// frissítés olvassa, de nem írja át, különben a másik nézet felirata elveszne.
 pub(super) fn esemenykori_frissites(
     app: &AppWindow,
     allapot: &Allapot,
     prioritas: &StatusPrioritas,
     kijelolt: &[usize],
 ) {
-    let prioritasok = prioritas.borrow().prioritas.clone();
-    let (szoveg, latszo_prioritas) = allapotsor_szovege(app, allapot, &prioritasok, || {
-        if app.get_nezo_nyitva() {
-            nezo_szovege(allapot, allapot.nezett)
-        } else {
-            tartalom(allapot.felirat_adatok(), allapot, kijelolt)
-        }
-    });
-    {
-        let mut status = prioritas.borrow_mut();
-        status.prioritas =
-            latszo_prioritas.map_or_else(PrioritasSzovegek::default, PrioritasSzovegek::mindketto);
-        status.nyers_szoveg = Some(szoveg.clone());
-    }
+    let szoveg = {
+        let status = prioritas.borrow();
+        allapotsor_szovege(app, allapot, &status.prioritas, || {
+            if app.get_nezo_nyitva() {
+                nezo_szovege(allapot, allapot.nezett)
+            } else {
+                tartalom(allapot.felirat_adatok(), allapot, kijelolt)
+            }
+        })
+    };
+    prioritas.borrow_mut().nyers_szoveg = Some(szoveg.clone());
     allapotot_kiirva_rovidit(app, &szoveg);
 }
 
@@ -685,7 +685,7 @@ impl Kezelo {
             }
         };
         let allapot = self.allapot.borrow();
-        let (szoveg, _) = allapotsor_szovege(app, &allapot, &prioritasok, || {
+        let szoveg = allapotsor_szovege(app, &allapot, &prioritasok, || {
             self.kepadatok_szovege(app, &allapot)
         });
         self.sav.prioritas.borrow_mut().prioritas = prioritasok;

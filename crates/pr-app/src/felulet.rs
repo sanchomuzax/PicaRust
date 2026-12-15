@@ -11,7 +11,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, VecModel};
+use slint::{ComponentHandle, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::beallitas_tar::BeallitasIro;
@@ -42,6 +42,8 @@ mod konyvtar_valtozas;
 
 #[path = "allapotsor.rs"]
 mod allapotsor;
+#[path = "nezo_felulet.rs"]
+mod nezo_felulet;
 
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
@@ -332,19 +334,6 @@ impl Kezelo {
 
     fn kuldd_borito_munkakat(&self) {
         oldalsav_felulet::kuldd_borito_munkakat(&self.allapot, &self.oldalsav_kezelo);
-    }
-
-    pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
-        let megnyitotta = racs_felulet::kep_megnyitasa(app, &self.allapot, id, &self.eredmeny_ki);
-        if megnyitotta {
-            allapotsor::esemenykori_frissites(
-                app,
-                &self.allapot.borrow(),
-                &self.sav.prioritas(),
-                &[],
-            );
-        }
-        megnyitotta
     }
 
     pub(crate) fn varj_indulora(
@@ -739,59 +728,7 @@ fn visszahivasok(
 
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
 
-    let (gyenge, a, nyitas_ki, nyitas_prioritas) = (
-        app.as_weak(),
-        Rc::clone(allapot),
-        ki.clone(),
-        Rc::clone(&prioritas),
-    );
-    app.on_kep_megnyitva(move |id| {
-        let Some(app) = gyenge.upgrade() else { return };
-        if racs_felulet::kep_megnyitasa(&app, &a, id as usize, &nyitas_ki) {
-            allapotsor::esemenykori_frissites(&app, &a.borrow(), &nyitas_prioritas, &[]);
-        }
-    });
-
-    let (gyenge, a, lapozas_ki, lapozas_prioritas) = (
-        app.as_weak(),
-        Rc::clone(allapot),
-        ki.clone(),
-        Rc::clone(&prioritas),
-    );
-    app.on_nezo_lapozas(move |irany| {
-        let Some(app) = gyenge.upgrade() else { return };
-        let Some(id) = a.borrow().nezo_szomszed(irany) else {
-            return;
-        };
-        if racs_felulet::kep_megnyitasa(&app, &a, id, &lapozas_ki) {
-            allapotsor::esemenykori_frissites(&app, &a.borrow(), &lapozas_prioritas, &[]);
-        }
-    });
-
-    let (gyenge, a, esc_ki, esc_prioritas) = (
-        app.as_weak(),
-        Rc::clone(allapot),
-        felulet_ki.clone(),
-        Rc::clone(&prioritas),
-    );
-    app.on_vissza(move || {
-        let Some(app) = gyenge.upgrade() else { return };
-        let nezo_nyitva = app.get_nezo_nyitva();
-        let nezet_id = a.borrow().nezett;
-        // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
-        if nezo_nyitva {
-            if let Some(id) = nezet_id {
-                let _ = esc_ki.send(FeluletiEsemeny::KepKattintas(id, false, false));
-            }
-        } else {
-            let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
-        }
-        a.borrow_mut().nezett = None;
-        app.set_nezo_nyitva(false);
-        app.set_nezo_kep(Image::default());
-        let kijelolt = nezet_id.map_or_else(Vec::new, |id| vec![id]);
-        allapotsor::esemenykori_frissites(&app, &a.borrow(), &esc_prioritas, &kijelolt);
-    });
+    nezo_felulet::bekot_visszahivasok(app, allapot, ki, felulet_ki, &prioritas);
 }
 
 #[cfg(test)]

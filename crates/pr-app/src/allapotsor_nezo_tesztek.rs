@@ -160,6 +160,24 @@ fn a_nezo_esemenye_felulirja_az_elavult_hattermunka_feliratot() -> Result<(), St
 }
 
 #[test]
+fn a_racsban_futo_arckereses_felirata_a_nezo_azonnali_bezarasa_utan_is_latszik(
+) -> Result<(), String> {
+    let mut proba = proba()?;
+    proba.kezelo.arc_szamlalo.osszes.store(5, Ordering::SeqCst);
+    ket_utem(&mut proba, Instant::now());
+    assert_eq!(sav(&proba), "Arcok keresése");
+
+    egerrel_megnyit(&mut proba, 0)?;
+    assert_eq!(sav(&proba), mert_nezo("keptar_0")?);
+
+    // az időzítő közben nem üt: a rácsbeli feliratot az azonnali frissítésnek kell őriznie
+    billentyu(&proba, Key::Escape);
+    assert!(!proba.app.get_nezo_nyitva());
+    assert_eq!(sav(&proba), "Arcok keresése");
+    Ok(())
+}
+
+#[test]
 fn menu_es_modosito_mellett_a_nyilak_nem_lapozzak_a_nezot() -> Result<(), String> {
     let mut proba = proba()?;
     egerrel_megnyit(&mut proba, 0)?;
@@ -303,6 +321,49 @@ fn a_torolt_utolso_kep_nezoindexe_a_lista_vegen_kivul_ures_sort_ad() -> Result<(
     billentyu(&proba, Key::LeftArrow);
     assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(7));
     assert_eq!(sav(&proba), mert_nezo("torolt_utolso")?);
+    Ok(())
+}
+
+#[test]
+fn a_torolt_utolso_kep_utan_a_nezo_bezarasa_a_racs_osszesiteset_irja() -> Result<(), String> {
+    let mut proba = proba()?;
+    egerrel_megnyit(&mut proba, 7)?;
+
+    let mut mappak = proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[1].fotok.pop();
+    proba
+        .kezelo
+        .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(7));
+
+    // időzítőütem nélkül: a hiányzó kép helyett se maradjon üres a sáv
+    billentyu(&proba, Key::Escape);
+    assert!(!proba.app.get_nezo_nyitva());
+    let azonnali = sav(&proba);
+    assert_ne!(azonnali, "", "a rács összesítése kell, nem üres szöveg");
+    proba
+        .kezelo
+        .allapotsor_utem(&proba.app, Instant::now() + Duration::from_secs(1));
+    assert_eq!(sav(&proba), azonnali, "az időzítő is ezt írja");
+    Ok(())
+}
+
+#[test]
+fn lapozas_utan_a_nezo_bezarasa_a_lapozott_kepet_jeloli_ki() -> Result<(), String> {
+    let mut proba = proba()?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[0, 2]);
+
+    egerrel_megnyit(&mut proba, 3)?;
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(4));
+    billentyu(&proba, Key::Escape);
+    proba.kezelo.feluleti_esemenyek(&proba.app);
+
+    // a megnyitó dupla kattintás a 3. képet jelölte, csak a bezárás állíthatja a 4.-et
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[4]);
+    assert_eq!(sav(&proba), mert_egy("felulet_4")?);
     Ok(())
 }
 
