@@ -110,6 +110,21 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
     )
 }
 
+#[cfg(test)]
+pub(crate) fn picasapy_referencia_fajl(keszlet: &str, fajl: &str) -> Result<PathBuf, String> {
+    let ut = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("referencia")
+        .join(keszlet)
+        .join(fajl);
+    if !ut.is_file() {
+        return Err(format!(
+            "hianyzik a kotelezo PicasaPy-referencia: {}",
+            ut.display()
+        ));
+    }
+    Ok(ut)
+}
+
 pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
     keszit_menuvel(cel, None)
 }
@@ -467,14 +482,15 @@ pub fn png_osszevetese(
 }
 
 #[cfg(test)]
+#[path = "oldalsav_olvasatlan_kepernyokep_tesztek.rs"]
+mod oldalsav_olvasatlan_tesztek;
+#[cfg(test)]
 #[path = "picasa_atvetel_kepernyokep_tesztek.rs"]
 mod picasa_atvetel_meres_tesztek;
 #[cfg(test)]
 #[path = "racs_kepernyokep_tesztek.rs"]
 mod racs_tesztek;
 #[cfg(test)]
-#[path = "oldalsav_olvasatlan_kepernyokep_tesztek.rs"]
-mod oldalsav_olvasatlan_tesztek;
 #[cfg(test)]
 #[path = "kepernyokep_tesztek.rs"]
 mod tesztek;
