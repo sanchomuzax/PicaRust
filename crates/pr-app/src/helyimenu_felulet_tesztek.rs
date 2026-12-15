@@ -16,7 +16,7 @@ use crate::helyimenu_felulet::{
     ALBUM_FELTETELEK, IGAZ_FELTETELEK, MAPPA_FELTETELEK, TARSITAS_FELTETELEK,
 };
 use crate::menusor_felulet::tetel_parancsa;
-use crate::{Cella, HelyiMenuAllapot, MappaElem, MenuAllapot, Sor};
+use crate::{Cella, HelyiMenuAllapot, MappaElem, MenuAllapot, MenuPanel, MenuTetel, Sor};
 
 /// A mappanézet egyetlen képénél nem látszó tételek (album-, Emberek- és Windows-feltétel,
 /// megőrzött eredeti). A futásidőben épülő csoportok és a feltételes elválasztók sem látszanak.
@@ -376,8 +376,15 @@ fn jobb_kattintas_a_mappan_a_mappa_menujet_nyitja_a_mutatonal() -> Result<(), St
 
 #[test]
 fn a_mappa_almenuje_a_fomenusor_kijelolesi_szinere_marad() -> Result<(), String> {
+    let helyi = Helyi::uj()?;
     for magassag in [MAGAS as u32 - 5, MAGAS as u32, MAGAS as u32 + 5] {
-        let helyi = Helyi::uj_magassag(magassag)?;
+        helyi
+            .proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(SZELES as u32, magassag));
+        let allapot = helyi.proba.app.global::<MenuAllapot>();
+        allapot.invoke_zarj();
+        helyi.proba.rajz();
         let sorok = helyi.menut_nyit(helyi.mappasor_kozepe(1))?;
         let nyito = sorok
             .iter()
@@ -385,11 +392,28 @@ fn a_mappa_almenuje_a_fomenusor_kijelolesi_szinere_marad() -> Result<(), String>
             .ok_or("nincs Áthelyezés gyűjteménybe sor")?;
         helyi.proba.sorra_kattint(nyito);
 
-        let allapot = helyi.proba.app.global::<MenuAllapot>();
         let panel = allapot.get_al1();
         assert!(panel >= 0, "nem nyílt ki a mappa almenüje");
         let almenusorok = helyi.proba.panel_sorai(panel);
         let elso = almenusorok.first().ok_or("üres a mappa almenüje")?;
+
+        // A valódi sor letiltott, mert nincs hozzá bekötött művelet. A teszt ezt megőrzi,
+        // majd csak a kiemelési szín vizsgálatához teszi aktívvá a modellben.
+        let mut panelek: Vec<MenuPanel> = allapot.get_panelek().iter().collect();
+        let panel_index = usize::try_from(panel).map_err(|hiba| hiba.to_string())?;
+        let menu = panelek
+            .get_mut(panel_index)
+            .ok_or("hiányzó mappa-almenü panel")?;
+        let mut tetelek: Vec<MenuTetel> = menu.tetelek.iter().collect();
+        let elso_tetel = tetelek.first_mut().ok_or("üres a mappa-almenü modellje")?;
+        assert!(
+            elso_tetel.tiltott,
+            "a ki nem kötött Exportált képek műveletnek tiltottként kell megjelennie"
+        );
+        elso_tetel.tiltott = false;
+        menu.tetelek = ModelRc::new(VecModel::from(tetelek));
+        allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
+
         helyi.proba.mutat(elso.x + 3.0, elso.y + 3.0);
         let puffer = helyi.proba.rajz();
         let szin = [0x83, 0xa7, 0xbd];

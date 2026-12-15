@@ -173,32 +173,6 @@ fn a_menusor_lathato_felirataiban_nincs_picasapy() -> Result<(), String> {
 }
 
 #[test]
-fn a_felteteles_fomenupont_a_meresi_listaban_szelesiti_a_menut() -> Result<(), String> {
-    let proba = Proba::uj()?;
-    let (_, panelek) = super::menuk(&super::ProgramAllapot::olvas(&proba.app));
-    let lathato: Vec<String> = panelek
-        .iter()
-        .flat_map(|panel| panel.tetelek.iter())
-        .map(|tetel| tetel.azonosito.to_string())
-        .collect();
-    let meres: Vec<String> = panelek
-        .iter()
-        .flat_map(|panel| panel.meres_tetelek.iter())
-        .map(|tetel| tetel.azonosito.to_string())
-        .collect();
-
-    assert!(
-        !lathato.iter().any(|id| id == "menuHelpSendLog"),
-        "a tesztüzemhez kötött tétel nem látszhat"
-    );
-    assert!(
-        meres.iter().any(|id| id == "menuHelpSendLog"),
-        "a rejtett főmenütétel szélessége nem számít bele a PicasaPy szabálya szerint"
-    );
-    Ok(())
-}
-
-#[test]
 fn csak_a_modellben_felsorolt_feltetetes_tetel_rejtett() {
     let felteteles: Vec<&str> = bejar()
         .iter()

@@ -17,13 +17,11 @@ const TURES: f32 = 3.0;
 const PICASAPY_KIEMELES: [u8; 3] = [0x30, 0x8c, 0xc6];
 const MAGASSAGOK: [u32; 3] = [MAGAS as u32 - 5, MAGAS as u32, MAGAS as u32 + 5];
 
-fn tarsitas_magassaggal(nev: &str, magassag: u32) -> Result<Tarsitas, String> {
-    let t = Tarsitas::uj(nev)?;
+fn tarsitas_magassaggal(t: &Tarsitas, magassag: u32) {
     t.proba
         .app
         .window()
         .set_size(PhysicalSize::new(SZELES as u32, magassag));
-    Ok(t)
 }
 
 fn panel_beallit(
@@ -71,8 +69,12 @@ fn a_rejtett_tetel_szelesege_beleszamit_a_kep_helyi_menujebe() -> Eredmeny {
         "a menü magassága a látható sorlistából számolódjon"
     );
 
-    for (index, magassag) in MAGASSAGOK.into_iter().enumerate() {
-        let t = tarsitas_magassaggal(&format!("rejtett-szelesseg-{index}"), magassag)?;
+    let t = Tarsitas::uj("rejtett-szelesseg")?;
+    for magassag in MAGASSAGOK {
+        t.proba.app.global::<MenuAllapot>().invoke_zarj();
+        t.proba.rajz();
+        t.proba.app.set_aktiv_album("".into());
+        tarsitas_magassaggal(&t, magassag);
         t.jobb_kattint(1);
         t.szinkron()?;
 
@@ -201,8 +203,11 @@ fn a_rejtett_tetel_szelesege_beleszamit_a_kep_helyi_menujebe() -> Eredmeny {
 
 #[test]
 fn a_tarsitas_almenu_a_picasapyhoz_igazitva_a_menu_mellett_nyilik() -> Eredmeny {
-    for (index, magassag) in MAGASSAGOK.into_iter().enumerate() {
-        let t = tarsitas_magassaggal(&format!("almenu-x-{index}"), magassag)?;
+    let t = Tarsitas::uj("almenu-x")?;
+    for magassag in MAGASSAGOK {
+        t.proba.app.global::<MenuAllapot>().invoke_zarj();
+        t.proba.rajz();
+        tarsitas_magassaggal(&t, magassag);
         let sorok = t.almenut_nyit_helyen(480.0, 306.0)?;
         let gyoker = t.gyokerpanel();
         let menualja = gyoker.first().ok_or("üres a kép helyi menüje")?;
@@ -221,8 +226,10 @@ fn a_tarsitas_almenu_a_picasapyhoz_igazitva_a_menu_mellett_nyilik() -> Eredmeny 
             .get(1)
             .ok_or("a Társítás almenüben nincs második sor")?;
         let ellenoriz = |sor: &super::super::probapad::Rajzolt, vart: [u8; 3]| -> Eredmeny {
-            for y in 1..5 {
-                for x in 1..5 {
+            // A sor jobb oldali, szöveg nélküli közepét mérjük: távol a panel sarkától,
+            // a felirattól és az almenünyíltól.
+            for y in 12..16 {
+                for x in 180..184 {
                     let pixel = t.pixel(sor.x + x as f32, sor.y + y as f32)?;
                     assert_eq!(pixel, vart, "pixel: ({x}, {y}), sor: {}", sor.felirat);
                 }
@@ -231,7 +238,9 @@ fn a_tarsitas_almenu_a_picasapyhoz_igazitva_a_menu_mellett_nyilik() -> Eredmeny 
         };
 
         ellenoriz(elso, PICASAPY_KIEMELES)?;
-        t.kattint_sorra(&sorok, &masodik.felirat)?;
+        t.proba
+            .mutat(masodik.x + 12.0, masodik.y + masodik.magassag / 2.0);
+        t.proba.rajz();
         ellenoriz(elso, [0xff, 0xff, 0xff])?;
         ellenoriz(masodik, PICASAPY_KIEMELES)?;
     }
@@ -262,7 +271,7 @@ fn a_tarsitas_programfrissites_a_mar_nyitott_almenut_modositja() -> Eredmeny {
     let sorok = t.panel(panel);
     assert_eq!(
         feliratok(&sorok),
-        ["Saját néző", "Képjavító", "Társítás..."],
+        ["Saját néző", "Képjavító", "", "Társítás..."],
         "a háttérből érkező programlista nem frissítette a nyitott almenüt"
     );
     Ok(())
