@@ -172,6 +172,322 @@ fn a_megnyitas_gomb_a_kattintott_programmal_nyit() -> Eredmeny {
 }
 
 #[test]
+fn a_valaszto_tabja_a_gombok_kozott_leptet_a_picasapy_merese_szerint() -> Eredmeny {
+    // PicasaPy OpenWithDialog.qml: offscreen QTest.keyClick mérés szerint nyitáskor a gyökér
+    // kap fókuszt, a Fel/Le és az Enter nem változtat, a Tab a Mégse és a Megnyitás között jár,
+    // a gombfókuszú Enter sem indít, az Esc pedig bezárja a választót.
+    let t = Tarsitas::uj("billentyu")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(
+        t.allapot().get_fokusz(),
+        -1,
+        "nyitáskor a választó gyökere a fókuszban"
+    );
+
+    for billentyu in ["Up", "Down", "Enter"] {
+        t.proba.billentyuzik(billentyu)?;
+        assert!(
+            t.allapot().get_nyitva(),
+            "a(z) {billentyu} nem zárja be a választót"
+        );
+        assert_eq!(
+            t.allapot().get_kijelolt(),
+            0,
+            "a(z) {billentyu} nem lépteti a listát"
+        );
+        assert_eq!(
+            t.allapot().get_fokusz(),
+            -1,
+            "a(z) {billentyu} nem viszi el a gyökér fókuszát"
+        );
+    }
+    assert!(t.inditasok().is_empty(), "az Enter nem indít programot");
+
+    t.proba.billentyuzik("Tab")?;
+    assert_eq!(t.allapot().get_fokusz(), 0, "a Tab a Mégse gombra lép");
+    t.proba.billentyuzik("Tab")?;
+    assert_eq!(
+        t.allapot().get_fokusz(),
+        1,
+        "a második Tab a Megnyitás gombra lép"
+    );
+    t.proba.billentyuzik("Enter")?;
+    assert!(
+        t.allapot().get_nyitva(),
+        "az Enter a Megnyitás fókuszával sem indít"
+    );
+    assert_eq!(
+        t.allapot().get_fokusz(),
+        1,
+        "az Enter nem mozdítja el a gombfókuszt"
+    );
+    assert!(t.inditasok().is_empty());
+    t.proba.billentyuzik("Shift+Tab")?;
+    assert_eq!(
+        t.allapot().get_fokusz(),
+        0,
+        "a Shift+Tab visszalép a Mégse gombra"
+    );
+
+    t.proba.billentyuzik("Esc")?;
+    assert!(!t.allapot().get_nyitva(), "az Esc bezárja a választót");
+    assert!(t.inditasok().is_empty());
+    Ok(())
+}
+
+/// A megadott billentyű többszöri leütése, minden leütés után a billentyűfókusz állapotával.
+fn leutesek_fokuszai(t: &Tarsitas, billentyu: &str, darab: usize) -> Result<Vec<i32>, String> {
+    let mut fokuszok = Vec::with_capacity(darab);
+    for _ in 0..darab {
+        t.proba.billentyuzik(billentyu)?;
+        fokuszok.push(t.allapot().get_fokusz());
+    }
+    Ok(fokuszok)
+}
+
+/// Egy üres programlistájú választó: a Megnyitás gomb letiltott.
+fn ures_valaszto(nev: &str) -> Result<Tarsitas, String> {
+    let t = Tarsitas::programokkal(nev, Rendszer::Egyeb, &[])?;
+    let sorok = t.almenut_nyit(1)?;
+    t.elemek.borrow_mut().clear();
+    t.kattint_sorra(&sorok, "Társítás...")?;
+    t.varj("a választó megnyílása", |t| t.elem("ures").is_ok())?;
+    Ok(t)
+}
+
+#[test]
+fn a_szokoz_a_fokuszalt_megse_gombon_bezar_es_nem_indit() -> Eredmeny {
+    let mappa = Probamappa::uj("szokoz-megse")?;
+    let emlek = mappa.ut().join("tarsitasok.ini");
+    let t = Tarsitas::emlekkel(emlek.clone(), Rendszer::Egyeb, HAROM)?;
+    t.valasztot_nyit(1)?;
+    t.elemre_kattint("program-1")?;
+    assert_eq!(
+        leutesek_fokuszai(&t, "Tab", 1)?,
+        [0],
+        "a Tab a Mégse gombra lép"
+    );
+    t.proba.billentyuzik("Space")?;
+    assert!(
+        !t.allapot().get_nyitva(),
+        "a Szóköz a fókuszált Mégse gombon bezár"
+    );
+    t.szinkron()?;
+    assert!(t.inditasok().is_empty(), "a Mégse nem indít programot");
+    assert!(!emlek.exists(), "a Mégse nem jegyez meg semmit");
+    Ok(())
+}
+
+#[test]
+fn a_szokoz_a_fokuszalt_megnyitas_gombon_ugyanazt_teszi_mint_a_kattintas() -> Eredmeny {
+    let mappa = Probamappa::uj("szokoz-megnyitas")?;
+    let emlek = mappa.ut().join("tarsitasok.ini");
+    let t = Tarsitas::emlekkel(emlek.clone(), Rendszer::Egyeb, HAROM)?;
+    t.valasztot_nyit(2)?;
+    t.elemre_kattint("program-2")?;
+    assert_eq!(
+        leutesek_fokuszai(&t, "Tab", 2)?,
+        [0, 1],
+        "a második Tab a Megnyitásra lép"
+    );
+    t.proba.billentyuzik("Space")?;
+    assert!(
+        !t.allapot().get_nyitva(),
+        "a Szóköz a fókuszált Megnyitás gombon bezár"
+    );
+    t.szinkron()?;
+    assert_eq!(
+        t.inditasok(),
+        [parancs(&["ristretto"], 9)],
+        "a kijelölt programot indítja"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&emlek).map_err(|hiba| hiba.to_string())?,
+        "image/jpeg=ristretto.desktop\n",
+        "a választást a kattintáshoz hasonlóan megjegyzi"
+    );
+    assert_eq!(t.allapot().get_hiba(), "");
+    Ok(())
+}
+
+#[test]
+fn a_szokoz_gyokerfokusszal_semmit_nem_tesz() -> Eredmeny {
+    let t = Tarsitas::uj("szokoz-gyoker")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(t.allapot().get_fokusz(), -1);
+    t.proba.billentyuzik("Space")?;
+    assert!(
+        t.allapot().get_nyitva(),
+        "a gyökér fókuszában a Szóköz nem zár"
+    );
+    assert_eq!(
+        t.allapot().get_kijelolt(),
+        0,
+        "a Szóköz nem mozdítja a kijelölést"
+    );
+    assert_eq!(t.allapot().get_fokusz(), -1);
+    t.szinkron()?;
+    assert!(t.inditasok().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_szokoz_letiltott_megnyitas_gombon_semmit_nem_tesz() -> Eredmeny {
+    let t = ures_valaszto("szokoz-tiltott")?;
+    // a Tab a letiltott gombra nem léphet, ezért a fókuszt kényszerítjük oda
+    t.allapot().set_fokusz(1);
+    t.proba.billentyuzik("Space")?;
+    assert!(t.allapot().get_nyitva(), "a letiltott Megnyitás nem zár be");
+    t.szinkron()?;
+    assert!(t.inditasok().is_empty());
+    assert_eq!(t.allapot().get_hiba(), "");
+    Ok(())
+}
+
+#[test]
+fn az_enter_es_a_nyilak_a_fokuszalt_megse_gombon_sem_tesznek_semmit() -> Eredmeny {
+    let t = Tarsitas::uj("megse-enter")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 1)?, [0]);
+    for billentyu in ["Enter", "Up", "Down"] {
+        t.proba.billentyuzik(billentyu)?;
+        assert!(
+            t.allapot().get_nyitva(),
+            "a(z) {billentyu} a Mégse gombon nem zár"
+        );
+        assert_eq!(
+            t.allapot().get_kijelolt(),
+            0,
+            "a(z) {billentyu} nem lépteti a listát"
+        );
+        assert_eq!(
+            t.allapot().get_fokusz(),
+            0,
+            "a(z) {billentyu} nem mozdítja a fókuszt"
+        );
+    }
+    t.szinkron()?;
+    assert!(t.inditasok().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_tab_es_a_shift_tab_korbefordul_a_ket_gomb_kozott() -> Eredmeny {
+    let t = Tarsitas::uj("korbe")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 6)?, [0, 1, 0, 1, 0, 1]);
+    assert_eq!(leutesek_fokuszai(&t, "Shift+Tab", 6)?, [0, 1, 0, 1, 0, 1]);
+    Ok(())
+}
+
+#[test]
+fn ures_listanal_a_tab_a_letiltott_megnyitast_kihagyja() -> Eredmeny {
+    let t = ures_valaszto("ures-tab")?;
+    assert_eq!(t.allapot().get_fokusz(), -1);
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 3)?, [0, 0, 0]);
+    assert_eq!(leutesek_fokuszai(&t, "Shift+Tab", 3)?, [0, 0, 0]);
+    Ok(())
+}
+
+#[test]
+fn a_shift_tab_nyitas_utan_a_megse_gombra_lep() -> Eredmeny {
+    // PicasaPy-mérés (shift-start): nyitás után a Shift+Tab a Mégse gombra lép, a következő
+    // Tab a Megnyitásra
+    let t = Tarsitas::uj("shift-start")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(t.allapot().get_fokusz(), -1);
+    assert_eq!(leutesek_fokuszai(&t, "Shift+Tab", 1)?, [0]);
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 1)?, [1]);
+    Ok(())
+}
+
+#[test]
+fn a_fokusz_minden_nyitaskor_a_gyokerrol_indul() -> Eredmeny {
+    let t = Tarsitas::uj("ujranyitas")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 2)?, [0, 1]);
+    t.proba.billentyuzik("Esc")?;
+    assert!(!t.allapot().get_nyitva());
+    t.valasztot_nyit(1)?;
+    assert_eq!(t.allapot().get_fokusz(), -1, "az Esc után újranyitva");
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 2)?, [0, 1]);
+    t.elemre_kattint("megnyitas")?;
+    assert!(!t.allapot().get_nyitva());
+    t.szinkron()?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(t.allapot().get_fokusz(), -1, "a Megnyitás után újranyitva");
+    Ok(())
+}
+
+#[test]
+fn nyitott_hibaablaknal_a_tab_es_a_szokoz_nem_a_mogotte_levo_valasztot_kezeli() -> Eredmeny {
+    let t = Tarsitas::uj("hiba-mogott")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 1)?, [0]);
+    t.allapot()
+        .set_hiba("Nem lehet megnyitni az alkalmazást".into());
+    t.proba.rajz();
+    assert_eq!(
+        leutesek_fokuszai(&t, "Tab", 2)?,
+        [0, 0],
+        "a hibaablak mögött a Tab nem lép"
+    );
+    t.proba.billentyuzik("Space")?;
+    assert!(
+        t.allapot().get_nyitva(),
+        "a hibaablak mögött a Szóköz nem zárja a választót"
+    );
+    assert_ne!(
+        t.allapot().get_hiba(),
+        "",
+        "a Szóköz a hibaablakot sem zárja"
+    );
+    // az Esc csak a hibaablakot zárja
+    t.proba.billentyuzik("Esc")?;
+    assert_eq!(t.allapot().get_hiba(), "");
+    assert!(t.allapot().get_nyitva(), "a választó marad");
+    // a hibaablak után a választó újra a billentyűké
+    t.proba.billentyuzik("Space")?;
+    assert!(
+        !t.allapot().get_nyitva(),
+        "a fókuszban maradt Mégse gombot a Szóköz nyomja"
+    );
+    t.szinkron()?;
+    assert!(t.inditasok().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_hibaablak_alatt_nyilo_valaszto_is_a_gyokerrol_indul() -> Eredmeny {
+    let t = Tarsitas::uj("hiba-utan")?;
+    t.naplo.bukik.store(true, Ordering::SeqCst);
+    t.valasztot_nyit(1)?;
+    assert_eq!(leutesek_fokuszai(&t, "Tab", 2)?, [0, 1]);
+    t.elemre_kattint("megnyitas")?;
+    t.varj("a hibaablak", |t| t.allapot().get_hiba() != "")?;
+    assert!(
+        !t.allapot().get_nyitva(),
+        "a sikertelen indítás után a választó zárva"
+    );
+    // a hibaablak nyitva van, miközben a menüből korábban kért választó megérkezik
+    t.allapot().invoke_valaszto_kerve();
+    t.varj("a választó megnyílása a hibaablak alatt", |t| {
+        t.allapot().get_nyitva()
+    })?;
+    assert_ne!(
+        t.allapot().get_hiba(),
+        "",
+        "a hibaablak közben nyitva maradt"
+    );
+    assert_eq!(
+        t.allapot().get_fokusz(),
+        -1,
+        "a hibaablak után nyíló választó gyökérről indul"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_megse_gomb_bezar_es_semmit_nem_indit_es_nem_jegyez_meg() -> Eredmeny {
     let mappa = Probamappa::uj("megse")?;
     let emlek = mappa.ut().join("tarsitasok.ini");

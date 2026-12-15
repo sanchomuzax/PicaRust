@@ -14,6 +14,8 @@ export global TarsitasAllapot {
     in property <bool> nyitva;
     in property <[string]> programok;
     in property <int> kijelolt: -1;
+    // a billentyűfókusz: -1 a választó gyökere, 0 a Mégse, 1 a Megnyitás gomb
+    in-out property <int> fokusz: -1;
     in property <string> cim;
     in property <string> ures-felirat;
     in property <string> megnyitas-felirat;
@@ -35,6 +37,31 @@ export global TarsitasAllapot {
     callback hiba-bezar();
     // tesztkapocs (a `MenuAllapot.jelentsen` mellett): név, felirat, x, y, szélesség, magasság
     callback megjelent(string, string, length, length, length, length);
+
+    // A Társítás ablakai modálisak, a billentyűk az övék (#491). A PicasaPy OpenWithDialog mérése
+    // szerint (referencia/megnyitas-ezzel-billentyu/meres.txt): az Esc zár; a Tab és a Shift+Tab
+    // ugyanazt a két gombot járja (a gyökérről a Mégse az első, a letiltott Megnyitást kihagyja);
+    // a Szóköz a fókuszált gombot nyomja; az Enter és a nyilak semmit sem tesznek. Hibaablak
+    // mellett csak az Esc él, és az a hibaablakot zárja.
+    public function billentyu(szoveg: string) {
+        if (szoveg == Key.Escape) {
+            if (self.hiba != "") {
+                self.hiba-bezar();
+            } else {
+                self.megse();
+            }
+        } else if (self.nyitva && self.hiba == "") {
+            if (szoveg == Key.Tab || szoveg == Key.Backtab) {
+                self.fokusz = (self.fokusz == 0 && self.kijelolt >= 0) ? 1 : 0;
+            } else if (szoveg == Key.Space) {
+                if (self.fokusz == 0) {
+                    self.megse();
+                } else if (self.fokusz == 1 && self.kijelolt >= 0) {
+                    self.megnyitas();
+                }
+            }
+        }
+    }
 }
 
 // tesztkapocs: a szülőjét lefedve elmondja a nevét, a feliratát és a helyét

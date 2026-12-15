@@ -289,6 +289,14 @@ export component AppWindow inherits Window {
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
     property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
     changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
+    // a választó minden nyitáskor a gyökérről indul, akkor is, ha épp hibaablak van nyitva
+    property <bool> tarsitas-valaszto-nyitva: TarsitasAllapot.nyitva;
+    changed tarsitas-valaszto-nyitva => {
+        if (self.tarsitas-valaszto-nyitva) {
+            TarsitasAllapot.fokusz = -1;
+            billentyuk.focus();
+        }
+    }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
@@ -317,13 +325,9 @@ export component AppWindow inherits Window {
                 KeresoAllapot.opciok-nyitva = false;
                 return accept;
             }
-            // a Társítás ablakai modálisak: csak az Esc számít
+            // a Társítás ablakai modálisak: minden billentyű az övék (#491)
             if (root.tarsitas-nyitva) {
-                if (event.text == Key.Escape && TarsitasAllapot.hiba != "") {
-                    TarsitasAllapot.hiba-bezar();
-                } else if (event.text == Key.Escape) {
-                    TarsitasAllapot.megse();
-                }
+                TarsitasAllapot.billentyu(event.text);
                 return accept;
             }
             // a nyitott Mappakezelőnél csak az Esc számít (#360)
