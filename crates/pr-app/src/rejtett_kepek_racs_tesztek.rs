@@ -216,10 +216,7 @@ fn mappalistat_feltolt(proba: &mut Proba) {
     ];
     let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
     oldalsav.alkalmaz_mappak(&proba.app, &mappak);
-    oldalsav.rejtett_mappak_beallit(
-        &proba.app,
-        std::collections::HashSet::from([rejtett_ut]),
-    );
+    oldalsav.rejtett_mappak_beallit(&proba.app, std::collections::HashSet::from([rejtett_ut]));
     oldalsav.rejtettek_latszanak(&proba.app, false);
 }
 
@@ -526,28 +523,40 @@ fn a_kapcsolo_hatterben_ujraolvassa_a_rejtett_mappakat() -> Result<(), String> {
         .borrow_mut()
         .rejtett_mappak_beallit(&proba.app, std::collections::HashSet::from([mappa.ut]));
     assert_eq!(proba.app.get_mappak().row_count(), 1);
-    assert_eq!(mappalistaban_latszo_utak(&proba), [testver_ut.to_string_lossy()]);
+    assert_eq!(
+        mappalistaban_latszo_utak(&proba),
+        [testver_ut.to_string_lossy()]
+    );
 
     rejtett_menupont_kattintasa(&mut proba)?;
     let hatarido = Instant::now() + Duration::from_secs(3);
     while proba.app.get_mappak().row_count() != 2 {
         proba.kezelo.utem(&proba.app);
         if Instant::now() >= hatarido {
-            return Err("a bekapcsolt ág nem mutatta meg a rejtett mappát a testvér mellett".to_owned());
+            return Err(
+                "a bekapcsolt ág nem mutatta meg a rejtett mappát a testvér mellett".to_owned(),
+            );
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(mappalistaban_latszo_utak(&proba).iter().any(|ut| ut.ends_with("rejtett")));
+    assert!(mappalistaban_latszo_utak(&proba)
+        .iter()
+        .any(|ut| ut.ends_with("rejtett")));
     rejtett_menupont_kattintasa(&mut proba)?;
     let hatarido = Instant::now() + Duration::from_secs(3);
     while proba.app.get_mappak().row_count() != 1 {
         proba.kezelo.utem(&proba.app);
         if Instant::now() >= hatarido {
-            return Err("kikapcsolás után a rejtett mappa látható maradt a testvér mellett".to_owned());
+            return Err(
+                "kikapcsolás után a rejtett mappa látható maradt a testvér mellett".to_owned(),
+            );
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert_eq!(mappalistaban_latszo_utak(&proba), [testver_ut.to_string_lossy()]);
+    assert_eq!(
+        mappalistaban_latszo_utak(&proba),
+        [testver_ut.to_string_lossy()]
+    );
     Ok(())
 }
 
@@ -601,7 +610,11 @@ fn indulaskor_a_rejtett_mappak_nem_jelennek_meg_a_mappalistaban() -> Result<(), 
         rejtett_mappak.contains(&rejtett),
         "a próba könyvtárát az index nem jelölte rejtettnek: {rejtett_mappak:?}"
     );
-    assert_eq!(proba.app.get_mappak().row_count(), 1, "a látható testvérmappa sem jelent meg");
+    assert_eq!(
+        proba.app.get_mappak().row_count(),
+        1,
+        "a látható testvérmappa sem jelent meg"
+    );
     assert_eq!(
         mappalistaban_latszo_utak(&proba),
         [lathato.to_string_lossy()],

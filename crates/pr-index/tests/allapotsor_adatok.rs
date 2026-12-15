@@ -248,7 +248,28 @@ fn az_iptc_felirat_es_cimkek_a_hatteri_indexadatban_megjelennek() -> Result<(), 
         (adat.szelesseg, adat.magassag, adat.tajolas),
         (Some(3), Some(2), 1)
     );
-    assert_eq!(adat.kulcsszavak.as_deref(), Some("ini-cimke"));
+    assert_eq!(adat.kulcsszavak.as_deref(), Some("kulcs"));
+    Ok(())
+}
+
+#[test]
+fn csak_iptc_cimkes_kepnel_ini_nelkul_is_kitolti_a_kulcsszavakat() -> Result<(), String> {
+    let gy = TesztMappa::uj("allapot-csak-iptc")?;
+    let konyvtar = gy.join("konyvtar");
+    let album = konyvtar.join("album");
+    fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    ir(&album.join("kep.jpg"), &jpeg_iptc_mintaval()?)?;
+    let mut index = Index::megnyit(&gy.join("index.sqlite")).map_err(|hiba| hiba.to_string())?;
+    frissit(&mut index, &konyvtar)?;
+
+    let kapott = adatok(&index)?;
+    let adat = &kapott
+        .first()
+        .ok_or("az indexelt kép adatának meg kell érkeznie")?
+        .1;
+
+    assert_eq!(adat.cimkek, ["kulcs"]);
+    assert_eq!(adat.kulcsszavak.as_deref(), Some("kulcs"));
     Ok(())
 }
 
