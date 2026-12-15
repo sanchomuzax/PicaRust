@@ -409,3 +409,108 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
     );
     Ok(())
 }
+
+// A választó Mégse gombja Tab-bal fókuszba téve (#491). A PicasaPy natív stílus nélküli gombján
+// nincs látható fókuszkeret, ezért a PicaRust sem rajzol újat: a fókuszos gomb képe a
+// fókuszolatlanéval azonos. A PicasaPy-kivágást a `tests/megnyitas_ezzel_billentyu_picasapy.py`
+// készíti a `referencia/megnyitas-ezzel-billentyu/` mappába (57x29 px, a sarkai áttetszők).
+
+/// A fókuszos Mégse gomb PicasaPy-kivágása.
+const PY_MEGSE_FOKUSZ: &str = "megnyitas-ezzel-billentyu/picasapy-megse-fokusz.png";
+/// Az ablak háttere (`tarsitas.slint`), amire a gomb áttetsző sarkai kerülnek.
+const ABLAK_HATTER: u32 = 0xf3;
+
+/// A PicasaPy-kivágás az ablak hátterére téve: az áttetsző sarkok a PicaRust képén is a háttér
+/// színét mutatják.
+fn hatterre_tett_kep(ut: &Path) -> Result<RgbImage, String> {
+    let kep = image::open(ut)
+        .map_err(|hiba| format!("{} nem olvasható: {hiba}", ut.display()))?
+        .into_rgba8();
+    let (szelesseg, magassag) = kep.dimensions();
+    let nyers: Vec<u8> = kep
+        .pixels()
+        .flat_map(|pont| {
+            let atlatszatlansag = u32::from(pont.0[3]);
+            [pont.0[0], pont.0[1], pont.0[2]].map(|csatorna| {
+                let kevert =
+                    u32::from(csatorna) * atlatszatlansag + ABLAK_HATTER * (255 - atlatszatlansag);
+                // a keverék legfeljebb 255 * 255, ezért az osztás után is belefér egy bájtba
+                u8::try_from((kevert + 127) / 255).unwrap_or(u8::MAX)
+            })
+        })
+        .collect();
+    RgbImage::from_raw(szelesseg, magassag, nyers)
+        .ok_or_else(|| "a PicasaPy-kivágás képpontjai nem adnak ki képet".to_string())
+}
+
+/// Igaz, ha a `sajat` kép `(x, y)` képpontja a `masik` kép azonos pontjának 3x3-as
+/// környezetében sem egyezik (a csatornánkénti eltérés a küszöbön belül).
+fn nincs_egyezes_a_kornyezetben(sajat: &RgbImage, masik: &RgbImage, x: u32, y: u32) -> bool {
+    let pont = sajat.get_pixel(x, y).0;
+    let (szelesseg, magassag) = masik.dimensions();
+    !(y.saturating_sub(1)..=(y + 1).min(magassag - 1)).any(|ky| {
+        (x.saturating_sub(1)..=(x + 1).min(szelesseg - 1)).any(|kx| {
+            let jelolt = masik.get_pixel(kx, ky).0;
+            pont.iter()
+                .zip(jelolt)
+                .all(|(a, b)| a.abs_diff(b) <= KUSZOB)
+        })
+    })
+}
+
+/// A két kép eltérő képpontjainak száma 3x3-as környezettel: egy hely eltérő, ha bármelyik
+/// kép képpontjának nincs párja a másik kép környezetében.
+fn eltero_pontok_3x3(py: &RgbImage, rust: &RgbImage) -> usize {
+    let (szelesseg, magassag) = py.dimensions();
+    (0..magassag)
+        .flat_map(|y| (0..szelesseg).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            nincs_egyezes_a_kornyezetben(py, rust, x, y)
+                || nincs_egyezes_a_kornyezetben(rust, py, x, y)
+        })
+        .count()
+}
+
+#[test]
+fn a_megse_gomb_fokuszos_kepe_a_picasapy_kepevel_egyezik() -> Result<(), String> {
+    let py = hatterre_tett_kep(&crate::kepernyokep::picasapy_referencia_fajl(
+        PY_MEGSE_FOKUSZ,
+    )?)?;
+    let (szelesseg, magassag) = py.dimensions();
+    let t = Tarsitas::uj("megse-fokusz-kep")?;
+    t.valasztot_nyit(1)?;
+    t.proba.billentyuzik("Tab")?;
+    if t.allapot().get_fokusz() != 0 {
+        return Err("a Tab nem a Mégse gombra lépett".into());
+    }
+    let megse = t.elem("megse")?;
+    let meret = (
+        megse.szelesseg.round() as u32,
+        megse.magassag.round() as u32,
+    );
+    if meret != (szelesseg, magassag) {
+        return Err(format!(
+            "a Mégse gomb {meret:?} méretű, a PicasaPy-kivágás {szelesseg}x{magassag}"
+        ));
+    }
+    let (x, y) = (megse.x.round() as u32, megse.y.round() as u32);
+    let ablak = puffer_kepe(&t.proba.rajz())?;
+    let rust = imageops::crop_imm(&ablak, x, y, szelesseg, magassag).to_image();
+
+    let osszes = (szelesseg * magassag) as usize;
+    let eltero = eltero_pontok_3x3(&py, &rust);
+    let nyers = kepek_osszevetese(&rust, &py, KUSZOB)?;
+    kiir(&format!(
+        "FELULETHUSEG: megnyitas-valaszto-megse-fokusz terulet={x},{y},{szelesseg}x{magassag} \
+         kuszob={KUSZOB} eltero={eltero}/{osszes}"
+    ))?;
+    kiir(&format!(
+        "FELULETHUSEG-NYERS: megnyitas-valaszto-megse-fokusz kuszob={KUSZOB} eltero={}/{}",
+        nyers.eltero_pixel, nyers.osszes_pixel
+    ))?;
+    assert!(
+        eltero * 100 <= osszes * HATAR_SZAZALEK,
+        "a fókuszos Mégse gomb eltérése az {HATAR_SZAZALEK}% fölé nőtt: {eltero}/{osszes}"
+    );
+    Ok(())
+}
