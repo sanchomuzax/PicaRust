@@ -25,7 +25,7 @@ pub struct AllapotAdat {
     pub cimkek: Vec<String>,
     /// Az EXIF-tájolás a felbontás megjelenítéséhez.
     pub tajolas: u8,
-    /// A `.picasa.ini` kulcsszavai.
+    /// Az IPTC kulcsszavak vesszővel elválasztva, ennek híján a `.picasa.ini` kulcsszavai.
     pub kulcsszavak: Option<String>,
 }
 
@@ -81,16 +81,17 @@ impl Index {
                     tajolas,
                 ) = sor.map_err(lekerdezesi_hiba)?;
                 let meret = u64::try_from(meret).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
-                let cimkek = keywords_iptc
+                let iptc_cimkek = keywords_iptc
                     .as_deref()
                     .and_then(|json| serde_json::from_str::<Vec<String>>(json).ok())
-                    .filter(|cimkek| !cimkek.is_empty())
-                    .unwrap_or_else(|| {
-                        kulcsszavak_ini
-                            .as_deref()
-                            .map(|lista| lista.split(',').map(str::to_owned).collect())
-                            .unwrap_or_default()
-                    });
+                    .filter(|cimkek| cimkek.iter().any(|cimke| !cimke.trim().is_empty()));
+                let iptc_kulcsszavak = iptc_cimkek.as_ref().map(|cimkek| cimkek.join(","));
+                let cimkek = iptc_cimkek.unwrap_or_else(|| {
+                    kulcsszavak_ini
+                        .as_deref()
+                        .map(|lista| lista.split(',').map(str::to_owned).collect())
+                        .unwrap_or_default()
+                });
                 Ok((
                     ut_betoltes(&ut)?,
                     AllapotAdat {
@@ -103,7 +104,7 @@ impl Index {
                         felirat: caption_iptc.or(caption_ini),
                         cimkek,
                         tajolas: u8::try_from(tajolas).unwrap_or(1),
-                        kulcsszavak: kulcsszavak_ini,
+                        kulcsszavak: iptc_kulcsszavak.or(kulcsszavak_ini),
                     },
                 ))
             })
