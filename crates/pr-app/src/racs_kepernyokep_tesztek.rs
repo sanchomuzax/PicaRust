@@ -705,7 +705,7 @@ fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), St
     Ok(())
 }
 
-/// A JPEG APP13 (IPTC) szegmensének eltávolítása a tesztkontrollhoz, `.picasa.ini` írása nélkül.
+/// A JPEG APP13 (IPTC) szegmensének kiürítése a tesztkontrollhoz, változatlan fájlmérettel, `.picasa.ini` írása nélkül.
 fn jpeg_app13_nelkul(adat: &[u8]) -> Vec<u8> {
     if !adat.starts_with(b"\xff\xd8") {
         return adat.to_vec();
@@ -723,7 +723,11 @@ fn jpeg_app13_nelkul(adat: &[u8]) -> Vec<u8> {
         }
         let hossz = u16::from_be_bytes([adat[i + 2], adat[i + 3]]) as usize;
         let veg = (i + 2 + hossz).min(adat.len());
-        if jel != 0xed {
+        if jel == 0xed {
+            // azonos hosszú, üres megjegyzés: a kiírt fájlméret ne változzon, csak a címkék tűnjenek el
+            ki.extend_from_slice(&[0xff, 0xfe, adat[i + 2], adat[i + 3]]);
+            ki.resize(ki.len() + veg.saturating_sub(i + 4), 0);
+        } else {
             ki.extend_from_slice(&adat[i..veg]);
         }
         i = veg;
