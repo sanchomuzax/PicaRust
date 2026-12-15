@@ -339,8 +339,9 @@ fn nyitott_nezonel_az_arckereses_nem_irja_felul_a_savot() -> Result<(), String> 
     let t = Instant::now();
 
     proba.app.set_nezo_nyitva(true);
+    proba.kezelo.allapotsor(&proba.app);
     ket_utem(&mut proba, t);
-    assert_eq!(sav(&proba), mert("felulet_keptar")?);
+    assert_eq!(sav(&proba), "");
     proba.app.set_nezo_nyitva(false);
     ket_utem(&mut proba, mp(t, 1));
     assert_eq!(sav(&proba), "Arcok keresése");

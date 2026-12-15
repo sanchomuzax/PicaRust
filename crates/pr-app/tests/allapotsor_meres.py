@@ -103,6 +103,7 @@ def _nezo_esetek() -> list[tuple[str, list[NezoRekord], int]]:
     ]
     esetek = [(f"keptar_{sor}", keptar, sor) for sor in range(len(keptar))]
     esetek.append(("torolt_utolso", keptar[:-1], len(keptar) - 1))
+    esetek.append(("torolt_utolso_utan_balra", keptar[:-1], len(keptar) - 2))
     szurt = [keptar[1], keptar[3], keptar[6]]
     esetek += [(f"szurt_{sor}", szurt, sor) for sor in range(len(szurt))]
     metadatos = list(keptar)
@@ -113,6 +114,7 @@ def _nezo_esetek() -> list[tuple[str, list[NezoRekord], int]]:
         "00.jpg", "album", 1, None, _nanosec("2020-06-15T12:00:00"), None, None, None
     )
     esetek.append(("sorszam_elotet_utan", [behelyezett, *keptar], 2))
+    esetek.append(("sorszam_elotet_utan_horgony", [behelyezett, *keptar], 3))
     cimkes = NezoRekord(
         "kep.jpg", "/foto/Nyaralás 2026", 826_368, "2026-01-02T10:11:12",
         _nanosec("2020-06-15T12:00:00"), 896, 1344, "AI image, tó",

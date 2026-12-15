@@ -285,8 +285,10 @@ impl Allapot {
         mappak: &[Mappa],
         valtozasok: &Valtozasok,
     ) -> Vec<Munka> {
-        // A PicasaPy a modellcsere után a számszerű nézősoron marad.
+        // A néző a PicasaPy viewerPhotoAnchor viselkedése szerint a fotót követi.
         let regi_nezett = self.nezett;
+        let regi_nezett_ut =
+            regi_nezett.and_then(|id| self.fotok.get(id).map(|foto| foto.ut.clone()));
         let regi_fotok = std::mem::take(&mut self.fotok);
         let regi_kepek = std::mem::take(&mut self.kepek);
         let regi_sorrend = std::mem::take(&mut self.kep_sorrend);
@@ -356,8 +358,12 @@ impl Allapot {
             }
         }
 
+        let uj_nezett = regi_nezett_ut
+            .as_ref()
+            .and_then(|ut| uj_sorok.get(ut).copied())
+            .or(regi_nezett);
         self.fotok = uj_fotok;
-        self.nezett = regi_nezett;
+        self.nezett = uj_nezett;
         self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;
@@ -436,7 +442,10 @@ impl Allapot {
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
         let id = self.nezett?;
-        let hely = self.foto_helye(id)?;
+        let torolt_utolso = irany == -1 && id == self.fotok.len();
+        let hely = self
+            .foto_helye(id)
+            .or_else(|| torolt_utolso.then_some(self.lathato_db()))?;
         let cel_hely = match irany {
             -1 => hely.checked_sub(1)?,
             1 => hely.checked_add(1)?,
@@ -448,7 +457,7 @@ impl Allapot {
                 id >= m.tartomany.elso && id.saturating_sub(m.tartomany.elso) < m.tartomany.db
             })
         };
-        (mappa(id) == mappa(cel)).then_some(cel)
+        (torolt_utolso || mappa(id) == mappa(cel)).then_some(cel)
     }
 
     /// Az adott sorszámú mappa útvonala.

@@ -27,7 +27,7 @@ horgonykezelo_fuggveny_es_modellcsere|1|1|2
 pub const PICASAPY_NEZO_MERES: &str = r###"nezo_kozepso_kep_torlese|1|file:///picasapy-meres/album/c.jpg
 nezo_utolso_kep_torlese|2|
 nezo_utolso_kep_torlese_utan_uj_kep|2|file:///picasapy-meres/album/d.jpg
-nezo_elotte_kep_torlese|1|file:///picasapy-meres/album/c.jpg
+nezo_elotte_kep_torlese|0|
 "###;
 
 pub const PICASAPY_MODOSULT_MERES: &str = r###"modosult_kep_kijelolese|1|1|1

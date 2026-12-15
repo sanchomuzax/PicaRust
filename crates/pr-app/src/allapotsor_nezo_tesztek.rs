@@ -94,13 +94,60 @@ fn egerrel_megnyitott_nezoben_a_sav_azonnal_a_mert_kepadatokat_es_a_lapozast_mut
 
     billentyu(&proba, Key::RightArrow);
     assert_eq!(sav(&proba), mert_nezo("keptar_1")?);
-    billentyu(&proba, Key::LeftArrow);
-    assert_eq!(sav(&proba), mert_nezo("keptar_0_meta")?);
 
     billentyu(&proba, Key::Escape);
     assert!(!proba.app.get_nezo_nyitva());
-    proba.kezelo.utem(&proba.app);
-    assert_eq!(sav(&proba), mert_egy("felulet_0_meta")?);
+    assert_eq!(sav(&proba), mert_egy("felulet_1")?);
+    proba.kezelo.feluleti_esemenyek(&proba.app);
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[1]);
+    Ok(())
+}
+
+#[test]
+fn a_nezo_esemenye_felulirja_az_elavult_hattermunka_feliratot() -> Result<(), String> {
+    let mut proba = proba()?;
+    proba.kezelo.arc_szamlalo.osszes.store(5, Ordering::SeqCst);
+    ket_utem(&mut proba, Instant::now());
+    assert_eq!(sav(&proba), "Arcok keresése");
+
+    egerrel_megnyit(&mut proba, 0)?;
+    assert_eq!(sav(&proba), mert_nezo("keptar_0")?);
+    Ok(())
+}
+
+#[test]
+fn menu_es_modosito_mellett_a_nyilak_nem_lapozzak_a_nezot() -> Result<(), String> {
+    let mut proba = proba()?;
+    egerrel_megnyit(&mut proba, 0)?;
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(0));
+
+    proba.app.global::<MenuAllapot>().set_nyitott(0);
+    billentyu(&proba, Key::RightArrow);
+    assert_eq!(
+        proba.kezelo.allapot.borrow().nezett,
+        Some(0),
+        "nyitott menünél"
+    );
+    proba.app.global::<MenuAllapot>().set_nyitott(-1);
+
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::RightArrow.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::RightArrow.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Control.into(),
+    });
+    assert_eq!(
+        proba.kezelo.allapot.borrow().nezett,
+        Some(0),
+        "Ctrl mellett"
+    );
     Ok(())
 }
 
@@ -134,7 +181,7 @@ fn a_torolt_sor_helyen_a_nezo_a_picasapy_kovetkezo_kepet_mutatja() -> Result<(),
 }
 
 #[test]
-fn beszuras_utan_a_nezo_szamszeru_sora_marad_es_a_sav_azt_mutatja() -> Result<(), String> {
+fn beszuras_utan_a_nezo_azonosito_szerint_a_foton_marad() -> Result<(), String> {
     let mut proba = proba()?;
     egerrel_megnyit(&mut proba, 2)?;
     assert_eq!(sav(&proba), mert_nezo("keptar_2")?);
@@ -153,11 +200,11 @@ fn beszuras_utan_a_nezo_szamszeru_sora_marad_es_a_sav_azt_mutatja() -> Result<()
         .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
 
     assert_eq!(
-        proba.kezelo.allapot.borrow().fotok[2].ut,
-        PathBuf::from("album/1.jpg")
+        proba.kezelo.allapot.borrow().fotok[3].ut,
+        PathBuf::from("album/2.jpg")
     );
-    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(2));
-    assert_eq!(sav(&proba), mert_nezo("sorszam_elotet_utan")?);
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(3));
+    assert_eq!(sav(&proba), mert_nezo("sorszam_elotet_utan_horgony")?);
     Ok(())
 }
 
@@ -182,7 +229,7 @@ fn szurt_nezoben_a_picasapy_szerinti_lathato_szamlalo_jelenik_meg() -> Result<()
 #[test]
 fn a_torolt_utolso_kep_nezoindexe_a_lista_vegen_kivul_ures_sort_ad() -> Result<(), String> {
     let mut proba = proba()?;
-    assert!(proba.kezelo.nyiss_nezot(&proba.app, 7));
+    egerrel_megnyit(&mut proba, 7)?;
 
     let mut mappak = proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
     mappak[1].fotok.pop();
@@ -192,20 +239,24 @@ fn a_torolt_utolso_kep_nezoindexe_a_lista_vegen_kivul_ures_sort_ad() -> Result<(
 
     assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(7));
     assert_eq!(sav(&proba), mert_nezo("torolt_utolso")?);
+    billentyu(&proba, Key::LeftArrow);
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(6));
+    assert_eq!(sav(&proba), mert_nezo("torolt_utolso_utan_balra")?);
     Ok(())
 }
 
 #[test]
-fn a_nezo_bezarasa_megtartja_a_tobbszoros_kijelolest() -> Result<(), String> {
+fn a_nezo_bezarasa_kijeloli_a_jelenleg_nezett_kepet() -> Result<(), String> {
     let mut proba = proba()?;
     proba.kep_kattintas(0, &[])?;
     proba.kep_kattintas(2, &[Key::Control])?;
     assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[0, 2]);
 
-    assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
+    egerrel_megnyit(&mut proba, 4)?;
     billentyu(&proba, Key::Escape);
-    proba.kezelo.utem(&proba.app);
+    proba.kezelo.feluleti_esemenyek(&proba.app);
 
-    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[0, 2]);
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[4]);
+    assert_eq!(sav(&proba), mert_egy("felulet_4")?);
     Ok(())
 }

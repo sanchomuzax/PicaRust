@@ -768,16 +768,29 @@ fn visszahivasok(
         }
     });
 
-    let (gyenge, a, esc_ki) = (app.as_weak(), Rc::clone(allapot), felulet_ki.clone());
+    let (gyenge, a, esc_ki, esc_prioritas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        felulet_ki.clone(),
+        Rc::clone(&prioritas),
+    );
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
+        let nezo_nyitva = app.get_nezo_nyitva();
+        let nezet_id = a.borrow().nezett;
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
-        if !app.get_nezo_nyitva() {
+        if nezo_nyitva {
+            if let Some(id) = nezet_id {
+                let _ = esc_ki.send(FeluletiEsemeny::KepKattintas(id, false, false));
+            }
+        } else {
             let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
         }
         a.borrow_mut().nezett = None;
         app.set_nezo_nyitva(false);
         app.set_nezo_kep(Image::default());
+        let kijelolt = nezet_id.map_or_else(Vec::new, |id| vec![id]);
+        allapotsor::esemenykori_frissites(&app, &a.borrow(), &esc_prioritas, &kijelolt);
     });
 }
 

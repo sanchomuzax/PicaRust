@@ -413,6 +413,18 @@ def kepeket_keszit(
         ):
             raise RuntimeError(f"a PicasaPy nézőszöveg alakja nem mért képadatsor: {nezo_szoveg!r}")
 
+        from PySide6.QtTest import QTest
+
+        QTest.keyClick(ablak, Qt.Key.Key_Right)
+        if int(viewer.property("currentIndex")) != 1:
+            raise RuntimeError("a valódi jobbra billentyűesemény nem lapozott a nézőben")
+        nezo_lapozott_kep = _var_allando_kepre(qt_app, ablak)
+        _allapotsor_kivagas(
+            ablak,
+            nezo_lapozott_kep,
+            kimenet / "picasapy-allapotsor-nezo-lapozott.png",
+        )
+
         meresi_kepek_keszit(keptar, picasapy)
         with open_index(state.data_dir / "index.db") as conn:
             sync_tree(conn, keptar)

@@ -785,8 +785,6 @@ fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), St
 /// A PicasaPy nyitott néző- és rácssávjának mért képei az indexelt mintaképtárral.
 #[test]
 fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), String> {
-    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?
-        .ok_or("hiányzik a PicasaPy állapotsor-mérés")?;
     let alap = TesztMappa::uj("allapotsor")?;
     let keptar = alap.0.join("keptar");
     let gyorstar = alap.0.join("gyorstar");
@@ -794,18 +792,25 @@ fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), S
     allapotsor_cimkek_irasa(&keptar)?;
     allapotsor_index_frissit(&keptar, &gyorstar)?;
 
-    for (nev, nezo) in [("racs", None), ("nezo", Some(0))] {
-        let py_kep = py_mappa.join(format!("picasapy-allapotsor-{nev}.png"));
-        if !py_kep.is_file() {
-            return Err(format!("hiányzik a PicasaPy-kép: {}", py_kep.display()));
-        }
+    for (nev, nezo) in [
+        ("racs", None),
+        ("nezo", Some(0)),
+        ("nezo-lapozott", Some(1)),
+    ] {
+        let py_kep = crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-racs",
+            &format!("picasapy-allapotsor-{nev}.png"),
+        )?;
         let (szelesseg, magassag) = image::image_dimensions(&py_kep)
             .map_err(|hiba| format!("{} mérete nem olvasható: {hiba}", py_kep.display()))?;
         assert_eq!(magassag, ALLAPOTSOR_MAG, "PicasaPy-sáv: {nev}");
 
         let teljes = alap.0.join(format!("picarust-{nev}.png"));
         let rust_szoveg = kepernyokep_allapotsorral(&keptar, &gyorstar, &teljes, szelesseg, nezo)?;
-        let py_szoveg_ut = py_mappa.join(format!("picasapy-allapotsor-{nev}.txt"));
+        let py_szoveg_ut = crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-racs",
+            &format!("picasapy-allapotsor-{nev}.txt"),
+        )?;
         let py_szoveg = std::fs::read_to_string(&py_szoveg_ut)
             .map_err(|hiba| format!("{} nem olvasható: {hiba}", py_szoveg_ut.display()))?;
         assert!(
@@ -824,30 +829,30 @@ fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), S
             ALLAPOTSOR_MAG,
         )?;
 
-        // A teljes sávot mérjük. A betűpixeleket a CI-gépek eltérő raszterizálása miatt maszkoljuk,
-        // a szöveg tartalmát és széleit külön, a két fenti állítással ellenőrizzük.
+        // A teljes sávot a betűpixelekkel együtt mérjük; a PicasaPy referenciafájl verziózott.
         let py_kivagas = image::open(&py_kep)
             .map_err(|hiba| format!("{} nem nyitható meg: {hiba}", py_kep.display()))?
             .into_rgb8();
         let rust_kivagas = image::open(&rust_sav)
             .map_err(|hiba| format!("{} nem nyitható meg: {hiba}", rust_sav.display()))?
             .into_rgb8();
-        let (eltero, osszes, maszkolt) = sav_hatter_osszevetese(&rust_kivagas, &py_kivagas, 64)?;
-        assert!(
-            osszes > 0,
-            "az állapotsor-összevetésben nincs mérhető képpont: {nev}"
-        );
+        let elteres = kepek_osszevetese(&rust_kivagas, &py_kivagas, 64)?;
+        assert!(elteres.osszes_pixel > 0, "üres összevetés: {nev}");
         writeln!(
             std::io::stdout(),
-            "FELULETHUSEG: allapotsor-{nev} terulet=0,{},{}x{} kuszob=64 eltero={eltero}/{osszes} maszkolt_pixel={maszkolt}",
+            "FELULETHUSEG: allapotsor-{nev} terulet=0,{},{}x{} kuszob=64 eltero={}/{}",
             MAGASSAG - ALSO_SAV_MAG,
             szelesseg,
-            ALLAPOTSOR_MAG
+            ALLAPOTSOR_MAG,
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
         )
         .map_err(|hiba| hiba.to_string())?;
         assert!(
-            eltero as f64 / osszes as f64 <= FELULETHUSEG_HATAR,
-            "az állapotsor háttere több mint 5%-ban eltér: {nev}, {eltero}/{osszes}"
+            elteres.eltero_arany() <= FELULETHUSEG_HATAR,
+            "az állapotsor a betűpixelekkel együtt több mint 5%-ban eltér: {nev}, {}/{}",
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
         );
 
         let (py_bal, py_jobb) = tinta_szelessege(&py_kivagas)?;
@@ -865,36 +870,6 @@ fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), S
         );
     }
     Ok(())
-}
-
-fn sav_hatter_osszevetese(
-    rust: &image::RgbImage,
-    py: &image::RgbImage,
-    kuszob: u8,
-) -> Result<(usize, usize, usize), String> {
-    if rust.dimensions() != py.dimensions() {
-        return Err(format!(
-            "eltérő állapotsorméret: {:?} != {:?}",
-            rust.dimensions(),
-            py.dimensions()
-        ));
-    }
-    let rust_hatter = rust.get_pixel(0, 0).0;
-    let py_hatter = py.get_pixel(0, 0).0;
-    let mut eltero = 0;
-    let mut osszes = 0;
-    let mut maszkolt = 0;
-    for (rust_pixel, py_pixel) in rust.pixels().zip(py.pixels()) {
-        if rust_pixel.0 != rust_hatter || py_pixel.0 != py_hatter {
-            maszkolt += 1;
-            continue;
-        }
-        osszes += 1;
-        if (0..3).any(|csatorna| rust_pixel.0[csatorna].abs_diff(py_pixel.0[csatorna]) > kuszob) {
-            eltero += 1;
-        }
-    }
-    Ok((eltero, osszes, maszkolt))
 }
 
 fn tinta_szelessege(kep: &image::RgbImage) -> Result<(u32, u32), String> {

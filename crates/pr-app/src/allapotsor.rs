@@ -341,12 +341,12 @@ pub(super) type StatusPrioritas = Rc<RefCell<Option<String>>>;
 pub(super) fn esemenykori_frissites(
     app: &AppWindow,
     allapot: &Allapot,
-    prioritas: &StatusPrioritas,
+    _prioritas: &StatusPrioritas,
     kijelolt: &[usize],
 ) {
-    let szoveg = if let Some(munka) = prioritas.borrow().as_ref() {
-        munka.clone()
-    } else if app.get_nezo_nyitva() {
+    // A közvetlen nézőesemény a már megváltozott nézetet írja ki. A legutóbbi ütemből
+    // megmaradt háttérmunka-feliratot a következő időzítő csak később cserélné le.
+    let szoveg = if app.get_nezo_nyitva() {
         nezo_szovege(allapot, allapot.nezett)
     } else {
         tartalom(allapot.felirat_adatok(), allapot, kijelolt)
@@ -358,6 +358,7 @@ pub(super) fn esemenykori_frissites(
 /// képnél drága, ezért a felület szálán csak változáskor számolunk újra.
 struct Gyorsitott {
     valtozat: u64,
+    nezo_nyitva: bool,
     nezo: Option<usize>,
     kijelolt: Vec<usize>,
     szoveg: String,
@@ -474,11 +475,15 @@ impl Kezelo {
 
     fn kepadatok_szovege(&self, app: &AppWindow) -> String {
         let allapot = self.allapot.borrow();
-        let nezo = app.get_nezo_nyitva().then_some(allapot.nezett).flatten();
+        let nezo_nyitva = app.get_nezo_nyitva();
+        let nezo = nezo_nyitva.then_some(allapot.nezett).flatten();
         let kijelolt = self.kijeloles.kijelolt();
         let mut tarolo = self.sav.tartalom.borrow_mut();
         let kesz = tarolo.as_ref().filter(|gyors| {
-            gyors.valtozat == allapot.valtozat() && gyors.nezo == nezo && gyors.kijelolt == kijelolt
+            gyors.valtozat == allapot.valtozat()
+                && gyors.nezo_nyitva == nezo_nyitva
+                && gyors.nezo == nezo
+                && gyors.kijelolt == kijelolt
         });
         if let Some(gyors) = kesz {
             return gyors.szoveg.clone();
@@ -490,6 +495,7 @@ impl Kezelo {
         };
         *tarolo = Some(Gyorsitott {
             valtozat: allapot.valtozat(),
+            nezo_nyitva,
             nezo,
             kijelolt: kijelolt.to_vec(),
             szoveg: szoveg.clone(),
