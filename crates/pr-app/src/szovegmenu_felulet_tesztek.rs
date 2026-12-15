@@ -18,7 +18,7 @@ use crate::HelyiMenuAllapot;
 #[path = "szovegmenu_kep_tesztek.rs"]
 mod kep;
 
-/// A keresőmező belseje (a menüsor 29 px-e alatt a 35 px-es eszköztár, benne a 24 px-es mező,
+/// A keresőmező belseje (a 29 px magas menüsor alatt a 35 px-es eszköztár, benne a 24 px-es mező,
 /// bal széle az 1000 px-es ablakon 638 px): sem a nagyító, sem a gombok nincsenek rajta.
 const KERESO_MEZO: (f32, f32) = (800.0, 48.0);
 
@@ -297,15 +297,15 @@ fn a_masolas_a_vagolapra_teszi_a_kijelolest_a_mezo_es_a_kereses_valtozatlan() ->
 fn a_beillesztes_a_vagolap_szoveget_a_kurzorhoz_teszi_es_frissiti_a_keresest() -> Result<(), String>
 {
     let szoveg = Szoveg::uj()?;
-    szoveg.kereso_kitoltese("ab");
-    vagolap_ir(Some("körte"));
+    szoveg.kereso_kitoltese("hó");
+    vagolap_ir(Some("virág"));
 
     szoveg.valaszt(KERESO_MEZO, "Beillesztés")?;
 
-    assert_eq!(szoveg.kereso_szoveg(), "abkörte");
+    assert_eq!(szoveg.kereso_szoveg(), "hóvirág");
     assert_eq!(
         szoveg.kereses_jelzesei().last().map(String::as_str),
-        Some("abkörte")
+        Some("hóvirág")
     );
     Ok(())
 }
