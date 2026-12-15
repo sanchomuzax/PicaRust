@@ -16,7 +16,7 @@ const KESKENY: &str = "JonasBen_he_sits_on_a_ladder_ab...195-fdadc0a71328.png   
 type FeliratDoboz = (usize, usize, usize, usize);
 type FeliratInkMeres = (usize, usize, usize, usize, usize, usize);
 
-fn felirat_doboz(kep: &SavSorok) -> Result<FeliratDoboz, String> {
+pub(super) fn felirat_doboz(kep: &SavSorok) -> Result<FeliratDoboz, String> {
     let mut tinta = Vec::new();
     for (y, sor) in kep.iter().enumerate() {
         for (x, &(r, g, b)) in sor.iter().enumerate() {
@@ -41,7 +41,7 @@ fn felirat_doboz(kep: &SavSorok) -> Result<FeliratDoboz, String> {
 }
 
 /// A feliratot és az attól legfeljebb két képpontra levő rasztert hasonlítja össze.
-fn felirat_elteres(
+pub(super) fn felirat_elteres(
     py: &SavSorok,
     pr: &SavSorok,
 ) -> Result<(usize, usize, usize, usize, usize, usize), String> {
@@ -74,7 +74,7 @@ fn felirat_elteres(
 }
 
 /// Képpontonként összeveti a két feliratot a másik kép 3x3-as környezetével.
-fn felirat_ink_elteres(py: &SavSorok, pr: &SavSorok) -> Result<FeliratInkMeres, String> {
+pub(super) fn felirat_ink_elteres(py: &SavSorok, pr: &SavSorok) -> Result<FeliratInkMeres, String> {
     if py.len() != pr.len() || py.is_empty() || py[0].len() != pr[0].len() {
         return Err("a PicasaPy és a PicaRust állapotsorképe eltérő méretű".to_string());
     }
