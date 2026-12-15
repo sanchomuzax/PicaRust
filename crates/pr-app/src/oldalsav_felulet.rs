@@ -220,6 +220,10 @@ impl OldalsavKezelo {
         self.szinkronizal(app);
     }
 
+    pub(super) fn uj_kepek_erkeztek(&mut self, kepek: &[PathBuf]) {
+        self.modell.uj_kepek_erkeztek(kepek);
+    }
+
     fn alkalmaz_mappakezelo(
         &mut self,
         app: &AppWindow,
@@ -338,6 +342,7 @@ fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         melyseg,
         van_gyerek,
         kibontva,
+        olvasatlan,
         borito,
         van_borito,
     } = a;
@@ -348,6 +353,7 @@ fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         && *melyseg == b.melyseg
         && *van_gyerek == b.van_gyerek
         && *kibontva == b.kibontva
+        && *olvasatlan == b.olvasatlan
         && *van_borito == b.van_borito
         && (!van_borito || *borito == b.borito)
 }
