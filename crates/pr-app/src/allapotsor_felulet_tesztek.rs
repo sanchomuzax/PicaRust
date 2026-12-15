@@ -11,7 +11,7 @@ use pr_index::AllapotAdat;
 
 use super::super::allapotsor::tesztek::{
     MeresSor, PICASAPY_EGY_KEP, PICASAPY_INDEX_CIMKEK, PICASAPY_INDEX_INI, PICASAPY_INDEX_KEPEK,
-    PICASAPY_KOLLAZS_VARAKOZAS, PICASAPY_MERES, PICASAPY_NEZO_ROVID,
+    PICASAPY_MERES,
 };
 use super::super::mappalista_felulet_tesztek::TesztGyorstar;
 use super::*;
@@ -27,12 +27,12 @@ fn meres(eset: &str) -> Result<&'static MeresSor, String> {
         .ok_or_else(|| format!("nincs ilyen mérés: {eset}"))
 }
 
-fn mert(eset: &str) -> Result<&'static str, String> {
+pub(super) fn mert(eset: &str) -> Result<&'static str, String> {
     meres(eset).map(|sor| sor.vart)
 }
 
 /// Egy kijelölt kép mért sora.
-fn mert_egy(eset: &str) -> Result<&'static str, String> {
+pub(super) fn mert_egy(eset: &str) -> Result<&'static str, String> {
     PICASAPY_EGY_KEP
         .iter()
         .find(|sor| sor.eset == eset)
@@ -40,17 +40,8 @@ fn mert_egy(eset: &str) -> Result<&'static str, String> {
         .ok_or_else(|| format!("nincs ilyen egyképes mérés: {eset}"))
 }
 
-/// A néző rövid alakjának mért sora.
-fn mert_nezo_rovid(eset: &str) -> Result<&'static str, String> {
-    PICASAPY_NEZO_ROVID
-        .iter()
-        .find(|sor| sor.eset == eset)
-        .map(|sor| sor.vart)
-        .ok_or_else(|| format!("nincs ilyen rövid néző-mérés: {eset}"))
-}
-
 /// A mérés két mappája képenként úgy, ahogy az index adná.
-fn indexadatok() -> Result<AllapotAdatok, String> {
+pub(super) fn indexadatok() -> Result<AllapotAdatok, String> {
     let mut adatok = AllapotAdatok::new();
     for (eset, mappa) in [("felulet_album", "album"), ("felulet_masodik", "masodik")] {
         for (index, kep) in meres(eset)?.kepek.iter().enumerate() {
@@ -92,7 +83,7 @@ fn belyegkepek_megjonnek(proba: &Proba) -> Result<(), String> {
 }
 
 /// Két mappa (6 és 2 kép); az index adatai a háttérszálak üzenetén érkeznek.
-fn proba() -> Result<Proba, String> {
+pub(super) fn proba() -> Result<Proba, String> {
     let mut proba = Proba::ket_mappas()?;
     proba
         .kezelo
@@ -115,11 +106,11 @@ fn ket_utem(proba: &mut Proba, most: Instant) {
         .allapotsor_utem(&proba.app, most + Duration::from_millis(300));
 }
 
-fn utem_ekkor(proba: &mut Proba, most: Instant) {
+pub(super) fn utem_ekkor(proba: &mut Proba, most: Instant) {
     proba.kezelo.allapotsor_utem(&proba.app, most);
 }
 
-fn mp(kezdet: Instant, masodperc: u64) -> Instant {
+pub(super) fn mp(kezdet: Instant, masodperc: u64) -> Instant {
     kezdet + Duration::from_secs(masodperc)
 }
 
@@ -677,198 +668,6 @@ fn az_index_adatai_indulaskor_es_mappavaltozasnal_is_a_hatterbol_erkeznek() -> R
     );
 
     varj_savra(&mut kezelo, &app, mert("felulet_masodik")?)
-}
-
-#[test]
-fn kollazs_keszules_kozben_a_sav_a_varakozo_szoveget_mutatja_es_megelozi_a_tobbi_szoveget(
-) -> Result<(), String> {
-    let mut proba = proba()?;
-    let t = mp(Instant::now(), 60);
-
-    proba.kep_kattintas(0, &[])?;
-    assert_eq!(sav(&proba), mert_egy("felulet_0")?);
-
-    proba.app.set_kollazs_keszul(true);
-    utem_ekkor(&mut proba, t);
-    assert_eq!(sav(&proba), PICASAPY_KOLLAZS_VARAKOZAS);
-
-    // nyitott nézőben (rövid alakkal is) a kollázs-várakozás elsőbbséget élvez
-    assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
-    proba.app.set_nezo_rovid_allapot(true);
-    utem_ekkor(&mut proba, t + Duration::from_millis(100));
-    assert_eq!(sav(&proba), PICASAPY_KOLLAZS_VARAKOZAS);
-
-    // a háttérmunka (TrayInfoBar `munkaSzoveg`) megelőzi a kollázst, utána visszaáll
-    proba.kezelo.mappa_sor.push_back(UtemezettMappa::uj(Mappa {
-        ut: PathBuf::from("harmadik"),
-        nev: "harmadik".to_string(),
-        fotok: Vec::new(),
-    }));
-    utem_ekkor(&mut proba, t + Duration::from_millis(200));
-    utem_ekkor(&mut proba, t + Duration::from_millis(500));
-    assert_eq!(sav(&proba), "Mappák betöltése");
-
-    proba.kezelo.mappa_sor.clear();
-    utem_ekkor(&mut proba, t + Duration::from_millis(1100));
-    assert_eq!(sav(&proba), PICASAPY_KOLLAZS_VARAKOZAS);
-
-    // a kollázs végeztével a néző rövid alakja tér vissza
-    proba.app.set_kollazs_keszul(false);
-    utem_ekkor(&mut proba, t + Duration::from_millis(1200));
-    assert_eq!(sav(&proba), mert_nezo_rovid("felulet_0")?);
-    Ok(())
-}
-
-#[test]
-fn nyitott_nezonel_rovid_alappal_a_mappa_es_a_szamlalo_nelkuli_szoveg_latszik() -> Result<(), String>
-{
-    let mut proba = proba()?;
-    let t = Instant::now();
-
-    assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
-    proba.app.set_nezo_rovid_allapot(true);
-    utem_ekkor(&mut proba, t);
-    assert_eq!(sav(&proba), mert_nezo_rovid("felulet_0")?);
-
-    assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
-    utem_ekkor(&mut proba, t + Duration::from_millis(100));
-    assert_eq!(sav(&proba), mert_nezo_rovid("felulet_4")?);
-
-    // címkés képnél a Címkék rész megmarad, de a mappa-előtag és a számláló elmarad
-    let elso_ut = proba.kezelo.allapot.borrow().fotok[0].ut.clone();
-    let mut adatok = indexadatok()?;
-    if let Some(adat) = adatok.get_mut(elso_ut.as_os_str()) {
-        adat.kulcsszavak = Some("AI image, portrait".to_string());
-    }
-    proba
-        .kezelo
-        .allapot
-        .borrow_mut()
-        .felirat_adatok_beallit(adatok);
-    assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
-    utem_ekkor(&mut proba, t + Duration::from_millis(200));
-    assert!(sav(&proba).ends_with("Címkék: AI image, portrait"));
-    assert!(!sav(&proba).contains("album > "));
-    assert!(!sav(&proba).contains("(8 / 1)"));
-
-    // érvénytelen vagy hiányzó nézett index esetén üres szöveg, mint a PicasaPy `viewerInfo`-ban
-    proba.kezelo.allapot.borrow_mut().nezett = None;
-    utem_ekkor(&mut proba, t + Duration::from_millis(300));
-    assert_eq!(sav(&proba), "");
-
-    proba.app.set_nezo_nyitva(false);
-    utem_ekkor(&mut proba, t + Duration::from_millis(400));
-    assert_eq!(sav(&proba), mert("felulet_keptar")?);
-    Ok(())
-}
-
-#[test]
-fn a_kollazs_varakozas_savja_egyezik_a_picasapyvel() -> Result<(), String> {
-    use image::{imageops, ImageFormat, RgbImage};
-    use pr_thumbs::belyegkep::Pixelek;
-    use std::io::Write;
-
-    let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
-        "picasapy-allapotsor/picasapy-kollazs-varakozas-sav.png",
-    )?;
-    let py_sav = image::open(&py_ut)
-        .map_err(|h| format!("{} nem olvasható: {h}", py_ut.display()))?
-        .into_rgb8();
-
-    let mut proba = Proba::ket_mappas()?;
-    proba
-        .kezelo
-        .eredmeny_ki
-        .send(Eredmeny::AllapotAdatok {
-            adatok: Some(indexadatok()?),
-            kerelmek: 0,
-        })
-        .map_err(|h| h.to_string())?;
-    let szinek: [[u8; 3]; 8] = [
-        [70, 110, 160],
-        [170, 60, 50],
-        [60, 140, 90],
-        [190, 150, 40],
-        [120, 90, 150],
-        [40, 150, 170],
-        [200, 100, 50],
-        [95, 135, 175],
-    ];
-    let fotok = proba.kezelo.allapot.borrow().fotok.clone();
-    for (id, foto) in fotok.into_iter().enumerate() {
-        let szin = szinek[id % szinek.len()];
-        let rgb = szin.repeat(120 * 90);
-        proba
-            .kezelo
-            .eredmeny_ki
-            .send(Eredmeny::Belyegkep {
-                id,
-                foto,
-                kep: Some(Pixelek {
-                    szel: 120,
-                    mag: 90,
-                    rgb,
-                }),
-            })
-            .map_err(|h| h.to_string())?;
-    }
-    proba.kezelo.utem(&proba.app);
-    proba.app.set_kollazs_keszul(true);
-    utem_ekkor(&mut proba, Instant::now() + Duration::from_secs(1));
-    assert_eq!(sav(&proba), PICASAPY_KOLLAZS_VARAKOZAS);
-
-    let magas = proba.ablak.size().height as usize;
-    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magas];
-    proba.ablak.request_redraw();
-    proba.ablak.draw_if_needed(|rajzolo| {
-        rajzolo.render(&mut puffer, 1000);
-    });
-    let nyers: Vec<u8> = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
-    let pr_teljes = RgbImage::from_raw(1000, magas as u32, nyers)
-        .ok_or_else(|| "a kirajzolt ablakpuffer mérete hibás".to_string())?;
-
-    let tmp_mappa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
-        .join(".tmp")
-        .join(format!("picarust-allapotsor-{}", std::process::id()));
-    std::fs::create_dir_all(&tmp_mappa).map_err(|h| h.to_string())?;
-    let pr_resz_ut = tmp_mappa.join("pr-kollazs-sav.png");
-
-    // Az egész 1000x14-es állapotsor (`trayInfoBar` / `allapotsor`), benne a középre zárt szöveggel.
-    let (x, y, szel, mag) = (0_u32, 575_u32, 1000_u32, 14_u32);
-    imageops::crop_imm(&pr_teljes, x, y, szel, mag)
-        .to_image()
-        .save_with_format(&pr_resz_ut, ImageFormat::Png)
-        .map_err(|h| h.to_string())?;
-
-    let elteres = crate::kepernyokep::png_osszevetese(&pr_resz_ut, &py_ut, 64)?;
-    let _ = std::fs::remove_dir_all(&tmp_mappa);
-
-    let mut ki = std::io::stdout();
-    writeln!(
-        ki,
-        "FELULETHUSEG: kollazs_varakozas terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}",
-        elteres.eltero_pixel, elteres.osszes_pixel
-    )
-    .map_err(|h| h.to_string())?;
-
-    let py_szelesseg = 208.140_63_f32;
-    let pr_szelesseg = proba.app.get_allapot_szoveg_szelesseg();
-    assert!(
-        (pr_szelesseg - py_szelesseg).abs() <= 1.5,
-        "a kollázs-várakozó felirat szélessége {pr_szelesseg:.3} px, PicasaPy: {py_szelesseg:.3} px"
-    );
-    assert!(
-        elteres.eltero_arany() <= 0.05,
-        "a kollázs-várakozó sáv túl nagy eltérést mutat: {}/{} ({:.2}%)",
-        elteres.eltero_pixel,
-        elteres.osszes_pixel,
-        elteres.eltero_arany() * 100.0
-    );
-    assert_eq!(py_sav.dimensions(), (szel, mag));
-    Ok(())
 }
 
 #[test]
