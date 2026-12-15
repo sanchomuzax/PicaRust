@@ -52,6 +52,8 @@ const KUSZOBOK: [u8; 3] = [0, 16, 64];
 
 static TESZT_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
+#[path = "allapotsor_kepernyokep_tesztek.rs"]
+mod allapotsor_kepernyokep_tesztek;
 #[path = "mappakezelo_kizaras_meres_tesztek.rs"]
 mod mappakezelo_kizaras_meres_tesztek;
 
@@ -700,110 +702,6 @@ fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), St
         hibak.join("; ")
     );
     Ok(())
-}
-
-/// A PicasaPy nyitott néző- és rácssávjának mért képei az indexelt mintaképtárral.
-#[test]
-fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), String> {
-    let alap = TesztMappa::uj("allapotsor")?;
-    let keptar = alap.0.join("keptar");
-    let gyorstar = alap.0.join("gyorstar");
-    keptar_ir(&keptar, &gyorstar)?;
-    allapotsor_cimkek_irasa(&keptar)?;
-    allapotsor_index_frissit(&keptar, &gyorstar)?;
-
-    for (nev, nezo) in [
-        ("racs", None),
-        ("nezo", Some(0)),
-        ("nezo-lapozott", Some(1)),
-    ] {
-        let py_kep = crate::kepernyokep::picasapy_referencia_fajl(&format!(
-            "picasapy-racs/picasapy-allapotsor-{nev}.png"
-        ))?;
-        let (szelesseg, magassag) = image::image_dimensions(&py_kep)
-            .map_err(|hiba| format!("{} mérete nem olvasható: {hiba}", py_kep.display()))?;
-        assert_eq!(magassag, ALLAPOTSOR_MAG, "PicasaPy-sáv: {nev}");
-
-        let teljes = alap.0.join(format!("picarust-{nev}.png"));
-        let rust_szoveg = kepernyokep_allapotsorral(&keptar, &gyorstar, &teljes, szelesseg, nezo)?;
-        let py_szoveg_ut = crate::kepernyokep::picasapy_referencia_fajl(&format!(
-            "picasapy-racs/picasapy-allapotsor-{nev}.txt"
-        ))?;
-        let py_szoveg = std::fs::read_to_string(&py_szoveg_ut)
-            .map_err(|hiba| format!("{} nem olvasható: {hiba}", py_szoveg_ut.display()))?;
-        assert!(
-            !py_szoveg.trim().is_empty(),
-            "üres PicasaPy állapotszöveg: {nev}"
-        );
-        assert_eq!(rust_szoveg, py_szoveg, "az állapotsor szövege eltér: {nev}");
-
-        let rust_sav = alap.0.join(format!("picarust-allapotsor-{nev}.png"));
-        kivag_es_ment(
-            &teljes,
-            &rust_sav,
-            0,
-            MAGASSAG - ALSO_SAV_MAG,
-            szelesseg,
-            ALLAPOTSOR_MAG,
-        )?;
-
-        // A teljes sávot a betűpixelekkel együtt mérjük; a PicasaPy referenciafájl verziózott.
-        let py_kivagas = image::open(&py_kep)
-            .map_err(|hiba| format!("{} nem nyitható meg: {hiba}", py_kep.display()))?
-            .into_rgb8();
-        let rust_kivagas = image::open(&rust_sav)
-            .map_err(|hiba| format!("{} nem nyitható meg: {hiba}", rust_sav.display()))?
-            .into_rgb8();
-        let elteres = kepek_osszevetese(&rust_kivagas, &py_kivagas, 64)?;
-        assert!(elteres.osszes_pixel > 0, "üres összevetés: {nev}");
-        writeln!(
-            std::io::stdout(),
-            "FELULETHUSEG: allapotsor-{nev} terulet=0,{},{}x{} kuszob=64 eltero={}/{}",
-            MAGASSAG - ALSO_SAV_MAG,
-            szelesseg,
-            ALLAPOTSOR_MAG,
-            elteres.eltero_pixel,
-            elteres.osszes_pixel
-        )
-        .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            elteres.eltero_arany() <= FELULETHUSEG_HATAR,
-            "az állapotsor a betűpixelekkel együtt több mint 5%-ban eltér: {nev}, {}/{}",
-            elteres.eltero_pixel,
-            elteres.osszes_pixel
-        );
-
-        let (py_bal, py_jobb) = tinta_szelessege(&py_kivagas)?;
-        let (rust_bal, rust_jobb) = tinta_szelessege(&rust_kivagas)?;
-        let bal_elteres = py_bal.abs_diff(rust_bal);
-        let jobb_elteres = py_jobb.abs_diff(rust_jobb);
-        writeln!(
-            std::io::stdout(),
-            "ALLAPOTSOR_SZOVEGSZEL: {nev} py={py_bal}..{py_jobb} pr={rust_bal}..{rust_jobb} elteres_bal={bal_elteres} elteres_jobb={jobb_elteres} tures=3"
-        )
-        .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            bal_elteres <= 3 && jobb_elteres <= 3,
-            "az állapotsor szövegszéle eltér: {nev}, PicasaPy={py_bal}..{py_jobb}, PicaRust={rust_bal}..{rust_jobb}"
-        );
-    }
-    Ok(())
-}
-
-fn tinta_szelessege(kep: &image::RgbImage) -> Result<(u32, u32), String> {
-    let hatter = kep.get_pixel(0, 0).0;
-    let tinta: Vec<u32> = (0..kep.width())
-        .filter(|&x| {
-            (0..kep.height()).any(|y| {
-                let pixel = kep.get_pixel(x, y).0;
-                (0..3).any(|csatorna| pixel[csatorna].abs_diff(hatter[csatorna]) > 48)
-            })
-        })
-        .collect();
-    match (tinta.first(), tinta.last()) {
-        (Some(&bal), Some(&jobb)) => Ok((bal, jobb)),
-        _ => Err("az állapotsor képén nincs kimutatható szövegtinta".to_string()),
-    }
 }
 
 /// A JPEG APP13 (IPTC) szegmensének kiürítése a tesztkontrollhoz, változatlan fájlmérettel, `.picasa.ini` írása nélkül.
