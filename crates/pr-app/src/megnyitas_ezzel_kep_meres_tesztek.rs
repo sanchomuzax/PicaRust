@@ -33,12 +33,14 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 use image::{imageops, Rgb, RgbImage};
-use slint::Rgb8Pixel;
+use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
 
-use super::super::probapad::SZELES;
+use super::super::probapad::{MAGAS, SZELES};
 use super::pad::Tarsitas;
+use super::Probamappa;
 use crate::kepernyokep::{kepek_osszevetese, KepElteres};
 
 /// Az almenü panelje a gyökérmenü bal felső sarkához képest. A futó PicasaPyról mért:
@@ -512,5 +514,119 @@ fn a_megse_gomb_fokuszos_kepe_a_picasapy_kepevel_egyezik() -> Result<(), String>
         eltero * 100 <= osszes * HATAR_SZAZALEK,
         "a fókuszos Mégse gomb eltérése az {HATAR_SZAZALEK}% fölé nőtt: {eltero}/{osszes}"
     );
+    Ok(())
+}
+
+// A sikertelen indítás hibaablaka nyitás utáni állapotban (#519). A PicasaPy-képet a
+// `tests/megnyitas_ezzel_kep_picasapy.py hiba` készíti a `referencia/picasapy-megnyitas-ezzel/`
+// mappába: a teljes ablak és a hibaablak 392x95-ös kivágása. A futó PicasaPyról mért geometria
+// 1000x680-as ablakban: a lap háttere a (304, 272) pontban, az OK gomb a (610, 336) pontban
+// 80x25 képponttal; 1000x800-as ablakban 60 képponttal lejjebb (a lap az ablak aljától 41
+// képponttal feljebb végződő területre van középre igazítva).
+
+/// A hibaablak PicasaPy-kivágása.
+const PY_HIBA: &str = "picasapy-megnyitas-ezzel/picasapy-hiba-panel.png";
+/// A PicasaPy-kivágás bal felső sarka a 1000x680-as ablakban.
+const PY_HIBA_HELY: (u32, u32) = (304, 272);
+/// A mért OK gomb: x, y, szélesség, magasság a 1000x680-as ablakban.
+const PY_HIBA_OK: (f32, f32, f32, f32) = (610.0, 336.0, 80.0, 25.0);
+/// A PicasaPy hibaablakának háttere a kivágás első sorában még a mögötte lévő képet mutatja, a
+/// keret felső vonala a második sorban van: a PicaRust lapja ennyivel lejjebb kezdődik.
+const KERET_ELTOLAS: f32 = 1.0;
+
+fn hibaablakot_nyit(t: &Tarsitas, magassag: usize) -> Result<(), String> {
+    t.proba
+        .app
+        .window()
+        .set_size(PhysicalSize::new(SZELES as u32, magassag as u32));
+    t.naplo.bukik.store(true, Ordering::SeqCst);
+    t.valasztot_nyit(1)?;
+    t.elemre_kattint("megnyitas")?;
+    t.varj("a hibaablak", |t| t.elem("hiba-rendben").is_ok())?;
+    t.proba.rajz();
+    Ok(())
+}
+
+fn kozel(a: f32, b: f32) -> bool {
+    (a - b).abs() <= 1.0
+}
+
+fn hiba_geometria_ellenorzese(magassag: usize) -> Result<(), String> {
+    let t = Tarsitas::uj(&format!("hiba-geometria-{magassag}"))?;
+    hibaablakot_nyit(&t, magassag)?;
+    let eltolas = (magassag - MAGAS) as f32 / 2.0;
+    let ablak = t.elem("hibaablak")?;
+    let ok = t.elem("hiba-rendben")?;
+    let (py_x, py_y) = (PY_HIBA_HELY.0 as f32, PY_HIBA_HELY.1 as f32 + eltolas);
+    assert!(
+        kozel(ablak.x, py_x)
+            && kozel(ablak.y, py_y + KERET_ELTOLAS)
+            && kozel(ablak.szelesseg, 392.0)
+            && kozel(ablak.magassag, 95.0),
+        "a hibaablak lapja {ablak:?}, a PicasaPy-n ({py_x}, {py_y}) 392x95 (és {KERET_ELTOLAS} px keretvonal)"
+    );
+    let (ok_x, ok_y, ok_sz, ok_ma) = PY_HIBA_OK;
+    assert!(
+        kozel(ok.x, ok_x)
+            && kozel(ok.y, ok_y + eltolas)
+            && kozel(ok.szelesseg, ok_sz)
+            && kozel(ok.magassag, ok_ma),
+        "az OK gomb {ok:?}, a PicasaPy-n ({ok_x}, {}) {ok_sz}x{ok_ma}",
+        ok_y + eltolas
+    );
+    Ok(())
+}
+
+#[test]
+fn a_hibaablak_helye_es_merete_a_picasapy_meresevel_egyezik() -> Result<(), String> {
+    hiba_geometria_ellenorzese(MAGAS)
+}
+
+#[test]
+fn magasabb_ablakban_a_hibaablak_az_alja_felett_41_kepponttal_kozepre_all() -> Result<(), String> {
+    hiba_geometria_ellenorzese(800)
+}
+
+#[test]
+fn a_hibaablak_kepe_a_picasapy_kepevel_egyezik() -> Result<(), String> {
+    let py = hatterre_tett_kep(&crate::kepernyokep::picasapy_referencia_fajl(PY_HIBA)?)?;
+    let (szelesseg, magassag) = py.dimensions();
+    let t = Tarsitas::uj("hiba-kep")?;
+    hibaablakot_nyit(&t, MAGAS)?;
+    let ablak = puffer_kepe(&t.proba.rajz())?;
+    let (x, y) = PY_HIBA_HELY;
+    let rust = imageops::crop_imm(&ablak, x, y, szelesseg, magassag).to_image();
+
+    let osszes = (szelesseg * magassag) as usize;
+    let eltero = eltero_pontok_3x3(&py, &rust);
+    let nyers = kepek_osszevetese(&rust, &py, KUSZOB)?;
+    kiir(&format!(
+        "FELULETHUSEG: tarsitas-hibaablak terulet={x},{y},{szelesseg}x{magassag} \
+         kuszob={KUSZOB} eltero={eltero}/{osszes}"
+    ))?;
+    kiir(&format!(
+        "FELULETHUSEG-NYERS: tarsitas-hibaablak kuszob={KUSZOB} eltero={}/{}",
+        nyers.eltero_pixel, nyers.osszes_pixel
+    ))?;
+    assert!(
+        eltero * 100 <= osszes * HATAR_SZAZALEK,
+        "a hibaablak eltérése az {HATAR_SZAZALEK}% fölé nőtt: {eltero}/{osszes}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kepernyokep_a_hibaablakot_nyitva_rajzolja_valodi_belyegkepek_folott() -> Result<(), String> {
+    let mappa = Probamappa::uj("kep-hiba")?;
+    let eredmeny = super::kepernyokep(&mappa, "fileOpsErrorDialog");
+    // Windowson nincs saját választó, ezért a hibaablak sem nyitható a képernyőkép módban
+    if cfg!(windows) {
+        assert!(eredmeny.is_err());
+        return Ok(());
+    }
+    let kep = eredmeny?;
+    // a lap üres része a mért (304, 273) keretű lapon belül egyszínű, a főablak halványított
+    assert_eq!(*kep.get_pixel(400, 335), image::Rgb([0xea, 0xea, 0xea]));
+    assert_ne!(*kep.get_pixel(240, 600), image::Rgb([0xff, 0xff, 0xff]));
     Ok(())
 }

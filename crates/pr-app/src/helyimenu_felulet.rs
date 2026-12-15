@@ -10,12 +10,14 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use crate::helyimenu::{self, Fajta, Tetel};
 use crate::megnyitas_ezzel::Program;
 use crate::menusor_felulet::{elerheto, mnemonik_nelkul};
+use crate::szovegmenu_felulet;
 use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, TarsitasAllapot};
 
 const KEP_MENU: &str = "photoContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
 const KEP_MENU_JEL: i32 = 1000;
 const MAPPA_MENU_JEL: i32 = 1001;
+const SZOVEG_MENU_JEL: i32 = 1002;
 
 /// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének közepe, illetve az oldalsáv
 /// második mappasoráé. Az utóbbi y értéke a Mappák fejléc tetejétől mért, mert fölötte az
@@ -276,19 +278,32 @@ pub fn tarsitas_programok(app: &AppWindow, programok: &[Program]) {
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
 }
 
+/// A menü jele a `MenuAllapot.nyitott` értékében.
+fn menu_jele(menu: &str) -> i32 {
+    match menu {
+        KEP_MENU => KEP_MENU_JEL,
+        szovegmenu_felulet::MENU => SZOVEG_MENU_JEL,
+        _ => MAPPA_MENU_JEL,
+    }
+}
+
+/// A szövegmező menüje (#516) az ablak adott pontján; a megnyitáskor a mező állapotát a
+/// `SzovegMenuAllapot` már tartalmazza. A párbeszéd mezőjének menüjét a párbeszéd saját rétege
+/// rajzolja.
+pub(crate) fn szoveg_menut_nyit(app: &AppWindow, parbeszed: bool, pont: (f32, f32)) {
+    nyisd(app, szovegmenu_felulet::MENU, 0, pont, parbeszed);
+}
+
 /// A megnevezett helyi menü megnyitása az ablak adott pontján, ennyi kijelölt képre.
-fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32)) {
+fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32), parbeszed: bool) {
     let Some(menu) = helyimenu::menuk().iter().find(|m| m.azonosito == menu) else {
         return;
     };
     let allapot = app.global::<MenuAllapot>();
     allapot.invoke_zarj();
-    allapot.set_helyi_jel(if menu.azonosito == KEP_MENU {
-        KEP_MENU_JEL
-    } else {
-        MAPPA_MENU_JEL
-    });
+    allapot.set_helyi_jel(menu_jele(menu.azonosito));
     let helyi = app.global::<HelyiMenuAllapot>();
+    helyi.set_parbeszed_menu(parbeszed);
     helyi.set_tarsitas_panel(-1);
     let mut panelek = Vec::new();
     // a társított programok a háttérből, a megnyitás után érkeznek
@@ -321,11 +336,11 @@ pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
             let helyi = app.global::<HelyiMenuAllapot>();
             helyi.set_kep(0);
             helyi.set_kattintott(0);
-            nyisd(app, KEP_MENU, 1, KEP_MINTAHELY);
+            nyisd(app, KEP_MENU, 1, KEP_MINTAHELY, false);
         }
         MAPPA_MENU => {
             let (x, y) = MAPPA_MINTAHELY;
-            nyisd(app, MAPPA_MENU, 1, (x, app.get_mappafejlec_y() + y));
+            nyisd(app, MAPPA_MENU, 1, (x, app.get_mappafejlec_y() + y), false);
         }
         _ => return false,
     }
@@ -340,13 +355,13 @@ pub fn bekot(app: &AppWindow) {
     helyi.on_kep_kerve(move |id, kijelolt, x, y| {
         let Some(app) = gyenge.upgrade() else { return };
         let db = kep_jobb_kattintas(&app, id, kijelolt);
-        nyisd(&app, KEP_MENU, db, (x, y));
+        nyisd(&app, KEP_MENU, db, (x, y), false);
     });
 
     let gyenge = app.as_weak();
     helyi.on_mappa_kerve(move |x, y| {
         let Some(app) = gyenge.upgrade() else { return };
-        nyisd(&app, MAPPA_MENU, 1, (x, y));
+        nyisd(&app, MAPPA_MENU, 1, (x, y), false);
     });
 }
 

@@ -1,7 +1,8 @@
 //! A képernyőkép-mód Társítás nézetei (#332): a `--menu contextMenuOpenWithMenu` a kép helyi
-//! menüjét a nyitott almenüvel, a `--menu openWithDialog` a választót rajzoltatja ki. Az
-//! olvasó a valódi lemez, az indító viszont mindent visszautasít: a képernyőkép készítése nem
-//! indíthat programot (Windowson a héj párbeszédét sem).
+//! menüjét a nyitott almenüvel, a `--menu openWithDialog` a választót, a `--menu
+//! fileOpsErrorDialog` a sikertelen indítás hibaablakát rajzoltatja ki (#519). Az olvasó a valódi
+//! lemez, az indító viszont mindent visszautasít: a képernyőkép készítése nem indíthat programot
+//! (Windowson a héj párbeszédét sem).
 
 use std::cell::{Cell, RefCell};
 use std::io;
@@ -13,13 +14,15 @@ use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model};
 
 use super::{bekot_adatokkal, Indito, Orzo, UTEM};
-use crate::megnyitas_ezzel::Parancs;
+use crate::megnyitas_ezzel::{Parancs, INDITASI_HIBA};
 use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, TarsitasAllapot};
 
 /// A helyi menü a nyitott Társítás almenüvel.
 const ALMENU_KEP: &str = "contextMenuOpenWithMenu";
 /// A választó ablak.
 const VALASZTO_KEP: &str = "openWithDialog";
+/// A sikertelen indítás hibaablaka (a PicasaPy `fileOpsErrorDialog` neve).
+const HIBA_KEP: &str = "fileOpsErrorDialog";
 /// A kép helyi menüjének neve a `helyimenu_felulet::mintanyitas` számára.
 const KEP_MENU: &str = "photoContextMenu";
 
@@ -52,7 +55,7 @@ pub fn mintanyitas(
     nev: &str,
     rajzol: impl Fn(),
 ) -> Result<bool, String> {
-    if nev != ALMENU_KEP && nev != VALASZTO_KEP {
+    if ![ALMENU_KEP, VALASZTO_KEP, HIBA_KEP].contains(&nev) {
         return Ok(false);
     }
     if app.global::<TarsitasAllapot>().get_nativ() {
@@ -60,10 +63,10 @@ pub fn mintanyitas(
             "{nev}: Windowson a Társítás a héj regisztrált programjaira és párbeszédére épül, a képernyőkép nem nyitja meg"
         ));
     }
-    if nev == ALMENU_KEP {
-        nyisd_az_almenut(app, orzo, &rajzol)?;
-    } else {
-        nyisd_a_valasztot(app, orzo)?;
+    match nev {
+        ALMENU_KEP => nyisd_az_almenut(app, orzo, &rajzol)?,
+        VALASZTO_KEP => nyisd_a_valasztot(app, orzo)?,
+        _ => nyisd_a_hibaablakot(app),
     }
     Ok(true)
 }
@@ -87,6 +90,13 @@ fn nyisd_a_valasztot(app: &AppWindow, orzo: &Orzo) -> Result<(), String> {
     } else {
         Err("a választó nem nyílt meg (nincs kép a rácsban?)".to_string())
     }
+}
+
+/// A sikertelen indítás hibaablaka a választó nélkül, ahogy a PicasaPy a Megnyitás gomb után
+/// mutatja. A programlista a gép társításaitól függ, ezért az üzenetet közvetlenül állítja be.
+fn nyisd_a_hibaablakot(app: &AppWindow) {
+    app.global::<TarsitasAllapot>()
+        .set_hiba(INDITASI_HIBA.magyar.into());
 }
 
 /// A Társítás sor helye (bal felső sarok és méret), ahogy a kirajzolt menü jelenti.

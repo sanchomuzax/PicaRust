@@ -176,7 +176,6 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         beallitas.kepernyokep_mappakezelo,
         0,
         0,
-        None,
     )
 }
 
@@ -186,12 +185,7 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
-    keszit_menuvel_belso(cel, menu, false, false, 0, 0, None)
-}
-
-#[cfg(test)]
-pub(crate) fn keszit_olvasatlannal(cel: &KepernyokepCel, mappa: &Path) -> Result<(), String> {
-    keszit_menuvel_belso(cel, None, false, false, 0, 0, Some(mappa))
+    keszit_menuvel_belso(cel, menu, false, false, 0, 0)
 }
 
 #[cfg(test)]
@@ -207,7 +201,6 @@ pub(crate) fn keszit_diavetitessel(
         false,
         felirat_lepesek,
         dia_lepesek,
-        None,
     )
 }
 
@@ -218,7 +211,6 @@ fn keszit_menuvel_belso(
     mappakezelo: bool,
     felirat_lepesek: usize,
     dia_lepesek: usize,
-    _olvasatlan_mappa: Option<&Path>,
 ) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
@@ -258,10 +250,6 @@ fn keszit_menuvel_belso(
     );
 
     kezelo.varj_indulora(&app, VARAKOZAS)?;
-    #[cfg(test)]
-    if let Some(mappa) = _olvasatlan_mappa {
-        kezelo.kepernyokep_olvasatlannak_jelol(&app, mappa);
-    }
     // A rács állapota és az oldalsáv borítói ugyanazon a friss képen jelennek meg.
     for munka in kezelo.borito_munkak() {
         belyegkepet_kuld(&kezelo, munka, &cel.gyorstar);
