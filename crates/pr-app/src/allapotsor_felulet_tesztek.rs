@@ -111,7 +111,7 @@ fn mp(kezdet: Instant, masodperc: u64) -> Instant {
     kezdet + Duration::from_secs(masodperc)
 }
 
-fn sav(proba: &Proba) -> String {
+pub(super) fn sav(proba: &Proba) -> String {
     proba.app.get_allapot().to_string()
 }
 
@@ -433,38 +433,106 @@ fn a_mappaszam_a_mappalista_fejleceben_all() -> Result<(), String> {
 }
 
 /// A PicasaPy `TrayInfoBar.qml` háttérszíne.
-const SAV_HATTER: (u8, u8, u8) = (0x56, 0x8f, 0xb7);
+pub(super) const SAV_HATTER: (u8, u8, u8) = (0x56, 0x8f, 0xb7);
 
 /// A 105 képpontos tálca tetején ülő 14 soros állapotsor, kirajzolva.
-fn savkep(proba: &Proba) -> Vec<Vec<(u8, u8, u8)>> {
+pub(super) fn savkep(proba: &Proba) -> Vec<Vec<(u8, u8, u8)>> {
+    let szelesseg = proba.ablak.size().width as usize;
     let magas = proba.ablak.size().height as usize;
-    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magas];
+    let mut puffer = vec![slint::Rgb8Pixel::default(); szelesseg * magas];
     proba.ablak.request_redraw();
     proba.ablak.draw_if_needed(|rajzolo| {
-        rajzolo.render(&mut puffer, 1000);
+        rajzolo.render(&mut puffer, szelesseg);
     });
     puffer
-        .chunks(1000)
+        .chunks(szelesseg)
         .skip(magas.saturating_sub(105))
         .take(14)
         .map(|sor| sor.iter().map(|p| (p.r, p.g, p.b)).collect())
         .collect()
 }
 
-/// A fehér felirat bal szélső és jobb szélső oszlopa a sávban.
-fn felirat_szelei(kep: &[Vec<(u8, u8, u8)>]) -> Result<(usize, usize), String> {
-    let feher: Vec<usize> = kep
+/// A PicasaPy állapotsorának két szöveg nélküli, 20 px-es oldalsó sávja.
+pub(super) type SavSorok = Vec<Vec<(u8, u8, u8)>>;
+
+pub(super) fn png_sorok(forras: &Path, vart_szelesseg: u32) -> Result<SavSorok, String> {
+    let forras = image::open(forras)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    if forras.dimensions() != (vart_szelesseg, 14) {
+        return Err(format!(
+            "hibás állapotsorkép-méret: {}x{}",
+            forras.width(),
+            forras.height()
+        ));
+    }
+    Ok((0..forras.height())
+        .map(|y| {
+            (0..forras.width())
+                .map(|x| {
+                    let pixel = forras.get_pixel(x, y);
+                    (pixel[0], pixel[1], pixel[2])
+                })
+                .collect()
+        })
+        .collect())
+}
+
+/// A felirat bal és jobb szélső oszlopa 64-es színeltérésnél.
+pub(super) fn felirat_szelei(kep: &[Vec<(u8, u8, u8)>]) -> Result<(usize, usize), String> {
+    let tinta: Vec<usize> = kep
         .iter()
         .flat_map(|sor| {
             sor.iter()
                 .enumerate()
-                .filter(|(_, &(r, g, b))| r > 200 && g > 215 && b > 225)
+                .filter(|(_, &(r, g, b))| {
+                    r.abs_diff(SAV_HATTER.0)
+                        .max(g.abs_diff(SAV_HATTER.1))
+                        .max(b.abs_diff(SAV_HATTER.2))
+                        > 64
+                })
                 .map(|(x, _)| x)
         })
         .collect();
-    let bal = feher.iter().min().ok_or("nincs fehér felirat a sávban")?;
-    let jobb = feher.iter().max().ok_or("nincs fehér felirat a sávban")?;
+    let bal = tinta.iter().min().ok_or("nincs felirat a sávban")?;
+    let jobb = tinta.iter().max().ok_or("nincs felirat a sávban")?;
     Ok((*bal, *jobb))
+}
+
+pub(super) fn picasapy_proba() -> Result<Proba, String> {
+    const NEV: &str = "AI > JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishing-ro_0291672e-b6c3-4582-8195-fdadc0a71328.png";
+    let mut proba = proba()?;
+    let ut = PathBuf::from(NEV);
+    if let Some(foto) = proba.kezelo.allapot.borrow_mut().fotok.first_mut() {
+        foto.ut.clone_from(&ut);
+    } else {
+        return Err("a méréshez hiányzik a kijelölt kép".to_string());
+    }
+    let mut adatok = AllapotAdatok::new();
+    adatok.insert(
+        ut.into_os_string(),
+        AllapotAdat {
+            meret: 807 * 1024,
+            felveteli_ido: Some("2023-05-10T16:30:05".to_string()),
+            fajl_ido: None,
+            fajl_ido_pozitiv: false,
+            szelesseg: Some(896),
+            magassag: Some(1344),
+            felirat: None,
+            cimkek: Vec::new(),
+            tajolas: 1,
+            kulcsszavak: None,
+        },
+    );
+    proba.kezelo.egy_eredmeny(
+        &proba.app,
+        Eredmeny::AllapotAdatok {
+            adatok: Some(adatok),
+            kerelmek: 0,
+        },
+    );
+    proba.kep_kattintas(0, &[])?;
+    Ok(proba)
 }
 
 #[test]
@@ -490,6 +558,37 @@ fn a_sav_kek_a_felirata_feher_es_kozepre_zart_a_hosszu_szoveg_a_margonal_vagva(
         (20..40).contains(&bal) && (960..980).contains(&jobb),
         "a hosszú felirat nem a 20 px-es margónál vágódik: {bal}..{jobb}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_roviditett_sor_a_picasapy_futtatott_ertekeivel_harom_ablakszelessegen() -> Result<(), String> {
+    const NYERS: &str = "AI > JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishing-ro_0291672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
+    let teljes = NYERS;
+    let kozepes = "JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishi...1672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
+    let keskeny = "JonasBen_he_sits_on_a_ladder_ab...195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
+    let mut proba = picasapy_proba()?;
+    let kezdet = Instant::now();
+    proba.kezelo.allapotsor_utem(&proba.app, kezdet);
+    assert_ne!(sav(&proba), teljes);
+
+    for (lepes, (szelesseg, magassag, vart)) in [
+        (1920, 675, teljes),
+        (960, 680, kozepes),
+        (680, 680, keskeny),
+        (1920, 685, teljes),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        proba.ablak.set_size(PhysicalSize::new(szelesseg, magassag));
+        proba.kezelo.allapotsor_utem(
+            &proba.app,
+            kezdet + Duration::from_millis((lepes as u64 + 1) * 100),
+        );
+        let _kep = savkep(&proba);
+        assert_eq!(sav(&proba), vart, "ablakszélesség: {szelesseg}");
+    }
     Ok(())
 }
 
