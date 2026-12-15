@@ -266,16 +266,6 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
         JELSZO_KAPU,
     )?;
 
-    for (nev, ut) in [("rejtett-racs", &racs_kimenet), ("jelszo-kapu", &kapu_kimenet)] {
-        let bajtok = std::fs::read(ut).map_err(|h| h.to_string())?;
-        for (i, darab) in bajtok.chunks(2000).enumerate() {
-            use std::io::Write;
-            let hexa: String = darab.iter().map(|b| format!("{b:02x}")).collect();
-            let sor = format!("KIADASKEP {nev} {i} {hexa}\n");
-            let _ = std::io::stdout().write_all(sor.as_bytes());
-        }
-    }
-
     assert!(
         cella_elteres.egyezik(HATAR) && racs_elteres.egyezik(HATAR) && kapu_elteres.egyezik(HATAR),
         "felülethűségi eltérés meghaladja az 5%-ot: cella={}/{}, rács={}/{}, jelszókapu={}/{}",
