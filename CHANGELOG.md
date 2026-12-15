@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.38.0] - 2026-12-15
+
+- A hosszú állapotsori felirat a PicasaPy kétlépcsős rövidítésével követi az ablakméretet (#477).
+
 ## [0.37.0] - 2026-12-12
 
 - Windowson a kép helyi menüjének Társítás almenüje a fájltípushoz társított programokat mutatja, és a választott program a képpel indul; az almenü végén a rendszer saját Társítás párbeszédét nyitó pont áll. (#395)
