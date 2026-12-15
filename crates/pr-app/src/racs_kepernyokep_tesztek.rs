@@ -601,10 +601,10 @@ fn cimsavok(kep: &image::RgbImage) -> Vec<(u32, u32)> {
 /// A főablak, a menüsor és az állapotsor a PicasaPy képével, a program beágyazott Open Sans
 /// betűjével (#419). A területek a PicasaPy 1000x680-as képéről valók: a teljes ablak, a 29 px-es
 /// menüsor és a 14 px-es állapotsor az alsó sáv tetején. A főablakra az 5%-os cél kötelező; a két
-/// sávra csak mért sort ír, mert a maradék eltérésük nem a betűből jön (a mérés: #419 jelentése):
-/// a PicasaPy menüsora aláhúzza a gyorsbetűket, és jobbra kiírja a Google-bejelentkezés linkjét,
-/// a címek fél képpontos törtszélességgel követik egymást (a Slint egész képpontra kerekít), az
-/// állapotsor pedig a PicaRust indexéből nem kapja meg a Címkék részt.
+/// sávra csak mért sort ír, mert a maradék eltérésük a betűmérésből és elrendezésből jön (a mérés:
+/// #419 jelentése): a PicasaPy menüsora aláhúzza a gyorsbetűket, és jobbra kiírja a
+/// Google-bejelentkezés linkjét, a címek és az állapotsor szövege fél képpontos törtszélességgel
+/// követi egymást (a Slint egész képpontra kerekít).
 #[test]
 fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     let mut kimenet = std::io::stdout();
@@ -701,6 +701,95 @@ fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), St
         hibak.is_empty(),
         "a PicasaPy-tol 5% fole teres vagy eltero menucimek: {}",
         hibak.join("; ")
+    );
+    Ok(())
+}
+
+/// A JPEG APP13 (IPTC) szegmensének kiürítése a tesztkontrollhoz, változatlan fájlmérettel, `.picasa.ini` írása nélkül.
+fn jpeg_app13_nelkul(adat: &[u8]) -> Vec<u8> {
+    if !adat.starts_with(b"\xff\xd8") {
+        return adat.to_vec();
+    }
+    let mut ki = vec![0xff, 0xd8];
+    let mut i = 2;
+    while i + 1 < adat.len() && adat[i] == 0xff {
+        let jel = adat[i + 1];
+        if jel == 0xda || jel == 0xd9 {
+            ki.extend_from_slice(&adat[i..]);
+            return ki;
+        }
+        if i + 3 >= adat.len() {
+            break;
+        }
+        let hossz = u16::from_be_bytes([adat[i + 2], adat[i + 3]]) as usize;
+        let veg = (i + 2 + hossz).min(adat.len());
+        if jel == 0xed {
+            // azonos hosszú, üres megjegyzés: a kiírt fájlméret ne változzon, csak a címkék tűnjenek el
+            ki.extend_from_slice(&[0xff, 0xfe, adat[i + 2], adat[i + 3]]);
+            ki.resize(ki.len() + veg.saturating_sub(i + 4), 0);
+        } else {
+            ki.extend_from_slice(&adat[i..veg]);
+        }
+        i = veg;
+    }
+    ki.extend_from_slice(&adat[i..]);
+    ki
+}
+
+/// Az állapotsor a képfájlokba írt IPTC-kulcsszavakat `.picasa.ini` nélkül is megjeleníti (#500).
+#[test]
+fn az_allapotsor_iptc_cimkes_keptarnal_ini_nelkul_is_kiirja_a_cimkeket() -> Result<(), String> {
+    let alap = TesztMappa::uj("allapotsor-iptc-ini-nelkul")?;
+    let keptar_iptc = alap.0.join("keptar-iptc");
+    let keptar_nelkul = alap.0.join("keptar-iptc-nelkul");
+    let gyorstar_iptc = alap.0.join("gyorstar-iptc");
+    let gyorstar_nelkul = alap.0.join("gyorstar-nelkul");
+    keptar_ir(&keptar_iptc, &gyorstar_iptc)?;
+    keptar_ir(&keptar_nelkul, &gyorstar_nelkul)?;
+    for minta in RACS_MINTA_KEPEK {
+        let cel = keptar_nelkul.join(minta.ut);
+        let eredeti = std::fs::read(&cel).map_err(|h| h.to_string())?;
+        let tisztitott = jpeg_app13_nelkul(&eredeti);
+        std::fs::write(&cel, tisztitott).map_err(|h| h.to_string())?;
+        let fajl = std::fs::File::options()
+            .write(true)
+            .open(&cel)
+            .map_err(|h| h.to_string())?;
+        fajl.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(minta.mtime))
+            .map_err(|h| h.to_string())?;
+    }
+
+    let teljes_iptc = alap.0.join("pr-iptc.png");
+    let teljes_nelkul = alap.0.join("pr-nelkul.png");
+    kepernyokep_moddal(&keptar_iptc, &gyorstar_iptc, &teljes_iptc, "none")?;
+    kepernyokep_moddal(&keptar_nelkul, &gyorstar_nelkul, &teljes_nelkul, "none")?;
+
+    let sav_iptc = alap.0.join("sav-iptc.png");
+    let sav_nelkul = alap.0.join("sav-nelkul.png");
+    let allapotsor_y = MAGASSAG - ALSO_SAV_MAG;
+    kivag_es_ment(
+        &teljes_iptc,
+        &sav_iptc,
+        0,
+        allapotsor_y,
+        SZELESSEG,
+        ALLAPOTSOR_MAG,
+    )?;
+    kivag_es_ment(
+        &teljes_nelkul,
+        &sav_nelkul,
+        0,
+        allapotsor_y,
+        SZELESSEG,
+        ALLAPOTSOR_MAG,
+    )?;
+
+    let kulonbseg = png_osszevetese(&sav_iptc, &sav_nelkul, 64)?;
+    assert!(
+        kulonbseg.eltero_pixel > 100,
+        "az IPTC-címkés és címke nélküli állapotsor nem tért el kellőképpen: {}/{}",
+        kulonbseg.eltero_pixel,
+        kulonbseg.osszes_pixel
     );
     Ok(())
 }

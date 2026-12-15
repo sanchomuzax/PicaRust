@@ -154,6 +154,7 @@ struct Tetel<'a> {
     felvetel: Option<&'a str>,
     fajlnap: Option<&'a str>,
     kulcsszavak: Option<&'a str>,
+    cimkek: &'a [String],
 }
 
 /// Egy képhalmaz legkorábbi és legkésőbbi napja.
@@ -207,7 +208,7 @@ fn szoveg<'a>(tetelek: impl Iterator<Item = Tetel<'a>>) -> String {
         bajt = bajt.saturating_add(tetel.meret);
         felvetel = felvetel.bovitve(tetel.felvetel);
         fajl = fajl.bovitve(tetel.fajlnap);
-        for cimke in cimke_nevek(tetel.kulcsszavak.unwrap_or_default()) {
+        for cimke in kulcsszo_elemek(tetel.kulcsszavak, tetel.cimkek) {
             *cimkek.entry(cimke).or_default() += 1;
         }
     }
@@ -297,6 +298,7 @@ fn tetel<'a>(adat: Option<&'a AllapotAdat>, foto: &Foto) -> Tetel<'a> {
         felvetel: adat.and_then(|adat| adat.felveteli_ido.as_deref()),
         fajlnap: adat.and_then(|adat| adat.fajl_ido.as_deref()),
         kulcsszavak: adat.and_then(|adat| adat.kulcsszavak.as_deref()),
+        cimkek: adat.map_or(&[], |adat| adat.cimkek.as_slice()),
     }
 }
 
@@ -327,8 +329,7 @@ fn egy_kep_szovege(adat: Option<&AllapotAdat>, foto: &Foto) -> String {
     }
     reszek.push(meretszoveg(adat.map_or(foto.meret, |adat| adat.meret)));
     let cimkek: Vec<&str> = adat
-        .and_then(|adat| adat.kulcsszavak.as_deref())
-        .map(|lista| cimke_nevek(lista).collect())
+        .map(|adat| kulcsszo_elemek(adat.kulcsszavak.as_deref(), &adat.cimkek).collect())
         .unwrap_or_default();
     if !cimkek.is_empty() {
         reszek.push(format!("Címkék: {}", cimkek.join(", ")));
@@ -395,6 +396,21 @@ pub(super) fn nezo_rovid_szoveg(allapot: &Allapot) -> String {
         .map_or_else(String::new, |foto| {
             egy_kep_szovege(allapot.felirat_adatok().get(foto.ut.as_os_str()), foto)
         })
+}
+
+/// A kép címkenevei: az elsődleges `kulcsszavak` mezőből, annak híján a `cimkek` vektorból.
+fn kulcsszo_elemek<'a>(
+    kulcsszavak: Option<&'a str>,
+    cimkek: &'a [String],
+) -> impl Iterator<Item = &'a str> {
+    let kulcsszo_lista = kulcsszavak.into_iter().flat_map(cimke_nevek);
+    let vektor_lista = kulcsszavak
+        .is_none()
+        .then_some(cimkek)
+        .into_iter()
+        .flatten()
+        .flat_map(|cimke| cimke_nevek(cimke));
+    kulcsszo_lista.chain(vektor_lista)
 }
 
 /// Az állapotsor tartalma a PicasaPy `TrayInfoBar` sorrendjében: egy kijelölt képnél annak
