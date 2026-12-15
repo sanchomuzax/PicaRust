@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.46.0] - 2026-12-16
+
+- A keresőmezőn és a Picasa-átvétel mappamezőjén jobb kattintásra megnyílik a szövegmenü (Visszavonás, Kivágás, Másolás, Beillesztés, Törlés, Az összes kijelölése), a PicasaPy-hoz hasonlóan (#516).
+
 ## [0.45.0] - 2026-12-15
 
 - A Társítás hibaablaka ("A fájlművelet nem sikerült") a PicasaPy kinézetét követi, és billentyűzettel is zárható: a Szóköz és az Esc bezárja, a Tab, a Shift+Tab és az Enter nem tesz semmit; a választóban a Ctrl+Tab a Mégse gombra lép (#519).
