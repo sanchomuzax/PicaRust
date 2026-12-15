@@ -27,6 +27,7 @@ mod viselkedes;
 
 #[path = "mappakezelo_kizaras_tesztek.rs"]
 mod kizaras;
+#[cfg(unix)]
 #[path = "mappakezelo_felulet_488_tesztek.rs"]
 mod regresszio_488;
 
@@ -296,6 +297,7 @@ impl Proba {
         let _ = self.rajz();
     }
 
+    #[cfg(unix)]
     fn indulo_beolvasas(&mut self) -> Result<(), String> {
         self.racs.inditsd_a_keresot(&self.app, &self.adatmappa);
         crate::munkasok::indit_indulo_beolvasas_nezetre(
