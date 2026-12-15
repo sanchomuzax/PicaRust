@@ -234,7 +234,7 @@ fn a_hibas_kep_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Strin
         "diavetites_kep_picasapy.py",
         None,
     )?;
-    let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_ut = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-diavetites-hibas",
         "picasapy-diavetites-hibas.png",

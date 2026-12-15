@@ -99,7 +99,7 @@ fn picasapy_hiba_merete(
     mappa: &Path,
     szeles: usize,
 ) -> Result<(usize, usize, usize, usize), String> {
-    let meres = crate::kepernyokep::picasapy_referencia_fajl(
+    let meres = crate::kepernyokep::referencia_mappabol(
         mappa,
         "picasapy-hibasav",
         "geometria.txt",
@@ -477,7 +477,7 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
         "szinindex_sav_picasapy.py --hibasav",
         None,
     )?;
-    crate::kepernyokep::picasapy_referencia_fajl(
+    crate::kepernyokep::referencia_mappabol(
         &meres_ut,
         "picasapy-hibasav",
         "geometria.txt",
@@ -486,7 +486,7 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
 
     for szeles in [1000usize, 1280] {
         let referencia_nev = format!("picasapy-hiba-{szeles}.png");
-        let referencia_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        let referencia_ut = crate::kepernyokep::referencia_mappabol(
             &meres_ut,
             "picasapy-hibasav",
             &referencia_nev,
@@ -549,7 +549,8 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                 const FOLT_SZEL: usize = 32;
                 const FOLT_MAG: usize = 6;
                 let rust_folt = RgbImage::from_fn(FOLT_SZEL as u32, FOLT_MAG as u32, |dx, dy| {
-                    let pixel = puffer[(y + FOLT_Y + dy as usize) * szeles + x + FOLT_X + dx as usize];
+                    let pixel =
+                        puffer[(y + FOLT_Y + dy as usize) * szeles + x + FOLT_X + dx as usize];
                     Rgb([pixel.r, pixel.g, pixel.b])
                 });
                 let py_folt = image::imageops::crop_imm(

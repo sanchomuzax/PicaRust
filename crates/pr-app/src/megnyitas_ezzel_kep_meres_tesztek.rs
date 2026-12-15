@@ -60,7 +60,7 @@ fn referencia() -> Result<PathBuf, String> {
         None,
     )?;
     for fajl in [PY_MENU, PY_ALMENU] {
-        crate::kepernyokep::picasapy_referencia_fajl(
+        crate::kepernyokep::referencia_mappabol(
             &mappa,
             "395",
             fajl,

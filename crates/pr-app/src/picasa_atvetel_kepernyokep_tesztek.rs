@@ -1,7 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-
 struct MeresiMappa(PathBuf);
 
 /// Az ablak egy vízszintes sávja külön küszöbbel (ezrelékben, 64-es csatornaküszöbön).
@@ -60,7 +59,7 @@ fn picasa_kepernyokep_osszevetese_colab() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&ideiglenes);
     let referencia_mappa = crate::kepernyokep::picasapy_referencia_mappa(
         "picasapy-atvetel",
-        "picasa_atvetel_kep_picasapy.py",
+        "../referencia/README.md",
         None,
     )?;
     let forrasok = [
@@ -68,11 +67,11 @@ fn picasa_kepernyokep_osszevetese_colab() -> Result<(), String> {
         ("data", "picasa-data", "picasapy-data.png"),
     ];
     for (nev, menu, referencia_nev) in forrasok {
-        let referencia_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        let referencia_ut = crate::kepernyokep::referencia_mappabol(
             &referencia_mappa,
             "picasapy-atvetel",
             referencia_nev,
-            "picasa_atvetel_kep_picasapy.py",
+            "../referencia/README.md",
         )?;
         let gyoker = ideiglenes.join(nev).join("keptar");
         let gyorstar = ideiglenes.join(nev).join("gyorstar");

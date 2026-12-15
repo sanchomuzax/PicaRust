@@ -395,7 +395,7 @@ fn a_legordulo_es_a_gombjai_a_picasapy_kepevel_egyeznek() -> Result<(), String> 
         "1000/picasapy-arc.png",
         "1000/picasapy-dupe.png",
     ] {
-        crate::kepernyokep::picasapy_referencia_fajl(
+        crate::kepernyokep::referencia_mappabol(
             &mappa,
             "picasapy-keresesi-opciok",
             fajl,
@@ -495,7 +495,7 @@ fn a_keresomezo_es_a_legordulo_helye_a_picasapy_meresehez_igazodik() -> Result<(
         "1000/picasapy-nyitva-kereses.png",
         "1280/picasapy-nyitva-kereses.png",
     ] {
-        crate::kepernyokep::picasapy_referencia_fajl(
+        crate::kepernyokep::referencia_mappabol(
             &mappa,
             "picasapy-keresesi-opciok",
             fajl,

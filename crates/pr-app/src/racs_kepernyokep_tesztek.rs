@@ -221,7 +221,7 @@ fn a_mappafejlec_leirassal_es_csillaggal_egyezik_a_picasapyvel() -> Result<(), S
     )?;
 
     let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?;
-    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_teljes = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-fejlec",
         "picasapy-fejlec.png",
@@ -393,7 +393,7 @@ fn a_leirassor_a_pontos_leirasszoveget_rajzolja_a_picasapy_szerint() -> Result<(
     );
 
     let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?;
-    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_teljes = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-fejlec",
         "picasapy-fejlec.png",
@@ -456,6 +456,17 @@ fn picasapy_referenciak(kornyezeti_valtozo: &str, almappa: &str) -> Result<PathB
     crate::kepernyokep::picasapy_referencia_mappa(almappa, generator, Some(kornyezeti_valtozo))
 }
 
+/// A közös feloldó hiányzó készletnél hibát ad, nem kihagyást, és megnevezi az előállítót.
+#[test]
+fn hianyzo_keszlet_mappaja_a_kozos_feloldoban_hiba() {
+    let eredmeny =
+        crate::kepernyokep::picasapy_referencia_mappa("nincs-ilyen-keszlet", "proba.py", None);
+    assert!(
+        matches!(&eredmeny, Err(hiba) if hiba.contains("nincs-ilyen-keszlet") && hiba.contains("tests/proba.py")),
+        "a hiányzó készlet nem adott hibát: {eredmeny:?}"
+    );
+}
+
 #[test]
 fn hianyzo_picasapy_referencia_hibaval_all_le() {
     let eredmeny = picasapy_referenciak(
@@ -471,7 +482,7 @@ fn hianyzo_picasapy_referencia_hibaval_all_le() {
 #[test]
 fn hianyzo_picasapy_referenciafajl_hibaval_all_le() {
     let mappa = Path::new(env!("CARGO_MANIFEST_DIR")).join("referencia/picasapy-hibasav");
-    let eredmeny = crate::kepernyokep::picasapy_referencia_fajl(
+    let eredmeny = crate::kepernyokep::referencia_mappabol(
         &mappa,
         "picasapy-hibasav",
         "496-nemletezo-referencia.png",
@@ -514,7 +525,7 @@ fn cimsavok(kep: &image::RgbImage) -> Vec<(u32, u32)> {
 fn a_foablak_menusor_es_allapotsor_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     let mut kimenet = std::io::stdout();
     let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?;
-    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_teljes = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-racs",
         "picasapy-none.png",

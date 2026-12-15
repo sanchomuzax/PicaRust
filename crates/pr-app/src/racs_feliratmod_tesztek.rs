@@ -52,7 +52,7 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
     let mut kimenet = std::io::stdout();
     for (idx, mod_nev) in MODOK.iter().enumerate() {
         let fajl = format!("picasapy-{mod_nev}.png");
-        let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+        let py_teljes = crate::kepernyokep::referencia_mappabol(
             &py_mappa,
             "picasapy-racs",
             &fajl,
@@ -60,8 +60,22 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
         )?;
         let py_elso_sor = alap.0.join(format!("py-{mod_nev}-elso-belyegsor.png"));
         let pr_elso_sor = alap.0.join(format!("pr-{mod_nev}-elso-belyegsor.png"));
-        kivag_es_ment(&py_teljes, &py_elso_sor, ELSO_BELYEGSOR.0, ELSO_BELYEGSOR.1, ELSO_BELYEGSOR.2, ELSO_BELYEGSOR.3)?;
-        kivag_es_ment(&teljesek[idx].1, &pr_elso_sor, ELSO_BELYEGSOR.0, ELSO_BELYEGSOR.1, ELSO_BELYEGSOR.2, ELSO_BELYEGSOR.3)?;
+        kivag_es_ment(
+            &py_teljes,
+            &py_elso_sor,
+            ELSO_BELYEGSOR.0,
+            ELSO_BELYEGSOR.1,
+            ELSO_BELYEGSOR.2,
+            ELSO_BELYEGSOR.3,
+        )?;
+        kivag_es_ment(
+            &teljesek[idx].1,
+            &pr_elso_sor,
+            ELSO_BELYEGSOR.0,
+            ELSO_BELYEGSOR.1,
+            ELSO_BELYEGSOR.2,
+            ELSO_BELYEGSOR.3,
+        )?;
         let kepsor_elteres = png_osszevetese(&pr_elso_sor, &py_elso_sor, 64)?;
         assert!(
             kepsor_elteres.egyezik(0.05),
@@ -150,7 +164,7 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
             }
         }
     }
-    let py_none = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_none = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-racs",
         "picasapy-none.png",
@@ -159,8 +173,12 @@ fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> 
     for magassag in [675, 685] {
         let rust_teljes = alap.0.join(format!("pr-none-{magassag}.png"));
         kepernyokep_moddal_magassaggal(&keptar, &gyorstar, &rust_teljes, "none", magassag)?;
-        let rust_sor = alap.0.join(format!("pr-none-{magassag}-elso-belyegsor.png"));
-        let py_sor = alap.0.join(format!("py-none-{magassag}-elso-belyegsor.png"));
+        let rust_sor = alap
+            .0
+            .join(format!("pr-none-{magassag}-elso-belyegsor.png"));
+        let py_sor = alap
+            .0
+            .join(format!("py-none-{magassag}-elso-belyegsor.png"));
         kivag_es_ment(
             &rust_teljes,
             &rust_sor,

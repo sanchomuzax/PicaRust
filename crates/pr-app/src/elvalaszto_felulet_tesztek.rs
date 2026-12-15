@@ -310,13 +310,13 @@ fn felulethuseg_meres(gyorstar: &Path, pixelek: &[Rgb8Pixel], allapot: &str) -> 
         "racs_kep_picasapy.py --splitter-measure",
         Some("PICARUST_PICASAPY_ELVALASZTO_DIR"),
     )?;
-    let referencia = crate::kepernyokep::picasapy_referencia_fajl(
+    let referencia = crate::kepernyokep::referencia_mappabol(
         &meres,
         "picasapy-elvalaszto",
         &format!("picasapy-splitter-{allapot}-crop.png"),
         "racs_kep_picasapy.py --splitter-measure",
     )?;
-    let geometria = crate::kepernyokep::picasapy_referencia_fajl(
+    let geometria = crate::kepernyokep::referencia_mappabol(
         &meres,
         "picasapy-elvalaszto",
         "picasapy-splitter-geometria.txt",

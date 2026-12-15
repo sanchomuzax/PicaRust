@@ -179,7 +179,12 @@ fn merd_mappasorokat(
         let py_y = py_elso + sorszam * MAPPASOR_MAG;
         let rust_sor = kivag(
             rust,
-            (MAPPASOR_KITOLTES.0, rust_y, MAPPASOR_KITOLTES.1, MAPPASOR_MAG),
+            (
+                MAPPASOR_KITOLTES.0,
+                rust_y,
+                MAPPASOR_KITOLTES.1,
+                MAPPASOR_MAG,
+            ),
         );
         let py_sor = kivag(
             picasapy,
@@ -252,13 +257,13 @@ fn a_kizart_mappa_nincs_az_oldalsavban_es_a_racsban_a_picasapy_szerint() -> Resu
     );
 
     let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_KIZART_DIR", "picasapy-kizart")?;
-    let py_utana_ut = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_utana_ut = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-kizart",
         "picasapy-kizart.png",
         "kizart_mappa_kep_picasapy.py",
     )?;
-    let py_elotte_ut = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_elotte_ut = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-kizart",
         "picasapy-elotte.png",

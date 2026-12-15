@@ -338,7 +338,7 @@ fn a_sav_kepe_megfelel_a_picasapy_savjanak() -> Result<(), String> {
         "szinindex_sav_picasapy.py",
         None,
     )?;
-    let referencia = crate::kepernyokep::picasapy_referencia_fajl(
+    let referencia = crate::kepernyokep::referencia_mappabol(
         &meres,
         "picasapy-szinindex",
         "picasapy-sav.png",

@@ -420,7 +420,7 @@ struct Osszevetes<'a> {
 /// feliratsorokon kívül (keret, ikon, háttér) a 12-es küszöbön 1% a határ. A betűrajzot a
 /// Slint és a Qt eltérően készíti, ezért a feliratoknál a befoglaló helye a mérce (1 px).
 fn merj(mappa: &Path, kep: &RgbImage, o: &Osszevetes<'_>) -> Result<Vec<String>, String> {
-    let ut = crate::kepernyokep::picasapy_referencia_fajl(
+    let ut = crate::kepernyokep::referencia_mappabol(
         mappa,
         "picasapy-keptalca-445",
         o.py_nev,
@@ -605,7 +605,7 @@ fn az_eszkoztipp_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     let mut hibak = Vec::new();
     for (allapot, py_nev, szelesseg, kozep, [x, sz]) in esetek {
         let (_, kep) = eszkoztipp(&proba, szelesseg, kozep)?;
-        let ut = crate::kepernyokep::picasapy_referencia_fajl(
+        let ut = crate::kepernyokep::referencia_mappabol(
             &mappa,
             "picasapy-keptalca-445",
             py_nev,

@@ -46,7 +46,7 @@ pub(crate) fn picasapy_referencia_mappa(
 
 /// Egy készlet szükséges fájlját ellenőrzi, és hiány esetén megnevezi a mérőszkriptet.
 #[cfg(test)]
-pub(crate) fn picasapy_referencia_fajl(
+pub(crate) fn referencia_mappabol(
     mappa: &Path,
     keszlet: &str,
     fajl: &str,

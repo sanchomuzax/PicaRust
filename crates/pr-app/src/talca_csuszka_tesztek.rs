@@ -315,7 +315,7 @@ fn picasapy_referencia() -> Result<PathBuf, String> {
 }
 
 fn py_kep(mappa: &Path, nev: &str) -> Result<RgbImage, String> {
-    let ut = crate::kepernyokep::picasapy_referencia_fajl(
+    let ut = crate::kepernyokep::referencia_mappabol(
         mappa,
         "picasapy-talca",
         nev,

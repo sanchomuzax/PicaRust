@@ -277,7 +277,7 @@ fn allapot_kepe_a_picasapy_szerint(mappa: &Path, allapot: &Allapot) -> Result<()
         None,
     )?;
     let nev = format!("picasapy-mappakezelo-{}.png", allapot.nev);
-    let minta = crate::kepernyokep::picasapy_referencia_fajl(
+    let minta = crate::kepernyokep::referencia_mappabol(
         &mappa,
         "picasapy-mappakezelo",
         &nev,
@@ -405,7 +405,7 @@ fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
         "mappakezelo_kep_picasapy.py",
         None,
     )?;
-    let minta = crate::kepernyokep::picasapy_referencia_fajl(
+    let minta = crate::kepernyokep::referencia_mappabol(
         &mappa,
         "picasapy-mappakezelo",
         "picasapy-mappakezelo-lista.png",

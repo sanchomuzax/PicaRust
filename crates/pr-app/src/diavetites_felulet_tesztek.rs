@@ -620,7 +620,7 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
     let mut hibak = Vec::new();
     for (nev, pr_ut) in &eredmenyek {
         let fajl = format!("picasapy-diavetites-{nev}.png");
-        let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        let py_ut = crate::kepernyokep::referencia_mappabol(
             &py_mappa,
             "picasapy-diavetites",
             &fajl,

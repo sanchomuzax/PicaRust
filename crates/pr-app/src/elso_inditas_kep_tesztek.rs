@@ -89,7 +89,7 @@ fn a_parbeszed_harom_allapota_kirajzolodik_es_osszevetheto() -> Eredmeny {
             pr.pixels().any(|p| p.0 == [0xea, 0xea, 0xea]),
             "{allapot}: nincs kirajzolva a párbeszéd háttere"
         );
-        let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        let py_ut = crate::kepernyokep::referencia_mappabol(
             &py_mappa,
             "picasapy-elso-inditas",
             &format!("picasapy-{allapot}.png"),

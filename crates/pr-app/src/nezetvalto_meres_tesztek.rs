@@ -32,7 +32,7 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
         let rust_kep = mappa.0.join(format!("picarust-{nev}.png"));
         kepernyokep_moddal(&keptar, &gyorstar, &rust_kep, "none")?;
 
-        let py_kep = crate::kepernyokep::picasapy_referencia_fajl(
+        let py_kep = crate::kepernyokep::referencia_mappabol(
             &py_mappa,
             "picasapy-toolbar",
             &format!("picasapy-{py_nev}.png"),

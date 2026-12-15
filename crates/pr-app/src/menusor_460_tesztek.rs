@@ -146,7 +146,7 @@ fn menu_kepmeres(
         "menusor_460_kep_picasapy.py",
         None,
     )?;
-    let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
+    let py_teljes = crate::kepernyokep::referencia_mappabol(
         &py_mappa,
         "picasapy-menu460",
         referencia,
