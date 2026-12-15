@@ -44,10 +44,13 @@ def piros_keptar(gyoker: Path, _picasapy: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--munka", required=True, type=Path)
-    parser.add_argument("--kimenet", required=True, type=Path)
+    parser.add_argument("--kimenet", type=Path)
     parser.add_argument("--hibasav", action="store_true")
     parser.add_argument("--szelesseg", type=int, default=SZELES)
     args = parser.parse_args()
+    if args.kimenet is None:
+        keszlet = "picasapy-hibasav" if args.hibasav else "picasapy-szinindex"
+        args.kimenet = Path(__file__).resolve().parents[1] / "referencia" / keszlet
     picasapy = Path(os.environ["PICASAPY_ROOT"])
 
     racs.keptar_keszit = piros_keptar
@@ -108,11 +111,6 @@ def main() -> None:
             time.sleep(0.05)
         if kep is None:
             raise RuntimeError("a hibasav ablakkepe nem keszult el")
-        kep.save(str(args.kimenet / f"picasapy-{szelesseg}.png"))
-        with (args.kimenet / "geometria.txt").open("a", encoding="utf-8") as fajl:
-            fajl.write(
-                f"{szelesseg} x={sav[0]} y={sav[1]} w={sav[2]} h={sav[3]}\n"
-            )
         banner = ablak.findChild(QObject, "errorBanner")
         felirat = ablak.findChild(QObject, "errorBannerText")
         if banner is None or felirat is None:
@@ -122,10 +120,21 @@ def main() -> None:
         felirat.setProperty("text", HIBAUZENET)
         racs._var_allando_kepre(qt_app, ablak)
         hiba = teglalap("errorBanner")
-        with (args.kimenet / "geometria.txt").open("a", encoding="utf-8") as fajl:
-            fajl.write(
-                f"hiba {szelesseg} x={hiba[0]} y={hiba[1]} w={hiba[2]} h={hiba[3]}\n"
+        geometria = args.kimenet / "geometria.txt"
+        regi_sorok = (
+            geometria.read_text(encoding="utf-8").splitlines()
+            if geometria.exists()
+            else []
+        )
+        prefixek = (f"{szelesseg} ", f"hiba {szelesseg} ")
+        sorok = [sor for sor in regi_sorok if not sor.startswith(prefixek)]
+        sorok.extend(
+            (
+                f"{szelesseg} x={sav[0]} y={sav[1]} w={sav[2]} h={sav[3]}",
+                f"hiba {szelesseg} x={hiba[0]} y={hiba[1]} w={hiba[2]} h={hiba[3]}",
             )
+        )
+        geometria.write_text("\n".join(sorok) + "\n", encoding="utf-8")
     else:
         kep = ablak.grabWindow()
         kep.save(str(args.kimenet / "picasapy-ablak.png"))

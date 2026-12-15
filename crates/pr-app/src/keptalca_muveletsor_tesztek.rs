@@ -605,7 +605,12 @@ fn az_eszkoztipp_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     let mut hibak = Vec::new();
     for (allapot, py_nev, szelesseg, kozep, [x, sz]) in esetek {
         let (_, kep) = eszkoztipp(&proba, szelesseg, kozep)?;
-        let ut = mappa.join(py_nev);
+        let ut = crate::kepernyokep::picasapy_referencia_fajl(
+            &mappa,
+            "picasapy-keptalca-445",
+            py_nev,
+            "keptalca_muveletsor_picasapy.py",
+        )?;
         let py = image::open(&ut)
             .map_err(|hiba| format!("{} nem olvasható: {hiba}", ut.display()))?
             .into_rgb8();

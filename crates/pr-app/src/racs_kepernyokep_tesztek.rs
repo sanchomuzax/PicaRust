@@ -564,7 +564,7 @@ fn picasapy_referenciak(kornyezeti_valtozo: &str, almappa: &str) -> Result<PathB
         "picasapy-racs" => "racs_kep_picasapy.py",
         "picasapy-fejlec" => "racs_fejlec_kep_picasapy.py",
         "picasapy-kizart" => "kizart_mappa_kep_picasapy.py",
-        _ => "racs_kep_picasapy.py",
+        _ => return Err(format!("Ismeretlen PicasaPy-referenciakészlet: {almappa}")),
     };
     crate::kepernyokep::picasapy_referencia_mappa(almappa, generator, Some(kornyezeti_valtozo))
 }
@@ -576,8 +576,23 @@ fn hianyzo_picasapy_referencia_hibaval_all_le() {
         "picasapy-nemletezo-tesztkeszlet",
     );
     assert!(
-        matches!(&eredmeny, Err(hiba) if hiba.contains("picasapy-nemletezo-tesztkeszlet") && hiba.contains("racs_kep_picasapy.py")),
-        "hiányzó vagy nem egyértelmű referenciahiba: {eredmeny:?}"
+        matches!(&eredmeny, Err(hiba) if hiba.contains("picasapy-nemletezo-tesztkeszlet") && hiba.contains("Ismeretlen")),
+        "az ismeretlen készlet ne kapjon hibás generátornevet: {eredmeny:?}"
+    );
+}
+
+#[test]
+fn hianyzo_picasapy_referenciafajl_hibaval_all_le() {
+    let mappa = Path::new(env!("CARGO_MANIFEST_DIR")).join("referencia/picasapy-hibasav");
+    let eredmeny = crate::kepernyokep::picasapy_referencia_fajl(
+        &mappa,
+        "picasapy-hibasav",
+        "496-nemletezo-referencia.png",
+        "szinindex_sav_picasapy.py",
+    );
+    assert!(
+        matches!(&eredmeny, Err(hiba) if hiba.contains("picasapy-hibasav/496-nemletezo-referencia.png") && hiba.contains("szinindex_sav_picasapy.py")),
+        "a létező készlet hiányzó fájlja ne maradjon észrevétlen: {eredmeny:?}"
     );
 }
 

@@ -3,8 +3,8 @@
 //! A képtár három mappából áll, az egyiket a `scanlist.txt` kizárja (a Mappakezelő `-` sora). A
 //! kizárt mappa nem lehet az oldalsávban, a képei nem lehetnek a rácsban. A PicasaPy képeit a
 //! `tests/kizart_mappa_kep_picasapy.py` készíti a `crates/pr-app/referencia/picasapy-kizart`
-//! mappába (kizárással és kizárás nélkül); nélkülük az összevetés kimarad, mint a többi
-//! képtesztnél.
+//! mappába (kizárással és kizárás nélkül); bármelyik hiányzó referencia fájlnál a teszt hibával
+//! megáll.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

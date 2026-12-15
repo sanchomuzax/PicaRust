@@ -14,7 +14,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--picasapy", type=Path, default=Path(os.environ.get("PICASAPY_ROOT", ".")))
     parser.add_argument("--munka", required=True, type=Path)
-    parser.add_argument("--kimenet", required=True, type=Path)
+    parser.add_argument(
+        "--kimenet",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "referencia" / "picasapy-kizart",
+    )
     args = parser.parse_args()
 
     eredeti_keptar = racs.keptar_keszit

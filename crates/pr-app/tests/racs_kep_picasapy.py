@@ -8,7 +8,7 @@ menti a képernyőképeket és a rács kivágásait.
 Használat:
 
     PYTHONPATH=/ut/a/picasapy/src python3 crates/pr-app/tests/racs_kep_picasapy.py \
-        --picasapy /ut/a/picasapy --munka .tmp/munka --kimenet .tmp/kepek
+        --picasapy /ut/a/picasapy --munka .tmp/picasapy-racs
 
 A közös képtár Rust-mintájának előállításához:
 
@@ -603,6 +603,14 @@ def main() -> int:
     )
     args = parser.parse_args()
     picasapy = args.picasapy.expanduser().resolve()
+    if args.kimenet is None:
+        if args.splitter_measure:
+            keszlet = "picasapy-elvalaszto"
+        elif args.menusor_measure:
+            keszlet = "picasapy-menu460"
+        else:
+            keszlet = "picasapy-racs"
+        args.kimenet = Path(__file__).resolve().parents[1] / "referencia" / keszlet
     if args.rust_minta:
         szoveg = rust_minta_kiir(picasapy)
         if args.ki_fajl is not None:
