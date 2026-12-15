@@ -46,6 +46,12 @@ KEPEK = (
     ("2025-tel", "tel-1.jpg", (240, 320), (200, 100, 50), "Sieles", ("sport", "tel"), 1, 1_000_060),
 )
 
+# Az olvasatlan oldalsáv-méréshez használt kétmappás próbaképtár.
+OLVASATLAN_KEPEK = (
+    ("megse-mappa", "kep-0.jpg", (320, 240), (70, 110, 160), "Topart", ("csalad", "nyar"), 1, 0),
+    ("masik-mappa", "kep-1.jpg", (320, 240), (40, 150, 170), "Hoeses", ("tel",), 1, 1_000_000),
+)
+
 # Ezek a mérési esetek nem kerülnek a képernyőképek képtárába. A rácsadatot
 # külön, a képernyőképek után olvassuk ki a futó PicasaPy-modellből.
 MERESI_KEPEK = (
@@ -64,7 +70,9 @@ def _picasapy_src(picasapy: Path) -> Path:
     raise FileNotFoundError(f"Nem talalhato a picasapy csomag itt: {picasapy}")
 
 
-def keptar_keszit(gyoker: Path, picasapy: Path) -> list[tuple[str, bytes, int]]:
+def keptar_keszit(
+    gyoker: Path, picasapy: Path, kepek: tuple = KEPEK
+) -> list[tuple[str, bytes, int]]:
     """Elokesziti a kozos mintakeptarat, es visszaadja a fajlok tartalmat."""
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
@@ -73,7 +81,7 @@ def keptar_keszit(gyoker: Path, picasapy: Path) -> list[tuple[str, bytes, int]]:
     from PIL import Image
 
     eredmeny: list[tuple[str, bytes, int]] = []
-    for mappa, nev, meret, szin, felirat, cimkek, tajolas, eltolas in KEPEK:
+    for mappa, nev, meret, szin, felirat, cimkek, tajolas, eltolas in kepek:
         cel_mappa = gyoker / mappa
         cel_mappa.mkdir(parents=True, exist_ok=True)
         ut = cel_mappa / nev
@@ -256,6 +264,7 @@ def kepeket_keszit(
     kimenet: Path,
     felirat_minta: Path | None = None,
     splitter_measure: bool = False,
+    olvasatlan_mappa: bool = False,
     menusor_measure: bool = False,
     gyoker_mappa_nevek: tuple[str, ...] | None = None,
 ) -> None:
@@ -279,7 +288,8 @@ def kepeket_keszit(
         Path(os.environ[kulcs]).mkdir(parents=True, exist_ok=True)
 
     keptar = munka / "keptar"
-    keptar_keszit(keptar, picasapy)
+    kepek = OLVASATLAN_KEPEK if olvasatlan_mappa else KEPEK
+    keptar_keszit(keptar, picasapy, kepek)
     (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
     figyelt_mappak = (
         [keptar / nev for nev in gyoker_mappa_nevek]
@@ -349,6 +359,12 @@ def kepeket_keszit(
     with open_index(state.data_dir / "index.db") as conn:
         for mappa in figyelt_mappak:
             sync_tree(conn, mappa)
+        if olvasatlan_mappa:
+            conn.execute(
+                "UPDATE folders SET unread = 1 WHERE path = ?",
+                (str(keptar / "megse-mappa"),),
+            )
+            conn.commit()
 
     sync_kesz = [False]
     state.controller.syncFinished.connect(lambda: sync_kesz.__setitem__(0, True))
@@ -366,6 +382,8 @@ def kepeket_keszit(
         for _ in range(20):
             qt_app.processEvents()
             time.sleep(0.02)
+    if olvasatlan_mappa:
+        state.controller.selectFolder(str(keptar / "masik-mappa"))
 
     try:
         grid = ablak.findChild(QObject, "photoGrid")
@@ -381,7 +399,7 @@ def kepeket_keszit(
             f"photoGrid=({gx},{gy},{gw}x{gh}), fotok={state.controller.photos.rowCount()}"
         )
 
-        for mod in MODOK:
+        for mod in (("none",) if olvasatlan_mappa else MODOK):
             state.controller.setThumbCaptionMode(mod)
             kep = _var_allando_kepre(qt_app, ablak)
             kep.save(str(kimenet / f"picasapy-{mod}.png"))
@@ -507,7 +525,7 @@ def kepeket_keszit(
             invoke(kiserleti_menu, "close()")
             invoke(eszkoz_menu, "close()")
 
-        if gyoker_mappa_nevek is None and not splitter_measure:
+        if gyoker_mappa_nevek is None and not splitter_measure and not olvasatlan_mappa:
             state.controller.setThumbCaptionMode("none")
             ablak.setProperty("selectedIndexes", [0])
             ablak.setProperty("selectedIndex", 0)
@@ -546,7 +564,7 @@ def kepeket_keszit(
                 kimenet / "picasapy-allapotsor-nezo-lapozott.png",
             )
 
-        if gyoker_mappa_nevek is None:
+        if gyoker_mappa_nevek is None and not olvasatlan_mappa:
             meresi_kepek_keszit(keptar, picasapy)
             with open_index(state.data_dir / "index.db") as conn:
                 sync_tree(conn, keptar)
@@ -662,6 +680,11 @@ def main() -> int:
         help="a splitter nyugalmi, hover, pressed kepet es az eltolt fogashuzast meri",
     )
     parser.add_argument(
+        "--olvasatlan-mappa",
+        action="store_true",
+        help="olvasatlan mappa oldalsáv-referenciájának képe",
+    )
+    parser.add_argument(
         "--menusor-measure",
         action="store_true",
         help="a Fajl fomenu es a Kereses almenut is kepkent meri",
@@ -695,6 +718,7 @@ def main() -> int:
         args.kimenet.resolve(),
         args.felirat_minta.resolve() if args.felirat_minta is not None else None,
         splitter_measure=args.splitter_measure,
+        olvasatlan_mappa=args.olvasatlan_mappa,
         menusor_measure=args.menusor_measure,
     )
     return 0

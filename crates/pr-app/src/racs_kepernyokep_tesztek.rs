@@ -57,10 +57,10 @@ mod allapotsor_kepernyokep_tesztek;
 #[path = "mappakezelo_kizaras_meres_tesztek.rs"]
 mod mappakezelo_kizaras_meres_tesztek;
 
-struct TesztMappa(PathBuf);
+pub(super) struct TesztMappa(pub(super) PathBuf);
 
 impl TesztMappa {
-    fn uj(nev: &str) -> Result<Self, String> {
+    pub(super) fn uj(nev: &str) -> Result<Self, String> {
         let sorszam = TESZT_SORSZAM.fetch_add(1, Ordering::Relaxed);
         let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
@@ -100,7 +100,7 @@ fn hexbol(szoveg: &str) -> Result<Vec<u8>, String> {
     Ok(ki)
 }
 
-fn keptar_ir(keptar: &Path, gyorstar: &Path) -> Result<(), String> {
+pub(super) fn keptar_ir(keptar: &Path, gyorstar: &Path) -> Result<(), String> {
     use std::io::Write as _;
 
     for minta in RACS_MINTA_KEPEK {

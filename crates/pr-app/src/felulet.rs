@@ -819,6 +819,10 @@ mod racs_fejlec_tesztek;
 pub(crate) mod mappalista_felulet_tesztek;
 
 #[cfg(test)]
+#[path = "oldalsav_olvasatlan_felulet_tesztek.rs"]
+mod oldalsav_olvasatlan_felulet_tesztek;
+
+#[cfg(test)]
 #[path = "nezetmenu_felulet_tesztek.rs"]
 mod nezetmenu_felulet_tesztek;
 
