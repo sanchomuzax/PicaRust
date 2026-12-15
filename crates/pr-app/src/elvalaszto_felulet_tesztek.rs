@@ -305,26 +305,23 @@ fn meresi_kivagas(
 }
 
 fn felulethuseg_meres(gyorstar: &Path, pixelek: &[Rgb8Pixel], allapot: &str) -> Result<(), String> {
-    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
-    // a fő ág képtesztjeihez hasonlóan: környezeti változó, különben a `.meres/` mappa; ha
-    // egyik sincs (például a CI-n), az összevetés kimarad, a színpróba ettől függetlenül fut
-    let meres = match std::env::var_os("PICARUST_PICASAPY_ELVALASZTO_DIR") {
-        Some(mappa) => std::path::PathBuf::from(mappa),
-        None => munkafa.join(".meres/picasapy-elvalaszto"),
-    };
-    if !meres.is_dir() {
-        return Ok(());
-    }
-    let referencia = meres.join(format!("picasapy-splitter-{allapot}-crop.png"));
-    let geometria = meres.join("picasapy-splitter-geometria.txt");
-    if !referencia.is_file() || !geometria.is_file() {
-        return Err(format!(
-            "hiányzik a PicasaPy {allapot} állapotának offscreen mérési képe"
-        ));
-    }
+    let meres = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-elvalaszto",
+        "racs_kep_picasapy.py --splitter-measure",
+        Some("PICARUST_PICASAPY_ELVALASZTO_DIR"),
+    )?;
+    let referencia = crate::kepernyokep::referencia_mappabol(
+        &meres,
+        "picasapy-elvalaszto",
+        &format!("picasapy-splitter-{allapot}-crop.png"),
+        "racs_kep_picasapy.py --splitter-measure",
+    )?;
+    let geometria = crate::kepernyokep::referencia_mappabol(
+        &meres,
+        "picasapy-elvalaszto",
+        "picasapy-splitter-geometria.txt",
+        "racs_kep_picasapy.py --splitter-measure",
+    )?;
     let (x, y, fogantyu_szel, fogantyu_mag) = meresi_geometria(&geometria)?;
     let picasarust = gyorstar.join(format!("picarust-splitter-{allapot}-crop.png"));
     meresi_kivagas(

@@ -9,7 +9,7 @@ Felépíti a futó PicasaPy főablakát kijelző nélkül (`1000x680`, magyar fe
 Használat:
 
     QT_QPA_PLATFORM=offscreen python3 crates/pr-app/tests/talca_csuszka_picasapy.py \
-        --picasapy /ut/a/picasapy --munka .tmp/talca_munka --kimenet .meres/picasapy-talca
+        --picasapy /ut/a/picasapy --munka .tmp/talca_munka --kimenet crates/pr-app/referencia/picasapy-talca
 """
 
 from __future__ import annotations

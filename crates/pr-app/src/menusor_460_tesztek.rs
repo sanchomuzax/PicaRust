@@ -1,5 +1,6 @@
 //! A fő- és almenük megjelenése a PicasaPy futásidejű méréséhez (#460).
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -12,16 +13,21 @@ const PY_KERESES_SOR_X: f32 = 751.53;
 const PY_KERESES_SOR_SZEL: f32 = 200.0;
 const PY_KERESES_NYITO_X: f32 = 511.0;
 const PY_KERESES_NYITO_SZEL: f32 = 240.0 + 47.0 / 64.0;
-/// A Kísérleti panel (2. szint) szélességének tűrése. A 6 px-es jobb margóval a PicaRust panelje
-/// 5,3 px-szel szélesebb a PicasaPy-énál: a leghosszabb felirat Slint-szélessége 1,3 px-szel több
-/// (230 és 228,73 px), a többi kb. 4 px elrendezési különbség (a 0 px-es margó eddig ezt
-/// fedte el). Az eredeti hiba 28,5 px volt.
-const NYITO_SZEL_TURES: f32 = 6.0;
-/// A 3. szint helyének tűrése: a PicaRust almenüi a szülőpanel mellé kerülnek, a Qt kb. 2 px-szel
-/// ráhúzza őket (a Kísérleti panel x=514, a PicasaPy-ban 510,8), és ehhez jön a fenti
-/// szélességkülönbség (mért: 761 és 751,53).
-const ALMENU_X_TURES: f32 = 12.0;
+/// A PicasaPy-mérés és a Slint ablakkoordinátája közt legfeljebb 3 px kerekítési eltérés fér el.
+const NYITO_SZEL_TURES: f32 = 3.0;
+/// A Qt a beágyazott menüket 3 px-rel ráfedi a nyitó sor szélére.
+const ALMENU_X_TURES: f32 = 3.0;
 const KIJELOLT_HATTER: Rgb8Pixel = Rgb8Pixel::new(0x83, 0xa7, 0xbd);
+const MENU_HATTER: Rgb8Pixel = Rgb8Pixel::new(0xff, 0xff, 0xff);
+const PY_KERESES_FELIRATOK: [&str; 7] = [
+    "Piros",
+    "Narancssárga",
+    "Sárga",
+    "Zöld",
+    "Kék",
+    "Lila",
+    "Fekete-fehér",
+];
 
 fn varj_panelre(proba: &Proba, panel: i32) -> Result<Vec<Rajzolt>, String> {
     let hatarido = Instant::now() + Duration::from_secs(3);
@@ -135,15 +141,28 @@ fn menu_kepmeres(
     let pr_teljes = munka.join(format!("{nev}-picarust.png"));
     let pr_kivagat = munka.join(format!("{nev}-picarust-resz.png"));
     let py_kivagat = munka.join(format!("{nev}-picasapy-resz.png"));
-    let py_teljes = gyoker.join(".meres/picasapy-menu460").join(referencia);
+    let py_mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-menu460",
+        "menusor_460_kep_picasapy.py",
+        None,
+    )?;
+    let py_teljes = crate::kepernyokep::referencia_mappabol(
+        &py_mappa,
+        "picasapy-menu460",
+        referencia,
+        "menusor_460_kep_picasapy.py",
+    )?;
     kepfajl(puffer, &pr_teljes)?;
     menureszt_ment(&pr_teljes, &pr_kivagat, x, y, szelesseg, magassag)?;
     menureszt_ment(&py_teljes, &py_kivagat, x, y, szelesseg, magassag)?;
     let elteres = crate::kepernyokep::png_osszevetese(&pr_kivagat, &py_kivagat, 64)?;
-    println!(
-        "FELULETHUSEG: {nev} kuszob=64 eltero={}/{}",
+    let sor = format!(
+        "FELULETHUSEG: {nev} kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
     );
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
     Ok(elteres)
 }
 
@@ -164,17 +183,44 @@ fn a_kereses_almenu_elso_sora_kijelolt_es_a_picasapy_helyen_all() -> Result<(), 
         } = keresesi_almenu(&proba)?;
         let elso = sorok.first().ok_or("üres a Keresés almenü")?;
         println!("MENUGEO: kiserleti={kiserleti_sor:?} kereses={kereses_sor:?} elso={elso:?}");
+        assert_eq!(sorok.len(), PY_KERESES_FELIRATOK.len());
+        for (sor, felirat) in sorok.iter().zip(PY_KERESES_FELIRATOK) {
+            assert_eq!(sor.felirat, felirat, "a Keresés almenü felirata");
+            assert_eq!(sor.magassag, 29.0, "a Keresés almenü sormagassága");
+        }
         assert_eq!(elso.sor, 0, "az almenü első sora nem az első mért sor");
         assert_eq!(
             elso.felirat, "Piros",
             "a Keresés almenü első sora eltér a PicasaPy-tól"
         );
-        let pipamentes_sav = pixel(&puffer, elso.x + 3.0, elso.y + elso.magassag / 2.0)
+        let nyitas_utan = pixel(&puffer, elso.x + 3.0, elso.y + elso.magassag / 2.0)
             .ok_or("a Keresés első sora kívül esik a rajzpufferen")?;
+        // Mérve a PicasaPy-ban valódi egérkattintással (Kísérleti, majd Keresés): az almenü
+        // currentIndex-e 0, az első sor kiemelt, a többi nem, és ez az egér elvitele után is marad.
         assert_eq!(
-            pipamentes_sav, KIJELOLT_HATTER,
-            "a kijelölt sor háttere egyezzen a PicasaPy futó képén mért színnel; panel={panel}, sor={elso:?}"
+            nyitas_utan, KIJELOLT_HATTER,
+            "a PicasaPy-ban a nyitó sorra kattintva az almenü első sora kiemelt; panel={panel}, sor={elso:?}"
         );
+        let masodik = sorok
+            .get(1)
+            .ok_or("a Keresés almenünek nincs második sora")?;
+        assert_eq!(
+            pixel(&puffer, masodik.x + 3.0, masodik.y + masodik.magassag / 2.0),
+            Some(MENU_HATTER),
+            "nyitáskor csak az első sor kiemelt"
+        );
+        let ra_mutatas = egeret_sorra(&proba, masodik);
+        assert_eq!(
+            pixel(
+                &ra_mutatas,
+                masodik.x + 3.0,
+                masodik.y + masodik.magassag / 2.0
+            ),
+            Some(KIJELOLT_HATTER),
+            "a valódi rámutatás jelölje ki a PicasaPy szerint a sort"
+        );
+        proba.mutat((SZELES - 10) as f32, 660.0);
+        proba.rajz();
         assert!(
             elteres(kereses_sor.x, PY_KERESES_NYITO_X) <= 3.0,
             "a Keresés nyitósora x={} px, a PicasaPy-képen mért {} px",
@@ -217,10 +263,6 @@ fn a_kereses_almenu_elso_sora_kijelolt_es_a_picasapy_helyen_all() -> Result<(), 
 fn a_kereses_almenu_kepe_ot_szazalek_alatt_egyezik_a_picasapyval() -> Result<(), String> {
     let proba = Proba::uj_magassag(MAGAS as u32)?;
     let almenuk = keresesi_almenu(&proba)?;
-    if !picasapy_referencia_megvan() {
-        println!("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
-        return Ok(());
-    }
     let elteres = menu_kepmeres(
         "kereses-almenu",
         "picasapy-kereses-almenu.png",
@@ -246,10 +288,6 @@ fn a_fajl_fomenu_kepe_ot_szazalek_alatt_egyezik_a_picasapyval() -> Result<(), St
     let elso = sorok.first().ok_or("üres a Fájl főmenü")?;
     println!("MENUGEO: fajl-elso={elso:?}");
     let puffer = proba.rajz();
-    if !picasapy_referencia_megvan() {
-        println!("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
-        return Ok(());
-    }
     let elteres = menu_kepmeres(
         "fajl-fomenu",
         "picasapy-fajl-fomenu.png",
@@ -398,12 +436,4 @@ fn a_panel_szelessege_nem_all_a_picasapy_alsokorlat_alatt() -> Result<(), String
         "a rövid panel {szelesseg} px széles, a PicasaPy-ban {PY_PANEL_ALSO_SZEL}"
     );
     Ok(())
-}
-
-/// A PicasaPy-referenciaképek mappája (`.meres/picasapy-menu460`) megvan-e. A CI-n nincs (a `.meres`
-/// gitből kizárt), ott az összevetés kimarad; a Colabon futó `ell teszt` megkapja.
-fn picasapy_referencia_megvan() -> bool {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.meres/picasapy-menu460")
-        .is_dir()
 }
