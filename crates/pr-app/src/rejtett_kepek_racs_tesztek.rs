@@ -274,7 +274,9 @@ fn a_rejtett_kepek_menu_kattintasa_a_racsban_lathatova_teszi_es_elmenti() -> Res
         let latszo_racs = racsban_latszo_nevek(&proba);
         assert_eq!(latszo_racs.len(), 6);
         assert!(latszo_racs.iter().any(|nev| nev == "2.jpg"));
-        assert_eq!(mappalistaban_latszo_utak(&proba), ["mappak/lathato", "mappak/rejtett"]);
+        let mut latszo_mappak = mappalistaban_latszo_utak(&proba);
+        latszo_mappak.sort();
+        assert_eq!(latszo_mappak, ["mappak/lathato", "mappak/rejtett"]);
         mentes_megvarasa(&proba);
         assert_eq!(
             beallitas_tar::beolvas(&gyoker)

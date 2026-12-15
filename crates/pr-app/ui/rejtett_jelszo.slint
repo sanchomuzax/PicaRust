@@ -90,6 +90,13 @@ export component RejtettJelszoReteg inherits Rectangle {
                     single-line: true;
                     input-type: password;
                     font-size: 12px;
+                    key-pressed(esemeny) => {
+                        if (esemeny.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) {
+                            RejtettJelszoAllapot.megse_kert();
+                            return accept;
+                        }
+                        reject
+                    }
                     accepted => {
                         if (self.text != "" && !RejtettJelszoAllapot.folyamatban) {
                             RejtettJelszoAllapot.bekuldes(self.text);

@@ -295,6 +295,14 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
+            // A rejtett gyűjtemény kapuja modális: a főablak ne kapja meg az alatta levő
+            // keresőmezőnek vagy menünek szánt billentyűket.
+            if (RejtettJelszoAllapot.nyitva) {
+                if (event.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) {
+                    RejtettJelszoAllapot.megse_kert();
+                }
+                return accept;
+            }
             // az első indítás párbeszéde modális: minden billentyű az övé (#410)
             if (root.elso-inditas-nyitva) {
                 ElsoInditasAllapot.billentyu(event.text, event.modifiers.shift);
