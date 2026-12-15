@@ -422,10 +422,21 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
-            Eredmeny::RejtettMappak(Ok(mappak)) => self
-                .oldalsav_kezelo
-                .borrow_mut()
-                .rejtett_mappak_beallit(app, mappak),
+            Eredmeny::RejtettMappak(Ok((mappak, kepek))) => {
+                self.allapot.borrow_mut().rejtettek_beallit(kepek.clone());
+                self.modell.ujraepit();
+                self.kijeloles_frissites(app);
+                let album_nezet = {
+                    let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+                    oldalsav.rejtett_mappak_beallit(app, mappak);
+                    oldalsav.albumok.albumlista =
+                        oldalsav.albumok.albumlista.clone().rejtettekkel(kepek);
+                    oldalsav.albumok.nezet()
+                };
+                if let Some(nezet) = album_nezet {
+                    self.album_nezetet_frissit(app, &nezet);
+                }
+            }
             Eredmeny::RejtettMappak(Err(hiba)) => {
                 naplo(&format!("rejtett mappák újraolvasási hiba: {hiba}"));
             }

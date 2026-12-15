@@ -277,6 +277,97 @@ fn mappalistat_feltolt(proba: &mut Proba) {
     oldalsav.rejtettek_latszanak(&proba.app, false);
 }
 
+fn rejtett_adatok_megvarasa(
+    proba: &mut Proba,
+    kep: &std::path::Path,
+    mappa_kep: &std::path::Path,
+) -> Result<(), String> {
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    loop {
+        proba.kezelo.utem(&proba.app);
+        let mut allapot = proba.kezelo.allapot.borrow_mut();
+        let rejtett_e = |ut: &std::path::Path, allapot: &mut crate::racsmodell::Allapot| {
+            let id = allapot.fotok.iter().position(|foto| foto.ut == ut)?;
+            Some(allapot.cella(id).rejtett)
+        };
+        if rejtett_e(kep, &mut allapot) == Some(true)
+            && rejtett_e(mappa_kep, &mut allapot) == Some(true)
+        {
+            return Ok(());
+        }
+        drop(allapot);
+        if Instant::now() >= hatarido {
+            return Err("a háttérből újraolvasott rejtett képek nem érkeztek meg".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_kapcsolo_frissiti_a_menet_kozben_rejtette_valo_kepeket_es_mappakat() -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    let keptar = gyoker.join("keptar");
+    let lathato = keptar.join("lathato");
+    let rejtett = keptar.join("rejtett");
+    std::fs::create_dir_all(&lathato).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(&rejtett).map_err(|hiba| hiba.to_string())?;
+    for kep in [
+        lathato.join("normal.jpg"),
+        lathato.join("titkos.jpg"),
+        rejtett.join("mappa.jpg"),
+    ] {
+        std::fs::write(kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    }
+
+    let gyorstar = gyoker.join("gyorstar");
+    let mappak = pr_scan::fa_beolvas(&keptar);
+    let (_, kezdo_lista, _) = crate::albumok_olvasas::AlbumForras::uj(&gyorstar).olvas(&mappak);
+    proba.kezelo.gyorstar = Some(gyorstar.clone());
+    {
+        let mut allapot = proba.kezelo.allapot.borrow_mut();
+        let _ = allapot.alkalmaz_valtozasok(&mappak, &pr_scan::Valtozasok::default());
+        allapot.rejtettek_beallit(kezdo_lista.rejtettek().clone());
+    }
+    proba.kezelo.modell.ujraepit();
+    {
+        let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+        oldalsav.alkalmaz_mappak(&proba.app, &mappak);
+        oldalsav.rejtett_mappak_beallit(&proba.app, kezdo_lista.rejtett_mappak().clone());
+    }
+    assert_eq!(racsban_latszo_nevek(&proba).len(), 3);
+    assert_eq!(mappalistaban_latszo_utak(&proba).len(), 2);
+
+    std::fs::write(lathato.join(".picasa.ini"), "[titkos.jpg]\nhidden=yes\n")
+        .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        rejtett.join(".picasa.ini"),
+        "[Picasa]\nP2category=Hidden Folders\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let mappak = pr_scan::fa_beolvas(&keptar);
+    let _ = crate::albumok_olvasas::AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    rejtett_menupont_kattintasa(&mut proba)?;
+    rejtett_adatok_megvarasa(
+        &mut proba,
+        &lathato.join("titkos.jpg"),
+        &rejtett.join("mappa.jpg"),
+    )?;
+    assert_eq!(racsban_latszo_nevek(&proba).len(), 3);
+    let mut mappak_latszanak = mappalistaban_latszo_utak(&proba);
+    mappak_latszanak.sort();
+    assert_eq!(
+        mappak_latszanak,
+        [lathato, rejtett].map(|ut| ut.to_string_lossy().to_string())
+    );
+
+    rejtett_menupont_kattintasa(&mut proba)?;
+    assert_eq!(racsban_latszo_nevek(&proba).len(), 1);
+    assert_eq!(mappalistaban_latszo_utak(&proba).len(), 1);
+    Ok(())
+}
+
 pub(super) fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(3);
     let felulet = proba.app.global::<RejtettJelszoAllapot>();

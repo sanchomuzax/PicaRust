@@ -114,6 +114,22 @@ fn a_hibas_jelszo_piros_hibauzenetet_mutat_es_megtartja_a_fokuszat() -> Result<(
 }
 
 #[test]
+fn a_hibas_jelszo_hibauzenete_a_picasapy_piros_szinet_hasznalja() -> Result<(), String> {
+    let forras = include_str!("../ui/rejtett_jelszo.slint");
+    let (_, maradek) = forras
+        .split_once("// Hibás jelszó (`collectionPasswordError`)")
+        .ok_or_else(|| "hiányzik a hibás jelszó üzenete".to_owned())?;
+    let (hiba, _) = maradek
+        .split_once("// Erősebb védelem")
+        .ok_or_else(|| "nem zárul a hibás jelszó elem".to_owned())?;
+    assert!(
+        hiba.contains("color: #e04a3f;"),
+        "a hibás jelszó üzenetének színe kövesse a PicasaPy piros színét"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_jelszo_cserese_a_kezelomodbol_menti_a_lenyomatot_es_zar() -> Result<(), String> {
     let (mut proba, gyoker) = proba()?;
     let _tak = Torles(&gyoker);

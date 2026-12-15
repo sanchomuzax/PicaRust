@@ -18,6 +18,8 @@ const HATAR: f64 = 0.05;
 const REJTETT_CELLA: (u32, u32, u32, u32) = (285, 247, 154, 118);
 const RACS_BELSO: (u32, u32, u32, u32) = (272, 90, 722, 459);
 const JELSZO_KAPU: (u32, u32, u32, u32) = (284, 238, 432, 205);
+const MAPPALISTA_REJTETT_MAPPASOR: (u32, u32, u32, u32) = (0, 152, 32, 22);
+const PICASAPY_REJTETT_MAPPASOR: (u32, u32, u32, u32) = (0, 259, 32, 22);
 
 fn hex_bajtok(szoveg: &str) -> Result<Vec<u8>, String> {
     let bajtok = szoveg.as_bytes();
@@ -189,6 +191,13 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
         &picasapy_racs,
         RACS_BELSO,
     )?;
+    let mappalista_elteres = merd_teruletet(
+        "mappalista-rejtett-mappaikon",
+        &racs_kep,
+        MAPPALISTA_REJTETT_MAPPASOR,
+        &picasapy_racs,
+        PICASAPY_REJTETT_MAPPASOR,
+    )?;
 
     // Kontroll: ha a kép nem rejtett (nincs 0.45 halványítás), a cella jelentősen eltér.
     let lathato_keptar = alap.join("keptar-lathato");
@@ -267,12 +276,17 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
     )?;
 
     assert!(
-        cella_elteres.egyezik(HATAR) && racs_elteres.egyezik(HATAR) && kapu_elteres.egyezik(HATAR),
-        "felülethűségi eltérés meghaladja az 5%-ot: cella={}/{}, rács={}/{}, jelszókapu={}/{}",
+        cella_elteres.egyezik(HATAR)
+            && racs_elteres.egyezik(HATAR)
+            && mappalista_elteres.egyezik(HATAR)
+            && kapu_elteres.egyezik(HATAR),
+        "felülethűségi eltérés meghaladja az 5%-ot: cella={}/{}, rács={}/{}, mappalista={}/{}, jelszókapu={}/{}",
         cella_elteres.eltero_pixel,
         cella_elteres.osszes_pixel,
         racs_elteres.eltero_pixel,
         racs_elteres.osszes_pixel,
+        mappalista_elteres.eltero_pixel,
+        mappalista_elteres.osszes_pixel,
         kapu_elteres.eltero_pixel,
         kapu_elteres.osszes_pixel
     );
@@ -295,6 +309,18 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
             REJTETT_CELLA,
         )?;
         assert!(cella_e.egyezik(HATAR), "rejtett-cella-{magassag} > 5%");
+
+        let mappalista_e = merd_teruletet(
+            &format!("mappalista-rejtett-mappaikon-{magassag}"),
+            &cella_kep,
+            MAPPALISTA_REJTETT_MAPPASOR,
+            &picasapy_racs,
+            PICASAPY_REJTETT_MAPPASOR,
+        )?;
+        assert!(
+            mappalista_e.egyezik(HATAR),
+            "mappalista-rejtett-mappaikon-{magassag} > 5%"
+        );
 
         let kapu_ut = gyorstar.join(format!("picarust-kapu-{magassag}.png"));
         crate::kepernyokep::keszit_rejtett_jelszo_kapu(&kepernyokep_cel(

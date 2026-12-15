@@ -254,6 +254,10 @@ fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {
     if let Some(nezet) = album_nezet {
         kezelo.album_nezetet_frissit(app, &nezet);
     }
+    kezelo
+        .kereses
+        .borrow_mut()
+        .rejtettek_latszanak_valtozott(latszik);
 }
 
 fn mentes(kezelo: &Kezelo, latszik: bool) {

@@ -78,6 +78,7 @@ fn keresest_kuld(
         KeresoKeres::Szures {
             sorszam,
             szuro: SzuroAllapot::default().kereses("tenger"),
+            rejtettek_latszanak: false,
         },
     ] {
         kereso.send(keres).map_err(|h| h.to_string())?;

@@ -23,7 +23,11 @@ pub enum KeresoKeres {
     /// Az állapotsor adatainak kérése az addig átadott mappaállapot indexéből.
     AllapotAdatok,
     /// A keresősáv állapota; a válasz ugyanezzel a sorszámmal jön.
-    Szures { sorszam: u64, szuro: SzuroAllapot },
+    Szures {
+        sorszam: u64,
+        szuro: SzuroAllapot,
+        rejtettek_latszanak: bool,
+    },
 }
 
 /// Elindítja a keresés szálát az adott indexfájlra; a kérések a visszaadott küldőn mennek.
@@ -66,7 +70,11 @@ impl Kereso {
                 match keres {
                     KeresoKeres::Mappak(uj) => mappak = Some(uj),
                     KeresoKeres::AllapotAdatok => adatkeresek += 1,
-                    KeresoKeres::Szures { sorszam, szuro } => szures = Some((sorszam, szuro)),
+                    KeresoKeres::Szures {
+                        sorszam,
+                        szuro,
+                        rejtettek_latszanak,
+                    } => szures = Some((sorszam, szuro, rejtettek_latszanak)),
                 }
             }
             if let Some(mappak) = mappak {
@@ -75,10 +83,12 @@ impl Kereso {
             if adatkeresek > 0 && !self.allapot_adatokat_kuld(ki, adatkeresek) {
                 return;
             }
-            let Some((sorszam, szuro)) = szures else {
+            let Some((sorszam, szuro, rejtettek_latszanak)) = szures else {
                 continue;
             };
-            let talalat = self.latszo_utak(&szuro).map_err(|hiba| hiba.to_string());
+            let talalat = self
+                .latszo_utak(&szuro, rejtettek_latszanak)
+                .map_err(|hiba| hiba.to_string());
             // a hiányos színgyorsítótárról a felület a találatok előtt értesül
             if let Some((kesz, osszes)) = self.szin_hiany(&szuro) {
                 let jel = SzinindexJel::Hiany {
@@ -138,7 +148,11 @@ impl Kereso {
     }
 
     /// A rácsban látszó képek útvonalai; `None`, ha nincs szűrés.
-    fn latszo_utak(&mut self, szuro: &SzuroAllapot) -> Result<Option<HashSet<PathBuf>>, Hiba> {
+    fn latszo_utak(
+        &mut self,
+        szuro: &SzuroAllapot,
+        rejtettek_latszanak: bool,
+    ) -> Result<Option<HashSet<PathBuf>>, Hiba> {
         if szuro.nezet() == Nezet::Konyvtar {
             return Ok(None);
         }
@@ -164,8 +178,37 @@ impl Kereso {
             (Some(konyvtar), Some(_)) => konyvtar,
             _ => &ures,
         };
-        Ok(Some(modell_szerint(szuro, konyvtar, &talalat_utak)))
+        let talalatok = modell_szerint(szuro, konyvtar, &talalat_utak);
+        if rejtettek_latszanak {
+            return Ok(Some(talalatok));
+        }
+        lathato_talalatok(self.index()?, talalatok).map(Some)
     }
+}
+
+/// A PicasaPy látható keresési tartománya: rejtett kép és rejtett mappa képe sem találat.
+fn lathato_talalatok(index: &Index, talalatok: HashSet<PathBuf>) -> Result<HashSet<PathBuf>, Hiba> {
+    let mappak: HashSet<PathBuf> = index
+        .mappa_rendezesi_sorok(false)?
+        .into_iter()
+        .map(|sor| PathBuf::from(sor.ut))
+        .collect();
+    let mut rejtett_kepek = HashSet::new();
+    for mappa in &mappak {
+        rejtett_kepek.extend(
+            index
+                .kepek_bongeszeshez(mappa)?
+                .into_iter()
+                .filter(|kep| kep.rejtett)
+                .map(|kep| kep.ut),
+        );
+    }
+    Ok(talalatok
+        .into_iter()
+        .filter(|ut| {
+            ut.parent().is_some_and(|mappa| mappak.contains(mappa)) && !rejtett_kepek.contains(ut)
+        })
+        .collect())
 }
 
 fn konyvtarat_gyujt(index: &Index, masodpeldanyokkal: bool) -> Result<Konyvtar, Hiba> {
