@@ -726,7 +726,7 @@ fn modellt_frissit<T: Clone + PartialEq + 'static>(modell: &VecModel<T>, elemek:
 
 fn tarolt_allapot(
     scanlista: &ScanList,
-    _kizart_gyokerek: &[String],
+    kizart_gyokerek: &[String],
     ut: &str,
 ) -> Option<(String, ScanAllapot)> {
     let bejegyzesek = scanlista
@@ -740,8 +740,7 @@ fn tarolt_allapot(
                 .map(|gyoker| (gyoker, ScanAllapot::Egyszer)),
         )
         .chain(
-            scanlista
-                .excluded
+            kizart_gyokerek
                 .iter()
                 .map(|gyoker| (gyoker, ScanAllapot::Kizar)),
         );
