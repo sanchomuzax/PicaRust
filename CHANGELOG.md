@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.39.0] - 2026-12-15
+
+- Az állapotsor a képfájlba írt IPTC-kulcsszavakat is kiírja a `Címkék:` szakaszban, a rácsban és a képnézőben is, nem csak a `.picasa.ini` címkéit. (#500)
+
 ## [0.38.0] - 2026-12-15
 
 - A hosszú állapotsori felirat a PicasaPy kétlépcsős rövidítésével követi az ablakméretet (#477).
