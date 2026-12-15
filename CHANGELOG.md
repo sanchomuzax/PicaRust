@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.43.0] - 2026-12-15
+
+- A Társítás-választóban a Tab és a Shift+Tab a Mégse és a Megnyitás gomb között lépteti a fókuszt (nyitás után az első a Mégse), a Szóköz pedig a fókuszált gombot nyomja meg, mint a PicasaPyban; az Enter és a nyilak nem tesznek semmit (#491).
+
 ## [0.42.0] - 2026-12-15
 
 - Az állapotsor előkészült a néző rövid szövegére és a kollázs készítése közbeni várakozó szövegre; a szerkesztőpanel és a kollázskészítés bekötéséig ezek a felhasználónak még nem látszanak, a mostani kijelzés változatlan (#501).
