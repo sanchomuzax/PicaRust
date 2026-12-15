@@ -164,6 +164,8 @@ pub(crate) enum FeluletiEsemeny {
     RejtettKepekKapcsolo,
     RejtettJelszoImport,
     RejtettJelszoBekuldes(String),
+    RejtettJelszoCsereKerve,
+    RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
 }
 
@@ -197,6 +199,14 @@ pub(super) fn bekot_nezet_menu(
     let jelszo_ki = felulet_ki.clone();
     hidden.on_bekuldes(move |jelszo| {
         let _ = jelszo_ki.send(FeluletiEsemeny::RejtettJelszoBekuldes(jelszo.into()));
+    });
+    let csere_ki = felulet_ki.clone();
+    hidden.on_csere_kerve(move || {
+        let _ = csere_ki.send(FeluletiEsemeny::RejtettJelszoCsereKerve);
+    });
+    let torles_ki = felulet_ki.clone();
+    hidden.on_torles_kerve(move || {
+        let _ = torles_ki.send(FeluletiEsemeny::RejtettJelszoTorlesKerve);
     });
     let megse_ki = felulet_ki.clone();
     hidden.on_megse_kert(move || {
@@ -408,8 +418,14 @@ impl Kezelo {
                 FeluletiEsemeny::RejtettJelszoBekuldes(jelszo) => {
                     super::rejtett_kepek_felulet::jelszo_bekuldese(self, app, &jelszo);
                 }
+                FeluletiEsemeny::RejtettJelszoCsereKerve => {
+                    super::rejtett_kepek_felulet::csere_kerese(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoTorlesKerve => {
+                    super::rejtett_kepek_felulet::torles_kerese(self, app);
+                }
                 FeluletiEsemeny::RejtettJelszoMegse => {
-                    super::rejtett_kepek_felulet::megse(app);
+                    super::rejtett_kepek_felulet::megse(self, app);
                 }
             }
         }

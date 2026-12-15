@@ -355,8 +355,7 @@ fn keszit_menuvel_belso(
     }
 
     if rejtett_jelszo_kapu {
-        app.global::<crate::felulet_generalt::RejtettJelszoAllapot>()
-            .set_nyitva(true);
+        crate::felulet::rejtett_kepek_felulet::kapcsolo(&mut kezelo, &app);
     }
 
     let mappakezelo_kezelo = if mappakezelo {

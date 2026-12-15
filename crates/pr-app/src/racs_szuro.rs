@@ -38,6 +38,9 @@ impl Allapot {
     }
 
     pub(crate) fn rejtettek_beallit(&mut self, rejtettek: HashSet<PathBuf>) {
+        if self.szures.rejtettek == rejtettek {
+            return;
+        }
         self.szures.rejtettek = rejtettek;
         self.valtozat += 1;
         self.elrendez();
@@ -301,5 +304,44 @@ mod tesztek {
             &Valtozasok::default(),
         );
         assert_eq!(sorok(&mut allapot), ["a (3)", "1 2 3", "c (1)", "4"]);
+    }
+
+    #[test]
+    fn a_racs_szurt_es_a_talalatok_rejtettekkel_egyutt_helyesen_szur() {
+        let mut allapot = allapot();
+        assert!(!allapot.racs_szurt());
+
+        let rejtettek: HashSet<PathBuf> = [PathBuf::from("a/2"), PathBuf::from("b/4")].into();
+        let valtozat_elotti = allapot.valtozat;
+        allapot.rejtettek_beallit(rejtettek.clone());
+        assert!(allapot.valtozat > valtozat_elotti);
+        let valtozat_ism = allapot.valtozat;
+        allapot.rejtettek_beallit(rejtettek);
+        assert_eq!(allapot.valtozat, valtozat_ism);
+
+        // Rejtettek elrejtve, keresés nélkül.
+        assert!(allapot.racs_szurt());
+        assert!(!allapot.szurt());
+        assert_eq!(sorok(&mut allapot), ["a (2)", "0 2", "c (2)", "4 5"]);
+
+        // Keresés és rejtettek szűrése együtt.
+        allapot.szurd(utak(&["a/1", "a/2", "b/4", "c/5"]));
+        assert!(allapot.racs_szurt());
+        assert!(allapot.szurt());
+        assert_eq!(sorok(&mut allapot), ["a (1)", "0", "c (1)", "4"]);
+
+        // Rejtettek bekapcsolása a keresés mellett is láthatóvá teszi őket.
+        allapot.rejtettek_latszanak(true);
+        assert!(allapot.racs_szurt());
+        assert_eq!(
+            sorok(&mut allapot),
+            ["a (2)", "0 1", "b (1)", "3", "c (1)", "4"]
+        );
+
+        // Keresés törlése + rejtettek látszanak -> teljes, szűretlen rács.
+        allapot.szurd(None);
+        assert!(!allapot.racs_szurt());
+        assert!(!allapot.szurt());
+        assert_eq!(allapot.lathato_db(), 6);
     }
 }

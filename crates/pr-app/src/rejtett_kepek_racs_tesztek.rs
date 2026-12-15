@@ -7,17 +7,24 @@ use crate::gyujtemeny_jelszo::{GyujtemenyAllapot, Jelszo, Lenyomat};
 use crate::munkasok::{Foto, Mappa};
 use slint::{ComponentHandle, Model};
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
-include!("../tests/data/racs_keptar_mintak.rs");
+static PROBA_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
-fn proba() -> Result<(Proba, PathBuf), String> {
+#[path = "rejtett_jelszo_felulet_tesztek.rs"]
+mod jelszo_felulet_tesztek;
+#[path = "rejtett_kepek_kepernyokep_tesztek.rs"]
+mod kepernyokep_tesztek;
+
+pub(super) fn proba() -> Result<(Proba, PathBuf), String> {
+    let sorszam = PROBA_SORSZAM.fetch_add(1, Ordering::Relaxed);
     let gyoker = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
         .ok_or("nem található a munkafa gyökere")?
         .join(".tmp")
-        .join(format!("pr-461-rejtett-{}", std::process::id()));
+        .join(format!("pr-461-rejtett-{}-{sorszam}", std::process::id()));
     if gyoker.exists() {
         std::fs::remove_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
     }
@@ -33,13 +40,13 @@ fn proba() -> Result<(Proba, PathBuf), String> {
     Ok((proba, gyoker))
 }
 
-fn mentes_megvarasa(proba: &Proba) {
+pub(super) fn mentes_megvarasa(proba: &Proba) {
     if let Some(iro) = proba.kezelo.oldalsav_kezelo.borrow().iro.as_ref() {
         assert!(iro.varj_hataridovel(Duration::from_secs(2)));
     }
 }
 
-fn rejtett_menupont_kattintasa(proba: &mut Proba) -> Result<(), String> {
+pub(super) fn rejtett_menupont_kattintasa(proba: &mut Proba) -> Result<(), String> {
     let menu = proba.app.global::<crate::MenuAllapot>();
     let hely = menu
         .get_panelek()
@@ -74,7 +81,11 @@ fn rejtett_menupont_kattintasa(proba: &mut Proba) -> Result<(), String> {
     }
 }
 
-fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
+pub(super) fn touch_terulet_merettel(
+    proba: &Proba,
+    szelesseg: f32,
+    magassag: f32,
+) -> Option<(f32, f32, f32, f32)> {
     use slint::private_unstable_api::re_exports::{
         vtable::VRc, ItemRc, ItemTreeNode, TouchArea, WindowInner,
     };
@@ -85,10 +96,6 @@ fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
     proba.ablak.draw_if_needed(|rajzolo| {
         rajzolo.render(&mut puffer, 1000);
     });
-    let ablak = proba.ablak.size();
-    // A párbeszéd 432x204 px-es teljes dobozához és a gomb Slint-geometriájához igazodik.
-    let vart_x = ((ablak.width as f32 - 432.0) / 2.0).max(12.0) + 6.0;
-    let vart_y = ((ablak.height as f32 - 204.0) / 2.0 + 30.0).max(42.0) + 7.0 + 96.0;
     let komponens = WindowInner::from_pub(proba.app.window()).component();
     let komponens_pin = VRc::borrow_pin(&komponens);
     komponens_pin
@@ -104,11 +111,61 @@ fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
             let elem = ItemRc::new(komponens.clone(), u32::try_from(index).ok()?);
             elem.downcast::<TouchArea>()?;
             let geometria = elem.geometry();
+            if (geometria.size.width - szelesseg).abs() > 0.5
+                || (geometria.size.height - magassag).abs() > 0.5
+            {
+                return None;
+            }
             let eredet = elem.map_to_window(geometria.origin);
-            (geometria.size.width == 78.0
-                && geometria.size.height == 29.0
-                && (eredet.x - vart_x).abs() < 1.0
-                && (eredet.y - vart_y).abs() < 1.0)
+            Some((
+                eredet.x,
+                eredet.y,
+                geometria.size.width,
+                geometria.size.height,
+            ))
+        })
+        .next()
+}
+
+pub(super) fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
+    use slint::private_unstable_api::re_exports::{
+        vtable::VRc, ItemRc, ItemTreeNode, TouchArea, WindowInner,
+    };
+
+    slint::platform::update_timers_and_animations();
+    proba.ablak.request_redraw();
+    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * proba.ablak.size().height as usize];
+    proba.ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, 1000);
+    });
+    let ablak = proba.ablak.size();
+    let felulet = proba.app.global::<RejtettJelszoAllapot>();
+    let vart_szel = if felulet.get_uzemmod().as_str() == "manage" {
+        78.0
+    } else {
+        191.0
+    };
+    let komponentek = WindowInner::from_pub(proba.app.window()).component();
+    let komponens_pin = VRc::borrow_pin(&komponentek);
+    let bal_x = ((ablak.width as f32 - 432.0) / 2.0).max(12.0) + 6.0;
+    komponens_pin
+        .as_ref()
+        .get_item_tree()
+        .as_slice()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, csomopont)| {
+            if !matches!(csomopont, ItemTreeNode::Item { .. }) {
+                return None;
+            }
+            let elem = ItemRc::new(komponentek.clone(), u32::try_from(index).ok()?);
+            elem.downcast::<TouchArea>()?;
+            let geometria = elem.geometry();
+            let eredet = elem.map_to_window(geometria.origin);
+            ((geometria.size.width - vart_szel).abs() < 0.5
+                && (geometria.size.height - 29.0).abs() < 0.5
+                && (eredet.x - bal_x).abs() < 1.0
+                && eredet.y >= 340.0)
                 .then_some((
                     eredet.x,
                     eredet.y,
@@ -118,11 +175,11 @@ fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
         })
         .next()
         .ok_or_else(|| {
-            format!("a jelszópárbeszéd Megnyitás gombja nem található itt: {vart_x},{vart_y}")
+            format!("a jelszópárbeszéd küldés gombja nem található (x≈{bal_x}, szél={vart_szel})")
         })
 }
 
-fn jelszo_gombra_kattint(proba: &mut Proba) -> Result<(), String> {
+pub(super) fn jelszo_gombra_kattint(proba: &mut Proba) -> Result<(), String> {
     let (x, y, szelesseg, magassag) = jelszo_gomb_helye(proba)?;
     proba.kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
     Ok(())
@@ -148,7 +205,7 @@ fn jelszo_megse_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String
             let elem = ItemRc::new(komponens.clone(), u32::try_from(index).ok()?);
             elem.downcast::<TouchArea>()?;
             let geometria = elem.geometry();
-            if geometria.size.width != 80.0 || geometria.size.height != 27.0 {
+            if geometria.size.width != 80.0 || geometria.size.height != 25.0 {
                 return None;
             }
             let eredet = elem.map_to_window(geometria.origin);
@@ -220,7 +277,7 @@ fn mappalistat_feltolt(proba: &mut Proba) {
     oldalsav.rejtettek_latszanak(&proba.app, false);
 }
 
-fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), String> {
+pub(super) fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(3);
     let felulet = proba.app.global::<RejtettJelszoAllapot>();
     let mut elindult = felulet.get_folyamatban();
@@ -447,7 +504,6 @@ fn a_jelszo_zarasa_a_lathatosagi_jelzotol_fuggetlenul_kikapcsolja_a_tarolt_nezet
         lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
         ..GyujtemenyAllapot::default()
     };
-    proba.kezelo.rejtett_tarolt = false;
     proba
         .felulet_ki
         .send(super::FeluletiEsemeny::RejtettJelszoImport)
@@ -678,264 +734,7 @@ fn a_jelszoablak_esce_nem_kapcsolja_be_a_rejtetteket() -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<(), String> {
-    let munkafa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or("nem található a munkafa gyökere")?
-        .to_path_buf();
-    let alap = munkafa
-        .join(".tmp")
-        .join(format!("pr-461-kepernyokep-{}", std::process::id()));
-    if alap.exists() {
-        std::fs::remove_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
-    }
-    std::fs::create_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
-    let _tak = Torles(&alap);
-    let keptar = alap.join("keptar");
-    let gyorstar = alap.join("gyorstar");
-    for minta in RACS_MINTA_KEPEK {
-        let cel = keptar.join(minta.ut);
-        if let Some(szulo) = cel.parent() {
-            std::fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
-        }
-        std::fs::write(&cel, hex_bajtok(minta.hexa)?).map_err(|hiba| hiba.to_string())?;
-        std::fs::File::options()
-            .write(true)
-            .open(&cel)
-            .and_then(|fajl| {
-                fajl.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(minta.mtime))
-            })
-            .map_err(|hiba| hiba.to_string())?;
-    }
-    std::fs::write(
-        keptar.join("2024-nyar").join(".picasa.ini"),
-        "[kep-0.jpg]\nhidden=yes\n",
-    )
-    .map_err(|hiba| hiba.to_string())?;
-    std::fs::write(
-        keptar.join("2025-tel").join(".picasa.ini"),
-        "[Picasa]\nP2category=Hidden Folders\n",
-    )
-    .map_err(|hiba| hiba.to_string())?;
-
-    let picasapy_meres = munkafa.join(".meres/picasapy-rejtett");
-    let picasapy_racs = picasapy_meres.join("picasapy-rejtett-racs.png");
-    let picasapy_kapu = picasapy_meres.join("picasapy-jelszo-kapu.png");
-    if !picasapy_racs.is_file() || !picasapy_kapu.is_file() {
-        return Err("hiányzik a futtatott PicasaPy rejtett nézetének képe".to_owned());
-    }
-
-    let racs_gyorstar = gyorstar.join("racs");
-    beallitas_tar::kiir(
-        &racs_gyorstar,
-        &[
-            (
-                crate::mappalista_nezet::KULCS_FA_NEZET,
-                crate::mappalista_nezet::TaroltErtek::Logikai(false),
-            ),
-            (
-                crate::mappalista_nezet::KULCS_RENDEZES,
-                crate::mappalista_nezet::TaroltErtek::Szoveg("name".to_owned()),
-            ),
-            (
-                beallitas_tar::KULCS_REJTETT_KEPEK,
-                crate::mappalista_nezet::TaroltErtek::Logikai(true),
-            ),
-        ],
-    )?;
-    let racs_kimenet = gyorstar.join("picarust-rejtett-racs.png");
-    let racs_cel = kepernyokep_cel(&keptar, &racs_gyorstar, &racs_kimenet);
-    crate::kepernyokep::keszit(&racs_cel)?;
-    let racs_elteres = felulethuseg_merese("rejtett-racs", &racs_kimenet, &picasapy_racs)?;
-    let kapu_gyorstar = gyorstar.join("kapu");
-    let lenyomat = Lenyomat::picasa(&Jelszo::uj("titok"));
-    beallitas_tar::kiir(
-        &kapu_gyorstar,
-        &[
-            (
-                crate::mappalista_nezet::KULCS_FA_NEZET,
-                crate::mappalista_nezet::TaroltErtek::Logikai(false),
-            ),
-            (
-                crate::mappalista_nezet::KULCS_RENDEZES,
-                crate::mappalista_nezet::TaroltErtek::Szoveg("name".to_owned()),
-            ),
-            (
-                beallitas_tar::KULCS_REJTETT_KEPEK,
-                crate::mappalista_nezet::TaroltErtek::Logikai(true),
-            ),
-            (
-                beallitas_tar::KULCS_REJTETT_JELSZO,
-                crate::mappalista_nezet::TaroltErtek::Szoveg(lenyomat.szoveg().to_owned()),
-            ),
-        ],
-    )?;
-    let kapu_kimenet = gyorstar.join("picarust-jelszo-kapu.png");
-    let kapu_cel = kepernyokep_cel(&keptar, &kapu_gyorstar, &kapu_kimenet);
-    crate::kepernyokep::keszit_rejtett_jelszo_kapu(&kapu_cel)?;
-    let kapu_elteres = felulethuseg_merese("jelszo-kapu", &kapu_kimenet, &picasapy_kapu)?;
-    if !racs_elteres.egyezik(0.05) || !kapu_elteres.egyezik(0.05) {
-        return Err(format!(
-            "felülethűségi eltérés meghaladja az 5%-ot: rács={}/{}, jelszókapu={}/{}",
-            racs_elteres.eltero_pixel,
-            racs_elteres.osszes_pixel,
-            kapu_elteres.eltero_pixel,
-            kapu_elteres.osszes_pixel
-        ));
-    }
-    Ok(())
-}
-
-fn kepernyokep_cel(
-    keptar: &std::path::Path,
-    gyorstar: &std::path::Path,
-    kimenet: &std::path::Path,
-) -> crate::kepernyokep::KepernyokepCel {
-    crate::kepernyokep::KepernyokepCel {
-        gyoker: keptar.to_path_buf(),
-        gyorstar: gyorstar.to_path_buf(),
-        kimenet: kimenet.to_path_buf(),
-        szelesseg: 1000,
-        magassag: 680,
-        aktiv_mappa: Some(0),
-        allapot: None,
-        nezo_id: None,
-        kereses: None,
-        kijelolt: None,
-        cella_meret: 144,
-        // A PicasaPy mérés utolsó beállított módja a felbontás.
-        felirat_mod: "resolution".to_owned(),
-    }
-}
-
-fn hex_bajtok(szoveg: &str) -> Result<Vec<u8>, String> {
-    let bajtok = szoveg.as_bytes();
-    if !bajtok.len().is_multiple_of(2) {
-        return Err("páratlan hosszú hexa adat".to_owned());
-    }
-    bajtok
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|par| {
-            let par = std::str::from_utf8(par).map_err(|hiba| hiba.to_string())?;
-            u8::from_str_radix(par, 16).map_err(|hiba| hiba.to_string())
-        })
-        .collect()
-}
-
-fn felulethuseg_merese(
-    nev: &str,
-    rust: &std::path::Path,
-    picasapy: &std::path::Path,
-) -> Result<crate::kepernyokep::KepElteres, String> {
-    let elteres = crate::kepernyokep::png_osszevetese(rust, picasapy, 64)?;
-    use std::io::Write;
-    writeln!(
-        std::io::stdout(),
-        "FELULETHUSEG: {nev} terulet=0,0,1000x680 kuszob=64 eltero={}/{}",
-        elteres.eltero_pixel,
-        elteres.osszes_pixel
-    )
-    .map_err(|hiba| hiba.to_string())?;
-    Ok(elteres)
-}
-
-#[test]
-fn a_jelszokapu_a_helytelent_elutasitja_es_kikapcsolas_utan_feloldva_marad() -> Result<(), String> {
-    let (mut proba, gyoker) = proba()?;
-    let _tak = Torles(&gyoker);
-    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
-        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
-        ..GyujtemenyAllapot::default()
-    };
-
-    for (index, magassag) in [675, 680, 685].into_iter().enumerate() {
-        if index > 0 {
-            proba.kezelo.rejtett_jelszo.borrow_mut().feloldva = false;
-            crate::felulet::rejtett_kepek_felulet::indulo_beallitas(
-                &mut proba.kezelo,
-                &proba.app,
-                (Some("false".to_owned()), None),
-            );
-        }
-        proba
-            .ablak
-            .set_size(slint::PhysicalSize::new(1000, magassag));
-        rejtett_menupont_kattintasa(&mut proba)?;
-        assert!(
-            proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
-            "jelszó nélkül a kapu nem nyílt meg"
-        );
-        assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 5);
-
-        proba
-            .app
-            .global::<RejtettJelszoAllapot>()
-            .set_jelszo("hibas".into());
-        jelszo_gombra_kattint(&mut proba)?;
-        jelszo_ellenorzes_megvarasa(&mut proba)?;
-        assert!(
-            proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
-            "a hibás jelszó bezárta a kaput"
-        );
-        assert!(!proba
-            .app
-            .global::<RejtettJelszoAllapot>()
-            .get_rejtettek_latszanak());
-        assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 5);
-
-        proba
-            .app
-            .global::<RejtettJelszoAllapot>()
-            .set_jelszo("titok".into());
-        jelszo_gombra_kattint(&mut proba)?;
-        jelszo_ellenorzes_megvarasa(&mut proba)?;
-        assert!(
-            !proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
-            "a helyes jelszó nem zárta be a kaput"
-        );
-        assert!(proba
-            .app
-            .global::<RejtettJelszoAllapot>()
-            .get_rejtettek_latszanak());
-        assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 6);
-        mentes_megvarasa(&proba);
-
-        rejtett_menupont_kattintasa(&mut proba)?;
-        assert!(!proba
-            .app
-            .global::<RejtettJelszoAllapot>()
-            .get_rejtettek_latszanak());
-        assert!(
-            proba.kezelo.rejtett_jelszo.borrow().feloldva,
-            "a kikapcsolás a PicasaPy-tól eltérően visszazárta a jelszót"
-        );
-        mentes_megvarasa(&proba);
-        assert_eq!(
-            beallitas_tar::beolvas(&gyoker)
-                .rejtettek_latszanak
-                .as_deref(),
-            Some("false")
-        );
-
-        rejtett_menupont_kattintasa(&mut proba)?;
-        assert!(proba
-            .app
-            .global::<RejtettJelszoAllapot>()
-            .get_rejtettek_latszanak());
-        assert!(
-            !proba.app.global::<RejtettJelszoAllapot>().get_nyitva(),
-            "a már feloldott jelszót újra kérte"
-        );
-        rejtett_menupont_kattintasa(&mut proba)?;
-    }
-    Ok(())
-}
-
-struct Torles<'a>(&'a std::path::Path);
+pub(super) struct Torles<'a>(pub(super) &'a std::path::Path);
 
 impl Drop for Torles<'_> {
     fn drop(&mut self) {
