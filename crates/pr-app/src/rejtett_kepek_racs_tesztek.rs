@@ -128,6 +128,101 @@ fn jelszo_gombra_kattint(proba: &mut Proba) -> Result<(), String> {
     Ok(())
 }
 
+fn jelszo_megse_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String> {
+    use slint::private_unstable_api::re_exports::{
+        vtable::VRc, ItemRc, ItemTreeNode, TouchArea, WindowInner,
+    };
+
+    let komponens = WindowInner::from_pub(proba.app.window()).component();
+    let komponens_pin = VRc::borrow_pin(&komponens);
+    komponens_pin
+        .as_ref()
+        .get_item_tree()
+        .as_slice()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, csomopont)| {
+            if !matches!(csomopont, ItemTreeNode::Item { .. }) {
+                return None;
+            }
+            let elem = ItemRc::new(komponens.clone(), u32::try_from(index).ok()?);
+            elem.downcast::<TouchArea>()?;
+            let geometria = elem.geometry();
+            if geometria.size.width != 80.0 || geometria.size.height != 27.0 {
+                return None;
+            }
+            let eredet = elem.map_to_window(geometria.origin);
+            Some((
+                eredet.x,
+                eredet.y,
+                geometria.size.width,
+                geometria.size.height,
+            ))
+        })
+        .next()
+        .ok_or_else(|| "a jelszópárbeszéd Mégse gombjának kattintási területe hiányzik".to_owned())
+}
+
+fn racsban_latszo_nevek(proba: &Proba) -> Vec<String> {
+    let sorok = proba.app.get_sorok();
+    let idk: Vec<usize> = (0..sorok.row_count())
+        .filter_map(|i| sorok.row_data(i))
+        .flat_map(|sor| {
+            (0..sor.cellak.row_count())
+                .filter_map(|c| sor.cellak.row_data(c))
+                .filter_map(|cella| usize::try_from(cella.id).ok())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let allapot = proba.kezelo.allapot.borrow();
+    idk.into_iter()
+        .filter_map(|id| allapot.fotok.get(id))
+        .filter_map(|foto| foto.ut.file_name())
+        .map(|nev| nev.to_string_lossy().into_owned())
+        .collect()
+}
+
+fn mappalistaban_latszo_utak(proba: &Proba) -> Vec<String> {
+    let mappak = proba.app.get_mappak();
+    (0..mappak.row_count())
+        .filter_map(|i| mappak.row_data(i))
+        .filter(|mappa| mappa.fajta.as_str() == "folder")
+        .map(|mappa| mappa.ut.to_string())
+        .collect()
+}
+
+fn mappalistat_feltolt(proba: &mut Proba) {
+    let lathato_ut = PathBuf::from("mappak/lathato");
+    let rejtett_ut = PathBuf::from("mappak/rejtett");
+    let mappak = [
+        Mappa {
+            ut: lathato_ut.clone(),
+            nev: "lathato".to_owned(),
+            fotok: vec![Foto {
+                ut: lathato_ut.join("testver.jpg"),
+                meret: 1,
+                mtime_ns: 0,
+            }],
+        },
+        Mappa {
+            ut: rejtett_ut.clone(),
+            nev: "rejtett".to_owned(),
+            fotok: vec![Foto {
+                ut: rejtett_ut.join("titkos.jpg"),
+                meret: 1,
+                mtime_ns: 0,
+            }],
+        },
+    ];
+    let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+    oldalsav.alkalmaz_mappak(&proba.app, &mappak);
+    oldalsav.rejtett_mappak_beallit(
+        &proba.app,
+        std::collections::HashSet::from([rejtett_ut]),
+    );
+    oldalsav.rejtettek_latszanak(&proba.app, false);
+}
+
 fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(3);
     let felulet = proba.app.global::<RejtettJelszoAllapot>();
@@ -154,8 +249,13 @@ fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), String> {
 fn a_rejtett_kepek_menu_kattintasa_a_racsban_lathatova_teszi_es_elmenti() -> Result<(), String> {
     let (mut proba, gyoker) = proba()?;
     let _tak = Torles(&gyoker);
+    mappalistat_feltolt(&mut proba);
     let allapot = std::rc::Rc::clone(&proba.kezelo.allapot);
     assert_eq!(allapot.borrow().lathato_db(), 5);
+    let kezdo_racs = racsban_latszo_nevek(&proba);
+    assert_eq!(kezdo_racs.len(), 5);
+    assert!(!kezdo_racs.iter().any(|nev| nev == "2.jpg"));
+    assert_eq!(mappalistaban_latszo_utak(&proba), ["mappak/lathato"]);
     assert!(!proba
         .app
         .global::<RejtettJelszoAllapot>()
@@ -171,6 +271,10 @@ fn a_rejtett_kepek_menu_kattintasa_a_racsban_lathatova_teszi_es_elmenti() -> Res
             .global::<RejtettJelszoAllapot>()
             .get_rejtettek_latszanak());
         assert_eq!(allapot.borrow().lathato_db(), 6);
+        let latszo_racs = racsban_latszo_nevek(&proba);
+        assert_eq!(latszo_racs.len(), 6);
+        assert!(latszo_racs.iter().any(|nev| nev == "2.jpg"));
+        assert_eq!(mappalistaban_latszo_utak(&proba), ["mappak/lathato", "mappak/rejtett"]);
         mentes_megvarasa(&proba);
         assert_eq!(
             beallitas_tar::beolvas(&gyoker)
@@ -185,6 +289,10 @@ fn a_rejtett_kepek_menu_kattintasa_a_racsban_lathatova_teszi_es_elmenti() -> Res
             .global::<RejtettJelszoAllapot>()
             .get_rejtettek_latszanak());
         assert_eq!(allapot.borrow().lathato_db(), 5);
+        let rejtett_racs = racsban_latszo_nevek(&proba);
+        assert_eq!(rejtett_racs.len(), 5);
+        assert!(!rejtett_racs.iter().any(|nev| nev == "2.jpg"));
+        assert_eq!(mappalistaban_latszo_utak(&proba), ["mappak/lathato"]);
         mentes_megvarasa(&proba);
         assert_eq!(
             beallitas_tar::beolvas(&gyoker)
@@ -290,6 +398,79 @@ fn indulaskor_betolti_a_rejtett_jelszot_es_a_tarolt_kapcsolot() -> Result<(), St
 }
 
 #[test]
+fn jelszoablak_megnyitasa_utan_azonnal_a_jelszo_mezobe_lehet_gepelni() -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
+        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
+        ..GyujtemenyAllapot::default()
+    };
+
+    rejtett_menupont_kattintasa(&mut proba)?;
+    jelszo_gomb_helye(&proba)?;
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "x".into() });
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: "x".into() });
+
+    assert_eq!(
+        proba
+            .app
+            .global::<RejtettJelszoAllapot>()
+            .get_jelszo()
+            .as_str(),
+        "x",
+        "a megnyitott jelszókapu nem adta a billentyűfókuszt a jelszómezőnek"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_jelszo_zarasa_a_lathatosagi_jelzotol_fuggetlenul_kikapcsolja_a_tarolt_nezetet(
+) -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    crate::felulet::rejtett_kepek_felulet::indulo_beallitas(
+        &mut proba.kezelo,
+        &proba.app,
+        (Some("true".to_owned()), None),
+    );
+    assert!(proba
+        .app
+        .global::<RejtettJelszoAllapot>()
+        .get_rejtettek_latszanak());
+
+    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
+        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
+        ..GyujtemenyAllapot::default()
+    };
+    proba.kezelo.rejtett_tarolt = false;
+    proba
+        .felulet_ki
+        .send(super::FeluletiEsemeny::RejtettJelszoImport)
+        .map_err(|hiba| hiba.to_string())?;
+    proba.kezelo.utem(&proba.app);
+
+    assert!(!proba
+        .app
+        .global::<RejtettJelszoAllapot>()
+        .get_rejtettek_latszanak());
+    assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 5);
+    mentes_megvarasa(&proba);
+    assert_eq!(
+        beallitas_tar::beolvas(&gyoker)
+            .rejtettek_latszanak
+            .as_deref(),
+        Some("false")
+    );
+    Ok(())
+}
+
+#[test]
 fn a_kapcsolo_hatterben_ujraolvassa_a_rejtett_mappakat() -> Result<(), String> {
     let (mut proba, gyorstar) = proba()?;
     let _tak = Torles(&gyorstar);
@@ -314,25 +495,57 @@ fn a_kapcsolo_hatterben_ujraolvassa_a_rejtett_mappakat() -> Result<(), String> {
             mtime_ns: 0,
         }],
     };
+    let testver_ut = gyorstar.join("konyvtar").join("testver");
+    std::fs::create_dir_all(&testver_ut).map_err(|hiba| hiba.to_string())?;
+    let testver_foto = testver_ut.join("lathato.png");
+    image::RgbImage::from_pixel(2, 2, image::Rgb([90, 60, 30]))
+        .save(&testver_foto)
+        .map_err(|hiba| hiba.to_string())?;
+    let testver_meta = std::fs::metadata(&testver_foto).map_err(|hiba| hiba.to_string())?;
+    let testver = Mappa {
+        ut: testver_ut.clone(),
+        nev: "testver".to_owned(),
+        fotok: vec![Foto {
+            ut: testver_foto,
+            meret: testver_meta.len(),
+            mtime_ns: 0,
+        }],
+    };
     crate::albumok_olvasas::AlbumForras::uj(&gyorstar).olvas(std::slice::from_ref(&mappa));
     proba.kezelo.gyorstar = Some(gyorstar.clone());
     proba
         .kezelo
         .oldalsav_kezelo
         .borrow_mut()
-        .alkalmaz_mappak(&proba.app, std::slice::from_ref(&mappa));
+        .alkalmaz_mappak(&proba.app, &[mappa.clone(), testver]);
+    proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .rejtett_mappak_beallit(&proba.app, std::collections::HashSet::from([mappa.ut]));
     assert_eq!(proba.app.get_mappak().row_count(), 1);
+    assert_eq!(mappalistaban_latszo_utak(&proba), [testver_ut.to_string_lossy()]);
 
     rejtett_menupont_kattintasa(&mut proba)?;
-    rejtett_menupont_kattintasa(&mut proba)?;
     let hatarido = Instant::now() + Duration::from_secs(3);
-    while proba.app.get_mappak().row_count() != 0 {
+    while proba.app.get_mappak().row_count() != 2 {
         proba.kezelo.utem(&proba.app);
         if Instant::now() >= hatarido {
-            return Err("a háttérben újraolvasott rejtett mappa látható maradt".to_owned());
+            return Err("a bekapcsolt ág nem mutatta meg a rejtett mappát a testvér mellett".to_owned());
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+    assert!(mappalistaban_latszo_utak(&proba).iter().any(|ut| ut.ends_with("rejtett")));
+    rejtett_menupont_kattintasa(&mut proba)?;
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    while proba.app.get_mappak().row_count() != 1 {
+        proba.kezelo.utem(&proba.app);
+        if Instant::now() >= hatarido {
+            return Err("kikapcsolás után a rejtett mappa látható maradt a testvér mellett".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(mappalistaban_latszo_utak(&proba), [testver_ut.to_string_lossy()]);
     Ok(())
 }
 
@@ -348,7 +561,9 @@ fn indulaskor_a_rejtett_mappak_nem_jelennek_meg_a_mappalistaban() -> Result<(), 
     let _konyvtar_tak = Torles(&konyvtar);
     let gyoker = konyvtar.join("konyvtar");
     let rejtett = gyoker.join("rejtett");
+    let lathato = gyoker.join("lathato");
     std::fs::create_dir_all(&rejtett).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(&lathato).map_err(|hiba| hiba.to_string())?;
     std::fs::write(
         rejtett.join(".picasa.ini"),
         "[Picasa]\nP2category=Hidden Folders\n",
@@ -357,6 +572,9 @@ fn indulaskor_a_rejtett_mappak_nem_jelennek_meg_a_mappalistaban() -> Result<(), 
     let foto_ut = rejtett.join("kep.png");
     image::RgbImage::from_pixel(2, 2, image::Rgb([30, 60, 90]))
         .save(&foto_ut)
+        .map_err(|hiba| hiba.to_string())?;
+    image::RgbImage::from_pixel(2, 2, image::Rgb([90, 60, 30]))
+        .save(lathato.join("testver.png"))
         .map_err(|hiba| hiba.to_string())?;
     proba.kezelo.gyorstar = Some(gyorstar.clone());
     proba.kezelo.indulo.kesz = false;
@@ -381,11 +599,67 @@ fn indulaskor_a_rejtett_mappak_nem_jelennek_meg_a_mappalistaban() -> Result<(), 
         rejtett_mappak.contains(&rejtett),
         "a próba könyvtárát az index nem jelölte rejtettnek: {rejtett_mappak:?}"
     );
+    assert_eq!(proba.app.get_mappak().row_count(), 1, "a látható testvérmappa sem jelent meg");
     assert_eq!(
-        proba.app.get_mappak().row_count(),
-        0,
-        "indulás után látható maradt a rejtett mappa"
+        mappalistaban_latszo_utak(&proba),
+        [lathato.to_string_lossy()],
+        "indulás után a rejtett mappa látható maradt a testvér mellett"
     );
+    Ok(())
+}
+
+#[test]
+fn a_jelszoablak_megse_gombja_nem_kapcsolja_be_a_rejtetteket() -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
+        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
+        ..GyujtemenyAllapot::default()
+    };
+    rejtett_menupont_kattintasa(&mut proba)?;
+    let (x, y, szelesseg, magassag) = jelszo_megse_gomb_helye(&proba)?;
+    proba.kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
+    proba.kezelo.utem(&proba.app);
+
+    assert!(!proba.app.global::<RejtettJelszoAllapot>().get_nyitva());
+    assert!(!proba
+        .app
+        .global::<RejtettJelszoAllapot>()
+        .get_rejtettek_latszanak());
+    assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 5);
+    Ok(())
+}
+
+#[test]
+fn a_jelszoablak_esce_nem_kapcsolja_be_a_rejtetteket() -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
+        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
+        ..GyujtemenyAllapot::default()
+    };
+    rejtett_menupont_kattintasa(&mut proba)?;
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: slint::platform::Key::Escape.into(),
+        });
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased {
+            text: slint::platform::Key::Escape.into(),
+        });
+    slint::platform::update_timers_and_animations();
+    proba.kezelo.utem(&proba.app);
+
+    assert!(!proba.app.global::<RejtettJelszoAllapot>().get_nyitva());
+    assert!(!proba
+        .app
+        .global::<RejtettJelszoAllapot>()
+        .get_rejtettek_latszanak());
+    assert_eq!(proba.kezelo.allapot.borrow().lathato_db(), 5);
     Ok(())
 }
 

@@ -311,15 +311,23 @@ fn adat_import_reszlet(allapot: &Rc<RefCell<Allapot>>, reszlet: AdatImportReszle
     match reszlet {
         AdatImportReszlet::Figyelmeztetes(sor) => (allapot.borrow().szolgaltatasok.naplozo)(&sor),
         AdatImportReszlet::RejtettJelszo(lenyomat) => {
-            rejtett_jelszo_atvetele(&allapot.borrow(), lenyomat);
+            let zaras = {
+                let allapot = allapot.borrow();
+                rejtett_jelszo_atvetele(&allapot, lenyomat)
+                    .then(|| allapot.rejtett_jelszo_import_utan.clone())
+                    .flatten()
+            };
+            if let Some(zaras) = zaras {
+                zaras();
+            }
         }
     }
 }
 
-fn rejtett_jelszo_atvetele(allapot: &Allapot, lenyomat: String) {
+fn rejtett_jelszo_atvetele(allapot: &Allapot, lenyomat: String) -> bool {
     let mut rejtett_jelszo = allapot.rejtett_jelszo.borrow_mut();
     if rejtett_jelszo.van_jelszo() {
-        return;
+        return false;
     }
     *rejtett_jelszo = GyujtemenyAllapot {
         cel: Cel::RejtettMappak,
@@ -339,6 +347,7 @@ fn rejtett_jelszo_atvetele(allapot: &Allapot, lenyomat: String) {
             ),
         ]);
     }
+    true
 }
 
 /// Az adatimport a futó keresésre vár: amint az lezárult, indul. A PicasaPy

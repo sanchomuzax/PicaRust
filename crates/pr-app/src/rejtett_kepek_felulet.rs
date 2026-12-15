@@ -106,7 +106,7 @@ pub(super) fn megse(app: &AppWindow) {
 }
 
 pub(super) fn zarj_importalt_jelszoval(kezelo: &mut Kezelo, app: &AppWindow) {
-    if kezelo.rejtett_tarolt && kezelo.rejtett_jelszo.borrow().jelszo_kell() {
+    if kezelo.rejtett_jelszo.borrow().jelszo_kell() {
         kezelo.rejtett_tarolt = false;
         mentes(kezelo, false);
         megjelenit(kezelo, app, false);

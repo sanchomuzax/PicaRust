@@ -162,6 +162,7 @@ pub(crate) enum FeluletiEsemeny {
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
     RejtettKepekKapcsolo,
+    RejtettJelszoImport,
     RejtettJelszoBekuldes(String),
     RejtettJelszoMegse,
 }
@@ -258,7 +259,6 @@ impl Kezelo {
     /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
     /// kijelölésjelzés és az oszlopszám.
     pub(super) fn racs_utem(&mut self, app: &AppWindow) {
-        super::rejtett_kepek_felulet::zarj_importalt_jelszoval(self, app);
         // a keresés utáni visszagörgetés erre a jelzőre vár
         app.set_racs_tartalom(self.allapot.borrow().teljes_magassag());
         self.kereso_utem(app);
@@ -401,6 +401,9 @@ impl Kezelo {
                 FeluletiEsemeny::CsillagozottakKijelolese => self.csillagozottak_kijelolese(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoImport => {
+                    super::rejtett_kepek_felulet::zarj_importalt_jelszoval(self, app);
                 }
                 FeluletiEsemeny::RejtettJelszoBekuldes(jelszo) => {
                     super::rejtett_kepek_felulet::jelszo_bekuldese(self, app, &jelszo);

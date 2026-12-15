@@ -705,6 +705,12 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         beallitas.gyorstar.clone(),
         kezelo.oldalsav_kezelo.borrow().iro.clone(),
         Rc::clone(&kezelo.rejtett_jelszo),
+        {
+            let felulet_ki = kezelo.felulet_ki.clone();
+            move || {
+                let _ = felulet_ki.send(FeluletiEsemeny::RejtettJelszoImport);
+            }
+        },
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
     let _tarsitas =
