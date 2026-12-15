@@ -69,7 +69,7 @@ const PY_ALMENU: &str = "picasapy-almenu-panel.png";
 
 /// A PicasaPy-kivágások repóban rögzített mappája; hiányzó fájlt a teszt hibaként jelez.
 fn referencia() -> PathBuf {
-    crate::kepernyokep::picasapy_referencia_fajl("picasapy-megnyitas-ezzel")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("referencia/picasapy-megnyitas-ezzel")
 }
 
 fn kep_olvas(mappa: &Path, nev: &str) -> Result<RgbImage, String> {
