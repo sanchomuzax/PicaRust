@@ -326,7 +326,7 @@ export component AppWindow inherits Window {
             }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
             if (root.tarsitas-nyitva) {
-                TarsitasAllapot.billentyu(event.text);
+                TarsitasAllapot.billentyu(event.text, event.modifiers.control);
                 return accept;
             }
             // a nyitott Mappakezelőnél csak az Esc számít (#360)
