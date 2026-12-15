@@ -9,7 +9,10 @@ kért állapotot, és menti a teljes ablakot, valamint a vizsgált panel kivág�
   ``picasapy-almenu-panel.png`` és a gyökérmenü ``picasapy-almenu-menu.png``, mert a két menü
   külön popup-ablak, és a főablak képén nem látszik);
 - ``valaszto``: a Társítás... pontból nyílt választó;
-- ``ures``: a választó társítás nélküli típusra.
+- ``ures``: a választó társítás nélküli típusra;
+- ``hiba``: a választó Megnyitás gombjára kattintás után, a sikertelen programindítás
+  (``OSError``) hibaablaka, nyitás utáni állapotban (``picasapy-hiba.png`` és a hibaablak
+  ``picasapy-hiba-panel.png`` kivágása, #519).
 
 Használat (a PicasaPy venv Pythonjával)::
 
@@ -32,7 +35,7 @@ from pathlib import Path
 SZELES, MAGAS = 1000, 680
 #: A PicaRust `--kepernyokep` kép menüjének megnyitási pontja (`KEP_MINTAHELY`).
 MENU_PONT = (310, 291)
-ALLAPOTOK = ("almenu", "valaszto", "ures")
+ALLAPOTOK = ("almenu", "valaszto", "ures", "hiba")
 
 #: (hely, azonosító, név, indító sor)
 PROGRAMOK = (
@@ -232,7 +235,10 @@ def main(allapot: str, munka: Path, kimenet: Path) -> None:
     def tilos(*_args, **_kwargs):
         raise RuntimeError("a képernyőkép nem indíthat programot")
 
-    open_with._popen = tilos
+    def hibas_inditas(*_args, **_kwargs):
+        raise FileNotFoundError("a képernyőkép nem indíthat programot")
+
+    open_with._popen = hibas_inditas if allapot == "hiba" else tilos
     kiterjesztes = "tga" if allapot == "ures" else "jpg"
     epito = _build_qml_app(
         alkalmazas,
@@ -252,6 +258,18 @@ def main(allapot: str, munka: Path, kimenet: Path) -> None:
             almenu = almenu_nyit(alkalmazas, ablak)
             panel = almenu.property("background")
             menu_panel = keresd(ablak, "photoContextMenu").property("background")
+        elif allapot == "hiba":
+            valaszto_nyit(alkalmazas, ablak)
+            gomb = keresd(ablak, "openWithOpenButton")
+            mutass(alkalmazas, ablak, gomb, kattint=True)
+            # a kattintás után a választó bezárul és a hibaablak lustán épül fel: egy másodpercig
+            # csak az eseményeket pörgeti, mert a keresés közbeni bejárás ezt az átmenetet elrontja
+            for _ in range(20):
+                alkalmazas.processEvents()
+                time.sleep(0.05)
+            parbeszed = varj(alkalmazas, lambda: keresd(ablak, "fileOpsErrorDialog"), "hibaablak")
+            varj(alkalmazas, lambda: parbeszed.property("opened"), "a hibaablak megnyílása")
+            panel = parbeszed.property("background")
         else:
             parbeszed = valaszto_nyit(alkalmazas, ablak)
             panel = parbeszed.property("background")
@@ -283,7 +301,10 @@ def main(allapot: str, munka: Path, kimenet: Path) -> None:
                 f" az ablak helye {mhely.x()},{mhely.y()},"
                 f" mérete {menu_ablak.width()}x{menu_ablak.height()}"
             )
-        if allapot != "almenu":
+        if allapot == "hiba":
+            ok = tetel_feliratra(alkalmazas, ablak, "OK")
+            print(f"  fileOpsErrorDialog háttere: {teglalap(panel)}; OK gomb: {teglalap(ok)}")
+        if allapot not in ("almenu", "hiba"):
             for nev in (
                 "openWithAppList",
                 "openWithEmptyLabel",
