@@ -27,6 +27,9 @@ mod viselkedes;
 
 #[path = "mappakezelo_kizaras_tesztek.rs"]
 mod kizaras;
+#[cfg(unix)]
+#[path = "mappakezelo_felulet_488_tesztek.rs"]
+mod regresszio_488;
 
 const SZELESSEG: usize = 1000;
 // csak határidő a háttérszálas lépésekre: a sikeres próba nem vár ennyit, a terhelt
@@ -87,6 +90,21 @@ impl Proba {
         probamodell: bool,
         symlinkes_gyoker: bool,
     ) -> Result<Self, String> {
+        Self::uj_belso_beallitassal(magassag, kulso_fa, probamodell, symlinkes_gyoker, false)
+    }
+
+    #[cfg(unix)]
+    fn uj_regi_szimlinkes_kizarassal() -> Result<Self, String> {
+        Self::uj_belso_beallitassal(680, false, false, false, true)
+    }
+
+    fn uj_belso_beallitassal(
+        magassag: u32,
+        kulso_fa: bool,
+        probamodell: bool,
+        symlinkes_gyoker: bool,
+        indulasi_szimlinkes_kizaras: bool,
+    ) -> Result<Self, String> {
         let ido = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|hiba| hiba.to_string())?
@@ -118,6 +136,9 @@ impl Proba {
                 fs::write(mappa.join(kep), b"kep").map_err(|hiba| hiba.to_string())?;
             }
         }
+        if indulasi_szimlinkes_kizaras {
+            fs::write(konyvtar.join("gyokeri-kep.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
+        }
         let fizikai_gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&konyvtar);
         #[cfg(unix)]
         let gyoker = if symlinkes_gyoker {
@@ -139,13 +160,38 @@ impl Proba {
             pr_scan::watched::write_watched_folders(&[gyoker.to_string_lossy().into_owned()]);
         fs::write(adatmappa.join("watchedfolders.txt"), figyelt)
             .map_err(|hiba| hiba.to_string())?;
+        #[cfg(unix)]
+        if indulasi_szimlinkes_kizaras {
+            let link = ideiglenes.join("regi-kizaras-link");
+            std::os::unix::fs::symlink(&kizarando, &link).map_err(|hiba| hiba.to_string())?;
+            let kizaras = link.to_string_lossy().into_owned();
+            fs::write(
+                adatmappa.join("scanlist.txt"),
+                pr_scan::scanlist::write_scan_list(&[], std::slice::from_ref(&kizaras), &[]),
+            )
+            .map_err(|hiba| hiba.to_string())?;
+        }
 
         let (ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
         ablak.set_size(PhysicalSize::new(SZELESSEG as u32, magassag));
 
         let (eredmeny_ki, eredmeny_be) = mpsc::channel();
         let (arc_ki, arc_be) = mpsc::channel();
-        let mut racs = if probamodell {
+        let mut racs = if indulasi_szimlinkes_kizaras {
+            let gyorstar = adatmappa.clone();
+            let indulo_gyoker = gyoker.clone();
+            let indulo = thread::spawn(move || {
+                crate::munkasok::figyelt_gyokerek::indulo_beallitas(&gyorstar, &indulo_gyoker)
+            })
+            .join()
+            .map_err(|_| "az induló beállítás próbája pánikolt".to_owned())?;
+            crate::felulet::Kezelo::teszt_uj_indulo_beallitassal(
+                &app,
+                gyoker.clone(),
+                adatmappa.clone(),
+                indulo,
+            )
+        } else if probamodell {
             crate::felulet::Kezelo::uj_kepernyokephez(
                 &app,
                 gyoker.clone(),
@@ -249,6 +295,21 @@ impl Proba {
         }
         self.racs.utem(&self.app);
         let _ = self.rajz();
+    }
+
+    #[cfg(unix)]
+    fn indulo_beolvasas(&mut self) -> Result<(), String> {
+        self.racs.inditsd_a_keresot(&self.app, &self.adatmappa);
+        crate::munkasok::indit_indulo_beolvasas_nezetre(
+            self.gyoker.clone(),
+            self.adatmappa.clone(),
+            self.adatmappa.join("arcok.tsv"),
+            self.racs.eredmeny_kuldo().clone(),
+        );
+        self.racs
+            .varj_indulora(&self.app, Duration::from_secs(20))?;
+        self.racs.utem(&self.app);
+        Ok(())
     }
 
     fn varj<F>(&mut self, uzenet: &str, kesz: F) -> Result<(), String>
