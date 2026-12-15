@@ -80,6 +80,23 @@ fn csak_valtozasra_ad_uj_listat() -> Result<(), String> {
 }
 
 #[test]
+fn az_elso_indexeles_uj_kepeket_ad_at_az_ujrainditas_valtozatlan() -> Result<(), String> {
+    let gyoker = Gyoker::uj("indulo-uj-kepek")?;
+    let mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let kep = mappak[0].ut.join("a.jpg");
+
+    let mut elso = AlbumForras::uj(&gyorstar);
+    elso.olvas(&mappak);
+    assert_eq!(elso.indulo_uj_kepek(), [kep.clone()]);
+
+    let mut masodik = AlbumForras::uj(&gyorstar);
+    masodik.olvas(&mappak);
+    assert!(masodik.indulo_uj_kepek().is_empty());
+    Ok(())
+}
+
+#[test]
 fn az_index_nelkuli_beolvasas_atveszi_a_csillagokat_az_ini_bol() -> Result<(), String> {
     let gyoker = Gyoker::uj("csillag-index-nelkul")?;
     let mappa = gyoker.mappa("[a.jpg]\nstar=yes\n[b.jpg]\n")?;

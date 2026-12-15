@@ -8,6 +8,11 @@ const PICARUST_OLVASATLAN_SOR_Y: u32 = 152;
 const PICASAPY_OLVASATLAN_SOR_Y: u32 = 236;
 const TERULET_SZELESSEG: u32 = 230;
 const TERULET_MAGASSAG: u32 = 22;
+const FELIRAT_X: u32 = 25;
+const PICARUST_FELIRAT_Y: u32 = 156;
+const PICASAPY_FELIRAT_Y: u32 = 240;
+const FELIRAT_SZELESSEG: u32 = 120;
+const FELIRAT_MAGASSAG: u32 = 14;
 const CSATORNA_KUSZOB: u8 = 64;
 
 fn rogzits_egykepes_mappakat(keptar: &Path) -> Result<(), String> {
@@ -29,10 +34,28 @@ fn rogzits_egykepes_mappakat(keptar: &Path) -> Result<(), String> {
 }
 
 fn kivag(forras: &Path, cel: &Path, y: u32) -> Result<(), String> {
+    kivag_terulet(
+        forras,
+        cel,
+        0,
+        y,
+        TERULET_SZELESSEG,
+        TERULET_MAGASSAG,
+    )
+}
+
+fn kivag_terulet(
+    forras: &Path,
+    cel: &Path,
+    x: u32,
+    y: u32,
+    szelesseg: u32,
+    magassag: u32,
+) -> Result<(), String> {
     let kep = image::open(forras)
         .map_err(|hiba| format!("{} nem olvasható: {hiba}", forras.display()))?
         .into_rgb8();
-    image::imageops::crop_imm(&kep, 0, y, TERULET_SZELESSEG, TERULET_MAGASSAG)
+    image::imageops::crop_imm(&kep, x, y, szelesseg, magassag)
         .to_image()
         .save(cel)
         .map_err(|hiba| format!("{} nem menthető: {hiba}", cel.display()))
@@ -111,7 +134,7 @@ fn kiadaskep_kiir(ut: &Path) -> Result<(), String> {
 
 #[test]
 fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
-    let picasapy = super::picasapy_referencia_fajl("picasapy-racs-unread", "picasapy-none.png")?;
+    let picasapy = super::picasapy_referencia_fajl("picasapy-racs-unread/picasapy-none.png")?;
     let munka = TesztMappa::uj("olvasatlan-mappa")?;
     let keptar = munka.0.join("keptar");
     let gyorstar = munka.0.join("gyorstar");
@@ -119,6 +142,7 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
     rogzits_egykepes_mappakat(&keptar)?;
 
     let rust_kep = munka.0.join("picarust.png");
+    let normal_kep = munka.0.join("picarust-normal.png");
     let cel = KepernyokepCel {
         gyoker: keptar.clone(),
         gyorstar,
@@ -133,9 +157,16 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
         cella_meret: 128,
         felirat_mod: "none".to_owned(),
     };
+    let normal_cel = KepernyokepCel {
+        kimenet: normal_kep.clone(),
+        ..cel.clone()
+    };
     std::thread::spawn(move || super::keszit_olvasatlannal(&cel, &keptar.join("megse-mappa")))
         .join()
         .map_err(|_| "az olvasatlan oldalsáv képernyőkép-futtatója pánikolt".to_owned())??;
+    std::thread::spawn(move || super::keszit(&normal_cel))
+        .join()
+        .map_err(|_| "a normál oldalsáv képernyőkép-futtatója pánikolt".to_owned())??;
 
     kiadaskep_kiir(&rust_kep)?;
     let picasapy_kep = picasapy;
@@ -150,6 +181,59 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
     assert!(
         eltero_3x3 * 100 <= osszes_3x3 * 5,
         "az olvasatlan mappasor ±1 px-es eltérése meghaladja az 5%-ot: {eltero_3x3}/{osszes_3x3}"
+    );
+
+    let normal_crop = munka.0.join("picarust-normal-oldalsav.png");
+    kivag(&normal_kep, &normal_crop, PICARUST_OLVASATLAN_SOR_Y)?;
+    let (normal_eltero, normal_osszes) = elteres_3x3(&normal_crop, &picasapy_crop)?;
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG-ELLENPROBA: oldalsav-olvasatlan-nelkul terulet=0,{PICARUST_OLVASATLAN_SOR_Y},{TERULET_SZELESSEG}x{TERULET_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={normal_eltero}/{normal_osszes}"
+    )
+    .map_err(|hiba| format!("az ellenpróba mérési sora nem írható: {hiba}"))?;
+
+    let rust_felirat = munka.0.join("picarust-felirat.png");
+    let picasapy_felirat = munka.0.join("picasapy-felirat.png");
+    let normal_felirat = munka.0.join("picarust-normal-felirat.png");
+    kivag_terulet(
+        &rust_kep,
+        &rust_felirat,
+        FELIRAT_X,
+        PICARUST_FELIRAT_Y,
+        FELIRAT_SZELESSEG,
+        FELIRAT_MAGASSAG,
+    )?;
+    kivag_terulet(
+        &normal_kep,
+        &normal_felirat,
+        FELIRAT_X,
+        PICARUST_FELIRAT_Y,
+        FELIRAT_SZELESSEG,
+        FELIRAT_MAGASSAG,
+    )?;
+    kivag_terulet(
+        &picasapy_kep,
+        &picasapy_felirat,
+        FELIRAT_X,
+        PICASAPY_FELIRAT_Y,
+        FELIRAT_SZELESSEG,
+        FELIRAT_MAGASSAG,
+    )?;
+    let (felirat_eltero, felirat_osszes) = elteres_3x3(&rust_felirat, &picasapy_felirat)?;
+    let (normal_felirat_eltero, normal_felirat_osszes) =
+        elteres_3x3(&normal_felirat, &picasapy_felirat)?;
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG-FELIRAT: terulet={FELIRAT_X},{PICARUST_FELIRAT_Y},{FELIRAT_SZELESSEG}x{FELIRAT_MAGASSAG} kuszob={CSATORNA_KUSZOB} olvasatlan={felirat_eltero}/{felirat_osszes} normal={normal_felirat_eltero}/{normal_felirat_osszes}"
+    )
+    .map_err(|hiba| format!("a feliratmérés sora nem írható: {hiba}"))?;
+    assert!(
+        felirat_eltero * 100 <= felirat_osszes * 5,
+        "az olvasatlan mappanév feliratmérése meghaladja az 5%-ot: {felirat_eltero}/{felirat_osszes}"
+    );
+    assert!(
+        normal_felirat_eltero * 100 > normal_felirat_osszes * 5,
+        "az olvasatlan nélküli felirat-ellenpróba nem haladja meg az 5%-ot: {normal_felirat_eltero}/{normal_felirat_osszes}"
     );
     Ok(())
 }

@@ -123,21 +123,6 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
     )
 }
 
-#[cfg(test)]
-pub(crate) fn picasapy_referencia_fajl(keszlet: &str, fajl: &str) -> Result<PathBuf, String> {
-    let ut = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("referencia")
-        .join(keszlet)
-        .join(fajl);
-    if !ut.is_file() {
-        return Err(format!(
-            "hianyzik a kotelezo PicasaPy-referencia: {}",
-            ut.display()
-        ));
-    }
-    Ok(ut)
-}
-
 pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
     keszit_menuvel(cel, None)
 }
