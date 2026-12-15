@@ -99,7 +99,7 @@ Rectangle {{
         encoding="utf-8",
     )
 
-    for szelesseg in (960, 680):
+    for szelesseg in (1920, 960, 680):
         ablak = QQuickView()
         ablak.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
         ablak.setSource(QUrl.fromLocalFile(str(qml_ut.resolve())))
