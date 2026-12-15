@@ -193,8 +193,13 @@ fn lathato_talalatok(index: &Index, talalatok: HashSet<PathBuf>) -> Result<HashS
         .into_iter()
         .map(|sor| PathBuf::from(sor.ut))
         .collect();
+    // csak a találatok mappáit olvassa: nagy gyűjteményben gépelés közben is fut
+    let talalat_mappak: HashSet<&Path> = talalatok.iter().filter_map(|ut| ut.parent()).collect();
     let mut rejtett_kepek = HashSet::new();
-    for mappa in &mappak {
+    for mappa in mappak
+        .iter()
+        .filter(|mappa| talalat_mappak.contains(mappa.as_path()))
+    {
         rejtett_kepek.extend(
             index
                 .kepek_bongeszeshez(mappa)?
