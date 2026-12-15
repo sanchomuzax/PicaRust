@@ -22,6 +22,7 @@ export struct MenuTetel {
 
 export struct MenuPanel {
     tetelek: [MenuTetel],
+    meres-tetelek: [MenuTetel],
 }
 
 export struct MenuCim {
@@ -41,8 +42,12 @@ export global MenuAllapot {
     in property <[MenuCim]> cimek;
     in property <[MenuPanel]> panelek;
     out property <length> magassag: 29px;
-    // a nyitott főmenü sorszáma, vagy -1
+    // a nyitott főmenü sorszáma, vagy -1; nyitott helyi menünél a `helyi-jel`
     in-out property <int> nyitott: -1;
+    // a helyi (jobb gombos) menü jele a `nyitott` értékében (a `HelyiMenuAllapot.jel` ezt veszi át)
+    in-out property <int> helyi-jel: 1000;
+    // igaz, ha a nyitott menü a helyi menü
+    out property <bool> helyi-nyitva: self.nyitott == self.helyi-jel;
     // a kinyitott almenü és al-almenü paneljának sorszáma, vagy -1
     in-out property <int> al1: -1;
     in-out property <MenuHely> al1-hely;
@@ -109,7 +114,12 @@ component MenuElemSor inherits Rectangle {
     property <color> szin: root.tetel.tiltott ? #7a776f : root.kiemelt ? #ffffff : #1c1b19;
 
     height: root.tetel.elvalaszto ? 3px : 29px;
-    background: root.kiemelt ? #83a7bd : transparent;
+    // A PicasaPy-ban a helyi menü külön popup-ablak, ezért az almenü aktuális sora a Qt alap
+    // kiemelését kapja (#308cc6); a menüsor menüi a főablak palettáját (#83a7bd).
+    background: root.kiemelt
+        ? (root.szint >= 2 && MenuAllapot.helyi-nyitva && MenuAllapot.helyi-jel == 1000
+            ? #308cc6 : #83a7bd)
+        : transparent;
 
     // a panelnek: ez a sor lett az aktuális (a letiltott és az elválasztó sor nem lehet az)
     callback aktualis-lett(int);
@@ -219,7 +229,8 @@ component MenuElemSor inherits Rectangle {
     // késleltetve nyit és zár, hogy a mutató átvághasson más sorokon az almenü felé
     Timer {
         interval: 300ms;
-        running: ta.has-hover && root.szint < 3 && root.nyitott-almenu != root.tetel.almenu;
+        running: ta.has-hover && root.szint < 3
+            && root.nyitott-almenu != root.tetel.almenu;
         triggered => {
             root.almenut-nyit();
         }
@@ -232,6 +243,41 @@ component MenuElemSor inherits Rectangle {
             root.jelezve = true;
             MenuAllapot.megjelent(root.panel, root.sorszam, felirat-szoveg.text, billentyu-szoveg.text,
                 root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+        }
+    }
+}
+
+// A rejtett tételek a PicasaPy szélességszámításában szerepelnek, de nem képezhetnek
+// egérfogó felületet a ténylegesen látható sorok fölött.
+component MenuMeresSor inherits Rectangle {
+    in property <MenuTetel> tetel;
+
+    height: root.tetel.elvalaszto ? 3px : 29px;
+    opacity: 0.0;
+
+    HorizontalLayout {
+        padding-right: 6px;
+        Rectangle {
+            width: root.tetel.kapcsolhato ? 24px : 6px;
+        }
+        Text {
+            height: root.height;
+            text: root.tetel.felirat;
+            font-weight: root.tetel.felkover ? 700 : 400;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: root.tetel.gyorsbillentyu == "" ? 0px : 24px;
+        }
+        Text {
+            height: root.height;
+            text: root.tetel.gyorsbillentyu;
+            font-weight: root.tetel.felkover ? 700 : 400;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: root.tetel.almenu >= 0 ? 16px : 0px;
         }
     }
 }
@@ -251,7 +297,7 @@ export component MenuLenyilo inherits Rectangle {
         root.aktualis = root.szint >= 2 ? 0 : -1;
     }
 
-    width: max(202px, lista.preferred-width + 2px);
+    width: max(202px, max(lista.preferred-width, meres.preferred-width) + 2px);
     height: min(lista.preferred-height + 2px, root.max-magassag);
     background: #ffffff;
     border-width: 1px;
@@ -284,6 +330,12 @@ export component MenuLenyilo inherits Rectangle {
                     root.aktualis = sor;
                 }
             }
+        }
+    }
+    meres := VerticalLayout {
+        opacity: 0.0;
+        for tetel[i] in MenuAllapot.panelek[root.panel].meres-tetelek: MenuMeresSor {
+            tetel: tetel;
         }
     }
 }

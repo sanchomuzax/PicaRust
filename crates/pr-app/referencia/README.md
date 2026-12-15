@@ -3,8 +3,8 @@
 | készlet | tartalom | előállítás |
 |---|---|---|
 | `allapotsor-roviditett` | A 14 px-es kék állapotsor 1920, 960 és 680 px-es ablaknál. | `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=<PicasaPy>/src python3 crates/pr-app/tests/allapotsor_picasapy.py --picasapy <PicasaPy> --munka .tmp/allapotsor-picasapy --kimenet crates/pr-app/referencia/allapotsor-roviditett` |
+| `picasapy-megnyitas-ezzel` | Linux, 1000x680, kép helyi menüje nyitott Társítás almenüvel; a gyökérmenü és az almenü külön kivágása | `QT_QPA_PLATFORM=offscreen PICASAPY_ROOT="$PICASAPY_ROOT" "$PICASAPY_ROOT/.venv/bin/python" crates/pr-app/tests/megnyitas_ezzel_kep_picasapy.py almenu .tmp/meres_munka crates/pr-app/referencia/picasapy-megnyitas-ezzel` |
 | `picasapy-atvetel` | Korábban rögzített PicasaPy offscreen kimenet; a referenciák újragenerálásához külön képmentő még nincs. | A magyar PicasaPy felület induláskori átvételi ajánlata 1000x680-as főablakból, valamint a Picasa-adatmappa párbeszéd 620x410-es képe. A Rust-próba az ajánlat 480x420-as ablakrészét hasonlítja. |
-| `395` | `tests/megnyitas_ezzel_kep_picasapy.py almenu .tmp/megnyitas-ezzel` | Magyar felület, 1000x680; kép helyi menüje és nyitott Társítás almenüje. A gyökérmenü és az almenü külön kivágásai 280x583 és 202x121. Szintetikus képtár és három XDG-társítás. |
 | `picasapy-diavetites` | `tests/diavetites_kep_picasapy.py` | Magyar felület, 1000x680; első dia szüneteltetve, fájlnév-felirat, valamint az utolsó dia szüneteltetve. Három szintetikus kép. |
 | `picasapy-diavetites-hibas` | `tests/diavetites_kep_picasapy.py --hibas` | Magyar felület, 1000x680; a második dia dekódolási hibája után megállított vetítés. Szintetikus, hibás második kép. |
 | `picasapy-elso-inditas` | `tests/elso_inditas_kep_picasapy.py` | Magyar felület és Open Sans, 1000x680; tiszta első indítás, széles keresési kör és korábbi telepítés migrálása. |
@@ -20,3 +20,6 @@
 | `picasapy-szinindex` | `tests/szinindex_sav_picasapy.py --munka .tmp/picasapy-szinindex` | Magyar főablak, 1000x680; 65 szintetikus piros képre indított `color:red` keresés. A hibasáv kivágása 651x63. |
 | `picasapy-talca` | `tests/talca_csuszka_picasapy.py` | Magyar főablak, 1000x680; 72, 144 és 256 képpontos bélyegméret, valamint lenyomott csúszkafogantyú. A csúszka viselkedése a `viselkedes.txt` fájlban is szerepel. |
 | `picasapy-toolbar` | `tests/mappalista_kep_picasapy.py fa .tmp/picasapy-toolbar` és `lapos .tmp/picasapy-toolbar` | Magyar főablak, 1000x680; lapos és fanézet. A teljes ablak mellett a bal hasáb 230x511 képpontos, a mappák területe 230x383 képpontos kivágás. |
+
+
+A mérőteszt a repóban rögzített képeket kötelező referenciaként olvassa. Ha bármelyik hiányzik, a teszt hibával áll meg.
