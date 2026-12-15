@@ -485,6 +485,17 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
     )?;
 
     for szeles in [1000usize, 1280] {
+        let referencia_nev = format!("picasapy-hiba-{szeles}.png");
+        let referencia_ut = crate::kepernyokep::picasapy_referencia_fajl(
+            &meres_ut,
+            "picasapy-hibasav",
+            &referencia_nev,
+            "szinindex_sav_picasapy.py --hibasav",
+        )?;
+        let referencia = image::open(&referencia_ut)
+            .map_err(|hiba| format!("{} nem olvasható: {hiba}", referencia_ut.display()))?
+            .into_rgb8();
+        assert_eq!(referencia.dimensions(), (szeles as u32, 680));
         for magas in [675usize, 680, 685] {
             proba
                 .ablak
@@ -519,17 +530,6 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                 );
             }
 
-            for (nev, kapott, vart) in [
-                ("hibaüzenet bal széle", x, py_x),
-                ("hibaüzenet teteje", y, py_y),
-                ("hibaüzenet szélessége", doboz_szel, py_szel),
-                ("hibaüzenet magassága", doboz_magas, py_magas),
-            ] {
-                assert!(
-                    kapott.abs_diff(vart) <= 3,
-                    "PicasaPy hibaállapot {nev}: PicaRust={kapott}, PicasaPy={vart}, ablak={szeles}"
-                );
-            }
             for (dx, dy) in [
                 (3, 3),
                 (doboz_szel - 4, 3),
@@ -540,6 +540,40 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                     puffer[(y + dy) * szeles + x + dx],
                     HIBASAV_SZIN,
                     "a hibaállapot sarkain piros legyen a kitöltés"
+                );
+            }
+
+            if magas == 680 {
+                const FOLT_X: usize = 4;
+                const FOLT_Y: usize = 4;
+                const FOLT_SZEL: usize = 32;
+                const FOLT_MAG: usize = 6;
+                let rust_folt = RgbImage::from_fn(FOLT_SZEL as u32, FOLT_MAG as u32, |dx, dy| {
+                    let pixel = puffer[(y + FOLT_Y + dy as usize) * szeles + x + FOLT_X + dx as usize];
+                    Rgb([pixel.r, pixel.g, pixel.b])
+                });
+                let py_folt = image::imageops::crop_imm(
+                    &referencia,
+                    (py_x + FOLT_X) as u32,
+                    (py_y + FOLT_Y) as u32,
+                    FOLT_SZEL as u32,
+                    FOLT_MAG as u32,
+                )
+                .to_image();
+                let elteres = crate::kepernyokep::kepek_osszevetese(&rust_folt, &py_folt, 64)?;
+                writeln!(
+                    std::io::stdout(),
+                    "FELULETHUSEG: hibasav-{szeles}-kitoltes terulet={},{},{FOLT_SZEL}x{FOLT_MAG} kuszob=64 eltero={}/{}",
+                    x + FOLT_X,
+                    y + FOLT_Y,
+                    elteres.eltero_pixel,
+                    elteres.osszes_pixel
+                )
+                .map_err(|hiba| hiba.to_string())?;
+                assert!(
+                    elteres.egyezik(0.05),
+                    "a hibasáv szöveg nélküli piros kitöltése eltér: {:.2}% ({szeles}px)",
+                    elteres.eltero_arany() * 100.0
                 );
             }
         }

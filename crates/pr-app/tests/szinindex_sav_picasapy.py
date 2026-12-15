@@ -92,6 +92,14 @@ def main() -> None:
     sav = teglalap("errorBanner")
     for nev in ("errorBannerText", "errorBannerStopButton", "errorBannerCloseButton"):
         teglalap(nev)
+    kapu.set()
+    vezerlo.cancelColorIndex()
+    leallasi_hatarido = time.monotonic() + 20.0
+    while vezerlo._color_index_running and time.monotonic() < leallasi_hatarido:
+        qt_app.processEvents()
+        time.sleep(0.02)
+    if vezerlo._color_index_running:
+        raise RuntimeError("a szinindex-feltoltes nem allt le a hataridoig")
 
     args.kimenet.mkdir(parents=True, exist_ok=True)
     if args.hibasav:
@@ -115,10 +123,33 @@ def main() -> None:
         felirat = ablak.findChild(QObject, "errorBannerText")
         if banner is None or felirat is None:
             raise RuntimeError("a hibasav elemei nem talalhatok")
+        # A QML értesítő időzítője 8 másodperc után töröl. Állítsuk le a korábbi
+        # színkeresési szöveggel együtt, hogy a célüzenetnek saját határideje legyen.
+        felirat.setProperty("text", "")
+        qt_app.processEvents()
         banner.setProperty("notice", False)
         banner.setProperty("colorNoticeActive", False)
         felirat.setProperty("text", HIBAUZENET)
-        racs._var_allando_kepre(qt_app, ablak)
+        hatarido = time.monotonic() + 3.0
+        elozo = None
+        egyezes = 0
+        hiba_kep = None
+        while time.monotonic() < hatarido:
+            qt_app.processEvents()
+            if not banner.isVisible() or felirat.property("text") != HIBAUZENET:
+                time.sleep(0.05)
+                continue
+            jelenlegi = ablak.grabWindow()
+            egyezes = egyezes + 1 if elozo is not None and jelenlegi == elozo else 0
+            elozo = jelenlegi
+            if egyezes >= 3:
+                hiba_kep = jelenlegi
+                break
+            time.sleep(0.05)
+        if hiba_kep is None:
+            raise RuntimeError("a piros hibasav nem allt be a kep elkeszulteig")
+        if not hiba_kep.save(str(args.kimenet / f"picasapy-hiba-{szelesseg}.png")):
+            raise RuntimeError("a hibasav PicasaPy-kep mentese nem sikerult")
         hiba = teglalap("errorBanner")
         geometria = args.kimenet / "geometria.txt"
         regi_sorok = (
@@ -140,7 +171,6 @@ def main() -> None:
         kep.save(str(args.kimenet / "picasapy-ablak.png"))
         kep.copy(*sav).save(str(args.kimenet / "picasapy-sav.png"))
 
-    kapu.set()
     vezerlo.cancelColorIndex()
     porget(0.5)
 
