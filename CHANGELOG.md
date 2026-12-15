@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.40.0] - 2026-12-15
+
+- A szimbolikus linkkel kizárt mappa az indulás után és a Mappakezelő megnyitása után sem jelenik meg az oldalsávban (#488).
+- A kép helyi menüje ugyanolyan széles, mint a PicasaPy-ban, ezért a Társítás almenü ugyanott nyílik, és az almenü első sora a PicasaPy kékjével emelődik ki. (#490)
+
 ## [0.39.0] - 2026-12-15
 
 - Az állapotsor a képfájlba írt IPTC-kulcsszavakat is kiírja a `Címkék:` szakaszban, a rácsban és a képnézőben is, nem csak a `.picasa.ini` címkéit. (#500)
