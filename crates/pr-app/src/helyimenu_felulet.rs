@@ -14,6 +14,8 @@ use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, Tars
 
 const KEP_MENU: &str = "photoContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
+const KEP_MENU_JEL: i32 = 1000;
+const MAPPA_MENU_JEL: i32 = 1001;
 
 /// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének közepe, illetve az oldalsáv
 /// második mappasoráé. Az utóbbi y értéke a Mappák fejléc tetejétől mért, mert fölötte az
@@ -135,8 +137,9 @@ fn sorok(
     tetelek: &[Tetel],
     k: Korulmeny<'_>,
     panelek: &mut Vec<MenuPanel>,
-) -> Vec<MenuTetel> {
+) -> (Vec<MenuTetel>, Vec<MenuTetel>) {
     let mut sorok = Vec::new();
+    let mut meres_tetelek = Vec::new();
     for tetel in tetelek {
         if tetel.azonosito == PROGRAMOK_HELYE {
             sorok.extend(
@@ -144,11 +147,15 @@ fn sorok(
                     .iter()
                     .map(|program| program_eleme(app, program)),
             );
-        } else if lathato(tetel, k) {
-            sorok.push(menu_eleme(app, tetel, k, panelek));
+        } else if tetel.fajta != Fajta::Dinamikus {
+            if lathato(tetel, k) {
+                sorok.push(menu_eleme(app, tetel, k, panelek));
+            } else {
+                meres_tetelek.push(menu_meres_eleme(tetel));
+            }
         }
     }
-    sorok
+    (sorok, meres_tetelek)
 }
 
 /// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
@@ -159,9 +166,10 @@ fn panelt_epit(
     panelek: &mut Vec<MenuPanel>,
 ) -> i32 {
     let sorrend = album_nezet_sorrend(tetelek, k.album_nezet);
-    let sorok = sorok(app, &sorrend, k, panelek);
+    let (sorok, meres_tetelek) = sorok(app, &sorrend, k, panelek);
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
+        meres_tetelek: ModelRc::new(VecModel::from(meres_tetelek)),
     });
     // egy helyi menünek néhány panelje van, a sorszám elfér
     i32::try_from(panelek.len() - 1).unwrap_or(-1)
@@ -196,6 +204,26 @@ fn menu_eleme(
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: tetel.azonosito == "contextMenuOpen",
         almenu,
+    }
+}
+
+/// A rejtett tétel szélességi adatai; nem épít almenüpanelt, és nem kérdez le műveletállapotot.
+fn menu_meres_eleme(tetel: &Tetel) -> MenuTetel {
+    let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
+    let billentyu = match tetel.magyar_gyorsbillentyu {
+        "" => tetel.gyorsbillentyu,
+        magyar => magyar,
+    };
+    MenuTetel {
+        azonosito: tetel.azonosito.into(),
+        felirat: felirat(tetel).into(),
+        gyorsbillentyu: billentyu.into(),
+        elvalaszto,
+        kapcsolhato: tetel.kapcsolhato,
+        felkover: tetel.azonosito == "contextMenuOpen",
+        // A mérőréteg csak a nyíl helyét használja, panelazonosítóra nincs szüksége.
+        almenu: if tetel.fajta == Fajta::Almenu { 0 } else { -1 },
+        ..MenuTetel::default()
     }
 }
 
@@ -240,9 +268,10 @@ pub fn tarsitas_programok(app: &AppWindow, programok: &[Program]) {
         return;
     };
     let k = korulmeny(app, helyi.get_kijelolt_db(), programok);
-    let uj = sorok(app, almenu.gyerekek, k, &mut Vec::new());
+    let (uj, meres_tetelek) = sorok(app, almenu.gyerekek, k, &mut Vec::new());
     panelek[panel] = MenuPanel {
         tetelek: ModelRc::new(VecModel::from(uj)),
+        meres_tetelek: ModelRc::new(VecModel::from(meres_tetelek)),
     };
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
 }
@@ -254,6 +283,11 @@ fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32)) {
     };
     let allapot = app.global::<MenuAllapot>();
     allapot.invoke_zarj();
+    allapot.set_helyi_jel(if menu.azonosito == KEP_MENU {
+        KEP_MENU_JEL
+    } else {
+        MAPPA_MENU_JEL
+    });
     let helyi = app.global::<HelyiMenuAllapot>();
     helyi.set_tarsitas_panel(-1);
     let mut panelek = Vec::new();
