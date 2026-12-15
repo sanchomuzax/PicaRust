@@ -7,6 +7,7 @@ import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.sli
 import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
 import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
 import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
+import { SzovegMenuAllapot } from "szovegmenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 import { PicasaAtvetelDialog, PicasaMappaAjanlat } from "picasa_atvetel.slint";
 import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
@@ -23,7 +24,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -277,8 +278,9 @@ export component AppWindow inherits Window {
         root.gyorsbillentyu-almenu-nyitva = false;
     }
 
-    // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja
-    property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0;
+    // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja; a
+    // szövegmezők menüje nem: a mező a fókuszával és a kijelölésével együtt kell a parancsaihoz (#516)
+    property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0 && !HelyiMenuAllapot.szoveg-menu;
     changed fomenu-nyitva => { if (self.fomenu-nyitva) { talcaMuv.tovabbi-nyitva = false; KeresoAllapot.opciok-nyitva = false; billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
     changed nezo-nyitva => { if (self.nezo-nyitva) { talcaMuv.tovabbi-nyitva = false; billentyuk.focus(); } }

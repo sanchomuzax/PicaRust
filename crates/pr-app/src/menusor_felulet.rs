@@ -15,9 +15,10 @@ use crate::felulet_generalt::KeresoAllapot;
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
+use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, DiavetitesAllapot, HelyiMenuAllapot, IdorendAllapot, MenuAllapot, MenuCim,
-    MenuPanel, MenuTetel, NezetMenuAllapot, TarsitasAllapot,
+    MenuPanel, MenuTetel, NezetMenuAllapot, SzovegMenuAllapot, TarsitasAllapot,
 };
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
@@ -49,6 +50,8 @@ pub enum Parancs {
     TarsitasProgram(String),
     /// A Picasa keresőszín-menüpontjának szűrője.
     SzinKereses(&'static str),
+    /// A szövegmező jobb gombos menüjének egy tétele (#516).
+    SzovegMenu(SzovegParancs),
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -62,6 +65,9 @@ struct ProgramAllapot {
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
     belyegfelirat_mod: String,
+    /// A jobb kattintott szövegmező állapota a menü megnyitásakor: van-e kijelölés, van-e szöveg.
+    szoveg_kijelolve: bool,
+    szoveg_nem_ures: bool,
 }
 
 impl ProgramAllapot {
@@ -82,6 +88,8 @@ impl ProgramAllapot {
             van_kijeloles: app.get_van_kijeloles(),
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
+            szoveg_kijelolve: app.global::<SzovegMenuAllapot>().get_kijelolt(),
+            szoveg_nem_ures: app.global::<SzovegMenuAllapot>().get_nem_ures(),
         }
     }
 }
@@ -93,6 +101,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(program) = crate::helyimenu_felulet::program_azonosito(azonosito) {
         return Some(Parancs::TarsitasProgram(program.to_owned()));
+    }
+    if let Some(parancs) = crate::szovegmenu_felulet::tetel_parancsa(azonosito) {
+        return Some(Parancs::SzovegMenu(parancs));
     }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
@@ -180,6 +191,11 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::TarsitasProgram(_) => !allapot.nezo_nyitva,
         Parancs::PicasaAdatImport => true,
         Parancs::SzinKereses(_) => true,
+        Parancs::SzovegMenu(parancs) => szovegmenu_felulet::engedelyezett(
+            *parancs,
+            allapot.szoveg_kijelolve,
+            allapot.szoveg_nem_ures,
+        ),
     }
 }
 
@@ -382,6 +398,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             app.global::<TarsitasAllapot>()
                 .invoke_program_kerve(program.into());
         }
+        Parancs::SzovegMenu(parancs) => szovegmenu_felulet::vegrehajt(app, parancs),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");
@@ -505,6 +522,7 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     });
 
     crate::helyimenu_felulet::bekot(app);
+    szovegmenu_felulet::bekot(app);
 }
 
 /// A megnevezett főmenü lenyitása (a képernyőkép-mód `--menu` kapcsolója): azonosítóval

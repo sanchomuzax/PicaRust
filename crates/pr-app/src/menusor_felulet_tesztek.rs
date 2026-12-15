@@ -28,6 +28,8 @@ mod helyi_menu;
 mod idorend;
 #[path = "menusor_szin_tesztek.rs"]
 mod szinkeres;
+#[path = "szovegmenu_felulet_tesztek.rs"]
+mod szovegmenu;
 // a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
 #[path = "megnyitas_ezzel_felulet_tesztek.rs"]
 mod tarsitas;

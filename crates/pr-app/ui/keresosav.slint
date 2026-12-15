@@ -6,6 +6,9 @@
 // A szűrőzóna 0,4·W - 2 képpontnál kezdődik, a keresőmező 0,4·W + 238-nál. A mező jobb széle
 // a mért PicasaPy-érték szerint 47 képpontra áll az ablak jobb szélétől.
 
+import { MenuAllapot } from "menusor.slint";
+import { SzovegMenuFogo } from "szovegmenu.slint";
+
 export global KeresoAllapot {
     in-out property <string> szoveg;
     in-out property <bool> opciok-nyitva;
@@ -209,6 +212,18 @@ export component Keresosav inherits Rectangle {
             colorize: #8f8b83;
         }
 
+        // a jobb gombos szövegmenü (#516) a mező egész belsejét fogja, a mezőnél, a gomboknál
+        // lejjebb: a bal kattintás és a gépelés a mezőé marad
+        SzovegMenuFogo {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            kijelolt: mezo.anchor-position-byte-offset != mezo.cursor-position-byte-offset;
+            nem-ures: mezo.text != "";
+            fokusz-kerve => { mezo.focus(); }
+        }
+
         mezo := TextInput {
             x: 23px;
             y: 4px;
@@ -220,6 +235,13 @@ export component Keresosav inherits Rectangle {
             color: #1c1b19;
             edited => { KeresoAllapot.szoveg-valtozott(self.text); }
             key-pressed(esemeny) => {
+                // nyitott szövegmenünél minden billentyű a menüé (az Esc zárja), a mező semmit nem
+                // kap, a keresés sem törlődik
+                if (MenuAllapot.helyi-nyitva) {
+                    MenuAllapot.billentyu(esemeny.text, esemeny.modifiers.control,
+                        esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
+                    return accept;
+                }
                 if (esemeny.text == Key.Escape) {
                     KeresoAllapot.torles();
                     return accept;

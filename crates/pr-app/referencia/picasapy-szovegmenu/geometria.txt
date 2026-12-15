@@ -1,0 +1,19 @@
+keresőmező: (661, 40, 286, 17) az ablakban (1000x680)
+kijelolessel: panel 8,8 202x211 a saját ablakában; az ablak helye 0,0, mérete 1000x680
+kijelolessel: kijelölt szöveg 'alma', a mező szövege 'almafa'
+kijelolessel: textMenuUndo szöveg='Visszavonás' enabled=True visible=True y=0.0 magasság=29.0
+kijelolessel: textMenuCut szöveg='Kivágás' enabled=True visible=True y=32.0 magasság=29.0
+kijelolessel: textMenuCopy szöveg='Másolás' enabled=True visible=True y=61.0 magasság=29.0
+kijelolessel: textMenuPaste szöveg='Beillesztés' enabled=False visible=True y=90.0 magasság=29.0
+kijelolessel: textMenuDelete szöveg='Törlés' enabled=True visible=True y=119.0 magasság=29.0
+kijelolessel: textMenuSelectAll szöveg='Az összes kijelölése' enabled=True visible=True y=151.0 magasság=29.0
+kijelolessel: textMenuAutoComplete szöveg='Automatikus kitöltés' enabled=False visible=False y=180.0 magasság=29.0
+kijeloles-nelkul: panel 8,8 202x211 a saját ablakában; az ablak helye 0,0, mérete 1000x680
+kijeloles-nelkul: kijelölt szöveg '', a mező szövege 'almafa'
+kijeloles-nelkul: textMenuUndo szöveg='Visszavonás' enabled=True visible=True y=0.0 magasság=29.0
+kijeloles-nelkul: textMenuCut szöveg='Kivágás' enabled=False visible=True y=32.0 magasság=29.0
+kijeloles-nelkul: textMenuCopy szöveg='Másolás' enabled=False visible=True y=61.0 magasság=29.0
+kijeloles-nelkul: textMenuPaste szöveg='Beillesztés' enabled=False visible=True y=90.0 magasság=29.0
+kijeloles-nelkul: textMenuDelete szöveg='Törlés' enabled=False visible=True y=119.0 magasság=29.0
+kijeloles-nelkul: textMenuSelectAll szöveg='Az összes kijelölése' enabled=True visible=True y=151.0 magasság=29.0
+kijeloles-nelkul: textMenuAutoComplete szöveg='Automatikus kitöltés' enabled=False visible=False y=180.0 magasság=29.0
