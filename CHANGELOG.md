@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.42.0] - 2026-12-15
+
+- Az állapotsor előkészült a néző rövid szövegére és a kollázs készítése közbeni várakozó szövegre; a szerkesztőpanel és a kollázskészítés bekötéséig ezek a felhasználónak még nem látszanak, a mostani kijelzés változatlan (#501).
+- A mappák újratöltésének tesztje nem bukik el többé véletlenszerűen: minden teszt saját ideiglenes mappát kap (#513).
+
 ## [0.41.0] - 2026-12-15
 
 - A felülethűségi tesztek most a repóban tárolt PicasaPy-referenciaképekkel futnak (#496).
