@@ -531,6 +531,5 @@ mod picasa_atvetel_meres_tesztek;
 #[path = "racs_kepernyokep_tesztek.rs"]
 mod racs_tesztek;
 #[cfg(test)]
-#[cfg(test)]
 #[path = "kepernyokep_tesztek.rs"]
 mod tesztek;

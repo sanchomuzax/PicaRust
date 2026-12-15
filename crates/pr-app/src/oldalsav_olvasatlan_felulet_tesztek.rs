@@ -16,6 +16,16 @@ use crate::ures_allapot::tesztek::probaablak;
 const MASIK: &str = "/teszt/olvasatlan/masik-mappa";
 const CEL: &str = "/teszt/olvasatlan/megse-mappa";
 
+impl Kezelo {
+    /// A képernyőkép-mérés olvasatlannak jelöli a mappát, mintha új kép érkezett volna bele.
+    pub(crate) fn kepernyokep_olvasatlannak_jelol(&self, app: &AppWindow, mappa: &Path) {
+        let kep = mappa.join("uj-kepernyokephez.jpg");
+        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+        oldalsav.uj_kepek_erkeztek(std::slice::from_ref(&kep));
+        oldalsav.szinkronizal(app);
+    }
+}
+
 fn sor(kezelo: &Kezelo, ut: &str) -> Option<(usize, MappaElem)> {
     let modell = kezelo.oldalsav_lista();
     (0..modell.row_count()).find_map(|index| {
