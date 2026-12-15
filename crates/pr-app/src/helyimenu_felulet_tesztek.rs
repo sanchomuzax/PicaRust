@@ -141,7 +141,11 @@ struct Helyi {
 impl Helyi {
     /// A menüsor próbapadja négy bélyegképpel (sorszámuk 7..11) a rácsban.
     fn uj() -> Result<Self, String> {
-        let proba = Proba::uj()?;
+        Self::uj_magassag(MAGAS as u32)
+    }
+
+    fn uj_magassag(magassag: u32) -> Result<Self, String> {
+        let proba = Proba::uj_magassag(magassag)?;
         let cellak: Vec<Cella> = (7..11)
             .map(|id| Cella {
                 id,
@@ -741,3 +745,6 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
     assert_eq!(mappa_feliratok[..KEP_MENU_SPEC.len()], KEP_MENU_SPEC);
     Ok(())
 }
+
+#[path = "helyimenu_mappa_szin_tesztek.rs"]
+mod mappa_szin;
