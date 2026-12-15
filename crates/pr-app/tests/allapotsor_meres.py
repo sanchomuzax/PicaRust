@@ -371,6 +371,9 @@ def _merj() -> str:
     sorok += _egy_kep_tabla(terulet, formatting, formatting_info, photo_date)
     sorok += _nezo_tabla()
     sorok += _munka_tabla(busy_activity)
+    sorok += _index_cimke_tabla(
+        forras, terulet, formatting, formatting_info, formatting_status, tobbes
+    )
     return "\n".join(sorok) + "\n"
 
 
@@ -435,6 +438,87 @@ def _munka_tabla(busy_activity) -> list[str]:
     for db in (1, 2, 4):
         felirat = busy_activity.aktivitas_szoveg([felirat for _, felirat in nevek[:db]])
         sorok.append(f"    ({db}, {_rust_szoveg(felirat)}),")
+    sorok.append("];")
+    return sorok
+
+
+def _index_cimke_tabla(
+    _forras: Path, terulet, formatting, formatting_info, formatting_status, tobbes
+) -> list[str]:
+    """Valódi JPEG és `.picasa.ini` szinkronból mért PicasaPy rács- és nézőszövegek (#500)."""
+    from picasapy.index import open_index, photos_in_folder
+    from picasapy.index.sync import sync_tree
+    from picasapy.metadata.iptc_writer import write_iptc_keywords
+    from PIL import Image
+
+    kepek: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("csak_iptc.jpg", ("család", "nyár")),
+        ("csak_ini.jpg", ()),
+        ("iptc_es_ini.jpg", ("iptc_egy", "iptc_kettő")),
+    )
+    ini_szoveg = "[csak_ini.jpg]\nkeywords=ősz, tél\n[iptc_es_ini.jpg]\nkeywords=ini_felulirando\n"
+    esetek: tuple[tuple[str, tuple[str, ...], bool], ...] = (
+        ("csak_iptc", ("csak_iptc.jpg",), True),
+        ("csak_ini", ("csak_ini.jpg",), True),
+        ("iptc_es_ini", ("iptc_es_ini.jpg",), True),
+        ("mindharom", ("csak_iptc.jpg", "csak_ini.jpg", "iptc_es_ini.jpg"), False),
+    )
+
+    with tempfile.TemporaryDirectory() as ide:
+        gyoker = Path(ide).resolve()
+        album = gyoker / "album"
+        album.mkdir()
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[0x9003] = "2025:03:15 12:00:00"
+
+        mintak: list[tuple[str, str]] = []
+        for nev, iptc in kepek:
+            ut = album / nev
+            Image.new("RGB", (8, 8), (80, 120, 160)).save(ut, "JPEG", quality=90, exif=exif)
+            if iptc and not write_iptc_keywords(ut, iptc):
+                raise RuntimeError(f"Nem írhatók az IPTC-kulcsszavak: {nev}")
+            os.utime(ut, (1_742_040_000, 1_742_040_000))
+            mintak.append((nev, ut.read_bytes().hex()))
+        (album / ".picasa.ini").write_text(ini_szoveg, encoding="utf-8")
+
+        with open_index(gyoker / "index.sqlite") as conn:
+            sync_tree(conn, gyoker)
+            rekordok = {r.name: r for r in photos_in_folder(conn, album)}
+
+    sorok = [
+        "",
+        "pub struct IndexKepMinta {",
+        "    pub nev: &'static str,",
+        "    pub hexa: &'static str,",
+        "}",
+        "",
+        "pub struct IndexCimkeSor {",
+        "    pub eset: &'static str,",
+        "    pub kepek: &'static [&'static str],",
+        "    pub vart_racs: &'static str,",
+        "    pub vart_nezo: Option<&'static str>,",
+        "}",
+        "",
+        f"pub const PICASAPY_INDEX_INI: &str = {_rust_szoveg(ini_szoveg)};",
+        "",
+        "pub const PICASAPY_INDEX_KEPEK: &[IndexKepMinta] = &[",
+    ]
+    for nev, hexa in mintak:
+        sorok.append(f"    IndexKepMinta {{ nev: {_rust_szoveg(nev)}, hexa: {_rust_szoveg(hexa)} }},")
+    sorok += ["];", "", "pub const PICASAPY_INDEX_CIMKEK: &[IndexCimkeSor] = &["]
+    for eset, nevek, egy_kep in esetek:
+        kivalasztott = [rekordok[nev] for nev in nevek]
+        vart_racs = formatting_status.status_text(kivalasztott, terulet, formatting.fordit, tobbes)
+        vart_nezo = (
+            formatting_info.photo_info_text(kivalasztott[0], terulet, formatting.fordit)
+            if egy_kep
+            else None
+        )
+        nevek_rust = ", ".join(_rust_szoveg(nev) for nev in nevek)
+        sorok.append(
+            f"    IndexCimkeSor {{ eset: {_rust_szoveg(eset)}, kepek: &[{nevek_rust}], "
+            f"vart_racs: {_rust_szoveg(vart_racs)}, vart_nezo: {_rust_opcio(vart_nezo)} }},"
+        )
     sorok.append("];")
     return sorok
 

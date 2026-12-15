@@ -4,7 +4,7 @@
 //! képadatokat a háttérszálak küldik az indexből (`Eredmeny::AllapotAdatok`), a sáv csak a
 //! memóriából számol.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -21,6 +21,106 @@ use crate::idobelyeg::NaptariNap;
 use crate::munkasok::{AllapotAdatok, Foto};
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
+
+const MEZO_ELVALASZTO: &str = "   ";
+const ELOTAG_JEL: &str = " > ";
+const HAROMPONT: &str = "...";
+const FEJ_ARANY: f32 = 0.6;
+
+/// A PicasaPy kétlépcsős rövidítése. A mérőt a megjelenített betű adja meg.
+fn allapot_roviditese(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) -> f32) -> String {
+    if szoveg.is_empty() || hely <= 0.0 {
+        return szoveg.to_owned();
+    }
+    if szelesseg(szoveg) <= hely {
+        return szoveg.to_owned();
+    }
+
+    let elotag_nelkuli = elotag_nelkuli(szoveg);
+    let mut meres = szelesseg;
+    if elotag_nelkuli != szoveg && meres(&elotag_nelkuli) <= hely {
+        return elotag_nelkuli;
+    }
+    nev_kozepen_vagva(&elotag_nelkuli, hely, meres)
+}
+
+/// Az első mező `mappa > ` előtagja, a dátumban és a címkékben szereplő `>` érintetlen marad.
+fn elotag_nelkuli(szoveg: &str) -> String {
+    let (nev, farok, elvalaszto) = elso_mezo(szoveg);
+    let Some(hely) = nev.find(ELOTAG_JEL) else {
+        return szoveg.to_owned();
+    };
+    format!("{}{}{}", &nev[hely + ELOTAG_JEL.len()..], elvalaszto, farok)
+}
+
+/// A név közepét vágja, a jobb oldali mezőket változatlanul hagyja.
+fn nev_kozepen_vagva(szoveg: &str, hely: f32, mut szelesseg: impl FnMut(&str) -> f32) -> String {
+    let (nev, farok, elvalaszto) = elso_mezo(szoveg);
+    let karakterek: Vec<char> = nev.chars().collect();
+    if karakterek.len() <= HAROMPONT.len() {
+        return szoveg.to_owned();
+    }
+
+    let maradek = if elvalaszto.is_empty() {
+        String::new()
+    } else {
+        format!("{elvalaszto}{farok}")
+    };
+    let maradek_szel = if maradek.is_empty() {
+        0.0
+    } else {
+        szelesseg(&maradek)
+    };
+    let nev_hely = hely - maradek_szel - szelesseg(HAROMPONT);
+    if nev_hely <= 0.0 {
+        return format!("{HAROMPONT}{elvalaszto}{farok}");
+    }
+
+    let fej_hely = nev_hely * FEJ_ARANY;
+    let far_hely = nev_hely - fej_hely;
+    let mut fej = String::new();
+    for hossz in 1..=karakterek.len() {
+        let jelolt: String = karakterek[..hossz].iter().collect();
+        if szelesseg(&jelolt) > fej_hely {
+            break;
+        }
+        fej = jelolt;
+    }
+    let mut far = String::new();
+    for hossz in 1..=karakterek.len() - fej.chars().count() {
+        let jelolt: String = karakterek[karakterek.len() - hossz..].iter().collect();
+        if szelesseg(&jelolt) > far_hely {
+            break;
+        }
+        far = jelolt;
+    }
+
+    format!("{fej}{HAROMPONT}{far}{elvalaszto}{farok}")
+}
+
+/// Az első mező és az utána következő, változatlan mezősor.
+fn elso_mezo(szoveg: &str) -> (&str, &str, &str) {
+    szoveg
+        .split_once(MEZO_ELVALASZTO)
+        .map_or((szoveg, "", ""), |(nev, farok)| {
+            (nev, farok, MEZO_ELVALASZTO)
+        })
+}
+
+/// A valódi állapotsor betűjével mér, majd visszaállítja a rövidített feliratot.
+pub(super) fn allapotot_kiirva_rovidit(app: &AppWindow, szoveg: &str) {
+    let hely = allapotsor_hely(app);
+    let rovid = allapot_roviditese(szoveg, hely, |jelolt| {
+        app.set_allapot(jelolt.into());
+        app.get_allapot_szoveg_szelesseg()
+    });
+    app.set_allapot(rovid.into());
+}
+
+fn allapotsor_hely(app: &AppWindow) -> f32 {
+    let ablak = app.window();
+    ablak.size().width as f32 / ablak.scale_factor() - 40.0
+}
 
 const HONAPOK: [&str; 12] = [
     "január",
@@ -55,6 +155,7 @@ struct Tetel<'a> {
     felvetel: Option<&'a str>,
     fajlnap: Option<&'a str>,
     kulcsszavak: Option<&'a str>,
+    cimkek: &'a [String],
 }
 
 /// Egy képhalmaz legkorábbi és legkésőbbi napja.
@@ -108,7 +209,7 @@ fn szoveg<'a>(tetelek: impl Iterator<Item = Tetel<'a>>) -> String {
         bajt = bajt.saturating_add(tetel.meret);
         felvetel = felvetel.bovitve(tetel.felvetel);
         fajl = fajl.bovitve(tetel.fajlnap);
-        for cimke in cimke_nevek(tetel.kulcsszavak.unwrap_or_default()) {
+        for cimke in kulcsszo_elemek(tetel.kulcsszavak, tetel.cimkek) {
             *cimkek.entry(cimke).or_default() += 1;
         }
     }
@@ -198,6 +299,7 @@ fn tetel<'a>(adat: Option<&'a AllapotAdat>, foto: &Foto) -> Tetel<'a> {
         felvetel: adat.and_then(|adat| adat.felveteli_ido.as_deref()),
         fajlnap: adat.and_then(|adat| adat.fajl_ido.as_deref()),
         kulcsszavak: adat.and_then(|adat| adat.kulcsszavak.as_deref()),
+        cimkek: adat.map_or(&[], |adat| adat.cimkek.as_slice()),
     }
 }
 
@@ -246,8 +348,7 @@ fn kep_sora(adat: Option<&AllapotAdat>, foto: &Foto, szamlalo: Option<String>) -
     reszek.push(meretszoveg(adat.map_or(foto.meret, |adat| adat.meret)));
     reszek.extend(szamlalo);
     let cimkek: Vec<&str> = adat
-        .and_then(|adat| adat.kulcsszavak.as_deref())
-        .map(|lista| cimke_nevek(lista).collect())
+        .map(|adat| kulcsszo_elemek(adat.kulcsszavak.as_deref(), &adat.cimkek).collect())
         .unwrap_or_default();
     if !cimkek.is_empty() {
         reszek.push(format!("Címkék: {}", cimkek.join(", ")));
@@ -302,6 +403,21 @@ fn cimke_nevek(lista: &str) -> impl Iterator<Item = &str> {
         .filter(|cimke| !cimke.is_empty())
 }
 
+/// A kép címkenevei: az elsődleges `kulcsszavak` mezőből, annak híján a `cimkek` vektorból.
+fn kulcsszo_elemek<'a>(
+    kulcsszavak: Option<&'a str>,
+    cimkek: &'a [String],
+) -> impl Iterator<Item = &'a str> {
+    let kulcsszo_lista = kulcsszavak.into_iter().flat_map(cimke_nevek);
+    let vektor_lista = kulcsszavak
+        .is_none()
+        .then_some(cimkek)
+        .into_iter()
+        .flatten()
+        .flat_map(|cimke| cimke_nevek(cimke));
+    kulcsszo_lista.chain(vektor_lista)
+}
+
 /// Az állapotsor tartalma a PicasaPy `TrayInfoBar` sorrendjében: egy kijelölt képnél annak
 /// adatai, többnél a kijelölés, kijelölés nélkül a teljes látszó nézet összesítése
 /// (`controller_photo_list_mixin._show`), nem az aktív mappáé.
@@ -351,7 +467,7 @@ pub(super) fn esemenykori_frissites(
     } else {
         tartalom(allapot.felirat_adatok(), allapot, kijelolt)
     };
-    app.set_allapot(szoveg.into());
+    allapotot_kiirva_rovidit(app, &szoveg);
 }
 
 /// A legutóbb kiszámolt tartalom és ami alapján készült. A teljes képtár összesítése sok
@@ -379,9 +495,25 @@ pub(super) struct Sav {
     utolso_felirat: Option<String>,
     tartalom: RefCell<Option<Gyorsitott>>,
     prioritas: StatusPrioritas,
+    nyers_szoveg: RefCell<Option<String>>,
+    utolso_szel: Cell<Option<f32>>,
 }
 
 impl Sav {
+    fn allapotot_kiirva_rovidit(&self, app: &AppWindow, szoveg: &str) {
+        self.nyers_szoveg.replace(Some(szoveg.to_owned()));
+        allapotot_kiirva_rovidit(app, szoveg);
+        self.utolso_szel.set(Some(allapotsor_hely(app)));
+    }
+
+    fn ujrarovidit(&self, app: &AppWindow) {
+        let Some(szoveg) = self.nyers_szoveg.borrow().clone() else {
+            return;
+        };
+        allapotot_kiirva_rovidit(app, &szoveg);
+        self.utolso_szel.set(Some(allapotsor_hely(app)));
+    }
+
     /// Felhasználói bevitel: a csendben végezhető háttérmunka felirata visszahúzódik.
     pub(super) fn bevitel(&mut self, most: Instant) {
         self.jelzo.bevitel(most);
@@ -408,6 +540,12 @@ impl Kezelo {
         let helyzet = self.munkahelyzet(app);
         self.sav.jelzo.frissit(helyzet, most);
         let felirat = self.sav.jelzo.felirat();
+        let hely = allapotsor_hely(app);
+        let meret_valtozott = self
+            .sav
+            .utolso_szel
+            .get()
+            .is_some_and(|utolso| utolso != hely);
         let esedekes = self
             .sav
             .utolso_rajz
@@ -416,6 +554,8 @@ impl Kezelo {
             self.sav.utolso_rajz = Some(most);
             self.sav.utolso_felirat = felirat;
             self.allapotsor(app);
+        } else if meret_valtozott {
+            self.sav.ujrarovidit(app);
         }
     }
 
@@ -459,18 +599,20 @@ impl Kezelo {
         let kereses_hiba = self.kereses.borrow().hibaszoveg();
         if let Some(szoveg) = self.indulo.allapotszoveg().or(kereses_hiba) {
             *self.sav.prioritas.borrow_mut() = Some(szoveg.clone());
-            app.set_allapot(szoveg.into());
+            self.sav.allapotot_kiirva_rovidit(app, &szoveg);
             return;
         }
         if !self.indulo.kesz {
             *self.sav.prioritas.borrow_mut() = Some("Képtár betöltése...".to_string());
-            app.set_allapot("Képtár betöltése...".into());
+            self.sav
+                .allapotot_kiirva_rovidit(app, "Képtár betöltése...");
             return;
         }
         let munka = self.sav.jelzo.felirat();
         // változatlan érték nem rajzoltat újra
         *self.sav.prioritas.borrow_mut() = munka.clone();
-        app.set_allapot(munka.unwrap_or_else(|| self.kepadatok_szovege(app)).into());
+        let szoveg = munka.unwrap_or_else(|| self.kepadatok_szovege(app));
+        self.sav.allapotot_kiirva_rovidit(app, &szoveg);
     }
 
     fn kepadatok_szovege(&self, app: &AppWindow) -> String {
