@@ -456,7 +456,7 @@ fn mappalista_harmas_schemaverzio_v2_ujraepitest_ellenoriz() -> Result<(), Strin
     assert_eq!(verzio, pr_index::SHEMA_VERZIO);
     assert_eq!(
         oszlopok,
-        ["ut", "nev", "datum", "has_ini", "hidden"].map(str::to_string)
+        ["ut", "nev", "datum", "has_ini", "hidden", "unread"].map(str::to_string)
     );
     kapcsolat
         .pragma_update(None, "user_version", 2_i64)

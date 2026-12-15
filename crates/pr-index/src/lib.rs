@@ -27,6 +27,9 @@ mod keresesi_szoveg;
 pub mod kor_szuro;
 mod mappa_lista;
 pub mod mappa_rendezes;
+mod olvasatlan;
+#[cfg(test)]
+mod olvasatlan_tesztek;
 #[cfg(test)]
 #[path = "../tests/data/pmp_408_picasapy_meres.rs"]
 mod picasapy_meres;
@@ -84,6 +87,8 @@ pub struct MappaSor {
     pub ut: PathBuf,
     pub nev: String,
     pub kep_db: u64,
+    /// Az olvasatlan jelölés (a bal hasábban félkövér mappa).
+    pub olvasatlan: bool,
 }
 
 /// Egy indexelt kép adatai.
@@ -276,7 +281,7 @@ impl Index {
                 drop(tx);
                 continue;
             }
-            let korabban_rejtettek = mappa_lista::rejtett_mappak(&tx)?;
+            let korabban = mappa_lista::korabbi_jelzok(&tx)?;
             let mut uj = 0_u64;
             let mut modosult = 0_u64;
             for (kulcs, adat) in &cel_kepek {
@@ -302,7 +307,7 @@ impl Index {
                 .map_err(lekerdezesi_hiba)?;
             tx.execute("DELETE FROM mappak", [])
                 .map_err(lekerdezesi_hiba)?;
-            mappa_lista::mappak_beszur(&tx, &cel_mappak, &korabban_rejtettek)?;
+            mappa_lista::mappak_beszur(&tx, &cel_mappak, &korabban)?;
             kepek::kepek_beszur(&tx, &cel_kepek)?;
             arc::visszair(&tx)?;
             mappa_lista::szamitott_datumok_kitoltese(&tx)?;
@@ -336,9 +341,9 @@ impl Index {
         let mut statement = self
             .kapcsolat
             .prepare(
-                "SELECT m.ut, m.nev, COUNT(k.ut) \
+                "SELECT m.ut, m.nev, COUNT(k.ut), m.unread \
                  FROM mappak AS m LEFT JOIN kepek AS k ON k.mappa = m.ut \
-                 GROUP BY m.ut, m.nev",
+                 GROUP BY m.ut, m.nev, m.unread",
             )
             .map_err(lekerdezesi_hiba)?;
         let sorok = statement
@@ -347,17 +352,19 @@ impl Index {
                     sor.get::<_, Vec<u8>>(0)?,
                     sor.get::<_, String>(1)?,
                     sor.get::<_, i64>(2)?,
+                    sor.get::<_, bool>(3)?,
                 ))
             })
             .map_err(lekerdezesi_hiba)?;
         let mut mappak = Vec::new();
         for sor in sorok {
-            let (ut, nev, kep_db) = sor.map_err(lekerdezesi_hiba)?;
+            let (ut, nev, kep_db, olvasatlan) = sor.map_err(lekerdezesi_hiba)?;
             let kep_db = u64::try_from(kep_db).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
             mappak.push(MappaSor {
                 ut: ut_betoltes(&ut)?,
                 nev,
                 kep_db,
+                olvasatlan,
             });
         }
         mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));

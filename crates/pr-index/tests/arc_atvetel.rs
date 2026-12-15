@@ -319,7 +319,7 @@ fn a_hatos_index_adatvesztes_nelkul_kapja_meg_az_arctablakat() -> Result<(), Str
     let verzio = kapcsolat
         .query_row("PRAGMA user_version", [], |sor| sor.get::<_, i64>(0))
         .map_err(|hiba| hiba.to_string())?;
-    assert_eq!(verzio, 7);
+    assert_eq!(verzio, pr_index::SHEMA_VERZIO);
     let megmaradt = szovegsorok(
         &kapcsolat,
         "SELECT nev_keres || '|' || COALESCE(taken_at_override, '-') FROM kepek ORDER BY 1",

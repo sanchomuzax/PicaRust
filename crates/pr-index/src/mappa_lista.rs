@@ -8,7 +8,8 @@ use pr_ini::IniDocument;
 use rusqlite::{params, Connection, Transaction};
 
 use crate::{
-    casefold::casefold, lekerdezesi_hiba, mappa_rendezes::MappaRendezesiSor, ut_betoltes, Hiba,
+    casefold::casefold, lekerdezesi_hiba, mappa_rendezes::MappaRendezesiSor,
+    olvasatlan::olvasatlan_utak, ut_betoltes, Hiba,
 };
 
 /// A mappa ini-fájljai elsőbbségi sorrendben: a régi nevű csak a modern hiányában forrás.
@@ -64,7 +65,22 @@ impl MappaAdat {
     }
 }
 
-pub(crate) fn rejtett_mappak(kapcsolat: &Connection) -> Result<HashSet<Vec<u8>>, Hiba> {
+/// A `mappak` tábla újraírása előtt kiolvasott jelzők, amelyeket a bejárás nem tud pótolni.
+pub(crate) struct KorabbiJelzok {
+    /// A rejtett mappák: ini híján ez az állapot él tovább.
+    rejtett: HashSet<Vec<u8>>,
+    /// Az olvasatlan mappák: a jelölést csak a mappa megnyitása törli, a frissítés nem.
+    olvasatlan: HashSet<Vec<u8>>,
+}
+
+pub(crate) fn korabbi_jelzok(kapcsolat: &Connection) -> Result<KorabbiJelzok, Hiba> {
+    Ok(KorabbiJelzok {
+        rejtett: rejtett_mappak(kapcsolat)?,
+        olvasatlan: olvasatlan_utak(kapcsolat)?,
+    })
+}
+
+fn rejtett_mappak(kapcsolat: &Connection) -> Result<HashSet<Vec<u8>>, Hiba> {
     let mut statement = kapcsolat
         .prepare("SELECT ut FROM mappak WHERE hidden")
         .map_err(lekerdezesi_hiba)?;
@@ -77,17 +93,28 @@ pub(crate) fn rejtett_mappak(kapcsolat: &Connection) -> Result<HashSet<Vec<u8>>,
 pub(crate) fn mappak_beszur(
     tx: &Transaction<'_>,
     mappak: &BTreeMap<Vec<u8>, MappaAdat>,
-    korabban_rejtettek: &HashSet<Vec<u8>>,
+    korabban: &KorabbiJelzok,
 ) -> Result<(), Hiba> {
     let mut statement = tx
-        .prepare("INSERT INTO mappak (ut, nev, datum, has_ini, hidden) VALUES (?1, ?2, ?3, ?4, ?5)")
+        .prepare(
+            "INSERT INTO mappak (ut, nev, datum, has_ini, hidden, unread) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
         .map_err(lekerdezesi_hiba)?;
     for (ut, adat) in mappak {
         let rejtett = adat
             .rejtett
-            .unwrap_or_else(|| korabban_rejtettek.contains(ut));
+            .unwrap_or_else(|| korabban.rejtett.contains(ut));
+        let olvasatlan = korabban.olvasatlan.contains(ut);
         statement
-            .execute(params![ut, adat.nev, adat.datum, adat.has_ini, rejtett])
+            .execute(params![
+                ut,
+                adat.nev,
+                adat.datum,
+                adat.has_ini,
+                rejtett,
+                olvasatlan
+            ])
             .map_err(lekerdezesi_hiba)?;
     }
     Ok(())
