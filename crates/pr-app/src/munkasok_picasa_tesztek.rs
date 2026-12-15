@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -13,12 +14,15 @@ struct Minta {
 
 impl Minta {
     fn uj() -> Result<Self, String> {
+        // a tesztek egy folyamatban, párhuzamosan futnak: a folyamatszám magában közös mappát adna
+        static SORSZAM: AtomicU64 = AtomicU64::new(0);
+        let sorszam = SORSZAM.fetch_add(1, Ordering::Relaxed);
         let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
             .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
             .join(".tmp")
-            .join(format!("pr-333-mappak-{}", std::process::id()));
+            .join(format!("pr-333-mappak-{}-{sorszam}", std::process::id()));
         if gyoker.exists() {
             std::fs::remove_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
         }
