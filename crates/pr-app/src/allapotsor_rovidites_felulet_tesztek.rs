@@ -2,21 +2,19 @@
 
 use std::collections::HashSet;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use slint::PhysicalSize;
 
-use super::allapotsor_felulet::{
-    picasapy_proba, png_sorok, sav, savkep, savkep_png, SavSorok, SAV_HATTER,
-};
+use super::allapotsor_felulet::{picasapy_proba, png_sorok, sav, savkep, SavSorok, SAV_HATTER};
 
 const NYERS: &str = "AI > JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishing-ro_0291672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
 const KOZEPES: &str = "JonasBen_he_sits_on_a_ladder_above_the_clouds_with_a_fishi...1672e-b6c3-4582-8195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
 const KESKENY: &str = "JonasBen_he_sits_on_a_ladder_ab...195-fdadc0a71328.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB";
 
 type FeliratDoboz = (usize, usize, usize, usize);
-type FeliratInkMeres = (usize, usize, usize, usize, usize, usize, usize);
+type FeliratInkMeres = (usize, usize, usize, usize, usize, usize);
 
 fn felirat_doboz(kep: &SavSorok) -> Result<FeliratDoboz, String> {
     let mut tinta = Vec::new();
@@ -75,7 +73,7 @@ fn felirat_elteres(
     Ok((bal, fent, jobb - bal + 1, lent - fent + 1, eltero, osszes))
 }
 
-/// A PicasaPy és a PicaRust betűképpontjait hasonlítja össze 1 px-es rasztertűréssel.
+/// Képpontonként összeveti a két feliratot a másik kép 3x3-as környezetével.
 fn felirat_ink_elteres(py: &SavSorok, pr: &SavSorok) -> Result<FeliratInkMeres, String> {
     if py.len() != pr.len() || py.is_empty() || py[0].len() != pr[0].len() {
         return Err("a PicasaPy és a PicaRust állapotsorképe eltérő méretű".to_string());
@@ -86,43 +84,43 @@ fn felirat_ink_elteres(py: &SavSorok, pr: &SavSorok) -> Result<FeliratInkMeres, 
     let y = py_fent.min(pr_fent).saturating_sub(2);
     let jobb = py_jobb.max(pr_jobb).saturating_add(2).min(py[0].len() - 1);
     let lent = py_lent.max(pr_lent).saturating_add(2).min(py.len() - 1);
-    let tinta = |kep: &SavSorok| {
-        kep.iter()
-            .enumerate()
-            .flat_map(|(y, sor)| {
-                sor.iter().enumerate().filter_map(move |(x, &(r, g, b))| {
-                    (r.abs_diff(SAV_HATTER.0)
-                        .max(g.abs_diff(SAV_HATTER.1))
-                        .max(b.abs_diff(SAV_HATTER.2))
-                        > 64)
-                        .then_some((x, y))
-                })
-            })
-            .collect::<HashSet<_>>()
-    };
-    let py_tinta = tinta(py);
-    let pr_tinta = tinta(pr);
-    let kozos = py_tinta.union(&pr_tinta).count();
-    let nem_illeszkedik = |forras: &HashSet<(usize, usize)>, cel: &HashSet<(usize, usize)>| {
-        forras
-            .iter()
-            .filter(|&&(x, y)| {
-                !(-1_isize..=1).any(|dy| {
-                    (-1_isize..=1).any(|dx| {
-                        let jelolt = (x as isize + dx, y as isize + dy);
-                        jelolt.0 >= 0
-                            && jelolt.1 >= 0
-                            && cel.contains(&(jelolt.0 as usize, jelolt.1 as usize))
-                    })
-                })
-            })
-            .count()
-    };
-    let eltero = nem_illeszkedik(&py_tinta, &pr_tinta) + nem_illeszkedik(&pr_tinta, &py_tinta);
     let szelesseg = jobb - x + 1;
     let magas = lent - y + 1;
-    let maszkolt = szelesseg * magas - kozos;
-    Ok((x, y, szelesseg, magas, eltero, kozos, maszkolt))
+    let masikban_illeszkedik = |kep: &SavSorok, cel: &SavSorok, px: usize, py: usize| {
+        (-1_isize..=1).any(|dy| {
+            (-1_isize..=1).any(|dx| {
+                let jelolt_x = px as isize + dx;
+                let jelolt_y = py as isize + dy;
+                if jelolt_x < 0 || jelolt_y < 0 {
+                    return false;
+                }
+                let Some(&masik) = cel
+                    .get(jelolt_y as usize)
+                    .and_then(|sor| sor.get(jelolt_x as usize))
+                else {
+                    return false;
+                };
+                let sajat = kep[py][px];
+                sajat
+                    .0
+                    .abs_diff(masik.0)
+                    .max(sajat.1.abs_diff(masik.1))
+                    .max(sajat.2.abs_diff(masik.2))
+                    <= 64
+            })
+        })
+    };
+    let mut eltero = HashSet::new();
+    for (kep, cel) in [(py, pr), (pr, py)] {
+        for py in y..=lent {
+            for px in x..=jobb {
+                if !masikban_illeszkedik(kep, cel, px, py) {
+                    eltero.insert((px, py));
+                }
+            }
+        }
+    }
+    Ok((x, y, szelesseg, magas, eltero.len(), szelesseg * magas))
 }
 
 #[test]
@@ -174,10 +172,15 @@ fn a_roviditett_feliratot_a_picasapy_kepekkel_960_es_680_px_en_merjuk() -> Resul
     let mut py_680 = None;
     let mut kimenet = std::io::stdout();
     for (lepes, (ablakszel, ablakmag, vart)) in [
+        (1920, 670, NYERS),
         (1920, 675, NYERS),
+        (1920, 680, NYERS),
         (960, 675, KOZEPES),
-        (680, 680, KESKENY),
+        (960, 680, KOZEPES),
         (960, 685, KOZEPES),
+        (680, 675, KESKENY),
+        (680, 680, KESKENY),
+        (680, 685, KESKENY),
     ]
     .into_iter()
     .enumerate()
@@ -194,42 +197,52 @@ fn a_roviditett_feliratot_a_picasapy_kepekkel_960_es_680_px_en_merjuk() -> Resul
         let (pr_bal, _, pr_jobb, _) = felirat_doboz(&pr_sorok)?;
         let szel_elteres = [py_bal.abs_diff(pr_bal), py_jobb.abs_diff(pr_jobb)]
             .into_iter()
-            .filter(|&elteres| elteres > 3)
-            .count();
-        let (x, y, szelesseg, magas, eltero, osszes, maszkolt) =
-            felirat_ink_elteres(&py_sorok, &pr_sorok)?;
+            .max()
+            .unwrap_or(0);
+        let (x, y, szelesseg, magas, eltero, osszes) = felirat_ink_elteres(&py_sorok, &pr_sorok)?;
         assert!(
             szelesseg >= 4 && magas >= 4,
             "a feliratmérés területe túl kicsi"
         );
-        if ablakmag != 685 {
+        let alapmag = if ablakszel == 1920 { 675 } else { 680 };
+        if ablakmag == alapmag {
             writeln!(
                 kimenet,
-                "FELULETHUSEG: allapotsor-roviditett-felirat-{ablakszel} terulet={x},{y},{szelesseg}x{magas} kuszob=64 eltero={eltero}/{osszes} maszkolt_pixel={maszkolt} metrika=betualak-1px"
+                "FELULETHUSEG: allapotsor-{ablakszel} terulet={x},{y},{szelesseg}x{magas} kuszob=64 eltero={eltero}/{osszes}"
             )
             .map_err(|hiba| hiba.to_string())?;
+            assert!(
+                eltero as f64 / (osszes as f64) < 0.05,
+                "az állapotsor felülethűsége átlépte az 5%-ot: {eltero}/{osszes}"
+            );
             let (_, _, _, _, nyers_eltero, nyers_osszes) = felirat_elteres(&py_sorok, &pr_sorok)?;
             writeln!(
                 kimenet,
-                "FELULETHUSEG_NYERS: allapotsor-roviditett-felirat-{ablakszel} kuszob=64 eltero={nyers_eltero}/{nyers_osszes}"
+                "FELULETHUSEG-NYERS: allapotsor-{ablakszel} kuszob=64 eltero={nyers_eltero}/{nyers_osszes}"
             )
             .map_err(|hiba| hiba.to_string())?;
             writeln!(
                 kimenet,
-                "FELULETHUSEG_FELIRATSZEL: allapotsor-{ablakszel} picasapy={py_bal}..{py_jobb} picarust={pr_bal}..{pr_jobb} px_elteres={}/2",
+                "FELULETHUSEG-SZEL: allapotsor-{ablakszel} picasapy={py_bal}..{py_jobb} picarust={pr_bal}..{pr_jobb} elteres_px={}/2 kuszob_px=1",
                 [py_bal.abs_diff(pr_bal), py_jobb.abs_diff(pr_jobb)]
                     .into_iter()
                     .max()
                     .unwrap_or(0)
             )
             .map_err(|hiba| hiba.to_string())?;
+            assert!(
+                [py_bal.abs_diff(pr_bal), py_jobb.abs_diff(pr_jobb)]
+                    .into_iter()
+                    .all(|elteres| elteres <= 1),
+                "az állapotsor tintaszéle több mint 1 px-cel eltér: PicasaPy={py_bal}..{py_jobb}, PicaRust={pr_bal}..{pr_jobb}"
+            );
         }
         if szoveg != vart {
             hianyzo_szovegek.push(format!(
                 "{ablakszel}x{ablakmag}: PicaRust={szoveg:?}, PicasaPy={vart:?}"
             ));
         }
-        if szel_elteres > 0 {
+        if szel_elteres > 1 {
             hianyzo_szelsok.push(format!(
                 "{ablakszel}x{ablakmag}: PicasaPy={py_bal}..{py_jobb}, PicaRust={pr_bal}..{pr_jobb}"
             ));
@@ -245,7 +258,7 @@ fn a_roviditett_feliratot_a_picasapy_kepekkel_960_es_680_px_en_merjuk() -> Resul
     );
     assert!(
         hianyzo_szelsok.is_empty(),
-        "a felirat széle több mint 3 px-cel eltér:\n{}",
+        "a felirat széle több mint 1 px-cel eltér:\n{}",
         hianyzo_szelsok.join("\n")
     );
 
@@ -255,36 +268,15 @@ fn a_roviditett_feliratot_a_picasapy_kepekkel_960_es_680_px_en_merjuk() -> Resul
     let regi_sorok = savkep(&proba);
     let (py_bal, _, py_jobb, _) = felirat_doboz(&py_680)?;
     let (regi_bal, _, regi_jobb, _) = felirat_doboz(&regi_sorok)?;
-    let regi_elteres = [py_bal.abs_diff(regi_bal), py_jobb.abs_diff(regi_jobb)]
-        .into_iter()
-        .filter(|&elteres| elteres > 3)
-        .count();
-    let (_, _, _, _, regi_pixel, regi_osszes) = felirat_elteres(&py_680, &regi_sorok)?;
+    let (_, _, _, _, regi_pixel, regi_osszes) = felirat_ink_elteres(&py_680, &regi_sorok)?;
     writeln!(
         kimenet,
-        "FELULETHUSEG_RONTAS: ketvegu-vagas-680 picasapy={py_bal}..{py_jobb} regi={regi_bal}..{regi_jobb} szel_eltero={regi_elteres}/2 nyers_raszter={regi_pixel}/{regi_osszes}"
+        "FELULETHUSEG-RONTAS: ketvegu-vagas-680 picasapy={py_bal}..{py_jobb} regi={regi_bal}..{regi_jobb} px_eltero={regi_pixel}/{regi_osszes}"
     )
     .map_err(|hiba| hiba.to_string())?;
-
-    proba
-        .kezelo
-        .allapotsor_utem(&proba.app, kezdet + Duration::from_secs(1));
-    assert_eq!(sav(&proba), KESKENY);
-    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or("nem található a munkafa gyökere")?;
-    let pr_kep = gyoker.join(".tmp/allapotsor-roviditett-680.png");
-    let mappa = pr_kep.parent().ok_or("hiányzik a képfájl mappája")?;
-    std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
-    savkep_png(&proba, &pr_kep)?;
-    let kepadat = std::fs::read(&pr_kep).map_err(|hiba| hiba.to_string())?;
-    for (sorszam, darab) in kepadat.chunks(2000).enumerate() {
-        let hexa: String = darab.iter().map(|bajt| format!("{bajt:02x}")).collect();
-        let sor = format!("KIADASKEP allapotsor-477-680 {sorszam} {hexa}\n");
-        kimenet
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-    }
+    assert!(
+        regi_pixel as f64 / (regi_osszes as f64) >= 0.05,
+        "a 680 px-es kétvégű levágás nem lépte át az 5%-os metrikát: {regi_pixel}/{regi_osszes}"
+    );
     Ok(())
 }

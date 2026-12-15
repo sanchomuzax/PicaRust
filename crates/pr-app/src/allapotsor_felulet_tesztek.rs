@@ -452,18 +452,6 @@ pub(super) fn savkep(proba: &Proba) -> Vec<Vec<(u8, u8, u8)>> {
         .collect()
 }
 
-pub(super) fn savkep_png(proba: &Proba, cel: &Path) -> Result<(), String> {
-    let meret = proba.ablak.size();
-    let bajtok = savkep(proba)
-        .into_iter()
-        .flatten()
-        .flat_map(|(r, g, b)| [r, g, b])
-        .collect();
-    let kep = image::RgbImage::from_raw(meret.width, 14, bajtok)
-        .ok_or("az állapotsor-kép puffere hibás méretű")?;
-    kep.save(cel).map_err(|hiba| hiba.to_string())
-}
-
 /// A PicasaPy állapotsorának két szöveg nélküli, 20 px-es oldalsó sávja.
 pub(super) type SavSorok = Vec<Vec<(u8, u8, u8)>>;
 
