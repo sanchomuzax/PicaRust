@@ -21,6 +21,9 @@ use pad::{
 #[path = "megnyitas_ezzel_kep_meres_tesztek.rs"]
 mod kep_meres;
 
+#[path = "megnyitas_ezzel_menu_490_tesztek.rs"]
+mod menu_490;
+
 #[test]
 fn az_almenu_a_programokat_mutatja_es_a_kattintott_elindul() -> Eredmeny {
     let t = Tarsitas::uj("almenu")?;

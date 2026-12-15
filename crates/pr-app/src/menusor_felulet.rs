@@ -240,6 +240,7 @@ fn panelt_epit(tetelek: &[Tetel], allapot: &ProgramAllapot, panelek: &mut Vec<Me
         .collect();
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
+        meres_tetelek: ModelRc::default(),
     });
     // néhány tucat panel van, a sorszám elfér
     i32::try_from(panelek.len() - 1).unwrap_or(-1)

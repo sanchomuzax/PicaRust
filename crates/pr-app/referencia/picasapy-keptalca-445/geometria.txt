@@ -1,0 +1,70 @@
+minimumWidth=1013
+tabla 400|Share:287 More:342|vonal=|rejtett=5
+tabla 480|Print:316 Share:371 More:426|vonal=|rejtett=4
+tabla 500|Print:324 Share:379 More:434|vonal=|rejtett=4
+tabla 560|Print:345 Email:400 Share:455 More:510|vonal=|rejtett=3
+tabla 600|Print:360 Email:415 Export:470 Share:525 More:580|vonal=|rejtett=2
+tabla 620|Print:367 Email:422 Export:477 Share:532 More:587|vonal=|rejtett=2
+tabla 621|Print:368 Email:423 Export:478 Share:533 More:588|vonal=|rejtett=2
+tabla 640|Print:375 Email:430 Export:485 Share:540 More:595|vonal=|rejtett=2
+tabla 670|Print:386 Email:441 Export:496 Share:551 More:606|vonal=|rejtett=2
+tabla 675|Print:387 Email:442 Export:497 Share:552 More:607|vonal=|rejtett=2
+tabla 676|Print:388 Email:443 Export:498 Share:553 Collage:608 Movie:663|vonal=|rejtett=0
+tabla 700|Print:397 Email:452 Export:507 Share:562 Collage:617 Movie:672|vonal=|rejtett=0
+tabla 763|Print:419 Email:474 Export:529 Share:584 Collage:639 Movie:694|vonal=|rejtett=0
+tabla 900|Print:470 Email:525 Export:580 Share:635 Collage:690 Movie:745|vonal=|rejtett=0
+tabla 935|Print:482 Email:537 Export:592 Share:647 Collage:702 Movie:757|vonal=|rejtett=0
+tabla 936|Print:483 Email:538 Export:593 Share:648 Collage:758 Movie:813|vonal=730,895|rejtett=0
+tabla 1000|Print:506 Email:561 Export:616 Share:671 Collage:781 Movie:836|vonal=753,918|rejtett=0
+tabla 1108|Print:545 Email:600 Export:655 Share:710 Collage:820 Movie:875|vonal=792,957|rejtett=0
+tabla 1109|Print:546 Email:601 Export:656 Order:711 Share:766 Blog:821 Collage:931 Movie:986|vonal=903,1068|rejtett=0
+tabla 1200|Print:579 Email:634 Export:689 Order:744 Share:799 Blog:854 Collage:964 Movie:1019|vonal=936,1101|rejtett=0
+tabla 1400|Print:652 Email:707 Export:762 Order:817 Share:872 Blog:927 Collage:1037 Movie:1092|vonal=1009,1174|rejtett=0
+ablak=1200x680 kijelolt=0
+trayPrintButton=x=579.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text='Nyomtatás'
+trayEmailButton=x=634.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text='E-mail'
+trayExportButton=x=689.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text='Exportálás'
+trayOrderButton=x=744.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayShareButton=x=799.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayBlogButton=x=854.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayCollageButton=x=964.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text='Kollázs'
+trayMovieButton=x=1019.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayMoreButton=x=799.0,y=635.0,w=53.0,h=36.0,visible=False,enabled=True,text='További lehetőségek...'
+buborek trayOrderButton@1200: x=636.2,y=611.0,w=268.6,h=20.0
+buborek trayBlogButton@1200: x=742.5,y=611.0,w=276.0,h=20.0
+buborek trayShareButton@1200: nem jelenik meg (hovered=True)
+buborek trayPrintButton@1200: x=570.8,y=611.0,w=69.3,h=20.0
+ablak=670x680 kijelolt=0
+trayPrintButton=x=386.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text='Nyomtatás'
+trayEmailButton=x=441.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text='E-mail'
+trayExportButton=x=496.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text='Exportálás'
+trayOrderButton=x=551.0,y=635.0,w=53.0,h=36.0,visible=False,enabled=False,text=''
+trayShareButton=x=551.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayBlogButton=x=661.0,y=635.0,w=53.0,h=36.0,visible=False,enabled=False,text=''
+trayCollageButton=x=771.0,y=635.0,w=53.0,h=36.0,visible=False,enabled=False,text='Kollázs'
+trayMovieButton=x=826.0,y=635.0,w=53.0,h=36.0,visible=False,enabled=False,text=''
+trayMoreButton=x=606.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=True,text='További lehetőségek...'
+buborek trayShareButton@670: nem jelenik meg (hovered=True)
+buborek trayPrintButton@670: x=377.8,y=611.0,w=69.3,h=20.0
+buborek trayMoreButton@670: x=480.4,y=611.0,w=189.6,h=20.0
+menu nyitva=True x=606.0,y=561.0,w=55.0,h=72.0
+trayMoreItem=x=606.0,y=561.0,w=55.0,h=36.0,visible=True,enabled=False,text='Kollázs'
+trayMoreItem=x=606.0,y=597.0,w=55.0,h=36.0,visible=True,enabled=False,text=''
+tiltott tetelre kattintas utan nyitva=True
+Esc utan nyitva=True
+More gomb ujabb kattintasa utan nyitva=True
+kontroll (menu nelkul 366,305) kijelolt=[0.0]
+kivul (talca 120,660) utan nyitva=False kijelolt=[]->[]
+kivul (belyegkep 366,305) utan nyitva=False kijelolt=[]->[0.0]
+ablak=1200x680 kijelolt=[0.0]
+trayPrintButton=x=579.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=True,text='Nyomtatás'
+trayEmailButton=x=634.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=True,text='E-mail'
+trayExportButton=x=689.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=True,text='Exportálás'
+trayOrderButton=x=744.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayShareButton=x=799.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayBlogButton=x=854.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=False,text=''
+trayCollageButton=x=964.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=True,text='Kollázs'
+trayMovieButton=x=1019.0,y=635.0,w=53.0,h=36.0,visible=True,enabled=True,text=''
+trayMoreButton=x=799.0,y=635.0,w=53.0,h=36.0,visible=False,enabled=True,text='További lehetőségek...'
+trayMoreItem(kijelolt)=x=606.0,y=561.0,w=55.0,h=36.0,visible=True,enabled=True,text='Kollázs'
+trayMoreItem(kijelolt)=x=606.0,y=597.0,w=55.0,h=36.0,visible=True,enabled=True,text=''

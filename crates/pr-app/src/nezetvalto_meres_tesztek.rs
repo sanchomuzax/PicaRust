@@ -1,9 +1,7 @@
 //! A fő eszköztár nézetváltójának mért képi összevetése (#478).
 
-use std::io::Write;
-use std::path::Path;
-
 use super::{kepek_osszevetese, kepernyokep_moddal, keptar_ir, TesztMappa};
+use std::io::Write;
 
 const NEZETVALTO_X: u32 = 160;
 const NEZETVALTO_Y: u32 = 38;
@@ -17,18 +15,13 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
     let keptar = mappa.0.join("keptar");
     let gyorstar = mappa.0.join("gyorstar");
     keptar_ir(&keptar, &gyorstar)?;
-    let py_mappa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
-        .join(".meres/picasapy-toolbar");
-    // a `.meres` gitből kizárt: a CI-n nincs PicasaPy-referencia, ott az összevetés kimarad
-    if !py_mappa.is_dir() {
-        println!("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
-        return Ok(());
-    }
+    let py_mappa = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-toolbar",
+        "mappalista_kep_picasapy.py",
+        None,
+    )?;
 
-    for (fa_nezet, nev, py_nev) in [(false, "lapos", "flat"), (true, "fa", "tree")] {
+    for (fa_nezet, nev) in [(false, "lapos"), (true, "fa")] {
         crate::beallitas_tar::kiir(
             &gyorstar,
             &[(
@@ -39,7 +32,12 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
         let rust_kep = mappa.0.join(format!("picarust-{nev}.png"));
         kepernyokep_moddal(&keptar, &gyorstar, &rust_kep, "none")?;
 
-        let py_kep = py_mappa.join(format!("picasapy-{py_nev}.png"));
+        let py_kep = crate::kepernyokep::referencia_mappabol(
+            &py_mappa,
+            "picasapy-toolbar",
+            &format!("picasapy-{nev}.png"),
+            "mappalista_kep_picasapy.py",
+        )?;
         let rust = image::open(&rust_kep)
             .map_err(|hiba| format!("{} nem olvasható: {hiba}", rust_kep.display()))?
             .into_rgb8();
