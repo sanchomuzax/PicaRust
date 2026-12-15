@@ -380,18 +380,13 @@ fn a_tovabbi_gomb_eszkoztippje_az_ablakon_belul_marad() -> Result<(), String> {
     Ok(())
 }
 
-/// A PicasaPy-referenciaképek mappája: környezeti változóból, annak híján a munkafa
-/// `.meres/picasapy-keptalca-445/` mappájából. A CI-n nincs (a `.meres` gitből kizárt).
-fn picasapy_referencia() -> Result<Option<PathBuf>, String> {
-    if let Some(mappa) = std::env::var_os("PICARUST_PICASAPY_KEPTALCA_DIR") {
-        return Ok(Some(PathBuf::from(mappa)));
-    }
-    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
-    let alap = munkafa.join(".meres").join("picasapy-keptalca-445");
-    Ok(alap.is_dir().then_some(alap))
+/// A PicasaPy-referenciaképek mappája.
+fn picasapy_referencia() -> Result<PathBuf, String> {
+    crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-keptalca-445",
+        "keptalca_muveletsor_picasapy.py",
+        Some("PICARUST_PICASAPY_KEPTALCA_DIR"),
+    )
 }
 
 /// A gomb feliratsávjában a háttértől eltérő képpontok befoglalója `[x0, y0, x1, y1]`.
@@ -425,7 +420,12 @@ struct Osszevetes<'a> {
 /// feliratsorokon kívül (keret, ikon, háttér) a 12-es küszöbön 1% a határ. A betűrajzot a
 /// Slint és a Qt eltérően készíti, ezért a feliratoknál a befoglaló helye a mérce (1 px).
 fn merj(mappa: &Path, kep: &RgbImage, o: &Osszevetes<'_>) -> Result<Vec<String>, String> {
-    let ut = mappa.join(o.py_nev);
+    let ut = crate::kepernyokep::referencia_mappabol(
+        mappa,
+        "picasapy-keptalca-445",
+        o.py_nev,
+        "keptalca_muveletsor_picasapy.py",
+    )?;
     let py = image::open(&ut)
         .map_err(|hiba| format!("{} nem olvasható: {hiba}", ut.display()))?
         .into_rgb8();
@@ -499,13 +499,7 @@ fn merj(mappa: &Path, kep: &RgbImage, o: &Osszevetes<'_>) -> Result<Vec<String>,
 
 #[test]
 fn a_gombsor_es_a_menu_a_picasapy_kepevel_egyezik() -> Result<(), String> {
-    let Some(mappa) = picasapy_referencia()? else {
-        return writeln!(
-            std::io::stdout().lock(),
-            "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"
-        )
-        .map_err(|h| h.to_string());
-    };
+    let mappa = picasapy_referencia()?;
     let proba = Proba::uj(MAGAS)?;
 
     let kep = rajz(&proba, 1200)?;
@@ -582,13 +576,7 @@ fn tipp_merete(kep: &RgbImage, x: u32, szelesseg: u32) -> Option<([u32; 2], [u32
 
 #[test]
 fn az_eszkoztipp_a_picasapy_kepevel_egyezik() -> Result<(), String> {
-    let Some(mappa) = picasapy_referencia()? else {
-        return writeln!(
-            std::io::stdout().lock(),
-            "FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)"
-        )
-        .map_err(|h| h.to_string());
-    };
+    let mappa = picasapy_referencia()?;
     let proba = Proba::uj(MAGAS)?;
     // (állapot, referenciakép, ablakszélesség, gombközép, a gombsor és a súgó sávja `x, szélesség`)
     let esetek: [(&str, &str, u32, f32, [u32; 2]); 3] = [
@@ -617,7 +605,12 @@ fn az_eszkoztipp_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     let mut hibak = Vec::new();
     for (allapot, py_nev, szelesseg, kozep, [x, sz]) in esetek {
         let (_, kep) = eszkoztipp(&proba, szelesseg, kozep)?;
-        let ut = mappa.join(py_nev);
+        let ut = crate::kepernyokep::referencia_mappabol(
+            &mappa,
+            "picasapy-keptalca-445",
+            py_nev,
+            "keptalca_muveletsor_picasapy.py",
+        )?;
         let py = image::open(&ut)
             .map_err(|hiba| format!("{} nem olvasható: {hiba}", ut.display()))?
             .into_rgb8();
