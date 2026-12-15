@@ -48,6 +48,8 @@ struct Forras {
     albumok: AlbumLista,
     most: Option<IdorendDatum>,
     mutatott: Vec<String>,
+    megnyitott: Vec<String>,
+    albumban: bool,
 }
 
 impl Mappaforras for Forras {
@@ -61,6 +63,14 @@ impl Mappaforras for Forras {
 
     fn most(&self) -> Option<IdorendDatum> {
         self.most
+    }
+
+    fn albumban(&self) -> bool {
+        self.albumban
+    }
+
+    fn mappa_megnyitva(&mut self, _app: &AppWindow, ut: &str) {
+        self.megnyitott.push(ut.to_string());
     }
 
     fn mappat_mutat(&mut self, _app: &AppWindow, _allapot: &Rc<RefCell<Allapot>>, ut: &str) {
@@ -164,6 +174,8 @@ impl Pad {
             albumok: albumlista::osszeallit(&[], 0),
             most: None,
             mutatott: Vec::new(),
+            megnyitott: Vec::new(),
+            albumban: false,
         }));
         bekot(&proba.app, &allapot, &forras);
         let (ki, _be) = mpsc::channel();
@@ -519,12 +531,34 @@ fn az_esc_kilep_es_a_kivalasztott_mappara_visz() -> Result<(), String> {
         pad.forras.borrow().mutatott,
         [mappa_utja("tel").to_string_lossy().into_owned()]
     );
+    // a mappa megnyitása törli az olvasatlan jelölést (#502)
+    assert_eq!(
+        pad.forras.borrow().megnyitott,
+        [mappa_utja("tel").to_string_lossy().into_owned()]
+    );
     // a mappa első képe kijelölve, mint a PicasaPyban
     assert_eq!(*pad.kattintott.borrow(), [(6, false, false)]);
     assert_eq!(
         pad.proba.visszak.get(),
         0,
         "az Esc a könyvtárhoz is eljutott"
+    );
+    Ok(())
+}
+
+#[test]
+fn az_albumnezetbol_kilepve_is_megnyitottnak_szamit_a_mappa() -> Result<(), String> {
+    let pad = Pad::uj()?;
+    pad.forras.borrow_mut().albumban = true;
+    pad.nyitva_varva()?;
+    pad.lep("Right")?;
+    pad.proba.billentyuzik("Esc")?;
+    assert!(!pad.nyitva());
+    // az albumnézet saját ága viszi a mappára, de a jelölés itt is törlődik
+    assert!(pad.forras.borrow().mutatott.is_empty());
+    assert_eq!(
+        pad.forras.borrow().megnyitott,
+        [mappa_utja("tel").to_string_lossy().into_owned()]
     );
     Ok(())
 }

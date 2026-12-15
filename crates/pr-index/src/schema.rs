@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 7;
+pub const SHEMA_VERZIO: i64 = 8;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -26,7 +26,7 @@ fn tarolt_verzio(kapcsolat: &Connection) -> Result<i64, rusqlite::Error> {
     kapcsolat.query_row("PRAGMA user_version", [], |sor| sor.get(0))
 }
 
-/// A v4, v5 és v6 indexet helyben, lépcsőzetesen frissíti a 7-es verzióra.
+/// A v4, v5, v6 és v7 indexet helyben, lépcsőzetesen frissíti a 8-as verzióra.
 pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::Error> {
     if tarolt_verzio(kapcsolat)? == 4 {
         let albumdatumok = crate::albumdatum::migracios_visszatoltes(kapcsolat)?;
@@ -54,6 +54,23 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
         if tarolt_verzio(&tx)? == 6 {
             tx.execute_batch(ARC_TABLAK)?;
             tx.pragma_update(None, "user_version", 7)?;
+        }
+        tx.commit()?;
+    }
+    if tarolt_verzio(kapcsolat)? == 7 {
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 7 {
+            // Az oszlop meglétét is nézi: a régi verziót a friss indexből gyártó próbák
+            // az új oszlopot megtartják.
+            if !tabla_oszlopok(&tx, "mappak")?
+                .iter()
+                .any(|oszlop| oszlop.0 == "unread")
+            {
+                tx.execute_batch(
+                    "ALTER TABLE mappak ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;",
+                )?;
+            }
+            tx.pragma_update(None, "user_version", 8)?;
         }
         tx.commit()?;
     }
@@ -97,7 +114,7 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
     })
 }
 
-/// A v7 index tábláinak, kulcsainak és indexeinek ellenőrzése.
+/// A v8 index tábláinak, kulcsainak és indexeinek ellenőrzése.
 fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
     let mappak = tabla_oszlopok(kapcsolat, "mappak")?;
     let kepek = tabla_oszlopok(kapcsolat, "kepek")?;
@@ -108,6 +125,7 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
             ("datum".to_string(), "TEXT".to_string(), false, 0),
             ("has_ini".to_string(), "INTEGER".to_string(), true, 0),
             ("hidden".to_string(), "INTEGER".to_string(), true, 0),
+            ("unread".to_string(), "INTEGER".to_string(), true, 0),
         ];
     let kepek_ervenyes = kepek
         == vec![
@@ -270,7 +288,8 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             nev TEXT NOT NULL,
             datum TEXT,
             has_ini INTEGER NOT NULL DEFAULT 0,
-            hidden INTEGER NOT NULL DEFAULT 0
+            hidden INTEGER NOT NULL DEFAULT 0,
+            unread INTEGER NOT NULL DEFAULT 0
          );
          CREATE TABLE kepek (
             id INTEGER PRIMARY KEY NOT NULL,
