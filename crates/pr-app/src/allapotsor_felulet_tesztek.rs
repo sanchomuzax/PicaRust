@@ -27,12 +27,12 @@ fn meres(eset: &str) -> Result<&'static MeresSor, String> {
         .ok_or_else(|| format!("nincs ilyen mérés: {eset}"))
 }
 
-fn mert(eset: &str) -> Result<&'static str, String> {
+pub(super) fn mert(eset: &str) -> Result<&'static str, String> {
     meres(eset).map(|sor| sor.vart)
 }
 
 /// Egy kijelölt kép mért sora.
-fn mert_egy(eset: &str) -> Result<&'static str, String> {
+pub(super) fn mert_egy(eset: &str) -> Result<&'static str, String> {
     PICASAPY_EGY_KEP
         .iter()
         .find(|sor| sor.eset == eset)
@@ -49,7 +49,7 @@ fn mert_nezo(eset: &str) -> Result<&'static str, String> {
 }
 
 /// A mérés két mappája képenként úgy, ahogy az index adná.
-fn indexadatok() -> Result<AllapotAdatok, String> {
+pub(super) fn indexadatok() -> Result<AllapotAdatok, String> {
     let mut adatok = AllapotAdatok::new();
     for (eset, mappa) in [("felulet_album", "album"), ("felulet_masodik", "masodik")] {
         for (index, kep) in meres(eset)?.kepek.iter().enumerate() {
@@ -91,7 +91,7 @@ fn belyegkepek_megjonnek(proba: &Proba) -> Result<(), String> {
 }
 
 /// Két mappa (6 és 2 kép); az index adatai a háttérszálak üzenetén érkeznek.
-fn proba() -> Result<Proba, String> {
+pub(super) fn proba() -> Result<Proba, String> {
     let mut proba = Proba::ket_mappas()?;
     proba
         .kezelo
@@ -114,11 +114,11 @@ fn ket_utem(proba: &mut Proba, most: Instant) {
         .allapotsor_utem(&proba.app, most + Duration::from_millis(300));
 }
 
-fn utem_ekkor(proba: &mut Proba, most: Instant) {
+pub(super) fn utem_ekkor(proba: &mut Proba, most: Instant) {
     proba.kezelo.allapotsor_utem(&proba.app, most);
 }
 
-fn mp(kezdet: Instant, masodperc: u64) -> Instant {
+pub(super) fn mp(kezdet: Instant, masodperc: u64) -> Instant {
     kezdet + Duration::from_secs(masodperc)
 }
 

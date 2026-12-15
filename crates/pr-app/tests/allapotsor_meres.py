@@ -302,8 +302,105 @@ def _magyar_forditas(forras: Path, mappa: Path) -> Path:
     return kimenet
 
 
-def _merj() -> str:
-    gyoker = os.environ.get("PICASAPY_ROOT")
+class NezoKepRekord(NamedTuple):
+    folder_path: str
+    name: str
+    size: int
+    taken_at: str | None
+    sort_mtime_ns: int
+    width: int | None
+    height: int | None
+    keywords: str | None
+
+
+class NezoRovid(NamedTuple):
+    """A képnéző rövid sávjának mérési esete (`viewerInfoShort=True`)."""
+
+    eset: str
+    mappa: str
+    nev: str
+    sorszam: int
+    osszes: int
+    meret: int
+    felvetel: str | None = "2026-01-02T10:11:12"
+    fajlido: str = "2020-06-15T12:00:00"
+    szelesseg: int | None = 4000
+    magassag: int | None = 3000
+    cimkek: str | None = None
+
+
+def _nezo_rovid_esetek() -> list[NezoRovid]:
+    return [
+        NezoRovid("teljes_tobb_kepen_belul", "Nyaralás", "IMG_0001.jpg", sorszam=2, osszes=5, meret=1_572_864),
+        NezoRovid(
+            "cimkekkel_mappaban",
+            "AI",
+            "JonasBen.png",
+            sorszam=3,
+            osszes=82,
+            meret=826_368,
+            felvetel="2023-05-10T16:30:05",
+            szelesseg=896,
+            magassag=1344,
+            cimkek="AI image, portrait",
+        ),
+        NezoRovid(
+            "datum_es_meret_nelkul",
+            "Videok",
+            "film.mp4",
+            sorszam=1,
+            osszes=2,
+            meret=1_572_864,
+            felvetel=None,
+            fajlido="nulla",
+            szelesseg=None,
+            magassag=None,
+        ),
+        NezoRovid(
+            "fajlido_bajtban",
+            "album",
+            "4.jpg",
+            sorszam=5,
+            osszes=8,
+            meret=500,
+            felvetel=None,
+            fajlido="2020-06-15T12:00:00",
+            szelesseg=None,
+            magassag=None,
+        ),
+        NezoRovid(
+            "felulet_0",
+            "album",
+            "0.jpg",
+            sorszam=1,
+            osszes=8,
+            meret=ALBUM[0].meret,
+            felvetel=ALBUM[0].felvetel,
+            szelesseg=None,
+            magassag=None,
+        ),
+        NezoRovid(
+            "felulet_4",
+            "album",
+            "4.jpg",
+            sorszam=5,
+            osszes=8,
+            meret=ALBUM[4].meret,
+            felvetel=None,
+            fajlido=ALBUM[4].fajlido,
+            szelesseg=None,
+            magassag=None,
+        ),
+    ]
+
+
+class _PhotosStub:
+    def __init__(self) -> None:
+        self.photos: list[NezoKepRekord] = []
+
+
+def _merj(picasapy_root: Path | None = None) -> str:
+    gyoker = str(picasapy_root) if picasapy_root is not None else os.environ.get("PICASAPY_ROOT")
     if not gyoker:
         raise SystemExit("Állítsd be a PICASAPY_ROOT változót a PicasaPy munkafára.")
     forras = Path(gyoker).expanduser() / "src"
@@ -311,10 +408,16 @@ def _merj() -> str:
     os.environ["TZ"] = "UTC"
     time.tzset()
 
-    from PySide6.QtCore import QCoreApplication, QLocale, QTranslator
-
-    from picasapy.app import busy_activity, formatting, formatting_info, formatting_status
+    from picasapy.app import (
+        busy_activity,
+        formatting,
+        formatting_info,
+        formatting_status,
+    )
+    from picasapy.app.controller import AppController
+    from picasapy.app.controller_content_info_mixin import ContentInfoMixin
     from picasapy.index.photo_date import photo_date
+    from PySide6.QtCore import QCoreApplication, QLocale, QObject, QTranslator
 
     app = QCoreApplication.instance() or QCoreApplication([])
     terulet = QLocale(QLocale.Language.Hungarian, QLocale.Country.Hungary)
@@ -370,6 +473,8 @@ def _merj() -> str:
     sorok.append("];")
     sorok += _egy_kep_tabla(terulet, formatting, formatting_info, photo_date)
     sorok += _nezo_tabla()
+    sorok += _nezo_rovid_tabla(forras, QCoreApplication, QObject, AppController, ContentInfoMixin, photo_date)
+    sorok += _kollazs_tabla(forras, QCoreApplication)
     sorok += _munka_tabla(busy_activity)
     sorok += _index_cimke_tabla(
         forras, terulet, formatting, formatting_info, formatting_status, tobbes
@@ -429,6 +534,84 @@ def _nezo_tabla() -> list[str]:
     return sorok
 
 
+def _nezo_rovid_tabla(
+    forras: Path, QCoreApplication, QObject, AppController, ContentInfoMixin, photo_date
+) -> list[str]:
+    class _NezoVezerlo(ContentInfoMixin, QObject):
+        def __init__(self) -> None:
+            super().__init__()
+            self._photos = _PhotosStub()
+
+        szamlalo_szoveg = staticmethod(AppController.szamlalo_szoveg)
+
+    vezerlo = _NezoVezerlo()
+    sorok = [
+        "",
+        "pub struct NezoRovidSor {",
+        "    pub eset: &'static str,",
+        "    pub mappa: &'static str,",
+        "    pub nev: &'static str,",
+        "    pub sorszam: usize,",
+        "    pub osszes: usize,",
+        "    pub meret: u64,",
+        "    pub felvetel: Option<&'static str>,",
+        "    pub fajlido: Option<&'static str>,",
+        "    pub fajlido_pozitiv: bool,",
+        "    pub szelesseg: Option<u32>,",
+        "    pub magassag: Option<u32>,",
+        "    pub kulcsszavak: Option<&'static str>,",
+        "    pub vart: &'static str,",
+        "}",
+        "",
+        "pub const PICASAPY_NEZO_ROVID: &[NezoRovidSor] = &[",
+    ]
+    for eset in _nezo_rovid_esetek():
+        ns = 0 if eset.fajlido == "nulla" else _nanosec(eset.fajlido)
+        rekord = NezoKepRekord(
+            f"/keptar/{eset.mappa}",
+            eset.nev,
+            eset.meret,
+            eset.felvetel,
+            ns,
+            eset.szelesseg,
+            eset.magassag,
+            eset.cimkek,
+        )
+        masik = NezoKepRekord(f"/keptar/{eset.mappa}", "masik.jpg", 100, None, 0, None, None, None)
+        vezerlo._photos.photos = [masik] * eset.osszes
+        vezerlo._photos.photos[eset.sorszam - 1] = rekord
+        vezerlo.setViewerInfoShort(False)
+        hosszu = vezerlo.viewerInfo(eset.sorszam - 1)
+        if not hosszu.startswith(f"{eset.mappa} > ") or f"({eset.osszes} / {eset.sorszam})" not in hosszu:
+            raise AssertionError(f"A hosszú néző-alak hibás ({eset.eset}): {hosszu!r}")
+        vezerlo.setViewerInfoShort(True)
+        vart = vezerlo.viewerInfo(eset.sorszam - 1)
+        if f"{eset.mappa} > " in vart or f"({eset.osszes} / {eset.sorszam})" in vart:
+            raise AssertionError(f"A rövid néző-alakban maradt előtag/számláló ({eset.eset}): {vart!r}")
+        fajlido = photo_date(rekord._replace(taken_at=None))[:19]
+        sorok.append(
+            f"    NezoRovidSor {{ eset: {_rust_szoveg(eset.eset)}, mappa: {_rust_szoveg(eset.mappa)}, "
+            f"nev: {_rust_szoveg(eset.nev)}, sorszam: {eset.sorszam}, osszes: {eset.osszes}, "
+            f"meret: {eset.meret}, felvetel: {_rust_opcio(eset.felvetel)}, "
+            f"fajlido: {_rust_opcio(fajlido)}, fajlido_pozitiv: {str(ns > 0).lower()}, "
+            f"szelesseg: {_rust_szam(eset.szelesseg)}, magassag: {_rust_szam(eset.magassag)}, "
+            f"kulcsszavak: {_rust_opcio(eset.cimkek)}, vart: {_rust_szoveg(vart)} }},"
+        )
+    sorok.append("];")
+    return sorok
+
+
+def _kollazs_tabla(forras: Path, QCoreApplication) -> list[str]:
+    tray_bar_qml = (forras / "picasapy" / "app" / "qml" / "PicasaPy" / "TrayBar.qml").read_text(
+        encoding="utf-8"
+    )
+    kulcs = "Waiting for the collage to be created…"
+    if f'qsTr("{kulcs}")' not in tray_bar_qml:
+        raise AssertionError("A TrayBar.qml-ben nem található a collageWaitText kulcsa.")
+    vart = QCoreApplication.translate("TrayBar", kulcs)
+    return ["", f"pub const PICASAPY_KOLLAZS_VARAKOZAS: &str = {_rust_szoveg(vart)};"]
+
+
 def _munka_tabla(busy_activity) -> list[str]:
     """A munkanevek, és a felirat egy, két és négy futó munkánál (a legfrissebb az utolsó)."""
     nevek = [(nev, busy_activity.munka_neve(szal)) for nev, szal in MUNKAK]
@@ -440,6 +623,109 @@ def _munka_tabla(busy_activity) -> list[str]:
         sorok.append(f"    ({db}, {_rust_szoveg(felirat)}),")
     sorok.append("];")
     return sorok
+
+
+def _referencia_sav_keszit(picasapy: Path, kimenet: Path) -> None:
+    """A PicasaPy offscreen kollázs-várakozó állapotsorának sávképe."""
+    import shutil
+
+    src = str(picasapy.expanduser().resolve() / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    kimenet.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="allapotsor-ref-") as munka_str:
+        munka = Path(munka_str)
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        os.environ["QT_QUICK_BACKEND"] = "software"
+        os.environ["QML_DISABLE_DISK_CACHE"] = "1"
+        os.environ["QT_QPA_PLATFORMTHEME"] = ""
+        for kulcs, nev in (
+            ("HOME", "home"),
+            ("XDG_DATA_HOME", "xdg_data"),
+            ("XDG_CACHE_HOME", "xdg_cache"),
+            ("XDG_CONFIG_HOME", "xdg_config"),
+        ):
+            mappa = munka / nev
+            mappa.mkdir(parents=True, exist_ok=True)
+            os.environ[kulcs] = str(mappa)
+        keptar = munka / "keptar"
+        (keptar / "album").mkdir(parents=True)
+        from PIL import Image
+
+        Image.new("RGB", (120, 90), (70, 110, 160)).save(keptar / "album" / "0.jpg", "JPEG", quality=92)
+        (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
+        (munka / "xdg_config" / "picasapy" / "WatchedFolders.txt").write_text(str(keptar) + "\n", encoding="utf-8")
+
+        from picasapy.app import application as app_mod
+        from picasapy.app.application_services import _indulasi_idovonal
+        from picasapy.app.application_startup_state import _startup_step_read_arguments
+        from picasapy.app.quick_view import parse_launch_arguments
+        from picasapy.index import open_index
+        from picasapy.index.sync import sync_tree
+        from PySide6.QtCore import QObject, QPointF, QSettings, Qt
+        from PySide6.QtGui import QGuiApplication
+
+        QGuiApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
+        app_mod.allitsd_be_a_stilust()
+        qt_app = QGuiApplication.instance() or QGuiApplication(["picasapy", str(keptar)])
+        qt_app.setApplicationName("PicasaPy")
+        qt_app.setOrganizationName("PicasaPy")
+        app_mod._install_ui_font(qt_app)
+        if app_mod._install_translator(qt_app, "hu") is None:
+            raise RuntimeError("a magyar fordítás nem tölthető be")
+        settings = QSettings("PicasaPy", "PicasaPy")
+        settings.setValue("general/language", "hu")
+        settings.setValue("general/language_asked", True)
+        settings.sync()
+
+        argv = ["picasapy", str(keptar)]
+        elso = _startup_step_read_arguments(argv, None)
+        timeline, argv = _indulasi_idovonal(elso.argv)
+        launch_arguments = parse_launch_arguments(argv)
+        state = app_mod._startup_step_prepare_state(elso, argv, timeline, launch_arguments, argv)
+        state.app = qt_app
+        state.early_error_log = munka / "early.log"
+        app_mod._startup_step_prepare_storage(state, bootstrap_storage=lambda: app_mod._bootstrap_storage())
+        state.startup_status.finish()
+        state.roots = (str(keptar),)
+        app_mod._startup_step_prepare_index_and_main_controller(state)
+        app_mod._startup_step_create_edit_and_file_controllers(state)
+        app_mod._startup_step_create_library_controllers(state)
+        app_mod._startup_step_create_qml_engine(state)
+        app_mod._startup_step_register_qml_context(state)
+        if app_mod._startup_step_load_qml(state) is not None:
+            raise RuntimeError("a Main.qml betöltése sikertelen")
+        ablak = state.engine.rootObjects()[0]
+        ablak.resize(1000, 680)
+        ablak.show()
+        with open_index(state.data_dir / "index.db") as conn:
+            sync_tree(conn, keptar)
+        kesz = [False]
+        state.controller.syncFinished.connect(lambda: kesz.__setitem__(0, True))
+        state.controller.start()
+        hatarido = time.monotonic() + 20.0
+        while not kesz[0] and time.monotonic() < hatarido:
+            qt_app.processEvents()
+            time.sleep(0.02)
+        try:
+            state.controller.setStatusActivityEnabled(False)
+            state.controller._set_rendering(True)
+            for _ in range(10):
+                qt_app.processEvents()
+                time.sleep(0.02)
+            bar = ablak.findChild(QObject, "trayInfoBar")
+            bar_pos = bar.mapToScene(QPointF(0, 0))
+            kep = ablak.grabWindow()
+            kep.copy(0, int(bar_pos.y()), 1000, int(bar.property("height"))).save(
+                str(kimenet / "picasapy-kollazs-varakozas-sav.png")
+            )
+        finally:
+            state.controller.shutdown()
+            state.screen_capture_controller.shutdown()
+            state.edit_controller.cancelPendingPreview()
+            state.edit_controller.waitForBackgroundWorkers(2.0)
+            app_mod._shutdown_application_qml(state, 0)
+            shutil.rmtree(munka, ignore_errors=True)
 
 
 def _index_cimke_tabla(
@@ -526,8 +812,16 @@ def _index_cimke_tabla(
 def main() -> int:
     elemzo = argparse.ArgumentParser(description=__doc__)
     elemzo.add_argument("--check", type=Path, help="a beágyazott tábla, amellyel össze kell vetni")
+    elemzo.add_argument("--picasapy", type=Path, help="a PicasaPy munkafa gyökere (alapból PICASAPY_ROOT)")
+    elemzo.add_argument("--kep-kimenet", type=Path, help="a PicasaPy offscreen állapotsor-referenciák mappája")
     kapcsolok = elemzo.parse_args()
-    tabla = _merj()
+    if kapcsolok.kep_kimenet is not None:
+        gyoker = kapcsolok.picasapy or Path(os.environ.get("PICASAPY_ROOT", ""))
+        if not str(gyoker):
+            raise SystemExit("Állítsd be a PICASAPY_ROOT változót vagy a --picasapy kapcsolót.")
+        _referencia_sav_keszit(gyoker, kapcsolok.kep_kimenet)
+        return 0
+    tabla = _merj(kapcsolok.picasapy)
     if kapcsolok.check is None:
         sys.stdout.write(tabla)
         return 0

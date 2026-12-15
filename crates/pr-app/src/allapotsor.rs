@@ -403,6 +403,20 @@ fn cimke_nevek(lista: &str) -> impl Iterator<Item = &str> {
         .filter(|cimke| !cimke.is_empty())
 }
 
+/// Kollázs készítése közbeni várakozó szöveg (`TrayBar.collageWaitText`).
+pub(super) const KOLLAZS_VARAKOZAS: &str = "Várakozás a kollázs elkészítésére…";
+
+/// A néző rövid állapotsor-szövege (`viewerInfoShort=true`): név, dátum, felbontás, méret,
+/// címkék, a `mappa > ` előtag és az `(összes / aktuális)` számláló nélkül.
+pub(super) fn nezo_rovid_szoveg(allapot: &Allapot) -> String {
+    allapot
+        .nezett
+        .and_then(|id| allapot.fotok.get(id))
+        .map_or_else(String::new, |foto| {
+            egy_kep_szovege(allapot.felirat_adatok().get(foto.ut.as_os_str()), foto)
+        })
+}
+
 /// A kép címkenevei: az elsődleges `kulcsszavak` mezőből, annak híján a `cimkek` vektorból.
 fn kulcsszo_elemek<'a>(
     kulcsszavak: Option<&'a str>,
@@ -486,6 +500,9 @@ const FRISSITES: Duration = Duration::from_millis(500);
 /// A felhasználói bevitel látható nyomai: a rács és az oldalsáv görgetése, a keresőszó.
 type Nyom = (f32, f32, SharedString);
 
+/// Az állapotsor gyors reagálású állapotjelzői: kollázs, néző, rövid alak, nézett kép.
+type AllapotJelzo = (bool, bool, bool, Option<usize>);
+
 /// Az állapotsor saját állapota a kezelőben.
 #[derive(Default)]
 pub(super) struct Sav {
@@ -493,6 +510,7 @@ pub(super) struct Sav {
     nyom: Option<Nyom>,
     utolso_rajz: Option<Instant>,
     utolso_felirat: Option<String>,
+    utolso_jelzo: AllapotJelzo,
     tartalom: RefCell<Option<Gyorsitott>>,
     prioritas: StatusPrioritas,
     nyers_szoveg: RefCell<Option<String>>,
@@ -540,6 +558,12 @@ impl Kezelo {
         let helyzet = self.munkahelyzet(app);
         self.sav.jelzo.frissit(helyzet, most);
         let felirat = self.sav.jelzo.felirat();
+        let jelzo = (
+            app.get_kollazs_keszul(),
+            app.get_nezo_nyitva(),
+            app.get_nezo_rovid_allapot(),
+            self.allapot.borrow().nezett,
+        );
         let hely = allapotsor_hely(app);
         let meret_valtozott = self
             .sav
@@ -550,9 +574,10 @@ impl Kezelo {
             .sav
             .utolso_rajz
             .is_none_or(|ido| most.saturating_duration_since(ido) >= FRISSITES);
-        if esedekes || felirat != self.sav.utolso_felirat {
+        if esedekes || felirat != self.sav.utolso_felirat || jelzo != self.sav.utolso_jelzo {
             self.sav.utolso_rajz = Some(most);
             self.sav.utolso_felirat = felirat;
+            self.sav.utolso_jelzo = jelzo;
             self.allapotsor(app);
         } else if meret_valtozott {
             self.sav.ujrarovidit(app);
@@ -608,10 +633,25 @@ impl Kezelo {
                 .allapotot_kiirva_rovidit(app, "Képtár betöltése...");
             return;
         }
-        let munka = self.sav.jelzo.felirat();
+        if let Some(munka) = self.sav.jelzo.felirat() {
+            *self.sav.prioritas.borrow_mut() = Some(munka.clone());
+            self.sav.allapotot_kiirva_rovidit(app, &munka);
+            return;
+        }
+        if app.get_kollazs_keszul() {
+            *self.sav.prioritas.borrow_mut() = None;
+            self.sav.allapotot_kiirva_rovidit(app, KOLLAZS_VARAKOZAS);
+            return;
+        }
+        if app.get_nezo_nyitva() && app.get_nezo_rovid_allapot() {
+            *self.sav.prioritas.borrow_mut() = None;
+            let szoveg = nezo_rovid_szoveg(&self.allapot.borrow());
+            self.sav.allapotot_kiirva_rovidit(app, &szoveg);
+            return;
+        }
         // változatlan érték nem rajzoltat újra
-        *self.sav.prioritas.borrow_mut() = munka.clone();
-        let szoveg = munka.unwrap_or_else(|| self.kepadatok_szovege(app));
+        *self.sav.prioritas.borrow_mut() = None;
+        let szoveg = self.kepadatok_szovege(app);
         self.sav.allapotot_kiirva_rovidit(app, &szoveg);
     }
 
