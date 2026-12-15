@@ -9,7 +9,7 @@ PicaRusttal összevethető képernyőképeket:
 
 `--hibas` (#441): a második kép nem dekódolható, a vetítés azon, szüneteltetve
 indul, és csak a `hibas` kép készül (`picasapy-diavetites-hibas.png`); ezt a
-külön `.meres/picasapy-diavetites-hibas` mappába kell kérni.
+külön `crates/pr-app/referencia/picasapy-diavetites-hibas` mappába kell kérni.
 """
 
 from __future__ import annotations

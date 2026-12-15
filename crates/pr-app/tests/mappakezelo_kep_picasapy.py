@@ -12,7 +12,7 @@ Használat:
 
     QT_QPA_PLATFORM=offscreen ~/Documents/PicasaPy/.venv/bin/python \
         crates/pr-app/tests/mappakezelo_kep_picasapy.py \
-        --picasapy /ut/a/picasapy --kimenet .meres/picasapy-mappakezelo
+        --picasapy /ut/a/picasapy --kimenet crates/pr-app/referencia/picasapy-mappakezelo
 """
 
 from __future__ import annotations

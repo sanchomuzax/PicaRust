@@ -11,7 +11,7 @@ Használat:
 
     PICASAPY_ROOT=/ut/a/picasapy QT_QPA_PLATFORM=offscreen python3 \
         crates/pr-app/tests/keresesi_opciok_picasapy.py \
-        --munka .tmp/opciok_munka --kimenet .meres/picasapy-keresesi-opciok
+        --munka .tmp/opciok_munka --kimenet crates/pr-app/referencia/picasapy-keresesi-opciok
 """
 
 from __future__ import annotations
@@ -150,7 +150,11 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
     def kep(nev: str) -> None:
         QTest.mouseMove(ablak, QPoint(5, 400))
         _porget(qt_app, 0.9)
-        racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / f"picasapy-{nev}.png"))
+        meret_mappa = kimenet / str(ablak.width())
+        meret_mappa.mkdir(parents=True, exist_ok=True)
+        racs._var_allando_kepre(qt_app, ablak).save(
+            str(meret_mappa / f"picasapy-{nev}.png")
+        )
 
     def nyitva() -> bool:
         return bool(_popup(ablak).property("visible"))
@@ -197,6 +201,14 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         kattint(_kozep(_elemek(ablak)["searchbutton"]))
         _allapot(ablak, vezerlo, "nyitva keresessel", sorok)
         kep("nyitva-kereses")
+        ablak.resize(1280, MAGAS)
+        _porget(qt_app, 0.4)
+        nyit()
+        _allapot(ablak, vezerlo, "nyitva keresessel 1280", sorok)
+        kep("nyitva-kereses")
+        ablak.resize(SZELES, MAGAS)
+        _porget(qt_app, 0.4)
+        nyit()
         esc()
         _allapot(ablak, vezerlo, "Esc a gombfokusszal", sorok)
         nyit()
