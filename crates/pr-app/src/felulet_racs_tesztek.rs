@@ -17,6 +17,8 @@ mod keptalca_muveletsor_tesztek;
 
 #[path = "allapotsor_felulet_tesztek.rs"]
 mod allapotsor_felulet;
+#[path = "allapotsor_kollazs_felulet_tesztek.rs"]
+mod allapotsor_kollazs_felulet;
 #[path = "allapotsor_rovidites_felulet_tesztek.rs"]
 mod allapotsor_rovidites_felulet;
 #[path = "rejtett_kepek_racs_tesztek.rs"]

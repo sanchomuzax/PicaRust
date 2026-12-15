@@ -129,6 +129,33 @@ pub const PICASAPY_EGY_KEP: &[EgyKepSor] = &[
     EgyKepSor { eset: "felulet_4", nev: "4.jpg", meret: 500, felvetel: None, fajlido: Some("2020-06-15T12:00:00"), fajlido_pozitiv: true, szelesseg: None, magassag: None, kulcsszavak: None, vart: "4.jpg   2020. 06. 15. 12:00:00   500 bájt" },
 ];
 
+pub struct NezoRovidSor {
+    pub eset: &'static str,
+    pub mappa: &'static str,
+    pub nev: &'static str,
+    pub sorszam: usize,
+    pub osszes: usize,
+    pub meret: u64,
+    pub felvetel: Option<&'static str>,
+    pub fajlido: Option<&'static str>,
+    pub fajlido_pozitiv: bool,
+    pub szelesseg: Option<u32>,
+    pub magassag: Option<u32>,
+    pub kulcsszavak: Option<&'static str>,
+    pub vart: &'static str,
+}
+
+pub const PICASAPY_NEZO_ROVID: &[NezoRovidSor] = &[
+    NezoRovidSor { eset: "teljes_tobb_kepen_belul", mappa: "Nyaralás", nev: "IMG_0001.jpg", sorszam: 2, osszes: 5, meret: 1572864, felvetel: Some("2026-01-02T10:11:12"), fajlido: Some("2020-06-15T12:00:00"), fajlido_pozitiv: true, szelesseg: Some(4000), magassag: Some(3000), kulcsszavak: None, vart: "IMG_0001.jpg   2026. 01. 02. 10:11:12   4000x3000 képpont   1,5 MB" },
+    NezoRovidSor { eset: "cimkekkel_mappaban", mappa: "AI", nev: "JonasBen.png", sorszam: 3, osszes: 82, meret: 826368, felvetel: Some("2023-05-10T16:30:05"), fajlido: Some("2020-06-15T12:00:00"), fajlido_pozitiv: true, szelesseg: Some(896), magassag: Some(1344), kulcsszavak: Some("AI image, portrait"), vart: "JonasBen.png   2023. 05. 10. 16:30:05   896x1344 képpont   807 KB   Címkék: AI image, portrait" },
+    NezoRovidSor { eset: "datum_es_meret_nelkul", mappa: "Videok", nev: "film.mp4", sorszam: 1, osszes: 2, meret: 1572864, felvetel: None, fajlido: Some("1970-01-01T00:00:00"), fajlido_pozitiv: false, szelesseg: None, magassag: None, kulcsszavak: None, vart: "film.mp4   1,5 MB" },
+    NezoRovidSor { eset: "fajlido_bajtban", mappa: "album", nev: "4.jpg", sorszam: 5, osszes: 8, meret: 500, felvetel: None, fajlido: Some("2020-06-15T12:00:00"), fajlido_pozitiv: true, szelesseg: None, magassag: None, kulcsszavak: None, vart: "4.jpg   2020. 06. 15. 12:00:00   500 bájt" },
+    NezoRovidSor { eset: "felulet_0", mappa: "album", nev: "0.jpg", sorszam: 1, osszes: 8, meret: 1572864, felvetel: Some("2026-01-02T10:00:00"), fajlido: Some("2020-06-15T12:00:00"), fajlido_pozitiv: true, szelesseg: None, magassag: None, kulcsszavak: None, vart: "0.jpg   2026. 01. 02. 10:00:00   1,5 MB" },
+    NezoRovidSor { eset: "felulet_4", mappa: "album", nev: "4.jpg", sorszam: 5, osszes: 8, meret: 500, felvetel: None, fajlido: Some("2020-06-15T12:00:00"), fajlido_pozitiv: true, szelesseg: None, magassag: None, kulcsszavak: None, vart: "4.jpg   2020. 06. 15. 12:00:00   500 bájt" },
+];
+
+pub const PICASAPY_KOLLAZS_VARAKOZAS: &str = "Várakozás a kollázs elkészítésére…";
+
 pub const PICASAPY_MUNKANEVEK: &[(&str, &str)] = &[
     ("MappakBetoltese", "Mappák betöltése"),
     ("ModositottMappak", "Módosult mappák szinkronizálása"),
