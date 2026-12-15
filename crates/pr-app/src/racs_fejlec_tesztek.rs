@@ -95,18 +95,23 @@ fn hibasav_teglalap(
     Some((bal, felso, jobb - bal + 1, also - felso + 1))
 }
 
-fn picasapy_hibasav_merete(szeles: usize) -> Result<Option<(usize, usize, usize, usize)>, String> {
-    let meres =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.meres/picasapy-hibasav/geometria.txt");
-    if !meres.is_file() {
-        return Ok(None);
-    }
-    let tartalom = fs::read_to_string(meres).map_err(|h| h.to_string())?;
+fn picasapy_hiba_merete(
+    mappa: &Path,
+    szeles: usize,
+) -> Result<(usize, usize, usize, usize), String> {
+    let meres = crate::kepernyokep::referencia_mappabol(
+        mappa,
+        "picasapy-hibasav",
+        "geometria.txt",
+        "szinindex_sav_picasapy.py --hibasav",
+    )?;
+    let tartalom = fs::read_to_string(&meres).map_err(|h| h.to_string())?;
     let sor = tartalom
         .lines()
-        .find(|sor| sor.starts_with(&format!("{szeles} ")))
+        .find(|sor| sor.starts_with(&format!("hiba {szeles} ")))
         .ok_or_else(|| format!("hiányzó PicasaPy-mérés: {szeles} px"))?;
     let mut mezo = sor.split_whitespace();
+    let _allapot = mezo.next();
     let _szelesseg = mezo.next();
     let mut ertek = [0usize; 4];
     for (index, nev) in ["x=", "y=", "w=", "h="].iter().enumerate() {
@@ -117,20 +122,7 @@ fn picasapy_hibasav_merete(szeles: usize) -> Result<Option<(usize, usize, usize,
             .parse()
             .map_err(|h: std::num::ParseIntError| h.to_string())?;
     }
-    Ok(Some((ertek[0], ertek[1], ertek[2], ertek[3])))
-}
-
-fn perem_maszk(kep: &RgbImage) -> RgbImage {
-    let (szeles, magas) = kep.dimensions();
-    let mut maszk = RgbImage::from_pixel(szeles, magas, Rgb([255, 0, 255]));
-    for y in 0..magas {
-        for x in 0..szeles {
-            if y < 6 || y + 6 >= magas || x < 6 || x + 6 >= szeles {
-                maszk.put_pixel(x, y, *kep.get_pixel(x, y));
-            }
-        }
-    }
-    maszk
+    Ok((ertek[0], ertek[1], ertek[2], ertek[3]))
 }
 
 fn gepel(proba: &mut Proba, szoveg: &str) {
@@ -475,16 +467,29 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
     const UZENET: &str =
         "A .picasa.ini fájl írása nem sikerült: engedély megtagadva a 01-album mappában.";
 
-    let tmp = IdeiglenesMappa::uj("hibasav-meret")?;
     let proba = Proba::uj(680)?;
     proba
         .app
         .global::<crate::HibasavAllapot>()
         .set_szoveg(UZENET.into());
-    let meres_ut = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.meres/picasapy-hibasav");
-    let van_picasapy_kep = meres_ut.join("picasapy-1000.png").is_file();
+    let meres_ut = crate::kepernyokep::picasapy_referencia_mappa(
+        "picasapy-hibasav",
+        "szinindex_sav_picasapy.py --hibasav",
+        None,
+    )?;
 
     for szeles in [1000usize, 1280] {
+        let referencia_nev = format!("picasapy-hiba-{szeles}.png");
+        let referencia_ut = crate::kepernyokep::referencia_mappabol(
+            &meres_ut,
+            "picasapy-hibasav",
+            &referencia_nev,
+            "szinindex_sav_picasapy.py --hibasav",
+        )?;
+        let referencia = image::open(&referencia_ut)
+            .map_err(|hiba| format!("{} nem olvasható: {hiba}", referencia_ut.display()))?
+            .into_rgb8();
+        assert_eq!(referencia.dimensions(), (szeles as u32, 680));
         for magas in [675usize, 680, 685] {
             proba
                 .ablak
@@ -506,61 +511,65 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
                 .write_all(meretsor.as_bytes())
                 .map_err(|h| h.to_string())?;
 
-            if let Some((py_x, py_y, py_szel, py_magas)) = picasapy_hibasav_merete(szeles)? {
-                for (nev, kapott, vart) in [
-                    ("x", x, py_x),
-                    ("y", y, py_y),
-                    ("szélesség", doboz_szel, py_szel),
-                    ("magasság", doboz_magas, py_magas),
-                ] {
-                    assert!(
-                        kapott.abs_diff(vart) <= 3,
-                        "hibasáv {nev}: PicaRust={kapott}, PicasaPy={vart}, ablak={szeles}"
-                    );
-                }
+            let (py_x, py_y, py_szel, py_magas) = picasapy_hiba_merete(&meres_ut, szeles)?;
+            for (nev, kapott, vart) in [
+                ("x", x, py_x),
+                ("y", y, py_y),
+                ("szélesség", doboz_szel, py_szel),
+                ("magasság", doboz_magas, py_magas),
+            ] {
+                assert!(
+                    kapott.abs_diff(vart) <= 3,
+                    "hibasáv {nev}: PicaRust={kapott}, PicasaPy={vart}, ablak={szeles}"
+                );
+            }
 
-                let py_ut = meres_ut.join(format!("picasapy-{szeles}.png"));
-                if py_ut.is_file() {
-                    let py_teljes = image::open(py_ut).map_err(|h| h.to_string())?.to_rgb8();
-                    let py = image::imageops::crop_imm(
-                        &py_teljes,
-                        py_x as u32,
-                        py_y as u32,
-                        py_szel as u32,
-                        py_magas as u32,
-                    )
-                    .to_image();
-                    let rust_teljes = RgbImage::from_fn(szeles as u32, magas as u32, |x, y| {
-                        let pont = puffer[y as usize * szeles + x as usize];
-                        Rgb([pont.r, pont.g, pont.b])
-                    });
-                    let rust = image::imageops::crop_imm(
-                        &rust_teljes,
-                        py_x as u32,
-                        py_y as u32,
-                        py_szel as u32,
-                        py_magas as u32,
-                    )
-                    .to_image();
-                    let py_maszk = perem_maszk(&py);
-                    let rust_maszk = perem_maszk(&rust);
-                    let py_maszk_ut = tmp.0.join(format!("picasapy-{szeles}-perem.png"));
-                    let rust_maszk_ut = tmp.0.join(format!("picarust-{szeles}-perem.png"));
-                    py_maszk.save(&py_maszk_ut).map_err(|h| h.to_string())?;
-                    rust_maszk.save(&rust_maszk_ut).map_err(|h| h.to_string())?;
-                    let elteres =
-                        crate::kepernyokep::png_osszevetese(&rust_maszk_ut, &py_maszk_ut, 64)?;
-                    let sor = format!(
-                        "FELULETHUSEG: hibasav-hiba-{szeles}x{magas} kuszob=64 eltero={}/{}\n",
-                        elteres.eltero_pixel, elteres.osszes_pixel
-                    );
-                    std::io::stdout()
-                        .write_all(sor.as_bytes())
-                        .map_err(|h| h.to_string())?;
-                    assert!(elteres.eltero_arany() < 0.05, "{sor}");
-                }
-            } else if van_picasapy_kep {
-                return Err(format!("hiányzik a PicasaPy-mérés: {szeles} px"));
+            for (dx, dy) in [
+                (3, 3),
+                (doboz_szel - 4, 3),
+                (3, doboz_magas - 4),
+                (doboz_szel - 4, doboz_magas - 4),
+            ] {
+                assert_eq!(
+                    puffer[(y + dy) * szeles + x + dx],
+                    HIBASAV_SZIN,
+                    "a hibaállapot sarkain piros legyen a kitöltés"
+                );
+            }
+
+            if magas == 680 {
+                const FOLT_X: usize = 4;
+                const FOLT_Y: usize = 4;
+                const FOLT_SZEL: usize = 32;
+                const FOLT_MAG: usize = 6;
+                let rust_folt = RgbImage::from_fn(FOLT_SZEL as u32, FOLT_MAG as u32, |dx, dy| {
+                    let pixel =
+                        puffer[(y + FOLT_Y + dy as usize) * szeles + x + FOLT_X + dx as usize];
+                    Rgb([pixel.r, pixel.g, pixel.b])
+                });
+                let py_folt = image::imageops::crop_imm(
+                    &referencia,
+                    (py_x + FOLT_X) as u32,
+                    (py_y + FOLT_Y) as u32,
+                    FOLT_SZEL as u32,
+                    FOLT_MAG as u32,
+                )
+                .to_image();
+                let elteres = crate::kepernyokep::kepek_osszevetese(&rust_folt, &py_folt, 64)?;
+                writeln!(
+                    std::io::stdout(),
+                    "FELULETHUSEG: hibasav-{szeles}-kitoltes terulet={},{},{FOLT_SZEL}x{FOLT_MAG} kuszob=64 eltero={}/{}",
+                    x + FOLT_X,
+                    y + FOLT_Y,
+                    elteres.eltero_pixel,
+                    elteres.osszes_pixel
+                )
+                .map_err(|hiba| hiba.to_string())?;
+                assert!(
+                    elteres.egyezik(0.05),
+                    "a hibasáv szöveg nélküli piros kitöltése eltér: {:.2}% ({szeles}px)",
+                    elteres.eltero_arany() * 100.0
+                );
             }
         }
     }

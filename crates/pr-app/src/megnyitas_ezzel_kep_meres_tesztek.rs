@@ -1,6 +1,6 @@
 //! A Társítás almenü képének mérése a PicasaPy-val szemben (#395): a kép helyi menüje nyitott
 //! Társítás almenüvel, Linuxon. A PicasaPy-oldalt a `tests/megnyitas_ezzel_kep_picasapy.py
-//! almenu` készíti a `.meres/395/` mappába. A két menü ott külön popup-ablak, ezért két
+//! almenu` készíti a `referencia/picasapy-megnyitas-ezzel/` mappába. A két menü ott külön popup-ablak, ezért két
 //! kivágás van: a gyökérmenü (`picasapy-almenu-menu.png`) és az almenü
 //! (`picasapy-almenu-panel.png`).
 //!
