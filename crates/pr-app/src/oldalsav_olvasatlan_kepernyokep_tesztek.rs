@@ -4,10 +4,10 @@ use std::path::Path;
 use super::racs_tesztek::{keptar_ir, TesztMappa};
 use super::{KepElteres, KepernyokepCel};
 
-const PICARUST_OLVASATLAN_SOR_Y: u32 = 152;
-const PICASAPY_OLVASATLAN_SOR_Y: u32 = 236;
+const PICARUST_MERES_Y: u32 = 133;
+const PICASAPY_MERES_Y: u32 = 217;
 const TERULET_SZELESSEG: u32 = 230;
-const TERULET_MAGASSAG: u32 = 22;
+const MERES_MAGASSAG: u32 = 44;
 const FELIRAT_X: u32 = 25;
 const PICARUST_FELIRAT_Y: u32 = 156;
 const PICASAPY_FELIRAT_Y: u32 = 240;
@@ -33,17 +33,6 @@ fn rogzits_egykepes_mappakat(keptar: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn kivag(forras: &Path, cel: &Path, y: u32) -> Result<(), String> {
-    kivag_terulet(
-        forras,
-        cel,
-        0,
-        y,
-        TERULET_SZELESSEG,
-        TERULET_MAGASSAG,
-    )
-}
-
 fn kivag_terulet(
     forras: &Path,
     cel: &Path,
@@ -61,10 +50,10 @@ fn kivag_terulet(
         .map_err(|hiba| format!("{} nem menthető: {hiba}", cel.display()))
 }
 
-fn meresi_sor(kep: &str, elteres: KepElteres) -> Result<(), String> {
+fn meresi_sor_nyers(kep: &str, elteres: KepElteres) -> Result<(), String> {
     writeln!(
         std::io::stdout(),
-        "FELULETHUSEG: oldalsav-olvasatlan terulet=0,{PICARUST_OLVASATLAN_SOR_Y},{TERULET_SZELESSEG}x{TERULET_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={}/{}",
+        "FELULETHUSEG-NYERS: oldalsav-olvasatlan terulet=0,{PICARUST_MERES_Y},{TERULET_SZELESSEG}x{MERES_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={}/{}",
         elteres.eltero_pixel, elteres.osszes_pixel
     )
     .map_err(|hiba| format!("{kep} mérési sor nem írható: {hiba}"))
@@ -114,7 +103,7 @@ fn elteres_3x3(elso_ut: &Path, masodik_ut: &Path) -> Result<(usize, usize), Stri
 fn meresi_sor_3x3(eltero: usize, osszes: usize) -> Result<(), String> {
     writeln!(
         std::io::stdout(),
-        "FELULETHUSEG: oldalsav-olvasatlan 3x3 (±1 px környezet) terulet=0,{PICARUST_OLVASATLAN_SOR_Y},{TERULET_SZELESSEG}x{TERULET_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={eltero}/{osszes}"
+        "FELULETHUSEG: oldalsav-olvasatlan terulet=0,{PICARUST_MERES_Y},{TERULET_SZELESSEG}x{MERES_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={eltero}/{osszes}"
     )
     .map_err(|hiba| format!("3x3-as mérési sor nem írható: {hiba}"))
 }
@@ -172,10 +161,24 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
     let picasapy_kep = picasapy;
     let rust_crop = munka.0.join("picarust-oldalsav.png");
     let picasapy_crop = munka.0.join("picasapy-oldalsav.png");
-    kivag(&rust_kep, &rust_crop, PICARUST_OLVASATLAN_SOR_Y)?;
-    kivag(&picasapy_kep, &picasapy_crop, PICASAPY_OLVASATLAN_SOR_Y)?;
+    kivag_terulet(
+        &rust_kep,
+        &rust_crop,
+        0,
+        PICARUST_MERES_Y,
+        TERULET_SZELESSEG,
+        MERES_MAGASSAG,
+    )?;
+    kivag_terulet(
+        &picasapy_kep,
+        &picasapy_crop,
+        0,
+        PICASAPY_MERES_Y,
+        TERULET_SZELESSEG,
+        MERES_MAGASSAG,
+    )?;
     let elteres = super::png_osszevetese(&rust_crop, &picasapy_crop, CSATORNA_KUSZOB)?;
-    meresi_sor("olvasatlan mappa", elteres)?;
+    meresi_sor_nyers("olvasatlan mappa", elteres)?;
     let (eltero_3x3, osszes_3x3) = elteres_3x3(&rust_crop, &picasapy_crop)?;
     meresi_sor_3x3(eltero_3x3, osszes_3x3)?;
     assert!(
@@ -184,11 +187,18 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
     );
 
     let normal_crop = munka.0.join("picarust-normal-oldalsav.png");
-    kivag(&normal_kep, &normal_crop, PICARUST_OLVASATLAN_SOR_Y)?;
+    kivag_terulet(
+        &normal_kep,
+        &normal_crop,
+        0,
+        PICARUST_MERES_Y,
+        TERULET_SZELESSEG,
+        MERES_MAGASSAG,
+    )?;
     let (normal_eltero, normal_osszes) = elteres_3x3(&normal_crop, &picasapy_crop)?;
     writeln!(
         std::io::stdout(),
-        "FELULETHUSEG-ELLENPROBA: oldalsav-olvasatlan-nelkul terulet=0,{PICARUST_OLVASATLAN_SOR_Y},{TERULET_SZELESSEG}x{TERULET_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={normal_eltero}/{normal_osszes}"
+        "FELULETHUSEG-ELLENPROBA: oldalsav-olvasatlan-nelkul terulet=0,{PICARUST_MERES_Y},{TERULET_SZELESSEG}x{MERES_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={normal_eltero}/{normal_osszes}"
     )
     .map_err(|hiba| format!("az ellenpróba mérési sora nem írható: {hiba}"))?;
 

@@ -236,7 +236,6 @@ impl OldalsavModell {
 
     /// Kijelöli a megadott mappát.
     pub fn kijelol_utat(&mut self, ut: &str) {
-        self.olvasatlan_mappak.remove(&osszehasonlito_alak(ut));
         let aktiv_sor = self.aktiv_sor.filter(|&index| {
             self.utolso_sorok.get(index).is_some_and(|sor| {
                 sor.fajta == "folder" && osszehasonlito_alak(&sor.ut) == osszehasonlito_alak(ut)
@@ -668,7 +667,7 @@ mod tesztek {
     }
 
     #[test]
-    fn uj_kep_olvasatlanna_teszi_a_mappat_a_kijeloles_pedig_torli() {
+    fn uj_kep_olvasatlan_marad_kijelolesig_es_megnyitaskor_torlodik() {
         let mut modell = OldalsavModell::uj(
             &TaroltBeallitas::default(),
             RendszerMappak::default(),
@@ -690,6 +689,20 @@ mod tesztek {
             .any(|sor| sor.ut == "/keptar/megse-mappa" && sor.olvasatlan));
 
         modell.kijelol_utat("/keptar/megse-mappa");
+        assert!(modell
+            .slint_elemek(&HashMap::new())
+            .iter()
+            .any(|sor| sor.ut == "/keptar/megse-mappa" && sor.olvasatlan));
+
+        let index = modell
+            .utolso_sorok
+            .iter()
+            .position(|sor| sor.ut == "/keptar/megse-mappa")
+            .unwrap_or(usize::MAX);
+        assert_eq!(
+            modell.sor_kattintas(index).as_deref(),
+            Some("/keptar/megse-mappa")
+        );
         assert!(!modell
             .slint_elemek(&HashMap::new())
             .iter()

@@ -88,7 +88,7 @@ fn az_elso_indexeles_uj_kepeket_ad_at_az_ujrainditas_valtozatlan() -> Result<(),
 
     let mut elso = AlbumForras::uj(&gyorstar);
     elso.olvas(&mappak);
-    assert_eq!(elso.indulo_uj_kepek(), [kep.clone()]);
+    assert_eq!(elso.indulo_uj_kepek(), std::slice::from_ref(&kep));
 
     let mut masodik = AlbumForras::uj(&gyorstar);
     masodik.olvas(&mappak);

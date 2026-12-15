@@ -52,8 +52,16 @@ impl Kezelo {
         lista: AlbumLista,
         forras: Option<AlbumForras>,
     ) {
+        let indulo_uj_kepek = forras
+            .as_ref()
+            .map(|albumok| albumok.indulo_uj_kepek().to_vec())
+            .unwrap_or_default();
         let nezet = {
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            if !indulo_uj_kepek.is_empty() {
+                oldalsav.uj_kepek_erkeztek(&indulo_uj_kepek);
+                oldalsav.szinkronizal(app);
+            }
             oldalsav.albumok.forras_atvetele(forras);
             oldalsav.albumok.alkalmaz(app, lista);
             oldalsav.albumok.nezet()

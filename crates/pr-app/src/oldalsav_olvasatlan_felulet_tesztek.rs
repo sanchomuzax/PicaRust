@@ -3,11 +3,14 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use image::{ImageFormat, Rgb, RgbImage};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize};
 
 use super::mappalista_felulet_tesztek::{rajz, teszt_mappa, TesztGyorstar};
 use super::*;
+use crate::albumok_olvasas::AlbumForras;
+use crate::munkasok::Mappa;
 use crate::ures_allapot::tesztek::probaablak;
 
 const MASIK: &str = "/teszt/olvasatlan/masik-mappa";
@@ -25,6 +28,34 @@ fn sor(kezelo: &Kezelo, ut: &str) -> Option<(usize, MappaElem)> {
 
 fn sor_kotelezo(kezelo: &Kezelo, ut: &str) -> Result<(usize, MappaElem), String> {
     sor(kezelo, ut).ok_or_else(|| format!("hiányzó mappasor: {ut}"))
+}
+
+#[test]
+fn az_elso_indexeles_olvasatlanna_teszi_a_mappat() -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-elso-index")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa_ut = gyoker.join("megse-mappa");
+    std::fs::create_dir_all(&mappa_ut).map_err(|hiba| hiba.to_string())?;
+    RgbImage::from_pixel(8, 8, Rgb([120, 80, 40]))
+        .save_with_format(mappa_ut.join("kep.png"), ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())?;
+    let mappak: Vec<Mappa> = pr_scan::fa_beolvas(&gyoker);
+    let mut albumok = AlbumForras::uj(&gyorstar.0);
+    let (_, lista, _) = albumok.olvas(&mappak);
+
+    let (ablak, app) = probaablak()?;
+    let mut kezelo = Kezelo::teszt_uj_indulo_nelkul(&app, gyoker, gyorstar.0.clone());
+    kezelo.teszt_betolt(&app, mappak)?;
+    kezelo.egy_eredmeny(&app, Eredmeny::AlbumAdat(lista, Some(albumok)));
+
+    assert!(
+        sor_kotelezo(&kezelo, &mappa_ut.to_string_lossy())?
+            .1
+            .olvasatlan,
+        "az induló indexbe először bekerülő kép mappája nem lett olvasatlannak jelölve"
+    );
+    let _ = ablak;
+    Ok(())
 }
 
 #[test]
@@ -62,9 +93,15 @@ fn uj_kep_esemenye_felkoverit_es_valodi_kattintas_torol() -> Result<(), String> 
     );
 
     let (cel_index, cel_sor) = sor_kotelezo(&kezelo, CEL)?;
-    assert!(cel_sor.olvasatlan, "az új kép szülőmappája nem lett olvasatlannak jelölve");
+    assert!(
+        cel_sor.olvasatlan,
+        "az új kép szülőmappája nem lett olvasatlannak jelölve"
+    );
     let (_, masik_ertek) = sor_kotelezo(&kezelo, MASIK)?;
-    assert!(!masik_ertek.olvasatlan, "a másik mappa olvasatlan állapota megváltozott");
+    assert!(
+        !masik_ertek.olvasatlan,
+        "a másik mappa olvasatlan állapota megváltozott"
+    );
 
     let _ = rajz(&ablak);
     let position = LogicalPosition::new(
@@ -98,10 +135,25 @@ fn uj_kep_esemenye_felkoverit_es_valodi_kattintas_torol() -> Result<(), String> 
         "a mappasorra kattintás nem törölte az olvasatlan jelölést"
     );
     let (_, masik_vegso) = sor_kotelezo(&kezelo, MASIK)?;
-    assert_eq!(masik_ertek.nev, masik_vegso.nev, "a másik mappa neve megváltozott");
-    assert_eq!(masik_ertek.db, masik_vegso.db, "a másik mappa képszáma megváltozott");
-    assert_eq!(masik_ertek.fajta, masik_vegso.fajta, "a másik mappa típusa megváltozott");
-    assert_eq!(masik_ertek.ut, masik_vegso.ut, "a másik mappa útvonala megváltozott");
-    assert_eq!(masik_ertek.olvasatlan, masik_vegso.olvasatlan, "a másik mappa jelölése megváltozott");
+    assert_eq!(
+        masik_ertek.nev, masik_vegso.nev,
+        "a másik mappa neve megváltozott"
+    );
+    assert_eq!(
+        masik_ertek.db, masik_vegso.db,
+        "a másik mappa képszáma megváltozott"
+    );
+    assert_eq!(
+        masik_ertek.fajta, masik_vegso.fajta,
+        "a másik mappa típusa megváltozott"
+    );
+    assert_eq!(
+        masik_ertek.ut, masik_vegso.ut,
+        "a másik mappa útvonala megváltozott"
+    );
+    assert_eq!(
+        masik_ertek.olvasatlan, masik_vegso.olvasatlan,
+        "a másik mappa jelölése megváltozott"
+    );
     Ok(())
 }
