@@ -10,9 +10,6 @@
 //! Az összevetés a többi felületi méréssel azonos: egy képpont akkor eltérő, ha a másik kép
 //! 3x3-as környezetében nincs olyan, amelynek minden csatornája legfeljebb 64-gyel tér el.
 //! A két irány uniója számít, a nevező a terület képpontszáma, a korlát 5%.
-//!
-//! Ismert eltérés, amely a mérésben marad: a PicasaPy a Beillesztést üres vágólapnál szürkén
-//! rajzolja, a PicaRust-ban mindig engedélyezett (a Slint nem ad vágólap-lekérdezést).
 
 use std::io::Write;
 

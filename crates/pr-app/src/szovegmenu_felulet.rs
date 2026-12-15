@@ -10,10 +10,8 @@
 //! kijelölés törlésének nincs nyilvános hívása. A mező a jobb kattintáskor fókuszt kap, és a menü
 //! nyitva tartása alatt is megtartja, ezért az esemény hozzá érkezik.
 //!
-//! Amit a Slint 1.14.1-ben nem lehet pontosan megtudni: van-e mit visszavonni (a visszavonási
-//! lista privát), és van-e szöveg a vágólapon (nincs vágólap-lekérdezés). A Visszavonás és a
-//! Beillesztés ezért szerkeszthető mezőben mindig elérhető; ha nincs mit visszavonni vagy
-//! beilleszteni, a választás nem csinál semmit, mint a Ctrl+Z és a Ctrl+V.
+//! A Visszavonás az utolsó program általi beállítás óta történt felhasználói szerkesztést
+//! követi, a Beillesztés pedig a rejtett próba-TextInput `paste()` hívásával ellenőrzi a vágólapot.
 
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, SharedString};
@@ -48,11 +46,18 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<SzovegParancs> {
 }
 
 /// Elérhető-e a parancs a megnyitáskor rögzített mezőállapotban. Mindkét mező szerkeszthető.
-pub fn engedelyezett(parancs: SzovegParancs, kijelolt: bool, nem_ures: bool) -> bool {
+pub fn engedelyezett(
+    parancs: SzovegParancs,
+    kijelolt: bool,
+    nem_ures: bool,
+    beillesztheto: bool,
+    visszavonhato: bool,
+) -> bool {
     match parancs {
+        SzovegParancs::Visszavonas => visszavonhato,
         SzovegParancs::Kivagas | SzovegParancs::Masolas | SzovegParancs::Torles => kijelolt,
+        SzovegParancs::Beillesztes => beillesztheto,
         SzovegParancs::OsszesKijelolese => nem_ures,
-        SzovegParancs::Visszavonas | SzovegParancs::Beillesztes => true,
     }
 }
 
@@ -99,12 +104,15 @@ pub fn vegrehajt(app: &AppWindow, parancs: SzovegParancs) {
 /// A mezők jobb kattintásának bekötése; a menüsor bekötése hívja.
 pub fn bekot(app: &AppWindow) {
     let gyenge = app.as_weak();
-    app.global::<SzovegMenuAllapot>()
-        .on_kerve(move |parbeszed, kijelolt, nem_ures, x, y| {
+    app.global::<SzovegMenuAllapot>().on_kerve(
+        move |parbeszed, kijelolt, nem_ures, beillesztheto, visszavonhato, x, y| {
             let Some(app) = gyenge.upgrade() else { return };
             let allapot = app.global::<SzovegMenuAllapot>();
             allapot.set_kijelolt(kijelolt);
             allapot.set_nem_ures(nem_ures);
+            allapot.set_beillesztheto(beillesztheto);
+            allapot.set_visszavonhato(visszavonhato);
             crate::helyimenu_felulet::szoveg_menut_nyit(&app, parbeszed, (x, y));
-        });
+        },
+    );
 }

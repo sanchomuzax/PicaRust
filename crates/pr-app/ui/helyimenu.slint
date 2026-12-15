@@ -21,9 +21,12 @@ export global HelyiMenuAllapot {
     // a rács kijelölése (a racs_felulet.rs írja): a kijelölt képek száma és a rács szerinti első
     in property <int> kijelolt-db: 0;
     in property <int> elso-kijelolt: -1;
+    // a szövegmező-menü jele a `MenuAllapot.nyitott` értékében (#516)
+    out property <int> szoveg-jel: 1002;
     // igaz, ha a nyitott menü egy szövegmezőé (#516): ilyenkor a mező megtartja a fókuszt és a
-    // kijelölését, és maga adja tovább a billentyűket a menünek
-    in-out property <bool> szoveg-menu: false;
+    // kijelölését, és maga adja tovább a billentyűket a menünek; a nyitott menüből számolt,
+    // ezért bezáráskor nem ragadhat be
+    out property <bool> szoveg-menu: MenuAllapot.nyitott == self.szoveg-jel;
     // igaz, ha a nyitott menü a Picasa-adatátvétel párbeszédének mezőjéé: azt a párbeszéd saját
     // rétege rajzolja, mert a főablak rétege a párbeszéd alatt van
     in-out property <bool> parbeszed-menu: false;

@@ -163,6 +163,15 @@ export component Keresosav inherits Rectangle {
         ? max(root.gomb-bal + (KeresoAllapot.dupe-aktiv ? 105px : 80px),
             min(root.width * 0.4 + 238px, root.mezo-jobb - 120px))
         : 345px;
+    private property <bool> visszavonhato: false;
+    private property <string> utolso-szoveg: "";
+    private property <string> figyelt-szoveg: KeresoAllapot.szoveg;
+    changed figyelt-szoveg => {
+        if (self.figyelt-szoveg != root.utolso-szoveg) {
+            root.utolso-szoveg = self.figyelt-szoveg;
+            root.visszavonhato = false;
+        }
+    }
 
     if root.gombok-latszanak: SzuroGomb {
         x: root.gomb-bal;
@@ -221,6 +230,7 @@ export component Keresosav inherits Rectangle {
             height: parent.height;
             kijelolt: mezo.anchor-position-byte-offset != mezo.cursor-position-byte-offset;
             nem-ures: mezo.text != "";
+            visszavonhato: root.visszavonhato;
             fokusz-kerve => { mezo.focus(); }
         }
 
@@ -233,7 +243,11 @@ export component Keresosav inherits Rectangle {
             single-line: true;
             vertical-alignment: center;
             color: #1c1b19;
-            edited => { KeresoAllapot.szoveg-valtozott(self.text); }
+            edited => {
+                root.utolso-szoveg = self.text;
+                root.visszavonhato = true;
+                KeresoAllapot.szoveg-valtozott(self.text);
+            }
             key-pressed(esemeny) => {
                 // nyitott szövegmenünél minden billentyű a menüé (az Esc zárja), a mező semmit nem
                 // kap, a keresés sem törlődik

@@ -79,6 +79,20 @@ export component PicasaAtvetelDialog inherits Rectangle {
     out property <length> adat-kihagyott-y: 145px
         + (root.adat-video-datumok != "" ? 26px : 0px)
         + (root.adat-video-hibak != "" ? 31px : 0px);
+    private property <bool> visszavonhato: false;
+    private property <string> utolso-forras: "";
+    changed forras => {
+        if (self.forras != root.utolso-forras) {
+            root.utolso-forras = self.forras;
+            root.visszavonhato = false;
+        }
+    }
+    changed visible => {
+        if (self.visible) {
+            root.utolso-forras = root.forras;
+            root.visszavonhato = false;
+        }
+    }
 
     callback tallozas();
     callback inditas(string);
@@ -285,6 +299,7 @@ export component PicasaAtvetelDialog inherits Rectangle {
                 parbeszed: true;
                 kijelolt: forras-mezo.anchor-position-byte-offset != forras-mezo.cursor-position-byte-offset;
                 nem-ures: forras-mezo.text != "";
+                visszavonhato: root.visszavonhato;
                 fokusz-kerve => { forras-mezo.focus(); }
             }
             forras-mezo := TextInput {
@@ -297,6 +312,10 @@ export component PicasaAtvetelDialog inherits Rectangle {
                 vertical-alignment: center;
                 font-size: 16px;
                 color: #202020;
+                edited => {
+                    root.utolso-forras = self.text;
+                    root.visszavonhato = true;
+                }
                 key-pressed(esemeny) => {
                     // nyitott szövegmenünél minden billentyű a menüé, az Esc sem zárja a párbeszédet
                     if (MenuAllapot.helyi-nyitva) {

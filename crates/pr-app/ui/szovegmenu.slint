@@ -5,13 +5,16 @@
 
 export global SzovegMenuAllapot {
     // A nyitott menü mezőjének állapota; a megnyitáskor dől el, és a tételek szürkítése ebből
-    // olvas: a mezőben van-e kijelölés, és van-e egyáltalán szöveg.
+    // olvas: van-e kijelölés, van-e szöveg, van-e szöveg a vágólapon, és van-e visszavonható
+    // felhasználói szerkesztés.
     in-out property <bool> kijelolt;
     in-out property <bool> nem-ures;
+    in-out property <bool> beillesztheto;
+    in-out property <bool> visszavonhato;
 
-    // jobb kattintás a mezőn: a párbeszédben van-e a mező, van-e kijelölés, van-e szöveg, és a
-    // mutató helye az ablakban
-    callback kerve(bool, bool, bool, length, length);
+    // jobb kattintás a mezőn: a párbeszédben van-e, kijelölt, nem üres, beilleszthető,
+    // visszavonható, és a mutató helye az ablakban
+    callback kerve(bool, bool, bool, bool, bool, length, length);
 }
 
 // A mező mögé kerül (a mezőnél előbb deklarálva): a TextInput a bal gomb eseményeit megtartja, a
@@ -22,7 +25,21 @@ export component SzovegMenuFogo inherits TouchArea {
     in property <bool> parbeszed;
     in property <bool> kijelolt;
     in property <bool> nem-ures;
+    in property <bool> visszavonhato;
     callback fokusz-kerve();
+
+    // Rejtett próba-TextInput a vágólap ellenőrzésére (#516): a Slint nem ad közvetlen
+    // vágólap-lekérdezést, a paste() viszont beilleszti a vágólap szövegét a próba mezőbe.
+    // A fő mező fókusza és kijelölése érintetlen marad.
+    vagolap-proba := TextInput {
+        x: -10px;
+        y: -10px;
+        width: 0px;
+        height: 0px;
+        opacity: 0.0;
+        single-line: false;
+        accessible-role: none;
+    }
 
     pointer-event(esemeny) => {
         if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.down) {
@@ -30,8 +47,12 @@ export component SzovegMenuFogo inherits TouchArea {
         }
         // felengedéskor nyit, mint a PicasaPy `MouseArea.onClicked`-je
         if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+            vagolap-proba.text = "";
+            vagolap-proba.paste();
             SzovegMenuAllapot.kerve(root.parbeszed, root.kijelolt, root.nem-ures,
+                vagolap-proba.text != "", root.visszavonhato,
                 self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            vagolap-proba.text = "";
         }
     }
 }

@@ -65,9 +65,11 @@ struct ProgramAllapot {
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
     belyegfelirat_mod: String,
-    /// A jobb kattintott szövegmező állapota a menü megnyitásakor: van-e kijelölés, van-e szöveg.
+    /// A jobb kattintott szövegmező állapota a menü megnyitásakor.
     szoveg_kijelolve: bool,
     szoveg_nem_ures: bool,
+    szoveg_beillesztheto: bool,
+    szoveg_visszavonhato: bool,
 }
 
 impl ProgramAllapot {
@@ -80,6 +82,7 @@ impl ProgramAllapot {
         let nezo_nyitva = app.get_nezo_nyitva();
         let van_mappakep = (0..mappalista.row_count())
             .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
+        let szoveg = app.global::<SzovegMenuAllapot>();
         Self {
             nezo_nyitva,
             mappak: mappalista.row_count(),
@@ -88,8 +91,10 @@ impl ProgramAllapot {
             van_kijeloles: app.get_van_kijeloles(),
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
-            szoveg_kijelolve: app.global::<SzovegMenuAllapot>().get_kijelolt(),
-            szoveg_nem_ures: app.global::<SzovegMenuAllapot>().get_nem_ures(),
+            szoveg_kijelolve: szoveg.get_kijelolt(),
+            szoveg_nem_ures: szoveg.get_nem_ures(),
+            szoveg_beillesztheto: szoveg.get_beillesztheto(),
+            szoveg_visszavonhato: szoveg.get_visszavonhato(),
         }
     }
 }
@@ -195,6 +200,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             *parancs,
             allapot.szoveg_kijelolve,
             allapot.szoveg_nem_ures,
+            allapot.szoveg_beillesztheto,
+            allapot.szoveg_visszavonhato,
         ),
     }
 }

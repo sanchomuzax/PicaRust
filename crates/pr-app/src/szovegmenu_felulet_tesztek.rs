@@ -64,11 +64,15 @@ impl Szoveg {
     /// A Picasa-adatátvétel adatablaka nyitva, a mappamező tartalma `forras`.
     fn atvetel_nyitva(forras: &str) -> Result<Self, String> {
         let szoveg = Self::uj()?;
-        szoveg.proba.app.set_picasa_dialog_mode("adat".into());
-        szoveg.proba.app.set_picasa_source_folder(forras.into());
-        szoveg.proba.app.set_picasa_dialog_open(true);
-        szoveg.proba.rajz();
+        szoveg.atvetelt_megnyit(forras);
         Ok(szoveg)
+    }
+
+    fn atvetelt_megnyit(&self, forras: &str) {
+        self.proba.app.set_picasa_dialog_mode("adat".into());
+        self.proba.app.set_picasa_source_folder(forras.into());
+        self.proba.app.set_picasa_dialog_open(true);
+        self.proba.rajz();
     }
 
     fn jobb_kattint(&self, (x, y): (f32, f32)) {
@@ -215,13 +219,13 @@ fn kijeloles_nelkul_a_vagolap_es_torles_tetelek_szurkek_a_tobbi_nem() -> Result<
     szoveg.billentyu("End")?;
     szoveg.menut_nyit(KERESO_MEZO)?;
 
-    for felirat in ["Kivágás", "Másolás", "Törlés"] {
+    for felirat in ["Kivágás", "Másolás", "Beillesztés", "Törlés"] {
         assert!(
             szoveg.tiltott(felirat)?,
-            "{felirat} kijelölés nélkül nem szürke"
+            "{felirat} kijelölés és vágólap nélkül nem szürke"
         );
     }
-    for felirat in ["Visszavonás", "Beillesztés", "Az összes kijelölése"] {
+    for felirat in ["Visszavonás", "Az összes kijelölése"] {
         assert!(!szoveg.tiltott(felirat)?, "{felirat} szürke");
     }
     Ok(())
@@ -245,12 +249,158 @@ fn ures_mezoben_az_osszes_kijelolese_is_szurke() -> Result<(), String> {
     let szoveg = Szoveg::uj()?;
     szoveg.menut_nyit(KERESO_MEZO)?;
 
-    for felirat in ["Kivágás", "Másolás", "Törlés", "Az összes kijelölése"] {
+    for felirat in [
+        "Visszavonás",
+        "Kivágás",
+        "Másolás",
+        "Beillesztés",
+        "Törlés",
+        "Az összes kijelölése",
+    ] {
         assert!(
             szoveg.tiltott(felirat)?,
-            "{felirat} üres mezőben nem szürke"
+            "{felirat} érintetlen üres mezőben nem szürke"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn ures_vagolappal_a_beillesztes_szurke_szoveggel_elerheto() -> Result<(), String> {
+    let szoveg = Szoveg::uj()?;
+    szoveg.kereso_kitoltese("alma");
+    szoveg.elejet_kijelol(2)?;
+
+    szoveg.menut_nyit(KERESO_MEZO)?;
+    assert!(
+        szoveg.tiltott("Beillesztés")?,
+        "üres vágólapnál a Beillesztés nem szürke"
+    );
+    szoveg.billentyu("Esc")?;
+
+    vagolap_ir(Some("korte"));
+    szoveg.menut_nyit(KERESO_MEZO)?;
+    assert!(
+        !szoveg.tiltott("Beillesztés")?,
+        "szöveges vágólapnál a Beillesztés szürke"
+    );
+    // a vágólap próbája nem indított keresést és nem törölte a kijelölést
+    assert!(szoveg.kereses_jelzesei().is_empty());
+    szoveg.proba.sorra_kattint(&szoveg.sor("Másolás")?);
+    assert_eq!(vagolap_olvas().as_deref(), Some("al"));
+
+    vagolap_ir(None);
+    szoveg.atvetelt_megnyit("/minta/mappa");
+    szoveg.menut_nyit(ATVETEL_MEZO)?;
+    assert!(
+        szoveg.tiltott("Beillesztés")?,
+        "átvételi mezőn üres vágólapnál a Beillesztés nem szürke"
+    );
+    szoveg.billentyu("Esc")?;
+    vagolap_ir(Some("/uj"));
+    szoveg.menut_nyit(ATVETEL_MEZO)?;
+    assert!(
+        !szoveg.tiltott("Beillesztés")?,
+        "átvételi mezőn szöveges vágólapnál a Beillesztés szürke"
+    );
+    Ok(())
+}
+
+#[test]
+fn erintetlen_mezoben_a_visszavonas_szurke_gepeles_utan_elerheto() -> Result<(), String> {
+    let szoveg = Szoveg::uj()?;
+    szoveg.menut_nyit(KERESO_MEZO)?;
+    assert!(
+        szoveg.tiltott("Visszavonás")?,
+        "érintetlen keresőmezőben a Visszavonás nem szürke"
+    );
+    szoveg.billentyu("Esc")?;
+
+    szoveg
+        .proba
+        .app
+        .global::<KeresoAllapot>()
+        .set_szoveg("color:red".into());
+    szoveg.proba.rajz();
+    szoveg.menut_nyit(KERESO_MEZO)?;
+    assert!(
+        szoveg.tiltott("Visszavonás")?,
+        "programból beállított keresőmezőben a Visszavonás nem szürke"
+    );
+    szoveg.billentyu("Esc")?;
+
+    szoveg.kereso_kitoltese("alma");
+    szoveg.menut_nyit(KERESO_MEZO)?;
+    assert!(
+        !szoveg.tiltott("Visszavonás")?,
+        "gépelés után a Visszavonás szürke"
+    );
+    szoveg.billentyu("Esc")?;
+
+    szoveg
+        .proba
+        .app
+        .global::<KeresoAllapot>()
+        .set_szoveg("".into());
+    szoveg.proba.rajz();
+    szoveg.menut_nyit(KERESO_MEZO)?;
+    assert!(
+        szoveg.tiltott("Visszavonás")?,
+        "programból való törlés után a Visszavonás nem szürke"
+    );
+    szoveg.billentyu("Esc")?;
+
+    szoveg.atvetelt_megnyit("/minta/mappa");
+    szoveg.menut_nyit(ATVETEL_MEZO)?;
+    assert!(
+        szoveg.tiltott("Visszavonás")?,
+        "érintetlen átvételi mezőben a Visszavonás nem szürke"
+    );
+    szoveg.billentyu("Esc")?;
+    szoveg.bal_kattint(ATVETEL_MEZO);
+    szoveg.ir("x");
+    szoveg.menut_nyit(ATVETEL_MEZO)?;
+    assert!(
+        !szoveg.tiltott("Visszavonás")?,
+        "átvételi mezőben gépelés után a Visszavonás szürke"
+    );
+    Ok(())
+}
+
+#[test]
+fn szurke_tetelre_kattintas_nem_csinal_semmit() -> Result<(), String> {
+    let szoveg = Szoveg::uj()?;
+    szoveg.kereso_kitoltese("alma");
+    szoveg.billentyu("End")?;
+    vagolap_ir(Some("marad"));
+    szoveg.menut_nyit(KERESO_MEZO)?;
+
+    for felirat in ["Kivágás", "Másolás", "Törlés"] {
+        assert!(szoveg.tiltott(felirat)?);
+        szoveg.proba.sorra_kattint(&szoveg.sor(felirat)?);
+        assert!(szoveg.nyitva(), "{felirat} szürke sora bezárta a menüt");
+        assert_eq!(szoveg.kereso_szoveg(), "alma");
+        assert_eq!(vagolap_olvas().as_deref(), Some("marad"));
+        assert!(szoveg.kereses_jelzesei().is_empty());
+    }
+    szoveg.billentyu("Esc")?;
+
+    vagolap_ir(None);
+    szoveg.menut_nyit(KERESO_MEZO)?;
+    assert!(szoveg.tiltott("Beillesztés")?);
+    szoveg.proba.sorra_kattint(&szoveg.sor("Beillesztés")?);
+    assert!(szoveg.nyitva());
+    assert_eq!(szoveg.kereso_szoveg(), "alma");
+    assert_eq!(vagolap_olvas(), None);
+    assert!(szoveg.kereses_jelzesei().is_empty());
+    szoveg.billentyu("Esc")?;
+
+    szoveg.atvetelt_megnyit("/minta/mappa");
+    szoveg.menut_nyit(ATVETEL_MEZO)?;
+    assert!(szoveg.tiltott("Visszavonás")?);
+    szoveg.proba.sorra_kattint(&szoveg.sor("Visszavonás")?);
+    assert!(szoveg.nyitva());
+    assert_eq!(szoveg.proba.app.get_picasa_source_folder(), "/minta/mappa");
     Ok(())
 }
 
@@ -485,5 +635,64 @@ fn a_jobb_kattintas_a_mezore_fokuszal_igy_az_esc_utan_a_gepeles_a_mezobe_megy() 
     szoveg.billentyu("Esc")?;
     szoveg.ir("kiwi");
     assert_eq!(szoveg.kereso_szoveg(), "kiwi");
+    Ok(())
+}
+
+#[test]
+fn szovegmenu_bezarasa_utan_a_fomenu_kapja_a_fokuszt_es_a_billentyuket() -> Result<(), String> {
+    enum Zaras {
+        Esc,
+        Kivul,
+        Valasztas,
+    }
+    let szoveg = Szoveg::uj()?;
+    szoveg.kereso_kitoltese("alma");
+    for (nev, zaras) in [
+        ("Esc", Zaras::Esc),
+        ("kívülre kattintás", Zaras::Kivul),
+        ("tétel választása", Zaras::Valasztas),
+    ] {
+        szoveg.menut_nyit(KERESO_MEZO)?;
+        match zaras {
+            Zaras::Esc => szoveg.billentyu("Esc")?,
+            Zaras::Kivul => szoveg.bal_kattint(KIVUL),
+            Zaras::Valasztas => {
+                szoveg
+                    .proba
+                    .sorra_kattint(&szoveg.sor("Az összes kijelölése")?);
+            }
+        }
+        assert!(!szoveg.nyitva(), "{nev}: a szövegmenü nyitva maradt");
+
+        szoveg.proba.menut_nyit(0)?;
+        assert_eq!(
+            szoveg.proba.nyitott(),
+            0,
+            "{nev}: a Fájl menü nem nyílt meg"
+        );
+
+        szoveg.ir("z");
+        assert_eq!(
+            szoveg.kereso_szoveg(),
+            "alma",
+            "{nev}: nyitott főmenünél a gépelés a keresőmezőbe jutott"
+        );
+        assert!(
+            szoveg.kereses_jelzesei().is_empty(),
+            "{nev}: nyitott főmenünél a gépelés keresést indított"
+        );
+
+        szoveg.billentyu("Esc")?;
+        assert_eq!(
+            szoveg.proba.nyitott(),
+            -1,
+            "{nev}: az Esc nem zárta be a főmenüt"
+        );
+        assert_eq!(
+            szoveg.kereso_szoveg(),
+            "alma",
+            "{nev}: az Esc a főmenü helyett a keresést törölte"
+        );
+    }
     Ok(())
 }

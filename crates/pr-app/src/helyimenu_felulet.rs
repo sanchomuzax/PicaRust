@@ -303,7 +303,6 @@ fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32), parb
     allapot.invoke_zarj();
     allapot.set_helyi_jel(menu_jele(menu.azonosito));
     let helyi = app.global::<HelyiMenuAllapot>();
-    helyi.set_szoveg_menu(menu.azonosito == szovegmenu_felulet::MENU);
     helyi.set_parbeszed_menu(parbeszed);
     helyi.set_tarsitas_panel(-1);
     let mut panelek = Vec::new();
