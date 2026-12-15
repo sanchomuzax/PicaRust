@@ -14,6 +14,8 @@ export global TarsitasAllapot {
     in property <bool> nyitva;
     in property <[string]> programok;
     in property <int> kijelolt: -1;
+    // a billentyűfókusz: -1 a választó gyökere, 0 a Mégse, 1 a Megnyitás gomb
+    in-out property <int> fokusz: -1;
     in property <string> cim;
     in property <string> ures-felirat;
     in property <string> megnyitas-felirat;

@@ -284,7 +284,12 @@ export component AppWindow inherits Window {
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
     property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
-    changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
+    changed tarsitas-nyitva => {
+        if (self.tarsitas-nyitva) {
+            if (TarsitasAllapot.nyitva) { TarsitasAllapot.fokusz = -1; }
+            billentyuk.focus();
+        }
+    }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
@@ -313,12 +318,29 @@ export component AppWindow inherits Window {
                 KeresoAllapot.opciok-nyitva = false;
                 return accept;
             }
-            // a Társítás ablakai modálisak: csak az Esc számít
+            // a Társítás ablakai modálisak: az Esc zár, a Tab a két gomb között léptet
             if (root.tarsitas-nyitva) {
                 if (event.text == Key.Escape && TarsitasAllapot.hiba != "") {
                     TarsitasAllapot.hiba-bezar();
                 } else if (event.text == Key.Escape) {
                     TarsitasAllapot.megse();
+                } else if (TarsitasAllapot.nyitva
+                    && (event.text == Key.Tab || event.text == Key.Backtab)) {
+                    let megnyitas-aktiv = TarsitasAllapot.kijelolt >= 0;
+                    let vissza = event.text == Key.Backtab || event.modifiers.shift;
+                    if (vissza) {
+                        if (megnyitas-aktiv && TarsitasAllapot.fokusz != 1) {
+                            TarsitasAllapot.fokusz = 1;
+                        } else {
+                            TarsitasAllapot.fokusz = 0;
+                        }
+                    } else if (TarsitasAllapot.fokusz == -1) {
+                        TarsitasAllapot.fokusz = 0;
+                    } else if (megnyitas-aktiv && TarsitasAllapot.fokusz == 0) {
+                        TarsitasAllapot.fokusz = 1;
+                    } else {
+                        TarsitasAllapot.fokusz = 0;
+                    }
                 }
                 return accept;
             }

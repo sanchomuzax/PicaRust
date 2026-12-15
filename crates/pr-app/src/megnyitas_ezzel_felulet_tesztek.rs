@@ -169,6 +169,40 @@ fn a_megnyitas_gomb_a_kattintott_programmal_nyit() -> Eredmeny {
 }
 
 #[test]
+fn a_valaszto_tabja_a_gombok_kozott_leptet_a_picasapy_merese_szerint() -> Eredmeny {
+    // PicasaPy OpenWithDialog.qml: offscreen QTest.keyClick mérés szerint nyitáskor a gyökér
+    // kap fókuszt, a Fel/Le és az Enter nem változtat, a Tab a Mégse és a Megnyitás között jár,
+    // a gombfókuszú Enter sem indít, az Esc pedig bezárja a választót.
+    let t = Tarsitas::uj("billentyu")?;
+    t.valasztot_nyit(1)?;
+    assert_eq!(t.allapot().get_fokusz(), -1, "nyitáskor a választó gyökere a fókuszban");
+
+    for billentyu in ["Up", "Down", "Enter"] {
+        t.proba.billentyuzik(billentyu)?;
+        assert!(t.allapot().get_nyitva(), "a(z) {billentyu} nem zárja be a választót");
+        assert_eq!(t.allapot().get_kijelolt(), 0, "a(z) {billentyu} nem lépteti a listát");
+        assert_eq!(t.allapot().get_fokusz(), -1, "a(z) {billentyu} nem viszi el a gyökér fókuszát");
+    }
+    assert!(t.inditasok().is_empty(), "az Enter nem indít programot");
+
+    t.proba.billentyuzik("Tab")?;
+    assert_eq!(t.allapot().get_fokusz(), 0, "a Tab a Mégse gombra lép");
+    t.proba.billentyuzik("Tab")?;
+    assert_eq!(t.allapot().get_fokusz(), 1, "a második Tab a Megnyitás gombra lép");
+    t.proba.billentyuzik("Enter")?;
+    assert!(t.allapot().get_nyitva(), "az Enter a Megnyitás fókuszával sem indít");
+    assert_eq!(t.allapot().get_fokusz(), 1, "az Enter nem mozdítja el a gombfókuszt");
+    assert!(t.inditasok().is_empty());
+    t.proba.billentyuzik("Shift+Tab")?;
+    assert_eq!(t.allapot().get_fokusz(), 0, "a Shift+Tab visszalép a Mégse gombra");
+
+    t.proba.billentyuzik("Esc")?;
+    assert!(!t.allapot().get_nyitva(), "az Esc bezárja a választót");
+    assert!(t.inditasok().is_empty());
+    Ok(())
+}
+
+#[test]
 fn a_megse_gomb_bezar_es_semmit_nem_indit_es_nem_jegyez_meg() -> Eredmeny {
     let mappa = Probamappa::uj("megse")?;
     let emlek = mappa.ut().join("tarsitasok.ini");
