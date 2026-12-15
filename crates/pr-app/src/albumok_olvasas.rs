@@ -26,11 +26,19 @@ const INDEX_PROBAK: u8 = 3;
 /// Az ini-fájlok módosítási ideje és mérete.
 type Ujjlenyomat = BTreeMap<PathBuf, (i128, u64)>;
 
+struct IndexEredmeny {
+    sorok: Vec<MappaRendezesiSor>,
+    lista: AlbumLista,
+    csillagos: HashSet<PathBuf>,
+    uj_kepek: Vec<PathBuf>,
+}
+
 /// Az albumlista háttérbeli forrása.
 pub(crate) struct AlbumForras {
     index_ut: PathBuf,
     inik: Ujjlenyomat,
     csillagos: HashSet<PathBuf>,
+    indulo_uj_kepek: Vec<PathBuf>,
     fuggoben: bool,
     sikertelen: u8,
 }
@@ -41,6 +49,7 @@ impl AlbumForras {
             index_ut: gyorstar.join(INDEX_FAJL),
             inik: Ujjlenyomat::new(),
             csillagos: HashSet::new(),
+            indulo_uj_kepek: Vec::new(),
             fuggoben: false,
             sikertelen: 0,
         }
@@ -53,17 +62,28 @@ impl AlbumForras {
     ) -> (Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>) {
         // az ujjlenyomat az olvasás előtt készül, így a közben történt írás nem vész el
         self.inik = ini_ujjlenyomat(mappak, &self.inik);
-        let (sorok, lista, csillagos) = self.indexbol(mappak).unwrap_or_else(|hiba| {
+        let IndexEredmeny {
+            sorok,
+            lista,
+            csillagos,
+            uj_kepek,
+        } = self.indexbol(mappak, true).unwrap_or_else(|hiba| {
             naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
             let (lista, csillagos) = index_nelkul(mappak);
-            (
-                oldalsav::rendezesi_sorok_mappakbol(mappak),
+            IndexEredmeny {
+                sorok: oldalsav::rendezesi_sorok_mappakbol(mappak),
                 lista,
                 csillagos,
-            )
+                uj_kepek: Vec::new(),
+            }
         });
         self.csillagos = csillagos.clone();
+        self.indulo_uj_kepek = uj_kepek;
         (sorok, lista, csillagos)
+    }
+
+    pub(crate) fn indulo_uj_kepek(&self) -> &[PathBuf] {
+        &self.indulo_uj_kepek
     }
 
     /// Új albumlista, ha a képek vagy az ini-fájlok változtak az előző olvasás óta.
@@ -78,8 +98,10 @@ impl AlbumForras {
         if !self.fuggoben {
             return None;
         }
-        let (lista, csillagos) = match self.indexbol(mappak) {
-            Ok((_, lista, csillagos)) => (lista, csillagos),
+        let (lista, csillagos) = match self.indexbol(mappak, false) {
+            Ok(IndexEredmeny {
+                lista, csillagos, ..
+            }) => (lista, csillagos),
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
                 self.sikertelen += 1;
@@ -99,13 +121,19 @@ impl AlbumForras {
         self.csillagos.clone()
     }
 
-    fn indexbol(
-        &self,
-        mappak: &[Mappa],
-    ) -> Result<(Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>), Hiba> {
+    fn indexbol(&self, mappak: &[Mappa], indulo: bool) -> Result<IndexEredmeny, Hiba> {
         // az őr az index lezárása után enged tovább
         let _sor = index_sor::sorra_var();
         let mut index = Index::megnyit(&self.index_ut)?;
+        let regi_kepek = if indulo {
+            let mut regi_kepek = HashSet::new();
+            for mappa in index.mappak()? {
+                regi_kepek.extend(index.kepek(&mappa.ut)?.into_iter().map(|kep| kep.ut));
+            }
+            regi_kepek
+        } else {
+            HashSet::new()
+        };
         index.frissit(mappak)?;
         let sorok = index.mappa_rendezesi_sorok(true)?;
         let lathato_mappak: HashSet<PathBuf> = index
@@ -118,6 +146,16 @@ impl AlbumForras {
             .map(|sor| PathBuf::from(&sor.ut))
             .filter(|ut| !lathato_mappak.contains(ut))
             .collect();
+        let uj_kepek = if indulo {
+            mappak
+                .iter()
+                .flat_map(|mappa| &mappa.fotok)
+                .filter(|foto| !regi_kepek.contains(&foto.ut))
+                .map(|foto| foto.ut.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let (adatok, index_sorrend) = index.album_mappa_adatok_es_index_sorrend(mappak)?;
         let csillagos = index.csillagos_kepek()?.into_iter().collect();
         let idok = index.idorend_idok()?;
@@ -131,7 +169,12 @@ impl AlbumForras {
             .idokkal(idok.kepek, idok.helyi_eltolas_mp)
             .albumdatumokkal(albumdatumok)
             .rejtett_mappakkal(rejtett_mappak, rejtett_mappa_kepek);
-        Ok((sorok, lista, csillagos))
+        Ok(IndexEredmeny {
+            sorok,
+            lista,
+            csillagos,
+            uj_kepek,
+        })
     }
 }
 
