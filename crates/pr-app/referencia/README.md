@@ -9,6 +9,7 @@ eredeti Picasa-grafika és eredeti fotó nincs a referenciák között.
 
 | Készlet | Előállító | PicasaPy-állapot és méret |
 | --- | --- | --- |
+| `picasapy-atvetel` | Korábban rögzített PicasaPy offscreen kimenet; a referenciák újragenerálásához külön képmentő még nincs. | A magyar PicasaPy felület induláskori átvételi ajánlata 1000x680-as főablakból, valamint a Picasa-adatmappa párbeszéd 620x410-es képe. A Rust-próba az ajánlat 480x420-as ablakrészét hasonlítja. |
 | `395` | `tests/megnyitas_ezzel_kep_picasapy.py almenu .tmp/megnyitas-ezzel` | Magyar felület, 1000x680; kép helyi menüje és nyitott Társítás almenüje. A gyökérmenü és az almenü külön kivágásai 280x583 és 202x121. Szintetikus képtár és három XDG-társítás. |
 | `picasapy-diavetites` | `tests/diavetites_kep_picasapy.py` | Magyar felület, 1000x680; első dia szüneteltetve, fájlnév-felirat, valamint az utolsó dia szüneteltetve. Három szintetikus kép. |
 | `picasapy-diavetites-hibas` | `tests/diavetites_kep_picasapy.py --hibas` | Magyar felület, 1000x680; a második dia dekódolási hibája után megállított vetítés. Szintetikus, hibás második kép. |

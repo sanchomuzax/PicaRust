@@ -11,6 +11,9 @@ use super::{futtat, kepek_osszevetese, png_osszevetese, Beallitas, KepernyokepBe
 
 include!("../tests/data/racs_keptar_mintak.rs");
 
+#[path = "racs_feliratmod_tesztek.rs"]
+mod feliratmod_tesztek;
+
 const SZELESSEG: u32 = 1000;
 const MAGASSAG: u32 = 680;
 const MENUSOR_MAGAS: u32 = 29;
@@ -23,6 +26,8 @@ const PY_RACS_X: u32 = 272;
 const PY_RACS_Y: u32 = 90;
 const PY_RACS_SZEL: u32 = 722;
 const PY_RACS_MAG: u32 = 459;
+/// A PicasaPy-rács első bélyegképsorának képtartalma, a feliratok felett.
+const ELSO_BELYEGSOR: (u32, u32, u32, u32) = (PY_RACS_X, 250, PY_RACS_SZEL, 105);
 
 /// A mappafejléc-méréshez a leírással és csillaggal ellátott mappa a mintaképtárban.
 const FEJLEC_MAPPA: &str = "2024-nyar";
@@ -138,12 +143,23 @@ fn kepernyokep_moddal(
     kimenet: &Path,
     mod_ertek: &str,
 ) -> Result<(), String> {
+    kepernyokep_moddal_magassaggal(keptar, gyorstar, kimenet, mod_ertek, MAGASSAG)
+}
+
+fn kepernyokep_moddal_magassaggal(
+    keptar: &Path,
+    gyorstar: &Path,
+    kimenet: &Path,
+    mod_ertek: &str,
+    magassag: u32,
+) -> Result<(), String> {
+    let meret = format!("{SZELESSEG}x{magassag}");
     let beallitas = Beallitas::ertelmez(
         [
             "--kepernyokep",
             kimenet.to_str().ok_or("ervenytelen kimeneti utvonal")?,
             "--meret",
-            "1000x680",
+            &meret,
             "--kepek",
             keptar.to_str().ok_or("ervenytelen keptarutvonal")?,
             "--gyorstar",
@@ -176,135 +192,6 @@ fn kivag_es_ment(
     kivagas
         .save_with_format(cel, ImageFormat::Png)
         .map_err(|h| format!("{} mentese sikertelen: {h}", cel.display()))
-}
-
-#[test]
-fn a_racs_kepernyokep_mind_az_ot_feliratmodban_elkeszul() -> Result<(), String> {
-    let alap = TesztMappa::uj("ot-mod")?;
-    let keptar = alap.0.join("keptar");
-    let gyorstar = alap.0.join("gyorstar");
-    keptar_ir(&keptar, &gyorstar)?;
-
-    let mut teljesek = Vec::new();
-    let mut racsok = Vec::new();
-    let mut menualattak = Vec::new();
-    for mod_nev in MODOK {
-        let teljes = alap.0.join(format!("pr-{mod_nev}.png"));
-        let racs = alap.0.join(format!("pr-{mod_nev}-racs.png"));
-        let menualatt = alap.0.join(format!("pr-{mod_nev}-menualatt.png"));
-        kepernyokep_moddal(&keptar, &gyorstar, &teljes, mod_nev)?;
-        kivag_es_ment(&teljes, &racs, RACS_X, RACS_Y, RACS_SZEL, RACS_MAG)?;
-        kivag_es_ment(
-            &teljes,
-            &menualatt,
-            0,
-            MENUSOR_MAGAS,
-            SZELESSEG,
-            MAGASSAG - MENUSOR_MAGAS,
-        )?;
-        teljesek.push((mod_nev, teljes));
-        racsok.push((mod_nev, racs));
-        menualattak.push((mod_nev, menualatt));
-    }
-
-    let none_racs = &racsok[0].1;
-    let filename_racs = &racsok[1].1;
-    for &(mod_nev, ref racs) in &racsok[1..] {
-        let kulonbseg = png_osszevetese(none_racs, racs, 0)?;
-        assert!(
-            kulonbseg.eltero_pixel > 0,
-            "a {mod_nev} mod kepernyokepe nem tert el a none modtol a racs teruleten"
-        );
-    }
-    for &(mod_nev, ref racs) in &racsok[2..] {
-        let kulonbseg = png_osszevetese(filename_racs, racs, 0)?;
-        assert!(
-            kulonbseg.eltero_pixel > 0,
-            "a filename módnak el kell térnie a(z) {mod_nev} módtól, mert fájlnevet rajzol"
-        );
-    }
-
-    let py_mappa = picasapy_referenciak("PICARUST_PICASAPY_RACS_DIR", "picasapy-racs")?;
-    let mut kimenet = std::io::stdout();
-    for (idx, mod_nev) in MODOK.iter().enumerate() {
-        let fajl = format!("picasapy-{mod_nev}.png");
-        let py_teljes = crate::kepernyokep::picasapy_referencia_fajl(
-            &py_mappa,
-            "picasapy-racs",
-            &fajl,
-            "racs_kep_picasapy.py",
-        )?;
-        let py_racs = alap.0.join(format!("py-{mod_nev}-racs.png"));
-        let py_racs_t = alap.0.join(format!("py-{mod_nev}-racsteljes.png"));
-        let py_menu = alap.0.join(format!("py-{mod_nev}-menualatt.png"));
-        let py_belso = alap.0.join(format!("py-{mod_nev}-racsbelso.png"));
-        let pr_racs_t = alap.0.join(format!("pr-{mod_nev}-racsteljes.png"));
-        let pr_belso = alap.0.join(format!("pr-{mod_nev}-racsbelso.png"));
-        kivag_es_ment(&py_teljes, &py_racs, RACS_X, RACS_Y, RACS_SZEL, RACS_MAG)?;
-        kivag_es_ment(
-            &py_teljes,
-            &py_racs_t,
-            RACS_X,
-            RACS_Y,
-            RACS_SZEL,
-            RACS_TELJES_MAG,
-        )?;
-        kivag_es_ment(
-            &teljesek[idx].1,
-            &pr_racs_t,
-            RACS_X,
-            RACS_Y,
-            RACS_SZEL,
-            RACS_TELJES_MAG,
-        )?;
-        kivag_es_ment(
-            &py_teljes,
-            &py_menu,
-            0,
-            MENUSOR_MAGAS,
-            SZELESSEG,
-            MAGASSAG - MENUSOR_MAGAS,
-        )?;
-        kivag_es_ment(
-            &py_teljes,
-            &py_belso,
-            PY_RACS_X,
-            PY_RACS_Y,
-            PY_RACS_SZEL,
-            PY_RACS_MAG,
-        )?;
-        // A képrács belseje mindkét képen a PicasaPy (272,90) pontján kezdődik.
-        kivag_es_ment(
-            &teljesek[idx].1,
-            &pr_belso,
-            PY_RACS_X,
-            PY_RACS_Y,
-            PY_RACS_SZEL,
-            PY_RACS_MAG,
-        )?;
-        for kuszob in KUSZOBOK {
-            let racs_e = png_osszevetese(&racsok[idx].1, &py_racs, kuszob)?;
-            let teljes_e = png_osszevetese(&pr_racs_t, &py_racs_t, kuszob)?;
-            let menu_e = png_osszevetese(&menualattak[idx].1, &py_menu, kuszob)?;
-            let belso_e = png_osszevetese(&pr_belso, &py_belso, kuszob)?;
-            for (terulet, e) in [
-                ("racs", &racs_e),
-                ("racsteljes", &teljes_e),
-                ("menualatt", &menu_e),
-                ("racsbelso", &belso_e),
-            ] {
-                assert!(e.osszes_pixel > 0, "ures osszevetes: {mod_nev} {terulet}");
-                // a felülethűségi kapu sorformája (FELULETHUSEG)
-                writeln!(
-                    kimenet,
-                    "FELULETHUSEG: {mod_nev}-{terulet} kuszob={kuszob} eltero={}/{}",
-                    e.eltero_pixel, e.osszes_pixel
-                )
-                .map_err(|hiba| hiba.to_string())?;
-            }
-        }
-    }
-    Ok(())
 }
 
 #[test]

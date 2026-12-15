@@ -41,8 +41,9 @@ const RACS_BELSO: Terulet = (272, 90, 722, 459);
 /// A mappalista a második mappasor alatt: kizárás után itt már nincs semmi.
 const MAPPASOROK_ALATT: Terulet = (0, 176, 230, 399);
 /// A mappalista szélessége (a függőleges elválasztó előtt) és egy mappasor magassága.
-const MAPPALISTA_SZEL: u32 = 230;
 const MAPPASOR_MAG: u32 = 22;
+/// A mappasor bal szélén levő kitöltés; sem ikont, sem feliratot nem fed.
+const MAPPASOR_KITOLTES: (u32, u32) = (3, 8);
 
 fn kizart_mappat_ir(keptar: &Path) -> Result<PathBuf, String> {
     let mappa = keptar.join(KIZART_MAPPA);
@@ -73,10 +74,22 @@ fn kep_cellameretre(
     kimenet: &Path,
     cella_meret: u16,
 ) -> Result<(), String> {
-    let mut args: Vec<String> = ["--kepernyokep", "--meret", "1000x680"]
+    kep_cellameretre_magassaggal(keptar, gyorstar, kimenet, cella_meret, 680)
+}
+
+fn kep_cellameretre_magassaggal(
+    keptar: &Path,
+    gyorstar: &Path,
+    kimenet: &Path,
+    cella_meret: u16,
+    magassag: u32,
+) -> Result<(), String> {
+    let meret = format!("1000x{magassag}");
+    let mut args: Vec<String> = ["--kepernyokep", "--meret"]
         .into_iter()
         .map(str::to_owned)
         .collect();
+    args.push(meret);
     args.insert(
         1,
         kimenet
@@ -158,16 +171,40 @@ fn merd_mappasorokat(
     picasapy: &RgbImage,
     sorok: u32,
 ) -> Result<f64, String> {
-    let magassag = MAPPASOR_MAG * sorok;
-    let rust_sorok = kivag(
-        rust,
-        (0, kijelolt_sor_teteje(rust)?, MAPPALISTA_SZEL, magassag),
-    );
-    let py_sorok = kivag(
-        picasapy,
-        (0, kijelolt_sor_teteje(picasapy)?, MAPPALISTA_SZEL, magassag),
-    );
-    jelent(nev, &kepek_osszevetese(&rust_sorok, &py_sorok, KUSZOB)?)
+    let rust_elso = kijelolt_sor_teteje(rust)?;
+    let py_elso = kijelolt_sor_teteje(picasapy)?;
+    let mut legnagyobb_elteres: f64 = 0.0;
+    for sorszam in 0..sorok {
+        let rust_y = rust_elso + sorszam * MAPPASOR_MAG;
+        let py_y = py_elso + sorszam * MAPPASOR_MAG;
+        let rust_sor = kivag(
+            rust,
+            (MAPPASOR_KITOLTES.0, rust_y, MAPPASOR_KITOLTES.1, MAPPASOR_MAG),
+        );
+        let py_sor = kivag(
+            picasapy,
+            (MAPPASOR_KITOLTES.0, py_y, MAPPASOR_KITOLTES.1, MAPPASOR_MAG),
+        );
+        let elteres = kepek_osszevetese(&rust_sor, &py_sor, KUSZOB)?;
+        writeln!(
+            std::io::stdout(),
+            "FELULETHUSEG: {nev}-{sorszam} terulet={},{rust_y},{}x{} kuszob={KUSZOB} eltero={}/{}",
+            MAPPASOR_KITOLTES.0,
+            MAPPASOR_KITOLTES.1,
+            MAPPASOR_MAG,
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        assert!(
+            elteres.egyezik(HATAR),
+            "{nev} {sorszam}. mappasorának szöveg nélküli kitöltése több mint 5%-ban eltér: {}/{}",
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        );
+        legnagyobb_elteres = legnagyobb_elteres.max(elteres.eltero_arany());
+    }
+    Ok(legnagyobb_elteres)
 }
 
 #[test]
@@ -249,5 +286,20 @@ fn a_kizart_mappa_nincs_az_oldalsavban_es_a_racsban_a_picasapy_szerint() -> Resu
         oldalsav_utana <= oldalsav_elotte + 0.01,
         "a kizárás rontotta az oldalsáv hűségét: {oldalsav_utana} a kontroll {oldalsav_elotte} helyett"
     );
+    for magassag in [675, 685] {
+        let kep_ut = alap.0.join(format!("picarust-utana-{magassag}.png"));
+        kep_cellameretre_magassaggal(&keptar, &utana_tar, &kep_ut, KICSI_CELLA, magassag)?;
+        let kep = betolt(&kep_ut)?;
+        assert!(
+            egyszinu(&kivag(&kep, MAPPASOROK_ALATT)),
+            "a {magassag} px-es ablakmagasságnál a kizárt mappa sora visszajelent"
+        );
+        merd_mappasorokat(
+            &format!("kizart-mappa-mappasorok-{magassag}"),
+            &kep,
+            &py_utana,
+            2,
+        )?;
+    }
     Ok(())
 }
