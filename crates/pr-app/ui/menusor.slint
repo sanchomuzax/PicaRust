@@ -45,7 +45,7 @@ export global MenuAllapot {
     // a nyitott főmenü sorszáma, vagy -1; nyitott helyi menünél a `helyi-jel`
     in-out property <int> nyitott: -1;
     // a helyi (jobb gombos) menü jele a `nyitott` értékében (a `HelyiMenuAllapot.jel` ezt veszi át)
-    out property <int> helyi-jel: 1000;
+    in-out property <int> helyi-jel: 1000;
     // igaz, ha a nyitott menü a helyi menü
     out property <bool> helyi-nyitva: self.nyitott == self.helyi-jel;
     // a kinyitott almenü és al-almenü paneljának sorszáma, vagy -1
@@ -117,7 +117,8 @@ component MenuElemSor inherits Rectangle {
     // A PicasaPy-ban a helyi menü külön popup-ablak, ezért az almenü aktuális sora a Qt alap
     // kiemelését kapja (#308cc6); a menüsor menüi a főablak palettáját (#83a7bd).
     background: root.kiemelt
-        ? (root.szint >= 2 && MenuAllapot.helyi-nyitva ? #308cc6 : #83a7bd)
+        ? (root.szint >= 2 && MenuAllapot.helyi-nyitva && MenuAllapot.helyi-jel == 1000
+            ? #308cc6 : #83a7bd)
         : transparent;
 
     // a panelnek: ez a sor lett az aktuális (a letiltott és az elválasztó sor nem lehet az)
@@ -271,6 +272,7 @@ component MenuMeresSor inherits Rectangle {
         Text {
             height: root.height;
             text: root.tetel.gyorsbillentyu;
+            font-weight: root.tetel.felkover ? 700 : 400;
             vertical-alignment: center;
         }
         Rectangle {

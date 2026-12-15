@@ -224,14 +224,21 @@ fn lathato(tetel: &Tetel) -> bool {
 
 /// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
 fn panelt_epit(tetelek: &[Tetel], allapot: &ProgramAllapot, panelek: &mut Vec<MenuPanel>) -> i32 {
-    let sorok: Vec<MenuTetel> = tetelek
+    let mut sorok = Vec::new();
+    let mut meres_tetelek = Vec::new();
+    for tetel in tetelek
         .iter()
-        .filter(|tetel| lathato(tetel))
-        .map(|tetel| menusor_eleme(tetel, allapot, panelek))
-        .collect();
+        .filter(|tetel| tetel.fajta != Fajta::Dinamikus)
+    {
+        if lathato(tetel) {
+            sorok.push(menusor_eleme(tetel, allapot, panelek));
+        } else if !tetel.feltetel.is_empty() {
+            meres_tetelek.push(menusor_meres_eleme(tetel));
+        }
+    }
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
-        meres_tetelek: ModelRc::default(),
+        meres_tetelek: ModelRc::new(VecModel::from(meres_tetelek)),
     });
     // néhány tucat panel van, a sorszám elfér
     i32::try_from(panelek.len() - 1).unwrap_or(-1)
@@ -259,6 +266,20 @@ fn menusor_eleme(
         pipalt: pipalt(tetel.azonosito, allapot),
         felkover: false,
         almenu,
+    }
+}
+
+/// A PicasaPy szabálya szerint a feltételesen rejtett tételek is szélesítik a menüt.
+fn menusor_meres_eleme(tetel: &Tetel) -> MenuTetel {
+    MenuTetel {
+        azonosito: tetel.azonosito.into(),
+        felirat: mnemonik_nelkul(&crate::programnev::felirat(tetel.magyar)).into(),
+        gyorsbillentyu: tetel.gyorsbillentyu.into(),
+        elvalaszto: tetel.fajta == Fajta::Elvalaszto,
+        kapcsolhato: tetel.kapcsolhato,
+        // A mérőréteg csak a nyíl helyét használja, panelazonosítóra nincs szüksége.
+        almenu: if tetel.fajta == Fajta::Almenu { 0 } else { -1 },
+        ..MenuTetel::default()
     }
 }
 

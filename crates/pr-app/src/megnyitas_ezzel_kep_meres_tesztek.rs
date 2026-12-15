@@ -67,19 +67,9 @@ const PY_MENU: &str = "picasapy-almenu-menu.png";
 /// Az almenü kivágása a PicasaPy-ból.
 const PY_ALMENU: &str = "picasapy-almenu-panel.png";
 
-/// A referenciaképek mappája, ha mindkét kép megvan (a `.meres` gitből kizárt, a CI-n nincs).
-/// A mappa létéből nem lehet következtetni: az ell sor törléskor csak a fájlt veszi le a
-/// Colabról, az üres mappa ott marad.
-fn referencia() -> Result<Option<PathBuf>, String> {
-    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or("nem található a munkafa gyökere")?;
-    let mappa = munkafa.join(".meres").join("395");
-    let megvan = [PY_MENU, PY_ALMENU]
-        .iter()
-        .all(|nev| mappa.join(nev).is_file());
-    Ok(megvan.then_some(mappa))
+/// A PicasaPy-kivágások repóban rögzített mappája; hiányzó fájlt a teszt hibaként jelez.
+fn referencia() -> PathBuf {
+    crate::kepernyokep::picasapy_referencia_fajl("picasapy-megnyitas-ezzel")
 }
 
 fn kep_olvas(mappa: &Path, nev: &str) -> Result<RgbImage, String> {
@@ -173,7 +163,64 @@ struct PicarustKep {
     /// a kiemelt Társítás sor bal felső sarka
     sarok: (u32, u32),
     /// a gyökérmenü letiltott sorainak függőleges sávjai (`(felső, alsó)` képpontsor)
-    tiltott: Vec<(u32, u32)>,
+    tiltott: Vec<TiltottSor>,
+}
+
+struct TiltottSor {
+    azonosito: String,
+    felso: u32,
+    also: u32,
+}
+
+/// Csak a bekötetlen, a PicasaPy-ban aktív műveletek maszkolhatók. A lista a funkciójegyekkel
+/// párhuzamosan szűkül, az ettől eltérő új tiltott sor viszont nem tűnhet el a mérésből.
+const MASZKOLHATO_AZONOSITOK: [&str; 11] = [
+    "contextMenuRotateRight",
+    "contextMenuRotateLeft",
+    "contextMenuHide",
+    "contextMenuMove",
+    "contextMenuSplitFolder",
+    "contextMenuOpenFile",
+    "contextMenuLocate",
+    "contextMenuDelete",
+    "contextMenuCopyFullPath",
+    "contextMenuResetFaces",
+    "contextMenuProperties",
+];
+
+/// A PicasaPy-ban is letiltott öt művelet; ezeknek a képek közti mérésben kell maradniuk.
+const PICASAPYBAN_IS_LETILTOTT: [&str; 5] = [
+    "contextMenuUndoAllEdits",
+    "contextMenuSave",
+    "contextMenuRevert",
+    "contextMenuUploadToWebAlbums",
+    "contextMenuBlockUpload",
+];
+
+/// A jelenleg PicaRustban szürkített képmenüsorok; a teszt az azonosítójukat is őrzi.
+const LEHETO_LETILTOTT_AZONOSITOK: [&str; 16] = [
+    "contextMenuRotateRight",
+    "contextMenuRotateLeft",
+    "contextMenuUndoAllEdits",
+    "contextMenuHide",
+    "contextMenuMove",
+    "contextMenuSplitFolder",
+    "contextMenuOpenFile",
+    "contextMenuSave",
+    "contextMenuRevert",
+    "contextMenuLocate",
+    "contextMenuDelete",
+    "contextMenuCopyFullPath",
+    "contextMenuUploadToWebAlbums",
+    "contextMenuBlockUpload",
+    "contextMenuResetFaces",
+    "contextMenuProperties",
+];
+
+fn py_sor_engedelyezett(py: &RgbImage, sor: &TiltottSor, menu_y: u32) -> bool {
+    let felso = sor.felso.saturating_sub(menu_y);
+    let also = sor.also.saturating_sub(menu_y);
+    engedelyezett_sor(py, felso, also)
 }
 
 /// A PicaRust képe (kép helyi menüje, nyitott Társítás almenüvel). A jobb kattintás a 8-as kép
@@ -194,8 +241,13 @@ fn picarust_kep() -> Result<PicarustKep, String> {
     }
     let mut tiltott = Vec::new();
     for sor in &gyoker {
-        if tarsitas.proba.tetel(sor.panel, sor.sor)?.tiltott {
-            tiltott.push((sor.y.round() as u32, (sor.y + sor.magassag).round() as u32));
+        let tetel = tarsitas.proba.tetel(sor.panel, sor.sor)?;
+        if tetel.tiltott {
+            tiltott.push(TiltottSor {
+                azonosito: tetel.azonosito.to_string(),
+                felso: sor.y.round() as u32,
+                also: (sor.y + sor.magassag).round() as u32,
+            });
         }
     }
     Ok(PicarustKep {
@@ -210,9 +262,7 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
     if cfg!(windows) {
         return kiir("FELULETHUSEG: kimarad, Windowson nincs Társítás almenü");
     }
-    let Some(mappa) = referencia()? else {
-        return kiir("FELULETHUSEG: kimarad, nincs PicasaPy-referencia (.meres)");
-    };
+    let mappa = referencia();
     let py_menu = kep_olvas(&mappa, PY_MENU)?;
     let py_almenu = kep_olvas(&mappa, PY_ALMENU)?;
     let PicarustKep {
@@ -240,16 +290,57 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
         "MENUGEO: tarsitas-menu={menu_hely:?} almenu={almenu_hely:?} (PicaRust, ablakban)"
     ))?;
 
-    // A PicaRust-ban letiltott sorok közül azok maszkolódnak, amelyeket a PicasaPy engedélyez
-    // (a műveletük még nincs bekötve). Ami ott is szürke, az a méréssel együtt marad.
-    let (maszk, mindketto_tiltott): (Vec<_>, Vec<_>) =
-        tiltott.iter().copied().partition(|&(felso, also)| {
-            let (felso, also) = (
-                felso.saturating_sub(menu_hely.1),
-                also.saturating_sub(menu_hely.1),
-            );
-            engedelyezett_sor(&py_menu, felso, also)
-        });
+    // A maszkolás azonosítókhoz kötött. Egy új vagy PicasaPy-ban is tiltott sor nem tűnhet el
+    // attól, hogy véletlenül sötét képpont került a teljes sor szélességébe.
+    let ismeretlen_tiltott: Vec<&str> = tiltott
+        .iter()
+        .filter(|sor| !LEHETO_LETILTOTT_AZONOSITOK.contains(&sor.azonosito.as_str()))
+        .map(|sor| sor.azonosito.as_str())
+        .collect();
+    assert!(
+        ismeretlen_tiltott.is_empty(),
+        "új, besorolatlan letiltott képmenüsor: {ismeretlen_tiltott:?}"
+    );
+    let nem_maszkolo_tiltott: Vec<&str> = tiltott
+        .iter()
+        .filter(|sor| {
+            !MASZKOLHATO_AZONOSITOK.contains(&sor.azonosito.as_str())
+                && py_sor_engedelyezett(&py_menu, sor, menu_hely.1)
+        })
+        .map(|sor| sor.azonosito.as_str())
+        .collect();
+    assert!(
+        nem_maszkolo_tiltott.is_empty(),
+        "PicasaPy-ban aktív, de maszkolatlan sorok: {nem_maszkolo_tiltott:?}"
+    );
+    let maszk_sorok: Vec<&TiltottSor> = tiltott
+        .iter()
+        .filter(|sor| {
+            MASZKOLHATO_AZONOSITOK.contains(&sor.azonosito.as_str())
+                && py_sor_engedelyezett(&py_menu, sor, menu_hely.1)
+        })
+        .collect();
+    assert!(
+        maszk_sorok
+            .iter()
+            .all(|sor| MASZKOLHATO_AZONOSITOK.contains(&sor.azonosito.as_str())),
+        "a maszk nem várt sorazonosítót tartalmaz"
+    );
+    assert!(
+        tiltott
+            .iter()
+            .filter(|sor| PICASAPYBAN_IS_LETILTOTT.contains(&sor.azonosito.as_str()))
+            .all(|sor| !py_sor_engedelyezett(&py_menu, sor, menu_hely.1)),
+        "a PicasaPy-ban is letiltott sor engedélyezettként lett besorolva"
+    );
+    let mindketto_tiltott = tiltott
+        .iter()
+        .filter(|sor| !py_sor_engedelyezett(&py_menu, sor, menu_hely.1))
+        .count();
+    let maszk: Vec<(u32, u32)> = maszk_sorok
+        .iter()
+        .map(|sor| (sor.felso, sor.also))
+        .collect();
     // maszkolva: a kimaradó sorok mindkét képen kiesnek; nyersen: minden sor számít
     let menu = resz_osszevetese(&rust, menu_hely, &py_menu, &maszk)?;
     let menu_nyers = resz_osszevetese(&rust, menu_hely, &py_menu, &[])?;
@@ -258,7 +349,7 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
         "maszkolt_letiltott_sor={} maszkolt_pixel={} mindketto_letiltott_sor={}",
         maszk.len(),
         menu.maszkolt_pixel,
-        mindketto_tiltott.len()
+        mindketto_tiltott
     );
     kiir(&format!(
         "FELULETHUSEG-RESZ: tarsitas-menu kuszob={KUSZOB} eltero={}/{} {maszkolt_jelzes}",
@@ -275,6 +366,26 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
     let nyers_osszes = menu_nyers.elteres.osszes_pixel + almenu.elteres.osszes_pixel;
     kiir(&format!(
         "FELULETHUSEG-NYERS: tarsitas-almenu kuszob={KUSZOB} eltero={nyers_eltero}/{nyers_osszes}"
+    ))?;
+    kiir(&format!(
+        "FELULETHUSEG: kep-helyi-menu terulet={},{},{}x{} kuszob={KUSZOB} eltero={}/{} maszkolt_sor={} maszkolt_pixel={}",
+        menu_hely.0,
+        menu_hely.1,
+        py_menu.width(),
+        py_menu.height(),
+        menu.elteres.eltero_pixel,
+        menu.elteres.osszes_pixel,
+        maszk.len(),
+        menu.maszkolt_pixel
+    ))?;
+    kiir(&format!(
+        "FELULETHUSEG: tarsitas-almenu terulet={},{},{}x{} kuszob={KUSZOB} eltero={}/{}",
+        almenu_hely.0,
+        almenu_hely.1,
+        py_almenu.width(),
+        py_almenu.height(),
+        almenu.elteres.eltero_pixel,
+        almenu.elteres.osszes_pixel
     ))?;
     kiir(&format!(
         "FELULETHUSEG: tarsitas-almenu kuszob={KUSZOB} eltero={eltero}/{osszes} {maszkolt_jelzes}"

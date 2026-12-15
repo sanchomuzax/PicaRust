@@ -54,7 +54,10 @@ fn a_rejtett_tetel_szelesege_beleszamit_a_kep_helyi_menujebe() -> Eredmeny {
         .nth(1)
         .and_then(|resz| resz.split("component MenuLenyilo").next())
         .ok_or("hiányzik a rejtett tételek mérőrétege")?;
-    assert!(meres_sor.contains("opacity: 0.0;"), "a mérőréteg nem láthatatlan");
+    assert!(
+        meres_sor.contains("opacity: 0.0;"),
+        "a mérőréteg nem láthatatlan"
+    );
     assert!(
         !meres_sor.contains("TouchArea"),
         "a mérőréteg nem foghat egéreseményt"
@@ -122,37 +125,76 @@ fn a_rejtett_tetel_szelesege_beleszamit_a_kep_helyi_menujebe() -> Eredmeny {
             feliratok(&t.panel(tarsitas_panel)),
             super::pad::ALMENU_HAROMMAL
         );
-    }
-    Ok(())
-}
 
-#[test]
-fn album_nezetben_is_beleszamit_a_rejtett_tetel_a_menu_szelessegebe() -> Eredmeny {
-    for (index, magassag) in MAGASSAGOK.into_iter().enumerate() {
-        let t = tarsitas_magassaggal(&format!("album-rejtett-szelesseg-{index}"), magassag)?;
+        t.proba.app.global::<MenuAllapot>().invoke_zarj();
         t.proba.app.set_aktiv_album("alb-490".into());
         t.jobb_kattint(1);
         t.szinkron()?;
-
-        let gyoker = t.gyokerpanel();
-        let elso = gyoker.first().ok_or("üres az album képmenüje")?;
-        let kulso_szelesseg = elso.szelesseg + 2.0;
+        let album_gyoker = t.gyokerpanel();
+        let album_sor = album_gyoker.first().ok_or("üres az album képmenüje")?;
+        let album_szelesseg = album_sor.szelesseg + 2.0;
         assert!(
-            (kulso_szelesseg - PICASAPY_MENU_SZELESSEG).abs() <= TURES,
-            "album-nézetben a menü szélessége {kulso_szelesseg} px {magassag} px ablaknál, \
+            (album_szelesseg - PICASAPY_MENU_SZELESSEG).abs() <= TURES,
+            "album-nézetben a menü szélessége {album_szelesseg} px {magassag} px ablaknál, \
              elvárt: {PICASAPY_MENU_SZELESSEG} ± {TURES} px"
         );
-
-        let helyi = t.proba.app.global::<crate::HelyiMenuAllapot>();
-        let panelek = t.proba.app.global::<MenuAllapot>().get_panelek();
-        let gyoker_modell = panelek
-            .row_data(helyi.get_panel() as usize)
+        let album_helyi = t.proba.app.global::<crate::HelyiMenuAllapot>();
+        let album_panelek = t.proba.app.global::<MenuAllapot>().get_panelek();
+        let album_modell = album_panelek
+            .row_data(album_helyi.get_panel() as usize)
             .ok_or("hiányzik az album képmenüjének modellje")?;
-        assert!(gyoker_modell
+        assert!(album_modell
             .meres_tetelek
             .iter()
             .any(|tetel| tetel.felirat == "Eltávolítás az Emberek albumból"));
-        assert!(!feliratok(&gyoker).contains(&"Eltávolítás az Emberek albumból"));
+        assert!(!feliratok(&album_gyoker).contains(&"Eltávolítás az Emberek albumból"));
+
+        let panel = album_helyi.get_panel();
+        let lathato = MenuTetel {
+            felirat: "A látható sor szélesebb a rejtett mérési mintánál".into(),
+            ..MenuTetel::default()
+        };
+        let rejtett = MenuTetel {
+            felirat: "Rejtett mérési minta".into(),
+            ..MenuTetel::default()
+        };
+        panel_beallit(&t, panel, vec![lathato.clone()], Vec::new())?;
+        let meres_nelkul = t.proba.rajz();
+        panel_beallit(&t, panel, vec![lathato], vec![rejtett])?;
+        let meressel = t.proba.rajz();
+        assert_eq!(
+            meressel, meres_nelkul,
+            "a rejtett mérőréteg látható vagy megnöveli a menü magasságát {magassag} px ablaknál"
+        );
+
+        let hosszu = MenuTetel {
+            felirat: "Félkövér, hosszú mérési tétel a szélesség összevetéséhez".into(),
+            gyorsbillentyu: "Ctrl+Shift+Alt+Super+F12".into(),
+            felkover: true,
+            ..MenuTetel::default()
+        };
+        panel_beallit(&t, panel, vec![hosszu.clone()], Vec::new())?;
+        t.proba.rajz();
+        let lathato_szelesseg = t
+            .gyokerpanel()
+            .first()
+            .ok_or("nem rajzolódott ki a félkövér látható sor")?
+            .szelesseg;
+        let rovid = MenuTetel {
+            felirat: "Rövid".into(),
+            ..MenuTetel::default()
+        };
+        panel_beallit(&t, panel, vec![rovid], vec![hosszu])?;
+        t.proba.rajz();
+        let mert_szelesseg = t
+            .gyokerpanel()
+            .first()
+            .ok_or("nem rajzolódott ki a rövid látható sor")?
+            .szelesseg;
+        assert_eq!(
+            mert_szelesseg, lathato_szelesseg,
+            "a rejtett félkövér sor gyorsbillentyűje keskenyebb mérést ad {magassag} px ablaknál"
+        );
     }
     Ok(())
 }
@@ -174,17 +216,10 @@ fn a_tarsitas_almenu_a_picasapyhoz_igazitva_a_menu_mellett_nyilik() -> Eredmeny 
             menualja.x,
             almenualja.x
         );
-    }
-    Ok(())
-}
-
-#[test]
-fn a_tarsitas_almenu_elso_sora_a_picasapy_kekjevel_jelolt() -> Eredmeny {
-    for (index, magassag) in MAGASSAGOK.into_iter().enumerate() {
-        let t = tarsitas_magassaggal(&format!("almenu-kek-{index}"), magassag)?;
-        let sorok = t.almenut_nyit_helyen(480.0, 306.0)?;
         let elso = sorok.first().ok_or("üres a Társítás almenü")?;
-        let masodik = sorok.get(1).ok_or("a Társítás almenüben nincs második sor")?;
+        let masodik = sorok
+            .get(1)
+            .ok_or("a Társítás almenüben nincs második sor")?;
         let ellenoriz = |sor: &super::super::probapad::Rajzolt, vart: [u8; 3]| -> Eredmeny {
             for y in 1..5 {
                 for x in 1..5 {
@@ -199,48 +234,6 @@ fn a_tarsitas_almenu_elso_sora_a_picasapy_kekjevel_jelolt() -> Eredmeny {
         t.kattint_sorra(&sorok, &masodik.felirat)?;
         ellenoriz(elso, [0xff, 0xff, 0xff])?;
         ellenoriz(masodik, PICASAPY_KIEMELES)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn a_rejtett_meresben_a_felkover_gyorsbillentyu_szelesege_is_szamit() -> Eredmeny {
-    for (index, magassag) in MAGASSAGOK.into_iter().enumerate() {
-        let t = tarsitas_magassaggal(&format!("felkover-meres-{index}"), magassag)?;
-        t.jobb_kattint(1);
-        t.szinkron()?;
-        let panel = t.proba.app.global::<crate::HelyiMenuAllapot>().get_panel();
-        let hosszu = MenuTetel {
-            felirat: "Félkövér, hosszú mérési tétel a szélesség összevetéséhez".into(),
-            gyorsbillentyu: "Ctrl+Shift+Alt+Super+F12".into(),
-            felkover: true,
-            ..MenuTetel::default()
-        };
-
-        panel_beallit(&t, panel, vec![hosszu.clone()], Vec::new())?;
-        t.proba.rajz();
-        let lathato_szelesseg = t
-            .gyokerpanel()
-            .first()
-            .ok_or("nem rajzolódott ki a félkövér látható sor")?
-            .szelesseg;
-
-        let rovid = MenuTetel {
-            felirat: "Rövid".into(),
-            ..MenuTetel::default()
-        };
-        panel_beallit(&t, panel, vec![rovid], vec![hosszu])?;
-        t.proba.rajz();
-        let mert_szelesseg = t
-            .gyokerpanel()
-            .first()
-            .ok_or("nem rajzolódott ki a rövid látható sor")?
-            .szelesseg;
-
-        assert_eq!(
-            mert_szelesseg, lathato_szelesseg,
-            "a rejtett félkövér sor gyorsbillentyűje keskenyebb mérést ad {magassag} px ablaknál"
-        );
     }
     Ok(())
 }

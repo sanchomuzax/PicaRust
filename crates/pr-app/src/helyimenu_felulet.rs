@@ -14,6 +14,8 @@ use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, Tars
 
 const KEP_MENU: &str = "photoContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
+const KEP_MENU_JEL: i32 = 1000;
+const MAPPA_MENU_JEL: i32 = 1001;
 
 /// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének közepe, illetve az oldalsáv
 /// második mappasoráé. Az utóbbi y értéke a Mappák fejléc tetejétől mért, mert fölötte az
@@ -146,11 +148,10 @@ fn sorok(
                     .map(|program| program_eleme(app, program)),
             );
         } else if tetel.fajta != Fajta::Dinamikus {
-            let elem = menu_eleme(app, tetel, k, panelek);
             if lathato(tetel, k) {
-                sorok.push(elem);
+                sorok.push(menu_eleme(app, tetel, k, panelek));
             } else {
-                meres_tetelek.push(elem);
+                meres_tetelek.push(menu_meres_eleme(tetel));
             }
         }
     }
@@ -203,6 +204,26 @@ fn menu_eleme(
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: tetel.azonosito == "contextMenuOpen",
         almenu,
+    }
+}
+
+/// A rejtett tétel szélességi adatai; nem épít almenüpanelt, és nem kérdez le műveletállapotot.
+fn menu_meres_eleme(tetel: &Tetel) -> MenuTetel {
+    let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
+    let billentyu = match tetel.magyar_gyorsbillentyu {
+        "" => tetel.gyorsbillentyu,
+        magyar => magyar,
+    };
+    MenuTetel {
+        azonosito: tetel.azonosito.into(),
+        felirat: felirat(tetel).into(),
+        gyorsbillentyu: billentyu.into(),
+        elvalaszto,
+        kapcsolhato: tetel.kapcsolhato,
+        felkover: tetel.azonosito == "contextMenuOpen",
+        // A mérőréteg csak a nyíl helyét használja, panelazonosítóra nincs szüksége.
+        almenu: if tetel.fajta == Fajta::Almenu { 0 } else { -1 },
+        ..MenuTetel::default()
     }
 }
 
@@ -262,6 +283,11 @@ fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32)) {
     };
     let allapot = app.global::<MenuAllapot>();
     allapot.invoke_zarj();
+    allapot.set_helyi_jel(if menu.azonosito == KEP_MENU {
+        KEP_MENU_JEL
+    } else {
+        MAPPA_MENU_JEL
+    });
     let helyi = app.global::<HelyiMenuAllapot>();
     helyi.set_tarsitas_panel(-1);
     let mut panelek = Vec::new();

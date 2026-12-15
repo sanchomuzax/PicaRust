@@ -64,6 +64,14 @@ pub struct KepElteres {
     pub osszes_csatorna_elteres: u64,
 }
 
+/// A PicasaPy oldalon kézzel készített, a repóban rögzített képernyőkép útvonala.
+#[cfg(test)]
+pub(crate) fn picasapy_referencia_fajl(fajl: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("referencia")
+        .join(fajl)
+}
+
 impl KepElteres {
     pub fn eltero_arany(&self) -> f64 {
         if self.osszes_pixel == 0 {
