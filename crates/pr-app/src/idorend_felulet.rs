@@ -53,6 +53,9 @@ pub(crate) trait Mappaforras {
     fn most(&self) -> Option<IdorendDatum> {
         idorend_kartyak::helyi_most(SystemTime::now(), self.albumlista().helyi_eltolas_mp())
     }
+    /// Az Időrendből megnyitott mappa olvasottnak számít (PicasaPy `MainTimeline.qml`
+    /// `selectFolder`), az albumnézetből visszalépő ággal együtt.
+    fn mappa_megnyitva(&mut self, app: &AppWindow, ut: &str);
     fn mappat_mutat(&mut self, app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str);
 }
 
@@ -408,6 +411,7 @@ impl<F: Mappaforras> Kezelo<F> {
         let Ok(mut forras) = self.forras.try_borrow_mut() else {
             return;
         };
+        forras.mappa_megnyitva(app, ut);
         if forras.albumban() {
             // az album-nézet rácsában a mappa csak a visszaváltás után található meg
             drop(forras);

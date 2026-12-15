@@ -114,7 +114,7 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
     })
 }
 
-/// A v7 index tábláinak, kulcsainak és indexeinek ellenőrzése.
+/// A v8 index tábláinak, kulcsainak és indexeinek ellenőrzése.
 fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
     let mappak = tabla_oszlopok(kapcsolat, "mappak")?;
     let kepek = tabla_oszlopok(kapcsolat, "kepek")?;

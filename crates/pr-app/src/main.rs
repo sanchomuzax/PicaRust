@@ -33,6 +33,7 @@ pub mod albumlista;
 mod albumok_felulet;
 mod albumok_olvasas;
 mod index_sor;
+mod olvasatlan_torles;
 // A rács bélyegképfeliratának felülettől független modellje.
 pub mod belyegfelirat;
 // A főmenüsor felület nélküli adatmodellje.

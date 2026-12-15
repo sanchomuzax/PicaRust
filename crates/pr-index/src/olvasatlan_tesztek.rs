@@ -281,7 +281,31 @@ fn a_jeloles_a_kovetkezo_frissites_utan_is_megmarad() -> Result<(), String> {
 }
 
 #[test]
-fn az_eltunt_mappa_jelolese_nem_all_vissza_ha_a_mappa_visszater() -> Result<(), String> {
+fn a_keppel_visszatero_mappa_olvasatlan_akkor_is_ha_eltunes_elott_olvasott_volt(
+) -> Result<(), String> {
+    let gy = TesztMappa::uj()?;
+    let (mut index, mappak, _) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.a, &mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
+    index
+        .frissit(&[mappa(&mappak.a, "kep.jpg"), mappa(&mappak.b, "kep.jpg")])
+        .map_err(szoveg)?;
+    assert!(olvasatlan_utak(&index)?.is_empty());
+
+    index.frissit(&mappak.mind("kep.jpg")).map_err(szoveg)?;
+
+    assert_eq!(
+        olvasatlan_utak(&index)?,
+        vec![mappak.c.clone()],
+        "a visszatérő mappában talált kép újnak számít, ezért olvasatlanná teszi a mappát"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kep_nelkul_csak_ini_vel_visszatero_mappa_olvasott_az_eltunes_elotti_jelolest_sem_orzi(
+) -> Result<(), String> {
     let gy = TesztMappa::uj()?;
     let (mut index, mappak, _) = index_harom_mappaval(&gy)?;
     for ut in [&mappak.a, &mappak.b, &mappak.c] {
@@ -291,14 +315,33 @@ fn az_eltunt_mappa_jelolese_nem_all_vissza_ha_a_mappa_visszater() -> Result<(), 
     index
         .frissit(&[mappa(&mappak.a, "kep.jpg"), mappa(&mappak.b, "kep.jpg")])
         .map_err(szoveg)?;
+    // a mappa képek nélkül, csak a `.picasa.ini`-jével tér vissza
+    fs::create_dir_all(&mappak.c).map_err(szoveg)?;
+    fs::write(mappak.c.join(".picasa.ini"), "[Picasa]\nname=C\n").map_err(szoveg)?;
+    let kep_nelkul = Mappa {
+        fotok: Vec::new(),
+        ..mappa(&mappak.c, "kep.jpg")
+    };
 
-    index.frissit(&mappak.mind("kep.jpg")).map_err(szoveg)?;
+    index
+        .frissit(&[
+            mappa(&mappak.a, "kep.jpg"),
+            mappa(&mappak.b, "kep.jpg"),
+            kep_nelkul,
+        ])
+        .map_err(szoveg)?;
 
-    assert_eq!(
-        olvasatlan_utak(&index)?,
-        vec![mappak.c.clone()],
-        "a visszatérő mappában talált új kép ismét olvasatlanná teszi a mappát"
+    let c_sor = index
+        .mappak()
+        .map_err(szoveg)?
+        .into_iter()
+        .find(|sor| sor.ut == mappak.c)
+        .ok_or("a visszatért mappa nincs az indexben, a próba nem mér semmit")?;
+    assert!(
+        !c_sor.olvasatlan,
+        "kép nélkül visszatérő mappa az eltűnés előtti jelölést sem örökölheti"
     );
+    assert!(olvasatlan_utak(&index)?.is_empty());
     Ok(())
 }
 

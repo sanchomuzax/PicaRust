@@ -3,8 +3,10 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use pr_index::Index;
+
 use super::{index_nelkul, AlbumForras};
-use crate::munkasok::{Foto, Mappa};
+use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 
 struct Gyoker(PathBuf);
 
@@ -80,19 +82,69 @@ fn csak_valtozasra_ad_uj_listat() -> Result<(), String> {
 }
 
 #[test]
-fn az_elso_indexeles_uj_kepeket_ad_at_az_ujrainditas_valtozatlan() -> Result<(), String> {
-    let gyoker = Gyoker::uj("indulo-uj-kepek")?;
+fn az_indulo_olvasatlan_mappak_az_indexbol_jonnek_es_ujraindulaskor_megmaradnak(
+) -> Result<(), String> {
+    let gyoker = Gyoker::uj("indulo-olvasatlan")?;
     let mappak = [gyoker.mappa("[a.jpg]\n")?];
     let gyorstar = gyoker.0.join("gyorstar");
-    let kep = mappak[0].ut.join("a.jpg");
 
     let mut elso = AlbumForras::uj(&gyorstar);
     elso.olvas(&mappak);
-    assert_eq!(elso.indulo_uj_kepek(), std::slice::from_ref(&kep));
+    assert_eq!(
+        elso.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()])
+    );
 
+    // a jelölést az index tárolja: a változatlan képtár újraindítása sem törli
     let mut masodik = AlbumForras::uj(&gyorstar);
     masodik.olvas(&mappak);
-    assert!(masodik.indulo_uj_kepek().is_empty());
+    assert_eq!(
+        masodik.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()])
+    );
+
+    // a megnyitás törlése után az újraindítás már nem jelöl
+    let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasottra_allit(&mappak[0].ut)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+    let mut harmadik = AlbumForras::uj(&gyorstar);
+    harmadik.olvas(&mappak);
+    assert!(harmadik.indulo_olvasatlan().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_futas_kozben_erkezo_kep_mappaja_az_indexben_is_olvasatlan_lesz() -> Result<(), String> {
+    let gyoker = Gyoker::uj("futas-kozbeni-olvasatlan")?;
+    let mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasottra_allit(&mappak[0].ut)
+        .map_err(|hiba| hiba.to_string())?;
+
+    // a mappafigyelő szála ezt hívja a változás észlelése után
+    std::fs::write(mappak[0].ut.join("b.jpg"), b"b").map_err(|hiba| hiba.to_string())?;
+    let uj_kep = Foto {
+        ut: mappak[0].ut.join("b.jpg"),
+        meret: 1,
+        mtime_ns: 2,
+    };
+    let uj_mappak = [Mappa {
+        fotok: mappak[0].fotok.iter().cloned().chain([uj_kep]).collect(),
+        ..mappak[0].clone()
+    }];
+    forras.frissites(&uj_mappak, true);
+
+    assert_eq!(
+        index.olvasatlan_mappak().map_err(|hiba| hiba.to_string())?,
+        HashSet::from([mappak[0].ut.clone()]),
+        "a mappafigyelő frissítése nem írta az új kép jelölését az indexbe"
+    );
     Ok(())
 }
 

@@ -16,14 +16,25 @@ use crate::ures_allapot::tesztek::probaablak;
 const MASIK: &str = "/teszt/olvasatlan/masik-mappa";
 const CEL: &str = "/teszt/olvasatlan/megse-mappa";
 
-impl Kezelo {
-    /// A képernyőkép-mérés olvasatlannak jelöli a mappát, mintha új kép érkezett volna bele.
-    pub(crate) fn kepernyokep_olvasatlannak_jelol(&self, app: &AppWindow, mappa: &Path) {
-        let kep = mappa.join("uj-kepernyokephez.jpg");
-        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-        oldalsav.uj_kepek_erkeztek(std::slice::from_ref(&kep));
-        oldalsav.szinkronizal(app);
+/// Valódi egérkattintás a mappalista `index`-edik során.
+pub(super) fn kattint_a_sorra(
+    ablak: &slint::platform::software_renderer::MinimalSoftwareWindow,
+    app: &AppWindow,
+    index: usize,
+) {
+    let _ = rajz(ablak);
+    let position = LogicalPosition::new(60.0, app.get_mappafejlec_y() + 33.0 + index as f32 * 22.0);
+    let app_ablak = app.window();
+    let button = PointerEventButton::Left;
+    app_ablak.dispatch_event(WindowEvent::PointerMoved { position });
+    app_ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+    let kattintas_hatar = Instant::now() + Duration::from_millis(140);
+    while Instant::now() < kattintas_hatar {
+        slint::platform::update_timers_and_animations();
+        std::thread::sleep(Duration::from_millis(5));
     }
+    app_ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+    slint::platform::update_timers_and_animations();
 }
 
 fn sor(kezelo: &Kezelo, ut: &str) -> Option<(usize, MappaElem)> {
@@ -113,22 +124,7 @@ fn uj_kep_esemenye_felkoverit_es_valodi_kattintas_torol() -> Result<(), String> 
         "a másik mappa olvasatlan állapota megváltozott"
     );
 
-    let _ = rajz(&ablak);
-    let position = LogicalPosition::new(
-        60.0,
-        app.get_mappafejlec_y() + 33.0 + cel_index as f32 * 22.0,
-    );
-    let app_ablak = app.window();
-    let button = PointerEventButton::Left;
-    app_ablak.dispatch_event(WindowEvent::PointerMoved { position });
-    app_ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
-    let kattintas_hatar = Instant::now() + Duration::from_millis(140);
-    while Instant::now() < kattintas_hatar {
-        slint::platform::update_timers_and_animations();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    app_ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
-    slint::platform::update_timers_and_animations();
+    kattint_a_sorra(&ablak, &app, cel_index);
 
     let hatar = Instant::now() + Duration::from_secs(2);
     while Instant::now() < hatar {
@@ -167,3 +163,6 @@ fn uj_kep_esemenye_felkoverit_es_valodi_kattintas_torol() -> Result<(), String> 
     );
     Ok(())
 }
+
+#[path = "oldalsav_olvasatlan_ujranyitas_tesztek.rs"]
+mod ujranyitas;

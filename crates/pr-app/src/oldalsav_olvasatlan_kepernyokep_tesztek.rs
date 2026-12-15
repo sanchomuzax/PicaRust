@@ -1,8 +1,12 @@
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use pr_index::Index;
 
 use super::racs_tesztek::{keptar_ir, TesztMappa};
 use super::{KepElteres, KepernyokepCel};
+use crate::albumok_olvasas::AlbumForras;
+use crate::munkasok::INDEX_FAJL;
 
 const PICARUST_MERES_Y: u32 = 133;
 const PICASAPY_MERES_Y: u32 = 217;
@@ -33,6 +37,21 @@ fn rogzits_egykepes_mappakat(keptar: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Elkészíti a gyorstár indexét: az első indexelés minden mappát olvasatlanra jelöl, az
+/// `olvasott` mappákat pedig megnyitottnak tekinti, mintha a felhasználó már megnyitotta volna.
+fn indexet_elokeszit(keptar: &Path, gyorstar: &Path, olvasott: &[PathBuf]) -> Result<(), String> {
+    std::fs::create_dir_all(gyorstar).map_err(|hiba| hiba.to_string())?;
+    let mappak = pr_scan::fa_beolvas(keptar);
+    AlbumForras::uj(gyorstar).olvas(&mappak);
+    let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    for mappa in olvasott {
+        index
+            .olvasottra_allit(mappa)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    Ok(())
+}
+
 fn kivag_terulet(
     forras: &Path,
     cel: &Path,
@@ -59,7 +78,24 @@ fn meresi_sor_nyers(kep: &str, elteres: KepElteres) -> Result<(), String> {
     .map_err(|hiba| format!("{kep} mérési sor nem írható: {hiba}"))
 }
 
-fn elteres_3x3(elso_ut: &Path, masodik_ut: &Path) -> Result<(usize, usize), String> {
+/// Van-e a minta ±1 képpontos környezetében olyan pixel a `kep`-en, amely a küszöbön belül egyezik.
+fn van_egyezo_szomszed(kep: &image::RgbImage, x: u32, y: u32, minta: [u8; 3]) -> bool {
+    let (szelesseg, magassag) = kep.dimensions();
+    (y.saturating_sub(1)..=y.saturating_add(1).min(magassag - 1)).any(|helyi_y| {
+        (x.saturating_sub(1)..=x.saturating_add(1).min(szelesseg - 1)).any(|helyi_x| {
+            kep.get_pixel(helyi_x, helyi_y)
+                .0
+                .iter()
+                .zip(minta)
+                .all(|(a, b)| a.abs_diff(b) <= CSATORNA_KUSZOB)
+        })
+    })
+}
+
+/// Kétirányú ±1 képpontos összevetés: egy pixel eltér, ha a referencia pixelének nincs párja a
+/// PicaRust-képen, VAGY a PicaRust-kép pixelének nincs párja a referencián. A többlet (például egy
+/// ott félkövér sor, ahol a referencián normál) így is eltérésnek számít.
+fn elteres_ketiranyu(elso_ut: &Path, masodik_ut: &Path) -> Result<(usize, usize), String> {
     let rust = image::open(elso_ut)
         .map_err(|hiba| format!("{} nem olvasható: {hiba}", elso_ut.display()))?
         .into_rgb8();
@@ -69,7 +105,7 @@ fn elteres_3x3(elso_ut: &Path, masodik_ut: &Path) -> Result<(usize, usize), Stri
     let (szelesseg, magassag) = rust.dimensions();
     if picasapy.dimensions() != (szelesseg, magassag) {
         return Err(format!(
-            "eltérő képméret a 3x3-as mérésben: {}x{} != {}x{}",
+            "eltérő képméret a kétirányú mérésben: {}x{} != {}x{}",
             szelesseg,
             magassag,
             picasapy.width(),
@@ -80,18 +116,9 @@ fn elteres_3x3(elso_ut: &Path, masodik_ut: &Path) -> Result<(usize, usize), Stri
     let mut eltero = 0usize;
     for y in 0..magassag {
         for x in 0..szelesseg {
-            let minta = picasapy.get_pixel(x, y).0;
-            let egyezik =
-                (y.saturating_sub(1)..=y.saturating_add(1).min(magassag - 1)).any(|helyi_y| {
-                    (x.saturating_sub(1)..=x.saturating_add(1).min(szelesseg - 1)).any(|helyi_x| {
-                        rust.get_pixel(helyi_x, helyi_y)
-                            .0
-                            .iter()
-                            .zip(minta)
-                            .all(|(a, b)| a.abs_diff(b) <= CSATORNA_KUSZOB)
-                    })
-                });
-            if !egyezik {
+            let referencia_par = van_egyezo_szomszed(&rust, x, y, picasapy.get_pixel(x, y).0);
+            let rust_par = van_egyezo_szomszed(&picasapy, x, y, rust.get_pixel(x, y).0);
+            if !(referencia_par && rust_par) {
                 eltero += 1;
             }
         }
@@ -100,25 +127,12 @@ fn elteres_3x3(elso_ut: &Path, masodik_ut: &Path) -> Result<(usize, usize), Stri
     Ok((eltero, (szelesseg as usize) * (magassag as usize)))
 }
 
-fn meresi_sor_3x3(eltero: usize, osszes: usize) -> Result<(), String> {
+fn meresi_sor(eltero: usize, osszes: usize) -> Result<(), String> {
     writeln!(
         std::io::stdout(),
         "FELULETHUSEG: oldalsav-olvasatlan terulet=0,{PICARUST_MERES_Y},{TERULET_SZELESSEG}x{MERES_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={eltero}/{osszes}"
     )
-    .map_err(|hiba| format!("3x3-as mérési sor nem írható: {hiba}"))
-}
-
-fn kiadaskep_kiir(ut: &Path) -> Result<(), String> {
-    let bajtok = std::fs::read(ut).map_err(|hiba| hiba.to_string())?;
-    let mut stdout = std::io::stdout();
-    for (sorszam, darab) in bajtok.chunks(1800).enumerate() {
-        let hexa: String = darab.iter().map(|bajt| format!("{bajt:02x}")).collect();
-        let sor = format!("KIADASKEP olvasatlan-mappa {sorszam} {hexa}\n");
-        stdout
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-    }
-    Ok(())
+    .map_err(|hiba| format!("a mérési sor nem írható: {hiba}"))
 }
 
 #[test]
@@ -129,6 +143,13 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
     let gyorstar = munka.0.join("gyorstar");
     keptar_ir(&keptar, &gyorstar)?;
     rogzits_egykepes_mappakat(&keptar)?;
+    // a PicasaPy-referencián a megse-mappa olvasatlan, a masik-mappa olvasott: a PicaRust-kép
+    // ezt a gyorstár indexéből kapja, ahogy az ablak is
+    let megse = keptar.join("megse-mappa");
+    let masik = keptar.join("masik-mappa");
+    let normal_gyorstar = munka.0.join("gyorstar-normal");
+    indexet_elokeszit(&keptar, &gyorstar, std::slice::from_ref(&masik))?;
+    indexet_elokeszit(&keptar, &normal_gyorstar, &[masik, megse])?;
 
     let rust_kep = munka.0.join("picarust.png");
     let normal_kep = munka.0.join("picarust-normal.png");
@@ -148,16 +169,16 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
     };
     let normal_cel = KepernyokepCel {
         kimenet: normal_kep.clone(),
+        gyorstar: normal_gyorstar,
         ..cel.clone()
     };
-    std::thread::spawn(move || super::keszit_olvasatlannal(&cel, &keptar.join("megse-mappa")))
+    std::thread::spawn(move || super::keszit(&cel))
         .join()
         .map_err(|_| "az olvasatlan oldalsáv képernyőkép-futtatója pánikolt".to_owned())??;
     std::thread::spawn(move || super::keszit(&normal_cel))
         .join()
         .map_err(|_| "a normál oldalsáv képernyőkép-futtatója pánikolt".to_owned())??;
 
-    kiadaskep_kiir(&rust_kep)?;
     let picasapy_kep = picasapy;
     let rust_crop = munka.0.join("picarust-oldalsav.png");
     let picasapy_crop = munka.0.join("picasapy-oldalsav.png");
@@ -179,11 +200,11 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
     )?;
     let elteres = super::png_osszevetese(&rust_crop, &picasapy_crop, CSATORNA_KUSZOB)?;
     meresi_sor_nyers("olvasatlan mappa", elteres)?;
-    let (eltero_3x3, osszes_3x3) = elteres_3x3(&rust_crop, &picasapy_crop)?;
-    meresi_sor_3x3(eltero_3x3, osszes_3x3)?;
+    let (eltero_3x3, osszes_3x3) = elteres_ketiranyu(&rust_crop, &picasapy_crop)?;
+    meresi_sor(eltero_3x3, osszes_3x3)?;
     assert!(
         eltero_3x3 * 100 <= osszes_3x3 * 5,
-        "az olvasatlan mappasor ±1 px-es eltérése meghaladja az 5%-ot: {eltero_3x3}/{osszes_3x3}"
+        "az olvasatlan mappasor kétirányú ±1 px-es eltérése meghaladja az 5%-ot: {eltero_3x3}/{osszes_3x3}"
     );
 
     let normal_crop = munka.0.join("picarust-normal-oldalsav.png");
@@ -195,7 +216,7 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
         TERULET_SZELESSEG,
         MERES_MAGASSAG,
     )?;
-    let (normal_eltero, normal_osszes) = elteres_3x3(&normal_crop, &picasapy_crop)?;
+    let (normal_eltero, normal_osszes) = elteres_ketiranyu(&normal_crop, &picasapy_crop)?;
     writeln!(
         std::io::stdout(),
         "FELULETHUSEG-ELLENPROBA: oldalsav-olvasatlan-nelkul terulet=0,{PICARUST_MERES_Y},{TERULET_SZELESSEG}x{MERES_MAGASSAG} kuszob={CSATORNA_KUSZOB} eltero={normal_eltero}/{normal_osszes}"
@@ -229,9 +250,9 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
         FELIRAT_SZELESSEG,
         FELIRAT_MAGASSAG,
     )?;
-    let (felirat_eltero, felirat_osszes) = elteres_3x3(&rust_felirat, &picasapy_felirat)?;
+    let (felirat_eltero, felirat_osszes) = elteres_ketiranyu(&rust_felirat, &picasapy_felirat)?;
     let (normal_felirat_eltero, normal_felirat_osszes) =
-        elteres_3x3(&normal_felirat, &picasapy_felirat)?;
+        elteres_ketiranyu(&normal_felirat, &picasapy_felirat)?;
     writeln!(
         std::io::stdout(),
         "FELULETHUSEG-FELIRAT: terulet={FELIRAT_X},{PICARUST_FELIRAT_Y},{FELIRAT_SZELESSEG}x{FELIRAT_MAGASSAG} kuszob={CSATORNA_KUSZOB} olvasatlan={felirat_eltero}/{felirat_osszes} normal={normal_felirat_eltero}/{normal_felirat_osszes}"
