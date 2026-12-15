@@ -159,8 +159,8 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         beallitas.kepernyokep_menu.as_deref(),
         beallitas.felirat_mod_kapcsolo,
         beallitas.kepernyokep_mappakezelo,
-        (0, 0),
-        None,
+        0,
+        0,
         false,
     )
 }
@@ -171,17 +171,12 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
-    keszit_menuvel_belso(cel, menu, false, false, (0, 0), None, false)
+    keszit_menuvel_belso(cel, menu, false, false, 0, 0, false)
 }
 
 #[cfg(test)]
 pub(crate) fn keszit_rejtett_jelszo_kapu(cel: &KepernyokepCel) -> Result<(), String> {
-    keszit_menuvel_belso(cel, None, false, false, (0, 0), None, true)
-}
-
-#[cfg(test)]
-pub(crate) fn keszit_olvasatlannal(cel: &KepernyokepCel, mappa: &Path) -> Result<(), String> {
-    keszit_menuvel_belso(cel, None, false, false, (0, 0), Some(mappa), false)
+    keszit_menuvel_belso(cel, None, false, false, 0, 0, true)
 }
 
 #[cfg(test)]
@@ -195,8 +190,8 @@ pub(crate) fn keszit_diavetitessel(
         Some("menuViewSlideshow"),
         false,
         false,
-        (felirat_lepesek, dia_lepesek),
-        None,
+        felirat_lepesek,
+        dia_lepesek,
         false,
     )
 }
@@ -206,8 +201,8 @@ fn keszit_menuvel_belso(
     menu: Option<&str>,
     felirat_mod_kapcsolo: bool,
     mappakezelo: bool,
-    (felirat_lepesek, dia_lepesek): (usize, usize),
-    _olvasatlan_mappa: Option<&Path>,
+    felirat_lepesek: usize,
+    dia_lepesek: usize,
     rejtett_jelszo_kapu: bool,
 ) -> Result<(), String> {
     if cel.szelesseg == 0 || cel.magassag == 0 {
@@ -248,10 +243,6 @@ fn keszit_menuvel_belso(
     );
 
     kezelo.varj_indulora(&app, VARAKOZAS)?;
-    #[cfg(test)]
-    if let Some(mappa) = _olvasatlan_mappa {
-        kezelo.kepernyokep_olvasatlannak_jelol(&app, mappa);
-    }
     // A rács állapota és az oldalsáv borítói ugyanazon a friss képen jelennek meg.
     for munka in kezelo.borito_munkak() {
         belyegkepet_kuld(&kezelo, munka, &cel.gyorstar);

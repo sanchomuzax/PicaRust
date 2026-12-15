@@ -10,14 +10,15 @@ use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
-use crate::album_nezet::FelretettKonyvtar;
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO, KULCS_OLDALSAV_SZELESSEG};
+use crate::felulet_generalt::KeresoAllapot;
 use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
+use crate::olvasatlan_torles::OlvasatlanTorlo;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, MappaElem};
 
@@ -116,6 +117,8 @@ pub(crate) struct OldalsavKezelo {
     rejtettek_latszanak: bool,
     kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
+    /// Az olvasatlan jelölés indexbeli törlése; nincs gyorstár nélkül.
+    olvasatlan_torlo: Option<OlvasatlanTorlo>,
 }
 
 impl OldalsavKezelo {
@@ -141,7 +144,19 @@ impl OldalsavKezelo {
             rejtettek_latszanak: false,
             kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
+            olvasatlan_torlo: None,
         }
+    }
+
+    /// Bekötni az olvasatlan jelölés indexbeli törlését a gyorstár indexfájljára.
+    pub(super) fn olvasatlan_torlot_kot(
+        &mut self,
+        gyorstar: Option<&Path>,
+        ki: &Sender<crate::munkasok::Eredmeny>,
+    ) {
+        self.olvasatlan_torlo = gyorstar.map(|gyorstar| {
+            OlvasatlanTorlo::uj(gyorstar.join(crate::munkasok::INDEX_FAJL), ki.clone())
+        });
     }
 
     pub(super) fn kot_app(&self, app: &AppWindow) {
@@ -241,6 +256,36 @@ impl OldalsavKezelo {
         self.modell.uj_kepek_erkeztek(kepek);
     }
 
+    pub(super) fn olvasatlan_betoltese(&mut self, mappak: &HashSet<PathBuf>) {
+        self.modell.olvasatlan_betoltese(mappak);
+    }
+
+    /// A mappa megnyitása: az olvasatlan jelölés törlése a memóriában azonnal, az indexben
+    /// háttérszálon, és csak ha a mappa olvasatlan volt. A sorkattintás, az Időrend és a
+    /// Mappanézet menü is ezt hívja; a hívó dönt arról, hogy szinkronizál-e utána.
+    pub(super) fn olvasatlan_torlese(&mut self, ut: &str) {
+        let Some(mappa) = self.modell.megnyitva(ut) else {
+            return;
+        };
+        if let Some(torlo) = &mut self.olvasatlan_torlo {
+            torlo.torol(mappa);
+        }
+    }
+
+    pub(super) fn olvasottra_allitva(&mut self, eredmeny: &Result<bool, String>) {
+        if let Some(torlo) = &mut self.olvasatlan_torlo {
+            torlo.kesz(eredmeny);
+        }
+    }
+
+    /// Hány indexbeli törlés fut még a háttérben.
+    #[cfg(test)]
+    pub(crate) fn olvasatlan_torles_fuggoben(&self) -> usize {
+        self.olvasatlan_torlo
+            .as_ref()
+            .map_or(0, OlvasatlanTorlo::fuggoben)
+    }
+
     fn alkalmaz_mappakezelo(
         &mut self,
         app: &AppWindow,
@@ -317,18 +362,8 @@ impl super::Kezelo {
                     .borrow_mut()
                     .alkalmaz_mappakezelo(app, figyelt, kizart);
                 if kizart_valtozott && self.gyorstar.is_some() {
-                    // album-nézetben a rács csak az album részhalmaza: a teljes képtár a
-                    // félretett könyvtárban van, könyvtárnézetben maga a rács
-                    let (felretett, kizart) = {
-                        let oldalsav = self.oldalsav_kezelo.borrow();
-                        let felretett = oldalsav
-                            .albumok
-                            .felretett()
-                            .map(FelretettKonyvtar::mappak_masolata);
-                        (felretett, oldalsav.kizart_gyokerek.clone())
-                    };
-                    let mappak =
-                        felretett.unwrap_or_else(|| self.allapot.borrow().konyvtar_pillanatkep());
+                    let kizart = self.oldalsav_kezelo.borrow().kizart_gyokerek.clone();
+                    let mappak = self.teljes_konyvtar();
                     crate::munkasok::picasa::indit_kizaras_utani_frissites(
                         mappak,
                         kizart,
@@ -409,6 +444,11 @@ impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
         self.albumok.aktiv_e()
     }
 
+    fn mappa_megnyitva(&mut self, app: &AppWindow, ut: &str) {
+        self.olvasatlan_torlese(ut);
+        self.szinkronizal(app);
+    }
+
     fn mappat_mutat(&mut self, app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
         self.kijelol(app, ut);
         gorgetes_mappara(app, allapot, ut);
@@ -438,6 +478,10 @@ pub(super) fn bekot_visszahivasok(
         let ut = {
             let mut ok = ok.borrow_mut();
             let valasztott = ok.modell.sor_kattintas(idx);
+            // aktív keresésnél a PicasaPy `selectFolderKeepSearch`-t hív, az nem töröl
+            if let Some(ut) = valasztott.as_deref().filter(|_| !kereses_aktiv(&app)) {
+                ok.olvasatlan_torlese(ut);
+            }
             ok.szinkronizal(&app);
             valasztott
         };
@@ -497,6 +541,11 @@ pub(super) fn bekot_visszahivasok(
     });
 }
 
+/// Van-e szöveg a keresőmezőben (a PicasaPy `searchText` vizsgálata).
+fn kereses_aktiv(app: &AppWindow) -> bool {
+    !app.global::<KeresoAllapot>().get_szoveg().trim().is_empty()
+}
+
 /// A kijelölt sort a mappalista látható részébe görgeti.
 fn aktiv_sorhoz_gorget(app: &AppWindow) {
     let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
@@ -529,6 +578,10 @@ pub(super) fn nezet_menu_valasztas(
             return;
         };
         ok.volt_felhasznaloi_valtas = true;
+        if let Some(ut) = &eredmeny.felfedendo_ut {
+            // a gyorsmappa-ugrás mappát nyit meg (PicasaPy `onRootFolderRevealed`)
+            ok.olvasatlan_torlese(ut);
+        }
         if let Some(iro) = &ok.iro {
             iro.ment(eredmeny.tarolt_valtozasok);
         }
