@@ -5,13 +5,7 @@ use super::*;
 /// A bal oldalsáv induló környezete: a mentett nézet, a rendszermappák, a figyelt gyökerek és a
 /// Mappakezelőben kizárt mappák. Háttérszálon hívandó.
 pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallitas {
-    let kizart_gyokerek = beallitas_tar::scanlista_beolvas(gyorstar)
-        .excluded
-        .into_iter()
-        .map(PathBuf::from)
-        .map(|ut| feloldott_utvonal(&ut))
-        .map(|ut| ut.to_string_lossy().into_owned())
-        .collect();
+    let kizart_gyokerek = feloldott_kizarasok(&beallitas_tar::scanlista_beolvas(gyorstar).excluded);
     InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
@@ -19,6 +13,16 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
         figyelt_gyokerek: beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
         kizart_gyokerek,
     }
+}
+
+/// A scanlist útvonalait a `canonicalize`-zal oldja fel, hiba esetén megtartja az eredetit,
+/// Windowson pedig elhagyja a `\\?\` előtagot.
+pub(crate) fn feloldott_kizarasok(kizart: &[String]) -> Vec<String> {
+    kizart
+        .iter()
+        .map(|ut| feloldott_utvonal(Path::new(ut)))
+        .map(|ut| ut.to_string_lossy().into_owned())
+        .collect()
 }
 
 fn kizart_utak(kizart: &[String]) -> Vec<PathBuf> {
