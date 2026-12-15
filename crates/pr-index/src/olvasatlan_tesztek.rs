@@ -155,12 +155,22 @@ fn hetes_verziora_visszaallit(fajl: &Path, oszlop_marad: bool) -> Result<(), Str
 }
 
 #[test]
-fn a_frissitett_mappak_alapbol_olvasottak() -> Result<(), String> {
+fn a_frissitett_mappak_uj_kepekkel_olvasatlanok() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
-    let (index, _, _) = index_harom_mappaval(&gy)?;
+    let (index, mappak, fajl) = index_harom_mappaval(&gy)?;
 
-    assert!(olvasatlan_utak(&index)?.is_empty());
-    assert!(index.olvasatlan_mappak().map_err(szoveg)?.is_empty());
+    assert_eq!(
+        index.olvasatlan_mappak().map_err(szoveg)?,
+        halmaz(&[&mappak.a, &mappak.b, &mappak.c]),
+        "az első indexeléskor mindhárom mappába új kép került"
+    );
+    drop(index);
+    let ujranyitott = Index::megnyit(&fajl).map_err(szoveg)?;
+    assert_eq!(
+        ujranyitott.olvasatlan_mappak().map_err(szoveg)?,
+        halmaz(&[&mappak.a, &mappak.b, &mappak.c]),
+        "az új képek miatt kapott jelölés index-újranyitás után is megmarad"
+    );
     Ok(())
 }
 
@@ -168,6 +178,9 @@ fn a_frissitett_mappak_alapbol_olvasottak() -> Result<(), String> {
 fn a_jeloles_beallitja_a_mappat_es_a_lekerdezes_visszaadja() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
     let (mut index, mappak, _) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.a, &mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
 
     let valtozott = index.olvasatlanra_allit(&mappak.a).map_err(szoveg)?;
 
@@ -184,6 +197,9 @@ fn a_jeloles_beallitja_a_mappat_es_a_lekerdezes_visszaadja() -> Result<(), Strin
 fn a_mar_jelolt_mappa_ujrajelolese_nem_ir() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
     let (mut index, mappak, _) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
     index.olvasatlanra_allit(&mappak.a).map_err(szoveg)?;
 
     let valtozott = index.olvasatlanra_allit(&mappak.a).map_err(szoveg)?;
@@ -218,6 +234,9 @@ fn a_torles_csak_a_megnyitott_mappat_olvassa_es_a_tobbi_erintetlen() -> Result<(
 fn a_jeloles_az_index_ujranyitasa_utan_is_megmarad() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
     let (mut index, mappak, fajl) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.a, &mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
     index.olvasatlanra_allit(&mappak.a).map_err(szoveg)?;
     index.olvasatlanra_allit(&mappak.c).map_err(szoveg)?;
     index.olvasottra_allit(&mappak.c).map_err(szoveg)?;
@@ -237,18 +256,26 @@ fn a_jeloles_az_index_ujranyitasa_utan_is_megmarad() -> Result<(), String> {
 fn a_jeloles_a_kovetkezo_frissites_utan_is_megmarad() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
     let (mut index, mappak, _) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.a, &mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
     index.olvasatlanra_allit(&mappak.a).map_err(szoveg)?;
-    index.olvasatlanra_allit(&mappak.c).map_err(szoveg)?;
     let uj_mappa = gy.join("d");
-    let mut frissites = mappak.mind("masik.jpg");
+    let mut frissites = mappak.mind("kep.jpg");
+    frissites[1].fotok[0].meret += 1;
+    frissites[1].fotok[0].mtime_ns += 1;
+    frissites[2].fotok.clear();
     frissites.push(mappa(&uj_mappa, "kep.jpg"));
 
-    index.frissit(&frissites).map_err(szoveg)?;
+    let osszesites = index.frissit(&frissites).map_err(szoveg)?;
 
+    assert_eq!(osszesites.uj, 1);
+    assert_eq!(osszesites.modosult, 1);
+    assert_eq!(osszesites.torolt, 1);
     assert_eq!(
         index.olvasatlan_mappak().map_err(szoveg)?,
-        halmaz(&[&mappak.a, &mappak.c]),
-        "a frissítés a meglévő jelölést megtartja, az új mappát nem jelöli"
+        halmaz(&[&mappak.a, &uj_mappa]),
+        "a frissítés megtartja a korábbi jelölést, az új képet jelöli, a módosítottat és a töröltet nem"
     );
     Ok(())
 }
@@ -257,6 +284,9 @@ fn a_jeloles_a_kovetkezo_frissites_utan_is_megmarad() -> Result<(), String> {
 fn az_eltunt_mappa_jelolese_nem_all_vissza_ha_a_mappa_visszater() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
     let (mut index, mappak, _) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.a, &mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
     index.olvasatlanra_allit(&mappak.c).map_err(szoveg)?;
     index
         .frissit(&[mappa(&mappak.a, "kep.jpg"), mappa(&mappak.b, "kep.jpg")])
@@ -264,9 +294,10 @@ fn az_eltunt_mappa_jelolese_nem_all_vissza_ha_a_mappa_visszater() -> Result<(), 
 
     index.frissit(&mappak.mind("kep.jpg")).map_err(szoveg)?;
 
-    assert!(
-        olvasatlan_utak(&index)?.is_empty(),
-        "a törölt mappasor jelölése vele együtt megszűnt"
+    assert_eq!(
+        olvasatlan_utak(&index)?,
+        vec![mappak.c.clone()],
+        "a visszatérő mappában talált új kép ismét olvasatlanná teszi a mappát"
     );
     Ok(())
 }
@@ -274,7 +305,10 @@ fn az_eltunt_mappa_jelolese_nem_all_vissza_ha_a_mappa_visszater() -> Result<(), 
 #[test]
 fn az_ismeretlen_mappa_jelolese_es_torlese_nem_hiba_es_nem_hoz_letre_sort() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
-    let (mut index, _, _) = index_harom_mappaval(&gy)?;
+    let (mut index, mappak, _) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.a, &mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
     let ismeretlen = gy.join("nincs-ilyen");
 
     for ut in [ismeretlen.as_path(), Path::new("")] {
@@ -326,6 +360,9 @@ fn a_hetes_index_helyben_kap_olvasatlan_oszlopot_adatvesztes_nelkul() -> Result<
 fn a_mar_meglevo_oszlopu_hetes_index_is_hibatlanul_migralodik() -> Result<(), String> {
     let gy = TesztMappa::uj()?;
     let (mut index, mappak, fajl) = index_harom_mappaval(&gy)?;
+    for ut in [&mappak.b, &mappak.c] {
+        index.olvasottra_allit(ut).map_err(szoveg)?;
+    }
     index.olvasatlanra_allit(&mappak.a).map_err(szoveg)?;
     drop(index);
     hetes_verziora_visszaallit(&fajl, true)?;

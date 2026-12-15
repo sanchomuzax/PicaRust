@@ -1,12 +1,13 @@
 //! A mappák ini-ből és képekből származó indexadatai, valamint a mappalista sorai.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
 use pr_ini::IniDocument;
 use rusqlite::{params, Connection, Transaction};
 
+use crate::kepek::{KepAdat, RegiKep};
 use crate::{
     casefold::casefold, lekerdezesi_hiba, mappa_rendezes::MappaRendezesiSor,
     olvasatlan::olvasatlan_utak, ut_betoltes, Hiba,
@@ -69,14 +70,24 @@ impl MappaAdat {
 pub(crate) struct KorabbiJelzok {
     /// A rejtett mappák: ini híján ez az állapot él tovább.
     rejtett: HashSet<Vec<u8>>,
-    /// Az olvasatlan mappák: a jelölést csak a mappa megnyitása törli, a frissítés nem.
+    /// Az olvasatlan mappák: a meglevő jelölés megmarad, az új képpel érintett mappa is jelölődik.
     olvasatlan: HashSet<Vec<u8>>,
 }
 
-pub(crate) fn korabbi_jelzok(kapcsolat: &Connection) -> Result<KorabbiJelzok, Hiba> {
+pub(crate) fn korabbi_jelzok(
+    kapcsolat: &Connection,
+    regi_kepek: &HashMap<Vec<u8>, RegiKep>,
+    cel_kepek: &BTreeMap<Vec<u8>, KepAdat>,
+) -> Result<KorabbiJelzok, Hiba> {
+    let mut olvasatlan = olvasatlan_utak(kapcsolat)?;
+    for (ut, kep) in cel_kepek {
+        if !regi_kepek.contains_key(ut) {
+            olvasatlan.insert(crate::ut_bajtok(&kep.mappa));
+        }
+    }
     Ok(KorabbiJelzok {
         rejtett: rejtett_mappak(kapcsolat)?,
-        olvasatlan: olvasatlan_utak(kapcsolat)?,
+        olvasatlan,
     })
 }
 

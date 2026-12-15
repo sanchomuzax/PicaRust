@@ -281,7 +281,7 @@ impl Index {
                 drop(tx);
                 continue;
             }
-            let korabban = mappa_lista::korabbi_jelzok(&tx)?;
+            let korabban = mappa_lista::korabbi_jelzok(&tx, &regi_kepek, &cel_kepek)?;
             let mut uj = 0_u64;
             let mut modosult = 0_u64;
             for (kulcs, adat) in &cel_kepek {
