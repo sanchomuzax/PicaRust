@@ -186,6 +186,73 @@ fn a_mappafejlec_datuma_a_legkorabbi_felvetel_vagy_annak_hijan_a_fajlido() {
     assert_eq!(datum("c"), None);
 }
 
+#[test]
+fn a_nezo_rovid_alakja_a_picasapy_viewer_info_short_kimenete() {
+    use crate::feladat::Sorban;
+    use crate::munkasok::Mappa;
+
+    for sor in PICASAPY_NEZO_ROVID {
+        let mut racs = Allapot::uj(4, std::sync::Arc::new(Sorban::uj()));
+        let fotok: Vec<Foto> = (0..sor.osszes)
+            .map(|idx| Foto {
+                ut: std::path::Path::new(sor.mappa).join(if idx + 1 == sor.sorszam {
+                    sor.nev.to_string()
+                } else {
+                    format!("masik_{idx}.jpg")
+                }),
+                meret: 100,
+                mtime_ns: 0,
+            })
+            .collect();
+        let cel_id = sor.sorszam - 1;
+        let cel_ut = fotok[cel_id].ut.clone();
+        racs.hozzaad(
+            Mappa {
+                ut: std::path::PathBuf::from(sor.mappa),
+                nev: sor.mappa.to_string(),
+                fotok,
+            },
+            sor.osszes,
+        );
+        let mut adatok = AllapotAdatok::new();
+        adatok.insert(
+            cel_ut.into_os_string(),
+            AllapotAdat {
+                meret: sor.meret,
+                felveteli_ido: sor.felvetel.map(str::to_owned),
+                fajl_ido: sor.fajlido.map(str::to_owned),
+                fajl_ido_pozitiv: sor.fajlido_pozitiv,
+                szelesseg: sor.szelesseg,
+                magassag: sor.magassag,
+                felirat: None,
+                cimkek: Vec::new(),
+                tajolas: 1,
+                kulcsszavak: sor.kulcsszavak.map(str::to_owned),
+            },
+        );
+        racs.felirat_adatok_beallit(adatok);
+        racs.nezett = Some(cel_id);
+
+        let kapott = nezo_rovid_szoveg(&racs);
+        assert_eq!(kapott, sor.vart, "eset: {}", sor.eset);
+        assert!(
+            !kapott.contains(&format!("{} > ", sor.mappa)),
+            "mappa-előtag maradt a rövid alakban ({}): {kapott:?}",
+            sor.eset
+        );
+        assert!(
+            !kapott.contains(&format!("({} / {})", sor.osszes, sor.sorszam)),
+            "számláló maradt a rövid alakban ({}): {kapott:?}",
+            sor.eset
+        );
+    }
+}
+
+#[test]
+fn a_kollazs_varakozas_szovege_a_picasapy_kimenete() {
+    assert_eq!(KOLLAZS_VARAKOZAS, PICASAPY_KOLLAZS_VARAKOZAS);
+}
+
 pub(in super::super) fn hexa_bajtok(hexa: &str) -> Result<Vec<u8>, String> {
     let nyers = hexa.as_bytes();
     if !nyers.len().is_multiple_of(2) {
