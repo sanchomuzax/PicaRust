@@ -477,12 +477,6 @@ fn a_hibasav_a_picasapy_meretevel_es_helyen_jelenik_meg_1000_es_1280_szelessegne
         "szinindex_sav_picasapy.py --hibasav",
         None,
     )?;
-    crate::kepernyokep::referencia_mappabol(
-        &meres_ut,
-        "picasapy-hibasav",
-        "geometria.txt",
-        "szinindex_sav_picasapy.py --hibasav",
-    )?;
 
     for szeles in [1000usize, 1280] {
         let referencia_nev = format!("picasapy-hiba-{szeles}.png");

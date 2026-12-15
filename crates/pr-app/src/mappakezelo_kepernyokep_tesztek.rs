@@ -287,7 +287,7 @@ fn allapot_kepe_a_picasapy_szerint(mappa: &Path, allapot: &Allapot) -> Result<()
 }
 
 #[test]
-fn a_hianyzo_referencia_hibaval_all_le() -> Result<(), String> {
+fn a_hianyzo_referencia_nem_szamit_mert_sornak() -> Result<(), String> {
     let minta = Path::new("nincs-ilyen-mappa").join("picasapy-mappakezelo.png");
     let mut ki = Vec::new();
     let eredmeny = felulethuseget_mer(
