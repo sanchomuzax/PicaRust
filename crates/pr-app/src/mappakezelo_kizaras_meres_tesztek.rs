@@ -39,8 +39,13 @@ const OLDALSAV: Terulet = (0, 64, 240, 511);
 const RACS: Terulet = (230, 51, 770, 565);
 const RACS_BELSO: Terulet = (272, 90, 722, 459);
 /// A mappalista a második mappasor alatt: kizárás után itt már nincs semmi.
-const MAPPASOROK_ALATT: Terulet = (0, 176, 230, 399);
-/// A mappalista szélessége (a függőleges elválasztó előtt) és egy mappasor magassága.
+const MAPPASOROK_ALATT: Terulet = mappasorok_alatt(680);
+
+/// Az oldalsáv az ablak alja fölött 105 képponttal ér véget, alatta már a képtálca van.
+const fn mappasorok_alatt(ablak_magassag: u32) -> Terulet {
+    (0, 176, 230, ablak_magassag - 105 - 176)
+}
+/// Egy mappasor magassága.
 const MAPPASOR_MAG: u32 = 22;
 /// A mappasor bal szélén levő kitöltés; sem ikont, sem feliratot nem fed.
 const MAPPASOR_KITOLTES: (u32, u32) = (3, 8);
@@ -296,7 +301,7 @@ fn a_kizart_mappa_nincs_az_oldalsavban_es_a_racsban_a_picasapy_szerint() -> Resu
         kep_cellameretre_magassaggal(&keptar, &utana_tar, &kep_ut, KICSI_CELLA, magassag)?;
         let kep = betolt(&kep_ut)?;
         assert!(
-            egyszinu(&kivag(&kep, MAPPASOROK_ALATT)),
+            egyszinu(&kivag(&kep, mappasorok_alatt(magassag))),
             "a {magassag} px-es ablakmagasságnál a kizárt mappa sora visszajelent"
         );
         merd_mappasorokat(
