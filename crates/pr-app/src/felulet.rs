@@ -253,6 +253,9 @@ impl Kezelo {
             iro,
         )));
         oldalsav_kezelo.borrow().kot_app(app);
+        oldalsav_kezelo
+            .borrow_mut()
+            .olvasatlan_torlot_kot(gyorstar.as_deref(), &eredmeny_ki);
         crate::idorend_felulet::bekot(app, &allapot, &oldalsav_kezelo);
         let diavetites =
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
@@ -554,12 +557,17 @@ impl Kezelo {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
             Eredmeny::MappakUjratoltes(mappak) => {
-                let regiek = self.allapot.borrow().konyvtar_pillanatkep();
+                let regiek = self.teljes_konyvtar();
                 munkasok::picasa::indit_mappak_osszevetese(
                     regiek,
                     mappak,
                     self.eredmeny_ki.clone(),
                 );
+            }
+            Eredmeny::OlvasottraAllitva(eredmeny) => {
+                self.oldalsav_kezelo
+                    .borrow_mut()
+                    .olvasottra_allitva(&eredmeny);
             }
             Eredmeny::Kereses { sorszam, talalat } => self.keresesi_valasz(app, sorszam, talalat),
             Eredmeny::Szinindex(jel) => self.szinindex_jel(app, jel),

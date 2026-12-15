@@ -60,8 +60,8 @@ pub struct OldalsavModell {
     aktiv_ut: Option<String>,
     /// A kattintott sor helye: ugyanaz az útvonal az egyszerűsített fában két sorban is állhat.
     aktiv_sor: Option<usize>,
-    /// Az új képek mappái a következő megnyitásig olvasatlanok.
-    olvasatlan_mappak: HashSet<String>,
+    /// Az olvasatlan mappák a megnyitásukig: az összehasonlító alak az eredeti útvonalhoz.
+    olvasatlan_mappak: HashMap<String, PathBuf>,
     lapos_sorok: Vec<MappaRendezesiSor>,
     fa_bemenet: Vec<MappaBemenet>,
     utolso_sorok: Vec<OldalsavSor>,
@@ -89,7 +89,7 @@ impl OldalsavModell {
             csukott: false,
             aktiv_ut: None,
             aktiv_sor: None,
-            olvasatlan_mappak: HashSet::new(),
+            olvasatlan_mappak: HashMap::new(),
             lapos_sorok: Vec::new(),
             fa_bemenet: Vec::new(),
             utolso_sorok: Vec::new(),
@@ -158,13 +158,30 @@ impl OldalsavModell {
 
     /// Az új képek szülőmappái olvasatlanok lesznek, amíg a felhasználó meg nem nyitja őket.
     pub fn uj_kepek_erkeztek(&mut self, kepek: &[PathBuf]) {
-        for kep in kepek {
-            let Some(mappa) = kep.parent() else {
-                continue;
-            };
-            self.olvasatlan_mappak
-                .insert(osszehasonlito_alak(&mappa.to_string_lossy()));
+        for mappa in kepek.iter().filter_map(|kep| kep.parent()) {
+            self.olvasatlanra_jelol(mappa);
         }
+    }
+
+    /// Az indexben tárolt olvasatlan mappák átvétele induláskor.
+    pub fn olvasatlan_betoltese(&mut self, mappak: &HashSet<PathBuf>) {
+        for mappa in mappak {
+            self.olvasatlanra_jelol(mappa);
+        }
+    }
+
+    /// A mappa megnyitása: törli az olvasatlan jelölést. A válasz a törölt jelölés eredeti
+    /// útvonala, ha a mappa olvasatlan volt; az indexben csak ilyenkor van mit törölni. Ez a
+    /// közös törlés: a sorkattintás, az Időrend és a Mappanézet menü is ezt hívja.
+    pub fn megnyitva(&mut self, ut: &str) -> Option<PathBuf> {
+        self.olvasatlan_mappak.remove(&osszehasonlito_alak(ut))
+    }
+
+    fn olvasatlanra_jelol(&mut self, mappa: &Path) {
+        self.olvasatlan_mappak.insert(
+            osszehasonlito_alak(&mappa.to_string_lossy()),
+            mappa.to_path_buf(),
+        );
     }
 
     /// Végrehajt egy menüválasztást. Ismeretlen vagy tiltott tételnél `None`, ekkor
@@ -224,9 +241,6 @@ impl OldalsavModell {
             }
             _ => {
                 let ut = sor.ut.clone();
-                if sor.fajta == "folder" {
-                    self.olvasatlan_mappak.remove(&osszehasonlito_alak(&ut));
-                }
                 self.aktiv_ut = Some(ut.clone());
                 self.aktiv_sor = Some(index);
                 Some(ut)
@@ -357,9 +371,12 @@ impl OldalsavModell {
                     nev: SharedString::from(sor.nev.as_str()),
                     db: sor.db,
                     fajta: SharedString::from(sor.fajta),
-                    olvasatlan: self
-                        .olvasatlan_mappak
-                        .contains(&osszehasonlito_alak(&sor.ut)),
+                    // a fanézet csak a gyökérsort szedi félkövérrel (PicasaPy `FolderHierarchyView`)
+                    olvasatlan: !self.nezet.fa_nezet()
+                        && sor.fajta == "folder"
+                        && self
+                            .olvasatlan_mappak
+                            .contains_key(&osszehasonlito_alak(&sor.ut)),
                     ut: SharedString::from(sor.ut.as_str()),
                     melyseg: sor.melyseg,
                     van_gyerek: sor.van_gyerek,
@@ -703,9 +720,61 @@ mod tesztek {
             modell.sor_kattintas(index).as_deref(),
             Some("/keptar/megse-mappa")
         );
+        // a kattintás önmagában nem töröl: a hívó dönt (keresés közben a jelölés marad)
+        assert!(modell
+            .slint_elemek(&HashMap::new())
+            .iter()
+            .any(|sor| sor.ut == "/keptar/megse-mappa" && sor.olvasatlan));
+
+        assert_eq!(
+            modell.megnyitva("/keptar/megse-mappa"),
+            Some(PathBuf::from("/keptar/megse-mappa"))
+        );
+        assert_eq!(modell.megnyitva("/keptar/megse-mappa"), None);
         assert!(!modell
             .slint_elemek(&HashMap::new())
             .iter()
             .any(|sor| sor.ut == "/keptar/megse-mappa" && sor.olvasatlan));
+    }
+
+    #[test]
+    fn a_fanezet_olvasatlan_mappasora_nem_felkover_a_lapos_igen() {
+        let sor = || MappaRendezesiSor {
+            nev: "Photos".to_owned(),
+            ut: "/watched/Photos".to_owned(),
+            kep_db: 1,
+            datum: None,
+            osszmeret: 1,
+            utolso_valtozas: 1,
+        };
+        let uj = |fa_nezet: &str| {
+            let mut modell = OldalsavModell::uj(
+                &TaroltBeallitas {
+                    fa_nezet: Some(fa_nezet),
+                    ..TaroltBeallitas::default()
+                },
+                RendszerMappak::default(),
+                vec!["/watched".to_owned()],
+            );
+            modell.frissit_adatok(vec![sor()]);
+            modell.uj_kepek_erkeztek(&[PathBuf::from("/watched/Photos/kep.jpg")]);
+            modell.reveal_path_belso("/watched/Photos");
+            modell.ujraepit();
+            modell.slint_elemek(&HashMap::new())
+        };
+
+        let fa = uj("true");
+        assert!(
+            fa.iter()
+                .any(|elem| elem.fajta == "folder" && elem.ut == "/watched/Photos"),
+            "a fanézet mappasora hiányzik, a próba nem mér semmit"
+        );
+        assert!(
+            fa.iter().all(|elem| !elem.olvasatlan),
+            "a fanézet mappasora félkövér"
+        );
+        assert!(uj("false")
+            .iter()
+            .any(|elem| elem.ut == "/watched/Photos" && elem.olvasatlan));
     }
 }

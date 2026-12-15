@@ -9,6 +9,7 @@ use pr_scan::Valtozasok;
 use slint::Image;
 
 use super::{Kezelo, UtemezettMappa};
+use crate::album_nezet::FelretettKonyvtar;
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::munkasok::{self, Mappa, Munka};
@@ -52,14 +53,14 @@ impl Kezelo {
         lista: AlbumLista,
         forras: Option<AlbumForras>,
     ) {
-        let indulo_uj_kepek = forras
+        let indulo_olvasatlan = forras
             .as_ref()
-            .map(|albumok| albumok.indulo_uj_kepek().to_vec())
+            .map(|albumok| albumok.indulo_olvasatlan().clone())
             .unwrap_or_default();
         let nezet = {
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-            if !indulo_uj_kepek.is_empty() {
-                oldalsav.uj_kepek_erkeztek(&indulo_uj_kepek);
+            if !indulo_olvasatlan.is_empty() {
+                oldalsav.olvasatlan_betoltese(&indulo_olvasatlan);
                 oldalsav.szinkronizal(app);
             }
             oldalsav.albumok.forras_atvetele(forras);
@@ -69,6 +70,19 @@ impl Kezelo {
         if let Some(nezet) = nezet {
             self.album_nezetet_frissit(app, &nezet);
         }
+    }
+
+    /// A teljes képtár: album-nézetben a rács csak az album részhalmaza, a teljes képtár a
+    /// félretett könyvtárban van. Az újraolvasás összevetése ezt használja, különben az albumon
+    /// kívüli képek újnak látszanának.
+    pub(super) fn teljes_konyvtar(&self) -> Vec<Mappa> {
+        let felretett = self
+            .oldalsav_kezelo
+            .borrow()
+            .albumok
+            .felretett()
+            .map(FelretettKonyvtar::mappak_masolata);
+        felretett.unwrap_or_else(|| self.allapot.borrow().konyvtar_pillanatkep())
     }
 
     /// Betöltés album-nézet alatt: a darabok a félretett képtárba kerülnek, a rács az albumé
