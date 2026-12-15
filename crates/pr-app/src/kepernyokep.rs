@@ -84,6 +84,19 @@ impl KepElteres {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn picasapy_referencia_fajl(relativ: &str) -> Result<PathBuf, String> {
+    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let ut = gyoker.join("crates/pr-app/referencia").join(relativ);
+    if !ut.is_file() {
+        return Err(format!("hiányzó PicasaPy-referencia: {relativ}"));
+    }
+    Ok(ut)
+}
+
 pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), String> {
     let teljes_cel = KepernyokepCel {
         gyoker: beallitas.gyoker.clone(),

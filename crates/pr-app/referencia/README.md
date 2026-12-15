@@ -1,20 +1,6 @@
-# PicasaPy képernyőkép-referenciák
+# PicasaPy-referenciák
 
-| Készlet | Tartalom | Előállítás |
-| --- | --- | --- |
+| készlet | tartalom | előállítás |
+|---|---|---|
+| `allapotsor-roviditett` | A 14 px-es kék állapotsor 1920, 960 és 680 px-es ablaknál. | `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=<PicasaPy>/src python3 crates/pr-app/tests/allapotsor_picasapy.py --picasapy <PicasaPy> --munka .tmp/allapotsor-picasapy --kimenet crates/pr-app/referencia/allapotsor-roviditett` |
 | `picasapy-racs-unread/` | 1000x680-as PicasaPy-kép, a `megse-mappa` olvasatlan, a `masik-mappa` kijelölt állapotával. | `racs_kep_picasapy.py --olvasatlan-mappa` |
-
-A referencia újragenerálásához a `PICASAPY_ROOT` változó mutasson a PicasaPy
-forrásgyökerére. A parancs az ideiglenes képeket a `.tmp` alá írja; a
-referenciakészletbe csak a mérésben használt teljes ablak kerül.
-
-```sh
-QT_QPA_PLATFORM=offscreen "$PICASAPY_ROOT/.venv/bin/python" \
-  crates/pr-app/tests/racs_kep_picasapy.py \
-  --picasapy "$PICASAPY_ROOT" \
-  --munka .tmp/meres_munka_unread \
-  --kimenet .tmp/picasapy-racs-unread \
-  --olvasatlan-mappa
-cp .tmp/picasapy-racs-unread/picasapy-none.png \
-  crates/pr-app/referencia/picasapy-racs-unread/
-```
