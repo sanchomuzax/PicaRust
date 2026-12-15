@@ -15,7 +15,7 @@ Használat (a PicasaPy venv Pythonjával)::
 
     PICASAPY_ROOT=... python megnyitas_ezzel_kep_picasapy.py almenu .tmp/megnyitas-ezzel
 
-Alapértelmezett kimenet: ``crates/pr-app/referencia/395``.
+Alapértelmezett kimenet: ``crates/pr-app/referencia/picasapy-megnyitas-ezzel``.
 
 Az építő a PicasaPy tesztkészletéből jön, ezért ``pytest`` kell hozzá. Ha a futtató Pythonban
 nincs, a ``PYTEST_HELY`` változó adja meg azokat a mappákat (``os.pathsep`` elválasztóval),
@@ -304,6 +304,6 @@ if __name__ == "__main__":
     kimenet = (
         Path(sys.argv[3]).resolve()
         if len(sys.argv) == 4
-        else Path(__file__).resolve().parents[1] / "referencia" / "395"
+        else Path(__file__).resolve().parents[1] / "referencia" / "picasapy-megnyitas-ezzel"
     )
     main(sys.argv[1], Path(sys.argv[2]).resolve(), kimenet)
