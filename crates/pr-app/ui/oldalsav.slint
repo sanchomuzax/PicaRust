@@ -10,6 +10,7 @@ export struct MappaElem {
     nev: string,
     db: int,
     fajta: string,
+    olvasatlan: bool,
     ut: string,
     melyseg: int,
     van_gyerek: bool,
@@ -325,7 +326,7 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: mappa.nev;
-                    font-weight: mappa.fajta == "root" ? 700 : 400;
+                    font-weight: mappa.fajta == "root" || mappa.olvasatlan ? 700 : 400;
                     color: kivalasztott ? #ffffff : #1c1b19;
                     overflow: elide;
                 }
@@ -334,6 +335,7 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: "(" + mappa.db + ")";
+                    font-weight: mappa.olvasatlan ? 700 : 400;
                     color: kivalasztott ? #ffffff : #5a5750;
                 }
 

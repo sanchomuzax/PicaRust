@@ -1,0 +1,110 @@
+PicasaPy OpenWithDialog, offscreen, QTest.keyClick, három programos lista (2026-12-15)
+
+== --akcio nincs
+programlista	nyitás után	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Fel	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Le	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Enter	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+
+== --akcio megse-szokoz
+programlista	nyitás után	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Fel	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Le	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Enter	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+fókuszkeresés	Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megse-szokoz	aktiválás előtt	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megse-szokoz	aktiválás után	fókusz=cropOverlay; kijelölt=0; nyitva=False; Dialog.activeFocus=False; megnyitas_engedelyezve=True; accepted=0; rejected=1; indítás=0
+
+== --akcio megse-enter
+programlista	nyitás után	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Fel	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Le	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Enter	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+fókuszkeresés	Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megse-enter	aktiválás előtt	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megse-enter	aktiválás után	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+
+== --akcio megnyitas-szokoz
+programlista	nyitás után	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Fel	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Le	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Enter	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megnyitas-szokoz	aktiválás előtt	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megnyitas-szokoz	aktiválás után	fókusz=cropOverlay; kijelölt=0; nyitva=False; Dialog.activeFocus=False; megnyitas_engedelyezve=True; accepted=1; rejected=0; indítás=1
+
+== --akcio megnyitas-enter
+programlista	nyitás után	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Fel	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Le	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+nyíl/Enter	Enter	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Tab bejárás	Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 1	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 2	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 3	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 4	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 5	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab bejárás	Shift+Tab 6	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megnyitas-enter	aktiválás előtt	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+megnyitas-enter	aktiválás után	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+
+== --akcio shift-start
+programlista	nyitás után	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab nyitás után	az esemény után	fókusz=openWithCancelButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Shift+Tab nyitás után	utána Tab	fókusz=openWithOpenButton; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+
+== --akcio esc
+programlista	nyitás után	fókusz=OpenWithDialog; kijelölt=0; nyitva=True; Dialog.activeFocus=True; megnyitas_engedelyezve=True; accepted=0; rejected=0; indítás=0
+Esc	az esemény után	fókusz=cropOverlay; kijelölt=0; nyitva=False; Dialog.activeFocus=False; megnyitas_engedelyezve=True; accepted=0; rejected=1; indítás=0

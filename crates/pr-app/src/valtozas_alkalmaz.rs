@@ -83,6 +83,7 @@ pub(crate) fn oldalsav_adatok(mappak: &[Mappa]) -> Vec<MappaElem> {
             nev: mappa.nev.clone().into(),
             db: mappa.fotok.len() as i32,
             fajta: "folder".into(),
+            olvasatlan: false,
             ut: mappa.ut.to_string_lossy().into_owned().into(),
             melyseg: 0,
             van_gyerek: false,
