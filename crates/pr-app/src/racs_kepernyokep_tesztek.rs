@@ -468,7 +468,7 @@ fn hianyzo_keszlet_mappaja_a_kozos_feloldoban_hiba() {
 }
 
 #[test]
-fn hianyzo_picasapy_referencia_hibaval_all_le() {
+fn ismeretlen_keszlet_neve_hibat_ad() {
     let eredmeny = picasapy_referenciak(
         "PICARUST_PICASAPY_NEMLETEZO_TESZT_DIR",
         "picasapy-nemletezo-tesztkeszlet",
@@ -476,6 +476,16 @@ fn hianyzo_picasapy_referencia_hibaval_all_le() {
     assert!(
         matches!(&eredmeny, Err(hiba) if hiba.contains("picasapy-nemletezo-tesztkeszlet") && hiba.contains("Ismeretlen")),
         "az ismeretlen készlet ne kapjon hibás generátornevet: {eredmeny:?}"
+    );
+}
+
+#[test]
+fn a_rovid_feloldo_hianyzo_fajlnal_hibat_ad() {
+    let eredmeny =
+        crate::kepernyokep::picasapy_referencia_fajl("allapotsor-roviditett/nincs-ilyen.png");
+    assert!(
+        matches!(&eredmeny, Err(hiba) if hiba.contains("nincs-ilyen.png")),
+        "a hiányzó fájl nem adott hibát: {eredmeny:?}"
     );
 }
 

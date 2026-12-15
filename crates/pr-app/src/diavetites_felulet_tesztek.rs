@@ -626,10 +626,6 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
             &fajl,
             "diavetites_kep_picasapy.py",
         )?;
-        if !py_ut.is_file() {
-            let _ = std::fs::remove_dir_all(&alap);
-            return Err(format!("hiányzik a PicasaPy kép: {}", py_ut.display()));
-        }
         let e = crate::kepernyokep::png_osszevetese(pr_ut, &py_ut, 64)?;
         writeln!(
             stdout,

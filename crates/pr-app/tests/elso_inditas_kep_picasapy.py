@@ -12,8 +12,8 @@ Használat (a PicasaPy venv Pythonjával)::
 
     PICASAPY_ROOT=... PYTEST_HELY=... python elso_inditas_kep_picasapy.py MUNKA KIMENET
 
-A KIMENET mappába a három PNG mellé a PicasaPy két Open Sans fájlja is átkerül: a PicaRust-teszt
-ezekkel rajzol. A teszt a ``crates/pr-app/referencia/picasapy-elso-inditas/`` mappából olvas.
+A KIMENET mappába a három PNG mellé a PicasaPy két Open Sans fájlja is átkerül; a repóba csak a
+PNG-k valók, mert a PicaRust-teszt a programba ágyazott betűvel rajzol. A teszt a ``crates/pr-app/referencia/picasapy-elso-inditas/`` mappából olvas.
 
 A konzolon a párbeszéd és elemei helye is megjelenik. Az építő a PicasaPy tesztkészletéből
 jön, ezért ``pytest`` kell hozzá (`PYTEST_HELY`: a keresési út végére kerülő mappák).

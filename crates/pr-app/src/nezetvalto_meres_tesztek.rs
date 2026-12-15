@@ -21,7 +21,7 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
         None,
     )?;
 
-    for (fa_nezet, nev, py_nev) in [(false, "lapos", "flat"), (true, "fa", "tree")] {
+    for (fa_nezet, nev) in [(false, "lapos"), (true, "fa")] {
         crate::beallitas_tar::kiir(
             &gyorstar,
             &[(
@@ -35,7 +35,7 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
         let py_kep = crate::kepernyokep::referencia_mappabol(
             &py_mappa,
             "picasapy-toolbar",
-            &format!("picasapy-{py_nev}.png"),
+            &format!("picasapy-{nev}.png"),
             "mappalista_kep_picasapy.py",
         )?;
         let rust = image::open(&rust_kep)
