@@ -1,14 +1,8 @@
-# PicasaPy-referenciaképek
+# PicasaPy-referenciák
 
-A mappák a PicasaPy felületéről, `QT_QPA_PLATFORM=offscreen` módban mentett képeket
-tartalmaznak. A Python 3.12-es mérőkörnyezethez a PicasaPy `src` könyvtára kerüljön a
-`PYTHONPATH`-ra. Új referencia a `crates/pr-app/referencia/<készlet>/` alá kerüljön;
-ne a gitből kizárt `.meres/` vagy `.tmp/` mappába. A minta-fotókat
-a mérőszkriptek állítják elő, vagy a már verziózott PicaRust mintaképtárból másolják;
-eredeti Picasa-grafika és eredeti fotó nincs a referenciák között.
-
-| Készlet | Előállító | PicasaPy-állapot és méret |
-| --- | --- | --- |
+| készlet | tartalom | előállítás |
+|---|---|---|
+| `allapotsor-roviditett` | A 14 px-es kék állapotsor 1920, 960 és 680 px-es ablaknál. | `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=<PicasaPy>/src python3 crates/pr-app/tests/allapotsor_picasapy.py --picasapy <PicasaPy> --munka .tmp/allapotsor-picasapy --kimenet crates/pr-app/referencia/allapotsor-roviditett` |
 | `picasapy-atvetel` | Korábban rögzített PicasaPy offscreen kimenet; a referenciák újragenerálásához külön képmentő még nincs. | A magyar PicasaPy felület induláskori átvételi ajánlata 1000x680-as főablakból, valamint a Picasa-adatmappa párbeszéd 620x410-es képe. A Rust-próba az ajánlat 480x420-as ablakrészét hasonlítja. |
 | `395` | `tests/megnyitas_ezzel_kep_picasapy.py almenu .tmp/megnyitas-ezzel` | Magyar felület, 1000x680; kép helyi menüje és nyitott Társítás almenüje. A gyökérmenü és az almenü külön kivágásai 280x583 és 202x121. Szintetikus képtár és három XDG-társítás. |
 | `picasapy-diavetites` | `tests/diavetites_kep_picasapy.py` | Magyar felület, 1000x680; első dia szüneteltetve, fájlnév-felirat, valamint az utolsó dia szüneteltetve. Három szintetikus kép. |
@@ -26,7 +20,3 @@ eredeti Picasa-grafika és eredeti fotó nincs a referenciák között.
 | `picasapy-szinindex` | `tests/szinindex_sav_picasapy.py --munka .tmp/picasapy-szinindex` | Magyar főablak, 1000x680; 65 szintetikus piros képre indított `color:red` keresés. A hibasáv kivágása 651x63. |
 | `picasapy-talca` | `tests/talca_csuszka_picasapy.py` | Magyar főablak, 1000x680; 72, 144 és 256 képpontos bélyegméret, valamint lenyomott csúszkafogantyú. A csúszka viselkedése a `viselkedes.txt` fájlban is szerepel. |
 | `picasapy-toolbar` | `tests/mappalista_kep_picasapy.py fa .tmp/picasapy-toolbar` és `lapos .tmp/picasapy-toolbar` | Magyar főablak, 1000x680; lapos és fanézet. A teljes ablak mellett a bal hasáb 230x511 képpontos, a mappák területe 230x383 képpontos kivágás. |
-
-A képernyőképek mellett tárolt geometria- és viselkedésfájlok a PicasaPy mérők
-kimenetei, nem Rust-oldali képek. A mérőszkriptek alapértelmezett kimenete a táblázat
-szerinti verziózott készlet; egyedi kimenetet is a `crates/pr-app/referencia/` alá írj.
