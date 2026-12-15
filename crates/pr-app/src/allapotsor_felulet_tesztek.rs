@@ -9,7 +9,10 @@ use std::sync::atomic::Ordering;
 
 use pr_index::AllapotAdat;
 
-use super::super::allapotsor::tesztek::{MeresSor, PICASAPY_EGY_KEP, PICASAPY_MERES};
+use super::super::allapotsor::tesztek::{
+    MeresSor, PICASAPY_EGY_KEP, PICASAPY_INDEX_CIMKEK, PICASAPY_INDEX_INI, PICASAPY_INDEX_KEPEK,
+    PICASAPY_MERES,
+};
 use super::super::mappalista_felulet_tesztek::TesztGyorstar;
 use super::*;
 use crate::felulet_generalt::KeresoAllapot;
@@ -665,4 +668,66 @@ fn az_index_adatai_indulaskor_es_mappavaltozasnal_is_a_hatterbol_erkeznek() -> R
     );
 
     varj_savra(&mut kezelo, &app, mert("felulet_masodik")?)
+}
+
+#[test]
+fn az_allapotsor_az_iptc_es_ini_cimkeket_valodi_indexbol_jeleniti_meg() -> Result<(), String> {
+    let mappa = TesztGyorstar::uj("pr-500-felulet")?;
+    let keptar = mappa.0.join("keptar");
+    let gyorstar = mappa.0.join("gyorstar");
+    let album = keptar.join("album");
+    std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    for kep in PICASAPY_INDEX_KEPEK {
+        let bajtok = super::super::allapotsor::tesztek::hexa_bajtok(kep.hexa)?;
+        std::fs::write(album.join(kep.nev), bajtok).map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::write(album.join(".picasa.ini"), PICASAPY_INDEX_INI)
+        .map_err(|hiba| hiba.to_string())?;
+
+    let (_, app) = probaablak()?;
+    let mut kezelo = Kezelo::teszt_uj(
+        &app,
+        keptar.clone(),
+        gyorstar.clone(),
+        RendszerMappak::default(),
+        Vec::new(),
+    );
+    kezelo.inditsd_a_keresot(&app, &gyorstar);
+    munkasok::indit_indulo_beolvasas_nezetre(
+        keptar,
+        gyorstar.clone(),
+        gyorstar.join("arcok.tsv"),
+        kezelo.eredmeny_kuldo().clone(),
+    );
+    kezelo.varj_indulora(&app, VARAKOZAS)?;
+    kezelo.allapotsor(&app);
+
+    let mindharom = PICASAPY_INDEX_CIMKEK
+        .iter()
+        .find(|sor| sor.eset == "mindharom")
+        .ok_or("hiányzik a három kép közös mérése")?;
+    varj_savra(&mut kezelo, &app, mindharom.vart_racs)?;
+
+    for sor in PICASAPY_INDEX_CIMKEK {
+        let Some(vart_nezo) = sor.vart_nezo else {
+            continue;
+        };
+        let cel_nev = sor.kepek[0];
+        let id = kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .position(|foto| foto.ut.file_name() == Some(std::ffi::OsStr::new(cel_nev)))
+            .ok_or_else(|| format!("hiányzó kép a modellből: {cel_nev}"))?;
+        app.invoke_kep_kattintas(id as i32, false, false);
+        kezelo.utem(&app);
+        assert_eq!(
+            app.get_allapot().as_str(),
+            vart_nezo,
+            "kijelölt kép: {}",
+            sor.eset
+        );
+    }
+    Ok(())
 }

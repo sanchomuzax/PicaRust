@@ -66,6 +66,7 @@ fn tetelek(sor: &'static MeresSor) -> impl Iterator<Item = Tetel<'static>> {
             felvetel: kep.felvetel,
             fajlnap: kep.fajlnap,
             kulcsszavak: kep.kulcsszavak,
+            cimkek: &[],
         })
     })
 }
@@ -183,4 +184,105 @@ fn a_mappafejlec_datuma_a_legkorabbi_felvetel_vagy_annak_hijan_a_fajlido() {
     assert_eq!(datum("a"), Some("2026. május 18., hétfő"));
     assert_eq!(datum("b"), Some("2026. január 2., péntek"));
     assert_eq!(datum("c"), None);
+}
+
+pub(in super::super) fn hexa_bajtok(hexa: &str) -> Result<Vec<u8>, String> {
+    let nyers = hexa.as_bytes();
+    if !nyers.len().is_multiple_of(2) {
+        return Err("páratlan hosszúságú hexa adat".to_owned());
+    }
+    nyers
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|par| {
+            let szoveg = std::str::from_utf8(par).map_err(|hiba| hiba.to_string())?;
+            u8::from_str_radix(szoveg, 16).map_err(|hiba| hiba.to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn az_iptc_es_ini_kulcsszavak_racsban_es_nezoben_is_a_picasapy_kimenete() -> Result<(), String> {
+    let gy = crate::felulet::mappalista_felulet_tesztek::TesztGyorstar::uj("pr-500-index")?;
+    let keptar = gy.0.join("keptar");
+    let album = keptar.join("album");
+    std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    for kep in PICASAPY_INDEX_KEPEK {
+        std::fs::write(album.join(kep.nev), hexa_bajtok(kep.hexa)?)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::write(album.join(".picasa.ini"), PICASAPY_INDEX_INI)
+        .map_err(|hiba| hiba.to_string())?;
+
+    let mut index =
+        pr_index::Index::megnyit(&gy.0.join("index.sqlite")).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(&pr_scan::fa_beolvas(&keptar))
+        .map_err(|hiba| hiba.to_string())?;
+    let adatok: AllapotAdatok = index
+        .allapot_adatok()
+        .map_err(|hiba| hiba.to_string())?
+        .into_iter()
+        .map(|(ut, adat)| (ut.into_os_string(), adat))
+        .collect();
+
+    for sor in PICASAPY_INDEX_CIMKEK {
+        let fotok: Vec<Foto> = sor
+            .kepek
+            .iter()
+            .map(|nev| Foto {
+                ut: album.join(nev),
+                meret: 0,
+                mtime_ns: 0,
+            })
+            .collect();
+        assert_eq!(
+            kepek_szovege(&adatok, &fotok),
+            sor.vart_racs,
+            "rács eset: {}",
+            sor.eset
+        );
+        if let Some(vart_nezo) = sor.vart_nezo {
+            let egy = fotok.first().ok_or("hiányzó tesztkép")?;
+            assert_eq!(
+                egy_kep_szovege(adatok.get(egy.ut.as_os_str()), egy),
+                vart_nezo,
+                "néző eset: {}",
+                sor.eset
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn az_allapotsor_a_cimkek_vektorra_is_visszaesik_ha_a_kulcsszavak_nincs() {
+    let adat = AllapotAdat {
+        meret: 1,
+        felveteli_ido: Some("2026-01-02T10:11:12".to_owned()),
+        fajl_ido: None,
+        fajl_ido_pozitiv: false,
+        szelesseg: Some(40),
+        magassag: Some(30),
+        felirat: None,
+        cimkek: vec!["család".to_owned(), "nyár".to_owned()],
+        tajolas: 1,
+        kulcsszavak: None,
+    };
+    let foto = Foto {
+        ut: std::path::PathBuf::from("album/kep.jpg"),
+        meret: 1,
+        mtime_ns: 0,
+    };
+    let mut adatok = AllapotAdatok::new();
+    adatok.insert(foto.ut.clone().into_os_string(), adat.clone());
+    assert_eq!(
+        kepek_szovege(&adatok, [&foto]),
+        "1 kép     2026. január 2., péntek      1 bájt/lemez     Címkék: család (1), nyár (1)"
+    );
+    assert_eq!(
+        egy_kep_szovege(Some(&adat), &foto),
+        "kep.jpg   2026. 01. 02. 10:11:12   40x30 képpont   1 bájt   Címkék: család, nyár"
+    );
 }
