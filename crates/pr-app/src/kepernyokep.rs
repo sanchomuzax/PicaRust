@@ -79,18 +79,6 @@ pub struct KepElteres {
 }
 
 /// A PicasaPy offscreen képméréseinek verziózott referenciaképe.
-#[cfg(test)]
-pub(crate) fn picasapy_referencia_fajl(keszlet: &str, fajl: &str) -> Result<PathBuf, String> {
-    let ut = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("referencia")
-        .join(keszlet)
-        .join(fajl);
-    if !ut.is_file() {
-        return Err(format!("hiányzik a PicasaPy-referencia: {}", ut.display()));
-    }
-    Ok(ut)
-}
-
 impl KepElteres {
     pub fn eltero_arany(&self) -> f64 {
         if self.osszes_pixel == 0 {

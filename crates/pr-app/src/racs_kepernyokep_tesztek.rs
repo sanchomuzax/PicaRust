@@ -797,20 +797,18 @@ fn az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik() -> Result<(), S
         ("nezo", Some(0)),
         ("nezo-lapozott", Some(1)),
     ] {
-        let py_kep = crate::kepernyokep::picasapy_referencia_fajl(
-            "picasapy-racs",
-            &format!("picasapy-allapotsor-{nev}.png"),
-        )?;
+        let py_kep = crate::kepernyokep::picasapy_referencia_fajl(&format!(
+            "picasapy-racs/picasapy-allapotsor-{nev}.png"
+        ))?;
         let (szelesseg, magassag) = image::image_dimensions(&py_kep)
             .map_err(|hiba| format!("{} mérete nem olvasható: {hiba}", py_kep.display()))?;
         assert_eq!(magassag, ALLAPOTSOR_MAG, "PicasaPy-sáv: {nev}");
 
         let teljes = alap.0.join(format!("picarust-{nev}.png"));
         let rust_szoveg = kepernyokep_allapotsorral(&keptar, &gyorstar, &teljes, szelesseg, nezo)?;
-        let py_szoveg_ut = crate::kepernyokep::picasapy_referencia_fajl(
-            "picasapy-racs",
-            &format!("picasapy-allapotsor-{nev}.txt"),
-        )?;
+        let py_szoveg_ut = crate::kepernyokep::picasapy_referencia_fajl(&format!(
+            "picasapy-racs/picasapy-allapotsor-{nev}.txt"
+        ))?;
         let py_szoveg = std::fs::read_to_string(&py_szoveg_ut)
             .map_err(|hiba| format!("{} nem olvasható: {hiba}", py_szoveg_ut.display()))?;
         assert!(
