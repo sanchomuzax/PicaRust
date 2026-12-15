@@ -1,0 +1,294 @@
+--- indulas
+popup nyitva=False mezo_fokusz=False szoveg='' mod=folder gomb='' kepek=5 sav=''
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=286,h=17,visible=True,text=''
+searchbutton: x=644,y=36,w=32,h=32,visible=False,text='⌄'
+searchClear: x=644,y=36,w=14,h=14,visible=False,text=None
+searchresult: x=8,y=8,w=0,h=17,visible=False,text=''
+facesearch: x=8,y=8,w=211,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=8,y=42,w=211,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- mezo fokuszban
+popup nyitva=False mezo_fokusz=True szoveg='' mod=folder gomb='' kepek=5 sav=''
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=644,y=36,w=14,h=14,visible=False,text=None
+searchresult: x=8,y=8,w=0,h=17,visible=False,text=''
+facesearch: x=8,y=8,w=211,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=8,y=42,w=211,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- nyitva kereses nelkul
+popup nyitva=False mezo_fokusz=False szoveg='' mod=folder gomb='' kepek=5 sav=''
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=286,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=False,text='⌄'
+searchClear: x=644,y=36,w=14,h=14,visible=False,text=None
+searchresult: x=8,y=8,w=0,h=17,visible=False,text=''
+facesearch: x=8,y=8,w=211,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=8,y=42,w=211,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- ujra a gombra
+popup nyitva=False mezo_fokusz=True szoveg='' mod=folder gomb='' kepek=5 sav=''
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=644,y=36,w=14,h=14,visible=False,text=None
+searchresult: x=8,y=8,w=0,h=17,visible=False,text=''
+facesearch: x=8,y=8,w=211,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=8,y=42,w=211,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- tenger beirva
+popup nyitva=False mezo_fokusz=True szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=242,h=17,visible=True,text='tenger'
+searchbutton: x=908,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=8,y=8,w=185,h=17,visible=False,text='Találatok a(z) "tenger" kifejezésre'
+facesearch: x=8,y=8,w=211,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=8,y=42,w=211,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- nyitva keresessel
+popup nyitva=True mezo_fokusz=False szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
+popup x=673,y=64,w=280,h=101
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=242,h=17,visible=True,text='tenger'
+searchbutton: x=908,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=True,text='Találatok a(z) "tenger" kifejezésre'
+facesearch: x=681,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- nyitva keresessel 1280
+popup nyitva=True mezo_fokusz=False szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
+popup x=953,y=64,w=280,h=101
+toolbarSearchBox: x=750,y=36,w=483,h=24,visible=True,text=None
+searchField: x=773,y=40,w=410,h=17,visible=True,text='tenger'
+searchbutton: x=1188,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=1213,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=961,y=72,w=211,h=17,visible=True,text='Találatok a(z) "tenger" kifejezésre'
+facesearch: x=961,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=961,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=510,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=535,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=560,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=510,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1280,h=35,visible=True,text=None
+--- Esc a gombfokusszal
+popup nyitva=True mezo_fokusz=False szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
+popup x=673,y=64,w=280,h=101
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=242,h=17,visible=True,text='tenger'
+searchbutton: x=908,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=True,text='Találatok a(z) "tenger" kifejezésre'
+facesearch: x=681,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- nyitva, mezobe kattintva
+popup nyitva=True mezo_fokusz=True szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
+popup x=673,y=64,w=280,h=101
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=242,h=17,visible=True,text='tenger'
+searchbutton: x=908,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=True,text='Találatok a(z) "tenger" kifejezésre'
+facesearch: x=681,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- nyitva, x gepelve
+popup nyitva=True mezo_fokusz=True szoveg='tengerx' mod=search gomb='' kepek=0 sav='Nincs találat'
+popup x=673,y=64,w=280,h=101
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=242,h=17,visible=True,text='tengerx'
+searchbutton: x=908,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=True,text='Nincs találat'
+facesearch: x=681,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- nyitva, x torolve
+popup nyitva=True mezo_fokusz=True szoveg='tenger' mod=search gomb='' kepek=2 sav='Találatok a(z) "tenger" kifejezésre'
+popup x=673,y=64,w=280,h=101
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=242,h=17,visible=True,text='tenger'
+searchbutton: x=908,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=True,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=True,text='Találatok a(z) "tenger" kifejezésre'
+facesearch: x=681,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- Esc a mezobol
+popup nyitva=True mezo_fokusz=True szoveg='' mod=folder gomb='' kepek=5 sav=''
+popup x=673,y=64,w=280,h=79
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=False,text=''
+facesearch: x=681,y=72,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=106,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+kapcsolas elott: nyitva=True facesearch: x=681,y=72,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+--- arc kapcsolo be, a legordulo nyitva marad-e
+popup nyitva=True mezo_fokusz=False szoveg='' mod=faces gomb='faces' kepek=0 sav='0 találat: arc'
+popup x=673,y=64,w=280,h=101
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=True,text='0 találat: arc'
+facesearch: x=681,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- Esc a legordulo gombjan
+popup nyitva=False mezo_fokusz=True szoveg='' mod=faces gomb='faces' kepek=0 sav='0 találat: arc'
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=False,text='0 találat: arc'
+facesearch: x=681,y=94,w=211,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=211,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+kapcsolas elott: nyitva=True facesearch: x=681,y=94,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+--- arc kapcsolo ki
+popup nyitva=True mezo_fokusz=False szoveg='' mod=folder gomb='' kepek=5 sav=''
+popup x=673,y=64,w=280,h=79
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=211,h=17,visible=False,text=''
+facesearch: x=681,y=72,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=106,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=398,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+kapcsolas elott: nyitva=True dupesearch: x=681,y=106,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+--- dupe kapcsolo be
+popup nyitva=True mezo_fokusz=False szoveg='' mod=dupes gomb='' kepek=5 sav='2 mappa / 5 kép látható (0,000 másodperc) 0,0 GB'
+popup x=673,y=64,w=280,h=101
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=279,h=17,visible=True,text='2 mappa / 5 kép látható (0,000 másodperc) 0,0 GB'
+facesearch: x=681,y=94,w=279,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=279,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=473,y=41,w=22,h=20,visible=True,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- dupe, zarva (eszkoztar)
+popup nyitva=False mezo_fokusz=False szoveg='' mod=dupes gomb='' kepek=5 sav='2 mappa / 5 kép látható (0,000 másodperc) 0,0 GB'
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=286,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=False,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=279,h=17,visible=False,text='2 mappa / 5 kép látható (0,000 másodperc) 0,0 GB'
+facesearch: x=681,y=94,w=279,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=279,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=473,y=41,w=22,h=20,visible=True,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- dupe Esc zarva
+popup nyitva=False mezo_fokusz=False szoveg='' mod=folder gomb='' kepek=5 sav=''
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=286,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=False,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=279,h=17,visible=False,text=''
+facesearch: x=681,y=94,w=279,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=128,w=279,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=473,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- kivul kattintas az eszkoztaron
+popup nyitva=True mezo_fokusz=False szoveg='' mod=folder gomb='' kepek=5 sav=''
+popup x=673,y=64,w=280,h=79
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=261,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=True,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=279,h=17,visible=False,text=''
+facesearch: x=681,y=72,w=211,h=29,visible=True,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=106,w=211,h=29,visible=True,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=473,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None
+--- kivul kattintas a racson
+popup nyitva=False mezo_fokusz=False szoveg='' mod=folder gomb='' kepek=5 sav=''
+toolbarSearchBox: x=638,y=36,w=315,h=24,visible=True,text=None
+searchField: x=661,y=40,w=286,h=17,visible=True,text=''
+searchbutton: x=927,y=39,w=20,h=18,visible=False,text='⌄'
+searchClear: x=933,y=41,w=14,h=14,visible=False,text=None
+searchresult: x=681,y=72,w=279,h=17,visible=False,text=''
+facesearch: x=681,y=72,w=211,h=29,visible=False,text='Csak az arcokat ábrázoló fotók'
+dupesearch: x=681,y=106,w=211,h=29,visible=False,text='Csak a másodpéldányok mutatása'
+starFilterButton: x=398,y=41,w=22,h=20,visible=True,text=None
+faceFilter: x=423,y=41,w=22,h=20,visible=True,text=None
+movieFilter: x=448,y=41,w=22,h=20,visible=True,text=None
+dupeFilter: x=473,y=41,w=22,h=20,visible=False,text=None
+mainToolbar: x=0,y=29,w=1000,h=35,visible=True,text=None

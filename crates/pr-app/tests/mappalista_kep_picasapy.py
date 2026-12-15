@@ -9,14 +9,15 @@ főablakát kijelző nélkül, és a kért állapotban menti a bal hasábot:
 
 Használat (a PicasaPy venv Pythonjával, memóriaplafon alatt)::
 
-    PICASAPY_ROOT=... python mappalista_kep_picasapy.py fa MUNKA KIMENET
+    PICASAPY_ROOT=... python mappalista_kep_picasapy.py fa .tmp/mappalista
 
 Az építő a PicasaPy tesztkészletéből jön, ezért ``pytest`` kell hozzá. Ha a
 futtató Pythonban nincs, a ``PYTEST_HELY`` változó adja meg azokat a mappákat
 (``os.pathsep`` elválasztóval), ahol megvan: ezek a keresési út végére kerülnek.
 
 ``MUNKA`` üres mappa; a fanézet sorai az útvonalát is mutatják, ezért a PicaRust
-oldalnak ugyanezen az útvonalon kell a képtárat látnia. ``KIMENET`` kapja a teljes
+oldalnak ugyanezen az útvonalon kell a képtárat látnia. Alapértelmezett kimenet:
+``crates/pr-app/referencia/picasapy-toolbar``. A kimenet kapja a teljes
 ablakot (``picasapy-<állapot>.png``), a bal hasábot 230 képpont szélesen
 (``-hasab.png``) és a Mappák gyűjtemény fejlécétől lefelé eső részt (``-mappak.png``).
 """
@@ -161,6 +162,11 @@ def main(allapot: str, munka: Path, kimenet: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in ALLAPOTOK:
+    if len(sys.argv) not in (3, 4) or sys.argv[1] not in ALLAPOTOK:
         raise SystemExit(__doc__)
-    main(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    kimenet = (
+        Path(sys.argv[3])
+        if len(sys.argv) == 4
+        else Path(__file__).resolve().parents[1] / "referencia" / "picasapy-toolbar"
+    )
+    main(sys.argv[1], Path(sys.argv[2]), kimenet)

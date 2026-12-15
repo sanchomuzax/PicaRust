@@ -13,7 +13,9 @@ kért állapotot, és menti a teljes ablakot, valamint a vizsgált panel kivág�
 
 Használat (a PicasaPy venv Pythonjával)::
 
-    PICASAPY_ROOT=... python megnyitas_ezzel_kep_picasapy.py almenu MUNKA KIMENET
+    PICASAPY_ROOT=... python megnyitas_ezzel_kep_picasapy.py almenu .tmp/megnyitas-ezzel
+
+Alapértelmezett kimenet: ``crates/pr-app/referencia/picasapy-megnyitas-ezzel``.
 
 Az építő a PicasaPy tesztkészletéből jön, ezért ``pytest`` kell hozzá. Ha a futtató Pythonban
 nincs, a ``PYTEST_HELY`` változó adja meg azokat a mappákat (``os.pathsep`` elválasztóval),
@@ -297,6 +299,11 @@ def main(allapot: str, munka: Path, kimenet: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in ALLAPOTOK:
+    if len(sys.argv) not in (3, 4) or sys.argv[1] not in ALLAPOTOK:
         raise SystemExit(__doc__)
-    main(sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
+    kimenet = (
+        Path(sys.argv[3]).resolve()
+        if len(sys.argv) == 4
+        else Path(__file__).resolve().parents[1] / "referencia" / "picasapy-megnyitas-ezzel"
+    )
+    main(sys.argv[1], Path(sys.argv[2]).resolve(), kimenet)

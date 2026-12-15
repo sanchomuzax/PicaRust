@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.41.0] - 2026-12-15
+
+- A felülethűségi tesztek most a repóban tárolt PicasaPy-referenciaképekkel futnak (#496).
+- A hibasáv-mérések most külön kezelik a színindexelési tájékoztatást és a hibaüzenetet (#497).
+- A Keresés almenü elrendezése és megnyitáskori kijelölése a PicasaPy-hoz igazodik (#498).
+
 ## [0.40.0] - 2026-12-15
 
 - A szimbolikus linkkel kizárt mappa az indulás után és a Mappakezelő megnyitása után sem jelenik meg az oldalsávban (#488).

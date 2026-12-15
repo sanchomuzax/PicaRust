@@ -13,7 +13,7 @@ Használat:
 
     PICASAPY_ROOT=/ut/a/picasapy QT_QPA_PLATFORM=offscreen python3 \
         crates/pr-app/tests/keptalca_muveletsor_picasapy.py \
-        --munka .tmp/muveletsor_munka --kimenet .meres/picasapy-keptalca-445
+        --munka .tmp/muveletsor_munka --kimenet crates/pr-app/referencia/picasapy-keptalca-445
 """
 
 from __future__ import annotations
