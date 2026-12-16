@@ -166,10 +166,16 @@ impl AlbumForras {
             .filter(|mappa| rejtett_mappak.contains(&mappa.ut))
             .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
             .collect();
+        let mut sajat_rejtettek = HashSet::new();
+        for mappa in &rejtett_mappak {
+            let kepek = index.kepek_bongeszeshez(mappa)?;
+            sajat_rejtettek.extend(kepek.into_iter().filter(|kep| kep.rejtett).map(|k| k.ut));
+        }
         let lista = albumlista_beolvas(mappak, Some(&adatok), Some(&index_sorrend), most_ns())
             .idokkal(idok.kepek, idok.helyi_eltolas_mp)
             .albumdatumokkal(albumdatumok)
-            .rejtett_mappakkal(rejtett_mappak, rejtett_mappa_kepek);
+            .rejtett_mappakkal(rejtett_mappak, rejtett_mappa_kepek)
+            .sajat_rejtettekkel(sajat_rejtettek);
         Ok(IndexEredmeny {
             sorok,
             lista,
@@ -182,7 +188,12 @@ impl AlbumForras {
 /// A már felépített indexből ismét lekéri a rejtett mappákat. Háttérszálon hívandó.
 pub(crate) fn rejtett_mappak_ujraolvasasa(gyorstar: &Path) -> Result<HashSet<PathBuf>, String> {
     let _sor = index_sor::sorra_var();
-    let index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    // a megnyitás üres indexet hozna létre, és attól minden rejtett kép láthatóvá válna
+    if !index_ut.is_file() {
+        return Err(format!("nincs index: {}", index_ut.display()));
+    }
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
     let minden = index
         .mappa_rendezesi_sorok(true)
         .map_err(|hiba| hiba.to_string())?;
@@ -199,25 +210,41 @@ pub(crate) fn rejtett_mappak_ujraolvasasa(gyorstar: &Path) -> Result<HashSet<Pat
         .collect())
 }
 
+/// Az indexből újraolvasott rejtett mappák és képek.
+#[derive(Debug, Default)]
+pub struct RejtettAdatok {
+    pub mappak: HashSet<PathBuf>,
+    /// Minden rejtett kép, a rejtett mappáké is.
+    pub kepek: HashSet<PathBuf>,
+    /// Közülük a saját `hidden` jelzőjükkel rejtettek.
+    pub sajat: HashSet<PathBuf>,
+}
+
 /// A rejtett képek és mappák útvonalait az indexből ismét lekéri.
-pub(crate) fn rejtett_adatok_ujraolvasasa(
-    gyorstar: &Path,
-) -> Result<(HashSet<PathBuf>, HashSet<PathBuf>), String> {
+pub(crate) fn rejtett_adatok_ujraolvasasa(gyorstar: &Path) -> Result<RejtettAdatok, String> {
     let mappak = rejtett_mappak_ujraolvasasa(gyorstar)?;
     let _sor = index_sor::sorra_var();
     let index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
     let mut kepek = HashSet::new();
+    let mut sajat = HashSet::new();
     for mappa in index.mappak().map_err(|hiba| hiba.to_string())? {
         for kep in index
             .kepek_bongeszeshez(&mappa.ut)
             .map_err(|hiba| hiba.to_string())?
         {
+            if kep.rejtett {
+                sajat.insert(kep.ut.clone());
+            }
             if kep.rejtett || mappak.contains(&mappa.ut) {
                 kepek.insert(kep.ut);
             }
         }
     }
-    Ok((mappak, kepek))
+    Ok(RejtettAdatok {
+        mappak,
+        kepek,
+        sajat,
+    })
 }
 
 fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {

@@ -13,6 +13,8 @@ use crate::elrendezes::{self, SorTipus, Tartomany};
 pub(super) struct Szures {
     talalatok: Option<HashSet<PathBuf>>,
     rejtettek: HashSet<PathBuf>,
+    /// Azok a rejtettek, amelyeket a kép saját `hidden` jelzője rejt, nem a mappájuk.
+    sajat_rejtettek: HashSet<PathBuf>,
     rejtettek_latszanak: bool,
     /// A látszó képek azonosítói növekvő sorrendben, ami a mappák sorrendje.
     lathato: Vec<usize>,
@@ -37,17 +39,34 @@ impl Allapot {
             || (!self.szures.rejtettek_latszanak && !self.szures.rejtettek.is_empty())
     }
 
+    #[cfg(test)]
     pub(crate) fn rejtettek_beallit(&mut self, rejtettek: HashSet<PathBuf>) {
-        if self.szures.rejtettek == rejtettek {
+        self.rejtett_adatok_beallit(rejtettek.clone(), rejtettek);
+    }
+
+    /// Az összes rejtett kép, és közülük azok, amelyeket a saját jelzőjük rejt.
+    pub(crate) fn rejtett_adatok_beallit(
+        &mut self,
+        rejtettek: HashSet<PathBuf>,
+        sajat_rejtettek: HashSet<PathBuf>,
+    ) {
+        if self.szures.rejtettek == rejtettek && self.szures.sajat_rejtettek == sajat_rejtettek {
             return;
         }
         self.szures.rejtettek = rejtettek;
+        self.szures.sajat_rejtettek = sajat_rejtettek;
         self.valtozat += 1;
         self.elrendez();
     }
 
-    pub(super) fn rejtett_e(&self, ut: &Path) -> bool {
+    #[cfg(test)]
+    pub(crate) fn rejtett_e(&self, ut: &Path) -> bool {
         self.szures.rejtettek.contains(ut)
+    }
+
+    /// A cella halványítása: a PicasaPy csak a kép saját jelzőjét nézi, a rejtett mappáét nem.
+    pub(super) fn halvany_e(&self, ut: &Path) -> bool {
+        self.szures.sajat_rejtettek.contains(ut)
     }
 
     pub(crate) fn rejtettek_latszanak(&mut self, latszanak: bool) {

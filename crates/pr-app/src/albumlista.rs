@@ -120,6 +120,7 @@ impl AlbumSor {
 pub struct AlbumLista {
     albumok: Vec<AlbumSor>,
     rejtettek: HashSet<PathBuf>,
+    sajat_rejtettek: HashSet<PathBuf>,
     rejtett_mappak: HashSet<PathBuf>,
     /// Dobozban, hogy a szálak közt küldött lista kicsi maradjon.
     kepidok: Box<Kepidok>,
@@ -142,7 +143,11 @@ impl AlbumLista {
 
     /// Ugyanez a lista a rejtett képek útvonalaival.
     pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
-        Self { rejtettek, ..self }
+        Self {
+            sajat_rejtettek: rejtettek.clone(),
+            rejtettek,
+            ..self
+        }
     }
 
     /// Rejtett mappák képei a rácshoz, és maguk a mappák az oldalsáv szűréséhez.
@@ -154,6 +159,17 @@ impl AlbumLista {
         self.rejtett_mappak = mappak;
         self.rejtettek.extend(kepek);
         self
+    }
+
+    /// A rejtett mappákon belüli, a saját jelzőjükkel is rejtett képek hozzáadása.
+    pub(crate) fn sajat_rejtettekkel(mut self, kepek: HashSet<PathBuf>) -> Self {
+        self.sajat_rejtettek.extend(kepek);
+        self
+    }
+
+    /// A saját `hidden` jelzőjükkel rejtett képek.
+    pub(crate) fn sajat_rejtettek(&self) -> &HashSet<PathBuf> {
+        &self.sajat_rejtettek
     }
 
     /// A rejtett mappák útvonalai.

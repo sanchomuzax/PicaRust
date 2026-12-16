@@ -374,8 +374,11 @@ impl Kezelo {
                         let a = self.allapot.borrow();
                         a.mappa_index_ut(&ut)
                             .and_then(|index| a.mappak.get(index))
-                            .filter(|mappa| mappa.tartomany.db > 0)
-                            .map(|mappa| mappa.tartomany.elso)
+                            .map(|mappa| mappa.tartomany)
+                            // a szűrt vagy rejtett kép nem jelölhető ki
+                            .and_then(|t| {
+                                (t.elso..t.elso + t.db).find(|id| a.foto_helye(*id).is_some())
+                            })
                     };
                     if let Some(id) = id {
                         self.kep_kattintasa(app, id, false, false);

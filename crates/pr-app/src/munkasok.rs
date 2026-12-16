@@ -91,7 +91,7 @@ pub enum Eredmeny {
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
     /// A háttérből újraolvasott rejtettmappa- és rejtettkép-útvonalak.
-    RejtettMappak(Result<(HashSet<PathBuf>, HashSet<PathBuf>), String>),
+    RejtettMappak(Result<crate::albumok_olvasas::RejtettAdatok, String>),
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,

@@ -576,7 +576,7 @@ impl Allapot {
             kep_mag: kep_meret.map_or(0, |meret| meret.height as i32),
             id: id as i32,
             kijelolt: self.kijelolt.contains(&id),
-            rejtett: self.rejtett_e(&self.fotok[id].ut),
+            rejtett: self.halvany_e(&self.fotok[id].ut),
             csillag: self.csillagos_kepek.contains(&self.fotok[id].ut),
             felirat: felirat.szoveg.into_owned().into(),
             felirat_sav: i32::from(felirat.sav_magassag),

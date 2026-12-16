@@ -423,8 +423,15 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
-            Eredmeny::RejtettMappak(Ok((mappak, kepek))) => {
-                self.allapot.borrow_mut().rejtettek_beallit(kepek.clone());
+            Eredmeny::RejtettMappak(Ok(adatok)) => {
+                let crate::albumok_olvasas::RejtettAdatok {
+                    mappak,
+                    kepek,
+                    sajat,
+                } = adatok;
+                self.allapot
+                    .borrow_mut()
+                    .rejtett_adatok_beallit(kepek.clone(), sajat);
                 self.modell.ujraepit();
                 self.kijeloles_frissites(app);
                 let album_nezet = {

@@ -246,6 +246,13 @@ fn mappalistat_feltolt(proba: &mut Proba) {
     oldalsav.rejtettek_latszanak(&proba.app, false);
 }
 
+/// A rács cellája halvány-e.
+fn halvany(proba: &Proba, kep: &std::path::Path) -> Option<bool> {
+    let mut allapot = proba.kezelo.allapot.borrow_mut();
+    let id = allapot.fotok.iter().position(|foto| foto.ut == kep)?;
+    Some(allapot.cella(id).rejtett)
+}
+
 fn rejtett_adatok_megvarasa(
     proba: &mut Proba,
     kep: &std::path::Path,
@@ -254,17 +261,13 @@ fn rejtett_adatok_megvarasa(
     let hatarido = Instant::now() + Duration::from_secs(3);
     loop {
         proba.kezelo.utem(&proba.app);
-        let mut allapot = proba.kezelo.allapot.borrow_mut();
-        let rejtett_e = |ut: &std::path::Path, allapot: &mut crate::racsmodell::Allapot| {
-            let id = allapot.fotok.iter().position(|foto| foto.ut == ut)?;
-            Some(allapot.cella(id).rejtett)
+        let kesz = {
+            let allapot = proba.kezelo.allapot.borrow();
+            allapot.rejtett_e(kep) && allapot.rejtett_e(mappa_kep)
         };
-        if rejtett_e(kep, &mut allapot) == Some(true)
-            && rejtett_e(mappa_kep, &mut allapot) == Some(true)
-        {
+        if kesz {
             return Ok(());
         }
-        drop(allapot);
         if Instant::now() >= hatarido {
             return Err("a háttérből újraolvasott rejtett képek nem érkeztek meg".to_owned());
         }
@@ -315,14 +318,20 @@ fn a_kapcsolo_frissiti_a_menet_kozben_rejtette_valo_kepeket_es_mappakat() -> Res
     )
     .map_err(|hiba| hiba.to_string())?;
     let mappak = pr_scan::fa_beolvas(&keptar);
-    let _ = crate::albumok_olvasas::AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let (_, lista, _) = crate::albumok_olvasas::AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let titkos = lathato.join("titkos.jpg");
+    let mappa_kepe = rejtett.join("mappa.jpg");
+    assert!(lista.rejtettek().contains(&mappa_kepe));
+    assert_eq!(
+        lista.sajat_rejtettek(),
+        &std::collections::HashSet::from([titkos.clone()])
+    );
 
     rejtett_menupont_kattintasa(&mut proba)?;
-    rejtett_adatok_megvarasa(
-        &mut proba,
-        &lathato.join("titkos.jpg"),
-        &rejtett.join("mappa.jpg"),
-    )?;
+    rejtett_adatok_megvarasa(&mut proba, &titkos, &mappa_kepe)?;
+    // a PicasaPy csak a saját jelzőjével rejtett képet halványítja, a rejtett mappáét nem
+    assert_eq!(halvany(&proba, &titkos), Some(true));
+    assert_eq!(halvany(&proba, &mappa_kepe), Some(false));
     assert_eq!(racsban_latszo_nevek(&proba).len(), 3);
     let mut mappak_latszanak = mappalistaban_latszo_utak(&proba);
     mappak_latszanak.sort();
@@ -334,6 +343,35 @@ fn a_kapcsolo_frissiti_a_menet_kozben_rejtette_valo_kepeket_es_mappakat() -> Res
     rejtett_menupont_kattintasa(&mut proba)?;
     assert_eq!(racsban_latszo_nevek(&proba).len(), 1);
     assert_eq!(mappalistaban_latszo_utak(&proba).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_rejtett_mappa_sajat_jelzos_kepe_halvany_es_index_nelkul_nincs_ures_valasz(
+) -> Result<(), String> {
+    let (_proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    let rejtett = gyoker.join("keptar").join("rejtett");
+    std::fs::create_dir_all(&rejtett).map_err(|hiba| hiba.to_string())?;
+    for nev in ["a.jpg", "b.jpg"] {
+        std::fs::write(rejtett.join(nev), b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::write(
+        rejtett.join(".picasa.ini"),
+        "[Picasa]\nP2category=Hidden Folders\n[b.jpg]\nhidden=yes\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let gyorstar = gyoker.join("gyorstar");
+    assert!(crate::albumok_olvasas::rejtett_adatok_ujraolvasasa(&gyorstar).is_err());
+
+    let mappak = pr_scan::fa_beolvas(&gyoker.join("keptar"));
+    let (_, lista, _) = crate::albumok_olvasas::AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let sajat = std::collections::HashSet::from([rejtett.join("b.jpg")]);
+    assert_eq!(lista.sajat_rejtettek(), &sajat);
+    assert_eq!(lista.rejtettek().len(), 2);
+    let adatok = crate::albumok_olvasas::rejtett_adatok_ujraolvasasa(&gyorstar)?;
+    assert_eq!(adatok.sajat, sajat);
+    assert_eq!(adatok.kepek.len(), 2);
     Ok(())
 }
 
