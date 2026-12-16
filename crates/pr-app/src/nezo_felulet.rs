@@ -68,7 +68,8 @@ pub(super) fn bekot_visszahivasok(
     );
     app.on_nezo_lapozas(move |irany| {
         let Some(app) = gyenge.upgrade() else { return };
-        let Some(id) = a.borrow().nezo_szomszed(irany) else {
+        let album_nezet = !app.get_aktiv_album().is_empty();
+        let Some(id) = a.borrow().nezo_szomszed(irany, album_nezet) else {
             return;
         };
         megnyitas_frissitessel(&app, &a, id, &lapozas_ki, &lapozas_prioritas);

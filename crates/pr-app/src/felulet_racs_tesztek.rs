@@ -794,60 +794,8 @@ fn az_idorendbol_kilepve_az_oldalsav_es_a_racs_a_valasztott_mappat_mutatja() -> 
     Ok(())
 }
 
-#[test]
-fn enter_alapertelmezesben_bezarja_a_nezot_es_megtartja_a_nezett_kep_kijeloleset(
-) -> Result<(), String> {
-    let mut proba = Proba::uj(680)?;
-    for magassag in [675, 680, 685] {
-        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
-        proba.kep_kattintas(2, &[])?;
-        assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
-
-        proba.billentyu(Key::Return);
-
-        assert!(!proba.app.get_nezo_nyitva(), "az Enternek be kell zárnia a nézőt");
-        assert_eq!(proba.kijelolt(), [2]);
-    }
-    Ok(())
-}
-
-#[test]
-fn a_nezo_nyilai_konyvtarban_mappan_belul_albumnezetben_mappak_kozott_lepnek(
-) -> Result<(), String> {
-    let mut proba = Proba::ket_mappas()?;
-    for magassag in [675, 680, 685] {
-        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
-        proba.app.set_aktiv_album("album".into());
-
-        assert!(proba.kezelo.nyiss_nezot(&proba.app, 5));
-        proba.billentyu(Key::RightArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(6));
-        proba.billentyu(Key::LeftArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(5));
-
-        assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
-        proba.billentyu(Key::LeftArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(0));
-        assert!(proba.kezelo.nyiss_nezot(&proba.app, 7));
-        proba.billentyu(Key::RightArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(7));
-
-        proba.app.set_aktiv_album("".into());
-        assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
-        proba.billentyu(Key::RightArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(3));
-        proba.billentyu(Key::LeftArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(2));
-
-        assert!(proba.kezelo.nyiss_nezot(&proba.app, 5));
-        proba.billentyu(Key::RightArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(5));
-        assert!(proba.kezelo.nyiss_nezot(&proba.app, 6));
-        proba.billentyu(Key::LeftArrow);
-        assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(6));
-    }
-    Ok(())
-}
-
 #[path = "felulet_racs_gorgetes_tesztek.rs"]
 mod gorgetes;
+
+#[path = "nezo_billentyu_tesztek.rs"]
+mod nezo_billentyu_tesztek;

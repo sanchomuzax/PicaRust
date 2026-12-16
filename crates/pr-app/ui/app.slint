@@ -52,6 +52,7 @@ export component AppWindow inherits Window {
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
     in property <bool> nezo-nyitva;
+    in property <bool> nezo-egy-kattintas-kilepes: false;
     in property <bool> nezo-rovid-allapot: false;
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
@@ -367,6 +368,15 @@ export component AppWindow inherits Window {
                 && !event.modifiers.alt && !event.modifiers.meta
                 && event.text == Key.RightArrow) {
                 root.nezo-lapozas(1);
+            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
+                && !event.modifiers.control && !event.modifiers.shift
+                && !event.modifiers.alt && !event.modifiers.meta
+                && event.text == Key.Return) {
+                if (root.nezo-egy-kattintas-kilepes) {
+                    root.nezo-lapozas(1);
+                } else {
+                    root.vissza();
+                }
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
                 // nyitott menünél az Esc a menüé. A könyvtárban előbb a kijelölést,
                 // utána a szűrést törli; a mezőben a mező maga törli a keresést.

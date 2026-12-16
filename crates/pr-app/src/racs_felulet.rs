@@ -196,6 +196,12 @@ pub(super) fn alkalmaz_indulo_beallitas(
     indulo: crate::munkasok::InduloBeallitas,
 ) {
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
+    let egy_kattintasos_kilepes = indulo
+        .tarolt
+        .single_click_exit
+        .as_deref()
+        .is_some_and(|ertek| ertek.eq_ignore_ascii_case("true") || ertek == "1");
+    app.set_nezo_egy_kattintas_kilepes(egy_kattintasos_kilepes);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
         .borrow()
