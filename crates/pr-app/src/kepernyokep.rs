@@ -3,6 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(test)]
+use std::sync::Mutex;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
@@ -67,6 +69,18 @@ thread_local! {
     static KOVETKEZO_ABLAK: RefCell<Option<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(None) };
 }
 
+#[cfg(test)]
+static TESZT_ALLAPOT_SZOVEGEK: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn teszt_allapotszoveg(kimenet: &Path) -> Option<String> {
+    let mut szovegek = TESZT_ALLAPOT_SZOVEGEK
+        .lock()
+        .unwrap_or_else(|hiba| hiba.into_inner());
+    let index = szovegek.iter().position(|(ut, _)| ut == kimenet)?;
+    Some(szovegek.swap_remove(index).1)
+}
+
 struct KepernyokepPlatform;
 
 impl Platform for KepernyokepPlatform {
@@ -106,6 +120,7 @@ pub struct KepElteres {
     pub osszes_csatorna_elteres: u64,
 }
 
+/// A PicasaPy offscreen képméréseinek verziózott referenciaképe.
 impl KepElteres {
     pub fn eltero_arany(&self) -> f64 {
         if self.osszes_pixel == 0 {
@@ -367,6 +382,12 @@ fn keszit_menuvel_belso(
     } else {
         None
     };
+
+    #[cfg(test)]
+    TESZT_ALLAPOT_SZOVEGEK
+        .lock()
+        .unwrap_or_else(|hiba| hiba.into_inner())
+        .push((cel.kimenet.clone(), app.get_allapot().to_string()));
 
     let puffer = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
     let _ = mappakezelo_kezelo;
