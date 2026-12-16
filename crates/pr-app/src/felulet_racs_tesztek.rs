@@ -21,6 +21,8 @@ mod allapotsor_felulet;
 mod allapotsor_kollazs_felulet;
 #[path = "allapotsor_rovidites_felulet_tesztek.rs"]
 mod allapotsor_rovidites_felulet;
+#[path = "indexkep_meret_felulet_tesztek.rs"]
+mod indexkep_meret_felulet;
 #[path = "lemezen_megkeres_felulet_tesztek.rs"]
 mod lemezen_megkeres;
 

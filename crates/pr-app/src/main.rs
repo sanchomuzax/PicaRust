@@ -45,6 +45,8 @@ mod lemezen_megkeres;
 mod lemezen_megkeres_felulet;
 mod mappakezelo_felulet;
 mod menusor_felulet;
+// A Nézet menü Kis és Normál indexképek tétele (#528).
+mod indexkep_meret;
 mod picasa_atvetel_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;
