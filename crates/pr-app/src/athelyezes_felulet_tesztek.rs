@@ -401,6 +401,12 @@ fn tobb_kijelolt_kep_egyutt_megy_es_a_kattintas_huzas_nelkul_szukit() -> Eredmen
         k.lap() == AthelyezesLap::Nincs && k.mappa_db(&cel) == Some(3)
     })?;
     assert!(forras.join("b.jpg").is_file());
+    for atvitt in ["a 1.jpg", "c.jpg"] {
+        assert!(
+            !forras.join(atvitt).exists(),
+            "a forrásban maradt: {atvitt}"
+        );
+    }
     Ok(())
 }
 
@@ -517,6 +523,7 @@ fn osszevet(
 }
 
 /// A modell párbeszéde a PicasaPy-képekkel azonos bemeneten.
+#[cfg(unix)]
 fn parbeszed(proba: &Proba, utkozes: bool) {
     let cel_nevek = if utkozes {
         vec!["kep-0.jpg".to_owned()]
