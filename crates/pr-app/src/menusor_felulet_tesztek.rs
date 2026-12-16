@@ -11,26 +11,26 @@ use crate::gyorsbill::KOTESEK;
 use crate::menusor::{bejar, fomenuk, Fajta, Tetel, MUKODO_TETELEK};
 use crate::{MenuAllapot, NezetMenuAllapot};
 
+#[path = "betu_felulet_tesztek.rs"]
+mod betu; // a beágyazott Open Sans szélességei ugyanezen a próbapadon (#419)
 #[path = "diavetites_felulet_tesztek.rs"]
 mod diavetites;
+#[path = "menusor_gyorsbillentyu_tesztek.rs"]
+mod gyorsbillentyu;
+#[path = "helyimenu_felulet_tesztek.rs"]
+mod helyi_menu; // a helyi menük tesztjei ugyanezen a próbapadon (#357)
+#[path = "idorend_felulet_tesztek.rs"]
+mod idorend;
 #[path = "menusor_mappakezelo_tesztek.rs"]
 mod mappakezelo;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
-// a helyi menük tesztjei ugyanezen a próbapadon (#357)
-#[path = "betu_felulet_tesztek.rs"]
-mod betu; // a beágyazott Open Sans szélességei ugyanezen a próbapadon (#419)
-#[path = "menusor_gyorsbillentyu_tesztek.rs"]
-mod gyorsbillentyu;
-#[path = "helyimenu_felulet_tesztek.rs"]
-mod helyi_menu;
-#[path = "idorend_felulet_tesztek.rs"]
-mod idorend;
 #[path = "menusor_szin_tesztek.rs"]
 mod szinkeres;
-// a Társítás (Megnyitás ezzel) tesztjei ugyanezen a próbapadon (#332)
+#[path = "szovegmenu_felulet_tesztek.rs"]
+mod szovegmenu;
 #[path = "megnyitas_ezzel_felulet_tesztek.rs"]
-mod tarsitas;
+mod tarsitas; // a Társítás (Megnyitás ezzel) tesztjei (#332)
 use probapad::{esemeny, Proba, Rajzolt, MAGAS, SZELES};
 
 /// A feltételes tételek, amelyek a PicaRustban nem látszanak: nincs tesztüzem és nincs

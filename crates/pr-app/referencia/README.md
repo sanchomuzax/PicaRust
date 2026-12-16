@@ -26,10 +26,19 @@ A PicaRust felületi összevető tesztjeinek offscreen PicasaPy-referenciaképei
 | `picasapy-lemezen-megkeres` | Magyar főablak, 1000x680; nyitott Fájl főmenü egy kijelölt képpel (#527). A képtár a rácsmérő szintetikus mintája. | `crates/pr-app/tests/lemezen_megkeres_kep_picasapy.py --munka .tmp/picasapy-lemezen-megkeres` |
 | `picasapy-racs` | Magyar főablak, 1000x680; mind az öt bélyegfelirat-mód (`none`, `filename`, `caption`, `tags`, `resolution`). A teljes ablak mellett a rács 770x565, belseje 722x459, a menüsor alatti terület 1000x651 (a kivágásokat a teszt a teljes képből készíti). Hét szintetikus fotó és a tesztnek fenntartott metaadatminták. | `crates/pr-app/tests/racs_kep_picasapy.py --munka .tmp/picasapy-racs` |
 | `picasapy-szinindex` | Magyar főablak, 1000x680; 65 szintetikus piros képre indított `color:red` keresés. A hibasáv kivágása 651x63. | `crates/pr-app/tests/szinindex_sav_picasapy.py --munka .tmp/picasapy-szinindex` |
+| `picasapy-szovegmenu` | Magyar főablak, 1000x680; a keresőmező nyitott jobb gombos menüje a beírt `almafa` szövegnél, kijelöléssel (az első négy karakter) és kijelölés nélkül. A menüpanel 202x211 képpont; a `geometria.txt` tételenként a `enabled`, `visible`, `y` és magasság értékeket is tartalmazza. Üres vágólapnál a Beillesztés mindkét állapotban szürke. | `PYTEST_HELY=<pytest mappái> QT_QPA_PLATFORM=offscreen PICASAPY_ROOT=<PicasaPy> <PicasaPy>/.venv/bin/python crates/pr-app/tests/szovegmenu_kep_picasapy.py --munka .tmp/picasapy-szovegmenu --kimenet crates/pr-app/referencia/picasapy-szovegmenu` (a `PYTEST_HELY` csak akkor kell, ha a futtató Pythonban nincs `pytest`; a `--munka` mappa legyen új, üres) |
 | `picasapy-talca` | Magyar főablak, 1000x680; 72, 144 és 256 képpontos bélyegméret, valamint lenyomott csúszkafogantyú. A csúszka viselkedése a `viselkedes.txt` fájlban is szerepel. | `crates/pr-app/tests/talca_csuszka_picasapy.py --munka .tmp/picasapy-talca --kimenet crates/pr-app/referencia/picasapy-talca` |
 | `picasapy-toolbar` | Magyar főablak, 1000x680; lapos és fanézet. | `crates/pr-app/tests/mappalista_kep_picasapy.py fa .tmp/picasapy-toolbar` és `lapos .tmp/picasapy-toolbar` |
+| `picasapy-racs` | `picasapy-allapotsor-racs`, `picasapy-allapotsor-nezo`, `picasapy-allapotsor-nezo-lapozott` (`.png` és `.txt`) | `QT_QPA_PLATFORM=offscreen "$HOME/Documents/PicasaPy/.venv/bin/python" -B crates/pr-app/tests/racs_kep_picasapy.py --picasapy .tmp/picasapy-copy --munka .tmp/meres_munka --kimenet .tmp/picasapy-racs` |
 
 A `crates/pr-app/tests/` szkriptjei a PicasaPy virtuális környezetének Pythonjával, `QT_QPA_PLATFORM=offscreen` és `PICASAPY_ROOT=<PicasaPy>` beállítással futnak, a repó gyökeréből.
 A szkript a tesztekben nem használt segédképeket is kiírhat; ezek nem kerülnek a repóba.
 
 A mérőteszt a repóban rögzített képeket kötelező referenciaként olvassa. Ha bármelyik hiányzik, a teszt hibával áll meg.
+
+A mérőpéldány read-only, ezért előbb másold a PicasaPy forrását a munkafa ideiglenes
+mappájába: `cp -a "$HOME/.local/share/picarust-merce/picasapy" .tmp/picasapy-copy`.
+Az így kapott offscreen képek közül az állapotsor `.png` és `.txt` fájljai kerülnek
+ebbe a készletbe. A `racs_kepernyokep_tesztek::az_allapotsor_kepe_racsban_es_nezoben_a_picasapyval_egyezik`
+teszt mind a három állapot referenciájának hiányát hibának veszi, és a teljes 14 px-es
+sávot, a betűpixelekkel együtt hasonlítja össze.

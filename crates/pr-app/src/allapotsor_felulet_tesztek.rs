@@ -11,7 +11,7 @@ use pr_index::AllapotAdat;
 
 use super::super::allapotsor::tesztek::{
     MeresSor, PICASAPY_EGY_KEP, PICASAPY_INDEX_CIMKEK, PICASAPY_INDEX_INI, PICASAPY_INDEX_KEPEK,
-    PICASAPY_MERES,
+    PICASAPY_MERES, PICASAPY_NEZO,
 };
 use super::super::mappalista_felulet_tesztek::TesztGyorstar;
 use super::*;
@@ -38,6 +38,14 @@ pub(super) fn mert_egy(eset: &str) -> Result<&'static str, String> {
         .find(|sor| sor.eset == eset)
         .map(|sor| sor.vart)
         .ok_or_else(|| format!("nincs ilyen egyképes mérés: {eset}"))
+}
+
+fn mert_nezo(eset: &str) -> Result<&'static str, String> {
+    PICASAPY_NEZO
+        .iter()
+        .find(|(nev, _)| *nev == eset)
+        .map(|(_, vart)| *vart)
+        .ok_or_else(|| format!("nincs ilyen nézőmérés: {eset}"))
 }
 
 /// A mérés két mappája képenként úgy, ahogy az index adná.
@@ -331,9 +339,10 @@ fn nyitott_nezonel_az_arckereses_nem_irja_felul_a_savot() -> Result<(), String> 
     proba.kezelo.arc_szamlalo.osszes.store(5, Ordering::SeqCst);
     let t = Instant::now();
 
-    proba.app.set_nezo_nyitva(true);
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
+    proba.kezelo.allapotsor(&proba.app);
     ket_utem(&mut proba, t);
-    assert_eq!(sav(&proba), mert("felulet_keptar")?);
+    assert_eq!(sav(&proba), mert_nezo("keptar_0")?);
     proba.app.set_nezo_nyitva(false);
     ket_utem(&mut proba, mp(t, 1));
     assert_eq!(sav(&proba), "Arcok keresése");
@@ -605,6 +614,9 @@ fn fajlt_ir(ut: &Path, meret: usize, masodperc: u64) -> Result<(), String> {
         .and_then(|fajl| fajl.set_times(std::fs::FileTimes::new().set_modified(ido)))
         .map_err(|hiba| hiba.to_string())
 }
+
+#[path = "allapotsor_nezo_tesztek.rs"]
+mod nezo;
 
 fn varj_savra(kezelo: &mut Kezelo, app: &AppWindow, vart: &str) -> Result<(), String> {
     let veg = Instant::now() + VARAKOZAS;

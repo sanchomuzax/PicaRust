@@ -25,15 +25,27 @@ export global HelyiMenuAllapot {
     // fanézet köztes, saját kép nélküli sora-e
     in-out property <string> mappa-ut;
     in-out property <bool> mappa-koztes;
+    // a szövegmező-menü jele a `MenuAllapot.nyitott` értékében (#516)
+    out property <int> szoveg-jel: 1002;
+    // igaz, ha a nyitott menü egy szövegmezőé (#516): ilyenkor a mező megtartja a fókuszt és a
+    // kijelölését, és maga adja tovább a billentyűket a menünek; a nyitott menüből számolt,
+    // ezért bezáráskor nem ragadhat be
+    out property <bool> szoveg-menu: MenuAllapot.nyitott == self.szoveg-jel;
+    // igaz, ha a nyitott menü a Picasa-adatátvétel párbeszédének mezőjéé: azt a párbeszéd saját
+    // rétege rajzolja, mert a főablak rétege a párbeszéd alatt van
+    in-out property <bool> parbeszed-menu: false;
 
     // a kép sorszáma, kijelölt-e, és a mutató helye
     callback kep-kerve(int, bool, length, length);
     callback mappa-kerve(length, length);
 }
 
-// A teljes ablakot lefedi; csak nyitott helyi menünél van benne bármi.
+// A teljes ablakot lefedi; csak nyitott helyi menünél van benne bármi. A `parbeszed` rétege csak a
+// párbeszéd mezőjének menüjét rajzolja, a főablaké az összes többit.
 export component HelyiMenuReteg inherits Rectangle {
-    if MenuAllapot.nyitott == HelyiMenuAllapot.jel: Rectangle {
+    in property <bool> parbeszed: false;
+
+    if MenuAllapot.nyitott == HelyiMenuAllapot.jel && HelyiMenuAllapot.parbeszed-menu == root.parbeszed: Rectangle {
         // a menün kívüli kattintás bármelyik gombbal csak zár, nem jut tovább
         TouchArea {
             pointer-event(esemeny) => {

@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const FUNKCIOLELTAR: &str = include_str!("../../../docs/leltar/funkcioleltar.csv");
 const NEZET_KOD: &str = include_str!("../ui/app.slint");
 const FELULET_KOD: &str = include_str!("felulet.rs");
+const NEZO_FELULET_KOD: &str = include_str!("nezo_felulet.rs");
 
 /// A 19 QML fájl, amelyben helyi menü van (a fájlok listája a QML-ből, a kinyerőtől függetlenül
 /// mérve: minden fájl, amely `Menu`, `PicasaMenu` vagy `MenuItem` elemet tartalmaz, és nem
@@ -304,6 +305,12 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderMenuInvertSelection",
             "folderMenuLocate",
             "viewerMenuBackToLibrary",
+            "textMenuUndo",
+            "textMenuCut",
+            "textMenuCopy",
+            "textMenuPaste",
+            "textMenuDelete",
+            "textMenuSelectAll",
             "hierMenuLocateOnDisk"
         ]
     );
@@ -320,6 +327,12 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderMenuInvertSelection",
             "folderMenuLocate",
             "viewerMenuBackToLibrary",
+            "textMenuUndo",
+            "textMenuCut",
+            "textMenuCopy",
+            "textMenuPaste",
+            "textMenuDelete",
+            "textMenuSelectAll",
             "hierMenuLocateOnDisk"
         ]
     );
@@ -336,8 +349,12 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
         "az app.slint nem hívja a vissza() kezelőt"
     );
     assert!(
-        FELULET_KOD.contains("app.on_vissza("),
-        "a felulet.rs nem köti be a vissza() kezelőt"
+        FELULET_KOD.contains("nezo_felulet::bekot_visszahivasok("),
+        "a felulet.rs nem köti be a néző kezelőit"
+    );
+    assert!(
+        NEZO_FELULET_KOD.contains("app.on_vissza("),
+        "a nezo_felulet.rs nem köti be a vissza() kezelőt"
     );
 }
 
