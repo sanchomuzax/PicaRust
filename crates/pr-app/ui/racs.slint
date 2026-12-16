@@ -1,5 +1,6 @@
 // A rács és az üres rács állapota.
 import { HelyiMenuAllapot } from "helyimenu.slint";
+import { AthelyezesAllapot } from "athelyezes.slint";
 import { RacsFejlec } from "racsfejlec.slint";
 import { RacsGorgeto } from "racsgorgeto.slint";
 
@@ -199,22 +200,75 @@ export component Racs inherits Rectangle {
                     font-size: 10px;
                     color: #7a776f;
                 }
-                TouchArea {
-                    x: (parent.width - root.cella-meret * 1px) / 2;
-                    y: 8px;
-                    width: root.cella-meret * 1px;
-                    height: root.cella-meret * 1px;
-                    pointer-event(event) => {
-                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                            root.kep-kattintas(cella.id, event.modifiers.control, event.modifiers.shift);
+            }
+            // Egy egérterület a sorra, nem cellánként: a cellák a kijelöléskor és a bélyegkép
+            // érkezésekor újraépülnek, és magukkal vinnék a folyamatban lévő húzást (#548).
+            if !sor.fejlec: TouchArea {
+                property <int> fogott-id: -1;
+                // már kijelölt képen nyomták le: húzható, a kattintás a felengedésre vár
+                // (PicasaPy ThumbDelegate.qml: csak a kijelölt kép húzható)
+                property <bool> huzhato;
+                property <bool> halasztott;
+
+                function oszlop-a-pontban() -> int {
+                    let oszlop = floor(self.mouse-x / root.cella-szelesseg);
+                    let x = self.mouse-x - oszlop * root.cella-szelesseg
+                        - (root.cella-szelesseg - root.cella-meret * 1px) / 2;
+                    return oszlop >= 0 && oszlop < sor.cellak.length && x >= 0
+                        && x < root.cella-meret * 1px && self.mouse-y >= 8px
+                        && self.mouse-y < 8px + root.cella-meret * 1px ? oszlop : -1;
+                }
+
+                pointer-event(event) => {
+                    if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                        let oszlop = self.oszlop-a-pontban();
+                        self.fogott-id = oszlop >= 0 ? sor.cellak[oszlop].id : -1;
+                        self.huzhato = oszlop >= 0 && sor.cellak[oszlop].kijelolt
+                            && !event.modifiers.control && !event.modifiers.shift;
+                        self.halasztott = self.huzhato;
+                        if (oszlop >= 0 && !self.halasztott) {
+                            root.kep-kattintas(self.fogott-id, event.modifiers.control, event.modifiers.shift);
                         }
-                        // jobb gomb: a kép helyi menüje a mutatónál (#357)
-                        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
-                            HelyiMenuAllapot.kep-kerve(cella.id, cella.kijelolt,
+                    } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                        if (AthelyezesAllapot.huzas) {
+                            AthelyezesAllapot.huzas = false;
+                            AthelyezesAllapot.ejtes(self.fogott-id,
+                                self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        } else if (self.halasztott) {
+                            root.kep-kattintas(self.fogott-id, false, false);
+                        }
+                        self.huzhato = false;
+                        self.halasztott = false;
+                    } else if (event.kind == PointerEventKind.cancel) {
+                        AthelyezesAllapot.huzas = false;
+                        self.huzhato = false;
+                        self.halasztott = false;
+                    }
+                    // jobb gomb: a kép helyi menüje a mutatónál (#357)
+                    if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                        let oszlop = self.oszlop-a-pontban();
+                        if (oszlop >= 0) {
+                            HelyiMenuAllapot.kep-kerve(sor.cellak[oszlop].id, sor.cellak[oszlop].kijelolt,
                                 self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
                     }
-                    double-clicked => { root.kep-megnyitva(cella.id); }
+                }
+                moved => {
+                    // a PicasaPy küszöbe: a vízszintes és függőleges út együtt több mint 8 px
+                    if (self.huzhato && self.pressed && (AthelyezesAllapot.huzas
+                        || abs((self.mouse-x - self.pressed-x) / 1px)
+                            + abs((self.mouse-y - self.pressed-y) / 1px) > 8)) {
+                        self.halasztott = false;
+                        AthelyezesAllapot.huzas = true;
+                        AthelyezesAllapot.mozog(self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y);
+                    }
+                }
+                double-clicked => {
+                    let oszlop = self.oszlop-a-pontban();
+                    if (oszlop >= 0) {
+                        root.kep-megnyitva(sor.cellak[oszlop].id);
+                    }
                 }
             }
         }

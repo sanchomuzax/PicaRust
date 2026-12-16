@@ -42,6 +42,8 @@ mod konyvtar_valtozas;
 
 #[path = "allapotsor.rs"]
 mod allapotsor;
+#[path = "athelyezes_felulet.rs"]
+mod athelyezes_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 
@@ -194,6 +196,7 @@ pub(crate) struct Kezelo {
     kereses: Rc<RefCell<KeresesKezelo>>,
     diavetites: Rc<RefCell<crate::diavetites_felulet::DiavetitesKezelo>>,
     leiras_iro: munkasok::LeirasIro,
+    athelyezes: athelyezes_felulet::AthelyezesKezelo,
 }
 
 impl Kezelo {
@@ -289,6 +292,7 @@ impl Kezelo {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro,
+            athelyezes: Default::default(),
         }
     }
 
@@ -433,6 +437,7 @@ impl Kezelo {
             self.felvesz(app, ut_mappak);
         }
         self.figyelot_indit();
+        self.athelyezes.utem(app);
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
     }

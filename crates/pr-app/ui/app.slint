@@ -10,7 +10,7 @@ import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
 import { SzovegMenuAllapot } from "szovegmenu.slint";
 import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
 import { PicasaAtvetelDialog, PicasaMappaAjanlat } from "picasa_atvetel.slint";
-import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
+import { TarsitasAllapot, AthelyezesAllapot, ModalisRetegek } from "athelyezes.slint";
 import { DiavetitesAllapot, DiavetitesReteg } from "diavetites.slint";
 import { ElsoInditasAllapot, ElsoInditasReteg } from "elso_inditas.slint";
 import { Hibasav, HibasavAllapot } from "hibasav.slint";
@@ -24,7 +24,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, AthelyezesAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -289,8 +289,8 @@ export component AppWindow inherits Window {
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
-    property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
-    changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
+    property <bool> modalis-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva;
+    changed modalis-nyitva => { if (self.modalis-nyitva) { billentyuk.focus(); } }
     // a választó minden nyitáskor a gyökérről indul, akkor is, ha épp hibaablak van nyitva
     property <bool> tarsitas-valaszto-nyitva: TarsitasAllapot.nyitva;
     changed tarsitas-valaszto-nyitva => {
@@ -328,8 +328,8 @@ export component AppWindow inherits Window {
                 return accept;
             }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
-            if (root.tarsitas-nyitva) {
-                TarsitasAllapot.billentyu(event.text, event.modifiers.control);
+            if (root.modalis-nyitva) {
+                if (AthelyezesAllapot.nyitva) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
                 return accept;
             }
             // a nyitott Mappakezelőnél csak az Esc számít (#360)
@@ -710,8 +710,8 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        // a Társítás modális ablakai legfelül (#332)
-        TarsitasReteg {
+        // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
+        ModalisRetegek {
             x: 0px;
             y: 0px;
             width: root.width;

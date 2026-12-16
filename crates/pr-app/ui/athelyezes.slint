@@ -1,0 +1,209 @@
+// Képek áthelyezése (#548): a húzás közös állapota és a PicasaPy `FileOpsDialogs.qml` párbeszédei.
+// A méretek és a színek a PicasaPy offscreen képeiből mértek (referencia/picasapy-athelyezes).
+import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
+
+export { TarsitasAllapot }
+
+export enum AthelyezesLap { nincs, megerosites, utkozes, halad, osszegzes, hiba }
+
+export global AthelyezesAllapot {
+    // egérhúzás a rácsból a mappapanel egy sorára
+    in-out property <bool> huzas;
+    in property <int> cel-sor: -1;
+    callback mozog(length, length);
+    callback ejtes(int, length, length);
+
+    in property <AthelyezesLap> lap: AthelyezesLap.nincs;
+    out property <bool> nyitva: self.lap != AthelyezesLap.nincs;
+    in property <string> cim;
+    // a párbeszéd szövege, a sorok új sor jellel elválasztva
+    in property <string> szoveg;
+    // a megerősítés elfogadó gombja
+    in property <string> gomb;
+    in property <string> cel-szoveg;
+    in property <string> szamlalo;
+    in property <float> arany;
+    // 0: Mégse, 1: elfogadás (ütközésnél átnevezés), 2: kihagyás, 3: Enter
+    callback valasz(int);
+    public function billentyu(szoveg: string) {
+        if (szoveg == Key.Escape) {
+            self.valasz(0);
+        } else if (szoveg == Key.Return) {
+            self.valasz(3);
+        }
+    }
+}
+
+// Fusion-gomb: legalább 80 px széles, 25 px magas
+component Gomb inherits Rectangle {
+    in property <string> felirat;
+    callback kattintva();
+
+    width: max(80px, szoveg.preferred-width + 8px);
+    height: 25px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: #a7a7a7;
+    background: terulet.pressed
+        ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)
+        : @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
+
+    szoveg := Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    terulet := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}
+
+component Parbeszed inherits Rectangle {
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 2px;
+
+    // a párbeszéd üres részére kattintás nem jut a háttérhez
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 7px;
+        height: 16px;
+        vertical-alignment: center;
+        text: AthelyezesAllapot.cim;
+        font-weight: 700;
+        color: #1c1b19;
+    }
+}
+
+export component AthelyezesReteg inherits Rectangle {
+    property <AthelyezesLap> lap: AthelyezesAllapot.lap;
+    background: #00000012;
+
+    // modális: a kattintás nem jut a háttérhez
+    TouchArea { }
+
+    if root.lap != AthelyezesLap.halad: Parbeszed {
+        width: 392px;
+        // soronként 17 px; a magasság nem függhet ismétlőtől (lásd lent)
+        height: 78px + round(szovegsorok.preferred-height / 16.5px) * 17px;
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: ceil((root.height - 40px - self.height) / 2 / 1px) * 1px;
+
+        // Egyetlen szövegelem: ha a magasság egy `for` ismétlőtől függ, a Slint 1.14.1
+        // rajzolás közben bontja le a sorait, és "RefCell already borrowed" hibával elszáll.
+        szovegsorok := VerticalLayout {
+            x: 6px;
+            y: 36px;
+            width: 380px;
+            height: self.preferred-height;
+            Text {
+                wrap: word-wrap;
+                text: AthelyezesAllapot.szoveg;
+                color: #1c1b19;
+            }
+        }
+
+        if root.lap == AthelyezesLap.megerosites: Gomb {
+            x: parent.width - 91px - self.width;
+            y: parent.height - 31px;
+            felirat: AthelyezesAllapot.gomb;
+            kattintva => { AthelyezesAllapot.valasz(1); }
+        }
+        if root.lap == AthelyezesLap.megerosites: Gomb {
+            x: parent.width - 6px - self.width;
+            y: parent.height - 31px;
+            felirat: "Mégse";
+            kattintva => { AthelyezesAllapot.valasz(0); }
+        }
+        // a PicasaPy gombsora itt szélesebb a lapnál: a Mégse kilóg a keretből
+        if root.lap == AthelyezesLap.utkozes: Gomb {
+            x: 6px;
+            y: parent.height - 31px;
+            felirat: "Másodpéldányok átnevezése";
+            kattintva => { AthelyezesAllapot.valasz(1); }
+        }
+        if root.lap == AthelyezesLap.utkozes: Gomb {
+            x: 181px;
+            y: parent.height - 31px;
+            felirat: "Másodpéldányok kihagyása";
+            kattintva => { AthelyezesAllapot.valasz(2); }
+        }
+        if root.lap == AthelyezesLap.utkozes: Gomb {
+            x: 349px;
+            y: parent.height - 31px;
+            felirat: "Mégse";
+            kattintva => { AthelyezesAllapot.valasz(0); }
+        }
+        if root.lap == AthelyezesLap.osszegzes || root.lap == AthelyezesLap.hiba: Gomb {
+            x: parent.width - 6px - self.width;
+            y: parent.height - 31px;
+            felirat: "OK";
+            kattintva => { AthelyezesAllapot.valasz(1); }
+        }
+    }
+
+    if root.lap == AthelyezesLap.halad: Parbeszed {
+        width: 372px;
+        height: 115px;
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: floor((root.height - 40px - self.height) / 2 / 1px) * 1px;
+
+        Text {
+            x: 6px;
+            y: 36px;
+            width: 360px;
+            height: 17px;
+            vertical-alignment: center;
+            overflow: elide;
+            text: AthelyezesAllapot.cel-szoveg;
+            color: #1c1b19;
+        }
+        Text {
+            x: 6px;
+            y: 61px;
+            width: 360px;
+            height: 17px;
+            vertical-alignment: center;
+            text: AthelyezesAllapot.szamlalo;
+            color: #7a776f;
+        }
+        Rectangle {
+            x: 6px;
+            y: 86px;
+            width: 360px;
+            height: 24px;
+            background: #ffffff;
+            border-width: 1px;
+            border-color: #a7a7a7;
+            border-radius: 2px;
+            if AthelyezesAllapot.arany > 0: Rectangle {
+                x: 0px;
+                width: parent.width * clamp(AthelyezesAllapot.arany, 0, 1);
+                height: parent.height;
+                border-width: 1px;
+                border-color: #5e7787;
+                border-radius: 2px;
+                background: @linear-gradient(180deg, #9ac4de 0%, #84a8bf 100%);
+            }
+        }
+    }
+}
+
+// A főablak legfelső modális ablakai: a Társítás és az áthelyezés.
+export component ModalisRetegek inherits Rectangle {
+    TarsitasReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    if AthelyezesAllapot.nyitva: AthelyezesReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}
