@@ -528,6 +528,37 @@ pub fn szakasz_atvitel(
     Ok(true)
 }
 
+/// Mint a `szakasz_atvitel`, de ha a forrásból nem törölhető, a célból is visszaveszi: a célnéven
+/// korábban álló szakasz visszakerül, a most született ini eltűnik (PicasaPy `original_ini.py`
+/// `_undo`). A megőrzött eredetik ini-jéhez, ahol az egész átvitel visszagörgethető.
+pub fn szakasz_atvitel_vagy_semmi(
+    forras_ini: &Path,
+    cel_ini: &Path,
+    forras_nev: &str,
+    cel_nev: &str,
+) -> Result<bool, SzakaszHiba> {
+    let cel_volt = cel_ini.is_file();
+    let elotte = betolt_vagy_ures(cel_ini).map_err(SzakaszHiba::CelIras)?;
+    let eredmeny = szakasz_atvitel(forras_ini, cel_ini, forras_nev, cel_nev);
+    if matches!(eredmeny, Err(SzakaszHiba::ForrasTorles(_))) {
+        // a hívó a törlés hibáját kapja; ha a visszavétel is bukik, a szakasz a célban marad
+        let _ = celt_visszaallit(cel_ini, cel_nev, &elotte, cel_volt);
+    }
+    eredmeny
+}
+
+fn celt_visszaallit(cel_ini: &Path, nev: &str, elotte: &IniDocument, volt: bool) -> io::Result<()> {
+    let utana = dokumentum_frissit(cel_ini, volt, |cel| match elotte.section(nev) {
+        Some(szakasz) => cel.szakasz_beillesztve(szakasz, szakasz.name()),
+        None => cel.szakasz_torolve(nev),
+    })?;
+    // a saját, most született fájlunk csak akkor törölhető, ha más közben nem írt bele
+    if !volt && utana.serialize().ok() == elotte.serialize().ok() && cel_ini.is_file() {
+        fs::remove_file(cel_ini)?;
+    }
+    Ok(())
+}
+
 /// A mappa `[Picasa]/description` értékének beolvasása (`.picasa.ini` vagy `Picasa.ini`).
 pub fn mappa_leiras_olvas(mappa: &Path) -> String {
     let cel = mappa.join(".picasa.ini");

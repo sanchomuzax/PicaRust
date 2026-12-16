@@ -1,0 +1,350 @@
+// Áthelyezés új mappába (#548): a PicasaPy `FolderPropertiesDialog.qml` „Automatikus dátum” nélkül.
+// A méretek és a színek a PicasaPy offscreen képéből mértek (referencia/picasapy-athelyezes).
+import { Gomb } from "parbeszed-elemek.slint";
+import { Naptar, NaptarNap, SugosTerulet } from "naptar.slint";
+
+export global UjMappaAllapot {
+    in-out property <string> nev;
+    in-out property <string> datum;
+    in-out property <bool> zene-be;
+    in-out property <string> zene;
+    in-out property <string> hely;
+    in-out property <string> leiras;
+    // a dátummező szövege elfogadható-e; a program adja
+    pure callback datum-jo(string) -> bool;
+
+    // a lenyíló naptár; a hónap `év * 12 + hónap - 1`
+    in-out property <bool> naptar-nyitva;
+    in-out property <int> naptar-honap;
+    // a nyitáskori mezőérték: ennek a napja a kijelölt cella
+    in-out property <string> naptar-valasztott;
+    // a mai nap ISO alakban, üres mezőnél ennek a hónapja látszik
+    in-out property <string> ma;
+    callback naptar-nyit();
+    pure callback naptar-cim(int) -> string;
+    pure callback naptar-napok(int, string) -> [NaptarNap];
+}
+
+// egysoros mező a Fusion-stílus kerete szerint
+component Mezo inherits Rectangle {
+    in-out property <string> szoveg <=> bevitel.text;
+    in property <bool> engedelyezett: true;
+    in property <length> jobb-hely: 4px;
+    callback elfogadva();
+    callback fokuszt-kapott();
+    public function fokusz-es-kijeloles() {
+        bevitel.focus();
+        bevitel.select-all();
+    }
+    public function fokusz() {
+        bevitel.focus();
+    }
+
+    height: 26px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: bevitel.has-focus ? #698697 : root.engedelyezett ? #a7a7a7 : #cdcdcd;
+    background: root.engedelyezett ? #ffffff : #e8e8e8;
+
+    if root.engedelyezett: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: bevitel.has-focus ? #d7dbde : #ededed;
+    }
+    bevitel := TextInput {
+        x: 4px;
+        y: 5px;
+        width: parent.width - self.x - root.jobb-hely;
+        height: 18px;
+        single-line: true;
+        enabled: root.engedelyezett;
+        color: #1c1b19;
+        selection-background-color: #83a7bd;
+        selection-foreground-color: #ffffff;
+        accepted => { root.elfogadva(); }
+        changed has-focus => {
+            if (self.has-focus) {
+                root.fokuszt-kapott();
+            }
+        }
+    }
+}
+
+component Cimke inherits Text {
+    x: 13px;
+    width: 205px;
+    height: 17px;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    color: #1c1b19;
+}
+
+// a PicasaPy a túl hosszú feliratot betűközzel szorítja a 205 képpontos oszlopba
+component SzuritettCimke inherits Rectangle {
+    in property <string> felirat;
+    x: 13px;
+    width: 205px;
+    height: 17px;
+
+    meres := Text {
+        visible: false;
+        text: root.felirat;
+    }
+    Text {
+        x: parent.width - self.width;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.felirat;
+        letter-spacing: min(0px, (root.width - meres.preferred-width) / max(1, root.felirat.character-count - 1));
+        color: #1c1b19;
+    }
+}
+
+export component UjMappaParbeszed inherits FocusScope {
+    // 0: Mégse, 1: OK
+    callback valasz(int);
+    property <bool> datum-jo: UjMappaAllapot.datum-jo(UjMappaAllapot.datum);
+    function ok() {
+        if (self.datum-jo) {
+            self.valasz(1);
+        }
+    }
+    // a naptárral együtt a fókusz is eltűnne: visszakerül a dátummezőre
+    function naptart-zar() {
+        if (UjMappaAllapot.naptar-nyitva) {
+            datum-mezo.fokusz();
+            UjMappaAllapot.naptar-nyitva = false;
+        }
+    }
+
+    width: 585px;
+    height: 315px;
+    init => { nev-mezo.fokusz-es-kijeloles(); }
+    // a mezők által át nem vett billentyűk sem juthatnak a program gyorsbillentyűihez
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            root.valasz(0);
+        } else if (event.text == Key.Return) {
+            root.ok();
+        }
+        accept
+    }
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    // a naptáron kívüli kattintás bezárja a naptárt
+    TouchArea {
+        clicked => { root.naptart-zar(); }
+    }
+    Text {
+        x: 6px;
+        y: 7px;
+        height: 16px;
+        vertical-alignment: center;
+        text: "Mappa tulajdonságai";
+        font-weight: 700;
+        color: #1c1b19;
+    }
+
+    Cimke { y: 40px; text: "Név:"; }
+    nev-mezo := Mezo {
+        x: 225px;
+        y: 35px;
+        width: 347px;
+        szoveg <=> UjMappaAllapot.nev;
+        elfogadva => { root.ok(); }
+        fokuszt-kapott => { UjMappaAllapot.naptar-nyitva = false; }
+    }
+
+    Cimke { y: 74px; text: "Dátum:"; }
+    datum-mezo := Mezo {
+        x: 225px;
+        y: 69px;
+        width: 104px;
+        jobb-hely: 22px;
+        szoveg <=> UjMappaAllapot.datum;
+        elfogadva => { root.ok(); }
+        fokuszt-kapott => { UjMappaAllapot.naptar-nyitva = false; }
+    }
+    // naptárjel a mező jobb szélén
+    Rectangle {
+        x: 310px;
+        y: 76px;
+        width: 12px;
+        height: 11px;
+        border-width: 1px;
+        border-color: #1c1b19;
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: 3px;
+            background: #1c1b19;
+        }
+    }
+    if !root.datum-jo: Text {
+        x: 337px;
+        y: 74px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "A dátumot így adja meg: 2026. 01. 01.";
+        font-size: 11px;
+        color: #c0392b;
+    }
+
+    Cimke { y: 104px; text: "Zene:"; }
+    jelolo := Rectangle {
+        x: 224px;
+        y: 105px;
+        width: 14px;
+        height: 14px;
+        border-width: 1px;
+        border-radius: 2px;
+        border-color: #b8b8b8;
+        background: #ffffff;
+        if UjMappaAllapot.zene-be: Path {
+            viewbox-width: 14;
+            viewbox-height: 14;
+            stroke: #1c1b19;
+            stroke-width: 2px;
+            commands: "M 3 7 L 6 10 L 11 4";
+        }
+    }
+    Text {
+        x: 243px;
+        y: 104px;
+        height: 17px;
+        width: 329px;
+        vertical-alignment: center;
+        text: "Zene használata diavetítéshez és mozgófilmes prezentációhoz:";
+        letter-spacing: min(0px, (self.width - zene-meres.preferred-width) / 60);
+        color: #1c1b19;
+    }
+    zene-meres := Text {
+        visible: false;
+        text: "Zene használata diavetítéshez és mozgófilmes prezentációhoz:";
+    }
+    TouchArea {
+        x: 224px;
+        y: 104px;
+        width: 348px;
+        height: 18px;
+        clicked => {
+            root.naptart-zar();
+            UjMappaAllapot.zene-be = !UjMappaAllapot.zene-be;
+        }
+    }
+    Mezo {
+        x: 241px;
+        y: 123px;
+        width: 240px;
+        engedelyezett: UjMappaAllapot.zene-be;
+        szoveg <=> UjMappaAllapot.zene;
+        elfogadva => { root.ok(); }
+        fokuszt-kapott => { UjMappaAllapot.naptar-nyitva = false; }
+    }
+    // a fájlválasztó még nincs: az útvonal a mezőbe írható
+    Rectangle {
+        x: 487px;
+        y: 123px;
+        width: 85px;
+        height: 26px;
+        border-width: 1px;
+        border-radius: 2px;
+        border-color: #dedede;
+        background: @linear-gradient(180deg, #ececec 0%, #e3e3e3 100%);
+        Text {
+            text: "Tallózás…";
+            color: #bebebd;
+        }
+    }
+
+    SzuritettCimke { y: 160px; felirat: "Felvétel készítésének helye (opcionális):"; }
+    Mezo {
+        x: 225px;
+        y: 155px;
+        width: 347px;
+        szoveg <=> UjMappaAllapot.hely;
+        elfogadva => { root.ok(); }
+        fokuszt-kapott => { UjMappaAllapot.naptar-nyitva = false; }
+    }
+
+    SzuritettCimke { x: 14px; y: 194px; felirat: "Leírás (opcionális):"; }
+    Rectangle {
+        x: 225px;
+        y: 187px;
+        width: 347px;
+        height: 64px;
+        border-width: 1px;
+        border-color: leiras.has-focus ? #698697 : #cdcdcd;
+        background: #ffffff;
+        leiras := TextInput {
+            x: 4px;
+            y: 5px;
+            width: parent.width - 8px;
+            height: parent.height - 8px;
+            single-line: false;
+            wrap: word-wrap;
+            color: #1c1b19;
+            selection-background-color: #83a7bd;
+            selection-foreground-color: #ffffff;
+            text <=> UjMappaAllapot.leiras;
+            changed has-focus => {
+                if (self.has-focus) {
+                    UjMappaAllapot.naptar-nyitva = false;
+                }
+            }
+        }
+    }
+
+    Gomb {
+        x: 394px;
+        y: 277px;
+        width: 85px;
+        height: 24px;
+        felirat: "OK";
+        szoveg-lejjebb: 1px;
+        kattintva => { root.ok(); }
+    }
+    Gomb {
+        x: 486px;
+        y: 277px;
+        width: 85px;
+        height: 24px;
+        felirat: "Mégse";
+        szoveg-lejjebb: 1px;
+        kattintva => { root.valasz(0); }
+    }
+
+    // a naptárjel kattintható része (a PicasaPy 24x24-es gombja a mező jobb szélén)
+    SugosTerulet {
+        x: 304px;
+        y: 70px;
+        width: 24px;
+        height: 24px;
+        sugo: "Dátum kiválasztása";
+        clicked => { UjMappaAllapot.naptar-nyit(); }
+    }
+    // a dátummező alatt, minden más fölött
+    if UjMappaAllapot.naptar-nyitva: Naptar {
+        x: 225px;
+        y: 97px;
+        cim: UjMappaAllapot.naptar-cim(UjMappaAllapot.naptar-honap);
+        napok: UjMappaAllapot.naptar-napok(
+            UjMappaAllapot.naptar-honap, UjMappaAllapot.naptar-valasztott);
+        lapoz(irany) => { UjMappaAllapot.naptar-honap += irany; }
+        valaszt(mezo) => {
+            UjMappaAllapot.datum = mezo;
+            root.naptart-zar();
+        }
+        bezar => { root.naptart-zar(); }
+    }
+}

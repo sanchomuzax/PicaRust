@@ -11,6 +11,7 @@ mod db3_formatum;
 pub mod db3_futtato;
 pub mod iras;
 pub mod mezok;
+pub mod tulajdonsag;
 
 use casefold_table::CASEFOLD_DIFFERENCES;
 use std::fmt;

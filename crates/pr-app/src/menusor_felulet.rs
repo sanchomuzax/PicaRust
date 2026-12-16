@@ -18,8 +18,9 @@ use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
-    naplo, AppWindow, DiavetitesAllapot, HelyiMenuAllapot, IdorendAllapot, MenuAllapot, MenuCim,
-    MenuPanel, MenuTetel, NezetMenuAllapot, SzovegMenuAllapot, TarsitasAllapot,
+    naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, HelyiMenuAllapot, IdorendAllapot,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, SzovegMenuAllapot,
+    TarsitasAllapot,
 };
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
@@ -59,6 +60,8 @@ pub enum Parancs {
     SzovegMenu(SzovegParancs),
     /// A Nézet ▸ Kis vagy Normál indexképek (#528), a méret képpontban.
     IndexkepMeret(u16),
+    /// Az „Áthelyezés új mappába” ablak (#548); igaz, ha a kép helyi menüjéből.
+    UjMappaba(bool),
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -137,6 +140,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
             Some(Parancs::KijelolesMegforditasa)
         }
         "menuFileExit" => Some(Parancs::Kilepes),
+        "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
+        "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
         "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
@@ -203,6 +208,8 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
+        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
+        Parancs::UjMappaba(helyi) => !allapot.nezo_nyitva && (*helyi || allapot.van_kijeloles),
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
@@ -430,6 +437,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
+        Parancs::UjMappaba(_) => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
