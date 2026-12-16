@@ -93,7 +93,7 @@ fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_e
     let eltelt = kezdet.elapsed();
     keslelteto
         .join()
-        .map_err(|_| "az indexsor keslelteto szala panikolt")?;
+        .map_err(|_| "az indexsor késleltető szála pánikolt")?;
     assert!(
         eltelt <= Duration::from_secs(2),
         "a kilepes tul sokaig tartott: {eltelt:?}"
@@ -152,7 +152,7 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
     let _ = felold_ki.send(());
     zarolo
         .join()
-        .map_err(|_| "az indexsor zarolo szala panikolt")?;
+        .map_err(|_| "az indexsor zároló szála pánikolt")?;
     assert!(
         eltelt <= Duration::from_millis(2400),
         "a kilepes tullepte a 2 masodperces hataridot: {eltelt:?}"
@@ -252,7 +252,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(jott_lista, "a harom indexhiba utan nem jott tartalek lista");
+    assert!(jott_lista, "a három indexhiba után nem jött tartalék lista");
 
     // helyreallitjuk az indexet, es megvarjuk a kovetkezo (valodi) indexfrissitest
     std::fs::remove_dir(&index_ut).map_err(|h| h.to_string())?;
@@ -278,7 +278,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
     let kezelo_ujra = inditas(&app, &gyorstar.0, &gyoker)?;
     assert!(
         !olvasatlan(&kezelo_ujra, &mappa)?,
-        "a harom indexhiba utan kiurult a fuggo torles, ujrainditaskor felkover maradt"
+        "a három indexhiba után kiürült a függő törlés, újraindításkor félkövér maradt"
     );
     assert!(index_olvasatlan(&gyorstar.0)?.is_empty());
     Ok(())
@@ -320,7 +320,7 @@ fn a_keresoszal_ket_koros_indexhibaja_nem_torli_idore_elott_a_fuggo_torlest() ->
         .kereses
         .borrow()
         .teszt_kereso_kuldo()
-        .ok_or("nincs keresokuldo")?;
+        .ok_or("nincs keresőküldő")?;
     kereso_ki
         .send(KeresoKeres::Mappak(uj_mappak.clone()))
         .map_err(|h| h.to_string())?;
@@ -354,7 +354,7 @@ fn a_keresoszal_ket_koros_indexhibaja_nem_torli_idore_elott_a_fuggo_torlest() ->
     let kezelo_ujra = inditas(&app, &gyorstar.0, &gyoker)?;
     assert!(
         !olvasatlan(&kezelo_ujra, &mappa)?,
-        "a ketkoros indexhiba utan kiurult a fuggo torles, ujrainditaskor felkover maradt"
+        "a kétkörös indexhiba után kiürült a függő törlés, újraindításkor félkövér maradt"
     );
     assert!(index_olvasatlan(&gyorstar.0)?.is_empty());
     Ok(())
