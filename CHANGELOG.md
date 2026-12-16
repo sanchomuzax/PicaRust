@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.47.0] - 2026-12-16
+
+- Nyitott képnézőnél az állapotsor a nézett kép adatait írja ki (mappa és név, dátum, képméret, fájlméret, sorszám, címkék), a bal és a jobb nyíl pedig a mappán belül lapoz; a fontosabb üzenetek közben is látszanak, és a néző a képtár frissülésekor ugyanazt a képet mutatja tovább (#391).
+
 ## [0.46.0] - 2026-12-16
 
 - A keresőmezőn és a Picasa-átvétel mappamezőjén jobb kattintásra megnyílik a szövegmenü (Visszavonás, Kivágás, Másolás, Beillesztés, Törlés, Az összes kijelölése), a PicasaPy-hoz hasonlóan (#516).
