@@ -543,10 +543,15 @@ impl Kezelo {
                 foto,
                 kep,
                 lanc,
+                filters_hiba,
                 eredeti,
             } => {
                 let allapot = self.allapot.borrow();
                 if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
+                    if let Some(hiba) = filters_hiba {
+                        app.global::<HibasavAllapot>()
+                            .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
+                    }
                     if let Some(eredeti) = eredeti {
                         self.szerkeszto.borrow_mut().kep_betoltve(id, lanc, eredeti);
                         app.set_szerkeszto_allapot(self.szerkeszto.borrow().feluleti_allapot());

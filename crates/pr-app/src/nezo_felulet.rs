@@ -171,6 +171,7 @@ pub(super) fn bekot_visszahivasok(
                 _ => false,
             };
             if !mentes {
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
                 return;
             }
             (

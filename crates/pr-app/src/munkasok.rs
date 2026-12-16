@@ -58,6 +58,7 @@ pub enum Eredmeny {
         foto: Foto,
         kep: Option<Pixelek>,
         lanc: String,
+        filters_hiba: Option<String>,
         eredeti: Option<Arc<image::RgbImage>>,
     },
     /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
@@ -302,7 +303,7 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
 pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
-        let lanc = foto
+        let betoltes = foto
             .ut
             .parent()
             .zip(foto.ut.file_name())
@@ -312,24 +313,30 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
                     &nev.to_string_lossy(),
                 )
             })
-            .transpose()
-            .unwrap_or_else(|hiba| {
+            .transpose();
+        let (lanc, filters_hiba) = match betoltes {
+            Ok(lanc) => (lanc.unwrap_or_default(), None),
+            Err(hiba) => {
                 naplo(&format!("szerkesztési lánc olvasási hiba: {hiba}"));
-                None
-            })
-            .unwrap_or_default();
+                (String::new(), Some(hiba.to_string()))
+            }
+        };
         let nyers = belyegkep::dekodol(&foto.ut, 960)
             .map(|k| belyegkep::kicsinyit(k, 1024, 768))
             .map_err(|e| naplo(&format!("kepnyitasi hiba: {e}")));
         let (kep, eredeti) = match nyers {
             Ok(nyers) => {
                 let eredeti = Arc::new(nyers);
-                let megjelenitett =
+                let megjelenitett = if filters_hiba.is_none() {
                     crate::szerkeszto::render(&eredeti, &lanc).unwrap_or_else(|hiba| {
                         naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
                         (*eredeti).clone()
-                    });
-                (Some(megjelenitett.into()), Some(eredeti))
+                    })
+                } else {
+                    (*eredeti).clone()
+                };
+                let eredeti = filters_hiba.is_none().then_some(eredeti);
+                (Some(megjelenitett.into()), eredeti)
             }
             Err(_) => (None, None),
         };
@@ -339,6 +346,7 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
             foto,
             kep,
             lanc,
+            filters_hiba,
             eredeti,
         });
     });

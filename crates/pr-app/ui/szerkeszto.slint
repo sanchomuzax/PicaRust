@@ -9,6 +9,7 @@ export struct SzerkesztoAllapot {
     ujranezheto: bool,
     szerkesztheto: bool,
     deritofeny: float,
+    utolso_gyorsjavitas: string,
 }
 
 component SzerkesztoCsempe inherits Rectangle {
@@ -107,17 +108,17 @@ component SzerkesztoPanel inherits Rectangle {
     }
     SzerkesztoCsempe {
         x: 19px; y: 155px; felirat: "Jó napom van"; jel: "☼"; muvelet: "enhance";
-        aktiv: false; elerheto: true; szerkesztheto: root.allapot.szerkesztheto;
+        aktiv: false; elerheto: root.allapot.utolso_gyorsjavitas != "enhance"; szerkesztheto: root.allapot.szerkesztheto;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     SzerkesztoCsempe {
         x: 100px; y: 155px; felirat: "Automatikus kontraszt"; jel: "◐"; muvelet: "autolight";
-        aktiv: false; elerheto: true; szerkesztheto: root.allapot.szerkesztheto;
+        aktiv: false; elerheto: root.allapot.utolso_gyorsjavitas != "autolight"; szerkesztheto: root.allapot.szerkesztheto;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     SzerkesztoCsempe {
         x: 180px; y: 155px; felirat: "Automatikus szín"; jel: "◍"; muvelet: "autocolor";
-        aktiv: false; elerheto: true; szerkesztheto: root.allapot.szerkesztheto;
+        aktiv: false; elerheto: root.allapot.utolso_gyorsjavitas != "autocolor"; szerkesztheto: root.allapot.szerkesztheto;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     SzerkesztoCsempe {
@@ -165,7 +166,7 @@ component SzerkesztoPanel inherits Rectangle {
             background: #cad5e5;
         }
         Rectangle {
-            x: 4px + round(root.allapot.deritofeny * 103) * 1px;
+            x: round(root.allapot.deritofeny * 111) * 1px;
             y: 3px; width: 16px; height: 22px;
             border-width: 1px; border-color: #aaaaaa; border-radius: 3px;
             background: #eeeeee;
@@ -177,10 +178,16 @@ component SzerkesztoPanel inherits Rectangle {
                     root.esemeny("fill-preview", clamp((self.mouse-x - 8px) / 111px, 0, 1));
                 }
             }
-            clicked => {
-                let ertek = clamp((self.mouse-x - 8px) / 111px, 0, 1);
-                root.esemeny("fill-preview", ertek);
-                root.esemeny("fill-commit", ertek);
+            pointer-event(esemeny) => {
+                if esemeny.button == PointerEventButton.left
+                    && esemeny.kind == PointerEventKind.down {
+                    root.esemeny("fill-preview", clamp((self.mouse-x - 8px) / 111px, 0, 1));
+                } else if esemeny.button == PointerEventButton.left
+                    && esemeny.kind == PointerEventKind.up {
+                    let ertek = clamp((self.mouse-x - 8px) / 111px, 0, 1);
+                    root.esemeny("fill-preview", ertek);
+                    root.esemeny("fill-commit", ertek);
+                }
             }
         }
     }
@@ -233,6 +240,11 @@ export component NezoSzerkeszto inherits Rectangle {
     callback esemeny(string, float);
 
     background: #202020;
+
+    // A néző teljes felülete elnyeli az üres részekre érkező kattintást.
+    TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+    }
 
     SzerkesztoPanel {
         x: 0px; y: 0px; width: 280px; height: parent.height;

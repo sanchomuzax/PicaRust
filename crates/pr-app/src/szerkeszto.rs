@@ -5,6 +5,7 @@ use image::RgbImage;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone)]
 struct Elozmeny {
@@ -29,20 +30,24 @@ impl Szerkeszto {
     /// Egy kép saját, már a `.picasa.ini`-ből betöltött láncával indul.
     pub(crate) fn betolt(kep_id: usize, lanc: String) -> Self {
         let mut szerkeszto = Self {
+            deritofeny_csuszka: fill_ertek(&lanc).unwrap_or(0.0),
             kep_id: Some(kep_id),
             lanc,
             ..Self::default()
         };
         let mut prefix = String::new();
         for token in szerkeszto.lanc.split_inclusive(';') {
-            if token.is_empty() {
-                continue;
+            let tartalom = token.strip_suffix(';').unwrap_or(token);
+            if !tartalom.trim().is_empty() {
+                let kulcs = tartalom
+                    .split_once('=')
+                    .map_or(tartalom, |(nev, _)| nev)
+                    .trim();
+                szerkeszto.visszavonas.push(Elozmeny {
+                    lanc: prefix.clone(),
+                    muvelet: muvelet_neve(kulcs),
+                });
             }
-            let kulcs = token.split_once('=').map_or(token, |(nev, _)| nev).trim();
-            szerkeszto.visszavonas.push(Elozmeny {
-                lanc: prefix.clone(),
-                muvelet: muvelet_neve(kulcs),
-            });
             prefix.push_str(token);
         }
         szerkeszto
@@ -117,6 +122,11 @@ impl Szerkeszto {
             ujranezheto: self.ujranezheto(),
             szerkesztheto: self.eredeti.is_some(),
             deritofeny: fill.clamp(0.0, 1.0) as f32,
+            utolso_gyorsjavitas: ["enhance", "autolight", "autocolor"]
+                .into_iter()
+                .find(|nev| self.last_is(nev))
+                .unwrap_or("")
+                .into(),
         }
     }
 
@@ -147,8 +157,28 @@ impl Szerkeszto {
         if !matches!(nev, "enhance" | "autolight" | "autocolor") {
             return false;
         }
-        self.rogzit(format!("{nev}=1;"), muvelet_neve(nev));
+        if self.last_is(nev) {
+            return false;
+        }
+        let elvalaszto = if self.lanc.is_empty() || self.lanc.ends_with(';') {
+            ""
+        } else {
+            ";"
+        };
+        self.rogzit(
+            format!("{}{elvalaszto}{nev}=1;", self.lanc),
+            muvelet_neve(nev),
+        );
         true
+    }
+
+    fn last_is(&self, nev: &str) -> bool {
+        self.lanc
+            .split(';')
+            .rev()
+            .find(|resz| !resz.trim().is_empty())
+            .and_then(|resz| resz.split_once('=').map(|(kulcs, _)| kulcs.trim()))
+            .is_some_and(|kulcs| kulcs.eq_ignore_ascii_case(nev))
     }
 
     /// A csúszka mozgása csak a megjelenített előnézetet változtatja.
@@ -167,10 +197,12 @@ impl Szerkeszto {
         let uj_lanc = fill_lanc(&self.lanc, ertek);
         if uj_lanc == self.lanc {
             self.deritofeny_elonezet = None;
+            self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
             return false;
         }
         self.rogzit(uj_lanc, "Derítőfény".to_owned());
         self.deritofeny_elonezet = None;
+        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
         true
     }
 
@@ -184,6 +216,7 @@ impl Szerkeszto {
         });
         self.lanc = elotte.lanc;
         self.deritofeny_elonezet = None;
+        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
         self.verzio = self.verzio.wrapping_add(1);
         true
     }
@@ -198,6 +231,7 @@ impl Szerkeszto {
         });
         self.lanc = utana.lanc;
         self.deritofeny_elonezet = None;
+        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
         self.verzio = self.verzio.wrapping_add(1);
         true
     }
@@ -218,6 +252,12 @@ fn muvelet_neve(kulcs: &str) -> String {
         "enhance" => "Jó napom van".to_owned(),
         "autolight" | "autocontrast" => "Automatikus kontraszt".to_owned(),
         "autocolor" => "Automatikus szín".to_owned(),
+        "crop" | "crop64" => "Vágás".to_owned(),
+        "tilt" => "Kiegyenesítés".to_owned(),
+        "redeye" => "Vörösszem".to_owned(),
+        "retouch" => "Retusálások".to_owned(),
+        "text" => "Szöveg".to_owned(),
+        "finetune" | "finetune2" => "Finomhangolás".to_owned(),
         "fill" => "Derítőfény".to_owned(),
         nev => nev.to_owned(),
     }
@@ -229,21 +269,38 @@ fn normalizalt_fill(ertek: f64) -> String {
     } else {
         0.0
     };
-    ertek.to_string()
+    format!("{ertek:.6}")
 }
 
 fn fill_lanc(lanc: &str, ertek: String) -> String {
-    let csere = format!("fill=1,{ertek};");
-    let mut reszek: Vec<&str> = lanc.split_inclusive(';').collect();
-    if let Some(index) = reszek.iter().rposition(|resz| {
-        resz.split_once('=')
-            .is_some_and(|(nev, _)| nev.trim().eq_ignore_ascii_case("fill"))
-    }) {
-        reszek[index] = &csere;
-        reszek.concat()
-    } else {
-        format!("{lanc}{csere}")
+    if ertek.parse::<f64>().unwrap_or(0.0) == 0.0 {
+        return lanc
+            .split_inclusive(';')
+            .filter(|resz| {
+                !resz
+                    .split_once('=')
+                    .is_some_and(|(nev, _)| nev.trim().eq_ignore_ascii_case("fill"))
+            })
+            .collect();
     }
+    let elvalaszto = if lanc.is_empty() || lanc.ends_with(';') {
+        ""
+    } else {
+        ";"
+    };
+    format!("{lanc}{elvalaszto}fill=1,{ertek};")
+}
+
+fn fill_ertek(lanc: &str) -> Option<f64> {
+    lanc.split(';').rev().find_map(|resz| {
+        let (nev, parameterek) = resz.split_once('=')?;
+        if !nev.trim().eq_ignore_ascii_case("fill") {
+            return None;
+        }
+        let (_, ertek) = parameterek.split_once(',')?;
+        let ertek = ertek.trim().parse::<f64>().ok()?;
+        ertek.is_finite().then_some(ertek.clamp(0.0, 1.0))
+    })
 }
 
 /// A teljes `pr-render` láncot az eredeti képre alkalmazza.
@@ -253,13 +310,10 @@ pub(crate) fn render(kep: &RgbImage, lanc: &str) -> Result<RgbImage, String> {
 
 /// A tárolt lánc kiolvasása. A hiányzó ini vagy filters kulcs üres láncot jelent.
 pub(crate) fn filters_olvasasa(ini: &Path, szakasz: &str) -> io::Result<String> {
-    let bajtok = match std::fs::read(ini) {
-        Ok(bajtok) => bajtok,
-        Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => return Ok(String::new()),
-        Err(hiba) => return Err(hiba),
-    };
-    let dokumentum = pr_ini::IniDocument::parse(&bajtok)
-        .map_err(|hiba| io::Error::new(io::ErrorKind::InvalidData, hiba))?;
+    if ini.exists() && !ini.is_file() {
+        std::fs::read(ini)?;
+    }
+    let dokumentum = pr_ini::iras::betolt_vagy_ures(ini)?;
     Ok(dokumentum
         .section(szakasz)
         .and_then(|szakasz| szakasz.get("filters"))
@@ -272,14 +326,71 @@ pub(crate) fn filters_mentese(ini: &Path, szakasz: &str, lanc: &str) -> io::Resu
     if lanc.is_empty() && !ini.is_file() {
         return Ok(());
     }
+    let backuphash = aktualis_backuphash()?;
     pr_ini::iras::dokumentum_frissit(ini, true, |dokumentum| {
-        if lanc.is_empty() {
+        let dokumentum = if lanc.is_empty() {
             dokumentum.kulcs_torolve(szakasz, "filters")
         } else {
             dokumentum.ertek_beallitva(szakasz, "filters", lanc)
-        }
+        }?;
+        dokumentum.ertek_beallitva(szakasz, "backuphash", &backuphash)
     })?;
     Ok(())
+}
+
+fn aktualis_backuphash() -> io::Result<String> {
+    const FILETIME_UNIX_ELTOLAS: u64 = 11_644_473_600;
+    const FILETIME_TICK_MASODPERCENKENT: u64 = 10_000_000;
+    let unix_masodperc = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_secs();
+    let filetime = unix_masodperc
+        .checked_add(FILETIME_UNIX_ELTOLAS)
+        .and_then(|masodperc| masodperc.checked_mul(FILETIME_TICK_MASODPERCENKENT))
+        .ok_or_else(|| io::Error::other("a backuphash időpontja túl nagy"))?;
+    let helyi = pr_index::pmp_atvetel::filetime_helyi_iso(filetime)
+        .ok_or_else(|| io::Error::other("a helyi időből nem képezhető backuphash"))?;
+    let (datum, ido) = helyi
+        .split_once('T')
+        .ok_or_else(|| io::Error::other("érvénytelen helyi időalak"))?;
+    let mut datum_mezok = datum.split('-');
+    let ev = parse_mezo(datum_mezok.next())?;
+    let ho = parse_mezo(datum_mezok.next())?;
+    let nap = parse_mezo(datum_mezok.next())?;
+    let mut ido_mezok = ido.split(':');
+    let ora = parse_mezo(ido_mezok.next())?;
+    let perc = parse_mezo(ido_mezok.next())?;
+    let masodperc = parse_mezo(ido_mezok.next())?;
+    let ole_napok = napok_szama(ev, ho, nap)
+        .checked_add(25_569)
+        .ok_or_else(|| io::Error::other("a backuphash dátuma túl nagy"))?;
+    let ido_mp = u64::from(ora) * 3_600 + u64::from(perc) * 60 + u64::from(masodperc);
+    let ole_datum = (ole_napok as f64) + (ido_mp as f64 / 86_400.0);
+    let ertek = ole_datum
+        .to_le_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .fold(0_u16, |hash, szo| hash ^ u16::from_le_bytes(*szo));
+    Ok(ertek.to_string())
+}
+
+fn parse_mezo(mezo: Option<&str>) -> io::Result<u32> {
+    mezo.ok_or_else(|| io::Error::other("hiányzó helyi időmező"))?
+        .parse()
+        .map_err(io::Error::other)
+}
+
+fn napok_szama(ev: u32, ho: u32, nap: u32) -> i64 {
+    let ev = i64::from(ev) - if ho <= 2 { 1 } else { 0 };
+    let era = if ev >= 0 { ev } else { ev - 399 } / 400;
+    let ev_ciklusban = ev - era * 400;
+    let honap = i64::from(ho);
+    let honap_ciklusban = if ho > 2 { honap - 3 } else { honap + 9 };
+    let ev_napja = (153 * honap_ciklusban + 2) / 5 + i64::from(nap) - 1;
+    let era_napja = ev_ciklusban * 365 + ev_ciklusban / 4 - ev_ciklusban / 100 + ev_napja;
+    era * 146_097 + era_napja - 719_468
 }
 
 #[cfg(test)]
