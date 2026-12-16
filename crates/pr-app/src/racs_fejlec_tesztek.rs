@@ -1,11 +1,10 @@
 //! A képrács mappafejlécének (leírás szerkesztése, háttér-olvasás/írás, gombok) próbái (#414).
 
-use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
+use std::{fs, io::Write};
 
 use image::{ImageFormat, Rgb, RgbImage};
 use slint::platform::{Key, WindowEvent};
