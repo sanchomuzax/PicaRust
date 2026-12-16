@@ -17,6 +17,8 @@ export struct MappaElem {
     kibontva: bool,
     borito: image,
     van_borito: bool,
+    // a fanézet olyan mappasora, amelyben közvetlenül nincs kép
+    koztes: bool,
 }
 
 export struct NezetMenuAllapot {
@@ -271,6 +273,8 @@ export component Oldalsav inherits Rectangle {
                 // jobb kattintás a mappán: helyi menü, a kijelölés nem változik
                 pointer-event(e) => {
                     if (mappa.fajta == "folder" && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                        HelyiMenuAllapot.mappa-ut = mappa.ut;
+                        HelyiMenuAllapot.mappa-koztes = mappa.koztes;
                         HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
                             self.absolute-position.y + self.mouse-y);
                     }
