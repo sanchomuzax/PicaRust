@@ -19,7 +19,7 @@ use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
-use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
+use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 
@@ -39,9 +39,14 @@ use kereses_felulet::KeresesKezelo;
 mod diavetites_varas;
 #[path = "konyvtar_valtozas.rs"]
 mod konyvtar_valtozas;
+#[path = "rejtett_kepek_felulet.rs"]
+pub(crate) mod rejtett_kepek_felulet;
 
 #[path = "allapotsor.rs"]
 mod allapotsor;
+#[path = "felulet_indulo.rs"]
+mod felulet_indulo;
+use felulet_indulo::{InduloAllapot, UtemezettMappa};
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 
@@ -50,125 +55,11 @@ const KEZDO_OSZLOP: usize = 4;
 const MAX_MAPPANKENTI_UTEM: usize = 32;
 const MAX_KEPENKENTI_UTEM: usize = 256;
 
-#[derive(Default)]
-struct InduloAllapot {
-    kesz: bool,
-    hiba: Option<String>,
-    arc_kesz_kulcsok: HashSet<String>,
-}
-
-struct InduloMuvelet {
-    mappak: Vec<Mappa>,
-    ismert_almappak: HashSet<PathBuf>,
-    figyelot_indit: bool,
-}
-
-impl InduloAllapot {
-    /// A háttérből kapott induló üzenetből kiszámítja a felület teendőit.
-    fn kezeld(&mut self, gyoker: &Path, eredmeny: Result<InduloAdat, String>) -> InduloMuvelet {
-        let (mappak, arc_kesz_kulcsok, hiba) = match eredmeny {
-            Ok(adat) => (adat.mappak, adat.arc_kesz_kulcsok, None),
-            Err(hiba) => (Vec::new(), HashSet::new(), Some(hiba)),
-        };
-        self.kesz = true;
-        self.hiba = hiba;
-        self.arc_kesz_kulcsok = arc_kesz_kulcsok;
-        let ismert_almappak = konyvtar_valtozas::ismert_almappak(gyoker, &mappak);
-        InduloMuvelet {
-            mappak,
-            ismert_almappak,
-            figyelot_indit: true,
-        }
-    }
-
-    fn allapotszoveg(&self) -> Option<String> {
-        self.hiba
-            .as_ref()
-            .map(|hiba| format!("A képtár betöltése nem sikerült: {hiba}"))
-    }
-
-    fn sikeres_mappabetoltes(&mut self) {
-        self.hiba = None;
-    }
-}
-
-struct UtemezettMappa {
-    mappa: Mappa,
-    teljes_kep_db: usize,
-}
-
-impl UtemezettMappa {
-    fn uj(mappa: Mappa) -> Self {
-        let teljes_kep_db = mappa.fotok.len();
-        Self {
-            mappa,
-            teljes_kep_db,
-        }
-    }
-}
-
-#[derive(Default)]
-struct NyilvantartasEredmeny {
-    uj_fejlecek: Vec<(String, usize)>,
-    uj_munkak: Vec<(usize, Foto)>,
-    arcra_kuldo: Vec<Foto>,
-    regi_sor_db: usize,
-    uj_sorok: Option<(usize, usize)>,
-}
-
-impl InduloAllapot {
-    fn regisztral_mappakat(
-        &mut self,
-        allapot: &mut Allapot,
-        mappak: Vec<UtemezettMappa>,
-    ) -> NyilvantartasEredmeny {
-        let regi_sorok = allapot.sorok.len();
-        let regi_utolso_sor = allapot.sorok.last().cloned();
-        let volt_mappa = !mappak.is_empty();
-        let mut eredmeny = NyilvantartasEredmeny {
-            regi_sor_db: regi_sorok,
-            ..NyilvantartasEredmeny::default()
-        };
-        for utemezett in mappak {
-            let UtemezettMappa {
-                mappa,
-                teljes_kep_db,
-            } = utemezett;
-            let nev = mappa.nev.clone();
-            let (uj_mappa, ujak) = allapot.hozzaad(mappa, teljes_kep_db);
-            if uj_mappa {
-                eredmeny.uj_fejlecek.push((nev, teljes_kep_db));
-            }
-            eredmeny.arcra_kuldo.extend(
-                ujak.iter()
-                    .filter(|(_, foto)| {
-                        !munkasok::arckeresesbol_kimarad(foto, &self.arc_kesz_kulcsok)
-                    })
-                    .map(|(_, foto)| foto.clone()),
-            );
-            eredmeny.uj_munkak.extend(ujak);
-        }
-        if volt_mappa {
-            self.sikeres_mappabetoltes();
-        }
-        // a régi utolsó sor akkor is változik, ha új mappa került alá: csoportközt kap
-        let megvaltozott_regi_sor = regi_sorok.checked_sub(1).filter(|sor| {
-            allapot.sorok.get(*sor) != regi_utolso_sor.as_ref()
-                || crate::elrendezes::koz_utana(&allapot.sorok, *sor)
-        });
-        let elso_erintett_sor = megvaltozott_regi_sor.unwrap_or(regi_sorok);
-        let sor_db = allapot.sorok.len();
-        if sor_db > elso_erintett_sor {
-            eredmeny.uj_sorok = Some((elso_erintett_sor, sor_db - elso_erintett_sor));
-        }
-        eredmeny
-    }
-}
-
 /// Amit az ablak időzítője tart a kezében.
 pub(crate) struct Kezelo {
     pub(crate) allapot: Rc<RefCell<Allapot>>,
     pub(crate) rejtett_jelszo: Rc<RefCell<crate::gyujtemeny_jelszo::GyujtemenyAllapot>>,
+    pub(crate) rejtett_parbeszed: Option<crate::gyujtemeny_jelszo::JelszoParbeszed>,
     modell: Rc<RacsModell>,
     oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
@@ -266,6 +157,7 @@ impl Kezelo {
         Self {
             allapot,
             rejtett_jelszo: Rc::default(),
+            rejtett_parbeszed: None,
             modell,
             oldalsav_kezelo,
             be,
@@ -529,6 +421,33 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
+            Eredmeny::RejtettMappak(Ok(adatok)) => {
+                let crate::albumok_olvasas::RejtettAdatok {
+                    mappak,
+                    kepek,
+                    sajat,
+                } = adatok;
+                self.racs_rejtett_adatai(app, kepek.clone(), sajat);
+                let album_nezet = {
+                    let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+                    oldalsav.rejtett_adatok_beallit(app, mappak, kepek.clone());
+                    oldalsav.albumok.albumlista =
+                        oldalsav.albumok.albumlista.clone().rejtettekkel(kepek);
+                    oldalsav.albumok.nezet()
+                };
+                if let Some(nezet) = album_nezet {
+                    self.album_nezetet_frissit(app, &nezet);
+                }
+            }
+            Eredmeny::RejtettMappak(Err(hiba)) => {
+                naplo(&format!("rejtett mappák újraolvasási hiba: {hiba}"));
+            }
+            Eredmeny::RejtettJelszo(valasz) => {
+                rejtett_kepek_felulet::jelszo_valasz(self, app, valasz);
+            }
+            Eredmeny::RejtettJelszoCsere(parbeszed) => {
+                rejtett_kepek_felulet::csere_valasz(self, app, parbeszed);
+            }
             Eredmeny::Nagy { id, foto, kep } => {
                 let allapot = self.allapot.borrow();
                 if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
@@ -698,6 +617,12 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         beallitas.gyorstar.clone(),
         kezelo.oldalsav_kezelo.borrow().iro.clone(),
         Rc::clone(&kezelo.rejtett_jelszo),
+        {
+            let felulet_ki = kezelo.felulet_ki.clone();
+            move || {
+                let _ = felulet_ki.send(FeluletiEsemeny::RejtettJelszoImport);
+            }
+        },
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot);

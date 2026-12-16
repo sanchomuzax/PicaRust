@@ -22,6 +22,10 @@ use crate::olvasatlan_torles::{OlvasatlanTorlesVarakozas, OlvasatlanTorlo};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, MappaElem};
 
+#[path = "oldalsav_rejtett.rs"]
+mod rejtett;
+pub(crate) use rejtett::rejtett_szerint;
+
 /// A mappalista egy sorának magassága az `app.slint` szerint.
 const OLDALSAV_SOR: f32 = 22.0;
 const OLDALSAV_ALAP: f32 = 240.0;
@@ -113,6 +117,9 @@ pub(crate) struct OldalsavKezelo {
     volt_felhasznaloi_valtas: bool,
     volt_szelesseg_felhasznaloi_valtas: bool,
     nezet_sorok: Vec<MappaRendezesiSor>,
+    rejtett_mappak: HashSet<PathBuf>,
+    rejtett_kepek: HashSet<PathBuf>,
+    rejtettek_latszanak: bool,
     kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
     /// Az olvasatlan jelölés indexbeli törlése; nincs gyorstár nélkül.
@@ -143,6 +150,9 @@ impl OldalsavKezelo {
             volt_felhasznaloi_valtas: false,
             volt_szelesseg_felhasznaloi_valtas: false,
             nezet_sorok: Vec::new(),
+            rejtett_mappak: HashSet::new(),
+            rejtett_kepek: HashSet::new(),
+            rejtettek_latszanak: false,
             kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
             olvasatlan_torlo: None,
@@ -340,18 +350,22 @@ impl OldalsavKezelo {
     }
 
     fn frissit_adatok(&mut self) {
-        let lathato = self
-            .nezet_sorok
-            .iter()
-            .filter(|sor| {
-                !self
-                    .kizart_gyokerek
-                    .iter()
-                    .any(|gyoker| std::path::Path::new(&sor.ut).starts_with(gyoker))
-            })
-            .cloned()
-            .collect();
-        self.modell.frissit_adatok(lathato);
+        let gyokerek = &self.kizart_gyokerek;
+        let sorok = self.nezet_sorok.iter().filter(|sor| {
+            let ut = Path::new(&sor.ut);
+            !gyokerek.iter().any(|gyoker| ut.starts_with(gyoker))
+        });
+        let (lathato, rejtett) = rejtett_szerint(
+            sorok,
+            &self.rejtett_mappak,
+            &self.rejtett_kepek,
+            self.rejtettek_latszanak,
+        );
+        if rejtett.is_empty() {
+            self.modell.frissit_adatok(lathato);
+        } else {
+            self.modell.frissit_adatok_csoporttal(lathato, rejtett);
+        }
     }
 
     /// Kívülről (a képernyőkép-módból) kért mappakijelölés.

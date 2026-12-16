@@ -482,3 +482,35 @@ fn az_albumorder_a_kezi_helyu_tagokat_elore_rendezi() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_tagok_kapcsoloval_es_a_rejtett_mappakkal_kezelik_a_rejtett_elemeket() {
+    let lista = egy_mappa(
+        &[(TOKEN_ALPHA, Some("alpha Album"))],
+        vec![
+            foto("nyilt/a.jpg", 20, false, &[TOKEN_ALPHA], None),
+            foto("nyilt/r.jpg", 20, false, &[TOKEN_ALPHA], None),
+            foto("titkos/b.jpg", 20, false, &[TOKEN_ALPHA], None),
+        ],
+    )
+    .rejtettekkel(std::collections::HashSet::from([PathBuf::from(
+        "nyilt/r.jpg",
+    )]))
+    .rejtett_mappakkal(
+        std::collections::HashSet::from([PathBuf::from("titkos")]),
+        std::collections::HashSet::from([PathBuf::from("titkos/b.jpg")]),
+    );
+
+    assert_eq!(
+        lista.rejtett_mappak(),
+        &std::collections::HashSet::from([PathBuf::from("titkos")])
+    );
+    assert!(lista.rejtett(&PathBuf::from("nyilt/r.jpg")));
+    assert!(lista.rejtett(&PathBuf::from("titkos/b.jpg")));
+    assert_eq!(lista.lathato_tagok(TOKEN_ALPHA), utak(&["nyilt/a.jpg"]));
+    assert_eq!(lista.tagok(TOKEN_ALPHA, false), utak(&["nyilt/a.jpg"]));
+    assert_eq!(
+        lista.tagok(TOKEN_ALPHA, true),
+        utak(&["nyilt/a.jpg", "nyilt/r.jpg", "titkos/b.jpg"])
+    );
+}

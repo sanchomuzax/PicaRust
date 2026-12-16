@@ -64,6 +64,7 @@ pub struct OldalsavModell {
     /// Az olvasatlan mappák a megnyitásukig: az összehasonlító alak az eredeti útvonalhoz.
     olvasatlan_mappak: HashMap<String, PathBuf>,
     lapos_sorok: Vec<MappaRendezesiSor>,
+    rejtett_lapos_utak: HashSet<String>,
     fa_bemenet: Vec<MappaBemenet>,
     utolso_sorok: Vec<OldalsavSor>,
 }
@@ -92,6 +93,7 @@ impl OldalsavModell {
             aktiv_sor: None,
             olvasatlan_mappak: HashMap::new(),
             lapos_sorok: Vec::new(),
+            rejtett_lapos_utak: HashSet::new(),
             fa_bemenet: Vec::new(),
             utolso_sorok: Vec::new(),
         }
@@ -140,6 +142,18 @@ impl OldalsavModell {
 
     /// Frissíti a mappalista forrásadatait a háttérből kapott rendezési sorokból.
     pub fn frissit_adatok(&mut self, lapos_sorok: Vec<MappaRendezesiSor>) {
+        self.frissit_adatok_csoporttal(lapos_sorok, Vec::new());
+    }
+
+    /// A lapos nézet rejtett mappáit külön csoportba teszi; a fa a teljes listából épül.
+    pub fn frissit_adatok_csoporttal(
+        &mut self,
+        mut lathato_sorok: Vec<MappaRendezesiSor>,
+        rejtett_sorok: Vec<MappaRendezesiSor>,
+    ) {
+        self.rejtett_lapos_utak = rejtett_sorok.iter().map(|sor| sor.ut.clone()).collect();
+        lathato_sorok.extend(rejtett_sorok);
+        let lapos_sorok = lathato_sorok;
         self.fa_bemenet = lapos_sorok
             .iter()
             .map(|sor| MappaBemenet {
@@ -424,7 +438,17 @@ impl OldalsavModell {
 
     fn ujraepit(&mut self) {
         self.utolso_sorok = match self.kimenet() {
-            MappalistaKimenet::Lapos { sorok, .. } => self.lapos_sorok_elvalasztokkal(&sorok),
+            MappalistaKimenet::Lapos { sorok, .. } => {
+                let (lathato, rejtett): (Vec<_>, Vec<_>) = sorok
+                    .into_iter()
+                    .partition(|sor| !self.rejtett_lapos_utak.contains(&sor.ut));
+                let mut kimenet = self.lapos_sorok_elvalasztokkal(&lathato);
+                if !rejtett.is_empty() {
+                    kimenet.push(elvalaszto_sor("Rejtett mappák".to_owned()));
+                    kimenet.extend(rejtett.iter().map(lapos_mappa_sor));
+                }
+                kimenet
+            }
             MappalistaKimenet::Fa { fa, gyoker, .. } => {
                 let gyoker_cimke = gyoker_felirat(gyoker);
                 mappafa::flatten(&fa, &self.kibontott)
@@ -640,53 +664,8 @@ fn iso_datum_ns(mtime_ns: i128) -> Option<String> {
 mod tesztek {
     use super::*;
 
-    #[test]
-    fn a_kijelolt_sor_megmarad_ha_az_utvonal_tobbszor_all_az_oldalsavban() {
-        let mut modell = OldalsavModell::uj(
-            &TaroltBeallitas {
-                fa_nezet: Some("true"),
-                egyszerusitett: Some("true"),
-                ..TaroltBeallitas::default()
-            },
-            RendszerMappak::default(),
-            vec!["/watched".to_owned()],
-        );
-        modell.fa_rendszermappak = vec!["/watched/Photos".to_owned()];
-        modell.fa_bemenet = vec![
-            MappaBemenet {
-                path: "/watched".to_owned(),
-                count: 1,
-            },
-            MappaBemenet {
-                path: "/watched/Photos".to_owned(),
-                count: 1,
-            },
-        ];
-        modell.reveal_path_belso("/watched/Photos");
-        modell.ujraepit();
-
-        let azonos_utvonal = modell
-            .utolso_sorok
-            .iter()
-            .enumerate()
-            .filter(|(_, sor)| sor.fajta == "folder" && sor.ut == "/watched/Photos")
-            .map(|(index, _)| index)
-            .collect::<Vec<_>>();
-        assert_eq!(azonos_utvonal.len(), 2);
-        assert!(
-            modell.utolso_sorok[azonos_utvonal[0]].melyseg
-                > modell.utolso_sorok[azonos_utvonal[1]].melyseg
-        );
-        let valasztott = azonos_utvonal[0];
-        assert_eq!(
-            modell.sor_kattintas(valasztott).as_deref(),
-            Some("/watched/Photos")
-        );
-
-        modell.kijelol_utat("/watched/Photos");
-
-        assert_eq!(modell.aktiv_sor_index(), valasztott as i32);
-    }
+    #[path = "oldalsav_tobbszoros_ut_tesztek.rs"]
+    mod tobbszoros_ut;
 
     #[test]
     fn uj_kep_olvasatlan_marad_kijelolesig_es_megnyitaskor_torlodik() {
