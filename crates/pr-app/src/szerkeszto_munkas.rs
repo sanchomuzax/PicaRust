@@ -11,6 +11,7 @@ struct RenderMunka {
     verzio: u64,
     eredeti: Arc<image::RgbImage>,
     lanc: String,
+    crop: Option<String>,
 }
 
 struct MentesMunka {
@@ -37,7 +38,12 @@ impl SzerkesztoMunkas {
                 while let Ok(uj) = render_be.try_recv() {
                     munka = uj;
                 }
-                let kep = crate::szerkeszto::render(&munka.eredeti, &munka.lanc).map(Pixelek::from);
+                let kep = crate::szerkeszto::render_vagassal(
+                    &munka.eredeti,
+                    &munka.lanc,
+                    munka.crop.as_deref(),
+                )
+                .map(Pixelek::from);
                 if render_eredmeny
                     .send(Eredmeny::SzerkesztoKep {
                         id: munka.id,
@@ -93,12 +99,14 @@ impl SzerkesztoMunkas {
         verzio: u64,
         eredeti: Arc<image::RgbImage>,
         lanc: String,
+        crop: Option<String>,
     ) {
         let _ = self.render.send(RenderMunka {
             id,
             verzio,
             eredeti,
             lanc,
+            crop,
         });
     }
 

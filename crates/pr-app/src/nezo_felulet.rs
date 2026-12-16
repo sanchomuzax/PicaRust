@@ -78,6 +78,7 @@ pub(super) fn feldolgoz_eredmenyt(
             foto,
             kep,
             lanc,
+            crop,
             filters_hiba,
             eredeti,
         } => {
@@ -88,7 +89,9 @@ pub(super) fn feldolgoz_eredmenyt(
                         .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
                 }
                 if let Some(eredeti) = eredeti {
-                    szerkeszto.borrow_mut().kep_betoltve(id, lanc, eredeti);
+                    szerkeszto
+                        .borrow_mut()
+                        .kep_betoltve_vagassal(id, lanc, crop, eredeti);
                     app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
                 }
                 if let Some(kep) = kep {
@@ -237,7 +240,7 @@ pub(super) fn bekot_visszahivasok(
             return;
         };
 
-        let (lanc, verzio, eredeti, mentes) = {
+        let (lanc, verzio, eredeti, crop, mentes) = {
             let mut szerkeszto = szerkeszto.borrow_mut();
             if szerkeszto.kep_id() != Some(id) {
                 return;
@@ -252,8 +255,9 @@ pub(super) fn bekot_visszahivasok(
                 "fill-preview" => {
                     let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
                     let verzio = szerkeszto.verzio();
+                    let crop = szerkeszto.crop().map(str::to_owned);
                     app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-                    munkas.render(id, verzio, eredeti, lanc);
+                    munkas.render(id, verzio, eredeti, lanc, crop);
                     return;
                 }
                 "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
@@ -269,11 +273,12 @@ pub(super) fn bekot_visszahivasok(
                 szerkeszto.lanc().to_owned(),
                 szerkeszto.verzio(),
                 eredeti,
+                szerkeszto.crop().map(str::to_owned),
                 mentes,
             )
         };
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
-        munkas.render(id, verzio, eredeti, lanc.clone());
+        munkas.render(id, verzio, eredeti, lanc.clone(), crop);
         if mentes {
             munkas.mentes(id, &foto, lanc);
         }

@@ -107,40 +107,76 @@ fn tdd546_a_regi_ini_beolvasasa_es_a_hianyzo_lancveg_ervenyes() -> Result<(), Bo
 }
 
 #[test]
-fn tdd546_deritofeny_uj_reteget_fuz_nullanal_torol_es_undo_redo_visszaallit(
-) -> Result<(), Box<dyn Error>> {
+fn tdd546_deritofeny_latogatasban_ugyanazt_a_reteget_frissiti() -> Result<(), Box<dyn Error>> {
+    let mut szerkeszto = Szerkeszto::betolt(4, String::new());
+
+    assert_eq!(szerkeszto.deritofeny_elonezet(0.5), "fill=1,0.500000;");
+    assert!(szerkeszto.deritofeny_veglegesitese(0.5));
+    assert_eq!(szerkeszto.lanc(), "fill=1,0.500000;");
+
+    assert_eq!(szerkeszto.deritofeny_elonezet(0.2), "fill=1,0.200000;");
+    assert_eq!(szerkeszto.lanc(), "fill=1,0.500000;");
+    assert!(szerkeszto.deritofeny_veglegesitese(0.2));
+    assert_eq!(szerkeszto.lanc(), "fill=1,0.200000;");
+    assert_eq!(szerkeszto.visszavonas_felirat(), "Visszavonás: Derítőfény");
+
+    assert!(szerkeszto.visszavonas());
+    assert!(szerkeszto.lanc().is_empty());
+    assert!(szerkeszto.ujra());
+    assert_eq!(szerkeszto.lanc(), "fill=1,0.200000;");
+    Ok(())
+}
+
+#[test]
+fn tdd546_deritofeny_latogatas_megtartja_a_betoltott_fill_reteget() -> Result<(), Box<dyn Error>> {
     let eredeti = "autocolor=1;fill=1,0.250000;";
     let mut szerkeszto = Szerkeszto::betolt(4, eredeti.to_owned());
-    assert!((szerkeszto.feluleti_allapot().deritofeny - 0.25).abs() < 0.001);
 
     assert_eq!(
         szerkeszto.deritofeny_elonezet(0.5),
         "autocolor=1;fill=1,0.250000;fill=1,0.500000;"
     );
-    assert_eq!(szerkeszto.lanc(), eredeti);
     assert!(szerkeszto.deritofeny_veglegesitese(0.5));
     assert_eq!(
-        szerkeszto.lanc(),
-        "autocolor=1;fill=1,0.250000;fill=1,0.500000;"
+        szerkeszto.deritofeny_elonezet(0.2),
+        "autocolor=1;fill=1,0.250000;fill=1,0.200000;"
     );
-    assert!((szerkeszto.feluleti_allapot().deritofeny - 0.5).abs() < 0.001);
-    assert!(szerkeszto.visszavonas());
-    assert_eq!(szerkeszto.lanc(), eredeti);
-    assert!((szerkeszto.feluleti_allapot().deritofeny - 0.25).abs() < 0.001);
-    assert!(szerkeszto.ujra());
+    assert!(szerkeszto.deritofeny_veglegesitese(0.2));
     assert_eq!(
         szerkeszto.lanc(),
-        "autocolor=1;fill=1,0.250000;fill=1,0.500000;"
+        "autocolor=1;fill=1,0.250000;fill=1,0.200000;"
     );
-    assert!((szerkeszto.feluleti_allapot().deritofeny - 0.5).abs() < 0.001);
-
-    assert!(szerkeszto.deritofeny_veglegesitese(0.0));
-    assert_eq!(szerkeszto.lanc(), "autocolor=1;");
+    assert!(szerkeszto.visszavonas());
+    assert_eq!(szerkeszto.lanc(), eredeti);
     Ok(())
 }
 
 #[test]
-fn tdd546_filters_mentese_frissiti_backuphash_es_megtartja_cropot() -> Result<(), Box<dyn Error>> {
+fn tdd546_deritofeny_csuszka_alaphelyzetu_megnyitaskor_undo_redo_utan_es_kepvaltaskor(
+) -> Result<(), Box<dyn Error>> {
+    let mut szerkeszto = Szerkeszto::betolt(5, "fill=1,0.250000;".to_owned());
+    assert_eq!(szerkeszto.feluleti_allapot().deritofeny, 0.0);
+
+    assert!(szerkeszto.deritofeny_veglegesitese(0.6));
+    assert_eq!(szerkeszto.feluleti_allapot().deritofeny, 0.6);
+    assert!(szerkeszto.visszavonas());
+    assert_eq!(szerkeszto.feluleti_allapot().deritofeny, 0.0);
+    assert!(szerkeszto.ujra());
+    assert_eq!(szerkeszto.feluleti_allapot().deritofeny, 0.0);
+
+    szerkeszto.betoltes_kezdese(8);
+    assert_eq!(szerkeszto.feluleti_allapot().deritofeny, 0.0);
+    assert!(szerkeszto.kep_betoltve(
+        8,
+        "fill=1,0.400000;".to_owned(),
+        std::sync::Arc::new(RgbImage::new(1, 1))
+    ));
+    assert_eq!(szerkeszto.feluleti_allapot().deritofeny, 0.0);
+    Ok(())
+}
+
+#[test]
+fn tdd546_filters_mentese_crop_nelkul_torli_a_regi_crop_kulcsot() -> Result<(), Box<dyn Error>> {
     let mappa = IdeiglenesMappa::uj()?;
     let ini = mappa.0.join(".picasa.ini");
     let eredeti = b"[kep.jpg]\r\nfilters=enhance=1;\r\ncrop=rect64(0123456789abcdef)\r\nbackuphash=regi\r\nmasik=valtozatlan\r\n";
@@ -149,7 +185,7 @@ fn tdd546_filters_mentese_frissiti_backuphash_es_megtartja_cropot() -> Result<()
     filters_mentese(&ini, "kep.jpg", "autocolor=1;")?;
 
     let mentett = std::fs::read(&ini)?;
-    assert!(mentett
+    assert!(!mentett
         .windows(b"crop=rect64(0123456789abcdef)".len())
         .any(|ablak| { ablak == b"crop=rect64(0123456789abcdef)" }));
     assert!(mentett
@@ -162,6 +198,53 @@ fn tdd546_filters_mentese_frissiti_backuphash_es_megtartja_cropot() -> Result<()
         .ok_or("hiányzó backuphash")?;
     assert_ne!(backuphash, "regi");
     assert!(backuphash.parse::<u16>().is_ok());
+    Ok(())
+}
+
+#[test]
+fn tdd546_filters_mentese_a_lanc_utolso_crop64_erteket_tarolja_es_undo_nelkul_torol(
+) -> Result<(), Box<dyn Error>> {
+    let mappa = IdeiglenesMappa::uj()?;
+    let ini = mappa.0.join(".picasa.ini");
+    std::fs::write(&ini, b"[kep.jpg]\r\ncrop=rect64(0000000000000000)\r\n")?;
+
+    filters_mentese(
+        &ini,
+        "kep.jpg",
+        "crop64=1,1000200030004000;crop64=1,40004000c000ffff;",
+    )?;
+    let utolso_vagas = std::fs::read_to_string(&ini)?;
+    assert!(utolso_vagas.contains("crop=rect64(40004000c000ffff)"));
+
+    filters_mentese(&ini, "kep.jpg", "crop64=1,1000200030004000;")?;
+    let visszavont_utolso = std::fs::read_to_string(&ini)?;
+    assert!(visszavont_utolso.contains("crop=rect64(1000200030004000)"));
+
+    filters_mentese(&ini, "kep.jpg", "autocolor=1;")?;
+    let crop_nelkul = std::fs::read_to_string(&ini)?;
+    assert!(!crop_nelkul.lines().any(|sor| sor.starts_with("crop=")));
+    Ok(())
+}
+
+#[test]
+fn tdd546_picasa_ini_teljes_undo_utan_ures_lancot_es_backupot_ir() -> Result<(), Box<dyn Error>> {
+    let mappa = IdeiglenesMappa::uj()?;
+    let ini = mappa.0.join(".picasa.ini");
+    let regi = mappa.0.join("Picasa.ini");
+    let eredeti = b"[kep.jpg]\r\nfilters=enhance=1;\r\ncaption=megmarad\r\nismeretlen=bajtra\r\n";
+    std::fs::write(&regi, eredeti)?;
+
+    filters_mentese(&ini, "kep.jpg", "")?;
+
+    assert_eq!(filters_olvasasa(&ini, "kep.jpg")?, "");
+    assert_eq!(
+        std::fs::read(regi.with_file_name("Picasa.ini.bak"))?,
+        eredeti
+    );
+    let mentett = std::fs::read_to_string(regi)?;
+    assert!(mentett.contains("caption=megmarad"));
+    assert!(mentett.contains("ismeretlen=bajtra"));
+    assert!(!mentett.contains("filters="));
     Ok(())
 }
 
@@ -328,6 +411,7 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
 
     let mappa = IdeiglenesMappa::uj()?;
     let ut = mappa.0.join("tajolt.jpg");
+    let crop = "rect64(40004000c000ffff)";
     // 120x80-as fekvő kép (bal fele piros, jobb fele kék) + EXIF Orientation=6 (90° CW -> 80x120 álló).
     let forras = RgbImage::from_fn(120, 80, |x, _| {
         if x < 60 {
@@ -348,6 +432,10 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
     tajolt_jpg.extend_from_slice(&exif_6);
     tajolt_jpg.extend_from_slice(&nyers_jpg[2..]);
     std::fs::write(&ut, &tajolt_jpg)?;
+    std::fs::write(
+        mappa.0.join(".picasa.ini"),
+        format!("[tajolt.jpg]\nfilters=crop64=1,40004000c000ffff;\ncrop={crop}\n"),
+    )?;
 
     let belyeg = pr_thumbs::belyegkep::betolt_vagy_keszit(
         &ut,
@@ -375,7 +463,6 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
     };
     let kep = kep.ok_or("hiányzó nagy kép")?;
     let eredeti = eredeti.ok_or("hiányzó eredeti kép")?;
-    assert_eq!((kep.szel, kep.mag), (80, 120));
     assert_eq!(eredeti.dimensions(), (80, 120));
     let felso = eredeti.get_pixel(40, 20);
     let also = eredeti.get_pixel(40, 100);
@@ -384,6 +471,14 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
         "felül piros legyen: {felso:?}"
     );
     assert!(also[2] > 180 && also[0] < 80, "alul kék legyen: {also:?}");
+
+    let vart = pr_render::vagas::alkalmaz_vagassal(
+        &pr_render::vagas::tenyleges_lepesek("crop64=1,40004000c000ffff;", Some(crop)),
+        &eredeti,
+        1.0,
+    );
+    assert_eq!((kep.szel, kep.mag), vart.dimensions());
+    assert_eq!(kep.rgb, vart.into_raw());
 
     let mut szerkeszto = Szerkeszto::default();
     szerkeszto.betoltes_kezdese(0);

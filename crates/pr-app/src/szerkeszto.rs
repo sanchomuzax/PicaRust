@@ -7,6 +7,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
+
 #[derive(Clone)]
 struct Elozmeny {
     lanc: String,
@@ -21,8 +23,10 @@ pub(crate) struct Szerkeszto {
     visszavonas: Vec<Elozmeny>,
     ujra: Vec<Elozmeny>,
     eredeti: Option<Arc<RgbImage>>,
+    crop: Option<String>,
     deritofeny_elonezet: Option<f64>,
     deritofeny_csuszka: f64,
+    deritofeny_latogatas_alap: Option<String>,
     verzio: u64,
 }
 
@@ -30,7 +34,7 @@ impl Szerkeszto {
     /// Egy kép saját, már a `.picasa.ini`-ből betöltött láncával indul.
     pub(crate) fn betolt(kep_id: usize, lanc: String) -> Self {
         let mut szerkeszto = Self {
-            deritofeny_csuszka: fill_ertek(&lanc).unwrap_or(0.0),
+            deritofeny_csuszka: 0.0,
             kep_id: Some(kep_id),
             lanc,
             ..Self::default()
@@ -60,8 +64,10 @@ impl Szerkeszto {
         self.visszavonas.clear();
         self.ujra.clear();
         self.eredeti = None;
+        self.crop = None;
         self.deritofeny_elonezet = None;
         self.deritofeny_csuszka = 0.0;
+        self.deritofeny_latogatas_alap = None;
         self.verzio = self.verzio.wrapping_add(1);
     }
 
@@ -71,16 +77,29 @@ impl Szerkeszto {
         self.visszavonas.clear();
         self.ujra.clear();
         self.eredeti = None;
+        self.crop = None;
         self.deritofeny_elonezet = None;
         self.deritofeny_csuszka = 0.0;
+        self.deritofeny_latogatas_alap = None;
         self.verzio = self.verzio.wrapping_add(1);
     }
 
     /// A háttérszálon feldolgozott kép kerül a szerkesztési munkák alapjául.
+    #[cfg(test)]
     pub(crate) fn kep_betoltve(
         &mut self,
         kep_id: usize,
         lanc: String,
+        eredeti: Arc<RgbImage>,
+    ) -> bool {
+        self.kep_betoltve_vagassal(kep_id, lanc, None, eredeti)
+    }
+
+    pub(crate) fn kep_betoltve_vagassal(
+        &mut self,
+        kep_id: usize,
+        lanc: String,
+        crop: Option<String>,
         eredeti: Arc<RgbImage>,
     ) -> bool {
         if self.kep_id != Some(kep_id) {
@@ -89,6 +108,7 @@ impl Szerkeszto {
         let verzio = self.verzio;
         *self = Self::betolt(kep_id, lanc);
         self.eredeti = Some(eredeti);
+        self.crop = crop;
         self.verzio = verzio.wrapping_add(1);
         true
     }
@@ -103,6 +123,10 @@ impl Szerkeszto {
 
     pub(crate) fn eredeti(&self) -> Option<Arc<RgbImage>> {
         self.eredeti.as_ref().map(Arc::clone)
+    }
+
+    pub(crate) fn crop(&self) -> Option<&str> {
+        self.crop.as_deref()
     }
 
     pub(crate) fn verzio(&self) -> u64 {
@@ -160,6 +184,7 @@ impl Szerkeszto {
         if self.last_is(nev) {
             return false;
         }
+        self.deritofeny_latogatas_lezar();
         let elvalaszto = if self.lanc.is_empty() || self.lanc.ends_with(';') {
             ""
         } else {
@@ -187,26 +212,59 @@ impl Szerkeszto {
         self.deritofeny_elonezet = ertek.parse().ok();
         self.deritofeny_csuszka = ertek.parse().unwrap_or(0.0);
         self.verzio = self.verzio.wrapping_add(1);
-        fill_lanc(&self.lanc, ertek)
+        let alap = self
+            .deritofeny_latogatas_alap
+            .as_deref()
+            .unwrap_or(&self.lanc);
+        fill_lanc(alap, ertek)
     }
 
-    /// Egérfelengedéskor a csúszka értékét egy visszavonható lépésként rögzíti.
+    /// Egérfelengedéskor rögzíti az új réteget; a látogatás későbbi húzásai azt frissítik.
     pub(crate) fn deritofeny_veglegesitese(&mut self, ertek: f64) -> bool {
         let ertek = normalizalt_fill(ertek);
-        self.deritofeny_csuszka = ertek.parse().unwrap_or(0.0);
-        let uj_lanc = fill_lanc(&self.lanc, ertek);
+        let ertek_szam = ertek.parse().unwrap_or(0.0);
+        let uj_lanc = if ertek_szam == 0.0 {
+            fill_lanc(&self.lanc, ertek)
+        } else {
+            let alap = self
+                .deritofeny_latogatas_alap
+                .as_deref()
+                .unwrap_or(&self.lanc);
+            fill_lanc(alap, ertek)
+        };
         if uj_lanc == self.lanc {
             self.deritofeny_elonezet = None;
-            self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
+            self.deritofeny_csuszka = if self.deritofeny_latogatas_alap.is_some() {
+                fill_ertek(&self.lanc).unwrap_or(0.0)
+            } else {
+                0.0
+            };
+            self.verzio = self.verzio.wrapping_add(1);
             return false;
         }
-        self.rogzit(uj_lanc, "Derítőfény".to_owned());
+        if ertek_szam == 0.0 || self.deritofeny_latogatas_alap.is_none() {
+            let alap = self.lanc.clone();
+            self.rogzit(uj_lanc, "Derítőfény".to_owned());
+            self.deritofeny_latogatas_alap = (ertek_szam != 0.0).then_some(alap);
+        } else {
+            self.lanc = uj_lanc;
+            self.ujra.clear();
+            self.verzio = self.verzio.wrapping_add(1);
+        }
         self.deritofeny_elonezet = None;
-        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
+        self.deritofeny_csuszka = ertek_szam;
         true
     }
 
+    /// Más művelet vagy fülváltás lezárja az aktuális csúszkalátogatást.
+    pub(crate) fn deritofeny_latogatas_lezar(&mut self) {
+        self.deritofeny_latogatas_alap = None;
+        self.deritofeny_elonezet = None;
+        self.deritofeny_csuszka = 0.0;
+    }
+
     pub(crate) fn visszavonas(&mut self) -> bool {
+        self.deritofeny_latogatas_lezar();
         let Some(elotte) = self.visszavonas.pop() else {
             return false;
         };
@@ -215,13 +273,12 @@ impl Szerkeszto {
             muvelet: elotte.muvelet,
         });
         self.lanc = elotte.lanc;
-        self.deritofeny_elonezet = None;
-        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
         self.verzio = self.verzio.wrapping_add(1);
         true
     }
 
     pub(crate) fn ujra(&mut self) -> bool {
+        self.deritofeny_latogatas_lezar();
         let Some(utana) = self.ujra.pop() else {
             return false;
         };
@@ -230,8 +287,6 @@ impl Szerkeszto {
             muvelet: utana.muvelet.clone(),
         });
         self.lanc = utana.lanc;
-        self.deritofeny_elonezet = None;
-        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
         self.verzio = self.verzio.wrapping_add(1);
         true
     }
@@ -304,16 +359,28 @@ fn fill_ertek(lanc: &str) -> Option<f64> {
 }
 
 /// A teljes `pr-render` láncot az eredeti képre alkalmazza.
+#[cfg(test)]
 pub(crate) fn render(kep: &RgbImage, lanc: &str) -> Result<RgbImage, String> {
     pr_render::alkalmaz(lanc, kep).map_err(|hiba| hiba.to_string())
 }
 
+/// A filters láncot a külön `crop=` kulccsal együtt jeleníti meg.
+pub(crate) fn render_vagassal(
+    kep: &RgbImage,
+    lanc: &str,
+    crop: Option<&str>,
+) -> Result<RgbImage, String> {
+    let lepesek = pr_render::vagas::tenyleges_lepesek(lanc, crop);
+    Ok(pr_render::vagas::alkalmaz_vagassal(&lepesek, kep, 1.0))
+}
+
 /// A tárolt lánc kiolvasása. A hiányzó ini vagy filters kulcs üres láncot jelent.
 pub(crate) fn filters_olvasasa(ini: &Path, szakasz: &str) -> io::Result<String> {
+    let ini = ini_utvonal(ini);
     if ini.exists() && !ini.is_file() {
-        std::fs::read(ini)?;
+        std::fs::read(&ini)?;
     }
-    let dokumentum = pr_ini::iras::betolt_vagy_ures(ini)?;
+    let dokumentum = pr_ini::iras::betolt_vagy_ures(&ini)?;
     Ok(dokumentum
         .section(szakasz)
         .and_then(|szakasz| szakasz.get("filters"))
@@ -321,21 +388,64 @@ pub(crate) fn filters_olvasasa(ini: &Path, szakasz: &str) -> io::Result<String> 
         .to_owned())
 }
 
+pub(crate) fn crop_olvasasa(ini: &Path, szakasz: &str) -> io::Result<Option<String>> {
+    let ini = ini_utvonal(ini);
+    let dokumentum = pr_ini::iras::betolt_vagy_ures(&ini)?;
+    Ok(dokumentum
+        .section(szakasz)
+        .and_then(|szakasz| szakasz.get("crop"))
+        .map(str::to_owned))
+}
+
 /// A `.picasa.ini`-t a közös, mentést készítő író frissíti.
 pub(crate) fn filters_mentese(ini: &Path, szakasz: &str, lanc: &str) -> io::Result<()> {
+    let ini = ini_utvonal(ini);
     if lanc.is_empty() && !ini.is_file() {
         return Ok(());
     }
     let backuphash = aktualis_backuphash()?;
-    pr_ini::iras::dokumentum_frissit(ini, true, |dokumentum| {
+    let crop = crop_lancbol(lanc);
+    pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
         let dokumentum = if lanc.is_empty() {
             dokumentum.kulcs_torolve(szakasz, "filters")
         } else {
             dokumentum.ertek_beallitva(szakasz, "filters", lanc)
         }?;
+        let dokumentum = if let Some(crop) = &crop {
+            dokumentum.ertek_beallitva(szakasz, "crop", crop)
+        } else {
+            dokumentum.kulcs_torolve(szakasz, "crop")
+        }?;
         dokumentum.ertek_beallitva(szakasz, "backuphash", &backuphash)
     })?;
     Ok(())
+}
+
+fn ini_utvonal(ini: &Path) -> std::path::PathBuf {
+    let Some(mappa) = ini.parent() else {
+        return ini.to_path_buf();
+    };
+    INI_NEVEK
+        .iter()
+        .map(|nev| mappa.join(nev))
+        .find(|jelolt| jelolt.is_file())
+        .unwrap_or_else(|| mappa.join(INI_NEVEK[0]))
+}
+
+fn crop_lancbol(lanc: &str) -> Option<String> {
+    let crop = pr_render::lanc::ertelmez(lanc)
+        .lepesek
+        .into_iter()
+        .rev()
+        .find(|lepes| lepes.nev == "crop64")?
+        .parameterek
+        .into_iter()
+        .next()?;
+    let hex = crop
+        .strip_prefix("rect64(")
+        .and_then(|ertek| ertek.strip_suffix(')'))
+        .unwrap_or(&crop);
+    Some(format!("rect64({hex})"))
 }
 
 fn aktualis_backuphash() -> io::Result<String> {
