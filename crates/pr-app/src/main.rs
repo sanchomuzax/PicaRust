@@ -6,6 +6,8 @@
 
 mod beallitas;
 mod beallitas_tar;
+// A rács bélyegképei a meglévő szerkesztésekkel (#549).
+mod belyeg_szerkesztes;
 mod elrendezes;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod elso_inditas;
