@@ -13,6 +13,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::felulet_generalt::KeresoAllapot;
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
+use crate::lemezen_megkeres_felulet::Cel;
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
 use crate::szovegmenu_felulet::{self, SzovegParancs};
@@ -50,6 +51,8 @@ pub enum Parancs {
     TarsitasProgram(String),
     /// A Picasa keresőszín-menüpontjának szűrője.
     SzinKereses(&'static str),
+    /// Keresés a lemezen (Ctrl+Enter): a kijelölt képek vagy egy mappa a fájlkezelőben.
+    LemezenKereses(Cel),
     /// A szövegmező jobb gombos menüjének egy tétele (#516).
     SzovegMenu(SzovegParancs),
     /// A Nézet ▸ Kis vagy Normál indexképek (#528), a méret képpontban.
@@ -64,6 +67,8 @@ struct ProgramAllapot {
     aktiv_mappa_van_kep: bool,
     van_kep: bool,
     van_kijeloles: bool,
+    /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
+    album_nezet: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     nezet: NezetMenuAllapot,
     belyegfelirat_mod: String,
@@ -93,6 +98,7 @@ impl ProgramAllapot {
             aktiv_mappa_van_kep: aktiv_mappa.is_some_and(|mappa| mappa.db > 0),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
+            album_nezet: !app.get_aktiv_album().is_empty(),
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
             szoveg_kijelolve: szoveg.get_kijelolt(),
@@ -138,6 +144,12 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
+        "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
+        "contextMenuLocate" => Some(Parancs::LemezenKereses(Cel::HelyiKepek)),
+        "menuFolderLocate" => Some(Parancs::LemezenKereses(Cel::Mappa)),
+        "folderMenuLocate" | "hierMenuLocateOnDisk" => {
+            Some(Parancs::LemezenKereses(Cel::HelyiMappa))
+        }
         "contextMenuOpenWithChoose" | "contextMenuOpenWithNative" => {
             Some(Parancs::TarsitasValaszto)
         }
@@ -201,7 +213,13 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
         | Parancs::TarsitasValaszto
-        | Parancs::TarsitasProgram(_) => !allapot.nezo_nyitva,
+        | Parancs::TarsitasProgram(_)
+        | Parancs::LemezenKereses(Cel::HelyiMappa) => !allapot.nezo_nyitva,
+        Parancs::LemezenKereses(Cel::Kepek) => allapot.nezo_nyitva || allapot.van_kijeloles,
+        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
+        Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
+        // a PicasaPy `folderLocateEnabled` szabálya
+        Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
         Parancs::PicasaAdatImport => true,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) => true,
@@ -373,7 +391,11 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
         } else {
             Felulet::Racs
         },
-        nezettipus: Nezettipus::Mappa,
+        nezettipus: if allapot.album_nezet {
+            Nezettipus::Album
+        } else {
+            Nezettipus::Mappa
+        },
         szovegmezo_fokuszban: false,
         keresomezo_fokuszban: false,
         kereses_aktiv: false,
@@ -381,7 +403,8 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
         aktiv_konyvtari_mappa: true,
         van_nyitott_projektlap: false,
         aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
-        kijelolt_sorok: 0,
+        // a kötések csak azt nézik, van-e kijelölés
+        kijelolt_sorok: usize::from(allapot.van_kijeloles),
         aktualis_nezet_ures: !allapot.aktiv_mappa_van_kep,
         nezoben_aktualis_kep: allapot.nezo_nyitva,
         megnyitott_sajat_album_ures: false,
@@ -419,6 +442,10 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::TarsitasProgram(program) => {
             app.global::<TarsitasAllapot>()
                 .invoke_program_kerve(program.into());
+        }
+        Parancs::LemezenKereses(cel) => {
+            app.global::<MenuAllapot>()
+                .invoke_lemezen_kerve(cel.azonosito().into());
         }
         Parancs::SzovegMenu(parancs) => szovegmenu_felulet::vegrehajt(app, parancs),
         Parancs::SzinKereses(szin) => {

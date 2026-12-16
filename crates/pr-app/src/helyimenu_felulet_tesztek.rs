@@ -453,6 +453,7 @@ fn tarsitassal_elo() -> BTreeSet<String> {
     BTreeSet::from([
         "contextMenuOpen".to_string(),
         "contextMenuOpenWithChoose".to_string(),
+        "contextMenuLocate".to_string(),
     ])
 }
 
@@ -475,6 +476,7 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
             "folderMenuSelectAll".to_string(),
             "folderMenuClearSelection".to_string(),
             "folderMenuInvertSelection".to_string(),
+            "folderMenuLocate".to_string(),
         ])
     );
     // minden mappa a Mappák gyűjteményben van
@@ -585,11 +587,11 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     let kep = helyi.menut_nyit(kep_kozepe(0))?;
     // 28 a gyökérben (a Megjelenítés és a két almenü nélkül), 4 és 1 az almenükben
     // a Társítás... él (#332), ezért az almenüjében nincs szürke sor
-    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 26 + 4);
+    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 25 + 4);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
-    // a mappa kijelölő parancsai közül az Összes kijelölése és a Megfordítás aktív
-    assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6 - 2);
+    // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív
+    assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6 - 3);
     assert!(helyi.megnyitott.borrow().is_empty());
     assert!(helyi.proba.nezet_valasztasok.borrow().is_empty());
     assert!(helyi.proba.mappa_valasztasok.borrow().is_empty());

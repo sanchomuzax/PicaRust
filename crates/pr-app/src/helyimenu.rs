@@ -100,6 +100,8 @@ pub struct HelyiMenu {
 ///   Windowson a regisztrált programmal, illetve a rendszer párbeszédével nyitják meg a képet
 ///   (`megnyitas_ezzel_felulet`);
 /// - a mappa menüjének három kijelölési tétele a rács kijelölésmodelljét használja;
+/// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
+///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
 ///   `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
 ///   hívása). A nézőmenü maga még nincs bekötve (a #357 a rácsot és az oldalsávot köti be);
@@ -111,9 +113,11 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",
     "contextMenuOpenWithNative",
+    "contextMenuLocate",
     "folderMenuSelectAll",
     "folderMenuClearSelection",
     "folderMenuInvertSelection",
+    "folderMenuLocate",
     "viewerMenuBackToLibrary",
     "textMenuUndo",
     "textMenuCut",
@@ -121,6 +125,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "textMenuPaste",
     "textMenuDelete",
     "textMenuSelectAll",
+    "hierMenuLocateOnDisk",
 ];
 
 /// Végrehajtja-e már a PicaRust ezt a tételt.
