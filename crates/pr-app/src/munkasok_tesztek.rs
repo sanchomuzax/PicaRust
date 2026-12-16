@@ -303,6 +303,7 @@ fn hianyzo_modellnel_a_hattermunka_kereses_nelkul_folytatodik() -> Result<(), St
             id: 41,
             foto: kapott,
             kep: Some(kep),
+            ..
         } if kapott == vart_foto && (kep.szel, kep.mag) == (144, 108) => {}
         Eredmeny::Belyegkep { kep: None, .. } => {
             return Err("a belyegkep-munkas nem keszitett kepet".to_string())
