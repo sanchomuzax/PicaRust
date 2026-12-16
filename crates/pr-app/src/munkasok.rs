@@ -53,6 +53,7 @@ pub enum Eredmeny {
         id: usize,
         foto: Foto,
         kep: Option<Pixelek>,
+        szerkesztett: bool,
     },
     Nagy {
         id: usize,
@@ -303,9 +304,17 @@ pub fn indit_belyegkep_szalak(
                     continue;
                 }
                 let ut = foto.ut.clone();
-                let elkuldve = szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), || {
-                    ki.send(Eredmeny::Belyegkep { id, foto, kep }).is_ok()
-                });
+                let szerkesztett = szerkesztes.van_szerkesztese();
+                let elkuldve =
+                    szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
+                        ki.send(Eredmeny::Belyegkep {
+                            id,
+                            foto,
+                            kep,
+                            szerkesztett,
+                        })
+                        .is_ok()
+                    });
                 // a felület bezárult
                 if elkuldve == Some(false) {
                     break;

@@ -368,7 +368,17 @@ impl Kezelo {
             return false;
         };
         match eredmeny {
-            Eredmeny::Belyegkep { id, foto, kep } => {
+            Eredmeny::Belyegkep {
+                id,
+                foto,
+                kep,
+                szerkesztett,
+            } => {
+                erintett.extend(self.allapot.borrow_mut().szerkesztett_erkezett(
+                    id,
+                    &foto,
+                    szerkesztett,
+                ));
                 let (sor, borito) = oldalsav_felulet::belyegkep_erkezett(
                     &self.allapot,
                     &self.oldalsav_kezelo,

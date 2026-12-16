@@ -214,14 +214,14 @@ fn a_kozben_elavult_eredmeny_nem_kuldheto_el() -> Result<(), String> {
     let regi = szerkesztesek.olvas(&foto.ut);
     szerkesztesek.figyel(1, &foto, &regi);
     assert_eq!(
-        szerkesztesek.ha_ervenyes(&foto.ut, regi.kulcs(), || 1),
+        szerkesztesek.ha_ervenyes(&foto.ut, regi.kulcs(), false, || 1),
         Some(1)
     );
 
     mappa.ini("[a.jpg]\r\nfilters=bw=1;\r\n")?;
     assert_eq!(szerkesztesek.valtozasok().len(), 1);
     assert_eq!(
-        szerkesztesek.ha_ervenyes(&foto.ut, regi.kulcs(), || 1),
+        szerkesztesek.ha_ervenyes(&foto.ut, regi.kulcs(), false, || 1),
         None,
         "a régi kulccsal készült kép nem írhatja felül az újat"
     );
@@ -313,5 +313,214 @@ fn a_racs_magatol_az_uj_kepet_kapja_az_ini_valtozasa_utan() -> Result<(), String
         elteres <= Some(3),
         "törlés után a nyers kép jön: {elteres:?}"
     );
+    Ok(())
+}
+
+const ZOLD: [u8; 3] = [40, 200, 40];
+const KEK: [u8; 3] = [40, 40, 220];
+const SARGA: [u8; 3] = [220, 220, 40];
+
+impl Mappa {
+    /// 400x300 képpontos, négy különböző színű negyedből álló JPEG.
+    fn negyedes_kep(&self, nev: &str) -> Result<Foto, String> {
+        let ut = self.0.join(nev);
+        let kep = RgbImage::from_fn(400, 300, |x, y| {
+            let szin = match (x < 200, y < 150) {
+                (true, true) => PIROS,
+                (false, true) => ZOLD,
+                (true, false) => KEK,
+                (false, false) => SARGA,
+            };
+            Rgb(szin)
+        });
+        kep.save_with_format(&ut, ImageFormat::Jpeg)
+            .map_err(|hiba| hiba.to_string())?;
+        let adat = std::fs::metadata(&ut).map_err(|hiba| hiba.to_string())?;
+        Ok(Foto {
+            ut,
+            meret: adat.len(),
+            mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+        })
+    }
+}
+
+fn negyed_szine(kep: &Pixelek, jobb: bool, lent: bool) -> [u8; 3] {
+    let x = if jobb { kep.szel * 3 / 4 } else { kep.szel / 4 };
+    let y = if lent { kep.mag * 3 / 4 } else { kep.mag / 4 };
+    let hely = (y * kep.szel + x) as usize * 3;
+    [kep.rgb[hely], kep.rgb[hely + 1], kep.rgb[hely + 2]]
+}
+
+fn szin_kozel(kapott: [u8; 3], vart: [u8; 3]) -> bool {
+    (0..3).all(|i| kapott[i].abs_diff(vart[i]) <= 20)
+}
+
+fn negyedek_ellenorzese(kep: &Pixelek, vart: [[u8; 3]; 4], cimke: &str) {
+    let kapott = [
+        negyed_szine(kep, false, false),
+        negyed_szine(kep, true, false),
+        negyed_szine(kep, false, true),
+        negyed_szine(kep, true, true),
+    ];
+    for (sorszam, (k, v)) in kapott.iter().zip(vart.iter()).enumerate() {
+        assert!(
+            szin_kozel(*k, *v),
+            "{cimke} {sorszam}. negyed: kapott={k:?}, vart={v:?}"
+        );
+    }
+}
+
+#[test]
+fn a_negy_forgatas_es_a_ket_tukrozes_a_picasapy_szerinti_allast_adja() -> Result<(), String> {
+    let mappa = Mappa::uj("forgat-tukroz")?;
+    let foto = mappa.negyedes_kep("a.jpg")?;
+
+    let esetek = [
+        (
+            "[a.jpg]\r\nrotate=rotate(0)\r\n",
+            (144, 108),
+            [PIROS, ZOLD, KEK, SARGA],
+        ),
+        (
+            "[a.jpg]\r\nrotate=rotate(1)\r\n",
+            (108, 144),
+            [KEK, PIROS, SARGA, ZOLD],
+        ),
+        (
+            "[a.jpg]\r\nrotate=rotate(2)\r\n",
+            (144, 108),
+            [SARGA, KEK, ZOLD, PIROS],
+        ),
+        (
+            "[a.jpg]\r\nrotate=rotate(3)\r\n",
+            (108, 144),
+            [ZOLD, SARGA, PIROS, KEK],
+        ),
+        (
+            "[a.jpg]\r\nrotate=rotate(5)\r\n",
+            (108, 144),
+            [KEK, PIROS, SARGA, ZOLD],
+        ),
+        (
+            "[a.jpg]\r\nflipped=flipped(1)\r\n",
+            (144, 108),
+            [ZOLD, PIROS, SARGA, KEK],
+        ),
+        (
+            "[a.jpg]\r\nflipped=flipped(2)\r\n",
+            (144, 108),
+            [KEK, SARGA, PIROS, ZOLD],
+        ),
+        (
+            "[a.jpg]\r\nrotate=rotate(1)\r\nflipped=flipped(1)\r\n",
+            (108, 144),
+            [PIROS, KEK, ZOLD, SARGA],
+        ),
+    ];
+
+    for (ini, vart_meret, vart_szinek) in esetek {
+        mappa.ini(ini)?;
+        // ugyanaz a gyorstár minden állásra: régi állás nem ragadhat be
+        let kep = szerkesztett(&mappa, &foto, "gy")?;
+        assert_eq!((kep.szel, kep.mag), vart_meret, "{ini}");
+        negyedek_ellenorzese(&kep, vart_szinek, ini);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_forgatas_es_vagas_egyutt_a_vagott_forgatott_kepet_adja() -> Result<(), String> {
+    let mappa = Mappa::uj("forgat-vag")?;
+    let foto = mappa.negyedes_kep("a.jpg")?;
+    // felső fél (piros bal, zöld jobb), majd 90 fok jobbra -> 54x144, felül piros, alul zöld
+    mappa.ini(
+        "[a.jpg]\r\nrotate=rotate(1)\r\nfilters=crop64=1,00000000ffff8000;\r\ncrop=rect64(00000000ffff8000)\r\n",
+    )?;
+    let kep = szerkesztett(&mappa, &foto, "gy")?;
+    assert_eq!((kep.szel, kep.mag), (54, 144));
+    negyedek_ellenorzese(&kep, [PIROS, PIROS, ZOLD, ZOLD], "rotate(1)+crop");
+    Ok(())
+}
+
+#[test]
+fn a_forgatas_valtozasakor_a_racs_magatol_frissul_es_nem_ragad_be() -> Result<(), String> {
+    let mappa = Mappa::uj("forgat-frissul")?;
+    let foto = mappa.negyedes_kep("a.jpg")?;
+    let gyorstar = mappa.gyorstar("gy");
+    let sor = Arc::new(Sorban::uj());
+    let (ki, be) = mpsc::channel();
+    sor.hatter([Munka {
+        id: 5,
+        foto,
+        mutat: true,
+    }]);
+    indit_belyegkep_szalak(1, &sor, &ki, &gyorstar);
+
+    let (id, elso) = kovetkezo(&be)?;
+    assert_eq!(id, 5);
+    assert_eq!((elso.szel, elso.mag), (144, 108));
+    negyedek_ellenorzese(&elso, [PIROS, ZOLD, KEK, SARGA], "kezdeti");
+
+    mappa.ini("[a.jpg]\r\nrotate=rotate(1)\r\n")?;
+    let (id, masodik) = kovetkezo(&be)?;
+    assert_eq!(id, 5);
+    assert_eq!((masodik.szel, masodik.mag), (108, 144));
+    negyedek_ellenorzese(&masodik, [KEK, PIROS, SARGA, ZOLD], "rotate(1)");
+
+    mappa.ini("[a.jpg]\r\nflipped=flipped(1)\r\n")?;
+    let (id, harmadik) = kovetkezo(&be)?;
+    assert_eq!(id, 5);
+    assert_eq!((harmadik.szel, harmadik.mag), (144, 108));
+    negyedek_ellenorzese(&harmadik, [ZOLD, PIROS, SARGA, KEK], "flipped(1)");
+
+    mappa.ini_torlese()?;
+    let (id, negyedik) = kovetkezo(&be)?;
+    assert_eq!(id, 5);
+    assert_eq!((negyedik.szel, negyedik.mag), (144, 108));
+    negyedek_ellenorzese(&negyedik, [PIROS, ZOLD, KEK, SARGA], "torles");
+    Ok(())
+}
+
+#[test]
+fn a_sarokjel_feltetele_a_filters_meglete_forgatassal_nem_aktiv() -> Result<(), String> {
+    let mappa = Mappa::uj("sarokjel-feltetel")?;
+    let foto = mappa.kep("a.jpg")?;
+    let szerkesztesek = Szerkesztesek::uj();
+
+    assert!(!szerkesztesek.olvas(&foto.ut).van_szerkesztese());
+    for (ini, vart) in [
+        ("[a.jpg]\r\nstar=yes\r\n", false),
+        (
+            "[a.jpg]\r\nrotate=rotate(1)\r\nflipped=flipped(2)\r\n",
+            false,
+        ),
+        ("[a.jpg]\r\nfilters=   \r\n", false),
+        ("[a.jpg]\r\nfilters=sepia=1;\r\n", true),
+        ("[a.jpg]\r\nfilters=sepia\r\n", true),
+        ("[a.jpg]\r\nfilters=crop64=1,000000008000ffff;\r\n", true),
+    ] {
+        mappa.ini(ini)?;
+        assert_eq!(
+            szerkesztesek.olvas(&foto.ut).van_szerkesztese(),
+            vart,
+            "{ini}"
+        );
+    }
+
+    // sérült lánc (üres kulcs) megjelenése és eltűnése is munkát vált ki a figyelőben
+    mappa.ini("[a.jpg]\r\n")?;
+    let kezdeti = szerkesztesek.olvas(&foto.ut);
+    szerkesztesek.figyel(9, &foto, &kezdeti);
+    assert!(szerkesztesek.valtozasok().is_empty());
+
+    mappa.ini("[a.jpg]\r\nfilters=sepia\r\n")?;
+    assert_eq!(szerkesztesek.valtozasok().len(), 1);
+    assert_eq!(
+        szerkesztesek.ha_ervenyes(&foto.ut, kezdeti.kulcs(), false, || 1),
+        None
+    );
+
+    mappa.ini("[a.jpg]\r\n")?;
+    assert_eq!(szerkesztesek.valtozasok().len(), 1);
     Ok(())
 }

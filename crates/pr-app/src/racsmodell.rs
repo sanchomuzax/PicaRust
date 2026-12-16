@@ -68,6 +68,7 @@ pub struct Allapot {
     hibas_belyegkepek: HashSet<PathBuf>,
     kijelolt: BTreeSet<usize>,
     csillagos_kepek: HashSet<PathBuf>,
+    szerkesztett_kepek: HashSet<PathBuf>,
     felirat_adatok: HashMap<OsString, AllapotAdat>,
     felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
@@ -97,6 +98,7 @@ impl Allapot {
             hibas_belyegkepek: HashSet::new(),
             kijelolt: BTreeSet::new(),
             csillagos_kepek: HashSet::new(),
+            szerkesztett_kepek: HashSet::new(),
             felirat_adatok: HashMap::new(),
             felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
@@ -428,6 +430,28 @@ impl Allapot {
         elrendezes::foto_sora(&self.sorok, self.foto_helye(id)?)
     }
 
+    /// A megérkezett bélyegkép sarokjel-állapotának frissítése; visszaadja az érintett sort.
+    pub fn szerkesztett_erkezett(
+        &mut self,
+        regi_id: usize,
+        foto: &Foto,
+        szerkesztett: bool,
+    ) -> Option<usize> {
+        let id = if self.fotok.get(regi_id) == Some(foto) {
+            regi_id
+        } else {
+            self.fotok.iter().position(|aktualis| aktualis == foto)?
+        };
+        let valtozott = if szerkesztett {
+            self.szerkesztett_kepek.insert(foto.ut.clone())
+        } else {
+            self.szerkesztett_kepek.remove(&foto.ut)
+        };
+        valtozott
+            .then(|| elrendezes::foto_sora(&self.sorok, self.foto_helye(id)?))
+            .flatten()
+    }
+
     /// Igaz, ha a kép cellájában a hibás kép helyőrzője áll.
     pub(crate) fn belyegkep_hibas(&self, ut: &std::path::Path) -> bool {
         self.hibas_belyegkepek.contains(ut)
@@ -587,6 +611,7 @@ impl Allapot {
             kijelolt: self.kijelolt.contains(&id),
             rejtett: self.halvany_e(&self.fotok[id].ut),
             csillag: self.csillagos_kepek.contains(&self.fotok[id].ut),
+            szerkesztett: self.szerkesztett_kepek.contains(&self.fotok[id].ut),
             felirat: felirat.szoveg.into_owned().into(),
             felirat_sav: i32::from(felirat.sav_magassag),
         }
