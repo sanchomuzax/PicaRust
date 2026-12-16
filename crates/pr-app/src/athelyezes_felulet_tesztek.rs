@@ -480,6 +480,58 @@ fn a_bukott_fajlt_az_osszegzes_megmondja() -> Eredmeny {
     Ok(())
 }
 
+#[test]
+fn a_haladasablak_az_elso_jelentesre_nyilik_es_a_sebesseget_mutatja() -> Eredmeny {
+    let proba = Proba::uj(680)?;
+    let felulet = proba.app.global::<AthelyezesAllapot>();
+    let mut kezelo = AthelyezesKezelo::default();
+    let (ki, be) = mpsc::channel();
+    kezelo.szakasz = Szakasz::Vegrehajtas {
+        jelentesek: be,
+        cel: PathBuf::from("/kepek/Nyaralas"),
+    };
+    let mut jelent = |jelentes| -> Eredmeny {
+        ki.send(jelentes).map_err(|h| h.to_string())?;
+        kezelo.utem(&proba.app);
+        Ok(())
+    };
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+
+    jelent(Jelentes::Halad(1, 3, 2.5 * 1024.0 * 1024.0))?;
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Halad);
+    assert_eq!(felulet.get_szamlalo(), "3 / 1 fájl áthelyezése  (2.5 MB/s)");
+    // sebesség nélkül nincs zárójel
+    jelent(Jelentes::Halad(2, 3, 0.0))?;
+    assert_eq!(felulet.get_szamlalo(), "3 / 2 fájl áthelyezése");
+    // az utolsónál bezár
+    jelent(Jelentes::Halad(3, 3, 1.0))?;
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+    Ok(())
+}
+
+#[test]
+fn a_tobb_fajlos_athelyezes_inditaskor_meg_nem_nyit_ablakot() -> Eredmeny {
+    let proba = Proba::uj(680)?;
+    let bemenet = FajlmuveletBemenet::uj(
+        vec![
+            PathBuf::from("/nincs/forras/a.jpg"),
+            PathBuf::from("/nincs/forras/b.jpg"),
+        ],
+        "/nincs/cel",
+        Vec::new(),
+        Default::default(),
+    );
+    let mut folyamat = FajlmuveletFolyamat::indit(InditasMod::MappabaAthelyezes, bemenet);
+    folyamat.megerosites_valasz(true);
+    let mut kezelo = AthelyezesKezelo::default();
+
+    kezelo.kovetkezo_lepes(&proba.app, Box::new(folyamat));
+
+    let felulet = proba.app.global::<AthelyezesAllapot>();
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+    Ok(())
+}
+
 // ---- felülethűség a PicasaPy offscreen képeivel ----
 
 use image::{imageops::crop_imm, RgbImage};
@@ -591,7 +643,7 @@ fn a_parbeszedek_a_picasapy_kepeivel_egyeznek() -> Eredmeny {
 
     felulet.set_cim("Fájlok áthelyezése".into());
     felulet.set_cel_szoveg("Fájlok áthelyezése ide: file:///kepek/Nyaralas".into());
-    felulet.set_szamlalo(szamlalo(1, 3));
+    felulet.set_szamlalo(szamlalo(1, 3, 0.0));
     felulet.set_arany(1.0 / 3.0);
     felulet.set_lap(AthelyezesLap::Halad);
     let kep = pillanatkep(&proba)?;
@@ -624,3 +676,6 @@ fn a_huzas_celsora_a_picasapy_kepevel_egyezik() -> Eredmeny {
         (0, 214, 228, 22),
     )
 }
+
+#[path = "athelyezes_uj_mappa_felulet_tesztek.rs"]
+mod uj_mappa;

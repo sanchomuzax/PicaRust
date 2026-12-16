@@ -146,8 +146,8 @@ use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot,
     IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel,
-    MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot, SzovegMenuAllapot,
-    TarsitasAllapot,
+    MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot,
+    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

@@ -195,7 +195,19 @@ impl Kezelo {
                 if let NezoEredmeny::Ujratoltendo { id, foto } = nezo {
                     app.set_nezo_cim(foto.ut.display().to_string().into());
                     app.set_nezo_kep(Image::default());
-                    munkasok::nagy_kep(*id, foto.clone(), self.eredmeny_ki.clone());
+                    let (sorszam, szerkesztes) = {
+                        let mut allapot = self.allapot.borrow_mut();
+                        let sorszam = allapot.nagy_kep_sorszam_novel();
+                        let szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
+                        (sorszam, szerkesztes)
+                    };
+                    munkasok::nagy_kep(
+                        *id,
+                        sorszam,
+                        foto.clone(),
+                        szerkesztes,
+                        self.eredmeny_ki.clone(),
+                    );
                 }
             }
             NezoTeendo::Kiurites => {

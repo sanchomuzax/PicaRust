@@ -75,20 +75,27 @@ pub(super) fn feldolgoz_eredmenyt(
     match eredmeny {
         Eredmeny::Nagy {
             id,
+            megnyitas_sorszam,
             foto,
             kep,
             lanc,
+            crop,
             filters_hiba,
             eredeti,
         } => {
             let allapot = allapot.borrow();
-            if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
+            if allapot.nezett == Some(id)
+                && allapot.fotok.get(id) == Some(&foto)
+                && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+            {
                 if let Some(hiba) = filters_hiba {
                     app.global::<HibasavAllapot>()
                         .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
                 }
                 if let Some(eredeti) = eredeti {
-                    szerkeszto.borrow_mut().kep_betoltve(id, lanc, eredeti);
+                    szerkeszto
+                        .borrow_mut()
+                        .kep_betoltve_vagassal(id, lanc, crop, eredeti);
                     app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
                 }
                 if let Some(kep) = kep {
@@ -108,7 +115,18 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
-        Eredmeny::SzerkesztoMentes { id, ini, eredmeny } => {
+        Eredmeny::SzerkesztoMentes {
+            id,
+            foto,
+            mentes_sorszam,
+            ini,
+            eredmeny,
+        } => {
+            allapot.borrow_mut().szerkesztes_mentese_befejezodott(
+                &foto,
+                mentes_sorszam,
+                eredmeny.is_ok(),
+            );
             if let Err(hiba) = eredmeny {
                 naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
                 app.global::<HibasavAllapot>()
@@ -249,7 +267,7 @@ pub(super) fn bekot_visszahivasok(
             return;
         };
 
-        let (lanc, verzio, eredeti, mentes) = {
+        let (lanc, verzio, eredeti, crop, mentes) = {
             let mut szerkeszto = szerkeszto.borrow_mut();
             if szerkeszto.kep_id() != Some(id) {
                 return;
@@ -257,6 +275,24 @@ pub(super) fn bekot_visszahivasok(
             let Some(eredeti) = szerkeszto.eredeti() else {
                 return;
             };
+            if muvelet == "fill-cancel" {
+                let _ = szerkeszto.deritofeny_megszakitasa();
+                let lanc = szerkeszto.lanc().to_owned();
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+                return;
+            }
+            if muvelet == "fill-close" {
+                szerkeszto.deritofeny_latogatas_lezar();
+                let lanc = szerkeszto.lanc().to_owned();
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+                return;
+            }
             let mentes = match muvelet.as_str() {
                 "enhance" | "autolight" | "autocolor" => {
                     szerkeszto.effekt_alkalmazasa(muvelet.as_str())
@@ -264,8 +300,9 @@ pub(super) fn bekot_visszahivasok(
                 "fill-preview" => {
                     let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
                     let verzio = szerkeszto.verzio();
+                    let crop = szerkeszto.crop().map(str::to_owned);
                     app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-                    munkas.render(id, verzio, eredeti, lanc);
+                    munkas.render(id, verzio, eredeti, lanc, crop);
                     return;
                 }
                 "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
@@ -287,13 +324,17 @@ pub(super) fn bekot_visszahivasok(
                 szerkeszto.lanc().to_owned(),
                 szerkeszto.verzio(),
                 eredeti,
+                szerkeszto.crop().map(str::to_owned),
                 mentes,
             )
         };
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
-        munkas.render(id, verzio, eredeti, lanc.clone());
+        munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
         if mentes {
-            munkas.mentes(id, &foto, lanc);
+            let mentes_sorszam =
+                a.borrow_mut()
+                    .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
+            munkas.mentes(id, &foto, mentes_sorszam, lanc, crop);
         }
     });
 }

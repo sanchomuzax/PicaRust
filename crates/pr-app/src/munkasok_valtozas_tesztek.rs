@@ -278,7 +278,7 @@ fn leirasvaltozasig(
             Err(hiba) => {
                 return Err(format!(
                     "a mappafigyelo nem kuldott leirasfrissitest: {hiba}"
-                ))
+                ));
             }
         }
     }
@@ -303,7 +303,7 @@ fn csillagvaltozasig(
             Err(hiba) => {
                 return Err(format!(
                     "a mappafigyelo nem kuldott csillagallapotot: {hiba}"
-                ))
+                ));
             }
         }
     }

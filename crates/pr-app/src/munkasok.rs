@@ -57,9 +57,11 @@ pub enum Eredmeny {
     },
     Nagy {
         id: usize,
+        megnyitas_sorszam: u64,
         foto: Foto,
         kep: Option<Pixelek>,
         lanc: String,
+        crop: Option<String>,
         filters_hiba: Option<String>,
         eredeti: Option<Arc<image::RgbImage>>,
     },
@@ -72,6 +74,8 @@ pub enum Eredmeny {
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
         id: usize,
+        foto: PathBuf,
+        mentes_sorszam: u64,
         ini: PathBuf,
         eredmeny: Result<(), String>,
     },
@@ -336,24 +340,35 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
 }
 
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
-pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
+pub fn nagy_kep(
+    id: usize,
+    megnyitas_sorszam: u64,
+    foto: Foto,
+    fuggoben_levo_szerkesztes: Option<(String, Option<String>)>,
+    ki: Sender<Eredmeny>,
+) {
     std::thread::spawn(move || {
-        let betoltes = foto
-            .ut
-            .parent()
-            .zip(foto.ut.file_name())
-            .map(|(mappa, nev)| {
-                crate::szerkeszto::filters_olvasasa(
-                    &mappa.join(".picasa.ini"),
-                    &nev.to_string_lossy(),
-                )
-            })
-            .transpose();
-        let (lanc, filters_hiba) = match betoltes {
-            Ok(lanc) => (lanc.unwrap_or_default(), None),
+        let betoltes = if let Some(szerkesztes) = fuggoben_levo_szerkesztes {
+            Ok(Some(szerkesztes))
+        } else {
+            foto.ut
+                .parent()
+                .zip(foto.ut.file_name())
+                .map(|(mappa, nev)| {
+                    let ini = mappa.join(".picasa.ini");
+                    let nev = nev.to_string_lossy();
+                    let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev)?;
+                    let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev)?;
+                    Ok::<_, std::io::Error>((lanc, crop))
+                })
+                .transpose()
+        };
+        let (lanc, crop, filters_hiba) = match betoltes {
+            Ok(Some((lanc, crop))) => (lanc, crop, None),
+            Ok(None) => (String::new(), None, None),
             Err(hiba) => {
                 naplo(&format!("szerkesztési lánc olvasási hiba: {hiba}"));
-                (String::new(), Some(hiba.to_string()))
+                (String::new(), None, Some(hiba.to_string()))
             }
         };
         let nyers = belyegkep::dekodol_tajolva(&foto.ut, 960)
@@ -363,10 +378,11 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
             Ok(nyers) => {
                 let eredeti = Arc::new(nyers);
                 let megjelenitett = if filters_hiba.is_none() {
-                    crate::szerkeszto::render(&eredeti, &lanc).unwrap_or_else(|hiba| {
-                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
-                        (*eredeti).clone()
-                    })
+                    crate::szerkeszto::render_vagassal(&eredeti, &lanc, crop.as_deref())
+                        .unwrap_or_else(|hiba| {
+                            naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
+                            (*eredeti).clone()
+                        })
                 } else {
                     (*eredeti).clone()
                 };
@@ -378,9 +394,11 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
         // ha a program közben bezárult, nincs kinek küldeni
         let _ = ki.send(Eredmeny::Nagy {
             id,
+            megnyitas_sorszam,
             foto,
             kep,
             lanc,
+            crop,
             filters_hiba,
             eredeti,
         });

@@ -632,12 +632,14 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
     let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     oldalsav_felulet::esemenyhurokkal_kilepes(
         || app.run(),
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
+        kilepo_szerkeszto_munkas.as_ref(),
     )?;
     naplo("ablak bezarva");
     Ok(())
@@ -666,7 +668,13 @@ fn visszahivasok(
     ),
 ) {
     let (szerkeszto, szerkeszto_munkas) = szerkeszto;
-    oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
+    oldalsav_felulet::bekot_visszahivasok(
+        app,
+        allapot,
+        oldalsav_kezelo,
+        felulet_ki,
+        szerkeszto_munkas.clone(),
+    );
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
     nezo_felulet::bekot_visszahivasok(

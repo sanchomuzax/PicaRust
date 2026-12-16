@@ -109,7 +109,7 @@ component ToolTile inherits Rectangle {
     width: 80px;
     height: 64px;
     background: #00000000;
-    opacity: root.engedelyezett ? 1.0 : 0.72;
+    opacity: root.engedelyezett ? 1.0 : 0.4;
 
     Rectangle {
         x: 18px;
@@ -215,6 +215,7 @@ component Fulgomb inherits Rectangle {
 }
 
 export component EditorTabBar inherits Rectangle {
+    callback fultvaltva();
     out property <string> sugo-szoveg:
         f0.aktiv-sugo != "" ? f0.aktiv-sugo :
         f1.aktiv-sugo != "" ? f1.aktiv-sugo :
@@ -234,38 +235,39 @@ export component EditorTabBar inherits Rectangle {
 
     f0 := Fulgomb {
         x: 0px; aktiv: EffektAllapot.ful == 0;
-        kattintva => { EffektAllapot.ful = 0; }
         ikon: @image-url("icons/tab-fixes.svg"); ikon-szel: 15px; ikon-mag: 16px;
         sugo: "A leggyakoribb javítások";
+        kattintva => { if (EffektAllapot.ful != 0) { EffektAllapot.ful = 0; root.fultvaltva(); } }
     }
     f1 := Fulgomb {
         x: 46px; aktiv: false;
         ikon: @image-url("icons/tab-finetune.svg"); ikon-szel: 17px; ikon-mag: 18px;
         sugo: "Finomhangolt fény- és színjavítás";
+        kattintva => { root.fultvaltva(); }
     }
     f2 := Fulgomb {
         x: 92px; aktiv: EffektAllapot.ful == 2;
-        kattintva => { EffektAllapot.ful = 2; }
         ikon: @image-url("icons/tab-effects.svg"); ikon-szel: 20px; ikon-mag: 19px;
         sugo: "Szórakoztató és hasznos képfeldolgozás";
+        kattintva => { if (EffektAllapot.ful != 2) { EffektAllapot.ful = 2; root.fultvaltva(); } }
     }
     f3 := Fulgomb {
         x: 138px; aktiv: EffektAllapot.ful == 3;
-        kattintva => { EffektAllapot.ful = 3; }
         ikon: @image-url("icons/tab-creative.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "További szórakoztató és hasznos képfeldolgozás";
+        kattintva => { if (EffektAllapot.ful != 3) { EffektAllapot.ful = 3; root.fultvaltva(); } }
     }
     f4 := Fulgomb {
         x: 184px; aktiv: EffektAllapot.ful == 4;
-        kattintva => { EffektAllapot.ful = 4; }
         ikon: @image-url("icons/tab-artistic.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "Még több szórakoztató és hasznos képfeldolgozás";
+        kattintva => { if (EffektAllapot.ful != 4) { EffektAllapot.ful = 4; root.fultvaltva(); } }
     }
     f5 := Fulgomb {
         x: 230px; aktiv: EffektAllapot.ful == 5;
-        kattintva => { EffektAllapot.ful = 5; }
         ikon: @image-url("icons/tab-legacy.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "Régi elfeledett vagy kivezetett effektek újraélesztve";
+        kattintva => { if (EffektAllapot.ful != 5) { EffektAllapot.ful = 5; root.fultvaltva(); } }
     }
 }
 
@@ -442,6 +444,8 @@ export component EditorTabCommonFixes inherits Rectangle {
                     let ertek = clamp((self.mouse-x - 8px) / 111px, 0, 1);
                     root.esemeny("fill-preview", ertek);
                     root.esemeny("fill-commit", ertek);
+                } else if esemeny.kind == PointerEventKind.cancel {
+                    root.esemeny("fill-cancel", 0);
                 }
             }
         }
@@ -551,6 +555,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     fulsav := EditorTabBar {
         x: 3px;
         y: 10px;
+        fultvaltva => { root.esemeny("fill-close", 0); }
     }
 
     // a 6. fül görgethető, a magassága a panelhez igazodik (PicasaPy)
