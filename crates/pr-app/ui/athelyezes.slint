@@ -49,7 +49,7 @@ component Gomb inherits Rectangle {
         : @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
 
     szoveg := Text {
-        x: (parent.width - self.width) / 2;
+        x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
         y: (parent.height - self.height) / 2;
         text: root.felirat;
         color: #1c1b19;

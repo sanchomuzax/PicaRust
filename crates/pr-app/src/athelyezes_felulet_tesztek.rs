@@ -404,43 +404,47 @@ fn tobb_kijelolt_kep_egyutt_megy_es_a_kattintas_huzas_nelkul_szukit() -> Eredmen
     Ok(())
 }
 
-#[test]
-fn nevutkozesnel_a_parbeszed_dont_es_semmi_nem_irodik_felul() -> Eredmeny {
-    for (nev, gomb, atnevezve) in [
-        ("atnevez", ATNEVEZES_GOMB, true),
-        ("kihagy", KIHAGYAS_GOMB, false),
-    ] {
-        let mut k = kepernyo(nev)?;
-        let (forras, cel) = (k.forras.clone(), k.cel.clone());
-        ir(&cel.join("b.jpg"), b"regi")?;
-        k.var("a figyelő látja", |k| k.racs_db(&k.cel) == 2)?;
-        k.rajzol();
-        let pont = k.cella(&forras.join("b.jpg"))?;
-        k.kattint(pont, &[]);
-        k.ejt("b.jpg", &cel)?;
-        k.var("megerősítés", |k| k.lap() == AthelyezesLap::Megerosites)?;
-        k.valaszol(ATHELYEZES_GOMB);
-        assert_eq!(k.lap(), AthelyezesLap::Utkozes);
+fn nevutkozes_proba(nev: &str, gomb: (f32, f32), atnevezve: bool) -> Eredmeny {
+    let mut k = kepernyo(nev)?;
+    let (forras, cel) = (k.forras.clone(), k.cel.clone());
+    ir(&cel.join("b.jpg"), b"regi")?;
+    k.var("a figyelő látja", |k| k.racs_db(&k.cel) == 2)?;
+    k.rajzol();
+    let pont = k.cella(&forras.join("b.jpg"))?;
+    k.kattint(pont, &[]);
+    k.ejt("b.jpg", &cel)?;
+    k.var("megerősítés", |k| k.lap() == AthelyezesLap::Megerosites)?;
+    k.valaszol(ATHELYEZES_GOMB);
+    assert_eq!(k.lap(), AthelyezesLap::Utkozes);
 
-        k.valaszol(gomb);
+    k.valaszol(gomb);
 
-        if atnevezve {
-            k.var("átnevezve átkerül", |_| cel.join("b-1.jpg").is_file())?;
-            k.var("bezár", |k| k.lap() == AthelyezesLap::Nincs)?;
-            assert!(!forras.join("b.jpg").exists());
-        } else {
-            k.var("összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
-            assert_eq!(k.sorok()[0], "0 fájl kész.");
-            assert!(forras.join("b.jpg").is_file());
-            k.valaszol(OK_GOMB);
-            assert_eq!(k.lap(), AthelyezesLap::Nincs);
-        }
-        assert_eq!(
-            fs::read(cel.join("b.jpg")).map_err(|h| h.to_string())?,
-            b"regi"
-        );
+    if atnevezve {
+        k.var("átnevezve átkerül", |_| cel.join("b-1.jpg").is_file())?;
+        k.var("bezár", |k| k.lap() == AthelyezesLap::Nincs)?;
+        assert!(!forras.join("b.jpg").exists());
+    } else {
+        k.var("összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
+        assert_eq!(k.sorok()[0], "0 fájl kész.");
+        assert!(forras.join("b.jpg").is_file());
+        k.valaszol(OK_GOMB);
+        assert_eq!(k.lap(), AthelyezesLap::Nincs);
     }
+    assert_eq!(
+        fs::read(cel.join("b.jpg")).map_err(|h| h.to_string())?,
+        b"regi"
+    );
     Ok(())
+}
+
+#[test]
+fn nevutkozesnel_az_atnevezes_uj_neven_viszi_at_es_nem_ir_felul() -> Eredmeny {
+    nevutkozes_proba("atnevez", ATNEVEZES_GOMB, true)
+}
+
+#[test]
+fn nevutkozesnel_a_kihagyas_helyben_hagyja_es_osszegez() -> Eredmeny {
+    nevutkozes_proba("kihagy", KIHAGYAS_GOMB, false)
 }
 
 #[test]
