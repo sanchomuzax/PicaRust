@@ -1,0 +1,424 @@
+//! A lemezen végzett áthelyezés próbái (#548), kizárólag ideiglenes mappán.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use super::*;
+use crate::fajlmuveletek::{
+    FajlmuveletFolyamat, InditasMod, ParbeszedAllapot, UtkozesHazirend, VegrehajtasiTerv,
+};
+
+type Eredmeny = Result<(), String>;
+
+/// Ideiglenes képtár ékezetes, szóközös mappanevekkel; eldobáskor törlődik.
+pub(crate) struct Tar {
+    pub(crate) gyoker: PathBuf,
+}
+
+impl Tar {
+    pub(crate) fn uj(nev: &str) -> Result<Self, String> {
+        let gyoker = std::env::temp_dir().join(format!("pr-athelyez-{nev}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&gyoker);
+        fs::create_dir_all(&gyoker).map_err(|e| e.to_string())?;
+        // a windowsos CI rövid néven adja az ideiglenes mappát (RUNNER~1), a program teljes néven tartja
+        let feloldott = gyoker.canonicalize().map_err(|e| e.to_string())?;
+        let gyoker = match feloldott.to_str().and_then(|ut| ut.strip_prefix(r"\\?\")) {
+            Some(ut) => PathBuf::from(ut),
+            None => feloldott,
+        };
+        Ok(Self { gyoker })
+    }
+
+    pub(crate) fn mappa(&self, nev: &str) -> Result<PathBuf, String> {
+        let ut = self.gyoker.join(nev);
+        fs::create_dir_all(&ut).map_err(|e| e.to_string())?;
+        Ok(ut)
+    }
+}
+
+impl Drop for Tar {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.gyoker);
+    }
+}
+
+pub(crate) fn ir(ut: &Path, tartalom: &[u8]) -> Eredmeny {
+    if let Some(szulo) = ut.parent() {
+        fs::create_dir_all(szulo).map_err(|e| e.to_string())?;
+    }
+    fs::write(ut, tartalom).map_err(|e| e.to_string())
+}
+
+fn olvas(ut: &Path) -> Result<Vec<u8>, String> {
+    fs::read(ut).map_err(|e| format!("{}: {e}", ut.display()))
+}
+
+/// A mappa közvetlen fájljai név szerint (a rejtettek is).
+fn fajlok(mappa: &Path) -> Result<Vec<String>, String> {
+    let mut nevek = Vec::new();
+    for elem in fs::read_dir(mappa).map_err(|e| e.to_string())? {
+        let elem = elem.map_err(|e| e.to_string())?;
+        if elem.path().is_file() {
+            nevek.push(elem.file_name().to_string_lossy().into_owned());
+        }
+    }
+    nevek.sort();
+    Ok(nevek)
+}
+
+/// A modell terve a megadott házirenddel, a megerősítés elfogadása után.
+fn terv(
+    utak: Vec<PathBuf>,
+    cel: &Path,
+    hazirend: UtkozesHazirend,
+) -> Result<VegrehajtasiTerv, String> {
+    let bemenet = bemenet_beolvas(utak, cel).map_err(|e| e.to_string())?;
+    let mut folyamat = FajlmuveletFolyamat::indit(InditasMod::MappabaAthelyezes, bemenet);
+    folyamat.megerosites_valasz(true);
+    folyamat.utkozes_valasz(Some(hazirend));
+    match folyamat.allapot() {
+        ParbeszedAllapot::VegrehajtasraKesz(terv) => Ok(terv.clone()),
+        egyeb => Err(format!("nem végrehajtható állapot: {egyeb:?}")),
+    }
+}
+
+fn athelyez(
+    utak: Vec<PathBuf>,
+    cel: &Path,
+    muveletek: &Muveletek,
+) -> Result<KotegEredmeny, String> {
+    let terv = terv(utak, cel, UtkozesHazirend::Atnevezes)?;
+    Ok(vegrehajt(&terv, muveletek, &mut |_, _| {}))
+}
+
+#[test]
+fn a_kep_a_szakaszaval_az_eredetijevel_es_a_pillanatkepevel_megy() -> Eredmeny {
+    let tar = Tar::uj("teljes")?;
+    let forras = tar.mappa("Nyári képek")?;
+    let cel = tar.mappa("Őszi válogatás")?;
+    let kep = forras.join("Tó partja.jpg");
+    ir(&kep, b"szerkesztett")?;
+    ir(&forras.join("b.jpg"), b"marad")?;
+    ir(&forras.join(".picasaoriginals/Tó partja.jpg"), b"eredeti")?;
+    ir(
+        &forras.join(".picasaoriginals/.picasa.ini"),
+        "[Tó partja.jpg]\r\nfilters=autolight=1;\r\n".as_bytes(),
+    )?;
+    ir(
+        &forras.join(".picasaoriginals/.picasapy-snapshots/Tó partja.1.jpg"),
+        b"pillanatkep",
+    )?;
+    ir(
+        &forras.join(".picasa.ini"),
+        "[Picasa]\r\nname=Nyár\r\n[Tó partja.jpg]\r\nstar=yes\r\ncaption=Naplemente\r\n[b.jpg]\r\nrotate=rotate(1)\r\n"
+            .as_bytes(),
+    )?;
+    ir(
+        &cel.join(".picasa.ini"),
+        "[Picasa]\r\nname=Ősz\r\n".as_bytes(),
+    )?;
+
+    let eredmeny = athelyez(vec![kep.clone()], &cel, &Muveletek::valodi())?;
+
+    assert_eq!(eredmeny.hibas, Vec::new());
+    assert_eq!(
+        eredmeny.kesz,
+        vec![(kep.clone(), cel.join("Tó partja.jpg"))]
+    );
+    assert!(!kep.exists());
+    assert_eq!(olvas(&cel.join("Tó partja.jpg"))?, b"szerkesztett");
+    assert_eq!(
+        olvas(&cel.join(".picasaoriginals/Tó partja.jpg"))?,
+        b"eredeti"
+    );
+    assert_eq!(
+        olvas(&cel.join(".picasaoriginals/.picasapy-snapshots/Tó partja.1.jpg"))?,
+        b"pillanatkep"
+    );
+    assert!(!forras.join(".picasaoriginals/Tó partja.jpg").exists());
+    assert_eq!(
+        olvas(&forras.join(".picasa.ini"))?,
+        "[Picasa]\r\nname=Nyár\r\n[b.jpg]\r\nrotate=rotate(1)\r\n".as_bytes()
+    );
+    assert_eq!(
+        olvas(&cel.join(".picasa.ini"))?,
+        "[Picasa]\r\nname=Ősz\r\n[Tó partja.jpg]\r\nstar=yes\r\ncaption=Naplemente\r\n".as_bytes()
+    );
+    assert_eq!(
+        olvas(&cel.join(".picasaoriginals/.picasa.ini"))?,
+        "[Tó partja.jpg]\r\nfilters=autolight=1;\r\n".as_bytes()
+    );
+    Ok(())
+}
+
+#[test]
+fn utkozo_nevnel_atnevezes_vagy_kihagyas_es_semmi_nem_irodik_felul() -> Eredmeny {
+    let tar = Tar::uj("utkozes")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    ir(&forras.join("a.jpg"), b"uj kep")?;
+    ir(&forras.join(".picasa.ini"), b"[a.jpg]\r\nstar=yes\r\n")?;
+    ir(&cel.join("a.jpg"), b"regi kep")?;
+
+    let kihagyas = terv(vec![forras.join("a.jpg")], &cel, UtkozesHazirend::Kihagyas)?;
+    let eredmeny = vegrehajt(&kihagyas, &Muveletek::valodi(), &mut |_, _| {});
+    assert_eq!(eredmeny.kihagyott, vec![forras.join("a.jpg")]);
+    assert_eq!(olvas(&forras.join("a.jpg"))?, b"uj kep");
+    assert_eq!(olvas(&cel.join("a.jpg"))?, b"regi kep");
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &Muveletek::valodi())?;
+    assert_eq!(eredmeny.hibas, Vec::new());
+    assert_eq!(olvas(&cel.join("a.jpg"))?, b"regi kep");
+    assert_eq!(olvas(&cel.join("a-1.jpg"))?, b"uj kep");
+    assert_eq!(
+        olvas(&cel.join(".picasa.ini"))?,
+        b"[a-1.jpg]\r\nstar=yes\r\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_terv_utan_keletkezett_azonos_nevu_fajlt_sem_irja_felul() -> Eredmeny {
+    let tar = Tar::uj("verseny")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    ir(&forras.join("a.jpg"), b"uj kep")?;
+    let terv = terv(vec![forras.join("a.jpg")], &cel, UtkozesHazirend::Atnevezes)?;
+    ir(&cel.join("a.jpg"), b"kozben erkezett")?;
+
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    assert_eq!(olvas(&forras.join("a.jpg"))?, b"uj kep");
+    assert_eq!(olvas(&cel.join("a.jpg"))?, b"kozben erkezett");
+    Ok(())
+}
+
+/// Más fájlrendszer: a hardlink nem megy.
+fn kotes_nelkul(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::Error::from(io::ErrorKind::Unsupported))
+}
+
+/// Megcsonkított másolat (tele lemez, hálózati hiba).
+fn csonka_masolat(forras: &Path, cel: &Path) -> io::Result<()> {
+    let bajtok = fs::read(forras)?;
+    fs::write(cel, &bajtok[..bajtok.len() / 2])
+}
+
+/// Azonos hosszúságú, de más tartalmú másolat.
+fn romlott_masolat(forras: &Path, cel: &Path) -> io::Result<()> {
+    let mut bajtok = fs::read(forras)?;
+    if let Some(utolso) = bajtok.last_mut() {
+        *utolso = utolso.wrapping_add(1);
+    }
+    fs::write(cel, bajtok)
+}
+
+#[test]
+fn mas_fajlrendszerre_ellenorzott_masolat_utan_torli_a_forrast() -> Eredmeny {
+    let tar = Tar::uj("masolat")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    let tartalom = vec![7_u8; 200_000];
+    ir(&forras.join("a.jpg"), &tartalom)?;
+    let ido = fs::metadata(forras.join("a.jpg"))
+        .and_then(|adat| adat.modified())
+        .map_err(|e| e.to_string())?;
+    let muveletek = Muveletek {
+        kot: kotes_nelkul,
+        ..Muveletek::valodi()
+    };
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &muveletek)?;
+
+    assert_eq!(eredmeny.hibas, Vec::new());
+    assert!(!forras.join("a.jpg").exists());
+    assert_eq!(olvas(&cel.join("a.jpg"))?, tartalom);
+    let uj_ido = fs::metadata(cel.join("a.jpg"))
+        .and_then(|adat| adat.modified())
+        .map_err(|e| e.to_string())?;
+    assert_eq!(uj_ido, ido, "a módosítási idő a képpel megy");
+    assert_eq!(fajlok(&cel)?, vec!["a.jpg"], "nem maradhat ideiglenes fájl");
+    Ok(())
+}
+
+/// Más lemez, de a célmappán belül van hardlink (ez a szokásos eset).
+fn kotes_csak_mappan_belul(forras: &Path, cel: &Path) -> io::Result<()> {
+    if forras.parent() != cel.parent() {
+        return Err(io::Error::from(io::ErrorKind::CrossesDevices));
+    }
+    fs::hard_link(forras, cel)
+}
+
+#[test]
+fn hibas_masolatnal_a_forras_megmarad() -> Eredmeny {
+    type Muvelet = fn(&Path, &Path) -> io::Result<()>;
+    let kotesek: [(&str, Muvelet); 2] = [
+        ("nincs-kotes", kotes_nelkul),
+        ("mas-lemez", kotes_csak_mappan_belul),
+    ];
+    let masolasok: [(&str, Muvelet); 2] =
+        [("csonka", csonka_masolat), ("romlott", romlott_masolat)];
+    for (kot_nev, kot) in kotesek {
+        for (masol_nev, masol) in masolasok {
+            let nev = format!("{kot_nev}-{masol_nev}");
+            let tar = Tar::uj(&nev)?;
+            let forras = tar.mappa("innen")?;
+            let cel = tar.mappa("ide")?;
+            ir(&forras.join("a.jpg"), b"0123456789")?;
+            let muveletek = Muveletek {
+                kot,
+                masol,
+                ..Muveletek::valodi()
+            };
+
+            let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &muveletek)?;
+
+            assert_eq!(eredmeny.hibas.len(), 1, "{nev}");
+            assert_eq!(olvas(&forras.join("a.jpg"))?, b"0123456789", "{nev}");
+            assert_eq!(fajlok(&cel)?, Vec::<String>::new(), "{nev}");
+        }
+    }
+    Ok(())
+}
+
+/// A `zarolt` nevű mappából nem lehet törölni (írásvédett forrás, nyitva tartott fájl).
+fn zarolt_forras(ut: &Path) -> io::Result<()> {
+    let zarolt = ut.parent().and_then(Path::file_name) == Some("zarolt".as_ref());
+    if zarolt {
+        return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+    }
+    fs::remove_file(ut)
+}
+
+#[test]
+fn ha_a_forras_nem_torolheto_a_celban_nem_marad_masolat() -> Eredmeny {
+    let tar = Tar::uj("zarolt")?;
+    let forras = tar.mappa("zarolt")?;
+    let cel = tar.mappa("ide")?;
+    ir(&forras.join("a.jpg"), b"kep")?;
+    ir(&forras.join(".picasa.ini"), b"[a.jpg]\r\nstar=yes\r\n")?;
+    ir(&forras.join(".picasaoriginals/a.jpg"), b"eredeti")?;
+    let muveletek = Muveletek {
+        torol: zarolt_forras,
+        ..Muveletek::valodi()
+    };
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &muveletek)?;
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    assert_eq!(olvas(&forras.join("a.jpg"))?, b"kep");
+    assert_eq!(olvas(&forras.join(".picasaoriginals/a.jpg"))?, b"eredeti");
+    assert_eq!(
+        olvas(&forras.join(".picasa.ini"))?,
+        b"[a.jpg]\r\nstar=yes\r\n"
+    );
+    assert!(!cel.join("a.jpg").exists(), "nem maradhat kettőzött kép");
+    assert!(!cel.join(".picasa.ini").exists());
+    Ok(())
+}
+
+/// A `b.jpg` törlése elbukik: a köteg közepén szakad meg egy kép áthelyezése.
+fn b_nem_torolheto(ut: &Path) -> io::Result<()> {
+    let forrasban = ut.parent().and_then(Path::file_name) == Some("innen".as_ref());
+    if forrasban && ut.file_name() == Some("b.jpg".as_ref()) {
+        return Err(io::Error::from(io::ErrorKind::Interrupted));
+    }
+    fs::remove_file(ut)
+}
+
+#[test]
+fn a_felbeszakadt_koteg_egyetlen_kepet_sem_veszit() -> Eredmeny {
+    let tar = Tar::uj("felbeszakad")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    for nev in ["a.jpg", "b.jpg", "c.jpg"] {
+        ir(&forras.join(nev), nev.as_bytes())?;
+    }
+    let muveletek = Muveletek {
+        torol: b_nem_torolheto,
+        ..Muveletek::valodi()
+    };
+    let utak = vec![
+        forras.join("a.jpg"),
+        forras.join("b.jpg"),
+        forras.join("c.jpg"),
+    ];
+    let terv = terv(utak, &cel, UtkozesHazirend::Atnevezes)?;
+    let mut haladas = Vec::new();
+
+    let eredmeny = vegrehajt(&terv, &muveletek, &mut |kesz, ossz| {
+        haladas.push((kesz, ossz))
+    });
+
+    assert_eq!(eredmeny.kesz.len(), 2);
+    assert_eq!(eredmeny.hibas.len(), 1);
+    assert_eq!(haladas, vec![(1, 3), (2, 3), (3, 3)]);
+    assert_eq!(olvas(&cel.join("a.jpg"))?, b"a.jpg");
+    assert_eq!(olvas(&forras.join("b.jpg"))?, b"b.jpg");
+    assert_eq!(olvas(&cel.join("c.jpg"))?, b"c.jpg");
+    Ok(())
+}
+
+fn irasvedett(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::Error::from(io::ErrorKind::PermissionDenied))
+}
+
+#[test]
+fn irasvedett_celnal_minden_kep_a_helyen_marad_es_az_ok_latszik() -> Eredmeny {
+    let tar = Tar::uj("irasvedett")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("védett cél")?;
+    ir(&forras.join("a.jpg"), b"kep")?;
+    ir(&forras.join(".picasa.ini"), b"[a.jpg]\r\nstar=yes\r\n")?;
+    let muveletek = Muveletek {
+        kot: irasvedett,
+        masol: irasvedett,
+        ..Muveletek::valodi()
+    };
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &muveletek)?;
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    assert!(
+        eredmeny.hibas[0].1.contains("írásvédett"),
+        "{:?}",
+        eredmeny.hibas
+    );
+    assert_eq!(olvas(&forras.join("a.jpg"))?, b"kep");
+    assert_eq!(
+        olvas(&forras.join(".picasa.ini"))?,
+        b"[a.jpg]\r\nstar=yes\r\n"
+    );
+    assert_eq!(fajlok(&cel)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_sajat_mappajaban_levo_kep_nem_kerul_a_tervbe() -> Eredmeny {
+    let tar = Tar::uj("sajat")?;
+    let a = tar.mappa("a")?;
+    let b = tar.mappa("b")?;
+    ir(&a.join("1.jpg"), b"1")?;
+    ir(&b.join("2.jpg"), b"2")?;
+    let utak = vec![a.join("1.jpg"), b.join("2.jpg")];
+
+    assert_eq!(mas_mappaban_levok(utak.clone(), &b), vec![a.join("1.jpg")]);
+    assert_eq!(
+        mas_mappaban_levok(utak, &a.join(".")),
+        vec![b.join("2.jpg")]
+    );
+    Ok(())
+}
+
+#[test]
+fn eltunt_celmappanal_a_bemenet_hibat_ad() -> Eredmeny {
+    let tar = Tar::uj("eltunt")?;
+    let forras = tar.mappa("innen")?;
+    ir(&forras.join("a.jpg"), b"kep")?;
+
+    assert!(bemenet_beolvas(vec![forras.join("a.jpg")], &tar.gyoker.join("nincs")).is_err());
+    assert_eq!(olvas(&forras.join("a.jpg"))?, b"kep");
+    Ok(())
+}

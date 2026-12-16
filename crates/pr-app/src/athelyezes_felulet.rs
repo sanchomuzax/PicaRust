@@ -1,0 +1,313 @@
+//! Az áthelyezés felülete (#548): a húzás célsora, a PicasaPy párbeszédei és a háttérszál.
+//!
+//! A felület szála itt sem nyúl a lemezhez: a bemenet beolvasása és a mozgatás is külön szálon
+//! fut. A rácsot és a képszámokat a mappafigyelő frissíti.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread::JoinHandle;
+
+use slint::{ComponentHandle, Model, SharedString};
+
+use crate::athelyezes::{self, Muveletek};
+use crate::fajlmuveletek::{
+    hiba_parbeszed, osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny,
+    MuveletFajta, ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
+};
+use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
+
+use super::racs_felulet::FeluletiEsemeny;
+
+/// A mappasor magassága a hasábon (`oldalsav.slint`).
+const SOR_MAGAS: f32 = 22.0;
+/// A hasáb legkisebb szélessége, és ennyi marad a rácsnak (`app.slint`).
+const HASAB_MIN: f32 = 240.0;
+
+/// A mappalista látható területe az ablak koordinátáiban.
+#[derive(Clone, Copy, Debug)]
+struct Hasab {
+    szelesseg: f32,
+    teteje: f32,
+    magassag: f32,
+    /// A `ListView` `viewport-y` értéke: görgetve negatív.
+    gorgetes: f32,
+}
+
+/// A pont alatti mappasor sorszáma.
+fn sor_a_pontban(x: f32, y: f32, hasab: Hasab, sor_db: usize) -> Option<usize> {
+    let belul =
+        x >= 0.0 && x < hasab.szelesseg && y >= hasab.teteje && y < hasab.teteje + hasab.magassag;
+    if !belul {
+        return None;
+    }
+    let sor = ((y - hasab.teteje - hasab.gorgetes) / SOR_MAGAS).floor();
+    // a `belul` és a nem pozitív görgetés miatt a hányados nem negatív
+    let sor = sor.max(0.0) as usize;
+    (sor < sor_db).then_some(sor)
+}
+
+/// A húzás célsora a pontban: csak valódi mappasor lehet.
+fn cel_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<(usize, PathBuf)> {
+    if app.get_mappak_csukva() {
+        return None;
+    }
+    let ablak = app.window().size().to_logical(app.window().scale_factor());
+    let hasab = Hasab {
+        szelesseg: app
+            .get_oldalsav_szelesseg()
+            .max(HASAB_MIN)
+            .min((ablak.width - HASAB_MIN).max(HASAB_MIN)),
+        teteje: app.get_mappafejlec_y() + SOR_MAGAS,
+        magassag: app.get_oldalsav_magassag(),
+        gorgetes: app.get_oldalsav_gorgetes(),
+    };
+    let mappak = app.get_mappak();
+    let sor = sor_a_pontban(x, y, hasab, mappak.row_count())?;
+    let elem = mappak.row_data(sor)?;
+    (elem.fajta == "folder").then(|| (sor, PathBuf::from(elem.ut.as_str())))
+}
+
+/// A húzás és a párbeszédek visszahívásai; a döntés az eseménysorban születik, hogy a húzás
+/// előtti kattintás biztosan megelőzze.
+pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
+    let allapot = app.global::<AthelyezesAllapot>();
+    let gyenge = app.as_weak();
+    allapot.on_mozog(move |x, y| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let sor = cel_a_pontban(&app, x, y)
+            .and_then(|(sor, _)| i32::try_from(sor).ok())
+            .unwrap_or(-1);
+        app.global::<AthelyezesAllapot>().set_cel_sor(sor);
+    });
+    let gyenge = app.as_weak();
+    let ki = felulet_ki.clone();
+    allapot.on_ejtes(move |id, x, y| {
+        let Some(app) = gyenge.upgrade() else { return };
+        app.global::<AthelyezesAllapot>().set_cel_sor(-1);
+        if let (Ok(id), Some((_, cel))) = (usize::try_from(id), cel_a_pontban(&app, x, y)) {
+            let _ = ki.send(FeluletiEsemeny::AthelyezesKerelem(id, cel));
+        }
+    });
+    let ki = felulet_ki.clone();
+    allapot.on_valasz(move |kod| {
+        let _ = ki.send(FeluletiEsemeny::AthelyezesValasz(kod));
+    });
+}
+
+/// A végrehajtó szál üzenetei.
+enum Jelentes {
+    Halad(usize, usize),
+    Kesz(KotegEredmeny),
+}
+
+#[derive(Default)]
+enum Szakasz {
+    #[default]
+    Nyugalom,
+    /// A háttérszál olvassa a mappákat.
+    Elokeszites(Receiver<Result<Option<FajlmuveletBemenet>, String>>),
+    /// Megerősítés vagy névütközés.
+    Kerdes(Box<FajlmuveletFolyamat>),
+    Vegrehajtas {
+        jelentesek: Receiver<Jelentes>,
+        cel: PathBuf,
+    },
+    /// Összegzés vagy hiba, az OK-ra vár.
+    Lezaras,
+}
+
+/// Az áthelyezés folyamata; egyszerre egy kérés fut.
+#[derive(Default)]
+pub(super) struct AthelyezesKezelo {
+    szakasz: Szakasz,
+    szal: Option<JoinHandle<()>>,
+}
+
+impl Drop for AthelyezesKezelo {
+    /// Kilépéskor a folyamatban lévő áthelyezés befejeződik, nem szakad félbe.
+    fn drop(&mut self) {
+        if let Some(szal) = self.szal.take() {
+            let _ = szal.join();
+        }
+    }
+}
+
+impl AthelyezesKezelo {
+    /// Új kérés a húzásból; a saját mappájára ejtett képekkel nincs teendő.
+    pub(super) fn kerelem(&mut self, utak: Vec<PathBuf>, cel: PathBuf) {
+        if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
+            return;
+        }
+        let (ki, be) = mpsc::channel();
+        std::thread::spawn(move || {
+            let utak = athelyezes::mas_mappaban_levok(utak, &cel);
+            let bemenet = if utak.is_empty() {
+                Ok(None)
+            } else {
+                athelyezes::bemenet_beolvas(utak, &cel)
+                    .map(Some)
+                    .map_err(|hiba| format!("{}: {hiba}", cel.display()))
+            };
+            let _ = ki.send(bemenet);
+        });
+        self.szakasz = Szakasz::Elokeszites(be);
+    }
+
+    /// Az időzítőütem teendője: a háttérszálak eredményei.
+    pub(super) fn utem(&mut self, app: &AppWindow) {
+        match std::mem::take(&mut self.szakasz) {
+            Szakasz::Elokeszites(be) => match be.try_recv() {
+                Ok(Ok(Some(bemenet))) => {
+                    let folyamat =
+                        FajlmuveletFolyamat::indit(InditasMod::MappabaAthelyezes, bemenet);
+                    self.kovetkezo_lepes(app, Box::new(folyamat));
+                }
+                Ok(Ok(None)) => {}
+                Ok(Err(hiba)) => self.hiba(app, hiba),
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::Elokeszites(be),
+                Err(TryRecvError::Disconnected) => {
+                    self.hiba(app, "a mappák beolvasása megszakadt".to_owned());
+                }
+            },
+            Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
+            egyeb => self.szakasz = egyeb,
+        }
+    }
+
+    /// Válasz a látszó párbeszédre.
+    pub(super) fn valasz(&mut self, app: &AppWindow, kod: i32) {
+        match std::mem::take(&mut self.szakasz) {
+            Szakasz::Kerdes(mut folyamat) => {
+                if matches!(folyamat.allapot(), ParbeszedAllapot::Megerosites(_)) {
+                    folyamat.megerosites_valasz(kod == 1 || kod == 3);
+                } else {
+                    match kod {
+                        0 => folyamat.utkozes_valasz(None),
+                        1 => folyamat.utkozes_valasz(Some(UtkozesHazirend::Atnevezes)),
+                        2 => folyamat.utkozes_valasz(Some(UtkozesHazirend::Kihagyas)),
+                        // ütközésnél az Enter nem dönt a felhasználó helyett
+                        _ => folyamat.allapot(),
+                    };
+                }
+                self.kovetkezo_lepes(app, folyamat);
+            }
+            Szakasz::Lezaras => bezar(app),
+            egyeb => self.szakasz = egyeb,
+        }
+    }
+
+    /// A modell állapotához tartozó párbeszéd, vagy a végrehajtás indítása.
+    fn kovetkezo_lepes(&mut self, app: &AppWindow, folyamat: Box<FajlmuveletFolyamat>) {
+        let felulet = app.global::<AthelyezesAllapot>();
+        match folyamat.allapot() {
+            ParbeszedAllapot::Megerosites(p) => {
+                felulet.set_cim(p.cim_magyar.into());
+                felulet.set_szoveg(SharedString::from(p.uzenet_magyar.as_str()));
+                felulet.set_gomb(p.elfogado_magyar.into());
+                felulet.set_lap(AthelyezesLap::Megerosites);
+                self.szakasz = Szakasz::Kerdes(folyamat);
+            }
+            ParbeszedAllapot::UtkozesValasztas(p) => {
+                felulet.set_cim(p.cim_magyar.into());
+                felulet.set_szoveg(p.uzenet_magyar.into());
+                felulet.set_lap(AthelyezesLap::Utkozes);
+                self.szakasz = Szakasz::Kerdes(folyamat);
+            }
+            ParbeszedAllapot::VegrehajtasraKesz(terv) => self.indit(app, terv.clone()),
+            ParbeszedAllapot::Megszakitva => bezar(app),
+        }
+    }
+
+    fn indit(&mut self, app: &AppWindow, terv: VegrehajtasiTerv) {
+        let felulet = app.global::<AthelyezesAllapot>();
+        let osszes = terv.lepesek.len();
+        // PicasaPy: a haladás ablaka csak több fájlnál látszik
+        if osszes > 1 {
+            felulet.set_cim("Fájlok áthelyezése".into());
+            felulet.set_cel_szoveg(
+                format!("Fájlok áthelyezése ide: {}", terv.celmappa.display()).into(),
+            );
+            felulet.set_szamlalo(szamlalo(0, osszes));
+            felulet.set_arany(0.0);
+            felulet.set_lap(AthelyezesLap::Halad);
+        } else {
+            felulet.set_lap(AthelyezesLap::Nincs);
+        }
+        if let Some(szal) = self.szal.take() {
+            let _ = szal.join();
+        }
+        let cel = terv.celmappa.clone();
+        let (ki, be) = mpsc::channel();
+        self.szal = Some(std::thread::spawn(move || {
+            let eredmeny = athelyezes::vegrehajt(&terv, &Muveletek::valodi(), &mut |kesz, ossz| {
+                let _ = ki.send(Jelentes::Halad(kesz, ossz));
+            });
+            let _ = ki.send(Jelentes::Kesz(eredmeny));
+        }));
+        self.szakasz = Szakasz::Vegrehajtas {
+            jelentesek: be,
+            cel,
+        };
+    }
+
+    fn haladas(&mut self, app: &AppWindow, jelentesek: Receiver<Jelentes>, cel: PathBuf) {
+        let felulet = app.global::<AthelyezesAllapot>();
+        loop {
+            match jelentesek.try_recv() {
+                Ok(Jelentes::Halad(kesz, osszes)) => {
+                    felulet.set_szamlalo(szamlalo(kesz, osszes));
+                    felulet.set_arany(kesz as f32 / osszes.max(1) as f32);
+                }
+                Ok(Jelentes::Kesz(eredmeny)) => {
+                    for (ut, hiba) in &eredmeny.hibas {
+                        crate::naplo(&format!(
+                            "athelyezes: {} -> {}: {hiba}",
+                            ut.display(),
+                            cel.display()
+                        ));
+                    }
+                    let lap = osszegzes(MuveletFajta::Athelyezes, &eredmeny, UtSzabaly::futo());
+                    match lap {
+                        Some(lap) => {
+                            felulet.set_cim(lap.cim_magyar.into());
+                            felulet.set_szoveg(SharedString::from(lap.uzenet_magyar.as_str()));
+                            felulet.set_lap(AthelyezesLap::Osszegzes);
+                            self.szakasz = Szakasz::Lezaras;
+                        }
+                        None => bezar(app),
+                    }
+                    return;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    self.hiba(app, "az áthelyezés váratlanul megszakadt".to_owned());
+                    return;
+                }
+            }
+        }
+        self.szakasz = Szakasz::Vegrehajtas { jelentesek, cel };
+    }
+
+    fn hiba(&mut self, app: &AppWindow, uzenet: String) {
+        let lap = hiba_parbeszed("move", uzenet);
+        let felulet = app.global::<AthelyezesAllapot>();
+        felulet.set_cim(lap.cim_magyar.into());
+        felulet.set_szoveg(SharedString::from(lap.uzenet.as_str()));
+        felulet.set_lap(AthelyezesLap::Hiba);
+        self.szakasz = Szakasz::Lezaras;
+    }
+}
+
+fn bezar(app: &AppWindow) {
+    app.global::<AthelyezesAllapot>()
+        .set_lap(AthelyezesLap::Nincs);
+}
+
+/// A PicasaPy magyar fordítása: „%2 / %1 fájl áthelyezése”.
+fn szamlalo(kesz: usize, osszes: usize) -> SharedString {
+    format!("{osszes} / {kesz} fájl áthelyezése").into()
+}
+
+#[cfg(test)]
+#[path = "athelyezes_felulet_tesztek.rs"]
+mod tesztek;

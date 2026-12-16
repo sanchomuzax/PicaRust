@@ -48,6 +48,7 @@ pub(super) fn bekot_visszahivasok(
     allapot: &Rc<RefCell<Allapot>>,
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
+    super::athelyezes_felulet::bekot(app, felulet_ki);
     let kep_ki = felulet_ki.clone();
     app.on_kep_kattintas(move |id, ctrl, shift| {
         let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
@@ -161,6 +162,10 @@ pub(crate) enum FeluletiEsemeny {
     PicasaMappakUjratoltese(PathBuf),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
+    /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
+    AthelyezesKerelem(usize, PathBuf),
+    /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
+    AthelyezesValasz(i32),
     RejtettKepekKapcsolo,
     RejtettJelszoImport,
     RejtettJelszoBekuldes(String),
@@ -412,6 +417,11 @@ impl Kezelo {
                     }
                 }
                 FeluletiEsemeny::CsillagozottakKijelolese => self.csillagozottak_kijelolese(app),
+                FeluletiEsemeny::AthelyezesKerelem(id, cel) => {
+                    let utak = self.huzott_utak(id);
+                    self.athelyezes.kerelem(utak, cel);
+                }
+                FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes.valasz(app, kod),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
                 }
@@ -432,6 +442,19 @@ impl Kezelo {
                 }
             }
         }
+    }
+
+    /// A húzott képek útjai: a teljes kijelölés, ha a lenyomott kép is benne van.
+    pub(super) fn huzott_utak(&self, lenyomott: usize) -> Vec<PathBuf> {
+        let mut idk = self.kijeloles.kijelolt().to_vec();
+        if !idk.contains(&lenyomott) {
+            return Vec::new();
+        }
+        idk.sort_unstable();
+        let allapot = self.allapot.borrow();
+        idk.iter()
+            .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
+            .collect()
     }
 
     fn kep_kattintasa(&mut self, app: &AppWindow, id: usize, ctrl: bool, shift: bool) {

@@ -98,7 +98,6 @@ impl Proba {
             }],
         );
         let oldalsav_kezelo = Rc::new(RefCell::new(oldalsav_kezelo));
-
         let (felulet_ki, felulet_be) = mpsc::channel();
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
         let diavetites =
@@ -133,6 +132,7 @@ impl Proba {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
+            athelyezes: Default::default(),
         };
         visszahivasok(
             &app,

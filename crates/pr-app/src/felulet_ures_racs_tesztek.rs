@@ -97,6 +97,7 @@ impl Proba {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki),
+            athelyezes: Default::default(),
         };
         Ok(Self {
             kezelo,
