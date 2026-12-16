@@ -84,10 +84,15 @@ pub(super) fn feldolgoz_eredmenyt(
             eredeti,
         } => {
             let allapot = allapot.borrow();
-            if allapot.nezett == Some(id)
-                && allapot.fotok.get(id) == Some(&foto)
-                && allapot.nagy_kep_sorszam() == megnyitas_sorszam
-            {
+            if let Some(aktualis_id) = allapot.nezett.filter(|&aktualis_id| {
+                allapot.fotok.get(aktualis_id) == Some(&foto)
+                    && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+            }) {
+                if aktualis_id != id {
+                    naplo(&format!(
+                        "nagy kép sorszáma mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
+                    ));
+                }
                 if let Some(hiba) = filters_hiba {
                     app.global::<HibasavAllapot>()
                         .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
@@ -95,7 +100,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 if let Some(eredeti) = eredeti {
                     szerkeszto
                         .borrow_mut()
-                        .kep_betoltve_vagassal(id, lanc, crop, eredeti);
+                        .kep_betoltve_vagassal(aktualis_id, lanc, crop, eredeti);
                     app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
                 }
                 if let Some(kep) = kep {
@@ -107,7 +112,10 @@ pub(super) fn feldolgoz_eredmenyt(
         Eredmeny::SzerkesztoKep { id, verzio, kep } => {
             if szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
                 match kep {
-                    Ok(kep) => app.set_nezo_kep(kep_slintbe(&kep)),
+                    Ok(kep) => {
+                        szerkeszto.borrow_mut().kep_kirajzolva(verzio);
+                        app.set_nezo_kep(kep_slintbe(&kep));
+                    }
                     Err(hiba) => app
                         .global::<HibasavAllapot>()
                         .set_szoveg(format!("Szerkesztési előnézet: {hiba}").into()),

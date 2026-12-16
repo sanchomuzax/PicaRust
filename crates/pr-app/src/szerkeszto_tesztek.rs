@@ -550,3 +550,39 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
     assert_eq!(szerkesztett.dimensions(), (80, 120));
     Ok(())
 }
+
+#[test]
+fn tdd546_elozetes_verzio_kirajzolasig_es_uj_betoltesig_ervenyes() -> Result<(), Box<dyn Error>> {
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(0);
+    assert!(szerkeszto.kep_betoltve(0, String::new(), std::sync::Arc::new(RgbImage::new(2, 2))));
+
+    let _ = szerkeszto.deritofeny_elonezet(0.3);
+    let elso = szerkeszto.verzio();
+    let _ = szerkeszto.deritofeny_elonezet(0.6);
+    let masodik = szerkeszto.verzio();
+
+    assert!(
+        szerkeszto.eredmeny_ervenyes(0, elso),
+        "a második előnézet előtt az első is kirajzolható"
+    );
+    szerkeszto.kep_kirajzolva(masodik);
+    assert!(
+        !szerkeszto.eredmeny_ervenyes(0, elso),
+        "a második kirajzolása után az első már elavult"
+    );
+
+    szerkeszto.betoltes_kezdese(1);
+    assert!(!szerkeszto.eredmeny_ervenyes(0, elso));
+    assert!(!szerkeszto.eredmeny_ervenyes(0, masodik));
+    assert!(!szerkeszto.eredmeny_ervenyes(1, elso));
+    assert!(!szerkeszto.eredmeny_ervenyes(1, masodik));
+
+    assert!(szerkeszto.kep_betoltve(1, String::new(), std::sync::Arc::new(RgbImage::new(2, 2))));
+    let _ = szerkeszto.deritofeny_elonezet(0.4);
+    let harmadik = szerkeszto.verzio();
+    assert!(szerkeszto.eredmeny_ervenyes(1, harmadik));
+    szerkeszto.uresre();
+    assert!(!szerkeszto.eredmeny_ervenyes(1, harmadik));
+    Ok(())
+}

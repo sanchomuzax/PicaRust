@@ -31,6 +31,8 @@ pub(crate) struct Szerkeszto {
     deritofeny_megszakitas_elotti: Option<f64>,
     deritofeny_latogatas_alap: Option<String>,
     verzio: u64,
+    betoltes_verzio: u64,
+    kirajzolt_verzio: u64,
 }
 
 impl Szerkeszto {
@@ -77,6 +79,8 @@ impl Szerkeszto {
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
         self.verzio = self.verzio.wrapping_add(1);
+        self.betoltes_verzio = self.verzio;
+        self.kirajzolt_verzio = self.verzio;
     }
 
     pub(crate) fn uresre(&mut self) {
@@ -93,6 +97,8 @@ impl Szerkeszto {
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
         self.verzio = self.verzio.wrapping_add(1);
+        self.betoltes_verzio = self.verzio;
+        self.kirajzolt_verzio = self.verzio;
     }
 
     /// A háttérszálon feldolgozott kép kerül a szerkesztési munkák alapjául.
@@ -122,11 +128,18 @@ impl Szerkeszto {
         self.crop = crop.clone();
         self.crop_nyitaskor = crop;
         self.verzio = verzio.wrapping_add(1);
+        self.betoltes_verzio = self.verzio;
+        self.kirajzolt_verzio = self.verzio;
         true
     }
 
     pub(crate) fn kep_id(&self) -> Option<usize> {
         self.kep_id
+    }
+
+    /// Mappaváltozás után a változatlan fotó új rácssorszámát veszi át.
+    pub(crate) fn kep_id_frissitese(&mut self, uj_id: Option<usize>) {
+        self.kep_id = uj_id;
     }
 
     pub(crate) fn lanc(&self) -> &str {
@@ -145,8 +158,12 @@ impl Szerkeszto {
         self.verzio
     }
 
-    pub(crate) fn eredmeny_ervenyes(&self, kep_id: usize, verzio: u64) -> bool {
-        self.kep_id == Some(kep_id) && self.verzio == verzio
+    pub(crate) fn eredmeny_ervenyes(&self, _kep_id: usize, verzio: u64) -> bool {
+        self.kep_id.is_some() && verzio > self.betoltes_verzio && verzio > self.kirajzolt_verzio
+    }
+
+    pub(crate) fn kep_kirajzolva(&mut self, verzio: u64) {
+        self.kirajzolt_verzio = self.kirajzolt_verzio.max(verzio);
     }
 
     pub(crate) fn feluleti_allapot(&self) -> SzerkesztoAllapot {
