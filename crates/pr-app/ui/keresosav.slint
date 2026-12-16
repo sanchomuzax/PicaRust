@@ -7,7 +7,7 @@
 // a mért PicasaPy-érték szerint 47 képpontra áll az ablak jobb szélétől.
 
 import { MenuAllapot } from "menusor.slint";
-import { SzovegMenuFogo } from "szovegmenu.slint";
+import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
 
 export global KeresoAllapot {
     in-out property <string> szoveg;
@@ -163,6 +163,7 @@ export component Keresosav inherits Rectangle {
         ? max(root.gomb-bal + (KeresoAllapot.dupe-aktiv ? 105px : 80px),
             min(root.width * 0.4 + 238px, root.mezo-jobb - 120px))
         : 345px;
+    private property <int> mezo-id: 0;
     private property <bool> visszavonhato: false;
     private property <string> utolso-szoveg: "";
     private property <string> figyelt-szoveg: KeresoAllapot.szoveg;
@@ -170,6 +171,18 @@ export component Keresosav inherits Rectangle {
         if (self.figyelt-szoveg != root.utolso-szoveg) {
             root.utolso-szoveg = self.figyelt-szoveg;
             root.visszavonhato = false;
+            SzovegMenuAllapot.mezo-alaphelyzet(root.mezo-id, self.figyelt-szoveg);
+        }
+    }
+
+    function visszavon() {
+        if (SzovegMenuAllapot.mezo-visszavonas(root.mezo-id)) {
+            root.utolso-szoveg = SzovegMenuAllapot.visszavont-szoveg;
+            root.visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
+            KeresoAllapot.szoveg = SzovegMenuAllapot.visszavont-szoveg;
+            mezo.set-selection-offsets(SzovegMenuAllapot.visszavont-kurzor,
+                SzovegMenuAllapot.visszavont-kurzor);
+            KeresoAllapot.szoveg-valtozott(KeresoAllapot.szoveg);
         }
     }
 
@@ -228,6 +241,7 @@ export component Keresosav inherits Rectangle {
             y: 0px;
             width: parent.width;
             height: parent.height;
+            mezo-id: root.mezo-id;
             kijelolt: mezo.anchor-position-byte-offset != mezo.cursor-position-byte-offset;
             nem-ures: mezo.text != "";
             visszavonhato: root.visszavonhato;
@@ -245,7 +259,8 @@ export component Keresosav inherits Rectangle {
             color: #1c1b19;
             edited => {
                 root.utolso-szoveg = self.text;
-                root.visszavonhato = true;
+                root.visszavonhato = SzovegMenuAllapot.mezo-szerkesztve(
+                    root.mezo-id, self.text, self.cursor-position-byte-offset);
                 KeresoAllapot.szoveg-valtozott(self.text);
             }
             key-pressed(esemeny) => {
@@ -255,6 +270,18 @@ export component Keresosav inherits Rectangle {
                     MenuAllapot.billentyu(esemeny.text, esemeny.modifiers.control,
                         esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
                     return accept;
+                }
+                if (SzovegMenuAllapot.visszavonas-billentyu(esemeny.text, esemeny.modifiers.control,
+                        esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta)) {
+                    root.visszavon();
+                    return accept;
+                }
+                if (SzovegMenuAllapot.gepeles-toro-billentyu(esemeny.text, esemeny.modifiers.control,
+                        esemeny.modifiers.alt, esemeny.modifiers.meta)) {
+                    SzovegMenuAllapot.mezo-gepeles-megtorve(root.mezo-id,
+                        SzovegMenuAllapot.beillesztes-billentyu(esemeny.text,
+                            esemeny.modifiers.control, esemeny.modifiers.shift,
+                            esemeny.modifiers.alt, esemeny.modifiers.meta));
                 }
                 if (esemeny.text == Key.Escape) {
                     KeresoAllapot.torles();
