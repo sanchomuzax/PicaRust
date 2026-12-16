@@ -48,6 +48,7 @@ pub(super) fn bekot_visszahivasok(
     allapot: &Rc<RefCell<Allapot>>,
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
+    super::athelyezes_felulet::bekot(app, felulet_ki);
     let kep_ki = felulet_ki.clone();
     app.on_kep_kattintas(move |id, ctrl, shift| {
         let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
@@ -161,6 +162,16 @@ pub(crate) enum FeluletiEsemeny {
     PicasaMappakUjratoltese(PathBuf),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
+    /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
+    AthelyezesKerelem(usize, PathBuf),
+    /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
+    AthelyezesValasz(i32),
+    RejtettKepekKapcsolo,
+    RejtettJelszoImport,
+    RejtettJelszoBekuldes(String),
+    RejtettJelszoCsereKerve,
+    RejtettJelszoTorlesKerve,
+    RejtettJelszoMegse,
 }
 
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
@@ -183,9 +194,28 @@ pub(super) fn bekot_nezet_menu(
         if crate::belyegfelirat::MODOK.contains(&mod_ertek) {
             oldalsav.borrow_mut().felirat_mod_felhasznaloi_valtas = true;
             let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(mod_ertek.to_owned()));
+        } else if azonosito == "menuViewHidden" {
+            let _ = felirat_ki.send(FeluletiEsemeny::RejtettKepekKapcsolo);
         } else {
             super::oldalsav_felulet::nezet_menu_valasztas(&app, &allapot, &oldalsav, azonosito);
         }
+    });
+    let hidden = app.global::<crate::felulet_generalt::RejtettJelszoAllapot>();
+    let jelszo_ki = felulet_ki.clone();
+    hidden.on_bekuldes(move |jelszo| {
+        let _ = jelszo_ki.send(FeluletiEsemeny::RejtettJelszoBekuldes(jelszo.into()));
+    });
+    let csere_ki = felulet_ki.clone();
+    hidden.on_csere_kerve(move || {
+        let _ = csere_ki.send(FeluletiEsemeny::RejtettJelszoCsereKerve);
+    });
+    let torles_ki = felulet_ki.clone();
+    hidden.on_torles_kerve(move || {
+        let _ = torles_ki.send(FeluletiEsemeny::RejtettJelszoTorlesKerve);
+    });
+    let megse_ki = felulet_ki.clone();
+    hidden.on_megse_kert(move || {
+        let _ = megse_ki.send(FeluletiEsemeny::RejtettJelszoMegse);
     });
 }
 
@@ -195,6 +225,10 @@ pub(super) fn alkalmaz_indulo_beallitas(
     app: &AppWindow,
     indulo: crate::munkasok::InduloBeallitas,
 ) {
+    let rejtett_beallitas = (
+        indulo.tarolt.rejtettek_latszanak.clone(),
+        indulo.tarolt.rejtett_jelszo_lenyomat.clone(),
+    );
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
@@ -209,6 +243,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
             kezelo.belyegfelirat_mod_beallit(app, &mod_ertek, false);
         }
     }
+    super::rejtett_kepek_felulet::indulo_beallitas(kezelo, app, rejtett_beallitas);
 }
 
 /// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
@@ -344,8 +379,11 @@ impl Kezelo {
                         let a = self.allapot.borrow();
                         a.mappa_index_ut(&ut)
                             .and_then(|index| a.mappak.get(index))
-                            .filter(|mappa| mappa.tartomany.db > 0)
-                            .map(|mappa| mappa.tartomany.elso)
+                            .map(|mappa| mappa.tartomany)
+                            // a szűrt vagy rejtett kép nem jelölhető ki
+                            .and_then(|t| {
+                                (t.elso..t.elso + t.db).find(|id| a.foto_helye(*id).is_some())
+                            })
                     };
                     if let Some(id) = id {
                         self.kep_kattintasa(app, id, false, false);
@@ -379,8 +417,44 @@ impl Kezelo {
                     }
                 }
                 FeluletiEsemeny::CsillagozottakKijelolese => self.csillagozottak_kijelolese(app),
+                FeluletiEsemeny::AthelyezesKerelem(id, cel) => {
+                    let utak = self.huzott_utak(id);
+                    self.athelyezes.kerelem(utak, cel);
+                }
+                FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes.valasz(app, kod),
+                FeluletiEsemeny::RejtettKepekKapcsolo => {
+                    super::rejtett_kepek_felulet::kapcsolo(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoImport => {
+                    super::rejtett_kepek_felulet::zarj_importalt_jelszoval(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoBekuldes(jelszo) => {
+                    super::rejtett_kepek_felulet::jelszo_bekuldese(self, app, &jelszo);
+                }
+                FeluletiEsemeny::RejtettJelszoCsereKerve => {
+                    super::rejtett_kepek_felulet::csere_kerese(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoTorlesKerve => {
+                    super::rejtett_kepek_felulet::torles_kerese(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoMegse => {
+                    super::rejtett_kepek_felulet::megse(self, app);
+                }
             }
         }
+    }
+
+    /// A húzott képek útjai: a teljes kijelölés, ha a lenyomott kép is benne van.
+    pub(super) fn huzott_utak(&self, lenyomott: usize) -> Vec<PathBuf> {
+        let mut idk = self.kijeloles.kijelolt().to_vec();
+        if !idk.contains(&lenyomott) {
+            return Vec::new();
+        }
+        idk.sort_unstable();
+        let allapot = self.allapot.borrow();
+        idk.iter()
+            .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
+            .collect()
     }
 
     fn kep_kattintasa(&mut self, app: &AppWindow, id: usize, ctrl: bool, shift: bool) {
@@ -478,7 +552,7 @@ impl Kezelo {
         let aktiv_mappa = self.aktiv_mappa_index(app);
         let allapot = self.allapot.borrow();
         // szűrés közben a találat nélküli mappa nincs a rácsban, ezért nem lehet célpont
-        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        let a_racsban = |mappa: &usize| !allapot.racs_szurt() || allapot.fejlec_db(*mappa) > 0;
         self.kijeloles
             .kurzor()
             .and_then(|sor| mappa_a_kepnel(&allapot, sor))
@@ -497,7 +571,7 @@ impl Kezelo {
         let aktiv_mappa = self.aktiv_mappa_index(app);
         let allapot = self.allapot.borrow();
         // szűrés közben a találat nélküli mappa nincs a rácsban, ezért nem lehet célpont
-        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        let a_racsban = |mappa: &usize| !allapot.racs_szurt() || allapot.fejlec_db(*mappa) > 0;
         let mappa_csoportja = |mappa: usize| {
             allapot
                 .mappak
@@ -526,7 +600,7 @@ impl Kezelo {
     fn kijeloles_megforditasa(&mut self, app: &AppWindow) {
         let aktiv_mappa = self.aktiv_mappa_index(app);
         let allapot = self.allapot.borrow();
-        let a_racsban = |mappa: &usize| !allapot.szurt() || allapot.fejlec_db(*mappa) > 0;
+        let a_racsban = |mappa: &usize| !allapot.racs_szurt() || allapot.fejlec_db(*mappa) > 0;
         let mappa_csoportja = |mappa: usize| {
             allapot
                 .mappak
@@ -581,7 +655,7 @@ impl Kezelo {
     pub(super) fn kijeloles_frissites(&mut self, app: &AppWindow) {
         // a szűrés által elrejtett kép nem maradhat kijelölve
         let allapot = self.allapot.borrow();
-        if allapot.szurt() {
+        if allapot.racs_szurt() {
             self.kijeloles.szukit(|id| allapot.foto_helye(id).is_some());
         }
         drop(allapot);

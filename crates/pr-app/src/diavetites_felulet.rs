@@ -147,7 +147,7 @@ impl DiavetitesKezelo {
         let Ok(allapot) = self.allapot.try_borrow() else {
             return (Vec::new(), 0);
         };
-        let azonositok: Vec<usize> = if allapot.szurt() {
+        let azonositok: Vec<usize> = if allapot.racs_szurt() {
             (0..allapot.lathato_db())
                 .filter_map(|hely| allapot.foto_a_helyen(hely))
                 .collect()

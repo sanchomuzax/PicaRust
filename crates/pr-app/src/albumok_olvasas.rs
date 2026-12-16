@@ -39,6 +39,7 @@ pub(crate) struct AlbumForras {
     index_ut: PathBuf,
     inik: Ujjlenyomat,
     csillagos: HashSet<PathBuf>,
+    rejtett_mappak: HashSet<PathBuf>,
     indulo_olvasatlan: HashSet<PathBuf>,
     fuggoben: bool,
     sikertelen: u8,
@@ -50,6 +51,7 @@ impl AlbumForras {
             index_ut: gyorstar.join(INDEX_FAJL),
             inik: Ujjlenyomat::new(),
             csillagos: HashSet::new(),
+            rejtett_mappak: HashSet::new(),
             indulo_olvasatlan: HashSet::new(),
             fuggoben: false,
             sikertelen: 0,
@@ -79,6 +81,7 @@ impl AlbumForras {
             }
         });
         self.csillagos = csillagos.clone();
+        self.rejtett_mappak = lista.rejtett_mappak().clone();
         self.indulo_olvasatlan = olvasatlan;
         (sorok, lista, csillagos)
     }
@@ -103,19 +106,27 @@ impl AlbumForras {
         let (lista, csillagos) = match self.indexbol(mappak, false) {
             Ok(IndexEredmeny {
                 lista, csillagos, ..
-            }) => (lista, csillagos),
+            }) => {
+                self.rejtett_mappak = lista.rejtett_mappak().clone();
+                (lista, csillagos)
+            }
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
                 self.sikertelen += 1;
                 if self.sikertelen < INDEX_PROBAK {
                     return None;
                 }
-                index_nelkul(mappak)
+                let jelenlegi: HashSet<PathBuf> =
+                    mappak.iter().map(|mappa| mappa.ut.clone()).collect();
+                let mut rejtett = rejtett_mappak_az_ini_bol(mappak);
+                rejtett.extend(self.rejtett_mappak.intersection(&jelenlegi).cloned());
+                index_nelkul_mappakkal(mappak, rejtett)
             }
         };
         self.fuggoben = false;
         self.sikertelen = 0;
         self.csillagos = csillagos;
+        self.rejtett_mappak = lista.rejtett_mappak().clone();
         Some(lista)
     }
 
@@ -135,14 +146,36 @@ impl AlbumForras {
         } else {
             HashSet::new()
         };
-        let sorok = index.mappa_rendezesi_sorok(false)?;
+        let sorok = index.mappa_rendezesi_sorok(true)?;
+        let lathato_mappak: HashSet<PathBuf> = index
+            .mappa_rendezesi_sorok(false)?
+            .into_iter()
+            .map(|sor| PathBuf::from(sor.ut))
+            .collect();
+        let rejtett_mappak: HashSet<PathBuf> = sorok
+            .iter()
+            .map(|sor| PathBuf::from(&sor.ut))
+            .filter(|ut| !lathato_mappak.contains(ut))
+            .collect();
         let (adatok, index_sorrend) = index.album_mappa_adatok_es_index_sorrend(mappak)?;
         let csillagos = index.csillagos_kepek()?.into_iter().collect();
         let idok = index.idorend_idok()?;
         let albumdatumok = index.idorend_albumdatumok()?;
+        let rejtett_mappa_kepek = mappak
+            .iter()
+            .filter(|mappa| rejtett_mappak.contains(&mappa.ut))
+            .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
+            .collect();
+        let mut sajat_rejtettek = HashSet::new();
+        for mappa in &rejtett_mappak {
+            let kepek = index.kepek_bongeszeshez(mappa)?;
+            sajat_rejtettek.extend(kepek.into_iter().filter(|kep| kep.rejtett).map(|k| k.ut));
+        }
         let lista = albumlista_beolvas(mappak, Some(&adatok), Some(&index_sorrend), most_ns())
             .idokkal(idok.kepek, idok.helyi_eltolas_mp)
-            .albumdatumokkal(albumdatumok);
+            .albumdatumokkal(albumdatumok)
+            .rejtett_mappakkal(rejtett_mappak, rejtett_mappa_kepek)
+            .sajat_rejtettekkel(sajat_rejtettek);
         Ok(IndexEredmeny {
             sorok,
             lista,
@@ -152,7 +185,76 @@ impl AlbumForras {
     }
 }
 
+/// A már felépített indexből ismét lekéri a rejtett mappákat. Háttérszálon hívandó.
+pub(crate) fn rejtett_mappak_ujraolvasasa(gyorstar: &Path) -> Result<HashSet<PathBuf>, String> {
+    let _sor = index_sor::sorra_var();
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    // a megnyitás üres indexet hozna létre, és attól minden rejtett kép láthatóvá válna
+    if !index_ut.is_file() {
+        return Err(format!("nincs index: {}", index_ut.display()));
+    }
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    let minden = index
+        .mappa_rendezesi_sorok(true)
+        .map_err(|hiba| hiba.to_string())?;
+    let lathato: HashSet<PathBuf> = index
+        .mappa_rendezesi_sorok(false)
+        .map_err(|hiba| hiba.to_string())?
+        .into_iter()
+        .map(|sor| PathBuf::from(sor.ut))
+        .collect();
+    Ok(minden
+        .into_iter()
+        .map(|sor| PathBuf::from(sor.ut))
+        .filter(|ut| !lathato.contains(ut))
+        .collect())
+}
+
+/// Az indexből újraolvasott rejtett mappák és képek.
+#[derive(Debug, Default)]
+pub struct RejtettAdatok {
+    pub mappak: HashSet<PathBuf>,
+    /// Minden rejtett kép, a rejtett mappáké is.
+    pub kepek: HashSet<PathBuf>,
+    /// Közülük a saját `hidden` jelzőjükkel rejtettek.
+    pub sajat: HashSet<PathBuf>,
+}
+
+/// A rejtett képek és mappák útvonalait az indexből ismét lekéri.
+pub(crate) fn rejtett_adatok_ujraolvasasa(gyorstar: &Path) -> Result<RejtettAdatok, String> {
+    let mappak = rejtett_mappak_ujraolvasasa(gyorstar)?;
+    let _sor = index_sor::sorra_var();
+    let index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    let mut kepek = HashSet::new();
+    let mut sajat = HashSet::new();
+    for mappa in index.mappak().map_err(|hiba| hiba.to_string())? {
+        for kep in index
+            .kepek_bongeszeshez(&mappa.ut)
+            .map_err(|hiba| hiba.to_string())?
+        {
+            if kep.rejtett {
+                sajat.insert(kep.ut.clone());
+            }
+            if kep.rejtett || mappak.contains(&mappa.ut) {
+                kepek.insert(kep.ut);
+            }
+        }
+    }
+    Ok(RejtettAdatok {
+        mappak,
+        kepek,
+        sajat,
+    })
+}
+
 fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {
+    index_nelkul_mappakkal(mappak, rejtett_mappak_az_ini_bol(mappak))
+}
+
+fn index_nelkul_mappakkal(
+    mappak: &[Mappa],
+    rejtett_mappak: HashSet<PathBuf>,
+) -> (AlbumLista, HashSet<PathBuf>) {
     let adatok = album_mappa_adatok_mappakbol(mappak);
     let csillagos = adatok
         .iter()
@@ -160,10 +262,43 @@ fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {
         .filter(|foto| foto.csillagos)
         .map(|foto| foto.ut.clone())
         .collect();
-    (
-        albumlista_beolvas(mappak, Some(&adatok), None, most_ns()),
-        csillagos,
-    )
+    let rejtett_mappa_kepek = mappak
+        .iter()
+        .filter(|mappa| rejtett_mappak.contains(&mappa.ut))
+        .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
+        .collect();
+    let lista = albumlista_beolvas(mappak, Some(&adatok), None, most_ns())
+        .rejtett_mappakkal(rejtett_mappak, rejtett_mappa_kepek);
+    (lista, csillagos)
+}
+
+fn rejtett_mappak_az_ini_bol(mappak: &[Mappa]) -> HashSet<PathBuf> {
+    mappak
+        .iter()
+        .filter(|mappa| picasa_ini_rejtett_mappa(&mappa.ut))
+        .map(|mappa| mappa.ut.clone())
+        .collect()
+}
+
+fn picasa_ini_rejtett_mappa(mappa: &Path) -> bool {
+    INI_NEVEK
+        .iter()
+        .map(|nev| mappa.join(nev))
+        .find(|ut| ut.is_file())
+        .and_then(|ut| std::fs::read(ut).ok())
+        .and_then(|bajtok| pr_ini::IniDocument::parse(&bajtok).ok())
+        .and_then(|dokumentum| {
+            let szakasz = dokumentum.section("Picasa")?;
+            Some(
+                ["P2category", "category"]
+                    .into_iter()
+                    .filter_map(|kulcs| szakasz.get(kulcs))
+                    .map(str::trim)
+                    .find(|ertek| !ertek.is_empty())?
+                    .eq_ignore_ascii_case("Hidden Folders"),
+            )
+        })
+        .unwrap_or(false)
 }
 
 fn most_ns() -> u128 {

@@ -1,0 +1,6 @@
+celsor 0 214 240 22
+megerosites 304 264 392 112
+utkozes 304 256 392 129
+osszegzes 304 264 392 112
+halad 314 262 372 115
+uj-mappa 208 182 585 315

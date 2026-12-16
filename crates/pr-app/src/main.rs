@@ -69,6 +69,8 @@ pub mod keptalca;
 // A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
 pub mod adatbazis_athelyezes;
 pub mod fajlmuveletek;
+// A terv végrehajtása a lemezen (#548).
+mod athelyezes;
 pub mod gyujtemeny_jelszo;
 // A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
 pub mod helyek_megerosites;
@@ -137,10 +139,10 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, DiavetitesAllapot, ElsoInditasAllapot, HelyiMenuAllapot,
-    HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
-    MenuPanel, MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot,
-    SzovegMenuAllapot, TarsitasAllapot,
+    AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
+    ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem,
+    MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
+    PicasaMappaAjanlat, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

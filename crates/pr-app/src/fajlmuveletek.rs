@@ -25,7 +25,8 @@ mod ut;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use eredetik::{eredeti_hely_szabad, nev_bontas, EredetiHalmaz};
+use eredetik::{eredeti_hely_szabad, EredetiHalmaz};
+pub(crate) use eredetik::{nev_bontas, tizedes_szamjegy};
 pub use eredetik::{EredetiMappaAllapot, EredetiMappaFajta, KiseroFajl};
 pub use osszegzes_modul::{
     hiba_parbeszed, hibaok_szoveg, osszegzes, osszegzes_szamokbol, HibaParbeszed, KotegEredmeny,

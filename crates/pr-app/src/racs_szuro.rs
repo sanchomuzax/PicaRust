@@ -3,7 +3,7 @@
 //! képsorok a látszó képek listájának helyeire mutatnak.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::Allapot;
 use crate::elrendezes::{self, SorTipus, Tartomany};
@@ -12,6 +12,10 @@ use crate::elrendezes::{self, SorTipus, Tartomany};
 #[derive(Default)]
 pub(super) struct Szures {
     talalatok: Option<HashSet<PathBuf>>,
+    rejtettek: HashSet<PathBuf>,
+    /// Azok a rejtettek, amelyeket a kép saját `hidden` jelzője rejt, nem a mappájuk.
+    sajat_rejtettek: HashSet<PathBuf>,
+    rejtettek_latszanak: bool,
     /// A látszó képek azonosítói növekvő sorrendben, ami a mappák sorrendje.
     lathato: Vec<usize>,
     /// Mappánként a látszó képek helye a `lathato` listában.
@@ -30,9 +34,54 @@ impl Allapot {
         self.szures.talalatok.is_some()
     }
 
+    pub(crate) fn racs_szurt(&self) -> bool {
+        self.szures.talalatok.is_some()
+            || (!self.szures.rejtettek_latszanak && !self.szures.rejtettek.is_empty())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rejtettek_beallit(&mut self, rejtettek: HashSet<PathBuf>) {
+        self.rejtett_adatok_beallit(rejtettek.clone(), rejtettek);
+    }
+
+    /// Az összes rejtett kép, és közülük azok, amelyeket a saját jelzőjük rejt.
+    pub(crate) fn rejtett_adatok_beallit(
+        &mut self,
+        rejtettek: HashSet<PathBuf>,
+        sajat_rejtettek: HashSet<PathBuf>,
+    ) -> bool {
+        if self.szures.rejtettek == rejtettek && self.szures.sajat_rejtettek == sajat_rejtettek {
+            return false;
+        }
+        self.szures.rejtettek = rejtettek;
+        self.szures.sajat_rejtettek = sajat_rejtettek;
+        self.valtozat += 1;
+        self.elrendez();
+        true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rejtett_e(&self, ut: &Path) -> bool {
+        self.szures.rejtettek.contains(ut)
+    }
+
+    /// A cella halványítása: a PicasaPy csak a kép saját jelzőjét nézi, a rejtett mappáét nem.
+    pub(super) fn halvany_e(&self, ut: &Path) -> bool {
+        self.szures.sajat_rejtettek.contains(ut)
+    }
+
+    pub(crate) fn rejtettek_latszanak(&mut self, latszanak: bool) {
+        if self.szures.rejtettek_latszanak == latszanak {
+            return;
+        }
+        self.szures.rejtettek_latszanak = latszanak;
+        self.valtozat += 1;
+        self.elrendez();
+    }
+
     /// A rácsban látszó képek száma.
     pub(crate) fn lathato_db(&self) -> usize {
-        if self.szurt() {
+        if self.racs_szurt() {
             self.szures.lathato.len()
         } else {
             self.fotok.len()
@@ -45,18 +94,23 @@ impl Allapot {
 
     /// A sorok a megadott oszlopszámmal; szűrés közben a találat nélküli mappa kimarad.
     pub(super) fn sorok_oszlopra(&mut self, oszlop: usize) -> Vec<SorTipus> {
-        let Some(talalatok) = &self.szures.talalatok else {
+        if !self.racs_szurt() {
             return elrendezes::sorok(&self.tartomanyok(), oszlop);
-        };
+        }
         let mut lathato = Vec::new();
         let mut mappankent = Vec::with_capacity(self.mappak.len());
         for mappa in &self.mappak {
             let Tartomany { elso, db } = mappa.tartomany;
             let eddig = lathato.len();
             lathato.extend((elso..elso + db).filter(|id| {
-                self.fotok
-                    .get(*id)
-                    .is_some_and(|foto| talalatok.contains(&foto.ut))
+                self.fotok.get(*id).is_some_and(|foto| {
+                    self.szures
+                        .talalatok
+                        .as_ref()
+                        .is_none_or(|talalatok| talalatok.contains(&foto.ut))
+                        && (self.szures.rejtettek_latszanak
+                            || !self.szures.rejtettek.contains(&foto.ut))
+                })
             }));
             mappankent.push(Tartomany {
                 elso: eddig,
@@ -75,7 +129,7 @@ impl Allapot {
 
     /// A rács egy helyén álló kép azonosítója.
     pub(crate) fn foto_a_helyen(&self, hely: usize) -> Option<usize> {
-        if self.szurt() {
+        if self.racs_szurt() {
             self.szures.lathato.get(hely).copied()
         } else {
             Some(hely)
@@ -84,7 +138,7 @@ impl Allapot {
 
     /// A kép helye a rácsban; `None`, ha a szűrés elrejti.
     pub(crate) fn foto_helye(&self, id: usize) -> Option<usize> {
-        if self.szurt() {
+        if self.racs_szurt() {
             self.szures.lathato.binary_search(&id).ok()
         } else {
             Some(id)
@@ -94,7 +148,7 @@ impl Allapot {
     /// A mappa fejlécébe írt képszám: szűrés közben a találatoké.
     pub(crate) fn fejlec_db(&self, mappa: usize) -> usize {
         let teljes = self.mappak.get(mappa).map_or(0, |m| m.teljes_db);
-        if !self.szurt() {
+        if !self.racs_szurt() {
             return teljes;
         }
         self.szures.mappankent.get(mappa).map_or(0, |t| t.db)
@@ -270,5 +324,44 @@ mod tesztek {
             &Valtozasok::default(),
         );
         assert_eq!(sorok(&mut allapot), ["a (3)", "1 2 3", "c (1)", "4"]);
+    }
+
+    #[test]
+    fn a_racs_szurt_es_a_talalatok_rejtettekkel_egyutt_helyesen_szur() {
+        let mut allapot = allapot();
+        assert!(!allapot.racs_szurt());
+
+        let rejtettek: HashSet<PathBuf> = [PathBuf::from("a/2"), PathBuf::from("b/4")].into();
+        let valtozat_elotti = allapot.valtozat;
+        allapot.rejtettek_beallit(rejtettek.clone());
+        assert!(allapot.valtozat > valtozat_elotti);
+        let valtozat_ism = allapot.valtozat;
+        allapot.rejtettek_beallit(rejtettek);
+        assert_eq!(allapot.valtozat, valtozat_ism);
+
+        // Rejtettek elrejtve, keresés nélkül.
+        assert!(allapot.racs_szurt());
+        assert!(!allapot.szurt());
+        assert_eq!(sorok(&mut allapot), ["a (2)", "0 2", "c (2)", "4 5"]);
+
+        // Keresés és rejtettek szűrése együtt.
+        allapot.szurd(utak(&["a/1", "a/2", "b/4", "c/5"]));
+        assert!(allapot.racs_szurt());
+        assert!(allapot.szurt());
+        assert_eq!(sorok(&mut allapot), ["a (1)", "0", "c (1)", "4"]);
+
+        // Rejtettek bekapcsolása a keresés mellett is láthatóvá teszi őket.
+        allapot.rejtettek_latszanak(true);
+        assert!(allapot.racs_szurt());
+        assert_eq!(
+            sorok(&mut allapot),
+            ["a (2)", "0 1", "b (1)", "3", "c (1)", "4"]
+        );
+
+        // Keresés törlése + rejtettek látszanak -> teljes, szűretlen rács.
+        allapot.szurd(None);
+        assert!(!allapot.racs_szurt());
+        assert!(!allapot.szurt());
+        assert_eq!(allapot.lathato_db(), 6);
     }
 }

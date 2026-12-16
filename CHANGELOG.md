@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.50.0] - 2026-12-16
+
+- A Nézet menüben kapcsolhatók a rejtett képek és mappák, a gyűjteményjelszó védelmével (#461).
+
 ## [0.49.0] - 2026-12-16
 
 - A Nézet menü Kis indexképek és Normál indexképek tétele már működik (Ctrl+1, Ctrl+2), a pipa a rács tényleges méretét mutatja, a csúszkával beállítottat is, és a menük pipája a PicasaPy-éval egyező alakú lett (#528).

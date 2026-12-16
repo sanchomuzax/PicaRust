@@ -78,6 +78,7 @@ fn keresest_kuld(
         KeresoKeres::Szures {
             sorszam,
             szuro: SzuroAllapot::default().kereses("tenger"),
+            rejtettek_latszanak: false,
         },
     ] {
         kereso.send(keres).map_err(|h| h.to_string())?;
@@ -114,7 +115,9 @@ fn a_kereses_es_az_albumfrissites_a_kozos_sorban_varja_meg_egymast() -> Result<(
     let sor = sorra_var();
     keresest_kuld(&kereso, &mappak, 1)?;
     let (album_ki, album_be) = mpsc::channel();
-    let album = std::thread::spawn(move || album_ki.send(forras.frissites(&mappak, true)));
+    let album = std::thread::spawn(move || {
+        let _ = album_ki.send(forras.frissites(&mappak, true));
+    });
     assert!(
         valaszok.recv_timeout(VARAKOZAS).is_err(),
         "a keresés nem várta meg a sorát"
