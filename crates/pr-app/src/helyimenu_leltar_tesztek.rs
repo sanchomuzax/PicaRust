@@ -298,10 +298,13 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "contextMenuOpenWithApp",
             "contextMenuOpenWithChoose",
             "contextMenuOpenWithNative",
+            "contextMenuLocate",
             "folderMenuSelectAll",
             "folderMenuClearSelection",
             "folderMenuInvertSelection",
-            "viewerMenuBackToLibrary"
+            "folderMenuLocate",
+            "viewerMenuBackToLibrary",
+            "hierMenuLocateOnDisk"
         ]
     );
     assert_eq!(
@@ -311,10 +314,13 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "contextMenuOpenWithApp",
             "contextMenuOpenWithChoose",
             "contextMenuOpenWithNative",
+            "contextMenuLocate",
             "folderMenuSelectAll",
             "folderMenuClearSelection",
             "folderMenuInvertSelection",
-            "viewerMenuBackToLibrary"
+            "folderMenuLocate",
+            "viewerMenuBackToLibrary",
+            "hierMenuLocateOnDisk"
         ]
     );
     // a nézőmenü tétele ugyanazt a parancsot hívja, mint az Esc billentyű (`viewer.kerBezaras()`)

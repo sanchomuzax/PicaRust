@@ -21,6 +21,10 @@ export global HelyiMenuAllapot {
     // a rács kijelölése (a racs_felulet.rs írja): a kijelölt képek száma és a rács szerinti első
     in property <int> kijelolt-db: 0;
     in property <int> elso-kijelolt: -1;
+    // a jobb kattintott mappasor (az oldalsáv írja a menükérés előtt): útvonala, és hogy a
+    // fanézet köztes, saját kép nélküli sora-e
+    in-out property <string> mappa-ut;
+    in-out property <bool> mappa-koztes;
 
     // a kép sorszáma, kijelölt-e, és a mutató helye
     callback kep-kerve(int, bool, length, length);

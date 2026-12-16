@@ -354,7 +354,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsImportFromPicasa ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
-        "menuViewThumbCaptionResolution"
+        "menuViewThumbCaptionResolution menuFolderLocate"
     )));
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
@@ -380,6 +380,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.remove("menuFileAddFolder");
     vart_elo.remove("menuToolsFolderManager");
     vart_elo.insert("menuViewLibraryView".to_string());
+    // a Nézőben a mutatott kép kereshető a lemezen
+    vart_elo.insert("menuFileLocate".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
         pipalt,

@@ -442,6 +442,15 @@ impl Allapot {
             .map(|m| m.ut.to_string_lossy().into_owned())
     }
 
+    /// A kijelölt képek útvonalai rácssorrendben.
+    pub(crate) fn kijelolt_utak(&self) -> Vec<PathBuf> {
+        self.kijelolt
+            .iter()
+            .filter_map(|&id| self.fotok.get(id))
+            .map(|foto| foto.ut.clone())
+            .collect()
+    }
+
     pub(crate) fn kijelolt_elso(&self) -> Option<usize> {
         self.kijelolt.iter().next().copied()
     }
