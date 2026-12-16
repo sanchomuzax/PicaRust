@@ -305,7 +305,7 @@ fn valodi_egeresemenyes_szerkeszto_munkafolyamat_es_kattintaselnyeles() -> Resul
         // 4. Derítőfény csúszka húzása, a csúszkán ÉS a panelen kívüli felengedéssel.
         // x=165 => (165 - 101 - 8)/111 = 56/111 = 0.504505; y=450 kívül esik a csúszkán és fülön.
         p.huz(109.0, 350.0, 165.0, 450.0);
-        p.varj("deritofeny mentés", |_p| {
+        p.varj("derítőfény mentése", |_p| {
             std::fs::read_to_string(&ini)
                 .map(|s| s.contains("filters=autocolor=1;fill=1,0.504505;"))
                 .unwrap_or(false)

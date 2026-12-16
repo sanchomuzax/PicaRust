@@ -347,7 +347,7 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
         };
         let nyers = belyegkep::dekodol_tajolva(&foto.ut, 960)
             .map(|k| belyegkep::kicsinyit(k, 1024, 768))
-            .map_err(|e| naplo(&format!("kepnyitasi hiba: {e}")));
+            .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
         let (kep, eredeti) = match nyers {
             Ok(nyers) => {
                 let eredeti = Arc::new(nyers);
