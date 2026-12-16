@@ -7,8 +7,11 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use pr_ini::iras::{szakasz_atvitel, van_szakasz};
+use pr_ini::iras::{
+    forras_utvonal, szakasz_atvitel, szakasz_atvitel_vagy_semmi, van_szakasz, SzakaszHiba,
+};
 
 use crate::fajlmuveletek::{
     FajlTeendo, FajlmuveletBemenet, KotegEredmeny, MuveletFajta, VegrehajtasiTerv,
@@ -18,6 +21,10 @@ use crate::fajlmuveletek::{
 mod fajl;
 #[path = "athelyezes_kiserok.rs"]
 mod kisero;
+#[path = "athelyezes_naptar.rs"]
+pub mod naptar;
+#[path = "athelyezes_uj_mappa.rs"]
+pub mod uj_mappa;
 
 use fajl::biztos_athelyezes;
 pub use fajl::Muveletek;
@@ -40,17 +47,22 @@ pub fn bemenet_beolvas(utak: Vec<PathBuf>, cel: &Path) -> io::Result<Fajlmuvelet
                     .map(|elem| elem.file_name().to_string_lossy().into_owned())
                     .collect();
                 forras_nevek.insert(szulo.to_path_buf(), nevek);
-                forras_eredetik.insert(szulo.to_path_buf(), kisero::mappa_allapota(szulo));
+                // tervezéshez a nem olvasható mappa üres; a hibát a képenkénti lépés mondja ki
+                forras_eredetik.insert(
+                    szulo.to_path_buf(),
+                    kisero::mappa_allapota(szulo).unwrap_or_default(),
+                );
             }
         }
         let kiserok = kisero::kiserok(ut)
+            .unwrap_or_default()
             .into_iter()
             .map(|(fajta, _)| fajta)
             .collect();
         forras_kiserok.insert(ut.clone(), kiserok);
     }
     Ok(FajlmuveletBemenet::uj(utak, cel, cel_nevek, forras_nevek)
-        .with_cel_eredetik(kisero::mappa_allapota(cel))
+        .with_cel_eredetik(kisero::mappa_allapota(cel).unwrap_or_default())
         .with_forras_eredetik(forras_eredetik)
         .with_forras_kiserok(forras_kiserok))
 }
@@ -114,18 +126,63 @@ fn ok_szoveg(hiba: &io::Error) -> String {
 /// Egy már elmozdított kísérő: honnan hová került.
 type Mozgas = (PathBuf, PathBuf);
 
+/// A Windows megosztási és zárolási hibája, máshol `EAGAIN`, `EBUSY`, `ETXTBSY`.
+#[cfg(windows)]
+const ATMENETI_KODOK: [i32; 2] = [32, 33];
+#[cfg(not(windows))]
+const ATMENETI_KODOK: [i32; 3] = [11, 16, 26];
+
+/// Víruskereső vagy szinkronprogram rövid zárolása (PicasaPy `_is_transient_lock_error`).
+fn atmeneti_hiba(hiba: &io::Error) -> bool {
+    matches!(
+        hiba.kind(),
+        io::ErrorKind::PermissionDenied | io::ErrorKind::WouldBlock
+    ) || hiba
+        .raw_os_error()
+        .is_some_and(|kod| ATMENETI_KODOK.contains(&kod))
+}
+
+fn atmeneti_szakaszhiba(hiba: &SzakaszHiba) -> bool {
+    let (SzakaszHiba::CelIras(hiba) | SzakaszHiba::ForrasTorles(hiba)) = hiba;
+    atmeneti_hiba(hiba)
+}
+
+/// Átmeneti zárolásnál a lépés 100 ms múlva még egyszer lefut (PicasaPy `batch.py`).
+fn ujraprobalva<T, E>(
+    mut lepes: impl FnMut() -> Result<T, E>,
+    atmeneti: fn(&E) -> bool,
+) -> Result<T, E> {
+    match lepes() {
+        Err(hiba) if atmeneti(&hiba) => {
+            std::thread::sleep(Duration::from_millis(100));
+            lepes()
+        }
+        eredmeny => eredmeny,
+    }
+}
+
+fn athelyez_ujraprobalva(forras: &Path, cel: &Path, muveletek: &Muveletek) -> io::Result<()> {
+    ujraprobalva(|| biztos_athelyezes(forras, cel, muveletek), atmeneti_hiba)
+}
+
+type Atvitel = fn(&Path, &Path, &str, &str) -> Result<bool, SzakaszHiba>;
+
 /// Az ini-szakasz átvitele egy fájl mellől a másik mellé; hamis, ha nem volt szakasz.
-fn szakaszt_visz(honnan: &Path, hova: &Path) -> Result<bool, String> {
+fn szakaszt_visz(honnan: &Path, hova: &Path, atvitel: Atvitel) -> Result<bool, SzakaszHiba> {
     let (Some(honnan_nev), Some(hova_nev)) = (honnan.file_name(), hova.file_name()) else {
         return Ok(false);
     };
-    szakasz_atvitel(
-        &honnan.with_file_name(INI),
-        &hova.with_file_name(INI),
-        &honnan_nev.to_string_lossy(),
-        &hova_nev.to_string_lossy(),
+    ujraprobalva(
+        || {
+            atvitel(
+                &honnan.with_file_name(INI),
+                &hova.with_file_name(INI),
+                &honnan_nev.to_string_lossy(),
+                &hova_nev.to_string_lossy(),
+            )
+        },
+        atmeneti_szakaszhiba,
     )
-    .map_err(|hiba| hiba.to_string())
 }
 
 /// Visszateszi a kísérőket és a szakaszaikat; a válasz a felhasználónak szóló figyelmeztetés.
@@ -133,12 +190,12 @@ fn visszavesz(fajlok: &[Mozgas], szakaszok: &[Mozgas], muveletek: &Muveletek) ->
     let mut ott_maradt = Vec::new();
     // előbb a szakaszok: utána a célmappa eredeti-mappája már eltűnhet
     for (honnan, hova) in szakaszok.iter().rev() {
-        if szakaszt_visz(hova, honnan).is_err() {
+        if szakaszt_visz(hova, honnan, szakasz_atvitel).is_err() {
             ott_maradt.push(hova.with_file_name(INI));
         }
     }
     for (honnan, hova) in fajlok.iter().rev() {
-        if biztos_athelyezes(hova, honnan, muveletek).is_err() {
+        if athelyez_ujraprobalva(hova, honnan, muveletek).is_err() {
             ott_maradt.push(hova.clone());
             continue;
         }
@@ -166,6 +223,71 @@ fn ures_mappat_torol(mappa: Option<&Path>) {
     }
 }
 
+/// A kísérők és a szakaszaik átvitele a kép előtt; bukásnál minden visszakerül. A válasz a
+/// visszavételhez szükséges két lista.
+fn kiserok_atvitele(
+    terv: Vec<Mozgas>,
+    muveletek: &Muveletek,
+) -> Result<(Vec<Mozgas>, Vec<Mozgas>), String> {
+    let mut fajlok = Vec::new();
+    let mut szakaszok = Vec::new();
+    for (honnan, hova) in terv {
+        let lepes = hova
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| athelyez_ujraprobalva(&honnan, &hova, muveletek));
+        if let Err(hiba) = lepes {
+            ures_mappat_torol(hova.parent());
+            let maradek = visszavesz(&fajlok, &szakaszok, muveletek);
+            return Err(format!(
+                "a megőrzött eredetit nem sikerült átvinni: {}{maradek}",
+                ok_szoveg(&hiba)
+            ));
+        }
+        fajlok.push((honnan, hova));
+    }
+    for (honnan, hova) in &fajlok {
+        match szakaszt_visz(honnan, hova, szakasz_atvitel_vagy_semmi) {
+            Ok(true) => szakaszok.push((honnan.clone(), hova.clone())),
+            Ok(false) => {}
+            Err(hiba) => {
+                let maradek = visszavesz(&fajlok, &szakaszok, muveletek);
+                return Err(format!("{hiba}{maradek}"));
+            }
+        }
+    }
+    Ok((fajlok, szakaszok))
+}
+
+/// A kép már átment, a beállításai nem teljesen: hol a kép, és hol maradtak a beállítások
+/// (PicasaPy `move.py`).
+fn felbemaradt_uzenet(forras: &Path, cel: &Path, hiba: &SzakaszHiba) -> String {
+    let forras_ini = forras.with_file_name(INI);
+    // a ténylegesen létező fájl: régi mappában ez a `Picasa.ini`
+    let forras_ini = forras_utvonal(&forras_ini).unwrap_or(forras_ini);
+    let nev = forras
+        .file_name()
+        .map(|nev| nev.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match hiba {
+        SzakaszHiba::CelIras(ok) => format!(
+            "a fájl átkerült ide: {}, de a hozzá tartozó .picasa.ini bejegyzést nem sikerült a \
+             célmappába írni ({}): {ok}. A kép beállításai (csillag, felirat, szerkesztések) \
+             egyelőre itt maradtak: {}",
+            cel.display(),
+            cel.with_file_name(INI).display(),
+            forras_ini.display()
+        ),
+        SzakaszHiba::ForrasTorles(ok) => format!(
+            "a fájl átkerült ide: {}, és a .picasa.ini bejegyzése is, de a régi bejegyzést nem \
+             sikerült törölni innen: {} ({ok}). A kép beállításai most mindkét mappa \
+             ini-fájljában szerepelnek; a forrásmappából a(z) [{nev}] szakasz kézzel törölhető.",
+            cel.display(),
+            forras_ini.display()
+        ),
+    }
+}
+
 /// Egy kép áthelyezése a kísérőivel és az ini-szakaszával. A hibaszöveg a felhasználóé.
 fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(), String> {
     if !forras.is_file() {
@@ -185,7 +307,9 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
     if van && szakasz_van(cel)? {
         return Err("a célmappa .picasa.ini fájljában már van ilyen nevű szakasz".to_owned());
     }
+    // a nem olvasható kísérőmappánál a kép sem mozdul: a kísérője különben lemaradna
     let terv: Vec<Mozgas> = kisero::kiserok(forras)
+        .map_err(|hiba| format!("a megőrzött eredeti mappája nem olvasható: {hiba}"))?
         .into_iter()
         .map(|(fajta, ut)| (ut, kisero::kisero_cel(cel, &fajta)))
         .collect();
@@ -196,44 +320,14 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
         ));
     }
 
-    let mut fajlok = Vec::new();
-    let mut szakaszok = Vec::new();
-    for (honnan, hova) in terv {
-        let lepes = hova
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| biztos_athelyezes(&honnan, &hova, muveletek));
-        if let Err(hiba) = lepes {
-            ures_mappat_torol(hova.parent());
-            let maradek = visszavesz(&fajlok, &szakaszok, muveletek);
-            return Err(format!(
-                "a megőrzött eredetit nem sikerült átvinni: {}{maradek}",
-                ok_szoveg(&hiba)
-            ));
-        }
-        fajlok.push((honnan, hova));
-    }
-    for (honnan, hova) in &fajlok {
-        match szakaszt_visz(honnan, hova) {
-            Ok(true) => szakaszok.push((honnan.clone(), hova.clone())),
-            Ok(false) => {}
-            Err(hiba) => {
-                let maradek = visszavesz(&fajlok, &szakaszok, muveletek);
-                return Err(format!("{hiba}{maradek}"));
-            }
-        }
-    }
-    if let Err(hiba) = biztos_athelyezes(forras, cel, muveletek) {
+    let (fajlok, szakaszok) = kiserok_atvitele(terv, muveletek)?;
+    if let Err(hiba) = athelyez_ujraprobalva(forras, cel, muveletek) {
         let maradek = visszavesz(&fajlok, &szakaszok, muveletek);
         return Err(format!("{}{maradek}", ok_szoveg(&hiba)));
     }
     if van {
-        szakaszt_visz(forras, cel).map_err(|hiba| {
-            format!(
-                "a fájl átkerült ide: {}, de a beállításait nem sikerült teljesen átvinni ({hiba})",
-                cel.display()
-            )
-        })?;
+        szakaszt_visz(forras, cel, szakasz_atvitel)
+            .map_err(|hiba| felbemaradt_uzenet(forras, cel, &hiba))?;
     }
     Ok(())
 }

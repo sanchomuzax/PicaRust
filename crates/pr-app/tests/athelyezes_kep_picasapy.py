@@ -7,6 +7,9 @@ Használat (a repó gyökeréből):
 
     QT_QPA_PLATFORM=offscreen PICASAPY_ROOT=<PicasaPy> <PicasaPy>/.venv/bin/python -B \
         crates/pr-app/tests/athelyezes_kep_picasapy.py --munka .tmp/picasapy-athelyezes
+
+A `--csak-naptar` csak a dátummező lenyíló naptárát veszi fel (`uj-mappa-naptar.png`), a
+`geometria.txt` többi sorát meghagyja.
 """
 
 from __future__ import annotations
@@ -120,6 +123,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--picasapy", type=Path, default=Path(os.environ.get("PICASAPY_ROOT", ".")))
     parser.add_argument("--munka", required=True, type=Path)
+    # csak a naptár képe (a többi referencia marad), a geometria sora frissül
+    parser.add_argument("--csak-naptar", action="store_true")
     parser.add_argument(
         "--kimenet",
         type=Path,
@@ -155,6 +160,45 @@ def main() -> None:
         kep = ablak.grabWindow()
         if not kep.save(str(args.kimenet / f"{nev}.png")):
             raise RuntimeError(f"nem menthető: {nev}")
+
+    def naptar_kep() -> None:
+        """A dátummező naptára: valódi kattintás a mező naptárjelére."""
+        d = keres("moveToNewFolderDialog")
+        kifejezes(d, f'openFor(["{kep}"], "2024-07-15T10:00:00")')
+        _var(qt_app, 30)
+        jel = d.findChild(QObject, "folderPropertiesDateCalendarButton")
+        jx = kifejezes(jel, "mapToItem(null, width / 2, height / 2).x")
+        jy = kifejezes(jel, "mapToItem(null, width / 2, height / 2).y")
+        gomb, modosito = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        QTest.mouseClick(ablak, gomb, modosito, QPoint(int(jx), int(jy)))
+        _var(qt_app, 30)
+        naptar = d.findChild(QObject, "folderPropertiesCalendar")
+        if naptar is None or not naptar.property("visible"):
+            raise RuntimeError("a naptar nem nyilt meg")
+        x = kifejezes(naptar, "contentItem.parent.mapToItem(null, 0, 0).x")
+        y = kifejezes(naptar, "contentItem.parent.mapToItem(null, 0, 0).y")
+        sz, m = naptar.property("width"), naptar.property("height")
+        geometria.append(f"uj-mappa-naptar {x:.0f} {y:.0f} {sz:.0f} {m:.0f}")
+        # a súgó ne takarjon a képen: az egér a bal alsó sarokba kerül
+        QTest.mouseMove(ablak, QPoint(5, 675))
+        ment("uj-mappa-naptar")
+
+    # a fájlműveleti párbeszédek lusta betöltésűek
+    parbeszedek = kifejezes(ablak, "fileOpsDialogs.ensure()")
+    _var(qt_app, 10)
+    kep = str(keptar / "2024-nyar" / "kep-0.jpg").replace('"', "")
+    if args.csak_naptar:
+        naptar_kep()
+        sorok = [
+            sor
+            for sor in (args.kimenet / "geometria.txt").read_text(encoding="utf-8").splitlines()
+            if not sor.startswith("uj-mappa-naptar ")
+        ] if (args.kimenet / "geometria.txt").exists() else []
+        (args.kimenet / "geometria.txt").write_text(
+            "\n".join(sorok + geometria) + "\n", encoding="utf-8"
+        )
+        print("\n".join(geometria))
+        os._exit(0)
 
     # a célsor: a második mappa sora, fölötte egy húzás
     def bejar(elem):
@@ -210,15 +254,13 @@ def main() -> None:
         kifejezes(d, "close()")
         _var(qt_app, 20)
 
-    # a fájlműveleti párbeszédek lusta betöltésűek
-    parbeszedek = kifejezes(ablak, "fileOpsDialogs.ensure()")
-    _var(qt_app, 10)
-    kep = str(keptar / "2024-nyar" / "kep-0.jpg").replace('"', "")
     parbeszed("moveConfirmDialog", f'openFor(["{kep}"], "{CEL_URL}")', "megerosites")
     parbeszed("duplicateNamesDialog", f'openFor("move", ["{kep}"], "{CEL_URL}")', "utkozes")
     parbeszed("batchSummaryDialog", 'showFor("move", 1, 1, 0, "")', "osszegzes")
     parbeszed("batchProgressDialog", f'report("move", "{CEL_URL}", 1, 3, 0)', "halad")
     parbeszed("moveToNewFolderDialog", f'openFor(["{kep}"], "2024-07-15T10:00:00")', "uj-mappa")
+
+    naptar_kep()
 
     (args.kimenet / "geometria.txt").write_text("\n".join(geometria) + "\n", encoding="utf-8")
     print("\n".join(geometria))

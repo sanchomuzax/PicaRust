@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::iras::{szakasz_atvitel, van_szakasz};
+use crate::iras::{szakasz_atvitel, van_szakasz, SzakaszHiba};
 
 struct Mappak {
     gyoker: PathBuf,
@@ -117,5 +117,67 @@ fn a_latin1_forras_ekezete_az_utf8_celban_is_olvashato() -> std::io::Result<()> 
         fs::read_to_string(&m.cel)?,
         "[Picasa]\r\nname=Őrség\r\n[a.jpg]\r\ncaption=Árvíz\r\n"
     );
+    Ok(())
+}
+
+#[test]
+fn celirasi_hibanal_a_forras_bajtra_megmarad_es_a_ket_hiba_uzenete_elter() -> std::io::Result<()> {
+    let eredeti = "; megjegyzés\r\n[a.jpg]\r\nstar=yes\r\n[b.jpg]\nrotate=rotate(1)";
+    // a cél ini-je helyén mappa áll: a célírás bukik el
+    let cel_bukik = Mappak::uj("celiras")?;
+    fs::write(&cel_bukik.forras, eredeti)?;
+    fs::create_dir(&cel_bukik.cel)?;
+
+    let elso = szakasz_atvitel(&cel_bukik.forras, &cel_bukik.cel, "a.jpg", "a.jpg");
+
+    assert!(matches!(elso, Err(SzakaszHiba::CelIras(_))), "{elso:?}");
+    assert_eq!(fs::read(&cel_bukik.forras)?, eredeti.as_bytes());
+
+    // a forrás biztonsági mentése helyén mappa áll: a forrásból törlés bukik el
+    let torles_bukik = Mappak::uj("forrastorles")?;
+    fs::write(&torles_bukik.forras, eredeti)?;
+    fs::create_dir(torles_bukik.forras.with_file_name(".picasa.ini.bak"))?;
+
+    let masodik = szakasz_atvitel(&torles_bukik.forras, &torles_bukik.cel, "a.jpg", "a.jpg");
+
+    assert!(
+        matches!(masodik, Err(SzakaszHiba::ForrasTorles(_))),
+        "{masodik:?}"
+    );
+    assert_eq!(fs::read(&torles_bukik.forras)?, eredeti.as_bytes());
+    let (Err(elso), Err(masodik)) = (elso, masodik) else {
+        return Err(std::io::Error::other("mindkettő hiba kellene"));
+    };
+    assert!(elso.to_string().starts_with("a célmappa"), "{elso}");
+    assert!(
+        masodik.to_string().starts_with("a forrásmappa"),
+        "{masodik}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_regi_picasa_ini_mindket_oldalon_valtozatlan_es_uj_picasa_ini_keszul() -> std::io::Result<()> {
+    let m = Mappak::uj("regi")?;
+    let forras_regi = m.forras.with_file_name("Picasa.ini");
+    let cel_regi = m.cel.with_file_name("Picasa.ini");
+    let forras_tartalom =
+        "[Picasa]\r\nname=Forrás\r\n[a.jpg]\r\nstar=yes\r\n[b.jpg]\r\nrotate=rotate(1)\r\n";
+    let cel_tartalom = "[Picasa]\r\nname=Cél\r\n[c.jpg]\r\nstar=yes\r\n";
+    fs::write(&forras_regi, forras_tartalom)?;
+    fs::write(&cel_regi, cel_tartalom)?;
+
+    assert!(szakasz_atvitel(&m.forras, &m.cel, "a.jpg", "a.jpg").is_ok_and(|volt| volt));
+
+    assert_eq!(
+        fs::read_to_string(&m.forras)?,
+        "[Picasa]\r\nname=Forrás\r\n[b.jpg]\r\nrotate=rotate(1)\r\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&m.cel)?,
+        format!("{cel_tartalom}[a.jpg]\r\nstar=yes\r\n")
+    );
+    assert_eq!(fs::read_to_string(&forras_regi)?, forras_tartalom);
+    assert_eq!(fs::read_to_string(&cel_regi)?, cel_tartalom);
     Ok(())
 }

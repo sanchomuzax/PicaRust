@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.53.0] - 2026-12-16
+
+- A rács bélyegképei a .picasa.ini szerinti elforgatással és tükrözéssel jelennek meg, és a szerkesztett képeken látszik a jobb felső kék sarokjel (#559).
+
 ## [0.52.0] - 2026-12-16
 
 - A rács bélyegképei a képek meglévő szerkesztéseit (vágás, effektek) is mutatják, és a `.picasa.ini` változása után maguktól frissülnek. (#549)
