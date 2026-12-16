@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use super::{alap_mappak, Proba};
 use crate::felulet::oldalsav_felulet;
 use crate::MenuAllapot;
 
-fn olvasatlan_mappa_elokeszites(p: &Proba, mappa: &PathBuf) -> Result<(), String> {
+fn olvasatlan_mappa_elokeszites(p: &Proba, mappa: &Path) -> Result<(), String> {
     let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
     let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
     index
@@ -27,7 +27,7 @@ fn olvasatlan_mappa_elokeszites(p: &Proba, mappa: &PathBuf) -> Result<(), String
     p.kezelo
         .oldalsav_kezelo
         .borrow_mut()
-        .olvasatlan_betoltese(&HashSet::from([mappa.clone()]));
+        .olvasatlan_betoltese(&HashSet::from([mappa.to_path_buf()]));
     Ok(())
 }
 
@@ -130,7 +130,8 @@ fn a_kilepes_megvarja_az_olvasatlan_torleset_a_kilepes_menupontnal() -> Result<(
 }
 
 #[test]
-fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() -> Result<(), String> {
+fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() -> Result<(), String>
+{
     let p = Proba::uj("kilepes_kozos_hatarido", alap_mappak(), &[])?;
     let iro = p
         .kezelo

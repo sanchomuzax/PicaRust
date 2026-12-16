@@ -328,7 +328,9 @@ fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_figyelt_gyokerek
         kezelo.eredmeny_kuldo(),
     );
     assert_eq!(valtozott, Some(true));
-    varj_eredmenyre(&app, &mut kezelo, |e| matches!(e, Eredmeny::Valtozasok { .. }))?;
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
     assert!(olvasatlan(&kezelo, &mappa)?);
 
     // a felületen át nyitjuk meg a mappát, még az indexfrissítés előtt
@@ -395,7 +397,9 @@ fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_parancssori_gyok
         kezelo.eredmeny_kuldo().clone(),
         Some(albumok),
     );
-    varj_eredmenyre(&app, &mut kezelo, |e| matches!(e, Eredmeny::Valtozasok { .. }))?;
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
     assert!(olvasatlan(&kezelo, &mappa)?);
 
     kezelo
@@ -437,7 +441,9 @@ fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_parancssori_gyok
         ),
         Some(true)
     );
-    varj_eredmenyre(&app, &mut kezelo_k, |e| matches!(e, Eredmeny::Valtozasok { .. }))?;
+    varj_eredmenyre(&app, &mut kezelo_k, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
     kezelo_k
         .oldalsav_kezelo
         .borrow_mut()
@@ -471,7 +477,9 @@ fn a_mappak_osszevetese_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan() -> Re
     masodik_kep_ir(&mappa, 100)?;
     let uj_mappak = pr_scan::fa_beolvas(&gyoker);
     kezelo.egy_eredmeny(&app, Eredmeny::MappakUjratoltes(uj_mappak.clone()));
-    varj_eredmenyre(&app, &mut kezelo, |e| matches!(e, Eredmeny::Valtozasok { .. }))?;
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
     assert!(olvasatlan(&kezelo, &mappa)?);
 
     // a megnyitás és annak háttérbeli törlése befejeződik, mielőtt a keresőszál indexet ír
@@ -526,7 +534,9 @@ fn a_megnyitas_utani_ujabb_kep_olvasatlan_marad() -> Result<(), String> {
         ),
         Some(true)
     );
-    varj_eredmenyre(&app, &mut kezelo, |e| matches!(e, Eredmeny::Valtozasok { .. }))?;
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
     kezelo
         .oldalsav_kezelo
         .borrow_mut()
@@ -545,7 +555,9 @@ fn a_megnyitas_utani_ujabb_kep_olvasatlan_marad() -> Result<(), String> {
         ),
         Some(true)
     );
-    varj_eredmenyre(&app, &mut kezelo, |e| matches!(e, Eredmeny::Valtozasok { .. }))?;
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
 
     let lista = albumok
         .frissites(&elozo, true)

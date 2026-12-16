@@ -658,9 +658,7 @@ impl Kezelo {
         self.kereses.borrow_mut().adatok_megjottek(kerelmek);
         if let Some(adatok) = adatok {
             if !self.kereses.borrow().adatkeres_fuggoben() {
-                self.oldalsav_kezelo
-                    .borrow_mut()
-                    .index_frissites_kesz(true);
+                self.oldalsav_kezelo.borrow_mut().index_frissites_kesz(true);
             }
             let datumok = mappa_datumok(&adatok);
             let mut erintett = BTreeSet::new();
