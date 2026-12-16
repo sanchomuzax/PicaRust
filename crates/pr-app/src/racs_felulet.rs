@@ -167,6 +167,7 @@ pub(crate) enum FeluletiEsemeny {
     /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
     AthelyezesValasz(i32),
     RejtettKepekKapcsolo,
+    RejtettJelszoKezelesKerve,
     RejtettJelszoImport,
     RejtettJelszoBekuldes(String),
     RejtettJelszoCsereKerve,
@@ -196,6 +197,8 @@ pub(super) fn bekot_nezet_menu(
             let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(mod_ertek.to_owned()));
         } else if azonosito == "menuViewHidden" {
             let _ = felirat_ki.send(FeluletiEsemeny::RejtettKepekKapcsolo);
+        } else if azonosito == "menuViewHiddenPassword" {
+            let _ = felirat_ki.send(FeluletiEsemeny::RejtettJelszoKezelesKerve);
         } else {
             super::oldalsav_felulet::nezet_menu_valasztas(&app, &allapot, &oldalsav, azonosito);
         }
@@ -424,6 +427,9 @@ impl Kezelo {
                 FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes.valasz(app, kod),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoKezelesKerve => {
+                    super::rejtett_kepek_felulet::jelszo_kezeles_kerese(self, app);
                 }
                 FeluletiEsemeny::RejtettJelszoImport => {
                     super::rejtett_kepek_felulet::zarj_importalt_jelszoval(self, app);

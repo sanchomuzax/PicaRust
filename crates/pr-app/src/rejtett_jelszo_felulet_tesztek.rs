@@ -3,7 +3,8 @@
 
 use std::time::{Duration, Instant};
 
-use slint::ComponentHandle;
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model};
 
 use super::{
     jelszo_ellenorzes_megvarasa, jelszo_gombra_kattint, mentes_megvarasa, proba,
@@ -41,6 +42,99 @@ fn gepel_szoveget(proba: &mut super::super::Proba, szoveg: &str) {
             .window()
             .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: jel.into() });
     }
+}
+
+fn jelszo_kezelo_menupont_kattintas(
+    proba: &mut super::super::Proba,
+    menu: &str,
+    azonosito: &str,
+) -> Result<(), String> {
+    proba.menupont_kattintas(menu, azonosito)?;
+    jelszoablak_megvarasa(proba, azonosito)
+}
+
+fn jelszoablak_megvarasa(
+    proba: &mut super::super::Proba,
+    azonosito: &str,
+) -> Result<(), String> {
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    loop {
+        proba.kezelo.utem(&proba.app);
+        proba.menut_rajzol();
+        if proba.app.global::<RejtettJelszoAllapot>().get_nyitva() {
+            return Ok(());
+        }
+        if Instant::now() >= hatarido {
+            let nyitott_menu = proba.app.global::<crate::MenuAllapot>().get_nyitott();
+            let uzemmod = proba
+                .app
+                .global::<RejtettJelszoAllapot>()
+                .get_uzemmod()
+                .to_string();
+            return Err(format!(
+                "a(z) {azonosito} menüpont nem nyitotta meg a jelszóablakot; nyitott menü: {nyitott_menu}, párbeszédmód: {uzemmod}"
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn rejtett_csoport_jelszohelyi_menu_kattintas(
+    proba: &mut super::super::Proba,
+) -> Result<(), String> {
+    let lista = proba.kezelo.oldalsav_lista();
+    let sor = (0..lista.row_count())
+        .find(|&index| {
+            lista.row_data(index).is_some_and(|elem| {
+                elem.fajta == "year" && elem.nev == "Rejtett mappák"
+            })
+        })
+        .ok_or("hiányzik a Rejtett mappák csoport fejléc")?;
+    let y = proba.app.get_mappafejlec_y() + 33.0 + 22.0 * sor as f32;
+    let hely = LogicalPosition::new(60.0, y);
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
+    ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: hely,
+        button: PointerEventButton::Right,
+    });
+    ablak.dispatch_event(WindowEvent::PointerReleased {
+        position: hely,
+        button: PointerEventButton::Right,
+    });
+    proba.kezelo.utem(&proba.app);
+    proba.menut_rajzol();
+
+    let allapot = proba.app.global::<crate::MenuAllapot>();
+    let (panel, sor) = allapot
+        .get_panelek()
+        .iter()
+        .enumerate()
+        .find_map(|(panel, adat)| {
+            adat.tetelek
+                .iter()
+                .position(|tetel| tetel.azonosito == "collectionMenuPassword")
+                .map(|sor| (panel, sor))
+        })
+        .ok_or("a Rejtett mappák helyi menüje nem tartalmaz jelszókezelőt")?;
+    let tetel = allapot
+        .get_panelek()
+        .row_data(panel)
+        .and_then(|adat| adat.tetelek.row_data(sor))
+        .ok_or("hiányzik a jelszókezelő menüsor")?;
+    assert!(!tetel.tiltott, "a jelszókezelő menüpont szürke");
+    assert_eq!(tetel.felirat.as_str(), "Jelszó megadása/módosítása...");
+    let (x, y, szelesseg, magassag) = proba
+        .menupontok
+        .borrow()
+        .iter()
+        .find(|(rajzolt_panel, rajzolt_sor, ..)| {
+            *rajzolt_panel == panel as i32 && *rajzolt_sor == sor as i32
+        })
+        .map(|(_, _, x, y, szelesseg, magassag)| (*x, *y, *szelesseg, *magassag))
+        .ok_or("a jelszókezelő menüpont nem rajzolódott ki")?;
+    proba.kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
+    jelszoablak_megvarasa(proba, "collectionMenuPassword")
 }
 
 fn modvaltas_megvarasa(proba: &mut super::super::Proba, vart_mod: &str) -> Result<(), String> {
@@ -110,6 +204,100 @@ fn a_hibas_jelszo_piros_hibauzenetet_mutat_es_megtartja_a_fokuszat() -> Result<(
         "",
         "új begépelésre a hibaüzenetnek el kell tűnnie"
     );
+    Ok(())
+}
+
+#[test]
+fn a_nezet_menubol_valodi_kattintasra_eloszor_beallitoablak_nyilik() -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+
+    jelszo_kezelo_menupont_kattintas(&mut proba, "menuView", "menuViewHiddenPassword")?;
+
+    let felulet = proba.app.global::<RejtettJelszoAllapot>();
+    assert_eq!(felulet.get_uzemmod().as_str(), "set");
+    assert_eq!(felulet.get_cim().as_str(), "Jelszó megadása");
+    assert!(felulet.get_uj_latszik());
+    Ok(())
+}
+
+#[test]
+fn a_rejtett_csoport_jobbkattintasos_jelszomenuje_feloldva_is_kezelesmodot_nyit(
+) -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    let lenyomat = Lenyomat::picasa(&Jelszo::uj("titok"));
+    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
+        lenyomat,
+        feloldva: true,
+        ..GyujtemenyAllapot::default()
+    };
+    {
+        let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+        oldalsav.rejtett_adatok_beallit(
+            &proba.app,
+            std::collections::HashSet::from([std::path::PathBuf::from("album")]),
+            std::collections::HashSet::new(),
+        );
+        oldalsav.rejtettek_latszanak(&proba.app, true);
+    }
+
+    rejtett_csoport_jelszohelyi_menu_kattintas(&mut proba)?;
+
+    let felulet = proba.app.global::<RejtettJelszoAllapot>();
+    assert!(felulet.get_nyitva());
+    assert_eq!(felulet.get_uzemmod().as_str(), "manage");
+    assert!(felulet.get_kezelo_gombok_latszanak());
+    Ok(())
+}
+
+#[test]
+fn a_feloldott_jelszo_modosithato_a_kezeloablakbol_jelenlegi_jelszo_nelkul(
+) -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
+        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
+        feloldva: true,
+        ..GyujtemenyAllapot::default()
+    };
+    jelszo_kezelo_menupont_kattintas(&mut proba, "menuView", "menuViewHiddenPassword")?;
+
+    jelszo_csere_gombra_kattint(&mut proba)?;
+    modvaltas_megvarasa(&mut proba, "change")?;
+    {
+        let felulet = proba.app.global::<RejtettJelszoAllapot>();
+        assert_eq!(felulet.get_uzemmod().as_str(), "change");
+        assert!(!felulet.get_jelenlegi_latszik());
+        felulet.set_uj_jelszo("ujtitok".into());
+        felulet.set_ellenorzes("ujtitok".into());
+    }
+    jelszo_gombra_kattint(&mut proba)?;
+    jelszo_ellenorzes_megvarasa(&mut proba)?;
+    assert_eq!(
+        proba.kezelo.rejtett_jelszo.borrow().lenyomat.szoveg(),
+        Lenyomat::picasa(&Jelszo::uj("ujtitok")).szoveg()
+    );
+    Ok(())
+}
+
+#[test]
+fn a_feloldott_jelszo_torolheto_a_kezeloablakbol_jelenlegi_jelszo_nelkul(
+) -> Result<(), String> {
+    let (mut proba, gyoker) = proba()?;
+    let _tak = Torles(&gyoker);
+    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
+        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
+        feloldva: true,
+        ..GyujtemenyAllapot::default()
+    };
+    jelszo_kezelo_menupont_kattintas(&mut proba, "menuView", "menuViewHiddenPassword")?;
+
+    jelszo_torles_gombra_kattint(&mut proba)?;
+    jelszo_ellenorzes_megvarasa(&mut proba)?;
+
+    assert!(!proba.kezelo.rejtett_jelszo.borrow().van_jelszo());
+    assert!(!proba.app.global::<RejtettJelszoAllapot>().get_nyitva());
     Ok(())
 }
 

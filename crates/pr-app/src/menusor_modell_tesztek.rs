@@ -52,7 +52,7 @@ fn a_savon_a_nyolc_fomenu_a_modell_sorrendjeben_latszik() -> Result<(), String> 
 fn panelt_ellenoriz(
     proba: &Proba,
     sorok: &[Rajzolt],
-    tetelek: &'static [Tetel],
+    tetelek: &[Tetel],
     utvonal: &str,
 ) -> Result<usize, String> {
     let latott: Vec<(String, String)> = sorok
@@ -105,7 +105,29 @@ fn minden_menu_es_almenu_a_modell_feliratait_es_sorrendjet_mutatja() -> Result<(
     let mut ellenorzott = 0;
     for (sorszam, menu) in fomenuk().iter().enumerate() {
         let sorok = proba.menut_nyit(sorszam)?;
-        ellenorzott += panelt_ellenoriz(&proba, &sorok, menu.gyerekek, menu.magyar)?;
+        if menu.azonosito == "menuView" {
+            let mut vart = menu.gyerekek.to_vec();
+            let Some(jelszopont) = crate::helyimenu::keres("collectionMenuPassword") else {
+                return Err("a gyűjtemény helyi menüje nem tartalmazza a jelszókezelőt".into());
+            };
+            let jelszopont = jelszopont.tetel;
+            let jelszo_menu = Tetel {
+                azonosito: "menuViewHiddenPassword",
+                angol: jelszopont.angol,
+                magyar: jelszopont.magyar,
+                ..crate::menusor::ALAP
+            };
+            let Some(rejtett) = vart
+                .iter()
+                .position(|tetel| tetel.azonosito == "menuViewHidden")
+            else {
+                return Err("a Nézet menü nem tartalmazza a rejtett képek kapcsolóját".into());
+            };
+            vart.insert(rejtett + 1, jelszo_menu);
+            ellenorzott += panelt_ellenoriz(&proba, &sorok, &vart, menu.magyar)?;
+        } else {
+            ellenorzott += panelt_ellenoriz(&proba, &sorok, menu.gyerekek, menu.magyar)?;
+        }
     }
     // a teljes fa: főmenük és rejtett tételek (és a dinamikus sablon) nélkül
     let vart = bejar()

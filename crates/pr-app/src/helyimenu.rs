@@ -119,6 +119,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderMenuInvertSelection",
     "folderMenuLocate",
     "viewerMenuBackToLibrary",
+    "collectionMenuPassword",
     "textMenuUndo",
     "textMenuCut",
     "textMenuCopy",
