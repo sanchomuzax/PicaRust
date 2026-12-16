@@ -12,9 +12,61 @@ use super::{Kezelo, UtemezettMappa};
 use crate::album_nezet::FelretettKonyvtar;
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
+use crate::munkasok::picasa::KizartMappak;
 use crate::munkasok::{self, Mappa, Munka};
 use crate::valtozas_alkalmaz::{self, NezoEredmeny, NezoTeendo};
 use crate::AppWindow;
+
+/// A mentett kizárás szűrője: a kizárt gyökerek, és a háttérben (linken át) hozzájuk sorolt
+/// mappák (#535).
+struct KizarasSzuro {
+    gyokerek: Vec<String>,
+    mappak: HashSet<PathBuf>,
+}
+
+impl KizarasSzuro {
+    fn erinti(&self, ut: &Path) -> bool {
+        self.gyokerek
+            .iter()
+            .any(|gyoker| !gyoker.is_empty() && ut.starts_with(gyoker))
+            || ut.ancestors().any(|os| self.mappak.contains(os))
+    }
+
+    fn mappak_nelkul(&self, mappak: Vec<Mappa>) -> Vec<Mappa> {
+        mappak
+            .into_iter()
+            .filter(|mappa| !self.erinti(&mappa.ut))
+            .collect()
+    }
+
+    /// A beérkező bejárás a kizárt mappák nélkül. `None`, ha csak kizárt kép volt benne: ilyenkor
+    /// a korábbi állapot marad, ahogy a mindent kizáró mentésnél is.
+    fn bejarasbol(
+        &self,
+        valtozasok: Valtozasok,
+        mappak: Vec<Mappa>,
+    ) -> Option<(Valtozasok, Vec<Mappa>)> {
+        let volt_kep = van_kep(&mappak);
+        let mappak = self.mappak_nelkul(mappak);
+        if volt_kep && !van_kep(&mappak) {
+            return None;
+        }
+        let megmarad = |utak: Vec<PathBuf>| -> Vec<PathBuf> {
+            utak.into_iter().filter(|ut| !self.erinti(ut)).collect()
+        };
+        let valtozasok = Valtozasok {
+            uj_mappak: megmarad(valtozasok.uj_mappak),
+            uj_kepek: megmarad(valtozasok.uj_kepek),
+            modosult_kepek: megmarad(valtozasok.modosult_kepek),
+            ..valtozasok
+        };
+        Some((valtozasok, mappak))
+    }
+}
+
+fn van_kep(mappak: &[Mappa]) -> bool {
+    mappak.iter().any(|mappa| !mappa.fotok.is_empty())
+}
 
 impl Kezelo {
     /// A mappafigyelő változása. Album-nézetben a rács a nézetet kapja, az oldalsáv és a
@@ -25,25 +77,96 @@ impl Kezelo {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
     ) {
+        // a kizárás mentése előtt indult bejárás még hozhatja a kizárt mappát (#535)
+        let Some((valtozasok, mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak) else {
+            return;
+        };
         self.mappa_sor.clear();
         if !mappak.is_empty() {
             self.indulo.sikeres_mappabetoltes();
         }
+        self.konyvtarat_cserel(app, &valtozasok, mappak, None);
+    }
+
+    /// A kizárás háttérszálon feloldott eredménye. Az éppen látható képtárból veszi ki a kizárt
+    /// mappákat, ezért a mentés óta érkezett kép megmarad (#535).
+    pub(super) fn kizaras_erkezett(&mut self, app: &AppWindow, eredmeny: KizartMappak) {
+        if self.oldalsav_kezelo.borrow().kizart_gyokerek != eredmeny.kizart {
+            return; // közben újabb mentés jött, ennek az eredménye elavult
+        }
+        self.kizaras = Some(eredmeny);
+        let szuro = self.kizaras_szuro();
+        let betoltott = self.teljes_konyvtar();
+        let teljes = self.sorban_allokkal(betoltott.clone());
+        let teljes_db = teljes.len();
+        let volt_kep = van_kep(&teljes);
+        let maradt = szuro.mappak_nelkul(teljes);
+        // nincs mit kivenni, vagy minden kizárt lenne: a korábbi állapot marad
+        if maradt.len() == teljes_db || (volt_kep && !van_kep(&maradt)) {
+            return;
+        }
+        let betoltott = szuro.mappak_nelkul(betoltott);
+        self.konyvtarat_cserel(app, &Valtozasok::default(), maradt, Some(&betoltott));
+    }
+
+    /// A betöltés sorában álló mappadarabok nélkül a lista még nem a teljes képtár.
+    fn sorban_allokkal(&self, mut mappak: Vec<Mappa>) -> Vec<Mappa> {
+        for utemezett in &self.mappa_sor {
+            match mappak.last_mut() {
+                Some(utolso) if utolso.ut == utemezett.mappa.ut => {
+                    utolso.fotok.extend_from_slice(&utemezett.mappa.fotok);
+                }
+                _ => mappak.push(utemezett.mappa.clone()),
+            }
+        }
+        mappak
+    }
+
+    fn kizaras_szuro(&self) -> KizarasSzuro {
+        let gyokerek = self.oldalsav_kezelo.borrow().kizart_gyokerek.clone();
+        let mappak = self
+            .kizaras
+            .as_ref()
+            .filter(|kizaras| kizaras.kizart == gyokerek)
+            .map(|kizaras| kizaras.mappak.clone())
+            .unwrap_or_default();
+        KizarasSzuro { gyokerek, mappak }
+    }
+
+    /// A betöltés darabjaiból elhagyja a mentett kizárás alá esőket.
+    pub(super) fn kizartak_nelkul(&self, mappak: Vec<UtemezettMappa>) -> Vec<UtemezettMappa> {
+        let szuro = self.kizaras_szuro();
+        mappak
+            .into_iter()
+            .filter(|utemezett| !szuro.erinti(&utemezett.mappa.ut))
+            .collect()
+    }
+
+    /// Az új képtárat átadja az oldalsávnak, a rácsnak és a keresésnek. `betoltott` a rácsba már
+    /// bekerült rész, ha a teljes lista a sorban álló mappákat is tartalmazza.
+    fn konyvtarat_cserel(
+        &mut self,
+        app: &AppWindow,
+        valtozasok: &Valtozasok,
+        teljes: Vec<Mappa>,
+        betoltott: Option<&[Mappa]>,
+    ) {
+        let racsba = betoltott.unwrap_or(&teljes);
         let nezet = {
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
             oldalsav.uj_kepek_erkeztek(&valtozasok.uj_kepek);
-            oldalsav.alkalmaz_mappak(app, &mappak);
-            oldalsav.albumok.konyvtar_valtozott(&mappak);
+            oldalsav.alkalmaz_mappak(app, &teljes);
+            oldalsav.albumok.konyvtar_valtozott(racsba);
             oldalsav.albumok.nezet()
         };
-        let mut munkak = self.racsot_cserel(app, &valtozasok, nezet.as_deref().unwrap_or(&mappak));
+        let mut munkak = self.racsot_cserel(app, valtozasok, nezet.as_deref().unwrap_or(racsba));
         if let Some(nezet) = &nezet {
-            munkak.extend(nezeten_kivuli_munkak(&valtozasok, &mappak, nezet));
+            munkak.extend(nezeten_kivuli_munkak(valtozasok, racsba, nezet));
         }
         self.hatterbe_kuld(munkak);
         // album-nézetben a rácson kívüli változás is adhat új borítót, ezért mindig kér (#352)
         self.kuldd_borito_munkakat();
-        self.kereses.borrow_mut().mappak_valtoztak(mappak);
+        self.kereses.borrow_mut().mappak_valtoztak(teljes);
     }
 
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
@@ -222,6 +345,10 @@ fn nezeten_kivuli_munkak(valtozasok: &Valtozasok, mappak: &[Mappa], nezet: &[Map
         .map(|foto| gyorstar_munka(foto.clone()))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "kizaras_sorrend_tesztek.rs"]
+mod kizaras_sorrend;
 
 /// A gyökér közvetlen almappái, amelyek alatt a mappák már ismertek.
 pub(super) fn ismert_almappak(gyoker: &Path, mappak: &[Mappa]) -> HashSet<PathBuf> {

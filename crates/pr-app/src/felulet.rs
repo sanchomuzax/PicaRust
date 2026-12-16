@@ -191,6 +191,8 @@ pub(crate) struct Kezelo {
     figyelot_indito_mappak: Option<Vec<Mappa>>,
     figyelo_ismert_almappak: HashSet<PathBuf>,
     figyelo_olvasas: Arc<crate::ures_allapot::OlvasasJelzo>,
+    /// A legutóbbi kizárás feloldott mappái (#535).
+    kizaras: Option<munkasok::picasa::KizartMappak>,
     kereses: Rc<RefCell<KeresesKezelo>>,
     diavetites: Rc<RefCell<crate::diavetites_felulet::DiavetitesKezelo>>,
     leiras_iro: munkasok::LeirasIro,
@@ -286,6 +288,7 @@ impl Kezelo {
             figyelot_indito_mappak: None,
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
+            kizaras: None,
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro,
@@ -387,6 +390,7 @@ impl Kezelo {
     }
     /// Felveszi a mappákat, és sorba teszi a bélyegkép- és arckereső munkát.
     fn felvesz(&mut self, app: &AppWindow, mappak: Vec<UtemezettMappa>) {
+        let mappak = self.kizartak_nelkul(mappak);
         if self.oldalsav_kezelo.borrow().albumok.aktiv_e() {
             self.felvesz_album_mellett(app, mappak);
             return;
@@ -562,6 +566,7 @@ impl Kezelo {
                     self.eredmeny_ki.clone(),
                 );
             }
+            Eredmeny::Kizaras(kizaras) => self.kizaras_erkezett(app, kizaras),
             Eredmeny::OlvasottraAllitva(eredmeny) => {
                 self.oldalsav_kezelo
                     .borrow_mut()

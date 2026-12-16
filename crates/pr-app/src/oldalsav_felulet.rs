@@ -113,7 +113,7 @@ pub(crate) struct OldalsavKezelo {
     volt_felhasznaloi_valtas: bool,
     volt_szelesseg_felhasznaloi_valtas: bool,
     nezet_sorok: Vec<MappaRendezesiSor>,
-    kizart_gyokerek: Vec<String>,
+    pub(super) kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
     /// Az olvasatlan jelölés indexbeli törlése; nincs gyorstár nélkül.
     olvasatlan_torlo: Option<OlvasatlanTorlo>,

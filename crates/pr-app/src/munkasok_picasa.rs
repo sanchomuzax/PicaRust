@@ -1,6 +1,7 @@
 //! A PicasaPyból átvett figyelt mappák újraolvasása.
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use super::{figyelt_gyokerek, prioritas, Eredmeny, Mappa};
@@ -44,10 +45,17 @@ pub fn indit_mappak_osszevetese(regiek: Vec<Mappa>, mappak: Vec<Mappa>, ki: Send
     }
 }
 
-/// A mentett kizárások a jelenleg látható képtárból és az indexből is eltávolítják az érintett
-/// mappákat. A fájlrendszer-útvonalak feloldása ezen a háttérszálon történik. Ha a kizárás után
-/// egyetlen kép sem maradna, a PicasaPy védelme szerint a korábbi állapot marad, és nem megy
-/// frissítés.
+/// A mentett kizárás háttérszálon feloldott eredménye (#535). Nem képtárlista: a felület az éppen
+/// látható képtárból veszi ki a megnevezett mappákat, így a mentés óta érkezett kép nem vész el.
+pub struct KizartMappak {
+    /// A kizárások, amelyekre az eredmény készült; közben módosított listánál elavult.
+    pub kizart: Vec<String>,
+    /// A mentéskori képtár azon mappái, amelyek feloldva (linken át is) kizárt gyökér alá esnek.
+    pub mappak: HashSet<PathBuf>,
+}
+
+/// Kigyűjti a mentett kizárások alá eső mappákat. A fájlrendszer-útvonalak feloldása ezen a
+/// háttérszálon történik; a rács, az oldalsáv és az index módosítása a felület dolga.
 pub fn indit_kizaras_utani_frissites(
     mappak: Vec<Mappa>,
     kizart: Vec<String>,
@@ -57,26 +65,57 @@ pub fn indit_kizaras_utani_frissites(
         .name("picarust-kizaras-frissitese".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
-            let kizart = kizart
-                .into_iter()
-                .map(PathBuf::from)
-                .map(|ut| figyelt_gyokerek::feloldott_utvonal(&ut))
-                .collect::<Vec<_>>();
-            let maradt = mappak
+            let gyokerek = kizart
                 .iter()
+                .map(|ut| figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
+                .filter(|ut| !ut.as_os_str().is_empty())
+                .collect::<Vec<_>>();
+            let mappak = mappak
+                .into_iter()
                 .filter(|mappa| {
                     let ut = figyelt_gyokerek::feloldott_utvonal(&mappa.ut);
-                    !kizart.iter().any(|gyoker| ut.starts_with(gyoker))
+                    gyokerek.iter().any(|gyoker| ut.starts_with(gyoker))
                 })
-                .cloned()
-                .collect::<Vec<_>>();
-            if figyelt_gyokerek::kizaras_kiuritene(&mappak, &maradt, &kizart) {
-                return;
-            }
-            let _ = ki.send(Eredmeny::MappakUjratoltes(maradt));
+                .map(|mappa| mappa.ut)
+                .collect();
+            let _ = ki.send(Eredmeny::Kizaras(KizartMappak { kizart, mappak }));
         });
-    if let Err(hiba) = inditas {
-        crate::naplo(&format!("a kizárás utáni frissítés nem indult el: {hiba}"));
+    match inditas {
+        #[cfg(test)]
+        Ok(szal) => kizaras_szalak::megjegyez(szal),
+        #[cfg(not(test))]
+        Ok(_) => {}
+        Err(hiba) => crate::naplo(&format!("a kizárás utáni frissítés nem indult el: {hiba}")),
+    }
+}
+
+/// A próbák a kizárás háttérszálának befejezésére várnak, nem rögzített ideig (#535). A próba
+/// szála indítja a frissítést, ezért a tároló szálhelyi.
+#[cfg(test)]
+pub(crate) mod kizaras_szalak {
+    use std::cell::RefCell;
+    use std::thread::JoinHandle;
+
+    thread_local! {
+        static SZALAK: RefCell<Vec<JoinHandle<()>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn megjegyez(szal: JoinHandle<()>) {
+        SZALAK.with(|szalak| szalak.borrow_mut().push(szal));
+    }
+
+    /// Megvárja a próba szálán eddig indított frissítéseket; az eredményük ekkor már a
+    /// csatornában van. Hiba, ha egy sem indult.
+    pub(crate) fn bevar() -> Result<(), String> {
+        let szalak = SZALAK.with(|szalak| szalak.take());
+        if szalak.is_empty() {
+            return Err("nem indult kizárás utáni frissítés".to_owned());
+        }
+        for szal in szalak {
+            szal.join()
+                .map_err(|_| "a kizárás utáni frissítés szála pánikolt".to_owned())?;
+        }
+        Ok(())
     }
 }
 
