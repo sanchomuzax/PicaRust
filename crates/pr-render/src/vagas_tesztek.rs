@@ -1,0 +1,110 @@
+//! A vágásos lánc elvárásai a PicasaPy futtatásából (#549).
+//!
+//! Minden sor a PicasaPy `normalize_crop_ops` + `apply_filters` (a keretnél `elonezeti_arany`)
+//! kimenete a 40x30-as mintaképen: `eset|lánc|crop= vagy -|arány|méret|FNV-1a`.
+
+use image::{Rgb, RgbImage};
+
+use super::{alkalmaz_vagassal, tenyleges_lepesek};
+
+const PICASAPY_ELVARASOK: &str = r#"
+csak_vagas|crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x22|a428ac1fe9f1b665
+kulcs_nelkul|crop64=1,40004000c000ffff;|-|1.0|40x30|5c69719ada03356d
+kulcs_felulirja|crop64=1,0000000080008000;|rect64(40004000c000ffff)|1.0|20x22|a428ac1fe9f1b665
+hibas_kulcs|crop64=1,40004000c000ffff;|rect64(zz)|1.0|20x22|a428ac1fe9f1b665
+kulcs_crop64_nelkul|Invert=1;|rect64(40004000c000ffff)|1.0|40x30|028dfcdf4bf37c05
+csak_az_utolso|crop64=1,0000000080008000;Invert=1;crop64=1,0000000080008000;|rect64(40004000c000ffff)|1.0|20x22|b6d83c70656281e1
+effektek_kozott|bw=1;crop64=1,40004000c000ffff;Invert=1;|rect64(40004000c000ffff)|1.0|20x22|9dc41ce9ea58d738
+dontes_vagas|tilt=1,0.500000,0.000000;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x22|b76326c6eb981241
+dontes_bw_vagas|tilt=1,0.500000,0.000000;bw=1;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|25x22|2022dfae2c1a0b27
+vagas_dontes|crop64=1,40004000c000ffff;tilt=1,0.500000,0.000000;|rect64(40004000c000ffff)|1.0|20x22|b76326c6eb981241
+keret_vagas|Border=1,4.000000,2.000000,0.000000,00ff0000,0000ff00,0.000000;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x22|a428ac1fe9f1b665
+paszpartu_vagas|MuseumMatte=1,3.000000,2.000000,001a0e03,00f0eae4;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x23|2ad9f93acae4ed59
+arnyek_vagas|DropShadow=1,4.000000,90.000000,3.000000,00000000,00ffffff,0.500000;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x23|94b5569b2015312d
+cinema_vagas|Cinemascope=1;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x22|0ed580728ebfb68b
+polaroid_vagas|Polaroid=1,10.000000,00ffffff;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|16x26|97ead70687e576e8
+keret_dontes_vagas|Border=1,4.000000,2.000000,0.000000,00ff0000,0000ff00,0.000000;tilt=1,0.500000,0.000000;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|25x23|35a5507351ec16e0
+ket_dontes_vagas|tilt=1,0.500000,0.000000;tilt=1,-0.300000,0.000000;crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x22|90b17905c0385f68
+keret_felaron|Border=1,11.000000,7.000000,0.000000,00ff0000,0000ff00,0.000000;|-|0.5|56x46|eb866be5814f156b
+keret_alap_felaron|Border=1;|-|0.3|54x44|6b86cf91a2a532f5
+paszpartu_felaron|MuseumMatte=1;|-|0.2|66x56|5124c0c5de3a0d6a
+ures_kivagas|bw=1;crop64=1,8000000080008000;|rect64(8000000080008000)|1.0|40x30|da8584da5b423cbe
+"#;
+
+fn mintakep() -> RgbImage {
+    RgbImage::from_fn(40, 30, |x, y| {
+        Rgb([
+            ((67 * x + 29 * y + 11) % 256) as u8,
+            ((17 * x + 83 * y + 37) % 256) as u8,
+            ((113 * x + 41 * y + 73) % 256) as u8,
+        ])
+    })
+}
+
+fn fnv(kep: &RgbImage) -> String {
+    let ertek = kep
+        .as_raw()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, &bajt| {
+            (h ^ u64::from(bajt)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{ertek:016x}")
+}
+
+#[test]
+fn a_vagasos_lanc_a_picasapyval_keppontra_egyezik() -> Result<(), String> {
+    let bemenet = mintakep();
+    assert_eq!(fnv(&bemenet), "5c69719ada03356d", "a mintakép eltér");
+    let mut hibak = Vec::new();
+    for sor in PICASAPY_ELVARASOK.lines().filter(|sor| !sor.is_empty()) {
+        let [eset, lanc, crop, arany, meret, vart] =
+            <[&str; 6]>::try_from(sor.split('|').collect::<Vec<_>>())
+                .map_err(|_| format!("hibás sor: {sor}"))?;
+        let crop = (crop != "-").then_some(crop);
+        let arany: f64 = arany.parse().map_err(|h| format!("{eset}: {h}"))?;
+        let ki = alkalmaz_vagassal(&tenyleges_lepesek(lanc, crop), &bemenet, arany);
+        let kapott = (format!("{}x{}", ki.width(), ki.height()), fnv(&ki));
+        if kapott != (meret.to_owned(), vart.to_owned()) {
+            hibak.push(format!("{eset}: {kapott:?}, várt: {meret} {vart}"));
+        }
+    }
+    assert!(hibak.is_empty(), "{}", hibak.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn a_serult_lanc_az_ep_elotagig_fut_le() {
+    let bemenet = mintakep();
+    assert!(tenyleges_lepesek("NincsIlyen=1;bw=1;", None).is_empty());
+    assert!(tenyleges_lepesek("teljesen hibás", None).is_empty());
+    assert_eq!(
+        alkalmaz_vagassal(&tenyleges_lepesek("NincsIlyen=1;", None), &bemenet, 1.0),
+        bemenet
+    );
+    assert_eq!(
+        tenyleges_lepesek("Invert=1;NincsIlyen=1;bw=1;", None).len(),
+        1
+    );
+    // ismert effekt hibás paraméterrel: a lépés kimarad, a kép megmarad
+    assert_eq!(
+        alkalmaz_vagassal(&tenyleges_lepesek("tilt=1,x,0;", None), &bemenet, 1.0),
+        bemenet
+    );
+    // értelmezhetetlen vágás a láncban, crop= nélküli ini-olvasás szerint
+    assert_eq!(
+        alkalmaz_vagassal(
+            &tenyleges_lepesek("crop64=1,zz;", Some("zz")),
+            &bemenet,
+            1.0
+        ),
+        bemenet
+    );
+}
+
+#[test]
+fn a_vagas_nelkuli_ures_lanc_a_bemenetet_adja() {
+    let bemenet = mintakep();
+    assert!(tenyleges_lepesek("", None).is_empty());
+    assert!(tenyleges_lepesek("crop64=1,40004000c000ffff;", None).is_empty());
+    assert_eq!(alkalmaz_vagassal(&[], &bemenet, 1.0), bemenet);
+}
