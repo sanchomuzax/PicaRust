@@ -43,6 +43,8 @@ pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
 mod mappakezelo_felulet;
 mod menusor_felulet;
+// A Nézet menü Kis és Normál indexképek tétele (#528).
+mod indexkep_meret;
 mod picasa_atvetel_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;

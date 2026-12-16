@@ -112,6 +112,10 @@ component MenuElemSor inherits Rectangle {
             : (ta.has-hover
                 || (root.tetel.almenu >= 0 && root.nyitott-almenu == root.tetel.almenu)));
     property <color> szin: root.tetel.tiltott ? #7a776f : root.kiemelt ? #ffffff : #1c1b19;
+    // A főpanel kapcsolható sorának szövege a PicasaPy-n 1 px-szel lejjebb és 2 px-szel jobbra
+    // ül (#528); az almenüket nem mértük, azok maradnak.
+    property <bool> mert-sor: root.szint == 1 && root.tetel.kapcsolhato;
+    property <length> szoveg-magassag: root.mert-sor ? 31px : 29px;
 
     height: root.tetel.elvalaszto ? 3px : 29px;
     // A PicasaPy-ban a helyi menü külön popup-ablak, ezért az almenü aktuális sora a Qt alap
@@ -151,13 +155,16 @@ component MenuElemSor inherits Rectangle {
     HorizontalLayout {
         // A Kísérleti panel sora 6 px-es margónál 246 px, a PicasaPy-ban 240,73 px. A 2 px-es
         // margóval 242 px lesz; a maradék 1,27 px a mért betűszélesség-különbség.
-        padding-right: root.szint == 2 ? 2px : 6px;
+        // A billentyű nélküli kapcsolható sor jobb margója 2 px, így a panel nem szélesebb a mértnél.
+        padding-left: root.mert-sor ? 2px : 0px;
+        padding-right: root.szint == 2 || (root.mert-sor && root.tetel.gyorsbillentyu == "")
+            ? 2px : 6px;
         Rectangle {
             // Csak a kapcsolható sornak kell a jelölő helye; a többi felirat 6 px-ről indul.
             width: root.tetel.kapcsolhato ? 24px : 6px;
         }
         felirat-szoveg := Text {
-            height: root.height;
+            height: root.szoveg-magassag;
             text: root.tetel.felirat;
             color: root.szin;
             font-weight: root.tetel.felkover ? 700 : 400;
@@ -168,7 +175,7 @@ component MenuElemSor inherits Rectangle {
             min-width: root.tetel.gyorsbillentyu == "" ? 0px : 24px;
         }
         billentyu-szoveg := Text {
-            height: root.height;
+            height: root.szoveg-magassag;
             text: root.tetel.gyorsbillentyu;
             color: root.szin;
             font-weight: root.tetel.felkover ? 700 : 400;
@@ -180,17 +187,28 @@ component MenuElemSor inherits Rectangle {
         }
     }
 
-    // pipa és almenünyíl apró téglalapokból, hogy ne függjön a betűkészlettől
+    // pipa és almenünyíl apró téglalapokból, hogy ne függjön a betűkészlettől; a pipa vonásai
+    // soronként, a PicasaPy pipájáról mérve
     if root.tetel.pipalt: Rectangle {
         x: 6px;
-        y: (parent.height - self.height) / 2;
-        width: 12px;
-        height: 12px;
-        for magassag[i] in [5, 6, 7, 8, 7, 6, 5, 4, 3, 2]: Rectangle {
-            x: (1 + i) * 1px;
-            y: magassag * 1px;
-            width: 2px;
-            height: 2px;
+        y: 10px;
+        width: 10px;
+        height: 8px;
+        for vonas in [
+            { bal: 8, sor: 0, hossz: 2 },
+            { bal: 7, sor: 1, hossz: 3 },
+            { bal: 6, sor: 2, hossz: 3 },
+            { bal: 6, sor: 3, hossz: 2 },
+            { bal: 1, sor: 4, hossz: 2 },
+            { bal: 5, sor: 4, hossz: 2 },
+            { bal: 2, sor: 5, hossz: 5 },
+            { bal: 2, sor: 6, hossz: 4 },
+            { bal: 3, sor: 7, hossz: 1 },
+        ]: Rectangle {
+            x: vonas.bal * 1px;
+            y: vonas.sor * 1px;
+            width: vonas.hossz * 1px;
+            height: 1px;
             background: root.szin;
         }
     }

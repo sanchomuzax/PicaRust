@@ -52,6 +52,8 @@ pub enum Parancs {
     SzinKereses(&'static str),
     /// A szövegmező jobb gombos menüjének egy tétele (#516).
     SzovegMenu(SzovegParancs),
+    /// A Nézet ▸ Kis vagy Normál indexképek (#528), a méret képpontban.
+    IndexkepMeret(u16),
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -70,6 +72,8 @@ struct ProgramAllapot {
     szoveg_nem_ures: bool,
     szoveg_beillesztheto: bool,
     szoveg_visszavonhato: bool,
+    /// A rács bélyegmérete a csúszka szerint.
+    cella_meret: f32,
 }
 
 impl ProgramAllapot {
@@ -95,6 +99,7 @@ impl ProgramAllapot {
             szoveg_nem_ures: szoveg.get_nem_ures(),
             szoveg_beillesztheto: szoveg.get_beillesztheto(),
             szoveg_visszavonhato: szoveg.get_visszavonhato(),
+            cella_meret: app.get_cella_meret(),
         }
     }
 }
@@ -109,6 +114,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(parancs) = crate::szovegmenu_felulet::tetel_parancsa(azonosito) {
         return Some(Parancs::SzovegMenu(parancs));
+    }
+    if let Some(meret) = crate::indexkep_meret::menu_meret(azonosito) {
+        return Some(Parancs::IndexkepMeret(meret));
     }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
@@ -195,6 +203,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::TarsitasValaszto
         | Parancs::TarsitasProgram(_) => !allapot.nezo_nyitva,
         Parancs::PicasaAdatImport => true,
+        // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
+        Parancs::IndexkepMeret(_) => true,
         Parancs::SzinKereses(_) => true,
         Parancs::SzovegMenu(parancs) => szovegmenu_felulet::engedelyezett(
             *parancs,
@@ -212,9 +222,9 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
         .is_some_and(|parancs| engedelyezett(&parancs, &ProgramAllapot::olvas(app)))
 }
 
-/// A Mappanézet pipái a bal oldalsáv állapotát követik. A többi a mai működést írja le: a
-/// program 144 képpontos, felirat nélküli bélyegképekkel, a kis képeket is mutatva, magyarul
-/// fut, és ezen még nem lehet változtatni.
+/// A Mappanézet pipái a bal oldalsáv állapotát követik, a két méretétel pipája a rács tényleges
+/// méretét. A többi a mai működést írja le: a program a kis képeket is mutatva, magyarul fut, és
+/// ezen még nem lehet változtatni.
 fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
     if let Some((pipa, _)) = mappanezet_allapota(azonosito, &allapot.nezet) {
         return pipa;
@@ -222,8 +232,12 @@ fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
     if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
         return allapot.belyegfelirat_mod == mod_ertek;
     }
+    if let Some(pipa) =
+        crate::indexkep_meret::pipalt(azonosito, allapot.cella_meret, allapot.nezo_nyitva)
+    {
+        return pipa;
+    }
     match azonosito {
-        "menuViewNormalThumbnails" => !allapot.nezo_nyitva,
         "menuViewEditView" => allapot.nezo_nyitva,
         // a Könyvtárnézet pipája a PicasaPyban is állandó
         "menuViewLibraryView" | "menuViewThumbnailsOnly" | "menuLanguageHungarian" => true,
@@ -400,6 +414,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Diavetites => app.global::<DiavetitesAllapot>().invoke_indits(),
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
         Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
+        Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),
         Parancs::TarsitasProgram(program) => {
             app.global::<TarsitasAllapot>()

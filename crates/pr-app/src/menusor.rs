@@ -111,6 +111,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// Nézet ▸ Indexkép felirata öt tétele a rács feliratmódját állítja, a Mappanézet 13 tétele pedig
 /// a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`). Az Eszközök ▸ Import a
 /// Picasából tétel megnyitja a régi Picasa adatainak párbeszédét.
+/// A Nézet ▸ Kis és Normál indexképek a csúszka útján 96, illetve 144 képpontra állítja a rácsot.
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileAddFolder",
@@ -119,6 +120,8 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuEditInvertSelection",
     "c-lear-selection",
     "menuViewLibraryView",
+    "menuViewSmallThumbnails",
+    "menuViewNormalThumbnails",
     "menuViewSlideshow",
     "menuViewTimeline",
     "menuViewThumbCaptionNone",
