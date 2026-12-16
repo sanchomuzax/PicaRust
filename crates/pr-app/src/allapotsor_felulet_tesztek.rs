@@ -84,6 +84,7 @@ fn belyegkepek_megjonnek(proba: &Proba) -> Result<(), String> {
                 id,
                 foto,
                 kep: None,
+                szerkesztett: false,
             })
             .map_err(|hiba| hiba.to_string())?;
     }

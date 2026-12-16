@@ -471,6 +471,7 @@ fn belyegkepet_kuld(kezelo: &Kezelo, munka: Munka, gyorstar: &Path) {
         id: munka.id,
         foto: munka.foto,
         kep,
+        szerkesztett: szerkesztes.van_szerkesztese(),
     });
 }
 
