@@ -21,6 +21,12 @@ impl Tar {
         let gyoker = std::env::temp_dir().join(format!("pr-athelyez-{nev}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&gyoker);
         fs::create_dir_all(&gyoker).map_err(|e| e.to_string())?;
+        // a windowsos CI rövid néven adja az ideiglenes mappát (RUNNER~1), a program teljes néven tartja
+        let feloldott = gyoker.canonicalize().map_err(|e| e.to_string())?;
+        let gyoker = match feloldott.to_str().and_then(|ut| ut.strip_prefix(r"\\?\")) {
+            Some(ut) => PathBuf::from(ut),
+            None => feloldott,
+        };
         Ok(Self { gyoker })
     }
 
