@@ -75,6 +75,7 @@ pub(super) fn feldolgoz_eredmenyt(
     match eredmeny {
         Eredmeny::Nagy {
             id,
+            megnyitas_sorszam,
             foto,
             kep,
             lanc,
@@ -83,7 +84,10 @@ pub(super) fn feldolgoz_eredmenyt(
             eredeti,
         } => {
             let allapot = allapot.borrow();
-            if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
+            if allapot.nezett == Some(id)
+                && allapot.fotok.get(id) == Some(&foto)
+                && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+            {
                 if let Some(hiba) = filters_hiba {
                     app.global::<HibasavAllapot>()
                         .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
@@ -111,7 +115,18 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
-        Eredmeny::SzerkesztoMentes { id, ini, eredmeny } => {
+        Eredmeny::SzerkesztoMentes {
+            id,
+            foto,
+            mentes_sorszam,
+            ini,
+            eredmeny,
+        } => {
+            allapot.borrow_mut().szerkesztes_mentese_befejezodott(
+                &foto,
+                mentes_sorszam,
+                eredmeny.is_ok(),
+            );
             if let Err(hiba) = eredmeny {
                 naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
                 app.global::<HibasavAllapot>()
@@ -298,7 +313,10 @@ pub(super) fn bekot_visszahivasok(
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
         if mentes {
-            munkas.mentes(id, &foto, lanc, crop);
+            let mentes_sorszam =
+                a.borrow_mut()
+                    .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
+            munkas.mentes(id, &foto, mentes_sorszam, lanc, crop);
         }
     });
 }

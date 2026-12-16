@@ -3,8 +3,11 @@
 use crate::munkasok::{Eredmeny, Foto};
 use pr_thumbs::belyegkep::Pixelek;
 use std::path::PathBuf;
+#[cfg(test)]
+use std::sync::mpsc::Receiver;
 use std::sync::mpsc::{self, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 struct RenderMunka {
     id: usize,
@@ -17,21 +20,49 @@ struct RenderMunka {
 struct MentesMunka {
     id: usize,
     foto: PathBuf,
+    mentes_sorszam: u64,
     lanc: String,
     crop: Option<String>,
 }
+
+#[cfg(test)]
+type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 
 /// A mozgó csúszka renderelési kérései egy háttérszálon, mentések külön sorban futnak.
 #[derive(Clone)]
 pub(crate) struct SzerkesztoMunkas {
     render: Sender<RenderMunka>,
     mentes: Sender<MentesMunka>,
+    mentes_fuggoben: Arc<MentesSzamlalo>,
+    #[cfg(test)]
+    mentes_kapu: MentesTesztKapu,
+}
+
+#[derive(Default)]
+struct MentesSzamlalo {
+    darab: Mutex<usize>,
+    valtozas: Condvar,
+}
+
+impl MentesSzamlalo {
+    fn befejez(&self) {
+        if let Ok(mut darab) = self.darab.lock() {
+            *darab = darab.saturating_sub(1);
+            self.valtozas.notify_all();
+        }
+    }
 }
 
 impl SzerkesztoMunkas {
     pub(crate) fn indit(eredmeny_ki: Sender<Eredmeny>) -> Self {
         let (render_ki, render_be) = mpsc::channel::<RenderMunka>();
         let (mentes_ki, mentes_be) = mpsc::channel::<MentesMunka>();
+        #[cfg(test)]
+        let mentes_kapu: MentesTesztKapu = Arc::new(Mutex::new(None));
+        #[cfg(test)]
+        let mentes_kapu_szalu = Arc::clone(&mentes_kapu);
+        let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
+        let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
@@ -60,6 +91,15 @@ impl SzerkesztoMunkas {
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(munka) = mentes_be.recv() {
+                #[cfg(test)]
+                if let Some((feloldas, elert)) = mentes_kapu_szalu
+                    .lock()
+                    .ok()
+                    .and_then(|mut kapu| kapu.take())
+                {
+                    let _ = elert.send(());
+                    let _ = feloldas.recv();
+                }
                 let ini = munka.foto.parent().map(|mappa| mappa.join(".picasa.ini"));
                 let szakasz = munka
                     .foto
@@ -79,14 +119,17 @@ impl SzerkesztoMunkas {
                     || PathBuf::from(".picasa.ini"),
                     |mappa| mappa.join(".picasa.ini"),
                 );
-                if eredmeny_ki
+                let elkuldve = eredmeny_ki
                     .send(Eredmeny::SzerkesztoMentes {
                         id: munka.id,
+                        foto: munka.foto.clone(),
+                        mentes_sorszam: munka.mentes_sorszam,
                         ini,
                         eredmeny,
                     })
-                    .is_err()
-                {
+                    .is_ok();
+                mentes_fuggoben_szalu.befejez();
+                if !elkuldve {
                     break;
                 }
             }
@@ -94,6 +137,9 @@ impl SzerkesztoMunkas {
         Self {
             render: render_ki,
             mentes: mentes_ki,
+            mentes_fuggoben,
+            #[cfg(test)]
+            mentes_kapu,
         }
     }
 
@@ -114,12 +160,65 @@ impl SzerkesztoMunkas {
         });
     }
 
-    pub(crate) fn mentes(&self, id: usize, foto: &Foto, lanc: String, crop: Option<String>) {
-        let _ = self.mentes.send(MentesMunka {
-            id,
-            foto: foto.ut.clone(),
-            lanc,
-            crop,
-        });
+    pub(crate) fn mentes(
+        &self,
+        id: usize,
+        foto: &Foto,
+        mentes_sorszam: u64,
+        lanc: String,
+        crop: Option<String>,
+    ) {
+        if let Ok(mut darab) = self.mentes_fuggoben.darab.lock() {
+            *darab += 1;
+        } else {
+            return;
+        }
+        if self
+            .mentes
+            .send(MentesMunka {
+                id,
+                foto: foto.ut.clone(),
+                mentes_sorszam,
+                lanc,
+                crop,
+            })
+            .is_err()
+        {
+            self.mentes_fuggoben.befejez();
+        }
+    }
+
+    /// Kilépéskor megvárja a szerkesztési mentéseket a közös határidő végéig.
+    pub(crate) fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
+        let Ok(mut darab) = self.mentes_fuggoben.darab.lock() else {
+            return Some(false);
+        };
+        if *darab == 0 {
+            return None;
+        }
+        let hatar = Instant::now() + hatarido;
+        while *darab > 0 {
+            let marad = hatar.saturating_duration_since(Instant::now());
+            if marad.is_zero() {
+                return Some(false);
+            }
+            let Ok((kovetkezo, eredmeny)) =
+                self.mentes_fuggoben.valtozas.wait_timeout(darab, marad)
+            else {
+                return Some(false);
+            };
+            darab = kovetkezo;
+            if eredmeny.timed_out() && *darab > 0 {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_mentes_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
+        if let Ok(mut kapu) = self.mentes_kapu.lock() {
+            *kapu = Some((feloldas, elert));
+        }
     }
 }

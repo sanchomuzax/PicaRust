@@ -510,11 +510,13 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
     let (ki, be) = mpsc::channel();
     nagy_kep(
         0,
+        1,
         Foto {
             ut,
             meret: tajolt_jpg.len() as u64,
             mtime_ns: 1,
         },
+        None,
         ki,
     );
     let eredmeny = be.recv_timeout(Duration::from_secs(5))?;

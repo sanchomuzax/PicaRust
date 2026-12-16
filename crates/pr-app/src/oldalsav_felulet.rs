@@ -504,6 +504,7 @@ pub(super) fn bekot_visszahivasok(
     allapot: &Rc<RefCell<Allapot>>,
     oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
     felulet_ki: &Sender<super::FeluletiEsemeny>,
+    szerkeszto_munkas: Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
     let felulet_ki_eredeti = felulet_ki.clone();
     let (gyenge, a, ok, felulet_ki) = (
@@ -579,7 +580,11 @@ pub(super) fn bekot_visszahivasok(
     let iro = oldalsav_kezelo.borrow().iro.clone();
     let olvasatlan_varakozas = oldalsav_kezelo.borrow().olvasatlan_torles_varakozas();
     app.window().on_close_requested(move || {
-        varj_kilepeskor(iro.as_deref(), olvasatlan_varakozas.as_ref());
+        varj_kilepeskor(
+            iro.as_deref(),
+            olvasatlan_varakozas.as_ref(),
+            szerkeszto_munkas.as_ref(),
+        );
         slint::CloseRequestResponse::HideWindow
     });
 }
@@ -715,10 +720,14 @@ pub(super) fn kuldd_borito_munkakat(
 pub(super) fn varj_kilepeskor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
+    szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
     let hatar = std::time::Instant::now() + KILEPESI_MENTES_HATARIDO;
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
+    }
+    if let Some(munkas) = szerkeszto_munkas {
+        let _ = munkas.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
     if let Some(varakozas) = varakozas {
         let _ =
@@ -732,15 +741,16 @@ pub(crate) fn esemenyhurokkal_kilepes(
     esemenyhurok: impl FnOnce() -> Result<(), slint::PlatformError>,
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
+    szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) -> Result<(), slint::PlatformError> {
     esemenyhurok()?;
-    varj_kilepeskor(iro, varakozas);
+    varj_kilepeskor(iro, varakozas, szerkeszto_munkas);
     Ok(())
 }
 
 #[cfg(test)]
 pub(super) fn varj_beallitas_mentesre(iro: Option<&BeallitasIro>) {
-    varj_kilepeskor(iro, None);
+    varj_kilepeskor(iro, None, None);
 }
 
 #[cfg(test)]

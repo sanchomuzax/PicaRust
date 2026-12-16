@@ -253,13 +253,25 @@ pub(crate) fn kep_megnyitasa(
     id: usize,
     ki: &Sender<munkasok::Eredmeny>,
 ) -> bool {
-    let Some((foto, elonezet)) = allapot.borrow_mut().megnyit(id) else {
-        return false;
+    let (foto, elonezet, megnyitas_sorszam, fuggoben_levo_szerkesztes) = {
+        let mut allapot = allapot.borrow_mut();
+        let Some((foto, elonezet)) = allapot.megnyit(id) else {
+            return false;
+        };
+        let megnyitas_sorszam = allapot.nagy_kep_sorszam_novel();
+        let fuggoben_levo_szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
+        (foto, elonezet, megnyitas_sorszam, fuggoben_levo_szerkesztes)
     };
     app.set_nezo_cim(foto.ut.display().to_string().into());
     app.set_nezo_kep(elonezet.unwrap_or_default());
     app.set_nezo_nyitva(true);
-    munkasok::nagy_kep(id, foto, ki.clone());
+    munkasok::nagy_kep(
+        id,
+        megnyitas_sorszam,
+        foto,
+        fuggoben_levo_szerkesztes,
+        ki.clone(),
+    );
     true
 }
 

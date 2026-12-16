@@ -57,6 +57,7 @@ pub enum Eredmeny {
     },
     Nagy {
         id: usize,
+        megnyitas_sorszam: u64,
         foto: Foto,
         kep: Option<Pixelek>,
         lanc: String,
@@ -73,6 +74,8 @@ pub enum Eredmeny {
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
         id: usize,
+        foto: PathBuf,
+        mentes_sorszam: u64,
         ini: PathBuf,
         eredmeny: Result<(), String>,
     },
@@ -335,20 +338,29 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
 }
 
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
-pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
+pub fn nagy_kep(
+    id: usize,
+    megnyitas_sorszam: u64,
+    foto: Foto,
+    fuggoben_levo_szerkesztes: Option<(String, Option<String>)>,
+    ki: Sender<Eredmeny>,
+) {
     std::thread::spawn(move || {
-        let betoltes = foto
-            .ut
-            .parent()
-            .zip(foto.ut.file_name())
-            .map(|(mappa, nev)| {
-                let ini = mappa.join(".picasa.ini");
-                let nev = nev.to_string_lossy();
-                let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev)?;
-                let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev)?;
-                Ok::<_, std::io::Error>((lanc, crop))
-            })
-            .transpose();
+        let betoltes = if let Some(szerkesztes) = fuggoben_levo_szerkesztes {
+            Ok(Some(szerkesztes))
+        } else {
+            foto.ut
+                .parent()
+                .zip(foto.ut.file_name())
+                .map(|(mappa, nev)| {
+                    let ini = mappa.join(".picasa.ini");
+                    let nev = nev.to_string_lossy();
+                    let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev)?;
+                    let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev)?;
+                    Ok::<_, std::io::Error>((lanc, crop))
+                })
+                .transpose()
+        };
         let (lanc, crop, filters_hiba) = match betoltes {
             Ok(Some((lanc, crop))) => (lanc, crop, None),
             Ok(None) => (String::new(), None, None),
@@ -380,6 +392,7 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
         // ha a program közben bezárult, nincs kinek küldeni
         let _ = ki.send(Eredmeny::Nagy {
             id,
+            megnyitas_sorszam,
             foto,
             kep,
             lanc,

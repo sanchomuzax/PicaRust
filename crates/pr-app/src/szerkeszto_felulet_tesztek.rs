@@ -551,6 +551,9 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
 
+#[path = "szerkeszto_vegso_tesztek.rs"]
+mod vegso_tesztek;
+
 #[test]
 fn a_szerkeszto_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
     let py_kep_ut = picasapy_referencia_fajl("picasapy-szerkeszto/picasapy-szerkeszto-alap.png")?;
