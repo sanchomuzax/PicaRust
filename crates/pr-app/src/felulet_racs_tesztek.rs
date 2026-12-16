@@ -21,6 +21,8 @@ mod allapotsor_felulet;
 mod allapotsor_kollazs_felulet;
 #[path = "allapotsor_rovidites_felulet_tesztek.rs"]
 mod allapotsor_rovidites_felulet;
+#[path = "lemezen_megkeres_felulet_tesztek.rs"]
+mod lemezen_megkeres;
 
 type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
 const RACS_BAL: f32 = 272.0;
@@ -260,6 +262,13 @@ impl Proba {
     }
 
     pub(super) fn kep_kattintas(&mut self, index: usize, modositok: &[Key]) -> Result<(), String> {
+        let (x, y) = self.cella_kozepe(index)?;
+        self.kattint(x, y, modositok);
+        Ok(())
+    }
+
+    /// A kép cellájának közepe; a rácsot előbb a sorához görgeti.
+    fn cella_kozepe(&mut self, index: usize) -> Result<(f32, f32), String> {
         let (sor, oszlop, sor_magassag, sorok) = {
             let allapot = self.kezelo.allapot.borrow();
             let sor = crate::elrendezes::foto_sora(&allapot.sorok, index)
@@ -297,8 +306,7 @@ impl Proba {
             + 9.0
             + meret / 2.0
             + gorgetes;
-        self.kattint(x, y, modositok);
-        Ok(())
+        Ok((x, y))
     }
 
     pub(super) fn kattint(&mut self, x: f32, y: f32, modositok: &[Key]) {

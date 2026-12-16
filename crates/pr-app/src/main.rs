@@ -41,6 +41,8 @@ pub mod menusor;
 // A főablak gyorsbillentyűinek felület nélküli modellje.
 pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
+mod lemezen_megkeres;
+mod lemezen_megkeres_felulet;
 mod mappakezelo_felulet;
 mod menusor_felulet;
 mod picasa_atvetel_felulet;

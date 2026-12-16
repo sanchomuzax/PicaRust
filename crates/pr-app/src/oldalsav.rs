@@ -46,6 +46,7 @@ struct OldalsavSor {
     melyseg: i32,
     van_gyerek: bool,
     kibontva: bool,
+    koztes: bool,
 }
 
 /// A bal oldalsáv és nézetmenü teljes állapota, lemezolvasás nélkül.
@@ -381,6 +382,7 @@ impl OldalsavModell {
                     melyseg: sor.melyseg,
                     van_gyerek: sor.van_gyerek,
                     kibontva: sor.kibontva,
+                    koztes: sor.koztes,
                     van_borito: borito.is_some(),
                     borito: borito.unwrap_or_default(),
                 }
@@ -442,6 +444,7 @@ impl OldalsavModell {
                             melyseg: sor.depth() as i32,
                             van_gyerek: sor.has_children(),
                             kibontva: sor.expanded(),
+                            koztes: sor.kind() == SorFajta::Mappa && sor.own() == 0,
                         }
                     })
                     .collect()
@@ -471,6 +474,7 @@ fn lapos_mappa_sor(sor: &MappaRendezesiSor) -> OldalsavSor {
         melyseg: 0,
         van_gyerek: false,
         kibontva: false,
+        koztes: false,
     }
 }
 
@@ -483,6 +487,7 @@ fn elvalaszto_sor(nev: String) -> OldalsavSor {
         melyseg: 0,
         van_gyerek: false,
         kibontva: false,
+        koztes: false,
     }
 }
 

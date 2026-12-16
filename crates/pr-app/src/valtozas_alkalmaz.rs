@@ -90,6 +90,7 @@ pub(crate) fn oldalsav_adatok(mappak: &[Mappa]) -> Vec<MappaElem> {
             kibontva: false,
             van_borito: false,
             borito: slint::Image::default(),
+            koztes: false,
         })
         .collect()
 }
