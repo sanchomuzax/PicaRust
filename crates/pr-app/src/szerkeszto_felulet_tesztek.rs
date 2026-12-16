@@ -74,6 +74,7 @@ impl Proba {
 
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
+            rejtett_parbeszed: None,
             allapot,
             modell,
             oldalsav_kezelo,
@@ -103,6 +104,7 @@ impl Proba {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
+            athelyezes: Default::default(),
         };
         visszahivasok(
             &app,
