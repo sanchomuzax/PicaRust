@@ -69,10 +69,11 @@ impl Kereso {
                     KeresoKeres::Szures { sorszam, szuro } => szures = Some((sorszam, szuro)),
                 }
             }
+            let mut frissites_hiba = false;
             if let Some(mappak) = mappak {
-                self.frissit(&mappak);
+                frissites_hiba = !self.frissit(&mappak);
             }
-            if adatkeresek > 0 && !self.allapot_adatokat_kuld(ki, adatkeresek) {
+            if adatkeresek > 0 && !self.allapot_adatokat_kuld(ki, adatkeresek, frissites_hiba) {
                 return;
             }
             let Some((sorszam, szuro)) = szures else {
@@ -104,21 +105,31 @@ impl Kereso {
         Ok(self.index.insert(index))
     }
 
-    fn frissit(&mut self, mappak: &[Mappa]) {
+    fn frissit(&mut self, mappak: &[Mappa]) -> bool {
         self.konyvtar = None;
         let _sor = index_sor::sorra_var();
         if let Err(hiba) = self.index().and_then(|index| index.frissit(mappak)) {
             naplo(&format!("index-frissitesi hiba a keresonel: {hiba}"));
+            return false;
         }
+        true
     }
 
     /// Hibánál is válaszol, adat nélkül. Hamis, ha már nincs, aki fogadja.
-    fn allapot_adatokat_kuld(&mut self, ki: &Sender<Eredmeny>, kerelmek: usize) -> bool {
-        let adatok = self
-            .index()
-            .and_then(|index| super::allapot_adatok(index))
-            .map_err(|hiba| naplo(&format!("az allapotsor adatai nem olvashatok: {hiba}")))
-            .ok();
+    fn allapot_adatokat_kuld(
+        &mut self,
+        ki: &Sender<Eredmeny>,
+        kerelmek: usize,
+        frissites_hiba: bool,
+    ) -> bool {
+        let adatok = if frissites_hiba {
+            None
+        } else {
+            self.index()
+                .and_then(|index| super::allapot_adatok(index))
+                .map_err(|hiba| naplo(&format!("az allapotsor adatai nem olvashatok: {hiba}")))
+                .ok()
+        };
         ki.send(Eredmeny::AllapotAdatok { adatok, kerelmek })
             .is_ok()
     }

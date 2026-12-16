@@ -469,7 +469,7 @@ fn mappafigyelo_lepes_kizarasokkal(
     Some(true)
 }
 
-fn mappafigyelo_lepes_gyorstarral(
+pub(crate) fn mappafigyelo_lepes_gyorstarral(
     gyoker: &std::path::Path,
     gyorstar: &std::path::Path,
     elozo: &mut Vec<Mappa>,
