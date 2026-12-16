@@ -1,0 +1,152 @@
+// A négy effektfül csemperácsa (#547): a PicasaPy EditorEffectsTab1-3 és
+// EditorLegacyTab megfelelője, a PanelButton mért méreteivel.
+
+export struct EffektCsempeAdat {
+    sor1: string,
+    sor2: string,
+    shift-sor1: string,
+    shift-sor2: string,
+    sugo: string,
+    shift-sugo: string,
+    kep: image,
+    shift-kep: image,
+    van-shift: bool,
+    jelveny: bool,
+    shift-jelveny: bool,
+}
+
+export global EffektAllapot {
+    // 0: Gyakori javítások, 2-5: a négy effektfül (a fülsáv sorszáma)
+    in-out property <int> ful: 0;
+    in-out property <bool> shift;
+    in property <[EffektCsempeAdat]> csempek;
+    callback valasztva(int, bool);
+
+    public function shift-billentyu(szoveg: string, lenyomva: bool) {
+        if (szoveg == Key.Shift || szoveg == Key.ShiftR) {
+            self.shift = lenyomva;
+        }
+    }
+}
+
+component CsempeFelirat inherits Text {
+    x: 0px;
+    width: 86px;
+    color: #1c1b19cc;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    horizontal-alignment: center;
+}
+
+component EffektCsempe inherits Rectangle {
+    in property <EffektCsempeAdat> adat;
+    in property <int> sorszam;
+    callback sugo-valtozas(string);
+
+    property <bool> masodlagos: EffektAllapot.shift && root.adat.van-shift;
+    property <image> kep: root.masodlagos ? root.adat.shift-kep : root.adat.kep;
+    property <bool> kesleltetes: false;
+    property <bool> shift-kattintas: false;
+    property <string> aktiv-sugo: root.kesleltetes && ta.has-hover
+        ? (root.masodlagos ? root.adat.shift-sugo : root.adat.sugo) : "";
+    changed aktiv-sugo => { root.sugo-valtozas(root.aktiv-sugo); }
+
+    width: 86px;
+    height: 90px;
+    background: ta.pressed ? #cacaca : #e8e8e8;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 3px;
+
+    // amíg nincs bélyegkép, a PicasaPy üres kerete látszik
+    if root.kep.width == 0: Rectangle {
+        x: 5px; y: 5px; width: 76px; height: 48px;
+        background: #e2e2e2;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    Image {
+        x: 5px; y: 5px; width: 76px; height: 48px;
+        source: root.kep;
+        image-fit: contain;
+    }
+
+    CsempeFelirat {
+        y: 57px;
+        text: root.masodlagos ? root.adat.shift-sor1 : root.adat.sor1;
+    }
+    CsempeFelirat {
+        y: 67px;
+        text: root.masodlagos ? root.adat.shift-sor2 : root.adat.sor2;
+    }
+
+    // az egykattintásos szűrő jelvénye: csak a bal felső sarka lekerekített
+    if root.masodlagos ? root.adat.shift-jelveny : root.adat.jelveny: Rectangle {
+        x: 67px; y: 41px; width: 13px; height: 12px;
+        Rectangle { width: 13px; height: 12px; border-radius: 6px; background: #379ffd; }
+        Rectangle { x: 7px; y: 0px; width: 6px; height: 12px; background: #379ffd; }
+        Rectangle { x: 0px; y: 6px; width: 13px; height: 6px; background: #379ffd; }
+    }
+
+    ta := TouchArea {
+        clicked => { EffektAllapot.valasztva(root.sorszam, root.shift-kattintas); }
+        pointer-event(esemeny) => {
+            EffektAllapot.shift = esemeny.modifiers.shift;
+            if esemeny.kind == PointerEventKind.down {
+                root.shift-kattintas = esemeny.modifiers.shift;
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.kesleltetes = false;
+            }
+        }
+    }
+
+    Timer {
+        interval: 600ms;
+        running: ta.has-hover && !root.kesleltetes;
+        triggered => { root.kesleltetes = true; }
+    }
+}
+
+component CsempeRacs inherits Rectangle {
+    callback sugo-valtozas(string);
+
+    width: 276px;
+    height: 10px + ceil(EffektAllapot.csempek.length / 3) * 92px - 2px;
+
+    for adat[i] in EffektAllapot.csempek: EffektCsempe {
+        x: 5px + mod(i, 3) * 88px;
+        y: 10px + floor(i / 3) * 92px;
+        adat: adat;
+        sorszam: i;
+        sugo-valtozas(szoveg) => { root.sugo-valtozas(szoveg); }
+    }
+}
+
+// A fül tartalma: a 3-5. fül nem görgethető (levágódik), a 6. igen.
+export component EffektFul inherits Rectangle {
+    in-out property <string> sugo-szoveg;
+    property <int> ful: EffektAllapot.ful;
+    changed ful => { root.sugo-szoveg = ""; }
+
+    width: 276px;
+    clip: true;
+    background: #00000000;
+
+    if root.ful >= 2 && root.ful < 5: CsempeRacs {
+        x: 0px; y: 0px;
+        sugo-valtozas(szoveg) => { root.sugo-szoveg = szoveg; }
+    }
+    if root.ful == 5: Flickable {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        viewport-height: racs.height;
+        racs := CsempeRacs {
+            x: 0px; y: 0px;
+            sugo-valtozas(szoveg) => { root.sugo-szoveg = szoveg; }
+        }
+    }
+}

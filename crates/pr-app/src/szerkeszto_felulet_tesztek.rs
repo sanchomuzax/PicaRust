@@ -27,6 +27,9 @@ use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::{AppWindow, HibasavAllapot, MappaElem};
 
+#[path = "effektfulek_felulet_tesztek.rs"]
+mod effektfulek;
+
 const VARAKOZAS: Duration = Duration::from_secs(5);
 
 struct Proba {

@@ -172,6 +172,20 @@ impl Szerkeszto {
         true
     }
 
+    /// Egy effektcsempe bejegyzését fűzi a lánc végére (#547); az ismételt kattintás is új réteg.
+    pub(crate) fn lancot_fuz(&mut self, bejegyzes: &str, kulcs: &str) {
+        let elvalaszto = if self.lanc.is_empty() || self.lanc.ends_with(';') {
+            ""
+        } else {
+            ";"
+        };
+        self.rogzit(
+            format!("{}{elvalaszto}{bejegyzes}", self.lanc),
+            muvelet_neve(kulcs),
+        );
+        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
+    }
+
     fn last_is(&self, nev: &str) -> bool {
         self.lanc
             .split(';')

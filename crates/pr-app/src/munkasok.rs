@@ -74,6 +74,8 @@ pub enum Eredmeny {
         ini: PathBuf,
         eredmeny: Result<(), String>,
     },
+    /// Egy effektcsempe elkészült előnézete (#547).
+    EffektCsempe(crate::effekt_csempek::Csempekep),
     DiavetitesKep {
         ut: PathBuf,
         kep: Option<Pixelek>,

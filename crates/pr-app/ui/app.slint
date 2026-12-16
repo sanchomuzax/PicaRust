@@ -18,7 +18,7 @@ import { Hibasav, HibasavAllapot } from "hibasav.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
-import { NezoSzerkeszto, SzerkesztoAllapot } from "szerkeszto.slint";
+import { NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat } from "szerkeszto.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -26,7 +26,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, RejtettJelszoAllapot, AthelyezesAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, RejtettJelszoAllapot, AthelyezesAllapot, EffektAllapot, EffektCsempeAdat }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -312,7 +312,9 @@ export component AppWindow inherits Window {
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
+        key-released(event) => { EffektAllapot.shift-billentyu(event.text, false); reject }
         key-pressed(event) => {
+            EffektAllapot.shift-billentyu(event.text, true);
             // a rejtett gyűjtemény kapuja modális: minden billentyű az övé
             if (RejtettJelszoAllapot.nyitva) {
                 if (event.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) { RejtettJelszoAllapot.megse_kert(); }

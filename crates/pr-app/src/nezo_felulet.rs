@@ -15,7 +15,7 @@ use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::{naplo, AppWindow, HibasavAllapot};
+use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot};
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -114,6 +114,10 @@ pub(super) fn feldolgoz_eredmenyt(
                 app.global::<HibasavAllapot>()
                     .set_szoveg(format!("{}: {hiba}", ini.display()).into());
             }
+            None
+        }
+        Eredmeny::EffektCsempe(csempe) => {
+            crate::effekt_csempek::erkezett(app, &szerkeszto.borrow(), csempe);
             None
         }
         mas => Some(mas),
@@ -221,6 +225,14 @@ pub(super) fn bekot_visszahivasok(
         allapotsor::esemenykori_frissites(&app, &a.borrow(), &esc_prioritas, &kijelolt);
     });
 
+    let gyenge = app.as_weak();
+    app.global::<EffektAllapot>()
+        .on_valasztva(move |sorszam, shift| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let muvelet = if shift { "effekt-shift" } else { "effekt" };
+            app.invoke_szerkeszto_esemeny(muvelet.into(), sorszam as f32);
+        });
+
     let (gyenge, a, szerkeszto, munkas) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -257,6 +269,12 @@ pub(super) fn bekot_visszahivasok(
                     return;
                 }
                 "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
+                "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
+                    &mut szerkeszto,
+                    app.global::<EffektAllapot>().get_ful(),
+                    ertek as i32,
+                    muvelet == "effekt-shift",
+                ),
                 "undo" => szerkeszto.visszavonas(),
                 "redo" => szerkeszto.ujra(),
                 _ => false,

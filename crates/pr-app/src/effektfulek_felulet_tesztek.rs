@@ -1,0 +1,396 @@
+//! A négy effektfül valódi egér- és billentyűeseményes, képpontot is néző próbái (#547).
+
+use std::io::Write;
+
+use slint::{Model, SharedString};
+
+use super::*;
+use crate::effekt_csempek::{erkezett, Csempekep};
+use crate::{EffektAllapot, EffektCsempeAdat};
+
+/// A csempeképek háttérben készülnek, a lassú próbagépre hosszabb a határ.
+const CSEMPE_VARAKOZAS: Duration = Duration::from_secs(180);
+
+/// A fülgombok közepe (x=3+46*i, y=85..110).
+fn ful_kozep(ful: i32) -> (f32, f32) {
+    (26.0 + 46.0 * ful as f32, 97.0)
+}
+
+/// A csempe bal felső sarka az ablakban (görgetés nélkül).
+fn csempe_sarok(sorszam: u32) -> (u32, u32) {
+    (8 + (sorszam % 3) * 88, 120 + (sorszam / 3) * 92)
+}
+
+fn csempe_kozep(sorszam: u32) -> (f32, f32) {
+    let (x, y) = csempe_sarok(sorszam);
+    (x as f32 + 43.0, y as f32 + 45.0)
+}
+
+/// A csempe bélyegképének közepe a kirajzolt ablakon.
+fn belyeg_pont(kep: &RgbImage, sorszam: u32) -> [u8; 3] {
+    let (x, y) = csempe_sarok(sorszam);
+    kep.get_pixel(x + 43, y + 29).0
+}
+
+/// A jelvény belsejének egy pontja a kirajzolt ablakon.
+fn jelveny_pont(kep: &RgbImage, sorszam: u32) -> [u8; 3] {
+    let (x, y) = csempe_sarok(sorszam);
+    kep.get_pixel(x + 75, y + 48).0
+}
+
+const JELVENY_KEK: [u8; 3] = [0x37, 0x9f, 0xfd];
+
+fn minta() -> RgbImage {
+    RgbImage::from_fn(720, 500, |x, y| {
+        Rgb([
+            ((x * 3 + 40) % 210 + 25) as u8,
+            ((y * 2 + 60) % 180 + 30) as u8,
+            ((x + y + 90) % 200 + 20) as u8,
+        ])
+    })
+}
+
+fn csempek(p: &Proba) -> Vec<EffektCsempeAdat> {
+    p.app
+        .global::<EffektAllapot>()
+        .get_csempek()
+        .iter()
+        .collect()
+}
+
+fn mind_kesz(p: &Proba) -> bool {
+    let csempek = csempek(p);
+    !csempek.is_empty()
+        && csempek
+            .iter()
+            .all(|a| a.kep.size().width > 0 && (!a.van_shift || a.shift_kep.size().width > 0))
+}
+
+/// Vár a feltételre; a várakozás maga nem rajzol, hogy a háttérszálak haladjanak.
+fn var_csempere(
+    p: &mut Proba,
+    hiba: &str,
+    feltetel: impl Fn(&mut Proba) -> bool,
+) -> Result<(), String> {
+    let hatarido = Instant::now() + CSEMPE_VARAKOZAS;
+    while Instant::now() < hatarido {
+        slint::platform::update_timers_and_animations();
+        p.kezelo.utem(&p.app);
+        if feltetel(p) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let kesz = csempek(p).iter().filter(|a| a.kep.size().width > 0).count();
+    Err(format!("időtúllépés: {hiba} (kész csempekép: {kesz})"))
+}
+
+fn megnyit(p: &mut Proba) -> Result<(), String> {
+    p.kezelo.nyiss_nezot(&p.app, 0);
+    p.varj("nagy kép betöltés", |p| {
+        p.app.get_szerkeszto_allapot().szerkesztheto
+    })
+}
+
+fn fulre(p: &mut Proba, ful: i32) -> Result<(), String> {
+    let (x, y) = ful_kozep(ful);
+    p.kattint(x, y);
+    var_csempere(p, "a fül csempeképei", |p| mind_kesz(p))
+}
+
+fn lanc(p: &Proba) -> String {
+    p.kezelo.szerkeszto.borrow().lanc().to_owned()
+}
+
+fn kattint_csempe(p: &mut Proba, sorszam: u32) {
+    let (x, y) = csempe_kozep(sorszam);
+    p.kattint(x, y);
+}
+
+fn shift(p: &mut Proba, lenyomva: bool) {
+    let text = SharedString::from(Key::Shift);
+    let esemeny = if lenyomva {
+        WindowEvent::KeyPressed { text }
+    } else {
+        WindowEvent::KeyReleased { text }
+    };
+    p.app.window().dispatch_event(esemeny);
+    p.kezelo.utem(&p.app);
+}
+
+/// A nagy kép területe (720x500, a címsor alatt) a megadott sarokból kivágva.
+fn kivagas(kep: &RgbImage, x0: u32, y0: u32) -> Vec<u8> {
+    image::imageops::crop_imm(kep, x0, y0 + 30, 720, 470)
+        .to_image()
+        .into_raw()
+}
+
+fn nagy_reszlet(kep: &RgbImage) -> Vec<u8> {
+    kivagas(kep, 280, 75)
+}
+
+fn vart_reszlet(lanc: &str) -> Result<Vec<u8>, String> {
+    let kep = pr_render::alkalmaz(lanc, &minta()).map_err(|h| h.to_string())?;
+    Ok(kivagas(&kep, 0, 0))
+}
+
+fn egy_kepes_album(
+    nev: &str,
+) -> Result<(crate::kepernyokep::racs_tesztek::TesztMappa, Foto), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(nev)?;
+    let foto = foto_iras(
+        &alap.0.join("album").join("kep.png"),
+        &minta(),
+        ImageFormat::Png,
+    )?;
+    Ok((alap, foto))
+}
+
+#[test]
+fn effekt_csempe_shift_visszavonas_ujra_es_ujranyitas() -> Result<(), String> {
+    let (alap, foto) = egy_kepes_album("547-csempe")?;
+    let album = alap.0.join("album");
+    let ini = album.join(".picasa.ini");
+    let (album1, ini1, kepek1) = (album.clone(), ini.clone(), vec![foto.clone()]);
+    let (vegso_lanc, vegso_kep) =
+        std::thread::spawn(move || -> Result<(String, Vec<u8>), String> {
+            let mut p = Proba::uj(&album1, &kepek1)?;
+            megnyit(&mut p)?;
+            fulre(&mut p, 2)?;
+            assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 2);
+            assert_eq!(csempek(&p).len(), 12);
+
+            // a kirajzolt csempék a saját effektjüket mutatják, a jelvény a szűrőkön van
+            let kep = p.rajzol();
+            let [r, g, b] = belyeg_pont(&kep, 1);
+            assert!(r > g && g > b, "szépia csempe: {r} {g} {b}");
+            let [r, g, b] = belyeg_pont(&kep, 2);
+            assert!(
+                r.abs_diff(g) < 4 && g.abs_diff(b) < 4,
+                "fekete-fehér csempe: {r} {g} {b}"
+            );
+            assert_eq!(jelveny_pont(&kep, 1), JELVENY_KEK);
+            assert_ne!(jelveny_pont(&kep, 0), JELVENY_KEK);
+            assert_ne!(jelveny_pont(&kep, 4), JELVENY_KEK);
+            let elotte = belyeg_pont(&kep, 0);
+
+            // egy kattintás: azonnali kép, egy visszavonási lépés, ini
+            kattint_csempe(&mut p, 1);
+            assert_eq!(lanc(&p), "sepia=1;");
+            let vart = vart_reszlet("sepia=1;")?;
+            var_csempere(&mut p, "szépia a nagy képen és az ini-ben", |p| {
+                nagy_reszlet(&p.rajzol()) == vart
+                    && std::fs::read_to_string(&ini1).is_ok_and(|s| s.contains("filters=sepia=1;"))
+            })?;
+            // a csempeképek a lánc fölé épülnek
+            var_csempere(&mut p, "a csempekép a szépiára épül", |p| {
+                let [r, g, b] = belyeg_pont(&p.rajzol(), 0);
+                [r, g, b] != elotte && r > g && g > b
+            })?;
+
+            // Shift: a felirat és a jelvény a másodlagos változaté, a kattintás is azt adja
+            shift(&mut p, true);
+            assert!(p.app.global::<EffektAllapot>().get_shift());
+            assert_eq!(jelveny_pont(&p.rajzol(), 4), JELVENY_KEK);
+            kattint_csempe(&mut p, 4);
+            assert_eq!(lanc(&p), "sepia=1;grain=1;");
+            shift(&mut p, false);
+            assert!(!p.app.global::<EffektAllapot>().get_shift());
+            assert_ne!(jelveny_pont(&p.rajzol(), 4), JELVENY_KEK);
+
+            // az ismételt kattintás is új réteg; Visszavonás és Újra valódi kattintással
+            kattint_csempe(&mut p, 1);
+            assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
+            p.kattint(73.0, 507.0);
+            assert_eq!(lanc(&p), "sepia=1;grain=1;");
+            p.kattint(210.0, 507.0);
+            assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
+            let teljes = vart_reszlet("sepia=1;grain=1;sepia=1;")?;
+            var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
+                nagy_reszlet(&p.rajzol()) == teljes
+                    && std::fs::read_to_string(&ini1)
+                        .is_ok_and(|s| s.contains("filters=sepia=1;grain=1;sepia=1;"))
+            })?;
+
+            // a Gyakori javítások fülre visszaváltva a régi csempék élnek
+            let (x, y) = ful_kozep(0);
+            p.kattint(x, y);
+            assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 0);
+            Ok((lanc(&p), nagy_reszlet(&p.rajzol())))
+        })
+        .join()
+        .map_err(|_| "az első ablak szála pánikolt".to_owned())??;
+
+    let kepek2 = vec![foto];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek2)?;
+        megnyit(&mut p)?;
+        assert_eq!(lanc(&p), vegso_lanc);
+        var_csempere(&mut p, "újranyitás után ugyanaz a kép", |p| {
+            nagy_reszlet(&p.rajzol()) == vegso_kep
+        })
+    })
+    .join()
+    .map_err(|_| "a második ablak szála pánikolt".to_owned())?
+}
+
+#[test]
+fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("547-elavult")?;
+    let album = alap.0.join("album");
+    let piros = RgbImage::from_pixel(320, 240, Rgb([200, 40, 40]));
+    let zold = RgbImage::from_pixel(320, 240, Rgb([40, 170, 70]));
+    let kepek = vec![
+        foto_iras(&album.join("kep-0.png"), &piros, ImageFormat::Png)?,
+        foto_iras(&album.join("kep-1.png"), &zold, ImageFormat::Png)?,
+    ];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek)?;
+        megnyit(&mut p)?;
+        fulre(&mut p, 2)?;
+        let [r, g, _] = belyeg_pont(&p.rajzol(), 0);
+        assert!(r > 150 && g < 90, "az első kép csempéje piros");
+
+        // lapozás: az előző kép csempéje azonnal eltűnik, majd az új képé jön
+        p.jobb_nyil();
+        let [r, g, _] = belyeg_pont(&p.rajzol(), 0);
+        assert!(!(r > 150 && g < 90), "az előző kép csempéje nem maradhat");
+        p.varj("lapozott kép betöltve", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        var_csempere(&mut p, "a második kép csempéi", |p| mind_kesz(p))?;
+        let jo = p.rajzol();
+        let [r, g, _] = belyeg_pont(&jo, 0);
+        assert!(g > 140 && r < 90, "a második kép csempéje zöld");
+
+        // késve érkező válasz másik képre, fülre vagy láncra: eldobódik
+        let kek = [0, 0, 255];
+        for elavult in [
+            Csempekep::proba(0, "", 2, 0, kek),
+            Csempekep::proba(1, "", 3, 0, kek),
+            Csempekep::proba(1, "sepia=1;", 2, 0, kek),
+        ] {
+            erkezett(&p.app, &p.kezelo.szerkeszto.borrow(), elavult);
+            assert_eq!(belyeg_pont(&p.rajzol(), 0), belyeg_pont(&jo, 0));
+        }
+        erkezett(
+            &p.app,
+            &p.kezelo.szerkeszto.borrow(),
+            Csempekep::proba(1, "", 2, 0, kek),
+        );
+        assert_eq!(belyeg_pont(&p.rajzol(), 0), kek);
+
+        // fülváltás: az új fül feliratai azonnal, a saját csempéivel
+        fulre(&mut p, 3)?;
+        assert_eq!(csempek(&p)[7].sor1, "Színinvertálás");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
+#[test]
+fn effekt_hatodik_ful_gorgetheto_es_a_masodik_nem_valt() -> Result<(), String> {
+    let (alap, foto) = egy_kepes_album("547-gorgetes")?;
+    let album = alap.0.join("album");
+    let kepek = vec![foto];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek)?;
+        megnyit(&mut p)?;
+        // a Finomhangolás fül külön jegy
+        let (x, y) = ful_kozep(1);
+        p.kattint(x, y);
+        assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 0);
+        // a Gyakori javítások fülön a rácshely nem effekt
+        kattint_csempe(&mut p, 6);
+        assert_eq!(lanc(&p), "");
+
+        fulre(&mut p, 5)?;
+        assert_eq!(csempek(&p).len(), 25);
+        p.app.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(140.0, 300.0),
+            delta_x: 0.0,
+            delta_y: -2000.0,
+        });
+        // a görgetés animációja lefut
+        for _ in 0..40 {
+            slint::platform::update_timers_and_animations();
+            p.kezelo.utem(&p.app);
+            let _ = p.rajzol();
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        // a 25. csempe (autocontrast) a lista alján: 110 + 10 + 8*92 - (836 - 423)
+        p.kattint(51.0, 488.0);
+        assert_eq!(lanc(&p), "autocontrast=1;");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
+/// Az ablak 1000x900-on: ekkora ablakban a PicasaPy panelje is a PicaRustéval egyezik.
+fn rajzol_magas(p: &mut Proba) -> RgbImage {
+    let szel = 1000_usize;
+    let mut puffer = vec![Rgb8Pixel::default(); szel * 900];
+    p.ablak.request_redraw();
+    p.ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, szel);
+    });
+    RgbImage::from_fn(1000, 900, |x, y| {
+        let p = puffer[(y as usize) * szel + (x as usize)];
+        Rgb([p.r, p.g, p.b])
+    })
+}
+
+#[test]
+fn effekt_felulethuseg_a_negy_fulon() -> Result<(), String> {
+    let minta = picasapy_referencia_fajl("picasapy-effektfulek/minta.jpg")?;
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("547-huseg")?;
+    let album = alap.0.join("album");
+    std::fs::create_dir_all(&album).map_err(|h| h.to_string())?;
+    let ut = album.join("kep.jpg");
+    let meret = std::fs::copy(&minta, &ut).map_err(|h| h.to_string())?;
+    let kepek = vec![Foto {
+        ut,
+        meret,
+        mtime_ns: 1,
+    }];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek)?;
+        megnyit(&mut p)?;
+        // innen már csak a magas ablakot rajzoló segéd hívható
+        p.ablak.set_size(PhysicalSize::new(1000, 900));
+        let mut eltero_fulek = Vec::new();
+        for ful in 2..6 {
+            fulre(&mut p, ful)?;
+            // az egér elmegy a fülről, hogy ne takarjon buboréksúgó
+            p.app.window().dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(600.0, 500.0),
+            });
+            let n = ful + 1;
+            let magassag = if ful == 5 { 413 } else { 366 };
+            let sajat = rajzol_magas(&mut p);
+            let ut = picasapy_referencia_fajl(&format!(
+                "picasapy-effektfulek/picasapy-effektful-{n}-magas.png"
+            ))?;
+            let picasapy = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
+            let vag = |k: &RgbImage| image::imageops::crop_imm(k, 8, 120, 262, magassag).to_image();
+            let elteres = kepek_osszevetese(&vag(&sajat), &vag(&picasapy), 64)?;
+            let osszes = elteres.osszes_pixel;
+            let sor = format!(
+                "FELULETHUSEG: effektful-{n} terulet=8,120,262x{magassag} kuszob=64 eltero={}/{osszes}\n",
+                elteres.eltero_pixel
+            );
+            std::io::stdout()
+                .write_all(sor.as_bytes())
+                .map_err(|h| h.to_string())?;
+            if elteres.eltero_pixel as usize * 20 > osszes {
+                eltero_fulek.push(sor);
+            }
+        }
+        assert!(eltero_fulek.is_empty(), "5% fölött: {eltero_fulek:?}");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}

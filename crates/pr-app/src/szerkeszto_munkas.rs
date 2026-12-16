@@ -1,5 +1,6 @@
 //! A szerkesztő kép-renderelő és INI-író háttérszála (#546).
 
+use crate::effekt_csempek::CsempeMunkas;
 use crate::munkasok::{Eredmeny, Foto};
 use pr_thumbs::belyegkep::Pixelek;
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ struct MentesMunka {
 pub(crate) struct SzerkesztoMunkas {
     render: Sender<RenderMunka>,
     mentes: Sender<MentesMunka>,
+    pub(crate) csempek: CsempeMunkas,
 }
 
 impl SzerkesztoMunkas {
@@ -31,6 +33,7 @@ impl SzerkesztoMunkas {
         let (render_ki, render_be) = mpsc::channel::<RenderMunka>();
         let (mentes_ki, mentes_be) = mpsc::channel::<MentesMunka>();
         let render_eredmeny = eredmeny_ki.clone();
+        let csempek = CsempeMunkas::indit(eredmeny_ki.clone());
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(mut munka) = render_be.recv() {
@@ -84,6 +87,7 @@ impl SzerkesztoMunkas {
         Self {
             render: render_ki,
             mentes: mentes_ki,
+            csempek,
         }
     }
 
