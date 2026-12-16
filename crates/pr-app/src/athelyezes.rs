@@ -128,7 +128,7 @@ fn szakaszt_visz(honnan: &Path, hova: &Path) -> Result<bool, String> {
     .map_err(|hiba| hiba.to_string())
 }
 
-/// A kísérők és a szakaszaik visszatétele; a válasz a felhasználónak szóló figyelmeztetés.
+/// Visszateszi a kísérőket és a szakaszaikat; a válasz a felhasználónak szóló figyelmeztetés.
 fn visszavesz(fajlok: &[Mozgas], szakaszok: &[Mozgas], muveletek: &Muveletek) -> String {
     let mut ott_maradt = Vec::new();
     // előbb a szakaszok: utána a célmappa eredeti-mappája már eltűnhet

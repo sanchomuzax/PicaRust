@@ -85,7 +85,7 @@ impl Kepernyo {
         puffer
     }
 
-    /// Ütemel, amíg a feltétel igaz nem lesz.
+    /// Addig futtatja az eseményhurkot, amíg a feltétel igaz nem lesz.
     fn var(&mut self, mit: &str, feltetel: impl Fn(&Kepernyo) -> bool) -> Eredmeny {
         let veg = Instant::now() + Duration::from_secs(20);
         while !feltetel(self) {
