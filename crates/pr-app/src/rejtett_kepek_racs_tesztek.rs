@@ -646,7 +646,8 @@ fn a_kapcsolo_hatterben_ujraolvassa_a_rejtett_mappakat() -> Result<(), String> {
 
     rejtett_menupont_kattintasa(&mut proba)?;
     let hatarido = Instant::now() + Duration::from_secs(3);
-    while proba.app.get_mappak().row_count() != 2 {
+    // a testvér, a "Rejtett mappák" elválasztó és a rejtett mappa sora
+    while proba.app.get_mappak().row_count() != 3 {
         proba.kezelo.utem(&proba.app);
         if Instant::now() >= hatarido {
             return Err(
@@ -658,6 +659,11 @@ fn a_kapcsolo_hatterben_ujraolvassa_a_rejtett_mappakat() -> Result<(), String> {
     assert!(mappalistaban_latszo_utak(&proba)
         .iter()
         .any(|ut| ut.ends_with("rejtett")));
+    let elvalaszto = proba.app.get_mappak().row_data(1);
+    assert_eq!(
+        elvalaszto.map(|sor| sor.nev.to_string()).as_deref(),
+        Some("Rejtett mappák")
+    );
     rejtett_menupont_kattintasa(&mut proba)?;
     let hatarido = Instant::now() + Duration::from_secs(3);
     while proba.app.get_mappak().row_count() != 1 {
