@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.49.0] - 2026-12-16
+
+- A Nézet menü Kis indexképek és Normál indexképek tétele már működik (Ctrl+1, Ctrl+2), a pipa a rács tényleges méretét mutatja, a csúszkával beállítottat is, és a menük pipája a PicasaPy-éval egyező alakú lett (#528).
+- A szövegmezők jobb gombos menüjében a Visszavonás újra szürke lesz, miután minden szerkesztést visszavontak (#530).
+
 ## [0.48.0] - 2026-12-16
 
 - Az új kép megnyitása után az olvasatlan jelölés akkor sem tér vissza, ha a megnyitás közvetlenül az indexfrissítés vagy a kilépés előtt történik (#521).
