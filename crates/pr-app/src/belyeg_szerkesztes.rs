@@ -4,6 +4,8 @@
 use crate::feladat::Sorban;
 use crate::munkasok::{Foto, Munka};
 use crate::prioritas;
+use image::{imageops, RgbImage};
+use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
 use pr_render::lanc::Lepes;
 use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
@@ -50,46 +52,79 @@ struct Olvasat {
 /// Egy kép érvényes szerkesztése. Üres kulcs: nincs szerkesztés.
 pub(crate) struct Szerkesztes {
     lepesek: Vec<Lepes>,
+    /// Csak az effekt- és vágáslánc kulcsa a lemezes gyorstárhoz (`filters=` + `crop=`).
+    lanc_kulcs: String,
+    forgatas: u32,
+    tukrozes: u8,
+    van_szerkesztese: bool,
+    /// A teljes megjelenítési állapot kulcsa a figyelőnek és a verseny-védelemnek.
     kulcs: String,
     ini: Option<Ujjlenyomat>,
 }
 
 impl Szerkesztes {
-    /// A lefutó lépések szövege: ez különbözteti meg a gyorstárban a szerkesztett bélyegképet.
+    /// A lefutó lépések, a forgatás és a tükrözés kulcsa.
     pub(crate) fn kulcs(&self) -> &str {
         &self.kulcs
     }
 
+    /// Van-e a képen Picasa-szerkesztés a sarokjelhez (`filters=` nem üres, PicasaPy `_has_edits`).
+    pub(crate) fn van_szerkesztese(&self) -> bool {
+        self.van_szerkesztese
+    }
+
     fn uj(olvasat: &Olvasat, ut: &Path) -> Self {
         let nev = ut.file_name().and_then(|nev| nev.to_str());
-        let lepesek = olvasat
+        let (lepesek, forgatas, tukrozes, van_szerkesztese) = olvasat
             .dokumentum
             .as_deref()
             .zip(nev)
-            .and_then(|(ini, nev)| ini.section(nev))
-            .map(|szakasz| {
-                let lanc = szakasz.get("filters").unwrap_or_default();
-                tenyleges_lepesek(lanc, szakasz.get("crop"))
+            .and_then(|(ini, nev)| {
+                let szakasz = ini.section(nev)?;
+                let mezok = photo_fields(ini, nev);
+                let lanc = mezok.filters.unwrap_or_default();
+                let lepesek = tenyleges_lepesek(lanc, szakasz.get("crop"));
+                // A PicasaPy `model_helpers._has_edits` szerint a nem üres `filters=` dönt;
+                // a sima `rotate=` és `flipped=` nem számít szerkesztésnek.
+                let van_szerkesztese = !lanc.trim().is_empty();
+                Some((
+                    lepesek,
+                    mezok.rotate_steps,
+                    mezok.flip_flags,
+                    van_szerkesztese,
+                ))
             })
             .unwrap_or_default();
-        let kulcs = lepesek
+        let lanc_kulcs: String = lepesek
             .iter()
             .map(|lepes| format!("{}={};", lepes.nev, lepes.parameterek.join(",")))
             .collect();
+        let mut kulcs = lanc_kulcs.clone();
+        if forgatas != 0 {
+            kulcs.push_str(&format!("r={forgatas};"));
+        }
+        if tukrozes != 0 {
+            kulcs.push_str(&format!("fl={tukrozes};"));
+        }
         Self {
             lepesek,
+            lanc_kulcs,
+            forgatas,
+            tukrozes,
+            van_szerkesztese,
             kulcs,
             ini: olvasat.ini.clone(),
         }
     }
 }
 
-/// Egy megjelenített kép: melyik ini-állapotból, milyen kulccsal készült.
+/// Egy megjelenített kép: melyik ini-állapotból, milyen kulccsal és sarokjellel készült.
 struct Figyelt {
     id: usize,
     foto: Foto,
     ini: Option<Ujjlenyomat>,
     kulcs: String,
+    van_szerkesztese: bool,
 }
 
 #[derive(Default)]
@@ -163,16 +198,18 @@ impl Szerkesztesek {
             foto: foto.clone(),
             ini: szerkesztes.ini.clone(),
             kulcs: szerkesztes.kulcs.clone(),
+            van_szerkesztese: szerkesztes.van_szerkesztese,
         };
         self.zar().nyilvantart(mappa, figyelt);
     }
 
-    /// Csak akkor futtatja a `tegyed`-et, ha a kép nyilvántartott kulcsa még a `kulcs`. A zár
-    /// alatt fut, így elavult kép nem előzheti meg a frisset.
+    /// Csak akkor futtatja a `tegyed`-et, ha a kép nyilvántartott kulcsa és sarokjele még a
+    /// megadott. A zár alatt fut, így elavult kép nem előzheti meg a frisset.
     pub(crate) fn ha_ervenyes<R>(
         &self,
         ut: &Path,
         kulcs: &str,
+        van_szerkesztese: bool,
         tegyed: impl FnOnce() -> R,
     ) -> Option<R> {
         let allapot = self.zar();
@@ -180,7 +217,9 @@ impl Szerkesztesek {
             .parent()
             .and_then(|mappa| allapot.figyeltek.get(mappa))
             .and_then(|kepek| kepek.get(ut));
-        figyelt.is_none_or(|f| f.kulcs == kulcs).then(tegyed)
+        figyelt
+            .is_none_or(|f| f.kulcs == kulcs && f.van_szerkesztese == van_szerkesztese)
+            .then(tegyed)
     }
 
     /// Az ini változása óta más szerkesztésű megjelenített képek munkái; mindegyik egyszer jön.
@@ -215,8 +254,9 @@ impl Szerkesztesek {
         for figyelt in kepek.values_mut().filter(|f| f.ini != olvasat.ini) {
             let uj = Szerkesztes::uj(&olvasat, &figyelt.foto.ut);
             figyelt.ini = uj.ini;
-            if figyelt.kulcs != uj.kulcs {
+            if figyelt.kulcs != uj.kulcs || figyelt.van_szerkesztese != uj.van_szerkesztese {
                 figyelt.kulcs = uj.kulcs;
+                figyelt.van_szerkesztese = uj.van_szerkesztese;
                 munkak.push(Munka {
                     id: figyelt.id,
                     foto: figyelt.foto.clone(),
@@ -259,23 +299,23 @@ pub(crate) fn gyorstar_ut(foto: &Foto, gyorstar: &Path, szerkesztes: &Szerkeszte
         &foto.ut,
         foto.meret,
         foto.mtime_ns,
-        &szerkesztes.kulcs,
+        &szerkesztes.lanc_kulcs,
     )
 }
 
-/// A kép bélyegképe a szerkesztéssel; ha a renderelés elhasal, a nyers kép jön.
+/// A kép bélyegképe a szerkesztéssel, forgatással és tükrözéssel; ha a renderelés elhasal, a nyers kép jön.
 pub(crate) fn belyegkep_szerkesztve(
     foto: &Foto,
     gyorstar: &Path,
     szerkesztes: &Szerkesztes,
     cache_hiba: impl FnOnce(&str),
 ) -> Result<Pixelek, String> {
-    belyegkep::betolt_vagy_keszit_szerkesztve(
+    let kep = belyegkep::betolt_vagy_keszit_szerkesztve(
         &foto.ut,
         foto.meret,
         foto.mtime_ns,
         gyorstar,
-        &szerkesztes.kulcs,
+        &szerkesztes.lanc_kulcs,
         |kep, arany| {
             catch_unwind(AssertUnwindSafe(|| {
                 alkalmaz_vagassal(&szerkesztes.lepesek, &kep, arany)
@@ -283,7 +323,49 @@ pub(crate) fn belyegkep_szerkesztve(
             .ok()
         },
         cache_hiba,
-    )
+    )?;
+    Ok(forgat_es_tukroz(
+        kep,
+        szerkesztes.forgatas,
+        szerkesztes.tukrozes,
+    ))
+}
+
+/// A PicasaPy `thumbnail_provider_render._render` sorrendje szerint előbb a 90 fokos
+/// forgatások, utána a vízszintes/függőleges tükrözés a kész kis bélyegképen.
+fn forgat_es_tukroz(kep: Pixelek, forgatas: u32, tukrozes: u8) -> Pixelek {
+    let forgatas = forgatas % 4;
+    let tukrozes = tukrozes & 0b11;
+    if forgatas == 0 && tukrozes == 0 {
+        return kep;
+    }
+    if kep.rgb.len()
+        != (kep.szel as usize)
+            .saturating_mul(kep.mag as usize)
+            .saturating_mul(3)
+    {
+        return kep;
+    }
+    let Some(mut img) = RgbImage::from_raw(kep.szel, kep.mag, kep.rgb) else {
+        return Pixelek {
+            szel: 0,
+            mag: 0,
+            rgb: Vec::new(),
+        };
+    };
+    img = match forgatas {
+        1 => imageops::rotate90(&img),
+        2 => imageops::rotate180(&img),
+        3 => imageops::rotate270(&img),
+        _ => img,
+    };
+    if tukrozes & 1 != 0 {
+        imageops::flip_horizontal_in_place(&mut img);
+    }
+    if tukrozes & 2 != 0 {
+        imageops::flip_vertical_in_place(&mut img);
+    }
+    img.into()
 }
 
 /// Másodpercenként sorba teszi a megváltozott szerkesztésű képeket, amíg a szálak élnek.
