@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.51.0] - 2026-12-16
+
+- A rácsban kijelölt képek egérrel a mappapanel egy mappájára húzhatók: a program rákérdez, majd a csillaggal, a felirattal és a megőrzött eredetivel együtt átviszi őket, felülírás nélkül (#548)
+
 ## [0.50.0] - 2026-12-16
 
 - A Nézet menüben kapcsolhatók a rejtett képek és mappák, a gyűjteményjelszó védelmével (#461).
