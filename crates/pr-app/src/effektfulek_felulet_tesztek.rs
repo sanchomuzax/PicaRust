@@ -387,7 +387,7 @@ fn sugo_helyen(p: &mut Proba, kulso: (u32, u32, u32), nev: &str) -> Result<(), S
     Ok(())
 }
 
-/// A súgó belsejében a sötét betűképpontok befoglaló téglalapja (a mért Szépia-súgóé).
+/// A súgó belsejében a betűk sötét képpontjainak befoglaló téglalapja (a mért Szépia-súgóé).
 fn felirat_doboza(kep: &RgbImage) -> Option<[u32; 4]> {
     let mut doboz: Option<[u32; 4]> = None;
     for y in 97..115 {
