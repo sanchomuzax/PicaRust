@@ -1,0 +1,10 @@
+[b-vagott.jpg]
+filters=crop64=1,40004000c000ffff;
+crop=rect64(40004000c000ffff)
+[c-szepia.jpg]
+filters=sepia=1;
+[d-dontott.jpg]
+filters=tilt=1,0.500000,0.000000;crop64=1,20002000e000e000;
+crop=rect64(20002000e000e000)
+[e-serult.jpg]
+filters=sepia

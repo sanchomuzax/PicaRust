@@ -13,8 +13,12 @@ include!("../tests/data/racs_keptar_mintak.rs");
 
 #[path = "racs_feliratmod_tesztek.rs"]
 mod feliratmod_tesztek;
+#[path = "forgatott_racs_kep_tesztek.rs"]
+mod forgatott_racs_kep;
 #[path = "indexkep_meret_kep_tesztek.rs"]
 mod indexkep_meret_kep;
+#[path = "szerkesztett_racs_kep_tesztek.rs"]
+mod szerkesztett_racs_kep;
 
 const SZELESSEG: u32 = 1000;
 const MAGASSAG: u32 = 680;

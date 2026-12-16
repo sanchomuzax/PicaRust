@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 use crate::fajlmuveletek::{
@@ -420,5 +421,191 @@ fn eltunt_celmappanal_a_bemenet_hibat_ad() -> Eredmeny {
 
     assert!(bemenet_beolvas(vec![forras.join("a.jpg")], &tar.gyoker.join("nincs")).is_err());
     assert_eq!(olvas(&forras.join("a.jpg"))?, b"kep");
+    Ok(())
+}
+
+/// Kísérő eredetivel és annak ini-szakaszával; a forrás eredeti-mappájának ini-jét nem lehet
+/// átírni (a biztonsági mentés helyén mappa áll).
+fn felbe_marado_kisero(tar: &Tar) -> Result<(PathBuf, PathBuf), String> {
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    ir(&forras.join("a.jpg"), b"szerkesztett")?;
+    ir(&forras.join(".picasaoriginals/a.jpg"), b"eredeti")?;
+    ir(
+        &forras.join(".picasaoriginals/.picasa.ini"),
+        b"[a.jpg]\r\nfilters=autolight=1;\r\n",
+    )?;
+    fs::create_dir(forras.join(".picasaoriginals/.picasa.ini.bak")).map_err(|e| e.to_string())?;
+    Ok((forras, cel))
+}
+
+#[test]
+fn a_felbemaradt_kisero_ini_atvitel_a_celbol_is_visszavonodik() -> Eredmeny {
+    let tar = Tar::uj("felbe-kisero")?;
+    let (forras, cel) = felbe_marado_kisero(&tar)?;
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &Muveletek::valodi())?;
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    assert_eq!(olvas(&forras.join("a.jpg"))?, b"szerkesztett");
+    assert_eq!(olvas(&forras.join(".picasaoriginals/a.jpg"))?, b"eredeti");
+    assert_eq!(
+        olvas(&forras.join(".picasaoriginals/.picasa.ini"))?,
+        b"[a.jpg]\r\nfilters=autolight=1;\r\n"
+    );
+    assert!(!cel.join("a.jpg").exists());
+    // a frissen született ini (és a mentése) sem maradhat, különben a mappa sem törölhető
+    assert!(
+        !cel.join(".picasaoriginals").exists(),
+        "árva maradt a célban"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_visszavonas_a_celban_mar_allt_szakaszt_visszateszi() -> Eredmeny {
+    let tar = Tar::uj("felbe-arva")?;
+    let (forras, cel) = felbe_marado_kisero(&tar)?;
+    let arva = "[a.jpg]\r\ncrop=rect64(1)\r\n[z.jpg]\r\nstar=yes\r\n";
+    ir(&cel.join(".picasaoriginals/.picasa.ini"), arva.as_bytes())?;
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &Muveletek::valodi())?;
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    assert_eq!(
+        olvas(&cel.join(".picasaoriginals/.picasa.ini"))?,
+        arva.as_bytes()
+    );
+    Ok(())
+}
+
+#[test]
+fn ha_a_celba_nem_irhato_a_szakasz_az_uzenet_megmondja_hol_van_a_kep_es_a_beallitas() -> Eredmeny {
+    let tar = Tar::uj("uzenet-cel")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    ir(&forras.join("a.jpg"), b"kep")?;
+    let regi = "[a.jpg]\r\nstar=yes\r\n";
+    ir(&forras.join("Picasa.ini"), regi.as_bytes())?;
+    fs::create_dir(cel.join(".picasa.ini")).map_err(|e| e.to_string())?;
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &Muveletek::valodi())?;
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    let ok = &eredmeny.hibas[0].1;
+    for resz in [
+        cel.join("a.jpg").display().to_string(),
+        cel.join(".picasa.ini").display().to_string(),
+        forras.join("Picasa.ini").display().to_string(),
+        "itt maradtak".to_owned(),
+    ] {
+        assert!(ok.contains(&resz), "hiányzik: {resz}\n{ok}");
+    }
+    assert!(
+        !ok.contains(&forras.join(".picasa.ini").display().to_string()),
+        "nem létező ini: {ok}"
+    );
+    assert_eq!(olvas(&cel.join("a.jpg"))?, b"kep");
+    assert_eq!(olvas(&forras.join("Picasa.ini"))?, regi.as_bytes());
+    Ok(())
+}
+
+#[test]
+fn ha_a_regi_bejegyzes_nem_torolheto_az_uzenet_mindket_ini_t_emliti() -> Eredmeny {
+    let tar = Tar::uj("uzenet-forras")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    ir(&forras.join("a.jpg"), b"kep")?;
+    ir(&forras.join(".picasa.ini"), b"[a.jpg]\r\nstar=yes\r\n")?;
+    fs::create_dir(forras.join(".picasa.ini.bak")).map_err(|e| e.to_string())?;
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &Muveletek::valodi())?;
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    let ok = &eredmeny.hibas[0].1;
+    for resz in [
+        cel.join("a.jpg").display().to_string(),
+        forras.join(".picasa.ini").display().to_string(),
+        "mindkét mappa".to_owned(),
+        "[a.jpg]".to_owned(),
+    ] {
+        assert!(ok.contains(&resz), "hiányzik: {resz}\n{ok}");
+    }
+    assert_eq!(olvas(&cel.join(".picasa.ini"))?, b"[a.jpg]\r\nstar=yes\r\n");
+    Ok(())
+}
+
+static EGYSZERI_TORLESEK: AtomicUsize = AtomicUsize::new(0);
+static TARTOS_TORLESEK: AtomicUsize = AtomicUsize::new(0);
+
+/// Átmeneti zár (víruskereső, szinkronprogram): a forrás törlése először elbukik.
+fn egyszer_zarolt(ut: &Path) -> io::Result<()> {
+    let forrasban = ut.parent().and_then(Path::file_name) == Some("innen".as_ref());
+    if forrasban && EGYSZERI_TORLESEK.fetch_add(1, Ordering::SeqCst) == 0 {
+        return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+    }
+    fs::remove_file(ut)
+}
+
+fn tartosan_zarolt(ut: &Path) -> io::Result<()> {
+    if ut.parent().and_then(Path::file_name) == Some("innen".as_ref()) {
+        TARTOS_TORLESEK.fetch_add(1, Ordering::SeqCst);
+        return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+    }
+    fs::remove_file(ut)
+}
+
+#[test]
+fn atmeneti_zarolasnal_egyszer_ujraprobal_es_tartosnal_hibat_ad() -> Eredmeny {
+    for (nev, torol, hibas, hivas) in [
+        (
+            "atmeneti",
+            egyszer_zarolt as fn(&Path) -> io::Result<()>,
+            0,
+            &EGYSZERI_TORLESEK,
+        ),
+        ("tartos", tartosan_zarolt, 1, &TARTOS_TORLESEK),
+    ] {
+        let tar = Tar::uj(nev)?;
+        let forras = tar.mappa("innen")?;
+        let cel = tar.mappa("ide")?;
+        ir(&forras.join("a.jpg"), b"kep")?;
+        let muveletek = Muveletek {
+            torol,
+            ..Muveletek::valodi()
+        };
+        let kezdet = std::time::Instant::now();
+
+        let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &muveletek)?;
+
+        assert!(kezdet.elapsed().as_millis() >= 100, "{nev}: nem várt");
+        assert_eq!(eredmeny.hibas.len(), hibas, "{nev}");
+        assert_eq!(hivas.load(Ordering::SeqCst), 2, "{nev}");
+        assert_eq!(forras.join("a.jpg").exists(), hibas == 1, "{nev}");
+        assert_eq!(cel.join("a.jpg").exists(), hibas == 0, "{nev}");
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn olvashatatlan_kiseromappanal_a_kep_nem_kerul_at_a_kisero_nelkul() -> Eredmeny {
+    let tar = Tar::uj("olvashatatlan")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    ir(&forras.join("a.jpg"), b"kep")?;
+    // önmagára mutató hivatkozás: a mappa nem olvasható (root alatt is)
+    std::os::unix::fs::symlink("Originals", forras.join("Originals")).map_err(|e| e.to_string())?;
+
+    let eredmeny = athelyez(vec![forras.join("a.jpg")], &cel, &Muveletek::valodi())?;
+
+    assert_eq!(eredmeny.hibas.len(), 1);
+    let ok = &eredmeny.hibas[0].1;
+    assert!(
+        ok.contains(&forras.join("Originals").display().to_string()),
+        "{ok}"
+    );
+    assert_eq!(olvas(&forras.join("a.jpg"))?, b"kep");
+    assert!(!cel.join("a.jpg").exists());
     Ok(())
 }

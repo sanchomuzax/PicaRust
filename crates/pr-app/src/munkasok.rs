@@ -3,6 +3,7 @@
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
+use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::OlvasasJelzo;
@@ -52,6 +53,7 @@ pub enum Eredmeny {
         id: usize,
         foto: Foto,
         kep: Option<Pixelek>,
+        szerkesztett: bool,
     },
     Nagy {
         id: usize,
@@ -258,28 +260,46 @@ pub fn indit_belyegkep_szalak(
     ki: &Sender<Eredmeny>,
     gyorstar: &std::path::Path,
 ) {
+    let szerkesztesek = Arc::new(Szerkesztesek::uj());
+    belyeg_szerkesztes::indit_figyelo(Arc::downgrade(&szerkesztesek), Arc::clone(munkak));
     for _ in 0..db {
         let (munkak, ki, gyorstar) = (Arc::clone(munkak), ki.clone(), gyorstar.to_path_buf());
+        let szerkesztesek = Arc::clone(&szerkesztesek);
         std::thread::spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
             loop {
                 let Munka { id, foto, mutat } = munkak.kivesz();
-                if !mutat
-                    && belyegkep::gyorstar_ut(&gyorstar, &foto.ut, foto.meret, foto.mtime_ns)
-                        .exists()
-                {
+                let szerkesztes = szerkesztesek.olvas(&foto.ut);
+                if mutat {
+                    szerkesztesek.figyel(id, &foto, &szerkesztes);
+                } else if belyeg_szerkesztes::gyorstar_ut(&foto, &gyorstar, &szerkesztes).exists() {
                     continue;
                 }
-                let kep = belyegkep::betolt_vagy_keszit(
-                    &foto.ut,
-                    foto.meret,
-                    foto.mtime_ns,
+                let kep = belyeg_szerkesztes::belyegkep_szerkesztve(
+                    &foto,
                     &gyorstar,
+                    &szerkesztes,
                     naplo,
                 )
                 .map_err(|e| naplo(&format!("belyegkep-hiba: {e}")))
                 .ok();
-                if mutat && ki.send(Eredmeny::Belyegkep { id, foto, kep }).is_err() {
+                if !mutat {
+                    continue;
+                }
+                let ut = foto.ut.clone();
+                let szerkesztett = szerkesztes.van_szerkesztese();
+                let elkuldve =
+                    szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
+                        ki.send(Eredmeny::Belyegkep {
+                            id,
+                            foto,
+                            kep,
+                            szerkesztett,
+                        })
+                        .is_ok()
+                    });
+                // a felület bezárult
+                if elkuldve == Some(false) {
                     break;
                 }
             }

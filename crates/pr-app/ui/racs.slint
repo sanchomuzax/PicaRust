@@ -13,6 +13,7 @@ export struct Cella {
     kijelolt: bool,
     rejtett: bool,
     csillag: bool,
+    szerkesztett: bool,
     felirat: string,
     felirat-sav: int,
 }
@@ -191,6 +192,17 @@ export component Racs inherits Rectangle {
                     height: 13px;
                     opacity: cella.rejtett ? 0.45 : 1;
                     source: @image-url("csillag.svg");
+                    image-fit: contain;
+                }
+                // PicasaPy ThumbDelegate.qml editsFoldMark: 12x12 kék visszahajtás a kártya
+                // jobb felső sarkában (1 px-rel a kereten belül), csak szerkesztett képen (#559).
+                if cella.van && cella.szerkesztett: Image {
+                    x: (parent.width + festett-szel) / 2 - 8px;
+                    y: 5px + (root.cella-meret * 1px - festett-mag) / 2;
+                    width: 12px;
+                    height: 12px;
+                    opacity: cella.rejtett ? 0.45 : 1;
+                    source: @image-url("sarokjel.svg");
                     image-fit: contain;
                 }
                 // PicasaPy `thumbCaption`: 2 px-szel a kép kerete alatt, 10 px-es szürke betűvel

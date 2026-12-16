@@ -6,6 +6,8 @@
 
 mod beallitas;
 mod beallitas_tar;
+// A rács bélyegképei a meglévő szerkesztésekkel (#549).
+mod belyeg_szerkesztes;
 mod elrendezes;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod elso_inditas;
@@ -139,8 +141,8 @@ mod felulet_generalt {
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem,
-    MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
-    PicasaMappaAjanlat, Sor, SzovegMenuAllapot, TarsitasAllapot,
+    MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
+    PicasaMappaAjanlat, Sor, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

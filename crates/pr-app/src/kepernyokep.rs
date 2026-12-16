@@ -9,12 +9,12 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use image::{ImageFormat, RgbImage};
-use pr_thumbs::belyegkep;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, PhysicalSize, PlatformError, Rgb8Pixel};
 
 use crate::beallitas::{Beallitas, KepernyokepBeallitas};
+use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
 use crate::felulet::Kezelo;
 use crate::munkasok::{self, Eredmeny, Munka};
@@ -462,19 +462,16 @@ fn surgos_belyegkepeket_tolt(
 }
 
 fn belyegkepet_kuld(kezelo: &Kezelo, munka: Munka, gyorstar: &Path) {
-    let kep = belyegkep::betolt_vagy_keszit(
-        &munka.foto.ut,
-        munka.foto.meret,
-        munka.foto.mtime_ns,
-        gyorstar,
-        naplo,
-    )
-    .map_err(|h| naplo(&format!("belyegkep-hiba: {h}")))
-    .ok();
+    // itt nincs háttérszál: a kép a szerkesztéseivel együtt helyben készül el (#549)
+    let szerkesztes = Szerkesztesek::uj().olvas(&munka.foto.ut);
+    let kep = belyeg_szerkesztes::belyegkep_szerkesztve(&munka.foto, gyorstar, &szerkesztes, naplo)
+        .map_err(|h| naplo(&format!("belyegkep-hiba: {h}")))
+        .ok();
     let _ = kezelo.eredmeny_kuldo().send(Eredmeny::Belyegkep {
         id: munka.id,
         foto: munka.foto,
         kep,
+        szerkesztett: szerkesztes.van_szerkesztese(),
     });
 }
 

@@ -1,0 +1,5 @@
+a-eredeti.jpg=290,252,144,108
+b-vagott.jpg=478,234,128,144
+c-szepia.jpg=650,252,144,108
+d-dontott.jpg=830,252,144,108
+e-serult.jpg=290,414,144,108
