@@ -550,6 +550,7 @@ fn a_keresosav_ikonjai_kirajzolodnak() -> Result<(), String> {
 fn a_felulet_szalan_nincs_index_lekerdezes() {
     let felulet_szala = [
         ("felulet.rs", include_str!("felulet.rs")),
+        ("nezo_felulet.rs", include_str!("nezo_felulet.rs")),
         ("kereses_felulet.rs", include_str!("kereses_felulet.rs")),
         ("kereses_ikonok.rs", include_str!("kereses_ikonok.rs")),
         ("kereses_szinindex.rs", include_str!("kereses_szinindex.rs")),
