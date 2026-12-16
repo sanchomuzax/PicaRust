@@ -24,6 +24,9 @@ mod allapotsor_rovidites_felulet;
 #[path = "lemezen_megkeres_felulet_tesztek.rs"]
 mod lemezen_megkeres;
 
+#[path = "indexkep_meret_felulet_tesztek.rs"]
+mod indexkep_meret;
+
 type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
 const RACS_BAL: f32 = 272.0;
 const RACS_TETEJE: f32 = 90.0;

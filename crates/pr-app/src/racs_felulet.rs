@@ -10,6 +10,7 @@ use std::time::Instant;
 use slint::{ComponentHandle, Model, ModelRc};
 
 use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
+use crate::beallitas_tar::KULCS_BELYEGMERET;
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::mappalista_nezet::TaroltErtek;
@@ -17,6 +18,9 @@ use crate::racsmodell::{Allapot, RacsModell};
 use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::{munkasok, Kezelo};
+
+pub(crate) const KIS_BELYEGMERET: u16 = 96;
+pub(crate) const NORMAL_BELYEGMERET: u16 = 144;
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -179,6 +183,15 @@ pub(super) fn bekot_nezet_menu(
     app.on_nezet_menu_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };
         let azonosito = azonosito.as_str();
+        let meret = match azonosito {
+            "menuViewSmallThumbnails" => Some(f32::from(KIS_BELYEGMERET)),
+            "menuViewNormalThumbnails" => Some(f32::from(NORMAL_BELYEGMERET)),
+            _ => None,
+        };
+        if let Some(meret) = meret {
+            let _ = felirat_ki.send(FeluletiEsemeny::CellaMeret(meret));
+            return;
+        }
         let mod_ertek = crate::belyegfelirat::menu_mod(azonosito).unwrap_or(azonosito);
         if crate::belyegfelirat::MODOK.contains(&mod_ertek) {
             oldalsav.borrow_mut().felirat_mod_felhasznaloi_valtas = true;
@@ -196,6 +209,13 @@ pub(super) fn alkalmaz_indulo_beallitas(
     indulo: crate::munkasok::InduloBeallitas,
 ) {
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
+    let cella_meret = indulo
+        .tarolt
+        .cella_meret
+        .as_deref()
+        .and_then(|ertek| ertek.parse::<u16>().ok())
+        .filter(|&meret| (MIN_BELYEGMERET..=MAX_BELYEGMERET).contains(&meret))
+        .unwrap_or(NORMAL_BELYEGMERET);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
         .borrow()
@@ -204,6 +224,8 @@ pub(super) fn alkalmaz_indulo_beallitas(
         .oldalsav_kezelo
         .borrow_mut()
         .alkalmaz_indulo_beallitas(app, indulo);
+    app.set_cella_meret(f32::from(cella_meret));
+    kezelo.atmeretezes(app);
     if !felhasznaloi_valtas {
         if let Some(mod_ertek) = mod_ertek {
             kezelo.belyegfelirat_mod_beallit(app, &mod_ertek, false);
@@ -364,6 +386,13 @@ impl Kezelo {
                 FeluletiEsemeny::CellaMeret(meret) => {
                     app.set_cella_meret(meret);
                     self.atmeretezes(app);
+                    let meret = app.get_cella_meret().round() as u16;
+                    if let Some(iro) = &self.oldalsav_kezelo.borrow().iro {
+                        iro.ment(vec![(
+                            KULCS_BELYEGMERET,
+                            TaroltErtek::Szoveg(meret.to_string()),
+                        )]);
+                    }
                 }
                 FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar) => {
                     munkasok::picasa::indit_mappak_ujratoltes(

@@ -22,11 +22,14 @@ use crate::naplo;
 pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
 /// A mappapanel szélességének programbeállítás-kulcsa.
 pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
+/// A rács bélyegképméretének programbeállítás-kulcsa.
+pub(crate) const KULCS_BELYEGMERET: &str = "view/thumbScale";
 
 /// A tartós tárolóból beolvasott, birtokolt beállításértékek.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TaroltMappalistaAdat {
     pub(crate) oldalsav_szelesseg: Option<String>,
+    pub cella_meret: Option<String>,
     pub felirat_mod: Option<String>,
     pub fa_nezet: Option<String>,
     pub egyszerusitett: Option<String>,
@@ -86,6 +89,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
         let ertek = ertek.trim().to_owned();
         match kulcs {
             KULCS_OLDALSAV_SZELESSEG => adat.oldalsav_szelesseg = Some(ertek),
+            KULCS_BELYEGMERET => adat.cella_meret = Some(ertek),
             KULCS_BELYEGFELIRAT => adat.felirat_mod = Some(ertek),
             KULCS_FA_NEZET => adat.fa_nezet = Some(ertek),
             KULCS_EGYSZERUSITETT => adat.egyszerusitett = Some(ertek),
