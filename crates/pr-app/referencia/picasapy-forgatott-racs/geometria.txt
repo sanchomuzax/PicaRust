@@ -1,0 +1,8 @@
+a-forg0.jpg=290,252,144,108
+b-forg90.jpg=488,234,108,144
+c-forg180.jpg=650,252,144,108
+d-forg270.jpg=848,234,108,144
+e-tukor-vizszintes.jpg=290,414,144,108
+f-tukor-fuggoleges.jpg=470,414,144,108
+g-forg90-vagott.jpg=695,396,54,144
+h-forg180-tukor-szerk.jpg=830,414,144,108
