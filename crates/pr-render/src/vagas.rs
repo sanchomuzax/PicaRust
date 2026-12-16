@@ -1,0 +1,187 @@
+//! A `.picasa.ini` `crop=` kulcsa és a lánc `crop64` lépései (#549).
+//!
+//! A `crop64` a láncban szerkesztési előzmény, ezért a [`crate::alkalmaz`] átugorja; a tényleges
+//! vágást a kép `crop=` kulcsa adja (PicasaPy `render/chain_crop.py` és `render/chain.py`).
+
+use image::RgbImage;
+
+use crate::geometria::{lepes_matrixa, szorzat, Matrix, AZONOSSAG};
+use crate::lanc::Lepes;
+
+const VAGAS: &str = "crop64";
+
+/// A lánc tényleges lépései a kép `crop=` kulcsához igazítva (PicasaPy `normalize_crop_ops`):
+/// kulcs nélkül minden `crop64` kimarad, érvényes kulcsnál az utolsó `crop64` a kulcs értékét
+/// kapja, hibás kulcsnál a lánc marad. A láncot az ép előtagig olvassa ([`crate::lanc`]).
+pub fn tenyleges_lepesek(lanc: &str, crop: Option<&str>) -> Vec<Lepes> {
+    let lepesek = crate::lanc::ertelmez(lanc).lepesek;
+    let Some(crop) = crop else {
+        return lepesek.into_iter().filter(|l| l.nev != VAGAS).collect();
+    };
+    let utolso = lepesek.iter().rposition(|l| l.nev == VAGAS);
+    if rect64(crop).is_none() {
+        return lepesek;
+    }
+    lepesek
+        .into_iter()
+        .enumerate()
+        .map(|(sorszam, lepes)| {
+            if Some(sorszam) == utolso {
+                Lepes {
+                    parameterek: vec![crop.to_owned()],
+                    ..lepes
+                }
+            } else {
+                lepes
+            }
+        })
+        .collect()
+}
+
+/// A lépéseket futtatja, mint a [`crate::alkalmaz`], de az utolsó `crop64` vág is: a téglalap az
+/// eredeti képre vonatkozik, és a lefutott lépések leképezésével számolódik át. Az `arany` a `kep`
+/// és a teljes felbontású fotó aránya: a képpontban megadott keretvastagságok ezzel kicsinyülnek.
+pub fn alkalmaz_vagassal(lepesek: &[Lepes], kep: &RgbImage, arany: f64) -> RgbImage {
+    let hatalyos = lepesek.iter().rposition(|l| l.nev == VAGAS);
+    let mut futas = Futas {
+        kep: kep.clone(),
+        eredeti: kep.dimensions(),
+        matrix: AZONOSSAG,
+        szemcsek: 0,
+        alpha: 255,
+        dontes: None,
+    };
+    for (sorszam, lepes) in lepesek.iter().enumerate() {
+        if lepes.nev != VAGAS {
+            futas.lep(&aranyos(lepes, arany));
+        } else if Some(sorszam) == hatalyos {
+            if let Some(rect) = lepes.parameterek.first().and_then(|nyers| rect64(nyers)) {
+                futas.vag(rect);
+            }
+        }
+    }
+    futas.kep
+}
+
+struct Futas {
+    kep: RgbImage,
+    eredeti: (u32, u32),
+    /// Eredeti -> jelenlegi kép.
+    matrix: Matrix,
+    szemcsek: usize,
+    alpha: u8,
+    /// A kiegyenesítések előtti kép és az egymás utáni kiegyenesítések: ha közvetlenül utánuk
+    /// vágunk, a Picasa a forrásablakot vágja ki, és azt dönti újra.
+    dontes: Option<(RgbImage, Vec<Lepes>)>,
+}
+
+impl Futas {
+    /// Egy effektlépés; a hibás vagy ismeretlen lépés kimarad, mint a [`crate::alkalmaz`]-ban.
+    fn lep(&mut self, lepes: &Lepes) {
+        let Ok(uj) = crate::alkalmaz_lepest(&self.kep, lepes, self.szemcsek, self.alpha) else {
+            return;
+        };
+        let elotte = self.kep.dimensions();
+        if lepes.nev == "tilt" {
+            if self.dontes.is_none() && self.matrix == AZONOSSAG && elotte == self.eredeti {
+                self.dontes = Some((self.kep.clone(), Vec::new()));
+            }
+            if let Some((_, dontesek)) = &mut self.dontes {
+                dontesek.push(lepes.clone());
+            }
+        } else {
+            self.dontes = None;
+        }
+        self.matrix = szorzat(lepes_matrixa(lepes, elotte, uj.dimensions()), self.matrix);
+        self.kep = uj;
+        self.alpha = crate::alpha_utan_munkas(&lepes.nev, &lepes.parameterek, self.alpha);
+        if crate::szemcse_lepes(&lepes.nev) {
+            self.szemcsek += 1;
+        }
+    }
+
+    /// A vágás; az üres téglalap kimarad.
+    fn vag(&mut self, rect: [f64; 4]) {
+        let Some((forras, dontesek)) = self.dontes.take() else {
+            if let Some(vagott) = kivag(&self.kep, rect, self.matrix, self.eredeti) {
+                self.kep = vagott;
+            }
+            return;
+        };
+        if let Some(vagott) = kivag(&forras, rect, AZONOSSAG, self.eredeti) {
+            self.kep = dontesek.iter().fold(vagott, |kep, lepes| {
+                crate::alkalmaz_lepest(&kep, lepes, self.szemcsek, self.alpha).unwrap_or(kep)
+            });
+        }
+    }
+}
+
+/// Az eredeti képre vonatkozó téglalap a `matrix` szerint a jelenlegi képből kivágva; a két
+/// átellenes sarok átszámítása és a kerekítés a PicasaPy `_apply_crop_op_lekepezve` szerint.
+fn kivag(kep: &RgbImage, rect: [f64; 4], matrix: Matrix, eredeti: (u32, u32)) -> Option<RgbImage> {
+    let [a, b, c, d, e, f] = matrix;
+    let [bal, fent, jobb, lent] = rect;
+    let (w, h) = (f64::from(eredeti.0), f64::from(eredeti.1));
+    let sarok = |x: f64, y: f64| (a * x + b * y + c, d * x + e * y + f);
+    let egyik = sarok(bal * w, fent * h);
+    let masik = sarok(jobb * w, lent * h);
+    let hatar =
+        |ertek: f64, meret: u32| ertek.round_ties_even().clamp(0.0, f64::from(meret)) as u32;
+    let x0 = hatar(egyik.0.min(masik.0), kep.width());
+    let x1 = hatar(egyik.0.max(masik.0), kep.width());
+    let y0 = hatar(egyik.1.min(masik.1), kep.height());
+    let y1 = hatar(egyik.1.max(masik.1), kep.height());
+    (x1 > x0 && y1 > y0)
+        .then(|| image::imageops::crop_imm(kep, x0, y0, x1 - x0, y1 - y0).to_image())
+}
+
+/// `rect64(<hex>)` vagy `<hex>`: bal, felső, jobb és alsó határ a [0, 1) tartományban.
+fn rect64(nyers: &str) -> Option<[f64; 4]> {
+    let nyers = nyers.trim();
+    let belso = nyers
+        .strip_prefix("rect64(")
+        .and_then(|belso| belso.strip_suffix(')'))
+        .unwrap_or(nyers);
+    if belso.len() > 16 || !belso.bytes().all(|bajt| bajt.is_ascii_hexdigit()) {
+        return None;
+    }
+    let ertek = u64::from_str_radix(belso, 16).ok()?;
+    Some([48, 32, 16, 0].map(|eltolas| ((ertek >> eltolas) & 0xffff) as f64 / 65536.0))
+}
+
+/// A keretvastagságok a kép és a teljes felbontás arányában (PicasaPy `elonezeti_arany`).
+fn aranyos(lepes: &Lepes, arany: f64) -> Lepes {
+    let (alapok, arany, egeszre) = match lepes.nev.as_str() {
+        // a Border előbb csonkolja az értéket, és float32 aránnyal szoroz
+        "border" => ([20.0, 5.0], f64::from(arany as f32), true),
+        "museummatte" => ([25.0, 40.0], arany, false),
+        _ => return lepes.clone(),
+    };
+    if !(arany > 0.0 && arany < 1.0) {
+        return lepes.clone();
+    }
+    let skalaz = |ertek: f64| {
+        let ertek = if egeszre { ertek.trunc() } else { ertek };
+        format!("{}", (ertek * arany).trunc().max(0.0))
+    };
+    let vastagsagok = alapok.iter().enumerate().map(|(sorszam, &alap)| {
+        lepes.parameterek.get(sorszam).map_or_else(
+            || skalaz(alap),
+            |nyers| {
+                crate::picasapy_float(nyers)
+                    .filter(|ertek| ertek.is_finite())
+                    .map_or_else(|| nyers.clone(), skalaz)
+            },
+        )
+    });
+    Lepes {
+        nev: lepes.nev.clone(),
+        parameterek: vastagsagok
+            .chain(lepes.parameterek.iter().skip(alapok.len()).cloned())
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+#[path = "vagas_tesztek.rs"]
+mod tesztek;
