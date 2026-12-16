@@ -11,7 +11,7 @@ impl Proba {
         let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
-            .ok_or("nem talalhato a munkafa gyokere")?
+            .ok_or("nem található a munkafa gyökere")?
             .join(".tmp")
             .join(format!("pr-549-belyeg-{nev}-{}", std::process::id()));
         if gyoker.exists() {
@@ -73,7 +73,7 @@ fn ures_lancnal_a_kulcs_es_a_gyorstar_bajtra_a_regi() -> Result<(), String> {
         |_| {},
     )?;
 
-    assert_eq!(hivas, 0, "ures lancnal nincs szerkesztes");
+    assert_eq!(hivas, 0, "üres láncnál nincs szerkesztés");
     assert_eq!((uj.szel, uj.mag), (regi.szel, regi.mag));
     assert_eq!(uj.rgb, regi.rgb);
     let fajl = |tar: &Path| std::fs::read(gyorstar_ut(tar, &ut, 10, 20)).map_err(|h| h.to_string());
@@ -125,8 +125,8 @@ fn a_szerkesztes_a_forgatott_nagy_bazison_fut_es_a_lanc_kulcsara_mentodik() -> R
         |_| {},
     )?;
 
-    let (meret, arany) = latott.ok_or("a szerkeszto nem futott")?;
-    assert_eq!(meret, (1024, 1536), "EXIF szerint forgatott, 1536-os bazis");
+    let (meret, arany) = latott.ok_or("a szerkesztő nem futott")?;
+    assert_eq!(meret, (1024, 1536), "EXIF szerint forgatott, 1536-os bázis");
     assert!((arany - 0.8).abs() < 1e-6, "arany: {arany}");
     assert_eq!((kep.szel, kep.mag), (96, 144));
     assert!(gyorstar_ut_lanccal(&tar, &ut, 1, 1, "x").is_file());
@@ -145,7 +145,7 @@ fn a_szerkesztes_a_forgatott_nagy_bazison_fut_es_a_lanc_kulcsara_mentodik() -> R
         },
         |_| {},
     )?;
-    assert_eq!(ujra, 0, "a masodik betoltes a gyorstarbol jon");
+    assert_eq!(ujra, 0, "a második betöltés a gyorstárból jön");
     assert_eq!((masodik.szel, masodik.mag), (96, 144));
     Ok(())
 }

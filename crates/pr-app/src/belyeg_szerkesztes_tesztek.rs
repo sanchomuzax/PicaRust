@@ -20,7 +20,7 @@ impl Mappa {
         let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
-            .ok_or_else(|| "nincs meg a munkafa gyokere".to_string())?
+            .ok_or_else(|| "nincs meg a munkafa gyökere".to_string())?
             .join(".tmp")
             .join(format!("picarust-549-{nev}-{}", std::process::id()));
         if gyoker.exists() {
@@ -97,13 +97,13 @@ fn szurke(kep: &Pixelek) -> bool {
 fn szerkesztes_nelkul_ures_a_kulcs_es_a_belyegkep_a_regi() -> Result<(), String> {
     let mappa = Mappa::uj("nincs")?;
     let foto = mappa.kep("a.jpg")?;
-    assert_eq!(kulcs(&foto), "", "ini nelkul nincs szerkesztes");
+    assert_eq!(kulcs(&foto), "", "ini nélkül nincs szerkesztés");
 
     mappa.ini("[a.jpg]\r\nstar=yes\r\n")?;
-    assert_eq!(kulcs(&foto), "", "filters nelkul nincs szerkesztes");
+    assert_eq!(kulcs(&foto), "", "filters nélkül nincs szerkesztés");
 
     mappa.ini("[a.jpg]\r\nfilters=crop64=1,000000008000ffff;\r\n")?;
-    assert_eq!(kulcs(&foto), "", "crop= nelkul a crop64 nem vag");
+    assert_eq!(kulcs(&foto), "", "crop= nélkül a crop64 nem vág");
 
     let uj = szerkesztett(&mappa, &foto, "uj")?;
     let regi = nyers(&mappa, &foto)?;
@@ -127,10 +127,10 @@ fn a_kulonbozo_lancok_kulonbozo_kulcsot_adnak() -> Result<(), String> {
         kulcsok.push(kulcs(&foto));
     }
     for (i, egyik) in kulcsok.iter().enumerate() {
-        assert!(!egyik.is_empty(), "{i}. lanc: ures kulcs");
+        assert!(!egyik.is_empty(), "{i}. lánc: üres kulcs");
         assert!(
             !kulcsok[i + 1..].contains(egyik),
-            "{i}. lanc: ismetlodo kulcs"
+            "{i}. lánc: ismétlődő kulcs"
         );
     }
     Ok(())
@@ -192,14 +192,14 @@ fn az_ini_valtozasa_es_torlese_utan_csak_az_erintett_kep_kap_munkat() -> Result<
             .map(|m| (m.id, m.foto.ut, m.mutat))
             .collect()
     };
-    assert!(erintett().is_empty(), "valtozas nelkul nincs munka");
+    assert!(erintett().is_empty(), "változás nélkül nincs munka");
 
     mappa.ini("[a.jpg]\r\nfilters=bw=1;\r\n")?;
     assert_eq!(erintett(), vec![(3, a.ut.clone(), true)]);
-    assert!(erintett().is_empty(), "ugyanaz a valtozas egyszer jar");
+    assert!(erintett().is_empty(), "ugyanaz a változás egyszer jár");
 
     mappa.ini("[a.jpg]\r\nfilters=bw=1;\r\n[b.jpg]\r\nstar=yes\r\n")?;
-    assert!(erintett().is_empty(), "a csillag nem szerkesztes");
+    assert!(erintett().is_empty(), "a csillag nem szerkesztés");
 
     mappa.ini_torlese()?;
     assert_eq!(erintett(), vec![(3, a.ut.clone(), true)]);
@@ -223,7 +223,7 @@ fn a_kozben_elavult_eredmeny_nem_kuldheto_el() -> Result<(), String> {
     assert_eq!(
         szerkesztesek.ha_ervenyes(&foto.ut, regi.kulcs(), || 1),
         None,
-        "a regi kulccsal keszult kep nem irhatja felul az ujat"
+        "a régi kulccsal készült kép nem írhatja felül az újat"
     );
     Ok(())
 }
@@ -250,7 +250,7 @@ fn a_figyelt_kepek_szama_korlatos_es_a_legregebbi_esik_ki() -> Result<(), String
 
     mappa.ini("[regi.jpg]\r\nfilters=bw=1;\r\n[friss.jpg]\r\nfilters=bw=1;\r\n")?;
     let erintett: Vec<usize> = szerkesztesek.valtozasok().iter().map(|m| m.id).collect();
-    assert_eq!(erintett, vec![2], "a hataron tuli legregebbi kep kiesett");
+    assert_eq!(erintett, vec![2], "a határon túli legrégebbi kép kiesett");
     Ok(())
 }
 
@@ -259,8 +259,8 @@ fn kovetkezo(be: &Receiver<Eredmeny>) -> Result<(usize, Pixelek), String> {
         Ok(Eredmeny::Belyegkep {
             id, kep: Some(kep), ..
         }) => Ok((id, kep)),
-        Ok(_) => Err("nem belyegkep jott".to_string()),
-        Err(hiba) => Err(format!("nem jott belyegkep: {hiba}")),
+        Ok(_) => Err("nem bélyegkép jött".to_string()),
+        Err(hiba) => Err(format!("nem jött bélyegkép: {hiba}")),
     }
 }
 
@@ -294,7 +294,7 @@ fn a_racs_magatol_az_uj_kepet_kapja_az_ini_valtozasa_utan() -> Result<(), String
     assert!(!szurke(&elso));
     assert!(
         hatter_ut.exists(),
-        "a nem latszo kep a lanc kulcsara keszul el"
+        "a nem látszó kép a lánc kulcsára készül el"
     );
 
     mappa.ini("[hatter.jpg]\r\nfilters=sepia=1;\r\n[a.jpg]\r\nfilters=bw=1;\r\n")?;
@@ -311,7 +311,7 @@ fn a_racs_magatol_az_uj_kepet_kapja_az_ini_valtozasa_utan() -> Result<(), String
         .max();
     assert!(
         elteres <= Some(3),
-        "torles utan a nyers kep jon: {elteres:?}"
+        "törlés után a nyers kép jön: {elteres:?}"
     );
     Ok(())
 }
