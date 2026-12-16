@@ -21,6 +21,8 @@ use pad::{
 #[path = "megnyitas_ezzel_kep_meres_tesztek.rs"]
 mod kep_meres;
 
+#[path = "megnyitas_ezzel_hibaablak_billentyu_tesztek.rs"]
+mod hiba_billentyu;
 #[path = "megnyitas_ezzel_menu_490_tesztek.rs"]
 mod menu_490;
 
@@ -432,17 +434,17 @@ fn nyitott_hibaablaknal_a_tab_es_a_szokoz_nem_a_mogotte_levo_valasztot_kezeli() 
         [0, 0],
         "a hibaablak mögött a Tab nem lép"
     );
+    // PicasaPy-mérés (#519): a hibaablak egyetlen gombja fókuszban van, a Szóköz a hibaablakot zárja
     t.proba.billentyuzik("Space")?;
+    assert_eq!(t.allapot().get_hiba(), "", "a Szóköz a hibaablakot zárja");
     assert!(
         t.allapot().get_nyitva(),
         "a hibaablak mögött a Szóköz nem zárja a választót"
     );
-    assert_ne!(
-        t.allapot().get_hiba(),
-        "",
-        "a Szóköz a hibaablakot sem zárja"
-    );
-    // az Esc csak a hibaablakot zárja
+    // az Esc is csak a hibaablakot zárja
+    t.allapot()
+        .set_hiba("Nem lehet megnyitni az alkalmazást".into());
+    t.proba.rajz();
     t.proba.billentyuzik("Esc")?;
     assert_eq!(t.allapot().get_hiba(), "");
     assert!(t.allapot().get_nyitva(), "a választó marad");

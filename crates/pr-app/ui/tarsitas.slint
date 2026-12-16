@@ -38,20 +38,29 @@ export global TarsitasAllapot {
     // tesztkapocs (a `MenuAllapot.jelentsen` mellett): név, felirat, x, y, szélesség, magasság
     callback megjelent(string, string, length, length, length, length);
 
-    // A Társítás ablakai modálisak, a billentyűk az övék (#491). A PicasaPy OpenWithDialog mérése
-    // szerint (referencia/megnyitas-ezzel-billentyu/meres.txt): az Esc zár; a Tab és a Shift+Tab
-    // ugyanazt a két gombot járja (a gyökérről a Mégse az első, a letiltott Megnyitást kihagyja);
-    // a Szóköz a fókuszált gombot nyomja; az Enter és a nyilak semmit sem tesznek. Hibaablak
-    // mellett csak az Esc él, és az a hibaablakot zárja.
-    public function billentyu(szoveg: string) {
+    // A Társítás ablakai modálisak, a billentyűk az övék (#491, #519). A PicasaPy mérése szerint
+    // (referencia/megnyitas-ezzel-billentyu és megnyitas-ezzel-hibaablak-billentyu): az Esc zár; a
+    // választóban a Tab és a Shift+Tab ugyanazt a két gombot járja (a gyökérről a Mégse az első, a
+    // letiltott Megnyitást kihagyja), a Ctrl+Tab minden állapotból a Mégse gombra viszi a fókuszt;
+    // a Szóköz (módosítóval is) a fókuszált gombot nyomja; az Enter és a nyilak semmit sem tesznek.
+    // A hibaablak egyetlen gombja nyitáskor fókuszban van (fókuszkeret nélkül), ezért a Szóköz
+    // zárja; a Tab, a Shift+Tab és az Enter ott sem tesz semmit, és a választó mögötte nem kap
+    // billentyűt.
+    public function billentyu(szoveg: string, ctrl: bool) {
         if (szoveg == Key.Escape) {
             if (self.hiba != "") {
                 self.hiba-bezar();
             } else {
                 self.megse();
             }
-        } else if (self.nyitva && self.hiba == "") {
-            if (szoveg == Key.Tab || szoveg == Key.Backtab) {
+        } else if (self.hiba != "") {
+            if (szoveg == Key.Space) {
+                self.hiba-bezar();
+            }
+        } else if (self.nyitva) {
+            if (szoveg == Key.Tab && ctrl) {
+                self.fokusz = 0;
+            } else if (szoveg == Key.Tab || szoveg == Key.Backtab) {
                 self.fokusz = (self.fokusz == 0 && self.kijelolt >= 0) ? 1 : 0;
             } else if (szoveg == Key.Space) {
                 if (self.fokusz == 0) {
@@ -86,10 +95,13 @@ component Gomb inherits Rectangle {
     in property <string> felirat;
     in property <bool> zold;
     in property <bool> tiltott;
+    // fix méret (a hibaablak 80x25-ös OK gombja); nélküle a felirathoz igazodik
+    in property <length> szeles: 0px;
+    in property <length> magas: 29px;
     callback kattintva();
 
-    width: szoveg.preferred-width + 20px;
-    height: 29px;
+    width: root.szeles > 0px ? root.szeles : szoveg.preferred-width + 20px;
+    height: root.magas;
     border-radius: 3px;
     border-width: 1px;
     // letiltani csak a zöld gombot lehet: a futó PicasaPy negyedére halványított színei. Az
@@ -257,7 +269,11 @@ component Valaszto inherits Rectangle {
     }
 }
 
-// A PicasaPy `fileOpsErrorDialog` ablaka: cím, 380 széles üzenet, OK gomb.
+// A PicasaPy `fileOpsErrorDialog` ablaka: nem a választó témázott ablaka, hanem a Dialog
+// alapstílusa (referencia/picasapy-megnyitas-ezzel/picasapy-hiba*.png): 392 széles, egyszínű
+// (#eaeaea) keretes lap 6 px belső margóval, félkövér cím, alatta az üzenet, jobb alsó sarokban
+// 80x25-ös OK gomb. A lap függőlegesen az ablak aljától 41 px-szel feljebb végződő területre
+// van középre igazítva (a keret felső vonala egy képponttal lejjebb esik).
 component Hibaablak inherits Rectangle {
     background: #00000012;
     TouchArea {
@@ -266,19 +282,39 @@ component Hibaablak inherits Rectangle {
         }
     }
 
-    ablak := Ablak {
-        nev: "hibaablak";
-        cim-nev: "hiba-cim";
-        cim: TarsitasAllapot.hiba-cim;
+    ablak := Rectangle {
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: min(404px, root.width - 24px);
-        height: uzenet.preferred-height + 93px;
+        y: (parent.height - 41px - self.height) / 2 + 1px;
+        width: min(392px, root.width - 24px);
+        height: uzenet.preferred-height + 78px;
+        background: #eaeaea;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: #cdcdcd;
 
+        // a lap üres részére kattintás nem jut a háttérhez
+        TouchArea { }
         Rectangle {
-            x: 12px;
-            y: 40px;
-            width: ablak.width - 24px;
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: cim.preferred-height;
+            cim := Text {
+                width: parent.width;
+                text: TarsitasAllapot.hiba-cim;
+                font-weight: 700;
+                color: #1c1b19;
+                overflow: elide;
+            }
+            Jelento {
+                nev: "hiba-cim";
+                szoveg: cim.text;
+            }
+        }
+        Rectangle {
+            x: 6px;
+            y: 35px;
+            width: parent.width - 12px;
             height: uzenet.preferred-height;
             uzenet := Text {
                 width: parent.width;
@@ -292,11 +328,16 @@ component Hibaablak inherits Rectangle {
             }
         }
         Gomb {
-            x: ablak.width - 12px - self.width;
-            y: ablak.height - 41px;
+            x: ablak.width - 6px - self.width;
+            y: ablak.height - 6px - self.height;
+            szeles: 80px;
+            magas: 25px;
             nev: "hiba-rendben";
             felirat: "OK";
             kattintva => { TarsitasAllapot.hiba-bezar(); }
+        }
+        Jelento {
+            nev: "hibaablak";
         }
     }
 }

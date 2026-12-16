@@ -48,6 +48,7 @@ mod picasa_atvetel_felulet;
 pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
 mod helyimenu_felulet;
+mod szovegmenu_felulet;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
 // A diavetítés modellje és felületi bekötése (#403).
@@ -132,7 +133,8 @@ mod felulet_generalt {
 use felulet_generalt::{
     AlbumElem, AppWindow, Cella, DiavetitesAllapot, ElsoInditasAllapot, HelyiMenuAllapot,
     HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
-    MenuPanel, MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, TarsitasAllapot,
+    MenuPanel, MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzovegMenuAllapot,
+    TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
