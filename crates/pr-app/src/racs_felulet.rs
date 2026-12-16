@@ -166,6 +166,8 @@ pub(crate) enum FeluletiEsemeny {
     AthelyezesKerelem(usize, PathBuf),
     /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
     AthelyezesValasz(i32),
+    /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből.
+    AthelyezesUjMappaba,
     RejtettKepekKapcsolo,
     RejtettJelszoImport,
     RejtettJelszoBekuldes(String),
@@ -422,6 +424,7 @@ impl Kezelo {
                     self.athelyezes.kerelem(utak, cel);
                 }
                 FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes.valasz(app, kod),
+                FeluletiEsemeny::AthelyezesUjMappaba => self.uj_mappaba(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
                 }
@@ -442,6 +445,36 @@ impl Kezelo {
                 }
             }
         }
+    }
+
+    /// Az „Áthelyezés új mappába” ablak a kijelölt képekkel, a kijelölés sorrendjében (az új
+    /// mappa az első kép mappájában jön létre); az ablak dátuma a fókuszban lévő képé.
+    fn uj_mappaba(&mut self, app: &AppWindow) {
+        let (utak, felvetel) = {
+            let allapot = self.allapot.borrow();
+            let ut = |id: &usize| allapot.fotok.get(*id).map(|foto| foto.ut.clone());
+            let utak: Vec<PathBuf> = self.kijeloles.kijelolt().iter().filter_map(ut).collect();
+            let fokusz = self.kijeloles.kurzor().as_ref().and_then(ut);
+            let felvetel = fokusz.as_ref().or_else(|| utak.first()).and_then(|ut| {
+                let adat = allapot.felirat_adatok().get(ut.as_os_str())?;
+                adat.felveteli_ido.clone()
+            });
+            (utak, felvetel)
+        };
+        let eltolas = {
+            let oldalsav = self.oldalsav_kezelo.borrow();
+            oldalsav.albumok.albumlista.helyi_eltolas_mp()
+        };
+        let most = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .and_then(|ido| i64::try_from(ido.as_secs()).ok())
+            .and_then(|mp| crate::oldalsav::naptar_datum(mp.saturating_add(eltolas)));
+        let ma = most.map_or_else(String::new, |(ev, ho, nap)| {
+            format!("{ev:04}-{ho:02}-{nap:02}")
+        });
+        self.athelyezes
+            .uj_mappa_nyitas(app, utak, felvetel.as_deref(), &ma);
     }
 
     /// A húzott képek útjai: a teljes kijelölés, ha a lenyomott kép is benne van.

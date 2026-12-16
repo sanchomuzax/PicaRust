@@ -116,6 +116,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileAddFolder",
+    "menuFileMoveToNewFolder",
     "menuFileLocate",
     "menuFileExit",
     "select-all",

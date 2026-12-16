@@ -296,6 +296,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
         mukodok,
         [
             "contextMenuOpen",
+            "contextMenuMove",
             "contextMenuOpenWithApp",
             "contextMenuOpenWithChoose",
             "contextMenuOpenWithNative",
@@ -318,6 +319,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
         MUKODO_TETELEK,
         [
             "contextMenuOpen",
+            "contextMenuMove",
             "contextMenuOpenWithApp",
             "contextMenuOpenWithChoose",
             "contextMenuOpenWithNative",

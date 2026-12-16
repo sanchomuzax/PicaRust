@@ -1,0 +1,157 @@
+// A dátummező lenyíló naptára (#548): a PicasaPy `DateCalendarPopup.qml`. A méretek és a színek a
+// PicasaPy offscreen képéből mértek (referencia/picasapy-athelyezes/uj-mappa-naptar.png).
+import { Eszkoztipp } from "eszkoztipp.slint";
+
+export struct NaptarNap {
+    szam: string,
+    // a kattintáskor a mezőbe kerülő szöveg
+    mezo: string,
+    sajat: bool,
+    valasztott: bool,
+}
+
+// egérterület késleltetett (600 ms) buboréksúgóval az elem alatt
+export component SugosTerulet inherits TouchArea {
+    in property <string> sugo;
+    property <bool> letelt: false;
+
+    changed has-hover => {
+        if (!self.has-hover) {
+            self.letelt = false;
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: root.has-hover && !root.letelt;
+        triggered => { root.letelt = true; }
+    }
+    if root.letelt && root.has-hover: Eszkoztipp {
+        x: 0px;
+        y: root.height + 4px;
+        szoveg: root.sugo;
+    }
+}
+
+component LapozoGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <string> sugo;
+    callback kattintva();
+
+    width: 28px;
+    height: 22px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: #a7a7a7;
+    background: terulet.pressed
+        ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)
+        : @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    terulet := SugosTerulet {
+        sugo: root.sugo;
+        clicked => { root.kattintva(); }
+    }
+}
+
+export component Naptar inherits FocusScope {
+    in property <string> cim;
+    in property <[NaptarNap]> napok;
+    // -1: előző hónap, 1: következő
+    callback lapoz(int);
+    callback valaszt(string);
+    callback bezar();
+
+    width: 236px;
+    height: 206px;
+    init => { self.focus(); }
+    // a nyitott naptár minden billentyűt elnyel: az Enter nem OK, az Esc csak a naptárt zárja
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            root.bezar();
+        }
+        accept
+    }
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    TouchArea { }
+
+    Text {
+        x: 34px;
+        y: 6px;
+        width: 168px;
+        height: 22px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.cim;
+        color: #1c1b19;
+    }
+    for nev[oszlop] in ["H", "K", "Sze", "Cs", "P", "Szo", "V"]: Text {
+        x: 6px + oszlop * 32px;
+        y: 32px;
+        width: 32px;
+        height: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: 10px;
+        text: nev;
+        color: #1c1b19;
+    }
+    Rectangle {
+        x: 6px;
+        y: 46px;
+        width: 224px;
+        height: 154px;
+        background: #ffffff;
+    }
+    // hat sor 154 képponton: a sorhatárok kerekítve, mint a Qt-elrendezésben
+    for nap[i] in root.napok: Rectangle {
+        x: 6px + mod(i, 7) * 32px;
+        y: 46px + round(floor(i / 7) * 154 / 6) * 1px;
+        width: 32px;
+        height: round((floor(i / 7) + 1) * 154 / 6) * 1px - round(floor(i / 7) * 154 / 6) * 1px;
+        background: nap.valasztott && nap.sajat ? #83a7bd : #00000000;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-size: 11px;
+            text: nap.szam;
+            color: nap.sajat ? #1c1b19 : #7a776f;
+        }
+        TouchArea {
+            enabled: nap.sajat;
+            clicked => { root.valaszt(nap.mezo); }
+        }
+    }
+
+    // a gombok a rács után: a súgójuk fölé rajzolódik
+    LapozoGomb {
+        x: 6px;
+        y: 6px;
+        felirat: "‹";
+        sugo: "Előző hónap";
+        kattintva => { root.lapoz(-1); }
+    }
+    LapozoGomb {
+        x: 202px;
+        y: 6px;
+        felirat: "›";
+        sugo: "Következő hónap";
+        kattintva => { root.lapoz(1); }
+    }
+}
