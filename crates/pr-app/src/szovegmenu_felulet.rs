@@ -14,6 +14,11 @@
 //! olvasható ki): a folyamatos gépelést egy lépésbe vonja össze, a Beillesztés, törlés és
 //! kurzormozgatás külön lépést nyit, a programból történő írás pedig üríti a vermet. A
 //! `visszavonhato` jelző közvetlenül a verem telítettségéből jön.
+//!
+//! Az Újra ugyanitt él: a Slint saját listája a visszavonás elfogása miatt üres maradna. A
+//! visszavont lépés az Újra-verembe kerül, az új szerkesztés és a programból történő írás üríti.
+//! Egyetlen Visszavonás vagy Újra billentyű sem juthat el a Slint listájáig: az a saját veremből
+//! átírt szövegen összeomolhat.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -120,6 +125,16 @@ struct MezoVerem {
     folyamatos_gepeles: bool,
     kovetkezo_nem_gepeles: bool,
     verem: Vec<Lepes>,
+    /// A visszavont lépések, a legutóbbi a végén.
+    ujra: Vec<Lepes>,
+}
+
+/// Az Újra billentyűje, ugyanaz, mint a Slint `TextInput`-jában: Windowson Ctrl+Y, máshol
+/// Ctrl+Shift+Z (a Slint az Alt és a Meta állapotát itt sem nézi). A Shift miatt a billentyűzet
+/// nagybetűt ad.
+fn ujra_billentyu(windows: bool, szoveg: &str, ctrl: bool, shift: bool) -> bool {
+    let (betu, kell_shift) = if windows { ("y", false) } else { ("z", true) };
+    ctrl && shift == kell_shift && szoveg.eq_ignore_ascii_case(betu)
 }
 
 fn egy_karakteres_beszuras(regi: &str, uj: &str, uj_kurzor: i32) -> bool {
@@ -160,6 +175,7 @@ impl MezoVerem {
         self.folyamatos_gepeles = false;
         self.kovetkezo_nem_gepeles = false;
         self.verem.clear();
+        self.ujra.clear();
     }
 
     fn gepeles_megtorve(&mut self, kovetkezo_nem_gepeles: bool) {
@@ -167,10 +183,20 @@ impl MezoVerem {
         self.kovetkezo_nem_gepeles = kovetkezo_nem_gepeles;
     }
 
+    /// A mező kurzora egy billentyű előtt. Ha a szöveg nem változott, de a kurzor elmozdult, a
+    /// következő szerkesztés innen indul (a Visszavonás ide áll vissza), és új lépést nyit.
+    fn kurzor_allasa(&mut self, szoveg: &str, kurzor: i32) {
+        if szoveg == self.aktualis && kurzor != self.kurzor {
+            self.kurzor = kurzor;
+            self.folyamatos_gepeles = false;
+        }
+    }
+
     fn szerkesztve(&mut self, uj: String, uj_kurzor: i32) -> bool {
         if uj == self.aktualis {
             return !self.verem.is_empty();
         }
+        self.ujra.clear();
         let nem_gepeles = std::mem::take(&mut self.kovetkezo_nem_gepeles);
         let folytatas = !nem_gepeles
             && self.folyamatos_gepeles
@@ -201,12 +227,27 @@ impl MezoVerem {
         }
     }
 
-    fn visszavonas(&mut self) -> Option<Lepes> {
+    /// A mező állapotát a lépésre állítja, és visszaadja az eddigit.
+    fn atall(&mut self, lepes: &Lepes) -> Lepes {
         self.folyamatos_gepeles = false;
         self.kovetkezo_nem_gepeles = false;
+        Lepes {
+            szoveg: std::mem::replace(&mut self.aktualis, lepes.szoveg.clone()),
+            kurzor: std::mem::replace(&mut self.kurzor, lepes.kurzor),
+        }
+    }
+
+    fn visszavonas(&mut self) -> Option<Lepes> {
         let lepes = self.verem.pop()?;
-        self.aktualis = lepes.szoveg.clone();
-        self.kurzor = lepes.kurzor;
+        let eddigi = self.atall(&lepes);
+        self.ujra.push(eddigi);
+        Some(lepes)
+    }
+
+    fn ujra(&mut self) -> Option<Lepes> {
+        let lepes = self.ujra.pop()?;
+        let eddigi = self.atall(&lepes);
+        self.verem.push(eddigi);
         Some(lepes)
     }
 
@@ -230,8 +271,40 @@ pub fn bekot(app: &AppWindow) {
             crate::helyimenu_felulet::szoveg_menut_nyit(&app, parbeszed, (x, y));
         },
     );
+    bekot_elozmeny(app);
+}
 
-    let vermek: Rc<RefCell<HashMap<i32, MezoVerem>>> = Rc::new(RefCell::new(HashMap::new()));
+/// A mezőnkénti verem, a mező azonosítója szerint.
+type Vermek = RefCell<HashMap<i32, MezoVerem>>;
+
+/// Egy előzménylépés (Visszavonás vagy Újra) a mező vermén; az eredmény a Slint közös
+/// tulajdonságain jut vissza a mezőhöz. Hamis, ha nem volt mit lépni.
+fn mezo_lep(
+    app: &slint::Weak<AppWindow>,
+    vermek: &Vermek,
+    mezo_id: i32,
+    muvelet: fn(&mut MezoVerem) -> Option<Lepes>,
+) -> bool {
+    let Some(app) = app.upgrade() else {
+        return false;
+    };
+    let mut vermek = vermek.borrow_mut();
+    let Some(verem) = vermek.get_mut(&mezo_id) else {
+        return false;
+    };
+    let Some(lepes) = muvelet(verem) else {
+        return false;
+    };
+    let allapot = app.global::<SzovegMenuAllapot>();
+    allapot.set_visszavont_szoveg(lepes.szoveg.into());
+    allapot.set_visszavont_kurzor(lepes.kurzor);
+    allapot.set_visszavonas_maradt(verem.visszavonhato());
+    true
+}
+
+fn bekot_elozmeny(app: &AppWindow) {
+    let allapot = app.global::<SzovegMenuAllapot>();
+    let vermek: Rc<Vermek> = Rc::default();
 
     let v = Rc::clone(&vermek);
     allapot.on_mezo_alaphelyzet(move |mezo_id, szoveg| {
@@ -257,29 +330,44 @@ pub fn bekot(app: &AppWindow) {
             .szerkesztve(szoveg.into(), kurzor)
     });
 
+    let v = Rc::clone(&vermek);
+    allapot.on_mezo_kurzor(move |mezo_id, szoveg, kurzor| {
+        v.borrow_mut()
+            .entry(mezo_id)
+            .or_default()
+            .kurzor_allasa(&szoveg, kurzor);
+    });
+
+    let (gyenge, v) = (app.as_weak(), Rc::clone(&vermek));
+    allapot
+        .on_mezo_visszavonas(move |mezo_id| mezo_lep(&gyenge, &v, mezo_id, MezoVerem::visszavonas));
+
     let gyenge = app.as_weak();
-    allapot.on_mezo_visszavonas(move |mezo_id| {
-        let Some(app) = gyenge.upgrade() else {
-            return false;
-        };
-        let mut vermek = vermek.borrow_mut();
-        let Some(verem) = vermek.get_mut(&mezo_id) else {
-            return false;
-        };
-        let Some(lepes) = verem.visszavonas() else {
-            return false;
-        };
-        let allapot = app.global::<SzovegMenuAllapot>();
-        allapot.set_visszavont_szoveg(lepes.szoveg.into());
-        allapot.set_visszavont_kurzor(lepes.kurzor);
-        allapot.set_visszavonas_maradt(verem.visszavonhato());
-        true
+    allapot.on_mezo_ujra(move |mezo_id| mezo_lep(&gyenge, &vermek, mezo_id, MezoVerem::ujra));
+
+    allapot.on_ujra_billentyu(|szoveg, ctrl, shift| {
+        ujra_billentyu(cfg!(target_os = "windows"), &szoveg, ctrl, shift)
     });
 }
 
 #[cfg(test)]
 mod tesztek {
-    use super::MezoVerem;
+    use super::{ujra_billentyu, MezoVerem};
+
+    #[test]
+    fn az_ujra_billentyuje_platformonkent_a_slinte() {
+        // Windowson Ctrl+Y
+        assert!(ujra_billentyu(true, "y", true, false));
+        assert!(!ujra_billentyu(true, "Z", true, true));
+        // máshol Ctrl+Shift+Z
+        assert!(ujra_billentyu(false, "Z", true, true));
+        assert!(ujra_billentyu(false, "z", true, true));
+        assert!(!ujra_billentyu(false, "y", true, false));
+        assert!(!ujra_billentyu(false, "z", true, false));
+        // Ctrl nélkül sehol
+        assert!(!ujra_billentyu(true, "y", false, false));
+        assert!(!ujra_billentyu(false, "Z", false, true));
+    }
 
     #[test]
     fn folyamatos_gepeles_egy_lepesbe_vonodik_ossze_majd_kimerul() {

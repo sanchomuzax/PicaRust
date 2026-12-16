@@ -12,8 +12,9 @@ export global SzovegMenuAllapot {
     in-out property <bool> beillesztheto;
     in-out property <bool> visszavonhato;
 
-    // A visszavonási verem (#530) közös állapota; a két mező előzményeit a Rust oldal tartja
-    // (0: keresőmező, 1: Picasa-adatátvétel mappamezője).
+    // A visszavonási és az Újra verem (#530) közös állapota; a két mező előzményeit a Rust oldal
+    // tartja (0: keresőmező, 1: Picasa-adatátvétel mappamezője). A `visszavont-*` az utolsó
+    // előzménylépés (Visszavonás vagy Újra) eredménye.
     in-out property <string> visszavont-szoveg;
     in-out property <int> visszavont-kurzor;
     in-out property <bool> visszavonas-maradt;
@@ -24,10 +25,17 @@ export global SzovegMenuAllapot {
     callback mezo-alaphelyzet(int, string);
     callback mezo-szerkesztve(int, string, int) -> bool;
     callback mezo-gepeles-megtorve(int, bool);
+    // a mező szövege és kurzora egy billentyű előtt
+    callback mezo-kurzor(int, string, int);
     callback mezo-visszavonas(int) -> bool;
+    callback mezo-ujra(int) -> bool;
+    // a platform Újra billentyűje: szöveg, Ctrl, Shift
+    callback ujra-billentyu(string, bool, bool) -> bool;
 
-    public function visszavonas-billentyu(szoveg: string, ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool {
-        return ctrl && !shift && !alt && !meta && (szoveg == "z" || szoveg == "Z");
+    // ugyanaz a feltétel, mint a Slint `TextInput`-jában (az Alt és a Meta nem számít): így a
+    // billentyű sosem jut el a belső listájáig
+    public function visszavonas-billentyu(szoveg: string, ctrl: bool, shift: bool) -> bool {
+        return ctrl && !shift && (szoveg == "z" || szoveg == "Z");
     }
 
     public function beillesztes-billentyu(szoveg: string, ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool {

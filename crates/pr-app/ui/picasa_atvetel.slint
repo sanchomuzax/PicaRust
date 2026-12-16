@@ -97,14 +97,11 @@ export component PicasaAtvetelDialog inherits Rectangle {
         }
     }
 
-    function visszavon() -> bool {
-        if (SzovegMenuAllapot.mezo-visszavonas(root.mezo-id)) {
-            root.utolso-forras = SzovegMenuAllapot.visszavont-szoveg;
-            root.visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
-            root.forras = SzovegMenuAllapot.visszavont-szoveg;
-            return true;
-        }
-        return false;
+    // egy sikeres előzménylépés (Visszavonás vagy Újra) a mezőbe
+    function lepest-alkalmaz() {
+        root.utolso-forras = SzovegMenuAllapot.visszavont-szoveg;
+        root.visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
+        root.forras = SzovegMenuAllapot.visszavont-szoveg;
     }
 
     callback tallozas();
@@ -338,9 +335,22 @@ export component PicasaAtvetelDialog inherits Rectangle {
                             esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
                         return accept;
                     }
+                    SzovegMenuAllapot.mezo-kurzor(root.mezo-id, self.text,
+                        self.cursor-position-byte-offset);
+                    // üres veremnél is elnyeljük: a Slint saját listája nem léphet
                     if (SzovegMenuAllapot.visszavonas-billentyu(esemeny.text, esemeny.modifiers.control,
-                            esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta)) {
-                        if (root.visszavon()) {
+                            esemeny.modifiers.shift)) {
+                        if (SzovegMenuAllapot.mezo-visszavonas(root.mezo-id)) {
+                            root.lepest-alkalmaz();
+                            self.set-selection-offsets(SzovegMenuAllapot.visszavont-kurzor,
+                                SzovegMenuAllapot.visszavont-kurzor);
+                        }
+                        return accept;
+                    }
+                    if (SzovegMenuAllapot.ujra-billentyu(esemeny.text, esemeny.modifiers.control,
+                            esemeny.modifiers.shift)) {
+                        if (SzovegMenuAllapot.mezo-ujra(root.mezo-id)) {
+                            root.lepest-alkalmaz();
                             self.set-selection-offsets(SzovegMenuAllapot.visszavont-kurzor,
                                 SzovegMenuAllapot.visszavont-kurzor);
                         }

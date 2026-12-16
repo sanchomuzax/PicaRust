@@ -175,15 +175,14 @@ export component Keresosav inherits Rectangle {
         }
     }
 
-    function visszavon() {
-        if (SzovegMenuAllapot.mezo-visszavonas(root.mezo-id)) {
-            root.utolso-szoveg = SzovegMenuAllapot.visszavont-szoveg;
-            root.visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
-            KeresoAllapot.szoveg = SzovegMenuAllapot.visszavont-szoveg;
-            mezo.set-selection-offsets(SzovegMenuAllapot.visszavont-kurzor,
-                SzovegMenuAllapot.visszavont-kurzor);
-            KeresoAllapot.szoveg-valtozott(KeresoAllapot.szoveg);
-        }
+    // egy sikeres előzménylépés (Visszavonás vagy Újra) a mezőbe és a keresésbe
+    function lepest-alkalmaz() {
+        root.utolso-szoveg = SzovegMenuAllapot.visszavont-szoveg;
+        root.visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
+        KeresoAllapot.szoveg = SzovegMenuAllapot.visszavont-szoveg;
+        mezo.set-selection-offsets(SzovegMenuAllapot.visszavont-kurzor,
+            SzovegMenuAllapot.visszavont-kurzor);
+        KeresoAllapot.szoveg-valtozott(KeresoAllapot.szoveg);
     }
 
     if root.gombok-latszanak: SzuroGomb {
@@ -271,9 +270,21 @@ export component Keresosav inherits Rectangle {
                         esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
                     return accept;
                 }
+                SzovegMenuAllapot.mezo-kurzor(root.mezo-id, self.text,
+                    self.cursor-position-byte-offset);
+                // üres veremnél is elnyeljük: a Slint saját listája nem léphet
                 if (SzovegMenuAllapot.visszavonas-billentyu(esemeny.text, esemeny.modifiers.control,
-                        esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta)) {
-                    root.visszavon();
+                        esemeny.modifiers.shift)) {
+                    if (SzovegMenuAllapot.mezo-visszavonas(root.mezo-id)) {
+                        root.lepest-alkalmaz();
+                    }
+                    return accept;
+                }
+                if (SzovegMenuAllapot.ujra-billentyu(esemeny.text, esemeny.modifiers.control,
+                        esemeny.modifiers.shift)) {
+                    if (SzovegMenuAllapot.mezo-ujra(root.mezo-id)) {
+                        root.lepest-alkalmaz();
+                    }
                     return accept;
                 }
                 if (SzovegMenuAllapot.gepeles-toro-billentyu(esemeny.text, esemeny.modifiers.control,

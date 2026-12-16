@@ -20,6 +20,9 @@ mod kep;
 // a Visszavonás állapotának tesztjei teljes és részleges visszavonás után (#530)
 #[path = "szovegmenu_visszavonas_tesztek.rs"]
 mod visszavonas;
+// az Újra tesztjei (#530)
+#[path = "szovegmenu_ujra_tesztek.rs"]
+mod ujra;
 
 /// A keresőmező belseje (a 29 px magas menüsor alatt a 35 px-es eszköztár, benne a 24 px-es mező,
 /// bal széle az 1000 px-es ablakon 638 px): sem a nagyító, sem a gombok nincsenek rajta.
