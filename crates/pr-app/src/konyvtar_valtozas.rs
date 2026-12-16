@@ -46,6 +46,24 @@ impl Kezelo {
         self.kereses.borrow_mut().mappak_valtoztak(mappak);
     }
 
+    /// A rács csak akkor épül újra, ha a rejtett képek változtak: az újraépítés elveszi a fókuszt a
+    /// szerkesztés alatt álló leírásmezőtől.
+    pub(super) fn racs_rejtett_adatai(
+        &mut self,
+        app: &AppWindow,
+        rejtettek: HashSet<PathBuf>,
+        sajat_rejtettek: HashSet<PathBuf>,
+    ) {
+        let valtozott = self
+            .allapot
+            .borrow_mut()
+            .rejtett_adatok_beallit(rejtettek, sajat_rejtettek);
+        if valtozott {
+            self.modell.ujraepit();
+            self.kijeloles_frissites(app);
+        }
+    }
+
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
     pub(super) fn album_adat_erkezett(
         &mut self,
@@ -56,11 +74,7 @@ impl Kezelo {
         let frissites_eredmeny = forras.is_none();
         let rejtett_kepek = lista.rejtettek().clone();
         let rejtett_mappak = lista.rejtett_mappak().clone();
-        self.allapot
-            .borrow_mut()
-            .rejtett_adatok_beallit(rejtett_kepek.clone(), lista.sajat_rejtettek().clone());
-        self.modell.ujraepit();
-        self.kijeloles_frissites(app);
+        self.racs_rejtett_adatai(app, rejtett_kepek.clone(), lista.sajat_rejtettek().clone());
         self.oldalsav_kezelo.borrow_mut().rejtett_adatok_beallit(
             app,
             rejtett_mappak,

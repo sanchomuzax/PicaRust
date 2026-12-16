@@ -49,14 +49,15 @@ impl Allapot {
         &mut self,
         rejtettek: HashSet<PathBuf>,
         sajat_rejtettek: HashSet<PathBuf>,
-    ) {
+    ) -> bool {
         if self.szures.rejtettek == rejtettek && self.szures.sajat_rejtettek == sajat_rejtettek {
-            return;
+            return false;
         }
         self.szures.rejtettek = rejtettek;
         self.szures.sajat_rejtettek = sajat_rejtettek;
         self.valtozat += 1;
         self.elrendez();
+        true
     }
 
     #[cfg(test)]

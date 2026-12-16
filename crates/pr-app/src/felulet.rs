@@ -427,11 +427,7 @@ impl Kezelo {
                     kepek,
                     sajat,
                 } = adatok;
-                self.allapot
-                    .borrow_mut()
-                    .rejtett_adatok_beallit(kepek.clone(), sajat);
-                self.modell.ujraepit();
-                self.kijeloles_frissites(app);
+                self.racs_rejtett_adatai(app, kepek.clone(), sajat);
                 let album_nezet = {
                     let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
                     oldalsav.rejtett_adatok_beallit(app, mappak, kepek.clone());
