@@ -134,7 +134,8 @@ fn minden_menu_es_almenu_a_modell_feliratait_es_sorrendjet_mutatja() -> Result<(
         .iter()
         .filter(|h| h.szint > 0)
         .filter(|h| !REJTETT.contains(&h.tetel.azonosito) && h.tetel.azonosito != "menuLanguage")
-        .count();
+        .count()
+        + 1; // a Nézet menü külön beszúrt rejtettjelszó-kezelője nincs a statikus menüfában
     assert_eq!(ellenorzott, vart);
     Ok(())
 }

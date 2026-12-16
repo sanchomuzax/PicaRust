@@ -146,9 +146,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
-        "menuViewHiddenPassword" | "collectionMenuPassword" => {
-            Some(Parancs::RejtettJelszoKezeles)
-        }
+        "menuViewHiddenPassword" | "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
         "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
         "menuToolsSearchOrange" => Some(Parancs::SzinKereses("orange")),
         "menuToolsSearchYellow" => Some(Parancs::SzinKereses("yellow")),
