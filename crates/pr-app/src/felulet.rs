@@ -186,6 +186,8 @@ pub(crate) struct Kezelo {
     arc_szamlalo: Arc<ArcSzamlalo>,
     sav: allapotsor::Sav,
     kijeloles: Kijeloles,
+    pub(crate) szerkeszto: Rc<RefCell<crate::szerkeszto::Szerkeszto>>,
+    pub(crate) szerkeszto_munkas: Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
     felulet_ki: Sender<FeluletiEsemeny>,
     felulet_be: Receiver<FeluletiEsemeny>,
     figyelot_indito_mappak: Option<Vec<Mappa>>,
@@ -246,6 +248,11 @@ impl Kezelo {
         app.set_ures_racs_felirat(crate::ures_allapot::URES_RACS_FELIRAT.into());
         app.set_racs_sor_magassag(allapot.borrow().sor_magassag());
         app.set_cella_meret(f32::from(allapot.borrow().cella_meret()));
+        let szerkeszto = Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default()));
+        app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
+        let szerkeszto_munkas = Some(crate::szerkeszto_munkas::SzerkesztoMunkas::indit(
+            eredmeny_ki.clone(),
+        ));
         let (felulet_ki, felulet_be) = mpsc::channel();
         let oldalsav_kezelo = Rc::new(RefCell::new(OldalsavKezelo::uj(
             &TaroltBeallitas::default(),
@@ -281,6 +288,8 @@ impl Kezelo {
             arc_szamlalo: Arc::default(),
             sav: Default::default(),
             kijeloles: Kijeloles::uj(),
+            szerkeszto,
+            szerkeszto_munkas,
             felulet_ki,
             felulet_be,
             figyelot_indito_mappak: None,
@@ -529,12 +538,39 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
-            Eredmeny::Nagy { id, foto, kep } => {
+            Eredmeny::Nagy {
+                id,
+                foto,
+                kep,
+                lanc,
+                eredeti,
+            } => {
                 let allapot = self.allapot.borrow();
                 if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
+                    if let Some(eredeti) = eredeti {
+                        self.szerkeszto.borrow_mut().kep_betoltve(id, lanc, eredeti);
+                        app.set_szerkeszto_allapot(self.szerkeszto.borrow().feluleti_allapot());
+                    }
                     if let Some(kep) = kep {
                         app.set_nezo_kep(kep_slintbe(&kep));
                     }
+                }
+            }
+            Eredmeny::SzerkesztoKep { id, verzio, kep } => {
+                if self.szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
+                    match kep {
+                        Ok(kep) => app.set_nezo_kep(kep_slintbe(&kep)),
+                        Err(hiba) => app
+                            .global::<HibasavAllapot>()
+                            .set_szoveg(format!("Szerkesztési előnézet: {hiba}").into()),
+                    }
+                }
+            }
+            Eredmeny::SzerkesztoMentes { id, ini, eredmeny } => {
+                if let Err(hiba) = eredmeny {
+                    naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
+                    app.global::<HibasavAllapot>()
+                        .set_szoveg(format!("{}: {hiba}", ini.display()).into());
                 }
             }
             Eredmeny::DiavetitesKep { ut, kep } => {
@@ -689,6 +725,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         &eredmeny_ki,
         &kezelo.felulet_ki,
         kezelo.sav.prioritas(),
+        (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
     );
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
@@ -733,13 +770,26 @@ fn visszahivasok(
     ki: &Sender<Eredmeny>,
     felulet_ki: &Sender<FeluletiEsemeny>,
     prioritas: allapotsor::StatusPrioritas,
+    szerkeszto: (
+        &Rc<RefCell<crate::szerkeszto::Szerkeszto>>,
+        Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
+    ),
 ) {
+    let (szerkeszto, szerkeszto_munkas) = szerkeszto;
     oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
 
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
 
-    nezo_felulet::bekot_visszahivasok(app, allapot, ki, felulet_ki, &prioritas);
+    nezo_felulet::bekot_visszahivasok(
+        app,
+        allapot,
+        ki,
+        felulet_ki,
+        &prioritas,
+        szerkeszto,
+        szerkeszto_munkas,
+    );
 }
 
 #[cfg(test)]

@@ -57,6 +57,20 @@ pub enum Eredmeny {
         id: usize,
         foto: Foto,
         kep: Option<Pixelek>,
+        lanc: String,
+        eredeti: Option<Arc<image::RgbImage>>,
+    },
+    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
+    SzerkesztoKep {
+        id: usize,
+        verzio: u64,
+        kep: Result<Pixelek, String>,
+    },
+    /// A szerkesztési lánc ini-mentésének eredménye.
+    SzerkesztoMentes {
+        id: usize,
+        ini: PathBuf,
+        eredmeny: Result<(), String>,
     },
     DiavetitesKep {
         ut: PathBuf,
@@ -288,12 +302,45 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
 pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
-        let kep: Option<Pixelek> = belyegkep::dekodol(&foto.ut, 960)
-            .map(|k| belyegkep::kicsinyit(k, 1024, 768).into())
-            .map_err(|e| naplo(&format!("kepnyitasi hiba: {e}")))
-            .ok();
+        let lanc = foto
+            .ut
+            .parent()
+            .zip(foto.ut.file_name())
+            .map(|(mappa, nev)| {
+                crate::szerkeszto::filters_olvasasa(
+                    &mappa.join(".picasa.ini"),
+                    &nev.to_string_lossy(),
+                )
+            })
+            .transpose()
+            .unwrap_or_else(|hiba| {
+                naplo(&format!("szerkesztési lánc olvasási hiba: {hiba}"));
+                None
+            })
+            .unwrap_or_default();
+        let nyers = belyegkep::dekodol(&foto.ut, 960)
+            .map(|k| belyegkep::kicsinyit(k, 1024, 768))
+            .map_err(|e| naplo(&format!("kepnyitasi hiba: {e}")));
+        let (kep, eredeti) = match nyers {
+            Ok(nyers) => {
+                let eredeti = Arc::new(nyers);
+                let megjelenitett =
+                    crate::szerkeszto::render(&eredeti, &lanc).unwrap_or_else(|hiba| {
+                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
+                        (*eredeti).clone()
+                    });
+                (Some(megjelenitett.into()), Some(eredeti))
+            }
+            Err(_) => (None, None),
+        };
         // ha a program közben bezárult, nincs kinek küldeni
-        let _ = ki.send(Eredmeny::Nagy { id, foto, kep });
+        let _ = ki.send(Eredmeny::Nagy {
+            id,
+            foto,
+            kep,
+            lanc,
+            eredeti,
+        });
     });
 }
 

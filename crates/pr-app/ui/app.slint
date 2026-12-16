@@ -17,6 +17,7 @@ import { Hibasav, HibasavAllapot } from "hibasav.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
+import { NezoSzerkeszto, SzerkesztoAllapot } from "szerkeszto.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -24,7 +25,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -56,6 +57,7 @@ export component AppWindow inherits Window {
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
     in property <string> nezo-cim;
+    in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";
     in property <int> mappa-db;
     in-out property <length> oldalsav-szelesseg: 240px;
@@ -195,6 +197,7 @@ export component AppWindow inherits Window {
     callback mappafejlec-kapcsol();
     callback nezet-menu-valasztva(string);
     callback kep-megnyitva(int);
+    callback szerkeszto-esemeny(string, float);
     callback nezo-lapozas(int);
     callback kep-kattintas(int, bool, bool);
     callback minden-kijeloles();
@@ -620,26 +623,12 @@ export component AppWindow inherits Window {
             lathato: talcaMuv.lathato;
         }
 
-        // Az egyképes néző a menüsor alatt marad.
-        if root.nezo-nyitva: Rectangle {
-            x: 0px;
-            y: MenuAllapot.magassag;
-            width: root.width;
+        // A szerkesztőpanel és a nagy kép a menüsor alatt jelenik meg.
+        if root.nezo-nyitva: NezoSzerkeszto {
+            x: 0px; y: MenuAllapot.magassag; width: root.width;
             height: root.height - MenuAllapot.magassag - 105px;
-            background: #202020;
-            TouchArea { }
-            Image {
-                width: parent.width;
-                height: parent.height;
-                source: root.nezo-kep;
-                image-fit: contain;
-            }
-            Text {
-                x: 10px;
-                y: 6px;
-                text: root.nezo-cim;
-                color: #ffffff;
-            }
+            kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
+            esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
         }
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek

@@ -80,6 +80,8 @@ mod munkasok;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
+mod szerkeszto;
+mod szerkeszto_munkas;
 // A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
 pub mod szurogombok;
 // A gyorscímkék beállításának és a címkelista párbeszédnek a felület nélküli modellje (#331).
@@ -137,8 +139,8 @@ mod felulet_generalt {
 use felulet_generalt::{
     AlbumElem, AppWindow, Cella, DiavetitesAllapot, ElsoInditasAllapot, HelyiMenuAllapot,
     HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
-    MenuPanel, MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzovegMenuAllapot,
-    TarsitasAllapot,
+    MenuPanel, MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot,
+    SzovegMenuAllapot, TarsitasAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
