@@ -52,6 +52,23 @@ fn a_meglevo_filters_lancbol_lepest_lehet_visszavonni_es_ujra() -> Result<(), Bo
 }
 
 #[test]
+fn tdd546_minden_ismert_undo_muvelet_a_picasapy_magyar_nevet_mutatja() {
+    for (kulcs, nev) in [
+        ("crossprocess", "Áttűnés"),
+        ("unsharp", "Élesítés (régi)"),
+        ("unsharp2", "Élesítés"),
+        ("glow", "Ragyogás (régi)"),
+        ("grain", "Régi filmszemcse"),
+        ("picniktint", "Árnyalás"),
+        ("dir_brite", "Irányított fényesség"),
+        ("triple3", "Megvilágítási javítások (v3)"),
+    ] {
+        assert_eq!(super::muvelet_neve(kulcs), nev, "{kulcs}");
+    }
+    assert_eq!(super::muvelet_neve("ismeretlen"), "ismeretlen");
+}
+
+#[test]
 fn az_egy_kattintasos_javitas_a_picasa_kulcsot_es_feliratot_hasznalja() -> Result<(), Box<dyn Error>>
 {
     let mut szerkeszto = Szerkeszto::betolt(2, String::new());
@@ -182,7 +199,7 @@ fn tdd546_filters_mentese_crop_nelkul_torli_a_regi_crop_kulcsot() -> Result<(), 
     let eredeti = b"[kep.jpg]\r\nfilters=enhance=1;\r\ncrop=rect64(0123456789abcdef)\r\nbackuphash=regi\r\nmasik=valtozatlan\r\n";
     std::fs::write(&ini, eredeti)?;
 
-    filters_mentese(&ini, "kep.jpg", "autocolor=1;")?;
+    filters_mentese(&ini, "kep.jpg", "autocolor=1;", None)?;
 
     let mentett = std::fs::read(&ini)?;
     assert!(!mentett
@@ -212,17 +229,63 @@ fn tdd546_filters_mentese_a_lanc_utolso_crop64_erteket_tarolja_es_undo_nelkul_to
         &ini,
         "kep.jpg",
         "crop64=1,1000200030004000;crop64=1,40004000c000ffff;",
+        Some("rect64(40004000c000ffff)"),
     )?;
     let utolso_vagas = std::fs::read_to_string(&ini)?;
     assert!(utolso_vagas.contains("crop=rect64(40004000c000ffff)"));
 
-    filters_mentese(&ini, "kep.jpg", "crop64=1,1000200030004000;")?;
+    filters_mentese(
+        &ini,
+        "kep.jpg",
+        "crop64=1,1000200030004000;",
+        Some("rect64(1000200030004000)"),
+    )?;
     let visszavont_utolso = std::fs::read_to_string(&ini)?;
     assert!(visszavont_utolso.contains("crop=rect64(1000200030004000)"));
 
-    filters_mentese(&ini, "kep.jpg", "autocolor=1;")?;
+    filters_mentese(&ini, "kep.jpg", "autocolor=1;", None)?;
     let crop_nelkul = std::fs::read_to_string(&ini)?;
     assert!(!crop_nelkul.lines().any(|sor| sor.starts_with("crop=")));
+    Ok(())
+}
+
+#[test]
+fn tdd546_fuggetlen_effekt_nem_ir_crop_kulcsot_meglevo_crop64_melle() -> Result<(), Box<dyn Error>>
+{
+    let mappa = IdeiglenesMappa::uj()?;
+    let ini = mappa.0.join(".picasa.ini");
+    let lanc = "crop64=1,1000200030004000;";
+    std::fs::write(&ini, format!("[kep.jpg]\nfilters={lanc}\n"))?;
+    let kep = std::sync::Arc::new(RgbImage::new(1, 1));
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(5);
+    assert!(szerkeszto.kep_betoltve_vagassal(5, lanc.to_owned(), None, kep));
+    assert!(szerkeszto.effekt_alkalmazasa("autocolor"));
+
+    filters_mentese(&ini, "kep.jpg", szerkeszto.lanc(), szerkeszto.crop())?;
+
+    let mentett = std::fs::read_to_string(&ini)?;
+    assert!(!mentett.lines().any(|sor| sor.starts_with("crop=")));
+    Ok(())
+}
+
+#[test]
+fn tdd546_crop64_modositas_utan_visszavonas_a_megnyitaskori_cropot_allitja_vissza(
+) -> Result<(), Box<dyn Error>> {
+    let nyitaskori_crop = "rect64(0123456789abcdef)";
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(6);
+    assert!(szerkeszto.kep_betoltve_vagassal(
+        6,
+        "crop64=1,1000200030004000;".to_owned(),
+        Some(nyitaskori_crop.to_owned()),
+        std::sync::Arc::new(RgbImage::new(1, 1))
+    ));
+
+    szerkeszto.rogzit("crop64=1,40004000c000ffff;".to_owned(), "Vágás".to_owned());
+    assert_eq!(szerkeszto.crop(), Some("rect64(40004000c000ffff)"));
+    assert!(szerkeszto.visszavonas());
+    assert_eq!(szerkeszto.crop(), Some(nyitaskori_crop));
     Ok(())
 }
 
@@ -234,14 +297,11 @@ fn tdd546_picasa_ini_teljes_undo_utan_ures_lancot_es_backupot_ir() -> Result<(),
     let eredeti = b"[kep.jpg]\r\nfilters=enhance=1;\r\ncaption=megmarad\r\nismeretlen=bajtra\r\n";
     std::fs::write(&regi, eredeti)?;
 
-    filters_mentese(&ini, "kep.jpg", "")?;
+    filters_mentese(&ini, "kep.jpg", "", None)?;
 
     assert_eq!(filters_olvasasa(&ini, "kep.jpg")?, "");
-    assert_eq!(
-        std::fs::read(regi.with_file_name("Picasa.ini.bak"))?,
-        eredeti
-    );
-    let mentett = std::fs::read_to_string(regi)?;
+    assert_eq!(std::fs::read(&regi)?, eredeti);
+    let mentett = std::fs::read_to_string(&ini)?;
     assert!(mentett.contains("caption=megmarad"));
     assert!(mentett.contains("ismeretlen=bajtra"));
     assert!(!mentett.contains("filters="));
@@ -290,7 +350,7 @@ fn a_filters_mentes_biztonsagi_masolatot_keszit_es_megorzi_a_mas_sorokat(
     let eredeti = b"; megjegyzes\r\n[kep.jpg]\r\ncaption=felirat\r\nismeretlen=marad\r\n[Picasa]\r\nmasik=ertek\r\n";
     std::fs::write(&ini, eredeti)?;
 
-    filters_mentese(&ini, "kep.jpg", "enhance=1;autocolor=1;")?;
+    filters_mentese(&ini, "kep.jpg", "enhance=1;autocolor=1;", None)?;
 
     let mentett = std::fs::read(&ini)?;
     let biztonsagi = std::fs::read(ini.with_file_name(".picasa.ini.bak"))?;

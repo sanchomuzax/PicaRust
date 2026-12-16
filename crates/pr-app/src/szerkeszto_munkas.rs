@@ -18,6 +18,7 @@ struct MentesMunka {
     id: usize,
     foto: PathBuf,
     lanc: String,
+    crop: Option<String>,
 }
 
 /// A mozgó csúszka renderelési kérései egy háttérszálon, mentések külön sorban futnak.
@@ -65,10 +66,13 @@ impl SzerkesztoMunkas {
                     .file_name()
                     .map(|nev| nev.to_string_lossy().into_owned());
                 let eredmeny = match (ini, szakasz) {
-                    (Some(ini), Some(szakasz)) => {
-                        crate::szerkeszto::filters_mentese(&ini, &szakasz, &munka.lanc)
-                            .map_err(|hiba| hiba.to_string())
-                    }
+                    (Some(ini), Some(szakasz)) => crate::szerkeszto::filters_mentese(
+                        &ini,
+                        &szakasz,
+                        &munka.lanc,
+                        munka.crop.as_deref(),
+                    )
+                    .map_err(|hiba| hiba.to_string()),
                     _ => Err("a kép elérési útjából nem állítható elő az ini-szakasz".to_owned()),
                 };
                 let ini = munka.foto.parent().map_or_else(
@@ -110,11 +114,12 @@ impl SzerkesztoMunkas {
         });
     }
 
-    pub(crate) fn mentes(&self, id: usize, foto: &Foto, lanc: String) {
+    pub(crate) fn mentes(&self, id: usize, foto: &Foto, lanc: String, crop: Option<String>) {
         let _ = self.mentes.send(MentesMunka {
             id,
             foto: foto.ut.clone(),
             lanc,
+            crop,
         });
     }
 }

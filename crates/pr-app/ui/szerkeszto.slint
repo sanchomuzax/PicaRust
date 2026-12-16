@@ -107,7 +107,7 @@ component ToolTile inherits Rectangle {
     width: 80px;
     height: 64px;
     background: #00000000;
-    opacity: root.engedelyezett ? 1.0 : 0.72;
+    opacity: root.engedelyezett ? 1.0 : 0.25;
 
     Rectangle {
         x: 18px;
@@ -176,6 +176,7 @@ component Fulgomb inherits Rectangle {
     in property <string> sugo;
     out property <string> aktiv-sugo: root.kesleltetes && ta.has-hover ? root.sugo : "";
     out property <length> sugo-kozep: root.x + root.width / 2;
+    callback kattintva();
 
     property <bool> kesleltetes: false;
 
@@ -196,6 +197,7 @@ component Fulgomb inherits Rectangle {
 
     ta := TouchArea {
         enabled: true;
+        clicked => { root.kattintva(); }
         changed has-hover => {
             if (!self.has-hover) {
                 root.kesleltetes = false;
@@ -211,6 +213,7 @@ component Fulgomb inherits Rectangle {
 }
 
 export component EditorTabBar inherits Rectangle {
+    callback fultvaltva();
     out property <string> sugo-szoveg:
         f0.aktiv-sugo != "" ? f0.aktiv-sugo :
         f1.aktiv-sugo != "" ? f1.aktiv-sugo :
@@ -232,31 +235,37 @@ export component EditorTabBar inherits Rectangle {
         x: 0px; aktiv: true;
         ikon: @image-url("icons/tab-fixes.svg"); ikon-szel: 15px; ikon-mag: 16px;
         sugo: "A leggyakoribb javítások";
+        kattintva => { root.fultvaltva(); }
     }
     f1 := Fulgomb {
         x: 46px; aktiv: false;
         ikon: @image-url("icons/tab-finetune.svg"); ikon-szel: 17px; ikon-mag: 18px;
         sugo: "Finomhangolt fény- és színjavítás";
+        kattintva => { root.fultvaltva(); }
     }
     f2 := Fulgomb {
         x: 92px; aktiv: false;
         ikon: @image-url("icons/tab-effects.svg"); ikon-szel: 20px; ikon-mag: 19px;
         sugo: "Szórakoztató és hasznos képfeldolgozás";
+        kattintva => { root.fultvaltva(); }
     }
     f3 := Fulgomb {
         x: 138px; aktiv: false;
         ikon: @image-url("icons/tab-creative.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "További szórakoztató és hasznos képfeldolgozás";
+        kattintva => { root.fultvaltva(); }
     }
     f4 := Fulgomb {
         x: 184px; aktiv: false;
         ikon: @image-url("icons/tab-artistic.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "Még több szórakoztató és hasznos képfeldolgozás";
+        kattintva => { root.fultvaltva(); }
     }
     f5 := Fulgomb {
         x: 230px; aktiv: false;
         ikon: @image-url("icons/tab-legacy.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "Régi elfeledett vagy kivezetett effektek újraélesztve";
+        kattintva => { root.fultvaltva(); }
     }
 }
 
@@ -433,6 +442,8 @@ export component EditorTabCommonFixes inherits Rectangle {
                     let ertek = clamp((self.mouse-x - 8px) / 111px, 0, 1);
                     root.esemeny("fill-preview", ertek);
                     root.esemeny("fill-commit", ertek);
+                } else if esemeny.kind == PointerEventKind.cancel {
+                    root.esemeny("fill-cancel", 0);
                 }
             }
         }
@@ -538,6 +549,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     fulsav := EditorTabBar {
         x: 3px;
         y: 10px;
+        fultvaltva => { root.esemeny("fill-close", 0); }
     }
 
     gyakori := EditorTabCommonFixes {

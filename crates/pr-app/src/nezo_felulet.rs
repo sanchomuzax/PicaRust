@@ -248,6 +248,24 @@ pub(super) fn bekot_visszahivasok(
             let Some(eredeti) = szerkeszto.eredeti() else {
                 return;
             };
+            if muvelet == "fill-cancel" {
+                let _ = szerkeszto.deritofeny_megszakitasa();
+                let lanc = szerkeszto.lanc().to_owned();
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+                return;
+            }
+            if muvelet == "fill-close" {
+                szerkeszto.deritofeny_latogatas_lezar();
+                let lanc = szerkeszto.lanc().to_owned();
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+                return;
+            }
             let mentes = match muvelet.as_str() {
                 "enhance" | "autolight" | "autocolor" => {
                     szerkeszto.effekt_alkalmazasa(muvelet.as_str())
@@ -278,9 +296,9 @@ pub(super) fn bekot_visszahivasok(
             )
         };
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
-        munkas.render(id, verzio, eredeti, lanc.clone(), crop);
+        munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
         if mentes {
-            munkas.mentes(id, &foto, lanc);
+            munkas.mentes(id, &foto, lanc, crop);
         }
     });
 }

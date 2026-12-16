@@ -24,8 +24,11 @@ pub(crate) struct Szerkeszto {
     ujra: Vec<Elozmeny>,
     eredeti: Option<Arc<RgbImage>>,
     crop: Option<String>,
+    crop_nyitaskor: Option<String>,
+    crop64_nyitaskor: Vec<String>,
     deritofeny_elonezet: Option<f64>,
     deritofeny_csuszka: f64,
+    deritofeny_megszakitas_elotti: Option<f64>,
     deritofeny_latogatas_alap: Option<String>,
     verzio: u64,
 }
@@ -33,10 +36,12 @@ pub(crate) struct Szerkeszto {
 impl Szerkeszto {
     /// Egy kép saját, már a `.picasa.ini`-ből betöltött láncával indul.
     pub(crate) fn betolt(kep_id: usize, lanc: String) -> Self {
+        let crop64_nyitaskor = crop64_lancbol(&lanc);
         let mut szerkeszto = Self {
             deritofeny_csuszka: 0.0,
             kep_id: Some(kep_id),
             lanc,
+            crop64_nyitaskor,
             ..Self::default()
         };
         let mut prefix = String::new();
@@ -65,8 +70,11 @@ impl Szerkeszto {
         self.ujra.clear();
         self.eredeti = None;
         self.crop = None;
+        self.crop_nyitaskor = None;
+        self.crop64_nyitaskor.clear();
         self.deritofeny_elonezet = None;
         self.deritofeny_csuszka = 0.0;
+        self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
         self.verzio = self.verzio.wrapping_add(1);
     }
@@ -78,8 +86,11 @@ impl Szerkeszto {
         self.ujra.clear();
         self.eredeti = None;
         self.crop = None;
+        self.crop_nyitaskor = None;
+        self.crop64_nyitaskor.clear();
         self.deritofeny_elonezet = None;
         self.deritofeny_csuszka = 0.0;
+        self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
         self.verzio = self.verzio.wrapping_add(1);
     }
@@ -108,7 +119,8 @@ impl Szerkeszto {
         let verzio = self.verzio;
         *self = Self::betolt(kep_id, lanc);
         self.eredeti = Some(eredeti);
-        self.crop = crop;
+        self.crop = crop.clone();
+        self.crop_nyitaskor = crop;
         self.verzio = verzio.wrapping_add(1);
         true
     }
@@ -209,6 +221,9 @@ impl Szerkeszto {
     /// A csúszka mozgása csak a megjelenített előnézetet változtatja.
     pub(crate) fn deritofeny_elonezet(&mut self, ertek: f64) -> String {
         let ertek = normalizalt_fill(ertek);
+        if self.deritofeny_elonezet.is_none() {
+            self.deritofeny_megszakitas_elotti = Some(self.deritofeny_csuszka);
+        }
         self.deritofeny_elonezet = ertek.parse().ok();
         self.deritofeny_csuszka = ertek.parse().unwrap_or(0.0);
         self.verzio = self.verzio.wrapping_add(1);
@@ -234,6 +249,7 @@ impl Szerkeszto {
         };
         if uj_lanc == self.lanc {
             self.deritofeny_elonezet = None;
+            self.deritofeny_megszakitas_elotti = None;
             self.deritofeny_csuszka = if self.deritofeny_latogatas_alap.is_some() {
                 fill_ertek(&self.lanc).unwrap_or(0.0)
             } else {
@@ -249,10 +265,22 @@ impl Szerkeszto {
         } else {
             self.lanc = uj_lanc;
             self.ujra.clear();
+            self.crop_frissitese();
             self.verzio = self.verzio.wrapping_add(1);
         }
         self.deritofeny_elonezet = None;
+        self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_csuszka = ertek_szam;
+        true
+    }
+
+    /// Megszakított egérhúzásnál visszaállítja a legutóbbi mentett előnézetet és csúszkaértéket.
+    pub(crate) fn deritofeny_megszakitasa(&mut self) -> bool {
+        if self.deritofeny_elonezet.take().is_none() {
+            return false;
+        }
+        self.deritofeny_csuszka = self.deritofeny_megszakitas_elotti.take().unwrap_or(0.0);
+        self.verzio = self.verzio.wrapping_add(1);
         true
     }
 
@@ -261,6 +289,7 @@ impl Szerkeszto {
         self.deritofeny_latogatas_alap = None;
         self.deritofeny_elonezet = None;
         self.deritofeny_csuszka = 0.0;
+        self.deritofeny_megszakitas_elotti = None;
     }
 
     pub(crate) fn visszavonas(&mut self) -> bool {
@@ -273,6 +302,7 @@ impl Szerkeszto {
             muvelet: elotte.muvelet,
         });
         self.lanc = elotte.lanc;
+        self.crop_frissitese();
         self.verzio = self.verzio.wrapping_add(1);
         true
     }
@@ -287,6 +317,7 @@ impl Szerkeszto {
             muvelet: utana.muvelet.clone(),
         });
         self.lanc = utana.lanc;
+        self.crop_frissitese();
         self.verzio = self.verzio.wrapping_add(1);
         true
     }
@@ -298,24 +329,98 @@ impl Szerkeszto {
         });
         self.lanc = uj_lanc;
         self.ujra.clear();
+        self.crop_frissitese();
         self.verzio = self.verzio.wrapping_add(1);
+    }
+
+    fn crop_frissitese(&mut self) {
+        self.crop = if crop64_lancbol(&self.lanc) == self.crop64_nyitaskor {
+            self.crop_nyitaskor.clone()
+        } else {
+            crop_lancbol(&self.lanc)
+        };
     }
 }
 
 fn muvelet_neve(kulcs: &str) -> String {
     match kulcs.to_ascii_lowercase().as_str() {
-        "enhance" => "Jó napom van".to_owned(),
-        "autolight" | "autocontrast" => "Automatikus kontraszt".to_owned(),
-        "autocolor" => "Automatikus szín".to_owned(),
-        "crop" | "crop64" => "Vágás".to_owned(),
-        "tilt" => "Kiegyenesítés".to_owned(),
-        "redeye" => "Vörösszem".to_owned(),
-        "retouch" => "Retusálások".to_owned(),
-        "text" => "Szöveg".to_owned(),
-        "finetune" | "finetune2" => "Finomhangolás".to_owned(),
-        "fill" => "Derítőfény".to_owned(),
-        nev => nev.to_owned(),
+        "ansel" | "desat" => "Szűrt FF",
+        "autobacklight" => "Derítőfény (egykattintásos)",
+        "autocolor" => "Automatikus szín",
+        "autocontrast" | "autolight" => "Automatikus kontraszt",
+        "backlight" => "Háttérfényjavítás",
+        "blur" => "Elhomályosítás",
+        "boost" => "Felpörgetés",
+        "border" => "Szegély",
+        "bw" => "Fekete-fehér",
+        "cinemascope" => "Kinemaszkóp",
+        "colorfix" => "Színjavítások",
+        "colortemp" => "Színhőmérséklet",
+        "comicize" => "Képregény",
+        "contrast" => "Kontraszt",
+        "crop" | "crop64" => "Vágás",
+        "crossprocess" => "Áttűnés",
+        "dir_brite" => "Irányított fényesség",
+        "dir_sat" => "Irányított telítettség",
+        "dir_sharp" => "Irányított élesítés",
+        "dir_tint" => "Színátmenet",
+        "dropshadow" => "Árnyékvetés",
+        "enhance" => "Jó napom van",
+        "fill" => "Derítőfény",
+        "finetune" | "finetune2" => "Finomhangolás",
+        "focalpixelate" => "Képpontnövelés fókuszban (örökölt)",
+        "focalzoom" => "Fókusznagyítás",
+        "gamma" => "Gammakorrekció",
+        "glow" => "Ragyogás (régi)",
+        "glow2" => "Ragyogás",
+        "grain" => "Régi filmszemcse",
+        "grain2" | "picnikgrain" => "Filmszemcse",
+        "hdr" => "HDR-szerű",
+        "heatmap" => "Hőtérkép",
+        "holga" => "Holga-szerű",
+        "invert" => "Színinvertálás",
+        "ir" => "Infravörös film",
+        "linblur" => "Lineáris homályosítás",
+        "localcontrast" => "Helyi kontraszt",
+        "lomo" => "Lomo-szerű",
+        "matte" => "Matt",
+        "museummatte" => "Múzeumi matt",
+        "neon" => "Neon",
+        "nightvision" => "Éjjellátó",
+        "orton" => "Orton-szerű",
+        "pencilsketch" => "Ceruzarajz",
+        "picnikfocalpixelate" => "Képpontnövelés",
+        "picniktint" => "Árnyalás",
+        "pixelate" => "Képpontnagyítás",
+        "polaroid" => "Polaroid",
+        "quantizepalette" => "Poszterizálás",
+        "radblur" => "Lágy fókusz",
+        "radsat" => "Fókuszos FF",
+        "radtint" => "Sugaras árnyalás",
+        "rainbow" => "Szivárvány",
+        "redeye" => "Vörösszem",
+        "retouch" => "Retusálások",
+        "roundededges" => "Kerekített élek",
+        "sat" => "Telítettség",
+        "sepia" => "Szépia",
+        "shadow" => "Árnyék és kiemelés",
+        "sixties" => "60-as évek",
+        "soften" => "Lágyítás",
+        "text" => "Szöveg",
+        "tilt" => "Kiegyenesítés",
+        "tint" => "Árnyalás (régi)",
+        "triple" => "Megvilágítási javítások (v1)",
+        "triple2" => "Megvilágítási javítások (v2)",
+        "triple3" => "Megvilágítási javítások (v3)",
+        "twotone" => "Kéttónusú",
+        "unsharp" => "Élesítés (régi)",
+        "unsharp2" => "Élesítés",
+        "vignette" => "Vignetta",
+        "warm" => "Melegítés",
+        "whitept" => "Fehérpont",
+        nev => return nev.to_owned(),
     }
+    .to_owned()
 }
 
 fn normalizalt_fill(ertek: f64) -> String {
@@ -398,20 +503,24 @@ pub(crate) fn crop_olvasasa(ini: &Path, szakasz: &str) -> io::Result<Option<Stri
 }
 
 /// A `.picasa.ini`-t a közös, mentést készítő író frissíti.
-pub(crate) fn filters_mentese(ini: &Path, szakasz: &str, lanc: &str) -> io::Result<()> {
-    let ini = ini_utvonal(ini);
-    if lanc.is_empty() && !ini.is_file() {
+pub(crate) fn filters_mentese(
+    ini: &Path,
+    szakasz: &str,
+    lanc: &str,
+    crop: Option<&str>,
+) -> io::Result<()> {
+    let regi_ini = ini.with_file_name("Picasa.ini");
+    if lanc.is_empty() && !ini.is_file() && !regi_ini.is_file() {
         return Ok(());
     }
     let backuphash = aktualis_backuphash()?;
-    let crop = crop_lancbol(lanc);
-    pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
+    pr_ini::iras::dokumentum_frissit(ini, true, |dokumentum| {
         let dokumentum = if lanc.is_empty() {
             dokumentum.kulcs_torolve(szakasz, "filters")
         } else {
             dokumentum.ertek_beallitva(szakasz, "filters", lanc)
         }?;
-        let dokumentum = if let Some(crop) = &crop {
+        let dokumentum = if let Some(crop) = crop {
             dokumentum.ertek_beallitva(szakasz, "crop", crop)
         } else {
             dokumentum.kulcs_torolve(szakasz, "crop")
@@ -419,6 +528,15 @@ pub(crate) fn filters_mentese(ini: &Path, szakasz: &str, lanc: &str) -> io::Resu
         dokumentum.ertek_beallitva(szakasz, "backuphash", &backuphash)
     })?;
     Ok(())
+}
+
+fn crop64_lancbol(lanc: &str) -> Vec<String> {
+    pr_render::lanc::ertelmez(lanc)
+        .lepesek
+        .into_iter()
+        .filter(|lepes| lepes.nev == "crop64")
+        .map(|lepes| lepes.parameterek.join(","))
+        .collect()
 }
 
 fn ini_utvonal(ini: &Path) -> std::path::PathBuf {

@@ -352,6 +352,58 @@ fn valodi_egeresemenyes_szerkeszto_munkafolyamat_es_kattintaselnyeles() -> Resul
 }
 
 #[test]
+fn tdd546_fulvaltas_lezarja_a_fill_latogatast_es_cancel_visszaallitja_a_kepet() -> Result<(), String>
+{
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("546-fill-ful-cancel")?;
+    let album = alap.0.join("album");
+    let ini = album.join(".picasa.ini");
+    let kep = RgbImage::from_fn(160, 120, |x, y| {
+        Rgb([((x * 7) % 220 + 20) as u8, ((y * 9) % 210 + 25) as u8, 90])
+    });
+    let foto = foto_iras(&album.join("kep.png"), &kep, ImageFormat::Png)?;
+
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &[foto])?;
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        p.varj("nagy kép", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        p.huz(109.0, 350.0, 165.0, 350.0);
+        p.varj("első fill mentése", |_| {
+            std::fs::read_to_string(&ini)
+                .is_ok_and(|szoveg| szoveg.contains("filters=fill=1,0.504505;"))
+        })?;
+        p.kattint(500.0, 350.0);
+        let alap_kep = image::imageops::crop_imm(&p.rajzol(), 280, 75, 720, 500).to_image();
+
+        let ablak = p.app.window();
+        let kezdo = LogicalPosition::new(109.0, 350.0);
+        ablak.dispatch_event(WindowEvent::PointerMoved { position: kezdo });
+        ablak.dispatch_event(WindowEvent::PointerPressed {
+            position: kezdo,
+            button: PointerEventButton::Left,
+        });
+        ablak.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(205.0, 350.0),
+        });
+        ablak.dispatch_event(WindowEvent::PointerExited);
+        p.varj("megszakítás után visszaálló kép", |p| {
+            image::imageops::crop_imm(&p.rajzol(), 280, 75, 720, 500).to_image() == alap_kep
+        })?;
+
+        p.kattint(72.0, 68.0);
+        p.huz(109.0, 350.0, 131.0, 350.0);
+        p.varj("új fül után új fill réteg", |_| {
+            std::fs::read_to_string(&ini)
+                .is_ok_and(|szoveg| szoveg.contains("filters=fill=1,0.504505;fill=1,0.198198;"))
+        })?;
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
+#[test]
 fn tdd546_ujranyitas_visszatolti_a_mentett_lancot_es_megorzi_az_init() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("546-ujranyit")?;
     let album = alap.0.join("album");
