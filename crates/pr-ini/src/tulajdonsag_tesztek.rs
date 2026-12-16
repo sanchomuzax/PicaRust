@@ -28,7 +28,26 @@ fn a_datum_ole_napszamkent_a_tobbi_mezo_a_picasapy_sorrendjeben_kerul_be() -> st
 
     assert_eq!(
         fs::read_to_string(ut.join(".picasa.ini"))?,
-        "[Picasa]\r\ndate=45488.000000\r\nusemusic=1\r\nmusic=zene.mp3\r\nlocation=Tihany\r\ndescription=Nyárikirándulás\r\n"
+        "[Picasa]\r\ndate=45488.000000\r\nusemusic=1\r\nmusic=zene.mp3\r\nlocation=Tihany\r\ndescription=Nyári kirándulás\r\n"
+    );
+    fs::remove_dir_all(&ut)
+}
+
+#[test]
+fn minden_sortores_helyere_egy_szokoz_kerul() -> std::io::Result<()> {
+    let ut = mappa("sortores")?;
+    mappa_tulajdonsagok_ir(
+        &ut,
+        &MappaTulajdonsagok {
+            leiras: "egy\r\nkettő\nhárom\rnégy".to_owned(),
+            hely: "\r\n".to_owned(),
+            ..MappaTulajdonsagok::default()
+        },
+    )?;
+
+    assert_eq!(
+        fs::read_to_string(ut.join(".picasa.ini"))?,
+        "[Picasa]\r\ndescription=egy kettő három négy\r\n"
     );
     fs::remove_dir_all(&ut)
 }

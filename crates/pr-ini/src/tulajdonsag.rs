@@ -34,11 +34,9 @@ pub fn mappa_tulajdonsagok_ir(mappa: &Path, t: &MappaTulajdonsagok) -> io::Resul
 }
 
 /// Egy `[Picasa]` kulcs beállítása egy sorba húzott értékkel; a csupa szóköz érték törli.
+/// Minden sortörés helyére egy szóköz kerül: a PicasaPy nyersen írná ki, ami az ini-t elrontja.
 fn mezo(dokumentum: &IniDocument, kulcs: &str, ertek: &str) -> Result<IniDocument, IniError> {
-    let egy_soros: String = ertek
-        .chars()
-        .filter(|c| !matches!(c, '\r' | '\n'))
-        .collect();
+    let egy_soros = ertek.replace("\r\n", "\n").replace(['\r', '\n'], " ");
     if egy_soros.trim().is_empty() {
         dokumentum.kulcs_torolve("Picasa", kulcs)
     } else {

@@ -137,6 +137,44 @@ fn a_kep_helyi_menujebol_a_jobb_kattintott_kep_megy_az_uj_mappaba() -> Eredmeny 
 }
 
 #[test]
+fn ket_azonos_nevu_kep_atnevezessel_es_felulirat_nelkul_kerul_at() -> Eredmeny {
+    let mut k = menus_kepernyo("uj-azonos-nev")?;
+    let (forras, cel) = (k.forras.clone(), k.cel.clone());
+    ir(&cel.join("b.jpg"), b"a masik b")?;
+    ir(&cel.join(".picasa.ini"), b"[b.jpg]\r\ncaption=masik\r\n")?;
+    // a rácsban a kijelölés mappánként külön van: két mappa képei a keresés- vagy
+    // albumnézetből jöhetnek együtt, ezért itt a kezelő kapja meg őket
+    let utak = vec![forras.join("b.jpg"), cel.join("b.jpg")];
+    k.proba
+        .kezelo
+        .athelyezes
+        .uj_mappa_nyitas(&k.proba.app, utak, None, "2026-12-16");
+    k.rajzol();
+    k.utemek(1);
+    k.gepel("Egybe");
+    k.billentyu(Key::Return);
+
+    let uj = forras.join("Egybe");
+    k.var("mindkét kép átkerült", |_| {
+        uj.join("b-1.jpg").is_file()
+            && !forras.join("b.jpg").exists()
+            && !cel.join("b.jpg").exists()
+            && fs::read_to_string(uj.join(".picasa.ini")).is_ok_and(|ini| ini.contains("[b-1.jpg]"))
+    })?;
+    assert_eq!(
+        fs::read(uj.join("b.jpg")).map_err(|h| h.to_string())?,
+        "kettő".as_bytes()
+    );
+    assert_eq!(
+        fs::read(uj.join("b-1.jpg")).map_err(|h| h.to_string())?,
+        b"a masik b"
+    );
+    let ini = szoveg(&uj.join(".picasa.ini"))?;
+    assert!(ini.contains("[b-1.jpg]\r\ncaption=masik\r\n"), "{ini}");
+    Ok(())
+}
+
+#[test]
 fn kijeloles_nelkul_nem_nyilik_es_a_megse_meg_az_esc_semmit_nem_ir() -> Eredmeny {
     let mut k = menus_kepernyo("uj-megse")?;
     let forras = k.forras.clone();
@@ -194,6 +232,105 @@ fn hibas_vagy_foglalt_nevnel_hibaablak_jon_es_semmi_nem_irodik() -> Eredmeny {
     );
     assert!(!forras.join("a").exists());
     Ok(())
+}
+
+// a naptár a dátummező alatt: (433, 280), a mérce `referencia/picasapy-athelyezes`
+const NAPTAR_JEL: (f32, f32) = (524.0, 265.0);
+const NAPTAR_ELOZO: (f32, f32) = (453.0, 297.0);
+const NAPTAR_KOVETKEZO: (f32, f32) = (649.0, 297.0);
+// 2024. júliusában a 17. a harmadik sor harmadik (szerdai) cellája
+const NAPTAR_17: (f32, f32) = (519.0, 390.0);
+const CIM_SAV: (f32, f32) = (300.0, 196.0);
+
+#[test]
+fn a_naptar_a_jelre_nyilik_es_a_valasztott_nap_a_mezobe_kerul() -> Eredmeny {
+    let mut k = menus_kepernyo("uj-naptar")?;
+    let pont = k.cella(&k.forras.join("b.jpg"))?;
+    k.kattint(pont, &[]);
+    k.menubol("menuFileMoveToNewFolder");
+    k.mezok().set_datum("2024. 07. 15.".into());
+    assert!(!k.mezok().get_naptar_nyitva());
+
+    k.valaszol(NAPTAR_JEL);
+    assert!(k.mezok().get_naptar_nyitva(), "a jelre nem nyílt meg");
+    assert_eq!(k.mezok().get_naptar_honap(), 2024 * 12 + 6);
+
+    k.valaszol(NAPTAR_ELOZO);
+    assert_eq!(k.mezok().get_naptar_honap(), 2024 * 12 + 5);
+    k.valaszol(NAPTAR_KOVETKEZO);
+    k.valaszol(NAPTAR_KOVETKEZO);
+    assert_eq!(k.mezok().get_naptar_honap(), 2024 * 12 + 7);
+
+    // Enter a nyitott naptáron nem OK, az Esc csak a naptárt zárja be
+    k.billentyu(Key::Return);
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa);
+    k.billentyu(Key::Escape);
+    assert!(!k.mezok().get_naptar_nyitva());
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa);
+
+    // újranyitáskor a mező napjának hónapja látszik; a nap a mezőbe kerül
+    k.utemek(1);
+    k.valaszol(NAPTAR_JEL);
+    assert_eq!(k.mezok().get_naptar_honap(), 2024 * 12 + 6);
+    k.valaszol(NAPTAR_17);
+    assert!(!k.mezok().get_naptar_nyitva(), "a nap után nyitva maradt");
+    assert_eq!(k.mezok().get_datum(), "2024. 07. 17.");
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa);
+
+    // a naptáron kívülre kattintva bezár, a mező nem változik
+    k.utemek(1);
+    k.valaszol(NAPTAR_JEL);
+    k.valaszol(CIM_SAV);
+    assert!(!k.mezok().get_naptar_nyitva());
+    assert_eq!(k.mezok().get_datum(), "2024. 07. 17.");
+
+    // a bezárás után az Esc megint a párbeszédé
+    k.utemek(1);
+    k.billentyu(Key::Escape);
+    assert_eq!(k.lap(), AthelyezesLap::Nincs);
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn a_naptar_a_picasapy_kepevel_egyezik() -> Eredmeny {
+    let mut proba = Proba::uj(680)?;
+    AthelyezesKezelo::default().uj_mappa_nyitas(
+        &proba.app,
+        vec![PathBuf::from("/kepek/forras/kep-0.jpg")],
+        Some("2024-07-15T10:00:00"),
+        "2026-01-01",
+    );
+    pillanatkep(&proba)?;
+    slint::platform::update_timers_and_animations();
+    proba.kattint(NAPTAR_JEL.0, NAPTAR_JEL.1, &[]);
+    slint::platform::update_timers_and_animations();
+    // az egér a képernyő sarkába, hogy súgó ne takarjon
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(5.0, 675.0),
+        });
+    let kep = pillanatkep(&proba)?;
+    let mut hibak = String::new();
+    for (allapot, x, y, szel, mag) in [
+        ("uj-mappa-naptar", 433, 280, 236, 206),
+        ("uj-mappa-naptar-elozo", 439, 286, 28, 22),
+        ("uj-mappa-naptar-cim", 467, 286, 168, 22),
+        ("uj-mappa-naptar-napnevek", 439, 312, 224, 14),
+        ("uj-mappa-naptar-napok", 439, 326, 224, 154),
+        ("uj-mappa-naptar-kijelolt", 439, 377, 32, 26),
+    ] {
+        if let Err(hiba) = osszevet(allapot, &kep, (x, y), "uj-mappa-naptar", (x, y, szel, mag)) {
+            hibak.push_str(&hiba);
+        }
+    }
+    if hibak.is_empty() {
+        Ok(())
+    } else {
+        Err(hibak)
+    }
 }
 
 #[test]

@@ -86,11 +86,35 @@ pub fn kezdo_datum(felvetel: Option<&str>, ma: &str) -> String {
         .unwrap_or_else(|| ma.to_owned())
 }
 
+/// Hamis, ha az `óó:pp:mm` alakú idő nem létezik; ami nem ilyen alakú, azt a PicasaPy `_IDO`
+/// mintája sem olvassa, az nem hiba.
+fn ervenyes_ido(ido: &str) -> bool {
+    let ketjegyu = |resz: Option<&str>| {
+        resz.filter(|resz| resz.len() == 2 && resz.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|resz| resz.parse::<u32>().ok())
+    };
+    let kettospont = |hely: usize| ido.as_bytes().get(hely) == Some(&b':');
+    let idopont = (
+        ketjegyu(ido.get(0..2)),
+        ketjegyu(ido.get(3..5)),
+        ketjegyu(ido.get(6..8)),
+    );
+    match idopont {
+        (Some(ora), Some(perc), Some(mp)) if kettospont(2) && kettospont(5) => {
+            ora < 24 && perc < 60 && mp < 60
+        }
+        _ => true,
+    }
+}
+
 fn masodperccel_kesobbi_nap(felvetel: &str) -> Option<String> {
     let (datum, ido) = match felvetel.trim().split_once(['T', ' ']) {
         Some((datum, ido)) => (datum, Some(ido)),
         None => (felvetel.trim(), None),
     };
+    if ido.is_some_and(|ido| !ervenyes_ido(ido)) {
+        return None;
+    }
     let mut reszek = datum.split('-');
     let (ev, ho, n) = nap(reszek.next()?, reszek.next()?, reszek.next()?)?;
     if !ido.is_some_and(|ido| ido.starts_with("23:59:59")) {

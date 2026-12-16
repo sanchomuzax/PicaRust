@@ -6,14 +6,43 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use pr_ini::tulajdonsag::MappaTulajdonsagok;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{bezar, AthelyezesKezelo, Szakasz};
-use crate::athelyezes::{self, uj_mappa};
-use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, UjMappaAllapot};
+use crate::athelyezes::{self, naptar, uj_mappa};
+use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, NaptarNap, UjMappaAllapot};
 
 /// A PicasaPy `untitledFolderName`.
 const NEVTELEN: &str = "Névtelen";
+
+/// Az ablak visszahívásai: a dátum ellenőrzése és a lenyíló naptár.
+pub(super) fn bekot(app: &AppWindow) {
+    let mezok = app.global::<UjMappaAllapot>();
+    mezok.on_datum_jo(|szoveg| uj_mappa::datum_iso(&szoveg).is_some());
+    let gyenge = app.as_weak();
+    mezok.on_naptar_nyit(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        let mezok = app.global::<UjMappaAllapot>();
+        let datum = mezok.get_datum();
+        mezok.set_naptar_honap(naptar::mutatott_honap(&datum, &mezok.get_ma()));
+        mezok.set_naptar_valasztott(datum);
+        mezok.set_naptar_nyitva(true);
+    });
+    mezok.on_naptar_cim(|honap| naptar::cim(honap).into());
+    mezok.on_naptar_napok(|honap, valasztott| {
+        let valasztott = uj_mappa::datum_iso(&valasztott);
+        let napok: Vec<NaptarNap> = naptar::racs(honap)
+            .into_iter()
+            .map(|nap| NaptarNap {
+                szam: nap.nap.to_string().into(),
+                mezo: uj_mappa::datum_mezo(&nap.iso).into(),
+                sajat: nap.sajat_honap,
+                valasztott: valasztott.as_deref() == Some(nap.iso.as_str()),
+            })
+            .collect();
+        ModelRc::new(VecModel::from(napok))
+    });
+}
 
 impl AthelyezesKezelo {
     /// Az ablak a PicasaPy `openFor` kezdőértékeivel; kijelölés nélkül nem nyílik. A `felvetel` a
@@ -35,6 +64,8 @@ impl AthelyezesKezelo {
         mezok.set_zene(Default::default());
         mezok.set_hely(Default::default());
         mezok.set_leiras(Default::default());
+        mezok.set_naptar_nyitva(false);
+        mezok.set_ma(ma.into());
         app.global::<AthelyezesAllapot>()
             .set_lap(AthelyezesLap::UjMappa);
         self.szakasz = Szakasz::UjMappa(utak);

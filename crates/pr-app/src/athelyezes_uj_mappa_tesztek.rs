@@ -56,6 +56,23 @@ fn a_kezdo_datum_a_kep_napja_egy_masodperccel_kesobb() {
 }
 
 #[test]
+fn hibas_ora_perc_vagy_masodperc_eseten_a_mai_nap() {
+    let ma = "2026-12-16";
+    for hibas in ["24:00:00", "10:60:00", "10:00:60", "99:99:99"] {
+        let ido = format!("2024-07-15T{hibas}");
+        assert_eq!(kezdo_datum(Some(&ido), ma), ma, "{ido}");
+    }
+    // ami nem idő alakú, az a PicasaPy mintájában kimarad: marad a nap
+    for nem_ido in ["2024-07-15T10", "2024-07-15Tdélben"] {
+        assert_eq!(kezdo_datum(Some(nem_ido), ma), "2024-07-15", "{nem_ido}");
+    }
+    assert_eq!(
+        kezdo_datum(Some("2024-07-15T23:59:59.250"), ma),
+        "2024-07-16"
+    );
+}
+
+#[test]
 fn a_mappa_a_tulajdonsagaival_jon_letre() -> Eredmeny {
     let tar = Tar::uj("uj-letrehoz")?;
     let szulo = tar.mappa("Nyári képek")?;
