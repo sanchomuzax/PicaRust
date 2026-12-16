@@ -135,6 +135,7 @@ impl Proba {
             &kezelo.oldalsav_kezelo,
             &eredmeny_ki,
             &felulet_ki,
+            kezelo.sav.prioritas(),
         );
         let menupontok = Rc::new(RefCell::new(Vec::new()));
         let jelentesek = Rc::clone(&menupontok);
