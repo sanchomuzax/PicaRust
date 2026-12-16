@@ -307,7 +307,7 @@ fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
             let jonap_min = min_fenyero(&kep, 37, 184);
             assert!(
                 jonap_min + 30 < vagas_min,
-                "a letiltott csempe nem szürkébb: vagas={vagas_min}, jonap={jonap_min}"
+                "a letiltott csempe nem szürkébb: vágás={vagas_min}, jó napom van={jonap_min}"
             );
             Ok(())
         })
