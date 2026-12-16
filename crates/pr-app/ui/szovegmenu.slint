@@ -12,9 +12,43 @@ export global SzovegMenuAllapot {
     in-out property <bool> beillesztheto;
     in-out property <bool> visszavonhato;
 
+    // A visszavonási és az Újra verem (#530) közös állapota; a két mező előzményeit a Rust oldal
+    // tartja (0: keresőmező, 1: Picasa-adatátvétel mappamezője). A `visszavont-*` az utolsó
+    // előzménylépés (Visszavonás vagy Újra) eredménye.
+    in-out property <string> visszavont-szoveg;
+    in-out property <int> visszavont-kurzor;
+    in-out property <bool> visszavonas-maradt;
+
     // jobb kattintás a mezőn: a párbeszédben van-e, kijelölt, nem üres, beilleszthető,
     // visszavonható, és a mutató helye az ablakban
     callback kerve(bool, bool, bool, bool, bool, length, length);
+    callback mezo-alaphelyzet(int, string);
+    callback mezo-szerkesztve(int, string, int) -> bool;
+    callback mezo-gepeles-megtorve(int, bool);
+    // a mező szövege és kurzora egy billentyű előtt
+    callback mezo-kurzor(int, string, int);
+    callback mezo-visszavonas(int) -> bool;
+    callback mezo-ujra(int) -> bool;
+    // a platform Újra billentyűje: szöveg, Ctrl, Shift
+    callback ujra-billentyu(string, bool, bool) -> bool;
+
+    // ugyanaz a feltétel, mint a Slint `TextInput`-jában (az Alt és a Meta nem számít): így a
+    // billentyű sosem jut el a belső listájáig
+    public function visszavonas-billentyu(szoveg: string, ctrl: bool, shift: bool) -> bool {
+        return ctrl && !shift && (szoveg == "z" || szoveg == "Z");
+    }
+
+    public function beillesztes-billentyu(szoveg: string, ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool {
+        return ctrl && !shift && !alt && !meta && (szoveg == "v" || szoveg == "V");
+    }
+
+    public function gepeles-toro-billentyu(szoveg: string, ctrl: bool, alt: bool, meta: bool) -> bool {
+        return ctrl || alt || meta
+            || szoveg == Key.LeftArrow || szoveg == Key.RightArrow
+            || szoveg == Key.UpArrow || szoveg == Key.DownArrow
+            || szoveg == Key.Home || szoveg == Key.End
+            || szoveg == Key.PageUp || szoveg == Key.PageDown;
+    }
 }
 
 // A mező mögé kerül (a mezőnél előbb deklarálva): a TextInput a bal gomb eseményeit megtartja, a
@@ -22,6 +56,7 @@ export global SzovegMenuAllapot {
 // (mint a natív szövegmezőknél), mert a menü parancsai és a bezáró Esc a fókuszban lévő mezőhöz
 // mennek.
 export component SzovegMenuFogo inherits TouchArea {
+    in property <int> mezo-id: -1;
     in property <bool> parbeszed;
     in property <bool> kijelolt;
     in property <bool> nem-ures;
@@ -43,6 +78,9 @@ export component SzovegMenuFogo inherits TouchArea {
 
     pointer-event(esemeny) => {
         if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.down) {
+            if (root.mezo-id >= 0) {
+                SzovegMenuAllapot.mezo-gepeles-megtorve(root.mezo-id, false);
+            }
             root.fokusz-kerve();
         }
         // felengedéskor nyit, mint a PicasaPy `MouseArea.onClicked`-je

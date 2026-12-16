@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.48.0] - 2026-12-16
+
+- Az új kép megnyitása után az olvasatlan jelölés akkor sem tér vissza, ha a megnyitás közvetlenül az indexfrissítés vagy a kilépés előtt történik (#521).
+- Működik a Keresés a lemezen (Ctrl+Enter): a Fájl és a Mappa menüből, a kép és a mappa helyi menüjéből a rendszer fájlkezelője nyílik meg a kijelölt képpel (Linuxon a mappájával), illetve a mappával (#527).
+
 ## [0.47.0] - 2026-12-16
 
 - Nyitott képnézőnél az állapotsor a nézett kép adatait írja ki (mappa és név, dátum, képméret, fájlméret, sorszám, címkék), a bal és a jobb nyíl pedig a mappán belül lapoz; a fontosabb üzenetek közben is látszanak, és a néző a képtár frissülésekor ugyanazt a képet mutatja tovább (#391).
