@@ -235,22 +235,161 @@ fn a_filters_mentes_biztonsagi_masolatot_keszit_es_megorzi_a_mas_sorokat(
 #[test]
 fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
 ) -> Result<(), Box<dyn Error>> {
-    let ui = include_str!("../ui/szerkeszto.slint");
-    for kovetelmeny in [
-        "width: 280px",
-        "height: 25px",
-        "39px, 39px, 40px, 39px, 40px, 39px, 40px",
-        "Common Fixes",
-        "Fine Tuning",
-        "Jó napom van",
-        "Automatikus kontraszt",
-        "Automatikus szín",
-        "Derítőfény",
-    ] {
-        assert!(
-            ui.contains(kovetelmeny),
-            "hiányzó felületi követelmény: {kovetelmeny}"
-        );
+    use crate::ures_allapot::tesztek::probaablak;
+    use slint::{PhysicalSize, Rgb8Pixel};
+
+    for magassag in [675_u32, 680, 685] {
+        let eredmeny: Result<(), String> = std::thread::spawn(move || {
+            let (ablak, app) = probaablak()?;
+            ablak.set_size(PhysicalSize::new(1000, magassag));
+            app.set_nezo_nyitva(true);
+            let mut sz = Szerkeszto::betolt(0, String::new());
+            sz.kep_betoltve(0, String::new(), std::sync::Arc::new(RgbImage::new(32, 32)));
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+
+            let szel = 1000_usize;
+            let mut puffer = vec![Rgb8Pixel::default(); szel * (magassag as usize)];
+            ablak.request_redraw();
+            ablak.draw_if_needed(|rajzolo| {
+                rajzolo.render(&mut puffer, szel);
+            });
+            let kep = RgbImage::from_fn(1000, magassag, |x, y| {
+                let p = puffer[(y as usize) * szel + (x as usize)];
+                Rgb([p.r, p.g, p.b])
+            });
+
+            // 1. Felső sáv (y=29..75) és a "Vissza a könyvtárhoz" gomb (8, 35, 118x34) kék nyila.
+            assert_eq!(*kep.get_pixel(5, 50), Rgb([226, 226, 226]));
+            assert_eq!(*kep.get_pixel(12, 35), Rgb([187, 187, 187]));
+            let van_kek_nyil = (44..59).any(|y| {
+                (15..32).any(|x| {
+                    let Rgb([r, g, b]) = *kep.get_pixel(x, y);
+                    b > r.saturating_add(40) && b > 140 && g > 90
+                })
+            });
+            assert!(
+                van_kek_nyil,
+                "hiányzik a Vissza gomb kék nyila ({magassag})"
+            );
+
+            // 2. A 6 fül 46x25-ös cellákban (x=3..279, y=85..110), az 1. aktív, a többi szürke.
+            assert_eq!(*kep.get_pixel(3, 85), Rgb([131, 167, 189]));
+            assert_eq!(*kep.get_pixel(6, 88), Rgb([255, 255, 255]));
+            for i in 1..6_u32 {
+                let x0 = 3 + i * 46;
+                assert_eq!(
+                    *kep.get_pixel(x0, 85),
+                    Rgb([205, 205, 205]),
+                    "fül {i} keret"
+                );
+                assert_eq!(
+                    *kep.get_pixel(x0 + 3, 88),
+                    Rgb([225, 228, 231]),
+                    "fül {i} háttér"
+                );
+            }
+
+            // 3. A Visszavonás/Újra 132x26-os gombpár (x=7..139 és 144..276, 5 px hézag, y=372..398).
+            assert_eq!(*kep.get_pixel(12, 372), Rgb([205, 205, 205]));
+            assert_eq!(*kep.get_pixel(10, 375), Rgb([232, 232, 232]));
+            assert_eq!(*kep.get_pixel(141, 385), Rgb([226, 226, 226]));
+            assert_eq!(*kep.get_pixel(149, 372), Rgb([205, 205, 205]));
+
+            // 4. Engedélyezett ("Jó napom van", y=184) vs letiltott ("Vágás", y=120) csempeikon kontraszt.
+            fn min_fenyero(kep: &image::RgbImage, x0: u32, y0: u32) -> u8 {
+                (y0..y0 + 30)
+                    .flat_map(|y| (x0..x0 + 44).map(move |x| *kep.get_pixel(x, y)))
+                    .map(|Rgb([r, g, b])| r.min(g).min(b))
+                    .min()
+                    .unwrap_or(255)
+            }
+            let vagas_min = min_fenyero(&kep, 37, 120);
+            let jonap_min = min_fenyero(&kep, 37, 184);
+            assert!(
+                jonap_min + 30 < vagas_min,
+                "a letiltott csempe nem szürkébb: vagas={vagas_min}, jonap={jonap_min}"
+            );
+            Ok(())
+        })
+        .join()
+        .map_err(|_| io::Error::other("a tesztszál pánikolt"))?;
+        eredmeny.map_err(io::Error::other)?;
     }
+    Ok(())
+}
+
+#[test]
+fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<(), Box<dyn Error>>
+{
+    use crate::munkasok::{nagy_kep, Eredmeny, Foto};
+    use image::codecs::jpeg::JpegEncoder;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let mappa = IdeiglenesMappa::uj()?;
+    let ut = mappa.0.join("tajolt.jpg");
+    // 120x80-as fekvő kép (bal fele piros, jobb fele kék) + EXIF Orientation=6 (90° CW -> 80x120 álló).
+    let forras = RgbImage::from_fn(120, 80, |x, _| {
+        if x < 60 {
+            Rgb([220, 30, 30])
+        } else {
+            Rgb([30, 30, 220])
+        }
+    });
+    let mut nyers_jpg = Vec::new();
+    JpegEncoder::new_with_quality(&mut nyers_jpg, 95).encode_image(&forras)?;
+    let exif_6: [u8; 36] = [
+        0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x4d, 0x4d, 0x00, 0x2a, 0x00,
+        0x00, 0x00, 0x08, 0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let mut tajolt_jpg = Vec::with_capacity(nyers_jpg.len() + exif_6.len());
+    tajolt_jpg.extend_from_slice(&nyers_jpg[..2]);
+    tajolt_jpg.extend_from_slice(&exif_6);
+    tajolt_jpg.extend_from_slice(&nyers_jpg[2..]);
+    std::fs::write(&ut, &tajolt_jpg)?;
+
+    let belyeg = pr_thumbs::belyegkep::betolt_vagy_keszit(
+        &ut,
+        tajolt_jpg.len() as u64,
+        1,
+        &mappa.0.join("gyorstar"),
+        |_| {},
+    )
+    .map_err(io::Error::other)?;
+    assert!(belyeg.szel < belyeg.mag, "a bélyegkép álló legyen");
+
+    let (ki, be) = mpsc::channel();
+    nagy_kep(
+        0,
+        Foto {
+            ut,
+            meret: tajolt_jpg.len() as u64,
+            mtime_ns: 1,
+        },
+        ki,
+    );
+    let eredmeny = be.recv_timeout(Duration::from_secs(5))?;
+    let Eredmeny::Nagy { kep, eredeti, .. } = eredmeny else {
+        return Err("nem Nagy eredmény érkezett".into());
+    };
+    let kep = kep.ok_or("hiányzó nagy kép")?;
+    let eredeti = eredeti.ok_or("hiányzó eredeti kép")?;
+    assert_eq!((kep.szel, kep.mag), (80, 120));
+    assert_eq!(eredeti.dimensions(), (80, 120));
+    let felso = eredeti.get_pixel(40, 20);
+    let also = eredeti.get_pixel(40, 100);
+    assert!(
+        felso[0] > 180 && felso[2] < 80,
+        "felül piros legyen: {felso:?}"
+    );
+    assert!(also[2] > 180 && also[0] < 80, "alul kék legyen: {also:?}");
+
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(0);
+    assert!(szerkeszto.kep_betoltve(0, String::new(), eredeti.clone()));
+    assert!(szerkeszto.effekt_alkalmazasa("autocolor"));
+    let szerkesztett = render(&eredeti, szerkeszto.lanc()).map_err(io::Error::other)?;
+    assert_eq!(szerkesztett.dimensions(), (80, 120));
     Ok(())
 }

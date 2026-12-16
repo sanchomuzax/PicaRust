@@ -629,6 +629,7 @@ export component AppWindow inherits Window {
             height: root.height - MenuAllapot.magassag - 105px;
             kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
             esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
+            vissza => { root.vissza(); }
         }
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek

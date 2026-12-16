@@ -20,7 +20,7 @@ use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, InduloAdat, Mappa, Munka};
-use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
+use crate::racsmodell::{Allapot, RacsModell};
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 
 #[path = "racs_felulet.rs"]
@@ -248,11 +248,7 @@ impl Kezelo {
         app.set_ures_racs_felirat(crate::ures_allapot::URES_RACS_FELIRAT.into());
         app.set_racs_sor_magassag(allapot.borrow().sor_magassag());
         app.set_cella_meret(f32::from(allapot.borrow().cella_meret()));
-        let szerkeszto = Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default()));
-        app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
-        let szerkeszto_munkas = Some(crate::szerkeszto_munkas::SzerkesztoMunkas::indit(
-            eredmeny_ki.clone(),
-        ));
+        let (szerkeszto, szerkeszto_munkas) = nezo_felulet::indit_szerkesztot(app, &eredmeny_ki);
         let (felulet_ki, felulet_be) = mpsc::channel();
         let oldalsav_kezelo = Rc::new(RefCell::new(OldalsavKezelo::uj(
             &TaroltBeallitas::default(),
@@ -371,29 +367,6 @@ impl Kezelo {
         Ok(())
     }
 
-    pub(crate) fn varj_nagy_kepre(
-        &mut self,
-        app: &AppWindow,
-        hatarido: Duration,
-    ) -> Result<(), String> {
-        let veg = Instant::now() + hatarido;
-        loop {
-            let maradek = veg.saturating_duration_since(Instant::now());
-            if maradek.is_zero() {
-                return Err("a megnyitott nagy kép betöltése időtúllépéssel leállt".to_string());
-            }
-            let eredmeny = self
-                .be
-                .recv_timeout(maradek)
-                .map_err(|h| format!("a megnyitott nagy kép nem érkezett meg: {h}"))?;
-            let nagy_erkezett = matches!(eredmeny, Eredmeny::Nagy { .. });
-            self.egy_eredmeny(app, eredmeny);
-            self.kepernyokep_utem(app);
-            if nagy_erkezett {
-                return Ok(());
-            }
-        }
-    }
     /// Felveszi a mappákat, és sorba teszi a bélyegkép- és arckereső munkát.
     fn felvesz(&mut self, app: &AppWindow, mappak: Vec<UtemezettMappa>) {
         if self.oldalsav_kezelo.borrow().albumok.aktiv_e() {
@@ -489,6 +462,11 @@ impl Kezelo {
         erintett: &mut BTreeSet<usize>,
         uj_mappak: &mut Vec<Mappa>,
     ) -> bool {
+        let Some(eredmeny) =
+            nezo_felulet::feldolgoz_eredmenyt(app, &self.allapot, &self.szerkeszto, eredmeny)
+        else {
+            return false;
+        };
         match eredmeny {
             Eredmeny::Belyegkep { id, foto, kep } => {
                 let (sor, borito) = oldalsav_felulet::belyegkep_erkezett(
@@ -538,46 +516,9 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
-            Eredmeny::Nagy {
-                id,
-                foto,
-                kep,
-                lanc,
-                filters_hiba,
-                eredeti,
-            } => {
-                let allapot = self.allapot.borrow();
-                if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {
-                    if let Some(hiba) = filters_hiba {
-                        app.global::<HibasavAllapot>()
-                            .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
-                    }
-                    if let Some(eredeti) = eredeti {
-                        self.szerkeszto.borrow_mut().kep_betoltve(id, lanc, eredeti);
-                        app.set_szerkeszto_allapot(self.szerkeszto.borrow().feluleti_allapot());
-                    }
-                    if let Some(kep) = kep {
-                        app.set_nezo_kep(kep_slintbe(&kep));
-                    }
-                }
-            }
-            Eredmeny::SzerkesztoKep { id, verzio, kep } => {
-                if self.szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
-                    match kep {
-                        Ok(kep) => app.set_nezo_kep(kep_slintbe(&kep)),
-                        Err(hiba) => app
-                            .global::<HibasavAllapot>()
-                            .set_szoveg(format!("Szerkesztési előnézet: {hiba}").into()),
-                    }
-                }
-            }
-            Eredmeny::SzerkesztoMentes { id, ini, eredmeny } => {
-                if let Err(hiba) = eredmeny {
-                    naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
-                    app.global::<HibasavAllapot>()
-                        .set_szoveg(format!("{}: {hiba}", ini.display()).into());
-                }
-            }
+            Eredmeny::Nagy { .. }
+            | Eredmeny::SzerkesztoKep { .. }
+            | Eredmeny::SzerkesztoMentes { .. } => {}
             Eredmeny::DiavetitesKep { ut, kep } => {
                 self.diavetites.borrow_mut().kep_erkezett(app, &ut, kep);
             }
@@ -759,7 +700,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
 }
 
 /// A Picasa-átvétel mentése után a képtár újraolvasását kéri a felület eseménysorától.
-fn picasa_ujratoltes_kerese(
+pub(crate) fn picasa_ujratoltes_kerese(
     felulet_ki: Sender<FeluletiEsemeny>,
     gyorstar: PathBuf,
 ) -> impl Fn() + 'static {
@@ -783,9 +724,7 @@ fn visszahivasok(
     let (szerkeszto, szerkeszto_munkas) = szerkeszto;
     oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
-
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
-
     nezo_felulet::bekot_visszahivasok(
         app,
         allapot,

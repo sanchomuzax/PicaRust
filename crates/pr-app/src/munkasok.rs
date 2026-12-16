@@ -321,7 +321,7 @@ pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
                 (String::new(), Some(hiba.to_string()))
             }
         };
-        let nyers = belyegkep::dekodol(&foto.ut, 960)
+        let nyers = belyegkep::dekodol_tajolva(&foto.ut, 960)
             .map(|k| belyegkep::kicsinyit(k, 1024, 768))
             .map_err(|e| naplo(&format!("kepnyitasi hiba: {e}")));
         let (kep, eredeti) = match nyers {

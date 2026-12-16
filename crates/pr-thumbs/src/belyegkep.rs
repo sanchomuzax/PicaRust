@@ -53,6 +53,12 @@ pub fn dekodol(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
     dekodol_tajolassal(ut, legalabb).map(|(kep, _)| kep)
 }
 
+/// Dekódolás az EXIF-tájolás alkalmazásával, ahogy a bélyegképnél.
+pub fn dekodol_tajolva(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
+    let (kep, tajolas) = dekodol_tajolassal(ut, legalabb)?;
+    Ok(forgat(kep, tajolas))
+}
+
 /// A még forgatatlan képpontok és a fájl EXIF-tájolása.
 fn dekodol_tajolassal(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), String> {
     let jpeg = ut
