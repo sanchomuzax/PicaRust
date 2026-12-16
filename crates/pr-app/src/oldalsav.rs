@@ -150,10 +150,7 @@ impl OldalsavModell {
         mut lathato_sorok: Vec<MappaRendezesiSor>,
         rejtett_sorok: Vec<MappaRendezesiSor>,
     ) {
-        self.rejtett_lapos_utak = rejtett_sorok
-            .iter()
-            .map(|sor| sor.ut.clone())
-            .collect();
+        self.rejtett_lapos_utak = rejtett_sorok.iter().map(|sor| sor.ut.clone()).collect();
         lathato_sorok.extend(rejtett_sorok);
         let lapos_sorok = lathato_sorok;
         self.fa_bemenet = lapos_sorok

@@ -216,9 +216,7 @@ fn a_foglalt_index_utan_ujra_probalja_majd_index_nelkul_adja_a_listat() -> Resul
 #[test]
 fn az_index_nelkuli_indulas_az_inibol_felismeri_a_rejtett_mappat() -> Result<(), String> {
     let gyoker = Gyoker::uj("rejtett-mappa-index-nelkul-indulas")?;
-    let mappak = [gyoker.mappa(
-        "[Picasa]\nP2category=Hidden Folders\n[a.jpg]\nhidden=no\n",
-    )?];
+    let mappak = [gyoker.mappa("[Picasa]\nP2category=Hidden Folders\n[a.jpg]\nhidden=no\n")?];
     let gyorstar = gyoker.0.join("gyorstar");
     index_elakadas(&gyorstar)?;
 
@@ -238,8 +236,7 @@ fn indexhiba_frissiteskor_megtartja_a_legutobb_ismert_rejtett_mappat() -> Result
     let (_, indulasi_lista, _) = forras.olvas(&mappak);
     assert!(indulasi_lista.rejtett_mappak().contains(&mappak[0].ut));
 
-    std::fs::remove_file(mappak[0].ut.join(".picasa.ini"))
-        .map_err(|hiba| hiba.to_string())?;
+    std::fs::remove_file(mappak[0].ut.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
     std::fs::remove_file(gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
     index_elakadas(&gyorstar)?;
 

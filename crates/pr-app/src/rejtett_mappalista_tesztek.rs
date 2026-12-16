@@ -25,7 +25,13 @@ fn minta_betoltese(
     let keptar = gyoker.join("keptar");
     let lathato = keptar.join("2024-nyar");
     let rejtett = keptar.join("2025-tel");
-    for nev in ["kep-0.jpg", "kep-1.jpg", "kep-2.jpg", "kep-3.jpg", "kep-4.jpg"] {
+    for nev in [
+        "kep-0.jpg",
+        "kep-1.jpg",
+        "kep-2.jpg",
+        "kep-3.jpg",
+        "kep-4.jpg",
+    ] {
         kepfajl(&lathato, nev)?;
     }
     for nev in ["rejtett-0.jpg", "rejtett-1.jpg"] {
@@ -44,11 +50,12 @@ fn minta_betoltese(
     let (rendezesi_sorok, lista, _) =
         crate::albumok_olvasas::AlbumForras::uj(&index).olvas(&mappak);
     proba.kezelo.gyorstar = Some(index);
-    proba.kezelo.egy_eredmeny(&proba.app, Eredmeny::AlbumAdat(lista, None));
-    proba.kezelo.egy_eredmeny(
-        &proba.app,
-        Eredmeny::NezetAdat { rendezesi_sorok },
-    );
+    proba
+        .kezelo
+        .egy_eredmeny(&proba.app, Eredmeny::AlbumAdat(lista, None));
+    proba
+        .kezelo
+        .egy_eredmeny(&proba.app, Eredmeny::NezetAdat { rendezesi_sorok });
     Ok((keptar, lathato, rejtett))
 }
 
@@ -59,8 +66,14 @@ fn a_rejtett_kepek_kikapcsolasakor_a_mappaszam_es_a_fejlec_db_is_csokken() -> Re
     let (keptar, lathato, rejtett) = minta_betoltese(&mut proba, &gyorstar)?;
 
     let lathato_sor = mappasor(&proba, &lathato).ok_or("hiányzik a látható mappasor")?;
-    assert_eq!(lathato_sor.db, 4, "kikapcsolva csak a látható képek számítanak");
-    assert_eq!(proba.app.get_mappafejlec_kiirt().as_str(), "Alapértelmezett nézet (1)");
+    assert_eq!(
+        lathato_sor.db, 4,
+        "kikapcsolva csak a látható képek számítanak"
+    );
+    assert_eq!(
+        proba.app.get_mappafejlec_kiirt().as_str(),
+        "Alapértelmezett nézet (1)"
+    );
 
     rejtett_menupont_kattintasa(&mut proba)?;
     let hatarido = Instant::now() + Duration::from_secs(3);
@@ -88,7 +101,10 @@ fn a_rejtett_kepek_kikapcsolasakor_a_mappaszam_es_a_fejlec_db_is_csokken() -> Re
         crate::mappakezelo_felulet::Valtozas::BeolvasottMappak(mappak),
     );
     assert_eq!(mappasor(&proba, &lathato).map(|sor| sor.db), Some(5));
-    assert_eq!(proba.app.get_mappafejlec_kiirt().as_str(), "Alapértelmezett nézet (2)");
+    assert_eq!(
+        proba.app.get_mappafejlec_kiirt().as_str(),
+        "Alapértelmezett nézet (2)"
+    );
 
     rejtett_menupont_kattintasa(&mut proba)?;
     let hatarido = Instant::now() + Duration::from_secs(3);
@@ -121,11 +137,10 @@ fn a_rejtett_mappak_kulon_fejlec_alatt_a_lista_vegere_kerulnek() -> Result<(), S
             .map(|sor| format!("{}:{}", sor.fajta, sor.nev))
             .collect::<Vec<_>>()
     };
-    assert_eq!(sorok(), [
-        "folder:2024-nyar",
-        "year:Rejtett mappák",
-        "folder:2025-tel",
-    ]);
+    assert_eq!(
+        sorok(),
+        ["folder:2024-nyar", "year:Rejtett mappák", "folder:2025-tel",]
+    );
     assert!(mappasor(&proba, &lathato).is_some());
     assert!(mappasor(&proba, &rejtett).is_some());
 
@@ -138,11 +153,21 @@ fn a_rejtett_mappak_kulon_fejlec_alatt_a_lista_vegere_kerulnek() -> Result<(), S
         proba.app.invoke_nezet_menu_valasztva(menu.into());
         proba.kezelo.utem(&proba.app);
         let sorok = sorok();
-        assert_eq!(sorok.get(sorok.len().saturating_sub(2)).map(String::as_str), Some("year:Rejtett mappák"), "{menu}: {sorok:?}");
-        assert_eq!(sorok.last().map(String::as_str), Some("folder:2025-tel"), "{menu}: {sorok:?}");
+        assert_eq!(
+            sorok.get(sorok.len().saturating_sub(2)).map(String::as_str),
+            Some("year:Rejtett mappák"),
+            "{menu}: {sorok:?}"
+        );
+        assert_eq!(
+            sorok.last().map(String::as_str),
+            Some("folder:2025-tel"),
+            "{menu}: {sorok:?}"
+        );
     }
 
-    proba.app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
+    proba
+        .app
+        .invoke_nezet_menu_valasztva("menuViewTreeView".into());
     proba.kezelo.utem(&proba.app);
     assert!(!sorok().iter().any(|sor| sor == "year:Rejtett mappák"));
     assert!(mappasor(&proba, &rejtett).is_some());

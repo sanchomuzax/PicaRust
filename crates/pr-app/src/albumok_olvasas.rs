@@ -119,11 +119,7 @@ impl AlbumForras {
                 let jelenlegi: HashSet<PathBuf> =
                     mappak.iter().map(|mappa| mappa.ut.clone()).collect();
                 let mut rejtett = rejtett_mappak_az_ini_bol(mappak);
-                rejtett.extend(
-                    self.rejtett_mappak
-                        .intersection(&jelenlegi)
-                        .cloned(),
-                );
+                rejtett.extend(self.rejtett_mappak.intersection(&jelenlegi).cloned());
                 index_nelkul_mappakkal(mappak, rejtett)
             }
         };

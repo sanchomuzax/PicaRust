@@ -33,8 +33,10 @@ fn a_kijelolt_sor_megmarad_ha_az_utvonal_tobbszor_all_az_oldalsavban() {
         .map(|(index, _)| index)
         .collect::<Vec<_>>();
     assert_eq!(azonos_utvonal.len(), 2);
-    assert!(modell.utolso_sorok[azonos_utvonal[0]].melyseg
-        > modell.utolso_sorok[azonos_utvonal[1]].melyseg);
+    assert!(
+        modell.utolso_sorok[azonos_utvonal[0]].melyseg
+            > modell.utolso_sorok[azonos_utvonal[1]].melyseg
+    );
     let valasztott = azonos_utvonal[0];
     assert_eq!(
         modell.sor_kattintas(valasztott).as_deref(),

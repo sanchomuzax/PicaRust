@@ -1,12 +1,12 @@
 //! A rács üres állapotának tesztjei: a szabály, az olvasásjelző és a Slint-elem.
 //! A `Kezelo`-n átmenő állapotátmeneteket a `felulet_ures_racs_tesztek.rs` méri.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Platform, WindowAdapter};
+use slint::platform::{Clipboard, Platform, WindowAdapter};
 use slint::{ComponentHandle, PhysicalSize, PlatformError, Rgb8Pixel};
 
 use super::{uzenet_latszik, OlvasasJelzo};
@@ -127,6 +127,21 @@ fn ora_most() -> Duration {
     }
 }
 
+thread_local! {
+    /// A próbaplatform vágólapja: a Kivágás, a Másolás és a Beillesztés hatása így mérhető.
+    static VAGOLAP: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// A próbaplatform vágólapjára szöveget tesz, mintha a felhasználó másolta volna.
+pub(crate) fn vagolap_ir(szoveg: Option<&str>) {
+    VAGOLAP.with(|vagolap| *vagolap.borrow_mut() = szoveg.map(str::to_owned));
+}
+
+/// A próbaplatform vágólapjának mostani szövege.
+pub(crate) fn vagolap_olvas() -> Option<String> {
+    VAGOLAP.with(|vagolap| vagolap.borrow().clone())
+}
+
 /// Megállítja a próbaplatform óráját; a `leptet` vagy az eldobás újra járatja.
 pub(crate) struct ProbaOra;
 
@@ -170,6 +185,18 @@ impl Platform for Proba {
 
     fn duration_since_start(&self) -> Duration {
         ora_most()
+    }
+
+    fn set_clipboard_text(&self, szoveg: &str, vagolap: Clipboard) {
+        if vagolap == Clipboard::DefaultClipboard {
+            vagolap_ir(Some(szoveg));
+        }
+    }
+
+    fn clipboard_text(&self, vagolap: Clipboard) -> Option<String> {
+        (vagolap == Clipboard::DefaultClipboard)
+            .then(vagolap_olvas)
+            .flatten()
     }
 }
 

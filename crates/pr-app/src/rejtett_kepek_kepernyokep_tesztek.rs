@@ -96,21 +96,6 @@ fn merd_teruletet(
     Ok(elteres)
 }
 
-fn kiadas_kep(ut: &Path) -> Result<(), String> {
-    let bajtok = std::fs::read(ut).map_err(|hiba| hiba.to_string())?;
-    for (sorszam, darab) in bajtok.chunks(1800).enumerate() {
-        let mut hexa = String::with_capacity(darab.len() * 2);
-        for bajt in darab {
-            hexa.push_str(&format!("{bajt:02x}"));
-        }
-        let sor = format!("KIADASKEP rejtett-racs {sorszam} {hexa}\n");
-        std::io::stdout()
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-    }
-    Ok(())
-}
-
 fn minta_keptar_letrehoz(keptar: &Path) -> Result<(), String> {
     for minta in RACS_MINTA_KEPEK {
         let cel = keptar.join(minta.ut);
@@ -204,7 +189,6 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
         680,
     ))?;
     let racs_kep = betolt(&racs_kimenet)?;
-    kiadas_kep(&racs_kimenet)?;
 
     let cella_elteres = merd_teruletet(
         "rejtett-cella",
