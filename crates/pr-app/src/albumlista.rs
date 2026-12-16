@@ -167,6 +167,35 @@ impl AlbumLista {
         self
     }
 
+    /// A rejtett mappák, összes rejtett kép és saját jelzős képek cseréje újraolvasás után.
+    pub(crate) fn rejtett_adatokkal(
+        mut self,
+        mappak: HashSet<PathBuf>,
+        kepek: HashSet<PathBuf>,
+        sajat: HashSet<PathBuf>,
+    ) -> Self {
+        self.rejtett_mappak = mappak;
+        self.rejtettek = kepek;
+        self.sajat_rejtettek = sajat;
+        self
+    }
+
+    /// Igaz, ha a kép szülőmappája rejtett mappák közé tartozik.
+    pub(crate) fn rejtett_mappaban(&self, ut: &Path) -> bool {
+        ut.parent()
+            .is_some_and(|mappa| self.rejtett_mappak.contains(mappa))
+    }
+
+    /// Az Időrendben és annak diavetítésében kihagyandó kép: kikapcsolva minden rejtett,
+    /// bekapcsolva csak a saját `hidden` jelzőjükkel rejtett képek (#539).
+    pub(crate) fn rejtett_idorendben(&self, ut: &Path, rejtettek_latszanak: bool) -> bool {
+        if rejtettek_latszanak {
+            self.sajat_rejtettek.contains(ut)
+        } else {
+            self.rejtettek.contains(ut)
+        }
+    }
+
     /// A saját `hidden` jelzőjükkel rejtett képek.
     pub(crate) fn sajat_rejtettek(&self) -> &HashSet<PathBuf> {
         &self.sajat_rejtettek
