@@ -14,9 +14,12 @@ use crate::fajlmuveletek::{
     hiba_parbeszed, osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny,
     MuveletFajta, ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
 };
-use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
+use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, UjMappaAllapot};
 
 use super::racs_felulet::FeluletiEsemeny;
+
+#[path = "athelyezes_felulet_uj_mappa.rs"]
+mod uj_mappa_ablak;
 
 /// A mappasor magassága a hasábon (`oldalsav.slint`).
 const SOR_MAGAS: f32 = 22.0;
@@ -79,6 +82,12 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
             .unwrap_or(-1);
         app.global::<AthelyezesAllapot>().set_cel_sor(sor);
     });
+    let ki = felulet_ki.clone();
+    allapot.on_uj_mappa_kert(move || {
+        let _ = ki.send(FeluletiEsemeny::AthelyezesUjMappaba);
+    });
+    app.global::<UjMappaAllapot>()
+        .on_datum_jo(|szoveg| athelyezes::uj_mappa::datum_iso(&szoveg).is_some());
     let gyenge = app.as_weak();
     let ki = felulet_ki.clone();
     allapot.on_ejtes(move |id, x, y| {
@@ -108,6 +117,10 @@ enum Szakasz {
     Elokeszites(Receiver<Result<Option<FajlmuveletBemenet>, String>>),
     /// Megerősítés vagy névütközés.
     Kerdes(Box<FajlmuveletFolyamat>),
+    /// Az „Áthelyezés új mappába” ablak a kijelölt képekkel.
+    UjMappa(Vec<PathBuf>),
+    /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
+    UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
     Vegrehajtas {
         jelentesek: Receiver<Jelentes>,
         cel: PathBuf,
@@ -169,6 +182,21 @@ impl AthelyezesKezelo {
                     self.hiba(app, "a mappák beolvasása megszakadt".to_owned());
                 }
             },
+            Szakasz::UjMappaElokeszites(be) => match be.try_recv() {
+                Ok(Ok(bemenet)) => {
+                    let mut folyamat =
+                        FajlmuveletFolyamat::indit(InditasMod::MappabaAthelyezes, bemenet);
+                    // a PicasaPy itt nem kérdez, névütközésnél átnevez
+                    folyamat.megerosites_valasz(true);
+                    folyamat.utkozes_valasz(Some(UtkozesHazirend::Atnevezes));
+                    self.kovetkezo_lepes(app, Box::new(folyamat));
+                }
+                Ok(Err(hiba)) => self.hiba(app, hiba),
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::UjMappaElokeszites(be),
+                Err(TryRecvError::Disconnected) => {
+                    self.hiba(app, "az új mappa előkészítése megszakadt".to_owned());
+                }
+            },
             Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
             egyeb => self.szakasz = egyeb,
         }
@@ -191,6 +219,7 @@ impl AthelyezesKezelo {
                 }
                 self.kovetkezo_lepes(app, folyamat);
             }
+            Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod),
             Szakasz::Lezaras => bezar(app),
             egyeb => self.szakasz = egyeb,
         }

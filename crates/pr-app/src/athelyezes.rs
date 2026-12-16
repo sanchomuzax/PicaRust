@@ -18,6 +18,8 @@ use crate::fajlmuveletek::{
 mod fajl;
 #[path = "athelyezes_kiserok.rs"]
 mod kisero;
+#[path = "athelyezes_uj_mappa.rs"]
+pub mod uj_mappa;
 
 use fajl::biztos_athelyezes;
 pub use fajl::Muveletek;

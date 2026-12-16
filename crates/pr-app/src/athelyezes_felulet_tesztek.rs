@@ -624,3 +624,6 @@ fn a_huzas_celsora_a_picasapy_kepevel_egyezik() -> Eredmeny {
         (0, 214, 228, 22),
     )
 }
+
+#[path = "athelyezes_uj_mappa_felulet_tesztek.rs"]
+mod uj_mappa;
