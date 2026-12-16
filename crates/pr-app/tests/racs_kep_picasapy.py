@@ -266,6 +266,7 @@ def kepeket_keszit(
     splitter_measure: bool = False,
     olvasatlan_mappa: bool = False,
     menusor_measure: bool = False,
+    menusor_kijelolt: bool = False,
     gyoker_mappa_nevek: tuple[str, ...] | None = None,
     rejtett: bool = False,
 ) -> None:
@@ -479,6 +480,19 @@ def kepeket_keszit(
             fajl_kep = _var_allando_kepre(qt_app, ablak)
             fajl_kep.save(str(kimenet / "picasapy-fajl-fomenu.png"))
             invoke(fajl_menu, "close()")
+
+            if menusor_kijelolt:
+                # ugyanaz a menü kijelölt képpel (#527): a Keresés a lemezen ekkor él
+                ablak.setProperty("selectedIndexes", [0])
+                ablak.setProperty("selectedIndex", 0)
+                _var_allando_kepre(qt_app, ablak)
+                invoke(fajl_menu, "open()")
+                _var_allando_kepre(qt_app, ablak).save(
+                    str(kimenet / "picasapy-fajl-fomenu-kijelolt.png")
+                )
+                invoke(fajl_menu, "close()")
+                ablak.setProperty("selectedIndexes", [])
+                ablak.setProperty("selectedIndex", -1)
 
             eszkoz_menu = next(
                 (

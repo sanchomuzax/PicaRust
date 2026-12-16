@@ -110,10 +110,12 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// hívása). A Szerkesztés menü kijelölési tételei a rács kijelölését módosítják, a Nézet ▸
 /// Nézet ▸ Indexkép felirata öt tétele a rács feliratmódját állítja, a Mappanézet 13 tétele pedig
 /// a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`). Az Eszközök ▸ Import a
-/// Picasából tétel megnyitja a régi Picasa adatainak párbeszédét.
+/// Picasából tétel megnyitja a régi Picasa adatainak párbeszédét. A Keresés a lemezen tételek a
+/// rendszer fájlkezelőjét nyitják meg (`lemezen_megkeres_felulet`).
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileAddFolder",
+    "menuFileLocate",
     "menuFileExit",
     "select-all",
     "menuEditInvertSelection",
@@ -141,6 +143,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewAlbumThumbnails",
     "menuViewSimplifiedTreeView",
     "menuFolderSlideshow",
+    "menuFolderLocate",
     "menuToolsFolderManager",
     "menuToolsSearchRed",
     "menuToolsSearchOrange",

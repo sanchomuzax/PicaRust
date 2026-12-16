@@ -15,6 +15,8 @@ use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, Tars
 
 const KEP_MENU: &str = "photoContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
+/// A fanézet köztes, saját kép nélküli mappájának menüje (PicasaPy `hierFolderContextMenu`).
+const KOZTES_MAPPA_MENU: &str = "hierFolderContextMenu";
 const KEP_MENU_JEL: i32 = 1000;
 const MAPPA_MENU_JEL: i32 = 1001;
 const SZOVEG_MENU_JEL: i32 = 1002;
@@ -361,7 +363,12 @@ pub fn bekot(app: &AppWindow) {
     let gyenge = app.as_weak();
     helyi.on_mappa_kerve(move |x, y| {
         let Some(app) = gyenge.upgrade() else { return };
-        nyisd(&app, MAPPA_MENU, 1, (x, y), false);
+        let menu = if app.global::<HelyiMenuAllapot>().get_mappa_koztes() {
+            KOZTES_MAPPA_MENU
+        } else {
+            MAPPA_MENU
+        };
+        nyisd(&app, menu, 1, (x, y), false);
     });
 }
 

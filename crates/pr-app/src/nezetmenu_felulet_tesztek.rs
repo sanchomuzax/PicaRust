@@ -664,3 +664,6 @@ fn beallitas_mentes_azonnali_bezaraskor_es_ujrainditaskor_megmarad() -> Result<(
     .map_err(|_| "az újraindítási tesztszál pánikolt".to_owned())??;
     Ok(())
 }
+
+#[path = "nezetmenu_kilepes_tesztek.rs"]
+mod kilepes_tesztek;

@@ -595,6 +595,7 @@ fn a_leltar_billentyusorai_egyeznek_a_modell_gyorsbillentyuivel() {
 fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_kodhoz() {
     let vart = [
         "menuFileAddFolder",
+        "menuFileLocate",
         "menuFileExit",
         "select-all",
         "menuEditInvertSelection",
@@ -622,6 +623,7 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "menuViewAlbumThumbnails",
         "menuViewSimplifiedTreeView",
         "menuFolderSlideshow",
+        "menuFolderLocate",
         "menuToolsFolderManager",
         "menuToolsSearchRed",
         "menuToolsSearchOrange",
