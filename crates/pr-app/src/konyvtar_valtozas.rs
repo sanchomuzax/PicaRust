@@ -55,12 +55,16 @@ impl Kezelo {
     ) {
         let rejtett_kepek = lista.rejtettek().clone();
         let rejtett_mappak = lista.rejtett_mappak().clone();
-        self.allapot.borrow_mut().rejtettek_beallit(rejtett_kepek);
+        self.allapot
+            .borrow_mut()
+            .rejtettek_beallit(rejtett_kepek.clone());
         self.modell.ujraepit();
         self.kijeloles_frissites(app);
-        self.oldalsav_kezelo
-            .borrow_mut()
-            .rejtett_mappak_beallit(app, rejtett_mappak);
+        self.oldalsav_kezelo.borrow_mut().rejtett_adatok_beallit(
+            app,
+            rejtett_mappak,
+            rejtett_kepek,
+        );
         let indulo_olvasatlan = forras
             .as_ref()
             .map(|albumok| albumok.indulo_olvasatlan().clone())

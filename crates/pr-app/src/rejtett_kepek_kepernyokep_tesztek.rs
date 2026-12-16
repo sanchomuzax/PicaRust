@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use image::RgbImage;
+use pr_index::Index;
 
 use super::Torles;
 use crate::beallitas_tar;
@@ -18,8 +19,8 @@ const HATAR: f64 = 0.05;
 const REJTETT_CELLA: (u32, u32, u32, u32) = (285, 247, 154, 118);
 const RACS_BELSO: (u32, u32, u32, u32) = (272, 90, 722, 459);
 const JELSZO_KAPU: (u32, u32, u32, u32) = (284, 238, 432, 205);
-const MAPPALISTA_REJTETT_MAPPASOR: (u32, u32, u32, u32) = (0, 152, 32, 22);
-const PICASAPY_REJTETT_MAPPASOR: (u32, u32, u32, u32) = (0, 259, 32, 22);
+const MAPPALISTA_REJTETT_SAV: (u32, u32, u32, u32) = (0, 130, 230, 66);
+const PICASAPY_REJTETT_SAV: (u32, u32, u32, u32) = (0, 214, 230, 66);
 
 fn hex_bajtok(szoveg: &str) -> Result<Vec<u8>, String> {
     let bajtok = szoveg.as_bytes();
@@ -95,6 +96,21 @@ fn merd_teruletet(
     Ok(elteres)
 }
 
+fn kiadas_kep(ut: &Path) -> Result<(), String> {
+    let bajtok = std::fs::read(ut).map_err(|hiba| hiba.to_string())?;
+    for (sorszam, darab) in bajtok.chunks(1800).enumerate() {
+        let mut hexa = String::with_capacity(darab.len() * 2);
+        for bajt in darab {
+            hexa.push_str(&format!("{bajt:02x}"));
+        }
+        let sor = format!("KIADASKEP rejtett-racs {sorszam} {hexa}\n");
+        std::io::stdout()
+            .write_all(sor.as_bytes())
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    Ok(())
+}
+
 fn minta_keptar_letrehoz(keptar: &Path) -> Result<(), String> {
     for minta in RACS_MINTA_KEPEK {
         let cel = keptar.join(minta.ut);
@@ -111,6 +127,17 @@ fn minta_keptar_letrehoz(keptar: &Path) -> Result<(), String> {
             .map_err(|hiba| hiba.to_string())?;
     }
     Ok(())
+}
+
+fn kijelolt_mappat_olvasottra_allit(keptar: &Path, gyorstar: &Path) -> Result<(), String> {
+    let mappak = pr_scan::fa_beolvas(keptar);
+    crate::albumok_olvasas::AlbumForras::uj(gyorstar).olvas(&mappak);
+    let mut index = Index::megnyit(&gyorstar.join(crate::munkasok::INDEX_FAJL))
+        .map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasottra_allit(&keptar.join("2024-nyar"))
+        .map_err(|hiba| hiba.to_string())
+        .map(|_| ())
 }
 
 #[test]
@@ -168,6 +195,7 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
             ),
         ],
     )?;
+    kijelolt_mappat_olvasottra_allit(&keptar, &racs_gyorstar)?;
     let racs_kimenet = gyorstar.join("picarust-rejtett-racs.png");
     crate::kepernyokep::keszit(&kepernyokep_cel(
         &keptar,
@@ -176,6 +204,7 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
         680,
     ))?;
     let racs_kep = betolt(&racs_kimenet)?;
+    kiadas_kep(&racs_kimenet)?;
 
     let cella_elteres = merd_teruletet(
         "rejtett-cella",
@@ -192,11 +221,11 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
         RACS_BELSO,
     )?;
     let mappalista_elteres = merd_teruletet(
-        "mappalista-rejtett-mappaikon",
+        "mappalista-rejtett-sav",
         &racs_kep,
-        MAPPALISTA_REJTETT_MAPPASOR,
+        MAPPALISTA_REJTETT_SAV,
         &picasapy_racs,
-        PICASAPY_REJTETT_MAPPASOR,
+        PICASAPY_REJTETT_SAV,
     )?;
 
     // Kontroll: ha a kép nem rejtett (nincs 0.45 halványítás), a cella jelentősen eltér.
@@ -311,11 +340,11 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
         assert!(cella_e.egyezik(HATAR), "rejtett-cella-{magassag} > 5%");
 
         let mappalista_e = merd_teruletet(
-            &format!("mappalista-rejtett-mappaikon-{magassag}"),
+            &format!("mappalista-rejtett-sav-{magassag}"),
             &cella_kep,
-            MAPPALISTA_REJTETT_MAPPASOR,
+            MAPPALISTA_REJTETT_SAV,
             &picasapy_racs,
-            PICASAPY_REJTETT_MAPPASOR,
+            PICASAPY_REJTETT_SAV,
         )?;
         assert!(
             mappalista_e.egyezik(HATAR),

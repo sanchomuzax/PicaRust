@@ -18,6 +18,8 @@ mod jelszo_felulet_tesztek;
 mod jelszoablak_zaras_tesztek;
 #[path = "rejtett_kepek_kepernyokep_tesztek.rs"]
 mod kepernyokep_tesztek;
+#[path = "rejtett_mappalista_tesztek.rs"]
+mod mappalista_tesztek;
 
 pub(super) fn proba() -> Result<(Proba, PathBuf), String> {
     let sorszam = PROBA_SORSZAM.fetch_add(1, Ordering::Relaxed);

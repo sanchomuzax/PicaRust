@@ -1,7 +1,7 @@
 //! Az albumforrás változásészlelésének tesztjei (#362).
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use pr_index::Index;
 
@@ -52,6 +52,11 @@ impl Drop for Gyoker {
 
 fn tokenek(lista: &crate::albumlista::AlbumLista) -> Vec<&str> {
     lista.albumok().iter().map(|s| s.token()).collect()
+}
+
+fn index_elakadas(gyorstar: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(gyorstar.join(INDEX_FAJL).join("foglalt"))
+        .map_err(|hiba| hiba.to_string())
 }
 
 #[test]
@@ -205,5 +210,46 @@ fn a_foglalt_index_utan_ujra_probalja_majd_index_nelkul_adja_a_listat() -> Resul
         .frissites(&mappak, false)
         .ok_or("a harmadik próba után sincs lista")?;
     assert_eq!(tokenek(&lista), ["]star", "uj"]);
+    Ok(())
+}
+
+#[test]
+fn az_index_nelkuli_indulas_az_inibol_felismeri_a_rejtett_mappat() -> Result<(), String> {
+    let gyoker = Gyoker::uj("rejtett-mappa-index-nelkul-indulas")?;
+    let mappak = [gyoker.mappa(
+        "[Picasa]\nP2category=Hidden Folders\n[a.jpg]\nhidden=no\n",
+    )?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    index_elakadas(&gyorstar)?;
+
+    let (_, lista, _) = AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    assert!(lista.rejtett_mappak().contains(&mappak[0].ut));
+    assert!(lista.rejtettek().contains(&mappak[0].fotok[0].ut));
+    Ok(())
+}
+
+#[test]
+fn indexhiba_frissiteskor_megtartja_a_legutobb_ismert_rejtett_mappat() -> Result<(), String> {
+    let gyoker = Gyoker::uj("rejtett-mappa-indexhiba-frissites")?;
+    let mappak = [gyoker.mappa("[Picasa]\nP2category=Hidden Folders\n[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let mut forras = AlbumForras::uj(&gyorstar);
+    let (_, indulasi_lista, _) = forras.olvas(&mappak);
+    assert!(indulasi_lista.rejtett_mappak().contains(&mappak[0].ut));
+
+    std::fs::remove_file(mappak[0].ut.join(".picasa.ini"))
+        .map_err(|hiba| hiba.to_string())?;
+    std::fs::remove_file(gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    index_elakadas(&gyorstar)?;
+
+    assert!(forras.frissites(&mappak, true).is_none());
+    assert!(forras.frissites(&mappak, false).is_none());
+    let lista = forras
+        .frissites(&mappak, false)
+        .ok_or("a harmadik indexhiba után sem jött tartalék lista")?;
+
+    assert!(lista.rejtett_mappak().contains(&mappak[0].ut));
+    assert!(lista.rejtettek().contains(&mappak[0].fotok[0].ut));
     Ok(())
 }

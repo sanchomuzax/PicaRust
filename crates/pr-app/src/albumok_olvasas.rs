@@ -39,6 +39,7 @@ pub(crate) struct AlbumForras {
     index_ut: PathBuf,
     inik: Ujjlenyomat,
     csillagos: HashSet<PathBuf>,
+    rejtett_mappak: HashSet<PathBuf>,
     indulo_olvasatlan: HashSet<PathBuf>,
     fuggoben: bool,
     sikertelen: u8,
@@ -50,6 +51,7 @@ impl AlbumForras {
             index_ut: gyorstar.join(INDEX_FAJL),
             inik: Ujjlenyomat::new(),
             csillagos: HashSet::new(),
+            rejtett_mappak: HashSet::new(),
             indulo_olvasatlan: HashSet::new(),
             fuggoben: false,
             sikertelen: 0,
@@ -79,6 +81,7 @@ impl AlbumForras {
             }
         });
         self.csillagos = csillagos.clone();
+        self.rejtett_mappak = lista.rejtett_mappak().clone();
         self.indulo_olvasatlan = olvasatlan;
         (sorok, lista, csillagos)
     }
@@ -103,19 +106,31 @@ impl AlbumForras {
         let (lista, csillagos) = match self.indexbol(mappak, false) {
             Ok(IndexEredmeny {
                 lista, csillagos, ..
-            }) => (lista, csillagos),
+            }) => {
+                self.rejtett_mappak = lista.rejtett_mappak().clone();
+                (lista, csillagos)
+            }
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
                 self.sikertelen += 1;
                 if self.sikertelen < INDEX_PROBAK {
                     return None;
                 }
-                index_nelkul(mappak)
+                let jelenlegi: HashSet<PathBuf> =
+                    mappak.iter().map(|mappa| mappa.ut.clone()).collect();
+                let mut rejtett = rejtett_mappak_az_ini_bol(mappak);
+                rejtett.extend(
+                    self.rejtett_mappak
+                        .intersection(&jelenlegi)
+                        .cloned(),
+                );
+                index_nelkul_mappakkal(mappak, rejtett)
             }
         };
         self.fuggoben = false;
         self.sikertelen = 0;
         self.csillagos = csillagos;
+        self.rejtett_mappak = lista.rejtett_mappak().clone();
         Some(lista)
     }
 
@@ -210,6 +225,13 @@ pub(crate) fn rejtett_adatok_ujraolvasasa(
 }
 
 fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {
+    index_nelkul_mappakkal(mappak, rejtett_mappak_az_ini_bol(mappak))
+}
+
+fn index_nelkul_mappakkal(
+    mappak: &[Mappa],
+    rejtett_mappak: HashSet<PathBuf>,
+) -> (AlbumLista, HashSet<PathBuf>) {
     let adatok = album_mappa_adatok_mappakbol(mappak);
     let csillagos = adatok
         .iter()
@@ -217,10 +239,43 @@ fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {
         .filter(|foto| foto.csillagos)
         .map(|foto| foto.ut.clone())
         .collect();
-    (
-        albumlista_beolvas(mappak, Some(&adatok), None, most_ns()),
-        csillagos,
-    )
+    let rejtett_mappa_kepek = mappak
+        .iter()
+        .filter(|mappa| rejtett_mappak.contains(&mappa.ut))
+        .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
+        .collect();
+    let lista = albumlista_beolvas(mappak, Some(&adatok), None, most_ns())
+        .rejtett_mappakkal(rejtett_mappak, rejtett_mappa_kepek);
+    (lista, csillagos)
+}
+
+fn rejtett_mappak_az_ini_bol(mappak: &[Mappa]) -> HashSet<PathBuf> {
+    mappak
+        .iter()
+        .filter(|mappa| picasa_ini_rejtett_mappa(&mappa.ut))
+        .map(|mappa| mappa.ut.clone())
+        .collect()
+}
+
+fn picasa_ini_rejtett_mappa(mappa: &Path) -> bool {
+    INI_NEVEK
+        .iter()
+        .map(|nev| mappa.join(nev))
+        .find(|ut| ut.is_file())
+        .and_then(|ut| std::fs::read(ut).ok())
+        .and_then(|bajtok| pr_ini::IniDocument::parse(&bajtok).ok())
+        .and_then(|dokumentum| {
+            let szakasz = dokumentum.section("Picasa")?;
+            Some(
+                ["P2category", "category"]
+                    .into_iter()
+                    .filter_map(|kulcs| szakasz.get(kulcs))
+                    .map(str::trim)
+                    .find(|ertek| !ertek.is_empty())?
+                    .eq_ignore_ascii_case("Hidden Folders"),
+            )
+        })
+        .unwrap_or(false)
 }
 
 fn most_ns() -> u128 {

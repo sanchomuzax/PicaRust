@@ -431,7 +431,7 @@ impl Kezelo {
                 self.kijeloles_frissites(app);
                 let album_nezet = {
                     let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-                    oldalsav.rejtett_mappak_beallit(app, mappak);
+                    oldalsav.rejtett_adatok_beallit(app, mappak, kepek.clone());
                     oldalsav.albumok.albumlista =
                         oldalsav.albumok.albumlista.clone().rejtettekkel(kepek);
                     oldalsav.albumok.nezet()

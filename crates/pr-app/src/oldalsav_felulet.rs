@@ -114,6 +114,7 @@ pub(crate) struct OldalsavKezelo {
     volt_szelesseg_felhasznaloi_valtas: bool,
     nezet_sorok: Vec<MappaRendezesiSor>,
     rejtett_mappak: HashSet<PathBuf>,
+    rejtett_kepek: HashSet<PathBuf>,
     rejtettek_latszanak: bool,
     kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
@@ -141,6 +142,7 @@ impl OldalsavKezelo {
             volt_szelesseg_felhasznaloi_valtas: false,
             nezet_sorok: Vec::new(),
             rejtett_mappak: HashSet::new(),
+            rejtett_kepek: HashSet::new(),
             rejtettek_latszanak: false,
             kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
@@ -226,8 +228,21 @@ impl OldalsavKezelo {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn rejtett_mappak_beallit(&mut self, app: &AppWindow, mappak: HashSet<PathBuf>) {
         self.rejtett_mappak = mappak;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+
+    pub(super) fn rejtett_adatok_beallit(
+        &mut self,
+        app: &AppWindow,
+        mappak: HashSet<PathBuf>,
+        kepek: HashSet<PathBuf>,
+    ) {
+        self.rejtett_mappak = mappak;
+        self.rejtett_kepek = kepek;
         self.frissit_adatok();
         self.szinkronizal(app);
     }
@@ -313,19 +328,45 @@ impl OldalsavKezelo {
     }
 
     fn frissit_adatok(&mut self) {
-        let lathato = self
-            .nezet_sorok
+        let rejtett_kep_db: HashMap<PathBuf, u64> = self
+            .rejtett_kepek
             .iter()
-            .filter(|sor| {
-                (self.rejtettek_latszanak || !self.rejtett_mappak.contains(Path::new(&sor.ut)))
-                    && !self
-                        .kizart_gyokerek
-                        .iter()
-                        .any(|gyoker| std::path::Path::new(&sor.ut).starts_with(gyoker))
-            })
-            .cloned()
-            .collect();
-        self.modell.frissit_adatok(lathato);
+            .filter_map(|ut| ut.parent().map(Path::to_path_buf))
+            .fold(HashMap::new(), |mut darabok, mappa| {
+                *darabok.entry(mappa).or_default() += 1;
+                darabok
+            });
+        let mut lathato = Vec::new();
+        let mut rejtett = Vec::new();
+        for bemenet in &self.nezet_sorok {
+            let ut = Path::new(&bemenet.ut);
+            if self
+                .kizart_gyokerek
+                .iter()
+                .any(|gyoker| ut.starts_with(gyoker))
+            {
+                continue;
+            }
+            let mappa_rejtett = self.rejtett_mappak.contains(ut);
+            if mappa_rejtett && !self.rejtettek_latszanak {
+                continue;
+            }
+            let mut sor = bemenet.clone();
+            if !self.rejtettek_latszanak {
+                let rejtett_db = rejtett_kep_db.get(ut).copied().unwrap_or_default();
+                sor.kep_db = sor.kep_db.saturating_sub(rejtett_db);
+            }
+            if mappa_rejtett {
+                rejtett.push(sor);
+            } else {
+                lathato.push(sor);
+            }
+        }
+        if rejtett.is_empty() {
+            self.modell.frissit_adatok(lathato);
+        } else {
+            self.modell.frissit_adatok_csoporttal(lathato, rejtett);
+        }
     }
 
     /// Kívülről (a képernyőkép-módból) kért mappakijelölés.
