@@ -134,6 +134,22 @@ fn vart_reszlet(lanc: &str) -> Result<Vec<u8>, String> {
     Ok(kivagas(&kep, 0, 0))
 }
 
+/// Egy album a PicasaPy-referenciák mintafotójával.
+fn minta_album(nev: &str) -> Result<(crate::kepernyokep::racs_tesztek::TesztMappa, Foto), String> {
+    let minta = picasapy_referencia_fajl("picasapy-effektfulek/minta.jpg")?;
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(nev)?;
+    let album = alap.0.join("album");
+    std::fs::create_dir_all(&album).map_err(|h| h.to_string())?;
+    let ut = album.join("kep.jpg");
+    let meret = std::fs::copy(&minta, &ut).map_err(|h| h.to_string())?;
+    let foto = Foto {
+        ut,
+        meret,
+        mtime_ns: 1,
+    };
+    Ok((alap, foto))
+}
+
 fn egy_kepes_album(
     nev: &str,
 ) -> Result<(crate::kepernyokep::racs_tesztek::TesztMappa, Foto), String> {
@@ -328,6 +344,146 @@ fn effekt_hatodik_ful_gorgetheto_es_a_masodik_nem_valt() -> Result<(), String> {
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
 
+/// A krém buboréksúgó belsejének befoglaló téglalapja: (x, y, szélesség, magasság).
+/// A mintakép egyik képpontja sem lehet ilyen színű.
+fn sugo_doboz(kep: &RgbImage) -> Option<(u32, u32, u32, u32)> {
+    let mut doboz: Option<(u32, u32, u32, u32)> = None;
+    for (x, y, p) in kep.enumerate_pixels() {
+        if p.0 != [0xf4, 0xf1, 0xe5] {
+            continue;
+        }
+        doboz = Some(match doboz {
+            None => (x, y, x, y),
+            Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+        });
+    }
+    doboz.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+}
+
+/// Az egér valódi mozgással a pontra ér és ott marad a súgó késleltetésén túl.
+fn egeret_ravisz(p: &mut Proba, x: f32, y: f32) {
+    for hely in [(600.0, 500.0), (x, y)] {
+        p.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(hely.0, hely.1),
+        });
+        for _ in 0..18 {
+            slint::platform::update_timers_and_animations();
+            p.kezelo.utem(&p.app);
+            let _ = p.rajzol();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+/// A súgó a PicasaPyban mért helyen áll: `kulso` a kerettel vett (x, y, szélesség).
+fn sugo_helyen(p: &mut Proba, kulso: (u32, u32, u32), nev: &str) -> Result<(), String> {
+    let (x, y, szel, mag) =
+        sugo_doboz(&p.rajzol()).ok_or_else(|| format!("{nev}: nincs buboréksúgó"))?;
+    let (vx, vy, vszel) = (kulso.0 + 1, kulso.1 + 1, kulso.2 - 2);
+    assert!(
+        x.abs_diff(vx) <= 2 && y == vy && szel.abs_diff(vszel) <= 3 && mag == 18,
+        "{nev}: súgó {x},{y} {szel}x{mag}, a PicasaPy szerint {vx},{vy} {vszel}x18"
+    );
+    Ok(())
+}
+
+/// A súgó belsejében a sötét betűképpontok befoglaló téglalapja (a mért Szépia-súgóé).
+fn felirat_doboza(kep: &RgbImage) -> Option<[u32; 4]> {
+    let mut doboz: Option<[u32; 4]> = None;
+    for y in 97..115 {
+        for x in 46..232 {
+            if kep.get_pixel(x, y).0.iter().all(|&c| c < 128) {
+                let [x0, y0, x1, y1] = doboz.unwrap_or([x, y, x, y]);
+                doboz = Some([x0.min(x), y0.min(y), x1.max(x), y1.max(y)]);
+            }
+        }
+    }
+    doboz
+}
+
+/// A súgó a gazdacsempéjével együtt a PicasaPy képével összevetve, a felirat helye pedig
+/// 1 képpontra: a betűrajz eltér (Slint és Qt), a helye viszont mérhető.
+fn sugo_felulethusege(sajat: &RgbImage) -> Result<(), String> {
+    let ut = picasapy_referencia_fajl("picasapy-effektfulek/picasapy-effektful-3-sugo.png")?;
+    let picasapy = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
+    let vag = |k: &RgbImage| image::imageops::crop_imm(k, 45, 96, 190, 114).to_image();
+    let elteres = kepek_osszevetese(&vag(sajat), &vag(&picasapy), 64)?;
+    let sor = format!(
+        "FELULETHUSEG: effektful-sugo terulet=45,96,190x114 kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(
+        elteres.eltero_pixel as usize * 20 <= elteres.osszes_pixel,
+        "5% fölött: {sor}"
+    );
+    let kapott = felirat_doboza(sajat).ok_or("nincs felirat a súgóban")?;
+    let vart = felirat_doboza(&picasapy).ok_or("nincs felirat a PicasaPy súgójában")?;
+    assert!(
+        kapott.iter().zip(vart).all(|(a, b)| a.abs_diff(b) <= 1),
+        "a felirat helye {kapott:?}, a PicasaPy-ban {vart:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn effekt_csempe_sugoja_a_csempe_folott_kozepen_jelenik_meg() -> Result<(), String> {
+    let (alap, foto) = minta_album("547-sugo")?;
+    let album = alap.0.join("album");
+    let kepek = vec![foto];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek)?;
+        megnyit(&mut p)?;
+        fulre(&mut p, 2)?;
+
+        // a helyek a PicasaPy 3. fülén, valódi hover-eseménnyel mérve
+        let (x, y) = csempe_kozep(1);
+        egeret_ravisz(&mut p, x, y);
+        sugo_helyen(&mut p, (45, 96, 188), "Szépia")?;
+        sugo_felulethusege(&p.rajzol())?;
+        // a bal oszlopban a súgó az ablak szélénél megáll
+        let (x, y) = csempe_kozep(0);
+        egeret_ravisz(&mut p, x, y);
+        sugo_helyen(&mut p, (0, 96, 147), "Élesítés")?;
+        let (x, y) = csempe_kozep(3);
+        egeret_ravisz(&mut p, x, y);
+        sugo_helyen(&mut p, (0, 188, 280), "Melegítés")?;
+
+        // az egér elmegy: a súgó eltűnik
+        egeret_ravisz(&mut p, 600.0, 450.0);
+        assert_eq!(sugo_doboz(&p.rajzol()), None);
+
+        // a görgetett 6. fülön a súgó az elgörgetett csempét követi
+        fulre(&mut p, 5)?;
+        p.app.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(140.0, 300.0),
+            delta_x: 0.0,
+            delta_y: -60.0,
+        });
+        for _ in 0..40 {
+            slint::platform::update_timers_and_animations();
+            p.kezelo.utem(&p.app);
+            let _ = p.rajzol();
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        // az 5. csempe (2. sor) teteje 212 helyett 152
+        let (x, y) = csempe_kozep(4);
+        egeret_ravisz(&mut p, x, y - 60.0);
+        let (_, y, _, _) = sugo_doboz(&p.rajzol()).ok_or("görgetve nincs buboréksúgó")?;
+        assert_eq!(y, 152 - 24 + 1);
+
+        // a 6. fül örökölt effektjeinek a PicasaPyban sincs súgója
+        let (x, y) = csempe_kozep(7);
+        egeret_ravisz(&mut p, x, y - 60.0);
+        assert_eq!(sugo_doboz(&p.rajzol()), None);
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
 /// Az ablak 1000x900-on: ekkora ablakban a PicasaPy panelje is a PicaRustéval egyezik.
 fn rajzol_magas(p: &mut Proba) -> RgbImage {
     let szel = 1000_usize;
@@ -344,17 +500,9 @@ fn rajzol_magas(p: &mut Proba) -> RgbImage {
 
 #[test]
 fn effekt_felulethuseg_a_negy_fulon() -> Result<(), String> {
-    let minta = picasapy_referencia_fajl("picasapy-effektfulek/minta.jpg")?;
-    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("547-huseg")?;
+    let (alap, foto) = minta_album("547-huseg")?;
     let album = alap.0.join("album");
-    std::fs::create_dir_all(&album).map_err(|h| h.to_string())?;
-    let ut = album.join("kep.jpg");
-    let meret = std::fs::copy(&minta, &ut).map_err(|h| h.to_string())?;
-    let kepek = vec![Foto {
-        ut,
-        meret,
-        mtime_ns: 1,
-    }];
+    let kepek = vec![foto];
     std::thread::spawn(move || -> Result<(), String> {
         let mut p = Proba::uj(&album, &kepek)?;
         megnyit(&mut p)?;

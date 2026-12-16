@@ -1,6 +1,7 @@
 //! Az effektfülek csempéi (#547): a feliratok, a kattintás és a csempeképek
 //! háttérszála. A csempekép az épp nyitott fotó kicsinyítve, a rajta lévő
-//! lánccal és a csempe effektjével (PicasaPy `effect_thumbnails.py`).
+//! lánccal, a `.picasa.ini` vágásával és a csempe effektjével (PicasaPy
+//! `effect_thumbnails.py`).
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use std::sync::Arc;
 
 use image::imageops::FilterType;
 use image::RgbImage;
+use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
 use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -119,7 +121,8 @@ fn szamol(
 ) -> Option<Option<Kerelem>> {
     let forras = kicsinyit(&kerelem.eredeti, FORRAS_EL);
     let arany = elonezeti_arany(&forras, &kerelem.foto);
-    let alap = alkalmaz(&forras, &kerelem.kulcs.lanc, arany);
+    let crop = crop_kulcs(&kerelem.foto);
+    let alap = alkalmaz(&forras, &kerelem.kulcs.lanc, crop.as_deref(), arany);
     let csempek = effekt_katalogus::ful_csempei(kerelem.kulcs.ful);
     for (sorszam, csempe) in csempek.iter().enumerate() {
         let valtozatok = [(false, Some(&csempe.alap)), (true, csempe.shift.as_ref())];
@@ -128,7 +131,7 @@ fn szamol(
             if let Ok(ujabb) = be.try_recv() {
                 return Some(ujabb);
             }
-            let kep = alkalmaz(&alap, valtozat.bejegyzes, arany);
+            let kep = alkalmaz(&alap, valtozat.bejegyzes, None, arany);
             let csempekep = Csempekep {
                 kulcs: kerelem.kulcs.clone(),
                 sorszam,
@@ -143,9 +146,18 @@ fn szamol(
     None
 }
 
-/// Az előnézet sosem állhat meg egy hibás láncon: ilyenkor a kép változatlan.
-fn alkalmaz(kep: &RgbImage, lanc: &str, arany: f32) -> RgbImage {
-    crate::szerkeszto::render(kep, &skalazott(lanc, arany)).unwrap_or_else(|_| kep.clone())
+/// A lánc a `crop=` szerinti vágással, a keretek a kicsinyítés arányában. Az előnézet
+/// sosem állhat meg egy hibás láncon: a nem futó lépés kimarad.
+fn alkalmaz(kep: &RgbImage, lanc: &str, crop: Option<&str>, arany: f64) -> RgbImage {
+    alkalmaz_vagassal(&tenyleges_lepesek(lanc, crop), kep, arany)
+}
+
+/// A kép `crop=` kulcsa: a hatályos vágás (PicasaPy `_crop_reader`). Lemezt olvas, ezért
+/// csak a háttérszálról hívható; olvashatatlan ini-nél nincs vágás.
+fn crop_kulcs(foto: &Path) -> Option<String> {
+    let nev = foto.file_name()?.to_str()?;
+    let ini = pr_ini::iras::betolt_vagy_ures(&foto.with_file_name(".picasa.ini")).ok()?;
+    ini.section(nev)?.get("crop").map(str::to_owned)
 }
 
 /// A hosszabbik élt a megadott méretre hozza.
@@ -161,39 +173,11 @@ fn kicsinyit(kep: &RgbImage, el: u32) -> RgbImage {
 }
 
 /// A kicsinyített és a teljes kép aránya; ismeretlen méretnél 1.
-fn elonezeti_arany(forras: &RgbImage, foto: &Path) -> f32 {
+fn elonezeti_arany(forras: &RgbImage, foto: &Path) -> f64 {
     image::image_dimensions(foto).map_or(1.0, |(szel, mag)| {
         let teljes = szel.max(mag).max(1);
-        (forras.width().max(forras.height()) as f32 / teljes as f32).min(1.0)
+        (f64::from(forras.width().max(forras.height())) / f64::from(teljes)).min(1.0)
     })
-}
-
-/// A két keret vastagságát a kicsinyített képhez méri (PicasaPy `elonezeti_arany`).
-fn skalazott(lanc: &str, arany: f32) -> String {
-    lanc.split(';')
-        .map(|tag| {
-            let Some((nev, ertekek)) = tag.split_once('=') else {
-                return tag.to_owned();
-            };
-            let border = nev.trim().eq_ignore_ascii_case("border");
-            if !border && !nev.trim().eq_ignore_ascii_case("museummatte") {
-                return tag.to_owned();
-            }
-            let mezok: Vec<String> = ertekek
-                .split(',')
-                .enumerate()
-                .map(|(i, mezo)| match mezo.parse::<f32>() {
-                    Ok(ertek) if i == 1 || i == 2 => {
-                        let ertek = if border { ertek.trunc() } else { ertek };
-                        format!("{:.6}", (ertek * arany).trunc().max(0.0))
-                    }
-                    _ => mezo.to_owned(),
-                })
-                .collect();
-            format!("{nev}={}", mezok.join(","))
-        })
-        .collect::<Vec<_>>()
-        .join(";")
 }
 
 fn felulet_adat(csempe: &Csempe) -> EffektCsempeAdat {
@@ -302,20 +286,198 @@ pub(crate) fn kattintas(szerkeszto: &mut Szerkeszto, ful: i32, sorszam: i32, shi
 #[cfg(test)]
 mod tesztek {
     use super::*;
+    use crate::kepernyokep::picasapy_referencia_fajl;
+    use crate::kepernyokep::racs_tesztek::TesztMappa;
+    use image::Rgb;
+    use std::collections::BTreeSet;
+
+    const PIROS: Rgb<u8> = Rgb([200, 40, 40]);
+    const ZOLD: Rgb<u8> = Rgb([40, 170, 70]);
+    /// A kép jobb, illetve bal fele `rect64` alakban.
+    const JOBB_FEL: &str = "80000000ffffffff";
+    const BAL_FEL: &str = "000000007fffffff";
+
+    /// A 3. fül alapváltozatainak csempeképei egy bal felén piros, jobb felén zöld fotóról,
+    /// a megadott `.picasa.ini` tartalommal és szerkesztési lánccal.
+    fn csempekepek(nev: &str, ini: &str, lanc: &str) -> Result<Vec<Pixelek>, String> {
+        let mappa = TesztMappa::uj(nev)?;
+        let foto = mappa.0.join("kep.png");
+        let eredeti = RgbImage::from_fn(320, 200, |x, _| if x < 160 { PIROS } else { ZOLD });
+        eredeti.save(&foto).map_err(|hiba| hiba.to_string())?;
+        std::fs::write(mappa.0.join(".picasa.ini"), ini).map_err(|hiba| hiba.to_string())?;
+        Ok(hatterszal_kepei(2, lanc, foto, eredeti)
+            .into_iter()
+            .filter(|csempe| !csempe.shift)
+            .map(|csempe| csempe.kep)
+            .collect())
+    }
+
+    /// A háttérszál számolása egy fülre: minden elküldött csempekép.
+    fn hatterszal_kepei(ful: i32, lanc: &str, foto: PathBuf, eredeti: RgbImage) -> Vec<Csempekep> {
+        let kerelem = Kerelem {
+            kulcs: Kulcs {
+                id: 0,
+                lanc: lanc.to_owned(),
+                ful,
+            },
+            eredeti: Arc::new(eredeti),
+            foto,
+        };
+        let (_kerelem_ki, be) = mpsc::channel();
+        let (ki, eredmenyek) = mpsc::channel();
+        let _ = szamol(&kerelem, &be, &ki);
+        drop(ki);
+        eredmenyek
+            .iter()
+            .filter_map(|eredmeny| match eredmeny {
+                Eredmeny::EffektCsempe(csempe) => Some(csempe),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Azok az effektek, amelyeknek a mintafotón, alapértékkel nincs látható hatásuk, az
+    /// indokkal. A PicasaPy ugyanezen a fotón ugyanígy változatlan (mérve 2026-12-16).
+    const HATASTALAN: [(&str, &str); 10] = [
+        (
+            "blur",
+            "0,1-es alapérték: a 80 képpontos csempén nem látszik",
+        ),
+        ("dir_brite", "a csúszkák alapértéke 0"),
+        ("dir_sat", "a csúszkák alapértéke 0"),
+        ("dir_sharp", "a csúszkák alapértéke 0"),
+        ("radtint", "az alapértelmezett fehér árnyalat semleges"),
+        ("shadow", "a csúszkák alapértéke 0"),
+        ("triple", "a csúszkák alapértéke 0"),
+        ("triple2", "a csúszkák alapértéke semleges"),
+        ("triple3", "a csúszkák alapértéke 0"),
+        ("whitept", "az alapértelmezett fehér fehérpont semleges"),
+    ];
+
+    /// Igaz, ha a képpontok legalább 1%-a valamelyik csatornán 4-nél többel tér el.
+    fn lathatoan_elter(kep: &Pixelek, eredeti: &RgbImage) -> bool {
+        if (kep.szel, kep.mag) != eredeti.dimensions() {
+            return true;
+        }
+        let eltero = kep
+            .rgb
+            .chunks(3)
+            .zip(eredeti.as_raw().chunks(3))
+            .filter(|(egyik, masik)| egyik.iter().zip(*masik).any(|(a, b)| a.abs_diff(*b) > 4))
+            .count();
+        eltero * 100 >= kep.rgb.len() / 3
+    }
 
     #[test]
-    fn effekt_a_keretvastagsag_a_csempekephez_igazodik() {
-        assert_eq!(
-            skalazott(
-                "sepia=1;Border=1,20.000000,5.900000,0.000000,00000000;",
-                0.25
+    fn effekt_minden_csempe_kepe_elter_az_eredetitol() -> Result<(), String> {
+        let minta = picasapy_referencia_fajl("picasapy-effektfulek/minta.jpg")?;
+        let eredeti = image::open(&minta)
+            .map_err(|hiba| hiba.to_string())?
+            .into_rgb8();
+        let hatas_nelkul = kicsinyit(&kicsinyit(&eredeti, FORRAS_EL), CSEMPE_EL);
+        let mut valtozatlan = BTreeSet::new();
+        let mut vizsgalt = 0;
+        for ful in effekt_katalogus::ELSO_FUL..effekt_katalogus::ELSO_FUL + 4 {
+            let csempek = effekt_katalogus::ful_csempei(ful);
+            for kesz in hatterszal_kepei(ful, "", minta.clone(), eredeti.clone()) {
+                let csempe = csempek.get(kesz.sorszam).ok_or("ismeretlen csempe")?;
+                vizsgalt += 1;
+                if !lathatoan_elter(&kesz.kep, &hatas_nelkul) {
+                    valtozatlan.insert(csempe.valtozat(kesz.shift).kulcs);
+                }
+            }
+        }
+        let valtozatok: usize = (effekt_katalogus::ELSO_FUL..effekt_katalogus::ELSO_FUL + 4)
+            .flat_map(effekt_katalogus::ful_csempei)
+            .map(|csempe| 1 + usize::from(csempe.shift.is_some()))
+            .sum();
+        assert_eq!(vizsgalt, valtozatok, "minden változathoz készül csempekép");
+        let kivetelek: BTreeSet<&str> = HATASTALAN.iter().map(|(kulcs, _)| *kulcs).collect();
+        assert_eq!(valtozatlan, kivetelek);
+        Ok(())
+    }
+
+    fn keppont(kep: &Pixelek, x: u32, y: u32) -> Option<[u8; 3]> {
+        let eltolas = ((y * kep.szel + x) * 3) as usize;
+        kep.rgb.get(eltolas..eltolas + 3)?.try_into().ok()
+    }
+
+    /// A szépia csempe egyszínű forrásból várt színe.
+    fn szepia(szin: Rgb<u8>) -> Result<[u8; 3], String> {
+        let kep = pr_render::alkalmaz("sepia=1;", &RgbImage::from_pixel(4, 4, szin))
+            .map_err(|hiba| hiba.to_string())?;
+        Ok(kep.get_pixel(1, 1).0)
+    }
+
+    #[test]
+    fn effekt_csempekep_a_vagott_reszt_mutatja() -> Result<(), String> {
+        // a `crop=` a hatályos vágás, a lánc elavult `crop64` értéke helyett is
+        let lanc = format!("crop64=1,{BAL_FEL};");
+        let ini = format!("[kep.png]\nfilters={lanc}\ncrop=rect64({JOBB_FEL})\n");
+        let kepek = csempekepek("547-vagott", &ini, &lanc)?;
+        assert_eq!(kepek.len(), 12);
+        for kep in &kepek {
+            assert_eq!(
+                (kep.szel, kep.mag),
+                (64, 80),
+                "a vágott rész álló képarányú"
+            );
+        }
+        let vart = szepia(ZOLD)?;
+        let szepia_kep = kepek.get(1).ok_or("nincs szépia csempe")?;
+        for y in 0..80 {
+            // a bal szélső két oszlopba az átméretezés még belekever a pirosból
+            for x in 2..64 {
+                let kapott = keppont(szepia_kep, x, y).ok_or("kilóg a képpont")?;
+                assert!(
+                    (0..3).all(|c| kapott[c].abs_diff(vart[c]) <= 2),
+                    "({x}, {y}): {kapott:?}, várt {vart:?}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn effekt_csempekep_vagas_nelkul_a_teljes_kep() -> Result<(), String> {
+        // `crop=` nélkül a lánc `crop64` lépése csak előzmény
+        let lanc = format!("crop64=1,{JOBB_FEL};");
+        for (nev, ini, lanc) in [
+            ("547-ures", String::new(), String::new()),
+            (
+                "547-elozmeny",
+                format!("[kep.png]\nfilters={lanc}\n"),
+                lanc.clone(),
             ),
-            "sepia=1;Border=1,5.000000,1.000000,0.000000,00000000;"
-        );
-        assert_eq!(
-            skalazott("MuseumMatte=1,25.000000,40.000000,001a0e03;", 0.1),
-            "MuseumMatte=1,2.000000,4.000000,001a0e03;"
-        );
+        ] {
+            let kepek = csempekepek(nev, &ini, &lanc)?;
+            let kep = kepek.get(1).ok_or("nincs szépia csempe")?;
+            assert_eq!((kep.szel, kep.mag), (80, 50), "{nev}");
+            assert_eq!(keppont(kep, 10, 25), Some(szepia(PIROS)?), "{nev}");
+            assert_eq!(keppont(kep, 70, 25), Some(szepia(ZOLD)?), "{nev}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn effekt_a_keretvastagsag_a_csempekephez_igazodik() -> Result<(), String> {
+        let kep = RgbImage::from_pixel(64, 48, ZOLD);
+        for (teljes, arany, kicsi) in [
+            (
+                "Border=1,20.000000,5.900000,0.000000,00000000;",
+                0.25,
+                "Border=1,5.000000,1.000000,0.000000,00000000;",
+            ),
+            (
+                "MuseumMatte=1,25.000000,40.000000,001a0e03;",
+                0.1,
+                "MuseumMatte=1,2.000000,4.000000,001a0e03;",
+            ),
+        ] {
+            let vart = pr_render::alkalmaz(kicsi, &kep).map_err(|hiba| hiba.to_string())?;
+            assert_eq!(alkalmaz(&kep, teljes, None, arany), vart, "{teljes}");
+        }
+        Ok(())
     }
 
     #[test]

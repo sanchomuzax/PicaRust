@@ -8,6 +8,9 @@ Open Sans betűvel), megnyitja az első fotót a szerkesztőben, és menti:
   rács egésze látszik;
 - `minta.jpg`: a közös mintafotó (a Rust-próba ugyanezt a fájlt olvassa);
 - `picasapy-effektful-3-shift.png`: a 3. fül lenyomott Shifttel (feliratcsere);
+- `picasapy-effektful-3-sugo.png`: a Szépia csempe buboréksúgója valódi hover-eseménnyel;
+- `muveletnevek.tsv`: a Visszavonás felirat névtára (`edit_action_names.py`),
+  belső kulcs és magyar név;
 - `geometria.txt`: a csempék jelenetbeli helye és mérete;
 - `katalogus.tsv`: a csempék ÉLŐ felületről kiolvasott listája: fül, sorszám,
   belső kulcs, magyar felirat, a felirat sorai, súgó, kattintásra keletkező
@@ -229,6 +232,39 @@ def _sorok(ablak, nev: str, felirat: str) -> str:
     return "|".join(sorok)
 
 
+def _hover(qt_app, ablak, x: float, y: float) -> None:
+    """Egérmutató a pont fölé: offscreen a `QTest.mouseMove` nem vált ki hovert."""
+    from PySide6.QtCore import QCoreApplication, QEvent, QPointF
+    from PySide6.QtGui import QHoverEvent
+
+    pont = QPointF(x, y)
+    QCoreApplication.sendEvent(
+        ablak, QHoverEvent(QEvent.Type.HoverMove, pont, pont, QPointF(-1, -1))
+    )
+    qt_app.processEvents()
+
+
+def _sugo_kep(qt_app, ablak, nev: str, cel: Path) -> None:
+    """A csempe fölött álló egérrel készült kép, a súgó késleltetése után."""
+    x, y, szel, mag = _geometria(_elem(ablak, nev))
+    _hover(qt_app, ablak, x + szel / 2, y + mag / 2)
+    vege = time.monotonic() + 1.2
+    while time.monotonic() < vege:
+        qt_app.processEvents()
+        time.sleep(0.05)
+    ablak.grabWindow().save(str(cel))
+    _hover(qt_app, ablak, 600, 500)
+    racs._var_allando_kepre(qt_app, ablak)
+
+
+def nevtar_kiir(cel: Path) -> None:
+    """A Visszavonás felirat teljes névtára a futó (magyar) felület fordítójával."""
+    from picasapy.app.edit_action_names import ACTION_LABELS, action_label
+
+    sorok = [f"{kulcs}\t{action_label(kulcs)}" for kulcs in sorted(ACTION_LABELS)]
+    cel.write_text("\n".join(sorok) + "\n", encoding="utf-8")
+
+
 def minta_keszit(cel: Path) -> None:
     """Determinisztikus, változatos mintafotó; a Rust-próba ugyanezt a fájlt olvassa.
 
@@ -371,6 +407,14 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
                 )
             panel.setProperty("shiftMasodlagos", False)
             qt_app.processEvents()
+            if ful == 2:
+                racs._var_allando_kepre(qt_app, ablak)
+                _sugo_kep(
+                    qt_app,
+                    ablak,
+                    "effectSepia",
+                    kimenet / "picasapy-effektful-3-sugo.png",
+                )
 
             for adat in adatok:
                 lanc = (
@@ -405,6 +449,7 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
                     )
                 )
 
+        nevtar_kiir(kimenet / "muveletnevek.tsv")
         (kimenet / "katalogus.tsv").write_text(
             "\n".join(sorok) + "\n", encoding="utf-8"
         )

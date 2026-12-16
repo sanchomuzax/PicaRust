@@ -2,6 +2,7 @@
 
 use super::{ful_csempei, Valtozat, ELSO_FUL};
 use crate::kepernyokep::picasapy_referencia_fajl;
+use crate::szerkeszto::Szerkeszto;
 
 const FULEK_SZAMA: i32 = 4;
 
@@ -107,4 +108,61 @@ fn effekt_minden_csempe_alaplanca_fut_a_pr_renderben() {
         })
         .collect();
     assert_eq!(hibasak, Vec::<String>::new());
+}
+
+/// A PicasaPy `edit_action_names.py` névtára, a mérőszkript által kiírva.
+fn muveletnevek() -> Result<std::collections::BTreeMap<String, String>, String> {
+    let ut = picasapy_referencia_fajl("picasapy-effektfulek/muveletnevek.tsv")?;
+    std::fs::read_to_string(ut)
+        .map_err(|hiba| hiba.to_string())?
+        .lines()
+        .map(|sor| {
+            sor.split_once('\t')
+                .map(|(kulcs, nev)| (kulcs.to_owned(), nev.to_owned()))
+                .ok_or_else(|| format!("hibás névsor: {sor}"))
+        })
+        .collect()
+}
+
+#[test]
+fn effekt_visszavonas_felirata_a_picasapy_neve_minden_csempen() -> Result<(), String> {
+    let nevek = muveletnevek()?;
+    for csempe in (ELSO_FUL..ELSO_FUL + FULEK_SZAMA).flat_map(ful_csempei) {
+        for valtozat in std::iter::once(&csempe.alap).chain(csempe.shift.as_ref()) {
+            let kulcs = valtozat.kulcs;
+            let nev = nevek
+                .get(kulcs)
+                .ok_or_else(|| format!("nincs PicasaPy-név: {kulcs}"))?;
+            let mut szerkeszto = Szerkeszto::default();
+            szerkeszto.lancot_fuz(valtozat.bejegyzes, kulcs);
+            assert_eq!(
+                szerkeszto.visszavonas_felirat(),
+                format!("Visszavonás: {nev}"),
+                "kattintás után: {kulcs}"
+            );
+            assert!(szerkeszto.visszavonas());
+            assert_eq!(szerkeszto.ujra_felirat(), format!("Újra: {nev}"));
+            // újranyitáskor a név a `.picasa.ini` láncából jön
+            let visszatoltott = Szerkeszto::betolt(0, valtozat.bejegyzes.to_owned());
+            assert_eq!(
+                visszatoltott.visszavonas_felirat(),
+                format!("Visszavonás: {nev}"),
+                "az ini láncából: {kulcs}"
+            );
+        }
+    }
+    // a PicasaPy névtárának csempe nélküli kulcsai is (pl. desat, crop64)
+    for (kulcs, nev) in &nevek {
+        assert_eq!(
+            Szerkeszto::betolt(0, format!("{kulcs}=1;")).visszavonas_felirat(),
+            format!("Visszavonás: {nev}"),
+            "a névtár kulcsa: {kulcs}"
+        );
+    }
+    // az ismeretlen szűrő neve a nyers kulcs marad, ahogy a PicasaPy-ban
+    assert_eq!(
+        Szerkeszto::betolt(0, "Plugin=1;".to_owned()).visszavonas_felirat(),
+        "Visszavonás: Plugin"
+    );
+    Ok(())
 }

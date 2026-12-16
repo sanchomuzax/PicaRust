@@ -539,6 +539,9 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         undo-sor.sugo-szoveg != "" ? undo-sor.sugo-szoveg : gyakori.sugo-szoveg;
     out property <length> ful-sugo-kozep: fulsav.x + fulsav.sugo-kozep;
     out property <bool> ful-sugo-aktiv: fulsav.sugo-szoveg != "";
+    out property <bool> csempe-sugo-aktiv: !root.ful-sugo-aktiv && effektek.sugo-szoveg != "";
+    out property <length> csempe-sugo-kozep: effektek.x + effektek.sugo-kozep;
+    out property <length> csempe-sugo-teto: effektek.y + effektek.sugo-teto;
     callback esemeny(string, float);
 
     width: 280px;
@@ -631,7 +634,14 @@ export component NezoSzerkeszto inherits Rectangle {
         y: 83px;
         szoveg: panel.sugo-szoveg;
     }
-    if !panel.ful-sugo-aktiv && panel.sugo-szoveg != "": Eszkoztipp {
+    // a csempe súgója a PicasaPy (Qt) szerint a gazdája fölött középen, az ablakon belül
+    if panel.csempe-sugo-aktiv: Eszkoztipp {
+        x: clamp(round((panel.csempe-sugo-kozep - self.width / 2) / 1px) * 1px,
+            0px, root.width - self.width);
+        y: panel.y + panel.csempe-sugo-teto - 24px;
+        szoveg: panel.sugo-szoveg;
+    }
+    if !panel.ful-sugo-aktiv && !panel.csempe-sugo-aktiv && panel.sugo-szoveg != "": Eszkoztipp {
         x: 8px;
         y: 42px;
         szoveg: panel.sugo-szoveg;

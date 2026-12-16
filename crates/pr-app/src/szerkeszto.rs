@@ -273,7 +273,12 @@ fn muvelet_neve(kulcs: &str) -> String {
         "text" => "Szöveg".to_owned(),
         "finetune" | "finetune2" => "Finomhangolás".to_owned(),
         "fill" => "Derítőfény".to_owned(),
-        nev => nev.to_owned(),
+        // a PicasaPy névtárának csempe nélküli kulcsai
+        "desat" => "Szűrt FF".to_owned(),
+        "grain2" => "Filmszemcse".to_owned(),
+        "focalpixelate" => "Képpontnövelés fókuszban (örökölt)".to_owned(),
+        // a többi effekt neve a csempéjéé; az ismeretlen szűrőé a nyers kulcs
+        nev => crate::effekt_katalogus::csempe_neve(nev).unwrap_or_else(|| kulcs.to_owned()),
     }
 }
 

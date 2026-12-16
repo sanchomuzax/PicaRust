@@ -52,6 +52,16 @@ pub(crate) fn ful_csempei(ful: i32) -> &'static [Csempe] {
     }
 }
 
+/// Az effekt neve a csempéje feliratából; a Visszavonás gomb ezt írja ki.
+pub(crate) fn csempe_neve(kulcs: &str) -> Option<String> {
+    [ALAP, KREATIV, MUVESZI, OSSZEVONT]
+        .into_iter()
+        .flatten()
+        .flat_map(|csempe| std::iter::once(&csempe.alap).chain(csempe.shift.as_ref()))
+        .find(|valtozat| valtozat.kulcs.eq_ignore_ascii_case(kulcs))
+        .map(|valtozat| valtozat.sorok.join(" ").trim_end().to_owned())
+}
+
 const fn v(
     kulcs: &'static str,
     sorok: [&'static str; 2],

@@ -113,7 +113,7 @@ component EffektCsempe inherits Rectangle {
 }
 
 component CsempeRacs inherits Rectangle {
-    callback sugo-valtozas(string);
+    callback sugo-valtozas(string, int);
 
     width: 276px;
     height: 10px + ceil(EffektAllapot.csempek.length / 3) * 92px - 2px;
@@ -123,7 +123,7 @@ component CsempeRacs inherits Rectangle {
         y: 10px + floor(i / 3) * 92px;
         adat: adat;
         sorszam: i;
-        sugo-valtozas(szoveg) => { root.sugo-valtozas(szoveg); }
+        sugo-valtozas(szoveg) => { root.sugo-valtozas(szoveg, i); }
     }
 }
 
@@ -131,7 +131,23 @@ component CsempeRacs inherits Rectangle {
 export component EffektFul inherits Rectangle {
     in-out property <string> sugo-szoveg;
     property <int> ful: EffektAllapot.ful;
-    changed ful => { root.sugo-szoveg = ""; }
+    property <int> sugo-csempe;
+    property <length> gorgetes;
+    // a súgó gazdacsempéjének közepe és teteje ezen az elemen belül
+    out property <length> sugo-kozep: 48px + mod(root.sugo-csempe, 3) * 88px;
+    out property <length> sugo-teto:
+        10px + floor(root.sugo-csempe / 3) * 92px + root.gorgetes;
+    changed ful => {
+        root.sugo-szoveg = "";
+        root.gorgetes = 0px;
+    }
+
+    function sugo(szoveg: string, sorszam: int) {
+        if (szoveg != "") {
+            root.sugo-csempe = sorszam;
+        }
+        root.sugo-szoveg = szoveg;
+    }
 
     width: 276px;
     clip: true;
@@ -139,14 +155,15 @@ export component EffektFul inherits Rectangle {
 
     if root.ful >= 2 && root.ful < 5: CsempeRacs {
         x: 0px; y: 0px;
-        sugo-valtozas(szoveg) => { root.sugo-szoveg = szoveg; }
+        sugo-valtozas(szoveg, sorszam) => { root.sugo(szoveg, sorszam); }
     }
     if root.ful == 5: Flickable {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         viewport-height: racs.height;
+        changed viewport-y => { root.gorgetes = self.viewport-y; }
         racs := CsempeRacs {
             x: 0px; y: 0px;
-            sugo-valtozas(szoveg) => { root.sugo-szoveg = szoveg; }
+            sugo-valtozas(szoveg, sorszam) => { root.sugo(szoveg, sorszam); }
         }
     }
 }
