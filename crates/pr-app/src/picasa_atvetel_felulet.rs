@@ -156,6 +156,7 @@ struct Allapot {
     interaktiv_kereses_kell: bool,
     adat: crate::picasa_atvetel::AdatImportAllapot,
     rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
+    rejtett_jelszo_import_utan: Option<Rc<dyn Fn()>>,
     telepitesek: Vec<PicasaTelepites>,
     javaslatok: Vec<JavasoltMappa>,
     kornyezet: KeresesiKornyezet,
@@ -186,6 +187,7 @@ struct Bekotes {
     gyorstar: PathBuf,
     iro: Option<Rc<BeallitasIro>>,
     rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
+    rejtett_jelszo_import_utan: Rc<dyn Fn()>,
     kornyezet: KeresesiKornyezet,
     lekepzes: UtvonalLekepzes,
     ujratoltes: Rc<dyn Fn()>,
@@ -199,6 +201,7 @@ pub(crate) fn bekot(
     gyorstar: PathBuf,
     iro: Option<Rc<BeallitasIro>>,
     rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
+    rejtett_jelszo_import_utan: impl Fn() + 'static,
     ujratoltes: impl Fn() + 'static,
 ) -> Kezelo {
     let kornyezet = keresesi_kornyezet();
@@ -210,6 +213,7 @@ pub(crate) fn bekot(
             gyorstar,
             iro,
             rejtett_jelszo,
+            rejtett_jelszo_import_utan: Rc::new(rejtett_jelszo_import_utan),
             kornyezet,
             lekepzes: UtvonalLekepzes::Alapertelmezett,
             ujratoltes: Rc::new(ujratoltes),
@@ -277,6 +281,7 @@ pub(crate) fn teszthez_bekot_szolgaltatasokkal(
             gyorstar,
             iro,
             rejtett_jelszo: Rc::new(RefCell::new(GyujtemenyAllapot::default())),
+            rejtett_jelszo_import_utan: Rc::new(|| {}),
             kornyezet,
             lekepzes,
             ujratoltes: Rc::new(ujratoltes),
@@ -291,6 +296,7 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
         gyorstar,
         iro,
         rejtett_jelszo,
+        rejtett_jelszo_import_utan,
         kornyezet,
         lekepzes,
         ujratoltes,
@@ -304,6 +310,7 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
         szolgaltatasok,
         iro: iro.clone(),
         rejtett_jelszo,
+        rejtett_jelszo_import_utan: Some(rejtett_jelszo_import_utan),
         ..Allapot::default()
     }));
     inditsd_indulasi_felderitest(

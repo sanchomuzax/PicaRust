@@ -66,7 +66,7 @@ impl Allapot {
     }
 
     fn csoport_csillagosai(&self, mappa: usize) -> impl Iterator<Item = usize> + '_ {
-        let idk: Box<dyn Iterator<Item = usize> + '_> = if self.szurt() {
+        let idk: Box<dyn Iterator<Item = usize> + '_> = if self.racs_szurt() {
             Box::new(self.szurt_csoport_idk(mappa).iter().copied())
         } else {
             match self.mappak.get(mappa) {

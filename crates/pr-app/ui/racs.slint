@@ -11,6 +11,7 @@ export struct Cella {
     kep-mag: int,
     id: int,
     kijelolt: bool,
+    rejtett: bool,
     csillag: bool,
     felirat: string,
     felirat-sav: int,
@@ -157,6 +158,8 @@ export component Racs inherits Rectangle {
                     y: 4px + (root.cella-meret * 1px - festett-mag) / 2;
                     width: festett-szel + 10px;
                     height: festett-mag + 10px;
+                    // Forrás: PicasaPy ThumbDelegate.qml:120 (opacity: cell.isHidden ? 0.45 : 1).
+                    opacity: cella.rejtett ? 0.45 : 1;
                     background: #ffffff;
                     border-width: 1px;
                     border-color: cella.kijelolt ? #ffffff : #d9d9d9;
@@ -166,6 +169,7 @@ export component Racs inherits Rectangle {
                     y: 9px;
                     width: root.cella-meret * 1px;
                     height: root.cella-meret * 1px;
+                    opacity: cella.rejtett ? 0.45 : 1;
                     source: cella.kep;
                     image-fit: contain;
                 }
@@ -174,6 +178,7 @@ export component Racs inherits Rectangle {
                     y: 9px;
                     width: root.cella-meret * 1px;
                     height: root.cella-meret * 1px;
+                    opacity: cella.rejtett ? 0.45 : 1;
                     background: #fbfbfb;
                 }
                 // A PicasaPy ThumbDelegate.qml csillagjelvénye saját rajzzal. A hely és a méret
@@ -184,6 +189,7 @@ export component Racs inherits Rectangle {
                     y: (root.cella-meret * 1px + festett-mag) / 2 - 6px;
                     width: 14px;
                     height: 13px;
+                    opacity: cella.rejtett ? 0.45 : 1;
                     source: @image-url("csillag.svg");
                     image-fit: contain;
                 }

@@ -1,6 +1,7 @@
 // PicaRust-próba: menüsor, rács, oldalsáv, keresősáv, nézetmenü és egyképes néző.
 // A 29 px-es menüsor után 35 px-es eszköztár, majd a keretezett rácsvászon következik.
 import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
+import { RejtettJelszoAllapot, RejtettJelszoReteg } from "rejtett_jelszo.slint";
 import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresesiOpciok, KeresoAllapot } from "keresosav.slint";
 import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
@@ -24,7 +25,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, AthelyezesAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, RejtettJelszoAllapot, AthelyezesAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -309,6 +310,11 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         key-pressed(event) => {
+            // a rejtett gyűjtemény kapuja modális: minden billentyű az övé
+            if (RejtettJelszoAllapot.nyitva) {
+                if (event.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) { RejtettJelszoAllapot.megse_kert(); }
+                return accept;
+            }
             // az első indítás párbeszéde modális: minden billentyű az övé (#410)
             if (root.elso-inditas-nyitva) {
                 ElsoInditasAllapot.billentyu(event.text, event.modifiers.shift);
@@ -798,4 +804,5 @@ export component AppWindow inherits Window {
         modal-bezar => { root.mappakezelo-modal-bezar(); }
         hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
+    RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

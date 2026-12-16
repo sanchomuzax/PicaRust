@@ -11,7 +11,7 @@ use super::*;
 use crate::beallitas_tar::TaroltMappalistaAdat;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::menusor;
-use crate::munkasok::InduloBeallitas;
+use crate::munkasok::{InduloAdat, InduloBeallitas};
 use crate::oldalsav;
 use crate::ures_allapot::tesztek::probaablak;
 
