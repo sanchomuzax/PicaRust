@@ -4,7 +4,7 @@
 
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{LogicalPosition, Model, Rgb8Pixel};
+use slint::{Image, LogicalPosition, Model, Rgb8Pixel};
 
 use super::mappalista_felulet_tesztek::{rajz, teszt_mappa, TesztGyorstar};
 use super::*;

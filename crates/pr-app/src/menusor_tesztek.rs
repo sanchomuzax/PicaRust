@@ -12,6 +12,7 @@ const KINYERES: &str = include_str!("../tests/data/menusor_kinyeres.tsv");
 const FUNKCIOLELTAR: &str = include_str!("../../../docs/leltar/funkcioleltar.csv");
 const NEZET_KOD: &str = include_str!("../ui/app.slint");
 const FELULET_KOD: &str = include_str!("felulet.rs");
+const NEZO_FELULET_KOD: &str = include_str!("nezo_felulet.rs");
 
 const FEJLEC: &str =
     "szint\tfajta\tazonosito\tangol\tmagyar\tgyorsbillentyu\tallapot\tjelzok\tfeltetel\tforras";
@@ -647,8 +648,12 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "az app.slint nem hívja a vissza() kezelőt"
     );
     assert!(
-        FELULET_KOD.contains("app.on_vissza("),
-        "a felulet.rs nem köti be a vissza() kezelőt"
+        FELULET_KOD.contains("nezo_felulet::bekot_visszahivasok("),
+        "a felulet.rs nem köti be a néző kezelőit"
+    );
+    assert!(
+        NEZO_FELULET_KOD.contains("app.on_vissza("),
+        "a nezo_felulet.rs nem köti be a vissza() kezelőt"
     );
     assert!(
         NEZET_KOD.contains("root.nezet-menu-valasztva("),
