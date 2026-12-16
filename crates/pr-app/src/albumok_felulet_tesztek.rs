@@ -432,6 +432,7 @@ fn a_felulet_szalan_nincs_lemez_es_adatbazis_hivas() {
         ("oldalsav_felulet.rs", include_str!("oldalsav_felulet.rs")),
         ("racs_felulet.rs", include_str!("racs_felulet.rs")),
         ("felulet.rs", include_str!("felulet.rs")),
+        ("nezo_felulet.rs", include_str!("nezo_felulet.rs")),
     ] {
         let kod = teljes
             .split_once("#[cfg(test)]")

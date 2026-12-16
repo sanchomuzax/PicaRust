@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -155,6 +156,31 @@ def _var_allando_kepre(alkalmazas, ablak):
         if egyezes >= 6:
             return kep
     return ablak.grabWindow()
+
+
+def _allapotsor_kivagas(ablak, kep, cel: Path) -> str:
+    from PySide6.QtCore import QObject, QPointF
+
+    sav = ablak.findChild(QObject, "trayInfoBar")
+    if sav is None:
+        raise RuntimeError("a trayInfoBar nem talalhato")
+    sarok = sav.mapToScene(QPointF(0, 0))
+    x, y = round(sarok.x()), round(sarok.y())
+    szeles = min(round(sav.property("width")), kep.width() - x)
+    magas = round(sav.property("height"))
+    print(
+        f"picasapy allapotsor: hely=({x},{y}), lathato={szeles}x{magas}, "
+        f"elem={round(sav.property('width'))}x{magas}"
+    )
+    felirat = ablak.findChild(QObject, "trayInfoText")
+    nyers_szoveg = str(felirat.property("nyersSzoveg")) if felirat is not None else ""
+    if not nyers_szoveg.strip():
+        raise RuntimeError(f"ures a PicasaPy allapotsorszovege: {cel.stem}")
+    cel.with_suffix(".txt").write_text(nyers_szoveg, encoding="utf-8")
+    print(f"picasapy allapotsor szoveg ({cel.stem}): {nyers_szoveg}")
+    if not kep.copy(x, y, szeles, magas).save(str(cel)):
+        raise RuntimeError(f"az allapotsor kep nem mentheto: {cel}")
+    return nyers_szoveg
 
 
 def _rust_szoveg(szoveg: str) -> str:
@@ -533,6 +559,50 @@ def kepeket_keszit(
             invoke(kiserleti_menu, "close()")
             invoke(eszkoz_menu, "close()")
 
+        if (
+            gyoker_mappa_nevek is None
+            and not splitter_measure
+            and not olvasatlan_mappa
+            and not rejtett
+        ):
+            state.controller.setThumbCaptionMode("none")
+            ablak.setProperty("selectedIndexes", [0])
+            ablak.setProperty("selectedIndex", 0)
+            racs_kep = _var_allando_kepre(qt_app, ablak)
+            _allapotsor_kivagas(ablak, racs_kep, kimenet / "picasapy-allapotsor-racs.png")
+            ablak.setProperty("viewerOpen", True)
+            hatarido = time.monotonic() + 5.0
+            viewer = None
+            while time.monotonic() < hatarido:
+                qt_app.processEvents()
+                viewer = ablak.findChild(QObject, "photoViewer")
+                if viewer is not None:
+                    break
+                time.sleep(0.05)
+            if viewer is None:
+                raise RuntimeError("a photoViewer nem toltodott be")
+            viewer.setProperty("currentIndex", 0)
+            nezo_kep = _var_allando_kepre(qt_app, ablak)
+            nezo_szoveg = _allapotsor_kivagas(
+                ablak, nezo_kep, kimenet / "picasapy-allapotsor-nezo.png"
+            )
+            if not re.fullmatch(
+                r"2024-nyar > kep-0\.jpg\s+.+?\s+\(7 / 1\)(?:\s+.+)?", nezo_szoveg
+            ):
+                raise RuntimeError(f"a PicasaPy nézőszöveg alakja nem mért képadatsor: {nezo_szoveg!r}")
+
+            from PySide6.QtTest import QTest
+
+            QTest.keyClick(ablak, Qt.Key.Key_Right)
+            if int(viewer.property("currentIndex")) != 1:
+                raise RuntimeError("a valódi jobbra billentyűesemény nem lapozott a nézőben")
+            nezo_lapozott_kep = _var_allando_kepre(qt_app, ablak)
+            _allapotsor_kivagas(
+                ablak,
+                nezo_lapozott_kep,
+                kimenet / "picasapy-allapotsor-nezo-lapozott.png",
+            )
+
         if gyoker_mappa_nevek is None and not olvasatlan_mappa and not rejtett:
             meresi_kepek_keszit(keptar, picasapy)
             with open_index(state.data_dir / "index.db") as conn:
@@ -685,6 +755,9 @@ def main() -> int:
         return 0
     if args.munka is None or args.kimenet is None:
         parser.error("--munka es --kimenet szukseges, ha nincs --rust-minta")
+    os.environ["TZ"] = "UTC"
+    if hasattr(time, "tzset"):
+        time.tzset()
     kepeket_keszit(
         picasapy,
         args.munka.resolve(),

@@ -285,11 +285,14 @@ impl Allapot {
         mappak: &[Mappa],
         valtozasok: &Valtozasok,
     ) -> Vec<Munka> {
+        // A néző a PicasaPy viewerPhotoAnchor viselkedése szerint a fotót követi.
+        let regi_nezett = self.nezett;
+        let regi_nezett_ut =
+            regi_nezett.and_then(|id| self.fotok.get(id).map(|foto| foto.ut.clone()));
         let regi_fotok = std::mem::take(&mut self.fotok);
         let regi_kepek = std::mem::take(&mut self.kepek);
         let regi_sorrend = std::mem::take(&mut self.kep_sorrend);
         let regi_kert = std::mem::take(&mut self.kert);
-        let regi_nezett = self.nezett;
         let mut uj_fotok = Vec::new();
         let mut uj_mappak = Vec::with_capacity(mappak.len());
         for mappa in mappak {
@@ -355,11 +358,12 @@ impl Allapot {
             }
         }
 
-        // A PicasaPy nézője modellcsere után a korábbi számszerű soron marad,
-        // akkor is, ha az index ideiglenesen a lista végén túlra esik.
-        // Ha a lista később újra megnő, a megjelenítő az új képet mutatja.
-        self.nezett = regi_nezett;
+        let uj_nezett = regi_nezett_ut
+            .as_ref()
+            .and_then(|ut| uj_sorok.get(ut).copied())
+            .or(regi_nezett);
         self.fotok = uj_fotok;
+        self.nezett = uj_nezett;
         self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;
@@ -433,6 +437,24 @@ impl Allapot {
         let foto = self.fotok.get(id)?.clone();
         self.nezett = Some(id);
         Some((foto, self.kepek.get(&id).cloned()))
+    }
+
+    /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
+    pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
+        let id = self.nezett?;
+        let hely = self.foto_helye(id)?;
+        let cel_hely = match irany {
+            -1 => hely.checked_sub(1)?,
+            1 => hely.checked_add(1)?,
+            _ => return None,
+        };
+        let cel = self.foto_a_helyen(cel_hely)?;
+        let mappa = |id: usize| {
+            self.mappak.iter().position(|m| {
+                id >= m.tartomany.elso && id.saturating_sub(m.tartomany.elso) < m.tartomany.db
+            })
+        };
+        (mappa(id) == mappa(cel)).then_some(cel)
     }
 
     /// Az adott sorszámú mappa útvonala.

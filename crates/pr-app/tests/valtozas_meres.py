@@ -13,8 +13,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from PySide6.QtCore import QCoreApplication, QUrl
-from PySide6.QtQml import QJSEngine, QQmlComponent, QQmlEngine
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtQml import QJSEngine
 
 from valtozas_mintak import (
     _BEJARHATATLAN_MINTAK,
@@ -82,6 +82,13 @@ def _evaluate(engine: QJSEngine, source: str, label: str) -> None:
         raise RuntimeError(f"QJSEngine hiba ({label}): {value.toString()}")
 
 
+def _integer(engine: QJSEngine, source: str, label: str) -> int:
+    value = engine.evaluate(source, label)
+    if value.isError():
+        raise RuntimeError(f"QJSEngine hiba ({label}): {value.toString()}")
+    return value.toInt()
+
+
 def _viewer_measure(root: Path) -> list[str]:
     sys.path.insert(0, str(root / "src"))
     from picasapy.app.photo_grid_model import PhotoGridModel
@@ -132,51 +139,58 @@ def _viewer_measure(root: Path) -> list[str]:
         "nézőmodell",
     )
     _evaluate(engine, "viewer._photoPar(viewer.currentIndex).url", "kezdeti nézőkép")
-    state_path = root / "src/picasapy/app/qml/PicasaPy/PhotoViewerState.qml"
-    qml_engine = QQmlEngine()
-    component = QQmlComponent(qml_engine, QUrl.fromLocalFile(str(state_path)))
-    state = component.create()
-    if state is None:
-        raise RuntimeError("Nem tölthető be a PicasaPy PhotoViewerState")
-    state.setProperty("photosModel", model)
-    state.setProperty("currentIndex", 1)
-    QCoreApplication.processEvents()
-    model.set_photos((a, c))
-    QCoreApplication.processEvents()
+
+    workspace_path = root / "src/picasapy/app/qml/PicasaPy/MainWindowWorkspace.qml"
+    workspace_source = workspace_path.read_text(encoding="utf-8")
+    for name in ("capture", "restore"):
+        _evaluate(engine, _function(workspace_source, name, workspace_path), name)
+    _evaluate(
+        engine,
+        "var workspace = {hostWindow: {viewerOpen: true}, "
+        "hostController: {photos: photosModel}}; "
+        "var photoViewerLoader = {item: viewer}; "
+        "var viewerPhotoAnchor = {pendingPhotoId: '', capture: capture, restore: restore};",
+        "nézőkép-horgony",
+    )
+
+    def photos_change(fotok: tuple[PhotoRecord, ...]) -> None:
+        _evaluate(engine, "viewerPhotoAnchor.capture()", "nézőkép-horgony mentése")
+        model.set_photos(fotok)
+        QCoreApplication.processEvents()
+        _evaluate(engine, "viewerPhotoAnchor.restore()", "nézőkép-horgony visszaállítása")
+
+    photos_change((a, c))
     kozepso = engine.evaluate("viewer._photoPar(viewer.currentIndex).url")
     if kozepso.isError():
         raise RuntimeError(f"QJSEngine hiba (törölt középső kép): {kozepso.toString()}")
-    kozepso_sor = state.property("currentIndex")
+    kozepso_sor = _integer(engine, "viewer.currentIndex", "törölt középső kép sorszáma")
 
     model.set_photos((a, b, c))
-    state.setProperty("currentIndex", 2)
     engine.evaluate("viewer.currentIndex = 2")
-    model.set_photos((a, b))
+    photos_change((a, b))
     QCoreApplication.processEvents()
     utolso = engine.evaluate("viewer._photoPar(viewer.currentIndex).url")
     if utolso.isError():
         raise RuntimeError(f"QJSEngine hiba (törölt utolsó kép): {utolso.toString()}")
-    utolso_sor = state.property("currentIndex")
+    utolso_sor = _integer(engine, "viewer.currentIndex", "törölt utolsó kép sorszáma")
 
-    model.set_photos((a, b, d))
-    QCoreApplication.processEvents()
+    photos_change((a, b, d))
     utolso_ujra_novekedett = engine.evaluate("viewer._photoPar(viewer.currentIndex).url")
     if utolso_ujra_novekedett.isError():
         raise RuntimeError(
             f"QJSEngine hiba (megnőtt lista kiesett indexnél): {utolso_ujra_novekedett.toString()}"
         )
-    utolso_ujra_novekedett_sor = state.property("currentIndex")
+    utolso_ujra_novekedett_sor = _integer(
+        engine, "viewer.currentIndex", "megnőtt lista nézősora"
+    )
 
     model.set_photos((a, b, c))
-    state.setProperty("currentIndex", 1)
     engine.evaluate("viewer.currentIndex = 1")
-    QCoreApplication.processEvents()
-    model.set_photos((b, c))
-    QCoreApplication.processEvents()
+    photos_change((b, c))
     elotte_torolt = engine.evaluate("viewer._photoPar(viewer.currentIndex).url")
     if elotte_torolt.isError():
         raise RuntimeError(f"QJSEngine hiba (nézett előtti kép törlése): {elotte_torolt.toString()}")
-    elotte_torolt_sor = state.property("currentIndex")
+    elotte_torolt_sor = _integer(engine, "viewer.currentIndex", "nézett előtti kép törlése utáni sor")
     return [
         f"nezo_kozepso_kep_torlese|{kozepso_sor}|{kozepso.toString()}",
         f"nezo_utolso_kep_torlese|{utolso_sor}|{utolso.toString()}",
@@ -595,6 +609,9 @@ def main() -> int:
         print("Állítsd be a PICASAPY_ROOT változót a PicasaPy munkafára.", file=sys.stderr)
         return 2
     measured = _measured_table(Path(root_value))
+    if "--measure" in sys.argv[1:]:
+        sys.stdout.write(measured)
+        return 0
     tests_dir = Path(__file__).resolve().parents[1] / "src"
     expected_specs = (
         (tests_dir / "valtozas_alkalmaz_tesztek.rs", "PICASAPY_MERES"),

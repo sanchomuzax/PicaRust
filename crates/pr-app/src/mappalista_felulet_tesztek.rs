@@ -83,6 +83,7 @@ impl Kezelo {
             &kezelo.oldalsav_kezelo,
             &kezelo.eredmeny_ki,
             &kezelo.felulet_ki,
+            kezelo.sav.prioritas(),
         );
         kezelo
     }
