@@ -19,8 +19,6 @@ use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
-#[cfg(test)]
-use crate::munkasok::InduloAdat;
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
 use crate::racsmodell::{kep_slintbe, Allapot, RacsModell};
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};

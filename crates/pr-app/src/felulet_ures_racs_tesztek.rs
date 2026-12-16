@@ -3,6 +3,7 @@
 use std::sync::mpsc::RecvTimeoutError;
 
 use super::*;
+use crate::munkasok::InduloAdat;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::ures_allapot::{OlvasasJelzo, OLVASAS_KUSZOB};
 
