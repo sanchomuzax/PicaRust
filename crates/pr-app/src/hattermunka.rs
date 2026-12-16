@@ -87,7 +87,22 @@ impl Hatterjelzo {
 
     /// A kiírandó szöveg; `None`, ha nincs mit mutatni.
     pub(super) fn felirat(&self) -> Option<String> {
-        self.lathato_ota.and_then(|_| kiirt(&self.futok))
+        self.felirat_szurovel(|_| true)
+    }
+
+    /// A nézőben nem látható arckeresést kihagyó állapot.
+    pub(super) fn nezo_felirat(&self) -> Option<String> {
+        self.felirat_szurovel(|munka| munka != Hattermunka::Arckereses)
+    }
+
+    fn felirat_szurovel(&self, marad: impl Fn(Hattermunka) -> bool) -> Option<String> {
+        let lathato: Vec<_> = self
+            .futok
+            .iter()
+            .copied()
+            .filter(|&munka| marad(munka))
+            .collect();
+        self.lathato_ota.and_then(|_| kiirt(&lathato))
     }
 
     /// A megszűnt munkák kiesnek, az újak a sor végére kerülnek.

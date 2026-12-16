@@ -11,7 +11,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, VecModel};
+use slint::{ComponentHandle, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::beallitas_tar::BeallitasIro;
@@ -42,6 +42,8 @@ mod konyvtar_valtozas;
 
 #[path = "allapotsor.rs"]
 mod allapotsor;
+#[path = "nezo_felulet.rs"]
+mod nezo_felulet;
 
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
@@ -335,10 +337,6 @@ impl Kezelo {
 
     fn kuldd_borito_munkakat(&self) {
         oldalsav_felulet::kuldd_borito_munkakat(&self.allapot, &self.oldalsav_kezelo);
-    }
-
-    pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
-        racs_felulet::kep_megnyitasa(app, &self.allapot, id, &self.eredmeny_ki)
     }
 
     pub(crate) fn varj_indulora(
@@ -690,6 +688,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         &kezelo.oldalsav_kezelo,
         &eredmeny_ki,
         &kezelo.felulet_ki,
+        kezelo.sav.prioritas(),
     );
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
@@ -730,29 +729,14 @@ fn visszahivasok(
     oldalsav_kezelo: &Rc<RefCell<OldalsavKezelo>>,
     ki: &Sender<Eredmeny>,
     felulet_ki: &Sender<FeluletiEsemeny>,
+    prioritas: allapotsor::StatusPrioritas,
 ) {
     oldalsav_felulet::bekot_visszahivasok(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
 
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
 
-    let (gyenge, a, ki) = (app.as_weak(), Rc::clone(allapot), ki.clone());
-    app.on_kep_megnyitva(move |id| {
-        let Some(app) = gyenge.upgrade() else { return };
-        racs_felulet::kep_megnyitasa(&app, &a, id as usize, &ki);
-    });
-
-    let (gyenge, a, esc_ki) = (app.as_weak(), Rc::clone(allapot), felulet_ki.clone());
-    app.on_vissza(move || {
-        let Some(app) = gyenge.upgrade() else { return };
-        // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
-        if !app.get_nezo_nyitva() {
-            let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
-        }
-        a.borrow_mut().nezett = None;
-        app.set_nezo_nyitva(false);
-        app.set_nezo_kep(Image::default());
-    });
+    nezo_felulet::bekot_visszahivasok(app, allapot, ki, felulet_ki, &prioritas);
 }
 
 #[cfg(test)]
