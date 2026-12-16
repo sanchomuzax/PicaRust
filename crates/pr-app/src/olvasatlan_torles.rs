@@ -138,6 +138,18 @@ impl OlvasatlanTorlo {
     }
 }
 
+impl OlvasatlanTorlesVarakozas {
+    /// Megvárja az összes elindított törlőszál befejezését a tesztek takarítása előtt.
+    #[cfg(test)]
+    pub(crate) fn kivar(&self) {
+        let (aktiv, kesz) = &*self.aktiv;
+        let mut aktiv = aktiv.lock().unwrap_or_else(PoisonError::into_inner);
+        while *aktiv > 0 {
+            aktiv = kesz.wait(aktiv).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+}
+
 struct OlvasatlanTorlesBefejezo(OlvasatlanTorlesVarakozas);
 
 impl Drop for OlvasatlanTorlesBefejezo {

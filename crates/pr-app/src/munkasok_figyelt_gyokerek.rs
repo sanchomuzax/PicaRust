@@ -145,14 +145,10 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     indit_figyeloszalat(move || {
-        let (valtozott, valtozas_esemeny) =
-            mappafigyelo_lepes_belso(&gyoker, &gyorstar, &mut elozo, &mut ismert, None)?;
+        let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut ismert, &ki)?;
         let lista = albumok
             .as_mut()
             .and_then(|forras| forras.frissites(&elozo, valtozott));
-        if let Some(esemeny) = valtozas_esemeny {
-            ki.send(esemeny).ok()?;
-        }
         if let Some(lista) = lista {
             ki.send(Eredmeny::AlbumAdat(lista, None)).ok()?;
         }
@@ -160,7 +156,6 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     })
 }
 
-#[cfg(test)]
 pub(crate) fn mappafigyelo_lepes(
     gyoker: &Path,
     gyorstar: &Path,
@@ -168,17 +163,6 @@ pub(crate) fn mappafigyelo_lepes(
     ismert: &mut HashSet<PathBuf>,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
-    mappafigyelo_lepes_belso(gyoker, gyorstar, elozo, ismert, Some(ki))
-        .map(|(valtozott, _)| valtozott)
-}
-
-fn mappafigyelo_lepes_belso(
-    gyoker: &Path,
-    gyorstar: &Path,
-    elozo: &mut Vec<Mappa>,
-    ismert: &mut HashSet<PathBuf>,
-    azonnali_ertesites: Option<&Sender<Eredmeny>>,
-) -> Option<(bool, Option<Eredmeny>)> {
     let gyoker = feloldott_gyoker(gyoker);
     let mut gyokerek = vec![gyoker.clone()];
     gyokerek.retain(|ut| !ut.as_os_str().is_empty());
@@ -206,11 +190,11 @@ fn mappafigyelo_lepes_belso(
         .map(|ut| feloldott_utvonal(ut))
         .collect::<Vec<_>>();
     if kizaras_kiuritene(elozo, &mappak, &kizart_feloldva) {
-        return Some((false, None));
+        return Some(false);
     }
     let valtozasok = pr_scan::kulonbseg(elozo, &mappak);
     if valtozasok.ures() {
-        return Some((false, None));
+        return Some(false);
     }
     for ut in &gyokerek {
         for al in konyvtar::almappak(ut) {
@@ -228,13 +212,7 @@ fn mappafigyelo_lepes_belso(
         valtozasok.modosult_kepek.len()
     ));
     let kovetkezo = mappak.clone();
-    let esemeny = Eredmeny::Valtozasok { valtozasok, mappak };
-    let esemeny = if let Some(ki) = azonnali_ertesites {
-        ki.send(esemeny).ok()?;
-        None
-    } else {
-        Some(esemeny)
-    };
+    ki.send(Eredmeny::Valtozasok { valtozasok, mappak }).ok()?;
     *elozo = kovetkezo;
-    Some((true, esemeny))
+    Some(true)
 }

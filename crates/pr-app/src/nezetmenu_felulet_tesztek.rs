@@ -2,7 +2,6 @@
 //! a teszt a hasáb fejlécének menügombját, majd a tételt nyomja meg, és a felület állapotát
 //! olvassa.
 
-use pr_index::Index;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{LogicalPosition, Model, Rgb8Pixel};
@@ -617,61 +616,6 @@ fn elakadt_ironal_a_kilepes_egyszer_var_legfeljebb_ket_masodpercig() -> Result<(
 }
 
 #[test]
-fn a_bezaras_megvarja_az_olvasatlan_torleset_foglalt_indexsornal() -> Result<(), String> {
-    let p = Proba::uj("olvasatlan_torles_bezaras", alap_mappak(), &[])?;
-    let mappa = PathBuf::from("/teszt/keptar/zeta");
-    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
-    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
-    index
-        .frissit(&alap_mappak())
-        .map_err(|hiba| hiba.to_string())?;
-    index
-        .olvasatlanra_allit(&mappa)
-        .map_err(|hiba| hiba.to_string())?;
-    drop(index);
-    p.kezelo
-        .oldalsav_kezelo
-        .borrow_mut()
-        .olvasatlan_betoltese(&HashSet::from([mappa.clone()]));
-
-    let (zar_kesz_ki, zar_kesz_be) = std::sync::mpsc::channel();
-    let (felold_ki, felold_be) = std::sync::mpsc::channel();
-    let index_zarolo = std::thread::spawn(move || {
-        let _sor = crate::index_sor::sorra_var();
-        let _ = zar_kesz_ki.send(());
-        let _ = felold_be.recv();
-    });
-    zar_kesz_be
-        .recv_timeout(Duration::from_secs(2))
-        .map_err(|hiba| format!("az indexsor zárolása nem indult el: {hiba}"))?;
-
-    p.kezelo
-        .oldalsav_kezelo
-        .borrow_mut()
-        .olvasatlan_torlese(&mappa.to_string_lossy());
-    let feloldo = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(250));
-        let _ = felold_ki.send(());
-    });
-    p.app.window().dispatch_event(WindowEvent::CloseRequested);
-    let maradt = Index::megnyit(&index_ut)
-        .and_then(|index| index.olvasatlan_mappak())
-        .map_err(|hiba| hiba.to_string())?;
-    feloldo
-        .join()
-        .map_err(|_| "az indexsor feloldó szála pánikolt")?;
-    index_zarolo
-        .join()
-        .map_err(|_| "az indexsort zároló szál pánikolt")?;
-
-    assert!(
-        !maradt.contains(&mappa),
-        "a bezárás előtt nem fejeződött be az indexbeli olvasatlan-törlés"
-    );
-    Ok(())
-}
-
-#[test]
 fn beallitas_mentes_azonnali_bezaraskor_es_ujrainditaskor_megmarad() -> Result<(), String> {
     let uj_gyorstar = TesztGyorstar::uj("azonnali_ujra")?;
     {
@@ -720,3 +664,6 @@ fn beallitas_mentes_azonnali_bezaraskor_es_ujrainditaskor_megmarad() -> Result<(
     .map_err(|_| "az újraindítási tesztszál pánikolt".to_owned())??;
     Ok(())
 }
+
+#[path = "nezetmenu_kilepes_tesztek.rs"]
+mod kilepes_tesztek;

@@ -53,6 +53,7 @@ impl Kezelo {
         lista: AlbumLista,
         forras: Option<AlbumForras>,
     ) {
+        let frissites_eredmeny = forras.is_none();
         let indulo_olvasatlan = forras
             .as_ref()
             .map(|albumok| albumok.indulo_olvasatlan().clone())
@@ -62,6 +63,10 @@ impl Kezelo {
             if !indulo_olvasatlan.is_empty() {
                 oldalsav.olvasatlan_betoltese(&indulo_olvasatlan);
                 oldalsav.szinkronizal(app);
+            }
+            if frissites_eredmeny {
+                let lezarhato = !self.kereses.borrow().adatkeres_fuggoben();
+                oldalsav.index_frissites_kesz(lezarhato);
             }
             oldalsav.albumok.forras_atvetele(forras);
             oldalsav.albumok.alkalmaz(app, lista);

@@ -564,7 +564,7 @@ pub(crate) fn naptar_datum(mp: i64) -> Option<(i64, usize, i64)> {
     (1..=12).contains(&honap).then_some((ev, honap, nap))
 }
 
-fn osszehasonlito_alak(ut: &str) -> String {
+pub(crate) fn osszehasonlito_alak(ut: &str) -> String {
     if cfg!(windows) {
         ut.to_lowercase().replace('\\', "/")
     } else {
