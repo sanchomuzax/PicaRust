@@ -528,7 +528,12 @@ impl Kezelo {
                     .mappa_leiras_frissit(&mappa, szoveg);
                 erintett.extend(sorok);
             }
-            Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
+            Eredmeny::AlbumAdat(lista, forras) => {
+                self.album_adat_erkezett(app, lista, forras, true)
+            }
+            Eredmeny::AlbumAdatIndexNelkul(lista) => {
+                self.album_adat_erkezett(app, lista, None, false)
+            }
             Eredmeny::Nagy { id, foto, kep } => {
                 let allapot = self.allapot.borrow();
                 if allapot.nezett == Some(id) && allapot.fotok.get(id) == Some(&foto) {

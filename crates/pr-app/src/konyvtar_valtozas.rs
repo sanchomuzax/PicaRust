@@ -52,8 +52,9 @@ impl Kezelo {
         app: &AppWindow,
         lista: AlbumLista,
         forras: Option<AlbumForras>,
+        index_frissult: bool,
     ) {
-        let frissites_eredmeny = forras.is_none();
+        let frissites_eredmeny = forras.is_none() && index_frissult;
         let indulo_olvasatlan = forras
             .as_ref()
             .map(|albumok| albumok.indulo_olvasatlan().clone())

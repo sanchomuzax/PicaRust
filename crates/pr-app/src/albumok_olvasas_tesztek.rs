@@ -207,3 +207,52 @@ fn a_foglalt_index_utan_ujra_probalja_majd_index_nelkul_adja_a_listat() -> Resul
     assert_eq!(tokenek(&lista), ["]star", "uj"]);
     Ok(())
 }
+
+#[test]
+fn harom_indexhiba_es_visszaeses_utan_helyreallo_indexnel_ujra_frissit() -> Result<(), String> {
+    let gyoker = Gyoker::uj("helyreallo-index")?;
+    let mut mappak = [gyoker.mappa("[.album:uj]\nname=Uj\ntoken=uj\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+
+    let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
+    index
+        .olvasottra_allit(&mappak[0].ut)
+        .map_err(|h| h.to_string())?;
+    drop(index);
+
+    // uj kep erkezik, kozben az index atmenetileg nem nyithato
+    std::fs::write(mappak[0].ut.join("b.jpg"), b"b").map_err(|h| h.to_string())?;
+    mappak[0].fotok.push(Foto {
+        ut: mappak[0].ut.join("b.jpg"),
+        meret: 1,
+        mtime_ns: 2,
+    });
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    let mentett = gyorstar.join("index.sqlite.bak");
+    std::fs::rename(&index_ut, &mentett).map_err(|h| h.to_string())?;
+    std::fs::create_dir(&index_ut).map_err(|h| h.to_string())?;
+
+    assert!(forras.frissites(&mappak, true).is_none());
+    assert!(forras.frissites(&mappak, false).is_none());
+    let tartalek = forras
+        .frissites(&mappak, false)
+        .ok_or("a harmadik proba utan sem adott tartalek listat")?;
+    assert_eq!(tokenek(&tartalek), ["]star", "uj"]);
+
+    // az index helyreall; ujabb lemezvaltozas nelkul is be kell potolnia az indexfrissitest
+    std::fs::remove_dir(&index_ut).map_err(|h| h.to_string())?;
+    std::fs::rename(&mentett, &index_ut).map_err(|h| h.to_string())?;
+    let friss = forras
+        .frissites(&mappak, false)
+        .ok_or("a helyreallt indexnel elmaradt a potlo indexfrissites")?;
+    assert_eq!(tokenek(&friss), ["]star", "uj"]);
+    let index = Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
+    assert_eq!(
+        index.olvasatlan_mappak().map_err(|h| h.to_string())?,
+        HashSet::from([mappak[0].ut.clone()]),
+        "a potlo frissites nem irta az uj kepet az indexbe"
+    );
+    Ok(())
+}

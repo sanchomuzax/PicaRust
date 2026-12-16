@@ -45,6 +45,7 @@ struct Kereso {
     index_ut: PathBuf,
     index: Option<Index>,
     konyvtar: Option<Konyvtar>,
+    utolso_frissites_hibas: bool,
 }
 
 impl Kereso {
@@ -53,6 +54,7 @@ impl Kereso {
             index_ut,
             index: None,
             konyvtar: None,
+            utolso_frissites_hibas: false,
         }
     }
 
@@ -69,11 +71,12 @@ impl Kereso {
                     KeresoKeres::Szures { sorszam, szuro } => szures = Some((sorszam, szuro)),
                 }
             }
-            let mut frissites_hiba = false;
             if let Some(mappak) = mappak {
-                frissites_hiba = !self.frissit(&mappak);
+                self.utolso_frissites_hibas = !self.frissit(&mappak);
             }
-            if adatkeresek > 0 && !self.allapot_adatokat_kuld(ki, adatkeresek, frissites_hiba) {
+            if adatkeresek > 0
+                && !self.allapot_adatokat_kuld(ki, adatkeresek, self.utolso_frissites_hibas)
+            {
                 return;
             }
             let Some((sorszam, szuro)) = szures else {

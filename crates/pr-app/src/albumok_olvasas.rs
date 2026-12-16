@@ -42,6 +42,8 @@ pub(crate) struct AlbumForras {
     indulo_olvasatlan: HashSet<PathBuf>,
     fuggoben: bool,
     sikertelen: u8,
+    index_elmaradt: bool,
+    utolso_index_frissult: bool,
 }
 
 impl AlbumForras {
@@ -53,6 +55,8 @@ impl AlbumForras {
             indulo_olvasatlan: HashSet::new(),
             fuggoben: false,
             sikertelen: 0,
+            index_elmaradt: false,
+            utolso_index_frissult: false,
         }
     }
 
@@ -63,21 +67,30 @@ impl AlbumForras {
     ) -> (Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>) {
         // az ujjlenyomat az olvasás előtt készül, így a közben történt írás nem vész el
         self.inik = ini_ujjlenyomat(mappak, &self.inik);
+        let (eredmeny, index_frissult) = match self.indexbol(mappak, true) {
+            Ok(eredmeny) => (eredmeny, true),
+            Err(hiba) => {
+                naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
+                let (lista, csillagos) = index_nelkul(mappak);
+                (
+                    IndexEredmeny {
+                        sorok: oldalsav::rendezesi_sorok_mappakbol(mappak),
+                        lista,
+                        csillagos,
+                        olvasatlan: HashSet::new(),
+                    },
+                    false,
+                )
+            }
+        };
         let IndexEredmeny {
             sorok,
             lista,
             csillagos,
             olvasatlan,
-        } = self.indexbol(mappak, true).unwrap_or_else(|hiba| {
-            naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
-            let (lista, csillagos) = index_nelkul(mappak);
-            IndexEredmeny {
-                sorok: oldalsav::rendezesi_sorok_mappakbol(mappak),
-                lista,
-                csillagos,
-                olvasatlan: HashSet::new(),
-            }
-        });
+        } = eredmeny;
+        self.index_elmaradt = !index_frissult;
+        self.utolso_index_frissult = index_frissult;
         self.csillagos = csillagos.clone();
         self.indulo_olvasatlan = olvasatlan;
         (sorok, lista, csillagos)
@@ -86,6 +99,11 @@ impl AlbumForras {
     /// Az induláskor olvasatlan mappák: a tárolt jelölés, az induló frissítés (új képek) után.
     pub(crate) fn indulo_olvasatlan(&self) -> &HashSet<PathBuf> {
         &self.indulo_olvasatlan
+    }
+
+    /// Igaz, ha a legutóbbi `frissites` valóban frissítette az indexet (nem tartalék visszaesés).
+    pub(crate) fn utolso_index_frissult(&self) -> bool {
+        self.utolso_index_frissult
     }
 
     /// Új albumlista, ha a képek vagy az ini-fájlok változtak az előző olvasás óta.
@@ -97,24 +115,30 @@ impl AlbumForras {
         let inik = ini_ujjlenyomat(mappak, &self.inik);
         self.fuggoben |= kepek_valtoztak || inik != self.inik;
         self.inik = inik;
-        if !self.fuggoben {
+        if !self.fuggoben && !self.index_elmaradt {
             return None;
         }
-        let (lista, csillagos) = match self.indexbol(mappak, false) {
+        let (lista, csillagos, index_frissult) = match self.indexbol(mappak, false) {
             Ok(IndexEredmeny {
                 lista, csillagos, ..
-            }) => (lista, csillagos),
+            }) => (lista, csillagos, true),
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
+                if !self.fuggoben {
+                    return None;
+                }
                 self.sikertelen += 1;
                 if self.sikertelen < INDEX_PROBAK {
                     return None;
                 }
-                index_nelkul(mappak)
+                let (lista, csillagos) = index_nelkul(mappak);
+                (lista, csillagos, false)
             }
         };
         self.fuggoben = false;
         self.sikertelen = 0;
+        self.index_elmaradt = !index_frissult;
+        self.utolso_index_frissult = index_frissult;
         self.csillagos = csillagos;
         Some(lista)
     }
@@ -127,7 +151,19 @@ impl AlbumForras {
         // az őr az index lezárása után enged tovább
         let _sor = index_sor::sorra_var();
         let mut index = Index::megnyit(&self.index_ut)?;
+        let fuggoben_olvasott = if indulo {
+            crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&self.index_ut)
+        } else {
+            Vec::new()
+        };
+        let utolag_olvasottra = utolag_olvasottra_mappak(&index, mappak, &fuggoben_olvasott)?;
         index.frissit(mappak)?;
+        for mappa in &utolag_olvasottra {
+            index.olvasottra_allit(mappa)?;
+        }
+        if !fuggoben_olvasott.is_empty() {
+            crate::olvasatlan_torles::fuggoben_olvasott_torol(&self.index_ut);
+        }
         // a jelölést a frissítés írja (új kép), ezért csak utána olvasható; a keresőszál is
         // frissít, így a jelölés az indexben él, nem az induló összevetésben
         let olvasatlan = if indulo {
@@ -150,6 +186,27 @@ impl AlbumForras {
             olvasatlan,
         })
     }
+}
+
+fn utolag_olvasottra_mappak(
+    index: &Index,
+    mappak: &[Mappa],
+    fuggoben_olvasott: &[(PathBuf, Vec<PathBuf>)],
+) -> Result<Vec<PathBuf>, Hiba> {
+    let mut torlendo = Vec::new();
+    for (mappa, megnyitott_kepek) in fuggoben_olvasott {
+        let mut ismert: HashSet<PathBuf> =
+            index.kepek(mappa)?.into_iter().map(|kep| kep.ut).collect();
+        ismert.extend(megnyitott_kepek.iter().cloned());
+        let van_ujabb_kep = mappak
+            .iter()
+            .find(|elem| elem.ut == *mappa)
+            .is_some_and(|elem| elem.fotok.iter().any(|foto| !ismert.contains(&foto.ut)));
+        if !van_ujabb_kep {
+            torlendo.push(mappa.clone());
+        }
+    }
+    Ok(torlendo)
 }
 
 fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {

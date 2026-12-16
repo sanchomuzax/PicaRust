@@ -665,3 +665,75 @@ fn az_osszevont_allapotsori_keresekre_egy_valasz_jon_a_darabszammal_hibanal_is(
     assert!(valaszok.try_recv().is_err());
     Ok(())
 }
+
+#[test]
+fn az_elso_kor_indexhibaja_megmarad_a_kovetkezo_korben_erkezo_allapotadatokig() -> Result<(), String>
+{
+    let p = Proba::uj()?;
+    let mentett_index = p._mappa.0.join("index.sqlite.bak");
+    std::fs::rename(&p.index_ut, &mentett_index).map_err(|h| h.to_string())?;
+    std::fs::create_dir(&p.index_ut).map_err(|h| h.to_string())?;
+
+    // 1. kor: csak Mappak (es egy Szures, hogy megvarhassuk az 1. kor veget)
+    p.kuldo
+        .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
+        .map_err(|h| h.to_string())?;
+    p.kuldo
+        .send(KeresoKeres::Szures {
+            sorszam: 1,
+            szuro: SzuroAllapot::default().kereses("tenger"),
+        })
+        .map_err(|h| h.to_string())?;
+    let elso_valasz = p
+        .valaszok
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|h| h.to_string())?;
+    assert!(matches!(
+        elso_valasz,
+        Eredmeny::Kereses {
+            sorszam: 1,
+            talalat: Err(_)
+        }
+    ));
+
+    // az index helyreall, de uj Mappak meg nem jott; a 2. korben AllapotAdatok erkezik
+    std::fs::remove_dir(&p.index_ut).map_err(|h| h.to_string())?;
+    std::fs::rename(&mentett_index, &p.index_ut).map_err(|h| h.to_string())?;
+    p.kuldo
+        .send(KeresoKeres::AllapotAdatok)
+        .map_err(|h| h.to_string())?;
+    let masodik_valasz = p
+        .valaszok
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|h| h.to_string())?;
+    assert!(
+        matches!(
+            masodik_valasz,
+            Eredmeny::AllapotAdatok {
+                adatok: None,
+                kerelmek: 1
+            }
+        ),
+        "az elso kor indexhibaja elveszett a masodik koros adatkerelemig"
+    );
+
+    // 3. kor: egy valoban sikeres Mappak frissites utan az AllapotAdatok mar adhat adatot
+    p.kuldo
+        .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
+        .map_err(|h| h.to_string())?;
+    p.kuldo
+        .send(KeresoKeres::AllapotAdatok)
+        .map_err(|h| h.to_string())?;
+    let harmadik_valasz = p
+        .valaszok
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|h| h.to_string())?;
+    assert!(matches!(
+        harmadik_valasz,
+        Eredmeny::AllapotAdatok {
+            adatok: Some(_),
+            kerelmek: 1
+        }
+    ));
+    Ok(())
+}

@@ -88,6 +88,8 @@ pub enum Eredmeny {
     },
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
+    /// Három egymás utáni indexhiba után, az index frissítése nélkül összeállított albumlista.
+    AlbumAdatIndexNelkul(AlbumLista),
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
@@ -536,17 +538,26 @@ fn indit_mappafigyelot(
             None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki)?,
         };
         let frissites = albumok.as_mut().and_then(|forras| {
-            forras
-                .frissites(&elozo, valtozott)
-                .map(|lista| (lista, forras.csillagos_kepek()))
+            forras.frissites(&elozo, valtozott).map(|lista| {
+                (
+                    lista,
+                    forras.csillagos_kepek(),
+                    forras.utolso_index_frissult(),
+                )
+            })
         });
-        if let Some((lista, csillagos)) = frissites {
+        if let Some((lista, csillagos, index_frissult)) = frissites {
             ki.send(Eredmeny::Csillagok { kepek: csillagos }).ok()?;
             ki.send(Eredmeny::MappaLeirasok {
                 leirasok: mappa_leirasok_olvas(&elozo),
             })
             .ok()?;
-            ki.send(Eredmeny::AlbumAdat(lista, None)).ok()?;
+            let eredmeny = if index_frissult {
+                Eredmeny::AlbumAdat(lista, None)
+            } else {
+                Eredmeny::AlbumAdatIndexNelkul(lista)
+            };
+            ki.send(eredmeny).ok()?;
         }
         Some(valtozott)
     })

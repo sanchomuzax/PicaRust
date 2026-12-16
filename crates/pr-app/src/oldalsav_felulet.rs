@@ -117,11 +117,8 @@ pub(crate) struct OldalsavKezelo {
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
     /// Az olvasatlan jelölés indexbeli törlése; nincs gyorstár nélkül.
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
-    /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák.
-    fuggoben_uj_kep_mappak: HashSet<String>,
-    /// Az új kép eseménye után, az indexfrissítés előtt megnyitott mappák, amelyekre az
-    /// indexfrissítés beérkezésekor újra kell indítani a háttérszálas törlést.
-    ujratorlendo_mappak: HashMap<String, PathBuf>,
+    /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák és az új képek útvonalai.
+    fuggoben_uj_kep_mappak: HashMap<String, Vec<PathBuf>>,
 }
 
 impl OldalsavKezelo {
@@ -146,8 +143,7 @@ impl OldalsavKezelo {
             kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
             olvasatlan_torlo: None,
-            fuggoben_uj_kep_mappak: HashSet::new(),
-            ujratorlendo_mappak: HashMap::new(),
+            fuggoben_uj_kep_mappak: HashMap::new(),
         }
     }
 
@@ -243,11 +239,19 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn uj_kepek_erkeztek(&mut self, kepek: &[PathBuf]) {
-        for mappa in kepek.iter().filter_map(|kep| kep.parent()) {
+        for kep in kepek {
+            let Some(mappa) = kep.parent() else {
+                continue;
+            };
             let kulcs = oldalsav::osszehasonlito_alak(&mappa.to_string_lossy());
             // ha megnyitás után újabb kép érkezett, az új jelölést már nem szabad utólag törölni
-            self.ujratorlendo_mappak.remove(&kulcs);
-            self.fuggoben_uj_kep_mappak.insert(kulcs);
+            if let Some(torlo) = &self.olvasatlan_torlo {
+                torlo.ujratorlendo_torol(&kulcs);
+            }
+            self.fuggoben_uj_kep_mappak
+                .entry(kulcs)
+                .or_default()
+                .push(kep.clone());
         }
         self.modell.uj_kepek_erkeztek(kepek);
     }
@@ -265,8 +269,8 @@ impl OldalsavKezelo {
         };
         if let Some(torlo) = &mut self.olvasatlan_torlo {
             let kulcs = oldalsav::osszehasonlito_alak(ut);
-            if self.fuggoben_uj_kep_mappak.contains(&kulcs) {
-                self.ujratorlendo_mappak.insert(kulcs, mappa.clone());
+            if let Some(uj_kepek) = self.fuggoben_uj_kep_mappak.get(&kulcs) {
+                torlo.ujratorlendo_felvesz(kulcs, mappa.clone(), uj_kepek.clone());
             }
             torlo.torol(mappa);
         }
@@ -276,11 +280,7 @@ impl OldalsavKezelo {
     /// időközben megnyitott mappákra.
     pub(super) fn index_frissites_kesz(&mut self, fuggoben_lezarhato: bool) {
         if let Some(torlo) = &mut self.olvasatlan_torlo {
-            for (_, mappa) in self.ujratorlendo_mappak.drain() {
-                torlo.torol(mappa);
-            }
-        } else {
-            self.ujratorlendo_mappak.clear();
+            torlo.ujratorlendo_indit();
         }
         if fuggoben_lezarhato {
             self.fuggoben_uj_kep_mappak.clear();

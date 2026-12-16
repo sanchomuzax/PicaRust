@@ -146,11 +146,18 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
 ) -> Arc<OlvasasJelzo> {
     indit_figyeloszalat(move || {
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut ismert, &ki)?;
-        let lista = albumok
-            .as_mut()
-            .and_then(|forras| forras.frissites(&elozo, valtozott));
-        if let Some(lista) = lista {
-            ki.send(Eredmeny::AlbumAdat(lista, None)).ok()?;
+        let frissites = albumok.as_mut().and_then(|forras| {
+            forras
+                .frissites(&elozo, valtozott)
+                .map(|lista| (lista, forras.utolso_index_frissult()))
+        });
+        if let Some((lista, index_frissult)) = frissites {
+            let eredmeny = if index_frissult {
+                Eredmeny::AlbumAdat(lista, None)
+            } else {
+                Eredmeny::AlbumAdatIndexNelkul(lista)
+            };
+            ki.send(eredmeny).ok()?;
         }
         Some(valtozott)
     })
