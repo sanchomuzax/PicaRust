@@ -26,6 +26,12 @@ fn kep_ir(mappa: &Path, szin: u8) -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())
 }
 
+fn masodik_kep_ir(mappa: &Path, szin: u8) -> Result<(), String> {
+    RgbImage::from_pixel(8, 8, Rgb([szin, 40, 80]))
+        .save_with_format(mappa.join("masodik.png"), ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())
+}
+
 /// A program indulása: bejárás, induló indexelés, és a `Kezelo` feltöltése, mint az ablakban.
 fn inditas(app: &AppWindow, gyorstar: &Path, gyoker: &Path) -> Result<Kezelo, String> {
     inditas_rendszermappakkal(app, gyorstar, gyoker, None)
@@ -216,6 +222,73 @@ fn a_racskepre_kattintas_nem_torli_a_mappa_jeloleset() -> Result<(), String> {
         HashSet::from([masik, cel]),
         "a rácskép kattintása törölte a jelölést az indexben"
     );
+    Ok(())
+}
+
+#[test]
+fn az_uj_kep_valtozas_esemenye_megvarja_az_index_jeloleset() -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-figyelo-sorrend")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    let elozo = pr_scan::fa_beolvas(&gyoker);
+    let mut albumok = AlbumForras::uj(&gyorstar.0);
+    albumok.olvas(&elozo);
+    Index::megnyit(&gyorstar.0.join(INDEX_FAJL))
+        .and_then(|mut index| index.olvasottra_allit(&mappa))
+        .map_err(|hiba| hiba.to_string())?;
+    masodik_kep_ir(&mappa, 100)?;
+
+    let (ki, be) = std::sync::mpsc::channel();
+    let index_sor = crate::index_sor::sorra_var();
+    let _jelzo = crate::munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
+        gyoker,
+        gyorstar.0.clone(),
+        HashSet::new(),
+        elozo,
+        ki,
+        Some(albumok),
+    );
+
+    assert!(
+        be.recv_timeout(Duration::from_secs(3)).is_err(),
+        "az új kép eseménye megérkezett, miközben az index frissítése az indexsorra várt"
+    );
+    drop(index_sor);
+
+    let hatar = Instant::now() + VARAKOZAS_HATAR;
+    let mut valtozas_erkezett = false;
+    while Instant::now() < hatar {
+        if matches!(
+            be.recv_timeout(Duration::from_millis(100)),
+            Ok(Eredmeny::Valtozasok { .. })
+        ) {
+            valtozas_erkezett = true;
+            break;
+        }
+    }
+    assert!(
+        valtozas_erkezett,
+        "az indexfrissítés után nem érkezett változásesemény"
+    );
+    assert_eq!(
+        index_olvasatlan(&gyorstar.0)?,
+        HashSet::from([mappa.clone()]),
+        "a változásesemény az új kép mappájának indexbeli jelölése előtt érkezett"
+    );
+
+    let (torles_ki, _torles_be) = std::sync::mpsc::channel();
+    let mut torlo =
+        crate::olvasatlan_torles::OlvasatlanTorlo::uj(gyorstar.0.join(INDEX_FAJL), torles_ki);
+    torlo.torol(mappa);
+    let varakozas = torlo.varakozas();
+    assert_eq!(
+        varakozas.varj_kilepeskor(VARAKOZAS_HATAR),
+        Some(true),
+        "az esemény utáni mappamegnyitás törlése nem fejeződött be"
+    );
+    assert!(index_olvasatlan(&gyorstar.0)?.is_empty());
+
     Ok(())
 }
 

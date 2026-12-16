@@ -18,7 +18,7 @@ use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
-use crate::olvasatlan_torles::OlvasatlanTorlo;
+use crate::olvasatlan_torles::{OlvasatlanTorlesVarakozas, OlvasatlanTorlo};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, MappaElem};
 
@@ -269,6 +269,18 @@ impl OldalsavKezelo {
             .map_or(0, OlvasatlanTorlo::fuggoben)
     }
 
+    pub(crate) fn olvasatlan_torles_varakozas(&self) -> Option<OlvasatlanTorlesVarakozas> {
+        self.olvasatlan_torlo
+            .as_ref()
+            .map(OlvasatlanTorlo::varakozas)
+    }
+
+    pub(crate) fn kilepo_varakozasok(
+        &self,
+    ) -> (Option<Rc<BeallitasIro>>, Option<OlvasatlanTorlesVarakozas>) {
+        (self.iro.clone(), self.olvasatlan_torles_varakozas())
+    }
+
     fn alkalmaz_mappakezelo(
         &mut self,
         app: &AppWindow,
@@ -517,8 +529,10 @@ pub(super) fn bekot_visszahivasok(
     });
 
     let iro = oldalsav_kezelo.borrow().iro.clone();
+    let olvasatlan_varakozas = oldalsav_kezelo.borrow().olvasatlan_torles_varakozas();
     app.window().on_close_requested(move || {
         varj_beallitas_mentesre(iro.as_deref());
+        varj_olvasatlan_torlesre(olvasatlan_varakozas.as_ref());
         slint::CloseRequestResponse::HideWindow
     });
 }
@@ -654,6 +668,12 @@ pub(super) fn kuldd_borito_munkakat(
 pub(super) fn varj_beallitas_mentesre(iro: Option<&BeallitasIro>) {
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(KILEPESI_MENTES_HATARIDO);
+    }
+}
+
+pub(super) fn varj_olvasatlan_torlesre(varakozas: Option<&OlvasatlanTorlesVarakozas>) {
+    if let Some(varakozas) = varakozas {
+        let _ = varakozas.varj_kilepeskor(KILEPESI_MENTES_HATARIDO);
     }
 }
 

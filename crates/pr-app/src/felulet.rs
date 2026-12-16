@@ -704,12 +704,13 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
-    let kilepo_iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
+    let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     app.run()?;
     // a Kilépés menüpont bezárási esemény nélkül állítja le az eseményhurkot
     oldalsav_felulet::varj_beallitas_mentesre(kilepo_iro.as_deref());
+    oldalsav_felulet::varj_olvasatlan_torlesre(kilepo_torles.as_ref());
     naplo("ablak bezarva");
     Ok(())
 }
