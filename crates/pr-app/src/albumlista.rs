@@ -120,6 +120,8 @@ impl AlbumSor {
 pub struct AlbumLista {
     albumok: Vec<AlbumSor>,
     rejtettek: HashSet<PathBuf>,
+    sajat_rejtettek: HashSet<PathBuf>,
+    rejtett_mappak: HashSet<PathBuf>,
     /// Dobozban, hogy a szálak közt küldött lista kicsi maradjon.
     kepidok: Box<Kepidok>,
 }
@@ -141,7 +143,38 @@ impl AlbumLista {
 
     /// Ugyanez a lista a rejtett képek útvonalaival.
     pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
-        Self { rejtettek, ..self }
+        Self {
+            sajat_rejtettek: rejtettek.clone(),
+            rejtettek,
+            ..self
+        }
+    }
+
+    /// Rejtett mappák képei a rácshoz, és maguk a mappák az oldalsáv szűréséhez.
+    pub(crate) fn rejtett_mappakkal(
+        mut self,
+        mappak: HashSet<PathBuf>,
+        kepek: HashSet<PathBuf>,
+    ) -> Self {
+        self.rejtett_mappak = mappak;
+        self.rejtettek.extend(kepek);
+        self
+    }
+
+    /// A rejtett mappákon belüli, a saját jelzőjükkel is rejtett képek hozzáadása.
+    pub(crate) fn sajat_rejtettekkel(mut self, kepek: HashSet<PathBuf>) -> Self {
+        self.sajat_rejtettek.extend(kepek);
+        self
+    }
+
+    /// A saját `hidden` jelzőjükkel rejtett képek.
+    pub(crate) fn sajat_rejtettek(&self) -> &HashSet<PathBuf> {
+        &self.sajat_rejtettek
+    }
+
+    /// A rejtett mappák útvonalai.
+    pub(crate) fn rejtett_mappak(&self) -> &HashSet<PathBuf> {
+        &self.rejtett_mappak
     }
 
     /// Ugyanez a lista a képek idejével és a helyi idő UTC-eltérésével.
@@ -202,11 +235,16 @@ impl AlbumLista {
 
     /// Az album rácsban látszó tagjai; ismeretlen tokennél üres.
     pub fn lathato_tagok(&self, token: &str) -> Vec<PathBuf> {
+        self.tagok(token, false)
+    }
+
+    /// Az album tagjai a rejtett képek láthatóságával.
+    pub(crate) fn tagok(&self, token: &str, rejtettek_latszanak: bool) -> Vec<PathBuf> {
         self.albumok
             .iter()
             .filter(|sor| sor.token == token)
             .flat_map(|sor| &sor.tagok)
-            .filter(|ut| !self.rejtettek.contains(*ut))
+            .filter(|ut| rejtettek_latszanak || !self.rejtettek.contains(*ut))
             .cloned()
             .collect()
     }

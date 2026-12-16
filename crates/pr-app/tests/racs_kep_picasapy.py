@@ -268,6 +268,7 @@ def kepeket_keszit(
     menusor_measure: bool = False,
     menusor_kijelolt: bool = False,
     gyoker_mappa_nevek: tuple[str, ...] | None = None,
+    rejtett: bool = False,
 ) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
@@ -291,6 +292,13 @@ def kepeket_keszit(
     keptar = munka / "keptar"
     kepek = OLVASATLAN_KEPEK if olvasatlan_mappa else KEPEK
     keptar_keszit(keptar, picasapy, kepek)
+    if rejtett:
+        (keptar / "2024-nyar" / ".picasa.ini").write_text(
+            "[kep-0.jpg]\nhidden=yes\n", encoding="utf-8"
+        )
+        (keptar / "2025-tel" / ".picasa.ini").write_text(
+            "[Picasa]\nP2category=Hidden Folders\n", encoding="utf-8"
+        )
     (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
     figyelt_mappak = (
         [keptar / nev for nev in gyoker_mappa_nevek]
@@ -329,6 +337,8 @@ def kepeket_keszit(
     settings.setValue("view/paneSort", "name")
     settings.setValue("view/folderTreeView", False)
     settings.setValue("view/thumbCaption", "none")
+    if rejtett:
+        settings.setValue("view/showHidden", True)
     settings.sync()
 
     argv = ["picasapy", str(keptar)]
@@ -400,10 +410,34 @@ def kepeket_keszit(
             f"photoGrid=({gx},{gy},{gw}x{gh}), fotok={state.controller.photos.rowCount()}"
         )
 
-        for mod in (("none",) if olvasatlan_mappa else MODOK):
+        modok = ("resolution",) if rejtett else (("none",) if olvasatlan_mappa else MODOK)
+        for mod in modok:
             state.controller.setThumbCaptionMode(mod)
             kep = _var_allando_kepre(qt_app, ablak)
-            kep.save(str(kimenet / f"picasapy-{mod}.png"))
+            nev = "picasapy-rejtett-racs.png" if rejtett else f"picasapy-{mod}.png"
+            kep.save(str(kimenet / nev))
+            if rejtett:
+                if not state.controller.setHiddenPassword("titok", False):
+                    raise RuntimeError("a rejtett mappa jelszava nem állítható be")
+                zaro_hatarido = time.monotonic() + 20.0
+                while state.controller.photos.rowCount() != 4 and time.monotonic() < zaro_hatarido:
+                    qt_app.processEvents()
+                    time.sleep(0.02)
+                if state.controller.photos.rowCount() != 4:
+                    raise RuntimeError("a zárolt rejtett nézet nem frissült négy látható képre")
+                from PySide6.QtQml import QQmlExpression, qmlContext
+
+                kifejezes = QQmlExpression(
+                    qmlContext(ablak),
+                    ablak,
+                    "collectionPasswordDialog.ensure().openForHiddenCollection()",
+                )
+                kifejezes.evaluate()
+                if kifejezes.hasError():
+                    raise RuntimeError(kifejezes.error().toString())
+                kapu = _var_allando_kepre(qt_app, ablak)
+                kapu.save(str(kimenet / "picasapy-jelszo-kapu.png"))
+                break
             kep.copy(0, menu_mag, SZELES, MAGAS - menu_mag).save(
                 str(kimenet / f"picasapy-{mod}-menualatt.png")
             )
@@ -539,7 +573,12 @@ def kepeket_keszit(
             invoke(kiserleti_menu, "close()")
             invoke(eszkoz_menu, "close()")
 
-        if gyoker_mappa_nevek is None and not splitter_measure and not olvasatlan_mappa:
+        if (
+            gyoker_mappa_nevek is None
+            and not splitter_measure
+            and not olvasatlan_mappa
+            and not rejtett
+        ):
             state.controller.setThumbCaptionMode("none")
             ablak.setProperty("selectedIndexes", [0])
             ablak.setProperty("selectedIndex", 0)
@@ -578,7 +617,7 @@ def kepeket_keszit(
                 kimenet / "picasapy-allapotsor-nezo-lapozott.png",
             )
 
-        if gyoker_mappa_nevek is None and not olvasatlan_mappa:
+        if gyoker_mappa_nevek is None and not olvasatlan_mappa and not rejtett:
             meresi_kepek_keszit(keptar, picasapy)
             with open_index(state.data_dir / "index.db") as conn:
                 sync_tree(conn, keptar)
@@ -703,6 +742,11 @@ def main() -> int:
         action="store_true",
         help="a Fajl fomenu es a Kereses almenut is kepkent meri",
     )
+    parser.add_argument(
+        "--rejtett",
+        action="store_true",
+        help="a #461 rejtett kép- és jelszókapu-referenciáit készíti",
+    )
     args = parser.parse_args()
     picasapy = args.picasapy.expanduser().resolve()
     if args.kimenet is None:
@@ -710,6 +754,8 @@ def main() -> int:
             keszlet = "picasapy-elvalaszto"
         elif args.menusor_measure:
             keszlet = "picasapy-menu460"
+        elif args.rejtett:
+            keszlet = "picasapy-rejtett"
         else:
             keszlet = "picasapy-racs"
         args.kimenet = Path(__file__).resolve().parents[1] / "referencia" / keszlet
@@ -734,6 +780,7 @@ def main() -> int:
         splitter_measure=args.splitter_measure,
         olvasatlan_mappa=args.olvasatlan_mappa,
         menusor_measure=args.menusor_measure,
+        rejtett=args.rejtett,
     )
     return 0
 
