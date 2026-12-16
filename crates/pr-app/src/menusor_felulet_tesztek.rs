@@ -243,7 +243,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuViewHidden ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
-        "menuViewThumbCaptionResolution menuFolderLocate"
+        "menuViewThumbCaptionResolution menuViewSmallThumbnails menuViewNormalThumbnails ",
+        "menuFolderLocate"
     )));
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
@@ -525,14 +526,7 @@ fn a_mappanezet_menupontjai_az_oldalsav_nezetmenujenek_muveletet_hivjak() -> Res
     let tetelek: Vec<&str> = MUKODO_TETELEK
         .iter()
         .copied()
-        .filter(|a| a.starts_with("menuView"))
-        .filter(|a| {
-            !matches!(
-                *a,
-                "menuViewLibraryView" | "menuViewSlideshow" | "menuViewTimeline" | "menuViewHidden"
-            )
-        })
-        .filter(|a| !a.starts_with("menuViewThumbCaption"))
+        .filter(|a| matches!(tetel_parancsa(a), Some(Parancs::Mappanezet(_))))
         .collect();
     assert_eq!(tetelek.len(), 13);
     for azonosito in tetelek {
