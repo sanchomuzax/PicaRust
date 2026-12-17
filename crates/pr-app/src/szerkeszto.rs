@@ -3,7 +3,7 @@
 use crate::SzerkesztoAllapot;
 use image::RgbImage;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,6 +19,7 @@ struct Elozmeny {
 #[derive(Default)]
 pub(crate) struct Szerkeszto {
     kep_id: Option<usize>,
+    foto_ut: Option<PathBuf>,
     lanc: String,
     visszavonas: Vec<Elozmeny>,
     ujra: Vec<Elozmeny>,
@@ -67,6 +68,7 @@ impl Szerkeszto {
     /// Új kép nyitásakor azonnal üríti az előző képet, az új INI-lánc betöltéséig.
     pub(crate) fn betoltes_kezdese(&mut self, kep_id: usize) {
         self.kep_id = Some(kep_id);
+        self.foto_ut = None;
         self.lanc.clear();
         self.visszavonas.clear();
         self.ujra.clear();
@@ -85,6 +87,7 @@ impl Szerkeszto {
 
     pub(crate) fn uresre(&mut self) {
         self.kep_id = None;
+        self.foto_ut = None;
         self.lanc.clear();
         self.visszavonas.clear();
         self.ujra.clear();
@@ -109,7 +112,7 @@ impl Szerkeszto {
         lanc: String,
         eredeti: Arc<RgbImage>,
     ) -> bool {
-        self.kep_betoltve_vagassal(kep_id, lanc, None, eredeti)
+        self.kep_betoltve_vagassal(kep_id, lanc, None, None, eredeti)
     }
 
     pub(crate) fn kep_betoltve_vagassal(
@@ -117,6 +120,7 @@ impl Szerkeszto {
         kep_id: usize,
         lanc: String,
         crop: Option<String>,
+        foto_ut: Option<PathBuf>,
         eredeti: Arc<RgbImage>,
     ) -> bool {
         if self.kep_id != Some(kep_id) {
@@ -124,6 +128,7 @@ impl Szerkeszto {
         }
         let verzio = self.verzio;
         *self = Self::betolt(kep_id, lanc);
+        self.foto_ut = foto_ut;
         self.eredeti = Some(eredeti);
         self.crop = crop.clone();
         self.crop_nyitaskor = crop;
@@ -135,6 +140,10 @@ impl Szerkeszto {
 
     pub(crate) fn kep_id(&self) -> Option<usize> {
         self.kep_id
+    }
+
+    pub(crate) fn foto_ut(&self) -> Option<&Path> {
+        self.foto_ut.as_deref()
     }
 
     /// Mappaváltozás után a változatlan fotó új rácssorszámát veszi át.

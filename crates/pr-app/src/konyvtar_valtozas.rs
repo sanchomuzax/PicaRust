@@ -202,6 +202,10 @@ impl Kezelo {
             }
             NezoTeendo::Ujratoltes => {
                 if let NezoEredmeny::Ujratoltendo { id, foto } = nezo {
+                    let mut szerkeszto = self.szerkeszto.borrow_mut();
+                    szerkeszto.betoltes_kezdese(*id);
+                    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                    drop(szerkeszto);
                     app.set_nezo_cim(foto.ut.display().to_string().into());
                     app.set_nezo_kep(Image::default());
                     let (sorszam, szerkesztes) = {
@@ -220,6 +224,10 @@ impl Kezelo {
                 }
             }
             NezoTeendo::Kiurites => {
+                let mut szerkeszto = self.szerkeszto.borrow_mut();
+                szerkeszto.uresre();
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                drop(szerkeszto);
                 app.set_nezo_cim(String::new().into());
                 app.set_nezo_kep(Image::default());
             }

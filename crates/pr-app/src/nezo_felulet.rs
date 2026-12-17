@@ -98,9 +98,13 @@ pub(super) fn feldolgoz_eredmenyt(
                         .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
                 }
                 if let Some(eredeti) = eredeti {
-                    szerkeszto
-                        .borrow_mut()
-                        .kep_betoltve_vagassal(aktualis_id, lanc, crop, eredeti);
+                    szerkeszto.borrow_mut().kep_betoltve_vagassal(
+                        aktualis_id,
+                        lanc,
+                        crop,
+                        Some(foto.ut.clone()),
+                        eredeti,
+                    );
                     app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
                 }
                 if let Some(kep) = kep {
@@ -265,7 +269,7 @@ pub(super) fn bekot_visszahivasok(
 
         let (lanc, verzio, eredeti, crop, mentes) = {
             let mut szerkeszto = szerkeszto.borrow_mut();
-            if szerkeszto.kep_id() != Some(id) {
+            if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
                 return;
             }
             let Some(eredeti) = szerkeszto.eredeti() else {

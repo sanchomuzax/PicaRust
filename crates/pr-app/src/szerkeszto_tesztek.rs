@@ -259,7 +259,7 @@ fn tdd546_fuggetlen_effekt_nem_ir_crop_kulcsot_meglevo_crop64_melle() -> Result<
     let kep = std::sync::Arc::new(RgbImage::new(1, 1));
     let mut szerkeszto = Szerkeszto::default();
     szerkeszto.betoltes_kezdese(5);
-    assert!(szerkeszto.kep_betoltve_vagassal(5, lanc.to_owned(), None, kep));
+    assert!(szerkeszto.kep_betoltve_vagassal(5, lanc.to_owned(), None, None, kep));
     assert!(szerkeszto.effekt_alkalmazasa("autocolor"));
 
     filters_mentese(&ini, "kep.jpg", szerkeszto.lanc(), szerkeszto.crop())?;
@@ -279,6 +279,7 @@ fn tdd546_crop64_modositas_utan_visszavonas_a_megnyitaskori_cropot_allitja_vissz
         6,
         "crop64=1,1000200030004000;".to_owned(),
         Some(nyitaskori_crop.to_owned()),
+        None,
         std::sync::Arc::new(RgbImage::new(1, 1))
     ));
 
