@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.59.0] - 2026-12-17
+
+- A különböző indexadatbázisok műveletei nem várakoztatják egymást, így a bezáráskori mentés próbája a terhelt gépen sem bukik el véletlenszerűen (#572).
+
 ## [0.58.0] - 2026-12-17
 
 - Működik a szerkesztő Finomhangolás füle: a négy csúszka (Derítőfény, Kiemelések, Árnyékok, Színhőmérséklet) élőben követi a nagy képet, a két egygombos javítás és a pipetta is alkalmazható, a változtatások mentődnek és visszavonhatók (#551).
