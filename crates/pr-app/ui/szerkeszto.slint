@@ -1,7 +1,8 @@
 // A képnéző felső sávja, bal szerkesztőpanelje és képfelülete (#546).
 import { Eszkoztipp } from "eszkoztipp.slint";
 import { EffektFul, EffektAllapot, EffektCsempeAdat } from "effektfulek.slint";
-export { EffektAllapot, EffektCsempeAdat }
+import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
+export { EffektAllapot, EffektCsempeAdat, FinomAllapot }
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -11,6 +12,12 @@ export struct SzerkesztoAllapot {
     szerkesztheto: bool,
     deritofeny: float,
     utolso_gyorsjavitas: string,
+    // a Finomhangolás fül csúszkái és a kijelölt semleges szín (#551)
+    finom_fill: float,
+    finom_highlights: float,
+    finom_shadows: float,
+    finom_temperature: float,
+    finom_semleges: color,
 }
 
 export component PhotoViewerTopBar inherits Rectangle {
@@ -240,10 +247,10 @@ export component EditorTabBar inherits Rectangle {
         kattintva => { if (EffektAllapot.ful != 0) { EffektAllapot.ful = 0; root.fultvaltva(); } }
     }
     f1 := Fulgomb {
-        x: 46px; aktiv: false;
+        x: 46px; aktiv: EffektAllapot.ful == 1;
         ikon: @image-url("icons/tab-finetune.svg"); ikon-szel: 17px; ikon-mag: 18px;
         sugo: "Finomhangolt fény- és színjavítás";
-        kattintva => { root.fultvaltva(); }
+        kattintva => { if (EffektAllapot.ful != 1) { EffektAllapot.ful = 1; root.fultvaltva(); } }
     }
     f2 := Fulgomb {
         x: 92px; aktiv: EffektAllapot.ful == 2;
@@ -468,24 +475,18 @@ component MuveletGomb inherits Rectangle {
     border-radius: 3px;
     background: ta.pressed && root.engedelyezett ? #c5c5c5 : #e8e8e8;
 
-    merce := Text {
-        visible: false;
-        text: root.felirat;
-        font-size: 12px;
-        letter-spacing: -1px;
-    }
-
+    // A PicasaPy a 26 képpontos gombban 10 képpontos betűt rajzol, -1 betűközzel (a 12 pontos
+    // alapbetűt a gomb magassága szorítja le; mérve: "Visszavonás" 45, "Újra" 15 képpont
+    // széles), és a hosszú feliratot legfeljebb két sorba töri.
     Text {
-        x: 4px;
+        x: 5px;
         y: 0px;
-        width: parent.width - 8px;
+        width: parent.width - 10px;
         height: parent.height;
         text: root.felirat;
         color: root.engedelyezett ? #1c1b19cc : #7a776f;
-        font-size: merce.preferred-width > 124px
-            ? max(8, min(12, floor(12 * 124px / merce.preferred-width))) * 1px
-            : 12px;
-        letter-spacing: -0.6px;
+        font-size: 10px;
+        letter-spacing: -1px;
         wrap: word-wrap;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -540,22 +541,34 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     out property <string> sugo-szoveg:
         fulsav.sugo-szoveg != "" ? fulsav.sugo-szoveg :
         effektek.sugo-szoveg != "" ? effektek.sugo-szoveg :
+        finom.sugo-szoveg != "" ? finom.sugo-szoveg :
         undo-sor.sugo-szoveg != "" ? undo-sor.sugo-szoveg : gyakori.sugo-szoveg;
     out property <length> ful-sugo-kozep: fulsav.x + fulsav.sugo-kozep;
     out property <bool> ful-sugo-aktiv: fulsav.sugo-szoveg != "";
-    out property <bool> csempe-sugo-aktiv: !root.ful-sugo-aktiv && effektek.sugo-szoveg != "";
-    out property <length> csempe-sugo-kozep: effektek.x + effektek.sugo-kozep;
-    out property <length> csempe-sugo-teto: effektek.y + effektek.sugo-teto;
+    out property <bool> csempe-sugo-aktiv: !root.ful-sugo-aktiv
+        && (effektek.sugo-szoveg != "" || finom.sugo-szoveg != "");
+    out property <length> csempe-sugo-kozep: finom.sugo-szoveg != ""
+        ? finom.x + finom.sugo-kozep : effektek.x + effektek.sugo-kozep;
+    out property <length> csempe-sugo-teto: finom.sugo-szoveg != ""
+        ? finom.y + finom.sugo-teto : effektek.y + effektek.sugo-teto;
     callback esemeny(string, float);
 
     width: 280px;
     background: #e2e2e2;
     border-width: 0px;
 
+    // A fülváltáskor a rejtett csúszkától ide kerül a billentyűfókusz: egy láthatatlan elem
+    // fókuszát a Slint elveszi, és a billentyűk addig nem jutnának a néző kezelőjéhez. Maga a
+    // horgony semmit nem fog meg, minden billentyű továbbmegy az ősöknek.
+    fokusz-horgony := FocusScope {
+        focus-on-click: false;
+    }
+
     fulsav := EditorTabBar {
         x: 3px;
         y: 10px;
-        fultvaltva => { root.esemeny("fill-close", 0); }
+        // a fülváltás kikapcsolja a pipettát is: a Hangolás fülre lépve nem marad bekapcsolva
+        fultvaltva => { FinomAllapot.pipetta-aktiv = false; fokusz-horgony.focus(); root.esemeny("fill-close", 0); }
     }
 
     // a 6. fül görgethető, a magassága a panelhez igazodik (PicasaPy)
@@ -570,6 +583,19 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
+    finom := FinomhangolasFul {
+        visible: EffektAllapot.ful == 1;
+        x: 0px;
+        y: 45px;
+        szerkesztheto: root.allapot.szerkesztheto;
+        fill: root.allapot.finom_fill;
+        highlights: root.allapot.finom_highlights;
+        shadows: root.allapot.finom_shadows;
+        temperature: root.allapot.finom_temperature;
+        semleges: root.allapot.finom_semleges;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
     effektek := EffektFul {
         visible: EffektAllapot.ful >= 2;
         szerkesztheto: root.allapot.szerkesztheto;
@@ -581,7 +607,8 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     undo-sor := EditorUndoRow {
         x: 7px;
         y: min(parent.height - 36px,
-            EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom : 297px);
+            EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
+                : EffektAllapot.ful == 1 ? 316px : 297px);
         allapot: root.allapot;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
@@ -620,6 +647,25 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             source: root.kep;
             image-fit: contain;
+        }
+        // A pipetta: a kattintás pontja a kirajzolt (már vágott) képhez normálva megy a mintavételre.
+        if FinomAllapot.pipetta-aktiv && EffektAllapot.ful == 1 && root.allapot.szerkesztheto
+            && root.kep.width > 0 && root.kep.height > 0: TouchArea {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            mouse-cursor: MouseCursor.crosshair;
+            clicked => {
+                let kep-szel = root.kep.width * 1px;
+                let kep-mag = root.kep.height * 1px;
+                let skala = min(self.width / kep-szel, self.height / kep-mag);
+                let rajz-szel = kep-szel * skala;
+                let rajz-mag = kep-mag * skala;
+                let nx = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
+                let ny = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
+                if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+                    FinomAllapot.minta(nx, ny);
+                    FinomAllapot.pipetta-aktiv = false;
+                }
+            }
         }
         Text {
             x: 10px; y: 6px; width: parent.width - 20px; height: 20px;
