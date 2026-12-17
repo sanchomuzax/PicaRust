@@ -402,13 +402,13 @@ impl Index {
         kepek::csillagos_kepek(&self.kapcsolat)
     }
 
-    /// A látható mappák képei (a rejtett képek megjelölve) és az albumdefiníciók az Albumok
-    /// szakaszhoz.
+    /// A mappák képei (a rejtett mappákkal és a rejtett képekkel együtt) és az albumdefiníciók
+    /// az Albumok szakaszhoz.
     pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
         albumok::album_mappa_adatok(&self.kapcsolat, mappak)
     }
 
-    /// A látható mappák képeinek ideje az Időrendhez.
+    /// A mappák képeinek ideje az Időrendhez.
     pub fn idorend_idok(&self) -> Result<idorend::IndexIdorendIdok, Hiba> {
         idorend::idok(&self.kapcsolat)
     }

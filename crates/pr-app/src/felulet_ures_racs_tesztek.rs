@@ -73,6 +73,7 @@ impl Proba {
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
             rejtett_parbeszed: None,
+            rejtett_beallitas_betoltve: true,
             modell,
             allapot,
             oldalsav_kezelo: Rc::default(),

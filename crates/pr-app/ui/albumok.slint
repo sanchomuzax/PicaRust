@@ -136,22 +136,31 @@ export component AlbumokSzakasz inherits Rectangle {
                     height: parent.height;
                     background: transparent;
 
+                    // a PicasaPy a 3,5 px-es középhelyet lefelé kerekíti
                     if album.kulonleges: KulonlegesAlbumIkon {
                         x: 0px;
-                        y: (parent.height - self.height) / 2;
+                        y: 3px;
                     }
                     if !album.kulonleges: AlbumIkon {
                         x: 0px;
-                        y: (parent.height - self.height) / 2;
+                        y: 3px;
                     }
                 }
 
-                Text {
+                // a Slint középre igazított felirata 1 px-szel feljebb ül, mint a PicasaPy-é
+                Rectangle {
                     horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    text: album.mutat-darab ? (album.nev + " (" + album.db + ")") : album.nev;
-                    color: (kivalasztott || sor-area.has-hover) ? #ffffff : #1c1b19;
-                    overflow: elide;
+
+                    Text {
+                        x: 0px;
+                        y: 1px;
+                        width: parent.width;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: album.mutat-darab ? (album.nev + " (" + album.db + ")") : album.nev;
+                        color: (kivalasztott || sor-area.has-hover) ? #ffffff : #1c1b19;
+                        overflow: elide;
+                    }
                 }
             }
         }
