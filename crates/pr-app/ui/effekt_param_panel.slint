@@ -13,6 +13,30 @@ component EffektParamCsuszka inherits Rectangle {
     background: #00000000;
     property <float> arany: root.maximum <= root.minimum ? 0.5
         : clamp((root.ertek - root.minimum) / (root.maximum - root.minimum), 0, 1);
+    property <bool> billentyuzik: EffektAllapot.ful >= 2 && EffektAllapot.ful <= 4;
+    property <float> billentyu-lepes: (root.maximum - root.minimum) * 0.02;
+
+    fokusz := FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (!root.billentyuzik || root.maximum <= root.minimum
+                || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                return reject;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.ertek-valtozott(root.index,
+                    clamp(root.ertek - root.billentyu-lepes, root.minimum, root.maximum));
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.ertek-valtozott(root.index,
+                    clamp(root.ertek + root.billentyu-lepes, root.minimum, root.maximum));
+                return accept;
+            }
+            reject
+        }
+    }
 
     Rectangle {
         x: 0px; y: 9px; width: 191px; height: 9px;
@@ -54,9 +78,11 @@ component EffektParamCsuszka inherits Rectangle {
         Rectangle { x: 7px; y: 5px; width: 1px; height: 13px; background: #f4f4f4; }
     }
     ta := TouchArea {
+        clicked => { fokusz.focus(); }
         moved => { if self.pressed { root.ertek-valtozott(root.index, root.meres(self.mouse-x)); } }
         pointer-event(esemeny) => {
             if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down {
+                fokusz.focus();
                 root.ertek-valtozott(root.index, root.meres(self.mouse-x));
             } else if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up {
                 root.ertek-valtozott(root.index, root.meres(self.mouse-x));
@@ -90,7 +116,11 @@ component EffektSzinSor inherits Rectangle {
     }
     for ures[i] in [0, 1, 2, 3, 4]: Rectangle {
         x: 51px + i * 31px; y: 15px; width: 26px; height: 26px;
-        border-width: 1px; border-color: #cdcdcd; background: #00000000;
+        border-width: 1px; border-color: #cdcdcd;
+        background: EffektAllapot.param-recent-szinek[i];
+        if EffektAllapot.param-recent-hexek[i] != "": TouchArea {
+            clicked => { root.szin-valasztva(root.index, EffektAllapot.param-recent-hexek[i]); }
+        }
     }
     for szin-pont[i] in root.paletta: Rectangle {
         x: 20px + mod(i, 4) * 19px; y: 50px + floor(i / 4) * 19px;
@@ -149,6 +179,20 @@ component EffektParamSor inherits Rectangle {
         x: 0px; y: 17px; index: root.index; szin: root.adat.szin; hex: root.adat.szin-hex;
         szin-valasztva(i, hex) => { root.szin(i, hex); }
         szinspektrum => { root.spektrum(); }
+    }
+    if root.adat.fajta == "szin": Rectangle {
+        x: 234px; y: 32px; width: 20px; height: 20px;
+        border-width: 1px;
+        border-color: EffektAllapot.param-pipetta-cel == root.index ? #83a7bd : #cdcdcd;
+        border-radius: 2px;
+        background: EffektAllapot.param-pipetta-cel == root.index ? #d5e5ee : #e8e8e8;
+        Image {
+            x: 2px; y: 2px; width: 16px; height: 16px;
+            source: @image-url("icons/pipetta.svg");
+        }
+        TouchArea {
+            clicked => { EffektAllapot.param-pipetta-valtas(root.index); }
+        }
     }
 }
 

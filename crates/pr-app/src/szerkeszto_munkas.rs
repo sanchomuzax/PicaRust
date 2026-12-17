@@ -38,6 +38,7 @@ pub(crate) struct MintaKeres {
     pub(crate) crop: Option<String>,
     pub(crate) nx: f64,
     pub(crate) ny: f64,
+    pub(crate) param_index: Option<usize>,
 }
 
 #[cfg(test)]
@@ -108,6 +109,7 @@ impl SzerkesztoMunkas {
                     alap: munka.alap,
                     generacio: munka.generacio,
                     minta,
+                    param_index: munka.param_index,
                 });
                 if kuldve.is_err() {
                     break;

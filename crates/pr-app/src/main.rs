@@ -152,8 +152,7 @@ use felulet_generalt::{
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
     HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor,
     MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat,
-    Sor, SzerkesztoAllapot,
-    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
+    Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

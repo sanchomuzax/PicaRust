@@ -73,7 +73,6 @@ pub(crate) struct Szerkeszto {
     kirajzolt_verzio: u64,
 }
 
-
 impl Szerkeszto {
     /// Egy kép saját, már a `.picasa.ini`-ből betöltött láncával indul.
     pub(crate) fn betolt(kep_id: usize, lanc: String) -> Self {
@@ -474,7 +473,6 @@ fn muvelet_neve(kulcs: &str) -> String {
         nev => crate::effekt_katalogus::csempe_neve(nev).unwrap_or_else(|| kulcs.to_owned()),
     }
 }
-
 
 fn normalizalt_fill(ertek: f64) -> String {
     let ertek = if ertek.is_finite() {

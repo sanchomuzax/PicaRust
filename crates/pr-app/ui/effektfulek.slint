@@ -37,6 +37,10 @@ export global EffektAllapot {
     in-out property <string> sugo-szoveg;
     in-out property <int> sugo-csempe;
     in-out property <bool> param-panel-nyitva;
+    in-out property <bool> param-panel-felfuggesztve;
+    in-out property <int> param-pipetta-cel: -1;
+    in-out property <[string]> param-recent-hexek: ["", "", "", "", ""];
+    in-out property <[color]> param-recent-szinek: [#00000000, #00000000, #00000000, #00000000, #00000000];
     in-out property <bool> param-szinvalaszto-nyitva;
     in-out property <string> param-panel-kulcs;
     in-out property <string> param-panel-cim;
@@ -45,8 +49,36 @@ export global EffektAllapot {
     callback param-csuszka(int, float);
     callback param-jelolo(int, bool);
     callback param-szin(int, string);
+    callback param-minta(int, float, float);
     callback param-alkalmaz();
     callback param-megse();
+
+    public function ful-kattintas(index: int) {
+        if (self.param-panel-nyitva) {
+            if (!self.param-panel-felfuggesztve) {
+                self.param-panel-felfuggesztve = true;
+                self.param-szinvalaszto-nyitva = false;
+                self.param-pipetta-cel = -1;
+            }
+        } else if (!self.param-panel-felfuggesztve) {
+            self.ful = index;
+        }
+    }
+
+    public function param-panel-megse() {
+        if (self.param-panel-felfuggesztve) {
+            self.ful = 0;
+        }
+        self.param-panel-felfuggesztve = false;
+        self.param-szinvalaszto-nyitva = false;
+        self.param-pipetta-cel = -1;
+        self.param-megse();
+    }
+
+    public function param-pipetta-valtas(index: int) {
+        self.param-pipetta-cel = self.param-pipetta-cel == index ? -1 : index;
+        self.param-szinvalaszto-nyitva = false;
+    }
 
     public function sugo(szoveg: string, sorszam: int) {
         // az elhagyott csempe csak a saját szövegét törölheti
@@ -71,7 +103,7 @@ export global EffektAllapot {
         if (self.param-szinvalaszto-nyitva) {
             self.param-szinvalaszto-nyitva = false;
         } else {
-            self.param-megse();
+            self.param-panel-megse();
         }
         true
     }

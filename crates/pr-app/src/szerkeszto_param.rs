@@ -64,7 +64,9 @@ impl Szerkeszto {
             .map(|param| {
                 let (szam, jelolo, szin) = match &param.ertek {
                     ParamErtek::Szam(ertek) => (*ertek, false, String::new()),
-                    ParamErtek::Jelolo(ertek) => (if *ertek { 1.0 } else { 0.0 }, *ertek, String::new()),
+                    ParamErtek::Jelolo(ertek) => {
+                        (if *ertek { 1.0 } else { 0.0 }, *ertek, String::new())
+                    }
                     ParamErtek::Szin(ertek) => (0.0, false, ertek.clone()),
                 };
                 EffektParamAllapot {
@@ -109,17 +111,20 @@ impl Szerkeszto {
                     AlapertekKeplet::KisebbikTizede => szelesseg.min(magassag) / 10.0,
                 };
                 let ertek = match leiras.fajta {
-                    Fajta::Szin => ParamErtek::Szin(
-                        if kulcs.eq_ignore_ascii_case("ansel") {
-                            utolso_ansel_szin(&self.lanc).unwrap_or_else(|| leiras.szin.to_owned())
-                        } else {
-                            leiras.szin.to_owned()
-                        },
-                    ),
+                    Fajta::Szin => ParamErtek::Szin(if kulcs.eq_ignore_ascii_case("ansel") {
+                        utolso_ansel_szin(&self.lanc).unwrap_or_else(|| leiras.szin.to_owned())
+                    } else {
+                        leiras.szin.to_owned()
+                    }),
                     Fajta::Jelolo => ParamErtek::Jelolo(alap != 0.0),
                     Fajta::Csuszka | Fajta::Puck => ParamErtek::Szam(alap),
                 };
-                FeloldottParam { leiras, minimum: leiras.minimum, maximum, ertek }
+                FeloldottParam {
+                    leiras,
+                    minimum: leiras.minimum,
+                    maximum,
+                    ertek,
+                }
             })
             .collect();
         self.effekt_piszkozat = Some(EffektPiszkozat {
@@ -141,14 +146,20 @@ impl Szerkeszto {
         if !matches!(param.leiras.fajta, Fajta::Csuszka | Fajta::Puck) {
             return None;
         }
-        let ertek = ertek.clamp(param.minimum.min(param.maximum), param.minimum.max(param.maximum));
+        let ertek = ertek.clamp(
+            param.minimum.min(param.maximum),
+            param.minimum.max(param.maximum),
+        );
         let lepes = param.leiras.lepes;
         let ertek = if lepes > 0.0 {
             param.minimum + ((ertek - param.minimum) / lepes).round() * lepes
         } else {
             ertek
         };
-        param.ertek = ParamErtek::Szam(ertek.clamp(param.minimum.min(param.maximum), param.minimum.max(param.maximum)));
+        param.ertek = ParamErtek::Szam(ertek.clamp(
+            param.minimum.min(param.maximum),
+            param.minimum.max(param.maximum),
+        ));
         self.effekt_piszkozat_frissult()
     }
 
@@ -164,7 +175,10 @@ impl Szerkeszto {
     pub(crate) fn effekt_piszkozat_szin(&mut self, index: usize, ertek: &str) -> Option<String> {
         let param = self.effekt_piszkozat.as_mut()?.parameterek.get_mut(index)?;
         let hex = ertek.trim().strip_prefix('#').unwrap_or(ertek.trim());
-        if param.leiras.fajta != Fajta::Szin || hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if param.leiras.fajta != Fajta::Szin
+            || hex.len() != 6
+            || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
             return None;
         }
         param.ertek = ParamErtek::Szin(format!("#{}", hex.to_ascii_lowercase()));
@@ -193,7 +207,6 @@ impl Szerkeszto {
         self.verzio = self.verzio.wrapping_add(1);
         Some(self.lanc.clone())
     }
-
 }
 
 fn piszkozat_lanc(piszkozat: &EffektPiszkozat) -> String {
@@ -254,4 +267,3 @@ fn utolso_ansel_szin(lanc: &str) -> Option<String> {
         Some(format!("#{rgb}"))
     })
 }
-

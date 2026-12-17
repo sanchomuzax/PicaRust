@@ -196,10 +196,7 @@ fn tdd546_deritofeny_csuszka_alaphelyzetu_megnyitaskor_undo_redo_utan_es_kepvalt
 fn tdd550_az_effekt_piszkozata_elonezetet_ad_de_megse_nem_modositja_a_lancot() {
     let mut szerkeszto = Szerkeszto::betolt(5, "autocolor=1;".to_owned());
 
-    assert!(szerkeszto.effekt_piszkozat_kezdese(
-        "holga",
-        "Holga=1,70.000000,30.000000,0.000000;"
-    ));
+    assert!(szerkeszto.effekt_piszkozat_kezdese("holga", "Holga=1,70.000000,30.000000,0.000000;"));
     assert_eq!(
         szerkeszto.effekt_piszkozat_lanc().as_deref(),
         Some("autocolor=1;Holga=1,70.000000,30.000000,0.000000;")
@@ -210,8 +207,14 @@ fn tdd550_az_effekt_piszkozata_elonezetet_ad_de_megse_nem_modositja_a_lancot() {
         Some("autocolor=1;Holga=1,24.000000,30.000000,0.000000;")
     );
     assert_eq!(szerkeszto.lanc(), "autocolor=1;");
-    assert_eq!(szerkeszto.visszavonas_felirat(), "Visszavonás: Automatikus szín");
-    assert_eq!(szerkeszto.effekt_piszkozat_megse().as_deref(), Some("autocolor=1;"));
+    assert_eq!(
+        szerkeszto.visszavonas_felirat(),
+        "Visszavonás: Automatikus szín"
+    );
+    assert_eq!(
+        szerkeszto.effekt_piszkozat_megse().as_deref(),
+        Some("autocolor=1;")
+    );
     assert!(!szerkeszto.effekt_piszkozat_aktiv());
     assert_eq!(szerkeszto.lanc(), "autocolor=1;");
 }
@@ -234,7 +237,10 @@ fn tdd550_az_alkalmaz_egyetlen_undo_lepesben_rogziti_a_szint_es_jelolot() {
         szerkeszto.lanc(),
         "autocolor=1;PicnikFocalPixelate=1,0.500000,0.500000,44.000000,50.000000,50.000000,0.000000,1;"
     );
-    assert_eq!(szerkeszto.visszavonas_felirat(), "Visszavonás: Képpontnövelés");
+    assert_eq!(
+        szerkeszto.visszavonas_felirat(),
+        "Visszavonás: Képpontnövelés"
+    );
     assert!(szerkeszto.visszavonas());
     assert_eq!(szerkeszto.lanc(), "autocolor=1;");
 }
@@ -242,17 +248,17 @@ fn tdd550_az_alkalmaz_egyetlen_undo_lepesben_rogziti_a_szint_es_jelolot() {
 #[test]
 fn tdd550_a_szines_piszkozat_a_picasa_alpha_alakjat_tarolja() {
     let mut szerkeszto = Szerkeszto::betolt(5, String::new());
-    assert!(szerkeszto.effekt_piszkozat_kezdese(
-        "picniktint",
-        "PicnikTint=1,0.000000,0080cfff;"
-    ));
+    assert!(szerkeszto.effekt_piszkozat_kezdese("picniktint", "PicnikTint=1,0.000000,0080cfff;"));
 
     assert_eq!(
         szerkeszto.effekt_piszkozat_szin(1, "#12ab34").as_deref(),
         Some("PicnikTint=1,0.000000,0012ab34;")
     );
     assert!(szerkeszto.effekt_piszkozat_szin(1, "nem-szin").is_none());
-    assert_eq!(szerkeszto.effekt_piszkozat_szin(1, "#12ab34").as_deref(), Some("PicnikTint=1,0.000000,0012ab34;"));
+    assert_eq!(
+        szerkeszto.effekt_piszkozat_szin(1, "#12ab34").as_deref(),
+        Some("PicnikTint=1,0.000000,0012ab34;")
+    );
 }
 
 #[test]

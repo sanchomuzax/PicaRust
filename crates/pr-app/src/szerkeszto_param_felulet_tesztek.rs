@@ -1,16 +1,17 @@
 //! A paraméteres effektpanel valós egéreseményes és képpontos próbái (#550).
 
 use super::*;
-use slint::Model;
-use std::io::{Cursor, Write};
 use crate::EffektAllapot;
+use crate::felulet::nezo_felulet;
+use slint::Model;
+use std::io::Write;
 
 fn csempek_keszek(p: &Proba) -> bool {
     let csempek = p.app.global::<EffektAllapot>().get_csempek();
     csempek.row_count() == 12
-        && csempek
-            .iter()
-            .all(|adat| adat.kep.size().width > 0 && (!adat.van_shift || adat.shift_kep.size().width > 0))
+        && csempek.iter().all(|adat| {
+            adat.kep.size().width > 0 && (!adat.van_shift || adat.shift_kep.size().width > 0)
+        })
 }
 
 fn csempe_kozep(sorszam: u32) -> (f32, f32) {
@@ -54,9 +55,11 @@ fn varj_hosszu(
 }
 
 fn varj_csempekepekre(p: &mut Proba) -> Result<(), String> {
-    varj_hosszu(p, "a paraméterpanel csempe-előnézetei nem készültek el", |p| {
-        csempek_keszek(p)
-    })
+    varj_hosszu(
+        p,
+        "a paraméterpanel csempe-előnézetei nem készültek el",
+        |p| csempek_keszek(p),
+    )
 }
 
 fn kimeneti_pont(kep: &RgbImage, x: u32, y: u32) -> [u8; 3] {
@@ -70,9 +73,7 @@ fn puffer_egyezik(actual: &slint::SharedPixelBuffer<Rgb8Pixel>, vart: &RgbImage)
             .iter()
             .zip(vart.pixels())
             .all(|(tenyleges, elvart)| {
-                tenyleges.r == elvart[0]
-                    && tenyleges.g == elvart[1]
-                    && tenyleges.b == elvart[2]
+                tenyleges.r == elvart[0] && tenyleges.g == elvart[1] && tenyleges.b == elvart[2]
             })
 }
 
@@ -84,6 +85,78 @@ fn param_ertekek(p: &Proba) -> Vec<f64> {
         .into_iter()
         .map(|adat| adat.szam)
         .collect()
+}
+
+fn recent_hexek(p: &Proba) -> Vec<String> {
+    let modell = p.app.global::<EffektAllapot>().get_param_recent_hexek();
+    (0..modell.row_count())
+        .filter_map(|index| modell.row_data(index))
+        .map(|szin| szin.to_string())
+        .collect()
+}
+
+#[test]
+fn tdd550_parampanel_mru_beallitasbol_toltodik() -> Result<(), String> {
+    let hely = crate::kepernyokep::racs_tesztek::TesztMappa::uj("550-mru-betoltes")?;
+    let adatmappa = hely.0.join("adat");
+    std::fs::create_dir_all(&adatmappa).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        adatmappa.join(crate::beallitas_tar::BEALLITAS_FAJL),
+        "picker/mru_0=#123456\npicker/mru_1=#abcdef\npicker/mru_2=#112233\npicker/mru_3=#445566\npicker/mru_4=#778899\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let album = hely.0.join("album");
+    std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    let mut p = Proba::uj(&album, &[])?;
+    let tarolt = crate::beallitas_tar::beolvas(&adatmappa);
+    p.kezelo.egy_eredmeny(
+        &p.app,
+        Eredmeny::InduloBeallitas(crate::munkasok::InduloBeallitas {
+            tarolt,
+            ..Default::default()
+        }),
+    );
+    assert_eq!(
+        recent_hexek(&p),
+        ["#123456", "#abcdef", "#112233", "#445566", "#778899"]
+    );
+    let iro = crate::beallitas_tar::BeallitasIro::indit(adatmappa.clone());
+    nezo_felulet::param_recent_szin(&p.app, "#fedcba", Some(&iro));
+    assert!(iro.varj_hataridovel(Duration::from_secs(5)));
+    assert_eq!(
+        crate::beallitas_tar::beolvas(&adatmappa).szin_mru,
+        [
+            Some("#fedcba".to_owned()),
+            Some("#123456".to_owned()),
+            Some("#abcdef".to_owned()),
+            Some("#112233".to_owned()),
+            Some("#445566".to_owned()),
+        ]
+    );
+    Ok(())
+}
+
+fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
+    let meret = p.app.window().size();
+    let nezoterulet_x = 280.0;
+    let nezoterulet_y = 75.0;
+    let nezoterulet_szel = meret.width as f32 - 280.0;
+    let nezoterulet_mag = meret.height as f32 - 180.0;
+    let elonezet = p
+        .kezelo
+        .szerkeszto
+        .borrow()
+        .elonezet()
+        .ok_or("a kép meg van nyitva")?;
+    let kep_szel = elonezet.kep.width() as f32;
+    let kep_mag = elonezet.kep.height() as f32;
+    let skala = (nezoterulet_szel / kep_szel).min(nezoterulet_mag / kep_mag);
+    let rajz_szel = kep_szel * skala;
+    let rajz_mag = kep_mag * skala;
+    Ok((
+        nezoterulet_x + (nezoterulet_szel - rajz_szel) / 2.0 + nx * rajz_szel,
+        nezoterulet_y + (nezoterulet_mag - rajz_mag) / 2.0 + ny * rajz_mag,
+    ))
 }
 
 fn valos_huzas_tobb_lepesben(p: &mut Proba, pontok: &[(f32, f32)]) {
@@ -122,7 +195,10 @@ fn felulethuseg_sor(
     let meres = crate::kepernyokep::kepek_osszevetese(&pr, picasapy, 64)?;
     let sor = format!(
         "FELULETHUSEG: {nev} terulet={x},{y},{}x{} kuszob=64 eltero={}/{}\n",
-        picasapy.width(), picasapy.height(), meres.eltero_pixel, meres.osszes_pixel
+        picasapy.width(),
+        picasapy.height(),
+        meres.eltero_pixel,
+        meres.osszes_pixel
     );
     std::io::stdout()
         .write_all(sor.as_bytes())
@@ -136,30 +212,9 @@ fn felulethuseg_sor(
     Ok(())
 }
 
-fn kiadas_kep(kep: RgbImage, nev: &str) -> Result<(), String> {
-    let mut adat = Vec::new();
-    image::DynamicImage::ImageRgb8(kep)
-        .write_to(&mut Cursor::new(&mut adat), ImageFormat::Png)
-        .map_err(|hiba| hiba.to_string())?;
-    for (sorszam, darab) in adat.chunks(2_000).enumerate() {
-        let mut sor = format!("KIADASKEP {nev} {sorszam} ");
-        for bajt in darab {
-            use std::fmt::Write as FmtWrite;
-            write!(&mut sor, "{bajt:02x}").map_err(|hiba| hiba.to_string())?;
-        }
-        sor.push('\n');
-        std::io::stdout()
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-    }
-    Ok(())
-}
-
 #[test]
 fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<(), String> {
-    let minta = crate::kepernyokep::picasapy_referencia_fajl(
-        "picasapy-effekt-param/minta.jpg",
-    )?;
+    let minta = crate::kepernyokep::picasapy_referencia_fajl("picasapy-effekt-param/minta.jpg")?;
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("550-param-panel")?;
     let album = alap.0.join("album");
     std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
@@ -168,8 +223,14 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
     std::fs::copy(&minta, &elso_ut).map_err(|hiba| hiba.to_string())?;
     std::fs::copy(&minta, &masodik_ut).map_err(|hiba| hiba.to_string())?;
     let foto = |ut: std::path::PathBuf| -> Result<Foto, String> {
-        let meret = std::fs::metadata(&ut).map_err(|hiba| hiba.to_string())?.len();
-        Ok(Foto { ut, meret, mtime_ns: 1 })
+        let meret = std::fs::metadata(&ut)
+            .map_err(|hiba| hiba.to_string())?
+            .len();
+        Ok(Foto {
+            ut,
+            meret,
+            mtime_ns: 1,
+        })
     };
     let kepek = vec![foto(elso_ut.clone())?, foto(masodik_ut)?];
 
@@ -215,7 +276,6 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         .into_rgb8();
         let py_panel = image::imageops::crop_imm(&py_kep, 0, 110, 280, 384).to_image();
         felulethuseg_sor("effekt-param-holga", 0, 110, &rust_kep, &py_panel)?;
-        kiadas_kep(rust_kep.clone(), "550-effekt-param-holga")?;
 
         // A csúszka valódi, több lépéses és lenyomva maradó húzása közben élőben frissül a kép.
         let s0_y = csuszka_y(0);
@@ -237,8 +297,22 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
                 .to_rgb8()
                 .is_some_and(|actual| puffer_egyezik(&actual, &vart_elonezet))
         })?;
-        assert_ne!(kimeneti_pont(&vart_elonezet, 8, 8), kimeneti_pont(&alap_kep, 8, 8));
+        assert_ne!(
+            kimeneti_pont(&vart_elonezet, 8, 8),
+            kimeneti_pont(&alap_kep, 8, 8)
+        );
         valos_huzas_felengedese(&mut p, s0_x1, s0_y);
+        p.kattint(s0_x1, s0_y);
+        p.app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::LeftArrow.into(),
+        });
+        p.kezelo.utem(&p.app);
+        assert!((param_ertekek(&p)[0] - 88.0).abs() < 0.01);
+        p.app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::RightArrow.into(),
+        });
+        p.kezelo.utem(&p.app);
+        assert!((param_ertekek(&p)[0] - 90.0).abs() < 0.01);
 
         // A Mégse gomb visszaállítja a megnyitás előtti láncot és képet.
         let holga_gomb_y = gombsor_kozepe_sorokbol(3);
@@ -308,7 +382,6 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         })?;
         assert_eq!(param_ertekek(&p), [0.5, 0.5, 0.0, 0.0]);
         let rust_kep = p.rajzol();
-        kiadas_kep(rust_kep.clone(), "550-effekt-param-radblur")?;
         let py_kep = image::open(crate::kepernyokep::picasapy_referencia_fajl(
             "picasapy-effekt-param/radblur.png",
         )?)
@@ -316,23 +389,28 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         .into_rgb8();
         let py_radblur_panel = image::imageops::crop_imm(&py_kep, 0, 110, 280, 384).to_image();
         felulethuseg_sor("effekt-param-radblur", 0, 110, &rust_kep, &py_radblur_panel)?;
-        // A PicasaPy nézője körüli keret/képaláírás miatt ott a (0.5, 0.5)-ös puck (635, 305)-ön áll.
+        // A két néző mérete eltér, ezért a középpontot azonos, képhez viszonyított
+        // koordinátából vesszük, a puck rajzát pedig a helyi kép közepére illesztjük.
         let py_puck = image::imageops::crop_imm(&py_kep, 635, 305, 24, 24).to_image();
         felulethuseg_sor("effekt-param-radblur-puck", 628, 313, &rust_kep, &py_puck)?;
 
-        // 640x480-as kép a 720x500-as nézőterületen: x0=306.667, y0=75.0, w=666.667, h=500.0.
-        let kep_szel = 500.0_f32 * (640.0 / 480.0);
-        let kep_x0 = 280.0 + (720.0 - kep_szel) / 2.0;
-        let puck_cel_x = kep_x0 + 0.25 * kep_szel;
-        let puck_cel_y = 75.0 + 0.25 * 500.0;
+        let puck_kozep = kep_pont(&p, 0.5, 0.5)?;
+        let puck_kozbenso = kep_pont(&p, 0.375, 0.375)?;
+        let puck_cel = kep_pont(&p, 0.25, 0.25)?;
         valos_huzas_tobb_lepesben(
             &mut p,
-            &[(640.0, 325.0), (556.0, 262.0), (puck_cel_x, puck_cel_y)],
+            &[puck_kozep, puck_kozbenso, puck_cel],
         );
         let ertekek = param_ertekek(&p);
-        assert!((ertekek[0] - 0.25).abs() <= 0.01, "a puck X értéke követi az egeret");
-        assert!((ertekek[1] - 0.25).abs() <= 0.01, "a puck Y értéke követi az egeret");
-        valos_huzas_felengedese(&mut p, puck_cel_x, puck_cel_y);
+        assert!(
+            (ertekek[0] - 0.25).abs() <= 0.01,
+            "a puck X értéke követi az egeret"
+        );
+        assert!(
+            (ertekek[1] - 0.25).abs() <= 0.01,
+            "a puck Y értéke követi az egeret"
+        );
+        valos_huzas_felengedese(&mut p, puck_cel.0, puck_cel.1);
         p.kattint(192.0, gombsor_kozepe_sorokbol(4));
         assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
 
@@ -344,16 +422,65 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         })?;
         // 2. sor (index 1): y0 = 110 + 47 + 52 = 209; szín-sor y0 = 209 + 17 = 226.
         p.kattint(10.0 + 20.0 + 2.0 * 19.0 + 8.0, 226.0 + 50.0 + 8.0);
-        assert_eq!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin, "#ff0000");
+        assert_eq!(
+            p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
+            "#ff0000"
+        );
         p.kattint(10.0 + 20.0 + 13.0, 226.0 + 15.0 + 13.0);
-        assert!(p.app.global::<EffektAllapot>().get_param_szinvalaszto_nyitva());
+        assert!(p
+            .app
+            .global::<EffektAllapot>()
+            .get_param_szinvalaszto_nyitva());
         p.kattint(20.0 + 20.0 + 18.0 + 7.0, 110.0 + 112.0 + 14.0 + 5.0);
-        assert!(!p.app.global::<EffektAllapot>().get_param_szinvalaszto_nyitva());
-        assert_eq!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin, "#b10039");
+        assert!(!p
+            .app
+            .global::<EffektAllapot>()
+            .get_param_szinvalaszto_nyitva());
+        assert_eq!(
+            p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
+            "#b10039"
+        );
+        assert_eq!(recent_hexek(&p), ["#b10039", "#ff0000", "", "", ""]);
+        p.kattint(105.0, 254.0);
+        assert_eq!(
+            p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
+            "#ff0000"
+        );
+        assert_eq!(recent_hexek(&p), ["#ff0000", "#b10039", "", "", ""]);
+        p.kattint(244.0, 241.0);
+        assert_eq!(p.app.global::<EffektAllapot>().get_param_pipetta_cel(), 1);
+        let jelenlegi_lanc = p
+            .kezelo
+            .szerkeszto
+            .borrow()
+            .effekt_piszkozat_lanc()
+            .ok_or("nincs aktív színpiszkozat")?;
+        let jelenlegi_elonezet = p
+            .kezelo
+            .szerkeszto
+            .borrow()
+            .elonezet()
+            .ok_or("nincs színmintához előnézet")?;
+        let vart_minta = crate::finomhangolas_minta::minta_szin(
+            &jelenlegi_elonezet,
+            &jelenlegi_lanc,
+            None,
+            0.5,
+            0.5,
+        )
+        .ok_or("a középpont színe nem mintázható")?;
+        let vart_hex = format!("#{:02x}{:02x}{:02x}", vart_minta[0], vart_minta[1], vart_minta[2]);
+        let mintapont = kep_pont(&p, 0.5, 0.5)?;
+        p.kattint(mintapont.0, mintapont.1);
+        assert_eq!(p.app.global::<EffektAllapot>().get_param_pipetta_cel(), -1);
+        varj_hosszu(&mut p, "az effekt-színpipetta válasza", |p| {
+            p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin == vart_hex
+        })?;
+        assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
         p.kattint(192.0, 110.0 + 47.0 + 52.0 + 110.0 + 16.0);
         assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
 
-        // Jelölőnégyzet + fülváltás: Filmszemcse (2. fül, 4. csempe) bezárul, a lánc tiszta marad.
+        // Jelölőnégyzet + fülváltás: a Filmszemcse piszkozat felfüggesztve marad.
         let grain_pont = csempe_kozep(4);
         p.kattint(grain_pont.0, grain_pont.1);
         varj_hosszu(&mut p, "a Filmszemcse paraméterpanel", |p| {
@@ -361,8 +488,21 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         })?;
         p.kattint(10.0 + 7.0, 110.0 + 47.0 + 52.0 + 10.0);
         assert!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].jelolo);
-        p.kattint(164.0, 97.0);
+        let aktiv_ful = p.app.global::<EffektAllapot>().get_ful();
+        p.kattint(26.0, 97.0);
+        assert!(p.app.global::<EffektAllapot>().get_param_panel_nyitva());
+        assert!(p.app.global::<EffektAllapot>().get_param_panel_felfuggesztve());
+        assert_eq!(p.app.global::<EffektAllapot>().get_ful(), aktiv_ful);
+        p.kattint(72.0, 97.0);
+        assert_eq!(p.app.global::<EffektAllapot>().get_ful(), aktiv_ful);
+        assert!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_aktiv());
+        p.app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Escape.into(),
+        });
+        p.kezelo.utem(&p.app);
         assert!(!p.app.global::<EffektAllapot>().get_param_panel_nyitva());
+        assert!(!p.app.global::<EffektAllapot>().get_param_panel_felfuggesztve());
+        assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 0);
         assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
 
         for magassag in [675_u32, 685_u32] {
@@ -373,9 +513,11 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             varj_csempekepekre(&mut p)?;
             let holga_pont = csempe_kozep(2);
             p.kattint(holga_pont.0, holga_pont.1);
-            varj_hosszu(&mut p, "paraméterpanel a módosított ablakmagasságon", |p| {
-                p.app.global::<EffektAllapot>().get_param_panel_nyitva()
-            })?;
+            varj_hosszu(
+                &mut p,
+                "paraméterpanel a módosított ablakmagasságon",
+                |p| p.app.global::<EffektAllapot>().get_param_panel_nyitva(),
+            )?;
             p.kattint(192.0, gombsor_kozepe_sorokbol(3));
             assert!(!p.app.global::<EffektAllapot>().get_param_panel_nyitva());
             assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());

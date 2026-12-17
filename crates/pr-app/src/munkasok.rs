@@ -90,6 +90,7 @@ pub enum Eredmeny {
         alap: String,
         generacio: u64,
         minta: Option<[u8; 3]>,
+        param_index: Option<usize>,
     },
     DiavetitesKep {
         ut: PathBuf,
