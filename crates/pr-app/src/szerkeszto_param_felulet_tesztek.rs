@@ -292,7 +292,7 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
                     .is_some_and(|actual| puffer_egyezik(&actual, &vart_elonezet))
         })?;
 
-        // Második, tiszta fotón a Lágy fókusz panelt, a fókuszpuck egérhúzását,
+        // Második, tiszta fotón a Lágy fókusz panelt, a fókuszpont jelölőjének egérhúzását,
         // a színválasztót, a jelölőt és a fülváltással való megszakítást próbálja ki.
         p.jobb_nyil();
         varj_hosszu(&mut p, "a második, szerkesztetlen fotó", |p| {
