@@ -354,7 +354,7 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
                 fy + fh * 0.75,
             );
             p.kattint(88.0, 413.0);
-            p.varj("vágás mentése az inibe", |p| {
+            p.varj("a vágás mentése a .picasa.ini fájlba", |p| {
                 p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
                     && p.kezelo.szerkeszto.borrow().render_kesz()
                     && std::fs::read_to_string(&ini).is_ok_and(|s| {

@@ -99,7 +99,7 @@ fn tdd552_vagas_alkalmazasa_filters_es_crop_kulcsot_is_ir_es_ujrairas_helyben_fr
         jobb: 0.75,
         also: 0.75,
     };
-    let vart_hex = rect64_kodol(elso).ok_or("rect64_kodol nem adott értéket")?;
+    let vart_hex = rect64_kodol(elso).ok_or("a rect64 kódolás nem adott értéket")?;
     assert_eq!(vart_hex, "40004000c000c000");
 
     assert!(szerkeszto.vagas_alkalmazasa(elso, (400, 300)));
@@ -120,7 +120,7 @@ fn tdd552_vagas_alkalmazasa_filters_es_crop_kulcsot_is_ir_es_ujrairas_helyben_fr
         jobb: 0.9,
         also: 0.9,
     };
-    let masodik_hex = rect64_kodol(masodik).ok_or("masodik rect64_kodol üres")?;
+    let masodik_hex = rect64_kodol(masodik).ok_or("a második rect64 kódolás üres")?;
     assert!(szerkeszto.vagas_alkalmazasa(masodik, (400, 300)));
     assert_eq!(szerkeszto.lanc(), format!("crop64=1,{masodik_hex};"));
     assert_eq!(
