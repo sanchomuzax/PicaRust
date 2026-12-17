@@ -100,7 +100,7 @@ fn a_kilepes_megvarja_az_olvasatlan_torleset_a_kilepes_menupontnal() -> Result<(
         .borrow_mut()
         .olvasatlan_torlese(&mappa.to_string_lossy());
     let feloldo = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(250));
+        std::thread::sleep(Duration::from_millis(800));
         let _ = felold_ki.send(());
     });
 

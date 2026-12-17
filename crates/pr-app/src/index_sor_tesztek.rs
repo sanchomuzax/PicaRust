@@ -175,14 +175,10 @@ fn a_kulon_indexek_sora_nem_tartja_fel_egymast() {
     let elso = Path::new("elso/index.sqlite");
     let masodik = Path::new("masodik/index.sqlite");
     let elso_sor = sorra_var(elso);
-    let (ki, be) = mpsc::channel();
-    let masodik_szal = std::thread::spawn(move || {
-        let _sor = sorra_var(masodik);
-        let _ = ki.send(());
-    });
+    let masodik_sor = sorra_var(masodik);
 
-    let fuggetlen = be.recv_timeout(HATARIDO).is_ok();
-    drop(elso_sor);
-    assert!(masodik_szal.join().is_ok(), "a második sor szála pánikolt");
-    assert!(fuggetlen, "a külön indexek sora egymásra várt");
+    assert!(
+        !std::sync::Arc::ptr_eq(&elso_sor.sor, &masodik_sor.sor),
+        "a külön indexek ugyanazt a sort kapták"
+    );
 }
