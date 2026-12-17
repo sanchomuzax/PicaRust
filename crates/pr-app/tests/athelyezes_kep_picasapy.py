@@ -9,6 +9,7 @@ Használat (a repó gyökeréből):
         crates/pr-app/tests/athelyezes_kep_picasapy.py --munka .tmp/picasapy-athelyezes
 
 A `--csak-naptar` csak a dátummező lenyíló naptárát veszi fel (`uj-mappa-naptar.png`), a
+`--csak-zene` csak az új mappa ablakát bejelölt zenével (`uj-mappa-zene.png`, #562); mindkettő a
 `geometria.txt` többi sorát meghagyja.
 """
 
@@ -125,6 +126,8 @@ def main() -> None:
     parser.add_argument("--munka", required=True, type=Path)
     # csak a naptár képe (a többi referencia marad), a geometria sora frissül
     parser.add_argument("--csak-naptar", action="store_true")
+    # csak a bejelölt zenéjű ablak (#562): a Tallózás gomb élő állapota
+    parser.add_argument("--csak-zene", action="store_true")
     parser.add_argument(
         "--kimenet",
         type=Path,
@@ -183,21 +186,49 @@ def main() -> None:
         QTest.mouseMove(ablak, QPoint(5, 675))
         ment("uj-mappa-naptar")
 
+    def zene_kep() -> None:
+        """Az ablak bejelölt zenével: valódi kattintás a jelölőnégyzetre."""
+        d = keres("moveToNewFolderDialog")
+        kifejezes(d, f'openFor(["{kep}"], "2024-07-15T10:00:00")')
+        _var(qt_app, 30)
+        jelolo = d.findChild(QObject, "folderPropertiesUseMusic")
+        jx = kifejezes(jelolo, "mapToItem(null, 7, height / 2).x")
+        jy = kifejezes(jelolo, "mapToItem(null, 7, height / 2).y")
+        gomb, modosito = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        QTest.mouseClick(ablak, gomb, modosito, QPoint(int(jx), int(jy)))
+        _var(qt_app, 30)
+        tallozas = d.findChild(QObject, "folderPropertiesMusicBrowseButton")
+        if tallozas is None or not tallozas.property("enabled"):
+            raise RuntimeError("a Tallozas gomb nem elt fel")
+        x = kifejezes(tallozas, "mapToItem(null, 0, 0).x")
+        y = kifejezes(tallozas, "mapToItem(null, 0, 0).y")
+        sz, m = tallozas.property("width"), tallozas.property("height")
+        geometria.append(f"uj-mappa-zene-gomb {x:.0f} {y:.0f} {sz:.0f} {m:.0f}")
+        # rámutatás-árnyék ne legyen a képen: az egér a bal alsó sarokba kerül
+        QTest.mouseMove(ablak, QPoint(5, 675))
+        ment("uj-mappa-zene")
+        kifejezes(d, "close()")
+        _var(qt_app, 20)
+
+    def geometria_frissit(nev: str) -> None:
+        """A `geometria.txt` `nev` sora cserélődik, a többi marad."""
+        fajl = args.kimenet / "geometria.txt"
+        regi = fajl.read_text(encoding="utf-8").splitlines() if fajl.exists() else []
+        sorok = [sor for sor in regi if not sor.startswith(f"{nev} ")]
+        fajl.write_text("\n".join(sorok + geometria) + "\n", encoding="utf-8")
+        print("\n".join(geometria))
+
     # a fájlműveleti párbeszédek lusta betöltésűek
     parbeszedek = kifejezes(ablak, "fileOpsDialogs.ensure()")
     _var(qt_app, 10)
     kep = str(keptar / "2024-nyar" / "kep-0.jpg").replace('"', "")
     if args.csak_naptar:
         naptar_kep()
-        sorok = [
-            sor
-            for sor in (args.kimenet / "geometria.txt").read_text(encoding="utf-8").splitlines()
-            if not sor.startswith("uj-mappa-naptar ")
-        ] if (args.kimenet / "geometria.txt").exists() else []
-        (args.kimenet / "geometria.txt").write_text(
-            "\n".join(sorok + geometria) + "\n", encoding="utf-8"
-        )
-        print("\n".join(geometria))
+        geometria_frissit("uj-mappa-naptar")
+        os._exit(0)
+    if args.csak_zene:
+        zene_kep()
+        geometria_frissit("uj-mappa-zene-gomb")
         os._exit(0)
 
     # a célsor: a második mappa sora, fölötte egy húzás
@@ -261,6 +292,7 @@ def main() -> None:
     parbeszed("moveToNewFolderDialog", f'openFor(["{kep}"], "2024-07-15T10:00:00")', "uj-mappa")
 
     naptar_kep()
+    zene_kep()
 
     (args.kimenet / "geometria.txt").write_text("\n".join(geometria) + "\n", encoding="utf-8")
     print("\n".join(geometria))

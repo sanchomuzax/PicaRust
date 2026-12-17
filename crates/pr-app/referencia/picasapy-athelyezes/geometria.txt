@@ -5,3 +5,4 @@ osszegzes 304 264 392 112
 halad 314 262 372 115
 uj-mappa 208 182 585 315
 uj-mappa-naptar 432 280 236 206
+uj-mappa-zene-gomb 694 306 85 26

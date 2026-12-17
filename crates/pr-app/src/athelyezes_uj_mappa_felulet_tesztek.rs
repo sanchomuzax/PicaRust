@@ -4,6 +4,9 @@
 use super::*;
 use crate::{MenuAllapot, UjMappaAllapot};
 
+#[path = "athelyezes_uj_mappa_zene_tesztek.rs"]
+mod zene;
+
 /// Az ablak OK gombjának közepe 1000x680-ban (referencia/picasapy-athelyezes/geometria.txt).
 const UJ_OK_GOMB: (f32, f32) = (644.0, 472.0);
 const UJ_MEGSE_GOMB: (f32, f32) = (736.0, 472.0);
