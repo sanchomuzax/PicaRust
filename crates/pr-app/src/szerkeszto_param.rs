@@ -109,7 +109,13 @@ impl Szerkeszto {
                     AlapertekKeplet::KisebbikTizede => szelesseg.min(magassag) / 10.0,
                 };
                 let ertek = match leiras.fajta {
-                    Fajta::Szin => ParamErtek::Szin(leiras.szin.to_owned()),
+                    Fajta::Szin => ParamErtek::Szin(
+                        if kulcs.eq_ignore_ascii_case("ansel") {
+                            utolso_ansel_szin(&self.lanc).unwrap_or_else(|| leiras.szin.to_owned())
+                        } else {
+                            leiras.szin.to_owned()
+                        },
+                    ),
                     Fajta::Jelolo => ParamErtek::Jelolo(alap != 0.0),
                     Fajta::Csuszka | Fajta::Puck => ParamErtek::Szam(alap),
                 };
@@ -222,5 +228,30 @@ fn piszkozat_lanc(piszkozat: &EffektPiszkozat) -> String {
     }
     lanc.push(';');
     lanc
+}
+
+fn utolso_ansel_szin(lanc: &str) -> Option<String> {
+    lanc.split(';').rev().find_map(|resz| {
+        let (nev, ertekek) = resz.split_once('=')?;
+        if !nev.trim().eq_ignore_ascii_case("ansel") {
+            return None;
+        }
+        let mut mezok = ertekek.split(',');
+        if mezok.next()?.trim() != "1" {
+            return None;
+        }
+        let szin = mezok.next()?.trim().to_ascii_lowercase();
+        if mezok.next().is_some() {
+            return None;
+        }
+        let rgb = if szin.len() == 8 && szin.bytes().all(|b| b.is_ascii_hexdigit()) {
+            &szin[2..]
+        } else if szin.len() == 6 && szin.bytes().all(|b| b.is_ascii_hexdigit()) {
+            szin.as_str()
+        } else {
+            return None;
+        };
+        Some(format!("#{rgb}"))
+    })
 }
 

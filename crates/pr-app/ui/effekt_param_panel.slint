@@ -2,7 +2,6 @@
 import { EffektAllapot, EffektParamAdat } from "effektfulek.slint";
 
 component EffektParamCsuszka inherits Rectangle {
-    in property <string> felirat;
     in property <float> minimum;
     in property <float> maximum;
     in property <float> ertek;
@@ -10,18 +9,13 @@ component EffektParamCsuszka inherits Rectangle {
     callback ertek-valtozott(int, float);
 
     width: 191px;
-    height: 45px;
+    height: 27px;
     background: #00000000;
     property <float> arany: root.maximum <= root.minimum ? 0.5
         : clamp((root.ertek - root.minimum) / (root.maximum - root.minimum), 0, 1);
 
-    Text {
-        x: 20px; y: 0px; width: 151px; height: 14px;
-        text: root.felirat; color: #1c1b19; font-size: 12px;
-        horizontal-alignment: center; vertical-alignment: center;
-    }
     Rectangle {
-        x: 35px; y: 18px; width: 121px; height: 9px;
+        x: 0px; y: 9px; width: 191px; height: 9px;
         border-width: 1px; border-color: #9aa2ae; border-radius: 4.5px;
         background: #cad5e5;
         for jel in 3: Rectangle {
@@ -30,13 +24,34 @@ component EffektParamCsuszka inherits Rectangle {
         }
     }
     Rectangle {
-        x: 35px + root.arany * 105px; y: 10px; width: 16px; height: 26px;
+        x: root.arany * 175px; y: 0.5px; width: 16px; height: 26px;
         Rectangle { x: 1px; y: 1px; width: 14px; height: 23px; border-radius: 3px; background: #0000001a; }
         Rectangle { x: 2px; y: 2px; width: 14px; height: 23px; border-radius: 3px; background: #00000012; }
-        Rectangle { x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px; background: @linear-gradient(180deg, #f5f5f5 0%, #d3d3d3 100%); }
-        Rectangle { x: 0px; y: 0px; width: 14px; height: 26px; border-radius: 3px; border-width: 1px; border-color: #b5b5b5; }
-        Rectangle { x: 6px; y: 7px; width: 1px; height: 9px; background: #c7c7c7; }
-        Rectangle { x: 7px; y: 7px; width: 1px; height: 9px; background: #f4f4f4; }
+        Rectangle { x: 2px; y: 3px; width: 14px; height: 23px; border-radius: 3px; background: #0000000a; }
+        Rectangle {
+            x: 0px; y: 0px; width: 7px; height: 23px; clip: true;
+            Rectangle {
+                x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+                background: @linear-gradient(180deg,
+                    ta.pressed ? #e1e1e1 : #f5f5f5 0%,
+                    ta.pressed ? #cdcdcd : #e1e1e1 100%);
+            }
+        }
+        Rectangle {
+            x: 7px; y: 0px; width: 7px; height: 23px; clip: true;
+            Rectangle {
+                x: -7px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+                background: @linear-gradient(180deg,
+                    ta.pressed ? #d6d6d6 : #eaeaea 0%,
+                    ta.pressed ? #bfbfbf : #d3d3d3 100%);
+            }
+        }
+        Rectangle {
+            x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+            border-width: 1px; border-color: ta.pressed ? #8f8f8f : #b5b5b5;
+        }
+        Rectangle { x: 6px; y: 5px; width: 1px; height: 13px; background: #c7c7c7; }
+        Rectangle { x: 7px; y: 5px; width: 1px; height: 13px; background: #f4f4f4; }
     }
     ta := TouchArea {
         moved => { if self.pressed { root.ertek-valtozott(root.index, root.meres(self.mouse-x)); } }
@@ -49,7 +64,7 @@ component EffektParamCsuszka inherits Rectangle {
         }
     }
     function meres(x: length) -> float {
-        let t = clamp((x - 43px) / 105px, 0, 1);
+        let t = clamp((x - 8px) / 175px, 0, 1);
         root.minimum + t * (root.maximum - root.minimum)
     }
 }
@@ -66,8 +81,11 @@ component EffektSzinSor inherits Rectangle {
 
     Rectangle {
         x: 20px; y: 15px; width: 26px; height: 26px; border-radius: 13px;
-        border-width: 1px; border-color: #b5b5b5;
-        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+        border-width: 1px; border-color: #cdcdcd; background: #e8e8e8;
+        Rectangle {
+            x: 4px; y: 4px; width: 18px; height: 18px; border-radius: 9px;
+            background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+        }
         TouchArea { clicked => { root.szinspektrum(); } }
     }
     for ures[i] in [0, 1, 2, 3, 4]: Rectangle {
@@ -94,32 +112,41 @@ component EffektParamSor inherits Rectangle {
     callback jelolo(int, bool);
     callback szin(int, string);
     callback spektrum();
-    width: 270px;
-    height: root.adat.fajta == "csuszka" ? 45px : root.adat.fajta == "jelolo" ? 25px : root.adat.fajta == "szin" ? 89px : 0px;
+    width: 260px;
+    height: root.adat.fajta == "csuszka" ? 52px : root.adat.fajta == "jelolo" ? 28px : root.adat.fajta == "szin" ? 110px : 0px;
     background: #00000000;
 
+    if root.adat.fajta == "csuszka": Text {
+        x: 0px; y: 0px; width: parent.width; height: 15px;
+        text: root.adat.felirat; color: #1c1b19; font-size: 11px;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
     if root.adat.fajta == "csuszka": EffektParamCsuszka {
-        x: 39px; y: 0px; felirat: root.adat.felirat;
+        x: 34.5px; y: 17px;
         minimum: root.adat.minimum; maximum: root.adat.maximum; ertek: root.adat.ertek; index: root.index;
         ertek-valtozott(i, ertek) => { root.csuszka(i, ertek); }
     }
     if root.adat.fajta == "jelolo": Rectangle {
-        x: 34px; y: 2px; width: 14px; height: 14px;
+        x: 0px; y: 3px; width: 14px; height: 14px;
         border-width: 1px; border-color: #767676; border-radius: 2px; background: #ffffff;
-        if root.adat.jelolo: Text { width: parent.width; height: parent.height; text: "✓"; color: #1c1b19; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        if root.adat.jelolo: Image {
+            x: 0px; y: 0px; width: 14px; height: 14px;
+            source: @image-url("pipa.svg");
+        }
         TouchArea { clicked => { root.jelolo(root.index, !root.adat.jelolo); } }
     }
     if root.adat.fajta == "jelolo": Text {
-        x: 54px; y: 0px; width: 190px; height: 20px;
+        x: 20px; y: 0px; width: 240px; height: 20px;
         text: root.adat.felirat; color: #1c1b19; font-size: 12px; vertical-alignment: center;
         TouchArea { clicked => { root.jelolo(root.index, !root.adat.jelolo); } }
     }
     if root.adat.fajta == "szin": Text {
-        x: 39px; y: 0px; width: 225px; height: 14px;
-        text: root.adat.felirat; color: #1c1b19; font-size: 12px; horizontal-alignment: center; vertical-alignment: center;
+        x: 0px; y: 0px; width: parent.width; height: 15px;
+        text: root.adat.felirat; color: #1c1b19; font-size: 11px;
+        horizontal-alignment: center; vertical-alignment: center;
     }
     if root.adat.fajta == "szin": EffektSzinSor {
-        x: 22px; y: 14px; index: root.index; szin: root.adat.szin; hex: root.adat.szin-hex;
+        x: 0px; y: 17px; index: root.index; szin: root.adat.szin; hex: root.adat.szin-hex;
         szin-valasztva(i, hex) => { root.szin(i, hex); }
         szinspektrum => { root.spektrum(); }
     }
@@ -140,16 +167,20 @@ export component EffektParamPanel inherits Rectangle {
     property <[color]> sample-szinek: [#63001e, #b10039, #895227, #c47338, #d39815, #e9a518, #ffbd00, #ffd154, #c8c866, #e3e274, #629c33, #85cd44, #8ab28d, #a8d8ab, #00727c, #00b2bd, #87a2b0, #a6c7d7, #a9d1e7, #cde7f6, #007bc4, #0091e1, #002455, #004baa, #586695, #778cca, #38175a, #692dac, #c88dac, #e3a1c4];
     property <[string]> sample-hex: ["#63001e", "#b10039", "#895227", "#c47338", "#d39815", "#e9a518", "#ffbd00", "#ffd154", "#c8c866", "#e3e274", "#629c33", "#85cd44", "#8ab28d", "#a8d8ab", "#00727c", "#00b2bd", "#87a2b0", "#a6c7d7", "#a9d1e7", "#cde7f6", "#007bc4", "#0091e1", "#002455", "#004baa", "#586695", "#778cca", "#38175a", "#692dac", "#c88dac", "#e3a1c4"];
 
-    Text {
-        x: 15px; y: 6px; width: 250px; height: 27px;
-        text: root.cim; color: #1c1b19; font-size: 18px; horizontal-alignment: left; vertical-alignment: center; overflow: elide;
-    }
     Flickable {
-        x: 0px; y: 38px; width: parent.width; height: max(0px, parent.height - 78px);
-        viewport-width: self.width; viewport-height: max(0px, root.adatok.length * 55px); interactive: true;
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        viewport-width: self.width; viewport-height: content.preferred-height; interactive: false;
         content := VerticalLayout {
-            x: 0px; y: 0px; width: parent.width; height: max(parent.height, root.adatok.length * 55px);
-            padding-left: 5px; padding-right: 5px; spacing: 5px;
+            x: 0px; y: 0px; width: parent.width;
+            padding: 10px; spacing: 0px;
+            Rectangle {
+                height: 37px; background: #00000000;
+                Text {
+                    x: 0px; y: 2px; width: parent.width; height: 25px;
+                    text: root.cim; color: #7a776f; font-size: 18px;
+                    horizontal-alignment: left; vertical-alignment: center; overflow: elide;
+                }
+            }
             for adat[i] in root.adatok: EffektParamSor {
                 adat: adat; index: i;
                 csuszka(idx, ertek) => { root.param-csuszka(idx, ertek); }
@@ -157,21 +188,39 @@ export component EffektParamPanel inherits Rectangle {
                 szin(idx, ertek) => { root.param-szin(idx, ertek); }
                 spektrum => { root.aktiv-szin = i; EffektAllapot.param-szinvalaszto-nyitva = true; }
             }
-        }
-    }
-    Rectangle {
-        x: (parent.width - 204px) / 2; y: parent.height - 34px; width: 204px; height: 28px; background: #00000000;
-        Rectangle {
-            x: 0px; y: 0px; width: 100px; height: 28px;
-            border-width: 1px; border-color: #b9b9b9; border-radius: 3px; background: apply-ta.pressed ? #c5c5c5 : #eeeeee;
-            Text { width: parent.width; height: parent.height; text: "Alkalmaz"; color: #1c1b19; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-            apply-ta := TouchArea { clicked => { root.alkalmaz(); } }
-        }
-        Rectangle {
-            x: 104px; y: 0px; width: 100px; height: 28px;
-            border-width: 1px; border-color: #b9b9b9; border-radius: 3px; background: cancel-ta.pressed ? #c5c5c5 : #eeeeee;
-            Text { width: parent.width; height: parent.height; text: "Mégse"; color: #1c1b19; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-            cancel-ta := TouchArea { clicked => { root.megse(); } }
+            Rectangle {
+                height: 28px; background: #00000000;
+                Rectangle {
+                    x: (parent.width - 204px) / 2; y: 4px; width: 100px; height: 24px;
+                    border-width: 1px; border-color: #cdcdcd; border-radius: 3px;
+                    background: apply-ta.pressed ? #c5c5c5 : #e8e8e8;
+                    Text {
+                        x: 4px; y: 0px; width: parent.width - 8px; height: parent.height;
+                        text: "Alkalmaz"; color: #1c1b19cc; font-size: 12px; letter-spacing: -1px;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    Image {
+                        x: parent.width - 24px; y: 4.5px; width: 15px; height: 15px;
+                        source: @image-url("icons/param-pipa.svg");
+                    }
+                    apply-ta := TouchArea { clicked => { root.alkalmaz(); } }
+                }
+                Rectangle {
+                    x: (parent.width - 204px) / 2 + 104px; y: 4px; width: 100px; height: 24px;
+                    border-width: 1px; border-color: #cdcdcd; border-radius: 3px;
+                    background: cancel-ta.pressed ? #c5c5c5 : #e8e8e8;
+                    Text {
+                        x: 4px; y: 0px; width: parent.width - 8px; height: parent.height;
+                        text: "Mégse"; color: #1c1b19cc; font-size: 12px; letter-spacing: -1px;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    Image {
+                        x: parent.width - 24px; y: 4.5px; width: 15px; height: 15px;
+                        source: @image-url("icons/param-x.svg");
+                    }
+                    cancel-ta := TouchArea { clicked => { root.megse(); } }
+                }
+            }
         }
     }
     if EffektAllapot.param-szinvalaszto-nyitva: Rectangle {
@@ -186,7 +235,7 @@ export component EffektParamPanel inherits Rectangle {
             x: 20px; y: 64px; width: 181px; height: 147px; border-width: 1px; border-color: #c4c4c4;
             for szin[i] in root.spectrum-szinek: Rectangle {
                 x: mod(i, 12) * 15px; y: floor(i / 12) * 18px; width: 15px; height: 18px; background: szin;
-                TouchArea { clicked => { root.param-szin(root.aktiv-szin, root.spectrum-hex[i]); EffektAllapot.param-szinvalaszto-nyitva = false; } }
+                TouchArea { clicked => { root.valassz(root.spectrum-hex[i]); } }
             }
         }
         Text { x: 20px; y: 211px; width: 181px; height: 13px; text: "Szín kiválasztása"; color: #555555; font-size: 9px; horizontal-alignment: center; }
@@ -210,6 +259,7 @@ export component EffektFokuszPont inherits Rectangle {
     property <length> kep-x: (root.width - root.kep-szel) / 2;
     property <length> kep-y: (root.height - root.kep-mag) / 2;
     property <bool> irany: root.effekt-kulcs == "dir_sat" || root.effekt-kulcs == "dir_brite" || root.effekt-kulcs == "dir_sharp";
+    property <bool> iranyvonal: root.effekt-kulcs == "dir_tint";
     property <float> x-ertek: root.adatok.length > 0 ? root.adatok[0].ertek : 0.5;
     property <float> y-ertek: root.adatok.length > 1 ? root.adatok[1].ertek : 0.5;
     property <float> fokusz-x: root.irany ? (root.x-ertek + 1) / 2 : root.x-ertek;
@@ -222,7 +272,8 @@ export component EffektFokuszPont inherits Rectangle {
         x: root.kep-x; y: root.kep-y; width: root.kep-szel; height: root.kep-mag; background: #00000000;
         TouchArea {
             pointer-event(esemeny) => {
-                if esemeny.kind == PointerEventKind.down || (esemeny.kind == PointerEventKind.move && self.pressed) {
+                if (esemeny.kind == PointerEventKind.down && esemeny.button == PointerEventButton.left)
+                    || (esemeny.kind == PointerEventKind.move && self.pressed) {
                     let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
                     let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
                     root.param-csuszka(0, root.irany ? nx * 2 - 1 : nx);
@@ -230,10 +281,18 @@ export component EffektFokuszPont inherits Rectangle {
                 }
             }
         }
+        if root.iranyvonal: Rectangle {
+            x: root.fokusz-x * root.kep-szel - 19px;
+            y: root.fokusz-y * root.kep-mag - 1px;
+            width: 38px; height: 2px; background: #ffffff;
+            transform-rotation: -(root.fokusz-x - 0.5) * 30deg;
+            Rectangle { x: 0px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
+            Rectangle { x: 32px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
+        }
         Rectangle {
             x: root.fokusz-x * root.kep-szel - 12px; y: root.fokusz-y * root.kep-mag - 12px;
             width: 24px; height: 24px; border-radius: 12px; background: #33000000; border-width: 2px; border-color: #ffffff;
-            Rectangle { x: 8px; y: 8px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
+            Rectangle { x: 9px; y: 9px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
         }
     }
 }

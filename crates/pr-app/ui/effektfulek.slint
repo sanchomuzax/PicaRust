@@ -63,6 +63,18 @@ export global EffektAllapot {
             self.shift = lenyomva;
         }
     }
+
+    public function esc-kezeles() -> bool {
+        if (!self.param-panel-nyitva) {
+            return false;
+        }
+        if (self.param-szinvalaszto-nyitva) {
+            self.param-szinvalaszto-nyitva = false;
+        } else {
+            self.param-megse();
+        }
+        true
+    }
 }
 
 component CsempeFelirat inherits Text {

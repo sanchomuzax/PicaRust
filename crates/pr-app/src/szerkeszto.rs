@@ -384,6 +384,7 @@ impl Szerkeszto {
 
     pub(crate) fn visszavonas(&mut self) -> bool {
         self.deritofeny_latogatas_lezar();
+        self.effekt_piszkozat = None;
         let Some(elotte) = self.visszavonas.pop() else {
             return false;
         };
@@ -399,6 +400,7 @@ impl Szerkeszto {
 
     pub(crate) fn ujra(&mut self) -> bool {
         self.deritofeny_latogatas_lezar();
+        self.effekt_piszkozat = None;
         let Some(utana) = self.ujra.pop() else {
             return false;
         };

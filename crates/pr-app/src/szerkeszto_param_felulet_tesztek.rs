@@ -20,18 +20,43 @@ fn csempe_kozep(sorszam: u32) -> (f32, f32) {
     )
 }
 
-fn varj_csempekepekre(p: &mut Proba) -> Result<(), String> {
+fn csuszka_y(sor_index: u32) -> f32 {
+    // Menüsor (29) + felső sáv (46) + fülsáv alja (35) + belső margó (10) +
+    // címsor (29 + 8) + előző sorok (sor_index * (44 + 8)) + felirat (17) + sáv közepe (13.5).
+    110.0 + 10.0 + 37.0 + sor_index as f32 * 52.0 + 17.0 + 13.5
+}
+
+fn csuszka_x(arany: f32) -> f32 {
+    // Belső margó (10) + csúszkadoboz (34.5) + fél fogantyú (8) + arány * 175.
+    10.0 + 34.5 + 8.0 + arany * 175.0
+}
+
+fn gombsor_kozepe_sorokbol(csuszka_db: u32) -> f32 {
+    // Címsor (10 + 29 + 8) + sorok (db * 52) + gomb felső eltolás (4) + fél gomb (12).
+    110.0 + 47.0 + csuszka_db as f32 * 52.0 + 16.0
+}
+
+fn varj_hosszu(
+    p: &mut Proba,
+    hiba: &str,
+    feltetel: impl Fn(&mut Proba) -> bool,
+) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(180);
     while Instant::now() < hatarido {
         slint::platform::update_timers_and_animations();
         p.kezelo.utem(&p.app);
-        let _ = p.rajzol();
-        if csempek_keszek(p) {
+        if feltetel(p) {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(50));
     }
-    Err("a paraméterpanel csempe-előnézetei nem készültek el".to_owned())
+    Err(format!("időtúllépés: {hiba}"))
+}
+
+fn varj_csempekepekre(p: &mut Proba) -> Result<(), String> {
+    varj_hosszu(p, "a paraméterpanel csempe-előnézetei nem készültek el", |p| {
+        csempek_keszek(p)
+    })
 }
 
 fn kimeneti_pont(kep: &RgbImage, x: u32, y: u32) -> [u8; 3] {
@@ -61,17 +86,21 @@ fn param_ertekek(p: &Proba) -> Vec<f64> {
         .collect()
 }
 
-fn valos_huzas_inditasa(p: &mut Proba, kezdet: (f32, f32), cel: (f32, f32)) {
+fn valos_huzas_tobb_lepesben(p: &mut Proba, pontok: &[(f32, f32)]) {
     let ablak = p.app.window();
-    let eleje = LogicalPosition::new(kezdet.0, kezdet.1);
-    let vege = LogicalPosition::new(cel.0, cel.1);
+    let eleje = LogicalPosition::new(pontok[0].0, pontok[0].1);
     ablak.dispatch_event(WindowEvent::PointerMoved { position: eleje });
     ablak.dispatch_event(WindowEvent::PointerPressed {
         position: eleje,
         button: PointerEventButton::Left,
     });
-    ablak.dispatch_event(WindowEvent::PointerMoved { position: vege });
     p.kezelo.utem(&p.app);
+    for &(x, y) in &pontok[1..] {
+        ablak.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, y),
+        });
+        p.kezelo.utem(&p.app);
+    }
 }
 
 fn valos_huzas_felengedese(p: &mut Proba, x: f32, y: f32) {
@@ -80,15 +109,6 @@ fn valos_huzas_felengedese(p: &mut Proba, x: f32, y: f32) {
         button: PointerEventButton::Left,
     });
     p.kezelo.utem(&p.app);
-}
-
-fn gombsor_kozepe(ablakmagassag: u32) -> f32 {
-    // A NezoSzerkeszto és a PhotoViewerEditorPanel méreteiből, valamint az
-    // effektfül undo-sorának tényleges y-korlátjából származtatott gombközép.
-    let panelmagassag = ablakmagassag as f32 - 180.0;
-    let undo_y = (panelmagassag - 36.0).min(419.0);
-    let parammagassag = (panelmagassag - 70.0).min(undo_y - 35.0).max(0.0);
-    90.0 + parammagassag
 }
 
 fn felulethuseg_sor(
@@ -152,21 +172,40 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         Ok(Foto { ut, meret, mtime_ns: 1 })
     };
     let kepek = vec![foto(elso_ut.clone())?, foto(masodik_ut)?];
-    let kep = image::open(&minta).map_err(|hiba| hiba.to_string())?.into_rgb8();
-    let alap_kep = pr_render::alkalmaz("", &kep).map_err(|hiba| hiba.to_string())?;
 
     std::thread::spawn(move || -> Result<(), String> {
         let mut p = Proba::uj(&album, &kepek)?;
         p.kezelo.nyiss_nezot(&p.app, 0);
-        p.varj("az első kép betöltése", |p| p.app.get_szerkeszto_allapot().szerkesztheto)?;
+        varj_hosszu(&mut p, "az első kép betöltése", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        let elonezet = p
+            .kezelo
+            .szerkeszto
+            .borrow()
+            .elonezet()
+            .ok_or("nincs betöltött előnézet")?;
+        let alap_kep = (*elonezet.kep).clone();
         p.kattint(164.0, 97.0);
         varj_csempekepekre(&mut p)?;
         let holga_pont = csempe_kozep(2);
         p.kattint(holga_pont.0, holga_pont.1);
-        p.varj("a Holga-szerű paraméterpanel", |p| {
+        varj_hosszu(&mut p, "a Holga-szerű paraméterpanel", |p| {
             p.app.global::<EffektAllapot>().get_param_panel_nyitva()
         })?;
         assert_eq!(param_ertekek(&p), [70.0, 30.0, 0.0]);
+        let vart_kezdo = crate::szerkeszto::render_vagassal(
+            &elonezet.kep,
+            "Holga=1,70.000000,30.000000,0.000000;",
+            None,
+            elonezet.arany,
+        )?;
+        varj_hosszu(&mut p, "a kezdő Holga előnézet", |p| {
+            p.app
+                .get_nezo_kep()
+                .to_rgb8()
+                .is_some_and(|actual| puffer_egyezik(&actual, &vart_kezdo))
+        })?;
 
         let rust_kep = p.rajzol();
         let py_kep = image::open(crate::kepernyokep::picasapy_referencia_fajl(
@@ -178,27 +217,35 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         felulethuseg_sor("effekt-param-holga", 0, 110, &rust_kep, &py_panel)?;
         kiadas_kep(rust_kep.clone(), "550-effekt-param-holga")?;
 
-        // A csúszka valódi, lenyomva maradó egérhúzása alatt megvárja az új képet.
-        valos_huzas_inditasa(&mut p, (153.0, 170.0), (182.0, 170.0));
+        // A csúszka valódi, több lépéses és lenyomva maradó húzása közben élőben frissül a kép.
+        let s0_y = csuszka_y(0);
+        let s0_x0 = csuszka_x(0.7);
+        let s0_xm = csuszka_x(0.8);
+        let s0_x1 = csuszka_x(0.9);
+        valos_huzas_tobb_lepesben(&mut p, &[(s0_x0, s0_y), (s0_xm, s0_y), (s0_x1, s0_y)]);
         assert!((param_ertekek(&p)[0] - 90.0).abs() < 0.01);
         let elonezeti_lanc = "Holga=1,90.000000,30.000000,0.000000;";
-        let vart_elonezet = pr_render::alkalmaz(elonezeti_lanc, &kep)
-            .map_err(|hiba| hiba.to_string())?;
-        p.varj("a húzott csúszka élő előnézete", |p| {
+        let vart_elonezet = crate::szerkeszto::render_vagassal(
+            &elonezet.kep,
+            elonezeti_lanc,
+            None,
+            elonezet.arany,
+        )?;
+        varj_hosszu(&mut p, "a húzott csúszka élő előnézete", |p| {
             p.app
                 .get_nezo_kep()
                 .to_rgb8()
                 .is_some_and(|actual| puffer_egyezik(&actual, &vart_elonezet))
         })?;
         assert_ne!(kimeneti_pont(&vart_elonezet, 8, 8), kimeneti_pont(&alap_kep, 8, 8));
-        valos_huzas_felengedese(&mut p, 182.0, 170.0);
+        valos_huzas_felengedese(&mut p, s0_x1, s0_y);
 
         // A Mégse gomb visszaállítja a megnyitás előtti láncot és képet.
-        let gomb_y = gombsor_kozepe(680);
-        p.kattint(192.0, gomb_y);
+        let holga_gomb_y = gombsor_kozepe_sorokbol(3);
+        p.kattint(192.0, holga_gomb_y);
         assert!(!p.app.global::<EffektAllapot>().get_param_panel_nyitva());
         assert_eq!(p.kezelo.szerkeszto.borrow().lanc(), "");
-        p.varj("a Mégse utáni kép visszaáll", |p| {
+        varj_hosszu(&mut p, "a Mégse utáni kép visszaáll", |p| {
             p.app
                 .get_nezo_kep()
                 .to_rgb8()
@@ -207,19 +254,19 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
 
         // Ismét megnyitja, ugyanazt az értéket húzza be, majd az Alkalmaz rögzíti.
         p.kattint(holga_pont.0, holga_pont.1);
-        p.varj("a második paraméterpanel", |p| {
+        varj_hosszu(&mut p, "a második paraméterpanel", |p| {
             p.app.global::<EffektAllapot>().get_param_panel_nyitva()
         })?;
-        valos_huzas_inditasa(&mut p, (153.0, 170.0), (182.0, 170.0));
-        p.varj("a második csúszka-előnézet", |p| {
+        valos_huzas_tobb_lepesben(&mut p, &[(s0_x0, s0_y), (s0_x1, s0_y)]);
+        varj_hosszu(&mut p, "a második csúszka-előnézet", |p| {
             p.app
                 .get_nezo_kep()
                 .to_rgb8()
                 .is_some_and(|actual| puffer_egyezik(&actual, &vart_elonezet))
         })?;
-        valos_huzas_felengedese(&mut p, 182.0, 170.0);
-        p.kattint(88.0, gomb_y);
-        p.varj("az Alkalmaz menti a Holga-paramétereket", |_| {
+        valos_huzas_felengedese(&mut p, s0_x1, s0_y);
+        p.kattint(88.0, holga_gomb_y);
+        varj_hosszu(&mut p, "az Alkalmaz menti a Holga-paramétereket", |_| {
             std::fs::read_to_string(album.join(".picasa.ini")).is_ok_and(|szoveg| {
                 szoveg.contains("filters=Holga=1,90.000000,30.000000,0.000000;")
             })
@@ -236,22 +283,27 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         let racs_szel = 1000.0 - 278.0;
         let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(racs_szel, 144.0);
         p.dupla_kattint(272.0 + cella_szel / 2.0, 90.0 + 135.0 + 9.0 + 72.0);
-        p.varj("újranyitás után ugyanaz a kép és lánc", |p| {
+        varj_hosszu(&mut p, "újranyitás után ugyanaz a kép és lánc", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
                 && p.kezelo.szerkeszto.borrow().lanc() == elonezeti_lanc
+                && p.app
+                    .get_nezo_kep()
+                    .to_rgb8()
+                    .is_some_and(|actual| puffer_egyezik(&actual, &vart_elonezet))
         })?;
 
-        // Második, tiszta fotón a fókuszpontot is egérrel húzza, és ±5 px-en is
-        // a vezérlő forrás-geometriájából számított Mégse gombot kattintja.
+        // Második, tiszta fotón a Lágy fókusz panelt, a fókuszpuck egérhúzását,
+        // a színválasztót, a jelölőt és a fülváltással való megszakítást próbálja ki.
         p.jobb_nyil();
-        p.varj("a második, szerkesztetlen fotó", |p| {
+        varj_hosszu(&mut p, "a második, szerkesztetlen fotó", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
                 && p.kezelo.szerkeszto.borrow().lanc().is_empty()
         })?;
         p.kattint(118.0, 97.0);
         varj_csempekepekre(&mut p)?;
-        p.kattint(139.0, 349.0);
-        p.varj("a Lágy fókusz paraméterpanel", |p| {
+        let radblur_pont = csempe_kozep(7);
+        p.kattint(radblur_pont.0, radblur_pont.1);
+        varj_hosszu(&mut p, "a Lágy fókusz paraméterpanel", |p| {
             p.app.global::<EffektAllapot>().get_param_panel_nyitva()
         })?;
         assert_eq!(param_ertekek(&p), [0.5, 0.5, 0.0, 0.0]);
@@ -262,15 +314,55 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         )?)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
-        let py_puck = image::imageops::crop_imm(&py_kep, 628, 313, 24, 24).to_image();
+        let py_radblur_panel = image::imageops::crop_imm(&py_kep, 0, 110, 280, 384).to_image();
+        felulethuseg_sor("effekt-param-radblur", 0, 110, &rust_kep, &py_radblur_panel)?;
+        // A PicasaPy nézője körüli keret/képaláírás miatt ott a (0.5, 0.5)-ös puck (635, 305)-ön áll.
+        let py_puck = image::imageops::crop_imm(&py_kep, 635, 305, 24, 24).to_image();
         felulethuseg_sor("effekt-param-radblur-puck", 628, 313, &rust_kep, &py_puck)?;
 
-        valos_huzas_inditasa(&mut p, (640.0, 325.0), (460.0, 200.0));
+        // 640x480-as kép a 720x500-as nézőterületen: x0=306.667, y0=75.0, w=666.667, h=500.0.
+        let kep_szel = 500.0_f32 * (640.0 / 480.0);
+        let kep_x0 = 280.0 + (720.0 - kep_szel) / 2.0;
+        let puck_cel_x = kep_x0 + 0.25 * kep_szel;
+        let puck_cel_y = 75.0 + 0.25 * 500.0;
+        valos_huzas_tobb_lepesben(
+            &mut p,
+            &[(640.0, 325.0), (556.0, 262.0), (puck_cel_x, puck_cel_y)],
+        );
         let ertekek = param_ertekek(&p);
         assert!((ertekek[0] - 0.25).abs() <= 0.01, "a puck X értéke követi az egeret");
         assert!((ertekek[1] - 0.25).abs() <= 0.01, "a puck Y értéke követi az egeret");
-        valos_huzas_felengedese(&mut p, 460.0, 200.0);
-        p.kattint(192.0, gomb_y);
+        valos_huzas_felengedese(&mut p, puck_cel_x, puck_cel_y);
+        p.kattint(192.0, gombsor_kozepe_sorokbol(4));
+        assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
+
+        // Színválasztó: Árnyalás (2. fül, 5. csempe), fix palettamező + spektrum-minta, majd Mégse.
+        let tint_pont = csempe_kozep(5);
+        p.kattint(tint_pont.0, tint_pont.1);
+        varj_hosszu(&mut p, "az Árnyalás paraméterpanel", |p| {
+            p.app.global::<EffektAllapot>().get_param_panel_nyitva()
+        })?;
+        // 2. sor (index 1): y0 = 110 + 47 + 52 = 209; szín-sor y0 = 209 + 17 = 226.
+        p.kattint(10.0 + 20.0 + 2.0 * 19.0 + 8.0, 226.0 + 50.0 + 8.0);
+        assert_eq!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin, "#ff0000");
+        p.kattint(10.0 + 20.0 + 13.0, 226.0 + 15.0 + 13.0);
+        assert!(p.app.global::<EffektAllapot>().get_param_szinvalaszto_nyitva());
+        p.kattint(20.0 + 20.0 + 18.0 + 7.0, 110.0 + 112.0 + 14.0 + 5.0);
+        assert!(!p.app.global::<EffektAllapot>().get_param_szinvalaszto_nyitva());
+        assert_eq!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin, "#b10039");
+        p.kattint(192.0, 110.0 + 47.0 + 52.0 + 110.0 + 16.0);
+        assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
+
+        // Jelölőnégyzet + fülváltás: Filmszemcse (2. fül, 4. csempe) bezárul, a lánc tiszta marad.
+        let grain_pont = csempe_kozep(4);
+        p.kattint(grain_pont.0, grain_pont.1);
+        varj_hosszu(&mut p, "a Filmszemcse paraméterpanel", |p| {
+            p.app.global::<EffektAllapot>().get_param_panel_nyitva()
+        })?;
+        p.kattint(10.0 + 7.0, 110.0 + 47.0 + 52.0 + 10.0);
+        assert!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].jelolo);
+        p.kattint(164.0, 97.0);
+        assert!(!p.app.global::<EffektAllapot>().get_param_panel_nyitva());
         assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
 
         for magassag in [675_u32, 685_u32] {
@@ -281,10 +373,10 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             varj_csempekepekre(&mut p)?;
             let holga_pont = csempe_kozep(2);
             p.kattint(holga_pont.0, holga_pont.1);
-            p.varj("paraméterpanel a módosított ablakmagasságon", |p| {
+            varj_hosszu(&mut p, "paraméterpanel a módosított ablakmagasságon", |p| {
                 p.app.global::<EffektAllapot>().get_param_panel_nyitva()
             })?;
-            p.kattint(192.0, gombsor_kozepe(magassag));
+            p.kattint(192.0, gombsor_kozepe_sorokbol(3));
             assert!(!p.app.global::<EffektAllapot>().get_param_panel_nyitva());
             assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
         }

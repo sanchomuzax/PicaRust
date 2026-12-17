@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
@@ -171,6 +171,9 @@ fn szin_hexbol(hex: &str) -> Color {
 fn frissit_effekt_param_panel(app: &AppWindow, szerkeszto: &Szerkeszto) {
     let global = app.global::<EffektAllapot>();
     let aktiv = szerkeszto.effekt_piszkozat_aktiv();
+    let kulcs = szerkeszto
+        .effekt_piszkozat_kulcs()
+        .map_or_else(SharedString::default, SharedString::from);
     let sorok = szerkeszto
         .effekt_piszkozat_parameterei()
         .into_iter()
@@ -192,19 +195,30 @@ fn frissit_effekt_param_panel(app: &AppWindow, szerkeszto: &Szerkeszto) {
             szin_hex: SharedString::from(param.szin),
         })
         .collect::<Vec<_>>();
+    let azonos_panel = aktiv
+        && global.get_param_panel_nyitva()
+        && global.get_param_panel_kulcs() == kulcs;
+    let mut frissitve_helyben = false;
+    if azonos_panel {
+        let modell = global.get_parameterek();
+        if modell.row_count() == sorok.len() {
+            for (index, sor) in sorok.iter().enumerate() {
+                modell.set_row_data(index, sor.clone());
+            }
+            frissitve_helyben = true;
+        }
+    }
     global.set_param_panel_nyitva(aktiv);
-    global.set_param_szinvalaszto_nyitva(false);
-    global.set_param_panel_kulcs(
-        szerkeszto
-            .effekt_piszkozat_kulcs()
-            .map_or_else(SharedString::default, SharedString::from),
-    );
-    global.set_param_panel_cim(
-        szerkeszto
-            .effekt_piszkozat_nev()
-            .map_or_else(SharedString::default, SharedString::from),
-    );
-    global.set_parameterek(ModelRc::new(VecModel::from(sorok)));
+    if !frissitve_helyben {
+        global.set_param_szinvalaszto_nyitva(false);
+        global.set_param_panel_kulcs(kulcs);
+        global.set_param_panel_cim(
+            szerkeszto
+                .effekt_piszkozat_nev()
+                .map_or_else(SharedString::default, SharedString::from),
+        );
+        global.set_parameterek(ModelRc::new(VecModel::from(sorok)));
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -504,6 +518,8 @@ pub(super) fn bekot_visszahivasok(
             }
             if muvelet == "fill-close" {
                 szerkeszto.deritofeny_latogatas_lezar();
+                let _ = szerkeszto.effekt_piszkozat_megse();
+                frissit_effekt_param_panel(&app, &szerkeszto);
                 let lanc = szerkeszto.lanc().to_owned();
                 let verzio = szerkeszto.verzio();
                 let crop = szerkeszto.crop().map(str::to_owned);
@@ -530,8 +546,22 @@ pub(super) fn bekot_visszahivasok(
                     ertek as i32,
                     muvelet == "effekt-shift",
                 ),
-                "undo" => szerkeszto.visszavonas(),
-                "redo" => szerkeszto.ujra(),
+                "undo" => {
+                    let volt_piszkozat = szerkeszto.effekt_piszkozat_aktiv();
+                    let kesz = szerkeszto.visszavonas();
+                    if volt_piszkozat {
+                        frissit_effekt_param_panel(&app, &szerkeszto);
+                    }
+                    kesz
+                }
+                "redo" => {
+                    let volt_piszkozat = szerkeszto.effekt_piszkozat_aktiv();
+                    let kesz = szerkeszto.ujra();
+                    if volt_piszkozat {
+                        frissit_effekt_param_panel(&app, &szerkeszto);
+                    }
+                    kesz
+                }
                 _ => false,
             };
             if szerkeszto.effekt_piszkozat_aktiv() {

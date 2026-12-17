@@ -62,7 +62,7 @@ const UN: &[ParamLeiras] = &[csuszka("amount", "Mennyiség", 0.0, 3.0, 0.6, 0.05
 const UN_REGI: &[ParamLeiras] = &[csuszka("amount", "Mennyiség", 0.0, 1.0, 0.6, 0.05)];
 const GRAIN: &[ParamLeiras] = &[csuszka("grain", "Szemcsésség", 0.0, 50.0, 10.0, 1.0), jelolo("lighten", "Világosítás", false)];
 const TINT: &[ParamLeiras] = &[csuszka("fade", "Fokozat", 0.0, 100.0, 0.0, 1.0), szin("color", "Tinta színe", "#80cfff")];
-const TINT_REGI: &[ParamLeiras] = &[csuszka("preserve", "Szín megőrzése", -1.0, 255.0, 0.5, 0.01), szin("color", "Színválasztás", "#ffffff")];
+const TINT_REGI: &[ParamLeiras] = &[csuszka("preserve", "Színek megőrzése", -1.0, 255.0, 0.5, 0.01), szin("color", "Színválasztás", "#ffffff")];
 const SAT: &[ParamLeiras] = &[csuszka("saturation", "Telítettség", -1.0, 1.0, 0.1618, 0.01)];
 const GLOW: &[ParamLeiras] = &[csuszka("intensity", "Intenzitás", 0.0, 1.0, 0.65, 0.01), csuszka("radius", "Sugár", 0.0, 100.0, 3.0, 1.0)];
 const RADBLUR: &[ParamLeiras] = &[csuszka("x", "Középpont X", 0.0, 1.0, 0.5, 0.01), csuszka("y", "Középpont Y", 0.0, 1.0, 0.5, 0.01), csuszka("size", "Méret", -1.0, 1.0, 0.0, 0.01), csuszka("amount", "Mennyiség", -1.0, 1.0, 0.0, 0.01)];
@@ -86,27 +86,30 @@ const FOCALPIXEL: &[ParamLeiras] = &[csuszka("x", "Középpont X", 0.0, 1.0, 0.5
 const PENCIL: &[ParamLeiras] = &[csuszka("radius", "Sugár", 1.3, 5.0, 2.0, 0.5), csuszka("strength", "Erősség", 0.0, 200.0, 100.0, 1.0), csuszka("fade", "Fokozat", 0.0, 100.0, 0.0, 1.0)];
 const NEON: &[ParamLeiras] = &[csuszka("fade", "Fokozat", 0.0, 100.0, 0.0, 1.0), szin("color", "Neonszín", "#ff0000")];
 const COMIC: &[ParamLeiras] = &[csuszka("blur_xy", "Színes ecset", 0.0, 100.0, 20.0, 1.0), csuszka("dot_contrast", "Pontsűrűség", 0.0, 100.0, 50.0, 1.0), csuszka("dot_fade", "Ponthalványítás", 0.0, 100.0, 50.0, 1.0)];
-const BORDER: &[ParamLeiras] = &[csuszka("outer_thickness", "Külső vastagság", 0.0, 100.0, 20.0, 1.0), csuszka("inner_thickness", "Belső vastagság", 0.0, 100.0, 5.0, 1.0), dinamikus(csuszka("corner_radius", "Sarok sugara", 0.0, 0.0, 0.0, 1.0), TartomanyKeplet::KisebbikFele, AlapertekKeplet::Nincs), szin("outer_color", "Külső szín", "#000000"), szin("inner_color", "Belső szín", "#ffffff"), dinamikus(csuszka("caption_height", "Képfelirat magassága", 0.0, 0.0, 0.0, 1.0), TartomanyKeplet::MagassagHatoda, AlapertekKeplet::Nincs)];
+const BORDER: &[ParamLeiras] = &[csuszka("outer_thickness", "Külső keret", 0.0, 100.0, 20.0, 1.0), csuszka("inner_thickness", "Belső keret", 0.0, 100.0, 5.0, 1.0), dinamikus(csuszka("corner_radius", "Sarok sugara", 0.0, 0.0, 0.0, 1.0), TartomanyKeplet::KisebbikFele, AlapertekKeplet::Nincs), szin("outer_color", "Külső szín", "#000000"), szin("inner_color", "Belső szín", "#ffffff"), dinamikus(csuszka("caption_height", "Képfelirat magassága", 0.0, 0.0, 0.0, 1.0), TartomanyKeplet::MagassagHatoda, AlapertekKeplet::Nincs)];
 const DROPSHADOW: &[ParamLeiras] = &[csuszka("distance", "Távolság", 0.0, 30.0, 4.0, 1.0), csuszka("angle", "Szög", 0.0, 360.0, 90.0, 1.0), csuszka("blur", "Méret", 0.0, 100.0, 10.0, 1.0), szin("shadow_color", "Árnyékszín", "#000000"), szin("background_color", "Háttérszín", "#ffffff"), csuszka("fade", "Fokozat", 0.0, 100.0, 30.0, 1.0)];
-const MUSEUM: &[ParamLeiras] = &[csuszka("outer_thickness", "Külső vastagság", 0.0, 100.0, 25.0, 1.0), csuszka("inner_thickness", "Belső vastagság", 0.0, 100.0, 40.0, 1.0), szin("outer_color", "Külső szín", "#1a0e03"), szin("inner_color", "Belső szín", "#f0eae4")];
+const MUSEUM: &[ParamLeiras] = &[csuszka("outer_thickness", "Külső keret", 0.0, 100.0, 25.0, 1.0), csuszka("inner_thickness", "Belső keret", 0.0, 100.0, 40.0, 1.0), szin("outer_color", "Külső szín", "#1a0e03"), szin("inner_color", "Belső szín", "#f0eae4")];
 const POLAROID: &[ParamLeiras] = &[csuszka("rotate", "Forgatás", -10.0, 10.0, 5.0, 0.5), szin("outer_color", "Háttérszín", "#e2e2e2")];
 const PIXELATE: &[ParamLeiras] = &[csuszka("impact", "Képpontméret", 2.0, 150.0, 20.0, 1.0), csuszka("blend_mode", "Keverési mód", 0.0, 9.0, 9.0, 1.0), csuszka("fade", "Fokozat", 0.0, 100.0, 0.0, 1.0)];
 const VIGNETTE: &[ParamLeiras] = &[csuszka("blur", "Méret", 0.0, 50.0, 35.0, 1.0), csuszka("strength", "Erősség", 1.0, 2.0, 1.4, 0.05), csuszka("fade", "Fokozat", 0.0, 100.0, 0.0, 1.0), szin("color", "Vignetta színe", "#000000")];
 const MATTE: &[ParamLeiras] = &[csuszka("blur", "Méret", 0.0, 50.0, 40.0, 1.0), csuszka("strength", "Erősség", 1.0, 2.0, 1.2, 0.05), csuszka("fade", "Fokozat", 0.0, 100.0, 0.0, 1.0), szin("color", "Matt szín", "#ffffff")];
 const LOCAL: &[ParamLeiras] = &[csuszka("radius", "Sugár", 1.3, 40.0, 15.0, 0.1), csuszka("contrast", "Kontraszt", 1.0, 3.0, 1.5, 0.1)];
 const ROUND: &[ParamLeiras] = &[dinamikus(csuszka("corner_radius", "Sarok sugara", 0.0, 0.0, 0.0, 1.0), TartomanyKeplet::KisebbikFele, AlapertekKeplet::KisebbikTizede), szin("outer_color", "Háttérszín", "#ffffff")];
-const LINBLUR: &[ParamLeiras] = &[puck("x", "Középpont X"), puck("y", "Középpont Y"), csuszka("slider_0", "Méret", 0.0, 10.0, 2.0, 0.01)];
-const IRANYITOTT: &[ParamLeiras] = &[csuszka("slider_0", "Felső rész", -1.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Alsó rész", -1.0, 1.0, 0.0, 0.01)];
-const TRIPLE: &[ParamLeiras] = &[csuszka("slider_0", "Fényesség", -1.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Feketepont", -0.5, 0.5, 0.0, 0.01), csuszka("slider_2", "Fehérpont", 0.0, 1.0, 0.0, 0.01)];
+const LINBLUR: &[ParamLeiras] = &[puck("x", "Középpont X"), puck("y", "Középpont Y"), csuszka("slider_0", "Mennyiség", 0.0, 10.0, 2.0, 0.01)];
+const IRANYITOTT: &[ParamLeiras] = &[csuszka("slider_0", "Balról jobbra", -1.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Felülről lefelé", -1.0, 1.0, 0.0, 0.01)];
+const TRIPLE: &[ParamLeiras] = &[csuszka("slider_0", "Fényesség", -1.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Kontraszt", -0.5, 0.5, 0.0, 0.01), csuszka("slider_2", "Derítőfény", 0.0, 1.0, 0.0, 0.01)];
 const TRIPLE2: &[ParamLeiras] = &[csuszka("slider_0", "Derítőfény", 0.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Feketepont", 0.0, 1.0, 0.0, 0.01), csuszka("slider_2", "Fehérpont", 0.0, 1.0, 1.0, 0.01)];
 const TRIPLE3: &[ParamLeiras] = &[csuszka("slider_0", "Derítőfény", 0.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Kiemelések", 0.0, 0.48, 0.0, 0.01), csuszka("slider_2", "Árnyékok", 0.0, 0.48, 0.0, 0.01)];
 const COLORFIX: &[ParamLeiras] = &[csuszka("temperature", "Színhőmérséklet", -0.5, 0.5, 0.125, 0.01), szin("whitepoint", "Színválasztás", "#ffffff")];
 const WHITEPT: &[ParamLeiras] = &[szin("whitepoint", "Színválasztás", "#ffffff")];
 const ANSEL: &[ParamLeiras] = &[szin("color", "Színválasztás", "#ffffff")];
-const SHADOW: &[ParamLeiras] = &[csuszka("slider_0", "Árnyék %", 0.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Kiemelés %", 0.0, 1.0, 0.0, 0.01), csuszka("slider_2", "Szint", 0.0, 1.0, 0.0, 0.01)];
+const SHADOW: &[ParamLeiras] = &[csuszka("slider_0", "Sugár", 0.0, 1.0, 0.0, 0.01), csuszka("slider_1", "Árnyék %", 0.0, 1.0, 0.0, 0.01), csuszka("slider_2", "Kiemelés %", 0.0, 1.0, 0.0, 0.01)];
 const GAMMA: &[ParamLeiras] = &[csuszka("slider_0", "Szint", -1.0, 1.0, 0.1618, 0.01)];
 const CONTRAST: &[ParamLeiras] = &[csuszka("slider_0", "Kontraszt", -0.5, 0.5, 0.1, 0.01)];
 const COLORTEMP: &[ParamLeiras] = &[csuszka("slider_0", "Hidegtől a melegig", -0.5, 0.5, 0.125, 0.01), csuszka("slider_1", "Fehérváltás", 0.0, 1.0, 0.0, 0.01)];
+const BLUR: &[ParamLeiras] = &[csuszka("slider_0", "Küszöbérték", -0.5, 0.5, 0.1, 0.01)];
+const BACKLIGHT: &[ParamLeiras] = &[csuszka("slider_0", "Mennyiség", 0.0, 1.0, 0.25, 0.01)];
+const RAINBOW: &[ParamLeiras] = &[csuszka("slider_0", "Position", 0.0, 256.0, 0.0, 0.01)];
 
 pub(crate) fn parameterek(kulcs: &str) -> &'static [ParamLeiras] {
     match kulcs.to_ascii_lowercase().as_str() {
@@ -127,7 +130,8 @@ pub(crate) fn parameterek(kulcs: &str) -> &'static [ParamLeiras] {
         "triple" => TRIPLE, "triple2" => TRIPLE2, "triple3" => TRIPLE3,
         "colorfix" => COLORFIX, "whitept" => WHITEPT, "ansel" => ANSEL,
         "shadow" => SHADOW, "gamma" => GAMMA, "contrast" => CONTRAST,
-        "colortemp" => COLORTEMP, _ => &[],
+        "colortemp" => COLORTEMP, "blur" => BLUR, "backlight" => BACKLIGHT,
+        "rainbow" => RAINBOW, _ => &[],
     }
 }
 
@@ -153,5 +157,14 @@ mod tesztek {
         assert_eq!(focal[3].tartomany_keplet, TartomanyKeplet::KisebbikFele);
         assert_eq!(parameterek("sepia").len(), 0);
         assert!(parameterezheto("picnikfocalpixelate"));
+        assert_eq!(parameterek("tint")[0].felirat, "Színek megőrzése");
+        assert_eq!(parameterek("border")[0].felirat, "Külső keret");
+        assert_eq!(parameterek("linblur")[2].felirat, "Mennyiség");
+        assert_eq!(parameterek("dir_sat")[0].felirat, "Balról jobbra");
+        assert_eq!(parameterek("triple")[1].felirat, "Kontraszt");
+        assert_eq!(parameterek("shadow")[0].felirat, "Sugár");
+        assert_eq!(parameterek("blur")[0].felirat, "Küszöbérték");
+        assert_eq!(parameterek("backlight")[0].alap, 0.25);
+        assert_eq!(parameterek("rainbow")[0].maximum, 256.0);
     }
 }
