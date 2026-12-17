@@ -308,6 +308,9 @@ impl Kezelo {
         self.elso_inditas_utem(app);
         self.eredmenyek(app);
         self.feluleti_esemenyek(app);
+        if let Some(munkas) = &self.szerkeszto_munkas {
+            crate::effekt_csempek::utem(app, &self.szerkeszto, &self.allapot, &munkas.csempek);
+        }
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
         if !ut_mappak.is_empty() {
             self.felvesz(app, ut_mappak);
@@ -457,7 +460,25 @@ impl Kezelo {
             }
             Eredmeny::Nagy { .. }
             | Eredmeny::SzerkesztoKep { .. }
-            | Eredmeny::SzerkesztoMentes { .. } => {}
+            | Eredmeny::SzerkesztoMentes { .. }
+            | Eredmeny::EffektCsempe(_) => {}
+            Eredmeny::SzerkesztoMinta {
+                id,
+                foto,
+                alap,
+                minta,
+            } => nezo_felulet::minta_erkezett(
+                app,
+                &self.allapot,
+                &self.szerkeszto,
+                self.szerkeszto_munkas.as_ref(),
+                nezo_felulet::MintaValasz {
+                    id,
+                    foto,
+                    alap,
+                    minta,
+                },
+            ),
             Eredmeny::DiavetitesKep { ut, kep } => {
                 self.diavetites.borrow_mut().kep_erkezett(app, &ut, kep);
             }

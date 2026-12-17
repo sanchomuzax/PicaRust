@@ -8,7 +8,11 @@ mod beallitas;
 mod beallitas_tar;
 // A rács bélyegképei a meglévő szerkesztésekkel (#549).
 mod belyeg_szerkesztes;
+mod effekt_csempek;
+mod effekt_katalogus;
+// A Finomhangolás fül pipettájának és szín-pálcájának képi számításai (#551).
 mod elrendezes;
+mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod elso_inditas;
 mod feladat;
@@ -145,10 +149,17 @@ mod felulet_generalt {
 
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
+<<<<<<< HEAD
     ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem,
     MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
     PicasaMappaAjanlat, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
     VagasAllapot, VagasJavaslat,
+=======
+    EffektAllapot, EffektCsempeAdat, ElsoInditasAllapot, FinomAllapot, HelyiMenuAllapot,
+    HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
+    MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot,
+    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
+>>>>>>> fix/551-claude
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
