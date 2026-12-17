@@ -84,6 +84,7 @@ impl Kezelo {
             &kezelo.eredmeny_ki,
             &kezelo.felulet_ki,
             kezelo.sav.prioritas(),
+            (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
         );
         kezelo
     }

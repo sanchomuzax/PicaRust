@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image};
 
@@ -11,8 +12,10 @@ use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
 use super::Kezelo;
 use crate::munkasok::Eredmeny;
-use crate::racsmodell::Allapot;
-use crate::AppWindow;
+use crate::racsmodell::{kep_slintbe, Allapot};
+use crate::szerkeszto::Szerkeszto;
+use crate::szerkeszto_munkas::SzerkesztoMunkas;
+use crate::{naplo, AppWindow, HibasavAllapot};
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -22,7 +25,128 @@ impl Kezelo {
             id,
             &self.eredmeny_ki,
             &self.sav.prioritas(),
+            &self.szerkeszto,
         )
+    }
+
+    pub(crate) fn varj_nagy_kepre(
+        &mut self,
+        app: &AppWindow,
+        hatarido: Duration,
+    ) -> Result<(), String> {
+        let veg = Instant::now() + hatarido;
+        loop {
+            let maradek = veg.saturating_duration_since(Instant::now());
+            if maradek.is_zero() {
+                return Err("a megnyitott nagy kép betöltése időtúllépéssel leállt".to_string());
+            }
+            let eredmeny = self
+                .be
+                .recv_timeout(maradek)
+                .map_err(|h| format!("a megnyitott nagy kép nem érkezett meg: {h}"))?;
+            let nagy_erkezett = matches!(eredmeny, Eredmeny::Nagy { .. });
+            self.egy_eredmeny(app, eredmeny);
+            self.kepernyokep_utem(app);
+            if nagy_erkezett {
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// Előkészíti a szerkesztő állapotát és háttérmunkását az ablak indulásakor.
+pub(super) fn indit_szerkesztot(
+    app: &AppWindow,
+    eredmeny_ki: &Sender<Eredmeny>,
+) -> (Rc<RefCell<Szerkeszto>>, Option<SzerkesztoMunkas>) {
+    let szerkeszto = Rc::new(RefCell::new(Szerkeszto::default()));
+    app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
+    let munkas = Some(SzerkesztoMunkas::indit(eredmeny_ki.clone()));
+    (szerkeszto, munkas)
+}
+
+/// Feldolgozza a nézőhöz és a szerkesztőhöz tartozó háttéreredményeket; a többit visszaadja.
+pub(super) fn feldolgoz_eredmenyt(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    szerkeszto: &RefCell<Szerkeszto>,
+    eredmeny: Eredmeny,
+) -> Option<Eredmeny> {
+    match eredmeny {
+        Eredmeny::Nagy {
+            id,
+            megnyitas_sorszam,
+            foto,
+            kep,
+            lanc,
+            crop,
+            filters_hiba,
+            eredeti,
+        } => {
+            let allapot = allapot.borrow();
+            if let Some(aktualis_id) = allapot.nezett.filter(|&aktualis_id| {
+                allapot.fotok.get(aktualis_id) == Some(&foto)
+                    && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+            }) {
+                if aktualis_id != id {
+                    naplo(&format!(
+                        "nagy kép sorszáma mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
+                    ));
+                }
+                if let Some(hiba) = filters_hiba {
+                    app.global::<HibasavAllapot>()
+                        .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
+                }
+                if let Some(eredeti) = eredeti {
+                    szerkeszto.borrow_mut().kep_betoltve_vagassal(
+                        aktualis_id,
+                        lanc,
+                        crop,
+                        Some(foto.ut.clone()),
+                        eredeti,
+                    );
+                    app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
+                }
+                if let Some(kep) = kep {
+                    app.set_nezo_kep(kep_slintbe(&kep));
+                }
+            }
+            None
+        }
+        Eredmeny::SzerkesztoKep { id, verzio, kep } => {
+            if szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
+                match kep {
+                    Ok(kep) => {
+                        szerkeszto.borrow_mut().kep_kirajzolva(verzio);
+                        app.set_nezo_kep(kep_slintbe(&kep));
+                    }
+                    Err(hiba) => app
+                        .global::<HibasavAllapot>()
+                        .set_szoveg(format!("Szerkesztési előnézet: {hiba}").into()),
+                }
+            }
+            None
+        }
+        Eredmeny::SzerkesztoMentes {
+            id,
+            foto,
+            mentes_sorszam,
+            ini,
+            eredmeny,
+        } => {
+            allapot.borrow_mut().szerkesztes_mentese_befejezodott(
+                &foto,
+                mentes_sorszam,
+                eredmeny.is_ok(),
+            );
+            if let Err(hiba) = eredmeny {
+                naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
+                app.global::<HibasavAllapot>()
+                    .set_szoveg(format!("{}: {hiba}", ini.display()).into());
+            }
+            None
+        }
+        mas => Some(mas),
     }
 }
 
@@ -33,9 +157,12 @@ fn megnyitas_frissitessel(
     id: usize,
     ki: &Sender<Eredmeny>,
     prioritas: &StatusPrioritas,
+    szerkeszto: &Rc<RefCell<Szerkeszto>>,
 ) -> bool {
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        szerkeszto.borrow_mut().betoltes_kezdese(id);
+        app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         allapotsor::esemenykori_frissites(app, &allapot.borrow(), prioritas, &[]);
     }
     megnyitotta
@@ -48,37 +175,56 @@ pub(super) fn bekot_visszahivasok(
     ki: &Sender<Eredmeny>,
     felulet_ki: &Sender<FeluletiEsemeny>,
     prioritas: &StatusPrioritas,
+    szerkeszto: &Rc<RefCell<Szerkeszto>>,
+    szerkeszto_munkas: Option<SzerkesztoMunkas>,
 ) {
-    let (gyenge, a, nyitas_ki, nyitas_prioritas) = (
+    let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
         ki.clone(),
         Rc::clone(prioritas),
+        Rc::clone(szerkeszto),
     );
     app.on_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
-        megnyitas_frissitessel(&app, &a, id as usize, &nyitas_ki, &nyitas_prioritas);
+        megnyitas_frissitessel(
+            &app,
+            &a,
+            id as usize,
+            &nyitas_ki,
+            &nyitas_prioritas,
+            &nyitas_szerkeszto,
+        );
     });
 
-    let (gyenge, a, lapozas_ki, lapozas_prioritas) = (
+    let (gyenge, a, lapozas_ki, lapozas_prioritas, lapozas_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
         ki.clone(),
         Rc::clone(prioritas),
+        Rc::clone(szerkeszto),
     );
     app.on_nezo_lapozas(move |irany| {
         let Some(app) = gyenge.upgrade() else { return };
         let Some(id) = a.borrow().nezo_szomszed(irany) else {
             return;
         };
-        megnyitas_frissitessel(&app, &a, id, &lapozas_ki, &lapozas_prioritas);
+        megnyitas_frissitessel(
+            &app,
+            &a,
+            id,
+            &lapozas_ki,
+            &lapozas_prioritas,
+            &lapozas_szerkeszto,
+        );
     });
 
-    let (gyenge, a, esc_ki, esc_prioritas) = (
+    let (gyenge, a, esc_ki, esc_prioritas, esc_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
         felulet_ki.clone(),
         Rc::clone(prioritas),
+        Rc::clone(szerkeszto),
     );
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
@@ -95,6 +241,8 @@ pub(super) fn bekot_visszahivasok(
         a.borrow_mut().nezett = None;
         app.set_nezo_nyitva(false);
         app.set_nezo_kep(Image::default());
+        esc_szerkeszto.borrow_mut().uresre();
+        app.set_szerkeszto_allapot(esc_szerkeszto.borrow().feluleti_allapot());
         // a közben törölt kép nem kijelölhető, ilyenkor a rács összesítése jár a sávra
         let kijelolt: Vec<usize> = nezet_id
             .filter(|&id| id < a.borrow().fotok.len())
@@ -102,4 +250,89 @@ pub(super) fn bekot_visszahivasok(
             .collect();
         allapotsor::esemenykori_frissites(&app, &a.borrow(), &esc_prioritas, &kijelolt);
     });
+
+    let (gyenge, a, szerkeszto, munkas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas,
+    );
+    app.on_szerkeszto_esemeny(move |muvelet, ertek| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let Some(munkas) = munkas.as_ref() else {
+            return;
+        };
+        let Some(id) = a.borrow().nezett else { return };
+        let Some(foto) = a.borrow().fotok.get(id).cloned() else {
+            return;
+        };
+
+        let (lanc, verzio, eredeti, crop, mentes) = {
+            let mut szerkeszto = szerkeszto.borrow_mut();
+            if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
+                return;
+            }
+            let Some(eredeti) = szerkeszto.eredeti() else {
+                return;
+            };
+            if muvelet == "fill-cancel" {
+                let _ = szerkeszto.deritofeny_megszakitasa();
+                let lanc = szerkeszto.lanc().to_owned();
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+                return;
+            }
+            if muvelet == "fill-close" {
+                szerkeszto.deritofeny_latogatas_lezar();
+                let lanc = szerkeszto.lanc().to_owned();
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+                return;
+            }
+            let mentes = match muvelet.as_str() {
+                "enhance" | "autolight" | "autocolor" => {
+                    szerkeszto.effekt_alkalmazasa(muvelet.as_str())
+                }
+                "fill-preview" => {
+                    let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
+                    let verzio = szerkeszto.verzio();
+                    let crop = szerkeszto.crop().map(str::to_owned);
+                    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                    munkas.render(id, verzio, eredeti, lanc, crop);
+                    return;
+                }
+                "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
+                "undo" => szerkeszto.visszavonas(),
+                "redo" => szerkeszto.ujra(),
+                _ => false,
+            };
+            if !mentes {
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                return;
+            }
+            (
+                szerkeszto.lanc().to_owned(),
+                szerkeszto.verzio(),
+                eredeti,
+                szerkeszto.crop().map(str::to_owned),
+                mentes,
+            )
+        };
+        app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
+        munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
+        if mentes {
+            let mentes_sorszam =
+                a.borrow_mut()
+                    .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
+            munkas.mentes(id, &foto, mentes_sorszam, lanc, crop);
+        }
+    });
 }
+
+#[cfg(test)]
+#[path = "szerkeszto_felulet_tesztek.rs"]
+mod felulet_tesztek;

@@ -98,6 +98,8 @@ impl Proba {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki),
+            szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
+            szerkeszto_munkas: None,
             athelyezes: Default::default(),
         };
         Ok(Self {

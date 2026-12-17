@@ -36,6 +36,7 @@ A PicaRust felületi összevető tesztjeinek offscreen PicasaPy-referenciaképei
 | `picasapy-talca` | Magyar főablak, 1000x680; 72, 144 és 256 képpontos bélyegméret, valamint lenyomott csúszkafogantyú. A csúszka viselkedése a `viselkedes.txt` fájlban is szerepel. | `crates/pr-app/tests/talca_csuszka_picasapy.py --munka .tmp/picasapy-talca --kimenet crates/pr-app/referencia/picasapy-talca` |
 | `picasapy-toolbar` | Magyar főablak, 1000x680; lapos és fanézet. | `crates/pr-app/tests/mappalista_kep_picasapy.py fa .tmp/picasapy-toolbar` és `lapos .tmp/picasapy-toolbar` |
 | `picasapy-racs` | `picasapy-allapotsor-racs`, `picasapy-allapotsor-nezo`, `picasapy-allapotsor-nezo-lapozott` (`.png` és `.txt`) | `QT_QPA_PLATFORM=offscreen "$HOME/Documents/PicasaPy/.venv/bin/python" -B crates/pr-app/tests/racs_kep_picasapy.py --picasapy .tmp/picasapy-copy --munka .tmp/meres_munka --kimenet .tmp/picasapy-racs` |
+| `picasapy-szerkeszto` | Magyar főablak, 1000x680; nyitott képnéző bal oldali szerkesztőpanellel és felső sávval (`alap`, `effekt` az Automatikus szín után, valamint `geometria.txt`). | `python3 crates/pr-app/tests/szerkeszto_kep_picasapy.py --munka .tmp/picasapy-szerkeszto --kimenet crates/pr-app/referencia/picasapy-szerkeszto` |
 
 A `crates/pr-app/tests/` szkriptjei a PicasaPy virtuális környezetének Pythonjával, `QT_QPA_PLATFORM=offscreen` és `PICASAPY_ROOT=<PicasaPy>` beállítással futnak, a repó gyökeréből.
 A szkript a tesztekben nem használt segédképeket is kiírhat; ezek nem kerülnek a repóba.

@@ -75,6 +75,11 @@ pub struct Allapot {
     szures: racs_szuro::Szures,
     /// A képlista és a szűrés változásszámlálója; az állapotsor ebből látja, mikor számoljon.
     valtozat: u64,
+    /// A néző legutóbbi nagy képbetöltésének sorszáma.
+    nagy_kep_sorszam: u64,
+    /// Sorban álló szerkesztési mentések, amelyeket újranyitáskor előbb kell figyelembe venni.
+    fuggoben_szerkesztesek: HashMap<PathBuf, (u64, String, Option<String>)>,
+    szerkesztes_mentes_sorszam: u64,
     /// A mappafejlécek dátumsora, mappaútvonal szerint.
     datumok: HashMap<PathBuf, String>,
     /// A mappafejlécek `[Picasa]/description` leírása, mappaútvonal szerint.
@@ -104,6 +109,9 @@ impl Allapot {
             munkak,
             szures: racs_szuro::Szures::default(),
             valtozat: 0,
+            nagy_kep_sorszam: 0,
+            fuggoben_szerkesztesek: HashMap::new(),
+            szerkesztes_mentes_sorszam: 0,
             datumok: HashMap::new(),
             leirasok: HashMap::new(),
             leiras_valtozat: 0,
@@ -461,6 +469,52 @@ impl Allapot {
         let foto = self.fotok.get(id)?.clone();
         self.nezett = Some(id);
         Some((foto, self.kepek.get(&id).cloned()))
+    }
+
+    pub(crate) fn nagy_kep_sorszam_novel(&mut self) -> u64 {
+        self.nagy_kep_sorszam = self.nagy_kep_sorszam.wrapping_add(1);
+        self.nagy_kep_sorszam
+    }
+
+    pub(crate) fn nagy_kep_sorszam(&self) -> u64 {
+        self.nagy_kep_sorszam
+    }
+
+    pub(crate) fn szerkesztes_mentese_kerve(
+        &mut self,
+        ut: &std::path::Path,
+        lanc: String,
+        crop: Option<String>,
+    ) -> u64 {
+        self.szerkesztes_mentes_sorszam = self.szerkesztes_mentes_sorszam.wrapping_add(1);
+        let sorszam = self.szerkesztes_mentes_sorszam;
+        self.fuggoben_szerkesztesek
+            .insert(ut.to_path_buf(), (sorszam, lanc, crop));
+        sorszam
+    }
+
+    pub(crate) fn fuggoben_levo_szerkesztes(
+        &self,
+        ut: &std::path::Path,
+    ) -> Option<(String, Option<String>)> {
+        self.fuggoben_szerkesztesek
+            .get(ut)
+            .map(|(_, lanc, crop)| (lanc.clone(), crop.clone()))
+    }
+
+    pub(crate) fn szerkesztes_mentese_befejezodott(
+        &mut self,
+        ut: &std::path::Path,
+        sorszam: u64,
+        sikeres: bool,
+    ) {
+        let aktualis = self
+            .fuggoben_szerkesztesek
+            .get(ut)
+            .is_some_and(|(aktualis, _, _)| *aktualis == sorszam);
+        if sikeres && aktualis {
+            self.fuggoben_szerkesztesek.remove(ut);
+        }
     }
 
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.

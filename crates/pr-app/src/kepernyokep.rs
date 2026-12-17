@@ -686,7 +686,7 @@ mod oldalsav_olvasatlan_tesztek;
 mod picasa_atvetel_meres_tesztek;
 #[cfg(test)]
 #[path = "racs_kepernyokep_tesztek.rs"]
-mod racs_tesztek;
+pub(crate) mod racs_tesztek;
 #[cfg(test)]
 #[path = "kepernyokep_tesztek.rs"]
 mod tesztek;

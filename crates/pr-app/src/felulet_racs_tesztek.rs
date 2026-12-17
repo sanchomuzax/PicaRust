@@ -133,6 +133,8 @@ impl Proba {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
+            szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
+            szerkeszto_munkas: None,
             athelyezes: Default::default(),
         };
         visszahivasok(
@@ -142,6 +144,7 @@ impl Proba {
             &eredmeny_ki,
             &felulet_ki,
             kezelo.sav.prioritas(),
+            (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
         );
         let menupontok = Rc::new(RefCell::new(Vec::new()));
         let jelentesek = Rc::clone(&menupontok);

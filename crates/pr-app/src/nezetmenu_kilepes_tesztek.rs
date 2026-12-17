@@ -108,6 +108,7 @@ fn a_kilepes_megvarja_az_olvasatlan_torleset_a_kilepes_menupontnal() -> Result<(
         },
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
+        None,
     )
     .map_err(|hiba| hiba.to_string())?;
 
@@ -159,7 +160,7 @@ fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() ->
 
     let kezdet = Instant::now();
     p.app.window().dispatch_event(WindowEvent::CloseRequested);
-    oldalsav_felulet::varj_kilepeskor(Some(&iro), varakozas.as_ref());
+    oldalsav_felulet::varj_kilepeskor(Some(&iro), varakozas.as_ref(), None);
     let osszesen = kezdet.elapsed();
 
     let _ = felold_ki.send(());
