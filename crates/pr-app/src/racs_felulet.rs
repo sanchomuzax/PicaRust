@@ -168,6 +168,8 @@ pub(crate) enum FeluletiEsemeny {
     AthelyezesValasz(i32),
     /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből.
     AthelyezesUjMappaba,
+    /// Az új mappa ablakának zene `Tallózás…` gombja.
+    AthelyezesZeneTallozas,
     RejtettKepekKapcsolo,
     RejtettJelszoKezelesKerve,
     RejtettJelszoImport,
@@ -442,6 +444,7 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes.valasz(app, kod),
                 FeluletiEsemeny::AthelyezesUjMappaba => self.uj_mappaba(app),
+                FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
                 }

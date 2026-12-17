@@ -73,6 +73,8 @@ pub mod adatbazis_athelyezes;
 pub mod fajlmuveletek;
 // A terv végrehajtása a lemezen (#548).
 mod athelyezes;
+// A rendszer fájlválasztója külső folyamatként (#562).
+mod fajlvalaszto;
 pub mod gyujtemeny_jelszo;
 // A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
 pub mod helyek_megerosites;
