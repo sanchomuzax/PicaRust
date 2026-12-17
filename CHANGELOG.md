@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.56.0] - 2026-12-17
+
+- A Rejtett mappák jelszava a csoport fejlécének helyi menüjéből beállítható, valamint feloldás után módosítható és törölhető (#526).
+- A képnézőben megjelent a szerkesztőpanel: a Gyakori javítások között elérhető a Jó napom van, az Automatikus kontraszt, az Automatikus szín és a Derítőfény, a változtatások pedig visszavonhatók és újra alkalmazhatók (#546).
+
 ## [0.55.0] - 2026-12-17
 
 - Bekapcsolt Rejtett képek mellett a rejtett mappák képei az albumokban, az Időrendben és a gyűjtemények diavetítésében is megjelennek, és az induláskor a kapcsoló nem kapcsol be a jelszó kérése előtt (#539)
