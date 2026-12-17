@@ -4,7 +4,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image};
@@ -118,8 +117,12 @@ pub(super) fn feldolgoz_eredmenyt(
                     nezo_vagas_felulet::vagas_allapot_szinkron(app, &sz, 0.0);
                     if sz.aktiv_eszkoz() == "crop" {
                         let vagatlan = sz.vagatlan_lanc();
-                        if let Ok(k) = crate::szerkeszto::render_vagassal(&eredeti, &vagatlan, None)
-                        {
+                        if let Ok(k) = crate::szerkeszto::render_vagassal(
+                            &eredeti.kep,
+                            &vagatlan,
+                            None,
+                            eredeti.arany,
+                        ) {
                             let (szel, mag) = k.dimensions();
                             let p = pr_thumbs::belyegkep::Pixelek {
                                 szel,
@@ -281,7 +284,16 @@ pub(super) fn bekot_visszahivasok(
         allapotsor::esemenykori_frissites(&app, &a.borrow(), &esc_prioritas, &kijelolt);
     });
 
-<<<<<<< HEAD
+    let gyenge = app.as_weak();
+    app.global::<EffektAllapot>()
+        .on_valasztva(move |sorszam, shift| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let muvelet = if shift { "effekt-shift" } else { "effekt" };
+            app.invoke_szerkeszto_esemeny(muvelet.into(), sorszam as f32);
+        });
+
+    finomhangolas::bekot_pipettat(app, allapot, szerkeszto, szerkeszto_munkas.clone());
+
     let sz_vagas = Rc::clone(szerkeszto);
     let munkas_vagas = szerkeszto_munkas.clone();
     nezo_vagas_felulet::bekot_vagas_visszahivasok(
@@ -292,17 +304,6 @@ pub(super) fn bekot_visszahivasok(
         &sz_vagas,
         munkas_vagas,
     );
-=======
-    let gyenge = app.as_weak();
-    app.global::<EffektAllapot>()
-        .on_valasztva(move |sorszam, shift| {
-            let Some(app) = gyenge.upgrade() else { return };
-            let muvelet = if shift { "effekt-shift" } else { "effekt" };
-            app.invoke_szerkeszto_esemeny(muvelet.into(), sorszam as f32);
-        });
-
-    finomhangolas::bekot_pipettat(app, allapot, szerkeszto, szerkeszto_munkas.clone());
->>>>>>> fix/551-claude
 
     let (gyenge, a, szerkeszto, munkas) = (
         app.as_weak(),
@@ -320,13 +321,12 @@ pub(super) fn bekot_visszahivasok(
             return;
         };
 
-<<<<<<< HEAD
         let eredeti_ellenorzott = {
             let sz = szerkeszto.borrow();
             if sz.kep_id() != Some(id) || sz.foto_ut() != Some(foto.ut.as_path()) {
                 None
             } else {
-                sz.eredeti()
+                sz.elonezet()
             }
         };
         let Some(eredeti) = eredeti_ellenorzott else {
@@ -338,25 +338,15 @@ pub(super) fn bekot_visszahivasok(
             &szerkeszto,
             munkas,
             id,
-            Arc::clone(&eredeti),
+            eredeti.clone(),
             (muvelet.as_str(), ertek),
         );
         if let Some(false) = vagas_valasz {
             return;
         }
 
-        let (lanc, verzio, crop, mentes) = {
-            let mut szerkeszto = szerkeszto.borrow_mut();
-=======
         let eredeti = {
             let mut szerkeszto = szerkeszto.borrow_mut();
-            if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
-                return;
-            }
-            let Some(eredeti) = szerkeszto.elonezet() else {
-                return;
-            };
->>>>>>> fix/551-claude
             if muvelet == "fill-cancel" {
                 let _ = szerkeszto.deritofeny_megszakitasa();
                 let lanc = szerkeszto.lanc().to_owned();
@@ -391,52 +381,28 @@ pub(super) fn bekot_visszahivasok(
                     }
                     "fill-preview" => {
                         let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
-                        let verzio = szerkeszto.verzio();
-                        let crop = szerkeszto.crop().map(str::to_owned);
-                        app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-                        munkas.render(id, verzio, eredeti, lanc, crop);
+                        elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
                         return;
                     }
                     "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
+                    "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
+                    "finom-szin-palca" => szerkeszto.finom_szin_palca(),
+                    "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
+                        &mut szerkeszto,
+                        app.global::<EffektAllapot>().get_ful(),
+                        ertek as i32,
+                        muvelet == "effekt-shift",
+                    ),
                     "undo" => szerkeszto.visszavonas(),
                     "redo" => szerkeszto.ujra(),
                     _ => false,
                 }
-<<<<<<< HEAD
-=======
-                "fill-preview" => {
-                    let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
-                    elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
-                    return;
-                }
-                "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
-                "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
-                "finom-szin-palca" => szerkeszto.finom_szin_palca(),
-                "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
-                    &mut szerkeszto,
-                    app.global::<EffektAllapot>().get_ful(),
-                    ertek as i32,
-                    muvelet == "effekt-shift",
-                ),
-                "undo" => szerkeszto.visszavonas(),
-                "redo" => szerkeszto.ujra(),
-                _ => false,
->>>>>>> fix/551-claude
             };
             if !mentes {
                 app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
                 return;
             }
-<<<<<<< HEAD
-            (
-                szerkeszto.lanc().to_owned(),
-                szerkeszto.verzio(),
-                szerkeszto.crop().map(str::to_owned),
-                mentes,
-            )
-=======
             eredeti
->>>>>>> fix/551-claude
         };
         mentes_kuldese(&app, &a, &szerkeszto, munkas, id, &foto, eredeti);
     });

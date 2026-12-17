@@ -124,8 +124,15 @@ export component StraightenGridOverlay inherits Rectangle {
     in property <length> gombpar-jobb: 0px;
     in property <length> gombpar-also: 0px;
 
-    property <length> racs-eltolas-x: (root.width / 2 - 249px) - floor((root.width / 2 - 249px) / 44px) * 44px - 44px;
-    property <length> racs-eltolas-y: (root.height / 2 - 153px) - floor((root.height / 2 - 153px) / 44px) * 44px - 44px;
+    // A rács fázisa a fényképterület közepéből indul (a PicasaPy `racsKezdoX/Y`-ja), a rétegen
+    // belüli helyzetben megadva: ezt a gazda számolja ki.
+    in property <length> racs-kezdo-x: 0px;
+    in property <length> racs-kezdo-y: 0px;
+
+    // A Slint a csempét a kép dobozának közepére igazítja ((szélesség - 44) / 2 a csempe széle), ezért
+    // a csempés képek mérete 44 + 88 többszöröse: így a rács fázisa pontosan a `racs-eltolas` lesz.
+    property <length> racs-eltolas-x: root.racs-kezdo-x - floor(root.racs-kezdo-x / 44px) * 44px - 44px;
+    property <length> racs-eltolas-y: root.racs-kezdo-y - floor(root.racs-kezdo-y / 44px) * 44px - 44px;
     property <length> maszk-bal: clamp(root.gombpar-bal, 0px, root.width);
     property <length> maszk-felso: clamp(root.gombpar-felso, 0px, root.height);
     property <length> maszk-jobb: clamp(root.gombpar-jobb, 0px, root.width);
@@ -145,8 +152,8 @@ export component StraightenGridOverlay inherits Rectangle {
         Image {
             x: root.racs-eltolas-x;
             y: root.racs-eltolas-y;
-            width: parent.width + 88px;
-            height: parent.height + 88px;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
             source: @image-url("icons/kiegyenesites-racs.svg");
             horizontal-tiling: repeat;
             vertical-tiling: repeat;
@@ -163,8 +170,8 @@ export component StraightenGridOverlay inherits Rectangle {
         Image {
             x: root.racs-eltolas-x;
             y: root.racs-eltolas-y - root.maszk-felso;
-            width: parent.width + 88px;
-            height: parent.height + 88px;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
             source: @image-url("icons/kiegyenesites-racs.svg");
             horizontal-tiling: repeat;
             vertical-tiling: repeat;
@@ -181,8 +188,8 @@ export component StraightenGridOverlay inherits Rectangle {
         Image {
             x: root.racs-eltolas-x - root.maszk-jobb;
             y: root.racs-eltolas-y - root.maszk-felso;
-            width: parent.width + 88px;
-            height: parent.height + 88px;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
             source: @image-url("icons/kiegyenesites-racs.svg");
             horizontal-tiling: repeat;
             vertical-tiling: repeat;
@@ -199,8 +206,8 @@ export component StraightenGridOverlay inherits Rectangle {
         Image {
             x: root.racs-eltolas-x;
             y: root.racs-eltolas-y - root.maszk-also;
-            width: parent.width + 88px;
-            height: parent.height + 88px;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
             source: @image-url("icons/kiegyenesites-racs.svg");
             horizontal-tiling: repeat;
             vertical-tiling: repeat;

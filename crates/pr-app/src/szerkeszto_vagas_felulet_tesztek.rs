@@ -29,6 +29,9 @@ use crate::{AppWindow, MappaElem, VagasAllapot};
 
 const VARAKOZAS: Duration = Duration::from_secs(5);
 
+#[path = "szerkeszto_vagas_hu_tesztek.rs"]
+mod hu_tesztek;
+
 struct VagasProba {
     ablak: Rc<MinimalSoftwareWindow>,
     app: AppWindow,
@@ -343,10 +346,10 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
             })?;
             assert!(!ini.exists(), "Mégse után nem jöhet létre .picasa.ini");
 
-            // Újranyitjuk a Vágást, legördülőből 4:3 (9. tétel, y=240 + 9*20 + 10), új húzás, Alkalmaz.
+            // Újranyitjuk a Vágást, legördülőből 4:3 (10. tétel, y=247 + 9*20 + 10), új húzás, Alkalmaz.
             p.kattint(59.0, 152.0);
             p.kattint(130.0, 227.0);
-            p.kattint(130.0, 242.0 + 9.0 * 20.0 + 10.0);
+            p.kattint(130.0, 247.0 + 9.0 * 20.0 + 10.0);
             p.huz(
                 fx + fw * 0.25,
                 fy + fh * 0.25,
@@ -578,137 +581,4 @@ fn valodi_egeresemenyes_kiegyenesites_racs_huzas_elonezet_alkalmaz_es_megse() ->
     })
     .join()
     .map_err(|_| "a kiegyenesítés tesztszál pánikolt".to_owned())?
-}
-
-#[test]
-fn a_vagas_es_kiegyenesites_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
-    let py_vagas =
-        picasapy_referencia_fajl("picasapy-szerkeszto/picasapy-szerkeszto-vagas-alap.png")?;
-    let py_kiegy =
-        picasapy_referencia_fajl("picasapy-szerkeszto/picasapy-szerkeszto-kiegyenesites.png")?;
-    let py_vagas_kep = image::open(&py_vagas)
-        .map_err(|h| h.to_string())?
-        .into_rgb8();
-    let py_kiegy_kep = image::open(&py_kiegy)
-        .map_err(|h| h.to_string())?
-        .into_rgb8();
-
-    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("552-felulethuseg")?;
-    let keptar = alap.0.join("keptar");
-    let gyorstar = alap.0.join("gyorstar");
-    crate::kepernyokep::racs_tesztek::keptar_ir(&keptar, &gyorstar)?;
-    let kep0_ut = keptar.join("2024-nyar").join("kep-0.jpg");
-    let meret = std::fs::metadata(&kep0_ut)
-        .map_err(|h| h.to_string())?
-        .len();
-    let f0 = Foto {
-        ut: kep0_ut,
-        meret,
-        mtime_ns: 1,
-    };
-
-    let (pr_vagas_kep, pr_kiegy_kep) =
-        std::thread::spawn(move || -> Result<(RgbImage, RgbImage), String> {
-            let mut p = VagasProba::uj_merettel(&keptar, &[f0], 1000, 680)?;
-            p.kezelo.nyiss_nezot(&p.app, 0);
-            p.varj("nagy kép", |p| {
-                p.app.get_szerkeszto_allapot().szerkesztheto
-            })?;
-
-            // Vágás alapállapot (javaslatok + kijelölés nélkül).
-            p.kattint(59.0, 152.0);
-            p.varj("vágás alap", |p| {
-                p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
-            })?;
-            let pr_vagas = p.rajzol();
-
-            p.kattint(192.0, 413.0);
-            p.varj("vágás mégse", |p| {
-                p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
-            })?;
-
-            // Kiegyenesítés alapállapot.
-            p.kattint(140.0, 152.0);
-            p.varj("kiegyenesítés alap", |p| {
-                p.app.get_szerkeszto_allapot().aktiv_eszkoz == "tilt"
-            })?;
-            let pr_kiegy = p.rajzol();
-            Ok((pr_vagas, pr_kiegy))
-        })
-        .join()
-        .map_err(|_| "a felülethűség tesztszál pánikolt".to_owned())??;
-
-    let mut kimenet = std::io::stdout();
-    let mut hibak = Vec::new();
-    let vagas_teruletek = [
-        ("vagas-fejlec", 10_u32, 120_u32, 260_u32, 34_u32),
-        ("vagas-kombo", 10, 217, 260, 21),
-        ("vagas-javaslatok", 10, 248, 260, 71),
-        ("vagas-gombok", 39, 327, 202, 100),
-    ];
-    let van_utmutato_szoveg = (162_u32..216_u32)
-        .any(|y| (10_u32..250_u32).any(|x| pr_vagas_kep.get_pixel(x, y).0[0] < 180));
-    assert!(
-        van_utmutato_szoveg,
-        "a vágás útmutató szövege nem rajzolódott ki"
-    );
-    for (nev, x, y, szel, mag) in vagas_teruletek {
-        let pr_resz = image::imageops::crop_imm(&pr_vagas_kep, x, y, szel, mag).to_image();
-        let py_resz = image::imageops::crop_imm(&py_vagas_kep, x, y, szel, mag).to_image();
-        let e = kepek_osszevetese(&pr_resz, &py_resz, 64)?;
-        let sor = format!(
-            "FELULETHUSEG: {nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
-            e.eltero_pixel, e.osszes_pixel
-        );
-        kimenet
-            .write_all(sor.as_bytes())
-            .map_err(|h| h.to_string())?;
-        if e.eltero_arany() >= 0.05 {
-            hibak.push(format!("{nev}: {}/{}", e.eltero_pixel, e.osszes_pixel));
-        }
-    }
-
-    // Kiegyenesítés halványított bal panel + lebegő csúszkasáv (447x28).
-    let pr_panel = image::imageops::crop_imm(&pr_kiegy_kep, 19, 120, 242, 250).to_image();
-    let py_panel = image::imageops::crop_imm(&py_kiegy_kep, 19, 120, 242, 250).to_image();
-    let ep = kepek_osszevetese(&pr_panel, &py_panel, 64)?;
-    let panel_sor = format!(
-        "FELULETHUSEG: kiegyenesites-panel terulet=19,120,242x250 kuszob=64 eltero={}/{}\n",
-        ep.eltero_pixel, ep.osszes_pixel
-    );
-    kimenet
-        .write_all(panel_sor.as_bytes())
-        .map_err(|h| h.to_string())?;
-    if ep.eltero_arany() >= 0.05 {
-        hibak.push(format!(
-            "kiegyenesites-panel: {}/{}",
-            ep.eltero_pixel, ep.osszes_pixel
-        ));
-    }
-
-    // PicaRust festett 320x240 kép közepe a 720x500-as keretben: x=640, alsó széle y=575, sáv x=416, y=537.
-    let pr_sav = image::imageops::crop_imm(&pr_kiegy_kep, 416, 537, 447, 28).to_image();
-    let py_sav = image::imageops::crop_imm(&py_kiegy_kep, 423, 507, 447, 28).to_image();
-    let es = kepek_osszevetese(&pr_sav, &py_sav, 64)?;
-    let sav_sor = format!(
-        "FELULETHUSEG: kiegyenesites-sav terulet=423,507,447x28 kuszob=64 eltero={}/{}\n",
-        es.eltero_pixel, es.osszes_pixel
-    );
-    kimenet
-        .write_all(sav_sor.as_bytes())
-        .map_err(|h| h.to_string())?;
-    if es.eltero_arany() >= 0.05 {
-        hibak.push(format!(
-            "kiegyenesites-sav: {}/{}",
-            es.eltero_pixel, es.osszes_pixel
-        ));
-    }
-
-    if !hibak.is_empty() {
-        return Err(format!(
-            "a felülethűség 5% fölött van: {}",
-            hibak.join(", ")
-        ));
-    }
-    Ok(())
 }

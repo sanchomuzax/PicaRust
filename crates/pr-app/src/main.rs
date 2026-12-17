@@ -149,17 +149,10 @@ mod felulet_generalt {
 
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
-<<<<<<< HEAD
-    ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem,
-    MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
-    PicasaMappaAjanlat, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
-    VagasAllapot, VagasJavaslat,
-=======
     EffektAllapot, EffektCsempeAdat, ElsoInditasAllapot, FinomAllapot, HelyiMenuAllapot,
     HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
     MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot,
-    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
->>>>>>> fix/551-claude
+    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

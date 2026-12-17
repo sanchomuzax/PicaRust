@@ -1,13 +1,11 @@
 // A képnéző felső sávja, bal szerkesztőpanelje és képfelülete (#546).
 import { Eszkoztipp } from "eszkoztipp.slint";
-<<<<<<< HEAD
-import { EditorCropPanel, CropOverlay, VagasAllapot } from "vagas.slint";
+import { CropOverlay, VagasAllapot } from "vagas.slint";
+import { VagasPanel } from "vagas_panel.slint";
 import { EditorTiltToolBar, StraightenGridOverlay } from "kiegyenesites.slint";
-=======
 import { EffektFul, EffektAllapot, EffektCsempeAdat } from "effektfulek.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
 export { EffektAllapot, EffektCsempeAdat, FinomAllapot }
->>>>>>> fix/551-claude
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -17,19 +15,16 @@ export struct SzerkesztoAllapot {
     szerkesztheto: bool,
     deritofeny: float,
     utolso_gyorsjavitas: string,
-<<<<<<< HEAD
     aktiv_eszkoz: string,
     van_mentett_vagas: bool,
     forras_szel: int,
     forras_mag: int,
-=======
     // a Finomhangolás fül csúszkái és a kijelölt semleges szín (#551)
     finom_fill: float,
     finom_highlights: float,
     finom_shadows: float,
     finom_temperature: float,
     finom_semleges: color,
->>>>>>> fix/551-claude
 }
 
 export component PhotoViewerTopBar inherits Rectangle {
@@ -560,19 +555,15 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         finom.sugo-szoveg != "" ? finom.sugo-szoveg :
         undo-sor.sugo-szoveg != "" ? undo-sor.sugo-szoveg : gyakori.sugo-szoveg;
     out property <length> ful-sugo-kozep: fulsav.x + fulsav.sugo-kozep;
-<<<<<<< HEAD
     out property <bool> ful-sugo-aktiv: root.allapot.aktiv_eszkoz == "" && fulsav.sugo-szoveg != "";
     out property <float> vagas-aktiv-arany: vagas-panel.aktiv-arany;
     out property <bool> vagas-elonezet-tartva: vagas-panel.elonezet-tartva;
-=======
-    out property <bool> ful-sugo-aktiv: fulsav.sugo-szoveg != "";
-    out property <bool> csempe-sugo-aktiv: !root.ful-sugo-aktiv
+    out property <bool> csempe-sugo-aktiv: root.allapot.aktiv_eszkoz == "" && !root.ful-sugo-aktiv
         && (effektek.sugo-szoveg != "" || finom.sugo-szoveg != "");
     out property <length> csempe-sugo-kozep: finom.sugo-szoveg != ""
         ? finom.x + finom.sugo-kozep : effektek.x + effektek.sugo-kozep;
     out property <length> csempe-sugo-teto: finom.sugo-szoveg != ""
         ? finom.y + finom.sugo-teto : effektek.y + effektek.sugo-teto;
->>>>>>> fix/551-claude
     callback esemeny(string, float);
 
     width: 280px;
@@ -591,11 +582,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         ? 10px + max(92px, min(414px, root.height - 79px)) : 376px;
 
     gyakori := EditorTabCommonFixes {
-<<<<<<< HEAD
-        visible: root.allapot.aktiv_eszkoz != "crop";
-=======
-        visible: EffektAllapot.ful == 0;
->>>>>>> fix/551-claude
+        visible: root.allapot.aktiv_eszkoz != "crop" && EffektAllapot.ful == 0;
         x: 0px;
         y: 45px;
         allapot: root.allapot;
@@ -604,7 +591,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     finom := FinomhangolasFul {
-        visible: EffektAllapot.ful == 1;
+        visible: EffektAllapot.ful == 1 && root.allapot.aktiv_eszkoz != "crop";
         x: 0px;
         y: 45px;
         szerkesztheto: root.allapot.szerkesztheto;
@@ -617,7 +604,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     effektek := EffektFul {
-        visible: EffektAllapot.ful >= 2;
+        visible: EffektAllapot.ful >= 2 && root.allapot.aktiv_eszkoz != "crop";
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
@@ -625,7 +612,8 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     undo-sor := EditorUndoRow {
-        visible: root.allapot.aktiv_eszkoz != "crop";
+        // vágás és kiegyenesítés közben a PicasaPy elrejti a Visszavonás és Újra sort
+        visible: root.allapot.aktiv_eszkoz == "";
         x: 7px;
         y: min(parent.height - 36px,
             EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
@@ -639,87 +627,13 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         x: 0px; y: 45px; width: parent.width; height: parent.height - 45px;
     }
 
-    vagas-panel := EditorCropPanel {
+    vagas-panel := VagasPanel {
         visible: root.allapot.aktiv_eszkoz == "crop";
-        x: 10px;
-        y: 45px;
         kep: root.kep;
-        javaslatok: VagasAllapot.javaslatok;
         forras-szel: root.allapot.forras_szel;
         forras-mag: root.allapot.forras_mag;
-        kijeloles-van: VagasAllapot.sel-van;
-        kijeloles-szel: VagasAllapot.sel-szel;
-        kijeloles-mag: VagasAllapot.sel-mag;
         van-mentett-vagas: root.allapot.van_mentett_vagas;
-        arany-index <=> VagasAllapot.arany-index;
-        arany-forgatva <=> VagasAllapot.arany-forgatva;
-        lista-nyitva <=> VagasAllapot.lista-nyitva;
-        arany-valtozott(arany) => {
-            if (arany > 0.0 && VagasAllapot.sel-van) {
-                let norm-arany = arany / (max(1, root.allapot.forras_szel) / max(1, root.allapot.forras_mag));
-                let cx = VagasAllapot.sel-bal + VagasAllapot.sel-szel / 2.0;
-                let cy = VagasAllapot.sel-felso + VagasAllapot.sel-mag / 2.0;
-                let nw = min(1.0, max(0.05, VagasAllapot.sel-szel));
-                let nh = min(1.0, nw / norm-arany);
-                let vegso-w = nh * norm-arany;
-                VagasAllapot.sel-szel = vegso-w;
-                VagasAllapot.sel-mag = nh;
-                VagasAllapot.sel-bal = clamp(cx - vegso-w / 2.0, 0.0, max(0.0, 1.0 - vegso-w));
-                VagasAllapot.sel-felso = clamp(cy - nh / 2.0, 0.0, max(0.0, 1.0 - nh));
-            }
-            VagasAllapot.arany-valtozott(arany);
-        }
-        javaslat-valasztva(b, f, sz, m) => {
-            VagasAllapot.sel-bal = b;
-            VagasAllapot.sel-felso = f;
-            VagasAllapot.sel-szel = sz;
-            VagasAllapot.sel-mag = m;
-            VagasAllapot.sel-van = true;
-        }
-        forgatas-kert => {
-            VagasAllapot.arany-forgatva = !VagasAllapot.arany-forgatva;
-            if (VagasAllapot.sel-van) {
-                let fw = max(1, root.allapot.forras_szel);
-                let fh = max(1, root.allapot.forras_mag);
-                let k-arany = fw / fh;
-                let jelenlegi = (VagasAllapot.sel-szel * fw) / max(1.0, VagasAllapot.sel-mag * fh);
-                let uj-norm = (1.0 / max(0.05, jelenlegi)) / k-arany;
-                let cx = VagasAllapot.sel-bal + VagasAllapot.sel-szel / 2.0;
-                let cy = VagasAllapot.sel-felso + VagasAllapot.sel-mag / 2.0;
-                let nw = min(1.0, VagasAllapot.sel-mag * (1.0 / max(0.1, k-arany)));
-                let nh = min(1.0, nw / max(0.05, uj-norm));
-                let vegso-w = min(1.0, nh * uj-norm);
-                VagasAllapot.sel-szel = vegso-w;
-                VagasAllapot.sel-mag = nh;
-                VagasAllapot.sel-bal = clamp(cx - vegso-w / 2.0, 0.0, max(0.0, 1.0 - vegso-w));
-                VagasAllapot.sel-felso = clamp(cy - nh / 2.0, 0.0, max(0.0, 1.0 - nh));
-            }
-            VagasAllapot.arany-valtozott(vagas-panel.aktiv-arany);
-        }
-        alaphelyzet-kert => {
-            VagasAllapot.sel-van = false;
-            VagasAllapot.sel-bal = 0.0;
-            VagasAllapot.sel-felso = 0.0;
-            VagasAllapot.sel-szel = 0.0;
-            VagasAllapot.sel-mag = 0.0;
-            VagasAllapot.arany-index = 0;
-            VagasAllapot.arany-forgatva = false;
-            root.esemeny("crop-reset", 0);
-        }
-        alkalmaz-kert => {
-            if (VagasAllapot.sel-van) {
-                VagasAllapot.elfogad(
-                    VagasAllapot.sel-bal,
-                    VagasAllapot.sel-felso,
-                    VagasAllapot.sel-bal + VagasAllapot.sel-szel,
-                    VagasAllapot.sel-felso + VagasAllapot.sel-mag,
-                    false
-                );
-            } else {
-                root.esemeny("crop-empty", 0);
-            }
-        }
-        megse-kert => { root.esemeny("crop-cancel", 0); }
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 }
 
@@ -763,7 +677,7 @@ export component NezoSzerkeszto inherits Rectangle {
         property <length> festett-mag: round(kh * skala) * 1px;
         property <length> festett-x: (self.width - festett-szel) / 2;
         property <length> festett-y: (self.height - festett-mag) / 2;
-        property <length> sav-x: festett-x + (festett-szel - 447px) / 2;
+        property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
         property <length> sav-y: festett-y + festett-mag - 38px;
 
         Image {
@@ -771,8 +685,6 @@ export component NezoSzerkeszto inherits Rectangle {
             source: root.kep;
             image-fit: contain;
         }
-<<<<<<< HEAD
-
         if root.allapot.aktiv_eszkoz == "crop": CropOverlay {
             x: kep-terulet.festett-x;
             y: kep-terulet.festett-y;
@@ -792,6 +704,8 @@ export component NezoSzerkeszto inherits Rectangle {
             y: kep-terulet.festett-y;
             width: kep-terulet.festett-szel;
             height: kep-terulet.festett-mag;
+            racs-kezdo-x: floor((kep-terulet.width / 2 - 249px) / 1px) * 1px - kep-terulet.festett-x;
+            racs-kezdo-y: floor((kep-terulet.height / 2 - 153px) / 1px) * 1px - kep-terulet.festett-y;
             gombpar-bal: (kep-terulet.sav-x + 278px) - kep-terulet.festett-x;
             gombpar-felso: kep-terulet.sav-y - kep-terulet.festett-y;
             gombpar-jobb: (kep-terulet.sav-x + 447px) - kep-terulet.festett-x;
@@ -807,10 +721,9 @@ export component NezoSzerkeszto inherits Rectangle {
             megse => { root.esemeny("tilt-cancel", 0); }
         }
 
-=======
         // A pipetta: a kattintás pontja a kirajzolt (már vágott) képhez normálva megy a mintavételre.
         if FinomAllapot.pipetta-aktiv && EffektAllapot.ful == 1 && root.allapot.szerkesztheto
-            && root.kep.width > 0 && root.kep.height > 0: TouchArea {
+            && root.allapot.aktiv_eszkoz == "" && root.kep.width > 0 && root.kep.height > 0: TouchArea {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             mouse-cursor: MouseCursor.crosshair;
             clicked => {
@@ -827,7 +740,6 @@ export component NezoSzerkeszto inherits Rectangle {
                 }
             }
         }
->>>>>>> fix/551-claude
         Text {
             x: 10px; y: 6px; width: parent.width - 20px; height: 20px;
             text: root.cim;

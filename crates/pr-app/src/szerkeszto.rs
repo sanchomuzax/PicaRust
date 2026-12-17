@@ -112,14 +112,11 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
-<<<<<<< HEAD
+        self.finom_latogatas_lezar();
         if self.aktiv_eszkoz != "crop" {
             self.aktiv_eszkoz.clear();
         }
         self.forras_meret = (1, 1);
-=======
-        self.finom_latogatas_lezar();
->>>>>>> fix/551-claude
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -139,12 +136,9 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
-<<<<<<< HEAD
+        self.finom_latogatas_lezar();
         self.aktiv_eszkoz.clear();
         self.forras_meret = (1, 1);
-=======
-        self.finom_latogatas_lezar();
->>>>>>> fix/551-claude
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -172,6 +166,7 @@ impl Szerkeszto {
         if self.kep_id != Some(kep_id) {
             return false;
         }
+        let eredeti: Elonezet = eredeti.into();
         let verzio = self.verzio;
         let aktiv = if self.aktiv_eszkoz == "crop" {
             self.aktiv_eszkoz.clone()
@@ -182,10 +177,10 @@ impl Szerkeszto {
             .as_deref()
             .and_then(|ut| image::image_dimensions(ut).ok())
             .filter(|&(w, h)| w > 0 && h > 0)
-            .unwrap_or_else(|| eredeti.dimensions());
+            .unwrap_or_else(|| eredeti.kep.dimensions());
         *self = Self::betolt(kep_id, lanc);
         self.foto_ut = foto_ut;
-        self.eredeti = Some(eredeti.into());
+        self.eredeti = Some(eredeti);
         self.crop = crop.clone();
         self.crop_nyitaskor = crop;
         self.aktiv_eszkoz = aktiv;
@@ -465,86 +460,6 @@ impl Szerkeszto {
         true
     }
 
-    pub(crate) fn tilt_elonezet(&self, ertek: f64) -> String {
-        let Some(lepes) = crate::szerkeszto_vagas::tilt_lepes_szoveg(ertek) else {
-            return self.lanc.clone();
-        };
-        let elvalaszto = if self.lanc.is_empty() || self.lanc.ends_with(';') {
-            ""
-        } else {
-            ";"
-        };
-        format!("{}{elvalaszto}{lepes}", self.lanc)
-    }
-
-    pub(crate) fn tilt_veglegesitese(&mut self, ertek: f64) -> bool {
-        let Some(lepes) = crate::szerkeszto_vagas::tilt_lepes_szoveg(ertek) else {
-            return false;
-        };
-        let elvalaszto = if self.lanc.is_empty() || self.lanc.ends_with(';') {
-            ""
-        } else {
-            ";"
-        };
-        let uj_lanc = format!("{}{elvalaszto}{lepes}", self.lanc);
-        self.rogzit(uj_lanc, "Kiegyenesítés".to_owned());
-        true
-    }
-
-    pub(crate) fn vagas_alkalmazasa(
-        &mut self,
-        mut keret: crate::szerkeszto_vagas::VagasKeret,
-        forras_meret: (u32, u32),
-    ) -> bool {
-        let tilt_szogek = crate::szerkeszto_vagas::tilt_szogek_lancbol(&self.lanc);
-        if let Some(visszavetitett) = crate::szerkeszto_vagas::crop_tilt_utani_visszavetitese(
-            keret,
-            forras_meret.0,
-            forras_meret.1,
-            &tilt_szogek,
-        ) {
-            keret = visszavetitett;
-        }
-        let Some(hex) = crate::szerkeszto_vagas::rect64_kodol(keret) else {
-            return false;
-        };
-        let uj_crop = format!("rect64({hex})");
-        if self.hatalyos_crop() == Some(uj_crop.as_str()) {
-            return false;
-        }
-        let (uj_lanc, helyben) = crate::szerkeszto_vagas::lanc_vagassal(&self.lanc, &hex);
-        if helyben {
-            self.lanc = uj_lanc;
-            self.crop_frissitese();
-            self.verzio = self.verzio.wrapping_add(1);
-        } else {
-            self.rogzit(uj_lanc, "Vágás".to_owned());
-        }
-        true
-    }
-
-    pub(crate) fn vagas_ures_alkalmazasa(&mut self) -> bool {
-        let Some(uj_lanc) = crate::szerkeszto_vagas::lanc_utolso_vagas_nelkul(&self.lanc) else {
-            return false;
-        };
-        self.rogzit(uj_lanc, "Vágás".to_owned());
-        true
-    }
-
-    pub(crate) fn vagas_alaphelyzet(&mut self) -> bool {
-        let van_crop = !crop64_lancbol(&self.lanc).is_empty()
-            || crate::szerkeszto_vagas::vegi_crop_frissitheto(&self.lanc);
-        if !van_crop {
-            return false;
-        }
-        let uj_lanc = crate::szerkeszto_vagas::vagatlan_lanc(&self.lanc);
-        if uj_lanc == self.lanc {
-            return false;
-        }
-        self.rogzit(uj_lanc, "Vágás".to_owned());
-        true
-    }
-
     pub(crate) fn hatalyos_crop(&self) -> Option<&str> {
         if crop64_lancbol(&self.lanc).is_empty() {
             None
@@ -799,6 +714,9 @@ fn napok_szama(ev: u32, ho: u32, nap: u32) -> i64 {
 
 #[path = "szerkeszto_finomhangolas.rs"]
 mod finomhangolas;
+
+#[path = "szerkeszto_vagas_muveletek.rs"]
+mod vagas_muveletek;
 
 #[cfg(test)]
 #[path = "szerkeszto_tesztek.rs"]

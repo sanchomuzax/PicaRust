@@ -2,16 +2,14 @@
 
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
-use crate::szerkeszto::{render_vagassal, Szerkeszto};
+use crate::szerkeszto::{render_vagassal, Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::szerkeszto_vagas::{ini_arcok_olvasasa, vagas_javaslatok, VagasKeret};
 use crate::{AppWindow, VagasAllapot, VagasJavaslat};
-use image::RgbImage;
 use slint::{ComponentHandle, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
 
 /// Frissíti a Vágás panel kijelölését és három automatikus javaslatát az aktuális képhez.
 pub(super) fn vagas_allapot_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto, arany: f64) {
@@ -39,12 +37,12 @@ pub(super) fn vagas_allapot_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto, a
 }
 
 pub(super) fn frissit_javaslatok(app: &AppWindow, szerkeszto: &Szerkeszto, arany: f64) {
-    let Some(eredeti) = szerkeszto.eredeti() else {
+    let Some(eredeti) = szerkeszto.elonezet() else {
         return;
     };
     let vagatlan = szerkeszto.vagatlan_lanc();
-    let elonezet =
-        render_vagassal(&eredeti, &vagatlan, None).unwrap_or_else(|_| (*eredeti).clone());
+    let elonezet = render_vagassal(&eredeti.kep, &vagatlan, None, eredeti.arany)
+        .unwrap_or_else(|_| (*eredeti.kep).clone());
     let arcok = szerkeszto
         .foto_ut()
         .and_then(|ut| {
@@ -73,7 +71,7 @@ pub(super) fn esemeny_kezelese(
     szerkeszto: &RefCell<Szerkeszto>,
     munkas: &SzerkesztoMunkas,
     id: usize,
-    eredeti: Arc<RgbImage>,
+    eredeti: Elonezet,
     esemeny: (&str, f32),
 ) -> Option<bool> {
     let (muvelet, ertek) = esemeny;
@@ -214,7 +212,7 @@ pub(super) fn bekot_vagas_visszahivasok(
             if szerk.kep_id() != Some(id) || szerk.foto_ut() != Some(foto.ut.as_path()) {
                 return;
             }
-            let Some(eredeti) = szerk.eredeti() else {
+            let Some(eredeti) = szerk.elonezet() else {
                 return;
             };
             let forras_meret = szerk.forras_meret();
