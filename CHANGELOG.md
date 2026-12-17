@@ -10,6 +10,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 - A Rejtett mappák jelszava a csoport fejlécének helyi menüjéből beállítható, valamint feloldás után módosítható és törölhető (#526).
 - A képnézőben megjelent a szerkesztőpanel: a Gyakori javítások között elérhető a Jó napom van, az Automatikus kontraszt, az Automatikus szín és a Derítőfény, a változtatások pedig visszavonhatók és újra alkalmazhatók (#546).
+- Az „Áthelyezés új mappába” ablakban a zene bekapcsolása után a „Tallózás…” gomb megnyitja a rendszer fájlválasztóját, és a bekapcsolt jelölőnégyzetben látszik a pipa (#562)
 
 ## [0.55.0] - 2026-12-17
 
