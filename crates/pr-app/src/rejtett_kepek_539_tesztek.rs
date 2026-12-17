@@ -1,7 +1,7 @@
 //! A sikertelen indexfrissítés utáni kapcsolás és az indulás előtti kattintás tesztjei (#539).
 
 use crate::albumok_olvasas::AlbumForras;
-use crate::beallitas_tar::{self, BeallitasIro};
+use crate::beallitas_tar;
 use crate::felulet::Kezelo;
 use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::gyujtemeny_jelszo::{Jelszo, Lenyomat};
@@ -68,16 +68,15 @@ fn sikertelen_indexfrissites_utan_a_kapcsolo_nem_fedi_fel_a_csak_iniben_rejtett_
     // Az induláskor (pl. index nélküli visszaesésből) a felület ismeri a rejtett mappát.
     let rejtett_halmaz = std::collections::HashSet::from([titkos.clone()]);
     let rejtett_kep = std::collections::HashSet::from([titkos.join("b.jpg")]);
-    kezelo.allapot.borrow_mut().rejtett_adatok_beallit(
-        rejtett_kep.clone(),
-        std::collections::HashSet::new(),
-    );
+    kezelo
+        .allapot
+        .borrow_mut()
+        .rejtett_adatok_beallit(rejtett_kep.clone(), std::collections::HashSet::new());
     kezelo.modell.ujraepit();
-    kezelo.oldalsav_kezelo.borrow_mut().rejtett_adatok_beallit(
-        &app,
-        rejtett_halmaz,
-        rejtett_kep,
-    );
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .rejtett_adatok_beallit(&app, rejtett_halmaz, rejtett_kep);
     assert_eq!(app.get_mappak().row_count(), 1);
     assert_eq!(kezelo.allapot.borrow().lathato_db(), 1);
 
@@ -117,7 +116,6 @@ fn sikertelen_indexfrissites_utan_a_kapcsolo_nem_fedi_fel_a_csak_iniben_rejtett_
     );
     assert_eq!(kezelo.allapot.borrow().lathato_db(), 1);
 
-    let _ = BeallitasIro::indit(gyorstar);
     let _ = std::fs::remove_dir_all(&alap);
     Ok(())
 }

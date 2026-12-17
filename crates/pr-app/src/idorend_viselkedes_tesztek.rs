@@ -509,9 +509,7 @@ fn a_rejtett_mappa_kepe_bekapcsolva_latszik_az_idorendben_es_a_kotegben() -> Res
     // Bekapcsolva: megjelenik a rejtett mappa kártyája a kötegével és a diavetítésével,
     // az egyenként rejtett kép viszont továbbra sem látszik.
     allapot.borrow_mut().rejtettek_latszanak(true);
-    oldalsav
-        .borrow_mut()
-        .rejtettek_latszanak(&proba.app, true);
+    oldalsav.borrow_mut().rejtettek_latszanak(&proba.app, true);
 
     proba.billentyuzik("Ctrl+5")?;
     assert!(felulet().get_nyitva());

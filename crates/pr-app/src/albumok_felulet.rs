@@ -64,14 +64,10 @@ impl AlbumokKezelo {
             .albumok()
             .iter()
             .filter_map(|sor| {
-                let db = if self.rejtettek_latszanak {
-                    sor.kepszam()
-                } else {
-                    sor.tagok()
-                        .iter()
-                        .filter(|ut| !self.albumlista.rejtett_mappaban(ut))
-                        .count()
-                };
+                let db = self
+                    .albumlista
+                    .sor_tagjai(sor, self.rejtettek_latszanak)
+                    .count();
                 if sor.tipus() == AlbumSorTipus::LegutobbFrissitett && db == 0 {
                     return None;
                 }

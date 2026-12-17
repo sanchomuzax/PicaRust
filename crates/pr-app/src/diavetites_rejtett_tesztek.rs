@@ -112,10 +112,9 @@ fn a_gyujtemeny_diavetitese_koveti_a_rejtett_kepek_kapcsolot() -> Result<(), Str
             HashSet::from([titkos_ut.clone()]),
             HashSet::from([titkos_r.clone()]),
         );
-    allapot.borrow_mut().rejtett_adatok_beallit(
-        lista.rejtettek().clone(),
-        lista.sajat_rejtettek().clone(),
-    );
+    allapot
+        .borrow_mut()
+        .rejtett_adatok_beallit(lista.rejtettek().clone(), lista.sajat_rejtettek().clone());
     ok.alkalmaz_mappak(&proba.app, &mappak);
     ok.albumok.alkalmaz(&proba.app, lista.clone());
     ok.rejtett_adatok_beallit(
@@ -154,9 +153,7 @@ fn a_gyujtemeny_diavetitese_koveti_a_rejtett_kepek_kapcsolot() -> Result<(), Str
     // Bekapcsolt Rejtett képek: a rejtett mappa képe megy mappagyűjteményként és albumban is,
     // míg az egyenként rejtett kép az Időrendből továbbra is kimarad.
     allapot.borrow_mut().rejtettek_latszanak(true);
-    oldalsav
-        .borrow_mut()
-        .rejtettek_latszanak(&proba.app, true);
+    oldalsav.borrow_mut().rejtettek_latszanak(&proba.app, true);
 
     dia.invoke_idorend_indits(
         format!("folder:{}", titkos_ut.display()).into(),

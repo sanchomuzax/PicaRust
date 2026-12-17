@@ -315,7 +315,14 @@ mod tesztek {
         let rejtett_kepek: Vec<_> = indexelt[1]
             .fotok
             .iter()
-            .map(|foto| (&foto.ut, foto.rejtett, foto.csillagos, foto.album_tokenek.as_slice()))
+            .map(|foto| {
+                (
+                    &foto.ut,
+                    foto.rejtett,
+                    foto.csillagos,
+                    foto.album_tokenek.as_slice(),
+                )
+            })
             .collect();
         assert_eq!(
             rejtett_kepek,

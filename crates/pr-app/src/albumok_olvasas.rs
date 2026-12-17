@@ -3,7 +3,7 @@
 //! Az [`AlbumForras`] az induló beolvasás után a mappafigyelő szálára kerül, és akkor ad új
 //! listát, ha a képek vagy az ini-fájlok változtak.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -185,29 +185,11 @@ impl AlbumForras {
     }
 }
 
-/// A már felépített indexből ismét lekéri a rejtett mappákat. Háttérszálon hívandó.
+/// A már felépített indexből ismét lekéri a rejtett mappákat.
+#[cfg(test)]
 pub(crate) fn rejtett_mappak_ujraolvasasa(gyorstar: &Path) -> Result<HashSet<PathBuf>, String> {
-    let _sor = index_sor::sorra_var();
-    let index_ut = gyorstar.join(INDEX_FAJL);
-    // a megnyitás üres indexet hozna létre, és attól minden rejtett kép láthatóvá válna
-    if !index_ut.is_file() {
-        return Err(format!("nincs index: {}", index_ut.display()));
-    }
-    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
-    let minden = index
-        .mappa_rendezesi_sorok(true)
-        .map_err(|hiba| hiba.to_string())?;
-    let lathato: HashSet<PathBuf> = index
-        .mappa_rendezesi_sorok(false)
-        .map_err(|hiba| hiba.to_string())?
-        .into_iter()
-        .map(|sor| PathBuf::from(sor.ut))
-        .collect();
-    Ok(minden
-        .into_iter()
-        .map(|sor| PathBuf::from(sor.ut))
-        .filter(|ut| !lathato.contains(ut))
-        .collect())
+    let (mappak, _) = rejtett_adatok_indexbol(&gyorstar.join(INDEX_FAJL))?;
+    Ok(mappak)
 }
 
 /// Az indexből újraolvasott rejtett mappák és képek.
@@ -220,97 +202,78 @@ pub struct RejtettAdatok {
     pub sajat: HashSet<PathBuf>,
 }
 
-/// A rejtett képek és mappák útvonalait az indexből és a lemezen lévő `.picasa.ini`-kből kéri le.
+/// Az újraolvasás könyvtár nélkül, vagyis csak az indexből.
+#[cfg(test)]
 pub(crate) fn rejtett_adatok_ujraolvasasa(gyorstar: &Path) -> Result<RejtettAdatok, String> {
     rejtett_adatok_ujraolvasasa_mappakkal(gyorstar, &[])
 }
 
-/// Mint az előző, de sikertelen vagy elavult index mellett a memóriában lévő könyvtár
-/// mappáinak `.picasa.ini`-fájljait is figyelembe veszi (#539).
+/// A rejtett képek és mappák útvonalai. Ahol van `.picasa.ini`, az dönt, máshol az index; így a
+/// sikertelen indexfrissítés után sem látszik meg a csak az ini-ben rejtett mappa (#539).
 pub(crate) fn rejtett_adatok_ujraolvasasa_mappakkal(
     gyorstar: &Path,
     konyvtar: &[Mappa],
 ) -> Result<RejtettAdatok, String> {
-    use std::collections::{BTreeSet, HashMap};
-
-    let index_ut = gyorstar.join(INDEX_FAJL);
-    let (index_mappak, index_kepek, index_hiba) = match rejtett_adatok_indexbol(&index_ut) {
-        Ok((mappak, kepek)) => (mappak, kepek, None),
-        Err(hiba) => (HashSet::new(), HashMap::new(), Some(hiba)),
+    let (index_mappak, index_kepek) = match rejtett_adatok_indexbol(&gyorstar.join(INDEX_FAJL)) {
+        Ok(adatok) => adatok,
+        Err(hiba) if konyvtar.is_empty() => return Err(hiba),
+        Err(hiba) => {
+            naplo(&format!(
+                "rejtett-ujraolvasasi hiba, az ini-k dontenek: {hiba}"
+            ));
+            (HashSet::new(), IndexMappaKepek::new())
+        }
     };
-    if let Some(hiba) = index_hiba {
-        if konyvtar.is_empty() {
-            return Err(hiba);
+    let mappa_kepek = konyvtarral_kiegeszit(index_kepek, konyvtar);
+    let osszes_mappa: BTreeSet<&PathBuf> = mappa_kepek.keys().chain(&index_mappak).collect();
+
+    let mut adatok = RejtettAdatok::default();
+    for mappa_ut in osszes_mappa {
+        let ini = ini_dokumentum(mappa_ut);
+        let mappa_rejtett = ini
+            .as_ref()
+            .map_or_else(|| index_mappak.contains(mappa_ut), doc_rejtett_mappa);
+        if mappa_rejtett {
+            adatok.mappak.insert(mappa_ut.clone());
+        }
+        for (kep_ut, index_rejtett) in mappa_kepek.get(mappa_ut).into_iter().flatten() {
+            let sajat_rejtett = match (ini.as_ref(), kep_ut.file_name()) {
+                (Some(doc), Some(nev)) => {
+                    pr_ini::mezok::photo_fields(doc, &nev.to_string_lossy()).hidden
+                }
+                _ => *index_rejtett,
+            };
+            if sajat_rejtett {
+                adatok.sajat.insert(kep_ut.clone());
+            }
+            if sajat_rejtett || mappa_rejtett {
+                adatok.kepek.insert(kep_ut.clone());
+            }
         }
     }
+    Ok(adatok)
+}
 
-    let mut mappa_kepek: HashMap<PathBuf, Vec<(PathBuf, bool)>> = HashMap::new();
-    for (mappa_ut, kepek) in &index_kepek {
-        mappa_kepek.insert(mappa_ut.clone(), kepek.clone());
-    }
+/// Mappánként a képek útja és az index szerinti saját rejtettsége.
+type IndexMappaKepek = HashMap<PathBuf, Vec<(PathBuf, bool)>>;
+
+/// Az index képei, kiegészítve a memóriában lévő könyvtár még nem indexelt képeivel.
+fn konyvtarral_kiegeszit(mut mappa_kepek: IndexMappaKepek, konyvtar: &[Mappa]) -> IndexMappaKepek {
     for mappa in konyvtar {
         let bejegyzes = mappa_kepek.entry(mappa.ut.clone()).or_default();
         let meglevo: HashSet<PathBuf> = bejegyzes.iter().map(|(ut, _)| ut.clone()).collect();
-        for foto in &mappa.fotok {
-            if !meglevo.contains(&foto.ut) {
-                bejegyzes.push((foto.ut.clone(), false));
-            }
-        }
+        bejegyzes.extend(
+            mappa
+                .fotok
+                .iter()
+                .filter(|foto| !meglevo.contains(&foto.ut))
+                .map(|foto| (foto.ut.clone(), false)),
+        );
     }
-    let osszes_mappa: BTreeSet<PathBuf> = mappa_kepek
-        .keys()
-        .cloned()
-        .chain(index_mappak.iter().cloned())
-        .collect();
-
-    let mut mappak = HashSet::new();
-    let mut kepek = HashSet::new();
-    let mut sajat = HashSet::new();
-    for mappa_ut in osszes_mappa {
-        let ini_doc = if mappa_ut.is_dir() {
-            ini_dokumentum(&mappa_ut)
-        } else {
-            None
-        };
-        let mappa_rejtett = match ini_doc.as_ref() {
-            Some(doc) => doc_rejtett_mappa(doc),
-            None => index_mappak.contains(&mappa_ut),
-        };
-        if mappa_rejtett {
-            mappak.insert(mappa_ut.clone());
-        }
-        if let Some(lista) = mappa_kepek.get(&mappa_ut) {
-            for (kep_ut, index_rejtett) in lista {
-                let sajat_rejtett = match ini_doc.as_ref() {
-                    Some(doc) => kep_ut
-                        .file_name()
-                        .map(|nev| {
-                            pr_ini::mezok::photo_fields(doc, &nev.to_string_lossy()).hidden
-                        })
-                        .unwrap_or(*index_rejtett),
-                    None => *index_rejtett,
-                };
-                if sajat_rejtett {
-                    sajat.insert(kep_ut.clone());
-                }
-                if sajat_rejtett || mappa_rejtett {
-                    kepek.insert(kep_ut.clone());
-                }
-            }
-        }
-    }
-    Ok(RejtettAdatok {
-        mappak,
-        kepek,
-        sajat,
-    })
+    mappa_kepek
 }
 
-type IndexMappaKepek = std::collections::HashMap<PathBuf, Vec<(PathBuf, bool)>>;
-
-fn rejtett_adatok_indexbol(
-    index_ut: &Path,
-) -> Result<(HashSet<PathBuf>, IndexMappaKepek), String> {
+fn rejtett_adatok_indexbol(index_ut: &Path) -> Result<(HashSet<PathBuf>, IndexMappaKepek), String> {
     let _sor = index_sor::sorra_var();
     if !index_ut.is_file() {
         return Err(format!("nincs index: {}", index_ut.display()));
@@ -330,7 +293,7 @@ fn rejtett_adatok_indexbol(
         .map(|sor| PathBuf::from(sor.ut))
         .filter(|ut| !lathato.contains(ut))
         .collect();
-    let mut kepek_mappankent: IndexMappaKepek = std::collections::HashMap::new();
+    let mut kepek_mappankent = IndexMappaKepek::new();
     for mappa in index.mappak().map_err(|hiba| hiba.to_string())? {
         let sorok = index
             .kepek_bongeszeshez(&mappa.ut)

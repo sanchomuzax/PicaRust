@@ -116,7 +116,7 @@ fn album_neve(sor: &AlbumSor) -> String {
 }
 
 /// A kártyajelöltek a PicasaPy sorrendjében (a modell stabilan rendez dátum szerint).
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub(crate) fn tartalom(
     sorok: &[MappaRendezesiSor],
     albumok: &AlbumLista,
@@ -136,7 +136,11 @@ pub(crate) fn tartalom_lathatosaggal(
     let mut tartomany = kepidok.tartomany;
     let mut sajat_db: HashMap<&Path, usize> = HashMap::new();
     if rejtettek_latszanak {
-        for mappa in albumok.sajat_rejtettek().iter().filter_map(|ut| ut.parent()) {
+        for mappa in albumok
+            .sajat_rejtettek()
+            .iter()
+            .filter_map(|ut| ut.parent())
+        {
             *sajat_db.entry(mappa).or_default() += 1;
         }
     }
@@ -164,9 +168,8 @@ pub(crate) fn tartalom_lathatosaggal(
         if sor.tipus() == AlbumSorTipus::Csillagozott {
             continue;
         }
-        let lathatok: Vec<PathBuf> = sor
-            .tagok()
-            .iter()
+        let lathatok: Vec<PathBuf> = albumok
+            .sor_tagjai(sor, rejtettek_latszanak)
             .filter(|ut| !albumok.rejtett_idorendben(ut, rejtettek_latszanak))
             .cloned()
             .collect();
