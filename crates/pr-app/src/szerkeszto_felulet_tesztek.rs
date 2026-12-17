@@ -31,6 +31,8 @@ use crate::{AppWindow, HibasavAllapot, MappaElem};
 mod effektfulek;
 #[path = "szerkeszto_param_felulet_tesztek.rs"]
 mod param_panel;
+#[path = "finomhangolas_felulet_tesztek.rs"]
+mod finomhangolas;
 
 const VARAKOZAS: Duration = Duration::from_secs(5);
 
@@ -404,7 +406,9 @@ fn tdd546_fulvaltas_lezarja_a_fill_latogatast_es_cancel_visszaallitja_a_kepet() 
             image::imageops::crop_imm(&p.rajzol(), 280, 75, 720, 500).to_image() == alap_kep
         })?;
 
+        // a Hangolás fülre és vissza: mindkét fülváltás lezárja a Derítőfény látogatását
         p.kattint(72.0, 97.0);
+        p.kattint(26.0, 97.0);
         p.huz(109.0, 350.0, 131.0, 350.0);
         p.varj("új fül után új fill réteg", |_| {
             std::fs::read_to_string(&ini)

@@ -1,0 +1,19 @@
+alap		Visszavonás	Újra
+derites-huzas	finetune2=1,0.504505,0.000000,0.000000,00000000,0.000000;	Visszavonás: Finomhangolás	Újra
+tobb-csuszka	finetune2=1,0.500000,0.240000,0.120000,00000000,0.400000;	Visszavonás: Finomhangolás	Újra
+visszavonas		Visszavonás	Újra: Finomhangolás
+ujra	finetune2=1,0.500000,0.240000,0.120000,00000000,0.400000;	Visszavonás: Finomhangolás	Újra
+fulvaltas-utan	finetune2=1,0.500000,0.240000,0.120000,00000000,0.400000;finetune2=1,0.300000,0.000000,0.000000,00000000,0.000000;	Visszavonás: Finomhangolás	Újra
+ket-visszavonas		Visszavonás	Újra: Finomhangolás
+uj-latogatas	finetune2=1,0.500000,0.240000,0.120000,00000000,0.400000;finetune2=1,0.300000,0.000000,0.000000,00000000,0.000000;finetune2=1,0.000000,0.200000,0.000000,00000000,0.000000;	Visszavonás: Finomhangolás	Újra
+csupa-nulla	finetune2=1,0.500000,0.240000,0.120000,00000000,0.400000;finetune2=1,0.300000,0.000000,0.000000,00000000,0.000000;	Visszavonás: Finomhangolás	Újra
+tiszta		Visszavonás	Újra: Finomhangolás
+pipetta-kozep-1	finetune2=1,0.000000,0.000000,0.000000,ff703e3b,0.000000;	Visszavonás: Finomhangolás	Újra
+pipetta-masik-1	finetune2=1,0.000000,0.000000,0.000000,ff4b823e,0.000000;	Visszavonás: Finomhangolás	Újra
+szin-palca-1	finetune2=1,0.000000,0.000000,0.000000,ff758093,0.000000;	Visszavonás: Finomhangolás	Újra
+tiszta-ujra		Visszavonás	Újra: Finomhangolás
+feny-palca-1	autolight=1;	Visszavonás: Automatikus kontraszt	Újra
+feny-palca-ismet	autolight=1;	Visszavonás: Automatikus kontraszt	Újra
+feny-palca-es-huzas	autolight=1;finetune2=1,0.500000,0.000000,0.000000,00000000,0.000000;	Visszavonás: Finomhangolás	Újra
+tiszta-feny-palca		Visszavonás	Újra: Automatikus kontraszt
+huzott	finetune2=1,0.500000,0.240000,0.120000,ff703e3b,0.400000;	Visszavonás: Finomhangolás	Újra

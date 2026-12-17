@@ -11,7 +11,9 @@ mod belyeg_szerkesztes;
 mod effekt_csempek;
 mod effekt_katalogus;
 mod effekt_parameterek;
+// A Finomhangolás fül pipettájának és szín-pálcájának képi számításai (#551).
 mod elrendezes;
+mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod elso_inditas;
 mod feladat;
@@ -147,9 +149,10 @@ mod felulet_generalt {
 
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
-    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, HelyiMenuAllapot, HibasavAllapot,
-    IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel,
-    MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot,
+    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
+    HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat,
+    Sor, SzerkesztoAllapot,
     SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
 };
 

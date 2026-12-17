@@ -1,0 +1,11 @@
+finetuneColumn 13 120 256 267
+finetuneFillSlider 30 141 191 27
+finetuneHighlightsSlider 30 195 191 27
+finetuneShadowsSlider 30 249 191 27
+finetuneTempSlider 30 303 191 27
+finetuneLightingWand 227 213 24 24
+finetuneNeutralSwatch 100 358 22 22
+finetuneNeutralPicker 128 357 24 24
+finetuneColorWand 245 357 24 24
+editorGlobalUndoRow 7 391 269 26
+neutralColor #703e3b

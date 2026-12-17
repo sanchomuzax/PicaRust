@@ -11,11 +11,15 @@ use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecMode
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
 use super::Kezelo;
-use crate::munkasok::Eredmeny;
+use crate::munkasok::{Eredmeny, Foto};
 use crate::racsmodell::{kep_slintbe, Allapot};
-use crate::szerkeszto::Szerkeszto;
+use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{naplo, AppWindow, EffektAllapot, EffektParamAdat, HibasavAllapot};
+
+#[path = "finomhangolas_felulet.rs"]
+mod finomhangolas;
+pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -483,6 +487,8 @@ pub(super) fn bekot_visszahivasok(
             effekt_param_esemeny(&app, &a, &ed, mw.as_ref(), EffektParamEsemeny::Megse);
         });
 
+    finomhangolas::bekot_pipettat(app, allapot, szerkeszto, szerkeszto_munkas.clone());
+
     let (gyenge, a, szerkeszto, munkas) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -499,7 +505,7 @@ pub(super) fn bekot_visszahivasok(
             return;
         };
 
-        let (lanc, verzio, eredeti, crop, mentes) = {
+        let eredeti = {
             let mut szerkeszto = szerkeszto.borrow_mut();
             if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
                 return;
@@ -510,10 +516,7 @@ pub(super) fn bekot_visszahivasok(
             if muvelet == "fill-cancel" {
                 let _ = szerkeszto.deritofeny_megszakitasa();
                 let lanc = szerkeszto.lanc().to_owned();
-                let verzio = szerkeszto.verzio();
-                let crop = szerkeszto.crop().map(str::to_owned);
-                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-                munkas.render(id, verzio, eredeti, lanc, crop);
+                elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
                 return;
             }
             if muvelet == "fill-close" {
@@ -521,10 +524,20 @@ pub(super) fn bekot_visszahivasok(
                 let _ = szerkeszto.effekt_piszkozat_megse();
                 frissit_effekt_param_panel(&app, &szerkeszto);
                 let lanc = szerkeszto.lanc().to_owned();
-                let verzio = szerkeszto.verzio();
-                let crop = szerkeszto.crop().map(str::to_owned);
-                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-                munkas.render(id, verzio, eredeti, lanc, crop);
+                elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
+                return;
+            }
+            // a Finomhangolás csúszkái húzás közben csak az előnézetet mozgatják (#551)
+            if let Some(lanc) =
+                szerkeszto.finom_elonezet_muvelettel(muvelet.as_str(), f64::from(ertek))
+            {
+                elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
+                return;
+            }
+            if muvelet == "finom-megszakit" {
+                let _ = szerkeszto.finom_megszakitasa();
+                let lanc = szerkeszto.lanc().to_owned();
+                elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
                 return;
             }
             let mentes = match muvelet.as_str() {
@@ -533,13 +546,12 @@ pub(super) fn bekot_visszahivasok(
                 }
                 "fill-preview" => {
                     let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
-                    let verzio = szerkeszto.verzio();
-                    let crop = szerkeszto.crop().map(str::to_owned);
-                    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-                    munkas.render(id, verzio, eredeti, lanc, crop);
+                    elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
                     return;
                 }
                 "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
+                "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
+                "finom-szin-palca" => szerkeszto.finom_szin_palca(),
                 "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
                     &mut szerkeszto,
                     app.global::<EffektAllapot>().get_ful(),
@@ -565,39 +577,64 @@ pub(super) fn bekot_visszahivasok(
                 _ => false,
             };
             if szerkeszto.effekt_piszkozat_aktiv() {
+                // a beállítópanel piszkozata csak előnézet, a lánc mentése az Alkalmazáskor jön (#550)
                 let lanc = szerkeszto
                     .effekt_piszkozat_lanc()
                     .unwrap_or_else(|| szerkeszto.lanc().to_owned());
                 frissit_effekt_param_panel(&app, &szerkeszto);
-                (
-                    lanc,
-                    szerkeszto.verzio(),
-                    eredeti,
-                    szerkeszto.crop().map(str::to_owned),
-                    false,
-                )
-            } else if !mentes {
+                elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
+                return;
+            }
+            if !mentes {
                 app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
                 return;
-            } else {
-                (
-                    szerkeszto.lanc().to_owned(),
-                    szerkeszto.verzio(),
-                    eredeti,
-                    szerkeszto.crop().map(str::to_owned),
-                    mentes,
-                )
             }
+            eredeti
         };
-        app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
-        munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
-        if mentes {
-            let mentes_sorszam =
-                a.borrow_mut()
-                    .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
-            munkas.mentes(id, &foto, mentes_sorszam, lanc, crop);
-        }
+        mentes_kuldese(&app, &a, &szerkeszto, munkas, id, &foto, eredeti);
     });
+}
+
+/// A húzás közbeni előnézet: új felületi állapot és kép-renderelés, a lánc mentése nélkül.
+fn elonezet_kuldese(
+    app: &AppWindow,
+    szerkeszto: &Szerkeszto,
+    munkas: &SzerkesztoMunkas,
+    id: usize,
+    eredeti: Elonezet,
+    lanc: String,
+) {
+    let verzio = szerkeszto.verzio();
+    let crop = szerkeszto.crop().map(str::to_owned);
+    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+    munkas.render(id, verzio, eredeti, lanc, crop);
+}
+
+/// A megváltozott lánc megjelenítése és mentése: új felületi állapot, kép-renderelés és ini-írás.
+fn mentes_kuldese(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    szerkeszto: &RefCell<Szerkeszto>,
+    munkas: &SzerkesztoMunkas,
+    id: usize,
+    foto: &Foto,
+    eredeti: Elonezet,
+) {
+    let (lanc, verzio, crop) = {
+        let szerkeszto = szerkeszto.borrow();
+        (
+            szerkeszto.lanc().to_owned(),
+            szerkeszto.verzio(),
+            szerkeszto.crop().map(str::to_owned),
+        )
+    };
+    app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
+    munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
+    let mentes_sorszam =
+        allapot
+            .borrow_mut()
+            .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
+    munkas.mentes(id, foto, mentes_sorszam, lanc, crop);
 }
 
 #[cfg(test)]

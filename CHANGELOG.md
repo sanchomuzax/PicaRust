@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.58.0] - 2026-12-17
+
+- Működik a szerkesztő Finomhangolás füle: a négy csúszka (Derítőfény, Kiemelések, Árnyékok, Színhőmérséklet) élőben követi a nagy képet, a két egygombos javítás és a pipetta is alkalmazható, a változtatások mentődnek és visszavonhatók (#551).
+
 ## [0.57.0] - 2026-12-17
 
 - Működik a szerkesztő négy effektfüle: a csempék a nyitott fotón mutatják az effektet, kattintásra az effekt azonnal a képre kerül, visszavonható és mentődik, Shifttel a másodlagos változat (#547).
