@@ -190,9 +190,22 @@ impl Kezelo {
 
     fn nezot_igazit(&self, app: &AppWindow, nezo: &NezoEredmeny) {
         match valtozas_alkalmaz::feluleti_nezo_dontes(nezo, app.get_nezo_nyitva()) {
-            NezoTeendo::NemTeendo => {}
+            NezoTeendo::NemTeendo => {
+                if app.get_nezo_nyitva() && matches!(nezo, NezoEredmeny::Valtozatlan) {
+                    if let Some(uj_id) = self.allapot.borrow().nezett {
+                        let mut szerkeszto = self.szerkeszto.borrow_mut();
+                        if szerkeszto.kep_id().is_some() && szerkeszto.kep_id() != Some(uj_id) {
+                            szerkeszto.kep_id_frissitese(Some(uj_id));
+                        }
+                    }
+                }
+            }
             NezoTeendo::Ujratoltes => {
                 if let NezoEredmeny::Ujratoltendo { id, foto } = nezo {
+                    let mut szerkeszto = self.szerkeszto.borrow_mut();
+                    szerkeszto.betoltes_kezdese(*id);
+                    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                    drop(szerkeszto);
                     app.set_nezo_cim(foto.ut.display().to_string().into());
                     app.set_nezo_kep(Image::default());
                     let (sorszam, szerkesztes) = {
@@ -211,6 +224,10 @@ impl Kezelo {
                 }
             }
             NezoTeendo::Kiurites => {
+                let mut szerkeszto = self.szerkeszto.borrow_mut();
+                szerkeszto.uresre();
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                drop(szerkeszto);
                 app.set_nezo_cim(String::new().into());
                 app.set_nezo_kep(Image::default());
             }

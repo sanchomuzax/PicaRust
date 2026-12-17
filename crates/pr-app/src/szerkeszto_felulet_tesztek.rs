@@ -328,6 +328,10 @@ fn valodi_egeresemenyes_szerkeszto_munkafolyamat_es_kattintaselnyeles() -> Resul
             "Visszavonás: Automatikus szín"
         );
         assert_eq!(p.app.get_szerkeszto_allapot().ujra, "Újra: Derítőfény");
+        p.varj("visszavonás az ini-be is megérkezik", |_| {
+            std::fs::read_to_string(&ini)
+                .is_ok_and(|s| s.contains("filters=autocolor=1;") && !s.contains("fill="))
+        })?;
 
         p.kattint(210.0, 385.0);
         p.varj("ujra frissites", |p| {

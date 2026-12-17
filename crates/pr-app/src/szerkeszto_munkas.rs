@@ -29,6 +29,8 @@ struct MentesMunka {
 
 #[cfg(test)]
 type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
+#[cfg(test)]
+type RenderTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 
 /// A mozgó csúszka renderelési kérései egy háttérszálon, mentések külön sorban futnak.
 #[derive(Clone)]
@@ -39,6 +41,8 @@ pub(crate) struct SzerkesztoMunkas {
     mentes_fuggoben: Arc<MentesSzamlalo>,
     #[cfg(test)]
     mentes_kapu: MentesTesztKapu,
+    #[cfg(test)]
+    render_kapu: RenderTesztKapu,
 }
 
 #[derive(Default)]
@@ -64,6 +68,10 @@ impl SzerkesztoMunkas {
         let mentes_kapu: MentesTesztKapu = Arc::new(Mutex::new(None));
         #[cfg(test)]
         let mentes_kapu_szalu = Arc::clone(&mentes_kapu);
+        #[cfg(test)]
+        let render_kapu: RenderTesztKapu = Arc::new(Mutex::new(None));
+        #[cfg(test)]
+        let render_kapu_szalu = Arc::clone(&render_kapu);
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
@@ -73,6 +81,15 @@ impl SzerkesztoMunkas {
             while let Ok(mut munka) = render_be.recv() {
                 while let Ok(uj) = render_be.try_recv() {
                     munka = uj;
+                }
+                #[cfg(test)]
+                if let Some((feloldas, elert)) = render_kapu_szalu
+                    .lock()
+                    .ok()
+                    .and_then(|mut kapu| kapu.take())
+                {
+                    let _ = elert.send(());
+                    let _ = feloldas.recv();
                 }
                 let kep = crate::szerkeszto::render_vagassal(
                     &munka.eredeti.kep,
@@ -146,6 +163,8 @@ impl SzerkesztoMunkas {
             mentes_fuggoben,
             #[cfg(test)]
             mentes_kapu,
+            #[cfg(test)]
+            render_kapu,
         }
     }
 
@@ -224,6 +243,13 @@ impl SzerkesztoMunkas {
     #[cfg(test)]
     pub(crate) fn teszt_mentes_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
         if let Ok(mut kapu) = self.mentes_kapu.lock() {
+            *kapu = Some((feloldas, elert));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_render_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
+        if let Ok(mut kapu) = self.render_kapu.lock() {
             *kapu = Some((feloldas, elert));
         }
     }

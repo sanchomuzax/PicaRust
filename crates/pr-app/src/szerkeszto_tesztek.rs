@@ -259,7 +259,7 @@ fn tdd546_fuggetlen_effekt_nem_ir_crop_kulcsot_meglevo_crop64_melle() -> Result<
     let kep = std::sync::Arc::new(RgbImage::new(1, 1));
     let mut szerkeszto = Szerkeszto::default();
     szerkeszto.betoltes_kezdese(5);
-    assert!(szerkeszto.kep_betoltve_vagassal(5, lanc.to_owned(), None, kep));
+    assert!(szerkeszto.kep_betoltve_vagassal(5, lanc.to_owned(), None, None, kep));
     assert!(szerkeszto.effekt_alkalmazasa("autocolor"));
 
     filters_mentese(&ini, "kep.jpg", szerkeszto.lanc(), szerkeszto.crop())?;
@@ -279,6 +279,7 @@ fn tdd546_crop64_modositas_utan_visszavonas_a_megnyitaskori_cropot_allitja_vissz
         6,
         "crop64=1,1000200030004000;".to_owned(),
         Some(nyitaskori_crop.to_owned()),
+        None,
         std::sync::Arc::new(RgbImage::new(1, 1))
     ));
 
@@ -548,5 +549,41 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
     assert!(szerkeszto.effekt_alkalmazasa("autocolor"));
     let szerkesztett = render(&eredeti, szerkeszto.lanc()).map_err(io::Error::other)?;
     assert_eq!(szerkesztett.dimensions(), (80, 120));
+    Ok(())
+}
+
+#[test]
+fn tdd546_elozetes_verzio_kirajzolasig_es_uj_betoltesig_ervenyes() -> Result<(), Box<dyn Error>> {
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(0);
+    assert!(szerkeszto.kep_betoltve(0, String::new(), std::sync::Arc::new(RgbImage::new(2, 2))));
+
+    let _ = szerkeszto.deritofeny_elonezet(0.3);
+    let elso = szerkeszto.verzio();
+    let _ = szerkeszto.deritofeny_elonezet(0.6);
+    let masodik = szerkeszto.verzio();
+
+    assert!(
+        szerkeszto.eredmeny_ervenyes(0, elso),
+        "a második előnézet előtt az első is kirajzolható"
+    );
+    szerkeszto.kep_kirajzolva(masodik);
+    assert!(
+        !szerkeszto.eredmeny_ervenyes(0, elso),
+        "a második kirajzolása után az első már elavult"
+    );
+
+    szerkeszto.betoltes_kezdese(1);
+    assert!(!szerkeszto.eredmeny_ervenyes(0, elso));
+    assert!(!szerkeszto.eredmeny_ervenyes(0, masodik));
+    assert!(!szerkeszto.eredmeny_ervenyes(1, elso));
+    assert!(!szerkeszto.eredmeny_ervenyes(1, masodik));
+
+    assert!(szerkeszto.kep_betoltve(1, String::new(), std::sync::Arc::new(RgbImage::new(2, 2))));
+    let _ = szerkeszto.deritofeny_elonezet(0.4);
+    let harmadik = szerkeszto.verzio();
+    assert!(szerkeszto.eredmeny_ervenyes(1, harmadik));
+    szerkeszto.uresre();
+    assert!(!szerkeszto.eredmeny_ervenyes(1, harmadik));
     Ok(())
 }
