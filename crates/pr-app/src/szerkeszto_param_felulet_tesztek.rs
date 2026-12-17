@@ -176,6 +176,47 @@ fn valos_huzas_tobb_lepesben(p: &mut Proba, pontok: &[(f32, f32)]) {
     }
 }
 
+fn puffer_eltetes(actual: &slint::SharedPixelBuffer<Rgb8Pixel>, vart: &RgbImage) -> String {
+    let eltero = actual
+        .as_slice()
+        .iter()
+        .zip(vart.pixels())
+        .filter(|(tenyleges, elvart)| {
+            tenyleges.r != elvart[0] || tenyleges.g != elvart[1] || tenyleges.b != elvart[2]
+        })
+        .count();
+    let elso = actual
+        .as_slice()
+        .iter()
+        .zip(vart.pixels())
+        .position(|(tenyleges, elvart)| {
+            tenyleges.r != elvart[0] || tenyleges.g != elvart[1] || tenyleges.b != elvart[2]
+        })
+        .map_or_else(
+            || "nincs első eltérő pixel".to_owned(),
+            |index| {
+                let tenyleges = actual.as_slice()[index];
+                let elvart = vart.as_raw();
+                format!(
+                    "első eltérés pixel={index} tényleges=#{:02x}{:02x}{:02x} várt=#{:02x}{:02x}{:02x}",
+                    tenyleges.r,
+                    tenyleges.g,
+                    tenyleges.b,
+                    elvart[index * 3],
+                    elvart[index * 3 + 1],
+                    elvart[index * 3 + 2]
+                )
+            },
+        );
+    format!(
+        "tényleges={}x{}, várt={}x{}, eltérő pixel={eltero}, {elso}",
+        actual.size().width,
+        actual.size().height,
+        vart.width(),
+        vart.height()
+    )
+}
+
 fn valos_huzas_felengedese(p: &mut Proba, x: f32, y: f32) {
     p.app.window().dispatch_event(WindowEvent::PointerReleased {
         position: LogicalPosition::new(x, y),
@@ -261,12 +302,34 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             None,
             elonezet.arany,
         )?;
-        varj_hosszu(&mut p, "a kezdő Holga előnézet", |p| {
+        if let Err(hiba) = varj_hosszu(&mut p, "a kezdő Holga előnézet", |p| {
             p.app
                 .get_nezo_kep()
                 .to_rgb8()
                 .is_some_and(|actual| puffer_egyezik(&actual, &vart_kezdo))
-        })?;
+        }) {
+            let tenyleges = p
+                .app
+                .get_nezo_kep()
+                .to_rgb8()
+                .map_or_else(|| "nincs nézőkép".to_owned(), |kep| puffer_eltetes(&kep, &vart_kezdo));
+            let verzio = p.kezelo.szerkeszto.borrow().verzio();
+            let eredmeny_ervenyes = p
+                .kezelo
+                .szerkeszto
+                .borrow()
+                .eredmeny_ervenyes(0, verzio);
+            let lanc = p
+                .kezelo
+                .szerkeszto
+                .borrow()
+                .effekt_piszkozat_lanc()
+                .unwrap_or_default();
+            let hibasav = p.app.global::<HibasavAllapot>().get_szoveg();
+            return Err(format!(
+                "{hiba}; verzió={verzio}, érvényes-eredmény={eredmeny_ervenyes}, piszkozat={lanc}, hibasáv={hibasav}, {tenyleges}"
+            ));
+        }
 
         let rust_kep = p.rajzol();
         let py_kep = image::open(crate::kepernyokep::picasapy_referencia_fajl(
@@ -473,7 +536,7 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         p.kattint(192.0, gombsor_kozepe_sorokbol(4));
         assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
 
-        // Színválasztó: Árnyalás (2. fül, 5. csempe), fix palettamező + spektrum-minta, majd Mégse.
+        // Színválasztó: az üres MRU-s PicasaPy állapottal mérjük a nyitott palettát.
         let tint_pont = csempe_kozep(5);
         p.kattint(tint_pont.0, tint_pont.1);
         varj_hosszu(&mut p, "az Árnyalás paraméterpanel", |p| {
@@ -487,12 +550,7 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         .into_rgb8();
         let tint_panel = image::imageops::crop_imm(&tint_py, 0, 110, 280, 384).to_image();
         felulethuseg_sor("effekt-param-tint", 0, 110, &tint_rust, &tint_panel)?;
-        // 2. sor (index 1): y0 = 110 + 47 + 52 = 209; szín-sor y0 = 209 + 17 = 226.
-        p.kattint(10.0 + 20.0 + 2.0 * 19.0 + 8.0, 226.0 + 50.0 + 8.0);
-        assert_eq!(
-            p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
-            "#ff0000"
-        );
+        // 2. sor (index 1): szín-sor y=226, spektrum-ikon közepe x=43,y=254.
         p.kattint(10.0 + 20.0 + 13.0, 226.0 + 15.0 + 13.0);
         assert!(p
             .app
@@ -512,7 +570,17 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             &picker_rust,
             &picker_panel,
         )?;
-        p.kattint(20.0 + 20.0 + 18.0 + 7.0, 110.0 + 112.0 + 14.0 + 5.0);
+        // Az üres MRU-palettán a második mintát választjuk ki; a PicasaPy szerint a popup nyitva marad.
+        p.kattint(10.0 + 21.0 + 6.0 + 3.0, 311.0 + 43.0 + 6.0);
+        assert!(p
+            .app
+            .global::<EffektAllapot>()
+            .get_param_szinvalaszto_nyitva());
+        assert_eq!(
+            p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
+            "#b10039"
+        );
+        p.kattint(270.0, 300.0);
         assert!(!p
             .app
             .global::<EffektAllapot>()
@@ -521,8 +589,8 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
             "#b10039"
         );
-        assert_eq!(recent_hexek(&p), ["#b10039", "#ff0000", "", "", ""]);
-        p.kattint(105.0, 254.0);
+        assert_eq!(recent_hexek(&p), ["#b10039", "", "", "", ""]);
+        p.kattint(10.0 + 20.0 + 2.0 * 19.0 + 8.0, 226.0 + 50.0 + 8.0);
         assert_eq!(
             p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
             "#ff0000"
@@ -625,7 +693,9 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         )?)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
-        let grain_panel = image::imageops::crop_imm(&grain_py, 0, 110, 280, 384).to_image();
+        // A vizsgált szerkesztőfül 110..420 között ér véget; az alatta induló
+        // hisztogram nem része a felfüggeszthető panelnek.
+        let grain_panel = image::imageops::crop_imm(&grain_py, 0, 110, 280, 310).to_image();
         felulethuseg_sor("effekt-param-filmszemcse", 0, 110, &grain_rust, &grain_panel)?;
         let aktiv_ful = p.app.global::<EffektAllapot>().get_ful();
         p.kattint(26.0, 97.0);
@@ -642,7 +712,7 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
         let suspended_panel =
-            image::imageops::crop_imm(&suspended_py, 0, 110, 280, 384).to_image();
+            image::imageops::crop_imm(&suspended_py, 0, 110, 280, 310).to_image();
         felulethuseg_sor(
             "effekt-param-felfuggesztett",
             0,

@@ -26,6 +26,8 @@ pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
 mod szin_mru;
 #[path = "nezo_felulet_param_puck.rs"]
 mod param_puck;
+#[path = "nezo_felulet_param_spektrum.rs"]
+mod param_spektrum;
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -410,6 +412,8 @@ pub(super) fn bekot_visszahivasok(
     ),
 ) {
     let (szerkeszto, szerkeszto_munkas, szin_mru_iro) = szerkeszto;
+    app.global::<EffektAllapot>()
+        .set_param_szinpaletta(crate::effekt_szinpaletta::kep());
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -513,6 +517,7 @@ pub(super) fn bekot_visszahivasok(
         });
 
     param_puck::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
+    param_spektrum::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
 
     let (gyenge, a, ed, mw) = (
         app.as_weak(),

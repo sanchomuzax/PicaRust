@@ -84,6 +84,8 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
             and bool(picker.property("opened")),
         )
         racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / "color-picker.png"))
+        swatches.closeSpectrumPicker()
+        fulek._varj(qt_app, lambda: not bool(swatches.property("spectrumPickerVisible")))
         panel.closeParamPanel()
         state.edit_controller.discardEffectPreview()
 

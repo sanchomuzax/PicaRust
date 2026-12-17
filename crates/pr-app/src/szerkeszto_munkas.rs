@@ -126,11 +126,13 @@ impl SzerkesztoMunkas {
                 loop {
                     let fogadott = render_be.lock().ok().and_then(|be| be.recv().ok());
                     let Some(mut munka) = fogadott else { break };
-                    let Ok(be) = render_be.lock() else { break };
-                    while let Ok(uj) = be.try_recv() {
-                        munka = uj;
+                    // A másik renderelő a recv() alatt a zárat tartja; ne várjunk rá, mert
+                    // akkor egyetlen függő kérésnél egyik szál sem jut el a renderelésig.
+                    if let Ok(be) = render_be.try_lock() {
+                        while let Ok(uj) = be.try_recv() {
+                            munka = uj;
+                        }
                     }
-                    drop(be);
                     #[cfg(test)]
                     if let Some((feloldas, elert)) = render_kapu_szalu
                         .lock()

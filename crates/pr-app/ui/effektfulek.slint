@@ -42,6 +42,7 @@ export global EffektAllapot {
     in-out property <[string]> param-recent-hexek: ["", "", "", "", ""];
     in-out property <[color]> param-recent-szinek: [#00000000, #00000000, #00000000, #00000000, #00000000];
     in-out property <bool> param-szinvalaszto-nyitva;
+    in-out property <image> param-szinpaletta;
     in-out property <string> param-panel-kulcs;
     in-out property <string> param-panel-cim;
     in-out property <[EffektParamAdat]> parameterek;
@@ -50,6 +51,7 @@ export global EffektAllapot {
     callback param-puck(float, float);
     callback param-jelolo(int, bool);
     callback param-szin(int, string);
+    callback param-spektrum(int, float, float);
     callback param-minta(int, float, float);
     callback param-alkalmaz();
     callback param-megse();

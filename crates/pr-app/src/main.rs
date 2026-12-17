@@ -11,6 +11,7 @@ mod belyeg_szerkesztes;
 mod effekt_csempek;
 mod effekt_katalogus;
 mod effekt_parameterek;
+mod effekt_szinpaletta;
 // A Finomhangolás fül pipettájának és szín-pálcájának képi számításai (#551).
 mod elrendezes;
 mod finomhangolas_minta;
