@@ -206,11 +206,6 @@ impl Kezelo {
         self.allapot.borrow().fotok.len()
     }
 
-    #[cfg(test)]
-    pub(crate) fn bekot_nezet_menut(&self, app: &AppWindow) {
-        racs_felulet::bekot_nezet_menu(app, &self.allapot, &self.oldalsav_kezelo, &self.felulet_ki);
-    }
-
     pub(crate) fn kepernyokep_utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
@@ -690,6 +685,13 @@ fn visszahivasok(
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
 
     nezo_felulet::bekot_visszahivasok(app, allapot, ki, felulet_ki, &prioritas);
+}
+
+#[cfg(test)]
+impl Kezelo {
+    pub(crate) fn bekot_nezet_menut(&self, app: &AppWindow) {
+        racs_felulet::bekot_nezet_menu(app, &self.allapot, &self.oldalsav_kezelo, &self.felulet_ki);
+    }
 }
 
 #[cfg(test)]
