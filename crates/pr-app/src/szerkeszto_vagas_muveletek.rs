@@ -1,8 +1,23 @@
 //! A szerkesztő Vágás és Kiegyenesítés műveletei a lánc modelljén (#552).
 
 use super::{crop64_lancbol, Szerkeszto};
+use std::path::Path;
 
 impl Szerkeszto {
+    /// Új háttér-javaslatkérés sorszáma: a korábbi kérések válaszai ezzel érvénytelenné válnak.
+    pub(crate) fn javaslat_kerese(&mut self) -> u64 {
+        self.javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
+        self.javaslat_sorszam
+    }
+
+    /// Igaz, ha a válasz a legutóbbi kérésre jött, ugyanarra a képre, és a Vágás eszköz nyitva van.
+    pub(crate) fn javaslat_ervenyes(&self, kep_id: usize, foto: &Path, sorszam: u64) -> bool {
+        self.aktiv_eszkoz == "crop"
+            && self.javaslat_sorszam == sorszam
+            && self.kep_id == Some(kep_id)
+            && self.foto_ut.as_deref() == Some(foto)
+    }
+
     pub(crate) fn tilt_elonezet(&self, ertek: f64) -> String {
         let Some(lepes) = crate::szerkeszto_vagas::tilt_lepes_szoveg(ertek) else {
             return self.lanc.clone();

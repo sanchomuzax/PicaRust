@@ -13,6 +13,7 @@ use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, Rgb8Pixel, VecModel};
 
+use crate::beallitas_tar::BeallitasIro;
 use crate::feladat::Sorban;
 use crate::felulet::kereses_felulet::KeresesKezelo;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
@@ -32,6 +33,12 @@ const VARAKOZAS: Duration = Duration::from_secs(5);
 #[path = "szerkeszto_vagas_hu_tesztek.rs"]
 mod hu_tesztek;
 
+#[path = "szerkeszto_vagas_minimum_tesztek.rs"]
+mod minimum_tesztek;
+
+#[path = "szerkeszto_vagas_egyeni_tesztek.rs"]
+mod egyeni_tesztek;
+
 struct VagasProba {
     ablak: Rc<MinimalSoftwareWindow>,
     app: AppWindow,
@@ -43,6 +50,17 @@ struct VagasProba {
 
 impl VagasProba {
     fn uj_merettel(mappa_ut: &Path, kepek: &[Foto], szel: u32, mag: u32) -> Result<Self, String> {
+        Self::uj_iroval(mappa_ut, kepek, szel, mag, None)
+    }
+
+    /// Mint az `uj_merettel`, de a beállításokat író háttérszállal: az egyéni arányok mentése is látszik.
+    fn uj_iroval(
+        mappa_ut: &Path,
+        kepek: &[Foto],
+        szel: u32,
+        mag: u32,
+        iro: Option<BeallitasIro>,
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         ablak.set_size(PhysicalSize::new(szel, mag));
 
@@ -65,7 +83,7 @@ impl VagasProba {
             mappalista,
             RendszerMappak::default(),
             Vec::new(),
-            None,
+            iro,
         );
         oldalsav_kezelo.alkalmaz_mappak(&app, &[mappa]);
         let oldalsav_kezelo = Rc::new(RefCell::new(oldalsav_kezelo));

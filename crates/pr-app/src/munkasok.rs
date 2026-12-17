@@ -91,6 +91,19 @@ pub enum Eredmeny {
         generacio: u64,
         minta: Option<[u8; 3]>,
     },
+    /// A Vágás panel három javaslata a háttérszálról (#552). A felület csak akkor fogadja el, ha a
+    /// kép, az útvonal és a szerkesztő javaslat-sorszáma is ugyanaz, mint a kéréskor.
+    VagasJavaslatok {
+        id: usize,
+        foto: PathBuf,
+        sorszam: u64,
+        javaslatok: Vec<crate::szerkeszto_vagas::VagasKeret>,
+    },
+    /// A beállításfájlból háttérben beolvasott egyéni vágási képarányok (#552).
+    VagasEgyeniAranyok {
+        lista: Vec<crate::vagas_arany::EgyeniArany>,
+        torles_kihagyva: bool,
+    },
     DiavetitesKep {
         ut: PathBuf,
         kep: Option<Pixelek>,

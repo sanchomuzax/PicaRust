@@ -2,8 +2,7 @@
 
 use super::{filters_mentese, Szerkeszto};
 use crate::szerkeszto_vagas::{
-    crop_tilt_utani_visszavetitese, ini_arcok_olvasasa, rect64_dekodol, rect64_kodol,
-    vagas_javaslatok, VagasKeret,
+    crop_tilt_utani_visszavetitese, ini_arcok_olvasasa, rect64_dekodol, rect64_kodol, VagasKeret,
 };
 use image::{Rgb, RgbImage};
 use std::error::Error;
@@ -181,8 +180,7 @@ fn tdd552_vagas_tilt_utan_visszavetit_a_forraskep_terebe() -> Result<(), Box<dyn
 }
 
 #[test]
-fn tdd552_vagas_javaslatok_es_arcok_harom_ervenyes_teglalapot_adnak() -> Result<(), Box<dyn Error>>
-{
+fn tdd552_az_ini_faces_kulcsabol_normalt_arc_teglalapot_olvas() -> Result<(), Box<dyn Error>> {
     let mappa = TesztMappa::uj()?;
     let ini = mappa.0.join(".picasa.ini");
     std::fs::write(
@@ -191,33 +189,11 @@ fn tdd552_vagas_javaslatok_es_arcok_harom_ervenyes_teglalapot_adnak() -> Result<
     )?;
     let arcok = ini_arcok_olvasasa(&ini, "kep.jpg");
     assert_eq!(arcok.len(), 1);
-
-    let kep = RgbImage::from_fn(300, 200, |x, y| {
-        if y < 90 {
-            Rgb([180, 210, 245])
-        } else if x < 150 {
-            Rgb([220, 60, 50])
-        } else {
-            Rgb([40, 170, 70])
-        }
-    });
-    let javaslatok = vagas_javaslatok(&kep, &[], 16.0 / 9.0);
-    assert_eq!(javaslatok.len(), 3);
-    for (i, j) in javaslatok.iter().enumerate() {
-        assert!(
-            j.bal >= 0.0 && j.felso >= 0.0 && j.jobb <= 1.0 && j.also <= 1.0,
-            "érvénytelen javaslat {i}: {j:?}"
-        );
-        assert!(j.szelesseg() > 0.05 && j.magassag() > 0.05);
-        let pixel_arany = (j.szelesseg() * 300.0) / (j.magassag() * 200.0);
-        assert!(
-            (pixel_arany - 16.0 / 9.0).abs() < 0.08,
-            "képarány-eltérés a {i}. javaslatban: {pixel_arany}"
-        );
-    }
-    let arcos = vagas_javaslatok(&kep, &arcok, 0.0);
-    assert_eq!(arcos.len(), 3);
-    assert!(arcos[0].bal <= arcok[0][0] + 0.02 && arcos[0].jobb >= arcok[0][2] - 0.02);
+    let [bal, felso, jobb, also] = arcok[0];
+    assert!(0.0 <= bal && bal < jobb && jobb <= 1.0);
+    assert!(0.0 <= felso && felso < also && also <= 1.0);
+    // másik fájl szakaszában nincs arc
+    assert!(ini_arcok_olvasasa(&ini, "masik.jpg").is_empty());
     Ok(())
 }
 

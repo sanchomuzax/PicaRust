@@ -11,6 +11,7 @@ use slint::{ComponentHandle, Image};
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
 use super::Kezelo;
+use crate::beallitas_tar::BeallitasIro;
 use crate::munkasok::{Eredmeny, Foto};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::{Elonezet, Szerkeszto};
@@ -23,6 +24,8 @@ pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
 
 #[path = "nezo_vagas_felulet.rs"]
 mod nezo_vagas_felulet;
+#[path = "vagas_arany_felulet.rs"]
+mod vagas_arany_felulet;
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -77,6 +80,7 @@ pub(super) fn feldolgoz_eredmenyt(
     app: &AppWindow,
     allapot: &RefCell<Allapot>,
     szerkeszto: &RefCell<Szerkeszto>,
+    munkas: Option<&SzerkesztoMunkas>,
     eredmeny: Eredmeny,
 ) -> Option<Eredmeny> {
     match eredmeny {
@@ -112,9 +116,9 @@ pub(super) fn feldolgoz_eredmenyt(
                         Some(foto.ut.clone()),
                         eredeti.clone(),
                     );
-                    let sz = szerkeszto.borrow();
+                    let mut sz = szerkeszto.borrow_mut();
                     app.set_szerkeszto_allapot(sz.feluleti_allapot());
-                    nezo_vagas_felulet::vagas_allapot_szinkron(app, &sz, 0.0);
+                    nezo_vagas_felulet::vagas_allapot_szinkron(app, &mut sz, munkas);
                     if sz.aktiv_eszkoz() == "crop" {
                         let vagatlan = sz.vagatlan_lanc();
                         if let Ok(k) = crate::szerkeszto::render_vagassal(
@@ -177,6 +181,29 @@ pub(super) fn feldolgoz_eredmenyt(
             crate::effekt_csempek::erkezett(app, &szerkeszto.borrow(), csempe);
             None
         }
+        Eredmeny::VagasJavaslatok {
+            id,
+            foto,
+            sorszam,
+            javaslatok,
+        } => {
+            nezo_vagas_felulet::javaslatok_erkeztek(
+                app,
+                szerkeszto,
+                id,
+                &foto,
+                sorszam,
+                &javaslatok,
+            );
+            None
+        }
+        Eredmeny::VagasEgyeniAranyok {
+            lista,
+            torles_kihagyva,
+        } => {
+            vagas_arany_felulet::betoltve(app, lista, torles_kihagyva);
+            None
+        }
         mas => Some(mas),
     }
 }
@@ -199,6 +226,11 @@ fn megnyitas_frissitessel(
     megnyitotta
 }
 
+/// Háttérszálon beolvassa a Vágás panel egyéni képarányait a beállításfájlból.
+pub(super) fn egyeni_aranyok_betoltese(gyorstar: std::path::PathBuf, ki: Sender<Eredmeny>) {
+    vagas_arany_felulet::betoltes_inditasa(gyorstar, ki);
+}
+
 /// A kép megnyitása (kattintás), a lapozás (nyilak) és a bezárás (Esc) visszahívásai.
 pub(super) fn bekot_visszahivasok(
     app: &AppWindow,
@@ -206,9 +238,13 @@ pub(super) fn bekot_visszahivasok(
     ki: &Sender<Eredmeny>,
     felulet_ki: &Sender<FeluletiEsemeny>,
     prioritas: &StatusPrioritas,
-    szerkeszto: &Rc<RefCell<Szerkeszto>>,
-    szerkeszto_munkas: Option<SzerkesztoMunkas>,
+    szerkeszto: (
+        &Rc<RefCell<Szerkeszto>>,
+        Option<SzerkesztoMunkas>,
+        Option<Rc<BeallitasIro>>,
+    ),
 ) {
+    let (szerkeszto, szerkeszto_munkas, iro) = szerkeszto;
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -274,7 +310,7 @@ pub(super) fn bekot_visszahivasok(
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
         esc_szerkeszto.borrow_mut().uresre();
-        nezo_vagas_felulet::vagas_allapot_szinkron(&app, &esc_szerkeszto.borrow(), 0.0);
+        nezo_vagas_felulet::vagas_allapot_szinkron(&app, &mut esc_szerkeszto.borrow_mut(), None);
         app.set_szerkeszto_allapot(esc_szerkeszto.borrow().feluleti_allapot());
         // a közben törölt kép nem kijelölhető, ilyenkor a rács összesítése jár a sávra
         let kijelolt: Vec<usize> = nezet_id
@@ -303,6 +339,7 @@ pub(super) fn bekot_visszahivasok(
         prioritas,
         &sz_vagas,
         munkas_vagas,
+        iro,
     );
 
     let (gyenge, a, szerkeszto, munkas) = (

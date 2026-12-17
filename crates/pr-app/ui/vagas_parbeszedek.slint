@@ -1,0 +1,283 @@
+// Az egyéni képarány párbeszédei a Vágás panelen (#552): a felvétel és a törlés megerősítése. A
+// méretek és a színek a PicasaPy `AddCustomAspectRatioDialog.qml` és `ConfirmDialog.qml`
+// offscreen képeiből valók (referencia/picasapy-szerkeszto, vagas-egyeni-*).
+import { VagasAllapot } from "vagas.slint";
+import { Gomb, PicasaGomb } from "parbeszed-elemek.slint";
+
+// A PicasaPy `PicasaButton` zöld (`accent`) változata: a megerősítés Igen gombja.
+component ZoldGomb inherits Rectangle {
+    in property <string> felirat;
+    callback kattintva();
+
+    border-width: 1px;
+    border-radius: 2.5px;
+    border-color: #2d6e00;
+    background: terulet.pressed
+        ? @linear-gradient(180deg, #3c9000 0%, #49b000 100%)
+        : @linear-gradient(180deg, #49b000 0%, #3c9000 100%);
+
+    Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + 1px;
+        text: root.felirat;
+        color: #ffffff;
+    }
+    terulet := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}
+
+// Egysoros mező a Fusion-stílus keretével (a Társítás és az Új mappa mezőjével azonos színek).
+component Mezo inherits Rectangle {
+    in-out property <string> szoveg <=> bevitel.text;
+    // a méretmezők csak számjegyet és egy tizedesjelet fogadnak el
+    in property <bool> szamos: false;
+    callback elfogadva();
+    public function fokusz() {
+        bevitel.focus();
+    }
+
+    height: 25px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: bevitel.has-focus ? #698697 : #a7a7a7;
+    background: #ffffff;
+
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: bevitel.has-focus ? #d7dbde : #ededed;
+    }
+    bevitel := TextInput {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: 18px;
+        single-line: true;
+        color: #1c1b19;
+        selection-background-color: #83a7bd;
+        selection-foreground-color: #ffffff;
+        accepted => { root.elfogadva(); }
+        edited => {
+            if (root.szamos) {
+                self.text = VagasAllapot.meret-szuro(self.text);
+            }
+        }
+    }
+}
+
+component Cimke inherits Text {
+    x: 6px;
+    width: 50px;
+    height: 17px;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    color: #1c1b19;
+}
+
+// "Egyéni méretarány hozzáadása": méretek, név és minta
+component Felvetel inherits Rectangle {
+    width: 265px;
+    height: 161px;
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 2px;
+
+    property <bool> jo: VagasAllapot.meret-jo(szelesseg.szoveg, magassag.szoveg);
+    function elfogad() {
+        if (root.jo) {
+            VagasAllapot.egyeni-hozzaad(szelesseg.szoveg, magassag.szoveg, nev.szoveg);
+        }
+    }
+    init => { szelesseg.fokusz(); }
+
+    // a párbeszéd üres részére kattintás nem jut a háttérhez
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 7px;
+        height: 16px;
+        vertical-alignment: center;
+        text: "Egyéni méretarány hozzáadása";
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    Cimke { y: 38px; text: "Méretek:"; }
+    szelesseg := Mezo {
+        x: 64px;
+        y: 35px;
+        width: 46px;
+        szamos: true;
+        elfogadva => { root.elfogad(); }
+    }
+    Text {
+        x: 109px;
+        y: 38px;
+        width: 20px;
+        height: 17px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "x";
+        color: #1c1b19;
+    }
+    magassag := Mezo {
+        x: 129px;
+        y: 35px;
+        width: 46px;
+        szamos: true;
+        elfogadva => { root.elfogad(); }
+    }
+    Cimke { y: 72px; text: "Név:"; }
+    nev := Mezo {
+        x: 64px;
+        y: 68px;
+        width: 195px;
+        elfogadva => { root.elfogad(); }
+    }
+    Cimke { y: 100px; text: "Példa:"; }
+    Text {
+        x: 64px;
+        y: 100px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "   4x6   kisméretű nyomat";
+        color: #1c1b19;
+    }
+    // a Qt párbeszéd gombsora: a jobb szélen, az OK csak érvényes méretekre él
+    Rectangle {
+        x: parent.width - 172px;
+        y: 130px;
+        width: 80px;
+        height: 25px;
+        opacity: root.jo ? 1.0 : 0.5;
+        Gomb {
+            x: 0px;
+            y: 0px;
+            felirat: "OK";
+            kattintva => { root.elfogad(); }
+        }
+    }
+    Gomb {
+        x: parent.width - 86px;
+        y: 130px;
+        felirat: "Mégse";
+        kattintva => { VagasAllapot.parbeszed = 0; }
+    }
+}
+
+// "Törli ezt az egyéni méretarányt?": a PicasaPy `ConfirmDialog` Igen, Nem és Mégse gombbal
+component Megerosites inherits Rectangle {
+    width: 332px;
+    height: 111px;
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 2px;
+
+    property <bool> kihagy: false;
+    function torol() {
+        VagasAllapot.egyeni-torol(VagasAllapot.arany-index, root.kihagy);
+    }
+
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 6px;
+        width: 320px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "Törli ezt az egyéni méretarányt?";
+        color: #1c1b19;
+    }
+    // "Ne kérdezze meg újra": a jelölőnégyzet és a felirata
+    Rectangle {
+        x: 12px;
+        y: 42px;
+        width: 14px;
+        height: 14px;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        background: #ffffff;
+        if root.kihagy: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 12px;
+            height: 12px;
+            for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
+                x: (2 + i) * 1px;
+                y: magassag * 1px;
+                width: 1px;
+                height: 2px;
+                background: #83a7bd;
+            }
+        }
+    }
+    Text {
+        x: 32px;
+        y: 40px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "Ne kérdezze meg újra";
+        color: #1c1b19;
+    }
+    TouchArea {
+        x: 6px;
+        y: 35px;
+        width: 154px;
+        height: 29px;
+        clicked => { root.kihagy = !root.kihagy; }
+    }
+    ZoldGomb {
+        x: 162px;
+        y: 76px;
+        width: 44px;
+        height: 29px;
+        felirat: "Igen";
+        kattintva => { root.torol(); }
+    }
+    PicasaGomb {
+        x: 214px;
+        y: 76px;
+        width: 47px;
+        height: 29px;
+        felirat: "Nem";
+        kattintva => { VagasAllapot.parbeszed = 0; }
+    }
+    PicasaGomb {
+        x: 269px;
+        y: 76px;
+        width: 57px;
+        height: 29px;
+        felirat: "Mégse";
+        kattintva => { VagasAllapot.parbeszed = 0; }
+    }
+}
+
+// A főablak fölé kerülő modális réteg: a háttér elhalványul, a párbeszéd középen áll. Az Esc
+// bezárja; a többi billentyű a párbeszédé, és nem jut a nézőhöz.
+export component VagasParbeszedReteg inherits Rectangle {
+    background: #c8c8c87d;
+
+    TouchArea { }
+    FocusScope {
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                VagasAllapot.parbeszed = 0;
+            }
+            accept
+        }
+        init => { self.focus(); }
+
+        if VagasAllapot.parbeszed == 1: Felvetel {
+            x: round((root.width - self.width) / 2 / 1px) * 1px;
+            y: round((root.height - self.height) / 2 / 1px) * 1px;
+        }
+        if VagasAllapot.parbeszed == 2: Megerosites {
+            x: round((root.width - self.width) / 2 / 1px) * 1px;
+            y: round((root.height - self.height) / 2 / 1px) * 1px;
+        }
+    }
+}

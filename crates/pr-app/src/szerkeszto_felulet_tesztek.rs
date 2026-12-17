@@ -553,6 +553,7 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
             &p.app,
             &p.kezelo.allapot,
             &p.kezelo.szerkeszto,
+            p.kezelo.szerkeszto_munkas.as_ref(),
             elavult,
         )
         .is_none());

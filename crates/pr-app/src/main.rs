@@ -93,6 +93,8 @@ mod racsmodell;
 mod szerkeszto;
 mod szerkeszto_munkas;
 mod szerkeszto_vagas;
+mod vagas_arany;
+mod vagas_javaslat;
 // A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
 pub mod szurogombok;
 // A gyorscímkék beállításának és a címkelista párbeszédnek a felület nélküli modellje (#331).

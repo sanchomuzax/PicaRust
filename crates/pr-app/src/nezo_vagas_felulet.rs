@@ -1,18 +1,39 @@
 //! A Vágás és Kiegyenesítés eszköz Slint-bekötése a képnézőben (#552).
 
+use crate::beallitas_tar::BeallitasIro;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
-use crate::szerkeszto::{render_vagassal, Elonezet, Szerkeszto};
-use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::szerkeszto_vagas::{ini_arcok_olvasasa, vagas_javaslatok, VagasKeret};
+use crate::szerkeszto::{Elonezet, Szerkeszto};
+use crate::szerkeszto_munkas::{JavaslatKeres, SzerkesztoMunkas};
+use crate::szerkeszto_vagas::VagasKeret;
+use crate::vagas_arany::kivalasztott_arany;
 use crate::{AppWindow, VagasAllapot, VagasJavaslat};
 use slint::{ComponentHandle, VecModel};
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
-/// Frissíti a Vágás panel kijelölését és három automatikus javaslatát az aktuális képhez.
-pub(super) fn vagas_allapot_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto, arany: f64) {
+/// A panelen kiválasztott képarány a PicasaPy `currentAspect` képlete szerint; 0 a Kézi.
+pub(super) fn aktualis_arany(app: &AppWindow, szerkeszto: &Szerkeszto) -> f64 {
+    let vagas = app.global::<VagasAllapot>();
+    let egyeni = super::vagas_arany_felulet::lista();
+    let index = usize::try_from(vagas.get_arany_index()).unwrap_or(0);
+    kivalasztott_arany(
+        index,
+        vagas.get_arany_forgatva(),
+        szerkeszto.forras_meret(),
+        &egyeni,
+    )
+}
+
+/// Frissíti a Vágás panel kijelölését és a javaslatait az aktuális képhez: nyitott Vágás eszköznél
+/// a kiválasztott képaránnyal új háttérkérést indít, különben törli a javaslatokat.
+pub(super) fn vagas_allapot_szinkron(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    munkas: Option<&SzerkesztoMunkas>,
+) {
     let vagas = app.global::<VagasAllapot>();
     vagas.set_lista_nyitva(false);
     vagas.set_tilt_ertek(0.0);
@@ -30,29 +51,57 @@ pub(super) fn vagas_allapot_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto, a
         vagas.set_sel_mag(0.0);
     }
     if szerkeszto.aktiv_eszkoz() == "crop" {
-        frissit_javaslatok(app, szerkeszto, arany);
+        let arany = aktualis_arany(app, szerkeszto);
+        javaslatot_kerni(app, szerkeszto, munkas, arany);
     } else {
+        szerkeszto.javaslat_kerese();
         vagas.set_javaslatok(Rc::new(VecModel::default()).into());
     }
 }
 
-pub(super) fn frissit_javaslatok(app: &AppWindow, szerkeszto: &Szerkeszto, arany: f64) {
-    let Some(eredeti) = szerkeszto.elonezet() else {
+/// A PicasaPy-hoz hasonlóan a régi javaslatok eltűnnek, és az új a háttérből érkezik: a nyers
+/// forrásképből, a kért képaránnyal (`arany <= 0`: a kép saját aránya).
+pub(super) fn javaslatot_kerni(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    munkas: Option<&SzerkesztoMunkas>,
+    arany: f64,
+) {
+    let sorszam = szerkeszto.javaslat_kerese();
+    app.global::<VagasAllapot>()
+        .set_javaslatok(Rc::new(VecModel::default()).into());
+    let (Some(munkas), Some(id), Some(foto), Some(elonezet)) = (
+        munkas,
+        szerkeszto.kep_id(),
+        szerkeszto.foto_ut().map(Path::to_path_buf),
+        szerkeszto.elonezet(),
+    ) else {
         return;
     };
-    let vagatlan = szerkeszto.vagatlan_lanc();
-    let elonezet = render_vagassal(&eredeti.kep, &vagatlan, None, eredeti.arany)
-        .unwrap_or_else(|_| (*eredeti.kep).clone());
-    let arcok = szerkeszto
-        .foto_ut()
-        .and_then(|ut| {
-            let mappa = ut.parent()?;
-            let fajlnev = ut.file_name()?.to_str()?;
-            Some(ini_arcok_olvasasa(&mappa.join(".picasa.ini"), fajlnev))
-        })
-        .unwrap_or_default();
-    let lista: Vec<VagasJavaslat> = vagas_javaslatok(&elonezet, &arcok, arany)
-        .into_iter()
+    munkas.javaslatok(JavaslatKeres {
+        id,
+        foto,
+        sorszam,
+        kep: elonezet.kep,
+        arany,
+    });
+}
+
+/// A háttérből érkezett javaslatok átvétele; az elavult (másik kép, másik kérés, zárt eszköz)
+/// válasz eldobódik.
+pub(super) fn javaslatok_erkeztek(
+    app: &AppWindow,
+    szerkeszto: &RefCell<Szerkeszto>,
+    id: usize,
+    foto: &Path,
+    sorszam: u64,
+    javaslatok: &[VagasKeret],
+) {
+    if !szerkeszto.borrow().javaslat_ervenyes(id, foto, sorszam) {
+        return;
+    }
+    let lista: Vec<VagasJavaslat> = javaslatok
+        .iter()
         .map(|k| VagasJavaslat {
             bal: k.bal as f32,
             felso: k.felso as f32,
@@ -83,7 +132,7 @@ pub(super) fn esemeny_kezelese(
             let vagatlan = sz.vagatlan_lanc();
             let verzio = sz.verzio();
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
-            vagas_allapot_szinkron(app, &sz, 0.0);
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
             munkas.render(id, verzio, eredeti, vagatlan, None);
             Some(false)
         }
@@ -94,7 +143,7 @@ pub(super) fn esemeny_kezelese(
             let crop = sz.crop().map(str::to_owned);
             let verzio = sz.verzio();
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
-            vagas_allapot_szinkron(app, &sz, 0.0);
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
             munkas.render(id, verzio, eredeti, lanc, crop);
             Some(false)
         }
@@ -104,7 +153,7 @@ pub(super) fn esemeny_kezelese(
             let vagatlan = sz.vagatlan_lanc();
             let verzio = sz.verzio();
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
-            vagas_allapot_szinkron(app, &sz, 0.0);
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
             munkas.render(id, verzio, eredeti, vagatlan, None);
             if mentes {
                 let lanc = sz.lanc().to_owned();
@@ -126,7 +175,7 @@ pub(super) fn esemeny_kezelese(
             let mut sz = szerkeszto.borrow_mut();
             sz.set_aktiv_eszkoz("");
             let mentes = sz.vagas_ures_alkalmazasa();
-            vagas_allapot_szinkron(app, &sz, 0.0);
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
             Some(mentes)
         }
         "tilt-enter" => {
@@ -182,8 +231,11 @@ pub(super) fn bekot_vagas_visszahivasok(
     prioritas: &super::StatusPrioritas,
     szerkeszto: &Rc<RefCell<Szerkeszto>>,
     szerkeszto_munkas: Option<SzerkesztoMunkas>,
+    iro: Option<Rc<BeallitasIro>>,
 ) {
     let vagas = app.global::<VagasAllapot>();
+    super::vagas_arany_felulet::bekot(app, szerkeszto, szerkeszto_munkas.clone(), iro);
+    let munkas_arany = szerkeszto_munkas.clone();
     let (gyenge, a, sz, munkas, ki_klon, pr_klon) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -245,16 +297,16 @@ pub(super) fn bekot_vagas_visszahivasok(
             sz.borrow_mut().set_aktiv_eszkoz("");
         }
         app.set_szerkeszto_allapot(sz.borrow().feluleti_allapot());
-        vagas_allapot_szinkron(&app, &sz.borrow(), 0.0);
+        vagas_allapot_szinkron(&app, &mut sz.borrow_mut(), Some(munkas));
         munkas.render(id, verzio, eredeti, lanc, crop);
     });
 
     let (gyenge, sz_arany) = (app.as_weak(), Rc::clone(szerkeszto));
     vagas.on_arany_valtozott(move |arany| {
         let Some(app) = gyenge.upgrade() else { return };
-        let sz = sz_arany.borrow();
+        let mut sz = sz_arany.borrow_mut();
         if sz.aktiv_eszkoz() == "crop" {
-            frissit_javaslatok(&app, &sz, f64::from(arany));
+            javaslatot_kerni(&app, &mut sz, munkas_arany.as_ref(), f64::from(arany));
         }
     });
 }

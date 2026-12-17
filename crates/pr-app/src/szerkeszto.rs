@@ -64,6 +64,8 @@ pub(crate) struct Szerkeszto {
     finom_megszakitas_elotti: Option<finomhangolas::FinomErtekek>,
     /// A pipetta mintakérésének generációja: minden lánc-művelet és minden új kérés lépteti.
     minta_generacio: u64,
+    /// A vágási javaslatok háttérkérésének sorszáma: csak a legutóbbi kérés válasza érvényes.
+    javaslat_sorszam: u64,
     verzio: u64,
     betoltes_verzio: u64,
     kirajzolt_verzio: u64,
@@ -119,6 +121,7 @@ impl Szerkeszto {
             self.aktiv_eszkoz.clear();
         }
         self.forras_meret = (1, 1);
+        self.javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -141,6 +144,7 @@ impl Szerkeszto {
         self.finom_latogatas_lezar();
         self.aktiv_eszkoz.clear();
         self.forras_meret = (1, 1);
+        self.javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -182,8 +186,10 @@ impl Szerkeszto {
             .unwrap_or_else(|| eredeti.kep.dimensions());
         // a számláló a képbetöltésen át is nő: a régi kép késői mintája ne kaphasson újra egyező számot
         let minta_generacio = self.minta_generacio.wrapping_add(1);
+        let javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         *self = Self::betolt(kep_id, lanc);
         self.minta_generacio = minta_generacio;
+        self.javaslat_sorszam = javaslat_sorszam;
         self.foto_ut = foto_ut;
         self.eredeti = Some(eredeti);
         self.crop = crop.clone();

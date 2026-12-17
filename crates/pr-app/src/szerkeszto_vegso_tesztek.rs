@@ -61,6 +61,7 @@ fn tdd546_0_1_0_lapozasnal_a_kesoi_elso_valasz_ervenytelen() -> Result<(), Strin
             &p.app,
             &p.kezelo.allapot,
             &p.kezelo.szerkeszto,
+            p.kezelo.szerkeszto_munkas.as_ref(),
             eredmeny,
         );
 
