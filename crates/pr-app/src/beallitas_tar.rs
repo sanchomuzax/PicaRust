@@ -99,7 +99,10 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
         };
         let kulcs = kulcs.trim();
         let ertek = ertek.trim().to_owned();
-        if let Some(index) = KULCS_SZIN_MRU.iter().position(|kulcs_mru| *kulcs_mru == kulcs) {
+        if let Some(index) = KULCS_SZIN_MRU
+            .iter()
+            .position(|kulcs_mru| *kulcs_mru == kulcs)
+        {
             adat.szin_mru[index] = Some(ertek);
             continue;
         }

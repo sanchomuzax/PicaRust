@@ -1,8 +1,8 @@
 //! A paraméteres effektpanel valós egéreseményes és képpontos próbái (#550).
 
 use super::*;
-use crate::EffektAllapot;
 use crate::felulet::nezo_felulet;
+use crate::EffektAllapot;
 use slint::Model;
 use std::io::Write;
 
@@ -397,10 +397,7 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         let puck_kozep = kep_pont(&p, 0.5, 0.5)?;
         let puck_kozbenso = kep_pont(&p, 0.375, 0.375)?;
         let puck_cel = kep_pont(&p, 0.25, 0.25)?;
-        valos_huzas_tobb_lepesben(
-            &mut p,
-            &[puck_kozep, puck_kozbenso, puck_cel],
-        );
+        valos_huzas_tobb_lepesben(&mut p, &[puck_kozep, puck_kozbenso, puck_cel]);
         let ertekek = param_ertekek(&p);
         assert!(
             (ertekek[0] - 0.25).abs() <= 0.01,
@@ -469,7 +466,10 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             0.5,
         )
         .ok_or("a középpont színe nem mintázható")?;
-        let vart_hex = format!("#{:02x}{:02x}{:02x}", vart_minta[0], vart_minta[1], vart_minta[2]);
+        let vart_hex = format!(
+            "#{:02x}{:02x}{:02x}",
+            vart_minta[0], vart_minta[1], vart_minta[2]
+        );
         let mintapont = kep_pont(&p, 0.5, 0.5)?;
         p.kattint(mintapont.0, mintapont.1);
         assert_eq!(p.app.global::<EffektAllapot>().get_param_pipetta_cel(), -1);
@@ -491,7 +491,10 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         let aktiv_ful = p.app.global::<EffektAllapot>().get_ful();
         p.kattint(26.0, 97.0);
         assert!(p.app.global::<EffektAllapot>().get_param_panel_nyitva());
-        assert!(p.app.global::<EffektAllapot>().get_param_panel_felfuggesztve());
+        assert!(p
+            .app
+            .global::<EffektAllapot>()
+            .get_param_panel_felfuggesztve());
         assert_eq!(p.app.global::<EffektAllapot>().get_ful(), aktiv_ful);
         p.kattint(72.0, 97.0);
         assert_eq!(p.app.global::<EffektAllapot>().get_ful(), aktiv_ful);
@@ -501,7 +504,10 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         });
         p.kezelo.utem(&p.app);
         assert!(!p.app.global::<EffektAllapot>().get_param_panel_nyitva());
-        assert!(!p.app.global::<EffektAllapot>().get_param_panel_felfuggesztve());
+        assert!(!p
+            .app
+            .global::<EffektAllapot>()
+            .get_param_panel_felfuggesztve());
         assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 0);
         assert!(p.kezelo.szerkeszto.borrow().lanc().is_empty());
 

@@ -6,15 +6,14 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
 use super::Kezelo;
-use crate::beallitas_tar::{BeallitasIro, KULCS_SZIN_MRU};
+use crate::beallitas_tar::BeallitasIro;
 use crate::munkasok::{Eredmeny, Foto};
 use crate::racsmodell::{kep_slintbe, Allapot};
-use crate::mappalista_nezet::TaroltErtek;
 use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
 use crate::{naplo, AppWindow, EffektAllapot, EffektParamAdat, HibasavAllapot};
@@ -22,6 +21,9 @@ use crate::{naplo, AppWindow, EffektAllapot, EffektParamAdat, HibasavAllapot};
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
 pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
+
+#[path = "nezo_felulet_szin_mru.rs"]
+mod szin_mru;
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -160,20 +162,6 @@ pub(super) fn feldolgoz_eredmenyt(
     }
 }
 
-fn szin_hexbol(hex: &str) -> Color {
-    let hex = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
-    if hex.len() == 6 {
-        if let (Ok(r), Ok(g), Ok(b)) = (
-            u8::from_str_radix(&hex[0..2], 16),
-            u8::from_str_radix(&hex[2..4], 16),
-            u8::from_str_radix(&hex[4..6], 16),
-        ) {
-            return Color::from_rgb_u8(r, g, b);
-        }
-    }
-    Color::from_rgb_u8(255, 255, 255)
-}
-
 fn frissit_effekt_param_panel(app: &AppWindow, szerkeszto: &Szerkeszto) {
     let global = app.global::<EffektAllapot>();
     let aktiv = szerkeszto.effekt_piszkozat_aktiv();
@@ -204,7 +192,7 @@ fn frissit_effekt_param_panel(app: &AppWindow, szerkeszto: &Szerkeszto) {
             lepes: param.lepes as f32,
             ertek: param.szam as f32,
             jelolo: param.jelolo,
-            szin: szin_hexbol(&param.szin),
+            szin: szin_mru::szin_hexbol(&param.szin),
             szin_hex: SharedString::from(param.szin),
         })
         .collect::<Vec<_>>();
@@ -376,88 +364,12 @@ fn effekt_param_esemeny(
 }
 
 pub(super) fn param_recent_szin(app: &AppWindow, hex: &str, iro: Option<&BeallitasIro>) {
-    let hex = hex.trim().strip_prefix('#').unwrap_or(hex.trim()).to_ascii_lowercase();
-    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return;
-    }
-    let global = app.global::<EffektAllapot>();
-    let aktualis = format!("#{hex}");
-    let mut hexek = vec![SharedString::from(aktualis.as_str())];
-    let elozo_hexek = global.get_param_recent_hexek();
-    for index in 0..elozo_hexek.row_count() {
-        let Some(elozo) = elozo_hexek.row_data(index) else {
-            continue;
-        };
-        let elozo = elozo.to_string();
-        if elozo.len() == 7
-            && elozo.starts_with('#')
-            && elozo[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
-            && !elozo.eq_ignore_ascii_case(&aktualis)
-            && !hexek.iter().any(|szin| szin.as_str() == elozo)
-            && hexek.len() < 5
-        {
-            hexek.push(elozo.into());
-        }
-    }
-    hexek.resize_with(5, SharedString::default);
-    let szinek: Vec<Color> = hexek
-        .iter()
-        .map(|szin| {
-            if szin.is_empty() {
-                Color::from_argb_u8(0, 0, 0, 0)
-            } else {
-                szin_hexbol(szin)
-            }
-        })
-        .collect();
-    global.set_param_recent_hexek(ModelRc::new(VecModel::from(hexek)));
-    global.set_param_recent_szinek(ModelRc::new(VecModel::from(szinek)));
-    if let Some(iro) = iro {
-        let szinek = global.get_param_recent_hexek();
-        let valtozasok = KULCS_SZIN_MRU
-            .iter()
-            .enumerate()
-            .map(|(index, kulcs)| {
-                let szin = szinek
-                    .row_data(index)
-                    .map_or_else(String::new, |szin| szin.to_string());
-                (*kulcs, TaroltErtek::Szoveg(szin))
-            })
-            .collect();
-        iro.ment(valtozasok);
-    }
+    szin_mru::frissit(app, hex, iro);
 }
 
 /// A háttérben beolvasott öt MRU-színt állítja be a színválasztóknak.
 pub(crate) fn param_recent_szin_beallit(app: &AppWindow, tarolt: &[Option<String>; 5]) {
-    let mut hexek = Vec::with_capacity(5);
-    for szin in tarolt.iter().flatten() {
-        let normalizalt = szin.trim().to_ascii_lowercase();
-        let ertek = normalizalt.strip_prefix('#').unwrap_or(&normalizalt);
-        if ertek.len() == 6
-            && ertek.bytes().all(|byte| byte.is_ascii_hexdigit())
-            && !hexek.iter().any(|elozo: &SharedString| {
-                elozo.as_str().eq_ignore_ascii_case(&normalizalt)
-            })
-            && hexek.len() < 5
-        {
-            hexek.push(SharedString::from(format!("#{ertek}")));
-        }
-    }
-    hexek.resize_with(5, SharedString::default);
-    let szinek = hexek
-        .iter()
-        .map(|szin| {
-            if szin.is_empty() {
-                Color::from_argb_u8(0, 0, 0, 0)
-            } else {
-                szin_hexbol(szin)
-            }
-        })
-        .collect::<Vec<_>>();
-    let global = app.global::<EffektAllapot>();
-    global.set_param_recent_hexek(ModelRc::new(VecModel::from(hexek)));
-    global.set_param_recent_szinek(ModelRc::new(VecModel::from(szinek)));
+    szin_mru::betolt(app, tarolt);
 }
 
 /// Megnyitja a képet a nézőben, és ha sikerült, az állapotsort is azonnal frissíti.
@@ -652,15 +564,12 @@ pub(super) fn bekot_visszahivasok(
                 return;
             };
             let mut szerkeszto = ed.borrow_mut();
-            if szerkeszto.kep_id() != Some(id)
-                || szerkeszto.foto_ut() != Some(foto.ut.as_path())
-            {
+            if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
                 return;
             }
-            let (Some(eredeti), Some(alap)) = (
-                szerkeszto.elonezet(),
-                szerkeszto.effekt_piszkozat_lanc(),
-            ) else {
+            let (Some(eredeti), Some(alap)) =
+                (szerkeszto.elonezet(), szerkeszto.effekt_piszkozat_lanc())
+            else {
                 return;
             };
             let generacio = szerkeszto.minta_kerese();
@@ -686,7 +595,14 @@ pub(super) fn bekot_visszahivasok(
     );
     app.global::<EffektAllapot>().on_param_alkalmaz(move || {
         let Some(app) = gyenge.upgrade() else { return };
-        effekt_param_esemeny(&app, &a, &ed, mw.as_ref(), EffektParamEsemeny::Alkalmaz, None);
+        effekt_param_esemeny(
+            &app,
+            &a,
+            &ed,
+            mw.as_ref(),
+            EffektParamEsemeny::Alkalmaz,
+            None,
+        );
     });
 
     let (gyenge, a, ed, mw) = (
