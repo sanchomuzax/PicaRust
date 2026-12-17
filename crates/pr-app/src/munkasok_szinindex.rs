@@ -92,8 +92,8 @@ pub fn indit_szinindex(
 }
 
 /// Egy rövid indexművelet a közös sorban.
-fn sorban<T>(muvelet: impl FnOnce() -> T) -> T {
-    let _sor = index_sor::sorra_var();
+fn sorban<T>(index_ut: &Path, muvelet: impl FnOnce() -> T) -> T {
+    let _sor = index_sor::sorra_var(index_ut);
     muvelet()
 }
 
@@ -103,15 +103,15 @@ fn futtat(
     megallj: &AtomicBool,
     ki: &Sender<Eredmeny>,
 ) -> Result<(), Hiba> {
-    let mut index = sorban(|| Index::megnyit(index_ut))?;
+    let mut index = sorban(index_ut, || Index::megnyit(index_ut))?;
     // egy futásban minden kép egyszer jön sorra: az olvashatatlan nem kap sort
     let mut megprobalt = HashSet::new();
-    if !haladast_kuld(&mut index, ki)? {
+    if !haladast_kuld(index_ut, &mut index, ki)? {
         return Ok(());
     }
     loop {
         // a közben felvett vagy megváltozott képek a következő körben jönnek sorra
-        let varo: Vec<KepSor> = sorban(|| index.szinindex_jeloltek())?
+        let varo: Vec<KepSor> = sorban(index_ut, || index.szinindex_jeloltek())?
             .into_iter()
             .filter(|kep| !megprobalt.contains(&azonossag(kep)))
             .collect();
@@ -127,8 +127,8 @@ fn futtat(
                 .filter_map(|kep| besorolo(&kep.ut).map(|tokenek| (kep.clone(), tokenek)))
                 .collect();
             megprobalt.extend(koteg.iter().map(azonossag));
-            sorban(|| index.szintokeneket_tarol(&adag))?;
-            if !haladast_kuld(&mut index, ki)? {
+            sorban(index_ut, || index.szintokeneket_tarol(&adag))?;
+            if !haladast_kuld(index_ut, &mut index, ki)? {
                 return Ok(());
             }
         }
@@ -136,8 +136,8 @@ fn futtat(
 }
 
 /// Hamis, ha már nincs, aki fogadja (a program bezárult).
-fn haladast_kuld(index: &mut Index, ki: &Sender<Eredmeny>) -> Result<bool, Hiba> {
-    let (kesz, osszes) = sorban(|| index.szinindex_haladas())?;
+fn haladast_kuld(index_ut: &Path, index: &mut Index, ki: &Sender<Eredmeny>) -> Result<bool, Hiba> {
+    let (kesz, osszes) = sorban(index_ut, || index.szinindex_haladas())?;
     let jel = SzinindexJel::Haladas { kesz, osszes };
     Ok(ki.send(Eredmeny::Szinindex(jel)).is_ok())
 }

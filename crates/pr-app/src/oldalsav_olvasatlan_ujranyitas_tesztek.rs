@@ -264,7 +264,8 @@ fn az_uj_kep_esemenye_foglalt_indexsornal_is_azonnal_megerkezik() -> Result<(), 
     masodik_kep_ir(&mappa, 100)?;
 
     let (ki, be) = std::sync::mpsc::channel();
-    let index_sor = crate::index_sor::sorra_var();
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+    let index_sor = crate::index_sor::sorra_var(&index_ut);
     let _jelzo = crate::munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
         gyoker,
         gyorstar.0.clone(),
@@ -388,7 +389,8 @@ fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_parancssori_gyok
     albumok.olvas(&elozo);
 
     masodik_kep_ir(&mappa, 100)?;
-    let index_sor = crate::index_sor::sorra_var();
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+    let index_sor = crate::index_sor::sorra_var(&index_ut);
     let _jelzo = crate::munkasok::indit_mappafigyelot_gyorstarral(
         gyoker.clone(),
         gyorstar.0.clone(),

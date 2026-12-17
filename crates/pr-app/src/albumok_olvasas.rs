@@ -136,7 +136,7 @@ impl AlbumForras {
 
     fn indexbol(&self, mappak: &[Mappa], indulo: bool) -> Result<IndexEredmeny, Hiba> {
         // az őr az index lezárása után enged tovább
-        let _sor = index_sor::sorra_var();
+        let _sor = index_sor::sorra_var(&self.index_ut);
         let mut index = Index::megnyit(&self.index_ut)?;
         index.frissit(mappak)?;
         // a jelölést a frissítés írja (új kép), ezért csak utána olvasható; a keresőszál is
@@ -274,7 +274,7 @@ fn konyvtarral_kiegeszit(mut mappa_kepek: IndexMappaKepek, konyvtar: &[Mappa]) -
 }
 
 fn rejtett_adatok_indexbol(index_ut: &Path) -> Result<(HashSet<PathBuf>, IndexMappaKepek), String> {
-    let _sor = index_sor::sorra_var();
+    let _sor = index_sor::sorra_var(index_ut);
     if !index_ut.is_file() {
         return Err(format!("nincs index: {}", index_ut.display()));
     }
