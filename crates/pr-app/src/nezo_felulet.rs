@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image};
+use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
@@ -15,7 +15,7 @@ use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot};
+use crate::{naplo, AppWindow, EffektAllapot, EffektParamAdat, HibasavAllapot};
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -154,6 +154,131 @@ pub(super) fn feldolgoz_eredmenyt(
     }
 }
 
+fn szin_hexbol(hex: &str) -> Color {
+    let hex = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
+    if hex.len() == 6 {
+        if let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&hex[0..2], 16),
+            u8::from_str_radix(&hex[2..4], 16),
+            u8::from_str_radix(&hex[4..6], 16),
+        ) {
+            return Color::from_rgb_u8(r, g, b);
+        }
+    }
+    Color::from_rgb_u8(255, 255, 255)
+}
+
+fn frissit_effekt_param_panel(app: &AppWindow, szerkeszto: &Szerkeszto) {
+    let global = app.global::<EffektAllapot>();
+    let aktiv = szerkeszto.effekt_piszkozat_aktiv();
+    let sorok = szerkeszto
+        .effekt_piszkozat_parameterei()
+        .into_iter()
+        .map(|param| EffektParamAdat {
+            kulcs: SharedString::from(param.kulcs),
+            felirat: SharedString::from(param.felirat),
+            fajta: SharedString::from(match param.fajta {
+                crate::effekt_parameterek::Fajta::Csuszka => "csuszka",
+                crate::effekt_parameterek::Fajta::Jelolo => "jelolo",
+                crate::effekt_parameterek::Fajta::Szin => "szin",
+                crate::effekt_parameterek::Fajta::Puck => "puck",
+            }),
+            minimum: param.minimum as f32,
+            maximum: param.maximum as f32,
+            lepes: param.lepes as f32,
+            ertek: param.szam as f32,
+            jelolo: param.jelolo,
+            szin: szin_hexbol(&param.szin),
+            szin_hex: SharedString::from(param.szin),
+        })
+        .collect::<Vec<_>>();
+    global.set_param_panel_nyitva(aktiv);
+    global.set_param_szinvalaszto_nyitva(false);
+    global.set_param_panel_kulcs(
+        szerkeszto
+            .effekt_piszkozat_kulcs()
+            .map_or_else(SharedString::default, SharedString::from),
+    );
+    global.set_param_panel_cim(
+        szerkeszto
+            .effekt_piszkozat_nev()
+            .map_or_else(SharedString::default, SharedString::from),
+    );
+    global.set_parameterek(ModelRc::new(VecModel::from(sorok)));
+}
+
+#[derive(Clone, Copy)]
+enum EffektParamEsemeny<'a> {
+    Csuszka(usize, f64),
+    Jelolo(usize, bool),
+    Szin(usize, &'a str),
+    Alkalmaz,
+    Megse,
+}
+
+fn effekt_param_esemeny(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    szerkeszto: &RefCell<Szerkeszto>,
+    munkas: Option<&SzerkesztoMunkas>,
+    esemeny: EffektParamEsemeny<'_>,
+) {
+    let Some(munkas) = munkas else { return };
+    let Some(id) = allapot.borrow().nezett else { return };
+    let Some(foto) = allapot.borrow().fotok.get(id).cloned() else {
+        return;
+    };
+    let eredmeny = {
+        let mut szerkeszto = szerkeszto.borrow_mut();
+        if szerkeszto.kep_id() != Some(id)
+            || szerkeszto.foto_ut() != Some(foto.ut.as_path())
+        {
+            return;
+        }
+        let Some(eredeti) = szerkeszto.elonezet() else {
+            return;
+        };
+        let (lanc, mentes) = match esemeny {
+            EffektParamEsemeny::Csuszka(index, ertek) => (
+                szerkeszto.effekt_piszkozat_csuszka(index, ertek),
+                false,
+            ),
+            EffektParamEsemeny::Jelolo(index, ertek) => {
+                (szerkeszto.effekt_piszkozat_jelolo(index, ertek), false)
+            }
+            EffektParamEsemeny::Szin(index, szin) => {
+                (szerkeszto.effekt_piszkozat_szin(index, szin), false)
+            }
+            EffektParamEsemeny::Alkalmaz => (
+                szerkeszto
+                    .effekt_piszkozat_alkalmazasa()
+                    .then(|| szerkeszto.lanc().to_owned()),
+                true,
+            ),
+            EffektParamEsemeny::Megse => {
+                (szerkeszto.effekt_piszkozat_megse(), false)
+            }
+        };
+        let Some(lanc) = lanc else {
+            return;
+        };
+        let crop = szerkeszto.crop().map(str::to_owned);
+        Some((eredeti, lanc, szerkeszto.verzio(), crop, mentes))
+    };
+    let Some((eredeti, lanc, verzio, crop, mentes)) = eredmeny else {
+        return;
+    };
+    frissit_effekt_param_panel(app, &szerkeszto.borrow());
+    app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
+    munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
+    if mentes {
+        let mentes_sorszam = allapot
+            .borrow_mut()
+            .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
+        munkas.mentes(id, &foto, mentes_sorszam, lanc, crop);
+    }
+}
+
 /// Megnyitja a képet a nézőben, és ha sikerült, az állapotsort is azonnal frissíti.
 fn megnyitas_frissitessel(
     app: &AppWindow,
@@ -166,6 +291,7 @@ fn megnyitas_frissitessel(
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
         szerkeszto.borrow_mut().betoltes_kezdese(id);
+        frissit_effekt_param_panel(app, &szerkeszto.borrow());
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         allapotsor::esemenykori_frissites(app, &allapot.borrow(), prioritas, &[]);
     }
@@ -247,6 +373,7 @@ pub(super) fn bekot_visszahivasok(
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
         esc_szerkeszto.borrow_mut().uresre();
+        frissit_effekt_param_panel(&app, &esc_szerkeszto.borrow());
         app.set_szerkeszto_allapot(esc_szerkeszto.borrow().feluleti_allapot());
         // a közben törölt kép nem kijelölhető, ilyenkor a rács összesítése jár a sávra
         let kijelolt: Vec<usize> = nezet_id
@@ -262,6 +389,84 @@ pub(super) fn bekot_visszahivasok(
             let Some(app) = gyenge.upgrade() else { return };
             let muvelet = if shift { "effekt-shift" } else { "effekt" };
             app.invoke_szerkeszto_esemeny(muvelet.into(), sorszam as f32);
+        });
+
+    let (gyenge, a, ed, mw) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas.clone(),
+    );
+    app.global::<EffektAllapot>()
+        .on_param_csuszka(move |index, ertek| {
+            let Some(app) = gyenge.upgrade() else { return };
+            effekt_param_esemeny(
+                &app,
+                &a,
+                &ed,
+                mw.as_ref(),
+                EffektParamEsemeny::Csuszka(index as usize, f64::from(ertek)),
+            );
+        });
+
+    let (gyenge, a, ed, mw) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas.clone(),
+    );
+    app.global::<EffektAllapot>()
+        .on_param_jelolo(move |index, ertek| {
+            let Some(app) = gyenge.upgrade() else { return };
+            effekt_param_esemeny(
+                &app,
+                &a,
+                &ed,
+                mw.as_ref(),
+                EffektParamEsemeny::Jelolo(index as usize, ertek),
+            );
+        });
+
+    let (gyenge, a, ed, mw) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas.clone(),
+    );
+    app.global::<EffektAllapot>()
+        .on_param_szin(move |index, szin| {
+            let Some(app) = gyenge.upgrade() else { return };
+            effekt_param_esemeny(
+                &app,
+                &a,
+                &ed,
+                mw.as_ref(),
+                EffektParamEsemeny::Szin(index as usize, szin.as_str()),
+            );
+        });
+
+    let (gyenge, a, ed, mw) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas.clone(),
+    );
+    app.global::<EffektAllapot>()
+        .on_param_alkalmaz(move || {
+            let Some(app) = gyenge.upgrade() else { return };
+            effekt_param_esemeny(&app, &a, &ed, mw.as_ref(), EffektParamEsemeny::Alkalmaz);
+        });
+
+    let (gyenge, a, ed, mw) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas.clone(),
+    );
+    app.global::<EffektAllapot>()
+        .on_param_megse(move || {
+            let Some(app) = gyenge.upgrade() else { return };
+            effekt_param_esemeny(&app, &a, &ed, mw.as_ref(), EffektParamEsemeny::Megse);
         });
 
     let (gyenge, a, szerkeszto, munkas) = (
@@ -329,17 +534,30 @@ pub(super) fn bekot_visszahivasok(
                 "redo" => szerkeszto.ujra(),
                 _ => false,
             };
-            if !mentes {
+            if szerkeszto.effekt_piszkozat_aktiv() {
+                let lanc = szerkeszto
+                    .effekt_piszkozat_lanc()
+                    .unwrap_or_else(|| szerkeszto.lanc().to_owned());
+                frissit_effekt_param_panel(&app, &szerkeszto);
+                (
+                    lanc,
+                    szerkeszto.verzio(),
+                    eredeti,
+                    szerkeszto.crop().map(str::to_owned),
+                    false,
+                )
+            } else if !mentes {
                 app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
                 return;
+            } else {
+                (
+                    szerkeszto.lanc().to_owned(),
+                    szerkeszto.verzio(),
+                    eredeti,
+                    szerkeszto.crop().map(str::to_owned),
+                    mentes,
+                )
             }
-            (
-                szerkeszto.lanc().to_owned(),
-                szerkeszto.verzio(),
-                eredeti,
-                szerkeszto.crop().map(str::to_owned),
-                mentes,
-            )
         };
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());

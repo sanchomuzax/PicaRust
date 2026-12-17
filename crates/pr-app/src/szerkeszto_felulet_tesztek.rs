@@ -29,6 +29,8 @@ use crate::{AppWindow, HibasavAllapot, MappaElem};
 
 #[path = "effektfulek_felulet_tesztek.rs"]
 mod effektfulek;
+#[path = "szerkeszto_param_felulet_tesztek.rs"]
+mod param_panel;
 
 const VARAKOZAS: Duration = Duration::from_secs(5);
 

@@ -15,6 +15,19 @@ export struct EffektCsempeAdat {
     shift-jelveny: bool,
 }
 
+export struct EffektParamAdat {
+    kulcs: string,
+    felirat: string,
+    fajta: string,
+    minimum: float,
+    maximum: float,
+    lepes: float,
+    ertek: float,
+    jelolo: bool,
+    szin: color,
+    szin-hex: string,
+}
+
 export global EffektAllapot {
     // 0: Gyakori javítások, 2-5: a négy effektfül (a fülsáv sorszáma)
     in-out property <int> ful: 0;
@@ -23,7 +36,17 @@ export global EffektAllapot {
     // a csempe buboréksúgója: a szövege és a gazdacsempéje sorszáma
     in-out property <string> sugo-szoveg;
     in-out property <int> sugo-csempe;
+    in-out property <bool> param-panel-nyitva;
+    in-out property <bool> param-szinvalaszto-nyitva;
+    in-out property <string> param-panel-kulcs;
+    in-out property <string> param-panel-cim;
+    in-out property <[EffektParamAdat]> parameterek;
     callback valasztva(int, bool);
+    callback param-csuszka(int, float);
+    callback param-jelolo(int, bool);
+    callback param-szin(int, string);
+    callback param-alkalmaz();
+    callback param-megse();
 
     public function sugo(szoveg: string, sorszam: int) {
         // az elhagyott csempe csak a saját szövegét törölheti

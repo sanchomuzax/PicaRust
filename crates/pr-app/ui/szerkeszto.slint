@@ -1,7 +1,8 @@
 // A képnéző felső sávja, bal szerkesztőpanelje és képfelülete (#546).
 import { Eszkoztipp } from "eszkoztipp.slint";
-import { EffektFul, EffektAllapot, EffektCsempeAdat } from "effektfulek.slint";
-export { EffektAllapot, EffektCsempeAdat }
+import { EffektFul, EffektAllapot, EffektCsempeAdat, EffektParamAdat } from "effektfulek.slint";
+import { EffektParamPanel, EffektFokuszPont } from "effekt_param_panel.slint";
+export { EffektAllapot, EffektCsempeAdat, EffektParamAdat }
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -571,11 +572,25 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     effektek := EffektFul {
-        visible: EffektAllapot.ful >= 2;
+        visible: EffektAllapot.ful >= 2 && !EffektAllapot.param-panel-nyitva;
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
         height: max(0px, min(root.effekt-tartalom, undo-sor.y - 41px));
+    }
+
+    if EffektAllapot.param-panel-nyitva: EffektParamPanel {
+        x: 0px;
+        y: 35px;
+        width: 280px;
+        height: max(0px, min(root.height - 70px, undo-sor.y - 35px));
+        adatok: EffektAllapot.parameterek;
+        cim: EffektAllapot.param-panel-cim;
+        param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
+        param-jelolo(index, ertek) => { EffektAllapot.param-jelolo(index, ertek); }
+        param-szin(index, szin) => { EffektAllapot.param-szin(index, szin); }
+        alkalmaz => { EffektAllapot.param-alkalmaz(); }
+        megse => { EffektAllapot.param-megse(); }
     }
 
     undo-sor := EditorUndoRow {
@@ -616,10 +631,17 @@ export component NezoSzerkeszto inherits Rectangle {
     Rectangle {
         x: 280px; y: 46px; width: parent.width - 280px; height: parent.height - 46px;
         background: #202020;
-        Image {
+        nezo-kep := Image {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             source: root.kep;
             image-fit: contain;
+        }
+        if EffektAllapot.param-panel-nyitva: EffektFokuszPont {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            kep: root.kep;
+            effekt-kulcs: EffektAllapot.param-panel-kulcs;
+            adatok: EffektAllapot.parameterek;
+            param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
         }
         Text {
             x: 10px; y: 6px; width: parent.width - 20px; height: 20px;

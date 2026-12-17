@@ -9,6 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
 
+#[path = "szerkeszto_param.rs"]
+mod param;
+use param::EffektPiszkozat;
+
 #[derive(Clone)]
 struct Elozmeny {
     lanc: String,
@@ -57,10 +61,13 @@ pub(crate) struct Szerkeszto {
     deritofeny_csuszka: f64,
     deritofeny_megszakitas_elotti: Option<f64>,
     deritofeny_latogatas_alap: Option<String>,
+    teljes_felbontas: Option<(f64, f64)>,
+    effekt_piszkozat: Option<EffektPiszkozat>,
     verzio: u64,
     betoltes_verzio: u64,
     kirajzolt_verzio: u64,
 }
+
 
 impl Szerkeszto {
     /// Egy kép saját, már a `.picasa.ini`-ből betöltött láncával indul.
@@ -106,6 +113,8 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
+        self.teljes_felbontas = None;
+        self.effekt_piszkozat = None;
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -125,6 +134,8 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
+        self.teljes_felbontas = None;
+        self.effekt_piszkozat = None;
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -155,7 +166,13 @@ impl Szerkeszto {
         let verzio = self.verzio;
         *self = Self::betolt(kep_id, lanc);
         self.foto_ut = foto_ut;
-        self.eredeti = Some(eredeti.into());
+        let eredeti = eredeti.into();
+        let arany = eredeti.arany.max(0.000_001);
+        self.teljes_felbontas = Some((
+            (f64::from(eredeti.kep.width()) / arany).round().max(1.0),
+            (f64::from(eredeti.kep.height()) / arany).round().max(1.0),
+        ));
+        self.eredeti = Some(eredeti);
         self.crop = crop.clone();
         self.crop_nyitaskor = crop;
         self.verzio = verzio.wrapping_add(1);
@@ -435,6 +452,7 @@ fn muvelet_neve(kulcs: &str) -> String {
         nev => crate::effekt_katalogus::csempe_neve(nev).unwrap_or_else(|| kulcs.to_owned()),
     }
 }
+
 
 fn normalizalt_fill(ertek: f64) -> String {
     let ertek = if ertek.is_finite() {
