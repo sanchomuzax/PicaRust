@@ -1,6 +1,7 @@
 //! A közös indexsor tesztjei (#362): a keresés és az albumfrissítés egyszerre is eredményt ad.
 
 use std::collections::HashSet;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
@@ -31,6 +32,7 @@ struct Proba {
     valaszok: Receiver<Eredmeny>,
     forras: AlbumForras,
     tenger: PathBuf,
+    index_ut: PathBuf,
     _gyoker: Gyoker,
 }
 
@@ -56,12 +58,14 @@ impl Proba {
         let mut forras = AlbumForras::uj(&gyorstar);
         forras.olvas(&mappak);
         let (ki, valaszok) = mpsc::channel();
+        let index_ut = gyorstar.join(INDEX_FAJL);
         Ok(Self {
             mappak,
-            kereso: indit_kereso(gyorstar.join(INDEX_FAJL), ki),
+            kereso: indit_kereso(index_ut.clone(), ki),
             valaszok,
             forras,
             tenger: mappa.join("tenger.jpg"),
+            index_ut,
             _gyoker: gyoker,
         })
     }
@@ -109,10 +113,11 @@ fn a_kereses_es_az_albumfrissites_a_kozos_sorban_varja_meg_egymast() -> Result<(
         valaszok,
         mut forras,
         tenger,
+        index_ut,
         _gyoker,
     } = Proba::uj("sorban")?;
     // egy hosszú indexművelet helyett a teszt tartja a sort
-    let sor = sorra_var();
+    let sor = sorra_var(&index_ut);
     keresest_kuld(&kereso, &mappak, 1)?;
     let (album_ki, album_be) = mpsc::channel();
     let album = std::thread::spawn(move || {
@@ -144,6 +149,7 @@ fn egyideju_kereses_es_albumfrissites_mellett_mindketto_eredmenyt_ad() -> Result
         mut forras,
         tenger,
         _gyoker,
+        ..
     } = Proba::uj("egyideju")?;
     let album_mappak = mappak.clone();
     let album = std::thread::spawn(move || -> Vec<Option<usize>> {
@@ -162,4 +168,21 @@ fn egyideju_kereses_es_albumfrissites_mellett_mindketto_eredmenyt_ad() -> Result
         "hiányos albumfrissítés: {kepszamok:?}"
     );
     Ok(())
+}
+
+#[test]
+fn a_kulon_indexek_sora_nem_tartja_fel_egymast() {
+    let elso = Path::new("elso/index.sqlite");
+    let masodik = Path::new("masodik/index.sqlite");
+    let elso_sor = sorra_var(elso);
+    let (ki, be) = mpsc::channel();
+    let masodik_szal = std::thread::spawn(move || {
+        let _sor = sorra_var(masodik);
+        let _ = ki.send(());
+    });
+
+    let fuggetlen = be.recv_timeout(HATARIDO).is_ok();
+    drop(elso_sor);
+    assert!(masodik_szal.join().is_ok(), "a második sor szála pánikolt");
+    assert!(fuggetlen, "a külön indexek sora egymásra várt");
 }

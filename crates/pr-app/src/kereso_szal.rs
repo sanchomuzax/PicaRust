@@ -117,7 +117,7 @@ impl Kereso {
 
     fn frissit(&mut self, mappak: &[Mappa]) -> bool {
         self.konyvtar = None;
-        let _sor = index_sor::sorra_var();
+        let _sor = index_sor::sorra_var(&self.index_ut);
         if let Err(hiba) = self.index().and_then(|index| index.frissit(mappak)) {
             naplo(&format!("index-frissitesi hiba a keresonel: {hiba}"));
             return false;
@@ -150,7 +150,7 @@ impl Kereso {
         if !pr_index::szintokenes_kereses(szuro.keresoszoveg()) {
             return None;
         }
-        let _sor = index_sor::sorra_var();
+        let _sor = index_sor::sorra_var(&self.index_ut);
         self.index()
             .and_then(|index| index.szinindex_hiany(szuro.keresoszoveg()))
             .map_err(|hiba| naplo(&format!("a szinindex allapota nem olvashato: {hiba}")))
@@ -168,7 +168,7 @@ impl Kereso {
             return Ok(None);
         }
         // a szűrés törlése fentebb sorban állás nélkül válaszol
-        let _sor = index_sor::sorra_var();
+        let _sor = index_sor::sorra_var(&self.index_ut);
         let masodpeldany_kell = szuro.gomb() == Some(Gomb::Masodpeldany);
         let masodpeldany_hianyzik = self
             .konyvtar

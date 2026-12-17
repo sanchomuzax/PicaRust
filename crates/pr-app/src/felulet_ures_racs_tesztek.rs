@@ -1,6 +1,7 @@
 //! A rács üres állapota a valódi `Kezelo`-n: háttérüzenetek, időzítőütemek és figyelőszál.
 
 use std::sync::mpsc::RecvTimeoutError;
+use std::time::Instant;
 
 use super::*;
 use crate::munkasok::InduloAdat;
@@ -213,20 +214,12 @@ fn a_figyelo_olvasasa_kozben_nem_latszik() -> Result<(), String> {
     let mut proba = Proba::uj()?;
     proba.betoltodik(Vec::new())?;
     assert!(proba.utem());
-    let (jelzo, olvaso, folytasd) = lassu_figyelo(|| {});
-    proba.kezelo.figyelo_olvasas = jelzo;
-
-    olvaso
-        .recv_timeout(VARAKOZAS)
-        .map_err(|hiba| format!("a figyelő nem kezdett olvasni: {hiba}"))?;
-    std::thread::sleep(OLVASAS_KUSZOB);
+    let jelzo = Arc::new(OlvasasJelzo::default());
+    proba.kezelo.figyelo_olvasas = Arc::clone(&jelzo);
+    let olvasas = jelzo.indul(Instant::now() - OLVASAS_KUSZOB);
     assert!(!proba.utem(), "a figyelő olvasása közben látszik");
 
-    folytasd.send(()).map_err(|hiba| hiba.to_string())?;
-    assert_eq!(
-        olvaso.recv_timeout(VARAKOZAS),
-        Err(RecvTimeoutError::Disconnected)
-    );
+    drop(olvasas);
     assert!(!proba.utem(), "az átadás üteme kimaradt");
     assert!(
         proba.utem(),

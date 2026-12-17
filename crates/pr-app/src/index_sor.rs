@@ -1,15 +1,62 @@
-//! Az index közös sora (#362). Az indexet a keresés szála és az albumfrissítés is írja, a
-//! keresés pedig foglalt adatbázisnál nem próbálkozik újra, ezért a két szál itt várja meg
-//! egymást. A felület szála nem áll sorba.
+//! Az indexfájlonkénti közös sor: ugyanazt az adatbázist a kereső, az albumfrissítés és a többi
+//! háttérmunka nem nyithatja meg egyszerre írásra.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, Weak};
 
-static SOR: Mutex<()> = Mutex::new(());
+#[derive(Default)]
+struct Sor {
+    foglalt: Mutex<bool>,
+    felszabadult: Condvar,
+}
 
-/// Megvárja a hívó sorát; az őr eldobásáig egyedül ő dolgozik az indexen.
-pub(crate) fn sorra_var() -> MutexGuard<'static, ()> {
-    // az őr mögött nincs adat, egy pánikolt szál után is használható
-    SOR.lock().unwrap_or_else(PoisonError::into_inner)
+/// A megadott indexfájl sorát tartó őr.
+pub(crate) struct IndexSor {
+    sor: Arc<Sor>,
+}
+
+impl Drop for IndexSor {
+    fn drop(&mut self) {
+        let mut foglalt = self
+            .sor
+            .foglalt
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *foglalt = false;
+        self.sor.felszabadult.notify_one();
+    }
+}
+
+static SOROK: OnceLock<Mutex<HashMap<PathBuf, Weak<Sor>>>> = OnceLock::new();
+
+/// Megvárja a megadott indexfájl sorát; eltérő adatbázisok nem tartják fel egymást.
+pub(crate) fn sorra_var(index_ut: &Path) -> IndexSor {
+    let sor = {
+        let sorok = SOROK.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut sorok = sorok.lock().unwrap_or_else(PoisonError::into_inner);
+        sorok.retain(|_, sor| sor.strong_count() > 0);
+        let gyenge = sorok.entry(index_ut.to_path_buf()).or_default();
+        match gyenge.upgrade() {
+            Some(sor) => sor,
+            None => {
+                let sor = Arc::new(Sor::default());
+                *gyenge = Arc::downgrade(&sor);
+                sor
+            }
+        }
+    };
+
+    let mut foglalt = sor.foglalt.lock().unwrap_or_else(PoisonError::into_inner);
+    while *foglalt {
+        foglalt = sor
+            .felszabadult
+            .wait(foglalt)
+            .unwrap_or_else(PoisonError::into_inner);
+    }
+    *foglalt = true;
+    drop(foglalt);
+    IndexSor { sor }
 }
 
 #[cfg(test)]
