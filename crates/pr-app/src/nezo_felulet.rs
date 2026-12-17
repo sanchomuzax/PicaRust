@@ -15,7 +15,7 @@ use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::{naplo, AppWindow, HibasavAllapot};
+use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot};
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -146,6 +146,10 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
+        Eredmeny::EffektCsempe(csempe) => {
+            crate::effekt_csempek::erkezett(app, &szerkeszto.borrow(), csempe);
+            None
+        }
         mas => Some(mas),
     }
 }
@@ -241,6 +245,7 @@ pub(super) fn bekot_visszahivasok(
         a.borrow_mut().nezett = None;
         app.set_nezo_nyitva(false);
         app.set_nezo_kep(Image::default());
+        crate::effekt_csempek::alaphelyzet(&app);
         esc_szerkeszto.borrow_mut().uresre();
         app.set_szerkeszto_allapot(esc_szerkeszto.borrow().feluleti_allapot());
         // a közben törölt kép nem kijelölhető, ilyenkor a rács összesítése jár a sávra
@@ -250,6 +255,14 @@ pub(super) fn bekot_visszahivasok(
             .collect();
         allapotsor::esemenykori_frissites(&app, &a.borrow(), &esc_prioritas, &kijelolt);
     });
+
+    let gyenge = app.as_weak();
+    app.global::<EffektAllapot>()
+        .on_valasztva(move |sorszam, shift| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let muvelet = if shift { "effekt-shift" } else { "effekt" };
+            app.invoke_szerkeszto_esemeny(muvelet.into(), sorszam as f32);
+        });
 
     let (gyenge, a, szerkeszto, munkas) = (
         app.as_weak(),
@@ -272,7 +285,7 @@ pub(super) fn bekot_visszahivasok(
             if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
                 return;
             }
-            let Some(eredeti) = szerkeszto.eredeti() else {
+            let Some(eredeti) = szerkeszto.elonezet() else {
                 return;
             };
             if muvelet == "fill-cancel" {
@@ -306,6 +319,12 @@ pub(super) fn bekot_visszahivasok(
                     return;
                 }
                 "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
+                "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
+                    &mut szerkeszto,
+                    app.global::<EffektAllapot>().get_ful(),
+                    ertek as i32,
+                    muvelet == "effekt-shift",
+                ),
                 "undo" => szerkeszto.visszavonas(),
                 "redo" => szerkeszto.ujra(),
                 _ => false,

@@ -525,7 +525,7 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
         return Err("nem Nagy eredmény érkezett".into());
     };
     let kep = kep.ok_or("hiányzó nagy kép")?;
-    let eredeti = eredeti.ok_or("hiányzó eredeti kép")?;
+    let eredeti = eredeti.ok_or("hiányzó eredeti kép")?.kep;
     assert_eq!(eredeti.dimensions(), (80, 120));
     let felso = eredeti.get_pixel(40, 20);
     let also = eredeti.get_pixel(40, 100);

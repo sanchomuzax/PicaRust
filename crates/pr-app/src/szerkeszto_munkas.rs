@@ -1,6 +1,8 @@
 //! A szerkesztő kép-renderelő és INI-író háttérszála (#546).
 
+use crate::effekt_csempek::CsempeMunkas;
 use crate::munkasok::{Eredmeny, Foto};
+use crate::szerkeszto::Elonezet;
 use pr_thumbs::belyegkep::Pixelek;
 use std::path::PathBuf;
 #[cfg(test)]
@@ -12,7 +14,7 @@ use std::time::{Duration, Instant};
 struct RenderMunka {
     id: usize,
     verzio: u64,
-    eredeti: Arc<image::RgbImage>,
+    eredeti: Elonezet,
     lanc: String,
     crop: Option<String>,
 }
@@ -35,6 +37,7 @@ type RenderTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 pub(crate) struct SzerkesztoMunkas {
     render: Sender<RenderMunka>,
     mentes: Sender<MentesMunka>,
+    pub(crate) csempek: CsempeMunkas,
     mentes_fuggoben: Arc<MentesSzamlalo>,
     #[cfg(test)]
     mentes_kapu: MentesTesztKapu,
@@ -72,6 +75,7 @@ impl SzerkesztoMunkas {
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
+        let csempek = CsempeMunkas::indit(eredmeny_ki.clone());
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(mut munka) = render_be.recv() {
@@ -88,9 +92,10 @@ impl SzerkesztoMunkas {
                     let _ = feloldas.recv();
                 }
                 let kep = crate::szerkeszto::render_vagassal(
-                    &munka.eredeti,
+                    &munka.eredeti.kep,
                     &munka.lanc,
                     munka.crop.as_deref(),
+                    munka.eredeti.arany,
                 )
                 .map(Pixelek::from);
                 if render_eredmeny
@@ -154,6 +159,7 @@ impl SzerkesztoMunkas {
         Self {
             render: render_ki,
             mentes: mentes_ki,
+            csempek,
             mentes_fuggoben,
             #[cfg(test)]
             mentes_kapu,
@@ -166,7 +172,7 @@ impl SzerkesztoMunkas {
         &self,
         id: usize,
         verzio: u64,
-        eredeti: Arc<image::RgbImage>,
+        eredeti: Elonezet,
         lanc: String,
         crop: Option<String>,
     ) {

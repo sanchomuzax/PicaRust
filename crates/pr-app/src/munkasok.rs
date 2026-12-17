@@ -63,7 +63,7 @@ pub enum Eredmeny {
         lanc: String,
         crop: Option<String>,
         filters_hiba: Option<String>,
-        eredeti: Option<Arc<image::RgbImage>>,
+        eredeti: Option<crate::szerkeszto::Elonezet>,
     },
     /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
     SzerkesztoKep {
@@ -79,6 +79,8 @@ pub enum Eredmeny {
         ini: PathBuf,
         eredmeny: Result<(), String>,
     },
+    /// Egy effektcsempe elkészült előnézete (#547).
+    EffektCsempe(crate::effekt_csempek::Csempekep),
     DiavetitesKep {
         ut: PathBuf,
         kep: Option<Pixelek>,
@@ -379,17 +381,22 @@ pub fn nagy_kep(
             .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
         let (kep, eredeti) = match nyers {
             Ok(nyers) => {
-                let eredeti = Arc::new(nyers);
+                let elonezet = crate::szerkeszto::Elonezet::uj(nyers, &foto.ut);
                 let megjelenitett = if filters_hiba.is_none() {
-                    crate::szerkeszto::render_vagassal(&eredeti, &lanc, crop.as_deref())
-                        .unwrap_or_else(|hiba| {
-                            naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
-                            (*eredeti).clone()
-                        })
+                    crate::szerkeszto::render_vagassal(
+                        &elonezet.kep,
+                        &lanc,
+                        crop.as_deref(),
+                        elonezet.arany,
+                    )
+                    .unwrap_or_else(|hiba| {
+                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
+                        (*elonezet.kep).clone()
+                    })
                 } else {
-                    (*eredeti).clone()
+                    (*elonezet.kep).clone()
                 };
-                let eredeti = filters_hiba.is_none().then_some(eredeti);
+                let eredeti = filters_hiba.is_none().then_some(elonezet);
                 (Some(megjelenitett.into()), eredeti)
             }
             Err(_) => (None, None),
