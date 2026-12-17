@@ -318,8 +318,8 @@ const ROUND: &[ParamLeiras] = &[
     szin("outer_color", "Háttérszín", "#ffffff"),
 ];
 const LINBLUR: &[ParamLeiras] = &[
-    puck("x", "Középpont X"),
-    puck("y", "Középpont Y"),
+    puck("x", ""),
+    puck("y", ""),
     csuszka("slider_0", "Mennyiség", 0.0, 10.0, 2.0, 0.01),
 ];
 const IRANYITOTT: &[ParamLeiras] = &[
@@ -439,6 +439,33 @@ pub(crate) fn dinamikus_szin_alpha(kulcs: &str) -> &'static str {
 #[cfg(test)]
 mod tesztek {
     use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn picasapy_katalogus() -> Result<BTreeMap<String, Vec<&'static str>>, String> {
+        include_str!("../referencia/picasapy-effekt-param/katalogus.tsv")
+            .lines()
+            .filter(|sor| !sor.starts_with('#') && !sor.is_empty())
+            .map(|sor| {
+                let oszlopok: Vec<_> = sor.splitn(5, '\t').collect();
+                if oszlopok.len() != 5 {
+                    return Err(format!("hibás PicasaPy-katalógussor: {sor}"));
+                }
+                Ok((oszlopok[0].to_owned(), oszlopok))
+            })
+            .collect()
+    }
+
+    fn f64_mezo(mezo: &str, nev: &str) -> Result<f64, String> {
+        mezo.parse::<f64>()
+            .map_err(|hiba| format!("{nev}: érvénytelen PicasaPy-szám `{mezo}`: {hiba}"))
+    }
+
+    fn kozel(nev: &str, tenyleges: f64, vart: f64) {
+        assert!(
+            (tenyleges - vart).abs() < 1e-9,
+            "{nev}: Rust {tenyleges}, PicasaPy {vart}"
+        );
+    }
 
     #[test]
     fn a_picasapy_alapertelmezesei_es_hatarai_egyeznek() {
@@ -467,5 +494,91 @@ mod tesztek {
         assert_eq!(parameterek("blur")[0].felirat, "Küszöbérték");
         assert_eq!(parameterek("backlight")[0].alap, 0.25);
         assert_eq!(parameterek("rainbow")[0].maximum, 256.0);
+    }
+
+    #[test]
+    fn minden_effekt_katalogusa_es_csempekapuja_a_picasapy_futasaval_egyezik() -> Result<(), String> {
+        let referencia = picasapy_katalogus()?;
+        let rust_csempek: BTreeSet<_> = (2..=5)
+            .flat_map(crate::effekt_katalogus::ful_csempei)
+            .flat_map(|csempe| {
+                std::iter::once(csempe.alap.kulcs)
+                    .chain(csempe.shift.as_ref().map(|valtozat| valtozat.kulcs))
+            })
+            .collect();
+        let picasapy_csempek: BTreeSet<_> = referencia
+            .values()
+            .filter(|oszlopok| oszlopok[1] == "1")
+            .map(|oszlopok| oszlopok[0])
+            .collect();
+        assert_eq!(rust_csempek, picasapy_csempek, "a látható effektcsempék készlete");
+
+        for (nev, oszlopok) in &referencia {
+            let vart_parameterek: Vec<_> = oszlopok[4]
+                .split(';')
+                .filter(|sor| !sor.is_empty())
+                .collect();
+            assert_eq!(
+                parameterezheto(nev),
+                oszlopok[2] == "1",
+                "{nev}: a panelnyitási kapu"
+            );
+            let tenyleges = parameterek(nev);
+            assert_eq!(tenyleges.len(), vart_parameterek.len(), "{nev}: vezérlők száma");
+            for (index, (tenyleges, vart)) in
+                tenyleges.iter().zip(vart_parameterek).enumerate()
+            {
+                let mezo: Vec<_> = vart.split('|').collect();
+                assert_eq!(mezo.len(), 10, "{nev}[{index}]: hibás referencia");
+                assert_eq!(tenyleges.kulcs, mezo[0], "{nev}[{index}]: kulcs");
+                assert_eq!(tenyleges.felirat, mezo[1], "{nev}[{index}]: felirat");
+                let fajta = match tenyleges.fajta {
+                    Fajta::Csuszka => "slider",
+                    Fajta::Jelolo => "checkbox",
+                    Fajta::Szin => "color",
+                    Fajta::Puck => "puck",
+                };
+                assert_eq!(fajta, mezo[2], "{nev}[{index}]: vezérlőfajta");
+                kozel(nev, tenyleges.minimum, f64_mezo(mezo[3], nev)?);
+                let vart_max = f64_mezo(mezo[4], nev)?;
+                let vart_alap = f64_mezo(mezo[5], nev)?;
+                let maximum = match tenyleges.tartomany_keplet {
+                    TartomanyKeplet::Nincs => tenyleges.maximum,
+                    TartomanyKeplet::KisebbikFele => 2000.0,
+                    TartomanyKeplet::MagassagHatoda => 4000.0 / 6.0,
+                };
+                let alap = match tenyleges.alap_keplet {
+                    AlapertekKeplet::Nincs => tenyleges.alap,
+                    AlapertekKeplet::TartomanyKozepen => {
+                        (maximum - tenyleges.minimum) / 2.0 + tenyleges.minimum
+                    }
+                    AlapertekKeplet::KisebbikTizede => 400.0,
+                };
+                kozel(&format!("{nev}[{index}] maximum"), maximum, vart_max);
+                kozel(&format!("{nev}[{index}] alap"), alap, vart_alap);
+                kozel(
+                    &format!("{nev}[{index}] lépés"),
+                    tenyleges.lepes,
+                    f64_mezo(mezo[6], nev)?,
+                );
+                assert_eq!(tenyleges.szin, mezo[7], "{nev}[{index}]: szín");
+                let max_keplet = match tenyleges.tartomany_keplet {
+                    TartomanyKeplet::Nincs => "",
+                    TartomanyKeplet::KisebbikFele => "half_min_wh",
+                    TartomanyKeplet::MagassagHatoda => "sixth_h",
+                };
+                let alap_keplet = match tenyleges.alap_keplet {
+                    AlapertekKeplet::Nincs => "",
+                    AlapertekKeplet::TartomanyKozepen => "tartomany_kozepe",
+                    AlapertekKeplet::KisebbikTizede => "tenth_min_wh",
+                };
+                assert_eq!(max_keplet, mezo[8], "{nev}[{index}]: max képlet");
+                assert_eq!(alap_keplet, mezo[9], "{nev}[{index}]: alap képlet");
+            }
+        }
+        for nev in rust_csempek {
+            assert!(referencia.contains_key(nev), "{nev}: hiányzik a PicasaPy-katalógusból");
+        }
+        Ok(())
     }
 }

@@ -47,6 +47,11 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         fulek._varj(qt_app, lambda: bool(state.edit_controller._photo_id))
         panel = ablak.findChild(QObject, "viewerEditorPanel")
 
+        # A PicasaPy-val azonos képponthelyet adó fókuszpuck-kivágás.
+        viewer_image = ablak.findChild(QObject, "viewerImage")
+        if viewer_image is None:
+            raise RuntimeError("a néző képeleme nem található")
+
         panel.setProperty("activeTab", 3)
         qt_app.processEvents()
         holga = fulek._elem(ablak, "effectHolga")
@@ -62,13 +67,68 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         state.edit_controller.discardEffectPreview()
         panel.setProperty("activeTab", 2)
         qt_app.processEvents()
+
+        tint = fulek._elem(ablak, "effectTint")
+        if tint is None:
+            raise RuntimeError("az Árnyalás effektcsempe nem található")
+        panel.openParamPanel("picniktint", str(tint.property("label") or ""))
+        fulek._varj(qt_app, lambda: bool(panel.property("paramPanelActive")))
+        racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / "picniktint.png"))
+        swatches = fulek._elem(ablak, "effectParamColor1")
+        if swatches is None:
+            raise RuntimeError("az Árnyalás színválasztója nem található")
+        swatches.openSpectrumPicker()
+        fulek._varj(
+            qt_app,
+            lambda: (picker := swatches.findChild(QObject, "effectParamColor1Picker")) is not None
+            and bool(picker.property("opened")),
+        )
+        racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / "color-picker.png"))
+        panel.closeParamPanel()
+        state.edit_controller.discardEffectPreview()
+
+        grain = fulek._elem(ablak, "effectGrain2")
+        if grain is None:
+            raise RuntimeError("a Filmszemcse effektcsempe nem található")
+        panel.openParamPanel("picnikgrain", str(grain.property("label") or ""))
+        fulek._varj(qt_app, lambda: bool(panel.property("paramPanelActive")))
+        checkbox = fulek._elem(ablak, "effectParamCheckbox1")
+        if checkbox is None:
+            raise RuntimeError("a Filmszemcse jelölője nem található")
+        checkbox.setProperty("checked", True)
+        qt_app.processEvents()
+        racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / "picnikgrain.png"))
+        panel.selectTab(0)
+        fulek._varj(qt_app, lambda: bool(panel.property("paramPanelSuspended")))
+        racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / "suspended.png"))
+        panel.closeParamPanel()
+        state.edit_controller.discardEffectPreview()
+        panel.setProperty("activeTab", 2)
+        qt_app.processEvents()
+
         radblur = fulek._elem(ablak, "effectRadblur")
         if radblur is None:
             raise RuntimeError("a Lágy fókusz effektcsempe nem található")
         panel.openParamPanel("radblur", str(radblur.property("label") or ""))
         fulek._varj(qt_app, lambda: bool(panel.property("paramPanelActive")))
-        racs._var_allando_kepre(qt_app, ablak).save(
-            str(kimenet / "radblur.png")
+        screenshot = racs._var_allando_kepre(qt_app, ablak)
+        screenshot.save(str(kimenet / "radblur.png"))
+        puck = ablak.findChild(QObject, "viewerEffectPuckRing")
+        if puck is None:
+            raise RuntimeError("a Lágy fókusz jelölője nem található")
+        puck_xy = puck.mapToItem(ablak.contentItem(), 0, 0)
+        # A QML félpixel a képernyőképen a következő egész pixelre kerekedik.
+        puck_x = int(puck_xy.x() + puck.width() / 2 + 0.5)
+        puck_y = int(puck_xy.y() + puck.height() / 2 + 0.5)
+        kepkozep = viewer_image.mapToItem(ablak.contentItem(), 0, 0)
+        (kimenet / "radblur-puck-hely.txt").write_text(
+            f"kép-közép={kepkozep.x() + viewer_image.width() / 2:.2f},"
+            f"{kepkozep.y() + viewer_image.height() / 2:.2f}\n"
+            f"puck-közép={puck_x},{puck_y}\n",
+            encoding="utf-8",
+        )
+        screenshot.copy(puck_x - 12, puck_y - 12, 24, 24).save(
+            str(kimenet / "radblur-puck.png")
         )
     finally:
         racs.keptar_keszit = eredeti_keptar_keszit

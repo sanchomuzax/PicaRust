@@ -24,6 +24,8 @@ pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
 
 #[path = "nezo_felulet_szin_mru.rs"]
 mod szin_mru;
+#[path = "nezo_felulet_param_puck.rs"]
+mod param_puck;
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -256,7 +258,6 @@ pub(crate) fn param_minta_erkezett(
         if szerkeszto.kep_id() != Some(valasz.id)
             || szerkeszto.foto_ut() != Some(foto.ut.as_path())
             || szerkeszto.minta_generacio() != valasz.generacio
-            || szerkeszto.effekt_piszkozat_lanc().as_deref() != Some(valasz.alap.as_str())
         {
             return;
         }
@@ -282,6 +283,7 @@ pub(crate) fn param_minta_erkezett(
 #[derive(Clone, Copy)]
 enum EffektParamEsemeny<'a> {
     Csuszka(usize, f64),
+    Puck(f64, f64),
     Jelolo(usize, bool),
     Szin(usize, &'a str),
     Alkalmaz,
@@ -324,6 +326,9 @@ fn effekt_param_esemeny(
         let (lanc, mentes) = match esemeny {
             EffektParamEsemeny::Csuszka(index, ertek) => {
                 (szerkeszto.effekt_piszkozat_csuszka(index, ertek), false)
+            }
+            EffektParamEsemeny::Puck(x, y) => {
+                (szerkeszto.effekt_piszkozat_puck(x, y), false)
             }
             EffektParamEsemeny::Jelolo(index, ertek) => {
                 (szerkeszto.effekt_piszkozat_jelolo(index, ertek), false)
@@ -506,6 +511,8 @@ pub(super) fn bekot_visszahivasok(
                 None,
             );
         });
+
+    param_puck::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
 
     let (gyenge, a, ed, mw) = (
         app.as_weak(),

@@ -338,19 +338,18 @@ fn tdd546_deritofeny_huzas_kozben_a_nagy_kep_koveti_a_csuszkat() -> Result<(), S
             .recv_timeout(VARAKOZAS)
             .map_err(|h| format!("az első előnézet nem ért a kapuhoz: {h}"))?;
 
+        let (felold2_ki, felold2_be) = mpsc::channel();
+        let (elert2_ki, elert2_be) = mpsc::channel();
+        munkas.teszt_render_kaput_beallit(felold2_be, elert2_ki);
         let p2 = LogicalPosition::new(185.0, 350.0);
         p.app
             .window()
             .dispatch_event(WindowEvent::PointerMoved { position: p2 });
         p.kezelo.utem(&p.app);
-
-        let (felold2_ki, felold2_be) = mpsc::channel();
-        let (elert2_ki, elert2_be) = mpsc::channel();
-        munkas.teszt_render_kaput_beallit(felold2_be, elert2_ki);
-        let _ = felold1_ki.send(());
         elert2_be
             .recv_timeout(VARAKOZAS)
             .map_err(|h| format!("a második előnézet nem ért a kapuhoz: {h}"))?;
+        let _ = felold1_ki.send(());
 
         p.varj(
             "húzás közben az első előnézet frissíti a nagy képet",

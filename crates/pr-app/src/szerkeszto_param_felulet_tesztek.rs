@@ -381,6 +381,29 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             p.app.global::<EffektAllapot>().get_param_panel_nyitva()
         })?;
         assert_eq!(param_ertekek(&p), [0.5, 0.5, 0.0, 0.0]);
+        let (radblur_lanc, radblur_elonezet) = {
+            let szerkeszto = p.kezelo.szerkeszto.borrow();
+            (
+                szerkeszto
+                    .effekt_piszkozat_lanc()
+                    .ok_or("nincs aktív Radblur-piszkozat")?,
+                szerkeszto
+                    .elonezet()
+                    .ok_or("nincs Radblur-előnézet")?,
+            )
+        };
+        let vart_radblur = crate::szerkeszto::render_vagassal(
+            &radblur_elonezet.kep,
+            &radblur_lanc,
+            None,
+            radblur_elonezet.arany,
+        )?;
+        varj_hosszu(&mut p, "a kezdő Lágy fókusz előnézet", |p| {
+            p.app
+                .get_nezo_kep()
+                .to_rgb8()
+                .is_some_and(|actual| puffer_egyezik(&actual, &vart_radblur))
+        })?;
         let rust_kep = p.rajzol();
         let py_kep = image::open(crate::kepernyokep::picasapy_referencia_fajl(
             "picasapy-effekt-param/radblur.png",
@@ -389,15 +412,54 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         .into_rgb8();
         let py_radblur_panel = image::imageops::crop_imm(&py_kep, 0, 110, 280, 384).to_image();
         felulethuseg_sor("effekt-param-radblur", 0, 110, &rust_kep, &py_radblur_panel)?;
-        // A két néző mérete eltér, ezért a középpontot azonos, képhez viszonyított
-        // koordinátából vesszük, a puck rajzát pedig a helyi kép közepére illesztjük.
-        let py_puck = image::imageops::crop_imm(&py_kep, 635, 305, 24, 24).to_image();
-        felulethuseg_sor("effekt-param-radblur-puck", 628, 313, &rust_kep, &py_puck)?;
-
         let puck_kozep = kep_pont(&p, 0.5, 0.5)?;
+        // Mindkét kivágás az adott néző képének tényleges középpontját használja.
+        let puck_x = puck_kozep.0.round() as u32;
+        let puck_y = puck_kozep.1.round() as u32;
+        let py_puck = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-effekt-param/radblur-puck.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        felulethuseg_sor(
+            "effekt-param-radblur-puck",
+            puck_x - 12,
+            puck_y - 12,
+            &rust_kep,
+            &py_puck,
+        )?;
+
         let puck_kozbenso = kep_pont(&p, 0.375, 0.375)?;
         let puck_cel = kep_pont(&p, 0.25, 0.25)?;
-        valos_huzas_tobb_lepesben(&mut p, &[puck_kozep, puck_kozbenso, puck_cel]);
+        let ablak = p.app.window();
+        ablak.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(puck_kozep.0, puck_kozep.1),
+        });
+        ablak.dispatch_event(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(puck_kozep.0, puck_kozep.1),
+            button: PointerEventButton::Left,
+        });
+        p.kezelo.utem(&p.app);
+        let verziokor = p.kezelo.szerkeszto.borrow().verzio();
+        ablak.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(puck_kozbenso.0, puck_kozbenso.1),
+        });
+        p.kezelo.utem(&p.app);
+        assert_eq!(
+            p.kezelo.szerkeszto.borrow().verzio(),
+            verziokor + 1,
+            "egy fókuszpont-mozgás egy renderkérést ad"
+        );
+        let verziokor = p.kezelo.szerkeszto.borrow().verzio();
+        ablak.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(puck_cel.0, puck_cel.1),
+        });
+        p.kezelo.utem(&p.app);
+        assert_eq!(
+            p.kezelo.szerkeszto.borrow().verzio(),
+            verziokor + 1,
+            "a következő fókuszpont-mozgás is egy renderkérést ad"
+        );
         let ertekek = param_ertekek(&p);
         assert!(
             (ertekek[0] - 0.25).abs() <= 0.01,
@@ -417,6 +479,14 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         varj_hosszu(&mut p, "az Árnyalás paraméterpanel", |p| {
             p.app.global::<EffektAllapot>().get_param_panel_nyitva()
         })?;
+        let tint_rust = p.rajzol();
+        let tint_py = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-effekt-param/picniktint.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        let tint_panel = image::imageops::crop_imm(&tint_py, 0, 110, 280, 384).to_image();
+        felulethuseg_sor("effekt-param-tint", 0, 110, &tint_rust, &tint_panel)?;
         // 2. sor (index 1): y0 = 110 + 47 + 52 = 209; szín-sor y0 = 209 + 17 = 226.
         p.kattint(10.0 + 20.0 + 2.0 * 19.0 + 8.0, 226.0 + 50.0 + 8.0);
         assert_eq!(
@@ -428,6 +498,20 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             .app
             .global::<EffektAllapot>()
             .get_param_szinvalaszto_nyitva());
+        let picker_rust = p.rajzol();
+        let picker_py = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-effekt-param/color-picker.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        let picker_panel = image::imageops::crop_imm(&picker_py, 0, 311, 280, 225).to_image();
+        felulethuseg_sor(
+            "effekt-param-szinvalaszto",
+            0,
+            311,
+            &picker_rust,
+            &picker_panel,
+        )?;
         p.kattint(20.0 + 20.0 + 18.0 + 7.0, 110.0 + 112.0 + 14.0 + 5.0);
         assert!(!p
             .app
@@ -446,6 +530,53 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         assert_eq!(recent_hexek(&p), ["#ff0000", "#b10039", "", "", ""]);
         p.kattint(244.0, 241.0);
         assert_eq!(p.app.global::<EffektAllapot>().get_param_pipetta_cel(), 1);
+        let (id, foto, alap_lanc, generacio) = {
+            let mut szerkeszto = p.kezelo.szerkeszto.borrow_mut();
+            (
+                szerkeszto.kep_id().ok_or("nincs aktív kép")?,
+                szerkeszto
+                    .foto_ut()
+                    .ok_or("nincs aktív fotóútvonal")?
+                    .to_owned(),
+                szerkeszto
+                    .effekt_piszkozat_lanc()
+                    .ok_or("nincs aktív színpiszkozat")?,
+                szerkeszto.minta_kerese(),
+            )
+        };
+        let csuszka_cel = (csuszka_x(0.7), csuszka_y(0));
+        valos_huzas_tobb_lepesben(
+            &mut p,
+            &[(csuszka_x(0.2), csuszka_cel.1), csuszka_cel],
+        );
+        valos_huzas_felengedese(&mut p, csuszka_cel.0, csuszka_cel.1);
+        let elmentett_fokozat = param_ertekek(&p)[0];
+        assert!(elmentett_fokozat > 60.0);
+        nezo_felulet::param_minta_erkezett(
+            &p.app,
+            &p.kezelo.allapot,
+            &p.kezelo.szerkeszto,
+            p.kezelo.szerkeszto_munkas.as_ref(),
+            nezo_felulet::MintaValasz {
+                id,
+                foto,
+                alap: alap_lanc,
+                generacio,
+                minta: Some([12, 34, 56]),
+            },
+            1,
+            None,
+        );
+        assert_eq!(
+            p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].szin,
+            "#0c2238",
+            "a csúszkamozgás közben beérkező pipettaeredmény nem vész el"
+        );
+        assert_eq!(param_ertekek(&p)[0], elmentett_fokozat);
+        p.app
+            .global::<EffektAllapot>()
+            .set_param_pipetta_cel(-1);
+        p.kattint(244.0, 241.0);
         let jelenlegi_lanc = p
             .kezelo
             .szerkeszto
@@ -488,6 +619,14 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         })?;
         p.kattint(10.0 + 7.0, 110.0 + 47.0 + 52.0 + 10.0);
         assert!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_parameterei()[1].jelolo);
+        let grain_rust = p.rajzol();
+        let grain_py = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-effekt-param/picnikgrain.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        let grain_panel = image::imageops::crop_imm(&grain_py, 0, 110, 280, 384).to_image();
+        felulethuseg_sor("effekt-param-filmszemcse", 0, 110, &grain_rust, &grain_panel)?;
         let aktiv_ful = p.app.global::<EffektAllapot>().get_ful();
         p.kattint(26.0, 97.0);
         assert!(p.app.global::<EffektAllapot>().get_param_panel_nyitva());
@@ -496,6 +635,21 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             .global::<EffektAllapot>()
             .get_param_panel_felfuggesztve());
         assert_eq!(p.app.global::<EffektAllapot>().get_ful(), aktiv_ful);
+        let suspended_rust = p.rajzol();
+        let suspended_py = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-effekt-param/suspended.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        let suspended_panel =
+            image::imageops::crop_imm(&suspended_py, 0, 110, 280, 384).to_image();
+        felulethuseg_sor(
+            "effekt-param-felfuggesztett",
+            0,
+            110,
+            &suspended_rust,
+            &suspended_panel,
+        )?;
         p.kattint(72.0, 97.0);
         assert_eq!(p.app.global::<EffektAllapot>().get_ful(), aktiv_ful);
         assert!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_aktiv());

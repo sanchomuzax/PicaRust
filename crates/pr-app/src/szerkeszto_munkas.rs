@@ -11,6 +11,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+#[derive(Clone)]
 struct RenderMunka {
     id: usize,
     verzio: u64,
@@ -85,8 +86,6 @@ impl SzerkesztoMunkas {
         let mentes_kapu_szalu = Arc::clone(&mentes_kapu);
         #[cfg(test)]
         let render_kapu: RenderTesztKapu = Arc::new(Mutex::new(None));
-        #[cfg(test)]
-        let render_kapu_szalu = Arc::clone(&render_kapu);
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
@@ -116,40 +115,51 @@ impl SzerkesztoMunkas {
                 }
             }
         });
-        std::thread::spawn(move || {
-            crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-            while let Ok(mut munka) = render_be.recv() {
-                while let Ok(uj) = render_be.try_recv() {
-                    munka = uj;
+        let render_be = Arc::new(Mutex::new(render_be));
+        for _ in 0..2 {
+            let render_be = Arc::clone(&render_be);
+            let render_eredmeny = render_eredmeny.clone();
+            #[cfg(test)]
+            let render_kapu_szalu = Arc::clone(&render_kapu);
+            std::thread::spawn(move || {
+                crate::prioritas::sajat_szal(crate::prioritas::HATTER);
+                loop {
+                    let fogadott = render_be.lock().ok().and_then(|be| be.recv().ok());
+                    let Some(mut munka) = fogadott else { break };
+                    let Ok(be) = render_be.lock() else { break };
+                    while let Ok(uj) = be.try_recv() {
+                        munka = uj;
+                    }
+                    drop(be);
+                    #[cfg(test)]
+                    if let Some((feloldas, elert)) = render_kapu_szalu
+                        .lock()
+                        .ok()
+                        .and_then(|mut kapu| kapu.take())
+                    {
+                        let _ = elert.send(());
+                        let _ = feloldas.recv();
+                    }
+                    let kep = crate::szerkeszto::render_vagassal(
+                        &munka.eredeti.kep,
+                        &munka.lanc,
+                        munka.crop.as_deref(),
+                        munka.eredeti.arany,
+                    )
+                    .map(Pixelek::from);
+                    if render_eredmeny
+                        .send(Eredmeny::SzerkesztoKep {
+                            id: munka.id,
+                            verzio: munka.verzio,
+                            kep,
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
                 }
-                #[cfg(test)]
-                if let Some((feloldas, elert)) = render_kapu_szalu
-                    .lock()
-                    .ok()
-                    .and_then(|mut kapu| kapu.take())
-                {
-                    let _ = elert.send(());
-                    let _ = feloldas.recv();
-                }
-                let kep = crate::szerkeszto::render_vagassal(
-                    &munka.eredeti.kep,
-                    &munka.lanc,
-                    munka.crop.as_deref(),
-                    munka.eredeti.arany,
-                )
-                .map(Pixelek::from);
-                if render_eredmeny
-                    .send(Eredmeny::SzerkesztoKep {
-                        id: munka.id,
-                        verzio: munka.verzio,
-                        kep,
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+            });
+        }
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(munka) = mentes_be.recv() {
@@ -298,5 +308,41 @@ impl SzerkesztoMunkas {
         if let Ok(mut kapu) = self.render_kapu.lock() {
             *kapu = Some((feloldas, elert));
         }
+    }
+}
+
+#[test]
+fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> {
+    let (eredmeny_ki, eredmeny_be) = mpsc::channel();
+    let munkas = SzerkesztoMunkas::indit(eredmeny_ki);
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.teszt_render_kaput_beallit(feloldas_be, elert_ki);
+    munkas.render(
+        0,
+        1,
+        Elonezet::from(Arc::new(image::RgbImage::from_pixel(8, 8, image::Rgb([20, 40, 60])))),
+        String::new(),
+        None,
+    );
+    elert_be
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|hiba| format!("az első render nem ért a tesztkapuhoz: {hiba}"))?;
+    munkas.render(
+        0,
+        2,
+        Elonezet::from(Arc::new(image::RgbImage::from_pixel(8, 8, image::Rgb([60, 40, 20])))),
+        String::new(),
+        None,
+    );
+    let legfrissebb = eredmeny_be.recv_timeout(Duration::from_millis(750));
+    let _ = feloldas_ki.send(());
+    match legfrissebb {
+        Ok(Eredmeny::SzerkesztoKep { verzio: 2, .. }) => Ok(()),
+        Ok(Eredmeny::SzerkesztoKep { verzio, .. }) => {
+            Err(format!("a futó render megelőzte a frissebb {verzio} verziót"))
+        }
+        Ok(_) => Err("nem a szerkesztő renderének eredménye érkezett".to_owned()),
+        Err(hiba) => Err(format!("a friss render megvárta a futó render végét: {hiba}")),
     }
 }

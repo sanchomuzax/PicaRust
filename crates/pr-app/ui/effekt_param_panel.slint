@@ -200,6 +200,7 @@ export component EffektParamPanel inherits Rectangle {
     in property <[EffektParamAdat]> adatok;
     in property <string> cim;
     callback param-csuszka(int, float);
+    callback param-puck(float, float);
     callback param-jelolo(int, bool);
     callback param-szin(int, string);
     callback alkalmaz();
@@ -295,6 +296,7 @@ export component EffektFokuszPont inherits Rectangle {
     in property <string> effekt-kulcs;
     in property <[EffektParamAdat]> adatok;
     callback param-csuszka(int, float);
+    callback param-puck(float, float);
     background: #00000000;
     property <float> kep-arany: root.kep.height == 0 ? 1 : root.kep.width / root.kep.height;
     property <float> terulet-arany: root.height == 0 ? 1 : root.width / root.height;
@@ -320,8 +322,10 @@ export component EffektFokuszPont inherits Rectangle {
                     || (esemeny.kind == PointerEventKind.move && self.pressed) {
                     let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
                     let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
-                    root.param-csuszka(0, root.irany ? nx * 2 - 1 : nx);
-                    root.param-csuszka(1, root.irany ? ny * 2 - 1 : ny);
+                    root.param-puck(
+                        root.irany ? nx * 2 - 1 : nx,
+                        root.irany ? ny * 2 - 1 : ny
+                    );
                 }
             }
         }

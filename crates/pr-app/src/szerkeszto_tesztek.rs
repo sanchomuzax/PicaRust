@@ -1,6 +1,6 @@
 //! A képnéző szerkesztőjének viselkedéspróbái (#546).
 
-use super::{filters_mentese, filters_olvasasa, render, Szerkeszto};
+use super::{filters_mentese, filters_olvasasa, render, Elonezet, Szerkeszto};
 use image::{Rgb, RgbImage};
 use std::error::Error;
 use std::io;
@@ -654,5 +654,79 @@ fn tdd546_elozetes_verzio_kirajzolasig_es_uj_betoltesig_ervenyes() -> Result<(),
     assert!(szerkeszto.eredmeny_ervenyes(1, harmadik));
     szerkeszto.uresre();
     assert!(!szerkeszto.eredmeny_ervenyes(1, harmadik));
+    Ok(())
+}
+
+#[test]
+fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa(
+) -> Result<(), Box<dyn Error>> {
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(5);
+    let kep = || Elonezet {
+        kep: std::sync::Arc::new(RgbImage::new(60, 40)),
+        arany: 0.01,
+    };
+    assert!(szerkeszto.kep_betoltve_vagassal(
+        5,
+        "Ansel=1,ff010203;".to_owned(),
+        None,
+        None,
+        kep(),
+    ));
+
+    assert!(szerkeszto.effekt_piszkozat_kezdese("focalzoom", "FocalZoom=1;"));
+    let focalzoom = szerkeszto.effekt_piszkozat_parameterei();
+    assert_eq!(focalzoom[3].maximum, 2000.0);
+    assert_eq!(focalzoom[3].szam, 1005.0);
+    assert!(szerkeszto.effekt_piszkozat_megse().is_some());
+
+    assert!(szerkeszto.effekt_piszkozat_kezdese("ansel", "Ansel=1,ffffffff;"));
+    assert_eq!(
+        szerkeszto.effekt_piszkozat_parameterei()[0].szin,
+        "#ffffff",
+        "az Ansel új piszkozatának mindig fehér a kezdőszíne"
+    );
+    assert!(szerkeszto.effekt_piszkozat_megse().is_some());
+
+    let lanc = szerkeszto.lanc().to_owned();
+    assert!(szerkeszto.kep_betoltve_vagassal(
+        5,
+        lanc,
+        None,
+        None,
+        Elonezet {
+            kep: std::sync::Arc::new(RgbImage::new(60, 40)),
+            arany: 0.02,
+        },
+    ));
+    assert!(szerkeszto.effekt_piszkozat_kezdese("border", "Border=1;"));
+    let border = szerkeszto.effekt_piszkozat_parameterei();
+    assert_eq!(border[2].maximum, 1000.0);
+    assert!((border[5].maximum - 2000.0 / 6.0).abs() < 0.01);
+    assert!(szerkeszto.effekt_piszkozat_megse().is_some());
+    assert!(szerkeszto.effekt_piszkozat_kezdese("roundededges", "RoundedEdges=1;"));
+    let rounded = szerkeszto.effekt_piszkozat_parameterei();
+    assert_eq!(rounded[0].maximum, 1000.0);
+    assert_eq!(rounded[0].szam, 200.0);
+    assert!(szerkeszto.effekt_piszkozat_megse().is_some());
+
+    assert!(szerkeszto.effekt_piszkozat_kezdese("sixties", "Sixties=1;"));
+    assert!(szerkeszto.effekt_piszkozat_szin(1, "#112233").is_some());
+    assert!(szerkeszto.effekt_piszkozat_jelolo(2, false).is_some());
+    assert!(szerkeszto.effekt_piszkozat_alkalmazasa());
+    assert!(szerkeszto.effekt_piszkozat_kezdese("tint", "Tint=1,0.500000,ffffffff;"));
+    assert!(szerkeszto.effekt_piszkozat_szin(1, "#abcdef").is_some());
+    assert!(szerkeszto.effekt_piszkozat_alkalmazasa());
+
+    let mappa = IdeiglenesMappa::uj()?;
+    let ini = mappa.0.join(".picasa.ini");
+    std::fs::write(&ini, "[kep.jpg]\n")?;
+    filters_mentese(&ini, "kep.jpg", szerkeszto.lanc(), szerkeszto.crop())?;
+    let ujranyitott_lanc = filters_olvasasa(&ini, "kep.jpg")?;
+    assert_eq!(ujranyitott_lanc, szerkeszto.lanc());
+    assert!(ujranyitott_lanc.contains("Sixties=1,20.000000,00112233,0;"));
+    assert!(ujranyitott_lanc.contains("Tint=1,0.500000,ffabcdef;"));
+    let ujranyitott = Szerkeszto::betolt(5, ujranyitott_lanc);
+    assert_eq!(ujranyitott.lanc(), szerkeszto.lanc());
     Ok(())
 }

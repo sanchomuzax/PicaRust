@@ -111,11 +111,7 @@ impl Szerkeszto {
                     AlapertekKeplet::KisebbikTizede => szelesseg.min(magassag) / 10.0,
                 };
                 let ertek = match leiras.fajta {
-                    Fajta::Szin => ParamErtek::Szin(if kulcs.eq_ignore_ascii_case("ansel") {
-                        utolso_ansel_szin(&self.lanc).unwrap_or_else(|| leiras.szin.to_owned())
-                    } else {
-                        leiras.szin.to_owned()
-                    }),
+                    Fajta::Szin => ParamErtek::Szin(leiras.szin.to_owned()),
                     Fajta::Jelolo => ParamErtek::Jelolo(alap != 0.0),
                     Fajta::Csuszka | Fajta::Puck => ParamErtek::Szam(alap),
                 };
@@ -143,23 +139,24 @@ impl Szerkeszto {
 
     pub(crate) fn effekt_piszkozat_csuszka(&mut self, index: usize, ertek: f64) -> Option<String> {
         let param = self.effekt_piszkozat.as_mut()?.parameterek.get_mut(index)?;
-        if !matches!(param.leiras.fajta, Fajta::Csuszka | Fajta::Puck) {
+        if !szam_param_beallitasa(param, ertek) {
             return None;
         }
-        let ertek = ertek.clamp(
-            param.minimum.min(param.maximum),
-            param.minimum.max(param.maximum),
-        );
-        let lepes = param.leiras.lepes;
-        let ertek = if lepes > 0.0 {
-            param.minimum + ((ertek - param.minimum) / lepes).round() * lepes
-        } else {
-            ertek
-        };
-        param.ertek = ParamErtek::Szam(ertek.clamp(
-            param.minimum.min(param.maximum),
-            param.minimum.max(param.maximum),
-        ));
+        self.effekt_piszkozat_frissult()
+    }
+
+    /// A képen húzott fókuszpont két koordinátáját egy előnézeti kéréssel frissíti.
+    pub(crate) fn effekt_piszkozat_puck(&mut self, x: f64, y: f64) -> Option<String> {
+        let piszkozat = self.effekt_piszkozat.as_mut()?;
+        let (elso, tobbi) = piszkozat.parameterek.split_at_mut(1);
+        let masodik = tobbi.first_mut()?;
+        if !matches!(elso[0].leiras.fajta, Fajta::Csuszka | Fajta::Puck)
+            || !matches!(masodik.leiras.fajta, Fajta::Csuszka | Fajta::Puck)
+        {
+            return None;
+        }
+        let _ = szam_param_beallitasa(&mut elso[0], x);
+        let _ = szam_param_beallitasa(masodik, y);
         self.effekt_piszkozat_frissult()
     }
 
@@ -182,6 +179,7 @@ impl Szerkeszto {
             return None;
         }
         param.ertek = ParamErtek::Szin(format!("#{}", hex.to_ascii_lowercase()));
+        self.minta_ervenytelenitese();
         self.effekt_piszkozat_frissult()
     }
 
@@ -204,9 +202,31 @@ impl Szerkeszto {
 
     pub(crate) fn effekt_piszkozat_megse(&mut self) -> Option<String> {
         self.effekt_piszkozat.take()?;
+        self.minta_ervenytelenitese();
         self.verzio = self.verzio.wrapping_add(1);
         Some(self.lanc.clone())
     }
+}
+
+fn szam_param_beallitasa(param: &mut FeloldottParam, ertek: f64) -> bool {
+    if !matches!(param.leiras.fajta, Fajta::Csuszka | Fajta::Puck) {
+        return false;
+    }
+    let ertek = ertek.clamp(
+        param.minimum.min(param.maximum),
+        param.minimum.max(param.maximum),
+    );
+    let lepes = param.leiras.lepes;
+    let ertek = if lepes > 0.0 {
+        param.minimum + ((ertek - param.minimum) / lepes).round() * lepes
+    } else {
+        ertek
+    };
+    param.ertek = ParamErtek::Szam(ertek.clamp(
+        param.minimum.min(param.maximum),
+        param.minimum.max(param.maximum),
+    ));
+    true
 }
 
 fn piszkozat_lanc(piszkozat: &EffektPiszkozat) -> String {
@@ -243,27 +263,3 @@ fn piszkozat_lanc(piszkozat: &EffektPiszkozat) -> String {
     lanc
 }
 
-fn utolso_ansel_szin(lanc: &str) -> Option<String> {
-    lanc.split(';').rev().find_map(|resz| {
-        let (nev, ertekek) = resz.split_once('=')?;
-        if !nev.trim().eq_ignore_ascii_case("ansel") {
-            return None;
-        }
-        let mut mezok = ertekek.split(',');
-        if mezok.next()?.trim() != "1" {
-            return None;
-        }
-        let szin = mezok.next()?.trim().to_ascii_lowercase();
-        if mezok.next().is_some() {
-            return None;
-        }
-        let rgb = if szin.len() == 8 && szin.bytes().all(|b| b.is_ascii_hexdigit()) {
-            &szin[2..]
-        } else if szin.len() == 6 && szin.bytes().all(|b| b.is_ascii_hexdigit()) {
-            szin.as_str()
-        } else {
-            return None;
-        };
-        Some(format!("#{rgb}"))
-    })
-}
