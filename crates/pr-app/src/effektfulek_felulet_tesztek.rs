@@ -254,6 +254,52 @@ fn effekt_csempe_shift_visszavonas_ujra_es_ujranyitas() -> Result<(), String> {
 }
 
 #[test]
+fn effekt_torolt_kep_csempeje_nem_marad_az_azonos_sorszamu_kovetkezo_foton() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("547-torolt")?;
+    let album = alap.0.join("album");
+    let piros = RgbImage::from_pixel(320, 240, Rgb([200, 40, 40]));
+    let zold = RgbImage::from_pixel(320, 240, Rgb([40, 170, 70]));
+    let regi = foto_iras(&album.join("a.png"), &piros, ImageFormat::Png)?;
+    let uj = foto_iras(&album.join("b.png"), &zold, ImageFormat::Png)?;
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &[regi.clone(), uj.clone()])?;
+        megnyit(&mut p)?;
+        fulre(&mut p, 2)?;
+        let [r, g, _] = belyeg_pont(&p.rajzol(), 0);
+        assert!(r > 150 && g < 90, "a törlendő kép csempéje piros");
+
+        std::fs::remove_file(&regi.ut).map_err(|h| h.to_string())?;
+        p.kezelo.valtozasok_erkeztek(
+            &p.app,
+            pr_scan::Valtozasok {
+                megszunt_kepek: vec![regi.ut.clone()],
+                ..pr_scan::Valtozasok::default()
+            },
+            vec![pr_scan::Mappa {
+                ut: album.clone(),
+                nev: "album".to_owned(),
+                fotok: vec![uj],
+            }],
+        );
+        // a következő fotó sorszáma (0) és üres lánca ugyanaz, mint a töröltté volt
+        p.kezelo.utem(&p.app);
+        assert!(
+            csempek(&p).iter().all(|a| a.kep.size().width == 0),
+            "a törölt kép csempéje nem maradhat"
+        );
+        p.varj("a következő kép betöltve", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        var_csempere(&mut p, "a következő kép csempéi", |p| mind_kesz(p))?;
+        let [r, g, _] = belyeg_pont(&p.rajzol(), 0);
+        assert!(g > 140 && r < 90, "a következő kép csempéje zöld");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
+#[test]
 fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("547-elavult")?;
     let album = alap.0.join("album");
@@ -282,13 +328,15 @@ fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), S
         let [r, g, _] = belyeg_pont(&jo, 0);
         assert!(g > 140 && r < 90, "a második kép csempéje zöld");
 
-        // késve érkező válasz másik képre, fülre vagy láncra: eldobódik
+        // késve érkező válasz másik képre, fotóra, fülre vagy láncra: eldobódik
+        let (elso, masodik) = (kepek[0].ut.clone(), kepek[1].ut.clone());
         let kek = [0, 0, 255];
         for elavult in [
-            Csempekep::proba(0, "", 2, 0, kek),
-            Csempekep::proba(1, "", 3, 0, kek),
-            Csempekep::proba(1, "sepia=1;", 2, 0, kek),
-            Csempekep::proba(1, "", 2, 0, kek).vagassal("rect64(80000000ffffffff)"),
+            Csempekep::proba((0, &elso), "", 2, 0, kek),
+            Csempekep::proba((1, &elso), "", 2, 0, kek),
+            Csempekep::proba((1, &masodik), "", 3, 0, kek),
+            Csempekep::proba((1, &masodik), "sepia=1;", 2, 0, kek),
+            Csempekep::proba((1, &masodik), "", 2, 0, kek).vagassal("rect64(80000000ffffffff)"),
         ] {
             erkezett(&p.app, &p.kezelo.szerkeszto.borrow(), elavult);
             assert_eq!(belyeg_pont(&p.rajzol(), 0), belyeg_pont(&jo, 0));
@@ -296,7 +344,7 @@ fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), S
         erkezett(
             &p.app,
             &p.kezelo.szerkeszto.borrow(),
-            Csempekep::proba(1, "", 2, 0, kek),
+            Csempekep::proba((1, &masodik), "", 2, 0, kek),
         );
         assert_eq!(belyeg_pont(&p.rajzol(), 0), kek);
 

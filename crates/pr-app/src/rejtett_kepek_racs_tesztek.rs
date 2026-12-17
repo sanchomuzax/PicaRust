@@ -14,6 +14,8 @@ static PROBA_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 #[path = "rejtett_jelszo_felulet_tesztek.rs"]
 mod jelszo_felulet_tesztek;
+#[path = "rejtett_jelszo_menuk_felulet_tesztek.rs"]
+mod jelszo_menuk_felulet_tesztek;
 #[path = "rejtett_jelszoablak_zaras_tesztek.rs"]
 mod jelszoablak_zaras_tesztek;
 #[path = "rejtett_kepek_kepernyokep_tesztek.rs"]
@@ -24,6 +26,10 @@ mod mappalista_tesztek;
 mod rejtett_539_tesztek;
 
 pub(super) fn proba() -> Result<(Proba, PathBuf), String> {
+    proba_magassag(680)
+}
+
+pub(super) fn proba_magassag(magassag: u32) -> Result<(Proba, PathBuf), String> {
     let sorszam = PROBA_SORSZAM.fetch_add(1, Ordering::Relaxed);
     let gyoker = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
@@ -35,7 +41,7 @@ pub(super) fn proba() -> Result<(Proba, PathBuf), String> {
         std::fs::remove_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
     }
     std::fs::create_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
-    let proba = Proba::uj_beallitassal(680, Some(BeallitasIro::indit(gyoker.clone())))?;
+    let proba = Proba::uj_beallitassal(magassag, Some(BeallitasIro::indit(gyoker.clone())))?;
     proba
         .kezelo
         .allapot

@@ -1,23 +1,46 @@
 //! Az „Áthelyezés új mappába” ablak (#548): megnyitás, válasz, majd a mappa létrehozása és a
 //! kötegelt áthelyezés háttérszálon. Mérce: PicasaPy `moveSelectionToNewFolder`: az OK után nincs
-//! külön megerősítés, névütközésnél átnevezés.
+//! külön megerősítés, névütközésnél átnevezés. A zene `Tallózás…` gombja (#562) a fájlválasztót
+//! szintén háttérszálon nyitja, hogy a felület közben éljen.
 
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::Arc;
 
 use pr_ini::tulajdonsag::MappaTulajdonsagok;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
+use super::super::racs_felulet::FeluletiEsemeny;
 use super::{bezar, AthelyezesKezelo, Szakasz};
 use crate::athelyezes::{self, naptar, uj_mappa};
+use crate::fajlvalaszto::{self, FajlValaszto};
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, NaptarNap, UjMappaAllapot};
 
 /// A PicasaPy `untitledFolderName`.
 const NEVTELEN: &str = "Névtelen";
 
-/// Az ablak visszahívásai: a dátum ellenőrzése és a lenyíló naptár.
-pub(super) fn bekot(app: &AppWindow) {
+/// A zenefájl választása: a cserélhető választó és a nyitva lévő ablak eredménye.
+pub(super) struct ZeneValasztas {
+    pub(super) valaszto: FajlValaszto,
+    pub(super) fut: Option<Receiver<Result<Option<PathBuf>, String>>>,
+}
+
+impl Default for ZeneValasztas {
+    fn default() -> Self {
+        Self {
+            valaszto: fajlvalaszto::rendszer_valaszto(),
+            fut: None,
+        }
+    }
+}
+
+/// Az ablak visszahívásai: a zene gombja, a dátum ellenőrzése és a lenyíló naptár.
+pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     let mezok = app.global::<UjMappaAllapot>();
+    let ki = felulet_ki.clone();
+    mezok.on_zene_tallozas(move || {
+        let _ = ki.send(FeluletiEsemeny::AthelyezesZeneTallozas);
+    });
     mezok.on_datum_jo(|szoveg| uj_mappa::datum_iso(&szoveg).is_some());
     let gyenge = app.as_weak();
     mezok.on_naptar_nyit(move || {
@@ -62,6 +85,9 @@ impl AthelyezesKezelo {
         mezok.set_datum(uj_mappa::datum_mezo(&uj_mappa::kezdo_datum(felvetel, ma)).into());
         mezok.set_zene_be(false);
         mezok.set_zene(Default::default());
+        mezok.set_zene_hiba(Default::default());
+        // egy korábbi, még nyitott választó eredménye nem ide tartozik
+        self.zene.fut = None;
         mezok.set_hely(Default::default());
         mezok.set_leiras(Default::default());
         mezok.set_naptar_nyitva(false);
@@ -71,9 +97,46 @@ impl AthelyezesKezelo {
         self.szakasz = Szakasz::UjMappa(utak);
     }
 
+    /// A `Tallózás…`: csak bejelölt zenénél, egyszerre egy választóval, külön szálon.
+    pub(in super::super) fn zene_tallozas(&mut self, app: &AppWindow) {
+        let mezok = app.global::<UjMappaAllapot>();
+        let nyitva = matches!(self.szakasz, Szakasz::UjMappa(_));
+        if !nyitva || !mezok.get_zene_be() || self.zene.fut.is_some() {
+            return;
+        }
+        mezok.set_zene_hiba(Default::default());
+        let valaszto = Arc::clone(&self.zene.valaszto);
+        let (ki, be) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = ki.send(valaszto(&fajlvalaszto::zene_szuro()));
+        });
+        self.zene.fut = Some(be);
+    }
+
+    /// Az időzítőütemben: a választott útvonal a mezőbe kerül, Mégse után a mező marad.
+    pub(super) fn zene_utem(&mut self, app: &AppWindow) {
+        let Some(be) = &self.zene.fut else { return };
+        let eredmeny = match be.try_recv() {
+            Ok(eredmeny) => eredmeny,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("a választó megszakadt".to_owned()),
+        };
+        self.zene.fut = None;
+        let mezok = app.global::<UjMappaAllapot>();
+        match eredmeny {
+            Ok(Some(ut)) => mezok.set_zene(ut.to_string_lossy().as_ref().into()),
+            Ok(None) => {}
+            Err(hiba) => {
+                crate::naplo(&format!("zene tallozas: {hiba}"));
+                mezok.set_zene_hiba(format!("A fájlválasztó nem indult el: {hiba}").into());
+            }
+        }
+    }
+
     /// OK vagy Enter: a mappa az első kép mappájában jön létre, a képek oda kerülnek.
     pub(super) fn uj_mappa_valasz(&mut self, app: &AppWindow, utak: Vec<PathBuf>, kod: i32) {
         bezar(app);
+        self.zene.fut = None;
         if kod == 0 {
             return;
         }

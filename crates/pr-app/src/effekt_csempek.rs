@@ -3,7 +3,7 @@
 //! lánccal, a szerkesztő vágásával és a csempe effektjével (PicasaPy
 //! `effect_thumbnails.py`).
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -25,10 +25,12 @@ use crate::{AppWindow, EffektAllapot, EffektCsempeAdat};
 const FORRAS_EL: u32 = 200;
 const CSEMPE_EL: u32 = 80;
 
-/// Mihez készül egy csempekép: a kép, a lánca és a látható fül.
+/// Mihez készül egy csempekép: a kép, a lánca és a látható fül. A fotó útvonala is
+/// kell: törlés vagy mappaváltozás után ugyanaz a sorszám már másik fotóé.
 #[derive(Clone, PartialEq, Eq)]
 struct Kulcs {
     id: usize,
+    foto: Option<PathBuf>,
     lanc: String,
     crop: Option<String>,
     ful: i32,
@@ -51,10 +53,17 @@ pub struct Csempekep {
 #[cfg(test)]
 impl Csempekep {
     /// Próbához: egy tetszőleges kérésre válaszoló, egyszínű csempekép.
-    pub(crate) fn proba(id: usize, lanc: &str, ful: i32, sorszam: usize, szin: [u8; 3]) -> Self {
+    pub(crate) fn proba(
+        (id, foto): (usize, &Path),
+        lanc: &str,
+        ful: i32,
+        sorszam: usize,
+        szin: [u8; 3],
+    ) -> Self {
         Self {
             kulcs: Kulcs {
                 id,
+                foto: Some(foto.to_owned()),
                 lanc: lanc.to_owned(),
                 crop: None,
                 ful,
@@ -75,6 +84,9 @@ impl Csempekep {
     }
 }
 
+/// A látható csempék gazdája: a fül, a kép sorszáma és a fotó útvonala.
+type Lathato = (i32, Option<usize>, Option<PathBuf>);
+
 /// A csempeképek háttérszála és a felület szálának nyilvántartása.
 #[derive(Clone)]
 pub(crate) struct CsempeMunkas {
@@ -83,7 +95,7 @@ pub(crate) struct CsempeMunkas {
     /// Amit utoljára kértünk.
     kert: RefCell<Option<Kulcs>>,
     /// Melyik fül és kép csempéi vannak a felületen.
-    lathato: Cell<Option<(i32, Option<usize>)>>,
+    lathato: RefCell<Option<Lathato>>,
 }
 
 impl CsempeMunkas {
@@ -112,12 +124,12 @@ impl CsempeMunkas {
         Self {
             ki,
             kert: RefCell::new(None),
-            lathato: Cell::new(None),
+            lathato: RefCell::new(None),
         }
     }
 
     fn elvet(&self) {
-        self.lathato.set(None);
+        *self.lathato.borrow_mut() = None;
         if self.kert.borrow_mut().take().is_some() {
             let _ = self.ki.send(None);
         }
@@ -216,14 +228,15 @@ pub(crate) fn utem(
     }
     let szerkeszto = szerkeszto.borrow();
     let id = szerkeszto.kep_id();
-    if munkas.lathato.get() != Some((ful, id)) {
+    let lathato = Some((ful, id, szerkeszto.foto_ut().map(Path::to_owned)));
+    if *munkas.lathato.borrow() != lathato {
         munkas.elvet();
         let adatok: Vec<EffektCsempeAdat> = effekt_katalogus::ful_csempei(ful)
             .iter()
             .map(felulet_adat)
             .collect();
         effekt.set_csempek(ModelRc::new(VecModel::from(adatok)));
-        munkas.lathato.set(Some((ful, id)));
+        *munkas.lathato.borrow_mut() = lathato;
     }
     let (Some(id), Some(eredeti)) = (id, szerkeszto.eredeti()) else {
         // betöltés közben: a megérkező kép akkor is új kérés, ha a sorszám és a lánc ugyanaz
@@ -234,6 +247,7 @@ pub(crate) fn utem(
     };
     let kulcs = Kulcs {
         id,
+        foto: szerkeszto.foto_ut().map(Path::to_owned),
         lanc: szerkeszto.lanc().to_owned(),
         crop: szerkeszto.crop().map(str::to_owned),
         ful,
@@ -266,6 +280,7 @@ pub(crate) fn erkezett(app: &AppWindow, szerkeszto: &Szerkeszto, csempe: Csempek
     let kulcs = &csempe.kulcs;
     if effekt.get_ful() != kulcs.ful
         || szerkeszto.kep_id() != Some(kulcs.id)
+        || szerkeszto.foto_ut() != kulcs.foto.as_deref()
         || szerkeszto.lanc() != kulcs.lanc
         || szerkeszto.crop() != kulcs.crop.as_deref()
     {
@@ -336,6 +351,7 @@ mod tesztek {
         let kerelem = Kerelem {
             kulcs: Kulcs {
                 id: 0,
+                foto: Some(foto.clone()),
                 lanc: lanc.to_owned(),
                 crop: crop.map(str::to_owned),
                 ful,

@@ -21,10 +21,11 @@ export global HelyiMenuAllapot {
     // a rács kijelölése (a racs_felulet.rs írja): a kijelölt képek száma és a rács szerinti első
     in property <int> kijelolt-db: 0;
     in property <int> elso-kijelolt: -1;
-    // a jobb kattintott mappasor (az oldalsáv írja a menükérés előtt): útvonala, és hogy a
-    // fanézet köztes, saját kép nélküli sora-e
+    // a jobb kattintott mappasor (az oldalsáv írja a menükérés előtt): útvonala, köztes volta, és
+    // hogy a Rejtett mappák fejléce-e
     in-out property <string> mappa-ut;
     in-out property <bool> mappa-koztes;
+    in-out property <bool> mappa-rejtett;
     // a szövegmező-menü jele a `MenuAllapot.nyitott` értékében (#516)
     out property <int> szoveg-jel: 1002;
     // igaz, ha a nyitott menü egy szövegmezőé (#516): ilyenkor a mező megtartja a fókuszt és a
