@@ -57,6 +57,9 @@ pub(crate) struct Szerkeszto {
     deritofeny_csuszka: f64,
     deritofeny_megszakitas_elotti: Option<f64>,
     deritofeny_latogatas_alap: Option<String>,
+    finom_latogatas: Option<finomhangolas::FinomLatogatas>,
+    finom_csuszkak: finomhangolas::FinomErtekek,
+    finom_megszakitas_elotti: Option<finomhangolas::FinomErtekek>,
     verzio: u64,
     betoltes_verzio: u64,
     kirajzolt_verzio: u64,
@@ -106,6 +109,7 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
+        self.finom_latogatas_lezar();
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -125,6 +129,7 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
+        self.finom_latogatas_lezar();
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -210,7 +215,14 @@ impl Szerkeszto {
 
     pub(crate) fn feluleti_allapot(&self) -> SzerkesztoAllapot {
         let fill = self.deritofeny_elonezet.unwrap_or(self.deritofeny_csuszka);
+        let finom = self.finom_csuszkak();
+        let [r, g, b] = self.finom_semleges_szin().unwrap_or([0, 0, 0]);
         SzerkesztoAllapot {
+            finom_fill: finom.fill as f32,
+            finom_highlights: finom.highlights as f32,
+            finom_shadows: finom.shadows as f32,
+            finom_temperature: finom.temperature as f32,
+            finom_semleges: slint::Color::from_rgb_u8(r, g, b),
             visszavonas: self.visszavonas_felirat().into(),
             ujra: self.ujra_felirat().into(),
             visszavonhato: self.visszavonhato(),
@@ -359,6 +371,7 @@ impl Szerkeszto {
 
     /// Más művelet vagy fülváltás lezárja az aktuális csúszkalátogatást.
     pub(crate) fn deritofeny_latogatas_lezar(&mut self) {
+        self.finom_latogatas_lezar();
         self.deritofeny_latogatas_alap = None;
         self.deritofeny_elonezet = None;
         self.deritofeny_csuszka = 0.0;
@@ -396,6 +409,7 @@ impl Szerkeszto {
     }
 
     fn rogzit(&mut self, uj_lanc: String, muvelet: String) {
+        self.finom_latogatas_lezar();
         self.visszavonas.push(Elozmeny {
             lanc: self.lanc.clone(),
             muvelet,
@@ -634,6 +648,9 @@ fn napok_szama(ev: u32, ho: u32, nap: u32) -> i64 {
     let era_napja = ev_ciklusban * 365 + ev_ciklusban / 4 - ev_ciklusban / 100 + ev_napja;
     era * 146_097 + era_napja - 719_468
 }
+
+#[path = "szerkeszto_finomhangolas.rs"]
+mod finomhangolas;
 
 #[cfg(test)]
 #[path = "szerkeszto_tesztek.rs"]

@@ -81,6 +81,14 @@ pub enum Eredmeny {
     },
     /// Egy effektcsempe elkészült előnézete (#547).
     EffektCsempe(crate::effekt_csempek::Csempekep),
+    /// A Finomhangolás pipettájának színmintája (#551). A felület csak akkor fogadja el, ha a kép
+    /// sorszáma, az útvonala és a látogatás előtti lánc még ugyanaz, mint a kéréskor.
+    SzerkesztoMinta {
+        id: usize,
+        foto: PathBuf,
+        alap: String,
+        minta: Option<[u8; 3]>,
+    },
     DiavetitesKep {
         ut: PathBuf,
         kep: Option<Pixelek>,

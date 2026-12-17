@@ -27,6 +27,17 @@ struct MentesMunka {
     crop: Option<String>,
 }
 
+/// A pipetta mintavétele: a látogatás előtti lánc képén a normált pont területátlaga (#551).
+pub(crate) struct MintaKeres {
+    pub(crate) id: usize,
+    pub(crate) foto: PathBuf,
+    pub(crate) alap: String,
+    pub(crate) eredeti: Elonezet,
+    pub(crate) crop: Option<String>,
+    pub(crate) nx: f64,
+    pub(crate) ny: f64,
+}
+
 #[cfg(test)]
 type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 #[cfg(test)]
@@ -37,6 +48,7 @@ type RenderTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 pub(crate) struct SzerkesztoMunkas {
     render: Sender<RenderMunka>,
     mentes: Sender<MentesMunka>,
+    minta: Sender<MintaKeres>,
     pub(crate) csempek: CsempeMunkas,
     mentes_fuggoben: Arc<MentesSzamlalo>,
     #[cfg(test)]
@@ -75,7 +87,30 @@ impl SzerkesztoMunkas {
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
+        let (minta_ki, minta_be) = mpsc::channel::<MintaKeres>();
+        let minta_eredmeny = eredmeny_ki.clone();
         let csempek = CsempeMunkas::indit(eredmeny_ki.clone());
+        std::thread::spawn(move || {
+            crate::prioritas::sajat_szal(crate::prioritas::HATTER);
+            while let Ok(munka) = minta_be.recv() {
+                let minta = crate::finomhangolas_minta::minta_szin(
+                    &munka.eredeti,
+                    &munka.alap,
+                    munka.crop.as_deref(),
+                    munka.nx,
+                    munka.ny,
+                );
+                let kuldve = minta_eredmeny.send(Eredmeny::SzerkesztoMinta {
+                    id: munka.id,
+                    foto: munka.foto,
+                    alap: munka.alap,
+                    minta,
+                });
+                if kuldve.is_err() {
+                    break;
+                }
+            }
+        });
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(mut munka) = render_be.recv() {
@@ -159,6 +194,7 @@ impl SzerkesztoMunkas {
         Self {
             render: render_ki,
             mentes: mentes_ki,
+            minta: minta_ki,
             csempek,
             mentes_fuggoben,
             #[cfg(test)]
@@ -183,6 +219,11 @@ impl SzerkesztoMunkas {
             lanc,
             crop,
         });
+    }
+
+    /// A pipetta mintavétele a háttérszálon; a választ `Eredmeny::SzerkesztoMinta` hozza vissza.
+    pub(crate) fn minta(&self, keres: MintaKeres) {
+        let _ = self.minta.send(keres);
     }
 
     pub(crate) fn mentes(

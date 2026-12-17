@@ -462,6 +462,23 @@ impl Kezelo {
             | Eredmeny::SzerkesztoKep { .. }
             | Eredmeny::SzerkesztoMentes { .. }
             | Eredmeny::EffektCsempe(_) => {}
+            Eredmeny::SzerkesztoMinta {
+                id,
+                foto,
+                alap,
+                minta,
+            } => nezo_felulet::minta_erkezett(
+                app,
+                &self.allapot,
+                &self.szerkeszto,
+                self.szerkeszto_munkas.as_ref(),
+                nezo_felulet::MintaValasz {
+                    id,
+                    foto,
+                    alap,
+                    minta,
+                },
+            ),
             Eredmeny::DiavetitesKep { ut, kep } => {
                 self.diavetites.borrow_mut().kep_erkezett(app, &ut, kep);
             }

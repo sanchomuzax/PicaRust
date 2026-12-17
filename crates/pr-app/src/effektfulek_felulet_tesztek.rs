@@ -310,15 +310,18 @@ fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), S
 }
 
 #[test]
-fn effekt_hatodik_ful_gorgetheto_es_a_masodik_nem_valt() -> Result<(), String> {
+fn effekt_hatodik_ful_gorgetheto_es_a_masodik_a_finomhangolas() -> Result<(), String> {
     let (alap, foto) = egy_kepes_album("547-gorgetes")?;
     let album = alap.0.join("album");
     let kepek = vec![foto];
     std::thread::spawn(move || -> Result<(), String> {
         let mut p = Proba::uj(&album, &kepek)?;
         megnyit(&mut p)?;
-        // a Finomhangolás fül külön jegy
+        // a Finomhangolás fül (#551) a többihez hasonlóan vált, és vissza is lehet lépni
         let (x, y) = ful_kozep(1);
+        p.kattint(x, y);
+        assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 1);
+        let (x, y) = ful_kozep(0);
         p.kattint(x, y);
         assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 0);
         // a Gyakori javítások fülön a rácshely nem effekt
