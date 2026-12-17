@@ -60,6 +60,8 @@ pub(crate) struct Szerkeszto {
     finom_latogatas: Option<finomhangolas::FinomLatogatas>,
     finom_csuszkak: finomhangolas::FinomErtekek,
     finom_megszakitas_elotti: Option<finomhangolas::FinomErtekek>,
+    /// A pipetta mintakérésének generációja: minden lánc-művelet és minden új kérés lépteti.
+    minta_generacio: u64,
     verzio: u64,
     betoltes_verzio: u64,
     kirajzolt_verzio: u64,
@@ -158,7 +160,10 @@ impl Szerkeszto {
             return false;
         }
         let verzio = self.verzio;
+        // a számláló a képbetöltésen át is nő: a régi kép késői mintája ne kaphasson újra egyező számot
+        let minta_generacio = self.minta_generacio.wrapping_add(1);
         *self = Self::betolt(kep_id, lanc);
+        self.minta_generacio = minta_generacio;
         self.foto_ut = foto_ut;
         self.eredeti = Some(eredeti.into());
         self.crop = crop.clone();
@@ -348,6 +353,7 @@ impl Szerkeszto {
             self.rogzit(uj_lanc, "Derítőfény".to_owned());
             self.deritofeny_latogatas_alap = (ertek_szam != 0.0).then_some(alap);
         } else {
+            self.minta_ervenytelenitese();
             self.lanc = uj_lanc;
             self.ujra.clear();
             self.crop_frissitese();

@@ -8,8 +8,12 @@ use pr_scan::Valtozasok;
 use super::*;
 use crate::{EffektAllapot, FinomAllapot};
 
+#[path = "finomhangolas_billentyu_tesztek.rs"]
+mod billentyu;
 #[path = "finomhangolas_kep_tesztek.rs"]
 mod kep;
+#[path = "finomhangolas_keso_minta_tesztek.rs"]
+mod keso_minta;
 
 /// A fülgombok közepe: a Gyakori javítások és a Finomhangolás.
 const FUL_GYAKORI: (f32, f32) = (26.0, 97.0);
@@ -714,11 +718,14 @@ fn finomhangolas_a_keso_pipetta_minta_masik_kepre_vagy_masik_alapra_eldobodik() 
                 && p.kezelo.szerkeszto.borrow().foto_ut() == Some(b.ut.as_path())
         })?;
 
+        // a válaszok a szerkesztő mostani generációját viszik: itt a kép és az alap dönt
+        let generacio = p.kezelo.szerkeszto.borrow().minta_generacio();
         // az első képre indított mintavétel válasza már a másodikat nézi: eldobódik
         let kes = Eredmeny::SzerkesztoMinta {
             id: 0,
             foto: a.ut.clone(),
             alap: String::new(),
+            generacio,
             minta: Some([200, 10, 10]),
         };
         p.kezelo.egy_eredmeny(&p.app, kes);
@@ -728,6 +735,7 @@ fn finomhangolas_a_keso_pipetta_minta_masik_kepre_vagy_masik_alapra_eldobodik() 
             id: 1,
             foto: b.ut.clone(),
             alap: "autolight=1;".to_owned(),
+            generacio,
             minta: Some([200, 10, 10]),
         };
         p.kezelo.egy_eredmeny(&p.app, masik_alap);
@@ -744,6 +752,7 @@ fn finomhangolas_a_keso_pipetta_minta_masik_kepre_vagy_masik_alapra_eldobodik() 
             id: 1,
             foto: b.ut.clone(),
             alap: String::new(),
+            generacio,
             minta: Some([200, 10, 10]),
         };
         p.kezelo.egy_eredmeny(&p.app, jo);

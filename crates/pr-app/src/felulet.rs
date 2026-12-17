@@ -466,6 +466,7 @@ impl Kezelo {
                 id,
                 foto,
                 alap,
+                generacio,
                 minta,
             } => nezo_felulet::minta_erkezett(
                 app,
@@ -476,6 +477,7 @@ impl Kezelo {
                     id,
                     foto,
                     alap,
+                    generacio,
                     minta,
                 },
             ),

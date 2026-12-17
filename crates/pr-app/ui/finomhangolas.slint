@@ -1,7 +1,9 @@
 // A szerkesztő 2., Finomhangolás füle (#551): a PicasaPy EditorFinetunePanel megfelelője.
 // A csúszkák 191x27-esek, mind az x 30-on, 54 képpontos osztásközzel; a feliratuk a csúszka fölött,
 // középre zárva. A fény-pálca a Kiemelések és Árnyékok mellett, a szín-pálca, a pipetta és a
-// színminta korongja az Alapszínválasztás sorában áll.
+// színminta korongja az Alapszínválasztás sorában áll. A csúszka kattintásra fókuszt kap, és a
+// bal/jobb nyíl a tartomány 2%-ával lépteti (PicasaPy); fülváltáskor a fókusz a panel horgonyára,
+// a néző bezárásakor az alkalmazás billentyűkezelőjére áll vissza.
 
 // A pipetta kapcsolója és a nagy képre kattintás mintavétele; a csúszkák értékei a
 // SzerkesztoAllapot-ból jönnek, így minden állapotfrissítéssel együtt mozognak.
@@ -20,6 +22,12 @@ component Csuszka inherits Rectangle {
     in property <bool> szerkesztheto;
     callback esemeny(string, float);
 
+    // billentyűs lépés a PicasaPy PicasaSlider.leptesAranya szerint: a tartomány 2%-a; a lépések
+    // az egér húzásához hasonlóan előnézetet adnak, és a billentyű felengedésekor (vagy a fókusz
+    // elvesztésekor) véglegesülnek, egy látogatásban
+    property <float> billentyu-lepes: (root.ig - root.tol) * 0.02;
+    property <bool> lepett;
+
     property <length> fogantyu-x:
         round((clamp(root.ertek, root.tol, root.ig) - root.tol) / (root.ig - root.tol) * 175) * 1px;
     property <bool> nyomva: ta.pressed;
@@ -30,6 +38,51 @@ component Csuszka inherits Rectangle {
 
     function innen(x: length) -> float {
         return root.tol + clamp((x - 8px) / 175px, 0, 1) * (root.ig - root.tol);
+    }
+
+    function lep(irany: int) {
+        root.lepett = true;
+        root.esemeny(root.muvelet, clamp(root.ertek + irany * root.billentyu-lepes, root.tol, root.ig));
+    }
+
+    function billentyu-veglegesit() {
+        if (root.lepett) {
+            root.lepett = false;
+            root.esemeny("finom-veglegesit", 0);
+        }
+    }
+
+    // a fókuszt a lenyomás adja (explicit focus() hívással); a nyilak csak fókusszal érnek ide,
+    // minden más billentyű továbbmegy a néző billentyűkezelőjéhez
+    fokusz := FocusScope {
+        enabled: root.szerkesztheto;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (!root.szerkesztheto || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                return reject;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.lep(-1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.lep(1);
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            if (root.lepett && (event.text == Key.LeftArrow || event.text == Key.RightArrow)) {
+                root.billentyu-veglegesit();
+                return accept;
+            }
+            reject
+        }
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.billentyu-veglegesit();
+            }
+        }
     }
 
     Rectangle {
@@ -87,6 +140,7 @@ component Csuszka inherits Rectangle {
         }
         pointer-event(esemeny) => {
             if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down {
+                fokusz.focus();
                 root.esemeny(root.muvelet, root.innen(self.mouse-x));
             } else if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up {
                 root.esemeny(root.muvelet, root.innen(self.mouse-x));
