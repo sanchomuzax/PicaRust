@@ -22,6 +22,8 @@ mod jelszoablak_zaras_tesztek;
 mod kepernyokep_tesztek;
 #[path = "rejtett_mappalista_tesztek.rs"]
 mod mappalista_tesztek;
+#[path = "rejtett_kepek_539_tesztek.rs"]
+mod rejtett_539_tesztek;
 
 pub(super) fn proba() -> Result<(Proba, PathBuf), String> {
     proba_magassag(680)

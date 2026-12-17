@@ -524,3 +524,77 @@ fn a_rejtett_fejlec_helyimenu_es_beallitas_kepernyokepe_a_picasapyval_egyezik() 
     );
     Ok(())
 }
+
+const ALBUM_INI: &str = "[.album:nyaralas]\nname=Nyaralás\ntoken=nyaralas\n";
+const ALBUMSOROK: (u32, u32, u32, u32) = (0, 86, 230, 44);
+
+#[test]
+fn az_album_darabszama_rejtett_kepekkel_a_picasapyval_egyezik() -> Result<(), String> {
+    let alap = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?
+        .join(".tmp")
+        .join(format!("pr-539-kepernyokep-{}", std::process::id()));
+    if alap.exists() {
+        std::fs::remove_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::create_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
+    let _tak = Torles(&alap);
+
+    // A referenciát a `tests/albumok_rejtett_kep_picasapy.py` készíti ugyanerről a képtárról.
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    minta_keptar_letrehoz(&keptar)?;
+    std::fs::write(
+        keptar.join("2024-nyar").join(".picasa.ini"),
+        format!(
+            "[kep-0.jpg]\nhidden=yes\n{ALBUM_INI}[kep-1.jpg]\nalbums=nyaralas\n\
+             [kep-2.jpg]\nalbums=nyaralas\n"
+        ),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        keptar.join("2025-tel").join(".picasa.ini"),
+        format!("[Picasa]\nP2category=Hidden Folders\n{ALBUM_INI}[tel-0.jpg]\nalbums=nyaralas\n"),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    beallitas_tar::kiir(
+        &gyorstar,
+        &[
+            (
+                crate::mappalista_nezet::KULCS_FA_NEZET,
+                crate::mappalista_nezet::TaroltErtek::Logikai(false),
+            ),
+            (
+                crate::mappalista_nezet::KULCS_RENDEZES,
+                crate::mappalista_nezet::TaroltErtek::Szoveg("name".to_owned()),
+            ),
+            (
+                beallitas_tar::KULCS_REJTETT_KEPEK,
+                crate::mappalista_nezet::TaroltErtek::Logikai(true),
+            ),
+        ],
+    )?;
+    kijelolt_mappat_olvasottra_allit(&keptar, &gyorstar)?;
+    let picasapy = betolt(&crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-albumok-rejtett/picasapy-albumok-rejtett.png",
+    )?)?;
+
+    let kimenet = gyorstar.join("picarust-albumok-rejtett.png");
+    crate::kepernyokep::keszit(&kepernyokep_cel(&keptar, &gyorstar, &kimenet, 680))?;
+    let elteres = merd_teruletet(
+        "albumsorok-rejtettekkel",
+        &betolt(&kimenet)?,
+        ALBUMSOROK,
+        &picasapy,
+        ALBUMSOROK,
+    )?;
+    assert!(
+        elteres.egyezik(HATAR),
+        "albumsorok-rejtettekkel > 5%: {}/{}",
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
+    );
+    Ok(())
+}

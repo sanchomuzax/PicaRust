@@ -183,7 +183,11 @@ impl DiavetitesKezelo {
         self.oldalsav
             .as_ref()
             .and_then(|o| o.try_borrow().ok())
-            .is_some_and(|ok| ok.albumok.albumlista.rejtett(ut))
+            .is_some_and(|ok| {
+                ok.albumok
+                    .albumlista
+                    .rejtett_idorendben(ut, ok.albumok.rejtettek_latszanak_e())
+            })
     }
 
     fn gyujtemeny_diai(&self, azonosito: &str) -> Vec<DiaElem> {
@@ -208,10 +212,15 @@ impl DiavetitesKezelo {
             if let Some(oldalsav) = &self.oldalsav {
                 if let Ok(ok) = oldalsav.try_borrow() {
                     if let Some(felretett) = ok.albumok.felretett() {
+                        let latszanak = ok.albumok.rejtettek_latszanak_e();
                         return felretett
                             .mappa_fotok(Path::new(ut))
                             .into_iter()
-                            .filter(|foto| !ok.albumok.albumlista.rejtett(&foto.ut))
+                            .filter(|foto| {
+                                !ok.albumok
+                                    .albumlista
+                                    .rejtett_idorendben(&foto.ut, latszanak)
+                            })
                             .map(|foto| DiaElem {
                                 grid_id: None,
                                 felirat: allapot.felirat_utja(&foto.ut),
@@ -225,11 +234,13 @@ impl DiavetitesKezelo {
         } else if let Some(token) = azonosito.strip_prefix("album:") {
             if let Some(oldalsav) = &self.oldalsav {
                 if let Ok(ok) = oldalsav.try_borrow() {
+                    let latszanak = ok.albumok.rejtettek_latszanak_e();
                     return ok
                         .albumok
                         .albumlista
-                        .lathato_tagok(token)
+                        .tagok(token, latszanak)
                         .into_iter()
+                        .filter(|ut| !ok.albumok.albumlista.rejtett_idorendben(ut, latszanak))
                         .map(|ut| DiaElem {
                             grid_id: allapot.fotok.iter().position(|f| f.ut == ut),
                             felirat: allapot.felirat_utja(&ut),

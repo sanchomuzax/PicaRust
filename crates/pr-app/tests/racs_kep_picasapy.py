@@ -381,6 +381,7 @@ def kepeket_keszit(
     menusor_kijelolt: bool = False,
     gyoker_mappa_nevek: tuple[str, ...] | None = None,
     rejtett: bool = False,
+    tovabbi_ini: dict[str, str] | None = None,
 ) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
@@ -411,6 +412,9 @@ def kepeket_keszit(
         (keptar / "2025-tel" / ".picasa.ini").write_text(
             "[Picasa]\nP2category=Hidden Folders\n", encoding="utf-8"
         )
+    for mappa_nev, ini_szoveg in (tovabbi_ini or {}).items():
+        with (keptar / mappa_nev / ".picasa.ini").open("a", encoding="utf-8") as ini:
+            ini.write(ini_szoveg)
     (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
     figyelt_mappak = (
         [keptar / nev for nev in gyoker_mappa_nevek]

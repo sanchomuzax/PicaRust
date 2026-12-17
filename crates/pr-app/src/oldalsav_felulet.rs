@@ -132,7 +132,7 @@ pub(crate) struct OldalsavKezelo {
 }
 
 impl OldalsavKezelo {
-    pub(super) fn uj(
+    pub(crate) fn uj(
         tarolt: &TaroltBeallitas<'_>,
         lista: Rc<VecModel<MappaElem>>,
         rendszer_mappak: RendszerMappak,
@@ -227,7 +227,7 @@ impl OldalsavKezelo {
         self.szinkronizal(app);
     }
 
-    pub(super) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
+    pub(crate) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
         let elso = !self.volt_nezet_adat;
         self.volt_nezet_adat = true;
         self.nezet_sorok = sorok;
@@ -246,7 +246,7 @@ impl OldalsavKezelo {
         self.alkalmaz_mappak(app, mappak);
     }
 
-    pub(super) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+    pub(crate) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
         self.nezet_sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
         self.frissit_adatok();
         self.szinkronizal(app);
@@ -484,6 +484,10 @@ impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
 
     fn albumban(&self) -> bool {
         self.albumok.aktiv_e()
+    }
+
+    fn rejtettek_latszanak(&self) -> bool {
+        self.rejtettek_latszanak
     }
 
     fn mappa_megnyitva(&mut self, app: &AppWindow, ut: &str) {
