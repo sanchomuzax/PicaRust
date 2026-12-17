@@ -22,6 +22,7 @@ pub(super) fn indulo_beallitas(
     app: &AppWindow,
     (latszik, lenyomat): (Option<String>, Option<String>),
 ) {
+    kezelo.rejtett_beallitas_betoltve = true;
     let tarolt = latszik.as_deref().is_some_and(igaz);
     let mut jelszo = kezelo.rejtett_jelszo.borrow_mut();
     if !jelszo.van_jelszo() {
@@ -39,6 +40,9 @@ pub(super) fn indulo_beallitas(
 }
 
 pub(crate) fn kapcsolo(kezelo: &mut Kezelo, app: &AppWindow) {
+    if !kezelo.rejtett_beallitas_betoltve {
+        return;
+    }
     let latszik = app
         .global::<RejtettJelszoAllapot>()
         .get_rejtettek_latszanak();
@@ -237,7 +241,12 @@ fn rejtett_mappakat_ujraolvas(kezelo: &Kezelo) {
     let Some(gyorstar) = kezelo.gyorstar.clone() else {
         return;
     };
-    crate::munkasok::indit_rejtett_mappak_ujraolvasast(gyorstar, kezelo.eredmeny_kuldo().clone());
+    let mappak = kezelo.teljes_konyvtar();
+    crate::munkasok::indit_rejtett_mappak_ujraolvasast_mappakkal(
+        gyorstar,
+        mappak,
+        kezelo.eredmeny_kuldo().clone(),
+    );
 }
 
 fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {

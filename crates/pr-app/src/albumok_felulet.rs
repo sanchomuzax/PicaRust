@@ -63,7 +63,16 @@ impl AlbumokKezelo {
         self.albumlista
             .albumok()
             .iter()
-            .map(slint_album_elem)
+            .filter_map(|sor| {
+                let db = self
+                    .albumlista
+                    .sor_tagjai(sor, self.rejtettek_latszanak)
+                    .count();
+                if sor.tipus() == AlbumSorTipus::LegutobbFrissitett && db == 0 {
+                    return None;
+                }
+                Some(slint_album_elem(sor, db))
+            })
             .collect()
     }
 
@@ -114,6 +123,10 @@ impl AlbumokKezelo {
 
     pub(crate) fn rejtettek_latszanak(&mut self, latszanak: bool) {
         self.rejtettek_latszanak = latszanak;
+    }
+
+    pub(crate) fn rejtettek_latszanak_e(&self) -> bool {
+        self.rejtettek_latszanak
     }
 
     pub(crate) fn konyvtar_valtozott(&mut self, mappak: &[Mappa]) {
@@ -183,7 +196,7 @@ impl AlbumokKezelo {
     }
 }
 
-fn slint_album_elem(sor: &AlbumSor) -> AlbumElem {
+fn slint_album_elem(sor: &AlbumSor, db: usize) -> AlbumElem {
     let nev = match sor.nev() {
         Some(nev) if !nev.trim().is_empty() => match nev {
             "Recently Updated" => "Legutóbb frissítve".to_owned(),
@@ -202,7 +215,7 @@ fn slint_album_elem(sor: &AlbumSor) -> AlbumElem {
     AlbumElem {
         token: SharedString::from(sor.token()),
         nev: SharedString::from(nev),
-        db: sor.kepszam().min(i32::MAX as usize) as i32,
+        db: db.min(i32::MAX as usize) as i32,
         kulonleges,
         mutat_darab: sor.tipus() != AlbumSorTipus::Csillagozott,
     }

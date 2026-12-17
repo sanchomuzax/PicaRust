@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.55.0] - 2026-12-17
+
+- Bekapcsolt Rejtett képek mellett a rejtett mappák képei az albumokban, az Időrendben és a gyűjtemények diavetítésében is megjelennek, és az induláskor a kapcsoló nem kapcsol be a jelszó kérése előtt (#539)
+
 ## [0.54.0] - 2026-12-16
 
 - A kijelölt képek a Fájl menü és a kép helyi menüjének „Áthelyezés új mappába” tételével új mappába tehetők: a program bekéri a mappa nevét, dátumát, helyét, leírását és zenéjét, majd odaviszi a képeket (#548)

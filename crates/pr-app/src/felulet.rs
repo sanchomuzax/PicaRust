@@ -62,6 +62,7 @@ pub(crate) struct Kezelo {
     pub(crate) allapot: Rc<RefCell<Allapot>>,
     pub(crate) rejtett_jelszo: Rc<RefCell<crate::gyujtemeny_jelszo::GyujtemenyAllapot>>,
     pub(crate) rejtett_parbeszed: Option<crate::gyujtemeny_jelszo::JelszoParbeszed>,
+    pub(crate) rejtett_beallitas_betoltve: bool,
     modell: Rc<RacsModell>,
     oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
@@ -164,6 +165,7 @@ impl Kezelo {
             allapot,
             rejtett_jelszo: Rc::default(),
             rejtett_parbeszed: None,
+            rejtett_beallitas_betoltve: false,
             modell,
             oldalsav_kezelo,
             be,
@@ -432,12 +434,15 @@ impl Kezelo {
                     kepek,
                     sajat,
                 } = adatok;
-                self.racs_rejtett_adatai(app, kepek.clone(), sajat);
+                self.racs_rejtett_adatai(app, kepek.clone(), sajat.clone());
                 let album_nezet = {
                     let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-                    oldalsav.rejtett_adatok_beallit(app, mappak, kepek.clone());
-                    oldalsav.albumok.albumlista =
-                        oldalsav.albumok.albumlista.clone().rejtettekkel(kepek);
+                    oldalsav.albumok.albumlista = oldalsav
+                        .albumok
+                        .albumlista
+                        .clone()
+                        .rejtett_adatokkal(mappak.clone(), kepek.clone(), sajat);
+                    oldalsav.rejtett_adatok_beallit(app, mappak, kepek);
                     oldalsav.albumok.nezet()
                 };
                 if let Some(nezet) = album_nezet {
