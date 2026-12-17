@@ -87,7 +87,7 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_uj_mappa_kert(move || {
         let _ = ki.send(FeluletiEsemeny::AthelyezesUjMappaba);
     });
-    uj_mappa_ablak::bekot(app);
+    uj_mappa_ablak::bekot(app, felulet_ki);
     let gyenge = app.as_weak();
     let ki = felulet_ki.clone();
     allapot.on_ejtes(move |id, x, y| {
@@ -134,6 +134,8 @@ enum Szakasz {
 pub(super) struct AthelyezesKezelo {
     szakasz: Szakasz,
     szal: Option<JoinHandle<()>>,
+    /// Az új mappa ablakának zeneválasztója (#562).
+    zene: uj_mappa_ablak::ZeneValasztas,
 }
 
 impl Drop for AthelyezesKezelo {
@@ -168,6 +170,7 @@ impl AthelyezesKezelo {
 
     /// Az időzítőütem teendője: a háttérszálak eredményei.
     pub(super) fn utem(&mut self, app: &AppWindow) {
+        self.zene_utem(app);
         match std::mem::take(&mut self.szakasz) {
             Szakasz::Elokeszites(be) => match be.try_recv() {
                 Ok(Ok(Some(bemenet))) => {

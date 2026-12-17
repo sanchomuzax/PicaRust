@@ -1,6 +1,6 @@
 // Áthelyezés új mappába (#548): a PicasaPy `FolderPropertiesDialog.qml` „Automatikus dátum” nélkül.
 // A méretek és a színek a PicasaPy offscreen képéből mértek (referencia/picasapy-athelyezes).
-import { Gomb } from "parbeszed-elemek.slint";
+import { Gomb, PicasaGomb } from "parbeszed-elemek.slint";
 import { Naptar, NaptarNap, SugosTerulet } from "naptar.slint";
 
 export global UjMappaAllapot {
@@ -8,6 +8,9 @@ export global UjMappaAllapot {
     in-out property <string> datum;
     in-out property <bool> zene-be;
     in-out property <string> zene;
+    // a `Tallózás…` gomb; a választó indítási hibája a gombsor mellett látszik
+    callback zene-tallozas();
+    in-out property <string> zene-hiba;
     in-out property <string> hely;
     in-out property <string> leiras;
     // a dátummező szövege elfogadható-e; a program adja
@@ -30,6 +33,8 @@ component Mezo inherits Rectangle {
     in-out property <string> szoveg <=> bevitel.text;
     in property <bool> engedelyezett: true;
     in property <length> jobb-hely: 4px;
+    // a zene mezője a PicasaPy-ban saját hátterű: sima keret, fókuszjelzés és árnyék nélkül
+    in property <bool> lapos: false;
     callback elfogadva();
     callback fokuszt-kapott();
     public function fokusz-es-kijeloles() {
@@ -42,11 +47,12 @@ component Mezo inherits Rectangle {
 
     height: 26px;
     border-width: 1px;
-    border-radius: 2px;
-    border-color: bevitel.has-focus ? #698697 : root.engedelyezett ? #a7a7a7 : #cdcdcd;
+    border-radius: root.lapos ? 0px : 2px;
+    border-color: root.lapos ? #cdcdcd
+        : bevitel.has-focus ? #698697 : root.engedelyezett ? #a7a7a7 : #cdcdcd;
     background: root.engedelyezett ? #ffffff : #e8e8e8;
 
-    if root.engedelyezett: Rectangle {
+    if root.engedelyezett && !root.lapos: Rectangle {
         x: 1px;
         y: 1px;
         width: parent.width - 2px;
@@ -210,12 +216,20 @@ export component UjMappaParbeszed inherits FocusScope {
         border-radius: 2px;
         border-color: #b8b8b8;
         background: #ffffff;
-        if UjMappaAllapot.zene-be: Path {
-            viewbox-width: 14;
-            viewbox-height: 14;
-            stroke: #1c1b19;
-            stroke-width: 2px;
-            commands: "M 3 7 L 6 10 L 11 4";
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: 1px;
+            background: #ededed;
+        }
+        // kép, nem `Path`: azt a szoftveres megjelenítő nem rajzolja ki
+        if UjMappaAllapot.zene-be: Image {
+            x: 0px;
+            y: 0px;
+            width: 14px;
+            height: 14px;
+            source: @image-url("pipa.svg");
         }
     }
     Text {
@@ -246,25 +260,36 @@ export component UjMappaParbeszed inherits FocusScope {
         x: 241px;
         y: 123px;
         width: 240px;
+        lapos: true;
         engedelyezett: UjMappaAllapot.zene-be;
         szoveg <=> UjMappaAllapot.zene;
         elfogadva => { root.ok(); }
         fokuszt-kapott => { UjMappaAllapot.naptar-nyitva = false; }
     }
-    // a fájlválasztó még nincs: az útvonal a mezőbe írható
-    Rectangle {
+    PicasaGomb {
         x: 487px;
         y: 123px;
         width: 85px;
         height: 26px;
-        border-width: 1px;
-        border-radius: 2px;
-        border-color: #dedede;
-        background: @linear-gradient(180deg, #ececec 0%, #e3e3e3 100%);
-        Text {
-            text: "Tallózás…";
-            color: #bebebd;
+        felirat: "Tallózás…";
+        engedelyezett: UjMappaAllapot.zene-be;
+        kattintva => {
+            root.naptart-zar();
+            UjMappaAllapot.zene-tallozas();
         }
+    }
+    // a PicasaPy-ban nincs ilyen (a Qt ablaka mindig van): külső program híján ne legyen néma
+    if UjMappaAllapot.zene-hiba != "": Text {
+        x: 13px;
+        y: 273px;
+        width: 372px;
+        height: 32px;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+        text: UjMappaAllapot.zene-hiba;
+        font-size: 11px;
+        color: #c0392b;
     }
 
     SzuritettCimke { y: 160px; felirat: "Felvétel készítésének helye (opcionális):"; }
