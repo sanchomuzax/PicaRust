@@ -336,6 +336,7 @@ fn a_kapcsolo_frissiti_a_menet_kozben_rejtette_valo_kepeket_es_mappakat() -> Res
     );
 
     let masik_index_ut = gyorstar.join("masik.sqlite");
+    // Az újraolvasás saját indexe mellett másik adatbázis sora is foglalt marad.
     let _masik_index_sor = crate::index_sor::sorra_var(&masik_index_ut);
     rejtett_menupont_kattintasa(&mut proba)?;
     rejtett_adatok_megvarasa(&mut proba, &titkos, &mappa_kepe)?;

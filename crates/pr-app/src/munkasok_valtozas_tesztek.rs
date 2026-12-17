@@ -22,7 +22,7 @@ mod kizaras;
 mod ures_gyoker;
 
 #[test]
-fn a_mappafigyelo_az_elso_bejaras_elott_nem_varakozik() {
+fn a_mappafigyelo_az_elso_bejaras_elott_varakozik() {
     let esemenyek = RefCell::new(Vec::new());
     let lepes_db = Cell::new(0);
 
@@ -45,6 +45,7 @@ fn a_mappafigyelo_az_elso_bejaras_elott_nem_varakozik() {
         *esemenyek.borrow(),
         vec![
             "prioritas".to_owned(),
+            format!("varakozas:{MAPPAFIGYELO_UTEM:?}"),
             "bejaras".to_owned(),
             format!("varakozas:{MAPPAFIGYELO_UTEM:?}"),
             "bejaras".to_owned()

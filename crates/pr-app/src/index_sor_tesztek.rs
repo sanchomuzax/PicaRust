@@ -1,12 +1,11 @@
 //! A közös indexsor tesztjei (#362): a keresés és az albumfrissítés egyszerre is eredményt ad.
 
 use std::collections::HashSet;
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
-use super::sorra_var;
+use super::{sorra_var, sorra_var_varakozas_jelzovel};
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::munkasok::{indit_kereso, Eredmeny, KeresoKeres, Mappa, INDEX_FAJL};
@@ -171,14 +170,68 @@ fn egyideju_kereses_es_albumfrissites_mellett_mindketto_eredmenyt_ad() -> Result
 }
 
 #[test]
-fn a_kulon_indexek_sora_nem_tartja_fel_egymast() {
-    let elso = Path::new("elso/index.sqlite");
-    let masodik = Path::new("masodik/index.sqlite");
-    let elso_sor = sorra_var(elso);
-    let masodik_sor = sorra_var(masodik);
+fn a_kulon_indexek_sora_nem_tartja_fel_egymast() -> Result<(), String> {
+    #[derive(Debug, PartialEq, Eq)]
+    enum Esemeny {
+        Varakozik,
+        Megszerezte,
+    }
 
-    assert!(
-        !std::sync::Arc::ptr_eq(&elso_sor.sor, &masodik_sor.sor),
-        "a külön indexek ugyanazt a sort kapták"
+    let elso = PathBuf::from("elso/index.sqlite");
+    let masodik = PathBuf::from("masodik/index.sqlite");
+    let elso_sor = sorra_var(&elso);
+    let (esemeny_ki, esemeny_be) = mpsc::channel();
+    let (elenged_ki, elenged_be) = mpsc::channel();
+    let masodik_szal = std::thread::spawn(move || -> Result<(), String> {
+        let _sor = sorra_var_varakozas_jelzovel(&masodik, || {
+            let _ = esemeny_ki.send(Esemeny::Varakozik);
+        });
+        esemeny_ki
+            .send(Esemeny::Megszerezte)
+            .map_err(|hiba| hiba.to_string())?;
+        elenged_be.recv().map_err(|hiba| hiba.to_string())?;
+        Ok(())
+    });
+
+    assert_eq!(
+        esemeny_be.recv().map_err(|hiba| hiba.to_string())?,
+        Esemeny::Megszerezte,
+        "a külön index sora az első foglaltsága miatt várakozott"
     );
+    elenged_ki.send(()).map_err(|hiba| hiba.to_string())?;
+    masodik_szal
+        .join()
+        .map_err(|_| "a második index szála pánikolt".to_owned())??;
+    drop(elso_sor);
+
+    let ugyanaz = PathBuf::from("azonos/index.sqlite");
+    let elso_sor = sorra_var(&ugyanaz);
+    let (esemeny_ki, esemeny_be) = mpsc::channel();
+    let (elenged_ki, elenged_be) = mpsc::channel();
+    let masodik_szal = std::thread::spawn(move || -> Result<(), String> {
+        let _sor = sorra_var_varakozas_jelzovel(&ugyanaz, || {
+            let _ = esemeny_ki.send(Esemeny::Varakozik);
+        });
+        esemeny_ki
+            .send(Esemeny::Megszerezte)
+            .map_err(|hiba| hiba.to_string())?;
+        elenged_be.recv().map_err(|hiba| hiba.to_string())?;
+        Ok(())
+    });
+
+    assert_eq!(
+        esemeny_be.recv().map_err(|hiba| hiba.to_string())?,
+        Esemeny::Varakozik,
+        "a második szál nem várt az azonos index során"
+    );
+    drop(elso_sor);
+    assert_eq!(
+        esemeny_be.recv().map_err(|hiba| hiba.to_string())?,
+        Esemeny::Megszerezte
+    );
+    elenged_ki.send(()).map_err(|hiba| hiba.to_string())?;
+    masodik_szal
+        .join()
+        .map_err(|_| "az azonos index szála pánikolt".to_owned())??;
+    Ok(())
 }

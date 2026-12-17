@@ -32,6 +32,10 @@ static SOROK: OnceLock<Mutex<HashMap<PathBuf, Weak<Sor>>>> = OnceLock::new();
 
 /// Megvárja a megadott indexfájl sorát; eltérő adatbázisok nem tartják fel egymást.
 pub(crate) fn sorra_var(index_ut: &Path) -> IndexSor {
+    sorra_var_varakozas_jelzovel(index_ut, || {})
+}
+
+fn sorra_var_varakozas_jelzovel(index_ut: &Path, mut varakozas: impl FnMut()) -> IndexSor {
     let sor = {
         let sorok = SOROK.get_or_init(|| Mutex::new(HashMap::new()));
         let mut sorok = sorok.lock().unwrap_or_else(PoisonError::into_inner);
@@ -49,6 +53,7 @@ pub(crate) fn sorra_var(index_ut: &Path) -> IndexSor {
 
     let mut foglalt = sor.foglalt.lock().unwrap_or_else(PoisonError::into_inner);
     while *foglalt {
+        varakozas();
         foglalt = sor
             .felszabadult
             .wait(foglalt)

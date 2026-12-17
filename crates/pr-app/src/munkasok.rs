@@ -607,10 +607,10 @@ fn mappafigyelo_futas(
 ) {
     prioritas();
     loop {
+        varakozas(MAPPAFIGYELO_UTEM);
         if lepes().is_none() {
             return;
         }
-        varakozas(MAPPAFIGYELO_UTEM);
     }
 }
 
