@@ -572,6 +572,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
 
     effektek := EffektFul {
         visible: EffektAllapot.ful >= 2;
+        szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
         height: max(0px, min(root.effekt-tartalom, undo-sor.y - 41px));

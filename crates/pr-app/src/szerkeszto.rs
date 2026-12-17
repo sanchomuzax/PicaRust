@@ -15,6 +15,32 @@ struct Elozmeny {
     muvelet: String,
 }
 
+/// A néző kicsinyített forrásképe és a teljes képhez mért aránya: a képpontban megadott
+/// keretvastagságok ehhez igazodnak.
+#[derive(Clone)]
+pub(crate) struct Elonezet {
+    pub(crate) kep: Arc<RgbImage>,
+    pub(crate) arany: f64,
+}
+
+impl Elonezet {
+    /// A betöltő szálon hívandó: a teljes méretet a fájlból olvassa.
+    pub(crate) fn uj(kep: RgbImage, foto: &Path) -> Self {
+        let arany = crate::effekt_csempek::elonezeti_arany(&kep, foto);
+        Self {
+            kep: Arc::new(kep),
+            arany,
+        }
+    }
+}
+
+impl From<Arc<RgbImage>> for Elonezet {
+    /// Kicsinyítés nélküli kép: az arány 1.
+    fn from(kep: Arc<RgbImage>) -> Self {
+        Self { kep, arany: 1.0 }
+    }
+}
+
 /// A megnyitott kép szerkesztési lánca és lépésenkénti előzménye.
 #[derive(Default)]
 pub(crate) struct Szerkeszto {
@@ -22,7 +48,7 @@ pub(crate) struct Szerkeszto {
     lanc: String,
     visszavonas: Vec<Elozmeny>,
     ujra: Vec<Elozmeny>,
-    eredeti: Option<Arc<RgbImage>>,
+    eredeti: Option<Elonezet>,
     crop: Option<String>,
     crop_nyitaskor: Option<String>,
     crop64_nyitaskor: Vec<String>,
@@ -111,14 +137,14 @@ impl Szerkeszto {
         kep_id: usize,
         lanc: String,
         crop: Option<String>,
-        eredeti: Arc<RgbImage>,
+        eredeti: impl Into<Elonezet>,
     ) -> bool {
         if self.kep_id != Some(kep_id) {
             return false;
         }
         let verzio = self.verzio;
         *self = Self::betolt(kep_id, lanc);
-        self.eredeti = Some(eredeti);
+        self.eredeti = Some(eredeti.into());
         self.crop = crop.clone();
         self.crop_nyitaskor = crop;
         self.verzio = verzio.wrapping_add(1);
@@ -134,7 +160,14 @@ impl Szerkeszto {
     }
 
     pub(crate) fn eredeti(&self) -> Option<Arc<RgbImage>> {
-        self.eredeti.as_ref().map(Arc::clone)
+        self.eredeti
+            .as_ref()
+            .map(|elonezet| Arc::clone(&elonezet.kep))
+    }
+
+    /// A forráskép az arányával együtt, a nagy kép rendereléséhez.
+    pub(crate) fn elonezet(&self) -> Option<Elonezet> {
+        self.eredeti.clone()
     }
 
     pub(crate) fn crop(&self) -> Option<&str> {
@@ -428,9 +461,10 @@ pub(crate) fn render_vagassal(
     kep: &RgbImage,
     lanc: &str,
     crop: Option<&str>,
+    arany: f64,
 ) -> Result<RgbImage, String> {
     let lepesek = pr_render::vagas::tenyleges_lepesek(lanc, crop);
-    Ok(pr_render::vagas::alkalmaz_vagassal(&lepesek, kep, 1.0))
+    Ok(pr_render::vagas::alkalmaz_vagassal(&lepesek, kep, arany))
 }
 
 /// A tárolt lánc kiolvasása. A hiányzó ini vagy filters kulcs üres láncot jelent.

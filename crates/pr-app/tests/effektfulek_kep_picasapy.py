@@ -8,6 +8,7 @@ Open Sans betűvel), megnyitja az első fotót a szerkesztőben, és menti:
   rács egésze látszik;
 - `minta.jpg`: a közös mintafotó (a Rust-próba ugyanezt a fájlt olvassa);
 - `picasapy-effektful-3-shift.png`: a 3. fül lenyomott Shifttel (feliratcsere);
+- `picasapy-effektful-3-letiltva-magas.png`: a 3. fül letiltott panellel (1000x900);
 - `picasapy-effektful-3-sugo.png`: a Szépia csempe buboréksúgója valódi hover-eseménnyel;
 - `muveletnevek.tsv`: a Visszavonás felirat névtára (`edit_action_names.py`),
   belső kulcs és magyar név;
@@ -257,6 +258,15 @@ def _sugo_kep(qt_app, ablak, nev: str, cel: Path) -> None:
     racs._var_allando_kepre(qt_app, ablak)
 
 
+def _letiltott_kep(qt_app, ablak, panel, cel: Path) -> None:
+    """A letiltott panel képe: a csempék halványak, a feliratuk szürke."""
+    panel.setProperty("enabled", False)
+    qt_app.processEvents()
+    racs._var_allando_kepre(qt_app, ablak).save(str(cel))
+    panel.setProperty("enabled", True)
+    qt_app.processEvents()
+
+
 def nevtar_kiir(cel: Path) -> None:
     """A Visszavonás felirat teljes névtára a futó (magyar) felület fordítójával."""
     from picasapy.app.edit_action_names import ACTION_LABELS, action_label
@@ -366,6 +376,13 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             geometria.extend(_elrendezes(ablak, ful, MAGAS_ABLAK))
             magas = racs._var_allando_kepre(qt_app, ablak)
             magas.save(str(kimenet / f"picasapy-effektful-{ful + 1}-magas.png"))
+            if ful == 2:
+                _letiltott_kep(
+                    qt_app,
+                    ablak,
+                    panel,
+                    kimenet / "picasapy-effektful-3-letiltva-magas.png",
+                )
             ablak.resize(racs.SZELES, racs.MAGAS)
             racs._var_allando_kepre(qt_app, ablak)
 

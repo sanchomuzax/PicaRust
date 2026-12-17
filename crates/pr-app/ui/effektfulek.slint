@@ -20,7 +20,20 @@ export global EffektAllapot {
     in-out property <int> ful: 0;
     in-out property <bool> shift;
     in property <[EffektCsempeAdat]> csempek;
+    // a csempe buboréksúgója: a szövege és a gazdacsempéje sorszáma
+    in-out property <string> sugo-szoveg;
+    in-out property <int> sugo-csempe;
     callback valasztva(int, bool);
+
+    public function sugo(szoveg: string, sorszam: int) {
+        // az elhagyott csempe csak a saját szövegét törölheti
+        if (szoveg != "") {
+            self.sugo-csempe = sorszam;
+            self.sugo-szoveg = szoveg;
+        } else if (sorszam == self.sugo-csempe) {
+            self.sugo-szoveg = "";
+        }
+    }
 
     public function shift-billentyu(szoveg: string, lenyomva: bool) {
         if (szoveg == Key.Shift || szoveg == Key.ShiftR) {
@@ -30,9 +43,12 @@ export global EffektAllapot {
 }
 
 component CsempeFelirat inherits Text {
+    in property <bool> szerkesztheto;
+
     x: 0px;
     width: 86px;
-    color: #1c1b19cc;
+    // letiltva a PicasaPy `Theme.textGray` színe
+    color: root.szerkesztheto ? #1c1b19cc : #7a776f;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: -1px;
@@ -43,6 +59,7 @@ component EffektCsempe inherits Rectangle {
     in property <EffektCsempeAdat> adat;
     in property <int> sorszam;
     callback sugo-valtozas(string);
+    in property <bool> szerkesztheto;
 
     property <bool> masodlagos: EffektAllapot.shift && root.adat.van-shift;
     property <image> kep: root.masodlagos ? root.adat.shift-kep : root.adat.kep;
@@ -75,10 +92,12 @@ component EffektCsempe inherits Rectangle {
 
     CsempeFelirat {
         y: 57px;
+        szerkesztheto: root.szerkesztheto;
         text: root.masodlagos ? root.adat.shift-sor1 : root.adat.sor1;
     }
     CsempeFelirat {
         y: 67px;
+        szerkesztheto: root.szerkesztheto;
         text: root.masodlagos ? root.adat.shift-sor2 : root.adat.sor2;
     }
 
@@ -91,6 +110,7 @@ component EffektCsempe inherits Rectangle {
     }
 
     ta := TouchArea {
+        enabled: root.szerkesztheto;
         clicked => { EffektAllapot.valasztva(root.sorszam, root.shift-kattintas); }
         pointer-event(esemeny) => {
             EffektAllapot.shift = esemeny.modifiers.shift;
@@ -114,6 +134,7 @@ component EffektCsempe inherits Rectangle {
 
 component CsempeRacs inherits Rectangle {
     callback sugo-valtozas(string, int);
+    in property <bool> szerkesztheto;
 
     width: 276px;
     height: 10px + ceil(EffektAllapot.csempek.length / 3) * 92px - 2px;
@@ -123,39 +144,36 @@ component CsempeRacs inherits Rectangle {
         y: 10px + floor(i / 3) * 92px;
         adat: adat;
         sorszam: i;
+        szerkesztheto: root.szerkesztheto;
         sugo-valtozas(szoveg) => { root.sugo-valtozas(szoveg, i); }
     }
 }
 
 // A fül tartalma: a 3-5. fül nem görgethető (levágódik), a 6. igen.
 export component EffektFul inherits Rectangle {
-    in-out property <string> sugo-szoveg;
+    in-out property <string> sugo-szoveg <=> EffektAllapot.sugo-szoveg;
+    // hamis: betöltés közben vagy hibás képnél a csempék halványak és nem kattinthatók
+    in property <bool> szerkesztheto;
     property <int> ful: EffektAllapot.ful;
-    property <int> sugo-csempe;
     property <length> gorgetes;
     // a súgó gazdacsempéjének közepe és teteje ezen az elemen belül
-    out property <length> sugo-kozep: 48px + mod(root.sugo-csempe, 3) * 88px;
+    out property <length> sugo-kozep: 48px + mod(EffektAllapot.sugo-csempe, 3) * 88px;
     out property <length> sugo-teto:
-        10px + floor(root.sugo-csempe / 3) * 92px + root.gorgetes;
+        10px + floor(EffektAllapot.sugo-csempe / 3) * 92px + root.gorgetes;
     changed ful => {
         root.sugo-szoveg = "";
         root.gorgetes = 0px;
     }
 
-    function sugo(szoveg: string, sorszam: int) {
-        if (szoveg != "") {
-            root.sugo-csempe = sorszam;
-        }
-        root.sugo-szoveg = szoveg;
-    }
-
     width: 276px;
     clip: true;
     background: #00000000;
+    opacity: root.szerkesztheto ? 1 : 0.45;
 
     if root.ful >= 2 && root.ful < 5: CsempeRacs {
         x: 0px; y: 0px;
-        sugo-valtozas(szoveg, sorszam) => { root.sugo(szoveg, sorszam); }
+        szerkesztheto: root.szerkesztheto;
+        sugo-valtozas(szoveg, sorszam) => { EffektAllapot.sugo(szoveg, sorszam); }
     }
     if root.ful == 5: Flickable {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -163,7 +181,8 @@ export component EffektFul inherits Rectangle {
         changed viewport-y => { root.gorgetes = self.viewport-y; }
         racs := CsempeRacs {
             x: 0px; y: 0px;
-            sugo-valtozas(szoveg, sorszam) => { root.sugo(szoveg, sorszam); }
+            szerkesztheto: root.szerkesztheto;
+            sugo-valtozas(szoveg, sorszam) => { EffektAllapot.sugo(szoveg, sorszam); }
         }
     }
 }

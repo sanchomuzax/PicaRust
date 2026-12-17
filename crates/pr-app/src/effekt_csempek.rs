@@ -1,6 +1,6 @@
 //! Az effektfülek csempéi (#547): a feliratok, a kattintás és a csempeképek
 //! háttérszála. A csempekép az épp nyitott fotó kicsinyítve, a rajta lévő
-//! lánccal, a `.picasa.ini` vágásával és a csempe effektjével (PicasaPy
+//! lánccal, a szerkesztő vágásával és a csempe effektjével (PicasaPy
 //! `effect_thumbnails.py`).
 
 use std::cell::{Cell, RefCell};
@@ -30,6 +30,7 @@ const CSEMPE_EL: u32 = 80;
 struct Kulcs {
     id: usize,
     lanc: String,
+    crop: Option<String>,
     ful: i32,
 }
 
@@ -55,12 +56,22 @@ impl Csempekep {
             kulcs: Kulcs {
                 id,
                 lanc: lanc.to_owned(),
+                crop: None,
                 ful,
             },
             sorszam,
             shift: false,
             kep: Pixelek::from(RgbImage::from_pixel(8, 6, image::Rgb(szin))),
         }
+    }
+
+    /// Próbához: ugyanaz a válasz egy másik vágásra.
+    pub(crate) fn vagassal(self, crop: &str) -> Self {
+        let kulcs = Kulcs {
+            crop: Some(crop.to_owned()),
+            ..self.kulcs
+        };
+        Self { kulcs, ..self }
     }
 }
 
@@ -121,8 +132,8 @@ fn szamol(
 ) -> Option<Option<Kerelem>> {
     let forras = kicsinyit(&kerelem.eredeti, FORRAS_EL);
     let arany = elonezeti_arany(&forras, &kerelem.foto);
-    let crop = crop_kulcs(&kerelem.foto);
-    let alap = alkalmaz(&forras, &kerelem.kulcs.lanc, crop.as_deref(), arany);
+    let crop = kerelem.kulcs.crop.as_deref();
+    let alap = alkalmaz(&forras, &kerelem.kulcs.lanc, crop, arany);
     let csempek = effekt_katalogus::ful_csempei(kerelem.kulcs.ful);
     for (sorszam, csempe) in csempek.iter().enumerate() {
         let valtozatok = [(false, Some(&csempe.alap)), (true, csempe.shift.as_ref())];
@@ -152,14 +163,6 @@ fn alkalmaz(kep: &RgbImage, lanc: &str, crop: Option<&str>, arany: f64) -> RgbIm
     alkalmaz_vagassal(&tenyleges_lepesek(lanc, crop), kep, arany)
 }
 
-/// A kép `crop=` kulcsa: a hatályos vágás (PicasaPy `_crop_reader`). Lemezt olvas, ezért
-/// csak a háttérszálról hívható; olvashatatlan ini-nél nincs vágás.
-fn crop_kulcs(foto: &Path) -> Option<String> {
-    let nev = foto.file_name()?.to_str()?;
-    let ini = pr_ini::iras::betolt_vagy_ures(&foto.with_file_name(".picasa.ini")).ok()?;
-    ini.section(nev)?.get("crop").map(str::to_owned)
-}
-
 /// A hosszabbik élt a megadott méretre hozza.
 fn kicsinyit(kep: &RgbImage, el: u32) -> RgbImage {
     let hosszabb = kep.width().max(kep.height()).max(1);
@@ -172,8 +175,9 @@ fn kicsinyit(kep: &RgbImage, el: u32) -> RgbImage {
     )
 }
 
-/// A kicsinyített és a teljes kép aránya; ismeretlen méretnél 1.
-fn elonezeti_arany(forras: &RgbImage, foto: &Path) -> f64 {
+/// A kicsinyített és a teljes kép hosszabb élének aránya, legfeljebb 1; ismeretlen
+/// méretnél 1 (PicasaPy `_elonezeti_arany`). Lemezt olvas, ezért háttérszálról hívható.
+pub(crate) fn elonezeti_arany(forras: &RgbImage, foto: &Path) -> f64 {
     image::image_dimensions(foto).map_or(1.0, |(szel, mag)| {
         let teljes = szel.max(mag).max(1);
         (f64::from(forras.width().max(forras.height())) / f64::from(teljes)).min(1.0)
@@ -231,6 +235,7 @@ pub(crate) fn utem(
     let kulcs = Kulcs {
         id,
         lanc: szerkeszto.lanc().to_owned(),
+        crop: szerkeszto.crop().map(str::to_owned),
         ful,
     };
     if munkas.kert.borrow().as_ref() == Some(&kulcs) {
@@ -247,6 +252,14 @@ pub(crate) fn utem(
     }));
 }
 
+/// A néző bezárásakor a panel alaphelyzetbe kerül, hogy az új kép az első fülön nyíljon.
+pub(crate) fn alaphelyzet(app: &AppWindow) {
+    let effekt = app.global::<EffektAllapot>();
+    effekt.set_ful(0);
+    effekt.set_shift(false);
+    effekt.set_csempek(ModelRc::default());
+}
+
 /// Beteszi az elkészült csempeképet, ha még a látható fülhöz, képhez és lánchoz szól.
 pub(crate) fn erkezett(app: &AppWindow, szerkeszto: &Szerkeszto, csempe: Csempekep) {
     let effekt = app.global::<EffektAllapot>();
@@ -254,6 +267,7 @@ pub(crate) fn erkezett(app: &AppWindow, szerkeszto: &Szerkeszto, csempe: Csempek
     if effekt.get_ful() != kulcs.ful
         || szerkeszto.kep_id() != Some(kulcs.id)
         || szerkeszto.lanc() != kulcs.lanc
+        || szerkeszto.crop() != kulcs.crop.as_deref()
     {
         return;
     }
@@ -298,14 +312,13 @@ mod tesztek {
     const BAL_FEL: &str = "000000007fffffff";
 
     /// A 3. fül alapváltozatainak csempeképei egy bal felén piros, jobb felén zöld fotóról,
-    /// a megadott `.picasa.ini` tartalommal és szerkesztési lánccal.
-    fn csempekepek(nev: &str, ini: &str, lanc: &str) -> Result<Vec<Pixelek>, String> {
+    /// a megadott vágással és szerkesztési lánccal.
+    fn csempekepek(nev: &str, crop: Option<&str>, lanc: &str) -> Result<Vec<Pixelek>, String> {
         let mappa = TesztMappa::uj(nev)?;
         let foto = mappa.0.join("kep.png");
         let eredeti = RgbImage::from_fn(320, 200, |x, _| if x < 160 { PIROS } else { ZOLD });
         eredeti.save(&foto).map_err(|hiba| hiba.to_string())?;
-        std::fs::write(mappa.0.join(".picasa.ini"), ini).map_err(|hiba| hiba.to_string())?;
-        Ok(hatterszal_kepei(2, lanc, foto, eredeti)
+        Ok(hatterszal_kepei(2, lanc, crop, foto, eredeti)
             .into_iter()
             .filter(|csempe| !csempe.shift)
             .map(|csempe| csempe.kep)
@@ -313,11 +326,18 @@ mod tesztek {
     }
 
     /// A háttérszál számolása egy fülre: minden elküldött csempekép.
-    fn hatterszal_kepei(ful: i32, lanc: &str, foto: PathBuf, eredeti: RgbImage) -> Vec<Csempekep> {
+    fn hatterszal_kepei(
+        ful: i32,
+        lanc: &str,
+        crop: Option<&str>,
+        foto: PathBuf,
+        eredeti: RgbImage,
+    ) -> Vec<Csempekep> {
         let kerelem = Kerelem {
             kulcs: Kulcs {
                 id: 0,
                 lanc: lanc.to_owned(),
+                crop: crop.map(str::to_owned),
                 ful,
             },
             eredeti: Arc::new(eredeti),
@@ -379,7 +399,7 @@ mod tesztek {
         let mut vizsgalt = 0;
         for ful in effekt_katalogus::ELSO_FUL..effekt_katalogus::ELSO_FUL + 4 {
             let csempek = effekt_katalogus::ful_csempei(ful);
-            for kesz in hatterszal_kepei(ful, "", minta.clone(), eredeti.clone()) {
+            for kesz in hatterszal_kepei(ful, "", None, minta.clone(), eredeti.clone()) {
                 let csempe = csempek.get(kesz.sorszam).ok_or("ismeretlen csempe")?;
                 vizsgalt += 1;
                 if !lathatoan_elter(&kesz.kep, &hatas_nelkul) {
@@ -411,10 +431,10 @@ mod tesztek {
 
     #[test]
     fn effekt_csempekep_a_vagott_reszt_mutatja() -> Result<(), String> {
-        // a `crop=` a hatályos vágás, a lánc elavult `crop64` értéke helyett is
+        // a kapott vágás a hatályos, a lánc elavult `crop64` értéke helyett is
         let lanc = format!("crop64=1,{BAL_FEL};");
-        let ini = format!("[kep.png]\nfilters={lanc}\ncrop=rect64({JOBB_FEL})\n");
-        let kepek = csempekepek("547-vagott", &ini, &lanc)?;
+        let crop = format!("rect64({JOBB_FEL})");
+        let kepek = csempekepek("547-vagott", Some(&crop), &lanc)?;
         assert_eq!(kepek.len(), 12);
         for kep in &kepek {
             assert_eq!(
@@ -440,17 +460,10 @@ mod tesztek {
 
     #[test]
     fn effekt_csempekep_vagas_nelkul_a_teljes_kep() -> Result<(), String> {
-        // `crop=` nélkül a lánc `crop64` lépése csak előzmény
+        // vágás nélkül a lánc `crop64` lépése csak előzmény
         let lanc = format!("crop64=1,{JOBB_FEL};");
-        for (nev, ini, lanc) in [
-            ("547-ures", String::new(), String::new()),
-            (
-                "547-elozmeny",
-                format!("[kep.png]\nfilters={lanc}\n"),
-                lanc.clone(),
-            ),
-        ] {
-            let kepek = csempekepek(nev, &ini, &lanc)?;
+        for (nev, lanc) in [("547-ures", String::new()), ("547-elozmeny", lanc)] {
+            let kepek = csempekepek(nev, None, &lanc)?;
             let kep = kepek.get(1).ok_or("nincs szépia csempe")?;
             assert_eq!((kep.szel, kep.mag), (80, 50), "{nev}");
             assert_eq!(keppont(kep, 10, 25), Some(szepia(PIROS)?), "{nev}");

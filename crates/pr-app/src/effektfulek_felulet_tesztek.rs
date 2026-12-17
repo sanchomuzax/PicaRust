@@ -8,6 +8,9 @@ use super::*;
 use crate::effekt_csempek::{erkezett, Csempekep};
 use crate::{EffektAllapot, EffektCsempeAdat};
 
+#[path = "effektfulek_zaras_tesztek.rs"]
+mod zaras;
+
 /// A csempeképek háttérben készülnek, a lassú próbagépre hosszabb a határ.
 const CSEMPE_VARAKOZAS: Duration = Duration::from_secs(180);
 
@@ -285,6 +288,7 @@ fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), S
             Csempekep::proba(0, "", 2, 0, kek),
             Csempekep::proba(1, "", 3, 0, kek),
             Csempekep::proba(1, "sepia=1;", 2, 0, kek),
+            Csempekep::proba(1, "", 2, 0, kek).vagassal("rect64(80000000ffffffff)"),
         ] {
             erkezett(&p.app, &p.kezelo.szerkeszto.borrow(), elavult);
             assert_eq!(belyeg_pont(&p.rajzol(), 0), belyeg_pont(&jo, 0));

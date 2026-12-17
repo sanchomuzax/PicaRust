@@ -233,6 +233,7 @@ pub(super) fn bekot_visszahivasok(
         a.borrow_mut().nezett = None;
         app.set_nezo_nyitva(false);
         app.set_nezo_kep(Image::default());
+        crate::effekt_csempek::alaphelyzet(&app);
         esc_szerkeszto.borrow_mut().uresre();
         app.set_szerkeszto_allapot(esc_szerkeszto.borrow().feluleti_allapot());
         // a közben törölt kép nem kijelölhető, ilyenkor a rács összesítése jár a sávra
@@ -272,7 +273,7 @@ pub(super) fn bekot_visszahivasok(
             if szerkeszto.kep_id() != Some(id) {
                 return;
             }
-            let Some(eredeti) = szerkeszto.eredeti() else {
+            let Some(eredeti) = szerkeszto.elonezet() else {
                 return;
             };
             if muvelet == "fill-cancel" {

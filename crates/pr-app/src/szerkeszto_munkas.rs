@@ -2,6 +2,7 @@
 
 use crate::effekt_csempek::CsempeMunkas;
 use crate::munkasok::{Eredmeny, Foto};
+use crate::szerkeszto::Elonezet;
 use pr_thumbs::belyegkep::Pixelek;
 use std::path::PathBuf;
 #[cfg(test)]
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 struct RenderMunka {
     id: usize,
     verzio: u64,
-    eredeti: Arc<image::RgbImage>,
+    eredeti: Elonezet,
     lanc: String,
     crop: Option<String>,
 }
@@ -74,9 +75,10 @@ impl SzerkesztoMunkas {
                     munka = uj;
                 }
                 let kep = crate::szerkeszto::render_vagassal(
-                    &munka.eredeti,
+                    &munka.eredeti.kep,
                     &munka.lanc,
                     munka.crop.as_deref(),
+                    munka.eredeti.arany,
                 )
                 .map(Pixelek::from);
                 if render_eredmeny
@@ -151,7 +153,7 @@ impl SzerkesztoMunkas {
         &self,
         id: usize,
         verzio: u64,
-        eredeti: Arc<image::RgbImage>,
+        eredeti: Elonezet,
         lanc: String,
         crop: Option<String>,
     ) {
