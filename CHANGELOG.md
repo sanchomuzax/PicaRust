@@ -6,6 +6,16 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.57.0] - 2026-12-17
+
+- Működik a szerkesztő négy effektfüle: a csempék a nyitott fotón mutatják az effektet, kattintásra az effekt azonnal a képre kerül, visszavonható és mentődik, Shifttel a másodlagos változat (#547).
+
+## [0.56.0] - 2026-12-17
+
+- A Rejtett mappák jelszava a csoport fejlécének helyi menüjéből beállítható, valamint feloldás után módosítható és törölhető (#526).
+- A képnézőben megjelent a szerkesztőpanel: a Gyakori javítások között elérhető a Jó napom van, az Automatikus kontraszt, az Automatikus szín és a Derítőfény, a változtatások pedig visszavonhatók és újra alkalmazhatók (#546).
+- Az „Áthelyezés új mappába” ablakban a zene bekapcsolása után a „Tallózás…” gomb megnyitja a rendszer fájlválasztóját, és a bekapcsolt jelölőnégyzetben látszik a pipa (#562)
+
 ## [0.55.0] - 2026-12-17
 
 - Bekapcsolt Rejtett képek mellett a rejtett mappák képei az albumokban, az Időrendben és a gyűjtemények diavetítésében is megjelennek, és az induláskor a kapcsoló nem kapcsol be a jelszó kérése előtt (#539)

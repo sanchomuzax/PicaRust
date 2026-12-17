@@ -15,6 +15,32 @@ struct Elozmeny {
     muvelet: String,
 }
 
+/// A néző kicsinyített forrásképe és a teljes képhez mért aránya: a képpontban megadott
+/// keretvastagságok ehhez igazodnak.
+#[derive(Clone)]
+pub(crate) struct Elonezet {
+    pub(crate) kep: Arc<RgbImage>,
+    pub(crate) arany: f64,
+}
+
+impl Elonezet {
+    /// A betöltő szálon hívandó: a teljes méretet a fájlból olvassa.
+    pub(crate) fn uj(kep: RgbImage, foto: &Path) -> Self {
+        let arany = crate::effekt_csempek::elonezeti_arany(&kep, foto);
+        Self {
+            kep: Arc::new(kep),
+            arany,
+        }
+    }
+}
+
+impl From<Arc<RgbImage>> for Elonezet {
+    /// Kicsinyítés nélküli kép: az arány 1.
+    fn from(kep: Arc<RgbImage>) -> Self {
+        Self { kep, arany: 1.0 }
+    }
+}
+
 /// A megnyitott kép szerkesztési lánca és lépésenkénti előzménye.
 #[derive(Default)]
 pub(crate) struct Szerkeszto {
@@ -23,7 +49,7 @@ pub(crate) struct Szerkeszto {
     lanc: String,
     visszavonas: Vec<Elozmeny>,
     ujra: Vec<Elozmeny>,
-    eredeti: Option<Arc<RgbImage>>,
+    eredeti: Option<Elonezet>,
     crop: Option<String>,
     crop_nyitaskor: Option<String>,
     crop64_nyitaskor: Vec<String>,
@@ -121,7 +147,7 @@ impl Szerkeszto {
         lanc: String,
         crop: Option<String>,
         foto_ut: Option<PathBuf>,
-        eredeti: Arc<RgbImage>,
+        eredeti: impl Into<Elonezet>,
     ) -> bool {
         if self.kep_id != Some(kep_id) {
             return false;
@@ -129,7 +155,7 @@ impl Szerkeszto {
         let verzio = self.verzio;
         *self = Self::betolt(kep_id, lanc);
         self.foto_ut = foto_ut;
-        self.eredeti = Some(eredeti);
+        self.eredeti = Some(eredeti.into());
         self.crop = crop.clone();
         self.crop_nyitaskor = crop;
         self.verzio = verzio.wrapping_add(1);
@@ -156,7 +182,14 @@ impl Szerkeszto {
     }
 
     pub(crate) fn eredeti(&self) -> Option<Arc<RgbImage>> {
-        self.eredeti.as_ref().map(Arc::clone)
+        self.eredeti
+            .as_ref()
+            .map(|elonezet| Arc::clone(&elonezet.kep))
+    }
+
+    /// A forráskép az arányával együtt, a nagy kép rendereléséhez.
+    pub(crate) fn elonezet(&self) -> Option<Elonezet> {
+        self.eredeti.clone()
     }
 
     pub(crate) fn crop(&self) -> Option<&str> {
@@ -233,6 +266,20 @@ impl Szerkeszto {
             muvelet_neve(nev),
         );
         true
+    }
+
+    /// Egy effektcsempe bejegyzését fűzi a lánc végére (#547); az ismételt kattintás is új réteg.
+    pub(crate) fn lancot_fuz(&mut self, bejegyzes: &str, kulcs: &str) {
+        let elvalaszto = if self.lanc.is_empty() || self.lanc.ends_with(';') {
+            ""
+        } else {
+            ";"
+        };
+        self.rogzit(
+            format!("{}{elvalaszto}{bejegyzes}", self.lanc),
+            muvelet_neve(kulcs),
+        );
+        self.deritofeny_csuszka = fill_ertek(&self.lanc).unwrap_or(0.0);
     }
 
     fn last_is(&self, nev: &str) -> bool {
@@ -370,83 +417,23 @@ impl Szerkeszto {
 
 fn muvelet_neve(kulcs: &str) -> String {
     match kulcs.to_ascii_lowercase().as_str() {
-        "ansel" | "desat" => "Szűrt FF",
-        "autobacklight" => "Derítőfény (egykattintásos)",
-        "autocolor" => "Automatikus szín",
-        "autocontrast" | "autolight" => "Automatikus kontraszt",
-        "backlight" => "Háttérfényjavítás",
-        "blur" => "Elhomályosítás",
-        "boost" => "Felpörgetés",
-        "border" => "Szegély",
-        "bw" => "Fekete-fehér",
-        "cinemascope" => "Kinemaszkóp",
-        "colorfix" => "Színjavítások",
-        "colortemp" => "Színhőmérséklet",
-        "comicize" => "Képregény",
-        "contrast" => "Kontraszt",
-        "crop" | "crop64" => "Vágás",
-        "crossprocess" => "Áttűnés",
-        "dir_brite" => "Irányított fényesség",
-        "dir_sat" => "Irányított telítettség",
-        "dir_sharp" => "Irányított élesítés",
-        "dir_tint" => "Színátmenet",
-        "dropshadow" => "Árnyékvetés",
-        "enhance" => "Jó napom van",
-        "fill" => "Derítőfény",
-        "finetune" | "finetune2" => "Finomhangolás",
-        "focalpixelate" => "Képpontnövelés fókuszban (örökölt)",
-        "focalzoom" => "Fókusznagyítás",
-        "gamma" => "Gammakorrekció",
-        "glow" => "Ragyogás (régi)",
-        "glow2" => "Ragyogás",
-        "grain" => "Régi filmszemcse",
-        "grain2" | "picnikgrain" => "Filmszemcse",
-        "hdr" => "HDR-szerű",
-        "heatmap" => "Hőtérkép",
-        "holga" => "Holga-szerű",
-        "invert" => "Színinvertálás",
-        "ir" => "Infravörös film",
-        "linblur" => "Lineáris homályosítás",
-        "localcontrast" => "Helyi kontraszt",
-        "lomo" => "Lomo-szerű",
-        "matte" => "Matt",
-        "museummatte" => "Múzeumi matt",
-        "neon" => "Neon",
-        "nightvision" => "Éjjellátó",
-        "orton" => "Orton-szerű",
-        "pencilsketch" => "Ceruzarajz",
-        "picnikfocalpixelate" => "Képpontnövelés",
-        "picniktint" => "Árnyalás",
-        "pixelate" => "Képpontnagyítás",
-        "polaroid" => "Polaroid",
-        "quantizepalette" => "Poszterizálás",
-        "radblur" => "Lágy fókusz",
-        "radsat" => "Fókuszos FF",
-        "radtint" => "Sugaras árnyalás",
-        "rainbow" => "Szivárvány",
-        "redeye" => "Vörösszem",
-        "retouch" => "Retusálások",
-        "roundededges" => "Kerekített élek",
-        "sat" => "Telítettség",
-        "sepia" => "Szépia",
-        "shadow" => "Árnyék és kiemelés",
-        "sixties" => "60-as évek",
-        "soften" => "Lágyítás",
-        "text" => "Szöveg",
-        "tilt" => "Kiegyenesítés",
-        "tint" => "Árnyalás (régi)",
-        "triple" => "Megvilágítási javítások (v1)",
-        "triple2" => "Megvilágítási javítások (v2)",
-        "triple3" => "Megvilágítási javítások (v3)",
-        "twotone" => "Kéttónusú",
-        "unsharp" => "Élesítés (régi)",
-        "unsharp2" => "Élesítés",
-        "vignette" => "Vignetta",
-        "warm" => "Melegítés",
-        "whitept" => "Fehérpont",
-        nev => return nev.to_owned(),
+        "enhance" => "Jó napom van".to_owned(),
+        "autolight" | "autocontrast" => "Automatikus kontraszt".to_owned(),
+        "autocolor" => "Automatikus szín".to_owned(),
+        "crop" | "crop64" => "Vágás".to_owned(),
+        "tilt" => "Kiegyenesítés".to_owned(),
+        "redeye" => "Vörösszem".to_owned(),
+        "retouch" => "Retusálások".to_owned(),
+        "text" => "Szöveg".to_owned(),
+        "finetune" | "finetune2" => "Finomhangolás".to_owned(),
+        "fill" => "Derítőfény".to_owned(),
+        // a PicasaPy névtárának csempe nélküli kulcsai
+        "desat" => "Szűrt FF".to_owned(),
+        "grain2" => "Filmszemcse".to_owned(),
+        "focalpixelate" => "Képpontnövelés fókuszban (örökölt)".to_owned(),
+        // a többi effekt neve a csempéjéé; az ismeretlen szűrőé a nyers kulcs
+        nev => crate::effekt_katalogus::csempe_neve(nev).unwrap_or_else(|| kulcs.to_owned()),
     }
-    .to_owned()
 }
 
 fn normalizalt_fill(ertek: f64) -> String {
@@ -500,9 +487,10 @@ pub(crate) fn render_vagassal(
     kep: &RgbImage,
     lanc: &str,
     crop: Option<&str>,
+    arany: f64,
 ) -> Result<RgbImage, String> {
     let lepesek = pr_render::vagas::tenyleges_lepesek(lanc, crop);
-    Ok(pr_render::vagas::alkalmaz_vagassal(&lepesek, kep, 1.0))
+    Ok(pr_render::vagas::alkalmaz_vagassal(&lepesek, kep, arany))
 }
 
 /// A tárolt lánc kiolvasása. A hiányzó ini vagy filters kulcs üres láncot jelent.
