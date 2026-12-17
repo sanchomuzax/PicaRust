@@ -18,12 +18,14 @@ pub(crate) struct MintaValasz {
     pub(crate) id: usize,
     pub(crate) foto: PathBuf,
     pub(crate) alap: String,
+    pub(crate) generacio: u64,
     pub(crate) minta: Option<[u8; 3]>,
 }
 
 /// A pipetta kattintása a nagy képre: háttérszálon mintát vesz a látogatás ELŐTTI lánc képéből.
 /// Ugyanaz a kettős ellenőrzés védi, mint a szerkesztő többi eseményét: a sorszám és a fotó
-/// útvonala is egyeznie kell.
+/// útvonala is egyeznie kell. A kérés új mintagenerációt kap, így a korábbi kattintások késői
+/// válaszai érvénytelenek.
 pub(super) fn bekot_pipettat(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -41,17 +43,19 @@ pub(super) fn bekot_pipettat(
         let Some(foto) = allapot.borrow().fotok.get(id).cloned() else {
             return;
         };
-        let szerkeszto = szerkeszto.borrow();
+        let mut szerkeszto = szerkeszto.borrow_mut();
         if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
             return;
         }
         let Some(eredeti) = szerkeszto.elonezet() else {
             return;
         };
+        let generacio = szerkeszto.minta_kerese();
         munkas.minta(MintaKeres {
             id,
             foto: foto.ut,
             alap: szerkeszto.finom_minta_alap().to_owned(),
+            generacio,
             eredeti,
             crop: szerkeszto.crop().map(str::to_owned),
             nx: f64::from(nx),
@@ -61,8 +65,9 @@ pub(super) fn bekot_pipettat(
 }
 
 /// A mintaválasz feldolgozása. Csak akkor kerül a láncba, ha a nézett kép sorszáma, a szerkesztő
-/// képe, a fotó útvonala és a látogatás előtti lánc is ugyanaz, mint a kéréskor volt: egy késő
-/// válasz sem írhat másik képre, vagy olyan lánc mögé, amelyből a minta nem készült.
+/// képe, a fotó útvonala, a látogatás előtti lánc és a mintagenerációja is ugyanaz, mint a kéréskor
+/// volt: egy késő válasz sem írhat másik képre, vagy olyan lánc mögé, amelyből a minta nem készült,
+/// és egy Undo után sem módosíthatja újra a képet, akkor sem, ha a lánc ugyanarra az alapra állt vissza.
 pub(crate) fn minta_erkezett(
     app: &AppWindow,
     allapot: &RefCell<Allapot>,
@@ -91,6 +96,7 @@ pub(crate) fn minta_erkezett(
         if szerkeszto.kep_id() != Some(valasz.id)
             || szerkeszto.foto_ut() != Some(foto.ut.as_path())
             || szerkeszto.finom_minta_alap() != valasz.alap.as_str()
+            || szerkeszto.minta_generacio() != valasz.generacio
         {
             return;
         }

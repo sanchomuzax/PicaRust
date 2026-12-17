@@ -570,11 +570,18 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     background: #e2e2e2;
     border-width: 0px;
 
+    // A fülváltáskor a rejtett csúszkától ide kerül a billentyűfókusz: egy láthatatlan elem
+    // fókuszát a Slint elveszi, és a billentyűk addig nem jutnának a néző kezelőjéhez. Maga a
+    // horgony semmit nem fog meg, minden billentyű továbbmegy az ősöknek.
+    fokusz-horgony := FocusScope {
+        focus-on-click: false;
+    }
+
     fulsav := EditorTabBar {
         x: 3px;
         y: 10px;
         // a fülváltás kikapcsolja a pipettát is: a Hangolás fülre lépve nem marad bekapcsolva
-        fultvaltva => { FinomAllapot.pipetta-aktiv = false; root.esemeny("fill-close", 0); }
+        fultvaltva => { FinomAllapot.pipetta-aktiv = false; fokusz-horgony.focus(); root.esemeny("fill-close", 0); }
     }
 
     // a 6. fül görgethető, a magassága a panelhez igazodik (PicasaPy)

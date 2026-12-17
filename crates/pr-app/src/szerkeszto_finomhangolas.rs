@@ -222,9 +222,28 @@ impl Szerkeszto {
         self.finom_alap()
     }
 
+    /// A pipetta mintakérésének mostani generációja: csak az ezzel érkező válasz fogadható el.
+    pub(crate) fn minta_generacio(&self) -> u64 {
+        self.minta_generacio
+    }
+
+    /// Új mintakérés: a generáció lép, így a korábbi kattintások késői válaszai érvénytelenek;
+    /// az új kérés a lépett számot viszi magával.
+    pub(crate) fn minta_kerese(&mut self) -> u64 {
+        self.minta_ervenytelenitese();
+        self.minta_generacio
+    }
+
+    /// Minden lánc-művelet (Undo, Újra, fülváltás, képváltás, új réteg, mentett húzás) érvényteleníti
+    /// a függő mintakéréseket, akkor is, ha a lánc ugyanarra az alapra áll vissza.
+    pub(super) fn minta_ervenytelenitese(&mut self) {
+        self.minta_generacio = self.minta_generacio.wrapping_add(1);
+    }
+
     /// A Hangolás fül elhagyása és minden más lánc-művelet: a következő húzás új réteget kezd, a
     /// csúszkák alaphelyzetbe állnak.
     pub(crate) fn finom_latogatas_lezar(&mut self) {
+        self.minta_ervenytelenitese();
         self.finom_latogatas = None;
         self.finom_csuszkak = FinomErtekek::default();
         self.finom_megszakitas_elotti = None;
@@ -232,6 +251,7 @@ impl Szerkeszto {
 
     /// A látogatás rétegének mentése a láncba; `false`, ha nincs mit.
     fn finom_rogzit(&mut self, ertekek: FinomErtekek, semleges: String) -> bool {
+        self.minta_ervenytelenitese();
         self.finom_megszakitas_elotti = None;
         let nulla = ertekek.nulla() && semleges == SEMLEGES_ALAP;
         let Some(latogatas) = self.finom_latogatas.take() else {

@@ -32,6 +32,8 @@ pub(crate) struct MintaKeres {
     pub(crate) id: usize,
     pub(crate) foto: PathBuf,
     pub(crate) alap: String,
+    /// A szerkesztő mintagenerációja a kéréskor; a válasz csak ezzel együtt érvényes.
+    pub(crate) generacio: u64,
     pub(crate) eredeti: Elonezet,
     pub(crate) crop: Option<String>,
     pub(crate) nx: f64,
@@ -104,6 +106,7 @@ impl SzerkesztoMunkas {
                     id: munka.id,
                     foto: munka.foto,
                     alap: munka.alap,
+                    generacio: munka.generacio,
                     minta,
                 });
                 if kuldve.is_err() {
