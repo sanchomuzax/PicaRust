@@ -11,7 +11,7 @@ use std::rc::Rc;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::felulet_generalt::KeresoAllapot;
+use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::Cel;
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
@@ -40,6 +40,8 @@ pub enum Parancs {
     Belyegfelirat(&'static str),
     /// A rejtett képek és mappák láthatóságának kapcsolója.
     RejtettKepek,
+    /// A rejtett mappák jelszavának megadása, cseréje vagy törlése.
+    RejtettJelszoKezeles,
     /// A helyi menüben megjelölt kép megnyitása a nézőben (mint a dupla kattintás).
     MegjeloltKepMegnyitasa,
     /// A diavetítés elindítása a kijelölt gyűjteményből vagy az aktuális nézetből (#403).
@@ -144,6 +146,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
+        "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
         "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
         "menuToolsSearchOrange" => Some(Parancs::SzinKereses("orange")),
         "menuToolsSearchYellow" => Some(Parancs::SzinKereses("yellow")),
@@ -224,6 +227,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         }
         Parancs::Belyegfelirat(_) => true,
         Parancs::RejtettKepek => true,
+        Parancs::RejtettJelszoKezeles => true,
         Parancs::Diavetites => allapot.van_kep,
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
@@ -449,6 +453,9 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),
+        Parancs::RejtettJelszoKezeles => {
+            app.global::<RejtettJelszoAllapot>().invoke_kezeles_kerve();
+        }
         Parancs::MegjeloltKepMegnyitasa => {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());
         }

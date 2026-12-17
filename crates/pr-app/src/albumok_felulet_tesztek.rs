@@ -340,6 +340,80 @@ fn az_albumok_szakasz_sorai_egyeznek_a_modellel() -> Result<(), String> {
 }
 
 #[test]
+fn a_rejtett_kepek_kapcsolo_az_albumokban_is_megjeleniti_es_elrejti_a_rejtett_mappa_kepeit(
+) -> Result<(), String> {
+    let mut p = Proba::uj("rejtett-album-kapcsolo", 680)?;
+    let album_db = |p: &Proba, token: &str| {
+        p.album_elemek()
+            .into_iter()
+            .find(|e| e.token == token)
+            .map(|e| e.db)
+    };
+    let varj_albumra = |p: &mut Proba, token: &str, vart_db: i32| -> Result<(), String> {
+        let hatarido = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            p.kezelo.utem(&p.app);
+            if album_db(p, token) == Some(vart_db) {
+                return Ok(());
+            }
+            if std::time::Instant::now() >= hatarido {
+                return Err(format!(
+                    "a(z) {token} album darabszáma nem lett {vart_db}, maradt: {:?}",
+                    album_db(p, token)
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    };
+
+    // Kikapcsolva a rejtett mappa képe sem az album képszámában, sem a rácsban nem látszik.
+    assert_eq!(album_db(&p, "alb-rejtett"), Some(0));
+    assert_eq!(album_db(&p, "alb-nyar"), Some(3));
+    let (x, y) = p.album_pont("alb-rejtett")?;
+    p.kattint(x, y);
+    assert!(p.racs_fotoutak().is_empty());
+
+    // Bekapcsolva a rejtett mappa képe megjelenik a saját és a közös albumban is.
+    p.app.invoke_nezet_menu_valasztva("menuViewHidden".into());
+    varj_albumra(&mut p, "alb-rejtett", 1)?;
+    assert_eq!(album_db(&p, "alb-nyar"), Some(4));
+    assert_eq!(p.racs_fotoutak(), ["03-Rejtett/r1.png"]);
+
+    let (x, y) = p.album_pont("alb-nyar")?;
+    p.kattint(x, y);
+    assert_eq!(
+        p.racs_fotoutak(),
+        [
+            "02-Beta/b1.png",
+            "01-Alfa/a1.png",
+            "01-Alfa/a3.png",
+            "03-Rejtett/r1.png"
+        ]
+    );
+
+    let (x, y) = p.album_pont("]star")?;
+    p.kattint(x, y);
+    assert_eq!(
+        p.racs_fotoutak(),
+        [
+            "01-Alfa/a1.png",
+            "01-Alfa/a3.png",
+            "02-Beta/b1.png",
+            "03-Rejtett/r1.png"
+        ]
+    );
+
+    // Kikapcsolva újra eltűnik az albumokból.
+    p.app.invoke_nezet_menu_valasztva("menuViewHidden".into());
+    varj_albumra(&mut p, "alb-rejtett", 0)?;
+    assert_eq!(album_db(&p, "alb-nyar"), Some(3));
+    let (x, y) = p.album_pont("alb-nyar")?;
+    p.kattint(x, y);
+    assert_eq!(p.racs_fotoutak(), ["02-Beta/b1.png", "01-Alfa/a1.png"]);
+    Ok(())
+}
+
+#[test]
 fn valodi_egerkattintas_albumra_es_vissza_mappara() -> Result<(), String> {
     for magassag in [675, 680, 685] {
         std::thread::spawn(move || -> Result<(), String> {

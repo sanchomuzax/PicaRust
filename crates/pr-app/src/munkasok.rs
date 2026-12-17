@@ -130,11 +130,16 @@ pub struct InduloAdat {
     pub arc_kesz_kulcsok: HashSet<String>,
 }
 
-/// A rejtett mappák listáját az indexből, a felület szálától függetlenül frissíti.
-pub(crate) fn indit_rejtett_mappak_ujraolvasast(gyorstar: PathBuf, ki: Sender<Eredmeny>) {
+/// A rejtett mappák listáját az indexből és a könyvtár ini-fájljaiból frissíti.
+pub(crate) fn indit_rejtett_mappak_ujraolvasast_mappakkal(
+    gyorstar: PathBuf,
+    mappak: Vec<Mappa>,
+    ki: Sender<Eredmeny>,
+) {
     std::thread::spawn(move || {
         prioritas::sajat_szal(prioritas::HATTER);
-        let adatok = crate::albumok_olvasas::rejtett_adatok_ujraolvasasa(&gyorstar);
+        let adatok =
+            crate::albumok_olvasas::rejtett_adatok_ujraolvasasa_mappakkal(&gyorstar, &mappak);
         let _ = ki.send(Eredmeny::RejtettMappak(adatok));
     });
 }
