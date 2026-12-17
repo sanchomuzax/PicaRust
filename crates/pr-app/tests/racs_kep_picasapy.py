@@ -144,6 +144,118 @@ def rust_minta_kiir(picasapy: Path) -> str:
     return "\n".join(sorok) + "\n"
 
 
+_ELTARTOTT: list = []
+
+
+def _rejtett_fejlec_es_beallitas_kepei(qt_app, ablak, kimenet: Path) -> None:
+    """A Rejtett mappák fejlécéről jobb kattintással nyitott menü és az első jelszóbeállítás képe."""
+    from PySide6.QtCore import QMetaObject, QObject, QPoint, QPointF, Qt
+    from PySide6.QtQuick import QQuickItem
+    from PySide6.QtTest import QTest
+    from shiboken6 import getCppPointer
+
+    def keres_nev_szerint(gyoker, nev: str):
+        sor = [gyoker]
+        if hasattr(gyoker, "contentItem") and gyoker.contentItem() is not None:
+            sor.append(gyoker.contentItem())
+        lattak = set()
+        while sor:
+            elem = sor.pop(0)
+            if not isinstance(elem, QObject):
+                continue
+            kulcs = getCppPointer(elem)[0]
+            if kulcs in lattak:
+                continue
+            lattak.add(kulcs)
+            if elem.objectName() == nev:
+                return elem
+            sor.extend(elem.children())
+            if isinstance(elem, QQuickItem):
+                sor.extend(elem.childItems())
+        return None
+
+    def varj_feltetelre(feltetel, hiba: str):
+        hatarido = time.monotonic() + 10.0
+        while time.monotonic() < hatarido:
+            qt_app.processEvents()
+            ertek = feltetel()
+            if ertek:
+                return ertek
+            time.sleep(0.02)
+        raise RuntimeError(hiba)
+
+    fejlec = varj_feltetelre(
+        lambda: keres_nev_szerint(ablak, "hiddenCollectionHeader"),
+        "a hiddenCollectionHeader nem található",
+    )
+    fejlec_sarok = fejlec.mapToScene(QPointF(0, 0))
+    kattintas_hely = QPoint(
+        round(fejlec_sarok.x()) + 60,
+        round(fejlec_sarok.y()) + round(float(fejlec.property("height")) / 2),
+    )
+    QTest.mouseClick(
+        ablak, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, kattintas_hely
+    )
+    menu = varj_feltetelre(
+        lambda: next(
+            (
+                elem
+                for elem in [keres_nev_szerint(ablak, "collectionContextMenu")]
+                if elem is not None and elem.property("opened")
+            ),
+            None,
+        ),
+        "a collectionContextMenu nem nyílt meg",
+    )
+    panel = menu.property("background")
+    panel_ablak = panel.window()
+    _ELTARTOTT.extend([panel_ablak, menu, panel])
+    menu_kep = _var_allando_kepre(qt_app, panel_ablak)
+    panel_sarok = panel.mapToScene(QPointF(0, 0))
+    px, py = int(panel_sarok.x()), int(panel_sarok.y())
+    pw, ph = int(panel.property("width")), int(panel.property("height"))
+    menu_kep.copy(px, py, pw, ph).save(str(kimenet / "picasapy-rejtett-helyimenu.png"))
+
+    jelszo_tetel = varj_feltetelre(
+        lambda: keres_nev_szerint(menu, "collectionMenuPassword"),
+        "a collectionMenuPassword nem található",
+    )
+    tetel_global = jelszo_tetel.mapToGlobal(
+        QPointF(
+            float(jelszo_tetel.property("width")) / 2,
+            float(jelszo_tetel.property("height")) / 2,
+        )
+    )
+    tetel_helyi = panel_ablak.mapFromGlobal(tetel_global.toPoint())
+    QTest.mouseMove(panel_ablak, tetel_helyi)
+    qt_app.processEvents()
+    QTest.mouseClick(
+        panel_ablak, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, tetel_helyi
+    )
+    parbeszed = varj_feltetelre(
+        lambda: next(
+            (
+                elem
+                for elem in [keres_nev_szerint(ablak, "collectionPasswordDialog")]
+                if elem is not None and elem.property("opened")
+            ),
+            None,
+        ),
+        "a collectionPasswordDialog nem nyílt meg a helyi menüből",
+    )
+    beallitas_kep = _var_allando_kepre(qt_app, ablak)
+    beallitas_kep.save(str(kimenet / "picasapy-jelszo-beallitas.png"))
+    dx = round(float(parbeszed.property("x")))
+    dy = round(float(parbeszed.property("y")))
+    dw = round(float(parbeszed.property("width")))
+    dh = round(float(parbeszed.property("height")))
+    print(f"picasapy rejtett helyimenu: {pw}x{ph}, jelszo-beallitas: ({dx},{dy},{dw}x{dh})")
+    QMetaObject.invokeMethod(parbeszed, "close", Qt.ConnectionType.DirectConnection)
+    varj_feltetelre(
+        lambda: not parbeszed.property("opened"), "a collectionPasswordDialog nem zárult be"
+    )
+
+
 def _var_allando_kepre(alkalmazas, ablak):
     hatarido = time.monotonic() + 20.0
     elozo, egyezes = None, 0
@@ -417,6 +529,7 @@ def kepeket_keszit(
             nev = "picasapy-rejtett-racs.png" if rejtett else f"picasapy-{mod}.png"
             kep.save(str(kimenet / nev))
             if rejtett:
+                _rejtett_fejlec_es_beallitas_kepei(qt_app, ablak, kimenet)
                 if not state.controller.setHiddenPassword("titok", False):
                     raise RuntimeError("a rejtett mappa jelszava nem állítható be")
                 zaro_hatarido = time.monotonic() + 20.0

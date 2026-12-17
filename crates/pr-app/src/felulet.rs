@@ -204,6 +204,11 @@ impl Kezelo {
         self.allapot.borrow().fotok.len()
     }
 
+    #[cfg(test)]
+    pub(crate) fn bekot_nezet_menut(&self, app: &AppWindow) {
+        racs_felulet::bekot_nezet_menu(app, &self.allapot, &self.oldalsav_kezelo, &self.felulet_ki);
+    }
+
     pub(crate) fn kepernyokep_utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);

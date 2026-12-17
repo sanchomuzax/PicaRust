@@ -23,6 +23,7 @@ export global RejtettJelszoAllapot {
     in property <string> nem-egyeznek: "A jelszavak nem egyeztek.";
     in property <string> erosebb-felirat: "Erősebb védelem (a Picasa nem nyitja meg)";
     callback bekuldes(string);
+    callback kezeles-kerve();
     callback csere-kerve();
     callback torles-kerve();
     callback megse_kert();
@@ -54,7 +55,7 @@ export component RejtettJelszoReteg inherits Rectangle {
     property <length> hiba-y: uj-utani-y + elter-mag;
     property <length> hiba-mag: root.van-hiba ? 24px : 0px;
     property <length> erosebb-y: hiba-y + hiba-mag;
-    property <length> erosebb-mag: RejtettJelszoAllapot.erosebb-latszik ? 26px : 0px;
+    property <length> erosebb-mag: RejtettJelszoAllapot.erosebb-latszik ? 38px : 0px;
     property <length> kezelo-y: erosebb-y + erosebb-mag;
     property <length> kezelo-mag: RejtettJelszoAllapot.kezelo-gombok-latszanak ? 38px : 0px;
     property <length> kuldes-y: kezelo-y + kezelo-mag;
@@ -301,7 +302,7 @@ export component RejtettJelszoReteg inherits Rectangle {
             Rectangle {
                 visible: RejtettJelszoAllapot.erosebb-latszik;
                 x: 0px;
-                y: root.erosebb-y;
+                y: root.erosebb-y + 6px;
                 width: parent.width;
                 height: 20px;
                 Rectangle {

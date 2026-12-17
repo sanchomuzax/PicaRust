@@ -19,6 +19,7 @@ const HATAR: f64 = 0.05;
 const REJTETT_CELLA: (u32, u32, u32, u32) = (285, 247, 154, 118);
 const RACS_BELSO: (u32, u32, u32, u32) = (272, 90, 722, 459);
 const JELSZO_KAPU: (u32, u32, u32, u32) = (284, 238, 432, 205);
+const JELSZO_BEALLITAS: (u32, u32, u32, u32) = (284, 220, 432, 239);
 const MAPPALISTA_REJTETT_SAV: (u32, u32, u32, u32) = (0, 130, 230, 66);
 const PICASAPY_REJTETT_SAV: (u32, u32, u32, u32) = (0, 214, 230, 66);
 
@@ -353,5 +354,173 @@ fn a_rejtett_racs_es_jelszo_kapu_kepernyokepe_a_picasapyval_egyezik() -> Result<
         )?;
         assert!(kapu_e.egyezik(HATAR), "jelszo-kapu-{magassag} > 5%");
     }
+    Ok(())
+}
+
+fn szomszedsagban_egyezik(kep: &RgbImage, cel: &RgbImage, x: u32, y: u32) -> bool {
+    let pont = kep.get_pixel(x, y).0;
+    let (szelesseg, magassag) = cel.dimensions();
+    (y.saturating_sub(1)..=(y + 1).min(magassag - 1)).any(|cel_y| {
+        (x.saturating_sub(1)..=(x + 1).min(szelesseg - 1)).any(|cel_x| {
+            let cel_pont = cel.get_pixel(cel_x, cel_y).0;
+            pont.iter()
+                .zip(cel_pont)
+                .all(|(a, b)| a.abs_diff(b) <= KUSZOB)
+        })
+    })
+}
+
+fn elteres_3x3(rust: &RgbImage, py: &RgbImage) -> Result<KepElteres, String> {
+    if rust.dimensions() != py.dimensions() {
+        return Err(format!(
+            "eltérő méret: {:?} != {:?}",
+            rust.dimensions(),
+            py.dimensions()
+        ));
+    }
+    let (szelesseg, magassag) = py.dimensions();
+    let eltero_pixel = (0..magassag)
+        .flat_map(|y| (0..szelesseg).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            !szomszedsagban_egyezik(rust, py, x, y) || !szomszedsagban_egyezik(py, rust, x, y)
+        })
+        .count();
+    Ok(KepElteres {
+        szelesseg,
+        magassag,
+        osszes_pixel: (szelesseg as usize) * (magassag as usize),
+        eltero_pixel,
+        max_csatorna_kulonbseg: 0,
+        osszes_csatorna_elteres: 0,
+    })
+}
+
+fn merd_teruletet_3x3(
+    nev: &str,
+    rust: &RgbImage,
+    rust_terulet: (u32, u32, u32, u32),
+    picasapy: &RgbImage,
+    py_terulet: (u32, u32, u32, u32),
+) -> Result<KepElteres, String> {
+    let rust_kivagas = kivag(rust, rust_terulet);
+    let py_kivagas = kivag(picasapy, py_terulet);
+    let elteres = elteres_3x3(&rust_kivagas, &py_kivagas)?;
+    let pixelenkenti = crate::kepernyokep::kepek_osszevetese(&rust_kivagas, &py_kivagas, KUSZOB)?;
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG: {nev} terulet={},{},{}x{} kuszob={KUSZOB} eltero={}/{}",
+        rust_terulet.0,
+        rust_terulet.1,
+        rust_terulet.2,
+        rust_terulet.3,
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG-PIXEL: {nev} terulet={},{},{}x{} kuszob={KUSZOB} eltero={}/{}",
+        rust_terulet.0,
+        rust_terulet.1,
+        rust_terulet.2,
+        rust_terulet.3,
+        pixelenkenti.eltero_pixel,
+        pixelenkenti.osszes_pixel
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    Ok(elteres)
+}
+
+#[test]
+fn a_rejtett_fejlec_helyimenu_es_beallitas_kepernyokepe_a_picasapyval_egyezik() -> Result<(), String>
+{
+    let munkafa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?
+        .to_path_buf();
+    let alap = munkafa
+        .join(".tmp")
+        .join(format!("pr-526-kepernyokep-{}", std::process::id()));
+    if alap.exists() {
+        std::fs::remove_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
+    }
+    std::fs::create_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
+    let _tak = Torles(&alap);
+
+    let keptar = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    minta_keptar_letrehoz(&keptar)?;
+    std::fs::write(
+        keptar.join("2024-nyar").join(".picasa.ini"),
+        "[kep-0.jpg]\nhidden=yes\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        keptar.join("2025-tel").join(".picasa.ini"),
+        "[Picasa]\nP2category=Hidden Folders\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    beallitas_tar::kiir(
+        &gyorstar,
+        &[
+            (
+                crate::mappalista_nezet::KULCS_FA_NEZET,
+                crate::mappalista_nezet::TaroltErtek::Logikai(false),
+            ),
+            (
+                crate::mappalista_nezet::KULCS_RENDEZES,
+                crate::mappalista_nezet::TaroltErtek::Szoveg("name".to_owned()),
+            ),
+            (
+                beallitas_tar::KULCS_REJTETT_KEPEK,
+                crate::mappalista_nezet::TaroltErtek::Logikai(true),
+            ),
+        ],
+    )?;
+
+    let py_menu_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-rejtett/picasapy-rejtett-helyimenu.png",
+    )?;
+    let py_beallitas_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-rejtett/picasapy-jelszo-beallitas.png",
+    )?;
+    let py_menu = betolt(&py_menu_ut)?;
+    let py_beallitas = betolt(&py_beallitas_ut)?;
+
+    let menu_kimenet = gyorstar.join("picarust-rejtett-helyimenu.png");
+    let beallitas_kimenet = gyorstar.join("picarust-jelszo-beallitas.png");
+    let (menu_x, menu_y) = crate::kepernyokep::keszit_rejtett_fejlec_menu_es_beallitas(
+        &kepernyokep_cel(&keptar, &gyorstar, &menu_kimenet, 680),
+        &menu_kimenet,
+        &beallitas_kimenet,
+    )?;
+    let menu_kep = betolt(&menu_kimenet)?;
+    let beallitas_kep = betolt(&beallitas_kimenet)?;
+
+    let (menu_szel, menu_mag) = py_menu.dimensions();
+    let menu_elteres = merd_teruletet_3x3(
+        "rejtett-fejlec-helyimenu",
+        &menu_kep,
+        (menu_x, menu_y, menu_szel, menu_mag),
+        &py_menu,
+        (0, 0, menu_szel, menu_mag),
+    )?;
+    let beallitas_elteres = merd_teruletet(
+        "rejtett-jelszo-beallitas",
+        &beallitas_kep,
+        JELSZO_BEALLITAS,
+        &py_beallitas,
+        JELSZO_BEALLITAS,
+    )?;
+
+    assert!(
+        menu_elteres.egyezik(HATAR) && beallitas_elteres.egyezik(HATAR),
+        "felülethűségi eltérés meghaladja az 5%-ot: helyimenu={}/{}, beallitas={}/{}",
+        menu_elteres.eltero_pixel,
+        menu_elteres.osszes_pixel,
+        beallitas_elteres.eltero_pixel,
+        beallitas_elteres.osszes_pixel
+    );
     Ok(())
 }

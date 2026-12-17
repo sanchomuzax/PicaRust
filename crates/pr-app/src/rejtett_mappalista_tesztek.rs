@@ -139,7 +139,11 @@ fn a_rejtett_mappak_kulon_fejlec_alatt_a_lista_vegere_kerulnek() -> Result<(), S
     };
     assert_eq!(
         sorok(),
-        ["folder:2024-nyar", "year:Rejtett mappák", "folder:2025-tel",]
+        [
+            "folder:2024-nyar",
+            "hidden:Rejtett mappák",
+            "folder:2025-tel",
+        ]
     );
     assert!(mappasor(&proba, &lathato).is_some());
     assert!(mappasor(&proba, &rejtett).is_some());
@@ -155,7 +159,7 @@ fn a_rejtett_mappak_kulon_fejlec_alatt_a_lista_vegere_kerulnek() -> Result<(), S
         let sorok = sorok();
         assert_eq!(
             sorok.get(sorok.len().saturating_sub(2)).map(String::as_str),
-            Some("year:Rejtett mappák"),
+            Some("hidden:Rejtett mappák"),
             "{menu}: {sorok:?}"
         );
         assert_eq!(
@@ -169,7 +173,7 @@ fn a_rejtett_mappak_kulon_fejlec_alatt_a_lista_vegere_kerulnek() -> Result<(), S
         .app
         .invoke_nezet_menu_valasztva("menuViewTreeView".into());
     proba.kezelo.utem(&proba.app);
-    assert!(!sorok().iter().any(|sor| sor == "year:Rejtett mappák"));
+    assert!(!sorok().iter().any(|sor| sor == "hidden:Rejtett mappák"));
     assert!(mappasor(&proba, &rejtett).is_some());
     Ok(())
 }

@@ -22,7 +22,6 @@ const KEP_MENU_JEL: i32 = 1000;
 const MAPPA_MENU_JEL: i32 = 1001;
 const SZOVEG_MENU_JEL: i32 = 1002;
 const GYUJTEMENY_MENU_JEL: i32 = 1003;
-const REJTETT_GYUJTEMENY_UTVONAL: &str = "__hidden-collection__";
 
 /// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének közepe, illetve az oldalsáv
 /// második mappasoráé. Az utóbbi y értéke a Mappák fejléc tetejétől mért, mert fölötte az
@@ -368,7 +367,7 @@ pub fn bekot(app: &AppWindow) {
     helyi.on_mappa_kerve(move |x, y| {
         let Some(app) = gyenge.upgrade() else { return };
         let allapot = app.global::<HelyiMenuAllapot>();
-        let menu = if allapot.get_mappa_ut() == REJTETT_GYUJTEMENY_UTVONAL {
+        let menu = if allapot.get_mappa_rejtett() {
             GYUJTEMENY_MENU
         } else if allapot.get_mappa_koztes() {
             KOZTES_MAPPA_MENU

@@ -249,7 +249,7 @@ impl OldalsavModell {
     pub fn sor_kattintas(&mut self, index: usize) -> Option<String> {
         let sor = self.utolso_sorok.get(index)?;
         match sor.fajta {
-            "year" => None,
+            "year" | "hidden" => None,
             "root" => {
                 self.ag_kapcsol(index);
                 None
@@ -444,7 +444,7 @@ impl OldalsavModell {
                     .partition(|sor| !self.rejtett_lapos_utak.contains(&sor.ut));
                 let mut kimenet = self.lapos_sorok_elvalasztokkal(&lathato);
                 if !rejtett.is_empty() {
-                    kimenet.push(elvalaszto_sor("Rejtett mappák".to_owned()));
+                    kimenet.push(rejtett_csoport_sor("Rejtett mappák".to_owned()));
                     kimenet.extend(rejtett.iter().map(lapos_mappa_sor));
                 }
                 kimenet
@@ -505,6 +505,19 @@ fn lapos_mappa_sor(sor: &MappaRendezesiSor) -> OldalsavSor {
 fn elvalaszto_sor(nev: String) -> OldalsavSor {
     OldalsavSor {
         fajta: "year",
+        nev,
+        ut: String::new(),
+        db: 0,
+        melyseg: 0,
+        van_gyerek: false,
+        kibontva: false,
+        koztes: false,
+    }
+}
+
+fn rejtett_csoport_sor(nev: String) -> OldalsavSor {
+    OldalsavSor {
+        fajta: "hidden",
         nev,
         ut: String::new(),
         db: 0,

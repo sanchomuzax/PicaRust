@@ -3,25 +3,24 @@
 
 use std::time::{Duration, Instant};
 
-use slint::platform::WindowEvent;
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 
 use super::{
-    jelszo_ellenorzes_megvarasa, jelszo_gombra_kattint, mentes_megvarasa, proba, proba_magassag,
+    jelszo_ellenorzes_megvarasa, jelszo_gombra_kattint, mentes_megvarasa, proba,
     rejtett_menupont_kattintasa, touch_terulet_merettel, Torles,
 };
 use crate::beallitas_tar;
 use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::gyujtemeny_jelszo::{GyujtemenyAllapot, Jelszo, Lenyomat};
 
-fn jelszo_csere_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
+pub(super) fn jelszo_csere_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
     let (x, y, szel, mag) = touch_terulet_merettel(proba, 191.0, 29.0)
         .ok_or("hiányzik a Jelszó megadása/módosítása gomb")?;
     proba.kattint(x + szel / 2.0, y + mag / 2.0, &[]);
     Ok(())
 }
 
-fn jelszo_torles_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
+pub(super) fn jelszo_torles_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
     let (x, y, szel, mag) =
         touch_terulet_merettel(proba, 104.0, 29.0).ok_or("hiányzik a A jelszó törlése gomb")?;
     proba.kattint(x + szel / 2.0, y + mag / 2.0, &[]);
@@ -44,64 +43,10 @@ fn gepel_szoveget(proba: &mut super::super::Proba, szoveg: &str) {
     }
 }
 
-fn jelszo_kezelo_menupont_kattintas(
+pub(super) fn modvaltas_megvarasa(
     proba: &mut super::super::Proba,
-    menu: &str,
-    azonosito: &str,
+    vart_mod: &str,
 ) -> Result<(), String> {
-    proba.menupont_kattintas(menu, azonosito)?;
-    jelszoablak_megvarasa(proba, azonosito)
-}
-
-fn jelszo_menupont_felirata(proba: &super::super::Proba, azonosito: &str) -> Option<String> {
-    let menuk = proba.app.global::<crate::MenuAllapot>();
-    menuk.get_panelek().iter().find_map(|panel| {
-        panel
-            .tetelek
-            .iter()
-            .find(|tetel| tetel.azonosito == azonosito)
-            .map(|tetel| tetel.felirat.to_string())
-    })
-}
-
-fn jelszoablak_megvarasa(proba: &mut super::super::Proba, azonosito: &str) -> Result<(), String> {
-    let hatarido = Instant::now() + Duration::from_secs(3);
-    loop {
-        proba.kezelo.utem(&proba.app);
-        proba.menut_rajzol();
-        if proba.app.global::<RejtettJelszoAllapot>().get_nyitva() {
-            return Ok(());
-        }
-        if Instant::now() >= hatarido {
-            let nyitott_menu = proba.app.global::<crate::MenuAllapot>().get_nyitott();
-            let uzemmod = proba
-                .app
-                .global::<RejtettJelszoAllapot>()
-                .get_uzemmod()
-                .to_string();
-            return Err(format!(
-                "a(z) {azonosito} menüpont nem nyitotta meg a jelszóablakot; nyitott menü: {nyitott_menu}, párbeszédmód: {uzemmod}"
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
-fn jelszoablak_megse(proba: &mut super::super::Proba) -> Result<(), String> {
-    proba.app.window().dispatch_event(WindowEvent::KeyPressed {
-        text: slint::platform::Key::Escape.into(),
-    });
-    proba.app.window().dispatch_event(WindowEvent::KeyReleased {
-        text: slint::platform::Key::Escape.into(),
-    });
-    proba.kezelo.utem(&proba.app);
-    if proba.app.global::<RejtettJelszoAllapot>().get_nyitva() {
-        return Err("a jelszóablak bezárási kérése nem zárta be az ablakot".to_owned());
-    }
-    Ok(())
-}
-
-fn modvaltas_megvarasa(proba: &mut super::super::Proba, vart_mod: &str) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(3);
     loop {
         proba.kezelo.utem(&proba.app);
@@ -168,115 +113,6 @@ fn a_hibas_jelszo_piros_hibauzenetet_mutat_es_megtartja_a_fokuszat() -> Result<(
         "",
         "új begépelésre a hibaüzenetnek el kell tűnnie"
     );
-    Ok(())
-}
-
-#[test]
-fn a_nezet_menubol_valodi_kattintasra_eloszor_beallitoablak_nyilik() -> Result<(), String> {
-    let (mut proba, gyoker) = proba()?;
-    let _tak = Torles(&gyoker);
-    assert!(!proba.kezelo.rejtett_jelszo.borrow().van_jelszo());
-    let nezeti_felirat = jelszo_menupont_felirata(&proba, "menuViewHiddenPassword")
-        .ok_or("hiányzik a Nézet menü jelszókezelője")?;
-    assert_eq!(nezeti_felirat, "Jelszó megadása/módosítása...");
-    jelszo_kezelo_menupont_kattintas(&mut proba, "menuView", "menuViewHiddenPassword")?;
-
-    {
-        let felulet = proba.app.global::<RejtettJelszoAllapot>();
-        assert_eq!(felulet.get_uzemmod().as_str(), "set");
-        assert_eq!(felulet.get_cim().as_str(), "Jelszó megadása");
-        assert!(felulet.get_uj_latszik());
-        assert!(!felulet.get_jelenlegi_latszik());
-        felulet.set_uj_jelszo("titok".into());
-        felulet.set_ellenorzes("titok".into());
-    }
-    jelszo_gombra_kattint(&mut proba)?;
-    jelszo_ellenorzes_megvarasa(&mut proba)?;
-    assert!(!proba.app.global::<RejtettJelszoAllapot>().get_nyitva());
-    let lenyomat = proba
-        .kezelo
-        .rejtett_jelszo
-        .borrow()
-        .lenyomat
-        .szoveg()
-        .to_owned();
-    assert!(
-        !lenyomat.is_empty(),
-        "a beállítás nem készített jelszólenyomatot"
-    );
-    mentes_megvarasa(&proba);
-    assert_eq!(
-        beallitas_tar::beolvas(&gyoker)
-            .rejtett_jelszo_lenyomat
-            .as_deref(),
-        Some(lenyomat.as_str()),
-        "az új jelszó lenyomata nem került a beállításokba"
-    );
-    Ok(())
-}
-
-fn elso_jelszoablak_magassagon(magassag: u32) -> Result<(), String> {
-    let (mut proba, gyoker) = proba_magassag(magassag)?;
-    let _tak = Torles(&gyoker);
-    jelszo_kezelo_menupont_kattintas(&mut proba, "menuView", "menuViewHiddenPassword")?;
-    let felulet = proba.app.global::<RejtettJelszoAllapot>();
-    assert_eq!(felulet.get_uzemmod().as_str(), "set");
-    assert_eq!(felulet.get_cim().as_str(), "Jelszó megadása");
-    jelszoablak_megse(&mut proba)
-}
-
-#[test]
-fn a_nezet_jelszoablaka_675_magassagon_is_mukodik() -> Result<(), String> {
-    elso_jelszoablak_magassagon(675)
-}
-
-#[test]
-fn a_nezet_jelszoablaka_685_magassagon_is_mukodik() -> Result<(), String> {
-    elso_jelszoablak_magassagon(685)
-}
-
-#[test]
-fn a_feloldott_jelszo_modosithato_a_kezeloablakbol_jelenlegi_jelszo_nelkul() -> Result<(), String> {
-    let (mut proba, gyoker) = proba()?;
-    let _tak = Torles(&gyoker);
-    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
-        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
-        feloldva: true,
-        ..GyujtemenyAllapot::default()
-    };
-    jelszo_kezelo_menupont_kattintas(&mut proba, "menuView", "menuViewHiddenPassword")?;
-    jelszo_csere_gombra_kattint(&mut proba)?;
-    modvaltas_megvarasa(&mut proba, "change")?;
-    {
-        let felulet = proba.app.global::<RejtettJelszoAllapot>();
-        assert_eq!(felulet.get_uzemmod().as_str(), "change");
-        assert!(!felulet.get_jelenlegi_latszik());
-        felulet.set_uj_jelszo("ujtitok".into());
-        felulet.set_ellenorzes("ujtitok".into());
-    }
-    jelszo_gombra_kattint(&mut proba)?;
-    jelszo_ellenorzes_megvarasa(&mut proba)?;
-    assert_eq!(
-        proba.kezelo.rejtett_jelszo.borrow().lenyomat.szoveg(),
-        Lenyomat::picasa(&Jelszo::uj("ujtitok")).szoveg()
-    );
-    Ok(())
-}
-
-#[test]
-fn a_feloldott_jelszo_torolheto_a_kezeloablakbol_jelenlegi_jelszo_nelkul() -> Result<(), String> {
-    let (mut proba, gyoker) = proba()?;
-    let _tak = Torles(&gyoker);
-    *proba.kezelo.rejtett_jelszo.borrow_mut() = GyujtemenyAllapot {
-        lenyomat: Lenyomat::picasa(&Jelszo::uj("titok")),
-        feloldva: true,
-        ..GyujtemenyAllapot::default()
-    };
-    jelszo_kezelo_menupont_kattintas(&mut proba, "menuView", "menuViewHiddenPassword")?;
-    jelszo_torles_gombra_kattint(&mut proba)?;
-    jelszo_ellenorzes_megvarasa(&mut proba)?;
-    assert!(!proba.kezelo.rejtett_jelszo.borrow().van_jelszo());
-    assert!(!proba.app.global::<RejtettJelszoAllapot>().get_nyitva());
     Ok(())
 }
 

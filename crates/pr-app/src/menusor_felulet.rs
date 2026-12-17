@@ -11,7 +11,7 @@ use std::rc::Rc;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::felulet_generalt::KeresoAllapot;
+use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::Cel;
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
@@ -146,7 +146,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
-        "menuViewHiddenPassword" | "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
+        "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
         "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
         "menuToolsSearchOrange" => Some(Parancs::SzinKereses("orange")),
         "menuToolsSearchYellow" => Some(Parancs::SzinKereses("yellow")),
@@ -340,7 +340,7 @@ fn menusor_eleme(
 /// A főmenük címei és az összes panel a program mostani állapota szerint.
 fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
     let mut panelek = Vec::new();
-    let cimek: Vec<_> = menusor::fomenuk()
+    let cimek = menusor::fomenuk()
         .iter()
         .map(|menu| MenuCim {
             azonosito: menu.azonosito.into(),
@@ -348,36 +348,6 @@ fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
             panel: panelt_epit(menu.gyerekek, allapot, &mut panelek),
         })
         .collect();
-    if let Some(panel) = cimek
-        .iter()
-        .find(|cim| cim.azonosito == "menuView")
-        .and_then(|cim| usize::try_from(cim.panel).ok())
-        .and_then(|index| panelek.get_mut(index))
-    {
-        let mut tetelek: Vec<MenuTetel> = panel.tetelek.iter().collect();
-        let hely = tetelek
-            .iter()
-            .position(|tetel| tetel.azonosito == "menuViewHidden")
-            .map_or(tetelek.len(), |index| index + 1);
-        let felirat = crate::helyimenu::keres("collectionMenuPassword")
-            .map(|hely| mnemonik_nelkul(&crate::programnev::felirat(hely.tetel.magyar)))
-            .unwrap_or_default();
-        tetelek.insert(
-            hely,
-            MenuTetel {
-                azonosito: "menuViewHiddenPassword".into(),
-                felirat: felirat.into(),
-                elvalaszto: false,
-                tiltott: false,
-                kapcsolhato: false,
-                pipalt: false,
-                felkover: false,
-                almenu: -1,
-                ..MenuTetel::default()
-            },
-        );
-        panel.tetelek = ModelRc::new(VecModel::from(tetelek));
-    }
     (cimek, panelek)
 }
 
@@ -484,7 +454,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),
         Parancs::RejtettJelszoKezeles => {
-            app.invoke_nezet_menu_valasztva("menuViewHiddenPassword".into());
+            app.global::<RejtettJelszoAllapot>().invoke_kezeles_kerve();
         }
         Parancs::MegjeloltKepMegnyitasa => {
             app.invoke_kep_megnyitva(app.global::<HelyiMenuAllapot>().get_kep());

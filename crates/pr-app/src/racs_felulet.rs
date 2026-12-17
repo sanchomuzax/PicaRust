@@ -199,13 +199,15 @@ pub(super) fn bekot_nezet_menu(
             let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(mod_ertek.to_owned()));
         } else if azonosito == "menuViewHidden" {
             let _ = felirat_ki.send(FeluletiEsemeny::RejtettKepekKapcsolo);
-        } else if azonosito == "menuViewHiddenPassword" {
-            let _ = felirat_ki.send(FeluletiEsemeny::RejtettJelszoKezelesKerve);
         } else {
             super::oldalsav_felulet::nezet_menu_valasztas(&app, &allapot, &oldalsav, azonosito);
         }
     });
     let hidden = app.global::<crate::felulet_generalt::RejtettJelszoAllapot>();
+    let kezeles_ki = felulet_ki.clone();
+    hidden.on_kezeles_kerve(move || {
+        let _ = kezeles_ki.send(FeluletiEsemeny::RejtettJelszoKezelesKerve);
+    });
     let jelszo_ki = felulet_ki.clone();
     hidden.on_bekuldes(move |jelszo| {
         let _ = jelszo_ki.send(FeluletiEsemeny::RejtettJelszoBekuldes(jelszo.into()));
