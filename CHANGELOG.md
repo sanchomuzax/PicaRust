@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.57.0] - 2026-12-17
+
+- Működik a szerkesztő négy effektfüle: a csempék a nyitott fotón mutatják az effektet, kattintásra az effekt azonnal a képre kerül, visszavonható és mentődik, Shifttel a másodlagos változat (#547).
+
 ## [0.56.0] - 2026-12-17
 
 - A Rejtett mappák jelszava a csoport fejlécének helyi menüjéből beállítható, valamint feloldás után módosítható és törölhető (#526).
