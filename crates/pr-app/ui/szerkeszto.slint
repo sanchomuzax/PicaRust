@@ -1,5 +1,7 @@
 // A képnéző felső sávja, bal szerkesztőpanelje és képfelülete (#546).
 import { Eszkoztipp } from "eszkoztipp.slint";
+import { EditorCropPanel, CropOverlay, VagasAllapot } from "vagas.slint";
+import { EditorTiltToolBar, StraightenGridOverlay } from "kiegyenesites.slint";
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -9,6 +11,10 @@ export struct SzerkesztoAllapot {
     szerkesztheto: bool,
     deritofeny: float,
     utolso_gyorsjavitas: string,
+    aktiv_eszkoz: string,
+    van_mentett_vagas: bool,
+    forras_szel: int,
+    forras_mag: int,
 }
 
 export component PhotoViewerTopBar inherits Rectangle {
@@ -292,14 +298,16 @@ export component EditorTabCommonFixes inherits Rectangle {
     background: #00000000;
 
     c0 := ToolTile {
-        x: 19px; y: 0px; felirat: "Vágás"; ikon: @image-url("icons/vagas.svg"); muvelet: "crop";
+        x: 19px; y: 0px; felirat: "Vágás"; ikon: @image-url("icons/vagas.svg"); muvelet: "crop-enter";
         sugo: "Vágja ezt a fotót más alakúra";
-        elerheto: false; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: true; szerkesztheto: root.allapot.szerkesztheto;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c1 := ToolTile {
-        x: 100px; y: 0px; felirat: "Kiegyenesítés"; ikon: @image-url("icons/kiegyenesites.svg"); muvelet: "tilt";
+        x: 100px; y: 0px; felirat: "Kiegyenesítés"; ikon: @image-url("icons/kiegyenesites.svg"); muvelet: "tilt-enter";
         sugo: "Elrontott fotó kijavítása";
-        elerheto: false; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: true; szerkesztheto: root.allapot.szerkesztheto;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c2 := ToolTile {
         x: 181px; y: 0px; felirat: "Vörösszem"; ikon: @image-url("icons/vorosszem.svg"); muvelet: "redeye";
@@ -535,11 +543,15 @@ export component EditorUndoRow inherits Rectangle {
 
 export component PhotoViewerEditorPanel inherits Rectangle {
     in property <SzerkesztoAllapot> allapot;
+    in property <image> kep;
     out property <string> sugo-szoveg:
+        root.allapot.aktiv_eszkoz != "" ? "" :
         fulsav.sugo-szoveg != "" ? fulsav.sugo-szoveg :
         gyakori.sugo-szoveg != "" ? gyakori.sugo-szoveg : undo-sor.sugo-szoveg;
     out property <length> ful-sugo-kozep: fulsav.x + fulsav.sugo-kozep;
-    out property <bool> ful-sugo-aktiv: fulsav.sugo-szoveg != "";
+    out property <bool> ful-sugo-aktiv: root.allapot.aktiv_eszkoz == "" && fulsav.sugo-szoveg != "";
+    out property <float> vagas-aktiv-arany: vagas-panel.aktiv-arany;
+    out property <bool> vagas-elonezet-tartva: vagas-panel.elonezet-tartva;
     callback esemeny(string, float);
 
     width: 280px;
@@ -553,17 +565,108 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     gyakori := EditorTabCommonFixes {
+        visible: root.allapot.aktiv_eszkoz != "crop";
         x: 0px;
         y: 45px;
         allapot: root.allapot;
+        opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
     undo-sor := EditorUndoRow {
+        visible: root.allapot.aktiv_eszkoz != "crop";
         x: 7px;
         y: min(parent.height - 36px, 297px);
         allapot: root.allapot;
+        opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
+    if root.allapot.aktiv_eszkoz == "tilt": TouchArea {
+        x: 0px; y: 45px; width: parent.width; height: parent.height - 45px;
+    }
+
+    vagas-panel := EditorCropPanel {
+        visible: root.allapot.aktiv_eszkoz == "crop";
+        x: 10px;
+        y: 45px;
+        kep: root.kep;
+        javaslatok: VagasAllapot.javaslatok;
+        forras-szel: root.allapot.forras_szel;
+        forras-mag: root.allapot.forras_mag;
+        kijeloles-van: VagasAllapot.sel-van;
+        kijeloles-szel: VagasAllapot.sel-szel;
+        kijeloles-mag: VagasAllapot.sel-mag;
+        van-mentett-vagas: root.allapot.van_mentett_vagas;
+        arany-index <=> VagasAllapot.arany-index;
+        arany-forgatva <=> VagasAllapot.arany-forgatva;
+        lista-nyitva <=> VagasAllapot.lista-nyitva;
+        arany-valtozott(arany) => {
+            if (arany > 0.0 && VagasAllapot.sel-van) {
+                let norm-arany = arany / (max(1, root.allapot.forras_szel) / max(1, root.allapot.forras_mag));
+                let cx = VagasAllapot.sel-bal + VagasAllapot.sel-szel / 2.0;
+                let cy = VagasAllapot.sel-felso + VagasAllapot.sel-mag / 2.0;
+                let nw = min(1.0, max(0.05, VagasAllapot.sel-szel));
+                let nh = min(1.0, nw / norm-arany);
+                let vegso-w = nh * norm-arany;
+                VagasAllapot.sel-szel = vegso-w;
+                VagasAllapot.sel-mag = nh;
+                VagasAllapot.sel-bal = clamp(cx - vegso-w / 2.0, 0.0, max(0.0, 1.0 - vegso-w));
+                VagasAllapot.sel-felso = clamp(cy - nh / 2.0, 0.0, max(0.0, 1.0 - nh));
+            }
+            VagasAllapot.arany-valtozott(arany);
+        }
+        javaslat-valasztva(b, f, sz, m) => {
+            VagasAllapot.sel-bal = b;
+            VagasAllapot.sel-felso = f;
+            VagasAllapot.sel-szel = sz;
+            VagasAllapot.sel-mag = m;
+            VagasAllapot.sel-van = true;
+        }
+        forgatas-kert => {
+            VagasAllapot.arany-forgatva = !VagasAllapot.arany-forgatva;
+            if (VagasAllapot.sel-van) {
+                let fw = max(1, root.allapot.forras_szel);
+                let fh = max(1, root.allapot.forras_mag);
+                let k-arany = fw / fh;
+                let jelenlegi = (VagasAllapot.sel-szel * fw) / max(1.0, VagasAllapot.sel-mag * fh);
+                let uj-norm = (1.0 / max(0.05, jelenlegi)) / k-arany;
+                let cx = VagasAllapot.sel-bal + VagasAllapot.sel-szel / 2.0;
+                let cy = VagasAllapot.sel-felso + VagasAllapot.sel-mag / 2.0;
+                let nw = min(1.0, VagasAllapot.sel-mag * (1.0 / max(0.1, k-arany)));
+                let nh = min(1.0, nw / max(0.05, uj-norm));
+                let vegso-w = min(1.0, nh * uj-norm);
+                VagasAllapot.sel-szel = vegso-w;
+                VagasAllapot.sel-mag = nh;
+                VagasAllapot.sel-bal = clamp(cx - vegso-w / 2.0, 0.0, max(0.0, 1.0 - vegso-w));
+                VagasAllapot.sel-felso = clamp(cy - nh / 2.0, 0.0, max(0.0, 1.0 - nh));
+            }
+            VagasAllapot.arany-valtozott(vagas-panel.aktiv-arany);
+        }
+        alaphelyzet-kert => {
+            VagasAllapot.sel-van = false;
+            VagasAllapot.sel-bal = 0.0;
+            VagasAllapot.sel-felso = 0.0;
+            VagasAllapot.sel-szel = 0.0;
+            VagasAllapot.sel-mag = 0.0;
+            VagasAllapot.arany-index = 0;
+            VagasAllapot.arany-forgatva = false;
+            root.esemeny("crop-reset", 0);
+        }
+        alkalmaz-kert => {
+            if (VagasAllapot.sel-van) {
+                VagasAllapot.elfogad(
+                    VagasAllapot.sel-bal,
+                    VagasAllapot.sel-felso,
+                    VagasAllapot.sel-bal + VagasAllapot.sel-szel,
+                    VagasAllapot.sel-felso + VagasAllapot.sel-mag,
+                    false
+                );
+            } else {
+                root.esemeny("crop-empty", 0);
+            }
+        }
+        megse-kert => { root.esemeny("crop-cancel", 0); }
     }
 }
 
@@ -590,17 +693,66 @@ export component NezoSzerkeszto inherits Rectangle {
     panel := PhotoViewerEditorPanel {
         x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
         allapot: root.allapot;
+        kep: root.kep;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
-    Rectangle {
+    kep-terulet := Rectangle {
         x: 280px; y: 46px; width: parent.width - 280px; height: parent.height - 46px;
         background: #202020;
+
+        property <float> kw: max(1, root.kep.width);
+        property <float> kh: max(1, root.kep.height);
+        property <float> cw: max(1px, self.width) / 1px;
+        property <float> ch: max(1px, self.height) / 1px;
+        property <float> skala: min(cw / kw, ch / kh);
+        property <length> festett-szel: round(kw * skala) * 1px;
+        property <length> festett-mag: round(kh * skala) * 1px;
+        property <length> festett-x: (self.width - festett-szel) / 2;
+        property <length> festett-y: (self.height - festett-mag) / 2;
+        property <length> sav-x: festett-x + (festett-szel - 447px) / 2;
+        property <length> sav-y: festett-y + festett-mag - 38px;
+
         Image {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             source: root.kep;
             image-fit: contain;
         }
+
+        if root.allapot.aktiv_eszkoz == "crop": CropOverlay {
+            x: kep-terulet.festett-x;
+            y: kep-terulet.festett-y;
+            width: kep-terulet.festett-szel;
+            height: kep-terulet.festett-mag;
+            sel-bal <=> VagasAllapot.sel-bal;
+            sel-felso <=> VagasAllapot.sel-felso;
+            sel-szel <=> VagasAllapot.sel-szel;
+            sel-mag <=> VagasAllapot.sel-mag;
+            sel-van <=> VagasAllapot.sel-van;
+            aktiv-arany: panel.vagas-aktiv-arany;
+            elonezet-tartva: panel.vagas-elonezet-tartva;
+        }
+
+        if root.allapot.aktiv_eszkoz == "tilt": StraightenGridOverlay {
+            x: kep-terulet.festett-x;
+            y: kep-terulet.festett-y;
+            width: kep-terulet.festett-szel;
+            height: kep-terulet.festett-mag;
+            gombpar-bal: (kep-terulet.sav-x + 278px) - kep-terulet.festett-x;
+            gombpar-felso: kep-terulet.sav-y - kep-terulet.festett-y;
+            gombpar-jobb: (kep-terulet.sav-x + 447px) - kep-terulet.festett-x;
+            gombpar-also: (kep-terulet.sav-y + 28px) - kep-terulet.festett-y;
+        }
+
+        if root.allapot.aktiv_eszkoz == "tilt": EditorTiltToolBar {
+            x: kep-terulet.sav-x;
+            y: kep-terulet.sav-y;
+            ertek <=> VagasAllapot.tilt-ertek;
+            elonezet(ertek) => { root.esemeny("tilt-preview", ertek); }
+            alkalmaz(ertek) => { root.esemeny("tilt-apply", ertek); }
+            megse => { root.esemeny("tilt-cancel", 0); }
+        }
+
         Text {
             x: 10px; y: 6px; width: parent.width - 20px; height: 20px;
             text: root.cim;
