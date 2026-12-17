@@ -67,6 +67,15 @@ pub(crate) fn kapcsolo(kezelo: &mut Kezelo, app: &AppWindow) {
     rejtett_mappakat_ujraolvas(kezelo);
 }
 
+pub(super) fn jelszo_kezeles_kerese(kezelo: &mut Kezelo, app: &AppWindow) {
+    let parbeszed = JelszoParbeszed::megnyit(kezelo.rejtett_jelszo.borrow().clone());
+    kezelo.rejtett_parbeszed = Some(parbeszed.clone());
+    szinkronizal_parbeszed(app, &parbeszed, "");
+    let felulet = app.global::<RejtettJelszoAllapot>();
+    felulet.set_folyamatban(false);
+    felulet.set_nyitva(true);
+}
+
 pub(super) fn lock_hidden(kezelo: &mut Kezelo, app: &AppWindow) {
     kezelo.rejtett_jelszo.borrow_mut().feloldva = false;
     mentes(kezelo, false);
@@ -79,7 +88,7 @@ pub(super) fn csere_kerese(kezelo: &mut Kezelo, app: &AppWindow) {
         let felulet = app.global::<RejtettJelszoAllapot>();
         (felulet.get_folyamatban(), felulet.get_jelszo().to_string())
     };
-    if folyamatban || jelszo.is_empty() {
+    if folyamatban || (kezelo.rejtett_jelszo.borrow().jelszo_kell() && jelszo.is_empty()) {
         return;
     }
     let parbeszed = aktualis_parbeszed(kezelo).with_mezo(Mezo::Jelenlegi, &jelszo);

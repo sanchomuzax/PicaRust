@@ -169,6 +169,7 @@ pub(crate) enum FeluletiEsemeny {
     /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből.
     AthelyezesUjMappaba,
     RejtettKepekKapcsolo,
+    RejtettJelszoKezelesKerve,
     RejtettJelszoImport,
     RejtettJelszoBekuldes(String),
     RejtettJelszoCsereKerve,
@@ -203,6 +204,10 @@ pub(super) fn bekot_nezet_menu(
         }
     });
     let hidden = app.global::<crate::felulet_generalt::RejtettJelszoAllapot>();
+    let kezeles_ki = felulet_ki.clone();
+    hidden.on_kezeles_kerve(move || {
+        let _ = kezeles_ki.send(FeluletiEsemeny::RejtettJelszoKezelesKerve);
+    });
     let jelszo_ki = felulet_ki.clone();
     hidden.on_bekuldes(move |jelszo| {
         let _ = jelszo_ki.send(FeluletiEsemeny::RejtettJelszoBekuldes(jelszo.into()));
@@ -439,6 +444,9 @@ impl Kezelo {
                 FeluletiEsemeny::AthelyezesUjMappaba => self.uj_mappaba(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
+                }
+                FeluletiEsemeny::RejtettJelszoKezelesKerve => {
+                    super::rejtett_kepek_felulet::jelszo_kezeles_kerese(self, app);
                 }
                 FeluletiEsemeny::RejtettJelszoImport => {
                     super::rejtett_kepek_felulet::zarj_importalt_jelszoval(self, app);

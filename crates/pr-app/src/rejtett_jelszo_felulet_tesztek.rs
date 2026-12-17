@@ -13,14 +13,14 @@ use crate::beallitas_tar;
 use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::gyujtemeny_jelszo::{GyujtemenyAllapot, Jelszo, Lenyomat};
 
-fn jelszo_csere_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
+pub(super) fn jelszo_csere_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
     let (x, y, szel, mag) = touch_terulet_merettel(proba, 191.0, 29.0)
         .ok_or("hiányzik a Jelszó megadása/módosítása gomb")?;
     proba.kattint(x + szel / 2.0, y + mag / 2.0, &[]);
     Ok(())
 }
 
-fn jelszo_torles_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
+pub(super) fn jelszo_torles_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
     let (x, y, szel, mag) =
         touch_terulet_merettel(proba, 104.0, 29.0).ok_or("hiányzik a A jelszó törlése gomb")?;
     proba.kattint(x + szel / 2.0, y + mag / 2.0, &[]);
@@ -43,7 +43,10 @@ fn gepel_szoveget(proba: &mut super::super::Proba, szoveg: &str) {
     }
 }
 
-fn modvaltas_megvarasa(proba: &mut super::super::Proba, vart_mod: &str) -> Result<(), String> {
+pub(super) fn modvaltas_megvarasa(
+    proba: &mut super::super::Proba,
+    vart_mod: &str,
+) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(3);
     loop {
         proba.kezelo.utem(&proba.app);

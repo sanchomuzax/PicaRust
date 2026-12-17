@@ -694,6 +694,13 @@ fn visszahivasok(
 }
 
 #[cfg(test)]
+impl Kezelo {
+    pub(crate) fn bekot_nezet_menut(&self, app: &AppWindow) {
+        racs_felulet::bekot_nezet_menu(app, &self.allapot, &self.oldalsav_kezelo, &self.felulet_ki);
+    }
+}
+
+#[cfg(test)]
 #[path = "felulet_ures_racs_tesztek.rs"]
 mod ures_racs_tesztek;
 
