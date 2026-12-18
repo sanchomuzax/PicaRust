@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use image::Rgb;
-use slint::platform::WindowEvent;
+use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize};
 
 use super::{teszt_kepet_ir, Proba, TesztMappa, OLDALSAV_TETEJE, SOR_MAGASSAG};
@@ -168,6 +168,91 @@ fn albumtagok(mappak: &[Mappa]) -> Vec<AlbumFotoAdat> {
     .into_iter()
     .map(|foto| foto_adat(foto, &["alb-x"], None))
     .collect()
+}
+
+fn nezo_billentyu(p: &mut Proba, billentyu: Key) {
+    let ablak = p.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: billentyu.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: billentyu.into(),
+    });
+    p.kezelo.utem(&p.app);
+}
+
+fn nezo_szomszedot_ellenoriz(p: &mut Proba, index: usize, billentyu: Key, vart: usize) {
+    assert!(p.kezelo.nyiss_nezot(&p.app, index));
+    let (modell_cel, tartomanyok) = {
+        let allapot = p.kezelo.allapot.borrow();
+        let irany = if billentyu == Key::LeftArrow { -1 } else { 1 };
+        let cel = allapot.nezo_szomszed(irany);
+        let tartomanyok = allapot
+            .mappak
+            .iter()
+            .map(|mappa| (mappa.tartomany.elso, mappa.tartomany.db))
+            .collect::<Vec<_>>();
+        (cel, tartomanyok)
+    };
+    nezo_billentyu(p, billentyu);
+    assert_eq!(
+        p.kezelo.allapot.borrow().nezett,
+        Some(vart),
+        "kezdő kép: {index}, billentyű: {billentyu:?}, modell cél: {modell_cel:?}, mappatartományok: {tartomanyok:?}"
+    );
+    p.app.invoke_vissza();
+}
+
+#[test]
+fn a_nezo_nyilai_konyvtarban_es_valodi_albumnezetben_a_mappahataron_megallnak() -> Result<(), String>
+{
+    let mappak = vec![mappa("elso", 3), mappa("masodik", 2)];
+    let tagok = [
+        (&mappak[0].fotok[0], "1.0"),
+        (&mappak[0].fotok[1], "2.0"),
+        (&mappak[1].fotok[0], "3.0"),
+        (&mappak[1].fotok[1], "4.0"),
+    ]
+    .into_iter()
+    .map(|(foto, hely)| foto_adat(foto, &["alb-x"], Some(&format!("alb-x:{hely}"))))
+    .collect();
+    let mut p = kitalalt_proba("nezo-mappahatar", 680, mappak, egy_album(tagok))?;
+    betoltes_vegeig(&mut p, |_| {})?;
+
+    for (index, billentyu, vart) in [
+        (0, Key::LeftArrow, 0),
+        (2, Key::RightArrow, 2),
+        (3, Key::LeftArrow, 3),
+        (4, Key::RightArrow, 4),
+        (0, Key::RightArrow, 1),
+        (4, Key::LeftArrow, 3),
+    ] {
+        nezo_szomszedot_ellenoriz(&mut p, index, billentyu, vart);
+    }
+
+    let (x, y) = p.album_pont("alb-x")?;
+    p.kattint(x, y);
+    assert_eq!(p.app.get_aktiv_album().as_str(), "alb-x");
+    assert_eq!(
+        p.racs_fotoutak(),
+        [
+            "elso/p000.png",
+            "elso/p001.png",
+            "masodik/p000.png",
+            "masodik/p001.png"
+        ]
+    );
+    for (index, billentyu, vart) in [
+        (0, Key::LeftArrow, 0),
+        (1, Key::RightArrow, 1),
+        (2, Key::LeftArrow, 2),
+        (3, Key::RightArrow, 3),
+        (0, Key::RightArrow, 1),
+        (3, Key::LeftArrow, 2),
+    ] {
+        nezo_szomszedot_ellenoriz(&mut p, index, billentyu, vart);
+    }
+    Ok(())
 }
 
 #[test]

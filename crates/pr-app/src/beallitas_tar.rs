@@ -22,6 +22,8 @@ use crate::naplo;
 pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
 /// A mappapanel szélességének programbeállítás-kulcsa.
 pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
+/// A néző Enter-gombjának egykattintásos lapozási beállítása.
+pub(crate) const KULCS_EGY_KATTINTAS_KILEPES: &str = "view/singleClickExit";
 /// A rejtett képek és mappák láthatóságának tárolt értéke.
 pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
 /// A rejtett gyűjtemény tárolt jelszólenyomata.
@@ -40,6 +42,7 @@ pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
 pub struct TaroltMappalistaAdat {
     pub(crate) oldalsav_szelesseg: Option<String>,
     pub felirat_mod: Option<String>,
+    pub(crate) single_click_exit: Option<String>,
     pub fa_nezet: Option<String>,
     pub egyszerusitett: Option<String>,
     pub belyegkepek: Option<String>,
@@ -109,6 +112,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
         match kulcs {
             KULCS_OLDALSAV_SZELESSEG => adat.oldalsav_szelesseg = Some(ertek),
             KULCS_BELYEGFELIRAT => adat.felirat_mod = Some(ertek),
+            KULCS_EGY_KATTINTAS_KILEPES => adat.single_click_exit = Some(ertek),
             KULCS_FA_NEZET => adat.fa_nezet = Some(ertek),
             KULCS_EGYSZERUSITETT => adat.egyszerusitett = Some(ertek),
             KULCS_BELYEGKEPEK => adat.belyegkepek = Some(ertek),
@@ -455,6 +459,23 @@ pub fn figyelt_gyokerek_beolvas(gyorstar: &Path, gyoker: &Path) -> Vec<String> {
 mod tesztek {
     use super::*;
     use std::time::Instant;
+
+    #[test]
+    fn a_nezo_egy_kattintasos_kilepes_beallitasa_tarolhato() {
+        assert_eq!(
+            ertelmez("view/singleClickExit=true\n")
+                .single_click_exit
+                .as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            ertelmez("view/singleClickExit=false\n")
+                .single_click_exit
+                .as_deref(),
+            Some("false")
+        );
+        assert_eq!(ertelmez("").single_click_exit, None);
+    }
 
     #[test]
     fn a_rendszermappak_a_spec_sorrendjeben_a_letezok_a_sajatmappa_nelkul() -> Result<(), String> {
