@@ -222,6 +222,22 @@ pub(super) fn egyeni_aranyok_betoltese(gyorstar: std::path::PathBuf, ki: Sender<
     vagas_arany_felulet::betoltes_inditasa(gyorstar, ki);
 }
 
+pub(super) fn foto_video_e(foto: &Foto) -> bool {
+    pr_scan::fajltipusok::media_fajta(&foto.ut) == Some(pr_scan::fajltipusok::Fajta::Video)
+}
+
+pub(super) fn enter_beallitas_alkalmazasa(
+    app: &AppWindow,
+    indulo: &crate::munkasok::InduloBeallitas,
+) {
+    let egy_kattintasos_kilepes = indulo
+        .tarolt
+        .single_click_exit
+        .as_deref()
+        .is_some_and(|ertek| ertek.eq_ignore_ascii_case("true") || ertek == "1");
+    app.set_nezo_egy_kattintas_kilepes(egy_kattintasos_kilepes);
+}
+
 /// A kép megnyitása (kattintás), a lapozás (nyilak) és a bezárás (Esc) visszahívásai.
 pub(super) fn bekot_visszahivasok(
     app: &AppWindow,
@@ -298,6 +314,7 @@ pub(super) fn bekot_visszahivasok(
         }
         a.borrow_mut().nezett = None;
         app.set_nezo_nyitva(false);
+        app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
         esc_szerkeszto.borrow_mut().uresre();

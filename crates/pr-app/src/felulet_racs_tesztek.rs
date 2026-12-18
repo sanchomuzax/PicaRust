@@ -262,6 +262,14 @@ impl Proba {
         self.kezelo.utem(&self.app);
     }
 
+    fn billentyu(&mut self, billentyu: Key) {
+        let ablak = self.app.window();
+        let text: SharedString = billentyu.into();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+        self.kezelo.utem(&self.app);
+    }
+
     pub(super) fn kep_kattintas(&mut self, index: usize, modositok: &[Key]) -> Result<(), String> {
         let (x, y) = self.cella_kozepe(index)?;
         self.kattint(x, y, modositok);
@@ -763,6 +771,9 @@ fn az_idorendbol_kilepve_az_oldalsav_es_a_racs_a_valasztott_mappat_mutatja() -> 
 
 #[path = "felulet_racs_gorgetes_tesztek.rs"]
 mod gorgetes;
+
+#[path = "nezo_billentyu_tesztek.rs"]
+mod nezo_billentyu_tesztek;
 
 #[path = "felulet_racs_meretezes_tesztek.rs"]
 mod meretezes;
