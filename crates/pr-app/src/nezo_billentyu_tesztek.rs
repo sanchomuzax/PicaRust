@@ -69,16 +69,78 @@ fn enter_nyitott_fomenuben_nem_vezerli_a_nezot() -> Result<(), String> {
 #[test]
 fn enter_a_keresomezobol_nyitott_nezot_bezarja_es_megtartja_a_keresest() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
-    proba.app.global::<KeresoAllapot>().set_szoveg("x".into());
     proba.kattint(700.0, 46.5, &[]);
-    assert_eq!(proba.app.global::<KeresoAllapot>().get_szoveg(), "x");
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: "x".into() });
+    assert_eq!(
+        proba.app.global::<KeresoAllapot>().get_szoveg(),
+        "x",
+        "a kattintott keresőmezőnek meg kell kapnia a valódi billentyűt"
+    );
+
     assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
     slint::platform::update_timers_and_animations();
+
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text: "y".into() });
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: "y".into() });
+    assert_eq!(
+        proba.app.global::<KeresoAllapot>().get_szoveg(),
+        "x",
+        "a néző megnyitása után a keresőmező már nem kaphat billentyűt"
+    );
 
     proba.billentyu(Key::Return);
 
     assert!(!proba.app.get_nezo_nyitva());
     assert_eq!(proba.app.global::<KeresoAllapot>().get_szoveg(), "x");
+    Ok(())
+}
+
+#[test]
+fn modositos_enter_nem_zarja_be_es_nem_lapozza_a_nezot() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.app.set_nezo_egy_kattintas_kilepes(true);
+
+    for modosito in [Key::Control, Key::Shift, Key::Alt, Key::Meta] {
+        assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
+        let ablak = proba.app.window();
+        let modosito_szoveg: SharedString = modosito.into();
+        ablak.dispatch_event(WindowEvent::KeyPressed {
+            text: modosito_szoveg.clone(),
+        });
+        ablak.dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Return.into(),
+        });
+        ablak.dispatch_event(WindowEvent::KeyReleased {
+            text: Key::Return.into(),
+        });
+        ablak.dispatch_event(WindowEvent::KeyReleased {
+            text: modosito_szoveg,
+        });
+        proba.kezelo.utem(&proba.app);
+
+        assert!(
+            proba.app.get_nezo_nyitva(),
+            "{modosito:?}+Enter nem zárhatja be a nézőt"
+        );
+        assert_eq!(
+            proba.kezelo.allapot.borrow().nezett,
+            Some(2),
+            "{modosito:?}+Enter nem lapozhat"
+        );
+    }
     Ok(())
 }
 
