@@ -14,8 +14,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
-#[cfg(test)]
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 #[path = "munkasok_figyelt_gyokerek.rs"]
 pub(crate) mod figyelt_gyokerek;
@@ -143,21 +141,6 @@ pub enum Eredmeny {
     Szinindex(SzinindexJel),
 }
 
-/// A #578 próbák időbélyeges háttérszál-nyomkövetése.
-#[cfg(test)]
-pub(crate) fn diagnosztika_578(terulet: &str, esemeny: &str) {
-    static KEZDET: OnceLock<Instant> = OnceLock::new();
-    let eltelt = KEZDET.get_or_init(Instant::now).elapsed().as_secs_f64();
-    let szal = std::thread::current();
-    let sor = format!(
-        "[578 {eltelt:9.6}s {:?} {}] {terulet} {esemeny}\n",
-        szal.id(),
-        szal.name().unwrap_or("-")
-    );
-    // Közvetlenül a hibakimenetre: a zöld próba `eprintln!` sorait a futtató elnyelné.
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), sor.as_bytes());
-}
-
 /// Az index fájlneve a gyorstárban.
 pub const INDEX_FAJL: &str = "index.sqlite";
 
@@ -184,30 +167,11 @@ pub(crate) fn indit_rejtett_mappak_ujraolvasast_mappakkal(
     mappak: Vec<Mappa>,
     ki: Sender<Eredmeny>,
 ) {
-    #[cfg(test)]
-    diagnosztika_578("rejtett", "szal-inditas");
     std::thread::spawn(move || {
-        #[cfg(test)]
-        diagnosztika_578("rejtett", "szal-indult");
         prioritas::sajat_szal(prioritas::HATTER);
-        #[cfg(test)]
-        diagnosztika_578("rejtett", "elso-lepes");
         let adatok =
             crate::albumok_olvasas::rejtett_adatok_ujraolvasasa_mappakkal(&gyorstar, &mappak);
-        #[cfg(test)]
-        diagnosztika_578("rejtett", "olvasas-kesz");
-        let kuldes = ki.send(Eredmeny::RejtettMappak(adatok));
-        #[cfg(test)]
-        diagnosztika_578(
-            "rejtett",
-            if kuldes.is_ok() {
-                "uzenet-elkuldve"
-            } else {
-                "vevo-zarva"
-            },
-        );
-        #[cfg(not(test))]
-        let _ = kuldes;
+        let _ = ki.send(Eredmeny::RejtettMappak(adatok));
     });
 }
 
@@ -316,32 +280,13 @@ fn indit_indulo_beolvasassal<F>(ki: Sender<Eredmeny>, olvaso: F)
 where
     F: FnOnce() -> Result<InduloAdat, String> + Send + 'static,
 {
-    #[cfg(test)]
-    diagnosztika_578("indulo", "szal-inditas");
     std::thread::spawn(move || {
-        #[cfg(test)]
-        diagnosztika_578("indulo", "szal-indult");
         let eredmeny = catch_unwind(AssertUnwindSafe(|| {
             prioritas::sajat_szal(prioritas::HATTER);
-            #[cfg(test)]
-            diagnosztika_578("indulo", "elso-lepes");
             olvaso()
         }))
         .unwrap_or_else(|_| Err("Az induló képtár beolvasása váratlanul leállt.".to_string()));
-        #[cfg(test)]
-        diagnosztika_578("indulo", "olvasas-kesz");
-        let kuldes = ki.send(Eredmeny::Indulo(eredmeny));
-        #[cfg(test)]
-        diagnosztika_578(
-            "indulo",
-            if kuldes.is_ok() {
-                "uzenet-elkuldve"
-            } else {
-                "vevo-zarva"
-            },
-        );
-        #[cfg(not(test))]
-        let _ = kuldes;
+        let _ = ki.send(Eredmeny::Indulo(eredmeny));
     });
 }
 
@@ -741,26 +686,11 @@ pub fn indit_figyeloszalat(
 ) -> Arc<OlvasasJelzo> {
     let jelzo = Arc::new(OlvasasJelzo::default());
     let sajat = Arc::clone(&jelzo);
-    #[cfg(test)]
-    diagnosztika_578("figyelo", "szal-inditas");
     std::thread::spawn(move || {
-        #[cfg(test)]
-        diagnosztika_578("figyelo", "szal-indult");
-        #[cfg(test)]
-        let mut elso_lepes = true;
         mappafigyelo_futas(
-            || {
-                prioritas::sajat_szal(prioritas::HATTER);
-                #[cfg(test)]
-                diagnosztika_578("figyelo", "prioritas-beallitva");
-            },
+            || prioritas::sajat_szal(prioritas::HATTER),
             std::thread::sleep,
             || {
-                #[cfg(test)]
-                if elso_lepes {
-                    diagnosztika_578("figyelo", "elso-lepes");
-                    elso_lepes = false;
-                }
                 let _olvasas = sajat.indul(Instant::now());
                 lepes()
             },
