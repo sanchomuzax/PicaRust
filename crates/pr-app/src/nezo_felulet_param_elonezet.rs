@@ -1,4 +1,4 @@
-//! A paraméteres effektek összevont, képernyőterületű előnézete (#550).
+//! A paraméteres effektek összevont, előnézete a képterület méretében (#550).
 
 use std::cell::RefCell;
 
