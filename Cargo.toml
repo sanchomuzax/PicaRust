@@ -33,3 +33,11 @@ warnings = "deny"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+
+# A képfeldolgozás a próbákban is optimalizálva fut: optimalizálás nélkül a mért késleltetés nem a kiadott
+# programé, és a csempéket váró próbák a terhelt gépen kifutnak a határidőből (#550).
+[profile.dev.package.pr-render]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
