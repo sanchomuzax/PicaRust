@@ -19,6 +19,7 @@ import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
 import { NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat, FinomAllapot } from "szerkeszto.slint";
+import { EgyeniAranyTetel, VagasAllapot, VagasJavaslat } from "vagas.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -26,7 +27,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, FinomAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, FinomAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -370,6 +371,9 @@ export component AppWindow inherits Window {
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) { root.zard-menut(); }
+            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && root.szerkeszto-allapot.aktiv_eszkoz != "") {
+                if (event.text == Key.Escape) { root.szerkeszto-esemeny(root.szerkeszto-allapot.aktiv_eszkoz == "crop" ? "crop-cancel" : "tilt-cancel", 0); }
+                else if (event.text == Key.Return && root.szerkeszto-allapot.aktiv_eszkoz == "crop" && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
             } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
                 && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta
                 && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.Return)) {
@@ -380,11 +384,8 @@ export component AppWindow inherits Window {
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
                 // nyitott menünél az Esc a menüé. A könyvtárban előbb a kijelölést,
                 // utána a szűrést törli; a mezőben a mező maga törli a keresést.
-                if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
-                    KeresoAllapot.torles();
-                } else {
-                    root.vissza();
-                }
+                if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) { KeresoAllapot.torles(); }
+                else { root.vissza(); }
             } else {
                 // A menüsor gyorsbillentyű-feloldása a Ctrl+A-t is kezeli.
                 MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,

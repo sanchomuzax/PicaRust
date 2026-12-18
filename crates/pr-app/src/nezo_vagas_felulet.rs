@@ -1,0 +1,328 @@
+//! A Vágás és Kiegyenesítés eszköz Slint-bekötése a képnézőben (#552).
+
+use crate::beallitas_tar::BeallitasIro;
+use crate::munkasok::Eredmeny;
+use crate::racsmodell::Allapot;
+use crate::szerkeszto::{Elonezet, Szerkeszto};
+use crate::szerkeszto_munkas::{JavaslatKeres, SzerkesztoMunkas};
+use crate::szerkeszto_vagas::VagasKeret;
+use crate::vagas_arany::kivalasztott_arany;
+use crate::{AppWindow, VagasAllapot, VagasJavaslat};
+use slint::{ComponentHandle, VecModel};
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+
+/// A panelen kiválasztott képarány a PicasaPy `currentAspect` képlete szerint; 0 a Kézi.
+pub(super) fn aktualis_arany(app: &AppWindow, szerkeszto: &Szerkeszto) -> f64 {
+    let vagas = app.global::<VagasAllapot>();
+    let egyeni = super::vagas_arany_felulet::lista();
+    let index = usize::try_from(vagas.get_arany_index()).unwrap_or(0);
+    kivalasztott_arany(
+        index,
+        vagas.get_arany_forgatva(),
+        szerkeszto.forras_meret(),
+        &egyeni,
+    )
+}
+
+/// Frissíti a Vágás panel kijelölését és a javaslatait az aktuális képhez: nyitott Vágás eszköznél
+/// a kiválasztott képaránnyal új háttérkérést indít, különben törli a javaslatokat.
+pub(super) fn vagas_allapot_szinkron(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    munkas: Option<&SzerkesztoMunkas>,
+) {
+    let vagas = app.global::<VagasAllapot>();
+    vagas.set_lista_nyitva(false);
+    vagas.set_tilt_ertek(0.0);
+    if let Some(keret) = szerkeszto.hatalyos_keret() {
+        vagas.set_sel_bal(keret.bal as f32);
+        vagas.set_sel_felso(keret.felso as f32);
+        vagas.set_sel_szel(keret.szelesseg() as f32);
+        vagas.set_sel_mag(keret.magassag() as f32);
+        vagas.set_sel_van(true);
+    } else {
+        vagas.set_sel_van(false);
+        vagas.set_sel_bal(0.0);
+        vagas.set_sel_felso(0.0);
+        vagas.set_sel_szel(0.0);
+        vagas.set_sel_mag(0.0);
+    }
+    if szerkeszto.aktiv_eszkoz() == "crop" {
+        let arany = aktualis_arany(app, szerkeszto);
+        javaslatot_kerni(app, szerkeszto, munkas, arany);
+    } else {
+        szerkeszto.javaslat_kerese();
+        vagas.set_javaslatok(Rc::new(VecModel::default()).into());
+    }
+}
+
+/// A PicasaPy-hoz hasonlóan a régi javaslatok eltűnnek, és az új a háttérből érkezik: a nyers
+/// forrásképből, a kért képaránnyal (`arany <= 0`: a kép saját aránya).
+pub(super) fn javaslatot_kerni(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    munkas: Option<&SzerkesztoMunkas>,
+    arany: f64,
+) {
+    let sorszam = szerkeszto.javaslat_kerese();
+    app.global::<VagasAllapot>()
+        .set_javaslatok(Rc::new(VecModel::default()).into());
+    let (Some(munkas), Some(id), Some(foto), Some(elonezet)) = (
+        munkas,
+        szerkeszto.kep_id(),
+        szerkeszto.foto_ut().map(Path::to_path_buf),
+        szerkeszto.elonezet(),
+    ) else {
+        return;
+    };
+    munkas.javaslatok(JavaslatKeres {
+        id,
+        foto,
+        sorszam,
+        kep: elonezet.kep,
+        arany,
+    });
+}
+
+/// A háttérből érkezett javaslatok átvétele; az elavult (másik kép, másik kérés, zárt eszköz)
+/// válasz eldobódik.
+pub(super) fn javaslatok_erkeztek(
+    app: &AppWindow,
+    szerkeszto: &RefCell<Szerkeszto>,
+    id: usize,
+    foto: &Path,
+    sorszam: u64,
+    javaslatok: &[VagasKeret],
+) {
+    if !szerkeszto.borrow().javaslat_ervenyes(id, foto, sorszam) {
+        return;
+    }
+    let lista: Vec<VagasJavaslat> = javaslatok
+        .iter()
+        .map(|k| VagasJavaslat {
+            bal: k.bal as f32,
+            felso: k.felso as f32,
+            szelesseg: k.szelesseg() as f32,
+            magassag: k.magassag() as f32,
+        })
+        .collect();
+    app.global::<VagasAllapot>()
+        .set_javaslatok(Rc::new(VecModel::from(lista)).into());
+}
+
+/// Kezeli a Vágás és Kiegyenesítés panel/eszközsáv eseményeit. `None` = nem ez a modul kezeli.
+pub(super) fn esemeny_kezelese(
+    app: &AppWindow,
+    a: &RefCell<Allapot>,
+    szerkeszto: &RefCell<Szerkeszto>,
+    munkas: &SzerkesztoMunkas,
+    id: usize,
+    eredeti: Elonezet,
+    esemeny: (&str, f32),
+) -> Option<bool> {
+    let (muvelet, ertek) = esemeny;
+    match muvelet {
+        "crop-enter" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.deritofeny_latogatas_lezar();
+            sz.set_aktiv_eszkoz("crop");
+            let vagatlan = sz.vagatlan_lanc();
+            let verzio = sz.render_verzio_novelese();
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
+            munkas.render(id, verzio, eredeti, vagatlan, None);
+            Some(false)
+        }
+        "crop-cancel" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.set_aktiv_eszkoz("");
+            let lanc = sz.lanc().to_owned();
+            let crop = sz.crop().map(str::to_owned);
+            let verzio = sz.render_verzio_novelese();
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
+            munkas.render(id, verzio, eredeti, lanc, crop);
+            Some(false)
+        }
+        "crop-reset" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let mentes = sz.vagas_alaphelyzet();
+            let vagatlan = sz.vagatlan_lanc();
+            let verzio = if mentes {
+                sz.verzio()
+            } else {
+                sz.render_verzio_novelese()
+            };
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
+            munkas.render(id, verzio, eredeti, vagatlan, None);
+            if mentes {
+                let lanc = sz.lanc().to_owned();
+                let crop = sz.crop().map(str::to_owned);
+                drop(sz);
+                let foto = a.borrow().fotok.get(id).cloned();
+                if let Some(foto) = foto {
+                    let sorszam = a.borrow_mut().szerkesztes_mentese_kerve(
+                        &foto.ut,
+                        lanc.clone(),
+                        crop.clone(),
+                    );
+                    munkas.mentes(id, &foto, sorszam, lanc, crop);
+                }
+            }
+            Some(false)
+        }
+        "crop-empty" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.set_aktiv_eszkoz("");
+            let mentes = sz.vagas_ures_alkalmazasa();
+            vagas_allapot_szinkron(app, &mut sz, Some(munkas));
+            if !mentes {
+                let lanc = sz.lanc().to_owned();
+                let crop = sz.crop().map(str::to_owned);
+                let verzio = sz.render_verzio_novelese();
+                app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+            }
+            Some(mentes)
+        }
+        "tilt-enter" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.deritofeny_latogatas_lezar();
+            sz.set_aktiv_eszkoz("tilt");
+            app.global::<VagasAllapot>().set_tilt_ertek(0.0);
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            Some(false)
+        }
+        "tilt-preview" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let lanc = sz.tilt_elonezet(f64::from(ertek));
+            let verzio = sz.render_verzio_novelese();
+            let crop = sz.crop().map(str::to_owned);
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            munkas.render(id, verzio, eredeti, lanc, crop);
+            Some(false)
+        }
+        "tilt-apply" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.set_aktiv_eszkoz("");
+            let mentes = sz.tilt_veglegesitese(f64::from(ertek));
+            if !mentes {
+                let lanc = sz.lanc().to_owned();
+                let crop = sz.crop().map(str::to_owned);
+                let verzio = sz.render_verzio_novelese();
+                app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+            }
+            Some(mentes)
+        }
+        "tilt-cancel" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.set_aktiv_eszkoz("");
+            let lanc = sz.lanc().to_owned();
+            let crop = sz.crop().map(str::to_owned);
+            let verzio = sz.render_verzio_novelese();
+            app.global::<VagasAllapot>().set_tilt_ertek(0.0);
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            munkas.render(id, verzio, eredeti, lanc, crop);
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
+/// Beköti a Vágás panel és az Enter sorozat-vágás visszahívásait.
+pub(super) fn bekot_vagas_visszahivasok(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    ki: &Sender<Eredmeny>,
+    prioritas: &super::StatusPrioritas,
+    szerkeszto: &Rc<RefCell<Szerkeszto>>,
+    szerkeszto_munkas: Option<SzerkesztoMunkas>,
+    iro: Option<Rc<BeallitasIro>>,
+) {
+    let vagas = app.global::<VagasAllapot>();
+    super::vagas_arany_felulet::bekot(app, szerkeszto, szerkeszto_munkas.clone(), iro);
+    let munkas_arany = szerkeszto_munkas.clone();
+    let (gyenge, a, sz, munkas, ki_klon, pr_klon) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas,
+        ki.clone(),
+        Rc::clone(prioritas),
+    );
+    vagas.on_elfogad(move |bal, felso, jobb, also, leptet| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let Some(munkas) = munkas.as_ref() else {
+            return;
+        };
+        let Some(id) = a.borrow().nezett else { return };
+        let Some(foto) = a.borrow().fotok.get(id).cloned() else {
+            return;
+        };
+        let keret = VagasKeret {
+            bal: f64::from(bal).clamp(0.0, 1.0),
+            felso: f64::from(felso).clamp(0.0, 1.0),
+            jobb: f64::from(jobb).clamp(0.0, 1.0),
+            also: f64::from(also).clamp(0.0, 1.0),
+        };
+        let (eredeti, forras_meret, lanc, verzio, crop, mentes) = {
+            let mut szerk = sz.borrow_mut();
+            if szerk.kep_id() != Some(id) || szerk.foto_ut() != Some(foto.ut.as_path()) {
+                return;
+            }
+            let Some(eredeti) = szerk.elonezet() else {
+                return;
+            };
+            let forras_meret = szerk.forras_meret();
+            let mentes = szerk.vagas_alkalmazasa(keret, forras_meret);
+            let verzio = if mentes {
+                szerk.verzio()
+            } else {
+                szerk.render_verzio_novelese()
+            };
+            if !leptet {
+                szerk.set_aktiv_eszkoz("");
+            }
+            (
+                eredeti,
+                forras_meret,
+                szerk.lanc().to_owned(),
+                verzio,
+                szerk.crop().map(str::to_owned),
+                mentes,
+            )
+        };
+        let _ = forras_meret;
+        if mentes {
+            let sorszam =
+                a.borrow_mut()
+                    .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
+            munkas.mentes(id, &foto, sorszam, lanc.clone(), crop.clone());
+        }
+        if leptet {
+            let kov = a.borrow().nezo_szomszed(1);
+            if let Some(kov) = kov {
+                super::megnyitas_frissitessel(&app, &a, kov, &ki_klon, &pr_klon, &sz);
+                return;
+            }
+            sz.borrow_mut().set_aktiv_eszkoz("");
+        }
+        app.set_szerkeszto_allapot(sz.borrow().feluleti_allapot());
+        vagas_allapot_szinkron(&app, &mut sz.borrow_mut(), Some(munkas));
+        munkas.render(id, verzio, eredeti, lanc, crop);
+    });
+
+    let (gyenge, sz_arany) = (app.as_weak(), Rc::clone(szerkeszto));
+    vagas.on_arany_valtozott(move |arany| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let mut sz = sz_arany.borrow_mut();
+        if sz.aktiv_eszkoz() == "crop" {
+            javaslatot_kerni(&app, &mut sz, munkas_arany.as_ref(), f64::from(arany));
+        }
+    });
+}
