@@ -517,8 +517,8 @@ impl Allapot {
         }
     }
 
-    /// A néző a könyvtárban mappán belül, albumban a teljes látható listán lép.
-    pub(crate) fn nezo_szomszed(&self, irany: i32, album_nezet: bool) -> Option<usize> {
+    /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
+    pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
         let id = self.nezett?;
         let hely = self.foto_helye(id)?;
         let cel_hely = match irany {
@@ -527,9 +527,6 @@ impl Allapot {
             _ => return None,
         };
         let cel = self.foto_a_helyen(cel_hely)?;
-        if album_nezet {
-            return Some(cel);
-        }
         let mappa = |id: usize| {
             self.mappak.iter().position(|m| {
                 id >= m.tartomany.elso && id.saturating_sub(m.tartomany.elso) < m.tartomany.db

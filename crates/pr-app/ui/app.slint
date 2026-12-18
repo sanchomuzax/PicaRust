@@ -55,6 +55,7 @@ export component AppWindow inherits Window {
     in property <length> racs-sor-magassag: 162px;
     in property <bool> nezo-nyitva;
     in property <bool> nezo-egy-kattintas-kilepes: false;
+    in property <bool> nezo-aktualis-video: false;
     in property <bool> nezo-rovid-allapot: false;
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
@@ -383,7 +384,7 @@ export component AppWindow inherits Window {
                 && !event.modifiers.control && !event.modifiers.shift
                 && !event.modifiers.alt && !event.modifiers.meta
                 && event.text == Key.Return) {
-                if (root.nezo-egy-kattintas-kilepes) {
+                if (root.nezo-aktualis-video || root.nezo-egy-kattintas-kilepes) {
                     root.nezo-lapozas(1);
                 } else {
                     root.vissza();
