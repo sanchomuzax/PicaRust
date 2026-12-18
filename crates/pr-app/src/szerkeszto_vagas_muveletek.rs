@@ -1,6 +1,6 @@
 //! A szerkesztő Vágás és Kiegyenesítés műveletei a lánc modelljén (#552).
 
-use super::{crop64_lancbol, Szerkeszto};
+use super::Szerkeszto;
 use std::path::Path;
 
 impl Szerkeszto {
@@ -80,9 +80,7 @@ impl Szerkeszto {
     }
 
     pub(crate) fn vagas_alaphelyzet(&mut self) -> bool {
-        let van_crop = !crop64_lancbol(&self.lanc).is_empty()
-            || crate::szerkeszto_vagas::vegi_crop_frissitheto(&self.lanc);
-        if !van_crop {
+        if self.hatalyos_crop().is_none() {
             return false;
         }
         let uj_lanc = crate::szerkeszto_vagas::vagatlan_lanc(&self.lanc);

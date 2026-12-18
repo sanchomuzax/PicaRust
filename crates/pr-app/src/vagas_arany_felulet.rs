@@ -11,11 +11,11 @@ use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::vagas_arany::{
     egyeni_arany_felvetele, egyeni_arany_torlese, egyeni_aranyok_olvasasa, egyeni_aranyok_szovege,
-    meret_ertelmezese, meret_szurese, EgyeniArany, BEEPITETT_DARAB, KULCS_EGYENI_ARANYOK,
-    KULCS_TORLES_KIHAGYASA,
+    meret_ertelmezese, meret_szurese, EgyeniArany, BEEPITETT_DARAB, BEEPITETT_KULCSOK,
+    KULCS_EGYENI_ARANYOK, KULCS_TORLES_KIHAGYASA, KULCS_UTOLSO_ARANY,
 };
 use crate::{AppWindow, VagasAllapot};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -39,6 +39,7 @@ fn beallit(app: &AppWindow, uj: Vec<EgyeniArany>) {
             nev: arany.nev.as_str().into(),
             felirat: arany.felirat().into(),
             arany: (arany.szelesseg / arany.magassag) as f32,
+            kulcs: arany.kulcs().into(),
         })
         .collect();
     app.global::<VagasAllapot>()
@@ -52,15 +53,24 @@ pub(super) fn betoltes_inditasa(gyorstar: PathBuf, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
         let nyers = ertek(&gyorstar, KULCS_EGYENI_ARANYOK);
         let torles_kihagyva = ertek(&gyorstar, KULCS_TORLES_KIHAGYASA).as_deref() == Some("true");
+        let last_ratio_key = ertek(&gyorstar, KULCS_UTOLSO_ARANY)
+            .filter(|kulcs| !kulcs.is_empty())
+            .unwrap_or_else(|| "Manual".to_owned());
         let _ = ki.send(Eredmeny::VagasEgyeniAranyok {
             lista: egyeni_aranyok_olvasasa(nyers.as_deref()),
             torles_kihagyva,
+            last_ratio_key,
         });
     });
 }
 
 /// A háttérből betöltött lista átvétele; a közben már felvett tételek megmaradnak.
-pub(super) fn betoltve(app: &AppWindow, mut betoltott: Vec<EgyeniArany>, torles_kihagyva: bool) {
+pub(super) fn betoltve(
+    app: &AppWindow,
+    mut betoltott: Vec<EgyeniArany>,
+    torles_kihagyva: bool,
+    last_ratio_key: &str,
+) {
     for arany in lista() {
         if !betoltott.contains(&arany) {
             betoltott.push(arany);
@@ -69,6 +79,36 @@ pub(super) fn betoltve(app: &AppWindow, mut betoltott: Vec<EgyeniArany>, torles_
     beallit(app, betoltott);
     let vagas = app.global::<VagasAllapot>();
     vagas.set_torles_kihagyva(vagas.get_torles_kihagyva() || torles_kihagyva);
+    let index = BEEPITETT_KULCSOK
+        .iter()
+        .position(|kulcs| *kulcs == last_ratio_key)
+        .or_else(|| {
+            lista()
+                .iter()
+                .position(|arany| arany.kulcs() == last_ratio_key)
+                .map(|index| BEEPITETT_DARAB + index)
+        })
+        .unwrap_or(0);
+    vagas.set_arany_index(i32::try_from(index).unwrap_or(0));
+}
+
+/// A PicasaPy `selectAspect` szerint elmenti a látható listából kiválasztott tétel kulcsát.
+pub(super) fn kivalasztott_mentese(app: &AppWindow, iro: Option<&BeallitasIro>) {
+    let Some(iro) = iro else { return };
+    let vagas = app.global::<VagasAllapot>();
+    let Ok(index) = usize::try_from(vagas.get_arany_index()) else {
+        return;
+    };
+    let kulcs = if index < BEEPITETT_DARAB {
+        BEEPITETT_KULCSOK[index].to_owned()
+    } else {
+        let tetel = index - BEEPITETT_DARAB;
+        let Some(tetel) = vagas.get_egyeni_aranyok().row_data(tetel) else {
+            return;
+        };
+        tetel.kulcs.to_string()
+    };
+    iro.ment(vec![(KULCS_UTOLSO_ARANY, TaroltErtek::Szoveg(kulcs))]);
 }
 
 fn ment(iro: Option<&BeallitasIro>, lista: &[EgyeniArany]) {
@@ -141,6 +181,7 @@ pub(super) fn bekot(
         }
         app.global::<VagasAllapot>().set_arany_forgatva(false);
         kivalaszt(&app, &mut sz.borrow_mut(), munkas_felvetel.as_ref(), utolso);
+        kivalasztott_mentese(&app, iro_felvetel.as_deref());
     });
 
     let (gyenge, sz) = (app.as_weak(), Rc::clone(szerkeszto));
@@ -175,5 +216,6 @@ pub(super) fn bekot(
             munkas.as_ref(),
             index.min(utolso),
         );
+        kivalasztott_mentese(&app, iro.as_deref());
     });
 }

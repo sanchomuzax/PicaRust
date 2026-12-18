@@ -103,6 +103,7 @@ pub enum Eredmeny {
     VagasEgyeniAranyok {
         lista: Vec<crate::vagas_arany::EgyeniArany>,
         torles_kihagyva: bool,
+        last_ratio_key: String,
     },
     DiavetitesKep {
         ut: PathBuf,

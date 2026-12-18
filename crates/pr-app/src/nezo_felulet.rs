@@ -191,8 +191,9 @@ pub(super) fn feldolgoz_eredmenyt(
         Eredmeny::VagasEgyeniAranyok {
             lista,
             torles_kihagyva,
+            last_ratio_key,
         } => {
-            vagas_arany_felulet::betoltve(app, lista, torles_kihagyva);
+            vagas_arany_felulet::betoltve(app, lista, torles_kihagyva, &last_ratio_key);
             None
         }
         mas => Some(mas),
