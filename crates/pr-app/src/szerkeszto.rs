@@ -1,7 +1,7 @@
 //! A képnéző szerkesztési modellje és műveletei (#546).
 
 use crate::SzerkesztoAllapot;
-use image::RgbImage;
+use image::{ImageDecoder, RgbImage};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,15 +25,18 @@ struct Elozmeny {
 pub(crate) struct Elonezet {
     pub(crate) kep: Arc<RgbImage>,
     pub(crate) arany: f64,
+    forras_meret: (u32, u32),
 }
 
 impl Elonezet {
     /// A betöltő szálon hívandó: a teljes méretet a fájlból olvassa.
     pub(crate) fn uj(kep: RgbImage, foto: &Path) -> Self {
         let arany = crate::effekt_csempek::elonezeti_arany(&kep, foto);
+        let forras_meret = tajolt_forras_meret(foto).unwrap_or_else(|| kep.dimensions());
         Self {
             kep: Arc::new(kep),
             arany,
+            forras_meret,
         }
     }
 
@@ -68,14 +71,43 @@ impl Elonezet {
         Self {
             kep: Arc::new(kep),
             arany: self.arany * arany,
+            forras_meret: self.forras_meret,
         }
+    }
+}
+
+fn tajolt_forras_meret(foto: &Path) -> Option<(u32, u32)> {
+    let olvaso = image::ImageReader::open(foto)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
+    let mut dekoder = olvaso.into_decoder().ok()?;
+    let (szel, mag) = dekoder.dimensions();
+    let tajolas = dekoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    if matches!(
+        tajolas,
+        image::metadata::Orientation::Rotate90
+            | image::metadata::Orientation::Rotate90FlipH
+            | image::metadata::Orientation::Rotate270
+            | image::metadata::Orientation::Rotate270FlipH
+    ) {
+        Some((mag, szel))
+    } else {
+        Some((szel, mag))
     }
 }
 
 impl From<Arc<RgbImage>> for Elonezet {
     /// Kicsinyítés nélküli kép: az arány 1.
     fn from(kep: Arc<RgbImage>) -> Self {
-        Self { kep, arany: 1.0 }
+        let forras_meret = kep.dimensions();
+        Self {
+            kep,
+            arany: 1.0,
+            forras_meret,
+        }
     }
 }
 
@@ -91,6 +123,8 @@ pub(crate) struct Szerkeszto {
     crop: Option<String>,
     crop_nyitaskor: Option<String>,
     crop64_nyitaskor: Vec<String>,
+    aktiv_eszkoz: String,
+    forras_meret: (u32, u32),
     deritofeny_elonezet: Option<f64>,
     deritofeny_csuszka: f64,
     deritofeny_megszakitas_elotti: Option<f64>,
@@ -102,6 +136,8 @@ pub(crate) struct Szerkeszto {
     finom_megszakitas_elotti: Option<finomhangolas::FinomErtekek>,
     /// A pipetta mintakérésének generációja: minden lánc-művelet és minden új kérés lépteti.
     minta_generacio: u64,
+    /// A vágási javaslatok háttérkérésének sorszáma: csak a legutóbbi kérés válasza érvényes.
+    javaslat_sorszam: u64,
     verzio: u64,
     betoltes_verzio: u64,
     kirajzolt_verzio: u64,
@@ -116,6 +152,7 @@ impl Szerkeszto {
             kep_id: Some(kep_id),
             lanc,
             crop64_nyitaskor,
+            forras_meret: (1, 1),
             ..Self::default()
         };
         let mut prefix = String::new();
@@ -154,6 +191,11 @@ impl Szerkeszto {
         self.teljes_felbontas = None;
         self.effekt_piszkozat = None;
         self.finom_latogatas_lezar();
+        if self.aktiv_eszkoz != "crop" {
+            self.aktiv_eszkoz.clear();
+        }
+        self.forras_meret = (1, 1);
+        self.javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -176,6 +218,9 @@ impl Szerkeszto {
         self.teljes_felbontas = None;
         self.effekt_piszkozat = None;
         self.finom_latogatas_lezar();
+        self.aktiv_eszkoz.clear();
+        self.forras_meret = (1, 1);
+        self.javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -203,13 +248,21 @@ impl Szerkeszto {
         if self.kep_id != Some(kep_id) {
             return false;
         }
+        let eredeti: Elonezet = eredeti.into();
         let verzio = self.verzio;
+        let aktiv = if self.aktiv_eszkoz == "crop" {
+            self.aktiv_eszkoz.clone()
+        } else {
+            String::new()
+        };
+        let meret = eredeti.forras_meret;
         // a számláló a képbetöltésen át is nő: a régi kép késői mintája ne kaphasson újra egyező számot
         let minta_generacio = self.minta_generacio.wrapping_add(1);
+        let javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         *self = Self::betolt(kep_id, lanc);
         self.minta_generacio = minta_generacio;
+        self.javaslat_sorszam = javaslat_sorszam;
         self.foto_ut = foto_ut;
-        let eredeti = eredeti.into();
         let arany = eredeti.arany.max(0.000_001);
         self.teljes_felbontas = Some((
             (f64::from(eredeti.kep.width()) / arany).round().max(1.0),
@@ -218,6 +271,8 @@ impl Szerkeszto {
         self.eredeti = Some(eredeti);
         self.crop = crop.clone();
         self.crop_nyitaskor = crop;
+        self.aktiv_eszkoz = aktiv;
+        self.forras_meret = meret;
         self.verzio = verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
@@ -260,6 +315,12 @@ impl Szerkeszto {
         self.verzio
     }
 
+    /// Növeli a háttér-renderek érvényesítési sorszámát.
+    pub(crate) fn render_verzio_novelese(&mut self) -> u64 {
+        self.verzio = self.verzio.wrapping_add(1);
+        self.verzio
+    }
+
     pub(crate) fn eredmeny_ervenyes(&self, _kep_id: usize, verzio: u64) -> bool {
         self.kep_id.is_some() && verzio > self.betoltes_verzio && verzio > self.kirajzolt_verzio
     }
@@ -289,7 +350,37 @@ impl Szerkeszto {
                 .find(|nev| self.last_is(nev))
                 .unwrap_or("")
                 .into(),
+            aktiv_eszkoz: self.aktiv_eszkoz.clone().into(),
+            van_mentett_vagas: self.hatalyos_crop().is_some(),
+            forras_szel: self.forras_meret.0.max(1) as i32,
+            forras_mag: self.forras_meret.1.max(1) as i32,
         }
+    }
+
+    pub(crate) fn aktiv_eszkoz(&self) -> &str {
+        &self.aktiv_eszkoz
+    }
+
+    pub(crate) fn set_aktiv_eszkoz(&mut self, eszkoz: &str) {
+        self.aktiv_eszkoz = eszkoz.to_owned();
+    }
+
+    pub(crate) fn forras_meret(&self) -> (u32, u32) {
+        self.forras_meret
+    }
+
+    pub(crate) fn hatalyos_keret(&self) -> Option<crate::szerkeszto_vagas::VagasKeret> {
+        let crop_str = self.hatalyos_crop()?;
+        crate::szerkeszto_vagas::rect64_dekodol(crop_str)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn render_kesz(&self) -> bool {
+        self.kirajzolt_verzio >= self.verzio
+    }
+
+    pub(crate) fn vagatlan_lanc(&self) -> String {
+        crate::szerkeszto_vagas::vagatlan_lanc(&self.lanc)
     }
 
     pub(crate) fn visszavonas_felirat(&self) -> String {
@@ -466,6 +557,14 @@ impl Szerkeszto {
         true
     }
 
+    pub(crate) fn hatalyos_crop(&self) -> Option<&str> {
+        if crop64_lancbol(&self.lanc).is_empty() {
+            None
+        } else {
+            self.crop.as_deref()
+        }
+    }
+
     fn rogzit(&mut self, uj_lanc: String, muvelet: String) {
         self.finom_latogatas_lezar();
         self.visszavonas.push(Elozmeny {
@@ -479,7 +578,10 @@ impl Szerkeszto {
     }
 
     fn crop_frissitese(&mut self) {
-        self.crop = if crop64_lancbol(&self.lanc) == self.crop64_nyitaskor {
+        let jelenlegi = crop64_lancbol(&self.lanc);
+        self.crop = if jelenlegi.is_empty() {
+            None
+        } else if jelenlegi == self.crop64_nyitaskor {
             self.crop_nyitaskor.clone()
         } else {
             crop_lancbol(&self.lanc)
@@ -617,11 +719,15 @@ pub(crate) fn filters_mentese(
 }
 
 fn crop64_lancbol(lanc: &str) -> Vec<String> {
-    pr_render::lanc::ertelmez(lanc)
-        .lepesek
-        .into_iter()
-        .filter(|lepes| lepes.nev == "crop64")
-        .map(|lepes| lepes.parameterek.join(","))
+    lanc.split(';')
+        .filter_map(|lepes| {
+            let (nev, nyers_mezok) = lepes.split_once('=')?;
+            if nev != "crop64" {
+                return None;
+            }
+            let (_, parameterek) = nyers_mezok.split_once(',')?;
+            Some(parameterek.to_owned())
+        })
         .collect()
 }
 
@@ -637,14 +743,7 @@ fn ini_utvonal(ini: &Path) -> std::path::PathBuf {
 }
 
 fn crop_lancbol(lanc: &str) -> Option<String> {
-    let crop = pr_render::lanc::ertelmez(lanc)
-        .lepesek
-        .into_iter()
-        .rev()
-        .find(|lepes| lepes.nev == "crop64")?
-        .parameterek
-        .into_iter()
-        .next()?;
+    let crop = crop64_lancbol(lanc).pop()?;
     let hex = crop
         .strip_prefix("rect64(")
         .and_then(|ertek| ertek.strip_suffix(')'))
@@ -710,6 +809,13 @@ fn napok_szama(ev: u32, ho: u32, nap: u32) -> i64 {
 #[path = "szerkeszto_finomhangolas.rs"]
 mod finomhangolas;
 
+#[path = "szerkeszto_vagas_muveletek.rs"]
+mod vagas_muveletek;
+
 #[cfg(test)]
 #[path = "szerkeszto_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "szerkeszto_vagas_tesztek.rs"]
+mod vagas_tesztek;

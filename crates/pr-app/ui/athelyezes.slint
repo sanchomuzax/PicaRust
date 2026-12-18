@@ -4,6 +4,8 @@ import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
 import { Gomb } from "parbeszed-elemek.slint";
 import { UjMappaAllapot, UjMappaParbeszed } from "uj-mappa.slint";
 import { NaptarNap } from "naptar.slint";
+import { VagasAllapot } from "vagas.slint";
+import { VagasParbeszedReteg } from "vagas_parbeszedek.slint";
 
 export { TarsitasAllapot, UjMappaAllapot, NaptarNap }
 
@@ -187,6 +189,13 @@ export component ModalisRetegek inherits Rectangle {
         height: root.height;
     }
     if AthelyezesAllapot.nyitva: AthelyezesReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    // a Vágás panel egyéni képarányának felvétele és törlésének megerősítése (#552)
+    if VagasAllapot.parbeszed != 0: VagasParbeszedReteg {
         x: 0px;
         y: 0px;
         width: root.width;

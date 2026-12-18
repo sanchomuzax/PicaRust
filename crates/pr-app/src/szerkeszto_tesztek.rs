@@ -508,7 +508,7 @@ fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
             assert_eq!(*kep.get_pixel(141, 385), Rgb([226, 226, 226]));
             assert_eq!(*kep.get_pixel(149, 372), Rgb([205, 205, 205]));
 
-            // 4. Engedélyezett ("Jó napom van", y=184) vs letiltott ("Vágás", y=120) csempeikon kontraszt.
+            // 4. Engedélyezett ("Vágás", x=37, y=120 és "Jó napom van", y=184) vs letiltott ("Vörösszem", x=199, y=120) csempeikon kontraszt (#552).
             fn min_fenyero(kep: &image::RgbImage, x0: u32, y0: u32) -> u8 {
                 (y0..y0 + 30)
                     .flat_map(|y| (x0..x0 + 44).map(move |x| *kep.get_pixel(x, y)))
@@ -518,9 +518,10 @@ fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
             }
             let vagas_min = min_fenyero(&kep, 37, 120);
             let jonap_min = min_fenyero(&kep, 37, 184);
+            let vorosszem_min = min_fenyero(&kep, 199, 120);
             assert!(
-                jonap_min + 30 < vagas_min,
-                "a letiltott csempe nem szürkébb: vágás={vagas_min}, jó napom van={jonap_min}"
+                vagas_min + 30 < vorosszem_min && jonap_min + 30 < vorosszem_min,
+                "a letiltott csempe nem szürkébb: vágás={vagas_min}, jó napom van={jonap_min}, vörösszem={vorosszem_min}"
             );
             Ok(())
         })
@@ -664,6 +665,7 @@ fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<()
     let kep = || Elonezet {
         kep: std::sync::Arc::new(RgbImage::new(60, 40)),
         arany: 0.01,
+        forras_meret: (6000, 4000),
     };
     assert!(szerkeszto.kep_betoltve_vagassal(5, "Ansel=1,ff010203;".to_owned(), None, None, kep(),));
 
@@ -690,6 +692,7 @@ fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<()
         Elonezet {
             kep: std::sync::Arc::new(RgbImage::new(60, 40)),
             arany: 0.02,
+            forras_meret: (3000, 2000),
         },
     ));
     assert!(szerkeszto.effekt_piszkozat_kezdese("border", "Border=1;"));

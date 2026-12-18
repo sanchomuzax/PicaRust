@@ -3,6 +3,7 @@
 use crate::effekt_csempek::CsempeMunkas;
 use crate::munkasok::{Eredmeny, Foto};
 use crate::szerkeszto::Elonezet;
+use image::RgbImage;
 use pr_thumbs::belyegkep::Pixelek;
 use std::path::PathBuf;
 #[cfg(test)]
@@ -53,6 +54,18 @@ pub(crate) struct MintaKeres {
     pub(crate) param_index: Option<usize>,
 }
 
+/// A vágási javaslatok háttérkérése: a nyers forráskép és a fotó útvonala; az arcokat a háttérszál
+/// olvassa a `.picasa.ini`-ből, hogy a felület szála ne végezzen lemezműveletet.
+pub(crate) struct JavaslatKeres {
+    pub(crate) id: usize,
+    pub(crate) foto: PathBuf,
+    /// A szerkesztő javaslat-sorszáma a kéréskor; a válasz csak ezzel együtt érvényes.
+    pub(crate) sorszam: u64,
+    pub(crate) kep: Arc<RgbImage>,
+    /// A kért képarány; 0 vagy kisebb esetén a forráskép aránya.
+    pub(crate) arany: f64,
+}
+
 #[cfg(test)]
 type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 #[cfg(test)]
@@ -75,6 +88,7 @@ pub(crate) struct SzerkesztoMunkas {
     render_kepernyo_kulcs: Arc<Mutex<Option<RenderKepernyoKulcs>>>,
     mentes: Sender<MentesMunka>,
     minta: Sender<MintaKeres>,
+    javaslat: Sender<JavaslatKeres>,
     pub(crate) csempek: CsempeMunkas,
     mentes_fuggoben: Arc<MentesSzamlalo>,
     #[cfg(test)]
@@ -123,6 +137,27 @@ impl SzerkesztoMunkas {
         let (minta_ki, minta_be) = mpsc::channel::<MintaKeres>();
         let minta_eredmeny = eredmeny_ki.clone();
         let csempek = CsempeMunkas::indit(eredmeny_ki.clone());
+        let (javaslat_ki, javaslat_be) = mpsc::channel::<JavaslatKeres>();
+        let javaslat_eredmeny = eredmeny_ki.clone();
+        std::thread::spawn(move || {
+            crate::prioritas::sajat_szal(crate::prioritas::HATTER);
+            while let Ok(mut munka) = javaslat_be.recv() {
+                // csak a legutóbbi kérés számít: a korábbiak válasza úgyis érvénytelen lenne
+                while let Ok(uj) = javaslat_be.try_recv() {
+                    munka = uj;
+                }
+                let javaslatok = javaslatok_szamitasa(&munka);
+                let kuldve = javaslat_eredmeny.send(Eredmeny::VagasJavaslatok {
+                    id: munka.id,
+                    foto: munka.foto,
+                    sorszam: munka.sorszam,
+                    javaslatok,
+                });
+                if kuldve.is_err() {
+                    break;
+                }
+            }
+        });
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(munka) = minta_be.recv() {
@@ -259,6 +294,7 @@ impl SzerkesztoMunkas {
             render: render_ki,
             mentes: mentes_ki,
             minta: minta_ki,
+            javaslat: javaslat_ki,
             csempek,
             mentes_fuggoben,
             #[cfg(test)]
@@ -348,6 +384,11 @@ impl SzerkesztoMunkas {
         self.render_elkeszult
             .lock()
             .map_or_else(|_| Vec::new(), |elkeszult| elkeszult.clone())
+    }
+
+    /// A vágási javaslatok számítása a háttérszálon; a választ `Eredmeny::VagasJavaslatok` hozza.
+    pub(crate) fn javaslatok(&self, keres: JavaslatKeres) {
+        let _ = self.javaslat.send(keres);
     }
 
     /// A pipetta mintavétele a háttérszálon; a választ `Eredmeny::SzerkesztoMinta` hozza vissza.
@@ -469,4 +510,20 @@ fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> 
             "a friss render megvárta a futó render végét: {hiba}"
         )),
     }
+}
+
+/// A három javaslat téglalapja a fotó mentett arcaival, a PicasaPy sorrendjében.
+fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::VagasKeret> {
+    let arcok = munka
+        .foto
+        .parent()
+        .zip(munka.foto.file_name().and_then(|nev| nev.to_str()))
+        .map(|(mappa, nev)| {
+            crate::szerkeszto_vagas::ini_arcok_olvasasa(&mappa.join(".picasa.ini"), nev)
+        })
+        .unwrap_or_default();
+    crate::vagas_javaslat::vagas_javaslatok(&munka.kep, &arcok, munka.arany)
+        .into_iter()
+        .map(|javaslat| javaslat.keret)
+        .collect()
 }

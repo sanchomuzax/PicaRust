@@ -364,9 +364,13 @@ impl Kezelo {
         erintett: &mut BTreeSet<usize>,
         uj_mappak: &mut Vec<Mappa>,
     ) -> bool {
-        let Some(eredmeny) =
-            nezo_felulet::feldolgoz_eredmenyt(app, &self.allapot, &self.szerkeszto, eredmeny)
-        else {
+        let Some(eredmeny) = nezo_felulet::feldolgoz_eredmenyt(
+            app,
+            &self.allapot,
+            &self.szerkeszto,
+            self.szerkeszto_munkas.as_ref(),
+            eredmeny,
+        ) else {
             return false;
         };
         match eredmeny {
@@ -461,6 +465,8 @@ impl Kezelo {
             Eredmeny::Nagy { .. }
             | Eredmeny::SzerkesztoKep { .. }
             | Eredmeny::SzerkesztoMentes { .. }
+            | Eredmeny::VagasJavaslatok { .. }
+            | Eredmeny::VagasEgyeniAranyok { .. }
             | Eredmeny::EffektCsempe(_) => {}
             Eredmeny::SzerkesztoMinta {
                 id,
@@ -651,6 +657,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         kezelo.sav.prioritas(),
         (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
     );
+    nezo_felulet::egyeni_aranyok_betoltese(beallitas.gyorstar.clone(), eredmeny_ki.clone());
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
@@ -708,7 +715,6 @@ fn visszahivasok(
     ),
 ) {
     let (szerkeszto, szerkeszto_munkas) = szerkeszto;
-    let szin_mru_iro = oldalsav_kezelo.borrow().iro.clone();
     oldalsav_felulet::bekot_visszahivasok(
         app,
         allapot,
@@ -718,13 +724,14 @@ fn visszahivasok(
     );
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
+    let iro = oldalsav_kezelo.borrow().iro.clone();
     nezo_felulet::bekot_visszahivasok(
         app,
         allapot,
         ki,
         felulet_ki,
         &prioritas,
-        (szerkeszto, szerkeszto_munkas, szin_mru_iro),
+        (szerkeszto, szerkeszto_munkas, iro),
     );
 }
 

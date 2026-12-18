@@ -560,6 +560,7 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
             &p.app,
             &p.kezelo.allapot,
             &p.kezelo.szerkeszto,
+            p.kezelo.szerkeszto_munkas.as_ref(),
             elavult,
         )
         .is_none());
@@ -582,16 +583,11 @@ fn a_szerkeszto_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String
     let mut py_kep = image::open(&py_kep_ut)
         .map_err(|h| h.to_string())?
         .into_rgb8();
-    // Öt csempe (Vágás, Kiegyenesítés, Vörösszem, Retusálás, Szöveg) nálunk még nem elérhető,
-    // ezért 0,4-es áttetszőséggel halványított, míg a mérce képén aktív. Az összevetés előtt
-    // ugyanebben az állapotban hozzuk őket, a panel (226, 226, 226) hátteréhez keverve.
-    for (cx, cy) in [
-        (19_u32, 120_u32),
-        (100, 120),
-        (181, 120),
-        (19, 248),
-        (100, 248),
-    ] {
+    // Három csempe (Vörösszem, Retusálás, Szöveg) nálunk még nem elérhető,
+    // ezért 0,4-es áttetszőséggel halványított, míg a mérce képén aktív. A Vágás és
+    // a Kiegyenesítés a #552 óta már aktív. Az összevetés előtt csak a három inaktívat
+    // keverjük a panel (226, 226, 226) hátteréhez.
+    for (cx, cy) in [(181_u32, 120_u32), (19, 248), (100, 248)] {
         for y in cy..cy + 64 {
             for x in cx..cx + 80 {
                 let p = py_kep.get_pixel_mut(x, y);
