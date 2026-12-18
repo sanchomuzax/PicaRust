@@ -21,6 +21,16 @@ struct RenderMunka {
     kepernyo_meret: Option<(u32, u32)>,
 }
 
+#[derive(PartialEq, Eq)]
+struct RenderKepernyoKulcs {
+    id: usize,
+    verzio: u64,
+    eredeti: usize,
+    lanc: String,
+    crop: Option<String>,
+    meret: (u32, u32),
+}
+
 struct MentesMunka {
     id: usize,
     foto: PathBuf,
@@ -47,11 +57,22 @@ pub(crate) struct MintaKeres {
 type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 #[cfg(test)]
 type RenderTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
+#[cfg(test)]
+pub(crate) type RenderMeret = (u32, u32);
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(crate) struct RenderBefejezve {
+    pub(crate) verzio: u64,
+    pub(crate) meret: Option<RenderMeret>,
+}
+#[cfg(test)]
+type RenderElkeszult = Arc<Mutex<Vec<RenderBefejezve>>>;
 
 /// A mozgó csúszka renderelési kérései egy háttérszálon, mentések külön sorban futnak.
 #[derive(Clone)]
 pub(crate) struct SzerkesztoMunkas {
     render: Sender<RenderMunka>,
+    render_kepernyo_kulcs: Arc<Mutex<Option<RenderKepernyoKulcs>>>,
     mentes: Sender<MentesMunka>,
     minta: Sender<MintaKeres>,
     pub(crate) csempek: CsempeMunkas,
@@ -62,6 +83,8 @@ pub(crate) struct SzerkesztoMunkas {
     render_kapu: RenderTesztKapu,
     #[cfg(test)]
     render_meretek: Arc<Mutex<Vec<(u32, u32)>>>,
+    #[cfg(test)]
+    render_elkeszult: RenderElkeszult,
 }
 
 #[derive(Default)]
@@ -91,6 +114,9 @@ impl SzerkesztoMunkas {
         let render_kapu: RenderTesztKapu = Arc::new(Mutex::new(None));
         #[cfg(test)]
         let render_meretek = Arc::new(Mutex::new(Vec::new()));
+        #[cfg(test)]
+        let render_elkeszult = Arc::new(Mutex::new(Vec::new()));
+        let render_kepernyo_kulcs = Arc::new(Mutex::new(None));
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
@@ -126,6 +152,8 @@ impl SzerkesztoMunkas {
             let render_eredmeny = render_eredmeny.clone();
             #[cfg(test)]
             let render_kapu_szalu = Arc::clone(&render_kapu);
+            #[cfg(test)]
+            let render_elkeszult_szalu = Arc::clone(&render_elkeszult);
             std::thread::spawn(move || {
                 crate::prioritas::sajat_szal(crate::prioritas::HATTER);
                 loop {
@@ -165,12 +193,15 @@ impl SzerkesztoMunkas {
                         eredeti.arany,
                     )
                     .map(Pixelek::from);
-                    if render_eredmeny
-                        .send(Eredmeny::SzerkesztoKep {
-                            id,
+                    #[cfg(test)]
+                    if let Ok(mut elkeszult) = render_elkeszult_szalu.lock() {
+                        elkeszult.push(RenderBefejezve {
                             verzio,
-                            kep,
-                        })
+                            meret: kep.as_ref().ok().map(|kep| (kep.szel, kep.mag)),
+                        });
+                    }
+                    if render_eredmeny
+                        .send(Eredmeny::SzerkesztoKep { id, verzio, kep })
                         .is_err()
                     {
                         break;
@@ -236,6 +267,9 @@ impl SzerkesztoMunkas {
             render_kapu,
             #[cfg(test)]
             render_meretek,
+            #[cfg(test)]
+            render_elkeszult,
+            render_kepernyo_kulcs,
         }
     }
 
@@ -259,6 +293,20 @@ impl SzerkesztoMunkas {
         crop: Option<String>,
         meret: (u32, u32),
     ) {
+        let kulcs = RenderKepernyoKulcs {
+            id,
+            verzio,
+            eredeti: Arc::as_ptr(&eredeti.kep) as usize,
+            lanc: lanc.clone(),
+            crop: crop.clone(),
+            meret,
+        };
+        if let Ok(mut utolso) = self.render_kepernyo_kulcs.lock() {
+            if utolso.as_ref() == Some(&kulcs) {
+                return;
+            }
+            *utolso = Some(kulcs);
+        }
         self.render_belso(id, verzio, eredeti, lanc, crop, Some(meret));
     }
 
@@ -293,6 +341,13 @@ impl SzerkesztoMunkas {
         self.render_meretek
             .lock()
             .map_or_else(|_| Vec::new(), |meretek| meretek.clone())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn render_elkeszult(&self) -> Vec<RenderBefejezve> {
+        self.render_elkeszult
+            .lock()
+            .map_or_else(|_| Vec::new(), |elkeszult| elkeszult.clone())
     }
 
     /// A pipetta mintavétele a háttérszálon; a választ `Eredmeny::SzerkesztoMinta` hozza vissza.
@@ -380,7 +435,11 @@ fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> 
     munkas.render(
         0,
         1,
-        Elonezet::from(Arc::new(image::RgbImage::from_pixel(8, 8, image::Rgb([20, 40, 60])))),
+        Elonezet::from(Arc::new(image::RgbImage::from_pixel(
+            8,
+            8,
+            image::Rgb([20, 40, 60]),
+        ))),
         String::new(),
         None,
     );
@@ -390,7 +449,11 @@ fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> 
     munkas.render(
         0,
         2,
-        Elonezet::from(Arc::new(image::RgbImage::from_pixel(8, 8, image::Rgb([60, 40, 20])))),
+        Elonezet::from(Arc::new(image::RgbImage::from_pixel(
+            8,
+            8,
+            image::Rgb([60, 40, 20]),
+        ))),
         String::new(),
         None,
     );
@@ -398,10 +461,12 @@ fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> 
     let _ = feloldas_ki.send(());
     match legfrissebb {
         Ok(Eredmeny::SzerkesztoKep { verzio: 2, .. }) => Ok(()),
-        Ok(Eredmeny::SzerkesztoKep { verzio, .. }) => {
-            Err(format!("a futó render megelőzte a frissebb {verzio} verziót"))
-        }
+        Ok(Eredmeny::SzerkesztoKep { verzio, .. }) => Err(format!(
+            "a futó render megelőzte a frissebb {verzio} verziót"
+        )),
         Ok(_) => Err("nem a szerkesztő renderének eredménye érkezett".to_owned()),
-        Err(hiba) => Err(format!("a friss render megvárta a futó render végét: {hiba}")),
+        Err(hiba) => Err(format!(
+            "a friss render megvárta a futó render végét: {hiba}"
+        )),
     }
 }

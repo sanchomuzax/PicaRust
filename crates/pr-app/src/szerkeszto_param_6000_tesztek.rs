@@ -1,9 +1,9 @@
 //! Nagy JPEG-en végzett effektcsúszka- és fókuszpont-húzási késleltetésmérés (#550).
 
 use super::*;
+use slint::Model;
 use std::io::Write;
 use std::time::{Duration, Instant};
-use slint::Model;
 
 fn varj_hosszu(p: &mut Proba, hiba: &str, kesz: impl Fn(&Proba) -> bool) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(180);
@@ -29,7 +29,8 @@ fn varj_csempekre(p: &mut Proba) -> Result<(), String> {
             let csempek = p.app.global::<crate::EffektAllapot>().get_csempek();
             csempek.row_count() == 12
                 && csempek.iter().all(|adat| {
-                    adat.kep.size().width > 0 && (!adat.van_shift || adat.shift_kep.size().width > 0)
+                    adat.kep.size().width > 0
+                        && (!adat.van_shift || adat.shift_kep.size().width > 0)
                 })
         };
         if kesz {
@@ -49,11 +50,12 @@ fn varj_renderre(p: &mut Proba, id: usize, verzio: u64) -> Result<Duration, Stri
         slint::platform::update_timers_and_animations();
         p.kezelo.utem(&p.app);
         if !p.kezelo.szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
-            let _ = p.rajzol();
             return Ok(kezdet.elapsed());
         }
         if Instant::now() >= hatarido {
-            return Err(format!("időtúllépés: a {verzio}. nagy képes render nem érkezett meg"));
+            return Err(format!(
+                "időtúllépés: a {verzio}. nagy képes render nem érkezett meg"
+            ));
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -64,6 +66,31 @@ fn render_meretek(p: &Proba) -> Vec<(u32, u32)> {
         .szerkeszto_munkas
         .as_ref()
         .map_or_else(Vec::new, SzerkesztoMunkas::render_meretek)
+}
+
+fn render_elkeszult(p: &Proba) -> Vec<crate::szerkeszto_munkas::RenderBefejezve> {
+    p.kezelo
+        .szerkeszto_munkas
+        .as_ref()
+        .map_or_else(Vec::new, SzerkesztoMunkas::render_elkeszult)
+}
+
+fn kepterulet_meret(p: &Proba) -> Result<(u32, u32), String> {
+    let ablak = p
+        .app
+        .window()
+        .size()
+        .to_logical(p.app.window().scale_factor());
+    let elonezet = p
+        .kezelo
+        .szerkeszto
+        .borrow()
+        .elonezet()
+        .ok_or("nincs renderelendő előnézet")?;
+    Ok(elonezet.kepernyo_meret(
+        (ablak.width - 280.0).max(1.0) as u32,
+        (ablak.height - 46.0).max(1.0) as u32,
+    ))
 }
 
 fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
@@ -78,8 +105,8 @@ fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
     let nezoterulet_y = 75.0;
     let nezoterulet_szel = meret.width as f32 - nezoterulet_x;
     let nezoterulet_mag = meret.height as f32 - 180.0;
-    let skala = (nezoterulet_szel / kep.kep.width() as f32)
-        .min(nezoterulet_mag / kep.kep.height() as f32);
+    let skala =
+        (nezoterulet_szel / kep.kep.width() as f32).min(nezoterulet_mag / kep.kep.height() as f32);
     let rajz_szel = kep.kep.width() as f32 * skala;
     let rajz_mag = kep.kep.height() as f32 * skala;
     Ok((
@@ -89,7 +116,10 @@ fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
 }
 
 fn meresi_sor(nev: &str, ido: Duration) -> Result<(), String> {
-    let sor = format!("HURASI_KESLELTETES: 6000x4000 JPEG, {nev}, {} ms\n", ido.as_millis());
+    let sor = format!(
+        "HURASI_KESLELTETES: 6000x4000 JPEG, {nev}, {} ms\n",
+        ido.as_millis()
+    );
     std::io::stdout()
         .write_all(sor.as_bytes())
         .map_err(|hiba| hiba.to_string())
@@ -119,31 +149,47 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
         p.kattint(164.0, 97.0);
         varj_csempekre(&mut p)?;
         let panel_render_alap = render_meretek(&p).len();
+        let panel_elkeszult_alap = render_elkeszult(&p).len();
         p.kattint(227.0, 165.0); // Holga.
         varj_hosszu(&mut p, "a Holga paraméterpanel megnyitása", |p| {
-            p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva()
+            p.app
+                .global::<crate::EffektAllapot>()
+                .get_param_panel_nyitva()
         })?;
         let panel_render = render_meretek(&p)
             .get(panel_render_alap)
             .copied()
             .ok_or("a Holga-panel nyitása nem indított előnézeti rendert")?;
-        let panel_elonezeti_meret = p
-            .kezelo
-            .szerkeszto
-            .borrow()
-            .elonezet()
-            .ok_or("nincs renderelendő előnézet")?
-            .kepernyo_meret(192, 128);
-        assert_eq!(panel_render, panel_elonezeti_meret, "a panelnyitás is kicsinyített előnézetet használ");
+        let panel_elonezeti_meret = kepterulet_meret(&p)?;
+        assert_eq!(
+            panel_render, panel_elonezeti_meret,
+            "a panelnyitás a képterület méretű előnézetet használja"
+        );
         let panel_verzio = p.kezelo.szerkeszto.borrow().verzio();
-        let id = p.kezelo.szerkeszto.borrow().kep_id().ok_or("nincs aktív kép")?;
-        let elonezeti_meret = p
+        let id = p
             .kezelo
             .szerkeszto
             .borrow()
-            .elonezet()
-            .ok_or("nincs renderelendő előnézet")?
-            .kepernyo_meret(192, 128);
+            .kep_id()
+            .ok_or("nincs aktív kép")?;
+        varj_renderre(&mut p, id, panel_verzio)?;
+        assert_eq!(
+            render_meretek(&p).len(),
+            panel_render_alap + 1,
+            "a panelnyitás egy renderkérést indít"
+        );
+        assert_eq!(
+            render_elkeszult(&p).len(),
+            panel_elkeszult_alap + 1,
+            "a panelnyitás egy rendert fejez be"
+        );
+        let panel_befejezett = render_elkeszult(&p);
+        let panel_befejezett = panel_befejezett
+            .last()
+            .ok_or("nem érkezett befejezett panel-render")?;
+        assert_eq!(panel_befejezett.verzio, panel_verzio);
+        assert_eq!(panel_befejezett.meret, Some(panel_elonezeti_meret));
+        let elonezeti_meret = kepterulet_meret(&p)?;
         let slider_render_alap = p
             .kezelo
             .szerkeszto_munkas
@@ -151,18 +197,26 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             .ok_or("nincs renderelő munkás")?
             .render_meretek()
             .len();
+        let slider_elkeszult_alap = render_elkeszult(&p).len();
         let slider_kezd = Instant::now();
         let slider_start = LogicalPosition::new(175.0, 187.5);
         let slider_veg = LogicalPosition::new(210.0, 187.5);
-        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: slider_start });
+        p.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: slider_start,
+        });
         p.app.window().dispatch_event(WindowEvent::PointerPressed {
             position: slider_start,
             button: PointerEventButton::Left,
         });
-        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: slider_veg });
+        p.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: slider_veg,
+        });
         p.kezelo.utem(&p.app);
         let slider_verzio = p.kezelo.szerkeszto.borrow().verzio();
-        assert!(slider_verzio > panel_verzio, "a csúszkahúzás renderkérést ad");
+        assert!(
+            slider_verzio > panel_verzio,
+            "a csúszkahúzás renderkérést ad"
+        );
         varj_renderre(&mut p, id, slider_verzio)?;
         let slider_ido = slider_kezd.elapsed();
         let slider_meret = p
@@ -174,7 +228,24 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             .get(slider_render_alap)
             .copied()
             .ok_or("a csúszkahúzás nem küldött előnézeti rendert")?;
-        assert_eq!(slider_meret, elonezeti_meret, "húzás közben kicsinyített előnézet készül");
+        assert_eq!(
+            slider_meret, elonezeti_meret,
+            "húzás közben a képterület méretű előnézet készül"
+        );
+        assert_eq!(
+            render_meretek(&p).len(),
+            slider_render_alap + 1,
+            "a csúszkahúzás egy renderkérést ad"
+        );
+        assert_eq!(
+            render_elkeszult(&p).len(),
+            slider_elkeszult_alap + 1,
+            "a csúszkahúzás egy rendert fejez be"
+        );
+        let elkeszult = render_elkeszult(&p);
+        let befejezett = elkeszult.last().ok_or("nem érkezett befejezett render")?;
+        assert_eq!(befejezett.verzio, slider_verzio);
+        assert_eq!(befejezett.meret, Some(elonezeti_meret));
         meresi_sor("Holga csúszka egéresemény", slider_ido)?;
         assert!(
             slider_ido <= Duration::from_millis(300),
@@ -204,14 +275,20 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             .as_ref()
             .ok_or("nincs renderelő munkás")?
             .render_meretek();
-        assert_eq!(render_meretek.last(), Some(&teljes_meret), "felengedéskor teljes méretű render indul");
+        assert_eq!(
+            render_meretek.last(),
+            Some(&teljes_meret),
+            "felengedéskor teljes méretű render indul"
+        );
 
         p.kattint(192.0, 329.0); // Mégse.
         p.kattint(118.0, 97.0);
         varj_csempekre(&mut p)?;
         p.kattint(139.0, 349.0); // Lágy fókusz.
         varj_hosszu(&mut p, "a Lágy fókusz paraméterpanel megnyitása", |p| {
-            p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva()
+            p.app
+                .global::<crate::EffektAllapot>()
+                .get_param_panel_nyitva()
         })?;
         let (puck_x, puck_y) = kep_pont(&p, 0.5, 0.5)?;
         let (cel_x, cel_y) = kep_pont(&p, 0.375, 0.375)?;
@@ -222,28 +299,46 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             .ok_or("nincs renderelő munkás")?
             .render_meretek()
             .len();
+        let puck_elkeszult_alap = render_elkeszult(&p).len();
         let puck_pont = LogicalPosition::new(puck_x, puck_y);
         let puck_veg = LogicalPosition::new(cel_x, cel_y);
         let puck_kezd = Instant::now();
-        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: puck_pont });
+        p.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: puck_pont,
+        });
         p.app.window().dispatch_event(WindowEvent::PointerPressed {
             position: puck_pont,
             button: PointerEventButton::Left,
         });
-        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: puck_veg });
+        p.app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position: puck_veg });
         p.kezelo.utem(&p.app);
         let puck_verzio = p.kezelo.szerkeszto.borrow().verzio();
         varj_renderre(&mut p, id, puck_verzio)?;
         let puck_ido = puck_kezd.elapsed();
         meresi_sor("Lágy fókusz puck egéresemény", puck_ido)?;
-        assert!(puck_ido <= Duration::from_millis(300), "a puck előnézete {} ms, legfeljebb 300 ms lehet", puck_ido.as_millis());
+        assert!(
+            puck_ido <= Duration::from_millis(300),
+            "a puck előnézete {} ms, legfeljebb 300 ms lehet",
+            puck_ido.as_millis()
+        );
         let puck_render_meretek = p
             .kezelo
             .szerkeszto_munkas
             .as_ref()
             .ok_or("nincs renderelő munkás")?
             .render_meretek();
-        assert_eq!(puck_render_meretek.len(), puck_render_alap + 1, "az x és y együtt egy renderkérést ad");
+        assert_eq!(
+            puck_render_meretek.len(),
+            puck_render_alap + 1,
+            "az x és y együtt egy renderkérést ad"
+        );
+        assert_eq!(
+            render_elkeszult(&p).len(),
+            puck_elkeszult_alap + 1,
+            "a puckhúzás egy rendert fejez be"
+        );
         p.app.window().dispatch_event(WindowEvent::PointerReleased {
             position: puck_veg,
             button: PointerEventButton::Left,
@@ -257,7 +352,11 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             .as_ref()
             .ok_or("nincs renderelő munkás")?
             .render_meretek();
-        assert_eq!(puck_render_meretek.last(), Some(&teljes_meret), "puck felengedéskor teljes méretű render indul");
+        assert_eq!(
+            puck_render_meretek.last(),
+            Some(&teljes_meret),
+            "puck felengedéskor teljes méretű render indul"
+        );
         Ok(())
     })
     .join()

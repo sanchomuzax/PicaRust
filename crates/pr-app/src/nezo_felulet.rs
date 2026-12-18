@@ -22,14 +22,14 @@ use crate::{naplo, AppWindow, EffektAllapot, EffektParamAdat, HibasavAllapot};
 mod finomhangolas;
 pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
 
-#[path = "nezo_felulet_szin_mru.rs"]
-mod szin_mru;
-#[path = "nezo_felulet_param_puck.rs"]
-mod param_puck;
 #[path = "nezo_felulet_param_elonezet.rs"]
 mod param_elonezet;
+#[path = "nezo_felulet_param_puck.rs"]
+mod param_puck;
 #[path = "nezo_felulet_param_spektrum.rs"]
 mod param_spektrum;
+#[path = "nezo_felulet_szin_mru.rs"]
+mod szin_mru;
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -331,9 +331,7 @@ fn effekt_param_esemeny(
             EffektParamEsemeny::Csuszka(index, ertek) => {
                 (szerkeszto.effekt_piszkozat_csuszka(index, ertek), false)
             }
-            EffektParamEsemeny::Puck(x, y) => {
-                (szerkeszto.effekt_piszkozat_puck(x, y), false)
-            }
+            EffektParamEsemeny::Puck(x, y) => (szerkeszto.effekt_piszkozat_puck(x, y), false),
             EffektParamEsemeny::Jelolo(index, ertek) => {
                 (szerkeszto.effekt_piszkozat_jelolo(index, ertek), false)
             }
@@ -357,7 +355,10 @@ fn effekt_param_esemeny(
     let Some((eredeti, lanc, verzio, crop, mentes)) = eredmeny else {
         return;
     };
-    let osszevont_elonezet = matches!(esemeny, EffektParamEsemeny::Csuszka(..) | EffektParamEsemeny::Puck(..));
+    let osszevont_elonezet = matches!(
+        esemeny,
+        EffektParamEsemeny::Csuszka(..) | EffektParamEsemeny::Puck(..)
+    );
     if let EffektParamEsemeny::Szin(_, szin) = esemeny {
         param_recent_szin(app, szin, iro);
     }
@@ -453,7 +454,6 @@ pub(super) fn bekot_visszahivasok(
             &nyitas_szerkeszto,
         );
     });
-
     let (gyenge, a, lapozas_ki, lapozas_prioritas, lapozas_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -475,7 +475,6 @@ pub(super) fn bekot_visszahivasok(
             &lapozas_szerkeszto,
         );
     });
-
     let (gyenge, a, esc_ki, esc_prioritas, esc_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -510,7 +509,6 @@ pub(super) fn bekot_visszahivasok(
             .collect();
         allapotsor::esemenykori_frissites(&app, &a.borrow(), &esc_prioritas, &kijelolt);
     });
-
     let gyenge = app.as_weak();
     app.global::<EffektAllapot>()
         .on_valasztva(move |sorszam, shift| {
@@ -518,7 +516,6 @@ pub(super) fn bekot_visszahivasok(
             let muvelet = if shift { "effekt-shift" } else { "effekt" };
             app.invoke_szerkeszto_esemeny(muvelet.into(), sorszam as f32);
         });
-
     let (gyenge, a, ed, mw) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -729,12 +726,8 @@ pub(super) fn bekot_visszahivasok(
                     ertek as i32,
                     muvelet == "effekt-shift",
                 ),
-                "undo" => {
-                    szerkeszto.visszavonas()
-                }
-                "redo" => {
-                    szerkeszto.ujra()
-                }
+                "undo" => szerkeszto.visszavonas(),
+                "redo" => szerkeszto.ujra(),
                 _ => false,
             };
             if szerkeszto.effekt_piszkozat_aktiv() {
@@ -769,14 +762,7 @@ fn elonezet_kuldese(
     let crop = szerkeszto.crop().map(str::to_owned);
     app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
     if szerkeszto.effekt_piszkozat_aktiv() {
-        munkas.render_kepernyomerettel(
-            id,
-            verzio,
-            eredeti,
-            lanc,
-            crop,
-            param_elonezet::meret(app),
-        );
+        munkas.render_kepernyomerettel(id, verzio, eredeti, lanc, crop, param_elonezet::meret(app));
     } else {
         munkas.render(id, verzio, eredeti, lanc, crop);
     }

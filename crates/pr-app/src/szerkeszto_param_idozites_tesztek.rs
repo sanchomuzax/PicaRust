@@ -18,6 +18,18 @@ fn render_meretek(p: &Proba) -> Vec<(u32, u32)> {
         .map_or_else(Vec::new, SzerkesztoMunkas::render_meretek)
 }
 
+fn kepterulet_meret(p: &Proba, elonezet: &crate::szerkeszto::Elonezet) -> (u32, u32) {
+    let ablak = p
+        .app
+        .window()
+        .size()
+        .to_logical(p.app.window().scale_factor());
+    elonezet.kepernyo_meret(
+        (ablak.width - 280.0).max(1.0) as u32,
+        (ablak.height - 46.0).max(1.0) as u32,
+    )
+}
+
 fn preview_fuggoben(p: &Proba) -> bool {
     p.app
         .global::<crate::EffektAllapot>()
@@ -43,7 +55,8 @@ fn varj(p: &mut Proba, hatarido: Duration, kesz: impl Fn(&Proba) -> bool) -> Res
 }
 
 #[test]
-fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -> Result<(), String> {
+fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -> Result<(), String>
+{
     let minta = picasapy_referencia_fajl("picasapy-effekt-param/minta.jpg")?;
     let hely = crate::kepernyokep::racs_tesztek::TesztMappa::uj("550-param-idozites")?;
     let album = hely.0.join("album");
@@ -69,7 +82,9 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
         .map_err(|hiba| format!("az effektcsempék: {hiba}"))?;
     p.kattint(227.0, 165.0);
     varj(&mut p, Duration::from_secs(30), |p| {
-        p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva()
+        p.app
+            .global::<crate::EffektAllapot>()
+            .get_param_panel_nyitva()
     })
     .map_err(|hiba| format!("a paraméterpanel: {hiba}"))?;
 
@@ -91,8 +106,15 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
         position: LogicalPosition::new(slider_start, slider_y),
         button: PointerEventButton::Left,
     });
-    assert!(preview_fuggoben(&p), "a csúszka elindította a 60 ms-os timert");
-    assert_eq!(render_meretek(&p).len(), alap_meretek, "az időzítő lejárta előtt nincs renderkérés");
+    assert!(
+        preview_fuggoben(&p),
+        "a csúszka elindította a 60 ms-os timert"
+    );
+    assert_eq!(
+        render_meretek(&p).len(),
+        alap_meretek,
+        "az időzítő lejárta előtt nincs renderkérés"
+    );
 
     for (x, leiras) in [
         (slider_middle, "a második húzás újraindította a timert"),
@@ -102,18 +124,26 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
             position: LogicalPosition::new(x, slider_y),
         });
         assert!(preview_fuggoben(&p), "{leiras}");
-        assert_eq!(render_meretek(&p).len(), alap_meretek, "a timer újraindítása nem renderel");
+        assert_eq!(
+            render_meretek(&p).len(),
+            alap_meretek,
+            "a timer újraindítása nem renderel"
+        );
     }
 
     varj(&mut p, Duration::from_secs(3), |p| !preview_fuggoben(p))
         .map_err(|hiba| format!("a csúszka előnézeti timere nem járt le: {hiba}"))?;
     let meretek = render_meretek(&p);
-    assert_eq!(meretek.len(), alap_meretek + 1, "a húzás közbeni rajzolási kérések összevonódnak");
+    assert_eq!(
+        meretek.len(),
+        alap_meretek + 1,
+        "a húzás közbeni rajzolási kérések összevonódnak"
+    );
     let (elo_nezeti_szel, elo_nezeti_mag) = *meretek.last().ok_or("nincs előnézeti render")?;
     assert_eq!(
         (elo_nezeti_szel, elo_nezeti_mag),
-        elonezet.kepernyo_meret(192, 128),
-        "húzás közben a render gyors, kicsinyített előnézetet használ"
+        kepterulet_meret(&p, &elonezet),
+        "húzás közben a képterület méretű előnézet készül"
     );
 
     p.app.window().dispatch_event(WindowEvent::PointerReleased {
@@ -122,7 +152,14 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
     });
     p.kezelo.utem(&p.app);
     let meretek = render_meretek(&p);
-    assert_eq!(meretek.len(), alap_meretek + 2, "felengedéskor egy teljes minőségű render indul");
-    assert_eq!(meretek.last(), Some(&(elonezet.kep.width(), elonezet.kep.height())));
+    assert_eq!(
+        meretek.len(),
+        alap_meretek + 2,
+        "felengedéskor egy teljes minőségű render indul"
+    );
+    assert_eq!(
+        meretek.last(),
+        Some(&(elonezet.kep.width(), elonezet.kep.height()))
+    );
     Ok(())
 }

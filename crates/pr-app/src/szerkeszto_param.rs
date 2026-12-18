@@ -266,4 +266,3 @@ fn piszkozat_lanc(piszkozat: &EffektPiszkozat) -> String {
     lanc.push(';');
     lanc
 }
-

@@ -16,11 +16,7 @@ pub(super) fn bekot(
     szerkeszto: &Rc<RefCell<Szerkeszto>>,
     munkas: Option<SzerkesztoMunkas>,
 ) {
-    let (gyenge, allapot, szerkeszto) = (
-        app.as_weak(),
-        Rc::clone(allapot),
-        Rc::clone(szerkeszto),
-    );
+    let (gyenge, allapot, szerkeszto) = (app.as_weak(), Rc::clone(allapot), Rc::clone(szerkeszto));
     app.global::<EffektAllapot>()
         .on_param_spektrum(move |index, x, y| {
             let Some(app) = gyenge.upgrade() else { return };

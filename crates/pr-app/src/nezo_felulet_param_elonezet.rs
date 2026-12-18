@@ -1,4 +1,4 @@
-//! A paraméteres effektek összevont, kis felbontású előnézete (#550).
+//! A paraméteres effektek összevont, képernyőterületű előnézete (#550).
 
 use std::cell::RefCell;
 
@@ -9,16 +9,11 @@ use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, EffektAllapot};
 
-const PARAM_ELONEZET_MAX: (u32, u32) = (192, 128);
-
 pub(super) fn meret(app: &AppWindow) -> (u32, u32) {
-    let ablak = app
-        .window()
-        .size()
-        .to_logical(app.window().scale_factor());
+    let ablak = app.window().size().to_logical(app.window().scale_factor());
     (
-        ((ablak.width - 280.0).max(1.0) as u32).min(PARAM_ELONEZET_MAX.0),
-        ((ablak.height - 46.0).max(1.0) as u32).min(PARAM_ELONEZET_MAX.1),
+        (ablak.width - 280.0).max(1.0) as u32,
+        (ablak.height - 46.0).max(1.0) as u32,
     )
 }
 

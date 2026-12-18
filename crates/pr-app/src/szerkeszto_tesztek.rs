@@ -658,21 +658,14 @@ fn tdd546_elozetes_verzio_kirajzolasig_es_uj_betoltesig_ervenyes() -> Result<(),
 }
 
 #[test]
-fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa(
-) -> Result<(), Box<dyn Error>> {
+fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<(), Box<dyn Error>> {
     let mut szerkeszto = Szerkeszto::default();
     szerkeszto.betoltes_kezdese(5);
     let kep = || Elonezet {
         kep: std::sync::Arc::new(RgbImage::new(60, 40)),
         arany: 0.01,
     };
-    assert!(szerkeszto.kep_betoltve_vagassal(
-        5,
-        "Ansel=1,ff010203;".to_owned(),
-        None,
-        None,
-        kep(),
-    ));
+    assert!(szerkeszto.kep_betoltve_vagassal(5, "Ansel=1,ff010203;".to_owned(), None, None, kep(),));
 
     assert!(szerkeszto.effekt_piszkozat_kezdese("focalzoom", "FocalZoom=1;"));
     let focalzoom = szerkeszto.effekt_piszkozat_parameterei();

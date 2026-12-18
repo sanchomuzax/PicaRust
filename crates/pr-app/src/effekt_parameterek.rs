@@ -499,7 +499,8 @@ mod tesztek {
     }
 
     #[test]
-    fn minden_effekt_katalogusa_es_csempekapuja_a_picasapy_futasaval_egyezik() -> Result<(), String> {
+    fn minden_effekt_katalogusa_es_csempekapuja_a_picasapy_futasaval_egyezik() -> Result<(), String>
+    {
         let referencia = picasapy_katalogus()?;
         let meret = (1200.0_f64, 900.0_f64);
         let mut szerkeszto = crate::szerkeszto::Szerkeszto::betolt(1, String::new());
@@ -520,7 +521,10 @@ mod tesztek {
             .filter(|oszlopok| oszlopok[1] == "1")
             .map(|oszlopok| oszlopok[0])
             .collect();
-        assert_eq!(rust_csempek, picasapy_csempek, "a látható effektcsempék készlete");
+        assert_eq!(
+            rust_csempek, picasapy_csempek,
+            "a látható effektcsempék készlete"
+        );
         let picasapy_szinkerek = BTreeSet::from([
             "ansel", "colorfix", "dir_tint", "radtint", "tint", "whitept",
         ]);
@@ -529,7 +533,10 @@ mod tesztek {
             .filter(|nev| dinamikus_szin_alpha(nev) == "ff")
             .map(String::as_str)
             .collect();
-        assert_eq!(rust_szinkerek, picasapy_szinkerek, "PicasaPy LEGACY_COLORWHEEL_EFFECTS");
+        assert_eq!(
+            rust_szinkerek, picasapy_szinkerek,
+            "PicasaPy LEGACY_COLORWHEEL_EFFECTS"
+        );
 
         for (nev, oszlopok) in &referencia {
             let vart_parameterek: Vec<_> = oszlopok[4]
@@ -542,7 +549,11 @@ mod tesztek {
                 "{nev}: a panelnyitási kapu"
             );
             let tenyleges = parameterek(nev);
-            assert_eq!(tenyleges.len(), vart_parameterek.len(), "{nev}: vezérlők száma");
+            assert_eq!(
+                tenyleges.len(),
+                vart_parameterek.len(),
+                "{nev}: vezérlők száma"
+            );
             for (index, (tenyleges, vart)) in
                 tenyleges.iter().zip(vart_parameterek.iter()).enumerate()
             {
@@ -598,24 +609,45 @@ mod tesztek {
                         "half_min_wh" => meret.0.min(meret.1) / 2.0,
                         "sixth_h" => meret.1 / 6.0,
                         "" => f64_mezo(mezo[4], nev)?,
-                        keplet => return Err(format!("{nev}[{index}]: ismeretlen max képlet {keplet}")),
+                        keplet => {
+                            return Err(format!("{nev}[{index}]: ismeretlen max képlet {keplet}"))
+                        }
                     };
                     let alap = match mezo[9] {
                         "tartomany_kozepe" => (maximum - minimum) / 2.0 + minimum,
                         "tenth_min_wh" => meret.0.min(meret.1) / 10.0,
                         "" => f64_mezo(mezo[5], nev)?,
-                        keplet => return Err(format!("{nev}[{index}]: ismeretlen alap képlet {keplet}")),
+                        keplet => {
+                            return Err(format!("{nev}[{index}]: ismeretlen alap képlet {keplet}"))
+                        }
                     };
-                    kozel(&format!("{nev}[{index}] piszkozat minimum"), adat.minimum, minimum);
-                    kozel(&format!("{nev}[{index}] piszkozat maximum"), adat.maximum, maximum);
+                    kozel(
+                        &format!("{nev}[{index}] piszkozat minimum"),
+                        adat.minimum,
+                        minimum,
+                    );
+                    kozel(
+                        &format!("{nev}[{index}] piszkozat maximum"),
+                        adat.maximum,
+                        maximum,
+                    );
                     kozel(&format!("{nev}[{index}] piszkozat alap"), adat.szam, alap);
-                    kozel(&format!("{nev}[{index}] piszkozat lépés"), adat.lepes, f64_mezo(mezo[6], nev)?);
-                    assert_eq!(adat.kulcs, tenyleges[index].kulcs, "{nev}[{index}]: piszkozat kulcs");
-                    assert_eq!(adat.felirat, tenyleges[index].felirat, "{nev}[{index}]: piszkozat felirat");
+                    kozel(
+                        &format!("{nev}[{index}] piszkozat lépés"),
+                        adat.lepes,
+                        f64_mezo(mezo[6], nev)?,
+                    );
+                    assert_eq!(
+                        adat.kulcs, tenyleges[index].kulcs,
+                        "{nev}[{index}]: piszkozat kulcs"
+                    );
+                    assert_eq!(
+                        adat.felirat, tenyleges[index].felirat,
+                        "{nev}[{index}]: piszkozat felirat"
+                    );
                     if tenyleges[index].fajta == Fajta::Szin {
                         assert_eq!(
-                            adat.szin,
-                            tenyleges[index].szin,
+                            adat.szin, tenyleges[index].szin,
                             "{nev}[{index}]: piszkozat szín"
                         );
                     }
@@ -624,7 +656,10 @@ mod tesztek {
             }
         }
         for nev in rust_csempek {
-            assert!(referencia.contains_key(nev), "{nev}: hiányzik a PicasaPy-katalógusból");
+            assert!(
+                referencia.contains_key(nev),
+                "{nev}: hiányzik a PicasaPy-katalógusból"
+            );
         }
         Ok(())
     }
