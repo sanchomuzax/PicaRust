@@ -663,23 +663,24 @@ fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<()
     let mut szerkeszto = Szerkeszto::default();
     szerkeszto.betoltes_kezdese(5);
     let kep = || Elonezet {
-        kep: std::sync::Arc::new(RgbImage::new(60, 40)),
-        arany: 0.01,
-        forras_meret: (6000, 4000),
+        kep: std::sync::Arc::new(RgbImage::new(150, 100)),
+        arany: 0.025,
+        forras_meret: (6001, 4003),
     };
-    assert!(szerkeszto.kep_betoltve_vagassal(5, "Ansel=1,ff010203;".to_owned(), None, None, kep(),));
+    let mentett_ansel = "Ansel=1,ff010203;ansel=1,ffabcdef;ansel=2,ff000000;ansel=1,invalid;";
+    assert!(szerkeszto.kep_betoltve_vagassal(5, mentett_ansel.to_owned(), None, None, kep(),));
 
     assert!(szerkeszto.effekt_piszkozat_kezdese("focalzoom", "FocalZoom=1;"));
     let focalzoom = szerkeszto.effekt_piszkozat_parameterei();
-    assert_eq!(focalzoom[3].maximum, 2000.0);
-    assert_eq!(focalzoom[3].szam, 1005.0);
+    assert_eq!(focalzoom[3].maximum, 2001.5);
+    assert_eq!(focalzoom[3].szam, 1005.75);
     assert!(szerkeszto.effekt_piszkozat_megse().is_some());
 
     assert!(szerkeszto.effekt_piszkozat_kezdese("ansel", "Ansel=1,ffffffff;"));
     assert_eq!(
         szerkeszto.effekt_piszkozat_parameterei()[0].szin,
-        "#ffffff",
-        "az Ansel új piszkozatának mindig fehér a kezdőszíne"
+        "#abcdef",
+        "a legutóbbi érvényes Ansel-színnel indul újra"
     );
     assert!(szerkeszto.effekt_piszkozat_megse().is_some());
 
@@ -689,21 +690,17 @@ fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<()
         lanc,
         None,
         None,
-        Elonezet {
-            kep: std::sync::Arc::new(RgbImage::new(60, 40)),
-            arany: 0.02,
-            forras_meret: (3000, 2000),
-        },
+        kep(),
     ));
     assert!(szerkeszto.effekt_piszkozat_kezdese("border", "Border=1;"));
     let border = szerkeszto.effekt_piszkozat_parameterei();
-    assert_eq!(border[2].maximum, 1000.0);
-    assert!((border[5].maximum - 2000.0 / 6.0).abs() < 0.01);
+    assert_eq!(border[2].maximum, 2001.5);
+    assert!((border[5].maximum - 4003.0 / 6.0).abs() < 0.01);
     assert!(szerkeszto.effekt_piszkozat_megse().is_some());
     assert!(szerkeszto.effekt_piszkozat_kezdese("roundededges", "RoundedEdges=1;"));
     let rounded = szerkeszto.effekt_piszkozat_parameterei();
-    assert_eq!(rounded[0].maximum, 1000.0);
-    assert_eq!(rounded[0].szam, 200.0);
+    assert_eq!(rounded[0].maximum, 2001.5);
+    assert_eq!(rounded[0].szam, 400.3);
     assert!(szerkeszto.effekt_piszkozat_megse().is_some());
 
     assert!(szerkeszto.effekt_piszkozat_kezdese("sixties", "Sixties=1;"));

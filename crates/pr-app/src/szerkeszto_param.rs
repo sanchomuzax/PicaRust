@@ -93,7 +93,12 @@ impl Szerkeszto {
             return false;
         }
         self.deritofeny_latogatas_lezar();
-        let (szelesseg, magassag) = self.teljes_felbontas.unwrap_or((1600.0, 1200.0));
+        let (szelesseg, magassag) = self
+            .eredeti
+            .as_ref()
+            .map_or((1600.0, 1200.0), |_| {
+                (f64::from(self.forras_meret.0), f64::from(self.forras_meret.1))
+            });
         let parameterek = leirasok
             .iter()
             .map(|leiras| {
@@ -111,7 +116,11 @@ impl Szerkeszto {
                     AlapertekKeplet::KisebbikTizede => szelesseg.min(magassag) / 10.0,
                 };
                 let ertek = match leiras.fajta {
-                    Fajta::Szin => ParamErtek::Szin(leiras.szin.to_owned()),
+                    Fajta::Szin => ParamErtek::Szin(if kulcs == "ansel" {
+                        ansel_mentett_szin(&self.lanc).unwrap_or_else(|| leiras.szin.to_owned())
+                    } else {
+                        leiras.szin.to_owned()
+                    }),
                     Fajta::Jelolo => ParamErtek::Jelolo(alap != 0.0),
                     Fajta::Csuszka | Fajta::Puck => ParamErtek::Szam(alap),
                 };
@@ -210,6 +219,29 @@ impl Szerkeszto {
         self.verzio = self.verzio.wrapping_add(1);
         Some(self.lanc.clone())
     }
+}
+
+fn ansel_mentett_szin(lanc: &str) -> Option<String> {
+    lanc.split(';').rev().find_map(|bejegyzes| {
+        let (nev, ertek) = bejegyzes.split_once('=')?;
+        if !nev.eq_ignore_ascii_case("ansel") {
+            return None;
+        }
+        let mut mezok = ertek.split(',');
+        if mezok.next()? != "1" {
+            return None;
+        }
+        let szin = mezok.next()?;
+        if mezok.next().is_some() {
+            return None;
+        }
+        let rgb = match szin.len() {
+            6 if szin.bytes().all(|b| b.is_ascii_hexdigit()) => szin,
+            8 if szin.bytes().all(|b| b.is_ascii_hexdigit()) => &szin[2..],
+            _ => return None,
+        };
+        Some(format!("#{}", rgb.to_ascii_lowercase()))
+    })
 }
 
 fn szam_param_beallitasa(param: &mut FeloldottParam, ertek: f64) -> bool {

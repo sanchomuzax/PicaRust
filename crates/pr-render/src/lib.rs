@@ -17,6 +17,7 @@
 mod geometria;
 mod kanonikus_adatok;
 pub mod lanc;
+pub mod kepernyo_meret;
 mod szin_besorolas;
 pub mod vagas;
 

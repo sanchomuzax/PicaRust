@@ -189,6 +189,15 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             .ok_or("nem érkezett befejezett panel-render")?;
         assert_eq!(panel_befejezett.verzio, panel_verzio);
         assert_eq!(panel_befejezett.meret, Some(panel_elonezeti_meret));
+        assert_eq!(
+            p.kezelo
+                .szerkeszto_munkas
+                .as_ref()
+                .ok_or("nincs renderelő munkás")?
+                .render_kicsinyitesek(),
+            1,
+            "a panel első képernyőméretű renderje elkészíti az egyszer használható kicsinyítést"
+        );
         let elonezeti_meret = kepterulet_meret(&p)?;
         let slider_render_alap = p
             .kezelo
@@ -246,6 +255,15 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
         let befejezett = elkeszult.last().ok_or("nem érkezett befejezett render")?;
         assert_eq!(befejezett.verzio, slider_verzio);
         assert_eq!(befejezett.meret, Some(elonezeti_meret));
+        assert_eq!(
+            p.kezelo
+                .szerkeszto_munkas
+                .as_ref()
+                .ok_or("nincs renderelő munkás")?
+                .render_kicsinyitesek(),
+            1,
+            "az első csúszkahúzás újrahasználja a panelnyitás kicsinyítését"
+        );
         meresi_sor("Holga csúszka egéresemény", slider_ido)?;
         assert!(
             slider_ido <= Duration::from_millis(300),
@@ -280,6 +298,46 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             Some(&teljes_meret),
             "felengedéskor teljes méretű render indul"
         );
+
+        let slider2_kezd = LogicalPosition::new(175.0, 187.5);
+        let slider2_veg = LogicalPosition::new(210.0, 187.5);
+        p.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: slider2_kezd,
+        });
+        p.app.window().dispatch_event(WindowEvent::PointerPressed {
+            position: slider2_kezd,
+            button: PointerEventButton::Left,
+        });
+        p.app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position: slider2_veg });
+        p.kezelo.utem(&p.app);
+        let slider2_verzio = p.kezelo.szerkeszto.borrow().verzio();
+        let slider2_kezdete = Instant::now();
+        varj_renderre(&mut p, id, slider2_verzio)?;
+        let slider2_ido = slider2_kezdete.elapsed();
+        meresi_sor("Holga második csúszkahúzás", slider2_ido)?;
+        assert!(
+            slider2_ido <= Duration::from_millis(300),
+            "a második csúszka-előnézet {} ms, legfeljebb 300 ms lehet",
+            slider2_ido.as_millis()
+        );
+        assert_eq!(
+            p.kezelo
+                .szerkeszto_munkas
+                .as_ref()
+                .ok_or("nincs renderelő munkás")?
+                .render_kicsinyitesek(),
+            1,
+            "a második csúszkahúzás is újrahasználja a képernyőméretű forrást"
+        );
+        p.app.window().dispatch_event(WindowEvent::PointerReleased {
+            position: slider2_veg,
+            button: PointerEventButton::Left,
+        });
+        p.kezelo.utem(&p.app);
+        let slider2_vegleges = p.kezelo.szerkeszto.borrow().verzio();
+        varj_renderre(&mut p, id, slider2_vegleges)?;
 
         p.kattint(192.0, 329.0); // Mégse.
         p.kattint(118.0, 97.0);

@@ -228,20 +228,25 @@ export component EffektParamPanel inherits Rectangle {
 
     elonezet-idozito := Timer {
         interval: 60ms;
+        running: false;
         triggered => {
             elonezet-idozito.stop();
-            EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+            EffektAllapot.param-slider-preview-fuggoben = false;
+            EffektAllapot.param-preview-frissit();
             root.param-preview();
         }
     }
 
     function elonezet-ujraindit() {
-        elonezet-idozito.restart();
-        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+        if (elonezet-idozito.running) { elonezet-idozito.restart(); }
+        else { elonezet-idozito.start(); }
+        EffektAllapot.param-slider-preview-fuggoben = true;
+        EffektAllapot.param-preview-frissit();
     }
     function elonezet-leallit() {
         elonezet-idozito.stop();
-        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+        EffektAllapot.param-slider-preview-fuggoben = false;
+        EffektAllapot.param-preview-frissit();
     }
 
     pure function param-sor-magassag(index: int) -> length {
@@ -384,19 +389,24 @@ export component EffektFokuszPont inherits Rectangle {
     callback param-preview();
     elonezet-idozito := Timer {
         interval: 60ms;
+        running: false;
         triggered => {
             elonezet-idozito.stop();
-            EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+            EffektAllapot.param-puck-preview-fuggoben = false;
+            EffektAllapot.param-preview-frissit();
             root.param-preview();
         }
     }
     function elonezet-ujraindit() {
-        elonezet-idozito.restart();
-        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+        if (elonezet-idozito.running) { elonezet-idozito.restart(); }
+        else { elonezet-idozito.start(); }
+        EffektAllapot.param-puck-preview-fuggoben = true;
+        EffektAllapot.param-preview-frissit();
     }
     function elonezet-leallit() {
         elonezet-idozito.stop();
-        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+        EffektAllapot.param-puck-preview-fuggoben = false;
+        EffektAllapot.param-preview-frissit();
     }
     background: #00000000;
     property <float> kep-arany: root.kep.height == 0 ? 1 : root.kep.width / root.kep.height;

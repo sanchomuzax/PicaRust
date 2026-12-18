@@ -9,7 +9,9 @@ use std::path::PathBuf;
 #[cfg(test)]
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -22,14 +24,88 @@ struct RenderMunka {
     kepernyo_meret: Option<(u32, u32)>,
 }
 
-#[derive(PartialEq, Eq)]
 struct RenderKepernyoKulcs {
     id: usize,
     verzio: u64,
-    eredeti: usize,
+    eredeti: Arc<RgbImage>,
     lanc: String,
     crop: Option<String>,
     meret: (u32, u32),
+}
+
+impl PartialEq for RenderKepernyoKulcs {
+    fn eq(&self, masik: &Self) -> bool {
+        self.id == masik.id
+            && self.verzio == masik.verzio
+            && Arc::ptr_eq(&self.eredeti, &masik.eredeti)
+            && self.lanc == masik.lanc
+            && self.crop == masik.crop
+            && self.meret == masik.meret
+    }
+}
+
+impl Eq for RenderKepernyoKulcs {}
+
+#[derive(Default)]
+struct KepernyoMeretCache {
+    bejegyzes: Mutex<Option<Arc<KepernyoCacheElem>>>,
+    #[cfg(test)]
+    kicsinyitesek: AtomicUsize,
+}
+
+struct KepernyoCacheElem {
+    forras: Arc<RgbImage>,
+    celmeret: (u32, u32),
+    kicsinyitett: OnceLock<Elonezet>,
+}
+
+impl KepernyoMeretCache {
+    fn kicsinyitett(&self, eredeti: &Elonezet, celmeret: (u32, u32)) -> Elonezet {
+        self.kicsinyitett_muvelettel(eredeti, celmeret, || {
+            eredeti.kepernyo_mereture(celmeret.0, celmeret.1)
+        })
+    }
+
+    fn kicsinyitett_muvelettel(
+        &self,
+        eredeti: &Elonezet,
+        celmeret: (u32, u32),
+        kicsinyit: impl FnOnce() -> Elonezet,
+    ) -> Elonezet {
+        if celmeret == eredeti.kep.dimensions() {
+            return eredeti.clone();
+        }
+        let elem = if let Ok(mut cache) = self.bejegyzes.lock() {
+            if let Some(elem) = cache.as_ref().filter(|elem| {
+                elem.celmeret == celmeret && Arc::ptr_eq(&elem.forras, &eredeti.kep)
+            }) {
+                Arc::clone(elem)
+            } else {
+                let elem = Arc::new(KepernyoCacheElem {
+                    forras: Arc::clone(&eredeti.kep),
+                    celmeret,
+                    kicsinyitett: OnceLock::new(),
+                });
+                *cache = Some(Arc::clone(&elem));
+                elem
+            }
+        } else {
+            return eredeti.kepernyo_mereture(celmeret.0, celmeret.1);
+        };
+
+        elem.kicsinyitett
+            .get_or_init(|| {
+                #[cfg(test)]
+                self.kicsinyitesek.fetch_add(1, Ordering::Relaxed);
+                kicsinyit()
+            })
+            .clone()
+    }
+
+    #[cfg(test)]
+    fn kicsinyitesek(&self) -> usize {
+        self.kicsinyitesek.load(Ordering::Relaxed)
+    }
 }
 
 struct MentesMunka {
@@ -86,6 +162,8 @@ type RenderElkeszult = Arc<Mutex<Vec<RenderBefejezve>>>;
 pub(crate) struct SzerkesztoMunkas {
     render: Sender<RenderMunka>,
     render_kepernyo_kulcs: Arc<Mutex<Option<RenderKepernyoKulcs>>>,
+    #[cfg(test)]
+    kepernyo_meret_cache: Arc<KepernyoMeretCache>,
     mentes: Sender<MentesMunka>,
     minta: Sender<MintaKeres>,
     javaslat: Sender<JavaslatKeres>,
@@ -131,6 +209,7 @@ impl SzerkesztoMunkas {
         #[cfg(test)]
         let render_elkeszult = Arc::new(Mutex::new(Vec::new()));
         let render_kepernyo_kulcs = Arc::new(Mutex::new(None));
+        let kepernyo_meret_cache = Arc::new(KepernyoMeretCache::default());
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
@@ -189,8 +268,9 @@ impl SzerkesztoMunkas {
             let render_kapu_szalu = Arc::clone(&render_kapu);
             #[cfg(test)]
             let render_elkeszult_szalu = Arc::clone(&render_elkeszult);
+            let kepernyo_meret_cache = Arc::clone(&kepernyo_meret_cache);
             std::thread::spawn(move || {
-                crate::prioritas::sajat_szal(crate::prioritas::HATTER);
+            crate::prioritas::sajat_szal(crate::prioritas::ELONEZET);
                 loop {
                     let fogadott = render_be.lock().ok().and_then(|be| be.recv().ok());
                     let Some(mut munka) = fogadott else { break };
@@ -218,9 +298,10 @@ impl SzerkesztoMunkas {
                         crop,
                         kepernyo_meret,
                     } = munka;
-                    let eredeti = kepernyo_meret.map_or(eredeti.clone(), |(szel, mag)| {
-                        eredeti.kepernyo_mereture(szel, mag)
-                    });
+                    let eredeti = kepernyo_meret.map_or_else(
+                        || eredeti.clone(),
+                        |meret| kepernyo_meret_cache.kicsinyitett(&eredeti, meret),
+                    );
                     let kep = crate::szerkeszto::render_vagassal(
                         &eredeti.kep,
                         &lanc,
@@ -306,6 +387,8 @@ impl SzerkesztoMunkas {
             #[cfg(test)]
             render_elkeszult,
             render_kepernyo_kulcs,
+            #[cfg(test)]
+            kepernyo_meret_cache,
         }
     }
 
@@ -332,7 +415,7 @@ impl SzerkesztoMunkas {
         let kulcs = RenderKepernyoKulcs {
             id,
             verzio,
-            eredeti: Arc::as_ptr(&eredeti.kep) as usize,
+            eredeti: Arc::clone(&eredeti.kep),
             lanc: lanc.clone(),
             crop: crop.clone(),
             meret,
@@ -384,6 +467,11 @@ impl SzerkesztoMunkas {
         self.render_elkeszult
             .lock()
             .map_or_else(|_| Vec::new(), |elkeszult| elkeszult.clone())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn render_kicsinyitesek(&self) -> usize {
+        self.kepernyo_meret_cache.kicsinyitesek()
     }
 
     /// A vágási javaslatok számítása a háttérszálon; a választ `Eredmeny::VagasJavaslatok` hozza.
@@ -510,6 +598,68 @@ fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> 
             "a friss render megvárta a futó render végét: {hiba}"
         )),
     }
+}
+
+#[test]
+fn tdd550_a_kepernyomeret_cache_azonos_kepre_es_meretre_egyszer_kicsinyit() {
+    let cache = KepernyoMeretCache::default();
+    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([1, 2, 3]))));
+    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([4, 5, 6]))));
+
+    let kicsi = cache.kicsinyitett(&elso, (16, 12));
+    let ujra = cache.kicsinyitett(&elso, (16, 12));
+    assert!(Arc::ptr_eq(&kicsi.kep, &ujra.kep));
+    assert_eq!(cache.kicsinyitesek(), 1);
+
+    let mas_meret = cache.kicsinyitett(&elso, (12, 9));
+    assert_eq!(mas_meret.kep.dimensions(), (12, 9));
+    assert_eq!(cache.kicsinyitesek(), 2);
+
+    let mas_kep = cache.kicsinyitett(&masodik, (12, 9));
+    assert_eq!(mas_kep.kep.dimensions(), (12, 9));
+    assert_eq!(cache.kicsinyitesek(), 3);
+}
+
+#[test]
+fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), String> {
+    let cache = Arc::new(KepernyoMeretCache::default());
+    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([1, 2, 3]))));
+    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([4, 5, 6]))));
+    let (indult_ki, indult_be) = mpsc::channel();
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let elso_cache = Arc::clone(&cache);
+    let elso_szal = std::thread::spawn(move || {
+        elso_cache.kicsinyitett_muvelettel(&elso, (16, 12), || {
+            let _ = indult_ki.send(());
+            let _ = feloldas_be.recv();
+            elso.kepernyo_mereture(16, 12)
+        })
+    });
+    indult_be
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|hiba| format!("az első kicsinyítés nem indult el: {hiba}"))?;
+
+    let masik_cache = Arc::clone(&cache);
+    let (kesz_ki, kesz_be) = mpsc::channel();
+    let masik_szal = std::thread::spawn(move || {
+        let kep = masik_cache.kicsinyitett_muvelettel(&masodik, (12, 9), || {
+            masodik.kepernyo_mereture(12, 9)
+        });
+        let _ = kesz_ki.send(kep.kep.dimensions());
+    });
+    let eredmeny = kesz_be.recv_timeout(Duration::from_millis(500));
+    let _ = feloldas_ki.send(());
+    elso_szal
+        .join()
+        .map_err(|_| "az első kicsinyítés szála pánikolt".to_owned())?;
+    masik_szal
+        .join()
+        .map_err(|_| "a frissebb kicsinyítés szála pánikolt".to_owned())?;
+    assert_eq!(
+        eredmeny.map_err(|hiba| format!("a frissebb képkérés a régi kicsinyítésre várt: {hiba}"))?,
+        (12, 9)
+    );
+    Ok(())
 }
 
 /// A három javaslat téglalapja a fotó mentett arcaival, a PicasaPy sorrendjében.

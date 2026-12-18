@@ -18,6 +18,10 @@ use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::{munkasok, Kezelo};
 
+#[path = "racs_felulet_csoport.rs"]
+mod csoport;
+use csoport::{csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
+
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
 pub(super) fn modellt_beallit(
@@ -779,24 +783,3 @@ impl Kezelo {
     }
 }
 
-/// A rács azon mappaszakasza, amelyben az adott sorszámú kép áll.
-fn mappa_a_kepnel(allapot: &Allapot, id: usize) -> Option<usize> {
-    allapot
-        .mappak
-        .iter()
-        .position(|adat| id >= adat.tartomany.elso && id < adat.tartomany.elso + adat.tartomany.db)
-}
-
-fn csoport_sorbol(allapot: &Allapot, sor: usize) -> Option<CsoportTartomany> {
-    allapot.mappak.iter().find_map(|adat| {
-        (sor >= adat.tartomany.elso && sor < adat.tartomany.elso + adat.tartomany.db)
-            .then(|| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
-    })
-}
-
-fn csoport_tartomany(elso: usize, db: usize) -> CsoportTartomany {
-    if db == 0 {
-        return CsoportTartomany::ures();
-    }
-    CsoportTartomany::uj(elso, elso + db - 1).unwrap_or_else(CsoportTartomany::ures)
-}

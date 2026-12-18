@@ -640,7 +640,8 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         height: max(0px, min(root.effekt-tartalom, undo-sor.y - 41px));
     }
 
-    if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve: EffektParamPanel {
+    if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
+        && root.allapot.aktiv_eszkoz != "crop": EffektParamPanel {
         x: 0px;
         y: 35px;
         width: 280px;
@@ -658,11 +659,11 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         param-spektrum(index, x, y) => { EffektAllapot.param-spektrum(index, x, y); }
         alkalmaz => {
             EffektAllapot.param-pipetta-cel = -1;
-            EffektAllapot.param-preview-fuggoben = false;
+            EffektAllapot.param-preview-leallit();
             EffektAllapot.param-alkalmaz();
         }
         megse => {
-            EffektAllapot.param-preview-fuggoben = false;
+            EffektAllapot.param-preview-leallit();
             EffektAllapot.param-panel-megse();
         }
         param-preview => { root.esemeny("param-preview", 0); }
@@ -743,7 +744,8 @@ export component NezoSzerkeszto inherits Rectangle {
             source: root.kep;
             image-fit: contain;
         }
-        if EffektAllapot.param-panel-nyitva && EffektAllapot.param-pipetta-cel < 0: EffektFokuszPont {
+        if EffektAllapot.param-panel-nyitva && EffektAllapot.param-pipetta-cel < 0
+            && root.allapot.aktiv_eszkoz != "crop": EffektFokuszPont {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             kep: root.kep;
             effekt-kulcs: EffektAllapot.param-panel-kulcs;

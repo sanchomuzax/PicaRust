@@ -80,6 +80,7 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
     p.kattint(164.0, 97.0);
     varj(&mut p, Duration::from_secs(30), csempek_keszek)
         .map_err(|hiba| format!("az effektcsempék: {hiba}"))?;
+    let panelnyitas_elotti_render_db = render_meretek(&p).len();
     p.kattint(227.0, 165.0);
     varj(&mut p, Duration::from_secs(30), |p| {
         p.app
@@ -87,6 +88,23 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
             .get_param_panel_nyitva()
     })
     .map_err(|hiba| format!("a paraméterpanel: {hiba}"))?;
+
+    let panelnyitas_render_db = render_meretek(&p).len();
+    let panelnyitas_varakozas_vege = Instant::now() + Duration::from_millis(180);
+    while Instant::now() < panelnyitas_varakozas_vege {
+        feldolgoz(&mut p);
+        assert_eq!(
+            render_meretek(&p).len(),
+            panelnyitas_render_db,
+            "a panel megnyitása nem indít késleltetett, fölösleges előnézetet"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(
+        panelnyitas_render_db,
+        panelnyitas_elotti_render_db + 1,
+        "a panel megnyitása pontosan egy előnézeti rendert kér"
+    );
 
     let elonezet = p
         .kezelo
