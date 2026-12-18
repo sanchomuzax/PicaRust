@@ -190,10 +190,18 @@ pub(crate) fn indit_rejtett_mappak_ujraolvasast_mappakkal(
         diagnosztika_578("rejtett", "elso-lepes");
         let adatok =
             crate::albumok_olvasas::rejtett_adatok_ujraolvasasa_mappakkal(&gyorstar, &mappak);
-        if ki.send(Eredmeny::RejtettMappak(adatok)).is_ok() {
-            #[cfg(test)]
-            diagnosztika_578("rejtett", "uzenet-elkuldve");
-        }
+        let kuldes = ki.send(Eredmeny::RejtettMappak(adatok));
+        #[cfg(test)]
+        diagnosztika_578(
+            "rejtett",
+            if kuldes.is_ok() {
+                "uzenet-elkuldve"
+            } else {
+                "vevo-zarva"
+            },
+        );
+        #[cfg(not(test))]
+        let _ = kuldes;
     });
 }
 
@@ -314,10 +322,18 @@ where
             olvaso()
         }))
         .unwrap_or_else(|_| Err("Az induló képtár beolvasása váratlanul leállt.".to_string()));
-        if ki.send(Eredmeny::Indulo(eredmeny)).is_ok() {
-            #[cfg(test)]
-            diagnosztika_578("indulo", "uzenet-elkuldve");
-        }
+        let kuldes = ki.send(Eredmeny::Indulo(eredmeny));
+        #[cfg(test)]
+        diagnosztika_578(
+            "indulo",
+            if kuldes.is_ok() {
+                "uzenet-elkuldve"
+            } else {
+                "vevo-zarva"
+            },
+        );
+        #[cfg(not(test))]
+        let _ = kuldes;
     });
 }
 

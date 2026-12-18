@@ -2,7 +2,7 @@
 
 use thread_priority::{ThreadPriority, ThreadPriorityValue};
 
-pub const HATTER: u8 = 40;
+pub const HATTER: u8 = 20;
 pub const LEGALACSONYABB: u8 = 1;
 
 pub fn sajat_szal(szint: u8) {
@@ -24,7 +24,7 @@ mod tesztek {
 
     #[test]
     fn az_alacsonyabb_szintek_platformfuggetlen_skalan_vannak() {
-        assert_eq!(HATTER, 40);
+        assert_eq!(HATTER, 20);
         assert_eq!(LEGALACSONYABB, 1);
     }
 }
