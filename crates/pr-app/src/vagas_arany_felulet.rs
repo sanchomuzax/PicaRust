@@ -76,9 +76,15 @@ pub(super) fn betoltve(
             betoltott.push(arany);
         }
     }
-    beallit(app, betoltott);
     let vagas = app.global::<VagasAllapot>();
+    let felhasznaloi_index = vagas.get_arany_index();
+    let felhasznalo_valasztott = vagas.get_arany_valasztott();
+    beallit(app, betoltott);
     vagas.set_torles_kihagyva(vagas.get_torles_kihagyva() || torles_kihagyva);
+    if felhasznalo_valasztott {
+        vagas.set_arany_index(felhasznaloi_index);
+        return;
+    }
     let index = BEEPITETT_KULCSOK
         .iter()
         .position(|kulcs| *kulcs == last_ratio_key)
@@ -151,6 +157,7 @@ pub(super) fn bekot(
 ) {
     beallit(app, Vec::new());
     let vagas = app.global::<VagasAllapot>();
+    vagas.set_arany_valasztott(false);
     vagas.on_meret_szuro(|szoveg| meret_szurese(&szoveg).into());
     vagas.on_meret_jo(|szelesseg, magassag| {
         meret_ertelmezese(&szelesseg).is_some() && meret_ertelmezese(&magassag).is_some()

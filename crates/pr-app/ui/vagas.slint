@@ -24,6 +24,8 @@ export global VagasAllapot {
     in-out property <bool> sel-van: false;
     in-out property <int> arany-index: 0;
     in-out property <bool> arany-forgatva: false;
+    in-out property <bool> arany-valasztott: false;
+    in-out property <string> arany-felirat: "";
     in-out property <bool> lista-nyitva: false;
     in property <[VagasJavaslat]> javaslatok;
     // az egyéni arányok a beépített tételek után, a Rust adja és tárolja
@@ -39,6 +41,14 @@ export global VagasAllapot {
     callback egyeni-torol(int, bool);
     pure callback meret-szuro(string) -> string;
     pure callback meret-jo(string, string) -> bool;
+
+    public function torol-kijelolest() {
+        self.sel-van = false;
+        self.sel-bal = 0.0;
+        self.sel-felso = 0.0;
+        self.sel-szel = 0.0;
+        self.sel-mag = 0.0;
+    }
 
     // A PicasaPy applyAspect képlete: a középpont és a terület marad, az arány változik.
     public function illeszt(arany: float, forras-szel: int, forras-mag: int) {
@@ -157,7 +167,6 @@ export component EditorCropPanel inherits Rectangle {
     out property <bool> elonezet-tartva: false;
 
     out property <float> aktiv-arany: root.szamitott-arany();
-
     callback arany-valtozott(float);
     callback uj-arany-kert();
     callback torles-kert();
@@ -220,6 +229,8 @@ export component EditorCropPanel inherits Rectangle {
             ? root.tetelek[idx].nev
             : root.egyeni-aranyok[idx - root.tetelek.length].felirat;
     }
+    property <string> arany-felirat: root.kombo-szoveg();
+    changed arany-felirat => { VagasAllapot.arany-felirat = self.arany-felirat; }
 
     width: 260px;
     height: 360px;
@@ -274,7 +285,7 @@ export component EditorCropPanel inherits Rectangle {
             y: 1px;
             width: parent.width - 24px;
             height: parent.height;
-            text: root.kombo-szoveg();
+            text: root.arany-felirat;
             font-size: 12px;
             color: #1c1b19;
             vertical-alignment: center;
@@ -355,7 +366,7 @@ export component EditorCropPanel inherits Rectangle {
         x: 29px;
         y: 207px;
         felirat: "Forgatás";
-        engedelyezett: root.kijeloles-van;
+        engedelyezett: root.kijeloles-van || root.arany-index != 0;
         kattintva => {
             root.lista-nyitva = false;
             root.forgatas-kert();
@@ -713,7 +724,7 @@ export component CropOverlay inherits Rectangle {
             if (zaras-kattintas) {
                 VagasAllapot.lista-nyitva = false;
             }
-            if (!zaras-kattintas && esemeny.kind == PointerEventKind.move && root.huzas-mod != "") {
+            if (!zaras-kattintas && esemeny.kind == PointerEventKind.move && root.huzas-mod == "new") {
                 let szorzo = esemeny.modifiers.alt ? 1.5
                     : esemeny.modifiers.control ? (4.0 / 3.0)
                     : esemeny.modifiers.shift ? 1.0 : 0.0;
@@ -730,12 +741,7 @@ export component CropOverlay inherits Rectangle {
                 root.alap-felso = root.sel-felso;
                 root.alap-jobb = root.sel-bal + root.sel-szel;
                 root.alap-also = root.sel-felso + root.sel-mag;
-                let szorzo = esemeny.modifiers.alt ? 1.5
-                    : esemeny.modifiers.control ? (4.0 / 3.0)
-                    : esemeny.modifiers.shift ? 1.0 : 0.0;
-                root.pillanat-arany = szorzo > 0.0
-                    ? ((max(1px, root.width) / max(1px, root.height)) * szorzo)
-                    : 0.0;
+                root.pillanat-arany = 0.0;
 
                 let tol = 9px;
                 if (root.sel-van && abs(mx - root.px-x) <= tol && abs(my - root.px-y) <= tol) {
@@ -759,15 +765,17 @@ export component CropOverlay inherits Rectangle {
                     root.huzas-mod = "move";
                 } else {
                     root.huzas-mod = "new";
+                    let szorzo = esemeny.modifiers.alt ? 1.5
+                        : esemeny.modifiers.control ? (4.0 / 3.0)
+                        : esemeny.modifiers.shift ? 1.0 : 0.0;
+                    root.pillanat-arany = szorzo > 0.0
+                        ? ((max(1px, root.width) / max(1px, root.height)) * szorzo)
+                        : 0.0;
                     root.uj-huzas-igazit(mx, my, mx, my, root.pillanat-arany > 0.0 ? root.pillanat-arany : root.aktiv-arany);
                 }
             } else if (!zaras-kattintas && esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
                 if (root.huzas-mod == "new" && (root.px-w < root.minimum || root.px-h < root.minimum)) {
-                    root.sel-van = false;
-                    root.sel-bal = 0.0;
-                    root.sel-felso = 0.0;
-                    root.sel-szel = 0.0;
-                    root.sel-mag = 0.0;
+                    VagasAllapot.torol-kijelolest();
                 }
                 root.huzas-mod = "";
                 root.pillanat-arany = 0.0;

@@ -49,25 +49,25 @@ export component VagasPanel inherits Rectangle {
             VagasAllapot.sel-van = true;
         }
         forgatas-kert => {
-            if (VagasAllapot.sel-van) {
-                let fw = max(1, root.forras-szel);
-                let fh = max(1, root.forras-mag);
-                if (VagasAllapot.arany-index == 0) {
+            if (VagasAllapot.arany-index == 0) {
+                if (VagasAllapot.sel-van) {
+                    let fw = max(1, root.forras-szel);
+                    let fh = max(1, root.forras-mag);
                     VagasAllapot.illeszt(
                         (VagasAllapot.sel-mag * fh) / (VagasAllapot.sel-szel * fw), fw, fh);
-                } else {
-                    VagasAllapot.arany-forgatva = !VagasAllapot.arany-forgatva;
+                }
+            } else {
+                let fw = max(1, root.forras-szel);
+                let fh = max(1, root.forras-mag);
+                VagasAllapot.arany-forgatva = !VagasAllapot.arany-forgatva;
+                if (VagasAllapot.sel-van) {
                     VagasAllapot.illeszt(panel.aktiv-arany, fw, fh);
                 }
             }
             VagasAllapot.arany-valtozott(panel.aktiv-arany);
         }
         alaphelyzet-kert => {
-            VagasAllapot.sel-van = false;
-            VagasAllapot.sel-bal = 0.0;
-            VagasAllapot.sel-felso = 0.0;
-            VagasAllapot.sel-szel = 0.0;
-            VagasAllapot.sel-mag = 0.0;
+            VagasAllapot.torol-kijelolest();
             root.esemeny("crop-reset", 0);
         }
         alkalmaz-kert => {

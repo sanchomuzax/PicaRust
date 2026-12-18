@@ -44,11 +44,7 @@ pub(super) fn vagas_allapot_szinkron(
         vagas.set_sel_mag(keret.magassag() as f32);
         vagas.set_sel_van(true);
     } else {
-        vagas.set_sel_van(false);
-        vagas.set_sel_bal(0.0);
-        vagas.set_sel_felso(0.0);
-        vagas.set_sel_szel(0.0);
-        vagas.set_sel_mag(0.0);
+        vagas.invoke_torol_kijelolest();
     }
     if szerkeszto.aktiv_eszkoz() == "crop" {
         let arany = aktualis_arany(app, szerkeszto);
@@ -308,24 +304,23 @@ pub(super) fn bekot_vagas_visszahivasok(
         if leptet {
             let kov = a.borrow().nezo_szomszed(1);
             if let Some(kov) = kov {
-                let vagas = app.global::<VagasAllapot>();
-                vagas.set_sel_van(false);
-                vagas.set_sel_bal(0.0);
-                vagas.set_sel_felso(0.0);
-                vagas.set_sel_szel(0.0);
-                vagas.set_sel_mag(0.0);
+                app.global::<VagasAllapot>().invoke_torol_kijelolest();
                 super::megnyitas_frissitessel(&app, &a, kov, &ki_klon, &pr_klon, &sz);
                 return;
             }
         }
         app.set_szerkeszto_allapot(sz.borrow().feluleti_allapot());
         vagas_allapot_szinkron(&app, &mut sz.borrow_mut(), Some(munkas));
+        if leptet {
+            app.global::<VagasAllapot>().invoke_torol_kijelolest();
+        }
         munkas.render(id, verzio, eredeti, lanc, crop);
     });
 
     let (gyenge, sz_arany) = (app.as_weak(), Rc::clone(szerkeszto));
     vagas.on_arany_valtozott(move |arany| {
         let Some(app) = gyenge.upgrade() else { return };
+        app.global::<VagasAllapot>().set_arany_valasztott(true);
         super::vagas_arany_felulet::kivalasztott_mentese(&app, iro_arany.as_deref());
         let mut sz = sz_arany.borrow_mut();
         if sz.aktiv_eszkoz() == "crop" {
