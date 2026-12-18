@@ -667,11 +667,15 @@ pub(crate) fn filters_mentese(
 }
 
 fn crop64_lancbol(lanc: &str) -> Vec<String> {
-    pr_render::lanc::ertelmez(lanc)
-        .lepesek
-        .into_iter()
-        .filter(|lepes| lepes.nev == "crop64")
-        .map(|lepes| lepes.parameterek.join(","))
+    lanc.split(';')
+        .filter_map(|lepes| {
+            let (nev, nyers_mezok) = lepes.split_once('=')?;
+            if nev != "crop64" {
+                return None;
+            }
+            let (_, parameterek) = nyers_mezok.split_once(',')?;
+            Some(parameterek.to_owned())
+        })
         .collect()
 }
 
@@ -687,14 +691,7 @@ fn ini_utvonal(ini: &Path) -> std::path::PathBuf {
 }
 
 fn crop_lancbol(lanc: &str) -> Option<String> {
-    let crop = pr_render::lanc::ertelmez(lanc)
-        .lepesek
-        .into_iter()
-        .rev()
-        .find(|lepes| lepes.nev == "crop64")?
-        .parameterek
-        .into_iter()
-        .next()?;
+    let crop = crop64_lancbol(lanc).pop()?;
     let hex = crop
         .strip_prefix("rect64(")
         .and_then(|ertek| ertek.strip_suffix(')'))

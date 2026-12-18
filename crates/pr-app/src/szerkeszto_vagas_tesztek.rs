@@ -1,6 +1,6 @@
 //! A Vágás és Kiegyenesítés eszköz egységpróbái (#552).
 
-use super::{filters_mentese, Szerkeszto};
+use super::{crop64_lancbol, crop_lancbol, filters_mentese, Szerkeszto};
 use crate::szerkeszto_vagas::{
     crop_tilt_utani_visszavetitese, ini_arcok_olvasasa, lanc_utolso_vagas_nelkul, lanc_vagassal,
     rect64_dekodol, rect64_kodol, vagatlan_lanc, VagasKeret,
@@ -92,6 +92,55 @@ fn tdd552_arva_crop_kulcs_torlodik_autocolor_mentesekor_es_teljes_visszavonaskor
         !visszavont.lines().any(|sor| sor.starts_with("crop=")),
         "teljes visszavonás után is visszaíródott a crop=: {visszavont}"
     );
+    Ok(())
+}
+
+#[test]
+fn tdd552_ismeretlen_lepes_utan_a_crop_kulcs_es_a_lanc_visszavonas_utan_is_megmarad(
+) -> Result<(), Box<dyn Error>> {
+    let mappa = TesztMappa::uj()?;
+    let ini = mappa.0.join(".picasa.ini");
+    let lanc = "Unknown=1;crop64=1,3f845bcb59418507;";
+    let crop = "rect64(3f845bcb59418507)";
+    std::fs::write(
+        &ini,
+        format!("[kep.jpg]\r\nfilters={lanc}\r\ncrop={crop}\r\n"),
+    )?;
+    let kep = Arc::new(RgbImage::from_pixel(40, 30, Rgb([80, 120, 160])));
+
+    assert_eq!(crop64_lancbol(lanc), vec!["3f845bcb59418507"]);
+    assert_eq!(crop_lancbol(lanc).as_deref(), Some(crop));
+
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(11);
+    assert!(szerkeszto.kep_betoltve_vagassal(
+        11,
+        lanc.to_owned(),
+        Some(crop.to_owned()),
+        None,
+        Arc::clone(&kep),
+    ));
+    assert_eq!(szerkeszto.hatalyos_crop(), Some(crop));
+
+    assert!(szerkeszto.effekt_alkalmazasa("autocolor"));
+    assert_eq!(szerkeszto.crop(), Some(crop));
+    filters_mentese(&ini, "kep.jpg", szerkeszto.lanc(), szerkeszto.crop())?;
+    let mentett = std::fs::read_to_string(&ini)?;
+    assert!(mentett.contains("filters=Unknown=1;crop64=1,3f845bcb59418507;autocolor=1;"));
+    assert!(mentett.contains(&format!("crop={crop}")));
+
+    assert!(szerkeszto.visszavonas());
+    assert_eq!(szerkeszto.lanc(), lanc);
+    assert_eq!(szerkeszto.crop(), Some(crop));
+    filters_mentese(&ini, "kep.jpg", szerkeszto.lanc(), szerkeszto.crop())?;
+    let visszavont = std::fs::read_to_string(&ini)?;
+    assert!(visszavont.contains(&format!("filters={lanc}")));
+    assert!(visszavont.contains(&format!("crop={crop}")));
+
+    let nagybetus = "CROP64=1,3f845bcb59418507;";
+    assert!(crop64_lancbol(nagybetus).is_empty());
+    assert_eq!(crop_lancbol(nagybetus), None);
+    assert_eq!(vagatlan_lanc(nagybetus), nagybetus);
     Ok(())
 }
 

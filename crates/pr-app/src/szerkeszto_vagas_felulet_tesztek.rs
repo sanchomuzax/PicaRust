@@ -368,12 +368,8 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
             p.kattint(59.0, 152.0);
             p.kattint(130.0, 227.0);
             p.kattint(130.0, 247.0 + 9.0 * 20.0 + 10.0);
-            p.huz(
-                fx + fw * 0.25,
-                fy + fh * 0.25,
-                fx + fw * 0.75,
-                fy + fh * 0.75,
-            );
+            // Az eltérő húzási arány miatt a teszt arányzár nélkül nem adhat 4:3-at.
+            p.huz(fx + fw * 0.2, fy + fh * 0.2, fx + fw * 0.8, fy + fh * 0.5);
             let kijeloles = p.app.global::<VagasAllapot>();
             assert!(
                 (kijeloles.get_sel_szel() * 320.0 / (kijeloles.get_sel_mag() * 240.0) - 4.0 / 3.0)

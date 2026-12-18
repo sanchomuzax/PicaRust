@@ -83,7 +83,7 @@ fn crop64_lepes(lepes: &str) -> bool {
         .strip_suffix(';')
         .unwrap_or(lepes)
         .split_once('=')
-        .is_some_and(|(nev, _)| nev.trim().eq_ignore_ascii_case("crop64"))
+        .is_some_and(|(nev, _)| nev.trim() == "crop64")
 }
 
 /// A láncból eltávolítja a `crop64` lépéseket a vágás előtti előnézet és a javaslatok kedvéért.
