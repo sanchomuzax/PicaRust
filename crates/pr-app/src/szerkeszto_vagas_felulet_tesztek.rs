@@ -518,6 +518,16 @@ fn valodi_egeresemenyes_kiegyenesites_racs_huzas_elonezet_alkalmaz_es_megse() ->
             p.app.get_szerkeszto_allapot().aktiv_eszkoz == "tilt"
         })?;
 
+        // A rács megjelenése előtti kép nem alkalmas a csúszka élő renderének mérésére.
+        let racs_alatti_alap = image::imageops::crop_imm(
+            &p.rajzol(),
+            fx as u32 + 20,
+            fy as u32 + 30,
+            fw as u32 - 40,
+            fh as u32 - 90,
+        )
+        .to_image();
+
         let sav_x = fx + (fw - 447.0) / 2.0;
         let sav_y = fy + fh - 38.0;
         // Csúszka elhúzása felengedés nélkül -> élő előnézet azonnal módosítja a képet!
@@ -531,7 +541,7 @@ fn valodi_egeresemenyes_kiegyenesites_racs_huzas_elonezet_alkalmaz_es_megse() ->
                 fh as u32 - 90,
             )
             .to_image();
-            most != kezdo_nezet
+            most != racs_alatti_alap
         })?;
         p.felenged(sav_x + 210.0, sav_y + 14.0);
         assert!(!ini.exists(), "húzás alatt nem menthet a tilt");
@@ -599,4 +609,88 @@ fn valodi_egeresemenyes_kiegyenesites_racs_huzas_elonezet_alkalmaz_es_megse() ->
     })
     .join()
     .map_err(|_| "a kiegyenesítés tesztszál pánikolt".to_owned())?
+}
+
+#[test]
+fn tdd552_exif6_nyitott_vagassal_hatterben_renderel_tajolt_merettel() -> Result<(), String> {
+    use crate::munkasok::Eredmeny;
+
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("552-exif6-vagas-hatterrender")?;
+    let album = alap.0.join("album");
+    std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    let ut = album.join("tajolt.jpg");
+    let kep = RgbImage::from_fn(120, 80, |x, y| {
+        Rgb([((x * 3) % 255) as u8, ((y * 5) % 255) as u8, 70])
+    });
+    let mut nyers = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut nyers, 95)
+        .encode_image(&kep)
+        .map_err(|hiba| hiba.to_string())?;
+    let exif6: [u8; 36] = [
+        0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x4d, 0x4d, 0x00, 0x2a, 0x00,
+        0x00, 0x00, 0x08, 0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    let mut jpg = Vec::with_capacity(nyers.len() + exif6.len());
+    jpg.extend_from_slice(&nyers[..2]);
+    jpg.extend_from_slice(&exif6);
+    jpg.extend_from_slice(&nyers[2..]);
+    std::fs::write(&ut, &jpg).map_err(|hiba| hiba.to_string())?;
+    let foto = Foto {
+        ut: ut.clone(),
+        meret: jpg.len() as u64,
+        mtime_ns: 1,
+    };
+    let p = VagasProba::uj_merettel(&album, std::slice::from_ref(&foto), 1000, 680)?;
+    p.kezelo.allapot.borrow_mut().nezett = Some(0);
+    let megnyitas_sorszam = p.kezelo.allapot.borrow_mut().nagy_kep_sorszam_novel();
+    {
+        let mut szerkeszto = p.kezelo.szerkeszto.borrow_mut();
+        szerkeszto.betoltes_kezdese(0);
+        szerkeszto.set_aktiv_eszkoz("crop");
+    }
+    let elonezet = crate::szerkeszto::Elonezet::uj(
+        pr_thumbs::belyegkep::dekodol_tajolva(&ut, 960).map_err(|hiba| hiba.to_string())?,
+        &ut,
+    );
+    assert_eq!(elonezet.kep.dimensions(), (80, 120));
+
+    let munkas = p
+        .kezelo
+        .szerkeszto_munkas
+        .as_ref()
+        .ok_or("hiányzó szerkesztő munkás")?
+        .clone();
+    let (felold_ki, felold_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.teszt_render_kaput_beallit(felold_be, elert_ki);
+    let eredmeny = Eredmeny::Nagy {
+        id: 0,
+        megnyitas_sorszam,
+        foto,
+        kep: None,
+        lanc: "crop64=1,40004000c000ffff;".to_owned(),
+        crop: Some("rect64(40004000c000ffff)".to_owned()),
+        filters_hiba: None,
+        eredeti: Some(elonezet),
+    };
+    let _ = super::feldolgoz_eredmenyt(
+        &p.app,
+        &p.kezelo.allapot,
+        &p.kezelo.szerkeszto,
+        p.kezelo.szerkeszto_munkas.as_ref(),
+        eredmeny,
+    );
+    let hatterben_elindult = elert_be.recv_timeout(VARAKOZAS).is_ok();
+    let _ = felold_ki.send(());
+    assert!(
+        hatterben_elindult,
+        "nyitott Vágásnál a render a háttérmunkásba kerüljön"
+    );
+    assert_eq!(
+        p.kezelo.szerkeszto.borrow().forras_meret(),
+        (80, 120),
+        "az EXIF 6 tájolt forrásméretet kell megtartani"
+    );
+    Ok(())
 }

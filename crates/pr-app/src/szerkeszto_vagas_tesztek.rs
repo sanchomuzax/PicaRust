@@ -2,7 +2,8 @@
 
 use super::{filters_mentese, Szerkeszto};
 use crate::szerkeszto_vagas::{
-    crop_tilt_utani_visszavetitese, ini_arcok_olvasasa, rect64_dekodol, rect64_kodol, VagasKeret,
+    crop_tilt_utani_visszavetitese, ini_arcok_olvasasa, lanc_utolso_vagas_nelkul, lanc_vagassal,
+    rect64_dekodol, rect64_kodol, vagatlan_lanc, VagasKeret,
 };
 use image::{Rgb, RgbImage};
 use std::error::Error;
@@ -12,6 +13,20 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 static SORSZAM: AtomicUsize = AtomicUsize::new(1);
+
+#[test]
+fn tdd552_vagas_es_visszavonas_bajtra_megtartja_a_lanc_tobbi_lepeset() {
+    let eredeti = "tilt=1,0.400000,0.000000;fill=1,0.500000;Invert=1;Unknown=aa;";
+    let (vagott, helyben) = lanc_vagassal(eredeti, "1000200030004000");
+
+    assert!(!helyben);
+    assert_eq!(
+        vagott,
+        "tilt=1,0.400000,0.000000;fill=1,0.500000;Invert=1;Unknown=aa;crop64=1,1000200030004000;"
+    );
+    assert_eq!(vagatlan_lanc(&vagott), eredeti);
+    assert_eq!(lanc_utolso_vagas_nelkul(&vagott).as_deref(), Some(eredeti));
+}
 
 struct TesztMappa(PathBuf);
 

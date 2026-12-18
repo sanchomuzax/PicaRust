@@ -1,6 +1,6 @@
 //! A szerkesztő Vágás és Kiegyenesítés eszközének tiszta segédei (#552).
 
-use pr_render::lanc::{ertelmez, Lepes};
+use pr_render::lanc::ertelmez;
 use std::path::Path;
 
 const RECT64_SKALA: f64 = 65536.0;
@@ -78,64 +78,69 @@ pub(crate) fn rect64_dekodol(ertek: &str) -> Option<VagasKeret> {
     })
 }
 
-fn lepesek_szovegge<'a>(lepesek: impl Iterator<Item = &'a Lepes>) -> String {
-    let mut kimenet = String::new();
-    for lepes in lepesek {
-        kimenet.push_str(&lepes.nev);
-        kimenet.push('=');
-        kimenet.push_str(&lepes.parameterek.join(","));
-        kimenet.push(';');
-    }
-    kimenet
+fn crop64_lepes(lepes: &str) -> bool {
+    lepes
+        .strip_suffix(';')
+        .unwrap_or(lepes)
+        .split_once('=')
+        .is_some_and(|(nev, _)| nev.trim().eq_ignore_ascii_case("crop64"))
 }
 
 /// A láncból eltávolítja a `crop64` lépéseket a vágás előtti előnézet és a javaslatok kedvéért.
 pub(crate) fn vagatlan_lanc(lanc: &str) -> String {
-    let ertelmezett = ertelmez(lanc);
-    lepesek_szovegge(
-        ertelmezett
-            .lepesek
-            .iter()
-            .filter(|lepes| lepes.nev != "crop64"),
-    )
+    lanc.split_inclusive(';')
+        .filter(|lepes| !crop64_lepes(lepes))
+        .collect()
 }
 
 /// Igaz, ha a lánc utolsó rekordja `crop64` (helyben frissíthető új vágásnál).
 pub(crate) fn vegi_crop_frissitheto(lanc: &str) -> bool {
-    ertelmez(lanc)
-        .lepesek
-        .last()
-        .is_some_and(|lepes| lepes.nev == "crop64")
+    lanc.split_inclusive(';')
+        .rev()
+        .find(|lepes| !lepes.trim().is_empty())
+        .is_some_and(crop64_lepes)
 }
 
 /// Frissíti az utolsó `crop64` lépést, vagy újat fűz a lánc végére.
 /// A második visszatérési érték jelzi, hogy helyben frissült-e meglévő végrekord.
 pub(crate) fn lanc_vagassal(lanc: &str, hex: &str) -> (String, bool) {
-    let mut lepesek = ertelmez(lanc).lepesek;
-    let uj_lepes = Lepes {
-        nev: "crop64".to_owned(),
-        parameterek: vec!["1".to_owned(), hex.to_owned()],
-    };
-    let helyben = if lepesek.last().is_some_and(|l| l.nev == "crop64") {
-        if let Some(utolso) = lepesek.last_mut() {
-            *utolso = uj_lepes;
-        }
-        true
+    let lepesek: Vec<_> = lanc.split_inclusive(';').collect();
+    let utolso_ertelmes = lepesek.iter().rposition(|lepes| !lepes.trim().is_empty());
+    if let Some(index) = utolso_ertelmes.filter(|&index| crop64_lepes(lepesek[index])) {
+        let kimenet = lepesek
+            .iter()
+            .enumerate()
+            .map(|(i, lepes)| {
+                if i == index {
+                    format!("crop64=1,{hex};")
+                } else {
+                    (*lepes).to_owned()
+                }
+            })
+            .collect();
+        (kimenet, true)
     } else {
-        lepesek.push(uj_lepes);
-        false
-    };
-    (lepesek_szovegge(lepesek.iter()), helyben)
+        let elvalaszto = if lanc.trim_end().is_empty() || lanc.trim_end().ends_with(';') {
+            ""
+        } else {
+            ";"
+        };
+        (format!("{lanc}{elvalaszto}crop64=1,{hex};"), false)
+    }
 }
 
 /// Eltávolítja a lánc végéről a `crop64` rekordot, ha az áll az utolsó helyen.
 pub(crate) fn lanc_utolso_vagas_nelkul(lanc: &str) -> Option<String> {
-    let mut lepesek = ertelmez(lanc).lepesek;
-    if !lepesek.last().is_some_and(|l| l.nev == "crop64") {
-        return None;
-    }
-    lepesek.pop();
-    Some(lepesek_szovegge(lepesek.iter()))
+    let lepesek: Vec<_> = lanc.split_inclusive(';').collect();
+    let index = lepesek.iter().rposition(|lepes| !lepes.trim().is_empty())?;
+    crop64_lepes(lepesek[index]).then(|| {
+        lepesek
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != index)
+            .map(|(_, lepes)| *lepes)
+            .collect()
+    })
 }
 
 /// Kiolvassa a láncban szereplő `tilt` paramétereket (`[-1..1]` egységben).

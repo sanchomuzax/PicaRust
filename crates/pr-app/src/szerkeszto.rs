@@ -1,7 +1,7 @@
 //! A képnéző szerkesztési modellje és műveletei (#546).
 
 use crate::SzerkesztoAllapot;
-use image::RgbImage;
+use image::{ImageDecoder, RgbImage};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,23 +21,54 @@ struct Elozmeny {
 pub(crate) struct Elonezet {
     pub(crate) kep: Arc<RgbImage>,
     pub(crate) arany: f64,
+    forras_meret: (u32, u32),
 }
 
 impl Elonezet {
     /// A betöltő szálon hívandó: a teljes méretet a fájlból olvassa.
     pub(crate) fn uj(kep: RgbImage, foto: &Path) -> Self {
         let arany = crate::effekt_csempek::elonezeti_arany(&kep, foto);
+        let forras_meret = tajolt_forras_meret(foto).unwrap_or_else(|| kep.dimensions());
         Self {
             kep: Arc::new(kep),
             arany,
+            forras_meret,
         }
+    }
+}
+
+fn tajolt_forras_meret(foto: &Path) -> Option<(u32, u32)> {
+    let olvaso = image::ImageReader::open(foto)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
+    let mut dekoder = olvaso.into_decoder().ok()?;
+    let (szel, mag) = dekoder.dimensions();
+    let tajolas = dekoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    if matches!(
+        tajolas,
+        image::metadata::Orientation::Rotate90
+            | image::metadata::Orientation::Rotate90FlipH
+            | image::metadata::Orientation::Rotate270
+            | image::metadata::Orientation::Rotate270FlipH
+    ) {
+        Some((mag, szel))
+    } else {
+        Some((szel, mag))
     }
 }
 
 impl From<Arc<RgbImage>> for Elonezet {
     /// Kicsinyítés nélküli kép: az arány 1.
     fn from(kep: Arc<RgbImage>) -> Self {
-        Self { kep, arany: 1.0 }
+        let forras_meret = kep.dimensions();
+        Self {
+            kep,
+            arany: 1.0,
+            forras_meret,
+        }
     }
 }
 
@@ -179,11 +210,7 @@ impl Szerkeszto {
         } else {
             String::new()
         };
-        let meret = foto_ut
-            .as_deref()
-            .and_then(|ut| image::image_dimensions(ut).ok())
-            .filter(|&(w, h)| w > 0 && h > 0)
-            .unwrap_or_else(|| eredeti.kep.dimensions());
+        let meret = eredeti.forras_meret;
         // a számláló a képbetöltésen át is nő: a régi kép késői mintája ne kaphasson újra egyező számot
         let minta_generacio = self.minta_generacio.wrapping_add(1);
         let javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
@@ -235,6 +262,12 @@ impl Szerkeszto {
     }
 
     pub(crate) fn verzio(&self) -> u64 {
+        self.verzio
+    }
+
+    /// Növeli a háttér-renderek érvényesítési sorszámát.
+    pub(crate) fn render_verzio_novelese(&mut self) -> u64 {
+        self.verzio = self.verzio.wrapping_add(1);
         self.verzio
     }
 

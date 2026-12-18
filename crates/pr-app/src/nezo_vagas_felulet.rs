@@ -130,7 +130,7 @@ pub(super) fn esemeny_kezelese(
             sz.deritofeny_latogatas_lezar();
             sz.set_aktiv_eszkoz("crop");
             let vagatlan = sz.vagatlan_lanc();
-            let verzio = sz.verzio();
+            let verzio = sz.render_verzio_novelese();
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             vagas_allapot_szinkron(app, &mut sz, Some(munkas));
             munkas.render(id, verzio, eredeti, vagatlan, None);
@@ -141,7 +141,7 @@ pub(super) fn esemeny_kezelese(
             sz.set_aktiv_eszkoz("");
             let lanc = sz.lanc().to_owned();
             let crop = sz.crop().map(str::to_owned);
-            let verzio = sz.verzio();
+            let verzio = sz.render_verzio_novelese();
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             vagas_allapot_szinkron(app, &mut sz, Some(munkas));
             munkas.render(id, verzio, eredeti, lanc, crop);
@@ -151,7 +151,11 @@ pub(super) fn esemeny_kezelese(
             let mut sz = szerkeszto.borrow_mut();
             let mentes = sz.vagas_alaphelyzet();
             let vagatlan = sz.vagatlan_lanc();
-            let verzio = sz.verzio();
+            let verzio = if mentes {
+                sz.verzio()
+            } else {
+                sz.render_verzio_novelese()
+            };
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             vagas_allapot_szinkron(app, &mut sz, Some(munkas));
             munkas.render(id, verzio, eredeti, vagatlan, None);
@@ -176,6 +180,13 @@ pub(super) fn esemeny_kezelese(
             sz.set_aktiv_eszkoz("");
             let mentes = sz.vagas_ures_alkalmazasa();
             vagas_allapot_szinkron(app, &mut sz, Some(munkas));
+            if !mentes {
+                let lanc = sz.lanc().to_owned();
+                let crop = sz.crop().map(str::to_owned);
+                let verzio = sz.render_verzio_novelese();
+                app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                munkas.render(id, verzio, eredeti, lanc, crop);
+            }
             Some(mentes)
         }
         "tilt-enter" => {
@@ -187,9 +198,9 @@ pub(super) fn esemeny_kezelese(
             Some(false)
         }
         "tilt-preview" => {
-            let sz = szerkeszto.borrow();
+            let mut sz = szerkeszto.borrow_mut();
             let lanc = sz.tilt_elonezet(f64::from(ertek));
-            let verzio = sz.verzio();
+            let verzio = sz.render_verzio_novelese();
             let crop = sz.crop().map(str::to_owned);
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             munkas.render(id, verzio, eredeti, lanc, crop);
@@ -202,7 +213,7 @@ pub(super) fn esemeny_kezelese(
             if !mentes {
                 let lanc = sz.lanc().to_owned();
                 let crop = sz.crop().map(str::to_owned);
-                let verzio = sz.verzio();
+                let verzio = sz.render_verzio_novelese();
                 app.set_szerkeszto_allapot(sz.feluleti_allapot());
                 munkas.render(id, verzio, eredeti, lanc, crop);
             }
@@ -213,7 +224,7 @@ pub(super) fn esemeny_kezelese(
             sz.set_aktiv_eszkoz("");
             let lanc = sz.lanc().to_owned();
             let crop = sz.crop().map(str::to_owned);
-            let verzio = sz.verzio();
+            let verzio = sz.render_verzio_novelese();
             app.global::<VagasAllapot>().set_tilt_ertek(0.0);
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             munkas.render(id, verzio, eredeti, lanc, crop);
@@ -269,6 +280,11 @@ pub(super) fn bekot_vagas_visszahivasok(
             };
             let forras_meret = szerk.forras_meret();
             let mentes = szerk.vagas_alkalmazasa(keret, forras_meret);
+            let verzio = if mentes {
+                szerk.verzio()
+            } else {
+                szerk.render_verzio_novelese()
+            };
             if !leptet {
                 szerk.set_aktiv_eszkoz("");
             }
@@ -276,7 +292,7 @@ pub(super) fn bekot_vagas_visszahivasok(
                 eredeti,
                 forras_meret,
                 szerk.lanc().to_owned(),
-                szerk.verzio(),
+                verzio,
                 szerk.crop().map(str::to_owned),
                 mentes,
             )

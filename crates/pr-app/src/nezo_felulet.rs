@@ -121,19 +121,10 @@ pub(super) fn feldolgoz_eredmenyt(
                     nezo_vagas_felulet::vagas_allapot_szinkron(app, &mut sz, munkas);
                     if sz.aktiv_eszkoz() == "crop" {
                         let vagatlan = sz.vagatlan_lanc();
-                        if let Ok(k) = crate::szerkeszto::render_vagassal(
-                            &eredeti.kep,
-                            &vagatlan,
-                            None,
-                            eredeti.arany,
-                        ) {
-                            let (szel, mag) = k.dimensions();
-                            let p = pr_thumbs::belyegkep::Pixelek {
-                                szel,
-                                mag,
-                                rgb: k.into_raw(),
-                            };
-                            app.set_nezo_kep(kep_slintbe(&p));
+                        if let (Some(munkas), Some(elonezet)) = (munkas, sz.elonezet()) {
+                            let verzio = sz.render_verzio_novelese();
+                            drop(sz);
+                            munkas.render(id, verzio, elonezet, vagatlan, None);
                             return None;
                         }
                     }
