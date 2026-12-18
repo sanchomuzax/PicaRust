@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.60.0] - 2026-12-18
+
+- Az Enter a beállítás szerint bezárja a képnézőt vagy a következő képre lép (#533).
+
 ## [0.59.0] - 2026-12-17
 
 - A különböző indexadatbázisok műveletei nem várakoztatják egymást, így a bezáráskori mentés próbája a terhelt gépen sem bukik el véletlenszerűen (#572).
