@@ -148,10 +148,14 @@ pub enum Eredmeny {
 pub(crate) fn diagnosztika_578(terulet: &str, esemeny: &str) {
     static KEZDET: OnceLock<Instant> = OnceLock::new();
     let eltelt = KEZDET.get_or_init(Instant::now).elapsed().as_secs_f64();
-    eprintln!(
-        "[578 {eltelt:9.6}s {:?}] {terulet} {esemeny}",
-        std::thread::current().id()
+    let szal = std::thread::current();
+    let sor = format!(
+        "[578 {eltelt:9.6}s {:?} {}] {terulet} {esemeny}\n",
+        szal.id(),
+        szal.name().unwrap_or("-")
     );
+    // Közvetlenül a hibakimenetre: a zöld próba `eprintln!` sorait a futtató elnyelné.
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), sor.as_bytes());
 }
 
 /// Az index fájlneve a gyorstárban.
