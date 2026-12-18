@@ -137,7 +137,9 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
         let puck_kezd = Instant::now();
         p.huz(puck_x, puck_y, cel_x, cel_y);
         let puck_verzio = p.kezelo.szerkeszto.borrow().verzio();
-        assert_eq!(puck_verzio, puck_verzio_elotte + 1, "a puck húzása egy renderkérést ad");
+        // A PointerPressed a kezdőpontot, a PointerMoved az új koordinátapárt küldi;
+        // mindkét egéresemény pontosan egy renderkérést ad.
+        assert_eq!(puck_verzio, puck_verzio_elotte + 2, "a lenyomás és a mozgatás egy-egy renderkérést ad");
         varj_renderre(&mut p, id, puck_verzio)?;
         meresi_sor("Lágy fókusz puck egéresemény és render", puck_kezd.elapsed())?;
         Ok(())
