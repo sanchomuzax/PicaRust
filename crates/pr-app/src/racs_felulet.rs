@@ -239,6 +239,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
         indulo.tarolt.rejtett_jelszo_lenyomat.clone(),
     );
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
+    super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
         .borrow()
@@ -273,6 +274,7 @@ pub(crate) fn kep_megnyitasa(
     };
     app.set_nezo_cim(foto.ut.display().to_string().into());
     app.set_nezo_kep(elonezet.unwrap_or_default());
+    app.set_nezo_aktualis_video(super::nezo_felulet::foto_video_e(&foto));
     app.set_nezo_nyitva(true);
     munkasok::nagy_kep(
         id,
