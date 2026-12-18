@@ -1,4 +1,5 @@
 use super::*;
+use crate::felulet_generalt::KeresoAllapot;
 
 #[test]
 fn enter_alapertelmezesben_bezarja_a_nezot_es_megtartja_a_nezett_kep_kijeloleset(
