@@ -107,7 +107,7 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
     })
     .map_err(|hiba| format!("az összevont előnézet: {hiba}"))?;
     let meretek = render_meretek(&p);
-    assert_eq!(meretek.len(), alap_meretek + 1, "a húzás renderkérései összevonódnak");
+    assert_eq!(meretek.len(), alap_meretek + 1, "a húzás közbeni rajzolási kérések összevonódnak");
     let (elo_nezeti_szel, elo_nezeti_mag) = *meretek.last().ok_or("nincs előnézeti render")?;
     assert_eq!(
         (elo_nezeti_szel, elo_nezeti_mag),
