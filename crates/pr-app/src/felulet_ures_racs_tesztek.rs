@@ -52,6 +52,7 @@ fn lassu_figyelo(
     let (folytasd_ki, folytasd_be) = mpsc::channel::<()>();
     let jelzo = munkasok::indit_figyeloszalat(move || {
         elindult_ki.send(()).ok()?;
+        crate::munkasok::diagnosztika_578("figyelo-proba", "uzenet-elkuldve");
         folytasd_be.recv().ok()?;
         lepes_vege();
         None
