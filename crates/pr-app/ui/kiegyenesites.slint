@@ -51,7 +51,7 @@ export component EditorTiltToolBar inherits Rectangle {
 
         // Kattintható csúszkafogantyú (16x24)
         Rectangle {
-            x: 6px + ((root.ertek + 1.0) / 2.0) * 237px;
+            x: -1px + ((root.ertek + 1.0) / 2.0) * 253px;
             y: 2px;
             width: 16px;
             height: 24px;
@@ -85,7 +85,7 @@ export component EditorTiltToolBar inherits Rectangle {
             height: 28px;
             pointer-event(esemeny) => {
                 if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
-                    let uj = clamp(((self.mouse-x - 8px) / 237px) * 2.0 - 1.0, -1.0, 1.0);
+                    let uj = clamp((self.mouse-x / 253px) * 2.0 - 1.0, -1.0, 1.0);
                     root.ertek = uj;
                     root.elonezet(uj);
                 } else if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
@@ -94,7 +94,7 @@ export component EditorTiltToolBar inherits Rectangle {
             }
             moved => {
                 if (self.pressed) {
-                    let uj = clamp(((self.mouse-x - 8px) / 237px) * 2.0 - 1.0, -1.0, 1.0);
+                    let uj = clamp((self.mouse-x / 253px) * 2.0 - 1.0, -1.0, 1.0);
                     root.ertek = uj;
                     root.elonezet(uj);
                 }

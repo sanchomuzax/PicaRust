@@ -374,6 +374,13 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
                 fx + fw * 0.75,
                 fy + fh * 0.75,
             );
+            let kijeloles = p.app.global::<VagasAllapot>();
+            assert!(
+                (kijeloles.get_sel_szel() * 320.0 / (kijeloles.get_sel_mag() * 240.0) - 4.0 / 3.0)
+                    .abs()
+                    < 0.01,
+                "a 4:3 kiválasztása utáni keret képaránya 4:3 legyen"
+            );
             p.kattint(88.0, 413.0);
             p.varj("a vágás mentése a .picasa.ini fájlba", |p| {
                 p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
@@ -382,6 +389,19 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
                         s.contains("filters=crop64=1,") && s.contains("crop=rect64(")
                     })
             })?;
+            let lanc = p.kezelo.szerkeszto.borrow().lanc().to_owned();
+            let crop64 = lanc
+                .split("crop64=1,")
+                .nth(1)
+                .and_then(|maradek| maradek.split(';').next())
+                .ok_or("az alkalmazott láncból hiányzik a crop64 keret")?;
+            let keret = crate::szerkeszto_vagas::rect64_dekodol(crop64)
+                .ok_or("az alkalmazott crop64 keret nem dekódolható")?;
+            let alkalmazott_arany = keret.szelesseg() * 320.0 / (keret.magassag() * 240.0);
+            assert!(
+                (alkalmazott_arany - 4.0 / 3.0).abs() < 0.01,
+                "az alkalmazott crop64 aránya {alkalmazott_arany}, nem 4:3"
+            );
 
             let (cx, cy, cw, ch) = p.festett_kep_doboz();
             let elso_rajz = p.rajzol();
@@ -530,8 +550,10 @@ fn valodi_egeresemenyes_kiegyenesites_racs_huzas_elonezet_alkalmaz_es_megse() ->
 
         let sav_x = fx + (fw - 447.0) / 2.0;
         let sav_y = fy + fh - 38.0;
+        let pozitiv_x = sav_x + 7.0 + 253.0 * 0.8;
+        let negativ_x = sav_x + 7.0 + 253.0 * 0.2;
         // Csúszka elhúzása felengedés nélkül -> élő előnézet azonnal módosítja a képet!
-        p.lenyom_mozgat(sav_x + 133.5, sav_y + 14.0, sav_x + 210.0, sav_y + 14.0);
+        p.lenyom_mozgat(sav_x + 133.5, sav_y + 14.0, pozitiv_x, sav_y + 14.0);
         p.varj("élő előnézet tilt közben", |p| {
             let most = image::imageops::crop_imm(
                 &p.rajzol(),
@@ -543,7 +565,12 @@ fn valodi_egeresemenyes_kiegyenesites_racs_huzas_elonezet_alkalmaz_es_megse() ->
             .to_image();
             most != racs_alatti_alap
         })?;
-        p.felenged(sav_x + 210.0, sav_y + 14.0);
+        let pozitiv = p.app.global::<VagasAllapot>().get_tilt_ertek();
+        assert!(
+            (pozitiv - 0.6).abs() < 0.005,
+            "a 80%-os PicasaPy csúszkaállásnak 0.6 tilt érték felel meg, ténylegesen {pozitiv}"
+        );
+        p.felenged(pozitiv_x, sav_y + 14.0);
         assert!(!ini.exists(), "húzás alatt nem menthet a tilt");
 
         // MÉGSE gomb visszaállít mentés nélkül.
@@ -564,13 +591,30 @@ fn valodi_egeresemenyes_kiegyenesites_racs_huzas_elonezet_alkalmaz_es_megse() ->
 
         // Újranyitjuk, elhúzzuk, ALKALMAZ-ra kattintunk -> menti a tilt=1,... láncot.
         p.kattint(140.0, 152.0);
-        p.huz(sav_x + 133.5, sav_y + 14.0, sav_x + 210.0, sav_y + 14.0);
+        p.huz(sav_x + 133.5, sav_y + 14.0, negativ_x, sav_y + 14.0);
+        let negativ = p.app.global::<VagasAllapot>().get_tilt_ertek();
+        assert!(
+            (negativ + 0.6).abs() < 0.005,
+            "a 20%-os PicasaPy csúszkaállásnak -0.6 tilt érték felel meg, ténylegesen {negativ}"
+        );
         p.kattint(sav_x + 278.0 + 41.0, sav_y + 14.0);
         p.varj("tilt mentve az inibe", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
                 && p.kezelo.szerkeszto.borrow().render_kesz()
                 && std::fs::read_to_string(&ini).is_ok_and(|s| s.contains("filters=tilt=1,"))
         })?;
+        let mentett_ini = std::fs::read_to_string(&ini).map_err(|hiba| hiba.to_string())?;
+        let mentett_tilt = mentett_ini
+            .lines()
+            .find(|sor| sor.starts_with("filters="))
+            .and_then(|sor| sor.split_once("tilt=1,").map(|(_, maradek)| maradek))
+            .and_then(|maradek| maradek.split(',').next())
+            .and_then(|szam| szam.parse::<f64>().ok())
+            .ok_or("a mentett filters sor tilt értéke nem olvasható")?;
+        assert!(
+            (mentett_tilt + 0.6).abs() < 0.005,
+            "a mentett tilt értéke {mentett_tilt}, a húzott negatív szög -0.6 volt"
+        );
 
         let mentett_rajz = image::imageops::crop_imm(
             &p.rajzol(),
