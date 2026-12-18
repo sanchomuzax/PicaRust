@@ -25,6 +25,8 @@ use crate::{DiavetitesAllapot, MappaElem};
 
 #[path = "diavetites_hibas_tesztek.rs"]
 mod hibas_kep;
+#[path = "diavetites_rejtett_tesztek.rs"]
+mod rejtett;
 
 #[derive(Debug, Clone)]
 struct VezerloHely {

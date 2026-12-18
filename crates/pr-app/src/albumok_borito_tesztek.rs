@@ -115,6 +115,7 @@ fn belyegkep(foto: &Foto) -> Eredmeny {
             mag: 2,
             rgb: vec![90; 12],
         }),
+        szerkesztett: false,
     }
 }
 

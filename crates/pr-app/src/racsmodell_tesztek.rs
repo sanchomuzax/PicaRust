@@ -247,3 +247,29 @@ fn felirat_adatok_beallit_csak_az_erintett_kepsorokat_adja_vissza() {
     );
     assert!(allapot.felirat_adatok_beallit(mas_adatok).is_empty());
 }
+
+#[test]
+fn szerkesztett_erkezett_frissiti_a_cella_sarokjelet_es_visszaadja_a_sort() {
+    let mut allapot = Allapot::uj(2, Arc::new(Sorban::uj()));
+    let foto = Foto {
+        ut: PathBuf::from("album/a.jpg"),
+        meret: 1,
+        mtime_ns: 0,
+    };
+    allapot.hozzaad(
+        Mappa {
+            ut: "album".into(),
+            nev: "album".to_string(),
+            fotok: vec![foto.clone()],
+        },
+        1,
+    );
+
+    assert!(!allapot.cella(0).szerkesztett);
+    assert_eq!(allapot.szerkesztett_erkezett(0, &foto, false), None);
+    assert_eq!(allapot.szerkesztett_erkezett(0, &foto, true), Some(1));
+    assert!(allapot.cella(0).szerkesztett);
+    assert_eq!(allapot.szerkesztett_erkezett(0, &foto, true), None);
+    assert_eq!(allapot.szerkesztett_erkezett(0, &foto, false), Some(1));
+    assert!(!allapot.cella(0).szerkesztett);
+}

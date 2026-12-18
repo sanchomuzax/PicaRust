@@ -11,7 +11,7 @@ use super::*;
 use crate::beallitas_tar::TaroltMappalistaAdat;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::menusor;
-use crate::munkasok::InduloBeallitas;
+use crate::munkasok::{InduloAdat, InduloBeallitas};
 use crate::oldalsav;
 use crate::ures_allapot::tesztek::probaablak;
 
@@ -84,6 +84,7 @@ impl Kezelo {
             &kezelo.eredmeny_ki,
             &kezelo.felulet_ki,
             kezelo.sav.prioritas(),
+            (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
         );
         kezelo
     }
@@ -92,6 +93,23 @@ impl Kezelo {
         &mut self,
         app: &AppWindow,
         mappak: Vec<Mappa>,
+    ) -> Result<(), String> {
+        self.teszt_betolt_opcioval(app, mappak, true)
+    }
+
+    pub(super) fn teszt_betolt_figyelo_nelkul(
+        &mut self,
+        app: &AppWindow,
+        mappak: Vec<Mappa>,
+    ) -> Result<(), String> {
+        self.teszt_betolt_opcioval(app, mappak, false)
+    }
+
+    fn teszt_betolt_opcioval(
+        &mut self,
+        app: &AppWindow,
+        mappak: Vec<Mappa>,
+        indit_figyelot: bool,
     ) -> Result<(), String> {
         let rendezesi_sorok = oldalsav::rendezesi_sorok_mappakbol(&mappak);
         self.eredmeny_ki
@@ -104,6 +122,10 @@ impl Kezelo {
             })))
             .map_err(|hiba| hiba.to_string())?;
         for _ in 0..32 {
+            if !indit_figyelot {
+                self.eredmenyek(app);
+                self.figyelot_indito_mappak = None;
+            }
             self.utem(app);
             if self.mappa_sor.is_empty() {
                 break;

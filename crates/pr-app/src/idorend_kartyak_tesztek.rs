@@ -96,6 +96,15 @@ pub(crate) struct Mintakeptar {
     pub albumok: AlbumLista,
 }
 
+/// A sorok, ahogy az oldalsáv kikapcsolt Rejtett képek mellett az Időrendnek adja.
+pub(crate) fn oldalsav_sorai(
+    sorok: &[pr_index::mappa_rendezes::MappaRendezesiSor],
+    albumok: &AlbumLista,
+) -> Vec<pr_index::mappa_rendezes::MappaRendezesiSor> {
+    let (mappak, kepek) = (albumok.rejtett_mappak(), albumok.rejtettek());
+    crate::felulet::oldalsav_felulet::rejtett_szerint(sorok.iter(), mappak, kepek, false).0
+}
+
 impl Mintakeptar {
     pub(crate) fn uj(nev: &str) -> Result<Self, String> {
         let alap = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -133,6 +142,7 @@ impl Mintakeptar {
         }
         let mappak = pr_scan::fa_beolvas(&gyoker);
         let (sorok, albumok, _) = AlbumForras::uj(&gyorstar).olvas(&mappak);
+        let sorok = oldalsav_sorai(&sorok, &albumok);
         Ok(Self {
             alap,
             gyoker,

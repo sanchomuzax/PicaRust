@@ -86,10 +86,10 @@ struct Kepidok<'a> {
     tartomany: Vec<IdorendDatum>,
 }
 
-fn kepidok(albumok: &AlbumLista) -> Kepidok<'_> {
+fn kepidok(albumok: &AlbumLista, rejtettek_latszanak: bool) -> Kepidok<'_> {
     let mut eredmeny = Kepidok::default();
     for (ut, ido) in albumok.idok() {
-        if albumok.rejtett(ut) {
+        if albumok.rejtett_idorendben(ut, rejtettek_latszanak) {
             continue;
         }
         let (Some(mappa), Some(ido)) = (ut.parent(), datum(ido)) else {
@@ -116,17 +116,41 @@ fn album_neve(sor: &AlbumSor) -> String {
 }
 
 /// A kártyajelöltek a PicasaPy sorrendjében (a modell stabilan rendez dátum szerint).
+#[cfg(test)]
 pub(crate) fn tartalom(
     sorok: &[MappaRendezesiSor],
     albumok: &AlbumLista,
     most: Option<IdorendDatum>,
 ) -> IdorendTartalom {
-    let kepidok = kepidok(albumok);
+    tartalom_lathatosaggal(sorok, albumok, most, false)
+}
+
+/// A kártyajelöltek a PicasaPy sorrendjében, a Rejtett képek kapcsoló állapotával (#539).
+pub(crate) fn tartalom_lathatosaggal(
+    sorok: &[MappaRendezesiSor],
+    albumok: &AlbumLista,
+    most: Option<IdorendDatum>,
+    rejtettek_latszanak: bool,
+) -> IdorendTartalom {
+    let kepidok = kepidok(albumok, rejtettek_latszanak);
     let mut tartomany = kepidok.tartomany;
+    let mut sajat_db: HashMap<&Path, usize> = HashMap::new();
+    if rejtettek_latszanak {
+        for mappa in albumok
+            .sajat_rejtettek()
+            .iter()
+            .filter_map(|ut| ut.parent())
+        {
+            *sajat_db.entry(mappa).or_default() += 1;
+        }
+    }
     let mappak = sorok
         .iter()
         .map(|sor| {
-            let kep_db = usize::try_from(sor.kep_db).unwrap_or(usize::MAX);
+            let levonas = sajat_db.get(Path::new(&sor.ut)).copied().unwrap_or(0);
+            let kep_db = usize::try_from(sor.kep_db)
+                .unwrap_or(usize::MAX)
+                .saturating_sub(levonas);
             let ido = kepidok
                 .mappank
                 .get(Path::new(&sor.ut))
@@ -144,10 +168,9 @@ pub(crate) fn tartalom(
         if sor.tipus() == AlbumSorTipus::Csillagozott {
             continue;
         }
-        let lathatok: Vec<PathBuf> = sor
-            .tagok()
-            .iter()
-            .filter(|ut| !albumok.rejtett(ut))
+        let lathatok: Vec<PathBuf> = albumok
+            .sor_tagjai(sor, rejtettek_latszanak)
+            .filter(|ut| !albumok.rejtett_idorendben(ut, rejtettek_latszanak))
             .cloned()
             .collect();
         if lathatok.is_empty() {
@@ -168,10 +191,15 @@ pub(crate) fn tartalom(
 
     let mut forrasok = bemenet_osszeallit(mappak, album_bemenet);
     forrasok.sort_by_cached_key(IdorendForras::nev_kulcs);
+    let rejtettek = if rejtettek_latszanak {
+        albumok.sajat_rejtettek().clone()
+    } else {
+        albumok.rejtettek().clone()
+    };
     IdorendTartalom {
         forrasok,
         album_kepek,
-        rejtettek: albumok.rejtettek().clone(),
+        rejtettek,
         elso: tartomany.iter().min().copied(),
         utolso: tartomany.iter().max().copied(),
     }

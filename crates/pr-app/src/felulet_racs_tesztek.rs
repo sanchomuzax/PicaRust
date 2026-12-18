@@ -21,8 +21,12 @@ mod allapotsor_felulet;
 mod allapotsor_kollazs_felulet;
 #[path = "allapotsor_rovidites_felulet_tesztek.rs"]
 mod allapotsor_rovidites_felulet;
+#[path = "indexkep_meret_felulet_tesztek.rs"]
+mod indexkep_meret_felulet;
 #[path = "lemezen_megkeres_felulet_tesztek.rs"]
 mod lemezen_megkeres;
+#[path = "rejtett_kepek_racs_tesztek.rs"]
+mod rejtett_kepek;
 
 type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
 const RACS_BAL: f32 = 272.0;
@@ -94,13 +98,14 @@ impl Proba {
             }],
         );
         let oldalsav_kezelo = Rc::new(RefCell::new(oldalsav_kezelo));
-
         let (felulet_ki, felulet_be) = mpsc::channel();
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
         let diavetites =
             crate::diavetites_felulet::bekot(&app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
+            rejtett_parbeszed: None,
+            rejtett_beallitas_betoltve: true,
             allapot,
             modell,
             oldalsav_kezelo,
@@ -128,6 +133,9 @@ impl Proba {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
+            szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
+            szerkeszto_munkas: None,
+            athelyezes: Default::default(),
         };
         visszahivasok(
             &app,
@@ -136,6 +144,7 @@ impl Proba {
             &eredmeny_ki,
             &felulet_ki,
             kezelo.sav.prioritas(),
+            (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
         );
         let menupontok = Rc::new(RefCell::new(Vec::new()));
         let jelentesek = Rc::clone(&menupontok);

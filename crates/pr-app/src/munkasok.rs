@@ -3,6 +3,7 @@
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
+use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::OlvasasJelzo;
@@ -52,11 +53,43 @@ pub enum Eredmeny {
         id: usize,
         foto: Foto,
         kep: Option<Pixelek>,
+        szerkesztett: bool,
     },
     Nagy {
         id: usize,
+        megnyitas_sorszam: u64,
         foto: Foto,
         kep: Option<Pixelek>,
+        lanc: String,
+        crop: Option<String>,
+        filters_hiba: Option<String>,
+        eredeti: Option<crate::szerkeszto::Elonezet>,
+    },
+    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
+    SzerkesztoKep {
+        id: usize,
+        verzio: u64,
+        kep: Result<Pixelek, String>,
+    },
+    /// A szerkesztési lánc ini-mentésének eredménye.
+    SzerkesztoMentes {
+        id: usize,
+        foto: PathBuf,
+        mentes_sorszam: u64,
+        ini: PathBuf,
+        eredmeny: Result<(), String>,
+    },
+    /// Egy effektcsempe elkészült előnézete (#547).
+    EffektCsempe(crate::effekt_csempek::Csempekep),
+    /// A Finomhangolás pipettájának színmintája (#551). A felület csak akkor fogadja el, ha a kép
+    /// sorszáma, az útvonala, a látogatás előtti lánc és a szerkesztő mintagenerációja is ugyanaz,
+    /// mint a kéréskor (egy Undo, fülváltás vagy új művelet a generációt lépteti).
+    SzerkesztoMinta {
+        id: usize,
+        foto: PathBuf,
+        alap: String,
+        generacio: u64,
+        minta: Option<[u8; 3]>,
     },
     DiavetitesKep {
         ut: PathBuf,
@@ -64,6 +97,8 @@ pub enum Eredmeny {
     },
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
+    RejtettJelszo(crate::gyujtemeny_jelszo::Valasz),
+    RejtettJelszoCsere(crate::gyujtemeny_jelszo::JelszoParbeszed),
     NezetAdat {
         rendezesi_sorok: Vec<MappaRendezesiSor>,
     },
@@ -88,6 +123,8 @@ pub enum Eredmeny {
     },
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
+    /// A háttérből újraolvasott rejtettmappa- és rejtettkép-útvonalak.
+    RejtettMappak(Result<crate::albumok_olvasas::RejtettAdatok, String>),
     Valtozasok {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
@@ -122,6 +159,20 @@ pub struct InduloBeallitas {
 pub struct InduloAdat {
     pub mappak: Vec<Mappa>,
     pub arc_kesz_kulcsok: HashSet<String>,
+}
+
+/// A rejtett mappák listáját az indexből és a könyvtár ini-fájljaiból frissíti.
+pub(crate) fn indit_rejtett_mappak_ujraolvasast_mappakkal(
+    gyorstar: PathBuf,
+    mappak: Vec<Mappa>,
+    ki: Sender<Eredmeny>,
+) {
+    std::thread::spawn(move || {
+        prioritas::sajat_szal(prioritas::HATTER);
+        let adatok =
+            crate::albumok_olvasas::rejtett_adatok_ujraolvasasa_mappakkal(&gyorstar, &mappak);
+        let _ = ki.send(Eredmeny::RejtettMappak(adatok));
+    });
 }
 
 #[derive(Default)]
@@ -188,7 +239,6 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         ));
         let mut albumok = AlbumForras::uj(&gyorstar);
         let (rendezesi_sorok, albumlista, csillagos_kepek) = albumok.olvas(&mappak);
-        let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
         // az induló mappák előtt megy, hogy a sáv már az első rajznál dátumot írjon
         let _ = beallitas_ki.send(Eredmeny::AllapotAdatok {
             adatok: Some(allapot_adatok_indexbol(&gyorstar)),
@@ -201,6 +251,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
             leirasok: mappa_leirasok_olvas(&mappak),
         });
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
+        let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {
@@ -245,28 +296,46 @@ pub fn indit_belyegkep_szalak(
     ki: &Sender<Eredmeny>,
     gyorstar: &std::path::Path,
 ) {
+    let szerkesztesek = Arc::new(Szerkesztesek::uj());
+    belyeg_szerkesztes::indit_figyelo(Arc::downgrade(&szerkesztesek), Arc::clone(munkak));
     for _ in 0..db {
         let (munkak, ki, gyorstar) = (Arc::clone(munkak), ki.clone(), gyorstar.to_path_buf());
+        let szerkesztesek = Arc::clone(&szerkesztesek);
         std::thread::spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
             loop {
                 let Munka { id, foto, mutat } = munkak.kivesz();
-                if !mutat
-                    && belyegkep::gyorstar_ut(&gyorstar, &foto.ut, foto.meret, foto.mtime_ns)
-                        .exists()
-                {
+                let szerkesztes = szerkesztesek.olvas(&foto.ut);
+                if mutat {
+                    szerkesztesek.figyel(id, &foto, &szerkesztes);
+                } else if belyeg_szerkesztes::gyorstar_ut(&foto, &gyorstar, &szerkesztes).exists() {
                     continue;
                 }
-                let kep = belyegkep::betolt_vagy_keszit(
-                    &foto.ut,
-                    foto.meret,
-                    foto.mtime_ns,
+                let kep = belyeg_szerkesztes::belyegkep_szerkesztve(
+                    &foto,
                     &gyorstar,
+                    &szerkesztes,
                     naplo,
                 )
                 .map_err(|e| naplo(&format!("belyegkep-hiba: {e}")))
                 .ok();
-                if mutat && ki.send(Eredmeny::Belyegkep { id, foto, kep }).is_err() {
+                if !mutat {
+                    continue;
+                }
+                let ut = foto.ut.clone();
+                let szerkesztett = szerkesztes.van_szerkesztese();
+                let elkuldve =
+                    szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
+                        ki.send(Eredmeny::Belyegkep {
+                            id,
+                            foto,
+                            kep,
+                            szerkesztett,
+                        })
+                        .is_ok()
+                    });
+                // a felület bezárult
+                if elkuldve == Some(false) {
                     break;
                 }
             }
@@ -286,14 +355,73 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
 }
 
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
-pub fn nagy_kep(id: usize, foto: Foto, ki: Sender<Eredmeny>) {
+pub fn nagy_kep(
+    id: usize,
+    megnyitas_sorszam: u64,
+    foto: Foto,
+    fuggoben_levo_szerkesztes: Option<(String, Option<String>)>,
+    ki: Sender<Eredmeny>,
+) {
     std::thread::spawn(move || {
-        let kep: Option<Pixelek> = belyegkep::dekodol(&foto.ut, 960)
-            .map(|k| belyegkep::kicsinyit(k, 1024, 768).into())
-            .map_err(|e| naplo(&format!("kepnyitasi hiba: {e}")))
-            .ok();
+        let betoltes = if let Some(szerkesztes) = fuggoben_levo_szerkesztes {
+            Ok(Some(szerkesztes))
+        } else {
+            foto.ut
+                .parent()
+                .zip(foto.ut.file_name())
+                .map(|(mappa, nev)| {
+                    let ini = mappa.join(".picasa.ini");
+                    let nev = nev.to_string_lossy();
+                    let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev)?;
+                    let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev)?;
+                    Ok::<_, std::io::Error>((lanc, crop))
+                })
+                .transpose()
+        };
+        let (lanc, crop, filters_hiba) = match betoltes {
+            Ok(Some((lanc, crop))) => (lanc, crop, None),
+            Ok(None) => (String::new(), None, None),
+            Err(hiba) => {
+                naplo(&format!("szerkesztési lánc olvasási hiba: {hiba}"));
+                (String::new(), None, Some(hiba.to_string()))
+            }
+        };
+        let nyers = belyegkep::dekodol_tajolva(&foto.ut, 960)
+            .map(|k| belyegkep::kicsinyit(k, 1024, 768))
+            .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
+        let (kep, eredeti) = match nyers {
+            Ok(nyers) => {
+                let elonezet = crate::szerkeszto::Elonezet::uj(nyers, &foto.ut);
+                let megjelenitett = if filters_hiba.is_none() {
+                    crate::szerkeszto::render_vagassal(
+                        &elonezet.kep,
+                        &lanc,
+                        crop.as_deref(),
+                        elonezet.arany,
+                    )
+                    .unwrap_or_else(|hiba| {
+                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
+                        (*elonezet.kep).clone()
+                    })
+                } else {
+                    (*elonezet.kep).clone()
+                };
+                let eredeti = filters_hiba.is_none().then_some(elonezet);
+                (Some(megjelenitett.into()), eredeti)
+            }
+            Err(_) => (None, None),
+        };
         // ha a program közben bezárult, nincs kinek küldeni
-        let _ = ki.send(Eredmeny::Nagy { id, foto, kep });
+        let _ = ki.send(Eredmeny::Nagy {
+            id,
+            megnyitas_sorszam,
+            foto,
+            kep,
+            lanc,
+            crop,
+            filters_hiba,
+            eredeti,
+        });
     });
 }
 
@@ -469,7 +597,7 @@ fn mappafigyelo_lepes_kizarasokkal(
     Some(true)
 }
 
-fn mappafigyelo_lepes_gyorstarral(
+pub(crate) fn mappafigyelo_lepes_gyorstarral(
     gyoker: &std::path::Path,
     gyorstar: &std::path::Path,
     elozo: &mut Vec<Mappa>,

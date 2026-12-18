@@ -281,7 +281,7 @@ pub(super) fn picasa_adatimport_futtatasa(
             atad(AdatImportReszlet::RejtettJelszo(lenyomat));
         }
     }
-    let _index_sor = crate::index_sor::sorra_var();
+    let _index_sor = crate::index_sor::sorra_var(index_fajl);
     pr_index::pmp_arc_atvetel::nevtelen_arcok_atvetele(&rekordok, index_fajl)
         .map_err(|hiba| hiba.to_string())?;
     let video = pr_index::pmp_atvetel::videodatumok_atvetele(&rekordok, index_fajl);

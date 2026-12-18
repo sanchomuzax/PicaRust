@@ -1,0 +1,79 @@
+ansel	Szűrt FF
+autobacklight	Derítőfény (egykattintásos)
+autocolor	Automatikus szín
+autocontrast	Automatikus kontraszt
+autolight	Automatikus kontraszt
+backlight	Háttérfényjavítás
+blur	Elhomályosítás
+boost	Felpörgetés
+border	Szegély
+bw	Fekete-fehér
+cinemascope	Kinemaszkóp
+colorfix	Színjavítások
+colortemp	Színhőmérséklet
+comicize	Képregény
+contrast	Kontraszt
+crop	Vágás
+crop64	Vágás
+crossprocess	Áttűnés
+desat	Szűrt FF
+dir_brite	Irányított fényesség
+dir_sat	Irányított telítettség
+dir_sharp	Irányított élesítés
+dir_tint	Színátmenet
+dropshadow	Árnyékvetés
+enhance	Jó napom van
+fill	Derítőfény
+finetune	Finomhangolás
+finetune2	Finomhangolás
+focalpixelate	Képpontnövelés fókuszban (örökölt)
+focalzoom	Fókusznagyítás
+gamma	Gammakorrekció
+glow	Ragyogás (régi)
+glow2	Ragyogás
+grain	Régi filmszemcse
+grain2	Filmszemcse
+hdr	HDR-szerű
+heatmap	Hőtérkép
+holga	Holga-szerű
+invert	Színinvertálás
+ir	Infravörös film
+linblur	Lineáris homályosítás
+localcontrast	Helyi kontraszt
+lomo	Lomo-szerű
+matte	Matt
+museummatte	Múzeumi matt
+neon	Neon
+nightvision	Éjjellátó
+orton	Orton-szerű
+pencilsketch	Ceruzarajz
+picnikfocalpixelate	Képpontnövelés
+picnikgrain	Filmszemcse
+picniktint	Árnyalás
+pixelate	Képpontnagyítás
+polaroid	Polaroid
+quantizepalette	Poszterizálás
+radblur	Lágy fókusz
+radsat	Fókuszos FF
+radtint	Sugaras árnyalás
+rainbow	Szivárvány
+redeye	Vörösszem
+retouch	Retusálások
+roundededges	Kerekített élek
+sat	Telítettség
+sepia	Szépia
+shadow	Árnyék és kiemelés
+sixties	60-as évek
+soften	Lágyítás
+text	Szöveg
+tilt	Kiegyenesítés
+tint	Árnyalás (régi)
+triple	Megvilágítási javítások (v1)
+triple2	Megvilágítási javítások (v2)
+triple3	Megvilágítási javítások (v3)
+twotone	Kéttónusú
+unsharp	Élesítés (régi)
+unsharp2	Élesítés
+vignette	Vignetta
+warm	Melegítés
+whitept	Fehérpont

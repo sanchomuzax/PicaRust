@@ -311,15 +311,23 @@ fn adat_import_reszlet(allapot: &Rc<RefCell<Allapot>>, reszlet: AdatImportReszle
     match reszlet {
         AdatImportReszlet::Figyelmeztetes(sor) => (allapot.borrow().szolgaltatasok.naplozo)(&sor),
         AdatImportReszlet::RejtettJelszo(lenyomat) => {
-            rejtett_jelszo_atvetele(&allapot.borrow(), lenyomat);
+            let zaras = {
+                let allapot = allapot.borrow();
+                rejtett_jelszo_atvetele(&allapot, lenyomat)
+                    .then(|| allapot.rejtett_jelszo_import_utan.clone())
+                    .flatten()
+            };
+            if let Some(zaras) = zaras {
+                zaras();
+            }
         }
     }
 }
 
-fn rejtett_jelszo_atvetele(allapot: &Allapot, lenyomat: String) {
+fn rejtett_jelszo_atvetele(allapot: &Allapot, lenyomat: String) -> bool {
     let mut rejtett_jelszo = allapot.rejtett_jelszo.borrow_mut();
     if rejtett_jelszo.van_jelszo() {
-        return;
+        return false;
     }
     *rejtett_jelszo = GyujtemenyAllapot {
         cel: Cel::RejtettMappak,
@@ -339,6 +347,7 @@ fn rejtett_jelszo_atvetele(allapot: &Allapot, lenyomat: String) {
             ),
         ]);
     }
+    true
 }
 
 /// Az adatimport a futó keresésre vár: amint az lezárult, indul. A PicasaPy
@@ -362,4 +371,77 @@ fn automatikus_import_kereses_utan(allapot: &mut Allapot, ki: &Sender<Uzenet>) {
         allapot.kornyezet.clone(),
         Arc::clone(&allapot.szolgaltatasok.adatimport),
     );
+}
+
+#[cfg(test)]
+mod tesztek {
+    use std::cell::{Cell, RefCell};
+    use std::path::Path;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    use crate::beallitas_tar::{self, BeallitasIro};
+    use crate::gyujtemeny_jelszo::{Cel, GyujtemenyAllapot, Jelszo, Lenyomat};
+
+    use super::{adat_import_reszlet, AdatImportReszlet, Allapot};
+
+    #[test]
+    fn az_importalt_rejtett_jelszo_atvetele_ment_es_hivja_a_zarast() -> Result<(), String> {
+        let gyorstar = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!("pr-461-import-jelszo-{}", std::process::id()));
+        std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+        let iro = Rc::new(BeallitasIro::indit(gyorstar.clone()));
+        let hivas_db = Rc::new(Cell::new(0usize));
+        let hivas_klon = Rc::clone(&hivas_db);
+        let lenyomat = Lenyomat::picasa(&Jelszo::uj("titok"));
+
+        let allapot = Rc::new(RefCell::new(Allapot {
+            iro: Some(Rc::clone(&iro)),
+            rejtett_jelszo: Rc::new(RefCell::new(GyujtemenyAllapot::default())),
+            rejtett_jelszo_import_utan: Some(Rc::new(move || {
+                hivas_klon.set(hivas_klon.get() + 1);
+            })),
+            ..Allapot::default()
+        }));
+
+        adat_import_reszlet(
+            &allapot,
+            AdatImportReszlet::RejtettJelszo(lenyomat.szoveg().to_owned()),
+        );
+        assert_eq!(hivas_db.get(), 1);
+        {
+            let tarolt = allapot.borrow().rejtett_jelszo.borrow().clone();
+            assert_eq!(tarolt.cel, Cel::RejtettMappak);
+            assert_eq!(tarolt.lenyomat.szoveg(), lenyomat.szoveg());
+            assert!(!tarolt.feloldva);
+        }
+
+        // Már meglévő jelszónál az importált lenyomat nem írja felül és nem zár újra.
+        let masik = Lenyomat::picasa(&Jelszo::uj("masik"));
+        adat_import_reszlet(
+            &allapot,
+            AdatImportReszlet::RejtettJelszo(masik.szoveg().to_owned()),
+        );
+        assert_eq!(hivas_db.get(), 1);
+        assert_eq!(
+            allapot.borrow().rejtett_jelszo.borrow().lenyomat.szoveg(),
+            lenyomat.szoveg()
+        );
+
+        assert!(iro.varj_hataridovel(Duration::from_secs(2)));
+        let beolvasott = beallitas_tar::beolvas(&gyorstar);
+        assert_eq!(
+            beolvasott.rejtett_jelszo_lenyomat.as_deref(),
+            Some(lenyomat.szoveg())
+        );
+        assert_eq!(beolvasott.rejtettek_latszanak.as_deref(), Some("false"));
+        drop(allapot);
+        drop(iro);
+        let _ = std::fs::remove_dir_all(&gyorstar);
+        Ok(())
+    }
 }

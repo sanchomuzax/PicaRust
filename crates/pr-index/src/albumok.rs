@@ -8,7 +8,7 @@ use pr_ini::IniDocument;
 use pr_scan::Mappa;
 use rusqlite::Connection;
 
-use crate::mappa_lista::{ini_beolvas, rejtett_besorolas};
+use crate::mappa_lista::ini_beolvas;
 use crate::{lekerdezesi_hiba, ut_betoltes, Hiba};
 
 /// Egy `.picasa.ini` `[.album:<token>]` szakaszából kiolvasott definíció.
@@ -32,8 +32,7 @@ pub struct IndexAlbumFotoAdat {
     pub albumorder: Option<String>,
 }
 
-/// Egy mappa albumdefiníciói és képei, a rejtett képekkel együtt. Rejtett mappánál a definíciók képek nélkül
-/// jönnek: a PicasaPy `albums_in_index` az ilyen albumot is felsorolja, 0 képpel.
+/// Egy mappa albumdefiníciói és képei, a rejtett mappák és az egyenként rejtett képek adataival együtt.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IndexAlbumMappaAdat {
     pub albumok: Vec<IndexAlbumDefinicio>,
@@ -84,8 +83,8 @@ fn ini_kep_albumok(
     (Some(mezok.hidden), Some(mezok.star), tokenek, albumorder)
 }
 
-/// A látható mappák képei, a rejtett képekkel együtt.
-fn lathato_mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, Hiba> {
+/// Az összes indexelt mappa képei, a rejtett mappák és az egyenként rejtett képekkel együtt.
+fn mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, Hiba> {
     let mut statement = kapcsolat
         .prepare(
             "SELECT k.ut, k.mappa, k.mtime_ns,
@@ -94,8 +93,6 @@ fn lathato_mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, 
                     k.star,
                     k.hidden
              FROM kepek AS k
-             JOIN mappak AS m ON m.ut = k.mappa
-             WHERE m.hidden = 0
              ORDER BY k.id",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -143,7 +140,7 @@ pub(crate) fn album_mappa_adatok_es_index_sorrend(
     kapcsolat: &Connection,
     mappak: &[Mappa],
 ) -> Result<(Vec<IndexAlbumMappaAdat>, Vec<PathBuf>), Hiba> {
-    let (mut kepek, index_sorrend) = lathato_mappak_kepei(kapcsolat)?;
+    let (mut kepek, index_sorrend) = mappak_kepei(kapcsolat)?;
     let mut eredmeny = Vec::new();
     for mappa in mappak {
         let ini = ini_beolvas(&mappa.ut);
@@ -178,12 +175,11 @@ pub fn album_mappa_adatok_mappakbol(mappak: &[Mappa]) -> Vec<IndexAlbumMappaAdat
     for mappa in mappak {
         let ini = ini_beolvas(&mappa.ut);
         let doc = ini.dokumentum.as_ref();
-        let rejtett_mappa = doc.is_some_and(rejtett_besorolas);
         let albumok = ini_album_definiciok(doc);
         let fotok = mappa
             .fotok
             .iter()
-            .filter(|foto| !rejtett_mappa && foto.fajta().is_some())
+            .filter(|foto| foto.fajta().is_some())
             .map(|foto| {
                 let (rejtett, csillag, album_tokenek, albumorder) = ini_kep_albumok(doc, &foto.ut);
                 IndexAlbumFotoAdat {
@@ -253,6 +249,7 @@ mod tesztek {
             fs::write(fajl, b"ures-kep").map_err(|h| h.to_string())?;
         }
         let a2_ut = a2.clone();
+        let r1_ut = r1.clone();
         fs::write(
             alfa.join(".picasa.ini"),
             "[.album:nyar]\nname=Nyár\ntoken=nyar\n\
@@ -314,7 +311,24 @@ mod tesztek {
                 nev: Some("Titkos".to_string()),
             }]
         );
-        assert!(indexelt[1].fotok.is_empty(), "a rejtett mappa képe nem tag");
+        let titkos = ["titkos".to_string()];
+        let rejtett_kepek: Vec<_> = indexelt[1]
+            .fotok
+            .iter()
+            .map(|foto| {
+                (
+                    &foto.ut,
+                    foto.rejtett,
+                    foto.csillagos,
+                    foto.album_tokenek.as_slice(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rejtett_kepek,
+            [(&r1_ut, false, true, &titkos[..])],
+            "a rejtett mappa képe is bekerül az albumadatba"
+        );
         assert_eq!(
             indexelt[0].albumok,
             vec![IndexAlbumDefinicio {

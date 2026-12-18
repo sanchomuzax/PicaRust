@@ -138,7 +138,7 @@ fn parameter_hiba(ok: &str) -> crate::Hiba {
     }
 }
 
-fn dropshadow_margo(
+pub(crate) fn dropshadow_margo(
     tavolsag: f64,
     szog: f64,
     blur: f64,

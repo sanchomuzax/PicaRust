@@ -26,6 +26,18 @@ fn kep_ir(mappa: &Path, szin: u8) -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())
 }
 
+fn harmadik_kep_ir(mappa: &Path, szin: u8) -> Result<(), String> {
+    RgbImage::from_pixel(8, 8, Rgb([szin, 120, 40]))
+        .save_with_format(mappa.join("harmadik.png"), ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())
+}
+
+fn masodik_kep_ir(mappa: &Path, szin: u8) -> Result<(), String> {
+    RgbImage::from_pixel(8, 8, Rgb([szin, 40, 80]))
+        .save_with_format(mappa.join("masodik.png"), ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())
+}
+
 /// A program indulása: bejárás, induló indexelés, és a `Kezelo` feltöltése, mint az ablakban.
 fn inditas(app: &AppWindow, gyorstar: &Path, gyoker: &Path) -> Result<Kezelo, String> {
     inditas_rendszermappakkal(app, gyorstar, gyoker, None)
@@ -50,7 +62,7 @@ fn inditas_rendszermappakkal(
         ),
         None => Kezelo::teszt_uj_indulo_nelkul(app, gyoker.to_path_buf(), gyorstar.to_path_buf()),
     };
-    kezelo.teszt_betolt(app, mappak)?;
+    kezelo.teszt_betolt_figyelo_nelkul(app, mappak)?;
     kezelo.egy_eredmeny(app, Eredmeny::AlbumAdat(lista, Some(albumok)));
     Ok(kezelo)
 }
@@ -216,6 +228,358 @@ fn a_racskepre_kattintas_nem_torli_a_mappa_jeloleset() -> Result<(), String> {
         HashSet::from([masik, cel]),
         "a rácskép kattintása törölte a jelölést az indexben"
     );
+    Ok(())
+}
+
+/// Vár, amíg a `Kezelo` megkap egy bizonyos típusú eredményt, közben futtatja az ütemet.
+fn varj_eredmenyre(
+    app: &AppWindow,
+    kezelo: &mut Kezelo,
+    talalt: impl Fn(&Eredmeny) -> bool,
+) -> Result<(), String> {
+    let hatar = Instant::now() + VARAKOZAS_HATAR;
+    while Instant::now() < hatar {
+        let mut kesz = false;
+        while let Ok(eredmeny) = kezelo.be.try_recv() {
+            kesz |= talalt(&eredmeny);
+            kezelo.egy_eredmeny(app, eredmeny);
+        }
+        if kesz {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Err("a várt háttéreredmény nem érkezett meg".to_owned())
+}
+
+#[test]
+fn az_uj_kep_esemenye_foglalt_indexsornal_is_azonnal_megerkezik() -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-figyelo-azonnali")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    let elozo = pr_scan::fa_beolvas(&gyoker);
+    let mut albumok = AlbumForras::uj(&gyorstar.0);
+    albumok.olvas(&elozo);
+    masodik_kep_ir(&mappa, 100)?;
+
+    let (ki, be) = std::sync::mpsc::channel();
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+    let index_sor = crate::index_sor::sorra_var(&index_ut);
+    let _jelzo = crate::munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
+        gyoker,
+        gyorstar.0.clone(),
+        HashSet::new(),
+        elozo,
+        ki,
+        Some(albumok),
+    );
+
+    let esemeny = be
+        .recv_timeout(Duration::from_secs(3))
+        .map_err(|hiba| format!("az új kép eseménye elakadt a foglalt indexsornál: {hiba}"))?;
+    assert!(
+        matches!(esemeny, Eredmeny::Valtozasok { .. }),
+        "nem változásesemény érkezett elsőnek"
+    );
+    assert!(
+        be.try_recv().is_err(),
+        "az albumfrissítés az indexsor elengedése előtt megérkezett"
+    );
+    drop(index_sor);
+
+    let hatar = Instant::now() + VARAKOZAS_HATAR;
+    let mut album_erkezett = false;
+    while Instant::now() < hatar {
+        if matches!(
+            be.recv_timeout(Duration::from_millis(100)),
+            Ok(Eredmeny::AlbumAdat(..))
+        ) {
+            album_erkezett = true;
+            break;
+        }
+    }
+    assert!(album_erkezett, "az albumfrissítés később sem érkezett meg");
+    Ok(())
+}
+
+#[test]
+fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_figyelt_gyokerekkel(
+) -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-figyelt-ujraindit")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+
+    let mut kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    megnyit_kattintassal(&ablak, &app, &mut kezelo, &mappa)?;
+    let mut elozo = pr_scan::fa_beolvas(&gyoker);
+    let mut albumok = AlbumForras::uj(&gyorstar.0);
+    albumok.olvas(&elozo);
+    let mut ismert = HashSet::new();
+
+    masodik_kep_ir(&mappa, 100)?;
+    let valtozott = crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
+        &gyoker,
+        &gyorstar.0,
+        &mut elozo,
+        &mut ismert,
+        kezelo.eredmeny_kuldo(),
+    );
+    assert_eq!(valtozott, Some(true));
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
+    assert!(olvasatlan(&kezelo, &mappa)?);
+
+    // a felületen át nyitjuk meg a mappát, még az indexfrissítés előtt
+    {
+        let mut oldalsav = kezelo.oldalsav_kezelo.borrow_mut();
+        oldalsav.olvasatlan_torlese(&mappa.to_string_lossy());
+        oldalsav.szinkronizal(&app);
+    }
+    assert!(!olvasatlan(&kezelo, &mappa)?);
+    varj_az_index_irasra(&app, &mut kezelo)?;
+
+    // az index átmeneti hibája (None) nem felejtheti el a megnyitott mappát
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+    let mentett_index = gyorstar.0.join("index.sqlite.bak");
+    std::fs::rename(&index_ut, &mentett_index).map_err(|h| h.to_string())?;
+    std::fs::create_dir(&index_ut).map_err(|h| h.to_string())?;
+    assert!(albumok.frissites(&elozo, true).is_none());
+    std::fs::remove_dir(&index_ut).map_err(|h| h.to_string())?;
+    std::fs::rename(&mentett_index, &index_ut).map_err(|h| h.to_string())?;
+
+    let lista = albumok
+        .frissites(&elozo, false)
+        .ok_or("a helyreállt indexfrissítés nem adott listát")?;
+    assert!(
+        index_olvasatlan(&gyorstar.0)?.contains(&mappa),
+        "az indexfrissítésnek előbb jelölnie kell a lekésett mappát"
+    );
+    kezelo.egy_eredmeny(&app, Eredmeny::AlbumAdat(lista, None));
+    varj_az_index_irasra(&app, &mut kezelo)?;
+    drop(kezelo);
+
+    let kezelo_ujra = inditas(&app, &gyorstar.0, &gyoker)?;
+    assert!(
+        !olvasatlan(&kezelo_ujra, &mappa)?,
+        "a frissítés előtt megnyitott mappa újraindítás után újra olvasatlan lett"
+    );
+    assert!(index_olvasatlan(&gyorstar.0)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_parancssori_gyokerrel(
+) -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-parancssori-ujraindit")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+
+    let mut kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    megnyit_kattintassal(&ablak, &app, &mut kezelo, &mappa)?;
+    let elozo = pr_scan::fa_beolvas(&gyoker);
+    let mut albumok = AlbumForras::uj(&gyorstar.0);
+    albumok.olvas(&elozo);
+
+    masodik_kep_ir(&mappa, 100)?;
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+    let index_sor = crate::index_sor::sorra_var(&index_ut);
+    let _jelzo = crate::munkasok::indit_mappafigyelot_gyorstarral(
+        gyoker.clone(),
+        gyorstar.0.clone(),
+        HashSet::new(),
+        elozo,
+        kezelo.eredmeny_kuldo().clone(),
+        Some(albumok),
+    );
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
+    assert!(olvasatlan(&kezelo, &mappa)?);
+
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa.to_string_lossy());
+    drop(index_sor);
+    varj_eredmenyre(&app, &mut kezelo, |e| matches!(e, Eredmeny::AlbumAdat(..)))?;
+    varj_az_index_irasra(&app, &mut kezelo)?;
+    drop(kezelo);
+
+    let kezelo_ujra = inditas(&app, &gyorstar.0, &gyoker)?;
+    assert!(
+        !olvasatlan(&kezelo_ujra, &mappa)?,
+        "parancssori gyökérnél a megnyitott mappa újraindítás után újra olvasatlan lett"
+    );
+    assert!(index_olvasatlan(&gyorstar.0)?.is_empty());
+    drop(kezelo_ujra);
+
+    // kényszerített sorrenddel is: a törlés befejeződik, mielőtt a frissítés indexet ír
+    let gyorstar_k = TesztGyorstar::uj("olvasatlan-parancssori-kenyszer")?;
+    let gyoker_k = gyorstar_k.0.join("keptar");
+    let mappa_k = gyoker_k.join("mappa");
+    kep_ir(&mappa_k, 70)?;
+    let mut kezelo_k = inditas(&app, &gyorstar_k.0, &gyoker_k)?;
+    megnyit_kattintassal(&ablak, &app, &mut kezelo_k, &mappa_k)?;
+    let mut elozo_k = pr_scan::fa_beolvas(&gyoker_k);
+    let mut albumok_k = AlbumForras::uj(&gyorstar_k.0);
+    albumok_k.olvas(&elozo_k);
+    let mut ismert_k = HashSet::new();
+    masodik_kep_ir(&mappa_k, 120)?;
+    assert_eq!(
+        crate::munkasok::mappafigyelo_lepes_gyorstarral(
+            &gyoker_k,
+            &gyorstar_k.0,
+            &mut elozo_k,
+            &mut ismert_k,
+            kezelo_k.eredmeny_kuldo(),
+        ),
+        Some(true)
+    );
+    varj_eredmenyre(&app, &mut kezelo_k, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
+    kezelo_k
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa_k.to_string_lossy());
+    varj_az_index_irasra(&app, &mut kezelo_k)?;
+    let lista_k = albumok_k
+        .frissites(&elozo_k, true)
+        .ok_or("a parancssori gyökeres frissítés nem adott listát")?;
+    kezelo_k.egy_eredmeny(&app, Eredmeny::AlbumAdat(lista_k, None));
+    varj_az_index_irasra(&app, &mut kezelo_k)?;
+    drop(kezelo_k);
+
+    let kezelo_k_ujra = inditas(&app, &gyorstar_k.0, &gyoker_k)?;
+    assert!(!olvasatlan(&kezelo_k_ujra, &mappa_k)?);
+    assert!(index_olvasatlan(&gyorstar_k.0)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_mappak_osszevetese_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan() -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-osszevetes")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+
+    let mut kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    megnyit_kattintassal(&ablak, &app, &mut kezelo, &mappa)?;
+
+    masodik_kep_ir(&mappa, 100)?;
+    let uj_mappak = pr_scan::fa_beolvas(&gyoker);
+    kezelo.egy_eredmeny(&app, Eredmeny::MappakUjratoltes(uj_mappak.clone()));
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
+    assert!(olvasatlan(&kezelo, &mappa)?);
+
+    // a megnyitás és annak háttérbeli törlése befejeződik, mielőtt a keresőszál indexet ír
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa.to_string_lossy());
+    varj_az_index_irasra(&app, &mut kezelo)?;
+
+    kezelo.inditsd_a_keresot(&app, &gyorstar.0);
+    kezelo.kereses.borrow_mut().mappak_valtoztak(uj_mappak);
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::AllapotAdatok { .. })
+    })?;
+    varj_az_index_irasra(&app, &mut kezelo)?;
+    drop(kezelo);
+
+    let kezelo_ujra = inditas(&app, &gyorstar.0, &gyoker)?;
+    assert!(
+        !olvasatlan(&kezelo_ujra, &mappa)?,
+        "mappafa-összevetésnél a megnyitott mappa újraindítás után újra olvasatlan lett"
+    );
+    assert!(index_olvasatlan(&gyorstar.0)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_megnyitas_utani_ujabb_kep_olvasatlan_marad() -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-ujabb-kep")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+
+    let mut kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    megnyit_kattintassal(&ablak, &app, &mut kezelo, &mappa)?;
+    let mut elozo = pr_scan::fa_beolvas(&gyoker);
+    let mut albumok = AlbumForras::uj(&gyorstar.0);
+    albumok.olvas(&elozo);
+    let mut ismert = HashSet::new();
+
+    // első új kép -> megnyitás az indexfrissítés előtt
+    masodik_kep_ir(&mappa, 100)?;
+    assert_eq!(
+        crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
+            &gyoker,
+            &gyorstar.0,
+            &mut elozo,
+            &mut ismert,
+            kezelo.eredmeny_kuldo(),
+        ),
+        Some(true)
+    );
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa.to_string_lossy());
+    varj_az_index_irasra(&app, &mut kezelo)?;
+
+    // újabb kép érkezik ugyanabba a mappába az első frissítés eredménye előtt
+    harmadik_kep_ir(&mappa, 140)?;
+    assert_eq!(
+        crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
+            &gyoker,
+            &gyorstar.0,
+            &mut elozo,
+            &mut ismert,
+            kezelo.eredmeny_kuldo(),
+        ),
+        Some(true)
+    );
+    varj_eredmenyre(&app, &mut kezelo, |e| {
+        matches!(e, Eredmeny::Valtozasok { .. })
+    })?;
+
+    let lista = albumok
+        .frissites(&elozo, true)
+        .ok_or("a frissítés nem adott albumlistát")?;
+    kezelo.egy_eredmeny(&app, Eredmeny::AlbumAdat(lista, None));
+    varj_az_index_irasra(&app, &mut kezelo)?;
+
+    assert!(
+        olvasatlan(&kezelo, &mappa)?,
+        "a megnyitás utáni újabb kép olvasatlan jelölése eltűnt a felületről"
+    );
+    assert_eq!(
+        index_olvasatlan(&gyorstar.0)?,
+        HashSet::from([mappa.clone()]),
+        "a megnyitás utáni újabb kép jelölése törlődött az indexből"
+    );
+    drop(kezelo);
+
+    let kezelo_ujra = inditas(&app, &gyorstar.0, &gyoker)?;
+    assert!(olvasatlan(&kezelo_ujra, &mappa)?);
     Ok(())
 }
 
