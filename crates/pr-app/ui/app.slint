@@ -380,8 +380,7 @@ export component AppWindow inherits Window {
                 else if (eszkoz == "crop" && nyil) { VagasAllapot.sel-van = false; VagasAllapot.sel-bal = 0; VagasAllapot.sel-felso = 0; VagasAllapot.sel-szel = 0; VagasAllapot.sel-mag = 0; root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
                 else if (eszkoz == "crop" && enter && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
                 else if (eszkoz == "tilt" && nyil) { root.szerkeszto-esemeny("tilt-cancel", 0); root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
-                else if (eszkoz == "tilt" && enter) { root.nezo-lapozas(1); }
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && EffektAllapot.ful == 1 && (event.text == Key.Return || event.text == "Enter") && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta) { root.nezo-lapozas(1); }
+            }
             else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.Return || event.text == "Enter")) {
                 if ((event.text == Key.Return || event.text == "Enter") && !root.nezo-aktualis-video && !root.nezo-egy-kattintas-kilepes) {
                     root.vissza();

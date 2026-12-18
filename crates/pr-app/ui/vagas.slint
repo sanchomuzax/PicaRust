@@ -709,7 +709,11 @@ export component CropOverlay inherits Rectangle {
     overlay-ta := TouchArea {
         mouse-cursor: crosshair;
         pointer-event(esemeny) => {
-            if (esemeny.kind == PointerEventKind.move && root.huzas-mod != "") {
+            let zaras-kattintas = VagasAllapot.lista-nyitva && esemeny.kind == PointerEventKind.down;
+            if (zaras-kattintas) {
+                VagasAllapot.lista-nyitva = false;
+            }
+            if (!zaras-kattintas && esemeny.kind == PointerEventKind.move && root.huzas-mod != "") {
                 let szorzo = esemeny.modifiers.alt ? 1.5
                     : esemeny.modifiers.control ? (4.0 / 3.0)
                     : esemeny.modifiers.shift ? 1.0 : 0.0;
@@ -717,7 +721,7 @@ export component CropOverlay inherits Rectangle {
                     ? ((max(1px, root.width) / max(1px, root.height)) * szorzo)
                     : 0.0;
             }
-            if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+            if (!zaras-kattintas && esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
                 let mx = self.mouse-x;
                 let my = self.mouse-y;
                 root.nyomas-x = mx;
@@ -757,7 +761,7 @@ export component CropOverlay inherits Rectangle {
                     root.huzas-mod = "new";
                     root.uj-huzas-igazit(mx, my, mx, my, root.pillanat-arany > 0.0 ? root.pillanat-arany : root.aktiv-arany);
                 }
-            } else if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
+            } else if (!zaras-kattintas && esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
                 if (root.huzas-mod == "new" && (root.px-w < root.minimum || root.px-h < root.minimum)) {
                     root.sel-van = false;
                     root.sel-bal = 0.0;

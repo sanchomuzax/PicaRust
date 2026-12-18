@@ -12,8 +12,21 @@ use std::path::PathBuf;
 const KOMBO: (f32, f32) = (131.0, 227.0);
 const LISTA_ELSO_SOR: f32 = 257.0;
 
-fn proba(nazev: &str, kepek_szama: usize, iras: bool) -> Result<(VagasProba, crate::kepernyokep::racs_tesztek::TesztMappa, PathBuf, Vec<Foto>), String> {
-    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(nazev).map_err(|hiba| hiba.to_string())?;
+fn proba(
+    nazev: &str,
+    kepek_szama: usize,
+    iras: bool,
+) -> Result<
+    (
+        VagasProba,
+        crate::kepernyokep::racs_tesztek::TesztMappa,
+        PathBuf,
+        Vec<Foto>,
+    ),
+    String,
+> {
+    let alap =
+        crate::kepernyokep::racs_tesztek::TesztMappa::uj(nazev).map_err(|hiba| hiba.to_string())?;
     let album = alap.0.join("album");
     let gyorstar = alap.0.join("gyorstar");
     std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
@@ -22,18 +35,38 @@ fn proba(nazev: &str, kepek_szama: usize, iras: bool) -> Result<(VagasProba, cra
     for index in 0..kepek_szama {
         let ut = album.join(format!("kep-{index}.png"));
         RgbImage::from_fn(320, 240, |x, y| {
-            Rgb([((x * 3 + index as u32 * 17) % 255) as u8, ((y * 5) % 255) as u8, 70])
+            Rgb([
+                ((x * 3 + index as u32 * 17) % 255) as u8,
+                ((y * 5) % 255) as u8,
+                70,
+            ])
         })
         .save(&ut)
         .map_err(|hiba| hiba.to_string())?;
-        let meret = std::fs::metadata(&ut).map_err(|hiba| hiba.to_string())?.len();
-        fotok.push(Foto { ut, meret, mtime_ns: index as i128 + 1 });
+        let meret = std::fs::metadata(&ut)
+            .map_err(|hiba| hiba.to_string())?
+            .len();
+        fotok.push(Foto {
+            ut,
+            meret,
+            mtime_ns: index as i128 + 1,
+        });
     }
     let iro = iras.then(|| BeallitasIro::indit(gyorstar.clone()));
     let mut p = VagasProba::uj_iroval(&album, &fotok, 888, 636, iro)?;
     p.kezelo.nyiss_nezot(&p.app, 0);
-    p.varj("az első kép betöltődött", |p| p.app.get_szerkeszto_allapot().szerkesztheto)?;
+    p.varj("az első kép betöltődött", |p| {
+        p.app.get_szerkeszto_allapot().szerkesztheto
+    })?;
     Ok((p, alap, gyorstar, fotok))
+}
+
+fn ablakmagassag_allit(p: &mut VagasProba, mag: u32) -> Result<(), String> {
+    p.ablak.set_size(PhysicalSize::new(p.szel, mag));
+    p.mag = mag;
+    p.varj("az új ablakmagasság kirajzolódott", |p| {
+        p.rajzol().height() == mag
+    })
 }
 
 fn vagas_megnyit(p: &mut VagasProba) -> Result<(), String> {
@@ -58,15 +91,30 @@ fn arany_valaszt(p: &mut VagasProba, index: usize) -> Result<(), String> {
 
 fn kijelol(p: &mut VagasProba) -> Result<(), String> {
     let (x, y, w, h) = p.festett_kep_doboz();
-    p.huz(x + (w * 0.2).round(), y + (h * 0.2).round(), x + (w * 0.75).round(), y + (h * 0.75).round());
+    p.huz(
+        x + (w * 0.2).round(),
+        y + (h * 0.2).round(),
+        x + (w * 0.75).round(),
+        y + (h * 0.75).round(),
+    );
     p.varj("a vágókijelölés létrejött", |p| {
         p.app.global::<VagasAllapot>().get_sel_van()
     })
 }
 
-fn meres(p: &mut VagasProba, nev: &str, referencia: &str, x: u32, y: u32, szel: u32, mag: u32) -> Result<(), String> {
+fn meres(
+    p: &mut VagasProba,
+    nev: &str,
+    referencia: &str,
+    x: u32,
+    y: u32,
+    szel: u32,
+    mag: u32,
+) -> Result<(), String> {
     let py_ut = picasapy_referencia_fajl(&format!("picasapy-szerkeszto/{referencia}"))?;
-    let py = image::open(py_ut).map_err(|hiba| hiba.to_string())?.into_rgb8();
+    let py = image::open(py_ut)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
     let rust = p.rajzol();
     let pr_resz = image::imageops::crop_imm(&rust, x, y, szel, mag).to_image();
     let py_resz = image::imageops::crop_imm(&py, x, y, szel, mag).to_image();
@@ -75,9 +123,14 @@ fn meres(p: &mut VagasProba, nev: &str, referencia: &str, x: u32, y: u32, szel: 
         "FELULETHUSEG: {nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
     );
-    std::io::stdout().write_all(sor.as_bytes()).map_err(|hiba| hiba.to_string())?;
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
     if elteres.eltero_arany() >= 0.05 {
-        return Err(format!("{nev}: {} / {} eltérő pixel", elteres.eltero_pixel, elteres.osszes_pixel));
+        return Err(format!(
+            "{nev}: {} / {} eltérő pixel",
+            elteres.eltero_pixel, elteres.osszes_pixel
+        ));
     }
     Ok(())
 }
@@ -87,21 +140,42 @@ fn tdd580_aranyvalasztas_beallitasba_kerul_es_visszatoltodik() -> Result<(), Str
     let (mut p, _alap, gyorstar, _) = proba("580-last-ratio", 1, true)?;
     beallitas_tar::kiir(
         &gyorstar,
-        &[("crop/lastRatioKey", TaroltErtek::Szoveg("Manual".to_owned()))],
+        &[(
+            "crop/lastRatioKey",
+            TaroltErtek::Szoveg("Manual".to_owned()),
+        )],
     )?;
     super::super::egyeni_aranyok_betoltese(gyorstar.clone(), p.kezelo.eredmeny_ki.clone());
     p.varj("a tárolt képarány beolvasása", |p| {
-        p.app.global::<VagasAllapot>().get_egyeni_aranyok().row_count() == 0
+        p.app
+            .global::<VagasAllapot>()
+            .get_egyeni_aranyok()
+            .row_count()
+            == 0
     })?;
     vagas_megnyit(&mut p)?;
     arany_valaszt(&mut p, 11)?;
-    let iro = p.kezelo.oldalsav_kezelo.borrow().iro.clone().ok_or("hiányzó beállításíró")?;
+    let iro = p
+        .kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .iro
+        .clone()
+        .ok_or("hiányzó beállításíró")?;
     iro.kivar();
-    let tartalom = std::fs::read_to_string(gyorstar.join(beallitas_tar::BEALLITAS_FAJL)).map_err(|hiba| hiba.to_string())?;
-    assert!(tartalom.lines().any(|sor| sor == "crop/lastRatioKey=HDTV16x9"), "a PicasaPy-kulcs nincs mentve: {tartalom}");
+    let tartalom = std::fs::read_to_string(gyorstar.join(beallitas_tar::BEALLITAS_FAJL))
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(
+        tartalom
+            .lines()
+            .any(|sor| sor == "crop/lastRatioKey=HDTV16x9"),
+        "a PicasaPy-kulcs nincs mentve: {tartalom}"
+    );
 
     p.kattint(192.0, 413.0);
-    p.varj("a vágó bezárult", |p| p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty())?;
+    p.varj("a vágó bezárult", |p| {
+        p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+    })?;
     p.app.global::<VagasAllapot>().set_arany_index(0);
     super::super::egyeni_aranyok_betoltese(gyorstar, p.kezelo.eredmeny_ki.clone());
     p.varj("az elmentett arány visszatöltődött", |p| {
@@ -111,7 +185,8 @@ fn tdd580_aranyvalasztas_beallitasba_kerul_es_visszatoltodik() -> Result<(), Str
 }
 
 #[test]
-fn tdd580_alaphelyzet_megtartja_a_kivalasztott_aranyt_es_torli_a_hatalyos_cropot() -> Result<(), String> {
+fn tdd580_alaphelyzet_megtartja_a_kivalasztott_aranyt_es_torli_a_hatalyos_cropot(
+) -> Result<(), String> {
     let (mut p, _alap, _, _) = proba("580-reset", 1, false)?;
     vagas_megnyit(&mut p)?;
     arany_valaszt(&mut p, 9)?;
@@ -128,12 +203,27 @@ fn tdd580_alaphelyzet_megtartja_a_kivalasztott_aranyt_es_torli_a_hatalyos_cropot
     })?;
     arany_valaszt(&mut p, 11)?;
     p.kattint(140.0, 377.0);
-    p.varj("az Alaphelyzet eltávolította az alkalmazott vágást", |p| {
-        p.kezelo.szerkeszto.borrow().hatalyos_crop().is_none()
-            && !p.app.global::<VagasAllapot>().get_sel_van()
-    })?;
-    assert_eq!(p.app.global::<VagasAllapot>().get_arany_index(), 11, "Alaphelyzet ne váltsa Kézire a választott arányt");
-    meres(&mut p, "crop-alaphelyzet-gomb", "picasapy-szerkeszto-vagas-alap.png", 90, 363, 100, 29)
+    p.varj(
+        "az Alaphelyzet eltávolította az alkalmazott vágást",
+        |p| {
+            p.kezelo.szerkeszto.borrow().hatalyos_crop().is_none()
+                && !p.app.global::<VagasAllapot>().get_sel_van()
+        },
+    )?;
+    assert_eq!(
+        p.app.global::<VagasAllapot>().get_arany_index(),
+        11,
+        "Alaphelyzet ne váltsa Kézire a választott arányt"
+    );
+    meres(
+        &mut p,
+        "crop-alaphelyzet-gomb",
+        "picasapy-szerkeszto-vagas-alap.png",
+        90,
+        363,
+        100,
+        29,
+    )
 }
 
 #[test]
@@ -142,30 +232,65 @@ fn tdd580_kezi_forgatas_nem_billent_a_kotott_forgatas_teruletet_tart() -> Result
     vagas_megnyit(&mut p)?;
     kijelol(&mut p)?;
     let vagas = p.app.global::<VagasAllapot>();
-    let kezi_area = f64::from(vagas.get_sel_szel()) * 320.0 * f64::from(vagas.get_sel_mag()) * 240.0;
-    let kezi_arany = f64::from(vagas.get_sel_szel()) * 320.0 / (f64::from(vagas.get_sel_mag()) * 240.0);
-    meres(&mut p, "crop-kezi-kijeloles", "picasapy-szerkeszto-vagas-kijeloles.png", 10, 217, 243, 21)?;
+    let kezi_area =
+        f64::from(vagas.get_sel_szel()) * 320.0 * f64::from(vagas.get_sel_mag()) * 240.0;
+    let kezi_arany =
+        f64::from(vagas.get_sel_szel()) * 320.0 / (f64::from(vagas.get_sel_mag()) * 240.0);
+    meres(
+        &mut p,
+        "crop-kezi-kijeloles",
+        "picasapy-szerkeszto-vagas-kijeloles.png",
+        10,
+        217,
+        243,
+        21,
+    )?;
     p.kattint(88.0, 341.0);
     let utana = p.app.global::<VagasAllapot>();
     assert_eq!(utana.get_arany_index(), 0);
     assert!(!utana.get_arany_forgatva());
-    let kezi_area_utana = f64::from(utana.get_sel_szel()) * 320.0 * f64::from(utana.get_sel_mag()) * 240.0;
-    let kezi_arany_utana = f64::from(utana.get_sel_szel()) * 320.0 / (f64::from(utana.get_sel_mag()) * 240.0);
-    assert!((kezi_area_utana - kezi_area).abs() / kezi_area < 0.02, "a Kézi Forgatás tartsa meg a kijelölés területét: {kezi_area} -> {kezi_area_utana}");
-    assert!((kezi_arany_utana - 1.0 / kezi_arany).abs() < 0.03, "a Kézi Forgatás fordítsa meg a kijelölés arányát: {kezi_arany} -> {kezi_arany_utana}");
+    let kezi_area_utana =
+        f64::from(utana.get_sel_szel()) * 320.0 * f64::from(utana.get_sel_mag()) * 240.0;
+    let kezi_arany_utana =
+        f64::from(utana.get_sel_szel()) * 320.0 / (f64::from(utana.get_sel_mag()) * 240.0);
+    assert!(
+        (kezi_area_utana - kezi_area).abs() / kezi_area < 0.02,
+        "a Kézi Forgatás tartsa meg a kijelölés területét: {kezi_area} -> {kezi_area_utana}"
+    );
+    assert!(
+        (kezi_arany_utana - 1.0 / kezi_arany).abs() < 0.03,
+        "a Kézi Forgatás fordítsa meg a kijelölés arányát: {kezi_arany} -> {kezi_arany_utana}"
+    );
 
     arany_valaszt(&mut p, 11)?;
     let before = p.app.global::<VagasAllapot>();
-    let area_before = f64::from(before.get_sel_szel()) * 320.0 * f64::from(before.get_sel_mag()) * 240.0;
-    let aspect_before = f64::from(before.get_sel_szel()) * 320.0 / (f64::from(before.get_sel_mag()) * 240.0);
+    let area_before =
+        f64::from(before.get_sel_szel()) * 320.0 * f64::from(before.get_sel_mag()) * 240.0;
+    let aspect_before =
+        f64::from(before.get_sel_szel()) * 320.0 / (f64::from(before.get_sel_mag()) * 240.0);
     p.kattint(88.0, 341.0);
     let after = p.app.global::<VagasAllapot>();
-    let area_after = f64::from(after.get_sel_szel()) * 320.0 * f64::from(after.get_sel_mag()) * 240.0;
-    let aspect_after = f64::from(after.get_sel_szel()) * 320.0 / (f64::from(after.get_sel_mag()) * 240.0);
-    assert!((area_after - area_before).abs() / area_before < 0.02, "a Forgatásnak meg kell tartania a területet: {area_before} -> {area_after}");
-    assert!((aspect_after - 1.0 / aspect_before).abs() < 0.03, "a Kézi Forgatás fordítsa meg a kijelölés arányát: {aspect_before} -> {aspect_after}");
-    assert_eq!(after.get_arany_index(), 11, "a kötött Forgatás tartsa meg a kiválasztott arányt");
-    assert!(after.get_arany_forgatva(), "kötött arányú Forgatás rögzítse a fordítást");
+    let area_after =
+        f64::from(after.get_sel_szel()) * 320.0 * f64::from(after.get_sel_mag()) * 240.0;
+    let aspect_after =
+        f64::from(after.get_sel_szel()) * 320.0 / (f64::from(after.get_sel_mag()) * 240.0);
+    assert!(
+        (area_after - area_before).abs() / area_before < 0.02,
+        "a Forgatásnak meg kell tartania a területet: {area_before} -> {area_after}"
+    );
+    assert!(
+        (aspect_after - 1.0 / aspect_before).abs() < 0.03,
+        "a Kézi Forgatás fordítsa meg a kijelölés arányát: {aspect_before} -> {aspect_after}"
+    );
+    assert_eq!(
+        after.get_arany_index(),
+        11,
+        "a kötött Forgatás tartsa meg a kiválasztott arányt"
+    );
+    assert!(
+        after.get_arany_forgatva(),
+        "kötött arányú Forgatás rögzítse a fordítást"
+    );
     Ok(())
 }
 
@@ -183,27 +308,52 @@ fn tdd580_fogantyu_es_modositobillentyu_valodi_huzasnal() -> Result<(), String> 
     p.huz(midx, top, midx, top + 18.0);
     let vagas = p.app.global::<VagasAllapot>();
     let bottom_after = fy + (vagas.get_sel_felso() + vagas.get_sel_mag()) * fh;
-    assert!((bottom_after - bottom_before).abs() <= 1.5, "az n fogantyú nem mozdíthatja el a szemközti élt: {bottom_before} -> {bottom_after}");
+    assert!(
+        (bottom_after - bottom_before).abs() <= 1.5,
+        "az n fogantyú nem mozdíthatja el a szemközti élt: {bottom_before} -> {bottom_after}"
+    );
 
     p.kattint(140.0, 377.0);
-    p.varj("a próbakijelölés törlődött", |p| !p.app.global::<VagasAllapot>().get_sel_van())?;
+    p.varj("a próbakijelölés törlődött", |p| {
+        !p.app.global::<VagasAllapot>().get_sel_van()
+    })?;
     arany_valaszt(&mut p, 11)?;
-    for (modosito, vart) in [(Key::Shift, 4.0 / 3.0), (Key::Control, 16.0 / 9.0), (Key::Alt, 2.0)] {
+    for (modosito, vart) in [
+        (Key::Shift, 4.0 / 3.0),
+        (Key::Control, 16.0 / 9.0),
+        (Key::Alt, 2.0),
+    ] {
         let (x, y, w, h) = p.festett_kep_doboz();
         let kezd = LogicalPosition::new(x + w * 0.25, y + h * 0.25);
         let veg = LogicalPosition::new(x + w * 0.62, y + h * 0.60);
         let ablak = p.app.window();
         ablak.dispatch_event(WindowEvent::PointerMoved { position: kezd });
-        ablak.dispatch_event(WindowEvent::PointerPressed { position: kezd, button: PointerEventButton::Left });
-        ablak.dispatch_event(WindowEvent::KeyPressed { text: SharedString::from(modosito) });
+        ablak.dispatch_event(WindowEvent::PointerPressed {
+            position: kezd,
+            button: PointerEventButton::Left,
+        });
+        ablak.dispatch_event(WindowEvent::KeyPressed {
+            text: SharedString::from(modosito),
+        });
         ablak.dispatch_event(WindowEvent::PointerMoved { position: veg });
-        ablak.dispatch_event(WindowEvent::PointerReleased { position: veg, button: PointerEventButton::Left });
-        ablak.dispatch_event(WindowEvent::KeyReleased { text: SharedString::from(modosito) });
+        ablak.dispatch_event(WindowEvent::PointerReleased {
+            position: veg,
+            button: PointerEventButton::Left,
+        });
+        ablak.dispatch_event(WindowEvent::KeyReleased {
+            text: SharedString::from(modosito),
+        });
         let vagas = p.app.global::<VagasAllapot>();
-        let arany = f64::from(vagas.get_sel_szel()) * 320.0 / (f64::from(vagas.get_sel_mag()) * 240.0);
-        assert!((arany - vart).abs() < 0.04, "{modosito:?} húzás közben {vart} arányt vártunk, ténylegesen {arany}");
+        let arany =
+            f64::from(vagas.get_sel_szel()) * 320.0 / (f64::from(vagas.get_sel_mag()) * 240.0);
+        assert!(
+            (arany - vart).abs() < 0.04,
+            "{modosito:?} húzás közben {vart} arányt vártunk, ténylegesen {arany}"
+        );
         p.kattint(140.0, 377.0);
-        p.varj("az aránypróba kijelölése törlődött", |p| !p.app.global::<VagasAllapot>().get_sel_van())?;
+        p.varj("az aránypróba kijelölése törlődött", |p| {
+            !p.app.global::<VagasAllapot>().get_sel_van()
+        })?;
         arany_valaszt(&mut p, 11)?;
     }
     Ok(())
@@ -214,57 +364,141 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
     let (mut p, _alap, _, _) = proba("580-navigation", 3, false)?;
     vagas_megnyit(&mut p)?;
     p.kattint(118.0, 97.0);
-    assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 0, "nyitott eszköznél a fül nem váltható");
+    assert_eq!(
+        p.app.global::<EffektAllapot>().get_ful(),
+        0,
+        "nyitott eszköznél a fül nem váltható"
+    );
     assert!(p.app.get_nezo_nyitva());
     p.kattint(KOMBO.0, KOMBO.1);
-    p.varj("a képarány-lista kinyílt", |p| p.app.global::<VagasAllapot>().get_lista_nyitva())?;
-    meres(&mut p, "crop-aranylista", "picasapy-szerkeszto-vagas-lista.png", 10, 247, 243, 120)?;
-    p.kattint(500.0, 240.0);
-    assert!(!p.app.global::<VagasAllapot>().get_lista_nyitva(), "kívülre kattintva záródjon a lista");
+    p.varj("a képarány-lista kinyílt", |p| {
+        p.app.global::<VagasAllapot>().get_lista_nyitva()
+    })?;
+    meres(
+        &mut p,
+        "crop-aranylista",
+        "picasapy-szerkeszto-vagas-lista.png",
+        10,
+        247,
+        243,
+        120,
+    )?;
+    let (kep_x, kep_y, kep_szel, kep_mag) = p.festett_kep_doboz();
+    p.kattint(kep_x + kep_szel / 2.0, kep_y + kep_mag / 2.0);
+    assert!(
+        !p.app.global::<VagasAllapot>().get_lista_nyitva(),
+        "kívülre kattintva záródjon a lista"
+    );
+    for (mag, valtozat) in [(631, "minusz5"), (641, "plusz5")] {
+        ablakmagassag_allit(&mut p, mag)?;
+        p.kattint(KOMBO.0, KOMBO.1);
+        p.varj("a lista kinyílt eltérő ablakmagasságnál", |p| {
+            p.app.global::<VagasAllapot>().get_lista_nyitva()
+        })?;
+        meres(
+            &mut p,
+            &format!("crop-aranylista-{valtozat}"),
+            "picasapy-szerkeszto-vagas-lista.png",
+            10,
+            247,
+            243,
+            120,
+        )?;
+        let (kep_x, kep_y, kep_szel, kep_mag) = p.festett_kep_doboz();
+        p.kattint(kep_x + kep_szel / 2.0, kep_y + kep_mag / 2.0);
+        assert!(
+            !p.app.global::<VagasAllapot>().get_lista_nyitva(),
+            "eltérő ablakmagasságnál kívülre kattintva is záródjon a lista"
+        );
+    }
     p.kattint(KOMBO.0, KOMBO.1);
-    p.varj("a lista újra kinyílt", |p| p.app.global::<VagasAllapot>().get_lista_nyitva())?;
+    p.varj("a lista újra kinyílt", |p| {
+        p.app.global::<VagasAllapot>().get_lista_nyitva()
+    })?;
     p.kattint(131.0, LISTA_ELSO_SOR + 20.0 * 14.0);
-    p.varj("az egyéni arány párbeszéde megnyílt", |p| p.app.global::<VagasAllapot>().get_parbeszed() == 1)?;
+    p.varj("az egyéni arány párbeszéde megnyílt", |p| {
+        p.app.global::<VagasAllapot>().get_parbeszed() == 1
+    })?;
     p.billentyu(Key::RightArrow);
-    assert_eq!(p.kezelo.allapot.borrow().nezett, Some(0), "a modális párbeszéd alatti billentyű nem lapozhat");
+    assert_eq!(
+        p.kezelo.allapot.borrow().nezett,
+        Some(0),
+        "a modális párbeszéd alatti billentyű nem lapozhat"
+    );
     p.billentyu(Key::Escape);
-    p.varj("a párbeszéd bezárult", |p| p.app.global::<VagasAllapot>().get_parbeszed() == 0)?;
-    assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop", "a párbeszéd bezárásakor a Vágás maradjon nyitva");
-    kijelol(&mut p)?;
+    p.varj("a párbeszéd bezárult", |p| {
+        p.app.global::<VagasAllapot>().get_parbeszed() == 0
+    })?;
+    assert_eq!(
+        p.app.get_szerkeszto_allapot().aktiv_eszkoz,
+        "crop",
+        "a párbeszéd bezárásakor a Vágás maradjon nyitva"
+    );
     p.billentyu(Key::RightArrow);
-    assert_eq!(p.kezelo.allapot.borrow().nezett, Some(1));
+    assert_eq!(
+        p.kezelo.allapot.borrow().nezett,
+        Some(1),
+        "a párbeszéd bezárása után azonnal visszatérjen a fő billentyűfókusz"
+    );
     assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop");
-    assert!(!p.app.global::<VagasAllapot>().get_sel_van(), "lapozáskor a régi kép kijelölése azonnal tűnjön el");
+    assert!(
+        !p.app.global::<VagasAllapot>().get_sel_van(),
+        "a lapozás után a régi kijelölés tűnjön el"
+    );
     p.varj("a második kép betöltődött Vágásban", |p| {
         p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
             && p.kezelo.szerkeszto.borrow().foto_ut().is_some()
     })?;
     kijelol(&mut p)?;
-    p.billentyu(Key::RightArrow);
+    p.app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: "Enter".into(),
+    });
+    p.app.window().dispatch_event(WindowEvent::KeyReleased {
+        text: "Enter".into(),
+    });
     assert_eq!(p.kezelo.allapot.borrow().nezett, Some(2));
+    assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop");
+    assert!(
+        !p.app.global::<VagasAllapot>().get_sel_van(),
+        "lapozáskor a régi kép kijelölése azonnal tűnjön el"
+    );
     p.varj("az utolsó kép betöltődött Vágásban", |p| {
         p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
             && p.kezelo.szerkeszto.borrow().foto_ut().is_some()
     })?;
     kijelol(&mut p)?;
-    p.app.window().dispatch_event(WindowEvent::KeyPressed { text: "Enter".into() });
-    p.app.window().dispatch_event(WindowEvent::KeyReleased { text: "Enter".into() });
-    assert!(p.app.get_nezo_nyitva(), "az utolsó képen a numerikus Enter ne zárja be a nézőt");
+    p.app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: "Enter".into(),
+    });
+    p.app.window().dispatch_event(WindowEvent::KeyReleased {
+        text: "Enter".into(),
+    });
+    assert!(
+        p.app.get_nezo_nyitva(),
+        "az utolsó képen a numerikus Enter ne zárja be a nézőt"
+    );
     assert_eq!(p.kezelo.allapot.borrow().nezett, Some(2));
-    assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop", "az utolsó képen a Vágás maradjon nyitva");
+    assert_eq!(
+        p.app.get_szerkeszto_allapot().aktiv_eszkoz,
+        "crop",
+        "az utolsó képen a Vágás maradjon nyitva"
+    );
 
     p.kattint(192.0, 413.0);
-    p.varj("a Vágás bezárult", |p| p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty())?;
+    p.varj("a Vágás bezárult", |p| {
+        p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+    })?;
     p.kattint(140.0, 152.0);
-    p.varj("a Kiegyenesítés megnyílt", |p| p.app.get_szerkeszto_allapot().aktiv_eszkoz == "tilt")?;
+    p.varj("a Kiegyenesítés megnyílt", |p| {
+        p.app.get_szerkeszto_allapot().aktiv_eszkoz == "tilt"
+    })?;
     p.billentyu(Key::LeftArrow);
-    assert_eq!(p.kezelo.allapot.borrow().nezett, Some(1), "Kiegyenesítés közben a nyíl zárjon és lapozzon");
+    assert_eq!(
+        p.kezelo.allapot.borrow().nezett,
+        Some(1),
+        "Kiegyenesítés közben a nyíl zárjon és lapozzon"
+    );
     assert!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty());
-    p.kattint(72.0, 97.0);
-    assert_eq!(p.app.global::<EffektAllapot>().get_ful(), 1);
-    p.billentyu(Key::Return);
-    assert!(p.app.get_nezo_nyitva(), "nyitott csúszkás effektpanelnél az Enter lapozzon a néző bezárása helyett");
-    assert_eq!(p.kezelo.allapot.borrow().nezett, Some(2));
     Ok(())
 }
 
@@ -279,14 +513,26 @@ fn tdd580_picasa_ini_arcai_a_valodi_vagas_javaslatba_kerulnek() -> Result<(), St
     .map_err(|hiba| hiba.to_string())?;
     vagas_megnyit(&mut p)?;
     let faces = crate::szerkeszto_vagas::ini_arcok_olvasasa(&album.join("Picasa.ini"), "kep-0.png");
-    assert!(!faces.is_empty(), "a Picasa.ini fallback arcai beolvashatók");
+    assert!(
+        !faces.is_empty(),
+        "a Picasa.ini fallback arcai beolvashatók"
+    );
     let foto = &fotok[0];
-    let kep = image::open(&foto.ut).map_err(|hiba| hiba.to_string())?.into_rgb8();
+    let kep = image::open(&foto.ut)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
     let vart = crate::vagas_javaslat::vagas_javaslatok(&kep, &faces, 0.0);
     let arc_nelkul = crate::vagas_javaslat::vagas_javaslatok(&kep, &[], 0.0);
     let tenyleges = p.app.global::<VagasAllapot>().get_javaslatok();
     assert_eq!(tenyleges.row_count(), 3);
-    assert!((tenyleges.row_data(0).ok_or("nincs első javaslat")?.bal - vart[0].keret.bal as f32).abs() < 0.002, "a Picasa.ini arcából származó első javaslat bal széle eltér");
-    assert!((vart[0].keret.bal - arc_nelkul[0].keret.bal).abs() > 0.01, "a próbaarc ténylegesen módosítsa a javaslatot");
+    assert!(
+        (tenyleges.row_data(0).ok_or("nincs első javaslat")?.bal - vart[0].keret.bal as f32).abs()
+            < 0.002,
+        "a Picasa.ini arcából származó első javaslat bal széle eltér"
+    );
+    assert!(
+        (vart[0].keret.bal - arc_nelkul[0].keret.bal).abs() > 0.01,
+        "a próbaarc ténylegesen módosítsa a javaslatot"
+    );
     Ok(())
 }
