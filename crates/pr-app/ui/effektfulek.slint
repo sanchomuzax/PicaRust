@@ -38,6 +38,7 @@ export global EffektAllapot {
     in-out property <int> sugo-csempe;
     in-out property <bool> param-panel-nyitva;
     in-out property <bool> param-panel-felfuggesztve;
+    in-out property <bool> param-preview-fuggoben: false;
     in-out property <int> param-pipetta-cel: -1;
     in-out property <[string]> param-recent-hexek: ["", "", "", "", ""];
     in-out property <[color]> param-recent-szinek: [#00000000, #00000000, #00000000, #00000000, #00000000];
@@ -60,6 +61,7 @@ export global EffektAllapot {
         if (self.param-panel-nyitva) {
             if (!self.param-panel-felfuggesztve) {
                 self.param-panel-felfuggesztve = true;
+                self.param-preview-fuggoben = false;
                 self.param-szinvalaszto-nyitva = false;
                 self.param-pipetta-cel = -1;
             }
@@ -73,6 +75,7 @@ export global EffektAllapot {
             self.ful = 0;
         }
         self.param-panel-felfuggesztve = false;
+        self.param-preview-fuggoben = false;
         self.param-szinvalaszto-nyitva = false;
         self.param-pipetta-cel = -1;
         self.param-megse();

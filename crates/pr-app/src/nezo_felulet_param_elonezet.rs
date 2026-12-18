@@ -9,6 +9,19 @@ use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, EffektAllapot};
 
+const PARAM_ELONEZET_MAX: (u32, u32) = (192, 128);
+
+pub(super) fn meret(app: &AppWindow) -> (u32, u32) {
+    let ablak = app
+        .window()
+        .size()
+        .to_logical(app.window().scale_factor());
+    (
+        ((ablak.width - 280.0).max(1.0) as u32).min(PARAM_ELONEZET_MAX.0),
+        ((ablak.height - 46.0).max(1.0) as u32).min(PARAM_ELONEZET_MAX.1),
+    )
+}
+
 pub(super) fn kezeld(
     app: &AppWindow,
     allapot: &RefCell<Allapot>,
@@ -60,15 +73,7 @@ pub(super) fn kezeld(
     if vegleges {
         munkas.render(id, verzio, eredeti, lanc, crop);
     } else {
-        let ablak = app
-            .window()
-            .size()
-            .to_logical(app.window().scale_factor());
-        let meret = (
-            (ablak.width - 280.0).max(1.0) as u32,
-            (ablak.height - 46.0).max(1.0) as u32,
-        );
-        munkas.render_kepernyomerettel(id, verzio, eredeti, lanc, crop, meret);
+        munkas.render_kepernyomerettel(id, verzio, eredeti, lanc, crop, meret(app));
     }
     true
 }

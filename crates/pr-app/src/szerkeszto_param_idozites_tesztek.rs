@@ -18,6 +18,12 @@ fn render_meretek(p: &Proba) -> Vec<(u32, u32)> {
         .map_or_else(Vec::new, SzerkesztoMunkas::render_meretek)
 }
 
+fn preview_fuggoben(p: &Proba) -> bool {
+    p.app
+        .global::<crate::EffektAllapot>()
+        .get_param_preview_fuggoben()
+}
+
 fn feldolgoz(p: &mut Proba) {
     slint::platform::update_timers_and_animations();
     p.kezelo.utem(&p.app);
@@ -34,16 +40,6 @@ fn varj(p: &mut Proba, hatarido: Duration, kesz: impl Fn(&Proba) -> bool) -> Res
         std::thread::sleep(Duration::from_millis(1));
     }
     Err("időtúllépés: nem érkezett meg az előnézeti állapot".to_owned())
-}
-
-fn csendes(p: &mut Proba, idotartam: Duration, darab: usize) {
-    let hatarido = Instant::now() + idotartam;
-    while Instant::now() < hatarido {
-        slint::platform::update_timers_and_animations();
-        p.kezelo.utem(&p.app);
-        assert_eq!(render_meretek(p).len(), darab, "a húzás alatt összevont render még nem indul");
-        std::thread::sleep(Duration::from_millis(1));
-    }
 }
 
 #[test]
@@ -95,24 +91,29 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
         position: LogicalPosition::new(slider_start, slider_y),
         button: PointerEventButton::Left,
     });
-    csendes(&mut p, Duration::from_millis(30), alap_meretek);
-    for (x, varakozas) in [(slider_middle, 30), (slider_end, 45)] {
+    assert!(preview_fuggoben(&p), "a csúszka elindította a 60 ms-os timert");
+    assert_eq!(render_meretek(&p).len(), alap_meretek, "az időzítő lejárta előtt nincs renderkérés");
+
+    for (x, leiras) in [
+        (slider_middle, "a második húzás újraindította a timert"),
+        (slider_end, "a harmadik húzás is újraindította a timert"),
+    ] {
         p.app.window().dispatch_event(WindowEvent::PointerMoved {
             position: LogicalPosition::new(x, slider_y),
         });
-        csendes(&mut p, Duration::from_millis(varakozas), alap_meretek);
+        assert!(preview_fuggoben(&p), "{leiras}");
+        assert_eq!(render_meretek(&p).len(), alap_meretek, "a timer újraindítása nem renderel");
     }
-    varj(&mut p, Duration::from_millis(200), |p| {
-        render_meretek(p).len() > alap_meretek
-    })
-    .map_err(|hiba| format!("az összevont előnézet: {hiba}"))?;
+
+    varj(&mut p, Duration::from_secs(3), |p| !preview_fuggoben(p))
+        .map_err(|hiba| format!("a csúszka előnézeti timere nem járt le: {hiba}"))?;
     let meretek = render_meretek(&p);
     assert_eq!(meretek.len(), alap_meretek + 1, "a húzás közbeni rajzolási kérések összevonódnak");
     let (elo_nezeti_szel, elo_nezeti_mag) = *meretek.last().ok_or("nincs előnézeti render")?;
     assert_eq!(
         (elo_nezeti_szel, elo_nezeti_mag),
-        elonezet.kepernyo_meret(720, 634),
-        "húzás közben a render a képernyő méretéhez igazodik"
+        elonezet.kepernyo_meret(192, 128),
+        "húzás közben a render gyors, kicsinyített előnézetet használ"
     );
 
     p.app.window().dispatch_event(WindowEvent::PointerReleased {

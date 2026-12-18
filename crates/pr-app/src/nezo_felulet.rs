@@ -751,7 +751,18 @@ fn elonezet_kuldese(
     let verzio = szerkeszto.verzio();
     let crop = szerkeszto.crop().map(str::to_owned);
     app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-    munkas.render(id, verzio, eredeti, lanc, crop);
+    if szerkeszto.effekt_piszkozat_aktiv() {
+        munkas.render_kepernyomerettel(
+            id,
+            verzio,
+            eredeti,
+            lanc,
+            crop,
+            param_elonezet::meret(app),
+        );
+    } else {
+        munkas.render(id, verzio, eredeti, lanc, crop);
+    }
 }
 
 /// A megváltozott lánc megjelenítése és mentése: új felületi állapot, kép-renderelés és ini-írás.

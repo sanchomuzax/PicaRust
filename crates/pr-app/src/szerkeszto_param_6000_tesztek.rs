@@ -59,6 +59,13 @@ fn varj_renderre(p: &mut Proba, id: usize, verzio: u64) -> Result<Duration, Stri
     }
 }
 
+fn render_meretek(p: &Proba) -> Vec<(u32, u32)> {
+    p.kezelo
+        .szerkeszto_munkas
+        .as_ref()
+        .map_or_else(Vec::new, SzerkesztoMunkas::render_meretek)
+}
+
 fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
     let meret = p.app.window().size();
     let kep = p
@@ -111,12 +118,39 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
 
         p.kattint(164.0, 97.0);
         varj_csempekre(&mut p)?;
+        let panel_render_alap = render_meretek(&p).len();
         p.kattint(227.0, 165.0); // Holga.
         varj_hosszu(&mut p, "a Holga paraméterpanel megnyitása", |p| {
             p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva()
         })?;
+        let panel_render = render_meretek(&p)
+            .get(panel_render_alap)
+            .copied()
+            .ok_or("a Holga-panel nyitása nem indított előnézeti rendert")?;
+        let panel_elonezeti_meret = p
+            .kezelo
+            .szerkeszto
+            .borrow()
+            .elonezet()
+            .ok_or("nincs renderelendő előnézet")?
+            .kepernyo_meret(192, 128);
+        assert_eq!(panel_render, panel_elonezeti_meret, "a panelnyitás is kicsinyített előnézetet használ");
         let panel_verzio = p.kezelo.szerkeszto.borrow().verzio();
         let id = p.kezelo.szerkeszto.borrow().kep_id().ok_or("nincs aktív kép")?;
+        let elonezeti_meret = p
+            .kezelo
+            .szerkeszto
+            .borrow()
+            .elonezet()
+            .ok_or("nincs renderelendő előnézet")?
+            .kepernyo_meret(192, 128);
+        let slider_render_alap = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs renderelő munkás")?
+            .render_meretek()
+            .len();
         let slider_kezd = Instant::now();
         let slider_start = LogicalPosition::new(175.0, 187.5);
         let slider_veg = LogicalPosition::new(210.0, 187.5);
@@ -131,11 +165,23 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
         assert!(slider_verzio > panel_verzio, "a csúszkahúzás renderkérést ad");
         varj_renderre(&mut p, id, slider_verzio)?;
         let slider_ido = slider_kezd.elapsed();
+        let slider_meret = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs renderelő munkás")?
+            .render_meretek()
+            .get(slider_render_alap)
+            .copied()
+            .ok_or("a csúszkahúzás nem küldött előnézeti rendert")?;
+        assert_eq!(slider_meret, elonezeti_meret, "húzás közben kicsinyített előnézet készül");
         meresi_sor("Holga csúszka egéresemény", slider_ido)?;
         assert!(
             slider_ido <= Duration::from_millis(300),
-            "a csúszka-előnézet {} ms, legfeljebb 300 ms lehet",
-            slider_ido.as_millis()
+            "a csúszka-előnézet {} ms ({}x{}), legfeljebb 300 ms lehet",
+            slider_ido.as_millis(),
+            slider_meret.0,
+            slider_meret.1
         );
         p.app.window().dispatch_event(WindowEvent::PointerReleased {
             position: slider_veg,

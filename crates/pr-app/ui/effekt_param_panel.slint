@@ -228,11 +228,21 @@ export component EffektParamPanel inherits Rectangle {
 
     elonezet-idozito := Timer {
         interval: 60ms;
-        triggered => { elonezet-idozito.stop(); root.param-preview(); }
+        triggered => {
+            elonezet-idozito.stop();
+            EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+            root.param-preview();
+        }
     }
 
-    function elonezet-ujraindit() { elonezet-idozito.restart(); }
-    function elonezet-leallit() { elonezet-idozito.stop(); }
+    function elonezet-ujraindit() {
+        elonezet-idozito.restart();
+        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+    }
+    function elonezet-leallit() {
+        elonezet-idozito.stop();
+        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+    }
 
     pure function param-sor-magassag(index: int) -> length {
         if (index >= 0 && index < root.adatok.length) {
@@ -374,10 +384,20 @@ export component EffektFokuszPont inherits Rectangle {
     callback param-preview();
     elonezet-idozito := Timer {
         interval: 60ms;
-        triggered => { elonezet-idozito.stop(); root.param-preview(); }
+        triggered => {
+            elonezet-idozito.stop();
+            EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+            root.param-preview();
+        }
     }
-    function elonezet-ujraindit() { elonezet-idozito.restart(); }
-    function elonezet-leallit() { elonezet-idozito.stop(); }
+    function elonezet-ujraindit() {
+        elonezet-idozito.restart();
+        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+    }
+    function elonezet-leallit() {
+        elonezet-idozito.stop();
+        EffektAllapot.param-preview-fuggoben = elonezet-idozito.running;
+    }
     background: #00000000;
     property <float> kep-arany: root.kep.height == 0 ? 1 : root.kep.width / root.kep.height;
     property <float> terulet-arany: root.height == 0 ? 1 : root.width / root.height;
