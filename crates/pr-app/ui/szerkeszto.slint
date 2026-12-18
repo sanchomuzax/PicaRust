@@ -633,12 +633,20 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         adatok: EffektAllapot.parameterek;
         cim: EffektAllapot.param-panel-cim;
         param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
+        param-csuszka-vege(index, ertek) => {
+            EffektAllapot.param-csuszka(index, ertek);
+            root.esemeny("param-final", 0);
+        }
         param-puck(x, y) => { EffektAllapot.param-puck(x, y); }
         param-jelolo(index, ertek) => { EffektAllapot.param-jelolo(index, ertek); }
         param-szin(index, szin) => { EffektAllapot.param-szin(index, szin); }
         param-spektrum(index, x, y) => { EffektAllapot.param-spektrum(index, x, y); }
-        alkalmaz => { EffektAllapot.param-pipetta-cel = -1; EffektAllapot.param-alkalmaz(); }
+        alkalmaz => {
+            EffektAllapot.param-pipetta-cel = -1;
+            EffektAllapot.param-alkalmaz();
+        }
         megse => { EffektAllapot.param-panel-megse(); }
+        param-preview => { root.esemeny("param-preview", 0); }
     }
 
     undo-sor := EditorUndoRow {
@@ -647,7 +655,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
             EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
                 : EffektAllapot.ful == 1 ? 316px : 297px);
         allapot: root.allapot;
-        felfuggesztve: EffektAllapot.param-panel-felfuggesztve;
+        felfuggesztve: EffektAllapot.param-panel-nyitva || EffektAllapot.param-panel-felfuggesztve;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 }
@@ -693,6 +701,11 @@ export component NezoSzerkeszto inherits Rectangle {
             adatok: EffektAllapot.parameterek;
             param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
             param-puck(x, y) => { EffektAllapot.param-puck(x, y); }
+            param-puck-vege(x, y) => {
+                EffektAllapot.param-puck(x, y);
+                root.esemeny("param-final", 0);
+            }
+            param-preview => { root.esemeny("param-preview", 0); }
         }
         if EffektAllapot.param-panel-nyitva && EffektAllapot.param-pipetta-cel >= 0
             && root.kep.width > 0 && root.kep.height > 0: TouchArea {

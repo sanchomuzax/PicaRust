@@ -35,6 +35,8 @@ mod finomhangolas;
 mod param_panel;
 #[path = "szerkeszto_param_6000_tesztek.rs"]
 mod param_panel_nagy_kep;
+#[path = "szerkeszto_param_idozites_tesztek.rs"]
+mod param_panel_idozites;
 
 const VARAKOZAS: Duration = Duration::from_secs(5);
 

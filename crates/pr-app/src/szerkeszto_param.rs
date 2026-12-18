@@ -189,6 +189,10 @@ impl Szerkeszto {
         Some(lanc)
     }
 
+    pub(crate) fn effekt_piszkozat_vegleges_elonezet(&mut self) -> Option<String> {
+        self.effekt_piszkozat_frissult()
+    }
+
     pub(crate) fn effekt_piszkozat_alkalmazasa(&mut self) -> bool {
         let Some(piszkozat) = self.effekt_piszkozat.take() else {
             return false;

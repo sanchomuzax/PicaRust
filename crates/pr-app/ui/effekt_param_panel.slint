@@ -7,6 +7,7 @@ component EffektParamCsuszka inherits Rectangle {
     in property <float> ertek;
     in property <int> index;
     callback ertek-valtozott(int, float);
+    callback veglegesult(int, float);
 
     width: 191px;
     height: 27px;
@@ -24,14 +25,21 @@ component EffektParamCsuszka inherits Rectangle {
                 || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
                 return reject;
             }
-            if (event.text == Key.LeftArrow) {
+            if (event.text == "+" || event.text == "=") {
+                root.ertek-valtozott(root.index,
+                    clamp(root.ertek + root.billentyu-lepes, root.minimum, root.maximum));
+                return accept;
+            }
+            if (event.text == "-" || event.text == "_") {
                 root.ertek-valtozott(root.index,
                     clamp(root.ertek - root.billentyu-lepes, root.minimum, root.maximum));
                 return accept;
             }
-            if (event.text == Key.RightArrow) {
-                root.ertek-valtozott(root.index,
-                    clamp(root.ertek + root.billentyu-lepes, root.minimum, root.maximum));
+            reject
+        }
+        key-released(event) => {
+            if (event.text == "+" || event.text == "=" || event.text == "-" || event.text == "_") {
+                root.veglegesult(root.index, root.ertek);
                 return accept;
             }
             reject
@@ -85,7 +93,7 @@ component EffektParamCsuszka inherits Rectangle {
                 fokusz.focus();
                 root.ertek-valtozott(root.index, root.meres(self.mouse-x));
             } else if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up {
-                root.ertek-valtozott(root.index, root.meres(self.mouse-x));
+                root.veglegesult(root.index, root.meres(self.mouse-x));
             }
         }
     }
@@ -139,6 +147,7 @@ component EffektParamSor inherits Rectangle {
     in property <EffektParamAdat> adat;
     in property <int> index;
     callback csuszka(int, float);
+    callback csuszka-vege(int, float);
     callback jelolo(int, bool);
     callback szin(int, string);
     callback spektrum();
@@ -155,6 +164,7 @@ component EffektParamSor inherits Rectangle {
         x: 34.5px; y: 17px;
         minimum: root.adat.minimum; maximum: root.adat.maximum; ertek: root.adat.ertek; index: root.index;
         ertek-valtozott(i, ertek) => { root.csuszka(i, ertek); }
+        veglegesult(i, ertek) => { root.csuszka-vege(i, ertek); }
     }
     if root.adat.fajta == "jelolo": Rectangle {
         x: 0px; y: 3px; width: 14px; height: 14px;
@@ -200,6 +210,8 @@ export component EffektParamPanel inherits Rectangle {
     in property <[EffektParamAdat]> adatok;
     in property <string> cim;
     callback param-csuszka(int, float);
+    callback param-csuszka-vege(int, float);
+    callback param-preview();
     callback param-puck(float, float);
     callback param-jelolo(int, bool);
     callback param-szin(int, string);
@@ -213,6 +225,14 @@ export component EffektParamPanel inherits Rectangle {
     property <[string]> spectrum-hex: ["#ffbfbf", "#ffdfbf", "#ffffbf", "#dfffbf", "#bfffbf", "#bfffdf", "#bfffff", "#bfdfff", "#bfbfff", "#dfbfff", "#ffbfff", "#ffbfdf", "#e39292", "#e3ba92", "#e3e392", "#bae392", "#92e392", "#92e3ba", "#92e3e3", "#92bae3", "#9292e3", "#ba92e3", "#e392e3", "#e392ba", "#c66a6a", "#c6986a", "#c6c66a", "#98c66a", "#6ac66a", "#6ac698", "#6ac6c6", "#6a98c6", "#6a6ac6", "#986ac6", "#c66ac6", "#c66a98", "#aa4949", "#aa7949", "#aaaa49", "#79aa49", "#49aa49", "#49aa79", "#49aaaa", "#4979aa", "#4949aa", "#7949aa", "#aa49aa", "#aa4979", "#8d2d2d", "#8d5d2d", "#8d8d2d", "#5d8d2d", "#2d8d2d", "#2d8d5d", "#2d8d8d", "#2d5d8d", "#2d2d8d", "#5d2d8d", "#8d2d8d", "#8d2d5d", "#711818", "#714518", "#717118", "#457118", "#187118", "#187145", "#187171", "#184571", "#181871", "#451871", "#711871", "#711845", "#550909", "#552f09", "#555509", "#2f5509", "#095509", "#09552f", "#095555", "#092f55", "#090955", "#2f0955", "#550955", "#55092f", "#380000", "#381c00", "#383800", "#1c3800", "#003800", "#00381c", "#003838", "#001c38", "#000038", "#1c0038", "#380038", "#38001c"];
     property <[color]> sample-szinek: [#63001e, #b10039, #895227, #c47338, #d39815, #e9a518, #ffbd00, #ffd154, #c8c866, #e3e274, #629c33, #85cd44, #8ab28d, #a8d8ab, #00727c, #00b2bd, #87a2b0, #a6c7d7, #a9d1e7, #cde7f6, #007bc4, #0091e1, #002455, #004baa, #586695, #778cca, #38175a, #692dac, #c88dac, #e3a1c4];
     property <[string]> sample-hex: ["#63001e", "#b10039", "#895227", "#c47338", "#d39815", "#e9a518", "#ffbd00", "#ffd154", "#c8c866", "#e3e274", "#629c33", "#85cd44", "#8ab28d", "#a8d8ab", "#00727c", "#00b2bd", "#87a2b0", "#a6c7d7", "#a9d1e7", "#cde7f6", "#007bc4", "#0091e1", "#002455", "#004baa", "#586695", "#778cca", "#38175a", "#692dac", "#c88dac", "#e3a1c4"];
+
+    elonezet-idozito := Timer {
+        interval: 60ms;
+        triggered => { elonezet-idozito.stop(); root.param-preview(); }
+    }
+
+    function elonezet-ujraindit() { elonezet-idozito.restart(); }
+    function elonezet-leallit() { elonezet-idozito.stop(); }
 
     pure function param-sor-magassag(index: int) -> length {
         if (index >= 0 && index < root.adatok.length) {
@@ -251,7 +271,8 @@ export component EffektParamPanel inherits Rectangle {
             }
             for adat[i] in root.adatok: EffektParamSor {
                 adat: adat; index: i;
-                csuszka(idx, ertek) => { root.param-csuszka(idx, ertek); }
+                csuszka(idx, ertek) => { root.elonezet-ujraindit(); root.param-csuszka(idx, ertek); }
+                csuszka-vege(idx, ertek) => { root.elonezet-leallit(); root.param-csuszka-vege(idx, ertek); }
                 jelolo(idx, ertek) => { root.param-jelolo(idx, ertek); }
                 szin(idx, ertek) => { root.param-szin(idx, ertek); }
                 spektrum => { root.aktiv-szin = i; EffektAllapot.param-szinvalaszto-nyitva = true; }
@@ -349,6 +370,14 @@ export component EffektFokuszPont inherits Rectangle {
     in property <[EffektParamAdat]> adatok;
     callback param-csuszka(int, float);
     callback param-puck(float, float);
+    callback param-puck-vege(float, float);
+    callback param-preview();
+    elonezet-idozito := Timer {
+        interval: 60ms;
+        triggered => { elonezet-idozito.stop(); root.param-preview(); }
+    }
+    function elonezet-ujraindit() { elonezet-idozito.restart(); }
+    function elonezet-leallit() { elonezet-idozito.stop(); }
     background: #00000000;
     property <float> kep-arany: root.kep.height == 0 ? 1 : root.kep.width / root.kep.height;
     property <float> terulet-arany: root.height == 0 ? 1 : root.width / root.height;
@@ -372,9 +401,18 @@ export component EffektFokuszPont inherits Rectangle {
             pointer-event(esemeny) => {
                 if (esemeny.kind == PointerEventKind.down && esemeny.button == PointerEventButton.left)
                     || (esemeny.kind == PointerEventKind.move && self.pressed) {
+                    root.elonezet-ujraindit();
                     let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
                     let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
                     root.param-puck(
+                        root.irany ? nx * 2 - 1 : nx,
+                        root.irany ? ny * 2 - 1 : ny
+                    );
+                } else if (esemeny.kind == PointerEventKind.up && esemeny.button == PointerEventButton.left) {
+                    root.elonezet-leallit();
+                    let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
+                    let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
+                    root.param-puck-vege(
                         root.irany ? nx * 2 - 1 : nx,
                         root.irany ? ny * 2 - 1 : ny
                     );

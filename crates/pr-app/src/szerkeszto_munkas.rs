@@ -18,6 +18,7 @@ struct RenderMunka {
     eredeti: Elonezet,
     lanc: String,
     crop: Option<String>,
+    kepernyo_meret: Option<(u32, u32)>,
 }
 
 struct MentesMunka {
@@ -59,6 +60,8 @@ pub(crate) struct SzerkesztoMunkas {
     mentes_kapu: MentesTesztKapu,
     #[cfg(test)]
     render_kapu: RenderTesztKapu,
+    #[cfg(test)]
+    render_meretek: Arc<Mutex<Vec<(u32, u32)>>>,
 }
 
 #[derive(Default)]
@@ -86,6 +89,8 @@ impl SzerkesztoMunkas {
         let mentes_kapu_szalu = Arc::clone(&mentes_kapu);
         #[cfg(test)]
         let render_kapu: RenderTesztKapu = Arc::new(Mutex::new(None));
+        #[cfg(test)]
+        let render_meretek = Arc::new(Mutex::new(Vec::new()));
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
         let render_eredmeny = eredmeny_ki.clone();
@@ -142,17 +147,28 @@ impl SzerkesztoMunkas {
                         let _ = elert.send(());
                         let _ = feloldas.recv();
                     }
+                    let RenderMunka {
+                        id,
+                        verzio,
+                        eredeti,
+                        lanc,
+                        crop,
+                        kepernyo_meret,
+                    } = munka;
+                    let eredeti = kepernyo_meret.map_or(eredeti.clone(), |(szel, mag)| {
+                        eredeti.kepernyo_mereture(szel, mag)
+                    });
                     let kep = crate::szerkeszto::render_vagassal(
-                        &munka.eredeti.kep,
-                        &munka.lanc,
-                        munka.crop.as_deref(),
-                        munka.eredeti.arany,
+                        &eredeti.kep,
+                        &lanc,
+                        crop.as_deref(),
+                        eredeti.arany,
                     )
                     .map(Pixelek::from);
                     if render_eredmeny
                         .send(Eredmeny::SzerkesztoKep {
-                            id: munka.id,
-                            verzio: munka.verzio,
+                            id,
+                            verzio,
                             kep,
                         })
                         .is_err()
@@ -218,6 +234,8 @@ impl SzerkesztoMunkas {
             mentes_kapu,
             #[cfg(test)]
             render_kapu,
+            #[cfg(test)]
+            render_meretek,
         }
     }
 
@@ -229,13 +247,52 @@ impl SzerkesztoMunkas {
         lanc: String,
         crop: Option<String>,
     ) {
+        self.render_belso(id, verzio, eredeti, lanc, crop, None);
+    }
+
+    pub(crate) fn render_kepernyomerettel(
+        &self,
+        id: usize,
+        verzio: u64,
+        eredeti: Elonezet,
+        lanc: String,
+        crop: Option<String>,
+        meret: (u32, u32),
+    ) {
+        self.render_belso(id, verzio, eredeti, lanc, crop, Some(meret));
+    }
+
+    fn render_belso(
+        &self,
+        id: usize,
+        verzio: u64,
+        eredeti: Elonezet,
+        lanc: String,
+        crop: Option<String>,
+        kepernyo_meret: Option<(u32, u32)>,
+    ) {
+        #[cfg(test)]
+        if let Ok(mut meretek) = self.render_meretek.lock() {
+            meretek.push(kepernyo_meret.map_or_else(
+                || eredeti.kep.dimensions(),
+                |(szel, mag)| eredeti.kepernyo_meret(szel, mag),
+            ));
+        }
         let _ = self.render.send(RenderMunka {
             id,
             verzio,
             eredeti,
             lanc,
             crop,
+            kepernyo_meret,
         });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn render_meretek(&self) -> Vec<(u32, u32)> {
+        self.render_meretek
+            .lock()
+            .map_or_else(|_| Vec::new(), |meretek| meretek.clone())
     }
 
     /// A pipetta mintavétele a háttérszálon; a választ `Eredmeny::SzerkesztoMinta` hozza vissza.

@@ -440,6 +440,7 @@ pub(crate) fn dinamikus_szin_alpha(kulcs: &str) -> &'static str {
 mod tesztek {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::Arc;
 
     fn picasapy_katalogus() -> Result<BTreeMap<String, Vec<&'static str>>, String> {
         include_str!("../referencia/picasapy-effekt-param/katalogus.tsv")
@@ -494,11 +495,19 @@ mod tesztek {
         assert_eq!(parameterek("blur")[0].felirat, "Küszöbérték");
         assert_eq!(parameterek("backlight")[0].alap, 0.25);
         assert_eq!(parameterek("rainbow")[0].maximum, 256.0);
+        assert_eq!(parameterek("ansel")[0].szin, "#ffffff");
     }
 
     #[test]
     fn minden_effekt_katalogusa_es_csempekapuja_a_picasapy_futasaval_egyezik() -> Result<(), String> {
         let referencia = picasapy_katalogus()?;
+        let meret = (1200.0_f64, 900.0_f64);
+        let mut szerkeszto = crate::szerkeszto::Szerkeszto::betolt(1, String::new());
+        assert!(szerkeszto.kep_betoltve(
+            1,
+            String::new(),
+            Arc::new(image::RgbImage::new(meret.0 as u32, meret.1 as u32))
+        ));
         let rust_csempek: BTreeSet<_> = (2..=5)
             .flat_map(crate::effekt_katalogus::ful_csempei)
             .flat_map(|csempe| {
@@ -512,6 +521,15 @@ mod tesztek {
             .map(|oszlopok| oszlopok[0])
             .collect();
         assert_eq!(rust_csempek, picasapy_csempek, "a látható effektcsempék készlete");
+        let picasapy_szinkerek = BTreeSet::from([
+            "ansel", "colorfix", "dir_tint", "radtint", "tint", "whitept",
+        ]);
+        let rust_szinkerek: BTreeSet<_> = referencia
+            .keys()
+            .filter(|nev| dinamikus_szin_alpha(nev) == "ff")
+            .map(String::as_str)
+            .collect();
+        assert_eq!(rust_szinkerek, picasapy_szinkerek, "PicasaPy LEGACY_COLORWHEEL_EFFECTS");
 
         for (nev, oszlopok) in &referencia {
             let vart_parameterek: Vec<_> = oszlopok[4]
@@ -526,7 +544,7 @@ mod tesztek {
             let tenyleges = parameterek(nev);
             assert_eq!(tenyleges.len(), vart_parameterek.len(), "{nev}: vezérlők száma");
             for (index, (tenyleges, vart)) in
-                tenyleges.iter().zip(vart_parameterek).enumerate()
+                tenyleges.iter().zip(vart_parameterek.iter()).enumerate()
             {
                 let mezo: Vec<_> = vart.split('|').collect();
                 assert_eq!(mezo.len(), 10, "{nev}[{index}]: hibás referencia");
@@ -542,20 +560,10 @@ mod tesztek {
                 kozel(nev, tenyleges.minimum, f64_mezo(mezo[3], nev)?);
                 let vart_max = f64_mezo(mezo[4], nev)?;
                 let vart_alap = f64_mezo(mezo[5], nev)?;
-                let maximum = match tenyleges.tartomany_keplet {
-                    TartomanyKeplet::Nincs => tenyleges.maximum,
-                    TartomanyKeplet::KisebbikFele => 2000.0,
-                    TartomanyKeplet::MagassagHatoda => 4000.0 / 6.0,
-                };
-                let alap = match tenyleges.alap_keplet {
-                    AlapertekKeplet::Nincs => tenyleges.alap,
-                    AlapertekKeplet::TartomanyKozepen => {
-                        (maximum - tenyleges.minimum) / 2.0 + tenyleges.minimum
-                    }
-                    AlapertekKeplet::KisebbikTizede => 400.0,
-                };
-                kozel(&format!("{nev}[{index}] maximum"), maximum, vart_max);
-                kozel(&format!("{nev}[{index}] alap"), alap, vart_alap);
+                assert!(
+                    vart_max.is_finite() && vart_alap.is_finite(),
+                    "{nev}[{index}]: véges katalógusérték"
+                );
                 kozel(
                     &format!("{nev}[{index}] lépés"),
                     tenyleges.lepes,
@@ -574,6 +582,45 @@ mod tesztek {
                 };
                 assert_eq!(max_keplet, mezo[8], "{nev}[{index}]: max képlet");
                 assert_eq!(alap_keplet, mezo[9], "{nev}[{index}]: alap képlet");
+            }
+            if !tenyleges.is_empty() {
+                assert!(
+                    szerkeszto.effekt_piszkozat_kezdese(nev, &format!("{nev}=1")),
+                    "{nev}: a valódi képméretű paraméterpiszkozat indul"
+                );
+                let feloldott = szerkeszto.effekt_piszkozat_parameterei();
+                for (index, (adat, vart)) in
+                    feloldott.iter().zip(vart_parameterek.iter()).enumerate()
+                {
+                    let mezo: Vec<_> = vart.split('|').collect();
+                    let minimum = f64_mezo(mezo[3], nev)?;
+                    let maximum = match mezo[8] {
+                        "half_min_wh" => meret.0.min(meret.1) / 2.0,
+                        "sixth_h" => meret.1 / 6.0,
+                        "" => f64_mezo(mezo[4], nev)?,
+                        keplet => return Err(format!("{nev}[{index}]: ismeretlen max képlet {keplet}")),
+                    };
+                    let alap = match mezo[9] {
+                        "tartomany_kozepe" => (maximum - minimum) / 2.0 + minimum,
+                        "tenth_min_wh" => meret.0.min(meret.1) / 10.0,
+                        "" => f64_mezo(mezo[5], nev)?,
+                        keplet => return Err(format!("{nev}[{index}]: ismeretlen alap képlet {keplet}")),
+                    };
+                    kozel(&format!("{nev}[{index}] piszkozat minimum"), adat.minimum, minimum);
+                    kozel(&format!("{nev}[{index}] piszkozat maximum"), adat.maximum, maximum);
+                    kozel(&format!("{nev}[{index}] piszkozat alap"), adat.szam, alap);
+                    kozel(&format!("{nev}[{index}] piszkozat lépés"), adat.lepes, f64_mezo(mezo[6], nev)?);
+                    assert_eq!(adat.kulcs, tenyleges[index].kulcs, "{nev}[{index}]: piszkozat kulcs");
+                    assert_eq!(adat.felirat, tenyleges[index].felirat, "{nev}[{index}]: piszkozat felirat");
+                    if tenyleges[index].fajta == Fajta::Szin {
+                        assert_eq!(
+                            adat.szin,
+                            tenyleges[index].szin,
+                            "{nev}[{index}]: piszkozat szín"
+                        );
+                    }
+                }
+                let _ = szerkeszto.effekt_piszkozat_megse();
             }
         }
         for nev in rust_csempek {

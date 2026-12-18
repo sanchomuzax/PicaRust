@@ -46,6 +46,7 @@ fn varj_renderre(p: &mut Proba, id: usize, verzio: u64) -> Result<Duration, Stri
     let kezdet = Instant::now();
     let hatarido = kezdet + Duration::from_secs(180);
     loop {
+        slint::platform::update_timers_and_animations();
         p.kezelo.utem(&p.app);
         if !p.kezelo.szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
             let _ = p.rajzol();
@@ -117,12 +118,47 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
         let panel_verzio = p.kezelo.szerkeszto.borrow().verzio();
         let id = p.kezelo.szerkeszto.borrow().kep_id().ok_or("nincs aktív kép")?;
         let slider_kezd = Instant::now();
-        p.huz(175.0, 187.5, 210.0, 187.5);
+        let slider_start = LogicalPosition::new(175.0, 187.5);
+        let slider_veg = LogicalPosition::new(210.0, 187.5);
+        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: slider_start });
+        p.app.window().dispatch_event(WindowEvent::PointerPressed {
+            position: slider_start,
+            button: PointerEventButton::Left,
+        });
+        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: slider_veg });
+        p.kezelo.utem(&p.app);
         let slider_verzio = p.kezelo.szerkeszto.borrow().verzio();
         assert!(slider_verzio > panel_verzio, "a csúszkahúzás renderkérést ad");
         varj_renderre(&mut p, id, slider_verzio)?;
         let slider_ido = slider_kezd.elapsed();
         meresi_sor("Holga csúszka egéresemény", slider_ido)?;
+        assert!(
+            slider_ido <= Duration::from_millis(300),
+            "a csúszka-előnézet {} ms, legfeljebb 300 ms lehet",
+            slider_ido.as_millis()
+        );
+        p.app.window().dispatch_event(WindowEvent::PointerReleased {
+            position: slider_veg,
+            button: PointerEventButton::Left,
+        });
+        p.kezelo.utem(&p.app);
+        let slider_vegleges = p.kezelo.szerkeszto.borrow().verzio();
+        varj_renderre(&mut p, id, slider_vegleges)?;
+        let teljes_meret = p
+            .kezelo
+            .szerkeszto
+            .borrow()
+            .elonezet()
+            .ok_or("nincs eredeti előnézet")?
+            .kep
+            .dimensions();
+        let render_meretek = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs renderelő munkás")?
+            .render_meretek();
+        assert_eq!(render_meretek.last(), Some(&teljes_meret), "felengedéskor teljes méretű render indul");
 
         p.kattint(192.0, 329.0); // Mégse.
         p.kattint(118.0, 97.0);
@@ -133,15 +169,49 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
         })?;
         let (puck_x, puck_y) = kep_pont(&p, 0.5, 0.5)?;
         let (cel_x, cel_y) = kep_pont(&p, 0.375, 0.375)?;
-        let puck_verzio_elotte = p.kezelo.szerkeszto.borrow().verzio();
+        let puck_render_alap = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs renderelő munkás")?
+            .render_meretek()
+            .len();
+        let puck_pont = LogicalPosition::new(puck_x, puck_y);
+        let puck_veg = LogicalPosition::new(cel_x, cel_y);
         let puck_kezd = Instant::now();
-        p.huz(puck_x, puck_y, cel_x, cel_y);
+        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: puck_pont });
+        p.app.window().dispatch_event(WindowEvent::PointerPressed {
+            position: puck_pont,
+            button: PointerEventButton::Left,
+        });
+        p.app.window().dispatch_event(WindowEvent::PointerMoved { position: puck_veg });
+        p.kezelo.utem(&p.app);
         let puck_verzio = p.kezelo.szerkeszto.borrow().verzio();
-        // A PointerPressed a kezdőpontot, a PointerMoved az új koordinátapárt küldi;
-        // mindkét egéresemény pontosan egy renderkérést ad.
-        assert_eq!(puck_verzio, puck_verzio_elotte + 2, "a lenyomás és a mozgatás egy-egy renderkérést ad");
         varj_renderre(&mut p, id, puck_verzio)?;
-        meresi_sor("Lágy fókusz puck egéresemény és render", puck_kezd.elapsed())?;
+        let puck_ido = puck_kezd.elapsed();
+        meresi_sor("Lágy fókusz puck egéresemény", puck_ido)?;
+        assert!(puck_ido <= Duration::from_millis(300), "a puck előnézete {} ms, legfeljebb 300 ms lehet", puck_ido.as_millis());
+        let puck_render_meretek = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs renderelő munkás")?
+            .render_meretek();
+        assert_eq!(puck_render_meretek.len(), puck_render_alap + 1, "az x és y együtt egy renderkérést ad");
+        p.app.window().dispatch_event(WindowEvent::PointerReleased {
+            position: puck_veg,
+            button: PointerEventButton::Left,
+        });
+        p.kezelo.utem(&p.app);
+        let puck_vegleges = p.kezelo.szerkeszto.borrow().verzio();
+        varj_renderre(&mut p, id, puck_vegleges)?;
+        let puck_render_meretek = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs renderelő munkás")?
+            .render_meretek();
+        assert_eq!(puck_render_meretek.last(), Some(&teljes_meret), "puck felengedéskor teljes méretű render indul");
         Ok(())
     })
     .join()

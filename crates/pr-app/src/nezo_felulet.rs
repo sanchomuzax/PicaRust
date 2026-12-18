@@ -26,6 +26,8 @@ pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
 mod szin_mru;
 #[path = "nezo_felulet_param_puck.rs"]
 mod param_puck;
+#[path = "nezo_felulet_param_elonezet.rs"]
+mod param_elonezet;
 #[path = "nezo_felulet_param_spektrum.rs"]
 mod param_spektrum;
 
@@ -355,12 +357,15 @@ fn effekt_param_esemeny(
     let Some((eredeti, lanc, verzio, crop, mentes)) = eredmeny else {
         return;
     };
+    let osszevont_elonezet = matches!(esemeny, EffektParamEsemeny::Csuszka(..) | EffektParamEsemeny::Puck(..));
     if let EffektParamEsemeny::Szin(_, szin) = esemeny {
         param_recent_szin(app, szin, iro);
     }
     frissit_effekt_param_panel(app, &szerkeszto.borrow());
     app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
-    munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
+    if !osszevont_elonezet {
+        munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
+    }
     if mentes {
         let mentes_sorszam =
             allapot
@@ -638,6 +643,9 @@ pub(super) fn bekot_visszahivasok(
     );
     app.on_szerkeszto_esemeny(move |muvelet, ertek| {
         let Some(app) = gyenge.upgrade() else { return };
+        if param_elonezet::kezeld(&app, &a, &szerkeszto, munkas.as_ref(), &muvelet) {
+            return;
+        }
         if app.global::<EffektAllapot>().get_param_panel_nyitva()
             && matches!(muvelet.as_str(), "undo" | "redo")
         {
@@ -705,20 +713,10 @@ pub(super) fn bekot_visszahivasok(
                     muvelet == "effekt-shift",
                 ),
                 "undo" => {
-                    let volt_piszkozat = szerkeszto.effekt_piszkozat_aktiv();
-                    let kesz = szerkeszto.visszavonas();
-                    if volt_piszkozat {
-                        frissit_effekt_param_panel(&app, &szerkeszto);
-                    }
-                    kesz
+                    szerkeszto.visszavonas()
                 }
                 "redo" => {
-                    let volt_piszkozat = szerkeszto.effekt_piszkozat_aktiv();
-                    let kesz = szerkeszto.ujra();
-                    if volt_piszkozat {
-                        frissit_effekt_param_panel(&app, &szerkeszto);
-                    }
-                    kesz
+                    szerkeszto.ujra()
                 }
                 _ => false,
             };

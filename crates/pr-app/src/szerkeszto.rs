@@ -36,6 +36,40 @@ impl Elonezet {
             arany,
         }
     }
+
+    pub(crate) fn kepernyo_meret(&self, max_szel: u32, max_mag: u32) -> (u32, u32) {
+        let szelesseg = self.kep.width();
+        let magassag = self.kep.height();
+        if szelesseg == 0 || magassag == 0 || max_szel == 0 || max_mag == 0 {
+            return (szelesseg, magassag);
+        }
+        let arany = (f64::from(max_szel) / f64::from(szelesseg))
+            .min(f64::from(max_mag) / f64::from(magassag))
+            .min(1.0);
+        (
+            (f64::from(szelesseg) * arany).round().max(1.0) as u32,
+            (f64::from(magassag) * arany).round().max(1.0) as u32,
+        )
+    }
+
+    pub(crate) fn kepernyo_mereture(&self, max_szel: u32, max_mag: u32) -> Self {
+        let (szelesseg, magassag) = self.kepernyo_meret(max_szel, max_mag);
+        if (szelesseg, magassag) == self.kep.dimensions() {
+            return self.clone();
+        }
+        let arany = (f64::from(szelesseg) / f64::from(self.kep.width()))
+            .min(f64::from(magassag) / f64::from(self.kep.height()));
+        let kep = image::imageops::resize(
+            self.kep.as_ref(),
+            szelesseg,
+            magassag,
+            image::imageops::FilterType::Triangle,
+        );
+        Self {
+            kep: Arc::new(kep),
+            arany: self.arany * arany,
+        }
+    }
 }
 
 impl From<Arc<RgbImage>> for Elonezet {

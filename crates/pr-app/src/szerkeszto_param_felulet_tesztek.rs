@@ -367,15 +367,22 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         valos_huzas_felengedese(&mut p, s0_x1, s0_y);
         p.kattint(s0_x1, s0_y);
         p.app.window().dispatch_event(WindowEvent::KeyPressed {
-            text: Key::LeftArrow.into(),
+            text: "+".into(),
         });
         p.kezelo.utem(&p.app);
-        assert!((param_ertekek(&p)[0] - 88.0).abs() < 0.01);
+        assert!((param_ertekek(&p)[0] - 92.0).abs() < 0.01, "+ növeli a PicasaPy szerint");
         p.app.window().dispatch_event(WindowEvent::KeyPressed {
-            text: Key::RightArrow.into(),
+            text: "_".into(),
         });
         p.kezelo.utem(&p.app);
-        assert!((param_ertekek(&p)[0] - 90.0).abs() < 0.01);
+        assert!((param_ertekek(&p)[0] - 90.0).abs() < 0.01, "_ csökkent a PicasaPy szerint");
+        for (billentyu, vart) in [("=", 92.0), ("-", 90.0)] {
+            p.app.window().dispatch_event(WindowEvent::KeyPressed {
+                text: billentyu.into(),
+            });
+            p.kezelo.utem(&p.app);
+            assert!((param_ertekek(&p)[0] - vart).abs() < 0.01, "{billentyu} billentyű");
+        }
 
         // A Mégse gomb visszaállítja a megnyitás előtti láncot és képet.
         let holga_gomb_y = gombsor_kozepe_sorokbol(3);
@@ -413,6 +420,25 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             elonezeti_lanc,
             "az Alkalmaz egyetlen effektet rögzít"
         );
+        let alkalmazas_utani_allapot = p.app.get_szerkeszto_allapot();
+        assert_eq!(alkalmazas_utani_allapot.visszavonas.as_str(), "Visszavonás: Holga-szerű");
+        assert_eq!(alkalmazas_utani_allapot.ujra.as_str(), "Újra");
+        assert!(alkalmazas_utani_allapot.visszavonhato);
+        assert!(!alkalmazas_utani_allapot.ujranezheto);
+
+        // A nyitott paraméterpanel mellett egyik szerkesztési lépés sem mozdíthatja el a láncot.
+        p.kattint(holga_pont.0, holga_pont.1);
+        varj_hosszu(&mut p, "az alkalmazás utáni paraméterpanel", |p| {
+            p.app.global::<EffektAllapot>().get_param_panel_nyitva()
+        })?;
+        let undo_sor_y = 75.0
+            + (p.app.window().size().height as f32 - 75.0 - 36.0).min(43.0 + 376.0)
+            + 13.0;
+        p.kattint(72.0, undo_sor_y);
+        p.kattint(209.0, undo_sor_y);
+        assert!(p.kezelo.szerkeszto.borrow().effekt_piszkozat_aktiv());
+        assert_eq!(p.kezelo.szerkeszto.borrow().lanc(), elonezeti_lanc);
+        p.kattint(192.0, gombsor_kozepe_sorokbol(3));
 
         // Kattintással bezár, majd valódi dupla kattintással újranyitja ugyanazt a fotót.
         p.kattint(67.0, 52.0);
