@@ -10,6 +10,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 - A szerkesztőben működik a Vágás és a Kiegyenesítés: képarány-lista saját arányokkal, javasolt vágások, húzható keret és szögcsúszka, mentéssel és visszavonással (#552).
 - A párhuzamos próbák megbízhatóbban futnak, mert a próbafolyamat háttérszálai megtartják prioritásukat (#578).
+- Belső: a kép áthúzásának próbája megvárja a `.picasa.ini` végleges tartalmát, így nem állítja meg véletlenszerűen a kiadást. (#589)
 
 ## [0.60.0] - 2026-12-18
 
