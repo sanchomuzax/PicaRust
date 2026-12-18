@@ -313,6 +313,10 @@ fn egy_kep_athuzasa_megerosites_utan_atviszi_a_kepet_es_frissul_a_racs() -> Ered
             && k.mappa_db(&cel) == Some(2)
             && k.mappa_db(&forras) == Some(2)
     })?;
+    // a mappafigyelő a két ini megírása előtt is frissítheti a rácsot; a forrás-ini íródik utoljára
+    k.var("a forrás-ini szakasza átkerül", |_| {
+        fs::read_to_string(forras.join(".picasa.ini")).is_ok_and(|ini| !ini.contains("[a 1.jpg]"))
+    })?;
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
     assert!(!forras.join("a 1.jpg").exists());
     assert_eq!(
