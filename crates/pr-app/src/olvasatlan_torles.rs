@@ -160,7 +160,7 @@ impl Drop for OlvasatlanTorlesBefejezo {
 
 /// Az index az albumfrissítéssel és a kereséssel közös sorban dolgozik (`index_sor`).
 fn olvasottra_allit(index_ut: &Path, mappa: &Path) -> Result<bool, String> {
-    let _sor = index_sor::sorra_var();
+    let _sor = index_sor::sorra_var(index_ut);
     let mut index = Index::megnyit(index_ut).map_err(|hiba| hiba.to_string())?;
     index
         .olvasottra_allit(mappa)

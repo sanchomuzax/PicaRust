@@ -31,11 +31,14 @@ fn olvasatlan_mappa_elokeszites(p: &Proba, mappa: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn index_zarolasa() -> Result<(std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>), String> {
+fn index_zarolasa(
+    index_ut: &Path,
+) -> Result<(std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>), String> {
     let (zar_kesz_ki, zar_kesz_be) = std::sync::mpsc::channel();
     let (felold_ki, felold_be) = std::sync::mpsc::channel();
+    let index_ut = index_ut.to_path_buf();
     let index_zarolo = std::thread::spawn(move || {
-        let _sor = crate::index_sor::sorra_var();
+        let _sor = crate::index_sor::sorra_var(&index_ut);
         let _ = zar_kesz_ki.send(());
         let _ = felold_be.recv();
     });
@@ -51,7 +54,8 @@ fn a_bezaras_megvarja_az_olvasatlan_torleset_foglalt_indexsornal() -> Result<(),
     let mappa = PathBuf::from("/teszt/keptar/zeta");
     olvasatlan_mappa_elokeszites(&p, &mappa)?;
 
-    let (felold_ki, index_zarolo) = index_zarolasa()?;
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+    let (felold_ki, index_zarolo) = index_zarolasa(&index_ut)?;
     p.kezelo
         .oldalsav_kezelo
         .borrow_mut()
@@ -89,7 +93,8 @@ fn a_kilepes_megvarja_az_olvasatlan_torleset_a_kilepes_menupontnal() -> Result<(
     olvasatlan_mappa_elokeszites(&p, &mappa)?;
     let (kilepo_iro, kilepo_torles) = p.kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
 
-    let (felold_ki, index_zarolo) = index_zarolasa()?;
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+    let (felold_ki, index_zarolo) = index_zarolasa(&index_ut)?;
     p.kezelo
         .oldalsav_kezelo
         .borrow_mut()
@@ -133,6 +138,11 @@ fn a_kilepes_megvarja_az_olvasatlan_torleset_a_kilepes_menupontnal() -> Result<(
 #[test]
 fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() -> Result<(), String>
 {
+    assert_eq!(
+        crate::beallitas_tar::KILEPESI_MENTES_HATARIDO,
+        Duration::from_secs(2),
+        "a bezárási határidő két másodperc marad"
+    );
     let p = Proba::uj("kilepes_kozos_hatarido", alap_mappak(), &[])?;
     let iro = p
         .kezelo
@@ -151,7 +161,8 @@ fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() ->
         .oldalsav_kezelo
         .borrow()
         .olvasatlan_torles_varakozas();
-    let (felold_ki, index_zarolo) = index_zarolasa()?;
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+    let (felold_ki, index_zarolo) = index_zarolasa(&index_ut)?;
 
     p.kezelo
         .oldalsav_kezelo
