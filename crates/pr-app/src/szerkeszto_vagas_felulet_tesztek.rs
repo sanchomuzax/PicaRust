@@ -45,6 +45,9 @@ mod tdd580;
 #[path = "szerkeszto_vagas_param_tesztek.rs"]
 mod param_tesztek;
 
+#[path = "nezo_enter_584_tesztek.rs"]
+mod enter_584;
+
 struct VagasProba {
     ablak: Rc<MinimalSoftwareWindow>,
     app: AppWindow,
@@ -460,8 +463,15 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
             assert!(p.app.global::<VagasAllapot>().get_sel_van());
             p.billentyu(Key::Return);
             p.varj("Enter után a következő kép nyílik meg", |p| {
-                p.app.get_nezo_nyitva() && p.kezelo.allapot.borrow().nezett == Some(1)
+                p.app.get_nezo_nyitva()
+                    && p.kezelo.allapot.borrow().nezett == Some(1)
+                    && std::fs::read_to_string(&ini).is_ok_and(|s| s.contains("crop64="))
             })?;
+            assert!(
+                std::fs::read_to_string(&ini)
+                    .is_ok_and(|s| s.contains("crop64=")),
+                "A PicasaPy meres_1_crop_enter_kijeloles_nelkul.py szerint Enter elfogadja a kijelölést; a .picasa.ini-ben crop64= kell legyen"
+            );
             Ok(())
         })
         .join()
