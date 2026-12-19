@@ -451,6 +451,14 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
                 std::fs::read_to_string(&ini)
                     .is_ok_and(|s| !s.contains("crop64=") && !s.contains("crop="))
             })?;
+
+            // A valódi Enter-esemény elfogadja a kijelölést és sorozatban a következő képre lép.
+            p.huz(fx + fw * 0.2, fy + fh * 0.2, fx + fw * 0.7, fy + fh * 0.7);
+            assert!(p.app.global::<VagasAllapot>().get_sel_van());
+            p.billentyu(Key::Return);
+            p.varj("Enter után a következő kép nyílik meg", |p| {
+                p.app.get_nezo_nyitva() && p.kezelo.allapot.borrow().nezett == Some(1)
+            })?;
             Ok(())
         })
         .join()
