@@ -164,8 +164,8 @@ impl Szerkeszto {
         {
             return None;
         }
-        let _ = szam_param_beallitasa(&mut elso[0], x);
-        let _ = szam_param_beallitasa(masodik, y);
+        fokusz_koordinata_beallitasa(&mut elso[0], x);
+        fokusz_koordinata_beallitasa(masodik, y);
         self.effekt_piszkozat_frissult()
     }
 
@@ -242,6 +242,14 @@ fn ansel_mentett_szin(lanc: &str) -> Option<String> {
         };
         Some(format!("#{}", rgb.to_ascii_lowercase()))
     })
+}
+
+/// A képen húzott fókuszpont a csúszka lépésköze nélkül, a pontos helyével kerül a láncba.
+fn fokusz_koordinata_beallitasa(param: &mut FeloldottParam, ertek: f64) {
+    param.ertek = ParamErtek::Szam(ertek.clamp(
+        param.minimum.min(param.maximum),
+        param.minimum.max(param.maximum),
+    ));
 }
 
 fn szam_param_beallitasa(param: &mut FeloldottParam, ertek: f64) -> bool {

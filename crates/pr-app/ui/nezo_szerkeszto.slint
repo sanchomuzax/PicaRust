@@ -55,7 +55,8 @@ export component NezoSzerkeszto inherits Rectangle {
             source: root.kep;
             image-fit: contain;
         }
-        if EffektAllapot.param-panel-nyitva && EffektAllapot.param-pipetta-cel < 0
+        if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
+            && EffektAllapot.param-pipetta-cel < 0
             && root.allapot.aktiv_eszkoz != "crop": EffektFokuszPont {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             kep: root.kep;

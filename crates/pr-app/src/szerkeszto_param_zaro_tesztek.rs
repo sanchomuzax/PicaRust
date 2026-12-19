@@ -347,3 +347,49 @@ fn tdd550_esc_panel_megse_helyreallitja_a_lancot_es_nyitva_hagyja_a_nezot() -> R
     .join()
     .map_err(|_| "az Esc-próba pánikolt".to_owned())?
 }
+
+#[test]
+fn tdd550_a_fokuszpont_a_pontos_helyet_irja_a_lancba() {
+    let mut szerkeszto = kepmeretbol_szerkeszto();
+    assert!(szerkeszto.effekt_piszkozat_kezdese("radblur", "radblur=1;"));
+    let lanc = szerkeszto.effekt_piszkozat_puck(0.123456, 0.654321);
+    assert!(
+        lanc.as_deref()
+            .is_some_and(|lanc| lanc.starts_with("radblur=1,0.123456,0.654321,")),
+        "a fókuszpont kerekítve került a láncba: {lanc:?}"
+    );
+}
+
+#[test]
+fn tdd550_felfuggesztett_panelnel_a_fokuszpont_nem_huzhato() -> Result<(), String> {
+    let (_hely, album, foto) = foto_minta("550-felfuggesztett-fokuszpont")?;
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &[foto])?;
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        varj(&mut p, "a kép betöltése", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        uj_radblur_panel(&mut p)?;
+        let kezdo = kep_pont(&p, 0.5, 0.5)?;
+        let cel = kep_pont(&p, 0.3, 0.7)?;
+        let lanc = |p: &Proba| p.kezelo.szerkeszto.borrow().effekt_piszkozat_lanc();
+        let elotte = lanc(&p);
+        assert!(elotte.is_some());
+
+        p.kattint(72.0, 97.0);
+        let _ = p.rajzol();
+        assert!(p
+            .app
+            .global::<crate::EffektAllapot>()
+            .get_param_panel_felfuggesztve());
+        p.huz(kezdo.0, kezdo.1, cel.0, cel.1);
+        assert_eq!(
+            lanc(&p),
+            elotte,
+            "a felfüggesztett panel fókuszpontja nem mozdulhat"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a felfüggesztett fókuszpont próbája pánikolt".to_owned())?
+}
