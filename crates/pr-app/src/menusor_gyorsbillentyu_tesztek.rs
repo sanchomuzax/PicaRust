@@ -74,7 +74,16 @@ fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
         for billentyu in &billentyuk {
             let elotte = proba.lenyomat();
             proba.billentyuzik(billentyu)?;
-            assert_eq!(proba.lenyomat(), elotte, "{billentyu}, nézőben: {nezoben}");
+            if nezoben && *billentyu == "Alt+Enter" {
+                // A PicasaPy Alt+Return gyorsbillentyűje nyitott nézőnél ki van kapcsolva
+                // (MainKeyboardShortcuts.qml), ezért a néző kapja az Entert, és bezár (#584).
+                let vart = elotte.visszalepes_utan();
+                assert_eq!(proba.lenyomat(), vart, "{billentyu} a nézőben");
+                proba.app.set_nezo_nyitva(true);
+                proba.rajz();
+            } else {
+                assert_eq!(proba.lenyomat(), elotte, "{billentyu}, nézőben: {nezoben}");
+            }
             assert_eq!(proba.nyitott(), -1, "{billentyu} menüt nyitott");
         }
     }
