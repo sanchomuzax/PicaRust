@@ -28,10 +28,10 @@ mod nezo_vagas_felulet;
 mod param_elonezet;
 #[path = "nezo_felulet_param_panel.rs"]
 mod param_panel;
-use param_panel::{effekt_param_esemeny, frissit_effekt_param_panel, EffektParamEsemeny};
-pub(crate) use param_panel::{param_minta_erkezett, param_recent_szin_beallit};
 #[cfg(test)]
 use param_panel::param_recent_szin;
+use param_panel::{effekt_param_esemeny, frissit_effekt_param_panel, EffektParamEsemeny};
+pub(crate) use param_panel::{param_minta_erkezett, param_recent_szin_beallit};
 #[path = "nezo_felulet_param_puck.rs"]
 mod param_puck;
 #[path = "nezo_felulet_param_spektrum.rs"]

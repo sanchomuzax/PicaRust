@@ -44,7 +44,6 @@ pub(super) fn modellt_beallit(
         })
     });
 }
-
 /// A rács eseményeit (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home és Ctrl+End)
 /// köti be.
 pub(super) fn bekot_visszahivasok(
@@ -782,4 +781,3 @@ impl Kezelo {
         ));
     }
 }
-

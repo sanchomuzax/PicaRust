@@ -7,11 +7,11 @@ use image::RgbImage;
 use pr_thumbs::belyegkep::Pixelek;
 use std::path::PathBuf;
 #[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(test)]
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-#[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -76,9 +76,10 @@ impl KepernyoMeretCache {
             return eredeti.clone();
         }
         let elem = if let Ok(mut cache) = self.bejegyzes.lock() {
-            if let Some(elem) = cache.as_ref().filter(|elem| {
-                elem.celmeret == celmeret && Arc::ptr_eq(&elem.forras, &eredeti.kep)
-            }) {
+            if let Some(elem) = cache
+                .as_ref()
+                .filter(|elem| elem.celmeret == celmeret && Arc::ptr_eq(&elem.forras, &eredeti.kep))
+            {
                 Arc::clone(elem)
             } else {
                 let elem = Arc::new(KepernyoCacheElem {
@@ -270,7 +271,7 @@ impl SzerkesztoMunkas {
             let render_elkeszult_szalu = Arc::clone(&render_elkeszult);
             let kepernyo_meret_cache = Arc::clone(&kepernyo_meret_cache);
             std::thread::spawn(move || {
-            crate::prioritas::sajat_szal(crate::prioritas::ELONEZET);
+                crate::prioritas::sajat_szal(crate::prioritas::ELONEZET);
                 loop {
                     let fogadott = render_be.lock().ok().and_then(|be| be.recv().ok());
                     let Some(mut munka) = fogadott else { break };
@@ -603,8 +604,16 @@ fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> 
 #[test]
 fn tdd550_a_kepernyomeret_cache_azonos_kepre_es_meretre_egyszer_kicsinyit() {
     let cache = KepernyoMeretCache::default();
-    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([1, 2, 3]))));
-    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([4, 5, 6]))));
+    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(
+        32,
+        24,
+        image::Rgb([1, 2, 3]),
+    )));
+    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(
+        32,
+        24,
+        image::Rgb([4, 5, 6]),
+    )));
 
     let kicsi = cache.kicsinyitett(&elso, (16, 12));
     let ujra = cache.kicsinyitett(&elso, (16, 12));
@@ -623,8 +632,16 @@ fn tdd550_a_kepernyomeret_cache_azonos_kepre_es_meretre_egyszer_kicsinyit() {
 #[test]
 fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), String> {
     let cache = Arc::new(KepernyoMeretCache::default());
-    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([1, 2, 3]))));
-    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(32, 24, image::Rgb([4, 5, 6]))));
+    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(
+        32,
+        24,
+        image::Rgb([1, 2, 3]),
+    )));
+    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(
+        32,
+        24,
+        image::Rgb([4, 5, 6]),
+    )));
     let (indult_ki, indult_be) = mpsc::channel();
     let (feloldas_ki, feloldas_be) = mpsc::channel();
     let elso_cache = Arc::clone(&cache);
@@ -642,9 +659,8 @@ fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), Str
     let masik_cache = Arc::clone(&cache);
     let (kesz_ki, kesz_be) = mpsc::channel();
     let masik_szal = std::thread::spawn(move || {
-        let kep = masik_cache.kicsinyitett_muvelettel(&masodik, (12, 9), || {
-            masodik.kepernyo_mereture(12, 9)
-        });
+        let kep = masik_cache
+            .kicsinyitett_muvelettel(&masodik, (12, 9), || masodik.kepernyo_mereture(12, 9));
         let _ = kesz_ki.send(kep.kep.dimensions());
     });
     let eredmeny = kesz_be.recv_timeout(Duration::from_millis(500));
@@ -656,7 +672,8 @@ fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), Str
         .join()
         .map_err(|_| "a frissebb kicsinyítés szála pánikolt".to_owned())?;
     assert_eq!(
-        eredmeny.map_err(|hiba| format!("a frissebb képkérés a régi kicsinyítésre várt: {hiba}"))?,
+        eredmeny
+            .map_err(|hiba| format!("a frissebb képkérés a régi kicsinyítésre várt: {hiba}"))?,
         (12, 9)
     );
     Ok(())

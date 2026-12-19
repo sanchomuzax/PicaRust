@@ -93,12 +93,12 @@ impl Szerkeszto {
             return false;
         }
         self.deritofeny_latogatas_lezar();
-        let (szelesseg, magassag) = self
-            .eredeti
-            .as_ref()
-            .map_or((1600.0, 1200.0), |_| {
-                (f64::from(self.forras_meret.0), f64::from(self.forras_meret.1))
-            });
+        let (szelesseg, magassag) = self.eredeti.as_ref().map_or((1600.0, 1200.0), |_| {
+            (
+                f64::from(self.forras_meret.0),
+                f64::from(self.forras_meret.1),
+            )
+        });
         let parameterek = leirasok
             .iter()
             .map(|leiras| {

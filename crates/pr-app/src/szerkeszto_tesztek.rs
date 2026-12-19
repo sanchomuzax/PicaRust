@@ -685,13 +685,7 @@ fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<()
     assert!(szerkeszto.effekt_piszkozat_megse().is_some());
 
     let lanc = szerkeszto.lanc().to_owned();
-    assert!(szerkeszto.kep_betoltve_vagassal(
-        5,
-        lanc,
-        None,
-        None,
-        kep(),
-    ));
+    assert!(szerkeszto.kep_betoltve_vagassal(5, lanc, None, None, kep(),));
     assert!(szerkeszto.effekt_piszkozat_kezdese("border", "Border=1;"));
     let border = szerkeszto.effekt_piszkozat_parameterei();
     assert_eq!(border[2].maximum, 2001.5);

@@ -229,4 +229,3 @@ pub(super) fn param_recent_szin(app: &AppWindow, hex: &str, iro: Option<&Beallit
 pub(crate) fn param_recent_szin_beallit(app: &AppWindow, tarolt: &[Option<String>; 5]) {
     szin_mru::betolt(app, tarolt);
 }
-

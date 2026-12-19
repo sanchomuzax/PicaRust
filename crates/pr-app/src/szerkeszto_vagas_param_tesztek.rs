@@ -59,10 +59,7 @@ fn panel_teszt_keppel(nev: &str) -> Result<VagasProba, String> {
     let mut p = VagasProba::uj_merettel(&album, &[foto], 888, 636)?;
     let racs_szel = 888.0 - 278.0;
     let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(racs_szel, 144.0);
-    p.dupla_kattint(
-        272.0 + cella_szel / 2.0,
-        90.0 + 135.0 + 9.0 + 72.0,
-    );
+    p.dupla_kattint(272.0 + cella_szel / 2.0, 90.0 + 135.0 + 9.0 + 72.0);
     p.varj("a tesztkép megnyílt", |p| {
         p.app.get_szerkeszto_allapot().szerkesztheto
     })?;
@@ -80,8 +77,7 @@ fn tdd550_crop_alatt_rejti_a_parampanelt_es_a_puckot() -> Result<(), String> {
     let mut p = panel_teszt_keppel("550-crop-parampanel")?;
     for (index, magassag) in [636_u32, 631, 641].into_iter().enumerate() {
         if index > 0 {
-            p.app
-                .invoke_szerkeszto_esemeny("crop-cancel".into(), 0.0);
+            p.app.invoke_szerkeszto_esemeny("crop-cancel".into(), 0.0);
             p.varj("a Vágás bezárult", |p| {
                 p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
             })?;
@@ -90,7 +86,9 @@ fn tdd550_crop_alatt_rejti_a_parampanelt_es_a_puckot() -> Result<(), String> {
             varj_csempekre(&mut p)?;
             p.kattint(139.0, 349.0); // Lágy fókusz csempéje.
             p.varj("a Lágy fókusz panel megnyílt", |p| {
-                p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva()
+                p.app
+                    .global::<crate::EffektAllapot>()
+                    .get_param_panel_nyitva()
             })?;
         }
         p.ablak.set_size(PhysicalSize::new(888, magassag));
@@ -99,17 +97,25 @@ fn tdd550_crop_alatt_rejti_a_parampanelt_es_a_puckot() -> Result<(), String> {
         let _ = p.rajzol();
         for (x, y) in [(59.0, 152.0), (140.0, 152.0)] {
             p.kattint(x, y);
-            assert!(p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva());
+            assert!(p
+                .app
+                .global::<crate::EffektAllapot>()
+                .get_param_panel_nyitva());
             assert!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty());
         }
 
-        p.app
-            .invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
-        p.varj("a Vágás megnyílt a rejtett paraméterpanel mellett", |p| {
-            p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
-                && p.kezelo.szerkeszto.borrow().render_kesz()
-        })?;
-        assert!(p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva());
+        p.app.invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
+        p.varj(
+            "a Vágás megnyílt a rejtett paraméterpanel mellett",
+            |p| {
+                p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
+                    && p.kezelo.szerkeszto.borrow().render_kesz()
+            },
+        )?;
+        assert!(p
+            .app
+            .global::<crate::EffektAllapot>()
+            .get_param_panel_nyitva());
 
         let rust = p.rajzol();
         let panel_kep = (252, 214, 24, 24);
@@ -128,7 +134,12 @@ fn tdd550_crop_alatt_rejti_a_parampanelt_es_a_puckot() -> Result<(), String> {
                 "crop-alatti-rejtett-fokuszpont",
                 &py,
                 &rust,
-                (646 - puck_meret / 2, 317 - puck_meret / 2, puck_meret, puck_meret),
+                (
+                    646 - puck_meret / 2,
+                    317 - puck_meret / 2,
+                    puck_meret,
+                    puck_meret,
+                ),
                 puck_pr,
             )?;
         }
@@ -158,7 +169,9 @@ fn tdd550_kiegyenesites_alatt_az_effektcsempe_nem_kattinthato() -> Result<(), St
             "a tilt eszköz alatt nem indulhat effekt-piszkozat"
         );
         assert!(
-            !p.app.global::<crate::EffektAllapot>().get_param_panel_nyitva(),
+            !p.app
+                .global::<crate::EffektAllapot>()
+                .get_param_panel_nyitva(),
             "kiegyenesítés alatt az effektcsempe nem nyithat paraméterpanelt"
         );
     }

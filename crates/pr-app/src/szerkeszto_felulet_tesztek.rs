@@ -37,6 +37,8 @@ mod param_panel;
 mod param_panel_idozites;
 #[path = "szerkeszto_param_6000_tesztek.rs"]
 mod param_panel_nagy_kep;
+#[path = "szerkeszto_param_zaro_tesztek.rs"]
+mod param_panel_zaro;
 
 const VARAKOZAS: Duration = Duration::from_secs(5);
 
