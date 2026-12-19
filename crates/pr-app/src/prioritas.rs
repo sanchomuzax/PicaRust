@@ -3,7 +3,9 @@
 use thread_priority::{ThreadPriority, ThreadPriorityValue};
 
 pub const HATTER: u8 = 20;
+pub const ELONEZET: u8 = 40;
 pub const LEGALACSONYABB: u8 = 1;
+const _: () = assert!(ELONEZET > HATTER);
 
 /// A termék változatlanul alacsonyabb prioritást ad a háttérszálaknak, hogy a felület előnyt élvezzen.
 /// A próbafolyamatban ezt nem tesszük meg, mert a párhuzamos Windowsos CI-n a háttérszálak különben nem jutnak futási időhöz.

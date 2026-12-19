@@ -18,6 +18,10 @@ use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::{munkasok, Kezelo};
 
+#[path = "racs_felulet_csoport.rs"]
+mod csoport;
+use csoport::{csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
+
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
 pub(super) fn modellt_beallit(
@@ -40,7 +44,6 @@ pub(super) fn modellt_beallit(
         })
     });
 }
-
 /// A rács eseményeit (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home és Ctrl+End)
 /// köti be.
 pub(super) fn bekot_visszahivasok(
@@ -238,6 +241,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
         indulo.tarolt.rejtettek_latszanak.clone(),
         indulo.tarolt.rejtett_jelszo_lenyomat.clone(),
     );
+    let szin_mru = indulo.tarolt.szin_mru.clone();
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
     super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
     let felhasznaloi_valtas = kezelo
@@ -248,6 +252,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
         .oldalsav_kezelo
         .borrow_mut()
         .alkalmaz_indulo_beallitas(app, indulo);
+    super::nezo_felulet::param_recent_szin_beallit(app, &szin_mru);
     if !felhasznaloi_valtas {
         if let Some(mod_ertek) = mod_ertek {
             kezelo.belyegfelirat_mod_beallit(app, &mod_ertek, false);
@@ -775,26 +780,4 @@ impl Kezelo {
             sor_magassag,
         ));
     }
-}
-
-/// A rács azon mappaszakasza, amelyben az adott sorszámú kép áll.
-fn mappa_a_kepnel(allapot: &Allapot, id: usize) -> Option<usize> {
-    allapot
-        .mappak
-        .iter()
-        .position(|adat| id >= adat.tartomany.elso && id < adat.tartomany.elso + adat.tartomany.db)
-}
-
-fn csoport_sorbol(allapot: &Allapot, sor: usize) -> Option<CsoportTartomany> {
-    allapot.mappak.iter().find_map(|adat| {
-        (sor >= adat.tartomany.elso && sor < adat.tartomany.elso + adat.tartomany.db)
-            .then(|| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
-    })
-}
-
-fn csoport_tartomany(elso: usize, db: usize) -> CsoportTartomany {
-    if db == 0 {
-        return CsoportTartomany::ures();
-    }
-    CsoportTartomany::uj(elso, elso + db - 1).unwrap_or_else(CsoportTartomany::ures)
 }

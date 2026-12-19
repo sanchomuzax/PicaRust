@@ -10,6 +10,8 @@ mod beallitas_tar;
 mod belyeg_szerkesztes;
 mod effekt_csempek;
 mod effekt_katalogus;
+mod effekt_parameterek;
+mod effekt_szinpaletta;
 // A Finomhangolás fül pipettájának és szín-pálcájának képi számításai (#551).
 mod elrendezes;
 mod finomhangolas_minta;
@@ -151,10 +153,11 @@ mod felulet_generalt {
 
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
-    EffektAllapot, EffektCsempeAdat, ElsoInditasAllapot, FinomAllapot, HelyiMenuAllapot,
-    HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
-    MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzerkesztoAllapot,
-    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
+    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
+    HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat,
+    Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
+    VagasJavaslat,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

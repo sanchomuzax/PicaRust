@@ -90,6 +90,7 @@ pub enum Eredmeny {
         alap: String,
         generacio: u64,
         minta: Option<[u8; 3]>,
+        param_index: Option<usize>,
     },
     /// A Vágás panel három javaslata a háttérszálról (#552). A felület csak akkor fogadja el, ha a
     /// kép, az útvonal és a szerkesztő javaslat-sorszáma is ugyanaz, mint a kéréskor.

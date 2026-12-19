@@ -31,6 +31,14 @@ use crate::{AppWindow, HibasavAllapot, MappaElem};
 mod effektfulek;
 #[path = "finomhangolas_felulet_tesztek.rs"]
 mod finomhangolas;
+#[path = "szerkeszto_param_felulet_tesztek.rs"]
+mod param_panel;
+#[path = "szerkeszto_param_idozites_tesztek.rs"]
+mod param_panel_idozites;
+#[path = "szerkeszto_param_6000_tesztek.rs"]
+mod param_panel_nagy_kep;
+#[path = "szerkeszto_param_zaro_tesztek.rs"]
+mod param_panel_zaro;
 
 const VARAKOZAS: Duration = Duration::from_secs(5);
 
@@ -131,14 +139,15 @@ impl Proba {
     }
 
     fn rajzol(&mut self) -> RgbImage {
-        let szel = 1000_usize;
-        let mag = 680_usize;
+        let meret = self.ablak.size();
+        let szel = meret.width as usize;
+        let mag = meret.height as usize;
         let mut puffer = vec![Rgb8Pixel::default(); szel * mag];
         self.ablak.request_redraw();
         self.ablak.draw_if_needed(|rajzolo| {
             rajzolo.render(&mut puffer, szel);
         });
-        RgbImage::from_fn(1000, 680, |x, y| {
+        RgbImage::from_fn(meret.width, meret.height, |x, y| {
             let p = puffer[(y as usize) * szel + (x as usize)];
             Rgb([p.r, p.g, p.b])
         })

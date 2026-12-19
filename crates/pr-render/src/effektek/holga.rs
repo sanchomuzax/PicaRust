@@ -13,6 +13,10 @@ const GLOW_EROSSEG: f64 = 1.4;
 const TINT_SULYOK: [i64; 3] = [1080, 853, 115];
 const KONTRASZT_25_EGYUTTHATO: i64 = 2744;
 
+#[path = "holga/doboz_elmosas.rs"]
+mod doboz_elmosas;
+use doboz_elmosas::{doboz_menet_kep, doboz_menet_maszk};
+
 pub fn alkalmaz(
     kep: &image::RgbImage,
     parameterek: &[String],
@@ -289,45 +293,6 @@ fn ragyogas_maszk(szelesseg: usize, magassag: usize, xblur: f64, yblur: f64) -> 
     }
     eredmeny
 }
-fn doboz_menet_maszk(
-    bemenet: &[u8],
-    szelesseg: usize,
-    magassag: usize,
-    blur: f64,
-    vizszintes: bool,
-) -> Vec<u8> {
-    let tengelymeret = if vizszintes { szelesseg } else { magassag };
-    let egyutthatok = doboz_egyutthatok(blur.min(tengelymeret as f64 * 0.5));
-    let belso_suly = 1_u32 << egyutthatok.k;
-    let tavolsag = i64::from(egyutthatok.tavolsag);
-    let teljes = 255_u32 * egyutthatok.oszto;
-    let mut kimenet = vec![255_u8; bemenet.len()];
-    for y in 0..magassag {
-        for x in 0..szelesseg {
-            let mut osszeg = 0_u32;
-            for offset in -tavolsag..=tavolsag {
-                let pozicio = (if vizszintes { x as i64 } else { y as i64 }) + offset;
-                if pozicio < 0 || pozicio >= tengelymeret as i64 {
-                    continue;
-                }
-                let minta_index = if vizszintes {
-                    y * szelesseg + pozicio as usize
-                } else {
-                    pozicio as usize * szelesseg + x
-                };
-                let tavolsag = offset.unsigned_abs() as usize;
-                let suly = if tavolsag == egyutthatok.tavolsag as usize {
-                    egyutthatok.szelso_suly
-                } else {
-                    belso_suly
-                };
-                osszeg += suly * u32::from(255 - bemenet[minta_index]);
-            }
-            kimenet[y * szelesseg + x] = ((teljes - osszeg) / egyutthatok.oszto) as u8;
-        }
-    }
-    kimenet
-}
 fn ragyogas_suly(maszk: &[u8], erosseg: f64) -> Vec<u8> {
     let erosseg = f64::from(erosseg as f32).clamp(0.0, 255.0);
     let szorzo = (erosseg * 256.0).trunc() as u32;
@@ -572,46 +537,6 @@ fn nativ_elmosas(kep: &image::RgbImage, xblur: f64, yblur: f64) -> image::RgbIma
     image::RgbImage::from_fn(kep.width(), kep.height(), |x, y| {
         image::Rgb(pixelek[y as usize * width + x as usize])
     })
-}
-fn doboz_menet_kep(
-    bemenet: &[[u8; 3]],
-    szelesseg: usize,
-    magassag: usize,
-    vizszintes: bool,
-    egyutthatok: DobozEgyutthatok,
-) -> Vec<[u8; 3]> {
-    let mut kimenet = vec![[0_u8; 3]; bemenet.len()];
-    let tengelymeret = if vizszintes { szelesseg } else { magassag };
-    let belso_suly = 1_u32 << egyutthatok.k;
-    for y in 0..magassag {
-        for x in 0..szelesseg {
-            let pozicio = (if vizszintes { x } else { y }) as i64;
-            let index = y * szelesseg + x;
-            let mut osszegek = [0_u64; 3];
-            for offset in -(egyutthatok.tavolsag as i64)..=(egyutthatok.tavolsag as i64) {
-                let tavolsag = offset.unsigned_abs() as usize;
-                let suly = if tavolsag == egyutthatok.tavolsag as usize {
-                    egyutthatok.szelso_suly
-                } else {
-                    belso_suly
-                };
-                let mintahely = (pozicio + offset).clamp(0, tengelymeret as i64 - 1) as usize;
-                let minta_index = if vizszintes {
-                    y * szelesseg + mintahely
-                } else {
-                    mintahely * szelesseg + x
-                };
-                for channel in 0..3 {
-                    osszegek[channel] +=
-                        u64::from(bemenet[minta_index][channel]) * u64::from(suly);
-                }
-            }
-            for (channel, sum) in osszegek.into_iter().enumerate() {
-                kimenet[index][channel] = (sum / u64::from(egyutthatok.oszto)) as u8;
-            }
-        }
-    }
-    kimenet
 }
 fn maszkolt_vegyites(
     alap: &image::RgbImage,

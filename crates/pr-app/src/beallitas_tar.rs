@@ -28,6 +28,14 @@ pub(crate) const KULCS_EGY_KATTINTAS_KILEPES: &str = "view/singleClickExit";
 pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
 /// A rejtett gyűjtemény tárolt jelszólenyomata.
 pub(crate) const KULCS_REJTETT_JELSZO: &str = "view/hiddenPasswordHash";
+/// A színválasztó öt legutóbbi színének QSettings-kulcsai.
+pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
+    "picker/mru_0",
+    "picker/mru_1",
+    "picker/mru_2",
+    "picker/mru_3",
+    "picker/mru_4",
+];
 
 /// A tartós tárolóból beolvasott, birtokolt beállításértékek.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,6 +51,7 @@ pub struct TaroltMappalistaAdat {
     pub forditott: Option<String>,
     pub(crate) rejtettek_latszanak: Option<String>,
     pub(crate) rejtett_jelszo_lenyomat: Option<String>,
+    pub(crate) szin_mru: [Option<String>; 5],
 }
 
 impl TaroltMappalistaAdat {
@@ -93,6 +102,13 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
         };
         let kulcs = kulcs.trim();
         let ertek = ertek.trim().to_owned();
+        if let Some(index) = KULCS_SZIN_MRU
+            .iter()
+            .position(|kulcs_mru| *kulcs_mru == kulcs)
+        {
+            adat.szin_mru[index] = Some(ertek);
+            continue;
+        }
         match kulcs {
             KULCS_OLDALSAV_SZELESSEG => adat.oldalsav_szelesseg = Some(ertek),
             KULCS_BELYEGFELIRAT => adat.felirat_mod = Some(ertek),

@@ -1,11 +1,9 @@
 // A képnéző felső sávja, bal szerkesztőpanelje és képfelülete (#546).
-import { Eszkoztipp } from "eszkoztipp.slint";
-import { CropOverlay, VagasAllapot } from "vagas.slint";
+import { EffektFul, EffektAllapot, EffektCsempeAdat, EffektParamAdat } from "effektfulek.slint";
+import { EffektParamPanel } from "effekt_param_panel.slint";
 import { VagasPanel } from "vagas_panel.slint";
-import { EditorTiltToolBar, StraightenGridOverlay } from "kiegyenesites.slint";
-import { EffektFul, EffektAllapot, EffektCsempeAdat } from "effektfulek.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
-export { EffektAllapot, EffektCsempeAdat, FinomAllapot }
+export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot }
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -114,6 +112,7 @@ component ToolTile inherits Rectangle {
     in property <string> sugo;
     in property <bool> elerheto;
     in property <bool> szerkesztheto;
+    in property <bool> felfuggesztve: false;
     out property <string> aktiv-sugo: root.kesleltetes && ta.has-hover ? root.sugo : "";
     callback esemeny(string, float);
 
@@ -123,7 +122,7 @@ component ToolTile inherits Rectangle {
     width: 80px;
     height: 64px;
     background: #00000000;
-    opacity: root.engedelyezett ? 1.0 : 0.4;
+    opacity: root.felfuggesztve ? 1.0 : root.engedelyezett ? 1.0 : 0.4;
 
     Rectangle {
         x: 18px;
@@ -254,47 +253,48 @@ export component EditorTabBar inherits Rectangle {
         engedelyezett: root.engedelyezett;
         ikon: @image-url("icons/tab-fixes.svg"); ikon-szel: 15px; ikon-mag: 16px;
         sugo: "A leggyakoribb javítások";
-        kattintva => { if (EffektAllapot.ful != 0) { EffektAllapot.ful = 0; root.fultvaltva(); } }
+        kattintva => { EffektAllapot.ful-kattintas(0); root.fultvaltva(); }
     }
     f1 := Fulgomb {
         x: 46px; aktiv: EffektAllapot.ful == 1;
         engedelyezett: root.engedelyezett;
         ikon: @image-url("icons/tab-finetune.svg"); ikon-szel: 17px; ikon-mag: 18px;
         sugo: "Finomhangolt fény- és színjavítás";
-        kattintva => { if (EffektAllapot.ful != 1) { EffektAllapot.ful = 1; root.fultvaltva(); } }
+        kattintva => { EffektAllapot.ful-kattintas(1); root.fultvaltva(); }
     }
     f2 := Fulgomb {
         x: 92px; aktiv: EffektAllapot.ful == 2;
         engedelyezett: root.engedelyezett;
         ikon: @image-url("icons/tab-effects.svg"); ikon-szel: 20px; ikon-mag: 19px;
         sugo: "Szórakoztató és hasznos képfeldolgozás";
-        kattintva => { if (EffektAllapot.ful != 2) { EffektAllapot.ful = 2; root.fultvaltva(); } }
+        kattintva => { EffektAllapot.ful-kattintas(2); root.fultvaltva(); }
     }
     f3 := Fulgomb {
         x: 138px; aktiv: EffektAllapot.ful == 3;
         engedelyezett: root.engedelyezett;
         ikon: @image-url("icons/tab-creative.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "További szórakoztató és hasznos képfeldolgozás";
-        kattintva => { if (EffektAllapot.ful != 3) { EffektAllapot.ful = 3; root.fultvaltva(); } }
+        kattintva => { EffektAllapot.ful-kattintas(3); root.fultvaltva(); }
     }
     f4 := Fulgomb {
         x: 184px; aktiv: EffektAllapot.ful == 4;
         engedelyezett: root.engedelyezett;
         ikon: @image-url("icons/tab-artistic.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "Még több szórakoztató és hasznos képfeldolgozás";
-        kattintva => { if (EffektAllapot.ful != 4) { EffektAllapot.ful = 4; root.fultvaltva(); } }
+        kattintva => { EffektAllapot.ful-kattintas(4); root.fultvaltva(); }
     }
     f5 := Fulgomb {
         x: 230px; aktiv: EffektAllapot.ful == 5;
         engedelyezett: root.engedelyezett;
         ikon: @image-url("icons/tab-legacy.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "Régi elfeledett vagy kivezetett effektek újraélesztve";
-        kattintva => { if (EffektAllapot.ful != 5) { EffektAllapot.ful = 5; root.fultvaltva(); } }
+        kattintva => { EffektAllapot.ful-kattintas(5); root.fultvaltva(); }
     }
 }
 
 export component EditorTabCommonFixes inherits Rectangle {
     in property <SzerkesztoAllapot> allapot;
+    in property <bool> felfuggesztve;
     out property <string> sugo-szoveg:
         c0.aktiv-sugo != "" ? c0.aktiv-sugo :
         c1.aktiv-sugo != "" ? c1.aktiv-sugo :
@@ -318,54 +318,62 @@ export component EditorTabCommonFixes inherits Rectangle {
     c0 := ToolTile {
         x: 19px; y: 0px; felirat: "Vágás"; ikon: @image-url("icons/vagas.svg"); muvelet: "crop-enter";
         sugo: "Vágja ezt a fotót más alakúra";
-        elerheto: true; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: true; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c1 := ToolTile {
         x: 100px; y: 0px; felirat: "Kiegyenesítés"; ikon: @image-url("icons/kiegyenesites.svg"); muvelet: "tilt-enter";
         sugo: "Elrontott fotó kijavítása";
-        elerheto: true; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: true; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c2 := ToolTile {
         x: 181px; y: 0px; felirat: "Vörösszem"; ikon: @image-url("icons/vorosszem.svg"); muvelet: "redeye";
         sugo: "A vörösszem-effektusok eltávolítása a fotóról";
-        elerheto: false; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: false; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
     }
     c3 := ToolTile {
         x: 19px; y: 64px; felirat: "Jó napom van"; ikon: @image-url("icons/jo-napom-van.svg"); muvelet: "enhance";
         sugo: "Egy gombnyomásos megvilágítás- és színjavítás";
-        elerheto: root.allapot.utolso_gyorsjavitas != "enhance"; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: root.allapot.utolso_gyorsjavitas != "enhance"; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c4 := ToolTile {
         x: 100px; y: 64px; felirat: "Automatikus"; felirat-sor2: "kontraszt";
         ikon: @image-url("icons/auto-kontraszt.svg"); muvelet: "autolight";
         sugo: "Kijavítja a megvilágítást a szín befolyásolása nélkül";
-        elerheto: root.allapot.utolso_gyorsjavitas != "autolight"; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: root.allapot.utolso_gyorsjavitas != "autolight"; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c5 := ToolTile {
         x: 181px; y: 64px; felirat: "Automatikus"; felirat-sor2: "szín";
         ikon: @image-url("icons/auto-szin.svg"); muvelet: "autocolor";
         sugo: "Automatikusan eltávolítja a túlzott színárnyalatokat";
-        elerheto: root.allapot.utolso_gyorsjavitas != "autocolor"; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: root.allapot.utolso_gyorsjavitas != "autocolor"; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c6 := ToolTile {
         x: 19px; y: 128px; felirat: "Retusálás"; ikon: @image-url("icons/retusalas.svg"); muvelet: "retouch";
         sugo: "Szennyeződések, porszemcsék és karcolások eltávolítása";
-        elerheto: false; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: false; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
     }
     c7 := ToolTile {
         x: 100px; y: 128px; felirat: "Szöveg"; ikon: @image-url("icons/szoveg.svg"); muvelet: "text";
         sugo: "Szöveg fotóra helyezése/szerkesztése";
-        elerheto: false; szerkesztheto: root.allapot.szerkesztheto;
+        elerheto: false; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
     }
 
     Rectangle {
         x: 37px; y: 207px; width: 44px; height: 30px;
-        opacity: root.allapot.szerkesztheto ? 1.0 : 0.4;
+        opacity: root.felfuggesztve || root.allapot.szerkesztheto ? 1.0 : 0.4;
         Image {
             x: 0px; y: 0px; width: 44px; height: 30px;
             source: @image-url("icons/deritofeny.svg");
@@ -453,7 +461,7 @@ export component EditorTabCommonFixes inherits Rectangle {
         }
 
         csuszka-ta := TouchArea {
-            enabled: root.allapot.szerkesztheto;
+            enabled: root.allapot.szerkesztheto && !root.felfuggesztve;
             moved => {
                 if self.pressed {
                     root.esemeny("fill-preview", clamp((self.mouse-x - 8px) / 111px, 0, 1));
@@ -480,6 +488,7 @@ component MuveletGomb inherits Rectangle {
     in property <string> felirat;
     in property <bool> engedelyezett;
     in property <string> sugo;
+    in property <bool> felfuggesztve: false;
     out property <string> aktiv-sugo: root.kesleltetes && ta.has-hover ? root.sugo : "";
     callback kattintva();
 
@@ -501,7 +510,7 @@ component MuveletGomb inherits Rectangle {
         width: parent.width - 10px;
         height: parent.height;
         text: root.felirat;
-        color: root.engedelyezett ? #1c1b19cc : #7a776f;
+        color: root.felfuggesztve || root.engedelyezett ? #1c1b19cc : #7a776f;
         font-size: 10px;
         letter-spacing: -1px;
         wrap: word-wrap;
@@ -528,6 +537,7 @@ component MuveletGomb inherits Rectangle {
 
 export component EditorUndoRow inherits Rectangle {
     in property <SzerkesztoAllapot> allapot;
+    in property <bool> felfuggesztve;
     out property <string> sugo-szoveg:
         undo-gomb.aktiv-sugo != "" ? undo-gomb.aktiv-sugo : redo-gomb.aktiv-sugo;
     callback esemeny(string, float);
@@ -539,7 +549,8 @@ export component EditorUndoRow inherits Rectangle {
     undo-gomb := MuveletGomb {
         x: 0px; y: 0px;
         felirat: root.allapot.visszavonas;
-        engedelyezett: root.allapot.visszavonhato;
+        engedelyezett: root.allapot.visszavonhato && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
         sugo: "A legutóbbi javítás vagy szerkesztés visszavonása";
         kattintva => { root.esemeny("undo", 0); }
     }
@@ -547,7 +558,8 @@ export component EditorUndoRow inherits Rectangle {
     redo-gomb := MuveletGomb {
         x: 137px; y: 0px;
         felirat: root.allapot.ujra;
-        engedelyezett: root.allapot.ujranezheto;
+        engedelyezett: root.allapot.ujranezheto && !root.felfuggesztve;
+        felfuggesztve: root.felfuggesztve;
         sugo: "Visszavont javítás vagy szerkesztés ismételt alkalmazása";
         kattintva => { root.esemeny("redo", 0); }
     }
@@ -593,7 +605,11 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         y: 10px;
         engedelyezett: root.allapot.aktiv_eszkoz == "";
         // a fülváltás kikapcsolja a pipettát is: a Hangolás fülre lépve nem marad bekapcsolva
-        fultvaltva => { FinomAllapot.pipetta-aktiv = false; fokusz-horgony.focus(); root.esemeny("fill-close", 0); }
+        fultvaltva => {
+            FinomAllapot.pipetta-aktiv = false;
+            fokusz-horgony.focus();
+            if (!EffektAllapot.param-panel-nyitva) { root.esemeny("fill-close", 0); }
+        }
     }
 
     // a 6. fül görgethető, a magassága a panelhez igazodik (PicasaPy)
@@ -601,10 +617,12 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         ? 10px + max(92px, min(414px, root.height - 79px)) : 376px;
 
     gyakori := EditorTabCommonFixes {
-        visible: root.allapot.aktiv_eszkoz != "crop" && EffektAllapot.ful == 0;
+        visible: root.allapot.aktiv_eszkoz != "crop"
+            && (EffektAllapot.ful == 0 || EffektAllapot.param-panel-felfuggesztve);
         x: 0px;
         y: 45px;
         allapot: root.allapot;
+        felfuggesztve: EffektAllapot.param-panel-felfuggesztve;
         opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
@@ -623,11 +641,41 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     effektek := EffektFul {
-        visible: EffektAllapot.ful >= 2 && root.allapot.aktiv_eszkoz != "crop";
+        visible: EffektAllapot.ful >= 2 && !EffektAllapot.param-panel-nyitva
+            && !EffektAllapot.param-panel-felfuggesztve && root.allapot.aktiv_eszkoz != "crop";
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
         height: max(0px, min(root.effekt-tartalom, undo-sor.y - 41px));
+    }
+
+    if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
+        && root.allapot.aktiv_eszkoz != "crop": EffektParamPanel {
+        x: 0px;
+        y: 35px;
+        width: 280px;
+        height: max(0px, min(root.height - 70px, undo-sor.y - 35px));
+        adatok: EffektAllapot.parameterek;
+        cim: EffektAllapot.param-panel-cim;
+        param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
+        param-csuszka-vege(index, ertek) => {
+            EffektAllapot.param-csuszka(index, ertek);
+            root.esemeny("param-final", 0);
+        }
+        param-puck(x, y) => { EffektAllapot.param-puck(x, y); }
+        param-jelolo(index, ertek) => { EffektAllapot.param-jelolo(index, ertek); }
+        param-szin(index, szin) => { EffektAllapot.param-szin(index, szin); }
+        param-spektrum(index, x, y) => { EffektAllapot.param-spektrum(index, x, y); }
+        alkalmaz => {
+            EffektAllapot.param-pipetta-cel = -1;
+            EffektAllapot.param-preview-leallit();
+            EffektAllapot.param-alkalmaz();
+        }
+        megse => {
+            EffektAllapot.param-preview-leallit();
+            EffektAllapot.param-panel-megse();
+        }
+        param-preview => { root.esemeny("param-preview", 0); }
     }
 
     undo-sor := EditorUndoRow {
@@ -638,6 +686,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
             EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
                 : EffektAllapot.ful == 1 ? 316px : 297px);
         allapot: root.allapot;
+        felfuggesztve: EffektAllapot.param-panel-nyitva || EffektAllapot.param-panel-felfuggesztve;
         opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
@@ -656,143 +705,3 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 }
 
-export component NezoSzerkeszto inherits Rectangle {
-    in property <image> kep;
-    in property <string> cim;
-    in property <SzerkesztoAllapot> allapot;
-    callback esemeny(string, float);
-    callback vissza();
-
-    background: #202020;
-
-    // A néző teljes felülete elnyeli az üres részekre érkező kattintást.
-    TouchArea {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-    }
-
-    felso-sav := PhotoViewerTopBar {
-        x: 0px; y: 0px; width: parent.width;
-        ablak-szel: parent.width;
-        vissza => { root.vissza(); }
-    }
-
-    if VagasAllapot.lista-nyitva: TouchArea {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        clicked => { VagasAllapot.lista-nyitva = false; }
-    }
-
-    panel := PhotoViewerEditorPanel {
-        x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
-        allapot: root.allapot;
-        kep: root.kep;
-        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
-    }
-
-    kep-terulet := Rectangle {
-        x: 280px; y: 46px; width: parent.width - 280px; height: parent.height - 46px;
-        background: #202020;
-
-        property <float> kw: max(1, root.kep.width);
-        property <float> kh: max(1, root.kep.height);
-        property <float> cw: max(1px, self.width) / 1px;
-        property <float> ch: max(1px, self.height) / 1px;
-        property <float> skala: min(cw / kw, ch / kh);
-        property <length> festett-szel: round(kw * skala) * 1px;
-        property <length> festett-mag: round(kh * skala) * 1px;
-        property <length> festett-x: (self.width - festett-szel) / 2;
-        property <length> festett-y: (self.height - festett-mag) / 2;
-        property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
-        property <length> sav-y: festett-y + festett-mag - 38px;
-
-        Image {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
-            source: root.kep;
-            image-fit: contain;
-        }
-        if root.allapot.aktiv_eszkoz == "crop": CropOverlay {
-            x: kep-terulet.festett-x;
-            y: kep-terulet.festett-y;
-            width: kep-terulet.festett-szel;
-            height: kep-terulet.festett-mag;
-            sel-bal <=> VagasAllapot.sel-bal;
-            sel-felso <=> VagasAllapot.sel-felso;
-            sel-szel <=> VagasAllapot.sel-szel;
-            sel-mag <=> VagasAllapot.sel-mag;
-            sel-van <=> VagasAllapot.sel-van;
-            aktiv-arany: panel.vagas-aktiv-arany;
-            elonezet-tartva: panel.vagas-elonezet-tartva;
-        }
-
-        if root.allapot.aktiv_eszkoz == "tilt": StraightenGridOverlay {
-            x: kep-terulet.festett-x;
-            y: kep-terulet.festett-y;
-            width: kep-terulet.festett-szel;
-            height: kep-terulet.festett-mag;
-            racs-kezdo-x: floor((kep-terulet.width / 2 - 249px) / 1px) * 1px - kep-terulet.festett-x;
-            racs-kezdo-y: floor((kep-terulet.height / 2 - 153px) / 1px) * 1px - kep-terulet.festett-y;
-            gombpar-bal: (kep-terulet.sav-x + 278px) - kep-terulet.festett-x;
-            gombpar-felso: kep-terulet.sav-y - kep-terulet.festett-y;
-            gombpar-jobb: (kep-terulet.sav-x + 447px) - kep-terulet.festett-x;
-            gombpar-also: (kep-terulet.sav-y + 28px) - kep-terulet.festett-y;
-        }
-
-        if root.allapot.aktiv_eszkoz == "tilt": EditorTiltToolBar {
-            x: kep-terulet.sav-x;
-            y: kep-terulet.sav-y;
-            ertek <=> VagasAllapot.tilt-ertek;
-            elonezet(ertek) => { root.esemeny("tilt-preview", ertek); }
-            alkalmaz(ertek) => { root.esemeny("tilt-apply", ertek); }
-            megse => { root.esemeny("tilt-cancel", 0); }
-        }
-
-        // A pipetta: a kattintás pontja a kirajzolt (már vágott) képhez normálva megy a mintavételre.
-        if FinomAllapot.pipetta-aktiv && EffektAllapot.ful == 1 && root.allapot.szerkesztheto
-            && root.allapot.aktiv_eszkoz == "" && root.kep.width > 0 && root.kep.height > 0: TouchArea {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
-            mouse-cursor: MouseCursor.crosshair;
-            clicked => {
-                let kep-szel = root.kep.width * 1px;
-                let kep-mag = root.kep.height * 1px;
-                let skala = min(self.width / kep-szel, self.height / kep-mag);
-                let rajz-szel = kep-szel * skala;
-                let rajz-mag = kep-mag * skala;
-                let nx = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
-                let ny = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
-                if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
-                    FinomAllapot.minta(nx, ny);
-                    FinomAllapot.pipetta-aktiv = false;
-                }
-            }
-        }
-        Text {
-            x: 10px; y: 6px; width: parent.width - 20px; height: 20px;
-            text: root.cim;
-            color: #ffffff;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
-    }
-
-    if felso-sav.sugo-szoveg != "": Eszkoztipp {
-        x: 8px;
-        y: 42px;
-        szoveg: felso-sav.sugo-szoveg;
-    }
-    if panel.ful-sugo-aktiv: Eszkoztipp {
-        x: clamp(panel.ful-sugo-kozep - self.width / 2, 0px, root.width - self.width);
-        y: 83px;
-        szoveg: panel.sugo-szoveg;
-    }
-    // a csempe súgója a PicasaPy (Qt) szerint a gazdája fölött középen, az ablakon belül
-    if panel.csempe-sugo-aktiv: Eszkoztipp {
-        x: clamp(round((panel.csempe-sugo-kozep - self.width / 2) / 1px) * 1px,
-            0px, root.width - self.width);
-        y: panel.y + panel.csempe-sugo-teto - 24px;
-        szoveg: panel.sugo-szoveg;
-    }
-    if !panel.ful-sugo-aktiv && !panel.csempe-sugo-aktiv && panel.sugo-szoveg != "": Eszkoztipp {
-        x: 8px;
-        y: 42px;
-        szoveg: panel.sugo-szoveg;
-    }
-}
