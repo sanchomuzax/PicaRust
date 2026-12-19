@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.62.0] - 2026-12-19
+
+- A beállítható effektek csempéjére csúszkás panel nyílik, ugyanazokkal a beállításokkal, mint a PicasaPy-ban: húzás közben a nagy kép mutatja a hatást, az Alkalmaz rögzíti, a Mégse visszaállítja az előző állapotot (#550).
+
 ## [0.61.0] - 2026-12-18
 
 - A szerkesztőben működik a Vágás és a Kiegyenesítés: képarány-lista saját arányokkal, javasolt vágások, húzható keret és szögcsúszka, mentéssel és visszavonással (#552).
