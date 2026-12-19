@@ -12,8 +12,8 @@ use slint::{ComponentHandle, Model, ModelRc};
 use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
-use crate::mappalista_nezet::TaroltErtek;
 use crate::racsmodell::{Allapot, RacsModell};
+use crate::{beallitas_tar::tarolt_cella_meret, mappalista_nezet::TaroltErtek};
 use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::{munkasok, Kezelo};
@@ -243,6 +243,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
     );
     let szin_mru = indulo.tarolt.szin_mru.clone();
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
+    let cella_meret = tarolt_cella_meret(indulo.tarolt.cella_meret.as_deref());
     super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
@@ -257,6 +258,11 @@ pub(super) fn alkalmaz_indulo_beallitas(
         if let Some(mod_ertek) = mod_ertek {
             kezelo.belyegfelirat_mod_beallit(app, &mod_ertek, false);
         }
+    }
+    if kezelo.allapot.borrow().mentett_cella_meret.is_none() {
+        kezelo.allapot.borrow_mut().mentett_cella_meret = Some(cella_meret);
+        app.set_cella_meret(f32::from(cella_meret));
+        kezelo.atmeretezes(app);
     }
     super::rejtett_kepek_felulet::indulo_beallitas(kezelo, app, rejtett_beallitas);
 }
@@ -428,8 +434,16 @@ impl Kezelo {
                     self.kijeloles_frissites(app);
                 }
                 FeluletiEsemeny::CellaMeret(meret) => {
-                    app.set_cella_meret(meret);
+                    let meret = crate::beallitas_tar::kerekitett_cella_meret(meret);
+                    app.set_cella_meret(f32::from(meret));
                     self.atmeretezes(app);
+                    // a csúszka már átállította a tulajdonságot, a mentetthez mérünk
+                    if self.allapot.borrow().mentett_cella_meret != Some(meret) {
+                        self.allapot.borrow_mut().mentett_cella_meret = Some(meret);
+                        if let Some(iro) = &self.oldalsav_kezelo.borrow().iro {
+                            iro.cella_meretet_ment(meret);
+                        }
+                    }
                 }
                 FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar) => {
                     munkasok::picasa::indit_mappak_ujratoltes(
