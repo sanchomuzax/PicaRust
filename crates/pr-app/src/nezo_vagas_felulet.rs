@@ -44,11 +44,7 @@ pub(super) fn vagas_allapot_szinkron(
         vagas.set_sel_mag(keret.magassag() as f32);
         vagas.set_sel_van(true);
     } else {
-        vagas.set_sel_van(false);
-        vagas.set_sel_bal(0.0);
-        vagas.set_sel_felso(0.0);
-        vagas.set_sel_szel(0.0);
-        vagas.set_sel_mag(0.0);
+        vagas.invoke_torol_kijelolest();
     }
     if szerkeszto.aktiv_eszkoz() == "crop" {
         let arany = aktualis_arany(app, szerkeszto);
@@ -234,6 +230,16 @@ pub(super) fn esemeny_kezelese(
     }
 }
 
+/// Tényleges képváltás előtt eldobja a mentetlen kijelölést (a Vágás nyitva marad), és bezárja a
+/// Kiegyenesítést. Szomszéd nélkül nem hívódik, ilyenkor az eszköz állapota nem változik.
+pub(super) fn eszkoz_lapozas_elott(app: &AppWindow) {
+    match app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() {
+        "crop" => app.global::<VagasAllapot>().invoke_torol_kijelolest(),
+        "tilt" => app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0),
+        _ => {}
+    }
+}
+
 /// Beköti a Vágás panel és az Enter sorozat-vágás visszahívásait.
 pub(super) fn bekot_vagas_visszahivasok(
     app: &AppWindow,
@@ -245,6 +251,7 @@ pub(super) fn bekot_vagas_visszahivasok(
     iro: Option<Rc<BeallitasIro>>,
 ) {
     let vagas = app.global::<VagasAllapot>();
+    let iro_arany = iro.clone();
     super::vagas_arany_felulet::bekot(app, szerkeszto, szerkeszto_munkas.clone(), iro);
     let munkas_arany = szerkeszto_munkas.clone();
     let (gyenge, a, sz, munkas, ki_klon, pr_klon) = (
@@ -307,19 +314,28 @@ pub(super) fn bekot_vagas_visszahivasok(
         if leptet {
             let kov = a.borrow().nezo_szomszed(1);
             if let Some(kov) = kov {
+                app.global::<VagasAllapot>().invoke_torol_kijelolest();
                 super::megnyitas_frissitessel(&app, &a, kov, &ki_klon, &pr_klon, &sz);
                 return;
             }
-            sz.borrow_mut().set_aktiv_eszkoz("");
         }
         app.set_szerkeszto_allapot(sz.borrow().feluleti_allapot());
         vagas_allapot_szinkron(&app, &mut sz.borrow_mut(), Some(munkas));
+        if leptet {
+            // a Vágás nyitva marad: a következő kijelölés a teljes képhez mér, ezért az látszik
+            app.global::<VagasAllapot>().invoke_torol_kijelolest();
+            let vagatlan = sz.borrow().vagatlan_lanc();
+            munkas.render(id, verzio, eredeti, vagatlan, None);
+            return;
+        }
         munkas.render(id, verzio, eredeti, lanc, crop);
     });
 
     let (gyenge, sz_arany) = (app.as_weak(), Rc::clone(szerkeszto));
     vagas.on_arany_valtozott(move |arany| {
         let Some(app) = gyenge.upgrade() else { return };
+        app.global::<VagasAllapot>().set_arany_valasztott(true);
+        super::vagas_arany_felulet::kivalasztott_mentese(&app, iro_arany.as_deref());
         let mut sz = sz_arany.borrow_mut();
         if sz.aktiv_eszkoz() == "crop" {
             javaslatot_kerni(&app, &mut sz, munkas_arany.as_ref(), f64::from(arany));

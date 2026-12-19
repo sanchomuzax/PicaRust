@@ -205,8 +205,9 @@ pub(super) fn feldolgoz_eredmenyt(
         Eredmeny::VagasEgyeniAranyok {
             lista,
             torles_kihagyva,
+            last_ratio_key,
         } => {
-            vagas_arany_felulet::betoltve(app, lista, torles_kihagyva);
+            vagas_arany_felulet::betoltve(app, lista, torles_kihagyva, &last_ratio_key);
             None
         }
         mas => Some(mas),
@@ -299,6 +300,7 @@ pub(super) fn bekot_visszahivasok(
         let Some(id) = a.borrow().nezo_szomszed(irany) else {
             return;
         };
+        nezo_vagas_felulet::eszkoz_lapozas_elott(&app);
         megnyitas_frissitessel(
             &app,
             &a,

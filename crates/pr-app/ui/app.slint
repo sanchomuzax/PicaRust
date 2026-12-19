@@ -241,7 +241,6 @@ export component AppWindow inherits Window {
     callback album-ugras(bool);
     pure callback racs-elso-sor(length, length, int) -> int;
     pure callback racs-lista-magassag(length, int) -> length;
-
     function kezelje-oldalsav-szelesseg-valtozasat() {
         let latszo-szel = min(max(240px, root.oldalsav-szelesseg),
             max(240px, root.width - 240px));
@@ -276,13 +275,11 @@ export component AppWindow inherits Window {
             root.kezelje-oldalsav-szelesseg-valtozasat();
         }
     }
-
     function zard-menut() {
         root.nezet-menu-nyitva = false;
         root.mappanezet-almenu-nyitva = false;
         root.gyorsbillentyu-almenu-nyitva = false;
     }
-
     // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja; a
     // szövegmezők menüje nem: a mező a fókuszával és a kijelölésével együtt kell a parancsaihoz (#516)
     property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0 && !HelyiMenuAllapot.szoveg-menu;
@@ -308,12 +305,16 @@ export component AppWindow inherits Window {
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
     // megnyílhat, ilyenkor a gépelés és az Esc nem juthat a párbeszéd alatti mezőbe
     changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
-
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
-        key-released(event) => { EffektAllapot.shift-billentyu(event.text, false); reject }
+        key-released(event) => {
+            EffektAllapot.shift-billentyu(event.text, false);
+            if (VagasAllapot.parbeszed != 0) { return accept; }
+            reject
+        }
         key-pressed(event) => {
+            if (VagasAllapot.parbeszed != 0) { return accept; }
             EffektAllapot.shift-billentyu(event.text, true);
             // a rejtett gyűjtemény kapuja modális: minden billentyű az övé
             if (RejtettJelszoAllapot.nyitva) {
@@ -368,22 +369,16 @@ export component AppWindow inherits Window {
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) { root.zard-menut(); }
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
-                && root.szerkeszto-allapot.aktiv_eszkoz != ""
-                && !(event.text == Key.Return && event.modifiers.control)) {
-                if (event.text == Key.Escape) { root.szerkeszto-esemeny(root.szerkeszto-allapot.aktiv_eszkoz == "crop" ? "crop-cancel" : "tilt-cancel", 0); }
-                else if (event.text == Key.Return && root.szerkeszto-allapot.aktiv_eszkoz == "crop" && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
-                else if (event.text == Key.Return && root.szerkeszto-allapot.aktiv_eszkoz != "crop") { root.nezo-lapozas(1); }
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
-                && root.szerkeszto-allapot.aktiv_eszkoz == "" && EffektAllapot.param-panel-nyitva
-                && event.text == Key.Return && !event.modifiers.control) {
-                root.nezo-lapozas(1);
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
-                && ((event.text == Key.Return && !event.modifiers.control)
-                    || ((event.text == Key.LeftArrow || event.text == Key.RightArrow)
-                        && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta))) {
-                // az Enter állóképről visszalép, videón vagy egykattintásos kilépésnél lapoz (#533)
-                if (event.text == Key.Return && !root.nezo-aktualis-video && !root.nezo-egy-kattintas-kilepes) {
+            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && root.szerkeszto-allapot.aktiv_eszkoz != "" && !(event.text == Key.Return && event.modifiers.control)) {
+                let eszkoz = root.szerkeszto-allapot.aktiv_eszkoz;
+                let nyil = (event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta;
+                if (event.text == Key.Escape) { root.szerkeszto-esemeny(eszkoz == "crop" ? "crop-cancel" : "tilt-cancel", 0); }
+                else if (nyil) { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
+                else if (event.text == Key.Return && eszkoz == "crop" && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
+                else if (event.text == Key.Return && eszkoz != "crop") { root.nezo-lapozas(1); }
+            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && ((event.text == Key.Return && !event.modifiers.control) || ((event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta))) {
+                // az Enter állóképről visszalép; videón, egykattintásos kilépésnél (#533) és nyitott effektpanelnél (#584) lapoz
+                if (event.text == Key.Return && !root.nezo-aktualis-video && !root.nezo-egy-kattintas-kilepes && !EffektAllapot.param-panel-nyitva) {
                     root.vissza();
                 } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
@@ -391,17 +386,13 @@ export component AppWindow inherits Window {
                 if (EffektAllapot.esc-kezeles()) {
                 } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
                     KeresoAllapot.torles();
-                } else {
-                    root.vissza();
-                }
+                } else { root.vissza(); }
             } else {
                 // A menüsor gyorsbillentyű-feloldása a Ctrl+A-t is kezeli.
-                MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
-                    event.modifiers.alt, event.modifiers.meta);
+                MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta);
             }
             accept
         }
-
         // A 240 px-es bal hasáb az eszköztár alatt kezdődik.
         oldalsav := Oldalsav {
             x: 0px;
