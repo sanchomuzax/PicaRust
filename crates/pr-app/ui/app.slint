@@ -386,9 +386,7 @@ export component AppWindow inherits Window {
                 if (EffektAllapot.esc-kezeles()) {
                 } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
                     KeresoAllapot.torles();
-                } else {
-                    root.vissza();
-                }
+                } else { root.vissza(); }
             } else {
                 // A menüsor gyorsbillentyű-feloldása a Ctrl+A-t is kezeli.
                 MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta);
