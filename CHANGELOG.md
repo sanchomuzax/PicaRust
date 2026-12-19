@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.63.0] - 2026-12-19
+
+- A szerkesztő Vágás eszköze megjegyzi a képarányt, a nyilakkal nyitott eszköz mellett is lapozhatsz, és a fogantyúk tartják a választott arányt (#580).
+
 ## [0.62.0] - 2026-12-19
 
 - A beállítható effektek csempéjére csúszkás panel nyílik, ugyanazokkal a beállításokkal, mint a PicasaPy-ban: húzás közben a nagy kép mutatja a hatást, az Alkalmaz rögzíti, a Mégse visszaállítja az előző állapotot (#550).
