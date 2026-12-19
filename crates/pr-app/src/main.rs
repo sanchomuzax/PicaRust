@@ -88,6 +88,8 @@ pub mod megnyitas_ezzel;
 // A Társítás (Megnyitás ezzel) bekötése a főablakba (#332).
 mod megnyitas_ezzel_felulet;
 pub mod mentes_keszlet;
+// A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
+pub mod mentes_masolat;
 mod munkasok;
 pub mod picasa_atvetel;
 mod prioritas;
