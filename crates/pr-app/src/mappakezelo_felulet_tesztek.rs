@@ -32,10 +32,9 @@ mod kizaras;
 mod regresszio_488;
 
 const SZELESSEG: usize = 1000;
-// csak határidő a háttérszálas lépésekre: a sikeres próba nem vár ennyit; a terhelt
-// windowsos CI-n 15 mp is kevésnek bizonyult (#536), mert a kizárás utáni rácsfrissítés két,
-// csökkentett prioritású háttérszálon készül el
-const VARAKOZAS: Duration = Duration::from_secs(60);
+// csak határidő a háttérszálas lépésekre: a sikeres próba nem vár ennyit. A kizárás utáni
+// frissítésre a próbák a háttérszál befejezéséig várnak, nem erre a határra (#535)
+const VARAKOZAS: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy)]
 struct Rajzolt {

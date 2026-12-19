@@ -147,6 +147,8 @@ pub enum Eredmeny {
         mappak: Vec<Mappa>,
     },
     MappakUjratoltes(Vec<Mappa>),
+    /// A Mappakezelőben mentett kizárás feloldott mappái (#535).
+    Kizaras(picasa::KizartMappak),
     /// Az olvasatlan jelölés háttérbeli törlésének eredménye az indexben (#502).
     OlvasottraAllitva(Result<bool, String>),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.

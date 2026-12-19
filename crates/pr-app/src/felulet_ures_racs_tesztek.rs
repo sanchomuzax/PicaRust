@@ -95,6 +95,7 @@ impl Proba {
             figyelot_indito_mappak: None,
             figyelo_ismert_almappak: HashSet::new(),
             figyelo_olvasas: Arc::default(),
+            kizaras: None,
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki),

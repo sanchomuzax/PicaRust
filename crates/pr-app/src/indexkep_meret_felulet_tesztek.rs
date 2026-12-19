@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
-use slint::platform::{Key, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::LogicalPosition;
 use slint::{ComponentHandle, Model, Rgb8Pixel};
 
 use super::super::Kezelo;
@@ -133,6 +134,24 @@ impl Nezet {
 
     fn csuszkara_kattint(&mut self, x: f32) {
         self.proba.kattint(x, VAJAT_Y, &[]);
+    }
+
+    /// Valódi húzás a fogantyúról a megadott x pontra.
+    fn csuszkat_huz(&mut self, x: f32) {
+        let ablak = self.proba.app.window();
+        let kezdet = LogicalPosition::new(CSUSZKA_144, VAJAT_Y);
+        let cel = LogicalPosition::new(x, VAJAT_Y);
+        ablak.dispatch_event(WindowEvent::PointerMoved { position: kezdet });
+        ablak.dispatch_event(WindowEvent::PointerPressed {
+            position: kezdet,
+            button: PointerEventButton::Left,
+        });
+        ablak.dispatch_event(WindowEvent::PointerMoved { position: cel });
+        ablak.dispatch_event(WindowEvent::PointerReleased {
+            position: cel,
+            button: PointerEventButton::Left,
+        });
+        self.proba.kezelo.utem(&self.proba.app);
     }
 
     fn rajz(&self) -> Vec<Rgb8Pixel> {
@@ -322,7 +341,7 @@ fn beallit_es_ment(gyorstar: &Path, modja: Mod) -> Result<String, String> {
         let mut nezet = Nezet::beallitassal(Some(iro))?;
         match modja {
             Mod::Menu => nezet.menupontra_kattint(KIS)?,
-            Mod::Csuszka => nezet.csuszkara_kattint(CSUSZKA_96),
+            Mod::Csuszka => nezet.csuszkat_huz(CSUSZKA_96),
         }
         nezet.racs_merete(96.0);
         let iro = nezet.proba.kezelo.oldalsav_kezelo.borrow().iro.clone();
@@ -362,8 +381,8 @@ fn meret_ujrainditas_utan(gyorstar: &Path) -> Result<f32, String> {
     .map_err(|_| "az induló szál pánikolt".to_string())?
 }
 
-/// A csúszka mérete ma nem marad meg újraindítás után, ezért a menüé sem: a két út ugyanazt
-/// menti, és ugyanarra a méretre indul.
+/// A menüből és a csúszka húzásával beállított méret ugyanazt menti, és újraindítás
+/// után a rács és a csúszka is ott áll (#542).
 #[test]
 fn a_menubol_beallitott_meret_ujrainditas_utan_a_csuszkaeval_egyezik() -> Result<(), String> {
     let menu = Beallitasmappa::uj("menu")?;
@@ -371,9 +390,31 @@ fn a_menubol_beallitott_meret_ujrainditas_utan_a_csuszkaeval_egyezik() -> Result
     let menu_fajl = beallit_es_ment(&menu.0, Mod::Menu)?;
     let csuszka_fajl = beallit_es_ment(&csuszka.0, Mod::Csuszka)?;
     assert_eq!(menu_fajl, csuszka_fajl, "a mentett beállítások");
+    assert!(
+        menu_fajl.contains("view/thumbScale=96"),
+        "a mentett méret kulcsa: {menu_fajl}"
+    );
 
     let menu_utan = meret_ujrainditas_utan(&menu.0)?;
     assert_eq!(menu_utan, meret_ujrainditas_utan(&csuszka.0)?);
-    assert_eq!(menu_utan, 144.0, "a méretnek ma nincs mentése");
+    assert_eq!(menu_utan, 96.0, "a beállított méret újraindítás után");
+    Ok(())
+}
+
+/// Hiányzó vagy hibás tárolt méretnél 144, tartományon kívülinél a csúszka határa
+/// áll be, hiba nélkül (#542).
+#[test]
+fn a_hibas_tarolt_meret_144_a_tartomanyon_kivuli_hatar() -> Result<(), String> {
+    for (nev, tartalom, vart) in [
+        ("hianyzo", "", 144.0),
+        ("hibas", "view/thumbScale=nem-szam\n", 144.0),
+        ("kicsi", "view/thumbScale=10\n", 72.0),
+        ("nagy", "view/thumbScale=999\n", 256.0),
+    ] {
+        let mappa = Beallitasmappa::uj(nev)?;
+        std::fs::write(mappa.0.join(crate::beallitas_tar::BEALLITAS_FAJL), tartalom)
+            .map_err(|h| h.to_string())?;
+        assert_eq!(meret_ujrainditas_utan(&mappa.0)?, vart, "{nev}");
+    }
     Ok(())
 }

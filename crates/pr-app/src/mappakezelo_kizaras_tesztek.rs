@@ -111,6 +111,14 @@ fn kizaras_egerrel(proba: &mut Proba, ut: &Path) -> Result<(), String> {
     })
 }
 
+/// Megvárja a kizárás háttérszálát, és átveszi az eredményét. A próba nem rögzített ideig vár,
+/// ezért a terhelt gép lassú szála nem buktatja el (#535).
+fn kizaras_utan(proba: &mut Proba) -> Result<(), String> {
+    crate::munkasok::picasa::kizaras_szalak::bevar()?;
+    proba.utem();
+    Ok(())
+}
+
 /// Az újraindított program rácsa, keresési találatai és az index tartalma a kizárt névre.
 fn ujrainditas_utan(
     gyoker: PathBuf,
@@ -183,9 +191,11 @@ fn az_egeres_kizaras_a_racsbol_az_indexbol_es_az_oldalsavbol_is_eltunteti_a_kepe
             proba.oldalsavban_latszik(&proba.megse_mappa),
             "a kizárás a megmaradó mappát is eltüntette az oldalsávból",
         )?;
-        proba.varj("a kizárás rácsfrissítésére", |proba| {
-            !racsban_van(proba, &proba.kizarando)
-        })?;
+        kizaras_utan(proba)?;
+        kell(
+            !racsban_van(proba, &proba.kizarando),
+            "a kizárás után a kizárt mappa képe a rácsban maradt",
+        )?;
         kell(
             racsban_van(proba, &proba.megse_mappa),
             "a kizárás a megmaradó mappa képét is eltávolította a rácsból",
@@ -246,9 +256,11 @@ fn a_symlink_gyokeru_mappakezelo_kanonikus_kizarast_ment() -> Result<(), String>
             !oldalsav_alatt(&proba, &kizarando),
             "a feloldott úton mentett kizárás után a kizárt mappa az oldalsávban maradt",
         )?;
-        proba.varj("a szimbolikus gyökerű rács frissítésére", |proba| {
-            !racsban_van(proba, &proba.kizarando)
-        })?;
+        kizaras_utan(&mut proba)?;
+        kell(
+            !racsban_van(&proba, &proba.kizarando),
+            "a szimbolikus gyökerű rács nem frissült a kizárás után",
+        )?;
 
         let scanlista = crate::beallitas_tar::scanlista_beolvas(&proba.adatmappa);
         let mentett = scanlista
@@ -299,6 +311,7 @@ fn uresre_kizaro_symlink_gyoker_eseten_megmarad_a_regi_rac_es_index() -> Result<
         )?;
 
         kizaras_egerrel(&mut proba, &kizarando)?;
+        kizaras_utan(&mut proba)?;
 
         figyelokorok_alatt(&mut proba, Duration::from_secs(4));
         kell(
@@ -391,9 +404,11 @@ fn album_nezetben_a_kizaras_utan_megmarad_az_albumon_kivuli_mappa() -> Result<()
 
         kizaras_egerrel(proba, &kizarando)?;
 
-        proba.varj("a kizárás rácsfrissítésére album nézetben", |proba| {
-            !racsban_van(proba, &proba.kizarando)
-        })?;
+        kizaras_utan(proba)?;
+        kell(
+            !racsban_van(proba, &proba.kizarando),
+            "a kizárás után a kizárt mappa képe az album rácsában maradt",
+        )?;
         kell(
             proba.app.get_aktiv_album() == "alb-kiz",
             "a kizárás kidobott az album nézetből",
@@ -502,9 +517,11 @@ fn az_egyszer_keresett_kizaras_utan_a_racsbol_az_indexbol_es_az_oldalsavbol_is_e
 
         kizaras_egerrel(&mut proba, &kizart)?;
 
-        proba.varj("az egyszeri kizárás rácsfrissítésére", |proba| {
-            !racsban_van(proba, &kizart)
-        })?;
+        kizaras_utan(&mut proba)?;
+        kell(
+            !racsban_van(&proba, &kizart),
+            "az egyszeri kizárás után a kizárt mappa képe a rácsban maradt",
+        )?;
         kell(
             racsban_van(&proba, &marado),
             "az egyszeri kizárás a megmaradó mappa képét is eltávolította a rácsból",
