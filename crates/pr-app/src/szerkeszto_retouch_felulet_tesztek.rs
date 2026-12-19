@@ -449,6 +449,15 @@ fn a_megnyitott_retusalas_panel_kepe_a_picasapyval_egyezik() -> Result<(), Strin
     gomb_keret(&sajat, "Alkalmaz", 18, 378, 118, 29);
     gomb_keret(&sajat, "Mégse", 144, 378, 118, 29);
 
+    // az útmutató utolsó sorának ("pásztázhat.") betűi nincsenek elvágva
+    for (nev, kep) in [("PicasaPy", &py_kep), ("PicaRust", &sajat)] {
+        let sotet = (241..245)
+            .flat_map(|y| (10..66).map(move |x| (x, y)))
+            .filter(|&(x, y)| kep.get_pixel(x, y).0[0] < 180)
+            .count();
+        assert!(sotet >= 20, "{nev}: az útmutató utolsó sora hiányos: {sotet}");
+    }
+
     // a panel területe a fülsáv alatt: 0,46 ponttól 280x340
     let vag = |kep: &RgbImage| image::imageops::crop_imm(kep, 0, 46, 280, 340).to_image();
     let elteres = crate::kepernyokep::kepek_osszevetese(&vag(&sajat), &vag(&py_kep), 64)?;

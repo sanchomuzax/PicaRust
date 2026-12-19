@@ -103,7 +103,8 @@ export component EditorRetouchPanel inherits Rectangle {
     }
 
     Text {
-        x: 10px; y: 24px; width: 260px; height: 96px;
+        // hét sor 15 képponttal: 96 képpontnál a Slint az utolsó sort elvágná
+        x: 10px; y: 24px; width: 260px; height: 106px;
         text: "Kattintással jelölje ki a javítani kívánt területet. Ezután mozgassa az egeret, és figyelje meg a változást az előnézetben. A művelet véglegesítéséhez kattintson újra a képre. Ismételje meg többször ezt a műveletet. Megjegyzés: a Ctrl billentyűt nyomva tartva az egér húzásával pásztázhat.";
         color: #7a776f;
         font-size: 11px;
