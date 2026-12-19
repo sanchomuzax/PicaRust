@@ -26,6 +26,8 @@ pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
 pub(crate) const KULCS_EGY_KATTINTAS_KILEPES: &str = "view/singleClickExit";
 /// A rejtett képek és mappák láthatóságának tárolt értéke.
 pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
+/// A bélyegképek mérete képpontban (PicasaPy `view/thumbScale`, alapérték 144).
+pub(crate) const KULCS_CELLA_MERET: &str = "view/thumbScale";
 /// A rejtett gyűjtemény tárolt jelszólenyomata.
 pub(crate) const KULCS_REJTETT_JELSZO: &str = "view/hiddenPasswordHash";
 /// A színválasztó öt legutóbbi színének QSettings-kulcsai.
@@ -51,6 +53,7 @@ pub struct TaroltMappalistaAdat {
     pub forditott: Option<String>,
     pub(crate) rejtettek_latszanak: Option<String>,
     pub(crate) rejtett_jelszo_lenyomat: Option<String>,
+    pub(crate) cella_meret: Option<String>,
     pub(crate) szin_mru: [Option<String>; 5],
 }
 
@@ -90,6 +93,28 @@ pub(crate) fn ertek(gyorstar: &Path, kulcs: &str) -> Option<String> {
         .next_back()
 }
 
+/// A tárolt bélyegképméret: hiányzó vagy hibás értéknél 144, a csúszka
+/// tartományán kívül a közelebbi határ (PicasaPy `thumbScale`).
+pub(crate) fn tarolt_cella_meret(ertek: Option<&str>) -> u16 {
+    ertek
+        .and_then(|ertek| ertek.trim().parse::<i64>().ok())
+        .map_or(144, |meret| {
+            meret.clamp(
+                i64::from(crate::beallitas::MIN_BELYEGMERET),
+                i64::from(crate::beallitas::MAX_BELYEGMERET),
+            ) as u16
+        })
+}
+
+/// A csúszkáról vagy menüből érkező méret kerekítve, a tartomány határai közé vágva.
+pub(crate) fn kerekitett_cella_meret(meret: f32) -> u16 {
+    let (min, max) = (
+        crate::beallitas::MIN_BELYEGMERET,
+        crate::beallitas::MAX_BELYEGMERET,
+    );
+    meret.round().clamp(f32::from(min), f32::from(max)) as u16
+}
+
 fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
     let mut adat = TaroltMappalistaAdat::default();
     for sor in tartalom.lines() {
@@ -121,6 +146,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_FORDITOTT => adat.forditott = Some(ertek),
             KULCS_REJTETT_KEPEK => adat.rejtettek_latszanak = Some(ertek),
             KULCS_REJTETT_JELSZO => adat.rejtett_jelszo_lenyomat = Some(ertek),
+            KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
             _ => {}
         }
     }
@@ -258,6 +284,14 @@ impl BeallitasIro {
     /// Sorba teszi a beállításváltozások háttérbeli mentését.
     pub fn ment(&self, valtozasok: Vec<(&'static str, TaroltErtek)>) {
         self.ment_es_torol(valtozasok, Vec::new());
+    }
+
+    /// A bélyegméret mentését teszi sorba a háttéríróhoz (#542).
+    pub(crate) fn cella_meretet_ment(&self, meret: u16) {
+        self.ment(vec![(
+            KULCS_CELLA_MERET,
+            TaroltErtek::Szoveg(meret.to_string()),
+        )]);
     }
 
     /// Sorba teszi a kulcsok együttes frissítését és törlését a háttérben.
@@ -475,6 +509,21 @@ mod tesztek {
             Some("false")
         );
         assert_eq!(ertelmez("").single_click_exit, None);
+    }
+
+    #[test]
+    fn a_tarolt_cella_meret_hibasnal_144_tartomanyon_kivul_hatar() {
+        assert_eq!(tarolt_cella_meret(None), 144);
+        assert_eq!(tarolt_cella_meret(Some("nem-szam")), 144);
+        assert_eq!(tarolt_cella_meret(Some("")), 144);
+        assert_eq!(tarolt_cella_meret(Some("96")), 96);
+        assert_eq!(tarolt_cella_meret(Some("10")), 72);
+        assert_eq!(tarolt_cella_meret(Some("-5")), 72);
+        assert_eq!(tarolt_cella_meret(Some("999")), 256);
+        assert_eq!(
+            ertelmez("view/thumbScale=96\n").cella_meret.as_deref(),
+            Some("96")
+        );
     }
 
     #[test]
