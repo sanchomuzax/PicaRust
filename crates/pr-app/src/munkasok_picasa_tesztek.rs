@@ -6,7 +6,7 @@ use std::time::Duration;
 use image::{ImageFormat, Rgb, RgbImage};
 
 use super::super::{Eredmeny, Foto, Mappa};
-use super::{indit_kizaras_utani_frissites, indit_mappak_ujratoltes};
+use super::{indit_kizaras_utani_frissites, indit_mappak_ujratoltes, kizaras_szalak};
 
 struct Minta {
     gyoker: PathBuf,
@@ -72,8 +72,10 @@ fn a_kizaras_utani_frissites_a_kizart_agat_es_alfajat_nevezi_meg() -> Result<(),
 
     let (ki, be) = mpsc::channel();
     indit_kizaras_utani_frissites(mappak, mentett.clone(), ki);
+    // a szál befejezésére vár, nem rögzített ideig: az eredménye ekkor már a csatornában van
+    kizaras_szalak::bevar()?;
     let Eredmeny::Kizaras(eredmeny) = be
-        .recv_timeout(Duration::from_secs(5))
+        .try_recv()
         .map_err(|hiba| format!("nem érkezett meg a kizárás eredménye: {hiba}"))?
     else {
         return Err("a háttérszál nem a kizárás eredményét küldte".to_owned());

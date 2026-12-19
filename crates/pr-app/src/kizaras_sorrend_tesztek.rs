@@ -2,7 +2,7 @@
 //! vizsgált sorrendben adja a vezérlőnek, ezért az eredmény nem függ a szálak ütemezésétől.
 
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::Model;
@@ -269,6 +269,37 @@ fn a_meg_sorban_allo_mappak_a_kizaras_utan_is_bekerulnek() -> Result<(), String>
         );
     }
     assert!(p.oldalsavban("m39"), "a sorban álló mappa eltűnt");
+    Ok(())
+}
+
+#[test]
+fn a_lassu_hatterszal_eredmenyet_a_proba_a_szal_befejezeseig_megvarja() -> Result<(), String> {
+    const KESES: Duration = Duration::from_millis(1500);
+    let mut p = Proba::uj("sorrend-lassu")?;
+    let kizart = p.mappa("kizart", &["kizart-kep.jpg"])?;
+    let marado = p.mappa("marado", &["marado-kep.jpg"])?;
+    p.betolt(vec![kizart, marado])?;
+
+    // a terhelt gép lassú szálát utánozza: a kizárás szála a késleltetés után küld
+    kizaras_szalak::keses_beallit(KESES);
+    let inditas = Instant::now();
+    p.kizaras_mentese(&["kizart"]);
+    p.kezelo.eredmenyek(&p.app);
+    assert!(
+        p.racsban("kizart", "kizart-kep.jpg"),
+        "a rács a szál eredménye nélkül megváltozott"
+    );
+
+    p.bevar()?;
+    assert!(
+        inditas.elapsed() >= KESES,
+        "a próba nem várta meg a háttérszál befejezését"
+    );
+    assert!(
+        !p.racsban("kizart", "kizart-kep.jpg"),
+        "a kizárt kép maradt"
+    );
+    assert!(p.racsban("marado", "marado-kep.jpg"));
     Ok(())
 }
 

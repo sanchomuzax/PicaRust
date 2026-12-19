@@ -61,10 +61,14 @@ pub fn indit_kizaras_utani_frissites(
     kizart: Vec<String>,
     ki: Sender<Eredmeny>,
 ) {
+    #[cfg(test)]
+    let keses = kizaras_szalak::keses();
     let inditas = std::thread::Builder::new()
         .name("picarust-kizaras-frissitese".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
+            #[cfg(test)]
+            std::thread::sleep(keses);
             let gyokerek = kizart
                 .iter()
                 .map(|ut| figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
@@ -90,14 +94,26 @@ pub fn indit_kizaras_utani_frissites(
 }
 
 /// A próbák a kizárás háttérszálának befejezésére várnak, nem rögzített ideig (#535). A próba
-/// szála indítja a frissítést, ezért a tároló szálhelyi.
+/// szála indítja a frissítést, ezért a tároló és a késleltetés szálhelyi.
 #[cfg(test)]
 pub(crate) mod kizaras_szalak {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::thread::JoinHandle;
+    use std::time::Duration;
 
     thread_local! {
         static SZALAK: RefCell<Vec<JoinHandle<()>>> = const { RefCell::new(Vec::new()) };
+        static KESES: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+    }
+
+    /// A próba szálán ezután indított frissítések szála ennyit késik: a terhelt gép lassú szálát
+    /// utánozza.
+    pub(crate) fn keses_beallit(keses: Duration) {
+        KESES.with(|ertek| ertek.set(keses));
+    }
+
+    pub(super) fn keses() -> Duration {
+        KESES.with(Cell::get)
     }
 
     pub(super) fn megjegyez(szal: JoinHandle<()>) {
