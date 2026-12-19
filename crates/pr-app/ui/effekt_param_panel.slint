@@ -36,7 +36,7 @@ component EffektParamCsuszka inherits Rectangle {
     background: #00000000;
     property <float> arany: root.maximum <= root.minimum ? 0.5
         : clamp((root.ertek - root.minimum) / (root.maximum - root.minimum), 0, 1);
-    property <bool> billentyuzik: EffektAllapot.ful >= 2;
+    property <bool> billentyuzik: EffektAllapot.ful >= 2 && EffektAllapot.ful <= 4;
     property <float> billentyu-lepes: (root.maximum - root.minimum) * 0.02;
 
     fokusz := FocusScope {

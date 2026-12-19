@@ -447,8 +447,7 @@ fn tdd550_a_szinmezobol_valasztott_szin_a_legutobbiak_koze_mentodik() -> Result<
 }
 
 #[test]
-fn tdd550_a_panelgombok_sugoja_es_a_billentyus_leptetes_minden_effektfulon_mukodik(
-) -> Result<(), String> {
+fn tdd550_a_panelgombok_sugoja_es_a_billentyus_leptetes_fulhatara_mukodik() -> Result<(), String> {
     let (_hely, album, foto) = foto_minta("550-sugo-billentyu")?;
     std::thread::spawn(move || -> Result<(), String> {
         let mut p = Proba::uj(&album, &[foto])?;
@@ -498,6 +497,16 @@ fn tdd550_a_panelgombok_sugoja_es_a_billentyus_leptetes_minden_effektfulon_mukod
                 .map_or(0.0, |param| param.szam)
         };
         let elotte = ertek(&p);
+        p.app
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "+".into() });
+        p.kezelo.utem(&p.app);
+        assert_eq!(
+            ertek(&p),
+            elotte,
+            "a hatodik fülön a PicasaPy sem léptet billentyűvel"
+        );
+        p.app.global::<crate::EffektAllapot>().set_ful(4);
         p.app
             .window()
             .dispatch_event(WindowEvent::KeyPressed { text: "+".into() });
