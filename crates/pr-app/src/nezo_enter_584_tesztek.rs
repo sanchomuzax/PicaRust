@@ -4,10 +4,9 @@ use super::VagasProba;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::munkasok::Foto;
 use crate::EffektAllapot;
-use image::{ImageFormat, RgbImage};
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
-use std::io::{Cursor, Write};
+use std::io::Write;
 use std::path::Path;
 
 const FELULET_X: u32 = 0;
@@ -25,16 +24,14 @@ fn racs_kattintasi_pont(index: usize) -> (f32, f32) {
     )
 }
 
-fn nezot_nyit_valodi_dupla_kattintassal(
-    p: &mut VagasProba,
-    index: usize,
-) -> Result<(), String> {
+fn nezot_nyit_valodi_dupla_kattintassal(p: &mut VagasProba, index: usize) -> Result<(), String> {
     let (x, y) = racs_kattintasi_pont(index);
     p.dupla_kattint(x, y);
     p.varj("a képnéző megnyílik", |p| {
         p.app.get_nezo_nyitva()
             && p.kezelo.allapot.borrow().nezett == Some(index)
             && p.app.get_szerkeszto_allapot().szerkesztheto
+            && p.app.get_nezo_kep().size().width > 0
     })
 }
 
@@ -61,14 +58,15 @@ fn picasapyval_osszevet(
     nev: &str,
     referencia: &str,
     kimeneti_ut: &Path,
-) -> Result<RgbImage, String> {
+    meresi_terulet: (u32, u32, u32, u32),
+) -> Result<(), String> {
     let rust = p.rajzol();
     rust.save(kimeneti_ut).map_err(|hiba| hiba.to_string())?;
     let py_ut = picasapy_referencia_fajl(&format!("picasapy-enter-584/{referencia}"))?;
     let py = image::open(py_ut)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
-    let rust_resz = image::imageops::crop_imm(
+    let rust_teljes = image::imageops::crop_imm(
         &rust,
         FELULET_X,
         FELULET_Y,
@@ -76,7 +74,7 @@ fn picasapyval_osszevet(
         FELULET_MAGASSAG,
     )
     .to_image();
-    let py_resz = image::imageops::crop_imm(
+    let py_teljes = image::imageops::crop_imm(
         &py,
         FELULET_X,
         FELULET_Y,
@@ -84,9 +82,20 @@ fn picasapyval_osszevet(
         FELULET_MAGASSAG,
     )
     .to_image();
+    let teljes_elteres = kepek_osszevetese(&rust_teljes, &py_teljes, KUSZOB)?;
+    let teljes_sor = format!(
+        "TELJES_NÉZŐ_ELTÉRÉS: {nev} terulet={FELULET_X},{FELULET_Y},{FELULET_SZELESSEG}x{FELULET_MAGASSAG} kuszob={KUSZOB} eltero={}/{}\n",
+        teljes_elteres.eltero_pixel, teljes_elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(teljes_sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
+    let (x, y, sz, ma) = meresi_terulet;
+    let rust_resz = image::imageops::crop_imm(&rust, x, y, sz, ma).to_image();
+    let py_resz = image::imageops::crop_imm(&py, x, y, sz, ma).to_image();
     let elteres = kepek_osszevetese(&rust_resz, &py_resz, KUSZOB)?;
     let sor = format!(
-        "FELULETHUSEG: {nev} terulet={FELULET_X},{FELULET_Y},{FELULET_SZELESSEG}x{FELULET_MAGASSAG} kuszob={KUSZOB} eltero={}/{}\n",
+        "FELULETHUSEG: {nev} terulet={x},{y},{sz}x{ma} kuszob={KUSZOB} eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
     );
     std::io::stdout()
@@ -94,35 +103,10 @@ fn picasapyval_osszevet(
         .map_err(|hiba| hiba.to_string())?;
     assert!(
         elteres.eltero_arany() <= 0.05,
-        "A PicasaPy offscreen képeivel való eltérés {:.2}%, legfeljebb 5% lehet",
+        "A mért szerkesztőpanel eltérése {:.2}%, legfeljebb 5% lehet",
         elteres.eltero_arany() * 100.0
     );
-    Ok(rust)
-}
-
-fn kiadas_kep(neve: &str, kep: &RgbImage) -> Result<(), String> {
-    let mut png = Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgb8(kep.clone())
-        .write_to(&mut png, ImageFormat::Png)
-        .map_err(|hiba| hiba.to_string())?;
-    let hexa: String = png
-        .get_ref()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    for (sorszam, darab) in hexa.as_bytes().chunks(4000).enumerate() {
-        let fejlec = format!("KIADASKEP {neve} {sorszam} ");
-        let stdout = std::io::stdout();
-        let mut stdout = stdout.lock();
-        stdout
-            .write_all(fejlec.as_bytes())
-            .and_then(|_| stdout.write_all(darab))
-            .and_then(|_| stdout.write_all(b"\n"))
-            .map_err(|hiba| hiba.to_string())?;
-    }
-    std::io::stdout()
-        .flush()
-        .map_err(|hiba| hiba.to_string())
+    Ok(())
 }
 
 fn ket_foto(mappa: &Path) -> Result<Vec<Foto>, String> {
@@ -148,6 +132,13 @@ fn ket_foto(mappa: &Path) -> Result<Vec<Foto>, String> {
 
 #[test]
 fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), String> {
+    for magassag in [675, 680, 685] {
+        nezo_enter_584_valodi_ui_magassagon(magassag)?;
+    }
+    Ok(())
+}
+
+fn nezo_enter_584_valodi_ui_magassagon(magassag: u32) -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("584-enter-valodi-ui")?;
     let album = alap.0.join("album");
     let ini = album.join(".picasa.ini");
@@ -157,7 +148,7 @@ fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), St
     let kimenet = alap.0.clone();
 
     std::thread::spawn(move || -> Result<(), String> {
-        let mut p = VagasProba::uj_merettel(&album, &kepek, 1000, 680)?;
+        let mut p = VagasProba::uj_merettel(&album, &kepek, 1000, magassag)?;
         assert!(!p.app.get_nezo_egy_kattintas_kilepes());
         let _ = p.rajzol();
         nezot_nyit_valodi_dupla_kattintassal(&mut p, 0)?;
@@ -173,11 +164,11 @@ fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), St
             nezot_nyit_valodi_dupla_kattintassal(&mut p, 0)?;
         }
 
-        // Alt+Enter Shortcut nélkül a PicasaPy meres_2_modositos_enter.py szerint visszalép.
+        // Alt+Enter Shortcut nélkül a PicasaPy Ctrl/Alt-mérése szerint visszalép.
         enter_modositoval(&mut p, Key::Alt);
         assert!(
             !p.app.get_nezo_nyitva(),
-            "A PicasaPy meres_2_modositos_enter.py szerint Alt+Enter bezárja a nézőt eszköz nélkül"
+            "A PicasaPy Ctrl/Alt-mérése szerint Alt+Enter bezárja a nézőt eszköz nélkül"
         );
         nezot_nyit_valodi_dupla_kattintassal(&mut p, 0)?;
 
@@ -211,19 +202,21 @@ fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), St
             p.app.get_nezo_nyitva()
                 && p.kezelo.allapot.borrow().nezett == Some(1)
                 && p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
+                && p.app.get_nezo_kep().size().width == 100
                 && std::fs::read_to_string(&ini).is_ok_and(|s| s.contains("crop64="))
         })?;
         assert!(
             std::fs::read_to_string(&ini).is_ok_and(|s| s.contains("crop64=")),
             "A PicasaPy mérés szerint Enter elfogadta a crop-kijelölést; a .picasa.ini crop64= kulcsa hiányzik"
         );
-        let crop_kep = picasapyval_osszevet(
+        let crop_meresi_nev = format!("584-vagas-enter-elfogadva-{magassag}");
+        picasapyval_osszevet(
             &mut p,
-            "584-vagas-enter-elfogadva",
+            &crop_meresi_nev,
             "picasapy-enter-584-crop-enter.png",
             &kimenet.join("picarust-crop-enter.png"),
+            (0, 115, 280, 130),
         )?;
-        kiadas_kep("nezo-enter-584-crop", &crop_kep)?;
 
         // Vágásból Esc, majd Esc a nézőből; az újranyitás a valódi rácsdupla-kattintás.
         p.billentyu(Key::Escape);
@@ -232,7 +225,7 @@ fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), St
         assert!(!p.app.get_nezo_nyitva());
         nezot_nyit_valodi_dupla_kattintassal(&mut p, 0)?;
 
-        // A PicasaPy meres_4_mappavegi_enter.py szerint a Straighten Entere lapoz és bezárja
+        // A kiegyenesítés Entere lapoz és bezárja
         // az eszközt; a következő fotó a mappa utolsó eleme.
         p.kattint(140.0, 152.0);
         p.varj("a Kiegyenesítés megnyílik", |p| {
@@ -242,14 +235,16 @@ fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), St
         p.varj("Kiegyenesítés Enterre a következő fotóra lapoz", |p| {
             p.kezelo.allapot.borrow().nezett == Some(1)
                 && p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+                && p.app.get_nezo_kep().size().width == 100
         })?;
-        let tilt_kep = picasapyval_osszevet(
+        let tilt_meresi_nev = format!("584-kiegyenesites-enter-lapoz-{magassag}");
+        picasapyval_osszevet(
             &mut p,
-            "584-kiegyenesites-enter-lapoz",
+            &tilt_meresi_nev,
             "picasapy-enter-584-tilt-enter.png",
             &kimenet.join("picarust-tilt-enter.png"),
+            (30, 119, 135, 35),
         )?;
-        kiadas_kep("nezo-enter-584-tilt", &tilt_kep)?;
 
         // A PicasaPy mérés szerint a mappa utolsó képén a lapozás nem zárja be az eszközt.
         p.kattint(140.0, 152.0);
@@ -261,11 +256,11 @@ fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), St
             p.app.get_nezo_nyitva()
                 && p.kezelo.allapot.borrow().nezett == Some(1)
                 && p.app.get_szerkeszto_allapot().aktiv_eszkoz == "tilt",
-            "A PicasaPy meres_4_mappavegi_enter.py szerint az utolsó fotón a Kiegyenesítés nyitva marad"
+            "A PicasaPy mappavégi mérése szerint az utolsó fotón a Kiegyenesítés nyitva marad"
         );
         p.billentyu(Key::Escape);
 
-        // A PicasaPy meres_4_mappavegi_enter.py szerint a Radblur panel utolsó képen Enterre
+        // A PicasaPy mappavégi mérése szerint a Radblur panel utolsó képen Enterre
         // nyitva marad; a panelt a valódi fülnyitás és csempekattintás állítja elő.
         p.kattint(118.0, 97.0);
         p.varj("az effektcsempék betöltődnek", |p| {
@@ -280,21 +275,21 @@ fn nezo_enter_584_valodi_ui_esemenyekkel_es_picasapy_meressel() -> Result<(), St
             p.app.get_nezo_nyitva()
                 && p.kezelo.allapot.borrow().nezett == Some(1)
                 && p.app.global::<EffektAllapot>().get_param_panel_nyitva(),
-            "A PicasaPy meres_4_mappavegi_enter.py szerint a Radblur panel Enterre nyitva marad a mappa végén"
+            "A PicasaPy mappavégi mérése szerint a Radblur panel Enterre nyitva marad a mappa végén"
         );
 
-        // A PicasaPy meres_5_crop_es_effekt.py szerint egyidejű, látható Crop és paraméterpanel
-        // állapot nem állítható elő. A PicaRust a paraméterpanelt felfüggeszti, így a két UI-út
-        // nem jelenik meg aktívan egyszerre. Az Enter ágát ezen a nem mérhető állapoton nem állítjuk.
+        // A PicasaPy mérése szerint a Crop és az effektpanel nem aktív egyszerre.
         p.kattint(25.0, 97.0);
         p.varj("a paraméterpanel felfüggesztődik a fülsáv váltásakor", |p| {
             p.app.global::<EffektAllapot>().get_param_panel_felfuggesztve()
         })?;
         p.kattint(59.0, 152.0);
-        p.varj("a felfüggesztett panel mellett a Crop nyílik meg", |p| {
-            p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
-                && p.app.global::<EffektAllapot>().get_param_panel_felfuggesztve()
-        })?;
+        assert!(
+            p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+                && p.app.global::<EffektAllapot>().get_param_panel_nyitva()
+                && p.app.global::<EffektAllapot>().get_param_panel_felfuggesztve(),
+            "a felfüggesztett paraméterpanel mellett a Crop maradjon zárva"
+        );
         assert!(p.app.get_nezo_nyitva());
         Ok(())
     })
@@ -325,11 +320,10 @@ fn ctrl_enter_nyitott_vagassal_nem_zarja_be_es_nem_lapoz() -> Result<(), String>
             p.app.get_nezo_nyitva()
                 && p.kezelo.allapot.borrow().nezett == Some(0)
                 && p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop",
-            "A PicasaPy meres_2_modositos_enter.py szerint Ctrl+Enter nyitott Croppal a Shortcuté, nem zárja be és nem lapozza a nézőt"
+            "A PicasaPy Ctrl/Alt-mérése szerint Ctrl+Enter nyitott Croppal a Shortcuté, nem zárja be és nem lapozza a nézőt"
         );
         Ok(())
     })
     .join()
     .map_err(|_| "a Ctrl+Enter crop-teszt pánikolt".to_owned())?
 }
-

@@ -133,12 +133,12 @@ fn modositos_enter_nem_zarja_be_es_nem_lapozza_a_nezot() -> Result<(), String> {
 
     assert!(
         proba.app.get_nezo_nyitva(),
-        "A PicasaPy meres_2_modositos_enter.py szerint Ctrl+Enter mellett nyitva marad a néző"
+        "A PicasaPy Ctrl/Alt-mérése szerint Ctrl+Enter mellett nyitva marad a néző"
     );
     assert_eq!(
         proba.kezelo.allapot.borrow().nezett,
         Some(2),
-        "A PicasaPy meres_2_modositos_enter.py szerint Ctrl+Enter nem lapoz, a Locate Shortcut kapja"
+        "A PicasaPy Ctrl/Alt-mérése szerint Ctrl+Enter nem lapoz, a Locate Shortcut kapja"
     );
     Ok(())
 }
