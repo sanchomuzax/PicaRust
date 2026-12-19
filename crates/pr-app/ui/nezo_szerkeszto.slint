@@ -1,5 +1,5 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
-import { PhotoViewerTopBar, PhotoViewerEditorPanel, SzerkesztoAllapot } from "szerkeszto.slint";
+import { PhotoViewerTopBar, PhotoViewerEditorPanel, SzerkesztoAllapot, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
 import { EffektFokuszPont } from "effekt_param_panel.slint";
 import { CropOverlay, VagasAllapot } from "vagas.slint";
@@ -50,13 +50,25 @@ export component NezoSzerkeszto inherits Rectangle {
         property <float> skala: min(cw / kw, ch / kh);
         property <length> festett-szel: round(kw * skala) * 1px;
         property <length> festett-mag: round(kh * skala) * 1px;
-        property <length> festett-x: (self.width - festett-szel) / 2;
-        property <length> festett-y: (self.height - festett-mag) / 2;
+        // a Ctrl-húzás pásztázása a Retusálás alatt; kilépéskor visszaáll
+        property <length> pan-x: 0px;
+        property <length> pan-y: 0px;
+        property <string> eszkoz: root.allapot.aktiv_eszkoz;
+        changed eszkoz => {
+            if (self.eszkoz != "retouch") { self.pan-x = 0px; self.pan-y = 0px; }
+        }
+        property <length> festett-x: (self.width - festett-szel) / 2 + self.pan-x;
+        property <length> festett-y: (self.height - festett-mag) / 2 + self.pan-y;
         property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
+        // az ecsetkör képernyősugara: 100 * ecset * nagyítás, legalább 3 képpont (#596)
+        property <length> retouch-sugar: max(3px,
+            100 * root.allapot.retouch_ecset * (festett-szel / 1px)
+                / max(1, root.allapot.forras_szel) * 1px);
         property <length> sav-y: festett-y + festett-mag - 38px;
 
         Image {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            x: kep-terulet.pan-x; y: kep-terulet.pan-y;
+            width: parent.width; height: parent.height;
             source: root.kep;
             image-fit: contain;
         }
@@ -128,6 +140,96 @@ export component NezoSzerkeszto inherits Rectangle {
             elonezet(ertek) => { root.esemeny("tilt-preview", ertek); }
             alkalmaz(ertek) => { root.esemeny("tilt-apply", ertek); }
             megse => { root.esemeny("tilt-cancel", 0); }
+        }
+
+        // A Retusálás ecsetköre az egeret követi; a függő cél külön gyűrűt kap.
+        // Az első kattintás a célt, a második a forrást jelöli ki.
+        retouch-ta := TouchArea {
+            enabled: root.allapot.aktiv_eszkoz == "retouch";
+            x: kep-terulet.festett-x;
+            y: kep-terulet.festett-y;
+            width: kep-terulet.festett-szel;
+            height: kep-terulet.festett-mag;
+            mouse-cursor: self.ctrl-pasztaz ? MouseCursor.crosshair : MouseCursor.none;
+            property <bool> ctrl-pasztaz: false;
+            property <bool> ctrl-volt: false;
+            property <length> pan-elozo-x: 0px;
+            property <length> pan-elozo-y: 0px;
+            pointer-event(esemeny) => {
+                if (esemeny.button == PointerEventButton.left
+                    && esemeny.kind == PointerEventKind.down) {
+                    self.ctrl-volt = esemeny.modifiers.control;
+                    self.ctrl-pasztaz = esemeny.modifiers.control;
+                    self.pan-elozo-x = self.mouse-x;
+                    self.pan-elozo-y = self.mouse-y;
+                }
+                if (esemeny.kind == PointerEventKind.up) {
+                    self.ctrl-pasztaz = false;
+                }
+                // cél után a lebegő egérmozgatás a csereterület élő előnézete
+                if (esemeny.kind == PointerEventKind.move && !self.ctrl-pasztaz
+                    && !self.pressed && root.allapot.retouch_cel_van) {
+                    RetouchAllapot.mozgatas(self.mouse-x / self.width, self.mouse-y / self.height);
+                }
+            }
+            moved => {
+                if (self.ctrl-pasztaz && self.pressed) {
+                    // Ctrl-húzás a képet mozgatja, foltot nem jelöl ki
+                    kep-terulet.pan-x = clamp(kep-terulet.pan-x + self.mouse-x - self.pan-elozo-x,
+                        -kep-terulet.width / 2, kep-terulet.width / 2);
+                    kep-terulet.pan-y = clamp(kep-terulet.pan-y + self.mouse-y - self.pan-elozo-y,
+                        -kep-terulet.height / 2, kep-terulet.height / 2);
+                }
+                self.pan-elozo-x = self.mouse-x;
+                self.pan-elozo-y = self.mouse-y;
+            }
+            clicked => {
+                // Ctrl melletti kattintás nem jelöl ki foltot
+                if (!self.ctrl-volt) {
+                    RetouchAllapot.kattintas(self.mouse-x / self.width, self.mouse-y / self.height);
+                }
+                self.ctrl-volt = false;
+            }
+        }
+        if root.allapot.aktiv_eszkoz == "retouch" && root.allapot.retouch_cel_van: Rectangle {
+            x: kep-terulet.festett-x + root.allapot.retouch_cel_x * kep-terulet.festett-szel
+                - kep-terulet.retouch-sugar - 1px;
+            y: kep-terulet.festett-y + root.allapot.retouch_cel_y * kep-terulet.festett-mag
+                - kep-terulet.retouch-sugar - 1px;
+            width: kep-terulet.retouch-sugar * 2 + 2px;
+            height: kep-terulet.retouch-sugar * 2 + 2px;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: #000000;
+            background: #00000000;
+            Rectangle {
+                x: 1px; y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                border-radius: self.width / 2;
+                border-width: 1px;
+                border-color: #ffffff;
+                background: #00000000;
+            }
+        }
+        if root.allapot.aktiv_eszkoz == "retouch" && retouch-ta.has-hover && !retouch-ta.ctrl-pasztaz: Rectangle {
+            x: kep-terulet.festett-x + retouch-ta.mouse-x - kep-terulet.retouch-sugar - 1px;
+            y: kep-terulet.festett-y + retouch-ta.mouse-y - kep-terulet.retouch-sugar - 1px;
+            width: kep-terulet.retouch-sugar * 2 + 2px;
+            height: kep-terulet.retouch-sugar * 2 + 2px;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: #000000;
+            background: #00000000;
+            Rectangle {
+                x: 1px; y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                border-radius: self.width / 2;
+                border-width: 1px;
+                border-color: #ffffff;
+                background: #00000000;
+            }
         }
 
         // A pipetta: a kattintás pontja a kirajzolt (már vágott) képhez normálva megy a mintavételre.

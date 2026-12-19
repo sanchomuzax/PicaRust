@@ -1,0 +1,11 @@
+retouchColumn 10 120 260 286 lathato=1
+retouchTitle 10 120 260 16 lathato=1
+retouchGuideText 10 144 260 96 lathato=1
+retouchBrushSizeSlider 77 271 127 27 lathato=1
+retouchRefiningLabel 10 120 59 15 lathato=0
+retouchResetButton 81 306 118 28 lathato=1
+retouchUndoPatchButton 19 342 118 28 lathato=1
+retouchRedoPatchButton 144 342 118 28 lathato=1
+retouchApplyButton 19 378 118 28 lathato=1
+retouchCancelButton 144 378 118 28 lathato=1
+retouchRefiningLabel-cel-utan 10 306 260 15 lathato=1

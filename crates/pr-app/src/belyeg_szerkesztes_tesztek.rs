@@ -155,6 +155,40 @@ fn a_belyegkep_a_lanccal_es_a_vagassal_keszul() -> Result<(), String> {
 }
 
 #[test]
+fn a_retusalt_kep_belyegkepe_is_retusaltan_keszul() -> Result<(), String> {
+    // Szürke kép fekete folttal középen; az ini retusfoltja a tiszta bal
+    // oldalról javítja, ezért a rács bélyegképének közepe is szürke (#596).
+    let mappa = Mappa::uj("retouch")?;
+    let ut = mappa.0.join("a.png");
+    let mut kep = RgbImage::from_pixel(400, 300, Rgb([180, 180, 180]));
+    for y in 136..165 {
+        for x in 186..215 {
+            kep.put_pixel(x, y, Rgb([0, 0, 0]));
+        }
+    }
+    kep.save_with_format(&ut, ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())?;
+    let adat = std::fs::metadata(&ut).map_err(|hiba| hiba.to_string())?;
+    let foto = Foto {
+        ut,
+        meret: adat.len(),
+        mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+    };
+    assert!(
+        kozepe(&nyers(&mappa, &foto)?)[0] < 40,
+        "nyersen fekete a folt"
+    );
+    mappa.ini("[a.png]\r\nfilters=retouch=2,80008000400080001555;\r\n")?;
+    let retusalt = szerkesztett(&mappa, &foto, "gy")?;
+    assert!(
+        kozepe(&retusalt)[0] > 160,
+        "a bélyegkép közepe retusált: {:?}",
+        kozepe(&retusalt)
+    );
+    Ok(())
+}
+
+#[test]
 fn serult_lancnal_a_nyers_kep_jelenik_meg() -> Result<(), String> {
     let mappa = Mappa::uj("serult")?;
     let foto = mappa.kep("a.jpg")?;

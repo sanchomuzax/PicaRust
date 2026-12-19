@@ -42,6 +42,11 @@ pub(crate) struct Szerkeszto {
     deritofeny_megszakitas_elotti: Option<f64>,
     deritofeny_latogatas_alap: Option<String>,
     effekt_piszkozat: Option<EffektPiszkozat>,
+    retouch_piszkozat: retouch::RetouchPiszkozat,
+    // None: a csúszka érintetlen (középen áll, az ecset a negyede); a
+    // megérintett csúszka nulla állása is valódi érték, nem jelölő (#596).
+    retouch_csuszka: Option<f64>,
+    retouch_ecset: Option<f64>,
     finom_latogatas: Option<finomhangolas::FinomLatogatas>,
     finom_csuszkak: finomhangolas::FinomErtekek,
     finom_megszakitas_elotti: Option<finomhangolas::FinomErtekek>,
@@ -100,6 +105,7 @@ impl Szerkeszto {
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
         self.effekt_piszkozat = None;
+        self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         self.finom_latogatas_lezar();
         if self.aktiv_eszkoz != "crop" {
             self.aktiv_eszkoz.clear();
@@ -126,6 +132,7 @@ impl Szerkeszto {
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
         self.effekt_piszkozat = None;
+        self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         self.finom_latogatas_lezar();
         self.aktiv_eszkoz.clear();
         self.forras_meret = (1, 1);
@@ -168,7 +175,10 @@ impl Szerkeszto {
         // a számláló a képbetöltésen át is nő: a régi kép késői mintája ne kaphasson újra egyező számot
         let minta_generacio = self.minta_generacio.wrapping_add(1);
         let javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
+        let (retouch_csuszka, retouch_ecset) = (self.retouch_csuszka, self.retouch_ecset);
         *self = Self::betolt(kep_id, lanc);
+        self.retouch_csuszka = retouch_csuszka;
+        self.retouch_ecset = retouch_ecset;
         self.minta_generacio = minta_generacio;
         self.javaslat_sorszam = javaslat_sorszam;
         self.foto_ut = foto_ut;
@@ -237,6 +247,7 @@ impl Szerkeszto {
         let fill = self.deritofeny_elonezet.unwrap_or(self.deritofeny_csuszka);
         let finom = self.finom_csuszkak();
         let [r, g, b] = self.finom_semleges_szin().unwrap_or([0, 0, 0]);
+        let retouch_cel = self.retouch_fuggo_cel();
         SzerkesztoAllapot {
             finom_fill: finom.fill as f32,
             finom_highlights: finom.highlights as f32,
@@ -258,6 +269,15 @@ impl Szerkeszto {
             van_mentett_vagas: self.hatalyos_crop().is_some(),
             forras_szel: self.forras_meret.0.max(1) as i32,
             forras_mag: self.forras_meret.1.max(1) as i32,
+            retouch_csuszka: self.retouch_csuszka() as f32,
+            retouch_ecset: self.retouch_ecset() as f32,
+            retouch_cel_van: retouch_cel.is_some(),
+            retouch_cel_x: retouch_cel.map_or(0.0, |(x, _)| x as f32),
+            retouch_cel_y: retouch_cel.map_or(0.0, |(_, y)| y as f32),
+            retouch_alkalmazhato: self.retouch_alkalmazhato(),
+            retouch_visszavonhato: self.retouch_visszavonhato(),
+            retouch_ujranezheto: self.retouch_ujranezheto(),
+            retouch_alaphelyzet: self.retouch_alaphelyzet_engedelyezett(),
         }
     }
 
@@ -432,6 +452,7 @@ impl Szerkeszto {
     pub(crate) fn visszavonas(&mut self) -> bool {
         self.deritofeny_latogatas_lezar();
         self.effekt_piszkozat = None;
+        self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         let Some(elotte) = self.visszavonas.pop() else {
             return false;
         };
@@ -448,6 +469,7 @@ impl Szerkeszto {
     pub(crate) fn ujra(&mut self) -> bool {
         self.deritofeny_latogatas_lezar();
         self.effekt_piszkozat = None;
+        self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         let Some(utana) = self.ujra.pop() else {
             return false;
         };
@@ -717,6 +739,9 @@ mod finomhangolas;
 
 #[path = "szerkeszto_vagas_muveletek.rs"]
 mod vagas_muveletek;
+
+#[path = "szerkeszto_retouch.rs"]
+mod retouch;
 
 #[cfg(test)]
 #[path = "szerkeszto_tesztek.rs"]

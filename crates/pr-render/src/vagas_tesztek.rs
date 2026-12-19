@@ -102,6 +102,41 @@ fn a_serult_lanc_az_ep_elotagig_fut_le() {
 }
 
 #[test]
+fn a_vagas_utani_retusfolt_az_eredeti_koordinatakra_javit() {
+    // A jobb félre vágott képen a folt célja eredetileg a (30, 10) pont, a
+    // vágás után ez a (10, 10) képpont; a forrás a tiszta (36, 10) környéke.
+    let mut kep = RgbImage::from_pixel(40, 20, Rgb([190, 190, 190]));
+    for y in 8..13 {
+        for x in 28..33 {
+            kep.put_pixel(x, y, Rgb([0, 0, 0]));
+        }
+    }
+    let mezo = |ertek: f64| (ertek * 65536.0).round() as u32;
+    let folt: String = [
+        mezo(30.0 / 40.0),
+        mezo(10.0 / 20.0),
+        mezo(36.0 / 40.0),
+        mezo(10.0 / 20.0),
+        mezo(4.0 / 20.0),
+    ]
+    .iter()
+    .map(|ertek| format!("{ertek:04x}"))
+    .collect();
+    let lanc = format!("crop64=1,80000000ffffffff;retouch=2,{folt};");
+    let ki = alkalmaz_vagassal(
+        &tenyleges_lepesek(&lanc, Some("rect64(80000000ffffffff)")),
+        &kep,
+        1.0,
+    );
+    assert_eq!(ki.dimensions(), (20, 20));
+    assert!(
+        ki.get_pixel(10, 10).0[0] > 180,
+        "a vágott képen is a folt helye javul: {:?}",
+        ki.get_pixel(10, 10)
+    );
+}
+
+#[test]
 fn a_vagas_nelkuli_ures_lanc_a_bemenetet_adja() {
     let bemenet = mintakep();
     assert!(tenyleges_lepesek("", None).is_empty());

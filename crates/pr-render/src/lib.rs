@@ -18,6 +18,7 @@ mod geometria;
 mod kanonikus_adatok;
 pub mod kepernyo_meret;
 pub mod lanc;
+mod retouch;
 mod szin_besorolas;
 pub mod vagas;
 
@@ -165,6 +166,11 @@ fn alkalmaz_lepest(
     grain_sorszam: usize,
     alpha_allapot: u8,
 ) -> Result<image::RgbImage, Hiba> {
+    // A retus történeti, régióadatot hordozó lépés, mint a vágás: nem az
+    // effektjegyzékből fut, elvárásadata sincs a kanonikus effektek között.
+    if lepes.nev == "retouch" {
+        return retouch::alkalmaz(kep, &lepes.parameterek);
+    }
     let alkalmaz = effektek::JEGYZEK
         .iter()
         .find(|(nev, _, _)| *nev == lepes.nev)

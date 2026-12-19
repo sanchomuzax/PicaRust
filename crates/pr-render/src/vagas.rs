@@ -78,6 +78,15 @@ struct Futas {
 impl Futas {
     /// Egy effektlépés; a hibás vagy ismeretlen lépés kimarad, mint a [`crate::alkalmaz`]-ban.
     fn lep(&mut self, lepes: &Lepes) {
+        // A retusfolt koordinátái az eredeti képre vonatkoznak: vágás vagy
+        // kiegyenesítés után a jelenlegi képre kell átszámítani őket (#596).
+        let atkepezett;
+        let lepes = if lepes.nev == "retouch" && self.matrix != AZONOSSAG {
+            atkepezett = retouch_atkepezve(lepes, self.eredeti, self.kep.dimensions(), self.matrix);
+            &atkepezett
+        } else {
+            lepes
+        };
         let Ok(uj) = crate::alkalmaz_lepest(&self.kep, lepes, self.szemcsek, self.alpha) else {
             return;
         };
@@ -103,22 +112,40 @@ impl Futas {
     /// A vágás; az üres téglalap kimarad.
     fn vag(&mut self, rect: [f64; 4]) {
         let Some((forras, dontesek)) = self.dontes.take() else {
-            if let Some(vagott) = kivag(&self.kep, rect, self.matrix, self.eredeti) {
+            if let Some((vagott, x0, y0)) = kivag(&self.kep, rect, self.matrix, self.eredeti) {
                 self.kep = vagott;
+                self.matrix = szorzat(
+                    [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)],
+                    self.matrix,
+                );
             }
             return;
         };
-        if let Some(vagott) = kivag(&forras, rect, AZONOSSAG, self.eredeti) {
-            self.kep = dontesek.iter().fold(vagott, |kep, lepes| {
-                crate::alkalmaz_lepest(&kep, lepes, self.szemcsek, self.alpha).unwrap_or(kep)
-            });
+        if let Some((vagott, x0, y0)) = kivag(&forras, rect, AZONOSSAG, self.eredeti) {
+            // a leképezés újraépül: eredeti -> vágott forrás -> újra döntött kép
+            self.matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
+            self.kep = vagott;
+            for lepes in &dontesek {
+                let elotte = self.kep.dimensions();
+                if let Ok(uj) = crate::alkalmaz_lepest(&self.kep, lepes, self.szemcsek, self.alpha)
+                {
+                    self.matrix =
+                        szorzat(lepes_matrixa(lepes, elotte, uj.dimensions()), self.matrix);
+                    self.kep = uj;
+                }
+            }
         }
     }
 }
 
 /// Az eredeti képre vonatkozó téglalap a `matrix` szerint a jelenlegi képből kivágva; a két
 /// átellenes sarok átszámítása és a kerekítés a PicasaPy `_apply_crop_op_lekepezve` szerint.
-fn kivag(kep: &RgbImage, rect: [f64; 4], matrix: Matrix, eredeti: (u32, u32)) -> Option<RgbImage> {
+fn kivag(
+    kep: &RgbImage,
+    rect: [f64; 4],
+    matrix: Matrix,
+    eredeti: (u32, u32),
+) -> Option<(RgbImage, u32, u32)> {
     let [a, b, c, d, e, f] = matrix;
     let [bal, fent, jobb, lent] = rect;
     let (w, h) = (f64::from(eredeti.0), f64::from(eredeti.1));
@@ -131,8 +158,65 @@ fn kivag(kep: &RgbImage, rect: [f64; 4], matrix: Matrix, eredeti: (u32, u32)) ->
     let x1 = hatar(egyik.0.max(masik.0), kep.width());
     let y0 = hatar(egyik.1.min(masik.1), kep.height());
     let y1 = hatar(egyik.1.max(masik.1), kep.height());
-    (x1 > x0 && y1 > y0)
-        .then(|| image::imageops::crop_imm(kep, x0, y0, x1 - x0, y1 - y0).to_image())
+    (x1 > x0 && y1 > y0).then(|| {
+        (
+            image::imageops::crop_imm(kep, x0, y0, x1 - x0, y1 - y0).to_image(),
+            x0,
+            y0,
+        )
+    })
+}
+
+/// A retusfolt eredeti képre mért mezőit a jelenlegi képre számítja át a
+/// lefutott lépések mátrixával; a hibás folt változatlan marad, azt az effekt
+/// úgyis kihagyja.
+fn retouch_atkepezve(
+    lepes: &Lepes,
+    eredeti: (u32, u32),
+    jelenlegi: (u32, u32),
+    matrix: Matrix,
+) -> Lepes {
+    let [a, b, c, d, e, f] = matrix;
+    let (ew, eh) = (f64::from(eredeti.0), f64::from(eredeti.1));
+    let (jw, jh) = (f64::from(jelenlegi.0), f64::from(jelenlegi.1));
+    let skala = (a * e - b * d).abs().sqrt();
+    let kodol = |ertek: f64| -> String {
+        let mezo = (ertek.clamp(0.0, 1.0) * 65536.0).round().min(65535.0) as u32;
+        format!("{mezo:04x}")
+    };
+    let parameterek = lepes
+        .parameterek
+        .iter()
+        .map(|nyers| {
+            let nyers = nyers.trim();
+            if nyers.len() != 20 || !nyers.bytes().all(|bajt| bajt.is_ascii_hexdigit()) {
+                return nyers.to_owned();
+            }
+            let mezo = |index: usize| -> f64 {
+                u32::from_str_radix(&nyers[index * 4..index * 4 + 4], 16)
+                    .map_or(0.0, |ertek| f64::from(ertek) / 65536.0)
+            };
+            let pont = |nx: f64, ny: f64| -> (f64, f64) {
+                let (x, y) = (nx * ew, ny * eh);
+                ((a * x + b * y + c) / jw, (d * x + e * y + f) / jh)
+            };
+            let cel = pont(mezo(0), mezo(1));
+            let forras = pont(mezo(2), mezo(3));
+            let sugar = mezo(4) * ew.min(eh) * skala / jw.min(jh);
+            format!(
+                "{}{}{}{}{}",
+                kodol(cel.0),
+                kodol(cel.1),
+                kodol(forras.0),
+                kodol(forras.1),
+                kodol(sugar)
+            )
+        })
+        .collect();
+    Lepes {
+        nev: lepes.nev.clone(),
+        parameterek,
+    }
 }
 
 /// `rect64(<hex>)` vagy `<hex>`: bal, felső, jobb és alsó határ a [0, 1) tartományban.
