@@ -1,3 +1,6 @@
+#[path = "szoveg_adat.rs"]
+pub mod szoveg;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lepes {
     pub nev: String,
