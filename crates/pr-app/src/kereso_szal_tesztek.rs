@@ -726,7 +726,7 @@ fn az_elso_kor_indexhibaja_megmarad_a_kovetkezo_korben_erkezo_allapotadatokig() 
     std::fs::rename(&p.index_ut, &mentett_index).map_err(|h| h.to_string())?;
     std::fs::create_dir(&p.index_ut).map_err(|h| h.to_string())?;
 
-    // 1. kor: csak Mappak (es egy Szures, hogy megvarhassuk az 1. kor veget)
+    // 1. kör: csak Mappak (és egy Szures, hogy az 1. kör végét meg lehessen várni)
     p.kuldo
         .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
         .map_err(|h| h.to_string())?;
@@ -749,7 +749,7 @@ fn az_elso_kor_indexhibaja_megmarad_a_kovetkezo_korben_erkezo_allapotadatokig() 
         }
     ));
 
-    // az index helyreall, de uj Mappak meg nem jott; a 2. korben AllapotAdatok erkezik
+    // az index helyreáll, de új Mappak még nem jött; a 2. körben AllapotAdatok érkezik
     std::fs::remove_dir(&p.index_ut).map_err(|h| h.to_string())?;
     std::fs::rename(&mentett_index, &p.index_ut).map_err(|h| h.to_string())?;
     p.kuldo
@@ -767,10 +767,10 @@ fn az_elso_kor_indexhibaja_megmarad_a_kovetkezo_korben_erkezo_allapotadatokig() 
                 kerelmek: 1
             }
         ),
-        "az elso kor indexhibaja elveszett a masodik koros adatkerelemig"
+        "az első kör indexhibája elveszett a második körös adatkérelemig"
     );
 
-    // 3. kor: egy valoban sikeres Mappak frissites utan az AllapotAdatok mar adhat adatot
+    // 3. kör: egy valóban sikeres Mappak frissítés után az AllapotAdatok már adhat adatot
     p.kuldo
         .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
         .map_err(|h| h.to_string())?;

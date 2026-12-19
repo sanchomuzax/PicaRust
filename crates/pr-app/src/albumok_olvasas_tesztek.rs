@@ -227,7 +227,7 @@ fn harom_indexhiba_es_visszaeses_utan_helyreallo_indexnel_ujra_frissit() -> Resu
         .map_err(|h| h.to_string())?;
     drop(index);
 
-    // uj kep erkezik, kozben az index atmenetileg nem nyithato
+    // új kép érkezik, közben az index átmenetileg nem nyitható
     std::fs::write(mappak[0].ut.join("b.jpg"), b"b").map_err(|h| h.to_string())?;
     mappak[0].fotok.push(Foto {
         ut: mappak[0].ut.join("b.jpg"),
@@ -243,21 +243,21 @@ fn harom_indexhiba_es_visszaeses_utan_helyreallo_indexnel_ujra_frissit() -> Resu
     assert!(forras.frissites(&mappak, false).is_none());
     let tartalek = forras
         .frissites(&mappak, false)
-        .ok_or("a harmadik proba utan sem adott tartalek listat")?;
+        .ok_or("a harmadik próba után sem adott tartalék listát")?;
     assert_eq!(tokenek(&tartalek), ["]star", "uj"]);
 
-    // az index helyreall; ujabb lemezvaltozas nelkul is be kell potolnia az indexfrissitest
+    // az index helyreáll; újabb lemezváltozás nélkül is be kell pótolnia az indexfrissítést
     std::fs::remove_dir(&index_ut).map_err(|h| h.to_string())?;
     std::fs::rename(&mentett, &index_ut).map_err(|h| h.to_string())?;
     let friss = forras
         .frissites(&mappak, false)
-        .ok_or("a helyreallt indexnel elmaradt a potlo indexfrissites")?;
+        .ok_or("a helyreállt indexnél elmaradt a pótló indexfrissítés")?;
     assert_eq!(tokenek(&friss), ["]star", "uj"]);
     let index = Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
     assert_eq!(
         index.olvasatlan_mappak().map_err(|h| h.to_string())?,
         HashSet::from([mappak[0].ut.clone()]),
-        "a potlo frissites nem irta az uj kepet az indexbe"
+        "a pótló frissítés nem írta az új képet az indexbe"
     );
     Ok(())
 }

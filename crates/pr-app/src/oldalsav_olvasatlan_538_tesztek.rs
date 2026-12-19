@@ -1,4 +1,4 @@
-//! A #538 harom ritkabb olvasatlan-jelolesi esetenek elfogadasi tesztjei.
+//! A #538 három ritkább olvasatlanjelölési esetének elfogadási tesztjei.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -29,7 +29,7 @@ fn kilepes_es_ellenorzes_hatarido(
     assert_eq!(
         olvasatlan(&kezelo_ujra, mappa)?,
         elvart_olvasatlan,
-        "ujrainditas utan varatlan olvasatlan allapot: {}",
+        "újraindítás után váratlan olvasatlan állapot: {}",
         mappa.display()
     );
     Ok(())
@@ -68,15 +68,15 @@ fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_e
     })?;
     assert!(olvasatlan(&kezelo, &mappa)?);
 
-    // megnyitjuk a mappat meg az indexfrissites elott, es a korai torles befejezodik
+    // megnyitjuk a mappát még az indexfrissítés előtt, és a korai törlés befejeződik
     kezelo
         .oldalsav_kezelo
         .borrow_mut()
         .olvasatlan_torlese(&mappa.to_string_lossy());
     varj_az_index_irasra(&app, &mut kezelo)?;
 
-    // a hatterbeli indexfrissites lefutott (az uj kep es az olvasatlan jeloles mar az indexben
-    // van), de a felulet meg nem kapta meg az AlbumAdat-ot; kozben az indexsor 250 ms-ig foglalt
+    // a háttérbeli indexfrissítés lefutott (az új kép és az olvasatlan jelölés már az indexben
+    // van), de a felület még nem kapta meg az AlbumAdat-ot; közben az indexsor 250 ms-ig foglalt
     let _ = albumok.frissites(&elozo, true);
     let (indult_ki, indult_be) = std::sync::mpsc::channel();
     let index_ut = gyorstar.0.join(INDEX_FAJL);
@@ -87,7 +87,7 @@ fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_e
     });
     indult_be
         .recv_timeout(Duration::from_secs(10))
-        .map_err(|h| format!("az indexsor kesleltetese nem indult el: {h}"))?;
+        .map_err(|h| format!("az indexsor késleltetése nem indult el: {h}"))?;
 
     let kezdet = Instant::now();
     app.window().dispatch_event(WindowEvent::CloseRequested);
@@ -97,7 +97,7 @@ fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_e
         .map_err(|_| "az indexsor késleltető szála pánikolt")?;
     assert!(
         eltelt <= Duration::from_secs(2),
-        "a kilepes tul sokaig tartott: {eltelt:?}"
+        "a kilépés túl sokáig tartott: {eltelt:?}"
     );
     drop(kezelo);
 
@@ -139,7 +139,7 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
         .borrow_mut()
         .olvasatlan_torlese(&mappa.to_string_lossy());
 
-    // az indexsor tovabb foglalt a 2 masodperces kilepesi hataridon tul
+    // az indexsor a 2 másodperces kilépési határidőn túl is foglalt
     let (felold_ki, felold_be) = std::sync::mpsc::channel();
     let index_ut = gyorstar.0.join(INDEX_FAJL);
     let zarolo = std::thread::spawn(move || {
@@ -157,7 +157,7 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
         .map_err(|_| "az indexsor zároló szála pánikolt")?;
     assert!(
         eltelt <= Duration::from_millis(2400),
-        "a kilepes tullepte a 2 masodperces hataridot: {eltelt:?}"
+        "a kilépés túllépte a 2 másodperces határidőt: {eltelt:?}"
     );
     let varakozas = kezelo
         .oldalsav_kezelo
@@ -170,7 +170,7 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
 
     kilepes_es_ellenorzes_hatarido(&app, &gyorstar.0, &gyoker, &mappa, false)?;
 
-    // a zaras utan erkezo ujabb kep viszont ujrainditaskor tovabbra is olvasatlan
+    // a zárás után érkező újabb kép viszont újraindításkor továbbra is olvasatlan
     harmadik_kep_ir(&mappa, 140)?;
     kilepes_es_ellenorzes_hatarido(&app, &gyorstar.0, &gyoker, &mappa, true)?;
     Ok(())
@@ -212,7 +212,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
         .olvasatlan_torlese(&mappa.to_string_lossy());
     varj_az_index_irasra(&app, &mut kezelo)?;
 
-    // harom egymas utani indexhiba -> index nelkuli lista (mappafigyelo utvonala)
+    // három egymás utáni indexhiba -> index nélküli lista (a mappafigyelő útvonala)
     std::fs::write(
         mappa.join(".picasa.ini"),
         "[.album:uj]\nname=Uj\ntoken=uj\n",
@@ -233,7 +233,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
         Some(albumok),
     );
 
-    // 3 * 1 mp utan jon az index nelkuli lista az ini uj albumaval
+    // 3 * 1 mp után jön az index nélküli lista az ini új albumával
     let hatar = Instant::now() + Duration::from_secs(12);
     let mut jott_lista = false;
     while Instant::now() < hatar {
@@ -256,7 +256,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
     }
     assert!(jott_lista, "a három indexhiba után nem jött tartalék lista");
 
-    // helyreallitjuk az indexet, es megvarjuk a kovetkezo (valodi) indexfrissitest
+    // helyreállítjuk az indexet, és megvárjuk a következő (valódi) indexfrissítést
     std::fs::remove_dir(&index_ut).map_err(|h| h.to_string())?;
     std::fs::rename(&mentett_index, &index_ut).map_err(|h| h.to_string())?;
 
@@ -311,7 +311,7 @@ fn a_keresoszal_ket_koros_indexhibaja_nem_torli_idore_elott_a_fuggo_torlest() ->
         .olvasatlan_torlese(&mappa.to_string_lossy());
     varj_az_index_irasra(&app, &mut kezelo)?;
 
-    // 1. kor: a keresoszal Mappak-at kap, mikozben az index hibas
+    // 1. kör: a keresőszál Mappak-at kap, miközben az index hibás
     kezelo.inditsd_a_keresot(&app, &gyorstar.0);
     let index_ut = gyorstar.0.join(INDEX_FAJL);
     let mentett_index = gyorstar.0.join("index.sqlite.bak");
@@ -337,7 +337,7 @@ fn a_keresoszal_ket_koros_indexhibaja_nem_torli_idore_elott_a_fuggo_torlest() ->
         matches!(e, Eredmeny::Kereses { sorszam: 1, .. })
     })?;
 
-    // 2. kor: az index helyreall, es jon a kulon AllapotAdatok keres
+    // 2. kör: az index helyreáll, és jön a külön AllapotAdatok kérés
     std::fs::remove_dir(&index_ut).map_err(|h| h.to_string())?;
     std::fs::rename(&mentett_index, &index_ut).map_err(|h| h.to_string())?;
     kezelo.kereses.borrow_mut().teszt_allapot_adatkeres()?;
@@ -346,7 +346,7 @@ fn a_keresoszal_ket_koros_indexhibaja_nem_torli_idore_elott_a_fuggo_torlest() ->
     })?;
     varj_az_index_irasra(&app, &mut kezelo)?;
 
-    // 3. kor: elso valoban sikeres Mappak + AllapotAdatok frissites
+    // 3. kör: az első valóban sikeres Mappak + AllapotAdatok frissítés
     kezelo.kereses.borrow_mut().mappak_valtoztak(uj_mappak);
     varj_eredmenyre(&app, &mut kezelo, |e| {
         matches!(e, Eredmeny::AllapotAdatok { .. })
