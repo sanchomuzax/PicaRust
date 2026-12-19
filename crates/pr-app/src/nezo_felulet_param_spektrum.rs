@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use slint::ComponentHandle;
 
+use crate::beallitas_tar::BeallitasIro;
 use crate::racsmodell::Allapot;
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
@@ -15,6 +16,7 @@ pub(super) fn bekot(
     allapot: &Rc<RefCell<Allapot>>,
     szerkeszto: &Rc<RefCell<Szerkeszto>>,
     munkas: Option<SzerkesztoMunkas>,
+    iro: Option<Rc<BeallitasIro>>,
 ) {
     let (gyenge, allapot, szerkeszto) = (app.as_weak(), Rc::clone(allapot), Rc::clone(szerkeszto));
     app.global::<EffektAllapot>()
@@ -27,7 +29,7 @@ pub(super) fn bekot(
                 &szerkeszto,
                 munkas.as_ref(),
                 super::EffektParamEsemeny::Szin(index as usize, &szin),
-                None,
+                iro.as_deref(),
             );
         });
 }

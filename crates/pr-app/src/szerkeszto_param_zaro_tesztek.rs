@@ -393,3 +393,55 @@ fn tdd550_felfuggesztett_panelnel_a_fokuszpont_nem_huzhato() -> Result<(), Strin
     .join()
     .map_err(|_| "a felfüggesztett fókuszpont próbája pánikolt".to_owned())?
 }
+
+#[test]
+fn tdd550_a_keso_pipettaminta_az_alkalmazas_utan_nyitott_panelre_nem_ervenyes() {
+    let mut szerkeszto = kepmeretbol_szerkeszto();
+    assert!(szerkeszto.effekt_piszkozat_kezdese("tint", "tint=1;"));
+    let keres = szerkeszto.minta_kerese();
+    assert!(szerkeszto.effekt_piszkozat_alkalmazasa());
+    assert!(szerkeszto.effekt_piszkozat_kezdese("tint", "tint=1;"));
+    assert_ne!(
+        szerkeszto.minta_generacio(),
+        keres,
+        "az előző panel mintakérése nem színezheti át az új piszkozatot"
+    );
+}
+
+#[test]
+fn tdd550_a_szinmezobol_valasztott_szin_a_legutobbiak_koze_mentodik() -> Result<(), String> {
+    let (hely, album, foto) = foto_minta("550-spektrum-mentes")?;
+    let adatmappa = hely.0.join("adat");
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &[foto])?;
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        varj(&mut p, "a kép betöltése", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        let iro = Rc::new(crate::beallitas_tar::BeallitasIro::indit(adatmappa.clone()));
+        crate::felulet::nezo_felulet::param_spektrum::bekot(
+            &p.app,
+            &p.kezelo.allapot,
+            &p.kezelo.szerkeszto,
+            p.kezelo.szerkeszto_munkas.clone(),
+            Some(Rc::clone(&iro)),
+        );
+        assert!(p
+            .kezelo
+            .szerkeszto
+            .borrow_mut()
+            .effekt_piszkozat_kezdese("tint", "tint=1;"));
+        p.app
+            .global::<crate::EffektAllapot>()
+            .invoke_param_spektrum(1, 40.0, 60.0);
+        iro.kivar();
+        let vart = crate::effekt_szinpaletta::szin_at(40, 60);
+        assert_eq!(
+            crate::beallitas_tar::beolvas(&adatmappa).szin_mru[0].as_deref(),
+            Some(vart.as_str())
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a színmező mentési próbája pánikolt".to_owned())?
+}

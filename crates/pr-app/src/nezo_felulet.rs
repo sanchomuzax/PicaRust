@@ -370,7 +370,13 @@ pub(super) fn bekot_visszahivasok(
         });
 
     param_puck::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
-    param_spektrum::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
+    param_spektrum::bekot(
+        app,
+        allapot,
+        szerkeszto,
+        szerkeszto_munkas.clone(),
+        iro.clone(),
+    );
 
     let (gyenge, a, ed, mw) = (
         app.as_weak(),

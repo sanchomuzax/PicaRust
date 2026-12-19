@@ -206,6 +206,7 @@ impl Szerkeszto {
         let Some(piszkozat) = self.effekt_piszkozat.take() else {
             return false;
         };
+        self.minta_ervenytelenitese();
         let lanc = piszkozat_lanc(&piszkozat);
         self.deritofeny_latogatas_lezar();
         self.rogzit(lanc, super::muvelet_neve(&piszkozat.kulcs));
