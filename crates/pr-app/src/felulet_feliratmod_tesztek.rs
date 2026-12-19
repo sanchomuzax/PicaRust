@@ -573,3 +573,22 @@ fn indexadatok_erkezesekor_cimkek_es_felbontas_modban_frissulnek_es_megtartjak_a
     }
     Ok(())
 }
+
+/// Az albumlista minden háttérfrissítésnél megérkezik, egy leírás mentése után is. Ha a rács sorai
+/// ilyenkor újraépülnek, a gépelés alatt álló leírásmező elveszti a fókuszt (#461).
+#[test]
+fn az_albumadat_csak_valtozott_rejtett_kepeknel_epiti_ujra_a_racsot() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    let elso = proba.kezelo.allapot.borrow().fotok[0].ut.clone();
+    for (rejtett, ujraepul) in [(false, false), (true, true), (true, false)] {
+        let kepek = rejtett.then(|| elso.clone()).into_iter().collect();
+        let lista = crate::albumlista::osszeallit(&[], u128::MAX).rejtettekkel(kepek);
+        proba.kezelo.modell.teszt_jelzesek_torol();
+        proba
+            .kezelo
+            .egy_eredmeny(&proba.app, Eredmeny::AlbumAdat(lista, None));
+        let (ujraepitesek, _) = proba.kezelo.modell.teszt_jelzesek();
+        assert_eq!(ujraepitesek > 0, ujraepul, "rejtett kép: {rejtett}");
+    }
+    Ok(())
+}

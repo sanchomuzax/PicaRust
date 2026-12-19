@@ -96,6 +96,7 @@ pub struct HelyiMenu {
 /// (`menusor_felulet::tetel_parancsa`):
 ///
 /// - a kép menüjének View and Edit tétele a nézőben nyitja a képet, mint a dupla kattintás;
+/// - a kép menüjének Move to New Folder tétele az „Áthelyezés új mappába” ablakot nyitja (#548);
 /// - a kép menüjének Open With tételei a társított programmal, a saját választóval, illetve
 ///   Windowson a regisztrált programmal, illetve a rendszer párbeszédével nyitják meg a képet
 ///   (`megnyitas_ezzel_felulet`);
@@ -110,6 +111,7 @@ pub struct HelyiMenu {
 ///   két mezőn nem látszik, ezért nincs parancsa.
 pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuOpen",
+    "contextMenuMove",
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",
     "contextMenuOpenWithNative",
@@ -118,6 +120,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderMenuClearSelection",
     "folderMenuInvertSelection",
     "folderMenuLocate",
+    "collectionMenuPassword",
     "viewerMenuBackToLibrary",
     "textMenuUndo",
     "textMenuCut",

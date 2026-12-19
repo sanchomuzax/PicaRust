@@ -6,7 +6,15 @@
 
 mod beallitas;
 mod beallitas_tar;
+// A rács bélyegképei a meglévő szerkesztésekkel (#549).
+mod belyeg_szerkesztes;
+mod effekt_csempek;
+mod effekt_katalogus;
+mod effekt_parameterek;
+mod effekt_szinpaletta;
+// A Finomhangolás fül pipettájának és szín-pálcájának képi számításai (#551).
 mod elrendezes;
+mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod elso_inditas;
 mod feladat;
@@ -45,6 +53,8 @@ mod lemezen_megkeres;
 mod lemezen_megkeres_felulet;
 mod mappakezelo_felulet;
 mod menusor_felulet;
+// A Nézet menü Kis és Normál indexképek tétele (#528).
+mod indexkep_meret;
 mod picasa_atvetel_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;
@@ -67,6 +77,10 @@ pub mod keptalca;
 // A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
 pub mod adatbazis_athelyezes;
 pub mod fajlmuveletek;
+// A terv végrehajtása a lemezen (#548).
+mod athelyezes;
+// A rendszer fájlválasztója külső folyamatként (#562).
+mod fajlvalaszto;
 pub mod gyujtemeny_jelszo;
 // A geotagok törlésének és a hely módosításának megerősítő modellje (#334).
 pub mod helyek_megerosites;
@@ -78,6 +92,11 @@ mod munkasok;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
+mod szerkeszto;
+mod szerkeszto_munkas;
+mod szerkeszto_vagas;
+mod vagas_arany;
+mod vagas_javaslat;
 // A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
 pub mod szurogombok;
 // A gyorscímkék beállításának és a címkelista párbeszédnek a felület nélküli modellje (#331).
@@ -133,10 +152,12 @@ mod felulet_generalt {
 }
 
 use felulet_generalt::{
-    AlbumElem, AppWindow, Cella, DiavetitesAllapot, ElsoInditasAllapot, HelyiMenuAllapot,
-    HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor, MenuAllapot, MenuCim,
-    MenuPanel, MenuTetel, NezetMenuAllapot, PicasaMappaAjanlat, Sor, SzovegMenuAllapot,
-    TarsitasAllapot,
+    AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
+    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
+    HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat,
+    Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
+    VagasJavaslat,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

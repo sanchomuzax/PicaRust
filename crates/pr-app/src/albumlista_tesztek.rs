@@ -482,3 +482,58 @@ fn az_albumorder_a_kezi_helyu_tagokat_elore_rendezi() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_legutobb_frissitett_250_es_korlatja_kikapcsolva_a_lathato_mappakbol_telik() {
+    // Index sorrend híján a bemenet fordítottja a sorrend, így a rejtett mappa képei a frissebbek.
+    let lathatok = (0..10).map(|i| format!("nyilt/{i:03}.jpg"));
+    let titkosak: Vec<String> = (0..260).map(|i| format!("titkos/{i:03}.jpg")).collect();
+    let fotok = lathatok
+        .chain(titkosak.iter().cloned())
+        .map(|ut| puszta_foto(&ut, MOST_NS - NAP_NS))
+        .collect();
+    let lista = egy_mappa(&[], fotok).rejtett_mappakkal(
+        std::collections::HashSet::from([PathBuf::from("titkos")]),
+        titkosak.iter().map(PathBuf::from).collect(),
+    );
+
+    assert_eq!(lista.tagok("]updated", false).len(), 10);
+    assert_eq!(lista.tagok("]updated", true).len(), 250);
+    let kartyak = crate::idorend_kartyak::tartalom_lathatosaggal(&[], &lista, None, false);
+    assert_eq!(
+        kartyak.album_kepek.get("album:]updated").map(Vec::len),
+        Some(10)
+    );
+}
+
+#[test]
+fn a_tagok_kapcsoloval_es_a_rejtett_mappakkal_kezelik_a_rejtett_elemeket() {
+    let lista = egy_mappa(
+        &[(TOKEN_ALPHA, Some("alpha Album"))],
+        vec![
+            foto("nyilt/a.jpg", 20, false, &[TOKEN_ALPHA], None),
+            foto("nyilt/r.jpg", 20, false, &[TOKEN_ALPHA], None),
+            foto("titkos/b.jpg", 20, false, &[TOKEN_ALPHA], None),
+        ],
+    )
+    .rejtettekkel(std::collections::HashSet::from([PathBuf::from(
+        "nyilt/r.jpg",
+    )]))
+    .rejtett_mappakkal(
+        std::collections::HashSet::from([PathBuf::from("titkos")]),
+        std::collections::HashSet::from([PathBuf::from("titkos/b.jpg")]),
+    );
+
+    assert_eq!(
+        lista.rejtett_mappak(),
+        &std::collections::HashSet::from([PathBuf::from("titkos")])
+    );
+    assert!(lista.rejtett(&PathBuf::from("nyilt/r.jpg")));
+    assert!(lista.rejtett(&PathBuf::from("titkos/b.jpg")));
+    assert_eq!(lista.lathato_tagok(TOKEN_ALPHA), utak(&["nyilt/a.jpg"]));
+    assert_eq!(lista.tagok(TOKEN_ALPHA, false), utak(&["nyilt/a.jpg"]));
+    assert_eq!(
+        lista.tagok(TOKEN_ALPHA, true),
+        utak(&["nyilt/a.jpg", "nyilt/r.jpg", "titkos/b.jpg"])
+    );
+}

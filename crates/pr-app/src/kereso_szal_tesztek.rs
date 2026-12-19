@@ -108,11 +108,20 @@ impl Proba {
 
     /// A kért állapot látszó képei a képtárhoz viszonyítva; `None` a teljes képtár.
     fn keres(&mut self, szuro: SzuroAllapot) -> Result<Option<BTreeSet<String>>, String> {
+        self.keres_rejtettekkel(szuro, false)
+    }
+
+    fn keres_rejtettekkel(
+        &mut self,
+        szuro: SzuroAllapot,
+        rejtettek_latszanak: bool,
+    ) -> Result<Option<BTreeSet<String>>, String> {
         self.sorszam += 1;
         self.kuldo
             .send(KeresoKeres::Szures {
                 sorszam: self.sorszam,
                 szuro,
+                rejtettek_latszanak,
             })
             .map_err(|h| h.to_string())?;
         let valasz = loop {
@@ -184,6 +193,48 @@ fn a_szoveg_a_nev_talalatait_adja_az_ures_allapot_a_teljes_keptarat() -> Result<
         nevek(["a/tenger.jpg", "b/tenger.mp4"])
     );
     assert_eq!(p.keres(alap.kereses("nincsilyen"))?, nevek([]));
+    Ok(())
+}
+
+fn rejtett_mintat_felallit(p: &mut Proba) -> Result<(), String> {
+    fajlt_ir(&p.keptar.join("b/tenger.jpg"), b"teszt")?;
+    fajlt_ir(
+        &p.keptar.join("a/.picasa.ini"),
+        b"[Picasa]\nP2category=Hidden Folders\n",
+    )?;
+    fajlt_ir(
+        &p.keptar.join("b/.picasa.ini"),
+        b"[tenger.jpg]\nhidden=yes\n",
+    )?;
+    p.bejaras_ujra()
+}
+
+#[test]
+fn a_kereses_alapbol_kihagyja_a_rejtett_kepeket_es_mappakat() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    rejtett_mintat_felallit(&mut p)?;
+
+    assert_eq!(
+        p.keres(SzuroAllapot::default().kereses("teng"))?,
+        nevek(["b/tenger.mp4"]),
+        "kikapcsolt rejtett nézetben a rejtett kép és a rejtett mappa képe nem keresési találat"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kereses_a_rejtett_kepeket_es_mappakat_a_kapcsoloval_mutatja() -> Result<(), String> {
+    let mut p = Proba::uj()?;
+    rejtett_mintat_felallit(&mut p)?;
+
+    assert_eq!(
+        p.keres_rejtettekkel(SzuroAllapot::default().kereses("teng"), true)?,
+        nevek(["a/tenger.jpg", "b/tenger.jpg", "b/tenger.mp4"])
+    );
+    assert_eq!(
+        p.keres_rejtettekkel(SzuroAllapot::default().kereses("teng"), false)?,
+        nevek(["b/tenger.mp4"])
+    );
     Ok(())
 }
 
@@ -594,6 +645,7 @@ fn a_nem_nyithato_index_hibauzenetet_ad_nem_ures_talalatot() -> Result<(), Strin
         .send(KeresoKeres::Szures {
             sorszam: 7,
             szuro: SzuroAllapot::default().kereses("x"),
+            rejtettek_latszanak: false,
         })
         .map_err(|h| h.to_string())?;
     let valasz = valaszok
@@ -682,6 +734,7 @@ fn az_elso_kor_indexhibaja_megmarad_a_kovetkezo_korben_erkezo_allapotadatokig() 
         .send(KeresoKeres::Szures {
             sorszam: 1,
             szuro: SzuroAllapot::default().kereses("tenger"),
+            rejtettek_latszanak: false,
         })
         .map_err(|h| h.to_string())?;
     let elso_valasz = p

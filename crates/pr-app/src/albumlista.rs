@@ -7,11 +7,12 @@
 //! `docs/specs/paritas-ellenorzes-archiv-2.md`, „CAlbumList-dupla kattintás”: a beépített sorok
 //! leképezése nyitott, `0x004b8470`).
 //!
-//! A modell nem szűr. A rejtett mappák, a kikapcsolt fájltípusok és a törölt albumok kiszűrése a
-//! hívó dolga: csak a megjelenítendő mappákat, képeket és albumdefiníciókat adja át (a PicasaPy
-//! ezt az `index/` lekérdezéseiben és az `ini/albums.py` `albums_of` függvényében végzi). A
-//! rejtett kép más: tag, és beleszámít a képszámba (PicasaPy `albums_in_index`), csak a rácsba
-//! nem kerül (PicasaPy `_show`); ezt a [`AlbumLista::lathato_tagok`] adja.
+//! A kikapcsolt fájltípusok és a törölt albumok kiszűrése a hívó dolga: csak a megjelenítendő
+//! képeket és albumdefiníciókat adja át (a PicasaPy ezt az `index/` lekérdezéseiben és az
+//! `ini/albums.py` `albums_of` függvényében végzi). A rejtett mappák képei viszont benne vannak a
+//! listában, és a Rejtett képek kapcsoló szerint a lekérdezéskor maradnak ki
+//! ([`AlbumLista::sor_tagjai`]). Az egyenként rejtett kép tag, és beleszámít a képszámba
+//! (PicasaPy `albums_in_index`), csak a rácsba nem kerül (PicasaPy `_show`).
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -86,6 +87,9 @@ pub struct AlbumSor {
     nev: Option<String>,
     tipus: AlbumSorTipus,
     tagok: Vec<PathBuf>,
+    /// Csak a `]updated` sornál: a korláton túli friss képek. Ha a rejtett mappák nem látszanak,
+    /// ezek pótolják a kiszűrt tagokat.
+    tartalek: Vec<PathBuf>,
 }
 
 impl AlbumSor {
@@ -120,6 +124,8 @@ impl AlbumSor {
 pub struct AlbumLista {
     albumok: Vec<AlbumSor>,
     rejtettek: HashSet<PathBuf>,
+    sajat_rejtettek: HashSet<PathBuf>,
+    rejtett_mappak: HashSet<PathBuf>,
     /// Dobozban, hogy a szálak közt küldött lista kicsi maradjon.
     kepidok: Box<Kepidok>,
 }
@@ -141,7 +147,86 @@ impl AlbumLista {
 
     /// Ugyanez a lista a rejtett képek útvonalaival.
     pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
-        Self { rejtettek, ..self }
+        Self {
+            sajat_rejtettek: rejtettek.clone(),
+            rejtettek,
+            ..self
+        }
+    }
+
+    /// Rejtett mappák képei a rácshoz, és maguk a mappák az oldalsáv szűréséhez.
+    pub(crate) fn rejtett_mappakkal(
+        mut self,
+        mappak: HashSet<PathBuf>,
+        kepek: HashSet<PathBuf>,
+    ) -> Self {
+        self.rejtett_mappak = mappak;
+        self.rejtettek.extend(kepek);
+        self
+    }
+
+    /// A rejtett mappákon belüli, a saját jelzőjükkel is rejtett képek hozzáadása.
+    pub(crate) fn sajat_rejtettekkel(mut self, kepek: HashSet<PathBuf>) -> Self {
+        self.sajat_rejtettek.extend(kepek);
+        self
+    }
+
+    /// A rejtett mappák, összes rejtett kép és saját jelzős képek cseréje újraolvasás után.
+    pub(crate) fn rejtett_adatokkal(
+        mut self,
+        mappak: HashSet<PathBuf>,
+        kepek: HashSet<PathBuf>,
+        sajat: HashSet<PathBuf>,
+    ) -> Self {
+        self.rejtett_mappak = mappak;
+        self.rejtettek = kepek;
+        self.sajat_rejtettek = sajat;
+        self
+    }
+
+    /// Igaz, ha a kép szülőmappája rejtett mappák közé tartozik.
+    fn rejtett_mappaban(&self, ut: &Path) -> bool {
+        ut.parent()
+            .is_some_and(|mappa| self.rejtett_mappak.contains(mappa))
+    }
+
+    /// A sor tagjai a rejtett mappák láthatóságával. A `]updated` korlátja a látható mappák képei
+    /// közül telik meg (a PicasaPy `_select` a mappákat a `LIMIT` előtt szűri). Az egyenként
+    /// rejtett képek benne maradnak, mert a darabszámba beleszámítanak.
+    pub(crate) fn sor_tagjai<'a>(
+        &'a self,
+        sor: &'a AlbumSor,
+        rejtettek_latszanak: bool,
+    ) -> impl Iterator<Item = &'a PathBuf> {
+        let korlat = match sor.tipus {
+            AlbumSorTipus::LegutobbFrissitett => FRISS_MAXIMUM,
+            AlbumSorTipus::Csillagozott | AlbumSorTipus::Felhasznaloi => usize::MAX,
+        };
+        sor.tagok
+            .iter()
+            .chain(&sor.tartalek)
+            .filter(move |ut| rejtettek_latszanak || !self.rejtett_mappaban(ut))
+            .take(korlat)
+    }
+
+    /// Az Időrendben és annak diavetítésében kihagyandó kép: kikapcsolva minden rejtett,
+    /// bekapcsolva csak a saját `hidden` jelzőjükkel rejtett képek (#539).
+    pub(crate) fn rejtett_idorendben(&self, ut: &Path, rejtettek_latszanak: bool) -> bool {
+        if rejtettek_latszanak {
+            self.sajat_rejtettek.contains(ut)
+        } else {
+            self.rejtettek.contains(ut)
+        }
+    }
+
+    /// A saját `hidden` jelzőjükkel rejtett képek.
+    pub(crate) fn sajat_rejtettek(&self) -> &HashSet<PathBuf> {
+        &self.sajat_rejtettek
+    }
+
+    /// A rejtett mappák útvonalai.
+    pub(crate) fn rejtett_mappak(&self) -> &HashSet<PathBuf> {
+        &self.rejtett_mappak
     }
 
     /// Ugyanez a lista a képek idejével és a helyi idő UTC-eltérésével.
@@ -202,11 +287,16 @@ impl AlbumLista {
 
     /// Az album rácsban látszó tagjai; ismeretlen tokennél üres.
     pub fn lathato_tagok(&self, token: &str) -> Vec<PathBuf> {
+        self.tagok(token, false)
+    }
+
+    /// Az album tagjai a rejtett képek láthatóságával.
+    pub(crate) fn tagok(&self, token: &str, rejtettek_latszanak: bool) -> Vec<PathBuf> {
         self.albumok
             .iter()
             .filter(|sor| sor.token == token)
-            .flat_map(|sor| &sor.tagok)
-            .filter(|ut| !self.rejtettek.contains(*ut))
+            .flat_map(|sor| self.sor_tagjai(sor, rejtettek_latszanak))
+            .filter(|ut| rejtettek_latszanak || !self.rejtettek.contains(*ut))
             .cloned()
             .collect()
     }
@@ -282,16 +372,14 @@ fn friss_sor(
     } else {
         friss.reverse();
     }
-    let tagok: Vec<PathBuf> = friss
-        .into_iter()
-        .take(FRISS_MAXIMUM)
-        .map(|foto| foto.ut.clone())
-        .collect();
+    let mut tagok: Vec<PathBuf> = friss.into_iter().map(|foto| foto.ut.clone()).collect();
+    let tartalek = tagok.split_off(tagok.len().min(FRISS_MAXIMUM));
     (!tagok.is_empty()).then(|| AlbumSor {
         token: "]updated".to_owned(),
         nev: Some("Recently Updated".to_owned()),
         tipus: AlbumSorTipus::LegutobbFrissitett,
         tagok,
+        tartalek,
     })
 }
 
@@ -319,6 +407,7 @@ fn csillagos_sor(fotok: &[&AlbumFotoAdat]) -> AlbumSor {
         nev: Some("Starred photos".to_owned()),
         tipus: AlbumSorTipus::Csillagozott,
         tagok,
+        tartalek: Vec::new(),
     }
 }
 
@@ -333,6 +422,7 @@ fn felhasznaloi_sorok(
             token,
             nev,
             tipus: AlbumSorTipus::Felhasznaloi,
+            tartalek: Vec::new(),
         })
         .collect();
     sorok.sort_by(album_sorrend);

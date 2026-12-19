@@ -46,6 +46,24 @@ impl Kezelo {
         self.kereses.borrow_mut().mappak_valtoztak(mappak);
     }
 
+    /// A rács csak akkor épül újra, ha a rejtett képek változtak: az újraépítés elveszi a fókuszt a
+    /// szerkesztés alatt álló leírásmezőtől.
+    pub(super) fn racs_rejtett_adatai(
+        &mut self,
+        app: &AppWindow,
+        rejtettek: HashSet<PathBuf>,
+        sajat_rejtettek: HashSet<PathBuf>,
+    ) {
+        let valtozott = self
+            .allapot
+            .borrow_mut()
+            .rejtett_adatok_beallit(rejtettek, sajat_rejtettek);
+        if valtozott {
+            self.modell.ujraepit();
+            self.kijeloles_frissites(app);
+        }
+    }
+
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
     pub(super) fn album_adat_erkezett(
         &mut self,
@@ -55,6 +73,14 @@ impl Kezelo {
         index_frissult: bool,
     ) {
         let frissites_eredmeny = forras.is_none() && index_frissult;
+        let rejtett_kepek = lista.rejtettek().clone();
+        let rejtett_mappak = lista.rejtett_mappak().clone();
+        self.racs_rejtett_adatai(app, rejtett_kepek.clone(), lista.sajat_rejtettek().clone());
+        self.oldalsav_kezelo.borrow_mut().rejtett_adatok_beallit(
+            app,
+            rejtett_mappak,
+            rejtett_kepek,
+        );
         let indulo_olvasatlan = forras
             .as_ref()
             .map(|albumok| albumok.indulo_olvasatlan().clone())
@@ -115,7 +141,7 @@ impl Kezelo {
     }
 
     /// Csak akkor cseréli az album-rácsot, ha a képei megváltoztak.
-    fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
+    pub(super) fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
         if !self.ugyanazok_a_kepek(nezet) {
             let munkak = self.racsot_cserel(app, &Valtozasok::default(), nezet);
             self.hatterbe_kuld(munkak);
@@ -165,15 +191,44 @@ impl Kezelo {
 
     fn nezot_igazit(&self, app: &AppWindow, nezo: &NezoEredmeny) {
         match valtozas_alkalmaz::feluleti_nezo_dontes(nezo, app.get_nezo_nyitva()) {
-            NezoTeendo::NemTeendo => {}
+            NezoTeendo::NemTeendo => {
+                if app.get_nezo_nyitva() && matches!(nezo, NezoEredmeny::Valtozatlan) {
+                    if let Some(uj_id) = self.allapot.borrow().nezett {
+                        let mut szerkeszto = self.szerkeszto.borrow_mut();
+                        if szerkeszto.kep_id().is_some() && szerkeszto.kep_id() != Some(uj_id) {
+                            szerkeszto.kep_id_frissitese(Some(uj_id));
+                        }
+                    }
+                }
+            }
             NezoTeendo::Ujratoltes => {
                 if let NezoEredmeny::Ujratoltendo { id, foto } = nezo {
+                    let mut szerkeszto = self.szerkeszto.borrow_mut();
+                    szerkeszto.betoltes_kezdese(*id);
+                    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                    drop(szerkeszto);
                     app.set_nezo_cim(foto.ut.display().to_string().into());
                     app.set_nezo_kep(Image::default());
-                    munkasok::nagy_kep(*id, foto.clone(), self.eredmeny_ki.clone());
+                    let (sorszam, szerkesztes) = {
+                        let mut allapot = self.allapot.borrow_mut();
+                        let sorszam = allapot.nagy_kep_sorszam_novel();
+                        let szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
+                        (sorszam, szerkesztes)
+                    };
+                    munkasok::nagy_kep(
+                        *id,
+                        sorszam,
+                        foto.clone(),
+                        szerkesztes,
+                        self.eredmeny_ki.clone(),
+                    );
                 }
             }
             NezoTeendo::Kiurites => {
+                let mut szerkeszto = self.szerkeszto.borrow_mut();
+                szerkeszto.uresre();
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                drop(szerkeszto);
                 app.set_nezo_cim(String::new().into());
                 app.set_nezo_kep(Image::default());
             }

@@ -16,6 +16,12 @@ const MINOSEG: u8 = 85;
 /// A bélyegkép tartalmának változata a gyorstár kulcsában: ha ugyanabból a fájlból más kép
 /// készül (2: EXIF-tájolás szerinti forgatás, #399), a régi bejegyzés nem kerülhet elő.
 const BELYEG_VALTOZAT: u8 = 2;
+/// A szerkesztett bélyegkép bázisa: a lánc ezen a hosszabbik oldalon fut, és csak az eredmény
+/// kicsinyül a bélyegképre (PicasaPy `_edit_base_size`, `_EDIT_BASE_MIN`).
+pub const SZERKESZTETT_ALAP: u32 = 1536;
+/// A szerkesztett bélyegképek tartalmának változata a kulcsban: ha a renderelés változik, a régi
+/// bejegyzés nem kerülhet elő (PicasaPy `_EDIT_CACHE_VERSION`).
+const SZERKESZTETT_VALTOZAT: u8 = 1;
 
 /// Kész képpontok, amelyek szálak között átadhatók (a Slint képe nem az).
 pub struct Pixelek {
@@ -37,11 +43,27 @@ impl From<RgbImage> for Pixelek {
 
 /// A gyorstárfájl neve az útvonalból, a méretből és a módosítás idejéből.
 pub fn gyorstar_ut(gyorstar: &Path, ut: &Path, meret: u64, mtime_ns: i128) -> PathBuf {
+    gyorstar_ut_lanccal(gyorstar, ut, meret, mtime_ns, "")
+}
+
+/// Mint a [`gyorstar_ut`], szerkesztett képnél a lánccal is: más lánc más fájl. Üres láncnál
+/// pontosan a [`gyorstar_ut`] neve.
+pub fn gyorstar_ut_lanccal(
+    gyorstar: &Path,
+    ut: &Path,
+    meret: u64,
+    mtime_ns: i128,
+    lanc: &str,
+) -> PathBuf {
     let mut h = DefaultHasher::new();
     BELYEG_VALTOZAT.hash(&mut h);
     ut.hash(&mut h);
     meret.hash(&mut h);
     mtime_ns.hash(&mut h);
+    if !lanc.is_empty() {
+        SZERKESZTETT_VALTOZAT.hash(&mut h);
+        lanc.hash(&mut h);
+    }
     gyorstar
         .join("belyegkep")
         .join(format!("{:016x}.jpg", h.finish()))
@@ -51,6 +73,12 @@ pub fn gyorstar_ut(gyorstar: &Path, ut: &Path, meret: u64, mtime_ns: i128) -> Pa
 /// Az EXIF-tájolást nem alkalmazza.
 pub fn dekodol(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
     dekodol_tajolassal(ut, legalabb).map(|(kep, _)| kep)
+}
+
+/// Dekódolás az EXIF-tájolás alkalmazásával, ahogy a bélyegképnél.
+pub fn dekodol_tajolva(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
+    let (kep, tajolas) = dekodol_tajolassal(ut, legalabb)?;
+    Ok(forgat(kep, tajolas))
 }
 
 /// A még forgatatlan képpontok és a fájl EXIF-tájolása.
@@ -148,6 +176,54 @@ pub fn betolt_vagy_keszit(
     Ok(kicsi.into())
 }
 
+/// Szerkesztett bélyegkép: a `szerkeszt` az EXIF szerint álló, legfeljebb [`SZERKESZTETT_ALAP`]
+/// hosszabbik oldalú bázist kapja a bázis és a teljes kép arányával, az eredménye kicsinyül a
+/// bélyegképre. Üres láncnál a [`betolt_vagy_keszit`] fut. Ha a `szerkeszt` `None`-t ad, a
+/// szerkesztetlen bélyegkép jön, hogy a kép mindig megjelenjen.
+pub fn betolt_vagy_keszit_szerkesztve(
+    ut: &Path,
+    meret: u64,
+    mtime_ns: i128,
+    gyorstar: &Path,
+    lanc: &str,
+    szerkeszt: impl FnOnce(RgbImage, f64) -> Option<RgbImage>,
+    cache_hiba: impl FnOnce(&str),
+) -> Result<Pixelek, String> {
+    if lanc.is_empty() {
+        return betolt_vagy_keszit(ut, meret, mtime_ns, gyorstar, cache_hiba);
+    }
+    let cel = gyorstar_ut_lanccal(gyorstar, ut, meret, mtime_ns, lanc);
+    if let Ok(kep) = image::open(&cel) {
+        return Ok(kep.into_rgb8().into());
+    }
+    let (kep, tajolas) = dekodol_tajolassal(ut, SZERKESZTETT_ALAP as u16)?;
+    let bazis = forgat(
+        kicsinyit(kep, SZERKESZTETT_ALAP, SZERKESZTETT_ALAP),
+        tajolas,
+    );
+    let arany = bazis_arany(ut, &bazis);
+    let Some(szerkesztett) = szerkeszt(bazis, arany) else {
+        return betolt_vagy_keszit(ut, meret, mtime_ns, gyorstar, cache_hiba);
+    };
+    let kicsi = kicsinyit(szerkesztett, MERET, MERET);
+    if let Err(hiba) = ment(&cel, &kicsi) {
+        cache_hiba(&format!("gyorstar-iras sikertelen: {hiba}"));
+    }
+    Ok(kicsi.into())
+}
+
+/// A bázis és a teljes felbontású kép hosszabbik oldalának aránya, legfeljebb 1 (PicasaPy
+/// `_bazis_arany`): a képpontban megadott keretvastagságok ezzel kicsinyülnek.
+fn bazis_arany(ut: &Path, bazis: &RgbImage) -> f64 {
+    let hosszabb = bazis.width().max(bazis.height());
+    let teljes = ImageReader::open(ut)
+        .ok()
+        .and_then(|olvaso| olvaso.with_guessed_format().ok())
+        .and_then(|olvaso| olvaso.into_dimensions().ok())
+        .map_or(hosszabb, |(szel, mag)| szel.max(mag));
+    (f64::from(hosszabb) / f64::from(teljes.max(1))).min(1.0)
+}
+
 /// Ideiglenes fájlba ír, majd átnevez, hogy más szál ne lásson félkész képet.
 fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
     static SORSZAM: AtomicUsize = AtomicUsize::new(0);
@@ -161,6 +237,10 @@ fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
     std::fs::write(&ideiglenes, puffer).map_err(|e| e.to_string())?;
     std::fs::rename(&ideiglenes, cel).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+#[path = "belyegkep_lanc_tesztek.rs"]
+mod lanc_tesztek;
 
 #[cfg(test)]
 mod tesztek {

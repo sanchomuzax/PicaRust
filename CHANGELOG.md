@@ -6,6 +6,75 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.63.0] - 2026-12-19
+
+- A szerkesztő Vágás eszköze megjegyzi a képarányt, a nyilakkal nyitott eszköz mellett is lapozhatsz, és a fogantyúk tartják a választott arányt (#580).
+
+## [0.62.0] - 2026-12-19
+
+- A beállítható effektek csempéjére csúszkás panel nyílik, ugyanazokkal a beállításokkal, mint a PicasaPy-ban: húzás közben a nagy kép mutatja a hatást, az Alkalmaz rögzíti, a Mégse visszaállítja az előző állapotot (#550).
+
+## [0.61.0] - 2026-12-18
+
+- A szerkesztőben működik a Vágás és a Kiegyenesítés: képarány-lista saját arányokkal, javasolt vágások, húzható keret és szögcsúszka, mentéssel és visszavonással (#552).
+- A párhuzamos próbák megbízhatóbban futnak, mert a próbafolyamat háttérszálai megtartják prioritásukat (#578).
+- Belső: a kép áthúzásának próbája megvárja a `.picasa.ini` végleges tartalmát, így nem állítja meg véletlenszerűen a kiadást. (#589)
+
+## [0.60.0] - 2026-12-18
+
+- Az Enter a beállítás szerint bezárja a képnézőt vagy a következő képre lép (#533).
+
+## [0.59.0] - 2026-12-17
+
+- A különböző indexadatbázisok műveletei nem várakoztatják egymást, így a bezáráskori mentés próbája a terhelt gépen sem bukik el véletlenszerűen (#572).
+
+## [0.58.0] - 2026-12-17
+
+- Működik a szerkesztő Finomhangolás füle: a négy csúszka (Derítőfény, Kiemelések, Árnyékok, Színhőmérséklet) élőben követi a nagy képet, a két egygombos javítás és a pipetta is alkalmazható, a változtatások mentődnek és visszavonhatók (#551).
+
+## [0.57.0] - 2026-12-17
+
+- Működik a szerkesztő négy effektfüle: a csempék a nyitott fotón mutatják az effektet, kattintásra az effekt azonnal a képre kerül, visszavonható és mentődik, Shifttel a másodlagos változat (#547).
+
+## [0.56.0] - 2026-12-17
+
+- A Rejtett mappák jelszava a csoport fejlécének helyi menüjéből beállítható, valamint feloldás után módosítható és törölhető (#526).
+- A képnézőben megjelent a szerkesztőpanel: a Gyakori javítások között elérhető a Jó napom van, az Automatikus kontraszt, az Automatikus szín és a Derítőfény, a változtatások pedig visszavonhatók és újra alkalmazhatók (#546).
+- Az „Áthelyezés új mappába” ablakban a zene bekapcsolása után a „Tallózás…” gomb megnyitja a rendszer fájlválasztóját, és a bekapcsolt jelölőnégyzetben látszik a pipa (#562)
+
+## [0.55.0] - 2026-12-17
+
+- Bekapcsolt Rejtett képek mellett a rejtett mappák képei az albumokban, az Időrendben és a gyűjtemények diavetítésében is megjelennek, és az induláskor a kapcsoló nem kapcsol be a jelszó kérése előtt (#539)
+
+## [0.54.0] - 2026-12-16
+
+- A kijelölt képek a Fájl menü és a kép helyi menüjének „Áthelyezés új mappába” tételével új mappába tehetők: a program bekéri a mappa nevét, dátumát, helyét, leírását és zenéjét, majd odaviszi a képeket (#548)
+- Az új mappa dátuma a mező naptárjelére nyíló naptárból is kiválasztható (#548)
+- Az áthelyezés haladásablaka csak akkor jelenik meg, ha van mire várni, és a sebességet is mutatja (#548)
+- Áthelyezéskor a rövid ideig zárolt fájlt a program még egyszer megpróbálja; ha a beállítások nem mentek át teljesen, a hibaüzenet megmondja, hol van a kép és hol maradtak a beállításai (#548)
+- A nem olvasható eredetik-mappa mellől a kép nem kerül át észrevétlenül az eredetije nélkül, a félbemaradt átvitel pedig nem hagy kettőzött bejegyzést (#548)
+
+## [0.53.0] - 2026-12-16
+
+- A rács bélyegképei a .picasa.ini szerinti elforgatással és tükrözéssel jelennek meg, és a szerkesztett képeken látszik a jobb felső kék sarokjel (#559).
+
+## [0.52.0] - 2026-12-16
+
+- A rács bélyegképei a képek meglévő szerkesztéseit (vágás, effektek) is mutatják, és a `.picasa.ini` változása után maguktól frissülnek. (#549)
+
+## [0.51.0] - 2026-12-16
+
+- A rácsban kijelölt képek egérrel a mappapanel egy mappájára húzhatók: a program rákérdez, majd a csillaggal, a felirattal és a megőrzött eredetivel együtt átviszi őket, felülírás nélkül (#548)
+
+## [0.50.0] - 2026-12-16
+
+- A Nézet menüben kapcsolhatók a rejtett képek és mappák, a gyűjteményjelszó védelmével (#461).
+
+## [0.49.0] - 2026-12-16
+
+- A Nézet menü Kis indexképek és Normál indexképek tétele már működik (Ctrl+1, Ctrl+2), a pipa a rács tényleges méretét mutatja, a csúszkával beállítottat is, és a menük pipája a PicasaPy-éval egyező alakú lett (#528).
+- A szövegmezők jobb gombos menüjében a Visszavonás újra szürke lesz, miután minden szerkesztést visszavontak (#530).
+
 ## [0.48.0] - 2026-12-16
 
 - Az új kép megnyitása után az olvasatlan jelölés akkor sem tér vissza, ha a megnyitás közvetlenül az indexfrissítés vagy a kilépés előtt történik (#521).

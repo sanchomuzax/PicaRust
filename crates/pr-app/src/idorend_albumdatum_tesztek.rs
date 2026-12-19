@@ -101,7 +101,12 @@ impl Keptar {
         let most = IdorendDatum::uj(2026, 12, 8);
         let modell = IdorendModell::uj(
             1,
-            tartalom(forras, albumok, most).forrasok,
+            tartalom(
+                &super::tesztek::oldalsav_sorai(forras, albumok),
+                albumok,
+                most,
+            )
+            .forrasok,
             &Szupercsoportok::repository_bol([]),
         )
         .map_err(|hiba| hiba.to_string())?;

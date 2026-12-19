@@ -120,7 +120,7 @@ impl Proba {
     }
 
     fn indexel(&self) -> Result<(), String> {
-        let _sor = index_sor::sorra_var();
+        let _sor = index_sor::sorra_var(&self.index_ut);
         Index::megnyit(&self.index_ut)
             .and_then(|mut index| index.frissit(&pr_scan::fa_beolvas(&self.keptar)))
             .map(|_| ())
@@ -191,8 +191,9 @@ fn a_dekodolas_alatt_a_kozos_indexsor_szabad() -> Result<(), String> {
     kapu.megallasra_var()?;
 
     let (kesz_ki, kesz_be) = mpsc::channel();
+    let index_ut = proba.index_ut.clone();
     std::thread::spawn(move || {
-        let _sor = index_sor::sorra_var();
+        let _sor = index_sor::sorra_var(&index_ut);
         let _ = kesz_ki.send(());
     });
     let szabad = kesz_be.recv_timeout(Duration::from_secs(5));

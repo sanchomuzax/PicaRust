@@ -1,0 +1,491 @@
+// Paraméteres effektek panelje és képen húzható fókuszpontja (#550).
+import { EffektAllapot, EffektParamAdat } from "effektfulek.slint";
+
+// Panelgomb kattintási területe, 600 ms rámutatás után buboréksúgóval.
+component SugosTerulet inherits TouchArea {
+    in property <string> sugo;
+    property <bool> megjelent: false;
+    changed has-hover => {
+        if (!self.has-hover) {
+            if (self.megjelent) { EffektAllapot.param-sugo = ""; }
+            self.megjelent = false;
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: root.has-hover && !root.megjelent;
+        triggered => {
+            root.megjelent = true;
+            EffektAllapot.param-sugo-kozep = root.absolute-position.x + root.width / 2;
+            EffektAllapot.param-sugo-teto = root.absolute-position.y;
+            EffektAllapot.param-sugo = root.sugo;
+        }
+    }
+}
+
+component EffektParamCsuszka inherits Rectangle {
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> ertek;
+    in property <int> index;
+    callback ertek-valtozott(int, float);
+    callback veglegesult(int, float);
+
+    width: 191px;
+    height: 27px;
+    background: #00000000;
+    property <float> arany: root.maximum <= root.minimum ? 0.5
+        : clamp((root.ertek - root.minimum) / (root.maximum - root.minimum), 0, 1);
+    property <bool> billentyuzik: EffektAllapot.ful >= 2 && EffektAllapot.ful <= 4;
+    property <float> billentyu-lepes: (root.maximum - root.minimum) * 0.02;
+
+    fokusz := FocusScope {
+        width: parent.width; height: parent.height;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (!root.billentyuzik || root.maximum <= root.minimum
+                || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                return reject;
+            }
+            if (event.text == "+" || event.text == "=") {
+                root.ertek-valtozott(root.index,
+                    clamp(root.ertek + root.billentyu-lepes, root.minimum, root.maximum));
+                return accept;
+            }
+            if (event.text == "-" || event.text == "_") {
+                root.ertek-valtozott(root.index,
+                    clamp(root.ertek - root.billentyu-lepes, root.minimum, root.maximum));
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            if (event.text == "+" || event.text == "=" || event.text == "-" || event.text == "_") {
+                root.veglegesult(root.index, root.ertek);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Rectangle {
+        x: 0px; y: 9px; width: 191px; height: 9px;
+        border-width: 1px; border-color: #9aa2ae; border-radius: 4.5px;
+        background: #cad5e5;
+        for jel in 3: Rectangle {
+            x: round(1 + jel / 2 * (parent.width / 1px - 3)) * 1px;
+            y: 1px; width: 1px; height: parent.height - 2px; background: #f3f5f9;
+        }
+    }
+    Rectangle {
+        x: root.arany * 175px; y: 0.5px; width: 16px; height: 26px;
+        Rectangle { x: 1px; y: 1px; width: 14px; height: 23px; border-radius: 3px; background: #0000001a; }
+        Rectangle { x: 2px; y: 2px; width: 14px; height: 23px; border-radius: 3px; background: #00000012; }
+        Rectangle { x: 2px; y: 3px; width: 14px; height: 23px; border-radius: 3px; background: #0000000a; }
+        Rectangle {
+            x: 0px; y: 0px; width: 7px; height: 23px; clip: true;
+            Rectangle {
+                x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+                background: @linear-gradient(180deg,
+                    ta.pressed ? #e1e1e1 : #f5f5f5 0%,
+                    ta.pressed ? #cdcdcd : #e1e1e1 100%);
+            }
+        }
+        Rectangle {
+            x: 7px; y: 0px; width: 7px; height: 23px; clip: true;
+            Rectangle {
+                x: -7px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+                background: @linear-gradient(180deg,
+                    ta.pressed ? #d6d6d6 : #eaeaea 0%,
+                    ta.pressed ? #bfbfbf : #d3d3d3 100%);
+            }
+        }
+        Rectangle {
+            x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+            border-width: 1px; border-color: ta.pressed ? #8f8f8f : #b5b5b5;
+        }
+        Rectangle { x: 6px; y: 5px; width: 1px; height: 13px; background: #c7c7c7; }
+        Rectangle { x: 7px; y: 5px; width: 1px; height: 13px; background: #f4f4f4; }
+    }
+    ta := TouchArea {
+        clicked => { fokusz.focus(); }
+        moved => { if self.pressed { root.ertek-valtozott(root.index, root.meres(self.mouse-x)); } }
+        pointer-event(esemeny) => {
+            if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down {
+                fokusz.focus();
+                root.ertek-valtozott(root.index, root.meres(self.mouse-x));
+            } else if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up {
+                root.veglegesult(root.index, root.meres(self.mouse-x));
+            }
+        }
+    }
+    function meres(x: length) -> float {
+        let t = clamp((x - 8px) / 175px, 0, 1);
+        root.minimum + t * (root.maximum - root.minimum)
+    }
+}
+
+component EffektSzinSor inherits Rectangle {
+    in property <int> index;
+    in property <color> szin;
+    in property <string> hex;
+    callback szin-valasztva(int, string);
+    callback szinspektrum();
+    width: 225px; height: 85px; background: #00000000;
+    property <[color]> paletta: [#ffffff, #000000, #ff0000, #ffff00, #00a651, #0072bc, #ff7f27, #a349a4];
+    property <[string]> paletta-hex: ["#ffffff", "#000000", "#ff0000", "#ffff00", "#00a651", "#0072bc", "#ff7f27", "#a349a4"];
+
+    Rectangle {
+        x: 20px; y: 15px; width: 26px; height: 26px; border-radius: 13px;
+        border-width: 1px; border-color: #cdcdcd; background: #e8e8e8;
+        Rectangle {
+            x: 4px; y: 4px; width: 18px; height: 18px; border-radius: 9px;
+            background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+        }
+        TouchArea { clicked => { root.szinspektrum(); } }
+    }
+    for ures[i] in [0, 1, 2, 3, 4]: Rectangle {
+        x: 51px + i * 31px; y: 15px; width: 26px; height: 26px;
+        border-width: 1px; border-color: #cdcdcd;
+        background: EffektAllapot.param-recent-szinek[i];
+        if EffektAllapot.param-recent-hexek[i] != "": TouchArea {
+            clicked => { root.szin-valasztva(root.index, EffektAllapot.param-recent-hexek[i]); }
+        }
+    }
+    for szin-pont[i] in root.paletta: Rectangle {
+        x: 20px + mod(i, 4) * 19px; y: 50px + floor(i / 4) * 19px;
+        width: 16px; height: 16px; border-radius: 2px; background: szin-pont;
+        border-width: root.paletta-hex[i] == root.hex ? 2px : 1px;
+        border-color: root.paletta-hex[i] == root.hex ? #83a7bd : #cdcdcd;
+        TouchArea { clicked => { root.szin-valasztva(root.index, root.paletta-hex[i]); } }
+    }
+    Rectangle {
+        x: 104px; y: 50px; width: 24px; height: 24px;
+        border-width: 1px; border-color: #9aa2ae; border-radius: 2px; background: root.szin;
+    }
+}
+
+component EffektParamSor inherits Rectangle {
+    in property <EffektParamAdat> adat;
+    in property <int> index;
+    callback csuszka(int, float);
+    callback csuszka-vege(int, float);
+    callback jelolo(int, bool);
+    callback szin(int, string);
+    callback spektrum();
+    width: 260px;
+    height: root.adat.fajta == "csuszka" ? 52px : root.adat.fajta == "jelolo" ? 28px : root.adat.fajta == "szin" ? 110px : 0px;
+    background: #00000000;
+
+    if root.adat.fajta == "csuszka": Text {
+        x: 0px; y: 0px; width: parent.width; height: 15px;
+        text: root.adat.felirat; color: #1c1b19; font-size: 11px;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if root.adat.fajta == "csuszka": EffektParamCsuszka {
+        x: 34.5px; y: 17px;
+        minimum: root.adat.minimum; maximum: root.adat.maximum; ertek: root.adat.ertek; index: root.index;
+        ertek-valtozott(i, ertek) => { root.csuszka(i, ertek); }
+        veglegesult(i, ertek) => { root.csuszka-vege(i, ertek); }
+    }
+    if root.adat.fajta == "jelolo": Rectangle {
+        x: 0px; y: 3px; width: 14px; height: 14px;
+        border-width: 1px; border-color: #767676; border-radius: 2px; background: #ffffff;
+        if root.adat.jelolo: Image {
+            x: 0px; y: 0px; width: 14px; height: 14px;
+            source: @image-url("pipa.svg");
+        }
+        TouchArea { clicked => { root.jelolo(root.index, !root.adat.jelolo); } }
+    }
+    if root.adat.fajta == "jelolo": Text {
+        x: 20px; y: 0px; width: 240px; height: 20px;
+        text: root.adat.felirat; color: #1c1b19; font-size: 12px; vertical-alignment: center;
+        TouchArea { clicked => { root.jelolo(root.index, !root.adat.jelolo); } }
+    }
+    if root.adat.fajta == "szin": Text {
+        x: 0px; y: 0px; width: parent.width; height: 15px;
+        text: root.adat.felirat; color: #1c1b19; font-size: 11px;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if root.adat.fajta == "szin": EffektSzinSor {
+        x: 0px; y: 17px; index: root.index; szin: root.adat.szin; hex: root.adat.szin-hex;
+        szin-valasztva(i, hex) => { root.szin(i, hex); }
+        szinspektrum => { root.spektrum(); }
+    }
+    if root.adat.fajta == "szin": Rectangle {
+        x: 234px; y: 32px; width: 20px; height: 20px;
+        border-width: 1px;
+        border-color: EffektAllapot.param-pipetta-cel == root.index ? #83a7bd : #cdcdcd;
+        border-radius: 2px;
+        background: EffektAllapot.param-pipetta-cel == root.index ? #d5e5ee : #e8e8e8;
+        Image {
+            x: 2px; y: 2px; width: 16px; height: 16px;
+            source: @image-url("icons/pipetta.svg");
+        }
+        SugosTerulet {
+            sugo: "Színválasztás";
+            clicked => { EffektAllapot.param-pipetta-valtas(root.index); }
+        }
+    }
+}
+
+export component EffektParamPanel inherits Rectangle {
+    in property <[EffektParamAdat]> adatok;
+    in property <string> cim;
+    callback param-csuszka(int, float);
+    callback param-csuszka-vege(int, float);
+    callback param-preview();
+    callback param-puck(float, float);
+    callback param-jelolo(int, bool);
+    callback param-szin(int, string);
+    callback param-spektrum(int, float, float);
+    callback alkalmaz();
+    callback megse();
+    width: 280px; background: #e2e2e2;
+    // a mutató alatt bezárt előző panel súgója nem maradhat kint
+    init => { EffektAllapot.param-sugo = ""; }
+    property <int> aktiv-szin: -1;
+    property <[color]> ures-mru: [#00b2bd, #87a2b0, #007bc4, #00727c, #692dac];
+    property <[color]> spectrum-szinek: [#FFBFBF, #FFDFBF, #FFFFBF, #DFFFBF, #BFFFBF, #BFFFDF, #BFFFFF, #BFDFFF, #BFBFFF, #DFBFFF, #FFBFFF, #FFBFDF, #E39292, #E3BA92, #E3E392, #BAE392, #92E392, #92E3BA, #92E3E3, #92BAE3, #9292E3, #BA92E3, #E392E3, #E392BA, #C66A6A, #C6986A, #C6C66A, #98C66A, #6AC66A, #6AC698, #6AC6C6, #6A98C6, #6A6AC6, #986AC6, #C66AC6, #C66A98, #AA4949, #AA7949, #AAAA49, #79AA49, #49AA49, #49AA79, #49AAAA, #4979AA, #4949AA, #7949AA, #AA49AA, #AA4979, #8D2D2D, #8D5D2D, #8D8D2D, #5D8D2D, #2D8D2D, #2D8D5D, #2D8D8D, #2D5D8D, #2D2D8D, #5D2D8D, #8D2D8D, #8D2D5D, #711818, #714518, #717118, #457118, #187118, #187145, #187171, #184571, #181871, #451871, #711871, #711845, #550909, #552F09, #555509, #2F5509, #095509, #09552F, #095555, #092F55, #090955, #2F0955, #550955, #55092F, #380000, #381C00, #383800, #1C3800, #003800, #00381C, #003838, #001C38, #000038, #1C0038, #380038, #38001C];
+    property <[string]> spectrum-hex: ["#ffbfbf", "#ffdfbf", "#ffffbf", "#dfffbf", "#bfffbf", "#bfffdf", "#bfffff", "#bfdfff", "#bfbfff", "#dfbfff", "#ffbfff", "#ffbfdf", "#e39292", "#e3ba92", "#e3e392", "#bae392", "#92e392", "#92e3ba", "#92e3e3", "#92bae3", "#9292e3", "#ba92e3", "#e392e3", "#e392ba", "#c66a6a", "#c6986a", "#c6c66a", "#98c66a", "#6ac66a", "#6ac698", "#6ac6c6", "#6a98c6", "#6a6ac6", "#986ac6", "#c66ac6", "#c66a98", "#aa4949", "#aa7949", "#aaaa49", "#79aa49", "#49aa49", "#49aa79", "#49aaaa", "#4979aa", "#4949aa", "#7949aa", "#aa49aa", "#aa4979", "#8d2d2d", "#8d5d2d", "#8d8d2d", "#5d8d2d", "#2d8d2d", "#2d8d5d", "#2d8d8d", "#2d5d8d", "#2d2d8d", "#5d2d8d", "#8d2d8d", "#8d2d5d", "#711818", "#714518", "#717118", "#457118", "#187118", "#187145", "#187171", "#184571", "#181871", "#451871", "#711871", "#711845", "#550909", "#552f09", "#555509", "#2f5509", "#095509", "#09552f", "#095555", "#092f55", "#090955", "#2f0955", "#550955", "#55092f", "#380000", "#381c00", "#383800", "#1c3800", "#003800", "#00381c", "#003838", "#001c38", "#000038", "#1c0038", "#380038", "#38001c"];
+    property <[color]> sample-szinek: [#63001e, #b10039, #895227, #c47338, #d39815, #e9a518, #ffbd00, #ffd154, #c8c866, #e3e274, #629c33, #85cd44, #8ab28d, #a8d8ab, #00727c, #00b2bd, #87a2b0, #a6c7d7, #a9d1e7, #cde7f6, #007bc4, #0091e1, #002455, #004baa, #586695, #778cca, #38175a, #692dac, #c88dac, #e3a1c4];
+    property <[string]> sample-hex: ["#63001e", "#b10039", "#895227", "#c47338", "#d39815", "#e9a518", "#ffbd00", "#ffd154", "#c8c866", "#e3e274", "#629c33", "#85cd44", "#8ab28d", "#a8d8ab", "#00727c", "#00b2bd", "#87a2b0", "#a6c7d7", "#a9d1e7", "#cde7f6", "#007bc4", "#0091e1", "#002455", "#004baa", "#586695", "#778cca", "#38175a", "#692dac", "#c88dac", "#e3a1c4"];
+
+    elonezet-idozito := Timer {
+        interval: 60ms;
+        running: false;
+        triggered => {
+            elonezet-idozito.stop();
+            EffektAllapot.param-slider-preview-fuggoben = false;
+            EffektAllapot.param-preview-frissit();
+            root.param-preview();
+        }
+    }
+
+    function elonezet-ujraindit() {
+        if (elonezet-idozito.running) { elonezet-idozito.restart(); }
+        else { elonezet-idozito.start(); }
+        EffektAllapot.param-slider-preview-fuggoben = true;
+        EffektAllapot.param-preview-frissit();
+    }
+    function elonezet-leallit() {
+        elonezet-idozito.stop();
+        EffektAllapot.param-slider-preview-fuggoben = false;
+        EffektAllapot.param-preview-frissit();
+    }
+
+    pure function param-sor-magassag(index: int) -> length {
+        if (index >= 0 && index < root.adatok.length) {
+            root.adatok[index].fajta == "csuszka" ? 52px
+                : root.adatok[index].fajta == "jelolo" ? 28px
+                : root.adatok[index].fajta == "szin" ? 110px : 0px
+        } else {
+            0px
+        }
+    }
+
+    pure function szinvalaszto-y(index: int) -> length {
+        149px
+            + (index > 0 ? root.param-sor-magassag(0) : 0px)
+            + (index > 1 ? root.param-sor-magassag(1) : 0px)
+            + (index > 2 ? root.param-sor-magassag(2) : 0px)
+            + (index > 3 ? root.param-sor-magassag(3) : 0px)
+            + (index > 4 ? root.param-sor-magassag(4) : 0px)
+            + (index > 5 ? root.param-sor-magassag(5) : 0px)
+            + (index > 6 ? root.param-sor-magassag(6) : 0px)
+    }
+
+    Flickable {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        viewport-width: self.width; viewport-height: content.preferred-height; interactive: false;
+        content := VerticalLayout {
+            x: 0px; y: 0px; width: parent.width;
+            padding: 10px; spacing: 0px;
+            Rectangle {
+                height: 37px; background: #00000000;
+                Text {
+                    x: 0px; y: 2px; width: parent.width; height: 25px;
+                    text: root.cim; color: #7a776f; font-size: 18px;
+                    horizontal-alignment: left; vertical-alignment: center; overflow: elide;
+                }
+            }
+            for adat[i] in root.adatok: EffektParamSor {
+                adat: adat; index: i;
+                csuszka(idx, ertek) => { root.elonezet-ujraindit(); root.param-csuszka(idx, ertek); }
+                csuszka-vege(idx, ertek) => { root.elonezet-leallit(); root.param-csuszka-vege(idx, ertek); }
+                jelolo(idx, ertek) => { root.param-jelolo(idx, ertek); }
+                szin(idx, ertek) => { root.param-szin(idx, ertek); }
+                spektrum => { root.aktiv-szin = i; EffektAllapot.param-szinvalaszto-nyitva = true; }
+            }
+            Rectangle {
+                height: 28px; background: #00000000;
+                Rectangle {
+                    x: (parent.width - 204px) / 2; y: 4px; width: 100px; height: 24px;
+                    border-width: 1px; border-color: #cdcdcd; border-radius: 3px;
+                    background: apply-ta.pressed ? #c5c5c5 : #e8e8e8;
+                    Text {
+                        x: 4px; y: 0px; width: parent.width - 8px; height: parent.height;
+                        text: "Alkalmaz"; color: #1c1b19cc; font-size: 12px; letter-spacing: -1px;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    Image {
+                        x: parent.width - 24px; y: 4.5px; width: 15px; height: 15px;
+                        source: @image-url("icons/param-pipa.svg");
+                    }
+                    apply-ta := SugosTerulet { sugo: "Módosítások alkalmazása"; clicked => { root.alkalmaz(); } }
+                }
+                Rectangle {
+                    x: (parent.width - 204px) / 2 + 104px; y: 4px; width: 100px; height: 24px;
+                    border-width: 1px; border-color: #cdcdcd; border-radius: 3px;
+                    background: cancel-ta.pressed ? #c5c5c5 : #e8e8e8;
+                    Text {
+                        x: 4px; y: 0px; width: parent.width - 8px; height: parent.height;
+                        text: "Mégse"; color: #1c1b19cc; font-size: 12px; letter-spacing: -1px;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    Image {
+                        x: parent.width - 24px; y: 4.5px; width: 15px; height: 15px;
+                        source: @image-url("icons/param-x.svg");
+                    }
+                    cancel-ta := SugosTerulet { sugo: "Változások visszavonása"; clicked => { root.megse(); } }
+                }
+            }
+        }
+    }
+    if EffektAllapot.param-szinvalaszto-nyitva: TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height; z: 49;
+        clicked => { EffektAllapot.param-szinvalaszto-nyitva = false; }
+    }
+    if EffektAllapot.param-szinvalaszto-nyitva: Rectangle {
+        x: 10px; y: root.szinvalaszto-y(root.aktiv-szin); width: 225px; height: 225px; z: 50;
+        border-width: 1px; border-color: #9b9b9b; background: #f7f7f7;
+        Image {
+            x: 20px; y: 15px; width: 181px; height: 147px;
+            source: EffektAllapot.param-szinpaletta;
+        }
+        for index in 5: Rectangle {
+            property <string> hex: EffektAllapot.param-recent-hexek[index];
+            x: 51px + index * 31px; y: 15px; width: 26px; height: 26px;
+            background: hex != "" ? EffektAllapot.param-recent-szinek[index] : root.ures-mru[index];
+            border-width: hex == root.adatok[root.aktiv-szin].szin-hex ? 2px : 1px;
+            border-color: hex == root.adatok[root.aktiv-szin].szin-hex ? #83a7bd : #cdcdcd;
+            TouchArea {
+                enabled: parent.hex != "";
+                clicked => { root.valassz(parent.hex); }
+            }
+        }
+        for minta[i] in root.sample-szinek: Rectangle {
+            x: 21px + i * 6px; y: 43px;
+            width: 6px; height: 12px; background: minta;
+            TouchArea { clicked => { root.valassz(root.sample-hex[i]); } }
+        }
+        TouchArea {
+            x: 22px; y: 71px; width: 178px; height: 89px;
+            moved => {
+                if (self.pressed) {
+                    root.param-spektrum(
+                        root.aktiv-szin,
+                        max(2, min(179, floor(self.mouse-x / 1px) + 2)),
+                        max(56, min(144, floor(self.mouse-y / 1px) + 56))
+                    );
+                }
+            }
+            clicked => {
+                root.param-spektrum(
+                    root.aktiv-szin,
+                    max(2, min(179, floor(self.mouse-x / 1px) + 2)),
+                    max(56, min(144, floor(self.mouse-y / 1px) + 56))
+                );
+            }
+        }
+    }
+    function valassz(szin: string) {
+        if root.aktiv-szin >= 0 && root.aktiv-szin < root.adatok.length { root.param-szin(root.aktiv-szin, szin); }
+    }
+}
+
+export component EffektFokuszPont inherits Rectangle {
+    in property <image> kep;
+    in property <string> effekt-kulcs;
+    in property <[EffektParamAdat]> adatok;
+    callback param-csuszka(int, float);
+    callback param-puck(float, float);
+    callback param-puck-vege(float, float);
+    callback param-preview();
+    elonezet-idozito := Timer {
+        interval: 60ms;
+        running: false;
+        triggered => {
+            elonezet-idozito.stop();
+            EffektAllapot.param-puck-preview-fuggoben = false;
+            EffektAllapot.param-preview-frissit();
+            root.param-preview();
+        }
+    }
+    function elonezet-ujraindit() {
+        if (elonezet-idozito.running) { elonezet-idozito.restart(); }
+        else { elonezet-idozito.start(); }
+        EffektAllapot.param-puck-preview-fuggoben = true;
+        EffektAllapot.param-preview-frissit();
+    }
+    function elonezet-leallit() {
+        elonezet-idozito.stop();
+        EffektAllapot.param-puck-preview-fuggoben = false;
+        EffektAllapot.param-preview-frissit();
+    }
+    background: #00000000;
+    property <float> kep-arany: root.kep.height == 0 ? 1 : root.kep.width / root.kep.height;
+    property <float> terulet-arany: root.height == 0 ? 1 : root.width / root.height;
+    property <length> kep-szel: root.terulet-arany > root.kep-arany ? root.height * root.kep-arany : root.width;
+    property <length> kep-mag: root.terulet-arany > root.kep-arany ? root.height : root.width / max(0.001, root.kep-arany);
+    property <length> kep-x: (root.width - root.kep-szel) / 2;
+    property <length> kep-y: (root.height - root.kep-mag) / 2;
+    property <bool> irany: root.effekt-kulcs == "dir_sat" || root.effekt-kulcs == "dir_brite" || root.effekt-kulcs == "dir_sharp";
+    property <bool> iranyvonal: root.effekt-kulcs == "dir_tint";
+    property <float> x-ertek: root.adatok.length > 0 ? root.adatok[0].ertek : 0.5;
+    property <float> y-ertek: root.adatok.length > 1 ? root.adatok[1].ertek : 0.5;
+    property <float> fokusz-x: root.irany ? (root.x-ertek + 1) / 2 : root.x-ertek;
+    property <float> fokusz-y: root.irany ? (root.y-ertek + 1) / 2 : root.y-ertek;
+    property <bool> fokuszos: root.effekt-kulcs == "radblur" || root.effekt-kulcs == "radsat"
+        || root.effekt-kulcs == "dir_tint" || root.effekt-kulcs == "radtint" || root.effekt-kulcs == "focalzoom"
+        || root.effekt-kulcs == "picnikfocalpixelate" || root.effekt-kulcs == "linblur" || root.irany;
+
+    if root.fokuszos: Rectangle {
+        x: root.kep-x; y: root.kep-y; width: root.kep-szel; height: root.kep-mag; background: #00000000;
+        TouchArea {
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down && esemeny.button == PointerEventButton.left)
+                    || (esemeny.kind == PointerEventKind.move && self.pressed) {
+                    root.elonezet-ujraindit();
+                    let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
+                    let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
+                    root.param-puck(
+                        root.irany ? nx * 2 - 1 : nx,
+                        root.irany ? ny * 2 - 1 : ny
+                    );
+                } else if (esemeny.kind == PointerEventKind.up && esemeny.button == PointerEventButton.left) {
+                    root.elonezet-leallit();
+                    let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
+                    let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
+                    root.param-puck-vege(
+                        root.irany ? nx * 2 - 1 : nx,
+                        root.irany ? ny * 2 - 1 : ny
+                    );
+                }
+            }
+        }
+        if root.iranyvonal: Rectangle {
+            x: root.fokusz-x * root.kep-szel - 19px;
+            y: root.fokusz-y * root.kep-mag - 1px;
+            width: 38px; height: 2px; background: #ffffff;
+            transform-rotation: -(root.fokusz-x - 0.5) * 30deg;
+            Rectangle { x: 0px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
+            Rectangle { x: 32px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
+        }
+        Rectangle {
+            x: root.fokusz-x * root.kep-szel - 12px; y: root.fokusz-y * root.kep-mag - 12px;
+            width: 24px; height: 24px; border-radius: 12px; background: #33000000; border-width: 2px; border-color: #ffffff;
+            Rectangle { x: 9px; y: 9px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
+        }
+    }
+}

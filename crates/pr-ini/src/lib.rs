@@ -11,6 +11,7 @@ mod db3_formatum;
 pub mod db3_futtato;
 pub mod iras;
 pub mod mezok;
+pub mod tulajdonsag;
 
 use casefold_table::CASEFOLD_DIFFERENCES;
 use std::fmt;
@@ -469,5 +470,8 @@ impl Iterator for CaseFold<'_> {
 #[cfg(test)]
 #[path = "iras_tesztek.rs"]
 mod iras_tesztek;
+#[cfg(test)]
+#[path = "szakasz_tesztek.rs"]
+mod szakasz_tesztek;
 #[cfg(test)]
 mod tests;

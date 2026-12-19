@@ -1,0 +1,467 @@
+// A rejtett gyűjtemény megnyitásának PicasaPy CollectionPasswordDialog megfelelője.
+export global RejtettJelszoAllapot {
+    in-out property <bool> nyitva;
+    in-out property <bool> rejtettek-latszanak;
+    in-out property <string> uzemmod: "manage";
+    in-out property <bool> jelenlegi-latszik: true;
+    in-out property <bool> uj-latszik: false;
+    in-out property <bool> kezelo-gombok-latszanak: true;
+    in-out property <bool> erosebb-latszik: false;
+    in-out property <string> jelszo;
+    in-out property <string> uj-jelszo;
+    in-out property <string> ellenorzes;
+    in-out property <bool> erosebb;
+    in-out property <string> hiba;
+    in-out property <bool> folyamatban;
+    in property <string> cim: "Jelszó megadása";
+    in-out property <string> kerdes: "Adja meg a gyűjtemény megnyitásához szükséges jelszót";
+    in property <string> megnyitas: "Megnyitás";
+    in property <string> megadas: "Jelszó megadása/módosítása...";
+    in property <string> torles: "A jelszó törlése";
+    in property <string> megse: "Mégse";
+    in property <string> ellenorzes-sugo: "Ellenőrizze a jelszavát";
+    in property <string> nem-egyeznek: "A jelszavak nem egyeztek.";
+    in property <string> erosebb-felirat: "Erősebb védelem (a Picasa nem nyitja meg)";
+    callback bekuldes(string);
+    callback kezeles-kerve();
+    callback csere-kerve();
+    callback torles-kerve();
+    callback megse_kert();
+}
+
+export component RejtettJelszoReteg inherits Rectangle {
+    in property <length> ablak-szel;
+    in property <length> ablak-mag;
+    visible: RejtettJelszoAllapot.nyitva;
+    background: #00000012;
+
+    property <bool> elter: RejtettJelszoAllapot.uj-latszik
+        && RejtettJelszoAllapot.uj-jelszo != ""
+        && RejtettJelszoAllapot.ellenorzes != ""
+        && RejtettJelszoAllapot.uj-jelszo != RejtettJelszoAllapot.ellenorzes;
+    property <bool> van-hiba: RejtettJelszoAllapot.hiba != "";
+    property <bool> kuldheto: !RejtettJelszoAllapot.folyamatban
+        && (RejtettJelszoAllapot.uzemmod == "manage"
+            ? RejtettJelszoAllapot.jelszo != ""
+            : (RejtettJelszoAllapot.uj-jelszo != ""
+                && RejtettJelszoAllapot.uj-jelszo == RejtettJelszoAllapot.ellenorzes));
+
+    // A PicasaPy `CollectionPasswordDialog.qml` elemmagasságai (1000x680-on 432x205 px kezelőmódban).
+    property <length> jelenlegi-y: 54px;
+    property <length> uj-y: RejtettJelszoAllapot.jelenlegi-latszik ? 88px : 54px;
+    property <length> ellenorzes-y: uj-y + 34px;
+    property <length> uj-utani-y: RejtettJelszoAllapot.uj-latszik ? ellenorzes-y + 34px : 88px;
+    property <length> elter-mag: root.elter ? 24px : 0px;
+    property <length> hiba-y: uj-utani-y + elter-mag;
+    property <length> hiba-mag: root.van-hiba ? 24px : 0px;
+    property <length> erosebb-y: hiba-y + hiba-mag;
+    property <length> erosebb-mag: RejtettJelszoAllapot.erosebb-latszik ? 38px : 0px;
+    property <length> kezelo-y: erosebb-y + erosebb-mag;
+    property <length> kezelo-mag: RejtettJelszoAllapot.kezelo-gombok-latszanak ? 38px : 0px;
+    property <length> kuldes-y: kezelo-y + kezelo-mag;
+    property <length> tartalom-mag: kuldes-y + 41px + 25px + 13px;
+
+    property <string> aktiv-mod: RejtettJelszoAllapot.uzemmod;
+    property <string> aktiv-hiba: RejtettJelszoAllapot.hiba;
+
+    function fokuszalj() {
+        if (RejtettJelszoAllapot.uj-latszik
+            && (RejtettJelszoAllapot.uzemmod == "set" || RejtettJelszoAllapot.uzemmod == "change")) {
+            uj-mezo.focus();
+        } else if (RejtettJelszoAllapot.jelenlegi-latszik) {
+            jelszo-mezo.focus();
+        } else {
+            jelszo-fokusz.focus();
+        }
+    }
+
+    changed visible => {
+        if (self.visible) {
+            root.fokuszalj();
+        }
+    }
+    changed aktiv-mod => {
+        if (root.visible) {
+            root.fokuszalj();
+        }
+    }
+    changed aktiv-hiba => {
+        if (root.visible && RejtettJelszoAllapot.hiba != "") {
+            if (RejtettJelszoAllapot.jelenlegi-latszik) {
+                jelszo-mezo.focus();
+            } else if (RejtettJelszoAllapot.uj-latszik) {
+                uj-mezo.focus();
+            }
+        }
+    }
+
+    TouchArea { }
+
+    Rectangle {
+        x: max(12px, round((root.ablak-szel - 432px) / 2px) * 1px);
+        y: max(12px, round((root.ablak-mag - self.height) / 2px) * 1px);
+        width: min(432px, root.ablak-szel - 24px);
+        height: root.tartalom-mag;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        background: #eaeaea;
+
+        jelszo-fokusz := FocusScope {
+            x: 6px;
+            y: 7px;
+            width: parent.width - 12px;
+            height: parent.height - 13px;
+            visible: root.visible;
+            forward-focus: jelszo-mezo;
+
+            key-pressed(esemeny) => {
+                if (esemeny.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) {
+                    RejtettJelszoAllapot.megse_kert();
+                    return accept;
+                }
+                reject
+            }
+
+            Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: 18px;
+                text: RejtettJelszoAllapot.cim;
+                font-size: 12px;
+                font-weight: 700;
+                color: #1c1b19;
+            }
+
+            Text {
+                x: 0px;
+                y: 29px;
+                width: min(390px, parent.width);
+                height: 18px;
+                text: RejtettJelszoAllapot.kerdes;
+                font-size: 12px;
+                color: #1c1b19;
+                wrap: word-wrap;
+            }
+
+            // Jelenlegi jelszó (`collectionPasswordCurrent`)
+            Rectangle {
+                visible: RejtettJelszoAllapot.jelenlegi-latszik;
+                x: 0px;
+                y: root.jelenlegi-y;
+                width: min(390px, parent.width);
+                height: 25px;
+                border-width: 1px;
+                border-color: jelszo-mezo.has-focus ? #698697 : #8a8a8a;
+                background: #ffffff;
+                jelszo-mezo := TextInput {
+                    x: 4px;
+                    y: 2px;
+                    width: parent.width - 8px;
+                    height: parent.height - 4px;
+                    text <=> RejtettJelszoAllapot.jelszo;
+                    single-line: true;
+                    input-type: password;
+                    font-size: 12px;
+                    edited => { RejtettJelszoAllapot.hiba = ""; }
+                    key-pressed(esemeny) => {
+                        if (esemeny.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) {
+                            RejtettJelszoAllapot.megse_kert();
+                            return accept;
+                        }
+                        if (esemeny.text == Key.Tab && RejtettJelszoAllapot.uj-latszik) {
+                            uj-mezo.focus();
+                            return accept;
+                        }
+                        reject
+                    }
+                    accepted => {
+                        if (RejtettJelszoAllapot.uzemmod == "manage"
+                            && self.text != ""
+                            && !RejtettJelszoAllapot.folyamatban) {
+                            RejtettJelszoAllapot.bekuldes(self.text);
+                        }
+                    }
+                }
+            }
+
+            // Új jelszó (`collectionPasswordField`)
+            Rectangle {
+                visible: RejtettJelszoAllapot.uj-latszik;
+                x: 0px;
+                y: root.uj-y;
+                width: min(390px, parent.width);
+                height: 25px;
+                border-width: 1px;
+                border-color: uj-mezo.has-focus ? #698697 : #8a8a8a;
+                background: #ffffff;
+                uj-mezo := TextInput {
+                    x: 4px;
+                    y: 2px;
+                    width: parent.width - 8px;
+                    height: parent.height - 4px;
+                    text <=> RejtettJelszoAllapot.uj-jelszo;
+                    single-line: true;
+                    input-type: password;
+                    font-size: 12px;
+                    edited => { RejtettJelszoAllapot.hiba = ""; }
+                    key-pressed(esemeny) => {
+                        if (esemeny.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) {
+                            RejtettJelszoAllapot.megse_kert();
+                            return accept;
+                        }
+                        if (esemeny.text == Key.Tab && RejtettJelszoAllapot.uj-latszik) {
+                            ellenorzes-mezo.focus();
+                            return accept;
+                        }
+                        reject
+                    }
+                    accepted => {
+                        if (RejtettJelszoAllapot.uzemmod != "manage" && root.kuldheto) {
+                            RejtettJelszoAllapot.bekuldes(jelszo-mezo.text);
+                        }
+                    }
+                }
+            }
+
+            // Ellenőrző jelszó (`collectionPasswordVerify`)
+            Rectangle {
+                visible: RejtettJelszoAllapot.uj-latszik;
+                x: 0px;
+                y: root.ellenorzes-y;
+                width: min(390px, parent.width);
+                height: 25px;
+                border-width: 1px;
+                border-color: ellenorzes-mezo.has-focus ? #698697 : #8a8a8a;
+                background: #ffffff;
+                Text {
+                    visible: ellenorzes-mezo.text == "";
+                    x: 4px;
+                    y: 2px;
+                    width: parent.width - 8px;
+                    height: parent.height - 4px;
+                    vertical-alignment: center;
+                    text: RejtettJelszoAllapot.ellenorzes-sugo;
+                    font-size: 12px;
+                    color: #8f8b83;
+                }
+                ellenorzes-mezo := TextInput {
+                    x: 4px;
+                    y: 2px;
+                    width: parent.width - 8px;
+                    height: parent.height - 4px;
+                    text <=> RejtettJelszoAllapot.ellenorzes;
+                    single-line: true;
+                    input-type: password;
+                    font-size: 12px;
+                    edited => { RejtettJelszoAllapot.hiba = ""; }
+                    key-pressed(esemeny) => {
+                        if (esemeny.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) {
+                            RejtettJelszoAllapot.megse_kert();
+                            return accept;
+                        }
+                        if (esemeny.text == Key.Tab && RejtettJelszoAllapot.jelenlegi-latszik) {
+                            jelszo-mezo.focus();
+                            return accept;
+                        }
+                        reject
+                    }
+                    accepted => {
+                        if (RejtettJelszoAllapot.uzemmod != "manage" && root.kuldheto) {
+                            RejtettJelszoAllapot.bekuldes(jelszo-mezo.text);
+                        }
+                    }
+                }
+            }
+
+            // Jelszó-eltérés (`collectionPasswordMismatch`)
+            Text {
+                visible: root.elter;
+                x: 0px;
+                y: root.uj-utani-y;
+                width: min(390px, parent.width);
+                height: 18px;
+                text: RejtettJelszoAllapot.nem-egyeznek;
+                font-size: 12px;
+                color: #e04a3f;
+            }
+
+            // Hibás jelszó (`collectionPasswordError`)
+            Text {
+                visible: root.van-hiba;
+                x: 0px;
+                y: root.hiba-y;
+                width: min(390px, parent.width);
+                height: 18px;
+                text: RejtettJelszoAllapot.hiba;
+                font-size: 12px;
+                color: #e04a3f;
+            }
+
+            // Erősebb védelem jelölő (`collectionPasswordModern`)
+            Rectangle {
+                visible: RejtettJelszoAllapot.erosebb-latszik;
+                x: 0px;
+                y: root.erosebb-y + 6px;
+                width: parent.width;
+                height: 20px;
+                Rectangle {
+                    x: 0px;
+                    y: 3px;
+                    width: 14px;
+                    height: 14px;
+                    border-width: 1px;
+                    border-color: #8a8a8a;
+                    background: #ffffff;
+                    Rectangle {
+                        visible: RejtettJelszoAllapot.erosebb;
+                        x: 3px;
+                        y: 3px;
+                        width: 8px;
+                        height: 8px;
+                        background: #3b8f00;
+                    }
+                }
+                Text {
+                    x: 20px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: RejtettJelszoAllapot.erosebb-felirat;
+                    font-size: 12px;
+                    color: #1c1b19;
+                }
+                TouchArea {
+                    enabled: !RejtettJelszoAllapot.folyamatban;
+                    clicked => { RejtettJelszoAllapot.erosebb = !RejtettJelszoAllapot.erosebb; }
+                }
+            }
+
+            // Kezelőmód gombjai (`collectionPasswordChangeButton`, `collectionPasswordRemoveButton`)
+            Rectangle {
+                visible: RejtettJelszoAllapot.kezelo-gombok-latszanak;
+                x: 0px;
+                y: root.kezelo-y;
+                width: 191px;
+                height: 29px;
+                border-radius: 2.5px;
+                border-width: 1px;
+                border-color: #bbbbbb;
+                background: csere-terulet.pressed
+                    ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+                    : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+                if csere-terulet.has-hover && !csere-terulet.pressed && !RejtettJelszoAllapot.folyamatban: Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: 2px;
+                    background: #d6d6d6;
+                }
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: RejtettJelszoAllapot.megadas;
+                    font-size: 12px;
+                    color: RejtettJelszoAllapot.folyamatban ? #8b8b8b : #1c1b19cc;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                csere-terulet := TouchArea {
+                    enabled: RejtettJelszoAllapot.kezelo-gombok-latszanak && !RejtettJelszoAllapot.folyamatban;
+                    clicked => { RejtettJelszoAllapot.csere-kerve(); }
+                }
+            }
+
+            Rectangle {
+                visible: RejtettJelszoAllapot.kezelo-gombok-latszanak;
+                x: 199px;
+                y: root.kezelo-y;
+                width: 104px;
+                height: 29px;
+                border-radius: 2.5px;
+                border-width: 1px;
+                border-color: #bbbbbb;
+                background: torles-terulet.pressed
+                    ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+                    : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+                if torles-terulet.has-hover && !torles-terulet.pressed && !RejtettJelszoAllapot.folyamatban: Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: 2px;
+                    background: #d6d6d6;
+                }
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: RejtettJelszoAllapot.torles;
+                    font-size: 12px;
+                    color: RejtettJelszoAllapot.folyamatban ? #8b8b8b : #1c1b19cc;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                torles-terulet := TouchArea {
+                    enabled: RejtettJelszoAllapot.kezelo-gombok-latszanak && !RejtettJelszoAllapot.folyamatban;
+                    clicked => { RejtettJelszoAllapot.torles-kerve(); }
+                }
+            }
+
+            // Zöld küldés gomb (`collectionPasswordSubmit`)
+            Rectangle {
+                x: 0px;
+                y: root.kuldes-y;
+                width: RejtettJelszoAllapot.uzemmod == "manage" ? 78px : 191px;
+                height: 29px;
+                border-radius: 2.5px;
+                border-width: 1px;
+                border-color: #2a6400;
+                opacity: root.kuldheto ? 1.0 : 0.25;
+                background: open-terulet.pressed && root.kuldheto
+                    ? @linear-gradient(180deg, #3e9600 0%, #317700 100%)
+                    : @linear-gradient(180deg, #4ab300 0%, #3b8f00 100%);
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: RejtettJelszoAllapot.uzemmod == "manage"
+                        ? RejtettJelszoAllapot.megnyitas
+                        : RejtettJelszoAllapot.megadas;
+                    font-size: 12px;
+                    color: #ffffff;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                open-terulet := TouchArea {
+                    enabled: root.kuldheto;
+                    clicked => { RejtettJelszoAllapot.bekuldes(jelszo-mezo.text); }
+                }
+            }
+
+            // Mégse gomb (`Dialog.Cancel`)
+            Rectangle {
+                x: parent.width - 80px;
+                y: parent.height - 25px;
+                width: 80px;
+                height: 25px;
+                border-radius: 2.5px;
+                border-width: 1px;
+                border-color: #b7b7b7;
+                background: megse-terulet.pressed
+                    ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+                    : @linear-gradient(180deg, #fcfcfc 0%, #e6e6e6 100%);
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: RejtettJelszoAllapot.megse;
+                    font-size: 12px;
+                    color: RejtettJelszoAllapot.folyamatban ? #8b8b8b : #1c1b19cc;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                megse-terulet := TouchArea {
+                    enabled: !RejtettJelszoAllapot.folyamatban;
+                    clicked => { RejtettJelszoAllapot.megse_kert(); }
+                }
+            }
+        }
+    }
+}

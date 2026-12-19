@@ -79,8 +79,9 @@ fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_e
     // van), de a felulet meg nem kapta meg az AlbumAdat-ot; kozben az indexsor 250 ms-ig foglalt
     let _ = albumok.frissites(&elozo, true);
     let (indult_ki, indult_be) = std::sync::mpsc::channel();
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
     let keslelteto = std::thread::spawn(move || {
-        let _sor = crate::index_sor::sorra_var();
+        let _sor = crate::index_sor::sorra_var(&index_ut);
         let _ = indult_ki.send(());
         std::thread::sleep(Duration::from_millis(250));
     });
@@ -140,8 +141,9 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
 
     // az indexsor tovabb foglalt a 2 masodperces kilepesi hataridon tul
     let (felold_ki, felold_be) = std::sync::mpsc::channel();
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
     let zarolo = std::thread::spawn(move || {
-        let _sor = crate::index_sor::sorra_var();
+        let _sor = crate::index_sor::sorra_var(&index_ut);
         let _ = felold_be.recv();
     });
     std::thread::sleep(Duration::from_millis(50));
@@ -328,6 +330,7 @@ fn a_keresoszal_ket_koros_indexhibaja_nem_torli_idore_elott_a_fuggo_torlest() ->
         .send(KeresoKeres::Szures {
             sorszam: 1,
             szuro: SzuroAllapot::default().kereses("kep"),
+            rejtettek_latszanak: false,
         })
         .map_err(|h| h.to_string())?;
     varj_eredmenyre(&app, &mut kezelo, |e| {

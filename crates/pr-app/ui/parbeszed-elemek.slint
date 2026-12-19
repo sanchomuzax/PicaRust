@@ -1,0 +1,76 @@
+// Az áthelyezés párbeszédeinek közös elemei (#548).
+
+// A PicasaPy `PicasaButton`-ja (`PicasaButton.qml`): nyugalmi, rámutatott, lenyomott és letiltott.
+export component PicasaGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> engedelyezett: true;
+    callback kattintva();
+
+    property <bool> lenyomva: root.engedelyezett && terulet.pressed;
+    property <bool> felette: root.engedelyezett && terulet.has-hover && !root.lenyomva;
+
+    border-width: 1px;
+    border-radius: 2.5px;
+    // a letiltott gombot a PicasaPy 25%-os átlátszósággal rajzolja: ezek a #eaeaea lapon mért színei
+    border-color: root.engedelyezett ? #bbbbbb : #dedede;
+    background: !root.engedelyezett
+        ? @linear-gradient(180deg, #ececec 0%, #e3e3e3 100%)
+        : root.lenyomva
+            ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+            : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+    // rámutatás: belső árnyék a felső és a bal szélen
+    if root.felette: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 2px;
+        background: #d6d6d6;
+    }
+    if root.felette: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: 2px;
+        height: parent.height - 2px;
+        background: #d6d6d6;
+    }
+    Text {
+        x: (parent.width - self.width) / 2;
+        // a PicasaPy alapvonala a középnél 1 képponttal lejjebb van
+        y: (parent.height - self.height) / 2 + 1px;
+        text: root.felirat;
+        // a tinta 80%-os átlátszatlansággal
+        color: root.engedelyezett ? #1c1b19cc : #bebebd;
+    }
+    terulet := TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
+}
+
+// Fusion-gomb: legalább 80 px széles, 25 px magas
+export component Gomb inherits Rectangle {
+    in property <string> felirat;
+    // a felirat finomhangolása, ahol a PicasaPy alapvonala lejjebb van
+    in property <length> szoveg-lejjebb: 0px;
+    callback kattintva();
+
+    width: max(80px, szoveg.preferred-width + 8px);
+    height: 25px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: #a7a7a7;
+    background: terulet.pressed
+        ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)
+        : @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
+
+    szoveg := Text {
+        x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
+        y: (parent.height - self.height) / 2 + root.szoveg-lejjebb;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    terulet := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}

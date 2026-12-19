@@ -34,6 +34,7 @@ pub(super) struct KeresesKezelo {
     allapot: Rc<RefCell<Allapot>>,
     modell: Rc<RacsModell>,
     szuro: SzuroAllapot,
+    rejtettek_latszanak: bool,
     /// A rácsban éppen látszó szűrés.
     racson: SzuroAllapot,
     /// A legutóbbi kérés sorszáma: a régebbi válasz elavult.
@@ -68,6 +69,7 @@ impl KeresesKezelo {
             allapot,
             modell,
             szuro: SzuroAllapot::default(),
+            rejtettek_latszanak: false,
             racson: SzuroAllapot::default(),
             sorszam: 0,
             valaszra_var: false,
@@ -125,6 +127,7 @@ impl KeresesKezelo {
         let keres = KeresoKeres::Szures {
             sorszam: self.sorszam,
             szuro: self.szuro.clone(),
+            rejtettek_latszanak: self.rejtettek_latszanak,
         };
         if kereso.send(keres).is_ok() {
             self.valaszra_var = true;
@@ -140,6 +143,18 @@ impl KeresesKezelo {
 
     pub(super) fn szinindex_fut(&self) -> bool {
         self.szin.fut()
+    }
+
+    pub(super) fn rejtettek_latszanak_valtozott(&mut self, latszanak: bool) {
+        if self.rejtettek_latszanak == latszanak {
+            return;
+        }
+        self.rejtettek_latszanak = latszanak;
+        if self.indulas_kesz && self.szuro.nezet() != Nezet::Konyvtar {
+            self.sorszam += 1;
+            self.valaszra_var = false;
+            self.kerest_kuld();
+        }
     }
 
     fn szinindex_jel(&mut self, app: &AppWindow, jel: SzinindexJel) {

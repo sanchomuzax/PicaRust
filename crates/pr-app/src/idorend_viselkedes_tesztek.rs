@@ -386,3 +386,186 @@ fn a_lejatszas_gomb_kulonbozo_ablakmagassagoknal_is_talal() -> Result<(), String
     }
     Ok(())
 }
+
+#[test]
+fn a_rejtett_mappa_kepe_bekapcsolva_latszik_az_idorendben_es_a_kotegben() -> Result<(), String> {
+    use crate::albumok_olvasas::AlbumForras;
+    use crate::felulet::oldalsav_felulet::OldalsavKezelo;
+    use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
+
+    let alap = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.tmp")
+        .join(format!("pr-539-idorend-{}", std::process::id()));
+    if alap.exists() {
+        std::fs::remove_dir_all(&alap).map_err(|h| h.to_string())?;
+    }
+    let gyoker = alap.join("keptar");
+    let gyorstar = alap.join("gyorstar");
+    let nyilt = gyoker.join("01-nyilt");
+    let titkos = gyoker.join("02-titkos");
+    std::fs::create_dir_all(&nyilt).map_err(|h| h.to_string())?;
+    std::fs::create_dir_all(&titkos).map_err(|h| h.to_string())?;
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+
+    let nyilt_a = nyilt.join("a.jpg");
+    let nyilt_rejtett = nyilt.join("rejtett_kep.jpg");
+    let titkos_r = titkos.join("r.jpg");
+    for fajl in [&nyilt_a, &nyilt_rejtett, &titkos_r] {
+        std::fs::write(fajl, b"kep").map_err(|h| h.to_string())?;
+    }
+    std::fs::write(
+        nyilt.join(".picasa.ini"),
+        "[.album:kozos]\nname=Közös\ntoken=kozos\n\
+         [a.jpg]\nalbums=kozos\n\
+         [rejtett_kep.jpg]\nhidden=yes\nalbums=kozos\n",
+    )
+    .map_err(|h| h.to_string())?;
+    std::fs::write(
+        titkos.join(".picasa.ini"),
+        "[Picasa]\nP2category=Hidden Folders\n[r.jpg]\nalbums=kozos\n",
+    )
+    .map_err(|h| h.to_string())?;
+
+    let mut mappak = pr_scan::fa_beolvas(&gyoker);
+    mappak.sort_by(|a, b| a.ut.cmp(&b.ut));
+    let (sorok, lista, _) = AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    let proba = super::super::probapad::Proba::uj()?;
+    let munkak = std::sync::Arc::new(crate::feladat::Sorban::uj());
+    let allapot = Rc::new(RefCell::new(crate::racsmodell::Allapot::uj(
+        4,
+        std::sync::Arc::clone(&munkak),
+    )));
+    for m in &mappak {
+        let db = m.fotok.len();
+        allapot.borrow_mut().hozzaad(m.clone(), db);
+    }
+    {
+        let mut a = allapot.borrow_mut();
+        a.rejtett_adatok_beallit(lista.rejtettek().clone(), lista.sajat_rejtettek().clone());
+        let fotok = a.fotok.clone();
+        for (id, foto) in fotok.iter().enumerate() {
+            let szin = if foto.ut == titkos_r {
+                [30, 200, 30]
+            } else if foto.ut == nyilt_rejtett {
+                [220, 30, 30]
+            } else {
+                [20, 40, 220]
+            };
+            a.kep_erkezett(
+                id,
+                foto,
+                Some(Pixelek {
+                    szel: 16,
+                    mag: 16,
+                    rgb: szin.repeat(16 * 16),
+                }),
+            );
+        }
+    }
+
+    let mappalista = Rc::new(slint::VecModel::default());
+    let mut ok = OldalsavKezelo::uj(
+        &TaroltBeallitas::default(),
+        mappalista,
+        RendszerMappak::default(),
+        Vec::new(),
+        None,
+    );
+    ok.alkalmaz_nezet_adat(&proba.app, sorok);
+    ok.albumok.alkalmaz(&proba.app, lista.clone());
+    ok.rejtett_adatok_beallit(
+        &proba.app,
+        lista.rejtett_mappak().clone(),
+        lista.rejtettek().clone(),
+    );
+    let oldalsav = Rc::new(RefCell::new(ok));
+    crate::idorend_felulet::bekot(&proba.app, &allapot, &oldalsav);
+    let (ki, _be) = std::sync::mpsc::channel();
+    let _dia = crate::diavetites_felulet::bekot(&proba.app, &allapot, Some(&oldalsav), &ki);
+    let felulet = || proba.app.global::<crate::IdorendAllapot>();
+    let dia = || proba.app.global::<DiavetitesAllapot>();
+
+    // Kikapcsolva: a rejtett mappa kártyája nincs az Időrendben, és az albumban sincs benne.
+    proba.billentyuzik("Ctrl+5")?;
+    assert!(felulet().get_nyitva());
+    let mut nevek_ki = Vec::new();
+    for _ in 0..5 {
+        let nev = felulet().get_nev().to_string();
+        if !nevek_ki.contains(&nev) {
+            nevek_ki.push(nev);
+        }
+        proba.billentyuzik("Right")?;
+        ora::leptet(5.0);
+        felulet().invoke_utem();
+    }
+    assert!(
+        !nevek_ki.iter().any(|n| n == "02-titkos"),
+        "kikapcsolva a rejtett mappa megjelent az Időrendben: {nevek_ki:?}"
+    );
+    proba.billentyuzik("Ctrl+5")?;
+    assert!(!felulet().get_nyitva());
+
+    // Bekapcsolva: megjelenik a rejtett mappa kártyája a kötegével és a diavetítésével,
+    // az egyenként rejtett kép viszont továbbra sem látszik.
+    allapot.borrow_mut().rejtettek_latszanak(true);
+    oldalsav.borrow_mut().rejtettek_latszanak(&proba.app, true);
+
+    proba.billentyuzik("Ctrl+5")?;
+    assert!(felulet().get_nyitva());
+    let mut talalt_titkos = false;
+    for _ in 0..8 {
+        if felulet().get_nev().as_str() == "02-titkos" {
+            talalt_titkos = true;
+            break;
+        }
+        proba.billentyuzik("Right")?;
+        ora::leptet(5.0);
+        felulet().invoke_utem();
+    }
+    assert!(
+        talalt_titkos,
+        "bekapcsolva nem jelent meg a rejtett mappa az Időrendben"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    let rajz = proba.rajz();
+    let pont = rajz[super::FOKUSZ.1 * SZELES + super::FOKUSZ.0];
+    assert_eq!(
+        [pont.r, pont.g, pont.b],
+        [30, 200, 30],
+        "a rejtett mappa kártyájának kötege üres maradt"
+    );
+
+    proba.billentyuzik("Space")?;
+    assert!(
+        dia().get_nyitva(),
+        "a rejtett mappa kártyájáról nem indult diavetítés"
+    );
+    assert_eq!(dia().get_darab(), 1);
+    proba.billentyuzik("Esc")?;
+
+    // Az albumkártyán: a.jpg + r.jpg = 2 kép (rejtett_kep.jpg nincs benne).
+    proba.billentyuzik("Ctrl+5")?;
+    let mut talalt_album = false;
+    for _ in 0..8 {
+        if felulet().get_nev().as_str() == "Közös" {
+            talalt_album = true;
+            break;
+        }
+        proba.billentyuzik("Right")?;
+        ora::leptet(5.0);
+        felulet().invoke_utem();
+    }
+    assert!(talalt_album);
+    proba.billentyuzik("Space")?;
+    assert!(dia().get_nyitva());
+    assert_eq!(
+        dia().get_darab(),
+        2,
+        "az albumkártya diavetítésében csak a látható és a rejtett mappa képe lehet"
+    );
+    proba.billentyuzik("Esc")?;
+
+    let _ = std::fs::remove_dir_all(&alap);
+    Ok(())
+}

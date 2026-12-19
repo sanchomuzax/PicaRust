@@ -9,12 +9,12 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use image::{ImageFormat, RgbImage};
-use pr_thumbs::belyegkep;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, PhysicalSize, PlatformError, Rgb8Pixel};
 
 use crate::beallitas::{Beallitas, KepernyokepBeallitas};
+use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
 use crate::felulet::Kezelo;
 use crate::munkasok::{self, Eredmeny, Munka};
@@ -176,6 +176,7 @@ pub fn futtat(beallitas: &Beallitas, cel: &KepernyokepBeallitas) -> Result<(), S
         beallitas.kepernyokep_mappakezelo,
         0,
         0,
+        false,
     )
 }
 
@@ -185,40 +186,137 @@ pub fn keszit(cel: &KepernyokepCel) -> Result<(), String> {
 
 /// A képernyőkép a megnevezett fő- vagy helyi menüt nyitva (a `--menu` kapcsoló).
 pub fn keszit_menuvel(cel: &KepernyokepCel, menu: Option<&str>) -> Result<(), String> {
-    keszit_menuvel_belso(cel, menu, false, false, 0, 0)
+    keszit_menuvel_belso(cel, menu, false, false, 0, 0, false)
 }
 
 #[cfg(test)]
-pub(crate) fn keszit_diavetitessel(
-    cel: &KepernyokepCel,
-    felirat_lepesek: usize,
-    dia_lepesek: usize,
-) -> Result<(), String> {
-    keszit_menuvel_belso(
-        cel,
-        Some("menuViewSlideshow"),
-        false,
-        false,
-        felirat_lepesek,
-        dia_lepesek,
-    )
+pub(crate) fn keszit_rejtett_jelszo_kapu(cel: &KepernyokepCel) -> Result<(), String> {
+    keszit_menuvel_belso(cel, None, false, false, 0, 0, true)
 }
 
-fn keszit_menuvel_belso(
+struct ElokeszitettAblak {
+    ablak: Rc<MinimalSoftwareWindow>,
+    app: AppWindow,
+    kezelo: Kezelo,
+    munkak: Arc<Sorban<Munka>>,
+    tarsitas: crate::megnyitas_ezzel_felulet::Orzo,
+}
+
+#[cfg(test)]
+pub(crate) fn keszit_rejtett_fejlec_menu_es_beallitas(
     cel: &KepernyokepCel,
-    menu: Option<&str>,
-    felirat_mod_kapcsolo: bool,
-    mappakezelo: bool,
-    felirat_lepesek: usize,
-    dia_lepesek: usize,
-) -> Result<(), String> {
+    menu_kimenet: &Path,
+    beallitas_kimenet: &Path,
+) -> Result<(u32, u32), String> {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{LogicalPosition, Model};
+
     if cel.szelesseg == 0 || cel.magassag == 0 {
         return Err(format!(
             "érvénytelen képernyőkép-méret: {}x{}",
             cel.szelesseg, cel.magassag
         ));
     }
+    let ElokeszitettAblak {
+        ablak,
+        app,
+        mut kezelo,
+        ..
+    } = elokeszit_ablakot(cel, false)?;
+    kezelo.bekot_nezet_menut(&app);
+    let lista = kezelo.oldalsav_lista();
+    let sor = (0..lista.row_count())
+        .find(|&index| {
+            lista
+                .row_data(index)
+                .is_some_and(|elem| elem.fajta == "hidden" && elem.nev == "Rejtett mappák")
+        })
+        .ok_or("hiányzik a hidden fajtájú Rejtett mappák fejléc")?;
+    let y = app.get_mappafejlec_y() + 33.0 + 22.0 * sor as f32 + app.get_oldalsav_gorgetes();
+    let hely = LogicalPosition::new(60.0, y);
+    ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
+    ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: hely,
+        button: PointerEventButton::Right,
+    });
+    ablak.dispatch_event(WindowEvent::PointerReleased {
+        position: hely,
+        button: PointerEventButton::Right,
+    });
+    kezelo.kepernyokep_utem(&app);
+    // A mutató elmozdítása, hogy ne maradjon kijelölt sor a menüképben.
+    ablak.dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(
+            (cel.szelesseg.saturating_sub(10)) as f32,
+            (cel.magassag.saturating_sub(10)) as f32,
+        ),
+    });
+    let menu_puffer = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+    pngt_ment(menu_kimenet, cel.szelesseg, cel.magassag, &menu_puffer)?;
 
+    let helyi = app.global::<crate::HelyiMenuAllapot>();
+    let menu_allapot = app.global::<crate::MenuAllapot>();
+    if menu_allapot.get_nyitott() != helyi.get_jel() {
+        return Err("a jobb kattintás nem nyitott helyi menüt".to_owned());
+    }
+    let panel = usize::try_from(helyi.get_panel())
+        .map_err(|_| "hiányzik a helyi menü panelindexe".to_owned())?;
+    let menupont_sor = menu_allapot
+        .get_panelek()
+        .row_data(panel)
+        .and_then(|adat| {
+            adat.tetelek
+                .iter()
+                .position(|tetel| tetel.azonosito == "collectionMenuPassword")
+        })
+        .ok_or("hiányzik a collectionMenuPassword menüpont")?;
+    let menu_x = helyi.get_x();
+    let menu_y = helyi.get_y();
+    let tetel_hely = LogicalPosition::new(
+        menu_x + 101.0,
+        menu_y + 1.0 + 29.0 * (menupont_sor as f32 + 0.5),
+    );
+    ablak.dispatch_event(WindowEvent::PointerMoved {
+        position: tetel_hely,
+    });
+    ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: tetel_hely,
+        button: PointerEventButton::Left,
+    });
+    ablak.dispatch_event(WindowEvent::PointerReleased {
+        position: tetel_hely,
+        button: PointerEventButton::Left,
+    });
+    let hatarido = Instant::now() + VARAKOZAS;
+    while !app
+        .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
+        .get_nyitva()
+        && Instant::now() < hatarido
+    {
+        kezelo.utem(&app);
+        let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    if !app
+        .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
+        .get_nyitva()
+    {
+        return Err("a collectionMenuPassword nem nyitotta meg a jelszópárbeszédet".to_owned());
+    }
+    let beallitas_puffer = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
+    pngt_ment(
+        beallitas_kimenet,
+        cel.szelesseg,
+        cel.magassag,
+        &beallitas_puffer,
+    )?;
+    Ok((menu_x.round() as u32, menu_y.round() as u32))
+}
+
+fn elokeszit_ablakot(
+    cel: &KepernyokepCel,
+    felirat_mod_kapcsolo: bool,
+) -> Result<ElokeszitettAblak, String> {
     let (ablak, app) = ablakot_nyit(cel.szelesseg, cel.magassag)?;
     crate::menusor_felulet::bekot(&app);
     let munkak = Arc::new(Sorban::uj());
@@ -268,6 +366,55 @@ fn keszit_menuvel_belso(
         cel.szelesseg,
         cel.magassag,
     );
+    Ok(ElokeszitettAblak {
+        ablak,
+        app,
+        kezelo,
+        munkak,
+        tarsitas,
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn keszit_diavetitessel(
+    cel: &KepernyokepCel,
+    felirat_lepesek: usize,
+    dia_lepesek: usize,
+) -> Result<(), String> {
+    keszit_menuvel_belso(
+        cel,
+        Some("menuViewSlideshow"),
+        false,
+        false,
+        felirat_lepesek,
+        dia_lepesek,
+        false,
+    )
+}
+
+fn keszit_menuvel_belso(
+    cel: &KepernyokepCel,
+    menu: Option<&str>,
+    felirat_mod_kapcsolo: bool,
+    mappakezelo: bool,
+    felirat_lepesek: usize,
+    dia_lepesek: usize,
+    rejtett_jelszo_kapu: bool,
+) -> Result<(), String> {
+    if cel.szelesseg == 0 || cel.magassag == 0 {
+        return Err(format!(
+            "érvénytelen képernyőkép-méret: {}x{}",
+            cel.szelesseg, cel.magassag
+        ));
+    }
+
+    let ElokeszitettAblak {
+        ablak,
+        app,
+        mut kezelo,
+        munkak,
+        tarsitas,
+    } = elokeszit_ablakot(cel, felirat_mod_kapcsolo)?;
 
     if let Some(szoveg) = &cel.kereses {
         // az ütem jelzi a keresőnek, hogy az indulás kész, ezért a keresés utána indulhat
@@ -361,6 +508,10 @@ fn keszit_menuvel_belso(
         }
     }
 
+    if rejtett_jelszo_kapu {
+        crate::felulet::rejtett_kepek_felulet::kapcsolo(&mut kezelo, &app);
+    }
+
     let mappakezelo_kezelo = if mappakezelo {
         let kezelo = crate::mappakezelo_felulet::Kezelo::bekot(
             &app,
@@ -450,19 +601,16 @@ fn surgos_belyegkepeket_tolt(
 }
 
 fn belyegkepet_kuld(kezelo: &Kezelo, munka: Munka, gyorstar: &Path) {
-    let kep = belyegkep::betolt_vagy_keszit(
-        &munka.foto.ut,
-        munka.foto.meret,
-        munka.foto.mtime_ns,
-        gyorstar,
-        naplo,
-    )
-    .map_err(|h| naplo(&format!("belyegkep-hiba: {h}")))
-    .ok();
+    // itt nincs háttérszál: a kép a szerkesztéseivel együtt helyben készül el (#549)
+    let szerkesztes = Szerkesztesek::uj().olvas(&munka.foto.ut);
+    let kep = belyeg_szerkesztes::belyegkep_szerkesztve(&munka.foto, gyorstar, &szerkesztes, naplo)
+        .map_err(|h| naplo(&format!("belyegkep-hiba: {h}")))
+        .ok();
     let _ = kezelo.eredmeny_kuldo().send(Eredmeny::Belyegkep {
         id: munka.id,
         foto: munka.foto,
         kep,
+        szerkesztett: szerkesztes.van_szerkesztese(),
     });
 }
 
@@ -538,7 +686,7 @@ mod oldalsav_olvasatlan_tesztek;
 mod picasa_atvetel_meres_tesztek;
 #[cfg(test)]
 #[path = "racs_kepernyokep_tesztek.rs"]
-mod racs_tesztek;
+pub(crate) mod racs_tesztek;
 #[cfg(test)]
 #[path = "kepernyokep_tesztek.rs"]
 mod tesztek;
