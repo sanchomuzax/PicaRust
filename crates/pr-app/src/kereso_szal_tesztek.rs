@@ -726,7 +726,7 @@ fn az_elso_kor_indexhibaja_megmarad_a_kovetkezo_korben_erkezo_allapotadatokig() 
     std::fs::rename(&p.index_ut, &mentett_index).map_err(|h| h.to_string())?;
     std::fs::create_dir(&p.index_ut).map_err(|h| h.to_string())?;
 
-    // 1. kör: csak Mappak (és egy Szures, hogy az 1. kör végét meg lehessen várni)
+    // 1. kör: csak Mappak (és egy szűrés, hogy az 1. kör végét meg lehessen várni)
     p.kuldo
         .send(KeresoKeres::Mappak(pr_scan::fa_beolvas(&p.keptar)))
         .map_err(|h| h.to_string())?;

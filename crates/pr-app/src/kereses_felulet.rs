@@ -253,7 +253,7 @@ impl KeresesKezelo {
         let kereso = self
             .kereso
             .as_ref()
-            .ok_or_else(|| "nincs elinditott kereso".to_string())?;
+            .ok_or_else(|| "nincs elindított kereső".to_string())?;
         kereso
             .send(KeresoKeres::AllapotAdatok)
             .map_err(|h| h.to_string())?;

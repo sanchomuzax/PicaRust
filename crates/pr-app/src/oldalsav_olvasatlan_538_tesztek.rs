@@ -1,4 +1,4 @@
-//! A #538 három ritkább olvasatlanjelölési esetének elfogadási tesztjei.
+//! A #538 három ritkább eset elfogadási tesztjei: az olvasatlan jelölés visszatérése.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -76,7 +76,7 @@ fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_e
     varj_az_index_irasra(&app, &mut kezelo)?;
 
     // a háttérbeli indexfrissítés lefutott (az új kép és az olvasatlan jelölés már az indexben
-    // van), de a felület még nem kapta meg az AlbumAdat-ot; közben az indexsor 250 ms-ig foglalt
+    // van), de a felület még nem kapta meg az AlbumAdat-ot; közben az indexsor 250 ezredmásodpercig foglalt
     let _ = albumok.frissites(&elozo, true);
     let (indult_ki, indult_be) = std::sync::mpsc::channel();
     let index_ut = gyorstar.0.join(INDEX_FAJL);
