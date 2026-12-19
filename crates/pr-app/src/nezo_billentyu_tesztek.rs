@@ -2,6 +2,7 @@ use super::*;
 use crate::beallitas_tar::{self, BEALLITAS_FAJL};
 use crate::felulet_generalt::KeresoAllapot;
 use crate::munkasok::{Eredmeny, InduloBeallitas};
+use crate::EffektAllapot;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -111,9 +112,43 @@ fn enter_a_keresomezobol_nyitott_nezot_bezarja_es_megtartja_a_keresest() -> Resu
 #[test]
 fn modositos_enter_nem_zarja_be_es_nem_lapozza_a_nezot() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    assert!(!proba.app.get_nezo_egy_kattintas_kilepes());
+
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
+    let ablak = proba.app.window();
+    let modosito_szoveg: SharedString = Key::Control.into();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: modosito_szoveg.clone(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Return.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Return.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: modosito_szoveg,
+    });
+    proba.kezelo.utem(&proba.app);
+
+    assert!(
+        proba.app.get_nezo_nyitva(),
+        "A PicasaPy Ctrl/Alt-mérése szerint Ctrl+Enter mellett nyitva marad a néző"
+    );
+    assert_eq!(
+        proba.kezelo.allapot.borrow().nezett,
+        Some(2),
+        "A PicasaPy Ctrl/Alt-mérése szerint Ctrl+Enter nem lapoz, a Locate Shortcut kapja"
+    );
+    Ok(())
+}
+
+#[test]
+fn shift_alt_meta_enter_a_picasapy_szerint_lapoz_a_nezoben() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
     proba.app.set_nezo_egy_kattintas_kilepes(true);
 
-    for modosito in [Key::Control, Key::Shift, Key::Alt, Key::Meta] {
+    for modosito in [Key::Shift, Key::Alt, Key::Meta] {
         assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
         let ablak = proba.app.window();
         let modosito_szoveg: SharedString = modosito.into();
@@ -131,16 +166,48 @@ fn modositos_enter_nem_zarja_be_es_nem_lapozza_a_nezot() -> Result<(), String> {
         });
         proba.kezelo.utem(&proba.app);
 
-        assert!(
-            proba.app.get_nezo_nyitva(),
-            "{modosito:?}+Enter nem zárhatja be a nézőt"
-        );
+        assert!(proba.app.get_nezo_nyitva());
         assert_eq!(
             proba.kezelo.allapot.borrow().nezett,
-            Some(2),
-            "{modosito:?}+Enter nem lapozhat"
+            Some(3),
+            "{modosito:?}+Enter a PicasaPy szerint lapoz"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn enter_kiegyenesitesnel_a_kovetkezo_kepre_lep_a_nezoben() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
+    let mut szerkeszto = proba.app.get_szerkeszto_allapot();
+    szerkeszto.aktiv_eszkoz = "tilt".into();
+    proba.app.set_szerkeszto_allapot(szerkeszto);
+
+    proba.billentyu(Key::Return);
+
+    assert!(proba.app.get_nezo_nyitva());
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(3));
+    assert!(
+        proba.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty(),
+        "a PicasaPy kiegyenesítése továbblépés után bezárul"
+    );
+    Ok(())
+}
+
+#[test]
+fn enter_parampanelnel_a_kovetkezo_kepre_lep_a_nezoben() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
+    proba
+        .app
+        .global::<EffektAllapot>()
+        .set_param_panel_nyitva(true);
+
+    proba.billentyu(Key::Return);
+
+    assert!(proba.app.get_nezo_nyitva());
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(3));
     Ok(())
 }
 
@@ -155,6 +222,12 @@ fn enter_video_alapertelmezesben_a_mappan_belul_kovetkezo_kepre_lep_es_a_vegen_m
     proba.billentyu(Key::Return);
     assert!(proba.app.get_nezo_nyitva());
     assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(3));
+    assert!(!proba.app.get_nezo_aktualis_video());
+    proba.billentyu(Key::Return);
+    assert!(
+        !proba.app.get_nezo_nyitva(),
+        "videóról állóképre lapozás után az Enter már zárja be a nézőt"
+    );
 
     proba.kezelo.allapot.borrow_mut().fotok[5].ut = "album/5.mp4".into();
     assert!(proba.kezelo.nyiss_nezot(&proba.app, 5));
