@@ -455,7 +455,10 @@ fn a_megnyitott_retusalas_panel_kepe_a_picasapyval_egyezik() -> Result<(), Strin
             .flat_map(|y| (10..66).map(move |x| (x, y)))
             .filter(|&(x, y)| kep.get_pixel(x, y).0[0] < 180)
             .count();
-        assert!(sotet >= 20, "{nev}: az útmutató utolsó sora hiányos: {sotet}");
+        assert!(
+            sotet >= 20,
+            "{nev}: az útmutató utolsó sora hiányos: {sotet}"
+        );
     }
 
     // a panel területe a fülsáv alatt: 0,46 ponttól 280x340
