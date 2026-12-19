@@ -60,6 +60,8 @@ pub struct Allapot {
     pub sorok: Vec<SorTipus>,
     pub oszlop: usize,
     cella_meret: u16,
+    /// A legutóbb mentett bélyegméret; None, amíg az induló beállítás meg nem érkezik.
+    pub(crate) mentett_cella_meret: Option<u16>,
     pub nezett: Option<usize>,
     kepek: HashMap<usize, Image>,
     kep_sorrend: VecDeque<usize>,
@@ -96,6 +98,7 @@ impl Allapot {
             sorok: Vec::new(),
             oszlop,
             cella_meret: 144,
+            mentett_cella_meret: None,
             nezett: None,
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
