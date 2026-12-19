@@ -1,22 +1,22 @@
 // PicaRust-próba: menüsor, rács, oldalsáv, keresősáv, nézetmenü és egyképes néző.
 // A 29 px-es menüsor után 35 px-es eszköztár, majd a keretezett rácsvászon következik.
-import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
-import { Racs, Cella, Sor } from "racs.slint";
-import { Keresosav, KeresesiOpciok, KeresoAllapot } from "keresosav.slint";
-import { MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim } from "menusor.slint";
-import { AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu } from "oldalsav.slint";
-import { Mappakezelo, MappakezeloSor } from "mappakezelo.slint";
-import { HelyiMenuAllapot, HelyiMenuReteg } from "helyimenu.slint";
-import { SzovegMenuAllapot } from "szovegmenu.slint";
-import { IdorendAllapot, IdorendHely, IdorendPont } from "idorend.slint";
-import { PicasaAtvetelDialog, PicasaMappaAjanlat } from "picasa_atvetel.slint";
-import { TarsitasAllapot, TarsitasReteg } from "tarsitas.slint";
-import { DiavetitesAllapot, DiavetitesReteg } from "diavetites.slint";
-import { ElsoInditasAllapot, ElsoInditasReteg } from "elso_inditas.slint";
-import { Hibasav, HibasavAllapot } from "hibasav.slint";
-import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
+import {
+    Keptalcadoboz, Meretcsuszka, RejtettJelszoAllapot, RejtettJelszoReteg,
+    Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
+    MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
+    AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu,
+    Mappakezelo, MappakezeloSor, HelyiMenuAllapot, HelyiMenuReteg,
+    SzovegMenuAllapot, IdorendAllapot, IdorendHely, IdorendPont,
+    PicasaAtvetelDialog, PicasaMappaAjanlat, TarsitasAllapot,
+    AthelyezesAllapot, AthelyezesLap, UjMappaAllapot, NaptarNap,
+    ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
+    ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot,
+    KeptalcaMuveletsor, KeptalcaMenuReteg, Eszkoztipp,
+    NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
+    EffektParamAdat, FinomAllapot, EgyeniAranyTetel, VagasAllapot,
+    VagasJavaslat,
+} from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
-import { Eszkoztipp } from "eszkoztipp.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -24,7 +24,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -52,10 +52,13 @@ export component AppWindow inherits Window {
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
     in property <bool> nezo-nyitva;
+    in property <bool> nezo-egy-kattintas-kilepes: false;
+    in property <bool> nezo-aktualis-video: false;
     in property <bool> nezo-rovid-allapot: false;
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
     in property <string> nezo-cim;
+    in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";
     in property <int> mappa-db;
     in-out property <length> oldalsav-szelesseg: 240px;
@@ -195,6 +198,7 @@ export component AppWindow inherits Window {
     callback mappafejlec-kapcsol();
     callback nezet-menu-valasztva(string);
     callback kep-megnyitva(int);
+    callback szerkeszto-esemeny(string, float);
     callback nezo-lapozas(int);
     callback kep-kattintas(int, bool, bool);
     callback minden-kijeloles();
@@ -237,7 +241,6 @@ export component AppWindow inherits Window {
     callback album-ugras(bool);
     pure callback racs-elso-sor(length, length, int) -> int;
     pure callback racs-lista-magassag(length, int) -> length;
-
     function kezelje-oldalsav-szelesseg-valtozasat() {
         let latszo-szel = min(max(240px, root.oldalsav-szelesseg),
             max(240px, root.width - 240px));
@@ -272,25 +275,23 @@ export component AppWindow inherits Window {
             root.kezelje-oldalsav-szelesseg-valtozasat();
         }
     }
-
     function zard-menut() {
         root.nezet-menu-nyitva = false;
         root.mappanezet-almenu-nyitva = false;
         root.gyorsbillentyu-almenu-nyitva = false;
     }
-
     // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja; a
     // szövegmezők menüje nem: a mező a fókuszával és a kijelölésével együtt kell a parancsaihoz (#516)
     property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0 && !HelyiMenuAllapot.szoveg-menu;
     changed fomenu-nyitva => { if (self.fomenu-nyitva) { talcaMuv.tovabbi-nyitva = false; KeresoAllapot.opciok-nyitva = false; billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
-    changed nezo-nyitva => { if (self.nezo-nyitva) { talcaMuv.tovabbi-nyitva = false; billentyuk.focus(); } }
+    changed nezo-nyitva => { if (self.nezo-nyitva) { talcaMuv.tovabbi-nyitva = false; } billentyuk.focus(); }
     property <bool> idorend-nyitva: IdorendAllapot.nyitva;
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
-    property <bool> tarsitas-nyitva: TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "";
-    changed tarsitas-nyitva => { if (self.tarsitas-nyitva) { billentyuk.focus(); } }
+    property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
+    changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }
     // a választó minden nyitáskor a gyökérről indul, akkor is, ha épp hibaablak van nyitva
     property <bool> tarsitas-valaszto-nyitva: TarsitasAllapot.nyitva;
     changed tarsitas-valaszto-nyitva => {
@@ -304,11 +305,22 @@ export component AppWindow inherits Window {
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
     // megnyílhat, ilyenkor a gépelés és az Esc nem juthat a párbeszéd alatti mezőbe
     changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
-
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
+        key-released(event) => {
+            EffektAllapot.shift-billentyu(event.text, false);
+            if (VagasAllapot.parbeszed != 0) { return accept; }
+            reject
+        }
         key-pressed(event) => {
+            if (VagasAllapot.parbeszed != 0) { return accept; }
+            EffektAllapot.shift-billentyu(event.text, true);
+            // a rejtett gyűjtemény kapuja modális: minden billentyű az övé
+            if (RejtettJelszoAllapot.nyitva) {
+                if (event.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) { RejtettJelszoAllapot.megse_kert(); }
+                return accept;
+            }
             // az első indítás párbeszéde modális: minden billentyű az övé (#410)
             if (root.elso-inditas-nyitva) {
                 ElsoInditasAllapot.billentyu(event.text, event.modifiers.shift);
@@ -328,8 +340,8 @@ export component AppWindow inherits Window {
                 return accept;
             }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
-            if (root.tarsitas-nyitva) {
-                TarsitasAllapot.billentyu(event.text, event.modifiers.control);
+            if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva) {
+                if (AthelyezesAllapot.nyitva) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
                 return accept;
             }
             // a nyitott Mappakezelőnél csak az Esc számít (#360)
@@ -357,32 +369,30 @@ export component AppWindow inherits Window {
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
                 if (event.text == Key.Escape) { root.zard-menut(); }
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
-                && !event.modifiers.control && !event.modifiers.shift
-                && !event.modifiers.alt && !event.modifiers.meta
-                && event.text == Key.LeftArrow) {
-                root.nezo-lapozas(-1);
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0
-                && !event.modifiers.control && !event.modifiers.shift
-                && !event.modifiers.alt && !event.modifiers.meta
-                && event.text == Key.RightArrow) {
-                root.nezo-lapozas(1);
-            } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
-                // nyitott menünél az Esc a menüé. A könyvtárban előbb a kijelölést,
-                // utána a szűrést törli; a mezőben a mező maga törli a keresést.
-                if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
-                    KeresoAllapot.torles();
-                } else {
+            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && root.szerkeszto-allapot.aktiv_eszkoz != "") {
+                let eszkoz = root.szerkeszto-allapot.aktiv_eszkoz;
+                let nyil = (event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta;
+                let enter = event.text == Key.Return && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta;
+                if (event.text == Key.Escape) { root.szerkeszto-esemeny(eszkoz == "crop" ? "crop-cancel" : "tilt-cancel", 0); }
+                else if (nyil) { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
+                else if (eszkoz == "crop" && enter && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
+            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.Return)) {
+                // az Enter állóképről visszalép, videón vagy egykattintásos kilépésnél lapoz (#533)
+                if (event.text == Key.Return && !root.nezo-aktualis-video && !root.nezo-egy-kattintas-kilepes) {
                     root.vissza();
-                }
+                } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
+            } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
+                // nyitott menünél az Esc a menüé; a könyvtárban kijelölés/szűrés törlése.
+                if (EffektAllapot.esc-kezeles()) {
+                } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
+                    KeresoAllapot.torles();
+                } else { root.vissza(); }
             } else {
                 // A menüsor gyorsbillentyű-feloldása a Ctrl+A-t is kezeli.
-                MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift,
-                    event.modifiers.alt, event.modifiers.meta);
+                MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta);
             }
             accept
         }
-
         // A 240 px-es bal hasáb az eszköztár alatt kezdődik.
         oldalsav := Oldalsav {
             x: 0px;
@@ -620,26 +630,13 @@ export component AppWindow inherits Window {
             lathato: talcaMuv.lathato;
         }
 
-        // Az egyképes néző a menüsor alatt marad.
-        if root.nezo-nyitva: Rectangle {
-            x: 0px;
-            y: MenuAllapot.magassag;
-            width: root.width;
+        // A szerkesztőpanel és a nagy kép a menüsor alatt jelenik meg.
+        if root.nezo-nyitva: NezoSzerkeszto {
+            x: 0px; y: MenuAllapot.magassag; width: root.width;
             height: root.height - MenuAllapot.magassag - 105px;
-            background: #202020;
-            TouchArea { }
-            Image {
-                width: parent.width;
-                height: parent.height;
-                source: root.nezo-kep;
-                image-fit: contain;
-            }
-            Text {
-                x: 10px;
-                y: 6px;
-                text: root.nezo-cim;
-                color: #ffffff;
-            }
+            kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
+            esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
+            vissza => { root.vissza(); }
         }
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
@@ -710,8 +707,8 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        // a Társítás modális ablakai legfelül (#332)
-        TarsitasReteg {
+        // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
+        ModalisRetegek {
             x: 0px;
             y: 0px;
             width: root.width;
@@ -798,4 +795,5 @@ export component AppWindow inherits Window {
         modal-bezar => { root.mappakezelo-modal-bezar(); }
         hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
+    RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

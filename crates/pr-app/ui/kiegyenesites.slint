@@ -1,0 +1,216 @@
+// A Kiegyenesítés (Straighten) segédrácsa és a kép fölött lebegő eszközsávja (#552).
+
+component SavGomb inherits Rectangle {
+    in property <string> felirat;
+    callback kattintva();
+
+    width: 82px;
+    height: 28px;
+    border-radius: 7px;
+    border-width: 2px;
+    border-color: #cbcacace;
+    background: #505050ce;
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.felirat;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        color: sav-ta.has-hover ? #ffffffcc : #ffffff;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    sav-ta := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}
+
+export component EditorTiltToolBar inherits Rectangle {
+    in-out property <float> ertek: 0.0;
+    callback elonezet(float);
+    callback alkalmaz(float);
+    callback megse();
+
+    width: 447px;
+    height: 28px;
+    background: transparent;
+
+    // Csúszka konténer (267x28, fogantyú 16x24, kattintható 253px sáv)
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 267px;
+        height: 28px;
+        border-radius: 7px;
+        border-width: 2px;
+        border-color: #cbcacace;
+        background: #505050ce;
+
+        // Kattintható csúszkafogantyú (16x24)
+        Rectangle {
+            x: -1px + ((root.ertek + 1.0) / 2.0) * 253px;
+            y: 2px;
+            width: 16px;
+            height: 24px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: #b5b5b5;
+            background: tilt-ta.pressed
+                ? @linear-gradient(180deg, #cfd0d4 0%, #f1f1f1 100%)
+                : @linear-gradient(180deg, #fcfcfc 0%, #e7e7e9 55%, #d6d7d9 100%);
+
+            Rectangle {
+                x: 6px;
+                y: 7px;
+                width: 1px;
+                height: 10px;
+                background: #cccccc;
+            }
+            Rectangle {
+                x: 7px;
+                y: 7px;
+                width: 1px;
+                height: 10px;
+                background: #f4f4f4;
+            }
+        }
+
+        tilt-ta := TouchArea {
+            x: 7px;
+            y: 0px;
+            width: 253px;
+            height: 28px;
+            pointer-event(esemeny) => {
+                if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+                    let uj = clamp((self.mouse-x / 253px) * 2.0 - 1.0, -1.0, 1.0);
+                    root.ertek = uj;
+                    root.elonezet(uj);
+                } else if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
+                    root.elonezet(root.ertek);
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    let uj = clamp((self.mouse-x / 253px) * 2.0 - 1.0, -1.0, 1.0);
+                    root.ertek = uj;
+                    root.elonezet(uj);
+                }
+            }
+        }
+    }
+
+    // 11px rés (267 + 11 = 278px), utána ALKALMAZ (82px), 5px rés, MÉGSE (82px)
+    SavGomb {
+        x: 278px;
+        y: 0px;
+        felirat: "ALKALMAZ";
+        kattintva => { root.alkalmaz(root.ertek); }
+    }
+
+    SavGomb {
+        x: 365px;
+        y: 0px;
+        felirat: "MÉGSE";
+        kattintva => { root.megse(); }
+    }
+}
+
+export component StraightenGridOverlay inherits Rectangle {
+    in property <length> gombpar-bal: 0px;
+    in property <length> gombpar-felso: 0px;
+    in property <length> gombpar-jobb: 0px;
+    in property <length> gombpar-also: 0px;
+
+    // A rács fázisa a fényképterület közepéből indul (a PicasaPy `racsKezdoX/Y`-ja), a rétegen
+    // belüli helyzetben megadva: ezt a gazda számolja ki.
+    in property <length> racs-kezdo-x: 0px;
+    in property <length> racs-kezdo-y: 0px;
+
+    // A Slint a csempét a kép dobozának közepére igazítja ((szélesség - 44) / 2 a csempe széle), ezért
+    // a csempés képek mérete 44 + 88 többszöröse: így a rács fázisa pontosan a `racs-eltolas` lesz.
+    property <length> racs-eltolas-x: root.racs-kezdo-x - floor(root.racs-kezdo-x / 44px) * 44px - 44px;
+    property <length> racs-eltolas-y: root.racs-kezdo-y - floor(root.racs-kezdo-y / 44px) * 44px - 44px;
+    property <length> maszk-bal: clamp(root.gombpar-bal, 0px, root.width);
+    property <length> maszk-felso: clamp(root.gombpar-felso, 0px, root.height);
+    property <length> maszk-jobb: clamp(root.gombpar-jobb, 0px, root.width);
+    property <length> maszk-also: clamp(root.gombpar-also, 0px, root.height);
+    property <bool> maszk-aktiv: maszk-jobb > maszk-bal && maszk-also > maszk-felso;
+
+    background: transparent;
+    clip: true;
+
+    // Felső sáv (a gombpár fölött)
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.maszk-aktiv ? root.maszk-felso : root.height;
+        clip: true;
+        Image {
+            x: root.racs-eltolas-x;
+            y: root.racs-eltolas-y;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
+            source: @image-url("icons/kiegyenesites-racs.svg");
+            horizontal-tiling: repeat;
+            vertical-tiling: repeat;
+        }
+    }
+
+    // Bal sáv (a gombpár mellett)
+    if root.maszk-aktiv && root.maszk-bal > 0px: Rectangle {
+        x: 0px;
+        y: root.maszk-felso;
+        width: root.maszk-bal;
+        height: root.maszk-also - root.maszk-felso;
+        clip: true;
+        Image {
+            x: root.racs-eltolas-x;
+            y: root.racs-eltolas-y - root.maszk-felso;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
+            source: @image-url("icons/kiegyenesites-racs.svg");
+            horizontal-tiling: repeat;
+            vertical-tiling: repeat;
+        }
+    }
+
+    // Jobb sáv (a gombpár jobb oldalán)
+    if root.maszk-aktiv && root.maszk-jobb < root.width: Rectangle {
+        x: root.maszk-jobb;
+        y: root.maszk-felso;
+        width: root.width - root.maszk-jobb;
+        height: root.maszk-also - root.maszk-felso;
+        clip: true;
+        Image {
+            x: root.racs-eltolas-x - root.maszk-jobb;
+            y: root.racs-eltolas-y - root.maszk-felso;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
+            source: @image-url("icons/kiegyenesites-racs.svg");
+            horizontal-tiling: repeat;
+            vertical-tiling: repeat;
+        }
+    }
+
+    // Alsó sáv (a gombpár alatt)
+    if root.maszk-aktiv && root.maszk-also < root.height: Rectangle {
+        x: 0px;
+        y: root.maszk-also;
+        width: root.width;
+        height: root.height - root.maszk-also;
+        clip: true;
+        Image {
+            x: root.racs-eltolas-x;
+            y: root.racs-eltolas-y - root.maszk-also;
+            width: 44px + ceil((parent.width + 44px) / 88px) * 88px;
+            height: 44px + ceil((parent.height + 44px) / 88px) * 88px;
+            source: @image-url("icons/kiegyenesites-racs.svg");
+            horizontal-tiling: repeat;
+            vertical-tiling: repeat;
+        }
+    }
+}

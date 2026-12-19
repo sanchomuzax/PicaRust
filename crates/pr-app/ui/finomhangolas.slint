@@ -1,0 +1,297 @@
+// A szerkesztő 2., Finomhangolás füle (#551): a PicasaPy EditorFinetunePanel megfelelője.
+// A csúszkák 191x27-esek, mind az x 30-on, 54 képpontos osztásközzel; a feliratuk a csúszka fölött,
+// középre zárva. A fény-pálca a Kiemelések és Árnyékok mellett, a szín-pálca, a pipetta és a
+// színminta korongja az Alapszínválasztás sorában áll. A csúszka kattintásra fókuszt kap, és a
+// bal/jobb nyíl a tartomány 2%-ával lépteti (PicasaPy); fülváltáskor a fókusz a panel horgonyára,
+// a néző bezárásakor az alkalmazás billentyűkezelőjére áll vissza.
+
+// A pipetta kapcsolója és a nagy képre kattintás mintavétele; a csúszkák értékei a
+// SzerkesztoAllapot-ból jönnek, így minden állapotfrissítéssel együtt mozognak.
+export global FinomAllapot {
+    // amíg igaz, a nagy képre kattintás színmintát vesz
+    in-out property <bool> pipetta-aktiv;
+    // a kirajzolt képhez normált pont (0..1)
+    callback minta(float, float);
+}
+
+component Csuszka inherits Rectangle {
+    in property <float> ertek;
+    in property <float> tol;
+    in property <float> ig;
+    in property <string> muvelet;
+    in property <bool> szerkesztheto;
+    callback esemeny(string, float);
+
+    // billentyűs lépés a PicasaPy PicasaSlider.leptesAranya szerint: a tartomány 2%-a; a lépések
+    // az egér húzásához hasonlóan előnézetet adnak, és a billentyű felengedésekor (vagy a fókusz
+    // elvesztésekor) véglegesülnek, egy látogatásban
+    property <float> billentyu-lepes: (root.ig - root.tol) * 0.02;
+    property <bool> lepett;
+
+    property <length> fogantyu-x:
+        round((clamp(root.ertek, root.tol, root.ig) - root.tol) / (root.ig - root.tol) * 175) * 1px;
+    property <bool> nyomva: ta.pressed;
+
+    width: 191px;
+    height: 27px;
+    background: #00000000;
+
+    function innen(x: length) -> float {
+        return root.tol + clamp((x - 8px) / 175px, 0, 1) * (root.ig - root.tol);
+    }
+
+    function lep(irany: int) {
+        root.lepett = true;
+        root.esemeny(root.muvelet, clamp(root.ertek + irany * root.billentyu-lepes, root.tol, root.ig));
+    }
+
+    function billentyu-veglegesit() {
+        if (root.lepett) {
+            root.lepett = false;
+            root.esemeny("finom-veglegesit", 0);
+        }
+    }
+
+    // a fókuszt a lenyomás adja (explicit focus() hívással); a nyilak csak fókusszal érnek ide,
+    // minden más billentyű továbbmegy a néző billentyűkezelőjéhez
+    fokusz := FocusScope {
+        enabled: root.szerkesztheto;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (!root.szerkesztheto || event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                return reject;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.lep(-1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.lep(1);
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            if (root.lepett && (event.text == Key.LeftArrow || event.text == Key.RightArrow)) {
+                root.billentyu-veglegesit();
+                return accept;
+            }
+            reject
+        }
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.billentyu-veglegesit();
+            }
+        }
+    }
+
+    Rectangle {
+        x: 3px; y: 9px; width: 185px; height: 9px;
+        border-width: 1px; border-color: #9aa2ae; border-radius: 4.5px;
+        background: #cad5e5;
+        for jel in 3: Rectangle {
+            x: round(1 + jel / 2 * (parent.width / 1px - 3)) * 1px;
+            y: 1px;
+            width: 1px;
+            height: parent.height - 2px;
+            background: #f3f5f9;
+        }
+    }
+
+    Rectangle {
+        x: root.fogantyu-x;
+        y: 0px;
+        width: 16px;
+        height: 26px;
+
+        Rectangle { x: 1px; y: 1px; width: 14px; height: 23px; border-radius: 3px; background: #0000001a; }
+        Rectangle { x: 2px; y: 2px; width: 14px; height: 23px; border-radius: 3px; background: #00000012; }
+        Rectangle { x: 2px; y: 3px; width: 14px; height: 23px; border-radius: 3px; background: #0000000a; }
+
+        Rectangle {
+            x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+            background: @linear-gradient(180deg,
+                root.nyomva ? #d6d6d6 : #eaeaea 0%,
+                root.nyomva ? #bfbfbf : #d3d3d3 100%);
+        }
+        Rectangle {
+            x: 0px; y: 0px; width: 7px; height: 23px; clip: true;
+            Rectangle {
+                x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+                background: @linear-gradient(180deg,
+                    root.nyomva ? #e1e1e1 : #f5f5f5 0%,
+                    root.nyomva ? #cdcdcd : #e1e1e1 100%);
+            }
+        }
+        Rectangle {
+            x: 0px; y: 0px; width: 14px; height: 23px; border-radius: 3px;
+            border-width: 1px; border-color: root.nyomva ? #8f8f8f : #b5b5b5;
+        }
+        Rectangle { x: 6px; y: 7px; width: 1px; height: 9px; background: #c7c7c7; }
+        Rectangle { x: 7px; y: 7px; width: 1px; height: 9px; background: #f4f4f4; }
+    }
+
+    ta := TouchArea {
+        enabled: root.szerkesztheto;
+        moved => {
+            if self.pressed {
+                root.esemeny(root.muvelet, root.innen(self.mouse-x));
+            }
+        }
+        pointer-event(esemeny) => {
+            if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down {
+                fokusz.focus();
+                root.esemeny(root.muvelet, root.innen(self.mouse-x));
+            } else if esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up {
+                root.esemeny(root.muvelet, root.innen(self.mouse-x));
+                root.esemeny("finom-veglegesit", 0);
+            } else if esemeny.kind == PointerEventKind.cancel {
+                root.esemeny("finom-megszakit", 0);
+            }
+        }
+    }
+}
+
+component Felirat inherits Text {
+    x: 30px;
+    width: 191px;
+    // 17 képpont a 15 helyett: az Open Sans a Slintben 1 képponttal feljebb ül, mint a Qtben
+    height: 17px;
+    color: #1c1b19;
+    font-size: 11px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// kis, négyzetes ikonos gomb (varázspálca, pipetta)
+component IkonGomb inherits Rectangle {
+    in property <image> ikon;
+    in property <string> sugo;
+    in property <bool> aktiv;
+    in property <bool> szerkesztheto;
+    out property <string> aktiv-sugo: root.kesleltetes && ta.has-hover ? root.sugo : "";
+    out property <length> sugo-kozep: root.x + root.width / 2;
+    callback kattintva();
+
+    property <bool> kesleltetes: false;
+
+    width: 24px;
+    height: 24px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    background: root.aktiv ? #83a7bd73 : ta.pressed && root.szerkesztheto ? #cacaca : #e8e8e8;
+
+    Image {
+        x: 3px; y: 6px; width: 18px; height: 12px;
+        source: root.ikon;
+        image-fit: contain;
+    }
+
+    ta := TouchArea {
+        enabled: root.szerkesztheto;
+        clicked => { root.kattintva(); }
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.kesleltetes = false;
+            }
+        }
+    }
+
+    Timer {
+        interval: 600ms;
+        running: ta.has-hover && !root.kesleltetes;
+        triggered => { root.kesleltetes = true; }
+    }
+}
+
+// A fül tartalma a fülsáv alatti (x 0, y 45) területen; a koordináták ehhez képest vannak megadva.
+export component FinomhangolasFul inherits Rectangle {
+    in property <bool> szerkesztheto;
+    in property <float> fill;
+    in property <float> highlights;
+    in property <float> shadows;
+    in property <float> temperature;
+    in property <color> semleges: #000000;
+    // a gombok buboréksúgója; a közép és a tető a fül saját kezdőpontjához képest értendő
+    out property <string> sugo-szoveg:
+        fenypalca.aktiv-sugo != "" ? fenypalca.aktiv-sugo :
+        pipetta.aktiv-sugo != "" ? pipetta.aktiv-sugo : szinpalca.aktiv-sugo;
+    out property <length> sugo-kozep:
+        fenypalca.aktiv-sugo != "" ? fenypalca.sugo-kozep :
+        pipetta.aktiv-sugo != "" ? pipetta.sugo-kozep : szinpalca.sugo-kozep;
+    out property <length> sugo-teto:
+        fenypalca.aktiv-sugo != "" ? fenypalca.y :
+        pipetta.aktiv-sugo != "" ? pipetta.y : szinpalca.y;
+    callback esemeny(string, float);
+
+    width: 280px;
+    height: 260px;
+    background: #00000000;
+
+    Felirat { y: 0px; text: "Derítőfény"; }
+    Csuszka {
+        x: 30px; y: 21px;
+        ertek: root.fill; tol: 0; ig: 1; muvelet: "finom-fill";
+        szerkesztheto: root.szerkesztheto;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
+    Felirat { y: 54px; text: "Kiemelések"; }
+    Csuszka {
+        x: 30px; y: 75px;
+        ertek: root.highlights; tol: 0; ig: 0.48; muvelet: "finom-highlights";
+        szerkesztheto: root.szerkesztheto;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
+    Felirat { y: 108px; text: "Árnyékok"; }
+    Csuszka {
+        x: 30px; y: 129px;
+        ertek: root.shadows; tol: 0; ig: 0.48; muvelet: "finom-shadows";
+        szerkesztheto: root.szerkesztheto;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
+    fenypalca := IkonGomb {
+        x: 227px; y: 93px;
+        ikon: @image-url("icons/varazspalca.svg");
+        sugo: "Egy gombnyomásos javítás a megvilágításhoz";
+        szerkesztheto: root.szerkesztheto;
+        kattintva => { root.esemeny("autolight", 0); }
+    }
+
+    Felirat { y: 162px; text: "Színhőmérséklet"; }
+    Csuszka {
+        x: 30px; y: 183px;
+        ertek: root.temperature; tol: -1; ig: 1; muvelet: "finom-temperature";
+        szerkesztheto: root.szerkesztheto;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
+    Felirat { y: 216px; text: "Alapszínválasztás"; }
+
+    // a kijelölt semleges szín korongja; kijelölés nélkül fekete, mint az eredetin
+    Rectangle {
+        x: 100px; y: 238px; width: 22px; height: 22px;
+        border-radius: 11px;
+        background: root.semleges;
+        border-width: 1px;
+        border-color: #7a776f;
+    }
+    pipetta := IkonGomb {
+        x: 128px; y: 237px;
+        ikon: @image-url("icons/pipetta.svg");
+        sugo: "Ezzel kiválaszthatja a fotó egyik semleges szürke vagy fehér részét a túlzott színárnyalat eltávolításához.";
+        aktiv: FinomAllapot.pipetta-aktiv;
+        szerkesztheto: root.szerkesztheto;
+        kattintva => { FinomAllapot.pipetta-aktiv = !FinomAllapot.pipetta-aktiv; }
+    }
+    szinpalca := IkonGomb {
+        x: 245px; y: 237px;
+        ikon: @image-url("icons/varazspalca.svg");
+        sugo: "Egy gombnyomásos javítás a színhez";
+        szerkesztheto: root.szerkesztheto;
+        kattintva => { root.esemeny("finom-szin-palca", 0); }
+    }
+}

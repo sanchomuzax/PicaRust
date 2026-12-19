@@ -215,8 +215,8 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
     let nezos = image::open(&kimenet_nezo)
         .map_err(|h| h.to_string())?
         .into_rgb8();
-    // A teljes ablakos néző sötét (#202020) hátteret és középen zöld képet rajzol.
-    assert_eq!(*nezos.get_pixel(5, 50), Rgb([32, 32, 32]));
+    // A szerkesztőpanel bal felső része a #e2e2e2 hátteret rajzolja.
+    assert_eq!(*nezos.get_pixel(5, 50), Rgb([226, 226, 226]));
     let Rgb([r, g, b]) = *nezos.get_pixel(500, 340);
     assert!(
         g > 150 && r < 60 && b < 100,

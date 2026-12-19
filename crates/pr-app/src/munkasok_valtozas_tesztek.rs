@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
@@ -10,13 +10,48 @@ use std::time::{Duration, Instant};
 use super::figyelt_gyokerek::{
     fa_beolvas_figyelt_gyokerekkel, indit_mappafigyelot_figyelt_gyokerekkel,
 };
-use super::{indit_mappafigyelo, konyvtar, mappafigyelo_futas, mappafigyelo_lepes, Eredmeny};
+use super::{
+    indit_mappafigyelo, konyvtar, mappafigyelo_futas, mappafigyelo_lepes, Eredmeny,
+    MAPPAFIGYELO_UTEM,
+};
 use crate::albumok_olvasas::AlbumForras;
 
 #[path = "munkasok_kizaras_tesztek.rs"]
 mod kizaras;
 #[path = "munkasok_ures_gyoker_tesztek.rs"]
 mod ures_gyoker;
+
+#[test]
+fn a_mappafigyelo_az_elso_bejaras_elott_varakozik() {
+    let esemenyek = RefCell::new(Vec::new());
+    let lepes_db = Cell::new(0);
+
+    mappafigyelo_futas(
+        || esemenyek.borrow_mut().push("prioritas".to_owned()),
+        |idotartam| {
+            esemenyek
+                .borrow_mut()
+                .push(format!("varakozas:{idotartam:?}"));
+        },
+        || {
+            esemenyek.borrow_mut().push("bejaras".to_owned());
+            let db = lepes_db.get() + 1;
+            lepes_db.set(db);
+            (db == 1).then_some(false)
+        },
+    );
+
+    assert_eq!(
+        *esemenyek.borrow(),
+        vec![
+            "prioritas".to_owned(),
+            format!("varakozas:{MAPPAFIGYELO_UTEM:?}"),
+            "bejaras".to_owned(),
+            format!("varakozas:{MAPPAFIGYELO_UTEM:?}"),
+            "bejaras".to_owned()
+        ]
+    );
+}
 
 struct TesztMappa(PathBuf);
 
@@ -278,7 +313,7 @@ fn leirasvaltozasig(
             Err(hiba) => {
                 return Err(format!(
                     "a mappafigyelo nem kuldott leirasfrissitest: {hiba}"
-                ))
+                ));
             }
         }
     }
@@ -303,7 +338,7 @@ fn csillagvaltozasig(
             Err(hiba) => {
                 return Err(format!(
                     "a mappafigyelo nem kuldott csillagallapotot: {hiba}"
-                ))
+                ));
             }
         }
     }

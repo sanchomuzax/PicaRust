@@ -1,0 +1,88 @@
+// A Vágás panel bekötése a közös `VagasAllapot` globális objektumhoz (#552): a keret kijelölése, az
+// arányváltás és a gombok. A szerkesztőpanel (`szerkeszto.slint`) csak ezt a komponenst példányosítja.
+import { EditorCropPanel, VagasAllapot } from "vagas.slint";
+
+export component VagasPanel inherits Rectangle {
+    in property <image> kep;
+    in property <int> forras-szel: 1;
+    in property <int> forras-mag: 1;
+    in property <bool> van-mentett-vagas: false;
+    out property <float> aktiv-arany: panel.aktiv-arany;
+    out property <bool> elonezet-tartva: panel.elonezet-tartva;
+    callback esemeny(string, float);
+
+    x: 10px;
+    y: 45px;
+    width: panel.width;
+    height: panel.height;
+
+    panel := EditorCropPanel {
+        kep: root.kep;
+        javaslatok: VagasAllapot.javaslatok;
+        forras-szel: root.forras-szel;
+        forras-mag: root.forras-mag;
+        kijeloles-van: VagasAllapot.sel-van;
+        kijeloles-szel: VagasAllapot.sel-szel;
+        kijeloles-mag: VagasAllapot.sel-mag;
+        van-mentett-vagas: root.van-mentett-vagas;
+        arany-index <=> VagasAllapot.arany-index;
+        arany-forgatva <=> VagasAllapot.arany-forgatva;
+        lista-nyitva <=> VagasAllapot.lista-nyitva;
+        egyeni-aranyok: VagasAllapot.egyeni-aranyok;
+        uj-arany-kert => { VagasAllapot.parbeszed = 1; }
+        torles-kert => {
+            if (VagasAllapot.torles-kihagyva) {
+                VagasAllapot.egyeni-torol(VagasAllapot.arany-index, false);
+            } else {
+                VagasAllapot.parbeszed = 2;
+            }
+        }
+        arany-valtozott(arany) => {
+            VagasAllapot.illeszt(arany, root.forras-szel, root.forras-mag);
+            VagasAllapot.arany-valtozott(arany);
+        }
+        javaslat-valasztva(b, f, sz, m) => {
+            VagasAllapot.sel-bal = b;
+            VagasAllapot.sel-felso = f;
+            VagasAllapot.sel-szel = sz;
+            VagasAllapot.sel-mag = m;
+            VagasAllapot.sel-van = true;
+        }
+        forgatas-kert => {
+            if (VagasAllapot.arany-index == 0) {
+                if (VagasAllapot.sel-van) {
+                    let fw = max(1, root.forras-szel);
+                    let fh = max(1, root.forras-mag);
+                    VagasAllapot.illeszt(
+                        (VagasAllapot.sel-mag * fh) / (VagasAllapot.sel-szel * fw), fw, fh);
+                }
+            } else {
+                let fw = max(1, root.forras-szel);
+                let fh = max(1, root.forras-mag);
+                VagasAllapot.arany-forgatva = !VagasAllapot.arany-forgatva;
+                if (VagasAllapot.sel-van) {
+                    VagasAllapot.illeszt(panel.aktiv-arany, fw, fh);
+                }
+            }
+            VagasAllapot.arany-valtozott(panel.aktiv-arany);
+        }
+        alaphelyzet-kert => {
+            VagasAllapot.torol-kijelolest();
+            root.esemeny("crop-reset", 0);
+        }
+        alkalmaz-kert => {
+            if (VagasAllapot.sel-van) {
+                VagasAllapot.elfogad(
+                    VagasAllapot.sel-bal,
+                    VagasAllapot.sel-felso,
+                    VagasAllapot.sel-bal + VagasAllapot.sel-szel,
+                    VagasAllapot.sel-felso + VagasAllapot.sel-mag,
+                    false
+                );
+            } else {
+                root.esemeny("crop-empty", 0);
+            }
+        }
+        megse-kert => { root.esemeny("crop-cancel", 0); }
+    }
+}

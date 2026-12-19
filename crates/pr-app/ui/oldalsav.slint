@@ -3,6 +3,7 @@
 import { ListView } from "std-widgets.slint";
 import { AlbumElem, AlbumokSzakasz } from "albumok.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
+import { AthelyezesAllapot } from "athelyezes.slint";
 
 export { AlbumElem }
 
@@ -235,12 +236,16 @@ export component Oldalsav inherits Rectangle {
         for mappa[i] in root.mappak: Rectangle {
             width: parent.width;
             height: 22px;
-            property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year";
-            background: kivalasztott ? #25648b
-                      : (mappa.fajta != "year" && sor-area.has-hover) ? #83a7bd
+            property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year" && mappa.fajta != "hidden";
+            // a rácsból húzott képek célsora (PicasaPy `Theme.listDragTarget`, #548)
+            property <bool> ejtes-cel: AthelyezesAllapot.huzas && i == AthelyezesAllapot.cel-sor;
+            property <bool> vilagos-betu: kivalasztott || ejtes-cel;
+            background: ejtes-cel ? #82a6bd
+                      : kivalasztott ? #25648b
+                      : (mappa.fajta != "year" && mappa.fajta != "hidden" && sor-area.has-hover) ? #83a7bd
                       : transparent;
 
-            if mappa.fajta == "year": HorizontalLayout {
+            if mappa.fajta == "year" || mappa.fajta == "hidden": HorizontalLayout {
                 x: 6px;
                 width: parent.width - 12px;
                 height: parent.height;
@@ -261,27 +266,29 @@ export component Oldalsav inherits Rectangle {
             sor-area := TouchArea {
                 enabled: mappa.fajta != "year";
                 clicked => {
-                    if (mappa.fajta != "year") {
+                    if (mappa.fajta != "year" && mappa.fajta != "hidden") {
                         root.mappa-valasztva(i);
                     }
                 }
                 double-clicked => {
-                    if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "year") {
+                    if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "year" && mappa.fajta != "hidden") {
                         root.fa-ag-kapcsol(i);
                     }
                 }
                 // jobb kattintás a mappán: helyi menü, a kijelölés nem változik
                 pointer-event(e) => {
-                    if (mappa.fajta == "folder" && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                    if ((mappa.fajta == "folder" || mappa.fajta == "hidden")
+                        && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
                         HelyiMenuAllapot.mappa-ut = mappa.ut;
                         HelyiMenuAllapot.mappa-koztes = mappa.koztes;
+                        HelyiMenuAllapot.mappa-rejtett = mappa.fajta == "hidden";
                         HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
                             self.absolute-position.y + self.mouse-y);
                     }
                 }
             }
 
-            if mappa.fajta != "year": HorizontalLayout {
+            if mappa.fajta != "year" && mappa.fajta != "hidden": HorizontalLayout {
                 x: root.fa-nezet ? (6px + mappa.melyseg * 17px) : 12px;
                 width: max(0px, parent.width - self.x - 4px);
                 height: parent.height;
@@ -300,7 +307,7 @@ export component Oldalsav inherits Rectangle {
                         vertical-alignment: center;
                         text: mappa.van_gyerek ? (mappa.kibontva ? "▼" : "►") : "";
                         font-size: 8px;
-                        color: kivalasztott ? #ffffff : #e0a92e;
+                        color: vilagos-betu ? #ffffff : #e0a92e;
                     }
                     TouchArea {
                         enabled: mappa.van_gyerek;
@@ -331,7 +338,7 @@ export component Oldalsav inherits Rectangle {
                     vertical-alignment: center;
                     text: mappa.nev;
                     font-weight: mappa.fajta == "root" ? 700 : 400;
-                    color: kivalasztott ? #ffffff : #1c1b19;
+                    color: vilagos-betu ? #ffffff : #1c1b19;
                     overflow: elide;
                 }
 
@@ -340,7 +347,7 @@ export component Oldalsav inherits Rectangle {
                     vertical-alignment: center;
                     text: "(" + mappa.db + ")";
                     font-weight: 400;
-                    color: kivalasztott ? #ffffff : #5a5750;
+                    color: vilagos-betu ? #ffffff : #5a5750;
                 }
 
                 // a lapos listában a név és a darabszám egyetlen szövegfutás, közös színnel és
@@ -351,7 +358,7 @@ export component Oldalsav inherits Rectangle {
                     vertical-alignment: center;
                     text: mappa.nev + " (" + mappa.db + ")";
                     font-weight: mappa.olvasatlan ? 700 : 400;
-                    color: kivalasztott ? #ffffff : #1c1b19;
+                    color: vilagos-betu ? #ffffff : #1c1b19;
                     overflow: elide;
                 }
 

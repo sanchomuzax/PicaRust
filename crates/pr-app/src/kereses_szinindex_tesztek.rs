@@ -83,8 +83,9 @@ fn index_ut(p: &Proba) -> PathBuf {
 }
 
 fn haladas(p: &Proba) -> Result<(u64, u64), String> {
-    let _sor = crate::index_sor::sorra_var();
-    Index::megnyit(&index_ut(p))
+    let index_ut = index_ut(p);
+    let _sor = crate::index_sor::sorra_var(&index_ut);
+    Index::megnyit(&index_ut)
         .and_then(|mut index| index.szinindex_haladas())
         .map_err(|h| h.to_string())
 }
@@ -153,8 +154,9 @@ fn a_leallitas_valodi_kattintasra_koteghataron_all_meg_a_mentett_talalatok_marad
     p.gepel("kutya");
     p.var(&["kutya.png"])?;
     let (kesz_ki, kesz_be) = std::sync::mpsc::channel();
+    let index_ut = index_ut(&p);
     std::thread::spawn(move || {
-        let _sor = crate::index_sor::sorra_var();
+        let _sor = crate::index_sor::sorra_var(&index_ut);
         let _ = kesz_ki.send(());
     });
     assert!(
@@ -238,8 +240,9 @@ fn a_sav_szamai_elnek_es_a_vegen_a_talalatok_maguktol_kiegeszulnek() -> Result<(
 fn a_mar_besorolt_kepek_talalatai_azonnal_latszanak() -> Result<(), String> {
     let (mut p, kapu) = szinproba("szin-meglevo", &[1])?;
     {
-        let _sor = crate::index_sor::sorra_var();
-        let mut index = Index::megnyit(&index_ut(&p)).map_err(|h| h.to_string())?;
+        let index_ut = index_ut(&p);
+        let _sor = crate::index_sor::sorra_var(&index_ut);
+        let mut index = Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
         let kesz: Vec<(KepSor, Vec<String>)> = index
             .szinindex_jeloltek()
             .map_err(|h| h.to_string())?

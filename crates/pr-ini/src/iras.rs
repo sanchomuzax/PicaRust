@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::{
-    is_python_whitespace, python_casefold_eq, Encoding, IniDocument, IniError, LineEnding,
+    is_python_whitespace, python_casefold_eq, Encoding, IniDocument, IniError, IniSection,
+    LineEnding,
 };
 
 /// Ennyiszer játssza újra a módosítást, ha a fájl a betöltés és a mentés között megváltozott.
@@ -80,6 +81,14 @@ fn kulcs_egyezik(elem: &SorElem, kulcs: &str) -> bool {
 fn sor_lezar(sorveg: &mut LineEnding, lezaro: LineEnding) {
     if *sorveg == LineEnding::None {
         *sorveg = lezaro;
+    }
+}
+
+/// A szakasz utolsó sorát lezárja, hogy utána új fejléc kezdődhessen.
+fn utolso_sort_lezar(szakasz: &mut SzakaszSorok, sorveg: LineEnding) {
+    match szakasz.sorok.last_mut() {
+        Some(sor) => sor_lezar(&mut sor.sorveg, sorveg),
+        None => sor_lezar(&mut szakasz.fejlec_sorveg, sorveg),
     }
 }
 
@@ -205,6 +214,63 @@ impl IniDocument {
         if szakasz_ures {
             szakaszok.remove(index);
         }
+        dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
+    }
+
+    /// Új dokumentum a `forras` szakasz soraival `nev` néven: a meglévő azonos nevű szakasz
+    /// helyén, különben a végén. A sorok szövege és sorvége változatlan, csak a fejlécben
+    /// cserélődhet a név (PicasaPy `with_section`).
+    pub fn szakasz_beillesztve(&self, forras: IniSection<'_>, nev: &str) -> Result<Self, IniError> {
+        let sorveg = self.sorveg();
+        let mut bevezeto = self.bevezeto_sorok();
+        let mut szakaszok = szakaszok_gyujtese(self);
+        let fejlec_szoveg = if forras.name() == nev {
+            forras.header().text().to_owned()
+        } else {
+            format!("[{nev}]")
+        };
+        let uj = SzakaszSorok {
+            fejlec_szoveg,
+            fejlec_sorveg: forras.header().ending(),
+            sorok: forras
+                .lines()
+                .map(|sor| SorElem {
+                    szoveg: sor.text().to_owned(),
+                    sorveg: sor.ending(),
+                    kulcs: sor.key_value().map(|(kulcs, _)| kulcs.to_owned()),
+                })
+                .collect(),
+        };
+        match self.szakasz_indexe(nev) {
+            Some(index) => {
+                let kovet_masik = index + 1 < szakaszok.len();
+                szakaszok[index] = uj;
+                if kovet_masik {
+                    utolso_sort_lezar(&mut szakaszok[index], sorveg);
+                }
+            }
+            None => {
+                match szakaszok.last_mut() {
+                    Some(utolso) => utolso_sort_lezar(utolso, sorveg),
+                    None => {
+                        if let Some((_, utolso_sorveg)) = bevezeto.last_mut() {
+                            sor_lezar(utolso_sorveg, sorveg);
+                        }
+                    }
+                }
+                szakaszok.push(uj);
+            }
+        }
+        dokumentum_ujraepit(self.encoding, self.bom, bevezeto, szakaszok)
+    }
+
+    /// Új dokumentum a megnevezett szakasz nélkül; ha nincs ilyen, változatlan.
+    pub fn szakasz_torolve(&self, nev: &str) -> Result<Self, IniError> {
+        let Some(index) = self.szakasz_indexe(nev) else {
+            return Ok(self.clone());
+        };
+        let mut szakaszok = szakaszok_gyujtese(self);
+        szakaszok.remove(index);
         dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
     }
 
@@ -404,6 +470,93 @@ where
     Err(io::Error::other(
         "a .picasa.ini fájl a betöltés és mentés között megváltozott",
     ))
+}
+
+/// Van-e `nev` nevű szakasz a mappa ini-jében (`.picasa.ini`, ennek híján `Picasa.ini`).
+pub fn van_szakasz(ini: &Path, nev: &str) -> io::Result<bool> {
+    Ok(betolt_vagy_ures(ini)?.section(nev).is_some())
+}
+
+/// A szakasz-átvitel hibája: melyik írás bukott el, mert a teendő ettől függ.
+#[derive(Debug)]
+pub enum SzakaszHiba {
+    /// A cél ini-jébe nem került be: a szakasz a forrásban maradt.
+    CelIras(io::Error),
+    /// A cél ini-jében már benne van, de a forrásból nem sikerült törölni.
+    ForrasTorles(io::Error),
+}
+
+impl std::fmt::Display for SzakaszHiba {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::CelIras(hiba) => write!(f, "a célmappa .picasa.ini írása nem sikerült: {hiba}"),
+            Self::ForrasTorles(hiba) => {
+                write!(f, "a forrásmappa .picasa.ini írása nem sikerült: {hiba}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SzakaszHiba {}
+
+/// A `forras_nev` szakaszt a forrás ini-jéből a célébe viszi `cel_nev` néven: előbb a célba
+/// írja, és csak utána törli a forrásból (a PicasaPy `move_photo` sorrendje, mert a fordított
+/// sorrend bukásnál elveszítené a beállításokat). Hamis, ha a forrásban nincs ilyen szakasz; ekkor
+/// egyik fájlhoz sem nyúl.
+pub fn szakasz_atvitel(
+    forras_ini: &Path,
+    cel_ini: &Path,
+    forras_nev: &str,
+    cel_nev: &str,
+) -> Result<bool, SzakaszHiba> {
+    if !van_szakasz(forras_ini, forras_nev).map_err(SzakaszHiba::CelIras)? {
+        return Ok(false);
+    }
+    dokumentum_frissit(cel_ini, true, |cel| {
+        // minden próbálkozásnál frissen olvasva: a párhuzamos író módosítása is átmegy
+        let forras = betolt_vagy_ures(forras_ini).map_err(|_| IniError::AllocationFailed)?;
+        match forras.section(forras_nev) {
+            Some(szakasz) => cel.szakasz_beillesztve(szakasz, cel_nev),
+            None => Ok(cel.clone()),
+        }
+    })
+    .map_err(SzakaszHiba::CelIras)?;
+    dokumentum_frissit(forras_ini, true, |forras| {
+        forras.szakasz_torolve(forras_nev)
+    })
+    .map_err(SzakaszHiba::ForrasTorles)?;
+    Ok(true)
+}
+
+/// Mint a `szakasz_atvitel`, de ha a forrásból nem törölhető, a célból is visszaveszi: a célnéven
+/// korábban álló szakasz visszakerül, a most született ini eltűnik (PicasaPy `original_ini.py`
+/// `_undo`). A megőrzött eredetik ini-jéhez, ahol az egész átvitel visszagörgethető.
+pub fn szakasz_atvitel_vagy_semmi(
+    forras_ini: &Path,
+    cel_ini: &Path,
+    forras_nev: &str,
+    cel_nev: &str,
+) -> Result<bool, SzakaszHiba> {
+    let cel_volt = cel_ini.is_file();
+    let elotte = betolt_vagy_ures(cel_ini).map_err(SzakaszHiba::CelIras)?;
+    let eredmeny = szakasz_atvitel(forras_ini, cel_ini, forras_nev, cel_nev);
+    if matches!(eredmeny, Err(SzakaszHiba::ForrasTorles(_))) {
+        // a hívó a törlés hibáját kapja; ha a visszavétel is bukik, a szakasz a célban marad
+        let _ = celt_visszaallit(cel_ini, cel_nev, &elotte, cel_volt);
+    }
+    eredmeny
+}
+
+fn celt_visszaallit(cel_ini: &Path, nev: &str, elotte: &IniDocument, volt: bool) -> io::Result<()> {
+    let utana = dokumentum_frissit(cel_ini, volt, |cel| match elotte.section(nev) {
+        Some(szakasz) => cel.szakasz_beillesztve(szakasz, szakasz.name()),
+        None => cel.szakasz_torolve(nev),
+    })?;
+    // a saját, most született fájlunk csak akkor törölhető, ha más közben nem írt bele
+    if !volt && utana.serialize().ok() == elotte.serialize().ok() && cel_ini.is_file() {
+        fs::remove_file(cel_ini)?;
+    }
+    Ok(())
 }
 
 /// A mappa `[Picasa]/description` értékének beolvasása (`.picasa.ini` vagy `Picasa.ini`).

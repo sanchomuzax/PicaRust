@@ -1,0 +1,61 @@
+3	0	unsharp2	Élesítés	Élesítés	A fotó széleinek élesítése	unsharp2=1,0.600000;	0	1	unsharp	Élesítés (régi)	Élesítés (régi)	A fotó széleinek élesítése	unsharp=1,0.600000;	0
+3	1	sepia	Szépia	Szépia	Átalakítja a fotót szépia tónusúvá	sepia=1;	1	1						0
+3	2	bw	Fekete-fehér	Fekete-fehér	Fekete-fehérré változtatja a fotót	bw=1;	1	1						0
+3	3	warm	Melegítés	Melegítés	A meleg tónusok erősítésével javítja a bőr tónusait	warm=1;	1	1						0
+3	4	picnikgrain	Filmszemcse	Filmszemcse	Filmszemcse szimulálása	PicnikGrain=1,10.000000,0;	0	1	grain	Régi filmszemcse	Régi filmszemcse	Filmszemcse hozzáadása	grain=1;	1
+3	5	picniktint	Árnyalás	Árnyalás	A fotó színének megváltoztatása	PicnikTint=1,0.000000,0080cfff;	0	1	tint	Árnyalás (régi)	Árnyalás (régi)	Árnyalt megjelenést ad	tint=1,0.500000,ffffffff;	0
+3	6	sat	Telítettség	Telítettség	Telítettség növelése vagy csökkentése	sat=1,0.161800;	0	1						0
+3	7	radblur	Lágy fókusz	Lágy fókusz	Lágyítja a fókuszt egy középpont körül	radblur=1,0.500000,0.500000,0.000000,0.000000;	0	1						0
+3	8	glow2	Ragyogás	Ragyogás	Áttetsző ragyogást ad a fotónak	glow2=1,0.650000,3.000000;	0	1	glow	Ragyogás (régi)	Ragyogás (régi)	Áttetsző ragyogást ad a fotónak	glow=1,0.650000,3.000000;	0
+3	9	ansel	Szűrt FF	Szűrt FF	Olyan képet készít, amely úgy néz ki, mintha fekete-fehér filmmel és színes szűrővel készült volna	ansel=1,ffffffff;	0	1						0
+3	10	radsat	Fókuszos FF	Fókuszos FF	Telítetlen egy középpont körül	radsat=1,0.500000,0.500000,0.000000,0.500000;	0	1						0
+3	11	dir_tint	Színátmenet	Színátmenet	Fokozatos szűrő, hasznos az egeknél	dir_tint=1,0.500000,0.500000,0.250000,0.250000,ffffffff;	0	1	radtint	Sugaras árnyalás	Sugaras|árnyalás	Árnyalás egy középpont körül	radtint=1,0.500000,0.500000,0.250000,ffffffff;	0
+4	0	ir	Infravörös film	Infravörös film	A fekete-fehér infravörös filmet szimulálja	IR=1,0.000000;	0	1						0
+4	1	lomo	Lomo-szerű	Lomo-szerű	A Lomo játék fényképezőgépet imitálja	Lomo=1,50.000000,0.000000;	0	1						0
+4	2	holga	Holga-szerű	Holga-szerű	Olyanná alakítja a fotót, mintha műanyag fényképezőgéppel készítették volna	Holga=1,70.000000,30.000000,0.000000;	0	1						0
+4	3	hdr	HDR-szerű	HDR-szerű	"Nagy dinamikatartományú" hatás emulálása	HDR=1,20.000000,3.000000,0.000000;	0	1						0
+4	4	cinemascope	Kinemaszkóp	Kinemaszkóp	A klasszikus filmekhez hasonlóvá teszi a fotót	Cinemascope=1;	0	1						0
+4	5	orton	Orton-szerű	Orton-szerű	A Michael Orton-féle hatás utánzása	Orton=1,25.000000,50.000000,0.000000;	0	1						0
+4	6	sixties	60-as évek	60-as évek	Lekerekített sarkok és meleg, régies ragyogás	Sixties=1,20.000000,00ffffff,1;	0	1						0
+4	7	invert	Színinvertálás	Színinvertálás	Negatívhoz hasonlóvá alakítja a fotót	Invert=1;	1	1						0
+4	8	heatmap	Hőtérkép	Hőtérkép	A hőtérképszerű megjelenítést szimulálja	HeatMap=1,0.000000,0.000000;	0	1	nightvision	Éjjellátó	Éjjellátó	Az infravörös éjjellátó kamerák képét utánzó hatás	NightVision=1,0.000000,0.000000,0.000000;	0
+4	9	crossprocess	Áttűnés	Áttűnés	Film keresztfeldolgozásának utánzása	CrossProcess=1,0.000000;	0	1						0
+4	10	quantizepalette	Poszterizálás	Poszterizálás	A színek számának csökkentése a fotón	QuantizePalette=1,8.000000,80.000000,0.000000;	0	1						0
+4	11	twotone	Kéttónusú	Kéttónusú	Kétszínűvé konvertálja a fotót	TwoTone=1,0.000000,20.000000,0.000000,00004488,00ffff00;	0	1						0
+5	0	boost	Felpörgetés	Felpörgetés	Színek kiemelése és a kontraszt növelése	Boost=1,50.000000;	0	1						0
+5	1	soften	Lágyítás	Lágyítás	Lággyá és ragyogóvá alakítja a fotót	Soften=1,50.000000,50.000000;	0	1						0
+5	2	vignette	Vignetta	Vignetta	Besötétíti a fotó széleit	Vignette=1,35.000000,1.400000,0.000000,00000000;	0	1	matte	Matt	Matt	A fotó széleinek világosítása	Matte=1,40.000000,1.200000,0.000000,00ffffff;	0
+5	3	pixelate	Képpontnagyítás	Képpontnagyítás	A fotót "kockássá" és alacsony felbontásúvá alakítja	Pixelate=1,20.000000,9.000000,0.000000;	0	1	picnikfocalpixelate	Képpontnövelés	Képpontnövelés	Egy központi területen kívüli vagy belüli részek képpontnövelése	PicnikFocalPixelate=1,0.500000,0.500000,20.000000,50.000000,50.000000,0.000000,0;	0
+5	4	focalzoom	Fókusznagyítás	Fókusznagyítás	Egy központi területen kívül eső részek nagyítása	FocalZoom=1,0.500000,0.500000,50.000000,50.000000,50.000000,0.000000;	0	1						0
+5	5	pencilsketch	Ceruzarajz	Ceruzarajz	Ceruzarajzhoz hasonlóvá teszi a fotót	PencilSketch=1,2.000000,100.000000,0.000000;	0	1						0
+5	6	neon	Neon	Neon	Neonhoz hasonlóvá alakítja a fotót	Neon=1,0.000000,00ff0000;	0	1						0
+5	7	comicize	Képregény	Képregény	Képregényszerű stílus féltónussal	Comicize=1,20.000000,50.000000,50.000000;	0	1						0
+5	8	border	Szegély	Szegély	Keret hozzáadása a fotóhoz	Border=1,20.000000,5.000000,0.000000,00000000,00ffffff,0.000000;	0	1	roundededges	Kerekített élek	Kerekített élek	A fotó sarkainak lekerekítése	RoundedEdges=1,20.000000,00ffffff;	0
+5	9	dropshadow	Árnyékvetés	Árnyékvetés	A fotó megjelenítése úgy, mintha a háttér előtt lebegne	DropShadow=1,4.000000,90.000000,10.000000,00000000,00ffffff,30.000000;	0	1						0
+5	10	museummatte	Múzeumi matt	Múzeumi matt	Árnyékos matt keretet ad a fotónak	MuseumMatte=1,25.000000,40.000000,001a0e03,00f0eae4;	0	1						0
+5	11	polaroid	Polaroid	Polaroid	A fotót az azonnali előhívásúakhoz hasonló kinézetűvé alakítja	Polaroid=1,5.000000,00e2e2e2;	0	1						0
+6	0	matte	Matt	Matt	A fotó széleinek világosítása	Matte=1,40.000000,1.200000,0.000000,00ffffff;	0	1						0
+6	1	nightvision	Éjjellátó	Éjjellátó	Az infravörös éjjellátó kamerák képét utánzó hatás	NightVision=1,0.000000,0.000000,0.000000;	0	1						0
+6	2	localcontrast	Helyi kontraszt	Helyi kontraszt	A képrészletek kiemelése	LocalContrast=1,15.000000,1.500000;	0	1						0
+6	3	roundededges	Kerekített élek	Kerekített élek	A fotó sarkainak lekerekítése	RoundedEdges=1,20.000000,00ffffff;	0	1						0
+6	4	picnikgrain	Filmszemcse	Filmszemcse	Filmszemcse szimulálása	PicnikGrain=1,10.000000,0;	0	1	grain	Régi filmszemcse	Régi filmszemcse	Filmszemcse hozzáadása	grain=1;	1
+6	5	radtint	Sugaras árnyalás	Sugaras|árnyalás		radtint=1,0.500000,0.500000,0.250000,ffffffff;	0	1						0
+6	6	autobacklight	Derítőfény (egykattintásos)	Derítőfény|(egykattintásos)		autobacklight=1;	0	1						0
+6	7	fill	Derítőfény (csúszka)	Derítőfény|(csúszka)		fill=1,0.250000;	0	1						0
+6	8	linblur	Lineáris homályosítás	Lineáris|homályosítás		linblur=1,0.500000,0.500000,2.000000;	0	1						0
+6	9	dir_sat	Irányított telítettség	Irányított|telítettség		dir_sat=1,0.000000,0.000000;	0	1						0
+6	10	dir_brite	Irányított fényesség	Irányított|fényesség		dir_brite=1,0.000000,0.000000;	0	1						0
+6	11	dir_sharp	Irányított élesítés	Irányított|élesítés		dir_sharp=1,0.000000,0.000000;	0	1						0
+6	12	triple	Megvilágítási javítások (v1)	Megvilágítási|javítások (v1)		triple=1,0.000000,0.000000,0.000000;	0	1						0
+6	13	triple2	Megvilágítási javítások (v2)	Megvilágítási|javítások (v2)		triple2=1,0.000000,0.000000,1.000000;	0	1						0
+6	14	triple3	Megvilágítási javítások (v3)	Megvilágítási|javítások (v3)		triple3=1,0.000000,0.000000,0.000000;	0	1						0
+6	15	colorfix	Színjavítások	Színjavítások		colorfix=1,0.125000,ffffffff;	0	1						0
+6	16	shadow	Árnyék és kiemelés	Árnyék és|kiemelés		shadow=1,0.000000,0.000000,0.000000;	0	1						0
+6	17	whitept	Fehérpont	Fehérpont		whitept=1,ffffffff;	0	1						0
+6	18	gamma	Gammakorrekció	Gammakorrekció		gamma=1,0.161800;	0	1						0
+6	19	contrast	Kontraszt	Kontraszt		contrast=1,0.100000;	0	1						0
+6	20	colortemp	Színhőmérséklet	Színhőmérséklet		colortemp=1,0.125000,0.000000;	0	1						0
+6	21	blur	Elhomályosítás	Elhomályosítás		blur=1,0.100000;	0	1						0
+6	22	backlight	Háttérfényjavítás	Háttérfényjavítás		backlight=1,0.250000;	0	1						0
+6	23	rainbow	Szivárvány	Szivárvány		rainbow=1,0.000000;	0	1						0
+6	24	autocontrast	Automatikus kontraszt	Automatikus|kontraszt		autocontrast=1;	0	1						0

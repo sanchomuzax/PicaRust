@@ -1,0 +1,10 @@
+meret=96 menuViewSmallThumbnails=True menuViewNormalThumbnails=False
+menu_96=108,29,232,606
+menuViewSmallThumbnails_96=109,62,230,29
+menuViewNormalThumbnails_96=109,91,230,29
+csuszka_96=598,595,127,22
+meret=144 menuViewSmallThumbnails=False menuViewNormalThumbnails=True
+menu_144=108,29,232,606
+menuViewSmallThumbnails_144=109,62,230,29
+menuViewNormalThumbnails_144=109,91,230,29
+csuszka_144=598,595,127,22

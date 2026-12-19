@@ -49,6 +49,10 @@ pub(crate) trait Mappaforras {
     fn albumban(&self) -> bool {
         false
     }
+    /// Igaz, ha a Nézet > Rejtett képek kapcsoló be van kapcsolva.
+    fn rejtettek_latszanak(&self) -> bool {
+        false
+    }
     /// A megnyitás helyi ideje, a „Legutóbb frissítve” kártya dátuma.
     fn most(&self) -> Option<IdorendDatum> {
         idorend_kartyak::helyi_most(SystemTime::now(), self.albumlista().helyi_eltolas_mp())
@@ -324,8 +328,12 @@ impl<F: Mappaforras> Kezelo<F> {
         let Ok(forras) = self.forras.try_borrow() else {
             return;
         };
-        let tartalom =
-            idorend_kartyak::tartalom(forras.mappa_sorok(), forras.albumlista(), forras.most());
+        let tartalom = idorend_kartyak::tartalom_lathatosaggal(
+            forras.mappa_sorok(),
+            forras.albumlista(),
+            forras.most(),
+            forras.rejtettek_latszanak(),
+        );
         drop(forras);
         // A PicasaPy akkor nem nyit, ha nincs egyetlen kártya sem; a darabszámról a modell
         // a kártyajelöltekből dönt.

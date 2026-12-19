@@ -40,7 +40,9 @@ fn futtat() -> Result<(), Box<dyn Error>> {
     let mut kimenet = String::from("pub(crate) mod effektek {\n");
     for (fajl, modul) in fajlok.iter().zip(&modul_nevek) {
         let include_ut = rust_ut_literal(fajl);
-        kimenet.push_str(&format!("    mod {modul} {{ include!({include_ut}); }}\n"));
+        kimenet.push_str(&format!(
+            "    pub(crate) mod {modul} {{ include!({include_ut}); }}\n"
+        ));
     }
     kimenet
         .push_str("    pub(crate) static JEGYZEK: &[(&str, &str, crate::EffektAlkalmazo)] = &[\n");

@@ -112,17 +112,22 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`). Az Eszközök ▸ Import a
 /// Picasából tétel megnyitja a régi Picasa adatainak párbeszédét. A Keresés a lemezen tételek a
 /// rendszer fájlkezelőjét nyitják meg (`lemezen_megkeres_felulet`).
+/// A Nézet ▸ Kis és Normál indexképek a csúszka útján 96, illetve 144 képpontra állítja a rácsot.
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileAddFolder",
+    "menuFileMoveToNewFolder",
     "menuFileLocate",
     "menuFileExit",
     "select-all",
     "menuEditInvertSelection",
     "c-lear-selection",
     "menuViewLibraryView",
+    "menuViewSmallThumbnails",
+    "menuViewNormalThumbnails",
     "menuViewSlideshow",
     "menuViewTimeline",
+    "menuViewHidden",
     "menuViewThumbCaptionNone",
     "menuViewThumbCaptionFilename",
     "menuViewThumbCaptionCaption",

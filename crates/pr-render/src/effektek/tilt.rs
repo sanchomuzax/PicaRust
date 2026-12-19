@@ -191,7 +191,7 @@ fn tilt_scale(szelesseg: u32, magassag: u32, radian: f64) -> f64 {
     skala
 }
 
-fn tilt_matrix(szelesseg: u32, magassag: u32, radian: f64) -> [f64; 6] {
+pub(crate) fn tilt_matrix(szelesseg: u32, magassag: u32, radian: f64) -> [f64; 6] {
     let skala = tilt_scale(szelesseg, magassag, radian);
     let (sin_a, cos_a) = radian.sin_cos();
     let cos_s = cos_a * skala;
