@@ -6,7 +6,7 @@ use std::time::Duration;
 use image::{ImageFormat, Rgb, RgbImage};
 
 use super::super::{Eredmeny, Foto, Mappa};
-use super::{indit_kizaras_utani_frissites, indit_mappak_ujratoltes};
+use super::{indit_kizaras_utani_frissites, indit_mappak_ujratoltes, kizaras_szalak};
 
 struct Minta {
     gyoker: PathBuf,
@@ -57,18 +57,8 @@ fn mappa_egy_keppel(ut: &Path, kep_neve: &str) -> Mappa {
     }
 }
 
-/// A háttérszál lefutása után a küldő megszűnik; az üzenet nélkül zárult csatorna azt jelenti,
-/// hogy a szál nem küldött semmit.
-fn nem_kuldott_semmit(be: &mpsc::Receiver<Eredmeny>) -> Result<(), String> {
-    match be.recv_timeout(Duration::from_secs(5)) {
-        Err(mpsc::RecvTimeoutError::Disconnected) => Ok(()),
-        Err(mpsc::RecvTimeoutError::Timeout) => Err("a háttérszál nem fejeződött be".to_owned()),
-        Ok(_) => Err("a háttérszál eredményt küldött".to_owned()),
-    }
-}
-
 #[test]
-fn a_kizaras_utani_frissites_elhagyja_a_kizart_agat_es_alfajat() -> Result<(), String> {
+fn a_kizaras_utani_frissites_a_kizart_agat_es_alfajat_nevezi_meg() -> Result<(), String> {
     let minta = Minta::uj()?;
     let kizart = minta.gyoker.join("keptar").join("kizarando");
     let alfa = kizart.join("alfa");
@@ -78,39 +68,21 @@ fn a_kizaras_utani_frissites_elhagyja_a_kizart_agat_es_alfajat() -> Result<(), S
         mappa_egy_keppel(&alfa, "b.jpg"),
         mappa_egy_keppel(&marado, "c.jpg"),
     ];
+    let mentett = vec![kizart.to_string_lossy().into_owned()];
 
     let (ki, be) = mpsc::channel();
-    indit_kizaras_utani_frissites(mappak, vec![kizart.to_string_lossy().into_owned()], ki);
-    let Eredmeny::MappakUjratoltes(maradt) = be
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|hiba| format!("nem érkezett meg a kizárás utáni frissítés: {hiba}"))?
+    indit_kizaras_utani_frissites(mappak, mentett.clone(), ki);
+    // a szál befejezésére vár, nem rögzített ideig: az eredménye ekkor már a csatornában van
+    kizaras_szalak::bevar()?;
+    let Eredmeny::Kizaras(eredmeny) = be
+        .try_recv()
+        .map_err(|hiba| format!("nem érkezett meg a kizárás eredménye: {hiba}"))?
     else {
-        return Err("a kizárás utáni frissítés nem mappafát küldött".to_owned());
+        return Err("a háttérszál nem a kizárás eredményét küldte".to_owned());
     };
-    let utak = maradt
-        .iter()
-        .map(|mappa| mappa.ut.clone())
-        .collect::<Vec<_>>();
-    assert_eq!(utak, vec![marado]);
+    assert_eq!(eredmeny.kizart, mentett);
+    assert_eq!(eredmeny.mappak, [kizart, alfa].into_iter().collect());
     Ok(())
-}
-
-/// A PicasaPy az üres bejárás után megtartja a korábbi indexet (védelem a leválasztott meghajtó
-/// ellen), ezért a kizárás sem üríti ki a képtárat: a korábbi állapot marad.
-#[test]
-fn a_kizaras_utani_frissites_ures_eredmenynel_megtartja_a_korabbi_allapotot() -> Result<(), String>
-{
-    let minta = Minta::uj()?;
-    let kizarando = minta.gyoker.join("keptar").join("kizarando");
-    let mappa = mappa_egy_keppel(&kizarando, "kep.jpg");
-
-    let (ki, be) = mpsc::channel();
-    indit_kizaras_utani_frissites(
-        vec![mappa],
-        vec![kizarando.to_string_lossy().into_owned()],
-        ki,
-    );
-    nem_kuldott_semmit(&be)
 }
 
 #[test]

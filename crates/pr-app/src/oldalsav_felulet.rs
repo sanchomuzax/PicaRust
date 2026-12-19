@@ -120,7 +120,7 @@ pub(crate) struct OldalsavKezelo {
     rejtett_mappak: HashSet<PathBuf>,
     rejtett_kepek: HashSet<PathBuf>,
     rejtettek_latszanak: bool,
-    kizart_gyokerek: Vec<String>,
+    pub(super) kizart_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
     /// Az olvasatlan jelölés indexbeli törlése; nincs gyorstár nélkül.
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
