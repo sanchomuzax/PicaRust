@@ -727,6 +727,7 @@ fn finomhangolas_a_keso_pipetta_minta_masik_kepre_vagy_masik_alapra_eldobodik() 
             alap: String::new(),
             generacio,
             minta: Some([200, 10, 10]),
+            param_index: None,
         };
         p.kezelo.egy_eredmeny(&p.app, kes);
         assert_eq!(lanc(&p), "");
@@ -737,6 +738,7 @@ fn finomhangolas_a_keso_pipetta_minta_masik_kepre_vagy_masik_alapra_eldobodik() 
             alap: "autolight=1;".to_owned(),
             generacio,
             minta: Some([200, 10, 10]),
+            param_index: None,
         };
         p.kezelo.egy_eredmeny(&p.app, masik_alap);
         assert_eq!(lanc(&p), "");
@@ -754,6 +756,7 @@ fn finomhangolas_a_keso_pipetta_minta_masik_kepre_vagy_masik_alapra_eldobodik() 
             alap: String::new(),
             generacio,
             minta: Some([200, 10, 10]),
+            param_index: None,
         };
         p.kezelo.egy_eredmeny(&p.app, jo);
         let vart = "finetune2=1,0.000000,0.000000,0.000000,ffc80a0a,0.000000;";

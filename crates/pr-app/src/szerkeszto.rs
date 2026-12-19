@@ -1,7 +1,7 @@
 //! A képnéző szerkesztési modellje és műveletei (#546).
 
 use crate::SzerkesztoAllapot;
-use image::{ImageDecoder, RgbImage};
+use image::RgbImage;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,67 +9,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
 
+#[path = "szerkeszto_elonezet.rs"]
+mod elonezet;
+pub(crate) use elonezet::Elonezet;
+
+#[path = "szerkeszto_param.rs"]
+mod param;
+use param::EffektPiszkozat;
+
 #[derive(Clone)]
 struct Elozmeny {
     lanc: String,
     muvelet: String,
-}
-
-/// A néző kicsinyített forrásképe és a teljes képhez mért aránya: a képpontban megadott
-/// keretvastagságok ehhez igazodnak.
-#[derive(Clone)]
-pub(crate) struct Elonezet {
-    pub(crate) kep: Arc<RgbImage>,
-    pub(crate) arany: f64,
-    forras_meret: (u32, u32),
-}
-
-impl Elonezet {
-    /// A betöltő szálon hívandó: a teljes méretet a fájlból olvassa.
-    pub(crate) fn uj(kep: RgbImage, foto: &Path) -> Self {
-        let arany = crate::effekt_csempek::elonezeti_arany(&kep, foto);
-        let forras_meret = tajolt_forras_meret(foto).unwrap_or_else(|| kep.dimensions());
-        Self {
-            kep: Arc::new(kep),
-            arany,
-            forras_meret,
-        }
-    }
-}
-
-fn tajolt_forras_meret(foto: &Path) -> Option<(u32, u32)> {
-    let olvaso = image::ImageReader::open(foto)
-        .ok()?
-        .with_guessed_format()
-        .ok()?;
-    let mut dekoder = olvaso.into_decoder().ok()?;
-    let (szel, mag) = dekoder.dimensions();
-    let tajolas = dekoder
-        .orientation()
-        .unwrap_or(image::metadata::Orientation::NoTransforms);
-    if matches!(
-        tajolas,
-        image::metadata::Orientation::Rotate90
-            | image::metadata::Orientation::Rotate90FlipH
-            | image::metadata::Orientation::Rotate270
-            | image::metadata::Orientation::Rotate270FlipH
-    ) {
-        Some((mag, szel))
-    } else {
-        Some((szel, mag))
-    }
-}
-
-impl From<Arc<RgbImage>> for Elonezet {
-    /// Kicsinyítés nélküli kép: az arány 1.
-    fn from(kep: Arc<RgbImage>) -> Self {
-        let forras_meret = kep.dimensions();
-        Self {
-            kep,
-            arany: 1.0,
-            forras_meret,
-        }
-    }
 }
 
 /// A megnyitott kép szerkesztési lánca és lépésenkénti előzménye.
@@ -90,6 +41,7 @@ pub(crate) struct Szerkeszto {
     deritofeny_csuszka: f64,
     deritofeny_megszakitas_elotti: Option<f64>,
     deritofeny_latogatas_alap: Option<String>,
+    effekt_piszkozat: Option<EffektPiszkozat>,
     finom_latogatas: Option<finomhangolas::FinomLatogatas>,
     finom_csuszkak: finomhangolas::FinomErtekek,
     finom_megszakitas_elotti: Option<finomhangolas::FinomErtekek>,
@@ -147,6 +99,7 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
+        self.effekt_piszkozat = None;
         self.finom_latogatas_lezar();
         if self.aktiv_eszkoz != "crop" {
             self.aktiv_eszkoz.clear();
@@ -172,6 +125,7 @@ impl Szerkeszto {
         self.deritofeny_csuszka = 0.0;
         self.deritofeny_megszakitas_elotti = None;
         self.deritofeny_latogatas_alap = None;
+        self.effekt_piszkozat = None;
         self.finom_latogatas_lezar();
         self.aktiv_eszkoz.clear();
         self.forras_meret = (1, 1);
@@ -477,6 +431,7 @@ impl Szerkeszto {
 
     pub(crate) fn visszavonas(&mut self) -> bool {
         self.deritofeny_latogatas_lezar();
+        self.effekt_piszkozat = None;
         let Some(elotte) = self.visszavonas.pop() else {
             return false;
         };
@@ -492,6 +447,7 @@ impl Szerkeszto {
 
     pub(crate) fn ujra(&mut self) -> bool {
         self.deritofeny_latogatas_lezar();
+        self.effekt_piszkozat = None;
         let Some(utana) = self.ujra.pop() else {
             return false;
         };

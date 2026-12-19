@@ -474,19 +474,35 @@ impl Kezelo {
                 alap,
                 generacio,
                 minta,
-            } => nezo_felulet::minta_erkezett(
-                app,
-                &self.allapot,
-                &self.szerkeszto,
-                self.szerkeszto_munkas.as_ref(),
-                nezo_felulet::MintaValasz {
+                param_index,
+            } => {
+                let valasz = nezo_felulet::MintaValasz {
                     id,
                     foto,
                     alap,
                     generacio,
                     minta,
-                },
-            ),
+                };
+                if let Some(index) = param_index {
+                    nezo_felulet::param_minta_erkezett(
+                        app,
+                        &self.allapot,
+                        &self.szerkeszto,
+                        self.szerkeszto_munkas.as_ref(),
+                        valasz,
+                        index,
+                        self.oldalsav_kezelo.borrow().iro.as_deref(),
+                    );
+                } else {
+                    nezo_felulet::minta_erkezett(
+                        app,
+                        &self.allapot,
+                        &self.szerkeszto,
+                        self.szerkeszto_munkas.as_ref(),
+                        valasz,
+                    );
+                }
+            }
             Eredmeny::DiavetitesKep { ut, kep } => {
                 self.diavetites.borrow_mut().kep_erkezett(app, &ut, kep);
             }

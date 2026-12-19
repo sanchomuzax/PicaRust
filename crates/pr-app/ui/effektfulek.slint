@@ -15,6 +15,19 @@ export struct EffektCsempeAdat {
     shift-jelveny: bool,
 }
 
+export struct EffektParamAdat {
+    kulcs: string,
+    felirat: string,
+    fajta: string,
+    minimum: float,
+    maximum: float,
+    lepes: float,
+    ertek: float,
+    jelolo: bool,
+    szin: color,
+    szin-hex: string,
+}
+
 export global EffektAllapot {
     // 0: Gyakori javítások, 2-5: a négy effektfül (a fülsáv sorszáma)
     in-out property <int> ful: 0;
@@ -23,7 +36,72 @@ export global EffektAllapot {
     // a csempe buboréksúgója: a szövege és a gazdacsempéje sorszáma
     in-out property <string> sugo-szoveg;
     in-out property <int> sugo-csempe;
+    // a paraméterpanel gombjainak buboréksúgója; a hely az ablak kezdőpontjától értendő
+    in-out property <string> param-sugo;
+    in-out property <length> param-sugo-kozep;
+    in-out property <length> param-sugo-teto;
+    in-out property <bool> param-panel-nyitva;
+    in-out property <bool> param-panel-felfuggesztve;
+    in-out property <bool> param-preview-fuggoben: false;
+    in-out property <bool> param-slider-preview-fuggoben: false;
+    in-out property <bool> param-puck-preview-fuggoben: false;
+    in-out property <int> param-pipetta-cel: -1;
+    in-out property <[string]> param-recent-hexek: ["", "", "", "", ""];
+    in-out property <[color]> param-recent-szinek: [#00000000, #00000000, #00000000, #00000000, #00000000];
+    in-out property <bool> param-szinvalaszto-nyitva;
+    in-out property <image> param-szinpaletta;
+    in-out property <string> param-panel-kulcs;
+    in-out property <string> param-panel-cim;
+    in-out property <[EffektParamAdat]> parameterek;
     callback valasztva(int, bool);
+    callback param-csuszka(int, float);
+    callback param-puck(float, float);
+    callback param-jelolo(int, bool);
+    callback param-szin(int, string);
+    callback param-spektrum(int, float, float);
+    callback param-minta(int, float, float);
+    callback param-alkalmaz();
+    callback param-megse();
+
+    public function param-preview-frissit() {
+        self.param-preview-fuggoben = self.param-slider-preview-fuggoben
+            || self.param-puck-preview-fuggoben;
+    }
+
+    public function param-preview-leallit() {
+        self.param-slider-preview-fuggoben = false;
+        self.param-puck-preview-fuggoben = false;
+        self.param-preview-fuggoben = false;
+    }
+
+    public function ful-kattintas(index: int) {
+        if (self.param-panel-nyitva) {
+            if (!self.param-panel-felfuggesztve) {
+                self.param-panel-felfuggesztve = true;
+                self.param-preview-leallit();
+                self.param-szinvalaszto-nyitva = false;
+                self.param-pipetta-cel = -1;
+            }
+        } else if (!self.param-panel-felfuggesztve) {
+            self.ful = index;
+        }
+    }
+
+    public function param-panel-megse() {
+        if (self.param-panel-felfuggesztve) {
+            self.ful = 0;
+        }
+        self.param-panel-felfuggesztve = false;
+        self.param-preview-leallit();
+        self.param-szinvalaszto-nyitva = false;
+        self.param-pipetta-cel = -1;
+        self.param-megse();
+    }
+
+    public function param-pipetta-valtas(index: int) {
+        self.param-pipetta-cel = self.param-pipetta-cel == index ? -1 : index;
+        self.param-szinvalaszto-nyitva = false;
+    }
 
     public function sugo(szoveg: string, sorszam: int) {
         // az elhagyott csempe csak a saját szövegét törölheti
@@ -39,6 +117,18 @@ export global EffektAllapot {
         if (szoveg == Key.Shift || szoveg == Key.ShiftR) {
             self.shift = lenyomva;
         }
+    }
+
+    public function esc-kezeles() -> bool {
+        if (!self.param-panel-nyitva) {
+            return false;
+        }
+        if (self.param-szinvalaszto-nyitva) {
+            self.param-szinvalaszto-nyitva = false;
+        } else {
+            self.param-panel-megse();
+        }
+        true
     }
 }
 

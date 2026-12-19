@@ -60,6 +60,7 @@ pub(super) fn bekot_pipettat(
             crop: szerkeszto.crop().map(str::to_owned),
             nx: f64::from(nx),
             ny: f64::from(ny),
+            param_index: None,
         });
     });
 }

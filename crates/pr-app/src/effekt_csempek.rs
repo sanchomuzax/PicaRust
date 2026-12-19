@@ -308,6 +308,9 @@ pub(crate) fn kattintas(szerkeszto: &mut Szerkeszto, ful: i32, sorszam: i32, shi
         return false;
     };
     let valtozat = csempe.valtozat(shift);
+    if crate::effekt_parameterek::parameterezheto(valtozat.kulcs) {
+        return szerkeszto.effekt_piszkozat_kezdese(valtozat.kulcs, valtozat.bejegyzes);
+    }
     szerkeszto.lancot_fuz(valtozat.bejegyzes, valtozat.kulcs);
     true
 }
@@ -520,5 +523,18 @@ mod tesztek {
         assert!(kattintas(&mut szerkeszto, 2, 1, false));
         assert!(kattintas(&mut szerkeszto, 2, 1, false));
         assert_eq!(szerkeszto.lanc(), "sepia=1;sepia=1;sepia=1;");
+    }
+
+    #[test]
+    fn tdd550_parameterezheto_csempe_nem_rogzit_azonnal() {
+        let mut szerkeszto = Szerkeszto::betolt(0, "autocolor=1;".to_owned());
+
+        assert!(kattintas(&mut szerkeszto, 3, 2, false));
+        assert!(szerkeszto.effekt_piszkozat_aktiv());
+        assert_eq!(
+            szerkeszto.lanc(),
+            "autocolor=1;",
+            "a Holga-szerű csempe előbb a paraméterpanelt nyissa meg, ne írja a láncot"
+        );
     }
 }
