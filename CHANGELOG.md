@@ -9,6 +9,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 ## [0.64.0] - 2026-12-19
 
 - A bélyegképek csúszkával vagy menüből beállított mérete újraindítás után is megmarad. (#542)
+- A Mappakezelőben mentett mappakizárás után nem tűnnek el a közben beolvasott mappák és az újonnan érkezett képek (például ha ugyanazzal az OK-val egy mappát kizár, egy másikat pedig egyszer beolvastat), és a kizárt mappa képeit egy még futó beolvasás sem hozza vissza a rácsba (#535).
 
 ## [0.63.0] - 2026-12-19
 
