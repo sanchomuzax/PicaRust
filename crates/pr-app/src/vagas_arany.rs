@@ -7,6 +7,25 @@ use self::json::{ertelmez, szoveg_kiirasa, Json};
 pub(crate) const BEEPITETT_DARAB: usize = 13;
 /// A beállításfájl kulcsa; a PicasaPy `crop/customAspectRatios` kulcsával azonos.
 pub(crate) const KULCS_EGYENI_ARANYOK: &str = "crop/customAspectRatios";
+/// A PicasaPy `crop/lastRatioKey` kulcsa.
+pub(crate) const KULCS_UTOLSO_ARANY: &str = "crop/lastRatioKey";
+
+/// A PicasaPy képarány-listájának tartós kulcsai, sorrendben.
+pub(crate) const BEEPITETT_KULCSOK: [&str; BEEPITETT_DARAB] = [
+    "Manual",
+    "CurrentRatio",
+    "5x8m",
+    "9x13m",
+    "10x15m",
+    "Crop13x18m",
+    "::Crop20x25m",
+    "::A4",
+    "Square",
+    "Desktop4x3",
+    "Widescreen",
+    "HDTV16x9",
+    "WideFrame",
+];
 
 /// A beépített tételek arányai a lista sorrendjében. A 0 a Kézi (nincs rögzített arány), a -1 a
 /// Jelenlegi méretarány (a kép saját aránya); a többi arány szélesség/magasság.
@@ -45,6 +64,11 @@ impl EgyeniArany {
     /// A listában látható felirat: `<szélesség> x <magasság>   <név>`.
     pub(crate) fn felirat(&self) -> String {
         format!("{} x {}   {}", self.szelesseg, self.magassag, self.nev)
+    }
+
+    /// A PicasaPy `custom:<név>:<szélesség>x<magasság>` tartós kulcsa.
+    pub(crate) fn kulcs(&self) -> String {
+        format!("custom:{}:{}x{}", self.nev, self.szelesseg, self.magassag)
     }
 }
 

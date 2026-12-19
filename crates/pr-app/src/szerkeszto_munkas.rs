@@ -686,7 +686,12 @@ fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::V
         .parent()
         .zip(munka.foto.file_name().and_then(|nev| nev.to_str()))
         .map(|(mappa, nev)| {
-            crate::szerkeszto_vagas::ini_arcok_olvasasa(&mappa.join(".picasa.ini"), nev)
+            let rejtett_ini = mappa.join(".picasa.ini");
+            if rejtett_ini.exists() {
+                crate::szerkeszto_vagas::ini_arcok_olvasasa(&rejtett_ini, nev)
+            } else {
+                crate::szerkeszto_vagas::ini_arcok_olvasasa(&mappa.join("Picasa.ini"), nev)
+            }
         })
         .unwrap_or_default();
     crate::vagas_javaslat::vagas_javaslatok(&munka.kep, &arcok, munka.arany)

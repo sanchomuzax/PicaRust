@@ -13,6 +13,7 @@ export struct EgyeniAranyTetel {
     nev: string,
     felirat: string,
     arany: float,
+    kulcs: string,
 }
 
 export global VagasAllapot {
@@ -23,6 +24,8 @@ export global VagasAllapot {
     in-out property <bool> sel-van: false;
     in-out property <int> arany-index: 0;
     in-out property <bool> arany-forgatva: false;
+    in-out property <bool> arany-valasztott: false;
+    in-out property <string> arany-felirat: "";
     in-out property <bool> lista-nyitva: false;
     in property <[VagasJavaslat]> javaslatok;
     // az egyéni arányok a beépített tételek után, a Rust adja és tárolja
@@ -39,19 +42,35 @@ export global VagasAllapot {
     pure callback meret-szuro(string) -> string;
     pure callback meret-jo(string, string) -> bool;
 
-    // A kijelölés új képarányhoz igazítása: a középpont marad, a szélesség lehetőleg is.
+    public function torol-kijelolest() {
+        self.sel-van = false;
+        self.sel-bal = 0.0;
+        self.sel-felso = 0.0;
+        self.sel-szel = 0.0;
+        self.sel-mag = 0.0;
+    }
+
+    // A PicasaPy applyAspect képlete: a középpont és a terület marad, az arány változik.
     public function illeszt(arany: float, forras-szel: int, forras-mag: int) {
         if (arany > 0.0 && self.sel-van) {
-            let norm-arany = arany / (max(1, forras-szel) / max(1, forras-mag));
-            let cx = self.sel-bal + self.sel-szel / 2.0;
-            let cy = self.sel-felso + self.sel-mag / 2.0;
-            let nw = min(1.0, max(0.05, self.sel-szel));
-            let nh = min(1.0, nw / norm-arany);
-            let vegso-w = nh * norm-arany;
-            self.sel-szel = vegso-w;
-            self.sel-mag = nh;
-            self.sel-bal = clamp(cx - vegso-w / 2.0, 0.0, max(0.0, 1.0 - vegso-w));
-            self.sel-felso = clamp(cy - nh / 2.0, 0.0, max(0.0, 1.0 - nh));
+            let fw = max(1, forras-szel);
+            let fh = max(1, forras-mag);
+            let w0 = self.sel-szel * fw;
+            let h0 = self.sel-mag * fh;
+            let area = max(w0 * h0, 576.0);
+            let nyers-w = sqrt(area * arany);
+            let nyers-h = nyers-w / arany;
+            let meret-szorzo = min(1.0, min(fw / nyers-w, fh / nyers-h));
+            let w = nyers-w * meret-szorzo;
+            let h = nyers-h * meret-szorzo;
+            let cx = (self.sel-bal + self.sel-szel / 2.0) * fw;
+            let cy = (self.sel-felso + self.sel-mag / 2.0) * fh;
+            let x = clamp(cx - w / 2.0, 0.0, fw - w);
+            let y = clamp(cy - h / 2.0, 0.0, fh - h);
+            self.sel-szel = w / fw;
+            self.sel-mag = h / fh;
+            self.sel-bal = x / fw;
+            self.sel-felso = y / fh;
         }
     }
 }
@@ -148,7 +167,6 @@ export component EditorCropPanel inherits Rectangle {
     out property <bool> elonezet-tartva: false;
 
     out property <float> aktiv-arany: root.szamitott-arany();
-
     callback arany-valtozott(float);
     callback uj-arany-kert();
     callback torles-kert();
@@ -161,12 +179,12 @@ export component EditorCropPanel inherits Rectangle {
     property <[KepAranyBejegyzes]> tetelek: [
         { kulcs: "Manual", nev: "Kézi", megjegyzes: "", arany: 0.0 },
         { kulcs: "CurrentRatio", nev: "Jelenlegi méretarány", megjegyzes: "", arany: -1.0 },
-        { kulcs: "5x8", nev: "5x8", megjegyzes: "", arany: 8.0 / 5.0 },
-        { kulcs: "9x13", nev: "9x13", megjegyzes: "Kisméretű nyomat", arany: 13.0 / 9.0 },
-        { kulcs: "10x15", nev: "10x15", megjegyzes: "Nagyméretű nyomat", arany: 15.0 / 10.0 },
-        { kulcs: "13x18", nev: "13x18", megjegyzes: "", arany: 18.0 / 13.0 },
-        { kulcs: "20x25", nev: "20x25", megjegyzes: "", arany: 25.0 / 20.0 },
-        { kulcs: "A4", nev: "A4", megjegyzes: "Teljes oldal", arany: 297.0 / 210.0 },
+        { kulcs: "5x8m", nev: "5x8", megjegyzes: "", arany: 8.0 / 5.0 },
+        { kulcs: "9x13m", nev: "9x13", megjegyzes: "Kisméretű nyomat", arany: 13.0 / 9.0 },
+        { kulcs: "10x15m", nev: "10x15", megjegyzes: "Nagyméretű nyomat", arany: 15.0 / 10.0 },
+        { kulcs: "Crop13x18m", nev: "13x18", megjegyzes: "", arany: 18.0 / 13.0 },
+        { kulcs: "::Crop20x25m", nev: "20x25", megjegyzes: "", arany: 25.0 / 20.0 },
+        { kulcs: "::A4", nev: "A4", megjegyzes: "Teljes oldal", arany: 297.0 / 210.0 },
         { kulcs: "Square", nev: "Négyzet", megjegyzes: "CD-borító", arany: 1.0 },
         { kulcs: "Desktop4x3", nev: "4:3", megjegyzes: "Normál képernyő", arany: 4.0 / 3.0 },
         { kulcs: "Widescreen", nev: "16:10", megjegyzes: "Szélesvásznú képernyő", arany: 16.0 / 10.0 },
@@ -199,7 +217,7 @@ export component EditorCropPanel inherits Rectangle {
             if (root.kijeloles-van) {
                 let px-w = max(1, round(root.kijeloles-szel * max(1, root.forras-szel)));
                 let px-h = max(1, round(root.kijeloles-mag * max(1, root.forras-mag)));
-                return "Kézi: " + px-w + "x" + px-h;
+                return "Kézi: " + px-w + " x " + px-h;
             }
             return "Kézi";
         }
@@ -211,6 +229,8 @@ export component EditorCropPanel inherits Rectangle {
             ? root.tetelek[idx].nev
             : root.egyeni-aranyok[idx - root.tetelek.length].felirat;
     }
+    property <string> arany-felirat: root.kombo-szoveg();
+    changed arany-felirat => { VagasAllapot.arany-felirat = self.arany-felirat; }
 
     width: 260px;
     height: 360px;
@@ -265,7 +285,7 @@ export component EditorCropPanel inherits Rectangle {
             y: 1px;
             width: parent.width - 24px;
             height: parent.height;
-            text: root.kombo-szoveg();
+            text: root.arany-felirat;
             font-size: 12px;
             color: #1c1b19;
             vertical-alignment: center;
@@ -461,6 +481,7 @@ export component EditorCropPanel inherits Rectangle {
             width: parent.width - 16px;
             height: 20px;
             text: "Egyéni méretarányok";
+            font-size: 12px;
             font-weight: 700;
             color: #1c1b19;
             vertical-alignment: center;
@@ -579,12 +600,13 @@ export component CropOverlay inherits Rectangle {
         let oh = max(1px, root.height);
         let rx = clamp(mx / ow, 0.0, 1.0);
         let ry = clamp(my / oh, 0.0, 1.0);
-        let norm-arany = root.aktiv-arany > 0.0 ? root.aktiv-arany / (ow / oh) : 1.0;
+        let kotel-arany = root.aktiv-arany;
+        let norm-arany = kotel-arany > 0.0 ? kotel-arany / (ow / oh) : 1.0;
         // kötött aránynál a rövidebb oldal is legalább 24 képpont marad
         let min-x = root.minimum / ow;
         let min-y = root.minimum / oh;
-        let min-w = root.aktiv-arany > 0.0 ? max(min-x, min-y * norm-arany) : min-x;
-        let min-h = root.aktiv-arany > 0.0 ? max(min-y, min-x / norm-arany) : min-y;
+        let min-w = kotel-arany > 0.0 ? max(min-x, min-y * norm-arany) : min-x;
+        let min-h = kotel-arany > 0.0 ? max(min-y, min-x / norm-arany) : min-y;
         let nb = (root.huzas-mod == "nw" || root.huzas-mod == "w" || root.huzas-mod == "sw")
             ? min(rx, root.alap-jobb - min-w) : root.alap-bal;
         let nj = (root.huzas-mod == "ne" || root.huzas-mod == "e" || root.huzas-mod == "se")
@@ -595,12 +617,12 @@ export component CropOverlay inherits Rectangle {
             ? max(ry, root.alap-felso + min-h) : root.alap-also;
         let cw = max(min-w, nj - nb);
         let ch = max(min-h, na - nf);
-        if (root.aktiv-arany > 0.0) {
+        if (kotel-arany > 0.0) {
             if (root.huzas-mod == "n" || root.huzas-mod == "s") {
                 let adj-w = min(ch * norm-arany, 1.0);
                 let cx = clamp((nb + nj) / 2.0, adj-w / 2.0, 1.0 - adj-w / 2.0);
                 root.sel-bal = cx - adj-w / 2.0;
-                root.sel-felso = nf;
+                root.sel-felso = root.huzas-mod == "n" ? na - adj-w / norm-arany : nf;
                 root.sel-szel = adj-w;
                 root.sel-mag = adj-w / norm-arany;
             } else {
@@ -698,7 +720,19 @@ export component CropOverlay inherits Rectangle {
     overlay-ta := TouchArea {
         mouse-cursor: crosshair;
         pointer-event(esemeny) => {
-            if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+            let zaras-kattintas = VagasAllapot.lista-nyitva && esemeny.kind == PointerEventKind.down;
+            if (zaras-kattintas) {
+                VagasAllapot.lista-nyitva = false;
+            }
+            if (!zaras-kattintas && esemeny.kind == PointerEventKind.move && root.huzas-mod == "new") {
+                let szorzo = esemeny.modifiers.alt ? 1.5
+                    : esemeny.modifiers.control ? (4.0 / 3.0)
+                    : esemeny.modifiers.shift ? 1.0 : 0.0;
+                root.pillanat-arany = szorzo > 0.0
+                    ? ((max(1px, root.width) / max(1px, root.height)) * szorzo)
+                    : 0.0;
+            }
+            if (!zaras-kattintas && esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
                 let mx = self.mouse-x;
                 let my = self.mouse-y;
                 root.nyomas-x = mx;
@@ -707,6 +741,7 @@ export component CropOverlay inherits Rectangle {
                 root.alap-felso = root.sel-felso;
                 root.alap-jobb = root.sel-bal + root.sel-szel;
                 root.alap-also = root.sel-felso + root.sel-mag;
+                root.pillanat-arany = 0.0;
 
                 let tol = 9px;
                 if (root.sel-van && abs(mx - root.px-x) <= tol && abs(my - root.px-y) <= tol) {
@@ -729,22 +764,18 @@ export component CropOverlay inherits Rectangle {
                     && my >= root.px-y && my <= root.px-y + root.px-h) {
                     root.huzas-mod = "move";
                 } else {
+                    root.huzas-mod = "new";
                     let szorzo = esemeny.modifiers.alt ? 1.5
                         : esemeny.modifiers.control ? (4.0 / 3.0)
                         : esemeny.modifiers.shift ? 1.0 : 0.0;
                     root.pillanat-arany = szorzo > 0.0
                         ? ((max(1px, root.width) / max(1px, root.height)) * szorzo)
                         : 0.0;
-                    root.huzas-mod = "new";
                     root.uj-huzas-igazit(mx, my, mx, my, root.pillanat-arany > 0.0 ? root.pillanat-arany : root.aktiv-arany);
                 }
-            } else if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
+            } else if (!zaras-kattintas && esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
                 if (root.huzas-mod == "new" && (root.px-w < root.minimum || root.px-h < root.minimum)) {
-                    root.sel-van = false;
-                    root.sel-bal = 0.0;
-                    root.sel-felso = 0.0;
-                    root.sel-szel = 0.0;
-                    root.sel-mag = 0.0;
+                    VagasAllapot.torol-kijelolest();
                 }
                 root.huzas-mod = "";
                 root.pillanat-arany = 0.0;

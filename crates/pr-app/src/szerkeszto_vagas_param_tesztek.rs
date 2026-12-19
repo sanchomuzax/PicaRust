@@ -159,8 +159,15 @@ fn tdd550_kiegyenesites_alatt_az_effektcsempe_nem_kattinthato() -> Result<(), St
         p.szel = 888;
         p.mag = magassag;
         let _ = p.rajzol();
+        p.app.global::<crate::EffektAllapot>().set_ful(0);
         p.kattint(118.0, 97.0);
-        assert_eq!(p.app.global::<crate::EffektAllapot>().get_ful(), 2);
+        assert_eq!(
+            p.app.global::<crate::EffektAllapot>().get_ful(),
+            0,
+            "nyitott eszköznél a fülváltó tiltott (#580)"
+        );
+        // a csempék védelme a fül tiltásától függetlenül is álljon
+        p.app.global::<crate::EffektAllapot>().set_ful(2);
         varj_csempekre(&mut p)?;
         p.kattint(139.0, 349.0);
         assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "tilt");

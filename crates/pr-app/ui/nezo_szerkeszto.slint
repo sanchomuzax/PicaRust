@@ -27,6 +27,11 @@ export component NezoSzerkeszto inherits Rectangle {
         vissza => { root.vissza(); }
     }
 
+    if VagasAllapot.lista-nyitva: TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        clicked => { VagasAllapot.lista-nyitva = false; }
+    }
+
     panel := PhotoViewerEditorPanel {
         x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
         allapot: root.allapot;

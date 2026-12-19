@@ -174,7 +174,13 @@ fn tdd552_vagas_alkalmazasa_filters_es_crop_kulcsot_is_ir_es_ujrairas_helyben_fr
     assert_eq!(szerkeszto.visszavonas_felirat(), "Visszavonás: Vágás");
 
     // Azonos keret újbóli alkalmazása nem végez változtatást.
+    let valtozatlan_verzio = szerkeszto.verzio();
+    let valtozatlan_lanc = szerkeszto.lanc().to_owned();
+    let valtozatlan_visszavonas = szerkeszto.visszavonas_felirat().to_owned();
     assert!(!szerkeszto.vagas_alkalmazasa(elso, (400, 300)));
+    assert_eq!(szerkeszto.verzio(), valtozatlan_verzio);
+    assert_eq!(szerkeszto.lanc(), valtozatlan_lanc);
+    assert_eq!(szerkeszto.visszavonas_felirat(), valtozatlan_visszavonas);
 
     // Másik vágás a lánc végén álló crop64-et helyben frissíti, új Undo lépés nélkül.
     let masodik = VagasKeret {

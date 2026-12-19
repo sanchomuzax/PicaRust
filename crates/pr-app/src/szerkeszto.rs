@@ -462,7 +462,9 @@ impl Szerkeszto {
     }
 
     pub(crate) fn hatalyos_crop(&self) -> Option<&str> {
-        if crop64_lancbol(&self.lanc).is_empty() {
+        if crop64_lancbol(&self.lanc).is_empty()
+            && !crate::szerkeszto_vagas::vegi_crop_frissitheto(&self.lanc)
+        {
             None
         } else {
             self.crop.as_deref()

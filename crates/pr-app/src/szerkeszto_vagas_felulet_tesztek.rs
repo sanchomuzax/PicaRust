@@ -39,6 +39,9 @@ mod minimum_tesztek;
 #[path = "szerkeszto_vagas_egyeni_tesztek.rs"]
 mod egyeni_tesztek;
 
+#[path = "szerkeszto_vagas_580_tesztek.rs"]
+mod tdd580;
+
 #[path = "szerkeszto_vagas_param_tesztek.rs"]
 mod param_tesztek;
 

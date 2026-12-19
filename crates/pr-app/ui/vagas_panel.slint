@@ -49,33 +49,25 @@ export component VagasPanel inherits Rectangle {
             VagasAllapot.sel-van = true;
         }
         forgatas-kert => {
-            VagasAllapot.arany-forgatva = !VagasAllapot.arany-forgatva;
-            if (VagasAllapot.sel-van) {
+            if (VagasAllapot.arany-index == 0) {
+                if (VagasAllapot.sel-van) {
+                    let fw = max(1, root.forras-szel);
+                    let fh = max(1, root.forras-mag);
+                    VagasAllapot.illeszt(
+                        (VagasAllapot.sel-mag * fh) / (VagasAllapot.sel-szel * fw), fw, fh);
+                }
+            } else {
                 let fw = max(1, root.forras-szel);
                 let fh = max(1, root.forras-mag);
-                let k-arany = fw / fh;
-                let jelenlegi = (VagasAllapot.sel-szel * fw) / max(1.0, VagasAllapot.sel-mag * fh);
-                let uj-norm = (1.0 / max(0.05, jelenlegi)) / k-arany;
-                let cx = VagasAllapot.sel-bal + VagasAllapot.sel-szel / 2.0;
-                let cy = VagasAllapot.sel-felso + VagasAllapot.sel-mag / 2.0;
-                let nw = min(1.0, VagasAllapot.sel-mag * (1.0 / max(0.1, k-arany)));
-                let nh = min(1.0, nw / max(0.05, uj-norm));
-                let vegso-w = min(1.0, nh * uj-norm);
-                VagasAllapot.sel-szel = vegso-w;
-                VagasAllapot.sel-mag = nh;
-                VagasAllapot.sel-bal = clamp(cx - vegso-w / 2.0, 0.0, max(0.0, 1.0 - vegso-w));
-                VagasAllapot.sel-felso = clamp(cy - nh / 2.0, 0.0, max(0.0, 1.0 - nh));
+                VagasAllapot.arany-forgatva = !VagasAllapot.arany-forgatva;
+                if (VagasAllapot.sel-van) {
+                    VagasAllapot.illeszt(panel.aktiv-arany, fw, fh);
+                }
             }
             VagasAllapot.arany-valtozott(panel.aktiv-arany);
         }
         alaphelyzet-kert => {
-            VagasAllapot.sel-van = false;
-            VagasAllapot.sel-bal = 0.0;
-            VagasAllapot.sel-felso = 0.0;
-            VagasAllapot.sel-szel = 0.0;
-            VagasAllapot.sel-mag = 0.0;
-            VagasAllapot.arany-index = 0;
-            VagasAllapot.arany-forgatva = false;
+            VagasAllapot.torol-kijelolest();
             root.esemeny("crop-reset", 0);
         }
         alkalmaz-kert => {
