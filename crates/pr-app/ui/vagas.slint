@@ -366,7 +366,7 @@ export component EditorCropPanel inherits Rectangle {
         x: 29px;
         y: 207px;
         felirat: "Forgatás";
-        engedelyezett: root.kijeloles-van || root.arany-index != 0;
+        engedelyezett: root.kijeloles-van;
         kattintva => {
             root.lista-nyitva = false;
             root.forgatas-kert();
@@ -600,7 +600,7 @@ export component CropOverlay inherits Rectangle {
         let oh = max(1px, root.height);
         let rx = clamp(mx / ow, 0.0, 1.0);
         let ry = clamp(my / oh, 0.0, 1.0);
-        let kotel-arany = root.pillanat-arany > 0.0 ? root.pillanat-arany : root.aktiv-arany;
+        let kotel-arany = root.aktiv-arany;
         let norm-arany = kotel-arany > 0.0 ? kotel-arany / (ow / oh) : 1.0;
         // kötött aránynál a rövidebb oldal is legalább 24 képpont marad
         let min-x = root.minimum / ow;
@@ -622,7 +622,7 @@ export component CropOverlay inherits Rectangle {
                 let adj-w = min(ch * norm-arany, 1.0);
                 let cx = clamp((nb + nj) / 2.0, adj-w / 2.0, 1.0 - adj-w / 2.0);
                 root.sel-bal = cx - adj-w / 2.0;
-                root.sel-felso = nf;
+                root.sel-felso = root.huzas-mod == "n" ? na - adj-w / norm-arany : nf;
                 root.sel-szel = adj-w;
                 root.sel-mag = adj-w / norm-arany;
             } else {

@@ -230,6 +230,16 @@ pub(super) fn esemeny_kezelese(
     }
 }
 
+/// Tényleges képváltás előtt eldobja a mentetlen kijelölést (a Vágás nyitva marad), és bezárja a
+/// Kiegyenesítést. Szomszéd nélkül nem hívódik, ilyenkor az eszköz állapota nem változik.
+pub(super) fn eszkoz_lapozas_elott(app: &AppWindow) {
+    match app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() {
+        "crop" => app.global::<VagasAllapot>().invoke_torol_kijelolest(),
+        "tilt" => app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0),
+        _ => {}
+    }
+}
+
 /// Beköti a Vágás panel és az Enter sorozat-vágás visszahívásait.
 pub(super) fn bekot_vagas_visszahivasok(
     app: &AppWindow,
@@ -312,7 +322,11 @@ pub(super) fn bekot_vagas_visszahivasok(
         app.set_szerkeszto_allapot(sz.borrow().feluleti_allapot());
         vagas_allapot_szinkron(&app, &mut sz.borrow_mut(), Some(munkas));
         if leptet {
+            // a Vágás nyitva marad: a következő kijelölés a teljes képhez mér, ezért az látszik
             app.global::<VagasAllapot>().invoke_torol_kijelolest();
+            let vagatlan = sz.borrow().vagatlan_lanc();
+            munkas.render(id, verzio, eredeti, vagatlan, None);
+            return;
         }
         munkas.render(id, verzio, eredeti, lanc, crop);
     });

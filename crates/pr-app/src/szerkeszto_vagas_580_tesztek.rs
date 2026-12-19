@@ -372,29 +372,6 @@ fn tdd580_kezi_forgatas_nem_billent_a_kotott_forgatas_teruletet_tart() -> Result
 }
 
 #[test]
-fn tdd580_forgatas_kijeloles_nelkul_elore_billenti_a_kotott_aranyt() -> Result<(), String> {
-    let (mut p, _alap, _, _) = proba("580-rotate-empty", 1, false)?;
-    vagas_megnyit(&mut p)?;
-    ablakmagassag_allit(&mut p, 641)?;
-    arany_valaszt(&mut p, 11)?;
-    assert!(!p.app.global::<VagasAllapot>().get_sel_van());
-
-    p.kattint(88.0, 341.0);
-    kijelol(&mut p)?;
-    let vagas = p.app.global::<VagasAllapot>();
-    let arany = f64::from(vagas.get_sel_szel()) * 320.0 / (f64::from(vagas.get_sel_mag()) * 240.0);
-    assert!(
-        vagas.get_arany_forgatva(),
-        "a kijelölés nélküli Forgatás billentse meg a kiválasztott arányt"
-    );
-    assert!(
-        (arany - 9.0 / 16.0).abs() < 0.04,
-        "a Forgatás utáni új kijelölés álló 9:16 legyen: {arany}"
-    );
-    Ok(())
-}
-
-#[test]
 fn tdd580_fogantyu_es_modositobillentyu_valodi_huzasnal() -> Result<(), String> {
     let (mut p, _alap, _, _) = proba("580-handles", 1, false)?;
     vagas_megnyit(&mut p)?;
@@ -598,6 +575,7 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
         "crop",
         "a párbeszéd bezárásakor a Vágás maradjon nyitva"
     );
+    kijelol(&mut p)?;
     p.billentyu(Key::RightArrow);
     assert_eq!(
         p.kezelo.allapot.borrow().nezett,
@@ -650,6 +628,10 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
     assert!(
         !p.app.global::<VagasAllapot>().get_sel_van(),
         "az utolsó képen az Enter alkalmazza a vágást, de törölje a fogantyúkat"
+    );
+    assert!(
+        p.kezelo.szerkeszto.borrow().hatalyos_crop().is_some(),
+        "az utolsó képen az Enter tényleg alkalmazza a vágást"
     );
     assert_eq!(
         p.kezelo.szerkeszto.borrow().foto_ut(),
@@ -758,3 +740,12 @@ fn tdd580_picasa_ini_arcai_a_valodi_vagas_javaslatba_kerulnek() -> Result<(), St
     );
     Ok(())
 }
+
+#[path = "szerkeszto_vagas_580_picasa_ini_tesztek.rs"]
+mod picasa_ini_tesztek;
+
+#[path = "szerkeszto_vagas_580_forgatas_tesztek.rs"]
+mod forgatas_tesztek;
+
+#[path = "szerkeszto_vagas_580_szelso_kep_tesztek.rs"]
+mod szelso_kep_tesztek;

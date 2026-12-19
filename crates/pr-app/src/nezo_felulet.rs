@@ -284,6 +284,7 @@ pub(super) fn bekot_visszahivasok(
         let Some(id) = a.borrow().nezo_szomszed(irany) else {
             return;
         };
+        nezo_vagas_felulet::eszkoz_lapozas_elott(&app);
         megnyitas_frissitessel(
             &app,
             &a,
