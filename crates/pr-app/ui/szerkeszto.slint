@@ -3,8 +3,9 @@ import { VagasAllapot } from "vagas.slint";
 import { EffektFul, EffektAllapot, EffektCsempeAdat, EffektParamAdat } from "effektfulek.slint";
 import { EffektParamPanel } from "effekt_param_panel.slint";
 import { VagasPanel } from "vagas_panel.slint";
+import { EditorRetouchPanel, RetouchAllapot } from "retouch_panel.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
-export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot }
+export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot }
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -24,6 +25,16 @@ export struct SzerkesztoAllapot {
     finom_shadows: float,
     finom_temperature: float,
     finom_semleges: color,
+    // a Retusálás panel csúszkája, ecsetmérete, függő kijelölése és gombállapotai (#596)
+    retouch_csuszka: float,
+    retouch_ecset: float,
+    retouch_cel_van: bool,
+    retouch_cel_x: float,
+    retouch_cel_y: float,
+    retouch_alkalmazhato: bool,
+    retouch_visszavonhato: bool,
+    retouch_ujranezheto: bool,
+    retouch_alaphelyzet: bool,
 }
 
 export component PhotoViewerTopBar inherits Rectangle {
@@ -362,8 +373,9 @@ export component EditorTabCommonFixes inherits Rectangle {
     c6 := ToolTile {
         x: 19px; y: 128px; felirat: "Retusálás"; ikon: @image-url("icons/retusalas.svg"); muvelet: "retouch";
         sugo: "Szennyeződések, porszemcsék és karcolások eltávolítása";
-        elerheto: false; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        elerheto: true; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
         felfuggesztve: root.felfuggesztve;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c7 := ToolTile {
         x: 100px; y: 128px; felirat: "Szöveg"; ikon: @image-url("icons/szoveg.svg"); muvelet: "text";
@@ -618,7 +630,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         ? 10px + max(92px, min(414px, root.height - 79px)) : 376px;
 
     gyakori := EditorTabCommonFixes {
-        visible: root.allapot.aktiv_eszkoz != "crop"
+        visible: root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch"
             && (EffektAllapot.ful == 0 || EffektAllapot.param-panel-felfuggesztve);
         x: 0px;
         y: 45px;
@@ -629,7 +641,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     finom := FinomhangolasFul {
-        visible: EffektAllapot.ful == 1 && root.allapot.aktiv_eszkoz != "crop";
+        visible: EffektAllapot.ful == 1 && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch";
         x: 0px;
         y: 45px;
         szerkesztheto: root.allapot.szerkesztheto;
@@ -643,7 +655,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
 
     effektek := EffektFul {
         visible: EffektAllapot.ful >= 2 && !EffektAllapot.param-panel-nyitva
-            && !EffektAllapot.param-panel-felfuggesztve && root.allapot.aktiv_eszkoz != "crop";
+            && !EffektAllapot.param-panel-felfuggesztve && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch";
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
@@ -651,7 +663,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
-        && root.allapot.aktiv_eszkoz != "crop": EffektParamPanel {
+        && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch": EffektParamPanel {
         x: 0px;
         y: 35px;
         width: 280px;
@@ -694,6 +706,19 @@ export component PhotoViewerEditorPanel inherits Rectangle {
 
     if root.allapot.aktiv_eszkoz == "tilt": TouchArea {
         x: 0px; y: 45px; width: parent.width; height: parent.height - 45px;
+    }
+
+    EditorRetouchPanel {
+        visible: root.allapot.aktiv_eszkoz == "retouch";
+        x: 0px;
+        y: 45px;
+        csuszka: root.allapot.retouch_csuszka;
+        alkalmazhato: root.allapot.retouch_alkalmazhato;
+        visszavonhato: root.allapot.retouch_visszavonhato;
+        ujranezheto: root.allapot.retouch_ujranezheto;
+        alaphelyzet-engedelyezett: root.allapot.retouch_alaphelyzet;
+        finomitas: root.allapot.retouch_cel_van;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
     vagas-panel := VagasPanel {

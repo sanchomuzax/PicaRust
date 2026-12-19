@@ -7,7 +7,7 @@ use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{JavaslatKeres, SzerkesztoMunkas};
 use crate::szerkeszto_vagas::VagasKeret;
 use crate::vagas_arany::kivalasztott_arany;
-use crate::{AppWindow, VagasAllapot, VagasJavaslat};
+use crate::{AppWindow, RetouchAllapot, VagasAllapot, VagasJavaslat};
 use slint::{ComponentHandle, VecModel};
 use std::cell::RefCell;
 use std::path::Path;
@@ -215,6 +215,58 @@ pub(super) fn esemeny_kezelese(
             }
             Some(mentes)
         }
+        "retouch" => {
+            // A piszkozat a mentett foltokkal indul; az előnézet azt mutatja.
+            let mut sz = szerkeszto.borrow_mut();
+            let lanc = sz.retouch_megnyitasa();
+            let verzio = sz.render_verzio_novelese();
+            let crop = sz.crop().map(str::to_owned);
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            munkas.render(id, verzio, eredeti, lanc, crop);
+            Some(false)
+        }
+        "retouch-brush" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.retouch_csuszka_allitasa(f64::from(ertek));
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            Some(false)
+        }
+        "retouch-undo-patch"
+        | "retouch-redo-patch"
+        | "retouch-reset"
+        | "retouch-cancel"
+        | "retouch-panel-click" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let elonezet = match muvelet {
+                "retouch-undo-patch" => sz.retouch_folt_visszavonasa(),
+                "retouch-redo-patch" => sz.retouch_folt_ujra(),
+                "retouch-reset" => sz.retouch_alaphelyzet(),
+                "retouch-cancel" => sz.retouch_megse(),
+                // a panel semleges kattintása csak a függő kijelölést dobja el
+                _ => {
+                    if sz.retouch_fuggo_cel().is_some() {
+                        sz.retouch_megse()
+                    } else {
+                        None
+                    }
+                }
+            };
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            if let Some(lanc) = elonezet {
+                let verzio = sz.verzio();
+                let crop = sz.crop().map(str::to_owned);
+                munkas.render(id, verzio, eredeti, lanc, crop);
+            }
+            Some(false)
+        }
+        "retouch-apply" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let mentes = sz.retouch_alkalmazasa();
+            if !mentes {
+                app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            }
+            Some(mentes)
+        }
         "tilt-cancel" => {
             let mut sz = szerkeszto.borrow_mut();
             sz.set_aktiv_eszkoz("");
@@ -236,6 +288,7 @@ pub(super) fn eszkoz_lapozas_elott(app: &AppWindow) {
     match app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() {
         "crop" => app.global::<VagasAllapot>().invoke_torol_kijelolest(),
         "tilt" => app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0),
+        "retouch" => app.invoke_szerkeszto_esemeny("retouch-cancel".into(), 0.0),
         _ => {}
     }
 }
@@ -250,6 +303,49 @@ pub(super) fn bekot_vagas_visszahivasok(
     szerkeszto_munkas: Option<SzerkesztoMunkas>,
     iro: Option<Rc<BeallitasIro>>,
 ) {
+    // A Retusálás képre kattintása és egérmozgatása (#596): első kattintás
+    // a cél, mozgatás a csereterület élő előnézete, második kattintás a forrás.
+    for mozgatas in [false, true] {
+        let (gyenge, a, sz, munkas) = (
+            app.as_weak(),
+            Rc::clone(allapot),
+            Rc::clone(szerkeszto),
+            szerkeszto_munkas.clone(),
+        );
+        let kezelo = move |nx: f32, ny: f32| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let Some(munkas) = munkas.as_ref() else {
+                return;
+            };
+            let Some(id) = a.borrow().nezett else { return };
+            let Some(foto) = a.borrow().fotok.get(id).cloned() else {
+                return;
+            };
+            let mut szerkeszto = sz.borrow_mut();
+            if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
+                return;
+            }
+            let Some(eredeti) = szerkeszto.elonezet() else {
+                return;
+            };
+            let elonezet = if mozgatas {
+                szerkeszto.retouch_elonezet_mozgatas(f64::from(nx), f64::from(ny))
+            } else {
+                szerkeszto.retouch_kattintas(f64::from(nx), f64::from(ny))
+            };
+            app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+            if let Some(lanc) = elonezet {
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                munkas.render(id, verzio, eredeti, lanc, crop);
+            }
+        };
+        if mozgatas {
+            app.global::<RetouchAllapot>().on_mozgatas(kezelo);
+        } else {
+            app.global::<RetouchAllapot>().on_kattintas(kezelo);
+        }
+    }
     let vagas = app.global::<VagasAllapot>();
     let iro_arany = iro.clone();
     super::vagas_arany_felulet::bekot(app, szerkeszto, szerkeszto_munkas.clone(), iro);
