@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.64.0] - 2026-12-19
+
+- A bélyegképek csúszkával vagy menüből beállított mérete újraindítás után is megmarad. (#542)
+
 ## [0.63.0] - 2026-12-19
 
 - A szerkesztő Vágás eszköze megjegyzi a képarányt, a nyilakkal nyitott eszköz mellett is lapozhatsz, és a fogantyúk tartják a választott arányt (#580).
