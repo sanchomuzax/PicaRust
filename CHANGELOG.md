@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.65.0] - 2026-12-19
+
+- A képnéző Enter billentyűje nyitott szerkesztőeszközöknél lapoz, a vágás Entere pedig elfogadja a kijelölést (#584).
+- A szerkesztő Retusálás gombja megnyitja a foltjavító eszközt: ecsetméret-csúszkával, két kattintással kijelölhető folttal és forrással, a folt visszavonásával, újraalkalmazásával és alaphelyzetével; az Alkalmaz a javítást a szűrőláncba menti, így a rácsban és újranyitás után is látszik (#596).
+
 ## [0.64.0] - 2026-12-19
 
 - A bélyegképek csúszkával vagy menüből beállított mérete újraindítás után is megmarad. (#542)
