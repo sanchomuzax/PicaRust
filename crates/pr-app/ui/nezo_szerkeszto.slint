@@ -170,6 +170,13 @@ export component NezoSzerkeszto inherits Rectangle {
         y: panel.y + panel.csempe-sugo-teto - 24px;
         szoveg: panel.sugo-szoveg;
     }
+    if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
+        && EffektAllapot.param-sugo != "": Eszkoztipp {
+        x: clamp(round((EffektAllapot.param-sugo-kozep - root.absolute-position.x - self.width / 2) / 1px) * 1px,
+            0px, root.width - self.width);
+        y: EffektAllapot.param-sugo-teto - root.absolute-position.y - 24px;
+        szoveg: EffektAllapot.param-sugo;
+    }
     if !panel.ful-sugo-aktiv && !panel.csempe-sugo-aktiv && panel.sugo-szoveg != "": Eszkoztipp {
         x: 8px;
         y: 42px;

@@ -36,6 +36,10 @@ export global EffektAllapot {
     // a csempe buboréksúgója: a szövege és a gazdacsempéje sorszáma
     in-out property <string> sugo-szoveg;
     in-out property <int> sugo-csempe;
+    // a paraméterpanel gombjainak buboréksúgója; a hely az ablak kezdőpontjától értendő
+    in-out property <string> param-sugo;
+    in-out property <length> param-sugo-kozep;
+    in-out property <length> param-sugo-teto;
     in-out property <bool> param-panel-nyitva;
     in-out property <bool> param-panel-felfuggesztve;
     in-out property <bool> param-preview-fuggoben: false;

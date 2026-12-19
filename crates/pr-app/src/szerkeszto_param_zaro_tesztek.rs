@@ -445,3 +445,70 @@ fn tdd550_a_szinmezobol_valasztott_szin_a_legutobbiak_koze_mentodik() -> Result<
     .join()
     .map_err(|_| "a színmező mentési próbája pánikolt".to_owned())?
 }
+
+#[test]
+fn tdd550_a_panelgombok_sugoja_es_a_billentyus_leptetes_minden_effektfulon_mukodik(
+) -> Result<(), String> {
+    let (_hely, album, foto) = foto_minta("550-sugo-billentyu")?;
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &[foto])?;
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        varj(&mut p, "a kép betöltése", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        p.kattint(164.0, 97.0);
+        varj_csempekre(&mut p)?;
+        let (x, y) = csempe_kozep(2);
+        p.kattint(x, y);
+        varj(&mut p, "a Holga-panel megnyitása", |p| {
+            p.app
+                .global::<crate::EffektAllapot>()
+                .get_param_panel_nyitva()
+        })?;
+
+        for (x, sugo) in [
+            (88.0, "Módosítások alkalmazása"),
+            (192.0, "Változások visszavonása"),
+        ] {
+            p.app.window().dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(x, 329.0),
+            });
+            varj(&mut p, sugo, |p| {
+                p.app.global::<crate::EffektAllapot>().get_param_sugo() == sugo
+            })?;
+        }
+        p.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(600.0, 600.0),
+        });
+        varj(&mut p, "a súgó eltűnése", |p| {
+            p.app
+                .global::<crate::EffektAllapot>()
+                .get_param_sugo()
+                .is_empty()
+        })?;
+
+        p.app.global::<crate::EffektAllapot>().set_ful(5);
+        p.kattint(175.0, 187.5);
+        let ertek = |p: &Proba| {
+            p.kezelo
+                .szerkeszto
+                .borrow()
+                .effekt_piszkozat_parameterei()
+                .first()
+                .map_or(0.0, |param| param.szam)
+        };
+        let elotte = ertek(&p);
+        p.app
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "+".into() });
+        p.kezelo.utem(&p.app);
+        assert_eq!(
+            ertek(&p),
+            elotte + 2.0,
+            "a + a tartomány két százalékával léptet"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a súgó és a léptetés próbája pánikolt".to_owned())?
+}

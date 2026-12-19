@@ -1,6 +1,28 @@
 // Paraméteres effektek panelje és képen húzható fókuszpontja (#550).
 import { EffektAllapot, EffektParamAdat } from "effektfulek.slint";
 
+// Panelgomb kattintási területe, 600 ms rámutatás után buboréksúgóval.
+component SugosTerulet inherits TouchArea {
+    in property <string> sugo;
+    property <bool> megjelent: false;
+    changed has-hover => {
+        if (!self.has-hover) {
+            if (self.megjelent) { EffektAllapot.param-sugo = ""; }
+            self.megjelent = false;
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: root.has-hover && !root.megjelent;
+        triggered => {
+            root.megjelent = true;
+            EffektAllapot.param-sugo-kozep = root.absolute-position.x + root.width / 2;
+            EffektAllapot.param-sugo-teto = root.absolute-position.y;
+            EffektAllapot.param-sugo = root.sugo;
+        }
+    }
+}
+
 component EffektParamCsuszka inherits Rectangle {
     in property <float> minimum;
     in property <float> maximum;
@@ -14,7 +36,7 @@ component EffektParamCsuszka inherits Rectangle {
     background: #00000000;
     property <float> arany: root.maximum <= root.minimum ? 0.5
         : clamp((root.ertek - root.minimum) / (root.maximum - root.minimum), 0, 1);
-    property <bool> billentyuzik: EffektAllapot.ful >= 2 && EffektAllapot.ful <= 4;
+    property <bool> billentyuzik: EffektAllapot.ful >= 2;
     property <float> billentyu-lepes: (root.maximum - root.minimum) * 0.02;
 
     fokusz := FocusScope {
@@ -200,7 +222,8 @@ component EffektParamSor inherits Rectangle {
             x: 2px; y: 2px; width: 16px; height: 16px;
             source: @image-url("icons/pipetta.svg");
         }
-        TouchArea {
+        SugosTerulet {
+            sugo: "Színválasztás";
             clicked => { EffektAllapot.param-pipetta-valtas(root.index); }
         }
     }
@@ -219,6 +242,8 @@ export component EffektParamPanel inherits Rectangle {
     callback alkalmaz();
     callback megse();
     width: 280px; background: #e2e2e2;
+    // a mutató alatt bezárt előző panel súgója nem maradhat kint
+    init => { EffektAllapot.param-sugo = ""; }
     property <int> aktiv-szin: -1;
     property <[color]> ures-mru: [#00b2bd, #87a2b0, #007bc4, #00727c, #692dac];
     property <[color]> spectrum-szinek: [#FFBFBF, #FFDFBF, #FFFFBF, #DFFFBF, #BFFFBF, #BFFFDF, #BFFFFF, #BFDFFF, #BFBFFF, #DFBFFF, #FFBFFF, #FFBFDF, #E39292, #E3BA92, #E3E392, #BAE392, #92E392, #92E3BA, #92E3E3, #92BAE3, #9292E3, #BA92E3, #E392E3, #E392BA, #C66A6A, #C6986A, #C6C66A, #98C66A, #6AC66A, #6AC698, #6AC6C6, #6A98C6, #6A6AC6, #986AC6, #C66AC6, #C66A98, #AA4949, #AA7949, #AAAA49, #79AA49, #49AA49, #49AA79, #49AAAA, #4979AA, #4949AA, #7949AA, #AA49AA, #AA4979, #8D2D2D, #8D5D2D, #8D8D2D, #5D8D2D, #2D8D2D, #2D8D5D, #2D8D8D, #2D5D8D, #2D2D8D, #5D2D8D, #8D2D8D, #8D2D5D, #711818, #714518, #717118, #457118, #187118, #187145, #187171, #184571, #181871, #451871, #711871, #711845, #550909, #552F09, #555509, #2F5509, #095509, #09552F, #095555, #092F55, #090955, #2F0955, #550955, #55092F, #380000, #381C00, #383800, #1C3800, #003800, #00381C, #003838, #001C38, #000038, #1C0038, #380038, #38001C];
@@ -307,7 +332,7 @@ export component EffektParamPanel inherits Rectangle {
                         x: parent.width - 24px; y: 4.5px; width: 15px; height: 15px;
                         source: @image-url("icons/param-pipa.svg");
                     }
-                    apply-ta := TouchArea { clicked => { root.alkalmaz(); } }
+                    apply-ta := SugosTerulet { sugo: "Módosítások alkalmazása"; clicked => { root.alkalmaz(); } }
                 }
                 Rectangle {
                     x: (parent.width - 204px) / 2 + 104px; y: 4px; width: 100px; height: 24px;
@@ -322,7 +347,7 @@ export component EffektParamPanel inherits Rectangle {
                         x: parent.width - 24px; y: 4.5px; width: 15px; height: 15px;
                         source: @image-url("icons/param-x.svg");
                     }
-                    cancel-ta := TouchArea { clicked => { root.megse(); } }
+                    cancel-ta := SugosTerulet { sugo: "Változások visszavonása"; clicked => { root.megse(); } }
                 }
             }
         }
