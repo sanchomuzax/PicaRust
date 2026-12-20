@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30">
+  <!-- Saját rajz a #598 panelcímhez: vörös íriszű szem krémszínű alapon,
+       a PicasaPy panel fejlécikonja alapján mérve, nem másolva. -->
+  <rect x="0.5" y="0.5" width="39" height="29" rx="1" fill="#f6f0e8" stroke="#c9c4ba" stroke-width="1"/>
+  <path d="M4 15c4-6 10-8.5 16-8.5S32 9 36 15c-4 6-10 8.5-16 8.5S8 21 4 15Z"
+        fill="#fbf8f2" stroke="#8a5a44" stroke-width="1.2"/>
+  <circle cx="20" cy="15" r="6.5" fill="#c0271b"/>
+  <circle cx="20" cy="15" r="2.8" fill="#7d130c"/>
+  <circle cx="21.8" cy="13" r="1.2" fill="#ffffff"/>
+</svg>
