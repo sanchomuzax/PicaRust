@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.66.0] - 2026-12-20
+
+- A Szöveg eszköz első, nem látható szelete: a `text=` felirat adatmodellje, hibás érték megőrzésével és a PicasaPy szerinti blokkhosszal (#597).
+- A Mentés másként és a Másolat mentése első, nem látható szelete: a szerkesztett kép új fájlba mentésének magja a PicasaPy szerinti névvel és JPEG-minőséggel (#601).
+
 ## [0.65.0] - 2026-12-19
 
 - A képnéző Enter billentyűje nyitott szerkesztőeszközöknél lapoz, a vágás Entere pedig elfogadja a kijelölést (#584).
