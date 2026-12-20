@@ -1,8 +1,14 @@
 // A képnéző alsó hisztogram- és fényképezőgép-adat doboza (#611).
+export struct KameraInfoSor {
+    bal: string,
+    jobb: string,
+}
+
 export component HistogramBox inherits Rectangle {
     in property <image> kep;
     in property <string> kamera-bal;
     in property <string> kamera-jobb;
+    in property <[KameraInfoSor]> kamera-sorok;
 
     width: 238px;
     height: 144px;
@@ -17,8 +23,8 @@ export component HistogramBox inherits Rectangle {
         width: 213px;
         height: 11px;
         text: "Hisztogram és fényképezőgép-adatok";
-        font-size: 9px;
-        color: #333333;
+        font-size: 11px;
+        color: #1c1b19;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -32,39 +38,63 @@ export component HistogramBox inherits Rectangle {
         image-fit: fill;
     }
 
-    if root.kamera-bal == "" && root.kamera-jobb == "": Text {
+    Rectangle {
         x: 13px;
         y: 82px;
         width: 213px;
         height: 41px;
-        text: "Nincs elérhető EXIF-adat.";
-        font-size: 10px;
-        font-italic: true;
-        color: #333333;
-        vertical-alignment: top;
-    }
+        clip: true;
+        background: transparent;
 
-    if root.kamera-bal != "": Text {
-        x: 13px;
-        y: 82px;
-        width: 138px;
-        height: 41px;
-        text: root.kamera-bal;
-        font-size: 9px;
-        color: #333333;
-        overflow: elide;
-        vertical-alignment: top;
-    }
+        if root.kamera-bal == "" && root.kamera-jobb == "": Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: "Nincs elérhető EXIF-adat.";
+            font-size: 10px;
+            font-italic: true;
+            color: #1c1b19;
+            horizontal-alignment: left;
+            vertical-alignment: top;
+        }
 
-    if root.kamera-jobb != "": Text {
-        x: 157px;
-        y: 82px;
-        width: 69px;
-        height: 41px;
-        text: root.kamera-jobb;
-        font-size: 9px;
-        color: #333333;
-        overflow: elide;
-        vertical-alignment: top;
+        if root.kamera-bal != "" || root.kamera-jobb != "": VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            spacing: 1px;
+
+            for sor in root.kamera-sorok: HorizontalLayout {
+                width: parent.width;
+                spacing: 6px;
+
+                Text {
+                    width: 138px;
+                    min-height: 14px;
+                    max-height: 28px;
+                    text: sor.bal;
+                    font-size: 10.25px;
+                    color: #1c1b19;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                    vertical-alignment: top;
+                }
+
+                Text {
+                    width: 69px;
+                    min-height: 14px;
+                    max-height: 28px;
+                    text: sor.jobb;
+                    font-size: 10.25px;
+                    color: #1c1b19;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                    vertical-alignment: top;
+                }
+            }
+        }
     }
 }

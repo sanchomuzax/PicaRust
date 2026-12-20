@@ -32,6 +32,7 @@ pub fn olvas(bajtok: &[u8]) -> KameraAdatok {
     };
     let iso = tiff
         .bejegyzes(exif_ifd, 0x8827)
+        .filter(|mezo| mezo.darab == 1)
         .and_then(|mezo| tiff.egesz(&mezo))
         .and_then(|ertek| u32::try_from(ertek).ok())
         .filter(|ertek| *ertek > 0);
@@ -73,8 +74,22 @@ fn ascii_mezo(tiff: &crate::Tiff<'_>, ifd: usize, tag: u16) -> Option<String> {
 }
 
 fn kamera_nev(make: Option<String>, model: Option<String>) -> Option<String> {
+    let make = make.filter(|make| !make.is_empty()).map(|make| {
+        if make.eq_ignore_ascii_case("NIKON CORPORATION") {
+            "NIKON".to_owned()
+        } else {
+            make
+        }
+    });
+    let model = model.filter(|model| !model.is_empty());
     match (make, model) {
-        (Some(make), Some(model)) if model.starts_with(&make) => Some(model),
+        (Some(make), Some(model))
+            if model
+                .get(..make.len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(&make)) =>
+        {
+            Some(model)
+        }
         (Some(make), Some(model)) => Some(format!("{make} {model}")),
         (Some(make), None) => Some(make),
         (None, model) => model,
@@ -102,7 +117,7 @@ fn racionalis(tiff: &crate::Tiff<'_>, mezo: &crate::Bejegyzes) -> Option<f64> {
 
 #[cfg(test)]
 mod tesztek {
-    use super::olvas;
+    use super::{kamera_nev, olvas};
 
     #[test]
     fn a_fenykepezogep_nevet_a_tiff_make_es_model_mezoje_adja() {
@@ -122,5 +137,17 @@ mod tesztek {
         tiff[44..50].copy_from_slice(b"EOS R\0");
 
         assert_eq!(olvas(&tiff).nev.as_deref(), Some("Canon EOS R"));
+    }
+
+    #[test]
+    fn a_gyarto_normalizalasa_es_a_modellel_valo_osszevetes_nem_erzekeny_a_kisbeture() {
+        assert_eq!(
+            kamera_nev(
+                Some("nikon corporation".to_owned()),
+                Some("nikon d850".to_owned())
+            )
+            .as_deref(),
+            Some("nikon d850")
+        );
     }
 }

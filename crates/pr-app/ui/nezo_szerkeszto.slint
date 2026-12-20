@@ -1,5 +1,5 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
-import { PhotoViewerTopBar, PhotoViewerEditorPanel, SzerkesztoAllapot, RetouchAllapot } from "szerkeszto.slint";
+import { PhotoViewerTopBar, PhotoViewerEditorPanel, KameraInfoSor, SzerkesztoAllapot, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
 import { EffektFokuszPont } from "effekt_param_panel.slint";
 import { CropOverlay, VagasAllapot } from "vagas.slint";
@@ -13,6 +13,7 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <image> hisztogram-kep;
     in property <string> kamera-adat-bal;
     in property <string> kamera-adat-jobb;
+    in property <[KameraInfoSor]> kamera-adat-sorok;
     in property <string> cim;
     in property <SzerkesztoAllapot> allapot;
     callback esemeny(string, float);
@@ -43,6 +44,7 @@ export component NezoSzerkeszto inherits Rectangle {
         hisztogram-kep: root.hisztogram-kep;
         kamera-adat-bal: root.kamera-adat-bal;
         kamera-adat-jobb: root.kamera-adat-jobb;
+        kamera-adat-sorok: root.kamera-adat-sorok;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 

@@ -160,7 +160,7 @@ use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
     HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor,
-    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat,
+    KameraInfoSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat,
     RetouchAllapot, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
     VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };

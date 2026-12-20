@@ -17,6 +17,7 @@ import {
     VagasJavaslat, VorosszemAllapot,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
+import { KameraInfoSor } from "hisztogram.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -24,7 +25,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -60,6 +61,7 @@ export component AppWindow inherits Window {
     in property <image> hisztogram-kep;
     in property <string> kamera-adat-bal;
     in property <string> kamera-adat-jobb;
+    in property <[KameraInfoSor]> kamera-adat-sorok;
     in property <string> nezo-cim;
     in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";
@@ -645,6 +647,7 @@ export component AppWindow inherits Window {
             hisztogram-kep: root.hisztogram-kep;
             kamera-adat-bal: root.kamera-adat-bal;
             kamera-adat-jobb: root.kamera-adat-jobb;
+            kamera-adat-sorok: root.kamera-adat-sorok;
             esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
             vissza => { root.vissza(); }
         }

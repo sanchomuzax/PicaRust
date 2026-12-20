@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image};
+use slint::{ComponentHandle, Image, ModelRc, VecModel};
 
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
@@ -16,7 +16,19 @@ use crate::munkasok::{Eredmeny, Foto};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
-use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot};
+use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KameraInfoSor};
+
+fn kamera_sorok(bal: &str, jobb: &str) -> ModelRc<KameraInfoSor> {
+    let bal = bal.lines().collect::<Vec<_>>();
+    let jobb = jobb.lines().collect::<Vec<_>>();
+    let sorok = (0..bal.len().max(jobb.len()))
+        .map(|index| KameraInfoSor {
+            bal: bal.get(index).copied().unwrap_or_default().into(),
+            jobb: jobb.get(index).copied().unwrap_or_default().into(),
+        })
+        .collect::<Vec<_>>();
+    ModelRc::new(VecModel::from(sorok))
+}
 
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
@@ -183,18 +195,29 @@ pub(super) fn feldolgoz_eredmenyt(
                     ));
                 }
             }
-            if aktualis.is_some() && szerkeszto.borrow().aktiv_eszkoz().is_empty() {
-                app.set_hisztogram_kep(kep_slintbe(&kep));
+            if aktualis.is_some() {
+                let szerkeszto_frissebb = {
+                    let szerkeszto = szerkeszto.borrow();
+                    aktualis.is_some_and(|aktualis_id| {
+                        szerkeszto.kep_id() == Some(aktualis_id)
+                            && szerkeszto.van_frissebb_hisztogram()
+                    })
+                };
+                if !szerkeszto_frissebb {
+                    app.set_hisztogram_kep(kep_slintbe(&kep));
+                }
+                app.set_kamera_adat_sorok(kamera_sorok(&kamera_adat_bal, &kamera_adat_jobb));
                 app.set_kamera_adat_bal(kamera_adat_bal.into());
                 app.set_kamera_adat_jobb(kamera_adat_jobb.into());
             }
             None
         }
         Eredmeny::SzerkesztoHisztogram { id, verzio, kep } => {
-            let szerkeszto = szerkeszto.borrow();
+            let mut szerkeszto = szerkeszto.borrow_mut();
             if szerkeszto.kep_id() == Some(id)
                 && crate::hisztogram::eredmeny_ervenyes(szerkeszto.verzio(), verzio)
             {
+                szerkeszto.hisztogram_kirajzolva(verzio);
                 app.set_hisztogram_kep(kep_slintbe(&kep));
             }
             None
@@ -282,6 +305,7 @@ fn megnyitas_frissitessel(
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
         app.set_hisztogram_kep(Image::default());
+        app.set_kamera_adat_sorok(kamera_sorok("", ""));
         app.set_kamera_adat_bal("".into());
         app.set_kamera_adat_jobb("".into());
         szerkeszto.borrow_mut().betoltes_kezdese(id);

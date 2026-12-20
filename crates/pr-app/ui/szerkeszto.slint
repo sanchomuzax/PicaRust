@@ -5,9 +5,9 @@ import { EffektParamPanel } from "effekt_param_panel.slint";
 import { VagasPanel } from "vagas_panel.slint";
 import { EditorRetouchPanel, RetouchAllapot } from "retouch_panel.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
-import { HistogramBox } from "hisztogram.slint";
+import { HistogramBox, KameraInfoSor } from "hisztogram.slint";
 import { VorosszemPanel } from "vorosszem_panel.slint";
-export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot }
+export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, KameraInfoSor, RetouchAllapot }
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -587,6 +587,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     in property <image> hisztogram-kep;
     in property <string> kamera-adat-bal;
     in property <string> kamera-adat-jobb;
+    in property <[KameraInfoSor]> kamera-adat-sorok;
     out property <string> sugo-szoveg:
         root.allapot.aktiv_eszkoz != "" ? "" :
         fulsav.sugo-szoveg != "" ? fulsav.sugo-szoveg :
@@ -750,6 +751,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         kep: root.hisztogram-kep;
         kamera-bal: root.kamera-adat-bal;
         kamera-jobb: root.kamera-adat-jobb;
+        kamera-sorok: root.kamera-adat-sorok;
     }
 }
 

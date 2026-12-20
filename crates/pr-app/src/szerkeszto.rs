@@ -58,6 +58,7 @@ pub(crate) struct Szerkeszto {
     verzio: u64,
     betoltes_verzio: u64,
     kirajzolt_verzio: u64,
+    hisztogram_verzio: u64,
 }
 
 impl Szerkeszto {
@@ -117,6 +118,7 @@ impl Szerkeszto {
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
+        self.hisztogram_verzio = self.verzio;
     }
 
     pub(crate) fn uresre(&mut self) {
@@ -143,6 +145,7 @@ impl Szerkeszto {
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
+        self.hisztogram_verzio = self.verzio;
     }
 
     /// A háttérszálon feldolgozott kép kerül a szerkesztési munkák alapjául.
@@ -193,6 +196,7 @@ impl Szerkeszto {
         self.verzio = verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
+        self.hisztogram_verzio = self.verzio;
         true
     }
 
@@ -244,6 +248,14 @@ impl Szerkeszto {
 
     pub(crate) fn kep_kirajzolva(&mut self, verzio: u64) {
         self.kirajzolt_verzio = self.kirajzolt_verzio.max(verzio);
+    }
+
+    pub(crate) fn van_frissebb_hisztogram(&self) -> bool {
+        self.hisztogram_verzio > self.betoltes_verzio
+    }
+
+    pub(crate) fn hisztogram_kirajzolva(&mut self, verzio: u64) {
+        self.hisztogram_verzio = self.hisztogram_verzio.max(verzio);
     }
 
     pub(crate) fn feluleti_allapot(&self) -> SzerkesztoAllapot {

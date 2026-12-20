@@ -7,6 +7,9 @@ Használat:
       crates/pr-app/tests/hisztogram_picasapy.py \
       --munka .tmp/hisztogram-picasapy \
       --kimenet crates/pr-app/referencia/picasapy-hisztogram
+
+Az EXIF-összevetéshez add meg a `--exif-minta` kapcsolót, és használj külön
+kimeneti könyvtárat (`picasapy-hisztogram-exif`).
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ import talca_csuszka_picasapy as talca  # noqa: E402
 SAMPLE_SZEL = 16
 ABLAKMAGASSAGOK = (675, 680, 685)
 EREDETI_KEPTAR_KESZIT = racs.keptar_keszit
+EXIF_MINTA = False
 
 
 def meresi_minta():
@@ -46,7 +50,21 @@ def keptar_keszit(gyoker: Path, _picasapy: Path):
     ut = gyoker / "2024-nyar" / "kep-0.png"
     minta = meresi_minta()
     nagy = minta.repeat(32, axis=0).repeat(32, axis=1)
-    Image.fromarray(nagy, mode="RGB").save(ut, format="PNG")
+    exif = None
+    if EXIF_MINTA:
+        from PIL import TiffImagePlugin
+
+        exif = Image.Exif()
+        exif[0x010F] = "NIKON CORPORATION"
+        exif[0x0110] = "NIKON D850"
+        exif_ifd = exif.get_ifd(0x8769)
+        exif_ifd[0x829A] = TiffImagePlugin.IFDRational(2, 5)
+        exif_ifd[0x829D] = TiffImagePlugin.IFDRational(28, 10)
+        exif_ifd[0x8827] = (100, 200)
+        exif_ifd[0x920A] = TiffImagePlugin.IFDRational(35, 1)
+        exif_ifd[0xA405] = 24
+        exif[0x8769] = exif_ifd
+    Image.fromarray(nagy, mode="RGB").save(ut, format="PNG", exif=exif)
     regi_ut.unlink()
     ido = 1_700_000_000
     os.utime(ut, (ido, ido))
@@ -76,6 +94,16 @@ def qml_vizualis_elem(gyoker, nev: str, index: int | None = None):
     return None
 
 
+def qml_vizualis_elemek(gyoker):
+    elemek = []
+    vizsgalando = [gyoker]
+    while vizsgalando:
+        elem = vizsgalando.pop()
+        elemek.append(elem)
+        vizsgalando.extend(elem.childItems())
+    return elemek
+
+
 def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     from picasapy.app.histogram_helper import compute_rgb_histogram
 
@@ -99,6 +127,21 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
 
     racs.keptar_keszit = keptar_keszit
     app_mod, state, qt_app, ablak = talca._alkalmazas_felepit(picasapy, munka)
+    if EXIF_MINTA:
+        from picasapy.metadata.reader import _camera
+
+        normalizalas = (
+            "NIKON CORPORATION\tNIKON D850\t"
+            + str(_camera("NIKON CORPORATION", "NIKON D850"))
+            + "\n"
+            + "nikon corporation\tnikon d850\t"
+            + str(_camera("nikon corporation", "nikon d850"))
+            + "\n"
+        )
+        (kimenet / "kamera-normalizalas.txt").write_text(
+            normalizalas, encoding="utf-8"
+        )
+        print("picasapy_kamera_normalizalas=" + repr(normalizalas))
 
     from PySide6.QtCore import QObject, QPoint, QPointF, Qt
     from PySide6.QtTest import QTest
@@ -167,6 +210,33 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             cel_kep = kimenet / f"picasapy-hisztogram-{magassag}.png"
             if not kep.save(str(cel_kep)):
                 raise RuntimeError(f"a képernyőkép nem menthető: {cel_kep}")
+            if EXIF_MINTA:
+                (kimenet / "hisztogram-exif-minta.png").write_bytes(
+                    (munka / "keptar" / "2024-nyar" / "kep-0.png").read_bytes()
+                )
+                osszefoglalo = str(doboz.property("cameraSummary"))
+                if not osszefoglalo:
+                    raise RuntimeError("a PicasaPy nem olvasta be a szintetikus EXIF-adatokat")
+                (kimenet / "kamera-osszefoglalo.txt").write_text(
+                    osszefoglalo + "\n", encoding="utf-8"
+                )
+                print("picasapy_kamera_osszefoglalo=" + repr(osszefoglalo))
+                cella_sorok = []
+                for elem in qml_vizualis_elemek(doboz):
+                    if elem.objectName() not in ("cameraCellLeft", "cameraCellRight"):
+                        continue
+                    sor = (
+                        f"{elem.objectName()} text={elem.property('text')!r} "
+                        f"lineCount={elem.property('lineCount')} "
+                        f"truncated={elem.property('truncated')} "
+                        f"height={elem.property('height')} "
+                        f"implicitHeight={elem.property('implicitHeight')}"
+                    )
+                    cella_sorok.append(sor)
+                (kimenet / "kamera-cellak.txt").write_text(
+                    "\n".join(cella_sorok) + "\n", encoding="utf-8"
+                )
+                print("\n".join(cella_sorok))
             sarok = doboz.mapToScene(QPointF(0, 0))
             geometria = (
                 f"{magassag} {round(sarok.x())} {round(sarok.y())} "
@@ -198,11 +268,18 @@ def main() -> int:
     parser.add_argument("--picasapy", type=Path, default=Path.home() / "Documents" / "PicasaPy")
     parser.add_argument("--munka", required=True, type=Path)
     parser.add_argument(
+        "--exif-minta",
+        action="store_true",
+        help="szintetikus EXIF-adatú, többértékű ISO-jú mérőképet készít",
+    )
+    parser.add_argument(
         "--kimenet",
         type=Path,
         default=Path(__file__).resolve().parents[1] / "referencia" / "picasapy-hisztogram",
     )
     args = parser.parse_args()
+    global EXIF_MINTA
+    EXIF_MINTA = args.exif_minta
     kepeket_keszit(args.picasapy.expanduser().resolve(), args.munka.resolve(), args.kimenet.resolve())
     return 0
 

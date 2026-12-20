@@ -58,8 +58,55 @@ fn hisztogram_pixelei(proba: &Proba) -> Result<Vec<u8>, String> {
     Ok(pixelek)
 }
 
+fn hisztogram_elso_pixel(proba: &Proba) -> Result<[u8; 3], String> {
+    let pixelek = hisztogram_pixelei(proba)?;
+    let elso = pixelek
+        .get(..3)
+        .ok_or("a hisztogram képe nem tartalmaz pixelt")?;
+    Ok([elso[0], elso[1], elso[2]])
+}
+
 fn hamis_hisztogram() -> Pixelek {
     RgbImage::from_pixel(213, 59, Rgb([250, 10, 10])).into()
+}
+
+fn szines_hisztogram(szin: Rgb<u8>) -> Pixelek {
+    RgbImage::from_pixel(213, 59, szin).into()
+}
+
+fn kepernyo_megnyitasa(proba: &mut Proba) -> Result<(), String> {
+    let racs_szel = 1000.0 - 278.0;
+    let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(racs_szel, 144.0);
+    proba.dupla_kattint(272.0 + cella_szel / 2.0, 90.0 + 135.0 + 9.0 + 72.0);
+    proba.varj("a valódi dupla kattintás megnyitja a szerkeszthető képet", |p| {
+        p.app.get_nezo_nyitva() && p.app.get_szerkeszto_allapot().szerkesztheto
+    })
+}
+
+fn megnyitott_foto(proba: &Proba) -> Result<(usize, crate::munkasok::Foto, u64), String> {
+    let allapot = proba.kezelo.allapot.borrow();
+    let id = allapot.nezett.ok_or("nincs nyitott kép")?;
+    let foto = allapot
+        .fotok
+        .get(id)
+        .cloned()
+        .ok_or("a megnyitott kép hiányzik a modellből")?;
+    Ok((id, foto, allapot.nagy_kep_sorszam()))
+}
+
+fn exif_minta_foto(album: &std::path::Path) -> Result<crate::munkasok::Foto, String> {
+    let minta_ut = picasapy_referencia_fajl(
+        "picasapy-hisztogram-exif/hisztogram-exif-minta.png",
+    )?;
+    let bajtok = std::fs::read(minta_ut).map_err(|hiba| hiba.to_string())?;
+    let ut = album.join("minta.png");
+    std::fs::create_dir_all(album).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(&ut, &bajtok).map_err(|hiba| hiba.to_string())?;
+    Ok(crate::munkasok::Foto {
+        ut,
+        meret: bajtok.len() as u64,
+        mtime_ns: 1,
+    })
 }
 
 #[test]
@@ -262,4 +309,218 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
     })
     .join()
     .map_err(|_| "a hisztogram-próba szála pánikolt".to_owned())?
+}
+
+#[test]
+fn a_picasapybol_mert_exif_adat_es_a_kameraoszlopok_megegyeznek() -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("611-hisztogram-exif")?;
+        let album = alap.0.join("album");
+        let foto = exif_minta_foto(&album)?;
+        let mut proba = Proba::uj(&album, &[foto])?;
+        let _ = proba.rajzol();
+        kepernyo_megnyitasa(&mut proba)?;
+        proba.varj("az EXIF-es hisztogram és kameraadat megérkezik", |p| {
+            p.app.get_hisztogram_kep().to_rgb8().is_some()
+                && !p.app.get_kamera_adat_bal().is_empty()
+        })?;
+
+        let meres_ut = picasapy_referencia_fajl(
+            "picasapy-hisztogram-exif/kamera-osszefoglalo.txt",
+        )?;
+        let meres = std::fs::read_to_string(meres_ut).map_err(|hiba| hiba.to_string())?;
+        let vart_bal = meres
+            .lines()
+            .map(|sor| {
+                sor.split_once('\t')
+                    .map(|(bal, _)| bal)
+                    .ok_or_else(|| "hibás PicasaPy-kameraösszefoglaló".to_owned())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let vart_jobb = meres
+            .lines()
+            .map(|sor| {
+                sor.split_once('\t')
+                    .map(|(_, jobb)| jobb)
+                    .ok_or_else(|| "hibás PicasaPy-kameraösszefoglaló".to_owned())
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .filter(|cella| !cella.is_empty())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            proba.app.get_kamera_adat_bal().as_str().lines().collect::<Vec<_>>(),
+            vart_bal,
+            "a bal kameraoszlop egyezzen a futó PicasaPy mérésével"
+        );
+        assert_eq!(
+            proba
+                .app
+                .get_kamera_adat_jobb()
+                .as_str()
+                .lines()
+                .collect::<Vec<_>>(),
+            vart_jobb,
+            "a jobb kameraoszlop egyezzen a futó PicasaPy mérésével"
+        );
+
+        let kepernyo = proba.rajzol();
+        let doboz = imageops::crop_imm(&kepernyo, 20, 427, 238, 144).to_image();
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(doboz)
+            .write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
+            .map_err(|hiba| hiba.to_string())?;
+        for (sorszam, darab) in png.chunks(2000).enumerate() {
+            let hexa = darab.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            writeln!(std::io::stdout().lock(), "KIADASKEP kamera_exif {sorszam} {hexa}")
+                .map_err(|hiba| hiba.to_string())?;
+        }
+        let py_ut = picasapy_referencia_fajl(
+            "picasapy-hisztogram-exif/picasapy-hisztogram-680.png",
+        )?;
+        let py = image::open(py_ut)
+            .map_err(|hiba| hiba.to_string())?
+            .into_rgb8();
+        let py_doboz = picasapy_doboz_geometria(680)?;
+        let rust_doboz = (20, 427, DOBOZ_SZELESSEG, DOBOZ_MAGASSAG);
+        let rust_kamera = imageops::crop_imm(
+            &kepernyo,
+            rust_doboz.0 + 13,
+            rust_doboz.1 + 82,
+            213,
+            41,
+        )
+        .to_image();
+        let py_kamera = imageops::crop_imm(&py, py_doboz.0 + 13, py_doboz.1 + 82, 213, 41)
+            .to_image();
+        let elteres = kepek_osszevetese(&rust_kamera, &py_kamera, 64)?;
+        let arany = elteres.eltero_pixel as f64 / elteres.osszes_pixel as f64;
+        writeln!(
+            std::io::stdout(),
+            "FELULETHUSEG: kamera_exif terulet={},{},213x41 kuszob=64 eltero={}/{}",
+            rust_doboz.0 + 13,
+            rust_doboz.1 + 82,
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        assert!(
+            arany <= 0.05,
+            "az EXIF-adatos kameraoszlop eltérése {:.2}% (küszöb 5%)",
+            arany * 100.0
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az EXIF-hisztogrampróba szála pánikolt".to_owned())?
+}
+
+#[test]
+fn a_nagy_hisztogram_es_a_kameraadat_eszkoznyitas_utan_is_megerkezik() -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("611-hisztogram-eszkoz")?;
+        let album = alap.0.join("album");
+        let kep = meresi_minta();
+        let foto = foto_iras(&album.join("minta.png"), &kep, ImageFormat::Png)?;
+        let mut proba = Proba::uj(&album, &[foto])?;
+        let _ = proba.rajzol();
+        kepernyo_megnyitasa(&mut proba)?;
+        proba.varj("a nyitási hisztogram megérkezik", |p| {
+            p.app.get_hisztogram_kep().to_rgb8().is_some()
+        })?;
+        proba
+            .kezelo
+            .szerkeszto
+            .borrow_mut()
+            .set_aktiv_eszkoz("crop");
+
+        let (id, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
+        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
+            &proba.app,
+            &proba.kezelo.allapot,
+            &proba.kezelo.szerkeszto,
+            proba.kezelo.szerkeszto_munkas.as_ref(),
+            Eredmeny::NagyHisztogram {
+                id,
+                megnyitas_sorszam,
+                foto,
+                kep: szines_hisztogram(Rgb([20, 220, 40])),
+                kamera_adat_bal: "NIKON D850".to_owned(),
+                kamera_adat_jobb: "1/2 s".to_owned(),
+            },
+        );
+        assert_eq!(
+            hisztogram_elso_pixel(&proba)?,
+            [20, 220, 40],
+            "eszköznyitás után is be kell állítani a nyitási görbét"
+        );
+        assert_eq!(proba.app.get_kamera_adat_bal().as_str(), "NIKON D850");
+        assert_eq!(proba.app.get_kamera_adat_jobb().as_str(), "1/2 s");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az eszköznyitási próba szála pánikolt".to_owned())?
+}
+
+#[test]
+fn a_kesve_erkezo_nyitasi_hisztogram_nem_ir_felul_frissebb_szerkesztesi_gorbet() -> Result<(), String>
+{
+    std::thread::spawn(|| -> Result<(), String> {
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("611-hisztogram-sorrend")?;
+        let album = alap.0.join("album");
+        let kep = meresi_minta();
+        let foto = foto_iras(&album.join("minta.png"), &kep, ImageFormat::Png)?;
+        let mut proba = Proba::uj(&album, &[foto])?;
+        let _ = proba.rajzol();
+        kepernyo_megnyitasa(&mut proba)?;
+        proba.varj("a nyitási hisztogram megérkezik", |p| {
+            p.app.get_hisztogram_kep().to_rgb8().is_some()
+        })?;
+
+        let (id, verzio) = {
+            let mut szerkeszto = proba.kezelo.szerkeszto.borrow_mut();
+            let id = szerkeszto.kep_id().ok_or("nincs aktív szerkesztőkép")?;
+            (id, szerkeszto.render_verzio_novelese())
+        };
+        let friss = szines_hisztogram(Rgb([220, 20, 40]));
+        let friss_szin = [220, 20, 40];
+        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
+            &proba.app,
+            &proba.kezelo.allapot,
+            &proba.kezelo.szerkeszto,
+            proba.kezelo.szerkeszto_munkas.as_ref(),
+            Eredmeny::SzerkesztoHisztogram {
+                id,
+                verzio,
+                kep: friss,
+            },
+        );
+        assert_eq!(hisztogram_elso_pixel(&proba)?, friss_szin);
+
+        let (id, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
+        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
+            &proba.app,
+            &proba.kezelo.allapot,
+            &proba.kezelo.szerkeszto,
+            proba.kezelo.szerkeszto_munkas.as_ref(),
+            Eredmeny::NagyHisztogram {
+                id,
+                megnyitas_sorszam,
+                foto,
+                kep: szines_hisztogram(Rgb([20, 220, 40])),
+                kamera_adat_bal: "NIKON D850".to_owned(),
+                kamera_adat_jobb: "1/2 s".to_owned(),
+            },
+        );
+        assert_eq!(
+            hisztogram_elso_pixel(&proba)?,
+            friss_szin,
+            "a késői nyitási görbe nem írhatja felül a frissebb szerkesztési görbét"
+        );
+        assert_eq!(proba.app.get_kamera_adat_bal().as_str(), "NIKON D850");
+        assert_eq!(proba.app.get_kamera_adat_jobb().as_str(), "1/2 s");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a stale hisztogrampróba szála pánikolt".to_owned())?
 }

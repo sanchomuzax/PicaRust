@@ -122,7 +122,7 @@ pub(crate) fn kamera_oszlopok(adat: &pr_meta::kamera::KameraAdatok) -> (String, 
     }
     if let Some(sec) = adat.expozicio_masodperc.filter(|ertek| *ertek > 0.0) {
         jobb.push(if sec < 1.0 {
-            format!("1/{} s", (1.0 / sec).round() as u64)
+            format!("1/{} s", (1.0 / sec).round_ties_even() as u64)
         } else {
             format!("{sec:.1} s")
         });
@@ -215,5 +215,15 @@ mod tesztek {
     fn a_kesve_erkezo_regi_hisztogram_nem_ervenyes() {
         assert!(eredmeny_ervenyes(8, 8));
         assert!(!eredmeny_ervenyes(8, 7));
+    }
+
+    #[test]
+    fn a_picasapy_zaridoje_python_fele_paros_kerekitest_hasznal() {
+        let adat = pr_meta::kamera::KameraAdatok {
+            expozicio_masodperc: Some(0.4),
+            ..pr_meta::kamera::KameraAdatok::default()
+        };
+
+        assert_eq!(super::kamera_oszlopok(&adat).1, "1/2 s");
     }
 }
