@@ -142,7 +142,7 @@ pub(crate) fn eredmeny_ervenyes(aktualis_verzio: u64, eredmeny_verzio: u64) -> b
 
 #[cfg(test)]
 mod tesztek {
-    use super::{eredmeny_ervenyes, Hisztogram};
+    use super::{eredmeny_ervenyes, Hisztogram, BIN_DB};
     use pr_thumbs::belyegkep::Pixelek;
 
     fn picasapy_meresi_minta() -> Pixelek {
@@ -153,24 +153,62 @@ mod tesztek {
                 rgb.extend([ertek, ertek / 2, (ertek / 4) * 4]);
             }
         }
-        Pixelek { szel: 16, mag: 16, rgb }
+        Pixelek {
+            szel: 16,
+            mag: 16,
+            rgb,
+        }
     }
 
     #[test]
-    fn a_picasapybol_mert_tizenhat_szor_tizenhatos_minta_skala_egyezik() {
+    fn a_picasapybol_mert_tizenhat_szor_tizenhatos_minta_skala_egyezik() -> Result<(), String> {
         let hisztogram = Hisztogram::szamol(&picasapy_meresi_minta());
+        let meres_ut = crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-hisztogram/hisztogram-meres.tsv",
+        )?;
+        let meres = std::fs::read_to_string(meres_ut).map_err(|hiba| hiba.to_string())?;
+        let mut vart = [[0.0; BIN_DB]; 3];
+        let mut olvasott = [[false; BIN_DB]; 3];
+        for (sorszam, sor) in meres.lines().enumerate() {
+            let Some((csatorna, maradek)) = sor.split_once('\t') else {
+                return Err(format!(
+                    "hibás hisztogrammérés a(z) {}. sorban",
+                    sorszam + 1
+                ));
+            };
+            let Some((bin, ertek)) = maradek.split_once('\t') else {
+                return Err(format!(
+                    "hibás hisztogrammérés a(z) {}. sorban",
+                    sorszam + 1
+                ));
+            };
+            let csatorna = match csatorna {
+                "r" => 0,
+                "g" => 1,
+                "b" => 2,
+                _ => return Err(format!("ismeretlen csatorna a(z) {}. sorban", sorszam + 1)),
+            };
+            let bin = bin.parse::<usize>().map_err(|hiba| hiba.to_string())?;
+            let ertek = ertek.parse::<f64>().map_err(|hiba| hiba.to_string())?;
+            if bin >= BIN_DB || olvasott[csatorna][bin] {
+                return Err(format!(
+                    "hibás vagy ismételt bin a(z) {}. sorban",
+                    sorszam + 1
+                ));
+            }
+            vart[csatorna][bin] = ertek;
+            olvasott[csatorna][bin] = true;
+        }
+        if olvasott.iter().flatten().any(|olvasva| !olvasva) {
+            return Err("a PicasaPy-mérés nem tartalmazza mind a 768 binértéket".to_owned());
+        }
 
         for bin in 0..256 {
-            assert!((hisztogram.voros[bin] - 0.166_666_666_666_666_66).abs() < 1e-12);
-            let vart_zold = if bin < 128 { 0.333_333_333_333_333_3 } else { 0.0 };
-            assert!((hisztogram.zold[bin] - vart_zold).abs() < 1e-12);
-            let vart_kek = if bin % 4 == 0 {
-                0.666_666_666_666_666_6
-            } else {
-                0.0
-            };
-            assert!((hisztogram.kek[bin] - vart_kek).abs() < 1e-12);
+            assert!((hisztogram.voros[bin] - vart[0][bin]).abs() < 1e-12);
+            assert!((hisztogram.zold[bin] - vart[1][bin]).abs() < 1e-12);
+            assert!((hisztogram.kek[bin] - vart[2][bin]).abs() < 1e-12);
         }
+        Ok(())
     }
 
     #[test]

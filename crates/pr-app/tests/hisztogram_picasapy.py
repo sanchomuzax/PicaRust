@@ -79,6 +79,8 @@ def qml_vizualis_elem(gyoker, nev: str, index: int | None = None):
 def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     from picasapy.app.histogram_helper import compute_rgb_histogram
 
+    kimenet.mkdir(parents=True, exist_ok=True)
+    (kimenet / "geometria.txt").write_text("", encoding="utf-8")
     minta = meresi_minta()
     meres = compute_rgb_histogram(minta)
     assert all(abs(ertek - 1 / 6) < 1e-12 for ertek in meres["r"])
@@ -86,9 +88,16 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     assert all(meres["g"][128 + i] == 0 for i in range(128))
     assert all(abs(meres["b"][i] - (2 / 3 if i % 4 == 0 else 0)) < 1e-12 for i in range(256))
     print("picasapy_minta R[0]=1/6 G[0]=1/3 B[0]=2/3")
+    (kimenet / "hisztogram-meres.tsv").write_text(
+        "".join(
+            f"{csatorna}\t{index}\t{ertek:.17g}\n"
+            for csatorna in ("r", "g", "b")
+            for index, ertek in enumerate(meres[csatorna])
+        ),
+        encoding="utf-8",
+    )
 
     racs.keptar_keszit = keptar_keszit
-    kimenet.mkdir(parents=True, exist_ok=True)
     app_mod, state, qt_app, ablak = talca._alkalmazas_felepit(picasapy, munka)
 
     from PySide6.QtCore import QObject, QPoint, QPointF, Qt
@@ -98,6 +107,7 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         for magassag in ABLAKMAGASSAGOK:
             ablak.resize(1000, magassag)
             varj(qt_app, lambda: round(ablak.height()) == magassag, "ablakméret")
+            varj(qt_app, lambda: round(ablak.width()) == 1000, "ablakszélesség")
             varj(
                 qt_app,
                 lambda: state.controller.photos.rowCount() > 0,
@@ -158,6 +168,12 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             if not kep.save(str(cel_kep)):
                 raise RuntimeError(f"a képernyőkép nem menthető: {cel_kep}")
             sarok = doboz.mapToScene(QPointF(0, 0))
+            geometria = (
+                f"{magassag} {round(sarok.x())} {round(sarok.y())} "
+                f"{round(doboz.property('width'))} {round(doboz.property('height'))}\n"
+            )
+            with (kimenet / "geometria.txt").open("a", encoding="utf-8") as fajl:
+                fajl.write(geometria)
             print(
                 f"picasapy ablak={magassag}: hisztogram="
                 f"({round(sarok.x())},{round(sarok.y())},"

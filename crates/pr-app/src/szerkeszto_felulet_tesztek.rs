@@ -31,6 +31,8 @@ use crate::{AppWindow, HibasavAllapot, MappaElem};
 mod effektfulek;
 #[path = "finomhangolas_felulet_tesztek.rs"]
 mod finomhangolas;
+#[path = "hisztogram_felulet_tesztek.rs"]
+mod hisztogram;
 #[path = "szerkeszto_param_felulet_tesztek.rs"]
 mod param_panel;
 #[path = "szerkeszto_param_idozites_tesztek.rs"]

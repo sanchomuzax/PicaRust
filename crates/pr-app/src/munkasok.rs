@@ -454,16 +454,19 @@ pub fn nagy_kep(
         let (kamera_adat_bal, kamera_adat_jobb) = crate::hisztogram::kamera_oszlopok(&kamera);
         let histogram_foto = foto.clone();
         // ha a program közben bezárult, nincs kinek küldeni
-        if ki.send(Eredmeny::Nagy {
-            id,
-            megnyitas_sorszam,
-            foto,
-            kep,
-            lanc,
-            crop,
-            filters_hiba,
-            eredeti,
-        }).is_ok() {
+        if ki
+            .send(Eredmeny::Nagy {
+                id,
+                megnyitas_sorszam,
+                foto,
+                kep,
+                lanc,
+                crop,
+                filters_hiba,
+                eredeti,
+            })
+            .is_ok()
+        {
             if let Some(kep) = hisztogram {
                 let _ = ki.send(Eredmeny::NagyHisztogram {
                     id,
