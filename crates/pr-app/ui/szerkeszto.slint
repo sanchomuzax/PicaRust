@@ -5,6 +5,7 @@ import { EffektParamPanel } from "effekt_param_panel.slint";
 import { VagasPanel } from "vagas_panel.slint";
 import { EditorRetouchPanel, RetouchAllapot } from "retouch_panel.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
+import { VorosszemPanel } from "vorosszem_panel.slint";
 export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot }
 
 export struct SzerkesztoAllapot {
@@ -342,10 +343,11 @@ export component EditorTabCommonFixes inherits Rectangle {
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c2 := ToolTile {
-        x: 181px; y: 0px; felirat: "Vörösszem"; ikon: @image-url("icons/vorosszem.svg"); muvelet: "redeye";
+        x: 181px; y: 0px; felirat: "Vörösszem"; ikon: @image-url("icons/vorosszem.svg"); muvelet: "redeye-enter";
         sugo: "A vörösszem-effektusok eltávolítása a fotóról";
-        elerheto: false; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        elerheto: true; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
         felfuggesztve: root.felfuggesztve;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
     c3 := ToolTile {
         x: 19px; y: 64px; felirat: "Jó napom van"; ikon: @image-url("icons/jo-napom-van.svg"); muvelet: "enhance";
@@ -630,7 +632,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         ? 10px + max(92px, min(414px, root.height - 79px)) : 376px;
 
     gyakori := EditorTabCommonFixes {
-        visible: root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch"
+        visible: root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye"
             && (EffektAllapot.ful == 0 || EffektAllapot.param-panel-felfuggesztve);
         x: 0px;
         y: 45px;
@@ -641,7 +643,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     finom := FinomhangolasFul {
-        visible: EffektAllapot.ful == 1 && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch";
+        visible: EffektAllapot.ful == 1 && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye";
         x: 0px;
         y: 45px;
         szerkesztheto: root.allapot.szerkesztheto;
@@ -655,7 +657,8 @@ export component PhotoViewerEditorPanel inherits Rectangle {
 
     effektek := EffektFul {
         visible: EffektAllapot.ful >= 2 && !EffektAllapot.param-panel-nyitva
-            && !EffektAllapot.param-panel-felfuggesztve && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch";
+            && !EffektAllapot.param-panel-felfuggesztve && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch"
+            && root.allapot.aktiv_eszkoz != "redeye";
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
@@ -663,7 +666,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
-        && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch": EffektParamPanel {
+        && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye": EffektParamPanel {
         x: 0px;
         y: 35px;
         width: 280px;
@@ -718,6 +721,11 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         ujranezheto: root.allapot.retouch_ujranezheto;
         alaphelyzet-engedelyezett: root.allapot.retouch_alaphelyzet;
         finomitas: root.allapot.retouch_cel_van;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
+    VorosszemPanel {
+        visible: root.allapot.aktiv_eszkoz == "redeye";
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
