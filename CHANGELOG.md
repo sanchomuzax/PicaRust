@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.67.0] - 2026-12-20
+
+- A szerkesztő Vörösszem gombja megnyitja a vörösszem-eszközt: automatikus és kézi kijelöléses javítás, Előnézet, Alaphelyzet, Alkalmaz és Mégse. (#598)
+- A Fájl menü Új album… sora megnyitja az Album tulajdonságai ablakot, és a megadott névvel, dátummal, hellyel és leírással új, üres albumot hoz létre. Jóváhagyás után az album még nem nyílik meg magától. (#602)
+- Az Exportálás első, nem látható szelete: a célmappába író motor beállításokkal, fájlnevekkel, bájthű másolással, területátlagolásos átméretezéssel és minőségfokozatokkal (#603).
+
 ## [0.66.0] - 2026-12-20
 
 - A Szöveg eszköz első, nem látható szelete: a `text=` felirat adatmodellje, hibás érték megőrzésével és a PicasaPy szerinti blokkhosszal (#597).
