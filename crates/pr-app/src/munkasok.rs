@@ -115,6 +115,15 @@ pub enum Eredmeny {
         sorszam: u64,
         javaslatok: Vec<crate::szerkeszto_vagas::VagasKeret>,
     },
+    /// A vörösszem-automatika eredménye a háttérszálról (#598). A felület csak akkor fogadja el,
+    /// ha a kép, az útvonal és a keresési sorszám is ugyanaz, mint a kéréskor, és az eszköz
+    /// még nyitva van.
+    VorosszemAuto {
+        id: usize,
+        foto: PathBuf,
+        sorszam: u64,
+        eredmeny: crate::szerkeszto_munkas::VorosszemAutoEredmeny,
+    },
     /// A beállításfájlból háttérben beolvasott egyéni vágási képarányok (#552).
     VagasEgyeniAranyok {
         lista: Vec<crate::vagas_arany::EgyeniArany>,

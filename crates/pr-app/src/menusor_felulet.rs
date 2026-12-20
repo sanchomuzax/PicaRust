@@ -64,6 +64,8 @@ pub enum Parancs {
     IndexkepMeret(u16),
     /// Az „Áthelyezés új mappába” ablak (#548); igaz, ha a kép helyi menüjéből.
     UjMappaba(bool),
+    /// Fájl > Új album (#602): az Album tulajdonságai ablak.
+    UjAlbum,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -72,6 +74,7 @@ struct ProgramAllapot {
     nezo_nyitva: bool,
     mappak: usize,
     aktiv_mappa_van_kep: bool,
+    van_aktualis_mappa: bool,
     van_kep: bool,
     van_kijeloles: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
@@ -103,7 +106,9 @@ impl ProgramAllapot {
         Self {
             nezo_nyitva,
             mappak: mappalista.row_count(),
-            aktiv_mappa_van_kep: aktiv_mappa.is_some_and(|mappa| mappa.db > 0),
+            aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
+            van_aktualis_mappa: aktiv_mappa
+                .is_some_and(|mappa| mappa.fajta == "folder" && !mappa.ut.is_empty()),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
             album_nezet: !app.get_aktiv_album().is_empty(),
@@ -143,6 +148,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
+        "menuFileNewAlbum" => Some(Parancs::UjAlbum),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -213,6 +219,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Kilepes => true,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => !allapot.nezo_nyitva && (*helyi || allapot.van_kijeloles),
+        // aktuális mappa nélkül nincs hova menteni az albumot
+        Parancs::UjAlbum => allapot.van_aktualis_mappa,
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
@@ -441,7 +449,14 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
-        Parancs::UjMappaba(_) => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(),
+        Parancs::UjMappaba(_) => {
+            app.global::<crate::UjMappaAllapot>().set_album_mod(false);
+            app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert();
+        }
+        Parancs::UjAlbum => {
+            app.global::<crate::UjMappaAllapot>().set_album_mod(true);
+            app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert();
+        }
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),

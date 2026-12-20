@@ -43,6 +43,8 @@ mod param_panel_nagy_kep;
 mod param_panel_zaro;
 #[path = "szerkeszto_retouch_felulet_tesztek.rs"]
 mod retouch;
+#[path = "szerkeszto_vorosszem_felulet_tesztek.rs"]
+mod vorosszem;
 
 const VARAKOZAS: Duration = Duration::from_secs(5);
 
@@ -590,11 +592,11 @@ fn a_szerkeszto_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String
     let mut py_kep = image::open(&py_kep_ut)
         .map_err(|h| h.to_string())?
         .into_rgb8();
-    // Két csempe (Vörösszem, Szöveg) nálunk még nem elérhető,
+    // Egy csempe (Szöveg) nálunk még nem elérhető,
     // ezért 0,4-es áttetszőséggel halványított, míg a mérce képén aktív. A Vágás és
-    // a Kiegyenesítés a #552, a Retusálás a #596 óta már aktív. Az összevetés előtt
-    // csak a két inaktívat keverjük a panel (226, 226, 226) hátteréhez.
-    for (cx, cy) in [(181_u32, 120_u32), (100, 248)] {
+    // a Kiegyenesítés a #552, a Retusálás a #596, a Vörösszem a #598 óta már aktív.
+    // Az összevetés előtt csak az inaktívat keverjük a panel (226, 226, 226) hátteréhez.
+    for (cx, cy) in [(100_u32, 248_u32)] {
         for y in cy..cy + 64 {
             for x in cx..cx + 80 {
                 let p = py_kep.get_pixel_mut(x, y);

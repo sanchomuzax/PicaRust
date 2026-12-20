@@ -47,6 +47,7 @@ pub(crate) struct Szerkeszto {
     // megérintett csúszka nulla állása is valódi érték, nem jelölő (#596).
     retouch_csuszka: Option<f64>,
     retouch_ecset: Option<f64>,
+    vorosszem: vorosszem::VorosszemPuffer,
     finom_latogatas: Option<finomhangolas::FinomLatogatas>,
     finom_csuszkak: finomhangolas::FinomErtekek,
     finom_megszakitas_elotti: Option<finomhangolas::FinomErtekek>,
@@ -106,6 +107,7 @@ impl Szerkeszto {
         self.deritofeny_latogatas_alap = None;
         self.effekt_piszkozat = None;
         self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
+        self.vorosszem_puffer_torlese();
         self.finom_latogatas_lezar();
         if self.aktiv_eszkoz != "crop" {
             self.aktiv_eszkoz.clear();
@@ -133,6 +135,7 @@ impl Szerkeszto {
         self.deritofeny_latogatas_alap = None;
         self.effekt_piszkozat = None;
         self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
+        self.vorosszem_puffer_torlese();
         self.finom_latogatas_lezar();
         self.aktiv_eszkoz.clear();
         self.forras_meret = (1, 1);
@@ -742,6 +745,8 @@ mod vagas_muveletek;
 
 #[path = "szerkeszto_retouch.rs"]
 mod retouch;
+#[path = "szerkeszto_vorosszem.rs"]
+mod vorosszem;
 
 #[cfg(test)]
 #[path = "szerkeszto_tesztek.rs"]

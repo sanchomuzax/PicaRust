@@ -238,6 +238,26 @@ pub(super) fn feldolgoz_eredmenyt(
             );
             None
         }
+        Eredmeny::VorosszemAuto {
+            id,
+            foto,
+            sorszam,
+            eredmeny,
+        } => {
+            let mut sz = szerkeszto.borrow_mut();
+            if sz.kep_id() == Some(id) && sz.foto_ut() == Some(foto.as_path()) {
+                if let Some(lanc) = sz.vorosszem_auto_eredmeny(sorszam, eredmeny) {
+                    if let (Some(munkas), Some(elonezet)) = (munkas, sz.elonezet()) {
+                        let verzio = sz.verzio();
+                        let crop = sz.crop().map(str::to_owned);
+                        app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                        nezo_vagas_felulet::vorosszem_szinkron(app, &sz);
+                        munkas.render(id, verzio, elonezet, lanc, crop);
+                    }
+                }
+            }
+            None
+        }
         Eredmeny::VagasEgyeniAranyok {
             lista,
             torles_kihagyva,

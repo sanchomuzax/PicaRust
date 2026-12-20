@@ -6,6 +6,7 @@ import { CropOverlay, VagasAllapot } from "vagas.slint";
 import { EditorTiltToolBar, StraightenGridOverlay } from "kiegyenesites.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
 import { FinomAllapot } from "finomhangolas.slint";
+import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
 
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
@@ -124,6 +125,13 @@ export component NezoSzerkeszto inherits Rectangle {
             sel-van <=> VagasAllapot.sel-van;
             aktiv-arany: panel.vagas-aktiv-arany;
             elonezet-tartva: panel.vagas-elonezet-tartva;
+        }
+
+        if root.allapot.aktiv_eszkoz == "redeye": VorosszemRegey {
+            x: kep-terulet.festett-x;
+            y: kep-terulet.festett-y;
+            width: kep-terulet.festett-szel;
+            height: kep-terulet.festett-mag;
         }
 
         if root.allapot.aktiv_eszkoz == "tilt": StraightenGridOverlay {
@@ -264,6 +272,11 @@ export component NezoSzerkeszto inherits Rectangle {
             font-size: 12px;
             vertical-alignment: center;
         }
+    }
+
+    if VorosszemAllapot.figyelmeztetes: VorosszemFigyelmeztetes {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
     if felso-sav.sugo-szoveg != "": Eszkoztipp {

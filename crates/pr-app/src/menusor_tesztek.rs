@@ -594,6 +594,7 @@ fn a_leltar_billentyusorai_egyeznek_a_modell_gyorsbillentyuivel() {
 #[test]
 fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_kodhoz() {
     let vart = [
+        "menuFileNewAlbum",
         "menuFileAddFolder",
         "menuFileMoveToNewFolder",
         "menuFileLocate",
