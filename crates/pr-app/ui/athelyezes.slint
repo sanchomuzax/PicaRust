@@ -32,12 +32,12 @@ export global AthelyezesAllapot {
     in property <float> arany;
     // 0: Mégse, 1: elfogadás (ütközésnél átnevezés), 2: kihagyás, 3: Enter
     callback valasz(int);
+    callback torles-kert(); callback torles-valasz(int);
+    in property <bool> torles-jelolo;
     public function billentyu(szoveg: string) {
-        if (szoveg == Key.Escape) {
-            self.valasz(0);
-        } else if (szoveg == Key.Return) {
-            self.valasz(3);
-        }
+        if (self.torles-jelolo && (szoveg == Key.Escape || szoveg == Key.Return)) { self.torles-valasz(0); }
+        else if (!self.torles-jelolo && szoveg == Key.Escape) { self.valasz(0); }
+        else if (!self.torles-jelolo && szoveg == Key.Return) { self.valasz(3); }
     }
 }
 
@@ -98,13 +98,13 @@ export component AthelyezesReteg inherits Rectangle {
             x: parent.width - 91px - self.width;
             y: parent.height - 31px;
             felirat: AthelyezesAllapot.gomb;
-            kattintva => { AthelyezesAllapot.valasz(1); }
+            kattintva => { if (AthelyezesAllapot.torles-jelolo) { AthelyezesAllapot.torles-valasz(1); } else { AthelyezesAllapot.valasz(1); } }
         }
         if root.lap == AthelyezesLap.megerosites: Gomb {
             x: parent.width - 6px - self.width;
             y: parent.height - 31px;
             felirat: "Mégse";
-            kattintva => { AthelyezesAllapot.valasz(0); }
+            kattintva => { if (AthelyezesAllapot.torles-jelolo) { AthelyezesAllapot.torles-valasz(0); } else { AthelyezesAllapot.valasz(0); } }
         }
         // a PicasaPy gombsora itt szélesebb a lapnál: a Mégse kilóg a keretből
         if root.lap == AthelyezesLap.utkozes: Gomb {

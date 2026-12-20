@@ -64,6 +64,7 @@ pub enum Parancs {
     IndexkepMeret(u16),
     /// Az „Áthelyezés új mappába” ablak (#548); igaz, ha a kép helyi menüjéből.
     UjMappaba(bool),
+    LemezrolTorles,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -160,6 +161,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
+        "menuFileDelete" => Some(Parancs::LemezrolTorles),
         "contextMenuLocate" => Some(Parancs::LemezenKereses(Cel::HelyiKepek)),
         "menuFolderLocate" => Some(Parancs::LemezenKereses(Cel::Mappa)),
         "folderMenuLocate" | "hierMenuLocateOnDisk" => {
@@ -204,6 +206,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
+        ParancsAzonosito::LemezrolTorles => Some(Parancs::LemezrolTorles),
         _ => None,
     }
 }
@@ -235,6 +238,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::TarsitasProgram(_)
         | Parancs::LemezenKereses(Cel::HelyiMappa) => !allapot.nezo_nyitva,
         Parancs::LemezenKereses(Cel::Kepek) => allapot.nezo_nyitva || allapot.van_kijeloles,
+        Parancs::LemezrolTorles => !allapot.album_nezet && !allapot.nezo_nyitva && allapot.van_kijeloles,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
         Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
         // a PicasaPy `folderLocateEnabled` szabálya
@@ -442,6 +446,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     match parancs {
         Parancs::Kilepes => kilep(),
         Parancs::UjMappaba(_) => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(),
+        Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
