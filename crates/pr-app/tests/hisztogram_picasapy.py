@@ -1,0 +1,195 @@
+"""A #611 mért 16x16-os RGB-mintája és PicasaPy offscreen képmérője.
+
+Használat:
+
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+      "$HOME/Documents/PicasaPy/.venv/bin/python" \
+      crates/pr-app/tests/hisztogram_picasapy.py \
+      --munka .tmp/hisztogram-picasapy \
+      --kimenet crates/pr-app/referencia/picasapy-hisztogram
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import racs_kep_picasapy as racs  # noqa: E402
+import talca_csuszka_picasapy as talca  # noqa: E402
+
+SAMPLE_SZEL = 16
+ABLAKMAGASSAGOK = (675, 680, 685)
+EREDETI_KEPTAR_KESZIT = racs.keptar_keszit
+
+
+def meresi_minta():
+    import numpy as np
+
+    kep = np.empty((SAMPLE_SZEL, SAMPLE_SZEL, 3), dtype=np.uint8)
+    for y in range(SAMPLE_SZEL):
+        for x in range(SAMPLE_SZEL):
+            ertek = y * SAMPLE_SZEL + x
+            kep[y, x] = (ertek, ertek // 2, (ertek // 4) * 4)
+    return kep
+
+
+def keptar_keszit(gyoker: Path, _picasapy: Path):
+    from PIL import Image
+
+    kepek = EREDETI_KEPTAR_KESZIT(gyoker, _picasapy)
+    regi_ut = gyoker / "2024-nyar" / "kep-0.jpg"
+    ut = gyoker / "2024-nyar" / "kep-0.png"
+    minta = meresi_minta()
+    nagy = minta.repeat(32, axis=0).repeat(32, axis=1)
+    Image.fromarray(nagy, mode="RGB").save(ut, format="PNG")
+    regi_ut.unlink()
+    ido = 1_700_000_000
+    os.utime(ut, (ido, ido))
+    return kepek
+
+
+def varj(qt_app, feltetel, leiras: str, masodperc: float = 10.0):
+    hatarido = time.monotonic() + masodperc
+    while time.monotonic() < hatarido:
+        qt_app.processEvents()
+        if feltetel():
+            return
+        time.sleep(0.05)
+    raise RuntimeError(f"időtúllépés: {leiras}")
+
+
+def qml_vizualis_elem(gyoker, nev: str, index: int | None = None):
+    """Keresés a QQuickItem vizuális fáján, a ListView-delegátumokkal együtt."""
+    vizsgalando = [gyoker]
+    while vizsgalando:
+        elem = vizsgalando.pop()
+        if elem.objectName() == nev:
+            szulo = elem.parentItem()
+            if index is None or (szulo is not None and szulo.property("index") == index):
+                return elem
+        vizsgalando.extend(elem.childItems())
+    return None
+
+
+def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+    from picasapy.app.histogram_helper import compute_rgb_histogram
+
+    minta = meresi_minta()
+    meres = compute_rgb_histogram(minta)
+    assert all(abs(ertek - 1 / 6) < 1e-12 for ertek in meres["r"])
+    assert all(abs(ertek - 1 / 3) < 1e-12 for ertek in meres["g"][:128])
+    assert all(meres["g"][128 + i] == 0 for i in range(128))
+    assert all(abs(meres["b"][i] - (2 / 3 if i % 4 == 0 else 0)) < 1e-12 for i in range(256))
+    print("picasapy_minta R[0]=1/6 G[0]=1/3 B[0]=2/3")
+
+    racs.keptar_keszit = keptar_keszit
+    kimenet.mkdir(parents=True, exist_ok=True)
+    app_mod, state, qt_app, ablak = talca._alkalmazas_felepit(picasapy, munka)
+
+    from PySide6.QtCore import QObject, QPoint, QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    try:
+        for magassag in ABLAKMAGASSAGOK:
+            ablak.resize(1000, magassag)
+            varj(qt_app, lambda: round(ablak.height()) == magassag, "ablakméret")
+            varj(
+                qt_app,
+                lambda: state.controller.photos.rowCount() > 0,
+                "a képmodell betöltése",
+            )
+            ablak.setProperty("selectedIndexes", [0])
+            ablak.setProperty("selectedIndex", 0)
+            racs._var_allando_kepre(qt_app, ablak)
+
+            cel = qml_vizualis_elem(ablak.contentItem(), "thumbMouseArea", 0)
+            if cel is None:
+                racs_kep = racs._var_allando_kepre(qt_app, ablak)
+                racs_kep.save(str(munka / "racs-debug.png"))
+                nevek = [
+                    str(elem.objectName())
+                    for elem in ablak.findChildren(QObject)
+                    if elem.objectName()
+                ]
+                grid = ablak.findChild(QObject, "photoGrid")
+                csoportok = state.controller.feedGroups
+                feed_adat = grid.property("model") if grid is not None else None
+                raise RuntimeError(
+                    "a rács thumbMouseArea eleme nem található; "
+                    f"photoGrid={grid is not None}; photos={state.controller.photos.rowCount()}; "
+                    f"grid.count={grid.property('count') if grid else None}; "
+                    f"feedGroups={csoportok}; model={feed_adat}; "
+                    f"currentFolder={state.controller.currentFolder}; "
+                    f"QML elemek: {nevek[:80]}"
+                )
+            sarok = cel.mapToScene(QPointF(0, 0))
+            pont = QPoint(
+                round(float(sarok.x()) + float(cel.property("width")) / 2),
+                round(float(sarok.y()) + float(cel.property("height")) / 2),
+            )
+            QTest.mouseDClick(ablak, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pont)
+
+            viewer = None
+            varj(
+                qt_app,
+                lambda: ablak.findChild(QObject, "photoViewer") is not None,
+                "a képnéző megnyitása dupla kattintással",
+            )
+            viewer = ablak.findChild(QObject, "photoViewer")
+            varj(
+                qt_app,
+                lambda: bool(state.edit_controller._photo_id),
+                "a szerkesztett előnézet betöltése",
+            )
+            doboz = qml_vizualis_elem(ablak.contentItem(), "viewerHistogramBox")
+            if doboz is None:
+                raise RuntimeError("a HistogramBox nem található a képnézőben")
+            adat = doboz.property("histogramData")
+            if not adat or len(adat.get("r", [])) != 256:
+                raise RuntimeError("a PicasaPy hisztogram nem töltődött be")
+
+            kep = racs._var_allando_kepre(qt_app, ablak)
+            cel_kep = kimenet / f"picasapy-hisztogram-{magassag}.png"
+            if not kep.save(str(cel_kep)):
+                raise RuntimeError(f"a képernyőkép nem menthető: {cel_kep}")
+            sarok = doboz.mapToScene(QPointF(0, 0))
+            print(
+                f"picasapy ablak={magassag}: hisztogram="
+                f"({round(sarok.x())},{round(sarok.y())},"
+                f"{round(doboz.property('width'))}x{round(doboz.property('height'))})"
+            )
+            QTest.keyClick(ablak, Qt.Key.Key_Escape)
+            varj(
+                qt_app,
+                lambda: not bool(viewer.property("visible")),
+                "vissza a rácsba",
+            )
+    finally:
+        state.controller.shutdown()
+        state.screen_capture_controller.shutdown()
+        state.edit_controller.cancelPendingPreview()
+        state.edit_controller.waitForBackgroundWorkers(2.0)
+        app_mod._shutdown_application_qml(state, 0)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--picasapy", type=Path, default=Path.home() / "Documents" / "PicasaPy")
+    parser.add_argument("--munka", required=True, type=Path)
+    parser.add_argument(
+        "--kimenet",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "referencia" / "picasapy-hisztogram",
+    )
+    args = parser.parse_args()
+    kepeket_keszit(args.picasapy.expanduser().resolve(), args.munka.resolve(), args.kimenet.resolve())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

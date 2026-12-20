@@ -467,7 +467,9 @@ impl Kezelo {
                 rejtett_kepek_felulet::csere_valasz(self, app, parbeszed);
             }
             Eredmeny::Nagy { .. }
+            | Eredmeny::NagyHisztogram { .. }
             | Eredmeny::SzerkesztoKep { .. }
+            | Eredmeny::SzerkesztoHisztogram { .. }
             | Eredmeny::SzerkesztoMentes { .. }
             | Eredmeny::VagasJavaslatok { .. }
             | Eredmeny::VagasEgyeniAranyok { .. }

@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod formatumok;
+pub mod kamera;
 pub mod gps;
 pub mod iptc;
 pub mod objektiv;

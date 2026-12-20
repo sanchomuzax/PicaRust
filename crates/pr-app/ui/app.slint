@@ -57,6 +57,9 @@ export component AppWindow inherits Window {
     in property <bool> nezo-rovid-allapot: false;
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
+    in property <image> hisztogram-kep;
+    in property <string> kamera-adat-bal;
+    in property <string> kamera-adat-jobb;
     in property <string> nezo-cim;
     in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";
@@ -635,6 +638,9 @@ export component AppWindow inherits Window {
             x: 0px; y: MenuAllapot.magassag; width: root.width;
             height: root.height - MenuAllapot.magassag - 105px;
             kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
+            hisztogram-kep: root.hisztogram-kep;
+            kamera-adat-bal: root.kamera-adat-bal;
+            kamera-adat-jobb: root.kamera-adat-jobb;
             esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
             vissza => { root.vissza(); }
         }

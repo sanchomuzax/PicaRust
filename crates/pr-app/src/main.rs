@@ -19,6 +19,7 @@ mod finomhangolas_minta;
 mod elso_inditas;
 mod feladat;
 mod felulet;
+mod hisztogram;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;

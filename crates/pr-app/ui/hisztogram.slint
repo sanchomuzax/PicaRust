@@ -1,0 +1,70 @@
+// A képnéző alsó hisztogram- és fényképezőgép-adat doboza (#611).
+export component HistogramBox inherits Rectangle {
+    in property <image> kep;
+    in property <string> kamera-bal;
+    in property <string> kamera-jobb;
+
+    width: 238px;
+    height: 144px;
+    background: #e2e2e2;
+    border-width: 1px;
+    border-color: #b5b5b5;
+    border-radius: 3px;
+
+    Text {
+        x: 13px;
+        y: 4px;
+        width: 213px;
+        height: 11px;
+        text: "Hisztogram és fényképezőgép-adatok";
+        font-size: 9px;
+        color: #333333;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+
+    Image {
+        x: 13px;
+        y: 25px;
+        width: 213px;
+        height: 59px;
+        source: root.kep;
+        image-fit: fill;
+    }
+
+    if root.kamera-bal == "" && root.kamera-jobb == "": Text {
+        x: 13px;
+        y: 82px;
+        width: 213px;
+        height: 41px;
+        text: "Nincs elérhető EXIF-adat.";
+        font-size: 10px;
+        font-italic: true;
+        color: #333333;
+        vertical-alignment: top;
+    }
+
+    if root.kamera-bal != "": Text {
+        x: 13px;
+        y: 82px;
+        width: 138px;
+        height: 41px;
+        text: root.kamera-bal;
+        font-size: 9px;
+        color: #333333;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+
+    if root.kamera-jobb != "": Text {
+        x: 157px;
+        y: 82px;
+        width: 69px;
+        height: 41px;
+        text: root.kamera-jobb;
+        font-size: 9px;
+        color: #333333;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+}

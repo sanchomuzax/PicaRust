@@ -71,6 +71,21 @@ pub enum Eredmeny {
         verzio: u64,
         kep: Result<Pixelek, String>,
     },
+    /// A megnyitott kép hisztogramja és EXIF-összefoglalója.
+    NagyHisztogram {
+        id: usize,
+        megnyitas_sorszam: u64,
+        foto: Foto,
+        kep: Pixelek,
+        kamera_adat_bal: String,
+        kamera_adat_jobb: String,
+    },
+    /// A háttér-render eredményéhez tartozó hisztogram.
+    SzerkesztoHisztogram {
+        id: usize,
+        verzio: u64,
+        kep: Pixelek,
+    },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
         id: usize,
@@ -428,8 +443,18 @@ pub fn nagy_kep(
             }
             Err(_) => (None, None),
         };
+        let hisztogram = kep
+            .as_ref()
+            .map(crate::hisztogram::Hisztogram::szamol)
+            .map(|hisztogram| hisztogram.kep());
+        let kamera = std::fs::read(&foto.ut)
+            .ok()
+            .map(|bajtok| pr_meta::kamera::olvas(&bajtok))
+            .unwrap_or_default();
+        let (kamera_adat_bal, kamera_adat_jobb) = crate::hisztogram::kamera_oszlopok(&kamera);
+        let histogram_foto = foto.clone();
         // ha a program közben bezárult, nincs kinek küldeni
-        let _ = ki.send(Eredmeny::Nagy {
+        if ki.send(Eredmeny::Nagy {
             id,
             megnyitas_sorszam,
             foto,
@@ -438,7 +463,18 @@ pub fn nagy_kep(
             crop,
             filters_hiba,
             eredeti,
-        });
+        }).is_ok() {
+            if let Some(kep) = hisztogram {
+                let _ = ki.send(Eredmeny::NagyHisztogram {
+                    id,
+                    megnyitas_sorszam,
+                    foto: histogram_foto,
+                    kep,
+                    kamera_adat_bal,
+                    kamera_adat_jobb,
+                });
+            }
+        }
     });
 }
 

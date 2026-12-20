@@ -9,6 +9,9 @@ import { FinomAllapot } from "finomhangolas.slint";
 
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
+    in property <image> hisztogram-kep;
+    in property <string> kamera-adat-bal;
+    in property <string> kamera-adat-jobb;
     in property <string> cim;
     in property <SzerkesztoAllapot> allapot;
     callback esemeny(string, float);
@@ -36,6 +39,9 @@ export component NezoSzerkeszto inherits Rectangle {
         x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
         allapot: root.allapot;
         kep: root.kep;
+        hisztogram-kep: root.hisztogram-kep;
+        kamera-adat-bal: root.kamera-adat-bal;
+        kamera-adat-jobb: root.kamera-adat-jobb;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 

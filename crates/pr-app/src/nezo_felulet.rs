@@ -163,6 +163,42 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
+        Eredmeny::NagyHisztogram {
+            id,
+            megnyitas_sorszam,
+            foto,
+            kep,
+            kamera_adat_bal,
+            kamera_adat_jobb,
+        } => {
+            let allapot = allapot.borrow();
+            let aktualis = allapot.nezett.filter(|&aktualis_id| {
+                allapot.fotok.get(aktualis_id) == Some(&foto)
+                    && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+            });
+            if let Some(aktualis_id) = aktualis {
+                if aktualis_id != id {
+                    naplo(&format!(
+                        "hisztogram képazonosítója mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
+                    ));
+                }
+            }
+            if aktualis.is_some() && szerkeszto.borrow().aktiv_eszkoz().is_empty() {
+                app.set_hisztogram_kep(kep_slintbe(&kep));
+                app.set_kamera_adat_bal(kamera_adat_bal.into());
+                app.set_kamera_adat_jobb(kamera_adat_jobb.into());
+            }
+            None
+        }
+        Eredmeny::SzerkesztoHisztogram { id, verzio, kep } => {
+            let szerkeszto = szerkeszto.borrow();
+            if szerkeszto.kep_id() == Some(id)
+                && crate::hisztogram::eredmeny_ervenyes(szerkeszto.verzio(), verzio)
+            {
+                app.set_hisztogram_kep(kep_slintbe(&kep));
+            }
+            None
+        }
         Eredmeny::SzerkesztoMentes {
             id,
             foto,
@@ -225,6 +261,9 @@ fn megnyitas_frissitessel(
 ) -> bool {
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        app.set_hisztogram_kep(Image::default());
+        app.set_kamera_adat_bal("".into());
+        app.set_kamera_adat_jobb("".into());
         szerkeszto.borrow_mut().betoltes_kezdese(id);
         frissit_effekt_param_panel(app, &szerkeszto.borrow());
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
