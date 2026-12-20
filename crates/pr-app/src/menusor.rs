@@ -115,6 +115,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// A Nézet ▸ Kis és Normál indexképek a csúszka útján 96, illetve 144 képpontra állítja a rácsot.
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
+    "menuFileNewAlbum",
     "menuFileAddFolder",
     "menuFileMoveToNewFolder",
     "menuFileLocate",
