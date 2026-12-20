@@ -200,7 +200,7 @@ mod tesztek {
             olvasott[csatorna][bin] = true;
         }
         if olvasott.iter().flatten().any(|olvasva| !olvasva) {
-            return Err("a PicasaPy-mérés nem tartalmazza mind a 768 binértéket".to_owned());
+            return Err("a PicasaPy-mérés nem tartalmazza mind a 768 sávértéket".to_owned());
         }
 
         for bin in 0..256 {
