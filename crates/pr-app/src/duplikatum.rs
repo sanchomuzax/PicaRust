@@ -76,7 +76,7 @@ where
         if self.leallt_e() {
             return true;
         }
-        if !vegso && kesz % HALADAS_LEPES != 0 {
+        if !vegso && !kesz.is_multiple_of(HALADAS_LEPES) {
             return false;
         }
         if (self.haladas)(fazis, kesz, self.osszes) {
@@ -345,7 +345,7 @@ fn hasonlo_csoportositas(
         for i in 0..egyedi.len() {
             for j in (i + 1)..egyedi.len() {
                 vizsgalt += 1;
-                if vizsgalt % 4096 == 0 && megszakit() {
+                if vizsgalt.is_multiple_of(4096) && megszakit() {
                     return None;
                 }
                 if keres_gyoker(&mut szulo, egyedi[i].1) == keres_gyoker(&mut szulo, egyedi[j].1) {
@@ -375,7 +375,7 @@ fn hasonlo_csoportositas(
                 for a in 0..vodor.len() {
                     for b in (a + 1)..vodor.len() {
                         vizsgalt += 1;
-                        if vizsgalt % 4096 == 0 && megszakit() {
+                        if vizsgalt.is_multiple_of(4096) && megszakit() {
                             return None;
                         }
                         let ri = egyedi[vodor[a]].1;

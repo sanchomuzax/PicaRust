@@ -27,9 +27,10 @@ use crate::duplikatum::{
 use crate::kijeloles::Kijeloles;
 use crate::lomtar::kep_kukaba;
 use crate::munkasok::{figyelt_gyokerek, picasa_gyorskulcs, Eredmeny, INDEX_FAJL};
-use crate::racs_felulet::FeluletiEsemeny;
+use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
-use crate::{AppWindow, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
+use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
+use crate::AppWindow;
 
 const HASH_FLUSHLIMIT: usize = 200;
 const HALADAS_KOZ: Duration = Duration::from_millis(60);
@@ -66,6 +67,17 @@ enum HatterUzenet {
         hibak: Vec<String>,
         friss_mappak: Option<(Vec<Mappa>, pr_scan::Valtozasok)>,
     },
+}
+
+struct MuveletMunka {
+    generacio: u64,
+    torlendok: Vec<PathBuf>,
+    kukaba: bool,
+    teszt_kuka: Option<PathBuf>,
+    gyoker: PathBuf,
+    gyorstar: Option<PathBuf>,
+    elozo_mappak: Vec<Mappa>,
+    kuldo: Sender<HatterUzenet>,
 }
 
 enum HatokorCel {
@@ -332,7 +344,7 @@ impl DuplikatumKezelo {
         };
 
         let rejtettek = app
-            .global::<crate::RejtettJelszoAllapot>()
+            .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
             .get_rejtettek_latszanak();
         let gyorstar = gyorstar.map(Path::to_path_buf);
         let kuldo = self.hatter_ki.clone();
@@ -462,9 +474,16 @@ impl DuplikatumKezelo {
                 let teszt_kuka = teszt_kuka;
                 #[cfg(not(test))]
                 let teszt_kuka: Option<PathBuf> = None;
-                muvelet_hatterszalon(
-                    generacio, torlendok, kukaba, teszt_kuka, gyoker, gyorstar, regiek, kuldo,
-                );
+                muvelet_hatterszalon(MuveletMunka {
+                    generacio,
+                    torlendok,
+                    kukaba,
+                    teszt_kuka,
+                    gyoker,
+                    gyorstar,
+                    elozo_mappak: regiek,
+                    kuldo,
+                });
             });
     }
 
@@ -519,7 +538,7 @@ fn aktiv_mappa_ut(app: &AppWindow, allapot: &Allapot) -> Option<PathBuf> {
     if elem.fajta == "folder" && !elem.ut.is_empty() {
         Some(PathBuf::from(elem.ut.as_str()))
     } else {
-        allapot.mappa_utja(0)
+        allapot.mappa_utja(0).map(PathBuf::from)
     }
 }
 
@@ -782,16 +801,17 @@ fn keres_hatterszalon(
     });
 }
 
-fn muvelet_hatterszalon(
-    generacio: u64,
-    torlendok: Vec<PathBuf>,
-    kukaba: bool,
-    teszt_kuka: Option<PathBuf>,
-    gyoker: PathBuf,
-    gyorstar: Option<PathBuf>,
-    elozo_mappak: Vec<Mappa>,
-    kuldo: Sender<HatterUzenet>,
-) {
+fn muvelet_hatterszalon(munka: MuveletMunka) {
+    let MuveletMunka {
+        generacio,
+        torlendok,
+        kukaba,
+        teszt_kuka,
+        gyoker,
+        gyorstar,
+        elozo_mappak,
+        kuldo,
+    } = munka;
     let mut feloldott = HashSet::new();
     let mut hibak = Vec::new();
 

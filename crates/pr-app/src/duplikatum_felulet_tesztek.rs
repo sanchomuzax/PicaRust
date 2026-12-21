@@ -15,7 +15,7 @@ use super::racs_tesztek::Proba;
 use super::InduloAllapot;
 use crate::munkasok::INDEX_FAJL;
 use crate::racsmodell::Allapot;
-use crate::{DuplikatumAllapot, MenuAllapot};
+use crate::felulet_generalt::DuplikatumAllapot;
 
 struct TesztKonyvtar(PathBuf);
 
@@ -92,64 +92,7 @@ fn varj_feltetelre(proba: &mut Proba, mut feltetel: impl FnMut(&Proba) -> bool) 
 }
 
 fn valodi_eszközok_duplikatum_menu(proba: &mut Proba) -> Result<(), String> {
-    rajzol(proba);
-    let menu = proba.app.global::<MenuAllapot>();
-    menu.invoke_nyisd(6);
-    rajzol(proba);
-
-    let eszkozok_panel = usize::try_from(menu.get_nyitott())
-        .map_err(|_| "nem nyílt meg az Eszközök menü".to_owned())?;
-    let (kiserleti_sor, kiserleti_panel) = {
-        let panel_adat = menu
-            .get_panelek()
-            .row_data(eszkozok_panel)
-            .ok_or("hiányzik az Eszközök menü panelje")?;
-        let sor = panel_adat
-            .tetelek
-            .iter()
-            .position(|t| t.azonosito == "menuToolsExperimental")
-            .ok_or("hiányzik a Kísérleti almenü")?;
-        let almenu = usize::try_from(
-            panel_adat
-                .tetelek
-                .row_data(sor)
-                .ok_or("hiányzik a sor")?
-                .almenu,
-        )
-        .map_err(|_| "a Kísérleti tételnek nincs almenüje".to_owned())?;
-        (sor, almenu)
-    };
-    let (_, _, kx, ky, ksz, km) = proba
-        .menupontok
-        .borrow()
-        .iter()
-        .rfind(|m| usize::try_from(m.0).ok() == Some(eszkozok_panel) && usize::try_from(m.1).ok() == Some(kiserleti_sor))
-        .copied()
-        .ok_or("a Kísérleti menüpont nem rajzolódott ki")?;
-    proba.kattint(kx + ksz / 2.0, ky + km / 2.0, &[]);
-    rajzol(proba);
-
-    let dedup_sor = {
-        let panel_adat = menu
-            .get_panelek()
-            .row_data(kiserleti_panel)
-            .ok_or("hiányzik a Kísérleti almenü panelje")?;
-        panel_adat
-            .tetelek
-            .iter()
-            .position(|t| t.azonosito == "menuToolsDedupManager")
-            .ok_or("hiányzik a Másodpéldányok kezelése… tétel")?
-    };
-    let (_, _, dx, dy, dsz, dm) = proba
-        .menupontok
-        .borrow()
-        .iter()
-        .rfind(|m| usize::try_from(m.0).ok() == Some(kiserleti_panel) && usize::try_from(m.1).ok() == Some(dedup_sor))
-        .copied()
-        .ok_or("a Másodpéldányok kezelése menüpont nem rajzolódott ki")?;
-    proba.kattint(dx + dsz / 2.0, dy + dm / 2.0, &[]);
-    rajzol(proba);
-    Ok(())
+    proba.menupont_kattintas("menuTools", "menuToolsDedupManager")
 }
 
 fn betolt_keptar(magassag: u32, alap: &TesztKonyvtar, kuka: Option<PathBuf>) -> Result<(Proba, PathBuf, PathBuf), String> {
@@ -159,7 +102,7 @@ fn betolt_keptar(magassag: u32, alap: &TesztKonyvtar, kuka: Option<PathBuf>) -> 
     let hasonlok = lib.join("Hasonlók");
     masol_minta("a1.jpg", &nyari.join("eredeti_a.jpg"))?;
     masol_minta("a2.jpg", &nyari.join("masolat_a.jpg"))?;
-    masol_minta("e_mas.png", &nyari.join("egyedi.png"))?;
+    masol_minta("b1.jpg", &nyari.join("egyedi.jpg"))?;
     masol_minta("c1.png", &hasonlok.join("h1.png"))?;
     masol_minta("c2_mod.jpg", &hasonlok.join("h2.jpg"))?;
 
@@ -173,7 +116,9 @@ fn betolt_keptar(magassag: u32, alap: &TesztKonyvtar, kuka: Option<PathBuf>) -> 
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
     proba.kezelo.modell.ujraepit();
     proba.kezelo.indulo = InduloAllapot::default();
-    proba.kezelo.olvasd_be(&gyorstar, &[lib.clone()], true);
+    proba
+        .kezelo
+        .olvasd_be(&gyorstar, std::slice::from_ref(&lib), true);
     proba
         .kezelo
         .varj_indulora(&proba.app, Duration::from_secs(15))?;
@@ -189,9 +134,18 @@ fn valodi_ut_menu_hatokor_kereses_megtartas_es_athelyezes_mindharom_magassaggal(
         let masolat_a = lib.join("Nyári").join("masolat_a.jpg");
 
         valodi_eszközok_duplikatum_menu(&mut proba)?;
-        let d = proba.app.global::<DuplikatumAllapot>();
-        assert!(d.get_nyitva(), "a párbeszéd nem nyílt meg ({magassag}px)");
-        assert_eq!(d.get_kijeloles_felirat().as_str(), "Kijelölt képek (nincs)");
+        assert!(
+            proba.app.global::<DuplikatumAllapot>().get_nyitva(),
+            "a párbeszéd nem nyílt meg ({magassag}px)"
+        );
+        assert_eq!(
+            proba
+                .app
+                .global::<DuplikatumAllapot>()
+                .get_kijeloles_felirat()
+                .as_str(),
+            "Kijelölt képek (nincs)"
+        );
 
         // Hatókör váltása Teljes könyvtárra valódi kattintással.
         let hx = proba.app.get_duplikatum_hatokor_kozep_x();
@@ -203,7 +157,7 @@ fn valodi_ut_menu_hatokor_kereses_megtartas_es_athelyezes_mindharom_magassaggal(
             + 2.0 * proba.app.get_duplikatum_opcio_lepes_y();
         proba.kattint(ox, oy, &[]);
         rajzol(&proba);
-        assert_eq!(d.get_hatokor_index(), 2);
+        assert_eq!(proba.app.global::<DuplikatumAllapot>().get_hatokor_index(), 2);
 
         // Keresés indítása a gombon kattintva.
         let kx = proba.app.get_duplikatum_kereses_gomb_kozep_x();
@@ -214,9 +168,10 @@ fn valodi_ut_menu_hatokor_kereses_megtartas_es_athelyezes_mindharom_magassaggal(
             !g.get_keres_folyamatban() && g.get_csoportok().row_count() == 2
         })?;
 
-        let elso_csoport = d.get_csoportok().row_data(0).ok_or("hiányzó 0. csoport")?;
+        let csoportok = proba.app.global::<DuplikatumAllapot>().get_csoportok();
+        let elso_csoport = csoportok.row_data(0).ok_or("hiányzó 0. csoport")?;
         assert_eq!(elso_csoport.cim.as_str(), "Pontos duplikátumok (2 kép)");
-        let masodik_csoport = d.get_csoportok().row_data(1).ok_or("hiányzó 1. csoport")?;
+        let masodik_csoport = csoportok.row_data(1).ok_or("hiányzó 1. csoport")?;
         assert!(
             masodik_csoport.cim.as_str().starts_with("Hasonló képek (2, távolság:"),
             "{}",
@@ -227,7 +182,12 @@ fn valodi_ut_menu_hatokor_kereses_megtartas_es_athelyezes_mindharom_magassaggal(
         let lx = proba.app.get_duplikatum_lista_x();
         let ly = proba.app.get_duplikatum_lista_y();
         proba.kattint(lx + 8.0 + 78.0 + 36.0, ly + 31.0 + 36.0, &[]);
-        let friss_csoport = d.get_csoportok().row_data(0).ok_or("hiányzó friss csoport")?;
+        let friss_csoport = proba
+            .app
+            .global::<DuplikatumAllapot>()
+            .get_csoportok()
+            .row_data(0)
+            .ok_or("hiányzó friss csoport")?;
         assert_eq!(friss_csoport.kivalasztott, 1);
 
         // Többi áthelyezése a Duplikátumok mappába.
@@ -264,7 +224,7 @@ fn valodi_ut_menu_hatokor_kereses_megtartas_es_athelyezes_mindharom_magassaggal(
         let bx = proba.app.get_duplikatum_bezaras_gomb_kozep_x();
         let by = proba.app.get_duplikatum_bezaras_gomb_kozep_y();
         proba.kattint(bx, by, &[]);
-        assert!(!d.get_nyitva());
+        assert!(!proba.app.global::<DuplikatumAllapot>().get_nyitva());
     }
     Ok(())
 }
@@ -289,7 +249,9 @@ fn a_torles_kukaba_frissiti_az_indexet_es_a_racsot_es_ures_uzenet_megjelenik() -
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
     proba.kezelo.modell.ujraepit();
     proba.kezelo.indulo = InduloAllapot::default();
-    proba.kezelo.olvasd_be(&gyorstar, &[lib.clone()], true);
+    proba
+        .kezelo
+        .olvasd_be(&gyorstar, std::slice::from_ref(&lib), true);
     proba
         .kezelo
         .varj_indulora(&proba.app, Duration::from_secs(15))?;

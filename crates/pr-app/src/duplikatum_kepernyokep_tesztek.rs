@@ -14,7 +14,7 @@ use super::{
 };
 use crate::duplikatum::MAR_DUPLIKATUMOK_MAPPABAN_HIBA;
 use crate::racsmodell::kep_slintbe;
-use crate::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
+use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
 
 struct MunkaMappa(PathBuf);
 
@@ -131,8 +131,8 @@ fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), S
         nezo_id: None,
         kereses: None,
         kijelolt: None,
-        cella_meret: None,
-        felirat_mod: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_owned(),
     };
     let mut all = elokeszit_ablakot(&cel, false)?;
     let _ = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
