@@ -1,6 +1,10 @@
 //! A szerkesztett előnézet RGB-hisztogramja.
 
+use std::sync::mpsc::Sender;
+
 use pr_thumbs::belyegkep::Pixelek;
+
+use crate::munkasok::Eredmeny;
 
 const BIN_DB: usize = 256;
 const BELSO_MAG: usize = 70;
@@ -134,6 +138,26 @@ pub(crate) fn kamera_oszlopok(adat: &pr_meta::kamera::KameraAdatok) -> (String, 
         jobb.push(format!("ISO: {iso:2}"));
     }
     (bal.join("\n"), jobb.join("\n"))
+}
+
+/// Az elkészült előnézetet, utána a hisztogramját küldi el; hamis, ha a fogadó már bezárult.
+pub(crate) fn elonezet_kuldese(
+    ki: &Sender<Eredmeny>,
+    id: usize,
+    verzio: u64,
+    kep: Result<Pixelek, String>,
+) -> bool {
+    let hisztogram = kep.as_ref().ok().map(|kep| Hisztogram::szamol(kep).kep());
+    if ki
+        .send(Eredmeny::SzerkesztoKep { id, verzio, kep })
+        .is_err()
+    {
+        return false;
+    }
+    hisztogram.is_none_or(|kep| {
+        ki.send(Eredmeny::SzerkesztoHisztogram { id, verzio, kep })
+            .is_ok()
+    })
 }
 
 pub(crate) fn eredmeny_ervenyes(aktualis_verzio: u64, eredmeny_verzio: u64) -> bool {

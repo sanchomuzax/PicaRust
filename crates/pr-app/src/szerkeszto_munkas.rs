@@ -374,11 +374,6 @@ impl SzerkesztoMunkas {
                         eredeti.arany,
                     )
                     .map(Pixelek::from);
-                    let hisztogram = kep
-                        .as_ref()
-                        .ok()
-                        .map(crate::hisztogram::Hisztogram::szamol)
-                        .map(|hisztogram| hisztogram.kep());
                     #[cfg(test)]
                     if let Ok(mut elkeszult) = render_elkeszult_szalu.lock() {
                         elkeszult.push(RenderBefejezve {
@@ -386,19 +381,8 @@ impl SzerkesztoMunkas {
                             meret: kep.as_ref().ok().map(|kep| (kep.szel, kep.mag)),
                         });
                     }
-                    if render_eredmeny
-                        .send(Eredmeny::SzerkesztoKep { id, verzio, kep })
-                        .is_err()
-                    {
+                    if !crate::hisztogram::elonezet_kuldese(&render_eredmeny, id, verzio, kep) {
                         break;
-                    }
-                    if let Some(kep) = hisztogram {
-                        if render_eredmeny
-                            .send(Eredmeny::SzerkesztoHisztogram { id, verzio, kep })
-                            .is_err()
-                        {
-                            break;
-                        }
                     }
                 }
             });
