@@ -199,3 +199,143 @@ fn minosegfokozatok_es_hibaagak() -> Result<(), String> {
     assert!(b.ellenoriz().is_ok());
     Ok(())
 }
+
+fn szegmens(marker: u8, torzs: &[u8]) -> Vec<u8> {
+    let mut ki = vec![0xFF, marker];
+    ki.extend_from_slice(&u16::try_from(torzs.len() + 2).unwrap_or(0).to_be_bytes());
+    ki.extend_from_slice(torzs);
+    ki
+}
+fn szegmensekkel(jpeg: &[u8], szegmensek: &[Vec<u8>]) -> Vec<u8> {
+    let pont = 4 + usize::from(u16::from_be_bytes([jpeg[4], jpeg[5]]));
+    let mut ki = jpeg[..pont].to_vec();
+    szegmensek.iter().for_each(|s| ki.extend_from_slice(s));
+    ki.extend_from_slice(&jpeg[pont..]);
+    ki
+}
+fn bejegyzes(tag: u16, tipus: u16, darab: u32, ertek: &[u8]) -> Vec<u8> {
+    let mut ki = [tag.to_le_bytes(), tipus.to_le_bytes()].concat();
+    ki.extend_from_slice(&darab.to_le_bytes());
+    ki.extend_from_slice(ertek);
+    ki.resize(12, 0);
+    ki
+}
+/// EXIF: Make, tájolás, DateTime az IFD0-ban, tájolás az IFD1-ben (82. bájt).
+fn exif_szegmens(tajolas: u16) -> Vec<u8> {
+    let torzs = [
+        b"II*\0\x08\0\0\0".as_slice(),
+        &3u16.to_le_bytes(),
+        &bejegyzes(0x010F, 2, 12, &50u32.to_le_bytes()),
+        &bejegyzes(0x0112, 3, 1, &tajolas.to_le_bytes()),
+        &bejegyzes(0x0132, 2, 20, &62u32.to_le_bytes()),
+        &82u32.to_le_bytes(),
+        b"TesztKamera\0".as_slice(),
+        b"2020:01:02 03:04:05\0".as_slice(),
+        &1u16.to_le_bytes(),
+        &bejegyzes(0x0112, 3, 1, &3u16.to_le_bytes()),
+        &0u32.to_le_bytes(),
+    ]
+    .concat();
+    szegmens(0xE1, &[b"Exif\0\0".as_slice(), &torzs].concat())
+}
+#[test]
+fn metaadat_atvitel_tajolas_xmp_iptc() -> Result<(), String> {
+    // A várt alak a PicasaPy futtatásából mérve.
+    let tar = Tar::uj("metaadat")?;
+    kep(&tar.f("alap.jpg"), 640, 480)?;
+    let xmp = concat!(
+        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">",
+        "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" ",
+        "xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ",
+        "xmp:ModifyDate=\"2020-01-02T03:04:05+01:00\"><dc:subject><rdf:Bag><rdf:li>macska</rdf:li>",
+        "</rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>\n<?xpacket end=\"w\"?>"
+    );
+    let iptc = szegmens(0xED, b"Photoshop 3.0\0teszt-iptc");
+    let ismeretlen = szegmens(0xE1, b"IsmeretlenAPP1Adat123");
+    let forras = szegmensekkel(
+        &bajtok(&tar.f("alap.jpg"))?,
+        &[
+            exif_szegmens(6),
+            szegmens(
+                0xE1,
+                &[b"http://ns.adobe.com/xap/1.0/\0".as_slice(), xmp.as_bytes()].concat(),
+            ),
+            iptc.clone(),
+            ismeretlen.clone(),
+        ],
+    );
+    fs::write(tar.f("kep.jpg"), &forras).map_err(|e| e.to_string())?;
+    let j = fut(&tar, &["kep.jpg"], &tar.cel(), &merettel(320));
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    let kapott = bajtok(&tar.cel().join("kep.jpg"))?;
+    // a 6-os tájolás képpontjai elfordulnak (240x320), a tag ezért lesz 1
+    assert_eq!(meret(&tar.cel().join("kep.jpg"))?, (240, 320));
+    let szegmensek = super::metaadat::szegmensek(&kapott);
+    let markerek: Vec<u8> = szegmensek.iter().take(5).map(|(m, _)| *m).collect();
+    assert_eq!(markerek, [0xE0, 0xE1, 0xE1, 0xED, 0xE1]);
+    // az EXIF tájolása 1, az IFD-lánc elvágva: a forrás bélyegképe (IFD1,
+    // a 82. bájt) nem érhető el, ahogy a PicasaPy sem viszi át
+    let mut vart_exif = exif_szegmens(1);
+    vart_exif[4 + 6 + 46..4 + 6 + 50].fill(0);
+    assert_eq!(szegmensek[1].1, vart_exif.as_slice());
+    let kapott_xmp = String::from_utf8_lossy(szegmensek[2].1);
+    assert!(!kapott_xmp.contains("2020-01-02T03:04:05"), "{kapott_xmp}");
+    assert!(kapott_xmp.contains("xmp:ModifyDate=\"20"), "{kapott_xmp}");
+    assert!(kapott_xmp.contains("macska"), "{kapott_xmp}");
+    assert_eq!(szegmensek[3].1, iptc.as_slice());
+    assert_eq!(szegmensek[4].1, ismeretlen.as_slice());
+    Ok(())
+}
+#[test]
+fn metaadat_hibanal_bajtmasolas_es_nem_jpeg_forras() -> Result<(), String> {
+    let tar = Tar::uj("metaadat-hiba")?;
+    kep(&tar.f("alap.jpg"), 640, 480)?;
+    kep(&tar.f("kep.png"), 640, 480)?;
+    let serult = szegmens(0xE1, b"Exif\0\0nem-tiff-adat");
+    let xmp = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF \
+        xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+        <rdf:Description rdf:about=\"\"/></rdf:RDF></x:xmpmeta>";
+    let forras = szegmensekkel(
+        &bajtok(&tar.f("alap.jpg"))?,
+        &[
+            serult.clone(),
+            szegmens(
+                0xE1,
+                &[b"http://ns.adobe.com/xap/1.0/\0".as_slice(), xmp.as_bytes()].concat(),
+            ),
+        ],
+    );
+    fs::write(tar.f("kep.jpg"), &forras).map_err(|e| e.to_string())?;
+    let j = fut(&tar, &["kep.jpg", "kep.png"], &tar.cel(), &merettel(320));
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    let kapott = bajtok(&tar.cel().join("kep.jpg"))?;
+    let szegmensek = super::metaadat::szegmensek(&kapott);
+    assert_eq!(szegmensek[1].1, serult.as_slice());
+    let kapott_xmp = String::from_utf8_lossy(szegmensek[2].1);
+    assert!(kapott_xmp.contains("xmlns:xmp="), "{kapott_xmp}");
+    assert!(kapott_xmp.contains("xmp:ModifyDate=\"20"), "{kapott_xmp}");
+    let cel2 = tar.0.join("cel2");
+    fut(&tar, &["kep.png"], &cel2, &merettel(320));
+    let png = bajtok(&cel2.join("kep.jpg"))?;
+    assert!(super::metaadat::szegmensek(&png)
+        .iter()
+        .all(|(m, _)| *m != 0xE1 && *m != 0xED));
+    let cel3 = tar.0.join("cel3");
+    fut(&tar, &["kep.jpg"], &cel3, &alap());
+    assert_eq!(bajtok(&cel3.join("kep.jpg"))?, forras);
+    // az XMP dátuma minden alakban frissül, a régi érték nem marad meg
+    for regi in [
+        "<rdf:Description><xmp:ModifyDate>2020-01-02</xmp:ModifyDate></rdf:Description>",
+        "<rdf:Description xmp:ModifyDate='2020-01-02'/>",
+        "<rdf:Description xap:ModifyDate=\"2020-01-02\"/>",
+        "<rdf:Description xmp:ModifyDate=\"2020-01-02\"/><rdf:Description xmp:ModifyDate=\"2020-01-02\"/>",
+    ] {
+        let csomag = format!("<x:xmpmeta><rdf:RDF>{regi}</rdf:RDF></x:xmpmeta>");
+        let friss = super::metaadat::frissitett_xmp(csomag.as_bytes(), "2026-12-20T07:30:00+01:00")
+            .ok_or("nincs frissített XMP")?;
+        let friss = String::from_utf8(friss).map_err(|e| e.to_string())?;
+        assert!(!friss.contains("2020-01-02"), "{friss}");
+        assert_eq!(friss.matches("2026-12-20T07:30:00+01:00").count(), regi.matches("2020-01-02").count());
+    }
+    Ok(())
+}
