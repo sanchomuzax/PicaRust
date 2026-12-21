@@ -35,7 +35,7 @@ const VISSZA_A_KONYVTARHOZ: (f32, f32) = (67.0, 52.0);
 const HUZOTT: [f32; 4] = [0.5, 0.24, 0.12, 0.4];
 
 fn png_minta() -> RgbImage {
-    RgbImage::from_fn(720, 500, |x, y| {
+    RgbImage::from_fn(692, 456, |x, y| {
         Rgb([
             ((x * 3 + 40) % 210 + 25) as u8,
             ((y * 2 + 60) % 180 + 30) as u8,
@@ -46,7 +46,7 @@ fn png_minta() -> RgbImage {
 
 type Album = (crate::kepernyokep::racs_tesztek::TesztMappa, Foto);
 
-/// Egy kép 720x500-as mintával: pontosan akkora, mint a néző képterülete, így 1:1-ben rajzolódik.
+/// Egy kép 692x456-os mintával: pontosan akkora, mint a margós képterület (#608), így 1:1-ben rajzolódik.
 fn png_album(nev: &str) -> Result<Album, String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(nev)?;
     let foto = foto_iras(
@@ -173,10 +173,10 @@ fn var_kepre(p: &mut Proba, lanc: &str) -> Result<(), String> {
         slint::platform::update_timers_and_animations();
         p.kezelo.utem(&p.app);
         let kep = p.rajzol();
-        eltero = (30..500_u32)
+        eltero = (30..456_u32)
             .map(|y| {
-                (0..720_u32)
-                    .filter(|&x| kep.get_pixel(280 + x, 75 + y) != vart.get_pixel(x, y))
+                (0..692_u32)
+                    .filter(|&x| kep.get_pixel(294 + x, 89 + y) != vart.get_pixel(x, y))
                     .count()
             })
             .sum();
@@ -191,14 +191,14 @@ fn var_kepre(p: &mut Proba, lanc: &str) -> Result<(), String> {
     ))
 }
 
-/// A mintakép (640x480, `contain` illesztéssel a 720x500-as képterületre) egy normált pontjának
+/// A mintakép (640x480, `contain` illesztéssel a 692x456-os margós képterületre) egy normált pontjának
 /// ablakbeli helye.
 fn kep_pont(nx: f32, ny: f32) -> (f32, f32) {
-    let skala = (720.0_f32 / 640.0).min(500.0 / 480.0);
+    let skala = (692.0_f32 / 640.0).min(456.0 / 480.0);
     let (rajz_szel, rajz_mag) = (640.0 * skala, 480.0 * skala);
     (
-        280.0 + (720.0 - rajz_szel) / 2.0 + nx * rajz_szel,
-        75.0 + (500.0 - rajz_mag) / 2.0 + ny * rajz_mag,
+        294.0 + (692.0 - rajz_szel) / 2.0 + nx * rajz_szel,
+        89.0 + (456.0 - rajz_mag) / 2.0 + ny * rajz_mag,
     )
 }
 

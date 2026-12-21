@@ -1,8 +1,9 @@
 //! A Vágás és Kiegyenesítés mind az öt mért PicasaPy-állapotának felülethűsége (#552):
 //! `vagas-alap`, `vagas-lista`, `vagas-kijeloles`, `kiegyenesites`, `kiegyenesites-huzva`.
 //!
-//! Az ablak 888x636, így a festett 320x240-es kép pontosan 608x456 képpont, mint a PicasaPy
-//! képén: a kép felülete a mérce képéhez képest csak eltolt ((62, 14) képpont), ezért a kép
+//! Az ablak 916x680, így a 14/30 képpontos margó (#608) után a festett 320x240-es kép
+//! pontosan 608x456 képpont, mint a PicasaPy képén: a kép felülete a mérce képéhez
+//! képest csak eltolt ((48, 0) képpont), ezért a kép
 //! rétegei (halványítás, keret, fogantyúk, rács) képpontra vethetők össze.
 
 use super::*;
@@ -10,9 +11,9 @@ use super::*;
 /// A PicasaPy festett képének bal felső sarka a mérce képén.
 const PY_KEP_X: u32 = 342;
 const PY_KEP_Y: u32 = 89;
-/// A PicaRust festett képének bal felső sarka a 888x636-os ablakban.
-const PR_KEP_X: u32 = 280;
-const PR_KEP_Y: u32 = 75;
+/// A PicaRust festett képének bal felső sarka a 916x680-as ablakban.
+const PR_KEP_X: u32 = 294;
+const PR_KEP_Y: u32 = 89;
 /// A kép felső sávjában a néző címe fut: az összevetés ez alatt kezdődik.
 const CIM_SAV: u32 = 30;
 
@@ -99,13 +100,13 @@ struct Allapotok {
 }
 
 fn allapotok_keszitese(keptar: &Path, foto: Foto) -> Result<Allapotok, String> {
-    let mut p = VagasProba::uj_merettel(keptar, &[foto], 888, 636)?;
+    let mut p = VagasProba::uj_merettel(keptar, &[foto], 916, 680)?;
     p.kezelo.nyiss_nezot(&p.app, 0);
     p.varj("nagy kép", |p| {
         p.app.get_szerkeszto_allapot().szerkesztheto
     })?;
     let (fx, fy, fw, fh) = p.festett_kep_doboz();
-    if (fx, fy, fw, fh) != (280.0, 75.0, 608.0, 456.0) {
+    if (fx, fy, fw, fh) != (294.0, 89.0, 608.0, 456.0) {
         return Err(format!(
             "a festett kép nem a mérce 608x456-os mérete: {fx},{fy} {fw}x{fh}"
         ));

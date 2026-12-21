@@ -69,10 +69,10 @@ fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
         .borrow()
         .elonezet()
         .ok_or("nincs betöltött előnézet")?;
-    let nezoterulet_x = 280.0;
-    let nezoterulet_y = 75.0;
-    let nezoterulet_szel = meret.width as f32 - nezoterulet_x;
-    let nezoterulet_mag = meret.height as f32 - 180.0;
+    let nezoterulet_x = 294.0;
+    let nezoterulet_y = 89.0;
+    let nezoterulet_szel = meret.width as f32 - nezoterulet_x - 14.0;
+    let nezoterulet_mag = meret.height as f32 - 224.0;
     let skala = (nezoterulet_szel / elonezet.kep.width() as f32)
         .min(nezoterulet_mag / elonezet.kep.height() as f32);
     let rajz_szel = elonezet.kep.width() as f32 * skala;
