@@ -463,6 +463,9 @@ pub(super) fn bekot_vagas_visszahivasok(
             let Some(eredeti) = szerkeszto.elonezet() else {
                 return;
             };
+            // A legkisebb ecset képernyő képpontban értendő (#615).
+            let ablak = app.window().size().to_logical(app.window().scale_factor());
+            szerkeszto.retouch_ablak_merete(f64::from(ablak.width), f64::from(ablak.height));
             let elonezet = if mozgatas {
                 szerkeszto.retouch_elonezet_mozgatas(f64::from(nx), f64::from(ny))
             } else {

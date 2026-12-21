@@ -11,7 +11,10 @@
 // Az ecsetméret csúszkája induláskor középen áll, de az induló ecset a
 // csúszka negyedének felel meg (sugár 25 forrásképpont); a csúszka
 // megérintése után a sugár a csúszka állását követi, legfeljebb 100
-// forrásképpont. Az állás újranyitáskor megmarad.
+// forrásképpont. Az állás újranyitáskor megmarad. A legkisebb sugár 3
+// képernyőn mért képpont (#615, a PicasaPy ecset képlete): kicsinyítve
+// megjelenített képen a forrásképi sugár 3 / nagyítás, ahogy a rajzolt
+// ecsetkör is mutatja.
 
 use super::Szerkeszto;
 
@@ -80,6 +83,8 @@ pub(super) struct RetouchPiszkozat {
     ujra: Vec<Vec<RetouchFolt>>,
     fuggoben: Option<(f64, f64)>,
     elonezet_forras: Option<(f64, f64)>,
+    /// A nézet nagyítása; a felület minden eseménynél frissíti.
+    nagyitas: f64,
 }
 
 impl Szerkeszto {
@@ -202,9 +207,38 @@ impl Szerkeszto {
         })
     }
 
+    /// A nézet nagyítása az ablakból (#608 margóival, vágott képre is).
+    pub(crate) fn retouch_ablak_merete(&mut self, ablak_szel: f64, ablak_mag: f64) {
+        let (forras_szel, forras_mag) = (
+            f64::from(self.forras_meret.0.max(1)),
+            f64::from(self.forras_meret.1.max(1)),
+        );
+        let (festett_szel, festett_mag) = match self.hatalyos_keret() {
+            Some(keret) => (
+                keret.szelesseg().max(f64::EPSILON) * forras_szel,
+                keret.magassag().max(f64::EPSILON) * forras_mag,
+            ),
+            None => (forras_szel, forras_mag),
+        };
+        let terulet_szel = (ablak_szel - 308.0).max(1.0);
+        let terulet_mag = (ablak_mag - 224.0).max(1.0);
+        let skala = (terulet_szel / festett_szel).min(terulet_mag / festett_mag);
+        let nagyitas = (festett_szel * skala).round() / festett_szel;
+        self.retouch_piszkozat.nagyitas = if nagyitas.is_finite() && nagyitas > 0.0 {
+            nagyitas
+        } else {
+            1.0
+        };
+    }
+
     fn retouch_folt_keszitese(&self, cel: (f64, f64), forras: (f64, f64)) -> RetouchFolt {
         let rovidebb = f64::from(self.forras_meret.0.min(self.forras_meret.1).max(1));
-        let sugar = ((100.0 * self.retouch_ecset()).max(3.0) / rovidebb).min(0.5);
+        // A képernyő sugara max(3, 100 * ecset * nagyítás), a forrásképi
+        // sugár ennek a nagyítással osztott értéke (#615).
+        let nagyitas = self.retouch_piszkozat.nagyitas;
+        let nagyitas = if nagyitas > 0.0 { nagyitas } else { 1.0 };
+        let kepernyo_sugar = (100.0 * self.retouch_ecset() * nagyitas).max(3.0);
+        let sugar = (kepernyo_sugar / nagyitas / rovidebb).min(0.5);
         RetouchFolt { cel, forras, sugar }
     }
 
@@ -497,6 +531,48 @@ mod tesztek {
         szerkeszto.retouch_megnyitasa();
         assert_eq!(szerkeszto.retouch_csuszka(), 0.0);
         assert_eq!(szerkeszto.retouch_ecset(), 0.0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_legkisebb_ecset_kicsinyitett_nezetben_a_kepernyo_minimumot_adja() -> Result<(), String> {
+        // 400x200-as kép, 508x424-es ablak: képterület 200x200, a kép
+        // 200x100-ban jelenik meg, nagyítás 0,5, a minimum 6 képpont.
+        let mut szerkeszto = nyitott();
+        szerkeszto.retouch_csuszka_allitasa(0.0);
+        szerkeszto.retouch_ablak_merete(508.0, 424.0);
+        assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
+        let elonezet = szerkeszto
+            .retouch_kattintas(0.25, 0.5)
+            .ok_or("folt a legkisebb ecsettel kicsinyítve")?;
+        // sugár 6 képpont, a 200-as rövidebb oldalhoz mérve 0,03 = 0x07ae
+        assert_eq!(elonezet, "retouch=2,800080004000800007ae;");
+        // 708x424-es ablak, 400x200-as képterület: 1:1, minimum 3.
+        szerkeszto.retouch_ablak_merete(708.0, 424.0);
+        assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
+        let elonezet = szerkeszto
+            .retouch_kattintas(0.25, 0.5)
+            .ok_or("folt a legkisebb ecsettel 1:1-ben")?;
+        assert!(elonezet.ends_with("03d7;"), "sugár 3 képpont: {elonezet}");
+        // Vágott kép: a bal fél (200x200) 200x200-as képterületen 1:1,
+        // a minimum 3 forrásképpont, nem a vágás arányával nagyobb.
+        let mut vagott = Szerkeszto::betolt(0, "crop64=1,000000008000ffff;".to_owned());
+        vagott.forras_meret = (400, 200);
+        vagott.crop = Some("rect64(000000008000ffff)".to_owned());
+        vagott.retouch_megnyitasa();
+        vagott.retouch_csuszka_allitasa(0.0);
+        vagott.retouch_ablak_merete(508.0, 424.0);
+        assert_eq!(vagott.retouch_kattintas(0.5, 0.5), None);
+        let elonezet = vagott
+            .retouch_kattintas(0.25, 0.5)
+            .ok_or("folt vágott képen")?;
+        assert!(elonezet.ends_with("03d7;"), "sugár 3 képpont: {elonezet}");
+        // Magasságra korlátozott nézet: 508x324-es ablak, 200x100-as
+        // képterület, a 400x200-as kép 200x100-ban, nagyítás 0,5.
+        szerkeszto.retouch_ablak_merete(508.0, 324.0);
+        assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
+        let elonezet = szerkeszto.retouch_kattintas(0.25, 0.5).ok_or("folt")?;
+        assert!(elonezet.ends_with("07ae;"), "sugár 6 képpont: {elonezet}");
         Ok(())
     }
 }
