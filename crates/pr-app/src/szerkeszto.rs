@@ -251,7 +251,7 @@ impl Szerkeszto {
     }
 
     pub(crate) fn van_frissebb_hisztogram(&self) -> bool {
-        self.hisztogram_verzio > self.betoltes_verzio
+        self.verzio > self.betoltes_verzio
     }
 
     pub(crate) fn hisztogram_kirajzolva(&mut self, verzio: u64) {

@@ -29,6 +29,38 @@ fn csempe_kozep(sorszam: u32) -> (f32, f32) {
     (x as f32 + 43.0, y as f32 + 45.0)
 }
 
+fn undo_sor_kozep(p: &Proba) -> f32 {
+    p.ablak.size().height as f32 - 276.0
+}
+
+fn felulethuseg_sor(
+    nev: &str,
+    picasapy: &RgbImage,
+    rust: &RgbImage,
+    x: u32,
+    y: u32,
+    szel: u32,
+    mag: u32,
+) -> Result<(), String> {
+    let py = image::imageops::crop_imm(picasapy, x, y, szel, mag).to_image();
+    let pr = image::imageops::crop_imm(rust, x, y, szel, mag).to_image();
+    let elteres = kepek_osszevetese(&pr, &py, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: {nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
+    if elteres.eltero_arany() >= 0.05 {
+        return Err(format!(
+            "{nev}: {} / {} eltérő képpont",
+            elteres.eltero_pixel, elteres.osszes_pixel
+        ));
+    }
+    Ok(())
+}
+
 /// A csempe bélyegképének közepe a kirajzolt ablakon.
 fn belyeg_pont(kep: &RgbImage, sorszam: u32) -> [u8; 3] {
     let (x, y) = csempe_sarok(sorszam);
@@ -220,10 +252,15 @@ fn effekt_csempe_shift_visszavonas_ujra_es_ujranyitas() -> Result<(), String> {
             // az ismételt kattintás is új réteg; Visszavonás és Újra valódi kattintással
             kattint_csempe(&mut p, 1);
             assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
-            p.kattint(73.0, 507.0);
-            assert_eq!(lanc(&p), "sepia=1;grain=1;");
-            p.kattint(210.0, 507.0);
-            assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
+            for magassag in [675, 680, 685] {
+                p.ablak.set_size(PhysicalSize::new(1000, magassag));
+                let _ = p.rajzol();
+                let undo_y = undo_sor_kozep(&p);
+                p.kattint(73.0, undo_y);
+                assert_eq!(lanc(&p), "sepia=1;grain=1;");
+                p.kattint(210.0, undo_y);
+                assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
+            }
             let teljes = vart_reszlet("sepia=1;grain=1;sepia=1;")?;
             var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
                 nagy_reszlet(&p.rajzol()) == teljes
@@ -378,21 +415,38 @@ fn effekt_hatodik_ful_gorgetheto_es_a_masodik_a_finomhangolas() -> Result<(), St
 
         fulre(&mut p, 5)?;
         assert_eq!(csempek(&p).len(), 25);
-        p.app.window().dispatch_event(WindowEvent::PointerScrolled {
-            position: LogicalPosition::new(140.0, 300.0),
-            delta_x: 0.0,
-            delta_y: -2000.0,
-        });
-        // a görgetés animációja lefut
-        for _ in 0..40 {
-            slint::platform::update_timers_and_animations();
-            p.kezelo.utem(&p.app);
+        let picasapy_alul = image::open(picasapy_referencia_fajl(
+            "picasapy-effektfulek/picasapy-effektful-6-alul.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        for magassag in [675, 680, 685] {
+            p.ablak.set_size(PhysicalSize::new(1000, magassag));
             let _ = p.rajzol();
-            std::thread::sleep(Duration::from_millis(15));
+            p.app.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(140.0, 300.0),
+                delta_x: 0.0,
+                delta_y: -2000.0,
+            });
+            // a görgetés animációja lefut
+            for _ in 0..40 {
+                slint::platform::update_timers_and_animations();
+                p.kezelo.utem(&p.app);
+                let _ = p.rajzol();
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            // A PicasaPyban a 25. csempe közepe 1000x680-nál (51,338); a rövid ablak magassága
+            // ugyanennyivel tolja a görgetési végpontot.
+            if magassag == 680 {
+                let rust = p.rajzol();
+                felulethuseg_sor("effekt6-visszavonas-sor", &picasapy_alul, &rust, 7, 391, 269, 26)?;
+                felulethuseg_sor("effekt6-25-csempe", &picasapy_alul, &rust, 8, 293, 86, 90)?;
+            }
+            p.kattint(51.0, magassag as f32 - 342.0);
+            assert_eq!(lanc(&p), "autocontrast=1;");
+            p.kattint(73.0, undo_sor_kozep(&p));
+            assert_eq!(lanc(&p), "");
         }
-        // a 25. csempe (autocontrast) a lista alján: 110 + 10 + 8*92 - (836 - 423)
-        p.kattint(51.0, 488.0);
-        assert_eq!(lanc(&p), "autocontrast=1;");
         Ok(())
     })
     .join()

@@ -81,7 +81,7 @@ fn effekt_a_csempe_es_a_nagy_kep_vagasa_mentes_elott_is_ugyanaz() -> Result<(), 
             .as_ref()
             .ok_or("nincs szerkesztő munkás")?
             .teszt_mentes_kaput_beallit(kapu, elert);
-        p.kattint(73.0, 507.0);
+        p.kattint(73.0, super::undo_sor_kozep(&p));
         assert_eq!(lanc(&p), format!("crop64=1,{jobb_fel};"));
         var_eddig(&mut p, "a nagy kép a jobb fél", |p| {
             nagy_kepe(p).is_some_and(|k| k.dimensions() == (160, 200))

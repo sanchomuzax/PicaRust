@@ -688,15 +688,18 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
         "az egyéni aránylista megnyílt a fejlécméréshez",
         |p| p.app.global::<VagasAllapot>().get_lista_nyitva(),
     )?;
-    meres(
-        &mut p,
-        "crop-egyeni-aranyok-fejlec",
-        "picasapy-szerkeszto-vagas-egyeni-lista.png",
-        10,
-        507,
-        260,
-        20,
-    )?;
+    for magassag in [631, 636, 641] {
+        ablakmagassag_allit(&mut p, magassag)?;
+        meres(
+            &mut p,
+            "crop-egyeni-aranyok-fejlec",
+            &format!("picasapy-szerkeszto-vagas-egyeni-lista-888x{magassag}.png"),
+            10,
+            507,
+            260,
+            20,
+        )?;
+    }
     Ok(())
 }
 

@@ -463,13 +463,41 @@ fn a_kesve_erkezo_nyitasi_hisztogram_nem_ir_felul_frissebb_szerkesztesi_gorbet(
             p.app.get_hisztogram_kep().to_rgb8().is_some()
         })?;
 
-        let (id, verzio) = {
+        let verzio = {
             let mut szerkeszto = proba.kezelo.szerkeszto.borrow_mut();
-            let id = szerkeszto.kep_id().ok_or("nincs aktív szerkesztőkép")?;
-            (id, szerkeszto.render_verzio_novelese())
+            if szerkeszto.kep_id().is_none() {
+                return Err("nincs aktív szerkesztőkép".to_owned());
+            }
+            szerkeszto.render_verzio_novelese()
         };
+        let lathato_szerkesztett_szin = [220, 20, 40];
+        proba.app.set_hisztogram_kep(crate::racsmodell::kep_slintbe(
+            &szines_hisztogram(Rgb(lathato_szerkesztett_szin)),
+        ));
+
+        let (id, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
+        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
+            &proba.app,
+            &proba.kezelo.allapot,
+            &proba.kezelo.szerkeszto,
+            proba.kezelo.szerkeszto_munkas.as_ref(),
+            Eredmeny::NagyHisztogram {
+                id,
+                megnyitas_sorszam,
+                foto,
+                kep: szines_hisztogram(Rgb([20, 220, 40])),
+                kamera_adat_bal: "NIKON D850".to_owned(),
+                kamera_adat_jobb: "1/2 s".to_owned(),
+            },
+        );
+        assert_eq!(
+            hisztogram_elso_pixel(&proba)?,
+            lathato_szerkesztett_szin,
+            "a függő szerkesztési renderkérés mellett érkező nyitási görbe nem írhatja felül a képernyőn látható görbét"
+        );
+
         let friss = szines_hisztogram(Rgb([220, 20, 40]));
-        let friss_szin = [220, 20, 40];
+        let friss_szin = lathato_szerkesztett_szin;
         let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
             &proba.app,
             &proba.kezelo.allapot,

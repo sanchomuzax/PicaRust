@@ -705,9 +705,11 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         visible: root.allapot.aktiv_eszkoz == "";
         x: 7px;
         y: max(0px, min(parent.height - 36px,
-            min(parent.height - root.also-tartalek - 36px,
-            EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
-                : EffektAllapot.ful == 1 ? 316px : 297px)));
+            EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
+                ? parent.height - 36px
+                : min(parent.height - root.also-tartalek - 36px,
+                    EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
+                        : EffektAllapot.ful == 1 ? 316px : 297px)));
         allapot: root.allapot;
         felfuggesztve: EffektAllapot.param-panel-nyitva || EffektAllapot.param-panel-felfuggesztve;
         opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
