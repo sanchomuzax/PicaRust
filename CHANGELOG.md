@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.69.0] - 2026-12-21
+
+- A képnéző háttere középszürke lett, a kép körül margó van, ahogy a PicasaPy-ban, és a fájl elérési útja már nem takarja a fotót (#608).
+- A Retusálás a kép szélénél nem ismétli a szélső képpontot, és a legkisebb ecset kicsinyített képen is a látott kör méretét javítja. (#615)
+
 ## [0.68.0] - 2026-12-21
 
 - A képnéző és a szerkesztő nagy képe a képterület fizikai méretében jelenik meg, nagy ablakban és Windows-méretezésnél sem pixeles (#627)
