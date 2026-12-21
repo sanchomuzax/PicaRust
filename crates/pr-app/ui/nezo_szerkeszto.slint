@@ -1,5 +1,5 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
-import { PhotoViewerTopBar, PhotoViewerEditorPanel, SzerkesztoAllapot } from "szerkeszto.slint";
+import { PhotoViewerTopBar, PhotoViewerEditorPanel, SzerkesztoAllapot, NezoFilmszalagCella } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
 import { EffektFokuszPont } from "effekt_param_panel.slint";
 import { CropOverlay, VagasAllapot } from "vagas.slint";
@@ -11,8 +11,12 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
     in property <string> cim;
     in property <SzerkesztoAllapot> allapot;
+    in property <[NezoFilmszalagCella]> filmszalag;
     callback esemeny(string, float);
     callback vissza();
+    callback lapozas(int);
+    callback filmszalag-kep-megnyitva(int);
+    callback diavetites-indit();
 
     background: #202020;
 
@@ -24,7 +28,11 @@ export component NezoSzerkeszto inherits Rectangle {
     felso-sav := PhotoViewerTopBar {
         x: 0px; y: 0px; width: parent.width;
         ablak-szel: parent.width;
+        filmszalag: root.filmszalag;
         vissza => { root.vissza(); }
+        lapozas(irany) => { root.lapozas(irany); }
+        filmszalag-kep-megnyitva(id) => { root.filmszalag-kep-megnyitva(id); }
+        diavetites-indit => { root.diavetites-indit(); }
     }
 
     if VagasAllapot.lista-nyitva: TouchArea {

@@ -12,7 +12,7 @@ import {
     ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
     ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot,
     KeptalcaMuveletsor, KeptalcaMenuReteg, Eszkoztipp,
-    NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
+    NezoSzerkeszto, SzerkesztoAllapot, NezoFilmszalagCella, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat,
 } from "app_osszevont.slint";
@@ -24,7 +24,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, NezoFilmszalagCella, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -58,6 +58,7 @@ export component AppWindow inherits Window {
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
     in property <string> nezo-cim;
+    in property <[NezoFilmszalagCella]> nezo-filmszalag;
     in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";
     in property <int> mappa-db;
@@ -635,8 +636,12 @@ export component AppWindow inherits Window {
             x: 0px; y: MenuAllapot.magassag; width: root.width;
             height: root.height - MenuAllapot.magassag - 105px;
             kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
+            filmszalag: root.nezo-filmszalag;
             esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
             vissza => { root.vissza(); }
+            lapozas(irany) => { root.nezo-lapozas(irany); }
+            filmszalag-kep-megnyitva(id) => { root.kep-megnyitva(id); }
+            diavetites-indit => { DiavetitesAllapot.indits(); }
         }
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek

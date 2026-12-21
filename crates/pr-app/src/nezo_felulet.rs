@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image};
+use slint::{ComponentHandle, Image, ModelRc, VecModel};
 
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
@@ -16,7 +16,7 @@ use crate::munkasok::{Eredmeny, Foto};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
-use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot};
+use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, NezoFilmszalagCella};
 
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
@@ -225,12 +225,69 @@ fn megnyitas_frissitessel(
 ) -> bool {
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        filmszalag_frissites(app, allapot);
         szerkeszto.borrow_mut().betoltes_kezdese(id);
         frissit_effekt_param_panel(app, &szerkeszto.borrow());
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         allapotsor::esemenykori_frissites(app, &allapot.borrow(), prioritas, &[]);
     }
     megnyitotta
+}
+
+/// A hét látható szomszédos bélyegképet kéri le a meglévő háttérmunkasorból.
+pub(super) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) {
+    if !app.get_nezo_nyitva() {
+        return;
+    }
+    let cellak = {
+        let mut allapot = allapot.borrow_mut();
+        let Some(aktualis) = allapot.nezett else {
+            return;
+        };
+        let Some((kezdet, veg)) = allapot
+            .mappak
+            .iter()
+            .find(|mappa| {
+                aktualis >= mappa.tartomany.elso
+                    && aktualis < mappa.tartomany.elso + mappa.tartomany.db
+            })
+            .map(|mappa| {
+                (
+                    mappa.tartomany.elso,
+                    mappa.tartomany.elso + mappa.tartomany.db,
+                )
+            })
+        else {
+            return;
+        };
+        (-3_i32..=3)
+            .map(|eltolas| {
+                let id = if eltolas < 0 {
+                    aktualis.checked_sub((-eltolas) as usize)
+                } else {
+                    aktualis.checked_add(eltolas as usize)
+                }
+                .filter(|id| *id >= kezdet && *id < veg);
+                if let Some(id) = id {
+                    let cella = allapot.cella(id);
+                    NezoFilmszalagCella {
+                        id: id as i32,
+                        kep: cella.kep,
+                        van: cella.van,
+                        aktualis: id == aktualis,
+                    }
+                } else {
+                    NezoFilmszalagCella {
+                        id: -1,
+                        kep: Image::default(),
+                        van: false,
+                        aktualis: false,
+                    }
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    app.set_nezo_filmszalag(ModelRc::new(VecModel::from(cellak)));
 }
 
 /// Háttérszálon beolvassa a Vágás panel egyéni képarányait a beállításfájlból.
@@ -330,6 +387,7 @@ pub(super) fn bekot_visszahivasok(
             let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
         }
         a.borrow_mut().nezett = None;
+        app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());

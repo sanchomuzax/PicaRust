@@ -397,6 +397,7 @@ impl Kezelo {
                     kep,
                 );
                 erintett.extend(sor);
+                nezo_felulet::filmszalag_frissites(app, &self.allapot);
                 return borito;
             }
             Eredmeny::InduloBeallitas(indulo) => {
