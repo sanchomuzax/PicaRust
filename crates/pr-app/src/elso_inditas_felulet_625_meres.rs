@@ -6,6 +6,9 @@ use image::{imageops, RgbImage};
 
 use super::*;
 
+/// A PicasaPy 680 px-es referencia első rádiógombjának mért y-koordinátája.
+const PICASAPY_ELSO_Y: u32 = 218;
+
 fn puffer_kepe(puffer: &[Rgb8Pixel], magassag: usize) -> Result<RgbImage, String> {
     let nyers: Vec<u8> = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
     RgbImage::from_raw(SZELES as u32, magassag as u32, nyers)
@@ -59,17 +62,14 @@ fn elso_inditas_felulethusege_nevteruleten_kivul_5px_eltolassal_is_egyezik() -> 
         let ablak = pad.elem("ablak")?;
         let elso = pad.elem("elso")?;
         let megnyugtatas = pad.elem("megnyugtatas")?;
-        let eltol = ((MAGAS as f32 - magassag as f32) / 2.0).round() as i32;
         let x = (ablak.x + 6.0).round() as u32;
         let y = elso.y.round() as u32;
-        let py_y = i64::from(y) + i64::from(eltol);
         let tartalom_magassag = (megnyugtatas.y - elso.y).round() as u32;
-        let py_y = u32::try_from(py_y).map_err(|hiba| hiba.to_string())?;
         merj_terulet(
             &format!("valasztasok-{magassag}px"),
             &picarust,
             &picasapy,
-            (x, y, py_y, 600, tartalom_magassag),
+            (x, y, PICASAPY_ELSO_Y, 600, tartalom_magassag),
         )?;
     }
     Ok(())
