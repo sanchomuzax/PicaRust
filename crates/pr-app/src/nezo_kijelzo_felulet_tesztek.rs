@@ -79,7 +79,10 @@ fn proba() -> Result<(), String> {
     let nyers = festett(&kirajzol(&ablak)).ok_or("a nyers képen nincs fotó")?;
     let (uj_arany, uj_szam) = eltero_arany(&uj, &picasapy)?;
     let (nyers_arany, nyers_szam) = eltero_arany(&nyers, &picasapy)?;
-    let (x, y, szel, mag) = TERULET;
+    // az összevetett belső rész helye az ablakban; a fotó a képterületen középen áll
+    let (szel, mag) = belso(&picasapy).dimensions();
+    let x = TERULET.0 + (TERULET.2 - picasapy.width()) / 2 + SZEGELY;
+    let y = TERULET.1 + SZEGELY;
     let sor = format!(
         "FELULETHUSEG: nezo-nagy-kep terulet={x},{y},{szel}x{mag} kuszob={KUSZOB} eltero={uj_szam} (simitas nelkul {nyers_szam})\n"
     );

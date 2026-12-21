@@ -226,6 +226,13 @@ fn a_nezo_kepe_a_kepterulet_fizikai_mereteben_kepponthuen_rajzolodik() -> Result
         .map_err(|_| "a próbaszál összeomlott".to_owned())?
 }
 
+/// A kirajzolásra kitett kép képpontra a várt kép.
+fn kint_van(app: &AppWindow, vart: &RgbImage) -> bool {
+    app.get_nezo_kijelzo()
+        .to_rgb8()
+        .is_some_and(|kep| kep.as_bytes() == vart.as_raw().as_slice())
+}
+
 fn proba_villanas_nelkul() -> Result<(), String> {
     let (ablak, app) = probaablak()?;
     let (ki, be) = mpsc::channel();
@@ -258,8 +265,7 @@ fn proba_villanas_nelkul() -> Result<(), String> {
         while let Ok(Eredmeny::NezoKijelzo { sorszam, kep }) = be.try_recv() {
             erkezett(&app, sorszam, &kep);
         }
-        let puffer = app.get_nezo_kijelzo().to_rgb8().ok_or("nincs kész kép")?;
-        if puffer.as_bytes() == vart_uj.as_raw().as_slice() {
+        if kint_van(&app, &vart_uj) {
             break;
         }
         if Instant::now() > hatarido {
@@ -267,18 +273,31 @@ fn proba_villanas_nelkul() -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    // másik fotó, ugyanakkora: az előző fotó kész képe azonnal eltűnik
+    // másik fotó, ugyanakkora: a simított képe már az első rajzolás előtt kint van
     app.set_nezo_cim("album/kep-2.jpg".into());
-    app.set_nezo_kep(kep_slintbe(&Pixelek::from(elso)));
+    app.set_nezo_kep(kep_slintbe(&Pixelek::from(elso.clone())));
+    slint::platform::update_timers_and_animations();
+    assert!(
+        kint_van(&app, &vart),
+        "másik fotónál nem a simított képe látszik"
+    );
+    // vágás után, más méretű képnél is
+    let vagott = image::imageops::crop_imm(&elso, 100, 100, 700, 900).to_image();
+    app.set_nezo_kep(kep_slintbe(&Pixelek::from(vagott.clone())));
+    slint::platform::update_timers_and_animations();
+    let vagott_kesz = elkeszit(&vagott, doboz);
+    assert!(kint_van(&app, &vagott_kesz), "vágás után nyers kép látszik");
+    // az elavult kérés eredménye nem kerül ki
+    erkezett(&app, 0, &Pixelek::from(RgbImage::new(5, 5)));
+    assert!(kint_van(&app, &vagott_kesz), "elavult eredmény került ki");
+    // bezárt képnél a kirajzolt kép is eltűnik
+    app.set_nezo_kep(Image::default());
     slint::platform::update_timers_and_animations();
     assert_eq!(
         app.get_nezo_kijelzo().size().width,
         0,
         "az előző fotó látszik"
     );
-    // az elavult kérés eredménye nem kerül ki
-    erkezett(&app, 0, &Pixelek::from(RgbImage::new(5, 5)));
-    assert_eq!(app.get_nezo_kijelzo().size().width, 0, "elavult eredmény");
     Ok(())
 }
 

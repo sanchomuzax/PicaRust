@@ -4,8 +4,8 @@
 //! szerint méretezi: az `image-rendering: smooth` beállítást nem követi (Slint
 //! 1.14.1, `software_renderer/draw_functions.rs`, slint-ui/slint#12799). Ha a
 //! kép mérete eltér a kirajzolt mérettől, az élek recések lesznek. Ezért a
-//! kirajzolt kép háttérszálon, háromszögszűrővel pontosan akkorára készül,
-//! amekkora helyet a képterületen kap, és a rajzoló 1:1-ben másolja.
+//! kirajzolt kép háromszögszűrővel pontosan akkorára készül, amekkora helyet a
+//! képterületen kap, és a rajzoló 1:1-ben másolja.
 
 use std::cell::{Cell, RefCell};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -76,39 +76,53 @@ pub(crate) fn bekot(app: &AppWindow, ki: &Sender<Eredmeny>) {
     });
 }
 
-/// Új kép vagy új képterület-méret: a kép újra elkészül. Másik fotónál vagy
-/// más méretű képnél a régi kirajzolt kép azonnal eltűnik, hogy az előző fotó
-/// ne látsszon; ugyanannak a fotónak a szerkesztésekor kint marad, amíg az új
-/// el nem készül, így a csúszka húzása közben sem villan fel recés kép.
+/// Új kép vagy új képterület-méret: a kép újra elkészül. Másik fotónál vagy más
+/// méretű képnél helyben, még a rajzolás előtt, így nyers, recés kép egy képkockára
+/// sem látszik. Ugyanannak a fotónak a szerkesztésekor és az ablak átméretezésekor
+/// a háttérszálon: addig az előző kész kép marad kint, és a húzás nem akad.
 fn kerj(app: &AppWindow, munka_ki: &Sender<Munka>, uj_kep: bool) {
     let sorszam = SORSZAM.with(|s| {
         let uj = s.get().wrapping_add(1);
         s.set(uj);
         uj
     });
+    let mut helyben = app.get_nezo_kijelzo().size().width == 0;
     if uj_kep {
         let meret = app.get_nezo_kep().size();
         let forras = (app.get_nezo_cim(), meret.width, meret.height);
-        if FORRAS.with(|elozo| elozo.replace(forras.clone()) != forras) {
-            app.set_nezo_kijelzo(Image::default());
-        }
+        helyben |= FORRAS.with(|elozo| elozo.replace(forras.clone()) != forras);
     }
-    let Some(kep) = app.get_nezo_kep().to_rgb8() else {
-        return;
-    };
     let doboz = fizikai_doboz(
         app.get_nezo_kepterulet_szel(),
         app.get_nezo_kepterulet_mag(),
         app.window().scale_factor(),
     );
-    if doboz.0 == 0 || doboz.1 == 0 || kep.width() == 0 || kep.height() == 0 {
+    let kep = app
+        .get_nezo_kep()
+        .to_rgb8()
+        .filter(|kep| doboz.0 > 0 && doboz.1 > 0 && kep.width() > 0 && kep.height() > 0);
+    let Some(kep) = kep else {
+        if helyben {
+            app.set_nezo_kijelzo(Image::default());
+        }
         return;
-    }
-    let _ = munka_ki.send(Munka {
+    };
+    let munka = Munka {
         sorszam,
         kep,
         doboz,
-    });
+    };
+    if !helyben {
+        let _ = munka_ki.send(munka);
+    } else if let Some(kesz) = kesz_kep(&munka) {
+        app.set_nezo_kijelzo(kep_slintbe(&kesz));
+    }
+}
+
+fn kesz_kep(munka: &Munka) -> Option<Pixelek> {
+    let (szel, mag) = (munka.kep.width(), munka.kep.height());
+    let forras = RgbImage::from_raw(szel, mag, munka.kep.as_bytes().to_vec())?;
+    Some(Pixelek::from(elkeszit(&forras, munka.doboz)))
 }
 
 fn dolgozik(be: &Receiver<Munka>, ki: &Sender<Eredmeny>) {
@@ -118,14 +132,9 @@ fn dolgozik(be: &Receiver<Munka>, ki: &Sender<Eredmeny>) {
         while let Ok(ujabb) = be.try_recv() {
             munka = ujabb;
         }
-        let Some(forras) = RgbImage::from_raw(
-            munka.kep.width(),
-            munka.kep.height(),
-            munka.kep.as_bytes().to_vec(),
-        ) else {
+        let Some(kep) = kesz_kep(&munka) else {
             continue;
         };
-        let kep = Pixelek::from(elkeszit(&forras, munka.doboz));
         let eredmeny = Eredmeny::NezoKijelzo {
             sorszam: munka.sorszam,
             kep,
