@@ -20,7 +20,7 @@ use crate::fajlmuveletek::{
 #[path = "athelyezes_fajl.rs"]
 mod fajl;
 #[path = "athelyezes_kiserok.rs"]
-mod kisero;
+pub(crate) mod kisero;
 #[path = "athelyezes_naptar.rs"]
 pub mod naptar;
 #[path = "athelyezes_uj_mappa.rs"]
@@ -330,6 +330,11 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
             .map_err(|hiba| felbemaradt_uzenet(forras, cel, &hiba))?;
     }
     Ok(())
+}
+
+/// Egy kép áthelyezése a kísérőivel és az ini-szakaszával, valódi lemezműveletekkel.
+pub(crate) fn kep_athelyezese_fajl(forras: &Path, cel: &Path) -> Result<(), String> {
+    kep_athelyezese(forras, cel, &Muveletek::valodi())
 }
 
 #[cfg(test)]

@@ -93,6 +93,7 @@ pub(crate) struct Kezelo {
     diavetites: Rc<RefCell<crate::diavetites_felulet::DiavetitesKezelo>>,
     leiras_iro: munkasok::LeirasIro,
     athelyezes: athelyezes_felulet::AthelyezesKezelo,
+    pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
 }
 
 impl Kezelo {
@@ -195,6 +196,7 @@ impl Kezelo {
             diavetites,
             leiras_iro,
             athelyezes: Default::default(),
+            duplikatum: Default::default(),
         }
     }
 
@@ -216,10 +218,12 @@ impl Kezelo {
 
     pub(crate) fn kepernyokep_utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
+        self.feluleti_esemenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
         if !ut_mappak.is_empty() {
             self.felvesz(app, ut_mappak);
         }
+        self.duplikatum.utem(app, &self.eredmeny_ki);
         self.racs_utem(app);
     }
 
@@ -321,6 +325,7 @@ impl Kezelo {
         }
         self.figyelot_indit();
         self.athelyezes.utem(app);
+        self.duplikatum.utem(app, &self.eredmeny_ki);
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
     }
@@ -787,6 +792,9 @@ mod nezetmenu_felulet_tesztek;
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;
 
+#[cfg(test)]
+#[path = "duplikatum_felulet_tesztek.rs"]
+mod duplikatum_tesztek;
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]
 mod tesztek;

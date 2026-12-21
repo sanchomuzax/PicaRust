@@ -15,6 +15,7 @@ import {
     NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot,
+    DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
@@ -24,7 +25,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -158,6 +159,21 @@ export component AppWindow inherits Window {
     in property <bool> oldalsav-mentes-engedelyezett: false;
     // a fogantyút már a tárolt beállítás megérkezése előtt elhúzták (#432)
     out property <bool> oldalsav-korai-huzas: false;
+    out property <length> duplikatum-tartalom-x: duplikatum-ablak.tartalom-x;
+    out property <length> duplikatum-tartalom-y: duplikatum-ablak.tartalom-y;
+    out property <length> duplikatum-hatokor-kozep-x: duplikatum-ablak.hatokor-kozep-x;
+    out property <length> duplikatum-hatokor-kozep-y: duplikatum-ablak.hatokor-kozep-y;
+    out property <length> duplikatum-opcio-alap-x: duplikatum-ablak.opcio-alap-x;
+    out property <length> duplikatum-opcio-elso-y: duplikatum-ablak.opcio-elso-y;
+    out property <length> duplikatum-opcio-lepes-y: duplikatum-ablak.opcio-lepes-y;
+    out property <length> duplikatum-kereses-gomb-kozep-x: duplikatum-ablak.kereses-gomb-kozep-x;
+    out property <length> duplikatum-kereses-gomb-kozep-y: duplikatum-ablak.kereses-gomb-kozep-y;
+    out property <length> duplikatum-megse-gomb-kozep-x: duplikatum-ablak.megse-gomb-kozep-x;
+    out property <length> duplikatum-megse-gomb-kozep-y: duplikatum-ablak.megse-gomb-kozep-y;
+    out property <length> duplikatum-bezaras-gomb-kozep-x: duplikatum-ablak.bezaras-gomb-kozep-x;
+    out property <length> duplikatum-bezaras-gomb-kozep-y: duplikatum-ablak.bezaras-gomb-kozep-y;
+    out property <length> duplikatum-lista-x: duplikatum-ablak.lista-x;
+    out property <length> duplikatum-lista-y: duplikatum-ablak.lista-y;
     private property <bool> oldalsav-mentheto: oldalsav-mentes-engedelyezett || oldalsav-korai-huzas;
     private property <length> utolso-oldalsav-latszo-szel: oldalsav-latszo-szel;
     private property <length> fogasi-eltolas: 0px;
@@ -799,5 +815,6 @@ export component AppWindow inherits Window {
         modal-bezar => { root.mappakezelo-modal-bezar(); }
         hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
+    duplikatum-ablak := DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

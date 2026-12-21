@@ -62,6 +62,12 @@ pub(crate) fn md5(adat: &[u8]) -> [u8; 16] {
     hash::md5(adat)
 }
 
+/// Fájl teljes SHA-256 lenyomata kisbetűs hexa alakban.
+pub(crate) fn sha256_fajl(ut: &std::path::Path) -> Option<String> {
+    let fajl = std::fs::File::open(ut).ok()?;
+    hash::sha256_olvasobol(fajl).ok()
+}
+
 /// Amit a jelszó kapuz.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cel {

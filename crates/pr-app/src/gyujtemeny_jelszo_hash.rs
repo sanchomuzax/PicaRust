@@ -207,6 +207,38 @@ pub(super) fn hexa(adat: &[u8]) -> String {
     adat.iter().map(|bajt| format!("{bajt:02x}")).collect()
 }
 
+/// Fájlból vagy adatfolyamból számolt kisbetűs hexa SHA-256 kivonat.
+pub(super) fn sha256_olvasobol<R: std::io::Read>(mut olvaso: R) -> std::io::Result<String> {
+    let mut allapot = SHA_KEZDET;
+    let mut elotte = 0usize;
+    let mut puffer = [0u8; 8192];
+    let mut maradek = Vec::with_capacity(BLOKK);
+    loop {
+        let olvasott = olvaso.read(&mut puffer)?;
+        if olvasott == 0 {
+            break;
+        }
+        let mut szelet = &puffer[..olvasott];
+        if !maradek.is_empty() {
+            let atvesz = (BLOKK - maradek.len()).min(szelet.len());
+            maradek.extend_from_slice(&szelet[..atvesz]);
+            szelet = &szelet[atvesz..];
+            if let Ok(blokk) = <&[u8; BLOKK]>::try_from(maradek.as_slice()) {
+                allapot = sha_tomorit(allapot, sha_szavak(blokk));
+                elotte += BLOKK;
+                maradek.clear();
+            }
+        }
+        let (blokkok, vege) = szelet.as_chunks::<BLOKK>();
+        for blokk in blokkok {
+            allapot = sha_tomorit(allapot, sha_szavak(blokk));
+            elotte += BLOKK;
+        }
+        maradek.extend_from_slice(vege);
+    }
+    Ok(hexa(&sha_bajtok(sha_befejez(allapot, &maradek, elotte))))
+}
+
 pub(super) fn base64(adat: &[u8]) -> String {
     let mut ki = String::with_capacity(adat.len().div_ceil(3) * 4);
     for harmas in adat.chunks(3) {

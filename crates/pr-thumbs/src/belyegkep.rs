@@ -101,11 +101,17 @@ fn teljes_meretben(ut: &Path) -> ImageResult<(RgbImage, Orientation)> {
     olvasobol(ImageReader::open(ut)?)
 }
 
+/// A már beolvasott fájl dekódolása EXIF-tájolással; a formátumot a tartalom adja, nem a
+/// kiterjesztés.
+pub(crate) fn dekodol_bajtokbol_tajolva(bajtok: &[u8]) -> ImageResult<(RgbImage, Orientation)> {
+    let olvaso = ImageReader::new(Cursor::new(bajtok)).with_guessed_format()?;
+    olvasobol(olvaso)
+}
+
 /// A már beolvasott fájl dekódolása; a formátumot a tartalom adja, nem a kiterjesztés.
 /// Az EXIF-tájolást nem alkalmazza.
 pub(crate) fn dekodol_bajtokbol(bajtok: &[u8]) -> ImageResult<RgbImage> {
-    let olvaso = ImageReader::new(Cursor::new(bajtok)).with_guessed_format()?;
-    olvasobol(olvaso).map(|(kep, _)| kep)
+    dekodol_bajtokbol_tajolva(bajtok).map(|(kep, _)| kep)
 }
 
 fn olvasobol<R: BufRead + Seek>(olvaso: ImageReader<R>) -> ImageResult<(RgbImage, Orientation)> {
@@ -138,7 +144,7 @@ fn jpeg_kicsiben(ut: &Path, legalabb: u16) -> Option<(RgbImage, Orientation)> {
 }
 
 /// A kép az EXIF-tájolás szerint forgatva és tükrözve.
-fn forgat(kep: RgbImage, tajolas: Orientation) -> RgbImage {
+pub(crate) fn forgat(kep: RgbImage, tajolas: Orientation) -> RgbImage {
     let mut kep = DynamicImage::ImageRgb8(kep);
     kep.apply_orientation(tajolas);
     kep.into_rgb8()
@@ -154,6 +160,17 @@ pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
         .into_rgb8()
 }
 
+fn kicsi_belyeg_rgb(ut: &Path) -> Result<RgbImage, String> {
+    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16)?;
+    // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
+    Ok(forgat(kicsinyit(kep, MERET, MERET), tajolas))
+}
+
+/// A kép EXIF szerint tájolt, legfeljebb [`MERET`] oldalméretű bélyegképe lemez-gyorstár nélkül.
+pub fn tajolt_belyegkep(ut: &Path) -> Result<Pixelek, String> {
+    Ok(kicsi_belyeg_rgb(ut)?.into())
+}
+
 /// A bélyegkép a gyorstárból; ha nincs meg vagy sérült, elkészíti és elmenti.
 /// Az elkészült bélyegkép az EXIF-tájolás szerint áll, ahogy a PicasaPy-ban.
 pub fn betolt_vagy_keszit(
@@ -167,9 +184,7 @@ pub fn betolt_vagy_keszit(
     if let Ok(kep) = image::open(&cel) {
         return Ok(kep.into_rgb8().into());
     }
-    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16)?;
-    // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
-    let kicsi = forgat(kicsinyit(kep, MERET, MERET), tajolas);
+    let kicsi = kicsi_belyeg_rgb(ut)?;
     if let Err(hiba) = ment(&cel, &kicsi) {
         cache_hiba(&format!("gyorstar-iras sikertelen: {hiba}"));
     }

@@ -66,6 +66,8 @@ pub enum Parancs {
     UjMappaba(bool),
     /// Fájl > Új album (#602): az Album tulajdonságai ablak.
     UjAlbum,
+    /// Eszközök > Kísérleti > Másodpéldányok kezelése… (#630).
+    DuplikatumKezeles,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -164,6 +166,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
         "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
+        "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "contextMenuLocate" => Some(Parancs::LemezenKereses(Cel::HelyiKepek)),
@@ -222,6 +225,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // aktuális mappa nélkül nincs hova menteni az albumot
         Parancs::UjAlbum => allapot.van_aktualis_mappa,
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::DuplikatumKezeles => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -465,6 +469,9 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
+        Parancs::DuplikatumKezeles => {
+            app.global::<crate::DuplikatumAllapot>().invoke_nyitas_kerve();
+        }
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),

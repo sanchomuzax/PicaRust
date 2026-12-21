@@ -19,8 +19,11 @@ pub mod exportalas;
 mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod elso_inditas;
+mod duplikatum;
+mod duplikatum_felulet;
 mod feladat;
 mod felulet;
+mod lomtar;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;

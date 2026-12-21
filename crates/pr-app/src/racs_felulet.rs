@@ -52,6 +52,7 @@ pub(super) fn bekot_visszahivasok(
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
     super::athelyezes_felulet::bekot(app, felulet_ki);
+    crate::duplikatum_felulet::bekot(app, felulet_ki);
     let kep_ki = felulet_ki.clone();
     app.on_kep_kattintas(move |id, ctrl, shift| {
         let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
@@ -180,6 +181,14 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoCsereKerve,
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
+    DuplikatumNyitas,
+    DuplikatumHatokor(i32),
+    DuplikatumKereses,
+    DuplikatumMegse,
+    DuplikatumMegtartando(i32, i32),
+    DuplikatumMappaba(i32),
+    DuplikatumKukaba(i32),
+    DuplikatumBezaras,
 }
 
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
@@ -486,6 +495,51 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::RejtettJelszoMegse => {
                     super::rejtett_kepek_felulet::megse(self, app);
+                }
+                FeluletiEsemeny::DuplikatumNyitas => {
+                    self.duplikatum
+                        .nyitas(app, &self.allapot.borrow(), &self.kijeloles);
+                }
+                FeluletiEsemeny::DuplikatumHatokor(idx) => {
+                    self.duplikatum.hatokor_valtozott(app, idx);
+                }
+                FeluletiEsemeny::DuplikatumKereses => {
+                    self.duplikatum.kereses_inditasa(
+                        app,
+                        &self.allapot.borrow(),
+                        &self.kijeloles,
+                        &self.gyoker,
+                        self.gyorstar.as_deref(),
+                    );
+                }
+                FeluletiEsemeny::DuplikatumMegse => {
+                    self.duplikatum.megse();
+                }
+                FeluletiEsemeny::DuplikatumMegtartando(cs, tag) => {
+                    self.duplikatum.megtartando(app, cs, tag);
+                }
+                FeluletiEsemeny::DuplikatumMappaba(cs) => {
+                    let regiek = self.teljes_konyvtar();
+                    self.duplikatum.duplikatumok_mappaba(
+                        app,
+                        cs,
+                        &self.gyoker,
+                        self.gyorstar.as_deref(),
+                        &regiek,
+                    );
+                }
+                FeluletiEsemeny::DuplikatumKukaba(cs) => {
+                    let regiek = self.teljes_konyvtar();
+                    self.duplikatum.lomtarba(
+                        app,
+                        cs,
+                        &self.gyoker,
+                        self.gyorstar.as_deref(),
+                        &regiek,
+                    );
+                }
+                FeluletiEsemeny::DuplikatumBezaras => {
+                    self.duplikatum.bezaras(app);
                 }
             }
         }

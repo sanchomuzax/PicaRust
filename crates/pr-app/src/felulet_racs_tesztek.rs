@@ -137,6 +137,7 @@ impl Proba {
             szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
             szerkeszto_munkas: None,
             athelyezes: Default::default(),
+            duplikatum: Default::default(),
         };
         visszahivasok(
             &app,

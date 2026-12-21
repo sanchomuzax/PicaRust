@@ -19,6 +19,7 @@ pub mod albumok;
 mod allapot_adat;
 mod arc;
 mod casefold;
+pub mod duplikatum_gyorsitar;
 mod felretetes;
 pub mod idorend;
 mod kepek;
