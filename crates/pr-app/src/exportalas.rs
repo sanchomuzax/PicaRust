@@ -1,13 +1,15 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
-//! háttérszálról. Első szelet: beállítások, fájlnevek, bájthű másolás, területátlagolásos
-//! átméretezés, minőség. Következő: beleégetés, vízjel, célürítés, film, felirat- és
-//! EXIF/XMP/IPTC-átvitel, Automatikus kvantálótábla és mintavételezés, párbeszéd.
+//! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség,
+//! EXIF/XMP/IPTC átvitel. Következő: beleégetés, vízjel, párbeszéd, mezőfrissítés.
 
 use image::{codecs::jpeg::JpegEncoder, RgbImage};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[path = "exportalas_metaadat.rs"]
+mod metaadat;
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
@@ -131,6 +133,7 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
     let mut puffer = Vec::new();
     let mut kodo = JpegEncoder::new_with_quality(&mut puffer, b.fokozat.minoseg());
     kodo.encode_image(&kep).map_err(|e| e.to_string())?;
+    let puffer = metaadat::atvisz(forras, puffer);
     let cel_ut = egyedi_cel(cel, &torzs, "jpg");
     atomikusan(&cel_ut, |fajl| {
         fajl.write_all(&puffer).map_err(|e| e.to_string())
