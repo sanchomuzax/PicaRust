@@ -61,6 +61,22 @@ fn a_kicsinyites_simit_es_nem_a_legkozelebbi_kepponttal_mintavetelez() {
     }
 }
 
+#[test]
+fn a_nagyitas_is_simit_es_nem_ismetli_a_kepponokat() {
+    // 2x2-es sakktábla négyszeres nagyításban: simítva köztes értékek is vannak
+    let forras = RgbImage::from_fn(2, 2, |x, y| {
+        let v = if (x + y) % 2 == 0 { 0 } else { 255 };
+        Rgb([v, v, v])
+    });
+    let kesz = elkeszit(&forras, (8, 8));
+    assert_eq!(kesz.dimensions(), (8, 8));
+    let koztes = kesz
+        .pixels()
+        .filter(|p| (40..=215).contains(&p.0[0]))
+        .count();
+    assert!(koztes >= 16, "csak {koztes} köztes képpont: nem simít");
+}
+
 /// Finom, minden irányban változó minta: recés kicsinyítésnél moaré lesz belőle.
 fn finom_minta(szel: u32, mag: u32) -> RgbImage {
     RgbImage::from_fn(szel, mag, |x, y| {
@@ -71,7 +87,7 @@ fn finom_minta(szel: u32, mag: u32) -> RgbImage {
     })
 }
 
-fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
+pub(super) fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
     let meret = ablak.size();
     let (szel, mag) = (meret.width as usize, meret.height as usize);
     let mut puffer = vec![Rgb8Pixel::default(); szel * mag];
@@ -86,7 +102,7 @@ fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
 }
 
 /// Megvárja, hogy a háttérszál elkészítse a kirajzolt képet a várt méretben.
-fn varj_kijelzore(
+pub(super) fn varj_kijelzore(
     app: &AppWindow,
     be: &Receiver<Eredmeny>,
     vart: (u32, u32),
@@ -190,6 +206,16 @@ fn proba_meretaranyokkal() -> Result<(), String> {
             );
         }
     }
+    // ugyanazon a méretarányon az ablak átméretezése is új képet ad, kép csere nélkül
+    let kicsi = forrasok[1].dimensions();
+    ablak.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    varj_kijelzore(&app, &be, illesztett(kicsi, (692, 456)))?;
+    ablak.set_size(PhysicalSize::new(1200, 800));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_nezo_kepterulet_szel(), 892.0);
+    assert_eq!(app.get_nezo_kepterulet_mag(), 576.0);
+    varj_kijelzore(&app, &be, illesztett(kicsi, (892, 576)))?;
     Ok(())
 }
 

@@ -146,3 +146,7 @@ pub(crate) fn erkezett(app: &AppWindow, sorszam: u64, kep: &Pixelek) {
 #[cfg(test)]
 #[path = "nezo_kijelzo_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "nezo_kijelzo_felulet_tesztek.rs"]
+mod felulet_tesztek;
