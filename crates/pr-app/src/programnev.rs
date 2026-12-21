@@ -48,4 +48,29 @@ mod tesztek {
             "Eltávolítás a PicaRustból..."
         );
     }
+
+    #[test]
+    fn a_ket_erintett_feluleten_nincs_indokolatlan_picasapy_felirat() {
+        let forrasok = [
+            (
+                "ui/vorosszem_panel.slint",
+                include_str!("../ui/vorosszem_panel.slint"),
+            ),
+            (
+                "src/elso_inditas_felulet.rs",
+                include_str!("elso_inditas_felulet.rs"),
+            ),
+        ];
+        for (fajl, forras) in forrasok {
+            let hibas_sorok: Vec<_> = forras
+                .lines()
+                .enumerate()
+                .filter_map(|(index, sor)| {
+                    (!sor.trim_start().starts_with("//") && sor.contains("PicasaPy"))
+                        .then_some((index + 1, sor.trim()))
+                })
+                .collect();
+            assert!(hibas_sorok.is_empty(), "{fajl}: {hibas_sorok:?}");
+        }
+    }
 }
