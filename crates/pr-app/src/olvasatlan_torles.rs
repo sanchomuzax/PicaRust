@@ -460,7 +460,7 @@ fn fuggoben_olvasott_beolvas_zar_nelkul(index_ut: &Path) -> Vec<FuggobenOlvasott
     eredmeny
 }
 
-/// A már eltárolt újabbkép-döntést a képfájl frissítése előtt lemezre teszi.
+/// Azt, hogy érkezett-e újabb kép, a képfájl frissítése előtt lemezre írja.
 pub(crate) fn fuggoben_olvasott_ujabb_kep_jelol(
     index_ut: &Path,
     tetelek: &[FuggobenOlvasott],
