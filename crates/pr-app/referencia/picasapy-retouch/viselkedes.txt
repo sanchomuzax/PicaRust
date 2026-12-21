@@ -1,0 +1,15 @@
+megnyitas	fuggofolt=0	foltok=0	visszavonhato=0	ujranezheto=0	lanc=
+cel-kijelolese	fuggofolt=1	foltok=0	visszavonhato=0	ujranezheto=0	lanc=
+elo-elonezet	fuggofolt=1	foltok=0	visszavonhato=0	ujranezheto=0	lanc=
+veglegesites	fuggofolt=0	foltok=1	visszavonhato=1	ujranezheto=0	lanc=
+alaphelyzet	fuggofolt=0	foltok=0	visszavonhato=1	ujranezheto=0	lanc=
+folt-visszavonasa	fuggofolt=0	foltok=1	visszavonhato=1	ujranezheto=1	lanc=
+alkalmaz	fuggofolt=0	foltok=0	visszavonhato=0	ujranezheto=0	lanc=retouch=2,800080005c7280000ccd;	aktiv=0
+javitott-keppontok	kozep=(639,317)	kozep-elotte=0,0,0	kozep-utan=180,180,180	forras=180,180,180	tavoli=180,180,180
+ini-sor	[kep-0.jpg]	filters=retouch=2,800080005c7280000ccd;
+ujranyitas-mentett-folttal	fuggofolt=0	foltok=1	visszavonhato=0	ujranezheto=0	lanc=retouch=2,800080005c7280000ccd;
+alaphelyzet-mentett-foltra	fuggofolt=0	foltok=0	visszavonhato=1	ujranezheto=0	lanc=retouch=2,800080005c7280000ccd;
+mentett-folt-visszahozva	fuggofolt=0	foltok=1	visszavonhato=0	ujranezheto=1	lanc=retouch=2,800080005c7280000ccd;
+megse-elott-fuggo-kijeloles	fuggofolt=1	foltok=1	visszavonhato=0	ujranezheto=1	lanc=retouch=2,800080005c7280000ccd;	aktiv=1
+megse-fuggo-kijelolesnel	fuggofolt=0	foltok=1	visszavonhato=0	ujranezheto=1	lanc=retouch=2,800080005c7280000ccd;	aktiv=1
+megse-masodszor	fuggofolt=0	foltok=0	visszavonhato=0	ujranezheto=0	lanc=retouch=2,800080005c7280000ccd;	aktiv=0

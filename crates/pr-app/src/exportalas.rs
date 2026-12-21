@@ -1,0 +1,195 @@
+//! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
+//! háttérszálról. Első szelet: beállítások, fájlnevek, bájthű másolás, területátlagolásos
+//! átméretezés, minőség. Következő: beleégetés, vízjel, célürítés, film, felirat- és
+//! EXIF/XMP/IPTC-átvitel, Automatikus kvantálótábla és mintavételezés, párbeszéd.
+
+use image::{codecs::jpeg::JpegEncoder, RgbImage};
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MinosegFokozat {
+    #[default]
+    Automatikus,
+    Normal,
+    Maximalis,
+    Minimalis,
+    Egyeni(u8),
+}
+impl MinosegFokozat {
+    pub fn minoseg(self) -> u8 {
+        match self {
+            Self::Automatikus | Self::Normal => 85,
+            Self::Maximalis => 93,
+            Self::Minimalis => 65,
+            Self::Egyeni(ertek) => ertek.max(1),
+        }
+    }
+}
+/// Exportbeállítások: méretkorlát (`None` = eredeti), minőség, sorszámozás, vízjel, film.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Beallitasok {
+    pub max_meret: Option<u32>,
+    pub fokozat: MinosegFokozat,
+    pub sorszamozas: bool,
+    pub vizjel: Option<String>,
+    pub film_teljes: bool,
+}
+impl Beallitasok {
+    pub fn ellenoriz(&self) -> Result<(), String> {
+        match (self.max_meret, self.fokozat) {
+            (Some(0), _) => Err("Érvénytelen max_meret: 0".to_owned()),
+            (_, MinosegFokozat::Egyeni(e)) if e > 100 => Err(format!("Érvénytelen minőség: {e}")),
+            _ => Ok(()),
+        }
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Elem {
+    pub forras: PathBuf,
+}
+#[derive(Debug, Default)]
+pub struct Jelentes {
+    pub kesz: Vec<PathBuf>,
+    pub hibas: Vec<PathBuf>,
+    pub okok: Vec<String>,
+    pub hiba_fajta: &'static str,
+}
+fn egyedi_cel(cel: &Path, torzs: &str, kiterjesztes: &str) -> PathBuf {
+    let mut jelolt = cel.join(format!("{torzs}.{kiterjesztes}"));
+    let mut sorszam = 1;
+    while jelolt.exists() {
+        jelolt = cel.join(format!("{torzs}-{sorszam}.{kiterjesztes}"));
+        sorszam += 1;
+    }
+    jelolt
+}
+
+pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
+    let mut jelentes = Jelentes::default();
+    let hiba = b.ellenoriz().err().map(|ok| ("write", ok)).or_else(|| {
+        std::fs::create_dir_all(cel)
+            .err()
+            .map(|e| ("destdir", format!("célmappa nem hozható létre: {e}")))
+    });
+    if let Some((fajta, ok)) = hiba {
+        jelentes.hiba_fajta = fajta;
+        jelentes.hibas = elemek.iter().map(|e| e.forras.clone()).collect();
+        jelentes.okok = vec![ok; elemek.len()];
+        return jelentes;
+    }
+    let szelesseg = elemek.len().to_string().len();
+    for (index, elem) in elemek.iter().enumerate() {
+        let elotag = match b.sorszamozas {
+            true => format!("{:0szelesseg$}-", index + 1),
+            false => String::new(),
+        };
+        match egy_elem(elem, cel, b, &elotag) {
+            Ok(ut) => jelentes.kesz.push(ut),
+            Err(ok) => {
+                jelentes.hibas.push(elem.forras.clone());
+                jelentes.okok.push(ok);
+            }
+        }
+    }
+    if !jelentes.hibas.is_empty() {
+        jelentes.hiba_fajta = "write";
+    }
+    jelentes
+}
+fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<PathBuf, String> {
+    if b.vizjel.as_deref().is_some_and(|szoveg| !szoveg.is_empty()) {
+        return Err("vízjel kérve, de a vízjel rajzolása még nincs kész".to_owned());
+    }
+    let forras = &elem.forras;
+    let nev = forras.file_stem().map(|n| n.to_string_lossy());
+    let torzs = format!("{elotag}{}", nev.unwrap_or_default());
+    let kiterj = forras
+        .extension()
+        .map(|k| k.to_string_lossy().to_lowercase());
+    let kiterj = kiterj.unwrap_or_default();
+    let masolhato = (kiterj == "jpg" || kiterj == "jpeg") && b.max_meret.is_none();
+    if masolhato {
+        // a sérült forrás így is hibás lesz, de a célba az eredeti bájtok mennek
+        pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+        let cel_ut = egyedi_cel(cel, &torzs, &kiterj);
+        masol(forras, &cel_ut)?;
+        return Ok(cel_ut);
+    }
+    let mut kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+    if let Some(max) = b.max_meret {
+        let (szel, mag) = kep.dimensions();
+        let leghosszabb = szel.max(mag);
+        if leghosszabb > max {
+            let arany = f64::from(max) / f64::from(leghosszabb);
+            let uj = |oldal: u32| ((f64::from(oldal) * arany).round() as u32).max(1);
+            kep = terulet_atmeretez(&kep, uj(szel), uj(mag));
+        }
+    }
+    let mut puffer = Vec::new();
+    let mut kodo = JpegEncoder::new_with_quality(&mut puffer, b.fokozat.minoseg());
+    kodo.encode_image(&kep).map_err(|e| e.to_string())?;
+    let cel_ut = egyedi_cel(cel, &torzs, "jpg");
+    atomikusan(&cel_ut, |fajl| {
+        fajl.write_all(&puffer).map_err(|e| e.to_string())
+    })?;
+    Ok(cel_ut)
+}
+
+/// Területátlagolásos kicsinyítés (cv2 `INTER_AREA`): területarányos átlag, nem egész arányra is.
+fn terulet_atmeretez(kep: &RgbImage, uj_szel: u32, uj_mag: u32) -> RgbImage {
+    let (szel, mag) = kep.dimensions();
+    let ax = f64::from(szel) / f64::from(uj_szel);
+    let ay = f64::from(mag) / f64::from(uj_mag);
+    RgbImage::from_fn(uj_szel, uj_mag, |dx, dy| {
+        let (x0, x1) = (f64::from(dx) * ax, f64::from(dx + 1) * ax);
+        let (y0, y1) = (f64::from(dy) * ay, f64::from(dy + 1) * ay);
+        let mut osszeg = [0.0; 3];
+        for y in (y0 as u32)..((y1.ceil() as u32).min(mag)) {
+            let wy = y1.min(f64::from(y + 1)) - y0.max(f64::from(y));
+            for x in (x0 as u32)..((x1.ceil() as u32).min(szel)) {
+                let suly = wy * (x1.min(f64::from(x + 1)) - x0.max(f64::from(x)));
+                for (c, ertek) in kep.get_pixel(x, y).0.iter().enumerate() {
+                    osszeg[c] += f64::from(*ertek) * suly;
+                }
+            }
+        }
+        image::Rgb(osszeg.map(|v| (v / (ax * ay)).round() as u8))
+    })
+}
+
+/// Írás ütközésmentes ideiglenes fájlon át (`create_new`), kemény hivatkozással véglegesítve.
+fn atomikusan(cel: &Path, f: impl FnOnce(&mut File) -> Result<(), String>) -> Result<(), String> {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let mappa = cel.parent().unwrap_or_else(|| Path::new("."));
+    let (ideiglenes, mut fajl) = loop {
+        let nev = format!(".pr-export-{}.tmp", N.fetch_add(1, Ordering::Relaxed));
+        match File::create_new(mappa.join(&nev)) {
+            Ok(fajl) => break (mappa.join(nev), fajl),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    let eredmeny = f(&mut fajl).and_then(|()| {
+        drop(fajl);
+        std::fs::hard_link(&ideiglenes, cel).map_err(|e| e.to_string())
+    });
+    let _ = std::fs::remove_file(&ideiglenes);
+    eredmeny
+}
+
+fn masol(forras: &Path, cel: &Path) -> Result<(), String> {
+    let mut olvaso = File::open(forras).map_err(|e| e.to_string())?;
+    let ido = olvaso.metadata().and_then(|a| a.modified()).ok();
+    atomikusan(cel, |fajl| {
+        std::io::copy(&mut olvaso, fajl).map_err(|e| e.to_string())?;
+        let _ = ido.map(|ido| fajl.set_modified(ido));
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+#[path = "exportalas_tesztek.rs"]
+mod tesztek;

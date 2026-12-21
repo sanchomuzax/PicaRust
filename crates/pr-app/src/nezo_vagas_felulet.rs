@@ -7,7 +7,9 @@ use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{JavaslatKeres, SzerkesztoMunkas};
 use crate::szerkeszto_vagas::VagasKeret;
 use crate::vagas_arany::kivalasztott_arany;
-use crate::{AppWindow, VagasAllapot, VagasJavaslat};
+use crate::{
+    AppWindow, RetouchAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+};
 use slint::{ComponentHandle, VecModel};
 use std::cell::RefCell;
 use std::path::Path;
@@ -109,7 +111,65 @@ pub(super) fn javaslatok_erkeztek(
         .set_javaslatok(Rc::new(VecModel::from(lista)).into());
 }
 
-/// Kezeli a Vágás és Kiegyenesítés panel/eszközsáv eseményeit. `None` = nem ez a modul kezeli.
+/// A Vörösszem puffer állapotát a Slint globális objektumba másolja: a panel
+/// és a kijelölő réteg ebből rajzol.
+pub(super) fn vorosszem_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto) {
+    let puffer = szerkeszto.vorosszem_puffer();
+    let globalis = app.global::<VorosszemAllapot>();
+    let regiok: Vec<VorosszemRegio> = puffer
+        .keretek()
+        .iter()
+        .map(|regio| VorosszemRegio {
+            x: regio.bal as f32,
+            y: regio.felso as f32,
+            szel: regio.szelesseg() as f32,
+            mag: regio.magassag() as f32,
+        })
+        .collect();
+    globalis.set_regiok(Rc::new(VecModel::from(regiok)).into());
+    globalis.set_talalt(puffer.talalt());
+    globalis.set_auto_elerheto(puffer.auto_ujra());
+    globalis.set_alaphelyzet_elerheto(puffer.alaphelyzet_elerheto());
+    globalis.set_alaphelyzet_uzenet(puffer.alaphelyzet_uzenet());
+    globalis.set_keretek_rejtve(puffer.keretek_rejtve());
+    globalis.set_figyelmeztetes(puffer.figyelmeztetes());
+}
+
+/// A Vörösszem előnézet renderelése a puffer láncával, mentés nélkül.
+fn vorosszem_elonezet(
+    app: &AppWindow,
+    szerkeszto: &Szerkeszto,
+    munkas: &SzerkesztoMunkas,
+    id: usize,
+    eredeti: Elonezet,
+    lanc: String,
+) {
+    let verzio = szerkeszto.verzio();
+    let crop = szerkeszto.crop().map(str::to_owned);
+    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+    vorosszem_szinkron(app, szerkeszto);
+    munkas.render(id, verzio, eredeti, lanc, crop);
+}
+
+/// Az automatikus vörösszem-keresés indítása a háttérszálon; az előnézet
+/// addig a megadott lánccal renderelődik, a kép nem változik előre.
+fn vorosszem_keres_inditasa(
+    app: &AppWindow,
+    szerkeszto: &Szerkeszto,
+    munkas: &SzerkesztoMunkas,
+    id: usize,
+    eredeti: Elonezet,
+    keres: crate::szerkeszto_munkas::VorosszemKeres,
+    elonezet_lanc: String,
+) {
+    if let Some(foto) = szerkeszto.foto_ut().map(Path::to_path_buf) {
+        munkas.vorosszem(id, foto, keres, eredeti.clone());
+    }
+    vorosszem_elonezet(app, szerkeszto, munkas, id, eredeti, elonezet_lanc);
+}
+
+/// Kezeli a Vágás, Kiegyenesítés és Vörösszem panel/eszközsáv eseményeit.
+/// `None` = nem ez a modul kezeli.
 pub(super) fn esemeny_kezelese(
     app: &AppWindow,
     a: &RefCell<Allapot>,
@@ -215,6 +275,58 @@ pub(super) fn esemeny_kezelese(
             }
             Some(mentes)
         }
+        "retouch" => {
+            // A piszkozat a mentett foltokkal indul; az előnézet azt mutatja.
+            let mut sz = szerkeszto.borrow_mut();
+            let lanc = sz.retouch_megnyitasa();
+            let verzio = sz.render_verzio_novelese();
+            let crop = sz.crop().map(str::to_owned);
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            munkas.render(id, verzio, eredeti, lanc, crop);
+            Some(false)
+        }
+        "retouch-brush" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.retouch_csuszka_allitasa(f64::from(ertek));
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            Some(false)
+        }
+        "retouch-undo-patch"
+        | "retouch-redo-patch"
+        | "retouch-reset"
+        | "retouch-cancel"
+        | "retouch-panel-click" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let elonezet = match muvelet {
+                "retouch-undo-patch" => sz.retouch_folt_visszavonasa(),
+                "retouch-redo-patch" => sz.retouch_folt_ujra(),
+                "retouch-reset" => sz.retouch_alaphelyzet(),
+                "retouch-cancel" => sz.retouch_megse(),
+                // a panel semleges kattintása csak a függő kijelölést dobja el
+                _ => {
+                    if sz.retouch_fuggo_cel().is_some() {
+                        sz.retouch_megse()
+                    } else {
+                        None
+                    }
+                }
+            };
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            if let Some(lanc) = elonezet {
+                let verzio = sz.verzio();
+                let crop = sz.crop().map(str::to_owned);
+                munkas.render(id, verzio, eredeti, lanc, crop);
+            }
+            Some(false)
+        }
+        "retouch-apply" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let mentes = sz.retouch_alkalmazasa();
+            if !mentes {
+                app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            }
+            Some(mentes)
+        }
         "tilt-cancel" => {
             let mut sz = szerkeszto.borrow_mut();
             sz.set_aktiv_eszkoz("");
@@ -224,6 +336,80 @@ pub(super) fn esemeny_kezelese(
             app.global::<VagasAllapot>().set_tilt_ertek(0.0);
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             munkas.render(id, verzio, eredeti, lanc, crop);
+            Some(false)
+        }
+        "redeye-enter" => {
+            let mut sz = szerkeszto.borrow_mut();
+            if sz.van_kiegyenesites() {
+                sz.vorosszem_figyelmeztetes(true);
+                app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                vorosszem_szinkron(app, &sz);
+                return Some(false);
+            }
+            sz.deritofeny_latogatas_lezar();
+            sz.set_aktiv_eszkoz("redeye");
+            let keres = sz.vorosszem_nyitas();
+            let lanc = sz.lanc().to_owned();
+            vorosszem_keres_inditasa(app, &sz, munkas, id, eredeti, keres, lanc);
+            Some(false)
+        }
+        "redeye-info-ok" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.vorosszem_figyelmeztetes(false);
+            sz.deritofeny_latogatas_lezar();
+            sz.set_aktiv_eszkoz("redeye");
+            let keres = sz.vorosszem_nyitas();
+            let lanc = sz.lanc().to_owned();
+            vorosszem_keres_inditasa(app, &sz, munkas, id, eredeti, keres, lanc);
+            Some(false)
+        }
+        "redeye-info-cancel" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.vorosszem_figyelmeztetes(false);
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            vorosszem_szinkron(app, &sz);
+            Some(false)
+        }
+        "redeye-auto" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let keres = sz.vorosszem_auto();
+            if let Some(foto) = sz.foto_ut().map(Path::to_path_buf) {
+                munkas.vorosszem(id, foto, keres, eredeti);
+            }
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            vorosszem_szinkron(app, &sz);
+            Some(false)
+        }
+        "redeye-reset" => {
+            let mut sz = szerkeszto.borrow_mut();
+            if let Some(lanc) = sz.vorosszem_alaphelyzet() {
+                vorosszem_elonezet(app, &sz, munkas, id, eredeti, lanc);
+            }
+            Some(false)
+        }
+        "redeye-preview" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.vorosszem_keretek_kapcsolasa();
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            vorosszem_szinkron(app, &sz);
+            Some(false)
+        }
+        "redeye-apply" => {
+            let mut sz = szerkeszto.borrow_mut();
+            let mentes = sz.vorosszem_alkalmazasa();
+            if mentes {
+                sz.set_aktiv_eszkoz("");
+            }
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            vorosszem_szinkron(app, &sz);
+            Some(mentes)
+        }
+        "redeye-cancel" => {
+            let mut sz = szerkeszto.borrow_mut();
+            sz.set_aktiv_eszkoz("");
+            sz.vorosszem_megse();
+            let lanc = sz.lanc().to_owned();
+            vorosszem_elonezet(app, &sz, munkas, id, eredeti, lanc);
             Some(false)
         }
         _ => None,
@@ -236,6 +422,8 @@ pub(super) fn eszkoz_lapozas_elott(app: &AppWindow) {
     match app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() {
         "crop" => app.global::<VagasAllapot>().invoke_torol_kijelolest(),
         "tilt" => app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0),
+        "retouch" => app.invoke_szerkeszto_esemeny("retouch-cancel".into(), 0.0),
+        "redeye" => app.invoke_szerkeszto_esemeny("redeye-cancel".into(), 0.0),
         _ => {}
     }
 }
@@ -250,6 +438,49 @@ pub(super) fn bekot_vagas_visszahivasok(
     szerkeszto_munkas: Option<SzerkesztoMunkas>,
     iro: Option<Rc<BeallitasIro>>,
 ) {
+    // A Retusálás képre kattintása és egérmozgatása (#596): első kattintás
+    // a cél, mozgatás a csereterület élő előnézete, második kattintás a forrás.
+    for mozgatas in [false, true] {
+        let (gyenge, a, sz, munkas) = (
+            app.as_weak(),
+            Rc::clone(allapot),
+            Rc::clone(szerkeszto),
+            szerkeszto_munkas.clone(),
+        );
+        let kezelo = move |nx: f32, ny: f32| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let Some(munkas) = munkas.as_ref() else {
+                return;
+            };
+            let Some(id) = a.borrow().nezett else { return };
+            let Some(foto) = a.borrow().fotok.get(id).cloned() else {
+                return;
+            };
+            let mut szerkeszto = sz.borrow_mut();
+            if szerkeszto.kep_id() != Some(id) || szerkeszto.foto_ut() != Some(foto.ut.as_path()) {
+                return;
+            }
+            let Some(eredeti) = szerkeszto.elonezet() else {
+                return;
+            };
+            let elonezet = if mozgatas {
+                szerkeszto.retouch_elonezet_mozgatas(f64::from(nx), f64::from(ny))
+            } else {
+                szerkeszto.retouch_kattintas(f64::from(nx), f64::from(ny))
+            };
+            app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+            if let Some(lanc) = elonezet {
+                let verzio = szerkeszto.verzio();
+                let crop = szerkeszto.crop().map(str::to_owned);
+                munkas.render(id, verzio, eredeti, lanc, crop);
+            }
+        };
+        if mozgatas {
+            app.global::<RetouchAllapot>().on_mozgatas(kezelo);
+        } else {
+            app.global::<RetouchAllapot>().on_kattintas(kezelo);
+        }
+    }
     let vagas = app.global::<VagasAllapot>();
     let iro_arany = iro.clone();
     super::vagas_arany_felulet::bekot(app, szerkeszto, szerkeszto_munkas.clone(), iro);
@@ -258,7 +489,7 @@ pub(super) fn bekot_vagas_visszahivasok(
         app.as_weak(),
         Rc::clone(allapot),
         Rc::clone(szerkeszto),
-        szerkeszto_munkas,
+        szerkeszto_munkas.clone(),
         ki.clone(),
         Rc::clone(prioritas),
     );
@@ -329,6 +560,66 @@ pub(super) fn bekot_vagas_visszahivasok(
             return;
         }
         munkas.render(id, verzio, eredeti, lanc, crop);
+    });
+
+    // A Vörösszem kijelölő réteg húzása és keretkattintása.
+    let vorosszem = app.global::<VorosszemAllapot>();
+    let (gyenge, a, sz, munkas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas.clone(),
+    );
+    vorosszem.on_huzas_vege(move |x, y, szel, mag| {
+        let (Some(app), Some(munkas), Some(id)) =
+            (gyenge.upgrade(), munkas.as_ref(), a.borrow().nezett)
+        else {
+            return;
+        };
+        let Some(foto) = a.borrow().fotok.get(id).cloned() else {
+            return;
+        };
+        let mut szerk = sz.borrow_mut();
+        if szerk.kep_id() != Some(id) || szerk.foto_ut() != Some(foto.ut.as_path()) {
+            return;
+        }
+        let Some(eredeti) = szerk.elonezet() else {
+            return;
+        };
+        if let Some(lanc) = szerk.vorosszem_regio_hozzaadasa(
+            f64::from(x),
+            f64::from(y),
+            f64::from(szel),
+            f64::from(mag),
+        ) {
+            vorosszem_elonezet(&app, &szerk, munkas, id, eredeti, lanc);
+        }
+    });
+    let (gyenge, a, sz, munkas) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(szerkeszto),
+        szerkeszto_munkas.clone(),
+    );
+    vorosszem.on_keret_kattintas(move |x, y| {
+        let (Some(app), Some(munkas), Some(id)) =
+            (gyenge.upgrade(), munkas.as_ref(), a.borrow().nezett)
+        else {
+            return;
+        };
+        let Some(foto) = a.borrow().fotok.get(id).cloned() else {
+            return;
+        };
+        let mut szerk = sz.borrow_mut();
+        if szerk.kep_id() != Some(id) || szerk.foto_ut() != Some(foto.ut.as_path()) {
+            return;
+        }
+        let Some(eredeti) = szerk.elonezet() else {
+            return;
+        };
+        if let Some(lanc) = szerk.vorosszem_regio_torlese(f64::from(x), f64::from(y)) {
+            vorosszem_elonezet(&app, &szerk, munkas, id, eredeti, lanc);
+        }
     });
 
     let (gyenge, sz_arany) = (app.as_weak(), Rc::clone(szerkeszto));

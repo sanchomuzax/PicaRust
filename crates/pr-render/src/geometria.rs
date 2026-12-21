@@ -23,11 +23,11 @@ pub(crate) fn szorzat(kulso: Matrix, belso: Matrix) -> Matrix {
     ]
 }
 
-fn eltolas(dx: f64, dy: f64) -> Matrix {
+pub(crate) fn eltolas(dx: f64, dy: f64) -> Matrix {
     [1.0, 0.0, dx, 0.0, 1.0, dy]
 }
 
-fn inverz([a, b, c, d, e, f]: Matrix) -> Option<Matrix> {
+pub(crate) fn inverz([a, b, c, d, e, f]: Matrix) -> Option<Matrix> {
     let det = a * e - b * d;
     if det == 0.0 {
         return None;
@@ -62,6 +62,80 @@ pub(crate) fn lepes_matrixa(lepes: &Lepes, elotte: (u32, u32), utana: (u32, u32)
         "cinemascope" if szam(lepes, 0, 1.0) != 0.0 => cinemascope(elotte),
         "tilt" => tilt(lepes, elotte),
         _ => AZONOSSAG,
+    }
+}
+
+/// A lépés kimeneti mérete a PicasaPy `op_geometria` táblája szerint, a
+/// képpontok renderelése nélkül. A keretvastagságok itt már az előnézeti
+/// arányra vannak igazítva (a hívó `aranyos` lépése).
+pub(crate) fn lepes_merete(lepes: &Lepes, elotte: (u32, u32)) -> (u32, u32) {
+    let (w, h) = elotte;
+    let vastagsag = |index: usize, alap: f64| {
+        let ertek = szam(lepes, index, alap).trunc();
+        if ertek <= 0.0 {
+            0
+        } else {
+            ertek.min(f64::from(u32::MAX)) as u32
+        }
+    };
+    match lepes.nev.as_str() {
+        "border" => {
+            let keret = vastagsag(0, 20.0).saturating_add(vastagsag(1, 5.0));
+            let szazalek = szam(lepes, 5, 0.0).clamp(0.0, 100.0);
+            let felirat_max = f64::from(h) / 6.0;
+            let felirat = (f64::from(felirat_max as f32) * szazalek / 100.0)
+                .trunc()
+                .clamp(0.0, f64::from(u32::MAX)) as u32;
+            (
+                w.saturating_add(keret.saturating_mul(2)),
+                h.saturating_add(keret.saturating_mul(2))
+                    .saturating_add(felirat),
+            )
+        }
+        "museummatte" => {
+            let keret = vastagsag(0, 25.0).saturating_add(vastagsag(1, 40.0));
+            (
+                w.saturating_add(keret.saturating_mul(2)),
+                h.saturating_add(keret.saturating_mul(2)),
+            )
+        }
+        "dropshadow" => arnyek::dropshadow_margo(
+            szam(lepes, 0, 4.0),
+            szam(lepes, 1, 90.0),
+            szam(lepes, 2, 10.0),
+        )
+        .map_or(elotte, |(_, _, (bal, fent, jobb, lent))| {
+            (
+                w.saturating_add(bal).saturating_add(jobb),
+                h.saturating_add(fent).saturating_add(lent),
+            )
+        }),
+        "polaroid" => {
+            let szog = szam(lepes, 0, 5.0);
+            let oldal = f64::from(w.min(h));
+            let oldalt = (oldal * 0.0645).round_ties_even();
+            let fent = (oldal * 0.0968).round_ties_even();
+            let lent = (oldal * 0.258).round_ties_even();
+            let (bal, fent_m, jobb, lent_m) = arnyek::dropshadow_margo(3.0, 90.0 - szog, 8.0)
+                .map_or((0, 0, 0, 0), |(_, _, margok)| margok);
+            let szel = oldal + 2.0 * oldalt + f64::from(bal) + f64::from(jobb);
+            let mag = oldal + fent + lent + f64::from(fent_m) + f64::from(lent_m);
+            let (sin, cos) = szog.to_radians().sin_cos();
+            (
+                (szel * cos.abs() + mag * sin.abs()).floor().max(0.0) as u32,
+                (szel * sin.abs() + mag * cos.abs()).floor().max(0.0) as u32,
+            )
+        }
+        "cinemascope" if szam(lepes, 0, 1.0) != 0.0 => {
+            let vagott = (f64::from(w) / 1.7).round_ties_even().min(f64::from(h));
+            if vagott <= 0.0 {
+                return elotte;
+            }
+            let uj = (vagott * 0.95).round_ties_even().max(1.0);
+            let sav = (vagott * 0.15).round_ties_even();
+            (w, (uj + 2.0 * sav).max(0.0) as u32)
+        }
+        _ => elotte,
     }
 }
 

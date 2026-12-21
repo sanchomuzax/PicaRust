@@ -14,6 +14,8 @@ mod effekt_parameterek;
 mod effekt_szinpaletta;
 // A Finomhangolás fül pipettájának és szín-pálcájának képi számításai (#551).
 mod elrendezes;
+// Az exportálás felület nélküli motorja (#603).
+pub mod exportalas;
 mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod elso_inditas;
@@ -88,6 +90,8 @@ pub mod megnyitas_ezzel;
 // A Társítás (Megnyitás ezzel) bekötése a főablakba (#332).
 mod megnyitas_ezzel_felulet;
 pub mod mentes_keszlet;
+// A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
+pub mod mentes_masolat;
 mod munkasok;
 pub mod picasa_atvetel;
 mod prioritas;
@@ -156,8 +160,8 @@ use felulet_generalt::{
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
     HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, MappaElem, MappakezeloSor,
     MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat,
-    Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
-    VagasJavaslat,
+    RetouchAllapot, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot,
+    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

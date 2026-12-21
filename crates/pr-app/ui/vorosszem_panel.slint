@@ -1,0 +1,373 @@
+// A Vörösszem eszköz panelje, kijelölő rétege és kiegyenesítés-figyelmeztetése (#598).
+// Az elrendezés a PicasaPy `EditorRedeyePanel.qml` offscreen mérését követi:
+// 260 széles oszlop, 40x30 címikon, 242x129 útmutató, 98x28 gombok párokban,
+// az Alaphelyzet egyedül középen.
+
+export struct VorosszemRegio {
+    x: float,
+    y: float,
+    szel: float,
+    mag: float,
+}
+
+export global VorosszemAllapot {
+    in-out property <[VorosszemRegio]> regiok;
+    in-out property <int> talalt: -1;
+    in-out property <bool> auto-elerheto: false;
+    in-out property <bool> alaphelyzet-elerheto: false;
+    in-out property <bool> alaphelyzet-uzenet: false;
+    in-out property <bool> keretek-rejtve: false;
+    in-out property <bool> figyelmeztetes: false;
+    callback huzas-vege(float, float, float, float);
+    callback keret-kattintas(float, float);
+}
+
+component VorosszemGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> engedelyezett: true;
+    in property <bool> aktiv: false;
+    in property <bool> van-pipa: false;
+    in property <bool> van-x: false;
+    callback kattintva();
+
+    width: 98px;
+    height: 28px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: root.engedelyezett ? #c5c5c5 : #d5d5d5;
+    background: !root.engedelyezett
+        ? @linear-gradient(180deg, #f0f0f0 0%, #e5e5e5 100%)
+        : root.aktiv || gomb-ta.pressed
+            ? @linear-gradient(180deg, #dadada 0%, #ececec 100%)
+            : gomb-ta.has-hover
+                ? @linear-gradient(180deg, #ffffff 0%, #f1f1f1 50%, #e5e5e5 100%)
+                : @linear-gradient(180deg, #fafafa 0%, #ededed 40%, #dedede 100%);
+    opacity: root.engedelyezett ? 1.0 : 0.72;
+
+    Text {
+        x: (root.van-pipa || root.van-x) ? 10px : 4px;
+        y: 1px;
+        width: (root.van-pipa || root.van-x) ? parent.width - 34px : parent.width - 8px;
+        height: parent.height;
+        text: root.felirat;
+        font-size: 12px;
+        letter-spacing: -1px;
+        color: root.engedelyezett ? #000000cc : #7a776f;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.van-pipa: Image {
+        x: parent.width - 24px;
+        y: 6.5px;
+        width: 15px;
+        height: 15px;
+        source: @image-url("icons/vagas-pipa.svg");
+        opacity: root.engedelyezett ? 1.0 : 0.45;
+    }
+
+    if root.van-x: Image {
+        x: parent.width - 24px;
+        y: 6.5px;
+        width: 15px;
+        height: 15px;
+        source: @image-url("icons/vagas-x.svg");
+    }
+
+    gomb-ta := TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
+}
+
+export component VorosszemPanel inherits Rectangle {
+    callback esemeny(string, float);
+
+    // A szövegállapot magassága: útmutató 129, sikerüzenettel hosszabb,
+    // alaphelyzet után az újra-automatika szövege.
+    property <length> szoveg-mag: VorosszemAllapot.alaphelyzet-uzenet ? 154px
+        : VorosszemAllapot.talalt > 0 ? 271px : 129px;
+    property <length> gomb-y: 38px + root.szoveg-mag + 36px;
+
+    x: 10px;
+    y: 45px;
+    width: 260px;
+    height: root.gomb-y + 100px;
+    background: transparent;
+
+    Image {
+        x: 0px;
+        y: 0px;
+        width: 40px;
+        height: 30px;
+        image-fit: contain;
+        source: @image-url("icons/vorosszem-fejlec.svg");
+    }
+
+    Text {
+        x: 46px;
+        y: 5px;
+        width: 214px;
+        height: 21px;
+        text: "Vörösszem kijavítása";
+        font-size: 15px;
+        color: #1c1b19;
+        vertical-alignment: center;
+    }
+
+    // Az útmutató soronként áll, mert a PicasaPy 14 px-es sorköze a
+    // Slint alapértelmezett 15 px-es sorközével nem adható meg.
+    if !VorosszemAllapot.alaphelyzet-uzenet: Rectangle {
+        x: 9px;
+        y: 39px;
+        width: 242px;
+        height: 90px;
+        for sor[idx] in [
+            "Kattintson az egérrel, tartsa lenyomva a",
+            "gombot, és mozgassa az egérmutatót a",
+            "szemek körül külön-külön a kijelöléshez. Egy",
+            "kijelölő keret jelenik meg a terület fölött.",
+            "Engedje fel az egérgombot a kijelölés",
+            "befejezéséhez. A fotóról eltűnik a vörösszem.",
+        ]: Text {
+            x: 0px;
+            y: idx * 14px;
+            width: parent.width;
+            height: 14px;
+            text: sor;
+            font-size: 11px;
+            color: #7a776f;
+        }
+    }
+
+    if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt <= 0: Rectangle {
+        x: 9px;
+        y: 124px;
+        width: 242px;
+        height: 29px;
+        for sor[idx] in [
+            "Megjegyzés: a keretbe kattintva visszavonhatja",
+            "a változást.",
+        ]: Text {
+            x: 0px;
+            y: idx * 14px;
+            width: parent.width;
+            height: 14px;
+            text: sor;
+            font-size: 11px;
+            color: #7a776f;
+        }
+    }
+
+    if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Text {
+        x: 0px;
+        y: 169px;
+        width: 260px;
+        height: 140px;
+        wrap: word-wrap;
+        text: "A PicasaPy vörösszem-effektusokat talált a képen, és kijavította őket.\n\nMegjegyzés: a keretbe kattintva visszavonhatja a változást.\n\nA PicasaPy által esetleg figyelmen kívül hagyott vörösszemeket manuálisan kijelölheti és kijavíthatja.";
+        font-size: 11px;
+        color: #7a776f;
+    }
+
+    if VorosszemAllapot.alaphelyzet-uzenet: Text {
+        x: 0px;
+        y: 38px;
+        width: 260px;
+        height: 154px;
+        wrap: word-wrap;
+        text: "Az egérgomb nyomva tartásával külön-külön jelölje ki a szemeket. A terület körül kijelölési keret jelenik meg. Az egérmutató felengedésével véglegesítse a kijelölést. A program eltávolítja a fotóról a vörösszem-effektust.\n\nMegjegyzés: a keretbe kattintva visszavonhatja a változást.\n\nAz \"Automatikus\" gombra kattintva ismételten alkalmazhatja az automatikus javítást.";
+        font-size: 11px;
+        color: #7a776f;
+    }
+
+    VorosszemGomb {
+        x: 29px;
+        y: root.gomb-y;
+        felirat: "Automatikus";
+        engedelyezett: VorosszemAllapot.auto-elerheto;
+        kattintva => { root.esemeny("redeye-auto", 0); }
+    }
+
+    VorosszemGomb {
+        x: 133px;
+        y: root.gomb-y;
+        felirat: "Előnézet";
+        engedelyezett: VorosszemAllapot.regiok.length > 0;
+        aktiv: VorosszemAllapot.keretek-rejtve;
+        kattintva => { root.esemeny("redeye-preview", 0); }
+    }
+
+    VorosszemGomb {
+        x: 81px;
+        y: root.gomb-y + 34px;
+        felirat: "Alaphelyzet";
+        engedelyezett: VorosszemAllapot.alaphelyzet-elerheto;
+        kattintva => { root.esemeny("redeye-reset", 0); }
+    }
+
+    VorosszemGomb {
+        x: 29px;
+        y: root.gomb-y + 68px;
+        felirat: "Alkalmaz";
+        engedelyezett: VorosszemAllapot.regiok.length > 0;
+        van-pipa: true;
+        kattintva => { root.esemeny("redeye-apply", 0); }
+    }
+
+    VorosszemGomb {
+        x: 133px;
+        y: root.gomb-y + 68px;
+        felirat: "Mégse";
+        engedelyezett: true;
+        van-x: true;
+        kattintva => { root.esemeny("redeye-cancel", 0); }
+    }
+}
+
+// A képen húzott kijelölés és a rögzített keretek. A puszta kattintás a
+// kereten törlés, kívül néma no-op; a húzás új régiót ad.
+export component VorosszemRegey inherits Rectangle {
+    property <bool> huzas: false;
+    property <length> kezdo-x: 0px;
+    property <length> kezdo-y: 0px;
+    property <length> aktualis-x: 0px;
+    property <length> aktualis-y: 0px;
+    property <length> sel-x: min(root.kezdo-x, root.aktualis-x);
+    property <length> sel-y: min(root.kezdo-y, root.aktualis-y);
+    property <length> sel-szel: abs(root.aktualis-x - root.kezdo-x);
+    property <length> sel-mag: abs(root.aktualis-y - root.kezdo-y);
+
+    background: transparent;
+    clip: true;
+
+    if !VorosszemAllapot.keretek-rejtve: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: transparent;
+        for regio in VorosszemAllapot.regiok: Rectangle {
+            x: regio.x * parent.width;
+            y: regio.y * parent.height;
+            width: regio.szel * parent.width;
+            height: regio.mag * parent.height;
+            background: transparent;
+            border-width: 1px;
+            border-color: #83a7bd;
+        }
+    }
+
+    // Húzás közben a téglalapon kívüli terület sötétedik, mint a vágónál.
+    if root.huzas && !VorosszemAllapot.keretek-rejtve: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: root.sel-y;
+        background: #2f2f2f8f;
+    }
+    if root.huzas && !VorosszemAllapot.keretek-rejtve: Rectangle {
+        x: 0px; y: root.sel-y + root.sel-mag;
+        width: parent.width; height: parent.height - root.sel-y - root.sel-mag;
+        background: #2f2f2f8f;
+    }
+    if root.huzas && !VorosszemAllapot.keretek-rejtve: Rectangle {
+        x: 0px; y: root.sel-y; width: root.sel-x; height: root.sel-mag;
+        background: #2f2f2f8f;
+    }
+    if root.huzas && !VorosszemAllapot.keretek-rejtve: Rectangle {
+        x: root.sel-x + root.sel-szel; y: root.sel-y;
+        width: parent.width - root.sel-x - root.sel-szel; height: root.sel-mag;
+        background: #2f2f2f8f;
+    }
+    if root.huzas && !VorosszemAllapot.keretek-rejtve: Rectangle {
+        x: root.sel-x;
+        y: root.sel-y;
+        width: root.sel-szel;
+        height: root.sel-mag;
+        background: transparent;
+        border-width: 1px;
+        border-color: #83a7bd;
+    }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.crosshair;
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.left
+                && esemeny.kind == PointerEventKind.down) {
+                root.huzas = true;
+                root.kezdo-x = clamp(self.mouse-x, 0px, root.width);
+                root.kezdo-y = clamp(self.mouse-y, 0px, root.height);
+                root.aktualis-x = root.kezdo-x;
+                root.aktualis-y = root.kezdo-y;
+            } else if (esemeny.button == PointerEventButton.left
+                && esemeny.kind == PointerEventKind.up) {
+                root.huzas = false;
+                root.aktualis-x = clamp(self.mouse-x, 0px, root.width);
+                root.aktualis-y = clamp(self.mouse-y, 0px, root.height);
+                if (root.sel-szel <= 0px || root.sel-mag <= 0px) {
+                    VorosszemAllapot.keret-kattintas(
+                        root.aktualis-x / max(1px, root.width),
+                        root.aktualis-y / max(1px, root.height));
+                } else {
+                    VorosszemAllapot.huzas-vege(
+                        root.kezdo-x / max(1px, root.width),
+                        root.kezdo-y / max(1px, root.height),
+                        (root.aktualis-x - root.kezdo-x) / max(1px, root.width),
+                        (root.aktualis-y - root.kezdo-y) / max(1px, root.height));
+                }
+            } else if (esemeny.kind == PointerEventKind.cancel) {
+                root.huzas = false;
+            }
+        }
+        moved => {
+            if (root.huzas) {
+                root.aktualis-x = clamp(self.mouse-x, 0px, root.width);
+                root.aktualis-y = clamp(self.mouse-y, 0px, root.height);
+            }
+        }
+    }
+}
+
+// Mentett kiegyenesítésnél az Info ablak: a panel csak az OK után nyílik.
+export component VorosszemFigyelmeztetes inherits Rectangle {
+    callback esemeny(string, float);
+
+    background: #00000055;
+
+    TouchArea { }
+
+    Rectangle {
+        x: (parent.width - 320px) / 2;
+        y: (parent.height - 132px) / 2;
+        width: 320px;
+        height: 132px;
+        background: #f0f0f0;
+        border-width: 1px;
+        border-color: #b5b5b5;
+
+        Text {
+            x: 13px;
+            y: 8px;
+            width: 294px;
+            height: 18px;
+            text: "Info";
+            font-size: 13px;
+            color: #1c1b19;
+        }
+
+        Text {
+            x: 13px;
+            y: 32px;
+            width: 294px;
+            height: 56px;
+            wrap: word-wrap;
+            text: "A kép irányát megváltoztatta a „Kiegyenesítés” eszközzel, ami pontatlanságokat okozhat a vörösszemjavító négyszögek kiválasztásakor.\nHa a vörösszemjavítások igazítása helytelennek (vagy nem létezőnek) tűnik, vonja vissza a „Kiegyenesítés” eszközzel végzett javítást, majd ismételje meg a vörösszemjavításokat és - ha szükséges - a kiegyenesítést.";
+            font-size: 11px;
+            color: #1c1b19;
+        }
+
+        VorosszemGomb {
+            x: 136px;
+            y: 96px;
+            width: 48px;
+            height: 24px;
+            felirat: "OK";
+            kattintva => { root.esemeny("redeye-info-ok", 0); }
+        }
+    }
+}

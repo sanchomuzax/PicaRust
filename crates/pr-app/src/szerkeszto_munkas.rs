@@ -14,6 +14,10 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+#[path = "szerkeszto_vorosszem_munkas.rs"]
+mod vorosszem_munkas;
+pub(crate) use vorosszem_munkas::*;
+
 #[derive(Clone)]
 struct RenderMunka {
     id: usize,
@@ -168,6 +172,10 @@ pub(crate) struct SzerkesztoMunkas {
     mentes: Sender<MentesMunka>,
     minta: Sender<MintaKeres>,
     javaslat: Sender<JavaslatKeres>,
+    vorosszem: Sender<VorosszemMunka>,
+    modell: Arc<Mutex<PathBuf>>,
+    #[cfg(test)]
+    vorosszem_kapu: RenderTesztKapu,
     pub(crate) csempek: CsempeMunkas,
     mentes_fuggoben: Arc<MentesSzamlalo>,
     #[cfg(test)]
@@ -255,6 +263,62 @@ impl SzerkesztoMunkas {
                     generacio: munka.generacio,
                     minta,
                     param_index: munka.param_index,
+                });
+                if kuldve.is_err() {
+                    break;
+                }
+            }
+        });
+        let (vorosszem_ki, vorosszem_be) = mpsc::channel::<VorosszemMunka>();
+        let vorosszem_eredmeny = eredmeny_ki.clone();
+        let modell = Arc::new(Mutex::new(alapertelmezett_modell()));
+        let modell_szalu = Arc::clone(&modell);
+        #[cfg(test)]
+        let vorosszem_kapu: RenderTesztKapu = Arc::new(Mutex::new(None));
+        #[cfg(test)]
+        let vorosszem_kapu_szalu = Arc::clone(&vorosszem_kapu);
+        std::thread::spawn(move || {
+            crate::prioritas::sajat_szal(crate::prioritas::HATTER);
+            // A detektor a szálon töltődik be és marad meg: a felület szála
+            // nem végez lemezműveletet, a modellút változása újratölt.
+            let mut detektor: Option<(PathBuf, Option<pr_faces::arc::Detektor>)> = None;
+            while let Ok(mut munka) = vorosszem_be.recv() {
+                // csak a legutóbbi kérés számít: a korábbiak válasza úgyis érvénytelen lenne
+                while let Ok(uj) = vorosszem_be.try_recv() {
+                    munka = uj;
+                }
+                #[cfg(test)]
+                if let Some((feloldas, elert)) = vorosszem_kapu_szalu
+                    .lock()
+                    .ok()
+                    .and_then(|mut kapu| kapu.take())
+                {
+                    let _ = elert.send(());
+                    let _ = feloldas.recv();
+                }
+                let modell_ut = modell_szalu
+                    .lock()
+                    .map_or_else(|_| alapertelmezett_modell(), |modell| modell.clone());
+                if detektor
+                    .as_ref()
+                    .is_none_or(|(betoltott, _)| *betoltott != modell_ut)
+                {
+                    detektor = Some((
+                        modell_ut.clone(),
+                        pr_faces::arc::Detektor::betolt(&modell_ut).ok(),
+                    ));
+                }
+                let eredmeny = vorosszem_szamitas(
+                    &munka,
+                    detektor
+                        .as_mut()
+                        .and_then(|(_, detektor)| detektor.as_mut()),
+                );
+                let kuldve = vorosszem_eredmeny.send(Eredmeny::VorosszemAuto {
+                    id: munka.id,
+                    foto: munka.foto,
+                    sorszam: munka.keres.sorszam,
+                    eredmeny,
                 });
                 if kuldve.is_err() {
                     break;
@@ -377,6 +441,10 @@ impl SzerkesztoMunkas {
             mentes: mentes_ki,
             minta: minta_ki,
             javaslat: javaslat_ki,
+            vorosszem: vorosszem_ki,
+            modell,
+            #[cfg(test)]
+            vorosszem_kapu,
             csempek,
             mentes_fuggoben,
             #[cfg(test)]
@@ -480,6 +548,29 @@ impl SzerkesztoMunkas {
         let _ = self.javaslat.send(keres);
     }
 
+    /// A YuNet-modell útvonala a vörösszem-kereséshez; a háttérszál tölti be.
+    pub(crate) fn modell_beallitasa(&self, modell: PathBuf) {
+        if let Ok(mut tarolt) = self.modell.lock() {
+            *tarolt = modell;
+        }
+    }
+
+    /// A vörösszem-automatika háttérszálon; a választ `Eredmeny::VorosszemAuto` hozza.
+    pub(crate) fn vorosszem(
+        &self,
+        id: usize,
+        foto: PathBuf,
+        keres: VorosszemKeres,
+        eredeti: Elonezet,
+    ) {
+        let _ = self.vorosszem.send(VorosszemMunka {
+            id,
+            foto,
+            keres,
+            eredeti,
+        });
+    }
+
     /// A pipetta mintavétele a háttérszálon; a választ `Eredmeny::SzerkesztoMinta` hozza vissza.
     pub(crate) fn minta(&self, keres: MintaKeres) {
         let _ = self.minta.send(keres);
@@ -550,6 +641,13 @@ impl SzerkesztoMunkas {
     #[cfg(test)]
     pub(crate) fn teszt_render_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
         if let Ok(mut kapu) = self.render_kapu.lock() {
+            *kapu = Some((feloldas, elert));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_vorosszem_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
+        if let Ok(mut kapu) = self.vorosszem_kapu.lock() {
             *kapu = Some((feloldas, elert));
         }
     }

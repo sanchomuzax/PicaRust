@@ -5,7 +5,7 @@
 
 use image::{Rgb, RgbImage};
 
-use super::{alkalmaz_vagassal, tenyleges_lepesek};
+use super::{alkalmaz_vagassal, tenyleges_lepesek, vorosszem_helyzet};
 
 const PICASAPY_ELVARASOK: &str = r#"
 csak_vagas|crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x22|a428ac1fe9f1b665
@@ -102,9 +102,101 @@ fn a_serult_lanc_az_ep_elotagig_fut_le() {
 }
 
 #[test]
+fn a_vagas_utani_retusfolt_az_eredeti_koordinatakra_javit() {
+    // A jobb félre vágott képen a folt célja eredetileg a (30, 10) pont, a
+    // vágás után ez a (10, 10) képpont; a forrás a tiszta (36, 10) környéke.
+    let mut kep = RgbImage::from_pixel(40, 20, Rgb([190, 190, 190]));
+    for y in 8..13 {
+        for x in 28..33 {
+            kep.put_pixel(x, y, Rgb([0, 0, 0]));
+        }
+    }
+    let mezo = |ertek: f64| (ertek * 65536.0).round() as u32;
+    let folt: String = [
+        mezo(30.0 / 40.0),
+        mezo(10.0 / 20.0),
+        mezo(36.0 / 40.0),
+        mezo(10.0 / 20.0),
+        mezo(4.0 / 20.0),
+    ]
+    .iter()
+    .map(|ertek| format!("{ertek:04x}"))
+    .collect();
+    let lanc = format!("crop64=1,80000000ffffffff;retouch=2,{folt};");
+    let ki = alkalmaz_vagassal(
+        &tenyleges_lepesek(&lanc, Some("rect64(80000000ffffffff)")),
+        &kep,
+        1.0,
+    );
+    assert_eq!(ki.dimensions(), (20, 20));
+    assert!(
+        ki.get_pixel(10, 10).0[0] > 180,
+        "a vágott képen is a folt helye javul: {:?}",
+        ki.get_pixel(10, 10)
+    );
+}
+
+#[test]
 fn a_vagas_nelkuli_ures_lanc_a_bemenetet_adja() {
     let bemenet = mintakep();
     assert!(tenyleges_lepesek("", None).is_empty());
     assert!(tenyleges_lepesek("crop64=1,40004000c000ffff;", None).is_empty());
     assert_eq!(alkalmaz_vagassal(&[], &bemenet, 1.0), bemenet);
+}
+
+#[test]
+fn a_vorosszem_felismeres_a_redeye_elotti_lancon_fut() {
+    let bemenet = mintakep();
+    let crop = Some("rect64(40004000c000ffff)");
+    // vágás a redeye előtt: a felismerési kép már vágott
+    let helyzet = vorosszem_helyzet(
+        &tenyleges_lepesek("crop64=1,40004000c000ffff;redeye=1;", crop),
+        &bemenet,
+        1.0,
+    );
+    assert_eq!(helyzet.felismeresi_meret, (20, 22));
+    assert_eq!(helyzet.megjelenesi_meret, (20, 22));
+    assert_eq!(helyzet.szem_megjelenes, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    // vágás a redeye után: felismerés a teljes képen, keret eltolva
+    let helyzet = vorosszem_helyzet(
+        &tenyleges_lepesek("redeye=1;crop64=1,40004000c000ffff;", crop),
+        &bemenet,
+        1.0,
+    );
+    assert_eq!(helyzet.felismeresi_meret, (40, 30));
+    assert_eq!(helyzet.megjelenesi_meret, (20, 22));
+    assert_eq!(helyzet.szem_megjelenes, [1.0, 0.0, -10.0, 0.0, 1.0, -8.0]);
+    // mentett redeye nélkül az új réteg a végére kerül: teljes lánc
+    let helyzet = vorosszem_helyzet(
+        &tenyleges_lepesek("crop64=1,40004000c000ffff;", crop),
+        &bemenet,
+        1.0,
+    );
+    assert_eq!(helyzet.felismeresi_meret, (20, 22));
+    assert_eq!(helyzet.megjelenesi_meret, (20, 22));
+}
+
+#[test]
+fn a_vorosszem_keret_a_dontes_es_keret_utan_vetitodik() {
+    let bemenet = mintakep();
+    // kiegyenesítés a redeye után: a keret forgatva vetítődik
+    let helyzet = vorosszem_helyzet(
+        &tenyleges_lepesek("redeye=1;tilt=1,0.500000,0.000000;", None),
+        &bemenet,
+        1.0,
+    );
+    assert_eq!(helyzet.felismeresi_meret, (40, 30));
+    assert_eq!(helyzet.megjelenesi_meret, (40, 30));
+    assert_ne!(helyzet.szem_megjelenes, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    // keret a redeye után: eltolás és nagyobb megjelenítési méret
+    let helyzet = vorosszem_helyzet(
+        &tenyleges_lepesek(
+            "redeye=1;Border=1,4.000000,2.000000,0.000000,00ff0000,0000ff00,0.000000;",
+            None,
+        ),
+        &bemenet,
+        1.0,
+    );
+    assert_eq!(helyzet.megjelenesi_meret, (52, 42));
+    assert_eq!(helyzet.szem_megjelenes, [1.0, 0.0, 6.0, 0.0, 1.0, 6.0]);
 }

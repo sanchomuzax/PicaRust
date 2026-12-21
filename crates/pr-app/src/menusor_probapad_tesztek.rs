@@ -48,6 +48,17 @@ pub(super) struct Lenyomat {
     mappakezelo_nyitva: bool,
 }
 
+impl Lenyomat {
+    /// Ugyanez az állapot, miután a néző egyszer visszalépett a könyvtárba.
+    pub(super) fn visszalepes_utan(self) -> Self {
+        Self {
+            visszak: self.visszak + 1,
+            nezo_nyitva: false,
+            ..self
+        }
+    }
+}
+
 pub(super) struct Proba {
     pub(super) ablak: Rc<MinimalSoftwareWindow>,
     /// Az ablak magassága: a rajzpuffer ehhez igazodik.

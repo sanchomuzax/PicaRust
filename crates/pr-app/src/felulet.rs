@@ -475,6 +475,7 @@ impl Kezelo {
             | Eredmeny::SzerkesztoKep { .. }
             | Eredmeny::SzerkesztoMentes { .. }
             | Eredmeny::VagasJavaslatok { .. }
+            | Eredmeny::VorosszemAuto { .. }
             | Eredmeny::VagasEgyeniAranyok { .. }
             | Eredmeny::EffektCsempe(_) => {}
             Eredmeny::SzerkesztoMinta {
@@ -648,6 +649,9 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         &beallitas.felirat_mod,
     );
     kezelo.arc_szamlalo = arc_szamlalo;
+    if let Some(munkas) = &kezelo.szerkeszto_munkas {
+        munkas.modell_beallitasa(beallitas.modell.clone());
+    }
     kezelo.allapotsor(&app);
     // csak létező parancssori gyökérrel indul azonnal a beolvasás, különben az első indítás
     // kérdése után
