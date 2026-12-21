@@ -243,6 +243,13 @@ fn megnyitas_frissitessel(
     prioritas: &StatusPrioritas,
     szerkeszto: &Rc<RefCell<Szerkeszto>>,
 ) -> bool {
+    // a dekódolás a képterület fizikai méretét kapja meg megnyitás előtt (#627)
+    let ablak = app.window().size().to_logical(app.window().scale_factor());
+    crate::munkasok::kepterulet::beallit(crate::munkasok::kepterulet::fizikai(
+        ablak.width,
+        ablak.height,
+        app.window().scale_factor(),
+    ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
         filmszalag_frissites(app, allapot);

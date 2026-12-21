@@ -10,11 +10,15 @@ use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, EffektAllapot};
 
 pub(super) fn meret(app: &AppWindow) -> (u32, u32) {
+    // ugyanaz a fizikai képterület, mint a megnyitott kép dekódolásánál (#627)
     let ablak = app.window().size().to_logical(app.window().scale_factor());
-    (
-        (ablak.width - 280.0).max(1.0) as u32,
-        (ablak.height - 46.0).max(1.0) as u32,
-    )
+    let meret = crate::munkasok::kepterulet::fizikai(
+        ablak.width,
+        ablak.height,
+        app.window().scale_factor(),
+    );
+    crate::munkasok::kepterulet::beallit(meret);
+    meret
 }
 
 pub(super) fn kezeld(
