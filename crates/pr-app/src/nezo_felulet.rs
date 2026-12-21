@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
@@ -268,40 +268,39 @@ pub(super) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
     }
     let cellak = {
         let mut allapot = allapot.borrow_mut();
-        let Some(aktualis) = allapot.nezett else {
-            return;
-        };
-        let Some((kezdet, veg)) = allapot
-            .mappak
-            .iter()
-            .find(|mappa| {
-                aktualis >= mappa.tartomany.elso
-                    && aktualis < mappa.tartomany.elso + mappa.tartomany.db
-            })
-            .map(|mappa| {
-                (
-                    mappa.tartomany.elso,
-                    mappa.tartomany.elso + mappa.tartomany.db,
-                )
-            })
-        else {
-            return;
-        };
+        let aktualis = allapot.nezett;
+        let hely = aktualis.and_then(|id| allapot.foto_helye(id));
+        let mappa = aktualis.and_then(|id| mappa_index(&allapot, id));
+        let elozo = allapot.nezo_szomszed(-1);
+        let kovetkezo = allapot.nezo_szomszed(1);
         (-3_i32..=3)
             .map(|eltolas| {
-                let id = if eltolas < 0 {
-                    aktualis.checked_sub((-eltolas) as usize)
-                } else {
-                    aktualis.checked_add(eltolas as usize)
-                }
-                .filter(|id| *id >= kezdet && *id < veg);
+                let id = match (hely, mappa) {
+                    (Some(hely), Some(mappa)) => {
+                        if eltolas == -1 {
+                            elozo
+                        } else if eltolas == 1 {
+                            kovetkezo
+                        } else {
+                            let cel_hely = if eltolas < 0 {
+                                hely.checked_sub((-eltolas) as usize)
+                            } else {
+                                hely.checked_add(eltolas as usize)
+                            };
+                            cel_hely
+                                .and_then(|cel_hely| allapot.foto_a_helyen(cel_hely))
+                                .filter(|&id| mappa_index(&allapot, id) == Some(mappa))
+                        }
+                    }
+                    _ => None,
+                };
                 if let Some(id) = id {
                     let cella = allapot.cella(id);
                     NezoFilmszalagCella {
                         id: id as i32,
                         kep: cella.kep,
                         van: cella.van,
-                        aktualis: id == aktualis,
+                        aktualis: Some(id) == aktualis,
                     }
                 } else {
                     NezoFilmszalagCella {
@@ -315,6 +314,25 @@ pub(super) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
             .collect::<Vec<_>>()
     };
     app.set_nezo_filmszalag(ModelRc::new(VecModel::from(cellak)));
+}
+
+fn mappa_index(allapot: &Allapot, id: usize) -> Option<usize> {
+    allapot.mappak.iter().position(|mappa| {
+        id >= mappa.tartomany.elso && id.saturating_sub(mappa.tartomany.elso) < mappa.tartomany.db
+    })
+}
+
+fn azonos_mappaban(allapot: &Allapot, elso: usize, masodik: usize) -> bool {
+    mappa_index(allapot, elso).is_some() && mappa_index(allapot, elso) == mappa_index(allapot, masodik)
+}
+
+pub(super) fn filmszalag_tartalmazza(app: &AppWindow, id: usize) -> bool {
+    let filmszalag = app.get_nezo_filmszalag();
+    (0..filmszalag.row_count()).any(|sor| {
+        filmszalag
+            .row_data(sor)
+            .is_some_and(|cella| usize::try_from(cella.id).ok() == Some(id))
+    })
 }
 
 /// Háttérszálon beolvassa a Vágás panel egyéni képarányait a beállításfájlból.
@@ -370,6 +388,39 @@ pub(super) fn bekot_visszahivasok(
             &nyitas_ki,
             &nyitas_prioritas,
             &nyitas_szerkeszto,
+        );
+    });
+    let (gyenge, a, filmszalag_ki, filmszalag_prioritas, filmszalag_szerkeszto) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        ki.clone(),
+        Rc::clone(prioritas),
+        Rc::clone(szerkeszto),
+    );
+    app.on_nezo_filmszalag_kep_megnyitva(move |id| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let Ok(id) = usize::try_from(id) else { return };
+        if !app.get_nezo_nyitva() || !filmszalag_tartalmazza(&app, id) {
+            return;
+        }
+        let allapot = a.borrow();
+        if allapot.nezett == Some(id)
+            || allapot.foto_helye(id).is_none()
+            || !allapot
+                .nezett
+                .is_some_and(|aktualis| azonos_mappaban(&allapot, aktualis, id))
+        {
+            return;
+        }
+        drop(allapot);
+        nezo_vagas_felulet::eszkoz_lapozas_elott(&app);
+        megnyitas_frissitessel(
+            &app,
+            &a,
+            id,
+            &filmszalag_ki,
+            &filmszalag_prioritas,
+            &filmszalag_szerkeszto,
         );
     });
     let (gyenge, a, lapozas_ki, lapozas_prioritas, lapozas_szerkeszto) = (

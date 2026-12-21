@@ -13,6 +13,9 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <string> cim;
     in property <SzerkesztoAllapot> allapot;
     in property <[NezoFilmszalagCella]> filmszalag;
+    out property <string> eszkoz-sugo-szoveg: felso-sav.eszkoz-sugo-szoveg;
+    out property <length> eszkoz-sugo-kozep: felso-sav.eszkoz-sugo-kozep;
+    out property <length> eszkoz-sugo-tete: felso-sav.eszkoz-sugo-tete;
     callback esemeny(string, float);
     callback vissza();
     callback lapozas(int);

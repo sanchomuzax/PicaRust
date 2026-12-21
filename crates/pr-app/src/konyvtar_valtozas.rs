@@ -355,6 +355,9 @@ impl Kezelo {
                 app.set_nezo_kep(Image::default());
             }
         }
+        if app.get_nezo_nyitva() {
+            super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
+        }
     }
 
     /// Arckeresésre és bélyegképre küldi a képeket.

@@ -263,6 +263,7 @@ fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {
         .set_rejtettek_latszanak(latszik);
     kezelo.allapot.borrow_mut().rejtettek_latszanak(latszik);
     kezelo.modell.ujraepit();
+    super::nezo_felulet::filmszalag_frissites(app, &kezelo.allapot);
     kezelo.kijeloles_frissites(app);
     let album_nezet = {
         let mut oldalsav = kezelo.oldalsav_kezelo.borrow_mut();

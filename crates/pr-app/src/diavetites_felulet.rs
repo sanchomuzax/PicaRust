@@ -20,7 +20,6 @@ use crate::diavetites_atmenet::{ora, AtmenetAllapot};
 use crate::diavetites_ikonok;
 use crate::felulet::kereses_felulet::ikonok as kereses_ikonok;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
-use crate::felulet::racs_felulet;
 use crate::munkasok::{self, Eredmeny};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, DiavetitesAllapot, IdorendAllapot};
@@ -292,7 +291,7 @@ impl DiavetitesKezelo {
         if !idorendbol {
             if let Some(id) = grid_id {
                 if app.get_nezo_nyitva() {
-                    racs_felulet::kep_megnyitasa(&app, &self.allapot, id, &self.eredmeny_ki);
+                    app.invoke_kep_megnyitva(id as i32);
                 } else {
                     app.invoke_kep_kattintas(id as i32, false, false);
                 }

@@ -45,17 +45,104 @@ export struct NezoFilmszalagCella {
     aktualis: bool,
 }
 
+component PhotoViewerTopBarTool inherits Rectangle {
+    in property <string> sugo;
+    in property <bool> engedelyezett: true;
+    in property <bool> lenyomasra: false;
+    in property <bool> autorepeat: false;
+    in property <length> sugo-eltolas: 0px;
+    in property <length> sugo-y-eltolas: 0px;
+    out property <string> aktiv-sugo: sugo-kesz && terulet.has-hover ? root.sugo : "";
+    out property <length> sugo-kozep: root.x + root.width / 2 + root.sugo-eltolas;
+    out property <length> sugo-tete: root.y + root.sugo-y-eltolas;
+    callback muvelet();
+
+    private property <bool> lenyomva: false;
+    private property <bool> ismetles-elindult: false;
+    private property <bool> sugo-kesz: false;
+
+    background: #00000000;
+
+    terulet := TouchArea {
+        pointer-event(esemeny) => {
+            if esemeny.button == PointerEventButton.left
+                && esemeny.kind == PointerEventKind.down {
+                root.lenyomva = true;
+                if root.engedelyezett && root.lenyomasra {
+                    root.muvelet();
+                }
+            } else if esemeny.button == PointerEventButton.left
+                && esemeny.kind == PointerEventKind.up {
+                root.lenyomva = false;
+                root.ismetles-elindult = false;
+            }
+        }
+        clicked => {
+            if root.engedelyezett && !root.lenyomasra {
+                root.muvelet();
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.sugo-kesz = false;
+            }
+        }
+    }
+
+    Timer {
+        interval: 600ms;
+        running: terulet.has-hover && !root.sugo-kesz;
+        triggered => { root.sugo-kesz = true; }
+    }
+
+    Timer {
+        interval: 300ms;
+        running: root.lenyomva && root.engedelyezett && root.autorepeat
+            && !root.ismetles-elindult;
+        triggered => {
+            root.ismetles-elindult = true;
+            root.muvelet();
+        }
+    }
+
+    Timer {
+        interval: 100ms;
+        running: root.lenyomva && root.engedelyezett && root.autorepeat
+            && root.ismetles-elindult;
+        triggered => { root.muvelet(); }
+    }
+}
+
 export component PhotoViewerTopBar inherits Rectangle {
     in property <length> ablak-szel;
     in property <[NezoFilmszalagCella]> filmszalag;
     out property <string> sugo-szoveg: vissza-gomb.kesleltetes && vissza-ta.has-hover
         ? "Vissza a rendezett indexképekhez" : "";
+    out property <string> eszkoz-sugo-szoveg:
+        lejatszas.aktiv-sugo != "" ? lejatszas.aktiv-sugo :
+        elozo.aktiv-sugo != "" ? elozo.aktiv-sugo :
+        kovetkezo.aktiv-sugo != "" ? kovetkezo.aktiv-sugo :
+        egykep.aktiv-sugo != "" ? egykep.aktiv-sugo :
+        ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.aktiv-sugo : ketazonos.aktiv-sugo;
+    out property <length> eszkoz-sugo-kozep:
+        lejatszas.aktiv-sugo != "" ? lejatszas.sugo-kozep :
+        elozo.aktiv-sugo != "" ? elozo.sugo-kozep :
+        kovetkezo.aktiv-sugo != "" ? kovetkezo.sugo-kozep :
+        egykep.aktiv-sugo != "" ? egykep.sugo-kozep :
+        ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.sugo-kozep : ketazonos.sugo-kozep;
+    out property <length> eszkoz-sugo-tete:
+        lejatszas.aktiv-sugo != "" ? lejatszas.sugo-tete :
+        elozo.aktiv-sugo != "" ? elozo.sugo-tete :
+        kovetkezo.aktiv-sugo != "" ? kovetkezo.sugo-tete :
+        egykep.aktiv-sugo != "" ? egykep.sugo-tete :
+        ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.sugo-tete : ketazonos.sugo-tete;
     callback vissza();
     callback lapozas(int);
     callback filmszalag-kep-megnyitva(int);
     callback diavetites-indit();
 
-    private property <length> navigacio-x: min(root.ablak-szel / 2 - 90px, root.ablak-szel - 505px);
+    private property <length> navigacio-x:
+        max(138px, min(root.ablak-szel / 2 - 90px, root.ablak-szel - 505px));
     private property <bool> elozo-elerheto:
         root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
     private property <bool> kovetkezo-elerheto:
@@ -146,7 +233,12 @@ export component PhotoViewerTopBar inherits Rectangle {
             text: "Lejátszás"; color: #333333; font-size: 12px;
             horizontal-alignment: left; vertical-alignment: center;
         }
-        TouchArea { clicked => { root.diavetites-indit(); } }
+        lejatszas := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x; sugo-y-eltolas: 8px;
+            sugo: "Állítson össze és nézzen diavetítést ezekből a fotókból";
+            muvelet => { root.diavetites-indit(); }
+        }
     }
 
     Rectangle {
@@ -159,9 +251,14 @@ export component PhotoViewerTopBar inherits Rectangle {
             source: @image-url("icons/nezo-nyil-bal.svg");
             opacity: root.elozo-elerheto ? 1.0 : 0.4;
         }
-        TouchArea {
-            enabled: root.elozo-elerheto;
-            clicked => { root.lapozas(-1); }
+        elozo := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x + 88px; sugo-y-eltolas: 7px;
+            sugo: "Előző fotó";
+            engedelyezett: root.elozo-elerheto;
+            lenyomasra: true;
+            autorepeat: true;
+            muvelet => { root.lapozas(-1); }
         }
     }
 
@@ -186,9 +283,9 @@ export component PhotoViewerTopBar inherits Rectangle {
                     background: #00000000;
                 }
             }
-            TouchArea {
-                enabled: cell.id >= 0;
-                clicked => { root.filmszalag-kep-megnyitva(cell.id); }
+        TouchArea {
+            enabled: cell.id >= 0;
+            clicked => { root.filmszalag-kep-megnyitva(cell.id); }
             }
         }
     }
@@ -203,9 +300,14 @@ export component PhotoViewerTopBar inherits Rectangle {
             source: @image-url("icons/nezo-nyil-jobb.svg");
             opacity: root.kovetkezo-elerheto ? 1.0 : 0.4;
         }
-        TouchArea {
-            enabled: root.kovetkezo-elerheto;
-            clicked => { root.lapozas(1); }
+        kovetkezo := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x + 342px; sugo-y-eltolas: 7px;
+            sugo: "Következő fotó";
+            engedelyezett: root.kovetkezo-elerheto;
+            lenyomasra: true;
+            autorepeat: true;
+            muvelet => { root.lapozas(1); }
         }
     }
 
@@ -215,6 +317,12 @@ export component PhotoViewerTopBar inherits Rectangle {
             x: 0px; y: 0px; width: 38px; height: 22px;
             border-width: 1px; border-color: #d79b5a; border-radius: 2px;
             background: #f7f7f7;
+            egykep := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 383px; sugo-y-eltolas: 12px;
+                sugo: "Csak egy kép megjelenítése";
+                muvelet => { }
+            }
             Rectangle {
                 x: 12px; y: 6px; width: 14px; height: 10px;
                 border-width: 1px; border-color: #686868;
@@ -250,7 +358,13 @@ export component PhotoViewerTopBar inherits Rectangle {
                     horizontal-alignment: center; vertical-alignment: center;
                 }
             }
-            TouchArea { enabled: false; }
+            ketkulonbozo := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 421px; sugo-y-eltolas: 12px;
+                sugo: "Két különböző kép megjelenítése";
+                engedelyezett: false;
+                muvelet => { }
+            }
         }
         Rectangle {
             x: 76px; y: 0px; width: 38px; height: 22px;
@@ -276,7 +390,13 @@ export component PhotoViewerTopBar inherits Rectangle {
                     horizontal-alignment: center; vertical-alignment: center;
                 }
             }
-            TouchArea { enabled: false; }
+            ketazonos := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 459px; sugo-y-eltolas: 12px;
+                sugo: "Ugyanazon kép megjelenítése kétszer";
+                engedelyezett: false;
+                muvelet => { }
+            }
         }
     }
 }

@@ -384,6 +384,8 @@ impl Kezelo {
                 kep,
                 szerkesztett,
             } => {
+                let filmszalagban = app.get_nezo_nyitva()
+                    && nezo_felulet::filmszalag_tartalmazza(app, id);
                 erintett.extend(self.allapot.borrow_mut().szerkesztett_erkezett(
                     id,
                     &foto,
@@ -397,7 +399,9 @@ impl Kezelo {
                     kep,
                 );
                 erintett.extend(sor);
-                nezo_felulet::filmszalag_frissites(app, &self.allapot);
+                if filmszalagban {
+                    nezo_felulet::filmszalag_frissites(app, &self.allapot);
+                }
                 return borito;
             }
             Eredmeny::InduloBeallitas(indulo) => {
