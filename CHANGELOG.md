@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.68.0] - 2026-12-21
+
+- A képnéző és a szerkesztő nagy képe a képterület fizikai méretében jelenik meg, nagy ablakban és Windows-méretezésnél sem pixeles (#627)
+
 ## [0.67.0] - 2026-12-20
 
 - A szerkesztő Vörösszem gombja megnyitja a vörösszem-eszközt: automatikus és kézi kijelöléses javítás, Előnézet, Alaphelyzet, Alkalmaz és Mégse. (#598)
