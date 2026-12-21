@@ -60,6 +60,29 @@ fn index_elakadas(gyorstar: &Path) -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())
 }
 
+fn fuggoben_olvasott_fajl_ir(
+    index_ut: &Path,
+    tetelek: &[(PathBuf, Vec<PathBuf>)],
+) -> Result<(), String> {
+    fn hex(ut: &Path) -> String {
+        ut.to_string_lossy()
+            .as_bytes()
+            .iter()
+            .map(|bajt| format!("{bajt:02x}"))
+            .collect()
+    }
+
+    let mut tartalom = String::new();
+    for (mappa, kepek) in tetelek {
+        tartalom.push_str(&format!("M\t{}\n", hex(mappa)));
+        for kep in kepek {
+            tartalom.push_str(&format!("K\t{}\n", hex(kep)));
+        }
+    }
+    std::fs::write(index_ut.with_file_name("fuggoben_olvasott.tsv"), tartalom)
+        .map_err(|hiba| hiba.to_string())
+}
+
 #[test]
 fn tartos_indexhibanal_ritkulnak_a_probak_es_valodi_valtozasra_azonnal_probal() -> Result<(), String>
 {
@@ -160,6 +183,175 @@ fn az_indulo_olvasatlan_mappak_az_indexbol_jonnek_es_ujraindulaskor_megmaradnak(
     let mut harmadik = AlbumForras::uj(&gyorstar);
     harmadik.olvas(&mappak);
     assert!(harmadik.indulo_olvasatlan().is_empty());
+    Ok(())
+}
+
+#[test]
+fn az_elso_sikeres_potlo_indexfrissites_feldolgozza_a_fuggo_fajlt_es_megtartja_az_uj_kepet_538(
+) -> Result<(), String> {
+    let gyoker = Gyoker::uj("fuggo-elso-sikeres-index-538")?;
+    let mut mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+
+    let mut eredeti = AlbumForras::uj(&gyorstar);
+    eredeti.olvas(&mappak);
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasottra_allit(&mappak[0].ut)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+    fuggoben_olvasott_fajl_ir(
+        &index_ut,
+        &[(mappak[0].ut.clone(), vec![mappak[0].fotok[0].ut.clone()])],
+    )?;
+
+    // Az induló indexolvasás hibázik, majd új kép érkezik a későbbi sikeres pótlás előtt.
+    let mentett_index = gyorstar.join("index.sqlite.bak");
+    std::fs::rename(&index_ut, &mentett_index).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    std::fs::remove_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    std::fs::rename(&mentett_index, &index_ut).map_err(|hiba| hiba.to_string())?;
+
+    let uj_kep = mappak[0].ut.join("b.jpg");
+    std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok.push(crate::munkasok::Foto {
+        ut: uj_kep,
+        meret: 1,
+        mtime_ns: 2,
+    });
+    forras.kovetkezo_indexproba = Some(Instant::now() - Duration::from_secs(1));
+    assert!(forras.frissites(&mappak, false).is_some());
+    assert_eq!(
+        forras.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()]),
+        "a pótló indexfrissítés olvasatlan állapotát a felületi adatnak is meg kell kapnia"
+    );
+    assert!(forras.olvasatlan_potlas_jelentendo());
+    assert!(!forras.olvasatlan_potlas_jelentendo());
+
+    let mut ujraindult = AlbumForras::uj(&gyorstar);
+    ujraindult.olvas(&mappak);
+    assert_eq!(
+        ujraindult.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()]),
+        "az új képnek olvasatlannak kell maradnia a függő fájl későbbi feldolgozásakor"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_fuggo_fajl_ota_erkezett_kepet_rendes_indulaskor_olvasatlannak_hagyja_538() -> Result<(), String>
+{
+    let gyoker = Gyoker::uj("fuggo-uj-kep-indulas-538")?;
+    let mut mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    let mut alap = AlbumForras::uj(&gyorstar);
+    alap.olvas(&mappak);
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasottra_allit(&mappak[0].ut)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+    fuggoben_olvasott_fajl_ir(
+        &index_ut,
+        &[(mappak[0].ut.clone(), vec![mappak[0].fotok[0].ut.clone()])],
+    )?;
+
+    let uj_kep = mappak[0].ut.join("b.jpg");
+    std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok.push(crate::munkasok::Foto {
+        ut: uj_kep,
+        meret: 1,
+        mtime_ns: 2,
+    });
+
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    assert_eq!(
+        forras.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()]),
+        "az új kép nem szerepelt a kilépéskor megnyitott képek között"
+    );
+    Ok(())
+}
+
+#[test]
+fn az_olvasottra_hiba_utan_a_megjegyzes_megtartja_a_nem_latott_kepet_538() -> Result<(), String> {
+    let gyoker = Gyoker::uj("fuggo-olvasottra-hiba-538")?;
+    let mut mappak = vec![gyoker.mappa("[a.jpg]\n")?];
+    let masik_mappa = gyoker.0.join("masik");
+    std::fs::create_dir_all(&masik_mappa).map_err(|hiba| hiba.to_string())?;
+    let masik_kep = masik_mappa.join("b.jpg");
+    std::fs::write(&masik_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    mappak.push(Mappa {
+        ut: masik_mappa.clone(),
+        nev: "masik".to_owned(),
+        fotok: vec![crate::munkasok::Foto {
+            ut: masik_kep.clone(),
+            meret: 1,
+            mtime_ns: 1,
+        }],
+    });
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    for mappa in &mappak {
+        index
+            .olvasottra_allit(&mappa.ut)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    drop(index);
+    fuggoben_olvasott_fajl_ir(
+        &index_ut,
+        &[
+            (mappak[0].ut.clone(), vec![mappak[0].fotok[0].ut.clone()]),
+            (masik_mappa, vec![masik_kep]),
+        ],
+    )?;
+
+    let uj_kep = mappak[0].ut.join("c.jpg");
+    std::fs::write(&uj_kep, b"c").map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok.push(crate::munkasok::Foto {
+        ut: uj_kep,
+        meret: 1,
+        mtime_ns: 2,
+    });
+
+    super::teszt_olvasottra_hiba_egyszer();
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    let mentett = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
+    assert!(
+        mentett
+            .iter()
+            .any(|tetel| tetel.mappa == mappak[0].ut && tetel.ujabb_kep),
+        "az új kép döntését indexfrissítés előtt kell menteni"
+    );
+
+    forras.kovetkezo_indexproba = Some(Instant::now() - Duration::from_secs(1));
+    assert!(forras.frissites(&mappak, false).is_some());
+    assert_eq!(
+        forras.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()]),
+        "az olvasottra hiba utáni sikeres próbálkozásnak vissza kell adnia az olvasatlan mappát"
+    );
+    assert!(
+        crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a sikeres újrapróbálás után a saját bejegyzéseket el kell távolítani"
+    );
+
+    let mut ujraindult = AlbumForras::uj(&gyorstar);
+    ujraindult.olvas(&mappak);
+    assert_eq!(
+        ujraindult.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()]),
+        "az indexfrissítés után mentett kép olvasatlan marad újraindításkor"
+    );
     Ok(())
 }
 

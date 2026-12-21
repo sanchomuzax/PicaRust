@@ -160,6 +160,8 @@ pub enum Eredmeny {
     Kizaras(picasa::KizartMappak),
     /// Az olvasatlan jelölés háttérbeli törlésének eredménye az indexben (#502).
     OlvasottraAllitva(Result<bool, String>),
+    /// A sikeres indexfrissítés után olvasatlan mappák listája.
+    OlvasatlanMappak(HashSet<PathBuf>),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
     Kereses {
         sorszam: u64,
@@ -697,15 +699,20 @@ fn indit_mappafigyelot(
                     lista,
                     forras.csillagos_kepek(),
                     forras.utolso_index_frissult(),
+                    forras.indulo_olvasatlan().clone(),
+                    forras.olvasatlan_potlas_jelentendo(),
                 )
             })
         });
-        if let Some((lista, csillagos, index_frissult)) = frissites {
+        if let Some((lista, csillagos, index_frissult, olvasatlan, potlas_jelentendo)) = frissites {
             ki.send(Eredmeny::Csillagok { kepek: csillagos }).ok()?;
             ki.send(Eredmeny::MappaLeirasok {
                 leirasok: mappa_leirasok_olvas(&elozo),
             })
             .ok()?;
+            if index_frissult && potlas_jelentendo {
+                ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
+            }
             let eredmeny = if index_frissult {
                 Eredmeny::AlbumAdat(lista, None)
             } else {

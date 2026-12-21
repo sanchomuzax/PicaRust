@@ -284,7 +284,15 @@ fn kilepo_torles_vegrehajt(
         }
     }
     if minden_torolheto {
-        fuggoben_olvasott_torol(&varakozas.index_ut);
+        let feldolgozott: Vec<FuggobenOlvasott> = hatralevo
+            .iter()
+            .map(|(mappa, kepek)| FuggobenOlvasott {
+                mappa: mappa.clone(),
+                kepek: kepek.clone(),
+                ujabb_kep: false,
+            })
+            .collect();
+        let _ = fuggoben_olvasott_torol(&varakozas.index_ut, &feldolgozott);
     }
 }
 
@@ -313,22 +321,64 @@ fn hexbol(hexa: &str) -> Option<String> {
     String::from_utf8(bajtok).ok()
 }
 
+/// A kilépéskor elmentett megnyitott képek és az első indexfrissítés döntése.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct FuggobenOlvasott {
+    pub(crate) mappa: PathBuf,
+    pub(crate) kepek: Vec<PathBuf>,
+    /// Igaz, ha a mentés után újabb kép érkezett, ezért a mappát olvasatlanul kell hagyni.
+    pub(crate) ujabb_kep: bool,
+}
+
+static FUGGOBEN_FAJL_ZAR: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
+
+fn fuggoben_fajl_zar() -> std::sync::MutexGuard<'static, ()> {
+    FUGGOBEN_FAJL_ZAR
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 fn fuggoben_olvasott_ir(
     index_ut: &Path,
     tetelek: &[(PathBuf, Vec<PathBuf>)],
 ) -> std::io::Result<()> {
+    let _zar = fuggoben_fajl_zar();
+    let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
+    meglevo.extend(tetelek.iter().map(|(mappa, kepek)| FuggobenOlvasott {
+        mappa: mappa.clone(),
+        kepek: kepek.clone(),
+        ujabb_kep: false,
+    }));
+    fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)
+}
+
+fn fuggoben_olvasott_ment_zar_nelkul(
+    index_ut: &Path,
+    tetelek: &[FuggobenOlvasott],
+) -> std::io::Result<()> {
+    let cel = fuggoben_olvasott_ut(index_ut);
+    if tetelek.is_empty() {
+        match std::fs::remove_file(cel) {
+            Ok(()) => return Ok(()),
+            Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(hiba) => return Err(hiba),
+        }
+    }
     let mut tartalom = String::new();
-    for (mappa, kepek) in tetelek {
+    for tetel in tetelek {
         tartalom.push_str("M\t");
-        tartalom.push_str(&hexbe(&mappa.to_string_lossy()));
+        tartalom.push_str(&hexbe(&tetel.mappa.to_string_lossy()));
+        if tetel.ujabb_kep {
+            tartalom.push_str("\tU");
+        }
         tartalom.push('\n');
-        for kep in kepek {
+        for kep in &tetel.kepek {
             tartalom.push_str("K\t");
             tartalom.push_str(&hexbe(&kep.to_string_lossy()));
             tartalom.push('\n');
         }
     }
-    let cel = fuggoben_olvasott_ut(index_ut);
     #[cfg(test)]
     FUGGOBEN_IRAS_SZALAK
         .get_or_init(Default::default)
@@ -381,30 +431,70 @@ fn atomi_fajlba_ir(
 static FUGGOBEN_IRAS_SZALAK: std::sync::OnceLock<Mutex<HashMap<PathBuf, String>>> =
     std::sync::OnceLock::new();
 
-pub(crate) fn fuggoben_olvasott_beolvas(index_ut: &Path) -> Vec<(PathBuf, Vec<PathBuf>)> {
+pub(crate) fn fuggoben_olvasott_beolvas(index_ut: &Path) -> Vec<FuggobenOlvasott> {
+    let _zar = fuggoben_fajl_zar();
+    fuggoben_olvasott_beolvas_zar_nelkul(index_ut)
+}
+
+fn fuggoben_olvasott_beolvas_zar_nelkul(index_ut: &Path) -> Vec<FuggobenOlvasott> {
     let Ok(tartalom) = std::fs::read_to_string(fuggoben_olvasott_ut(index_ut)) else {
         return Vec::new();
     };
-    let mut eredmeny: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
+    let mut eredmeny: Vec<FuggobenOlvasott> = Vec::new();
     for sor in tartalom.lines() {
-        if let Some(hexa) = sor.strip_prefix("M\t") {
+        if let Some(adat) = sor.strip_prefix("M\t") {
+            let (hexa, jelolo) = adat.split_once('\t').unwrap_or((adat, ""));
             if let Some(ut) = hexbol(hexa) {
-                eredmeny.push((PathBuf::from(ut), Vec::new()));
+                eredmeny.push(FuggobenOlvasott {
+                    mappa: PathBuf::from(ut),
+                    kepek: Vec::new(),
+                    ujabb_kep: jelolo == "U",
+                });
             }
         } else if let Some(hexa) = sor.strip_prefix("K\t") {
-            if let (Some(ut), Some((_, kepek))) = (hexbol(hexa), eredmeny.last_mut()) {
-                kepek.push(PathBuf::from(ut));
+            if let (Some(ut), Some(tetel)) = (hexbol(hexa), eredmeny.last_mut()) {
+                tetel.kepek.push(PathBuf::from(ut));
             }
         }
     }
     eredmeny
 }
 
-pub(crate) fn fuggoben_olvasott_torol(index_ut: &Path) {
-    let ut = fuggoben_olvasott_ut(index_ut);
-    if ut.exists() {
-        let _ = std::fs::remove_file(ut);
+/// A már eltárolt újabbkép-döntést a képfájl frissítése előtt lemezre teszi.
+pub(crate) fn fuggoben_olvasott_ujabb_kep_jelol(
+    index_ut: &Path,
+    tetelek: &[FuggobenOlvasott],
+) -> std::io::Result<()> {
+    let _zar = fuggoben_fajl_zar();
+    let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
+    let mut valtozott = false;
+    for tetel in tetelek.iter().filter(|tetel| tetel.ujabb_kep) {
+        let mut keresett = tetel.clone();
+        keresett.ujabb_kep = false;
+        if let Some(talalat) = meglevo.iter_mut().find(|elem| **elem == keresett) {
+            talalat.ujabb_kep = true;
+            valtozott = true;
+        }
     }
+    if valtozott {
+        fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)?;
+    }
+    Ok(())
+}
+
+/// A sikeresen feldolgozott pillanatképeket veszi ki, az időközben hozzáírtakat megtartja.
+pub(crate) fn fuggoben_olvasott_torol(
+    index_ut: &Path,
+    tetelek: &[FuggobenOlvasott],
+) -> std::io::Result<()> {
+    let _zar = fuggoben_fajl_zar();
+    let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
+    for tetel in tetelek {
+        if let Some(hely) = meglevo.iter().position(|elem| elem == tetel) {
+            meglevo.remove(hely);
+        }
+    }
+    fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)
 }
 
 #[cfg(test)]
@@ -508,8 +598,79 @@ mod tesztek {
         std::fs::write(&fajl, tartalom).map_err(|hiba| hiba.to_string())?;
         assert_eq!(
             fuggoben_olvasott_beolvas(&index_ut),
-            tetelek,
+            vec![FuggobenOlvasott {
+                mappa: mappa.clone(),
+                kepek: vec![kep.clone()],
+                ujabb_kep: false,
+            }],
             "a csonka utolsó sor és a hibás hexa ne dobja el az érvényes, ékezetes utat"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn ket_kilepes_fuggo_bejegyzesei_zart_indexnel_osszeadodnak_538() -> Result<(), String> {
+        let konyvtar = TesztKonyvtar::uj()?;
+        let index_ut = konyvtar.0.join("index.sqlite");
+        std::fs::create_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+        let elso = konyvtar.0.join("első mappa");
+        let elso_kep = elso.join("a.jpg");
+        let masodik = konyvtar.0.join("második mappa");
+        let masodik_kep = masodik.join("b.jpg");
+
+        fuggoben_olvasott_ir(&index_ut, &[(elso.clone(), vec![elso_kep.clone()])])
+            .map_err(|hiba| hiba.to_string())?;
+        fuggoben_olvasott_ir(&index_ut, &[(masodik.clone(), vec![masodik_kep.clone()])])
+            .map_err(|hiba| hiba.to_string())?;
+
+        assert_eq!(
+            fuggoben_olvasott_beolvas(&index_ut),
+            vec![
+                FuggobenOlvasott {
+                    mappa: elso,
+                    kepek: vec![elso_kep],
+                    ujabb_kep: false,
+                },
+                FuggobenOlvasott {
+                    mappa: masodik.clone(),
+                    kepek: vec![masodik_kep.clone()],
+                    ujabb_kep: false,
+                },
+            ],
+            "a második kilépés nem írhatja felül az első függő bejegyzését"
+        );
+
+        let mut elso_feldolgozva = fuggoben_olvasott_beolvas(&index_ut)[0].clone();
+        elso_feldolgozva.ujabb_kep = true;
+        fuggoben_olvasott_ujabb_kep_jelol(&index_ut, &[elso_feldolgozva.clone()])
+            .map_err(|hiba| hiba.to_string())?;
+        assert_eq!(
+            fuggoben_olvasott_beolvas(&index_ut)[0],
+            elso_feldolgozva,
+            "a frissítés utáni törlési hiba döntését lemezre kell tenni"
+        );
+        fuggoben_olvasott_torol(&index_ut, &[elso_feldolgozva]).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(
+            fuggoben_olvasott_beolvas(&index_ut),
+            vec![FuggobenOlvasott {
+                mappa: masodik.clone(),
+                kepek: vec![masodik_kep.clone()],
+                ujabb_kep: false,
+            }],
+            "csak a sikeresen feldolgozott bejegyzés távolítható el"
+        );
+        fuggoben_olvasott_torol(
+            &index_ut,
+            &[FuggobenOlvasott {
+                mappa: masodik,
+                kepek: vec![masodik_kep],
+                ujabb_kep: false,
+            }],
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        assert!(
+            !fuggoben_olvasott_ut(&index_ut).exists(),
+            "az üres függőfájlt törölni kell"
         );
         Ok(())
     }

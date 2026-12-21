@@ -441,6 +441,7 @@ impl Kezelo {
             Eredmeny::AlbumAdatIndexNelkul(lista) => {
                 self.album_adat_erkezett(app, lista, None, false)
             }
+            Eredmeny::OlvasatlanMappak(mappak) => self.olvasatlan_mappak_erkeztek(app, mappak),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
                 let crate::albumok_olvasas::RejtettAdatok {
                     mappak,

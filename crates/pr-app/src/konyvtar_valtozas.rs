@@ -187,6 +187,13 @@ impl Kezelo {
         }
     }
 
+    /// A pótló indexolvasás utáni olvasatlan mappákat átadja a felületnek.
+    pub(super) fn olvasatlan_mappak_erkeztek(&mut self, app: &AppWindow, mappak: HashSet<PathBuf>) {
+        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+        oldalsav.olvasatlan_betoltese(&mappak);
+        oldalsav.szinkronizal(app);
+    }
+
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
     pub(super) fn album_adat_erkezett(
         &mut self,
