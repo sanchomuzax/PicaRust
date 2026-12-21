@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pr_index::{
     album_mappa_adatok_mappakbol, mappa_rendezes::MappaRendezesiSor, Hiba, Index,
@@ -22,6 +22,8 @@ const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
 /// belül az index a közös soron megy (`index_sor`), a zárat csak másik program foghatja, és az
 /// átmeneti.
 const INDEX_PROBAK: u8 = 3;
+const INDEX_PROBA_VARAKOZAS_KEZDETI: Duration = Duration::from_secs(2);
+const INDEX_PROBA_VARAKOZAS_MAX: Duration = Duration::from_secs(60);
 
 /// Az ini-fájlok módosítási ideje és mérete.
 type Ujjlenyomat = BTreeMap<PathBuf, (i128, u64)>;
@@ -45,6 +47,10 @@ pub(crate) struct AlbumForras {
     sikertelen: u8,
     index_elmaradt: bool,
     utolso_index_frissult: bool,
+    indexhiba_varakozas: Duration,
+    kovetkezo_indexproba: Option<Instant>,
+    #[cfg(test)]
+    indexproba_db: usize,
 }
 
 impl AlbumForras {
@@ -59,6 +65,10 @@ impl AlbumForras {
             sikertelen: 0,
             index_elmaradt: false,
             utolso_index_frissult: false,
+            indexhiba_varakozas: INDEX_PROBA_VARAKOZAS_KEZDETI,
+            kovetkezo_indexproba: None,
+            #[cfg(test)]
+            indexproba_db: 0,
         }
     }
 
@@ -69,10 +79,17 @@ impl AlbumForras {
     ) -> (Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>) {
         // az ujjlenyomat az olvasás előtt készül, így a közben történt írás nem vész el
         self.inik = ini_ujjlenyomat(mappak, &self.inik);
+        self.indexhiba_varakozas = INDEX_PROBA_VARAKOZAS_KEZDETI;
+        self.kovetkezo_indexproba = None;
+        #[cfg(test)]
+        {
+            self.indexproba_db += 1;
+        }
         let (eredmeny, index_frissult) = match self.indexbol(mappak, true) {
             Ok(eredmeny) => (eredmeny, true),
             Err(hiba) => {
                 naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
+                self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
                 let (lista, csillagos) = index_nelkul(mappak);
                 (
                     IndexEredmeny {
@@ -121,6 +138,17 @@ impl AlbumForras {
         if !self.fuggoben && !self.index_elmaradt {
             return None;
         }
+        if !self.fuggoben
+            && self
+                .kovetkezo_indexproba
+                .is_some_and(|kovetkezo| Instant::now() < kovetkezo)
+        {
+            return None;
+        }
+        #[cfg(test)]
+        {
+            self.indexproba_db += 1;
+        }
         let (lista, csillagos, index_frissult) = match self.indexbol(mappak, false) {
             Ok(IndexEredmeny {
                 lista, csillagos, ..
@@ -128,6 +156,11 @@ impl AlbumForras {
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
                 if !self.fuggoben {
+                    self.indexhiba_varakozas = self
+                        .indexhiba_varakozas
+                        .saturating_mul(2)
+                        .min(INDEX_PROBA_VARAKOZAS_MAX);
+                    self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
                     return None;
                 }
                 self.sikertelen += 1;
@@ -146,6 +179,12 @@ impl AlbumForras {
         self.sikertelen = 0;
         self.index_elmaradt = !index_frissult;
         self.utolso_index_frissult = index_frissult;
+        if index_frissult {
+            self.indexhiba_varakozas = INDEX_PROBA_VARAKOZAS_KEZDETI;
+            self.kovetkezo_indexproba = None;
+        } else {
+            self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
+        }
         self.csillagos = csillagos;
         self.rejtett_mappak = lista.rejtett_mappak().clone();
         Some(lista)

@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use pr_index::Index;
 
@@ -57,6 +58,48 @@ fn tokenek(lista: &crate::albumlista::AlbumLista) -> Vec<&str> {
 fn index_elakadas(gyorstar: &Path) -> Result<(), String> {
     std::fs::create_dir_all(gyorstar.join(INDEX_FAJL).join("foglalt"))
         .map_err(|hiba| hiba.to_string())
+}
+
+#[test]
+fn tartos_indexhibanal_ritkulnak_a_probak_es_valodi_valtozasra_azonnal_probal() -> Result<(), String>
+{
+    let gyoker = Gyoker::uj("indexhiba-visszalepes")?;
+    let mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    index_elakadas(&gyorstar)?;
+    let mut forras = AlbumForras::uj(&gyorstar);
+
+    forras.olvas(&mappak);
+    assert_eq!(forras.indexhiba_varakozas, Duration::from_secs(2));
+    assert_eq!(forras.indexproba_db, 1);
+    for _ in 0..20 {
+        assert!(forras.frissites(&mappak, false).is_none());
+    }
+    assert_eq!(
+        forras.indexproba_db, 1,
+        "tartós indexhibánál a várakozási időn belül nem szabad újrapróbálni"
+    );
+
+    for utem in [4, 8, 16, 32, 60, 60] {
+        forras.kovetkezo_indexproba = Some(Instant::now() - Duration::from_millis(1));
+        let probak = forras.indexproba_db;
+        assert!(forras.frissites(&mappak, false).is_none());
+        assert_eq!(forras.indexproba_db, probak + 1);
+        assert_eq!(forras.indexhiba_varakozas, Duration::from_secs(utem));
+        for _ in 0..20 {
+            assert!(forras.frissites(&mappak, false).is_none());
+        }
+        assert_eq!(forras.indexproba_db, probak + 1);
+    }
+
+    let probak = forras.indexproba_db;
+    assert!(forras.frissites(&mappak, true).is_none());
+    assert_eq!(
+        forras.indexproba_db,
+        probak + 1,
+        "valódi képváltozásnál az indexpróbának azonnal meg kell történnie"
+    );
+    Ok(())
 }
 
 #[test]
@@ -249,6 +292,7 @@ fn harom_indexhiba_es_visszaeses_utan_helyreallo_indexnel_ujra_frissit() -> Resu
     // az index helyreáll; újabb lemezváltozás nélkül is be kell pótolnia az indexfrissítést
     std::fs::remove_dir(&index_ut).map_err(|h| h.to_string())?;
     std::fs::rename(&mentett, &index_ut).map_err(|h| h.to_string())?;
+    forras.kovetkezo_indexproba = Some(Instant::now() - Duration::from_secs(1));
     let friss = forras
         .frissites(&mappak, false)
         .ok_or("a helyreállt indexnél elmaradt a pótló indexfrissítés")?;

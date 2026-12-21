@@ -6,6 +6,7 @@
 //! tesz a PicasaPy (`_clear_unread`).
 
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -28,7 +29,6 @@ pub(crate) struct OlvasatlanTorlesVarakozas {
     aktiv: Arc<(Mutex<usize>, Condvar)>,
     varando: Arc<AtomicBool>,
     ujratorlendo: Arc<Mutex<UjratorlendoLista>>,
-    mentve: Arc<Mutex<bool>>,
 }
 
 impl OlvasatlanTorlesVarakozas {
@@ -38,7 +38,6 @@ impl OlvasatlanTorlesVarakozas {
             aktiv: Arc::new((Mutex::new(0), Condvar::new())),
             varando: Arc::new(AtomicBool::new(false)),
             ujratorlendo: Arc::new(Mutex::new(HashMap::new())),
-            mentve: Arc::new(Mutex::new(false)),
         }
     }
 
@@ -83,7 +82,6 @@ impl OlvasatlanTorlesVarakozas {
         while *aktiv > 0 {
             let hatralevo = hatar.saturating_duration_since(Instant::now());
             if hatralevo.is_zero() {
-                self.mentsd_idolejaratkor(&hatralevo_torlesek);
                 naplo("az olvasatlan jelölés törlése bezáráskor túllépte a határidőt");
                 return Some(false);
             }
@@ -91,7 +89,6 @@ impl OlvasatlanTorlesVarakozas {
             let (kovetkezo, varakozas) = eredmeny.unwrap_or_else(PoisonError::into_inner);
             aktiv = kovetkezo;
             if varakozas.timed_out() && *aktiv > 0 {
-                self.mentsd_idolejaratkor(&hatralevo_torlesek);
                 naplo("az olvasatlan jelölés törlése bezáráskor túllépte a határidőt");
                 return Some(false);
             }
@@ -100,10 +97,6 @@ impl OlvasatlanTorlesVarakozas {
     }
 
     fn inditsd_kilepo_torlest(&self, hatralevo: &[(PathBuf, Vec<PathBuf>)]) {
-        {
-            let mut mentve = self.mentve.lock().unwrap_or_else(PoisonError::into_inner);
-            *mentve = false;
-        }
         self.aktiv_novel();
         let varakozas = self.clone();
         let szal_hatralevo = hatralevo.to_vec();
@@ -116,21 +109,9 @@ impl OlvasatlanTorlesVarakozas {
             });
         if let Err(hiba) = inditas {
             self.munka_kesz();
-            self.mentsd_idolejaratkor(hatralevo);
             naplo(&format!(
                 "a kilépéskori olvasatlan-törlés nem indult el: {hiba}"
             ));
-        }
-    }
-
-    fn mentsd_idolejaratkor(&self, hatralevo: &[(PathBuf, Vec<PathBuf>)]) {
-        if hatralevo.is_empty() {
-            return;
-        }
-        let mut mentve = self.mentve.lock().unwrap_or_else(PoisonError::into_inner);
-        if !*mentve {
-            *mentve = true;
-            fuggoben_olvasott_ir(&self.index_ut, hatralevo);
         }
     }
 }
@@ -269,23 +250,29 @@ fn kilepo_torles_vegrehajt(
     varakozas: &OlvasatlanTorlesVarakozas,
     hatralevo: &[(PathBuf, Vec<PathBuf>)],
 ) {
+    let _ = fuggoben_olvasott_ir(&varakozas.index_ut, hatralevo);
     let _sor = index_sor::sorra_var(&varakozas.index_ut);
-    let mut meg_nem_indexelt = Vec::new();
+    let mut minden_torolheto = true;
     match Index::megnyit(&varakozas.index_ut) {
         Ok(mut index) => {
             for (mappa, uj_kepek) in hatralevo {
-                if let Err(hiba) = index.olvasottra_allit(mappa) {
-                    naplo(&format!(
-                        "az olvasatlan jelölés kilépéskori törlése nem sikerült: {hiba}"
-                    ));
-                }
+                let torles_sikeres = match index.olvasottra_allit(mappa) {
+                    Ok(_) => true,
+                    Err(hiba) => {
+                        minden_torolheto = false;
+                        naplo(&format!(
+                            "az olvasatlan jelölés kilépéskori törlése nem sikerült: {hiba}"
+                        ));
+                        false
+                    }
+                };
                 let mind_indexelt = index.kepek(mappa).is_ok_and(|kepek| {
                     let ismert: std::collections::HashSet<PathBuf> =
                         kepek.into_iter().map(|kep| kep.ut).collect();
                     uj_kepek.iter().all(|kep| ismert.contains(kep))
                 });
-                if !mind_indexelt {
-                    meg_nem_indexelt.push((mappa.clone(), uj_kepek.clone()));
+                if !torles_sikeres || !mind_indexelt {
+                    minden_torolheto = false;
                 }
             }
         }
@@ -293,18 +280,11 @@ fn kilepo_torles_vegrehajt(
             naplo(&format!(
                 "az index megnyitása kilépéskor nem sikerült: {hiba}"
             ));
-            meg_nem_indexelt.extend(hatralevo.iter().cloned());
+            minden_torolheto = false;
         }
     }
-    let mut mentve = varakozas
-        .mentve
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    if !*mentve {
-        *mentve = true;
-        if !meg_nem_indexelt.is_empty() {
-            fuggoben_olvasott_ir(&varakozas.index_ut, &meg_nem_indexelt);
-        }
+    if minden_torolheto {
+        fuggoben_olvasott_torol(&varakozas.index_ut);
     }
 }
 
@@ -333,7 +313,10 @@ fn hexbol(hexa: &str) -> Option<String> {
     String::from_utf8(bajtok).ok()
 }
 
-fn fuggoben_olvasott_ir(index_ut: &Path, tetelek: &[(PathBuf, Vec<PathBuf>)]) {
+fn fuggoben_olvasott_ir(
+    index_ut: &Path,
+    tetelek: &[(PathBuf, Vec<PathBuf>)],
+) -> std::io::Result<()> {
     let mut tartalom = String::new();
     for (mappa, kepek) in tetelek {
         tartalom.push_str("M\t");
@@ -346,12 +329,57 @@ fn fuggoben_olvasott_ir(index_ut: &Path, tetelek: &[(PathBuf, Vec<PathBuf>)]) {
         }
     }
     let cel = fuggoben_olvasott_ut(index_ut);
-    if let Err(hiba) = std::fs::write(&cel, tartalom) {
+    #[cfg(test)]
+    FUGGOBEN_IRAS_SZALAK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            cel.clone(),
+            std::thread::current().name().unwrap_or("").to_owned(),
+        );
+    let eredmeny = atomi_fajlba_ir(&cel, |ut| {
+        let mut fajl = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(ut)?;
+        fajl.write_all(tartalom.as_bytes())?;
+        fajl.sync_all()
+    });
+    if let Err(hiba) = &eredmeny {
         naplo(&format!(
             "a függőben lévő olvasott mappák mentése nem sikerült: {hiba}"
         ));
     }
+    eredmeny
 }
+
+fn atomi_fajlba_ir(
+    cel: &Path,
+    iras: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    static SORSZAM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nev = cel
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new(FUGGOBEN_OLVASOTT_FAJL));
+    let mut ideiglenes_nev = std::ffi::OsString::from(".");
+    ideiglenes_nev.push(nev);
+    ideiglenes_nev.push(format!(
+        ".{}.{}.tmp",
+        std::process::id(),
+        SORSZAM.fetch_add(1, Ordering::Relaxed)
+    ));
+    let ideiglenes = cel.with_file_name(ideiglenes_nev);
+    let eredmeny = iras(&ideiglenes).and_then(|()| std::fs::rename(&ideiglenes, cel));
+    if eredmeny.is_err() {
+        let _ = std::fs::remove_file(ideiglenes);
+    }
+    eredmeny
+}
+
+#[cfg(test)]
+static FUGGOBEN_IRAS_SZALAK: std::sync::OnceLock<Mutex<HashMap<PathBuf, String>>> =
+    std::sync::OnceLock::new();
 
 pub(crate) fn fuggoben_olvasott_beolvas(index_ut: &Path) -> Vec<(PathBuf, Vec<PathBuf>)> {
     let Ok(tartalom) = std::fs::read_to_string(fuggoben_olvasott_ut(index_ut)) else {
@@ -376,5 +404,113 @@ pub(crate) fn fuggoben_olvasott_torol(index_ut: &Path) {
     let ut = fuggoben_olvasott_ut(index_ut);
     if ut.exists() {
         let _ = std::fs::remove_file(ut);
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    struct TesztKonyvtar(PathBuf);
+
+    impl TesztKonyvtar {
+        fn uj() -> Result<Self, String> {
+            static SORSZAM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+            let Some(gyoker) = manifest.ancestors().nth(2) else {
+                return Err("a repó gyökere elérhető".to_owned());
+            };
+            let gyoker = gyoker.join(".tmp").join(format!(
+                "pr-538-fuggoben-{}-{}",
+                std::process::id(),
+                SORSZAM.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
+            Ok(Self(gyoker))
+        }
+    }
+
+    impl Drop for TesztKonyvtar {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn lejart_hataridonel_a_hatter_szal_ment_az_indexsor_elott() -> Result<(), String> {
+        let konyvtar = TesztKonyvtar::uj()?;
+        let index_ut = konyvtar.0.join("index.sqlite");
+        let mappa = konyvtar.0.join("Ékezetes mappa");
+        let kep = mappa.join("Árvíztűrő.jpg");
+        let varakozas = OlvasatlanTorlesVarakozas::uj(index_ut.clone());
+        varakozas
+            .ujratorlendo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert("kulcs".to_owned(), (mappa.clone(), vec![kep]));
+        varakozas.varando.store(true, Ordering::Release);
+        let fajl = fuggoben_olvasott_ut(&index_ut);
+        FUGGOBEN_IRAS_SZALAK
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&fajl);
+
+        let sor = index_sor::sorra_var(&index_ut);
+        let eredmeny = varakozas.varj_kilepeskor(Duration::from_millis(30));
+        let megvan_a_zar_alatt = std::fs::read(&fajl).is_ok();
+        let iro_szal = FUGGOBEN_IRAS_SZALAK
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&fajl)
+            .cloned();
+        drop(sor);
+        varakozas.kivar();
+
+        assert_eq!(eredmeny, Some(false), "a határidőnek lejártnak kell lennie");
+        assert!(
+            megvan_a_zar_alatt,
+            "a függő fájlnak az indexsor előtt meg kell lennie"
+        );
+        assert_eq!(
+            iro_szal.as_deref(),
+            Some("picarust-olvasottra-kilepes"),
+            "a függő fájlt a kilépő háttérszálnak kell kiírnia"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn fuggoben_fajl_atomi_irasa_es_hibas_sorokkal_is_beolvashato() -> Result<(), String> {
+        let konyvtar = TesztKonyvtar::uj()?;
+        let index_ut = konyvtar.0.join("index.sqlite");
+        let fajl = fuggoben_olvasott_ut(&index_ut);
+        std::fs::write(&fajl, "régi teljes adat").map_err(|hiba| hiba.to_string())?;
+
+        let eredmeny = atomi_fajlba_ir(&fajl, |ideiglenes| {
+            std::fs::write(ideiglenes, b"M\tcsont")?;
+            Err(std::io::Error::other("szimulált írási hiba"))
+        });
+        assert!(eredmeny.is_err());
+        assert_eq!(
+            std::fs::read_to_string(&fajl).map_err(|hiba| hiba.to_string())?,
+            "régi teljes adat",
+            "a félbeszakadt írás nem ronthatja el a korábbi fájlt"
+        );
+
+        let mappa = konyvtar.0.join("Árvíztűrő tükörfúrógép");
+        let kep = mappa.join("Ősz.jpg");
+        let tetelek = [(mappa.clone(), vec![kep.clone()])];
+        fuggoben_olvasott_ir(&index_ut, &tetelek).map_err(|hiba| hiba.to_string())?;
+        let mut tartalom = std::fs::read_to_string(&fajl).map_err(|hiba| hiba.to_string())?;
+        tartalom.push_str("M\tzz\nK\tc3");
+        std::fs::write(&fajl, tartalom).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(
+            fuggoben_olvasott_beolvas(&index_ut),
+            tetelek,
+            "a csonka utolsó sor és a hibás hexa ne dobja el az érvényes, ékezetes utat"
+        );
+        Ok(())
     }
 }

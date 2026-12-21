@@ -274,6 +274,10 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert!(
+        van_valodi_frissites,
+        "az index helyreállása után nem érkezett valódi AlbumAdat-frissítés"
+    );
     varj_az_index_irasra(&app, &mut kezelo)?;
     drop(kezelo);
 
