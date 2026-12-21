@@ -15,7 +15,8 @@ use crate::racsmodell::kep_slintbe;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::AppWindow;
 
-const VARAKOZAS: Duration = Duration::from_secs(10);
+// optimalizálatlan Slint-rajzolóval, kétmagos gépen, párhuzamos tesztek mellett
+const VARAKOZAS: Duration = Duration::from_secs(60);
 /// A néző háttere világos témán (#608); a próbaképeken ez a szín nem fordul elő.
 const SZURKE: Rgb<u8> = Rgb([128, 128, 128]);
 
@@ -27,6 +28,10 @@ fn a_fizikai_doboz_a_logikai_meret_es_a_meretarany_szorzata_lefele_kerekitve() {
     assert_eq!(fizikai_doboz(100.5, 10.0, 1.5), (150, 15));
     assert_eq!(fizikai_doboz(692.0, 456.0, f32::NAN), (692, 456));
     assert_eq!(fizikai_doboz(-5.0, 456.0, 1.0), (0, 456));
+    // 1001 képpontos ablak 1,5-ös aránynál: a logikai szélesség tört, a
+    // visszaszorzott érték 538,99997 körül van, a képterület mégis 539 képpont
+    let logikai = 1001.0_f32 / 1.5 - 308.0;
+    assert_eq!(fizikai_doboz(logikai, 10.0, 1.5).0, 539);
 }
 
 #[test]
@@ -83,14 +88,13 @@ fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
 /// Megvárja, hogy a háttérszál elkészítse a kirajzolt képet a várt méretben.
 fn varj_kijelzore(
     app: &AppWindow,
-    ablak: &MinimalSoftwareWindow,
     be: &Receiver<Eredmeny>,
     vart: (u32, u32),
 ) -> Result<(), String> {
     let hatarido = Instant::now() + VARAKOZAS;
     while Instant::now() < hatarido {
+        // a `changed` kezelőket ez futtatja (Slint `platform.rs`), rajzolás nem kell
         slint::platform::update_timers_and_animations();
-        let _ = kirajzol(ablak);
         while let Ok(eredmeny) = be.try_recv() {
             if let Eredmeny::NezoKijelzo { sorszam, kep } = eredmeny {
                 erkezett(app, sorszam, &kep);
@@ -100,7 +104,7 @@ fn varj_kijelzore(
         if (kijelzo.width, kijelzo.height) == vart {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(20));
     }
     Err(format!("nem készült el a {vart:?} méretű kirajzolt kép"))
 }
@@ -158,10 +162,15 @@ fn proba_meretaranyokkal() -> Result<(), String> {
         let doboz = fizikai_doboz(692.0, 456.0, arany);
         let fizikai = |hossz: f32| (hossz * arany).round() as u32;
         let terulet = (fizikai(294.0), fizikai(89.0), doboz.0, doboz.1);
+        // a kép cseréje nélkül, csak a méretarány váltásától is újra elkészül
+        if arany > 1.0 {
+            let elozo = &forrasok[1];
+            varj_kijelzore(&app, &be, illesztett(elozo.dimensions(), doboz))?;
+        }
         for forras in &forrasok {
             app.set_nezo_kep(kep_slintbe(&Pixelek::from(forras.clone())));
             let vart = elkeszit(forras, doboz);
-            varj_kijelzore(&app, &ablak, &be, vart.dimensions())?;
+            varj_kijelzore(&app, &be, vart.dimensions())?;
             let festett = festett_resz(&kirajzol(&ablak), terulet).ok_or("nincs festett kép")?;
             let elteres = elteres_arany(&festett, &vart);
             assert!(
@@ -202,7 +211,7 @@ fn proba_villanas_nelkul() -> Result<(), String> {
     app.set_nezo_cim("album/kep-1.jpg".into());
     app.set_nezo_kep(kep_slintbe(&Pixelek::from(elso.clone())));
     let vart = elkeszit(&elso, doboz);
-    varj_kijelzore(&app, &ablak, &be, vart.dimensions())?;
+    varj_kijelzore(&app, &be, vart.dimensions())?;
     // ugyanannak a fotónak új, azonos méretű előnézete: a kész kép kint marad
     let szerkesztett = RgbImage::from_fn(1600, 1000, |x, y| {
         let p = elso.get_pixel(x, y).0;
@@ -241,6 +250,9 @@ fn proba_villanas_nelkul() -> Result<(), String> {
         0,
         "az előző fotó látszik"
     );
+    // az elavult kérés eredménye nem kerül ki
+    erkezett(&app, 0, &Pixelek::from(RgbImage::new(5, 5)));
+    assert_eq!(app.get_nezo_kijelzo().size().width, 0, "elavult eredmény");
     Ok(())
 }
 

@@ -66,6 +66,9 @@ export component AppWindow inherits Window {
     changed nezo-kep => { root.nezo-kijelzo-kell(true); }
     changed nezo-kepterulet-szel => { root.nezo-kijelzo-kell(false); }
     changed nezo-kepterulet-mag => { root.nezo-kijelzo-kell(false); }
+    // másik kijelzőn csak a méretarány változik, a logikai méret nem
+    out property <float> nezo-meretarany: 1px / 1phx;
+    changed nezo-meretarany => { root.nezo-kijelzo-kell(false); }
     in property <string> nezo-cim;
     in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";

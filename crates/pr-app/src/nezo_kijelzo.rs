@@ -32,14 +32,16 @@ struct Munka {
     doboz: (u32, u32),
 }
 
-/// A képterület fizikai mérete a logikai méretből, lefelé kerekítve.
+/// A képterület fizikai mérete a logikai méretből, lefelé kerekítve. A tört
+/// logikai ablakméretből (például 1001 képpont 1,5-ös aránynál) visszaszorzott
+/// érték lebegőpontos hibája miatt 538,99997 is lehet: a tűrés ezt 539-nek veszi.
 pub(crate) fn fizikai_doboz(szel: f32, mag: f32, scale_factor: f32) -> (u32, u32) {
     let arany = if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
     } else {
         1.0
     };
-    let fizikai = |hossz: f32| (hossz.max(0.0) * arany).floor() as u32;
+    let fizikai = |hossz: f32| (hossz.max(0.0) * arany + 0.01).floor() as u32;
     (fizikai(szel), fizikai(mag))
 }
 
