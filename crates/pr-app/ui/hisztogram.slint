@@ -61,7 +61,7 @@ export component HistogramBox inherits Rectangle {
 
         if root.kamera-bal != "" || root.kamera-jobb != "": VerticalLayout {
             x: 0px;
-            y: 0px;
+            y: 1px;
             width: parent.width;
             spacing: 1px;
 
@@ -74,7 +74,7 @@ export component HistogramBox inherits Rectangle {
                     min-height: 14px;
                     max-height: 28px;
                     text: sor.bal;
-                    font-size: 10.25px;
+                    font-size: 10px;
                     color: #1c1b19;
                     wrap: word-wrap;
                     overflow: elide;
@@ -87,7 +87,7 @@ export component HistogramBox inherits Rectangle {
                     min-height: 14px;
                     max-height: 28px;
                     text: sor.jobb;
-                    font-size: 10.25px;
+                    font-size: 10px;
                     color: #1c1b19;
                     wrap: word-wrap;
                     overflow: elide;

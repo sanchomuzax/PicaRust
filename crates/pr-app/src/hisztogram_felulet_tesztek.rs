@@ -78,9 +78,10 @@ fn kepernyo_megnyitasa(proba: &mut Proba) -> Result<(), String> {
     let racs_szel = 1000.0 - 278.0;
     let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(racs_szel, 144.0);
     proba.dupla_kattint(272.0 + cella_szel / 2.0, 90.0 + 135.0 + 9.0 + 72.0);
-    proba.varj("a valódi dupla kattintás megnyitja a szerkeszthető képet", |p| {
-        p.app.get_nezo_nyitva() && p.app.get_szerkeszto_allapot().szerkesztheto
-    })
+    proba.varj(
+        "a valódi dupla kattintás megnyitja a szerkeszthető képet",
+        |p| p.app.get_nezo_nyitva() && p.app.get_szerkeszto_allapot().szerkesztheto,
+    )
 }
 
 fn megnyitott_foto(proba: &Proba) -> Result<(usize, crate::munkasok::Foto, u64), String> {
@@ -95,9 +96,7 @@ fn megnyitott_foto(proba: &Proba) -> Result<(usize, crate::munkasok::Foto, u64),
 }
 
 fn exif_minta_foto(album: &std::path::Path) -> Result<crate::munkasok::Foto, String> {
-    let minta_ut = picasapy_referencia_fajl(
-        "picasapy-hisztogram-exif/hisztogram-exif-minta.png",
-    )?;
+    let minta_ut = picasapy_referencia_fajl("picasapy-hisztogram-exif/hisztogram-exif-minta.png")?;
     let bajtok = std::fs::read(minta_ut).map_err(|hiba| hiba.to_string())?;
     let ut = album.join("minta.png");
     std::fs::create_dir_all(album).map_err(|hiba| hiba.to_string())?;
@@ -325,9 +324,8 @@ fn a_picasapybol_mert_exif_adat_es_a_kameraoszlopok_megegyeznek() -> Result<(), 
                 && !p.app.get_kamera_adat_bal().is_empty()
         })?;
 
-        let meres_ut = picasapy_referencia_fajl(
-            "picasapy-hisztogram-exif/kamera-osszefoglalo.txt",
-        )?;
+        let meres_ut =
+            picasapy_referencia_fajl("picasapy-hisztogram-exif/kamera-osszefoglalo.txt")?;
         let meres = std::fs::read_to_string(meres_ut).map_err(|hiba| hiba.to_string())?;
         let vart_bal = meres
             .lines()
@@ -349,7 +347,12 @@ fn a_picasapybol_mert_exif_adat_es_a_kameraoszlopok_megegyeznek() -> Result<(), 
             .filter(|cella| !cella.is_empty())
             .collect::<Vec<_>>();
         assert_eq!(
-            proba.app.get_kamera_adat_bal().as_str().lines().collect::<Vec<_>>(),
+            proba
+                .app
+                .get_kamera_adat_bal()
+                .as_str()
+                .lines()
+                .collect::<Vec<_>>(),
             vart_bal,
             "a bal kameraoszlop egyezzen a futó PicasaPy mérésével"
         );
@@ -365,34 +368,17 @@ fn a_picasapybol_mert_exif_adat_es_a_kameraoszlopok_megegyeznek() -> Result<(), 
         );
 
         let kepernyo = proba.rajzol();
-        let doboz = imageops::crop_imm(&kepernyo, 20, 427, 238, 144).to_image();
-        let mut png = Vec::new();
-        image::DynamicImage::ImageRgb8(doboz)
-            .write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
-            .map_err(|hiba| hiba.to_string())?;
-        for (sorszam, darab) in png.chunks(2000).enumerate() {
-            let hexa = darab.iter().map(|b| format!("{b:02x}")).collect::<String>();
-            writeln!(std::io::stdout().lock(), "KIADASKEP kamera_exif {sorszam} {hexa}")
-                .map_err(|hiba| hiba.to_string())?;
-        }
-        let py_ut = picasapy_referencia_fajl(
-            "picasapy-hisztogram-exif/picasapy-hisztogram-680.png",
-        )?;
+        let py_ut =
+            picasapy_referencia_fajl("picasapy-hisztogram-exif/picasapy-hisztogram-680.png")?;
         let py = image::open(py_ut)
             .map_err(|hiba| hiba.to_string())?
             .into_rgb8();
         let py_doboz = picasapy_doboz_geometria(680)?;
         let rust_doboz = (20, 427, DOBOZ_SZELESSEG, DOBOZ_MAGASSAG);
-        let rust_kamera = imageops::crop_imm(
-            &kepernyo,
-            rust_doboz.0 + 13,
-            rust_doboz.1 + 82,
-            213,
-            41,
-        )
-        .to_image();
-        let py_kamera = imageops::crop_imm(&py, py_doboz.0 + 13, py_doboz.1 + 82, 213, 41)
-            .to_image();
+        let rust_kamera =
+            imageops::crop_imm(&kepernyo, rust_doboz.0 + 13, rust_doboz.1 + 82, 213, 41).to_image();
+        let py_kamera =
+            imageops::crop_imm(&py, py_doboz.0 + 13, py_doboz.1 + 82, 213, 41).to_image();
         let elteres = kepek_osszevetese(&rust_kamera, &py_kamera, 64)?;
         let arany = elteres.eltero_pixel as f64 / elteres.osszes_pixel as f64;
         writeln!(
@@ -463,8 +449,8 @@ fn a_nagy_hisztogram_es_a_kameraadat_eszkoznyitas_utan_is_megerkezik() -> Result
 }
 
 #[test]
-fn a_kesve_erkezo_nyitasi_hisztogram_nem_ir_felul_frissebb_szerkesztesi_gorbet() -> Result<(), String>
-{
+fn a_kesve_erkezo_nyitasi_hisztogram_nem_ir_felul_frissebb_szerkesztesi_gorbet(
+) -> Result<(), String> {
     std::thread::spawn(|| -> Result<(), String> {
         let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("611-hisztogram-sorrend")?;
         let album = alap.0.join("album");
