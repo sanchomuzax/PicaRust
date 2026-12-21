@@ -168,9 +168,9 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     );
 
     proba.app.global::<ImportalasAllapot>().invoke_nyitas_kerve();
-    std::thread::sleep(Duration::from_millis(80));
-    slint::platform::update_timers_and_animations();
-    proba.kezelo.utem(&proba.app);
+    varj(&mut proba, "beállítások betöltve", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
     let rust_ures = rajzol(&mut proba, 1000, 800)?;
 
     let py_ures = image::open(picasapy_referencia_fajl(
@@ -184,7 +184,7 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     merj_teruletet("import-ures-duplikatum", &py_ures, &rust_ures, (10, 165, 220, 29))?;
     merj_teruletet("import-ures-elonezet", &py_ures, &rust_ures, (10, 229, 455, 452))?;
 
-    // Forras beolvasva + kezi mappanev "Nyaralas"
+    // Forrás beolvasva és kézi mappanév beállítva.
     proba.kezelo.importalas.teszthez_forrast_beallit(
         &proba.app,
         Forras::Mappa(forras.to_string_lossy().into_owned()),
@@ -216,7 +216,7 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     merj_teruletet("import-forras-nagykep", &py_forras, &rust_forras, (195, 360, 260, 290))?;
     merj_teruletet("import-forras-import-all", &py_forras, &rust_forras, (621, 656, 143, 29))?;
 
-    // Ideiglenes KIADASKEP kiiras a megtekinteshez (kesobb kikerul)
+    // Ideiglenes KIADASKEP kiírás a megtekintéshez (a vizsgálat után kikerül).
     let png_ut = ideiglenes.join("kiadaskep-forras.png");
     rust_forras.save(&png_ut).map_err(|e| e.to_string())?;
     let png_bajtok = fs::read(&png_ut).map_err(|e| e.to_string())?;

@@ -287,7 +287,7 @@ def main() -> int:
     args = parser.parse_args()
     kepet_keszit(
         args.picasapy.expanduser().resolve(),
-        args.munka.resolve(),
+        args.munka,
         args.kimenet.resolve(),
     )
     return 0

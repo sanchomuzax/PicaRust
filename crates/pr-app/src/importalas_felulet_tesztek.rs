@@ -172,7 +172,7 @@ fn az_eszkoztar_gomb_a_menupont_es_ctrl_m_megnyitja_esc_es_megse_bezarja() -> Er
     proba.kezelo.utem(&proba.app);
     assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
 
-    // Ctrl+M könyvtárban nyitja, nézőben tiltott (Hatokor::Racs)
+    // A Ctrl+M a könyvtárnézetben nyitja meg; a nézőben nem él (`Hatokor::Racs`).
     proba.app.set_nezo_nyitva(true);
     billentyu(&mut proba, "m", true);
     assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
@@ -260,11 +260,10 @@ fn valodi_import_all_es_selected_masol_atmeretez_es_frissiti_a_konyvtarat() -> E
     varj(&mut proba, "panel kesz", |p| {
         p.app.global::<ImportalasAllapot>().get_nyitva()
     })?;
-    // A beallitas betoltese elott vagy utan beallitott forras es cel
-    std::thread::sleep(Duration::from_millis(60));
-    slint::platform::update_timers_and_animations();
-    proba.kezelo.utem(&proba.app);
-
+    varj(&mut proba, "beállítások betöltve", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
+    // A betöltés befejezése után állítjuk be a forrást és a célt.
     proba.kezelo.importalas.teszthez_forrast_beallit(
         &proba.app,
         Forras::Mappa(forras.to_string_lossy().into_owned()),
@@ -372,14 +371,14 @@ fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredme
             == 2
     })?;
 
-    // DCIM nelkuli meghajto nem torolheto
+    // DCIM nélküli meghajtó nem törölhető.
     proba
         .app
         .global::<ImportalasAllapot>()
         .invoke_forras_meghajto_valasztva(0);
     assert!(!proba.app.global::<ImportalasAllapot>().get_forras_torolheto());
 
-    // DCIM-mel rendelkezo meghajto torolheto
+    // DCIM-mel rendelkező meghajtó törölhető.
     proba
         .app
         .global::<ImportalasAllapot>()
