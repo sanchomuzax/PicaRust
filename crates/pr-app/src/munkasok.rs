@@ -67,6 +67,11 @@ pub enum Eredmeny {
         filters_hiba: Option<String>,
         eredeti: Option<crate::szerkeszto::Elonezet>,
     },
+    /// A néző kirajzolt képe a képterület fizikai méretében (#627).
+    NezoKijelzo {
+        sorszam: u64,
+        kep: Pixelek,
+    },
     /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
     SzerkesztoKep {
         id: usize,
