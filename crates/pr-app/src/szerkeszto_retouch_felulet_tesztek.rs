@@ -479,3 +479,145 @@ fn a_megnyitott_retusalas_panel_kepe_a_picasapyval_egyezik() -> Result<(), Strin
     );
     Ok(())
 }
+
+#[test]
+fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -> Result<(), String>
+{
+    // 1440x1000-es kép, magasságra korlátozott nézet (#615).
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("615-retouch")?;
+    let album = alap.0.join("album");
+    let ini = album.join(".picasa.ini");
+    let mut minta = RgbImage::from_pixel(1440, 1000, Rgb([180, 180, 180]));
+    for y in 480..521 {
+        for x in 700..741 {
+            minta.put_pixel(x, y, Rgb([0, 0, 0]));
+        }
+    }
+    let foto = foto_iras(&album.join("kep.png"), &minta, ImageFormat::Png)?;
+    let album_klon = album.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album_klon, &[foto])?;
+        let _ = p.rajzol();
+        let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(722.0, 144.0);
+        p.dupla_kattint(272.0 + cella_szel / 2.0, 306.0);
+        assert!(p.app.get_nezo_nyitva(), "dupla kattintásra nyíljon a néző");
+        p.varj("nagy kép betöltés", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto && p.rajzol().get_pixel(640, 317).0[0] < 50
+        })?;
+        let ini_elotte = std::fs::read_to_string(&ini).unwrap_or_default();
+
+        // Retusálás panel, az ecsetméret-csúszka a legkisebb állásra.
+        p.kattint(59.0, 280.0);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "retouch");
+        p.huz(137.0, 280.0, 74.0, 280.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_ecset.abs() < 0.001);
+        let kep_elotte = p.rajzol();
+
+        // Két kattintás lerakja a foltot (cél a fekete négyzet közepe,
+        // forrás balra a szürke területen), de Alkalmaz még nem volt.
+        p.kattint(640.0, 317.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_cel_van);
+        p.kattint(540.0, 317.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_alkalmazhato);
+
+        // Mégse (144..262, 378..407): a lerakott folt elvész, az eszköz
+        // kilép, a kép visszaáll, az ini változatlan.
+        p.kattint(203.0, 393.0);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "");
+        p.varj("kép visszaállt Mégse után", |p| {
+            p.rajzol().get_pixel(640, 317).0[0] < 50
+        })?;
+        assert_eq!(
+            std::fs::read_to_string(&ini).unwrap_or_default(),
+            ini_elotte,
+            "Mégse után a .picasa.ini nem változik"
+        );
+        // A panelt újra megnyitva a képterület képpontra az eredeti.
+        p.kattint(59.0, 280.0);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "retouch");
+        p.varj("kép visszaállt panel újranyitásakor", |p| {
+            p.rajzol().get_pixel(640, 317).0[0] < 50
+        })?;
+        let kep_utana = p.rajzol();
+        let eltero = (46..kep_elotte.height())
+            .flat_map(|y| (280..kep_elotte.width()).map(move |x| (x, y)))
+            .filter(|&(x, y)| kep_elotte.get_pixel(x, y) != kep_utana.get_pixel(x, y))
+            .count();
+        assert_eq!(eltero, 0, "Mégse után a teljes képterület visszaáll");
+
+        // Újra lerakva és Alkalmazva a sugár az iniben 0x01af.
+        p.kattint(640.0, 317.0);
+        p.kattint(540.0, 317.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_alkalmazhato);
+        p.kattint(77.0, 393.0);
+        p.varj("alkalmazás mentése kicsinyített képen", |p| {
+            p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+                && std::fs::read_to_string(&ini)
+                    .map(|szoveg| {
+                        szoveg.contains("filters=retouch=2,80008000")
+                            && szoveg.contains("800001af;")
+                    })
+                    .unwrap_or(false)
+        })?;
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a felületi próba szála megszakadt".to_owned())?
+}
+
+#[test]
+fn az_ecsetkor_vagott_kepen_a_folt_merete() -> Result<(), String> {
+    // 720x500-as kép bal fele vágva (360x500). A néző képterülete
+    // 692x456, a vágott kép 328x456-ban jelenik meg, a nagyítás 0,912.
+    // Induló ecsettel (0,25) a kör sugara 100 * 0,25 * 0,912 = 22,8
+    // képpont; a teljes forrásszélességgel számolva csak 11,4 lenne,
+    // a kör nem mutatná a javított folt méretét (#615).
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("615-vagott-ecsetkor")?;
+    let album = alap.0.join("album");
+    let minta = RgbImage::from_pixel(720, 500, Rgb([180, 180, 180]));
+    let foto = foto_iras(&album.join("kep.png"), &minta, ImageFormat::Png)?;
+    std::fs::write(
+        album.join(".picasa.ini"),
+        "[kep.png]\nfilters=crop64=1,000000008000ffff;\ncrop=rect64(000000008000ffff)\n",
+    )
+    .map_err(|h| h.to_string())?;
+    let album_klon = album.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album_klon, &[foto])?;
+        let _ = p.rajzol();
+        let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(722.0, 144.0);
+        p.dupla_kattint(272.0 + cella_szel / 2.0, 306.0);
+        assert!(p.app.get_nezo_nyitva(), "dupla kattintásra nyíljon a néző");
+        p.varj("vágott kép betöltés", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+                && p.app.get_szerkeszto_allapot().van_mentett_vagas
+        })?;
+        p.kattint(59.0, 280.0);
+        let allapot = p.app.get_szerkeszto_allapot();
+        assert_eq!(allapot.aktiv_eszkoz, "retouch");
+        assert!(
+            (allapot.retouch_nagyitas - 0.912).abs() < 0.02,
+            "a nagyítás a vágott képhez tartozik: {}",
+            allapot.retouch_nagyitas
+        );
+        // Egér a festett kép közepére: az ecsetkör gyűrűje a középponttól
+        // mintegy 23 képpontra rajzolódik, nem 11-re.
+        p.eger_mozgatas(640.0, 317.0);
+        let kep = p.rajzol();
+        let sotet = |x: u32| kep.get_pixel(x, 317).0[0] < 60;
+        let bal = (560..640).rev().find(|&x| sotet(x));
+        let jobb = (641..720).find(|&x| sotet(x));
+        let (bal, jobb) = match (bal, jobb) {
+            (Some(bal), Some(jobb)) => (bal, jobb),
+            _ => return Err("az ecsetkör gyűrűje nem látszik".to_owned()),
+        };
+        let sugar = (jobb - bal) as f64 / 2.0;
+        assert!(
+            (19.0..=27.0).contains(&sugar),
+            "az ecsetkör sugara vágott képen: {sugar} (bal {bal}, jobb {jobb})"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a felületi próba szála megszakadt".to_owned())?
+}
