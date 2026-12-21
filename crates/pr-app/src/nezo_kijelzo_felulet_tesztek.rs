@@ -31,7 +31,7 @@ fn festett(kep: &RgbImage) -> Option<RgbImage> {
     let mut oszlopok = (tx..tx + szel)
         .filter(|&x| (ty..ty + mag - ALSO_SAV).any(|y| *kep.get_pixel(x, y) != hatter));
     let elso = oszlopok.next()?;
-    let utolso = oszlopok.last().unwrap_or(elso);
+    let utolso = oszlopok.next_back().unwrap_or(elso);
     Some(crop_imm(kep, elso, ty, utolso - elso + 1, mag).to_image())
 }
 
