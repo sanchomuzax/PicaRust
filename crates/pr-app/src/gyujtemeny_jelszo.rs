@@ -62,6 +62,11 @@ pub(crate) fn md5(adat: &[u8]) -> [u8; 16] {
     hash::md5(adat)
 }
 
+/// A pontos másodpéldány-ellenőrzéshez használt SHA-256.
+pub(crate) fn sha256(adat: &[u8]) -> [u8; 32] {
+    hash::sha256(adat)
+}
+
 /// Amit a jelszó kapuz.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cel {

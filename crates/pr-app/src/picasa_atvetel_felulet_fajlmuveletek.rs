@@ -10,7 +10,7 @@ use super::TallozasiCel;
 
 /// A figyelt mappák mentésének eredménye: mi került a fájlba, és mit utasítottunk el, miért.
 #[derive(Debug, Default)]
-pub(super) struct MentesEredmeny {
+pub(crate) struct MentesEredmeny {
     /// A ténylegesen felvett (feloldott alakú) útvonalak.
     pub(super) felvett: Vec<String>,
     /// Az elutasított útvonalak az okkódjukkal (`ELUTASITAS_*`).
@@ -19,7 +19,7 @@ pub(super) struct MentesEredmeny {
 
 /// Felveszi az új figyelt mappákat. Ha egyik sem érvényes, a fájlhoz nem nyúl: a PicasaPy
 /// `addWatchedFolder` is csak az elfogadott mappát perzisztálja.
-pub(super) fn figyelt_mappak_mentese(
+pub(crate) fn figyelt_mappak_mentese(
     fo_gyoker: &Path,
     gyorstar: &Path,
     ujak: &[String],
@@ -206,7 +206,7 @@ pub(super) fn windows_mappavalaszto_parancs(cim: &str) -> String {
     )
 }
 
-pub(super) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathBuf>, String> {
+pub(crate) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathBuf>, String> {
     // a kezdőmappát csak a linuxos választó használja
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     let _ = kiindulo;

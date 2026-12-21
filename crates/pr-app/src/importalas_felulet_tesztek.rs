@@ -1,0 +1,419 @@
+//! Az importálás panel felületi és végrehajtási próbái (#629).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use image::{Rgb, RgbImage};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model};
+
+use super::racs_tesztek::Proba;
+use super::{Allapot, InduloAllapot};
+use crate::felulet_generalt::ImportalasAllapot;
+use crate::importalas::{
+    Forras, Meghajto, GOMB_IMPORT_SELECTED, GOMB_MEGSE, MEGEROSITES_CIM,
+};
+use crate::menusor_felulet::{tetel_parancsa, Parancs};
+use crate::MenuAllapot;
+
+type Eredmeny = Result<(), String>;
+
+struct IdeiglenesMappa(PathBuf);
+
+impl IdeiglenesMappa {
+    fn uj(nev: &str) -> Result<Self, String> {
+        let egyedi = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_nanos();
+        let gyoker = std::env::temp_dir().join(format!("picarust-imp-{nev}-{egyedi}"));
+        fs::create_dir_all(&gyoker).map_err(|e| e.to_string())?;
+        Ok(Self(gyoker))
+    }
+}
+
+impl Drop for IdeiglenesMappa {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn ment_jpg(ut: &Path, szel: u32, mag: u32, szin: [u8; 3]) -> Eredmeny {
+    if let Some(szulo) = ut.parent() {
+        fs::create_dir_all(szulo).map_err(|e| e.to_string())?;
+    }
+    let kep = RgbImage::from_pixel(szel, mag, Rgb(szin));
+    kep.save(ut).map_err(|e| e.to_string())
+}
+
+fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Eredmeny {
+    let veg = Instant::now() + Duration::from_secs(20);
+    while !feltetel(proba) {
+        if Instant::now() > veg {
+            return Err(format!("időtúllépés: {mit}"));
+        }
+        std::thread::sleep(Duration::from_millis(15));
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+    }
+    Ok(())
+}
+
+fn kattint(proba: &mut Proba, x: f32, y: f32) {
+    let hely = LogicalPosition::new(x, y);
+    proba.ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
+    proba.ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: hely,
+        button: PointerEventButton::Left,
+    });
+    proba.ablak.dispatch_event(WindowEvent::PointerReleased {
+        position: hely,
+        button: PointerEventButton::Left,
+    });
+    slint::platform::update_timers_and_animations();
+    proba.kezelo.utem(&proba.app);
+}
+
+fn billentyu(proba: &mut Proba, szoveg: impl Into<slint::SharedString>, ctrl: bool) {
+    let szoveg = szoveg.into();
+    let ctrl_key: slint::SharedString = Key::Control.into();
+    if ctrl {
+        proba
+            .ablak
+            .dispatch_event(WindowEvent::KeyPressed { text: ctrl_key.clone() });
+    }
+    proba
+        .ablak
+        .dispatch_event(WindowEvent::KeyPressed { text: szoveg.clone() });
+    proba
+        .ablak
+        .dispatch_event(WindowEvent::KeyReleased { text: szoveg });
+    if ctrl {
+        proba
+            .ablak
+            .dispatch_event(WindowEvent::KeyReleased { text: ctrl_key });
+    }
+    slint::platform::update_timers_and_animations();
+    proba.kezelo.utem(&proba.app);
+}
+
+fn fajl_rendszer_proba(nev: &str) -> Result<(IdeiglenesMappa, PathBuf, PathBuf, Proba), String> {
+    let tar = IdeiglenesMappa::uj(nev)?;
+    let keptar = tar.0.join("keptar");
+    let gyorstar = tar.0.join("gyorstar");
+    fs::create_dir_all(&keptar).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&gyorstar).map_err(|e| e.to_string())?;
+    ment_jpg(&keptar.join("Album1").join("dup1.jpg"), 240, 180, [40, 100, 170])?;
+
+    let mut proba = Proba::uj(800)?;
+    let munkak = Arc::clone(&proba.kezelo.munkak);
+    *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
+    proba.kezelo.modell.ujraepit();
+    proba.kezelo.indulo = InduloAllapot::default();
+    proba.kezelo.olvasd_be(&gyorstar, std::slice::from_ref(&keptar), true);
+    proba
+        .kezelo
+        .varj_indulora(&proba.app, Duration::from_secs(20))?;
+    proba.kezelo.importalas.teszthez_beallit(
+        keptar.clone(),
+        Some(gyorstar.clone()),
+        None,
+        None,
+        None,
+        Some(Arc::new(Vec::new)),
+    );
+    Ok((tar, keptar, gyorstar, proba))
+}
+
+#[test]
+fn a_fajl_menu_importalas_parancsa_bekotott() {
+    assert_eq!(
+        tetel_parancsa("menuFileImportFrom"),
+        Some(Parancs::Importalas)
+    );
+}
+
+#[test]
+fn az_eszkoztar_gomb_a_menupont_es_ctrl_m_megnyitja_esc_es_megse_bezarja() -> Eredmeny {
+    let (_tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("nyitas-zaras")?;
+    let imp = proba.app.global::<ImportalasAllapot>();
+    assert!(!imp.get_nyitva());
+
+    // Eszköztár Importálás gomb: x=6..117, y=38..60
+    kattint(&mut proba, 61.0, 49.0);
+    assert!(proba.app.global::<ImportalasAllapot>().get_nyitva());
+    assert_eq!(
+        proba
+            .app
+            .global::<ImportalasAllapot>()
+            .get_forras_utvonal()
+            .as_str(),
+        "Egyik sem"
+    );
+
+    // Escape bezárja
+    billentyu(&mut proba, Key::Escape, false);
+    assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
+
+    // Fájl menü sora (menuFileImportFrom) megnyitja
+    proba
+        .app
+        .global::<MenuAllapot>()
+        .invoke_valasztva("menuFileImportFrom".into());
+    slint::platform::update_timers_and_animations();
+    proba.kezelo.utem(&proba.app);
+    assert!(proba.app.global::<ImportalasAllapot>().get_nyitva());
+
+    // Mégse gomb felirata és bezárása
+    proba.app.global::<ImportalasAllapot>().invoke_bezaras_kerve();
+    slint::platform::update_timers_and_animations();
+    proba.kezelo.utem(&proba.app);
+    assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
+
+    // Ctrl+M könyvtárban nyitja, nézőben tiltott (Hatokor::Racs)
+    proba.app.set_nezo_nyitva(true);
+    billentyu(&mut proba, "m", true);
+    assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
+
+    proba.app.set_nezo_nyitva(false);
+    billentyu(&mut proba, "m", true);
+    assert!(proba.app.global::<ImportalasAllapot>().get_nyitva());
+    Ok(())
+}
+
+#[test]
+fn forras_beolvasas_belyegkepek_lapozas_es_kizaras_valodi_fajlokon() -> Eredmeny {
+    let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("beolvasas")?;
+    let forras = tar.0.join("forras");
+    let cel = tar.0.join("cel");
+    fs::copy(
+        keptar.join("Album1").join("dup1.jpg"),
+        forras.join("dup1.jpg"),
+    )
+    .or_else(|_| {
+        fs::create_dir_all(&forras)?;
+        fs::copy(keptar.join("Album1").join("dup1.jpg"), forras.join("dup1.jpg"))
+    })
+    .map_err(|e| e.to_string())?;
+    ment_jpg(&forras.join("uj1.jpg"), 240, 180, [190, 45, 45])?;
+    ment_jpg(&forras.join("uj2.jpg"), 180, 240, [45, 160, 65])?;
+    fs::write(forras.join("jegyzet.txt"), b"idegen").map_err(|e| e.to_string())?;
+
+    let forras_val = forras.clone();
+    let cel_val = cel.clone();
+    proba.kezelo.importalas.teszthez_beallit(
+        keptar,
+        Some(gyorstar),
+        Some(Arc::new(move |_| Ok(Some(forras_val.clone())))),
+        None,
+        Some(Arc::new(move |_| Ok(Some(cel_val.clone())))),
+        Some(Arc::new(Vec::new)),
+    );
+
+    kattint(&mut proba, 61.0, 49.0);
+    varj(&mut proba, "importalas nyitas betoltve", |p| {
+        p.app.global::<ImportalasAllapot>().get_nyitva()
+    })?;
+    proba.app.global::<ImportalasAllapot>().invoke_forras_tallozas_mappa();
+    varj(&mut proba, "forras beolvasva belyegkepekkel", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        !g.get_beolvasas_fut()
+            && g.get_talalt_db() == 3
+            && g.get_van_nagy_kep()
+            && g.get_kepek().row_data(0).is_some_and(|e| e.van_belyeg)
+    })?;
+
+    let imp = proba.app.global::<ImportalasAllapot>();
+    assert_eq!(imp.get_masodpeldany_db(), 1);
+    assert_eq!(imp.get_bevont_db(), 2);
+    assert_eq!(imp.get_aktualis_index(), 0);
+
+    // Lapozás ‹ és › között
+    imp.invoke_lapozas(1);
+    assert_eq!(proba.app.global::<ImportalasAllapot>().get_aktualis_index(), 1);
+    imp.invoke_lapozas(-1);
+    assert_eq!(proba.app.global::<ImportalasAllapot>().get_aktualis_index(), 0);
+
+    // Összes bevonása / Összes kizárása
+    imp.invoke_osszes_bevonasa();
+    assert_eq!(proba.app.global::<ImportalasAllapot>().get_bevont_db(), 3);
+    imp.invoke_osszes_kizarasa();
+    assert_eq!(proba.app.global::<ImportalasAllapot>().get_bevont_db(), 0);
+    Ok(())
+}
+
+#[test]
+fn valodi_import_all_es_selected_masol_atmeretez_es_frissiti_a_konyvtarat() -> Eredmeny {
+    let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("import-vegrehajt")?;
+    let forras = tar.0.join("forras");
+    let cel = tar.0.join("cel");
+    fs::create_dir_all(&forras).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    fs::copy(keptar.join("Album1").join("dup1.jpg"), forras.join("dup1.jpg"))
+        .map_err(|e| e.to_string())?;
+    ment_jpg(&forras.join("uj1.jpg"), 1200, 900, [190, 45, 45])?;
+    ment_jpg(&forras.join("uj2.jpg"), 240, 320, [45, 160, 65])?;
+
+    kattint(&mut proba, 61.0, 49.0);
+    varj(&mut proba, "panel kesz", |p| {
+        p.app.global::<ImportalasAllapot>().get_nyitva()
+    })?;
+    // A beallitas betoltese elott vagy utan beallitott forras es cel
+    std::thread::sleep(Duration::from_millis(60));
+    slint::platform::update_timers_and_animations();
+    proba.kezelo.utem(&proba.app);
+
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Mappa(forras.to_string_lossy().into_owned()),
+        Some(&cel.to_string_lossy()),
+    );
+    varj(&mut proba, "forras beolvasva", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        !g.get_beolvasas_fut() && g.get_talalt_db() == 3
+    })?;
+
+    let imp = proba.app.global::<ImportalasAllapot>();
+    imp.invoke_kezi_mappanev_valtozott("Nyaralas".into());
+    // uj1.jpg csillagozasa es forgatasa (index 1 vagy 2 nevsorban: dup1, uj1, uj2)
+    let uj1_ut = forras.join("uj1.jpg").to_string_lossy().into_owned();
+    imp.invoke_kep_csillag_valtva(uj1_ut.clone().into());
+    imp.invoke_kep_forgatva(uj1_ut.clone().into(), 1);
+    assert!(proba.app.global::<ImportalasAllapot>().get_all_engedelyezett());
+
+    imp.invoke_import_osszes_kerve();
+    varj(&mut proba, "import all kesz", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        !g.get_importalas_fut() && g.get_utolso_masolt() == 2
+    })?;
+
+    let nyaralas = cel.join("Nyaralas");
+    assert!(nyaralas.join("uj1.jpg").is_file());
+    assert!(nyaralas.join("uj2.jpg").is_file());
+    assert!(!nyaralas.join("dup1.jpg").exists(), "duplikátum nem másolódhat");
+
+    let ini = fs::read_to_string(nyaralas.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(ini.contains("[uj1.jpg]"));
+    assert!(ini.contains("star=yes"));
+    assert!(ini.contains("rotate=rotate(1)"));
+
+    let watched =
+        fs::read_to_string(gyorstar.join("watchedfolders.txt")).map_err(|e| e.to_string())?;
+    assert!(watched.contains(&*cel.to_string_lossy()));
+
+    // A mappapanel es a racs is frissult a celmappa kepeivel
+    varj(&mut proba, "nyaralas megjelenik az oldalsavban", |p| {
+        let lista = p.app.get_mappak();
+        (0..lista.row_count()).any(|i| lista.row_data(i).is_some_and(|m| m.nev == "Nyaralas"))
+            && p.kezelo
+                .allapot
+                .borrow()
+                .fotok
+                .iter()
+                .any(|f| f.ut == nyaralas.join("uj1.jpg"))
+    })?;
+
+    // Masodik menet: atmeretezes=800 (index 4), csak uj1 kijelolese es Import Selected -> uj1-1.jpg
+    let imp = proba.app.global::<ImportalasAllapot>();
+    imp.invoke_meret_valasztva(4);
+    let uj1_idx = (0..imp.get_kepek().row_count())
+        .find(|&i| {
+            imp.get_kepek()
+                .row_data(i)
+                .is_some_and(|k| k.utvonal.as_str() == uj1_ut)
+        })
+        .ok_or("uj1 nem található")?;
+    imp.invoke_kep_kattintva(uj1_idx as i32, false);
+    assert!(proba.app.global::<ImportalasAllapot>().get_selected_engedelyezett());
+    imp.invoke_import_kijeloltek_kerve();
+    varj(&mut proba, "import selected kesz", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        !g.get_importalas_fut() && g.get_utolso_masolt() == 1
+    })?;
+
+    let utkozott = nyaralas.join("uj1-1.jpg");
+    assert!(utkozott.is_file(), "ütköző fájlnévnek uj1-1.jpg kell legyen");
+    let meretezett = image::open(&utkozott).map_err(|e| e.to_string())?;
+    assert_eq!((meretezett.width(), meretezett.height()), (800, 600));
+    Ok(())
+}
+
+#[test]
+fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredmeny {
+    let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("kartyatorles")?;
+    let kartya = tar.0.join("kartya");
+    let nem_dcim = tar.0.join("pendrive");
+    let cel = tar.0.join("cel");
+    fs::create_dir_all(kartya.join("DCIM")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&nem_dcim).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    ment_jpg(&kartya.join("DCIM").join("a.jpg"), 200, 150, [20, 120, 200])?;
+
+    let meghajtok = vec![
+        Meghajto::uj(&nem_dcim.to_string_lossy(), "Pendrive", false),
+        Meghajto::uj(&kartya.to_string_lossy(), "Kamera", true),
+    ];
+    proba.kezelo.importalas.teszthez_beallit(
+        keptar,
+        Some(gyorstar),
+        None,
+        None,
+        None,
+        Some(Arc::new(move || meghajtok.clone())),
+    );
+    kattint(&mut proba, 61.0, 49.0);
+    varj(&mut proba, "meghajtok betoltve", |p| {
+        p.app
+            .global::<ImportalasAllapot>()
+            .get_meghajto_feliratok()
+            .row_count()
+            == 2
+    })?;
+
+    // DCIM nelkuli meghajto nem torolheto
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .invoke_forras_meghajto_valasztva(0);
+    assert!(!proba.app.global::<ImportalasAllapot>().get_forras_torolheto());
+
+    // DCIM-mel rendelkezo meghajto torolheto
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .invoke_forras_meghajto_valasztva(1);
+    varj(&mut proba, "dcim forras beolvasva", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        !g.get_beolvasas_fut() && g.get_talalt_db() == 1
+    })?;
+    assert!(proba.app.global::<ImportalasAllapot>().get_forras_torolheto());
+
+    proba
+        .kezelo
+        .importalas
+        .teszthez_celt_beallit(&proba.app, &cel.to_string_lossy());
+    {
+        let imp = proba.app.global::<ImportalasAllapot>();
+        imp.invoke_kezi_mappanev_valtozott("Kartya".into());
+        imp.invoke_masolas_utan_valtva(1); // MasoltakTorlese
+        imp.invoke_import_osszes_kerve();
+        assert!(imp.get_megerosites_nyitva());
+        assert_eq!(imp.get_megerosites_cim().as_str(), MEGEROSITES_CIM.magyar);
+        assert!(!imp.get_importalas_fut());
+        // Megerosites elfogadasa utan masol es torli a forrast
+        imp.invoke_megerosites_elfogadva();
+    }
+    varj(&mut proba, "kartyatorleses import kesz", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        !g.get_importalas_fut() && g.get_utolso_masolt() == 1
+    })?;
+    assert!(cel.join("Kartya").join("a.jpg").is_file());
+    assert!(!kartya.join("DCIM").join("a.jpg").exists());
+
+    // Modell szerinti felirat-allando ellenorzesek
+    assert_eq!(GOMB_IMPORT_SELECTED.magyar, "Kijelöltek importálása");
+    assert_eq!(GOMB_MEGSE.magyar, "Mégse");
+    Ok(())
+}

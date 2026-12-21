@@ -688,5 +688,8 @@ mod picasa_atvetel_meres_tesztek;
 #[path = "racs_kepernyokep_tesztek.rs"]
 pub(crate) mod racs_tesztek;
 #[cfg(test)]
+#[path = "importalas_kepernyokep_tesztek.rs"]
+mod importalas_meres_tesztek;
+#[cfg(test)]
 #[path = "kepernyokep_tesztek.rs"]
 mod tesztek;

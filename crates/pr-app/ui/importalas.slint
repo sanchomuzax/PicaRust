@@ -1,0 +1,695 @@
+// Importálás forrásból (#629): a PicasaPy ImportSourceDialog/Picker/Preview/Destination elrendezése
+// és a modell (importalas.rs) által rögzített feliratok.
+
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
+import { MenuAllapot } from "menusor.slint";
+import {
+    ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb,
+    Legordulo, PicasaZoldGomb, PipaDoboz, RadioDoboz,
+} from "importalas_elemek.slint";
+import { ImportalasPopupReteg } from "importalas_popup.slint";
+
+export {
+    ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPopupReteg,
+}
+
+export component ImportalasPanel inherits Rectangle {
+    background: #eaeaea;
+
+    // A kisebb ablakban (pl. 1000x680) függőlegesen görgethető, 1000x800-ban pontosan kifér.
+    Flickable {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        viewport-width: parent.width;
+        viewport-height: max(parent.height, tartalom.preferred-height);
+        interactive: self.viewport-height > self.height;
+
+        tartalom := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: max(parent.height, self.preferred-height);
+            padding: 10px;
+            spacing: 8px;
+
+            Text {
+                text: "Képek és videók importálása másik mappából (pl. csatlakoztatott fényképezőgépről vagy memóriakártyáról) a könyvtáradba.";
+                color: #7a776f;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                height: 29px;
+                spacing: 8px;
+
+                Text {
+                    vertical-alignment: center;
+                    text: "Importálás innen:";
+                    color: #1c1b19;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    text: ImportalasAllapot.forras-utvonal;
+                    color: #1c1b19;
+                }
+                if ImportalasAllapot.elozmeny-forrasok.length > 0: Legordulo {
+                    width: 180px;
+                    y: 4px;
+                    felirat: "Korábbi források";
+                    kattintva(px, py, sz) => {
+                        ImportalasAllapot.popup-x = px;
+                        ImportalasAllapot.popup-y = py;
+                        ImportalasAllapot.popup-szeles = sz;
+                        ImportalasAllapot.nyitott-menu = ImportalasAllapot.nyitott-menu == 1 ? 0 : 1;
+                    }
+                }
+                if ImportalasAllapot.meghajto-feliratok.length > 0: Legordulo {
+                    width: 170px;
+                    y: 4px;
+                    felirat: "Cserélhető meghajtók";
+                    kattintva(px, py, sz) => {
+                        ImportalasAllapot.popup-x = px;
+                        ImportalasAllapot.popup-y = py;
+                        ImportalasAllapot.popup-szeles = sz;
+                        ImportalasAllapot.nyitott-menu = ImportalasAllapot.nyitott-menu == 2 ? 0 : 2;
+                    }
+                }
+                forras-talloz := PicasaGomb {
+                    width: 74px;
+                    height: 29px;
+                    felirat: "Tallózás...";
+                    kattintva => {
+                        ImportalasAllapot.popup-x = forras-talloz.absolute-position.x;
+                        ImportalasAllapot.popup-y = forras-talloz.absolute-position.y + forras-talloz.height;
+                        ImportalasAllapot.popup-szeles = 140px;
+                        ImportalasAllapot.nyitott-menu = ImportalasAllapot.nyitott-menu == 3 ? 0 : 3;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                height: 21px;
+                spacing: 8px;
+
+                Text {
+                    vertical-alignment: center;
+                    text: "Fájltípusok:";
+                    color: #1c1b19;
+                }
+                Legordulo {
+                    width: 220px;
+                    felirat: ImportalasAllapot.szuro-index == 1 ? "Képfájlok"
+                        : ImportalasAllapot.szuro-index == 2 ? "Összes fájl"
+                        : "Kép- és filmfájlok";
+                    kattintva(px, py, sz) => {
+                        ImportalasAllapot.popup-x = px;
+                        ImportalasAllapot.popup-y = py;
+                        ImportalasAllapot.popup-szeles = sz;
+                        ImportalasAllapot.nyitott-menu = ImportalasAllapot.nyitott-menu == 4 ? 0 : 4;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            HorizontalLayout {
+                height: 29px;
+                spacing: 8px;
+
+                PipaDoboz {
+                    felirat: "Duplikátumok kizárása";
+                    pipalt: ImportalasAllapot.masodpeldany-kizarva;
+                    valtva(uj) => {
+                        ImportalasAllapot.masodpeldany-kizarva = uj;
+                        ImportalasAllapot.masodpeldany-valtva(uj);
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                PipaDoboz {
+                    felirat: "Feltöltés";
+                    pipalt: false;
+                    engedelyezett: false;
+                }
+                opciok-gomb := PicasaGomb {
+                    width: 60px;
+                    height: 29px;
+                    felirat: "Opciók";
+                    kattintva => {
+                        ImportalasAllapot.popup-x = opciok-gomb.absolute-position.x - 190px;
+                        ImportalasAllapot.popup-y = opciok-gomb.absolute-position.y + opciok-gomb.height;
+                        ImportalasAllapot.popup-szeles = 250px;
+                        ImportalasAllapot.nyitott-menu = ImportalasAllapot.nyitott-menu == 5 ? 0 : 5;
+                    }
+                }
+            }
+
+            Text {
+                font-size: 11px;
+                color: #7a776f;
+                text: "A már a PicasaPy-ba importált fényképek kizárása";
+                wrap: word-wrap;
+            }
+
+            if ImportalasAllapot.van-forras && ImportalasAllapot.masodpeldany-db > 0: Text {
+                color: #7a776f;
+                text: ImportalasAllapot.masodpeldany-db == 1
+                    ? "Ebből 1 már szerepel a PicasaPyban (duplikátum)"
+                    : "Ebből " + ImportalasAllapot.masodpeldany-db + " már szerepel a PicasaPyban (duplikátum)";
+            }
+
+            if ImportalasAllapot.van-hiba: Text {
+                color: #c62828;
+                text: ImportalasAllapot.hiba-szoveg;
+                wrap: word-wrap;
+            }
+
+            if ImportalasAllapot.beolvasas-fut: Text {
+                color: #7a776f;
+                text: "Beolvasás folyamatban...";
+            }
+
+            if !ImportalasAllapot.beolvasas-fut && ImportalasAllapot.talalt-db > 0: Text {
+                color: #7a776f;
+                text: ImportalasAllapot.talalt-db + " kép/videó található";
+            }
+
+            if !ImportalasAllapot.beolvasas-fut && ImportalasAllapot.van-forras
+                && ImportalasAllapot.talalt-db == 0 && !ImportalasAllapot.van-hiba: Text {
+                color: #7a776f;
+                text: "Nincsenek elérhető fotók";
+            }
+
+            if ImportalasAllapot.talalt-db > 0: HorizontalLayout {
+                height: 29px;
+                spacing: 8px;
+
+                PicasaGomb {
+                    width: 108px;
+                    height: 29px;
+                    felirat: "Összes kizárása";
+                    kattintva => { ImportalasAllapot.osszes-kizarasa(); }
+                }
+                PicasaGomb {
+                    width: 116px;
+                    height: 29px;
+                    felirat: "Összes bevonása";
+                    kattintva => { ImportalasAllapot.osszes-bevonasa(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                PicasaGomb {
+                    width: 24px;
+                    height: 29px;
+                    felirat: "‹";
+                    engedelyezett: ImportalasAllapot.aktualis-index > 0;
+                    kattintva => { ImportalasAllapot.lapozas(-1); }
+                }
+                PicasaGomb {
+                    width: 24px;
+                    height: 29px;
+                    felirat: "›";
+                    engedelyezett: ImportalasAllapot.aktualis-index + 1 < ImportalasAllapot.kepek.length;
+                    kattintva => { ImportalasAllapot.lapozas(1); }
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 260px;
+                spacing: 8px;
+
+                // Bal előnézeti kártya
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: #ffffff;
+                    border-width: 1px;
+                    border-color: #cdcdcd;
+
+                    HorizontalLayout {
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height - 8px;
+                        spacing: 8px;
+
+                        Flickable {
+                            width: 168px;
+                            height: parent.height;
+                            viewport-width: 168px;
+                            viewport-height: max(parent.height, ceil(ImportalasAllapot.kepek.length / 2) * 92px);
+                            interactive: self.viewport-height > self.height;
+
+                            for kep[idx] in ImportalasAllapot.kepek: Rectangle {
+                                x: mod(idx, 2) * 76px;
+                                y: floor(idx / 2) * 92px;
+                                width: 76px;
+                                height: 92px;
+
+                                keret := Rectangle {
+                                    x: 2px;
+                                    y: 0px;
+                                    width: 72px;
+                                    height: 72px;
+                                    background: #f5f5f5;
+                                    border-width: (kep.kijelolt || idx == ImportalasAllapot.aktualis-index || kep.masodpeldany) ? 2px : 1px;
+                                    border-color: (kep.kijelolt || idx == ImportalasAllapot.aktualis-index) ? #448afd
+                                        : kep.masodpeldany ? #c62828 : #d9d9d9;
+                                    opacity: kep.kizart ? 0.4 : 1.0;
+
+                                    if kep.van-belyeg: Image {
+                                        x: 3px;
+                                        y: 3px;
+                                        width: parent.width - 6px;
+                                        height: parent.height - 6px;
+                                        source: kep.belyeg;
+                                        image-fit: contain;
+                                    }
+
+                                    TouchArea {
+                                        pointer-event(esemeny) => {
+                                            if (esemeny.kind == PointerEventKind.down) {
+                                                if (esemeny.button == PointerEventButton.right) {
+                                                    ImportalasAllapot.helyi-menu-utvonal = kep.utvonal;
+                                                    ImportalasAllapot.popup-x = self.absolute-position.x + self.mouse-x;
+                                                    ImportalasAllapot.popup-y = self.absolute-position.y + self.mouse-y;
+                                                    ImportalasAllapot.popup-szeles = 150px;
+                                                    ImportalasAllapot.nyitott-menu = 8;
+                                                } else if (esemeny.button == PointerEventButton.left) {
+                                                    ImportalasAllapot.kep-kattintva(idx, esemeny.modifiers.control || esemeny.modifiers.shift);
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        x: parent.width - 28px;
+                                        y: 2px;
+                                        text: "↺";
+                                        color: #448afd;
+                                        TouchArea {
+                                            x: -2px;
+                                            y: -2px;
+                                            width: parent.width + 4px;
+                                            height: parent.height + 4px;
+                                            clicked => { ImportalasAllapot.kep-forgatva(kep.utvonal, -1); }
+                                        }
+                                    }
+                                    Text {
+                                        x: parent.width - 14px;
+                                        y: 2px;
+                                        text: "↻";
+                                        color: #448afd;
+                                        TouchArea {
+                                            x: -2px;
+                                            y: -2px;
+                                            width: parent.width + 4px;
+                                            height: parent.height + 4px;
+                                            clicked => { ImportalasAllapot.kep-forgatva(kep.utvonal, 1); }
+                                        }
+                                    }
+                                    Text {
+                                        x: 3px;
+                                        y: parent.height - 17px;
+                                        text: "★";
+                                        color: kep.csillagos ? #f5b800 : #9d9991;
+                                        opacity: kep.csillagos ? 1.0 : 0.6;
+                                        TouchArea {
+                                            x: -2px;
+                                            y: -2px;
+                                            width: parent.width + 4px;
+                                            height: parent.height + 4px;
+                                            clicked => { ImportalasAllapot.kep-csillag-valtva(kep.utvonal); }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    x: 2px;
+                                    y: 73px;
+                                    width: 72px;
+                                    horizontal-alignment: center;
+                                    font-size: 11px;
+                                    text: kep.kizart ? "Bevonás" : "Kizárás";
+                                    color: #448afd;
+                                    TouchArea {
+                                        clicked => {
+                                            ImportalasAllapot.kep-kizaras-valtva(kep.utvonal, !kep.kizart);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Nagy előnézeti panel
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: #eaeaea;
+                            border-width: 1px;
+                            border-color: #d9d9d9;
+
+                            if ImportalasAllapot.kepek.length > 0: HorizontalLayout {
+                                x: 6px;
+                                y: 6px;
+                                height: 29px;
+                                spacing: 3px;
+
+                                PicasaGomb {
+                                    width: 24px;
+                                    height: 29px;
+                                    felirat: "‹";
+                                    engedelyezett: ImportalasAllapot.aktualis-index > 0;
+                                    kattintva => { ImportalasAllapot.lapozas(-1); }
+                                }
+                                PicasaGomb {
+                                    width: 24px;
+                                    height: 29px;
+                                    felirat: "›";
+                                    engedelyezett: ImportalasAllapot.aktualis-index + 1 < ImportalasAllapot.kepek.length;
+                                    kattintva => { ImportalasAllapot.lapozas(1); }
+                                }
+                                PicasaGomb {
+                                    width: 24px;
+                                    height: 29px;
+                                    felirat: "↺";
+                                    kattintva => { ImportalasAllapot.kep-forgatva(ImportalasAllapot.nagy-utvonal, -1); }
+                                }
+                                PicasaGomb {
+                                    width: 24px;
+                                    height: 29px;
+                                    felirat: "↻";
+                                    kattintva => { ImportalasAllapot.kep-forgatva(ImportalasAllapot.nagy-utvonal, 1); }
+                                }
+                                PicasaGomb {
+                                    width: 24px;
+                                    height: 29px;
+                                    felirat: ImportalasAllapot.nagy-csillagos ? "★" : "☆";
+                                    kattintva => { ImportalasAllapot.kep-csillag-valtva(ImportalasAllapot.nagy-utvonal); }
+                                }
+                                PicasaGomb {
+                                    width: 68px;
+                                    height: 29px;
+                                    felirat: ImportalasAllapot.nagy-kizart ? "Bevonás" : "Kizárás";
+                                    kattintva => {
+                                        ImportalasAllapot.kep-kizaras-valtva(
+                                            ImportalasAllapot.nagy-utvonal, !ImportalasAllapot.nagy-kizart);
+                                    }
+                                }
+                            }
+
+                            if ImportalasAllapot.van-nagy-kep: Image {
+                                x: 8px;
+                                y: 40px;
+                                width: max(0px, parent.width - 16px);
+                                height: max(0px, parent.height - 66px);
+                                source: ImportalasAllapot.nagy-kep;
+                                image-fit: contain;
+                            }
+
+                            if ImportalasAllapot.kepek.length > 0: Text {
+                                x: 8px;
+                                y: parent.height - 22px;
+                                width: max(0px, parent.width - 16px);
+                                font-size: 11px;
+                                color: #7a776f;
+                                overflow: elide;
+                                text: ImportalasAllapot.nagy-utvonal;
+                            }
+                        }
+                    }
+                }
+
+                // Jobb célpanel
+                VerticalLayout {
+                    width: 517px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        height: 29px;
+                        spacing: 6px;
+
+                        Text {
+                            vertical-alignment: center;
+                            text: "Importálás ide:";
+                            color: #1c1b19;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        if ImportalasAllapot.elozmeny-celok.length > 0: Legordulo {
+                            width: 165px;
+                            y: 4px;
+                            felirat: "Korábbi célmappák";
+                            kattintva(px, py, sz) => {
+                                ImportalasAllapot.popup-x = px;
+                                ImportalasAllapot.popup-y = py;
+                                ImportalasAllapot.popup-szeles = sz;
+                                ImportalasAllapot.nyitott-menu = ImportalasAllapot.nyitott-menu == 6 ? 0 : 6;
+                            }
+                        }
+                        Legordulo {
+                            width: 132px;
+                            y: 4px;
+                            felirat: ImportalasAllapot.meret-index == 1 ? "2048 képpont"
+                                : ImportalasAllapot.meret-index == 2 ? "1600 képpont"
+                                : ImportalasAllapot.meret-index == 3 ? "1024 képpont"
+                                : ImportalasAllapot.meret-index == 4 ? "800 képpont"
+                                : "Eredeti méret";
+                            kattintva(px, py, sz) => {
+                                ImportalasAllapot.popup-x = px;
+                                ImportalasAllapot.popup-y = py;
+                                ImportalasAllapot.popup-szeles = sz;
+                                ImportalasAllapot.nyitott-menu = ImportalasAllapot.nyitott-menu == 7 ? 0 : 7;
+                            }
+                        }
+                        PicasaGomb {
+                            width: 74px;
+                            height: 29px;
+                            felirat: "Tallózás...";
+                            kattintva => { ImportalasAllapot.cel-tallozas(); }
+                        }
+                    }
+
+                    Text {
+                        overflow: elide;
+                        text: ImportalasAllapot.cel-utvonal;
+                        color: #1c1b19;
+                    }
+
+                    VerticalLayout {
+                        spacing: 2px;
+
+                        RadioDoboz {
+                            felirat: "Mappa nevének megadása";
+                            kivalasztva: ImportalasAllapot.elnevezes-mod == 0;
+                            kattintva => {
+                                ImportalasAllapot.elnevezes-mod = 0;
+                                ImportalasAllapot.elnevezes-valtva(0);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            height: 25px;
+                            Rectangle { width: 22px; }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 25px;
+                                border-width: 1px;
+                                border-color: ImportalasAllapot.elnevezes-mod == 0 && kezi-mezo.has-focus
+                                    ? #448afd : #a7a7a7;
+                                background: ImportalasAllapot.elnevezes-mod == 0 ? #ffffff : #eaeaea;
+
+                                property <bool> kezi-visszavonhato: false;
+                                SzovegMenuFogo {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mezo-id: 2;
+                                    parbeszed: true;
+                                    kijelolt: kezi-mezo.anchor-position-byte-offset != kezi-mezo.cursor-position-byte-offset;
+                                    nem-ures: kezi-mezo.text != "";
+                                    visszavonhato: parent.kezi-visszavonhato;
+                                    fokusz-kerve => { kezi-mezo.focus(); }
+                                }
+                                kezi-mezo := TextInput {
+                                    x: 5px;
+                                    y: 2px;
+                                    width: max(0px, parent.width - 10px);
+                                    height: parent.height - 4px;
+                                    enabled: ImportalasAllapot.elnevezes-mod == 0;
+                                    text: ImportalasAllapot.kezi-mappanev;
+                                    single-line: true;
+                                    vertical-alignment: center;
+                                    color: ImportalasAllapot.elnevezes-mod == 0 ? #1c1b19 : #7a776f;
+                                    changed has-focus => {
+                                        ImportalasAllapot.kezi-mezo-fokuszban = self.has-focus;
+                                    }
+                                    edited => {
+                                        parent.kezi-visszavonhato = SzovegMenuAllapot.mezo-szerkesztve(
+                                            2, self.text, self.cursor-position-byte-offset);
+                                        ImportalasAllapot.kezi-mappanev-valtozott(self.text);
+                                    }
+                                    accepted => {
+                                        ImportalasAllapot.import-enter-kerve();
+                                    }
+                                    key-pressed(esemeny) => {
+                                        if (MenuAllapot.helyi-nyitva) {
+                                            MenuAllapot.billentyu(esemeny.text, esemeny.modifiers.control,
+                                                esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
+                                            return accept;
+                                        }
+                                        SzovegMenuAllapot.mezo-kurzor(2, self.text, self.cursor-position-byte-offset);
+                                        if (SzovegMenuAllapot.visszavonas-billentyu(esemeny.text, esemeny.modifiers.control, esemeny.modifiers.shift)) {
+                                            if (SzovegMenuAllapot.mezo-visszavonas(2)) {
+                                                ImportalasAllapot.kezi-mappanev-valtozott(SzovegMenuAllapot.visszavont-szoveg);
+                                                parent.kezi-visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
+                                            }
+                                            return accept;
+                                        }
+                                        if (SzovegMenuAllapot.ujra-billentyu(esemeny.text, esemeny.modifiers.control, esemeny.modifiers.shift)) {
+                                            if (SzovegMenuAllapot.mezo-ujra(2)) {
+                                                ImportalasAllapot.kezi-mappanev-valtozott(SzovegMenuAllapot.visszavont-szoveg);
+                                                parent.kezi-visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
+                                            }
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Rectangle { width: 22px; }
+                            Text {
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                                text: ImportalasAllapot.tipp-szoveg;
+                                color: #1c1b19;
+                            }
+                        }
+
+                        RadioDoboz {
+                            felirat: "Készítés dátuma (ÉÉÉÉ. HH. NN.)";
+                            kivalasztva: ImportalasAllapot.elnevezes-mod == 1;
+                            kattintva => {
+                                ImportalasAllapot.elnevezes-mod = 1;
+                                ImportalasAllapot.elnevezes-valtva(1);
+                            }
+                        }
+
+                        RadioDoboz {
+                            felirat: ImportalasAllapot.mai-datum-cimke;
+                            kivalasztva: ImportalasAllapot.elnevezes-mod == 2;
+                            kattintva => {
+                                ImportalasAllapot.elnevezes-mod = 2;
+                                ImportalasAllapot.elnevezes-valtva(2);
+                            }
+                        }
+                    }
+
+                    Text {
+                        font-weight: 700;
+                        text: "Másolás után:";
+                        color: #1c1b19;
+                    }
+
+                    VerticalLayout {
+                        spacing: 2px;
+
+                        RadioDoboz {
+                            felirat: "Kártya érintetlenül hagyása";
+                            engedelyezett: ImportalasAllapot.forras-torolheto;
+                            kivalasztva: (!ImportalasAllapot.forras-torolheto || ImportalasAllapot.masolas-utan == 0);
+                            kattintva => {
+                                ImportalasAllapot.masolas-utan = 0;
+                                ImportalasAllapot.masolas-utan-valtva(0);
+                            }
+                        }
+                        RadioDoboz {
+                            felirat: "Csak a másolt fényképek törlése";
+                            engedelyezett: ImportalasAllapot.forras-torolheto;
+                            kivalasztva: ImportalasAllapot.forras-torolheto && ImportalasAllapot.masolas-utan == 1;
+                            kattintva => {
+                                ImportalasAllapot.masolas-utan = 1;
+                                ImportalasAllapot.masolas-utan-valtva(1);
+                            }
+                        }
+                        RadioDoboz {
+                            felirat: "Minden törlése a kártyáról";
+                            engedelyezett: ImportalasAllapot.forras-torolheto;
+                            kivalasztva: ImportalasAllapot.forras-torolheto && ImportalasAllapot.masolas-utan == 2;
+                            kattintva => {
+                                ImportalasAllapot.masolas-utan = 2;
+                                ImportalasAllapot.masolas-utan-valtva(2);
+                            }
+                        }
+                    }
+
+                    if ImportalasAllapot.importalas-fut: VerticalLayout {
+                        spacing: 4px;
+                        Rectangle {
+                            height: 8px;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: #cdcdcd;
+                            background: #dedede;
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: ImportalasAllapot.osszes-db > 0
+                                    ? parent.width * (ImportalasAllapot.kesz-db / ImportalasAllapot.osszes-db)
+                                    : 0px;
+                                height: parent.height;
+                                border-radius: 4px;
+                                background: #3b8f00;
+                            }
+                        }
+                        Text {
+                            color: #7a776f;
+                            text: ImportalasAllapot.haladas-szoveg;
+                        }
+                    }
+
+                    if !ImportalasAllapot.importalas-fut && ImportalasAllapot.utolso-masolt >= 0: Text {
+                        color: #7a776f;
+                        text: "Kész: " + ImportalasAllapot.utolso-masolt + " importálva, "
+                            + ImportalasAllapot.utolso-hibas + " sikertelen";
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    HorizontalLayout {
+                        height: 29px;
+                        spacing: 8px;
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        PicasaZoldGomb {
+                            width: 143px;
+                            height: 29px;
+                            felirat: "Az összes importálása";
+                            engedelyezett: ImportalasAllapot.all-engedelyezett;
+                            kattintva => { ImportalasAllapot.import-osszes-kerve(); }
+                        }
+                        PicasaZoldGomb {
+                            width: 158px;
+                            height: 29px;
+                            felirat: "Kijelöltek importálása";
+                            engedelyezett: ImportalasAllapot.selected-engedelyezett;
+                            kattintva => { ImportalasAllapot.import-kijeloltek-kerve(); }
+                        }
+                        PicasaGomb {
+                            width: 65px;
+                            height: 29px;
+                            felirat: "Mégse";
+                            kattintva => { ImportalasAllapot.bezaras-kerve(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

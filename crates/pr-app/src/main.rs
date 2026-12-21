@@ -30,6 +30,9 @@ pub mod idobelyeg;
 pub mod idorend;
 pub mod idorend_bemenet;
 pub mod importalas;
+mod importalas_felulet_beallitas;
+mod importalas_felulet_eszkozok;
+mod importalas_felulet_munkas;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;

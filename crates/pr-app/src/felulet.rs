@@ -46,8 +46,10 @@ pub(crate) mod rejtett_kepek_felulet;
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
 mod athelyezes_felulet;
+#[path = "importalas_felulet.rs"]
+pub(crate) mod importalas_felulet;
 #[path = "felulet_indulo.rs"]
-mod felulet_indulo;
+pub(crate) mod felulet_indulo;
 use felulet_indulo::{InduloAllapot, UtemezettMappa};
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
@@ -63,18 +65,18 @@ pub(crate) struct Kezelo {
     pub(crate) rejtett_jelszo: Rc<RefCell<crate::gyujtemeny_jelszo::GyujtemenyAllapot>>,
     pub(crate) rejtett_parbeszed: Option<crate::gyujtemeny_jelszo::JelszoParbeszed>,
     pub(crate) rejtett_beallitas_betoltve: bool,
-    modell: Rc<RacsModell>,
+    pub(crate) modell: Rc<RacsModell>,
     oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
     eredmeny_ki: Sender<Eredmeny>,
-    munkak: Arc<Sorban<Munka>>,
+    pub(crate) munkak: Arc<Sorban<Munka>>,
     gyoker: PathBuf,
     gyorstar: Option<PathBuf>,
     /// Az induló kérdés, amíg a beolvasás el nem indult.
     elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,
     /// Parancssori gyökérnél csak az olvasódik, a mentett figyelt mappák nem (PicasaPy).
     csak_gyoker: bool,
-    indulo: InduloAllapot,
+    pub(crate) indulo: InduloAllapot,
     mappa_sor: VecDeque<UtemezettMappa>,
     arc_ki: Sender<Foto>,
     arc_szamlalo: Arc<ArcSzamlalo>,
@@ -93,6 +95,7 @@ pub(crate) struct Kezelo {
     diavetites: Rc<RefCell<crate::diavetites_felulet::DiavetitesKezelo>>,
     leiras_iro: munkasok::LeirasIro,
     athelyezes: athelyezes_felulet::AthelyezesKezelo,
+    pub(crate) importalas: importalas_felulet::ImportalasKezelo,
 }
 
 impl Kezelo {
@@ -163,6 +166,15 @@ impl Kezelo {
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
+        let importalas = importalas_felulet::ImportalasKezelo::uj(
+            app,
+            gyoker.clone(),
+            gyorstar.clone(),
+            oldalsav_kezelo.borrow().iro.clone(),
+            Rc::clone(&allapot),
+            Rc::clone(&oldalsav_kezelo),
+            felulet_ki.clone(),
+        );
         Self {
             allapot,
             rejtett_jelszo: Rc::default(),
@@ -195,6 +207,7 @@ impl Kezelo {
             diavetites,
             leiras_iro,
             athelyezes: Default::default(),
+            importalas,
         }
     }
 
@@ -311,6 +324,7 @@ impl Kezelo {
     pub(crate) fn utem(&mut self, app: &AppWindow) {
         self.elso_inditas_utem(app);
         self.eredmenyek(app);
+        self.importalas.utem(app);
         self.feluleti_esemenyek(app);
         if let Some(munkas) = &self.szerkeszto_munkas {
             crate::effekt_csempek::utem(app, &self.szerkeszto, &self.allapot, &munkas.csempek);
@@ -569,7 +583,7 @@ impl Kezelo {
     /// Az induló beolvasást a választott gyökerekkel indítja; a lemezt a háttérszál olvassa. A
     /// figyelt gyökerek egyetlen forrása a mentett lista (`watchedfolders.txt`, #360), az első
     /// választott mappa a fő gyökér; gyökér nélkül (Esc) üres a képtár.
-    fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
+    pub(crate) fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
         self.gyoker = gyokerek.first().cloned().unwrap_or_default();
         self.csak_gyoker = csak_gyoker;
         munkasok::indit_indulo_beolvasas_csak_gyokerrel(
@@ -757,7 +771,7 @@ mod ures_racs_tesztek;
 
 #[cfg(test)]
 #[path = "felulet_racs_tesztek.rs"]
-mod racs_tesztek;
+pub(crate) mod racs_tesztek;
 
 #[cfg(test)]
 #[path = "talca_csuszka_tesztek.rs"]
@@ -786,6 +800,10 @@ mod nezetmenu_felulet_tesztek;
 #[cfg(test)]
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;
+
+#[cfg(test)]
+#[path = "importalas_felulet_tesztek.rs"]
+mod importalas_felulet_tesztek;
 
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]

@@ -11,7 +11,7 @@ use std::rc::Rc;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
+use crate::felulet_generalt::{ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::Cel;
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
@@ -66,6 +66,8 @@ pub enum Parancs {
     UjMappaba(bool),
     /// Fájl > Új album (#602): az Album tulajdonságai ablak.
     UjAlbum,
+    /// Fájl > Importálás forrása (#629).
+    Importalas,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -164,6 +166,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
         "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
+        "menuFileImportFrom" => Some(Parancs::Importalas),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "contextMenuLocate" => Some(Parancs::LemezenKereses(Cel::HelyiKepek)),
@@ -248,6 +251,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a PicasaPy `folderLocateEnabled` szabálya
         Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
         Parancs::PicasaAdatImport => true,
+        Parancs::Importalas => true,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) => true,
         Parancs::SzinKereses(_) => true,
@@ -477,6 +481,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Diavetites => app.global::<DiavetitesAllapot>().invoke_indits(),
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
         Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
+        Parancs::Importalas => app.global::<ImportalasAllapot>().invoke_nyitas_kerve(),
         Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),
         Parancs::TarsitasProgram(program) => {

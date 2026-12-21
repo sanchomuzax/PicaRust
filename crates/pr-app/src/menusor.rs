@@ -117,6 +117,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileNewAlbum",
     "menuFileAddFolder",
+    "menuFileImportFrom",
     "menuFileMoveToNewFolder",
     "menuFileLocate",
     "menuFileExit",

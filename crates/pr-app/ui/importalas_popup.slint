@@ -1,0 +1,226 @@
+// Az importálás panel lebegő menüi, helyi menüje és kártyatörlés-megerősítő ablaka (#629).
+
+import { Gomb } from "parbeszed-elemek.slint";
+import { ImportalasAllapot, PipaDoboz, PopupMenuSor } from "importalas_elemek.slint";
+
+export component ImportalasPopupReteg inherits Rectangle {
+    background: transparent;
+
+    if ImportalasAllapot.nyitott-menu != 0: TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        clicked => { ImportalasAllapot.nyitott-menu = 0; }
+    }
+
+    if ImportalasAllapot.nyitott-menu != 0: Rectangle {
+        x: clamp(ImportalasAllapot.popup-x, 4px, max(4px, parent.width - self.width - 4px));
+        y: clamp(ImportalasAllapot.popup-y, 4px, max(4px, parent.height - self.height - 4px));
+        width: ImportalasAllapot.popup-szeles;
+        height: menu-lista.preferred-height + 6px;
+        background: #e8e8e8;
+        border-width: 1px;
+        border-color: #bababa;
+
+        menu-lista := VerticalLayout {
+            padding: 3px;
+            spacing: 1px;
+
+            if ImportalasAllapot.nyitott-menu == 1: VerticalLayout {
+                for ut[i] in ImportalasAllapot.elozmeny-forrasok: PopupMenuSor {
+                    felirat: ut;
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.forras-elozmeny-valasztva(i);
+                    }
+                }
+            }
+            if ImportalasAllapot.nyitott-menu == 2: VerticalLayout {
+                for fel[i] in ImportalasAllapot.meghajto-feliratok: PopupMenuSor {
+                    felirat: fel;
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.forras-meghajto-valasztva(i);
+                    }
+                }
+            }
+            if ImportalasAllapot.nyitott-menu == 3: VerticalLayout {
+                PopupMenuSor {
+                    felirat: "Mappa...";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.forras-tallozas-mappa();
+                    }
+                }
+                PopupMenuSor {
+                    felirat: "Fájlok...";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.forras-tallozas-fajlok();
+                    }
+                }
+            }
+            if ImportalasAllapot.nyitott-menu == 4: VerticalLayout {
+                PopupMenuSor {
+                    felirat: "Kép- és filmfájlok";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.szuro-index = 0;
+                        ImportalasAllapot.szuro-valasztva(0);
+                    }
+                }
+                PopupMenuSor {
+                    felirat: "Képfájlok";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.szuro-index = 1;
+                        ImportalasAllapot.szuro-valasztva(1);
+                    }
+                }
+                PopupMenuSor {
+                    felirat: "Összes fájl";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.szuro-index = 2;
+                        ImportalasAllapot.szuro-valasztva(2);
+                    }
+                }
+            }
+            if ImportalasAllapot.nyitott-menu == 5: VerticalLayout {
+                Text {
+                    font-weight: 700;
+                    color: #1c1b19;
+                    text: "Online beállítások";
+                }
+                PipaDoboz {
+                    felirat: "Csak a csillagozott fotók szinkronizálása";
+                    pipalt: false;
+                    engedelyezett: false;
+                }
+                Text {
+                    font-size: 11px;
+                    color: #7a776f;
+                    text: "A Picasa Webalbumok szolgáltatás megszűnt.";
+                    wrap: word-wrap;
+                }
+            }
+            if ImportalasAllapot.nyitott-menu == 6: VerticalLayout {
+                for cel[i] in ImportalasAllapot.elozmeny-celok: PopupMenuSor {
+                    felirat: cel;
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.cel-elozmeny-valasztva(i);
+                    }
+                }
+            }
+            if ImportalasAllapot.nyitott-menu == 7: VerticalLayout {
+                PopupMenuSor {
+                    felirat: "Eredeti méret";
+                    kattintva => { ImportalasAllapot.nyitott-menu = 0; ImportalasAllapot.meret-index = 0; ImportalasAllapot.meret-valasztva(0); }
+                }
+                PopupMenuSor {
+                    felirat: "2048 képpont";
+                    kattintva => { ImportalasAllapot.nyitott-menu = 0; ImportalasAllapot.meret-index = 1; ImportalasAllapot.meret-valasztva(1); }
+                }
+                PopupMenuSor {
+                    felirat: "1600 képpont";
+                    kattintva => { ImportalasAllapot.nyitott-menu = 0; ImportalasAllapot.meret-index = 2; ImportalasAllapot.meret-valasztva(2); }
+                }
+                PopupMenuSor {
+                    felirat: "1024 képpont";
+                    kattintva => { ImportalasAllapot.nyitott-menu = 0; ImportalasAllapot.meret-index = 3; ImportalasAllapot.meret-valasztva(3); }
+                }
+                PopupMenuSor {
+                    felirat: "800 képpont";
+                    kattintva => { ImportalasAllapot.nyitott-menu = 0; ImportalasAllapot.meret-index = 4; ImportalasAllapot.meret-valasztva(4); }
+                }
+            }
+            if ImportalasAllapot.nyitott-menu == 8: VerticalLayout {
+                PopupMenuSor {
+                    felirat: "Fájl bevonása";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.kep-kizaras-valtva(ImportalasAllapot.helyi-menu-utvonal, false);
+                    }
+                }
+                PopupMenuSor {
+                    felirat: "Fájl kizárása";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.kep-kizaras-valtva(ImportalasAllapot.helyi-menu-utvonal, true);
+                    }
+                }
+                PopupMenuSor {
+                    felirat: "Összes bevonása";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.osszes-bevonasa();
+                    }
+                }
+                PopupMenuSor {
+                    felirat: "Összes kizárása";
+                    kattintva => {
+                        ImportalasAllapot.nyitott-menu = 0;
+                        ImportalasAllapot.osszes-kizarasa();
+                    }
+                }
+            }
+        }
+    }
+
+    // Megerősítő ablak kártyatörléshez (nem némítható, Mégse + igen-gomb)
+    if ImportalasAllapot.megerosites-nyitva: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: #00000044;
+
+        TouchArea {}
+
+        Rectangle {
+            width: 440px;
+            height: 24px + max(140px, megerosites-torzs.preferred-height) + 46px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #eaeaea;
+            border-width: 1px;
+            border-color: #a7a7a7;
+            border-radius: 3px;
+
+            Text {
+                x: 12px;
+                y: 6px;
+                font-weight: 700;
+                text: ImportalasAllapot.megerosites-cim;
+                color: #1c1b19;
+            }
+            megerosites-torzs := Text {
+                x: 12px;
+                y: 34px;
+                width: parent.width - 24px;
+                wrap: word-wrap;
+                text: ImportalasAllapot.megerosites-uzenet;
+                color: #1c1b19;
+            }
+            HorizontalLayout {
+                x: 12px;
+                y: parent.height - 37px;
+                width: parent.width - 24px;
+                height: 25px;
+                spacing: 8px;
+
+                Rectangle { horizontal-stretch: 1; }
+                Gomb {
+                    felirat: ImportalasAllapot.megerosites-igen;
+                    kattintva => { ImportalasAllapot.megerosites-elfogadva(); }
+                }
+                Gomb {
+                    felirat: "Mégse";
+                    kattintva => { ImportalasAllapot.megerosites-megse(); }
+                }
+            }
+        }
+    }
+}

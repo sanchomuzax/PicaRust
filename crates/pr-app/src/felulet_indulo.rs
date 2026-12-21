@@ -9,8 +9,8 @@ use crate::racsmodell::Allapot;
 use super::konyvtar_valtozas;
 
 #[derive(Default)]
-pub(super) struct InduloAllapot {
-    pub(super) kesz: bool,
+pub(crate) struct InduloAllapot {
+    pub(crate) kesz: bool,
     pub(super) hiba: Option<String>,
     pub(super) arc_kesz_kulcsok: HashSet<String>,
 }

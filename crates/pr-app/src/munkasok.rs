@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 #[path = "munkasok_figyelt_gyokerek.rs"]
 pub(crate) mod figyelt_gyokerek;
 #[path = "kereso_szal.rs"]
-mod kereso_szal;
+pub(crate) mod kereso_szal;
 #[path = "konyvtar.rs"]
 mod konyvtar;
 #[path = "munkasok_picasa.rs"]
