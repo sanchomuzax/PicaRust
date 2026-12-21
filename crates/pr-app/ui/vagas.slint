@@ -552,6 +552,8 @@ export component CropOverlay inherits Rectangle {
     in-out property <bool> sel-van: false;
     in property <float> aktiv-arany: 0.0;
     in property <bool> elonezet-tartva: false;
+    // a néző háttere előnézet-tartáskor (PicasaPy Theme.viewerBg, #608)
+    in property <color> nezo-hatter: #808080;
 
     property <string> huzas-mod: "";
     property <length> nyomas-x: 0px;
@@ -569,7 +571,8 @@ export component CropOverlay inherits Rectangle {
     property <length> px-y: root.sel-felso * root.height;
     property <length> px-w: root.sel-szel * root.width;
     property <length> px-h: root.sel-mag * root.height;
-    property <color> kulso-szin: root.elonezet-tartva ? #202020 : #2f2f2f8f;
+    // Előnézet tartásakor a külső rész a néző háttere (PicasaPy CropOverlay: Theme.viewerBg).
+    property <color> kulso-szin: root.elonezet-tartva ? root.nezo-hatter : #2f2f2f8f;
 
     function uj-huzas-igazit(x1: length, y1: length, x2: length, y2: length, arany: float) {
         let ow = max(1px, root.width);

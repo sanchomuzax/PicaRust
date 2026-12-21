@@ -17,6 +17,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 #[path = "munkasok_figyelt_gyokerek.rs"]
 pub(crate) mod figyelt_gyokerek;
+#[path = "kepterulet.rs"]
+pub(crate) mod kepterulet;
 #[path = "kereso_szal.rs"]
 mod kereso_szal;
 #[path = "konyvtar.rs"]
@@ -416,8 +418,11 @@ pub fn nagy_kep(
                 (String::new(), None, Some(hiba.to_string()))
             }
         };
-        let nyers = belyegkep::dekodol_tajolva(&foto.ut, 960)
-            .map(|k| belyegkep::kicsinyit(k, 1024, 768))
+        // a dekódolás a képterület fizikai méretéhez igazodik (#627), hogy a
+        // felület ne nyújtson fel kisebb képet a nézőben és a szerkesztőben
+        let (legalabb, cel_szel, cel_mag) = kepterulet::dekodolasi_cel(kepterulet::utolso());
+        let nyers = belyegkep::dekodol_tajolva(&foto.ut, legalabb)
+            .map(|k| belyegkep::kicsinyit(k, cel_szel, cel_mag))
             .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
         let (kep, eredeti) = match nyers {
             Ok(nyers) => {
