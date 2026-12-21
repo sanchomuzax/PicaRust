@@ -508,5 +508,5 @@ fn a_kesve_erkezo_nyitasi_hisztogram_nem_ir_felul_frissebb_szerkesztesi_gorbet(
         Ok(())
     })
     .join()
-    .map_err(|_| "a stale hisztogrampróba szála pánikolt".to_owned())?
+    .map_err(|_| "a késői eredményt vizsgáló próba szála pánikolt".to_owned())?
 }
