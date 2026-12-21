@@ -87,10 +87,12 @@ fn kepterulet_meret(p: &Proba) -> Result<(u32, u32), String> {
         .borrow()
         .elonezet()
         .ok_or("nincs renderelendő előnézet")?;
-    Ok(elonezet.kepernyo_meret(
-        (ablak.width - 280.0).max(1.0) as u32,
-        (ablak.height - 46.0).max(1.0) as u32,
-    ))
+    let (szel, mag) = crate::munkasok::kepterulet::fizikai(
+        ablak.width,
+        ablak.height,
+        p.app.window().scale_factor(),
+    );
+    Ok(elonezet.kepernyo_meret(szel, mag))
 }
 
 fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {

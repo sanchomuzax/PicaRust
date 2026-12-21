@@ -24,10 +24,12 @@ fn kepterulet_meret(p: &Proba, elonezet: &crate::szerkeszto::Elonezet) -> (u32, 
         .window()
         .size()
         .to_logical(p.app.window().scale_factor());
-    elonezet.kepernyo_meret(
-        (ablak.width - 280.0).max(1.0) as u32,
-        (ablak.height - 46.0).max(1.0) as u32,
-    )
+    let (szel, mag) = crate::munkasok::kepterulet::fizikai(
+        ablak.width,
+        ablak.height,
+        p.app.window().scale_factor(),
+    );
+    elonezet.kepernyo_meret(szel, mag)
 }
 
 fn preview_fuggoben(p: &Proba) -> bool {
@@ -179,5 +181,87 @@ fn tdd550_paramhuzas_60_ms_osszevonja_es_felengedeskor_teljes_meretet_rendel() -
         meretek.last(),
         Some(&(elonezet.kep.width(), elonezet.kep.height()))
     );
+    Ok(())
+}
+
+#[test]
+fn param_elonezet_kettes_scale_factor_mellett_a_fizikai_kepteruletre_renderel() -> Result<(), String>
+{
+    // A paraméteres előnézet tényleges útja (csúszkahúzás, timer,
+    // renderkérés) 2-es méretaránynál: a render a fizikai képterületre
+    // készül, nem a logikai méretre (#627).
+    let minta = picasapy_referencia_fajl("picasapy-effekt-param/minta.jpg")?;
+    let hely = crate::kepernyokep::racs_tesztek::TesztMappa::uj("627-param-scale")?;
+    let album = hely.0.join("album");
+    std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+    let foto_ut = album.join("kep.jpg");
+    std::fs::copy(minta, &foto_ut).map_err(|hiba| hiba.to_string())?;
+    let foto = Foto {
+        meret: std::fs::metadata(&foto_ut)
+            .map_err(|hiba| hiba.to_string())?
+            .len(),
+        ut: foto_ut,
+        mtime_ns: 1,
+    };
+
+    let mut p = Proba::uj(&album, &[foto])?;
+    p.kezelo.nyiss_nezot(&p.app, 0);
+    varj(&mut p, Duration::from_secs(30), |p| {
+        p.app.get_szerkeszto_allapot().szerkesztheto
+    })
+    .map_err(|hiba| format!("a kép betöltése: {hiba}"))?;
+    p.kattint(164.0, 97.0);
+    varj(&mut p, Duration::from_secs(30), csempek_keszek)
+        .map_err(|hiba| format!("az effektcsempék: {hiba}"))?;
+    p.kattint(227.0, 165.0);
+    varj(&mut p, Duration::from_secs(30), |p| {
+        p.app
+            .global::<crate::EffektAllapot>()
+            .get_param_panel_nyitva()
+    })
+    .map_err(|hiba| format!("a paraméterpanel: {hiba}"))?;
+
+    // 2-es méretarány, a logikai ablakméret változatlan (1000x680)
+    p.app
+        .window()
+        .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+    p.ablak.set_size(PhysicalSize::new(2000, 1360));
+    feldolgoz(&mut p);
+    assert_eq!(p.app.window().scale_factor(), 2.0);
+
+    let elonezet = p
+        .kezelo
+        .szerkeszto
+        .borrow()
+        .elonezet()
+        .ok_or("nincs szerkesztő-előnézet")?;
+    let alap_meretek = render_meretek(&p).len();
+    p.app.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(175.0, 187.5),
+    });
+    p.app.window().dispatch_event(WindowEvent::PointerPressed {
+        position: LogicalPosition::new(175.0, 187.5),
+        button: PointerEventButton::Left,
+    });
+    p.app.window().dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(210.0, 187.5),
+    });
+    varj(&mut p, Duration::from_secs(3), |p| !preview_fuggoben(p))
+        .map_err(|hiba| format!("a csúszka előnézeti timere nem járt le: {hiba}"))?;
+    let meretek = render_meretek(&p);
+    assert_eq!(meretek.len(), alap_meretek + 1);
+    // a fizikai képterület 1000x680 logikai ablaknál 2-es aránnyal
+    // (1000-308)*2 x (680-224)*2 = 1384x912; a 640x480-as forrás ebbe
+    // teljes méretben fér, logikai méretnél csak 608x456 lenne
+    assert_eq!(
+        meretek.last(),
+        Some(&kepterulet_meret(&p, &elonezet)),
+        "az előnézet a fizikai képterületre renderel"
+    );
+    assert_eq!(meretek.last(), Some(&(640, 480)));
+    p.app.window().dispatch_event(WindowEvent::PointerReleased {
+        position: LogicalPosition::new(210.0, 187.5),
+        button: PointerEventButton::Left,
+    });
     Ok(())
 }
