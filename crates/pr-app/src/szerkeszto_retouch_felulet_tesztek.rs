@@ -72,7 +72,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
     let album = alap.0.join("album");
     let ini = album.join(".picasa.ini");
     // 720x500 pontosan akkora, mint a néző képterülete 1000x680-as ablaknál:
-    // a kép a (280, 75) ponttól 1:1-ben rajzolódik, a közepe a (640, 325) pont.
+    // a kép a (280, 75) ponttól 1:1-ben rajzolódik, a közepe a (640, 317) pont.
     // A fekete négyzet 350..371 x 240..261, a folt sugara induláskor 25
     // képpont. A négyzetből jobbra fekete sáv fut ki a folt körén túlra
     // (371..411 x 247..254), hogy a perempróba a kör peremén lévő valódi
@@ -99,7 +99,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.varj("nagy kép betöltés", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
         })?;
-        assert_eq!(p.rajzol().get_pixel(640, 325).0, [0, 0, 0]);
+        assert_eq!(p.rajzol().get_pixel(640, 317).0, [0, 0, 0]);
 
         // Retusálás csempe (19..99, 248..312): megnyílik a panel.
         p.kattint(59.0, 280.0);
@@ -113,21 +113,21 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         let tinta_elotte = tinta(&p.rajzol(), 18, 306, 57, 16);
 
         // Ctrl melletti kattintás nem jelöl ki foltot.
-        p.ctrl_kattint(640.0, 325.0);
+        p.ctrl_kattint(640.0, 317.0);
         assert!(!p.app.get_szerkeszto_allapot().retouch_cel_van);
 
         // Ctrl-húzás a képet mozgatja: a fekete négyzet közepe 60 képponttal
         // jobbra kerül, visszafelé húzva az eredeti helyére áll.
-        p.ctrl_huz(640.0, 325.0, 700.0, 325.0);
+        p.ctrl_huz(640.0, 317.0, 700.0, 317.0);
         let kep = p.rajzol();
-        assert!(kep.get_pixel(700, 325).0[0] < 50, "a kép elmozdult");
-        assert!(kep.get_pixel(610, 325).0[0] > 170, "a régi hely üres");
+        assert!(kep.get_pixel(700, 317).0[0] < 50, "a kép elmozdult");
+        assert!(kep.get_pixel(610, 317).0[0] > 170, "a régi hely üres");
         assert!(!p.app.get_szerkeszto_allapot().retouch_cel_van);
-        p.ctrl_huz(700.0, 325.0, 640.0, 325.0);
-        assert_eq!(p.rajzol().get_pixel(640, 325).0, [0, 0, 0]);
+        p.ctrl_huz(700.0, 317.0, 640.0, 317.0);
+        assert_eq!(p.rajzol().get_pixel(640, 317).0, [0, 0, 0]);
 
         // Első kattintás a folt közepére: függő kijelölés, Finomítás felirat.
-        p.kattint(640.0, 325.0);
+        p.kattint(640.0, 317.0);
         let allapot = p.app.get_szerkeszto_allapot();
         assert!(allapot.retouch_cel_van);
         assert!(!allapot.retouch_alkalmazhato);
@@ -139,32 +139,32 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
 
         // Egérmozgatás a tiszta forrásterületre kattintás nélkül: élő
         // előnézet javítja a foltot, de a folt még nem végleges.
-        p.eger_mozgatas(540.0, 325.0);
+        p.eger_mozgatas(548.705, 317.0);
         p.varj("élő előnézet mozgatásra", |p| {
             p.app.get_szerkeszto_allapot().retouch_cel_van
                 && !p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 325).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 170
         })?;
 
         // Második kattintás véglegesít. A folt pereme: a körön belül a
         // peremhez közel sötétebb az átmenet, mint a közepe, a körön kívül
         // a fekete négyzet érintetlen.
-        p.kattint(540.0, 325.0);
+        p.kattint(548.705, 317.0);
         p.varj("folt véglegesítve", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
                 && !p.app.get_szerkeszto_allapot().retouch_cel_van
-                && p.rajzol().get_pixel(640, 325).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 170
         })?;
         let kep = p.rajzol();
-        // Valódi perempróba a fekete sávon: a kör középpontja (640, 325),
-        // sugara 25 képpont. A sáv a körön túl is fekete, ezért a peremhez
-        // közeli belső pontnak (663, a középponttól 23 képpontra) a fekete
+        // Valódi perempróba a fekete sávon: a kör középpontja (640, 317),
+        // sugara 23 képpont. A sáv a körön túl is fekete, ezért a peremhez
+        // közeli belső pontnak (661, a középponttól 21 képpontra) a fekete
         // külső tartalomhoz kell simulnia: jóval sötétebb a javított
-        // középnél, nem a forrás szürkéje, és a körön kívüli sáv (667,
-        // 27 képpontra) érintetlenül fekete marad.
-        let kozep = i32::from(kep.get_pixel(640, 325).0[0]);
-        let perem_belul = i32::from(kep.get_pixel(663, 325).0[0]);
-        let perem_kivul = i32::from(kep.get_pixel(667, 325).0[0]);
+        // középnél, nem a forrás szürkéje, és a körön kívüli sáv (665,
+        // 25 képpontra) érintetlenül fekete marad.
+        let kozep = i32::from(kep.get_pixel(640, 317).0[0]);
+        let perem_belul = i32::from(kep.get_pixel(661, 317).0[0]);
+        let perem_kivul = i32::from(kep.get_pixel(665, 317).0[0]);
         assert!(
             perem_kivul < 50,
             "a körön kívüli fekete sáv érintetlen: {perem_kivul}"
@@ -185,12 +185,12 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.varj("folt visszavonva", |p| {
             !p.app.get_szerkeszto_allapot().retouch_alkalmazhato
                 && p.app.get_szerkeszto_allapot().retouch_ujranezheto
-                && p.rajzol().get_pixel(640, 325).0[0] < 50
+                && p.rajzol().get_pixel(640, 317).0[0] < 50
         })?;
         p.kattint(202.0, 350.0);
         p.varj("folt újra", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 325).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 170
         })?;
 
         // Alaphelyzet (80..198, 306..334): a piszkozat kiürül, de a Folt
@@ -199,12 +199,12 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.varj("alaphelyzet", |p| {
             !p.app.get_szerkeszto_allapot().retouch_alkalmazhato
                 && p.app.get_szerkeszto_allapot().retouch_visszavonhato
-                && p.rajzol().get_pixel(640, 325).0[0] < 50
+                && p.rajzol().get_pixel(640, 317).0[0] < 50
         })?;
         p.kattint(77.0, 350.0);
         p.varj("alaphelyzet visszavonva", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 325).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 170
         })?;
 
         // Az ecsetméret-csúszka (74..201, 271..298) húzása állítja az
@@ -222,13 +222,13 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         assert!(p.app.get_szerkeszto_allapot().retouch_csuszka > 0.45);
 
         // Alkalmaz (18..136, 378..407): a teljes bejegyzés az inibe kerül,
-        // céllal, forrással és sugárral. Cél (360,250)/720x500, forrás
-        // (260,250), sugár 25/500.
+        // céllal, forrással és sugárral. Cél a kép közepe, forrás a margós
+        // festett képen kattintott pont, sugár 25/500.
         p.kattint(77.0, 393.0);
         p.varj("alkalmazás mentése", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
                 && std::fs::read_to_string(&ini)
-                    .map(|szoveg| szoveg.contains("filters=retouch=2,800080005c7280000ccd;"))
+                    .map(|szoveg| szoveg.contains("filters=retouch=2,800080005c6d80000ccd;"))
                     .unwrap_or(false)
         })?;
         assert_eq!(
@@ -253,7 +253,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.kattint(139.0, 311.0);
         p.varj("mentett folt alaphelyzete", |p| {
             !p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 325).0[0] < 50
+                && p.rajzol().get_pixel(640, 317).0[0] < 50
         })?;
         assert_eq!(
             std::fs::read_to_string(&ini).map_err(|h| h.to_string())?,
@@ -263,16 +263,16 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.kattint(77.0, 350.0);
         p.varj("mentett folt visszahozva", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 325).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 170
         })?;
 
         // Mégse függő kijelölésnél a PicasaPy mért viselkedése szerint csak
         // a kijelölést dobja el, az eszköz nyitva marad, a mentett folt a
         // piszkozatban marad. Függő kijelölésnél a Finomítás felirat miatt
         // a gombok 23 képponttal lejjebb állnak, a Mégse közepe (203, 416).
-        p.kattint(640.0, 325.0);
+        p.kattint(640.0, 317.0);
         assert!(p.app.get_szerkeszto_allapot().retouch_cel_van);
-        p.eger_mozgatas(540.0, 325.0);
+        p.eger_mozgatas(548.705, 317.0);
         p.kattint(203.0, 416.0);
         let allapot = p.app.get_szerkeszto_allapot();
         assert_eq!(allapot.aktiv_eszkoz, "retouch");
@@ -319,14 +319,14 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.kezelo.nyiss_nezot(&p.app, 0);
         p.varj("újranyitás retusáltan", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
-                && p.rajzol().get_pixel(640, 325).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 170
         })?;
         assert!(p
             .kezelo
             .szerkeszto
             .borrow()
             .lanc()
-            .contains("retouch=2,800080005c7280000ccd;"));
+            .contains("retouch=2,800080005c6d80000ccd;"));
         Ok(())
     })
     .join()
@@ -478,4 +478,89 @@ fn a_megnyitott_retusalas_panel_kepe_a_picasapyval_egyezik() -> Result<(), Strin
         elteres.osszes_pixel
     );
     Ok(())
+}
+
+#[test]
+fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -> Result<(), String>
+{
+    // 1440x1000-es kép, magasságra korlátozott nézet (#615).
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("615-retouch")?;
+    let album = alap.0.join("album");
+    let ini = album.join(".picasa.ini");
+    let mut minta = RgbImage::from_pixel(1440, 1000, Rgb([180, 180, 180]));
+    for y in 480..521 {
+        for x in 700..741 {
+            minta.put_pixel(x, y, Rgb([0, 0, 0]));
+        }
+    }
+    let foto = foto_iras(&album.join("kep.png"), &minta, ImageFormat::Png)?;
+    let album_klon = album.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album_klon, &[foto])?;
+        let _ = p.rajzol();
+        let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(722.0, 144.0);
+        p.dupla_kattint(272.0 + cella_szel / 2.0, 306.0);
+        assert!(p.app.get_nezo_nyitva(), "dupla kattintásra nyíljon a néző");
+        p.varj("nagy kép betöltés", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto && p.rajzol().get_pixel(640, 317).0[0] < 50
+        })?;
+        let ini_elotte = std::fs::read_to_string(&ini).unwrap_or_default();
+
+        // Retusálás panel, az ecsetméret-csúszka a legkisebb állásra.
+        p.kattint(59.0, 280.0);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "retouch");
+        p.huz(137.0, 280.0, 74.0, 280.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_ecset.abs() < 0.001);
+        let kep_elotte = p.rajzol();
+
+        // Két kattintás lerakja a foltot (cél a fekete négyzet közepe,
+        // forrás balra a szürke területen), de Alkalmaz még nem volt.
+        p.kattint(640.0, 317.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_cel_van);
+        p.kattint(540.0, 317.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_alkalmazhato);
+
+        // Mégse (144..262, 378..407): a lerakott folt elvész, az eszköz
+        // kilép, a kép visszaáll, az ini változatlan.
+        p.kattint(203.0, 393.0);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "");
+        p.varj("kép visszaállt Mégse után", |p| {
+            p.rajzol().get_pixel(640, 317).0[0] < 50
+        })?;
+        assert_eq!(
+            std::fs::read_to_string(&ini).unwrap_or_default(),
+            ini_elotte,
+            "Mégse után a .picasa.ini nem változik"
+        );
+        // A panelt újra megnyitva a képterület képpontra az eredeti.
+        p.kattint(59.0, 280.0);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "retouch");
+        p.varj("kép visszaállt panel újranyitásakor", |p| {
+            p.rajzol().get_pixel(640, 317).0[0] < 50
+        })?;
+        let kep_utana = p.rajzol();
+        let eltero = (46..kep_elotte.height())
+            .flat_map(|y| (280..kep_elotte.width()).map(move |x| (x, y)))
+            .filter(|&(x, y)| kep_elotte.get_pixel(x, y) != kep_utana.get_pixel(x, y))
+            .count();
+        assert_eq!(eltero, 0, "Mégse után a teljes képterület visszaáll");
+
+        // Újra lerakva és Alkalmazva a sugár az iniben 0x01af.
+        p.kattint(640.0, 317.0);
+        p.kattint(540.0, 317.0);
+        assert!(p.app.get_szerkeszto_allapot().retouch_alkalmazhato);
+        p.kattint(77.0, 393.0);
+        p.varj("alkalmazás mentése kicsinyített képen", |p| {
+            p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+                && std::fs::read_to_string(&ini)
+                    .map(|szoveg| {
+                        szoveg.contains("filters=retouch=2,80008000")
+                            && szoveg.contains("800001af;")
+                    })
+                    .unwrap_or(false)
+        })?;
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a felületi próba szála megszakadt".to_owned())?
 }

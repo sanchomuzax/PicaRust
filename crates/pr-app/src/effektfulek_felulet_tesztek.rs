@@ -44,7 +44,7 @@ fn jelveny_pont(kep: &RgbImage, sorszam: u32) -> [u8; 3] {
 const JELVENY_KEK: [u8; 3] = [0x37, 0x9f, 0xfd];
 
 fn minta() -> RgbImage {
-    RgbImage::from_fn(720, 500, |x, y| {
+    RgbImage::from_fn(692, 456, |x, y| {
         Rgb([
             ((x * 3 + 40) % 210 + 25) as u8,
             ((y * 2 + 60) % 180 + 30) as u8,
@@ -121,15 +121,15 @@ fn shift(p: &mut Proba, lenyomva: bool) {
     p.kezelo.utem(&p.app);
 }
 
-/// A nagy kép területe (720x500, a címsor alatt) a megadott sarokból kivágva.
+/// A nagy kép területe (692x456, a címsor alatt) a megadott sarokból kivágva.
 fn kivagas(kep: &RgbImage, x0: u32, y0: u32) -> Vec<u8> {
-    image::imageops::crop_imm(kep, x0, y0 + 30, 720, 470)
+    image::imageops::crop_imm(kep, x0, y0 + 30, 692, 426)
         .to_image()
         .into_raw()
 }
 
 fn nagy_reszlet(kep: &RgbImage) -> Vec<u8> {
-    kivagas(kep, 280, 75)
+    kivagas(kep, 294, 89)
 }
 
 fn vart_reszlet(lanc: &str) -> Result<Vec<u8>, String> {

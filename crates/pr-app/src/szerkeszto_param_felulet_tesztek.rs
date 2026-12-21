@@ -138,10 +138,10 @@ fn tdd550_parampanel_mru_beallitasbol_toltodik() -> Result<(), String> {
 
 fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
     let meret = p.app.window().size();
-    let nezoterulet_x = 280.0;
-    let nezoterulet_y = 75.0;
-    let nezoterulet_szel = meret.width as f32 - 280.0;
-    let nezoterulet_mag = meret.height as f32 - 180.0;
+    let nezoterulet_x = 294.0;
+    let nezoterulet_y = 89.0;
+    let nezoterulet_szel = meret.width as f32 - 308.0;
+    let nezoterulet_mag = meret.height as f32 - 224.0;
     let elonezet = p
         .kezelo
         .szerkeszto
