@@ -66,6 +66,8 @@ pub enum Parancs {
     UjMappaba(bool),
     /// Fájl > Új album (#602): az Album tulajdonságai ablak.
     UjAlbum,
+    /// A „Fájlok átnevezése” ablak (#599): Fájl és Kép menü, F2, nézőben is.
+    Atnevezes,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -149,6 +151,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
+        "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -221,6 +224,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::UjMappaba(helyi) => !allapot.nezo_nyitva && (*helyi || allapot.van_kijeloles),
         // aktuális mappa nélkül nincs hova menteni az albumot
         Parancs::UjAlbum => allapot.van_aktualis_mappa,
+        // nézőben a látott kép a cél (PicasaPy photoActionRows), kijelölés nélkül is
+        Parancs::Atnevezes => allapot.nezo_nyitva || allapot.van_kijeloles,
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
@@ -457,6 +462,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             app.global::<crate::UjMappaAllapot>().set_album_mod(true);
             app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert();
         }
+        Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
