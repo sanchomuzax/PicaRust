@@ -6,8 +6,8 @@ use super::*;
 use crate::VorosszemAllapot;
 use slint::Model as _;
 
-/// 720x500-as fotó vörös szemfolttal: a néző képterületén 1:1-ben rajzolódik,
-/// a festett kép bal felső sarka (280, 75).
+/// 720x500-as fotó vörös szemfolttal: a margós képterületen (#608) a festett
+/// kép 657x456, bal felső sarka (311,5, 89).
 fn vorosszem_foto(album: &Path) -> Result<Foto, String> {
     let mut kep = RgbImage::from_pixel(720, 500, Rgb([70, 110, 160]));
     for y in 80..140 {
@@ -73,7 +73,7 @@ fn vorosszem_gomb_megnyitja_a_panelt_es_alkalmaz_ini_bejegyzest_ir() -> Result<(
         assert!(!ini.exists(), "megnyitáskor nem íródhat ini");
 
         // Húzás a szem körül: (0,15, 0,125) és (0,35, 0,375) között.
-        p.huz(388.0, 137.5, 532.0, 262.5);
+        p.huz(410.05, 146.0, 541.45, 260.0);
         p.varj("kézi régió", |p| {
             p.app.global::<VorosszemAllapot>().get_regiok().row_count() == 1
         })?;
@@ -231,7 +231,7 @@ fn vagott_kepen_huzott_regio_a_felismeresi_helyere_kerul() -> Result<(), String>
         })?;
         // Húzás a megjelenített kép (0,25,0,25)-(0,75,0,75) részén: ez a
         // felismerési kép (0,375,0,375)-(0,625,0,625) téglalapja.
-        p.huz(460.0, 200.0, 820.0, 450.0);
+        p.huz(475.75, 203.0, 804.25, 431.0);
         p.varj("kézi régió vágott képen", |p| {
             p.app.global::<VorosszemAllapot>().get_regiok().row_count() == 1
         })?;
