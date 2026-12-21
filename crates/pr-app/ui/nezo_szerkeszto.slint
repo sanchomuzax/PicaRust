@@ -7,6 +7,7 @@ import { EditorTiltToolBar, StraightenGridOverlay } from "kiegyenesites.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
 import { FinomAllapot } from "finomhangolas.slint";
 import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
+import { Palette } from "std-widgets.slint";
 
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
@@ -19,7 +20,11 @@ export component NezoSzerkeszto inherits Rectangle {
     callback esemeny(string, float);
     callback vissza();
 
-    background: #202020;
+    // A PicasaPy Theme.viewerBg színe (#608): világos témán #808080, sötét témán
+    // #1a1a1a. Saját téma-kapcsoló még nincs, ezért a rendszer színsémája dönt.
+    property <color> nezo-hatter: Palette.color-scheme == ColorScheme.dark
+        ? #1a1a1a : #808080;
+    background: root.nezo-hatter;
 
     // A néző teljes felülete elnyeli az üres részekre érkező kattintást.
     TouchArea {
@@ -48,9 +53,12 @@ export component NezoSzerkeszto inherits Rectangle {
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
+    // A képterület margója a PicasaPy PhotoViewerPhotoArea szerint (#608):
+    // minden oldalon 14 képpont, alul 30 képpont a feliratsáv helyének.
+    // A festett kép és minden rá igazított réteg ebből a belső területből számol.
     kep-terulet := Rectangle {
-        x: 280px; y: 46px; width: parent.width - 280px; height: parent.height - 46px;
-        background: #202020;
+        x: 294px; y: 60px; width: parent.width - 308px; height: parent.height - 90px;
+        background: root.nezo-hatter;
 
         property <float> kw: max(1, root.kep.width);
         property <float> kh: max(1, root.kep.height);
@@ -127,6 +135,7 @@ export component NezoSzerkeszto inherits Rectangle {
             sel-van <=> VagasAllapot.sel-van;
             aktiv-arany: panel.vagas-aktiv-arany;
             elonezet-tartva: panel.vagas-elonezet-tartva;
+            nezo-hatter: root.nezo-hatter;
         }
 
         if root.allapot.aktiv_eszkoz == "redeye": VorosszemRegey {
@@ -267,13 +276,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 }
             }
         }
-        Text {
-            x: 10px; y: 6px; width: parent.width - 20px; height: 20px;
-            text: root.cim;
-            color: #ffffff;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
+        // A fájl elérési útja nem kerül a fotóra (#608); a fájlnév az állapotsorban áll.
     }
 
     if VorosszemAllapot.figyelmeztetes: VorosszemFigyelmeztetes {
