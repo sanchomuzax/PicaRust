@@ -263,13 +263,14 @@ impl VagasProba {
         let sz = kep.size();
         let kw = (sz.width.max(1)) as f32;
         let kh = (sz.height.max(1)) as f32;
-        let cw = (self.szel as f32 - 280.0).max(1.0);
-        let ch = (self.mag as f32 - 29.0 - 105.0 - 46.0).max(1.0);
+        // Margó (#608): 14 képpont minden oldalon, alul 30 képpont.
+        let cw = (self.szel as f32 - 280.0 - 28.0).max(1.0);
+        let ch = (self.mag as f32 - 29.0 - 105.0 - 46.0 - 44.0).max(1.0);
         let skala = (cw / kw).min(ch / kh);
         let fw = (kw * skala).round();
         let fh = (kh * skala).round();
-        let fx = 280.0 + (cw - fw) / 2.0;
-        let fy = 75.0 + (ch - fh) / 2.0;
+        let fx = 294.0 + (cw - fw) / 2.0;
+        let fy = 89.0 + (ch - fh) / 2.0;
         (fx, fy, fw, fh)
     }
 }
@@ -357,13 +358,13 @@ fn valodi_egeresemenyes_vagas_panel_huzas_atmeretezes_alkalmaz_es_ujranyitas() -
             p.huz(se_x, se_y, se_x + fw * 0.1, se_y + fh * 0.1);
             assert!(p.app.global::<VagasAllapot>().get_sel_szel() > szel_elotte + 0.04);
 
-            // Előnézet nyomva tartása elrejti a külső halványítást (#202020 nézőháttérre takar).
+            // Előnézet nyomva tartása elrejti a külső halványítást (#808080 nézőháttérre takar).
             p.lenyom_mozgat(192.0, 341.0, 192.0, 341.0);
             let elonezet_kep = p.rajzol();
             assert_eq!(
                 *elonezet_kep.get_pixel((fx + 5.0) as u32, (fy + 5.0) as u32),
-                Rgb([32, 32, 32]),
-                "előnézet tartásakor a külső rész legyen #202020"
+                Rgb([128, 128, 128]),
+                "előnézet tartásakor a külső rész legyen #808080"
             );
             p.felenged(192.0, 341.0);
 
