@@ -4,6 +4,8 @@ import { Gomb, PicasaGomb } from "parbeszed-elemek.slint";
 import { Naptar, NaptarNap, SugosTerulet } from "naptar.slint";
 
 export global UjMappaAllapot {
+    // igaz: Album tulajdonságai (Fájl > Új album, #602), hamis: Mappa tulajdonságai
+    in-out property <bool> album-mod;
     in-out property <string> nev;
     in-out property <string> datum;
     in-out property <bool> zene-be;
@@ -155,7 +157,7 @@ export component UjMappaParbeszed inherits FocusScope {
         y: 7px;
         height: 16px;
         vertical-alignment: center;
-        text: "Mappa tulajdonságai";
+        text: UjMappaAllapot.album-mod ? "Album tulajdonságai" : "Mappa tulajdonságai";
         font-weight: 700;
         color: #1c1b19;
     }
@@ -196,9 +198,20 @@ export component UjMappaParbeszed inherits FocusScope {
             background: #1c1b19;
         }
     }
-    if !root.datum-jo: Text {
+    if UjMappaAllapot.album-mod: PicasaGomb {
         x: 337px;
-        y: 74px;
+        y: 69px;
+        width: 139px;
+        height: 26px;
+        felirat: "Automatikus dátum";
+        kattintva => {
+            root.naptart-zar();
+            UjMappaAllapot.datum = "";
+        }
+    }
+    if !root.datum-jo: Text {
+        x: UjMappaAllapot.album-mod ? 225px : 337px;
+        y: UjMappaAllapot.album-mod ? 96px : 74px;
         height: 17px;
         vertical-alignment: center;
         text: "A dátumot így adja meg: 2026. 01. 01.";
