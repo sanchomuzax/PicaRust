@@ -104,8 +104,11 @@ fn a_hatokor_lekerdezese_csak_a_mappat_es_almappait_adja_a_szomszed_nelkul() -> 
     for mappa in [&a, &a_al, &alma, &rejtett] {
         fs::create_dir_all(mappa).map_err(|h| h.to_string())?;
     }
-    fs::write(rejtett.join(".picasa.ini"), "[Picasa]\nP2category=Hidden Folders\n")
-        .map_err(|h| h.to_string())?;
+    fs::write(
+        rejtett.join(".picasa.ini"),
+        "[Picasa]\nP2category=Hidden Folders\n",
+    )
+    .map_err(|h| h.to_string())?;
 
     let mappak = vec![
         Mappa {
@@ -177,5 +180,45 @@ fn a_hatokor_lekerdezese_csak_a_mappat_es_almappait_adja_a_szomszed_nelkul() -> 
         osszes,
         vec![a.join("1.jpg"), a_al.join("2.jpg"), alma.join("3.jpg")]
     );
+    Ok(())
+}
+
+#[test]
+fn a_hatokor_a_videot_es_az_egyenkent_rejtett_kepet_is_adja_mint_a_picasapy() -> Result<(), String>
+{
+    let gy = TesztMappa::uj("dedup-fajta")?;
+    let a = gy.join("a");
+    fs::create_dir_all(&a).map_err(|h| h.to_string())?;
+    let nevek = ["1.jpg", "h.jpg", "v.mp4"];
+    for nev in nevek {
+        fs::write(a.join(nev), b"tartalom").map_err(|h| h.to_string())?;
+    }
+    fs::write(a.join(".picasa.ini"), "[h.jpg]\r\nhidden=yes\r\n").map_err(|h| h.to_string())?;
+    let mappak = vec![Mappa {
+        ut: a.clone(),
+        nev: "a".to_string(),
+        fotok: nevek
+            .iter()
+            .map(|nev| Foto {
+                ut: a.join(nev),
+                meret: 8,
+                mtime_ns: 1,
+            })
+            .collect(),
+    }];
+    let mut index = Index::megnyit(&gy.join("index.sqlite")).map_err(|h| h.to_string())?;
+    index.frissit(&mappak).map_err(|h| h.to_string())?;
+
+    // a PicasaPy `_SELECT_SABLON` sem fajtára, sem a kép saját rejtettségére nem szűr
+    let vart: Vec<_> = nevek.iter().map(|nev| a.join(nev)).collect();
+    for lista in [
+        index.osszes_kep(false).map_err(|h| h.to_string())?,
+        index
+            .kepek_mappa_alatt(&a, false)
+            .map_err(|h| h.to_string())?,
+    ] {
+        let utak: Vec<_> = lista.into_iter().map(|k| k.ut).collect();
+        assert_eq!(utak, vart);
+    }
     Ok(())
 }

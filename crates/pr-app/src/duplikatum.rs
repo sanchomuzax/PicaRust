@@ -112,8 +112,7 @@ where
         leallt: false,
     };
 
-    let Some(pontos_csoportok) =
-        pontos_duplikatumok(utak, &mut jelento, &mut gyorskulcs_forras)
+    let Some(pontos_csoportok) = pontos_duplikatumok(utak, &mut jelento, &mut gyorskulcs_forras)
     else {
         return DuplikatumJelentes {
             megszakitva: true,
@@ -127,10 +126,8 @@ where
         };
     }
 
-    let pontos_halmazok: HashSet<Vec<PathBuf>> = pontos_csoportok
-        .iter()
-        .map(|g| g.utak.clone())
-        .collect();
+    let pontos_halmazok: HashSet<Vec<PathBuf>> =
+        pontos_csoportok.iter().map(|g| g.utak.clone()).collect();
 
     let mut dhashek = Vec::with_capacity(utak.len());
     for (index, ut) in utak.iter().enumerate() {
@@ -157,9 +154,9 @@ where
         };
     }
 
-    let Some(mut hasonlo_csoportok) = hasonlo_csoportositas(dhashek, kuszob, &mut || {
-        jelento.leallt_e()
-    }) else {
+    let Some(mut hasonlo_csoportok) =
+        hasonlo_csoportositas(dhashek, kuszob, &mut || jelento.leallt_e())
+    else {
         return DuplikatumJelentes {
             megszakitva: true,
             ..Default::default()
@@ -189,7 +186,10 @@ where
         let Ok(adat) = fs::metadata(ut) else {
             continue;
         };
-        meret_szerint.entry(adat.len()).or_default().push(ut.clone());
+        meret_szerint
+            .entry(adat.len())
+            .or_default()
+            .push(ut.clone());
     }
 
     let mut tartalom_szerint: HashMap<String, Vec<PathBuf>> = HashMap::new();
@@ -407,10 +407,8 @@ fn hasonlo_csoportositas(
         .filter(|indexek| indexek.len() >= 2)
         .map(|indexek| {
             let max_tavolsag = klaszter_max_tavolsag(&ertekek, &indexek);
-            let mut utak: Vec<PathBuf> = indexek
-                .into_iter()
-                .map(|i| dhashek[i].0.clone())
-                .collect();
+            let mut utak: Vec<PathBuf> =
+                indexek.into_iter().map(|i| dhashek[i].0.clone()).collect();
             utak.sort_by_key(|ut| ut_kulcs(ut));
             HasonloCsoport { utak, max_tavolsag }
         })

@@ -22,7 +22,8 @@ export global DuplikatumAllapot {
     in property <string> haladas-szoveg: "";
     in property <float> haladas-arany: 0.0;
     in property <string> hiba-szoveg: "";
-    in property <bool> nincs-talalat: false;
+    // a PicasaPy feltétele: nem fut keresés, és nincs csoport (`DedupDialog.qml`)
+    out property <bool> nincs-talalat: !self.keres-folyamatban && self.csoportok.length == 0;
     in property <[DuplikatumCsoport]> csoportok;
 
     callback nyitas-kerve();
@@ -120,24 +121,6 @@ component DuplikatumGorgetsav inherits Rectangle {
 }
 
 export component DuplikatumParbeszed inherits Rectangle {
-    visible: DuplikatumAllapot.nyitva;
-
-    out property <length> tartalom-x: panel.x + tartalom.x;
-    out property <length> tartalom-y: panel.y + tartalom.y;
-    out property <length> hatokor-kozep-x: self.tartalom-x + hatokor-mezo.x + hatokor-mezo.width / 2;
-    out property <length> hatokor-kozep-y: self.tartalom-y + hatokor-mezo.y + hatokor-mezo.height / 2;
-    out property <length> kereses-gomb-kozep-x: self.tartalom-x + kereses-gomb.x + kereses-gomb.width / 2;
-    out property <length> kereses-gomb-kozep-y: self.tartalom-y + kereses-gomb.y + kereses-gomb.height / 2;
-    out property <length> megse-gomb-kozep-x: self.tartalom-x + folyamat-sav.x + megse-gomb.x + megse-gomb.width / 2;
-    out property <length> megse-gomb-kozep-y: self.tartalom-y + folyamat-sav.y + megse-gomb.y + megse-gomb.height / 2;
-    out property <length> bezaras-gomb-kozep-x: self.tartalom-x + bezaras-gomb.x + bezaras-gomb.width / 2;
-    out property <length> bezaras-gomb-kozep-y: self.tartalom-y + bezaras-gomb.y + bezaras-gomb.height / 2;
-    out property <length> lista-x: self.tartalom-x + csoport-flick.x;
-    out property <length> lista-y: self.tartalom-y + csoport-flick.y;
-    out property <length> opcio-alap-x: self.tartalom-x + hatokor-mezo.x + hatokor-mezo.width / 2;
-    out property <length> opcio-elso-y: self.tartalom-y + hatokor-mezo.y + hatokor-mezo.height + 1px + 12px;
-    out property <length> opcio-lepes-y: 22px;
-
     private property <bool> hatokor-lenyitva: false;
 
     function aktualis-hatokor-szoveg() -> string {
@@ -150,17 +133,15 @@ export component DuplikatumParbeszed inherits Rectangle {
         return "Ez a mappa és az almappái";
     }
 
-    changed visible => {
-        if (!self.visible) {
-            root.hatokor-lenyitva = false;
-        }
-    }
-
     Rectangle {
         width: parent.width;
         height: parent.height;
         background: #00000066;
-        TouchArea { }
+        TouchArea {
+            scroll-event(esemeny) => {
+                accept
+            }
+        }
     }
 
     panel := Rectangle {

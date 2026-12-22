@@ -5,9 +5,7 @@ use std::path::Path;
 use image::{Rgb, RgbImage};
 
 use crate::belyegkep::{dekodol_bajtokbol_tajolva, forgat};
-use crate::keresoraszter::{
-    beagyazott_elonezet_tajolva, bilinearis_kicsinyites, kicsinyit_celra,
-};
+use crate::keresoraszter::{beagyazott_elonezet_tajolva, bilinearis_kicsinyites, kicsinyit_celra};
 
 /// A `dedup/phash.py` konstansa: 8x8 = 64 bites hash (`9x8` rácsból).
 const HASH_MERET: u32 = 8;
@@ -31,7 +29,13 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
         }
     };
     let szurke = szurkearnyalatos(&kep);
-    let racs = area_kicsinyites(&szurke, kep.width(), kep.height(), HASH_MERET + 1, HASH_MERET);
+    let racs = area_kicsinyites(
+        &szurke,
+        kep.width(),
+        kep.height(),
+        HASH_MERET + 1,
+        HASH_MERET,
+    );
 
     let mut hash = 0_u64;
     let szel = usize::try_from(HASH_MERET + 1).ok()?;

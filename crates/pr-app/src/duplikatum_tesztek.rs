@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::collections::HashSet;
 use std::fs;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
@@ -24,9 +23,10 @@ impl TesztMappa {
             .nth(2)
             .ok_or("nem található a munkafa gyökere")?;
         let sorszam = SORSZAM.fetch_add(1, Ordering::Relaxed);
-        let ut = gyoker
-            .join(".tmp")
-            .join(format!("pr-duplikatum-{nev}-{}-{sorszam}", std::process::id()));
+        let ut = gyoker.join(".tmp").join(format!(
+            "pr-duplikatum-{nev}-{}-{sorszam}",
+            std::process::id()
+        ));
         if ut.exists() {
             fs::remove_dir_all(&ut).map_err(|h| h.to_string())?;
         }
@@ -76,7 +76,9 @@ fn az_elvart_csoportok_es_tavolsagok_egyeznek_a_picasapy_meresevel() -> Result<(
         if mezok.first() == Some(&"exact") && mezok.len() >= 3 {
             vart_pontos.push((mezok[1].to_string(), mezok[2].to_string()));
         } else if mezok.first() == Some(&"similar") && mezok.len() >= 3 {
-            let tav: u32 = mezok[1].parse().map_err(|h: std::num::ParseIntError| h.to_string())?;
+            let tav: u32 = mezok[1]
+                .parse()
+                .map_err(|h: std::num::ParseIntError| h.to_string())?;
             vart_hasonlo.push((tav, mezok[2].to_string()));
         }
     }
@@ -156,7 +158,10 @@ fn a_megszakitott_kereses_ures_csoportot_ad_es_a_gyorstar_folytatja() -> Result<
     assert!(elso.pontos_csoportok.is_empty());
     assert!(elso.hasonlo_csoportok.is_empty());
     let elso_elemzes = elemzett.get();
-    assert!((2..4).contains(&elso_elemzes), "részleges elemzés várt: {elso_elemzes}");
+    assert!(
+        (2..4).contains(&elso_elemzes),
+        "részleges elemzés várt: {elso_elemzes}"
+    );
 
     let masodik_szamitas = Cell::new(0_usize);
     let masodik = keres_duplikatumokat(
@@ -181,7 +186,8 @@ fn a_megszakitott_kereses_ures_csoportot_ad_es_a_gyorstar_folytatja() -> Result<
 }
 
 #[test]
-fn a_duplikatumok_mappaba_athelyezes_nem_agyazodik_onmagaba_es_koveti_az_init() -> Result<(), String> {
+fn a_duplikatumok_mappaba_athelyezes_nem_agyazodik_onmagaba_es_koveti_az_init() -> Result<(), String>
+{
     let alap = TesztMappa::uj("athelyezes")?;
     let mappa = alap.join("Nyaralás");
     let orig = mappa.join("Originals");
@@ -190,8 +196,7 @@ fn a_duplikatumok_mappaba_athelyezes_nem_agyazodik_onmagaba_es_koveti_az_init() 
     let kep_orig = orig.join("kep.jpg");
     fs::write(&kep, b"kep").map_err(|h| h.to_string())?;
     fs::write(&kep_orig, b"orig").map_err(|h| h.to_string())?;
-    fs::write(mappa.join(".picasa.ini"), "[kep.jpg]\r\nstar=yes\r\n")
-        .map_err(|h| h.to_string())?;
+    fs::write(mappa.join(".picasa.ini"), "[kep.jpg]\r\nstar=yes\r\n").map_err(|h| h.to_string())?;
 
     let cel = athelyezes_duplikatumok_mappaba(&kep)?;
     let vart_mappa = mappa.join("Duplikátumok");
@@ -201,6 +206,12 @@ fn a_duplikatumok_mappaba_athelyezes_nem_agyazodik_onmagaba_es_koveti_az_init() 
     assert!(!kep.exists());
     let ini = fs::read_to_string(vart_mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
     assert!(ini.contains("[kep.jpg]"), "{ini}");
+    assert!(ini.contains("star=yes"), "a csillag nem került át: {ini}");
+    let forras_ini = fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default();
+    assert!(
+        !forras_ini.contains("[kep.jpg]"),
+        "a forrásban maradt: {forras_ini}"
+    );
 
     assert!(duplikatumok_gyujtomappa_e(&vart_mappa));
     assert!(duplikatumok_gyujtomappa_e(&mappa.join("duplikátumok")));
@@ -212,9 +223,32 @@ fn a_duplikatumok_mappaba_athelyezes_nem_agyazodik_onmagaba_es_koveti_az_init() 
     assert_eq!(hiba, MAR_DUPLIKATUMOK_MAPPABAN_HIBA);
     assert!(cel.is_file());
     assert!(!vart_mappa.join("Duplikátumok").exists());
+    Ok(())
+}
 
-    let mut keszlet = HashSet::new();
-    keszlet.insert(cel);
-    assert_eq!(keszlet.len(), 1);
+#[test]
+fn a_kuszob_hatara_tiz_bit_meg_hasonlo_tizenegy_mar_nem() -> Result<(), String> {
+    let alap = TesztMappa::uj("kuszob")?;
+    let a = alap.join("a.jpg");
+    let b = alap.join("b.jpg");
+    // eltérő méret: pontos csoport nem keletkezhet, csak a lenyomat dönt
+    fs::write(&a, b"a").map_err(|h| h.to_string())?;
+    fs::write(&b, b"bb").map_err(|h| h.to_string())?;
+    for (bitek, vart) in [(ALAP_PHASH_KUSZOB, 1_usize), (ALAP_PHASH_KUSZOB + 1, 0)] {
+        let masik = (1_u64 << bitek) - 1;
+        let jelentes = keres_duplikatumokat(
+            &[a.clone(), b.clone()],
+            ALAP_PHASH_KUSZOB,
+            |_, _, _| false,
+            || false,
+            |ut| Some(if ut == a.as_path() { 0 } else { masik }),
+            picasa_gyorskulcs,
+        );
+        assert_eq!(
+            jelentes.hasonlo_csoportok.len(),
+            vart,
+            "{bitek} bit eltérés"
+        );
+    }
     Ok(())
 }

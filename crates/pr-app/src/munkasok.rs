@@ -28,8 +28,8 @@ pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
-pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub(crate) use kereso_szal::picasa_gyorskulcs;
+pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
 mod allapot;

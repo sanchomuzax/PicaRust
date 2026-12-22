@@ -236,3 +236,17 @@ fn egy_idozito_utem_kepszam_alapjan_felosztja_a_nagy_mappat() {
     kapott.dedup();
     assert_eq!(kapott.len(), 300);
 }
+
+impl super::Kezelo {
+    pub(crate) fn bekot_nezet_menut(&self, app: &crate::AppWindow) {
+        super::racs_felulet::bekot_nezet_menu(
+            app,
+            &self.allapot,
+            &self.oldalsav_kezelo,
+            &self.felulet_ki,
+        );
+    }
+}
+
+#[path = "duplikatum_felulet_tesztek.rs"]
+mod duplikatum_tesztek;

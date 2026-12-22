@@ -66,11 +66,7 @@ impl Index {
     }
 
     /// Egy mappa és minden almappája indexelt fotói útvonal szerint rendezve.
-    pub fn kepek_mappa_alatt(
-        &self,
-        mappa: &Path,
-        rejtettekkel: bool,
-    ) -> Result<Vec<KepSor>, Hiba> {
+    pub fn kepek_mappa_alatt(&self, mappa: &Path, rejtettekkel: bool) -> Result<Vec<KepSor>, Hiba> {
         kepek_szurve(&self.kapcsolat, Some(mappa), rejtettekkel)
     }
 }
@@ -194,16 +190,16 @@ fn kepek_szurve(
     mappa: Option<&Path>,
     rejtettekkel: bool,
 ) -> Result<Vec<KepSor>, Hiba> {
+    // a PicasaPy `_SELECT_SABLON`-ja: sem fajtára, sem a kép saját rejtettségére nem szűr
     let rejtett_feltetel = if rejtettekkel {
         ""
     } else {
-        " AND k.hidden = 0 AND COALESCE(m.hidden, 0) = 0"
+        " WHERE COALESCE(m.hidden, 0) = 0"
     };
     let sql = format!(
         "SELECT k.ut, k.mappa, k.meret, k.mtime_ns
          FROM kepek AS k
-         LEFT JOIN mappak AS m ON m.ut = k.mappa
-         WHERE k.kind IN ('photo', 'raw'){rejtett_feltetel}"
+         LEFT JOIN mappak AS m ON m.ut = k.mappa{rejtett_feltetel}"
     );
     let mut kepek = kep_lista(kapcsolat, &sql, [])?;
     if let Some(gyoker) = mappa {

@@ -31,7 +31,10 @@ fn picasapy_dhashek(mappa: &Path) -> Result<HashMap<String, u64>, String> {
 fn a_dhash_egyezik_a_picasapy_mert_ujjlenyomataival() -> Result<(), String> {
     let alap = picasapy_minta_mappa()?;
     let elvart = picasapy_dhashek(&alap)?;
-    assert!(!elvart.is_empty(), "hiányoznak a dhash sorok a meres.txt-ből");
+    assert!(
+        !elvart.is_empty(),
+        "hiányoznak a dhash sorok a meres.txt-ből"
+    );
     let minta = alap.join("minta");
     for (nev, vart_hash) in &elvart {
         let kapott = compute_dhash(&minta.join(nev))
@@ -55,7 +58,9 @@ fn a_nem_letezo_vagy_ures_fajl_none_dhasht_ad() -> Result<(), String> {
         .ancestors()
         .nth(2)
         .ok_or("nem található a munkafa gyökere")?;
-    let tmp = munkafa.join(".tmp").join(format!("dhash-ures-{}", std::process::id()));
+    let tmp = munkafa
+        .join(".tmp")
+        .join(format!("dhash-ures-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).map_err(|h| h.to_string())?;
     let ures = tmp.join("ures.jpg");
     std::fs::write(&ures, []).map_err(|h| h.to_string())?;

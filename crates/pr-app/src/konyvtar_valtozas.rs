@@ -4,6 +4,7 @@ use super::{Kezelo, UtemezettMappa};
 use crate::album_nezet::FelretettKonyvtar;
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
+use crate::duplikatum_felulet::DuplikatumEsemeny;
 use crate::munkasok::picasa::KizartMappak;
 use crate::munkasok::{self, Mappa, Munka};
 use crate::valtozas_alkalmaz::{self, NezoEredmeny, NezoTeendo};
@@ -13,6 +14,7 @@ use slint::Image;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 /// A mentett kizárás szűrője: a kizárt gyökerek, és a háttérben (linken át) hozzájuk sorolt
 /// mappák (#535).
 struct KizarasSzuro {
@@ -82,6 +84,64 @@ impl Kezelo {
             self.indulo.sikeres_mappabetoltes();
         }
         self.konyvtarat_cserel(app, &valtozasok, mappak, None);
+    }
+
+    /// A Duplikátum-kereső háttérüzenetei. Feloldás után a rács csak az érintett mappákat veszi
+    /// át újra, a PicasaPy `resyncOutputFolder`-e szerint.
+    pub(super) fn duplikatum_utem(&mut self, app: &AppWindow) {
+        while let Some(esemeny) = self.duplikatum.kovetkezo_esemeny() {
+            self.sav.bevitel(Instant::now());
+            self.duplikatum_esemeny(app, esemeny);
+        }
+        self.duplikatum.utem(app);
+        // az induló betöltés közben a csere eldobná a még sorban álló mappákat
+        if !self.mappa_sor.is_empty() {
+            return;
+        }
+        let frissek = self.duplikatum.frissek_atvetele();
+        if frissek.is_empty() {
+            return;
+        }
+        let regiek = self.teljes_konyvtar();
+        let mappak = crate::duplikatum_felulet::mappak_csereje(&regiek, &frissek);
+        let valtozasok = pr_scan::kulonbseg(&regiek, &mappak);
+        self.valtozasok_erkeztek(app, valtozasok, mappak);
+    }
+
+    fn duplikatum_esemeny(&mut self, app: &AppWindow, esemeny: DuplikatumEsemeny) {
+        match esemeny {
+            DuplikatumEsemeny::Nyitas => {
+                self.duplikatum
+                    .nyitas(app, &self.allapot.borrow(), &self.kijeloles);
+                // a PicasaPy `open()`-je eredmény nélkül azonnal keres
+                self.duplikatum_keresese(app);
+            }
+            DuplikatumEsemeny::Hatokor(idx) => self.duplikatum.hatokor_valtozott(app, idx),
+            DuplikatumEsemeny::Kereses => self.duplikatum_keresese(app),
+            DuplikatumEsemeny::Megse => self.duplikatum.megse(),
+            DuplikatumEsemeny::Megtartando(csoport, tag) => {
+                self.duplikatum.megtartando(app, csoport, tag);
+            }
+            DuplikatumEsemeny::Mappaba(csoport) => {
+                self.duplikatum
+                    .duplikatumok_mappaba(app, csoport, self.gyorstar.as_deref());
+            }
+            DuplikatumEsemeny::Kukaba(csoport) => {
+                self.duplikatum
+                    .lomtarba(app, csoport, self.gyorstar.as_deref());
+            }
+            DuplikatumEsemeny::Bezaras => self.duplikatum.bezaras(app),
+        }
+    }
+
+    fn duplikatum_keresese(&mut self, app: &AppWindow) {
+        self.duplikatum.kereses_inditasa(
+            app,
+            &self.allapot.borrow(),
+            &self.kijeloles,
+            &self.gyoker,
+            self.gyorstar.as_deref(),
+        );
     }
 
     pub(super) fn torles_kesz(&mut self, app: &AppWindow, toroltek: &[PathBuf]) {

@@ -193,7 +193,7 @@ impl Kezelo {
             diavetites,
             leiras_iro,
             athelyezes: Default::default(),
-            duplikatum: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
         }
     }
 
@@ -215,12 +215,10 @@ impl Kezelo {
 
     pub(crate) fn kepernyokep_utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
-        self.feluleti_esemenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
         if !ut_mappak.is_empty() {
             self.felvesz(app, ut_mappak);
         }
-        self.duplikatum.utem(app, &self.eredmeny_ki);
         self.racs_utem(app);
     }
 
@@ -321,7 +319,7 @@ impl Kezelo {
             self.felvesz(app, ut_mappak);
         }
         self.figyelot_indit();
-        self.duplikatum.utem(app, &self.eredmeny_ki);
+        self.duplikatum_utem(app);
         // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
         if let Some((az, nev)) = self.athelyezes.utem(app) {
             let (mut ok, mut a) = (self.oldalsav_kezelo.borrow_mut(), self.allapot.borrow_mut());
@@ -758,13 +756,6 @@ fn visszahivasok(
 }
 
 #[cfg(test)]
-impl Kezelo {
-    pub(crate) fn bekot_nezet_menut(&self, app: &AppWindow) {
-        racs_felulet::bekot_nezet_menu(app, &self.allapot, &self.oldalsav_kezelo, &self.felulet_ki);
-    }
-}
-
-#[cfg(test)]
 #[path = "felulet_ures_racs_tesztek.rs"]
 mod ures_racs_tesztek;
 
@@ -800,9 +791,6 @@ mod nezetmenu_felulet_tesztek;
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;
 
-#[cfg(test)]
-#[path = "duplikatum_felulet_tesztek.rs"]
-mod duplikatum_tesztek;
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]
 mod tesztek;

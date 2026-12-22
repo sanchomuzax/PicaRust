@@ -129,7 +129,12 @@ fn a_hianyzo_kep_torlese_hibat_ad_es_nem_hagy_trashinfot() -> Result<(), String>
     assert!(kep_kukaba(&nincs, Some(&kuka)).is_err());
     let info_mappa = kuka.join("info");
     if info_mappa.exists() {
-        assert_eq!(fs::read_dir(&info_mappa).map_err(|h| h.to_string())?.count(), 0);
+        assert_eq!(
+            fs::read_dir(&info_mappa)
+                .map_err(|h| h.to_string())?
+                .count(),
+            0
+        );
     }
     Ok(())
 }

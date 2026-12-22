@@ -46,7 +46,9 @@ pub(crate) fn kep_kukaba(
         let eredmeny = if let Some(kuka) = teszt_kuka {
             freedesktop_kukaba(kisero, kuka).map(|_| ())
         } else {
-            rendszer_kukaba(kisero).map(|_| ()).map_err(io::Error::other)
+            rendszer_kukaba(kisero)
+                .map(|_| ())
+                .map_err(io::Error::other)
         };
         if let Err(hiba) = eredmeny {
             utolagos_hibak.push(format!("{}: {hiba}", kisero.display()));
@@ -117,7 +119,10 @@ fn freedesktop_kuka_mappa() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME")
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "a HOME környezeti változó nincs beállítva".to_owned())?;
-    Ok(PathBuf::from(home).join(".local").join("share").join("Trash"))
+    Ok(PathBuf::from(home)
+        .join(".local")
+        .join("share")
+        .join("Trash"))
 }
 
 #[cfg(windows)]
@@ -138,7 +143,9 @@ fn windows_lomtarba(ut: &Path) -> Result<(), String> {
     if allapot.success() {
         Ok(())
     } else {
-        Err(format!("a Windows lomtárba helyezés sikertelen ({allapot})"))
+        Err(format!(
+            "a Windows lomtárba helyezés sikertelen ({allapot})"
+        ))
     }
 }
 
