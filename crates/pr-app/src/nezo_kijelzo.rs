@@ -64,7 +64,7 @@ fn kijelzo_kep(kep: &Image, doboz: (u32, u32)) -> Option<Image> {
 
 #[cfg(test)]
 #[path = "nezo_kijelzo_tesztek.rs"]
-mod tesztek;
+pub(crate) mod tesztek;
 
 #[cfg(test)]
 #[path = "nezo_kijelzo_felulet_tesztek.rs"]
