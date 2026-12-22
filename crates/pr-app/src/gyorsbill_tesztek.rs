@@ -319,8 +319,7 @@ fn a_torles_jelentese_a_nezettipustol_fugg_a_racsban_es_a_nezoben() {
             );
         }
         assert_eq!(parancs("Ctrl+Delete", nezoben), vart_parancs, "{nezoben:?}");
-        // A menüsáv Delete sora a nézőben is él (spec 3.3 és 6.).
-        assert_eq!(parancs("Delete", nezoben), vart_parancs, "{nezoben:?}");
+        assert_eq!(parancs("Delete", nezoben), None, "{nezoben:?}");
     }
 }
 

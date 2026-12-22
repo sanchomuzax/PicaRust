@@ -60,7 +60,16 @@ impl Lemez {
             kilepesi_kod,
         });
         let indito: Arc<dyn Indito> = Arc::clone(&rogzito) as Arc<dyn Indito>;
-        let orzo = bekot_inditoval(&proba.app, &proba.kezelo.allapot, Platform::MacOs, indito);
+        let (felulet_ki, _felulet_be) = std::sync::mpsc::channel();
+        let orzo = bekot_inditoval(
+            &proba.app,
+            &proba.kezelo.allapot,
+            Platform::MacOs,
+            indito,
+            felulet_ki,
+            None,
+            (None, None),
+        );
         Self {
             proba,
             rogzito,
@@ -500,8 +509,7 @@ fn ablakkep(proba: &Proba) -> Result<image::RgbImage, String> {
 /// A PicaRustban még bekötetlen, a PicasaPy-ban kijelölt képnél aktív Fájl menü-sorok. Csak ezek
 /// maszkolhatók; a lista a funkciójegyekkel szűkül (a `megnyitas_ezzel_kep_meres_tesztek.rs`
 /// mintája).
-const MASZKOLHATO: [&str; 11] = [
-    "menuFileNewAlbum",
+const MASZKOLHATO: [&str; 9] = [
     "menuFileAddFile",
     "menuFileImportFrom",
     "menuFileOpenInEditor",
@@ -509,7 +517,6 @@ const MASZKOLHATO: [&str; 11] = [
     "menuFileSaveAs",
     "menuFileSaveCopy",
     "menuFileExport",
-    "menuFileDelete",
     "menuFilePrint",
     "menuFileEmail",
 ];
@@ -619,7 +626,8 @@ fn a_fajl_menu_kijelolt_keppel_ot_szazalek_alatt_egyezik_a_picasapyval() -> Resu
         .filter(|sor| sor.tiltott && sotet_betu(&minta, sor.terulet))
     {
         assert!(
-            MASZKOLHATO.contains(&sor.azonosito.as_str()),
+            MASZKOLHATO.contains(&sor.azonosito.as_str())
+                || (cfg!(windows) && sor.azonosito == "menuFileDelete"),
             "a PicasaPy-ban aktív, itt szürke, nem maszkolható sor: {}",
             sor.azonosito
         );

@@ -1,9 +1,6 @@
-//! Arckeresés a PicasaPy YuNet-modelljével, ONNX Runtime-mal.
-//!
-//! Az előkészítés és a dekódolás az OpenCV `FaceDetectorYN`-jét követi (a PicasaPy azt hívja):
-//! 960 képpontos hosszabb oldal, BGR, 0-255, 32 többszörösére nullákkal kiegészítve. A PicasaPy
-//! üres eredmény utáni második és harmadik menete, valamint az SFace-vektorok itt nincsenek meg.
-//! A modell bemenetét a yunet_dinamikus.py teszi tetszőleges méretűvé.
+//! Arckeresés a PicasaPy YuNet-modelljével, ONNX Runtime-mal. Üres első
+//! menet után a második, majd a harmadik fut. A modell bemenetét a
+//! yunet_dinamikus.py teszi tetszőleges méretűvé.
 
 use image::RgbImage;
 use ort::session::{builder::GraphOptimizationLevel, Session};
@@ -57,34 +54,38 @@ impl Detektor {
     }
 
     pub fn arcok_szama(&mut self, kep: &Path) -> Result<usize, String> {
-        let kicsi = belyegkep::kicsinyit(
-            belyegkep::dekodol(kep, HOSSZABB_OLDAL as u16)?,
-            HOSSZABB_OLDAL,
-            HOSSZABB_OLDAL,
-        );
-        let bemenet = tensor_adat(&kicsi);
-        match self {
-            Detektor::YuNet(munkamenet) => Ok(kovetkeztet(munkamenet, bemenet)?.len()),
-        }
+        let kicsi = hatarra(belyegkep::dekodol(kep, HOSSZABB_OLDAL as u16)?);
+        // hiba esetén nincs bejegyzés a naplóban, a kép újra sorra kerülhet
+        Ok(self.arcok(&kicsi)?.len())
     }
 
-    /// A memóriában lévő képen talált szemkörök, a bemeneti kép képpontjaiban.
-    ///
-    /// A PicasaPy `detect_eye_circles` útját követi: a hosszabb oldal legfeljebb
-    /// 960 képpontra csökken, a szempontok utána külön vízszintes és függőleges
-    /// aránnyal kerülnek vissza az eredeti méretre. Modellhiányt nem ez jelez:
-    /// azt a hívó a `betolt` hibájából tudja, ezért itt az üres lista azt jelenti,
-    /// hogy a működő modell nem talált használható arcot.
+    /// Arcok a képen, a PicasaPy sorrendjében; hiba esetén hibát ad vissza.
+    fn arcok(&mut self, kep: &RgbImage) -> Result<Vec<Jelolt>, String> {
+        let Detektor::YuNet(munkamenet) = self;
+        let elso = kovetkeztet(munkamenet, tensor_adat(kep), PONTSZAM_KUSZOB)?;
+        if !elso.is_empty() {
+            return Ok(elso);
+        }
+        let talalat = masodik(munkamenet, kep, PONTSZAM_KUSZOB)?;
+        if !talalat.is_empty() {
+            return Ok(talalat);
+        }
+        let jeloltek = kovetkeztet(munkamenet, tensor_adat(kep), 0.8)?;
+        if jeloltek.is_empty() {
+            return Ok(Vec::new());
+        }
+        let megerosites = masodik(munkamenet, kep, 0.8)?;
+        Ok(egyezes(jeloltek, &megerosites))
+    }
+
+    /// Szemkörök a képen; hiba esetén hibát ad vissza, a hívó dönt.
     pub fn szemkorok(&mut self, kep: &RgbImage) -> Result<Vec<Szemkor>, String> {
         if kep.width() == 0 || kep.height() == 0 {
             return Ok(Vec::new());
         }
-        let kicsi = belyegkep::kicsinyit(kep.clone(), HOSSZABB_OLDAL, HOSSZABB_OLDAL);
+        let kicsi = hatarra(kep.clone());
         let (kicsi_szel, kicsi_mag) = (kicsi.width(), kicsi.height());
-        let bemenet = tensor_adat(&kicsi);
-        let jeloltek = match self {
-            Detektor::YuNet(munkamenet) => kovetkeztet(munkamenet, bemenet)?,
-        };
+        let jeloltek = self.arcok(&kicsi)?;
         Ok(szemkorok_jeloltekbol(
             &jeloltek,
             kep.width(),
@@ -124,6 +125,153 @@ pub fn szemkorok_jeloltekbol(
         }
     }
     korok
+}
+
+/// A hosszabb oldal legfeljebb 960 képpont, terület szerint átlagolva.
+fn hatarra(kep: RgbImage) -> RgbImage {
+    let hosszabb = kep.width().max(kep.height());
+    if hosszabb <= HOSSZABB_OLDAL {
+        return kep;
+    }
+    let arany = f64::from(HOSSZABB_OLDAL) / f64::from(hosszabb);
+    let cel = (
+        kerekit(kep.width() as f64 * arany),
+        kerekit(kep.height() as f64 * arany),
+    );
+    terulet_atmeretez(&kep, cel.0, cel.1)
+}
+
+/// Második menet: 0,8 arány, pótolva, legfeljebb 720 képpontra kicsinyítve.
+fn masodik(munkamenet: &mut Session, kep: &RgbImage, kuszob: f32) -> Result<Vec<Jelolt>, String> {
+    let (kicsi_meret, pot, cel, valtas) = masodik_meretek(kep.width(), kep.height());
+    let kicsi = terulet_atmeretez(kep, kicsi_meret.0, kicsi_meret.1);
+    let kesz = potlas_kep(&kicsi, pot.0, pot.1);
+    let kesz = terulet_atmeretez(&kesz, cel.0, cel.1);
+    let talalatok = kovetkeztet(munkamenet, tensor_adat(&kesz), kuszob)?;
+    Ok(talalatok
+        .iter()
+        .filter_map(|j| visszavalt(j, &valtas))
+        .collect())
+}
+
+/// A második menet méretei: kicsinyített, pótlás, cél és a vissza váltás.
+type MasodikMeretek = ((u32, u32), (u32, u32), (u32, u32), Valtas);
+fn masodik_meretek(szel: u32, mag: u32) -> MasodikMeretek {
+    let kicsi = (kerekit(szel as f64 * 0.8), kerekit(mag as f64 * 0.8));
+    let pot = (kerekit(kicsi.0 as f64 * 0.4), kerekit(kicsi.1 as f64 * 0.4));
+    let kesz = (kicsi.0 + 2 * pot.0, kicsi.1 + 2 * pot.1);
+    let hatar = 720.min(((szel.max(mag) as f64 * 0.99) as u32).max(1));
+    let arany = (hatar as f64 / kesz.0.max(kesz.1) as f64).min(1.0);
+    let cel = (
+        kerekit(kesz.0 as f64 * arany),
+        kerekit(kesz.1 as f64 * arany),
+    );
+    let valtas = Valtas {
+        arany_x: (kesz.0 as f32 / cel.0 as f32) * (szel as f32 / kicsi.0 as f32),
+        arany_y: (kesz.1 as f32 / cel.1 as f32) * (mag as f32 / kicsi.1 as f32),
+        eltol_x: pot.0 as f32 * (szel as f32 / kicsi.0 as f32),
+        eltol_y: pot.1 as f32 * (mag as f32 / kicsi.1 as f32),
+        szel,
+        mag,
+    };
+    (kicsi, pot, cel, valtas)
+}
+
+/// Fél érték párosra kerekít, legalább 1.
+fn kerekit(ertek: f64) -> u32 {
+    (ertek.round_ties_even() as u32).max(1)
+}
+
+/// A második menet találata vissza váltva az eredeti kép rácsára.
+struct Valtas {
+    arany_x: f32,
+    arany_y: f32,
+    eltol_x: f32,
+    eltol_y: f32,
+    szel: u32,
+    mag: u32,
+}
+
+fn visszavalt(jelolt: &Jelolt, valtas: &Valtas) -> Option<Jelolt> {
+    let bal = jelolt.x * valtas.arany_x - valtas.eltol_x;
+    let fent = jelolt.y * valtas.arany_y - valtas.eltol_y;
+    let jobb = (jelolt.x + jelolt.szel) * valtas.arany_x - valtas.eltol_x;
+    let lent = (jelolt.y + jelolt.mag) * valtas.arany_y - valtas.eltol_y;
+    // a pótolt területre eső találat kiesik, a kilógó keret a képbe vágódik
+    if jobb <= 0.0 || lent <= 0.0 || bal >= valtas.szel as f32 || fent >= valtas.mag as f32 {
+        return None;
+    }
+    let bal = bal.max(0.0);
+    let fent = fent.max(0.0);
+    let jobb = jobb.min(valtas.szel as f32);
+    let lent = lent.min(valtas.mag as f32);
+    if jobb <= bal || lent <= fent {
+        return None;
+    }
+    let pont = |p: (f32, f32)| {
+        (
+            (p.0 * valtas.arany_x - valtas.eltol_x).clamp(0.0, valtas.szel as f32),
+            (p.1 * valtas.arany_y - valtas.eltol_y).clamp(0.0, valtas.mag as f32),
+        )
+    };
+    Some(Jelolt {
+        x: bal,
+        y: fent,
+        szel: jobb - bal,
+        mag: lent - fent,
+        pontszam: jelolt.pontszam,
+        jobb_szem: pont(jelolt.jobb_szem),
+        bal_szem: pont(jelolt.bal_szem),
+    })
+}
+
+/// Harmadik menet: csak a megerősített jelölt marad meg.
+fn egyezes(jeloltek: Vec<Jelolt>, megerosites: &[Jelolt]) -> Vec<Jelolt> {
+    jeloltek
+        .into_iter()
+        .filter(|j| megerosites.iter().any(|m| iou(j, m) >= 0.3))
+        .collect()
+}
+
+/// A szél ismétlésével pótolt kép.
+fn potlas_kep(kep: &RgbImage, pot_x: u32, pot_y: u32) -> RgbImage {
+    let (szel, mag) = (kep.width(), kep.height());
+    RgbImage::from_fn(szel + 2 * pot_x, mag + 2 * pot_y, |x, y| {
+        let forras_x = x.saturating_sub(pot_x).min(szel - 1);
+        let forras_y = y.saturating_sub(pot_y).min(mag - 1);
+        *kep.get_pixel(forras_x, forras_y)
+    })
+}
+
+/// Terület szerint átlagoló átméretezés.
+fn terulet_atmeretez(kep: &RgbImage, cel_szel: u32, cel_mag: u32) -> RgbImage {
+    if kep.width() == cel_szel && kep.height() == cel_mag {
+        return kep.clone();
+    }
+    let lepes_x = kep.width() as f32 / cel_szel as f32;
+    let lepes_y = kep.height() as f32 / cel_mag as f32;
+    RgbImage::from_fn(cel_szel, cel_mag, |cel_x, cel_y| {
+        let (x0, x1) = (cel_x as f32 * lepes_x, (cel_x + 1) as f32 * lepes_x);
+        let (y0, y1) = (cel_y as f32 * lepes_y, (cel_y + 1) as f32 * lepes_y);
+        let mut osszeg = [0f32; 3];
+        let mut suly_osszeg = 0f32;
+        for y in y0.floor() as u32..(y1.ceil() as u32).min(kep.height()) {
+            let suly_y = (y1.min(y as f32 + 1.0) - y0.max(y as f32)).max(0.0);
+            for x in x0.floor() as u32..(x1.ceil() as u32).min(kep.width()) {
+                let suly = suly_y * (x1.min(x as f32 + 1.0) - x0.max(x as f32)).max(0.0);
+                let p = kep.get_pixel(x, y);
+                for csatorna in 0..3 {
+                    osszeg[csatorna] += suly * f32::from(p[csatorna]);
+                }
+                suly_osszeg += suly;
+            }
+        }
+        image::Rgb([
+            (osszeg[0] / suly_osszeg).round() as u8,
+            (osszeg[1] / suly_osszeg).round() as u8,
+            (osszeg[2] / suly_osszeg).round() as u8,
+        ])
+    })
 }
 
 fn ervenyes_szemkor(kor: &Szemkor, szel: u32, mag: u32) -> bool {
@@ -207,7 +355,11 @@ pub fn tensor_adat(kep: &RgbImage) -> Bemenet {
     Bemenet { szel, mag, adat }
 }
 
-fn kovetkeztet(munkamenet: &mut Session, bemenet: Bemenet) -> Result<Vec<Jelolt>, String> {
+fn kovetkeztet(
+    munkamenet: &mut Session,
+    bemenet: Bemenet,
+    kuszob: f32,
+) -> Result<Vec<Jelolt>, String> {
     let Bemenet { szel, mag, adat } = bemenet;
     let tensor =
         Tensor::from_array(([1usize, 3, mag, szel], adat.into_boxed_slice())).map_err(szoveg)?;
@@ -228,7 +380,15 @@ fn kovetkeztet(munkamenet: &mut Session, bemenet: Bemenet) -> Result<Vec<Jelolt>
         let (_, kps) = kimenet[format!("kps_{lepes}").as_str()]
             .try_extract_tensor::<f32>()
             .map_err(szoveg)?;
-        jeloltek.extend(dekodol_szint(cls, obj, bbox, kps, szel / lepes, lepes));
+        jeloltek.extend(dekodol_szint(
+            cls,
+            obj,
+            bbox,
+            kps,
+            szel / lepes,
+            lepes,
+            kuszob,
+        ));
     }
     Ok(nms(jeloltek, NMS_KUSZOB))
 }
@@ -246,6 +406,7 @@ pub fn dekodol_szint(
     kps: &[f32],
     oszlop: usize,
     lepes: usize,
+    kuszob: f32,
 ) -> Vec<Jelolt> {
     let l = lepes as f32;
     cls.iter()
@@ -253,7 +414,7 @@ pub fn dekodol_szint(
         .enumerate()
         .filter_map(|(i, (c, o))| {
             let pontszam = (c.clamp(0.0, 1.0) * o.clamp(0.0, 1.0)).sqrt();
-            if pontszam < PONTSZAM_KUSZOB {
+            if pontszam < kuszob {
                 return None;
             }
             let b = bbox.get(4 * i..4 * i + 4)?;
@@ -323,12 +484,16 @@ mod tesztek {
         let mut kps = [0.0; 40];
         // a 3. cella jobb szeme (0,25; 0,5), bal szeme (1,25; 0,5) eltolással
         kps[30..34].copy_from_slice(&[0.25, 0.5, 1.25, 0.5]);
-        let j = dekodol_szint(&cls, &obj, &bbox, &kps, 2, 8);
+        let j = dekodol_szint(&cls, &obj, &bbox, &kps, 2, 8, PONTSZAM_KUSZOB);
         assert_eq!(j.len(), 1);
         // a 3. cella (1. oszlop, 1. sor): középpont 8;8, oldal 8
         assert_eq!((j[0].x, j[0].y, j[0].szel, j[0].mag), (4.0, 4.0, 8.0, 8.0));
         assert_eq!(j[0].jobb_szem, (10.0, 12.0));
         assert_eq!(j[0].bal_szem, (18.0, 12.0));
+        // kb. 0,875 pont: 0,9 alatt kiesik, 0,8 felett bent marad
+        let cls = [0.0, 0.0, 0.0, 0.85];
+        assert!(dekodol_szint(&cls, &obj, &bbox, &kps, 2, 8, 0.9).is_empty());
+        assert_eq!(dekodol_szint(&cls, &obj, &bbox, &kps, 2, 8, 0.8).len(), 1);
         Ok(())
     }
 
@@ -422,6 +587,205 @@ mod tesztek {
             Err(hiba) => hiba,
         };
         assert!(hiba.contains("nincs modellfájl"));
+        Ok(())
+    }
+
+    fn jelolt(x: f32, y: f32, szel: f32, mag: f32) -> Jelolt {
+        Jelolt {
+            x,
+            y,
+            szel,
+            mag,
+            pontszam: 0.85,
+            jobb_szem: (x + szel * 0.3, y + mag * 0.4),
+            bal_szem: (x + szel * 0.7, y + mag * 0.4),
+        }
+    }
+
+    #[test]
+    fn a_masodik_menet_meretei() {
+        let (kicsi, pot, cel, valtas) = masodik_meretek(960, 600);
+        assert_eq!((kicsi, pot, cel), ((768, 480), (307, 192), (720, 450)));
+        assert!((valtas.arany_x - 2.399).abs() < 0.001);
+        assert!((valtas.arany_y - 2.4).abs() < 0.001);
+        assert_eq!((valtas.eltol_x, valtas.eltol_y), (383.75, 240.0));
+        let (kicsi, pot, cel, _) = masodik_meretek(280, 280);
+        assert_eq!((kicsi, pot, cel), ((224, 224), (90, 90), (277, 277)));
+    }
+
+    #[test]
+    fn a_potlas_ismetles_es_a_valtas_kivag() -> Result<(), String> {
+        let mut kep = RgbImage::new(2, 2);
+        kep.put_pixel(0, 0, image::Rgb([10, 0, 0]));
+        kep.put_pixel(1, 1, image::Rgb([40, 0, 0]));
+        let kesz = potlas_kep(&kep, 1, 1);
+        assert_eq!((kesz.width(), kesz.height()), (4, 4));
+        assert_eq!(kesz.get_pixel(0, 0)[0], 10);
+        assert_eq!(kesz.get_pixel(3, 3)[0], 40);
+        // a pótolt sávba eső keret kiesik, a kilógó levágódik, tengelyenként más aránnyal
+        let valtas = Valtas {
+            arany_x: 2.,
+            arany_y: 3.,
+            eltol_x: 20.,
+            eltol_y: 30.,
+            szel: 100,
+            mag: 80,
+        };
+        assert!(visszavalt(&jelolt(0.0, 0.0, 5.0, 5.0), &valtas).is_none());
+        let vagott =
+            visszavalt(&jelolt(5., 5., 80., 60.), &valtas).ok_or("a kilogo keret megmarad")?;
+        assert_eq!(
+            (vagott.x, vagott.y, vagott.szel, vagott.mag),
+            (0., 0., 100., 80.)
+        );
+        assert_eq!(vagott.jobb_szem, (38.0, 57.0));
+        assert_eq!(vagott.bal_szem, (100.0, 57.0));
+        Ok(())
+    }
+
+    #[test]
+    fn az_egyezes_a_megerosites_mellett_marad() {
+        let jeloltek = vec![jelolt(10., 10., 50., 50.), jelolt(200., 10., 50., 50.)];
+        let megerosites = [jelolt(14., 12., 50., 50.)];
+        let marad = egyezes(jeloltek, &megerosites);
+        assert_eq!(marad.len(), 1);
+        assert_eq!(marad[0].x, 10.0);
+        assert!(egyezes(vec![jelolt(10., 10., 50., 50.)], &[]).is_empty());
+        // a határ: 0,3 pontosan még megerősít, alatta már nem
+        let hatar = [jelolt(10., 10., 15., 50.)];
+        assert_eq!(egyezes(vec![jelolt(10., 10., 50., 50.)], &hatar).len(), 1);
+        let alatta = [jelolt(10., 10., 14., 50.)];
+        assert!(egyezes(vec![jelolt(10., 10., 50., 50.)], &alatta).is_empty());
+    }
+
+    #[test]
+    fn a_terulet_atmeretez_atlag_es_hatar() {
+        let mut kep = RgbImage::new(4, 1);
+        for (x, ertek) in [0u8, 40, 80, 120].into_iter().enumerate() {
+            kep.put_pixel(x as u32, 0, image::Rgb([ertek, ertek, ertek]));
+        }
+        let kicsi = terulet_atmeretez(&kep, 2, 1);
+        assert_eq!(kicsi.get_pixel(0, 0)[0], 20);
+        assert_eq!(kicsi.get_pixel(1, 0)[0], 100);
+        assert_eq!(terulet_atmeretez(&kep, 4, 1), kep);
+        // nem egész arányú kicsinyítés: a középső képpont súlyozott átlag
+        let harmad = terulet_atmeretez(&kep, 3, 1);
+        assert_eq!(harmad.get_pixel(0, 0)[0], 10);
+        assert_eq!(harmad.get_pixel(1, 0)[0], 60);
+        assert_eq!(harmad.get_pixel(2, 0)[0], 110);
+        // 960 fölött a határra kicsinyítés is terület szerint átlagol
+        let mut nagy = RgbImage::new(1920, 2);
+        nagy.put_pixel(0, 0, image::Rgb([100, 100, 100]));
+        nagy.put_pixel(0, 1, image::Rgb([100, 100, 100]));
+        let hatar = hatarra(nagy);
+        assert_eq!(
+            [
+                hatar.width(),
+                hatar.height(),
+                hatar.get_pixel(0, 0)[0] as u32
+            ],
+            [960, 1, 50]
+        );
+        assert_eq!(hatarra(kep.clone()), kep);
+    }
+
+    #[test]
+    fn az_atmeretezes_a_mert_szamokhoz_kozeli() {
+        // 10x10 minta 8x8-ra, 0,8 arány, mért számok 2026-12-21
+        let kep = RgbImage::from_fn(10, 10, |x, y| {
+            let v = ((x * 37 + y * 91) % 256) as u8;
+            image::Rgb([v, v, v])
+        });
+        let vart: [[i32; 8]; 8] = [
+            [26, 70, 114, 159, 159, 122, 43, 88],
+            [135, 138, 121, 166, 64, 108, 153, 115],
+            [90, 94, 77, 121, 173, 156, 108, 71],
+            [97, 142, 186, 67, 77, 101, 115, 159],
+            [173, 136, 57, 102, 143, 147, 191, 72],
+            [78, 122, 167, 129, 130, 51, 96, 140],
+            [187, 170, 122, 85, 116, 160, 113, 96],
+            [91, 115, 129, 173, 184, 65, 78, 102],
+        ];
+        let kicsi = terulet_atmeretez(&kep, 8, 8);
+        for (y, sor) in vart.iter().enumerate() {
+            for (x, ertek) in sor.iter().enumerate() {
+                let kapott = i32::from(kicsi.get_pixel(x as u32, y as u32)[0]);
+                assert!((kapott - ertek).abs() <= 1, "{x},{y}: {kapott} / {ertek}");
+            }
+        }
+    }
+
+    /// Próba a valódi modellel, mért számokkal (2026-12-20); a modell fájl
+    /// útja az ARC_MODELL változóban van, nélküle a próba kimarad. A minta
+    /// képek szabadon használhatók: 1 első, 2 második, 3 harmadik menetben
+    /// talál, a 4. képen nincs arc.
+    #[test]
+    fn valodi_modell_a_mert_szamok_szerint() -> Result<(), String> {
+        let Ok(modell) = std::env::var("ARC_MODELL") else {
+            eprintln!("kihagyva: nincs ARC_MODELL");
+            return Ok(());
+        };
+        let mut detektor = Detektor::betolt(Path::new(&modell))?;
+        let mintak = [
+            include_bytes!("../mintak/minta-1.jpg").as_slice(),
+            include_bytes!("../mintak/minta-2.jpg").as_slice(),
+            include_bytes!("../mintak/minta-3.jpg").as_slice(),
+            include_bytes!("../mintak/minta-4.jpg").as_slice(),
+        ];
+        // mért számok: keret bal/fent/jobb/lent, jobb szem, bal szem, sugár
+        let vart = [
+            [
+                11.11, 14.26, 156.89, 217.90, 51.16, 99.43, 117.57, 100.82, 13.29,
+            ],
+            [
+                50.70, 27.81, 239.45, 263.01, 128.26, 122.51, 206.61, 124.18, 15.67,
+            ],
+            [
+                60.79, 48.40, 214.55, 258.13, 80.82, 122.81, 139.84, 113.21, 11.96,
+            ],
+            [0.; 9],
+        ];
+        for (sorszam, bajtok) in mintak.into_iter().enumerate() {
+            let kep = image::load_from_memory(bajtok).map_err(szoveg)?.into_rgb8();
+            let Detektor::YuNet(munkamenet) = &mut detektor;
+            let elso = kovetkeztet(munkamenet, tensor_adat(&kep), PONTSZAM_KUSZOB)?;
+            let masodik = masodik(munkamenet, &kep, PONTSZAM_KUSZOB)?;
+            assert_eq!(
+                !elso.is_empty(),
+                sorszam == 0,
+                "elso menet, minta {sorszam}"
+            );
+            assert!(sorszam != 1 || !masodik.is_empty(), "masodik, {sorszam}");
+            assert!(sorszam < 2 || masodik.is_empty(), "masodik, {sorszam}");
+            let arcok = detektor.arcok(&kep)?;
+            eprintln!("arcok: {arcok:?}");
+            let ut = std::env::temp_dir().join(format!("minta-{sorszam}.jpg"));
+            std::fs::write(&ut, bajtok).map_err(szoveg)?;
+            assert_eq!(detektor.arcok_szama(&ut)?, arcok.len());
+            let korok = detektor.szemkorok(&kep)?;
+            if sorszam == 3 {
+                assert!(arcok.is_empty(), "talalat: {arcok:?}");
+                assert!(korok.is_empty());
+                continue;
+            }
+            let v = vart[sorszam];
+            let (keret, jobb, bal, sugar) = (&v[0..4], (v[4], v[5]), (v[6], v[7]), v[8]);
+            assert_eq!(arcok.len(), 1, "arcok: {arcok:?}");
+            let arc = arcok[0];
+            let mert = [arc.x, arc.y, arc.x + arc.szel, arc.y + arc.mag];
+            for (kapott, vart_ertek) in mert.iter().zip(keret.iter()) {
+                assert!(
+                    (kapott - vart_ertek).abs() <= 4.0,
+                    "keret {mert:?} a vart {keret:?} helyett"
+                );
+            }
+            assert_eq!(korok.len(), 2);
+            for (kor, vart_pont) in korok.iter().zip([jobb, bal]) {
+                assert!((kor.x - vart_pont.0).abs() <= 3.0, "szemkor {kor:?}");
+                assert!((kor.y - vart_pont.1).abs() <= 3.0, "szemkor {kor:?}");
+                assert!((kor.sugar - sugar).abs() <= 2.0, "sugar {kor:?}");
+            }
+        }
         Ok(())
     }
 

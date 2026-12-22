@@ -241,16 +241,16 @@ pub const KOTESEK: &[Kotes] = &[
     Kotes {
         billentyu: "Delete",
         parancsazonosito: ParancsAzonosito::LemezrolTorles,
-        hatokor: Hatokor::RacsEsNezo,
+        hatokor: Hatokor::Racs,
         nezettipusok: CSAK_MAPPA,
         tiltasi_feltetel: TiltoFeltetel::KepCel,
         menutetelek: &["menuFileDelete"],
-        forras: "spec 3.3 0xd6daf0, spec 5: kijelölés nélkül tiltott, mappában Lomtár, cmd 0x9c9a; spec 6: a nézőben is él",
+        forras: "spec 3.3 0xd6daf0, spec 5: kijelölés nélkül tiltott, mappában Lomtár, cmd 0x9c9a; a nézőben csak Ctrl+Delete él (PicasaPy PhotoViewerKeyboard.qml, #600)",
     },
     Kotes {
         billentyu: "Delete",
         parancsazonosito: ParancsAzonosito::EltavolitasAlbumbol,
-        hatokor: Hatokor::RacsEsNezo,
+        hatokor: Hatokor::Racs,
         nezettipusok: CSAK_ALBUM,
         tiltasi_feltetel: TiltoFeltetel::KepCel,
         menutetelek: &["menuFileDelete"],
@@ -259,7 +259,7 @@ pub const KOTESEK: &[Kotes] = &[
     Kotes {
         billentyu: "Delete",
         parancsazonosito: ParancsAzonosito::EltavolitasEmberekAlbumbol,
-        hatokor: Hatokor::RacsEsNezo,
+        hatokor: Hatokor::Racs,
         nezettipusok: CSAK_EMBEREK_ALBUM,
         tiltasi_feltetel: TiltoFeltetel::KepCel,
         menutetelek: &["menuFileDelete"],

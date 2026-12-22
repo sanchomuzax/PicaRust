@@ -276,8 +276,12 @@ fn a_kotelezo_kotesek_nincsenek_a_kihagyott_listaban() {
 fn a_delete_es_az_alt_enter_a_nezoben_is_a_spec_parancsara_oldodik_fel() {
     assert_eq!(
         parancs("Delete", nezo()),
-        parancs("Ctrl+Delete", nezo()),
-        "spec 3.3 és 6: a Delete a néző menüsávos törlési parancsa"
+        None,
+        "a nézőben a sima Delete nem töröl (#600)"
+    );
+    assert!(
+        parancs("Ctrl+Delete", nezo()).is_some(),
+        "a nézőben a Ctrl+Delete töröl"
     );
     assert_eq!(
         felold("Alt+Enter", nezo()).map(|kotes| format!("{:?}", kotes.parancsazonosito)),
