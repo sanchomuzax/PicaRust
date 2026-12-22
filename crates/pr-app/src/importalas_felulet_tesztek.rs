@@ -9,11 +9,12 @@ use image::{Rgb, RgbImage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model};
 
-use super::racs_tesztek::Proba;
-use super::{Allapot, InduloAllapot};
+use crate::felulet::felulet_indulo::InduloAllapot;
+use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::ImportalasAllapot;
 use crate::importalas::{Forras, Meghajto, GOMB_IMPORT_SELECTED, GOMB_MEGSE, MEGEROSITES_CIM};
 use crate::menusor_felulet::{tetel_parancsa, Parancs};
+use crate::racsmodell::Allapot;
 use crate::MenuAllapot;
 
 type Eredmeny = Result<(), String>;
@@ -173,7 +174,7 @@ fn az_eszkoztar_gomb_a_menupont_es_ctrl_m_megnyitja_esc_es_megse_bezarja() -> Er
     proba.kezelo.utem(&proba.app);
     assert!(proba.app.global::<ImportalasAllapot>().get_nyitva());
 
-    // Mégse gomb felirata és bezárása
+    // A Bezárás gomb bezárja a panelt
     proba
         .app
         .global::<ImportalasAllapot>()
@@ -386,6 +387,7 @@ fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredme
     fs::create_dir_all(&nem_dcim).map_err(|e| e.to_string())?;
     fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
     ment_jpg(&kartya.join("DCIM").join("a.jpg"), 200, 150, [20, 120, 200])?;
+    fs::write(kartya.join("DCIM").join("jegyzet.txt"), b"x").map_err(|e| e.to_string())?;
 
     let meghajtok = vec![
         Meghajto::uj(&nem_dcim.to_string_lossy(), "Pendrive", false),
@@ -439,6 +441,16 @@ fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredme
     {
         let imp = proba.app.global::<ImportalasAllapot>();
         imp.invoke_kezi_mappanev_valtozott("Kartya".into());
+        // A „minden törlése” figyelmeztetése a program saját nevét írja (#625).
+        imp.invoke_masolas_utan_valtva(2);
+        imp.invoke_import_osszes_kerve();
+        assert!(imp.get_megerosites_nyitva());
+        let uzenet = imp.get_megerosites_uzenet();
+        assert!(
+            uzenet.contains("PicaRust") && !uzenet.contains("PicasaPy"),
+            "{uzenet}"
+        );
+        imp.invoke_megerosites_megse();
         imp.invoke_masolas_utan_valtva(1); // MasoltakTorlese
         imp.invoke_import_osszes_kerve();
         assert!(imp.get_megerosites_nyitva());
@@ -458,4 +470,25 @@ fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredme
     assert_eq!(GOMB_IMPORT_SELECTED.magyar, "Kijelöltek importálása");
     assert_eq!(GOMB_MEGSE.magyar, "Mégse");
     Ok(())
+}
+
+/// A panel Slint-feliratai a program saját nevét írják (#625).
+#[test]
+fn az_importalas_slint_feliratai_nem_a_picasapy_nevet_irjak() {
+    for (nev, forras) in [
+        ("importalas.slint", include_str!("../ui/importalas.slint")),
+        (
+            "importalas_elemek.slint",
+            include_str!("../ui/importalas_elemek.slint"),
+        ),
+        (
+            "importalas_popup.slint",
+            include_str!("../ui/importalas_popup.slint"),
+        ),
+    ] {
+        for sor in forras.lines() {
+            let kod = sor.split_once("//").map_or(sor, |(kod, _)| kod);
+            assert!(!kod.contains("PicasaPy"), "{nev}: {sor}");
+        }
+    }
 }

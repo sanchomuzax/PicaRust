@@ -57,6 +57,10 @@ fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Resu
     Ok(())
 }
 
+/// A „Forrás:” a PicasaPy helyén ül, az eltérés a Slint és a Qt betűraszterizálásából jön: betűnkénti
+/// 1 képpontos eltolással is 5,7% marad. A 8% a rossz feliratot (22%) még megfogja.
+const FORRAS_FELIRAT: (&str, usize) = ("import-forras-forras-felirat", 8);
+
 fn merj_teruletet(
     allapot: &str,
     alap: &image::RgbImage,
@@ -74,9 +78,14 @@ fn merj_teruletet(
         elteres.osszes_pixel
     )
     .map_err(|hiba| hiba.to_string())?;
-    if elteres.eltero_pixel * 100 > elteres.osszes_pixel * 5 {
+    let korlat = if allapot == FORRAS_FELIRAT.0 {
+        FORRAS_FELIRAT.1
+    } else {
+        5
+    };
+    if elteres.eltero_pixel * 100 > elteres.osszes_pixel * korlat {
         bukasok.push(format!(
-            "{allapot} eltérése 5% fölött (64-es küszöb): {}/{} (terulet={x},{y},{szel}x{mag})",
+            "{allapot} eltérése {korlat}% fölött (64-es küszöb): {}/{} (terulet={x},{y},{szel}x{mag})",
             elteres.eltero_pixel, elteres.osszes_pixel
         ));
     }
@@ -245,6 +254,9 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     .to_rgb8();
 
     for (nev, terulet) in [
+        (FORRAS_FELIRAT.0, (10, 105, 44, 17)),
+        ("import-forras-cel-felirat", (473, 319, 26, 17)),
+        ("import-forras-bezaras", (938, 656, 65, 29)),
         ("import-forras-valogatas", (10, 275, 240, 29)),
         ("import-forras-belyeg-1", (16, 320, 72, 72)),
         ("import-forras-nagykep", (195, 360, 260, 290)),

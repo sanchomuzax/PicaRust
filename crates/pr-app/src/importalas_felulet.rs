@@ -25,7 +25,7 @@ use crate::importalas_felulet_eszkozok::{
 };
 use crate::importalas_felulet_munkas::{
     beolvas_forrast, dekodol_kep_dobozba, konyvtar_fajlok_meretbol, rendszermappak_alap,
-    vegrehajt_importot, BeolvasasiEredmeny, ImportMasolando, ImportMunkaEsemeny,
+    szabad_bajt, vegrehajt_importot, BeolvasasiEredmeny, ImportMasolando, ImportMunkaEsemeny,
     ImportVegrehajtasiKerelem,
 };
 use crate::picasa_atvetel_felulet::konyvtarvalaszto;
@@ -41,6 +41,10 @@ use tukrozes::rgb_bol_kep;
 
 #[path = "importalas_felulet_kezelok.rs"]
 mod kezelok;
+
+#[cfg(test)]
+#[path = "importalas_felulet_tesztek.rs"]
+mod tesztek;
 
 const BELYEG_DOBOZ: u32 = 144;
 const NAGY_KEP_DOBOZ: u32 = 800;
@@ -448,6 +452,7 @@ impl ImportalasBelso {
             forras_torolheto: self.panel.torolheto_forras(),
             tetelek,
             torlendo_fajlok: self.torlendo_fajlok.clone(),
+            szabad_hely: szabad_bajt,
         };
         let ki = self.ki.clone();
         std::thread::spawn(move || {
@@ -466,7 +471,8 @@ impl ImportalasBelso {
             Keres::Kerdez { kerdes, parancs } => {
                 self.fuggo_parancs = Some(parancs);
                 allapot.set_megerosites_cim(kerdes.cim.magyar.into());
-                allapot.set_megerosites_uzenet(kerdes.uzenet.magyar.into());
+                let uzenet = crate::programnev::felirat(&kerdes.uzenet.magyar);
+                allapot.set_megerosites_uzenet(uzenet.into());
                 allapot.set_megerosites_igen(kerdes.igen.magyar.into());
                 allapot.set_megerosites_nyitva(true);
             }

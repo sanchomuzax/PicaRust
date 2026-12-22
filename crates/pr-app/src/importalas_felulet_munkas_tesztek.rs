@@ -64,7 +64,20 @@ fn kerelem(
         forras_torolheto: true,
         tetelek,
         torlendo_fajlok,
+        szabad_hely: |_| None,
     }
+}
+
+/// A célmappa bejegyzései név szerint; hiányzó mappa üres lista.
+fn nevek(mappa: &Path) -> Vec<String> {
+    let mut nevek: Vec<String> = fs::read_dir(mappa)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|bejegyzes| bejegyzes.file_name().to_string_lossy().into_owned())
+        .collect();
+    nevek.sort();
+    nevek
 }
 
 fn futtat(kerelem: &ImportVegrehajtasiKerelem) -> Result<(usize, usize, Vec<String>), String> {
@@ -162,5 +175,95 @@ fn a_masolat_megtartja_a_forras_modositasi_idejet() -> Eredmeny {
         .and_then(|adat| adat.modified())
         .map_err(|e| e.to_string())?;
     assert_eq!(ido, regi);
+    Ok(())
+}
+
+// A `/proc/self/mem` rendes fájlnak látszik, de az olvasása hibázik: a célfájl már létrejött,
+// amikor a másolás elbukik.
+#[cfg(target_os = "linux")]
+#[test]
+fn sikertelen_masolas_nem_hagy_csonka_fajlt_a_celmappaban() -> Eredmeny {
+    let m = Mappa::uj("csonka")?;
+    let jo = m.0.join("forras/jo.jpg");
+    ir(&jo, b"kep")?;
+    let rossz = m.0.join("forras/rossz.jpg");
+    std::os::unix::fs::symlink("/proc/self/mem", &rossz).map_err(|e| e.to_string())?;
+    let k = kerelem(
+        &m.0,
+        MasolasUtan::MasoltTorlese,
+        vec![tetel(&jo), tetel(&rossz)],
+        Vec::new(),
+    );
+
+    let (masolt, hibas, _) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 1));
+    assert_eq!(nevek(&m.0.join("cel/uj")), ["jo.jpg"]);
+    assert!(jo.is_file() && fs::symlink_metadata(&rossz).is_ok());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_masolat_sem_fajlt_sem_torott_hivatkozast_nem_ir_felul() -> Eredmeny {
+    let m = Mappa::uj("felulir")?;
+    let forras = m.0.join("forras/kep.jpg");
+    ir(&forras, b"uj")?;
+    let cel = m.0.join("cel/uj");
+    ir(&cel.join("kep.jpg"), b"regi")?;
+    let maskol = m.0.join("cel/maskol.jpg");
+    std::os::unix::fs::symlink(&maskol, cel.join("kep-1.jpg")).map_err(|e| e.to_string())?;
+    let k = kerelem(&m.0, MasolasUtan::Marad, vec![tetel(&forras)], Vec::new());
+
+    let (masolt, hibas, _) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 0));
+    assert!(!maskol.exists(), "a törött hivatkozáson át írt");
+    assert_eq!(nevek(&cel), ["kep-1.jpg", "kep-2.jpg", "kep.jpg"]);
+    assert_eq!(
+        fs::read(cel.join("kep.jpg")).map_err(|e| e.to_string())?,
+        b"regi"
+    );
+    assert_eq!(
+        fs::read(cel.join("kep-2.jpg")).map_err(|e| e.to_string())?,
+        b"uj"
+    );
+    Ok(())
+}
+
+#[test]
+fn keves_hely_eseten_semmi_nem_masolodik_es_a_forras_marad() -> Eredmeny {
+    let m = Mappa::uj("hely")?;
+    let elso = m.0.join("forras/a.jpg");
+    ir(&elso, b"kepkep")?;
+    let masodik = m.0.join("forras/b.jpg");
+    ir(&masodik, b"kepkep")?;
+    let k = ImportVegrehajtasiKerelem {
+        szabad_hely: |_| Some(11),
+        ..kerelem(
+            &m.0,
+            MasolasUtan::MindTorlese,
+            vec![tetel(&elso), tetel(&masodik)],
+            vec![elso.clone(), masodik.clone()],
+        )
+    };
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (0, 2));
+    assert_eq!(
+        reszletek,
+        ["Sajnáljuk, nincs elég szabad lemezhely a képek biztonságos letöltéséhez."]
+    );
+    assert!(!m.0.join("cel").exists(), "a célban nem jöhet létre semmi");
+    assert!(elso.is_file() && masodik.is_file());
+
+    // Pontosan elég hely: másol.
+    let eleg = ImportVegrehajtasiKerelem {
+        szabad_hely: |_| Some(12),
+        ..k
+    };
+    let (masolt, hibas, _) = futtat(&eleg)?;
+    assert_eq!((masolt, hibas), (2, 0));
     Ok(())
 }

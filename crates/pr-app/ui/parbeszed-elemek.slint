@@ -4,6 +4,8 @@
 export component PicasaGomb inherits Rectangle {
     in property <string> felirat;
     in property <bool> engedelyezett: true;
+    // vízszintes finomhangolás, ahol a Qt törtszélességű szövege 1 képponttal odébb ül (#629)
+    in property <length> felirat-eltolas: 0px;
     callback kattintva();
 
     property <bool> lenyomva: root.engedelyezett && terulet.pressed;
@@ -35,7 +37,7 @@ export component PicasaGomb inherits Rectangle {
         background: #d6d6d6;
     }
     Text {
-        x: (parent.width - self.width) / 2;
+        x: (parent.width - self.width) / 2 + root.felirat-eltolas;
         // a PicasaPy alapvonala a középnél 1 képponttal lejjebb van
         y: (parent.height - self.height) / 2 + 1px;
         text: root.felirat;

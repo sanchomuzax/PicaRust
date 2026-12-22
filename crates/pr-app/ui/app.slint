@@ -14,8 +14,7 @@ import {
     KeptalcaMuveletsor, KeptalcaMenuReteg, Eszkoztipp,
     NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot,
-    ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasPopupReteg,
+    VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
@@ -364,12 +363,9 @@ export component AppWindow inherits Window {
                     event.modifiers.alt);
                 return accept;
             }
-            if (ImportalasAllapot.nyitva) {
-                if (ImportalasAllapot.billentyu(event.text, MenuAllapot.nyitott < 0)) { return accept; }
-                if (ImportalasAllapot.kezi-mezo-fokuszban) { return reject; }
-            }
+            if (ImportalasAllapot.nyitva && ImportalasAllapot.billentyu(event.text, MenuAllapot.nyitott < 0)) { return accept; }
             // amit a kereső- vagy leírásmező nem kér magának, az sem könyvtári parancs
-            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban) {
+            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban || (ImportalasAllapot.nyitva && ImportalasAllapot.kezi-mezo-fokuszban)) {
                 return reject;
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
@@ -436,10 +432,7 @@ export component AppWindow inherits Window {
             width: parent.width;
             height: 35px;
             background: #f6f6f6;
-            import-gomb := ImportEszkoztarGomb {
-                x: 6px;
-                y: 9px;
-            }
+            import-gomb := ImportEszkoztarGomb { x: 6px; y: 9px; }
             nezetvalto := Nezetvalto {
                 x: 160px;
                 y: 9px;
@@ -645,13 +638,7 @@ export component AppWindow inherits Window {
             vissza => { root.vissza(); }
         }
 
-        // A forrás-importáló panel a központi munkaterületen nyílik, az eszköztár és a tálca között (#629).
-        if ImportalasAllapot.nyitva: ImportalasPanel {
-            x: 0px;
-            y: MenuAllapot.magassag + 35px;
-            width: root.width;
-            height: root.height - MenuAllapot.magassag - 35px - 105px;
-        }
+        if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
         MenuSor {
@@ -665,11 +652,8 @@ export component AppWindow inherits Window {
         // PicasaPy-ban a gomb teteje y=38, a buborék teteje y=14), ezért a menüsor után rajzolódik.
         // Az ablakbeli y a nézetváltó tényleges helyéből jön: a menüsor alja + a nézetváltó y-ja.
         if import-gomb.sugo-szoveg != "": Eszkoztipp {
-            x: clamp(import-gomb.x + import-gomb.width / 2 - self.width / 2,
-                4px, root.width - self.width);
-            y: MenuAllapot.magassag + import-gomb.y + import-gomb.height + 4px;
-            szoveg: import-gomb.sugo-szoveg;
-        }
+            x: clamp(import-gomb.x + import-gomb.width / 2 - self.width / 2, 4px, root.width - self.width);
+            y: MenuAllapot.magassag + import-gomb.y + import-gomb.height + 4px; szoveg: import-gomb.sugo-szoveg; }
         if nezetvalto.sugo-szoveg != "": Eszkoztipp {
             x: clamp(nezetvalto.x + nezetvalto.sugo-kozep - self.width / 2,
                 0px, root.width - self.width);
@@ -728,12 +712,6 @@ export component AppWindow inherits Window {
         }
 
         // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
-        if ImportalasAllapot.nyitva: ImportalasPopupReteg {
-            x: 0px;
-            y: 0px;
-            width: root.width;
-            height: root.height;
-        }
         ModalisRetegek {
             x: 0px;
             y: 0px;

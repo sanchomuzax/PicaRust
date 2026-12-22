@@ -2,13 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use image::codecs::jpeg::JpegEncoder;
-use image::RgbImage;
 use pr_ini::iras::dokumentum_frissit;
 use pr_scan::fajltipusok::{media_fajta, Fajta};
 use pr_scan::modositasi_ido_ns;
@@ -25,6 +22,13 @@ const FORRAS_ERINTETLEN: &str =
     "Mivel legalább egy kép másolása nem sikerült, a forrásfájlok érintetlenek maradtak.";
 /// Ennyi hibasor jelenik meg (PicasaPy `_IMPORT_FAILED_DETAILS_LIMIT`).
 const HIBASOR_KORLAT: usize = 5;
+/// A PicasaPy hibaüzenete, ha a forrásfájlok nem férnek el a célban.
+const NINCS_ELEG_HELY: &str =
+    "Sajnáljuk, nincs elég szabad lemezhely a képek biztonságos letöltéséhez.";
+
+#[path = "importalas_felulet_fajlok.rs"]
+mod fajlok;
+pub(crate) use fajlok::szabad_bajt;
 
 #[derive(Debug, Clone)]
 pub(crate) struct BeolvasottTetel {
@@ -71,6 +75,8 @@ pub(crate) struct ImportVegrehajtasiKerelem {
     pub(crate) forras_torolheto: bool,
     pub(crate) tetelek: Vec<ImportMasolando>,
     pub(crate) torlendo_fajlok: Vec<PathBuf>,
+    /// A cél meghajtóján szabad bájtok; `None`, ha nem állapítható meg.
+    pub(crate) szabad_hely: fn(&Path) -> Option<u64>,
 }
 
 pub(crate) enum ImportMunkaEsemeny {
@@ -381,81 +387,6 @@ pub(crate) fn dekodol_kep_dobozba(
     Some((szel, mag, kep.into_raw()))
 }
 
-fn egyedi_cel(cel_mappa: &Path, forras: &Path) -> PathBuf {
-    let torzs = forras
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "import".to_owned());
-    let kiterj = forras
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
-    let elso = cel_mappa.join(format!("{torzs}{kiterj}"));
-    if !elso.exists() {
-        return elso;
-    }
-    let mut sorszam = 1usize;
-    loop {
-        let jelolt = cel_mappa.join(format!("{torzs}-{sorszam}{kiterj}"));
-        if !jelolt.exists() {
-            return jelolt;
-        }
-        sorszam += 1;
-    }
-}
-
-fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32) -> Result<u64, String> {
-    if hatar > 0 {
-        if let Ok(kep) = dekodol_tajolva(forras, u16::MAX) {
-            if kep.width().max(kep.height()) > hatar {
-                let kicsi = kicsinyit(kep, hatar, hatar);
-                ment_atmeretezettet(&kicsi, forras, cel)?;
-                return fs::metadata(cel)
-                    .map(|m| m.len())
-                    .map_err(|e| e.to_string());
-            }
-        }
-    }
-    let bajt = fs::copy(forras, cel).map_err(|e| format!("{}: {e}", forras.display()))?;
-    idot_atvisz(forras, cel);
-    Ok(bajt)
-}
-
-/// A PicasaPy `copy2` a módosítási időt is átviszi (a dátum szerinti nézet ebből dolgozik).
-/// Windowson a `fs::copy` ezt magától megteszi.
-fn idot_atvisz(forras: &Path, cel: &Path) {
-    if !cfg!(unix) {
-        return;
-    }
-    let atvitel = fs::metadata(forras)
-        .and_then(|adat| adat.modified())
-        .and_then(|ido| fs::File::open(cel)?.set_modified(ido));
-    if let Err(e) = atvitel {
-        naplo(&format!(
-            "import: a módosítási idő nem vihető át ({}): {e}",
-            cel.display()
-        ));
-    }
-}
-
-fn ment_atmeretezettet(kep: &RgbImage, forras: &Path, cel: &Path) -> Result<(), String> {
-    let kiterj = forras
-        .extension()
-        .map(|k| k.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    if matches!(kiterj.as_str(), "jpg" | "jpeg" | "jpe") {
-        let fajl = fs::File::create(cel).map_err(|e| e.to_string())?;
-        let iro = BufWriter::new(fajl);
-        let encoder = JpegEncoder::new_with_quality(iro, 90);
-        kep.write_with_encoder(encoder)
-            .map_err(|e| format!("JPEG mentési hiba: {e}"))?;
-        return Ok(());
-    }
-    kep.save(cel)
-        .map_err(|e| format!("Átméretezett kép mentési hiba: {e}"))
-}
-
 fn ini_beallitasok_mentese(
     cel_mappa: &Path,
     beallitasok: &[(String, u8, bool)],
@@ -487,6 +418,17 @@ pub(crate) fn vegrehajt_importot(
     kerelem: &ImportVegrehajtasiKerelem,
     esemeny_ki: &Sender<ImportMunkaEsemeny>,
 ) {
+    let forrasok = kerelem.tetelek.iter().map(|t| t.forras.as_path());
+    if !fajlok::van_eleg_hely(forrasok, &kerelem.cel_gyoker, kerelem.szabad_hely) {
+        let _ = esemeny_ki.send(ImportMunkaEsemeny::ImportKesz {
+            generacio: kerelem.generacio,
+            masolt: 0,
+            hibas: kerelem.tetelek.len(),
+            hiba_reszletek: vec![NINCS_ELEG_HELY.to_owned()],
+            gyoker_frissitve: false,
+        });
+        return;
+    }
     let osszes = kerelem.tetelek.len();
     let kezdet = Instant::now();
     let mut masolt_bajt = 0u64;
@@ -505,8 +447,8 @@ pub(crate) fn vegrehajt_importot(
         let cel_mappa = kerelem.cel_gyoker.join(almappa);
         let eredmeny: Result<(), String> = (|| {
             fs::create_dir_all(&cel_mappa).map_err(|e| format!("{}: {e}", cel_mappa.display()))?;
-            let cel_ut = egyedi_cel(&cel_mappa, &tetel.forras);
-            let bajt = masol_vagy_atmeretez(&tetel.forras, &cel_ut, kerelem.atmeretezes_hatar)?;
+            let (cel_ut, bajt) =
+                fajlok::masol_a_mappaba(&cel_mappa, &tetel.forras, kerelem.atmeretezes_hatar)?;
             masolt_bajt += bajt;
             if tetel.csillagos || tetel.forgatas % 4 != 0 {
                 if let Some(nev) = cel_ut.file_name().map(|n| n.to_string_lossy().into_owned()) {

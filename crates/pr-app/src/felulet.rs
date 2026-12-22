@@ -50,7 +50,7 @@ mod athelyezes_felulet;
 pub(crate) mod felulet_indulo;
 #[path = "importalas_felulet.rs"]
 pub(crate) mod importalas_felulet;
-use felulet_indulo::{InduloAllapot, UtemezettMappa};
+use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 
@@ -604,37 +604,6 @@ impl Kezelo {
     }
 }
 
-fn kovetkezo_mappa_utem(mappak: &mut VecDeque<UtemezettMappa>) -> Vec<UtemezettMappa> {
-    let mut utem = Vec::new();
-    let mut kep_db = 0;
-    while utem.len() < MAX_MAPPANKENTI_UTEM {
-        let Some(mut kovetkezo) = mappak.pop_front() else {
-            break;
-        };
-        let hatralevo = kovetkezo.mappa.fotok.len();
-        let szabad = MAX_KEPENKENTI_UTEM.saturating_sub(kep_db);
-        if hatralevo > szabad && szabad > 0 {
-            let folytatas = kovetkezo.mappa.fotok.split_off(szabad);
-            mappak.push_front(UtemezettMappa {
-                mappa: Mappa {
-                    ut: kovetkezo.mappa.ut.clone(),
-                    nev: kovetkezo.mappa.nev.clone(),
-                    fotok: folytatas,
-                },
-                teljes_kep_db: kovetkezo.teljes_kep_db,
-            });
-            utem.push(kovetkezo);
-            break;
-        }
-        kep_db += hatralevo;
-        utem.push(kovetkezo);
-        if kep_db >= MAX_KEPENKENTI_UTEM {
-            break;
-        }
-    }
-    utem
-}
-
 pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let app = AppWindow::new()?;
 
@@ -809,10 +778,6 @@ mod nezetmenu_felulet_tesztek;
 #[cfg(test)]
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;
-
-#[cfg(test)]
-#[path = "importalas_felulet_tesztek.rs"]
-mod importalas_felulet_tesztek;
 
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]

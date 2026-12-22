@@ -1,12 +1,12 @@
 //! A gyűjtemény induló betöltésének ütemezési és hibakezelési állapota.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use crate::munkasok::{self, Foto, InduloAdat, Mappa};
 use crate::racsmodell::Allapot;
 
-use super::konyvtar_valtozas;
+use super::{konyvtar_valtozas, MAX_KEPENKENTI_UTEM, MAX_MAPPANKENTI_UTEM};
 
 #[derive(Default)]
 pub(crate) struct InduloAllapot {
@@ -125,4 +125,36 @@ impl InduloAllapot {
         }
         eredmeny
     }
+}
+
+/// A következő időzítőütem mappái: legfeljebb a mappa- és képkorlát, a nagy mappa felosztva.
+pub(super) fn kovetkezo_mappa_utem(mappak: &mut VecDeque<UtemezettMappa>) -> Vec<UtemezettMappa> {
+    let mut utem = Vec::new();
+    let mut kep_db = 0;
+    while utem.len() < MAX_MAPPANKENTI_UTEM {
+        let Some(mut kovetkezo) = mappak.pop_front() else {
+            break;
+        };
+        let hatralevo = kovetkezo.mappa.fotok.len();
+        let szabad = MAX_KEPENKENTI_UTEM.saturating_sub(kep_db);
+        if hatralevo > szabad && szabad > 0 {
+            let folytatas = kovetkezo.mappa.fotok.split_off(szabad);
+            mappak.push_front(UtemezettMappa {
+                mappa: Mappa {
+                    ut: kovetkezo.mappa.ut.clone(),
+                    nev: kovetkezo.mappa.nev.clone(),
+                    fotok: folytatas,
+                },
+                teljes_kep_db: kovetkezo.teljes_kep_db,
+            });
+            utem.push(kovetkezo);
+            break;
+        }
+        kep_db += hatralevo;
+        utem.push(kovetkezo);
+        if kep_db >= MAX_KEPENKENTI_UTEM {
+            break;
+        }
+    }
+    utem
 }

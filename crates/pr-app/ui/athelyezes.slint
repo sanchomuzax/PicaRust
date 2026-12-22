@@ -6,6 +6,7 @@ import { UjMappaAllapot, UjMappaParbeszed } from "uj-mappa.slint";
 import { NaptarNap } from "naptar.slint";
 import { VagasAllapot } from "vagas.slint";
 import { VagasParbeszedReteg } from "vagas_parbeszedek.slint";
+import { ImportalasAllapot, ImportalasPopupReteg } from "importalas.slint";
 
 export { TarsitasAllapot, UjMappaAllapot, NaptarNap }
 
@@ -182,6 +183,13 @@ export component AthelyezesReteg inherits Rectangle {
 
 // A főablak legfelső modális ablakai: a Társítás és az áthelyezés.
 export component ModalisRetegek inherits Rectangle {
+    // az importálás lenyílói és törlési kérdése (#629)
+    if ImportalasAllapot.nyitva: ImportalasPopupReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
     TarsitasReteg {
         x: 0px;
         y: 0px;

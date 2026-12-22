@@ -70,7 +70,7 @@ export component ImportalasPanel inherits Rectangle {
                 height: 29px;
                 spacing: 8px;
 
-                SorFelirat { szoveg: "Importálás innen:"; }
+                SorFelirat { szoveg: "Forrás:"; }
                 SorFelirat {
                     horizontal-stretch: 1;
                     szoveg: ImportalasAllapot.forras-utvonal;
@@ -165,15 +165,15 @@ export component ImportalasPanel inherits Rectangle {
                 height: 15px;
                 betumeret: 11px;
                 szin: #7a776f;
-                szoveg: "A már a PicasaPy-ba importált fényképek kizárása";
+                szoveg: "A már a PicaRustba importált fényképek kizárása";
             }
 
             if ImportalasAllapot.van-forras && ImportalasAllapot.masodpeldany-db > 0: SorFelirat {
                 height: 17px;
                 szin: #7a776f;
                 szoveg: ImportalasAllapot.masodpeldany-db == 1
-                    ? "Ebből 1 már szerepel a PicasaPyban (duplikátum)"
-                    : "Ebből " + ImportalasAllapot.masodpeldany-db + " már szerepel a PicasaPyban (duplikátum)";
+                    ? "Ebből 1 már szerepel a PicaRustban (duplikátum)"
+                    : "Ebből " + ImportalasAllapot.masodpeldany-db + " már szerepel a PicaRustban (duplikátum)";
             }
 
             if ImportalasAllapot.van-hiba: Text {
@@ -485,7 +485,7 @@ export component ImportalasPanel inherits Rectangle {
                         height: 29px;
                         spacing: 8px;
 
-                        SorFelirat { szoveg: "Importálás ide:"; }
+                        SorFelirat { eltolas: 2px; szoveg: "Cél:"; }
                         Rectangle { horizontal-stretch: 1; }
                         if ImportalasAllapot.elozmeny-celok.length > 0: Legordulo {
                             width: 180px;
@@ -747,7 +747,8 @@ export component ImportalasPanel inherits Rectangle {
                             PicasaGomb {
                                 width: 65px;
                                 height: 29px;
-                                felirat: "Mégse";
+                                felirat: "Bezárás";
+                                felirat-eltolas: 1px;
                                 kattintva => { ImportalasAllapot.bezaras-kerve(); }
                             }
                         }
