@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pr_index::{
     album_mappa_adatok_mappakbol, mappa_rendezes::MappaRendezesiSor, Hiba, Index,
@@ -16,12 +16,24 @@ use crate::albumlista::{self, AlbumDefinicio, AlbumFotoAdat, AlbumLista, AlbumMa
 use crate::munkasok::{Mappa, INDEX_FAJL};
 use crate::{index_sor, naplo, oldalsav};
 
+#[cfg(test)]
+std::thread_local! {
+    static TESZT_OLVASOTTRA_HIBA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn teszt_olvasottra_hiba_egyszer() {
+    TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.set(true));
+}
+
 /// A mappák ini-fájljai a bejárás szerint (`pr_scan`, `pr_index`).
 const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
 /// Ennyi egymás utáni indexhiba után a lista index nélkül, az ini-kből készül el. A programon
 /// belül az index a közös soron megy (`index_sor`), a zárat csak másik program foghatja, és az
 /// átmeneti.
 const INDEX_PROBAK: u8 = 3;
+const INDEX_PROBA_VARAKOZAS_KEZDETI: Duration = Duration::from_secs(2);
+const INDEX_PROBA_VARAKOZAS_MAX: Duration = Duration::from_secs(60);
 
 /// Az ini-fájlok módosítási ideje és mérete.
 type Ujjlenyomat = BTreeMap<PathBuf, (i128, u64)>;
@@ -30,7 +42,7 @@ struct IndexEredmeny {
     sorok: Vec<MappaRendezesiSor>,
     lista: AlbumLista,
     csillagos: HashSet<PathBuf>,
-    /// Az indexben olvasatlanra jelölt mappák, az induló frissítés után olvasva.
+    /// Az indexfrissítés után olvasatlanra jelölt mappák.
     olvasatlan: HashSet<PathBuf>,
 }
 
@@ -43,6 +55,17 @@ pub(crate) struct AlbumForras {
     indulo_olvasatlan: HashSet<PathBuf>,
     fuggoben: bool,
     sikertelen: u8,
+    index_elmaradt: bool,
+    utolso_index_frissult: bool,
+    olvasatlan_potlas_jelentendo: bool,
+    fuggoben_ujabb_kep_mentes_elakadt: HashSet<PathBuf>,
+    /// Az olvasottra állítás döntésekor ismert képek, amíg a függő bejegyzés fel nem dolgozódik:
+    /// amit a hiba és az újrapróbálás között más szál indexel, az nem számít látottnak.
+    olvasottra_dontes_kepei: HashMap<PathBuf, HashSet<PathBuf>>,
+    indexhiba_varakozas: Duration,
+    kovetkezo_indexproba: Option<Instant>,
+    #[cfg(test)]
+    indexproba_db: usize,
 }
 
 impl AlbumForras {
@@ -55,6 +78,15 @@ impl AlbumForras {
             indulo_olvasatlan: HashSet::new(),
             fuggoben: false,
             sikertelen: 0,
+            index_elmaradt: false,
+            utolso_index_frissult: false,
+            olvasatlan_potlas_jelentendo: false,
+            fuggoben_ujabb_kep_mentes_elakadt: HashSet::new(),
+            olvasottra_dontes_kepei: HashMap::new(),
+            indexhiba_varakozas: INDEX_PROBA_VARAKOZAS_KEZDETI,
+            kovetkezo_indexproba: None,
+            #[cfg(test)]
+            indexproba_db: 0,
         }
     }
 
@@ -65,21 +97,38 @@ impl AlbumForras {
     ) -> (Vec<MappaRendezesiSor>, AlbumLista, HashSet<PathBuf>) {
         // az ujjlenyomat az olvasás előtt készül, így a közben történt írás nem vész el
         self.inik = ini_ujjlenyomat(mappak, &self.inik);
+        self.indexhiba_varakozas = INDEX_PROBA_VARAKOZAS_KEZDETI;
+        self.kovetkezo_indexproba = None;
+        self.olvasatlan_potlas_jelentendo = false;
+        #[cfg(test)]
+        {
+            self.indexproba_db += 1;
+        }
+        let (eredmeny, index_frissult) = match self.indexbol(mappak) {
+            Ok(eredmeny) => (eredmeny, true),
+            Err(hiba) => {
+                naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
+                self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
+                let (lista, csillagos) = index_nelkul(mappak);
+                (
+                    IndexEredmeny {
+                        sorok: oldalsav::rendezesi_sorok_mappakbol(mappak),
+                        lista,
+                        csillagos,
+                        olvasatlan: HashSet::new(),
+                    },
+                    false,
+                )
+            }
+        };
         let IndexEredmeny {
             sorok,
             lista,
             csillagos,
             olvasatlan,
-        } = self.indexbol(mappak, true).unwrap_or_else(|hiba| {
-            naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
-            let (lista, csillagos) = index_nelkul(mappak);
-            IndexEredmeny {
-                sorok: oldalsav::rendezesi_sorok_mappakbol(mappak),
-                lista,
-                csillagos,
-                olvasatlan: HashSet::new(),
-            }
-        });
+        } = eredmeny;
+        self.index_elmaradt = !index_frissult;
+        self.utolso_index_frissult = index_frissult;
         self.csillagos = csillagos.clone();
         self.rejtett_mappak = lista.rejtett_mappak().clone();
         self.indulo_olvasatlan = olvasatlan;
@@ -91,6 +140,16 @@ impl AlbumForras {
         &self.indulo_olvasatlan
     }
 
+    /// Igaz, ha a legelső sikeres pótló indexolvasás olvasatlan listáját felületre kell küldeni.
+    pub(crate) fn olvasatlan_potlas_jelentendo(&mut self) -> bool {
+        std::mem::take(&mut self.olvasatlan_potlas_jelentendo)
+    }
+
+    /// Igaz, ha a legutóbbi `frissites` valóban frissítette az indexet (nem tartalék visszaesés).
+    pub(crate) fn utolso_index_frissult(&self) -> bool {
+        self.utolso_index_frissult
+    }
+
     /// Új albumlista, ha a képek vagy az ini-fájlok változtak az előző olvasás óta.
     pub(crate) fn frissites(
         &mut self,
@@ -100,18 +159,42 @@ impl AlbumForras {
         let inik = ini_ujjlenyomat(mappak, &self.inik);
         self.fuggoben |= kepek_valtoztak || inik != self.inik;
         self.inik = inik;
-        if !self.fuggoben {
+        if !self.fuggoben && !self.index_elmaradt {
             return None;
         }
-        let (lista, csillagos) = match self.indexbol(mappak, false) {
+        if !self.fuggoben
+            && self
+                .kovetkezo_indexproba
+                .is_some_and(|kovetkezo| Instant::now() < kovetkezo)
+        {
+            return None;
+        }
+        #[cfg(test)]
+        {
+            self.indexproba_db += 1;
+        }
+        let indexpotlas = self.index_elmaradt;
+        let (lista, csillagos, index_frissult) = match self.indexbol(mappak) {
             Ok(IndexEredmeny {
-                lista, csillagos, ..
+                lista,
+                csillagos,
+                olvasatlan,
+                ..
             }) => {
-                self.rejtett_mappak = lista.rejtett_mappak().clone();
-                (lista, csillagos)
+                self.indulo_olvasatlan = olvasatlan;
+                self.olvasatlan_potlas_jelentendo = indexpotlas;
+                (lista, csillagos, true)
             }
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
+                if !self.fuggoben {
+                    self.indexhiba_varakozas = self
+                        .indexhiba_varakozas
+                        .saturating_mul(2)
+                        .min(INDEX_PROBA_VARAKOZAS_MAX);
+                    self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
+                    return None;
+                }
                 self.sikertelen += 1;
                 if self.sikertelen < INDEX_PROBAK {
                     return None;
@@ -120,11 +203,20 @@ impl AlbumForras {
                     mappak.iter().map(|mappa| mappa.ut.clone()).collect();
                 let mut rejtett = rejtett_mappak_az_ini_bol(mappak);
                 rejtett.extend(self.rejtett_mappak.intersection(&jelenlegi).cloned());
-                index_nelkul_mappakkal(mappak, rejtett)
+                let (lista, csillagos) = index_nelkul_mappakkal(mappak, rejtett);
+                (lista, csillagos, false)
             }
         };
         self.fuggoben = false;
         self.sikertelen = 0;
+        self.index_elmaradt = !index_frissult;
+        self.utolso_index_frissult = index_frissult;
+        if index_frissult {
+            self.indexhiba_varakozas = INDEX_PROBA_VARAKOZAS_KEZDETI;
+            self.kovetkezo_indexproba = None;
+        } else {
+            self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
+        }
         self.csillagos = csillagos;
         self.rejtett_mappak = lista.rejtett_mappak().clone();
         Some(lista)
@@ -134,18 +226,80 @@ impl AlbumForras {
         self.csillagos.clone()
     }
 
-    fn indexbol(&self, mappak: &[Mappa], indulo: bool) -> Result<IndexEredmeny, Hiba> {
+    fn indexbol(&mut self, mappak: &[Mappa]) -> Result<IndexEredmeny, Hiba> {
         // az őr az index lezárása után enged tovább
         let _sor = index_sor::sorra_var(&self.index_ut);
         let mut index = Index::megnyit(&self.index_ut)?;
-        index.frissit(mappak)?;
+        let mut fuggoben_olvasott =
+            crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&self.index_ut);
+        let fuggoben_mappak: HashSet<PathBuf> = fuggoben_olvasott
+            .iter()
+            .map(|tetel| tetel.mappa.clone())
+            .collect();
+        self.fuggoben_ujabb_kep_mentes_elakadt
+            .retain(|mappa| fuggoben_mappak.contains(mappa));
+        self.olvasottra_dontes_kepei
+            .retain(|mappa, _| fuggoben_mappak.contains(mappa));
+        for tetel in &mut fuggoben_olvasott {
+            tetel.ujabb_kep |= self
+                .fuggoben_ujabb_kep_mentes_elakadt
+                .contains(&tetel.mappa);
+        }
+        let (utolag_olvasottra, ujabb_kepek) = utolag_olvasottra_mappak(
+            &index,
+            mappak,
+            &fuggoben_olvasott,
+            &self.olvasottra_dontes_kepei,
+        )?;
+        for mappa in &utolag_olvasottra {
+            if let Some(elem) = mappak.iter().find(|elem| elem.ut == *mappa) {
+                self.olvasottra_dontes_kepei
+                    .entry(mappa.clone())
+                    .or_insert_with(|| elem.fotok.iter().map(|foto| foto.ut.clone()).collect());
+            }
+        }
+        let jeloles_elakadt = !ujabb_kepek.is_empty() && !self.ujabb_kepet_jelol(&ujabb_kepek);
+        let frissites = index.frissit(mappak);
+        if jeloles_elakadt {
+            // a frissítés után az index már ismeri az újabb képet: ha a jelölés most sem jut
+            // lemezre, és a program a következő indexolvasás előtt kilép, a bejegyzés
+            // újraindításkor olvasottra állítaná a mappát
+            let _ = self.ujabb_kepet_jelol(&ujabb_kepek);
+        }
+        frissites?;
+        for mappa in &utolag_olvasottra {
+            #[cfg(test)]
+            if TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.replace(false)) {
+                return Err(Hiba::Lekerdezes(
+                    "szimulált olvasottra állítási hiba".to_owned(),
+                ));
+            }
+            index.olvasottra_allit(mappa)?;
+        }
+        if !fuggoben_olvasott.is_empty() {
+            let ujabb_mappak: HashSet<PathBuf> = ujabb_kepek
+                .iter()
+                .map(|tetel| tetel.mappa.clone())
+                .collect();
+            let feldolgozott = fuggoben_olvasott
+                .iter()
+                .cloned()
+                .map(|mut tetel| {
+                    tetel.ujabb_kep |= ujabb_mappak.contains(&tetel.mappa);
+                    tetel
+                })
+                .collect::<Vec<_>>();
+            if let Err(hiba) =
+                crate::olvasatlan_torles::fuggoben_olvasott_torol(&self.index_ut, &feldolgozott)
+            {
+                naplo(&format!(
+                    "a feldolgozott függő olvasott mappák törlése nem sikerült: {hiba}"
+                ));
+            }
+        }
         // a jelölést a frissítés írja (új kép), ezért csak utána olvasható; a keresőszál is
         // frissít, így a jelölés az indexben él, nem az induló összevetésben
-        let olvasatlan = if indulo {
-            index.olvasatlan_mappak()?
-        } else {
-            HashSet::new()
-        };
+        let olvasatlan = index.olvasatlan_mappak()?;
         let sorok = index.mappa_rendezesi_sorok(true)?;
         let lathato_mappak: HashSet<PathBuf> = index
             .mappa_rendezesi_sorok(false)?
@@ -183,6 +337,94 @@ impl AlbumForras {
             olvasatlan,
         })
     }
+}
+
+impl AlbumForras {
+    /// Lemezre írja, hogy a függő bejegyzések mappáiba újabb kép érkezett. Hamis, ha az írás nem
+    /// sikerült: ekkor megjegyzi a mappákat, és a következő indexolvasás újra megpróbálja.
+    fn ujabb_kepet_jelol(
+        &mut self,
+        ujabb_kepek: &[crate::olvasatlan_torles::FuggobenOlvasott],
+    ) -> bool {
+        match crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
+            &self.index_ut,
+            ujabb_kepek,
+        ) {
+            Ok(()) => {
+                for tetel in ujabb_kepek {
+                    self.fuggoben_ujabb_kep_mentes_elakadt.remove(&tetel.mappa);
+                }
+                true
+            }
+            Err(hiba) => {
+                for tetel in ujabb_kepek {
+                    self.fuggoben_ujabb_kep_mentes_elakadt
+                        .insert(tetel.mappa.clone());
+                }
+                naplo(&format!(
+                    "a függő olvasott mappák újabb képjelölése nem sikerült: {hiba}"
+                ));
+                false
+            }
+        }
+    }
+}
+
+fn utolag_olvasottra_mappak(
+    index: &Index,
+    mappak: &[Mappa],
+    fuggoben_olvasott: &[crate::olvasatlan_torles::FuggobenOlvasott],
+    dontes_kepei: &HashMap<PathBuf, HashSet<PathBuf>>,
+) -> Result<
+    (
+        Vec<PathBuf>,
+        Vec<crate::olvasatlan_torles::FuggobenOlvasott>,
+    ),
+    Hiba,
+> {
+    let mut mappa_adatok: BTreeMap<PathBuf, (HashSet<PathBuf>, bool)> = BTreeMap::new();
+    for tetel in fuggoben_olvasott {
+        let (kepek, ujabb_kep) = mappa_adatok.entry(tetel.mappa.clone()).or_default();
+        kepek.extend(tetel.kepek.iter().cloned());
+        *ujabb_kep |= tetel.ujabb_kep;
+    }
+    let mut torlendo = Vec::new();
+    let mut ujabb_kepek = Vec::new();
+    for (mappa, (megnyitott_kepek, ujabb_kep)) in &mappa_adatok {
+        if *ujabb_kep {
+            ujabb_kepek.extend(
+                fuggoben_olvasott
+                    .iter()
+                    .filter(|tetel| tetel.mappa == *mappa)
+                    .cloned(),
+            );
+            continue;
+        }
+        let mut ismert: HashSet<PathBuf> = match dontes_kepei.get(mappa) {
+            Some(kepek) => kepek.clone(),
+            None => index.kepek(mappa)?.into_iter().map(|kep| kep.ut).collect(),
+        };
+        ismert.extend(megnyitott_kepek.iter().cloned());
+        let van_ujabb_kep = mappak
+            .iter()
+            .find(|elem| elem.ut == *mappa)
+            .is_some_and(|elem| elem.fotok.iter().any(|foto| !ismert.contains(&foto.ut)));
+        if van_ujabb_kep {
+            ujabb_kepek.extend(
+                fuggoben_olvasott
+                    .iter()
+                    .filter(|tetel| tetel.mappa == *mappa)
+                    .cloned()
+                    .map(|mut tetel| {
+                        tetel.ujabb_kep = true;
+                        tetel
+                    }),
+            );
+        } else {
+            torlendo.push(mappa.clone());
+        }
+    }
+    Ok((torlendo, ujabb_kepek))
 }
 
 /// A már felépített indexből ismét lekéri a rejtett mappákat.
