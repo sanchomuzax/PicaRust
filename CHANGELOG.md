@@ -6,6 +6,14 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.75.0] - 2026-12-22
+
+- A képaláírás mezőjében az Enter a mentés után visszavisz a rácshoz, a felirat a PicasaPy helyén jelenik meg, a mentés zárolt fájlnál újrapróbálkozik (#610)
+
+## [0.74.0] - 2026-12-22
+
+- A vörösszem-panel és az első indítás ablakán a program neve PicaRustként jelenik meg (#625).
+
 ## [0.73.0] - 2026-12-22
 
 - A képnéző és a szerkesztő nagy képe éles, nem recés: a kép simítva, pontosan akkorára készül, amekkora helyen a képernyőn megjelenik, és ablakátméretezés után is újra elkészül (#627).

@@ -93,7 +93,7 @@ impl AlbumokKezelo {
     }
 
     pub(crate) fn alkalmaz(&mut self, app: &AppWindow, lista: AlbumLista) {
-        self.albumlista = lista;
+        self.albumlista = lista.helyi_uresekkel(&self.albumlista);
         self.szinkronizal(app);
     }
 
