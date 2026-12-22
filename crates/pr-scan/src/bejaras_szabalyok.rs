@@ -121,7 +121,7 @@ fn utvonal_elotagja(ut: &Path, elotag: &Path) -> bool {
 /// Igaz, ha a feloldott útvonal a feloldott gyökérrel azonos vagy alatta van, komponenshatáron:
 /// a PicasaPy `resolved == root or root in resolved.parents` összevetése. Windowson a kis- és
 /// nagybetű nem számít, mint a `PureWindowsPath` összevetésében.
-fn gyoker_alatt(feloldott: &Path, gyoker: &Path, betufuggetlen: bool) -> bool {
+pub(crate) fn gyoker_alatt(feloldott: &Path, gyoker: &Path, betufuggetlen: bool) -> bool {
     if betufuggetlen {
         utvonal_elotagja(feloldott, gyoker)
     } else {

@@ -313,6 +313,7 @@ fn kepalairas_torlese_megerositest_ker_a_kapcsolo_elrejti_a_savot() -> Result<()
             fa_rendszermappak: Vec::new(),
             figyelt_gyokerek: Vec::new(),
             kizart_gyokerek: Vec::new(),
+            befoglalo_gyokerek: Vec::new(),
         },
     );
     assert!(!sav(p), "induláskor a tárolt érték érvényes");

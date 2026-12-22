@@ -46,6 +46,7 @@ impl Kezelo {
                 rendszer_mappak,
                 figyelt_gyokerek,
                 kizart_gyokerek: Vec::new(),
+                befoglalo_gyokerek: Vec::new(),
             },
         )
     }
@@ -671,6 +672,7 @@ fn a_mappak_utan_erkezo_indulo_beallitas_is_elore_keri_a_boritokat() -> Result<(
             fa_rendszermappak: Vec::new(),
             figyelt_gyokerek: Vec::new(),
             kizart_gyokerek: Vec::new(),
+            befoglalo_gyokerek: Vec::new(),
         }),
     );
 

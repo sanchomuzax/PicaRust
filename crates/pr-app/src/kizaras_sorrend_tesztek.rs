@@ -76,8 +76,25 @@ impl Proba {
             .map(|nev| self.gyoker.join(nev).to_string_lossy().into_owned())
             .collect();
         let figyelt = vec![self.gyoker.to_string_lossy().into_owned()];
-        self.kezelo
-            .mappakezelo_valtozas(&self.app, Valtozas::Beallitasok(figyelt, kizart));
+        self.kezelo.mappakezelo_valtozas(
+            &self.app,
+            Valtozas::Beallitasok(figyelt.clone(), kizart, figyelt),
+        );
+    }
+
+    /// A Mappakezelő mentésének üzenete figyelt (befoglaló) és kizárt mappákkal (#662).
+    fn bejegyzesek_mentese(&mut self, figyelt: &[&str], kizart: &[&str]) {
+        let utak = |nevek: &[&str]| -> Vec<String> {
+            nevek
+                .iter()
+                .map(|nev| self.gyoker.join(nev).to_string_lossy().into_owned())
+                .collect()
+        };
+        let (figyelt, kizart) = (utak(figyelt), utak(kizart));
+        self.kezelo.mappakezelo_valtozas(
+            &self.app,
+            Valtozas::Beallitasok(figyelt.clone(), kizart, figyelt),
+        );
     }
 
     /// Megvárja a kizárás háttérszálát, aztán feldolgozza az addig beérkezett üzeneteket.
@@ -371,6 +388,7 @@ fn a_keson_erkezo_regi_talalat_nem_irja_felul_az_ujat() -> Result<(), String> {
     // egy korábbi mentés (más kizárásokkal) szála csak most ér célba
     let regi = crate::munkasok::picasa::KizartMappak {
         kizart: Vec::new(),
+        befoglalo: Vec::new(),
         mappak: HashSet::new(),
     };
     p.kezelo.egy_eredmeny(&p.app, Eredmeny::Kizaras(regi));
@@ -398,5 +416,45 @@ fn a_visszavont_kizaras_talalata_nem_rejti_tovabb_a_mappat() -> Result<(), Strin
         p.racsban("hivatkozas", "kizart-kep.jpg"),
         "a visszavont kizárás régi találata továbbra is elrejti a mappát"
     );
+    Ok(())
+}
+
+/// A közös szabály a mentés után és a figyelő körében is érvényes: a kizárt szülő alatti figyelt
+/// mappa a rácsban és az oldalsávban marad, a nem figyelt testvére eltűnik (#662).
+#[test]
+fn a_kizart_szulo_alatti_figyelt_mappa_a_mentes_es_a_figyelo_kore_utan_is_latszik_662(
+) -> Result<(), String> {
+    let mut p = Proba::uj("sorrend-662-figyelt")?;
+    // a rendszer elválasztójával, hogy az oldalsáv szöveges útja Windowson is egyezzen
+    let alatta = |nev: &str| format!("szulo{}{nev}", std::path::MAIN_SEPARATOR);
+    let (egyeb_nev, figyelt_nev) = (alatta("egyeb"), alatta("figyelt"));
+    let egyeb = p.mappa(&egyeb_nev, &["egyeb-kep.jpg"])?;
+    let figyelt = p.mappa(&figyelt_nev, &["figyelt-kep.jpg"])?;
+    p.betolt(vec![egyeb.clone(), figyelt.clone()])?;
+
+    p.bejegyzesek_mentese(&[figyelt_nev.as_str()], &["szulo"]);
+    p.bevar()?;
+
+    assert!(
+        p.racsban(&figyelt_nev, "figyelt-kep.jpg"),
+        "a kizárt szülő alatti figyelt mappa képe eltűnt a rácsból"
+    );
+    assert!(
+        p.oldalsavban(&figyelt_nev),
+        "a kizárt szülő alatti figyelt mappa eltűnt az oldalsávból"
+    );
+    assert!(!p.racsban(&egyeb_nev, "egyeb-kep.jpg"));
+    assert!(!p.oldalsavban(&egyeb_nev));
+
+    // a figyelő köre: a figyelt mappa új képe megérkezik, a kizárt testvér nem jön vissza
+    let bovult = p.mappa(&figyelt_nev, &["figyelt-kep.jpg", "uj-kep.jpg"])?;
+    p.bejaras(&[figyelt], vec![egyeb, bovult]);
+    assert!(
+        p.racsban(&figyelt_nev, "uj-kep.jpg"),
+        "a figyelő köre nem hozta a kizárt szülő alatti figyelt mappa új képét"
+    );
+    assert!(p.oldalsavban(&figyelt_nev));
+    assert!(!p.racsban(&egyeb_nev, "egyeb-kep.jpg"));
+    assert!(!p.oldalsavban(&egyeb_nev));
     Ok(())
 }
