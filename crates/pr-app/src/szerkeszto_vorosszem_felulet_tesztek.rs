@@ -211,7 +211,7 @@ fn vorosszem_sikeruzenete_a_picarust_nevet_irja() -> Result<(), String> {
     let forras = include_str!("../ui/vorosszem_panel.slint");
     let siker_allapot = forras
         .split_once(
-            "if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Text {",
+            "if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Rectangle {",
         )
         .ok_or_else(|| "a talált vörösszemek sikerüzenetének ága hiányzik".to_owned())?
         .1
@@ -223,7 +223,7 @@ fn vorosszem_sikeruzenete_a_picarust_nevet_irja() -> Result<(), String> {
         "a sikerüzenet a saját program nevét írja"
     );
     assert!(
-        siker_allapot.contains("A PicaRust által esetleg figyelmen kívül hagyott vörösszemeket"),
+        siker_allapot.contains("A PicaRust által esetleg figyelmen kívül hagyott"),
         "a kihagyott vörösszemek mondata is a saját program nevét írja"
     );
     assert!(
