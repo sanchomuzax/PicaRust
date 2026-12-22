@@ -212,17 +212,13 @@ impl AthelyezesKezelo {
             hely: mezok.get_hely().into(),
             leiras: mezok.get_leiras().into(),
         };
-        let gyenge = app.as_weak();
+        // az ini fájl írása külön szálon fut; siker után az album megnyílik (#602)
+        let nev = album_mezo(&album.nev);
+        let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            if let Err(hiba) = albumot_ir(&mappa, &album) {
-                crate::naplo(&format!("uj album: {hiba}"));
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(app) = gyenge.upgrade() {
-                        app.global::<HibasavAllapot>().set_szoveg(hiba.into());
-                    }
-                });
-            }
+            let _ = ki.send(albumot_ir(&mappa, &album).map(|azonosito| (azonosito, nev)));
         });
+        self.szakasz = Szakasz::UjAlbum(be);
     }
 }
 
@@ -278,8 +274,10 @@ fn album_mezo(ertek: &str) -> Option<String> {
 fn albumot_ir(mappa: &Path, album: &AlbumMezok) -> Result<String, String> {
     let token = album_token();
     let szakasz = format!(".album:{token}");
+    // A név kulcs üresen is bekerül: csak az azonosító kulcsot tartalmazó
+    // szakaszt az olvasó törölt albumnak veszi, és kiszűri (#602).
     let mezok: [(&str, Option<String>); 6] = [
-        ("name", album_mezo(&album.nev)),
+        ("name", Some(album_mezo(&album.nev).unwrap_or_default())),
         ("token", Some(token.clone())),
         ("description", album_mezo(&album.leiras)),
         ("location", album_mezo(&album.hely)),
@@ -378,6 +376,10 @@ mod tesztek {
                 ..MappaElem::default()
             }])));
         proba.app.set_aktiv_mappa(0);
+        // az albumok listája is az ablakhoz kötve, ahogy induláskor
+        proba.app.set_albumok(ModelRc::from(std::rc::Rc::clone(
+            &proba.kezelo.oldalsav_kezelo.borrow().albumok.lista,
+        )));
         crate::menusor_felulet::bekot(&proba.app);
         rajzol(&proba);
 
@@ -449,6 +451,40 @@ mod tesztek {
             .collect();
         assert_eq!(nevek, ["Teszt album"]);
 
+        // #602: az OK után az új album sora is látszik a bal oldalon, a
+        // csillagos képek sora után, nulla képpel, és megnyílik üres
+        // rácsban, kijelölés nélkül
+        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while proba.app.get_aktiv_album().is_empty() {
+            if std::time::Instant::now() > hatarido {
+                return Err("az új album nem nyílt meg".to_owned());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            proba.kezelo.utem(&proba.app);
+        }
+        rajzol(&proba);
+        let sorok: Vec<(String, i32)> = (0..proba.app.get_albumok().row_count())
+            .filter_map(|i| proba.app.get_albumok().row_data(i))
+            .map(|elem| (elem.nev.to_string(), elem.db))
+            .collect();
+        assert_eq!(
+            sorok,
+            [
+                ("Csillagozott képek".to_owned(), 0),
+                ("Teszt album".to_owned(), 0)
+            ]
+        );
+        let azonosito = proba
+            .app
+            .get_albumok()
+            .row_data(1)
+            .map(|elem| elem.token.to_string())
+            .unwrap_or_default();
+        assert_eq!(proba.app.get_aktiv_album().as_str(), azonosito);
+        assert!(ini.contains(&format!("[.album:{azonosito}]")), "{ini}");
+        assert!(proba.kezelo.allapot.borrow().fotok.is_empty());
+        assert!(!proba.app.get_van_kijeloles());
+
         proba
             .app
             .global::<MenuAllapot>()
@@ -471,6 +507,121 @@ mod tesztek {
         );
         let ini = std::fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
         assert_eq!(ini.matches("[.album:").count(), 1, "{ini}");
+        // a Mégse (Esc) a nézetet sem változtatja: ugyanaz az album marad
+        // nyitva, és nem kerül új sor a bal oldalra
+        assert_eq!(proba.app.get_aktiv_album().as_str(), azonosito);
+        assert_eq!(proba.app.get_albumok().row_count(), 2);
+
+        // Üres névvel és üres dátummal is jön létre album: a sor neve
+        // "Album <azonosító eleje>", a sor a névvel bíró albumok után áll,
+        // és megnyílik. A sor az ini új olvasása után is megmarad.
+        proba
+            .app
+            .global::<MenuAllapot>()
+            .invoke_valaszt("menuFileNewAlbum".into());
+        proba.kezelo.utem(&proba.app);
+        rajzol(&proba);
+        kattint(&mut proba, 606.0, 231.0);
+        let ctrl: SharedString = Key::Control.into();
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+        gepel(&mut proba, "a");
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+        let torles: SharedString = Key::Backspace.into();
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: torles });
+        assert_eq!(proba.app.global::<UjMappaAllapot>().get_nev(), "");
+        kattint(&mut proba, 614.0, 264.0);
+        assert_eq!(proba.app.global::<UjMappaAllapot>().get_datum(), "");
+        kattint(&mut proba, 644.0, 472.0);
+        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while proba.app.get_albumok().row_count() < 3 {
+            if std::time::Instant::now() > hatarido {
+                return Err("az üres nevű album nem jelent meg".to_owned());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            proba.kezelo.utem(&proba.app);
+        }
+        let utolso = proba
+            .app
+            .get_albumok()
+            .row_data(2)
+            .ok_or("nincs harmadik sor")?;
+        assert!(utolso.nev.starts_with("Album "), "{}", utolso.nev);
+        assert_eq!(proba.app.get_aktiv_album().as_str(), utolso.token.as_str());
+        // Az ini új olvasása is látja a sort: üres név és üres dátum
+        // mellett sem tűnik el az album (#602).
+        let ini = std::fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
+        let dokumentum = pr_ini::IniDocument::parse(ini.as_bytes()).map_err(|h| h.to_string())?;
+        let azonositok: Vec<&str> = pr_ini::mezok::albums(&dokumentum)
+            .map(|album| album.token)
+            .collect();
+        assert!(
+            azonositok.contains(&utolso.token.as_str()),
+            "{azonositok:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn az_uj_album_hibat_ad_ha_az_ini_nem_irhato() -> Result<(), String> {
+        // az ini helyén mappa áll, így az írás biztosan nem sikerül (#602)
+        let mappa = ideiglenes_mappa("hiba")?;
+        std::fs::remove_file(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+        std::fs::create_dir(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+        let mut proba = Proba::uj(680)?;
+        proba
+            .app
+            .set_mappak(ModelRc::new(VecModel::from(vec![MappaElem {
+                nev: "mappa".into(),
+                db: 1,
+                fajta: "folder".into(),
+                ut: mappa.to_string_lossy().as_ref().into(),
+                ..MappaElem::default()
+            }])));
+        proba.app.set_aktiv_mappa(0);
+        proba.app.set_albumok(ModelRc::from(std::rc::Rc::clone(
+            &proba.kezelo.oldalsav_kezelo.borrow().albumok.lista,
+        )));
+        crate::menusor_felulet::bekot(&proba.app);
+        rajzol(&proba);
+        let sorok_elotte = proba.app.get_albumok().row_count();
+
+        proba
+            .app
+            .global::<MenuAllapot>()
+            .invoke_valaszt("menuFileNewAlbum".into());
+        proba.kezelo.utem(&proba.app);
+        rajzol(&proba);
+        kattint(&mut proba, 644.0, 472.0);
+
+        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while proba.app.global::<HibasavAllapot>().get_szoveg().is_empty() {
+            if std::time::Instant::now() > hatarido {
+                return Err("nem jelent meg a hiba".to_owned());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            proba.kezelo.utem(&proba.app);
+        }
+        // a hiba látszik, új sor nem kerül a bal oldalra, album sem nyílik
+        assert!(
+            proba
+                .app
+                .global::<HibasavAllapot>()
+                .get_szoveg()
+                .starts_with("Az albumot nem sikerült menteni"),
+            "{}",
+            proba.app.global::<HibasavAllapot>().get_szoveg()
+        );
+        assert_eq!(proba.app.get_albumok().row_count(), sorok_elotte);
+        assert!(proba.app.get_aktiv_album().is_empty());
         Ok(())
     }
 
