@@ -290,7 +290,7 @@ fn nativ_elmosas(kep: &image::RgbImage, sugar: f64) -> image::RgbImage {
     };
     let x_sugar = sugar.clamp(0.0, 253.0).min(szelesseg as f32 * 0.5);
     let y_sugar = sugar.clamp(0.0, 253.0).min(magassag as f32 * 0.5);
-    let mut pixels: Vec<[u8; 3]> = kep.pixels().map(|pixel| pixel.0).collect();
+    let mut pixels: Vec<u8> = kep.as_raw().clone();
 
     for (sugar, vizszintes, hossz) in [
         (x_sugar, true, szelesseg),
@@ -305,9 +305,7 @@ fn nativ_elmosas(kep: &image::RgbImage, sugar: f64) -> image::RgbImage {
         }
     }
 
-    image::RgbImage::from_fn(kep.width(), kep.height(), |x, y| {
-        image::Rgb(pixels[y as usize * szelesseg + x as usize])
-    })
+    image::RgbImage::from_raw(kep.width(), kep.height(), pixels).unwrap_or_else(|| kep.clone())
 }
 
 #[derive(Clone, Copy)]
@@ -350,45 +348,28 @@ fn blur_egyutthatok(sugar: f32) -> BlurEgyutthatok {
     }
 }
 
+/// Egy dobozmenet a szélső képpont ismétlésével; a futó összeges menet képpontra a korábbi (#658).
 fn doboz_menet(
-    pixels: &[[u8; 3]],
+    pixels: &[u8],
     szelesseg: usize,
     magassag: usize,
     vizszintes: bool,
     egyutthatok: BlurEgyutthatok,
-) -> Vec<[u8; 3]> {
-    let mut eredmeny = vec![[0_u8; 3]; pixels.len()];
-    let tengelyhossz = if vizszintes { szelesseg } else { magassag };
-    let belso_suly = 1_u32 << egyutthatok.k;
-    for y in 0..magassag {
-        for x in 0..szelesseg {
-            let pozicio = if vizszintes { x } else { y };
-            let mut osszegek = [0_u64; 3];
-            for offset in -(egyutthatok.tavolsag as isize)..=(egyutthatok.tavolsag as isize) {
-                let tavolsag = offset.unsigned_abs();
-                let suly = if tavolsag == egyutthatok.tavolsag {
-                    egyutthatok.szelso_suly
-                } else {
-                    belso_suly
-                };
-                let mintapozicio =
-                    (pozicio as isize + offset).clamp(0, tengelyhossz as isize - 1) as usize;
-                let index = if vizszintes {
-                    y * szelesseg + mintapozicio
-                } else {
-                    mintapozicio * szelesseg + x
-                };
-                for (osszeg, csatorna) in osszegek.iter_mut().zip(pixels[index]) {
-                    *osszeg += u64::from(csatorna) * u64::from(suly);
-                }
-            }
-            let index = y * szelesseg + x;
-            eredmeny[index] = std::array::from_fn(|csatorna| {
-                (osszegek[csatorna] / u64::from(egyutthatok.oszto)) as u8
-            });
-        }
-    }
-    eredmeny
+) -> Vec<u8> {
+    crate::doboz::menet(
+        pixels,
+        szelesseg,
+        magassag,
+        3,
+        vizszintes,
+        crate::doboz::Doboz {
+            tavolsag: egyutthatok.tavolsag,
+            szelso_suly: egyutthatok.szelso_suly,
+            belso_suly: 1_u32 << egyutthatok.k,
+            oszto: egyutthatok.oszto,
+        },
+        crate::doboz::Szel::Ismetelt,
+    )
 }
 
 fn maszkolt_keveres(

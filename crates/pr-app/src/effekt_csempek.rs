@@ -607,14 +607,23 @@ mod tesztek {
             ("sepia=1;bw=1;", 0),
         ] {
             let (ki, eredmenyek) = mpsc::channel();
-            let _ = szamol(&kerelem(&eredeti, &foto, lanc), &be, &ki, &tar, &mut forrasok);
+            let _ = szamol(
+                &kerelem(&eredeti, &foto, lanc),
+                &be,
+                &ki,
+                &tar,
+                &mut forrasok,
+            );
             drop(ki);
             assert_eq!(tar.szamolt_lepesek() - elozo, vart_lepes, "{lanc}");
             elozo = tar.szamolt_lepesek();
             // a tárból folytatott csempekép ugyanaz, mint a teljes lánc újraszámolásával
             let forras = kicsinyit(&eredeti, FORRAS_EL);
             let alap = alkalmaz(&forras, lanc, None, elonezeti_arany(&forras, &foto));
-            let vart = Pixelek::from(kicsinyit(&alkalmaz(&alap, "sepia=1;", None, 1.0), CSEMPE_EL));
+            let vart = Pixelek::from(kicsinyit(
+                &alkalmaz(&alap, "sepia=1;", None, 1.0),
+                CSEMPE_EL,
+            ));
             let szepia = eredmenyek
                 .iter()
                 .find_map(|eredmeny| match eredmeny {

@@ -120,7 +120,10 @@ fn terheles_harmincnal_tobb_effekt_valodi_csempekattintassal_es_visszavonassal_6
         );
         let _ = std::io::stdout().write_all(sor.as_bytes());
         assert!(hibak.is_empty(), "{}", hibak.join("\n"));
-        assert!(effektek >= 30 && a_kepen >= 30, "{effektek} effekt, {a_kepen} lépés");
+        assert!(
+            effektek >= 30 && a_kepen >= 30,
+            "{effektek} effekt, {a_kepen} lépés"
+        );
         Ok(())
     })
     .join()

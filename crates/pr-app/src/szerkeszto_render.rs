@@ -316,8 +316,8 @@ impl RenderSor {
         self.zar().szalak
     }
 
-    /// Próbához: igaz, ha nincs várakozó kérés, és minden szál tétlen.
-    #[cfg(test)]
+    /// Igaz, ha nincs várakozó kérés, és minden szál tétlen: ebből tudja az állapotsor, hogy
+    /// tart-e még az előnézet számolása.
     pub(super) fn tetlen(&self) -> bool {
         let allapot = self.zar();
         allapot.varakozo.is_none() && allapot.tetlen == allapot.szalak

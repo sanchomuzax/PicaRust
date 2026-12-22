@@ -150,11 +150,7 @@ fn eszkozoket_rak(
     let mut lepesek = 0;
     for eszkoz in 0..6 {
         let (nev, tag, sikerult) = match eszkoz {
-            0 => (
-                "Kiegyenesítés",
-                "tilt=",
-                szerkeszto.tilt_veglegesitese(0.3),
-            ),
+            0 => ("Kiegyenesítés", "tilt=", szerkeszto.tilt_veglegesitese(0.3)),
             1 => {
                 let keret = VagasKeret {
                     bal: 0.1,
@@ -163,7 +159,11 @@ fn eszkozoket_rak(
                     also: 0.9,
                 };
                 let meret = szerkeszto.forras_meret();
-                ("Vágás", "crop64=", szerkeszto.vagas_alkalmazasa(keret, meret))
+                (
+                    "Vágás",
+                    "crop64=",
+                    szerkeszto.vagas_alkalmazasa(keret, meret),
+                )
             }
             2 => {
                 szerkeszto.retouch_megnyitasa();
@@ -188,7 +188,11 @@ fn eszkozoket_rak(
             4 => {
                 let _ = szerkeszto.finom_elonezet_muvelettel("finom-fill", 0.3);
                 let _ = szerkeszto.finom_elonezet_muvelettel("finom-shadows", 0.2);
-                ("Finomhangolás", "finetune", szerkeszto.finom_veglegesitese())
+                (
+                    "Finomhangolás",
+                    "finetune",
+                    szerkeszto.finom_veglegesitese(),
+                )
             }
             _ => (
                 "Derítőfény",
@@ -299,9 +303,10 @@ fn sok_szerkesztes_egy_kepen_minden_lepes_rakerul_658() -> Result<(), String> {
                     Err(_) if picasapy_is_kihagyja(uj_resz, &mostani) => {
                         // a kimaradás nem néma: a felület megnevezi az effektet és az okot
                         let forras = Arc::new(mostani.clone());
-                        let jelzes = szamol_vegig(&Reszeredmenyek::uj(0), &forras, uj_resz, None, 1.0)
-                            .and_then(|szamolt| szamolt.figyelmeztetes)
-                            .unwrap_or_default();
+                        let jelzes =
+                            szamol_vegig(&Reszeredmenyek::uj(0), &forras, uj_resz, None, 1.0)
+                                .and_then(|szamolt| szamolt.figyelmeztetes)
+                                .unwrap_or_default();
                         let nev = crate::szerkeszto::muvelet_neve(valtozat.kulcs);
                         if jelzes.starts_with(&format!("nem került a képre: {nev} (")) {
                             jelzett_kimaradas += 1;
@@ -479,10 +484,15 @@ fn a_harom_hosszu_lanc_elterese_a_picasapytol_658() -> Result<(), String> {
     let forras = image::open(picasapy_referencia_fajl(&format!("{keszlet}/forras.png"))?)
         .map_err(szoveg)?
         .into_rgb8();
-    assert_eq!(forras, probakep(300, 200), "a referencia forrásképe a próba mintája");
+    assert_eq!(
+        forras,
+        probakep(300, 200),
+        "a referencia forrásképe a próba mintája"
+    );
     let forras = Arc::new(forras);
-    let lancok = std::fs::read_to_string(picasapy_referencia_fajl(&format!("{keszlet}/lancok.txt"))?)
-        .map_err(|hiba| hiba.to_string())?;
+    let lancok =
+        std::fs::read_to_string(picasapy_referencia_fajl(&format!("{keszlet}/lancok.txt"))?)
+            .map_err(|hiba| hiba.to_string())?;
     let bejegyzesek: Vec<&str> = valtozatok().iter().map(|v| v.bejegyzes).collect();
     let katalogus: Vec<String> = bejegyzesek
         .chunks(bejegyzesek.len().div_ceil(3))
@@ -495,12 +505,18 @@ fn a_harom_hosszu_lanc_elterese_a_picasapytol_658() -> Result<(), String> {
     let mut hibak = Vec::new();
     for (sor, mostani) in sorok.iter().zip(&katalogus) {
         let (nev, lanc) = sor.split_once('|').ok_or("hibás lancok.txt sor")?;
-        assert_eq!(lanc, mostani, "{nev}: a katalógus változott, a referencia elavult");
+        assert_eq!(
+            lanc, mostani,
+            "{nev}: a katalógus változott, a referencia elavult"
+        );
         let picasapy = image::open(picasapy_referencia_fajl(&format!("{keszlet}/{nev}.png"))?)
             .map_err(szoveg)?
             .into_rgb8();
         let szamolt = szamol_vegig(&tar, &forras, lanc, None, 1.0).ok_or("megszakadt")?;
-        assert_eq!(szamolt.figyelmeztetes, None, "{nev}: minden lépés a képre kerül");
+        assert_eq!(
+            szamolt.figyelmeztetes, None,
+            "{nev}: minden lépés a képre kerül"
+        );
         let lepes = lanc.split(';').filter(|tag| !tag.is_empty()).count();
         if szamolt.kep.dimensions() != picasapy.dimensions() {
             hibak.push(format!(
@@ -525,8 +541,7 @@ fn a_harom_hosszu_lanc_elterese_a_picasapytol_658() -> Result<(), String> {
         let eltero = kulonbsegek.iter().filter(|&&k| k > 0).count();
         let nyolc_folott = kulonbsegek.iter().filter(|&&k| k > 8).count();
         let legnagyobb = kulonbsegek.iter().copied().max().unwrap_or(0);
-        let atlag =
-            kulonbsegek.iter().map(|&k| f64::from(k)).sum::<f64>() / osszes as f64;
+        let atlag = kulonbsegek.iter().map(|&k| f64::from(k)).sum::<f64>() / osszes as f64;
         jelentes.push_str(&format!(
             "PICASAPY-ELTERES {nev}: {lepes} lépés, {}x{}, eltérő képpont {eltero}/{osszes}, \
              8 fölött {nyolc_folott}, legnagyobb {legnagyobb}, átlag {atlag:.3}\n",

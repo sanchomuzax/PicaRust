@@ -8,10 +8,10 @@ use super::*;
 use crate::effekt_csempek::{erkezett, Csempekep};
 use crate::{EffektAllapot, EffektCsempeAdat};
 
-#[path = "effektfulek_zaras_tesztek.rs"]
-mod zaras;
 #[path = "szerkeszto_terheles_felulet_tesztek.rs"]
 mod terheles;
+#[path = "effektfulek_zaras_tesztek.rs"]
+mod zaras;
 
 /// A csempeképek háttérben készülnek, a lassú próbagépre hosszabb a határ.
 const CSEMPE_VARAKOZAS: Duration = Duration::from_secs(180);

@@ -157,7 +157,13 @@ fn a_kimarado_lepes_es_az_elvagott_lanc_uzenetet_kap_a_kep_megis_elkeszul_658() 
     let forras = kep([20, 40, 60]);
     let vart = crate::szerkeszto::render_vagassal(&forras.kep, "Invert=1;", None, 1.0)?;
 
-    munkas.render(0, 1, forras.clone(), "Boost=1,hibas;Invert=1;".to_owned(), None);
+    munkas.render(
+        0,
+        1,
+        forras.clone(),
+        "Boost=1,hibas;Invert=1;".to_owned(),
+        None,
+    );
     let (verzio, uzenet) = kovetkezo_kep(&be)?;
     let uzenet = uzenet.err().ok_or("előbb az üzenetnek kell jönnie")?;
     assert_eq!(verzio, 1);
@@ -183,6 +189,38 @@ fn a_kimarado_lepes_es_az_elvagott_lanc_uzenetet_kap_a_kep_megis_elkeszul_658() 
     // ép láncnál nincs üzenet, csak kép
     munkas.render(0, 3, forras.clone(), "Invert=1;save=1;".to_owned(), None);
     assert_eq!(kovetkezo_kep(&be)?.1?, vart);
+    Ok(())
+}
+
+#[test]
+fn a_munkas_a_szamolas_alatt_jelzi_hogy_dolgozik_es_utana_nem_658() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    assert!(!munkas.render_fut(), "kérés nélkül nincs számolás");
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.teszt_render_kaput_beallit(feloldas_be, elert_ki);
+    munkas.render(0, 1, kep([20, 40, 60]), "Invert=1;".to_owned(), None);
+    assert!(
+        munkas.render_fut(),
+        "a várakozó kérés már számolásnak számít"
+    );
+    elert_be
+        .recv_timeout(VARAKOZAS)
+        .map_err(|hiba| format!("a render nem ért a kapuhoz: {hiba}"))?;
+    assert!(munkas.render_fut(), "a futó számolás látszik");
+    let _ = feloldas_ki.send(());
+    let (verzio, kesz) = kovetkezo_kep(&be)?;
+    assert_eq!(verzio, 1);
+    assert!(kesz.is_ok());
+    varj_tetlenre(&munkas)?;
+    assert!(!munkas.render_fut(), "a kész kép után nincs számolás");
+
+    // az összeomló számolás után sem marad bent a jelzés
+    munkas.render(0, 2, kep([1, 2, 3]), TESZT_OSSZEOMLAS.to_owned(), None);
+    let (_, osszeomlott) = kovetkezo_kep(&be)?;
+    assert_eq!(osszeomlott, Err(OSSZEOMLOTT.to_owned()));
+    varj_tetlenre(&munkas)?;
+    assert!(!munkas.render_fut());
     Ok(())
 }
 

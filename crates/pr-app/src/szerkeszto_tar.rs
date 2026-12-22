@@ -69,10 +69,7 @@ pub(crate) fn szamol(
     megszakit: &dyn Fn() -> bool,
 ) -> Option<Szamolt> {
     #[cfg(test)]
-    assert!(
-        !lanc.contains(TESZT_OSSZEOMLAS),
-        "próbához kért összeomlás"
-    );
+    assert!(!lanc.contains(TESZT_OSSZEOMLAS), "próbához kért összeomlás");
     let lepesek = pr_render::vagas::tenyleges_lepesek(lanc, crop);
     let kimenet = tar.alkalmaz(forras, &lepesek, arany, megszakit)?;
     let elvagva = pr_render::lanc::ertelmez(lanc).elvagva;

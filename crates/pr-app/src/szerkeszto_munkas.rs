@@ -19,9 +19,9 @@ pub(crate) use vorosszem_munkas::*;
 
 #[path = "szerkeszto_render.rs"]
 mod render_szalak;
-use render_szalak::{RenderFogantyu, RenderMunka, RenderSor};
 #[cfg(test)]
 pub(crate) use render_szalak::RenderBefejezve;
+use render_szalak::{RenderFogantyu, RenderMunka, RenderSor};
 
 struct RenderKepernyoKulcs {
     id: usize,
@@ -375,6 +375,12 @@ impl SzerkesztoMunkas {
             crop,
             kepernyo_meret,
         });
+    }
+
+    /// Igaz, amíg egy előnézet számolása vár vagy fut; az elavult, még le nem állt számolás is
+    /// számít. Az állapotsor ebből jelzi a munkát, ahogy a PicasaPy (#658).
+    pub(crate) fn render_fut(&self) -> bool {
+        !self.render.0.tetlen()
     }
 
     #[cfg(test)]

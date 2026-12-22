@@ -138,13 +138,18 @@ fn a_megszakitas_a_megkezdett_lepes_utan_megall_es_a_resz_megmarad_658() -> Resu
     let tar = Reszeredmenyek::uj(BOVEN);
     let lanc = "Invert=1;bw=1;sepia=1;warm=1;";
     let megszakitva = tar.alkalmaz(&kep, &tenyleges_lepesek(lanc, None), 1.0, &|| true);
-    assert!(megszakitva.is_none(), "a megszakított számolás nem ad képet");
+    assert!(
+        megszakitva.is_none(),
+        "a megszakított számolás nem ad képet"
+    );
     assert_eq!(tar.szamolt_lepesek(), 1, "csak a megkezdett lépés fut le");
     let folytatva = tarbol(&tar, &kep, lanc, None, 1.0)?;
     assert_eq!(folytatva.szamolt_lepesek, 3, "a kész lépés a tárból jön");
     assert_eq!(*folytatva.kep, teljes(&kep, lanc, None, 1.0));
     // az egylépéses előnézet megszakítás mellett is elkészül
-    let egy = tar.alkalmaz(&kep, &tenyleges_lepesek("gamma=1,1.5;", None), 1.0, &|| true);
+    let egy = tar.alkalmaz(&kep, &tenyleges_lepesek("gamma=1,1.5;", None), 1.0, &|| {
+        true
+    });
     assert!(egy.is_some());
     Ok(())
 }
@@ -161,7 +166,11 @@ fn a_tar_a_memoriakorlat_alatt_marad_es_a_kep_akkor_is_azonos_658() -> Result<()
         let lanc = lanc(hossz);
         let kimenet = tarbol(&tar, &kep, &lanc, None, 1.0)?;
         assert_eq!(kimenet.szamolt_lepesek, 1, "{hossz} lépés");
-        assert_eq!(*kimenet.kep, teljes(&kep, &lanc, None, 1.0), "{hossz} lépés");
+        assert_eq!(
+            *kimenet.kep,
+            teljes(&kep, &lanc, None, 1.0),
+            "{hossz} lépés"
+        );
         assert!(tar.foglalt() <= korlat, "{hossz} lépés: {}", tar.foglalt());
     }
     // a közelmúlt lépései megvannak, a régebbiekhez a horgonytól kell számolni
@@ -175,14 +184,16 @@ fn a_tar_a_memoriakorlat_alatt_marad_es_a_kep_akkor_is_azonos_658() -> Result<()
     assert_eq!(*regi.kep, teljes(&kep, &lanc(13), None, 1.0));
     // egy képnél kisebb korláttal semmi nem tárolódik, a kép mégis jó
     let szuk = Reszeredmenyek::uj(egy_kep - 1);
-    assert_eq!(*tarbol(&szuk, &kep, &lanc(5), None, 1.0)?.kep, teljes(&kep, &lanc(5), None, 1.0));
+    assert_eq!(
+        *tarbol(&szuk, &kep, &lanc(5), None, 1.0)?.kep,
+        teljes(&kep, &lanc(5), None, 1.0)
+    );
     assert_eq!(szuk.foglalt(), 0);
     Ok(())
 }
 
 #[test]
-fn a_kimarado_es_az_osszeomlo_lepes_nevvel_jelenik_meg_a_tobbi_rakerul_658() -> Result<(), String>
-{
+fn a_kimarado_es_az_osszeomlo_lepes_nevvel_jelenik_meg_a_tobbi_rakerul_658() -> Result<(), String> {
     let kep = mintakep();
     let tar = Reszeredmenyek::uj(BOVEN);
     let lanc = format!("Boost=1,hibas;save=1;Invert=1;gamma=1,{TESZT_OSSZEOMLAS};");
@@ -198,7 +209,10 @@ fn a_kimarado_es_az_osszeomlo_lepes_nevvel_jelenik_meg_a_tobbi_rakerul_658() -> 
     assert_eq!(folytatas.kimaradt, kimenet.kimaradt);
     assert_eq!(*folytatas.kep, teljes(&kep, "Invert=1;bw=1;", None, 1.0));
     // a tár nélküli út ugyanígy túléli az összeomló lépést
-    assert_eq!(teljes(&kep, &lanc, None, 1.0), teljes(&kep, "Invert=1;", None, 1.0));
+    assert_eq!(
+        teljes(&kep, &lanc, None, 1.0),
+        teljes(&kep, "Invert=1;", None, 1.0)
+    );
     assert_eq!(
         Kimaradt {
             nev: "gamma".to_owned(),
@@ -230,7 +244,11 @@ fn ket_szal_ugyanazt_a_lepest_nem_szamolja_ketszer_658() -> Result<(), String> {
             });
         }
     });
-    assert_eq!(jo.load(Ordering::Relaxed), 4, "mind a négy szál jó képet kap");
+    assert_eq!(
+        jo.load(Ordering::Relaxed),
+        4,
+        "mind a négy szál jó képet kap"
+    );
     assert_eq!(tar.szamolt_lepesek(), hatalyos, "minden lépés egyszer fut");
     Ok(())
 }
