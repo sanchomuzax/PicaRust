@@ -6,6 +6,7 @@ import { UjMappaAllapot, UjMappaParbeszed } from "uj-mappa.slint";
 import { NaptarNap } from "naptar.slint";
 import { VagasAllapot } from "vagas.slint";
 import { VagasParbeszedReteg } from "vagas_parbeszedek.slint";
+import { KepalairasAllapot, KepalairasKerdes } from "kepalairas.slint";
 
 export { TarsitasAllapot, UjMappaAllapot, NaptarNap }
 
@@ -196,6 +197,13 @@ export component ModalisRetegek inherits Rectangle {
     }
     // a Vágás panel egyéni képarányának felvétele és törlésének megerősítése (#552)
     if VagasAllapot.parbeszed != 0: VagasParbeszedReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    // a képaláírás törlésének megerősítése (#610)
+    if KepalairasAllapot.kerdes-nyitva: KepalairasKerdes {
         x: 0px;
         y: 0px;
         width: root.width;

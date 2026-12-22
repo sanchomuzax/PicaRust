@@ -466,6 +466,9 @@ impl Kezelo {
             Eredmeny::RejtettJelszoCsere(parbeszed) => {
                 rejtett_kepek_felulet::csere_valasz(self, app, parbeszed);
             }
+            Eredmeny::FeliratMentes(mentes) => erintett.extend(
+                nezo_felulet::kepalairas::mentes_kesz(app, &self.allapot, mentes),
+            ),
             Eredmeny::Nagy { .. }
             | Eredmeny::SzerkesztoKep { .. }
             | Eredmeny::SzerkesztoMentes { .. }
@@ -692,7 +695,11 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     oldalsav_felulet::esemenyhurokkal_kilepes(
-        || app.run(),
+        // a bezáráskor még a mezőben álló képaláírás is lemezre megy (#610)
+        || {
+            app.run()
+                .inspect(|()| app.global::<crate::KepalairasAllapot>().invoke_lezaras())
+        },
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
         kilepo_szerkeszto_munkas.as_ref(),

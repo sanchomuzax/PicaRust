@@ -720,7 +720,8 @@ fn a_nezo_hattere_a_picasapy_szerinti_es_nincs_utvonal_a_foton() -> Result<(), S
         for (szel, mag) in [(1000_u32, 680_u32), (1280, 800), (800, 600)] {
             p.ablak.set_size(PhysicalSize::new(szel, mag));
             let kep = p.rajzol();
-            for (x, y) in [(285, 80), (szel - 5, 80), (285, mag - 110)] {
+            // az alsó margó alján a képaláírás sávja áll (#610), felső éle `mag - 126`
+            for (x, y) in [(285, 80), (szel - 5, 80), (285, mag - 130)] {
                 assert_eq!(*kep.get_pixel(x, y), szurke, "háttér {szel}x{mag} ({x},{y})");
             }
             // Belső terület: panel és felső sáv után 14 px margó, alul 30 px.
@@ -742,8 +743,8 @@ fn a_nezo_hattere_a_picasapy_szerinti_es_nincs_utvonal_a_foton() -> Result<(), S
             if (szel, mag) == (1000, 680) {
                 // A fotón és a margón nincs szöveg: csak háttér és fotószín állhat.
                 // A pásztázás a képterület tetejétől (y=75) indul, így a korábbi
-                // cím sora (y=81) is beleesik, nem csak a fotó belseje.
-                for y in 75..575_u32 {
+                // cím sora (y=81) is beleesik, nem csak a fotó belseje. A sávig (y=554) tart.
+                for y in 75..554_u32 {
                     for x in 280..1000_u32 {
                         let px = *kep.get_pixel(x, y);
                         assert!(px == szurke || px == szin, "idegen képpont ({x},{y}): {px:?}");

@@ -1,0 +1,211 @@
+// A képnéző képaláírás-sávja (#610): a PicasaPy `PhotoViewerOverlayControls.qml` `captionBar`-ja,
+// a felirat-kapcsolója és a törlés megerősítése. A méretek és a színek a PicasaPy offscreen
+// képeiből valók (referencia/picasapy-kepalairas).
+import { Palette } from "std-widgets.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { ZoldGomb } from "vagas_parbeszedek.slint";
+
+export global KepalairasAllapot {
+    // a PicasaPy `view/captionVisible` beállítása
+    in property <bool> sav-latszik: true;
+    // a mező tartalma: a mentett felirat vagy a még el nem mentett begépelt szöveg
+    in-out property <string> szoveg;
+    in-out property <bool> modositva;
+    in-out property <bool> kerdes-nyitva;
+    // növelése visszaadja a billentyűzetet a nézőnek (az `app.slint` figyeli)
+    in-out property <int> fokusz-kerelem;
+    callback szerkesztes-kezdve();
+    callback lezaras();
+    callback elvetes();
+    callback torles();
+    callback kapcsolas();
+    callback kep-valtott();
+    // a paraméter a most befejeződött mentés sorszáma, 0: csak a mező frissül
+    callback frissites(int);
+}
+
+export component KepalairasSav inherits Rectangle {
+    // videónál és vágás közben a kapcsoló nem látszik (PicasaPy `photoOverlaysUsable`)
+    in property <bool> gomb-lathato: true;
+
+    property <bool> sotet: Palette.color-scheme == ColorScheme.dark;
+    property <color> tinta: root.sotet ? #e8e8e8 : #1a1a1a;
+
+    // a néző visszaveszi a billentyűzetet: ettől a mező elveszti a fókuszát
+    public function elenged() {
+        if (mezo.has-focus) { KepalairasAllapot.fokusz-kerelem += 1; }
+    }
+
+    height: 21px;
+
+    hatter := Rectangle {
+        visible: KepalairasAllapot.sav-latszik;
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: root.sotet ? #333333 : #c6c6c6;
+        TouchArea {
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down) { root.elenged(); }
+            }
+        }
+    }
+
+    FocusScope {
+        visible: KepalairasAllapot.sav-latszik;
+        x: 25px; y: 3px;
+        width: max(0px, root.width - 49px);
+        height: 17px;
+        // amit a mező nem kér magának, az sem a néző parancsa (PicasaPy `textEntryHasFocus`)
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                KepalairasAllapot.elvetes();
+                KepalairasAllapot.fokusz-kerelem += 1;
+                return accept;
+            }
+            if (esemeny.modifiers.control || esemeny.modifiers.alt || esemeny.modifiers.meta) {
+                return reject;
+            }
+            accept
+        }
+        mezo := TextInput {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            text <=> KepalairasAllapot.szoveg;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            single-line: true;
+            font-size: 12px;
+            font-weight: 700;
+            color: root.tinta;
+            edited => {
+                if (!KepalairasAllapot.modositva) {
+                    KepalairasAllapot.modositva = true;
+                    KepalairasAllapot.szerkesztes-kezdve();
+                }
+            }
+            accepted => {
+                KepalairasAllapot.lezaras();
+                KepalairasAllapot.fokusz-kerelem += 1;
+            }
+            changed has-focus => {
+                if (!self.has-focus) { KepalairasAllapot.lezaras(); }
+            }
+        }
+    }
+
+    Text {
+        visible: KepalairasAllapot.sav-latszik && KepalairasAllapot.szoveg == "" && !mezo.has-focus;
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: (root.height - self.height) / 2 + 1px;
+        text: "Készítsen képaláírást!";
+        color: root.sotet ? #e8e8e8b3 : #1a1a1ab3;
+    }
+
+    // a törlés ✕-e: a PicasaPy 10 px-es jele, üres mezőnél halványan és holtan
+    kuka := TouchArea {
+        property <color> jel: KepalairasAllapot.szoveg == ""
+            ? (root.sotet ? #e8e8e84d : #1a1a1a4d)
+            : self.has-hover ? root.tinta : (root.sotet ? #e8e8e8b3 : #1a1a1ab3);
+        visible: KepalairasAllapot.sav-latszik;
+        enabled: KepalairasAllapot.szoveg != "";
+        x: root.width - 20px; y: 4px; width: 17px; height: 13px;
+        for lepes in 5: Rectangle {
+            x: (6 + lepes) * 1px; y: (4 + lepes) * 1px; width: 1px; height: 1px;
+            background: kuka.jel;
+        }
+        for lepes in 5: Rectangle {
+            x: (10 - lepes) * 1px; y: (4 + lepes) * 1px; width: 1px; height: 1px;
+            background: kuka.jel;
+        }
+        // a kérdés elveszi a mezőtől a billentyűzetet, ettől a begépelt szöveg még előtte mentődik
+        clicked => { KepalairasAllapot.kerdes-nyitva = true; }
+    }
+
+    // a felirat-kapcsoló rejtett sávnál is a helyén marad: ez az egyetlen út vissza
+    if root.gomb-lathato: Rectangle {
+        x: 1px; y: 4px; width: 17px; height: 13px;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: KepalairasAllapot.sav-latszik ? (root.sotet ? #555555 : #5a5a5a) : transparent;
+        background: root.sotet ? #d8d8d8 : #ffffff;
+        for sor in [4px, 8px]: Rectangle {
+            visible: KepalairasAllapot.sav-latszik;
+            x: 4px; y: sor; width: 9px; height: 1px;
+            background: root.sotet ? #555555 : #5a5a5a;
+        }
+        // a rajz 17x13, az érzékeny terület minden oldalon 5 px-szel nagyobb
+        TouchArea {
+            x: -5px; y: -5px; width: parent.width + 10px; height: parent.height + 10px;
+            clicked => {
+                root.elenged();
+                KepalairasAllapot.kapcsolas();
+            }
+        }
+    }
+}
+
+// A törlés megerősítése (PicasaPy `captionTrashConfirm`): a fókusz a „Nem" gombon indul, mert
+// a törlés nem vonható vissza.
+export component KepalairasKerdes inherits Rectangle {
+    property <int> valasztott: 1;
+
+    function nem() {
+        KepalairasAllapot.fokusz-kerelem += 1;
+        KepalairasAllapot.kerdes-nyitva = false;
+    }
+    function igen() {
+        KepalairasAllapot.torles();
+        root.nem();
+    }
+
+    background: #c8c8c87d;
+    TouchArea { }
+
+    billentyuk := FocusScope {
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                root.nem();
+            } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
+                root.valasztott = 1 - root.valasztott;
+            } else if (esemeny.text == Key.Return || esemeny.text == " ") {
+                if (root.valasztott == 0) { root.igen(); } else { root.nem(); }
+            }
+            accept
+        }
+        init => { self.focus(); }
+    }
+
+    Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: floor((root.height - self.height) / 2 / 1px) * 1px;
+        width: 332px;
+        height: 99px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        TouchArea { }
+        Text {
+            x: 6px; y: 6px; width: 320px; height: 17px;
+            vertical-alignment: center;
+            text: "Jóváhagyás";
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        Text {
+            x: 6px; y: 36px; width: 320px; height: 17px;
+            vertical-alignment: center;
+            text: "Biztosan törli a kép feliratát?";
+            color: #1c1b19;
+        }
+        ZoldGomb {
+            x: 155px; y: 64px; width: 116px; height: 29px;
+            felirat: "Képfelirat törlése";
+            kattintva => { root.igen(); }
+        }
+        PicasaGomb {
+            x: 279px; y: 64px; width: 47px; height: 29px;
+            felirat: "Nem";
+            kattintva => { root.nem(); }
+        }
+    }
+}

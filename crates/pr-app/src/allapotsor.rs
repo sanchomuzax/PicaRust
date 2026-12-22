@@ -667,6 +667,8 @@ impl Kezelo {
                 erintett.extend(allapot.datumok_beallit(datumok));
                 erintett.extend(allapot.felirat_adatok_beallit(adatok));
             }
+            // a néző sávja is a friss feliratot mutassa (#610)
+            app.global::<crate::KepalairasAllapot>().invoke_frissites(0);
             for sor in erintett {
                 self.modell.sor_valtozott(sor);
             }
