@@ -3,9 +3,10 @@
 //! (`referencia/picasapy-kepalairas/meres.txt`).
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use super::felirat_mentese;
+use super::{csere_ujraprobalva, felirat_mentese};
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 
 /// Fejlécében ép JPEG a PicasaPy író mintáiból (`pr-meta` `iras_tesztek.rs`).
@@ -96,4 +97,44 @@ fn kepalairas_png_nel_es_hibas_jpegnel_az_ini_kulcs_ir_es_torol() -> Result<(), 
         "[c.png]\nbackuphash=N\n[e.jpg]\nstar=yes\ncaption=ini felirat két sorban\nbackuphash=N"
     );
     Ok(())
+}
+
+/// A csere `hibas` darab `hiba` után sikerül; a visszaadott érték: hívások, várakozások (ms).
+fn csere_proba(hibas: u32, hiba: io::ErrorKind) -> (io::Result<()>, u32, Vec<u128>) {
+    let mut hivas = 0;
+    let mut varakozasok = Vec::new();
+    let eredmeny = csere_ujraprobalva(
+        || {
+            hivas += 1;
+            if hivas <= hibas {
+                Err(io::Error::from(hiba))
+            } else {
+                Ok(())
+            }
+        },
+        |ido| varakozasok.push(ido.as_millis()),
+    );
+    (eredmeny, hivas, varakozasok)
+}
+
+#[test]
+fn kepalairas_zarolt_cserenel_rovid_ujraprobalas() {
+    // PicasaPy `_replace_temp`: négy újrapróba, 50 ms-os lépcsőben
+    let (eredmeny, hivas, varakozasok) = csere_proba(2, io::ErrorKind::PermissionDenied);
+    assert!(eredmeny.is_ok());
+    assert_eq!((hivas, varakozasok), (3, vec![50, 100]));
+}
+
+#[test]
+fn kepalairas_tartos_zarolasnal_ot_probalkozas_utan_hibat_ad() {
+    let (eredmeny, hivas, varakozasok) = csere_proba(u32::MAX, io::ErrorKind::PermissionDenied);
+    assert!(eredmeny.is_err());
+    assert_eq!((hivas, varakozasok), (5, vec![50, 100, 150, 200]));
+}
+
+#[test]
+fn kepalairas_nem_zarolasi_hibanal_nincs_ujraprobalas() {
+    let (eredmeny, hivas, varakozasok) = csere_proba(u32::MAX, io::ErrorKind::NotFound);
+    assert!(eredmeny.is_err());
+    assert_eq!((hivas, varakozasok), (1, Vec::new()));
 }

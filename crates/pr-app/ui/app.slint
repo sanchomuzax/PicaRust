@@ -295,6 +295,9 @@ export component AppWindow inherits Window {
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
     property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
     changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }
+    // a néző Entere (billentyűről és a képaláírás mezőjéből): állóképről visszalép; eszköz alatt, videón, egykattintásos kilépésnél (#533) és effektpanelnél (#584) lapoz
+    property <int> kepalairas-enter: KepalairasAllapot.enter-kerelem; changed kepalairas-enter => { billentyuk.focus(); root.nezo-enter(); }
+    function nezo-enter() { if (root.szerkeszto-allapot.aktiv_eszkoz == "" && !root.nezo-aktualis-video && !root.nezo-egy-kattintas-kilepes && !EffektAllapot.param-panel-nyitva) { root.vissza(); } else { root.nezo-lapozas(1); } }
     // a választó minden nyitáskor a gyökérről indul, akkor is, ha épp hibaablak van nyitva
     property <bool> tarsitas-valaszto-nyitva: TarsitasAllapot.nyitva;
     changed tarsitas-valaszto-nyitva => {
@@ -384,10 +387,7 @@ export component AppWindow inherits Window {
                 else if (event.text == Key.Return && eszkoz == "crop" && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
                 else if (event.text == Key.Return && eszkoz != "crop") { root.nezo-lapozas(1); }
             } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && ((event.text == Key.Return && !event.modifiers.control) || ((event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta))) {
-                // az Enter állóképről visszalép; videón, egykattintásos kilépésnél (#533) és nyitott effektpanelnél (#584) lapoz
-                if (event.text == Key.Return && !root.nezo-aktualis-video && !root.nezo-egy-kattintas-kilepes && !EffektAllapot.param-panel-nyitva) {
-                    root.vissza();
-                } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
+                if (event.text == Key.Return) { root.nezo-enter(); } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
                 // nyitott menünél az Esc a menüé; a könyvtárban kijelölés/szűrés törlése.
                 if (EffektAllapot.esc-kezeles()) {
