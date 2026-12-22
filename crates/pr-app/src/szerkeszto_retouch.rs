@@ -114,6 +114,17 @@ impl Szerkeszto {
     }
 
     /// A csúszka mozgatása az ecsetméretet is a csúszka állásához köti.
+    /// A nézet nagyítása az ecsetkör rajzolásához (#615): vágott képen a
+    /// festett rész méretéhez tartozik. Még nem mért ablaknál 1.
+    pub(crate) fn retouch_nagyitas(&self) -> f64 {
+        let nagyitas = self.retouch_piszkozat.nagyitas;
+        if nagyitas > 0.0 {
+            nagyitas
+        } else {
+            1.0
+        }
+    }
+
     pub(crate) fn retouch_csuszka_allitasa(&mut self, ertek: f64) {
         let ertek = if ertek.is_finite() {
             ertek.clamp(0.0, 1.0)
