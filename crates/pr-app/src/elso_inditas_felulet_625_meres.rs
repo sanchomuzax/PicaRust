@@ -54,6 +54,13 @@ fn elso_inditas_felulethusege_nevteruleten_kivul_5px_eltolassal_is_egyezik() -> 
     let gep = Gep::uj("felulethuseg-625")?;
     let mut pad = Pad::indit(&gep)?;
     pad.megnyilasig()?;
+    pad.parbeszed()
+        .set_hatokor(super::kep::SZUK_HATOKOR.into());
+    assert_eq!(
+        pad.parbeszed().get_hatokor(),
+        super::kep::SZUK_HATOKOR,
+        "a mért elsőindítási hatókör a PicasaPy-referenciával egyezik"
+    );
 
     for magassag in [MAGAS - 5, MAGAS, MAGAS + 5] {
         let puffer = pad.rajz_magassaggal(magassag);
@@ -64,6 +71,10 @@ fn elso_inditas_felulethusege_nevteruleten_kivul_5px_eltolassal_is_egyezik() -> 
         let x = (ablak.x + 6.0).round() as u32;
         let y = elso.y.round() as u32;
         let tartalom_magassag = (megnyugtatas.y - elso.y).round() as u32;
+        assert!(
+            tartalom_magassag > 0,
+            "a mért elsőindítási tartalom magassága pozitív legyen: {tartalom_magassag}"
+        );
         merj_terulet(
             &format!("valasztasok-{magassag}px"),
             &picarust,

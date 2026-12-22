@@ -207,6 +207,100 @@ fn vorosszem_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
 }
 
 #[test]
+fn vorosszem_sikeruzenete_a_picarust_nevet_irja() -> Result<(), String> {
+    let forras = include_str!("../ui/vorosszem_panel.slint");
+    let siker_allapot = forras
+        .split_once("if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Text {")
+        .ok_or_else(|| "a talált vörösszemek sikerüzenetének ága hiányzik".to_owned())?
+        .1
+        .split_once("if VorosszemAllapot.alaphelyzet-uzenet: Text {")
+        .ok_or_else(|| "a vörösszem sikerág lezárása hiányzik".to_owned())?
+        .0;
+    assert!(
+        siker_allapot.contains("A PicaRust vörösszem-effektusokat talált a képen"),
+        "a sikerüzenet a saját program nevét írja"
+    );
+    assert!(
+        siker_allapot.contains("A PicaRust által esetleg figyelmen kívül hagyott vörösszemeket"),
+        "a kihagyott vörösszemek mondata is a saját program nevét írja"
+    );
+    assert!(
+        !siker_allapot.contains("PicasaPy"),
+        "a sikerüzenetben nincs indokolatlan PicasaPy név"
+    );
+    Ok(())
+}
+
+#[test]
+fn vorosszem_sikerallapot_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
+    let py_ut = picasapy_referencia_fajl(
+        "picasapy-szerkeszto/picasapy-szerkeszto-vorosszem-talalt.png",
+    )?;
+    let py_kep = image::open(&py_ut).map_err(|hiba| hiba.to_string())?.into_rgb8();
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("625-vorosszem-talalt")?;
+    let album = alap.0.join("album");
+    let foto = foto_iras(
+        &album.join("kep-0.png"),
+        &RgbImage::from_pixel(320, 240, Rgb([70, 110, 160])),
+        ImageFormat::Png,
+    )?;
+    let album_klon = album.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album_klon, &[foto])?;
+        modell_nelkul(&p, &album_klon);
+        megnyit(&mut p)?;
+        p.kattint(221.0, 152.0);
+        p.varj("vörösszem sikerállapot", |p| {
+            p.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
+                && p.app.global::<VorosszemAllapot>().get_talalt() == 0
+        })?;
+        p.app.global::<VorosszemAllapot>().set_talalt(1);
+        p.kezelo.utem(&p.app);
+        p.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(900.0, 560.0),
+        });
+        let pr_kep = p.rajzol();
+        let teruletek = [
+            ("fulsav", 3_u32, 85_u32, 276_u32, 25_u32),
+            ("cim", 10, 120, 260, 30),
+            ("gombok", 39, 465, 202, 96),
+        ];
+        let mut kimenet = std::io::stdout();
+        let mut hibak = Vec::new();
+        for (nev, x, y, szel, mag) in teruletek {
+            let pr_resz = image::imageops::crop_imm(&pr_kep, x, y, szel, mag).to_image();
+            let py_resz = image::imageops::crop_imm(&py_kep, x, y, szel, mag).to_image();
+            let e = kepek_osszevetese(&pr_resz, &py_resz, 64)?;
+            let sor = format!(
+                "FELULETHUSEG: vorosszem-talalt-{nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+                e.eltero_pixel, e.osszes_pixel
+            );
+            kimenet
+                .write_all(sor.as_bytes())
+                .map_err(|hiba| hiba.to_string())?;
+            if e.eltero_arany() >= 0.05 {
+                hibak.push(format!(
+                    "vorosszem-talalt-{nev}: {}/{} ({:.2}%)",
+                    e.eltero_pixel,
+                    e.osszes_pixel,
+                    e.eltero_arany() * 100.0
+                ));
+            }
+        }
+        if hibak.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "a sikerállapot felülethűsége 5% fölött van: {}",
+                hibak.join(", ")
+            ))
+        }
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
+#[test]
 fn vagott_kepen_huzott_regio_a_felismeresi_helyere_kerul() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("598-vorosszem-vagas")?;
     let album = alap.0.join("album");

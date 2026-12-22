@@ -18,6 +18,8 @@ mod tesztek {
         let mut escape = false;
         let mut blokk_komment = 0usize;
         let mut nyers_idezet = None;
+        let mut hivasok = Vec::new();
+        let mut kod_elozmeny: Vec<u8> = Vec::new();
         for (sorszam, sor) in forras.lines().enumerate() {
             let bajtok = sor.as_bytes();
             let mut index = 0;
@@ -25,7 +27,9 @@ mod tesztek {
             while index < bajtok.len() {
                 if let Some(keritesek) = nyers_idezet {
                     if bajtok[index..].starts_with(b"PicasaPy") {
-                        talalt_a_sorban = true;
+                        if !hivasok.last().copied().unwrap_or(false) {
+                            talalt_a_sorban = true;
+                        }
                         index += b"PicasaPy".len();
                     } else if bajtok[index] == b'"'
                         && bajtok[index + 1..]
@@ -55,7 +59,9 @@ mod tesztek {
                 }
                 if idezetben {
                     if bajtok[index..].starts_with(b"PicasaPy") {
-                        talalt_a_sorban = true;
+                        if !hivasok.last().copied().unwrap_or(false) {
+                            talalt_a_sorban = true;
+                        }
                         index += b"PicasaPy".len();
                     } else if escape {
                         escape = false;
@@ -116,6 +122,24 @@ mod tesztek {
                     idezetben = true;
                     index += 1;
                 } else {
+                    let bajt = bajtok[index];
+                    if bajt == b'(' {
+                        let mut veg = kod_elozmeny.len();
+                        while veg > 0 && kod_elozmeny[veg - 1].is_ascii_whitespace() {
+                            veg -= 1;
+                        }
+                        let programnev_hivas = kod_elozmeny[..veg]
+                            .ends_with(b"programnev::felirat");
+                        let aktiv = programnev_hivas
+                            || hivasok.last().copied().unwrap_or(false);
+                        hivasok.push(aktiv);
+                    } else if bajt == b')' {
+                        hivasok.pop();
+                    }
+                    kod_elozmeny.push(bajt);
+                    if kod_elozmeny.len() > 64 {
+                        kod_elozmeny.remove(0);
+                    }
                     index += 1;
                 }
             }
@@ -129,9 +153,6 @@ mod tesztek {
     }
 
     fn kivetel_indoka(fajl: &str, sor: &str) -> Option<&'static str> {
-        if sor.contains("programnev::felirat(") || sor.contains("crate::programnev::felirat(") {
-            return Some("a `felirat` függvény megjelenítés előtt PicaRust névre cseréli a nevet");
-        }
         match fajl {
             "src/programnev.rs" if sor.contains(".replace(\"PicasaPy") => {
                 Some("a cserefüggvény belső keresőmintája, nem megjelenített szöveg")
@@ -165,43 +186,6 @@ mod tesztek {
             "src/gyorsbill_tabla.rs" if sor.contains("forras:") => {
                 Some("belső forrás- és mérési hivatkozás, nem felületi felirat")
             }
-            "src/gyujtemeny_jelszo_szovegek.rs"
-                if sor.contains("This only hides the folders inside PicasaPy")
-                    || sor.contains("Ez csak a PicasaPy-n belül") =>
-            {
-                Some("a PicasaPy-ban tárolt rejtettmappa-adatok hatókörét nevezi meg")
-            }
-            "src/importalas_elonezet.rs" if sor.contains("duplicates already in PicasaPy") => {
-                Some("a korábban PicasaPy-ba importált másodpéldányokat írja le")
-            }
-            "src/importalas_szovegek.rs"
-                if [
-                    "already imported into PicasaPy",
-                    "duplicate in PicasaPy",
-                    "duplicates in PicasaPy",
-                    "másodpéldány a PicasaPy-ban",
-                    "másodpéldányok a PicasaPy-ban",
-                    "PicasaPy does not recognize",
-                    "A PicasaPy 1 fájlt",
-                    "A PicasaPy %d fájlt",
-                ]
-                .iter()
-                .any(|minta| sor.contains(minta)) =>
-            {
-                Some("az importált PicasaPy-adatok másodpéldányait vagy ismeretlen fájljait jelzi")
-            }
-            "src/mappakezelo_megerosites_szovegek.rs"
-                if [
-                    "automatically added to PicasaPy",
-                    "PicasaPy nem veszi fel",
-                    "Remove from PicasaPy takes the folder",
-                    "Eltávolítás a PicasaPy-ból",
-                ]
-                .iter()
-                .any(|minta| sor.contains(minta)) =>
-            {
-                Some("a PicasaPy mappakezelésének tényleges működését magyarázza")
-            }
             _ => None,
         }
     }
@@ -218,6 +202,172 @@ mod tesztek {
         fajl.file_name()
             .and_then(|nev| nev.to_str())
             .is_some_and(|nev| nev.contains("_teszt") || nev.contains("_meres"))
+    }
+
+    fn moduldeklaracio(sor: &str) -> bool {
+        let sor = sor.trim_start();
+        let sor = ["pub(crate) ", "pub(super) ", "pub "]
+            .iter()
+            .find_map(|elotag| sor.strip_prefix(elotag))
+            .unwrap_or(sor);
+        sor.starts_with("mod ")
+    }
+
+    fn idezet_vege(bajtok: &[u8], kezdet: usize, zarojel: u8) -> usize {
+        let mut escape = false;
+        let mut index = kezdet + 1;
+        while index < bajtok.len() {
+            if escape {
+                escape = false;
+            } else if bajtok[index] == b'\\' {
+                escape = true;
+            } else if bajtok[index] == zarojel {
+                return index + 1;
+            }
+            index += 1;
+        }
+        bajtok.len()
+    }
+
+    fn nyers_idezet_vege(bajtok: &[u8], kezdet: usize) -> Option<usize> {
+        let fejlec = if bajtok.get(kezdet) == Some(&b'r') {
+            kezdet + 1
+        } else if bajtok.get(kezdet..kezdet + 2) == Some(b"br") {
+            kezdet + 2
+        } else {
+            return None;
+        };
+        let mut idezojel = fejlec;
+        while bajtok.get(idezojel) == Some(&b'#') {
+            idezojel += 1;
+        }
+        if bajtok.get(idezojel) != Some(&b'"') {
+            return None;
+        }
+        let keritesek = idezojel - fejlec;
+        let mut index = idezojel + 1;
+        while index < bajtok.len() {
+            if bajtok[index] == b'"'
+                && bajtok
+                    .get(index + 1..index + 1 + keritesek)
+                    .is_some_and(|resz| resz.iter().all(|b| *b == b'#'))
+            {
+                return Some(index + keritesek + 1);
+            }
+            index += 1;
+        }
+        Some(bajtok.len())
+    }
+
+    fn blokk_vege(forras: &str, nyito: usize) -> Option<usize> {
+        let bajtok = forras.as_bytes();
+        let mut szint = 1usize;
+        let mut blokk_komment = 0usize;
+        let mut index = nyito + 1;
+        while index < bajtok.len() {
+            if blokk_komment > 0 {
+                if bajtok.get(index..index + 2) == Some(b"/*") {
+                    blokk_komment += 1;
+                    index += 2;
+                } else if bajtok.get(index..index + 2) == Some(b"*/") {
+                    blokk_komment -= 1;
+                    index += 2;
+                } else {
+                    index += 1;
+                }
+                continue;
+            }
+            if bajtok.get(index..index + 2) == Some(b"//") {
+                index = bajtok[index..]
+                    .iter()
+                    .position(|b| *b == b'\n')
+                    .map_or(bajtok.len(), |elteres| index + elteres + 1);
+            } else if bajtok.get(index..index + 2) == Some(b"/*") {
+                blokk_komment = 1;
+                index += 2;
+            } else if let Some(vege) = nyers_idezet_vege(bajtok, index) {
+                index = vege;
+            } else if bajtok[index] == b'"' {
+                index = idezet_vege(bajtok, index, b'"');
+            } else if bajtok[index] == b'\'' {
+                let mut veg = index + 1;
+                let mut escape = false;
+                let mut zaras = None;
+                while veg < bajtok.len().min(index + 32) && bajtok[veg] != b'\n' {
+                    if escape {
+                        escape = false;
+                    } else if bajtok[veg] == b'\\' {
+                        escape = true;
+                    } else if bajtok[veg] == b'\'' {
+                        zaras = Some(veg + 1);
+                        break;
+                    }
+                    veg += 1;
+                }
+                index = zaras.unwrap_or(index + 1);
+            } else if bajtok[index] == b'{' {
+                szint += 1;
+                index += 1;
+            } else if bajtok[index] == b'}' {
+                szint -= 1;
+                index += 1;
+                if szint == 0 {
+                    return Some(index);
+                }
+            } else {
+                index += 1;
+            }
+        }
+        None
+    }
+
+    fn tesztmodulok_nelkul(forras: &str) -> String {
+        let sorok: Vec<_> = forras.split_inclusive('\n').collect();
+        let mut sor_kezdetei = Vec::with_capacity(sorok.len());
+        let mut hely = 0;
+        for sor in &sorok {
+            sor_kezdetei.push(hely);
+            hely += sor.len();
+        }
+        let mut kimenet = String::new();
+        let mut megtartott = 0;
+        let mut sorindex = 0;
+        while sorindex < sorok.len() {
+            if sorok[sorindex].trim() == "#[cfg(test)]" {
+                let mut modul_sor = sorindex + 1;
+                while modul_sor < sorok.len()
+                    && (sorok[modul_sor].trim().is_empty()
+                        || sorok[modul_sor].trim_start().starts_with("#["))
+                {
+                    modul_sor += 1;
+                }
+                if modul_sor < sorok.len() && moduldeklaracio(sorok[modul_sor]) {
+                    let modul_kezdet = sor_kezdetei[modul_sor];
+                    let modul_sor_vege = modul_kezdet + sorok[modul_sor].len();
+                    let modul_sor_bajtok = &forras.as_bytes()[modul_kezdet..modul_sor_vege];
+                    let item_vege = modul_sor_bajtok
+                        .iter()
+                        .position(|b| *b == b';')
+                        .map(|elteres| modul_kezdet + elteres + 1)
+                        .or_else(|| {
+                            let nyito = forras[modul_kezdet..].find('{')? + modul_kezdet;
+                            blokk_vege(forras, nyito)
+                        });
+                    if let Some(item_vege) = item_vege {
+                        let atributum_kezdet = sor_kezdetei[sorindex];
+                        kimenet.push_str(&forras[megtartott..atributum_kezdet]);
+                        megtartott = item_vege;
+                        while sorindex < sorok.len() && sor_kezdetei[sorindex] < item_vege {
+                            sorindex += 1;
+                        }
+                        continue;
+                    }
+                }
+            }
+            sorindex += 1;
+        }
+        kimenet.push_str(&forras[megtartott..]);
+        kimenet
     }
 
     fn forrasok_gyujtese(
@@ -245,12 +395,8 @@ mod tesztek {
                 let mut forras = std::fs::read_to_string(&ut)
                     .map_err(|hiba| format!("a felirati forrás olvasása sikertelen: {hiba}"))?;
                 if ut.extension().is_some_and(|k| k == "rs") {
-                    // A Rust-modulok fájlvégi tesztrésze nem része a felhasználói felületnek.
-                    forras = forras
-                        .split("#[cfg(test)]")
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned();
+                    // A csak tesztből felvett importok és segédek maradnak; tesztmodult hagyunk ki.
+                    forras = tesztmodulok_nelkul(&forras);
                 }
                 let relativ = ut
                     .strip_prefix(gyoker)
@@ -346,5 +492,84 @@ mod tesztek {
             hibak.is_empty(),
             "a PicaRustra cserélt feliratot át kell engedni: {hibak:?}"
         );
+    }
+
+    #[test]
+    fn a_futo_program_sajat_feliratai_picarust_nevet_hasznalnak() -> Result<(), String> {
+        let szovegek = [
+            crate::mappakezelo_megerosites::KERDES_FIGYELT_ELTAVOLITAS.angol,
+            crate::mappakezelo_megerosites::KERDES_FIGYELT_ELTAVOLITAS.magyar,
+            crate::mappakezelo_megerosites::SUGO_SZOVEG.angol,
+            crate::mappakezelo_megerosites::SUGO_SZOVEG.magyar,
+            crate::gyujtemeny_jelszo::HATOKOR_FIGYELMEZTETES.angol,
+            crate::gyujtemeny_jelszo::HATOKOR_FIGYELMEZTETES.magyar,
+        ];
+        for szoveg in szovegek {
+            assert!(
+                !szoveg.contains("PicasaPy"),
+                "saját programra utaló felirat: {szoveg}"
+            );
+        }
+
+        for (_, szoveg) in crate::importalas::PANEL_FELIRATOK {
+            assert!(
+                !szoveg.contains("PicasaPy"),
+                "importpanel-felirat: {szoveg}"
+            );
+        }
+        for (_, szoveg) in crate::importalas::KARTYA_DARABOK {
+            assert!(
+                !szoveg.contains("PicasaPy"),
+                "kártyafigyelmeztetés: {szoveg}"
+            );
+        }
+        let elonezet = crate::importalas::Elonezet::uj(
+            &[crate::importalas::Jelolt::uj("kep.jpg", true)],
+            false,
+        );
+        assert!(
+            !elonezet
+                .masodpeldany_szoveg()
+                .ok_or_else(|| "a másodpéldány szövege nem készült el".to_owned())?
+                .contains("PicasaPy"),
+            "importálási másodpéldány-szöveg"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_cfg_test_import_utani_eletlen_kodot_is_bejarja() -> Result<(), String> {
+        let forrasok = felirati_forrasok()?;
+        let forras = forrasok
+            .iter()
+            .find(|(fajl, _)| fajl == "src/kepernyokep.rs")
+            .map(|(_, forras)| forras)
+            .ok_or("a kepernyokep.rs forrás hiányzik a bejárásból")?;
+        assert!(
+            forras.contains("pub(crate) fn picasapy_referencia_mappa("),
+            "a fájleleji #[cfg(test)] import után az éles kódnak is vizsgálva kell maradnia"
+        );
+        assert!(
+            !forras.contains("mod oldalsav_olvasatlan_tesztek;"),
+            "a fájlvégi #[cfg(test)] modul nem része a felületi forrásnak"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_programnev_hivas_soraban_levo_masik_felirat_nem_kivetel() -> Result<(), String> {
+        let forras = include_str!("elso_inditas_felulet.rs");
+        let sor = forras
+            .lines()
+            .find(|sor| sor.contains("programnev::felirat("))
+            .ok_or_else(|| "a valódi elsőindítás-forrásból hiányzik a programnev hívás".to_owned())?;
+        let hibas_sor = format!("{sor} let masik = \"PicasaPy\";");
+        let hibak = forrasban_indokolatlan_felirat("src/elso_inditas_felulet.rs", &hibas_sor);
+        assert_eq!(
+            hibak.len(),
+            1,
+            "csak a programnev::felirat hívás argumentuma mentesülhet: {hibak:?}"
+        );
+        Ok(())
     }
 }
