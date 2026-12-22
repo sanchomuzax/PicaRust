@@ -746,3 +746,6 @@ fn albumnezetben_a_mappak_ujratoltese_az_albumon_kivuli_mappat_nem_jeloli_olvasa
     assert!(!sor_kotelezo(&kezelo, MASIK)?.1.olvasatlan);
     Ok(())
 }
+
+#[path = "oldalsav_olvasatlan_538_tesztek.rs"]
+mod kilepes_es_hibak_538;

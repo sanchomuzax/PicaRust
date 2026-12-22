@@ -243,6 +243,24 @@ impl KeresesKezelo {
         self.fuggo_adatkeresek = self.fuggo_adatkeresek.saturating_sub(kerelmek);
     }
 
+    #[cfg(test)]
+    pub(super) fn teszt_kereso_kuldo(&self) -> Option<Sender<KeresoKeres>> {
+        self.kereso.clone()
+    }
+
+    #[cfg(test)]
+    pub(super) fn teszt_allapot_adatkeres(&mut self) -> Result<(), String> {
+        let kereso = self
+            .kereso
+            .as_ref()
+            .ok_or_else(|| "nincs elindított kereső".to_string())?;
+        kereso
+            .send(KeresoKeres::AllapotAdatok)
+            .map_err(|h| h.to_string())?;
+        self.fuggo_adatkeresek += 1;
+        Ok(())
+    }
+
     /// A rács szűkítése. Új szűrés a rács tetejéről indul, a megismételt a helyén marad, a
     /// teljes képtár pedig a szűrés előtti helyre tér vissza.
     fn racsot_szur(&mut self, app: &AppWindow, utak: Option<HashSet<PathBuf>>) {

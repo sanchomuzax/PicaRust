@@ -11,6 +11,11 @@ use pr_scan::scanlist::ScanList;
 /// A nézetbeállítások mentésének maximális várakozási ideje bezáráskor.
 pub(crate) const KILEPESI_MENTES_HATARIDO: Duration = Duration::from_secs(2);
 
+/// A bezárás közös várakozási kerete: a határidőből 50 ezredmásodperc az eseménykezelő saját
+/// idejére marad, így a teljes kilépés a várakozással együtt sem lépi át a határidőt.
+pub(crate) const KILEPESI_VARAKOZASI_KERET: Duration =
+    KILEPESI_MENTES_HATARIDO.saturating_sub(Duration::from_millis(50));
+
 use crate::belyegfelirat::BEALLITAS_KULCS as KULCS_BELYEGFELIRAT;
 use crate::mappalista_nezet::{
     RendszerMappak, TaroltBeallitas, TaroltErtek, KULCS_BELYEGKEPEK, KULCS_EGYSZERUSITETT,
