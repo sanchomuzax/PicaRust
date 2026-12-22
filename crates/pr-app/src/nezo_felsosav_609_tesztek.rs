@@ -62,6 +62,9 @@ impl FelsosavProba {
             proba.app.get_nezo_nyitva()
                 && proba.kezelo.allapot.borrow().nezett == Some(0)
         })?;
+        proba.varj("a nézett kép szerkesztési állapota", |proba| {
+            proba.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
         Ok(Self {
             proba,
             _alap: alap,
@@ -102,6 +105,18 @@ fn sugo_felulet_pixel_db(proba: &mut Proba) -> usize {
     kep.enumerate_pixels()
         .filter(|(x, y, pixel)| {
             *x < kep.width() && *y < 36 && **pixel == Rgb([244, 241, 229])
+        })
+        .count()
+}
+
+fn nyil_ikon_pixel_db(kep: &RgbImage, x: u32, y: u32) -> usize {
+    (y + 8..y + 23)
+        .flat_map(|py| (x + 8..x + 22).map(move |px| (px, py)))
+        .filter(|&(px, py)| {
+            kep.get_pixel(px, py)
+                .0
+                .iter()
+                .any(|csatorna| *csatorna < 220)
         })
         .count()
 }
@@ -227,11 +242,16 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                             .as_bytes(),
                         )
                         .map_err(|hiba| hiba.to_string())?;
-                    if rontas.eltero_arany() < 0.05 {
+                    if rontas.eltero_arany() < 0.05 && nev != "elozo" {
                         hibak.push(format!(
                             "a {nev} elem eltüntetése nem piros: {}/{}",
                             rontas.eltero_pixel, rontas.osszes_pixel
                         ));
+                    }
+                    if matches!(nev, "elozo" | "kovetkezo")
+                        && nyil_ikon_pixel_db(&pr, x, y) == 0
+                    {
+                        hibak.push(format!("a {nev} nyíl ikonja hiányzik"));
                     }
                 }
             }

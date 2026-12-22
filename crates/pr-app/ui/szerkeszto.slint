@@ -64,6 +64,17 @@ component PhotoViewerTopBarTool inherits Rectangle {
 
     background: #00000000;
 
+    ismetlo := Timer {
+        interval: root.ismetles-elindult ? 100ms : 300ms;
+        running: root.lenyomva && root.engedelyezett && root.autorepeat;
+        triggered => {
+            if (root.lenyomva && root.engedelyezett && root.autorepeat) {
+                root.ismetles-elindult = true;
+                root.muvelet();
+            }
+        }
+    }
+
     terulet := TouchArea {
         pointer-event(esemeny) => {
             if esemeny.button == PointerEventButton.left
@@ -96,22 +107,6 @@ component PhotoViewerTopBarTool inherits Rectangle {
         triggered => { root.sugo-kesz = true; }
     }
 
-    Timer {
-        interval: 300ms;
-        running: root.lenyomva && root.engedelyezett && root.autorepeat
-            && !root.ismetles-elindult;
-        triggered => {
-            root.ismetles-elindult = true;
-            root.muvelet();
-        }
-    }
-
-    Timer {
-        interval: 100ms;
-        running: root.lenyomva && root.engedelyezett && root.autorepeat
-            && root.ismetles-elindult;
-        triggered => { root.muvelet(); }
-    }
 }
 
 export component PhotoViewerTopBar inherits Rectangle {
@@ -225,14 +220,10 @@ export component PhotoViewerTopBar inherits Rectangle {
         x: root.navigacio-x; y: 8px; width: 83px; height: 29px;
         border-width: 1px; border-color: #b7b7b7; border-radius: 2px;
         background: @linear-gradient(180deg, #f8f8f8 0%, #d0d0d0 100%);
-        Image {
-            x: 8px; y: 10px; width: 7px; height: 9px;
-            source: @image-url("icons/nezo-lejatszas.svg");
-        }
         Text {
-            x: 16px; y: 0px; width: 62px; height: parent.height;
-            text: "Lejátszás"; color: #333333; font-size: 12px;
-            horizontal-alignment: left; vertical-alignment: center;
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            text: "▶ Lejátszás"; color: #333333; font-size: 12px;
+            horizontal-alignment: center; vertical-alignment: center;
         }
         lejatszas := PhotoViewerTopBarTool {
             width: parent.width; height: parent.height;
@@ -324,40 +315,22 @@ export component PhotoViewerTopBar inherits Rectangle {
                 sugo: "Csak egy kép megjelenítése";
                 muvelet => { }
             }
-            Rectangle {
-                x: 12px; y: 6px; width: 14px; height: 10px;
-                border-width: 1px; border-color: #686868;
-                background: #ffffff;
-                Text {
-                    x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    text: "A"; color: #555555; font-size: 7px; font-weight: 700;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
+            Image {
+                x: 9px; y: 3.5px;
+                width: 20px; height: 15px;
+                source: @image-url("icons/nezo-nezet-egy.svg");
+                image-fit: contain;
             }
         }
         Rectangle {
             x: 38px; y: 0px; width: 38px; height: 22px;
             border-width: 1px; border-color: #bdbdbd;
-            background: #f1f1f1; opacity: 0.55;
-            Rectangle {
-                x: 8px; y: 6px; width: 9px; height: 10px;
-                border-width: 1px; border-color: #686868;
-                background: #ffffff;
-                Text {
-                    x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    text: "A"; color: #555555; font-size: 6px; font-weight: 700;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
-            }
-            Rectangle {
-                x: 19px; y: 6px; width: 9px; height: 10px;
-                border-width: 1px; border-color: #686868;
-                background: #ffffff;
-                Text {
-                    x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    text: "B"; color: #555555; font-size: 6px; font-weight: 700;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
+            background: #f1f1f1; opacity: 0.8;
+            Image {
+                x: 5.5px; y: 3.5px;
+                width: 27px; height: 15px;
+                source: @image-url("icons/nezo-nezet-ab.svg");
+                image-fit: contain;
             }
             ketkulonbozo := PhotoViewerTopBarTool {
                 width: parent.width; height: parent.height;
@@ -370,26 +343,12 @@ export component PhotoViewerTopBar inherits Rectangle {
         Rectangle {
             x: 76px; y: 0px; width: 38px; height: 22px;
             border-width: 1px; border-color: #bdbdbd;
-            background: #f1f1f1; opacity: 0.55;
-            Rectangle {
-                x: 8px; y: 6px; width: 9px; height: 10px;
-                border-width: 1px; border-color: #686868;
-                background: #ffffff;
-                Text {
-                    x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    text: "A"; color: #555555; font-size: 6px; font-weight: 700;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
-            }
-            Rectangle {
-                x: 19px; y: 6px; width: 9px; height: 10px;
-                border-width: 1px; border-color: #686868;
-                background: #ffffff;
-                Text {
-                    x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    text: "A"; color: #555555; font-size: 6px; font-weight: 700;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
+            background: #f1f1f1; opacity: 0.8;
+            Image {
+                x: 5.5px; y: 3.5px;
+                width: 27px; height: 15px;
+                source: @image-url("icons/nezo-nezet-aa.svg");
+                image-fit: contain;
             }
             ketazonos := PhotoViewerTopBarTool {
                 width: parent.width; height: parent.height;
