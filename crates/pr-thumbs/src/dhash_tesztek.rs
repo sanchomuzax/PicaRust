@@ -93,3 +93,46 @@ fn a_nem_letezo_vagy_ures_fajl_none_dhasht_ad() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&tmp);
     Ok(())
 }
+
+#[test]
+fn a_beagyazott_jpeg_csak_nyers_fajlbol_ad_dhasht() -> Result<(), String> {
+    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let tmp = munkafa
+        .join(".tmp")
+        .join(format!("dhash-beagyazott-{}", std::process::id()));
+    if tmp.exists() {
+        std::fs::remove_dir_all(&tmp).map_err(|h| h.to_string())?;
+    }
+    std::fs::create_dir_all(&tmp).map_err(|h| h.to_string())?;
+    let jpeg =
+        std::fs::read(picasapy_minta_mappa()?.join("minta/a1.jpg")).map_err(|h| h.to_string())?;
+    let mut tarolo = b"nem dekodolhato tarolo".to_vec();
+    tarolo.extend_from_slice(&jpeg);
+
+    let nyers = tmp.join("nyers.cr2");
+    let video = tmp.join("video.mp4");
+    let serult = tmp.join("serult.jpg");
+    std::fs::write(&nyers, &tarolo).map_err(|h| h.to_string())?;
+    std::fs::write(&video, &tarolo).map_err(|h| h.to_string())?;
+    std::fs::write(&serult, &tarolo).map_err(|h| h.to_string())?;
+
+    assert!(
+        compute_dhash(&nyers).is_some(),
+        "RAW bélyegképét nem használta"
+    );
+    assert_eq!(
+        compute_dhash(&video),
+        None,
+        "a videó beágyazott JPEG-je bekerült"
+    );
+    assert_eq!(
+        compute_dhash(&serult),
+        None,
+        "a sérült JPEG előnézete bekerült"
+    );
+    std::fs::remove_dir_all(tmp).map_err(|h| h.to_string())?;
+    Ok(())
+}

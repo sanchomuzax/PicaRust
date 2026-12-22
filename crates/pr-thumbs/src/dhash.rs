@@ -23,10 +23,11 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
             let kicsinyitett = kicsinyit_celra(kep, &bajtok, DEKODOLASI_CEL);
             forgat(kicsinyitett, tajolas)
         }
-        Err(_) => {
+        Err(_) if nyers_fajl(ut) => {
             let (kep, tajolas) = beagyazott_elonezet_tajolva(&bajtok)?;
             forgat(kep, tajolas)
         }
+        Err(_) => return None,
     };
     let szurke = szurkearnyalatos(&kep);
     let racs = area_kicsinyites(
@@ -46,6 +47,21 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
         }
     }
     Some(hash)
+}
+
+/// A PicasaPy csak RAW fájlnál veszi elő a tárolóba ágyazott JPEG-et.
+fn nyers_fajl(ut: &Path) -> bool {
+    const NYERS: [&str; 18] = [
+        "3fr", "arw", "cr2", "crw", "dcr", "dng", "kdc", "mrw", "nef", "nrw", "orf", "pef", "raf",
+        "raw", "rw2", "sr2", "srf", "x3f",
+    ];
+    ut.extension()
+        .and_then(|kiterjesztes| kiterjesztes.to_str())
+        .is_some_and(|kiterjesztes| {
+            NYERS
+                .iter()
+                .any(|nyers| kiterjesztes.eq_ignore_ascii_case(nyers))
+        })
 }
 
 /// Két 64 bites dHash közötti Hamming-távolság (eltérő bitek száma).

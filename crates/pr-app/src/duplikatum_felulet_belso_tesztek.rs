@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use image::{ImageFormat, Rgb, RgbImage};
 use pr_index::duplikatum_gyorsitar::HashKulcs;
 use pr_index::Index;
 use pr_thumbs::dhash::compute_dhash;
@@ -16,6 +18,7 @@ use super::hatter::{belyegkepek_keszitese, mappak_ujraolvasasa, KepAdat};
 use super::{
     keres_hatterszalon, mappak_csereje, CsoportAllapot, DuplikatumKezelo, HatokorCel, HatterUzenet,
 };
+use crate::duplikatum::PontosCsoport;
 use crate::feladat::Sorban;
 use crate::felulet_generalt::DuplikatumAllapot;
 use crate::kijeloles::Kijeloles;
@@ -372,5 +375,363 @@ fn kivalasztott_mappa_nelkul_a_mappa_hatokor_uzenetet_ad() -> Result<(), String>
         g.get_hiba_szoveg().as_str(),
         "Válassz mappát, amelyben duplikátumokat keresünk."
     );
+    Ok(())
+}
+
+#[test]
+fn tdd630_a_hianyzo_megtartando_mellett_nem_kerulhet_a_kep_a_kukaba() -> Result<(), String> {
+    let munka = MunkaMappa::uj("hianyzo-megtartando")?;
+    let kuka = munka.0.join("Kuka");
+    let torlendo = munka.0.join("megmarado.jpg");
+    fs::write(&torlendo, b"az utolso letezo peldany").map_err(|h| h.to_string())?;
+
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.teszt_kuka_beallit(Some(kuka.clone()));
+    kezelo.csoportok = vec![CsoportAllapot {
+        tavolsag: None,
+        kivalasztott: 0,
+        utak: vec![munka.0.join("mar-nem-letezik.jpg"), torlendo.clone()],
+    }];
+
+    kezelo.lomtarba(&app, 0, None);
+    let hatarido = Instant::now() + Duration::from_secs(5);
+    while kezelo.muvelet_folyamatban {
+        kezelo.utem(&app);
+        if Instant::now() >= hatarido {
+            return Err("a törlési művelet nem fejeződött be".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    kezelo.utem(&app);
+
+    assert!(torlendo.is_file(), "az utolsó létező példány eltűnt");
+    assert!(
+        !kuka.join("files").join("megmarado.jpg").exists(),
+        "az utolsó példány a Kukába került"
+    );
+    assert!(
+        app.global::<DuplikatumAllapot>()
+            .get_hiba_szoveg()
+            .contains("megtartandó"),
+        "a hiányzó megtartandó képről nem jelent meg hiba"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd630_a_regi_kereses_nem_hozza_vissza_a_mar_feloldott_kepet() -> Result<(), String> {
+    let munka = MunkaMappa::uj("elavult-talalat")?;
+    let megtartott = munka.0.join("megtartott.jpg");
+    let feloldott = munka.0.join("feloldott.jpg");
+    fs::write(&megtartott, b"marad").map_err(|h| h.to_string())?;
+    fs::write(&feloldott, b"feloldott kep").map_err(|h| h.to_string())?;
+
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.csoportok = vec![CsoportAllapot {
+        tavolsag: None,
+        kivalasztott: 0,
+        utak: vec![megtartott.clone(), feloldott.clone()],
+    }];
+    kezelo.keres_folyamatban = true;
+    app.global::<DuplikatumAllapot>()
+        .set_keres_folyamatban(true);
+    let regi_generacio = kezelo.generacio;
+
+    kezelo.duplikatumok_mappaba(&app, 0, None);
+    let hatarido = Instant::now() + Duration::from_secs(5);
+    while kezelo.muvelet_folyamatban {
+        kezelo.utem(&app);
+        if Instant::now() >= hatarido {
+            return Err("a feloldási művelet nem fejeződött be".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    kezelo.utem(&app);
+    assert!(
+        munka.0.join("Duplikátumok").join("feloldott.jpg").is_file(),
+        "a teszt nem oldotta fel a régi keresési képet"
+    );
+
+    // Egy új fájl ugyanazon az útvonalon ne tegye a korábbi keresési eredményt érvényessé.
+    fs::write(&feloldott, b"masik kep ugyanazon az utvonalon").map_err(|h| h.to_string())?;
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::KeresesKesz {
+            generacio: regi_generacio,
+            pontos: vec![PontosCsoport {
+                tartalom_hash: "elavult".to_owned(),
+                utak: vec![feloldott, megtartott],
+            }],
+            hasonlo: Vec::new(),
+            megszakitva: false,
+            hiba: None,
+            belyegek: HashMap::new(),
+        })
+        .map_err(|h| h.to_string())?;
+
+    kezelo.utem(&app);
+    assert_eq!(
+        app.global::<DuplikatumAllapot>()
+            .get_csoportok()
+            .row_count(),
+        0,
+        "az elavult keresés visszahozta a már feloldott képet"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd630_index_megnyitasi_hiba_lathato_es_nem_hasznalja_a_tartaleklistat() -> Result<(), String> {
+    let munka = MunkaMappa::uj("hibas-index")?;
+    let mappa = munka.0.join("Mappa");
+    let gyorstar = munka.0.join("gyorstar");
+    fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    fs::write(&gyorstar, b"az index gyoker helyen fajl van").map_err(|h| h.to_string())?;
+    let egyik = mappa.join("egyik.jpg");
+    let masik = mappa.join("masik.jpg");
+    fs::copy(minta("a1.jpg")?, &egyik).map_err(|h| h.to_string())?;
+    fs::copy(minta("a1.jpg")?, &masik).map_err(|h| h.to_string())?;
+    let tartalek = [egyik, masik]
+        .into_iter()
+        .map(|ut| {
+            let adat = fs::metadata(&ut).map_err(|h| h.to_string())?;
+            Ok(KepAdat {
+                ut,
+                mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+                meret: adat.len(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
+    let (ki, be) = mpsc::channel();
+    keres_hatterszalon(
+        1,
+        HatokorCel::TeljesKonyvtar(tartalek),
+        false,
+        Some(gyorstar),
+        Arc::new(AtomicBool::new(false)),
+        ki,
+    );
+    let kesz = be
+        .try_iter()
+        .find_map(|uzenet| match uzenet {
+            HatterUzenet::KeresesKesz {
+                pontos,
+                hasonlo,
+                hiba,
+                ..
+            } => Some((pontos.len(), hasonlo.len(), hiba)),
+            _ => None,
+        })
+        .ok_or("nem érkezett keresési eredmény")?;
+    assert_eq!(
+        kesz.0 + kesz.1,
+        0,
+        "az indexhibakor használt a tartaléklista"
+    );
+    assert!(
+        kesz.2.is_some_and(|hiba| !hiba.is_empty()),
+        "nem látszik az indexhiba"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd630_a_duplikatum_belyegkep_a_picasa_szerkesztesevel_keszul() -> Result<(), String> {
+    let munka = MunkaMappa::uj("szerkesztett-belyeg")?;
+    let mappa = munka.0.join("Mappa");
+    let gyorstar = munka.0.join("gyorstar");
+    fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    let ut = mappa.join("kep.png");
+    let kep = RgbImage::from_fn(160, 80, |x, y| match (x < 80, y < 40) {
+        (true, true) => Rgb([220, 30, 30]),
+        (false, true) => Rgb([30, 220, 30]),
+        (true, false) => Rgb([30, 30, 220]),
+        (false, false) => Rgb([220, 220, 30]),
+    });
+    kep.save_with_format(&ut, ImageFormat::Png)
+        .map_err(|h| h.to_string())?;
+    fs::write(
+        mappa.join(".picasa.ini"),
+        "[kep.png]\r\nfilters=bw=1;\r\nrotate=rotate(1)\r\n",
+    )
+    .map_err(|h| h.to_string())?;
+    let adat = fs::metadata(&ut).map_err(|h| h.to_string())?;
+    let foto = crate::munkasok::Foto {
+        ut: ut.clone(),
+        mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+        meret: adat.len(),
+    };
+    let szerkesztesek = crate::belyeg_szerkesztes::Szerkesztesek::uj();
+    let szerkesztes = szerkesztesek.olvas(&ut);
+    let elvart =
+        crate::belyeg_szerkesztes::belyegkep_szerkesztve(&foto, &gyorstar, &szerkesztes, |_| {})?;
+    let kapott = belyegkepek_keszitese(
+        &HashSet::from([ut.clone()]),
+        &HashMap::from([(ut.clone(), (foto.mtime_ns, foto.meret))]),
+        Some(&gyorstar),
+        || false,
+    )
+    .and_then(|mut belyegek| belyegek.remove(&ut))
+    .ok_or("nem készült bélyegkép")?;
+
+    assert_eq!(
+        (kapott.szel, kapott.mag),
+        (elvart.szel, elvart.mag),
+        "a bélyegkép nem követte a forgatott képarányt"
+    );
+    let (pixelek, maradek) = kapott.rgb.as_chunks::<3>();
+    assert!(maradek.is_empty(), "hibás bélyegképadat");
+    assert!(
+        pixelek
+            .iter()
+            .all(|px| { px[0].abs_diff(px[1]) <= 3 && px[1].abs_diff(px[2]) <= 3 }),
+        "a bélyegkép nem alkalmazta a fekete-fehér szerkesztést"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd630_a_masodik_muveletkeres_a_futo_utan_is_elindul() -> Result<(), String> {
+    let munka = MunkaMappa::uj("muvelet-sor")?;
+    let elso = munka.0.join("Elso");
+    let masodik = munka.0.join("Masodik");
+    fs::create_dir_all(&elso).map_err(|h| h.to_string())?;
+    fs::create_dir_all(&masodik).map_err(|h| h.to_string())?;
+    let marad = masodik.join("marad.jpg");
+    let mozog = masodik.join("mozog.jpg");
+    fs::write(&marad, b"marad").map_err(|h| h.to_string())?;
+    fs::write(&mozog, b"mozog").map_err(|h| h.to_string())?;
+
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.csoportok = vec![
+        CsoportAllapot {
+            tavolsag: None,
+            kivalasztott: 0,
+            utak: vec![elso.join("a.jpg"), elso.join("b.jpg")],
+        },
+        CsoportAllapot {
+            tavolsag: None,
+            kivalasztott: 0,
+            utak: vec![marad, mozog.clone()],
+        },
+    ];
+    kezelo.muvelet_folyamatban = true;
+    kezelo.duplikatumok_mappaba(&app, 1, None);
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::MuveletKesz {
+            generacio: kezelo.generacio,
+            feloldott: HashSet::new(),
+            hibak: Vec::new(),
+            frissek: Vec::new(),
+        })
+        .map_err(|h| h.to_string())?;
+    kezelo.utem(&app);
+
+    let cel = masodik.join("Duplikátumok").join("mozog.jpg");
+    let hatarido = Instant::now() + Duration::from_secs(5);
+    while mozog.exists() {
+        kezelo.utem(&app);
+        if Instant::now() >= hatarido {
+            return Err("a várakozó művelet nem indult el".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(cel.is_file(), "a második művelet fájlja nem került át");
+    Ok(())
+}
+
+#[test]
+fn tdd630_a_hiba_scopevaltaskor_megmarad_es_uj_keresesnel_torlodik() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
+    let g = app.global::<DuplikatumAllapot>();
+    g.set_hiba_szoveg("korábbi hiba".into());
+    kezelo.hatokor_valtozott(&app, 2);
+    assert_eq!(g.get_hiba_szoveg().as_str(), "korábbi hiba");
+
+    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None);
+    assert!(
+        g.get_hiba_szoveg().is_empty(),
+        "az új keresés nem törölte a hibát"
+    );
+    kezelo.megse();
+    Ok(())
+}
+
+#[test]
+fn tdd630_az_elso_kereses_felirata_kereses() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
+    app.global::<DuplikatumAllapot>().set_hatokor_index(2);
+
+    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None);
+    assert_eq!(
+        app.global::<DuplikatumAllapot>()
+            .get_haladas_szoveg()
+            .as_str(),
+        "Keresés…"
+    );
+    kezelo.megse();
+    Ok(())
+}
+
+#[test]
+fn tdd630_a_regi_kereses_haladasa_nem_irja_felul_az_ujat() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let g = app.global::<DuplikatumAllapot>();
+    kezelo.generacio = 7;
+    kezelo.keres_folyamatban = true;
+    g.set_keres_folyamatban(true);
+    g.set_haladas_szoveg("Keresés…".into());
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::Haladas {
+            generacio: 6,
+            fazis: crate::duplikatum::KeresesFazis::Pontos,
+            kesz: 7,
+            osszes: 20,
+        })
+        .map_err(|h| h.to_string())?;
+
+    kezelo.utem(&app);
+    assert_eq!(g.get_haladas_szoveg().as_str(), "Keresés…");
+    Ok(())
+}
+
+#[test]
+fn tdd630_a_muvelet_inditasa_nem_torli_a_keresesi_hibat() -> Result<(), String> {
+    let munka = MunkaMappa::uj("hiba-muvelet")?;
+    let megtartott = munka.0.join("megtartott.jpg");
+    let mozgo = munka.0.join("mozgo.jpg");
+    fs::write(&megtartott, b"marad").map_err(|h| h.to_string())?;
+    fs::write(&mozgo, b"mozog").map_err(|h| h.to_string())?;
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.csoportok = vec![CsoportAllapot {
+        tavolsag: None,
+        kivalasztott: 0,
+        utak: vec![megtartott, mozgo],
+    }];
+    let g = app.global::<DuplikatumAllapot>();
+    g.set_hiba_szoveg("korábbi hiba".into());
+
+    kezelo.duplikatumok_mappaba(&app, 0, None);
+    assert_eq!(g.get_hiba_szoveg().as_str(), "korábbi hiba");
+    let hatarido = Instant::now() + Duration::from_secs(5);
+    while kezelo.muvelet_folyamatban {
+        kezelo.utem(&app);
+        if Instant::now() >= hatarido {
+            return Err("a háttérművelet nem fejeződött be".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
     Ok(())
 }

@@ -1,9 +1,6 @@
-//! A PicaRust saját SQLite indexe.
-//!
-//! Az SQLite sémát kizárólag ez a csomag hozza létre és módosítja; a többi csomag csak a nyilvános
-//! lekérdezéseit hívja. Az index bármikor újraépíthető a képtárból, a képtárba nem ír.
-//! Az útvonalak tárolása és összehasonlítása bájtra pontos; a hívónak ugyanazt az alakot kell
-//! átadnia, amelyet a bejárás adott.
+//! A PicaRust saját SQLite indexe. A sémát kizárólag ez a csomag hozza létre és módosítja; a
+//! többi csomag csak a nyilvános lekérdezéseit hívja. Az index újraépíthető, a képtárba nem ír.
+//! Az útvonalak bájtra pontosak: a hívó ugyanazt az alakot adja át, amelyet a bejárás adott.
 #![forbid(unsafe_code)]
 
 use std::error::Error;

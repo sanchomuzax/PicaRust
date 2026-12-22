@@ -15,6 +15,7 @@ use pr_scan::{Foto, Mappa};
 use pr_thumbs::belyegkep::{self, Pixelek};
 use pr_thumbs::dhash::compute_dhash;
 
+use crate::belyeg_szerkesztes::{belyegkep_szerkesztve, Szerkesztesek};
 use crate::duplikatum::{
     athelyezes_duplikatumok_mappaba, keres_duplikatumokat, HasonloCsoport, KeresesFazis,
     PontosCsoport, ALAP_PHASH_KUSZOB,
@@ -36,6 +37,7 @@ pub(super) struct KepAdat {
 
 pub(super) enum HatterUzenet {
     Haladas {
+        generacio: u64,
         fazis: KeresesFazis,
         kesz: usize,
         osszes: usize,
@@ -58,6 +60,7 @@ pub(super) enum HatterUzenet {
 
 pub(super) struct MuveletMunka {
     pub(super) generacio: u64,
+    pub(super) megtartando: PathBuf,
     pub(super) torlendok: Vec<PathBuf>,
     pub(super) kukaba: bool,
     pub(super) teszt_kuka: Option<PathBuf>,
@@ -191,13 +194,20 @@ pub(super) fn belyegkepek_keszitese(
     mut megszakit: impl FnMut() -> bool,
 ) -> Option<HashMap<PathBuf, Pixelek>> {
     let mut belyegek = HashMap::new();
+    let szerkesztesek = Szerkesztesek::uj();
     for ut in utak {
         if megszakit() {
             return None;
         }
         let betoltott = match (gyorstar, kulcsok.get(ut)) {
             (Some(g), Some(&(mtime_ns, meret))) => {
-                belyegkep::betolt_vagy_keszit(ut, meret, mtime_ns, g, |_| {})
+                let foto = crate::munkasok::Foto {
+                    ut: ut.clone(),
+                    mtime_ns,
+                    meret,
+                };
+                let szerkesztes = szerkesztesek.olvas(ut);
+                belyegkep_szerkesztve(&foto, g, &szerkesztes, |_| {})
             }
             _ => belyegkep::tajolt_belyegkep(ut),
         };
@@ -216,9 +226,23 @@ pub(super) fn keres_hatterszalon(
     stop: Arc<AtomicBool>,
     kuldo: Sender<HatterUzenet>,
 ) {
-    let index = gyorstar
-        .as_deref()
-        .and_then(|g| Index::megnyit(&g.join(INDEX_FAJL)).ok());
+    let index = match gyorstar.as_deref() {
+        Some(g) => match Index::megnyit(&g.join(INDEX_FAJL)) {
+            Ok(index) => Some(index),
+            Err(hiba) => {
+                let _ = kuldo.send(HatterUzenet::KeresesKesz {
+                    generacio,
+                    pontos: Vec::new(),
+                    hasonlo: Vec::new(),
+                    megszakitva: false,
+                    hiba: Some(format!("A duplikátumindex nem nyitható meg: {hiba}")),
+                    belyegek: HashMap::new(),
+                });
+                return;
+            }
+        },
+        None => None,
+    };
 
     let kepek = match kepek_lekerese(cel, rejtettek, index.as_ref()) {
         Ok(lista) => friss_azonossagok(lista),
@@ -282,6 +306,7 @@ pub(super) fn keres_hatterszalon(
                 utolso_fazis = Some(fazis);
                 utolso_kuld = most;
                 let _ = kuldo.send(HatterUzenet::Haladas {
+                    generacio,
                     fazis,
                     kesz,
                     osszes,
@@ -381,6 +406,7 @@ fn indexet_frissit(gyorstar: &Path, frissek: &[FrissMappa]) -> Result<(), pr_ind
 pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
     let MuveletMunka {
         generacio,
+        megtartando,
         torlendok,
         kukaba,
         teszt_kuka,
@@ -391,29 +417,50 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
     let mut hibak = Vec::new();
     let mut erintett = BTreeSet::new();
 
-    for ut in torlendok {
-        let eredmeny = if kukaba {
-            kep_kukaba(&ut, teszt_kuka.as_deref()).map(|kukazott| {
-                hibak.extend(kukazott.utolagos_hiba);
-                None
-            })
-        } else {
-            athelyezes_duplikatumok_mappaba(&ut).map(Some)
-        };
-        match eredmeny {
-            Ok(cel) => {
-                let mappak = [Some(ut.as_path()), cel.as_deref()];
-                erintett.extend(
-                    mappak
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Path::parent)
-                        .map(Path::to_path_buf),
-                );
-                feloldott.insert(ut);
+    if megtartando.is_file() {
+        for ut in torlendok {
+            if !megtartando.is_file() {
+                hibak.push(format!(
+                    "A megtartandó fájl eltűnt, a további képek helyben maradtak: {}",
+                    megtartando.display()
+                ));
+                break;
             }
-            Err(hiba) => hibak.push(hiba),
+            if !ut.is_file() {
+                if let Some(mappa) = ut.parent() {
+                    erintett.insert(mappa.to_path_buf());
+                }
+                feloldott.insert(ut);
+                continue;
+            }
+            let eredmeny = if kukaba {
+                kep_kukaba(&ut, teszt_kuka.as_deref()).map(|kukazott| {
+                    hibak.extend(kukazott.utolagos_hiba);
+                    None
+                })
+            } else {
+                athelyezes_duplikatumok_mappaba(&ut).map(Some)
+            };
+            match eredmeny {
+                Ok(cel) => {
+                    let mappak = [Some(ut.as_path()), cel.as_deref()];
+                    erintett.extend(
+                        mappak
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Path::parent)
+                            .map(Path::to_path_buf),
+                    );
+                    feloldott.insert(ut);
+                }
+                Err(hiba) => hibak.push(hiba),
+            }
         }
+    } else {
+        hibak.push(format!(
+            "A megtartandó fájl nem található, a csoport változatlan maradt: {}",
+            megtartando.display()
+        ));
     }
 
     let kizart: Vec<PathBuf> = gyorstar

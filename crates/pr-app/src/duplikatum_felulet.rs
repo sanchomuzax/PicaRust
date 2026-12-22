@@ -4,7 +4,7 @@
 //! A felület szála itt sem nyúl a lemezhez: a fájlméret-, SHA-256-, dHash-számítás, a kép-
 //! dekódolás, az áthelyezés és a kukába törlés is külön háttérszálon fut.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -40,6 +40,13 @@ struct CsoportAllapot {
     utak: Vec<PathBuf>,
 }
 
+struct MuveletKerelem {
+    megtartando: PathBuf,
+    torlendok: Vec<PathBuf>,
+    kukaba: bool,
+    gyorstar: Option<PathBuf>,
+}
+
 impl CsoportAllapot {
     /// A csoport felirata a mostani darabszámmal; részleges feloldás után is a látható képeket számolja.
     fn cim(&self) -> String {
@@ -68,6 +75,7 @@ pub(crate) struct DuplikatumKezelo {
     generacio: u64,
     keres_folyamatban: bool,
     muvelet_folyamatban: bool,
+    varakozo_muveletek: VecDeque<MuveletKerelem>,
     megszakit: Option<Arc<AtomicBool>>,
     esemeny_be: Receiver<DuplikatumEsemeny>,
     hatter_ki: Sender<HatterUzenet>,
@@ -90,6 +98,7 @@ impl DuplikatumKezelo {
             generacio: 0,
             keres_folyamatban: false,
             muvelet_folyamatban: false,
+            varakozo_muveletek: VecDeque::new(),
             megszakit: None,
             esemeny_be,
             hatter_ki,
@@ -157,11 +166,12 @@ impl DuplikatumKezelo {
         while let Ok(uzenet) = self.hatter_be.try_recv() {
             match uzenet {
                 HatterUzenet::Haladas {
+                    generacio,
                     fazis,
                     kesz,
                     osszes,
                 } => {
-                    if !self.keres_folyamatban {
+                    if generacio != self.generacio || !self.keres_folyamatban {
                         continue;
                     }
                     let g = app.global::<DuplikatumAllapot>();
@@ -203,6 +213,20 @@ impl DuplikatumKezelo {
                         .into_iter()
                         .map(|(ut, px)| (ut, kep_slintbe(&px)))
                         .collect();
+                    let pontos = pontos
+                        .into_iter()
+                        .filter_map(|mut csoport| {
+                            csoport.utak.retain(|ut| ut.is_file());
+                            (csoport.utak.len() >= 2).then_some(csoport)
+                        })
+                        .collect();
+                    let hasonlo = hasonlo
+                        .into_iter()
+                        .filter_map(|mut csoport| {
+                            csoport.utak.retain(|ut| ut.is_file());
+                            (csoport.utak.len() >= 2).then_some(csoport)
+                        })
+                        .collect();
                     self.csoportok = csoportok_osszeallitasa(pontos, hasonlo);
                     self.slint_csoportok_frissit(app);
                 }
@@ -223,11 +247,17 @@ impl DuplikatumKezelo {
                         self.slint_csoportok_frissit(app);
                     }
                     if generacio != self.generacio {
+                        if let Some(kerelem) = self.varakozo_muveletek.pop_front() {
+                            self.muvelet_szal_inditasa(app, kerelem);
+                        }
                         continue;
                     }
                     let g = app.global::<DuplikatumAllapot>();
                     if let Some(utolso_hiba) = hibak.last() {
                         g.set_hiba_szoveg(utolso_hiba.clone().into());
+                    }
+                    if let Some(kerelem) = self.varakozo_muveletek.pop_front() {
+                        self.muvelet_szal_inditasa(app, kerelem);
                     }
                 }
             }
@@ -269,7 +299,6 @@ impl DuplikatumKezelo {
     pub(crate) fn hatokor_valtozott(&mut self, app: &AppWindow, index: i32) {
         let g = app.global::<DuplikatumAllapot>();
         g.set_hatokor_index(index);
-        g.set_hiba_szoveg(SharedString::default());
     }
 
     /// Keresés indítása háttérszálon a kiválasztott hatókörön.
@@ -309,7 +338,7 @@ impl DuplikatumKezelo {
         self.keres_folyamatban = true;
 
         g.set_keres_folyamatban(true);
-        g.set_haladas_szoveg("Fájlok összehasonlítása…".into());
+        g.set_haladas_szoveg("Keresés…".into());
         g.set_haladas_arany(0.0);
         g.set_hiba_szoveg(SharedString::default());
 
@@ -409,9 +438,6 @@ impl DuplikatumKezelo {
         gyorstar: Option<&Path>,
         kukaba: bool,
     ) {
-        if self.muvelet_folyamatban {
-            return;
-        }
         let Ok(ci) = usize::try_from(csoport_idx) else {
             return;
         };
@@ -430,13 +456,36 @@ impl DuplikatumKezelo {
         if torlendok.is_empty() {
             return;
         }
+        let kerelem = MuveletKerelem {
+            megtartando: megtartando.clone(),
+            torlendok,
+            kukaba,
+            gyorstar: gyorstar.map(Path::to_path_buf),
+        };
+        if self.muvelet_folyamatban {
+            self.varakozo_muveletek.push_back(kerelem);
+            return;
+        }
+        self.muvelet_szal_inditasa(app, kerelem);
+    }
 
+    fn muvelet_szal_inditasa(&mut self, app: &AppWindow, kerelem: MuveletKerelem) {
+        if self.keres_folyamatban {
+            self.leallit();
+            let g = app.global::<DuplikatumAllapot>();
+            g.set_keres_folyamatban(false);
+            g.set_haladas_szoveg(SharedString::default());
+            g.set_haladas_arany(0.0);
+        }
+        self.generacio = self.generacio.wrapping_add(1);
         self.muvelet_folyamatban = true;
-        app.global::<DuplikatumAllapot>()
-            .set_hiba_szoveg(SharedString::default());
-
         let generacio = self.generacio;
-        let gyorstar = gyorstar.map(Path::to_path_buf);
+        let MuveletKerelem {
+            megtartando,
+            torlendok,
+            kukaba,
+            gyorstar,
+        } = kerelem;
         let kuldo = self.hatter_ki.clone();
         #[cfg(test)]
         let teszt_kuka = self.teszt_kuka.clone();
@@ -450,6 +499,7 @@ impl DuplikatumKezelo {
                 let teszt_kuka: Option<PathBuf> = None;
                 muvelet_hatterszalon(MuveletMunka {
                     generacio,
+                    megtartando,
                     torlendok,
                     kukaba,
                     teszt_kuka,
