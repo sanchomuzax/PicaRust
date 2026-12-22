@@ -19,10 +19,10 @@ pub struct PicasaPyElteres {
 pub const PICASAPY_ELTERESEK: &[PicasaPyElteres] = &[
     PicasaPyElteres {
         azonosito: "nezo-delete",
-        billentyu: "Delete",
+        billentyu: "Delete, Ctrl+Delete",
         spec: "5. szakasz, „A néző ága”: a modell a nézőbeli Delete parancságat is követi; a 0x9c9a kezelője (0x005cbaef) felülettől függetlenül a 0x005c9b00-t hívja, de a spec 4.1 szerint a gyorsítótáblás kapcsolat nincs meg; a néző helyi menüje Ctrl+Delete-et ír ki",
         picasapy: "PicasaMenuBar.qml shortcutDeleteFromDisk a nézőben tiltott (!editorActive); sima törlésre a néző a Ctrl+Delete-et köti",
-        dontes: "a modell a spec 5 döntését követi a nézőbeli Delete-ről; a bináris csak a 0x9c9a parancságát igazolja, a billentyűút nincs bizonyítva, élő mérés nincs",
+        dontes: "a PicasaPy-t követjük (#600): a nézőben a sima Delete nem töröl, csak a Ctrl+Delete; a Delete kötések hatóköre a rács",
     },
     PicasaPyElteres {
         azonosito: "ures-album-delete",

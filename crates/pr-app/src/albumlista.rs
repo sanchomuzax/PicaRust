@@ -145,6 +145,30 @@ impl AlbumLista {
         &self.albumok
     }
 
+    /// Az új üres album sora a többi album közé kerül, a neve szerinti
+    /// helyre (#602). A lista új olvasása is ezt a helyet adja.
+    pub(crate) fn uj_ures_album(&mut self, azonosito: String, nev: Option<String>) {
+        if self.albumok.iter().any(|sor| sor.token == azonosito) {
+            return;
+        }
+        let uj = AlbumSor {
+            token: azonosito,
+            nev,
+            tipus: AlbumSorTipus::Felhasznaloi,
+            tagok: Vec::new(),
+            tartalek: Vec::new(),
+        };
+        let hely = self
+            .albumok
+            .iter()
+            .position(|sor| {
+                sor.tipus == AlbumSorTipus::Felhasznaloi
+                    && album_sorrend(sor, &uj) == Ordering::Greater
+            })
+            .unwrap_or(self.albumok.len());
+        self.albumok.insert(hely, uj);
+    }
+
     /// Ugyanez a lista a rejtett képek útvonalaival.
     pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
         Self {
@@ -514,4 +538,59 @@ fn album_sorrend(bal: &AlbumSor, jobb: &AlbumSor) -> Ordering {
         (None, None) => Ordering::Equal,
     }
     .then_with(|| bal.token.cmp(&jobb.token))
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::{AlbumLista, AlbumSor, AlbumSorTipus, Kepidok};
+    use std::collections::HashSet;
+
+    fn sor(azonosito: &str, nev: &str) -> AlbumSor {
+        AlbumSor {
+            token: azonosito.to_owned(),
+            nev: Some(nev.to_owned()),
+            tipus: AlbumSorTipus::Felhasznaloi,
+            tagok: Vec::new(),
+            tartalek: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn az_uj_album_sora_a_neve_szerinti_helyre_kerul() {
+        let mut lista = AlbumLista {
+            albumok: vec![sor("a1", "Alfa"), sor("z1", "Zsuzsa")],
+            rejtettek: HashSet::new(),
+            sajat_rejtettek: HashSet::new(),
+            rejtett_mappak: HashSet::new(),
+            kepidok: Box::new(Kepidok::default()),
+        };
+        lista.uj_ures_album("k1".to_owned(), Some("Közép".to_owned()));
+        let nevek: Vec<&str> = lista
+            .albumok()
+            .iter()
+            .filter_map(|sor| sor.nev.as_deref())
+            .collect();
+        assert_eq!(nevek, ["Alfa", "Közép", "Zsuzsa"]);
+        lista.uj_ures_album("b1".to_owned(), Some("Béta".to_owned()));
+        let nevek: Vec<&str> = lista
+            .albumok()
+            .iter()
+            .filter_map(|sor| sor.nev.as_deref())
+            .collect();
+        assert_eq!(nevek, ["Alfa", "Béta", "Közép", "Zsuzsa"]);
+        // Ugyanaz az azonosító nem kerül be kétszer.
+        lista.uj_ures_album("k1".to_owned(), Some("Közép".to_owned()));
+        assert_eq!(lista.albumok().len(), 4);
+        // Azonos névnél az azonosító dönt. A név nélküli album a sor
+        // végére megy, ahogy a PicasaPy sorrendjében is.
+        lista.uj_ures_album("k0".to_owned(), Some("Közép".to_owned()));
+        lista.uj_ures_album("c1".to_owned(), Some("cica".to_owned()));
+        lista.uj_ures_album("n1".to_owned(), None);
+        let sorrend: Vec<&str> = lista
+            .albumok()
+            .iter()
+            .map(|sor| sor.token.as_str())
+            .collect();
+        assert_eq!(sorrend, ["a1", "b1", "c1", "k0", "k1", "z1", "n1"]);
+    }
 }

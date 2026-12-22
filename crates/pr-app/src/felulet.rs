@@ -1,26 +1,23 @@
 //! A Slint-ablak összekötése a könyvtárral és a háttérszálakkal.
 
-use std::cell::RefCell;
+use slint::{ComponentHandle, VecModel};
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::sync::{
     mpsc::{self, Receiver, Sender},
     Arc,
 };
 use std::time::{Duration, Instant};
+use std::{cell::RefCell, rc::Rc};
 
-use slint::{ComponentHandle, VecModel};
-
-use crate::beallitas::Beallitas;
-use crate::beallitas_tar::BeallitasIro;
 use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
 use crate::racsmodell::{Allapot, RacsModell};
+use crate::{beallitas::Beallitas, beallitas_tar::BeallitasIro};
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 
 #[path = "racs_felulet.rs"]
@@ -320,7 +317,15 @@ impl Kezelo {
             self.felvesz(app, ut_mappak);
         }
         self.figyelot_indit();
-        self.athelyezes.utem(app);
+        // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
+        if let Some((az, nev)) = self.athelyezes.utem(app) {
+            let (mut ok, mut a) = (self.oldalsav_kezelo.borrow_mut(), self.allapot.borrow_mut());
+            ok.albumok.albumlista.uj_ures_album(az.clone(), nev);
+            ok.albumok
+                .album_valasztas(app, &mut a, &mut self.kijeloles, &self.modell, &az);
+            drop((a, ok));
+            self.kijeloles_kozzetetele(app);
+        }
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
     }
@@ -442,25 +447,7 @@ impl Kezelo {
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
-                let crate::albumok_olvasas::RejtettAdatok {
-                    mappak,
-                    kepek,
-                    sajat,
-                } = adatok;
-                self.racs_rejtett_adatai(app, kepek.clone(), sajat.clone());
-                let album_nezet = {
-                    let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-                    oldalsav.albumok.albumlista = oldalsav
-                        .albumok
-                        .albumlista
-                        .clone()
-                        .rejtett_adatokkal(mappak.clone(), kepek.clone(), sajat);
-                    oldalsav.rejtett_adatok_beallit(app, mappak, kepek);
-                    oldalsav.albumok.nezet()
-                };
-                if let Some(nezet) = album_nezet {
-                    self.album_nezetet_frissit(app, &nezet);
-                }
+                rejtett_kepek_felulet::adatok_erkeztek(self, app, adatok);
             }
             Eredmeny::RejtettMappak(Err(hiba)) => {
                 naplo(&format!("rejtett mappák újraolvasási hiba: {hiba}"));
@@ -471,6 +458,9 @@ impl Kezelo {
             Eredmeny::RejtettJelszoCsere(parbeszed) => {
                 rejtett_kepek_felulet::csere_valasz(self, app, parbeszed);
             }
+            Eredmeny::FeliratMentes(mentes) => erintett.extend(
+                nezo_felulet::kepalairas::mentes_kesz(app, &self.allapot, mentes),
+            ),
             Eredmeny::Nagy { .. }
             | Eredmeny::SzerkesztoKep { .. }
             | Eredmeny::SzerkesztoMentes { .. }
@@ -688,7 +678,10 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         },
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
-    let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot);
+    let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
+    let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
+    let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
+    let _mentes = crate::mentes_masolat::bekot(&app, &kezelo.allapot);
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
@@ -697,7 +690,11 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     oldalsav_felulet::esemenyhurokkal_kilepes(
-        || app.run(),
+        // a bezáráskor még a mezőben álló képaláírás is lemezre megy (#610)
+        || {
+            app.run()
+                .inspect(|()| app.global::<crate::KepalairasAllapot>().invoke_lezaras())
+        },
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
         kilepo_szerkeszto_munkas.as_ref(),

@@ -16,10 +16,14 @@ use crate::munkasok::{Eredmeny, Foto};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
-use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, NezoFilmszalagCella};
+use crate::{
+    naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot, NezoFilmszalagCella,
+};
 
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
+#[path = "kepalairas_felulet.rs"]
+pub(super) mod kepalairas;
 pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
 
 #[path = "nezo_vagas_felulet.rs"]
@@ -257,6 +261,7 @@ fn megnyitas_frissitessel(
         frissit_effekt_param_panel(app, &szerkeszto.borrow());
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         allapotsor::esemenykori_frissites(app, &allapot.borrow(), prioritas, &[]);
+        app.global::<KepalairasAllapot>().invoke_kep_valtott();
     }
     megnyitotta
 }
@@ -354,6 +359,13 @@ pub(super) fn enter_beallitas_alkalmazasa(
         .as_deref()
         .is_some_and(|ertek| ertek.eq_ignore_ascii_case("true") || ertek == "1");
     app.set_nezo_egy_kattintas_kilepes(egy_kattintasos_kilepes);
+    let sav_rejtve = indulo
+        .tarolt
+        .caption_visible
+        .as_deref()
+        .is_some_and(|ertek| ertek.eq_ignore_ascii_case("false") || ertek == "0");
+    app.global::<KepalairasAllapot>()
+        .set_sav_latszik(!sav_rejtve);
 }
 
 /// A kép megnyitása (kattintás), a lapozás (nyilak) és a bezárás (Esc) visszahívásai.
@@ -370,6 +382,7 @@ pub(super) fn bekot_visszahivasok(
     ),
 ) {
     let (szerkeszto, szerkeszto_munkas, iro) = szerkeszto;
+    crate::nezo_kijelzo::bekot(app);
     app.global::<EffektAllapot>()
         .set_param_szinpaletta(crate::effekt_szinpaletta::kep());
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
@@ -464,6 +477,8 @@ pub(super) fn bekot_visszahivasok(
         } else {
             let _ = esc_ki.send(FeluletiEsemeny::KijelolesTorlese);
         }
+        // a félbehagyott feliratot még a nézett kép ismeretében kell lezárni
+        app.global::<KepalairasAllapot>().invoke_lezaras();
         a.borrow_mut().nezett = None;
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
@@ -507,6 +522,7 @@ pub(super) fn bekot_visszahivasok(
             );
         });
 
+    kepalairas::bekot(app, allapot, ki, iro.clone());
     param_puck::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
     param_spektrum::bekot(
         app,

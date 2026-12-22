@@ -1,0 +1,99 @@
+//! A képaláírás mentése a PicasaPy `setCaption` útja szerint (#610): JPEG-nél IPTC, egyébként
+//! `.picasa.ini`. Az elvárt bájtok és sorok a PicasaPy futásából valók
+//! (`referencia/picasapy-kepalairas/meres.txt`).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::felirat_mentese;
+use crate::kepernyokep::racs_tesztek::TesztMappa;
+
+/// Fejlécében ép JPEG a PicasaPy író mintáiból (`pr-meta` `iras_tesztek.rs`).
+const ALAP_JPEG: &[u8] = &[
+    0xff, 0xd8, 0xff, 0xe0, 0, 4, b'A', b'B', 0xff, 0xe1, 0, 4, b'C', b'D', 0xff, 0xdb, 0, 3, b'Q',
+    0xff, 0xda, 0, 2, b'k', b'e', b'p', 0xff, 0xd9,
+];
+
+fn mappa(nev: &str) -> Result<TesztMappa, String> {
+    TesztMappa::uj(nev)
+}
+
+fn fajl(mappa: &Path, nev: &str, tartalom: &[u8]) -> Result<PathBuf, String> {
+    let ut = mappa.join(nev);
+    fs::write(&ut, tartalom).map_err(|h| h.to_string())?;
+    Ok(ut)
+}
+
+/// Az ini szövege, a `backuphash` értéke nélkül.
+fn ini(mappa: &Path) -> String {
+    let szoveg = fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default();
+    szoveg
+        .lines()
+        .map(|sor| match sor.split_once("backuphash=") {
+            Some(("", _)) => "backuphash=N",
+            _ => sor,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn kepalairas_jpegnel_iptcbe_megy_az_iniben_csak_a_backuphash() -> Result<(), String> {
+    let alap = mappa("610-jpeg")?;
+    let ut = fajl(&alap.0, "a.jpg", ALAP_JPEG)?;
+    felirat_mentese(&ut, "Árvíztűrő").map_err(|h| h.to_string())?;
+    let bajtok = fs::read(&ut).map_err(|h| h.to_string())?;
+    assert_eq!(
+        Some(bajtok),
+        pr_index::iptc::felirat_beirva(ALAP_JPEG, "Árvíztűrő")
+    );
+    assert_eq!(ini(&alap.0), "[a.jpg]\nbackuphash=N");
+
+    felirat_mentese(&ut, "").map_err(|h| h.to_string())?;
+    assert_eq!(fs::read(&ut).map_err(|h| h.to_string())?, ALAP_JPEG);
+    assert_eq!(ini(&alap.0), "[a.jpg]\nbackuphash=N");
+    Ok(())
+}
+
+#[test]
+fn kepalairas_irasvedett_jpegnel_az_inibe_megy() -> Result<(), String> {
+    let alap = mappa("610-vedett")?;
+    let ut = fajl(&alap.0, "d.jpg", ALAP_JPEG)?;
+    let mut jogok = fs::metadata(&ut).map_err(|h| h.to_string())?.permissions();
+    jogok.set_readonly(true);
+    fs::set_permissions(&ut, jogok).map_err(|h| h.to_string())?;
+    felirat_mentese(&ut, "védett felirat").map_err(|h| h.to_string())?;
+    assert_eq!(fs::read(&ut).map_err(|h| h.to_string())?, ALAP_JPEG);
+    assert_eq!(
+        ini(&alap.0),
+        "[d.jpg]\ncaption=védett felirat\nbackuphash=N"
+    );
+    Ok(())
+}
+
+#[test]
+fn kepalairas_png_nel_es_hibas_jpegnel_az_ini_kulcs_ir_es_torol() -> Result<(), String> {
+    let alap = mappa("610-png")?;
+    fajl(
+        &alap.0,
+        ".picasa.ini",
+        "[c.png]\r\ncaption=Régi felirat\r\n[e.jpg]\r\nstar=yes\r\n".as_bytes(),
+    )?;
+    let png = fajl(&alap.0, "c.png", b"\x89PNG")?;
+    felirat_mentese(&png, "PNG felirat").map_err(|h| h.to_string())?;
+    assert_eq!(
+        ini(&alap.0),
+        "[c.png]\ncaption=PNG felirat\nbackuphash=N\n[e.jpg]\nstar=yes"
+    );
+    felirat_mentese(&png, "").map_err(|h| h.to_string())?;
+    assert_eq!(ini(&alap.0), "[c.png]\nbackuphash=N\n[e.jpg]\nstar=yes");
+
+    let hibas = fajl(&alap.0, "e.jpg", b"nem jpeg")?;
+    felirat_mentese(&hibas, "ini felirat\r\nkét sorban").map_err(|h| h.to_string())?;
+    assert_eq!(fs::read(&hibas).map_err(|h| h.to_string())?, b"nem jpeg");
+    assert_eq!(
+        ini(&alap.0),
+        "[c.png]\nbackuphash=N\n[e.jpg]\nstar=yes\ncaption=ini felirat két sorban\nbackuphash=N"
+    );
+    Ok(())
+}

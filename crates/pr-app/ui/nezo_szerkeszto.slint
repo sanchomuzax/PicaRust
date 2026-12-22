@@ -8,6 +8,7 @@ import { Eszkoztipp } from "eszkoztipp.slint";
 import { FinomAllapot } from "finomhangolas.slint";
 import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
 import { Palette } from "std-widgets.slint";
+import { KepalairasSav } from "kepalairas.slint";
 
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
@@ -17,6 +18,12 @@ export component NezoSzerkeszto inherits Rectangle {
     out property <string> eszkoz-sugo-szoveg: felso-sav.eszkoz-sugo-szoveg;
     out property <length> eszkoz-sugo-kozep: felso-sav.eszkoz-sugo-kozep;
     out property <length> eszkoz-sugo-tete: felso-sav.eszkoz-sugo-tete;
+    // a képterület méretére kész kép és maga a képterület (#627); a méret egyetlen
+    // forrása az ablak, hogy a kirajzolt kép képpontra annyi legyen, amennyit kap
+    in property <image> kijelzo;
+    in property <length> kepterulet-szel;
+    in property <length> kepterulet-mag;
+    in property <bool> video;
     callback esemeny(string, float);
     callback vissza();
     callback lapozas(int);
@@ -29,9 +36,13 @@ export component NezoSzerkeszto inherits Rectangle {
         ? #1a1a1a : #808080;
     background: root.nezo-hatter;
 
-    // A néző teljes felülete elnyeli az üres részekre érkező kattintást.
+    // A néző teljes felülete elnyeli az üres részekre érkező kattintást; a képaláírás mezőjén
+    // kívüli lenyomás elengedi a mezőt, és ettől mentődik a begépelt szöveg (#610).
     TouchArea {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
+        }
     }
 
     felso-sav := PhotoViewerTopBar {
@@ -53,14 +64,14 @@ export component NezoSzerkeszto inherits Rectangle {
         x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
         allapot: root.allapot;
         kep: root.kep;
-        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        esemeny(muvelet, ertek) => { felirat-sav.elenged(); root.esemeny(muvelet, ertek); }
     }
 
     // A képterület margója a PicasaPy PhotoViewerPhotoArea szerint (#608):
     // minden oldalon 14 képpont, alul 30 képpont a feliratsáv helyének.
     // A festett kép és minden rá igazított réteg ebből a belső területből számol.
     kep-terulet := Rectangle {
-        x: 294px; y: 60px; width: parent.width - 308px; height: parent.height - 90px;
+        x: 294px; y: 60px; width: root.kepterulet-szel; height: root.kepterulet-mag;
         background: root.nezo-hatter;
 
         property <float> kw: max(1, root.kep.width);
@@ -87,10 +98,18 @@ export component NezoSzerkeszto inherits Rectangle {
             100 * root.allapot.retouch_ecset * root.allapot.retouch_nagyitas * 1px);
         property <length> sav-y: festett-y + festett-mag - 38px;
 
+        TouchArea {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
+            }
+        }
         Image {
             x: kep-terulet.pan-x; y: kep-terulet.pan-y;
             width: parent.width; height: parent.height;
-            source: root.kep;
+            // a kész képterület-méretű kép 1:1-ben rajzolódik; amíg nincs kész,
+            // a forráskép látszik (#627)
+            source: root.kijelzo.width > 0 ? root.kijelzo : root.kep;
             image-fit: contain;
         }
         if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
@@ -281,6 +300,12 @@ export component NezoSzerkeszto inherits Rectangle {
             }
         }
         // A fájl elérési útja nem kerül a fotóra (#608); a fájlnév az állapotsorban áll.
+    }
+
+    // a képaláírás sávja a fotóterület alján (#610), a képterület alsó 30 képpontos margójában
+    felirat-sav := KepalairasSav {
+        x: 280px; y: parent.height - 21px; width: max(0px, parent.width - 280px);
+        gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
     }
 
     if VorosszemAllapot.figyelmeztetes: VorosszemFigyelmeztetes {
