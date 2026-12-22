@@ -1,26 +1,23 @@
 //! A Slint-ablak összekötése a könyvtárral és a háttérszálakkal.
 
-use std::cell::RefCell;
+use slint::{ComponentHandle, VecModel};
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::sync::{
     mpsc::{self, Receiver, Sender},
     Arc,
 };
 use std::time::{Duration, Instant};
+use std::{cell::RefCell, rc::Rc};
 
-use slint::{ComponentHandle, VecModel};
-
-use crate::beallitas::Beallitas;
-use crate::beallitas_tar::BeallitasIro;
 use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
 use crate::racsmodell::{Allapot, RacsModell};
+use crate::{beallitas::Beallitas, beallitas_tar::BeallitasIro};
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 
 #[path = "racs_felulet.rs"]
@@ -691,13 +688,10 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         },
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
-    let _lemezen = crate::lemezen_megkeres_felulet::bekot(
-        &app,
-        &kezelo.allapot,
-        kezelo.felulet_ki.clone(),
-        beallitas.gyorstar.clone(),
-        kezelo.oldalsav_kezelo.borrow().iro.clone(),
-    );
+    let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
+    let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
+    let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
+    let _mentes = crate::mentes_masolat::bekot(&app, &kezelo.allapot);
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 

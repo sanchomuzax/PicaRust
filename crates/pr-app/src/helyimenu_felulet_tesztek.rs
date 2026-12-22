@@ -449,14 +449,18 @@ fn elo_es_pipalt(helyi: &Helyi) -> (BTreeSet<String>, BTreeSet<String>) {
 }
 
 /// A kép menüjének élő tételei, ha a képhez nincs társított program.
+/// Windowson a törlés a rendszer lomtárának bekötéséig tiltott (#600).
 fn tarsitassal_elo() -> BTreeSet<String> {
-    BTreeSet::from([
+    let mut elo = BTreeSet::from([
         "contextMenuOpen".to_string(),
         "contextMenuMove".to_string(),
         "contextMenuOpenWithChoose".to_string(),
         "contextMenuLocate".to_string(),
-        "contextMenuDelete".to_string(),
-    ])
+    ]);
+    if !cfg!(windows) {
+        elo.insert("contextMenuDelete".to_string());
+    }
+    elo
 }
 
 #[test]
@@ -589,7 +593,9 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     let kep = helyi.menut_nyit(kep_kozepe(0))?;
     // 28 a gyökérben (a Megjelenítés és a két almenü nélkül), 4 és 1 az almenükben
     // a Társítás... él (#332), ezért az almenüjében nincs szürke sor
-    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 23 + 4);
+    // Windowson a törlés is szürke (#600)
+    let torles = usize::from(cfg!(windows));
+    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 23 + 4 + torles);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív

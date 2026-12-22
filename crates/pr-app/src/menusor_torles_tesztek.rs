@@ -35,7 +35,7 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
     let sorok = proba.menut_nyit(0)?;
     let tetel = proba.keresd(&sorok, "menuFileDelete")?;
     assert_eq!(tetel.felirat, "Törlés lemezről");
-    assert!(!proba.tetel(tetel.panel, tetel.sor)?.tiltott);
+    assert_eq!(proba.tetel(tetel.panel, tetel.sor)?.tiltott, cfg!(windows));
     proba.app.set_aktiv_album("album-token".into());
     let sorok = proba.menut_nyit(0)?;
     let tetel = proba.keresd(&sorok, "menuFileDelete")?;
@@ -43,6 +43,8 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
     assert!(proba.tetel(tetel.panel, tetel.sor)?.tiltott);
     Ok(())
 }
+// Windowson a tétel tiltott, ott nincs bejárható törlési út.
+#[cfg(not(windows))]
 #[test]
 fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
     use crate::feladat::Sorban;
@@ -140,8 +142,8 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
 fn a_helyi_es_nezo_menu_torlese_kijeloles_nelkul_is_el() -> Result<(), String> {
     let proba = Proba::uj()?;
     proba.app.set_van_kijeloles(false);
-    assert!(elerheto(&proba.app, "contextMenuDelete"));
-    assert!(elerheto(&proba.app, "viewerMenuDelete"));
+    assert_eq!(elerheto(&proba.app, "contextMenuDelete"), !cfg!(windows));
+    assert_eq!(elerheto(&proba.app, "viewerMenuDelete"), !cfg!(windows));
     assert!(!elerheto(&proba.app, "menuFileDelete"));
     proba.app.set_aktiv_album("album-token".into());
     assert!(!elerheto(&proba.app, "contextMenuDelete"));
