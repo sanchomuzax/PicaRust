@@ -75,10 +75,11 @@ export component NezoSzerkeszto inherits Rectangle {
         property <length> festett-x: (self.width - festett-szel) / 2 + self.pan-x;
         property <length> festett-y: (self.height - festett-mag) / 2 + self.pan-y;
         property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
-        // az ecsetkör képernyősugara: 100 * ecset * nagyítás, legalább 3 képpont (#596)
+        // az ecsetkör képernyősugara: 100 * ecset * nagyítás, legalább 3
+        // képpont (#596); a nagyítás állapotmező, vágott képen is a festett
+        // kép méretéhez tartozik, nem a teljes forráshoz (#615)
         property <length> retouch-sugar: max(3px,
-            100 * root.allapot.retouch_ecset * (festett-szel / 1px)
-                / max(1, root.allapot.forras_szel) * 1px);
+            100 * root.allapot.retouch_ecset * root.allapot.retouch_nagyitas * 1px);
         property <length> sav-y: festett-y + festett-mag - 38px;
 
         TouchArea {
