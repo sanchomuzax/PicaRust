@@ -20,6 +20,12 @@ use crate::mappalista_nezet::RendszerMappak;
 use crate::naplo;
 use crate::picasa_atvetel_felulet::figyelt_mappak_mentese;
 
+/// A PicasaPy figyelmeztetése, ha egy másolási hiba miatt a forrás törlése elmarad.
+const FORRAS_ERINTETLEN: &str =
+    "Mivel legalább egy kép másolása nem sikerült, a forrásfájlok érintetlenek maradtak.";
+/// Ennyi hibasor jelenik meg (PicasaPy `_IMPORT_FAILED_DETAILS_LIMIT`).
+const HIBASOR_KORLAT: usize = 5;
+
 #[derive(Debug, Clone)]
 pub(crate) struct BeolvasottTetel {
     pub(crate) utvonal: PathBuf,
@@ -220,11 +226,7 @@ fn kep_datum_mappa(ut: &Path, mtime_ns: i128, helyi_eltolas_mp: i64) -> String {
 
 fn datum_szovegbol(szoveg: &str) -> Option<String> {
     let tisztitott = szoveg.trim().replace(':', "-");
-    let reszek: Vec<&str> = tisztitott
-        .split([' ', 'T'])
-        .next()?
-        .split('-')
-        .collect();
+    let reszek: Vec<&str> = tisztitott.split([' ', 'T']).next()?.split('-').collect();
     if reszek.len() >= 3 {
         let ev: u16 = reszek[0].parse().ok()?;
         let ho: u8 = reszek[1].parse().ok()?;
@@ -273,8 +275,7 @@ pub(crate) fn beolvas_forrast(
                     &mut konyvtar_gyors,
                     &mut konyvtar_sha,
                 );
-                let datum_mappa =
-                    kep_datum_mappa(&ut, modositasi_ido_ns(&adat), helyi_eltolas_mp);
+                let datum_mappa = kep_datum_mappa(&ut, modositasi_ido_ns(&adat), helyi_eltolas_mp);
                 tetelek.push(BeolvasottTetel {
                     utvonal: ut,
                     datum_mappa,
@@ -329,8 +330,7 @@ pub(crate) fn beolvas_forrast(
                         &mut konyvtar_gyors,
                         &mut konyvtar_sha,
                     );
-                    let datum_mappa =
-                        kep_datum_mappa(&foto.ut, foto.mtime_ns, helyi_eltolas_mp);
+                    let datum_mappa = kep_datum_mappa(&foto.ut, foto.mtime_ns, helyi_eltolas_mp);
                     tetelek.push(BeolvasottTetel {
                         utvonal: foto.ut.clone(),
                         datum_mappa,
@@ -343,15 +343,17 @@ pub(crate) fn beolvas_forrast(
                             continue;
                         }
                         let teljes = bejegyzes.path();
-                        torlendo_fajlok.push(teljes.clone());
                         let nev = bejegyzes.file_name().to_string_lossy().into_owned();
                         if !media_nevek.contains(&nev) && media_fajta(&teljes).is_none() {
                             idegen += 1;
+                            torlendo_fajlok.push(teljes);
                         }
                     }
                 }
             }
             tetelek.sort_by(|a, b| a.utvonal.cmp(&b.utvonal));
+            // A szűrő által kihagyott (nem másolt) médiafájlt a „minden törlése” sem viheti el.
+            torlendo_fajlok.extend(tetelek.iter().map(|t| t.utvonal.clone()));
             Ok(BeolvasasiEredmeny {
                 tetelek,
                 idegen,
@@ -415,7 +417,26 @@ fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32) -> Result<u64, St
             }
         }
     }
-    fs::copy(forras, cel).map_err(|e| format!("{}: {e}", forras.display()))
+    let bajt = fs::copy(forras, cel).map_err(|e| format!("{}: {e}", forras.display()))?;
+    idot_atvisz(forras, cel);
+    Ok(bajt)
+}
+
+/// A PicasaPy `copy2` a módosítási időt is átviszi (a dátum szerinti nézet ebből dolgozik).
+/// Windowson a `fs::copy` ezt magától megteszi.
+fn idot_atvisz(forras: &Path, cel: &Path) {
+    if !cfg!(unix) {
+        return;
+    }
+    let atvitel = fs::metadata(forras)
+        .and_then(|adat| adat.modified())
+        .and_then(|ido| fs::File::open(cel)?.set_modified(ido));
+    if let Err(e) = atvitel {
+        naplo(&format!(
+            "import: a módosítási idő nem vihető át ({}): {e}",
+            cel.display()
+        ));
+    }
 }
 
 fn ment_atmeretezettet(kep: &RgbImage, forras: &Path, cel: &Path) -> Result<(), String> {
@@ -483,17 +504,17 @@ pub(crate) fn vegrehajt_importot(
         };
         let cel_mappa = kerelem.cel_gyoker.join(almappa);
         let eredmeny: Result<(), String> = (|| {
-            fs::create_dir_all(&cel_mappa)
-                .map_err(|e| format!("{}: {e}", cel_mappa.display()))?;
+            fs::create_dir_all(&cel_mappa).map_err(|e| format!("{}: {e}", cel_mappa.display()))?;
             let cel_ut = egyedi_cel(&cel_mappa, &tetel.forras);
             let bajt = masol_vagy_atmeretez(&tetel.forras, &cel_ut, kerelem.atmeretezes_hatar)?;
             masolt_bajt += bajt;
             if tetel.csillagos || tetel.forgatas % 4 != 0 {
                 if let Some(nev) = cel_ut.file_name().map(|n| n.to_string_lossy().into_owned()) {
-                    ini_mappankent
-                        .entry(cel_mappa.clone())
-                        .or_default()
-                        .push((nev, tetel.forgatas, tetel.csillagos));
+                    ini_mappankent.entry(cel_mappa.clone()).or_default().push((
+                        nev,
+                        tetel.forgatas,
+                        tetel.csillagos,
+                    ));
                 }
             }
             Ok(())
@@ -531,21 +552,22 @@ pub(crate) fn vegrehajt_importot(
         }
     }
 
-    if kerelem.forras_torolheto {
-        match kerelem.masolas_utan {
-            MasolasUtan::Marad => {}
-            MasolasUtan::MasoltTorlese => {
-                for ut in &masolt_forrasok {
-                    if let Err(e) = fs::remove_file(ut) {
-                        naplo(&format!("import forrastorles hiba ({}): {e}", ut.display()));
-                    }
-                }
-            }
-            MasolasUtan::MindTorlese => {
-                for ut in &kerelem.torlendo_fajlok {
-                    if let Err(e) = fs::remove_file(ut) {
-                        naplo(&format!("import kartyaurites hiba ({}): {e}", ut.display()));
-                    }
+    let torlendok: &[PathBuf] = match kerelem.masolas_utan {
+        MasolasUtan::Marad => &[],
+        MasolasUtan::MasoltTorlese => &masolt_forrasok,
+        MasolasUtan::MindTorlese => &kerelem.torlendo_fajlok,
+    };
+    if kerelem.forras_torolheto && !torlendok.is_empty() {
+        if hibas > 0 {
+            // Bármelyik másolási hiba letiltja a teljes forrástörlést.
+            hiba_reszletek.insert(0, FORRAS_ERINTETLEN.to_owned());
+        } else if masolt > 0 {
+            for ut in torlendok {
+                if let Err(e) = fs::remove_file(ut) {
+                    let sor = format!("{}: {e}", ut.display());
+                    naplo(&format!("import forrastorles hiba ({sor})"));
+                    hibas += 1;
+                    hiba_reszletek.push(sor);
                 }
             }
         }
@@ -568,6 +590,7 @@ pub(crate) fn vegrehajt_importot(
         }
     }
 
+    hiba_reszletek.truncate(HIBASOR_KORLAT);
     let _ = esemeny_ki.send(ImportMunkaEsemeny::ImportKesz {
         generacio: kerelem.generacio,
         masolt,
@@ -576,3 +599,7 @@ pub(crate) fn vegrehajt_importot(
         gyoker_frissitve,
     });
 }
+
+#[cfg(test)]
+#[path = "importalas_felulet_munkas_tesztek.rs"]
+mod tesztek;

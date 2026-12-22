@@ -13,6 +13,7 @@ use std::sync::Arc;
 use slint::{ComponentHandle, Image};
 
 use crate::beallitas_tar::BeallitasIro;
+use crate::felulet_generalt::ImportalasAllapot;
 use crate::importalas::{
     Elnevezes, Forras, ForrasLista, ImportMod, ImportPanel, ImportParancs, Keres, MasolasUtan,
     Meghajto,
@@ -27,7 +28,6 @@ use crate::importalas_felulet_munkas::{
     vegrehajt_importot, BeolvasasiEredmeny, ImportMasolando, ImportMunkaEsemeny,
     ImportVegrehajtasiKerelem,
 };
-use crate::felulet_generalt::ImportalasAllapot;
 use crate::picasa_atvetel_felulet::konyvtarvalaszto;
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
@@ -36,8 +36,8 @@ use super::oldalsav_felulet::OldalsavKezelo;
 
 #[path = "importalas_felulet_tukrozes.rs"]
 mod tukrozes;
-use tukrozes::rgb_bol_kep;
 use super::racs_felulet::FeluletiEsemeny;
+use tukrozes::rgb_bol_kep;
 
 #[path = "importalas_felulet_kezelok.rs"]
 mod kezelok;
@@ -338,8 +338,7 @@ impl ImportalasBelso {
         let ki = self.ki.clone();
 
         std::thread::spawn(move || {
-            let konyvtar_meretek =
-                konyvtar_fajlok_meretbol(&betoltott_utak, gyorstar.as_deref());
+            let konyvtar_meretek = konyvtar_fajlok_meretbol(&betoltott_utak, gyorstar.as_deref());
             let eredmeny = beolvas_forrast(&forras, szuro, eltolas, &konyvtar_meretek);
             let _ = ki.send(ImportMunkaEsemeny::BeolvasasKesz {
                 generacio: gen,
@@ -408,8 +407,7 @@ impl ImportalasBelso {
             parancs.masolas_utan(),
             self.iro.as_ref(),
         );
-        self.beallitas
-            .jegyez_celt(parancs.cel(), self.iro.as_ref());
+        self.beallitas.jegyez_celt(parancs.cel(), self.iro.as_ref());
 
         self.import_gen = self.import_gen.wrapping_add(1);
         let gen = self.import_gen;
@@ -516,7 +514,10 @@ impl ImportalasBelso {
                 self.meghajtok = meghajtok;
                 self.forras_lista = ForrasLista::uj(&self.meghajtok, &[], &[]);
             }
-            ImportMunkaEsemeny::BeolvasasKesz { generacio, eredmeny } => {
+            ImportMunkaEsemeny::BeolvasasKesz {
+                generacio,
+                eredmeny,
+            } => {
                 if generacio != self.beolvasas_gen {
                     return;
                 }
@@ -664,6 +665,4 @@ impl ImportalasBelso {
             },
         }
     }
-
-
 }

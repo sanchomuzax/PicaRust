@@ -9,8 +9,7 @@ use slint::ComponentHandle;
 use crate::felulet_generalt::ImportalasAllapot;
 use crate::importalas::{Elnevezes, Forras, ImportMod, MasolasUtan};
 use crate::importalas_felulet_beallitas::{
-    MediaSzuro, ATMERETEZES_OPCIOK, KULCS_ATMERETEZES_HATAR, KULCS_AUTO_KIZARAS,
-    KULCS_MEDIA_SZURO,
+    MediaSzuro, ATMERETEZES_OPCIOK, KULCS_ATMERETEZES_HATAR, KULCS_AUTO_KIZARAS, KULCS_MEDIA_SZURO,
 };
 use crate::importalas_felulet_munkas::ImportMunkaEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
@@ -179,10 +178,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 return;
             };
             let mut b = belso.borrow_mut();
-            let uj_elonezet = b
-                .panel
-                .elonezet()
-                .with_lepes(i64::from(irany.signum()));
+            let uj_elonezet = b.panel.elonezet().with_lepes(i64::from(irany.signum()));
             b.panel = b.panel.with_elonezet(uj_elonezet);
             b.nagy_kep_dekodolast_indit();
             b.tukroz(&app);
@@ -404,7 +400,8 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             if let Some(parancs) = b.fuggo_parancs.take() {
                 b.indit_import_parancsot(parancs);
             }
-            app.global::<ImportalasAllapot>().set_megerosites_nyitva(false);
+            app.global::<ImportalasAllapot>()
+                .set_megerosites_nyitva(false);
             b.tukroz(&app);
         });
     }
@@ -417,7 +414,8 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             };
             let mut b = belso.borrow_mut();
             b.fuggo_parancs = None;
-            app.global::<ImportalasAllapot>().set_megerosites_nyitva(false);
+            app.global::<ImportalasAllapot>()
+                .set_megerosites_nyitva(false);
             b.tukroz(&app);
         });
     }

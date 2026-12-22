@@ -46,10 +46,10 @@ pub(crate) mod rejtett_kepek_felulet;
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
 mod athelyezes_felulet;
-#[path = "importalas_felulet.rs"]
-pub(crate) mod importalas_felulet;
 #[path = "felulet_indulo.rs"]
 pub(crate) mod felulet_indulo;
+#[path = "importalas_felulet.rs"]
+pub(crate) mod importalas_felulet;
 use felulet_indulo::{InduloAllapot, UtemezettMappa};
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;

@@ -1,6 +1,8 @@
 //! Az importálás panel állapotának tükrözése a Slint felületre.
 
-use slint::{ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use slint::{
+    ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 
 use crate::felulet_generalt::{ImportElonezetElem, ImportalasAllapot};
 use crate::importalas::{Elnevezes, Forras, MasolasUtan};
@@ -108,7 +110,7 @@ impl ImportalasBelso {
         }
 
         let cel_szoveg = if self.cel.is_empty() {
-            "Egyik sem".to_owned()
+            "(nincs kiválasztva)".to_owned()
         } else {
             self.cel.clone()
         };
@@ -153,7 +155,6 @@ impl ImportalasBelso {
         }
     }
 }
-
 
 pub(super) fn rgb_bol_kep(szel: u32, mag: u32, rgb: &[u8]) -> Option<Image> {
     let mut puffer = SharedPixelBuffer::<Rgb8Pixel>::new(szel, mag);

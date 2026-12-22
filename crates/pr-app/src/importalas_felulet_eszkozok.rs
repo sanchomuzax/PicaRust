@@ -65,7 +65,14 @@ fn linux_meghajtok() -> Vec<Meghajto> {
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn linux_mountinfo_pontok(mountinfo: &str) -> Vec<(String, String)> {
     const HALOZATI_TIPUSOK: &[&str] = &[
-        "nfs", "nfs4", "cifs", "smb3", "smbfs", "sshfs", "fuse.sshfs", "davfs",
+        "nfs",
+        "nfs4",
+        "cifs",
+        "smb3",
+        "smbfs",
+        "sshfs",
+        "fuse.sshfs",
+        "davfs",
     ];
     let mut talalt: HashMap<String, String> = HashMap::new();
     for sor in mountinfo.lines() {

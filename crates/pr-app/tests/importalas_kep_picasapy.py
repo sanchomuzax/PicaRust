@@ -2,8 +2,8 @@
 
 Magyar főablak:
 - `picasapy-toolbar.png` (1000x680): a főablak eszköztárának Importálás gombja;
-- `picasapy-importalas-ures.png` (1000x800): az Importálás gomb kattintásával megnyitott üres panel;
-- `picasapy-importalas-forras.png` (1000x800): beolvasott forrásmappával (1 duplikátum + 2 új fotó),
+- `picasapy-importalas-ures.png` (1013x800, a panel legkisebb szélessége): a megnyitott üres panel;
+- `picasapy-importalas-forras.png` (1013x800): beolvasott forrásmappával (1 duplikátum + 2 új fotó),
   kézi mappanévvel (`Nyaralas`) és előnézettel;
 - `geometria.txt`: a mért vezérlők `név x y szélesség magasság` sorai.
 
@@ -256,13 +256,21 @@ def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     )
     dialog.setProperty("manualFolderName", "Nyaralas")
     _var(qt_app, 45)
+    # A nagy előnézet alatti teljes útvonal a gépfüggő (és személyes) mappát írná a
+    # verziózott képre: semleges relatív név kerül a helyére.
+    fajlinfo = next(
+        e for e in _bejar(ablak.contentItem())
+        if e.objectName() == "importSourceFileInfoText"
+    )
+    fajlinfo.setProperty("text", "forras/dup1.jpg")
+    _var(qt_app, 10)
     kep_forras = ablak.grabWindow()
     kep_forras.save(str(kimenet / "picasapy-importalas-forras.png"))
     geometria_forras = _geometria_sorok(ablak, GEOMETRIA)
 
     szoveg = ["# toolbar (1000x680)"] + geometria_toolbar
-    szoveg += ["", "# ures (1000x800)"] + geometria_ures
-    szoveg += ["", "# forras (1000x800)"] + geometria_forras
+    szoveg += ["", f"# ures ({kep_ures.width()}x{kep_ures.height()})"] + geometria_ures
+    szoveg += ["", f"# forras ({kep_forras.width()}x{kep_forras.height()})"] + geometria_forras
     (kimenet / "geometria.txt").write_text("\n".join(szoveg) + "\n", encoding="utf-8")
 
     ablak.setProperty("visible", False)

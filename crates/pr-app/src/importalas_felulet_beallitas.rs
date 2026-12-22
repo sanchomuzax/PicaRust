@@ -127,9 +127,8 @@ impl ImportBeallitasok {
             .filter(|hatar| ATMERETEZES_OPCIOK.contains(hatar))
             .unwrap_or(0);
 
-        let szuro = MediaSzuro::azonosito(
-            beallitas_tar::ertek(gyorstar, KULCS_MEDIA_SZURO).as_deref(),
-        );
+        let szuro =
+            MediaSzuro::azonosito(beallitas_tar::ertek(gyorstar, KULCS_MEDIA_SZURO).as_deref());
 
         Self {
             auto_kizaras: logikai(KULCS_AUTO_KIZARAS, true),

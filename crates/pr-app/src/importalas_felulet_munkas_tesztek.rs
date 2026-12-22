@@ -1,0 +1,166 @@
+//! Az importálás háttérszálának próbái (#629): a forrás megóvása és a másolat hűsége.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, SystemTime};
+
+use super::*;
+
+type Eredmeny = Result<(), String>;
+
+struct Mappa(PathBuf);
+
+impl Mappa {
+    fn uj(nev: &str) -> Result<Self, String> {
+        let egyedi = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_nanos();
+        let gyoker = std::env::temp_dir().join(format!("picarust-munkas-{nev}-{egyedi}"));
+        fs::create_dir_all(&gyoker).map_err(|e| e.to_string())?;
+        Ok(Self(gyoker))
+    }
+}
+
+impl Drop for Mappa {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn ir(ut: &Path, tartalom: &[u8]) -> Eredmeny {
+    if let Some(szulo) = ut.parent() {
+        fs::create_dir_all(szulo).map_err(|e| e.to_string())?;
+    }
+    fs::write(ut, tartalom).map_err(|e| e.to_string())
+}
+
+fn tetel(ut: &Path) -> ImportMasolando {
+    ImportMasolando {
+        forras: ut.to_path_buf(),
+        datum_mappa: "2020-01-02".to_owned(),
+        forgatas: 0,
+        csillagos: false,
+    }
+}
+
+fn kerelem(
+    gyoker: &Path,
+    masolas_utan: MasolasUtan,
+    tetelek: Vec<ImportMasolando>,
+    torlendo_fajlok: Vec<PathBuf>,
+) -> ImportVegrehajtasiKerelem {
+    ImportVegrehajtasiKerelem {
+        generacio: 1,
+        fo_gyoker: gyoker.to_path_buf(),
+        gyorstar: None,
+        cel_gyoker: gyoker.join("cel"),
+        elnevezes: Elnevezes::Kezi,
+        kezi_mappanev: "uj".to_owned(),
+        mai_datum: "2026-12-22".to_owned(),
+        atmeretezes_hatar: 0,
+        masolas_utan,
+        forras_torolheto: true,
+        tetelek,
+        torlendo_fajlok,
+    }
+}
+
+fn futtat(kerelem: &ImportVegrehajtasiKerelem) -> Result<(usize, usize, Vec<String>), String> {
+    let (ki, be) = mpsc::channel();
+    vegrehajt_importot(kerelem, &ki);
+    drop(ki);
+    be.iter()
+        .find_map(|esemeny| match esemeny {
+            ImportMunkaEsemeny::ImportKesz {
+                masolt,
+                hibas,
+                hiba_reszletek,
+                ..
+            } => Some((masolt, hibas, hiba_reszletek)),
+            _ => None,
+        })
+        .ok_or_else(|| "nem jött ImportKesz esemény".to_owned())
+}
+
+#[test]
+fn sikertelen_masolas_utan_a_forras_egyetlen_fajlja_sem_torlodik() -> Eredmeny {
+    for mod_ in [MasolasUtan::MasoltTorlese, MasolasUtan::MindTorlese] {
+        let m = Mappa::uj("hiba")?;
+        let jo = m.0.join("forras/jo.jpg");
+        ir(&jo, b"kep")?;
+        let idegen = m.0.join("forras/jegyzet.txt");
+        ir(&idegen, b"x")?;
+        let hianyzik = m.0.join("forras/eltunt.jpg");
+        let k = kerelem(
+            &m.0,
+            mod_,
+            vec![tetel(&jo), tetel(&hianyzik)],
+            vec![jo.clone(), idegen.clone()],
+        );
+
+        let (masolt, hibas, reszletek) = futtat(&k)?;
+
+        assert_eq!((masolt, hibas), (1, 1), "{mod_:?}");
+        assert!(
+            jo.is_file() && idegen.is_file(),
+            "{mod_:?}: a forrás törlődött sikertelen másolás után"
+        );
+        assert_eq!(
+            reszletek.first().map(String::as_str),
+            Some("Mivel legalább egy kép másolása nem sikerült, a forrásfájlok érintetlenek maradtak."),
+            "{mod_:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_szuro_altal_kihagyott_film_nem_kerul_a_torlendok_koze() -> Eredmeny {
+    let m = Mappa::uj("szuro")?;
+    let forras = m.0.join("forras");
+    ir(&forras.join("kep.jpg"), b"kep")?;
+    ir(&forras.join("film.mp4"), b"film")?;
+    ir(&forras.join("jegyzet.txt"), b"x")?;
+
+    let eredmeny = beolvas_forrast(
+        &Forras::Mappa(forras.to_string_lossy().into_owned()),
+        MediaSzuro::Kepek,
+        0,
+        &HashMap::new(),
+    )?;
+    let mut torlendo: Vec<String> = eredmeny
+        .torlendo_fajlok
+        .iter()
+        .filter_map(|ut| ut.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect();
+    torlendo.sort();
+
+    assert_eq!(torlendo, ["jegyzet.txt", "kep.jpg"]);
+    assert_eq!(eredmeny.idegen, 1);
+    Ok(())
+}
+
+#[test]
+fn a_masolat_megtartja_a_forras_modositasi_idejet() -> Eredmeny {
+    let m = Mappa::uj("ido")?;
+    let forras = m.0.join("forras/regi.jpg");
+    ir(&forras, b"kep")?;
+    let regi = SystemTime::UNIX_EPOCH + Duration::from_secs(1_262_304_000);
+    fs::File::options()
+        .write(true)
+        .open(&forras)
+        .and_then(|fajl| fajl.set_modified(regi))
+        .map_err(|e| e.to_string())?;
+    let k = kerelem(&m.0, MasolasUtan::Marad, vec![tetel(&forras)], Vec::new());
+
+    let (masolt, hibas, _) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 0));
+    let ido = fs::metadata(m.0.join("cel/uj/regi.jpg"))
+        .and_then(|adat| adat.modified())
+        .map_err(|e| e.to_string())?;
+    assert_eq!(ido, regi);
+    Ok(())
+}

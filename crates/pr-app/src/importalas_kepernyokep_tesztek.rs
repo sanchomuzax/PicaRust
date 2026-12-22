@@ -62,6 +62,7 @@ fn merj_teruletet(
     alap: &image::RgbImage,
     rust: &image::RgbImage,
     (x, y, szel, mag): (u32, u32, u32, u32),
+    bukasok: &mut Vec<String>,
 ) -> Result<(), String> {
     let alap_resz = image::imageops::crop_imm(alap, x, y, szel, mag).to_image();
     let rust_resz = image::imageops::crop_imm(rust, x, y, szel, mag).to_image();
@@ -73,12 +74,12 @@ fn merj_teruletet(
         elteres.osszes_pixel
     )
     .map_err(|hiba| hiba.to_string())?;
-    assert!(
-        elteres.eltero_pixel * 100 <= elteres.osszes_pixel * 5,
-        "{allapot} eltérése 5% fölött (64-es küszöb): {}/{} (terulet={x},{y},{szel}x{mag})",
-        elteres.eltero_pixel,
-        elteres.osszes_pixel
-    );
+    if elteres.eltero_pixel * 100 > elteres.osszes_pixel * 5 {
+        bukasok.push(format!(
+            "{allapot} eltérése 5% fölött (64-es küszöb): {}/{} (terulet={x},{y},{szel}x{mag})",
+            elteres.eltero_pixel, elteres.osszes_pixel
+        ));
+    }
     Ok(())
 }
 
@@ -115,7 +116,15 @@ fn az_eszkoztar_importalas_gomb_husege_5_szazalek_alatt() -> Result<(), String> 
     let py_ut = picasapy_referencia_fajl("picasapy-importalas/picasapy-toolbar.png")?;
     let py = image::open(&py_ut).map_err(|e| e.to_string())?.to_rgb8();
     let rust = image::open(&rust_ut).map_err(|e| e.to_string())?.to_rgb8();
-    merj_teruletet("import-eszkoztar-gomb", &py, &rust, (6, 38, 111, 22))?;
+    let mut bukasok = Vec::new();
+    merj_teruletet(
+        "import-eszkoztar-gomb",
+        &py,
+        &rust,
+        (6, 38, 111, 22),
+        &mut bukasok,
+    )?;
+    assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())
 }
 
@@ -136,25 +145,41 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     fs::create_dir_all(&gyorstar).map_err(|e| e.to_string())?;
     fs::create_dir_all(&forras).map_err(|e| e.to_string())?;
     fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    // A PicasaPy képén a korábbi célmappák listája látszik; a célmező üres marad.
+    let korabbi_cel =
+        crate::importalas_felulet_beallitas::lista_kodol(&[cel.to_string_lossy().into_owned()]);
     crate::beallitas_tar::kiir(
         &gyorstar,
-        &[(
-            "import/defaultdestination",
-            crate::mappalista_nezet::TaroltErtek::Szoveg(String::new()),
-        )],
+        &[
+            (
+                "import/defaultdestination",
+                crate::mappalista_nezet::TaroltErtek::Szoveg(String::new()),
+            ),
+            (
+                "import/recentdestinations",
+                crate::mappalista_nezet::TaroltErtek::Szoveg(korabbi_cel),
+            ),
+        ],
     )?;
-    ment_jpg(&keptar.join("Album1").join("dup1.jpg"), 240, 180, [40, 100, 170])?;
+    ment_jpg(
+        &keptar.join("Album1").join("dup1.jpg"),
+        240,
+        180,
+        [40, 100, 170],
+    )?;
     ment_jpg(&forras.join("dup1.jpg"), 240, 180, [40, 100, 170])?;
     ment_jpg(&forras.join("uj1.jpg"), 240, 180, [190, 45, 45])?;
     ment_jpg(&forras.join("uj2.jpg"), 180, 240, [45, 160, 65])?;
 
     let mut proba = Proba::uj(800)?;
-    proba.ablak.set_size(PhysicalSize::new(1000, 800));
+    proba.ablak.set_size(PhysicalSize::new(1013, 800));
     let munkak = Arc::clone(&proba.kezelo.munkak);
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
     proba.kezelo.modell.ujraepit();
     proba.kezelo.indulo = InduloAllapot::default();
-    proba.kezelo.olvasd_be(&gyorstar, std::slice::from_ref(&keptar), true);
+    proba
+        .kezelo
+        .olvasd_be(&gyorstar, std::slice::from_ref(&keptar), true);
     proba
         .kezelo
         .varj_indulora(&proba.app, Duration::from_secs(20))?;
@@ -167,11 +192,14 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         Some(Arc::new(Vec::new)),
     );
 
-    proba.app.global::<ImportalasAllapot>().invoke_nyitas_kerve();
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .invoke_nyitas_kerve();
     varj(&mut proba, "beállítások betöltve", |p| {
         p.kezelo.importalas.teszthez_beallitas_betoltve()
     })?;
-    let rust_ures = rajzol(&mut proba, 1000, 800)?;
+    let rust_ures = rajzol(&mut proba, 1013, 800)?;
 
     let py_ures = image::open(picasapy_referencia_fajl(
         "picasapy-importalas/picasapy-importalas-ures.png",
@@ -179,10 +207,15 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     .map_err(|e| e.to_string())?
     .to_rgb8();
 
-    merj_teruletet("import-ures-leiras", &py_ures, &rust_ures, (10, 74, 700, 17))?;
-    merj_teruletet("import-ures-fajltipus", &py_ures, &rust_ures, (10, 136, 300, 21))?;
-    merj_teruletet("import-ures-duplikatum", &py_ures, &rust_ures, (10, 165, 220, 29))?;
-    merj_teruletet("import-ures-elonezet", &py_ures, &rust_ures, (10, 229, 455, 452))?;
+    let mut bukasok = Vec::new();
+    for (nev, terulet) in [
+        ("import-ures-leiras", (10, 74, 700, 17)),
+        ("import-ures-fajltipus", (10, 136, 300, 21)),
+        ("import-ures-duplikatum", (10, 165, 220, 29)),
+        ("import-ures-elonezet", (10, 229, 455, 452)),
+    ] {
+        merj_teruletet(nev, &py_ures, &rust_ures, terulet, &mut bukasok)?;
+    }
 
     // Forrás beolvasva és kézi mappanév beállítva.
     proba.kezelo.importalas.teszthez_forrast_beallit(
@@ -203,7 +236,7 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         .invoke_kezi_mappanev_valtozott("Nyaralas".into());
     slint::platform::update_timers_and_animations();
     proba.kezelo.utem(&proba.app);
-    let rust_forras = rajzol(&mut proba, 1000, 800)?;
+    let rust_forras = rajzol(&mut proba, 1013, 800)?;
 
     let py_forras = image::open(picasapy_referencia_fajl(
         "picasapy-importalas/picasapy-importalas-forras.png",
@@ -211,21 +244,19 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     .map_err(|e| e.to_string())?
     .to_rgb8();
 
-    merj_teruletet("import-forras-valogatas", &py_forras, &rust_forras, (10, 275, 240, 29))?;
-    merj_teruletet("import-forras-belyeg-1", &py_forras, &rust_forras, (16, 320, 72, 72))?;
-    merj_teruletet("import-forras-nagykep", &py_forras, &rust_forras, (195, 360, 260, 290))?;
-    merj_teruletet("import-forras-import-all", &py_forras, &rust_forras, (621, 656, 143, 29))?;
-
-    // Ideiglenes KIADASKEP kiírás a megtekintéshez (a vizsgálat után kikerül).
-    let png_ut = ideiglenes.join("kiadaskep-forras.png");
-    rust_forras.save(&png_ut).map_err(|e| e.to_string())?;
-    let png_bajtok = fs::read(&png_ut).map_err(|e| e.to_string())?;
-    let hex: String = png_bajtok.iter().map(|b| format!("{b:02x}")).collect();
-    let mut ki = std::io::stdout().lock();
-    for (sorszam, darab) in hex.as_bytes().chunks(4000).enumerate() {
-        let darab_szoveg = std::str::from_utf8(darab).map_err(|e| e.to_string())?;
-        writeln!(ki, "KIADASKEP importalas {sorszam} {darab_szoveg}")
-            .map_err(|e| e.to_string())?;
+    for (nev, terulet) in [
+        ("import-forras-valogatas", (10, 275, 240, 29)),
+        ("import-forras-belyeg-1", (16, 320, 72, 72)),
+        ("import-forras-nagykep", (195, 360, 260, 290)),
+        ("import-forras-import-gombok", (621, 656, 309, 29)),
+        ("import-forras-nagy-gombok", (196, 322, 221, 29)),
+        ("import-forras-cel-listak", (583, 317, 338, 21)),
+        ("import-forras-elnevezes", (473, 379, 400, 106)),
+        ("import-forras-masolas-utan", (473, 529, 250, 116)),
+    ] {
+        merj_teruletet(nev, &py_forras, &rust_forras, terulet, &mut bukasok)?;
     }
+
+    assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())
 }
