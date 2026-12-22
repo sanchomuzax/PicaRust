@@ -44,6 +44,7 @@ fn az_indexmunkaba_vitt_mappa_kilepeskor_is_tsvbe_kerul_538() -> Result<(), Stri
     let sor = crate::index_sor::sorra_var(&index_ut);
     torlo.ujratorlendo_indit();
     let varakozas = torlo.varakozas();
+    let kiirva = teszt_kilepo_iras_jelzo(&index_ut);
     let kezdet = Instant::now();
     let eredmeny = varakozas.varj_kilepeskor(Duration::ZERO);
     let eltelt = kezdet.elapsed();
@@ -53,11 +54,10 @@ fn az_indexmunkaba_vitt_mappa_kilepeskor_is_tsvbe_kerul_538() -> Result<(), Stri
         "a kilépés elakadt: {eltelt:?}"
     );
 
-    let fajl = fuggoben_olvasott_ut(&index_ut);
-    let hatar = Instant::now() + Duration::from_secs(2);
-    while !fajl.exists() && Instant::now() < hatar {
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    // a kilépő szál jelzi, hogy a függő fájl lemezen van; az indexsor közben végig foglalt
+    kiirva
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("a kilépő szál nem írta ki a függő fájlt: {hiba}"))?;
     let mentett = fuggoben_olvasott_beolvas(&index_ut);
     drop(sor);
     varakozas.kivar();
@@ -144,5 +144,138 @@ fn indexkieses_alatti_megnyitas_torlesi_hibaja_ujraprobalhato_538() -> Result<()
         !torlo.varakozas().torlesre_varo_mappak().contains(&mappa_ut),
         "a sikeres újrapróbálás törölje a függő megnyitást"
     );
+    Ok(())
+}
+
+/// Valódi index egy olvasatlan mappával; a válasz a mappa útja.
+fn olvasatlan_mappa_az_indexben(
+    konyvtar: &TesztKonyvtar,
+    index_ut: &std::path::Path,
+) -> Result<PathBuf, String> {
+    let mappa_ut = konyvtar.0.join("megnyitott mappa");
+    std::fs::create_dir_all(&mappa_ut).map_err(|hiba| hiba.to_string())?;
+    let kep_ut = mappa_ut.join("kep.jpg");
+    std::fs::write(&kep_ut, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    let mappa = Mappa {
+        ut: mappa_ut.clone(),
+        nev: "megnyitott mappa".to_owned(),
+        fotok: vec![Foto {
+            ut: kep_ut,
+            meret: 8,
+            mtime_ns: 1,
+        }],
+    };
+    let mut index = Index::megnyit(index_ut).map_err(|hiba| hiba.to_string())?;
+    index.frissit(&[mappa]).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasatlanra_allit(&mappa_ut)
+        .map_err(|hiba| hiba.to_string())?;
+    Ok(mappa_ut)
+}
+
+fn torles_eredmenye(
+    be: &std::sync::mpsc::Receiver<Eredmeny>,
+) -> Result<Result<bool, String>, String> {
+    match be
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("a háttérbeli törlés nem fejeződött be: {hiba}"))?
+    {
+        Eredmeny::OlvasottraAllitva(eredmeny) => Ok(eredmeny),
+        _ => Err("váratlan törlési eredmény érkezett".to_owned()),
+    }
+}
+
+fn index_olvasatlan_mappai(
+    index_ut: &std::path::Path,
+) -> Result<std::collections::HashSet<PathBuf>, String> {
+    Index::megnyit(index_ut)
+        .and_then(|index| index.olvasatlan_mappak())
+        .map_err(|hiba| hiba.to_string())
+}
+
+/// A lelet 1.4 pontja: a törlés már az indexműveletnél tart, amikor új kép érkezik, majd a
+/// törlés hibázik. A hibázó szál nem teheti vissza a visszavont mappát az újrapróbálandók közé.
+#[test]
+fn a_torles_alatt_erkezett_uj_kep_utan_a_sikertelen_torles_nem_ter_vissza_538() -> Result<(), String>
+{
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa_ut = olvasatlan_mappa_az_indexben(&konyvtar, &index_ut)?;
+    let kulcs = crate::oldalsav::osszehasonlito_alak(&mappa_ut.to_string_lossy());
+
+    // az index a törlés idejére elérhetetlen
+    let mentett_index = konyvtar.0.join("index.sqlite.bak");
+    std::fs::rename(&index_ut, &mentett_index).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    let (ki, be) = std::sync::mpsc::channel();
+    let mut torlo = OlvasatlanTorlo::uj(index_ut.clone(), ki);
+
+    let (megallt, tovabb) = teszt_torlest_megallit(&index_ut);
+    torlo.torol(mappa_ut.clone());
+    // a törlőszál érvényesnek találta a kérést, és az indexművelet előtt áll; ekkor érkezik új kép
+    megallt
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("a törlőszál nem jutott el az indexműveletig: {hiba}"))?;
+    torlo.ujratorlendo_torol(&kulcs);
+    let _ = tovabb.send(());
+    let eredmeny = torles_eredmenye(&be)?;
+    torlo.kesz(&eredmeny);
+    assert!(eredmeny.is_err(), "az elérhetetlen index törlése hibázzon");
+    assert!(
+        !torlo.varakozas().torlesre_varo_mappak().contains(&mappa_ut),
+        "az új kép visszavonta a törlést, a hibázó szál nem teheti vissza"
+    );
+
+    // az index helyreáll; sem az indexfrissítés utáni újraindítás, sem a kilépés nem törölhet
+    std::fs::remove_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    std::fs::rename(&mentett_index, &index_ut).map_err(|hiba| hiba.to_string())?;
+    torlo.ujratorlendo_indit();
+    let varakozas = torlo.varakozas();
+    let _ = varakozas.varj_kilepeskor(Duration::from_secs(2));
+    varakozas.kivar();
+
+    assert!(
+        index_olvasatlan_mappai(&index_ut)?.contains(&mappa_ut),
+        "az új képet kapott mappa olvasatlan marad"
+    );
+    assert!(
+        fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a visszavont törlés kilépéskor sem kerülhet a függő fájlba"
+    );
+    Ok(())
+}
+
+/// Ugyanez a versenyhelyzet sikeres törléssel: a soron várakozó, közben visszavont törlés már
+/// nem írhat az indexbe, különben a közben beindexelt új kép jelölését törölné.
+#[test]
+fn a_torles_alatt_erkezett_uj_kep_utan_a_varakozo_torles_nem_fut_le_538() -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa_ut = olvasatlan_mappa_az_indexben(&konyvtar, &index_ut)?;
+    let kulcs = crate::oldalsav::osszehasonlito_alak(&mappa_ut.to_string_lossy());
+    let (ki, be) = std::sync::mpsc::channel();
+    let mut torlo = OlvasatlanTorlo::uj(index_ut.clone(), ki);
+
+    let sor = crate::index_sor::sorra_var(&index_ut);
+    torlo.torol(mappa_ut.clone());
+    torlo.ujratorlendo_torol(&kulcs);
+    drop(sor);
+    let eredmeny = torles_eredmenye(&be)?;
+    torlo.kesz(&eredmeny);
+    torlo.varakozas().kivar();
+
+    assert_eq!(eredmeny, Ok(false), "a visszavont törlés nem ír az indexbe");
+    assert!(
+        index_olvasatlan_mappai(&index_ut)?.contains(&mappa_ut),
+        "az új képet kapott mappa olvasatlan marad"
+    );
+
+    // az új kép utáni megnyitás viszont újra érvényes törlés
+    torlo.torol(mappa_ut.clone());
+    let ujra = torles_eredmenye(&be)?;
+    torlo.kesz(&ujra);
+    torlo.varakozas().kivar();
+    assert_eq!(ujra, Ok(true), "az új megnyitás törlése lefut");
+    assert!(!index_olvasatlan_mappai(&index_ut)?.contains(&mappa_ut));
     Ok(())
 }

@@ -202,3 +202,98 @@ fn nem_utf8_nevu_mappa_a_fuggo_fajlbol_bajtra_pontosan_jon_vissza_538() -> Resul
     );
     Ok(())
 }
+
+/// A lelet 1.5 pontja: ugyanahhoz a mappához egyetlen bejegyzés íródik, és az újabb kép jelzője
+/// az összevonás után is megmarad.
+#[test]
+fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megmarad_538(
+) -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa = konyvtar.0.join("közös mappa");
+    let elso_kep = mappa.join("a.jpg");
+    let masodik_kep = mappa.join("b.jpg");
+    let masik_mappa = konyvtar.0.join("másik mappa");
+    let masik_kep = masik_mappa.join("c.jpg");
+
+    // az első kilépés bejegyzése mellé a következő indulás újabb képet jegyzett fel
+    fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![elso_kep.clone()])])
+        .map_err(|hiba| hiba.to_string())?;
+    fuggoben_olvasott_ujabb_kep_jelol(
+        &index_ut,
+        &[FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![elso_kep.clone()],
+            ujabb_kep: true,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    // a második kilépés ugyanarra a mappára ír, az első képet megismételve
+    fuggoben_olvasott_ir(
+        &index_ut,
+        &[
+            (mappa.clone(), vec![elso_kep.clone(), masodik_kep.clone()]),
+            (masik_mappa.clone(), vec![masik_kep.clone()]),
+        ],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let nyers = std::fs::read_to_string(fuggoben_olvasott_ut(&index_ut))
+        .map_err(|hiba| hiba.to_string())?;
+    let mappa_sor = format!("M\t{}", hexbe(&mappa));
+    let jelolt_sor = format!("{mappa_sor}\tU");
+    let mappasorok: Vec<&str> = nyers
+        .lines()
+        .filter(|sor| sor.starts_with(&mappa_sor))
+        .collect();
+    assert_eq!(
+        mappasorok,
+        vec![jelolt_sor.as_str()],
+        "ugyanahhoz a mappához egyetlen, újabb képpel jelölt sor tartozzon a fájlban"
+    );
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![
+            FuggobenOlvasott {
+                mappa,
+                kepek: vec![elso_kep, masodik_kep],
+                ujabb_kep: true,
+            },
+            FuggobenOlvasott {
+                mappa: masik_mappa,
+                kepek: vec![masik_kep],
+                ujabb_kep: false,
+            },
+        ],
+        "az összevont bejegyzés minden megnyitott képet egyszer tartalmaz"
+    );
+    Ok(())
+}
+
+/// A korábban összevonás nélkül írt fájl olvasáskor is mappánként egy bejegyzést ad.
+#[test]
+fn a_tobbszoros_fuggo_bejegyzes_olvasaskor_is_osszevonodik_538() -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa = konyvtar.0.join("közös mappa");
+    let elso_kep = mappa.join("a.jpg");
+    let masodik_kep = mappa.join("b.jpg");
+    let tartalom = format!(
+        "M\t{mappa}\nK\t{elso}\nM\t{mappa}\tU\nK\t{elso}\nK\t{masodik}\n",
+        mappa = hexbe(&mappa),
+        elso = hexbe(&elso_kep),
+        masodik = hexbe(&masodik_kep),
+    );
+    std::fs::write(fuggoben_olvasott_ut(&index_ut), tartalom).map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa,
+            kepek: vec![elso_kep, masodik_kep],
+            ujabb_kep: true,
+        }],
+        "ha bármelyik bejegyzésnél van újabb kép, az összevont mappa is jelölt"
+    );
+    Ok(())
+}

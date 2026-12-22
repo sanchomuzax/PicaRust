@@ -220,7 +220,8 @@ fn a_fuggoben_olvasatlan_mentese_a_beallitas_varakozasa_alatt_elindul_538() -> R
         oldalsav.olvasatlan_torlese(&mappa.to_string_lossy());
     }
 
-    crate::olvasatlan_torles::kilepo_irast_kesleltet(&index_ut, Duration::from_millis(300));
+    // a beállításíró a teljes kilépési keretnél tovább foglalt; a kilépő szál jelzi a kiírást
+    let kiirva = crate::olvasatlan_torles::teszt_kilepo_iras_jelzo(&index_ut);
     iro.kesleltet(Duration::from_millis(2500));
     iro.ment(vec![(
         crate::beallitas_tar::KULCS_OLDALSAV_SZELESSEG,
@@ -231,11 +232,19 @@ fn a_fuggoben_olvasatlan_mentese_a_beallitas_varakozasa_alatt_elindul_538() -> R
     let eltelt = kezdet.elapsed();
 
     let mentett = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
+    let kiirva = kiirva
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("a kilépő szál nem írta ki a függő fájlt: {hiba}"))?;
     varakozas.kivar();
     iro.kivar();
     assert!(
-        eltelt < Duration::from_millis(2300),
+        eltelt <= Duration::from_millis(2000),
         "a közös bezárási határidő túllépett: {eltelt:?}"
+    );
+    let kiiras_ideje = kiirva.saturating_duration_since(kezdet);
+    assert!(
+        kiiras_ideje < crate::beallitas_tar::KILEPESI_VARAKOZASI_KERET,
+        "a TSV a beállításíró várakozása alatt íródjon ki, ne utána: {kiiras_ideje:?}"
     );
     assert_eq!(
         mentett,

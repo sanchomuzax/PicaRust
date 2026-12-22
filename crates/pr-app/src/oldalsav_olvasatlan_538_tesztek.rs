@@ -148,12 +148,16 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
 
     // az indexsor a 2 másodperces kilépési határidőn túl is foglalt
     let (felold_ki, felold_be) = std::sync::mpsc::channel();
+    let (zarva_ki, zarva_be) = std::sync::mpsc::channel();
     let index_ut = gyorstar.0.join(INDEX_FAJL);
     let zarolo = std::thread::spawn(move || {
         let _sor = crate::index_sor::sorra_var(&index_ut);
+        let _ = zarva_ki.send(());
         let _ = felold_be.recv();
     });
-    std::thread::sleep(Duration::from_millis(50));
+    zarva_be
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|h| format!("az indexsor zárolása nem indult el: {h}"))?;
 
     let eltelt = teljes_kilepes_ideje(&app, &kezelo);
     let _ = felold_ki.send(());

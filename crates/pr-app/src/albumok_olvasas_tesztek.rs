@@ -632,3 +632,134 @@ fn az_olvasottra_hiba_utan_mas_szal_altal_indexelt_uj_kep_mappaja_olvasatlan_mar
     );
     Ok(())
 }
+
+/// A lelet 1.5 pontja a forrás felől: ugyanarra a mappára két függő bejegyzés van, az egyik
+/// újabb képpel jelölve. A feldolgozás mindkettőt elfogyasztja, a mappa olvasatlan marad.
+#[test]
+fn az_azonos_mappa_vegyes_fuggo_bejegyzesei_utan_a_mappa_olvasatlan_marad_538() -> Result<(), String>
+{
+    let gyoker = Gyoker::uj("fuggo-vegyes-bejegyzesek-538")?;
+    let mut mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let regi_kep = mappak[0].fotok[0].ut.clone();
+
+    // az újabb, még nem látott kép már az indexben van, a mappa ezért olvasatlan
+    let uj_kep = mappak[0].ut.join("b.jpg");
+    std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok.push(Foto {
+        ut: uj_kep,
+        meret: 1,
+        mtime_ns: 2,
+    });
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
+    drop(index);
+
+    // két kilépés bejegyzése ugyanarra a mappára: az elsőnél már újabb kép jelző áll, a második
+    // jelöletlen, és más képlistával jött
+    let hex = |ut: &Path| -> String {
+        ut.to_string_lossy()
+            .as_bytes()
+            .iter()
+            .map(|bajt| format!("{bajt:02x}"))
+            .collect()
+    };
+    let tartalom = format!(
+        "M\t{mappa}\tU\nK\t{kep}\nM\t{mappa}\n",
+        mappa = hex(&mappak[0].ut),
+        kep = hex(&regi_kep),
+    );
+    std::fs::write(index_ut.with_file_name("fuggoben_olvasott.tsv"), tartalom)
+        .map_err(|hiba| hiba.to_string())?;
+
+    // az első feldolgozás után a következő indexolvasás sem állíthatja olvasottra a mappát
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    assert!(forras.frissites(&mappak, true).is_some());
+    assert_eq!(
+        forras.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()]),
+        "ha bármelyik bejegyzésnél van újabb kép, a mappa olvasatlan marad"
+    );
+    assert!(
+        crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a feldolgozás a mappa minden bejegyzését elfogyasztja"
+    );
+    Ok(())
+}
+
+/// A lelet 1.7 pontja: az újabb kép jelölése nem jut lemezre, az index közben beindexeli az új
+/// képet, majd egy másik mappa olvasottra állítása hibázik, és a program kilép. Újraindítás után
+/// az új képet kapott mappa olvasatlan marad.
+#[test]
+fn a_fuggo_ujabb_kep_jelolesenek_irasi_hibaja_ujrainditas_utan_sem_veszti_el_az_olvasatlant_538(
+) -> Result<(), String> {
+    let gyoker = Gyoker::uj("fuggo-jeloles-hiba-ujrainditas-538")?;
+    let mut mappak = vec![gyoker.mappa("[a.jpg]\n")?];
+    let masik_mappa = gyoker.0.join("masik");
+    std::fs::create_dir_all(&masik_mappa).map_err(|hiba| hiba.to_string())?;
+    let masik_kep = masik_mappa.join("g.jpg");
+    std::fs::write(&masik_kep, b"g").map_err(|hiba| hiba.to_string())?;
+    mappak.push(Mappa {
+        ut: masik_mappa.clone(),
+        nev: "masik".to_owned(),
+        fotok: vec![Foto {
+            ut: masik_kep.clone(),
+            meret: 1,
+            mtime_ns: 1,
+        }],
+    });
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    // az első mappát a felhasználó már látta; a másik törlése kilépéskor a függő fájlban maradt
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasottra_allit(&mappak[0].ut)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+    fuggoben_olvasott_fajl_ir(
+        &index_ut,
+        &[
+            (mappak[0].ut.clone(), vec![mappak[0].fotok[0].ut.clone()]),
+            (masik_mappa.clone(), vec![masik_kep]),
+        ],
+    )?;
+
+    // újabb kép érkezik az első mappába; a jelölés írása és a másik mappa törlése is hibázik
+    let uj_kep = mappak[0].ut.join("b.jpg");
+    std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok.push(Foto {
+        ut: uj_kep,
+        meret: 1,
+        mtime_ns: 2,
+    });
+    crate::olvasatlan_torles::teszt_fuggoben_iras_hiba_egyszer(&index_ut);
+    super::teszt_olvasottra_hiba_egyszer();
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    assert!(
+        index
+            .olvasatlan_mappak()
+            .map_err(|hiba| hiba.to_string())?
+            .contains(&mappak[0].ut),
+        "az indexfrissítés az újabb képet beindexelte és a mappát olvasatlanra jelölte"
+    );
+    drop(index);
+
+    // kilépés, majd újraindítás: a lemezen maradt bejegyzés nem állíthatja olvasottra
+    let mut ujraindult = AlbumForras::uj(&gyorstar);
+    ujraindult.olvas(&mappak);
+    assert_eq!(
+        ujraindult.indulo_olvasatlan(),
+        &HashSet::from([mappak[0].ut.clone()]),
+        "az újabb képet kapott mappa olvasatlan marad, a másik mappa törlése pedig pótlódik"
+    );
+    assert!(
+        crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a feldolgozott bejegyzések nem maradnak a függő fájlban"
+    );
+    Ok(())
+}

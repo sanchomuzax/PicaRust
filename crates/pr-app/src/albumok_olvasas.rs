@@ -258,28 +258,15 @@ impl AlbumForras {
                     .or_insert_with(|| elem.fotok.iter().map(|foto| foto.ut.clone()).collect());
             }
         }
-        if !ujabb_kepek.is_empty() {
-            match crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
-                &self.index_ut,
-                &ujabb_kepek,
-            ) {
-                Ok(()) => {
-                    for tetel in &ujabb_kepek {
-                        self.fuggoben_ujabb_kep_mentes_elakadt.remove(&tetel.mappa);
-                    }
-                }
-                Err(hiba) => {
-                    for tetel in &ujabb_kepek {
-                        self.fuggoben_ujabb_kep_mentes_elakadt
-                            .insert(tetel.mappa.clone());
-                    }
-                    naplo(&format!(
-                        "a függő olvasott mappák újabb képjelölése nem sikerült: {hiba}"
-                    ));
-                }
-            }
+        let jeloles_elakadt = !ujabb_kepek.is_empty() && !self.ujabb_kepet_jelol(&ujabb_kepek);
+        let frissites = index.frissit(mappak);
+        if jeloles_elakadt {
+            // a frissítés után az index már ismeri az újabb képet: ha a jelölés most sem jut
+            // lemezre, és a program a következő indexolvasás előtt kilép, a bejegyzés
+            // újraindításkor olvasottra állítaná a mappát
+            let _ = self.ujabb_kepet_jelol(&ujabb_kepek);
         }
-        index.frissit(mappak)?;
+        frissites?;
         for mappa in &utolag_olvasottra {
             #[cfg(test)]
             if TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.replace(false)) {
@@ -349,6 +336,37 @@ impl AlbumForras {
             csillagos,
             olvasatlan,
         })
+    }
+}
+
+impl AlbumForras {
+    /// Lemezre írja, hogy a függő bejegyzések mappáiba újabb kép érkezett. Hamis, ha az írás nem
+    /// sikerült: ekkor megjegyzi a mappákat, és a következő indexolvasás újra megpróbálja.
+    fn ujabb_kepet_jelol(
+        &mut self,
+        ujabb_kepek: &[crate::olvasatlan_torles::FuggobenOlvasott],
+    ) -> bool {
+        match crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
+            &self.index_ut,
+            ujabb_kepek,
+        ) {
+            Ok(()) => {
+                for tetel in ujabb_kepek {
+                    self.fuggoben_ujabb_kep_mentes_elakadt.remove(&tetel.mappa);
+                }
+                true
+            }
+            Err(hiba) => {
+                for tetel in ujabb_kepek {
+                    self.fuggoben_ujabb_kep_mentes_elakadt
+                        .insert(tetel.mappa.clone());
+                }
+                naplo(&format!(
+                    "a függő olvasott mappák újabb képjelölése nem sikerült: {hiba}"
+                ));
+                false
+            }
+        }
     }
 }
 
