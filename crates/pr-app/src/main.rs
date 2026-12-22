@@ -101,6 +101,8 @@ mod prioritas;
 mod racsmodell;
 mod szerkeszto;
 mod szerkeszto_munkas;
+#[cfg(test)]
+mod szerkeszto_terheles_tesztek;
 mod szerkeszto_vagas;
 mod vagas_arany;
 mod vagas_javaslat;
