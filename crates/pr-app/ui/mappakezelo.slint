@@ -1,16 +1,32 @@
 // A Mappakezelő (#360): a fa és az állapotválasztó csak eseményeket továbbít.
 
 import { ListView } from "std-widgets.slint";
+import {
+    MappakezeloNyil, MappakezeloJel, MappakezeloArcJel, MappakezeloJelolo, MappakezeloMappaIkon,
+    MappakezeloHianyJel, MappakezeloFogantyu,
+} from "mappakezelo_jelek.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
 
 export struct MappakezeloSor {
     nev: string,
     ut: string,
+    // a sor ikonja: "asztal", "kepek", "dokumentumok", "meghajto", üresen közönséges mappa
+    ikon: string,
     melyseg: int,
     allapot: string,
     nyitva: bool,
     betoltes: bool,
     arc-kizart: bool,
     van-gyerek: bool,
+}
+
+// A figyelt mappák listájának sora (#662): a felirat eleje rövidíthető, a vége (az utolsó
+// mappanév) mindig látszik; a teljes út a buborékban áll.
+export struct MappakezeloFigyelt {
+    ut: string,
+    eleje: string,
+    vege: string,
+    hianyzik: bool,
 }
 
 // A PicasaPy PicasaButton nyugalmi színei.
@@ -45,135 +61,6 @@ component MappakezeloGomb inherits Rectangle {
     }
 }
 
-// A jelvények és a nyíl apró téglalapokból állnak: nem függnek a betűkészlettől, és a
-// szoftveres megjelenítő nem forgat.
-component MappakezeloNyil inherits Rectangle {
-    in property <bool> nyitva;
-    in property <color> szin;
-    width: 12px;
-    height: 7px;
-    Rectangle {
-        visible: !root.nyitva;
-        x: 0px;
-        y: 0px;
-        width: 4px;
-        height: 7px;
-        for oszlop in 4: Rectangle {
-            x: oszlop * 1px;
-            y: oszlop * 1px;
-            width: 1px;
-            height: (7 - 2 * oszlop) * 1px;
-            background: root.szin;
-        }
-    }
-    Rectangle {
-        visible: root.nyitva;
-        x: 0px;
-        y: 1px;
-        width: 7px;
-        height: 4px;
-        for sor in 4: Rectangle {
-            x: sor * 1px;
-            y: sor * 1px;
-            width: (7 - 2 * sor) * 1px;
-            height: 1px;
-            background: root.szin;
-        }
-    }
-}
-
-// A PicasaPy FolderStateBadge rajza, 11 px-en.
-component MappakezeloJel inherits Rectangle {
-    in property <string> allapot;
-    in property <color> tint: #83a7bd;
-    width: 11px;
-    height: 11px;
-    Rectangle {
-        width: 11px;
-        height: 11px;
-        border-radius: 5.5px;
-        border-width: 1px;
-        border-color: root.allapot == "none" ? #c21d1e : root.tint;
-        background: root.allapot == "always" ? root.tint : transparent;
-    }
-    Rectangle {
-        visible: root.allapot == "once";
-        x: 0px;
-        y: 0px;
-        width: 6px;
-        height: 11px;
-        background: root.tint;
-    }
-    Rectangle {
-        visible: root.allapot == "always";
-        x: 0px;
-        y: 0px;
-        width: 11px;
-        height: 11px;
-        for magassag[i] in [4, 5, 6, 5, 4, 3]: Rectangle {
-            x: (2 + i) * 1px;
-            y: magassag * 1px;
-            width: 2px;
-            height: 2px;
-            background: #ffffff;
-        }
-    }
-    Rectangle {
-        visible: root.allapot == "none";
-        x: 0px;
-        y: 0px;
-        width: 11px;
-        height: 11px;
-        for i in 6: Rectangle {
-            x: (7 - i) * 1px;
-            y: (2 + i) * 1px;
-            width: 2px;
-            height: 2px;
-            background: #c21d1e;
-        }
-    }
-}
-
-// Az arcfelismerésből kizárt mappa jelvénye: áthúzott kör.
-component MappakezeloArcJel inherits Rectangle {
-    in property <color> tint;
-    width: 11px;
-    height: 11px;
-    border-radius: 5.5px;
-    border-width: 1px;
-    border-color: root.tint;
-    for i in 9: Rectangle {
-        x: (8 - i) * 1px;
-        y: (1 + i) * 1px;
-        width: 2px;
-        height: 2px;
-        background: root.tint;
-    }
-}
-
-component MappakezeloJelolo inherits Rectangle {
-    in property <bool> be;
-    width: 14px;
-    height: 14px;
-    border-width: 1px;
-    border-color: #cdcdcd;
-    background: #ffffff;
-    Rectangle {
-        visible: root.be;
-        x: 1px;
-        y: 1px;
-        width: 12px;
-        height: 12px;
-        for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
-            x: (2 + i) * 1px;
-            y: magassag * 1px;
-            width: 1px;
-            height: 2px;
-            background: #83a7bd;
-        }
-    }
-}
-
 component MappakezeloAllapotSor inherits Rectangle {
     in property <string> allapot;
     in property <string> felirat;
@@ -203,15 +90,16 @@ component MappakezeloAllapotSor inherits Rectangle {
             visible: root.allapot == root.kivalasztott;
         }
     }
+    // az eredetiben a jel a gomb bal szélétől 30, a felirat 53 képpontra áll
     MappakezeloJel {
-        x: 29px;
-        y: 11px;
+        x: 30px;
+        y: 5px;
         allapot: root.allapot;
     }
     Text {
-        x: 45px;
+        x: 53px;
         y: 1px;
-        width: parent.width - 45px;
+        width: parent.width - 53px;
         height: parent.height;
         vertical-alignment: center;
         text: root.felirat;
@@ -224,7 +112,7 @@ component MappakezeloAllapotSor inherits Rectangle {
 
 export component Mappakezelo inherits Rectangle {
     in property <[MappakezeloSor]> sorok;
-    in property <[string]> figyelt;
+    in property <[MappakezeloFigyelt]> figyelt;
     in property <bool> betoltes;
     in property <string> varakozas-szoveg;
     in property <string> mentesi-hiba;
@@ -296,6 +184,29 @@ export component Mappakezelo inherits Rectangle {
     width: 100%;
     height: 100%;
 
+    // A párbeszéd helye és mérete (#662). Amíg a felhasználó nem mozdítja, középen áll az
+    // eredeti 550 x 450-es tartalommérettel; az első húzás után a saját értékei élnek.
+    property <length> kert-x: floor((root.width - panel.width) / 2px) * 1px;
+    property <length> kert-y: floor((root.height - panel.height) / 2px) * 1px;
+    property <length> kert-szel: 550px;
+    property <length> kert-mag: 478px;
+    property <length> fogas-x;
+    property <length> fogas-y;
+    // a figyelt lista buborékja: a mutató alatti sor teljes útja. A jelölt a mutató alatti
+    // sor szövege, a buborék rövid várakozás után veszi át, kattintásra eltűnik.
+    property <string> buborek;
+    property <string> buborek-jelolt;
+    property <length> buborek-y;
+    Timer {
+        interval: 600ms;
+        running: root.buborek-jelolt != "" && root.buborek != root.buborek-jelolt;
+        triggered() => { root.buborek = root.buborek-jelolt; }
+    }
+    // a legkisebb méret: a 231 képpontos csoportkeret és a figyelt lista egy sora még elfér
+    property <length> legkisebb-szel: 490px;
+    property <length> legkisebb-mag: 420px;
+    changed visible => { root.buborek-jelolt = ""; root.buborek = ""; }
+
     // A fa sorát látótérbe hozza (a PicasaPy `ListView.Contain` módja): a már látszó sornál
     // nem mozdul.
     public function fa-latoterbe(sor: int) {
@@ -316,10 +227,10 @@ export component Mappakezelo inherits Rectangle {
     // Felül a címsor (a PicasaPy-nál az ablakkezelőé), alatta a PicasaPy 550 x 450-es
     // ablaktartalma ugyanazokon a helyeken.
     panel := Rectangle {
-        x: floor((parent.width - self.width) / 2px) * 1px;
-        y: floor((parent.height - self.height) / 2px) * 1px;
-        width: min(parent.width - 24px, 550px);
-        height: min(parent.height - 24px, 478px);
+        x: max(0px, min(root.kert-x, parent.width - self.width));
+        y: max(0px, min(root.kert-y, parent.height - self.height));
+        width: min(parent.width, max(root.legkisebb-szel, min(parent.width - 24px, root.kert-szel)));
+        height: min(parent.height, max(root.legkisebb-mag, min(parent.height - 24px, root.kert-mag)));
         background: #eaeaea;
 
         Text {
@@ -331,6 +242,26 @@ export component Mappakezelo inherits Rectangle {
             text: "Mappakezelő";
             font-weight: 700;
             color: #1c1b19;
+        }
+        // a címsornál fogva a párbeszéd a főablakon belül mozgatható
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: 28px;
+            mouse-cursor: move;
+            pointer-event(esemeny) => {
+                if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+                    root.fogas-x = self.mouse-x;
+                    root.fogas-y = self.mouse-y;
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.kert-x = max(0px, min(panel.x + self.mouse-x - root.fogas-x, root.width - panel.width));
+                    root.kert-y = max(0px, min(panel.y + self.mouse-y - root.fogas-y, root.height - panel.height));
+                }
+            }
         }
         Rectangle {
             x: 0px;
@@ -375,7 +306,7 @@ export component Mappakezelo inherits Rectangle {
                     for sor in root.sorok: Rectangle {
                         property <bool> kijelolt: !root.kijelolt-a-listaban && root.kijelolt-utvonal == sor.ut;
                         property <length> behuzas: sor.melyseg * 17px;
-                        property <length> ikon-x: self.behuzas + (sor.arc-kizart ? 51px : 37px);
+                        property <length> ikon-x: self.behuzas + (sor.arc-kizart ? 54px : 38px);
                         property <color> tint: self.kijelolt ? #ffffff : #83a7bd;
                         width: parent.width;
                         height: 22px;
@@ -405,40 +336,25 @@ export component Mappakezelo inherits Rectangle {
                             enabled: sor.van-gyerek && !sor.betoltes;
                             clicked => { root.mappa-nyitva(sor.ut); }
                         }
+                        // az állapot jele a saját színében marad a kijelölt soron is
                         MappakezeloJel {
-                            x: parent.behuzas + 22px;
-                            y: 5px;
+                            x: parent.behuzas + 15px;
+                            y: 0px;
                             allapot: sor.allapot;
-                            tint: parent.tint;
                         }
                         MappakezeloArcJel {
                             visible: sor.arc-kizart;
-                            x: parent.behuzas + 36px;
+                            x: parent.behuzas + 39px;
                             y: 5px;
                             tint: parent.tint;
                         }
-                        // mappaikon (a PicasaPy FolderIcon rajza, 13 px)
-                        Rectangle {
+                        MappakezeloMappaIkon {
                             x: parent.ikon-x;
-                            y: 6px;
-                            width: 6px;
-                            height: 3px;
-                            background: #9dc0e0;
-                            border-width: 1px;
-                            border-color: #7ba3c8;
-                        }
-                        Rectangle {
-                            x: parent.ikon-x;
-                            y: 8px;
-                            width: 13px;
-                            height: 8px;
-                            border-radius: 2px;
-                            background: #9dc0e0;
-                            border-width: 1px;
-                            border-color: #7ba3c8;
+                            y: 3px;
+                            fajta: sor.ikon;
                         }
                         Text {
-                            x: parent.ikon-x + 17px;
+                            x: parent.ikon-x + 19px;
                             y: 1px;
                             width: parent.width - self.x;
                             height: parent.height;
@@ -583,23 +499,79 @@ export component Mappakezelo inherits Rectangle {
                     y: 1px;
                     width: parent.width - 2px;
                     height: parent.height - 2px;
-                    for ut in root.figyelt: Rectangle {
-                        property <bool> kijelolt: root.kijelolt-a-listaban && root.kijelolt-utvonal == ut;
+                    for elem in root.figyelt: Rectangle {
+                        property <bool> kijelolt: root.kijelolt-a-listaban && root.kijelolt-utvonal == elem.ut;
+                        property <length> kezdet: elem.hianyzik ? 22px : 6px;
+                        property <length> hely: max(0px, self.width - self.kezdet - 6px);
+                        // ha a teljes felirat kifér, egyben áll; ha nem, a vége mindig látszik,
+                        // és a maradék helyen az eleje rövidül
+                        property <bool> elfer: egyben.preferred-width <= self.hely;
+                        property <length> vege-szel: min(vege.preferred-width + 1px, self.hely);
+                        property <length> eleje-szel: max(0px, self.hely - self.vege-szel);
+                        property <color> szin: self.kijelolt ? #ffffff : elem.hianyzik ? #8a8a8a : #1c1b19;
+                        property <string> buborek-szoveg: elem.hianyzik ? elem.ut + " - a mappa most nem érhető el" : elem.ut;
+                        property <bool> kattintva;
                         width: parent.width;
                         height: 22px;
                         background: self.kijelolt ? #83a7bd : transparent;
-                        Text {
+                        MappakezeloHianyJel {
+                            visible: elem.hianyzik;
                             x: 6px;
+                            y: 5px;
+                        }
+                        egyben := Text {
+                            visible: parent.elfer;
+                            x: parent.kezdet;
                             y: 1px;
-                            width: parent.width - 12px;
+                            width: parent.hely;
                             height: parent.height;
                             vertical-alignment: center;
-                            text: ut;
-                            color: parent.kijelolt ? #ffffff : #1c1b19;
+                            text: elem.eleje + elem.vege;
+                            color: parent.szin;
+                        }
+                        Text {
+                            visible: !parent.elfer;
+                            x: parent.kezdet;
+                            y: 1px;
+                            width: parent.eleje-szel;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: elem.eleje;
+                            color: parent.szin;
+                            overflow: elide;
+                        }
+                        vege := Text {
+                            visible: !parent.elfer;
+                            x: parent.kezdet + parent.eleje-szel;
+                            y: 1px;
+                            width: parent.vege-szel;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: elem.vege;
+                            color: parent.szin;
                             overflow: elide;
                         }
                         TouchArea {
-                            clicked => { root.figyelt-valasztva(ut); }
+                            clicked => {
+                                parent.kattintva = true;
+                                root.buborek-jelolt = "";
+                                root.buborek = "";
+                                root.figyelt-valasztva(elem.ut);
+                            }
+                            changed has-hover => {
+                                if (self.has-hover && !parent.kattintva) {
+                                    root.buborek-y = self.absolute-position.y - panel.absolute-position.y + 22px;
+                                    root.buborek-jelolt = parent.buborek-szoveg;
+                                } else {
+                                    if (!self.has-hover) {
+                                        parent.kattintva = false;
+                                    }
+                                    if (root.buborek-jelolt == parent.buborek-szoveg) {
+                                        root.buborek-jelolt = "";
+                                        root.buborek = "";
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -626,6 +598,37 @@ export component Mappakezelo inherits Rectangle {
                 felirat: "Súgó";
                 kattintas => { root.sugo(); }
             }
+        }
+
+        // az átméretező fogantyú a jobb alsó sarokban: a bal felső sarok a helyén marad
+        MappakezeloFogantyu {
+            x: parent.width - 12px;
+            y: parent.height - 12px;
+            TouchArea {
+                mouse-cursor: nwse-resize;
+                pointer-event(esemeny) => {
+                    if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+                        root.fogas-x = self.mouse-x;
+                        root.fogas-y = self.mouse-y;
+                        root.kert-x = panel.x;
+                        root.kert-y = panel.y;
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.kert-szel = max(root.legkisebb-szel, min(panel.width + self.mouse-x - root.fogas-x, root.width - panel.x));
+                        root.kert-mag = max(root.legkisebb-mag, min(panel.height + self.mouse-y - root.fogas-y, root.height - panel.y));
+                    }
+                }
+            }
+        }
+
+        // a figyelt mappa teljes útja a mutató alatti sor alatt, a program közös buborékjával;
+        // csak akkor jön létre, amikor látszik, hogy az ablak felépítését ne terhelje
+        if root.buborek != "": Eszkoztipp {
+            x: max(4px, min(tartalom.jobb + 4px, parent.width - self.width - 4px));
+            y: min(root.buborek-y, parent.height - self.height - 2px);
+            szoveg: root.buborek;
         }
 
         if root.betoltes: Rectangle {
