@@ -8,10 +8,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
+use crate::athelyezes::atmeneti_hiba;
 use crate::munkasok::Eredmeny;
 
 static ATMENETI_SZAMLALO: AtomicU64 = AtomicU64::new(0);
+
+const CSERE_UJRAPROBAK: u32 = 4;
+const CSERE_VARAKOZAS: Duration = Duration::from_millis(50);
 
 /// Elmenti a kép feliratát; az üres szöveg törli. A sorvégek szóközzé válnak.
 pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
@@ -90,12 +95,27 @@ fn atomikus_csere(cel: &Path, bajtok: &[u8]) -> io::Result<()> {
         fajl.set_permissions(jogok)?;
         fajl.sync_all()?;
         drop(fajl);
-        fs::rename(&atmeneti, cel)
+        csere_ujraprobalva(|| fs::rename(&atmeneti, cel), std::thread::sleep)
     })();
     if eredmeny.is_err() {
         let _ = fs::remove_file(&atmeneti);
     }
     eredmeny
+}
+
+/// A zárolt cél cseréje a PicasaPy `_replace_temp` szerint: a megnyitott kép vagy egy víruskereső
+/// rövid zárolásánál még négyszer próbál, 50, 100, 150 és 200 ms várakozással.
+fn csere_ujraprobalva(
+    mut csere: impl FnMut() -> io::Result<()>,
+    mut varakozas: impl FnMut(Duration),
+) -> io::Result<()> {
+    for probalkozas in 1..=CSERE_UJRAPROBAK {
+        match csere() {
+            Err(hiba) if atmeneti_hiba(&hiba) => varakozas(CSERE_VARAKOZAS * probalkozas),
+            eredmeny => return eredmeny,
+        }
+    }
+    csere()
 }
 
 /// Egy elintézendő felirat-mentés; a sorszám 1-től nő.

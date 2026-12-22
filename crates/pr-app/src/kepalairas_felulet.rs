@@ -133,6 +133,9 @@ pub(super) fn bekot(
         sorszam: Cell::new(0),
     });
     let sav = app.global::<KepalairasAllapot>();
+    sav.on_zaro_szokozok(|szoveg| {
+        i32::try_from(szoveg.len() - szoveg.trim_end_matches(' ').len()).unwrap_or(0)
+    });
     let v = Rc::clone(&vezerlo);
     sav.on_szerkesztes_kezdve(move || {
         v.cel.replace(v.nezett_ut());

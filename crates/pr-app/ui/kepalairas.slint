@@ -14,6 +14,10 @@ export global KepalairasAllapot {
     in-out property <bool> kerdes-nyitva;
     // növelése visszaadja a billentyűzetet a nézőnek (az `app.slint` figyeli)
     in-out property <int> fokusz-kerelem;
+    // a mező Entere: a mentés után a billentyűzet a nézőé, és a néző Entere is lefut
+    in-out property <int> enter-kerelem;
+    // a mező végén álló szóközök száma (Rust számolja)
+    pure callback zaro-szokozok(string) -> int;
     callback szerkesztes-kezdve();
     callback lezaras();
     callback elvetes();
@@ -67,7 +71,11 @@ export component KepalairasSav inherits Rectangle {
             accept
         }
         mezo := TextInput {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            // A PicasaPy (Qt) a betűhelyeket kerekíti, a Slint csonkolja: a 1 px-es többlet (fél
+            // képpont a középre igazításban) kerekítéssé teszi. A Qt a záró szóközt is középre
+            // igazítja, a Slint nem, ezért annak a fele (Open Sans Bold, 12 px) itt jön le.
+            x: 0px; y: 0px; height: parent.height;
+            width: parent.width + 1px - KepalairasAllapot.zaro-szokozok(self.text) * 3.117px;
             text <=> KepalairasAllapot.szoveg;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -81,9 +89,10 @@ export component KepalairasSav inherits Rectangle {
                     KepalairasAllapot.szerkesztes-kezdve();
                 }
             }
+            // PicasaPy: a `TextInput` az Entert nem nyeli el, a néző is megkapja
             accepted => {
                 KepalairasAllapot.lezaras();
-                KepalairasAllapot.fokusz-kerelem += 1;
+                KepalairasAllapot.enter-kerelem += 1;
             }
             changed has-focus => {
                 if (!self.has-focus) { KepalairasAllapot.lezaras(); }
