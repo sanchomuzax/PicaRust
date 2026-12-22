@@ -5,7 +5,8 @@
 //! `<tő>-001.<kit>` (ütközésnél `-002`, legfeljebb `-4095`), a Mentés másként
 //! fájlválasztója ugyanezt ajánlja fel a kép mappájában, a JPEG-minőség 95, az
 //! ini-be semmi nem kerül. A kimenet EXIF- és XMP-aláírása ("PicasaPy", módosítási
-//! idő, a forrás eredeti ideje) és a menübeli bekötés külön szelet; ez háttérszálra való.
+//! idő, a forrás eredeti ideje) külön szelet; a menübeli bekötés lent van, a mentés
+//! és a fájlválasztó háttérszálon fut, a felület szála csak a célpontot olvassa ki.
 
 use std::fs;
 use std::io::{self, Cursor, Write};
@@ -206,6 +207,382 @@ fn atomikusan_ir(cel: &Path, bajtok: &[u8]) -> Result<(), MentesHiba> {
     })
 }
 
+use crate::{racsmodell::Allapot, AppWindow, MenuAllapot, TarsitasAllapot};
+use slint::{ComponentHandle, Timer, TimerMode};
+use std::time::Duration;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::{mpsc, Arc},
+};
+pub(crate) type Valaszto = Arc<dyn Fn(&Path) -> Result<Option<PathBuf>, String> + Send + Sync>;
+pub(crate) type MentesOrzo = Timer;
+type AllapotRc = Rc<RefCell<Allapot>>;
+pub(crate) fn bekot(app: &AppWindow, allapot: &AllapotRc) -> MentesOrzo {
+    bekot_valasztoval(app, allapot, Arc::new(rendszer_mentes_valaszto))
+}
+fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> MentesOrzo {
+    let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Result<PathBuf, (String, String)>>();
+    let fut = Rc::new(Cell::new(false));
+    let (gyenge, allapot, fut_keres) = (app.as_weak(), Rc::clone(allapot), Rc::clone(&fut));
+    app.global::<MenuAllapot>()
+        .on_mentes_kerve(move |mas_kent| {
+            if fut_keres.get() {
+                return;
+            }
+            let Some(app) = gyenge.upgrade() else { return };
+            let Some(forras) = celpont(&app, &allapot) else {
+                return;
+            };
+            let (valaszto, eredmeny_ki) = (Arc::clone(&v), eredmeny_ki.clone());
+            let szal = std::thread::Builder::new()
+                .name("mentes-masolat".into())
+                .spawn(move || {
+                    let lemez = || {
+                        (
+                            MentesHiba::Lemez.cim().into(),
+                            MentesHiba::Lemez.uzenet().into(),
+                        )
+                    };
+                    let eredmeny = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        ment(&forras, mas_kent, &valaszto)
+                    }))
+                    .unwrap_or_else(|_| Err(lemez()));
+                    drop(eredmeny_ki.send(eredmeny));
+                });
+            match szal {
+                Ok(_) => fut_keres.set(true),
+                Err(hiba) => mutasd_a_hibat(&app, MentesHiba::Lemez.cim(), &hiba.to_string()),
+            }
+        });
+    let gyenge = app.as_weak();
+    let idozito = Timer::default();
+    idozito.start(TimerMode::Repeated, Duration::from_millis(30), move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        let ablak = app.global::<TarsitasAllapot>();
+        let cim = crate::megnyitas_ezzel::HIBAABLAK_CIM.magyar;
+        if ablak.get_hiba().is_empty() && ablak.get_hiba_cim().as_str() != cim {
+            ablak.set_hiba_cim(cim.into());
+        }
+        while let Ok(eredmeny) = eredmeny_be.try_recv() {
+            fut.set(false);
+            match eredmeny {
+                Ok(cel) => crate::naplo(&format!("a másolat mentve: {}", cel.display())),
+                Err((cim, uzenet)) => mutasd_a_hibat(&app, &cim, &uzenet),
+            }
+        }
+    });
+    idozito
+}
+fn ment(forras: &Path, mas_kent: bool, valaszto: &Valaszto) -> Result<PathBuf, (String, String)> {
+    let hiba = |hiba: MentesHiba| (hiba.cim().to_string(), hiba.uzenet().to_string());
+    if !mas_kent {
+        return masolat_mentese(forras, None).map_err(hiba);
+    }
+    let javaslat = kovetkezo_masolat_ut(forras).map_err(hiba)?;
+    let Some(mut cel) =
+        valaszto(&javaslat).map_err(|uzenet| (MentesHiba::Lemez.cim().to_string(), uzenet))?
+    else {
+        return Err((String::new(), String::new()));
+    };
+    if cel.extension().is_none() {
+        cel.set_extension("jpg");
+    } // PicasaPy `defaultSuffix`
+    masolat_mentese(forras, Some(&cel)).map_err(hiba)
+}
+fn celpont(app: &AppWindow, allapot: &AllapotRc) -> Option<PathBuf> {
+    let allapot = allapot.try_borrow().ok()?;
+    let video = |ut: &Path| {
+        pr_scan::fajltipusok::media_fajta(ut) == Some(pr_scan::fajltipusok::Fajta::Video)
+    };
+    if app.get_nezo_nyitva() {
+        return allapot
+            .fotok
+            .get(allapot.nezett?)
+            .map(|f| f.ut.clone())
+            .filter(|ut| !video(ut));
+    }
+    allapot.kijelolt_utak().into_iter().find(|ut| !video(ut))
+}
+fn mutasd_a_hibat(app: &AppWindow, cim: &str, uzenet: &str) {
+    // üres üzenetnél (Mégse) a cím sem látszik, az időzítő visszaállítja
+    let ablak = app.global::<TarsitasAllapot>();
+    ablak.set_hiba_cim(cim.into());
+    ablak.set_hiba(uzenet.into());
+}
+fn rendszer_mentes_valaszto(javaslat: &Path) -> Result<Option<PathBuf>, String> {
+    let kimenet = valaszto_futtat(javaslat)?;
+    match kimenet.status.code() {
+        Some(0) => Ok(Some(PathBuf::from(
+            String::from_utf8_lossy(&kimenet.stdout).trim_matches(['\u{feff}', '\r', '\n']),
+        ))
+        .filter(|ut| !ut.as_os_str().is_empty())),
+        Some(1) => Ok(None),
+        kod => Err(String::from_utf8_lossy(&kimenet.stderr)
+            .trim()
+            .lines()
+            .last()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("a választó kilépési kódja: {kod:?}"))),
+    }
+}
+#[cfg(windows)]
+fn valaszto_futtat(javaslat: &Path) -> Result<std::process::Output, String> {
+    // a lemezről jövő név környezeti változóban megy át, aposztróf nem törheti ki
+    let parancs = "$ErrorActionPreference='Stop'; try { [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; \
+         Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.SaveFileDialog; \
+         $d.Title='Mentés másként…'; $d.Filter='JPEG-fájlok (*.jpg)|*.jpg|WebP-fájlok (*.webp)|*.webp'; \
+         $d.DefaultExt='jpg'; $d.AddExtension=$true; $d.InitialDirectory=$env:PICARUST_MENTES_MAPPA; \
+         $d.FileName=$env:PICARUST_MENTES_NEV; if($d.ShowDialog() -eq 'OK'){ [Console]::Out.Write($d.FileName) } \
+         } catch { [Console]::Error.WriteLine($_); exit 2 }";
+    let mut folyamat = std::process::Command::new("powershell.exe");
+    folyamat
+        .args(["-NoProfile", "-STA", "-Command", parancs])
+        .envs([
+            (
+                "PICARUST_MENTES_MAPPA",
+                javaslat
+                    .parent()
+                    .map_or(std::ffi::OsStr::new(""), Path::as_os_str),
+            ),
+            (
+                "PICARUST_MENTES_NEV",
+                javaslat.file_name().unwrap_or_default(),
+            ),
+        ]);
+    std::os::windows::process::CommandExt::creation_flags(&mut folyamat, 0x0800_0000);
+    folyamat.output().map_err(|hiba| hiba.to_string())
+}
+#[cfg(unix)]
+fn valaszto_futtat(javaslat: &Path) -> Result<std::process::Output, String> {
+    let mut argok: Vec<std::ffi::OsString> = [
+        "--file-selection",
+        "--save",
+        "--confirm-overwrite",
+        "--title=Mentés másként…",
+        "--file-filter=JPEG-fájlok (*.jpg) | *.jpg",
+        "--file-filter=WebP-fájlok (*.webp) | *.webp",
+    ]
+    .iter()
+    .map(Into::into)
+    .collect();
+    argok.push(format!("--filename={}", javaslat.display()).into());
+    let zenity = std::process::Command::new("zenity").args(&argok).output();
+    match zenity {
+        Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => {
+            std::process::Command::new("kdialog")
+                .args([
+                    std::ffi::OsStr::new("--getsavefilename"),
+                    javaslat.as_os_str(),
+                    std::ffi::OsStr::new("*.jpg *.webp|JPEG-fájlok (*.jpg) WebP-fájlok (*.webp)"),
+                    std::ffi::OsStr::new("--title"),
+                    std::ffi::OsStr::new("Mentés másként…"),
+                ])
+                .output()
+                .map_err(|hiba| format!("a zenity és a kdialog sem érhető el: {hiba}"))
+        }
+        eredmeny => eredmeny.map_err(|hiba| hiba.to_string()),
+    }
+}
 #[cfg(test)]
 #[path = "mentes_masolat_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+mod felulet_tesztek {
+    use super::*;
+    use crate::feladat::Sorban;
+    use crate::munkasok::{Foto, Mappa};
+    use crate::ures_allapot::tesztek::probaablak;
+    use slint::platform::software_renderer::MinimalSoftwareWindow;
+    use slint::platform::{PointerEventButton::Left, WindowEvent::*};
+    use slint::{LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
+    use std::{sync::Mutex, thread::ThreadId};
+    type Pont = (i32, i32, f32, f32, f32, f32);
+    type Proba = (
+        Rc<MinimalSoftwareWindow>,
+        AppWindow,
+        Rc<RefCell<Vec<Pont>>>,
+        MentesOrzo,
+    );
+    fn jo<T>(e: Result<T, impl std::fmt::Display>) -> Result<T, String> {
+        e.map_err(|h| h.to_string())
+    }
+    fn rajzol(proba: &Proba) {
+        slint::platform::update_timers_and_animations();
+        proba.0.request_redraw();
+        let mut puffer = vec![Rgb8Pixel::default(); 1000 * 680];
+        proba.0.draw_if_needed(|r| {
+            let _ = r.render(&mut puffer, 1000);
+        });
+        std::thread::sleep(Duration::from_millis(3));
+        slint::platform::update_timers_and_animations();
+    }
+    fn kattint(proba: &Proba, pont: Pont) {
+        let hely = LogicalPosition::new(pont.2 + pont.4 / 2.0, pont.3 + pont.5 / 2.0);
+        proba.0.dispatch_event(PointerMoved { position: hely });
+        proba.0.dispatch_event(PointerPressed {
+            position: hely,
+            button: Left,
+        });
+        proba.0.dispatch_event(PointerReleased {
+            position: hely,
+            button: Left,
+        });
+    }
+    fn menupont(proba: &Proba, azonosito: &str) -> Result<(), String> {
+        rajzol(proba);
+        kattint(proba, (-1, 0, 0.0, 0.0, 28.0, 28.0));
+        proba.2.borrow_mut().clear();
+        rajzol(proba);
+        let panelek = proba.1.global::<MenuAllapot>().get_panelek();
+        let (panel, sor, tiltott) = panelek
+            .iter()
+            .enumerate()
+            .find_map(|(panel, adat)| {
+                adat.tetelek
+                    .iter()
+                    .enumerate()
+                    .find(|(_, tetel)| tetel.azonosito == azonosito)
+                    .map(|(sor, tetel)| (panel, sor, tetel.tiltott))
+            })
+            .ok_or_else(|| format!("nincs {azonosito} a Fájl menüben"))?;
+        if tiltott {
+            return Err(format!("a(z) {azonosito} sor szürke kijelölt képnél"));
+        }
+        let pont = *proba
+            .2
+            .borrow()
+            .iter()
+            .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+            .ok_or_else(|| format!("a(z) {azonosito} sor nem rajzolódott ki"))?;
+        kattint(proba, pont);
+        Ok(())
+    }
+    fn var_amig(mut feltetel: impl FnMut() -> bool) -> bool {
+        let mut i = 0;
+        while !feltetel() && i < 150 {
+            i += 1;
+            std::thread::sleep(Duration::from_millis(20));
+            slint::platform::update_timers_and_animations();
+        }
+        feltetel()
+    }
+    fn proba(nev: &str, valaszto: Valaszto) -> Result<(Proba, PathBuf), String> {
+        let mappa =
+            std::env::temp_dir().join(format!("picarust-601-felulet-{nev}-{}", std::process::id()));
+        drop(fs::remove_dir_all(&mappa));
+        jo(fs::create_dir_all(&mappa))?;
+        let kep = RgbImage::from_fn(32, 16, |x, y| {
+            image::Rgb([(x * 8) as u8, (y * 16) as u8, 128])
+        });
+        jo(kep.save(mappa.join("kep.jpg")))?;
+        jo(fs::write(
+            mappa.join(".picasa.ini"),
+            "[kep.jpg]\nfilters=sepia=1;\nrotate=rotate(1)\n",
+        ))?;
+        let (ablak, app) = probaablak()?;
+        ablak.set_size(PhysicalSize::new(1000, 680));
+        let allapot = Rc::new(RefCell::new(Allapot::uj(4, Arc::new(Sorban::uj()))));
+        let foto = Foto {
+            ut: mappa.join("kep.jpg"),
+            meret: 1,
+            mtime_ns: 0,
+        };
+        let adat = Mappa {
+            ut: mappa.clone(),
+            nev: "proba".into(),
+            fotok: vec![foto],
+        };
+        allapot.borrow_mut().hozzaad(adat, 1);
+        allapot.borrow_mut().kijeloles_frissit(&[0]);
+        app.set_van_kijeloles(true);
+        let pontok = Rc::new(RefCell::new(Vec::new()));
+        let jelentesek = Rc::clone(&pontok);
+        let menu = app.global::<MenuAllapot>();
+        menu.on_megjelent(move |panel, sor, _f, _b, x, y, szel, mag| {
+            jelentesek.borrow_mut().push((panel, sor, x, y, szel, mag));
+        });
+        menu.set_jelentsen(true);
+        crate::menusor_felulet::bekot_kilepessel(&app, || {});
+        let orzo = bekot_valasztoval(&app, &allapot, valaszto);
+        Ok(((ablak, app, pontok, orzo), mappa))
+    }
+    #[test]
+    fn a_masolat_mentese_menubol_001_neven_beeget() -> Result<(), String> {
+        let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+        let (proba, mappa) = proba("masolat", valaszto)?;
+        let forras = jo(fs::read(mappa.join("kep.jpg")))?;
+        let ini = jo(fs::read(mappa.join(".picasa.ini")))?;
+        menupont(&proba, "menuFileSaveCopy")?;
+        let cel = mappa.join("kep-001.jpg");
+        assert!(var_amig(|| cel.is_file()), "nem készült el a kep-001.jpg");
+        let kep = jo(image::open(&cel))?.to_rgb8();
+        assert_eq!(kep.dimensions(), (16, 32));
+        let pixel = kep.get_pixel(8, 16).0;
+        assert!(pixel[0] > pixel[2], "a szépia nem égett be: {pixel:?}");
+        assert_eq!(jo(fs::read(mappa.join("kep.jpg")))?, forras);
+        assert_eq!(jo(fs::read(mappa.join(".picasa.ini")))?, ini);
+        Ok(())
+    }
+    #[test]
+    fn a_mentes_maskent_a_felkinallt_nevet_adja_es_a_valasztott_celba_ment() -> Result<(), String> {
+        let latott: Arc<Mutex<Vec<(PathBuf, ThreadId)>>> = Arc::default();
+        let rogzito = Arc::clone(&latott);
+        let valaszto: Valaszto = Arc::new(move |javaslat| {
+            rogzito
+                .lock()
+                .map_err(|_| "mérgezett zár".to_string())?
+                .push((javaslat.to_path_buf(), std::thread::current().id()));
+            // előbb kiterjesztés nélküli cél, aztán a forrás maga (azonos cél)
+            let nev = if javaslat.with_file_name("cel.jpg").exists() {
+                "kep.jpg"
+            } else {
+                "cel"
+            };
+            Ok(Some(javaslat.with_file_name(nev)))
+        });
+        let (proba, mappa) = proba("maskent", valaszto)?;
+        menupont(&proba, "menuFileSaveAs")?;
+        assert!(
+            var_amig(|| mappa.join("cel.jpg").is_file()),
+            "nem készült el"
+        );
+        let latott = jo(latott.lock())?.clone();
+        assert_eq!(latott.len(), 1);
+        let forras = jo(fs::read(mappa.join("kep.jpg")))?;
+        menupont(&proba, "menuFileSaveAs")?;
+        let ablak = proba.1.global::<TarsitasAllapot>();
+        assert!(var_amig(|| !ablak.get_hiba().is_empty()), "nincs hibaablak");
+        assert_eq!(ablak.get_hiba_cim().as_str(), "Mentés");
+        assert_eq!(
+            ablak.get_hiba().as_str(),
+            "A képet nem lehet kicserélni. Próbálja újra másik fájlnévvel."
+        );
+        assert_eq!(jo(fs::read(mappa.join("kep.jpg")))?, forras);
+        assert_eq!(latott[0].0, mappa.join("kep-001.jpg"), "a felkínált név");
+        assert_ne!(latott[0].1, std::thread::current().id(), "felületi szál");
+        Ok(())
+    }
+    #[test]
+    fn a_megse_nem_ment_es_nem_mutat_hibat() -> Result<(), String> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let hivva = Arc::new(AtomicBool::new(false));
+        let jelzo = Arc::clone(&hivva);
+        let valaszto: Valaszto = Arc::new(move |_| {
+            jelzo.store(true, Ordering::SeqCst);
+            Ok(None)
+        });
+        let (proba, mappa) = proba("megse", valaszto)?;
+        menupont(&proba, "menuFileSaveAs")?;
+        assert!(var_amig(|| hivva.load(Ordering::SeqCst)), "nem nyílt meg");
+        for _ in 0..10 {
+            rajzol(&proba);
+        }
+        assert!(!mappa.join("kep-001.jpg").exists(), "Mégse után is mentett");
+        assert!(
+            proba.1.global::<TarsitasAllapot>().get_hiba().is_empty(),
+            "hibaablak"
+        );
+        Ok(())
+    }
+}
