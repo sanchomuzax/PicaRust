@@ -137,7 +137,7 @@ impl Elonezet {
     #[must_use]
     pub fn masodpeldany_szoveg(&self) -> Option<String> {
         let darab = self.masodpeldany_darab();
-        (darab > 0).then(|| format!("{darab} of those are duplicates already in PicasaPy"))
+        (darab > 0).then(|| format!("{darab} of those are duplicates already in PicaRust"))
     }
 
     /// A nagy előnézet kizáró gombjának felirata; kép nélkül a gomb tiltott.
