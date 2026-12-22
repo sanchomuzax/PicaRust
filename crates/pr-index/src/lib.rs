@@ -47,6 +47,7 @@ pub mod pmp_contacts_tar;
 #[cfg(test)]
 mod pmp_contacts_tar_tesztek;
 mod pmp_idozona;
+pub use pmp_idozona::helyi_eltolas;
 pub mod pmp_importer;
 #[cfg(test)]
 mod pmp_importer_tesztek;

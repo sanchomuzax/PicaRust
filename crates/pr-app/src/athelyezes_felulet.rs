@@ -15,7 +15,7 @@ use crate::fajlmuveletek::{
     hiba_parbeszed, osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny,
     MuveletFajta, ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
 };
-use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
+use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
 
 use super::racs_felulet::FeluletiEsemeny;
 
@@ -121,6 +121,8 @@ enum Szakasz {
     UjMappa(Vec<PathBuf>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
+    /// A külön szál az új üres albumot írja az ini fájlba (#602).
+    UjAlbum(Receiver<Result<(String, Option<String>), String>>),
     Vegrehajtas {
         jelentesek: Receiver<Jelentes>,
         cel: PathBuf,
@@ -168,9 +170,12 @@ impl AthelyezesKezelo {
         self.szakasz = Szakasz::Elokeszites(be);
     }
 
-    /// Az időzítőütem teendője: a háttérszálak eredményei.
-    pub(super) fn utem(&mut self, app: &AppWindow) {
+    /// A külön szálak eredménye itt érkezik meg. Az új album azonosítóját
+    /// és nevét visszaadja, hogy a hívó megnyissa (#602). Ha az írás nem
+    /// sikerül, hiba jelenik meg, és a nézet marad.
+    pub(super) fn utem(&mut self, app: &AppWindow) -> Option<(String, Option<String>)> {
         self.zene_utem(app);
+        let mut uj_album = None;
         match std::mem::take(&mut self.szakasz) {
             Szakasz::Elokeszites(be) => match be.try_recv() {
                 Ok(Ok(Some(bemenet))) => {
@@ -200,9 +205,22 @@ impl AthelyezesKezelo {
                     self.hiba(app, "az új mappa előkészítése megszakadt".to_owned());
                 }
             },
+            Szakasz::UjAlbum(be) => match be.try_recv() {
+                Ok(Ok(kesz)) => uj_album = Some(kesz),
+                Ok(Err(hiba)) => {
+                    crate::naplo(&format!("uj album: {hiba}"));
+                    app.global::<HibasavAllapot>().set_szoveg(hiba.into());
+                }
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::UjAlbum(be),
+                Err(TryRecvError::Disconnected) => {
+                    app.global::<HibasavAllapot>()
+                        .set_szoveg("Az albumot nem sikerült menteni.".into());
+                }
+            },
             Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
             egyeb => self.szakasz = egyeb,
         }
+        uj_album
     }
 
     /// Válasz a látszó párbeszédre.
@@ -233,6 +251,7 @@ impl AthelyezesKezelo {
         let felulet = app.global::<AthelyezesAllapot>();
         match folyamat.allapot() {
             ParbeszedAllapot::Megerosites(p) => {
+                felulet.set_torles_jelolo(false);
                 felulet.set_cim(p.cim_magyar.into());
                 felulet.set_szoveg(SharedString::from(p.uzenet_magyar.as_str()));
                 felulet.set_gomb(p.elfogado_magyar.into());
@@ -242,6 +261,7 @@ impl AthelyezesKezelo {
             ParbeszedAllapot::UtkozesValasztas(p) => {
                 felulet.set_cim(p.cim_magyar.into());
                 felulet.set_szoveg(p.uzenet_magyar.into());
+                felulet.set_torles_jelolo(false);
                 felulet.set_lap(AthelyezesLap::Utkozes);
                 self.szakasz = Szakasz::Kerdes(folyamat);
             }
@@ -259,6 +279,7 @@ impl AthelyezesKezelo {
             .set_cel_szoveg(format!("Fájlok áthelyezése ide: {}", terv.celmappa.display()).into());
         felulet.set_szamlalo(szamlalo(0, osszes, 0.0));
         felulet.set_arany(0.0);
+        felulet.set_torles_jelolo(false);
         felulet.set_lap(AthelyezesLap::Nincs);
         if let Some(szal) = self.szal.take() {
             let _ = szal.join();
@@ -300,6 +321,7 @@ impl AthelyezesKezelo {
                     felulet.set_szamlalo(szamlalo(kesz, osszes, sebesseg));
                     felulet.set_arany(kesz as f32 / osszes.max(1) as f32);
                     // egy fájlnál nincs mit nézni, az utolsónál bezár
+                    felulet.set_torles_jelolo(false);
                     felulet.set_lap(if osszes > 1 && kesz < osszes {
                         AthelyezesLap::Halad
                     } else {
@@ -319,6 +341,7 @@ impl AthelyezesKezelo {
                         Some(lap) => {
                             felulet.set_cim(lap.cim_magyar.into());
                             felulet.set_szoveg(SharedString::from(lap.uzenet_magyar.as_str()));
+                            felulet.set_torles_jelolo(false);
                             felulet.set_lap(AthelyezesLap::Osszegzes);
                             self.szakasz = Szakasz::Lezaras;
                         }
@@ -341,12 +364,14 @@ impl AthelyezesKezelo {
         let felulet = app.global::<AthelyezesAllapot>();
         felulet.set_cim(lap.cim_magyar.into());
         felulet.set_szoveg(SharedString::from(lap.uzenet.as_str()));
+        felulet.set_torles_jelolo(false);
         felulet.set_lap(AthelyezesLap::Hiba);
         self.szakasz = Szakasz::Lezaras;
     }
 }
 
 fn bezar(app: &AppWindow) {
+    app.global::<AthelyezesAllapot>().set_torles_jelolo(false);
     app.global::<AthelyezesAllapot>()
         .set_lap(AthelyezesLap::Nincs);
 }

@@ -72,7 +72,11 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
         "spec 10.3; PicasaPy MainKeyboardShortcuts.qml:347-353",
     ),
     ("Ctrl+Delete", "RN", "spec 4.1 0x00730790/0x007327a0"),
-    ("Delete", "RN", "spec 3.3 0xd6daf0; 4.1"),
+    (
+        "Delete",
+        "R",
+        "spec 3.3 0xd6daf0; a nézőben csak Ctrl+Delete (#600)",
+    ),
     ("Home", "R", "spec 2.5 #40 és 5 Home"),
     ("End", "R", "spec 2.5 #41 és 5 End"),
     ("Shift+Home", "R", "picasa-eger-es-kijeloles.md 12.2"),
@@ -558,8 +562,8 @@ const TOBB_KOTESU: &[(&str, FeluletParancsok, &str)] = &[
     ),
     (
         "Delete",
-        &[(Felulet::Racs, TORLES), (Felulet::Nezo, TORLES)],
-        "spec 3.3 0xd6daf0 és 5",
+        &[(Felulet::Racs, TORLES)],
+        "spec 3.3 0xd6daf0; a nézőben csak Ctrl+Delete (#600)",
     ),
     (
         "Esc",
