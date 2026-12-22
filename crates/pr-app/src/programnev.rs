@@ -28,7 +28,10 @@ mod tesztek {
                         talalt_a_sorban = true;
                         index += b"PicasaPy".len();
                     } else if bajtok[index] == b'"'
-                        && bajtok[index + 1..].iter().take(keritesek).all(|b| *b == b'#')
+                        && bajtok[index + 1..]
+                            .iter()
+                            .take(keritesek)
+                            .all(|b| *b == b'#')
                         && bajtok[index + 1..].len() >= keritesek
                     {
                         nyers_idezet = None;
@@ -74,7 +77,11 @@ mod tesztek {
                 } else if bajtok[index] == b'r'
                     || (bajtok[index] == b'b' && bajtok[index..].starts_with(b"br"))
                 {
-                    let kezdet = if bajtok[index] == b'b' { index + 2 } else { index + 1 };
+                    let kezdet = if bajtok[index] == b'b' {
+                        index + 2
+                    } else {
+                        index + 1
+                    };
                     let mut idezet = kezdet;
                     while bajtok.get(idezet) == Some(&b'#') {
                         idezet += 1;
@@ -123,7 +130,7 @@ mod tesztek {
 
     fn kivetel_indoka(fajl: &str, sor: &str) -> Option<&'static str> {
         if sor.contains("programnev::felirat(") || sor.contains("crate::programnev::felirat(") {
-            return Some("a programnev::felirat megjelenítés előtt PicaRustra cseréli a nevet");
+            return Some("a `felirat` függvény megjelenítés előtt PicaRust névre cseréli a nevet");
         }
         match fajl {
             "src/programnev.rs" if sor.contains(".replace(\"PicasaPy") => {
@@ -139,7 +146,7 @@ mod tesztek {
                 .iter()
                 .any(|azonosito| sor.contains(azonosito)) =>
             {
-                Some("a rögzített menüfeliratot a menüsor programnev::felirat hívással rajzolja")
+                Some("a rögzített menüfeliratot a menüsor a `programnev::felirat` hívással rajzolja")
             }
             "src/helyimenu_tabla.rs"
                 if [
@@ -150,7 +157,7 @@ mod tesztek {
                 .iter()
                 .any(|azonosito| sor.contains(azonosito)) =>
             {
-                Some("a rögzített helyi menüfeliratot a megjelenítés programnev::felirat hívással cseréli")
+                Some("a rögzített helyi menüfeliratot a megjelenítés a `programnev::felirat` hívással cseréli")
             }
             "src/gyorsbill_elteresek.rs" if sor.contains("dontes:") => {
                 Some("belső eltérésleltár-megjegyzés, nem felületi felirat")
@@ -213,40 +220,56 @@ mod tesztek {
             .is_some_and(|nev| nev.contains("_teszt") || nev.contains("_meres"))
     }
 
-    fn forrasok_gyujtese(mappa: &Path, gyoker: &Path, ki: &mut Vec<(String, String)>) {
+    fn forrasok_gyujtese(
+        mappa: &Path,
+        gyoker: &Path,
+        ki: &mut Vec<(String, String)>,
+    ) -> Result<(), String> {
         let mut bejegyzesek: Vec<_> = std::fs::read_dir(mappa)
-            .expect("a felirati forrásmappa olvasható")
-            .map(|bejegyzes| bejegyzes.expect("a forrásbejegyzés olvasható").path())
-            .collect();
+            .map_err(|hiba| format!("a felirati forrásmappa olvasása sikertelen: {hiba}"))?
+            .map(|bejegyzes| {
+                bejegyzes
+                    .map(|bejegyzes| bejegyzes.path())
+                    .map_err(|hiba| format!("a forrásbejegyzés olvasása sikertelen: {hiba}"))
+            })
+            .collect::<Result<_, _>>()?;
         bejegyzesek.sort();
         for ut in bejegyzesek {
             if ut.is_dir() {
-                forrasok_gyujtese(&ut, gyoker, ki);
-            } else if matches!(ut.extension().and_then(|k| k.to_str()), Some("rs" | "slint"))
-                && !tesztforras(&ut)
+                forrasok_gyujtese(&ut, gyoker, ki)?;
+            } else if matches!(
+                ut.extension().and_then(|k| k.to_str()),
+                Some("rs" | "slint")
+            ) && !tesztforras(&ut)
             {
-                let mut forras = std::fs::read_to_string(&ut).expect("a felirati forrás olvasható");
+                let mut forras = std::fs::read_to_string(&ut)
+                    .map_err(|hiba| format!("a felirati forrás olvasása sikertelen: {hiba}"))?;
                 if ut.extension().is_some_and(|k| k == "rs") {
                     // A Rust-modulok fájlvégi tesztrésze nem része a felhasználói felületnek.
-                    forras = forras.split("#[cfg(test)]").next().unwrap_or_default().to_owned();
+                    forras = forras
+                        .split("#[cfg(test)]")
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned();
                 }
                 let relativ = ut
                     .strip_prefix(gyoker)
-                    .expect("a forrás a csomagban van")
+                    .map_err(|hiba| format!("a forrás útvonala hibás: {hiba}"))?
                     .to_string_lossy()
                     .replace('\\', "/");
                 ki.push((relativ, forras));
             }
         }
+        Ok(())
     }
 
-    fn felirati_forrasok() -> Vec<(String, String)> {
+    fn felirati_forrasok() -> Result<Vec<(String, String)>, String> {
         let gyoker = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let mut ki = Vec::new();
         for konyvtar in [gyoker.join("ui"), gyoker.join("src")] {
-            forrasok_gyujtese(&konyvtar, &gyoker, &mut ki);
+            forrasok_gyujtese(&konyvtar, &gyoker, &mut ki)?;
         }
-        ki
+        Ok(ki)
     }
 
     #[test]
@@ -288,12 +311,16 @@ mod tesztek {
     }
 
     #[test]
-    fn a_felirati_or_bejarja_az_osszes_slint_es_rust_forrast() {
-        let hibak: Vec<_> = felirati_forrasok()
+    fn a_felirati_or_bejarja_az_osszes_slint_es_rust_forrast() -> Result<(), String> {
+        let hibak: Vec<_> = felirati_forrasok()?
             .into_iter()
             .flat_map(|(fajl, forras)| forrasban_indokolatlan_felirat(&fajl, &forras))
             .collect();
-        assert!(hibak.is_empty(), "indokolatlan PicasaPy-feliratok: {hibak:#?}");
+        assert!(
+            hibak.is_empty(),
+            "indokolatlan PicasaPy-feliratok: {hibak:#?}"
+        );
+        Ok(())
     }
 
     #[test]
@@ -302,7 +329,11 @@ mod tesztek {
             "ui/proba.slint",
             "Text { text: \"A PicasaPy készen áll\"; }",
         );
-        assert_eq!(hibak.len(), 1, "az új UI-szöveget fel kell venni a hibák közé");
+        assert_eq!(
+            hibak.len(),
+            1,
+            "az új UI-szöveget fel kell venni a hibák közé"
+        );
     }
 
     #[test]
@@ -311,6 +342,9 @@ mod tesztek {
             "src/proba.rs",
             "ui.set_cim(programnev::felirat(\"PicasaPy\"));",
         );
-        assert!(hibak.is_empty(), "a PicaRustra cserélt feliratot át kell engedni: {hibak:?}");
+        assert!(
+            hibak.is_empty(),
+            "a PicaRustra cserélt feliratot át kell engedni: {hibak:?}"
+        );
     }
 }

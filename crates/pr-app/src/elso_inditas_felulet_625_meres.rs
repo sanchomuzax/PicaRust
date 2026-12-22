@@ -46,9 +46,8 @@ fn merj_terulet(
 
 #[test]
 fn elso_inditas_felulethusege_nevteruleten_kivul_5px_eltolassal_is_egyezik() -> Eredmeny {
-    let py_ut = crate::kepernyokep::picasapy_referencia_fajl(
-        "picasapy-elso-inditas/picasapy-tiszta.png",
-    )?;
+    let py_ut =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-elso-inditas/picasapy-tiszta.png")?;
     let picasapy = image::open(&py_ut)
         .map_err(|hiba| format!("{} nem olvasható: {hiba}", py_ut.display()))?
         .into_rgb8();
