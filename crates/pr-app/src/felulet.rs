@@ -445,25 +445,7 @@ impl Kezelo {
             }
             Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
-                let crate::albumok_olvasas::RejtettAdatok {
-                    mappak,
-                    kepek,
-                    sajat,
-                } = adatok;
-                self.racs_rejtett_adatai(app, kepek.clone(), sajat.clone());
-                let album_nezet = {
-                    let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-                    oldalsav.albumok.albumlista = oldalsav
-                        .albumok
-                        .albumlista
-                        .clone()
-                        .rejtett_adatokkal(mappak.clone(), kepek.clone(), sajat);
-                    oldalsav.rejtett_adatok_beallit(app, mappak, kepek);
-                    oldalsav.albumok.nezet()
-                };
-                if let Some(nezet) = album_nezet {
-                    self.album_nezetet_frissit(app, &nezet);
-                }
+                rejtett_kepek_felulet::adatok_erkeztek(self, app, adatok);
             }
             Eredmeny::RejtettMappak(Err(hiba)) => {
                 naplo(&format!("rejtett mappák újraolvasási hiba: {hiba}"));
