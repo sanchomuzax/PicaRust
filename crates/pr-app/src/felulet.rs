@@ -334,7 +334,15 @@ impl Kezelo {
             self.felvesz(app, ut_mappak);
         }
         self.figyelot_indit();
-        self.athelyezes.utem(app);
+        // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
+        if let Some((az, nev)) = self.athelyezes.utem(app) {
+            let (mut ok, mut a) = (self.oldalsav_kezelo.borrow_mut(), self.allapot.borrow_mut());
+            ok.albumok.albumlista.uj_ures_album(az.clone(), nev);
+            ok.albumok
+                .album_valasztas(app, &mut a, &mut self.kijeloles, &self.modell, &az);
+            drop((a, ok));
+            self.kijeloles_kozzetetele(app);
+        }
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
     }
@@ -698,6 +706,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot);
+    let _mentes = crate::mentes_masolat::bekot(&app, &kezelo.allapot);
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
