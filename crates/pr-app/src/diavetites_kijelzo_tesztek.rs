@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use image::Rgb;
+use image::{Rgb, RgbImage};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
 use super::{kezdopont, nagyitott_vaszonra, vaszonra, KiadottKep};
@@ -85,14 +85,31 @@ fn ugyanahhoz_a_diahoz_ugyanaz_a_kepobjektum_megy_ki() {
     assert!(kiadott.kep(b, 1, uj_kep) != masik);
 }
 
+/// A vörös vízszintesen, a zöld függőlegesen nő 0-tól 255-ig: a képpontból leolvasható,
+/// a forrás melyik helyéről származik.
+fn atmenet_minta(szel: u32, mag: u32) -> RgbImage {
+    RgbImage::from_fn(szel, mag, |x, y| {
+        Rgb([(x * 255 / (szel - 1)) as u8, (y * 255 / (mag - 1)) as u8, 0])
+    })
+}
+
 #[test]
 fn a_nagyitott_vaszon_csak_a_lathato_ablakot_kesziti_el() {
-    let forras = finom_minta(2000, 1500);
-    let vaszon = nagyitott_vaszonra(&forras, (1000, 680), 4.0);
+    let fekvo = atmenet_minta(2000, 1500);
+    let vaszon = nagyitott_vaszonra(&fekvo, (1000, 680), 4.0);
     assert_eq!(vaszon.dimensions(), (1000, 680));
     // keskeny álló kép 1.12x-es nagyításnál: a szélesség belefér az ablakba, a magasság vágott
-    let allo = finom_minta(600, 1000);
+    let allo = atmenet_minta(600, 1000);
     let allo_vaszon = nagyitott_vaszonra(&allo, (1000, 680), 1.12);
     assert!(allo_vaszon.width() <= 1000);
     assert_eq!(allo_vaszon.height(), 680);
+    // a kivágás középre igazított: a vászon közepén a forrás közepe látszik
+    for vaszon in [&vaszon, &allo_vaszon] {
+        let [r, g, _, a] = vaszon.get_pixel(vaszon.width() / 2, vaszon.height() / 2).0;
+        assert!(
+            r.abs_diff(127) <= 1 && g.abs_diff(127) <= 1 && a == u8::MAX,
+            "{:?}: a közép ({r}, {g}, a={a}) nem a forrás közepe",
+            vaszon.dimensions()
+        );
+    }
 }

@@ -350,13 +350,15 @@ def main() -> int:
     )
     parser.add_argument("--munka", type=Path, required=True, help="ideiglenes munkamappa")
     parser.add_argument("--kimenet", type=Path, required=True, help="kimeneti kepmappa")
-    parser.add_argument(
+    # mindegyik mód csak a saját képeit készíti el, ezért együtt nem adhatók meg
+    mod = parser.add_mutually_exclusive_group()
+    mod.add_argument(
         "--hibas", action="store_true", help="a nem dekodolhato kep allapota (#441)"
     )
-    parser.add_argument(
+    mod.add_argument(
         "--foto", type=Path, help="valodi foto az elso dian, csak ez a kep keszul (#638)"
     )
-    parser.add_argument(
+    mod.add_argument(
         "--skalazott",
         type=Path,
         help="valodi foto nagyitott es kenburns referenciaihoz (#666)",
