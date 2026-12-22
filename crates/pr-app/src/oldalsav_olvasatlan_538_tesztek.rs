@@ -279,6 +279,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
         "az index helyreállása után nem érkezett valódi AlbumAdat-frissítés"
     );
     varj_az_index_irasra(&app, &mut kezelo)?;
+    assert!(!olvasatlan(&kezelo, &mappa)?);
     drop(kezelo);
 
     let kezelo_ujra = inditas(&app, &gyorstar.0, &gyoker)?;

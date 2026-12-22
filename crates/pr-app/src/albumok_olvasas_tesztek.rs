@@ -499,6 +499,42 @@ fn harom_indexhiba_es_visszaeses_utan_helyreallo_indexnel_ujra_frissit() -> Resu
 }
 
 #[test]
+fn az_olvasatlan_fuggo_fajl_irasi_hibaja_nem_hagyja_ki_az_indexfrissitest_538(
+) -> Result<(), String> {
+    let gyoker = Gyoker::uj("fuggo-olvasatlan-iras-hiba")?;
+    let mut mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    fuggoben_olvasott_fajl_ir(
+        &index_ut,
+        &[(mappak[0].ut.clone(), vec![mappak[0].fotok[0].ut.clone()])],
+    )?;
+
+    let uj_kep = mappak[0].ut.join("b.jpg");
+    std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok.push(Foto {
+        ut: uj_kep,
+        meret: 1,
+        mtime_ns: 2,
+    });
+    crate::olvasatlan_torles::teszt_fuggoben_iras_hiba_egyszer(&index_ut);
+
+    let lista = forras
+        .frissites(&mappak, true)
+        .ok_or("a TSV írási hibája megállította az indexfrissítést")?;
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(tokenek(&lista), ["]star"]);
+    assert_eq!(
+        index.olvasatlan_mappak().map_err(|hiba| hiba.to_string())?,
+        HashSet::from([mappak[0].ut.clone()]),
+        "az új kép frissítése és olvasatlan jelölése a függőfájl hibája ellenére is fusson le"
+    );
+    Ok(())
+}
+
+#[test]
 fn az_index_nelkuli_indulas_az_inibol_felismeri_a_rejtett_mappat() -> Result<(), String> {
     let gyoker = Gyoker::uj("rejtett-mappa-index-nelkul-indulas")?;
     let mappak = [gyoker.mappa("[Picasa]\nP2category=Hidden Folders\n[a.jpg]\nhidden=no\n")?];

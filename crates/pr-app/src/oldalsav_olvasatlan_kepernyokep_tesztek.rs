@@ -207,6 +207,39 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
         "az olvasatlan mappasor kétirányú ±1 px-es eltérése meghaladja az 5%-ot: {eltero_3x3}/{osszes_3x3}"
     );
 
+    for (allapot, sorszam) in [("olvasatlan", 0), ("megnyitott", 1)] {
+        let rust_sor = munka.0.join(format!("picarust-{allapot}-sor.png"));
+        let picasapy_sor = munka.0.join(format!("picasapy-{allapot}-sor.png"));
+        let rust_y = PICARUST_MERES_Y + sorszam * 22;
+        let picasapy_y = PICASAPY_MERES_Y + sorszam * 22;
+        kivag_terulet(
+            &rust_kep,
+            &rust_sor,
+            0,
+            rust_y,
+            TERULET_SZELESSEG,
+            22,
+        )?;
+        kivag_terulet(
+            &picasapy_kep,
+            &picasapy_sor,
+            0,
+            picasapy_y,
+            TERULET_SZELESSEG,
+            22,
+        )?;
+        let (eltero, osszes) = elteres_ketiranyu(&rust_sor, &picasapy_sor)?;
+        writeln!(
+            std::io::stdout(),
+            "FELULETHUSEG: {allapot} terulet=0,{rust_y},{TERULET_SZELESSEG}x22 kuszob={CSATORNA_KUSZOB} eltero={eltero}/{osszes}"
+        )
+        .map_err(|hiba| format!("a(z) {allapot} sormérés sora nem írható: {hiba}"))?;
+        assert!(
+            eltero * 100 < osszes * 5,
+            "a(z) {allapot} mappasor PicasaPy-eltérése eléri az 5%-ot: {eltero}/{osszes}"
+        );
+    }
+
     let normal_crop = munka.0.join("picarust-normal-oldalsav.png");
     kivag_terulet(
         &normal_kep,

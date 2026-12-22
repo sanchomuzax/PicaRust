@@ -228,11 +228,14 @@ impl AlbumForras {
         let (utolag_olvasottra, ujabb_kepek) =
             utolag_olvasottra_mappak(&index, mappak, &fuggoben_olvasott)?;
         if !ujabb_kepek.is_empty() {
-            crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
+            if let Err(hiba) = crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
                 &self.index_ut,
                 &ujabb_kepek,
-            )
-            .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
+            ) {
+                naplo(&format!(
+                    "a függő olvasott mappák újabb képjelölése nem sikerült: {hiba}"
+                ));
+            }
         }
         index.frissit(mappak)?;
         for mappa in &utolag_olvasottra {

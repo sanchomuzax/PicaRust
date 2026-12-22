@@ -268,11 +268,14 @@ impl OldalsavKezelo {
 
     pub(super) fn olvasatlan_betoltese(&mut self, mappak: &HashSet<PathBuf>) {
         self.modell.olvasatlan_betoltese(mappak);
+        if let Some(torlo) = &self.olvasatlan_torlo {
+            for mappa in torlo.varakozas().torlesre_varo_mappak() {
+                self.modell.megnyitva(&mappa.to_string_lossy());
+            }
+        }
     }
 
-    /// A mappa megnyitása: az olvasatlan jelölés törlése a memóriában azonnal, az indexben
-    /// háttérszálon, és csak ha a mappa olvasatlan volt. A sorkattintás, az Időrend és a
-    /// Mappanézet menü is ezt hívja; a hívó dönt arról, hogy szinkronizál-e utána.
+    /// A megnyitáskor memóriában azonnal töröl, az indexhez háttérmunkát indít.
     pub(super) fn olvasatlan_torlese(&mut self, ut: &str) {
         let Some(mappa) = self.modell.megnyitva(ut) else {
             return;
@@ -286,8 +289,7 @@ impl OldalsavKezelo {
         }
     }
 
-    /// Az indexfrissítés eredményének megérkezésekor újraindítja a háttérszálas törlést az
-    /// időközben megnyitott mappákra.
+    /// Az indexfrissítés után újraindítja a megnyitott mappák háttértörlését.
     pub(super) fn index_frissites_kesz(&mut self, fuggoben_lezarhato: bool) {
         if let Some(torlo) = &mut self.olvasatlan_torlo {
             torlo.ujratorlendo_indit();
@@ -303,7 +305,6 @@ impl OldalsavKezelo {
         }
     }
 
-    /// Hány indexbeli törlés fut még a háttérben.
     #[cfg(test)]
     pub(crate) fn olvasatlan_torles_fuggoben(&self) -> usize {
         self.olvasatlan_torlo
@@ -719,14 +720,14 @@ pub(super) fn kuldd_borito_munkakat(
     }
 }
 
-/// A bezárási esemény és az eseményhurok vége is ezt hívja, közös határidővel. Szándékosan a
-/// két várakozót kapja, nem az oldalsáv állapotát: a bezárás módosító kölcsönzés közben is jöhet.
+/// A bezárás közös két másodperces határidejű háttérmentése.
 pub(super) fn varj_kilepeskor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
     let hatar = std::time::Instant::now() + KILEPESI_MENTES_HATARIDO;
+    let _ = varakozas.map(OlvasatlanTorlesVarakozas::kilepo_munkat_indit);
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
