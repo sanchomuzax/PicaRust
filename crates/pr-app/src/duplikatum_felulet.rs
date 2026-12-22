@@ -30,10 +30,25 @@ pub(crate) use hatter::{mappak_csereje, FrissMappa};
 /// A PicasaPy figyelmeztetése kettőnél kevesebb kijelölt képnél (`DedupDialog.qml`).
 const KEVES_KIJELOLT: &str = "Jelölj ki legalább két képet a rácsban, vagy válassz másik hatókört.";
 
+/// A PicasaPy hibaüzenete kiválasztott mappa nélkül (`dedup_controller.py`, `scanFolder`).
+const NINCS_MAPPA: &str = "Válassz mappát, amelyben duplikátumokat keresünk.";
+
 struct CsoportAllapot {
-    cim: String,
+    /// Hasonló csoportnál a legnagyobb távolság, bájtra azonosnál `None`.
+    tavolsag: Option<u32>,
     kivalasztott: usize,
     utak: Vec<PathBuf>,
+}
+
+impl CsoportAllapot {
+    /// A csoport felirata a mostani darabszámmal; részleges feloldás után is a látható képeket számolja.
+    fn cim(&self) -> String {
+        let darab = self.utak.len();
+        match self.tavolsag {
+            None => format!("Pontos duplikátumok ({darab} kép)"),
+            Some(tavolsag) => format!("Hasonló képek ({darab}, távolság: {tavolsag})"),
+        }
+    }
 }
 
 /// A párbeszéd visszahívásai; a főablak ütemében dolgozzuk fel őket.
@@ -202,12 +217,13 @@ impl DuplikatumKezelo {
                     self.frissek
                         .retain(|(ut, _)| !frissek.iter().any(|(uj, _)| uj == ut));
                     self.frissek.extend(frissek);
-                    if generacio != self.generacio {
-                        continue;
-                    }
+                    // közben új keresés is indulhatott, amely alatt a régi csoportok látszanak
                     if !feloldott.is_empty() {
                         self.feloldottak_kivetele(&feloldott);
                         self.slint_csoportok_frissit(app);
+                    }
+                    if generacio != self.generacio {
+                        continue;
                     }
                     let g = app.global::<DuplikatumAllapot>();
                     if let Some(utolso_hiba) = hibak.last() {
@@ -262,7 +278,6 @@ impl DuplikatumKezelo {
         app: &AppWindow,
         allapot: &Allapot,
         kijeloles: &Kijeloles,
-        gyoker: &Path,
         gyorstar: Option<&Path>,
     ) {
         if self.keres_folyamatban {
@@ -274,30 +289,29 @@ impl DuplikatumKezelo {
             g.set_hiba_szoveg(KEVES_KIJELOLT.into());
             return;
         }
+        let allapot_kepek: Vec<KepAdat> = allapot.fotok.iter().map(kepadat).collect();
+        let cel = match hatokor_idx {
+            0 => HatokorCel::Kijeloles(kijelolt_fotok(allapot, kijeloles).map(kepadat).collect()),
+            2 => HatokorCel::TeljesKonyvtar(allapot_kepek),
+            _ => {
+                let Some(mappa) = aktiv_mappa_ut(app) else {
+                    g.set_hiba_szoveg(NINCS_MAPPA.into());
+                    return;
+                };
+                HatokorCel::Mappa(mappa, allapot_kepek)
+            }
+        };
         self.generacio = self.generacio.wrapping_add(1);
         let generacio = self.generacio;
         let stop = Arc::new(AtomicBool::new(false));
         self.megszakit = Some(Arc::clone(&stop));
+        // a korábbi találatok az új eredményig maradnak, a Mégse így nem veszti el őket
         self.keres_folyamatban = true;
-        self.csoportok.clear();
-        self.belyegek.clear();
 
         g.set_keres_folyamatban(true);
         g.set_haladas_szoveg("Fájlok összehasonlítása…".into());
         g.set_haladas_arany(0.0);
         g.set_hiba_szoveg(SharedString::default());
-        self.slint_csoportok_frissit(app);
-
-        let allapot_kepek: Vec<KepAdat> = allapot.fotok.iter().map(kepadat).collect();
-
-        let cel = match hatokor_idx {
-            0 => HatokorCel::Kijeloles(kijelolt_fotok(allapot, kijeloles).map(kepadat).collect()),
-            2 => HatokorCel::TeljesKonyvtar(allapot_kepek),
-            _ => {
-                let mappa = aktiv_mappa_ut(app).unwrap_or_else(|| gyoker.to_path_buf());
-                HatokorCel::Mappa(mappa, allapot_kepek)
-            }
-        };
 
         let rejtettek = app
             .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
@@ -482,7 +496,7 @@ impl DuplikatumKezelo {
                     })
                     .collect();
                 DuplikatumCsoport {
-                    cim: csoport.cim.clone().into(),
+                    cim: csoport.cim().into(),
                     kivalasztott: i32::try_from(csoport.kivalasztott).unwrap_or(0),
                     kepek: ModelRc::new(VecModel::from(kepek)),
                 }
@@ -537,21 +551,15 @@ fn csoportok_osszeallitasa(
 ) -> Vec<CsoportAllapot> {
     let mut lista = Vec::with_capacity(pontos.len() + hasonlo.len());
     for g in pontos {
-        let cim = format!("Pontos duplikátumok ({} kép)", g.utak.len());
         lista.push(CsoportAllapot {
-            cim,
+            tavolsag: None,
             kivalasztott: 0,
             utak: g.utak,
         });
     }
     for g in hasonlo {
-        let cim = format!(
-            "Hasonló képek ({}, távolság: {})",
-            g.utak.len(),
-            g.max_tavolsag
-        );
         lista.push(CsoportAllapot {
-            cim,
+            tavolsag: Some(g.max_tavolsag),
             kivalasztott: 0,
             utak: g.utak,
         });

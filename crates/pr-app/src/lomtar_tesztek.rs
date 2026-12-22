@@ -41,7 +41,8 @@ impl Drop for TesztMappa {
 }
 
 #[test]
-fn a_kukaba_torles_elviszi_a_kepet_a_kiseroket_es_az_ini_szakaszt() -> Result<(), String> {
+fn a_kukaba_torles_elviszi_a_kepet_a_kiseroket_es_meghagyja_a_kep_ini_szakaszat(
+) -> Result<(), String> {
     let alap = TesztMappa::uj("teljes")?;
     let mappa = alap.join("Mappa szóköz");
     let kuka = alap.join("Kuka");
@@ -89,7 +90,10 @@ fn a_kukaba_torles_elviszi_a_kepet_a_kiseroket_es_az_ini_szakaszt() -> Result<()
     assert!(info.contains("%20"), "{info}");
 
     let ini_maradt = fs::read_to_string(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
-    assert!(!ini_maradt.contains("nyári kép.jpg"), "{ini_maradt}");
+    assert!(
+        ini_maradt.contains("[nyári kép.jpg]\r\nstar=yes"),
+        "{ini_maradt}"
+    );
     assert!(ini_maradt.contains("[marado.jpg]"), "{ini_maradt}");
     let orig_ini = fs::read_to_string(orig.join(".picasa.ini")).map_err(|h| h.to_string())?;
     assert!(!orig_ini.contains("nyári kép.jpg"), "{orig_ini}");

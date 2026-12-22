@@ -71,6 +71,8 @@ pub(super) enum HatokorCel {
     TeljesKonyvtar(Vec<KepAdat>),
 }
 
+/// A hatókör képei. Megnyitott indexnél az üres válasz is válasz: a főablak listája a rejtett
+/// mappák képeit is tartalmazza, ezért az csak index nélkül használható.
 fn kepek_lekerese(
     cel: HatokorCel,
     rejtettek: bool,
@@ -93,9 +95,7 @@ fn kepek_lekerese(
                 let eredmeny = idx
                     .kepek_mappa_alatt(&mappa, rejtettek)
                     .map_err(|h| h.to_string())?;
-                if !eredmeny.is_empty() {
-                    return Ok(atalakit(eredmeny));
-                }
+                return Ok(atalakit(eredmeny));
             }
             Ok(tartalek
                 .into_iter()
@@ -105,9 +105,7 @@ fn kepek_lekerese(
         HatokorCel::TeljesKonyvtar(tartalek) => {
             if let Some(idx) = index {
                 let eredmeny = idx.osszes_kep(rejtettek).map_err(|h| h.to_string())?;
-                if !eredmeny.is_empty() {
-                    return Ok(atalakit(eredmeny));
-                }
+                return Ok(atalakit(eredmeny));
             }
             Ok(tartalek)
         }

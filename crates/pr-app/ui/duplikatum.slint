@@ -176,8 +176,8 @@ export component DuplikatumParbeszed inherits Rectangle {
             width: parent.width;
             height: parent.height - 28px;
 
-            private property <length> figyelmeztetes-alatti-y: DuplikatumAllapot.hatokor-index == 2 && !DuplikatumAllapot.keres-folyamatban ? 127px : 89px;
-            private property <length> folyamat-alatti-y: DuplikatumAllapot.keres-folyamatban ? 138px : self.figyelmeztetes-alatti-y;
+            private property <length> figyelmeztetes-alatti-y: DuplikatumAllapot.hatokor-index == 2 ? 127px : 89px;
+            private property <length> folyamat-alatti-y: DuplikatumAllapot.keres-folyamatban ? self.figyelmeztetes-alatti-y + 49px : self.figyelmeztetes-alatti-y;
             private property <length> hiba-alatti-y: DuplikatumAllapot.hiba-szoveg != "" ? self.folyamat-alatti-y + hiba-szoveg-elem.height + 8px : self.folyamat-alatti-y;
             private property <length> lista-teteje-y: DuplikatumAllapot.nincs-talalat ? self.hiba-alatti-y + 25px : self.hiba-alatti-y;
 
@@ -229,7 +229,7 @@ export component DuplikatumParbeszed inherits Rectangle {
 
             // Teljes könyvtár figyelmeztetés
             Text {
-                visible: DuplikatumAllapot.hatokor-index == 2 && !DuplikatumAllapot.keres-folyamatban;
+                visible: DuplikatumAllapot.hatokor-index == 2;
                 x: 10px;
                 y: 89px;
                 width: parent.width - 20px;
@@ -243,7 +243,7 @@ export component DuplikatumParbeszed inherits Rectangle {
             folyamat-sav := Rectangle {
                 visible: DuplikatumAllapot.keres-folyamatban;
                 x: 10px;
-                y: 89px;
+                y: tartalom.figyelmeztetes-alatti-y;
                 width: parent.width - 20px;
                 height: 41px;
                 background: transparent;

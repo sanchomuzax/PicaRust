@@ -139,7 +139,6 @@ impl Kezelo {
             app,
             &self.allapot.borrow(),
             &self.kijeloles,
-            &self.gyoker,
             self.gyorstar.as_deref(),
         );
     }

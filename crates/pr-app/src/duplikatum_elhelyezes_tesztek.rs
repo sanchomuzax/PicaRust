@@ -42,8 +42,9 @@ impl Elhelyezes {
     }
 
     /// A futó keresés Mégse gombja a folyamatsáv jobb szélén.
-    pub(crate) fn megse_gomb(&self) -> (f32, f32) {
-        (self.x + self.szelesseg - 38.5, self.y + 103.5)
+    pub(crate) fn megse_gomb(&self, hatokor_index: i32) -> (f32, f32) {
+        let (_, fent) = self.lista(hatokor_index);
+        (self.x + self.szelesseg - 38.5, fent + 14.5)
     }
 
     pub(crate) fn bezaras_gomb(&self) -> (f32, f32) {

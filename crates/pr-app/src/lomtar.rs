@@ -1,5 +1,5 @@
-//! Fájlok kukába helyezése (freedesktop.org Trash / Windows lomtár) a kísérőikkel és `.picasa.ini`
-//! szakaszaikkal együtt (`fileops/trash.py`, `fileops/photo_delete.py`).
+//! Fájlok kukába helyezése (freedesktop.org Trash / Windows lomtár) a kísérőikkel és azok
+//! `.picasa.ini` szakaszaival együtt (`fileops/trash.py`, `fileops/photo_delete.py`).
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -21,7 +21,8 @@ pub(crate) struct KepTorlesEredmeny {
     pub utolagos_hiba: Option<String>,
 }
 
-/// Egy képet és kísérőit a kukába helyezi, majd törli a `.picasa.ini` szakaszaikat.
+/// Egy képet és kísérőit a kukába helyezi, majd törli a kísérők `.picasa.ini` szakaszait. A kép
+/// saját szakasza megmarad: visszaállításkor a csillag, a felirat és a szerkesztés is visszatér.
 pub(crate) fn kep_kukaba(
     ut: &Path,
     teszt_kuka: Option<&Path>,
@@ -56,7 +57,6 @@ pub(crate) fn kep_kukaba(
             ini_szakasz_torles_gyujt(kisero, &mut utolagos_hibak);
         }
     }
-    ini_szakasz_torles_gyujt(ut, &mut utolagos_hibak);
 
     let utolagos_hiba = if utolagos_hibak.is_empty() {
         None
@@ -127,7 +127,8 @@ fn freedesktop_kuka_mappa() -> Result<PathBuf, String> {
 
 #[cfg(windows)]
 fn windows_lomtarba(ut: &Path) -> Result<(), String> {
-    let teljes = fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
+    // nem `canonicalize`: annak `\\?\` előtagját a Windows lomtára nem fogadja el
+    let teljes = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
     let allapot = std::process::Command::new("powershell")
         .args([
             "-NoProfile",

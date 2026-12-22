@@ -613,7 +613,7 @@ fn a_megse_gomb_leallitja_a_keresest_es_a_kovetkezo_folytatja() -> Result<(), St
         std::thread::sleep(Duration::from_millis(1));
         proba.kezelo.utem(&proba.app);
     }
-    let (mx, my) = hely(&proba).megse_gomb();
+    let (mx, my) = hely(&proba).megse_gomb(2);
     proba.kattint(mx, my, &[]);
     varj_a_keresesre(&mut proba)?;
     let g = proba.app.global::<DuplikatumAllapot>();
