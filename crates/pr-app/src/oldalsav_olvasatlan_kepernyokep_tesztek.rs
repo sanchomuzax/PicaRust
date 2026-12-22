@@ -212,14 +212,7 @@ fn az_olvasatlan_mappasor_a_picasapyhez_merheto() -> Result<(), String> {
         let picasapy_sor = munka.0.join(format!("picasapy-{allapot}-sor.png"));
         let rust_y = PICARUST_MERES_Y + sorszam * 22;
         let picasapy_y = PICASAPY_MERES_Y + sorszam * 22;
-        kivag_terulet(
-            &rust_kep,
-            &rust_sor,
-            0,
-            rust_y,
-            TERULET_SZELESSEG,
-            22,
-        )?;
+        kivag_terulet(&rust_kep, &rust_sor, 0, rust_y, TERULET_SZELESSEG, 22)?;
         kivag_terulet(
             &picasapy_kep,
             &picasapy_sor,

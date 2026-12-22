@@ -195,8 +195,7 @@ fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() ->
 }
 
 #[test]
-fn a_fuggoben_olvasatlan_mentese_a_beallitas_varakozasa_alatt_elindul_538(
-) -> Result<(), String> {
+fn a_fuggoben_olvasatlan_mentese_a_beallitas_varakozasa_alatt_elindul_538() -> Result<(), String> {
     let p = Proba::uj("kilepes_olvasottsag_mentese_beallitas", alap_mappak(), &[])?;
     let iro = p
         .kezelo

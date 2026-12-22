@@ -45,7 +45,10 @@ fn az_indexmunkaba_vitt_mappa_kilepeskor_is_tsvbe_kerul_538() -> Result<(), Stri
     let eredmeny = varakozas.varj_kilepeskor(Duration::ZERO);
     let eltelt = kezdet.elapsed();
     assert_eq!(eredmeny, Some(false));
-    assert!(eltelt < Duration::from_secs(2), "a kilépés elakadt: {eltelt:?}");
+    assert!(
+        eltelt < Duration::from_secs(2),
+        "a kilépés elakadt: {eltelt:?}"
+    );
 
     let fajl = fuggoben_olvasott_ut(&index_ut);
     let hatar = Instant::now() + Duration::from_secs(2);

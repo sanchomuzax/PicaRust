@@ -499,8 +499,8 @@ fn harom_indexhiba_es_visszaeses_utan_helyreallo_indexnel_ujra_frissit() -> Resu
 }
 
 #[test]
-fn az_olvasatlan_fuggo_fajl_irasi_hibaja_nem_hagyja_ki_az_indexfrissitest_538(
-) -> Result<(), String> {
+fn az_olvasatlan_fuggo_fajl_irasi_hibaja_nem_hagyja_ki_az_indexfrissitest_538() -> Result<(), String>
+{
     let gyoker = Gyoker::uj("fuggo-olvasatlan-iras-hiba")?;
     let mut mappak = [gyoker.mappa("[a.jpg]\n")?];
     let gyorstar = gyoker.0.join("gyorstar");
