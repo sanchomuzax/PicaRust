@@ -274,16 +274,21 @@ impl ImportalasBelso {
         let ki = self.ki.clone();
         let gyorstar = self.gyorstar.clone();
         let felderito = Arc::clone(&self.meghajto_felderito);
+        let ismert_meghajtok = self.meghajtok.clone();
         std::thread::spawn(move || {
             let rendszermappak = rendszermappak_alap();
             let beallitas = gyorstar
                 .as_deref()
                 .map(|g| ImportBeallitasok::beolvas(g, &rendszermappak))
                 .unwrap_or_default();
-            let meghajtok = felderito();
+            // A meghajtók felderítése másodpercekig tarthat: a beállítások nem várnak rá, különben
+            // a későn érkező mentett értékek felülírnák, amit a felhasználó közben választott.
             let _ = ki.send(ImportMunkaEsemeny::BeallitasBetoltve {
                 beallitas,
-                meghajtok,
+                meghajtok: ismert_meghajtok,
+            });
+            let _ = ki.send(ImportMunkaEsemeny::MeghajtokFrissitve {
+                meghajtok: felderito(),
             });
         });
         self.tukroz(app);

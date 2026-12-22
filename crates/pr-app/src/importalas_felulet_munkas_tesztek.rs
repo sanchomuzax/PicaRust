@@ -267,3 +267,86 @@ fn keves_hely_eseten_semmi_nem_masolodik_es_a_forras_marad() -> Eredmeny {
     assert_eq!((masolt, hibas), (2, 0));
     Ok(())
 }
+
+#[test]
+fn a_kicsinyitett_masolat_megtartja_a_keszites_adatait_es_idejet() -> Eredmeny {
+    let m = Mappa::uj("kicsinyit")?;
+    let forras = m.0.join("forras/nagy.jpg");
+    let mut kodolt = Vec::new();
+    image::RgbImage::from_pixel(1000, 600, image::Rgb([90, 120, 150]))
+        .write_with_encoder(image::codecs::jpeg::JpegEncoder::new(&mut kodolt))
+        .map_err(|e| e.to_string())?;
+    // APP1: kis endián TIFF-fej, az IFD0-ban egyetlen Make mező („Abc”)
+    let exif: &[u8] = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x0f\x01\x02\0\x04\0\0\0Abc\0\0\0\0\0";
+    let hossz = u16::try_from(exif.len() + 2).map_err(|e| e.to_string())?;
+    let szegmens = [&[0xFF, 0xE1][..], &hossz.to_be_bytes(), exif].concat();
+    ir(&forras, &[&kodolt[..2], &szegmens, &kodolt[2..]].concat())?;
+    let regi = SystemTime::UNIX_EPOCH + Duration::from_secs(1_262_304_000);
+    fs::File::options()
+        .write(true)
+        .open(&forras)
+        .and_then(|fajl| fajl.set_modified(regi))
+        .map_err(|e| e.to_string())?;
+    let k = ImportVegrehajtasiKerelem {
+        atmeretezes_hatar: 800,
+        ..kerelem(&m.0, MasolasUtan::Marad, vec![tetel(&forras)], Vec::new())
+    };
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 0), "{reszletek:?}");
+    let cel = m.0.join("cel/uj/nagy.jpg");
+    let bajtok = fs::read(&cel).map_err(|e| e.to_string())?;
+    let meret = image::load_from_memory(&bajtok).map_err(|e| e.to_string())?;
+    assert_eq!((meret.width(), meret.height()), (800, 480));
+    assert!(
+        bajtok.windows(exif.len()).any(|ablak| ablak == exif),
+        "a fényképezőgép adatai elvesztek"
+    );
+    let ido = fs::metadata(&cel)
+        .and_then(|adat| adat.modified())
+        .map_err(|e| e.to_string())?;
+    assert_eq!(ido, regi);
+    Ok(())
+}
+
+#[test]
+fn a_forgatas_backuphash_sorral_a_csillag_anelkul_kerul_az_inibe() -> Eredmeny {
+    let m = Mappa::uj("ini")?;
+    let forgatott = m.0.join("forras/a.jpg");
+    ir(&forgatott, b"kep")?;
+    let csillagos = m.0.join("forras/b.jpg");
+    ir(&csillagos, b"kepkep")?;
+    let tetelek = vec![
+        ImportMasolando {
+            forgatas: 1,
+            ..tetel(&forgatott)
+        },
+        ImportMasolando {
+            csillagos: true,
+            ..tetel(&csillagos)
+        },
+    ];
+
+    let (masolt, hibas, _) = futtat(&kerelem(&m.0, MasolasUtan::Marad, tetelek, Vec::new()))?;
+
+    assert_eq!((masolt, hibas), (2, 0));
+    let ini = fs::read_to_string(m.0.join("cel/uj/.picasa.ini")).map_err(|e| e.to_string())?;
+    let szakasz = |nev: &str| {
+        ini.split('[')
+            .find(|resz| resz.starts_with(nev))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let a = szakasz("a.jpg]");
+    assert!(
+        a.contains("rotate=rotate(1)") && a.contains("backuphash="),
+        "{ini}"
+    );
+    let b = szakasz("b.jpg]");
+    assert!(
+        b.contains("star=yes") && !b.contains("backuphash="),
+        "{ini}"
+    );
+    Ok(())
+}

@@ -110,6 +110,7 @@ fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32) -> Result<u64, St
             if kep.width().max(kep.height()) > hatar {
                 let kicsi = kicsinyit(kep, hatar, hatar);
                 ment_atmeretezettet(&kicsi, forras, cel)?;
+                idot_atvisz(forras, cel, true);
                 return fs::metadata(cel)
                     .map(|m| m.len())
                     .map_err(|e| e.to_string());
@@ -117,19 +118,28 @@ fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32) -> Result<u64, St
         }
     }
     let bajt = fs::copy(forras, cel).map_err(|e| format!("{}: {e}", forras.display()))?;
-    idot_atvisz(forras, cel);
+    idot_atvisz(forras, cel, cfg!(unix));
     Ok(bajt)
 }
 
 /// A PicasaPy `copy2` a módosítási időt is átviszi (a dátum szerinti nézet ebből dolgozik).
-/// Windowson a `fs::copy` ezt magától megteszi.
-fn idot_atvisz(forras: &Path, cel: &Path) {
-    if !cfg!(unix) {
+/// Windowson a `fs::copy` ezt magától megteszi, az újrakódolt kép viszont ott is az import idejét
+/// kapná.
+fn idot_atvisz(forras: &Path, cel: &Path, kell: bool) {
+    if !kell {
         return;
     }
     let atvitel = fs::metadata(forras)
         .and_then(|adat| adat.modified())
-        .and_then(|ido| fs::File::open(cel)?.set_modified(ido));
+        .and_then(|ido| {
+            // Unixon az írásvédett másolat ideje is állítható, Windowson ehhez írási jog kell
+            let fajl = if cfg!(unix) {
+                fs::File::open(cel)?
+            } else {
+                fs::File::options().write(true).open(cel)?
+            };
+            fajl.set_modified(ido)
+        });
     if let Err(e) = atvitel {
         naplo(&format!(
             "import: a módosítási idő nem vihető át ({}): {e}",
@@ -152,11 +162,16 @@ fn ment_atmeretezettet(kep: &RgbImage, forras: &Path, cel: &Path) -> Result<(), 
     };
     let mut iro = BufWriter::new(fs::File::create(cel).map_err(|e| hiba(&e))?);
     if formatum == ImageFormat::Jpeg {
-        kep.write_with_encoder(JpegEncoder::new_with_quality(&mut iro, 90))
+        // a készítés ideje és a fényképezőgép adatai a kicsinyített másolatban is maradnak: a
+        // forrás a másolás után törölhető, tehát máshol nem lennének meg
+        let mut kodolt = Vec::new();
+        kep.write_with_encoder(JpegEncoder::new_with_quality(&mut kodolt, 90))
+            .map_err(|e| hiba(&e))?;
+        let teljes = crate::exportalas::metaadat_atvitele(forras, kodolt);
+        iro.write_all(&teljes).map_err(|e| hiba(&e))?;
     } else {
-        kep.write_to(&mut iro, formatum)
+        kep.write_to(&mut iro, formatum).map_err(|e| hiba(&e))?;
     }
-    .map_err(|e| hiba(&e))?;
     // a puffer kiírásának hibáját (betelt lemez) a `drop` elnyelné
     iro.flush().map_err(|e| hiba(&e))
 }

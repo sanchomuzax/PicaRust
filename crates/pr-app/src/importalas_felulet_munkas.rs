@@ -395,7 +395,9 @@ fn ini_beallitasok_mentese(
         return Ok(());
     }
     let ini_ut = cel_mappa.join(".picasa.ini");
-    dokumentum_frissit(&ini_ut, false, |doc| {
+    let backuphash = crate::szerkeszto::aktualis_backuphash()
+        .map_err(|e| format!("{} írási hiba: {e}", ini_ut.display()))?;
+    dokumentum_frissit(&ini_ut, true, |doc| {
         let mut aktualis = doc.clone();
         for (fajlnev, forgatas, csillagos) in beallitasok {
             if *csillagos {
@@ -405,6 +407,7 @@ fn ini_beallitasok_mentese(
             if forg != 0 {
                 aktualis =
                     aktualis.ertek_beallitva(fajlnev, "rotate", &format!("rotate({forg})"))?;
+                aktualis = aktualis.ertek_beallitva(fajlnev, "backuphash", &backuphash)?;
             }
         }
         Ok(aktualis)

@@ -138,28 +138,28 @@ export component ImportalasPopupReteg inherits Rectangle {
             }
             if ImportalasAllapot.nyitott-menu == 8: VerticalLayout {
                 PopupMenuSor {
-                    felirat: "Fájl bevonása";
+                    felirat: "Fájllal együtt";
                     kattintva => {
                         ImportalasAllapot.nyitott-menu = 0;
                         ImportalasAllapot.kep-kizaras-valtva(ImportalasAllapot.helyi-menu-utvonal, false);
                     }
                 }
                 PopupMenuSor {
-                    felirat: "Fájl kizárása";
+                    felirat: "Fájl kihagyása";
                     kattintva => {
                         ImportalasAllapot.nyitott-menu = 0;
                         ImportalasAllapot.kep-kizaras-valtva(ImportalasAllapot.helyi-menu-utvonal, true);
                     }
                 }
                 PopupMenuSor {
-                    felirat: "Összes bevonása";
+                    felirat: "Az összes belefoglalása";
                     kattintva => {
                         ImportalasAllapot.nyitott-menu = 0;
                         ImportalasAllapot.osszes-bevonasa();
                     }
                 }
                 PopupMenuSor {
-                    felirat: "Összes kizárása";
+                    felirat: "Az összes kihagyása";
                     kattintva => {
                         ImportalasAllapot.nyitott-menu = 0;
                         ImportalasAllapot.osszes-kizarasa();
