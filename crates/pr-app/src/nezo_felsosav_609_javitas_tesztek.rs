@@ -96,7 +96,7 @@ fn megszakitott_nyillenytartas_utan_leall_az_ismetles() -> Result<(), String> {
         assert_eq!(
             pad.proba.kezelo.allapot.borrow().nezett,
             Some(1),
-            "a nyíl az első 300 ms-ban még ne ismételjen",
+            "a nyíl az első 300 ezredmásodpercben még ne ismételjen",
         );
         pad.proba
             .app

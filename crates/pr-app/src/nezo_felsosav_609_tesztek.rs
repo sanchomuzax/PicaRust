@@ -132,21 +132,6 @@ fn nyil_ikon_pixel_db(kep: &RgbImage, x: u32, y: u32) -> usize {
         .count()
 }
 
-fn ideiglenes_kiadas_kep(kep: &RgbImage) -> Result<(), String> {
-    let mut adat = Vec::new();
-    image::DynamicImage::ImageRgb8(kep.clone())
-        .write_to(&mut std::io::Cursor::new(&mut adat), image::ImageFormat::Png)
-        .map_err(|hiba| hiba.to_string())?;
-    let mut kimenet = std::io::stdout();
-    for (sorszam, darab) in adat.chunks(1800).enumerate() {
-        let hex = darab.iter().map(|bajt| format!("{bajt:02x}")).collect::<String>();
-        kimenet
-            .write_all(format!("KIADASKEP nezo-felsosav {sorszam} {hex}\n").as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-    }
-    Ok(())
-}
-
 fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<(), String> {
     let keptar = alap.0.join("keptar");
     let gyorstar = alap.0.join("gyorstar");
@@ -201,9 +186,6 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
         for magassag in MAGASSAGOK {
             proba.ablak.set_size(PhysicalSize::new(szel, magassag));
             let pr = proba.rajzol();
-            if szel == 1000 && magassag == 680 {
-                ideiglenes_kiadas_kep(&pr)?;
-            }
             let pr_sav = image::imageops::crop_imm(&pr, x, 36, 497, 31).to_image();
             let py_sav = image::imageops::crop_imm(&py, x, 36, 497, 31).to_image();
             let elteres = kepek_osszevetese(&pr_sav, &py_sav, 64)?;
