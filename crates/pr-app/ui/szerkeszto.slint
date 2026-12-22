@@ -669,7 +669,9 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
-        height: max(0px, min(root.effekt-tartalom, undo-sor.y - 41px));
+        // A hisztogram a normál effektrács alsó részére rajzolódik. A PicasaPy
+        // itt csak a Visszavonás/Újra sort tolja feljebb, a rácsot nem vágja le.
+        height: root.effekt-tartalom;
     }
 
     if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve

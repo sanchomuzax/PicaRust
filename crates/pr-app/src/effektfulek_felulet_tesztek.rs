@@ -262,11 +262,18 @@ fn effekt_csempe_shift_visszavonas_ujra_es_ujranyitas() -> Result<(), String> {
                 assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
             }
             let teljes = vart_reszlet("sepia=1;grain=1;sepia=1;")?;
-            var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
+            if let Err(hiba) = var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
                 nagy_reszlet(&p.rajzol()) == teljes
                     && std::fs::read_to_string(&ini1)
                         .is_ok_and(|s| s.contains("filters=sepia=1;grain=1;sepia=1;"))
-            })?;
+            }) {
+                let tenyleges = nagy_reszlet(&p.rajzol());
+                let ini = std::fs::read_to_string(&ini1).unwrap_or_default();
+                return Err(format!(
+                    "{hiba}; render-egyezés={}, ini={ini:?}",
+                    tenyleges == teljes
+                ));
+            }
 
             // a Gyakori javítások fülre visszaváltva a régi csempék élnek
             let (x, y) = ful_kozep(0);
@@ -396,7 +403,7 @@ fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), S
 
 #[test]
 fn effekt_hatodik_ful_gorgetheto_es_a_masodik_a_finomhangolas() -> Result<(), String> {
-    let (alap, foto) = egy_kepes_album("547-gorgetes")?;
+    let (alap, foto) = minta_album("547-gorgetes")?;
     let album = alap.0.join("album");
     let kepek = vec![foto];
     std::thread::spawn(move || -> Result<(), String> {

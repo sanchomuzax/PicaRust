@@ -695,7 +695,7 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
             "crop-egyeni-aranyok-fejlec",
             &format!("picasapy-szerkeszto-vagas-egyeni-lista-888x{magassag}.png"),
             10,
-            507,
+            508,
             260,
             20,
         )?;
