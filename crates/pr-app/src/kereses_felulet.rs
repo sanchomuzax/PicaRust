@@ -417,6 +417,12 @@ impl Kezelo {
         }
     }
 
+    /// Album megnyitásakor a keresés törlődik, ahogy a PicasaPy
+    /// `openAlbum` útján (#602).
+    pub(super) fn kereses_torlese(&self, app: &AppWindow) {
+        self.kereses.borrow_mut().torles(app);
+    }
+
     /// A háttérszál válasza: a rács szűkül, és az elrejtett kép kijelölése elvész.
     pub(super) fn keresesi_valasz(
         &mut self,

@@ -159,15 +159,30 @@ export component VorosszemPanel inherits Rectangle {
         }
     }
 
-    if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Text {
+    if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Rectangle {
         x: 0px;
-        y: 169px;
+        y: 176px;
         width: 260px;
-        height: 140px;
-        wrap: word-wrap;
-        text: "A PicasaPy vörösszem-effektusokat talált a képen, és kijavította őket.\n\nMegjegyzés: a keretbe kattintva visszavonhatja a változást.\n\nA PicasaPy által esetleg figyelmen kívül hagyott vörösszemeket manuálisan kijelölheti és kijavíthatja.";
-        font-size: 11px;
-        color: #7a776f;
+        height: 126px;
+        for sor[idx] in [
+            "A PicaRust vörösszem-effektusokat talált a képen,",
+            "és kijavította őket.",
+            "",
+            "Megjegyzés: a keretbe kattintva visszavonhatja a",
+            "változást.",
+            "",
+            "A PicaRust által esetleg figyelmen kívül hagyott",
+            "vörösszemeket manuálisan kijelölheti és",
+            "kijavíthatja.",
+        ]: Text {
+            x: 0px;
+            y: idx * 14px;
+            width: parent.width;
+            height: 14px;
+            text: sor;
+            font-size: 11px;
+            color: #7a776f;
+        }
     }
 
     if VorosszemAllapot.alaphelyzet-uzenet: Text {

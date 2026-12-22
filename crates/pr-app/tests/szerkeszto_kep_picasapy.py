@@ -43,7 +43,9 @@ def _elem_geometria(ablak, nev: str) -> tuple[int, int, int, int]:
     )
 
 
-def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+def kepeket_keszit(
+    picasapy: Path, munka: Path, kimenet: Path, csak_vorosszem_siker: bool = False
+) -> None:
     kimenet.mkdir(parents=True, exist_ok=True)
     app_mod, state, qt_app, ablak = talca._alkalmazas_felepit(picasapy, munka)
 
@@ -77,58 +79,100 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         if not state.edit_controller._photo_id:
             viewer.beginEditCurrent()
             qt_app.processEvents()
-        alap_kep = racs._var_allando_kepre(qt_app, ablak)
-        alap_kep.save(str(kimenet / "picasapy-szerkeszto-alap.png"))
-
-        nevek = [
-            "viewerTopBar",
-            "viewerBackButton",
-            "viewerBackIcon",
-            "viewerEditorPanel",
-            "editTabBar",
-            "editTabFixes",
-            "editTabFinetune",
-            "editTabEffects",
-            "editTabEffects2",
-            "editTabEffects3",
-            "editTabEffects4",
-            "fixesToolGrid",
-            "editToolCrop",
-            "editToolTilt",
-            "editToolRedeye",
-            "editToolEnhance",
-            "editToolAutolight",
-            "editToolAutocolor",
-            "editToolRetouch",
-            "editToolText",
-            "fixesFillLightIcon",
-            "fixesFillLightLabel",
-            "fixesFillSlider",
-            "editorGlobalUndoRow",
-            "editUndoButton",
-            "editRedoButton",
-        ]
         geometria_sorok = []
-        for nev in nevek:
-            x, y, szel, mag = _elem_geometria(ablak, nev)
-            sor = f"{nev} {x} {y} {szel} {mag}"
-            geometria_sorok.append(sor)
-            print(sor)
+        if not csak_vorosszem_siker:
+            alap_kep = racs._var_allando_kepre(qt_app, ablak)
+            alap_kep.save(str(kimenet / "picasapy-szerkeszto-alap.png"))
 
-        # Valódi kattintás az Automatikus szín csempére.
-        cx, cy, csz, cmag = _elem_geometria(ablak, "editToolAutocolor")
+            nevek = [
+                "viewerTopBar",
+                "viewerBackButton",
+                "viewerBackIcon",
+                "viewerEditorPanel",
+                "editTabBar",
+                "editTabFixes",
+                "editTabFinetune",
+                "editTabEffects",
+                "editTabEffects2",
+                "editTabEffects3",
+                "editTabEffects4",
+                "fixesToolGrid",
+                "editToolCrop",
+                "editToolTilt",
+                "editToolRedeye",
+                "editToolEnhance",
+                "editToolAutolight",
+                "editToolAutocolor",
+                "editToolRetouch",
+                "editToolText",
+                "fixesFillLightIcon",
+                "fixesFillLightLabel",
+                "fixesFillSlider",
+                "editorGlobalUndoRow",
+                "editUndoButton",
+                "editRedoButton",
+            ]
+            for nev in nevek:
+                x, y, szel, mag = _elem_geometria(ablak, nev)
+                sor = f"{nev} {x} {y} {szel} {mag}"
+                geometria_sorok.append(sor)
+                print(sor)
+
+            # Valódi kattintás az Automatikus szín csempére.
+            cx, cy, csz, cmag = _elem_geometria(ablak, "editToolAutocolor")
+            QTest.mouseClick(
+                ablak,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+                QPoint(cx + csz // 2, cy + cmag // 2),
+            )
+            effekt_kep = racs._var_allando_kepre(qt_app, ablak)
+            effekt_kep.save(str(kimenet / "picasapy-szerkeszto-effekt.png"))
+
+        # A #625 sikerállapot a valódi vörösszem-eszközzel nyílik; a számláló
+        # ezután rögzített, hogy a képminta ne a gép helyi felismerőjétől függjön.
+        rx, ry, rsz, rmag = _elem_geometria(ablak, "editToolRedeye")
         QTest.mouseClick(
             ablak,
             Qt.MouseButton.LeftButton,
             Qt.KeyboardModifier.NoModifier,
-            QPoint(cx + csz // 2, cy + cmag // 2),
+            QPoint(rx + rsz // 2, ry + rmag // 2),
         )
-        effekt_kep = racs._var_allando_kepre(qt_app, ablak)
-        effekt_kep.save(str(kimenet / "picasapy-szerkeszto-effekt.png"))
+        panel = ablak.findChild(QObject, "viewerEditorPanel")
+        if panel is None:
+            raise RuntimeError("a viewerEditorPanel nem található")
+        hatarido = time.monotonic() + 10.0
+        while time.monotonic() < hatarido:
+            qt_app.processEvents()
+            if bool(panel.property("redeyeActive")):
+                break
+            time.sleep(0.05)
+        if not bool(panel.property("redeyeActive")):
+            raise RuntimeError("a vörösszem-panel nem nyílt meg")
+        hatarido = time.monotonic() + 10.0
+        while time.monotonic() < hatarido:
+            qt_app.processEvents()
+            if int(state.edit_controller.redeyeFoundCount) >= 0:
+                break
+            time.sleep(0.05)
+        if int(state.edit_controller.redeyeFoundCount) < 0:
+            raise RuntimeError("a vörösszem-felismerés nem fejeződött be")
+        state.edit_controller._redeye_found = 1
+        state.edit_controller._bump_revision()
+        qt_app.processEvents()
+        if int(panel.property("redeyeFoundCount")) != 1:
+            raise RuntimeError("a PicasaPy-panel nem vette át a sikerállapotot")
+        sikerfelirat = ablak.findChild(QObject, "redeyeAutoResultLabel")
+        if sikerfelirat is None or not bool(sikerfelirat.property("visible")):
+            raise RuntimeError("a PicasaPy vörösszem-sikerüzenete nem látszik")
+        QTest.mouseMove(ablak, QPoint(950, 640))
+        siker_kep = racs._var_allando_kepre(qt_app, ablak)
+        siker_kep.save(str(kimenet / "picasapy-szerkeszto-vorosszem-talalt.png"))
 
-        (kimenet / "geometria.txt").write_text(
-            "\n".join(geometria_sorok) + "\n", encoding="utf-8"
-        )
+        if geometria_sorok:
+            (kimenet / "geometria.txt").write_text(
+                "\n".join(geometria_sorok) + "\n", encoding="utf-8"
+            )
     finally:
         state.controller.shutdown()
         state.screen_capture_controller.shutdown()
@@ -147,6 +191,7 @@ def main() -> int:
         else Path.home() / ".local" / "share" / "picarust-merce" / "picasapy",
     )
     parser.add_argument("--munka", required=True, type=Path)
+    parser.add_argument("--csak-vorosszem-siker", action="store_true")
     parser.add_argument(
         "--kimenet",
         type=Path,
@@ -159,6 +204,7 @@ def main() -> int:
         args.picasapy.expanduser().resolve(),
         args.munka.resolve(),
         args.kimenet.resolve(),
+        args.csak_vorosszem_siker,
     )
     return 0
 

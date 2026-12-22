@@ -499,8 +499,14 @@ fn a_feliratok_a_picasapy_forditasaival_egyeznek() -> Result<(), String> {
             return Err(format!("hibás sor: {sor:?}"));
         };
         // a QML a gombfeliratból kiveszi a gyorsbillentyű `&` jelét
-        assert_eq!(felirat.angol, angol.replace('&', ""));
-        assert_eq!(felirat.magyar, magyar.replace('&', ""));
+        assert_eq!(
+            felirat.angol,
+            crate::programnev::felirat(&angol.replace('&', ""))
+        );
+        assert_eq!(
+            felirat.magyar,
+            crate::programnev::felirat(&magyar.replace('&', ""))
+        );
     }
     Ok(())
 }
