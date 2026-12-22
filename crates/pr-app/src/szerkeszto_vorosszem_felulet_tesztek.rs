@@ -266,7 +266,9 @@ fn vorosszem_sikerallapot_felulethusege_egyezik_a_picasapyvel() -> Result<(), St
         let teruletek = [
             ("fulsav", 3_u32, 85_u32, 276_u32, 25_u32),
             ("cim", 10, 120, 260, 30),
-            ("gombok", 39, 465, 202, 96),
+            // a gombokat a PicasaPy képén itt a hisztogram-panel takarja, azokat az alapállapot próbája méri;
+            // a sikerüzenetnek ez a két sora nem tartalmaz programnevet, ezért képpontra összevethető
+            ("megjegyzes", 10, 336, 260, 32),
         ];
         let mut kimenet = std::io::stdout();
         let mut hibak = Vec::new();
