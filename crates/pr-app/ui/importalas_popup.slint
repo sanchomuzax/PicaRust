@@ -47,14 +47,14 @@ export component ImportalasPopupReteg inherits Rectangle {
             }
             if ImportalasAllapot.nyitott-menu == 3: VerticalLayout {
                 PopupMenuSor {
-                    felirat: "Mappa...";
+                    felirat: "Mappa…";
                     kattintva => {
                         ImportalasAllapot.nyitott-menu = 0;
                         ImportalasAllapot.forras-tallozas-mappa();
                     }
                 }
                 PopupMenuSor {
-                    felirat: "Fájlok...";
+                    felirat: "Fájlok…";
                     kattintva => {
                         ImportalasAllapot.nyitott-menu = 0;
                         ImportalasAllapot.forras-tallozas-fajlok();
@@ -79,7 +79,7 @@ export component ImportalasPopupReteg inherits Rectangle {
                     }
                 }
                 PopupMenuSor {
-                    felirat: "Összes fájl";
+                    felirat: "Minden fájl";
                     kattintva => {
                         ImportalasAllapot.nyitott-menu = 0;
                         ImportalasAllapot.szuro-index = 2;
@@ -91,7 +91,7 @@ export component ImportalasPopupReteg inherits Rectangle {
                 Text {
                     font-weight: 700;
                     color: #1c1b19;
-                    text: "Online beállítások";
+                    text: "Online opciók";
                 }
                 PipaDoboz {
                     felirat: "Csak a csillagozott fotók szinkronizálása";

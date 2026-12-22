@@ -15,7 +15,6 @@ pub(crate) const KULCS_ALAP_CEL: &str = "import/defaultdestination";
 pub(crate) const KULCS_ELNEVEZES_MOD: &str = "import/namingmode";
 pub(crate) const KULCS_MASOLAS_UTAN: &str = "import/aftercopying";
 pub(crate) const KULCS_ATMERETEZES_HATAR: &str = "import/resizeLimit";
-pub(crate) const KULCS_MEDIA_SZURO: &str = "import/mediafilter";
 
 const MAX_ELOZMENY_FORRAS: usize = 8;
 const MAX_ELOZMENY_CEL: usize = 5;
@@ -23,7 +22,8 @@ const MAX_ELOZMENY_CEL: usize = 5;
 /// A PicasaPy `importsource.ATMERETEZES_OPCIOK` képpontértékei.
 pub(crate) const ATMERETEZES_OPCIOK: [u32; 5] = [0, 2048, 1600, 1024, 800];
 
-/// A fájltípus-szűrő három fokozata a PicasaPy szerint.
+/// A fájltípus-szűrő három fokozata a PicasaPy szerint. Nem tárolt beállítás: a PicasaPy
+/// `mediaFilter` értéke is csak a futás idejére él.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MediaSzuro {
     KepekEsFilmek,
@@ -47,22 +47,6 @@ impl MediaSzuro {
             Self::Osszes => 2,
         }
     }
-
-    pub(crate) fn kulcs(self) -> &'static str {
-        match self {
-            Self::KepekEsFilmek => "pictures_and_movies",
-            Self::Kepek => "pictures",
-            Self::Osszes => "all",
-        }
-    }
-
-    pub(crate) fn azonosito(ertek: Option<&str>) -> Self {
-        match ertek.map(str::trim) {
-            Some("pictures") => Self::Kepek,
-            Some("all") => Self::Osszes,
-            _ => Self::KepekEsFilmek,
-        }
-    }
 }
 
 /// A tartós tárból beolvasott importbeállítások.
@@ -71,11 +55,13 @@ pub(crate) struct ImportBeallitasok {
     pub(crate) auto_kizaras: bool,
     pub(crate) elozmeny_forrasok: Vec<String>,
     pub(crate) elozmeny_celok: Vec<String>,
+    /// A korábbi célok közül azok, amelyek a beolvasáskor nem léteztek: a listából kimaradnak, a
+    /// tárolt előzményben megmaradnak (PicasaPy `recentDestinations`).
+    pub(crate) hianyzo_celok: Vec<String>,
     pub(crate) alap_cel: String,
     pub(crate) elnevezes: Elnevezes,
     pub(crate) masolas_utan: MasolasUtan,
     pub(crate) atmeretezes_hatar: u32,
-    pub(crate) szuro: MediaSzuro,
 }
 
 impl Default for ImportBeallitasok {
@@ -84,11 +70,11 @@ impl Default for ImportBeallitasok {
             auto_kizaras: true,
             elozmeny_forrasok: Vec::new(),
             elozmeny_celok: Vec::new(),
+            hianyzo_celok: Vec::new(),
             alap_cel: String::new(),
             elnevezes: Elnevezes::default(),
             masolas_utan: MasolasUtan::default(),
             atmeretezes_hatar: 0,
-            szuro: MediaSzuro::KepekEsFilmek,
         }
     }
 }
@@ -121,24 +107,26 @@ impl ImportBeallitasok {
             .map(|s| lista_dekodol(&s))
             .unwrap_or_default();
         elozmeny_celok.truncate(MAX_ELOZMENY_CEL);
+        let hianyzo_celok = elozmeny_celok
+            .iter()
+            .filter(|cel| !Path::new(cel).is_dir())
+            .cloned()
+            .collect();
 
         let atmeretezes_hatar = beallitas_tar::ertek(gyorstar, KULCS_ATMERETEZES_HATAR)
             .and_then(|s| s.parse::<u32>().ok())
             .filter(|hatar| ATMERETEZES_OPCIOK.contains(hatar))
             .unwrap_or(0);
 
-        let szuro =
-            MediaSzuro::azonosito(beallitas_tar::ertek(gyorstar, KULCS_MEDIA_SZURO).as_deref());
-
         Self {
             auto_kizaras: logikai(KULCS_AUTO_KIZARAS, true),
             elozmeny_forrasok,
             elozmeny_celok,
+            hianyzo_celok,
             alap_cel,
             elnevezes: valasztas.elnevezes,
             masolas_utan: valasztas.masolas_utan,
             atmeretezes_hatar,
-            szuro,
         }
     }
 
@@ -149,8 +137,14 @@ impl ImportBeallitasok {
             .unwrap_or(0) as i32
     }
 
+    /// A felkínált célok: a még létező korábbi célmappák, a végén az alapértelmezett hely.
     pub(crate) fn cel_lista(&self) -> Vec<String> {
-        let mut lista = self.elozmeny_celok.clone();
+        let mut lista: Vec<String> = self
+            .elozmeny_celok
+            .iter()
+            .filter(|cel| !self.hianyzo_celok.contains(cel))
+            .cloned()
+            .collect();
         if !self.alap_cel.is_empty() && !lista.iter().any(|elem| elem == &self.alap_cel) {
             lista.push(self.alap_cel.clone());
         }
@@ -175,6 +169,8 @@ impl ImportBeallitasok {
             return;
         }
         mru_beilleszt(&mut self.elozmeny_celok, utvonal, MAX_ELOZMENY_CEL);
+        // az importálás a célt létrehozza, a most használt cél tehát újra felkínálható
+        self.hianyzo_celok.retain(|cel| cel != utvonal);
         if let Some(iro) = iro {
             iro.ment(vec![(
                 KULCS_ELOZMENY_CELOK,

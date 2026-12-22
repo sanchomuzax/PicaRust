@@ -9,7 +9,7 @@ use slint::ComponentHandle;
 use crate::felulet_generalt::ImportalasAllapot;
 use crate::importalas::{Elnevezes, Forras, ImportMod, MasolasUtan};
 use crate::importalas_felulet_beallitas::{
-    MediaSzuro, ATMERETEZES_OPCIOK, KULCS_ATMERETEZES_HATAR, KULCS_AUTO_KIZARAS, KULCS_MEDIA_SZURO,
+    MediaSzuro, ATMERETEZES_OPCIOK, KULCS_ATMERETEZES_HATAR, KULCS_AUTO_KIZARAS,
 };
 use crate::importalas_felulet_munkas::ImportMunkaEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
@@ -53,7 +53,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let valaszto = Arc::clone(&b.forras_mappa_valaszto);
             let ki = b.ki.clone();
             std::thread::spawn(move || {
-                let eredmeny = valaszto("Forrásmappa kiválasztása...");
+                let eredmeny = valaszto("Forrásmappa kiválasztása…");
                 let _ = ki.send(ImportMunkaEsemeny::TallozottForrasMappa(eredmeny));
             });
         });
@@ -114,13 +114,8 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 return;
             };
             let mut b = belso.borrow_mut();
-            b.beallitas.szuro = MediaSzuro::indexbol(idx);
-            if let Some(ref iro) = b.iro {
-                iro.ment(vec![(
-                    KULCS_MEDIA_SZURO,
-                    TaroltErtek::Szoveg(b.beallitas.szuro.kulcs().to_owned()),
-                )]);
-            }
+            // a szűrő nem tárolt beállítás (PicasaPy `mediaFilter`)
+            b.szuro = MediaSzuro::indexbol(idx);
             if !matches!(b.panel.forras(), Forras::Nincs) {
                 b.indit_beolvasast();
             }
@@ -135,6 +130,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 return;
             };
             let mut b = belso.borrow_mut();
+            b.erintett.kizaras = true;
             b.beallitas.auto_kizaras = kizart;
             if let Some(ref iro) = b.iro {
                 iro.ment(vec![(KULCS_AUTO_KIZARAS, TaroltErtek::Logikai(kizart))]);
@@ -263,7 +259,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let valaszto = Arc::clone(&b.cel_mappa_valaszto);
             let ki = b.ki.clone();
             std::thread::spawn(move || {
-                let eredmeny = valaszto("Célmappa kiválasztása...");
+                let eredmeny = valaszto("Célmappa kiválasztása…");
                 let _ = ki.send(ImportMunkaEsemeny::TallozottCelMappa(eredmeny));
             });
         });
@@ -283,7 +279,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let Some(ut) = lista.get(i).cloned() else {
                 return;
             };
-            b.cel_beallit(&ut);
+            b.celt_valaszt(&ut);
             b.tukroz(&app);
         });
     }
@@ -296,6 +292,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             };
             let mut b = belso.borrow_mut();
             let hatar = ATMERETEZES_OPCIOK.get(idx as usize).copied().unwrap_or(0);
+            b.erintett.meret = true;
             b.beallitas.atmeretezes_hatar = hatar;
             if let Some(ref iro) = b.iro {
                 iro.ment(vec![(
@@ -319,6 +316,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 2 => Elnevezes::Ma,
                 _ => Elnevezes::Kezi,
             };
+            b.erintett.elnevezes = true;
             b.elnevezes_beallit(mod_);
             b.tukroz(&app);
         });
@@ -348,6 +346,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 2 => MasolasUtan::MindTorlese,
                 _ => MasolasUtan::Marad,
             };
+            b.erintett.masolas_utan = true;
             b.masolas_utan_beallit(utan);
             b.tukroz(&app);
         });

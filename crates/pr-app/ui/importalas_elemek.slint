@@ -16,7 +16,7 @@ export struct ImportElonezetElem {
 export global ImportalasAllapot {
     in-out property <bool> nyitva: false;
 
-    in property <string> forras-utvonal: "Egyik sem";
+    in property <string> forras-utvonal: "(nincs kiválasztva)";
     in property <bool> van-forras: false;
     in property <bool> forras-torolheto: false;
     in property <[string]> elozmeny-forrasok;
@@ -42,7 +42,7 @@ export global ImportalasAllapot {
     in property <bool> nagy-kizart: false;
     in property <string> nagy-utvonal: "";
 
-    in property <string> cel-utvonal: "Egyik sem";
+    in property <string> cel-utvonal: "(nincs kiválasztva)";
     in property <[string]> elozmeny-celok;
     in-out property <int> meret-index: 0;
     in-out property <int> elnevezes-mod: 0;
@@ -59,6 +59,11 @@ export global ImportalasAllapot {
     in property <int> utolso-hibas: -1;
     in property <bool> all-engedelyezett: false;
     in property <bool> selected-engedelyezett: false;
+
+    // A panel feliratai a PicasaPy QML-paneljéből; a próbák innen, a felületről olvassák őket.
+    out property <string> ures-forras-felirat: "Nincs kép vagy videó ebben a mappában.";
+    out property <string> kijeloltek-felirat: "Kijelöltek importálása (" + self.kijelolt-bevont-db + ")";
+    out property <string> bezaras-felirat: "Bezárás";
 
     in-out property <bool> megerosites-nyitva: false;
     in property <string> megerosites-cim: "";

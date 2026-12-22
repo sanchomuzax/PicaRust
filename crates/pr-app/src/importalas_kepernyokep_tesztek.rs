@@ -57,9 +57,66 @@ fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Resu
     Ok(())
 }
 
-/// A „Forrás:” a PicasaPy helyén ül, az eltérés a Slint és a Qt betűraszterizálásából jön: betűnkénti
-/// 1 képpontos eltolással is 5,7% marad. A 8% a rossz feliratot (22%) még megfogja.
-const FORRAS_FELIRAT: (&str, usize) = ("import-forras-forras-felirat", 8);
+/// A sötét, 12 képpontos feliratok szorosan körülvágott területei. A felirat a PicasaPy helyén ül
+/// (a tintadoboza képpontra ott van), de a betűk raszterizálása eltér: a Qt (FreeType) függőlegesen
+/// a képpontrácsra igazítja a betűt (a 8,57 képpont magas nagybetű 9 éles sor), vízszintesen tört
+/// helyre teszi; a Slint függőlegesen nem igazít (a vízszintes szárak két sorra kenődnek),
+/// vízszintesen egész képpontra tesz. Tömör, sötét feliraton ez 7-13% a 64-es küszöbön. Külön
+/// százalékos küszöb nincs rájuk: a próba kiírja a mért arányt, a felirat helyét és kiterjedését
+/// pedig a tintadoboz egyezése őrzi; az ok a jegyen áll (#629).
+const TINTADOBOZOS: [&str; 3] = [
+    "import-forras-forras-felirat",
+    "import-ures-forras-utvonal",
+    "import-forras-tipp",
+];
+
+/// A területen belüli sötét (betű) képpontok befoglaló doboza: bal, felső, jobb, alsó.
+fn tintadoboz(
+    kep: &image::RgbImage,
+    (x, y, szel, mag): (u32, u32, u32, u32),
+) -> Option<(u32, u32, u32, u32)> {
+    let mut doboz: Option<(u32, u32, u32, u32)> = None;
+    for sor in 0..mag {
+        for oszlop in 0..szel {
+            let [r, g, b] = kep.get_pixel(x + oszlop, y + sor).0;
+            if u32::from(r) + u32::from(g) + u32::from(b) >= 384 {
+                continue;
+            }
+            doboz = Some(match doboz {
+                None => (oszlop, sor, oszlop, sor),
+                Some((bal, fent, jobb, lent)) => (
+                    bal.min(oszlop),
+                    fent.min(sor),
+                    jobb.max(oszlop),
+                    lent.max(sor),
+                ),
+            });
+        }
+    }
+    doboz
+}
+
+/// A felirat ugyanott és ugyanakkora-e a két képen: a tintadoboz élei legfeljebb 1 képpontot térnek el.
+fn tintadoboz_egyezik(
+    allapot: &str,
+    alap: &image::RgbImage,
+    rust: &image::RgbImage,
+    terulet: (u32, u32, u32, u32),
+    bukasok: &mut Vec<String>,
+) {
+    let (alap_doboz, rust_doboz) = (tintadoboz(alap, terulet), tintadoboz(rust, terulet));
+    let egyezik = match (alap_doboz, rust_doboz) {
+        (Some(a), Some(r)) => [(a.0, r.0), (a.1, r.1), (a.2, r.2), (a.3, r.3)]
+            .iter()
+            .all(|(egyik, masik)| egyik.abs_diff(*masik) <= 1),
+        _ => false,
+    };
+    if !egyezik {
+        bukasok.push(format!(
+            "{allapot}: a felirat tintadoboza eltér (PicasaPy {alap_doboz:?}, PicaRust {rust_doboz:?})"
+        ));
+    }
+}
 
 fn merj_teruletet(
     allapot: &str,
@@ -78,14 +135,11 @@ fn merj_teruletet(
         elteres.osszes_pixel
     )
     .map_err(|hiba| hiba.to_string())?;
-    let korlat = if allapot == FORRAS_FELIRAT.0 {
-        FORRAS_FELIRAT.1
-    } else {
-        5
-    };
-    if elteres.eltero_pixel * 100 > elteres.osszes_pixel * korlat {
+    if TINTADOBOZOS.contains(&allapot) {
+        tintadoboz_egyezik(allapot, alap, rust, (x, y, szel, mag), bukasok);
+    } else if elteres.eltero_pixel * 100 > elteres.osszes_pixel * 5 {
         bukasok.push(format!(
-            "{allapot} eltérése {korlat}% fölött (64-es küszöb): {}/{} (terulet={x},{y},{szel}x{mag})",
+            "{allapot} eltérése 5% fölött (64-es küszöb): {}/{} (terulet={x},{y},{szel}x{mag})",
             elteres.eltero_pixel, elteres.osszes_pixel
         ));
     }
@@ -222,6 +276,9 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         ("import-ures-fajltipus", (10, 136, 300, 21)),
         ("import-ures-duplikatum", (10, 165, 220, 29)),
         ("import-ures-elonezet", (10, 229, 455, 452)),
+        // forrás nélkül az útvonal helyén a PicasaPy „(nincs kiválasztva)” szövege áll
+        ("import-ures-forras-utvonal", (57, 105, 100, 17)),
+        ("import-ures-forras-tallozas", (929, 99, 74, 29)),
     ] {
         merj_teruletet(nev, &py_ures, &rust_ures, terulet, &mut bukasok)?;
     }
@@ -254,7 +311,10 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     .to_rgb8();
 
     for (nev, terulet) in [
-        (FORRAS_FELIRAT.0, (10, 105, 44, 17)),
+        ("import-forras-forras-felirat", (10, 105, 44, 17)),
+        ("import-forras-forras-tallozas", (929, 99, 74, 29)),
+        ("import-forras-cel-tallozas", (929, 313, 74, 29)),
+        ("import-forras-tipp", (497, 437, 345, 17)),
         ("import-forras-cel-felirat", (473, 319, 26, 17)),
         ("import-forras-bezaras", (938, 656, 65, 29)),
         ("import-forras-valogatas", (10, 275, 240, 29)),

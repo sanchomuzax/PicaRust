@@ -20,7 +20,7 @@ use crate::fajlmuveletek::{
 #[path = "athelyezes_fajl.rs"]
 mod fajl;
 #[path = "athelyezes_kiserok.rs"]
-mod kisero;
+pub(crate) mod kisero;
 #[path = "athelyezes_naptar.rs"]
 pub mod naptar;
 #[path = "athelyezes_uj_mappa.rs"]

@@ -150,8 +150,194 @@ fn a_szuro_altal_kihagyott_film_nem_kerul_a_torlendok_koze() -> Eredmeny {
         .collect();
     torlendo.sort();
 
-    assert_eq!(torlendo, ["jegyzet.txt", "kep.jpg"]);
+    // a törlendők csak a beolvasott médiajelöltek; az idegen fájl csak a figyelmeztetésben számít
+    assert_eq!(torlendo, ["kep.jpg"]);
     assert_eq!(eredmeny.idegen, 1);
+    Ok(())
+}
+
+/// A beolvasástól a törlésig: a „Mindent töröl a kártyáról” az idegen fájlt és a szűrő által
+/// kihagyott filmet a forráson hagyja (PicasaPy `all_candidates`).
+#[test]
+fn a_mindent_torol_az_idegen_fajlt_es_a_kihagyott_filmet_a_forrason_hagyja() -> Eredmeny {
+    let m = Mappa::uj("idegen")?;
+    let forras = m.0.join("forras");
+    ir(&forras.join("kep.jpg"), b"kep")?;
+    ir(&forras.join("film.mp4"), b"film")?;
+    ir(&forras.join("jegyzet.txt"), b"x")?;
+    let beolvasott = beolvas_forrast(
+        &Forras::Mappa(forras.to_string_lossy().into_owned()),
+        MediaSzuro::Kepek,
+        0,
+        &HashMap::new(),
+    )?;
+    let tetelek = beolvasott
+        .tetelek
+        .iter()
+        .map(|t| tetel(&t.utvonal))
+        .collect();
+    let k = kerelem(
+        &m.0,
+        MasolasUtan::MindTorlese,
+        tetelek,
+        beolvasott.torlendo_fajlok,
+    );
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 0), "{reszletek:?}");
+    assert!(m.0.join("cel/uj/kep.jpg").is_file());
+    assert_eq!(nevek(&forras), ["film.mp4", "jegyzet.txt"]);
+    Ok(())
+}
+
+/// A forrás: `a.jpg` és `b.jpg` ini-szakasszal, az `a.jpg` megőrzött eredetijével és annak szakaszával.
+fn kiseros_forras(gyoker: &Path) -> Result<PathBuf, String> {
+    let forras = gyoker.join("forras");
+    ir(&forras.join("a.jpg"), b"szerkesztett")?;
+    ir(&forras.join("b.jpg"), b"masik")?;
+    ir(
+        &forras.join(".picasa.ini"),
+        b"[a.jpg]\r\nstar=yes\r\ncaption=Hello\r\n[b.jpg]\r\nstar=yes\r\n",
+    )?;
+    ir(&forras.join(".picasaoriginals/a.jpg"), b"eredeti")?;
+    ir(
+        &forras.join(".picasaoriginals/.picasa.ini"),
+        b"[a.jpg]\r\nfilters=crop64=1,5000;\r\n",
+    )?;
+    Ok(forras)
+}
+
+fn szoveg(ut: &Path) -> Result<String, String> {
+    fs::read_to_string(ut).map_err(|e| format!("{}: {e}", ut.display()))
+}
+
+/// A másolat viszi a kép ini-szakaszát, a megőrzött eredetit és annak szakaszát; ha a célban a név
+/// foglalt, mind a pótnevet kapja. A forrás érintetlen marad.
+#[test]
+fn a_masolattal_megy_az_ini_szakasz_es_a_megorzott_eredeti() -> Eredmeny {
+    let m = Mappa::uj("kisero-masol")?;
+    let forras = kiseros_forras(&m.0)?;
+    let cel = m.0.join("cel/uj");
+    ir(&cel.join("a.jpg"), b"regi")?;
+    let forras_ini = szoveg(&forras.join(".picasa.ini"))?;
+    let k = kerelem(
+        &m.0,
+        MasolasUtan::Marad,
+        vec![tetel(&forras.join("a.jpg"))],
+        Vec::new(),
+    );
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 0), "{reszletek:?}");
+    assert_eq!(
+        fs::read(cel.join("a-1.jpg")).map_err(|e| e.to_string())?,
+        b"szerkesztett"
+    );
+    let cel_ini = szoveg(&cel.join(".picasa.ini"))?;
+    assert!(
+        cel_ini.contains("[a-1.jpg]") && cel_ini.contains("caption=Hello"),
+        "{cel_ini}"
+    );
+    assert!(!cel_ini.contains("[b.jpg]"), "{cel_ini}");
+    assert_eq!(
+        fs::read(cel.join(".picasaoriginals/a-1.jpg")).map_err(|e| e.to_string())?,
+        b"eredeti"
+    );
+    let eredeti_ini = szoveg(&cel.join(".picasaoriginals/.picasa.ini"))?;
+    assert!(
+        eredeti_ini.contains("[a-1.jpg]") && eredeti_ini.contains("filters=crop64=1,5000;"),
+        "{eredeti_ini}"
+    );
+    // a forrás érintetlen
+    assert_eq!(szoveg(&forras.join(".picasa.ini"))?, forras_ini);
+    assert!(forras.join("a.jpg").is_file() && forras.join(".picasaoriginals/a.jpg").is_file());
+    Ok(())
+}
+
+/// A forrás törlésekor a kísérőfájl is törlődik, és a kép szakasza kikerül a forrás ini-jéből; a
+/// másik kép szakasza marad. A célban minden megvan.
+#[test]
+fn a_forras_torlese_a_kiserofajlt_es_az_ini_szakaszt_is_elviszi() -> Eredmeny {
+    let m = Mappa::uj("kisero-torol")?;
+    let forras = kiseros_forras(&m.0)?;
+    let cel = m.0.join("cel/uj");
+    let k = kerelem(
+        &m.0,
+        MasolasUtan::MasoltTorlese,
+        vec![tetel(&forras.join("a.jpg"))],
+        Vec::new(),
+    );
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 0), "{reszletek:?}");
+    assert!(!forras.join("a.jpg").exists(), "a forráskép megmaradt");
+    assert!(
+        !forras.join(".picasaoriginals/a.jpg").exists(),
+        "a megőrzött eredeti a forrásban maradt"
+    );
+    let forras_ini = szoveg(&forras.join(".picasa.ini"))?;
+    assert!(
+        !forras_ini.contains("[a.jpg]") && forras_ini.contains("[b.jpg]"),
+        "{forras_ini}"
+    );
+    let eredeti_ini = szoveg(&forras.join(".picasaoriginals/.picasa.ini"))?;
+    assert!(!eredeti_ini.contains("[a.jpg]"), "{eredeti_ini}");
+    assert!(forras.join("b.jpg").is_file());
+    // a célban a kép, a szakasza és az eredetije is megvan
+    assert!(szoveg(&cel.join(".picasa.ini"))?.contains("caption=Hello"));
+    assert_eq!(
+        fs::read(cel.join(".picasaoriginals/a.jpg")).map_err(|e| e.to_string())?,
+        b"eredeti"
+    );
+    Ok(())
+}
+
+/// Átméretezésnél a nem dekódolható fájl (film, sérült kép) bájtra azonos másolatként megy át, a
+/// másolás nem áll le; a PNG kicsinyítve PNG marad.
+#[test]
+fn a_nem_atmeretezheto_fajl_erintetlen_masolat_es_a_masolas_folytatodik() -> Eredmeny {
+    let m = Mappa::uj("nem-meretezheto")?;
+    let film = m.0.join("forras/film.mp4");
+    ir(&film, b"nem kep, hanem film")?;
+    let serult = m.0.join("forras/serult.jpg");
+    ir(&serult, b"nem jpeg")?;
+    let png = m.0.join("forras/nagy.png");
+    ir(&png, b"")?;
+    image::RgbImage::from_pixel(1000, 600, image::Rgb([90, 120, 150]))
+        .save(&png)
+        .map_err(|e| e.to_string())?;
+    let k = ImportVegrehajtasiKerelem {
+        atmeretezes_hatar: 800,
+        ..kerelem(
+            &m.0,
+            MasolasUtan::Marad,
+            vec![tetel(&film), tetel(&serult), tetel(&png)],
+            Vec::new(),
+        )
+    };
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (3, 0), "{reszletek:?}");
+    let cel = m.0.join("cel/uj");
+    assert_eq!(
+        fs::read(cel.join("film.mp4")).map_err(|e| e.to_string())?,
+        b"nem kep, hanem film"
+    );
+    assert_eq!(
+        fs::read(cel.join("serult.jpg")).map_err(|e| e.to_string())?,
+        b"nem jpeg"
+    );
+    let kicsi = image::ImageReader::open(cel.join("nagy.png"))
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(kicsi.format(), Some(image::ImageFormat::Png));
+    let kicsi = kicsi.decode().map_err(|e| e.to_string())?;
+    assert_eq!((kicsi.width(), kicsi.height()), (800, 480));
     Ok(())
 }
 

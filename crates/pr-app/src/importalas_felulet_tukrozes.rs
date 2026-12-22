@@ -9,18 +9,21 @@ use crate::importalas::{Elnevezes, Forras, MasolasUtan};
 
 use super::{mai_datum_szoveg, AppWindow, ImportalasBelso};
 
+/// A még ki nem választott forrás és cél helyén álló szöveg (PicasaPy `(none selected)`).
+const NINCS_KIVALASZTVA: &str = "(nincs kiválasztva)";
+
 impl ImportalasBelso {
     pub(super) fn tukroz(&self, app: &AppWindow) {
         let allapot = app.global::<ImportalasAllapot>();
         let van_forras = !matches!(self.panel.forras(), Forras::Nincs);
         allapot.set_van_forras(van_forras);
         let forras_szoveg = match self.panel.forras() {
-            Forras::Nincs => "Egyik sem".to_owned(),
+            Forras::Nincs => NINCS_KIVALASZTVA.to_owned(),
             Forras::Mappa(u) | Forras::Elozmeny(u) => u.clone(),
             f => f
                 .utvonal_szoveg()
                 .or_else(|| f.felirat_magyar())
-                .unwrap_or_else(|| "Egyik sem".to_owned()),
+                .unwrap_or_else(|| NINCS_KIVALASZTVA.to_owned()),
         };
         allapot.set_forras_utvonal(forras_szoveg.into());
         allapot.set_forras_torolheto(self.panel.torolheto_forras());
@@ -41,7 +44,7 @@ impl ImportalasBelso {
             .collect();
         allapot.set_meghajto_feliratok(ModelRc::new(VecModel::from(meghajto_feliratok)));
 
-        allapot.set_szuro_index(self.beallitas.szuro.indexre());
+        allapot.set_szuro_index(self.szuro.indexre());
         allapot.set_masodpeldany_kizarva(self.panel.elonezet().auto_kizaras());
         let kepek = self.panel.elonezet().kepek();
         let masodpeldany_db = kepek.iter().filter(|k| k.masodpeldany()).count();
@@ -110,7 +113,7 @@ impl ImportalasBelso {
         }
 
         let cel_szoveg = if self.cel.is_empty() {
-            "(nincs kiválasztva)".to_owned()
+            NINCS_KIVALASZTVA.to_owned()
         } else {
             self.cel.clone()
         };

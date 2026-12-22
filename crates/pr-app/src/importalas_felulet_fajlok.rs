@@ -10,22 +10,32 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{ImageFormat, RgbImage};
 use pr_thumbs::belyegkep::{dekodol_tajolva, kicsinyit};
 
+use super::kiserok::{self, Kisero};
 use crate::naplo;
 
 /// A célmappába ideiglenes néven ír, majd a kész fájlt úgy nevezi el, hogy meglévőt ne írjon
-/// felül. Hiba esetén az ideiglenes fájl törlődik, csonka fájl nem marad a célmappában.
+/// felül. A megőrzött eredeti, a pillanatképek és az ini-szakaszok a másolattal mennek. Hiba
+/// esetén sem csonka fájl, sem fél másolat nem marad a célmappában.
 pub(super) fn masol_a_mappaba(
     cel_mappa: &Path,
     forras: &Path,
     hatar: u32,
 ) -> Result<(PathBuf, u64), String> {
+    let kiserok = kiserok::forras_kiseroi(forras)?;
     let ideiglenes = ideiglenes_fajl(cel_mappa)?;
-    let eredmeny = masol_vagy_atmeretez(forras, &ideiglenes, hatar)
-        .and_then(|bajt| vegleges_nevre(&ideiglenes, cel_mappa, forras).map(|cel| (cel, bajt)));
+    let eredmeny =
+        masol_vagy_atmeretez(forras, &ideiglenes, hatar, ment_atmeretezettet).and_then(|bajt| {
+            vegleges_nevre(&ideiglenes, cel_mappa, forras, &kiserok).map(|cel| (cel, bajt))
+        });
     if eredmeny.is_err() {
         torol_felbemaradtat(&ideiglenes);
     }
-    eredmeny
+    let (cel, bajt) = eredmeny?;
+    if let Err(hiba) = kiserok::masolat_melle_visz(forras, &cel, &kiserok) {
+        torol_felbemaradtat(&cel);
+        return Err(hiba);
+    }
+    Ok((cel, bajt))
 }
 
 /// Üres fájlt hoz létre; `false`, ha a név már foglalt.
@@ -49,9 +59,14 @@ fn ideiglenes_fajl(cel_mappa: &Path) -> Result<PathBuf, String> {
     }
 }
 
-fn vegleges_nevre(ideiglenes: &Path, cel_mappa: &Path, forras: &Path) -> Result<PathBuf, String> {
+fn vegleges_nevre(
+    ideiglenes: &Path,
+    cel_mappa: &Path,
+    forras: &Path,
+    kiserok: &[Kisero],
+) -> Result<PathBuf, String> {
     loop {
-        let cel = egyedi_cel(cel_mappa, forras);
+        let cel = egyedi_cel(cel_mappa, forras, kiserok);
         if !lefoglal(&cel)? {
             continue;
         }
@@ -75,12 +90,13 @@ fn torol_felbemaradtat(ut: &Path) {
     }
 }
 
-/// A törött hivatkozás is foglalt név: a `exists` követné, és az írás a céljába menne.
-fn foglalt(ut: &Path) -> bool {
-    ut.symlink_metadata().is_ok()
+/// A törött hivatkozás is foglalt név: a `exists` követné, és az írás a céljába menne. Foglalt az a
+/// név is, amely mellett a kísérők helye nem szabad (PicasaPy `_unique_target`).
+fn foglalt(ut: &Path, kiserok: &[Kisero]) -> bool {
+    ut.symlink_metadata().is_ok() || !kiserok::kisero_hely_szabad(ut, kiserok)
 }
 
-fn egyedi_cel(cel_mappa: &Path, forras: &Path) -> PathBuf {
+fn egyedi_cel(cel_mappa: &Path, forras: &Path, kiserok: &[Kisero]) -> PathBuf {
     let torzs = forras
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -91,29 +107,42 @@ fn egyedi_cel(cel_mappa: &Path, forras: &Path) -> PathBuf {
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
     let elso = cel_mappa.join(format!("{torzs}{kiterj}"));
-    if !foglalt(&elso) {
+    if !foglalt(&elso, kiserok) {
         return elso;
     }
     let mut sorszam = 1usize;
     loop {
         let jelolt = cel_mappa.join(format!("{torzs}-{sorszam}{kiterj}"));
-        if !foglalt(&jelolt) {
+        if !foglalt(&jelolt, kiserok) {
             return jelolt;
         }
         sorszam += 1;
     }
 }
 
-fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32) -> Result<u64, String> {
+/// A kicsinyített kép mentője; a próbák hibásra cserélik.
+type Mento = fn(&RgbImage, &Path, &Path) -> Result<(), String>;
+
+/// A határnál nagyobb képet kicsinyítve írja ki. Amit nem lehet dekódolni vagy újrakódolni (film,
+/// nyers kép, nem írható formátum), az érintetlen másolatként megy át, a másolás nem áll le miatta
+/// (PicasaPy `atmeretez_masolatot`).
+fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32, ment: Mento) -> Result<u64, String> {
     if hatar > 0 {
         if let Ok(kep) = dekodol_tajolva(forras, u16::MAX) {
             if kep.width().max(kep.height()) > hatar {
                 let kicsi = kicsinyit(kep, hatar, hatar);
-                ment_atmeretezettet(&kicsi, forras, cel)?;
-                idot_atvisz(forras, cel, true);
-                return fs::metadata(cel)
-                    .map(|m| m.len())
-                    .map_err(|e| e.to_string());
+                match ment(&kicsi, forras, cel) {
+                    Ok(()) => {
+                        idot_atvisz(forras, cel, true);
+                        return fs::metadata(cel)
+                            .map(|m| m.len())
+                            .map_err(|e| e.to_string());
+                    }
+                    Err(ok) => naplo(&format!(
+                        "import: a kép nem méretezhető át, érintetlen másolat készül ({}): {ok}",
+                        forras.display()
+                    )),
+                }
             }
         }
     }
@@ -237,7 +266,28 @@ fn windows_szabad_bajt(cel: &Path) -> Option<u64> {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{df_szabad_bajt, szabad_bajt};
+    use super::{df_szabad_bajt, masol_vagy_atmeretez, szabad_bajt};
+
+    /// Ha a kicsinyített kép nem írható ki, a fájl bájtra azonos másolatként megy át.
+    #[test]
+    fn a_nem_ujrakodolhato_kep_erintetlen_masolatkent_megy_at() -> Result<(), String> {
+        let mappa = std::env::temp_dir().join(format!("picarust-atmeretez-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|e| e.to_string())?;
+        let forras = mappa.join("nagy.png");
+        image::RgbImage::from_pixel(1000, 600, image::Rgb([90, 120, 150]))
+            .save(&forras)
+            .map_err(|e| e.to_string())?;
+        let cel = mappa.join("masolat.resz");
+        let eredmeny =
+            masol_vagy_atmeretez(&forras, &cel, 800, |_, _, _| Err("nem írható".to_owned()));
+        let forras_bajtok = std::fs::read(&forras).map_err(|e| e.to_string());
+        let cel_bajtok = std::fs::read(&cel).map_err(|e| e.to_string());
+        let _ = std::fs::remove_dir_all(&mappa);
+        let (forras_bajtok, cel_bajtok) = (forras_bajtok?, cel_bajtok?);
+        assert_eq!(eredmeny, Ok(forras_bajtok.len() as u64));
+        assert!(forras_bajtok == cel_bajtok, "a másolat nem bájtra azonos");
+        Ok(())
+    }
 
     #[test]
     fn a_df_kimenetebol_a_szabad_hely_bajtban_jon() {

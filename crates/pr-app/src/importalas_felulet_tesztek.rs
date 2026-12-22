@@ -12,7 +12,8 @@ use slint::{ComponentHandle, LogicalPosition, Model};
 use crate::felulet::felulet_indulo::InduloAllapot;
 use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::ImportalasAllapot;
-use crate::importalas::{Forras, Meghajto, GOMB_IMPORT_SELECTED, GOMB_MEGSE, MEGEROSITES_CIM};
+use crate::importalas::{Elnevezes, Forras, MasolasUtan, Meghajto};
+use crate::mappalista_nezet::TaroltErtek;
 use crate::menusor_felulet::{tetel_parancsa, Parancs};
 use crate::racsmodell::Allapot;
 use crate::MenuAllapot;
@@ -158,7 +159,7 @@ fn az_eszkoztar_gomb_a_menupont_es_ctrl_m_megnyitja_esc_es_megse_bezarja() -> Er
             .global::<ImportalasAllapot>()
             .get_forras_utvonal()
             .as_str(),
-        "Egyik sem"
+        "(nincs kiválasztva)"
     );
 
     // Escape bezárja
@@ -454,7 +455,12 @@ fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredme
         imp.invoke_masolas_utan_valtva(1); // MasoltakTorlese
         imp.invoke_import_osszes_kerve();
         assert!(imp.get_megerosites_nyitva());
-        assert_eq!(imp.get_megerosites_cim().as_str(), MEGEROSITES_CIM.magyar);
+        // a megerősítés a PicasaPy paneljének címét és igen-gombját mutatja
+        assert_eq!(imp.get_megerosites_cim().as_str(), "Importálás forrásból");
+        assert_eq!(
+            imp.get_megerosites_igen().as_str(),
+            "Importált fájlok eltávolítása"
+        );
         assert!(!imp.get_importalas_fut());
         // Megerosites elfogadasa utan masol es torli a forrast
         imp.invoke_megerosites_elfogadva();
@@ -466,9 +472,178 @@ fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredme
     assert!(cel.join("Kartya").join("a.jpg").is_file());
     assert!(!kartya.join("DCIM").join("a.jpg").exists());
 
-    // Modell szerinti felirat-allando ellenorzesek
-    assert_eq!(GOMB_IMPORT_SELECTED.magyar, "Kijelöltek importálása");
-    assert_eq!(GOMB_MEGSE.magyar, "Mégse");
+    Ok(())
+}
+
+/// A feliratok a futó felületről olvasva a PicasaPy QML-paneljének magyar szövegei
+/// (`ImportSourcePickerPanel.qml`, `ImportSourceDestinationPanel.qml`, `picasapy_hu.ts`).
+#[test]
+fn a_panel_feliratai_a_feluleten_a_picasapy_paneljet_kovetik() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("feliratok")?;
+    let forras = tar.0.join("forras");
+    ment_jpg(&forras.join("uj1.jpg"), 240, 180, [190, 45, 45])?;
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .invoke_nyitas_kerve();
+    varj(&mut proba, "beállítások betöltve", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
+    let imp = proba.app.global::<ImportalasAllapot>();
+    // forrás és cél nélkül mindkét útvonal helyén a PicasaPy szövege áll
+    assert_eq!(imp.get_forras_utvonal().as_str(), "(nincs kiválasztva)");
+    assert_eq!(
+        imp.get_ures_forras_felirat().as_str(),
+        "Nincs kép vagy videó ebben a mappában."
+    );
+    assert_eq!(imp.get_bezaras_felirat().as_str(), "Bezárás");
+    assert_eq!(
+        imp.get_kijeloltek_felirat().as_str(),
+        "Kijelöltek importálása (0)"
+    );
+
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Mappa(forras.to_string_lossy().into_owned()),
+        None,
+    );
+    varj(&mut proba, "forras beolvasva", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        !g.get_beolvasas_fut() && g.get_talalt_db() == 1
+    })?;
+    let imp = proba.app.global::<ImportalasAllapot>();
+    imp.invoke_kep_kattintva(0, false);
+    // a darabszám a gomb feliratában él, ahogy a PicasaPy gombján
+    assert_eq!(
+        proba
+            .app
+            .global::<ImportalasAllapot>()
+            .get_kijeloltek_felirat()
+            .as_str(),
+        "Kijelöltek importálása (1)"
+    );
+    Ok(())
+}
+
+fn szoveges(ertek: &str) -> TaroltErtek {
+    TaroltErtek::Szoveg(ertek.to_owned())
+}
+
+/// Megnyitáskor a cél az alapértelmezett helyre áll vissza, a már nem létező korábbi célmappa
+/// pedig kimarad a listából (PicasaPy `open()`, `recentDestinations`).
+#[test]
+fn megnyitaskor_a_cel_az_alapertelmezett_es_a_nem_letezo_korabbi_cel_kimarad() -> Eredmeny {
+    let (tar, _keptar, gyorstar, mut proba) = fajl_rendszer_proba("cel-visszaall")?;
+    let alap = tar.0.join("alap");
+    let regi = tar.0.join("regi");
+    let eltunt = tar.0.join("eltunt");
+    fs::create_dir_all(&alap).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&regi).map_err(|e| e.to_string())?;
+    let szovegkent = |ut: &Path| ut.to_string_lossy().into_owned();
+    crate::beallitas_tar::kiir(
+        &gyorstar,
+        &[
+            ("import/defaultdestination", szoveges(&szovegkent(&alap))),
+            (
+                "import/recentdestinations",
+                szoveges(&crate::importalas_felulet_beallitas::lista_kodol(&[
+                    szovegkent(&regi),
+                    szovegkent(&eltunt),
+                ])),
+            ),
+        ],
+    )?;
+    let nyit = |proba: &mut Proba| -> Eredmeny {
+        proba
+            .app
+            .global::<ImportalasAllapot>()
+            .invoke_nyitas_kerve();
+        varj(proba, "beállítások betöltve", |p| {
+            p.kezelo.importalas.teszthez_beallitas_betoltve()
+        })
+    };
+
+    nyit(&mut proba)?;
+    let imp = proba.app.global::<ImportalasAllapot>();
+    assert_eq!(imp.get_cel_utvonal().as_str(), szovegkent(&alap));
+    let lista: Vec<String> = imp.get_elozmeny_celok().iter().map(String::from).collect();
+    assert_eq!(lista, [szovegkent(&regi), szovegkent(&alap)]);
+
+    // a felhasználó másik célt választ, bezár, újranyit: a cél újra az alapértelmezett
+    imp.invoke_cel_elozmeny_valasztva(0);
+    assert_eq!(
+        proba
+            .app
+            .global::<ImportalasAllapot>()
+            .get_cel_utvonal()
+            .as_str(),
+        szovegkent(&regi)
+    );
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .invoke_bezaras_kerve();
+    nyit(&mut proba)?;
+    assert_eq!(
+        proba
+            .app
+            .global::<ImportalasAllapot>()
+            .get_cel_utvonal()
+            .as_str(),
+        szovegkent(&alap)
+    );
+    Ok(())
+}
+
+/// A háttérből később megérkező mentett beállítás nem írja felül, amit a felhasználó a betöltés
+/// alatt választott: sem az elnevezést, sem a másolás utáni módot, sem a kizárást. Érintetlen
+/// megnyitásnál a mentett érték érvényes.
+#[test]
+fn a_kesobb_erkezo_mentett_beallitas_nem_irja_felul_a_kozben_valasztottat() -> Eredmeny {
+    let (_tar, _keptar, gyorstar, mut proba) = fajl_rendszer_proba("kesoi-beallitas")?;
+    crate::beallitas_tar::kiir(
+        &gyorstar,
+        &[
+            ("import/namingmode", szoveges(Elnevezes::Datum.azonosito())),
+            (
+                "import/aftercopying",
+                szoveges(MasolasUtan::MasoltTorlese.azonosito()),
+            ),
+            ("import/autoexclude", TaroltErtek::Logikai(true)),
+        ],
+    )?;
+
+    // a megnyitás és a választások között nem fut ütem: a mentett értékek ezután érkeznek meg
+    let imp = proba.app.global::<ImportalasAllapot>();
+    imp.invoke_nyitas_kerve();
+    imp.invoke_elnevezes_valtva(2);
+    imp.invoke_masolas_utan_valtva(2);
+    imp.invoke_masodpeldany_valtva(false);
+    varj(&mut proba, "beállítások betöltve", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
+    assert_eq!(
+        proba.kezelo.importalas.teszthez_valasztasok(),
+        (Elnevezes::Ma, MasolasUtan::MindTorlese)
+    );
+    let imp = proba.app.global::<ImportalasAllapot>();
+    assert_eq!(imp.get_elnevezes_mod(), 2);
+    assert!(!imp.get_masodpeldany_kizarva());
+
+    // érintetlen újranyitásnál a mentett értékek állnak be
+    imp.invoke_bezaras_kerve();
+    imp.invoke_nyitas_kerve();
+    varj(&mut proba, "beállítások újra betöltve", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
+    assert_eq!(
+        proba.kezelo.importalas.teszthez_valasztasok(),
+        (Elnevezes::Datum, MasolasUtan::MasoltTorlese)
+    );
+    assert!(proba
+        .app
+        .global::<ImportalasAllapot>()
+        .get_masodpeldany_kizarva());
     Ok(())
 }
 

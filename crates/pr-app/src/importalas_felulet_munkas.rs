@@ -28,6 +28,8 @@ const NINCS_ELEG_HELY: &str =
 
 #[path = "importalas_felulet_fajlok.rs"]
 mod fajlok;
+#[path = "importalas_felulet_kiserok.rs"]
+mod kiserok;
 pub(crate) use fajlok::szabad_bajt;
 
 #[derive(Debug, Clone)]
@@ -314,7 +316,6 @@ pub(crate) fn beolvas_forrast(
             }
             let mut tetelek = Vec::new();
             let mut idegen = 0usize;
-            let mut torlendo_fajlok = Vec::new();
 
             for mappa in &bejaras.mappak {
                 let mut media_nevek = HashSet::new();
@@ -343,23 +344,23 @@ pub(crate) fn beolvas_forrast(
                         masodpeldany,
                     });
                 }
+                // az idegen fájlokat csak megszámolja (a figyelmeztetéshez): törölni nem szabad őket
                 if let Ok(bejar) = fs::read_dir(&mappa.ut) {
                     for bejegyzes in bejar.filter_map(Result::ok) {
                         if !bejegyzes.file_type().is_ok_and(|t| t.is_file()) {
                             continue;
                         }
-                        let teljes = bejegyzes.path();
                         let nev = bejegyzes.file_name().to_string_lossy().into_owned();
-                        if !media_nevek.contains(&nev) && media_fajta(&teljes).is_none() {
+                        if !media_nevek.contains(&nev) && media_fajta(&bejegyzes.path()).is_none() {
                             idegen += 1;
-                            torlendo_fajlok.push(teljes);
                         }
                     }
                 }
             }
             tetelek.sort_by(|a, b| a.utvonal.cmp(&b.utvonal));
-            // A szűrő által kihagyott (nem másolt) médiafájlt a „minden törlése” sem viheti el.
-            torlendo_fajlok.extend(tetelek.iter().map(|t| t.utvonal.clone()));
+            // A „Mindent töröl a kártyáról” csak a beolvasott médiajelölteket viszi el (PicasaPy
+            // `all_candidates`): sem az idegen fájlt, sem a szűrő által kihagyott filmet.
+            let torlendo_fajlok = tetelek.iter().map(|t| t.utvonal.clone()).collect();
             Ok(BeolvasasiEredmeny {
                 tetelek,
                 idegen,
@@ -508,8 +509,7 @@ pub(crate) fn vegrehajt_importot(
             hiba_reszletek.insert(0, FORRAS_ERINTETLEN.to_owned());
         } else if masolt > 0 {
             for ut in torlendok {
-                if let Err(e) = fs::remove_file(ut) {
-                    let sor = format!("{}: {e}", ut.display());
+                if let Err(sor) = kiserok::forrast_torol(ut) {
                     naplo(&format!("import forrastorles hiba ({sor})"));
                     hibas += 1;
                     hiba_reszletek.push(sor);

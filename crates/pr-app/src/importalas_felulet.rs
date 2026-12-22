@@ -18,7 +18,9 @@ use crate::importalas::{
     Elnevezes, Forras, ForrasLista, ImportMod, ImportPanel, ImportParancs, Keres, MasolasUtan,
     Meghajto,
 };
-use crate::importalas_felulet_beallitas::{format_sebesseg, mai_datum_szoveg, ImportBeallitasok};
+use crate::importalas_felulet_beallitas::{
+    format_sebesseg, mai_datum_szoveg, ImportBeallitasok, MediaSzuro,
+};
 use crate::importalas_felulet_eszkozok::{
     rendszer_meghajtok, rendszer_tobb_fajl_valaszto, MappaValaszto, MeghajtoFelderito,
     TobbFajlValaszto,
@@ -48,6 +50,19 @@ mod tesztek;
 
 const BELYEG_DOBOZ: u32 = 144;
 const NAGY_KEP_DOBOZ: u32 = 800;
+/// A törlés megerősítésének címe a PicasaPy paneljén (`ImportSourceDialog.qml` `removeConfirm`).
+const MEGEROSITES_CIME: &str = "Importálás forrásból";
+
+/// Amit a felhasználó a panel megnyitása óta maga választott: ezeket a háttérből később megérkező
+/// mentett beállítás nem írja felül.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Erintett {
+    pub(super) cel: bool,
+    pub(super) elnevezes: bool,
+    pub(super) masolas_utan: bool,
+    pub(super) kizaras: bool,
+    pub(super) meret: bool,
+}
 
 pub(crate) struct ImportalasKezelo {
     belso: Rc<RefCell<ImportalasBelso>>,
@@ -68,6 +83,8 @@ pub(super) struct ImportalasBelso {
     pub(super) kezi_mappanev: String,
     pub(super) masolas_utan: MasolasUtan,
     pub(super) beallitas: ImportBeallitasok,
+    pub(super) szuro: MediaSzuro,
+    pub(super) erintett: Erintett,
     pub(super) meghajtok: Vec<Meghajto>,
     pub(super) forras_lista: ForrasLista,
     pub(super) datum_mappak: HashMap<String, String>,
@@ -138,6 +155,8 @@ impl ImportalasKezelo {
             kezi_mappanev: String::new(),
             masolas_utan: MasolasUtan::default(),
             beallitas: ImportBeallitasok::default(),
+            szuro: MediaSzuro::KepekEsFilmek,
+            erintett: Erintett::default(),
             meghajtok: Vec::new(),
             forras_lista: ForrasLista::uj(&[], &[], &[]),
             datum_mappak: HashMap::new(),
@@ -228,7 +247,7 @@ impl ImportalasKezelo {
     ) {
         let mut b = self.belso.borrow_mut();
         if let Some(cel_ut) = cel {
-            b.cel_beallit(cel_ut);
+            b.celt_valaszt(cel_ut);
         }
         b.forrast_valaszt(forras);
         b.tukroz(app);
@@ -242,8 +261,14 @@ impl ImportalasKezelo {
     #[cfg(test)]
     pub(crate) fn teszthez_celt_beallit(&self, app: &AppWindow, cel: &str) {
         let mut b = self.belso.borrow_mut();
-        b.cel_beallit(cel);
+        b.celt_valaszt(cel);
         b.tukroz(app);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszthez_valasztasok(&self) -> (Elnevezes, MasolasUtan) {
+        let b = self.belso.borrow();
+        (b.elnevezes, b.masolas_utan)
     }
 }
 
@@ -251,6 +276,12 @@ impl ImportalasBelso {
     pub(super) fn cel_beallit(&mut self, cel: &str) {
         self.cel = cel.to_owned();
         self.panel = self.panel.with_cel(cel);
+    }
+
+    /// A felhasználó maga választott célt (tallózás, korábbi célmappa).
+    pub(super) fn celt_valaszt(&mut self, cel: &str) {
+        self.erintett.cel = true;
+        self.cel_beallit(cel);
     }
 
     pub(super) fn elnevezes_beallit(&mut self, elnevezes: Elnevezes) {
@@ -271,6 +302,11 @@ impl ImportalasBelso {
     pub(super) fn nyitas(&mut self, app: &AppWindow) {
         app.global::<ImportalasAllapot>().set_nyitva(true);
         self.beallitas_betoltve = false;
+        // Megnyitáskor a cél az alapértelmezett helyre áll vissza (PicasaPy `open()`); a tárolt
+        // érték a háttérből érkezik, addig az utoljára ismert látszik.
+        self.erintett = Erintett::default();
+        let alap_cel = self.beallitas.alap_cel.clone();
+        self.cel_beallit(&alap_cel);
         let ki = self.ki.clone();
         let gyorstar = self.gyorstar.clone();
         let felderito = Arc::clone(&self.meghajto_felderito);
@@ -334,7 +370,7 @@ impl ImportalasBelso {
         self.beolvasas_fut = true;
         self.hiba_szoveg.clear();
 
-        let szuro = self.beallitas.szuro;
+        let szuro = self.szuro;
         let eltolas = self.oldalsav.borrow().albumok.albumlista.helyi_eltolas_mp();
         let betoltott_utak: Vec<PathBuf> = self
             .allapot
@@ -475,7 +511,7 @@ impl ImportalasBelso {
             }
             Keres::Kerdez { kerdes, parancs } => {
                 self.fuggo_parancs = Some(parancs);
-                allapot.set_megerosites_cim(kerdes.cim.magyar.into());
+                allapot.set_megerosites_cim(MEGEROSITES_CIME.into());
                 let uzenet = crate::programnev::felirat(&kerdes.uzenet.magyar);
                 allapot.set_megerosites_uzenet(uzenet.into());
                 allapot.set_megerosites_igen(kerdes.igen.magyar.into());
@@ -493,17 +529,26 @@ impl ImportalasBelso {
                 self.beallitas_betoltve = true;
                 self.meghajtok = meghajtok;
                 self.forras_lista = ForrasLista::uj(&self.meghajtok, &[], &[]);
-                let auto_kizaras = beallitas.auto_kizaras;
-                let alap_cel = beallitas.alap_cel.clone();
-                let elnevezes = beallitas.elnevezes;
-                let masolas_utan = beallitas.masolas_utan;
-                self.beallitas = beallitas;
-
-                if self.cel.is_empty() && !alap_cel.is_empty() {
-                    self.cel = alap_cel;
+                // Amit a felhasználó a betöltés alatt maga választott, azt a későn érkező mentett
+                // érték nem írja felül.
+                let mut beallitas = beallitas;
+                if self.erintett.kizaras {
+                    beallitas.auto_kizaras = self.panel.elonezet().auto_kizaras();
                 }
-                self.elnevezes = elnevezes;
-                self.masolas_utan = masolas_utan;
+                if self.erintett.meret {
+                    beallitas.atmeretezes_hatar = self.beallitas.atmeretezes_hatar;
+                }
+                if !self.erintett.cel {
+                    self.cel.clone_from(&beallitas.alap_cel);
+                }
+                if !self.erintett.elnevezes {
+                    self.elnevezes = beallitas.elnevezes;
+                }
+                if !self.erintett.masolas_utan {
+                    self.masolas_utan = beallitas.masolas_utan;
+                }
+                let auto_kizaras = beallitas.auto_kizaras;
+                self.beallitas = beallitas;
 
                 let uj_elonezet = self.panel.elonezet().with_auto_kizaras(auto_kizaras);
                 let mut uj = if matches!(self.panel.forras(), Forras::Nincs) {
@@ -616,7 +661,7 @@ impl ImportalasBelso {
                 self.osszes_db = osszes;
                 self.haladas_szoveg = if bajt_per_mp > 0.0 {
                     format!(
-                        "{kesz} / {osszes} importálva ({}/mp)",
+                        "{kesz} / {osszes} importálva, {}/mp",
                         format_sebesseg(bajt_per_mp)
                     )
                 } else {
@@ -669,7 +714,7 @@ impl ImportalasBelso {
             ImportMunkaEsemeny::TallozottCelMappa(eredmeny) => match eredmeny {
                 Ok(Some(ut)) => {
                     let sz = ut.to_string_lossy().into_owned();
-                    self.cel_beallit(&sz);
+                    self.celt_valaszt(&sz);
                 }
                 Ok(None) => {}
                 Err(hiba) => self.hiba_szoveg = hiba,
