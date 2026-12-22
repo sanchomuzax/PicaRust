@@ -154,3 +154,75 @@ fn a_vagas_es_a_tukrozes_is_beeg() -> Eredmeny {
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
+
+/// Egy APP-szegmens a forrásba: jelölő, hossz, törzs.
+fn szegmens(jelolo: u8, torzs: &[u8]) -> Vec<u8> {
+    let hossz = torzs.len() + 2;
+    let mut ki = vec![0xFF, jelolo, (hossz >> 8) as u8, hossz as u8];
+    ki.extend_from_slice(torzs);
+    ki
+}
+
+#[test]
+fn a_masolat_a_forras_exif_es_xmp_adatait_kapja() -> Eredmeny {
+    let mappa = probamappa("metaadat")?;
+    let forras = forraskep(&mappa)?;
+    // EXIF 6-os tájolással és XMP régi dátummal a forrásba, a képadat elé
+    let mut torzs = b"II*\0\x08\0\0\0".to_vec();
+    torzs.extend_from_slice(&1u16.to_le_bytes());
+    torzs.extend_from_slice(&0x0112u16.to_le_bytes());
+    torzs.extend_from_slice(&3u16.to_le_bytes());
+    torzs.extend_from_slice(&1u32.to_le_bytes());
+    torzs.extend_from_slice(&6u16.to_le_bytes());
+    torzs.extend_from_slice(&[0, 0]);
+    torzs.extend_from_slice(&0u32.to_le_bytes());
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &torzs].concat());
+    let xmp_szoveg = concat!(
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF ",
+        "xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">",
+        "<rdf:Description rdf:about=\"\" ",
+        "xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" ",
+        "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ",
+        "xmp:ModifyDate=\"2020-01-02T03:04:05+01:00\">",
+        "<dc:subject><rdf:Bag><rdf:li>macska</rdf:li></rdf:Bag></dc:subject>",
+        "</rdf:Description></rdf:RDF></x:xmpmeta>"
+    );
+    let xmp = szegmens(
+        0xE1,
+        &[
+            b"http://ns.adobe.com/xap/1.0/\0".as_slice(),
+            xmp_szoveg.as_bytes(),
+        ]
+        .concat(),
+    );
+    let eredeti = jo(fs::read(&forras))?;
+    let mut uj = eredeti[..2].to_vec();
+    uj.extend_from_slice(&exif);
+    uj.extend_from_slice(&xmp);
+    uj.extend_from_slice(&eredeti[2..]);
+    jo(fs::write(&forras, &uj))?;
+
+    let cel = jo(masolat_mentese(&forras, None))?;
+    let kapott = jo(fs::read(&cel))?;
+    let szegmensek = crate::exportalas::metaadat::szegmensek(&kapott);
+    let exif_kapott = szegmensek
+        .iter()
+        .find(|(_, s)| s[4..].starts_with(b"Exif\0\0"))
+        .ok_or("a másolatban nincs EXIF")?
+        .1;
+    // a tájolás bejegyzés értéke 1 lett, a forgatás beégett
+    let hely = 4 + 6 + 8 + 2 + 8;
+    assert_eq!(&exif_kapott[hely..hely + 2], &[1, 0], "a tájolás nem 1");
+    let xmp_kapott = szegmensek
+        .iter()
+        .find(|(_, s)| s[4..].starts_with(b"http://ns.adobe.com/xap/1.0/\0"))
+        .map(|(_, s)| String::from_utf8_lossy(s).into_owned())
+        .ok_or("a másolatban nincs XMP")?;
+    assert!(xmp_kapott.contains("macska"), "{xmp_kapott}");
+    assert!(!xmp_kapott.contains("2020-01-02"), "{xmp_kapott}");
+    assert!(xmp_kapott.contains("xmp:ModifyDate=\"20"), "{xmp_kapott}");
+    // a forrás érintetlen
+    assert_eq!(jo(fs::read(&forras))?, uj);
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}

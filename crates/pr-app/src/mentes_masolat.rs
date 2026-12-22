@@ -4,8 +4,9 @@
 //! `metadata/copy_signature.py` modulja, futtatva mérve: a másolat neve
 //! `<tő>-001.<kit>` (ütközésnél `-002`, legfeljebb `-4095`), a Mentés másként
 //! fájlválasztója ugyanezt ajánlja fel a kép mappájában, a JPEG-minőség 95, az
-//! ini-be semmi nem kerül. A kimenet EXIF- és XMP-aláírása ("PicasaPy", módosítási
-//! idő, a forrás eredeti ideje) külön szelet; a menübeli bekötés lent van, a mentés
+//! ini-be semmi nem kerül. A forrás EXIF, XMP és IPTC adatai a #603 módján
+//! kerülnek a másolatba (tájolás 1, az XMP dátuma a mentés ideje); a PicasaPy
+//! saját aláírása külön szelet marad. A menübeli bekötés lent van, a mentés
 //! és a fájlválasztó háttérszálon fut, a felület szála csak a célpontot olvassa ki.
 
 use std::fs;
@@ -77,6 +78,7 @@ pub fn masolat_mentese(forras: &Path, cel: Option<&Path>) -> Result<PathBuf, Men
         return Err(MentesHiba::Utkozes);
     }
     let bajtok = kodolt(&cel, &renderelt(forras)?)?;
+    let bajtok = crate::exportalas::metaadat::atvisz(forras, bajtok);
     atomikusan_ir(&cel, &bajtok)?;
     Ok(cel)
 }

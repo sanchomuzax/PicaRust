@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[path = "exportalas_metaadat.rs"]
-mod metaadat;
+pub(crate) mod metaadat;
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {

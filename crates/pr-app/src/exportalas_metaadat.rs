@@ -9,7 +9,8 @@ const EXIF_ID: &[u8] = b"Exif\0\0";
 const XMP_ID: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
 /// A kódolt JPEG a forrás adataival; nem JPEG forrásnál változatlan.
-pub(super) fn atvisz(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
+/// Az export és a másolat mentése is ezt hívja (#603, #601).
+pub(crate) fn atvisz(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
     let Ok(forras_bajt) = std::fs::read(forras) else {
         return kodolt;
     };
@@ -46,7 +47,7 @@ pub(super) fn atvisz(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
 }
 
 /// A SOI utáni szegmensek `(marker, nyers bájtok)` párjai az SOS-ig.
-pub(super) fn szegmensek(adat: &[u8]) -> Vec<(u8, &[u8])> {
+pub(crate) fn szegmensek(adat: &[u8]) -> Vec<(u8, &[u8])> {
     let mut ki = Vec::new();
     let mut hely = 2;
     while hely + 4 <= adat.len() && adat[hely] == 0xFF {
