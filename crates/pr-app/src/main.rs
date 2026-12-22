@@ -25,6 +25,8 @@ mod kepalairas_mentes;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;
+// A Windows valódi (átirányított) rendszermappái (#662).
+mod rendszermappak_windows;
 // A Címkék panel felület nélküli modellje (#311).
 pub mod cimkepanel;
 pub mod idobelyeg;
@@ -167,9 +169,10 @@ use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
     HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, KepalairasAllapot, MappaElem,
-    MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
-    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot,
-    UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    MappakezeloFigyelt, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap,
+    NezetMenuAllapot, PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot,
+    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
+    VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

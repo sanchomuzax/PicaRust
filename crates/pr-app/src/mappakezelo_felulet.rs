@@ -10,17 +10,19 @@ use std::time::Duration;
 
 use pr_scan::mappakezelo::{set_scan_state, ScanAllapot};
 use pr_scan::scanlist::ScanList;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::mappakezelo_megerosites::{
     allapot_azonositobol, Kerelem, Kulcs, Mentes, Munkamenet, Tarolt, Valasz, Vezerlohivas,
 };
 use crate::munkasok::Mappa;
-use crate::{naplo, AppWindow, MappakezeloSor};
+use crate::{naplo, AppWindow, MappakezeloFigyelt, MappakezeloSor};
 
 #[path = "mappakezelo_fa.rs"]
 mod fa;
+#[path = "mappakezelo_gyokerek.rs"]
+mod gyokerek;
 #[cfg(any(windows, test))]
 #[path = "mappakezelo_meghajtok.rs"]
 mod meghajtok;
@@ -41,7 +43,8 @@ enum Uzenet {
 }
 
 pub(super) enum Valtozas {
-    Beallitasok(Vec<String>, Vec<String>),
+    /// A mentett figyelt mappák, a kizárt gyökerek és a láthatóság befoglaló bejegyzései.
+    Beallitasok(Vec<String>, Vec<String>, Vec<String>),
     BeolvasottMappak(Vec<Mappa>),
 }
 
@@ -62,6 +65,8 @@ pub(crate) struct Kezelo {
     elnemitott_visszaallitas: Option<Vec<Kulcs>>,
     sorok: Vec<SorAdat>,
     arcos_mappak: Vec<String>,
+    ismert_gyokerek: Vec<gyokerek::IsmertGyoker>,
+    hianyzo_figyelt: Vec<String>,
     kijelolt: String,
     /// A kiemelés a figyelt mappák listájában van (amíg a fa a sorhoz nem ér), nem a fában.
     kijelolt_a_listaban: bool,
@@ -75,7 +80,7 @@ pub(crate) struct Kezelo {
     /// A párbeszéd listái végig ugyanazok a modellek: a sorelemek (és a rajtuk futó
     /// kattintás) túlélik a frissítést.
     sor_modell: Rc<VecModel<MappakezeloSor>>,
-    figyelt_modell: Rc<VecModel<SharedString>>,
+    figyelt_modell: Rc<VecModel<MappakezeloFigyelt>>,
     /// Hányszor épült újra a párbeszéd sormodellje (a próbák méréséhez).
     #[cfg(test)]
     sor_epitesek: std::cell::Cell<usize>,
@@ -143,6 +148,8 @@ impl Kezelo {
             elnemitott_visszaallitas: None,
             sorok: Vec::new(),
             arcos_mappak: Vec::new(),
+            ismert_gyokerek: Vec::new(),
+            hianyzo_figyelt: Vec::new(),
             kijelolt: String::new(),
             kijelolt_a_listaban: false,
             ugras: Ugras::default(),
@@ -379,6 +386,7 @@ impl Kezelo {
 
     fn mentes_indit(&mut self, app: &AppWindow, regi: Munkamenet, mentes: Mentes) {
         let figyelt = regi.figyelt_lista().to_vec();
+        let korabban_kizart = self.scanlista.excluded.clone();
         let terv = mentes.terv(&figyelt);
         let mut scanlista = self.scanlista.clone();
         let mut kerelmek = Vec::new();
@@ -413,15 +421,20 @@ impl Kezelo {
                 scanlista,
                 regi_sirkovek,
                 elnemitott,
-            );
+            )
+            .map(|adat| adat.befoglalokkal(&gyoker));
             // sikertelen mentés után nincs beolvasás
-            let utana = eredmeny
-                .as_ref()
-                .ok()
-                .map(|adat| (adat.elutasitasok.clone(), adat.scanlista.excluded.clone()));
+            let utana = eredmeny.as_ref().ok().map(|adat| {
+                (
+                    adat.elutasitasok.clone(),
+                    adat.scanlista.excluded.clone(),
+                    korabban_kizart,
+                )
+            });
             let _ = kuldo.send(Uzenet::Mentes(eredmeny));
-            if let Some((elutasitasok, kizart)) = utana {
-                let mappak = ujakat_beolvas(&kerelmek, &elutasitasok, &gyoker, &kizart);
+            if let Some((elutasitasok, kizart, korabban_kizart)) = utana {
+                let mappak =
+                    ujakat_beolvas(&kerelmek, &elutasitasok, &gyoker, &kizart, &korabban_kizart);
                 if !mappak.is_empty() {
                     let _ = kuldo.send(Uzenet::Beolvasva(mappak));
                 }
@@ -493,6 +506,8 @@ impl Kezelo {
                     // az újranyitást is túlélik
                     self.sorok = fat_megorizve(&self.sorok, adat.sorok);
                     self.arcos_mappak = adat.arcos_mappak;
+                    self.ismert_gyokerek = adat.ismert_gyokerek;
+                    self.hianyzo_figyelt = adat.hianyzo_figyelt;
                     if self.kijelolt.is_empty() {
                         self.kijelolt = adat.kezdo_kijeloles;
                     }
@@ -505,6 +520,7 @@ impl Kezelo {
                     valtozasok.push(Valtozas::Beallitasok(
                         self.figyelt.clone(),
                         adat.kizart_gyokerek,
+                        adat.befoglalo_gyokerek,
                     ));
                 }
                 Uzenet::Betoltve(Err(hiba)) => {
@@ -533,6 +549,7 @@ impl Kezelo {
                     valtozasok.push(Valtozas::Beallitasok(
                         self.figyelt.clone(),
                         adat.kizart_gyokerek,
+                        adat.befoglalo_gyokerek,
                     ));
                 }
                 Uzenet::Mentes(Err(hiba)) => {
@@ -576,6 +593,7 @@ impl Kezelo {
             .map(|sor| MappakezeloSor {
                 nev: sor.nev.clone().into(),
                 ut: sor.ut.clone().into(),
+                ikon: sor.ikon.into(),
                 melyseg: sor.melyseg,
                 allapot: crate::mappakezelo_megerosites::allapot_azonosito(self.allapota(&sor.ut))
                     .into(),
@@ -592,11 +610,11 @@ impl Kezelo {
         let figyelt = self
             .munkamenet
             .as_ref()
-            .map_or(self.figyelt.as_slice(), Munkamenet::figyelt_lista)
-            .iter()
-            .map(|ut| ut.as_str().into())
-            .collect();
-        modellt_frissit(&self.figyelt_modell, figyelt);
+            .map_or(self.figyelt.as_slice(), Munkamenet::figyelt_lista);
+        modellt_frissit(
+            &self.figyelt_modell,
+            gyokerek::figyelt_sorok(figyelt, &self.ismert_gyokerek, &self.hianyzo_figyelt),
+        );
     }
 
     fn allapota(&self, ut: &str) -> ScanAllapot {
