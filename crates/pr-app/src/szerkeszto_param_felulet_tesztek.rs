@@ -21,25 +21,6 @@ fn csempe_kozep(sorszam: u32) -> (f32, f32) {
     )
 }
 
-fn kiadas_kep(nev: &str, kep: &RgbImage) -> Result<(), String> {
-    let mut png = Vec::new();
-    image::DynamicImage::ImageRgb8(kep.clone())
-        .write_to(
-            &mut std::io::Cursor::new(&mut png),
-            image::ImageFormat::Png,
-        )
-        .map_err(|hiba| hiba.to_string())?;
-    let mut stdout = std::io::stdout().lock();
-    for (sorszam, darab) in png.chunks(1800).enumerate() {
-        write!(stdout, "KIADASKEP {nev} {sorszam} ").map_err(|hiba| hiba.to_string())?;
-        for bajt in darab {
-            write!(stdout, "{bajt:02x}").map_err(|hiba| hiba.to_string())?;
-        }
-        writeln!(stdout).map_err(|hiba| hiba.to_string())?;
-    }
-    Ok(())
-}
-
 fn csuszka_y(sor_index: u32) -> f32 {
     // Menüsor (29) + felső sáv (46) + fülsáv alja (35) + belső margó (10) +
     // címsor (29 + 8) + előző sorok (sor_index * (44 + 8)) + felirat (17) + sáv közepe (13.5).
@@ -602,7 +583,6 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             .global::<EffektAllapot>()
             .get_param_szinvalaszto_nyitva());
         let picker_rust = p.rajzol();
-        kiadas_kep("szinvalaszto", &picker_rust)?;
         let picker_py = image::open(crate::kepernyokep::picasapy_referencia_fajl(
             "picasapy-effekt-param/color-picker.png",
         )?)

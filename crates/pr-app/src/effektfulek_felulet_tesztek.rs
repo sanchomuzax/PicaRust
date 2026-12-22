@@ -101,6 +101,21 @@ fn mind_kesz(p: &Proba) -> bool {
             .all(|a| a.kep.size().width > 0 && (!a.van_shift || a.shift_kep.size().width > 0))
 }
 
+fn varj_also_csempere(p: &mut Proba, ablakmagassag: u32) -> Result<(), String> {
+    let csempe_teteje = ablakmagassag.saturating_sub(387);
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < hatarido {
+        slint::platform::update_timers_and_animations();
+        p.kezelo.utem(&p.app);
+        let kep = p.rajzol();
+        if kep.get_pixel(11, csempe_teteje).0 == [0xcd, 0xcd, 0xcd] {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err("a 25. csempe nem ért a PicasaPy szerinti alsó helyre".to_owned())
+}
+
 /// Vár a feltételre; a várakozás maga nem rajzol, hogy a háttérszálak haladjanak.
 fn var_csempere(
     p: &mut Proba,
@@ -261,6 +276,9 @@ fn effekt_csempe_shift_visszavonas_ujra_es_ujranyitas() -> Result<(), String> {
                 p.kattint(210.0, undo_y);
                 assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
             }
+            // A képrészlet mérése a 1000x680-as nézőterülethez tartozik.
+            p.ablak.set_size(PhysicalSize::new(1000, 680));
+            let _ = p.rajzol();
             let teljes = vart_reszlet("sepia=1;grain=1;sepia=1;")?;
             if let Err(hiba) = var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
                 nagy_reszlet(&p.rajzol()) == teljes
@@ -435,13 +453,7 @@ fn effekt_hatodik_ful_gorgetheto_es_a_masodik_a_finomhangolas() -> Result<(), St
                 delta_x: 0.0,
                 delta_y: -2000.0,
             });
-            // a görgetés animációja lefut
-            for _ in 0..40 {
-                slint::platform::update_timers_and_animations();
-                p.kezelo.utem(&p.app);
-                let _ = p.rajzol();
-                std::thread::sleep(Duration::from_millis(15));
-            }
+            varj_also_csempere(&mut p, magassag)?;
             // A PicasaPyban a 25. csempe közepe 1000x680-nál (51,338); a rövid ablak magassága
             // ugyanennyivel tolja a görgetési végpontot.
             if magassag == 680 {

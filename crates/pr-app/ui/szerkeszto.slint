@@ -636,7 +636,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     // a 6. fül görgethető, a magassága a panelhez igazodik (PicasaPy)
     property <length> also-tartalek: 148px;
     property <length> effekt-tartalom: EffektAllapot.ful == 5
-        ? 10px + max(92px, min(414px, root.height - root.also-tartalek - 79px)) : 376px;
+        ? max(92px, min(424px, root.height - root.also-tartalek - 79px)) : 376px;
 
     gyakori := EditorTabCommonFixes {
         visible: root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye"
@@ -676,6 +676,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
 
     if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
         && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye": EffektParamPanel {
+        z: 1;
         x: 0px;
         y: 35px;
         width: 280px;

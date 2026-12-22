@@ -42,25 +42,6 @@ fn osszevetesi_sor(
     Ok(())
 }
 
-fn kiadas_kep(nev: &str, kep: &RgbImage) -> Result<(), String> {
-    let mut png = Vec::new();
-    image::DynamicImage::ImageRgb8(kep.clone())
-        .write_to(
-            &mut std::io::Cursor::new(&mut png),
-            image::ImageFormat::Png,
-        )
-        .map_err(|hiba| hiba.to_string())?;
-    let mut stdout = std::io::stdout().lock();
-    for (sorszam, darab) in png.chunks(1800).enumerate() {
-        write!(stdout, "KIADASKEP {nev} {sorszam} ").map_err(|hiba| hiba.to_string())?;
-        for bajt in darab {
-            write!(stdout, "{bajt:02x}").map_err(|hiba| hiba.to_string())?;
-        }
-        writeln!(stdout).map_err(|hiba| hiba.to_string())?;
-    }
-    Ok(())
-}
-
 fn kis_keproi(p: &VagasProba, meret: u32) -> (u32, u32) {
     let (x, y, szel, mag) = p.festett_kep_doboz();
     (
@@ -103,7 +84,6 @@ fn tdd550_crop_alatt_rejti_a_parampanelt_es_a_puckot() -> Result<(), String> {
         } else {
             p.kattint(118.0, 97.0);
             varj_csempekre(&mut p)?;
-            kiadas_kep("vagas-hisztogram", &p.rajzol())?;
             p.kattint(139.0, 349.0); // Lágy fókusz csempéje.
             p.varj("a Lágy fókusz panel megnyílt", |p| {
                 p.app

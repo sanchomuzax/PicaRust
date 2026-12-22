@@ -241,7 +241,8 @@ export component EffektParamPanel inherits Rectangle {
     callback param-spektrum(int, float, float);
     callback alkalmaz();
     callback megse();
-    width: 280px; background: #e2e2e2;
+    width: 280px;
+    background: #00000000;
     // a mutató alatt bezárt előző panel súgója nem maradhat kint
     init => { EffektAllapot.param-sugo = ""; }
     property <int> aktiv-szin: -1;
