@@ -3,6 +3,7 @@
 /// A PicasaPy-ból kinyert felirat programnév-részeit PicaRust alakra cseréli.
 pub(crate) fn felirat(felirat: &str) -> String {
     felirat
+        .replace("PicasaPy-n belül", "PicaRustban")
         .replace("PicasaPy-", "PicaRust")
         .replace("PicasaPy", "PicaRust")
 }
@@ -460,6 +461,10 @@ mod tesztek {
     #[test]
     fn a_nev_ragozasa_es_nevjegyfelirata_helyes() {
         assert_eq!(felirat("A PicasaPy névjegye"), "A PicaRust névjegye");
+        assert_eq!(
+            felirat("Ez csak a PicasaPy-n belül rejti el"),
+            "Ez csak a PicaRustban rejti el"
+        );
         assert_eq!(
             felirat("Mappa hozzáadása a PicasaPy-hoz…"),
             "Mappa hozzáadása a PicaRusthoz…"
