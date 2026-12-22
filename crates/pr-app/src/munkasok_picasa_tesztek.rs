@@ -71,7 +71,7 @@ fn a_kizaras_utani_frissites_a_kizart_agat_es_alfajat_nevezi_meg() -> Result<(),
     let mentett = vec![kizart.to_string_lossy().into_owned()];
 
     let (ki, be) = mpsc::channel();
-    indit_kizaras_utani_frissites(mappak, mentett.clone(), ki);
+    indit_kizaras_utani_frissites(mappak, mentett.clone(), Vec::new(), ki);
     // a szál befejezésére vár, nem rögzített ideig: az eredménye ekkor már a csatornában van
     kizaras_szalak::bevar()?;
     let Eredmeny::Kizaras(eredmeny) = be
@@ -125,5 +125,85 @@ fn ujratoltes_a_mentett_watchedfolders_gyokereit_olvassa() -> Result<(), String>
     assert_eq!(mappak[0].ut, album);
     assert_eq!(mappak[0].fotok.len(), 1);
     assert_eq!(mappak[0].fotok[0].ut, album.join("atvett.png"));
+    Ok(())
+}
+
+/// A közös szabály a mentés utáni frissítésben (#662): a kizárt ős alatti figyelt mappa és az
+/// alfája nem kerül a kiveendők közé, a figyelt mappán belül újra kizárt almappa igen.
+#[test]
+fn a_kizaras_utani_frissites_a_kizart_os_alatti_figyelt_mappat_meghagyja_662() -> Result<(), String>
+{
+    let minta = Minta::uj()?;
+    let kizart = minta.gyoker.join("keptar").join("szulo");
+    let figyelt = kizart.join("figyelt");
+    let alfa = figyelt.join("alfa");
+    let belso_kizart = figyelt.join("titkos");
+    let egyeb = kizart.join("egyeb");
+    let mappak = [&kizart, &figyelt, &alfa, &belso_kizart, &egyeb]
+        .map(|ut| mappa_egy_keppel(ut, "a.jpg"))
+        .to_vec();
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    let mentett_kizart = vec![szoveg(&kizart), szoveg(&belso_kizart)];
+    let mentett_figyelt = vec![szoveg(&figyelt)];
+
+    let (ki, be) = mpsc::channel();
+    indit_kizaras_utani_frissites(mappak, mentett_kizart, mentett_figyelt.clone(), ki);
+    kizaras_szalak::bevar()?;
+    let Eredmeny::Kizaras(eredmeny) = be
+        .try_recv()
+        .map_err(|hiba| format!("nem érkezett meg a kizárás eredménye: {hiba}"))?
+    else {
+        return Err("a háttérszál nem a kizárás eredményét küldte".to_owned());
+    };
+    assert_eq!(eredmeny.befoglalo, mentett_figyelt);
+    assert_eq!(
+        eredmeny.mappak,
+        [kizart, belso_kizart, egyeb].into_iter().collect()
+    );
+    Ok(())
+}
+
+/// Az átvétel utáni újratöltés is a közös szabállyal olvas (#662): a kizárt szülő alatti figyelt
+/// mappa bekerül, a nem figyelt testvére nem.
+#[test]
+fn ujratoltes_a_kizart_szulo_alatti_figyelt_mappat_is_hozza_662() -> Result<(), String> {
+    let minta = Minta::uj()?;
+    // feloldott alap, mert a külön bejárt gyökér útja feloldott
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&minta.gyoker);
+    let gyorstar = alap.join("gyorstar");
+    let szulo = alap.join("szulo");
+    let figyelt = szulo.join("figyelt");
+    let egyeb = szulo.join("egyeb");
+    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
+    for mappa in [&figyelt, &egyeb] {
+        std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+        RgbImage::from_pixel(16, 12, Rgb([22, 88, 140]))
+            .save_with_format(mappa.join("kep.png"), ImageFormat::Png)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    std::fs::write(
+        gyorstar.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[szoveg(&figyelt)]),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        gyorstar.join("scanlist.txt"),
+        pr_scan::scanlist::write_scan_list(&[], &[szoveg(&szulo)], &[]),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let (ki, be) = mpsc::channel();
+    indit_mappak_ujratoltes(alap, gyorstar, ki);
+    let mappak = loop {
+        let eredmeny = be
+            .recv_timeout(Duration::from_secs(3))
+            .map_err(|hiba| format!("nem érkezett meg az újraolvasott képtár: {hiba}"))?;
+        if let Eredmeny::MappakUjratoltes(mappak) = eredmeny {
+            break mappak;
+        }
+    };
+    let utak: Vec<PathBuf> = mappak.into_iter().map(|mappa| mappa.ut).collect();
+    assert_eq!(utak, [figyelt]);
     Ok(())
 }

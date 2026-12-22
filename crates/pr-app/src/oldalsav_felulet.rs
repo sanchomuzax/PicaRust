@@ -14,8 +14,8 @@ use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG};
 use crate::felulet_generalt::KeresoAllapot;
-use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
+use crate::munkasok::figyelt_gyokerek::lathatosag;
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
 use crate::olvasatlan_torles::{OlvasatlanTorlesVarakozas, OlvasatlanTorlo};
@@ -121,6 +121,8 @@ pub(crate) struct OldalsavKezelo {
     rejtett_kepek: HashSet<PathBuf>,
     rejtettek_latszanak: bool,
     pub(super) kizart_gyokerek: Vec<String>,
+    /// A láthatóság befoglaló bejegyzései; a kizárásokkal együtt adják a közös szabályt (#662).
+    pub(super) befoglalo_gyokerek: Vec<String>,
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
     /// Az olvasatlan jelölés indexbeli törlése; nincs gyorstár nélkül.
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
@@ -151,6 +153,7 @@ impl OldalsavKezelo {
             rejtett_kepek: HashSet::new(),
             rejtettek_latszanak: false,
             kizart_gyokerek: Vec::new(),
+            befoglalo_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
             olvasatlan_torlo: None,
             fuggoben_uj_kep_mappak: HashMap::new(),
@@ -217,6 +220,7 @@ impl OldalsavKezelo {
         }
         app.set_oldalsav_mentes_engedelyezett(true);
         self.kizart_gyokerek = indulo.kizart_gyokerek;
+        self.befoglalo_gyokerek = indulo.befoglalo_gyokerek;
         if !self.nezet_sorok.is_empty() {
             self.frissit_adatok();
         }
@@ -324,21 +328,31 @@ impl OldalsavKezelo {
         (self.iro.clone(), self.olvasatlan_torles_varakozas())
     }
 
-    fn alkalmaz_mappakezelo(
+    /// A Mappakezelő mentett bejegyzéseinek átvétele. Igaz, ha a láthatóság szabálya úgy
+    /// változott, hogy a képtárból mappát kell kivenni.
+    pub(super) fn alkalmaz_mappakezelo(
         &mut self,
         app: &AppWindow,
         figyelt: Vec<String>,
         kizart: Vec<String>,
+        befoglalo: Vec<String>,
     ) -> bool {
         self.modell.frissit_figyelt_gyokerek(figyelt);
-        let kizart_valtozott = self.kizart_gyokerek != kizart;
+        let valtozott = self.kizart_gyokerek != kizart
+            || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
         self.kizart_gyokerek = kizart;
+        self.befoglalo_gyokerek = befoglalo;
         self.frissit_adatok();
         self.szinkronizal(app);
-        kizart_valtozott
+        valtozott
     }
 
-    fn hozzaad_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+    /// A közös láthatósági szabály a mentett bejegyzésekből (#662).
+    pub(super) fn lathatosag(&self) -> pr_scan::Lathatosag {
+        lathatosag(&self.befoglalo_gyokerek, &self.kizart_gyokerek)
+    }
+
+    pub(super) fn hozzaad_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
         for sor in oldalsav::rendezesi_sorok_mappakbol(mappak) {
             if let Some(regi) = self.nezet_sorok.iter_mut().find(|elem| elem.ut == sor.ut) {
                 *regi = sor;
@@ -351,11 +365,11 @@ impl OldalsavKezelo {
     }
 
     fn frissit_adatok(&mut self) {
-        let gyokerek = &self.kizart_gyokerek;
-        let sorok = self.nezet_sorok.iter().filter(|sor| {
-            let ut = Path::new(&sor.ut);
-            !gyokerek.iter().any(|gyoker| ut.starts_with(gyoker))
-        });
+        let szabaly = self.lathatosag();
+        let sorok = self
+            .nezet_sorok
+            .iter()
+            .filter(|sor| szabaly.latszik(Path::new(&sor.ut)));
         let (lathato, rejtett) = rejtett_szerint(
             sorok,
             &self.rejtett_mappak,
@@ -389,39 +403,6 @@ impl OldalsavKezelo {
         }
         self.borito_kerve.insert(mappa, foto.clone());
         true
-    }
-}
-
-impl super::Kezelo {
-    /// A Mappakezelő eredményének átvétele: az oldalsáv azonnal követi a beállításokat, a
-    /// frissen beolvasott mappák pedig a rácsba is bekerülnek.
-    pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: Valtozas) {
-        match valtozas {
-            Valtozas::Beallitasok(figyelt, kizart) => {
-                let kizart_valtozott = self
-                    .oldalsav_kezelo
-                    .borrow_mut()
-                    .alkalmaz_mappakezelo(app, figyelt, kizart);
-                if kizart_valtozott && self.gyorstar.is_some() {
-                    let kizart = self.oldalsav_kezelo.borrow().kizart_gyokerek.clone();
-                    let mappak = self.teljes_konyvtar();
-                    crate::munkasok::picasa::indit_kizaras_utani_frissites(
-                        mappak,
-                        kizart,
-                        self.eredmeny_ki.clone(),
-                    );
-                }
-            }
-            Valtozas::BeolvasottMappak(mappak) => {
-                self.oldalsav_kezelo
-                    .borrow_mut()
-                    .hozzaad_mappak(app, &mappak);
-                self.felvesz(
-                    app,
-                    mappak.into_iter().map(super::UtemezettMappa::uj).collect(),
-                );
-            }
-        }
     }
 }
 

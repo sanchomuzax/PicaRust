@@ -436,3 +436,44 @@ fn a_relativ_gyoker_nem_olvasodik_be_masodszor_a_figyelt_utak_miatt() -> Result<
     );
     Ok(())
 }
+
+/// A közös szabály a bejárásban (#662): a kizárt képtárgyökér alatt a figyelt, a "Keresés mindig"
+/// és a "Keresés egyszer" mappa is beolvasódik, induláskor és a figyelő körében is; a bejegyzés
+/// nélküli mappák nem.
+#[test]
+fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hozza_662(
+) -> Result<(), String> {
+    use crate::munkasok::figyelt_gyokerek::{
+        indulo_beallitas, kizart_a_sajat_adatmappaval, mappafigyelo_lepes,
+    };
+
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let figyelt = vec![szoveg(&e.gyoker.join("kizart").join("alatta"))];
+    iras(
+        &e.gyorstar.join("watchedfolders.txt"),
+        &pr_scan::watched::write_watched_folders(&figyelt),
+    )?;
+    // a scanlist: `keptar/egyszer` előtag nélkül, `keptar/mindig` `+`, maga a képtár `-`
+    scanlistat_ir(&e, std::slice::from_ref(&e.gyoker))?;
+    let vart = ["keptar/egyszer", "keptar/kizart/alatta", "keptar/mindig"];
+
+    let beallitas = indulo_beallitas(&e.gyorstar, &e.gyoker);
+    let kizart = kizart_a_sajat_adatmappaval(&beallitas.kizart_gyokerek, &e.gyorstar);
+    let indulo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &beallitas.befoglalo_gyokerek, &kizart);
+    assert_eq!(nevek(&e, &indulo)?, vart, "az induló beolvasás mást talált");
+
+    let (ki, be) = mpsc::channel();
+    let (mut elozo, mut ismert) = (Vec::new(), HashSet::new());
+    assert_eq!(
+        mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        Some(true),
+        "a figyelő köre nem jelzett változást"
+    );
+    assert_eq!(nevek(&e, &elozo)?, vart, "a figyelő köre mást talált");
+    let Ok(Eredmeny::Valtozasok { mappak, .. }) = be.try_recv() else {
+        return Err("a figyelő köre nem küldött változást".to_owned());
+    };
+    assert_eq!(nevek(&e, &mappak)?, vart);
+    Ok(())
+}
