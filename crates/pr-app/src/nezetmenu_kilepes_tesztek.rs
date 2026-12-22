@@ -188,8 +188,72 @@ fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() ->
         "a kilépés nem várta meg a határidőt: {osszesen:?}"
     );
     assert!(
-        osszesen < Duration::from_millis(2700),
+        osszesen <= Duration::from_millis(2000),
         "a beállításmentés és a törlés külön-külön várt a határidőre: {osszesen:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_fuggoben_olvasatlan_mentese_a_beallitas_varakozasa_alatt_elindul_538() -> Result<(), String> {
+    let p = Proba::uj("kilepes_olvasottsag_mentese_beallitas", alap_mappak(), &[])?;
+    let iro = p
+        .kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .iro
+        .clone()
+        .ok_or("nincs beállításíró")?;
+    let varakozas = p
+        .kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .olvasatlan_torles_varakozas()
+        .ok_or("nincs olvasatlan-törlési várakozás")?;
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+    let mappa = PathBuf::from("/teszt/keptar/zeta");
+    let kep = mappa.join("kilepes-kozbeni-kep.jpg");
+    olvasatlan_mappa_elokeszites(&p, &mappa)?;
+    {
+        let mut oldalsav = p.kezelo.oldalsav_kezelo.borrow_mut();
+        oldalsav.uj_kepek_erkeztek(std::slice::from_ref(&kep));
+        oldalsav.olvasatlan_torlese(&mappa.to_string_lossy());
+    }
+
+    // a beállításíró a teljes kilépési keretnél tovább foglalt; a kilépő szál jelzi a kiírást
+    let kiirva = crate::olvasatlan_torles::teszt_kilepo_iras_jelzo(&index_ut);
+    iro.kesleltet(Duration::from_millis(2500));
+    iro.ment(vec![(
+        crate::beallitas_tar::KULCS_OLDALSAV_SZELESSEG,
+        crate::mappalista_nezet::TaroltErtek::Szoveg("300".to_owned()),
+    )]);
+    let kezdet = Instant::now();
+    oldalsav_felulet::varj_kilepeskor(Some(&iro), Some(&varakozas), None);
+    let eltelt = kezdet.elapsed();
+
+    let mentett = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
+    let kiirva = kiirva
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("a kilépő szál nem írta ki a függő fájlt: {hiba}"))?;
+    varakozas.kivar();
+    iro.kivar();
+    assert!(
+        eltelt <= Duration::from_millis(2000),
+        "a közös bezárási határidő túllépett: {eltelt:?}"
+    );
+    let kiiras_ideje = kiirva.saturating_duration_since(kezdet);
+    assert!(
+        kiiras_ideje < crate::beallitas_tar::KILEPESI_VARAKOZASI_KERET,
+        "a TSV a beállításíró várakozása alatt íródjon ki, ne utána: {kiiras_ideje:?}"
+    );
+    assert_eq!(
+        mentett,
+        vec![crate::olvasatlan_torles::FuggobenOlvasott {
+            mappa,
+            kepek: vec![kep],
+            ujabb_kep: false,
+        }],
+        "a TSV mentésének el kell indulnia a beállításíró várakozása előtt"
     );
     Ok(())
 }

@@ -18,6 +18,7 @@ use crate::diavetites::{
 };
 use crate::diavetites_atmenet::{ora, AtmenetAllapot};
 use crate::diavetites_ikonok;
+use crate::diavetites_kijelzo::{self, KiadottKep};
 use crate::felulet::kereses_felulet::ikonok as kereses_ikonok;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
 use crate::felulet::racs_felulet;
@@ -41,6 +42,7 @@ pub(crate) struct DiavetitesKezelo {
     volt_teljes_kepernyo: bool,
     kepek: HashMap<PathBuf, Pixelek>,
     kep_sorrend: VecDeque<PathBuf>,
+    kiadott: KiadottKep,
     kert: HashSet<PathBuf>,
     /// Nem dekódolható képek: amíg a dia az aktuális vagy a következő, nem kérjük újra (#441).
     hibas: HashSet<PathBuf>,
@@ -64,6 +66,7 @@ impl DiavetitesKezelo {
             volt_teljes_kepernyo: false,
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
+            kiadott: KiadottKep::default(),
             kert: HashSet::new(),
             hibas: HashSet::new(),
             atmenet: None,
@@ -84,6 +87,7 @@ impl DiavetitesKezelo {
             self.hibas.insert(ut.to_path_buf());
         }
         if let Some(pixelek) = kep {
+            self.kiadott.elavult(ut);
             if !self.kepek.contains_key(ut) {
                 self.kep_sorrend.push_back(ut.to_path_buf());
             }
@@ -268,6 +272,7 @@ impl DiavetitesKezelo {
         self.elozo_mozgas = None;
         // a következő indítás a sérült képeket is újra megpróbálja
         self.hibas.clear();
+        self.kiadott.torol();
 
         let idorend = app.global::<IdorendAllapot>();
         idorend.set_zarodik(false);
@@ -302,7 +307,8 @@ impl DiavetitesKezelo {
 
     fn dia_kep(&mut self, dia: &DiaElem) -> Option<Image> {
         if let Some(pix) = self.kepek.get(&dia.ut) {
-            return Some(kep_slintbe(&forgatott_pixelek(pix, dia.forgatas)));
+            let keszit = || kep_slintbe(&forgatott_pixelek(pix, dia.forgatas));
+            return Some(self.kiadott.kep(&dia.ut, dia.forgatas, keszit));
         }
         self.kepet_ker(&dia.ut);
         // A PicasaPy-ban a sérült dia fekete: a rács bélyegképe és helyőrzője sem látszik.
@@ -716,6 +722,7 @@ pub(crate) fn bekot(
     felulet.set_nyil_le_ikon(diavetites_ikonok::nyil_le());
     felulet.set_nagyito_ikon(kereses_ikonok::nagyito());
     felulet.set_hosszu_kotojel_ikon(diavetites_ikonok::hosszu_kotojel());
+    diavetites_kijelzo::bekot(&felulet);
 
     let kezelo = Rc::new(RefCell::new(DiavetitesKezelo::uj(
         app,

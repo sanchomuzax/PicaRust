@@ -67,6 +67,12 @@ impl Kezelo {
         )
     }
 
+    /// A képernyőkép útja nem köti be a néző visszahívásait, a képaláírás sávja e nélkül üres
+    /// maradna (#610).
+    pub(crate) fn bekot_kepalairast(&self, app: &AppWindow) {
+        kepalairas::bekot(app, &self.allapot, &self.eredmeny_ki, None);
+    }
+
     pub(crate) fn varj_nagy_kepre(
         &mut self,
         app: &AppWindow,
