@@ -26,6 +26,16 @@ pub(crate) fn teszt_olvasottra_hiba_egyszer() {
     TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.set(true));
 }
 
+fn indexbeli_olvasottra_allitas(index: &mut Index, mappa: &Path) -> Result<bool, Hiba> {
+    #[cfg(test)]
+    if TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.replace(false)) {
+        return Err(Hiba::Lekerdezes(
+            "szimulált olvasottra állítási hiba".to_owned(),
+        ));
+    }
+    index.olvasottra_allit(mappa)
+}
+
 /// A mappák ini-fájljai a bejárás szerint (`pr_scan`, `pr_index`).
 const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
 /// Ennyi egymás utáni indexhiba után a lista index nélkül, az ini-kből készül el. A programon
@@ -267,15 +277,24 @@ impl AlbumForras {
             let _ = self.ujabb_kepet_jelol(&ujabb_kepek);
         }
         frissites?;
+        let mut sikeres_olvasottra_mappak = HashSet::new();
+        let mut olvasottra_hiba = None;
         for mappa in &utolag_olvasottra {
-            #[cfg(test)]
-            if TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.replace(false)) {
-                return Err(Hiba::Lekerdezes(
-                    "szimulált olvasottra állítási hiba".to_owned(),
-                ));
+            match indexbeli_olvasottra_allitas(&mut index, mappa) {
+                Ok(_) => {
+                    sikeres_olvasottra_mappak.insert(mappa.clone());
+                }
+                Err(hiba) => {
+                    naplo(&format!(
+                        "a függő olvasott mappa indexbeli törlése nem sikerült: {hiba}"
+                    ));
+                    if olvasottra_hiba.is_none() {
+                        olvasottra_hiba = Some(hiba);
+                    }
+                }
             }
-            index.olvasottra_allit(mappa)?;
         }
+        let volt_olvasottra_hiba = olvasottra_hiba.is_some();
         if !fuggoben_olvasott.is_empty() {
             let ujabb_mappak: HashSet<PathBuf> = ujabb_kepek
                 .iter()
@@ -283,6 +302,9 @@ impl AlbumForras {
                 .collect();
             let feldolgozott = fuggoben_olvasott
                 .iter()
+                .filter(|tetel| {
+                    !volt_olvasottra_hiba || sikeres_olvasottra_mappak.contains(&tetel.mappa)
+                })
                 .cloned()
                 .map(|mut tetel| {
                     tetel.ujabb_kep |= ujabb_mappak.contains(&tetel.mappa);
@@ -296,6 +318,9 @@ impl AlbumForras {
                     "a feldolgozott függő olvasott mappák törlése nem sikerült: {hiba}"
                 ));
             }
+        }
+        if let Some(hiba) = olvasottra_hiba {
+            return Err(hiba);
         }
         // a jelölést a frissítés írja (új kép), ezért csak utána olvasható; a keresőszál is
         // frissít, így a jelölés az indexben él, nem az induló összevetésben
@@ -691,3 +716,7 @@ pub(crate) fn albumlista_beolvas(
 #[cfg(test)]
 #[path = "albumok_olvasas_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "albumok_olvasas_664_tesztek.rs"]
+mod tesztek_664;

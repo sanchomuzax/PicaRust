@@ -164,16 +164,19 @@ impl OlvasatlanTorlesVarakozas {
 
     /// Kilépéskor megvárja a futó és a függő újratörléseket, legfeljebb a megadott időtartamig.
     pub(crate) fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
+        if self
+            .kilepesi_varakozas_elindult
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return None;
+        }
         self.kilepo_munkat_indit();
         let (aktiv, kesz) = &*self.aktiv;
         let mut aktiv = aktiv.lock().unwrap_or_else(PoisonError::into_inner);
         if *aktiv == 0 {
-            return None;
-        }
-        if self
-            .kilepesi_varakozas_elindult
-            .swap(true, Ordering::AcqRel)
-        {
+            self.kilepesi_varakozas_elindult
+                .store(false, Ordering::Release);
             return None;
         }
         let hatar = Instant::now() + hatarido;
@@ -417,14 +420,20 @@ fn kilepo_torles_vegrehajt(
         let _ = jelzo.send(Instant::now());
     }
     let _sor = index_sor::sorra_var(&varakozas.index_ut);
-    let mut minden_torolheto = true;
+    let mut feldolgozott = Vec::new();
     match Index::megnyit(&varakozas.index_ut) {
         Ok(mut index) => {
             for (mappa, uj_kepek) in hatralevo {
-                let torles_sikeres = match index.olvasottra_allit(mappa) {
+                #[cfg(test)]
+                let torles_eredmeny =
+                    tesztek::kilepo_olvasottra_allit(&mut index, &varakozas.index_ut, mappa);
+                #[cfg(not(test))]
+                let torles_eredmeny = index
+                    .olvasottra_allit(mappa)
+                    .map_err(|hiba| hiba.to_string());
+                let torles_sikeres = match torles_eredmeny {
                     Ok(_) => true,
                     Err(hiba) => {
-                        minden_torolheto = false;
                         naplo(&format!(
                             "az olvasatlan jelölés kilépéskori törlése nem sikerült: {hiba}"
                         ));
@@ -436,8 +445,12 @@ fn kilepo_torles_vegrehajt(
                         kepek.into_iter().map(|kep| kep.ut).collect();
                     uj_kepek.iter().all(|kep| ismert.contains(kep))
                 });
-                if !torles_sikeres || !mind_indexelt {
-                    minden_torolheto = false;
+                if torles_sikeres && mind_indexelt {
+                    feldolgozott.push(FuggobenOlvasott {
+                        mappa: mappa.clone(),
+                        kepek: uj_kepek.clone(),
+                        ujabb_kep: false,
+                    });
                 }
             }
         }
@@ -445,19 +458,14 @@ fn kilepo_torles_vegrehajt(
             naplo(&format!(
                 "az index megnyitása kilépéskor nem sikerült: {hiba}"
             ));
-            minden_torolheto = false;
         }
     }
-    if minden_torolheto {
-        let feldolgozott: Vec<FuggobenOlvasott> = hatralevo
-            .iter()
-            .map(|(mappa, kepek)| FuggobenOlvasott {
-                mappa: mappa.clone(),
-                kepek: kepek.clone(),
-                ujabb_kep: false,
-            })
-            .collect();
-        let _ = fuggoben_olvasott_torol(&varakozas.index_ut, &feldolgozott);
+    if !feldolgozott.is_empty() {
+        if let Err(hiba) = fuggoben_olvasott_torol(&varakozas.index_ut, &feldolgozott) {
+            naplo(&format!(
+                "a sikeresen feldolgozott kilépési jelölések TSV-törlése nem sikerült: {hiba}"
+            ));
+        }
     }
 }
 
@@ -522,6 +530,12 @@ fn fuggoben_olvasott_ir(
 ) -> std::io::Result<()> {
     let _zar = fuggoben_fajl_zar();
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
+    let friss_mappak: HashSet<PathBuf> = tetelek.iter().map(|(mappa, _)| mappa.clone()).collect();
+    for tetel in &mut meglevo {
+        if friss_mappak.contains(&tetel.mappa) {
+            tetel.ujabb_kep = false;
+        }
+    }
     meglevo.extend(tetelek.iter().map(|(mappa, kepek)| FuggobenOlvasott {
         mappa: mappa.clone(),
         kepek: kepek.clone(),
@@ -756,8 +770,8 @@ pub(crate) fn teszt_fuggoben_iras_hiba_egyszer(index_ut: &Path) {
         .insert(index_ut.to_path_buf(), true);
 }
 
-/// A sikeresen feldolgozott pillanatképeket veszi ki, az időközben hozzáírtakat megtartja. Az
-/// újabb kép jelzője nem számít: a bejegyzés akkor is kész, ha a jelölése nem jutott lemezre.
+/// A sikeresen feldolgozott képeket veszi ki, az időközben hozzáírtakat megtartja. Az újabb kép
+/// jelzője nem számít: a feldolgozott képek akkor is kivehetők, ha a jelölés nem jutott lemezre.
 pub(crate) fn fuggoben_olvasott_torol(
     index_ut: &Path,
     tetelek: &[FuggobenOlvasott],
@@ -765,18 +779,17 @@ pub(crate) fn fuggoben_olvasott_torol(
     let _zar = fuggoben_fajl_zar();
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
     for tetel in tetelek {
-        let egyezik =
-            |elem: &FuggobenOlvasott| elem.mappa == tetel.mappa && elem.kepek == tetel.kepek;
-        if let Some(hely) = meglevo.iter().position(egyezik) {
-            meglevo.remove(hely);
+        for elem in meglevo.iter_mut().filter(|elem| elem.mappa == tetel.mappa) {
+            elem.kepek.retain(|kep| !tetel.kepek.contains(kep));
         }
+        meglevo.retain(|elem| elem.mappa != tetel.mappa || !elem.kepek.is_empty());
     }
     fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)
 }
 
 #[cfg(test)]
 #[path = "olvasatlan_torles_tesztek.rs"]
-mod tesztek;
+pub(crate) mod tesztek;
 
 #[cfg(test)]
 #[path = "olvasatlan_torles_538_tesztek.rs"]

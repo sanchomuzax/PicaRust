@@ -4,6 +4,42 @@ use super::*;
 
 struct TesztKonyvtar(PathBuf);
 
+static KILEPO_OLVASOTTRA_HIBAK: std::sync::OnceLock<Mutex<HashSet<(PathBuf, PathBuf)>>> =
+    std::sync::OnceLock::new();
+
+pub(super) fn kilepo_olvasottra_allit(
+    index: &mut Index,
+    index_ut: &Path,
+    mappa: &Path,
+) -> Result<bool, String> {
+    if KILEPO_OLVASOTTRA_HIBAK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(index_ut.to_path_buf(), mappa.to_path_buf()))
+    {
+        return Err("szimulált kilépéskori olvasottra állítási hiba".to_owned());
+    }
+    index
+        .olvasottra_allit(mappa)
+        .map_err(|hiba| hiba.to_string())
+}
+
+fn teszt_kilepo_olvasottra_hiba_egyszer(index_ut: &Path, mappa: &Path) {
+    KILEPO_OLVASOTTRA_HIBAK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert((index_ut.to_path_buf(), mappa.to_path_buf()));
+}
+
+pub(crate) fn teszt_fuggoben_olvasott_ir(
+    index_ut: &Path,
+    tetelek: &[(PathBuf, Vec<PathBuf>)],
+) -> std::io::Result<()> {
+    super::fuggoben_olvasott_ir(index_ut, tetelek)
+}
+
 impl TesztKonyvtar {
     fn uj() -> Result<Self, String> {
         static SORSZAM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -203,11 +239,10 @@ fn nem_utf8_nevu_mappa_a_fuggo_fajlbol_bajtra_pontosan_jon_vissza_538() -> Resul
     Ok(())
 }
 
-/// A lelet 1.5 pontja: ugyanahhoz a mappához egyetlen bejegyzés íródik, és az újabb kép jelzője
-/// az összevonás után is megmarad.
+/// A friss kilépési mentés egyesíti a képeket, de felülírja az előző munkamenet jelzőjét.
 #[test]
-fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megmarad_538(
-) -> Result<(), String> {
+fn azonos_mappa_kovetkezo_kilepesi_mentese_torli_a_regi_ujabb_kep_jelzot_538() -> Result<(), String>
+{
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
     let mappa = konyvtar.0.join("közös mappa");
@@ -216,7 +251,7 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
     let masik_mappa = konyvtar.0.join("másik mappa");
     let masik_kep = masik_mappa.join("c.jpg");
 
-    // az első kilépés bejegyzése mellé a következő indulás újabb képet jegyzett fel
+    // a korábbi kilépés után újabb kép érkezett a mappába
     fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![elso_kep.clone()])])
         .map_err(|hiba| hiba.to_string())?;
     fuggoben_olvasott_ujabb_kep_jelol(
@@ -228,7 +263,7 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
         }],
     )
     .map_err(|hiba| hiba.to_string())?;
-    // a második kilépés ugyanarra a mappára ír, az első képet megismételve
+    // az új megnyitás után a második kilépés mindkét megnyitott képet írja
     fuggoben_olvasott_ir(
         &index_ut,
         &[
@@ -241,15 +276,14 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
     let nyers = std::fs::read_to_string(fuggoben_olvasott_ut(&index_ut))
         .map_err(|hiba| hiba.to_string())?;
     let mappa_sor = format!("M\t{}", hexbe(&mappa));
-    let jelolt_sor = format!("{mappa_sor}\tU");
     let mappasorok: Vec<&str> = nyers
         .lines()
         .filter(|sor| sor.starts_with(&mappa_sor))
         .collect();
     assert_eq!(
         mappasorok,
-        vec![jelolt_sor.as_str()],
-        "ugyanahhoz a mappához egyetlen, újabb képpel jelölt sor tartozzon a fájlban"
+        vec![mappa_sor.as_str()],
+        "az új megnyitás után a korábbi U jelző nem maradhat meg"
     );
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),
@@ -257,7 +291,7 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
             FuggobenOlvasott {
                 mappa,
                 kepek: vec![elso_kep, masodik_kep],
-                ujabb_kep: true,
+                ujabb_kep: false,
             },
             FuggobenOlvasott {
                 mappa: masik_mappa,
@@ -294,6 +328,244 @@ fn a_tobbszoros_fuggo_bejegyzes_olvasaskor_is_osszevonodik_538() -> Result<(), S
             ujabb_kep: true,
         }],
         "ha bármelyik bejegyzésnél van újabb kép, az összevont mappa is jelölt"
+    );
+    Ok(())
+}
+
+#[test]
+fn olvasatlan_ujabb_megnyitas_kilep_ujraindul_es_az_indexben_olvasott_marad_664(
+) -> Result<(), String> {
+    use crate::munkasok::{Foto, Mappa};
+
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa = konyvtar.0.join("megnyitott mappa");
+    std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    let elso_kep = mappa.join("a.jpg");
+    let uj_kep = mappa.join("b.jpg");
+    std::fs::write(&elso_kep, b"a").map_err(|hiba| hiba.to_string())?;
+    std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    let mappa_adat = Mappa {
+        ut: mappa.clone(),
+        nev: "megnyitott mappa".to_owned(),
+        fotok: vec![
+            Foto {
+                ut: elso_kep.clone(),
+                meret: 1,
+                mtime_ns: 1,
+            },
+            Foto {
+                ut: uj_kep.clone(),
+                meret: 1,
+                mtime_ns: 2,
+            },
+        ],
+    };
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(std::slice::from_ref(&mappa_adat))
+        .map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasatlanra_allit(&mappa)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+
+    fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![elso_kep.clone()])])
+        .map_err(|hiba| hiba.to_string())?;
+    fuggoben_olvasott_ujabb_kep_jelol(
+        &index_ut,
+        &[FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![elso_kep.clone()],
+            ujabb_kep: true,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let mentett_index = konyvtar.0.join("index.sqlite.bak");
+    std::fs::rename(&index_ut, &mentett_index).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    let varakozas = OlvasatlanTorlesVarakozas::uj(index_ut.clone());
+    varakozas
+        .ujratorlendo
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            "mappa".to_owned(),
+            (mappa.clone(), vec![elso_kep.clone(), uj_kep.clone()]),
+        );
+    varakozas.varando.store(true, Ordering::Release);
+    assert_eq!(
+        varakozas.varj_kilepeskor(Duration::from_secs(2)),
+        Some(true)
+    );
+    varakozas.kivar();
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![elso_kep.clone(), uj_kep.clone()],
+            ujabb_kep: false,
+        }],
+        "az új kilépési mentés írja felül a régi U jelzőt és egyesíti a megnyitott képeket"
+    );
+
+    std::fs::remove_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    std::fs::rename(&mentett_index, &index_ut).map_err(|hiba| hiba.to_string())?;
+    let mut ujraindult = crate::albumok_olvasas::AlbumForras::uj(&konyvtar.0);
+    ujraindult.olvas(&[mappa_adat]);
+    assert!(
+        ujraindult.indulo_olvasatlan().is_empty(),
+        "az újraindítás a frissen megnyitott mappát olvasottnak állítja"
+    );
+    Ok(())
+}
+
+#[test]
+fn olvasatlan_torles_az_osszevont_bejegyzesbol_csak_a_feldolgozott_kepeket_veszi_ki_664(
+) -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa = konyvtar.0.join("közös mappa");
+    let elso_kep = mappa.join("a.jpg");
+    let masodik_kep = mappa.join("b.jpg");
+    fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![elso_kep.clone()])])
+        .map_err(|hiba| hiba.to_string())?;
+    fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![masodik_kep.clone()])])
+        .map_err(|hiba| hiba.to_string())?;
+
+    fuggoben_olvasott_torol(
+        &index_ut,
+        &[FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![masodik_kep],
+            ujabb_kep: false,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa,
+            kepek: vec![elso_kep],
+            ujabb_kep: false,
+        }],
+        "a feldolgozott kép törlődik az összevont sorból, a még függő kép megmarad"
+    );
+    Ok(())
+}
+
+#[test]
+fn olvasatlan_kilepesi_varakozas_masodik_hivasa_nem_indit_munkat_664() -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let varakozas = OlvasatlanTorlesVarakozas::uj(index_ut.clone());
+    varakozas.aktiv_novel();
+    assert_eq!(
+        varakozas.varj_kilepeskor(Duration::ZERO),
+        Some(false),
+        "az első kilépési várakozás kifutott"
+    );
+    let mappa = konyvtar.0.join("megnyitott mappa");
+    varakozas
+        .ujratorlendo
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            "mappa".to_owned(),
+            (mappa.clone(), vec![mappa.join("a.jpg")]),
+        );
+    varakozas.varando.store(true, Ordering::Release);
+
+    let sor = index_sor::sorra_var(&index_ut);
+    assert_eq!(varakozas.varj_kilepeskor(Duration::ZERO), None);
+    let aktiv = *varakozas
+        .aktiv
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    drop(sor);
+    varakozas.munka_kesz();
+    varakozas.kivar();
+    assert_eq!(aktiv, 1, "a második hívás nem indíthat kilépő szálat");
+    Ok(())
+}
+
+#[test]
+fn olvasatlan_kilepeskor_a_sikeres_mappak_tsv_sorai_hiba_mellett_is_torlodnek_664(
+) -> Result<(), String> {
+    use crate::munkasok::{Foto, Mappa};
+
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let sikeres = konyvtar.0.join("a-sikeres");
+    let hibas = konyvtar.0.join("b-hibas");
+    let sikeres_kep = sikeres.join("a.jpg");
+    let hibas_kep = hibas.join("b.jpg");
+    for (mappa, kep) in [(&sikeres, &sikeres_kep), (&hibas, &hibas_kep)] {
+        std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+        std::fs::write(kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    }
+    let mappak = [
+        Mappa {
+            ut: sikeres.clone(),
+            nev: "sikeres".to_owned(),
+            fotok: vec![Foto {
+                ut: sikeres_kep.clone(),
+                meret: 8,
+                mtime_ns: 1,
+            }],
+        },
+        Mappa {
+            ut: hibas.clone(),
+            nev: "hibas".to_owned(),
+            fotok: vec![Foto {
+                ut: hibas_kep.clone(),
+                meret: 8,
+                mtime_ns: 1,
+            }],
+        },
+    ];
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
+    for mappa in &mappak {
+        index
+            .olvasatlanra_allit(&mappa.ut)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    drop(index);
+
+    let varakozas = OlvasatlanTorlesVarakozas::uj(index_ut.clone());
+    varakozas
+        .ujratorlendo
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .extend([
+            ("sikeres".to_owned(), (sikeres, vec![sikeres_kep])),
+            ("hibas".to_owned(), (hibas.clone(), vec![hibas_kep.clone()])),
+        ]);
+    varakozas.varando.store(true, Ordering::Release);
+    teszt_kilepo_olvasottra_hiba_egyszer(&index_ut, &hibas);
+    assert_eq!(
+        varakozas.varj_kilepeskor(Duration::from_secs(2)),
+        Some(true)
+    );
+    varakozas.kivar();
+
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        index.olvasatlan_mappak().map_err(|hiba| hiba.to_string())?,
+        std::collections::HashSet::from([hibas.clone()]),
+        "a hibás mappa olvasatlan marad, a másik olvasottra áll"
+    );
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa: hibas,
+            kepek: vec![hibas_kep],
+            ujabb_kep: false,
+        }],
+        "a sikertelen mappa függő sora megmarad, a másik sikeres sora törlődik"
     );
     Ok(())
 }
