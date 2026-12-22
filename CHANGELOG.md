@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.70.0] - 2026-12-22
+
+- Előkészület az Exportáláshoz (a menüpont még nem választható): az exportált kép megőrzi a forrás EXIF, XMP és IPTC adatait, javított tájolással (#603).
+- A Retusálás ecsetköre vágott képen is akkora, mint a ténylegesen javított folt (#615).
+
 ## [0.69.0] - 2026-12-21
 
 - A képnéző háttere középszürke lett, a kép körül margó van, ahogy a PicasaPy-ban, és a fájl elérési útja már nem takarja a fotót (#608).
