@@ -1,0 +1,26 @@
+megnyitas-ures index=0 mezo='' fokusz=False helyorzo=True kuka=False nyitva=True
+megnyitas-felirattal index=1 mezo='Tóparti nyár a hegyek alatt' fokusz=False helyorzo=False kuka=True nyitva=True
+megnyitas-png-ini index=2 mezo='Régi felirat' fokusz=False helyorzo=False kuka=True nyitva=True
+kattintas-utan index=0 mezo='' fokusz=True helyorzo=False kuka=False nyitva=True
+gepeles-utan index=0 mezo='Uj felirat' fokusz=True helyorzo=False kuka=True nyitva=True
+nyil-szokoz-delete-szerkesztes-kozben index=0 mezo='Uj felirat ' fokusz=True helyorzo=False kuka=True nyitva=True
+enter-utan index=0 mezo='Uj felirat' fokusz=False helyorzo=False kuka=True nyitva=False
+enter-utan-lemez iptc='Uj felirat' ini='[c-ini.png]\r\ncaption=Régi felirat\r\n[a-ures.jpg]\r\nbackuphash=N\r\n'
+esc-utan index=0 mezo='Uj felirat' fokusz=False helyorzo=False kuka=True nyitva=True
+esc-utan-lemez iptc='Uj felirat'
+valtozatlan-enter irt=False
+fotora-kattintas-utan index=2 mezo='PNG felirat' fokusz=False helyorzo=False kuka=True nyitva=True
+fotora-kattintas-lemez ini='[c-ini.png]\r\ncaption=PNG felirat\r\nbackuphash=N\r\n[a-ures.jpg]\r\nbackuphash=N\r\n'
+kovetkezo-gomb-utan index=1 mezo='Tóparti nyár a hegyek alatt' fokusz=True helyorzo=False kuka=True nyitva=True
+kovetkezo-gomb-lemez regi='lapozas elott' uj='Tóparti nyár a hegyek alatt'
+vedett-enter nyitva=False
+vedett-lemez iptc=None ini='[c-ini.png]\r\ncaption=PNG felirat\r\nbackuphash=N\r\n[a-ures.jpg]\r\nbackuphash=N\r\n[d-vedett.jpg]\r\ncaption=vedett felirat\r\nbackuphash=N\r\n'
+ures-enter-utan index=2 mezo='' fokusz=False helyorzo=False kuka=False nyitva=False
+ures-enter-lemez ini='[c-ini.png]\r\nbackuphash=N\r\n[a-ures.jpg]\r\nbackuphash=N\r\n[d-vedett.jpg]\r\ncaption=vedett felirat\r\nbackuphash=N\r\n'
+kuka-kerdes cim='Jóváhagyás' uzenet='Biztosan törli a kép feliratát?' igen='Képfelirat törlése' nem='Nem' fokusz='captionTrashNoButton'
+kuka-enter-utan nyitva=False iptc='Tóparti nyár a hegyek alatt'
+kuka-esc-utan nyitva=False nezo=True
+kuka-igen-utan index=1 mezo='' fokusz=False helyorzo=True kuka=False nyitva=True
+kuka-igen-lemez iptc=None
+kapcsolo-ki sav=False gomb=True beallitas=False
+kapcsolo-be sav=True beallitas=True

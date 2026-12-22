@@ -695,7 +695,7 @@ fn crop_lancbol(lanc: &str) -> Option<String> {
     Some(format!("rect64({hex})"))
 }
 
-fn aktualis_backuphash() -> io::Result<String> {
+pub(crate) fn aktualis_backuphash() -> io::Result<String> {
     const FILETIME_UNIX_ELTOLAS: u64 = 11_644_473_600;
     const FILETIME_TICK_MASODPERCENKENT: u64 = 10_000_000;
     let unix_masodperc = SystemTime::now()

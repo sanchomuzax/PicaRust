@@ -1,0 +1,10 @@
+ures-1000x680 ablak=1000x680 sav=280,554,720x21 captionField=305,556,671,17 captionToggleButton=281,558,17,13 captionTrashButton=980,558,17,13
+ures-1280x800 ablak=1280x800 sav=280,674,1000x21 captionField=305,676,951,17 captionToggleButton=281,678,17,13 captionTrashButton=1260,678,17,13
+ures-900x640 ablak=900x640 sav=280,514,620x21 captionField=305,516,571,17 captionToggleButton=281,518,17,13 captionTrashButton=880,518,17,13
+felirat-1000x680 ablak=1000x680 sav=280,554,720x21 captionField=305,556,671,17 captionToggleButton=281,558,17,13 captionTrashButton=980,558,17,13
+szerkesztes-1000x680 ablak=1000x680 sav=280,554,720x21 captionField=305,556,671,17 captionToggleButton=281,558,17,13 captionTrashButton=980,558,17,13
+kuka-kerdes doboz=334,290,332x99
+kuka-kerdes captionTrashMessageLabel=340,326,320,17
+kuka-kerdes captionTrashYesButton=489,354,116,29
+kuka-kerdes captionTrashNoButton=613,354,47,29
+rejtett-1000x680 ablak=1000x680 sav=280,554,720x21 captionField=305,556,671,17 captionToggleButton=281,558,17,13 captionTrashButton=980,558,17,13
