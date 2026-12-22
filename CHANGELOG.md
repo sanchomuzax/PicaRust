@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.72.0] - 2026-12-22
+
+- A Törlés lemezről megerősítés után a lomtárba teszi a kijelölt képet, a Delete vagy a Ctrl+Delete billentyűvel és a menükből is; ha egy meghajtón nincs lomtár, a program külön rákérdez a végleges törlésre. Windowson a törlés egyelőre nem választható (#600).
+- A képnéző alján ott a képaláírás sávja: kattintásra szerkeszthető, a felirat a PicasaPy-val azonos helyre mentődik (JPEG-nél a képbe, egyébként a .picasa.ini-be), a ✕ megerősítés után törli, a bal szélső gomb elrejti és visszahozza. (#610)
+
 ## [0.71.0] - 2026-12-22
 
 - A Fájl menü Mentés másként és Másolat mentése sora új fájlba menti a szerkesztett képet, az eredeti változatlan marad. A másolatba a fényképezési adatok egyelőre nem kerülnek át (#601).
