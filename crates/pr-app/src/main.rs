@@ -94,6 +94,8 @@ pub mod mentes_keszlet;
 // A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
 pub mod mentes_masolat;
 mod munkasok;
+// A néző kirajzolt képe a képterület fizikai méretében (#627).
+mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
