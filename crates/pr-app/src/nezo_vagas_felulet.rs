@@ -279,6 +279,9 @@ pub(super) fn esemeny_kezelese(
             // A piszkozat a mentett foltokkal indul; az előnézet azt mutatja.
             let mut sz = szerkeszto.borrow_mut();
             let lanc = sz.retouch_megnyitasa();
+            // az ecsetkör nagyítása már megnyitáskor a vágott képhez álljon
+            let ablak = app.window().size().to_logical(app.window().scale_factor());
+            sz.retouch_ablak_merete(f64::from(ablak.width), f64::from(ablak.height));
             let verzio = sz.render_verzio_novelese();
             let crop = sz.crop().map(str::to_owned);
             app.set_szerkeszto_allapot(sz.feluleti_allapot());

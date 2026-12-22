@@ -128,9 +128,9 @@ const NEZO_TOVABBI: &[Elvart] = {
     use ParancsAzonosito as P;
     &[
         kepes(
-            "Delete",
+            "Ctrl+Delete",
             P::LemezrolTorles,
-            "spec 3.3 0xd6daf0; PicasaPy PicasaMenuBar.qml shortcutDeleteFromDisk",
+            "PicasaPy PhotoViewerKeyboard.qml; a sima Delete a nézőben nem töröl (#600)",
         ),
         kep_nelkul_is(
             "Ctrl+9",

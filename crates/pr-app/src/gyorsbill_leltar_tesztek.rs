@@ -565,7 +565,7 @@ const LELTAR_KAPUK: &[(&str, &[K])] = &[
     ("PicasaMenuBar:shortcutAddFile", &[K::NemNezoben]),
     (
         "PicasaMenuBar:shortcutDeleteFromDisk",
-        &[K::NezobenElter("nezo-delete"), K::Celkep],
+        &[K::NezobenHianyzik("nezo-delete"), K::Celkep],
     ),
     ("PicasaMenuBar:shortcutImportFrom", &[K::NemNezoben]),
     ("PicasaMenuBar:shortcutLocateOnDisk", &[K::Celkep]),

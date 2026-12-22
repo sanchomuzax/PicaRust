@@ -169,6 +169,7 @@ pub(crate) enum FeluletiEsemeny {
     AthelyezesKerelem(usize, PathBuf),
     /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
     AthelyezesValasz(i32),
+    TorlesKesz(Vec<PathBuf>),
     /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből.
     AthelyezesUjMappaba,
     /// Az új mappa ablakának zene `Tallózás…` gombja.
@@ -464,6 +465,7 @@ impl Kezelo {
                     self.athelyezes.kerelem(utak, cel);
                 }
                 FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes.valasz(app, kod),
+                FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba => self.uj_mappaba(app),
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {

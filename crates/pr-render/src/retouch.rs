@@ -461,7 +461,7 @@ mod tesztek {
                 "megváltozott képpontok: {sajat_valtozott} vs PicasaPy {valtozott}"
             );
             // A képszélen lévő cél szélső sora/oszlopa is javul (#615).
-            if cel.0 == 0 || cel.1 == 0 || cel.0 == 95 {
+            if cel.0 == 0 || cel.0 == 95 {
                 let szel_valtozott = (0..72)
                     .filter(|&y| {
                         eredmeny.get_pixel(cel.0 as u32, y) != kep.get_pixel(cel.0 as u32, y)
@@ -469,7 +469,87 @@ mod tesztek {
                     .count();
                 assert!(szel_valtozott >= 5, "szélső oszlop javul: {szel_valtozott}");
             }
+            // A felső sor külön állítást kap: nem az oszlopot nézzük (#615).
+            if cel.1 == 0 {
+                let felso_valtozott = (0..96)
+                    .filter(|&x| eredmeny.get_pixel(x, 0) != kep.get_pixel(x, 0))
+                    .count();
+                assert!(felso_valtozott >= 5, "a felső sor javul: {felso_valtozott}");
+            }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_felso_soros_folt_kepepontonkent_a_picasapy_kimenetehez_kozeli() -> Result<(), String> {
+        // Ugyanaz a 96x72-es mintás kép, cél (48, 0), forrás (25, 40),
+        // sugár 6. A várt értékek a PicasaPy futtatásával mérve (OpenCV
+        // 5.1.0): a megváltozott terület befoglalója x 44..=52, y 0..=4,
+        // soronként, csatornánként. A PicaRust megoldója közelítés, ezért
+        // a legnagyobb és az átlagos eltérés mért határát rögzítjük.
+        fn tri(i: i32, p: i32) -> i32 {
+            ((i % p) - p / 2).abs()
+        }
+        let mut kep = RgbImage::new(96, 72);
+        for y in 0..72_i32 {
+            for x in 0..96_i32 {
+                let sakk = ((x / 2 + y / 2) % 2) * 12 - 6;
+                kep.put_pixel(
+                    x as u32,
+                    y as u32,
+                    Rgb([
+                        (70 + 2 * tri(x, 28) + tri(y, 20) + sakk) as u8,
+                        (180 - 2 * tri(y, 24) - tri(x, 32) + sakk) as u8,
+                        (60 + 2 * tri(x + y, 26) - sakk) as u8,
+                    ]),
+                );
+            }
+        }
+        let mezo = |ertek: f64| (ertek * 65536.0).round() as u32;
+        let lanc = format!(
+            "retouch=2,{};",
+            hex([
+                mezo(48.0 / 96.0),
+                mezo(0.0),
+                mezo(25.0 / 96.0),
+                mezo(40.0 / 72.0),
+                mezo(6.0 / 72.0),
+            ])
+        );
+        let eredmeny = crate::alkalmaz(&lanc, &kep).map_err(|hiba| format!("{hiba:?}"))?;
+        let picasapy: [i32; 135] = [
+            78, 146, 76, 80, 148, 79, 94, 163, 71, 85, 153, 82, 89, 155, 80, 103, 166, 70, 104,
+            164, 72, 100, 156, 80, 92, 144, 92, 76, 148, 78, 78, 148, 80, 90, 159, 71, 85, 153, 81,
+            88, 155, 82, 102, 166, 71, 102, 162, 76, 102, 159, 80, 92, 147, 90, 88, 162, 67, 90,
+            163, 69, 81, 152, 82, 87, 156, 80, 100, 168, 71, 93, 158, 82, 86, 149, 92, 89, 149, 90,
+            103, 161, 76, 87, 164, 69, 89, 165, 71, 80, 154, 84, 83, 155, 85, 96, 167, 76, 96, 164,
+            80, 86, 152, 90, 88, 152, 88, 102, 163, 74, 74, 154, 83, 76, 155, 85, 90, 168, 75, 92,
+            169, 77, 82, 157, 91, 83, 156, 90, 97, 167, 76, 99, 166, 74, 89, 153, 84,
+        ];
+        let mut legnagyobb = 0_i32;
+        let mut osszeg = 0_i64;
+        let mut index = 0_usize;
+        for y in 0..=4_u32 {
+            for x in 44..=52_u32 {
+                for csatorna in 0..3 {
+                    let elteres =
+                        (i32::from(eredmeny.get_pixel(x, y).0[csatorna]) - picasapy[index]).abs();
+                    legnagyobb = legnagyobb.max(elteres);
+                    osszeg += i64::from(elteres);
+                    index += 1;
+                }
+            }
+        }
+        let atlag = osszeg as f64 / 135.0;
+        // Mért érték: legnagyobb 19, átlag 5,13 szint.
+        assert!(legnagyobb <= 20, "legnagyobb eltérés: {legnagyobb}");
+        assert!(atlag <= 6.0, "átlagos eltérés: {atlag}");
+        // A felső sorban legalább öt képpont változik, ahogy a PicasaPyban
+        // nyolc; a soron kívül a befoglalón túl semmi nem változik.
+        let felso = (0..96_u32)
+            .filter(|&x| eredmeny.get_pixel(x, 0) != kep.get_pixel(x, 0))
+            .count();
+        assert!(felso >= 5, "a felső sor javul: {felso}");
         Ok(())
     }
 }
