@@ -80,6 +80,7 @@ use schema::{
 };
 
 pub use allapot_adat::AllapotAdat;
+pub use pr_meta::iptc; // a felirat olvasója és írója a néző sávjának (#610)
 pub use szin_gyorsitar::szintokenes_kereses;
 
 /// Egy indexelt mappa összefoglaló sora.

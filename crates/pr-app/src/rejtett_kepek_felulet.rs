@@ -100,6 +100,33 @@ pub(super) fn csere_kerese(kezelo: &mut Kezelo, app: &AppWindow) {
     });
 }
 
+/// A rejtett mappák és képek újraolvasott listája: a rács, az oldalsáv és a nyitott album is követi.
+pub(super) fn adatok_erkeztek(
+    kezelo: &mut Kezelo,
+    app: &AppWindow,
+    adatok: crate::albumok_olvasas::RejtettAdatok,
+) {
+    let crate::albumok_olvasas::RejtettAdatok {
+        mappak,
+        kepek,
+        sajat,
+    } = adatok;
+    kezelo.racs_rejtett_adatai(app, kepek.clone(), sajat.clone());
+    let album_nezet = {
+        let mut oldalsav = kezelo.oldalsav_kezelo.borrow_mut();
+        oldalsav.albumok.albumlista = oldalsav.albumok.albumlista.clone().rejtett_adatokkal(
+            mappak.clone(),
+            kepek.clone(),
+            sajat,
+        );
+        oldalsav.rejtett_adatok_beallit(app, mappak, kepek);
+        oldalsav.albumok.nezet()
+    };
+    if let Some(nezet) = album_nezet {
+        kezelo.album_nezetet_frissit(app, &nezet);
+    }
+}
+
 pub(super) fn csere_valasz(kezelo: &mut Kezelo, app: &AppWindow, parbeszed: JelszoParbeszed) {
     app.global::<RejtettJelszoAllapot>().set_folyamatban(false);
     let hiba = if parbeszed.uzemmod() == Mod::Csere {

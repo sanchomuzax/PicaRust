@@ -8,11 +8,13 @@ import { Eszkoztipp } from "eszkoztipp.slint";
 import { FinomAllapot } from "finomhangolas.slint";
 import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
 import { Palette } from "std-widgets.slint";
+import { KepalairasSav } from "kepalairas.slint";
 
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
     in property <string> cim;
     in property <SzerkesztoAllapot> allapot;
+    in property <bool> video;
     callback esemeny(string, float);
     callback vissza();
 
@@ -22,9 +24,13 @@ export component NezoSzerkeszto inherits Rectangle {
         ? #1a1a1a : #808080;
     background: root.nezo-hatter;
 
-    // A néző teljes felülete elnyeli az üres részekre érkező kattintást.
+    // A néző teljes felülete elnyeli az üres részekre érkező kattintást; a képaláírás mezőjén
+    // kívüli lenyomás elengedi a mezőt, és ettől mentődik a begépelt szöveg (#610).
     TouchArea {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
+        }
     }
 
     felso-sav := PhotoViewerTopBar {
@@ -42,7 +48,7 @@ export component NezoSzerkeszto inherits Rectangle {
         x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
         allapot: root.allapot;
         kep: root.kep;
-        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        esemeny(muvelet, ertek) => { felirat-sav.elenged(); root.esemeny(muvelet, ertek); }
     }
 
     // A képterület margója a PicasaPy PhotoViewerPhotoArea szerint (#608):
@@ -76,6 +82,12 @@ export component NezoSzerkeszto inherits Rectangle {
             100 * root.allapot.retouch_ecset * root.allapot.retouch_nagyitas * 1px);
         property <length> sav-y: festett-y + festett-mag - 38px;
 
+        TouchArea {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
+            }
+        }
         Image {
             x: kep-terulet.pan-x; y: kep-terulet.pan-y;
             width: parent.width; height: parent.height;
@@ -270,6 +282,12 @@ export component NezoSzerkeszto inherits Rectangle {
             }
         }
         // A fájl elérési útja nem kerül a fotóra (#608); a fájlnév az állapotsorban áll.
+    }
+
+    // a képaláírás sávja a fotóterület alján (#610), a képterület alsó 30 képpontos margójában
+    felirat-sav := KepalairasSav {
+        x: 280px; y: parent.height - 21px; width: max(0px, parent.width - 280px);
+        gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
     }
 
     if VorosszemAllapot.figyelmeztetes: VorosszemFigyelmeztetes {

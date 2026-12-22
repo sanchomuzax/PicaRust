@@ -14,7 +14,7 @@ import {
     KeptalcaMuveletsor, KeptalcaMenuReteg, Eszkoztipp,
     NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot,
+    VagasJavaslat, VorosszemAllapot, KepalairasAllapot,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
@@ -24,7 +24,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -291,7 +291,7 @@ export component AppWindow inherits Window {
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
     property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
-    changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }
+    changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }
     // a választó minden nyitáskor a gyökérről indul, akkor is, ha épp hibaablak van nyitva
     property <bool> tarsitas-valaszto-nyitva: TarsitasAllapot.nyitva;
     changed tarsitas-valaszto-nyitva => {
@@ -640,7 +640,7 @@ export component AppWindow inherits Window {
             height: root.height - MenuAllapot.magassag - 105px;
             kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
             esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
-            vissza => { root.vissza(); }
+            vissza => { root.vissza(); } video: root.nezo-aktualis-video;
         }
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
