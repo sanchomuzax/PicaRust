@@ -458,7 +458,15 @@ fn effekt_hatodik_ful_gorgetheto_es_a_masodik_a_finomhangolas() -> Result<(), St
             // ugyanennyivel tolja a görgetési végpontot.
             if magassag == 680 {
                 let rust = p.rajzol();
-                felulethuseg_sor("effekt6-visszavonas-sor", &picasapy_alul, &rust, 7, 391, 269, 26)?;
+                felulethuseg_sor(
+                    "effekt6-visszavonas-sor",
+                    &picasapy_alul,
+                    &rust,
+                    7,
+                    391,
+                    269,
+                    26,
+                )?;
                 felulethuseg_sor("effekt6-25-csempe", &picasapy_alul, &rust, 8, 293, 86, 90)?;
             }
             p.kattint(51.0, magassag as f32 - 342.0);

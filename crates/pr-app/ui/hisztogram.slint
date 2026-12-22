@@ -17,15 +17,19 @@ export component HistogramBox inherits Rectangle {
     border-color: #b5b5b5;
     border-radius: 3px;
 
+    // A PicasaPy címe a 13,4 → 226,15 dobozban függőlegesen középen áll, és a sora kilóg
+    // belőle. Itt a doboz a teljes sort befogja, levágás nélkül: 11 px-es dobozban,
+    // levágással a Slint egyetlen sort sem rajzol ki. A középre igazított Slint-szöveg
+    // 1 képponttal feljebb ül a Qt-énál, ezért a doboz 1 képponttal lejjebb kezdődik:
+    // így a betűk a PicasaPy mért sorain (a doboz 4-14. során) állnak.
     Text {
         x: 13px;
-        y: 4px;
+        y: 3px;
         width: 213px;
-        height: 11px;
+        height: 15px;
         text: "Hisztogram és fényképezőgép-adatok";
         font-size: 11px;
         color: #1c1b19;
-        overflow: elide;
         vertical-alignment: center;
     }
 

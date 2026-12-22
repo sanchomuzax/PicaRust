@@ -742,13 +742,44 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
-    vagas-panel := VagasPanel {
+    // A PicasaPy mód-eszközeinek vágott, görgethető kerete (`EditorModeTools.qml`): a fülsáv
+    // aljától a Visszavonás sor helye fölött 6 képponttal ér véget, és az egérkerék görgeti.
+    // A kinyitott lista ott lejjebb tolja a tartalmat: 888x631-nél a mért tartalom 675 képpont.
+    vagas-keret := Flickable {
         visible: root.allapot.aktiv_eszkoz == "crop";
-        kep: root.kep;
-        forras-szel: root.allapot.forras_szel;
-        forras-mag: root.allapot.forras_mag;
-        van-mentett-vagas: root.allapot.van_mentett_vagas;
-        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        x: 0px;
+        y: 35px;
+        width: parent.width;
+        height: max(0px, parent.height - 77px);
+        viewport-width: self.width;
+        viewport-height: max(self.height,
+            333px + (VagasAllapot.lista-nyitva ? vagas-panel.lista-magassag : 0px));
+        interactive: false;
+        // a lista bezárása vagy az ablak nyújtása után a görgetés a határok közé tér vissza
+        changed viewport-height => {
+            self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+        }
+        changed height => {
+            self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+        }
+        vagas-panel := VagasPanel {
+            y: 10px;
+            kep: root.kep;
+            forras-szel: root.allapot.forras_szel;
+            forras-mag: root.allapot.forras_mag;
+            van-mentett-vagas: root.allapot.van_mentett_vagas;
+            esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        }
+    }
+
+    // a PicasaPy `PicasaScrollBar` hüvelykje: csak akkor látszik, ha a tartalom nem fér ki
+    if vagas-keret.visible && vagas-keret.viewport-height > vagas-keret.height: Rectangle {
+        x: 270px;
+        y: vagas-keret.y + vagas-keret.height * (-vagas-keret.viewport-y / vagas-keret.viewport-height);
+        width: 10px;
+        height: vagas-keret.height * (vagas-keret.height / vagas-keret.viewport-height);
+        border-radius: 5px;
+        background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
     }
 
     HistogramBox {

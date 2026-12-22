@@ -9,6 +9,8 @@ export component VagasPanel inherits Rectangle {
     in property <bool> van-mentett-vagas: false;
     out property <float> aktiv-arany: panel.aktiv-arany;
     out property <bool> elonezet-tartva: panel.elonezet-tartva;
+    // a kinyitott képarány-lista magassága: a sorok, a cím és a hozzáadó sor a kerettel
+    out property <length> lista-magassag: (panel.osszes + 2) * 20px + 2px;
     callback esemeny(string, float);
 
     x: 10px;

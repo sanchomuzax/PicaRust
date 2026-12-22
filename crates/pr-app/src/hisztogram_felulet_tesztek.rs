@@ -13,6 +13,17 @@ const ABLAKMAGASSAGOK: [u32; 3] = [675, 680, 685];
 const DOBOZ_SZELESSEG: u32 = 238;
 const DOBOZ_MAGASSAG: u32 = 144;
 const GEOMETRIA_TURES: u32 = 3;
+/// A doboz fejlécsávja: a felső széltől a hisztogram tetejéig (25 képpont), a címmel és a
+/// környezetével. A hiányzó cím itt 10% körüli, az 1 képponttal elcsúszott 11% körüli eltérés;
+/// a betűk szűk sávja (213x15) azonos helyen is 5,7%, a Qt és a Slint betűsimítása miatt.
+const CIM_SAV: (u32, u32, u32, u32) = (0, 0, 238, 25);
+
+/// A felirat sötét képpontjai: a jelenlétét méri, a betűsimítás eltérésétől függetlenül.
+fn sotet_keppontok(kep: &RgbImage) -> usize {
+    kep.pixels()
+        .filter(|keppont| keppont.0.iter().all(|csatorna| *csatorna < 150))
+        .count()
+}
 
 fn picasapy_doboz_geometria(magassag: u32) -> Result<(u32, u32, u32, u32), String> {
     let ut = picasapy_referencia_fajl("picasapy-hisztogram/geometria.txt")?;
@@ -198,6 +209,32 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
                 picasapy.3,
             )
             .to_image();
+            // A cím külön sávban: a teljes doboz 5%-os határa alatt a hiányzó felirat is elfért.
+            let (cim_x, cim_y, cim_szel, cim_mag) = CIM_SAV;
+            let rust_cim =
+                imageops::crop_imm(&pica_rust_doboz, cim_x, cim_y, cim_szel, cim_mag).to_image();
+            let py_cim =
+                imageops::crop_imm(&picasapy_doboz, cim_x, cim_y, cim_szel, cim_mag).to_image();
+            let cim_elteres = kepek_osszevetese(&rust_cim, &py_cim, 64)?;
+            writeln!(
+                std::io::stdout(),
+                "FELULETHUSEG: hisztogram_cim_{magassag} terulet={},{},{cim_szel}x{cim_mag} kuszob=64 eltero={}/{}",
+                pica_rust.0 + cim_x,
+                pica_rust.1 + cim_y,
+                cim_elteres.eltero_pixel,
+                cim_elteres.osszes_pixel
+            )
+            .map_err(|hiba| hiba.to_string())?;
+            let (rust_sotet, py_sotet) = (sotet_keppontok(&rust_cim), sotet_keppontok(&py_cim));
+            assert!(
+                py_sotet > 0 && rust_sotet * 2 >= py_sotet,
+                "a hisztogramdoboz címe {magassag} px-nél hiányzik: PicaRust={rust_sotet}, PicasaPy={py_sotet} sötét képpont"
+            );
+            assert!(
+                cim_elteres.eltero_arany() <= 0.05,
+                "a {magassag} px-es hisztogramcím eltérése {:.2}% (küszöb 5%)",
+                cim_elteres.eltero_arany() * 100.0
+            );
             let elteres = kepek_osszevetese(&pica_rust_doboz, &picasapy_doboz, 64)?;
             let arany = elteres.eltero_pixel as f64 / elteres.osszes_pixel as f64;
             writeln!(

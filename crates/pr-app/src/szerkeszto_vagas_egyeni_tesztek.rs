@@ -37,6 +37,22 @@ impl VagasProba {
         let _ = self.rajzol();
     }
 
+    /// Rövid ablakban a lista alsó sorai a vágott eszközterület alá esnek (PicasaPy
+    /// `EditorModeTools`): az egérkerék ennyi képponttal viszi feljebb a sorokat.
+    pub(super) fn lista_gorget(&mut self) -> f32 {
+        const GORGETES: f32 = 160.0;
+        self.app
+            .window()
+            .dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(131.0, 300.0),
+                delta_x: 0.0,
+                delta_y: -GORGETES,
+            });
+        self.kezelo.utem(&self.app);
+        let _ = self.rajzol();
+        GORGETES
+    }
+
     fn vagas(&self) -> crate::VagasAllapot<'_> {
         self.app.global::<VagasAllapot>()
     }
@@ -115,7 +131,8 @@ fn az_egyeni_arany_felvetele_kivalasztasa_mentese_es_torlese_valodi_kattintassal
         p.kattint(KOMBO.0, KOMBO.1);
         p.varj("a lista kinyílt", |p| p.vagas().get_lista_nyitva())?;
         let (x, y) = lista_sor(BEEPITETT + 1.0);
-        p.kattint(x, y);
+        let feljebb = p.lista_gorget();
+        p.kattint(x, y - feljebb);
         p.varj("a hozzáadó párbeszéd megnyílt", |p| {
             p.vagas().get_parbeszed() == 1
         })?;
@@ -212,7 +229,8 @@ fn a_betoltott_egyeni_aranyok_es_a_kihagyas_jelolo_tartosak() -> Result<(), Stri
         p.kattint(KOMBO.0, KOMBO.1);
         p.varj("a lista kinyílt", |p| p.vagas().get_lista_nyitva())?;
         let (x, y) = lista_sor(BEEPITETT + 1.0);
-        p.kattint(x, y);
+        let feljebb = p.lista_gorget();
+        p.kattint(x, y - feljebb);
         p.varj("az első egyéni arány kiválasztva", |p| {
             p.vagas().get_arany_index() == 13
         })?;
@@ -250,7 +268,8 @@ fn a_ne_kerdezze_meg_ujra_jelolo_mentodik_es_a_masodik_torles_mar_nem_kerdez() -
 
         p.kattint(KOMBO.0, KOMBO.1);
         let (x, y) = lista_sor(BEEPITETT + 1.0);
-        p.kattint(x, y);
+        let feljebb = p.lista_gorget();
+        p.kattint(x, y - feljebb);
         p.varj("az első egyéni arány kiválasztva", |p| {
             p.vagas().get_arany_index() == 13
         })?;

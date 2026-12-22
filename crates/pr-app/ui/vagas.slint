@@ -193,7 +193,7 @@ export component EditorCropPanel inherits Rectangle {
     ];
 
     // a beépített és az egyéni tételek együtt; törlés után a kiválasztás a lista végére szorul
-    property <int> osszes: root.tetelek.length + root.egyeni-aranyok.length;
+    out property <int> osszes: root.tetelek.length + root.egyeni-aranyok.length;
     property <int> kivalasztott: clamp(root.arany-index, 0, root.osszes - 1);
     property <bool> torolheto: root.kivalasztott >= root.tetelek.length;
 
@@ -477,7 +477,7 @@ export component EditorCropPanel inherits Rectangle {
         // az első egyéni sor fölött áll; egyéni sor nélkül a hozzáadó sor fölött
         Text {
             x: 7px;
-            y: 3px + root.tetelek.length * 20px;
+            y: 2px + root.tetelek.length * 20px;
             width: parent.width - 16px;
             height: 20px;
             text: "Egyéni méretarányok";
