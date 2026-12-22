@@ -336,7 +336,7 @@ fn elokeszit_ablakot(
         kezelo.felirat_mod_kapcsolo_megadva();
     }
     // a néző képe itt is a képterület méretére készül, ahogy a programban (#627)
-    crate::nezo_kijelzo::bekot(&app, &eredmeny_ki);
+    crate::nezo_kijelzo::bekot(&app);
     let tarsitas =
         crate::megnyitas_ezzel_felulet::bekot_kepernyokephez(&app, &kezelo.allapot, &cel.gyorstar);
     kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
@@ -462,12 +462,6 @@ fn keszit_menuvel_belso(
             ));
         }
         kezelo.varj_nagy_kepre(&app, VARAKOZAS)?;
-        let hatarido = Instant::now() + VARAKOZAS;
-        while app.get_nezo_kijelzo().size().width == 0 && Instant::now() < hatarido {
-            slint::platform::update_timers_and_animations();
-            kezelo.utem(&app);
-            std::thread::sleep(Duration::from_millis(10));
-        }
     }
 
     kezelo.frissit_allapotsort(&app);

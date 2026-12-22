@@ -149,10 +149,6 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
-        Eredmeny::NezoKijelzo { sorszam, kep } => {
-            crate::nezo_kijelzo::erkezett(app, sorszam, &kep);
-            None
-        }
         Eredmeny::SzerkesztoKep { id, verzio, kep } => {
             if szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
                 match kep {
@@ -299,7 +295,7 @@ pub(super) fn bekot_visszahivasok(
     ),
 ) {
     let (szerkeszto, szerkeszto_munkas, iro) = szerkeszto;
-    crate::nezo_kijelzo::bekot(app, ki);
+    crate::nezo_kijelzo::bekot(app);
     app.global::<EffektAllapot>()
         .set_param_szinpaletta(crate::effekt_szinpaletta::kep());
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (

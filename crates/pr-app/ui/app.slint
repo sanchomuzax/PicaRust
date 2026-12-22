@@ -59,16 +59,13 @@ export component AppWindow inherits Window {
     in property <image> nezo-kep;
     // a néző kirajzolt képe és képterülete (#627): a kép e terület fizikai méretére
     // készül, mert a szoftveres rajzoló simítás nélkül méretez
-    in property <image> nezo-kijelzo;
     out property <length> nezo-kepterulet-szel: root.width - 308px;
     out property <length> nezo-kepterulet-mag: root.height - MenuAllapot.magassag - 105px - 90px;
-    callback nezo-kijelzo-kell(bool);
-    changed nezo-kep => { root.nezo-kijelzo-kell(true); }
-    changed nezo-kepterulet-szel => { root.nezo-kijelzo-kell(false); }
-    changed nezo-kepterulet-mag => { root.nezo-kijelzo-kell(false); }
+    // kötés, nem esemény: a rajzolás mindig az aktuális képből készült képet kapja;
     // másik kijelzőn csak a méretarány változik, a logikai méret nem
-    out property <float> nezo-meretarany: 1px / 1phx;
-    changed nezo-meretarany => { root.nezo-kijelzo-kell(false); }
+    pure callback nezo-kijelzo-keszit(image, length, length, float) -> image;
+    out property <image> nezo-kijelzo: root.nezo-kijelzo-keszit(
+        root.nezo-kep, root.nezo-kepterulet-szel, root.nezo-kepterulet-mag, 1px / 1phx);
     in property <string> nezo-cim;
     in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";

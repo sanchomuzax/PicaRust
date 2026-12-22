@@ -2,15 +2,12 @@
 //! ugyanabban az 1000x680-as ablakban. A referenciát a
 //! `crates/pr-app/tests/nezo_kep_627_picasapy.py` készíti (`referencia/README.md`).
 
-use std::sync::mpsc;
-
 use image::imageops::crop_imm;
 use image::RgbImage;
 use pr_thumbs::belyegkep::Pixelek;
-use slint::Image;
 
-use super::tesztek::{kirajzol, varj_kijelzore};
-use super::{bekot, illesztett};
+use super::bekot;
+use super::tesztek::{kirajzol, simitas_nelkul};
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::racsmodell::kep_slintbe;
 use crate::ures_allapot::tesztek::probaablak;
@@ -67,15 +64,12 @@ fn proba() -> Result<(), String> {
     let picasapy = festett(&kep("picasapy-nezo-627/picasapy-nezo-627.png")?)
         .ok_or("a PicasaPy-képen nincs fotó")?;
     let (ablak, app) = probaablak()?;
-    let (ki, be) = mpsc::channel();
-    bekot(&app, &ki);
+    bekot(&app);
     app.set_nezo_nyitva(true);
     app.set_nezo_kep(kep_slintbe(&Pixelek::from(minta.clone())));
-    let doboz = (TERULET.2, TERULET.3);
-    varj_kijelzore(&app, &be, illesztett(minta.dimensions(), doboz))?;
     let uj = festett(&kirajzol(&ablak)).ok_or("a PicaRust-képen nincs fotó")?;
     // kontroll: a kész kép nélkül a Slint simítás nélkül méretez
-    app.set_nezo_kijelzo(Image::default());
+    simitas_nelkul(&app, &minta);
     let nyers = festett(&kirajzol(&ablak)).ok_or("a nyers képen nincs fotó")?;
     let (uj_arany, uj_szam) = eltero_arany(&uj, &picasapy)?;
     let (nyers_arany, nyers_szam) = eltero_arany(&nyers, &picasapy)?;

@@ -1,22 +1,16 @@
 //! A néző kirajzolt képének próbái (#627): a teszt a kirajzolt ablakot nézi.
 
-use std::sync::mpsc::{self, Receiver};
-use std::time::{Duration, Instant};
-
 use image::{Rgb, RgbImage};
 use pr_thumbs::belyegkep::Pixelek;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::WindowEvent;
 use slint::{Image, PhysicalSize, Rgb8Pixel};
 
-use super::{bekot, elkeszit, erkezett, fizikai_doboz, illesztett};
-use crate::munkasok::Eredmeny;
+use super::{bekot, elkeszit, fizikai_doboz, illesztett};
 use crate::racsmodell::kep_slintbe;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::AppWindow;
 
-// optimalizálatlan Slint-rajzolóval, kétmagos gépen, párhuzamos tesztek mellett
-const VARAKOZAS: Duration = Duration::from_secs(60);
 /// A néző háttere világos témán (#608); a próbaképeken ez a szín nem fordul elő.
 const SZURKE: Rgb<u8> = Rgb([128, 128, 128]);
 
@@ -101,28 +95,19 @@ pub(super) fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
     })
 }
 
-/// Megvárja, hogy a háttérszál elkészítse a kirajzolt képet a várt méretben.
-pub(super) fn varj_kijelzore(
-    app: &AppWindow,
-    be: &Receiver<Eredmeny>,
-    vart: (u32, u32),
-) -> Result<(), String> {
-    let hatarido = Instant::now() + VARAKOZAS;
-    while Instant::now() < hatarido {
-        // a `changed` kezelőket ez futtatja (Slint `platform.rs`), rajzolás nem kell
-        slint::platform::update_timers_and_animations();
-        while let Ok(eredmeny) = be.try_recv() {
-            if let Eredmeny::NezoKijelzo { sorszam, kep } = eredmeny {
-                erkezett(app, sorszam, &kep);
-            }
-        }
-        let kijelzo = app.get_nezo_kijelzo().size();
-        if (kijelzo.width, kijelzo.height) == vart {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    Err(format!("nem készült el a {vart:?} méretű kirajzolt kép"))
+/// Kontroll: a bekötés nélküli állapot, a kép nyersen kerül a rajzolóhoz.
+pub(super) fn simitas_nelkul(app: &AppWindow, kep: &RgbImage) {
+    app.on_nezo_kijelzo_keszit(|_, _, _, _| Image::default());
+    kitesz(app, kep);
+}
+
+fn kitesz(app: &AppWindow, kep: &RgbImage) {
+    app.set_nezo_kep(kep_slintbe(&Pixelek::from(kep.clone())));
+}
+
+fn kijelzo_meret(app: &AppWindow) -> (u32, u32) {
+    let meret = app.get_nezo_kijelzo().size();
+    (meret.width, meret.height)
 }
 
 /// A képterületen a háttértől eltérő képpontok befoglaló téglalapja.
@@ -156,8 +141,6 @@ fn elteres_arany(kapott: &RgbImage, vart: &RgbImage) -> f64 {
 
 fn proba_meretaranyokkal() -> Result<(), String> {
     let (ablak, app) = probaablak()?;
-    let (ki, be) = mpsc::channel();
-    bekot(&app, &ki);
     app.set_nezo_nyitva(true);
     let forrasok = [finom_minta(2560, 1700), finom_minta(300, 200)];
     // a logikai ablak mindhárom aránynál 1000x680
@@ -166,11 +149,12 @@ fn proba_meretaranyokkal() -> Result<(), String> {
         (1.25, 1250, 850),
         (2.0, 2000, 1360),
     ] {
+        bekot(&app);
+        kitesz(&app, &forrasok[1]);
         ablak.dispatch_event(WindowEvent::ScaleFactorChanged {
             scale_factor: arany,
         });
         ablak.set_size(PhysicalSize::new(szel, mag));
-        slint::platform::update_timers_and_animations();
         // a képterület: jobbra a 280-as panel és 14 képpont margó, fent a 29-es
         // menüsor, a 46-os felső sáv és 14 képpont, alul 30 + 105 képpont (#608)
         assert_eq!(app.get_nezo_kepterulet_szel(), 692.0);
@@ -178,15 +162,10 @@ fn proba_meretaranyokkal() -> Result<(), String> {
         let doboz = fizikai_doboz(692.0, 456.0, arany);
         let fizikai = |hossz: f32| (hossz * arany).round() as u32;
         let terulet = (fizikai(294.0), fizikai(89.0), doboz.0, doboz.1);
-        // a kép cseréje nélkül, csak a méretarány váltásától is újra elkészül
-        if arany > 1.0 {
-            let elozo = &forrasok[1];
-            varj_kijelzore(&app, &be, illesztett(elozo.dimensions(), doboz))?;
-        }
         for forras in &forrasok {
-            app.set_nezo_kep(kep_slintbe(&Pixelek::from(forras.clone())));
+            bekot(&app);
+            kitesz(&app, forras);
             let vart = elkeszit(forras, doboz);
-            varj_kijelzore(&app, &be, vart.dimensions())?;
             let festett = festett_resz(&kirajzol(&ablak), terulet).ok_or("nincs festett kép")?;
             let elteres = elteres_arany(&festett, &vart);
             assert!(
@@ -198,7 +177,7 @@ fn proba_meretaranyokkal() -> Result<(), String> {
                 elteres * 100.0
             );
             // kontroll: a kész kép nélkül a rajzoló maga méretez, és az eredmény eltér
-            app.set_nezo_kijelzo(Image::default());
+            simitas_nelkul(&app, forras);
             let nyers = festett_resz(&kirajzol(&ablak), terulet).ok_or("nincs festett kép")?;
             assert!(
                 elteres_arany(&nyers, &vart) > 0.2,
@@ -206,16 +185,6 @@ fn proba_meretaranyokkal() -> Result<(), String> {
             );
         }
     }
-    // ugyanazon a méretarányon az ablak átméretezése is új képet ad, kép csere nélkül
-    let kicsi = forrasok[1].dimensions();
-    ablak.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
-    ablak.set_size(PhysicalSize::new(1000, 680));
-    varj_kijelzore(&app, &be, illesztett(kicsi, (692, 456)))?;
-    ablak.set_size(PhysicalSize::new(1200, 800));
-    slint::platform::update_timers_and_animations();
-    assert_eq!(app.get_nezo_kepterulet_szel(), 892.0);
-    assert_eq!(app.get_nezo_kepterulet_mag(), 576.0);
-    varj_kijelzore(&app, &be, illesztett(kicsi, (892, 576)))?;
     Ok(())
 }
 
@@ -226,84 +195,75 @@ fn a_nezo_kepe_a_kepterulet_fizikai_mereteben_kepponthuen_rajzolodik() -> Result
         .map_err(|_| "a próbaszál összeomlott".to_owned())?
 }
 
-/// A kirajzolásra kitett kép képpontra a várt kép.
-fn kint_van(app: &AppWindow, vart: &RgbImage) -> bool {
-    app.get_nezo_kijelzo()
-        .to_rgb8()
-        .is_some_and(|kep| kep.as_bytes() == vart.as_raw().as_slice())
-}
-
-fn proba_villanas_nelkul() -> Result<(), String> {
+fn proba_atmeretezes() -> Result<(), String> {
     let (ablak, app) = probaablak()?;
-    let (ki, be) = mpsc::channel();
-    bekot(&app, &ki);
+    bekot(&app);
     app.set_nezo_nyitva(true);
+    let kep = finom_minta(300, 200);
+    kitesz(&app, &kep);
     ablak.set_size(PhysicalSize::new(1000, 680));
-    let doboz = fizikai_doboz(692.0, 456.0, 1.0);
-    let elso = finom_minta(1600, 1000);
-    app.set_nezo_cim("album/kep-1.jpg".into());
-    app.set_nezo_kep(kep_slintbe(&Pixelek::from(elso.clone())));
-    let vart = elkeszit(&elso, doboz);
-    varj_kijelzore(&app, &be, vart.dimensions())?;
-    // ugyanannak a fotónak új, azonos méretű előnézete: a kész kép kint marad
-    let szerkesztett = RgbImage::from_fn(1600, 1000, |x, y| {
-        let p = elso.get_pixel(x, y).0;
-        Rgb([255 - p[0], p[1], p[2]])
-    });
-    app.set_nezo_kep(kep_slintbe(&Pixelek::from(szerkesztett.clone())));
-    slint::platform::update_timers_and_animations();
-    let kint = app.get_nezo_kijelzo().size();
-    assert_eq!(
-        (kint.width, kint.height),
-        vart.dimensions(),
-        "szerkesztés közben eltűnt"
-    );
-    let vart_uj = elkeszit(&szerkesztett, doboz);
-    let hatarido = Instant::now() + VARAKOZAS;
-    loop {
-        slint::platform::update_timers_and_animations();
-        while let Ok(Eredmeny::NezoKijelzo { sorszam, kep }) = be.try_recv() {
-            erkezett(&app, sorszam, &kep);
-        }
-        if kint_van(&app, &vart_uj) {
-            break;
-        }
-        if Instant::now() > hatarido {
-            return Err("a szerkesztett kép nem készült el".to_owned());
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    // másik fotó, ugyanakkora: a simított képe már az első rajzolás előtt kint van
-    app.set_nezo_cim("album/kep-2.jpg".into());
-    app.set_nezo_kep(kep_slintbe(&Pixelek::from(elso.clone())));
-    slint::platform::update_timers_and_animations();
-    assert!(
-        kint_van(&app, &vart),
-        "másik fotónál nem a simított képe látszik"
-    );
-    // vágás után, más méretű képnél is
-    let vagott = image::imageops::crop_imm(&elso, 100, 100, 700, 900).to_image();
-    app.set_nezo_kep(kep_slintbe(&Pixelek::from(vagott.clone())));
-    slint::platform::update_timers_and_animations();
-    let vagott_kesz = elkeszit(&vagott, doboz);
-    assert!(kint_van(&app, &vagott_kesz), "vágás után nyers kép látszik");
-    // az elavult kérés eredménye nem kerül ki
-    erkezett(&app, 0, &Pixelek::from(RgbImage::new(5, 5)));
-    assert!(kint_van(&app, &vagott_kesz), "elavult eredmény került ki");
-    // bezárt képnél a kirajzolt kép is eltűnik
-    app.set_nezo_kep(Image::default());
-    slint::platform::update_timers_and_animations();
-    assert_eq!(
-        app.get_nezo_kijelzo().size().width,
-        0,
-        "az előző fotó látszik"
-    );
+    assert_eq!(kijelzo_meret(&app), illesztett((300, 200), (692, 456)));
+    // a kép cseréje nélkül, csak az ablakmérettől
+    ablak.set_size(PhysicalSize::new(1200, 800));
+    assert_eq!(app.get_nezo_kepterulet_szel(), 892.0);
+    assert_eq!(app.get_nezo_kepterulet_mag(), 576.0);
+    assert_eq!(kijelzo_meret(&app), illesztett((300, 200), (892, 576)));
+    // és csak a méretaránytól, változatlan logikai méretnél
+    ablak.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.25 });
+    ablak.set_size(PhysicalSize::new(1500, 1000));
+    assert_eq!(app.get_nezo_kepterulet_szel(), 892.0);
+    assert_eq!(kijelzo_meret(&app), illesztett((300, 200), (1115, 720)));
     Ok(())
 }
 
 #[test]
-fn ugyanannak_a_fotonak_a_szerkesztesekor_nem_villan_fel_a_nyers_kep() -> Result<(), String> {
-    std::thread::spawn(proba_villanas_nelkul)
+fn ablakmeret_es_meretarany_valtasakor_ujra_elkeszul_a_kep() -> Result<(), String> {
+    std::thread::spawn(proba_atmeretezes)
+        .join()
+        .map_err(|_| "a próbaszál összeomlott".to_owned())?
+}
+
+/// A képterületen az első rajzoláskor képpontra a várt kép áll.
+fn latszik(ablak: &MinimalSoftwareWindow, vart: &RgbImage) -> bool {
+    festett_resz(&kirajzol(ablak), (294, 89, 692, 456))
+        .is_some_and(|festett| elteres_arany(&festett, vart) == 0.0)
+}
+
+/// Időzítők és eseménykör futtatása nélkül: már az első rajzolás a friss képet adja.
+fn proba_elso_kepkocka() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    bekot(&app);
+    app.set_nezo_nyitva(true);
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    let doboz = fizikai_doboz(692.0, 456.0, 1.0);
+    let elso = finom_minta(1600, 1000);
+    let szerkesztett = RgbImage::from_fn(1600, 1000, |x, y| {
+        let p = elso.get_pixel(x, y).0;
+        Rgb([255 - p[0], p[1], p[2]])
+    });
+    let vagott = image::imageops::crop_imm(&elso, 100, 100, 700, 900).to_image();
+    // nyitás, szerkesztés ugyanakkora képpel, visszavonás, vágás
+    for (nev, kep) in [
+        ("nyitás", &elso),
+        ("szerkesztés", &szerkesztett),
+        ("visszavonás", &elso),
+        ("vágás", &vagott),
+    ] {
+        kitesz(&app, kep);
+        assert!(
+            latszik(&ablak, &elkeszit(kep, doboz)),
+            "{nev}: az első képkockán nem a friss, simított kép látszik"
+        );
+    }
+    // bezárt képnél a kirajzolt kép is eltűnik
+    app.set_nezo_kep(Image::default());
+    assert_eq!(kijelzo_meret(&app), (0, 0), "az előző fotó látszik");
+    Ok(())
+}
+
+#[test]
+fn szerkeszteskor_es_vagaskor_mar_az_elso_kepkocka_a_friss_simitott_kep() -> Result<(), String> {
+    std::thread::spawn(proba_elso_kepkocka)
         .join()
         .map_err(|_| "a próbaszál összeomlott".to_owned())?
 }

@@ -468,7 +468,6 @@ impl Kezelo {
             }
             Eredmeny::Nagy { .. }
             | Eredmeny::SzerkesztoKep { .. }
-            | Eredmeny::NezoKijelzo { .. }
             | Eredmeny::SzerkesztoMentes { .. }
             | Eredmeny::VagasJavaslatok { .. }
             | Eredmeny::VorosszemAuto { .. }

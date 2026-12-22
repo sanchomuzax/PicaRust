@@ -7,30 +7,12 @@
 //! kirajzolt kép háromszögszűrővel pontosan akkorára készül, amekkora helyet a
 //! képterületen kap, és a rajzoló 1:1-ben másolja.
 
-use std::cell::{Cell, RefCell};
-use std::sync::mpsc::{self, Receiver, Sender};
-
-use image::imageops::FilterType;
 use image::RgbImage;
 use pr_thumbs::belyegkep::Pixelek;
-use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, SharedString};
+use slint::Image;
 
-use crate::munkasok::Eredmeny;
 use crate::racsmodell::kep_slintbe;
 use crate::AppWindow;
-
-thread_local! {
-    /// Az utolsó kérés sorszáma a felület szálán: csak a legutóbbi eredmény kerül ki.
-    static SORSZAM: Cell<u64> = const { Cell::new(0) };
-    /// A kirajzolt kép forrása: a fotó útja és a kép mérete.
-    static FORRAS: RefCell<(SharedString, u32, u32)> = RefCell::default();
-}
-
-struct Munka {
-    sorszam: u64,
-    kep: SharedPixelBuffer<Rgb8Pixel>,
-    doboz: (u32, u32),
-}
 
 /// A képterület fizikai mérete a logikai méretből, lefelé kerekítve. A tört
 /// logikai ablakméretből (például 1001 képpont 1,5-ös aránynál) visszaszorzott
@@ -57,99 +39,27 @@ pub(crate) fn illesztett(kep: (u32, u32), doboz: (u32, u32)) -> (u32, u32) {
 /// A kirajzolandó kép: a forrás a dobozba illesztve, háromszögszűrővel.
 pub(crate) fn elkeszit(forras: &RgbImage, doboz: (u32, u32)) -> RgbImage {
     let (szel, mag) = illesztett(forras.dimensions(), doboz);
-    if (szel, mag) == forras.dimensions() {
-        return forras.clone();
-    }
-    image::imageops::resize(forras, szel, mag, FilterType::Triangle)
+    pr_render::kepernyo_meret::kicsinyit_triangle(forras, szel, mag)
 }
 
-/// Bekötéskor elindítja a háttérszálat, és a felület kérésére küldi neki a munkát.
-pub(crate) fn bekot(app: &AppWindow, ki: &Sender<Eredmeny>) {
-    let (munka_ki, munka_be) = mpsc::channel::<Munka>();
-    let eredmeny_ki = ki.clone();
-    std::thread::spawn(move || dolgozik(&munka_be, &eredmeny_ki));
-    let gyenge = app.as_weak();
-    app.on_nezo_kijelzo_kell(move |uj_kep| {
-        if let Some(app) = gyenge.upgrade() {
-            kerj(&app, &munka_ki, uj_kep);
-        }
+/// A felület a rajzoláskor innen kapja a kirajzolt képet. Kötésként hívja, ezért új
+/// képnél, ablakméretnél és méretaránynál magától újraszámol, és a képernyőn soha nem
+/// marad a szerkesztés előtti vagy az előző fotóhoz tartozó kép.
+pub(crate) fn bekot(app: &AppWindow) {
+    app.on_nezo_kijelzo_keszit(|kep, szel, mag, scale_factor| {
+        kijelzo_kep(&kep, fizikai_doboz(szel, mag, scale_factor)).unwrap_or_default()
     });
 }
 
-/// Új kép vagy új képterület-méret: a kép újra elkészül. Másik fotónál vagy más
-/// méretű képnél helyben, még a rajzolás előtt, így nyers, recés kép egy képkockára
-/// sem látszik. Ugyanannak a fotónak a szerkesztésekor és az ablak átméretezésekor
-/// a háttérszálon: addig az előző kész kép marad kint, és a húzás nem akad.
-fn kerj(app: &AppWindow, munka_ki: &Sender<Munka>, uj_kep: bool) {
-    let sorszam = SORSZAM.with(|s| {
-        let uj = s.get().wrapping_add(1);
-        s.set(uj);
-        uj
-    });
-    let mut helyben = app.get_nezo_kijelzo().size().width == 0;
-    if uj_kep {
-        let meret = app.get_nezo_kep().size();
-        let forras = (app.get_nezo_cim(), meret.width, meret.height);
-        helyben |= FORRAS.with(|elozo| elozo.replace(forras.clone()) != forras);
+/// A kirajzolt kép, vagy semmi, ha nincs kép vagy nincs hely neki.
+fn kijelzo_kep(kep: &Image, doboz: (u32, u32)) -> Option<Image> {
+    let meret = kep.size();
+    if [doboz.0, doboz.1, meret.width, meret.height].contains(&0) {
+        return None;
     }
-    let doboz = fizikai_doboz(
-        app.get_nezo_kepterulet_szel(),
-        app.get_nezo_kepterulet_mag(),
-        app.window().scale_factor(),
-    );
-    let kep = app
-        .get_nezo_kep()
-        .to_rgb8()
-        .filter(|kep| doboz.0 > 0 && doboz.1 > 0 && kep.width() > 0 && kep.height() > 0);
-    let Some(kep) = kep else {
-        if helyben {
-            app.set_nezo_kijelzo(Image::default());
-        }
-        return;
-    };
-    let munka = Munka {
-        sorszam,
-        kep,
-        doboz,
-    };
-    if !helyben {
-        let _ = munka_ki.send(munka);
-    } else if let Some(kesz) = kesz_kep(&munka) {
-        app.set_nezo_kijelzo(kep_slintbe(&kesz));
-    }
-}
-
-fn kesz_kep(munka: &Munka) -> Option<Pixelek> {
-    let (szel, mag) = (munka.kep.width(), munka.kep.height());
-    let forras = RgbImage::from_raw(szel, mag, munka.kep.as_bytes().to_vec())?;
-    Some(Pixelek::from(elkeszit(&forras, munka.doboz)))
-}
-
-fn dolgozik(be: &Receiver<Munka>, ki: &Sender<Eredmeny>) {
-    crate::prioritas::sajat_szal(crate::prioritas::ELONEZET);
-    while let Ok(mut munka) = be.recv() {
-        // a közben érkezett újabb kérés felülírja a régit
-        while let Ok(ujabb) = be.try_recv() {
-            munka = ujabb;
-        }
-        let Some(kep) = kesz_kep(&munka) else {
-            continue;
-        };
-        let eredmeny = Eredmeny::NezoKijelzo {
-            sorszam: munka.sorszam,
-            kep,
-        };
-        if ki.send(eredmeny).is_err() {
-            break;
-        }
-    }
-}
-
-/// A kész kép csak akkor kerül a felületre, ha azóta nem jött újabb kérés.
-pub(crate) fn erkezett(app: &AppWindow, sorszam: u64, kep: &Pixelek) {
-    if SORSZAM.with(Cell::get) == sorszam {
-        app.set_nezo_kijelzo(kep_slintbe(kep));
-    }
+    let kep = kep.to_rgb8()?;
+    let forras = RgbImage::from_raw(kep.width(), kep.height(), kep.as_bytes().to_vec())?;
+    Some(kep_slintbe(&Pixelek::from(elkeszit(&forras, doboz))))
 }
 
 #[cfg(test)]
