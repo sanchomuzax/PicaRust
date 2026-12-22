@@ -145,10 +145,9 @@ mod tesztek {
                         while veg > 0 && kod_elozmeny[veg - 1].is_ascii_whitespace() {
                             veg -= 1;
                         }
-                        let programnev_hivas = kod_elozmeny[..veg]
-                            .ends_with(b"programnev::felirat");
-                        let aktiv = programnev_hivas
-                            || hivasok.last().copied().unwrap_or(false);
+                        let programnev_hivas =
+                            kod_elozmeny[..veg].ends_with(b"programnev::felirat");
+                        let aktiv = programnev_hivas || hivasok.last().copied().unwrap_or(false);
                         hivasok.push(aktiv);
                     } else if bajt == b')' {
                         hivasok.pop();
@@ -582,7 +581,9 @@ mod tesztek {
         let sor = forras
             .lines()
             .find(|sor| sor.contains("programnev::felirat("))
-            .ok_or_else(|| "az első indítás forrásában nincs `programnev::felirat` hívás".to_owned())?;
+            .ok_or_else(|| {
+                "az első indítás forrásában nincs `programnev::felirat` hívás".to_owned()
+            })?;
         let hibas_sor = format!("{sor} let masik = \"PicasaPy\";");
         let hibak = forrasban_indokolatlan_felirat("src/elso_inditas_felulet.rs", &hibas_sor);
         assert_eq!(

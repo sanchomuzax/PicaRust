@@ -54,8 +54,7 @@ fn elso_inditas_felulethusege_nevteruleten_kivul_5px_eltolassal_is_egyezik() -> 
     let gep = Gep::uj("felulethuseg-625")?;
     let mut pad = Pad::indit(&gep)?;
     pad.megnyilasig()?;
-    pad.parbeszed()
-        .set_hatokor(super::kep::SZUK_HATOKOR.into());
+    pad.parbeszed().set_hatokor(super::kep::SZUK_HATOKOR.into());
     assert_eq!(
         pad.parbeszed().get_hatokor(),
         super::kep::SZUK_HATOKOR,

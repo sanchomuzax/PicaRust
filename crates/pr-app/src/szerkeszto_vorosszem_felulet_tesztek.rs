@@ -210,7 +210,9 @@ fn vorosszem_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
 fn vorosszem_sikeruzenete_a_picarust_nevet_irja() -> Result<(), String> {
     let forras = include_str!("../ui/vorosszem_panel.slint");
     let siker_allapot = forras
-        .split_once("if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Text {")
+        .split_once(
+            "if !VorosszemAllapot.alaphelyzet-uzenet && VorosszemAllapot.talalt > 0: Text {",
+        )
         .ok_or_else(|| "a talált vörösszemek sikerüzenetének ága hiányzik".to_owned())?
         .1
         .split_once("if VorosszemAllapot.alaphelyzet-uzenet: Text {")
@@ -233,10 +235,11 @@ fn vorosszem_sikeruzenete_a_picarust_nevet_irja() -> Result<(), String> {
 
 #[test]
 fn vorosszem_sikerallapot_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
-    let py_ut = picasapy_referencia_fajl(
-        "picasapy-szerkeszto/picasapy-szerkeszto-vorosszem-talalt.png",
-    )?;
-    let py_kep = image::open(&py_ut).map_err(|hiba| hiba.to_string())?.into_rgb8();
+    let py_ut =
+        picasapy_referencia_fajl("picasapy-szerkeszto/picasapy-szerkeszto-vorosszem-talalt.png")?;
+    let py_kep = image::open(&py_ut)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("625-vorosszem-talalt")?;
     let album = alap.0.join("album");
     let foto = foto_iras(
