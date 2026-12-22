@@ -1,3 +1,10 @@
+mod iras;
+pub use iras::felirat_beirva;
+
+#[cfg(test)]
+#[path = "iras_tesztek.rs"]
+mod iras_tesztek;
+
 /// A PicasaPy által JPEG-ből olvasott IPTC- és EXIF-mezők, valamint TIFF IPTC-mezők.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct IptcAdatok {
