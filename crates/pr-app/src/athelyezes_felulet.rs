@@ -15,7 +15,7 @@ use crate::fajlmuveletek::{
     hiba_parbeszed, osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny,
     MuveletFajta, ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
 };
-use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
+use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
 
 use super::racs_felulet::FeluletiEsemeny;
 
@@ -121,6 +121,8 @@ enum Szakasz {
     UjMappa(Vec<PathBuf>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
+    /// A külön szál az új üres albumot írja az ini fájlba (#602).
+    UjAlbum(Receiver<Result<(String, Option<String>), String>>),
     Vegrehajtas {
         jelentesek: Receiver<Jelentes>,
         cel: PathBuf,
@@ -168,9 +170,12 @@ impl AthelyezesKezelo {
         self.szakasz = Szakasz::Elokeszites(be);
     }
 
-    /// Az időzítőütem teendője: a háttérszálak eredményei.
-    pub(super) fn utem(&mut self, app: &AppWindow) {
+    /// A külön szálak eredménye itt érkezik meg. Az új album azonosítóját
+    /// és nevét visszaadja, hogy a hívó megnyissa (#602). Ha az írás nem
+    /// sikerül, hiba jelenik meg, és a nézet marad.
+    pub(super) fn utem(&mut self, app: &AppWindow) -> Option<(String, Option<String>)> {
         self.zene_utem(app);
+        let mut uj_album = None;
         match std::mem::take(&mut self.szakasz) {
             Szakasz::Elokeszites(be) => match be.try_recv() {
                 Ok(Ok(Some(bemenet))) => {
@@ -200,9 +205,22 @@ impl AthelyezesKezelo {
                     self.hiba(app, "az új mappa előkészítése megszakadt".to_owned());
                 }
             },
+            Szakasz::UjAlbum(be) => match be.try_recv() {
+                Ok(Ok(kesz)) => uj_album = Some(kesz),
+                Ok(Err(hiba)) => {
+                    crate::naplo(&format!("uj album: {hiba}"));
+                    app.global::<HibasavAllapot>().set_szoveg(hiba.into());
+                }
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::UjAlbum(be),
+                Err(TryRecvError::Disconnected) => {
+                    app.global::<HibasavAllapot>()
+                        .set_szoveg("Az albumot nem sikerült menteni.".into());
+                }
+            },
             Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
             egyeb => self.szakasz = egyeb,
         }
+        uj_album
     }
 
     /// Válasz a látszó párbeszédre.

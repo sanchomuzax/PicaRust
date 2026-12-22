@@ -1,6 +1,6 @@
 use super::{
-    bekot_inditoval, fs, irhato, lomtarba, torles_csoportok, torles_szovege, torles_vegrehajt,
-    Indito, Platform,
+    bekot_inditoval, fs, lomtarba, torles_csoportok, torles_szovege, torles_vegrehajt, Indito,
+    Platform,
 };
 use crate::feladat::Sorban;
 use crate::munkasok::Foto;
@@ -58,9 +58,9 @@ fn a_kep_a_lomtarba_kerul_infofajl_parral() -> Result<(), String> {
             fs::set_permissions(&gyoker, fs::Permissions::from_mode(m)).map_err(|e| e.to_string())
         };
         allit(0o555)?;
-        assert!(!irhato(&gyoker, uid, &csoportok) && !irhato(&gyoker, uid + 1, &[]));
+        assert!(!super::irhato(&gyoker, uid, &csoportok) && !super::irhato(&gyoker, uid + 1, &[]));
         allit(0o755)?;
-        assert!(irhato(&gyoker, uid, &csoportok));
+        assert!(super::irhato(&gyoker, uid, &csoportok));
     }
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())

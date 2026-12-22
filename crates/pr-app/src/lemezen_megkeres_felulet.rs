@@ -665,10 +665,6 @@ fn irhato(ut: &Path, u: u32, cs: &[u32]) -> bool {
     };
     adat.mode() & bit != 0
 }
-#[cfg(not(unix))]
-fn irhato(_ut: &Path, _u: u32, _cs: &[u32]) -> bool {
-    false
-}
 fn lomtar_gyoker(ut: &Path) -> Option<PathBuf> {
     let alap = std::env::var_os("XDG_DATA_HOME")
         .filter(|u| !u.is_empty())
