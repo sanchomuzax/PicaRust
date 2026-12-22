@@ -455,6 +455,7 @@ fn keszit_menuvel_belso(
     }
 
     if let Some(id) = cel.nezo_id {
+        kezelo.bekot_kepalairast(&app);
         if id >= kezelo.fotok_szama() || !kezelo.nyiss_nezot(&app, id) {
             return Err(format!(
                 "nincs ilyen sorszámú kép a nézőhöz: {id} (összesen: {})",

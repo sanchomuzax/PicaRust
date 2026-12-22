@@ -10,6 +10,11 @@ PicaRusttal összevethető képernyőképeket:
 `--hibas` (#441): a második kép nem dekódolható, a vetítés azon, szüneteltetve
 indul, és csak a `hibas` kép készül (`picasapy-diavetites-hibas.png`); ezt a
 külön `crates/pr-app/referencia/picasapy-diavetites-hibas` mappába kell kérni.
+
+`--foto <fájl>` (#638): az első dia a megadott valódi fotó, a vetítés azon áll,
+szüneteltetve, és csak a `foto` kép készül (`picasapy-diavetites-foto.png`, mellé
+a `geometria.txt` a dia helyével); ezt a külön
+`crates/pr-app/referencia/picasapy-diavetites-638` mappába kell kérni.
 """
 
 from __future__ import annotations
@@ -39,14 +44,19 @@ def _picasapy_src(picasapy: Path) -> Path:
     raise FileNotFoundError(f"Nem talalhato a picasapy csomag itt: {picasapy}")
 
 
-def keptar_keszit(gyoker: Path) -> None:
+def keptar_keszit(gyoker: Path, foto: Path | None = None) -> None:
     from PIL import Image
 
     for idx, (mappa, nev, szin) in enumerate(KEPEK):
         cel_mappa = gyoker / mappa
         cel_mappa.mkdir(parents=True, exist_ok=True)
         ut = cel_mappa / nev
-        Image.new("RGB", (600, 400), szin).save(ut, "PNG")
+        if foto is not None and idx == 0:
+            # az első dia a valódi fotó (#638); a neve és az ideje az első helyen tartja
+            ut = ut.with_suffix(foto.suffix)
+            shutil.copyfile(foto, ut)
+        else:
+            Image.new("RGB", (600, 400), szin).save(ut, "PNG")
         ido = ALAP_IDO + idx * 60
         os.utime(ut, (ido, ido))
 
@@ -96,8 +106,27 @@ def _hibas_kepet_keszit(qt_app, ablak, kimenet: Path) -> None:
     kep.save(str(kimenet / "picasapy-diavetites-hibas.png"))
 
 
+def _foto_kepet_keszit(qt_app, ablak, slide_img, kimenet: Path) -> None:
+    """A szüneteltetett vetítés a valódi fotóval, és a dia mért helye (#638)."""
+    kep = _var_allando_kepre(qt_app, ablak)
+    kep.save(str(kimenet / "picasapy-diavetites-foto.png"))
+    meret = slide_img.property("sourceSize")
+    (kimenet / "geometria.txt").write_text(
+        f"slideshowImage {slide_img.x():.2f} {slide_img.y():.2f}"
+        f" {slide_img.width():.2f} {slide_img.height():.2f}\n"
+        f"festett {float(slide_img.property('paintedWidth')):.2f}"
+        f" {float(slide_img.property('paintedHeight')):.2f}\n"
+        f"forrasmeret {meret.width()} {meret.height()}\n",
+        encoding="utf-8",
+    )
+
+
 def kepeket_keszit(
-    picasapy: Path, munka: Path, kimenet: Path, hibas: bool = False
+    picasapy: Path,
+    munka: Path,
+    kimenet: Path,
+    hibas: bool = False,
+    foto: Path | None = None,
 ) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
@@ -119,7 +148,7 @@ def kepeket_keszit(
         Path(os.environ[kulcs]).mkdir(parents=True, exist_ok=True)
 
     keptar = munka / "keptar"
-    keptar_keszit(keptar)
+    keptar_keszit(keptar, foto)
     if hibas:
         serult = keptar / KEPEK[1][0] / KEPEK[1][1]
         serult.write_bytes(b"ez nem kep, csak szoveg")
@@ -224,6 +253,9 @@ def kepeket_keszit(
             lambda: float(slide_img.property("paintedWidth") or 0) > 0,
             "slideshowImage ready",
         )
+        if foto is not None:
+            _foto_kepet_keszit(qt_app, ablak, slide_img, kimenet)
+            return
 
         # 1. Alap szuneteltetett allapot az elso kepen, lathato kezelesavval.
         kep_szunet = _var_allando_kepre(qt_app, ablak)
@@ -267,12 +299,16 @@ def main() -> int:
     parser.add_argument(
         "--hibas", action="store_true", help="a nem dekodolhato kep allapota (#441)"
     )
+    parser.add_argument(
+        "--foto", type=Path, help="valodi foto az elso dian, csak ez a kep keszul (#638)"
+    )
     args = parser.parse_args()
     kepeket_keszit(
         args.picasapy.expanduser().resolve(),
         args.munka.resolve(),
         args.kimenet.resolve(),
         args.hibas,
+        args.foto.resolve() if args.foto else None,
     )
     return 0
 

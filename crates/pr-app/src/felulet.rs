@@ -444,7 +444,13 @@ impl Kezelo {
                     .mappa_leiras_frissit(&mappa, szoveg);
                 erintett.extend(sorok);
             }
-            Eredmeny::AlbumAdat(lista, forras) => self.album_adat_erkezett(app, lista, forras),
+            Eredmeny::AlbumAdat(lista, forras) => {
+                self.album_adat_erkezett(app, lista, forras, true)
+            }
+            Eredmeny::AlbumAdatIndexNelkul(lista) => {
+                self.album_adat_erkezett(app, lista, None, false)
+            }
+            Eredmeny::OlvasatlanMappak(mappak) => self.olvasatlan_mappak_erkeztek(app, mappak),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
                 rejtett_kepek_felulet::adatok_erkeztek(self, app, adatok);
             }

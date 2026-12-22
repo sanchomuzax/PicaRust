@@ -133,7 +133,7 @@ const ATMENETI_KODOK: [i32; 2] = [32, 33];
 const ATMENETI_KODOK: [i32; 3] = [11, 16, 26];
 
 /// Víruskereső vagy szinkronprogram rövid zárolása (PicasaPy `_is_transient_lock_error`).
-fn atmeneti_hiba(hiba: &io::Error) -> bool {
+pub(crate) fn atmeneti_hiba(hiba: &io::Error) -> bool {
     matches!(
         hiba.kind(),
         io::ErrorKind::PermissionDenied | io::ErrorKind::WouldBlock
