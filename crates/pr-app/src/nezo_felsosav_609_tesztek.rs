@@ -85,6 +85,16 @@ impl FelsosavProba {
             proba.kezelo.allapot.borrow().nezett == Some(vart)
         })
     }
+
+    fn idofuttatas(&mut self, idotartam: std::time::Duration) {
+        let hatarido = std::time::Instant::now() + idotartam;
+        while std::time::Instant::now() < hatarido {
+            slint::platform::update_timers_and_animations();
+            self.proba.kezelo.utem(&self.proba.app);
+            let _ = self.proba.rajzol();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
 }
 
 fn belyegkep_eredmeny(pad: &FelsosavProba, id: usize) -> Eredmeny {
@@ -458,15 +468,18 @@ fn a_lenyomva_tartott_nyil_ismetelten_lapoz() -> Result<(), String> {
             position: pont,
             button: slint::platform::PointerEventButton::Left,
         });
-        let hatarido = std::time::Instant::now() + std::time::Duration::from_millis(650);
-        while std::time::Instant::now() < hatarido
-            && pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) < 3
-        {
-            slint::platform::update_timers_and_animations();
-            pad.proba.kezelo.utem(&pad.proba.app);
-            let _ = pad.proba.rajzol();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            Some(1),
+            "lenyomáskor a nyíl azonnal lapozzon",
+        );
+        pad.idofuttatas(std::time::Duration::from_millis(250));
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            Some(1),
+            "a nyíl első ismétléséig 300 ms teljen el",
+        );
+        pad.idofuttatas(std::time::Duration::from_millis(200));
         pad.proba
             .app
             .window()
@@ -475,10 +488,48 @@ fn a_lenyomva_tartott_nyil_ismetelten_lapoz() -> Result<(), String> {
                 button: slint::platform::PointerEventButton::Left,
             });
         pad.proba.kezelo.utem(&pad.proba.app);
+        let felengedeskori = pad.proba.kezelo.allapot.borrow().nezett;
+        let cella_idk = pad.cella_idk();
+        pad.idofuttatas(std::time::Duration::from_millis(250));
         assert!(
-            pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) >= 3,
-            "lenyomva tartás alatt a nyíl legalább három képet lépjen",
+            felengedeskori.unwrap_or(0) >= 3,
+            "lenyomva tartás alatt a nyíl legalább három képet lépjen, érték: {felengedeskori:?}, cellák: {cella_idk:?}",
         );
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            felengedeskori,
+            "felengedés után a nyíl ismétlése álljon meg",
+        );
+
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved { position: pont });
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerPressed {
+                position: pont,
+                button: slint::platform::PointerEventButton::Left,
+            });
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            Some(4),
+            "a következő lenyomás érje el a mappa utolsó képét",
+        );
+        pad.idofuttatas(std::time::Duration::from_millis(450));
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            Some(4),
+            "a nyíl ismétlése a mappahatáron álljon meg",
+        );
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                position: pont,
+                button: slint::platform::PointerEventButton::Left,
+            });
         Ok(())
     })
 }

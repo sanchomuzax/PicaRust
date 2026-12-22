@@ -51,42 +51,34 @@ component PhotoViewerTopBarTool inherits Rectangle {
     in property <bool> engedelyezett: true;
     in property <bool> lenyomasra: false;
     in property <bool> autorepeat: false;
+    in property <int> ismetles-irany: 0;
     in property <length> sugo-eltolas: 0px;
     in property <length> sugo-y-eltolas: 0px;
     out property <string> aktiv-sugo: sugo-kesz && terulet.has-hover ? root.sugo : "";
     out property <length> sugo-kozep: root.x + root.width / 2 + root.sugo-eltolas;
     out property <length> sugo-tete: root.y + root.sugo-y-eltolas;
     callback muvelet();
+    callback tartott-irany(int);
 
-    private property <bool> lenyomva: false;
-    private property <bool> ismetles-elindult: false;
     private property <bool> sugo-kesz: false;
 
     background: #00000000;
-
-    ismetlo := Timer {
-        interval: root.ismetles-elindult ? 100ms : 300ms;
-        running: root.lenyomva && root.engedelyezett && root.autorepeat;
-        triggered => {
-            if (root.lenyomva && root.engedelyezett && root.autorepeat) {
-                root.ismetles-elindult = true;
-                root.muvelet();
-            }
-        }
-    }
 
     terulet := TouchArea {
         pointer-event(esemeny) => {
             if esemeny.button == PointerEventButton.left
                 && esemeny.kind == PointerEventKind.down {
-                root.lenyomva = true;
+                if root.autorepeat && root.engedelyezett {
+                    root.tartott-irany(root.ismetles-irany);
+                }
                 if root.engedelyezett && root.lenyomasra {
                     root.muvelet();
                 }
             } else if esemeny.button == PointerEventButton.left
                 && esemeny.kind == PointerEventKind.up {
-                root.lenyomva = false;
-                root.ismetles-elindult = false;
+                if root.autorepeat {
+                    root.tartott-irany(0);
+                }
             }
         }
         clicked => {
@@ -143,6 +135,24 @@ export component PhotoViewerTopBar inherits Rectangle {
         root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
     private property <bool> kovetkezo-elerheto:
         root.filmszalag.length >= 7 && root.filmszalag[4].id >= 0;
+    private property <int> tartott-nyil-iranya: 0;
+    private property <int> tartott-nyil-ismetlesek: 0;
+    private property <bool> tartott-nyil-elerheto:
+        root.tartott-nyil-iranya < 0 ? root.elozo-elerheto : root.kovetkezo-elerheto;
+    ismetlo := Timer {
+        interval: 100ms;
+        running: root.tartott-nyil-iranya != 0 && root.tartott-nyil-elerheto;
+        changed running => { debug("609 fut", self.running); }
+        triggered => {
+            debug("609 ütem", root.tartott-nyil-ismetlesek);
+            if (root.tartott-nyil-iranya != 0 && root.tartott-nyil-elerheto) {
+                if (root.tartott-nyil-ismetlesek >= 2) {
+                    root.lapozas(root.tartott-nyil-iranya);
+                }
+                root.tartott-nyil-ismetlesek += 1;
+            }
+        }
+    }
 
     height: 46px;
     background: #e2e2e2;
@@ -250,6 +260,11 @@ export component PhotoViewerTopBar inherits Rectangle {
             engedelyezett: root.elozo-elerheto;
             lenyomasra: true;
             autorepeat: true;
+            ismetles-irany: -1;
+            tartott-irany(irany) => {
+                root.tartott-nyil-iranya = irany;
+                root.tartott-nyil-ismetlesek = 0;
+            }
             muvelet => { root.lapozas(-1); }
         }
     }
@@ -299,6 +314,11 @@ export component PhotoViewerTopBar inherits Rectangle {
             engedelyezett: root.kovetkezo-elerheto;
             lenyomasra: true;
             autorepeat: true;
+            ismetles-irany: 1;
+            tartott-irany(irany) => {
+                root.tartott-nyil-iranya = irany;
+                root.tartott-nyil-ismetlesek = 0;
+            }
             muvelet => { root.lapozas(1); }
         }
     }
