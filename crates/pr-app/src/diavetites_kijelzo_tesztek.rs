@@ -5,7 +5,7 @@ use std::path::Path;
 use image::Rgb;
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
-use super::{kezdopont, vaszonra, KiadottKep};
+use super::{kezdopont, nagyitott_vaszonra, vaszonra, KiadottKep};
 use crate::nezo_kijelzo::elkeszit;
 use crate::nezo_kijelzo::tesztek::finom_minta;
 
@@ -83,4 +83,16 @@ fn ugyanahhoz_a_diahoz_ugyanaz_a_kepobjektum_megy_ki() {
     );
     kiadott.torol();
     assert!(kiadott.kep(b, 1, uj_kep) != masik);
+}
+
+#[test]
+fn a_nagyitott_vaszon_csak_a_lathato_ablakot_kesziti_el() {
+    let forras = finom_minta(2000, 1500);
+    let vaszon = nagyitott_vaszonra(&forras, (1000, 680), 4.0);
+    assert_eq!(vaszon.dimensions(), (1000, 680));
+    // keskeny álló kép 1.12x-es nagyításnál: a szélesség belefér az ablakba, a magasság vágott
+    let allo = finom_minta(600, 1000);
+    let allo_vaszon = nagyitott_vaszonra(&allo, (1000, 680), 1.12);
+    assert!(allo_vaszon.width() <= 1000);
+    assert_eq!(allo_vaszon.height(), 680);
 }

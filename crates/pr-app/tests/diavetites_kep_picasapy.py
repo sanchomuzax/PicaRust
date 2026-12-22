@@ -15,6 +15,11 @@ külön `crates/pr-app/referencia/picasapy-diavetites-hibas` mappába kell kérn
 szüneteltetve, és csak a `foto` kép készül (`picasapy-diavetites-foto.png`, mellé
 a `geometria.txt` a dia helyével); ezt a külön
 `crates/pr-app/referencia/picasapy-diavetites-638` mappába kell kérni.
+
+`--skalazott <fájl>` (#666): a megadott fotóval elkészíti a lista végi nagyítás
+(`picasapy-diavetites-nagyitas.png`, `imageZoomValue=0.75`) és a kenburns
+képkocka (`picasapy-diavetites-kenburns.png`, `scale=1.12`) PicasaPy-referenciáit
+a `crates/pr-app/referencia/picasapy-diavetites-666` mappába.
 """
 
 from __future__ import annotations
@@ -44,17 +49,18 @@ def _picasapy_src(picasapy: Path) -> Path:
     raise FileNotFoundError(f"Nem talalhato a picasapy csomag itt: {picasapy}")
 
 
-def keptar_keszit(gyoker: Path, foto: Path | None = None) -> None:
+def keptar_keszit(gyoker: Path, foto: Path | None = None, skalazott: Path | None = None) -> None:
     from PIL import Image
 
     for idx, (mappa, nev, szin) in enumerate(KEPEK):
         cel_mappa = gyoker / mappa
         cel_mappa.mkdir(parents=True, exist_ok=True)
         ut = cel_mappa / nev
-        if foto is not None and idx == 0:
-            # az első dia a valódi fotó (#638); a neve és az ideje az első helyen tartja
-            ut = ut.with_suffix(foto.suffix)
-            shutil.copyfile(foto, ut)
+        valodi = foto if idx == 0 else (skalazott if idx == 2 else None)
+        if valodi is not None:
+            # az első vagy az utolsó dia a valódi fotó (#638, #666)
+            ut = ut.with_suffix(valodi.suffix)
+            shutil.copyfile(valodi, ut)
         else:
             Image.new("RGB", (600, 400), szin).save(ut, "PNG")
         ido = ALAP_IDO + idx * 60
@@ -121,12 +127,57 @@ def _foto_kepet_keszit(qt_app, ablak, slide_img, kimenet: Path) -> None:
     )
 
 
+def _skalazott_kepeket_keszit(qt_app, ablak, slideshow, slide_img, kimenet: Path) -> None:
+    """Lista végi nagyítás és kenburns képkocka a valódi fotóval (#666)."""
+    from PySide6.QtCore import QObject
+
+    slideshow.setProperty("transitionKind", "cut")
+    slideshow.manualAdvance()
+    slideshow.manualAdvance()
+    _var_feltetelre(
+        qt_app,
+        lambda: int(slideshow.property("currentIndex")) == 2 and bool(slideshow.property("listaVegen")),
+        "listaVegen",
+    )
+    _var_feltetelre(
+        qt_app,
+        lambda: float(slide_img.property("paintedWidth") or 0) > 0,
+        "slideshowImage ready (last)",
+    )
+    slideshow.setProperty("imageZoomValue", 0.75)
+    kep_nagyitas = _var_allando_kepre(qt_app, ablak)
+    kep_nagyitas.save(str(kimenet / "picasapy-diavetites-nagyitas.png"))
+    zoom_ratio = float(slide_img.property("zoomActualRatio"))
+    zoom_scale = float(slide_img.property("zoomScale"))
+
+    slideshow.setProperty("imageZoomValue", 0.0)
+    slideshow.setProperty("transitionKind", "kenburns")
+    kb_anim = slide_img.findChild(QObject, "slideshowKenBurns")
+    if kb_anim is not None:
+        kb_anim.stop()
+    slide_img.setProperty("panZoomRectangles", [])
+    slide_img.setProperty("scale", 1.12)
+    kep_kenburns = _var_allando_kepre(qt_app, ablak)
+    kep_kenburns.save(str(kimenet / "picasapy-diavetites-kenburns.png"))
+    kb_scale = float(slide_img.property("scale"))
+
+    (kimenet / "geometria.txt").write_text(
+        f"painted {float(slide_img.property('paintedWidth')):.2f}"
+        f" {float(slide_img.property('paintedHeight')):.2f}\n"
+        f"zoomActualRatio {zoom_ratio:.6f}\n"
+        f"zoomScale_075 {zoom_scale:.6f}\n"
+        f"kenburns_scale {kb_scale:.6f}\n",
+        encoding="utf-8",
+    )
+
+
 def kepeket_keszit(
     picasapy: Path,
     munka: Path,
     kimenet: Path,
     hibas: bool = False,
     foto: Path | None = None,
+    skalazott: Path | None = None,
 ) -> None:
     src = str(_picasapy_src(picasapy))
     if src not in sys.path:
@@ -148,7 +199,7 @@ def kepeket_keszit(
         Path(os.environ[kulcs]).mkdir(parents=True, exist_ok=True)
 
     keptar = munka / "keptar"
-    keptar_keszit(keptar, foto)
+    keptar_keszit(keptar, foto, skalazott)
     if hibas:
         serult = keptar / KEPEK[1][0] / KEPEK[1][1]
         serult.write_bytes(b"ez nem kep, csak szoveg")
@@ -256,6 +307,9 @@ def kepeket_keszit(
         if foto is not None:
             _foto_kepet_keszit(qt_app, ablak, slide_img, kimenet)
             return
+        if skalazott is not None:
+            _skalazott_kepeket_keszit(qt_app, ablak, slideshow, slide_img, kimenet)
+            return
 
         # 1. Alap szuneteltetett allapot az elso kepen, lathato kezelesavval.
         kep_szunet = _var_allando_kepre(qt_app, ablak)
@@ -302,6 +356,11 @@ def main() -> int:
     parser.add_argument(
         "--foto", type=Path, help="valodi foto az elso dian, csak ez a kep keszul (#638)"
     )
+    parser.add_argument(
+        "--skalazott",
+        type=Path,
+        help="valodi foto nagyitott es kenburns referenciaihoz (#666)",
+    )
     args = parser.parse_args()
     kepeket_keszit(
         args.picasapy.expanduser().resolve(),
@@ -309,6 +368,7 @@ def main() -> int:
         args.kimenet.resolve(),
         args.hibas,
         args.foto.resolve() if args.foto else None,
+        args.skalazott.resolve() if args.skalazott else None,
     )
     return 0
 
