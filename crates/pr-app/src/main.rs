@@ -74,6 +74,8 @@ pub mod diavetites;
 mod diavetites_atmenet;
 mod diavetites_felulet;
 mod diavetites_ikonok;
+// A dia kirajzolt képe a réteg fizikai méretében (#638).
+mod diavetites_kijelzo;
 // Az Időrend kártyajelöltjei a mappalistából és az albumlistából (#380).
 mod idorend_kartyak;
 // A mappa tulajdonságai párbeszéd felület nélküli modellje; a Slint-bekötés külön feladat.

@@ -12,7 +12,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
-use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO, KULCS_OLDALSAV_SZELESSEG};
+use crate::beallitas_tar::{BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG};
 use crate::felulet_generalt::KeresoAllapot;
 use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
@@ -124,11 +124,8 @@ pub(crate) struct OldalsavKezelo {
     pub(super) felirat_mod_felhasznaloi_valtas: bool,
     /// Az olvasatlan jelölés indexbeli törlése; nincs gyorstár nélkül.
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
-    /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák.
-    fuggoben_uj_kep_mappak: HashSet<String>,
-    /// Az új kép eseménye után, az indexfrissítés előtt megnyitott mappák, amelyekre az
-    /// indexfrissítés beérkezésekor újra kell indítani a háttérszálas törlést.
-    ujratorlendo_mappak: HashMap<String, PathBuf>,
+    /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák és az új képek útvonalai.
+    fuggoben_uj_kep_mappak: HashMap<String, Vec<PathBuf>>,
 }
 
 impl OldalsavKezelo {
@@ -156,8 +153,7 @@ impl OldalsavKezelo {
             kizart_gyokerek: Vec::new(),
             felirat_mod_felhasznaloi_valtas: false,
             olvasatlan_torlo: None,
-            fuggoben_uj_kep_mappak: HashSet::new(),
-            ujratorlendo_mappak: HashMap::new(),
+            fuggoben_uj_kep_mappak: HashMap::new(),
         }
     }
 
@@ -253,44 +249,50 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn uj_kepek_erkeztek(&mut self, kepek: &[PathBuf]) {
-        for mappa in kepek.iter().filter_map(|kep| kep.parent()) {
+        for kep in kepek {
+            let Some(mappa) = kep.parent() else {
+                continue;
+            };
             let kulcs = oldalsav::osszehasonlito_alak(&mappa.to_string_lossy());
             // ha megnyitás után újabb kép érkezett, az új jelölést már nem szabad utólag törölni
-            self.ujratorlendo_mappak.remove(&kulcs);
-            self.fuggoben_uj_kep_mappak.insert(kulcs);
+            if let Some(torlo) = &self.olvasatlan_torlo {
+                torlo.ujratorlendo_torol(&kulcs);
+            }
+            self.fuggoben_uj_kep_mappak
+                .entry(kulcs)
+                .or_default()
+                .push(kep.clone());
         }
         self.modell.uj_kepek_erkeztek(kepek);
     }
 
     pub(super) fn olvasatlan_betoltese(&mut self, mappak: &HashSet<PathBuf>) {
         self.modell.olvasatlan_betoltese(mappak);
+        if let Some(torlo) = &self.olvasatlan_torlo {
+            for mappa in torlo.varakozas().torlesre_varo_mappak() {
+                self.modell.megnyitva(&mappa.to_string_lossy());
+            }
+        }
     }
 
-    /// A mappa megnyitása: az olvasatlan jelölés törlése a memóriában azonnal, az indexben
-    /// háttérszálon, és csak ha a mappa olvasatlan volt. A sorkattintás, az Időrend és a
-    /// Mappanézet menü is ezt hívja; a hívó dönt arról, hogy szinkronizál-e utána.
+    /// A megnyitáskor memóriában azonnal töröl, az indexhez háttérmunkát indít.
     pub(super) fn olvasatlan_torlese(&mut self, ut: &str) {
         let Some(mappa) = self.modell.megnyitva(ut) else {
             return;
         };
         if let Some(torlo) = &mut self.olvasatlan_torlo {
             let kulcs = oldalsav::osszehasonlito_alak(ut);
-            if self.fuggoben_uj_kep_mappak.contains(&kulcs) {
-                self.ujratorlendo_mappak.insert(kulcs, mappa.clone());
+            if let Some(uj_kepek) = self.fuggoben_uj_kep_mappak.get(&kulcs) {
+                torlo.ujratorlendo_felvesz(kulcs, mappa.clone(), uj_kepek.clone());
             }
             torlo.torol(mappa);
         }
     }
 
-    /// Az indexfrissítés eredményének megérkezésekor újraindítja a háttérszálas törlést az
-    /// időközben megnyitott mappákra.
+    /// Az indexfrissítés után újraindítja a megnyitott mappák háttértörlését.
     pub(super) fn index_frissites_kesz(&mut self, fuggoben_lezarhato: bool) {
         if let Some(torlo) = &mut self.olvasatlan_torlo {
-            for (_, mappa) in self.ujratorlendo_mappak.drain() {
-                torlo.torol(mappa);
-            }
-        } else {
-            self.ujratorlendo_mappak.clear();
+            torlo.ujratorlendo_indit();
         }
         if fuggoben_lezarhato {
             self.fuggoben_uj_kep_mappak.clear();
@@ -303,7 +305,6 @@ impl OldalsavKezelo {
         }
     }
 
-    /// Hány indexbeli törlés fut még a háttérben.
     #[cfg(test)]
     pub(crate) fn olvasatlan_torles_fuggoben(&self) -> usize {
         self.olvasatlan_torlo
@@ -719,14 +720,14 @@ pub(super) fn kuldd_borito_munkakat(
     }
 }
 
-/// A bezárási esemény és az eseményhurok vége is ezt hívja, közös határidővel. Szándékosan a
-/// két várakozót kapja, nem az oldalsáv állapotát: a bezárás módosító kölcsönzés közben is jöhet.
+/// A bezárás közös két másodperces határidejű háttérmentése.
 pub(super) fn varj_kilepeskor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
-    let hatar = std::time::Instant::now() + KILEPESI_MENTES_HATARIDO;
+    let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
+    let _ = varakozas.map(OlvasatlanTorlesVarakozas::kilepo_munkat_indit);
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }

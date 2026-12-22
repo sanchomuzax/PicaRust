@@ -72,7 +72,7 @@ fn a_nagyitas_is_simit_es_nem_ismetli_a_kepponokat() {
 }
 
 /// Finom, minden irányban változó minta: recés kicsinyítésnél moaré lesz belőle.
-fn finom_minta(szel: u32, mag: u32) -> RgbImage {
+pub(crate) fn finom_minta(szel: u32, mag: u32) -> RgbImage {
     RgbImage::from_fn(szel, mag, |x, y| {
         let (fx, fy) = (f64::from(x), f64::from(y));
         let r = 127.5 + 127.5 * ((fx * fx + fy * fy) / 900.0).sin();
@@ -81,7 +81,7 @@ fn finom_minta(szel: u32, mag: u32) -> RgbImage {
     })
 }
 
-pub(super) fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
+pub(crate) fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
     let meret = ablak.size();
     let (szel, mag) = (meret.width as usize, meret.height as usize);
     let mut puffer = vec![Rgb8Pixel::default(); szel * mag];
@@ -127,7 +127,7 @@ fn festett_resz(kep: &RgbImage, terulet: (u32, u32, u32, u32)) -> Option<RgbImag
     Some(image::imageops::crop_imm(kep, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image())
 }
 
-fn elteres_arany(kapott: &RgbImage, vart: &RgbImage) -> f64 {
+pub(crate) fn elteres_arany(kapott: &RgbImage, vart: &RgbImage) -> f64 {
     if kapott.dimensions() != vart.dimensions() {
         return 1.0;
     }
