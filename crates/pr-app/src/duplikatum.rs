@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 
 use pr_thumbs::dhash::hamming_distance;
 
-use crate::athelyezes::{kep_athelyezese_fajl, kisero};
-use crate::fajlmuveletek::nev_bontas;
+use crate::athelyezes::kep_athelyezese_fajl;
 use crate::gyujtemeny_jelszo::sha256_fajl;
 
 /// Alapértelmezett Hamming-távolság küszöb (`dedup/similar.py::DEFAULT_PHASH_THRESHOLD`).
@@ -425,31 +424,8 @@ pub(crate) fn duplikatumok_gyujtomappa_e(mappa: &Path) -> bool {
         .is_some_and(|nev| nev.to_lowercase() == DUPLIKATUMOK_ALMAPPA.to_lowercase())
 }
 
-fn utkozesmentes_duplikatum_cel(cel_mappa: &Path, fajlnev: &str) -> PathBuf {
-    let (torzs, kit) = nev_bontas(fajlnev);
-    let mut sorszam = 0_usize;
-    loop {
-        let nev = if sorszam == 0 {
-            fajlnev.to_owned()
-        } else {
-            format!("{torzs}-{sorszam}{kit}")
-        };
-        let jelolt = cel_mappa.join(&nev);
-        let foglalt = jelolt.symlink_metadata().is_ok()
-            || kisero::mappa_allapota(cel_mappa)
-                .map(|allapot| {
-                    allapot.originals_nevek.contains(&nev)
-                        || allapot.picasaoriginals_nevek.contains(&nev)
-                })
-                .unwrap_or(false);
-        if !foglalt {
-            return jelolt;
-        }
-        sorszam += 1;
-    }
-}
-
-/// Egy képet a saját szülőmappáján belüli `Duplikátumok` alkönyvtárba helyez át.
+/// Egy képet a saját szülőmappáján belüli `Duplikátumok` alkönyvtárba helyez át. Névütközésnél
+/// a PicasaPy `move_photo` szerint hiba jön, és a fájl helyben marad.
 pub(crate) fn athelyezes_duplikatumok_mappaba(forras: &Path) -> Result<PathBuf, String> {
     let szulo = forras
         .parent()
@@ -465,7 +441,11 @@ pub(crate) fn athelyezes_duplikatumok_mappaba(forras: &Path) -> Result<PathBuf, 
     let cel_mappa = szulo.join(DUPLIKATUMOK_ALMAPPA);
     fs::create_dir_all(&cel_mappa)
         .map_err(|h| format!("a Duplikátumok mappa létrehozása sikertelen: {h}"))?;
-    let cel = utkozesmentes_duplikatum_cel(&cel_mappa, &nev);
+    let cel = cel_mappa.join(&nev);
+    if cel.symlink_metadata().is_ok() {
+        return Err(format!("A célfájl már létezik: {}", cel.display()));
+    }
+    // az ini-szakasz és a megőrzött eredeti ütközését az áthelyezés maga utasítja el
     kep_athelyezese_fajl(forras, &cel)?;
     Ok(cel)
 }

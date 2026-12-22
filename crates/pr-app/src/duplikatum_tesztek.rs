@@ -8,7 +8,7 @@ use pr_thumbs::dhash::compute_dhash;
 
 use super::{
     athelyezes_duplikatumok_mappaba, duplikatumok_gyujtomappa_e, keres_duplikatumokat,
-    KeresesFazis, ALAP_PHASH_KUSZOB, MAR_DUPLIKATUMOK_MAPPABAN_HIBA,
+    KeresesFazis, ALAP_PHASH_KUSZOB, DUPLIKATUMOK_ALMAPPA, MAR_DUPLIKATUMOK_MAPPABAN_HIBA,
 };
 use crate::gyujtemeny_jelszo::md5;
 use crate::munkasok::picasa_gyorskulcs;
@@ -250,5 +250,85 @@ fn a_kuszob_hatara_tiz_bit_meg_hasonlo_tizenegy_mar_nem() -> Result<(), String> 
             "{bitek} bit eltérés"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn nevutkozesnel_a_fajl_helyben_marad_es_a_picasapy_hibajat_adja() -> Result<(), String> {
+    let alap = TesztMappa::uj("utkozes")?;
+    let gyujto = alap.join(DUPLIKATUMOK_ALMAPPA);
+    fs::create_dir_all(&gyujto).map_err(|h| h.to_string())?;
+    let kep = alap.join("kep.jpg");
+    let foglalo = gyujto.join("kep.jpg");
+    fs::write(&kep, b"uj").map_err(|h| h.to_string())?;
+    fs::write(&foglalo, b"regi").map_err(|h| h.to_string())?;
+
+    let Err(hiba) = athelyezes_duplikatumok_mappaba(&kep) else {
+        return Err("a PicasaPy `move_photo` ütközésnél hibát ad".to_owned());
+    };
+    assert_eq!(
+        hiba,
+        format!("A célfájl már létezik: {}", foglalo.display())
+    );
+    assert_eq!(fs::read(&kep).map_err(|h| h.to_string())?, b"uj");
+    assert_eq!(fs::read(&foglalo).map_err(|h| h.to_string())?, b"regi");
+    assert!(!gyujto.join("kep-1.jpg").exists());
+    Ok(())
+}
+
+/// 64 tag fölött a PicasaPy a legnagyobb távolságot a reprezentánshoz (az első taghoz) méri,
+/// nem minden párhoz (`similar.py::_cluster_max_distance`).
+#[test]
+fn a_nagy_klaszter_tavolsaga_a_reprezentanshoz_mert_maximum() {
+    let tavolsag = |darab: usize| {
+        let utak: Vec<PathBuf> = (0..darab)
+            .map(|i| PathBuf::from(format!("nincs/{i:03}.jpg")))
+            .collect();
+        let jelentes = keres_duplikatumokat(
+            &utak,
+            ALAP_PHASH_KUSZOB,
+            |_, _, _| false,
+            || false,
+            |ut| {
+                Some(match ut.file_name().and_then(|n| n.to_str()) {
+                    Some("001.jpg") => 0b000_111,
+                    Some("002.jpg") => 0b111_000,
+                    _ => 0,
+                })
+            },
+            picasa_gyorskulcs,
+        );
+        jelentes
+            .hasonlo_csoportok
+            .iter()
+            .map(|csoport| (csoport.utak.len(), csoport.max_tavolsag))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(tavolsag(64), vec![(64, 6)]);
+    assert_eq!(tavolsag(65), vec![(65, 3)]);
+}
+
+/// Videónak nincs lenyomata: csak a bájtra azonos másolat kerül elő, hasonló csoportba nem jut.
+#[test]
+fn a_video_csak_bajtra_azonos_masolatkent_kerul_elo() -> Result<(), String> {
+    let alap = TesztMappa::uj("video")?;
+    let utak: Vec<PathBuf> = ["a.mp4", "b.mp4", "c.mp4"]
+        .iter()
+        .map(|nev| alap.join(nev))
+        .collect();
+    for (ut, bajt) in utak.iter().zip([7_u8, 7, 8]) {
+        fs::write(ut, vec![bajt; 4096]).map_err(|h| h.to_string())?;
+    }
+    let jelentes = keres_duplikatumokat(
+        &utak,
+        ALAP_PHASH_KUSZOB,
+        |_, _, _| false,
+        || false,
+        compute_dhash,
+        picasa_gyorskulcs,
+    );
+    assert_eq!(jelentes.pontos_csoportok.len(), 1);
+    assert_eq!(jelentes.pontos_csoportok[0].utak, utak[..2]);
+    assert!(jelentes.hasonlo_csoportok.is_empty());
     Ok(())
 }

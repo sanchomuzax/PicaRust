@@ -53,6 +53,30 @@ fn a_dhash_egyezik_a_picasapy_mert_ujjlenyomataival() -> Result<(), String> {
 }
 
 #[test]
+fn a_nagy_es_elforgatott_jpeg_dhash_egyezik_a_picasapy_merteivel() -> Result<(), String> {
+    let mappa = picasapy_minta_mappa()?.with_file_name("picasapy-dedup-nagy");
+    let szoveg = std::fs::read_to_string(mappa.join("meres.txt"))
+        .map_err(|hiba| format!("meres.txt olvasási hiba: {hiba}"))?;
+    let mut elteresek = Vec::new();
+    let mut darab = 0_usize;
+    for sor in szoveg.lines() {
+        let (nev, ertek) = sor.split_once('\t').ok_or("hibás sor a meres.txt-ben")?;
+        let vart: u64 = ertek
+            .parse()
+            .map_err(|hiba| format!("hibás dhash érték: {hiba}"))?;
+        let kapott = compute_dhash(&mappa.join(nev))
+            .ok_or_else(|| format!("a(z) {nev} dhash számítása None lett"))?;
+        darab += 1;
+        if kapott != vart {
+            elteresek.push(format!("{nev}: kapott={kapott:#018x}, várt={vart:#018x}"));
+        }
+    }
+    assert_eq!(darab, 4, "a meres.txt négy mintát ír le");
+    assert!(elteresek.is_empty(), "eltérő dHash: {elteresek:?}");
+    Ok(())
+}
+
+#[test]
 fn a_nem_letezo_vagy_ures_fajl_none_dhasht_ad() -> Result<(), String> {
     let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

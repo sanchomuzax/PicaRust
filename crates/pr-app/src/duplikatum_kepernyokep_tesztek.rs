@@ -4,18 +4,18 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use image::{imageops, RgbImage};
-use slint::{ComponentHandle, ModelRc, Rgb8Pixel, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, Rgb8Pixel};
 
 use super::{
     elokeszit_ablakot, kepek_osszevetese, picasapy_referencia_fajl, rajzol_pufferbe,
-    surgos_belyegkepeket_tolt, KepernyokepCel,
+    surgos_belyegkepeket_tolt, ElokeszitettAblak, KepernyokepCel,
 };
-use crate::duplikatum::MAR_DUPLIKATUMOK_MAPPABAN_HIBA;
+use crate::duplikatum::{DUPLIKATUMOK_ALMAPPA, MAR_DUPLIKATUMOK_MAPPABAN_HIBA};
 use crate::duplikatum_felulet::elhelyezes::Elhelyezes;
-use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
-use crate::racsmodell::kep_slintbe;
+use crate::felulet_generalt::DuplikatumAllapot;
 
 struct MunkaMappa(PathBuf);
 
@@ -50,64 +50,90 @@ fn puffer_rgb8(szel: u32, mag: u32, puffer: &[Rgb8Pixel]) -> Result<RgbImage, St
         .ok_or_else(|| "a kirajzolt puffer mérete eltér".to_owned())
 }
 
-fn betolt_talalatok_csoportokat(
-    minta: &Path,
-    meres_txt: &Path,
-) -> Result<Vec<DuplikatumCsoport>, String> {
-    let meres = fs::read_to_string(meres_txt).map_err(|h| h.to_string())?;
-    let mut csoportok = Vec::new();
-    for sor in meres.lines() {
-        let mezok: Vec<&str> = sor.split('\t').collect();
-        let (cim, nevek_str) = if mezok.first() == Some(&"exact") && mezok.len() >= 3 {
-            let db = mezok[2].split(',').filter(|s| !s.is_empty()).count();
-            (format!("Pontos duplikátumok ({db} kép)"), mezok[2])
-        } else if mezok.first() == Some(&"similar") && mezok.len() >= 3 {
-            let db = mezok[2].split(',').filter(|s| !s.is_empty()).count();
-            (
-                format!("Hasonló képek ({db}, távolság: {})", mezok[1]),
-                mezok[2],
-            )
-        } else {
-            continue;
-        };
-        let mut kepek = Vec::new();
-        for fajlnev in nevek_str.split(',').filter(|s| !s.is_empty()) {
-            let ut = minta.join(fajlnev);
-            let px = pr_thumbs::belyegkep::tajolt_belyegkep(&ut)?;
-            kepek.push(DuplikatumKep {
-                ut: ut.to_string_lossy().into_owned().into(),
-                nev: fajlnev.into(),
-                belyegkep: kep_slintbe(&px),
-            });
+/// A program ütemét futtatja, amíg a `kesz` feltétel nem teljesül.
+fn varj(
+    all: &mut ElokeszitettAblak,
+    mit: &str,
+    kesz: impl Fn(&DuplikatumAllapot<'_>) -> bool,
+) -> Result<(), String> {
+    let hatarido = Instant::now() + Duration::from_secs(30);
+    loop {
+        all.kezelo.utem(&all.app);
+        if kesz(&all.app.global::<DuplikatumAllapot>()) {
+            return Ok(());
         }
-        csoportok.push(DuplikatumCsoport {
-            cim: cim.into(),
-            kivalasztott: 0,
-            kepek: ModelRc::new(VecModel::from(kepek)),
-        });
+        if Instant::now() > hatarido {
+            return Err(format!("időtúllépés: {mit}"));
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
-    Ok(csoportok)
 }
 
+/// A párbeszéd törzsét a PicasaPy képéhez méri, és kiírja a `FELULETHUSEG:` sort.
+fn merj(all: &ElokeszitettAblak, cel: &KepernyokepCel, nev: &str) -> Result<(), String> {
+    slint::platform::update_timers_and_animations();
+    let _ = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
+    let puffer = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
+    let teljes_kep = puffer_rgb8(cel.szelesseg, cel.magassag, &puffer)?;
+
+    let (tx, ty) = Elhelyezes::az_ablakban(cel.szelesseg, cel.magassag).tartalom();
+    let sajat = imageops::crop_imm(&teljes_kep, tx as u32, ty as u32, 640, 520).to_image();
+
+    let ref_ut = picasapy_referencia_fajl(&format!("picasapy-dedup/picasapy-dedup-{nev}.png"))?;
+    let ref_kep = image::open(&ref_ut)
+        .map_err(|h| format!("{} nem olvasható: {h}", ref_ut.display()))?
+        .into_rgb8();
+
+    let elteres = kepek_osszevetese(&ref_kep, &sajat, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: duplikatum_{nev} terulet=0,0,{}x{} kuszob=64 eltero={}/{}\n",
+        elteres.szelesseg, elteres.magassag, elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(
+        elteres.egyezik(0.05),
+        "túl nagy felületi eltérés ({nev}): {:.2}% ({}/{})",
+        elteres.eltero_arany() * 100.0,
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
+    );
+    Ok(())
+}
+
+fn mappa_sorszama(all: &ElokeszitettAblak, nev: &str) -> Result<usize, String> {
+    let allapot = all.kezelo.allapot.borrow();
+    (0..allapot.mappak.len())
+        .find(|&i| allapot.mappa_utja(i).is_some_and(|ut| ut.ends_with(nev)))
+        .ok_or_else(|| format!("nincs {nev} mappa a rácsban"))
+}
+
+/// A `kereses` kivételével minden állapotot a program valódi útja állít elő (valódi keresés,
+/// csoportcím, bélyegkép és művelethiba). A futó keresés képe nem fagyasztható be, ezért annak
+/// a haladása a PicasaPy referenciájával azonos értékeket kap.
 #[test]
 fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), String> {
     let munka = MunkaMappa::uj()?;
     let gyorstar = munka.0.join("gyorstar");
     let keptar = munka.0.join("Minta");
-    fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
-    fs::create_dir_all(&keptar).map_err(|h| h.to_string())?;
-
-    let minta_forras = picasapy_referencia_fajl("picasapy-dedup/meres.txt")?
+    // a minta a "Duplikátumok" mappában van: az áthelyezés valódi hibaüzenetet ad
+    let duplikatumok = keptar.join(DUPLIKATUMOK_ALMAPPA);
+    let egyedi = keptar.join("Egyedi");
+    for mappa in [&gyorstar, &duplikatumok, &egyedi] {
+        fs::create_dir_all(mappa).map_err(|h| h.to_string())?;
+    }
+    let minta = picasapy_referencia_fajl("picasapy-dedup/meres.txt")?
         .parent()
         .ok_or("hiányzó referencia szülőmappa")?
         .join("minta");
-    for bejegyzes in fs::read_dir(&minta_forras).map_err(|h| h.to_string())? {
+    for bejegyzes in fs::read_dir(&minta).map_err(|h| h.to_string())? {
         let ut = bejegyzes.map_err(|h| h.to_string())?.path();
-        if ut.is_file() {
-            let Some(nev) = ut.file_name() else { continue };
-            fs::copy(&ut, keptar.join(nev)).map_err(|h| h.to_string())?;
+        if let Some(nev) = ut.file_name().filter(|_| ut.is_file()) {
+            fs::copy(&ut, duplikatumok.join(nev)).map_err(|h| h.to_string())?;
         }
     }
+    fs::copy(minta.join("b1.jpg"), egyedi.join("egyedi.jpg")).map_err(|h| h.to_string())?;
 
     let cel = KepernyokepCel {
         gyoker: keptar.clone(),
@@ -115,7 +141,7 @@ fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), S
         kimenet: munka.0.join("ki.png"),
         szelesseg: 1000,
         magassag: 680,
-        aktiv_mappa: Some(0),
+        aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
         kereses: None,
@@ -135,82 +161,44 @@ fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), S
         cel.magassag,
     );
 
-    let meres_txt = picasapy_referencia_fajl("picasapy-dedup/meres.txt")?;
-    let minta_csoportok = betolt_talalatok_csoportokat(&minta_forras, &meres_txt)?;
+    let egyedi_mappa = mappa_sorszama(&all, "Egyedi")?;
+    all.kezelo.valassz_mappat(&all.app, egyedi_mappa);
+    all.app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
+    varj(&mut all, "megnyitás", |d| {
+        d.get_nyitva() && !d.get_keres_folyamatban() && d.get_nincs_talalat()
+    })?;
+    merj(&all, &cel, "ures")?;
 
     let d = all.app.global::<DuplikatumAllapot>();
-    d.set_kijeloles_felirat("Kijelölt képek (nincs)".into());
-    d.set_nyitva(true);
+    d.set_hatokor_index(2);
+    d.invoke_hatokor_valtozott(2);
+    all.kezelo.utem(&all.app);
+    merj(&all, &cel, "figyelmeztetes")?;
 
-    let allapotok = ["ures", "figyelmeztetes", "kereses", "talalatok", "hiba"];
-    for nev in allapotok {
-        match nev {
-            "ures" => {
-                d.set_hatokor_index(1);
-                d.set_keres_folyamatban(false);
-                d.set_hiba_szoveg("".into());
-                d.set_csoportok(ModelRc::default());
-            }
-            "figyelmeztetes" => {
-                d.set_hatokor_index(2);
-                d.set_keres_folyamatban(false);
-                d.set_hiba_szoveg("".into());
-                d.set_csoportok(ModelRc::default());
-            }
-            "kereses" => {
-                d.set_hatokor_index(1);
-                d.set_keres_folyamatban(true);
-                d.set_haladas_szoveg("Képek elemzése… 3 / 6".into());
-                d.set_haladas_arany(0.5);
-                d.set_hiba_szoveg("".into());
-                d.set_csoportok(ModelRc::default());
-            }
-            "talalatok" => {
-                d.set_hatokor_index(1);
-                d.set_keres_folyamatban(false);
-                d.set_haladas_szoveg("".into());
-                d.set_haladas_arany(0.0);
-                d.set_hiba_szoveg("".into());
-                d.set_csoportok(ModelRc::new(VecModel::from(minta_csoportok.clone())));
-            }
-            "hiba" => {
-                d.set_hatokor_index(1);
-                d.set_keres_folyamatban(false);
-                d.set_hiba_szoveg(MAR_DUPLIKATUMOK_MAPPABAN_HIBA.into());
-                d.set_csoportok(ModelRc::new(VecModel::from(minta_csoportok.clone())));
-            }
-            _ => {}
-        }
-        all.kezelo.kepernyokep_utem(&all.app);
-        let _ = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
-        let puffer = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
-        let teljes_kep = puffer_rgb8(cel.szelesseg, cel.magassag, &puffer)?;
+    let duplikatum_mappa = mappa_sorszama(&all, DUPLIKATUMOK_ALMAPPA)?;
+    all.kezelo.valassz_mappat(&all.app, duplikatum_mappa);
+    let d = all.app.global::<DuplikatumAllapot>();
+    d.set_hatokor_index(1);
+    d.invoke_hatokor_valtozott(1);
+    d.invoke_kereses_kerve();
+    varj(&mut all, "keresés", |d| {
+        !d.get_keres_folyamatban() && d.get_csoportok().row_count() == 3
+    })?;
+    merj(&all, &cel, "talalatok")?;
 
-        let (tx, ty) = Elhelyezes::az_ablakban(cel.szelesseg, cel.magassag).tartalom();
-        let (tx, ty) = (tx as u32, ty as u32);
-        let sajat_tartalom = imageops::crop_imm(&teljes_kep, tx, ty, 640, 520).to_image();
+    all.app
+        .global::<DuplikatumAllapot>()
+        .invoke_duplikatumok_mappaba_kerve(0);
+    varj(&mut all, "áthelyezés hibája", |d| {
+        d.get_hiba_szoveg() == MAR_DUPLIKATUMOK_MAPPABAN_HIBA
+    })?;
+    merj(&all, &cel, "hiba")?;
 
-        let ref_ut = picasapy_referencia_fajl(&format!("picasapy-dedup/picasapy-dedup-{nev}.png"))?;
-        let ref_kep = image::open(&ref_ut)
-            .map_err(|h| format!("{} nem olvasható: {h}", ref_ut.display()))?
-            .into_rgb8();
-
-        let elteres = kepek_osszevetese(&ref_kep, &sajat_tartalom, 64)?;
-        let huseg_sor = format!(
-            "FELULETHUSEG: duplikatum_{nev} terulet=0,0,{}x{} kuszob=64 eltero={}/{}\n",
-            elteres.szelesseg, elteres.magassag, elteres.eltero_pixel, elteres.osszes_pixel
-        );
-        std::io::stdout()
-            .write_all(huseg_sor.as_bytes())
-            .map_err(|h| h.to_string())?;
-        assert!(
-            elteres.egyezik(0.05),
-            "túl nagy felületi eltérés ({nev}): {:.2}% ({}/{})",
-            elteres.eltero_arany() * 100.0,
-            elteres.eltero_pixel,
-            elteres.osszes_pixel
-        );
-    }
-
-    Ok(())
+    let d = all.app.global::<DuplikatumAllapot>();
+    d.set_keres_folyamatban(true);
+    d.set_haladas_szoveg("Képek elemzése… 3 / 6".into());
+    d.set_haladas_arany(0.5);
+    d.set_hiba_szoveg("".into());
+    d.set_csoportok(ModelRc::default());
+    merj(&all, &cel, "kereses")
 }

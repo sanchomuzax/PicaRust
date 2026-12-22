@@ -70,6 +70,8 @@ fn masol_minta(minta: &str, cel: &Path) -> Result<(), String> {
 }
 
 fn rajzol(proba: &Proba) {
+    // a program eseményhurka futtatja a Slint `changed` kezelőit; a próbában kézzel kell
+    slint::platform::update_timers_and_animations();
     let meret = proba.ablak.size();
     let szel = meret.width as usize;
     let mut puffer = vec![Rgb8Pixel::default(); szel * (meret.height as usize)];
@@ -94,11 +96,16 @@ fn kattints_a_bezarasra(proba: &mut Proba) {
     proba.kattint(x, y, &[]);
 }
 
-fn varj_feltetelre(
+fn varj_feltetelre(proba: &mut Proba, feltetel: impl FnMut(&Proba) -> bool) -> Result<(), String> {
+    varj_ideig(proba, Duration::from_secs(15), feltetel)
+}
+
+fn varj_ideig(
     proba: &mut Proba,
+    ido: Duration,
     mut feltetel: impl FnMut(&Proba) -> bool,
 ) -> Result<(), String> {
-    let hatarido = Instant::now() + Duration::from_secs(15);
+    let hatarido = Instant::now() + ido;
     while Instant::now() < hatarido {
         proba.kezelo.utem(&proba.app);
         rajzol(proba);
@@ -107,7 +114,14 @@ fn varj_feltetelre(
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    Err("időtúllépés a felületi állapot várakozásakor".to_owned())
+    let g = proba.app.global::<DuplikatumAllapot>();
+    Err(format!(
+        "időtúllépés: keres={}, haladás={:?}, csoport={}, hiba={:?}",
+        g.get_keres_folyamatban(),
+        g.get_haladas_szoveg(),
+        g.get_csoportok().row_count(),
+        g.get_hiba_szoveg()
+    ))
 }
 
 fn valodi_eszközok_duplikatum_menu(proba: &mut Proba) -> Result<(), String> {
@@ -161,15 +175,27 @@ fn betolt_keptar(
     alap: &TesztKonyvtar,
     kuka: Option<PathBuf>,
 ) -> Result<(Proba, PathBuf, PathBuf), String> {
+    betolt(magassag, alap, kuka, |lib| {
+        let nyari = lib.join("Nyári");
+        let hasonlok = lib.join("Hasonlók");
+        masol_minta("a1.jpg", &nyari.join("eredeti_a.jpg"))?;
+        masol_minta("a2.jpg", &nyari.join("masolat_a.jpg"))?;
+        masol_minta("b1.jpg", &nyari.join("egyedi.jpg"))?;
+        masol_minta("c1.png", &hasonlok.join("h1.png"))?;
+        masol_minta("c2_mod.jpg", &hasonlok.join("h2.jpg"))
+    })
+}
+
+/// A `keszit` által feltöltött képtár indexelve, betöltött főablakkal.
+fn betolt(
+    magassag: u32,
+    alap: &TesztKonyvtar,
+    kuka: Option<PathBuf>,
+    keszit: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(Proba, PathBuf, PathBuf), String> {
     let lib = alap.mappa("Képtár")?;
     let gyorstar = alap.mappa("gyorstar")?;
-    let nyari = lib.join("Nyári");
-    let hasonlok = lib.join("Hasonlók");
-    masol_minta("a1.jpg", &nyari.join("eredeti_a.jpg"))?;
-    masol_minta("a2.jpg", &nyari.join("masolat_a.jpg"))?;
-    masol_minta("b1.jpg", &nyari.join("egyedi.jpg"))?;
-    masol_minta("c1.png", &hasonlok.join("h1.png"))?;
-    masol_minta("c2_mod.jpg", &hasonlok.join("h2.jpg"))?;
+    keszit(&lib)?;
 
     let mappak = pr_scan::fa_beolvas(&lib);
     let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
@@ -526,5 +552,239 @@ fn ketnel_kevesebb_kijelolt_kepnel_figyelmeztet_es_nem_keres() -> Result<(), Str
     );
     assert!(!g.get_keres_folyamatban(), "elindult a keresés");
     assert_eq!(g.get_csoportok().row_count(), csoportok_elotte);
+    Ok(())
+}
+
+fn gorgess(proba: &Proba, x: f32, y: f32, delta_y: f32) {
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(x, y),
+            delta_x: 0.0,
+            delta_y,
+        });
+}
+
+fn tarolt_lenyomatok(gyorstar: &Path, lib: &Path) -> Result<usize, String> {
+    let idx = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
+    let kulcsok: Vec<_> = idx
+        .kepek_mappa_alatt(lib, true)
+        .map_err(|h| h.to_string())?
+        .into_iter()
+        .map(|k| (k.ut, k.mtime_ns, k.meret))
+        .collect();
+    let lenyomatok = idx.dhashek_betoltese(&kulcsok).map_err(|h| h.to_string())?;
+    Ok(lenyomatok.len())
+}
+
+/// Egy folytatható keresés a valódi Mégse gombbal; a takart rács közben nem görög.
+#[test]
+fn a_megse_gomb_leallitja_a_keresest_es_a_kovetkezo_folytatja() -> Result<(), String> {
+    const DARAB: usize = 200;
+    let alap = TesztKonyvtar::uj("megse")?;
+    let (mut proba, lib, gyorstar) = betolt(680, &alap, None, |lib| {
+        let bajtok = fs::read(minta_ut("a1.jpg")?).map_err(|h| h.to_string())?;
+        for i in 0..DARAB {
+            // eltérő méret: a bájtra azonos réteg nem olvas, csak a lenyomat dolgozik
+            let mut sajat = bajtok.clone();
+            sajat.resize(bajtok.len() + i, 0);
+            fs::write(lib.join(format!("k{i:03}.jpg")), sajat).map_err(|h| h.to_string())?;
+        }
+        Ok(())
+    })?;
+    // két kijelölt kép: a megnyitáskor induló keresés csak ezt a kettőt elemzi
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(1, &[slint::platform::Key::Control])?;
+    valodi_eszközok_duplikatum_menu(&mut proba)?;
+    valassz_hatokort(&mut proba, 2)?;
+    kattints_a_keresesre(&mut proba);
+    // kirajzolás nélkül vár: az elemzés rövidebb lehet, mint egy teljes hibakereső kirajzolás
+    let hatarido = Instant::now() + Duration::from_secs(15);
+    while !proba
+        .app
+        .global::<DuplikatumAllapot>()
+        .get_haladas_szoveg()
+        .starts_with("Képek elemzése")
+    {
+        if Instant::now() > hatarido {
+            return Err("az elemzés haladása nem látszott".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(1));
+        proba.kezelo.utem(&proba.app);
+    }
+    let (mx, my) = hely(&proba).megse_gomb();
+    proba.kattint(mx, my, &[]);
+    varj_a_keresesre(&mut proba)?;
+    let g = proba.app.global::<DuplikatumAllapot>();
+    assert_eq!(
+        g.get_csoportok().row_count(),
+        0,
+        "a Mégse után is lett eredmény"
+    );
+    assert!(g.get_nincs_talalat());
+    let reszben = tarolt_lenyomatok(&gyorstar, &lib)?;
+    assert!(
+        reszben > 2 && reszben < DARAB,
+        "részleges elemzés várt: {reszben}"
+    );
+
+    kattints_a_keresesre(&mut proba);
+    varj_ideig(&mut proba, Duration::from_secs(120), |p| {
+        let g = p.app.global::<DuplikatumAllapot>();
+        !g.get_keres_folyamatban() && g.get_csoportok().row_count() == 1
+    })?;
+    assert_eq!(tarolt_lenyomatok(&gyorstar, &lib)?, DARAB);
+    Ok(())
+}
+
+/// A párbeszéd melletti görgetés nem éri el a takart rácsot.
+#[test]
+fn a_nyitott_ablak_melletti_gorgetes_nem_mozgatja_a_racsot() -> Result<(), String> {
+    let alap = TesztKonyvtar::uj("gorgetes")?;
+    let (mut proba, _lib, _gyorstar) = betolt(680, &alap, None, |lib| {
+        for i in 0..60 {
+            masol_minta("a1.jpg", &lib.join(format!("k{i:02}.jpg")))?;
+        }
+        Ok(())
+    })?;
+    valodi_eszközok_duplikatum_menu(&mut proba)?;
+    rajzol(&proba);
+    gorgess(&proba, 900.0, 400.0, -300.0);
+    rajzol(&proba);
+    assert_eq!(
+        proba.app.get_gorgetes(),
+        0.0,
+        "a görgetés átjutott a rácsra"
+    );
+
+    // ellenpróba: bezárás után ugyanez a görgetés mozgatja a rácsot
+    kattints_a_bezarasra(&mut proba);
+    rajzol(&proba);
+    gorgess(&proba, 900.0, 400.0, -300.0);
+    rajzol(&proba);
+    assert!(
+        proba.app.get_gorgetes() != 0.0,
+        "a próba görgetése semmit sem mozgat"
+    );
+    Ok(())
+}
+
+/// A lista alján feloldott csoport után a megmaradtak a tetejétől látszanak.
+#[test]
+fn a_lista_rovidulese_utan_a_maradek_csoportok_a_tetejen_latszanak() -> Result<(), String> {
+    let alap = TesztKonyvtar::uj("rovidul")?;
+    let (mut proba, _lib, _gyorstar) = betolt(680, &alap, None, |lib| {
+        for (minta, torzs, kit) in [
+            ("a1.jpg", "a", "jpg"),
+            ("b1.jpg", "b", "jpg"),
+            ("c1.png", "c1", "png"),
+            ("c2_mod.jpg", "c2", "jpg"),
+        ] {
+            masol_minta(minta, &lib.join(format!("{torzs}.{kit}")))?;
+            masol_minta(minta, &lib.join(format!("{torzs}_m.{kit}")))?;
+        }
+        Ok(())
+    })?;
+    valodi_eszközok_duplikatum_menu(&mut proba)?;
+    keresd_a_teljes_konyvtarat(&mut proba, 5)?;
+
+    rajzol(&proba);
+    let (lx, ly) = lista_hely(&proba);
+    gorgess(&proba, lx + 300.0, ly + 100.0, -5000.0);
+    rajzol(&proba);
+    // az utolsó, négyképes hasonló csoport gombja: a feloldás három csoportot szüntet meg
+    proba.kattint(lx + 8.0 + 139.0, ly + 184.0 + 125.0 + 14.5, &[]);
+    varj_feltetelre(&mut proba, |p| {
+        p.app
+            .global::<DuplikatumAllapot>()
+            .get_csoportok()
+            .row_count()
+            == 2
+    })?;
+    rajzol(&proba);
+    proba.kattint(lx + 8.0 + 78.0 + 36.0, ly + 31.0 + 36.0, &[]);
+    let elso = proba
+        .app
+        .global::<DuplikatumAllapot>()
+        .get_csoportok()
+        .row_data(0)
+        .ok_or("hiányzó 0. csoport")?;
+    assert_eq!(elso.kivalasztott, 1, "a lista a tartalom alatt maradt");
+    Ok(())
+}
+
+/// A PicasaPy `showAlbum` megtartja a mappát, ezért album-nézetben is a korábban választott
+/// mappa a keresés helye, nem az album első mappája.
+#[test]
+fn album_nezetben_a_mappa_hatokor_a_korabban_valasztott_mappat_keresi() -> Result<(), String> {
+    let alap = TesztKonyvtar::uj("album")?;
+    let (mut proba, lib, _gyorstar) = betolt(680, &alap, None, |lib| {
+        masol_minta("a1.jpg", &lib.join("A").join("a.jpg"))?;
+        masol_minta("a2.jpg", &lib.join("A").join("a_m.jpg"))?;
+        masol_minta("b1.jpg", &lib.join("B").join("b.jpg"))?;
+        masol_minta("b1.jpg", &lib.join("B").join("b_m.jpg"))
+    })?;
+    let b_kep = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .position(|f| f.ut.starts_with(lib.join("B")))
+        .ok_or("nincs kép a B mappában")?;
+    proba.kep_kattintas(b_kep, &[])?;
+
+    let adatok = crate::albumlista::AlbumMappaAdat {
+        albumok: vec![crate::albumlista::AlbumDefinicio::uj("alb-a", Some("A"))],
+        fotok: ["a.jpg", "a_m.jpg"]
+            .into_iter()
+            .map(|nev| crate::albumlista::AlbumFotoAdat {
+                ut: lib.join("A").join(nev),
+                modositva_ns: 0,
+                felvetel_mp: None,
+                kezi_datum_mp: None,
+                csillagos: false,
+                album_tokenek: vec!["alb-a".to_owned()],
+                albumorder: None,
+            })
+            .collect(),
+    };
+    let oldalsav = std::rc::Rc::clone(&proba.kezelo.oldalsav_kezelo);
+    let modell = std::rc::Rc::clone(&proba.kezelo.modell);
+    oldalsav
+        .borrow_mut()
+        .albumok
+        .alkalmaz(&proba.app, crate::albumlista::osszeallit(&[adatok], 0));
+    oldalsav.borrow_mut().albumok.album_valasztas(
+        &proba.app,
+        &mut proba.kezelo.allapot.borrow_mut(),
+        &mut proba.kezelo.kijeloles,
+        &modell,
+        "alb-a",
+    );
+    assert_eq!(
+        proba.kezelo.allapot.borrow().lathato_db(),
+        2,
+        "nem album-nézet"
+    );
+
+    valodi_eszközok_duplikatum_menu(&mut proba)?;
+    varj_feltetelre(&mut proba, |p| {
+        let g = p.app.global::<DuplikatumAllapot>();
+        !g.get_keres_folyamatban() && g.get_csoportok().row_count() == 1
+    })?;
+    let csoport = proba
+        .app
+        .global::<DuplikatumAllapot>()
+        .get_csoportok()
+        .row_data(0)
+        .ok_or("hiányzó csoport")?;
+    let utak: Vec<String> = csoport.kepek.iter().map(|k| k.ut.to_string()).collect();
+    assert!(
+        utak.iter()
+            .all(|ut| Path::new(ut).starts_with(lib.join("B"))),
+        "nem a választott mappában keresett: {utak:?}"
+    );
     Ok(())
 }

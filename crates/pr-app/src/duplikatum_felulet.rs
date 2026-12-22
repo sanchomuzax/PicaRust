@@ -294,7 +294,7 @@ impl DuplikatumKezelo {
             0 => HatokorCel::Kijeloles(kijelolt_fotok(allapot, kijeloles).map(kepadat).collect()),
             2 => HatokorCel::TeljesKonyvtar(allapot_kepek),
             _ => {
-                let mappa = aktiv_mappa_ut(app, allapot).unwrap_or_else(|| gyoker.to_path_buf());
+                let mappa = aktiv_mappa_ut(app).unwrap_or_else(|| gyoker.to_path_buf());
                 HatokorCel::Mappa(mappa, allapot_kepek)
             }
         };
@@ -305,11 +305,29 @@ impl DuplikatumKezelo {
         let gyorstar = gyorstar.map(Path::to_path_buf);
         let kuldo = self.hatter_ki.clone();
 
-        let _ = thread::Builder::new()
+        let inditas = thread::Builder::new()
             .name("picarust-duplikatum-kereso".to_owned())
             .spawn(move || {
                 keres_hatterszalon(generacio, cel, rejtettek, gyorstar, stop, kuldo);
             });
+        if let Err(hiba) = inditas {
+            self.keresoszal_nem_indult(app, &hiba);
+        }
+    }
+
+    /// Ha a háttérszál el sem indul, üzenet sem jön róla: a jelzőt és a hibát itt kell beállítani.
+    fn keresoszal_nem_indult(&mut self, app: &AppWindow, hiba: &std::io::Error) {
+        self.leallit();
+        let g = app.global::<DuplikatumAllapot>();
+        g.set_keres_folyamatban(false);
+        g.set_haladas_szoveg(SharedString::default());
+        g.set_hiba_szoveg(format!("A keresés nem indítható el: {hiba}").into());
+    }
+
+    fn muveletszal_nem_indult(&mut self, app: &AppWindow, hiba: &std::io::Error) {
+        self.muvelet_folyamatban = false;
+        app.global::<DuplikatumAllapot>()
+            .set_hiba_szoveg(format!("A művelet nem indítható el: {hiba}").into());
     }
 
     /// Futó keresés megszakítása.
@@ -409,7 +427,7 @@ impl DuplikatumKezelo {
         #[cfg(test)]
         let teszt_kuka = self.teszt_kuka.clone();
 
-        let _ = thread::Builder::new()
+        let inditas = thread::Builder::new()
             .name("picarust-duplikatum-muvelet".to_owned())
             .spawn(move || {
                 #[cfg(test)]
@@ -425,6 +443,9 @@ impl DuplikatumKezelo {
                     kuldo,
                 });
             });
+        if let Err(hiba) = inditas {
+            self.muveletszal_nem_indult(app, &hiba);
+        }
     }
 
     fn feloldottak_kivetele(&mut self, feloldott: &HashSet<PathBuf>) {
@@ -490,14 +511,12 @@ fn kepadat(foto: &Foto) -> KepAdat {
     }
 }
 
-fn aktiv_mappa_ut(app: &AppWindow, allapot: &Allapot) -> Option<PathBuf> {
+/// A mappa-hatókör a bal hasábon kiválasztott mappa; album-nézetben is a korábban választott
+/// marad, ahogy a PicasaPy `showAlbum` is megtartja a `currentFolder`-t.
+fn aktiv_mappa_ut(app: &AppWindow) -> Option<PathBuf> {
     let index = usize::try_from(app.get_aktiv_mappa()).ok()?;
     let elem = app.get_mappak().row_data(index)?;
-    if elem.fajta == "folder" && !elem.ut.is_empty() {
-        Some(PathBuf::from(elem.ut.as_str()))
-    } else {
-        allapot.mappa_utja(0).map(PathBuf::from)
-    }
+    (elem.fajta == "folder" && !elem.ut.is_empty()).then(|| PathBuf::from(elem.ut.as_str()))
 }
 
 fn haladas_felirat(fazis: KeresesFazis, kesz: usize, osszes: usize) -> String {

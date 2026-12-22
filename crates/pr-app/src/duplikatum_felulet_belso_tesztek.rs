@@ -10,10 +10,13 @@ use std::sync::Arc;
 use pr_index::duplikatum_gyorsitar::HashKulcs;
 use pr_index::Index;
 use pr_thumbs::dhash::compute_dhash;
+use slint::{ComponentHandle, SharedString};
 
 use super::hatter::{belyegkepek_keszitese, mappak_ujraolvasasa};
-use super::{keres_hatterszalon, mappak_csereje, HatokorCel, HatterUzenet};
+use super::{keres_hatterszalon, mappak_csereje, DuplikatumKezelo, HatokorCel, HatterUzenet};
+use crate::felulet_generalt::DuplikatumAllapot;
 use crate::munkasok::INDEX_FAJL;
+use crate::ures_allapot::tesztek::probaablak;
 
 struct MunkaMappa(PathBuf);
 
@@ -151,5 +154,75 @@ fn feloldas_utan_csak_az_erintett_mappa_olvasodik_ujra() -> Result<(), String> {
             masik.join("regi.jpg"),
         ]
     );
+    Ok(())
+}
+
+/// A megszakított keresés utáni keresés a már elemzett képekről folytatja: a tárolt dHash-t
+/// használja. Ezt egy szándékosan a másik kép lenyomatával előre eltett érték mutatja meg.
+#[test]
+fn a_kovetkezo_kereses_a_tarolt_lenyomatot_hasznalja() -> Result<(), String> {
+    let munka = MunkaMappa::uj("folytatas")?;
+    let mappa = munka.0.join("Mappa");
+    let gyorstar = munka.0.join("gyorstar");
+    fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    fs::copy(minta("a1.jpg")?, mappa.join("a.jpg")).map_err(|h| h.to_string())?;
+    fs::copy(minta("b1.jpg")?, mappa.join("b.jpg")).map_err(|h| h.to_string())?;
+
+    let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
+    index
+        .frissit(&pr_scan::fa_beolvas(&mappa))
+        .map_err(|h| h.to_string())?;
+    let b_lenyomata = compute_dhash(&mappa.join("b.jpg")).ok_or("nem számolható dHash")?;
+    let a = index
+        .osszes_kep(true)
+        .map_err(|h| h.to_string())?
+        .into_iter()
+        .find(|kep| kep.ut.ends_with("a.jpg"))
+        .ok_or("az index nem ismeri az a.jpg-t")?;
+    index
+        .dhashek_mentese(&[((a.ut, a.mtime_ns, a.meret), b_lenyomata)])
+        .map_err(|h| h.to_string())?;
+    drop(index);
+
+    let (ki, be) = mpsc::channel();
+    keres_hatterszalon(
+        1,
+        HatokorCel::TeljesKonyvtar(Vec::new()),
+        true,
+        Some(gyorstar),
+        Arc::new(AtomicBool::new(false)),
+        ki,
+    );
+    let hasonlo = loop {
+        match be.try_recv().map_err(|h| h.to_string())? {
+            HatterUzenet::KeresesKesz { hasonlo, .. } => break hasonlo,
+            _ => continue,
+        }
+    };
+    assert_eq!(hasonlo.len(), 1, "a tárolt lenyomat nem került elő");
+    assert_eq!(hasonlo[0].max_tavolsag, 0);
+    Ok(())
+}
+
+#[test]
+fn ha_a_hatterszal_nem_indul_el_a_jelzo_nem_ragad_be_es_uzenet_latszik() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let hiba = std::io::Error::other("elfogyott az erőforrás");
+    let g = app.global::<DuplikatumAllapot>();
+
+    kezelo.keres_folyamatban = true;
+    g.set_keres_folyamatban(true);
+    kezelo.keresoszal_nem_indult(&app, &hiba);
+    assert!(!kezelo.keres_folyamatban);
+    assert!(!g.get_keres_folyamatban());
+    assert!(g.get_hiba_szoveg().contains("elfogyott az erőforrás"));
+
+    kezelo.muvelet_folyamatban = true;
+    g.set_hiba_szoveg(SharedString::default());
+    kezelo.muveletszal_nem_indult(&app, &hiba);
+    assert!(!kezelo.muvelet_folyamatban);
+    assert!(g.get_hiba_szoveg().contains("elfogyott az erőforrás"));
     Ok(())
 }

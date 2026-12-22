@@ -331,6 +331,13 @@ export component DuplikatumParbeszed inherits Rectangle {
                     viewport-height: DuplikatumAllapot.csoportok.length * 172px - (DuplikatumAllapot.csoportok.length > 0 ? 10px : 0px);
                     interactive: true;
 
+                    // a Flickable csak egérműveletnél igazít a határhoz: rövidülő listánál kézzel kell
+                    function hatarhoz() {
+                        self.viewport-y = clamp(self.viewport-y, min(0px, self.height - self.viewport-height), 0px);
+                    }
+                    changed viewport-height => { self.hatarhoz(); }
+                    changed height => { self.hatarhoz(); }
+
                     for csoport[csoport-index] in DuplikatumAllapot.csoportok: Rectangle {
                         x: 0px;
                         y: csoport-index * 172px;

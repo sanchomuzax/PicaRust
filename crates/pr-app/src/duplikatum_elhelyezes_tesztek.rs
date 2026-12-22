@@ -41,6 +41,11 @@ impl Elhelyezes {
         (self.x + self.szelesseg - 86.0, self.y + 66.5)
     }
 
+    /// A futó keresés Mégse gombja a folyamatsáv jobb szélén.
+    pub(crate) fn megse_gomb(&self) -> (f32, f32) {
+        (self.x + self.szelesseg - 38.5, self.y + 103.5)
+    }
+
     pub(crate) fn bezaras_gomb(&self) -> (f32, f32) {
         (
             self.x + self.szelesseg - 42.5,
