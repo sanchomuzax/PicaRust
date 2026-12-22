@@ -683,7 +683,13 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         },
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
-    let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot);
+    let _lemezen = crate::lemezen_megkeres_felulet::bekot(
+        &app,
+        &kezelo.allapot,
+        kezelo.felulet_ki.clone(),
+        beallitas.gyorstar.clone(),
+        kezelo.oldalsav_kezelo.borrow().iro.clone(),
+    );
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 

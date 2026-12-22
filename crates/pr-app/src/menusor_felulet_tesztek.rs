@@ -1,10 +1,8 @@
 //! A menüsor bekötésének tesztjei: a billentyűnevek, a parancsok és a valódi egér- és
 //! billentyűeseményekkel hajtott felület. A felület sorai a `megjelent` jelzéssel mondják el,
 //! mit és hova rajzoltak ki; a tesztek ide kattintanak, és ezt vetik össze a modellel.
-
-use std::collections::BTreeSet;
-
 use slint::{platform::Key, ComponentHandle, Model, Rgb8Pixel, SharedString};
+use std::collections::BTreeSet;
 
 use super::*;
 use crate::gyorsbill::KOTESEK;
@@ -116,9 +114,14 @@ fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
     );
     for kotes in KOTESEK {
         for azonosito in kotes.menutetelek {
+            let vart = match kotes.parancsazonosito {
+                crate::gyorsbill::ParancsAzonosito::EltavolitasAlbumbol
+                | crate::gyorsbill::ParancsAzonosito::EltavolitasEmberekAlbumbol => None,
+                _ => tetel_parancsa(azonosito),
+            };
             assert_eq!(
                 billentyu_parancsa(kotes),
-                tetel_parancsa(azonosito),
+                vart,
                 "{} / {azonosito}",
                 kotes.billentyu
             );
@@ -272,6 +275,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuViewLibraryView".to_string());
     // a Nézőben a mutatott kép kereshető a lemezen
     vart_elo.insert("menuFileLocate".to_string());
+    vart_elo.insert("menuFileDelete".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
         pipalt,
@@ -681,3 +685,6 @@ fn a_nyitott_menu_a_sav_alatt_rajzol_a_zart_nem() -> Result<(), String> {
 }
 #[path = "menusor_460_tesztek.rs"]
 mod jegy_460;
+
+#[path = "menusor_torles_tesztek.rs"]
+mod torles;

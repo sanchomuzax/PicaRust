@@ -60,7 +60,16 @@ impl Lemez {
             kilepesi_kod,
         });
         let indito: Arc<dyn Indito> = Arc::clone(&rogzito) as Arc<dyn Indito>;
-        let orzo = bekot_inditoval(&proba.app, &proba.kezelo.allapot, Platform::MacOs, indito);
+        let (felulet_ki, _felulet_be) = std::sync::mpsc::channel();
+        let orzo = bekot_inditoval(
+            &proba.app,
+            &proba.kezelo.allapot,
+            Platform::MacOs,
+            indito,
+            felulet_ki,
+            None,
+            (None, None),
+        );
         Self {
             proba,
             rogzito,
@@ -500,7 +509,7 @@ fn ablakkep(proba: &Proba) -> Result<image::RgbImage, String> {
 /// A PicaRustban még bekötetlen, a PicasaPy-ban kijelölt képnél aktív Fájl menü-sorok. Csak ezek
 /// maszkolhatók; a lista a funkciójegyekkel szűkül (a `megnyitas_ezzel_kep_meres_tesztek.rs`
 /// mintája).
-const MASZKOLHATO: [&str; 11] = [
+const MASZKOLHATO: [&str; 10] = [
     "menuFileNewAlbum",
     "menuFileAddFile",
     "menuFileImportFrom",
@@ -509,7 +518,6 @@ const MASZKOLHATO: [&str; 11] = [
     "menuFileSaveAs",
     "menuFileSaveCopy",
     "menuFileExport",
-    "menuFileDelete",
     "menuFilePrint",
     "menuFileEmail",
 ];

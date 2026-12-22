@@ -233,6 +233,7 @@ impl AthelyezesKezelo {
         let felulet = app.global::<AthelyezesAllapot>();
         match folyamat.allapot() {
             ParbeszedAllapot::Megerosites(p) => {
+                felulet.set_torles_jelolo(false);
                 felulet.set_cim(p.cim_magyar.into());
                 felulet.set_szoveg(SharedString::from(p.uzenet_magyar.as_str()));
                 felulet.set_gomb(p.elfogado_magyar.into());
@@ -242,6 +243,7 @@ impl AthelyezesKezelo {
             ParbeszedAllapot::UtkozesValasztas(p) => {
                 felulet.set_cim(p.cim_magyar.into());
                 felulet.set_szoveg(p.uzenet_magyar.into());
+                felulet.set_torles_jelolo(false);
                 felulet.set_lap(AthelyezesLap::Utkozes);
                 self.szakasz = Szakasz::Kerdes(folyamat);
             }
@@ -259,6 +261,7 @@ impl AthelyezesKezelo {
             .set_cel_szoveg(format!("Fájlok áthelyezése ide: {}", terv.celmappa.display()).into());
         felulet.set_szamlalo(szamlalo(0, osszes, 0.0));
         felulet.set_arany(0.0);
+        felulet.set_torles_jelolo(false);
         felulet.set_lap(AthelyezesLap::Nincs);
         if let Some(szal) = self.szal.take() {
             let _ = szal.join();
@@ -300,6 +303,7 @@ impl AthelyezesKezelo {
                     felulet.set_szamlalo(szamlalo(kesz, osszes, sebesseg));
                     felulet.set_arany(kesz as f32 / osszes.max(1) as f32);
                     // egy fájlnál nincs mit nézni, az utolsónál bezár
+                    felulet.set_torles_jelolo(false);
                     felulet.set_lap(if osszes > 1 && kesz < osszes {
                         AthelyezesLap::Halad
                     } else {
@@ -319,6 +323,7 @@ impl AthelyezesKezelo {
                         Some(lap) => {
                             felulet.set_cim(lap.cim_magyar.into());
                             felulet.set_szoveg(SharedString::from(lap.uzenet_magyar.as_str()));
+                            felulet.set_torles_jelolo(false);
                             felulet.set_lap(AthelyezesLap::Osszegzes);
                             self.szakasz = Szakasz::Lezaras;
                         }
@@ -341,12 +346,14 @@ impl AthelyezesKezelo {
         let felulet = app.global::<AthelyezesAllapot>();
         felulet.set_cim(lap.cim_magyar.into());
         felulet.set_szoveg(SharedString::from(lap.uzenet.as_str()));
+        felulet.set_torles_jelolo(false);
         felulet.set_lap(AthelyezesLap::Hiba);
         self.szakasz = Szakasz::Lezaras;
     }
 }
 
 fn bezar(app: &AppWindow) {
+    app.global::<AthelyezesAllapot>().set_torles_jelolo(false);
     app.global::<AthelyezesAllapot>()
         .set_lap(AthelyezesLap::Nincs);
 }

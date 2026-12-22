@@ -119,6 +119,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileAddFolder",
     "menuFileMoveToNewFolder",
     "menuFileLocate",
+    "menuFileDelete",
     "menuFileExit",
     "select-all",
     "menuEditInvertSelection",
