@@ -98,9 +98,7 @@ impl ImportBeallitasok {
         let alap_cel = beallitas_tar::ertek(gyorstar, KULCS_ALAP_CEL)
             .filter(|tarolt| !tarolt.is_empty())
             .or_else(|| rendszermappak.mypics.clone())
-            .or_else(|| {
-                beallitas_tar::sajat_mappa().map(|ut| ut.to_string_lossy().into_owned())
-            })
+            .or_else(|| beallitas_tar::sajat_mappa().map(|ut| ut.to_string_lossy().into_owned()))
             .unwrap_or_default();
 
         let mut elozmeny_forrasok = beallitas_tar::ertek(gyorstar, KULCS_ELOZMENY_FORRASOK)

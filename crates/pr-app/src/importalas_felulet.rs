@@ -45,11 +45,11 @@ use tukrozes::rgb_bol_kep;
 mod kezelok;
 
 #[cfg(test)]
-#[path = "importalas_felulet_tesztek.rs"]
-mod tesztek;
-#[cfg(test)]
 #[path = "importalas_felulet_lelet_tesztek.rs"]
 mod lelet_tesztek;
+#[cfg(test)]
+#[path = "importalas_felulet_tesztek.rs"]
+mod tesztek;
 
 const BELYEG_DOBOZ: u32 = 144;
 const NAGY_KEP_DOBOZ: u32 = 800;
@@ -205,12 +205,19 @@ impl ImportalasKezelo {
 
     #[cfg(test)]
     pub(crate) fn ures(
-        allapot: Rc<RefCell<Allapot>>,
-        oldalsav: Rc<RefCell<OldalsavKezelo>>,
-        felulet_ki: Sender<FeluletiEsemeny>,
+        allapot: &Rc<RefCell<Allapot>>,
+        oldalsav: &Rc<RefCell<OldalsavKezelo>>,
+        felulet_ki: &Sender<FeluletiEsemeny>,
     ) -> Self {
         Self {
-            belso: Self::belso_letrehoz(PathBuf::new(), None, None, allapot, oldalsav, felulet_ki),
+            belso: Self::belso_letrehoz(
+                PathBuf::new(),
+                None,
+                None,
+                Rc::clone(allapot),
+                Rc::clone(oldalsav),
+                felulet_ki.clone(),
+            ),
         }
     }
 

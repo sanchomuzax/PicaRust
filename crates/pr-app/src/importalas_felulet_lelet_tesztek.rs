@@ -52,10 +52,14 @@ fn megnyit(proba: &mut Proba) -> Eredmeny {
     proba.ablak.set_size(PhysicalSize::new(SZEL, MAG));
     // az eszköztár Importálás gombja: x=6..117, y=38..60
     kattint(proba, 61.0, 49.0);
-    varj(proba, "a panel megnyílt, a beállítások betöltve", |p| {
-        p.app.global::<ImportalasAllapot>().get_nyitva()
-            && p.kezelo.importalas.teszthez_beallitas_betoltve()
-    })
+    varj(
+        proba,
+        "a panel megnyílt, a beállítások betöltve",
+        |p| {
+            p.app.global::<ImportalasAllapot>().get_nyitva()
+                && p.kezelo.importalas.teszthez_beallitas_betoltve()
+        },
+    )
 }
 
 fn forrast_ad(proba: &mut Proba, forras: &Path, vart_db: i32) -> Eredmeny {
@@ -155,7 +159,10 @@ fn nyitott_panel_mogott_a_ctrl_a_es_a_delete_nem_hat_a_konyvtarra() -> Eredmeny 
     billentyu(&mut proba, Key::Escape, false);
     assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
     billentyu(&mut proba, "a", true);
-    assert_eq!(proba.kezelo.allapot.borrow().kijelolt_utak(), vec![kep.clone()]);
+    assert_eq!(
+        proba.kezelo.allapot.borrow().kijelolt_utak(),
+        vec![kep.clone()]
+    );
 
     megnyit(&mut proba)?;
     billentyu(&mut proba, Key::Delete, false);
@@ -179,8 +186,11 @@ fn nyitott_panel_mogott_a_ctrl_a_es_a_delete_nem_hat_a_konyvtarra() -> Eredmeny 
 fn sokkepes_forras(tar: &Path, keptar: &Path) -> Result<std::path::PathBuf, String> {
     let forras = tar.join("sok");
     fs::create_dir_all(&forras).map_err(|e| e.to_string())?;
-    fs::copy(keptar.join("Album1").join("dup1.jpg"), forras.join("dup1.jpg"))
-        .map_err(|e| e.to_string())?;
+    fs::copy(
+        keptar.join("Album1").join("dup1.jpg"),
+        forras.join("dup1.jpg"),
+    )
+    .map_err(|e| e.to_string())?;
     for sorszam in 0..12u8 {
         ment_jpg(
             &forras.join(format!("kep{sorszam:02}.jpg")),
@@ -202,7 +212,9 @@ fn a_kijelolt_belyegkepen_zold_pipa_latszik() -> Eredmeny {
     forrast_ad(&mut proba, &forras, 13)?;
     varj(&mut proba, "a második bélyegkép elkészült", |p| {
         let g = p.app.global::<ImportalasAllapot>();
-        g.get_kepek().row_data(1).is_some_and(|elem| elem.van_belyeg)
+        g.get_kepek()
+            .row_data(1)
+            .is_some_and(|elem| elem.van_belyeg)
     })?;
     // a pipa helye a második bélyegkép (az első új kép) keretének bal felső sarka
     let (bal, fent) = (RACS.0 + 76, RACS.1);
@@ -247,7 +259,11 @@ fn lapozaskor_a_belyegkepracs_az_aktualis_kephez_gordul() -> Eredmeny {
     // a 0. kép kizárt másodpéldány (halvány), ezért a mérés az 1. képtől indul
     proba.app.global::<ImportalasAllapot>().invoke_lapozas(1);
     let kezdet = rajzol(&mut proba)?;
-    assert!(keret(&kezdet) >= 540, "az első új kép kerete: {}", keret(&kezdet));
+    assert!(
+        keret(&kezdet) >= 540,
+        "az első új kép kerete: {}",
+        keret(&kezdet)
+    );
 
     for _ in 0..11 {
         proba.app.global::<ImportalasAllapot>().invoke_lapozas(1);
@@ -281,7 +297,9 @@ fn gepel(proba: &mut Proba, szoveg: &str) {
         proba
             .ablak
             .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        proba.ablak.dispatch_event(WindowEvent::KeyReleased { text });
+        proba
+            .ablak
+            .dispatch_event(WindowEvent::KeyReleased { text });
     }
     slint::platform::update_timers_and_animations();
     proba.kezelo.utem(&proba.app);
@@ -298,8 +316,11 @@ fn importalas_vegig_a_kirajzolt_gombokon_at_a_racsig() -> Eredmeny {
     fs::create_dir_all(&forras).map_err(|e| e.to_string())?;
     fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
     // a könyvtárban már meglévő kép másodpéldánya kimarad az importból
-    fs::copy(keptar.join("Album1").join("dup1.jpg"), forras.join("dup1.jpg"))
-        .map_err(|e| e.to_string())?;
+    fs::copy(
+        keptar.join("Album1").join("dup1.jpg"),
+        forras.join("dup1.jpg"),
+    )
+    .map_err(|e| e.to_string())?;
     ment_jpg(&forras.join("uj1.jpg"), 240, 180, [190, 45, 45])?;
     ment_jpg(&forras.join("uj2.jpg"), 180, 240, [45, 160, 65])?;
     let (forras_val, cel_val) = (forras.clone(), cel.clone());

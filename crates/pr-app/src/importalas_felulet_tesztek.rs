@@ -101,7 +101,9 @@ pub(super) fn billentyu(proba: &mut Proba, szoveg: impl Into<slint::SharedString
     proba.kezelo.utem(&proba.app);
 }
 
-pub(super) fn fajl_rendszer_proba(nev: &str) -> Result<(IdeiglenesMappa, PathBuf, PathBuf, Proba), String> {
+pub(super) fn fajl_rendszer_proba(
+    nev: &str,
+) -> Result<(IdeiglenesMappa, PathBuf, PathBuf, Proba), String> {
     let tar = IdeiglenesMappa::uj(nev)?;
     let keptar = tar.0.join("keptar");
     let gyorstar = tar.0.join("gyorstar");

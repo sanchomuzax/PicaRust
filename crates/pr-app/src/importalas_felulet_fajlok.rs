@@ -315,7 +315,12 @@ mod tesztek {
             .map_err(|e| e.to_string())?;
         let cel = mappa.join("masolat.resz");
         let eredmeny =
-            masol_vagy_atmeretez(&forras, &cel, 800, |_, _, _, _| Err("nem írható".to_owned()));
+            masol_vagy_atmeretez(
+                &forras,
+                &cel,
+                800,
+                |_, _, _, _| Err("nem írható".to_owned()),
+            );
         let forras_bajtok = std::fs::read(&forras).map_err(|e| e.to_string());
         let cel_bajtok = std::fs::read(&cel).map_err(|e| e.to_string());
         let _ = std::fs::remove_dir_all(&mappa);
@@ -384,6 +389,43 @@ mod tesztek {
         let kep = kep.to_rgba8();
         assert_eq!(kep.get_pixel(100, 240).0, [90, 120, 150, 255]);
         assert_eq!(kep.get_pixel(700, 240).0[3], 0);
+        Ok(())
+    }
+
+    /// Minden képformátum kicsinyül, amit a program meg tud nyitni, és a másolat a forrás
+    /// formátumában marad (a lelet 1.8 pontja).
+    #[test]
+    fn minden_megnyithato_formatum_kicsinyul_a_sajat_formatumaban() -> Result<(), String> {
+        let mappa = Mappa::uj("atmeretez-formatumok")?;
+        for (kiterjesztes, formatum) in [
+            ("jpg", image::ImageFormat::Jpeg),
+            ("png", image::ImageFormat::Png),
+            ("bmp", image::ImageFormat::Bmp),
+            ("gif", image::ImageFormat::Gif),
+            ("tif", image::ImageFormat::Tiff),
+            ("webp", image::ImageFormat::WebP),
+        ] {
+            let forras = mappa.0.join(format!("nagy.{kiterjesztes}"));
+            image::RgbImage::from_pixel(1000, 600, image::Rgb([90, 120, 150]))
+                .save_with_format(&forras, formatum)
+                .map_err(|e| format!("{kiterjesztes}: {e}"))?;
+            let cel = mappa.0.join(format!("masolat-{kiterjesztes}.resz"));
+
+            masol_vagy_atmeretez(&forras, &cel, 800, ment_atmeretezettet)?;
+
+            let bajtok = std::fs::read(&cel).map_err(|e| e.to_string())?;
+            assert_eq!(
+                image::guess_format(&bajtok).ok(),
+                Some(formatum),
+                "{kiterjesztes}: a másolat formátuma megváltozott"
+            );
+            let kep = image::load_from_memory(&bajtok).map_err(|e| e.to_string())?;
+            assert_eq!(
+                (kep.width(), kep.height()),
+                (800, 480),
+                "{kiterjesztes}: a kép nem kicsinyült"
+            );
+        }
         Ok(())
     }
 

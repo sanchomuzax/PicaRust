@@ -364,29 +364,6 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         merj_teruletet(nev, &py_kijelolt, &rust_kijelolt, terulet, &mut bukasok)?;
     }
 
-    // KIADASKEP-IDEIGLENES-KEZD
-    for (nev, kep) in [
-        ("import-ures", &rust_ures),
-        ("import-forras", &rust_forras),
-        ("import-kijelolt", &rust_kijelolt),
-    ] {
-        let mut png = Vec::new();
-        image::DynamicImage::ImageRgb8(kep.clone())
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .map_err(|e| e.to_string())?;
-        let hexa: String = png.iter().map(|b| format!("{b:02x}")).collect();
-        let mut ki = String::new();
-        for (i, darab) in hexa.as_bytes().chunks(4000).enumerate() {
-            ki.push_str(&format!(
-                "KIADASKEP {nev} {i} {}\n",
-                String::from_utf8_lossy(darab)
-            ));
-        }
-        std::io::stdout()
-            .write_all(ki.as_bytes())
-            .map_err(|e| e.to_string())?;
-    }
-    // KIADASKEP-IDEIGLENES-VEG
     assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())
 }

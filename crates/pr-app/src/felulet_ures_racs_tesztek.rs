@@ -71,9 +71,9 @@ impl Proba {
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
         let diavetites = crate::diavetites_felulet::bekot(&app, &allapot, None, &eredmeny_ki);
         let importalas = importalas_felulet::ImportalasKezelo::ures(
-            Rc::clone(&allapot),
-            Rc::new(RefCell::default()),
-            felulet_ki.clone(),
+            &allapot,
+            &Rc::new(RefCell::default()),
+            &felulet_ki,
         );
         let kezelo = Kezelo {
             importalas,

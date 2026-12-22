@@ -14,6 +14,7 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, Rgb8Pixel, VecModel};
 
 use crate::feladat::Sorban;
+use crate::felulet::importalas_felulet::ImportalasKezelo;
 use crate::felulet::kereses_felulet::KeresesKezelo;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
 use crate::felulet::{racs_felulet, visszahivasok, InduloAllapot, Kezelo};
@@ -88,11 +89,7 @@ impl Proba {
         let szerkeszto = Rc::new(RefCell::new(Szerkeszto::default()));
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         let szerkeszto_munkas = Some(SzerkesztoMunkas::indit(eredmeny_ki.clone()));
-        let importalas = super::super::importalas_felulet::ImportalasKezelo::ures(
-            Rc::clone(&allapot),
-            Rc::clone(&oldalsav_kezelo),
-            felulet_ki.clone(),
-        );
+        let importalas = ImportalasKezelo::ures(&allapot, &oldalsav_kezelo, &felulet_ki);
 
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
