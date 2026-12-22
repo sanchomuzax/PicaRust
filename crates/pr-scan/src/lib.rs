@@ -14,6 +14,7 @@ pub mod fajltipusok;
 #[cfg(any(not(unix), test))]
 mod kotetkulcs;
 pub mod kulonbseg;
+pub mod lathatosag;
 pub mod mappakezelo;
 pub mod scanlist;
 pub mod watched;
@@ -21,6 +22,7 @@ pub use bejaras_szabalyok::{fa_beolvas_beallitasokkal, BejarasBeallitas, NevSzur
 pub use elerhetoseg::levalasztottnak_latszik;
 use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 pub use kulonbseg::{kulonbseg, Valtozasok};
+pub use lathatosag::Lathatosag;
 
 #[cfg(test)]
 mod config_lista_tesztek;

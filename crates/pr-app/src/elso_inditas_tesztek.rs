@@ -400,3 +400,40 @@ fn a_migracios_ujrakereses_a_teljes_gepet_veszi_atvetel_nelkul() {
         }
     );
 }
+
+/// A szűk keresés Windowson a rendszer valódi, a OneDrive-ra átirányított Képek mappáját kínálja,
+/// nem a saját mappa alatti `Pictures`-t (#662); a beállított XDG-változó ennél is erősebb.
+#[test]
+fn a_szuk_kereses_a_rendszer_valodi_mappait_kinalja_662() -> Result<(), String> {
+    use crate::rendszermappak_windows::ValodiMappak;
+
+    let hely = Probahely::uj("valodi-662")?;
+    let regi = hely.mappa("Pictures")?;
+    let kepek = hely.mappa("OneDrive/Képek")?;
+    let valodi = ValodiMappak {
+        kepek: Some(kepek.clone()),
+        ..ValodiMappak::default()
+    };
+    let gep = Kornyezet {
+        xdg: super::xdg_valodi_mappakkal([None, None, None], &valodi),
+        ..Kornyezet::proba(hely.ut())
+    };
+
+    let kapott: Vec<PathBuf> = gep
+        .mappak(ElsoInditasValasztas::Szuku)
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+
+    assert!(
+        kapott.contains(&kepek),
+        "a valódi Képek mappa hiányzik: {kapott:?}"
+    );
+    assert!(
+        !kapott.contains(&regi),
+        "a saját mappa alatti Pictures is bekerült: {kapott:?}"
+    );
+    let valtozoval = super::xdg_valodi_mappakkal([None, Some("mashol".to_owned()), None], &valodi);
+    assert_eq!(valtozoval, [None, Some("mashol".to_owned()), None]);
+    Ok(())
+}
