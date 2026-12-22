@@ -151,6 +151,8 @@ pub enum Eredmeny {
     FeliratMentes(crate::kepalairas_mentes::Mentve),
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
+    /// Három egymás utáni indexhiba után, az index frissítése nélkül összeállított albumlista.
+    AlbumAdatIndexNelkul(AlbumLista),
     /// A háttérből újraolvasott rejtettmappa- és rejtettkép-útvonalak.
     RejtettMappak(Result<crate::albumok_olvasas::RejtettAdatok, String>),
     Valtozasok {
@@ -162,6 +164,8 @@ pub enum Eredmeny {
     Kizaras(picasa::KizartMappak),
     /// Az olvasatlan jelölés háttérbeli törlésének eredménye az indexben (#502).
     OlvasottraAllitva(Result<bool, String>),
+    /// A sikeres indexfrissítés után olvasatlan mappák listája.
+    OlvasatlanMappak(HashSet<PathBuf>),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
     Kereses {
         sorszam: u64,
@@ -719,17 +723,31 @@ fn indit_mappafigyelot(
             None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki)?,
         };
         let frissites = albumok.as_mut().and_then(|forras| {
-            forras
-                .frissites(&elozo, valtozott)
-                .map(|lista| (lista, forras.csillagos_kepek()))
+            forras.frissites(&elozo, valtozott).map(|lista| {
+                (
+                    lista,
+                    forras.csillagos_kepek(),
+                    forras.utolso_index_frissult(),
+                    forras.indulo_olvasatlan().clone(),
+                    forras.olvasatlan_potlas_jelentendo(),
+                )
+            })
         });
-        if let Some((lista, csillagos)) = frissites {
+        if let Some((lista, csillagos, index_frissult, olvasatlan, potlas_jelentendo)) = frissites {
             ki.send(Eredmeny::Csillagok { kepek: csillagos }).ok()?;
             ki.send(Eredmeny::MappaLeirasok {
                 leirasok: mappa_leirasok_olvas(&elozo),
             })
             .ok()?;
-            ki.send(Eredmeny::AlbumAdat(lista, None)).ok()?;
+            if index_frissult && potlas_jelentendo {
+                ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
+            }
+            let eredmeny = if index_frissult {
+                Eredmeny::AlbumAdat(lista, None)
+            } else {
+                Eredmeny::AlbumAdatIndexNelkul(lista)
+            };
+            ki.send(eredmeny).ok()?;
         }
         Some(valtozott)
     })
