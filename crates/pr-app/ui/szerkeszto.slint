@@ -142,9 +142,7 @@ export component PhotoViewerTopBar inherits Rectangle {
     ismetlo := Timer {
         interval: 100ms;
         running: root.tartott-nyil-iranya != 0 && root.tartott-nyil-elerheto;
-        changed running => { debug("609 fut", self.running); }
         triggered => {
-            debug("609 ütem", root.tartott-nyil-ismetlesek);
             if (root.tartott-nyil-iranya != 0 && root.tartott-nyil-elerheto) {
                 if (root.tartott-nyil-ismetlesek >= 2) {
                     root.lapozas(root.tartott-nyil-iranya);
