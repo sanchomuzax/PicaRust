@@ -41,8 +41,8 @@ pub const KERDES_TELJES_MEGHAJTO: Felirat = felirat(
 );
 pub const KERDES_FIGYELT_ELTAVOLITAS: Felirat = felirat(
     "If you remove a watched folder, new items that you add to that folder on disk will not be \
-     automatically added to PicasaPy. Are you sure you want to do this?",
-    "Ha egy figyelt mappát eltávolít, a lemezen oda mentett új fájlokat a PicasaPy nem veszi fel \
+     automatically added to PicaRust. Are you sure you want to do this?",
+    "Ha egy figyelt mappát eltávolít, a lemezen oda mentett új fájlokat a PicaRust nem veszi fel \
      automatikusan. Biztosan ezt szeretné?",
 );
 pub const KERDES_ARC_KIZARAS: Felirat = felirat(
@@ -107,12 +107,12 @@ pub const SUGO_CIM: Felirat = felirat("Folder Manager - Help", "Mappakezelő - S
 pub const SUGO_SZOVEG: Felirat = felirat(
     "Scan Always keeps watching the folder: pictures you add to it later show up on their own.\n\n\
      Scan Once takes the pictures that are in the folder now and then forgets about it.\n\n\
-     Remove from PicasaPy takes the folder out of your library. The pictures stay on your disk.\n\n\
+     Remove from PicaRust takes the folder out of your library. The pictures stay on your disk.\n\n\
      Face detection is separate: you can watch a folder and still keep faces in it out of the \
      library.",
     "A „Keresés mindig\" tovább figyeli a mappát: a később bele tett képek maguktól \
      megjelennek.\n\nA „Keresés egyszer\" a most a mappában lévő képeket veszi át, utána \
-     elfelejti a mappát.\n\nAz „Eltávolítás a PicasaPy-ból\" kiveszi a mappát a könyvtárból. A \
+     elfelejti a mappát.\n\nAz „Eltávolítás a PicaRustból\" kiveszi a mappát a könyvtárból. A \
      képek a lemezen maradnak.\n\nAz arcfelismerés ettől független: egy mappa lehet figyelt úgy \
      is, hogy az arcokat kihagyja a könyvtárból.",
 );

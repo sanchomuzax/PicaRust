@@ -89,7 +89,7 @@ pub const PANEL_FELIRATOK: [(&str, &str); 18] = [
     ("acquirepanel/subfolder_label", "Folder title:"),
     (
         "acquirepanel/excludedupesbutton",
-        "Exclude photos that are already imported into PicasaPy",
+        "Exclude photos that are already imported into PicaRust",
     ),
     (
         "acquirepanel/excludedupes_label",
@@ -167,20 +167,20 @@ const KARTYA_ISMERETLEN_SZAM: Felirat = felirat(
 );
 /// Elé a darabszám kerül (`1 file ` / `1 fájl `).
 const KARTYA_EGY_MASODPELDANY: Felirat = felirat(
-    "will not be imported because it is already a duplicate in PicasaPy.\n",
-    "nem lesz importálva, mert már másodpéldány a PicasaPy-ban.\n",
+    "will not be imported because it is already a duplicate in PicaRust.\n",
+    "nem lesz importálva, mert már másodpéldány a PicaRustban.\n",
 );
 const KARTYA_TOBB_MASODPELDANY: Felirat = felirat(
-    "will not be imported because they are already duplicates in PicasaPy.\n",
-    "nem lesz importálva, mert már másodpéldányok a PicasaPy-ban.\n",
+    "will not be imported because they are already duplicates in PicaRust.\n",
+    "nem lesz importálva, mert már másodpéldányok a PicaRustban.\n",
 );
 const KARTYA_EGY_IDEGEN: Felirat = felirat(
-    "\nPicasaPy does not recognize 1 of the files to be deleted.\n",
-    "\nA PicasaPy 1 fájlt nem ismer fel a törlendő fájlok közül.\n",
+    "\nPicaRust does not recognize 1 of the files to be deleted.\n",
+    "\nA PicaRust 1 fájlt nem ismer fel a törlendő fájlok közül.\n",
 );
 const KARTYA_TOBB_IDEGEN: Felirat = felirat(
-    "\nPicasaPy does not recognize %d of the files to be deleted.\n",
-    "\nA PicasaPy %d fájlt nem ismer fel a törlendő fájlok közül.\n",
+    "\nPicaRust does not recognize %d of the files to be deleted.\n",
+    "\nA PicaRust %d fájlt nem ismer fel a törlendő fájlok közül.\n",
 );
 const KARTYA_ZARAS: Felirat = felirat(
     "\nAre you sure you want to remove ALL FILES?\n\nTHIS CANNOT BE UNDONE.\n",
@@ -203,11 +203,11 @@ pub const KARTYA_DARABOK: [(&str, &str); 12] = [
     ("WipeCardMultiDupes", KARTYA_TOBB_MASODPELDANY.magyar),
     (
         "WipeCardSingleExlcuded",
-        "Ezek egyike már másodpéldány a PicasaPy-ban.\n",
+        "Ezek egyike már másodpéldány a PicaRustban.\n",
     ),
     (
         "WipeCardMultiExcluded",
-        "%d már másodpéldány a PicasaPy-ban.\n",
+        "%d már másodpéldány a PicaRustban.\n",
     ),
     ("WipeCard1OtherFile", KARTYA_EGY_IDEGEN.magyar),
     ("WipeCardOtherFiles", KARTYA_TOBB_IDEGEN.magyar),

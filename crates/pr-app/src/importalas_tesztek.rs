@@ -219,8 +219,8 @@ fn a_figyelmeztetes_a_panel_tenyeibol_all_ossze() {
     let szoveg = beolvasott().figyelmeztetes().angol;
     for darab in [
         "After importing, 5 file(s) will be deleted.\n",
-        "1 file will not be imported because it is already a duplicate in PicasaPy.\n",
-        "\nPicasaPy does not recognize 2 of the files to be deleted.\n",
+        "1 file will not be imported because it is already a duplicate in PicaRust.\n",
+        "\nPicaRust does not recognize 2 of the files to be deleted.\n",
         "THIS CANNOT BE UNDONE.\n",
     ] {
         assert!(szoveg.contains(darab), "{darab}");
@@ -266,7 +266,7 @@ fn a_masodpeldanyok_kizarasa_kapcsolhato() {
     assert_eq!(kizartak(&kezi), [true, true, false]);
     assert_eq!(
         kezi.masodpeldany_szoveg().as_deref(),
-        Some("1 of those are duplicates already in PicasaPy")
+        Some("1 of those are duplicates already in PicaRust")
     );
     // az azonos állásba kapcsolás a kézzel bevont másodpéldányt sem zárja ki újra
     let bevont = kizaro.with_bevonas(B);
@@ -438,8 +438,8 @@ fn sima(cella: &str) -> String {
         .trim_matches([' ', '|'])
         .replace("**", "")
         .replace('⏎', "\n")
-        .replace("Picasában", "PicasaPy-ban")
-        .replace("A Picasa ", "A PicasaPy ")
+        .replace("Picasában", "PicaRustban")
+        .replace("A Picasa ", "A PicaRust ")
 }
 
 /// Az erőforrás-kulcs sorának magyar szövege.
@@ -534,7 +534,7 @@ fn a_panel_feliratai_a_spec_tablaja_szerint_allnak() {
                     "View the previous / next Photo",
                     "View the previous Photo / View the next Photo",
                 )
-                .replace("into Picasa*", "into PicasaPy*")
+                .replace("into Picasa*", "into PicaRust*")
                 .replace('*', "")
                 .contains(angol)
             });

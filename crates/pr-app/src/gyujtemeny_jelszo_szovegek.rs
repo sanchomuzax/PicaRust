@@ -46,9 +46,9 @@ pub const KAPCSOLO_EROSEBB: Felirat = felirat(
 );
 /// A rejtett mappák jelszavának hatóköre.
 pub const HATOKOR_FIGYELMEZTETES: Felirat = felirat(
-    "This only hides the folders inside PicasaPy. The files stay on the disk and can be opened \
+    "This only hides the folders inside PicaRust. The files stay on the disk and can be opened \
      with any file manager.",
-    "Ez csak a PicasaPy-n belül rejti el a mappákat. A fájlok a lemezen maradnak, és bármelyik \
+    "Ez csak a PicaRustban rejti el a mappákat. A fájlok a lemezen maradnak, és bármelyik \
      fájlkezelővel megnyithatók.",
 );
 /// Az üres új jelszó eredménye.
