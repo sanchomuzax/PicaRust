@@ -1,0 +1,118 @@
+//! A szerkesztő részeredmény-tárai és a tárból számolt előnézet (#658).
+//!
+//! A nagy előnézet, a képernyőméretű (mozgó csúszka alatti) előnézet és a csempék külön tárat
+//! kapnak, hogy egyik se szorítsa ki a másikat. A megnyitáskori render, a szerkesztő render
+//! szálai és a pipetta mintavétele ugyanabból a teljes tárból dolgozik: a megnyitott kép mentett
+//! lánca után az első új effekt már csak egy lépést számol.
+
+use std::sync::{Arc, OnceLock};
+
+use image::RgbImage;
+use pr_render::reszeredmeny::Reszeredmenyek;
+use pr_render::vagas::Kimaradt;
+
+const MIB: usize = 1024 * 1024;
+/// A teljes előnézet tárolt állapotai: egy 1640x1090-es képből nagyjából ötven fér bele.
+const TELJES_KORLAT: usize = 256 * MIB;
+const KEPERNYO_KORLAT: usize = 128 * MIB;
+/// A csempék 200 képpontos forrásból készülnek, egy állapot száz kilobájt körüli.
+const CSEMPE_KORLAT: usize = 16 * MIB;
+
+/// Próbához: az ilyen tagot tartalmazó lánc számolása összeomlik.
+#[cfg(test)]
+pub(crate) const TESZT_OSSZEOMLAS: &str = "teszt-osszeomlas=1;";
+
+/// Az összeomló háttérszámolás felhasználónak szóló üzenete.
+pub(crate) const OSSZEOMLOTT: &str =
+    "a számolás váratlanul leállt, a szerkesztő tovább használható";
+
+fn tar(hely: &'static OnceLock<Arc<Reszeredmenyek>>, korlat: usize) -> Arc<Reszeredmenyek> {
+    Arc::clone(hely.get_or_init(|| Arc::new(Reszeredmenyek::uj(korlat))))
+}
+
+/// A megnyitott kép teljes előnézetének tára.
+pub(crate) fn teljes() -> Arc<Reszeredmenyek> {
+    static TAR: OnceLock<Arc<Reszeredmenyek>> = OnceLock::new();
+    tar(&TAR, TELJES_KORLAT)
+}
+
+/// A képterületre kicsinyített előnézet tára.
+pub(crate) fn kepernyo() -> Arc<Reszeredmenyek> {
+    static TAR: OnceLock<Arc<Reszeredmenyek>> = OnceLock::new();
+    tar(&TAR, KEPERNYO_KORLAT)
+}
+
+/// Az effektcsempék közös alapképének tára.
+pub(crate) fn csempe() -> Arc<Reszeredmenyek> {
+    static TAR: OnceLock<Arc<Reszeredmenyek>> = OnceLock::new();
+    tar(&TAR, CSEMPE_KORLAT)
+}
+
+/// Egy lánc kiszámolt előnézete.
+pub(crate) struct Szamolt {
+    pub(crate) kep: Arc<RgbImage>,
+    /// Ennyi lépés futott most le; a többi a tárból jött.
+    #[cfg(test)]
+    pub(crate) szamolt_lepesek: usize,
+    /// Ha valami nem került a képre: melyik effekt és miért, a felhasználónak.
+    pub(crate) figyelmeztetes: Option<String>,
+}
+
+/// A filters lánc a külön `crop=` kulccsal, a `tar` részeredményeiből folytatva. A kimenet
+/// képpontra azonos a teljes újraszámoláséval. `None`, ha a `megszakit` közben igazat adott.
+pub(crate) fn szamol(
+    tar: &Reszeredmenyek,
+    forras: &Arc<RgbImage>,
+    lanc: &str,
+    crop: Option<&str>,
+    arany: f64,
+    megszakit: &dyn Fn() -> bool,
+) -> Option<Szamolt> {
+    #[cfg(test)]
+    assert!(
+        !lanc.contains(TESZT_OSSZEOMLAS),
+        "próbához kért összeomlás"
+    );
+    let lepesek = pr_render::vagas::tenyleges_lepesek(lanc, crop);
+    let kimenet = tar.alkalmaz(forras, &lepesek, arany, megszakit)?;
+    let elvagva = pr_render::lanc::ertelmez(lanc).elvagva;
+    Some(Szamolt {
+        kep: kimenet.kep,
+        #[cfg(test)]
+        szamolt_lepesek: kimenet.szamolt_lepesek,
+        figyelmeztetes: figyelmeztetes(&kimenet.kimaradt, elvagva.as_deref()),
+    })
+}
+
+/// Megszakítás nélküli számolás: a megnyitáskori kép és a pipetta mintája.
+pub(crate) fn szamol_vegig(
+    tar: &Reszeredmenyek,
+    forras: &Arc<RgbImage>,
+    lanc: &str,
+    crop: Option<&str>,
+    arany: f64,
+) -> Option<Szamolt> {
+    szamol(tar, forras, lanc, crop, arany, &|| false)
+}
+
+/// A képre nem került lépések és a láncolvasó vágása egy mondatban; `None`, ha minden rákerült.
+pub(crate) fn figyelmeztetes(kimaradt: &[Kimaradt], elvagva: Option<&str>) -> Option<String> {
+    let mut reszek = Vec::new();
+    if !kimaradt.is_empty() {
+        let tetelek: Vec<String> = kimaradt
+            .iter()
+            .map(|lepes| {
+                format!(
+                    "{} ({})",
+                    crate::szerkeszto::muvelet_neve(&lepes.nev),
+                    lepes.ok
+                )
+            })
+            .collect();
+        reszek.push(format!("nem került a képre: {}", tetelek.join("; ")));
+    }
+    if let Some(ok) = elvagva {
+        reszek.push(format!("a lánc vége nem került a képre, {ok}"));
+    }
+    (!reszek.is_empty()).then(|| reszek.join("; "))
+}

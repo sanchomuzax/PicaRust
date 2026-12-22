@@ -4,6 +4,7 @@
 //! `effect_thumbnails.py`).
 
 use std::cell::RefCell;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -105,6 +106,8 @@ impl CsempeMunkas {
             // a látható fülre a felhasználó vár, ezért nem a legalacsonyabb szint
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             let mut varakozo = None;
+            let mut forrasok = ForrasTar::default();
+            let tar = crate::szerkeszto_tar::csempe();
             loop {
                 let mut uzenet = match varakozo.take() {
                     Some(uzenet) => uzenet,
@@ -117,7 +120,14 @@ impl CsempeMunkas {
                     uzenet = ujabb;
                 }
                 if let Some(kerelem) = uzenet {
-                    varakozo = szamol(&kerelem, &be, &eredmeny_ki);
+                    // az összeomló számolás csak ezt a kérést viszi el, a szálat nem (#658)
+                    varakozo = catch_unwind(AssertUnwindSafe(|| {
+                        szamol(&kerelem, &be, &eredmeny_ki, &tar, &mut forrasok)
+                    }))
+                    .unwrap_or_else(|_| {
+                        crate::naplo("az effektcsempék számolása váratlanul leállt");
+                        None
+                    });
                 }
             }
         });
@@ -136,16 +146,65 @@ impl CsempeMunkas {
     }
 }
 
-/// Sorra kiszámolja a fül csempéit; új üzenetnél abbahagyja, és azt adja vissza.
+/// A legutóbbi fotó kicsinyített forrása: amíg a kép ugyanaz, a csempék alapképe a
+/// részeredmény-tárból folytatható (#658).
+#[derive(Default)]
+struct ForrasTar(Option<(Arc<RgbImage>, PathBuf, Arc<RgbImage>, f64)>);
+
+impl ForrasTar {
+    fn forras(&mut self, kerelem: &Kerelem) -> (Arc<RgbImage>, f64) {
+        if let Some((eredeti, foto, forras, arany)) = &self.0 {
+            if Arc::ptr_eq(eredeti, &kerelem.eredeti) && *foto == kerelem.foto {
+                return (Arc::clone(forras), *arany);
+            }
+        }
+        let forras = Arc::new(kicsinyit(&kerelem.eredeti, FORRAS_EL));
+        let arany = elonezeti_arany(&forras, &kerelem.foto);
+        self.0 = Some((
+            Arc::clone(&kerelem.eredeti),
+            kerelem.foto.clone(),
+            Arc::clone(&forras),
+            arany,
+        ));
+        (forras, arany)
+    }
+}
+
+/// Sorra kiszámolja a fül csempéit; új üzenetnél abbahagyja, és azt adja vissza. A lánc közös
+/// alapképe a `tar` részeredményeiből készül: egy új effekt után csak az az egy lépés fut le.
 fn szamol(
     kerelem: &Kerelem,
     be: &Receiver<Option<Kerelem>>,
     eredmeny_ki: &Sender<Eredmeny>,
+    tar: &pr_render::reszeredmeny::Reszeredmenyek,
+    forrasok: &mut ForrasTar,
 ) -> Option<Option<Kerelem>> {
-    let forras = kicsinyit(&kerelem.eredeti, FORRAS_EL);
-    let arany = elonezeti_arany(&forras, &kerelem.foto);
+    #[cfg(test)]
+    assert!(
+        !kerelem
+            .kulcs
+            .lanc
+            .contains(crate::szerkeszto_tar::TESZT_OSSZEOMLAS),
+        "próbához kért összeomlás"
+    );
+    let (forras, arany) = forrasok.forras(kerelem);
     let crop = kerelem.kulcs.crop.as_deref();
-    let alap = alkalmaz(&forras, &kerelem.kulcs.lanc, crop, arany);
+    // az alapkép hosszú lánca közben érkező új kérés a lépések között megszakítja a számolást
+    let ujabb = RefCell::new(None);
+    let megszakit = || {
+        if ujabb.borrow().is_none() {
+            *ujabb.borrow_mut() = be.try_recv().ok();
+        }
+        ujabb.borrow().is_some()
+    };
+    let lepesek = tenyleges_lepesek(&kerelem.kulcs.lanc, crop);
+    let Some(alap) = tar.alkalmaz(&forras, &lepesek, arany, &megszakit) else {
+        return ujabb.into_inner();
+    };
+    if let Some(ujabb) = ujabb.into_inner() {
+        return Some(ujabb);
+    }
+    let alap = alap.kep;
     let csempek = effekt_katalogus::ful_csempei(kerelem.kulcs.ful);
     for (sorszam, csempe) in csempek.iter().enumerate() {
         let valtozatok = [(false, Some(&csempe.alap)), (true, csempe.shift.as_ref())];
@@ -364,7 +423,8 @@ mod tesztek {
         };
         let (_kerelem_ki, be) = mpsc::channel();
         let (ki, eredmenyek) = mpsc::channel();
-        let _ = szamol(&kerelem, &be, &ki);
+        let tar = pr_render::reszeredmeny::Reszeredmenyek::uj(1 << 24);
+        let _ = szamol(&kerelem, &be, &ki, &tar, &mut ForrasTar::default());
         drop(ki);
         eredmenyek
             .iter()
@@ -509,6 +569,89 @@ mod tesztek {
             let vart = pr_render::alkalmaz(kicsi, &kep).map_err(|hiba| hiba.to_string())?;
             assert_eq!(alkalmaz(&kep, teljes, None, arany), vart, "{teljes}");
         }
+        Ok(())
+    }
+
+    /// Egy kérés a háttérszálnak a 3. fülre, a megadott lánccal.
+    fn kerelem(eredeti: &Arc<RgbImage>, foto: &Path, lanc: &str) -> Kerelem {
+        Kerelem {
+            kulcs: Kulcs {
+                id: 0,
+                foto: Some(foto.to_owned()),
+                lanc: lanc.to_owned(),
+                crop: None,
+                ful: 2,
+            },
+            eredeti: Arc::clone(eredeti),
+            foto: foto.to_owned(),
+        }
+    }
+
+    #[test]
+    fn effekt_az_uj_lepes_utan_a_csempek_alapkepe_csak_egy_lepest_szamol_658() -> Result<(), String>
+    {
+        let mappa = TesztMappa::uj("658-csempe-tar")?;
+        let foto = mappa.0.join("kep.png");
+        let eredeti = Arc::new(RgbImage::from_fn(320, 200, |x, y| {
+            Rgb([(x % 256) as u8, (y % 256) as u8, 90])
+        }));
+        eredeti.save(&foto).map_err(|hiba| hiba.to_string())?;
+        let tar = pr_render::reszeredmeny::Reszeredmenyek::uj(1 << 24);
+        let mut forrasok = ForrasTar::default();
+        let (_kerelem_ki, be) = mpsc::channel();
+        let mut elozo = 0;
+        for (lanc, vart_lepes) in [
+            ("sepia=1;bw=1;warm=1;", 3),
+            ("sepia=1;bw=1;warm=1;Invert=1;", 1),
+            ("sepia=1;bw=1;warm=1;", 0),
+            ("sepia=1;bw=1;", 0),
+        ] {
+            let (ki, eredmenyek) = mpsc::channel();
+            let _ = szamol(&kerelem(&eredeti, &foto, lanc), &be, &ki, &tar, &mut forrasok);
+            drop(ki);
+            assert_eq!(tar.szamolt_lepesek() - elozo, vart_lepes, "{lanc}");
+            elozo = tar.szamolt_lepesek();
+            // a tárból folytatott csempekép ugyanaz, mint a teljes lánc újraszámolásával
+            let forras = kicsinyit(&eredeti, FORRAS_EL);
+            let alap = alkalmaz(&forras, lanc, None, elonezeti_arany(&forras, &foto));
+            let vart = Pixelek::from(kicsinyit(&alkalmaz(&alap, "sepia=1;", None, 1.0), CSEMPE_EL));
+            let szepia = eredmenyek
+                .iter()
+                .find_map(|eredmeny| match eredmeny {
+                    Eredmeny::EffektCsempe(csempe) if csempe.sorszam == 1 && !csempe.shift => {
+                        Some(csempe.kep)
+                    }
+                    _ => None,
+                })
+                .ok_or("nincs szépia csempe")?;
+            assert_eq!(szepia.rgb, vart.rgb, "{lanc}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn effekt_az_osszeomlo_csempeszamolas_utan_a_szal_tovabb_dolgozik_658() -> Result<(), String> {
+        let mappa = TesztMappa::uj("658-csempe-osszeomlas")?;
+        let foto = mappa.0.join("kep.png");
+        let eredeti = Arc::new(RgbImage::from_pixel(64, 48, ZOLD));
+        eredeti.save(&foto).map_err(|hiba| hiba.to_string())?;
+        let (ki, eredmenyek) = mpsc::channel();
+        let munkas = CsempeMunkas::indit(ki);
+        let osszeomlo = kerelem(&eredeti, &foto, crate::szerkeszto_tar::TESZT_OSSZEOMLAS);
+        munkas
+            .ki
+            .send(Some(osszeomlo))
+            .map_err(|_| "a csempeszál nem fogad kérést".to_owned())?;
+        // a szálnak el kell jutnia az összeomló kérésig, mielőtt a következő felülírná
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        munkas
+            .ki
+            .send(Some(kerelem(&eredeti, &foto, "sepia=1;")))
+            .map_err(|_| "a csempeszál az összeomlás után nem fogad kérést".to_owned())?;
+        let elso = eredmenyek
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .map_err(|hiba| format!("az összeomlás után nem készült csempekép: {hiba}"))?;
+        assert!(matches!(elso, Eredmeny::EffektCsempe(csempe) if csempe.kulcs.lanc == "sepia=1;"));
         Ok(())
     }
 

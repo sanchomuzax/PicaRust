@@ -10,6 +10,8 @@ use crate::{EffektAllapot, EffektCsempeAdat};
 
 #[path = "effektfulek_zaras_tesztek.rs"]
 mod zaras;
+#[path = "szerkeszto_terheles_felulet_tesztek.rs"]
+mod terheles;
 
 /// A csempeképek háttérben készülnek, a lassú próbagépre hosszabb a határ.
 const CSEMPE_VARAKOZAS: Duration = Duration::from_secs(180);

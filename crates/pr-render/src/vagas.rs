@@ -4,11 +4,16 @@
 //! vágást a kép `crop=` kulcsa adja (PicasaPy `render/chain_crop.py` és `render/chain.py`).
 
 use image::RgbImage;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 
 use crate::geometria::{eltolas, inverz, lepes_matrixa, lepes_merete, szorzat, AZONOSSAG};
 use crate::lanc::Lepes;
 
 const VAGAS: &str = "crop64";
+/// Próbához: az ilyen első paraméterű lépés összeomlik.
+#[cfg(test)]
+pub(crate) const TESZT_OSSZEOMLAS: &str = "teszt-osszeomlas";
 const VOROSSZEM: &str = "redeye";
 
 /// Affin leképezés: `x' = m0*x + m1*y + m2`, `y' = m3*x + m4*y + m5`.
@@ -51,7 +56,48 @@ pub fn alkalmaz_vagassal(lepesek: &[Lepes], kep: &RgbImage, arany: f64) -> RgbIm
     let hatalyos = lepesek.iter().rposition(|l| l.nev == VAGAS);
     let mut futas = Futas::uj(kep);
     futas.fut(lepesek, 0, hatalyos, arany);
-    futas.kep
+    futas.kepet_kiad()
+}
+
+/// Egy lépés, amely nem került a képre: a hibát adó vagy összeomló effekt neve és az ok (#658).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kimaradt {
+    /// Az effekt belső, kisbetűs neve.
+    pub nev: String,
+    pub ok: String,
+}
+
+/// A hatályos lépések: a nem hatályos `crop64` csak előzmény, a futásban nem vesz részt. Az így
+/// kapott lista minden előtagja önmagában meghatározza a hozzá tartozó részeredményt.
+pub(crate) fn hatalyos_lepesek(lepesek: &[Lepes]) -> Vec<Lepes> {
+    let hatalyos = lepesek.iter().rposition(|l| l.nev == VAGAS);
+    lepesek
+        .iter()
+        .enumerate()
+        .filter(|(sorszam, lepes)| lepes.nev != VAGAS || Some(*sorszam) == hatalyos)
+        .map(|(_, lepes)| lepes.clone())
+        .collect()
+}
+
+/// Egy effektlépés védetten: az összeomló effekt hibának számít, és a szálat nem viszi magával.
+fn lepes_vedetten(
+    kep: &RgbImage,
+    lepes: &Lepes,
+    szemcsek: usize,
+    alpha: u8,
+) -> Result<RgbImage, String> {
+    match catch_unwind(AssertUnwindSafe(|| {
+        #[cfg(test)]
+        assert!(
+            lepes.parameterek.first().map(String::as_str) != Some(TESZT_OSSZEOMLAS),
+            "próbához kért összeomlás"
+        );
+        crate::alkalmaz_lepest(kep, lepes, szemcsek, alpha)
+    })) {
+        Ok(Ok(uj)) => Ok(uj),
+        Ok(Err(hiba)) => Err(hiba.to_string()),
+        Err(_) => Err("a számolás váratlanul leállt".to_owned()),
+    }
 }
 
 /// A vörösszem-keresés helyzete egy láncban (PicasaPy
@@ -108,7 +154,7 @@ pub fn vorosszem_helyzet(lepesek: &[Lepes], kep: &RgbImage, arany: f64) -> Voros
         .map(|inverz| szorzat(eredeti_matrix, inverz))
         .unwrap_or(AZONOSSAG);
     VorosszemHelyzet {
-        felismeresi_kep: futas.kep,
+        felismeresi_kep: futas.kepet_kiad(),
         felismeresi_meret,
         megjelenesi_meret: meret,
         szem_megjelenes,
@@ -149,8 +195,12 @@ fn vagas_geometria(
     )
 }
 
-struct Futas {
-    kep: RgbImage,
+/// A lánc futásának teljes állapota: a kép mellett minden, ami a következő lépés eredményét
+/// befolyásolja. A részeredmény-tár ezt menti el, ezért a tárolt állapotból folytatott futás
+/// képpontra ugyanazt adja, mint a teljes újraszámolás (#658).
+#[derive(Clone)]
+pub(crate) struct Futas {
+    pub(crate) kep: Arc<RgbImage>,
     eredeti: (u32, u32),
     /// Eredeti -> jelenlegi kép, a vágás előtti állapotban a vágás
     /// téglalapjának átszámításához.
@@ -162,19 +212,50 @@ struct Futas {
     alpha: u8,
     /// A kiegyenesítések előtti kép és az egymás utáni kiegyenesítések: ha közvetlenül utánuk
     /// vágunk, a Picasa a forrásablakot vágja ki, és azt dönti újra.
-    dontes: Option<(RgbImage, Vec<Lepes>)>,
+    dontes: Option<(Arc<RgbImage>, Vec<Lepes>)>,
+    /// A képre nem került lépések, a lánc sorrendjében.
+    pub(crate) kimaradt: Vec<Kimaradt>,
 }
 
 impl Futas {
     fn uj(kep: &RgbImage) -> Self {
+        Self::megosztott(Arc::new(kep.clone()))
+    }
+
+    /// Másolás nélkül indul a megosztott forrásképről.
+    pub(crate) fn megosztott(kep: Arc<RgbImage>) -> Self {
         Futas {
-            kep: kep.clone(),
             eredeti: kep.dimensions(),
+            kep,
             matrix: AZONOSSAG,
             eredeti_matrix: AZONOSSAG,
             szemcsek: 0,
             alpha: 255,
             dontes: None,
+            kimaradt: Vec::new(),
+        }
+    }
+
+    fn kepet_kiad(self) -> RgbImage {
+        Arc::try_unwrap(self.kep).unwrap_or_else(|kep| (*kep).clone())
+    }
+
+    /// Az állapot képeinek mérete bájtban, a tár memóriakorlátjához.
+    pub(crate) fn memoria(&self) -> usize {
+        let dontes = self
+            .dontes
+            .as_ref()
+            .filter(|(kep, _)| !Arc::ptr_eq(kep, &self.kep))
+            .map_or(0, |(kep, _)| kep.as_raw().len());
+        self.kep.as_raw().len() + dontes
+    }
+
+    /// A hatályos lista egy lépése: effekt vagy a hatályos vágás.
+    pub(crate) fn egy_lepes(&mut self, lepes: &Lepes, arany: f64) {
+        if lepes.nev != VAGAS {
+            self.lep(&aranyos(lepes, arany));
+        } else if let Some(rect) = lepes.parameterek.first().and_then(|nyers| rect64(nyers)) {
+            self.vag(rect);
         }
     }
 
@@ -189,17 +270,15 @@ impl Futas {
     ) {
         for (sorszam, lepes) in lepesek.iter().enumerate() {
             let sorszam = kezdo_sorszam + sorszam;
-            if lepes.nev != VAGAS {
-                self.lep(&aranyos(lepes, arany));
-            } else if Some(sorszam) == hatalyos {
-                if let Some(rect) = lepes.parameterek.first().and_then(|nyers| rect64(nyers)) {
-                    self.vag(rect);
-                }
+            if lepes.nev != VAGAS || Some(sorszam) == hatalyos {
+                self.egy_lepes(lepes, arany);
             }
         }
     }
 
-    /// Egy effektlépés; a hibás vagy ismeretlen lépés kimarad, mint a [`crate::alkalmaz`]-ban.
+    /// Egy effektlépés; a hibás vagy ismeretlen lépés kimarad, mint a [`crate::alkalmaz`]-ban,
+    /// de a kimaradás oka megmarad. A feldolgozó nélküli kanonikus jelzők (például a `save`)
+    /// szándékosan nem tesznek semmit, ezek nem hibák.
     fn lep(&mut self, lepes: &Lepes) {
         // A retusfolt koordinátái az eredeti képre vonatkoznak: vágás vagy
         // kiegyenesítés után a jelenlegi képre kell átszámítani őket (#596).
@@ -210,13 +289,22 @@ impl Futas {
         } else {
             lepes
         };
-        let Ok(uj) = crate::alkalmaz_lepest(&self.kep, lepes, self.szemcsek, self.alpha) else {
-            return;
+        let uj = match lepes_vedetten(&self.kep, lepes, self.szemcsek, self.alpha) {
+            Ok(uj) => uj,
+            Err(ok) => {
+                if !crate::ALPHA_NO_WORKER_OPS.contains(&lepes.nev.as_str()) {
+                    self.kimaradt.push(Kimaradt {
+                        nev: lepes.nev.clone(),
+                        ok,
+                    });
+                }
+                return;
+            }
         };
         let elotte = self.kep.dimensions();
         if lepes.nev == "tilt" {
             if self.dontes.is_none() && self.matrix == AZONOSSAG && elotte == self.eredeti {
-                self.dontes = Some((self.kep.clone(), Vec::new()));
+                self.dontes = Some((Arc::clone(&self.kep), Vec::new()));
             }
             if let Some((_, dontesek)) = &mut self.dontes {
                 dontesek.push(lepes.clone());
@@ -227,7 +315,7 @@ impl Futas {
         let lepes_matrix = lepes_matrixa(lepes, elotte, uj.dimensions());
         self.matrix = szorzat(lepes_matrix, self.matrix);
         self.eredeti_matrix = szorzat(lepes_matrix, self.eredeti_matrix);
-        self.kep = uj;
+        self.kep = Arc::new(uj);
         self.alpha = crate::alpha_utan_munkas(&lepes.nev, &lepes.parameterek, self.alpha);
         if crate::szemcse_lepes(&lepes.nev) {
             self.szemcsek += 1;
@@ -238,7 +326,7 @@ impl Futas {
     fn vag(&mut self, rect: [f64; 4]) {
         let Some((forras, dontesek)) = self.dontes.take() else {
             if let Some((vagott, x0, y0)) = kivag(&self.kep, rect, self.matrix, self.eredeti) {
-                self.kep = vagott;
+                self.kep = Arc::new(vagott);
                 let eltolas_matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
                 self.matrix = szorzat(eltolas_matrix, self.matrix);
                 self.eredeti_matrix = szorzat(eltolas_matrix, self.eredeti_matrix);
@@ -248,14 +336,13 @@ impl Futas {
         if let Some((vagott, x0, y0)) = kivag(&forras, rect, AZONOSSAG, self.eredeti) {
             // a leképezés újraépül: eredeti -> vágott forrás -> újra döntött kép
             self.matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
-            self.kep = vagott;
+            self.kep = Arc::new(vagott);
             for lepes in &dontesek {
                 let elotte = self.kep.dimensions();
-                if let Ok(uj) = crate::alkalmaz_lepest(&self.kep, lepes, self.szemcsek, self.alpha)
-                {
+                if let Ok(uj) = lepes_vedetten(&self.kep, lepes, self.szemcsek, self.alpha) {
                     self.matrix =
                         szorzat(lepes_matrixa(lepes, elotte, uj.dimensions()), self.matrix);
-                    self.kep = uj;
+                    self.kep = Arc::new(uj);
                 }
             }
             self.eredeti_matrix = self.matrix;

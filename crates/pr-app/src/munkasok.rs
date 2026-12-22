@@ -384,6 +384,35 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
     });
 }
 
+/// A megnyitott kép a mentett láncával, és ha valami nem került rá, az üzenet. A közös
+/// részeredmény-tárból számol, így a megnyitás utáni első új effekt már csak egy lépés (#658).
+fn megnyitott_kep(
+    elonezet: &crate::szerkeszto::Elonezet,
+    lanc: &str,
+    crop: Option<&str>,
+) -> (image::RgbImage, Option<String>) {
+    let szamolt = catch_unwind(AssertUnwindSafe(|| {
+        crate::szerkeszto_tar::szamol_vegig(
+            &crate::szerkeszto_tar::teljes(),
+            &elonezet.kep,
+            lanc,
+            crop,
+            elonezet.arany,
+        )
+    }));
+    match szamolt {
+        Ok(Some(szamolt)) => ((*szamolt.kep).clone(), szamolt.figyelmeztetes),
+        Ok(None) => ((*elonezet.kep).clone(), None),
+        Err(_) => {
+            naplo("szerkesztési előnézet: a számolás váratlanul leállt");
+            (
+                (*elonezet.kep).clone(),
+                Some(crate::szerkeszto_tar::OSSZEOMLOTT.to_owned()),
+            )
+        }
+    }
+}
+
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
 pub fn nagy_kep(
     id: usize,
@@ -422,28 +451,21 @@ pub fn nagy_kep(
         let nyers = belyegkep::dekodol_tajolva(&foto.ut, legalabb)
             .map(|k| belyegkep::kicsinyit(k, cel_szel, cel_mag))
             .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
-        let (kep, eredeti) = match nyers {
+        let (kep, eredeti, figyelmeztetes) = match nyers {
             Ok(nyers) => {
                 let elonezet = crate::szerkeszto::Elonezet::uj(nyers, &foto.ut);
-                let megjelenitett = if filters_hiba.is_none() {
-                    crate::szerkeszto::render_vagassal(
-                        &elonezet.kep,
-                        &lanc,
-                        crop.as_deref(),
-                        elonezet.arany,
-                    )
-                    .unwrap_or_else(|hiba| {
-                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
-                        (*elonezet.kep).clone()
-                    })
+                let (megjelenitett, figyelmeztetes) = if filters_hiba.is_none() {
+                    megnyitott_kep(&elonezet, &lanc, crop.as_deref())
                 } else {
-                    (*elonezet.kep).clone()
+                    ((*elonezet.kep).clone(), None)
                 };
                 let eredeti = filters_hiba.is_none().then_some(elonezet);
-                (Some(megjelenitett.into()), eredeti)
+                (Some(megjelenitett.into()), eredeti, figyelmeztetes)
             }
-            Err(_) => (None, None),
+            Err(_) => (None, None, None),
         };
+        // a képre nem került effekt üzenete az olvasási hiba helyén jelenik meg (#658)
+        let filters_hiba = filters_hiba.or(figyelmeztetes);
         // ha a program közben bezárult, nincs kinek küldeni
         let _ = ki.send(Eredmeny::Nagy {
             id,
