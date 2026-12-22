@@ -8,7 +8,6 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [0.73.0] - 2026-12-22
 
-- Az Új album azonnal megjelenik a mappapanelen, és meg is nyílik (#602).
 - A képnéző és a szerkesztő nagy képe éles, nem recés: a kép simítva, pontosan akkorára készül, amekkora helyen a képernyőn megjelenik, és ablakátméretezés után is újra elkészül (#627).
 
 ## [0.72.0] - 2026-12-22
