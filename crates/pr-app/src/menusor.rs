@@ -118,6 +118,8 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileNewAlbum",
     "menuFileAddFolder",
     "menuFileMoveToNewFolder",
+    "menuFileSaveAs",
+    "menuFileSaveCopy",
     "menuFileLocate",
     "menuFileExit",
     "select-all",
