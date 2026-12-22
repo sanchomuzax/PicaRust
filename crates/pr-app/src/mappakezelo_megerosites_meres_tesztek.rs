@@ -201,8 +201,16 @@ fn a_szovegek_a_mert_szovegek() -> Result<(), String> {
             assert_eq!(modell_angol, angol.replace("\\{2014}", "-"));
             assert_eq!(modell_magyar, magyar.replace("\\{2014}", "-"));
         } else {
-            assert_eq!(egy_sorban(&modell_angol), angol, "{kulcs}");
-            assert_eq!(egy_sorban(&modell_magyar), magyar, "{kulcs}");
+            assert_eq!(
+                egy_sorban(&modell_angol),
+                crate::programnev::felirat(angol),
+                "{kulcs}"
+            );
+            assert_eq!(
+                egy_sorban(&modell_magyar),
+                crate::programnev::felirat(magyar),
+                "{kulcs}"
+            );
         }
     }
     assert_eq!(PICASAPY_SZOVEGEK.lines().count(), 17);
@@ -694,7 +702,8 @@ fn a_jelenetek_visszajatszasa_egyezik() -> Result<(), String> {
             && !a_sugo_esc_utani_bezaras
             && !nem_modellezett_elutasito_gomb
     }) {
-        assert_eq!(sor.modell, sor.mert, "{} / {}", sor.jelenet, sor.lepes);
+        let mert = sor.mert.map(crate::programnev::felirat);
+        assert_eq!(sor.modell, mert, "{} / {}", sor.jelenet, sor.lepes);
     }
     // Az integrátori döntés szerint Esc előbb bezárja a helyi súgót. A PicasaPy QML
     // eseményszivárgása ilyenkor bezárja a fő ablakot, és nyitva hagyja a súgót.
