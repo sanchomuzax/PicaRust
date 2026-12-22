@@ -371,12 +371,7 @@ fn a_torles_kukaba_frissiti_az_indexet_es_a_racsot_es_ures_uzenet_megjelenik() -
         .varj_indulora(&proba.app, Duration::from_secs(15))?;
 
     valodi_eszközok_duplikatum_menu(&mut proba)?;
-    varj_a_keresesre(&mut proba)?;
-    kattints_a_keresesre(&mut proba);
-    varj_feltetelre(&mut proba, |p| {
-        let g = p.app.global::<DuplikatumAllapot>();
-        !g.get_keres_folyamatban() && g.get_csoportok().row_count() == 1
-    })?;
+    keresd_a_teljes_konyvtarat(&mut proba, 1)?;
 
     let (lx, ly) = lista_hely(&proba);
     proba.kattint(lx + 294.0 + 74.0, ly + 125.0 + 14.5, &[]);
@@ -578,6 +573,11 @@ fn tarolt_lenyomatok(gyorstar: &Path, lib: &Path) -> Result<usize, String> {
     Ok(lenyomatok.len())
 }
 
+fn csoport_meretek(proba: &Proba) -> Vec<usize> {
+    let csoportok = proba.app.global::<DuplikatumAllapot>().get_csoportok();
+    csoportok.iter().map(|cs| cs.kepek.row_count()).collect()
+}
+
 /// Egy folytatható keresés a valódi Mégse gombbal; a takart rács közben nem görög.
 #[test]
 fn a_megse_gomb_leallitja_a_keresest_es_a_kovetkezo_folytatja() -> Result<(), String> {
@@ -616,13 +616,11 @@ fn a_megse_gomb_leallitja_a_keresest_es_a_kovetkezo_folytatja() -> Result<(), St
     let (mx, my) = hely(&proba).megse_gomb(2);
     proba.kattint(mx, my, &[]);
     varj_a_keresesre(&mut proba)?;
-    let g = proba.app.global::<DuplikatumAllapot>();
     assert_eq!(
-        g.get_csoportok().row_count(),
-        0,
-        "a Mégse után is lett eredmény"
+        csoport_meretek(&proba),
+        [2],
+        "a Mégse a kijelölt pár korábbi találatát hagyja meg"
     );
-    assert!(g.get_nincs_talalat());
     let reszben = tarolt_lenyomatok(&gyorstar, &lib)?;
     assert!(
         reszben > 2 && reszben < DARAB,
@@ -632,7 +630,7 @@ fn a_megse_gomb_leallitja_a_keresest_es_a_kovetkezo_folytatja() -> Result<(), St
     kattints_a_keresesre(&mut proba);
     varj_ideig(&mut proba, Duration::from_secs(120), |p| {
         let g = p.app.global::<DuplikatumAllapot>();
-        !g.get_keres_folyamatban() && g.get_csoportok().row_count() == 1
+        !g.get_keres_folyamatban() && csoport_meretek(p) == [DARAB]
     })?;
     assert_eq!(tarolt_lenyomatok(&gyorstar, &lib)?, DARAB);
     Ok(())
