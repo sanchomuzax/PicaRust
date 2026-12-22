@@ -270,8 +270,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.remove("menuFileAddFolder");
     vart_elo.remove("menuToolsFolderManager");
     vart_elo.insert("menuViewLibraryView".to_string());
-    // a Nézőben a mutatott kép kereshető a lemezen
-    vart_elo.insert("menuFileLocate".to_string());
+    // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
+    vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
         pipalt,
