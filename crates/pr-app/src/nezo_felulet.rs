@@ -305,6 +305,7 @@ pub(super) fn bekot_visszahivasok(
     ),
 ) {
     let (szerkeszto, szerkeszto_munkas, iro) = szerkeszto;
+    crate::nezo_kijelzo::bekot(app);
     app.global::<EffektAllapot>()
         .set_param_szinpaletta(crate::effekt_szinpaletta::kep());
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
