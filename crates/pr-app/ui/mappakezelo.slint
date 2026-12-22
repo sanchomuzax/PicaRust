@@ -61,15 +61,11 @@ component MappakezeloGomb inherits Rectangle {
     }
 }
 
-component MappakezeloAllapotSor inherits Rectangle {
+// Az állapotsor rajza: a rádiógomb, az állapot jele és a felirat.
+component MappakezeloAllapotRajz inherits Rectangle {
     in property <string> allapot;
     in property <string> felirat;
     in property <string> kivalasztott;
-    callback kattintas();
-    out property <length> katt-x: root.absolute-position.x + root.width / 2;
-    out property <length> katt-y: root.absolute-position.y + root.height / 2;
-
-    height: 33px;
 
     Rectangle {
         x: 0px;
@@ -104,6 +100,27 @@ component MappakezeloAllapotSor inherits Rectangle {
         vertical-alignment: center;
         text: root.felirat;
         color: #1c1b19;
+    }
+}
+
+component MappakezeloAllapotSor inherits Rectangle {
+    in property <bool> lathato;
+    in property <string> allapot;
+    in property <string> felirat;
+    in property <string> kivalasztott;
+    callback kattintas();
+    out property <length> katt-x: root.absolute-position.x + root.width / 2;
+    out property <length> katt-y: root.absolute-position.y + root.height / 2;
+
+    height: 33px;
+
+    // csak nyitott párbeszédnél jön létre, hogy az ablak felépítésének vermét ne terhelje
+    if root.lathato: MappakezeloAllapotRajz {
+        width: root.width;
+        height: root.height;
+        allapot: root.allapot;
+        felirat: root.felirat;
+        kivalasztott: root.kivalasztott;
     }
     ta := TouchArea {
         clicked => { root.kattintas(); }
@@ -415,6 +432,7 @@ export component Mappakezelo inherits Rectangle {
                     x: 8px;
                     y: 21px;
                     width: parent.width - 16px;
+                    lathato: root.visible;
                     allapot: "once";
                     felirat: "Keresés egyszer";
                     kivalasztott: root.kijelolt-allapot;
@@ -424,6 +442,7 @@ export component Mappakezelo inherits Rectangle {
                     x: 8px;
                     y: 54px;
                     width: parent.width - 16px;
+                    lathato: root.visible;
                     allapot: "none";
                     felirat: "Eltávolítás a PicaRustból";
                     kivalasztott: root.kijelolt-allapot;
@@ -433,6 +452,7 @@ export component Mappakezelo inherits Rectangle {
                     x: 8px;
                     y: 87px;
                     width: parent.width - 16px;
+                    lathato: root.visible;
                     allapot: "always";
                     felirat: "Keresés mindig";
                     kivalasztott: root.kijelolt-allapot;
@@ -486,7 +506,8 @@ export component Mappakezelo inherits Rectangle {
                 font-weight: 700;
                 color: #1c1b19;
             }
-            Rectangle {
+            // csak nyitott párbeszédnél jön létre, hogy az ablak felépítésének vermét ne terhelje
+            if root.visible: Rectangle {
                 x: parent.jobb;
                 y: 332px;
                 width: parent.oszlop;
