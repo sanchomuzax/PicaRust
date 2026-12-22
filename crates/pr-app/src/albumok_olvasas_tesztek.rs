@@ -582,3 +582,53 @@ fn indexhiba_frissiteskor_megtartja_a_legutobb_ismert_rejtett_mappat() -> Result
     assert!(lista.rejtettek().contains(&mappak[0].fotok[0].ut));
     Ok(())
 }
+
+#[test]
+fn az_olvasottra_hiba_utan_mas_szal_altal_indexelt_uj_kep_mappaja_olvasatlan_marad_538(
+) -> Result<(), String> {
+    let gyoker = Gyoker::uj("fuggo-olvasottra-hiba-masik-szal-538")?;
+    let mut mappak = [gyoker.mappa("[a.jpg]\n")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    // a felhasználó megnyitotta a mappát, de a törlés kilépésig csak a függő fájlba jutott el
+    fuggoben_olvasott_fajl_ir(
+        &index_ut,
+        &[(mappak[0].ut.clone(), vec![mappak[0].fotok[0].ut.clone()])],
+    )?;
+
+    // induláskor az indexfrissítés sikerül, az olvasottra állítás hibázik
+    super::teszt_olvasottra_hiba_egyszer();
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    assert!(
+        !crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a hibázott olvasottra állítás bejegyzése a függő fájlban marad"
+    );
+
+    // az újrapróbálás előtt új kép érkezik, és a keresőszál már be is indexeli
+    let uj_kep = mappak[0].ut.join("b.jpg");
+    std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok.push(Foto {
+        ut: uj_kep,
+        meret: 1,
+        mtime_ns: 2,
+    });
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
+    drop(index);
+
+    forras.kovetkezo_indexproba = Some(Instant::now() - Duration::from_secs(1));
+    assert!(forras.frissites(&mappak, false).is_some());
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        index.olvasatlan_mappak().map_err(|hiba| hiba.to_string())?,
+        HashSet::from([mappak[0].ut.clone()]),
+        "a más szál által indexelt, még nem látott kép mappája nem állítható olvasottra"
+    );
+    assert!(
+        crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a sikeres újrapróbálás után a feldolgozott bejegyzés nem marad a függő fájlban"
+    );
+    Ok(())
+}

@@ -35,9 +35,18 @@ fn kilepes_es_ellenorzes_hatarido(
     Ok(())
 }
 
+/// A teljes kilépés ideje, ahogy a program teszi: a bezárási esemény, majd az eseményhurok vége
+/// után még egyszer a közös kilépési várakozás.
+fn teljes_kilepes_ideje(app: &AppWindow, kezelo: &Kezelo) -> Duration {
+    let (iro, torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let kezdet = Instant::now();
+    app.window().dispatch_event(WindowEvent::CloseRequested);
+    oldalsav_felulet::varj_kilepeskor(iro.as_deref(), torles.as_ref(), None);
+    kezdet.elapsed()
+}
+
 #[test]
-fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_es_max_ket_mp(
-) -> Result<(), String> {
+fn a_felulet_ertesitese_elotti_kilepes_utan_sem_olvasatlan_es_max_ket_mp() -> Result<(), String> {
     let gyorstar = TesztGyorstar::uj("olvasatlan-538-kilepes-frissites-kozben")?;
     let gyoker = gyorstar.0.join("keptar");
     let mappa = gyoker.join("mappa");
@@ -89,9 +98,7 @@ fn az_indexfrissites_elotti_megnyitas_es_az_elotte_kilepes_utan_sem_olvasatlan_e
         .recv_timeout(Duration::from_secs(10))
         .map_err(|h| format!("az indexsor késleltetése nem indult el: {h}"))?;
 
-    let kezdet = Instant::now();
-    app.window().dispatch_event(WindowEvent::CloseRequested);
-    let eltelt = kezdet.elapsed();
+    let eltelt = teljes_kilepes_ideje(&app, &kezelo);
     keslelteto
         .join()
         .map_err(|_| "az indexsor késleltető szála pánikolt")?;
@@ -148,16 +155,18 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
     });
     std::thread::sleep(Duration::from_millis(50));
 
-    let kezdet = Instant::now();
-    app.window().dispatch_event(WindowEvent::CloseRequested);
-    let eltelt = kezdet.elapsed();
+    let eltelt = teljes_kilepes_ideje(&app, &kezelo);
     let _ = felold_ki.send(());
     zarolo
         .join()
         .map_err(|_| "az indexsor zároló szála pánikolt")?;
     assert!(
-        eltelt <= Duration::from_millis(2400),
-        "a kilépés túllépte a 2 másodperces határidőt: {eltelt:?}"
+        eltelt >= Duration::from_millis(1900),
+        "a foglalt indexsornál a kilépés nem várta ki a határidőt: {eltelt:?}"
+    );
+    assert!(
+        eltelt <= Duration::from_secs(2),
+        "a kilépés a második várakozással együtt túllépte a 2 másodperces határidőt: {eltelt:?}"
     );
     let varakozas = kezelo
         .oldalsav_kezelo

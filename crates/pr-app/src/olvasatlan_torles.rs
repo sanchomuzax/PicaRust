@@ -414,15 +414,23 @@ fn fuggoben_olvasott_ut(index_ut: &Path) -> PathBuf {
     index_ut.with_file_name(FUGGOBEN_OLVASOTT_FAJL)
 }
 
-fn hexbe(szoveg: &str) -> String {
-    let mut ki = String::with_capacity(szoveg.len() * 2);
-    for bajt in szoveg.as_bytes() {
+/// Az út a függő fájlban: Unixon a nyers bájtok, mert az index is bájtokkal azonosít, és a nem
+/// UTF-8 nevű mappa útja másképp nem egyezne a visszaolvasás után.
+fn hexbe(ut: &Path) -> String {
+    #[cfg(unix)]
+    let bajtok = std::os::unix::ffi::OsStrExt::as_bytes(ut.as_os_str());
+    #[cfg(not(unix))]
+    let szoveg = ut.to_string_lossy();
+    #[cfg(not(unix))]
+    let bajtok = szoveg.as_bytes();
+    let mut ki = String::with_capacity(bajtok.len() * 2);
+    for bajt in bajtok {
         ki.push_str(&format!("{bajt:02x}"));
     }
     ki
 }
 
-fn hexbol(hexa: &str) -> Option<String> {
+fn hexbol(hexa: &str) -> Option<PathBuf> {
     let (parok, maradek) = hexa.as_bytes().as_chunks::<2>();
     if !maradek.is_empty() {
         return None;
@@ -432,7 +440,11 @@ fn hexbol(hexa: &str) -> Option<String> {
         let resz = std::str::from_utf8(darab).ok()?;
         bajtok.push(u8::from_str_radix(resz, 16).ok()?);
     }
-    String::from_utf8(bajtok).ok()
+    #[cfg(unix)]
+    let ut = <std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(bajtok);
+    #[cfg(not(unix))]
+    let ut = std::ffi::OsString::from(String::from_utf8(bajtok).ok()?);
+    Some(PathBuf::from(ut))
 }
 
 /// A kilépéskor elmentett megnyitott képek és az első indexfrissítés döntése.
@@ -482,14 +494,14 @@ fn fuggoben_olvasott_ment_zar_nelkul(
     let mut tartalom = String::new();
     for tetel in tetelek {
         tartalom.push_str("M\t");
-        tartalom.push_str(&hexbe(&tetel.mappa.to_string_lossy()));
+        tartalom.push_str(&hexbe(&tetel.mappa));
         if tetel.ujabb_kep {
             tartalom.push_str("\tU");
         }
         tartalom.push('\n');
         for kep in &tetel.kepek {
             tartalom.push_str("K\t");
-            tartalom.push_str(&hexbe(&kep.to_string_lossy()));
+            tartalom.push_str(&hexbe(kep));
             tartalom.push('\n');
         }
     }
@@ -568,19 +580,21 @@ fn fuggoben_olvasott_beolvas_zar_nelkul(index_ut: &Path) -> Vec<FuggobenOlvasott
         return Vec::new();
     };
     let mut eredmeny: Vec<FuggobenOlvasott> = Vec::new();
-    for sor in tartalom.lines() {
+    // csak a sorvéggel lezárt sor teljes: a csonka utolsó sor útja rövidebb lenne a valódinál
+    let teljes_sorok = tartalom.rsplit_once('\n').map_or("", |(teljes, _)| teljes);
+    for sor in teljes_sorok.lines() {
         if let Some(adat) = sor.strip_prefix("M\t") {
             let (hexa, jelolo) = adat.split_once('\t').unwrap_or((adat, ""));
             if let Some(ut) = hexbol(hexa) {
                 eredmeny.push(FuggobenOlvasott {
-                    mappa: PathBuf::from(ut),
+                    mappa: ut,
                     kepek: Vec::new(),
                     ujabb_kep: jelolo == "U",
                 });
             }
         } else if let Some(hexa) = sor.strip_prefix("K\t") {
             if let (Some(ut), Some(tetel)) = (hexbol(hexa), eredmeny.last_mut()) {
-                tetel.kepek.push(PathBuf::from(ut));
+                tetel.kepek.push(ut);
             }
         }
     }
@@ -648,183 +662,8 @@ pub(crate) fn fuggoben_olvasott_torol(
 }
 
 #[cfg(test)]
-mod tesztek {
-    use super::*;
-
-    struct TesztKonyvtar(PathBuf);
-
-    impl TesztKonyvtar {
-        fn uj() -> Result<Self, String> {
-            static SORSZAM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-            let Some(gyoker) = manifest.ancestors().nth(2) else {
-                return Err("a repó gyökere elérhető".to_owned());
-            };
-            let gyoker = gyoker.join(".tmp").join(format!(
-                "pr-538-fuggoben-{}-{}",
-                std::process::id(),
-                SORSZAM.fetch_add(1, Ordering::Relaxed)
-            ));
-            std::fs::create_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
-            Ok(Self(gyoker))
-        }
-    }
-
-    impl Drop for TesztKonyvtar {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn lejart_hataridonel_a_hatter_szal_ment_az_indexsor_elott() -> Result<(), String> {
-        let konyvtar = TesztKonyvtar::uj()?;
-        let index_ut = konyvtar.0.join("index.sqlite");
-        let mappa = konyvtar.0.join("Ékezetes mappa");
-        let kep = mappa.join("Árvíztűrő.jpg");
-        let varakozas = OlvasatlanTorlesVarakozas::uj(index_ut.clone());
-        varakozas
-            .ujratorlendo
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert("kulcs".to_owned(), (mappa.clone(), vec![kep]));
-        varakozas.varando.store(true, Ordering::Release);
-        let fajl = fuggoben_olvasott_ut(&index_ut);
-        FUGGOBEN_IRAS_SZALAK
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&fajl);
-
-        let sor = index_sor::sorra_var(&index_ut);
-        let eredmeny = varakozas.varj_kilepeskor(Duration::from_millis(30));
-        let megvan_a_zar_alatt = std::fs::read(&fajl).is_ok();
-        let iro_szal = FUGGOBEN_IRAS_SZALAK
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&fajl)
-            .cloned();
-        drop(sor);
-        varakozas.kivar();
-
-        assert_eq!(eredmeny, Some(false), "a határidőnek lejártnak kell lennie");
-        assert!(
-            megvan_a_zar_alatt,
-            "a függő fájlnak az indexsor előtt meg kell lennie"
-        );
-        assert_eq!(
-            iro_szal.as_deref(),
-            Some("picarust-olvasottra-kilepes"),
-            "a függő fájlt a kilépő háttérszálnak kell kiírnia"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn fuggoben_fajl_atomi_irasa_es_hibas_sorokkal_is_beolvashato() -> Result<(), String> {
-        let konyvtar = TesztKonyvtar::uj()?;
-        let index_ut = konyvtar.0.join("index.sqlite");
-        let fajl = fuggoben_olvasott_ut(&index_ut);
-        std::fs::write(&fajl, "régi teljes adat").map_err(|hiba| hiba.to_string())?;
-
-        let eredmeny = atomi_fajlba_ir(&fajl, |ideiglenes| {
-            std::fs::write(ideiglenes, b"M\tcsont")?;
-            Err(std::io::Error::other("szimulált írási hiba"))
-        });
-        assert!(eredmeny.is_err());
-        assert_eq!(
-            std::fs::read_to_string(&fajl).map_err(|hiba| hiba.to_string())?,
-            "régi teljes adat",
-            "a félbeszakadt írás nem ronthatja el a korábbi fájlt"
-        );
-
-        let mappa = konyvtar.0.join("Árvíztűrő tükörfúrógép");
-        let kep = mappa.join("Ősz.jpg");
-        let tetelek = [(mappa.clone(), vec![kep.clone()])];
-        fuggoben_olvasott_ir(&index_ut, &tetelek).map_err(|hiba| hiba.to_string())?;
-        let mut tartalom = std::fs::read_to_string(&fajl).map_err(|hiba| hiba.to_string())?;
-        tartalom.push_str("M\tzz\nK\tc3");
-        std::fs::write(&fajl, tartalom).map_err(|hiba| hiba.to_string())?;
-        assert_eq!(
-            fuggoben_olvasott_beolvas(&index_ut),
-            vec![FuggobenOlvasott {
-                mappa: mappa.clone(),
-                kepek: vec![kep.clone()],
-                ujabb_kep: false,
-            }],
-            "a csonka utolsó sor és a hibás hexa ne dobja el az érvényes, ékezetes utat"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn ket_kilepes_fuggo_bejegyzesei_zart_indexnel_osszeadodnak_538() -> Result<(), String> {
-        let konyvtar = TesztKonyvtar::uj()?;
-        let index_ut = konyvtar.0.join("index.sqlite");
-        std::fs::create_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
-        let elso = konyvtar.0.join("első mappa");
-        let elso_kep = elso.join("a.jpg");
-        let masodik = konyvtar.0.join("második mappa");
-        let masodik_kep = masodik.join("b.jpg");
-
-        fuggoben_olvasott_ir(&index_ut, &[(elso.clone(), vec![elso_kep.clone()])])
-            .map_err(|hiba| hiba.to_string())?;
-        fuggoben_olvasott_ir(&index_ut, &[(masodik.clone(), vec![masodik_kep.clone()])])
-            .map_err(|hiba| hiba.to_string())?;
-
-        assert_eq!(
-            fuggoben_olvasott_beolvas(&index_ut),
-            vec![
-                FuggobenOlvasott {
-                    mappa: elso,
-                    kepek: vec![elso_kep],
-                    ujabb_kep: false,
-                },
-                FuggobenOlvasott {
-                    mappa: masodik.clone(),
-                    kepek: vec![masodik_kep.clone()],
-                    ujabb_kep: false,
-                },
-            ],
-            "a második kilépés nem írhatja felül az első függő bejegyzését"
-        );
-
-        let mut elso_feldolgozva = fuggoben_olvasott_beolvas(&index_ut)[0].clone();
-        elso_feldolgozva.ujabb_kep = true;
-        fuggoben_olvasott_ujabb_kep_jelol(&index_ut, &[elso_feldolgozva.clone()])
-            .map_err(|hiba| hiba.to_string())?;
-        assert_eq!(
-            fuggoben_olvasott_beolvas(&index_ut)[0],
-            elso_feldolgozva,
-            "a frissítés utáni törlési hiba döntését lemezre kell tenni"
-        );
-        fuggoben_olvasott_torol(&index_ut, &[elso_feldolgozva]).map_err(|hiba| hiba.to_string())?;
-        assert_eq!(
-            fuggoben_olvasott_beolvas(&index_ut),
-            vec![FuggobenOlvasott {
-                mappa: masodik.clone(),
-                kepek: vec![masodik_kep.clone()],
-                ujabb_kep: false,
-            }],
-            "csak a sikeresen feldolgozott bejegyzés távolítható el"
-        );
-        fuggoben_olvasott_torol(
-            &index_ut,
-            &[FuggobenOlvasott {
-                mappa: masodik,
-                kepek: vec![masodik_kep],
-                ujabb_kep: false,
-            }],
-        )
-        .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            !fuggoben_olvasott_ut(&index_ut).exists(),
-            "az üres függőfájlt törölni kell"
-        );
-        Ok(())
-    }
-}
+#[path = "olvasatlan_torles_tesztek.rs"]
+mod tesztek;
 
 #[cfg(test)]
 #[path = "olvasatlan_torles_538_tesztek.rs"]

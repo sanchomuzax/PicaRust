@@ -12,7 +12,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
-use crate::beallitas_tar::{BeallitasIro, KILEPESI_MENTES_HATARIDO, KULCS_OLDALSAV_SZELESSEG};
+use crate::beallitas_tar::{BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG};
 use crate::felulet_generalt::KeresoAllapot;
 use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
@@ -726,8 +726,7 @@ pub(super) fn varj_kilepeskor(
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
-    let hatar = std::time::Instant::now()
-        + KILEPESI_MENTES_HATARIDO.saturating_sub(std::time::Duration::from_millis(50));
+    let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
     let _ = varakozas.map(OlvasatlanTorlesVarakozas::kilepo_munkat_indit);
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));

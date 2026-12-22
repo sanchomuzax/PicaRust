@@ -59,6 +59,9 @@ pub(crate) struct AlbumForras {
     utolso_index_frissult: bool,
     olvasatlan_potlas_jelentendo: bool,
     fuggoben_ujabb_kep_mentes_elakadt: HashSet<PathBuf>,
+    /// Az olvasottra állítás döntésekor ismert képek, amíg a függő bejegyzés fel nem dolgozódik:
+    /// amit a hiba és az újrapróbálás között más szál indexel, az nem számít látottnak.
+    olvasottra_dontes_kepei: HashMap<PathBuf, HashSet<PathBuf>>,
     indexhiba_varakozas: Duration,
     kovetkezo_indexproba: Option<Instant>,
     #[cfg(test)]
@@ -79,6 +82,7 @@ impl AlbumForras {
             utolso_index_frissult: false,
             olvasatlan_potlas_jelentendo: false,
             fuggoben_ujabb_kep_mentes_elakadt: HashSet::new(),
+            olvasottra_dontes_kepei: HashMap::new(),
             indexhiba_varakozas: INDEX_PROBA_VARAKOZAS_KEZDETI,
             kovetkezo_indexproba: None,
             #[cfg(test)]
@@ -234,13 +238,26 @@ impl AlbumForras {
             .collect();
         self.fuggoben_ujabb_kep_mentes_elakadt
             .retain(|mappa| fuggoben_mappak.contains(mappa));
+        self.olvasottra_dontes_kepei
+            .retain(|mappa, _| fuggoben_mappak.contains(mappa));
         for tetel in &mut fuggoben_olvasott {
             tetel.ujabb_kep |= self
                 .fuggoben_ujabb_kep_mentes_elakadt
                 .contains(&tetel.mappa);
         }
-        let (utolag_olvasottra, ujabb_kepek) =
-            utolag_olvasottra_mappak(&index, mappak, &fuggoben_olvasott)?;
+        let (utolag_olvasottra, ujabb_kepek) = utolag_olvasottra_mappak(
+            &index,
+            mappak,
+            &fuggoben_olvasott,
+            &self.olvasottra_dontes_kepei,
+        )?;
+        for mappa in &utolag_olvasottra {
+            if let Some(elem) = mappak.iter().find(|elem| elem.ut == *mappa) {
+                self.olvasottra_dontes_kepei
+                    .entry(mappa.clone())
+                    .or_insert_with(|| elem.fotok.iter().map(|foto| foto.ut.clone()).collect());
+            }
+        }
         if !ujabb_kepek.is_empty() {
             match crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
                 &self.index_ut,
@@ -339,6 +356,7 @@ fn utolag_olvasottra_mappak(
     index: &Index,
     mappak: &[Mappa],
     fuggoben_olvasott: &[crate::olvasatlan_torles::FuggobenOlvasott],
+    dontes_kepei: &HashMap<PathBuf, HashSet<PathBuf>>,
 ) -> Result<
     (
         Vec<PathBuf>,
@@ -364,8 +382,10 @@ fn utolag_olvasottra_mappak(
             );
             continue;
         }
-        let mut ismert: HashSet<PathBuf> =
-            index.kepek(mappa)?.into_iter().map(|kep| kep.ut).collect();
+        let mut ismert: HashSet<PathBuf> = match dontes_kepei.get(mappa) {
+            Some(kepek) => kepek.clone(),
+            None => index.kepek(mappa)?.into_iter().map(|kep| kep.ut).collect(),
+        };
         ismert.extend(megnyitott_kepek.iter().cloned());
         let van_ujabb_kep = mappak
             .iter()
