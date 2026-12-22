@@ -123,6 +123,8 @@ impl AlbumSor {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AlbumLista {
     albumok: Vec<AlbumSor>,
+    /// Helyben létrehozott üres albumok, amíg az újraolvasás nem hozza őket.
+    helyi_uresek: Vec<(String, Option<String>)>,
     rejtettek: HashSet<PathBuf>,
     sajat_rejtettek: HashSet<PathBuf>,
     rejtett_mappak: HashSet<PathBuf>,
@@ -151,6 +153,7 @@ impl AlbumLista {
         if self.albumok.iter().any(|sor| sor.token == azonosito) {
             return;
         }
+        self.helyi_uresek.push((azonosito.clone(), nev.clone()));
         let uj = AlbumSor {
             token: azonosito,
             nev,
@@ -167,6 +170,18 @@ impl AlbumLista {
             })
             .unwrap_or(self.albumok.len());
         self.albumok.insert(hely, uj);
+    }
+
+    /// Az újraolvasott lista a helyben létrehozott üres albumokkal: ha az
+    /// olvasás a létrehozás előtt indult, a sor nem tűnik el (#602). Amelyik
+    /// albumot az olvasás már hozza, az nem marad helyi.
+    pub(crate) fn helyi_uresekkel(mut self, regi: &AlbumLista) -> Self {
+        for (azonosito, nev) in &regi.helyi_uresek {
+            if !self.albumok.iter().any(|sor| &sor.token == azonosito) {
+                self.uj_ures_album(azonosito.clone(), nev.clone());
+            }
+        }
+        self
     }
 
     /// Ugyanez a lista a rejtett képek útvonalaival.
@@ -559,6 +574,7 @@ mod tesztek {
     fn az_uj_album_sora_a_neve_szerinti_helyre_kerul() {
         let mut lista = AlbumLista {
             albumok: vec![sor("a1", "Alfa"), sor("z1", "Zsuzsa")],
+            helyi_uresek: Vec::new(),
             rejtettek: HashSet::new(),
             sajat_rejtettek: HashSet::new(),
             rejtett_mappak: HashSet::new(),
@@ -592,5 +608,37 @@ mod tesztek {
             .map(|sor| sor.token.as_str())
             .collect();
         assert_eq!(sorrend, ["a1", "b1", "c1", "k0", "k1", "z1", "n1"]);
+    }
+
+    #[test]
+    fn a_helyben_letrehozott_ures_album_az_ujraolvasast_is_tuleli() {
+        let mut regi = AlbumLista::default();
+        regi.uj_ures_album("k1".to_owned(), Some("Közép".to_owned()));
+        // A létrehozás előtt indult olvasás még nem hozza az albumot.
+        let olvasott = AlbumLista {
+            albumok: vec![sor("a1", "Alfa")],
+            ..AlbumLista::default()
+        }
+        .helyi_uresekkel(&regi);
+        let sorrend: Vec<&str> = olvasott
+            .albumok()
+            .iter()
+            .map(|sor| sor.token.as_str())
+            .collect();
+        assert_eq!(sorrend, ["a1", "k1"]);
+        // A következő olvasás már hozza: a sor egyszer szerepel, és nem
+        // marad helyi, így későbbi törlés után nem éled újra.
+        let kesz = AlbumLista {
+            albumok: vec![sor("a1", "Alfa"), sor("k1", "Közép")],
+            ..AlbumLista::default()
+        }
+        .helyi_uresekkel(&olvasott);
+        assert_eq!(kesz.albumok().len(), 2);
+        let torolt = AlbumLista {
+            albumok: vec![sor("a1", "Alfa")],
+            ..AlbumLista::default()
+        }
+        .helyi_uresekkel(&kesz);
+        assert_eq!(torolt.albumok().len(), 1);
     }
 }

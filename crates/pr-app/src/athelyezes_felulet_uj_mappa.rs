@@ -305,6 +305,7 @@ fn albumot_ir(mappa: &Path, album: &AlbumMezok) -> Result<String, String> {
 mod tesztek {
     use super::super::super::racs_tesztek::Proba;
     use super::*;
+    use crate::felulet_generalt::KeresoAllapot;
     use crate::{MappaElem, MenuAllapot};
     use slint::platform::{Key, PointerEventButton, WindowEvent};
     use slint::{LogicalPosition, ModelRc, SharedString, VecModel};
@@ -381,6 +382,8 @@ mod tesztek {
             &proba.kezelo.oldalsav_kezelo.borrow().albumok.lista,
         )));
         crate::menusor_felulet::bekot(&proba.app);
+        // aktív keresés mellett készül az album: megnyitáskor törlődik
+        proba.kezelo.keress(&proba.app, "nyár");
         rajzol(&proba);
 
         proba
@@ -484,6 +487,11 @@ mod tesztek {
         assert!(ini.contains(&format!("[.album:{azonosito}]")), "{ini}");
         assert!(proba.kezelo.allapot.borrow().fotok.is_empty());
         assert!(!proba.app.get_van_kijeloles());
+        assert_eq!(
+            proba.app.global::<KeresoAllapot>().get_szoveg(),
+            "",
+            "az album megnyitása nem törölte a keresést"
+        );
 
         proba
             .app
