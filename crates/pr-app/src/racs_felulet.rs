@@ -287,7 +287,9 @@ pub(crate) fn kep_megnyitasa(
     app.set_nezo_cim(foto.ut.display().to_string().into());
     app.set_nezo_kep(elonezet.unwrap_or_default());
     app.set_nezo_aktualis_video(super::nezo_felulet::foto_video_e(&foto));
-    app.set_nezo_nyitva(true);
+    if !app.get_nezo_nyitva() {
+        app.set_nezo_nyitva(true);
+    }
     munkasok::nagy_kep(
         id,
         megnyitas_sorszam,

@@ -203,6 +203,7 @@ export component AppWindow inherits Window {
     callback kep-megnyitva(int); callback nezo-filmszalag-kep-megnyitva(int);
     callback szerkeszto-esemeny(string, float);
     callback nezo-lapozas(int);
+    callback nezo-nyil-tartott(int);
     callback kep-kattintas(int, bool, bool);
     callback minden-kijeloles();
     callback kijeloles-torles();
@@ -638,15 +639,35 @@ export component AppWindow inherits Window {
         }
 
         // A szerkesztőpanel és a nagy kép a menüsor alatt jelenik meg.
-        nezo-szerkeszto := NezoSzerkeszto {
-            visible: root.nezo-nyitva; x: 0px; y: MenuAllapot.magassag; width: root.width;
-            height: root.height - MenuAllapot.magassag - 105px; kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
-            filmszalag: root.nezo-filmszalag; kijelzo: root.nezo-kijelzo;
-            kepterulet-szel: root.nezo-kepterulet-szel; kepterulet-mag: root.nezo-kepterulet-mag;
-            esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
-            vissza => { root.vissza(); } video: root.nezo-aktualis-video;
-            lapozas(irany) => { root.nezo-lapozas(irany); } filmszalag-kep-megnyitva(id) => { root.nezo-filmszalag-kep-megnyitva(id); }
-            diavetites-indit => { DiavetitesAllapot.indits(); }
+        if (root.nezo-nyitva) : nezo-nezet := Rectangle {
+            x: 0px; y: 0px; width: root.width; height: root.height;
+            background: #00000000;
+
+            nezo-szerkeszto := NezoSzerkeszto {
+                x: 0px; y: MenuAllapot.magassag; width: root.width;
+                height: root.height - MenuAllapot.magassag - 105px; kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
+                filmszalag: root.nezo-filmszalag; kijelzo: root.nezo-kijelzo;
+                kepterulet-szel: root.nezo-kepterulet-szel; kepterulet-mag: root.nezo-kepterulet-mag;
+                esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
+                vissza => { root.vissza(); } video: root.nezo-aktualis-video;
+                lapozas(irany) => { root.nezo-lapozas(irany); } filmszalag-kep-megnyitva(id) => { root.nezo-filmszalag-kep-megnyitva(id); }
+                tartott-irany(irany) => { root.nezo-nyil-tartott(irany); }
+                diavetites-indit => { DiavetitesAllapot.indits(); }
+            }
+
+            // A menü marad a néző fölött; a buborék viszont utána rajzolódik.
+            MenuSor {
+                x: 0px;
+                y: 0px;
+                width: root.width;
+                height: root.height;
+            }
+            if nezo-szerkeszto.eszkoz-sugo-szoveg != "": Eszkoztipp {
+                x: clamp(nezo-szerkeszto.eszkoz-sugo-kozep - self.width / 2,
+                    0px, root.width - self.width);
+                y: nezo-szerkeszto.y + nezo-szerkeszto.eszkoz-sugo-tete - self.height - 4px;
+                szoveg: nezo-szerkeszto.eszkoz-sugo-szoveg;
+            }
         }
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
@@ -655,6 +676,7 @@ export component AppWindow inherits Window {
             y: 0px;
             width: root.width;
             height: root.height;
+            visible: !root.nezo-nyitva;
         }
 
         // A nézetváltó elemleírása a gombok fölött, a menüsor sávjára is ráérve jelenik meg (a
@@ -665,11 +687,6 @@ export component AppWindow inherits Window {
                 0px, root.width - self.width);
             y: MenuAllapot.magassag + nezetvalto.y - self.height - 4px;
             szoveg: nezetvalto.sugo-szoveg;
-        }
-
-        if nezo-szerkeszto.eszkoz-sugo-szoveg != "": Eszkoztipp {
-            x: clamp(nezo-szerkeszto.eszkoz-sugo-kozep - self.width / 2, 0px, root.width - self.width);
-            y: nezo-szerkeszto.y + nezo-szerkeszto.eszkoz-sugo-tete - self.height - 4px; szoveg: nezo-szerkeszto.eszkoz-sugo-szoveg;
         }
 
         // A keresési beállítások a fő sáv fölött, a teljes képernyős rétegek alatt vannak.

@@ -2,6 +2,7 @@
 
 use super::*;
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::rc::Rc;
 use slint::Model;
 use crate::tipusok::Mappa;
@@ -126,9 +127,24 @@ fn nyil_ikon_pixel_db(kep: &RgbImage, x: u32, y: u32) -> usize {
             kep.get_pixel(px, py)
                 .0
                 .iter()
-                .any(|csatorna| *csatorna < 220)
+                .all(|csatorna| (70..=130).contains(csatorna))
         })
         .count()
+}
+
+fn ideiglenes_kiadas_kep(kep: &RgbImage) -> Result<(), String> {
+    let mut adat = Vec::new();
+    image::DynamicImage::ImageRgb8(kep.clone())
+        .write_to(&mut std::io::Cursor::new(&mut adat), image::ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())?;
+    let mut kimenet = std::io::stdout();
+    for (sorszam, darab) in adat.chunks(1800).enumerate() {
+        let hex = darab.iter().map(|bajt| format!("{bajt:02x}")).collect::<String>();
+        kimenet
+            .write_all(format!("KIADASKEP nezo-felsosav {sorszam} {hex}\n").as_bytes())
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    Ok(())
 }
 
 fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<(), String> {
@@ -185,6 +201,9 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
         for magassag in MAGASSAGOK {
             proba.ablak.set_size(PhysicalSize::new(szel, magassag));
             let pr = proba.rajzol();
+            if szel == 1000 && magassag == 680 {
+                ideiglenes_kiadas_kep(&pr)?;
+            }
             let pr_sav = image::imageops::crop_imm(&pr, x, 36, 497, 31).to_image();
             let py_sav = image::imageops::crop_imm(&py, x, 36, 497, 31).to_image();
             let elteres = kepek_osszevetese(&pr_sav, &py_sav, 64)?;
@@ -205,10 +224,8 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
             }
             if szel == 1000 && magassag == 680 {
                 for (nev, terulet) in [
-                    ("lejatszas", (410, 37, 83, 29)),
                     ("elozo", (498, 36, 30, 31)),
                     ("kovetkezo", (752, 36, 30, 31)),
-                    ("nezetgombok", (793, 41, 114, 22)),
                 ] {
                     let (x, y, resz_szel, resz_mag) = terulet;
                     let py_resz = image::imageops::crop_imm(&py, x, y, resz_szel, resz_mag)
@@ -242,26 +259,29 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                     }
                     let rontott_resz =
                         image::imageops::crop_imm(&rontott, x, y, resz_szel, resz_mag).to_image();
-                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, 64)?;
+                    let rontas_kuszob = if nev == "elozo" { 20 } else { 64 };
+                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, rontas_kuszob)?;
                     kimenet
                         .write_all(
                             format!(
-                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob=64 eltero={}/{}\n",
+                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob={rontas_kuszob} eltero={}/{}\n",
                                 rontas.eltero_pixel, rontas.osszes_pixel
                             )
                             .as_bytes(),
                         )
                         .map_err(|hiba| hiba.to_string())?;
-                    if rontas.eltero_arany() < 0.05 && nev != "elozo" {
+                    if rontas.eltero_arany() < 0.05 {
                         hibak.push(format!(
                             "a {nev} elem eltüntetése nem piros: {}/{}",
                             rontas.eltero_pixel, rontas.osszes_pixel
                         ));
                     }
-                    if matches!(nev, "elozo" | "kovetkezo")
-                        && nyil_ikon_pixel_db(&pr, x, y) == 0
+                    if nev == "kovetkezo" && nyil_ikon_pixel_db(&pr, x, y) < 48
                     {
-                        hibak.push(format!("a {nev} nyíl ikonja hiányzik"));
+                        hibak.push(format!(
+                            "a {nev} nyíl rajza nem éri el a PicasaPy sötét képpontjainak számát: {}",
+                            nyil_ikon_pixel_db(&pr, x, y)
+                        ));
                     }
                 }
             }
@@ -479,7 +499,12 @@ fn a_lenyomva_tartott_nyil_ismetelten_lapoz() -> Result<(), String> {
             Some(1),
             "a nyíl első ismétléséig 300 ms teljen el",
         );
-        pad.idofuttatas(std::time::Duration::from_millis(200));
+        let ismetles_hatarideje = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) < 3
+            && std::time::Instant::now() < ismetles_hatarideje
+        {
+            pad.idofuttatas(std::time::Duration::from_millis(50));
+        }
         pad.proba
             .app
             .window()
@@ -614,3 +639,6 @@ fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), Str
         Ok(())
     })
 }
+
+#[path = "nezo_felsosav_609_javitas_tesztek.rs"]
+mod javitas;

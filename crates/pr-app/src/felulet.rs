@@ -275,6 +275,7 @@ impl Kezelo {
         let felvetel = self
             .indulo
             .regisztral_mappakat(&mut self.allapot.borrow_mut(), mappak);
+        nezo_felulet::filmszalag_frissites(app, &self.allapot);
         let _ = &felvetel.uj_fejlecek;
         for foto in felvetel.arcra_kuldo {
             self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);

@@ -79,6 +79,8 @@ component PhotoViewerTopBarTool inherits Rectangle {
                 if root.autorepeat {
                     root.tartott-irany(0);
                 }
+            } else if esemeny.kind == PointerEventKind.cancel && root.autorepeat {
+                root.tartott-irany(0);
             }
         }
         clicked => {
@@ -126,6 +128,7 @@ export component PhotoViewerTopBar inherits Rectangle {
         ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.sugo-tete : ketazonos.sugo-tete;
     callback vissza();
     callback lapozas(int);
+    callback tartott-irany(int);
     callback filmszalag-kep-megnyitva(int);
     callback diavetites-indit();
 
@@ -135,23 +138,6 @@ export component PhotoViewerTopBar inherits Rectangle {
         root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
     private property <bool> kovetkezo-elerheto:
         root.filmszalag.length >= 7 && root.filmszalag[4].id >= 0;
-    private property <int> tartott-nyil-iranya: 0;
-    private property <int> tartott-nyil-ismetlesek: 0;
-    private property <bool> tartott-nyil-elerheto:
-        root.tartott-nyil-iranya < 0 ? root.elozo-elerheto : root.kovetkezo-elerheto;
-    ismetlo := Timer {
-        interval: 100ms;
-        running: root.tartott-nyil-iranya != 0 && root.tartott-nyil-elerheto;
-        triggered => {
-            if (root.tartott-nyil-iranya != 0 && root.tartott-nyil-elerheto) {
-                if (root.tartott-nyil-ismetlesek >= 2) {
-                    root.lapozas(root.tartott-nyil-iranya);
-                }
-                root.tartott-nyil-ismetlesek += 1;
-            }
-        }
-    }
-
     height: 46px;
     background: #e2e2e2;
 
@@ -229,9 +215,13 @@ export component PhotoViewerTopBar inherits Rectangle {
         border-width: 1px; border-color: #b7b7b7; border-radius: 2px;
         background: @linear-gradient(180deg, #f8f8f8 0%, #d0d0d0 100%);
         Text {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
-            text: "▶ Lejátszás"; color: #333333; font-size: 12px;
-            horizontal-alignment: center; vertical-alignment: center;
+            x: 24px; y: 0px; width: parent.width - 24px; height: parent.height;
+            text: "Lejátszás"; color: #333333; font-size: 12px;
+            horizontal-alignment: left; vertical-alignment: center;
+        }
+        Image {
+            x: 9px; y: 11px; width: 10px; height: 10px;
+            source: @image-url("icons/nezo-lejatszas.svg");
         }
         lejatszas := PhotoViewerTopBarTool {
             width: parent.width; height: parent.height;
@@ -243,13 +233,11 @@ export component PhotoViewerTopBar inherits Rectangle {
 
     Rectangle {
         x: root.navigacio-x + 88px; y: 7px; width: 30px; height: 31px;
-        border-radius: 15px;
-        background: root.elozo-elerheto ? #d2d2d2 : #e6e6e6;
-        opacity: root.elozo-elerheto ? 1.0 : 0.62;
+        background: #00000000;
+        opacity: root.elozo-elerheto ? 1.0 : 0.45;
         Image {
-            x: 11px; y: 10px; width: 7px; height: 10px;
+            x: 0px; y: 0px; width: 30px; height: 31px;
             source: @image-url("icons/nezo-nyil-bal.svg");
-            opacity: root.elozo-elerheto ? 1.0 : 0.4;
         }
         elozo := PhotoViewerTopBarTool {
             width: parent.width; height: parent.height;
@@ -259,10 +247,7 @@ export component PhotoViewerTopBar inherits Rectangle {
             lenyomasra: true;
             autorepeat: true;
             ismetles-irany: -1;
-            tartott-irany(irany) => {
-                root.tartott-nyil-iranya = irany;
-                root.tartott-nyil-ismetlesek = 0;
-            }
+            tartott-irany(irany) => { root.tartott-irany(irany); }
             muvelet => { root.lapozas(-1); }
         }
     }
@@ -297,13 +282,11 @@ export component PhotoViewerTopBar inherits Rectangle {
 
     Rectangle {
         x: root.navigacio-x + 342px; y: 7px; width: 30px; height: 31px;
-        border-radius: 15px;
-        background: root.kovetkezo-elerheto ? #d2d2d2 : #e6e6e6;
-        opacity: root.kovetkezo-elerheto ? 1.0 : 0.62;
+        background: #00000000;
+        opacity: root.kovetkezo-elerheto ? 1.0 : 0.45;
         Image {
-            x: 12px; y: 10px; width: 7px; height: 10px;
+            x: 0px; y: 0px; width: 30px; height: 31px;
             source: @image-url("icons/nezo-nyil-jobb.svg");
-            opacity: root.kovetkezo-elerheto ? 1.0 : 0.4;
         }
         kovetkezo := PhotoViewerTopBarTool {
             width: parent.width; height: parent.height;
@@ -313,10 +296,7 @@ export component PhotoViewerTopBar inherits Rectangle {
             lenyomasra: true;
             autorepeat: true;
             ismetles-irany: 1;
-            tartott-irany(irany) => {
-                root.tartott-nyil-iranya = irany;
-                root.tartott-nyil-ismetlesek = 0;
-            }
+            tartott-irany(irany) => { root.tartott-irany(irany); }
             muvelet => { root.lapozas(1); }
         }
     }
@@ -342,8 +322,8 @@ export component PhotoViewerTopBar inherits Rectangle {
         }
         Rectangle {
             x: 38px; y: 0px; width: 38px; height: 22px;
-            border-width: 1px; border-color: #bdbdbd;
-            background: #f1f1f1; opacity: 0.8;
+            border-width: 0px;
+            background: #00000000; opacity: 0.45;
             Image {
                 x: 5.5px; y: 3.5px;
                 width: 27px; height: 15px;
@@ -360,8 +340,8 @@ export component PhotoViewerTopBar inherits Rectangle {
         }
         Rectangle {
             x: 76px; y: 0px; width: 38px; height: 22px;
-            border-width: 1px; border-color: #bdbdbd;
-            background: #f1f1f1; opacity: 0.8;
+            border-width: 0px;
+            background: #00000000; opacity: 0.45;
             Image {
                 x: 5.5px; y: 3.5px;
                 width: 27px; height: 15px;

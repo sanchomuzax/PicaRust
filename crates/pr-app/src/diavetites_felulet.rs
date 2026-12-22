@@ -291,7 +291,13 @@ impl DiavetitesKezelo {
         if !idorendbol {
             if let Some(id) = grid_id {
                 if app.get_nezo_nyitva() {
-                    app.invoke_kep_megnyitva(id as i32);
+                    let mar_kiadott = self
+                        .allapot
+                        .try_borrow()
+                        .is_ok_and(|allapot| allapot.nezett == Some(id));
+                    if !mar_kiadott {
+                        app.invoke_kep_megnyitva(id as i32);
+                    }
                 } else {
                     app.invoke_kep_kattintas(id as i32, false, false);
                 }

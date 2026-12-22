@@ -27,6 +27,7 @@ export component NezoSzerkeszto inherits Rectangle {
     callback esemeny(string, float);
     callback vissza();
     callback lapozas(int);
+    callback tartott-irany(int);
     callback filmszalag-kep-megnyitva(int);
     callback diavetites-indit();
 
@@ -51,6 +52,7 @@ export component NezoSzerkeszto inherits Rectangle {
         filmszalag: root.filmszalag;
         vissza => { root.vissza(); }
         lapozas(irany) => { root.lapozas(irany); }
+        tartott-irany(irany) => { root.tartott-irany(irany); }
         filmszalag-kep-megnyitva(id) => { root.filmszalag-kep-megnyitva(id); }
         diavetites-indit => { root.diavetites-indit(); }
     }

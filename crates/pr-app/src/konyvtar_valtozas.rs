@@ -231,6 +231,7 @@ impl Kezelo {
         if valtozott {
             self.modell.ujraepit();
             self.kijeloles_frissites(app);
+            super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
         }
     }
 

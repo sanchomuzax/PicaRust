@@ -1,12 +1,12 @@
 //! A néző (nagy nézet) eseménykezelőinek bekötése: megnyitás, lapozás és bezárás (#391).
 //! A megnyitás és a lapozás után az állapotsor azonnal a néző sorát írja.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, ModelRc};
+use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode};
 
 use super::allapotsor::{self, StatusPrioritas};
 use super::racs_felulet::{self, FeluletiEsemeny};
@@ -393,15 +393,64 @@ pub(super) fn bekot_visszahivasok(
             &lapozas_szerkeszto,
         );
     });
-    let (gyenge, a, esc_ki, esc_prioritas, esc_szerkeszto) = (
+    let nyil_timer = Rc::new(Timer::default());
+    let nyil_irany = Rc::new(Cell::new(0_i32));
+    let nyil_utes = Rc::new(Cell::new(0_u8));
+    let (tartott_timer, tartott_irany, tartott_utes, tartott_app, tartott_allapot) = (
+        Rc::clone(&nyil_timer),
+        Rc::clone(&nyil_irany),
+        Rc::clone(&nyil_utes),
+        app.as_weak(),
+        Rc::clone(allapot),
+    );
+    app.on_nezo_nyil_tartott(move |irany| {
+        if irany == 0 {
+            tartott_irany.set(0);
+            tartott_utes.set(0);
+            tartott_timer.stop();
+            return;
+        }
+        tartott_irany.set(irany);
+        tartott_utes.set(0);
+        let (gyenge, a, utes, irany_allapot, idozito) = (
+            tartott_app.clone(),
+            Rc::clone(&tartott_allapot),
+            Rc::clone(&tartott_utes),
+            Rc::clone(&tartott_irany),
+            Rc::downgrade(&tartott_timer),
+        );
+        tartott_timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
+            let lepesek = utes.get().saturating_add(1);
+            utes.set(lepesek);
+            if lepesek < 3 {
+                return;
+            }
+            let Some(app) = gyenge.upgrade() else { return };
+            let irany = irany_allapot.get();
+            let van_szomszed = a.borrow().nezo_szomszed(irany).is_some();
+            if irany != 0 && app.get_nezo_nyitva() && van_szomszed {
+                app.invoke_nezo_lapozas(irany);
+            } else {
+                irany_allapot.set(0);
+                if let Some(idozito) = idozito.upgrade() {
+                    idozito.stop();
+                }
+            }
+        });
+    });
+    let (gyenge, a, esc_ki, esc_prioritas, esc_szerkeszto, esc_nyil_timer, esc_nyil_irany) = (
         app.as_weak(),
         Rc::clone(allapot),
         felulet_ki.clone(),
         Rc::clone(prioritas),
         Rc::clone(szerkeszto),
+        Rc::clone(&nyil_timer),
+        Rc::clone(&nyil_irany),
     );
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
+        esc_nyil_irany.set(0);
+        esc_nyil_timer.stop();
         let nezo_nyitva = app.get_nezo_nyitva();
         let nezet_id = a.borrow().nezett;
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
