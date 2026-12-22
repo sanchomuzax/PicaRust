@@ -12,6 +12,17 @@ mod tesztek {
     use super::felirat;
     use std::path::{Path, PathBuf};
 
+    fn programnev_felirat_argumentum(kod_elozmeny: &[u8], hivasok: &[bool]) -> bool {
+        if hivasok.iter().any(|aktiv| *aktiv) {
+            return true;
+        }
+        let mut veg = kod_elozmeny.len();
+        while veg > 0 && kod_elozmeny[veg - 1].is_ascii_whitespace() {
+            veg -= 1;
+        }
+        kod_elozmeny[..veg].ends_with(b"programnev::felirat(")
+    }
+
     fn forras_felirat_sorai(forras: &str) -> Vec<(usize, String)> {
         let mut talalatok = Vec::new();
         let mut idezetben = false;
@@ -27,7 +38,8 @@ mod tesztek {
             while index < bajtok.len() {
                 if let Some(keritesek) = nyers_idezet {
                     if bajtok[index..].starts_with(b"PicasaPy") {
-                        if !hivasok.last().copied().unwrap_or(false) {
+                        let kivetel = programnev_felirat_argumentum(&kod_elozmeny, &hivasok);
+                        if !kivetel {
                             talalt_a_sorban = true;
                         }
                         index += b"PicasaPy".len();
@@ -59,7 +71,8 @@ mod tesztek {
                 }
                 if idezetben {
                     if bajtok[index..].starts_with(b"PicasaPy") {
-                        if !hivasok.last().copied().unwrap_or(false) {
+                        let kivetel = programnev_felirat_argumentum(&kod_elozmeny, &hivasok);
+                        if !kivetel {
                             talalt_a_sorban = true;
                         }
                         index += b"PicasaPy".len();
@@ -96,6 +109,10 @@ mod tesztek {
                         nyers_idezet = Some(idezet - kezdet);
                         index = idezet + 1;
                     } else {
+                        kod_elozmeny.push(bajtok[index]);
+                        if kod_elozmeny.len() > 64 {
+                            kod_elozmeny.remove(0);
+                        }
                         index += 1;
                     }
                 } else if bajtok[index] == b'\'' {
@@ -156,6 +173,9 @@ mod tesztek {
         match fajl {
             "src/programnev.rs" if sor.contains(".replace(\"PicasaPy") => {
                 Some("a cserefüggvény belső keresőmintája, nem megjelenített szöveg")
+            }
+            "src/kepernyokep.rs" if sor.contains("PicasaPy-referencia") => {
+                Some("hiányzó képmérési referencia belső hibaüzenete, nem felületi felirat")
             }
             "src/menusor_tabla.rs"
                 if [
