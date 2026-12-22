@@ -385,17 +385,17 @@ impl Kezelo {
                     }
                 }
                 FeluletiEsemeny::AlbumValasztva(token) => {
-                    {
-                        let mut ok = self.oldalsav_kezelo.borrow_mut();
-                        let mut a = self.allapot.borrow_mut();
-                        ok.albumok.album_valasztas(
-                            app,
-                            &mut a,
-                            &mut self.kijeloles,
-                            &self.modell,
-                            &token,
-                        );
-                    }
+                    self.kereses_torlese(app);
+                    let mut ok = self.oldalsav_kezelo.borrow_mut();
+                    let mut a = self.allapot.borrow_mut();
+                    ok.albumok.album_valasztas(
+                        app,
+                        &mut a,
+                        &mut self.kijeloles,
+                        &self.modell,
+                        &token,
+                    );
+                    drop((a, ok));
                     // az album-váltás törli a kijelölést, a kép helyi menüje is ezt lássa
                     self.kijeloles_kozzetetele(app);
                 }
@@ -464,7 +464,9 @@ impl Kezelo {
                     let utak = self.huzott_utak(id);
                     self.athelyezes.kerelem(utak, cel);
                 }
-                FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes.valasz(app, kod),
+                FeluletiEsemeny::AthelyezesValasz(kod) => {
+                    self.athelyezes.valasz(app, kod, self.gyorstar.as_deref())
+                }
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba => self.uj_mappaba(app),
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
@@ -748,8 +750,7 @@ impl Kezelo {
         self.kijeloles_kozzetetele(app);
     }
 
-    /// A kép helyi menüje a megnyitáskor innen tudja, hány kép van kijelölve, és melyik az
-    /// első a rácsban.
+    /// A kép helyi menüje innen tudja a kijelölés első képét és darabszámát.
     pub(super) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
         let kijelolt = self.kijeloles.kijelolt();
         let kijelolt_db = i32::try_from(kijelolt.len()).unwrap_or(i32::MAX);

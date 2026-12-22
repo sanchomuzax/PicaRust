@@ -3,7 +3,7 @@
 //! A felület szála itt sem nyúl a lemezhez: a bemenet beolvasása és a mozgatás is külön szálon
 //! fut. A rácsot és a képszámokat a mappafigyelő frissíti.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -121,7 +121,7 @@ enum Szakasz {
     UjMappa(Vec<PathBuf>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
-    /// A külön szál az új üres albumot írja az ini fájlba (#602).
+    /// A külön szál az új üres albumot írja a profil-indexbe (#602).
     UjAlbum(Receiver<Result<(String, Option<String>), String>>),
     Vegrehajtas {
         jelentesek: Receiver<Jelentes>,
@@ -224,7 +224,7 @@ impl AthelyezesKezelo {
     }
 
     /// Válasz a látszó párbeszédre.
-    pub(super) fn valasz(&mut self, app: &AppWindow, kod: i32) {
+    pub(super) fn valasz(&mut self, app: &AppWindow, kod: i32, gyorstar: Option<&Path>) {
         match std::mem::take(&mut self.szakasz) {
             Szakasz::Kerdes(mut folyamat) => {
                 if matches!(folyamat.allapot(), ParbeszedAllapot::Megerosites(_)) {
@@ -240,7 +240,7 @@ impl AthelyezesKezelo {
                 }
                 self.kovetkezo_lepes(app, folyamat);
             }
-            Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod),
+            Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod, gyorstar),
             Szakasz::Lezaras => bezar(app),
             egyeb => self.szakasz = egyeb,
         }

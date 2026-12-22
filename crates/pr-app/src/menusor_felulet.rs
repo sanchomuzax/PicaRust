@@ -74,7 +74,6 @@ struct ProgramAllapot {
     nezo_nyitva: bool,
     mappak: usize,
     aktiv_mappa_van_kep: bool,
-    van_aktualis_mappa: bool,
     van_kep: bool,
     van_kijeloles: bool,
     nezo_video: bool,
@@ -108,8 +107,6 @@ impl ProgramAllapot {
             nezo_nyitva,
             mappak: mappalista.row_count(),
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
-            van_aktualis_mappa: aktiv_mappa
-                .is_some_and(|mappa| mappa.fajta == "folder" && !mappa.ut.is_empty()),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
@@ -237,8 +234,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Kilepes => true,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => !allapot.nezo_nyitva && (*helyi || allapot.van_kijeloles),
-        // aktuális mappa nélkül nincs hova menteni az albumot
-        Parancs::UjAlbum => allapot.van_aktualis_mappa,
+        // A PicasaPy mappa nélkül is megnyitja a párbeszédet, majd mentéskor jelez hibát.
+        Parancs::UjAlbum => true,
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
         Parancs::MentesMasolat(_) => allapot.van_kijeloles,
