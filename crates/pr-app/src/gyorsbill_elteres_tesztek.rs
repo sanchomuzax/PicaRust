@@ -113,13 +113,14 @@ fn felulet_probak() -> Vec<Proba> {
         ..racs()
     };
     vec![
-        proba("nezo-delete", "Delete", nezo(), Some(P::LemezrolTorles)),
+        proba("nezo-delete", "Delete", nezo(), None),
         proba(
             "nezo-delete",
-            "Delete",
-            nezo_lappal,
+            "Ctrl+Delete",
+            nezo(),
             Some(P::LemezrolTorles),
         ),
+        proba("nezo-delete", "Delete", nezo_lappal, None),
         proba(
             "nezo-delete",
             "Delete",
@@ -127,14 +128,9 @@ fn felulet_probak() -> Vec<Proba> {
                 diavetites_fut: true,
                 ..nezo_lappal
             },
-            Some(P::LemezrolTorles),
+            None,
         ),
-        proba(
-            "nezo-delete",
-            "Delete",
-            album_nezo,
-            Some(P::EltavolitasAlbumbol),
-        ),
+        proba("nezo-delete", "Delete", album_nezo, None),
         proba("ures-album-delete", "Delete", ures_album, None),
         proba("shift-delete", "Shift+Delete", album_racs, None),
         proba("shift-delete", "Shift+Delete", nezo(), None),
