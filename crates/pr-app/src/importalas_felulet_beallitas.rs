@@ -93,10 +93,15 @@ impl ImportBeallitasok {
         let utan_ertek = beallitas_tar::ertek(gyorstar, KULCS_MASOLAS_UTAN);
         let valasztas = TaroltValasztas::beolvas(mod_ertek.as_deref(), utan_ertek.as_deref());
 
-        let alap_cel = match beallitas_tar::ertek(gyorstar, KULCS_ALAP_CEL) {
-            Some(ertek) => ertek,
-            None => rendszermappak.mypics.clone().unwrap_or_default(),
-        };
+        // Üres vagy hiányzó tárolt értéknél a képek mappája, annak híján a saját mappa (PicasaPy
+        // `defaultDestination`).
+        let alap_cel = beallitas_tar::ertek(gyorstar, KULCS_ALAP_CEL)
+            .filter(|tarolt| !tarolt.is_empty())
+            .or_else(|| rendszermappak.mypics.clone())
+            .or_else(|| {
+                beallitas_tar::sajat_mappa().map(|ut| ut.to_string_lossy().into_owned())
+            })
+            .unwrap_or_default();
 
         let mut elozmeny_forrasok = beallitas_tar::ertek(gyorstar, KULCS_ELOZMENY_FORRASOK)
             .map(|s| lista_dekodol(&s))
@@ -246,5 +251,84 @@ pub(crate) fn format_sebesseg(bajt_per_mp: f64) -> String {
         format!("{} KB", (bajt_per_mp / 1024.0).round() as u64)
     } else {
         format!("{} bájt", bajt_per_mp.round() as u64)
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    struct Gyorstar(PathBuf);
+
+    impl Gyorstar {
+        fn uj(nev: &str) -> Result<Self, String> {
+            let ut = std::env::temp_dir().join(format!(
+                "picarust-import-beallitas-{nev}-{}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&ut).map_err(|e| e.to_string())?;
+            Ok(Self(ut))
+        }
+    }
+
+    impl Drop for Gyorstar {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn kepek_mappaval(mypics: Option<&str>) -> RendszerMappak {
+        RendszerMappak {
+            mypics: mypics.map(str::to_owned),
+            ..RendszerMappak::default()
+        }
+    }
+
+    /// Az üresen tárolt alapértelmezett cél ugyanúgy a képek mappájára esik vissza, mint a
+    /// hiányzó (PicasaPy `defaultDestination`).
+    #[test]
+    fn az_uresen_tarolt_alap_cel_a_kepek_mappajara_esik_vissza() -> Result<(), String> {
+        let gyorstar = Gyorstar::uj("ures-cel")?;
+        beallitas_tar::kiir(
+            &gyorstar.0,
+            &[(KULCS_ALAP_CEL, TaroltErtek::Szoveg(String::new()))],
+        )?;
+
+        let beallitas = ImportBeallitasok::beolvas(&gyorstar.0, &kepek_mappaval(Some("kepek")));
+
+        assert_eq!(beallitas.alap_cel, "kepek");
+        Ok(())
+    }
+
+    /// Képek mappa nélkül a saját mappa az alapértelmezett cél, nem az üres szöveg.
+    #[test]
+    fn kepek_mappa_nelkul_az_alap_cel_a_sajat_mappa() -> Result<(), String> {
+        let gyorstar = Gyorstar::uj("nincs-kepek")?;
+        let sajat = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(|ut| PathBuf::from(ut).to_string_lossy().into_owned())
+            .ok_or("a próbagépen nincs saját mappa")?;
+
+        let beallitas = ImportBeallitasok::beolvas(&gyorstar.0, &kepek_mappaval(None));
+
+        assert_eq!(beallitas.alap_cel, sajat);
+        Ok(())
+    }
+
+    /// A tárolt, nem üres cél változatlanul érvényes.
+    #[test]
+    fn a_tarolt_alap_cel_ervenyes() -> Result<(), String> {
+        let gyorstar = Gyorstar::uj("tarolt-cel")?;
+        beallitas_tar::kiir(
+            &gyorstar.0,
+            &[(KULCS_ALAP_CEL, TaroltErtek::Szoveg("sajat-cel".to_owned()))],
+        )?;
+
+        let beallitas = ImportBeallitasok::beolvas(&gyorstar.0, &kepek_mappaval(Some("kepek")));
+
+        assert_eq!(beallitas.alap_cel, "sajat-cel");
+        Ok(())
     }
 }

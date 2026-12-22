@@ -536,3 +536,128 @@ fn a_forgatas_backuphash_sorral_a_csillag_anelkul_kerul_az_inibe() -> Eredmeny {
     );
     Ok(())
 }
+
+fn beolvas(forras: &Path, szuro: MediaSzuro) -> Result<BeolvasasiEredmeny, String> {
+    beolvas_forrast(
+        &Forras::Mappa(forras.to_string_lossy().into_owned()),
+        szuro,
+        0,
+        &HashMap::new(),
+    )
+}
+
+/// Az üres és a csak idegen fájlt tartalmazó forrásmappa nem hiba: üres jelöltlista jön, a panel
+/// az üres állapot szövegét mutatja (PicasaPy `scan_source_detailed`).
+#[test]
+fn az_ures_es_a_csak_idegen_fajlos_forrasmappa_ures_talalat_nem_hiba() -> Eredmeny {
+    let m = Mappa::uj("ures-forras")?;
+    let ures = m.0.join("ures");
+    fs::create_dir_all(&ures).map_err(|e| e.to_string())?;
+    let idegen = m.0.join("idegen");
+    ir(&idegen.join("jegyzet.txt"), b"nem kep")?;
+
+    for mappa in [&ures, &idegen] {
+        let eredmeny = beolvas(mappa, MediaSzuro::KepekEsFilmek)
+            .map_err(|hiba| format!("{}: {hiba}", mappa.display()))?;
+        assert!(eredmeny.tetelek.is_empty(), "{}", mappa.display());
+        assert!(eredmeny.torlendo_fajlok.is_empty());
+    }
+    Ok(())
+}
+
+/// A nem létező forrásmappa továbbra is hiba, nem üres állapot.
+#[test]
+fn a_nem_letezo_forrasmappa_hiba() -> Eredmeny {
+    let m = Mappa::uj("nincs-forras")?;
+    let eredmeny = beolvas(&m.0.join("nincs-ilyen"), MediaSzuro::KepekEsFilmek);
+    assert!(eredmeny.is_err(), "a hiányzó mappa nem lehet üres találat");
+    Ok(())
+}
+
+/// Kis JPEG, amelynek az EXIF-je 2001-02-03-i készítést mond.
+fn datumos_jpeg() -> Result<Vec<u8>, String> {
+    let mut kodolt = Vec::new();
+    image::RgbImage::from_pixel(16, 16, image::Rgb([90, 120, 150]))
+        .write_with_encoder(image::codecs::jpeg::JpegEncoder::new(&mut kodolt))
+        .map_err(|e| e.to_string())?;
+    // APP1: kis endián TIFF-fej, az IFD0-ban egyetlen DateTime (0x0132) mező
+    let exif: &[u8] = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x32\x01\x02\0\x14\0\0\0\x1a\0\0\0\0\0\0\0\
+                        2001:02:03 04:05:06\0";
+    let hossz = u16::try_from(exif.len() + 2).map_err(|e| e.to_string())?;
+    let szegmens = [&[0xFF, 0xE1][..], &hossz.to_be_bytes(), exif].concat();
+    Ok([&kodolt[..2], &szegmens, &kodolt[2..]].concat())
+}
+
+fn idot_allit(ut: &Path, masodperc: u64) -> Eredmeny {
+    fs::File::options()
+        .write(true)
+        .open(ut)
+        .and_then(|fajl| fajl.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(masodperc)))
+        .map_err(|e| e.to_string())
+}
+
+/// A film dátumához a fájl tartalma nem kell: a módosítási idő adja. A próbafilm tartalma egy
+/// 2001-es keltezésű JPEG; ha a beolvasás a teljes fájlt felolvasná, ezt a dátumot adná vissza.
+#[test]
+fn a_film_datumat_a_modositasi_ido_adja_a_tartalom_beolvasasa_nelkul() -> Eredmeny {
+    let m = Mappa::uj("film-datum")?;
+    let forras = m.0.join("forras");
+    let tartalom = datumos_jpeg()?;
+    ir(&forras.join("film.mp4"), &tartalom)?;
+    ir(&forras.join("kep.jpg"), &tartalom)?;
+    // 2020-05-06 12:00:00 UTC
+    idot_allit(&forras.join("film.mp4"), 1_588_766_400)?;
+    idot_allit(&forras.join("kep.jpg"), 1_588_766_400)?;
+
+    let eredmeny = beolvas(&forras, MediaSzuro::KepekEsFilmek)?;
+
+    let datum = |nev: &str| {
+        eredmeny
+            .tetelek
+            .iter()
+            .find(|tetel| tetel.utvonal.ends_with(nev))
+            .map(|tetel| tetel.datum_mappa.clone())
+    };
+    assert_eq!(datum("kep.jpg").as_deref(), Some("2001-02-03"));
+    assert_eq!(datum("film.mp4").as_deref(), Some("2020-05-06"));
+    Ok(())
+}
+
+/// Ha a csillag vagy a forgatás nem írható be a cél inijébe, az érintett képek hibásnak
+/// számítanak, nem másoltnak: a két szám együtt sosem több az összesnél.
+#[test]
+fn az_ini_mentes_hibaja_utan_a_masolt_es_a_hibas_egyutt_nem_tobb_az_osszesnel() -> Eredmeny {
+    let m = Mappa::uj("ini-hiba")?;
+    let a = m.0.join("forras/a.jpg");
+    ir(&a, b"kep")?;
+    let b = m.0.join("forras/b.jpg");
+    ir(&b, b"kepkep")?;
+    let c = m.0.join("forras/c.jpg");
+    ir(&c, b"kepkepkep")?;
+    // az ini helyén mappa áll, így a beállítások mentése elbukik
+    fs::create_dir_all(m.0.join("cel/uj/.picasa.ini")).map_err(|e| e.to_string())?;
+    let tetelek = vec![
+        ImportMasolando {
+            csillagos: true,
+            ..tetel(&a)
+        },
+        ImportMasolando {
+            csillagos: true,
+            ..tetel(&b)
+        },
+        tetel(&c),
+    ];
+    let k = kerelem(
+        &m.0,
+        MasolasUtan::MasoltTorlese,
+        tetelek,
+        vec![a.clone(), b.clone(), c.clone()],
+    );
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 2), "{reszletek:?}");
+    // a hiba a forrás törlését is letiltja
+    assert!(a.is_file() && b.is_file() && c.is_file());
+    Ok(())
+}

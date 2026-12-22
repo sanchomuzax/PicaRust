@@ -64,9 +64,11 @@ fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Resu
 /// vízszintesen egész képpontra tesz. Tömör, sötét feliraton ez 7-13% a 64-es küszöbön. Külön
 /// százalékos küszöb nincs rájuk: a próba kiírja a mért arányt, a felirat helyét és kiterjedését
 /// pedig a tintadoboz egyezése őrzi; az ok a jegyen áll (#629).
-const TINTADOBOZOS: [&str; 3] = [
+const TINTADOBOZOS: [&str; 4] = [
     "import-forras-forras-felirat",
     "import-ures-forras-utvonal",
+    // ugyanaz a „(nincs kiválasztva)” szöveg, mint a forrásnál: az eltérő képpontok száma is egyezik
+    "import-ures-cel-utvonal",
     "import-forras-tipp",
 ];
 
@@ -262,6 +264,12 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     varj(&mut proba, "beállítások betöltve", |p| {
         p.kezelo.importalas.teszthez_beallitas_betoltve()
     })?;
+    // A PicasaPy képén a cél üres (`destFolder = ""`); az alapértelmezett cél a tárolt üres
+    // értéknél is a képek mappája lenne.
+    proba
+        .kezelo
+        .importalas
+        .teszthez_celt_beallit(&proba.app, "");
     let rust_ures = rajzol(&mut proba, 1013, 800)?;
 
     let py_ures = image::open(picasapy_referencia_fajl(
@@ -279,6 +287,11 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         // forrás nélkül az útvonal helyén a PicasaPy „(nincs kiválasztva)” szövege áll
         ("import-ures-forras-utvonal", (57, 105, 100, 17)),
         ("import-ures-forras-tallozas", (929, 99, 74, 29)),
+        // a jobb oszlop sorai között a PicasaPy a fölös magasságot arányosan osztja szét
+        ("import-ures-cel-tallozas", (929, 230, 74, 29)),
+        ("import-ures-cel-utvonal", (473, 274, 110, 17)),
+        ("import-ures-elnevezes", (473, 323, 400, 106)),
+        ("import-ures-masolas-utan", (473, 494, 250, 131)),
     ] {
         merj_teruletet(nev, &py_ures, &rust_ures, terulet, &mut bukasok)?;
     }
@@ -329,6 +342,51 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         merj_teruletet(nev, &py_forras, &rust_forras, terulet, &mut bukasok)?;
     }
 
+    // A második bélyegkép (az első új kép) kijelölve: kék keret és kijelölésjel.
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .invoke_kep_kattintva(1, false);
+    varj(&mut proba, "a kijelölt kép nagy előnézete", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        g.get_aktualis_index() == 1 && g.get_van_nagy_kep()
+    })?;
+    let rust_kijelolt = rajzol(&mut proba, 1013, 800)?;
+    let py_kijelolt = image::open(picasapy_referencia_fajl(
+        "picasapy-importalas/picasapy-importalas-kijelolt.png",
+    )?)
+    .map_err(|e| e.to_string())?
+    .to_rgb8();
+    for (nev, terulet) in [
+        ("import-kijelolt-belyeg-2", (92, 320, 72, 72)),
+        ("import-kijelolt-nagykep", (195, 360, 260, 290)),
+    ] {
+        merj_teruletet(nev, &py_kijelolt, &rust_kijelolt, terulet, &mut bukasok)?;
+    }
+
+    // KIADASKEP-IDEIGLENES-KEZD
+    for (nev, kep) in [
+        ("import-ures", &rust_ures),
+        ("import-forras", &rust_forras),
+        ("import-kijelolt", &rust_kijelolt),
+    ] {
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(kep.clone())
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        let hexa: String = png.iter().map(|b| format!("{b:02x}")).collect();
+        let mut ki = String::new();
+        for (i, darab) in hexa.as_bytes().chunks(4000).enumerate() {
+            ki.push_str(&format!(
+                "KIADASKEP {nev} {i} {}\n",
+                String::from_utf8_lossy(darab)
+            ));
+        }
+        std::io::stdout()
+            .write_all(ki.as_bytes())
+            .map_err(|e| e.to_string())?;
+    }
+    // KIADASKEP-IDEIGLENES-VEG
     assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())
 }

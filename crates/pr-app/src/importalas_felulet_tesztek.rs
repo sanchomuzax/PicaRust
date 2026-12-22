@@ -18,9 +18,9 @@ use crate::menusor_felulet::{tetel_parancsa, Parancs};
 use crate::racsmodell::Allapot;
 use crate::MenuAllapot;
 
-type Eredmeny = Result<(), String>;
+pub(super) type Eredmeny = Result<(), String>;
 
-struct IdeiglenesMappa(PathBuf);
+pub(super) struct IdeiglenesMappa(pub(super) PathBuf);
 
 impl IdeiglenesMappa {
     fn uj(nev: &str) -> Result<Self, String> {
@@ -40,7 +40,7 @@ impl Drop for IdeiglenesMappa {
     }
 }
 
-fn ment_jpg(ut: &Path, szel: u32, mag: u32, szin: [u8; 3]) -> Eredmeny {
+pub(super) fn ment_jpg(ut: &Path, szel: u32, mag: u32, szin: [u8; 3]) -> Eredmeny {
     if let Some(szulo) = ut.parent() {
         fs::create_dir_all(szulo).map_err(|e| e.to_string())?;
     }
@@ -48,7 +48,7 @@ fn ment_jpg(ut: &Path, szel: u32, mag: u32, szin: [u8; 3]) -> Eredmeny {
     kep.save(ut).map_err(|e| e.to_string())
 }
 
-fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Eredmeny {
+pub(super) fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Eredmeny {
     let veg = Instant::now() + Duration::from_secs(20);
     while !feltetel(proba) {
         if Instant::now() > veg {
@@ -61,7 +61,7 @@ fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Ered
     Ok(())
 }
 
-fn kattint(proba: &mut Proba, x: f32, y: f32) {
+pub(super) fn kattint(proba: &mut Proba, x: f32, y: f32) {
     let hely = LogicalPosition::new(x, y);
     proba
         .ablak
@@ -78,7 +78,7 @@ fn kattint(proba: &mut Proba, x: f32, y: f32) {
     proba.kezelo.utem(&proba.app);
 }
 
-fn billentyu(proba: &mut Proba, szoveg: impl Into<slint::SharedString>, ctrl: bool) {
+pub(super) fn billentyu(proba: &mut Proba, szoveg: impl Into<slint::SharedString>, ctrl: bool) {
     let szoveg = szoveg.into();
     let ctrl_key: slint::SharedString = Key::Control.into();
     if ctrl {
@@ -101,7 +101,7 @@ fn billentyu(proba: &mut Proba, szoveg: impl Into<slint::SharedString>, ctrl: bo
     proba.kezelo.utem(&proba.app);
 }
 
-fn fajl_rendszer_proba(nev: &str) -> Result<(IdeiglenesMappa, PathBuf, PathBuf, Proba), String> {
+pub(super) fn fajl_rendszer_proba(nev: &str) -> Result<(IdeiglenesMappa, PathBuf, PathBuf, Proba), String> {
     let tar = IdeiglenesMappa::uj(nev)?;
     let keptar = tar.0.join("keptar");
     let gyorstar = tar.0.join("gyorstar");

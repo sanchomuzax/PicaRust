@@ -213,7 +213,10 @@ fn azonos_tartalmu_fajl(
 }
 
 fn kep_datum_mappa(ut: &Path, mtime_ns: i128, helyi_eltolas_mp: i64) -> String {
-    if let Ok(bajtok) = fs::read(ut) {
+    // A filmben nincs olvasható készítési idő: a több gigabájtos fájlt nem olvassa be, a dátumot
+    // a módosítási idő adja.
+    let film = media_fajta(ut) == Some(Fajta::Video);
+    if let Some(bajtok) = (!film).then(|| fs::read(ut).ok()).flatten() {
         let meta = pr_meta::olvas(&bajtok);
         if let Some(ref keszitve) = meta.keszitve {
             if let Some(nap) = datum_szovegbol(keszitve) {
@@ -311,7 +314,10 @@ pub(crate) fn beolvas_forrast(
                 return Err(format!("A forrásmappa nem érhető el: {}", gyoker.display()));
             }
             let bejaras = pr_scan::fa_beolvas_hibaval(gyoker);
-            if bejaras.mappak.is_empty() && !bejaras.olvashatatlan_mappak.is_empty() {
+            // A bejárás az üres és a csak idegen fájlt tartalmazó gyökeret is ismeretlen részfának
+            // jelzi; az itt nem hiba, hanem üres találat (PicasaPy `scan_source_detailed`). Hiba
+            // csak az, ha a mappa nem listázható.
+            if bejaras.mappak.is_empty() && fs::read_dir(gyoker).is_err() {
                 return Err(format!("A forrásmappa nem olvasható: {}", gyoker.display()));
             }
             let mut tetelek = Vec::new();
@@ -491,9 +497,13 @@ pub(crate) fn vegrehajt_importot(
         });
     }
 
+    // Akinek a csillaga vagy a forgatása nem írható be, az hibás tétel, nem másolt: a két szám
+    // együtt sosem több az összesnél. A másolat a célban marad.
+    let celba_kerult = masolt > 0;
     for (cel_mappa, bejegyzesek) in ini_mappankent {
         if let Err(ok) = ini_beallitasok_mentese(&cel_mappa, &bejegyzesek) {
-            hibas += 1;
+            masolt = masolt.saturating_sub(bejegyzesek.len());
+            hibas += bejegyzesek.len();
             hiba_reszletek.push(ok);
         }
     }
@@ -510,8 +520,8 @@ pub(crate) fn vegrehajt_importot(
         } else if masolt > 0 {
             for ut in torlendok {
                 if let Err(sor) = kiserok::forrast_torol(ut) {
+                    // a törlés hibája a már megszámolt tételeké: a számokat nem növeli
                     naplo(&format!("import forrastorles hiba ({sor})"));
-                    hibas += 1;
                     hiba_reszletek.push(sor);
                 }
             }
@@ -519,7 +529,7 @@ pub(crate) fn vegrehajt_importot(
     }
 
     let mut gyoker_frissitve = false;
-    if masolt > 0 {
+    if celba_kerult {
         if let Some(ref gyorstar) = kerelem.gyorstar {
             match figyelt_mappak_mentese(
                 &kerelem.fo_gyoker,

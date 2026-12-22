@@ -1,0 +1,153 @@
+// Az importpanel bélyegképrácsa (#629): két oszlop, 92 képpontos sorok, a PicasaPy
+// ImportSourcePreview rácsa szerint.
+
+import { ImportalasAllapot } from "importalas_elemek.slint";
+
+export component ImportBelyegRacs inherits Flickable {
+    // Lapozáskor a rács az aktuális képhez gördül, de csak annyit, hogy a cellája kiférjen
+    // (PicasaPy `positionViewAtIndex(index, GridView.Contain)`).
+    property <int> aktualis: ImportalasAllapot.aktualis-index;
+    property <int> darab: ImportalasAllapot.kepek.length;
+    property <string> forras: ImportalasAllapot.forras-utvonal;
+
+    function odagordit() {
+        if (root.aktualis < 0 || root.aktualis >= root.darab) {
+            return;
+        }
+        let teteje = floor(root.aktualis / 2) * 92px;
+        if (teteje < -root.viewport-y) {
+            root.viewport-y = -teteje;
+        } else if (teteje + 92px > root.height - root.viewport-y) {
+            root.viewport-y = root.height - teteje - 92px;
+        }
+    }
+
+    viewport-width: 168px;
+    viewport-height: max(self.height, ceil(root.darab / 2) * 92px);
+    interactive: self.viewport-height > self.height;
+    changed aktualis => { root.odagordit(); }
+    // új forrásnál és rövidebb listánál a rács az elejéről indul
+    changed forras => { root.viewport-y = 0px; }
+    changed darab => {
+        root.viewport-y = 0px;
+        root.odagordit();
+    }
+
+    for kep[idx] in ImportalasAllapot.kepek: Rectangle {
+        x: mod(idx, 2) * 76px;
+        y: floor(idx / 2) * 92px;
+        width: 76px;
+        height: 92px;
+
+        keret := Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 72px;
+            height: 72px;
+            background: #ffffff;
+            border-width: (kep.kijelolt || idx == ImportalasAllapot.aktualis-index || kep.masodpeldany) ? 2px : 1px;
+            border-color: (kep.kijelolt || idx == ImportalasAllapot.aktualis-index) ? #83a7bd
+                : kep.masodpeldany ? #e04a3f : #d9d9d9;
+            opacity: kep.kizart ? 0.4 : 1.0;
+
+            if kep.van-belyeg: Image {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                height: parent.height - 4px;
+                source: kep.belyeg;
+                image-fit: contain;
+            }
+
+            // A kijelölés zöld pipája a bal felső sarokban (PicasaPy
+            // `importSourceSelectedMark`: félkövér 12 képpontos jel 3 képpontos margóval).
+            if kep.kijelolt: Image {
+                x: -2px;
+                y: 1px;
+                width: 18px;
+                height: 18px;
+                source: @image-url("pipa.svg");
+                colorize: #3b8f00;
+            }
+
+            TouchArea {
+                pointer-event(esemeny) => {
+                    if (esemeny.kind == PointerEventKind.down) {
+                        if (esemeny.button == PointerEventButton.right) {
+                            ImportalasAllapot.helyi-menu-utvonal = kep.utvonal;
+                            ImportalasAllapot.popup-x = self.absolute-position.x + self.mouse-x;
+                            ImportalasAllapot.popup-y = self.absolute-position.y + self.mouse-y;
+                            ImportalasAllapot.popup-szeles = 150px;
+                            ImportalasAllapot.nyitott-menu = 8;
+                        } else if (esemeny.button == PointerEventButton.left) {
+                            ImportalasAllapot.kep-kattintva(idx, esemeny.modifiers.control || esemeny.modifiers.shift);
+                        }
+                    }
+                }
+            }
+
+            Image {
+                x: 49px;
+                y: 7px;
+                width: 10px;
+                height: 9px;
+                source: @image-url("icons/import-forgat-balra.svg");
+                colorize: #448afd;
+                TouchArea {
+                    x: -1px;
+                    y: -3px;
+                    width: parent.width + 1px;
+                    height: parent.height + 6px;
+                    clicked => { ImportalasAllapot.kep-forgatva(kep.utvonal, -1); }
+                }
+            }
+            Image {
+                x: 60px;
+                y: 7px;
+                width: 10px;
+                height: 9px;
+                source: @image-url("icons/import-forgat-jobbra.svg");
+                colorize: #448afd;
+                TouchArea {
+                    x: 0px;
+                    y: -3px;
+                    width: parent.width + 1px;
+                    height: parent.height + 6px;
+                    clicked => { ImportalasAllapot.kep-forgatva(kep.utvonal, 1); }
+                }
+            }
+            Image {
+                x: 3px;
+                y: 58px;
+                width: 9px;
+                height: 9px;
+                source: @image-url("icons/import-csillag.svg");
+                colorize: kep.csillagos ? #f5c518 : #7a776f;
+                opacity: kep.csillagos ? 1.0 : 0.5;
+                TouchArea {
+                    x: -2px;
+                    y: -2px;
+                    width: parent.width + 4px;
+                    height: parent.height + 4px;
+                    clicked => { ImportalasAllapot.kep-csillag-valtva(kep.utvonal); }
+                }
+            }
+        }
+
+        Text {
+            x: 0px;
+            y: 71px;
+            width: 72px;
+            horizontal-alignment: center;
+            font-size: 11px;
+            text: kep.kizart ? "Bevonás" : "Kizárás";
+            color: #448afd;
+            opacity: kep.kizart ? 0.4 : 1.0;
+            TouchArea {
+                clicked => {
+                    ImportalasAllapot.kep-kizaras-valtva(kep.utvonal, !kep.kizart);
+                }
+            }
+        }
+    }
+}

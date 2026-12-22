@@ -376,8 +376,8 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (ImportalasAllapot.nyitva && ImportalasAllapot.billentyu(event.text, MenuAllapot.nyitott < 0)) { return accept; }
-            // amit a kereső- vagy leírásmező nem kér magának, az sem könyvtári parancs
-            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban || (ImportalasAllapot.nyitva && ImportalasAllapot.kezi-mezo-fokuszban)) {
+            // amit a kereső- vagy leírásmező nem kér, az sem könyvtári parancs; a nyitott importpanel mögött egy sem él (az Alt a menüsoré)
+            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban || (ImportalasAllapot.nyitva && MenuAllapot.nyitott < 0 && !event.modifiers.alt)) {
                 return reject;
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít

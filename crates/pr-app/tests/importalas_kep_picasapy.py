@@ -5,6 +5,8 @@ Magyar főablak:
 - `picasapy-importalas-ures.png` (1013x800, a panel legkisebb szélessége): a megnyitott üres panel;
 - `picasapy-importalas-forras.png` (1013x800): beolvasott forrásmappával (1 duplikátum + 2 új fotó),
   kézi mappanévvel (`Nyaralas`) és előnézettel;
+- `picasapy-importalas-kijelolt.png` (1013x800): ugyanez, miután a második kép (`uj1.jpg`) ki lett
+  jelölve; az offscreen Open Sans a pipa jelét nem rajzolja ki, csak a kijelölő keret látszik;
 - `geometria.txt`: a mért vezérlők `név x y szélesség magasság` sorai.
 
 Használat:
@@ -267,6 +269,12 @@ def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     kep_forras = ablak.grabWindow()
     kep_forras.save(str(kimenet / "picasapy-importalas-forras.png"))
     geometria_forras = _geometria_sorok(ablak, GEOMETRIA)
+
+    # Kijelolt belyegkep: a masodik kep (az elso uj) kijelolese, zold pipaval (#629)
+    dialog.togglePreviewSelection(str(forras / "uj1.jpg"), 1)
+    _var(qt_app, 30)
+    kep_kijelolt = ablak.grabWindow()
+    kep_kijelolt.save(str(kimenet / "picasapy-importalas-kijelolt.png"))
 
     szoveg = ["# toolbar (1000x680)"] + geometria_toolbar
     szoveg += ["", f"# ures ({kep_ures.width()}x{kep_ures.height()})"] + geometria_ures

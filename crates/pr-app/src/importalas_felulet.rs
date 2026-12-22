@@ -47,6 +47,9 @@ mod kezelok;
 #[cfg(test)]
 #[path = "importalas_felulet_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "importalas_felulet_lelet_tesztek.rs"]
+mod lelet_tesztek;
 
 const BELYEG_DOBOZ: u32 = 144;
 const NAGY_KEP_DOBOZ: u32 = 800;
@@ -347,11 +350,6 @@ impl ImportalasBelso {
         self.torlendo_fajlok.clear();
         self.hiba_szoveg.clear();
 
-        if matches!(forras, Forras::Mappa(_) | Forras::Elozmeny(_)) {
-            if let Some(ut) = forras.utvonal_szoveg() {
-                self.beallitas.jegyez_forrast(&ut, self.iro.as_ref());
-            }
-        }
         self.panel = self.panel.with_forras(forras.clone());
         self.beolvasas_fut = !matches!(forras, Forras::Nincs);
         if self.beolvasas_fut {
@@ -600,6 +598,12 @@ impl ImportalasBelso {
                             })
                             .collect();
                         self.torlendo_fajlok = torlendo_fajlok;
+                        // a forrás csak sikeres beolvasás után kerül a korábbi források közé
+                        // (PicasaPy `_apply_scan`), a hibás mappa nem
+                        if let Forras::Mappa(ut) | Forras::Elozmeny(ut) = self.panel.forras() {
+                            let ut = ut.clone();
+                            self.beallitas.jegyez_forrast(&ut, self.iro.as_ref());
+                        }
                         self.panel = self.panel.with_beolvasas(&jeloltek, idegen);
                         let utak: Vec<String> = self
                             .panel

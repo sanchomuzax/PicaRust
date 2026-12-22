@@ -1,14 +1,15 @@
 //! Az importálás fájlműveletei (#629): másolás ideiglenes néven, felülírás nélküli elnevezés és a
 //! cél szabad helye. Csak háttérszálról hívható.
 
+use std::fmt::Display;
 use std::fs;
-use std::io::{BufWriter, ErrorKind, Write};
+use std::io::{Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{ImageFormat, RgbImage};
-use pr_thumbs::belyegkep::{dekodol_tajolva, kicsinyit};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 use super::kiserok::{self, Kisero};
 use crate::naplo;
@@ -121,17 +122,18 @@ fn egyedi_cel(cel_mappa: &Path, forras: &Path, kiserok: &[Kisero]) -> PathBuf {
 }
 
 /// A kicsinyített kép mentője; a próbák hibásra cserélik.
-type Mento = fn(&RgbImage, &Path, &Path) -> Result<(), String>;
+type Mento = fn(&DynamicImage, ImageFormat, &Path, &Path) -> Result<(), String>;
 
-/// A határnál nagyobb képet kicsinyítve írja ki. Amit nem lehet dekódolni vagy újrakódolni (film,
-/// nyers kép, nem írható formátum), az érintetlen másolatként megy át, a másolás nem áll le miatta
-/// (PicasaPy `atmeretez_masolatot`).
+/// A határnál nagyobb képet kicsinyítve írja ki, a saját formátumában. Minden kép kicsinyül, amit
+/// a program dekódolni tud; amit nem (film, nyers kép, ismeretlen formátum), az érintetlen
+/// másolatként megy át, a másolás nem áll le miatta (PicasaPy `atmeretez_masolatot`).
 fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32, ment: Mento) -> Result<u64, String> {
     if hatar > 0 {
-        if let Ok(kep) = dekodol_tajolva(forras, u16::MAX) {
+        if let Ok((kep, formatum)) = dekodol_forrast(forras) {
             if kep.width().max(kep.height()) > hatar {
-                let kicsi = kicsinyit(kep, hatar, hatar);
-                match ment(&kicsi, forras, cel) {
+                // arányosan befér a határ szerinti négyzetbe, a színcsatornái megmaradnak
+                let kicsi = kep.thumbnail(hatar, hatar);
+                match ment(&kicsi, formatum, forras, cel) {
                     Ok(()) => {
                         idot_atvisz(forras, cel, true);
                         return fs::metadata(cel)
@@ -149,6 +151,31 @@ fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32, ment: Mento) -> R
     let bajt = fs::copy(forras, cel).map_err(|e| format!("{}: {e}", forras.display()))?;
     idot_atvisz(forras, cel, cfg!(unix));
     Ok(bajt)
+}
+
+/// A forráskép az EXIF-tájolása szerint állítva, és a formátuma. A formátumot a fájl tartalma
+/// adja, nem a kiterjesztése: így a `.jpe` nevű JPEG is kicsinyül, a kimenet pedig abban a
+/// formátumban készül, amelyből a kép dekódolható volt.
+fn dekodol_forrast(forras: &Path) -> Result<(DynamicImage, ImageFormat), String> {
+    let hiba = |e: &dyn Display| format!("{}: {e}", forras.display());
+    let olvaso = ImageReader::open(forras)
+        .and_then(ImageReader::with_guessed_format)
+        .map_err(|e| hiba(&e))?;
+    let formatum = olvaso
+        .format()
+        .ok_or_else(|| hiba(&"ismeretlen képformátum"))?;
+    let mut dekoder = olvaso.into_decoder().map_err(|e| hiba(&e))?;
+    // ugyanaz a memóriakorlát, mint a bélyegképek dekódolásánál
+    let mut korlat = Limits::default();
+    korlat
+        .reserve(dekoder.total_bytes())
+        .map_err(|e| hiba(&e))?;
+    dekoder.set_limits(korlat).map_err(|e| hiba(&e))?;
+    // a sérült EXIF nem akadálya a kicsinyítésnek
+    let tajolas = dekoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut kep = DynamicImage::from_decoder(dekoder).map_err(|e| hiba(&e))?;
+    kep.apply_orientation(tajolas);
+    Ok((kep, formatum))
 }
 
 /// A PicasaPy `copy2` a módosítási időt is átviszi (a dátum szerinti nézet ebből dolgozik).
@@ -177,32 +204,41 @@ fn idot_atvisz(forras: &Path, cel: &Path, kell: bool) {
     }
 }
 
-fn ment_atmeretezettet(kep: &RgbImage, forras: &Path, cel: &Path) -> Result<(), String> {
-    let hiba = |e: &dyn std::fmt::Display| format!("Átméretezett kép mentési hiba: {e}");
-    let kiterj = forras
-        .extension()
-        .map(|k| k.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    // a `cel` ideiglenes neve nem árulja el a formátumot, azt a forrás adja
-    let formatum = if matches!(kiterj.as_str(), "jpg" | "jpeg" | "jpe") {
-        ImageFormat::Jpeg
-    } else {
-        ImageFormat::from_path(forras).map_err(|e| hiba(&e))?
-    };
-    let mut iro = BufWriter::new(fs::File::create(cel).map_err(|e| hiba(&e))?);
+/// A kicsinyített kép a forrás formátumában, memóriában kódolva.
+///
+/// A JPEG-ben a készítés ideje és a fényképezőgép adatai megmaradnak: a forrás a másolás után
+/// törölhető, tehát máshol nem lennének meg. A PNG átlátszósága megmarad. A PicasaPy itt minden
+/// kicsinyített képet JPEG-ként ír ki az eredeti néven, az átlátszóságot eldobva (mérve
+/// 2026-12-22-én); a PicaRust a kiterjesztés szerint nyit meg, ezért a formátum nem változhat.
+fn kodol(kep: &DynamicImage, formatum: ImageFormat, forras: &Path) -> Result<Vec<u8>, String> {
+    let mut kodolt = Vec::new();
     if formatum == ImageFormat::Jpeg {
-        // a készítés ideje és a fényképezőgép adatai a kicsinyített másolatban is maradnak: a
-        // forrás a másolás után törölhető, tehát máshol nem lennének meg
-        let mut kodolt = Vec::new();
-        kep.write_with_encoder(JpegEncoder::new_with_quality(&mut kodolt, 90))
-            .map_err(|e| hiba(&e))?;
-        let teljes = crate::exportalas::metaadat_atvitele(forras, kodolt);
-        iro.write_all(&teljes).map_err(|e| hiba(&e))?;
-    } else {
-        kep.write_to(&mut iro, formatum).map_err(|e| hiba(&e))?;
+        kep.to_rgb8()
+            .write_with_encoder(JpegEncoder::new_with_quality(&mut kodolt, 90))
+            .map_err(|e| e.to_string())?;
+        return Ok(crate::exportalas::metaadat_atvitele(forras, kodolt));
     }
-    // a puffer kiírásának hibáját (betelt lemez) a `drop` elnyelné
-    iro.flush().map_err(|e| hiba(&e))
+    let irando = if kep.color().has_alpha() {
+        DynamicImage::ImageRgba8(kep.to_rgba8())
+    } else {
+        DynamicImage::ImageRgb8(kep.to_rgb8())
+    };
+    irando
+        .write_to(&mut Cursor::new(&mut kodolt), formatum)
+        .map_err(|e| e.to_string())?;
+    Ok(kodolt)
+}
+
+/// A célfájlhoz csak a kész kódolás után nyúl: sikertelen kódolás után nem marad csonka fájl.
+fn ment_atmeretezettet(
+    kep: &DynamicImage,
+    formatum: ImageFormat,
+    forras: &Path,
+    cel: &Path,
+) -> Result<(), String> {
+    let hiba = |e: &dyn Display| format!("Átméretezett kép mentési hiba: {e}");
+    let kodolt = kodol(kep, formatum, forras).map_err(|e| hiba(&e))?;
+    fs::write(cel, kodolt).map_err(|e| hiba(&e))
 }
 
 /// A PicasaPy `has_enough_free_space`: a forrásfájlok összmérete elfér-e a célban. Ha a szabad
@@ -266,7 +302,7 @@ fn windows_szabad_bajt(cel: &Path) -> Option<u64> {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{df_szabad_bajt, masol_vagy_atmeretez, szabad_bajt};
+    use super::{df_szabad_bajt, masol_vagy_atmeretez, ment_atmeretezettet, szabad_bajt};
 
     /// Ha a kicsinyített kép nem írható ki, a fájl bájtra azonos másolatként megy át.
     #[test]
@@ -279,13 +315,93 @@ mod tesztek {
             .map_err(|e| e.to_string())?;
         let cel = mappa.join("masolat.resz");
         let eredmeny =
-            masol_vagy_atmeretez(&forras, &cel, 800, |_, _, _| Err("nem írható".to_owned()));
+            masol_vagy_atmeretez(&forras, &cel, 800, |_, _, _, _| Err("nem írható".to_owned()));
         let forras_bajtok = std::fs::read(&forras).map_err(|e| e.to_string());
         let cel_bajtok = std::fs::read(&cel).map_err(|e| e.to_string());
         let _ = std::fs::remove_dir_all(&mappa);
         let (forras_bajtok, cel_bajtok) = (forras_bajtok?, cel_bajtok?);
         assert_eq!(eredmeny, Ok(forras_bajtok.len() as u64));
         assert!(forras_bajtok == cel_bajtok, "a másolat nem bájtra azonos");
+        Ok(())
+    }
+
+    struct Mappa(std::path::PathBuf);
+
+    impl Mappa {
+        fn uj(nev: &str) -> Result<Self, String> {
+            let ut = std::env::temp_dir().join(format!("picarust-{nev}-{}", std::process::id()));
+            std::fs::create_dir_all(&ut).map_err(|e| e.to_string())?;
+            Ok(Self(ut))
+        }
+    }
+
+    impl Drop for Mappa {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A kicsinyítés a fájl tartalma szerint dönt, nem a kiterjesztése szerint: a `.jpe` nevű
+    /// JPEG is kicsinyül, és JPEG marad.
+    #[test]
+    fn a_jpe_kiterjesztesu_jpeg_is_kicsinyul() -> Result<(), String> {
+        let mappa = Mappa::uj("atmeretez-jpe")?;
+        let forras = mappa.0.join("nagy.jpe");
+        image::RgbImage::from_pixel(1000, 600, image::Rgb([90, 120, 150]))
+            .save_with_format(&forras, image::ImageFormat::Jpeg)
+            .map_err(|e| e.to_string())?;
+        let cel = mappa.0.join("masolat.resz");
+
+        masol_vagy_atmeretez(&forras, &cel, 800, ment_atmeretezettet)?;
+
+        let bajtok = std::fs::read(&cel).map_err(|e| e.to_string())?;
+        assert!(bajtok.starts_with(b"\xff\xd8"), "a másolat nem JPEG");
+        let kep = image::load_from_memory(&bajtok).map_err(|e| e.to_string())?;
+        assert_eq!((kep.width(), kep.height()), (800, 480));
+        Ok(())
+    }
+
+    /// A kicsinyített PNG PNG marad, és az átlátszósága megmarad.
+    #[test]
+    fn a_kicsinyitett_png_megtartja_az_atlatszosagot() -> Result<(), String> {
+        let mappa = Mappa::uj("atmeretez-alfa")?;
+        let forras = mappa.0.join("alfa.png");
+        // a bal fele átlátszatlan, a jobb fele teljesen átlátszó
+        image::RgbaImage::from_fn(1000, 600, |x, _| {
+            image::Rgba([90, 120, 150, if x < 500 { 255 } else { 0 }])
+        })
+        .save(&forras)
+        .map_err(|e| e.to_string())?;
+        let cel = mappa.0.join("masolat.resz");
+
+        masol_vagy_atmeretez(&forras, &cel, 800, ment_atmeretezettet)?;
+
+        let bajtok = std::fs::read(&cel).map_err(|e| e.to_string())?;
+        assert!(bajtok.starts_with(b"\x89PNG"), "a másolat nem PNG");
+        let kep = image::load_from_memory(&bajtok).map_err(|e| e.to_string())?;
+        assert_eq!((kep.width(), kep.height()), (800, 480));
+        assert!(kep.color().has_alpha(), "az alfa-csatorna elveszett");
+        let kep = kep.to_rgba8();
+        assert_eq!(kep.get_pixel(100, 240).0, [90, 120, 150, 255]);
+        assert_eq!(kep.get_pixel(700, 240).0[3], 0);
+        Ok(())
+    }
+
+    /// Ha a kódolás nem sikerül (itt: a DDS formátumnak nincs írója), a mentés a célfájlhoz hozzá
+    /// sem nyúl: nem csonkolja és nem írja félig.
+    #[test]
+    fn a_sikertelen_kodolas_nem_nyul_a_celfajlhoz() -> Result<(), String> {
+        let mappa = Mappa::uj("atmeretez-csonka")?;
+        let forras = mappa.0.join("kep.dds");
+        let cel = mappa.0.join("masolat.resz");
+        std::fs::write(&cel, b"korabbi tartalom").map_err(|e| e.to_string())?;
+        let kep = image::DynamicImage::ImageRgb8(image::RgbImage::new(8, 8));
+
+        let eredmeny = ment_atmeretezettet(&kep, image::ImageFormat::Dds, &forras, &cel);
+
+        assert!(eredmeny.is_err(), "a DDS-nek nincs írója");
+        let tartalom = std::fs::read(&cel).map_err(|e| e.to_string())?;
+        assert_eq!(tartalom, b"korabbi tartalom");
         Ok(())
     }
 
