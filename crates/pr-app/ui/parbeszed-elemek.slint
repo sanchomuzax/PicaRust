@@ -55,22 +55,27 @@ export component Gomb inherits Rectangle {
     in property <string> felirat;
     // a felirat finomhangolása, ahol a PicasaPy alapvonala lejjebb van
     in property <length> szoveg-lejjebb: 0px;
+    in property <bool> zold;
+    in property <length> magassag: 25px;
+    in property <length> szelesseg: 0px;
     callback kattintva();
 
-    width: max(80px, szoveg.preferred-width + 8px);
-    height: 25px;
+    width: root.szelesseg > 0px ? root.szelesseg : max(80px, szoveg.preferred-width + 8px);
+    height: root.magassag;
     border-width: 1px;
     border-radius: 2px;
-    border-color: #a7a7a7;
-    background: terulet.pressed
-        ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)
-        : @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
+    border-color: root.zold ? #2d6e00 : #bbbbbb;
+    background: root.zold
+        ? @linear-gradient(180deg, #4cb000 0%, #3c9200 100%)
+        : terulet.pressed
+            ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)
+            : @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
 
     szoveg := Text {
         x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
         y: (parent.height - self.height) / 2 + root.szoveg-lejjebb;
         text: root.felirat;
-        color: #1c1b19;
+        color: root.zold ? #ffffff : #1c1b19;
     }
     terulet := TouchArea {
         clicked => { root.kattintva(); }

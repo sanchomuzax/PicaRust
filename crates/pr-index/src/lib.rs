@@ -46,6 +46,7 @@ pub mod pmp_contacts_tar;
 #[cfg(test)]
 mod pmp_contacts_tar_tesztek;
 mod pmp_idozona;
+pub use pmp_idozona::helyi_eltolas;
 pub mod pmp_importer;
 #[cfg(test)]
 mod pmp_importer_tesztek;
@@ -79,6 +80,7 @@ use schema::{
 };
 
 pub use allapot_adat::AllapotAdat;
+pub use pr_meta::iptc; // a felirat olvasója és írója a néző sávjának (#610)
 pub use szin_gyorsitar::szintokenes_kereses;
 
 /// Egy indexelt mappa összefoglaló sora.
