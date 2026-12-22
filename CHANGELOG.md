@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.71.0] - 2026-12-22
+
+- A Fájl menü Mentés másként és Másolat mentése sora új fájlba menti a szerkesztett képet, az eredeti változatlan marad. A másolatba a fényképezési adatok egyelőre nem kerülnek át (#601).
+- Az új album azonnal megjelenik a bal oldali listában, és meg is nyílik (#602).
+- Az arckeresés a kis és nehezen felismerhető arcokat is keresi: ha elsőre nem talál arcot a képen, még két, érzékenyebb menettel próbálja, ahogy a PicasaPy (#617).
+
 ## [0.70.0] - 2026-12-22
 
 - Előkészület az Exportáláshoz (a menüpont még nem választható): az exportált kép megőrzi a forrás EXIF, XMP és IPTC adatait, javított tájolással (#603).
