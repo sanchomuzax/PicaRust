@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.76.0] - 2026-12-22
+
+- Az indexfrissítés előtt megnyitott mappa olvasatlan jelölése kilépéskor megőrződik, tartós indexhiba esetén pedig ritkul az újrapróbálás (#538).
+- A diavetítés képe simítva, a képernyő valódi felbontásában rajzolódik, nem recésen, átúsztatás közben is; a kép képpontra ott áll, ahol a PicasaPy vetítőjében (#638)
+
 ## [0.75.0] - 2026-12-22
 
 - A képaláírás mezőjében az Enter a mentés után visszavisz a rácshoz, a felirat a PicasaPy helyén jelenik meg, a mentés zárolt fájlnál újrapróbálkozik (#610)
