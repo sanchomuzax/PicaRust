@@ -274,6 +274,7 @@ impl Szerkeszto {
             forras_mag: self.forras_meret.1.max(1) as i32,
             retouch_csuszka: self.retouch_csuszka() as f32,
             retouch_ecset: self.retouch_ecset() as f32,
+            retouch_nagyitas: self.retouch_nagyitas() as f32,
             retouch_cel_van: retouch_cel.is_some(),
             retouch_cel_x: retouch_cel.map_or(0.0, |(x, _)| x as f32),
             retouch_cel_y: retouch_cel.map_or(0.0, |(_, y)| y as f32),
