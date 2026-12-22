@@ -317,6 +317,7 @@ fn a_jelenetek_minden_lepese_a_mert_picasapy_szerint_alakul() {
             },
         };
         let kapott = lenyomat(&uj);
+        let vart = crate::programnev::felirat(vart);
         if kapott != vart {
             elteresek.push(format!(
                 "{jelenet} / {muvelet}\n  várt:   {vart}\n  kapott: {kapott}"
@@ -349,8 +350,16 @@ fn a_kartyatorles_figyelmeztetese_minden_tenyre_a_mert_szoveg() {
             ismeretlen: idegen.parse().unwrap_or(usize::MAX),
         };
         let szoveg = torles_figyelmeztetes(&tenyek);
-        assert_eq!(egy_sorban(&szoveg.angol), angol, "{sor}");
-        assert_eq!(egy_sorban(&szoveg.magyar), magyar, "{sor}");
+        assert_eq!(
+            egy_sorban(&szoveg.angol),
+            crate::programnev::felirat(angol),
+            "{sor}"
+        );
+        assert_eq!(
+            egy_sorban(&szoveg.magyar),
+            crate::programnev::felirat(magyar),
+            "{sor}"
+        );
         sorok += 1;
     }
     assert_eq!(sorok, 48);
@@ -406,13 +415,20 @@ fn a_meghajtok_felirata_es_torolhetosege_a_mert_panel_szerint_all() {
     assert_eq!(sorok, 4);
 }
 
-fn forditas(angol: &str) -> &'static str {
+/// A mért fordítás, mindkét nyelven a saját program nevével.
+fn forditas(angol: &str) -> String {
     PICASAPY_FORDITASOK
         .lines()
         .map(mezok)
-        .find(|sor| sor.get(1) == Some(&angol))
+        .find(|sor| {
+            sor.get(1)
+                .is_some_and(|mert| crate::programnev::felirat(mert) == angol)
+        })
         .and_then(|sor| sor.get(2).copied())
-        .unwrap_or("nincs mért fordítás")
+        .map_or_else(
+            || "nincs mért fordítás".to_owned(),
+            crate::programnev::felirat,
+        )
 }
 
 #[test]

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Rgb8Pixel, SharedString};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize, Rgb8Pixel, SharedString};
 
 use super::super::Kezelo;
 use crate::beallitas_tar::{self, BeallitasIro};
@@ -168,9 +168,15 @@ impl Pad {
     }
 
     fn rajz(&mut self) -> Vec<Rgb8Pixel> {
+        self.rajz_magassaggal(MAGAS)
+    }
+
+    fn rajz_magassaggal(&mut self, magassag: usize) -> Vec<Rgb8Pixel> {
+        self.ablak
+            .set_size(PhysicalSize::new(SZELES as u32, magassag as u32));
         self.kezelo.utem(&self.app);
         slint::platform::update_timers_and_animations();
-        let mut puffer = vec![Rgb8Pixel::default(); SZELES * MAGAS];
+        let mut puffer = vec![Rgb8Pixel::default(); SZELES * magassag];
         self.ablak.request_redraw();
         self.ablak.draw_if_needed(|rajzolo| {
             rajzolo.render(&mut puffer, SZELES);
@@ -257,6 +263,9 @@ impl Pad {
             .dispatch_event(WindowEvent::KeyReleased { text: shift });
     }
 }
+
+#[path = "elso_inditas_felulet_625_meres.rs"]
+mod meres_625;
 
 #[test]
 fn elso_indulaskor_a_parbeszed_a_picasapy_felirataival_jon_es_nem_olvas_kepet() -> Eredmeny {

@@ -21,7 +21,7 @@ const HATAR_SZAZALEK: usize = 5;
 const GENERATOR: &str = "elso_inditas_kep_picasapy.py";
 
 /// A PicasaPy-kép felvételekor rögzített hatókörök.
-const SZUK_HATOKOR: &str = "/proba/Documents\n/proba/Pictures\n/proba/Desktop";
+pub(super) const SZUK_HATOKOR: &str = "/proba/Documents\n/proba/Pictures\n/proba/Desktop";
 const SZELES_HATOKOR: &str = "/proba";
 
 /// Az állapot neve és a PicasaPyn mért párbeszéd-téglalap (x, y, szélesség, magasság).

@@ -25,8 +25,8 @@ use crate::{naplo, AppWindow, ElsoInditasAllapot};
 
 // A feliratok a PicasaPy `InitialScanDialog` fordításai (`picasapy_hu.ts`); a programnevet a
 // `programnev::felirat` cseréli.
-const CIM: &str = "PicasaPy";
-const KERDES: &str = "A PicasaPy készen áll arra, hogy képeket keressen a számítógépen";
+const CIM: &str = "PicaRust";
+const KERDES: &str = "A PicaRust készen áll arra, hogy képeket keressen a számítógépen";
 const SZUK_FELIRAT: &str = "Keresés csak a Dokumentumok és a Képek mappában, valamint az asztalon";
 const SZUK_RESZLET: &str =
     "Akkor válassza ezt az opciót, ha csak ezekben a mappákban tárolja képeit.";
@@ -45,7 +45,7 @@ futtatni a számítógépen, amely a kiterjesztett képadatokra is kiterjed. A m
 eddigi szerkesztéseket és elrendezéseket, de nem őrzi meg a kulcsszavakat. A keresés eltarthat \
 néhány percig.";
 const MEGNYUGTATAS: &str = "Miközben a program képeket keres, soha nem másolja vagy helyezi őket \
-új helyre. Az Eszközök menüből elérhető Mappakezelő eszközzel megadhatja, hogy a PicasaPy mely \
+új helyre. Az Eszközök menüből elérhető Mappakezelő eszközzel megadhatja, hogy a PicaRust mely \
 mappákat jelenítse meg";
 const FOLYTATAS_FELIRAT: &str = "Folytatás";
 
