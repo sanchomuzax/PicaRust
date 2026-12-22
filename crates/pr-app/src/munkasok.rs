@@ -147,6 +147,8 @@ pub enum Eredmeny {
         mappa: PathBuf,
         eredmeny: Result<String, String>,
     },
+    /// A képaláírás háttérbeli mentésének eredménye (#610).
+    FeliratMentes(crate::kepalairas_mentes::Mentve),
     /// Az albumlista; az induló üzenet hozza a mappafigyelőnek szánt forrást is.
     AlbumAdat(AlbumLista, Option<AlbumForras>),
     /// Három egymás utáni indexhiba után, az index frissítése nélkül összeállított albumlista.

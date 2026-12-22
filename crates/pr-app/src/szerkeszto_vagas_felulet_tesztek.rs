@@ -48,6 +48,9 @@ mod param_tesztek;
 #[path = "nezo_enter_584_tesztek.rs"]
 mod enter_584;
 
+#[path = "kepalairas_felulet_tesztek.rs"]
+mod kepalairas;
+
 struct VagasProba {
     ablak: Rc<MinimalSoftwareWindow>,
     app: AppWindow,

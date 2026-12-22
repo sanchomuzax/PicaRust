@@ -448,25 +448,7 @@ impl Kezelo {
             }
             Eredmeny::OlvasatlanMappak(mappak) => self.olvasatlan_mappak_erkeztek(app, mappak),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
-                let crate::albumok_olvasas::RejtettAdatok {
-                    mappak,
-                    kepek,
-                    sajat,
-                } = adatok;
-                self.racs_rejtett_adatai(app, kepek.clone(), sajat.clone());
-                let album_nezet = {
-                    let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-                    oldalsav.albumok.albumlista = oldalsav
-                        .albumok
-                        .albumlista
-                        .clone()
-                        .rejtett_adatokkal(mappak.clone(), kepek.clone(), sajat);
-                    oldalsav.rejtett_adatok_beallit(app, mappak, kepek);
-                    oldalsav.albumok.nezet()
-                };
-                if let Some(nezet) = album_nezet {
-                    self.album_nezetet_frissit(app, &nezet);
-                }
+                rejtett_kepek_felulet::adatok_erkeztek(self, app, adatok);
             }
             Eredmeny::RejtettMappak(Err(hiba)) => {
                 naplo(&format!("rejtett mappák újraolvasási hiba: {hiba}"));
@@ -477,6 +459,9 @@ impl Kezelo {
             Eredmeny::RejtettJelszoCsere(parbeszed) => {
                 rejtett_kepek_felulet::csere_valasz(self, app, parbeszed);
             }
+            Eredmeny::FeliratMentes(mentes) => erintett.extend(
+                nezo_felulet::kepalairas::mentes_kesz(app, &self.allapot, mentes),
+            ),
             Eredmeny::Nagy { .. }
             | Eredmeny::SzerkesztoKep { .. }
             | Eredmeny::SzerkesztoMentes { .. }
@@ -706,7 +691,11 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     oldalsav_felulet::esemenyhurokkal_kilepes(
-        || app.run(),
+        // a bezáráskor még a mezőben álló képaláírás is lemezre megy (#610)
+        || {
+            app.run()
+                .inspect(|()| app.global::<crate::KepalairasAllapot>().invoke_lezaras())
+        },
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
         kilepo_szerkeszto_munkas.as_ref(),
