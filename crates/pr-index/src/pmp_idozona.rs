@@ -112,7 +112,7 @@ impl Időzona {
 }
 
 /// A zónafájl átmenete szerinti UTC-eltolás, vagy `None`, ha SQLite-ra kell hagyatkozni.
-pub(crate) fn helyi_eltolas(masodperc: i64) -> Option<i32> {
+pub fn helyi_eltolas(masodperc: i64) -> Option<i32> {
     static IDOZONA: OnceLock<Option<Időzona>> = OnceLock::new();
     IDOZONA
         .get_or_init(|| zona_fajl_adat().and_then(|adat| Időzona::beolvas(&adat)))

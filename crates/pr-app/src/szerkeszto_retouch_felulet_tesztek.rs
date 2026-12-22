@@ -564,3 +564,60 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
     .join()
     .map_err(|_| "a felületi próba szála megszakadt".to_owned())?
 }
+
+#[test]
+fn az_ecsetkor_vagott_kepen_a_folt_merete() -> Result<(), String> {
+    // 720x500-as kép bal fele vágva (360x500). A néző képterülete
+    // 692x456, a vágott kép 328x456-ban jelenik meg, a nagyítás 0,912.
+    // Induló ecsettel (0,25) a kör sugara 100 * 0,25 * 0,912 = 22,8
+    // képpont; a teljes forrásszélességgel számolva csak 11,4 lenne,
+    // a kör nem mutatná a javított folt méretét (#615).
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("615-vagott-ecsetkor")?;
+    let album = alap.0.join("album");
+    let minta = RgbImage::from_pixel(720, 500, Rgb([180, 180, 180]));
+    let foto = foto_iras(&album.join("kep.png"), &minta, ImageFormat::Png)?;
+    std::fs::write(
+        album.join(".picasa.ini"),
+        "[kep.png]\nfilters=crop64=1,000000008000ffff;\ncrop=rect64(000000008000ffff)\n",
+    )
+    .map_err(|h| h.to_string())?;
+    let album_klon = album.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album_klon, &[foto])?;
+        let _ = p.rajzol();
+        let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(722.0, 144.0);
+        p.dupla_kattint(272.0 + cella_szel / 2.0, 306.0);
+        assert!(p.app.get_nezo_nyitva(), "dupla kattintásra nyíljon a néző");
+        p.varj("vágott kép betöltés", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+                && p.app.get_szerkeszto_allapot().van_mentett_vagas
+        })?;
+        p.kattint(59.0, 280.0);
+        let allapot = p.app.get_szerkeszto_allapot();
+        assert_eq!(allapot.aktiv_eszkoz, "retouch");
+        assert!(
+            (allapot.retouch_nagyitas - 0.912).abs() < 0.02,
+            "a nagyítás a vágott képhez tartozik: {}",
+            allapot.retouch_nagyitas
+        );
+        // Egér a festett kép közepére: az ecsetkör gyűrűje a középponttól
+        // mintegy 23 képpontra rajzolódik, nem 11-re.
+        p.eger_mozgatas(640.0, 317.0);
+        let kep = p.rajzol();
+        let sotet = |x: u32| kep.get_pixel(x, 317).0[0] < 60;
+        let bal = (560..640).rev().find(|&x| sotet(x));
+        let jobb = (641..720).find(|&x| sotet(x));
+        let (bal, jobb) = match (bal, jobb) {
+            (Some(bal), Some(jobb)) => (bal, jobb),
+            _ => return Err("az ecsetkör gyűrűje nem látszik".to_owned()),
+        };
+        let sugar = (jobb - bal) as f64 / 2.0;
+        assert!(
+            (19.0..=27.0).contains(&sugar),
+            "az ecsetkör sugara vágott képen: {sugar} (bal {bal}, jobb {jobb})"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a felületi próba szála megszakadt".to_owned())?
+}
