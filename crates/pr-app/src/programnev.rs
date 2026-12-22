@@ -588,7 +588,7 @@ mod tesztek {
         assert_eq!(
             hibak.len(),
             1,
-            "csak a programnev::felirat hívás argumentuma mentesülhet: {hibak:?}"
+            "csak a `programnev::felirat` hívás argumentuma mentesülhet: {hibak:?}"
         );
         Ok(())
     }
