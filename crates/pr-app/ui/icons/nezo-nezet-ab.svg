@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 27 15" width="27" height="15">
   <rect x="1" y="1.5" width="12" height="12" rx="1.5" fill="none" stroke="#5D5D5D" stroke-width="1.2"/>
   <rect x="14" y="1.5" width="12" height="12" rx="1.5" fill="none" stroke="#5D5D5D" stroke-width="1.2"/>
-  <text x="7" y="11" font-family="Arial, sans-serif" font-size="8" font-weight="700" text-anchor="middle" fill="#3d3d3d">A</text>
-  <text x="20" y="11" font-family="Arial, sans-serif" font-size="8" font-weight="700" text-anchor="middle" fill="#3d3d3d">B</text>
+  <path d="M3.7 11 5.5 5h3L10.3 11M5 8.6h4" fill="none" stroke="#3d3d3d" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path fill="#3d3d3d" fill-rule="evenodd" d="M17.4 5h2.7c1.9 0 2.9.8 2.9 2 0 .9-.5 1.5-1.3 1.8.9.2 1.4.8 1.4 1.7 0 1.4-1.1 2.2-3 2.2h-2.7Zm1.7 1.3v1.8h.9c.8 0 1.2-.3 1.2-.9s-.4-.9-1.2-.9Zm0 3.1v1.9h1.1c.9 0 1.3-.3 1.3-.9s-.4-1-1.3-1Z"/>
 </svg>

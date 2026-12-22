@@ -101,12 +101,68 @@ fn megszakitott_nyillenytartas_utan_leall_az_ismetles() -> Result<(), String> {
         pad.proba
             .app
             .window()
-            .dispatch_event(slint::platform::WindowEvent::PointerExited);
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(700.0, 52.0),
+            });
         pad.idofuttatas(std::time::Duration::from_millis(450));
         assert_eq!(
             pad.proba.kezelo.allapot.borrow().nezett,
             Some(1),
-            "a PointerEventKind::cancel állítsa le a nyíl ismétlését",
+            "a gombról lenyomva lecsúszó mutató állítsa le a nyíl ismétlését",
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn lapozas_fuggo_retuscelpont_utan_a_retus_nyitva_marad() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("609-retus-lapozas")?;
+        {
+            let mut szerkeszto = pad.proba.kezelo.szerkeszto.borrow_mut();
+            szerkeszto.set_aktiv_eszkoz("retouch");
+            szerkeszto.retouch_megnyitasa();
+            assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
+            assert!(szerkeszto.retouch_fuggo_cel().is_some());
+            pad.proba
+                .app
+                .set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+        }
+        pad.kovetkezo(1)?;
+        pad.proba.varj(
+            "az új kép retusálási állapotának betöltése",
+            |proba| proba.app.get_szerkeszto_allapot().szerkesztheto,
+        )?;
+        assert_eq!(
+            pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+            "retouch",
+            "függő célpont eldobása mellett a retusálás maradjon nyitva",
+        );
+        assert!(!pad.proba.app.get_szerkeszto_allapot().retouch_cel_van);
+        Ok(())
+    })
+}
+
+#[test]
+fn lapozas_fuggo_retuscelpont_nelkul_is_nyitva_hagyja_a_retust() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("609-retus-lapozas-cel-nelkul")?;
+        {
+            let mut szerkeszto = pad.proba.kezelo.szerkeszto.borrow_mut();
+            szerkeszto.retouch_megnyitasa();
+            pad.proba
+                .app
+                .set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+        }
+        pad.kovetkezo(1)?;
+        pad.proba.varj(
+            "az új kép retusálási állapotának betöltése",
+            |proba| proba.app.get_szerkeszto_allapot().szerkesztheto,
+        )?;
+        assert_eq!(
+            pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+            "retouch",
+            "függő célpont nélkül is maradjon nyitva a retusálás lapozáskor",
         );
         Ok(())
     })
@@ -161,9 +217,10 @@ fn diavetites_utan_a_vagaseszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), Str
         let dia = pad.proba.app.global::<crate::DiavetitesAllapot>();
         dia.invoke_kovetkezo();
         dia.invoke_kilepes();
-        pad.proba.varj("az új kép szerkesztőjének betöltése", |proba| {
-            proba.app.get_szerkeszto_allapot().szerkesztheto
-        })?;
+        pad.proba
+            .varj("az új kép szerkesztőjének betöltése", |proba| {
+                proba.app.get_szerkeszto_allapot().szerkesztheto
+            })?;
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
@@ -190,9 +247,10 @@ fn diavetites_utan_a_retusaleszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), S
         let dia = pad.proba.app.global::<crate::DiavetitesAllapot>();
         dia.invoke_kovetkezo();
         dia.invoke_kilepes();
-        pad.proba.varj("az új kép retusálási állapotának betöltése", |proba| {
-            proba.app.get_szerkeszto_allapot().szerkesztheto
-        })?;
+        pad.proba.varj(
+            "az új kép retusálási állapotának betöltése",
+            |proba| proba.app.get_szerkeszto_allapot().szerkesztheto,
+        )?;
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
