@@ -273,11 +273,33 @@ fn metaadat_atvitel_tajolas_xmp_iptc() -> Result<(), String> {
     let szegmensek = super::metaadat::szegmensek(&kapott);
     let markerek: Vec<u8> = szegmensek.iter().take(5).map(|(m, _)| *m).collect();
     assert_eq!(markerek, [0xE0, 0xE1, 0xE1, 0xED, 0xE1]);
-    // az EXIF tájolása 1, az IFD-lánc elvágva: a forrás bélyegképe (IFD1,
-    // a 82. bájt) nem érhető el, ahogy a PicasaPy sem viszi át
-    let mut vart_exif = exif_szegmens(1);
-    vart_exif[4 + 6 + 46..4 + 6 + 50].fill(0);
-    assert_eq!(szegmensek[1].1, vart_exif.as_slice());
+    // az EXIF tájolása 1, a mezők frissülnek, a Make megmarad, a forrás
+    // bélyegképe (IFD1) nem érhető el, ahogy a PicasaPy sem viszi át
+    let exif = String::from_utf8_lossy(szegmensek[1].1);
+    assert!(exif.contains("TesztKamera"), "{exif}");
+    assert!(exif.contains("PicasaPy"), "{exif}");
+    assert!(exif.contains("0220"), "{exif}");
+    let tiff = &szegmensek[1].1[10..];
+    let szam = |h: usize, n: usize| -> Option<u32> {
+        tiff.get(h..h + n)
+            .map(|b| b.iter().rev().fold(0u32, |a, x| (a << 8) | u32::from(*x)))
+    };
+    let ifd0 = szam(4, 4).ok_or("nincs IFD0")? as usize;
+    let darab = szam(ifd0, 2).ok_or("nincs darab")? as usize;
+    assert_eq!(szam(ifd0 + 2 + darab * 12, 4), Some(0));
+    let mezo = |tag: u32| {
+        (0..darab).find_map(|i| {
+            let h = ifd0 + 2 + i * 12;
+            (szam(h, 2) == Some(tag)).then_some(h + 8)
+        })
+    };
+    assert_eq!(mezo(0x0112).and_then(|h| szam(h, 2)), Some(1));
+    let d = mezo(0x0132).and_then(|h| szam(h, 4)).ok_or("nincs dátum")? as usize;
+    let datum = String::from_utf8_lossy(&tiff[d..d + 19]);
+    assert!(
+        datum.starts_with("20") && !datum.starts_with("2020"),
+        "{datum}"
+    );
     let kapott_xmp = String::from_utf8_lossy(szegmensek[2].1);
     assert!(!kapott_xmp.contains("2020-01-02T03:04:05"), "{kapott_xmp}");
     assert!(kapott_xmp.contains("xmp:ModifyDate=\"20"), "{kapott_xmp}");
@@ -337,5 +359,40 @@ fn metaadat_hibanal_bajtmasolas_es_nem_jpeg_forras() -> Result<(), String> {
         assert!(!friss.contains("2020-01-02"), "{friss}");
         assert_eq!(friss.matches("2026-12-20T07:30:00+01:00").count(), regi.matches("2020-01-02").count());
     }
+    Ok(())
+}
+#[test]
+fn metaadat_hianyzo_exif_es_xmp_letrejon() -> Result<(), String> {
+    let tar = Tar::uj("metaadat-uj")?;
+    kep(&tar.f("ures.jpg"), 640, 480)?;
+    kep(&tar.f("alap.jpg"), 640, 480)?;
+    let csak_exif = szegmensekkel(&bajtok(&tar.f("alap.jpg"))?, &[exif_szegmens(1)]);
+    fs::write(tar.f("csak-exif.jpg"), &csak_exif).map_err(|e| e.to_string())?;
+    let j = fut(
+        &tar,
+        &["ures.jpg", "csak-exif.jpg"],
+        &tar.cel(),
+        &merettel(320),
+    );
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    // metaadat nélküli forrás: új EXIF és a mért alakú új XMP is létrejön
+    let ures = bajtok(&tar.cel().join("ures.jpg"))?;
+    let sz = super::metaadat::szegmensek(&ures);
+    assert_eq!(
+        sz.iter().take(3).map(|(m, _)| *m).collect::<Vec<_>>(),
+        [0xE0, 0xE1, 0xE1]
+    );
+    let exif = String::from_utf8_lossy(sz[1].1);
+    assert!(exif.contains("PicasaPy") && exif.contains("0220"), "{exif}");
+    let xmp = String::from_utf8_lossy(sz[2].1);
+    assert!(xmp.contains("dc:creator"), "{xmp}");
+    assert!(xmp.contains("exif:DateTimeOriginal=\"20"), "{xmp}");
+    assert!(xmp.contains("xmp:ModifyDate=\"20"), "{xmp}");
+    // EXIF-es, XMP nélküli forrás: az új XMP csak a módosítás dátuma
+    let csak = bajtok(&tar.cel().join("csak-exif.jpg"))?;
+    let sz = super::metaadat::szegmensek(&csak);
+    let xmp = String::from_utf8_lossy(sz[2].1);
+    assert!(xmp.contains("xmp:ModifyDate=\"20"), "{xmp}");
+    assert!(!xmp.contains("dc:creator"), "{xmp}");
     Ok(())
 }
