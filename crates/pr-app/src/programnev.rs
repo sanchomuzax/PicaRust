@@ -562,7 +562,7 @@ mod tesztek {
         let sor = forras
             .lines()
             .find(|sor| sor.contains("programnev::felirat("))
-            .ok_or_else(|| "a valódi elsőindítás-forrásból hiányzik a programnev hívás".to_owned())?;
+            .ok_or_else(|| "az első indítás forrásában nincs `programnev::felirat` hívás".to_owned())?;
         let hibas_sor = format!("{sor} let masik = \"PicasaPy\";");
         let hibak = forrasban_indokolatlan_felirat("src/elso_inditas_felulet.rs", &hibas_sor);
         assert_eq!(
