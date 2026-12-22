@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::munkasok::{Foto, Mappa};
+use pr_index::Index;
+
 use super::*;
 
 struct TesztKonyvtar(PathBuf);
@@ -67,6 +70,79 @@ fn az_indexmunkaba_vitt_mappa_kilepeskor_is_tsvbe_kerul_538() -> Result<(), Stri
             ujabb_kep: false,
         }],
         "a már elindított indexmunka befejezése előtt is meg kell őrizni a törlést"
+    );
+    Ok(())
+}
+
+#[test]
+fn indexkieses_alatti_megnyitas_torlesi_hibaja_ujraprobalhato_538() -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa_ut = konyvtar.0.join("megnyitott mappa");
+    std::fs::create_dir_all(&mappa_ut).map_err(|hiba| hiba.to_string())?;
+    let kep_ut = mappa_ut.join("kep.jpg");
+    std::fs::write(&kep_ut, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    let mappa = Mappa {
+        ut: mappa_ut.clone(),
+        nev: "megnyitott mappa".to_owned(),
+        fotok: vec![Foto {
+            ut: kep_ut,
+            meret: 8,
+            mtime_ns: 1,
+        }],
+    };
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index.frissit(&[mappa]).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasatlanra_allit(&mappa_ut)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+
+    let mentett_index = konyvtar.0.join("index.sqlite.bak");
+    std::fs::rename(&index_ut, &mentett_index).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    let (ki, be) = std::sync::mpsc::channel();
+    let mut torlo = OlvasatlanTorlo::uj(index_ut.clone(), ki);
+    torlo.torol(mappa_ut.clone());
+
+    let elso = match be
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|hiba| format!("az indexkiesési törlés nem fejeződött be: {hiba}"))?
+    {
+        Eredmeny::OlvasottraAllitva(eredmeny) => eredmeny,
+        _ => return Err("váratlan törlési eredmény érkezett".to_owned()),
+    };
+    assert!(elso.is_err(), "az elérhetetlen index törlése hibázzon");
+    torlo.kesz(&elso);
+    assert!(
+        torlo.varakozas().torlesre_varo_mappak().contains(&mappa_ut),
+        "a hibázott megnyitást meg kell őrizni az index helyreállásáig"
+    );
+
+    std::fs::remove_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    std::fs::rename(&mentett_index, &index_ut).map_err(|hiba| hiba.to_string())?;
+    torlo.ujratorlendo_indit();
+    let masodik = match be
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|hiba| format!("a helyreállás utáni törlés nem futott le: {hiba}"))?
+    {
+        Eredmeny::OlvasottraAllitva(eredmeny) => eredmeny,
+        _ => return Err("váratlan újrapróbálási eredmény érkezett".to_owned()),
+    };
+    assert!(masodik.is_ok(), "a helyreállt indexben újra kell próbálni");
+    torlo.kesz(&masodik);
+
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    assert!(
+        !index
+            .olvasatlan_mappak()
+            .map_err(|hiba| hiba.to_string())?
+            .contains(&mappa_ut),
+        "a megnyitott mappa az index helyreállása után ne legyen olvasatlan"
+    );
+    assert!(
+        !torlo.varakozas().torlesre_varo_mappak().contains(&mappa_ut),
+        "a sikeres újrapróbálás törölje a függő megnyitást"
     );
     Ok(())
 }

@@ -58,6 +58,7 @@ pub(crate) struct AlbumForras {
     index_elmaradt: bool,
     utolso_index_frissult: bool,
     olvasatlan_potlas_jelentendo: bool,
+    fuggoben_ujabb_kep_mentes_elakadt: HashSet<PathBuf>,
     indexhiba_varakozas: Duration,
     kovetkezo_indexproba: Option<Instant>,
     #[cfg(test)]
@@ -77,6 +78,7 @@ impl AlbumForras {
             index_elmaradt: false,
             utolso_index_frissult: false,
             olvasatlan_potlas_jelentendo: false,
+            fuggoben_ujabb_kep_mentes_elakadt: HashSet::new(),
             indexhiba_varakozas: INDEX_PROBA_VARAKOZAS_KEZDETI,
             kovetkezo_indexproba: None,
             #[cfg(test)]
@@ -220,21 +222,44 @@ impl AlbumForras {
         self.csillagos.clone()
     }
 
-    fn indexbol(&self, mappak: &[Mappa]) -> Result<IndexEredmeny, Hiba> {
+    fn indexbol(&mut self, mappak: &[Mappa]) -> Result<IndexEredmeny, Hiba> {
         // az őr az index lezárása után enged tovább
         let _sor = index_sor::sorra_var(&self.index_ut);
         let mut index = Index::megnyit(&self.index_ut)?;
-        let fuggoben_olvasott = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&self.index_ut);
+        let mut fuggoben_olvasott =
+            crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&self.index_ut);
+        let fuggoben_mappak: HashSet<PathBuf> = fuggoben_olvasott
+            .iter()
+            .map(|tetel| tetel.mappa.clone())
+            .collect();
+        self.fuggoben_ujabb_kep_mentes_elakadt
+            .retain(|mappa| fuggoben_mappak.contains(mappa));
+        for tetel in &mut fuggoben_olvasott {
+            tetel.ujabb_kep |= self
+                .fuggoben_ujabb_kep_mentes_elakadt
+                .contains(&tetel.mappa);
+        }
         let (utolag_olvasottra, ujabb_kepek) =
             utolag_olvasottra_mappak(&index, mappak, &fuggoben_olvasott)?;
         if !ujabb_kepek.is_empty() {
-            if let Err(hiba) = crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
+            match crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
                 &self.index_ut,
                 &ujabb_kepek,
             ) {
-                naplo(&format!(
-                    "a függő olvasott mappák újabb képjelölése nem sikerült: {hiba}"
-                ));
+                Ok(()) => {
+                    for tetel in &ujabb_kepek {
+                        self.fuggoben_ujabb_kep_mentes_elakadt.remove(&tetel.mappa);
+                    }
+                }
+                Err(hiba) => {
+                    for tetel in &ujabb_kepek {
+                        self.fuggoben_ujabb_kep_mentes_elakadt
+                            .insert(tetel.mappa.clone());
+                    }
+                    naplo(&format!(
+                        "a függő olvasott mappák újabb képjelölése nem sikerült: {hiba}"
+                    ));
+                }
             }
         }
         index.frissit(mappak)?;

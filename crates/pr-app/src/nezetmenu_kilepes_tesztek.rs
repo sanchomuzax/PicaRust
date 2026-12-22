@@ -188,7 +188,7 @@ fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() ->
         "a kilépés nem várta meg a határidőt: {osszesen:?}"
     );
     assert!(
-        osszesen < Duration::from_millis(2700),
+        osszesen <= Duration::from_millis(2000),
         "a beállításmentés és a törlés külön-külön várt a határidőre: {osszesen:?}"
     );
     Ok(())

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use pr_index::Index;
 
 use crate::munkasok::Eredmeny;
-use crate::{index_sor, naplo, prioritas};
+use crate::{index_sor, naplo, oldalsav, prioritas};
 
 const FUGGOBEN_OLVASOTT_FAJL: &str = "fuggoben_olvasott.tsv";
 
@@ -27,6 +27,7 @@ pub(crate) struct OlvasatlanTorlesVarakozas {
     index_ut: PathBuf,
     aktiv: Arc<(Mutex<usize>, Condvar)>,
     varando: Arc<AtomicBool>,
+    kilepesi_varakozas_elindult: Arc<AtomicBool>,
     ujratorlendo: Arc<Mutex<UjratorlendoLista>>,
     indexben_torlesre_varo: Arc<Mutex<UjratorlendoLista>>,
 }
@@ -37,6 +38,7 @@ impl OlvasatlanTorlesVarakozas {
             index_ut,
             aktiv: Arc::new((Mutex::new(0), Condvar::new())),
             varando: Arc::new(AtomicBool::new(false)),
+            kilepesi_varakozas_elindult: Arc::new(AtomicBool::new(false)),
             ujratorlendo: Arc::new(Mutex::new(HashMap::new())),
             indexben_torlesre_varo: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -111,6 +113,12 @@ impl OlvasatlanTorlesVarakozas {
         let (aktiv, kesz) = &*self.aktiv;
         let mut aktiv = aktiv.lock().unwrap_or_else(PoisonError::into_inner);
         if *aktiv == 0 {
+            return None;
+        }
+        if self
+            .kilepesi_varakozas_elindult
+            .swap(true, Ordering::AcqRel)
+        {
             return None;
         }
         let hatar = Instant::now() + hatarido;
@@ -213,7 +221,15 @@ impl OlvasatlanTorlo {
     /// Háttérszálon törli a mappa jelölését az indexben; az eredmény `OlvasottraAllitva`
     /// eseményként érkezik vissza.
     pub(crate) fn torol(&mut self, mappa: PathBuf) {
-        self.torol_mappat(mappa, None);
+        let kulcs = oldalsav::osszehasonlito_alak(&mappa.to_string_lossy());
+        let kepek = self
+            .varakozas
+            .ujratorlendo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&kulcs)
+            .map_or_else(Vec::new, |(_, kepek)| kepek.clone());
+        self.torol_mappat(mappa, Some((kulcs, kepek)));
     }
 
     fn torol_mappat(&mut self, mappa: PathBuf, ujratorlendo: Option<(String, Vec<PathBuf>)>) {
@@ -235,14 +251,29 @@ impl OlvasatlanTorlo {
             .spawn(move || {
                 let _befejezo = OlvasatlanTorlesBefejezo(varakozas.clone());
                 prioritas::sajat_szal(prioritas::HATTER);
+                let szal_hibakor_mappa = mappa.clone();
                 let eredmeny = olvasottra_allit(&index_ut, &mappa);
-                if eredmeny.is_ok() {
-                    if let Some((kulcs, _)) = szal_ujratorlendo {
+                if let Some((kulcs, kepek)) = szal_ujratorlendo {
+                    if eredmeny.is_ok() {
                         varakozas
                             .indexben_torlesre_varo
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .remove(&kulcs);
+                    } else {
+                        let mut ujratorlendo = varakozas
+                            .ujratorlendo
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner);
+                        let (_, meglevokepek) = ujratorlendo
+                            .entry(kulcs)
+                            .or_insert_with(|| (szal_hibakor_mappa, Vec::new()));
+                        for kep in kepek {
+                            if !meglevokepek.contains(&kep) {
+                                meglevokepek.push(kep);
+                            }
+                        }
+                        varakozas.varando.store(true, Ordering::Release);
                     }
                 }
                 let _ = ki.send(Eredmeny::OlvasottraAllitva(eredmeny));

@@ -531,6 +531,17 @@ fn az_olvasatlan_fuggo_fajl_irasi_hibaja_nem_hagyja_ki_az_indexfrissitest_538() 
         HashSet::from([mappak[0].ut.clone()]),
         "az új kép frissítése és olvasatlan jelölése a függőfájl hibája ellenére is fusson le"
     );
+    drop(index);
+
+    let _ = forras
+        .frissites(&mappak, true)
+        .ok_or("a második indexfrissítés nem futott le")?;
+    let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        index.olvasatlan_mappak().map_err(|hiba| hiba.to_string())?,
+        HashSet::from([mappak[0].ut.clone()]),
+        "a következő indexfrissítés nem törölheti a sikertelenül mentett újkép-jelölést"
+    );
     Ok(())
 }
 

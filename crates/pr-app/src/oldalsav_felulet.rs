@@ -726,7 +726,8 @@ pub(super) fn varj_kilepeskor(
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
-    let hatar = std::time::Instant::now() + KILEPESI_MENTES_HATARIDO;
+    let hatar = std::time::Instant::now()
+        + KILEPESI_MENTES_HATARIDO.saturating_sub(std::time::Duration::from_millis(50));
     let _ = varakozas.map(OlvasatlanTorlesVarakozas::kilepo_munkat_indit);
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
