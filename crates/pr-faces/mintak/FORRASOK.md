@@ -9,4 +9,4 @@ A képek az `elvarasok/egyeb/arcok_6386/` készletből valók, eredetük a Wikim
 | `minta-3.jpg` | `portre-4-280-poszter-szemuveg.jpg` | közkincs | `1968_"Grazie_zia"_-_Lisa_Gastoni,_close-up.jpg` |
 | `minta-4.jpg` | nincs | saját, mesterséges színátmenet | nincs |
 
-A 2. és a 3. kép mesterséges tesztváltozat, poszterizálva és sötét szemüveglencsével.
+A 2. és a 3. kép mesterséges tesztváltozat, kevesebb színnel és sötét szemüveglencsével.
