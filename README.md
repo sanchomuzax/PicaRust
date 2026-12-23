@@ -41,3 +41,8 @@ a `licencek` mappába teszi). Copyright 2020 The Open Sans Project Authors
 Az eszköztippek beágyazott Liberation Sans betűje (Regular) szintén SIL OFL 1.1, a szövege a
 `crates/pr-app/ui/fonts/OFL-Liberation.txt` fájlban van (a telepítő ezt is mellé teszi).
 Copyright (c) 2010 Google Corporation, copyright (c) 2012 Red Hat, Inc.
+
+A letölthető Windows-csomagban a program mellett van a YuNet arckereső modell (`yunet.onnx`, MIT,
+Copyright (c) 2020 Shiqi Yu, forrás: `crates/pr-faces/modell/`) és az ONNX Runtime 1.22
+(`onnxruntime.dll`, MIT, Copyright (c) Microsoft Corporation). A licencszövegek a csomag
+`licencek` mappájában vannak.
