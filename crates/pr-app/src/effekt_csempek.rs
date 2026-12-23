@@ -101,6 +101,15 @@ pub(crate) struct CsempeMunkas {
 
 impl CsempeMunkas {
     pub(crate) fn indit(eredmeny_ki: Sender<Eredmeny>) -> Self {
+        Self::indit_figyelve(eredmeny_ki, |_| {})
+    }
+
+    /// A `feldolgozva` minden feldolgozott kérés után megkapja, hogy a számolás összeomlott-e:
+    /// a próba ebből tudja, hogy a szál már túl van a kérésen, időre várás nélkül.
+    fn indit_figyelve(
+        eredmeny_ki: Sender<Eredmeny>,
+        feldolgozva: impl Fn(bool) + Send + 'static,
+    ) -> Self {
         let (ki, be) = mpsc::channel::<Option<Kerelem>>();
         std::thread::spawn(move || {
             // a látható fülre a felhasználó vár, ezért nem a legalacsonyabb szint
@@ -121,10 +130,11 @@ impl CsempeMunkas {
                 }
                 if let Some(kerelem) = uzenet {
                     // az összeomló számolás csak ezt a kérést viszi el, a szálat nem (#658)
-                    varakozo = catch_unwind(AssertUnwindSafe(|| {
+                    let szamolas = catch_unwind(AssertUnwindSafe(|| {
                         szamol(&kerelem, &be, &eredmeny_ki, &tar, &mut forrasok)
-                    }))
-                    .unwrap_or_else(|_| {
+                    }));
+                    feldolgozva(szamolas.is_err());
+                    varakozo = szamolas.unwrap_or_else(|_| {
                         crate::naplo("az effektcsempék számolása váratlanul leállt");
                         None
                     });
@@ -645,22 +655,40 @@ mod tesztek {
         let eredeti = Arc::new(RgbImage::from_pixel(64, 48, ZOLD));
         eredeti.save(&foto).map_err(|hiba| hiba.to_string())?;
         let (ki, eredmenyek) = mpsc::channel();
-        let munkas = CsempeMunkas::indit(ki);
+        let (feldolgozva_ki, feldolgozva) = mpsc::channel();
+        let munkas = CsempeMunkas::indit_figyelve(ki, move |osszeomlott| {
+            let _ = feldolgozva_ki.send(osszeomlott);
+        });
+        let varakozas = std::time::Duration::from_secs(60);
         let osszeomlo = kerelem(&eredeti, &foto, crate::szerkeszto_tar::TESZT_OSSZEOMLAS);
         munkas
             .ki
             .send(Some(osszeomlo))
             .map_err(|_| "a csempeszál nem fogad kérést".to_owned())?;
-        // a szálnak el kell jutnia az összeomló kérésig, mielőtt a következő felülírná
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        // a szál maga jelzi, hogy túl van az összeomló kérésen: a következő kérés csak ezután
+        // megy, így nem írhatja felül, és az összeomlás biztosan megtörtént
+        assert_eq!(
+            feldolgozva.recv_timeout(varakozas),
+            Ok(true),
+            "az első kérés számolásának össze kell omlania"
+        );
+        assert!(
+            eredmenyek.try_recv().is_err(),
+            "az összeomlott kérés nem ad csempeképet"
+        );
         munkas
             .ki
             .send(Some(kerelem(&eredeti, &foto, "sepia=1;")))
             .map_err(|_| "a csempeszál az összeomlás után nem fogad kérést".to_owned())?;
         let elso = eredmenyek
-            .recv_timeout(std::time::Duration::from_secs(60))
+            .recv_timeout(varakozas)
             .map_err(|hiba| format!("az összeomlás után nem készült csempekép: {hiba}"))?;
         assert!(matches!(elso, Eredmeny::EffektCsempe(csempe) if csempe.kulcs.lanc == "sepia=1;"));
+        assert_eq!(
+            feldolgozva.recv_timeout(varakozas),
+            Ok(false),
+            "a következő kérés számolása épen lefut"
+        );
         Ok(())
     }
 

@@ -138,9 +138,68 @@ fn tarbol(tar: &Reszeredmenyek, kep: &Arc<RgbImage>, sz: &Szerkeszto) -> Result<
         .ok_or_else(|| "a számolás megszakadt".to_owned())
 }
 
-/// A szerkesztő eszközei a panelek valódi műveleteivel: kiegyenesítés, vágás, retusálás,
-/// vörösszem, finomhangolás és derítőfény. Mindegyik után a lánc képe a tárból készül: a lépés
-/// akkor került a képre, ha a láncban ott van, és a számolás nem jelez kimaradt lépést.
+/// A szerkesztő eszközeinek száma az [`eszkozt_rak`] sorrendjében.
+const ESZKOZOK: usize = 6;
+
+/// A szerkesztő egy eszköze a panel valódi műveleteivel: kiegyenesítés, vágás, retusálás,
+/// vörösszem, finomhangolás vagy derítőfény. A név, a lánc tagjának kezdete és az, hogy az eszköz
+/// rögzített-e lépést.
+fn eszkozt_rak(szerkeszto: &mut Szerkeszto, eszkoz: usize) -> (&'static str, &'static str, bool) {
+    match eszkoz {
+        0 => ("Kiegyenesítés", "tilt=", szerkeszto.tilt_veglegesitese(0.3)),
+        1 => {
+            let keret = VagasKeret {
+                bal: 0.1,
+                felso: 0.1,
+                jobb: 0.9,
+                also: 0.9,
+            };
+            let meret = szerkeszto.forras_meret();
+            (
+                "Vágás",
+                "crop64=",
+                szerkeszto.vagas_alkalmazasa(keret, meret),
+            )
+        }
+        2 => {
+            szerkeszto.retouch_megnyitasa();
+            let _ = szerkeszto.retouch_kattintas(0.3, 0.3);
+            let folt = szerkeszto.retouch_kattintas(0.6, 0.6).is_some();
+            (
+                "Retusálás",
+                "retouch=",
+                folt && szerkeszto.retouch_alkalmazasa(),
+            )
+        }
+        3 => {
+            szerkeszto.set_aktiv_eszkoz("redeye");
+            let _ = szerkeszto.vorosszem_nyitas();
+            let regio = szerkeszto
+                .vorosszem_regio_hozzaadasa(0.4, 0.4, 0.15, 0.15)
+                .is_some();
+            let rogzitett = regio && szerkeszto.vorosszem_alkalmazasa();
+            szerkeszto.set_aktiv_eszkoz("");
+            ("Vörösszem", "redeye=", rogzitett)
+        }
+        4 => {
+            let _ = szerkeszto.finom_elonezet_muvelettel("finom-fill", 0.3);
+            let _ = szerkeszto.finom_elonezet_muvelettel("finom-shadows", 0.2);
+            (
+                "Finomhangolás",
+                "finetune",
+                szerkeszto.finom_veglegesitese(),
+            )
+        }
+        _ => (
+            "Derítőfény",
+            "fill=",
+            szerkeszto.deritofeny_veglegesitese(0.4),
+        ),
+    }
+}
+
+/// A hat eszköz egymás után. Mindegyik után a lánc képe a tárból készül: a lépés akkor került a
+/// képre, ha a láncban ott van, és a számolás nem jelez kimaradt lépést.
 fn eszkozoket_rak(
     szerkeszto: &mut Szerkeszto,
     tar: &Reszeredmenyek,
@@ -148,58 +207,8 @@ fn eszkozoket_rak(
     leletek: &mut Vec<String>,
 ) -> Result<usize, String> {
     let mut lepesek = 0;
-    for eszkoz in 0..6 {
-        let (nev, tag, sikerult) = match eszkoz {
-            0 => ("Kiegyenesítés", "tilt=", szerkeszto.tilt_veglegesitese(0.3)),
-            1 => {
-                let keret = VagasKeret {
-                    bal: 0.1,
-                    felso: 0.1,
-                    jobb: 0.9,
-                    also: 0.9,
-                };
-                let meret = szerkeszto.forras_meret();
-                (
-                    "Vágás",
-                    "crop64=",
-                    szerkeszto.vagas_alkalmazasa(keret, meret),
-                )
-            }
-            2 => {
-                szerkeszto.retouch_megnyitasa();
-                let _ = szerkeszto.retouch_kattintas(0.3, 0.3);
-                let folt = szerkeszto.retouch_kattintas(0.6, 0.6).is_some();
-                (
-                    "Retusálás",
-                    "retouch=",
-                    folt && szerkeszto.retouch_alkalmazasa(),
-                )
-            }
-            3 => {
-                szerkeszto.set_aktiv_eszkoz("redeye");
-                let _ = szerkeszto.vorosszem_nyitas();
-                let regio = szerkeszto
-                    .vorosszem_regio_hozzaadasa(0.4, 0.4, 0.15, 0.15)
-                    .is_some();
-                let rogzitett = regio && szerkeszto.vorosszem_alkalmazasa();
-                szerkeszto.set_aktiv_eszkoz("");
-                ("Vörösszem", "redeye=", rogzitett)
-            }
-            4 => {
-                let _ = szerkeszto.finom_elonezet_muvelettel("finom-fill", 0.3);
-                let _ = szerkeszto.finom_elonezet_muvelettel("finom-shadows", 0.2);
-                (
-                    "Finomhangolás",
-                    "finetune",
-                    szerkeszto.finom_veglegesitese(),
-                )
-            }
-            _ => (
-                "Derítőfény",
-                "fill=",
-                szerkeszto.deritofeny_veglegesitese(0.4),
-            ),
-        };
+    for eszkoz in 0..ESZKOZOK {
+        let (nev, tag, sikerult) = eszkozt_rak(szerkeszto, eszkoz);
         lepesek += 1;
         if !sikerult {
             leletek.push(format!("{nev}: az eszköz nem rögzített lépést"));
@@ -474,9 +483,32 @@ fn a_reszeredmenyes_es_a_teljes_ujraszamolas_keppontra_azonos_658() -> Result<()
     Ok(())
 }
 
-/// A PicasaPy ugyanazon három hosszú láncának kimenetéhez mért eltérés. A láncok a katalógus
-/// csempebejegyzései három csoportban (együtt minden effekt); a referenciát a
-/// `crates/pr-app/tests/hosszu_lanc_picasapy.py` állítja elő.
+/// Ennyi képpont térhet el a PicasaPy kimenetétől a három hosszú láncon. A mérés mindhárom
+/// láncon 0 eltérő képpont (2026-12-22 és 2026-12-23, a Colab-sor Linux gépén), az effektek
+/// pedig egyenként is pontos egyezéssel vannak a PicasaPy tábláihoz kötve a `pr-render`
+/// elvárásaiban, a CI Linux és Windows gépén is. Pontos lépések lánca pontos, kerekítési
+/// tartalékra nincs ok: egyetlen eltérő képpont is hiba.
+const PICASAPY_TURES_KEPPONT: usize = 0;
+
+/// Csatornánkénti legnagyobb eltérés képpontonként; a két kép mérete azonos.
+fn keppont_kulonbsegek(sajat: &RgbImage, masik: &RgbImage) -> Vec<u8> {
+    sajat
+        .pixels()
+        .zip(masik.pixels())
+        .map(|(egyik, masik)| {
+            (0..3)
+                .map(|c| egyik.0[c].abs_diff(masik.0[c]))
+                .max()
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+/// A PicasaPy ugyanazon három hosszú láncának kimenetéhez mért eltérés, képpontra. A láncok a
+/// katalógus csempebejegyzései három csoportban (együtt minden effekt); a referenciát a
+/// `crates/pr-app/tests/hosszu_lanc_picasapy.py` állítja elő. A próba a mért eltérést kiírja, és
+/// a [`PICASAPY_TURES_KEPPONT`] fölötti eltérésre elbukik. Rontás-kontroll: az első lépése nélkül
+/// számolt lánc képének el kell térnie a referenciától, különben az egyezés semmit nem bizonyít.
 #[test]
 fn a_harom_hosszu_lanc_elterese_a_picasapytol_658() -> Result<(), String> {
     let szoveg = |hiba: image::ImageError| hiba.to_string();
@@ -526,17 +558,15 @@ fn a_harom_hosszu_lanc_elterese_a_picasapytol_658() -> Result<(), String> {
             ));
             continue;
         }
-        let kulonbsegek: Vec<u8> = szamolt
-            .kep
-            .pixels()
-            .zip(picasapy.pixels())
-            .map(|(sajat, masik)| {
-                (0..3)
-                    .map(|c| sajat.0[c].abs_diff(masik.0[c]))
-                    .max()
-                    .unwrap_or(0)
-            })
-            .collect();
+        let szinek: std::collections::HashSet<[u8; 3]> =
+            picasapy.pixels().map(|keppont| keppont.0).collect();
+        if szinek.len() < 256 {
+            hibak.push(format!(
+                "{nev}: a referencia csak {} színű, az egyezés nem mond semmit",
+                szinek.len()
+            ));
+        }
+        let kulonbsegek = keppont_kulonbsegek(&szamolt.kep, &picasapy);
         let osszes = kulonbsegek.len().max(1);
         let eltero = kulonbsegek.iter().filter(|&&k| k > 0).count();
         let nyolc_folott = kulonbsegek.iter().filter(|&&k| k > 8).count();
@@ -548,8 +578,195 @@ fn a_harom_hosszu_lanc_elterese_a_picasapytol_658() -> Result<(), String> {
             picasapy.width(),
             picasapy.height()
         ));
+        if eltero > PICASAPY_TURES_KEPPONT {
+            hibak.push(format!(
+                "{nev}: {eltero} képpont eltér a PicasaPy-tól, a tűrés {PICASAPY_TURES_KEPPONT}"
+            ));
+        }
+        // rontás-kontroll: egy kihagyott lépést a mérésnek észre kell vennie
+        let elso_nelkul = lanc.split_once(';').map_or("", |(_, tobbi)| tobbi);
+        let rontott = szamol_vegig(&tar, &forras, elso_nelkul, None, 1.0).ok_or("megszakadt")?;
+        let rontott_eltero = if rontott.kep.dimensions() == picasapy.dimensions() {
+            keppont_kulonbsegek(&rontott.kep, &picasapy)
+                .iter()
+                .filter(|&&k| k > 0)
+                .count()
+        } else {
+            osszes
+        };
+        jelentes.push_str(&format!(
+            "PICASAPY-ELTERES-RONTAS {nev}: az első lépés nélkül {rontott_eltero}/{osszes} \
+             képpont tér el\n"
+        ));
+        let eszrevette = rontott_eltero > PICASAPY_TURES_KEPPONT;
+        if !eszrevette {
+            hibak.push(format!(
+                "{nev}: a kihagyott első lépést a mérés nem vette észre"
+            ));
+        }
     }
     let _ = std::io::stdout().write_all(jelentes.as_bytes());
     assert!(hibak.is_empty(), "{}\n{jelentes}", hibak.join("\n"));
+    Ok(())
+}
+
+/// A lánc tagjainak száma.
+fn tagok_szama(lanc: &str) -> usize {
+    lanc.split(';').filter(|tag| !tag.is_empty()).count()
+}
+
+/// A teljes lánc egyben (#658): a katalógus minden effektje a csempe és a panel valódi
+/// műveleteivel, közéjük keverve a szerkesztő eszközei (minden hatodik effekt után a soron
+/// következő, így mindegyik sorra kerül), jóval harminc lépés fölött, visszaállítás nélkül, a
+/// keretektől és a vágásoktól változó méretű képen. A tárral számolt kép négy úton is azonos a tár
+/// nélküli teljes újraszámolással: szerkesztés közben lépésenként folytatva, üres tárból egyben,
+/// szűk, folyamatosan kiszorító tárból, és a mentett lánc újranyitása után, a megnyitás valódi
+/// útján (`nagy_kep`: ini-olvasás, dekódolás, számolás a közös tárból).
+#[test]
+fn a_teljes_hosszu_lanc_egyben_a_tarbol_es_ujraszamolva_keppontra_azonos_658() -> Result<(), String>
+{
+    let kep = Arc::new(probakep(240, 160));
+    let osszes = valtozatok();
+    let mappa = TesztMappa::uj("658-teljes-lanc")?;
+    let mut szerkeszto = uj_szerkeszto(&kep);
+    let tar = Reszeredmenyek::uj(256 * MIB);
+    let mut eszkoz_lepesek = [0_usize; ESZKOZOK];
+    let mut hibak = Vec::new();
+    for (sorszam, valtozat) in osszes.iter().enumerate() {
+        effektet_rak(&mut szerkeszto, valtozat, 0)?;
+        if sorszam % ESZKOZOK == ESZKOZOK - 1 {
+            let eszkoz = (sorszam / ESZKOZOK) % ESZKOZOK;
+            let elotte = szerkeszto.lanc().to_owned();
+            let (nev, tag, sikerult) = eszkozt_rak(&mut szerkeszto, eszkoz);
+            if sikerult && szerkeszto.lanc() != elotte && szerkeszto.lanc().contains(tag) {
+                eszkoz_lepesek[eszkoz] += 1;
+            } else if eszkoz_lepesek[eszkoz] == 0 {
+                hibak.push(format!(
+                    "{nev}: az effektek közé kevert eszköz nem rögzített lépést"
+                ));
+            }
+        }
+        // ahogy szerkesztés közben: minden művelet után a tárból folytatott kép készül
+        if let Some(szoveg) = tarbol(&tar, &kep, &szerkeszto)?.figyelmeztetes {
+            hibak.push(format!("{} után: {szoveg}", valtozat.kulcs));
+        }
+    }
+    let lanc = szerkeszto.lanc().to_owned();
+    let crop = szerkeszto.crop().map(str::to_owned);
+    let lepesek = tagok_szama(&lanc);
+    assert!(lepesek >= 30, "a lánc csak {lepesek} lépés");
+    assert!(
+        eszkoz_lepesek.iter().all(|&darab| darab >= 1),
+        "minden eszköz szerepeljen az effektek között: {eszkoz_lepesek:?}"
+    );
+
+    // a mérce: a teljes lánc egyben, tár nélkül
+    let teljes = render_vagassal(&kep, &lanc, crop.as_deref(), 1.0)?;
+    let lepesenkent = tarbol(&tar, &kep, &szerkeszto)?;
+    if let Some(hiba) = elteres(&lepesenkent.kep, &teljes) {
+        hibak.push(format!("lépésenként folytatva: {hiba}"));
+    }
+    let egyben = szamol_vegig(
+        &Reszeredmenyek::uj(256 * MIB),
+        &kep,
+        &lanc,
+        crop.as_deref(),
+        1.0,
+    )
+    .ok_or("megszakadt")?;
+    assert!(
+        egyben.szamolt_lepesek >= 30,
+        "az üres tárból egyben csak {} lépés futott",
+        egyben.szamolt_lepesek
+    );
+    if let Some(hiba) = elteres(&egyben.kep, &teljes) {
+        hibak.push(format!("üres tárból egyben: {hiba}"));
+    }
+    // szűk tár: néhány állapot fér bele, a többit a lánc növekedése közben kiszorítja
+    let szuk = Reszeredmenyek::uj(2 * MIB);
+    let tagok: Vec<&str> = lanc.split_inclusive(';').collect();
+    for hossz in (5..tagok.len()).step_by(5).chain([tagok.len()]) {
+        let elotag = tagok[..hossz].concat();
+        let elotag_crop = crop.as_deref().filter(|_| elotag.contains("crop64="));
+        let szamolt = szamol_vegig(&szuk, &kep, &elotag, elotag_crop, 1.0).ok_or("megszakadt")?;
+        if hossz == tagok.len() {
+            if let Some(hiba) = elteres(&szamolt.kep, &teljes) {
+                hibak.push(format!("szűk, kiszorító tárból: {hiba}"));
+            }
+        }
+    }
+
+    // mentés, majd újranyitás a megnyitás valódi útján
+    let foto = mappa.0.join("kep.png");
+    kep.save(&foto).map_err(|hiba| hiba.to_string())?;
+    let ini = mappa.0.join(".picasa.ini");
+    filters_mentese(&ini, "kep.png", &lanc, crop.as_deref()).map_err(|hiba| hiba.to_string())?;
+    let (ki, be) = std::sync::mpsc::channel();
+    let meret = std::fs::metadata(&foto).map_or(0, |adat| adat.len());
+    crate::munkasok::nagy_kep(
+        1,
+        1,
+        crate::munkasok::Foto {
+            ut: foto,
+            meret,
+            mtime_ns: 1,
+        },
+        None,
+        ki,
+    );
+    let megnyitas = be
+        .recv_timeout(std::time::Duration::from_secs(120))
+        .map_err(|hiba| format!("a megnyitás nem adott eredményt: {hiba}"))?;
+    let crate::munkasok::Eredmeny::Nagy {
+        kep: megnyitott,
+        lanc: nyitott_lanc,
+        crop: nyitott_crop,
+        filters_hiba,
+        figyelmeztetes,
+        eredeti,
+        ..
+    } = megnyitas
+    else {
+        return Err("nem a megnyitott kép eredménye érkezett".to_owned());
+    };
+    assert_eq!(nyitott_lanc, lanc, "az újraolvasott lánc teljes");
+    assert_eq!(nyitott_crop, crop, "az újraolvasott vágás egyezik");
+    assert_eq!(filters_hiba, None);
+    assert_eq!(
+        figyelmeztetes, None,
+        "újranyitva is minden lépés a képre kerül"
+    );
+    let megnyitott = megnyitott.ok_or("a megnyitott képnek nincs képe")?;
+    let megnyitott = RgbImage::from_raw(megnyitott.szel, megnyitott.mag, megnyitott.rgb)
+        .ok_or("hibás képpuffer")?;
+    if let Some(hiba) = elteres(&megnyitott, &teljes) {
+        hibak.push(format!("mentés és újranyitás után: {hiba}"));
+    }
+    // az újranyitott szerkesztő ugyanebből a láncból folytat: a képe is ugyanaz
+    let eredeti = eredeti.ok_or("a megnyitott képnek nincs forrása")?;
+    let mut ujranyitott = Szerkeszto::default();
+    ujranyitott.betoltes_kezdese(1);
+    ujranyitott.kep_betoltve_vagassal(1, nyitott_lanc, nyitott_crop, None, eredeti.clone());
+    let ujra = szamol_vegig(
+        &Reszeredmenyek::uj(256 * MIB),
+        &eredeti.kep,
+        ujranyitott.lanc(),
+        ujranyitott.crop(),
+        eredeti.arany,
+    )
+    .ok_or("megszakadt")?;
+    if let Some(hiba) = elteres(&ujra.kep, &teljes) {
+        hibak.push(format!("az újranyitott szerkesztő képe: {hiba}"));
+    }
+
+    let sor = format!(
+        "TELJES-LANC-658 {lepesek} lépés egyben, {}x{} képpont, eszközlépések az effektek \
+         között: {eszkoz_lepesek:?}; lépésenként, egyben, szűk tárból és újranyitva is \
+         képpontra azonos a tár nélküli újraszámolással\n",
+        teljes.width(),
+        teljes.height()
+    );
+    let _ = std::io::stdout().write_all(sor.as_bytes());
+    assert!(hibak.is_empty(), "{}", hibak.join("\n"));
     Ok(())
 }

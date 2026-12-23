@@ -33,19 +33,32 @@ fn sajat_munkas() -> (SzerkesztoMunkas, Receiver<Eredmeny>, Arc<Reszeredmenyek>)
     (munkas, eredmeny_be, tar)
 }
 
-/// A következő renderüzenet: a verzió és a kép vagy a hibaszöveg.
-fn kovetkezo_kep(be: &Receiver<Eredmeny>) -> Result<(u64, Result<RgbImage, String>), String> {
+type RenderUzenet = (u64, Result<RgbImage, String>, Option<String>);
+
+/// A következő renderüzenet: a verzió, a kép vagy a hibaszöveg, és a képhez tartozó üzenet.
+fn kovetkezo_uzenet(be: &Receiver<Eredmeny>) -> Result<RenderUzenet, String> {
     match be.recv_timeout(VARAKOZAS) {
-        Ok(Eredmeny::SzerkesztoKep { verzio, kep, .. }) => Ok((
+        Ok(Eredmeny::SzerkesztoKep {
+            verzio,
+            kep,
+            figyelmeztetes,
+            ..
+        }) => Ok((
             verzio,
             kep.and_then(|kep| {
                 RgbImage::from_raw(kep.szel, kep.mag, kep.rgb)
                     .ok_or_else(|| "hibás képpuffer".to_owned())
             }),
+            figyelmeztetes,
         )),
         Ok(_) => Err("nem a szerkesztő renderének eredménye érkezett".to_owned()),
         Err(hiba) => Err(format!("nem érkezett renderüzenet: {hiba}")),
     }
+}
+
+/// A következő renderüzenet verziója és képe, az üzenet nélkül.
+fn kovetkezo_kep(be: &Receiver<Eredmeny>) -> Result<(u64, Result<RgbImage, String>), String> {
+    kovetkezo_uzenet(be).map(|(verzio, kep, _)| (verzio, kep))
 }
 
 fn varj_tetlenre(munkas: &SzerkesztoMunkas) -> Result<(), String> {
@@ -164,31 +177,149 @@ fn a_kimarado_lepes_es_az_elvagott_lanc_uzenetet_kap_a_kep_megis_elkeszul_658() 
         "Boost=1,hibas;Invert=1;".to_owned(),
         None,
     );
-    let (verzio, uzenet) = kovetkezo_kep(&be)?;
-    let uzenet = uzenet.err().ok_or("előbb az üzenetnek kell jönnie")?;
+    // a kép és az üzenete egyetlen eredményben jön: a kép elkészül, az üzenet megnevezi a lépést
+    let (verzio, kapott, uzenet) = kovetkezo_uzenet(&be)?;
+    let uzenet = uzenet.ok_or("a kimaradt lépés üzenete a képpel együtt jön")?;
     assert_eq!(verzio, 1);
     let nev = crate::szerkeszto::muvelet_neve("boost");
     assert!(
         uzenet.starts_with(&format!("nem került a képre: {nev} (")),
         "{uzenet}"
     );
-    let (verzio, kapott) = kovetkezo_kep(&be)?;
-    assert_eq!(verzio, 1);
     assert_eq!(kapott?, vart, "a többi lépés rákerül a képre");
 
     let elvagott = "Invert=1;NincsIlyen=1;bw=1;";
     munkas.render(0, 2, forras.clone(), elvagott.to_owned(), None);
-    let (_, uzenet) = kovetkezo_kep(&be)?;
-    let uzenet = uzenet.err().ok_or("az elvágott lánc is üzenetet kap")?;
+    let (_, kapott, uzenet) = kovetkezo_uzenet(&be)?;
+    let uzenet = uzenet.ok_or("az elvágott lánc is üzenetet kap")?;
     assert!(
         uzenet.starts_with("a lánc vége nem került a képre, 2. tag (`NincsIlyen=1`)"),
         "{uzenet}"
     );
-    assert_eq!(kovetkezo_kep(&be)?.1?, vart);
+    assert_eq!(kapott?, vart);
+
+    // az üres vágás sem néma: a kép vágatlanul készül el, az üzenet a Vágást nevezi meg
+    let ures = "rect64(8000000080008000)";
+    let vagassal = "Invert=1;crop64=1,8000000080008000;";
+    munkas.render(
+        0,
+        3,
+        forras.clone(),
+        vagassal.to_owned(),
+        Some(ures.to_owned()),
+    );
+    let (_, kapott, uzenet) = kovetkezo_uzenet(&be)?;
+    assert_eq!(
+        uzenet.as_deref(),
+        Some("nem került a képre: Vágás (üres vágási téglalap)")
+    );
+    assert_eq!(kapott?, vart);
 
     // ép láncnál nincs üzenet, csak kép
-    munkas.render(0, 3, forras.clone(), "Invert=1;save=1;".to_owned(), None);
-    assert_eq!(kovetkezo_kep(&be)?.1?, vart);
+    munkas.render(0, 4, forras.clone(), "Invert=1;save=1;".to_owned(), None);
+    let (_, kapott, uzenet) = kovetkezo_uzenet(&be)?;
+    assert_eq!(uzenet, None);
+    assert_eq!(kapott?, vart);
+    Ok(())
+}
+
+/// A vörösszem-keresés és a vágási javaslatok szála az összeomló számolás után is válaszol, és
+/// a következő kérést épen kiszolgálja. A keresés alatt az állapotsor nem jelez: a PicasaPy a
+/// `picasapy-redeye-auto` és a javaslatok szálát `busy=False` kapcsolóval indítja, vagyis nem
+/// jelenti be a munkanyilvántartásba (mérve: `referencia/picasapy-szerkesztesi-elonezet/meres.txt`).
+#[test]
+fn a_vorosszem_es_a_javaslat_szala_az_osszeomlas_utan_tovabb_dolgozik_658() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    let forras = Elonezet::from(Arc::new(RgbImage::from_fn(96, 64, |x, y| {
+        Rgb([(x * 2) as u8, (y * 3) as u8, ((x + y) % 251) as u8])
+    })));
+    let mappa = TesztMappa::uj("658-szalvedelem")?;
+    let foto = mappa.0.join("kep.png");
+
+    let vorosszem = |lanc: &str, sorszam: u64| {
+        let keres = VorosszemKeres {
+            sorszam,
+            lanc: lanc.to_owned(),
+            crop: None,
+        };
+        munkas.vorosszem(0, foto.clone(), keres, forras.clone());
+        match be.recv_timeout(VARAKOZAS) {
+            Ok(Eredmeny::VorosszemAuto {
+                sorszam: kapott,
+                eredmeny,
+                ..
+            }) if kapott == sorszam => Ok(eredmeny),
+            Ok(_) => Err("nem a kért vörösszem-válasz érkezett".to_owned()),
+            Err(hiba) => Err(format!("nem érkezett vörösszem-válasz: {hiba}")),
+        }
+    };
+    let osszeomlott = vorosszem(TESZT_OSSZEOMLAS, 1)?;
+    assert_eq!(osszeomlott.talalt, 0);
+    assert_eq!(
+        osszeomlott.korok,
+        Some(Vec::new()),
+        "az összeomlott keresés találat nélküli, a kép változatlan"
+    );
+    assert_eq!(osszeomlott.felismeresi_meret, (96, 64));
+    assert_eq!(osszeomlott.megjelenesi_meret, (96, 64));
+    // az ép keresés valóban lefut: a felismerési kép a lánc képe, a keret megnöveli
+    let ep = vorosszem("Polaroid=1,10.000000,00ffffff;", 2)?;
+    assert_ne!(
+        ep.felismeresi_meret,
+        (96, 64),
+        "a vörösszem szála tovább él"
+    );
+
+    // a futó keresés alatt az állapotsor jelzője néma, mint a PicasaPy-ban
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.teszt_vorosszem_kaput_beallit(feloldas_be, elert_ki);
+    let keres = VorosszemKeres {
+        sorszam: 3,
+        lanc: String::new(),
+        crop: None,
+    };
+    munkas.vorosszem(0, foto.clone(), keres, forras.clone());
+    elert_be
+        .recv_timeout(VARAKOZAS)
+        .map_err(|hiba| format!("a vörösszem-keresés nem ért a kapuhoz: {hiba}"))?;
+    assert!(
+        !munkas.render_fut(),
+        "a vörösszem-keresés nem előnézet-számolás"
+    );
+    let _ = feloldas_ki.send(());
+    assert!(matches!(
+        be.recv_timeout(VARAKOZAS),
+        Ok(Eredmeny::VorosszemAuto { sorszam: 3, .. })
+    ));
+
+    let javaslat = |nev: &str, sorszam: u64| {
+        munkas.javaslatok(JavaslatKeres {
+            id: 0,
+            foto: mappa.0.join(nev),
+            sorszam,
+            kep: Arc::clone(&forras.kep),
+            arany: 0.0,
+        });
+        match be.recv_timeout(VARAKOZAS) {
+            Ok(Eredmeny::VagasJavaslatok {
+                sorszam: kapott,
+                javaslatok,
+                ..
+            }) if kapott == sorszam => Ok(javaslatok),
+            Ok(_) => Err("nem a kért javaslatválasz érkezett".to_owned()),
+            Err(hiba) => Err(format!("nem érkezett javaslatválasz: {hiba}")),
+        }
+    };
+    assert!(
+        javaslat(TESZT_OSSZEOMLO_FOTO, 1)?.is_empty(),
+        "az összeomlott számolás üres javaslatlistát ad"
+    );
+    assert_eq!(
+        javaslat("kep.png", 2)?.len(),
+        3,
+        "a javaslatok szála tovább él"
+    );
     Ok(())
 }
 

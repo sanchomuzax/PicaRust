@@ -92,6 +92,26 @@ pub(crate) fn szamol_vegig(
     szamol(tar, forras, lanc, crop, arany, &|| false)
 }
 
+/// A megnyitott kép a mentett láncával, és ha valami nem került rá, az üzenet. A közös
+/// részeredmény-tárból számol, így a megnyitás utáni első új effekt már csak egy lépés (#658).
+pub(crate) fn megnyitott_kep(
+    elonezet: &crate::szerkeszto::Elonezet,
+    lanc: &str,
+    crop: Option<&str>,
+) -> (RgbImage, Option<String>) {
+    let szamolt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        szamol_vegig(&teljes(), &elonezet.kep, lanc, crop, elonezet.arany)
+    }));
+    match szamolt {
+        Ok(Some(szamolt)) => ((*szamolt.kep).clone(), szamolt.figyelmeztetes),
+        Ok(None) => ((*elonezet.kep).clone(), None),
+        Err(_) => {
+            crate::naplo("szerkesztési előnézet: a számolás váratlanul leállt");
+            ((*elonezet.kep).clone(), Some(OSSZEOMLOTT.to_owned()))
+        }
+    }
+}
+
 /// A képre nem került lépések és a láncolvasó vágása egy mondatban; `None`, ha minden rákerült.
 pub(crate) fn figyelmeztetes(kimaradt: &[Kimaradt], elvagva: Option<&str>) -> Option<String> {
     let mut reszek = Vec::new();

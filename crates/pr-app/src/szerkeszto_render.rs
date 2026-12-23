@@ -268,9 +268,14 @@ impl RenderSor {
                 &megszakit,
             )
         }));
-        let kuld = |kep| {
+        let kuld = |kep, figyelmeztetes| {
             self.eredmeny_ki
-                .send(Eredmeny::SzerkesztoKep { id, verzio, kep })
+                .send(Eredmeny::SzerkesztoKep {
+                    id,
+                    verzio,
+                    kep,
+                    figyelmeztetes,
+                })
                 .is_ok()
         };
         match szamolas {
@@ -289,11 +294,11 @@ impl RenderSor {
                         meret: Some((kep.szel, kep.mag)),
                     });
                 }
-                // előbb az üzenet, utána a kép: a kirajzolt kép verziója után a felület az
-                // ugyanahhoz a verzióhoz tartozó üzenetet már elavultnak venné
-                figyelmeztetes.is_none_or(|szoveg| kuld(Err(szoveg))) && kuld(Ok(kep))
+                // a kép és a rá vonatkozó üzenet együtt megy: az üzenet nélküli, sikeres kép
+                // után a felület leveszi a korábbi előnézeti üzenetet a hibasávról
+                kuld(Ok(kep), figyelmeztetes)
             }
-            Err(_) => kuld(Err(szerkeszto_tar::OSSZEOMLOTT.to_owned())),
+            Err(_) => kuld(Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()), None),
         }
     }
 

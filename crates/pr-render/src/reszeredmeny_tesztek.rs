@@ -7,7 +7,9 @@ use std::sync::{Arc, Barrier};
 use image::{Rgb, RgbImage};
 
 use super::{Reszeredmenyek, HORGONY};
-use crate::vagas::{alkalmaz_vagassal, tenyleges_lepesek, Kimaradt, TESZT_OSSZEOMLAS};
+use crate::vagas::{
+    alkalmaz_vagassal, tenyleges_lepesek, Kimaradt, TESZT_KIS_KEPEN, TESZT_OSSZEOMLAS,
+};
 
 const BOVEN: usize = 64 * 1024 * 1024;
 const VAGAS: &str = "rect64(20002000e000e000)";
@@ -220,6 +222,66 @@ fn a_kimarado_es_az_osszeomlo_lepes_nevvel_jelenik_meg_a_tobbi_rakerul_658() -> 
         },
         kimenet.kimaradt[1]
     );
+    Ok(())
+}
+
+/// A hibás és az üres vágás, valamint a vágás utáni újradöntés kimaradó lépése sem néma: névvel
+/// és okkal a kimaradt lépések közé kerül, a többi lépés pedig rákerül a képre (#658).
+#[test]
+fn a_hibas_es_az_ures_vagas_es_a_kimarado_dontes_nevvel_jelenik_meg_658() -> Result<(), String> {
+    let kep = mintakep();
+    let tar = Reszeredmenyek::uj(BOVEN);
+    let kimaradt = |nev: &str, ok: &str| Kimaradt {
+        nev: nev.to_owned(),
+        ok: ok.to_owned(),
+    };
+    let ures_kulcs = Some("rect64(8000000080008000)");
+    let dontes = "tilt=1,0.400000,0.000000;";
+
+    // üres téglalap: a bal és a jobb széle ugyanaz
+    let ures = "bw=1;crop64=1,8000000080008000;Invert=1;";
+    let kimenet = tarbol(&tar, &kep, ures, ures_kulcs, 1.0)?;
+    assert_eq!(*kimenet.kep, teljes(&kep, "bw=1;Invert=1;", None, 1.0));
+    assert_eq!(
+        kimenet.kimaradt,
+        [kimaradt("crop64", "üres vágási téglalap")]
+    );
+    // a tárból folytatva is megmarad, hogy a vágás kimaradt
+    let folytatas = tarbol(&tar, &kep, &format!("{ures}bw=1;"), ures_kulcs, 1.0)?;
+    assert_eq!(folytatas.szamolt_lepesek, 1);
+    assert_eq!(folytatas.kimaradt, kimenet.kimaradt);
+
+    // hibás téglalap: sem a kulcs, sem a lánc saját értéke nem olvasható
+    let kimenet = tarbol(&tar, &kep, "bw=1;crop64=1,zz;", Some("zz"), 1.0)?;
+    assert_eq!(*kimenet.kep, teljes(&kep, "bw=1;", None, 1.0));
+    assert_eq!(
+        kimenet.kimaradt,
+        [kimaradt("crop64", "hibás vágási téglalap")]
+    );
+
+    // döntés utáni üres vágás: a döntött kép marad
+    let lanc = format!("{dontes}crop64=1,8000000080008000;");
+    let kimenet = tarbol(&tar, &kep, &lanc, ures_kulcs, 1.0)?;
+    assert_eq!(*kimenet.kep, teljes(&kep, dontes, None, 1.0));
+    assert_eq!(
+        kimenet.kimaradt,
+        [kimaradt("crop64", "üres vágási téglalap")]
+    );
+
+    // a vágás utáni újradöntés lépése a kivágott, keskeny képen összeomlik: a vágás rákerül a
+    // képre, a döntés névvel marad ki
+    let lanc = format!("tilt=1,0.400000,{TESZT_KIS_KEPEN};crop64=1,40004000c000c000;");
+    let kulcs = Some("rect64(40004000c000c000)");
+    let kimenet = tarbol(&tar, &kep, &lanc, kulcs, 1.0)?;
+    assert_eq!(kimenet.kep.dimensions(), (24, 18));
+    assert_eq!(
+        kimenet.kimaradt,
+        [kimaradt("tilt", "a számolás váratlanul leállt")]
+    );
+
+    // ép vágásnál és ép újradöntésnél nincs kimaradt lépés
+    let lanc = format!("{dontes}crop64=1,40004000c000c000;");
+    assert!(tarbol(&tar, &kep, &lanc, kulcs, 1.0)?.kimaradt.is_empty());
     Ok(())
 }
 

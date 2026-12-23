@@ -129,3 +129,82 @@ fn terheles_harmincnal_tobb_effekt_valodi_csempekattintassal_es_visszavonassal_6
     .join()
     .map_err(|_| "az ablak szála pánikolt".to_owned())?
 }
+
+/// A hibasáv szövege.
+fn hibasav(p: &Proba) -> String {
+    p.app.global::<HibasavAllapot>().get_szoveg().to_string()
+}
+
+/// Egy előnézeti eredmény a felület feldolgozóján át, friss render-sorszámmal.
+fn elonezet_erkezik(p: &Proba, kep: Result<RgbImage, String>, figyelmeztetes: Option<&str>) {
+    let verzio = p.kezelo.szerkeszto.borrow_mut().render_verzio_novelese();
+    let eredmeny = Eredmeny::SzerkesztoKep {
+        id: 0,
+        verzio,
+        kep: kep.map(Into::into),
+        figyelmeztetes: figyelmeztetes.map(str::to_owned),
+    };
+    let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
+        &p.app,
+        &p.kezelo.allapot,
+        &p.kezelo.szerkeszto,
+        None,
+        eredmeny,
+    );
+}
+
+/// A képre nem került lépés a megnyitáskor előnézeti üzenetet kap, nem "olvasási hiba" szöveget;
+/// a következő hibátlan kép eltünteti a sávot, a hibás vágás és a leállt számolás is ide kerül,
+/// más forrású üzenetet (például mentési hibát) viszont a kész kép nem töröl (#658).
+#[test]
+fn a_kimaradt_lepes_elonezeti_uzenet_es_a_hibatlan_kep_eltunteti_658() -> Result<(), String> {
+    const ELOTAG: &str = "Szerkesztési előnézet: ";
+    let (alap, foto) = egy_kepes_album("658-hibasav")?;
+    let album = alap.0.join("album");
+    crate::szerkeszto::filters_mentese(
+        &album.join(".picasa.ini"),
+        "kep.png",
+        "Boost=1,hibas;Invert=1;",
+        None,
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let kepek = vec![foto];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek)?;
+        megnyit(&mut p)?;
+        let megnyitaskor = hibasav(&p);
+        let nev = crate::szerkeszto::muvelet_neve("boost");
+        assert!(
+            megnyitaskor.starts_with(&format!("{ELOTAG}nem került a képre: {nev} (")),
+            "{megnyitaskor}"
+        );
+        assert!(!megnyitaskor.contains("olvasási hiba"), "{megnyitaskor}");
+
+        // a hibátlan új kép után a sáv eltűnik
+        let kep = RgbImage::from_pixel(40, 30, Rgb([10, 200, 10]));
+        elonezet_erkezik(&p, Ok(kep.clone()), None);
+        assert_eq!(hibasav(&p), "");
+
+        // a kimaradt vágás a képpel együtt érkezik, és a következő hibátlan kép ezt is törli
+        let vagas = "nem került a képre: Vágás (üres vágási téglalap)";
+        elonezet_erkezik(&p, Ok(kep.clone()), Some(vagas));
+        assert_eq!(hibasav(&p), format!("{ELOTAG}{vagas}"));
+        elonezet_erkezik(&p, Ok(kep.clone()), None);
+        assert_eq!(hibasav(&p), "");
+
+        // a leállt számolás üzenete is előnézeti üzenet
+        elonezet_erkezik(&p, Err("a számolás váratlanul leállt".to_owned()), None);
+        assert_eq!(hibasav(&p), format!("{ELOTAG}a számolás váratlanul leállt"));
+        elonezet_erkezik(&p, Ok(kep.clone()), None);
+        assert_eq!(hibasav(&p), "");
+
+        // más forrású üzenetet a kész kép nem töröl
+        let mentes = "A mentés nem sikerült";
+        p.app.global::<HibasavAllapot>().set_szoveg(mentes.into());
+        elonezet_erkezik(&p, Ok(kep), None);
+        assert_eq!(hibasav(&p), mentes);
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az ablak szála pánikolt".to_owned())?
+}

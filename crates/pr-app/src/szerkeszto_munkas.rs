@@ -79,6 +79,10 @@ pub(crate) struct JavaslatKeres {
     pub(crate) arany: f64,
 }
 
+/// Próbához: az ilyen nevű fotó vágási javaslatainak számolása összeomlik.
+#[cfg(test)]
+pub(crate) const TESZT_OSSZEOMLO_FOTO: &str = "teszt-osszeomlas.png";
+
 #[cfg(test)]
 type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 #[cfg(test)]
@@ -162,7 +166,12 @@ impl SzerkesztoMunkas {
                 while let Ok(uj) = javaslat_be.try_recv() {
                     munka = uj;
                 }
-                let javaslatok = javaslatok_szamitasa(&munka);
+                // az összeomló számolás üres javaslatlistát ad, a szál tovább él (#658)
+                let javaslatok = catch_unwind(AssertUnwindSafe(|| javaslatok_szamitasa(&munka)))
+                    .unwrap_or_else(|_| {
+                        crate::naplo("a vágási javaslatok számolása váratlanul leállt");
+                        Vec::new()
+                    });
                 let kuldve = javaslat_eredmeny.send(Eredmeny::VagasJavaslatok {
                     id: munka.id,
                     foto: munka.foto,
@@ -235,21 +244,30 @@ impl SzerkesztoMunkas {
                 let modell_ut = modell_szalu
                     .lock()
                     .map_or_else(|_| alapertelmezett_modell(), |modell| modell.clone());
-                if detektor
-                    .as_ref()
-                    .is_none_or(|(betoltott, _)| *betoltott != modell_ut)
-                {
-                    detektor = Some((
-                        modell_ut.clone(),
-                        pr_faces::arc::Detektor::betolt(&modell_ut).ok(),
-                    ));
-                }
-                let eredmeny = vorosszem_szamitas(
-                    &munka,
-                    detektor
-                        .as_mut()
-                        .and_then(|(_, detektor)| detektor.as_mut()),
-                );
+                // a modell betöltése és a keresés együtt védett: az összeomlás találat nélküli
+                // eredményt ad, a szál tovább él, a detektor pedig újratöltődik (#658)
+                let szamitas = catch_unwind(AssertUnwindSafe(|| {
+                    if detektor
+                        .as_ref()
+                        .is_none_or(|(betoltott, _)| *betoltott != modell_ut)
+                    {
+                        detektor = Some((
+                            modell_ut.clone(),
+                            pr_faces::arc::Detektor::betolt(&modell_ut).ok(),
+                        ));
+                    }
+                    vorosszem_szamitas(
+                        &munka,
+                        detektor
+                            .as_mut()
+                            .and_then(|(_, detektor)| detektor.as_mut()),
+                    )
+                }));
+                let eredmeny = szamitas.unwrap_or_else(|_| {
+                    crate::naplo("a vörösszem-keresés váratlanul leállt");
+                    detektor = None;
+                    talalat_nelkul(&munka)
+                });
                 let kuldve = vorosszem_eredmeny.send(Eredmeny::VorosszemAuto {
                     id: munka.id,
                     foto: munka.foto,
@@ -510,6 +528,11 @@ impl SzerkesztoMunkas {
 
 /// A három javaslat téglalapja a fotó mentett arcaival, a PicasaPy sorrendjében.
 fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::VagasKeret> {
+    #[cfg(test)]
+    assert!(
+        munka.foto.file_name().and_then(|nev| nev.to_str()) != Some(TESZT_OSSZEOMLO_FOTO),
+        "próbához kért összeomlás"
+    );
     let arcok = munka
         .foto
         .parent()

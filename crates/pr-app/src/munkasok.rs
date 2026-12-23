@@ -65,13 +65,17 @@ pub enum Eredmeny {
         lanc: String,
         crop: Option<String>,
         filters_hiba: Option<String>,
+        /// A mentett lánc képre nem került lépései; nem olvasási hiba (#658).
+        figyelmeztetes: Option<String>,
         eredeti: Option<crate::szerkeszto::Elonezet>,
     },
-    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
+    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri. A
+    /// `figyelmeztetes` a kész kép képre nem került lépéseit nevezi meg (#658).
     SzerkesztoKep {
         id: usize,
         verzio: u64,
         kep: Result<Pixelek, String>,
+        figyelmeztetes: Option<String>,
     },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
@@ -398,35 +402,6 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
     });
 }
 
-/// A megnyitott kép a mentett láncával, és ha valami nem került rá, az üzenet. A közös
-/// részeredmény-tárból számol, így a megnyitás utáni első új effekt már csak egy lépés (#658).
-fn megnyitott_kep(
-    elonezet: &crate::szerkeszto::Elonezet,
-    lanc: &str,
-    crop: Option<&str>,
-) -> (image::RgbImage, Option<String>) {
-    let szamolt = catch_unwind(AssertUnwindSafe(|| {
-        crate::szerkeszto_tar::szamol_vegig(
-            &crate::szerkeszto_tar::teljes(),
-            &elonezet.kep,
-            lanc,
-            crop,
-            elonezet.arany,
-        )
-    }));
-    match szamolt {
-        Ok(Some(szamolt)) => ((*szamolt.kep).clone(), szamolt.figyelmeztetes),
-        Ok(None) => ((*elonezet.kep).clone(), None),
-        Err(_) => {
-            naplo("szerkesztési előnézet: a számolás váratlanul leállt");
-            (
-                (*elonezet.kep).clone(),
-                Some(crate::szerkeszto_tar::OSSZEOMLOTT.to_owned()),
-            )
-        }
-    }
-}
-
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
 pub fn nagy_kep(
     id: usize,
@@ -469,7 +444,7 @@ pub fn nagy_kep(
             Ok(nyers) => {
                 let elonezet = crate::szerkeszto::Elonezet::uj(nyers, &foto.ut);
                 let (megjelenitett, figyelmeztetes) = if filters_hiba.is_none() {
-                    megnyitott_kep(&elonezet, &lanc, crop.as_deref())
+                    crate::szerkeszto_tar::megnyitott_kep(&elonezet, &lanc, crop.as_deref())
                 } else {
                     ((*elonezet.kep).clone(), None)
                 };
@@ -478,8 +453,6 @@ pub fn nagy_kep(
             }
             Err(_) => (None, None, None),
         };
-        // a képre nem került effekt üzenete az olvasási hiba helyén jelenik meg (#658)
-        let filters_hiba = filters_hiba.or(figyelmeztetes);
         // ha a program közben bezárult, nincs kinek küldeni
         let _ = ki.send(Eredmeny::Nagy {
             id,
@@ -489,6 +462,7 @@ pub fn nagy_kep(
             lanc,
             crop,
             filters_hiba,
+            figyelmeztetes,
             eredeti,
         });
     });

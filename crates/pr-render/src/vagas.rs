@@ -14,6 +14,9 @@ const VAGAS: &str = "crop64";
 /// Próbához: az ilyen első paraméterű lépés összeomlik.
 #[cfg(test)]
 pub(crate) const TESZT_OSSZEOMLAS: &str = "teszt-osszeomlas";
+/// Próbához: az ilyen utolsó paraméterű lépés csak a 30 képpontnál keskenyebb képen omlik össze.
+#[cfg(test)]
+pub(crate) const TESZT_KIS_KEPEN: &str = "658658";
 const VOROSSZEM: &str = "redeye";
 
 /// Affin leképezés: `x' = m0*x + m1*y + m2`, `y' = m3*x + m4*y + m5`.
@@ -59,7 +62,8 @@ pub fn alkalmaz_vagassal(lepesek: &[Lepes], kep: &RgbImage, arany: f64) -> RgbIm
     futas.kepet_kiad()
 }
 
-/// Egy lépés, amely nem került a képre: a hibát adó vagy összeomló effekt neve és az ok (#658).
+/// Egy lépés, amely nem került a képre: a hibát adó vagy összeomló effekt, a hibás vagy üres
+/// vágás és a vágás utáni újradöntés kimaradó lépése, névvel és okkal (#658).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kimaradt {
     /// Az effekt belső, kisbetűs neve.
@@ -91,6 +95,12 @@ fn lepes_vedetten(
         assert!(
             lepes.parameterek.first().map(String::as_str) != Some(TESZT_OSSZEOMLAS),
             "próbához kért összeomlás"
+        );
+        #[cfg(test)]
+        assert!(
+            lepes.parameterek.last().map(String::as_str) != Some(TESZT_KIS_KEPEN)
+                || kep.width() >= 30,
+            "próbához kért összeomlás a kis képen"
         );
         crate::alkalmaz_lepest(kep, lepes, szemcsek, alpha)
     })) {
@@ -256,7 +266,17 @@ impl Futas {
             self.lep(&aranyos(lepes, arany));
         } else if let Some(rect) = lepes.parameterek.first().and_then(|nyers| rect64(nyers)) {
             self.vag(rect);
+        } else {
+            self.vagas_kimaradt("hibás vágási téglalap");
         }
+    }
+
+    /// A vágás nem került a képre: a kimaradás a többi kimaradt lépés közé kerül.
+    fn vagas_kimaradt(&mut self, ok: &str) {
+        self.kimaradt.push(Kimaradt {
+            nev: VAGAS.to_owned(),
+            ok: ok.to_owned(),
+        });
     }
 
     /// Lépések futtatása; a `kezdo_sorszam` a teljes láncbeli hely, hogy a
@@ -322,31 +342,43 @@ impl Futas {
         }
     }
 
-    /// A vágás; az üres téglalap kimarad.
+    /// A vágás; az üres téglalap kimarad, és a kimaradt lépések közé kerül. A vágás utáni
+    /// újradöntés hibát adó lépése ugyanígy névvel és okkal marad ki.
     fn vag(&mut self, rect: [f64; 4]) {
+        const URES: &str = "üres vágási téglalap";
         let Some((forras, dontesek)) = self.dontes.take() else {
             if let Some((vagott, x0, y0)) = kivag(&self.kep, rect, self.matrix, self.eredeti) {
                 self.kep = Arc::new(vagott);
                 let eltolas_matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
                 self.matrix = szorzat(eltolas_matrix, self.matrix);
                 self.eredeti_matrix = szorzat(eltolas_matrix, self.eredeti_matrix);
+            } else {
+                self.vagas_kimaradt(URES);
             }
             return;
         };
-        if let Some((vagott, x0, y0)) = kivag(&forras, rect, AZONOSSAG, self.eredeti) {
-            // a leképezés újraépül: eredeti -> vágott forrás -> újra döntött kép
-            self.matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
-            self.kep = Arc::new(vagott);
-            for lepes in &dontesek {
-                let elotte = self.kep.dimensions();
-                if let Ok(uj) = lepes_vedetten(&self.kep, lepes, self.szemcsek, self.alpha) {
+        let Some((vagott, x0, y0)) = kivag(&forras, rect, AZONOSSAG, self.eredeti) else {
+            self.vagas_kimaradt(URES);
+            return;
+        };
+        // a leképezés újraépül: eredeti -> vágott forrás -> újra döntött kép
+        self.matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
+        self.kep = Arc::new(vagott);
+        for lepes in &dontesek {
+            let elotte = self.kep.dimensions();
+            match lepes_vedetten(&self.kep, lepes, self.szemcsek, self.alpha) {
+                Ok(uj) => {
                     self.matrix =
                         szorzat(lepes_matrixa(lepes, elotte, uj.dimensions()), self.matrix);
                     self.kep = Arc::new(uj);
                 }
+                Err(ok) => self.kimaradt.push(Kimaradt {
+                    nev: lepes.nev.clone(),
+                    ok,
+                }),
             }
-            self.eredeti_matrix = self.matrix;
         }
+        self.eredeti_matrix = self.matrix;
     }
 }
 
