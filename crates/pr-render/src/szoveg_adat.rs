@@ -1,7 +1,7 @@
 //! A `.picasa.ini` `text=` feliratának adatmodellje (#597, első szelet).
 //! Nem látható alapozás: PicasaPy-alak, dekódolt blokkhossz, hibamegőrzés.
 
-pub const VALASZTHATO_BETUTIPUSOK: &[&str] = &["Liberation Sans"];
+pub const VALASZTHATO_BETUTIPUSOK: &[&str] = &["Liberation Sans", "Open Sans"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SzovegBlokk {
@@ -64,7 +64,11 @@ impl SzovegBlokk {
     }
 
     pub fn rajzolt_betutipus(&self) -> &'static str {
-        VALASZTHATO_BETUTIPUSOK[0]
+        VALASZTHATO_BETUTIPUSOK
+            .iter()
+            .find(|nev| **nev == self.betutipus)
+            .copied()
+            .unwrap_or(VALASZTHATO_BETUTIPUSOK[0])
     }
 
     pub fn atlatszosag_beallitasa(&mut self, ertek: f64) -> bool {
@@ -349,7 +353,7 @@ mod tesztek {
         assert_eq!(blokkok[0].betutipus, "Arial");
         assert_eq!(blokkok[0].rajzolt_betutipus(), "Liberation Sans");
         assert!(sorosit(&blokkok).contains(";Arial;"));
-        assert_eq!(VALASZTHATO_BETUTIPUSOK, ["Liberation Sans"]);
+        assert_eq!(VALASZTHATO_BETUTIPUSOK, ["Liberation Sans", "Open Sans"]);
     }
 
     #[test]
