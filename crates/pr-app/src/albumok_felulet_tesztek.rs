@@ -194,7 +194,8 @@ impl Proba {
             gyorstar.join("arcok.tsv"),
             kezelo.eredmeny_kuldo().clone(),
         );
-        kezelo.varj_indulora(&app, Duration::from_secs(10))?;
+        // Windowson az első beolvasás a rendszermappák PowerShell-lekérdezésére is vár
+        kezelo.varj_indulora(&app, Duration::from_secs(60))?;
         kezelo.kepernyokep_utem(&app);
         rajz(&ablak);
         Ok(Self {

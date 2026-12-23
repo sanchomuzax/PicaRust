@@ -20,7 +20,7 @@ pub(crate) mod figyelt_gyokerek;
 #[path = "kepterulet.rs"]
 pub(crate) mod kepterulet;
 #[path = "kereso_szal.rs"]
-mod kereso_szal;
+pub(crate) mod kereso_szal;
 #[path = "konyvtar.rs"]
 mod konyvtar;
 #[path = "munkasok_nagy_kep.rs"]

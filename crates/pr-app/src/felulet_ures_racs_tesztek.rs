@@ -70,7 +70,13 @@ impl Proba {
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
         let diavetites = crate::diavetites_felulet::bekot(&app, &allapot, None, &eredmeny_ki);
+        let importalas = importalas_felulet::ImportalasKezelo::ures(
+            &allapot,
+            &Rc::new(RefCell::default()),
+            &felulet_ki,
+        );
         let kezelo = Kezelo {
+            importalas,
             rejtett_jelszo: Rc::default(),
             rejtett_parbeszed: None,
             rejtett_beallitas_betoltve: true,

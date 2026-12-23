@@ -379,7 +379,7 @@ const FA_RENDSZERMAPPAK: [(&str, &str); 5] = [
     ("XDG_DESKTOP_DIR", "Desktop"),
 ];
 
-fn sajat_mappa() -> Option<PathBuf> {
+pub(crate) fn sajat_mappa() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
