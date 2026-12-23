@@ -20,6 +20,7 @@ token*.json
 target/
 *.pdb
 *.onnx
+!crates/pr-faces/mintak/modell.onnx
 models/
 
 # Ellenőrző sor, munkás- és ideiglenes állapot

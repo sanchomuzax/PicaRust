@@ -127,18 +127,11 @@ pub fn szemkorok_jeloltekbol(
     korok
 }
 
-/// A hosszabb oldal legfeljebb 960 képpont, terület szerint átlagolva.
+/// Az első menet bemenete: a hosszabb oldal legfeljebb 960 képpont, a
+/// bélyeg kép kicsinyítő útján, ahogy korábban, hogy a talált arcok a
+/// régiek maradjanak. Terület szerint csak a második menet átlagol.
 fn hatarra(kep: RgbImage) -> RgbImage {
-    let hosszabb = kep.width().max(kep.height());
-    if hosszabb <= HOSSZABB_OLDAL {
-        return kep;
-    }
-    let arany = f64::from(HOSSZABB_OLDAL) / f64::from(hosszabb);
-    let cel = (
-        kerekit(kep.width() as f64 * arany),
-        kerekit(kep.height() as f64 * arany),
-    );
-    terulet_atmeretez(&kep, cel.0, cel.1)
+    belyegkep::kicsinyit(kep, HOSSZABB_OLDAL, HOSSZABB_OLDAL)
 }
 
 /// Második menet: 0,8 arány, pótolva, legfeljebb 720 képpontra kicsinyítve.
@@ -673,18 +666,14 @@ mod tesztek {
         assert_eq!(harmad.get_pixel(0, 0)[0], 10);
         assert_eq!(harmad.get_pixel(1, 0)[0], 60);
         assert_eq!(harmad.get_pixel(2, 0)[0], 110);
-        // 960 fölött a határra kicsinyítés is terület szerint átlagol
+        // az első menet bemenete a bélyeg kép kicsinyítésének kimenete,
+        // képpontra ugyanaz, nem a terület szerint számolt változat
         let mut nagy = RgbImage::new(1920, 2);
         nagy.put_pixel(0, 0, image::Rgb([100, 100, 100]));
         nagy.put_pixel(0, 1, image::Rgb([100, 100, 100]));
-        let hatar = hatarra(nagy);
         assert_eq!(
-            [
-                hatar.width(),
-                hatar.height(),
-                hatar.get_pixel(0, 0)[0] as u32
-            ],
-            [960, 1, 50]
+            hatarra(nagy.clone()),
+            belyegkep::kicsinyit(nagy, HOSSZABB_OLDAL, HOSSZABB_OLDAL)
         );
         assert_eq!(hatarra(kep.clone()), kep);
     }
@@ -715,17 +704,16 @@ mod tesztek {
         }
     }
 
-    /// Próba a valódi modellel, mért számokkal (2026-12-20); a modell fájl
-    /// útja az ARC_MODELL változóban van, nélküle a próba kimarad. A minta
-    /// képek szabadon használhatók: 1 első, 2 második, 3 harmadik menetben
-    /// talál, a 4. képen nincs arc.
+    /// Próba a valódi modellel, mért számokkal; a modell a próba bemenete
+    /// a minták mellett, kihagyás nincs: modell vagy futtató könyvtár
+    /// nélkül a próba hibával áll meg. A mérés parancsa és kimenete a
+    /// minták melletti meres.md fájlban van. A minta képek szabadon
+    /// használhatók: 1 első, 2 második, 3 harmadik menetben talál, a 4.
+    /// képen nincs arc.
     #[test]
     fn valodi_modell_a_mert_szamok_szerint() -> Result<(), String> {
-        let Ok(modell) = std::env::var("ARC_MODELL") else {
-            eprintln!("kihagyva: nincs ARC_MODELL");
-            return Ok(());
-        };
-        let mut detektor = Detektor::betolt(Path::new(&modell))?;
+        let modell = Path::new(env!("CARGO_MANIFEST_DIR")).join("mintak/modell.onnx");
+        let mut detektor = Detektor::betolt(&modell)?;
         let mintak = [
             include_bytes!("../mintak/minta-1.jpg").as_slice(),
             include_bytes!("../mintak/minta-2.jpg").as_slice(),
