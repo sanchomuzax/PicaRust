@@ -174,9 +174,10 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
             "a perem a fekete sávhoz simul, nem ugrik a forrás szürkéjére: \
              közép {kozep}, peremen belül {perem_belul}, kívül {perem_kivul}"
         );
+        // PicasaPy mért értéke 19; nulla sem mehet át.
         assert!(
-            perem_belul > perem_kivul,
-            "a peremen belül már a javítás átmenete látszik: \
+            perem_belul > perem_kivul && perem_belul > 0 && perem_belul <= 60,
+            "a peremen belül a sávhoz simul: \
              belül {perem_belul}, kívül {perem_kivul}"
         );
 
@@ -488,8 +489,9 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
     let album = alap.0.join("album");
     let ini = album.join(".picasa.ini");
     let mut minta = RgbImage::from_pixel(1440, 1000, Rgb([180, 180, 180]));
-    for y in 480..521 {
-        for x in 700..741 {
+    // A négyzet kisebb a folt körénél, így a javítás látszik.
+    for y in 494..507 {
+        for x in 714..727 {
             minta.put_pixel(x, y, Rgb([0, 0, 0]));
         }
     }
@@ -519,6 +521,10 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
         assert!(p.app.get_szerkeszto_allapot().retouch_cel_van);
         p.kattint(540.0, 317.0);
         assert!(p.app.get_szerkeszto_allapot().retouch_alkalmazhato);
+        // A folt Mégse előtt már látszik.
+        p.varj("lerakott folt látszik Mégse előtt", |p| {
+            p.rajzol().get_pixel(640, 317).0[0] > 100
+        })?;
 
         // Mégse (144..262, 378..407): a lerakott folt elvész, az eszköz
         // kilép, a kép visszaáll, az ini változatlan.
