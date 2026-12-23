@@ -459,7 +459,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 - (blokk.igazitas == 1 ? 160px : blokk.igazitas == 2 ? 320px : 0px);
             y: kep-terulet.festett-y + blokk.y * kep-terulet.festett-mag;
             width: 320px; height: self.betu * 1.4;
-            // Félkövér: eltolott második réteg; dőlt: nyírt szeletek,
+            // Félkövér: eltolt második réteg; dőlt: nyírt szeletek,
             // mert a beágyazott betűknek nincs dőlt változata, és az
             // Alkalmaz után is látszaniuk kell.
             if blokk.felkover && !blokk.dolt: Text { x: 1px; width: parent.width; height: parent.height;

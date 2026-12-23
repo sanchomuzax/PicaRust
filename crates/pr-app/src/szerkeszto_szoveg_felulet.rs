@@ -3,7 +3,7 @@
 //! PicasaPy edit_controller_text_mixin.py viselkedését követi: a
 //! panel az első mentett blokkot jelöli ki, üres helyre kattintva új
 //! blokk készül, a Mégse és az Esc mindent elvet, a törlés csak
-//! Alkalmazkor íródik az inibe.
+//! Az Alkalmaz gombra íródik az inibe.
 
 use super::{Allapot, AppWindow, Szerkeszto, SzerkesztoMunkas};
 use crate::munkasok::SzovegBetoltes;
