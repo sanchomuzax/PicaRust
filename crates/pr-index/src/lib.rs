@@ -19,6 +19,7 @@ mod casefold;
 pub mod duplikatum_gyorsitar;
 mod felretetes;
 pub mod idorend;
+mod index_albumok;
 mod kepek;
 pub mod kepsorrend;
 mod keresesi_szoveg;
@@ -69,6 +70,7 @@ mod szintokenek_tesztek;
 
 pub use albumok::{
     album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
+    IndexUresAlbum,
 };
 pub use casefold::casefold;
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
@@ -400,12 +402,6 @@ impl Index {
     /// A csillaggal jelölt képek útvonalát adja vissza.
     pub fn csillagos_kepek(&self) -> Result<Vec<PathBuf>, Hiba> {
         kepek::csillagos_kepek(&self.kapcsolat)
-    }
-
-    /// A mappák képei (a rejtett mappákkal és a rejtett képekkel együtt) és az albumdefiníciók
-    /// az Albumok szakaszhoz.
-    pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
-        albumok::album_mappa_adatok(&self.kapcsolat, mappak)
     }
 
     /// A mappák képeinek ideje az Időrendhez.

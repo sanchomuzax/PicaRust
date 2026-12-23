@@ -6,10 +6,20 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 8;
+pub const SHEMA_VERZIO: i64 = 9;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
+);";
+const HELYI_URES_ALBUMOK_TABLA: &str = "CREATE TABLE IF NOT EXISTS local_empty_albums (
+    token TEXT PRIMARY KEY,
+    folder_path TEXT NOT NULL,
+    name TEXT,
+    date TEXT,
+    location TEXT,
+    description TEXT,
+    use_music INTEGER NOT NULL DEFAULT 0,
+    music_file TEXT NOT NULL DEFAULT ''
 );";
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
@@ -74,6 +84,14 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
         }
         tx.commit()?;
     }
+    if tarolt_verzio(kapcsolat)? == 8 {
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 8 {
+            tx.execute_batch(HELYI_URES_ALBUMOK_TABLA)?;
+            tx.pragma_update(None, "user_version", 9)?;
+        }
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -114,7 +132,7 @@ pub(super) fn schema_allapot(kapcsolat: &Connection) -> Result<SchemaAllapot, ru
     })
 }
 
-/// A v8 index tábláinak, kulcsainak és indexeinek ellenőrzése.
+/// A v9 index tábláinak, kulcsainak és indexeinek ellenőrzése.
 fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
     let mappak = tabla_oszlopok(kapcsolat, "mappak")?;
     let kepek = tabla_oszlopok(kapcsolat, "kepek")?;
@@ -165,6 +183,17 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
             ("caption_iptc".to_string(), "TEXT".to_string(), false, 0),
             ("keywords_iptc".to_string(), "TEXT".to_string(), false, 0),
         ];
+    let helyi_ures_albumok_ervenyes = tabla_oszlopok(kapcsolat, "local_empty_albums")?
+        == vec![
+            ("token".to_string(), "TEXT".to_string(), false, 1),
+            ("folder_path".to_string(), "TEXT".to_string(), true, 0),
+            ("name".to_string(), "TEXT".to_string(), false, 0),
+            ("date".to_string(), "TEXT".to_string(), false, 0),
+            ("location".to_string(), "TEXT".to_string(), false, 0),
+            ("description".to_string(), "TEXT".to_string(), false, 0),
+            ("use_music".to_string(), "INTEGER".to_string(), true, 0),
+            ("music_file".to_string(), "TEXT".to_string(), true, 0),
+        ];
     let idegen_kulcs_ervenyes = idegen_kulcs_ervenyes(kapcsolat)?;
     let mappa_index_ervenyes = mappa_index_ervenyes(kapcsolat)?;
     let keresesi_fts_ervenyes = kapcsolat
@@ -180,6 +209,7 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
             .is_ok();
     Ok(mappak_ervenyes
         && kepek_ervenyes
+        && helyi_ures_albumok_ervenyes
         && idegen_kulcs_ervenyes
         && mappa_index_ervenyes
         && keresesi_fts_ervenyes
@@ -318,6 +348,7 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             caption_iptc TEXT,
             keywords_iptc TEXT
          );
+         {HELYI_URES_ALBUMOK_TABLA}
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
          {ARC_TABLAK}
