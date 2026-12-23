@@ -35,10 +35,9 @@ mod uzenetek;
 #[cfg(all(test, unix))]
 use fajlmuveletek::Fajlrendszer;
 #[cfg(test)]
-use fajlmuveletek::{
-    figyelt_mappak_egyesitese, figyelt_mappak_mentese, windows_mappavalaszto_parancs,
-};
-use fajlmuveletek::{konyvtarvalaszto, mappavalaszto_cime, MentesEredmeny};
+use fajlmuveletek::{figyelt_mappak_egyesitese, windows_mappavalaszto_parancs};
+pub(crate) use fajlmuveletek::{figyelt_mappak_mentese, konyvtarvalaszto};
+use fajlmuveletek::{mappavalaszto_cime, MentesEredmeny};
 use kezelok::{kezeloket_bekot, Kozos};
 pub(crate) use megjelenites::kepernyokep_dialogus_minta;
 #[cfg(test)]

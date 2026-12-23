@@ -106,6 +106,11 @@ impl VagasProba {
         let szerkeszto = Rc::new(RefCell::new(Szerkeszto::default()));
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         let szerkeszto_munkas = Some(SzerkesztoMunkas::indit(eredmeny_ki.clone()));
+        let importalas = super::super::importalas_felulet::ImportalasKezelo::ures(
+            &allapot,
+            &oldalsav_kezelo,
+            &felulet_ki,
+        );
 
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
@@ -142,6 +147,7 @@ impl VagasProba {
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             athelyezes: Default::default(),
+            importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
