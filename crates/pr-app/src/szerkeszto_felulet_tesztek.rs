@@ -126,6 +126,7 @@ impl Proba {
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             athelyezes: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
             &app,

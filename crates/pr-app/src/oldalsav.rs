@@ -661,7 +661,7 @@ fn mappa_alapnev(ut: &Path, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_owned())
 }
 
-fn iso_datum_ns(mtime_ns: i128) -> Option<String> {
+pub(crate) fn iso_datum_ns(mtime_ns: i128) -> Option<String> {
     let mp = i64::try_from(mtime_ns.div_euclid(1_000_000_000)).ok()?;
     let (ev, honap, nap) = naptar_datum(mp)?;
     let masodperc_napban = mp.rem_euclid(86_400);
