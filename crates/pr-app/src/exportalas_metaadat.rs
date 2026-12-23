@@ -417,7 +417,7 @@ fn exif_uj(
     let szoveg = |s: &str| [s.as_bytes(), b"\0"].concat();
     let datum =
         |i: i64, e: i64| szoveg(&datum_szoveg(i, e)[..19].replace('-', ":").replace('T', " "));
-    let nev = szoveg("PicasaPy");
+    let nev = szoveg("PicaRust");
     let sz_e = |ertek: u32, tipus: u16| {
         let mut b = vec![0; tmeret(tipus).unwrap_or(4)];
         let hossz = b.len();

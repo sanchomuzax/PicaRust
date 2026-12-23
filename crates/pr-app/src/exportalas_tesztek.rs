@@ -289,7 +289,7 @@ fn metaadat_atvitel_tajolas_xmp_iptc() -> Result<(), String> {
     // az EXIF tájolása 1, a mezők frissülnek, a Make megmarad, bélyegkép nem megy át
     let exif = String::from_utf8_lossy(szegmensek[1].1);
     assert!(
-        exif.contains("TesztKamera") && exif.contains("PicasaPy"),
+        exif.contains("TesztKamera") && exif.contains("PicaRust"),
         "{exif}"
     );
     assert!(exif.contains("0220"), "{exif}");
@@ -386,7 +386,7 @@ fn metaadat_hianyzo_exif_letrejon() -> Result<(), String> {
     let ures = bajtok(&tar.cel().join("ures.jpg"))?;
     let sz = super::metaadat::szegmensek(&ures);
     let exif = String::from_utf8_lossy(sz[1].1);
-    assert!(exif.contains("PicasaPy") && exif.contains("0220"), "{exif}");
+    assert!(exif.contains("PicaRust") && exif.contains("0220"), "{exif}");
     let tiff = &sz[1].1[10..];
     let ifd0 = tiff_szm(tiff, 4, 4) as usize;
     assert!(mezo_hely(tiff, ifd0, 0x0132).is_some());
@@ -447,7 +447,7 @@ fn metaadat_mutato_makernote_belyeg_es_megosztott_ertek() -> Result<(), String> 
     let sz = super::metaadat::szegmensek(&kapott);
     let tiff = &sz[1].1[10..];
     let sz = String::from_utf8_lossy(tiff);
-    assert!(sz.contains("PicasaPy") && sz.contains("0220"), "{sz}");
+    assert!(sz.contains("PicaRust") && sz.contains("0220"), "{sz}");
     assert!(!sz.contains("BELYEGBAJTOK"), "{sz}");
     assert_eq!(&tiff[180..196], b"MAKERNOTE-BAJTOK");
     assert_eq!(&tiff[86..105], b"2020:01:02 03:04:05");
