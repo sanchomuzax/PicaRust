@@ -206,7 +206,7 @@ pub fn bekot_inditoval(
             folyamatban_kert.set(true);
             std::thread::spawn(move || {
                 let csoportok = torles_csoportok(utak, |ut| {
-                    mero_lomtar.is_some() || lomtar_gyoker(ut).is_some()
+                    mero_lomtar.is_some() || cfg!(windows) || lomtar_gyoker(ut).is_some()
                 });
                 let (mut kerdesek, mut jovahagyott) = (Vec::new(), Vec::new());
                 for csoport in csoportok {
@@ -526,6 +526,16 @@ fn ott_maradt_uzenet(maradtak: &[PathBuf]) -> String {
 }
 fn kep_torlese(ut: &Path, lomtar: bool, gyoker: Option<&Path>) -> Result<Option<String>, String> {
     let kiserok = kiserok(ut);
+    if lomtar && gyoker.is_none() && cfg!(windows) {
+        // a rendszer lomtárából nincs visszaút: előbb a kép, utána a kísérők
+        lomtarba(ut, None).map_err(|hiba| hiba.to_string())?;
+        let (maradtak, elmentek): (Vec<PathBuf>, Vec<PathBuf>) = kiserok
+            .into_iter()
+            .partition(|k| lomtarba(k, None).is_err());
+        ini_szakaszok_torlese(&[&[ut.to_path_buf()], elmentek.as_slice()].concat());
+        ures_mappak_takaritasa(&[maradtak.clone(), elmentek].concat());
+        return Ok((!maradtak.is_empty()).then(|| ott_maradt_uzenet(&maradtak)));
+    }
     if lomtar {
         let mut elvittek: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut eredmeny = Ok(());
@@ -723,6 +733,10 @@ pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> io::Result<PathBuf> {
     if !ut.exists() {
         return Err(io::ErrorKind::NotFound.into());
     }
+    #[cfg(windows)]
+    if gyoker.is_none() {
+        return torles_windows::rendszer_lomtarba(ut);
+    }
     let lomtar = match gyoker {
         Some(gyoker) => gyoker.to_path_buf(),
         None => lomtar_gyoker(ut)
@@ -777,3 +791,5 @@ pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> io::Result<PathBuf> {
 #[cfg(test)]
 #[path = "lemezen_torles_tesztek.rs"]
 mod torles_tesztek;
+#[path = "lemezen_torles_windows.rs"]
+mod torles_windows;
