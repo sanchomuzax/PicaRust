@@ -96,20 +96,10 @@ pub fn nagy_kep(
             }
             Err(()) => (None, None, None),
         };
-        // A görbe forrása a legfeljebb 2560 képpontos előnézet (#716), nem a
-        // képterülethez igazított kép: ugyanaz a fotó minden ablakban ugyanazt
-        // a görbét adja. Ha ez a dekódolás nem sikerül, a látható kép görbéje megy.
-        let hisztogram = kep.as_ref().map(|lathato: &belyegkep::Pixelek| {
-            let forras = if filters_hiba.is_none() {
-                hisztogram_forras(&foto.ut, &lanc, crop.as_deref(), forgatas)
-                    .map(belyegkep::Pixelek::from)
-                    .ok()
-            } else {
-                None
-            };
-            crate::hisztogram::Hisztogram::szamol(forras.as_ref().unwrap_or(lathato)).kep()
-        });
-        let hisztogram_foto = foto.clone();
+        let gorbehez = kep
+            .clone()
+            .map(|lathato| (foto.clone(), lanc.clone(), crop.clone(), lathato));
+        let ep_lanc = filters_hiba.is_none();
         // ha a program közben bezárult, nincs kinek küldeni
         let elment = ki
             .send(Eredmeny::Nagy {
@@ -125,8 +115,16 @@ pub fn nagy_kep(
                 eredeti,
             })
             .is_ok();
-        if let Some(kep) = hisztogram.filter(|_| elment) {
-            nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, hisztogram_foto, kep);
+        // A görbe a legfeljebb 2560 képpontos előnézetből készül (#716), nem a képterülethez
+        // igazított képből, és csak a kép után: a látvány nem vár rá. Ha ez a dekódolás nem
+        // sikerül, a látható kép görbéje megy.
+        if let Some((foto, lanc, crop, lathato)) = gorbehez.filter(|_| elment) {
+            let forras = ep_lanc
+                .then(|| hisztogram_forras(&foto.ut, &lanc, crop.as_deref(), forgatas).ok())
+                .flatten()
+                .map_or(lathato, belyegkep::Pixelek::from);
+            let kep = crate::hisztogram::Hisztogram::szamol(&forras).kep();
+            nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, foto, kep);
         }
     });
 }

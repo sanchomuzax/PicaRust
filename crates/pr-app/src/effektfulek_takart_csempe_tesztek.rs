@@ -1,6 +1,6 @@
 //! Alacsony ablakban a Visszavonás sor és a hisztogramdoboz az effektrács utolsó sora fölé kerül.
-//! A letiltott gomb mögötti csempe nem érhető el az egérrel (#611), a hisztogramdoboz viszont
-//! nem fogja el a kattintást (#716): a PicasaPy doboza sem fogja el az egeret.
+//! Az így takart csempe nem érhető el az egérrel: nem kap kattintást, és a súgója sem jön fel
+//! (#611). A PicasaPyban a fül tartalma ilyenkor a gombsor fölött véget ér.
 
 use super::*;
 
@@ -58,33 +58,6 @@ fn effekt_takart_csempe_nem_erheto_el_a_letiltott_ujra_gombon_at() -> Result<(),
 
 #[test]
 fn effekt_takart_csempe_nem_erheto_el_a_hisztogramdobozon_at() -> Result<(), String> {
-    // A próba neve a #611-es viselkedést őrzi, a jegy (#716) fordított viselkedést kér:
-    // a hisztogramdoboz (y 427-571) felső része mögött a 11. csempe (Fókuszos FF)
-    // közepe áll, és a doboz nem fogja el az egeret, ezért a kattintás a csempére jut.
-    let (alap, foto) = egy_kepes_album("716-takart-csempe-doboz")?;
-    let album = alap.0.join("album");
-    std::thread::spawn(move || -> Result<(), String> {
-        let mut p = Proba::uj(&album, &[foto])?;
-        megnyit(&mut p)?;
-        fulre(&mut p, 2)?;
-        kattint_csempe(&mut p, 1);
-        p.ablak.set_size(PhysicalSize::new(1000, 680));
-        let _ = p.rajzol();
-        egeret_ravisz(&mut p, 600.0, 500.0);
-        let pont = csempe_kozep(10);
-        p.kattint(pont.0, pont.1);
-        // A kattintás a 11. csempe effektjét kell megnyitnia: a paraméterpanel
-        // a Fókuszos FF kulcsával nyílik.
-        let effekt = p.app.global::<EffektAllapot>();
-        if !effekt.get_param_panel_nyitva() || effekt.get_param_panel_kulcs().as_str() != "radsat" {
-            return Err(format!(
-                "a takart csempe nem érhető el a hisztogramdobozon át a(z) {pont:?} ponton: \
-                 kattintás után [{}]",
-                allapot(&p)
-            ));
-        }
-        Ok(())
-    })
-    .join()
-    .map_err(|_| "a próba szála pánikolt".to_owned())?
+    // a hisztogramdoboz (y 427-571) felső része; mögötte a 11. csempe közepe
+    takart_soru_proba("611-takart-csempe-doboz", |_| csempe_kozep(10))
 }
