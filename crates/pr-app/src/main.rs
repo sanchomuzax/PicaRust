@@ -169,9 +169,8 @@ use felulet_generalt::{
     HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, KameraInfoSor,
     KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MenuAllapot, MenuCim,
     MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat, RetouchAllapot, Sor,
-    SzerkesztoAllapot,
-    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
-    VorosszemAllapot, VorosszemRegio,
+    SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
+    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
