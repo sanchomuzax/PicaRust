@@ -1,9 +1,10 @@
 //! Fájlok kukába helyezése (freedesktop.org Trash / Windows lomtár) a kísérőikkel és azok
 //! `.picasa.ini` szakaszaival együtt (`fileops/trash.py`, `fileops/photo_delete.py`).
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pr_ini::iras::{dokumentum_frissit, van_szakasz};
@@ -11,6 +12,77 @@ use pr_ini::iras::{dokumentum_frissit, van_szakasz};
 use crate::athelyezes::kisero;
 use crate::fajlmuveletek::nev_bontas;
 use crate::oldalsav::iso_datum_ns;
+
+fn visszaallithato_sorrend(teszt_kuka: bool, windows: bool) -> bool {
+    teszt_kuka || !windows
+}
+
+static VISSZAALLITASI_SORSZAM: AtomicU64 = AtomicU64::new(0);
+
+fn visszaallit_masolo_biztosan(
+    forras: &Path,
+    cel: &Path,
+    mut link: impl FnMut(&Path, &Path) -> io::Result<()>,
+    mut masol: impl FnMut(&Path, &mut File) -> io::Result<()>,
+) -> io::Result<()> {
+    match link(forras, cel) {
+        Ok(()) => fs::remove_file(forras),
+        Err(hiba) if hiba.kind() == io::ErrorKind::AlreadyExists => Err(hiba),
+        Err(_) => {
+            let szulo = cel.parent().filter(|ut| !ut.as_os_str().is_empty());
+            if let Some(szulo) = szulo {
+                fs::create_dir_all(szulo)?;
+            }
+            let nev = cel
+                .file_name()
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó célfájlnév"))?;
+            let (ideiglenes_ut, mut ideiglenes) = ideiglenes_visszaallitasi_fajl(szulo, nev)?;
+            let masolas = masol(forras, &mut ideiglenes).and_then(|()| ideiglenes.sync_all());
+            drop(ideiglenes);
+            if let Err(hiba) = masolas {
+                let _ = fs::remove_file(&ideiglenes_ut);
+                return Err(hiba);
+            }
+            if let Err(hiba) = fs::hard_link(&ideiglenes_ut, cel) {
+                let _ = fs::remove_file(&ideiglenes_ut);
+                return Err(hiba);
+            }
+            fs::remove_file(&ideiglenes_ut)?;
+            fs::remove_file(forras)
+        }
+    }
+}
+
+fn ideiglenes_visszaallitasi_fajl(
+    szulo: Option<&Path>,
+    nev: &std::ffi::OsStr,
+) -> io::Result<(PathBuf, File)> {
+    for _ in 0..100 {
+        let sorszam = VISSZAALLITASI_SORSZAM.fetch_add(1, Ordering::Relaxed);
+        let ideiglenes_nev = format!(
+            ".{}.picarust-visszaallitas-{}-{sorszam}.tmp",
+            nev.to_string_lossy(),
+            std::process::id()
+        );
+        let ideiglenes_ut = szulo.map_or_else(
+            || PathBuf::from(&ideiglenes_nev),
+            |mappa| mappa.join(&ideiglenes_nev),
+        );
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&ideiglenes_ut)
+        {
+            Ok(fajl) => return Ok((ideiglenes_ut, fajl)),
+            Err(hiba) if hiba.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(hiba) => return Err(hiba),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "nem található szabad visszaállítási ideiglenes fájlnév",
+    ))
+}
 
 /// A kuka-törlés eredménye.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,22 +108,23 @@ pub(crate) fn kep_kukaba(
         .map(|(_, kisero_ut)| kisero_ut)
         .collect();
 
-    let kukaba = |fajl: &Path| match teszt_kuka {
-        Some(kuka) => freedesktop_kukaba(fajl, kuka)
-            .map(Some)
-            .map_err(|h| h.to_string()),
-        None => rendszer_kukaba(fajl),
-    };
     // A Windows Lomtárából programból nem hozható vissza a fájl, ezért ott a kép megy előbb
     // (`photo_delete.py`, `_rendszer_lomtaraba`).
-    let visszaallithato = teszt_kuka.is_some() || !cfg!(windows);
-    let (kuka_ut, elvitt, mut utolagos_hibak) = if visszaallithato {
-        let kuka_ut = tranzakcios_kukaba(ut, &kiserok, kukaba, kukabol_visszaallit)?;
-        (kuka_ut, kiserok, Vec::new())
-    } else {
-        kep_elobb_kukaba(ut, &kiserok, kukaba)?
-    };
+    let visszaallithato = visszaallithato_sorrend(teszt_kuka.is_some(), cfg!(windows));
+    let (kuka_ut, elvitt, mut utolagos_hibak) = kep_kukaba_sorrenddel(
+        ut,
+        &kiserok,
+        visszaallithato,
+        |fajl| match teszt_kuka {
+            Some(kuka) => freedesktop_kukaba(fajl, kuka)
+                .map(Some)
+                .map_err(|h| h.to_string()),
+            None => rendszer_kukaba(fajl),
+        },
+        kukabol_visszaallit,
+    )?;
 
+    ures_kisero_mappakat_torol(ut, &elvitt);
     for kisero in &elvitt {
         ini_szakasz_torles_gyujt(kisero, &mut utolagos_hibak);
     }
@@ -67,6 +140,28 @@ pub(crate) fn kep_kukaba(
     })
 }
 
+type KepKukabaSorrendEredmeny = (Option<PathBuf>, Vec<PathBuf>, Vec<String>);
+
+fn kep_kukaba_sorrenddel(
+    kep: &Path,
+    kiserok: &[PathBuf],
+    visszaallithato: bool,
+    mut kukaba: impl FnMut(&Path) -> Result<Option<PathBuf>, String>,
+    mut visszaallit: impl FnMut(&Path, &Path) -> Result<(), String>,
+) -> Result<KepKukabaSorrendEredmeny, String> {
+    if visszaallithato {
+        let egy_kukaba = |fajl: &Path| {
+            kukaba(fajl)?.ok_or_else(|| "a rendszerkuka útvonala nem ismert".to_owned())
+        };
+        let kuka_ut = tranzakcios_kukaba(kep, kiserok, egy_kukaba, |eredeti, hely| {
+            visszaallit(eredeti, hely)
+        })?;
+        Ok((Some(kuka_ut), kiserok.to_vec(), Vec::new()))
+    } else {
+        kep_elobb_kukaba(kep, kiserok, |fajl| kukaba(fajl))
+    }
+}
+
 /// A kép megy előbb, a kísérők utána. Ha a kép nem törölhető, a kísérőkhöz nem nyúl; az ott maradt
 /// kísérő hibája az eredményben jön. Visszaadja a kép helyét, az elvitt kísérőket és a hibákat.
 fn kep_elobb_kukaba<T>(
@@ -74,7 +169,7 @@ fn kep_elobb_kukaba<T>(
     kiserok: &[PathBuf],
     mut kukaba: impl FnMut(&Path) -> Result<T, String>,
 ) -> Result<(T, Vec<PathBuf>, Vec<String>), String> {
-    let hely = kukaba(kep)?;
+    let hely = kukaba(kep).map_err(|hiba| format!("{}: {hiba}", kep.display()))?;
     let mut elvitt = Vec::new();
     let mut hibak = Vec::new();
     for kisero in kiserok {
@@ -87,7 +182,7 @@ fn kep_elobb_kukaba<T>(
 }
 
 /// A kísérők mennek előbb, a kép utánuk; bármelyik hibájánál a már elvitt kísérők visszakerülnek.
-fn tranzakcios_kukaba<T>(
+fn tranzakcios_kukaba<T: AsRef<Path>>(
     kep: &Path,
     kiserok: &[PathBuf],
     mut kukaba: impl FnMut(&Path) -> Result<T, String>,
@@ -97,17 +192,24 @@ fn tranzakcios_kukaba<T>(
     for kisero in kiserok {
         match kukaba(kisero) {
             Ok(hely) => elhelyezett.push((kisero.as_path(), hely)),
-            Err(hiba) => return Err(visszagorget(hiba, &elhelyezett, &mut visszaallit)),
+            Err(hiba) => {
+                let hiba = format!("{}: {hiba}", kisero.display());
+                return Err(visszagorget(hiba, &elhelyezett, &mut visszaallit));
+            }
         }
     }
 
     match kukaba(kep) {
         Ok(hely) => Ok(hely),
-        Err(hiba) => Err(visszagorget(hiba, &elhelyezett, &mut visszaallit)),
+        Err(hiba) => Err(visszagorget(
+            format!("{}: {hiba}", kep.display()),
+            &elhelyezett,
+            &mut visszaallit,
+        )),
     }
 }
 
-fn visszagorget<T>(
+fn visszagorget<T: AsRef<Path>>(
     eredeti_hiba: String,
     elhelyezett: &[(&Path, T)],
     visszaallit: &mut impl FnMut(&Path, &T) -> Result<(), String>,
@@ -116,9 +218,15 @@ fn visszagorget<T>(
         .iter()
         .rev()
         .filter_map(|(eredeti, hely)| {
-            visszaallit(eredeti, hely)
-                .err()
-                .map(|hiba| format!("{}: {hiba}", eredeti.display()))
+            visszaallit(eredeti, hely).err().map(|hiba| {
+                format!(
+                    "{}: a visszaállítás sikertelen ({hiba}). A fájl a lomtárban maradt: {}. \
+                         Tedd vissza ide: {}. Addig ne mentsd újra a képet.",
+                    eredeti.display(),
+                    hely.as_ref().display(),
+                    eredeti.display()
+                )
+            })
         })
         .collect();
     if visszaallitasi_hibak.is_empty() {
@@ -155,6 +263,19 @@ fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
     }
 }
 
+fn ures_kisero_mappakat_torol(kep: &Path, kiserok: &[PathBuf]) {
+    let kep_mappa = kep.parent();
+    for kisero in kiserok {
+        let mut mappa = kisero.parent();
+        while let Some(aktualis) = mappa {
+            if Some(aktualis) == kep_mappa || fs::remove_dir(aktualis).is_err() {
+                break;
+            }
+            mappa = aktualis.parent();
+        }
+    }
+}
+
 fn rendszer_kukaba(ut: &Path) -> Result<Option<PathBuf>, String> {
     #[cfg(unix)]
     {
@@ -173,10 +294,7 @@ fn rendszer_kukaba(ut: &Path) -> Result<Option<PathBuf>, String> {
     }
 }
 
-fn kukabol_visszaallit(ut: &Path, kuka_ut: &Option<PathBuf>) -> Result<(), String> {
-    let kuka_ut = kuka_ut
-        .as_deref()
-        .ok_or_else(|| "a lomtárbeli hely nem ismert".to_owned())?;
+fn kukabol_visszaallit(ut: &Path, kuka_ut: &Path) -> Result<(), String> {
     freedesktop_visszaallit(ut, kuka_ut).map_err(|h| h.to_string())
 }
 
@@ -253,11 +371,24 @@ fn freedesktop_visszaallit(eredeti: &Path, kuka_ut: &Path) -> io::Result<()> {
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hibás lomtárútvonal"))?;
-    fajl_athelyezes_kuka(kuka_ut, eredeti)?;
-    fs::remove_file(
+    if let Some(szulo) = eredeti.parent().filter(|ut| !ut.as_os_str().is_empty()) {
+        fs::create_dir_all(szulo)?;
+    }
+    visszaallit_masolo_biztosan(
+        kuka_ut,
+        eredeti,
+        |forras, cel| fs::hard_link(forras, cel),
+        |forras, cel| {
+            let mut forras = File::open(forras)?;
+            io::copy(&mut forras, cel)?;
+            Ok(())
+        },
+    )?;
+    let _ = fs::remove_file(
         kuka.join("info")
             .join(format!("{}.trashinfo", nev.to_string_lossy())),
-    )
+    );
+    Ok(())
 }
 
 fn egyedi_kuka_hely(
