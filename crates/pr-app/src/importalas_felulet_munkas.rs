@@ -528,7 +528,8 @@ pub(crate) fn vegrehajt_importot(
         } else if masolt > 0 {
             for ut in torlendok {
                 if let Err(sor) = kiserok::forrast_torol(ut) {
-                    // a törlés hibája a már megszámolt tételeké: a számokat nem növeli
+                    // a forráson maradt fájl hibás tétel, akkor is, ha a másolata kész (PicasaPy)
+                    hibas += 1;
                     naplo(&format!("import forrastorles hiba ({sor})"));
                     hiba_reszletek.push(sor);
                 }

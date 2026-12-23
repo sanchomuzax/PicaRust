@@ -196,6 +196,29 @@ fn a_mindent_torol_az_idegen_fajlt_es_a_kihagyott_filmet_a_forrason_hagyja() -> 
     Ok(())
 }
 
+/// A nem törölhető forrás hibás tételnek számít, a másolat ettől kész (PicasaPy `failed_count`).
+/// A törlendők közé tett mappa minden rendszeren és rendszergazdaként is törlési hibát ad.
+#[test]
+fn a_forras_torlesi_hibaja_a_hibasak_kozott_latszik() -> Eredmeny {
+    let m = Mappa::uj("torlesi-hiba")?;
+    let forras = m.0.join("forras");
+    ir(&forras.join("kep.jpg"), b"kep")?;
+    ir(&forras.join("mappa.jpg/belul.txt"), b"x")?;
+    let k = kerelem(
+        &m.0,
+        MasolasUtan::MindTorlese,
+        vec![tetel(&forras.join("kep.jpg"))],
+        vec![forras.join("kep.jpg"), forras.join("mappa.jpg")],
+    );
+
+    let (masolt, hibas, reszletek) = futtat(&k)?;
+
+    assert_eq!((masolt, hibas), (1, 1), "{reszletek:?}");
+    assert!(reszletek.iter().any(|sor| sor.contains("mappa.jpg")));
+    assert_eq!(nevek(&forras), ["mappa.jpg"]);
+    Ok(())
+}
+
 /// A forrás: `a.jpg` és `b.jpg` ini-szakasszal, az `a.jpg` megőrzött eredetijével és annak szakaszával.
 fn kiseros_forras(gyoker: &Path) -> Result<PathBuf, String> {
     let forras = gyoker.join("forras");

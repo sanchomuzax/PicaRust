@@ -16,6 +16,9 @@ use pr_scan::fajltipusok::{media_fajta, Fajta};
 use super::kiserok::{self, Kisero};
 use crate::naplo;
 
+#[path = "importalas_felulet_kockak.rs"]
+mod kockak;
+
 /// A célmappába ideiglenes néven ír, majd a kész fájlt úgy nevezi el, hogy meglévőt ne írjon
 /// felül. A megőrzött eredeti, a pillanatképek és az ini-szakaszok a másolattal mennek. Hiba
 /// esetén sem csonka fájl, sem fél másolat nem marad a célmappában.
@@ -128,13 +131,15 @@ type Mento = fn(&DynamicImage, ImageFormat, &Path, &Path) -> Result<(), String>;
 
 /// A határnál nagyobb képet kicsinyítve írja ki, a saját formátumában. Minden kép kicsinyül, amit
 /// a program dekódolni tud; amit nem (film, nyers kép, ismeretlen formátum), az érintetlen
-/// másolatként megy át, a másolás nem áll le miatta (PicasaPy `atmeretez_masolatot`).
+/// másolatként megy át, a másolás nem áll le miatta (PicasaPy `atmeretez_masolatot`). Az animált
+/// és a többoldalas fájl is érintetlen marad: a kicsinyítés csak az első képkockát tartaná meg.
 fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32, ment: Mento) -> Result<u64, String> {
     // a nyers kép legtöbbször TIFF-szerkezetű: dekódolható volna, de a kicsinyítés tönkretenné
     let nyers = matches!(media_fajta(forras), Some(Fajta::Nyers));
     if hatar > 0 && !nyers {
         if let Ok((kep, formatum)) = dekodol_forrast(forras) {
-            if kep.width().max(kep.height()) > hatar {
+            let nagy = kep.width().max(kep.height()) > hatar;
+            if nagy && !kockak::tobb_kocka(forras, formatum) {
                 // arányosan befér a határ szerinti négyzetbe, a színcsatornái megmaradnak
                 let kicsi = kep.thumbnail(hatar, hatar);
                 match ment(&kicsi, formatum, forras, cel) {
@@ -432,6 +437,35 @@ mod tesztek {
                 "{kiterjesztes}: a kép mérete nem csökkent"
             );
         }
+        Ok(())
+    }
+
+    /// Az animált kép minden képkockája megmarad: a kicsinyítés csak az elsőt írná vissza, és a
+    /// forrása a másolás után törölhető.
+    #[test]
+    fn az_animalt_gif_atmeretezesnel_is_erintetlen_masolat() -> Result<(), String> {
+        let mappa = Mappa::uj("atmeretez-animalt")?;
+        let forras = mappa.0.join("animalt.gif");
+        let fajl = std::fs::File::create(&forras).map_err(|e| e.to_string())?;
+        let kocka = |szin| {
+            image::Frame::new(image::RgbaImage::from_pixel(
+                1000,
+                600,
+                image::Rgba([szin, 120, 150, 255]),
+            ))
+        };
+        let mut kodolo = image::codecs::gif::GifEncoder::new(fajl);
+        kodolo
+            .encode_frames([kocka(10), kocka(200)])
+            .map_err(|e| e.to_string())?;
+        drop(kodolo);
+        let cel = mappa.0.join("masolat.resz");
+
+        masol_vagy_atmeretez(&forras, &cel, 800, ment_atmeretezettet)?;
+
+        let eredeti = std::fs::read(&forras).map_err(|e| e.to_string())?;
+        let masolat = std::fs::read(&cel).map_err(|e| e.to_string())?;
+        assert!(eredeti == masolat, "az animált kép másolata megváltozott");
         Ok(())
     }
 
