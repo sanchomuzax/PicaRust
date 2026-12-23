@@ -35,7 +35,7 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
     let sorok = proba.menut_nyit(0)?;
     let tetel = proba.keresd(&sorok, "menuFileDelete")?;
     assert_eq!(tetel.felirat, "Törlés lemezről");
-    assert_eq!(proba.tetel(tetel.panel, tetel.sor)?.tiltott, cfg!(windows));
+    assert!(!proba.tetel(tetel.panel, tetel.sor)?.tiltott);
     proba.app.set_aktiv_album("album-token".into());
     let sorok = proba.menut_nyit(0)?;
     let tetel = proba.keresd(&sorok, "menuFileDelete")?;
@@ -43,8 +43,6 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
     assert!(proba.tetel(tetel.panel, tetel.sor)?.tiltott);
     Ok(())
 }
-// Windowson a tétel tiltott, ott nincs bejárható törlési út.
-#[cfg(not(windows))]
 #[test]
 fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
     use crate::feladat::Sorban;
@@ -83,8 +81,36 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
         (None, None),
     );
     proba.app.set_van_kijeloles(true);
-    for menubol in [true, false] {
-        let kep = gyoker.join(if menubol { "menu.jpg" } else { "billentyu.jpg" });
+    // a rács egy cellája a helyi menüs úthoz; a jobb kattintás kijelölése
+    // a valós bekötésben a rács kezelője, itt a próba állítja be
+    {
+        use slint::{ModelRc, VecModel};
+        let cellak = vec![crate::Cella {
+            id: 0,
+            ..crate::Cella::default()
+        }];
+        proba.app.set_sorok(ModelRc::new(VecModel::from(vec![
+            crate::Sor {
+                fejlec: true,
+                cim: "egy (1)".into(),
+                ..crate::Sor::default()
+            },
+            crate::Sor {
+                teteje: crate::elrendezes::FEJLEC_MAGASSAG,
+                cellak: ModelRc::new(VecModel::from(cellak)),
+                ..crate::Sor::default()
+            },
+        ])));
+        let gyenge = proba.app.as_weak();
+        proba.app.on_kep_kattintas(move |_, _, _| {
+            if let Some(app) = gyenge.upgrade() {
+                app.set_van_kijeloles(true);
+            }
+        });
+        proba.rajz();
+    }
+    for ut in ["menu", "billentyu", "helyi"] {
+        let kep = gyoker.join(format!("{ut}.jpg"));
         std::fs::write(&kep, b"jpeg").map_err(|e| e.to_string())?;
         {
             let mut allapot = allapot.borrow_mut();
@@ -96,12 +122,35 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
             });
             allapot.kijeloles_frissit(&[0]);
         }
-        if menubol {
-            let sorok = proba.menut_nyit(0)?;
-            let tetel = proba.keresd(&sorok, "menuFileDelete")?;
-            proba.sorra_kattint(&tetel);
-        } else {
-            proba.billentyuzik("Delete")?;
+        match ut {
+            "menu" => {
+                let sorok = proba.menut_nyit(0)?;
+                let tetel = proba.keresd(&sorok, "menuFileDelete")?;
+                proba.sorra_kattint(&tetel);
+            }
+            "helyi" => {
+                use slint::platform::{PointerEventButton, WindowEvent};
+                use slint::LogicalPosition;
+                proba.rajzoltak.borrow_mut().clear();
+                proba.mutat(362.0, 276.0);
+                let position = LogicalPosition::new(362.0, 276.0);
+                let button = PointerEventButton::Right;
+                proba
+                    .app
+                    .window()
+                    .dispatch_event(WindowEvent::PointerPressed { position, button });
+                proba
+                    .app
+                    .window()
+                    .dispatch_event(WindowEvent::PointerReleased { position, button });
+                proba.rajz();
+                let panel = proba.app.global::<crate::HelyiMenuAllapot>().get_panel();
+                let sorok = proba.panel_sorai(panel);
+                let tetel = proba.keresd(&sorok, "contextMenuDelete")?;
+                assert!(!proba.tetel(tetel.panel, tetel.sor)?.tiltott);
+                proba.sorra_kattint(&tetel);
+            }
+            _ => proba.billentyuzik("Delete")?,
         }
         let mut varakozas = 0;
         while proba.app.global::<AthelyezesAllapot>().get_lap() != AthelyezesLap::Megerosites
@@ -114,7 +163,7 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
         assert_eq!(
             proba.app.global::<AthelyezesAllapot>().get_lap(),
             AthelyezesLap::Megerosites,
-            "menubol={menubol}: nem nyílt meg a megerősítés"
+            "ut={ut}: nem nyílt meg a megerősítés"
         );
         proba.rajz();
         proba.kattint(550.0, 406.0);
@@ -127,8 +176,8 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert_eq!(kesz, Some(vec![kep.clone()]), "menubol={menubol}");
-        assert!(!kep.exists(), "menubol={menubol}: a kép a helyén maradt");
+        assert_eq!(kesz, Some(vec![kep.clone()]), "ut={ut}");
+        assert!(!kep.exists(), "ut={ut}: a kép a helyén maradt");
         let nev = kep.file_name().unwrap_or_default();
         assert!(
             lomtar.join("files").join(nev).exists(),
@@ -142,8 +191,8 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
 fn a_helyi_es_nezo_menu_torlese_kijeloles_nelkul_is_el() -> Result<(), String> {
     let proba = Proba::uj()?;
     proba.app.set_van_kijeloles(false);
-    assert_eq!(elerheto(&proba.app, "contextMenuDelete"), !cfg!(windows));
-    assert_eq!(elerheto(&proba.app, "viewerMenuDelete"), !cfg!(windows));
+    assert!(elerheto(&proba.app, "contextMenuDelete"));
+    assert!(elerheto(&proba.app, "viewerMenuDelete"));
     assert!(!elerheto(&proba.app, "menuFileDelete"));
     proba.app.set_aktiv_album("album-token".into());
     assert!(!elerheto(&proba.app, "contextMenuDelete"));
@@ -151,15 +200,14 @@ fn a_helyi_es_nezo_menu_torlese_kijeloles_nelkul_is_el() -> Result<(), String> {
 }
 #[test]
 fn a_torles_billentyu_windowson_es_albumban_nem_nyit_parbeszedet() -> Result<(), String> {
-    for (w, a, n, k, vart) in [
-        (true, false, false, true, false),
-        (true, false, true, false, false),
-        (false, true, false, true, false),
-        (false, false, false, true, true),
-        (false, false, true, false, true),
-        (false, false, false, false, false),
+    for (a, n, k, vart) in [
+        (true, false, true, false),
+        (true, true, false, false),
+        (false, false, true, true),
+        (false, true, false, true),
+        (false, false, false, false),
     ] {
-        assert_eq!(torles_engedelyezett(w, a, n, k), vart, "{w} {a} {n} {k}");
+        assert_eq!(torles_engedelyezett(a, n, k), vart, "{a} {n} {k}");
     }
     let proba = Proba::uj()?;
     proba.app.set_van_kijeloles(true);
