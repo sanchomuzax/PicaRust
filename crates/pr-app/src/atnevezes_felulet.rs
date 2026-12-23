@@ -655,7 +655,8 @@ mod tesztek {
         utemek(&mut p, 2);
         billentyu(&mut p, Key::F2.into());
         lap_var(&mut p, AthelyezesLap::Atnevezes)?;
-        for karakter in ["n", "y", "a", "r"] {
+        // a megnyíló mezőben a régi név ki van jelölve, a gépelés felülírja
+        for karakter in ["b", "n", "y", "a", "r"] {
             billentyu(&mut p, karakter.into());
         }
         assert_eq!(f(&p).get_atnevezes_nev(), "bnyar");
