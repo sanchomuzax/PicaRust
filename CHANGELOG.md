@@ -6,6 +6,14 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.81.0] - 2026-12-23
+
+- Az eszköztár és a Fájl menü Importálás parancsa megnyitja az importálás panelt: forrás- és célválasztás, előnézet bélyegképekkel, és a képek bemásolása a célmappába. (#629)
+- Sikertelen másolásnál az importálás a forrásból semmit nem töröl, a szűrő által kihagyott filmeket a kártyaürítés sem viszi el, a másolat megtartja az eredeti módosítási idejét. (#629)
+- Sikertelen másolás után az importálás nem hagy csonka fájlt a célmappában és meglévő fájlt nem ír felül; ha nincs elég szabad hely, a másolás el sem indul. (#629)
+- A csúszkás effektelőnézet most a tényleges képterület fizikai méretében készül (#677).
+- Az alkalmazás alsó állapotsora és képtálcája külön Slint komponensbe került (#678).
+
 ## [0.80.0] - 2026-12-23
 
 - A Fájl > Új album üres albumot hoz létre, és a PicaRust saját indexébe menti; a mappa `.picasa.ini` fájlja változatlan marad, ahogy a PicasaPy-ban (#602).
