@@ -14,32 +14,12 @@ fn referencia(szel: u32) -> Result<RgbImage, String> {
         .map(|kep| kep.into_rgb8())
 }
 
-fn referencia_resz(nev: &str) -> Result<RgbImage, String> {
+pub(super) fn referencia_resz(nev: &str) -> Result<RgbImage, String> {
     let ut =
         crate::kepernyokep::picasapy_referencia_fajl(&format!("picasapy-nezo-felsosav-609/{nev}"))?;
     image::open(ut)
         .map_err(|hiba| hiba.to_string())
         .map(|kep| kep.into_rgb8())
-}
-
-fn kiadas_kep(kep: &RgbImage) -> Result<(), String> {
-    let mut png = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgb8(kep.clone())
-        .write_to(&mut png, image::ImageFormat::Png)
-        .map_err(|hiba| hiba.to_string())?;
-    let mut kimenet = std::io::stdout();
-    for (sorszam, blokk) in png.get_ref().chunks(4000).enumerate() {
-        let mut sor = format!("KIADASKEP nezo-felsosav {sorszam} ");
-        for byte in blokk {
-            use std::fmt::Write as _;
-            let _ = write!(sor, "{byte:02x}");
-        }
-        sor.push('\n');
-        kimenet
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-    }
-    Ok(())
 }
 
 fn nyil_ikon_pixel_db(kep: &RgbImage, x: u32, y: u32) -> usize {
@@ -133,21 +113,33 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                 ));
             }
             if szel == 1000 && magassag == 680 {
-                kiadas_kep(&pr)?;
-                for (nev, terulet, py_terulet, py_fajl) in [
-                    ("lejatszas", (410, 37, 83, 29), (410, 37, 83, 29), None),
-                    ("nezet-egy", (793, 41, 38, 22), (793, 41, 38, 22), None),
+                // a letiltott AB és AA halvány rajza 64-es küszöbön eltűnhet észrevétlenül,
+                // ezért ott 16-os küszöb is mér, és a rontás-próba ugyanazon a küszöbön fut
+                for (nev, terulet, py_terulet, py_fajl, szoros) in [
+                    ("teljes-sav", (0, 29, 1000, 46), (0, 29, 1000, 46), None, 64),
+                    ("vissza-gomb", (8, 35, 118, 34), (8, 35, 118, 34), None, 64),
+                    (
+                        "belyegkepsor",
+                        (533, 38, 214, 28),
+                        (533, 38, 214, 28),
+                        None,
+                        64,
+                    ),
+                    ("lejatszas", (410, 37, 83, 29), (410, 37, 83, 29), None, 64),
+                    ("nezet-egy", (793, 41, 38, 22), (793, 41, 38, 22), None, 64),
                     (
                         "nezet-ab",
                         (831, 41, 38, 22),
                         (0, 0, 38, 22),
                         Some("picasapy-nezo-nezet-ab-letiltva.png"),
+                        16,
                     ),
                     (
                         "nezet-aa",
                         (869, 41, 38, 22),
                         (0, 0, 38, 22),
                         Some("picasapy-nezo-nezet-aa-letiltva.png"),
+                        16,
                     ),
                 ] {
                     let (x, y, resz_szel, resz_mag) = terulet;
@@ -159,23 +151,29 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                     };
                     let pr_resz =
                         image::imageops::crop_imm(&pr, x, y, resz_szel, resz_mag).to_image();
-                    let elteres = kepek_osszevetese(&pr_resz, &py_resz, 64)?;
-                    kimenet
-                        .write_all(
-                            format!(
-                                "FELULETHUSEG: nezo-felsosav-{nev} terulet={x},{y},{resz_szel}x{resz_mag} kuszob=64 eltero={}/{}\n",
-                                elteres.eltero_pixel, elteres.osszes_pixel
+                    let mut kuszobok = vec![64];
+                    if szoros < 64 {
+                        kuszobok.push(szoros);
+                    }
+                    for kuszob in kuszobok {
+                        let elteres = kepek_osszevetese(&pr_resz, &py_resz, kuszob)?;
+                        kimenet
+                            .write_all(
+                                format!(
+                                    "FELULETHUSEG: nezo-felsosav-{nev} terulet={x},{y},{resz_szel}x{resz_mag} kuszob={kuszob} eltero={}/{}\n",
+                                    elteres.eltero_pixel, elteres.osszes_pixel
+                                )
+                                .as_bytes(),
                             )
-                            .as_bytes(),
-                        )
-                        .map_err(|hiba| hiba.to_string())?;
-                    if elteres.eltero_arany() >= 0.05 {
-                        hibak.push(format!(
-                            "{nev}: {}/{} ({:.2}%)",
-                            elteres.eltero_pixel,
-                            elteres.osszes_pixel,
-                            elteres.eltero_arany() * 100.0
-                        ));
+                            .map_err(|hiba| hiba.to_string())?;
+                        if elteres.eltero_arany() >= 0.05 {
+                            hibak.push(format!(
+                                "{nev} {kuszob}-es küszöbön: {}/{} ({:.2}%)",
+                                elteres.eltero_pixel,
+                                elteres.osszes_pixel,
+                                elteres.eltero_arany() * 100.0
+                            ));
+                        }
                     }
                     if nev.starts_with("nezet-") && sotet_pixel_db(&pr_resz) == 0 {
                         hibak.push(format!("{nev}: a betűjel nem rajzolódik ki"));
@@ -188,11 +186,11 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                     }
                     let rontott_resz =
                         image::imageops::crop_imm(&rontott, x, y, resz_szel, resz_mag).to_image();
-                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, 64)?;
+                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, szoros)?;
                     kimenet
                         .write_all(
                             format!(
-                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob=64 eltero={}/{}\n",
+                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob={szoros} eltero={}/{}\n",
                                 rontas.eltero_pixel, rontas.osszes_pixel
                             )
                             .as_bytes(),
@@ -200,24 +198,25 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                         .map_err(|hiba| hiba.to_string())?;
                     if rontas.eltero_arany() < 0.05 {
                         hibak.push(format!(
-                            "a {nev} elem eltüntetése nem piros 64-es küszöbbel: {}/{}",
+                            "a {nev} elem eltüntetése nem piros {szoros}-es küszöbbel: {}/{}",
                             rontas.eltero_pixel, rontas.osszes_pixel
                         ));
                     }
                 }
                 let ab = image::imageops::crop_imm(&pr, 831, 41, 38, 22).to_image();
                 let aa = image::imageops::crop_imm(&pr, 869, 41, 38, 22).to_image();
-                let ab_aa = kepek_osszevetese(&ab, &aa, 64)?;
+                // a két saját gombunk egymáshoz mérve: a halvány betű 16-os küszöbön látszik
+                let ab_aa = kepek_osszevetese(&ab, &aa, 16)?;
                 kimenet
                     .write_all(
                         format!(
-                            "FELULETHUSEG: nezo-felsosav-nezet-ab-aa terulet=831,41,38x22 kuszob=64 eltero={}/{}\n",
+                            "JELKULONBSEG: nezet-ab és nezet-aa kuszob=16 eltero={}/{}\n",
                             ab_aa.eltero_pixel, ab_aa.osszes_pixel
                         )
                         .as_bytes(),
                     )
                     .map_err(|hiba| hiba.to_string())?;
-                if ab_aa.eltero_pixel == 0 {
+                if ab_aa.eltero_pixel < 8 {
                     hibak.push("az AB és az AA jelölés nem különböztethető meg".to_owned());
                 }
 
@@ -423,7 +422,7 @@ fn tdd609_a_nezo_felsosavja_a_picasapy_kepehez_egyezik() -> Result<(), String> {
     nagy_vermu_proba(move || felsosav_proba(alap))
 }
 
-fn egeret_mozgat(proba: &Proba, x: f32, y: f32) {
+pub(super) fn egeret_mozgat(proba: &Proba, x: f32, y: f32) {
     proba
         .app
         .window()
@@ -432,7 +431,7 @@ fn egeret_mozgat(proba: &Proba, x: f32, y: f32) {
         });
 }
 
-fn egeret_lenyom(proba: &Proba, x: f32, y: f32) {
+pub(super) fn egeret_lenyom(proba: &Proba, x: f32, y: f32) {
     let hely = slint::LogicalPosition::new(x, y);
     let ablak = proba.app.window();
     ablak.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: hely });
@@ -442,7 +441,7 @@ fn egeret_lenyom(proba: &Proba, x: f32, y: f32) {
     });
 }
 
-fn egeret_felenged(proba: &Proba, x: f32, y: f32) {
+pub(super) fn egeret_felenged(proba: &Proba, x: f32, y: f32) {
     proba
         .app
         .window()

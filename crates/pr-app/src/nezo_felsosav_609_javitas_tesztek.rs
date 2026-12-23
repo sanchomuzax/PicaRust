@@ -1,5 +1,6 @@
 //! A #609 átvételi lelet célzott javításpróbái.
 
+use super::kep_tesztek::{egeret_felenged, egeret_lenyom};
 use super::*;
 use std::collections::HashMap;
 
@@ -331,7 +332,13 @@ fn nyomva_tartott_nyil_lecsusztatva_ismetel() -> Result<(), String> {
             .dispatch_event(slint::platform::WindowEvent::PointerMoved {
                 position: slint::LogicalPosition::new(700.0, 52.0),
             });
-        pad.idofuttatas(std::time::Duration::from_millis(450));
+        // határidős várakozás: terhelt gépen egy rajzolás is tarthat száz ezredmásodpercekig
+        let ismetles_hatarideje = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) <= 1
+            && std::time::Instant::now() < ismetles_hatarideje
+        {
+            pad.idofuttatas(std::time::Duration::from_millis(50));
+        }
         assert!(
             pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) > 1,
             "a gombról lenyomva lecsúszó mutató mellett is ismételjen a PicasaPy szerint",

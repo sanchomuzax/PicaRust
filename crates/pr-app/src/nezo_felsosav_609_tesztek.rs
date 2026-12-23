@@ -501,3 +501,6 @@ mod kep_tesztek;
 
 #[path = "nezo_felsosav_609_javitas_tesztek.rs"]
 mod javitas;
+
+#[path = "nezo_felsosav_609_nyil_tesztek.rs"]
+mod nyil_tesztek;

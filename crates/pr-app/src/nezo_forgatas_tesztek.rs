@@ -138,6 +138,8 @@ fn a_nezo_a_negy_forgatas_szerint_mutatja_a_kepet_683() -> Result<(), String> {
 
 #[test]
 fn a_forgatott_nezo_felsosavja_es_importalasi_retege_helyes_609() -> Result<(), String> {
+    use slint::Model;
+
     let (alap, fotok) = forgatas_album(
         "609-forgatott-nezo-reteg",
         &negyedes(60, 40),
@@ -187,18 +189,32 @@ fn a_forgatott_nezo_felsosavja_es_importalasi_retege_helyes_609() -> Result<(), 
         .global::<crate::felulet_generalt::ImportalasAllapot>();
     importalas.set_nyitva(true);
     assert!(importalas.get_nyitva(), "az importálási panel megnyílik");
-    let import_kepernyo = proba.rajzol();
-    assert!(
-        !menu_cimek.borrow().is_empty(),
+    let _ = proba.rajzol();
+    // a menücímek 1 ms-os időzítővel jelentenek, ehhez az időzítőket is pörgetni kell
+    proba.varj(
         "nyitott importálás panel mellett a felső menüsor is kirajzolódik",
-    );
+        |_| !menu_cimek.borrow().is_empty(),
+    )?;
+    // a képet a várakozás után vesszük: közben a háttérből még érkezhet bélyegkép
+    let import_kepernyo = proba.rajzol();
 
     proba.app.set_nezo_nyitva(false);
     let nezo_nelkul = proba.rajzol();
     let elteres = crate::kepernyokep::kepek_osszevetese(&import_kepernyo, &nezo_nelkul, 64)?;
+    let elteresek: Vec<(u32, u32)> = import_kepernyo
+        .enumerate_pixels()
+        .filter(|&(x, y, pixel)| pixel != nezo_nelkul.get_pixel(x, y))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let tartomany = (
+        elteresek.iter().map(|p| p.0).min(),
+        elteresek.iter().map(|p| p.0).max(),
+        elteresek.iter().map(|p| p.1).min(),
+        elteresek.iter().map(|p| p.1).max(),
+    );
     assert_eq!(
         elteres.eltero_pixel, 0,
-        "importáláskor a néző rétege nem rajzolhat a panel fölé",
+        "importáláskor a néző rétege nem rajzolhat a panel fölé (x/y tartomány: {tartomany:?})",
     );
     Ok(())
 }

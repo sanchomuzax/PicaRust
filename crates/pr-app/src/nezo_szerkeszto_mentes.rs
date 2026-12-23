@@ -2,6 +2,8 @@
 
 use std::cell::RefCell;
 
+use slint::ComponentHandle;
+
 use super::param_elonezet;
 use crate::munkasok::Foto;
 use crate::racsmodell::Allapot;

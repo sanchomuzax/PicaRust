@@ -104,13 +104,14 @@ pub mod mentes_keszlet;
 // A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
 pub mod mentes_masolat;
 mod munkasok;
+// A néző képváltáshoz tartozó eszközlezárása és a késve érkező bélyegkép (#609).
+mod nezo_eszkuz;
 // A néző kirajzolt képe a képterület fizikai méretében (#627).
 mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
 mod szerkeszto;
-mod nezo_eszkuz;
 mod szerkeszto_munkas;
 mod szerkeszto_tar;
 #[cfg(test)]

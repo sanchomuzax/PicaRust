@@ -48,10 +48,10 @@ pub(crate) mod felulet_indulo;
 #[path = "importalas_felulet.rs"]
 pub(crate) mod importalas_felulet;
 use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
-#[path = "nezo_felulet.rs"]
-mod nezo_felulet;
 #[path = "belyegkep_felulet.rs"]
 mod belyegkep_felulet;
+#[path = "nezo_felulet.rs"]
+mod nezo_felulet;
 
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;

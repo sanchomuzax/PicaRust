@@ -2,19 +2,21 @@
 
 use std::sync::mpsc::Sender;
 
+use slint::ComponentHandle;
+
 use crate::munkasok::{Eredmeny, Foto, InduloBeallitas};
 use crate::{AppWindow, KepalairasAllapot};
 
 /// Háttérszálon beolvassa a Vágás panel egyéni képarányait a beállításfájlból.
-pub(super) fn egyeni_aranyok_betoltese(gyorstar: std::path::PathBuf, ki: Sender<Eredmeny>) {
+pub(crate) fn egyeni_aranyok_betoltese(gyorstar: std::path::PathBuf, ki: Sender<Eredmeny>) {
     super::vagas_arany_felulet::betoltes_inditasa(gyorstar, ki);
 }
 
-pub(super) fn foto_video_e(foto: &Foto) -> bool {
+pub(crate) fn foto_video_e(foto: &Foto) -> bool {
     pr_scan::fajltipusok::media_fajta(&foto.ut) == Some(pr_scan::fajltipusok::Fajta::Video)
 }
 
-pub(super) fn enter_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBeallitas) {
+pub(crate) fn enter_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBeallitas) {
     let egy_kattintasos_kilepes = indulo
         .tarolt
         .single_click_exit

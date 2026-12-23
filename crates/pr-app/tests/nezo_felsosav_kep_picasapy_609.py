@@ -144,6 +144,49 @@ def _nyit_racs_dupla_kattintassal(alkalmazas, ablak, vezerlo, allapot) -> None:
     )
 
 
+def _kozeppont(elem):
+    from PySide6.QtCore import QPointF
+
+    x, y, szel, magas = _geometria(elem)
+    return QPointF(x + szel / 2, y + magas / 2).toPoint()
+
+
+def _nyil_allapotok(alkalmazas, ablak, nezo, elozo, kovetkezo, kimenet: Path) -> None:
+    """A két lapozónyíl nyugalmi, rámutatott és lenyomott rajza a harmadik képnél."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    _kepnezo_kattintas(alkalmazas, ablak, kovetkezo)
+    _varj_feltetelre(
+        alkalmazas,
+        lambda: int(nezo.property("currentIndex")) == 2,
+        "a harmadik kép a nyílállapotok méréséhez",
+    )
+    felre = QPoint(10, 300)
+    nyilak = (("bal", elozo), ("jobb", kovetkezo))
+    QTest.mouseMove(ablak, felre)
+    kep = racs._var_allando_kepre(alkalmazas, ablak)
+    for nev, elem in nyilak:
+        _ment_kivagas(kep, elem, kimenet / f"picasapy-nezo-nyil-{nev}-nyugalom.png")
+    for nev, elem in nyilak:
+        QTest.mouseMove(ablak, _kozeppont(elem))
+        kep = racs._var_allando_kepre(alkalmazas, ablak)
+        _ment_kivagas(kep, elem, kimenet / f"picasapy-nezo-nyil-{nev}-ramutatas.png")
+        QTest.mouseMove(ablak, felre)
+    # lenyomáskor a nyíl azonnal lapoz, 300 ms után ismétel: a kép rögtön készül
+    for nev, elem in reversed(nyilak):
+        pont = _kozeppont(elem)
+        gomb, modosito = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        QTest.mouseMove(ablak, pont)
+        QTest.mousePress(ablak, gomb, modosito, pont)
+        alkalmazas.processEvents()
+        kep = ablak.grabWindow()
+        QTest.mouseRelease(ablak, gomb, modosito, pont)
+        alkalmazas.processEvents()
+        _ment_kivagas(kep, elem, kimenet / f"picasapy-nezo-nyil-{nev}-lenyomas.png")
+        QTest.mouseMove(ablak, felre)
+
+
 def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     kimenet.mkdir(parents=True, exist_ok=True)
     app_mod, allapot, alkalmazas, ablak = talca._alkalmazas_felepit(picasapy, munka)
@@ -217,6 +260,7 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         )
         kep = racs._var_allando_kepre(alkalmazas, ablak)
         _ment_kivagas(kep, elozo, kimenet / "picasapy-nezo-elozo-engedelyezett.png")
+        _nyil_allapotok(alkalmazas, ablak, nezo, elozo, kovetkezo, kimenet)
 
         (kimenet / "geometria.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
         print("\n".join(sorok))
