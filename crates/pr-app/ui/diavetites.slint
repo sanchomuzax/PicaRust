@@ -39,9 +39,10 @@ export global DiavetitesAllapot {
     in property <bool> atmenet-fut;
     in property <bool> cimkartya-feluszas;
     in property <string> gyujtemeny-nev;
-    // A dia kirajzolt képe (#638): a réteg fizikai méretére, simítva készül, mert a szoftveres
-    // rajzoló simítás nélkül méretez. Kötés hívja, nem esemény, ahogy a nézőben (`app.slint`, #627).
+    // A dia kirajzolt képe (#638, #666): a réteg fizikai méretére, simítva készül, mert a
+    // szoftveres rajzoló simítás nélkül méretez. Kötés hívja, ahogy a nézőben (`app.slint`).
     pure callback kijelzo-keszit(image, length, length, float) -> image;
+    pure callback kijelzo-nagyitva(image, length, length, float, float) -> image;
 
     // A kezelősáv ikonjai (`diavetites_ikonok.rs`)
     in property <image> bezar-ikon;
@@ -187,18 +188,32 @@ export component DiavetitesReteg inherits Rectangle {
         ? max(90px, min(150px, root.szabad-szel - root.csuszka-hely-szel))
         : max(90px, min(150px, root.szabad-szel));
 
-    // Függőleges nagyítás a lista végén (`SlideshowCurrentImage.qml:121-122`, közelítés)
+    // Nagyítás a lista végén a forrás és az illesztett méret arányával (`SlideshowCurrentImage.qml:116-123`)
+    property <float> forras-arany: (DiavetitesAllapot.kep.width > 0
+        && DiavetitesAllapot.kep.height > 0
+        && root.width > 0px && root.height > 0px)
+        ? max(
+            DiavetitesAllapot.kep.width / (root.width / 1px),
+            DiavetitesAllapot.kep.height / (root.height / 1px))
+        : 1.5;
     property <float> nagyitas-skala: DiavetitesAllapot.lista-vegen
         ? (DiavetitesAllapot.nagyitas-ertek < 0.5
-            ? 1.0 + (pow(2.0, 2.0 * DiavetitesAllapot.nagyitas-ertek) - 1.0) * 0.5
-            : 1.5 * pow(2.0, 4.0 * (DiavetitesAllapot.nagyitas-ertek - 0.5)))
+            ? 1.0 + (pow(2.0, 2.0 * DiavetitesAllapot.nagyitas-ertek) - 1.0) * (root.forras-arany - 1.0)
+            : root.forras-arany * pow(2.0, 4.0 * (DiavetitesAllapot.nagyitas-ertek - 0.5)))
         : 1.0;
 
-    // A dia és a kimenő dia kirajzolt képe (#638): a réteg fizikai méretére, simítva készül,
-    // és 1:1-ben rajzolódik. Kötés: képváltáskor, ablakméret- és méretarány-váltáskor
-    // számol újra (másik kijelzőn csak a méretarány változik), az átúsztatás képkockái alatt nem.
-    property <image> kep-kijelzo: DiavetitesAllapot.kijelzo-keszit(
-        DiavetitesAllapot.kep, root.width, root.height, 1px / 1phx);
+    property <float> osszes-skala: DiavetitesAllapot.kep-skala * root.nagyitas-skala;
+    property <length> kep-doboz-szel: round((root.width * root.osszes-skala) / 1phx) * 1phx;
+    property <length> kep-doboz-mag: round((root.height * root.osszes-skala) / 1phx) * 1phx;
+
+    // A dia és a kimenő dia kirajzolt képe (#638, #666): a réteg fizikai méretére, simítva
+    // készül, és 1:1-ben rajzolódik. Kötés: képváltáskor, ablakméret-, méretarány- és
+    // skálaváltáskor számol újra, az átúsztatás képkockái alatt nem.
+    property <image> kep-kijelzo: root.osszes-skala <= 1.0
+        ? DiavetitesAllapot.kijelzo-keszit(
+            DiavetitesAllapot.kep, root.kep-doboz-szel, root.kep-doboz-mag, 1px / 1phx)
+        : DiavetitesAllapot.kijelzo-nagyitva(
+            DiavetitesAllapot.kep, root.width, root.height, root.osszes-skala, 1px / 1phx);
     property <image> elozo-kijelzo: DiavetitesAllapot.kijelzo-keszit(
         DiavetitesAllapot.elozo-kep, root.width, root.height, 1px / 1phx);
 
@@ -271,14 +286,12 @@ export component DiavetitesReteg inherits Rectangle {
 
     // Aktuális dia rétege
     Image {
-        x: (root.width - self.width) / 2 + DiavetitesAllapot.kep-eltolas-x * root.width;
-        y: (root.height - self.height) / 2;
-        width: root.width * DiavetitesAllapot.kep-skala * root.nagyitas-skala;
-        height: root.height * DiavetitesAllapot.kep-skala * root.nagyitas-skala;
-        // a kész, réteg méretű kép (#638); a lista végi nagyításnál a forráskép részletei
-        // kellenek, ott a forráskép marad
-        source: root.nagyitas-skala <= 1 && root.kep-kijelzo.width > 0
-            ? root.kep-kijelzo : DiavetitesAllapot.kep;
+        x: round(((root.width - self.width) / 2 + DiavetitesAllapot.kep-eltolas-x * root.width) / 1phx) * 1phx;
+        y: round(((root.height - self.height) / 2) / 1phx) * 1phx;
+        width: root.kep-kijelzo.width > 0 ? root.kep-kijelzo.width * 1phx : root.kep-doboz-szel;
+        height: root.kep-kijelzo.width > 0 ? root.kep-kijelzo.height * 1phx : root.kep-doboz-mag;
+        // a kész, réteg méretű kép (#638, #666); amíg nincs, a forráskép látszik
+        source: root.kep-kijelzo.width > 0 ? root.kep-kijelzo : DiavetitesAllapot.kep;
         image-fit: contain;
         opacity: DiavetitesAllapot.kep-opacitas;
     }
