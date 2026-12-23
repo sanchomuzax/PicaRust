@@ -11,6 +11,8 @@ use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
+use pr_scan::fajltipusok::{media_fajta, Fajta};
+
 use super::kiserok::{self, Kisero};
 use crate::naplo;
 
@@ -128,7 +130,9 @@ type Mento = fn(&DynamicImage, ImageFormat, &Path, &Path) -> Result<(), String>;
 /// a program dekódolni tud; amit nem (film, nyers kép, ismeretlen formátum), az érintetlen
 /// másolatként megy át, a másolás nem áll le miatta (PicasaPy `atmeretez_masolatot`).
 fn masol_vagy_atmeretez(forras: &Path, cel: &Path, hatar: u32, ment: Mento) -> Result<u64, String> {
-    if hatar > 0 {
+    // a nyers kép legtöbbször TIFF-szerkezetű: dekódolható volna, de a kicsinyítés tönkretenné
+    let nyers = matches!(media_fajta(forras), Some(Fajta::Nyers));
+    if hatar > 0 && !nyers {
         if let Ok((kep, formatum)) = dekodol_forrast(forras) {
             if kep.width().max(kep.height()) > hatar {
                 // arányosan befér a határ szerinti négyzetbe, a színcsatornái megmaradnak
@@ -302,7 +306,9 @@ fn windows_szabad_bajt(cel: &Path) -> Option<u64> {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{df_szabad_bajt, masol_vagy_atmeretez, ment_atmeretezettet, szabad_bajt};
+    #[cfg(unix)]
+    use super::szabad_bajt;
+    use super::{df_szabad_bajt, masol_vagy_atmeretez, ment_atmeretezettet};
 
     /// Ha a kicsinyített kép nem írható ki, a fájl bájtra azonos másolatként megy át.
     #[test]
@@ -425,6 +431,27 @@ mod tesztek {
                 (800, 480),
                 "{kiterjesztes}: a kép mérete nem csökkent"
             );
+        }
+        Ok(())
+    }
+
+    /// A nyers kép TIFF-szerkezetű, ezért dekódolható volna, mégis bájtra azonosan megy át: a
+    /// forrása a másolás után törölhető, a kicsinyítés tehát az egyetlen eredetit rontaná el.
+    #[test]
+    fn a_nyers_kep_atmeretezesnel_is_erintetlen_masolat() -> Result<(), String> {
+        let mappa = Mappa::uj("atmeretez-nyers")?;
+        for kiterjesztes in ["nef", "DNG", "cr2"] {
+            let forras = mappa.0.join(format!("nagy.{kiterjesztes}"));
+            image::RgbImage::from_pixel(1000, 600, image::Rgb([90, 120, 150]))
+                .save_with_format(&forras, image::ImageFormat::Tiff)
+                .map_err(|e| e.to_string())?;
+            let cel = mappa.0.join(format!("masolat-{kiterjesztes}.resz"));
+
+            masol_vagy_atmeretez(&forras, &cel, 800, ment_atmeretezettet)?;
+
+            let eredeti = std::fs::read(&forras).map_err(|e| e.to_string())?;
+            let masolat = std::fs::read(&cel).map_err(|e| e.to_string())?;
+            assert!(eredeti == masolat, "{kiterjesztes}: a másolat megváltozott");
         }
         Ok(())
     }

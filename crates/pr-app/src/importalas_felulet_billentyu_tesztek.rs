@@ -472,3 +472,53 @@ fn szurovaltaskor_urul_az_elonezet_es_nyitott_listanal_az_enter_nem_importal() -
     }
     Ok(())
 }
+
+/// A nyitott törlési kérdés az előző forrásra szólt: ha közben másik forrás érkezik (a tallózó
+/// háttérben fut), a kérdés bezárul, és az Enter már nem töröl semmit.
+#[test]
+fn forrasvaltaskor_a_nyitott_torlesi_kerdes_bezarul() -> Eredmeny {
+    let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("kerdes-forrasvaltas")?;
+    let kartya = tar.0.join("kartya");
+    let masik = tar.0.join("masik");
+    let cel = tar.0.join("cel");
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    ment_jpg(&kartya.join("DCIM").join("a.jpg"), 200, 150, [20, 120, 200])?;
+    masol(
+        &keptar.join("Album1").join("dup1.jpg"),
+        &kartya.join("DCIM").join("dup1.jpg"),
+    )?;
+    ment_jpg(&masik.join("b.jpg"), 200, 150, [200, 120, 20])?;
+    proba
+        .kezelo
+        .importalas
+        .teszthez_beallit(keptar, Some(gyorstar), None, None, None, None);
+    megnyit(&mut proba)?;
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Meghajto(Meghajto::uj(&kartya.to_string_lossy(), "Kamera", true)),
+        Some(&cel.to_string_lossy()),
+    );
+    varj(&mut proba, "a kártya beolvasva", |p| {
+        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 2
+    })?;
+    ide_kattint(&mut proba, MASOLT_TORLESE_RADIO);
+    ide_kattint(&mut proba, KEZI_MEZO);
+    gepel(&mut proba, "Kartya");
+    billentyu(&mut proba, Key::Return, false);
+    assert!(imp(&proba).get_megerosites_nyitva(), "a törlés kérdez");
+
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Mappa(masik.to_string_lossy().into_owned()),
+        None,
+    );
+    assert!(!imp(&proba).get_megerosites_nyitva(), "a kérdés elavult");
+    varj(&mut proba, "az új forrás beolvasva", |p| {
+        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 1
+    })?;
+
+    assert!(!imp(&proba).get_importalas_fut());
+    assert!(kartya.join("DCIM").join("a.jpg").is_file());
+    assert!(masik.join("b.jpg").is_file());
+    Ok(())
+}

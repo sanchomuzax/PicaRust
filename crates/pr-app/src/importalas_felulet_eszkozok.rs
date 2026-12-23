@@ -1,5 +1,6 @@
 //! Az importálás panel csatolt meghajtóinak felderítése és fájltallózója (#629).
 
+#[cfg(all(unix, not(target_os = "macos")))]
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -201,12 +202,12 @@ pub(crate) fn rendszer_tobb_fajl_valaszto() -> Result<Vec<PathBuf>, String> {
         if !kimenet.status.success() {
             return Ok(Vec::new());
         }
-        return Ok(String::from_utf8_lossy(&kimenet.stdout)
+        Ok(String::from_utf8_lossy(&kimenet.stdout)
             .lines()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
-            .collect());
+            .collect())
     }
     #[cfg(target_os = "macos")]
     {
@@ -220,12 +221,12 @@ pub(crate) fn rendszer_tobb_fajl_valaszto() -> Result<Vec<PathBuf>, String> {
         if !kimenet.status.success() {
             return Ok(Vec::new());
         }
-        return Ok(String::from_utf8_lossy(&kimenet.stdout)
+        Ok(String::from_utf8_lossy(&kimenet.stdout)
             .lines()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
-            .collect());
+            .collect())
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {

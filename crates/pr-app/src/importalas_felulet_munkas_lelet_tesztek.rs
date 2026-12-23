@@ -213,3 +213,36 @@ fn a_0_bajtos_fajl_masodpeldanya_is_felismerheto() -> Eredmeny {
     assert_eq!(eredmeny.get("kep-uj.jpg"), Some(&true), "{eredmeny:?}");
     Ok(())
 }
+
+/// Albumnézetben a betöltött lista csak az album képeit adja: a könyvtár többi képének
+/// másodpéldányát az index alapján kell felismerni.
+#[test]
+fn az_albumon_kivuli_kep_masodpeldanya_is_felismerheto() -> Eredmeny {
+    let m = Mappa::uj("album-masodpeldany")?;
+    let konyvtar = m.0.join("konyvtar");
+    let gyorstar = m.0.join("gyorstar");
+    fs::create_dir_all(&gyorstar).map_err(|e| e.to_string())?;
+    ir(&konyvtar.join("a").join("albumban.jpg"), b"az album kepe")?;
+    ir(
+        &konyvtar.join("b").join("kivul.jpg"),
+        b"az albumon kivuli kep",
+    )?;
+    pr_index::Index::megnyit(&gyorstar.join("index.sqlite"))
+        .and_then(|mut index| index.frissit(&pr_scan::fa_beolvas(&konyvtar)))
+        .map_err(|hiba| hiba.to_string())?;
+    let forras = m.0.join("forras");
+    ir(&forras.join("uj-nev.jpg"), b"az albumon kivuli kep")?;
+
+    let meretek =
+        konyvtar_fajlok_meretbol(&[konyvtar.join("a").join("albumban.jpg")], Some(&gyorstar));
+    let eredmeny = beolvas_forrast(
+        &Forras::Mappa(forras.to_string_lossy().into_owned()),
+        MediaSzuro::KepekEsFilmek,
+        0,
+        &meretek,
+    )?;
+
+    let jelek: Vec<bool> = eredmeny.tetelek.iter().map(|t| t.masodpeldany).collect();
+    assert_eq!(jelek, [true]);
+    Ok(())
+}

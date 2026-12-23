@@ -359,6 +359,8 @@ impl ImportalasBelso {
     }
 
     pub(super) fn forrast_valaszt(&mut self, forras: Forras) {
+        // a nyitott megerősítés az előző forrás fájljaira szólt: az új forrásra nem fogadható el
+        self.fuggo_parancs = None;
         self.belyegek.clear();
         self.nagy_kep_ut = None;
         self.nagy_kep = None;

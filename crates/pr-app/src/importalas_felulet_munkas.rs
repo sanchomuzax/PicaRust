@@ -140,28 +140,15 @@ fn szuro_elfogad(ut: &Path, szuro: MediaSzuro) -> bool {
 }
 
 /// Összegyűjti a már könyvtárban lévő médiafájlok méret szerinti térképét a duplikátum-ellenőrzéshez.
+/// A betöltött lista albumnézetben csak az album képeit adja, ezért az index minden mappája
+/// mindig hozzáadódik (PicasaPy: a teljes index).
 pub(crate) fn konyvtar_fajlok_meretbol(
     betoltott_utak: &[PathBuf],
     gyorstar: Option<&Path>,
 ) -> HashMap<u64, Vec<PathBuf>> {
     let mut egyediek: HashSet<PathBuf> = betoltott_utak.iter().cloned().collect();
-    if egyediek.is_empty() {
-        if let Some(gyorstar) = gyorstar {
-            let index_ut = gyorstar.join("index.sqlite");
-            if index_ut.is_file() {
-                if let Ok(index) = pr_index::Index::megnyit(&index_ut) {
-                    if let Ok(mappak) = index.mappak() {
-                        for mappa in mappak {
-                            if let Ok(kepek) = index.kepek(&mappa.ut) {
-                                for kep in kepek {
-                                    egyediek.insert(kep.ut);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    if let Some(gyorstar) = gyorstar {
+        egyediek.extend(index_kepei(&gyorstar.join("index.sqlite")));
     }
     let mut meretek: HashMap<u64, Vec<PathBuf>> = HashMap::new();
     for ut in egyediek {
@@ -172,6 +159,27 @@ pub(crate) fn konyvtar_fajlok_meretbol(
         }
     }
     meretek
+}
+
+/// Az index összes képének útja; hiányzó vagy olvashatatlan indexnél üres.
+fn index_kepei(index_ut: &Path) -> Vec<PathBuf> {
+    if !index_ut.is_file() {
+        return Vec::new();
+    }
+    let olvas = || {
+        let index = pr_index::Index::megnyit(index_ut)?;
+        let mut utak = Vec::new();
+        for mappa in index.mappak()? {
+            utak.extend(index.kepek(&mappa.ut)?.into_iter().map(|kep| kep.ut));
+        }
+        Ok::<_, pr_index::Hiba>(utak)
+    };
+    olvas().unwrap_or_else(|hiba| {
+        naplo(&format!(
+            "import: a könyvtár indexe nem olvasható, a másodpéldányok keresése hiányos: {hiba}"
+        ));
+        Vec::new()
+    })
 }
 
 fn azonos_tartalmu_fajl(
