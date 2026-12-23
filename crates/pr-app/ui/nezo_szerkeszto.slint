@@ -9,6 +9,7 @@ import { FinomAllapot } from "finomhangolas.slint";
 import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
 import { Palette } from "std-widgets.slint";
 import { KepalairasSav } from "kepalairas.slint";
+import { HistogramBox } from "hisztogram.slint";
 
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
@@ -62,6 +63,26 @@ export component NezoSzerkeszto inherits Rectangle {
         kamera-adat-jobb: root.kamera-adat-jobb;
         kamera-adat-sorok: root.kamera-adat-sorok;
         esemeny(muvelet, ertek) => { felirat-sav.elenged(); root.esemeny(muvelet, ertek); }
+    }
+
+    // Videónál a PicasaPy elrejti a szerkesztőpanelt (`PhotoViewerEditorPanel.qml`:
+    // `visible: !isCurrentVideo`); a fiók háttere és a hisztogramdoboz a helyén marad. A panel
+    // itt takarásba kerül, nem válik láthatatlanná: a láthatatlan elemtől a Slint elvenné a
+    // billentyűfókuszt, és a lapozás billentyűi nem jutnának el a nézőhöz.
+    if root.video: Rectangle {
+        x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
+        background: #e2e2e2;
+        TouchArea {
+            scroll-event(esemeny) => { accept }
+        }
+        HistogramBox {
+            x: 20px;
+            y: max(0px, parent.height - 148px);
+            kep: root.hisztogram-kep;
+            kamera-bal: root.kamera-adat-bal;
+            kamera-jobb: root.kamera-adat-jobb;
+            kamera-sorok: root.kamera-adat-sorok;
+        }
     }
 
     // A képterület margója a PicasaPy PhotoViewerPhotoArea szerint (#608):

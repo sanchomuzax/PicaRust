@@ -246,6 +246,12 @@ impl Szerkeszto {
         self.kep_id.is_some() && verzio > self.betoltes_verzio && verzio > self.kirajzolt_verzio
     }
 
+    /// A render hisztogramja a képével együtt érvényes: a legfrissebb kérésé, a betöltés utáni.
+    /// A képazonosító itt sem számít, mert mappaváltozás után a futó render még a régit küldi.
+    pub(crate) fn hisztogram_ervenyes(&self, verzio: u64) -> bool {
+        self.kep_id.is_some() && verzio == self.verzio && verzio > self.betoltes_verzio
+    }
+
     pub(crate) fn kep_kirajzolva(&mut self, verzio: u64) {
         self.kirajzolt_verzio = self.kirajzolt_verzio.max(verzio);
     }

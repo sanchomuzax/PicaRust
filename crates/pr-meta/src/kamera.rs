@@ -36,8 +36,10 @@ pub fn olvas(bajtok: &[u8]) -> KameraAdatok {
         .and_then(|mezo| tiff.egesz(&mezo))
         .and_then(|ertek| u32::try_from(ertek).ok())
         .filter(|ertek| *ertek > 0);
+    // a többértékű tagot a PicasaPy (Pillow) sorozatként kapja, és nem veszi figyelembe
     let fokusztav_35mm = tiff
         .bejegyzes(exif_ifd, 0xa405)
+        .filter(|mezo| mezo.darab == 1)
         .and_then(|mezo| tiff.egesz(&mezo))
         .and_then(|ertek| u32::try_from(ertek).ok())
         .filter(|ertek| *ertek > 0);
@@ -69,7 +71,13 @@ fn ascii_mezo(tiff: &crate::Tiff<'_>, ifd: usize, tag: u16) -> Option<String> {
     let nev = tiff
         .bejegyzes(ifd, tag)
         .and_then(|mezo| tiff.ascii(&mezo))
-        .map(|bajtok| String::from_utf8_lossy(&bajtok).trim().to_owned())?;
+        .map(|bajtok| {
+            // a mező végén álló minden NUL bájt kitöltés, nem a név része
+            String::from_utf8_lossy(&bajtok)
+                .trim_end_matches(|jel: char| jel == '\0' || jel.is_whitespace())
+                .trim_start()
+                .to_owned()
+        })?;
     (!nev.is_empty()).then_some(nev)
 }
 
@@ -137,6 +145,83 @@ mod tesztek {
         tiff[44..50].copy_from_slice(b"EOS R\0");
 
         assert_eq!(olvas(&tiff).nev.as_deref(), Some("Canon EOS R"));
+    }
+
+    /// Kis endián TIFF a gyártóval, a modellel és az EXIF IFD `0xa405` tagjával (SHORT).
+    fn minta_tiff(gyarto: &[u8], modell: &[u8], fokusz_35mm: &[u16]) -> Vec<u8> {
+        let gyarto_hely = 50_u32;
+        let modell_hely = gyarto_hely + gyarto.len() as u32;
+        let exif_hely = (modell_hely + modell.len() as u32).next_multiple_of(2);
+        let ertek_hely = exif_hely + 18;
+        let mut tiff = Vec::from(*b"II*\0");
+        tiff.extend(8_u32.to_le_bytes());
+        tiff.extend(3_u16.to_le_bytes());
+        for (tag, tipus, darab, ertek) in [
+            (0x010f_u16, 2_u16, gyarto.len() as u32, gyarto_hely),
+            (0x0110, 2, modell.len() as u32, modell_hely),
+            (0x8769, 4, 1, exif_hely),
+        ] {
+            tiff.extend(tag.to_le_bytes());
+            tiff.extend(tipus.to_le_bytes());
+            tiff.extend(darab.to_le_bytes());
+            tiff.extend(ertek.to_le_bytes());
+        }
+        tiff.extend(0_u32.to_le_bytes());
+        tiff.extend(gyarto);
+        tiff.extend(modell);
+        tiff.resize(exif_hely as usize, 0);
+        tiff.extend(1_u16.to_le_bytes());
+        tiff.extend(0xa405_u16.to_le_bytes());
+        tiff.extend(3_u16.to_le_bytes());
+        tiff.extend((fokusz_35mm.len() as u32).to_le_bytes());
+        let ertekek: Vec<u8> = fokusz_35mm
+            .iter()
+            .flat_map(|ertek| ertek.to_le_bytes())
+            .collect();
+        if ertekek.len() <= 4 {
+            let mut helyben = ertekek;
+            helyben.resize(4, 0);
+            tiff.extend(helyben);
+            tiff.extend(0_u32.to_le_bytes());
+        } else {
+            tiff.extend(ertek_hely.to_le_bytes());
+            tiff.extend(0_u32.to_le_bytes());
+            tiff.extend(ertekek);
+        }
+        tiff
+    }
+
+    #[test]
+    fn a_tobb_zaro_nul_bajt_nem_marad_a_fenykepezogep_neveben() {
+        let adat = olvas(&minta_tiff(b"Canon\0\0\0", b"EOS R \0\0", &[24]));
+
+        assert_eq!(adat.nev.as_deref(), Some("Canon EOS R"));
+        assert_eq!(adat.fokusztav_35mm, Some(24));
+    }
+
+    #[test]
+    fn a_csak_nul_bajtbol_allo_gyarto_es_modell_nem_ad_nevet() {
+        assert_eq!(
+            olvas(&minta_tiff(b"\0\0\0\0\0\0", b"\0\0\0\0\0", &[24])).nev,
+            None
+        );
+    }
+
+    #[test]
+    fn a_tobberteku_35_mm_es_fokusztavolsag_kimarad_mint_a_picasapyban() {
+        // PicasaPy-mérés (Pillow 12.3): a (24, 35) és a (24, 35, 50) értékre is None
+        assert_eq!(
+            olvas(&minta_tiff(b"Canon\0", b"EOS R\0", &[24, 35])).fokusztav_35mm,
+            None
+        );
+        assert_eq!(
+            olvas(&minta_tiff(b"Canon\0", b"EOS R\0", &[24, 35, 50])).fokusztav_35mm,
+            None
+        );
+        assert_eq!(
+            olvas(&minta_tiff(b"Canon\0", b"EOS R\0", &[24])).fokusztav_35mm,
+            Some(24)
+        );
     }
 
     #[test]

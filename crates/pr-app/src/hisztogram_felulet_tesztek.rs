@@ -9,6 +9,9 @@ use slint::PhysicalSize;
 use std::cell::RefCell;
 use std::io::Write;
 
+#[path = "hisztogram_panel_tesztek.rs"]
+mod panel;
+
 const ABLAKMAGASSAGOK: [u32; 3] = [675, 680, 685];
 const DOBOZ_SZELESSEG: u32 = 238;
 const DOBOZ_MAGASSAG: u32 = 144;
@@ -314,18 +317,15 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
             "egy korábbi kép hisztogramja nem írhatja felül az aktuálist"
         );
 
-        let (szerkeszto_id, szerkeszto_verzio) = {
+        let szerkeszto_verzio = {
             let szerkeszto = proba.kezelo.szerkeszto.borrow();
-            (
-                szerkeszto.kep_id().ok_or("nincs aktív szerkesztőkép")?,
-                szerkeszto.verzio(),
-            )
+            szerkeszto.kep_id().ok_or("nincs aktív szerkesztőkép")?;
+            szerkeszto.verzio()
         };
         let regi_szerkeszto_verzio = szerkeszto_verzio
             .checked_sub(1)
             .ok_or("a szerkesztő nem adott verziót a késői esemény próbájához")?;
         let regi_szerkeszto_eredmeny = Eredmeny::SzerkesztoHisztogram {
-            id: szerkeszto_id,
             verzio: regi_szerkeszto_verzio,
             kep: hamis_hisztogram(),
         };
@@ -540,11 +540,7 @@ fn a_kesve_erkezo_nyitasi_hisztogram_nem_ir_felul_frissebb_szerkesztesi_gorbet(
             &proba.kezelo.allapot,
             &proba.kezelo.szerkeszto,
             proba.kezelo.szerkeszto_munkas.as_ref(),
-            Eredmeny::SzerkesztoHisztogram {
-                id,
-                verzio,
-                kep: friss,
-            },
+            Eredmeny::SzerkesztoHisztogram { verzio, kep: friss },
         );
         assert_eq!(hisztogram_elso_pixel(&proba)?, friss_szin);
 

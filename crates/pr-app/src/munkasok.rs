@@ -82,9 +82,8 @@ pub enum Eredmeny {
         kamera_adat_bal: String,
         kamera_adat_jobb: String,
     },
-    /// A háttér-render eredményéhez tartozó hisztogram.
+    /// A háttér-render eredményéhez tartozó hisztogram; a képével azonos verzió azonosítja.
     SzerkesztoHisztogram {
-        id: usize,
         verzio: u64,
         kep: Pixelek,
     },

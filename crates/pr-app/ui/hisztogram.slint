@@ -93,7 +93,8 @@ export component HistogramBox inherits Rectangle {
                     text: sor.jobb;
                     font-size: 10px;
                     color: #1c1b19;
-                    wrap: word-wrap;
+                    // a PicasaPy jobb oszlopa nem tördel, csak a végén rövidül
+                    wrap: no-wrap;
                     overflow: elide;
                     horizontal-alignment: left;
                     vertical-alignment: top;

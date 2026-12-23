@@ -6,7 +6,7 @@ import { VagasPanel } from "vagas_panel.slint";
 import { EditorRetouchPanel, RetouchAllapot } from "retouch_panel.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
 import { HistogramBox, KameraInfoSor } from "hisztogram.slint";
-import { VorosszemPanel } from "vorosszem_panel.slint";
+import { VorosszemKeret } from "vorosszem_panel.slint";
 export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, KameraInfoSor, RetouchAllapot }
 
 export struct SzerkesztoAllapot {
@@ -681,6 +681,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         y: 35px;
         width: 280px;
         height: max(0px, min(root.height - 70px, undo-sor.y - 35px));
+        latszo-magassag: max(0px, root.height - root.also-tartalek - 35px);
         adatok: EffektAllapot.parameterek;
         cim: EffektAllapot.param-panel-cim;
         param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
@@ -737,8 +738,10 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
-    VorosszemPanel {
-        visible: root.allapot.aktiv_eszkoz == "redeye";
+    VorosszemKeret {
+        aktiv: root.allapot.aktiv_eszkoz == "redeye";
+        x: 0px; y: 35px; width: parent.width;
+        height: max(0px, parent.height - root.also-tartalek - 35px);
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
