@@ -21,7 +21,8 @@ fn a_fizikai_doboz_a_logikai_meret_es_a_meretarany_szorzata_lefele_kerekitve() {
     assert_eq!(fizikai_doboz(692.0, 456.0, 2.0), (1384, 912));
     assert_eq!(fizikai_doboz(100.5, 10.0, 1.5), (150, 15));
     assert_eq!(fizikai_doboz(692.0, 456.0, f32::NAN), (692, 456));
-    assert_eq!(fizikai_doboz(-5.0, 456.0, 1.0), (0, 456));
+    assert_eq!(fizikai_doboz(-5.0, 456.0, 1.0), (1, 456));
+    assert_eq!(fizikai_doboz(0.4, 0.4, 1.0), (1, 1));
     // 1001 képpontos ablak 1,5-ös aránynál: a logikai szélesség tört, a
     // visszaszorzott érték 538,99997 körül van, a képterület mégis 539 képpont
     let logikai = 1001.0_f32 / 1.5 - 308.0;
