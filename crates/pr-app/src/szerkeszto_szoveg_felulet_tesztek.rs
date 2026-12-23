@@ -130,11 +130,11 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
                 .unwrap_or(false)
         })?;
         assert!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty());
-        let mentett = feher(&p.rajzol(), 340, 400, 320, 80);
-        assert!(
-            mentett > 40,
-            "alkalmazás után a felirat a nézőben marad: {mentett}"
-        );
+        // a mentett ini miatt a program újratöltheti a képet: a felirat utána is ott van
+        p.varj("alkalmazás után a felirat a nézőben marad", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+                && feher(&p.rajzol(), 340, 400, 320, 80) > 40
+        })?;
         p.kattint(140.0, 263.0);
         p.varj("újra nyitva", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz == "text"
