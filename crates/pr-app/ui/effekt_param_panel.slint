@@ -1,5 +1,6 @@
 // Paraméteres effektek panelje és képen húzható fókuszpontja (#550).
 import { EffektAllapot, EffektParamAdat } from "effektfulek.slint";
+import { KepForgatas } from "kep_forgatas.slint";
 
 // Panelgomb kattintási területe, 600 ms rámutatás után buboréksúgóval.
 component SugosTerulet inherits TouchArea {
@@ -406,6 +407,8 @@ export component EffektParamPanel inherits Rectangle {
 
 export component EffektFokuszPont inherits Rectangle {
     in property <image> kep;
+    // a látott kép negyedfordulatai (#683); a pontok a forgatás előtti képhez tartoznak
+    in property <int> lepes: 0;
     in property <string> effekt-kulcs;
     in property <[EffektParamAdat]> adatok;
     callback param-csuszka(int, float);
@@ -434,7 +437,9 @@ export component EffektFokuszPont inherits Rectangle {
         EffektAllapot.param-preview-frissit();
     }
     background: #00000000;
-    property <float> kep-arany: root.kep.height == 0 ? 1 : root.kep.width / root.kep.height;
+    property <bool> allo: mod(root.lepes, 2) == 1;
+    property <float> kep-arany: root.kep.height == 0 || root.kep.width == 0 ? 1
+        : root.allo ? root.kep.height / root.kep.width : root.kep.width / root.kep.height;
     property <float> terulet-arany: root.height == 0 ? 1 : root.width / root.height;
     property <length> kep-szel: root.terulet-arany > root.kep-arany ? root.height * root.kep-arany : root.width;
     property <length> kep-mag: root.terulet-arany > root.kep-arany ? root.height : root.width / max(0.001, root.kep-arany);
@@ -446,6 +451,8 @@ export component EffektFokuszPont inherits Rectangle {
     property <float> y-ertek: root.adatok.length > 1 ? root.adatok[1].ertek : 0.5;
     property <float> fokusz-x: root.irany ? (root.x-ertek + 1) / 2 : root.x-ertek;
     property <float> fokusz-y: root.irany ? (root.y-ertek + 1) / 2 : root.y-ertek;
+    property <float> latott-x: KepForgatas.latott-x(root.lepes, root.fokusz-x, root.fokusz-y);
+    property <float> latott-y: KepForgatas.latott-y(root.lepes, root.fokusz-x, root.fokusz-y);
     property <bool> fokuszos: root.effekt-kulcs == "radblur" || root.effekt-kulcs == "radsat"
         || root.effekt-kulcs == "dir_tint" || root.effekt-kulcs == "radtint" || root.effekt-kulcs == "focalzoom"
         || root.effekt-kulcs == "picnikfocalpixelate" || root.effekt-kulcs == "linblur" || root.irany;
@@ -457,16 +464,20 @@ export component EffektFokuszPont inherits Rectangle {
                 if (esemeny.kind == PointerEventKind.down && esemeny.button == PointerEventButton.left)
                     || (esemeny.kind == PointerEventKind.move && self.pressed) {
                     root.elonezet-ujraindit();
-                    let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
-                    let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
+                    let u = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
+                    let v = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
+                    let nx = KepForgatas.forras-x(root.lepes, u, v);
+                    let ny = KepForgatas.forras-y(root.lepes, u, v);
                     root.param-puck(
                         root.irany ? nx * 2 - 1 : nx,
                         root.irany ? ny * 2 - 1 : ny
                     );
                 } else if (esemeny.kind == PointerEventKind.up && esemeny.button == PointerEventButton.left) {
                     root.elonezet-leallit();
-                    let nx = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
-                    let ny = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
+                    let u = clamp(self.mouse-x / max(1px, root.kep-szel), 0, 1);
+                    let v = clamp(self.mouse-y / max(1px, root.kep-mag), 0, 1);
+                    let nx = KepForgatas.forras-x(root.lepes, u, v);
+                    let ny = KepForgatas.forras-y(root.lepes, u, v);
                     root.param-puck-vege(
                         root.irany ? nx * 2 - 1 : nx,
                         root.irany ? ny * 2 - 1 : ny
@@ -475,15 +486,15 @@ export component EffektFokuszPont inherits Rectangle {
             }
         }
         if root.iranyvonal: Rectangle {
-            x: root.fokusz-x * root.kep-szel - 19px;
-            y: root.fokusz-y * root.kep-mag - 1px;
+            x: root.latott-x * root.kep-szel - 19px;
+            y: root.latott-y * root.kep-mag - 1px;
             width: 38px; height: 2px; background: #ffffff;
-            transform-rotation: -(root.fokusz-x - 0.5) * 30deg;
+            transform-rotation: -(root.fokusz-x - 0.5) * 30deg + root.lepes * 90deg;
             Rectangle { x: 0px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
             Rectangle { x: 32px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
         }
         Rectangle {
-            x: root.fokusz-x * root.kep-szel - 12px; y: root.fokusz-y * root.kep-mag - 12px;
+            x: root.latott-x * root.kep-szel - 12px; y: root.latott-y * root.kep-mag - 12px;
             width: 24px; height: 24px; border-radius: 12px; background: #33000000; border-width: 2px; border-color: #ffffff;
             Rectangle { x: 9px; y: 9px; width: 6px; height: 6px; border-radius: 3px; background: #ffffff; }
         }

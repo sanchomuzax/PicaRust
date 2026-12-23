@@ -3,6 +3,8 @@
 // 260 széles oszlop, 40x30 címikon, 242x129 útmutató, 98x28 gombok párokban,
 // az Alaphelyzet egyedül középen.
 
+import { KepForgatas } from "kep_forgatas.slint";
+
 export struct VorosszemRegio {
     x: float,
     y: float,
@@ -243,6 +245,8 @@ export component VorosszemPanel inherits Rectangle {
 // A képen húzott kijelölés és a rögzített keretek. A puszta kattintás a
 // kereten törlés, kívül néma no-op; a húzás új régiót ad.
 export component VorosszemRegey inherits Rectangle {
+    // a látott kép negyedfordulatai (#683); a régiók a forgatás előtti képhez tartoznak
+    in property <int> lepes: 0;
     property <bool> huzas: false;
     property <length> kezdo-x: 0px;
     property <length> kezdo-y: 0px;
@@ -260,10 +264,12 @@ export component VorosszemRegey inherits Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         background: transparent;
         for regio in VorosszemAllapot.regiok: Rectangle {
-            x: regio.x * parent.width;
-            y: regio.y * parent.height;
-            width: regio.szel * parent.width;
-            height: regio.mag * parent.height;
+            x: min(KepForgatas.latott-x(root.lepes, regio.x, regio.y),
+                KepForgatas.latott-x(root.lepes, regio.x + regio.szel, regio.y + regio.mag)) * parent.width;
+            y: min(KepForgatas.latott-y(root.lepes, regio.x, regio.y),
+                KepForgatas.latott-y(root.lepes, regio.x + regio.szel, regio.y + regio.mag)) * parent.height;
+            width: (mod(root.lepes, 2) == 1 ? regio.mag : regio.szel) * parent.width;
+            height: (mod(root.lepes, 2) == 1 ? regio.szel : regio.mag) * parent.height;
             background: transparent;
             border-width: 1px;
             border-color: #83a7bd;
@@ -314,16 +320,20 @@ export component VorosszemRegey inherits Rectangle {
                 root.huzas = false;
                 root.aktualis-x = clamp(self.mouse-x, 0px, root.width);
                 root.aktualis-y = clamp(self.mouse-y, 0px, root.height);
+                let u0 = root.kezdo-x / max(1px, root.width);
+                let v0 = root.kezdo-y / max(1px, root.height);
+                let u1 = root.aktualis-x / max(1px, root.width);
+                let v1 = root.aktualis-y / max(1px, root.height);
                 if (root.sel-szel <= 0px || root.sel-mag <= 0px) {
                     VorosszemAllapot.keret-kattintas(
-                        root.aktualis-x / max(1px, root.width),
-                        root.aktualis-y / max(1px, root.height));
+                        KepForgatas.forras-x(root.lepes, u1, v1),
+                        KepForgatas.forras-y(root.lepes, u1, v1));
                 } else {
-                    VorosszemAllapot.huzas-vege(
-                        root.kezdo-x / max(1px, root.width),
-                        root.kezdo-y / max(1px, root.height),
-                        (root.aktualis-x - root.kezdo-x) / max(1px, root.width),
-                        (root.aktualis-y - root.kezdo-y) / max(1px, root.height));
+                    let x0 = KepForgatas.forras-x(root.lepes, u0, v0);
+                    let y0 = KepForgatas.forras-y(root.lepes, u0, v0);
+                    VorosszemAllapot.huzas-vege(x0, y0,
+                        KepForgatas.forras-x(root.lepes, u1, v1) - x0,
+                        KepForgatas.forras-y(root.lepes, u1, v1) - y0);
                 }
             } else if (esemeny.kind == PointerEventKind.cancel) {
                 root.huzas = false;

@@ -17,7 +17,8 @@ pub(super) fn meret(app: &AppWindow) -> (u32, u32) {
         app.window().scale_factor(),
     );
     crate::munkasok::kepterulet::beallit(meret);
-    meret
+    // az előnézet a forgatás előtti képből készül: negyedfordulatnál cserélt oldalú dobozba (#683)
+    crate::munkasok::forras_doboz(meret, app.get_nezo_forgatas().rem_euclid(4) as u8)
 }
 
 pub(super) fn kezeld(
