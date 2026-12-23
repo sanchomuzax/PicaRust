@@ -80,32 +80,29 @@ fn huzas_kozbeni_kep(p: &mut Proba, cel_x: f32) -> Result<(u32, u32, image::RgbI
     Ok((meret.0, meret.1, kep))
 }
 
-fn felulethuseg_sor(p: &Proba, scale_factor: f32, kep: &image::RgbImage) -> Result<(), String> {
-    let arany = if scale_factor == 1.0 { "1x" } else { "2x" };
-    let rust_ut = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.tmp/677-param-preview")
-        .join(format!("picarust-{arany}.png"));
-    if let Some(mappa) = rust_ut.parent() {
-        std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+/// A kép helye a kirajzolt ablakban, rögzített számként: a képterület
+/// 294,89,692x456, a kép benne középen áll.
+fn kep_terulet(scale_factor: f32) -> (u32, u32, u32, u32) {
+    if scale_factor == 1.0 {
+        (336, 89, 608, 456)
+    } else {
+        (672, 178, 1216, 912)
     }
-    kep.save(&rust_ut).map_err(|hiba| hiba.to_string())?;
+}
+
+fn felulethuseg_sor(scale_factor: f32, kapott: &image::RgbImage) -> Result<(), String> {
+    let arany = if scale_factor == 1.0 { "1x" } else { "2x" };
+    let (x, y, szel, mag) = kep_terulet(scale_factor);
     let picasapy_ut = crate::kepernyokep::picasapy_referencia_fajl(&format!(
         "picasapy-effekt-param-677/holga-{arany}.png"
     ))?;
-    let elteres = crate::kepernyokep::png_osszevetese(&rust_ut, &picasapy_ut, 64)?;
-    let doboz = crate::nezo_kijelzo::fizikai_doboz(
-        p.app.get_nezo_kepterulet_szel(),
-        p.app.get_nezo_kepterulet_mag(),
-        scale_factor,
-    );
-    let x = (294.0 * scale_factor).round() as u32 + (doboz.0 - kep.width()) / 2;
-    let y = (89.0 * scale_factor).round() as u32 + (doboz.1 - kep.height()) / 2;
+    let vart = image::open(&picasapy_ut)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    let elteres = crate::kepernyokep::kepek_osszevetese(kapott, &vart, 64)?;
     let sor = format!(
-        "FELULETHUSEG: effekt-param-elonezet-{arany} terulet={x},{y},{}x{} kuszob=64 eltero={}/{}\n",
-        kep.width(),
-        kep.height(),
-        elteres.eltero_pixel,
-        elteres.osszes_pixel
+        "FELULETHUSEG: effekt-param-elonezet-{arany} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
     );
     std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes())
         .map_err(|hiba| hiba.to_string())?;
@@ -168,7 +165,7 @@ fn csuszka_elonezet_merese(
         "a {scale_factor}x-os csúszka-előnézet a tényleges képterület fizikai méretét használja"
     );
     if merjen_felulethuseget {
-        felulethuseg_sor(&p, scale_factor, &kep)?;
+        felulethuseg_sor(scale_factor, &kep)?;
     }
     Ok(())
 }
@@ -191,4 +188,80 @@ fn tdd677_a_csuszka_elonezete_az_1x_es_2x_kepterulet_fizikai_meretet_hasznalja(
         .map_err(|_| "a #677-es előnézetpróba összeomlott".to_owned())??;
     }
     Ok(())
+}
+
+#[test]
+fn nyitott_panelnel_a_meretarany_valtas_utan_az_elonezet_az_uj_meretre_keszul() -> Result<(), String>
+{
+    std::thread::spawn(|| -> Result<(), String> {
+        let minta =
+            crate::kepernyokep::picasapy_referencia_fajl("picasapy-effekt-param-677/minta.jpg")?;
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("694-meretarany")?;
+        let album = alap.0.join("album");
+        std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+        let foto_ut = album.join("kep.jpg");
+        std::fs::copy(minta, &foto_ut).map_err(|hiba| hiba.to_string())?;
+        let foto = Foto {
+            meret: std::fs::metadata(&foto_ut)
+                .map_err(|hiba| hiba.to_string())?
+                .len(),
+            ut: foto_ut,
+            mtime_ns: 1,
+        };
+        let mut p = Proba::uj(&album, &[foto])?;
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        p.varj("a kép betöltése", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        p.kattint(164.0, 97.0);
+        p.varj("az effektcsempék betöltése", |p| {
+            let csempek = p.app.global::<EffektAllapot>().get_csempek();
+            csempek.row_count() == 12
+                && csempek.iter().all(|adat| {
+                    adat.kep.size().width > 0
+                        && (!adat.van_shift || adat.shift_kep.size().width > 0)
+                })
+        })?;
+        p.kattint(227.0, 165.0);
+        p.varj("a Holga paraméterpanel megnyitása", |p| {
+            p.app.global::<EffektAllapot>().get_param_panel_nyitva()
+        })?;
+        let (szel, mag, _kep_1x) = huzas_kozbeni_kep(&mut p, 192.5)?;
+        assert_eq!((szel, mag), (608, 456));
+
+        // nyitott panel mellett vált a méretarány 1x-ről 2x-re
+        p.ablak
+            .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+        p.ablak.set_size(PhysicalSize::new(2000, 1360));
+        assert_eq!(p.app.window().scale_factor(), 2.0);
+        assert!(
+            p.app.global::<EffektAllapot>().get_param_panel_nyitva(),
+            "a panel bezárult a váltáskor"
+        );
+        p.varj("az előnézet az új képterületre készül", |p| {
+            let latszo = p.app.get_nezo_kep().size();
+            render_meretek(p).last() == Some(&(1216, 912))
+                && (latszo.width, latszo.height) == (1216, 912)
+        })?;
+        // a referencia ugyanahhoz a csúszka értékhez tartozik, mint a 677-es
+        // 2x-es mérés: a csúszka ugyanoda húzva, elengedve
+        let (szel, mag, kep_2x) = huzas_kozbeni_kep(&mut p, 210.0)?;
+        assert_eq!((szel, mag), (1216, 912));
+        felulethuseg_sor(2.0, &kep_2x)?;
+
+        // vissza 1x-re, nyitott panellel, elengedett csúszka mellett: új
+        // dekódolás nem kell, az előnézet mégis az új, kisebb
+        // képterületre készül
+        p.ablak
+            .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
+        p.ablak.set_size(PhysicalSize::new(1000, 680));
+        assert_eq!(p.app.window().scale_factor(), 1.0);
+        p.varj("az előnézet a kisebb képterületre készül", |p| {
+            let latszo = p.app.get_nezo_kep().size();
+            render_meretek(p).last() == Some(&(608, 456))
+                && (latszo.width, latszo.height) == (608, 456)
+        })
+    })
+    .join()
+    .map_err(|_| "a #694-es méretarány próba összeomlott".to_owned())?
 }

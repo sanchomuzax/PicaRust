@@ -24,7 +24,8 @@ pub(crate) fn fizikai_doboz(szel: f32, mag: f32, scale_factor: f32) -> (u32, u32
     } else {
         1.0
     };
-    let fizikai = |hossz: f32| (hossz.max(0.0) * arany + 0.01).floor() as u32;
+    // a képterület 1 képpontnál kisebb nem lehet
+    let fizikai = |hossz: f32| ((hossz.max(0.0) * arany + 0.01).floor() as u32).max(1);
     (fizikai(szel), fizikai(mag))
 }
 

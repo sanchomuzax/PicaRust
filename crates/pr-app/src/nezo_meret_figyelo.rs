@@ -12,7 +12,7 @@ use crate::munkasok::Foto;
 use crate::racsmodell::Allapot;
 use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::{naplo, AppWindow};
+use crate::{naplo, AppWindow, EffektAllapot};
 
 #[path = "nezo_forgatas_figyelo.rs"]
 mod forgatas_figyelo;
@@ -78,7 +78,7 @@ impl NezoMeretFigyelo {
             &szerkeszto.borrow(),
         );
         if !app.get_nezo_nyitva()
-            || !nagyobb_meret(self.kepterulet, self.kezelt_meret)
+            || self.kepterulet == self.kezelt_meret
             || self
                 .meret_valtozas
                 .is_none_or(|valtozas| valtozas.elapsed() < ATMERETEZES_VARAKOZAS)
@@ -99,6 +99,21 @@ impl NezoMeretFigyelo {
             let sorszam = allapot.borrow_mut().nagy_kep.nagyobb_felbontas();
             self.megnyitas_sorszam = Some(sorszam);
             dekodolas_hatterben(id, sorszam, foto, self.kepterulet, self.ki.clone());
+        } else if let Some(munkas) = munkas {
+            // újradekódolás nélkül is az új képterületre készül a nyitott
+            // effektpanel előnézete, például méretarány-váltás után (#694)
+            let regi = szerkeszto.borrow().eredeti();
+            if let Some(kert) = regi.and_then(|regi| munkas.utolso_elonezet.ebbol(&regi)) {
+                // a nyitott panel számít, nem az, hogy a legutóbbi kérés
+                // képernyőméretű volt-e: elengedett csúszkánál is az új
+                // képterületre készül az előnézet
+                if app.global::<EffektAllapot>().get_param_panel_nyitva() {
+                    let verzio = szerkeszto.borrow_mut().render_verzio_novelese();
+                    let meret = super::param_elonezet::meret(app);
+                    munkas
+                        .render_kepernyomerettel(id, verzio, eredeti, kert.lanc, kert.crop, meret);
+                }
+            }
         }
     }
 
@@ -256,16 +271,12 @@ fn atvesz(
         },
         |kert| (kert.lanc, kert.crop, kert.kepernyomeretu),
     );
-    if kepernyomeretu {
+    if kepernyomeretu || app.global::<EffektAllapot>().get_param_panel_nyitva() {
         let meret = super::param_elonezet::meret(app);
         munkas.render_kepernyomerettel(id, verzio, eredeti, lanc, crop, meret);
     } else {
         munkas.render(id, verzio, eredeti, lanc, crop);
     }
-}
-
-fn nagyobb_meret(uj: (u32, u32), regi: (u32, u32)) -> bool {
-    uj.0 > regi.0 || uj.1 > regi.1
 }
 
 /// A dekódolt kép kisebb-e a képterülethez várt méretnél. Egy képpont eltérés a két
