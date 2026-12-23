@@ -175,6 +175,8 @@ mod felulet_generalt {
     slint::include_modules!();
 }
 
+#[cfg(test)]
+use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,

@@ -27,7 +27,8 @@ export global SzovegAllapot {
     in-out property <bool> alahuzott: false; in-out property <int> igazitas: 0;
     in-out property <color> kitolto: #ffffff; in-out property <color> korvonal: #000000;
     in-out property <float> korvonal-vastagsag: 0; in-out property <float> atlatszosag: 1;
-    in-out property <bool> csak-korvonal: false; in-out property <[SzovegBlokkAdat]> blokkok: []; }
+    in-out property <bool> csak-korvonal: false; in-out property <[SzovegBlokkAdat]> blokkok: [];
+    in-out property <int> fokusz-kerelem: 0; }
 component SzovegGomb inherits Rectangle {
     in property <string> felirat; in property <bool> engedelyezett: true; in property <bool> aktiv: false; in property <int> jelveny: -1; callback kattintva();
     border-width: 1px; border-color: root.engedelyezett ? #c5c5c5 : #d5d5d5; border-radius: 3px; background: root.aktiv ? #b9cdd9 : gomb-ta.pressed ? #d8d8d8 : #e8e8e8; Text { x: 2px; y: 0px; width: parent.width - 4px;
@@ -458,12 +459,33 @@ export component NezoSzerkeszto inherits Rectangle {
                 - (blokk.igazitas == 1 ? 160px : blokk.igazitas == 2 ? 320px : 0px);
             y: kep-terulet.festett-y + blokk.y * kep-terulet.festett-mag;
             width: 320px; height: self.betu * 1.4;
-            Text { width: parent.width; height: parent.height;
+            // Félkövér: eltolott második réteg; dőlt: nyírt szeletek,
+            // mert a beágyazott betűknek nincs dőlt változata, és az
+            // Alkalmaz után is látszaniuk kell.
+            if blokk.felkover && !blokk.dolt: Text { x: 1px; width: parent.width; height: parent.height;
                 text: blokk.tartalom; font-family: blokk.betutipus;
-                font-size: parent.betu;
-                font-weight: blokk.felkover ? 700 : 400; font-italic: blokk.dolt;
-                color: parent.szin;
+                font-size: parent.betu; color: parent.szin;
                 horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+            if !blokk.dolt: Text { width: parent.width; height: parent.height;
+                text: blokk.tartalom; font-family: blokk.betutipus;
+                font-size: parent.betu; color: parent.szin;
+                horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+            if blokk.dolt: Rectangle { width: parent.width; height: parent.height; clip: true;
+                for szelet in 8: Rectangle { clip: true;
+                    y: szelet * parent.height / 8; height: parent.height / 8 + 1px;
+                    width: parent.width;
+                    if blokk.felkover: Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03 + 1px;
+                        y: -szelet * parent.height / 8;
+                        width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
+                        text: blokk.tartalom; font-family: blokk.betutipus;
+                        font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
+                        horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+                    Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03;
+                        y: -szelet * parent.height / 8;
+                        width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
+                        text: blokk.tartalom; font-family: blokk.betutipus;
+                        font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
+                        horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; } } }
             if blokk.alahuzott: Rectangle {
                 property <length> szel: blokk.tartalom.character-count * parent.betu * 0.55;
                 x: blokk.igazitas == 1 ? (320px - self.szel) / 2
@@ -474,7 +496,9 @@ export component NezoSzerkeszto inherits Rectangle {
             width: 320px; height: bevitel.height; text: SzovegAllapot.tartalom; font-family: SzovegAllapot.betutipus; font-size: bevitel.betu;
             font-italic: SzovegAllapot.dolt; color: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto;
             horizontal-alignment: bevitel.horizontal-alignment; opacity: SzovegAllapot.atlatszosag; }
-        bevitel := TextInput { visible: root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.van-hely;
+        bevitel := TextInput { visible: root.allapot.aktiv_eszkoz == "text";
+            property <int> fokusz: SzovegAllapot.fokusz-kerelem;
+            changed fokusz => { if (root.allapot.aktiv_eszkoz == "text") { self.focus(); } }
             property <length> betu: SzovegAllapot.meret * kep-terulet.festett-mag / 360; x: kep-terulet.festett-x + SzovegAllapot.x * kep-terulet.festett-szel
                 - (SzovegAllapot.igazitas == 1 ? 160px : SzovegAllapot.igazitas == 2 ? 320px : 0px);
             y: kep-terulet.festett-y + SzovegAllapot.y * kep-terulet.festett-mag; width: 320px; height: self.betu * 1.4; text <=> SzovegAllapot.tartalom;

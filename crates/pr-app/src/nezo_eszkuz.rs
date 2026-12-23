@@ -32,7 +32,7 @@ pub(crate) fn eszkoz_lapozas_elott(app: &AppWindow) {
         }
         "retouch" => {}
         "redeye" => app.invoke_szerkeszto_esemeny("redeye-cancel".into(), 0.0),
-        "text" => app.invoke_szerkeszto_esemeny("text-cancel".into(), 0.0),
+        "text" => app.invoke_szerkeszto_esemeny("text-lapozas".into(), 0.0),
         _ => {}
     }
 }

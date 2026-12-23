@@ -247,7 +247,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 mentes_sorszam,
                 eredmeny.is_ok(),
             );
-            nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, eredmeny.is_ok());
+            nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, mentes_sorszam, eredmeny.is_ok());
             if let Err(hiba) = eredmeny {
                 naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
                 app.global::<HibasavAllapot>()

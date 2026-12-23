@@ -9,6 +9,10 @@ import { HistogramBox, KameraInfoSor } from "hisztogram.slint";
 import { VorosszemKeret } from "vorosszem_panel.slint";
 export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, KameraInfoSor, RetouchAllapot }
 
+// A Szöveg csempe egyetlen kapcsolója: kikapcsolva marad, amíg az
+// export nem rajzolja a szöveget; a próbák bekapcsolva futnak.
+export global SzovegCsempe { in-out property <bool> elerheto: false; }
+
 export struct SzerkesztoAllapot {
     visszavonas: string,
     ujra: string,
@@ -312,7 +316,7 @@ export component EditorTabCommonFixes inherits Rectangle {
     c7 := ToolTile {
         x: 100px; y: 128px; felirat: "Szöveg"; ikon: @image-url("icons/szoveg.svg"); muvelet: "text";
         sugo: "Szöveg fotóra helyezése/szerkesztése";
-        elerheto: true; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
+        elerheto: SzovegCsempe.elerheto; szerkesztheto: root.allapot.szerkesztheto && !root.felfuggesztve;
         felfuggesztve: root.felfuggesztve;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }

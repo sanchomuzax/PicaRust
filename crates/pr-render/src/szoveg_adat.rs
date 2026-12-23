@@ -353,7 +353,7 @@ mod tesztek {
         assert_eq!(blokkok[0].betutipus, "Arial");
         assert_eq!(blokkok[0].rajzolt_betutipus(), "Liberation Sans");
         assert!(sorosit(&blokkok).contains(";Arial;"));
-        assert_eq!(VALASZTHATO_BETUTIPUSOK, ["Liberation Sans"]);
+        assert_eq!(VALASZTHATO_BETUTIPUSOK, ["Liberation Sans", "Open Sans"]);
     }
 
     #[test]

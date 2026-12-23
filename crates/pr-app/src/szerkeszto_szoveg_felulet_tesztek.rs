@@ -22,11 +22,33 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
         p.varj("nagy kép", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
         })?;
+        p.app.global::<crate::SzovegCsempe>().set_elerheto(true);
         p.kattint(140.0, 263.0);
         p.varj("szöveg panel", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz == "text"
         })?;
         let panel_kep = p.rajzol();
+        // A felületmérés a repóban lévő PicasaPy-referenciaképből jön.
+        let referencia = image::open(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("referencia/picasapy-szovegpanel/picasapy-szovegpanel-magas.png"),
+        )
+        .map_err(|h| h.to_string())?
+        .into_rgb8();
+        let mut eltero = 0usize;
+        for yy in 120..120 + 412 {
+            for xx in 10..10 + 260 {
+                let a = panel_kep.get_pixel(xx, yy).0;
+                let b = referencia.get_pixel(xx, yy).0;
+                if a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 64) {
+                    eltero += 1;
+                }
+            }
+        }
+        println!(
+            "FELULETHUSEG: szoveg-panel terulet=10,120,260x412 kuszob=64 eltero={eltero}/107120"
+        );
+        assert!(eltero * 100 <= 107120 * 5, "eltérés 5% felett: {eltero}");
         if let Ok(ut) = std::env::var("PICARUST_SZOVEG_KEP") {
             panel_kep.save(ut).map_err(|h| h.to_string())?;
         }
@@ -167,6 +189,7 @@ fn billentyu(p: &mut Proba, billentyu: Key) {
 }
 
 fn panelt_nyit(p: &mut Proba) -> Result<(), String> {
+    p.app.global::<crate::SzovegCsempe>().set_elerheto(true);
     p.kattint(140.0, 263.0);
     p.varj("szöveg panel", |p| {
         p.app.get_szerkeszto_allapot().aktiv_eszkoz == "text"
@@ -184,11 +207,13 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
     let mut masodik = SzovegBlokk::uj("Második".to_owned(), 0.5, 0.3);
     masodik.betutipus = "Arial".to_owned();
     masodik.jelzok |= 0x4000;
-    let blokkok = vec![SzovegBlokk::uj("Első".to_owned(), 0.3, 0.6), masodik];
+    let mut elso = SzovegBlokk::uj("Első".to_owned(), 0.3, 0.6);
+    elso.betutipus = "Arial".to_owned();
+    let blokkok = vec![elso, masodik];
     std::fs::write(
         &ini,
         format!(
-            "[kep-0.png]\ncaption=Nyári kirándulás\nismeretlen=marad\ntext={}\ntextactive=1\n",
+            "[kep-0.png]\ncaption=Nyári kirándulás\nismeretlen=marad\nfilters=regi-lanc\ntext={}\ntextactive=1\n",
             sorosit(&blokkok)
         ),
     )
@@ -205,7 +230,33 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
         panelt_nyit(&mut p)?;
         let globalis = p.app.global::<crate::SzovegAllapot>();
         assert_eq!(globalis.get_tartalom().as_str(), "Első");
+        assert_eq!(globalis.get_betutipus().as_str(), "Arial");
         assert_eq!(globalis.get_blokkok().row_count(), 1);
+        // Nyitáskor a mező kap fókuszt: gépelés kattintás nélkül is megy,
+        // a nyíl nem lapoz.
+        gepel(&mut p, "Fókusz");
+        assert!(p
+            .app
+            .global::<crate::SzovegAllapot>()
+            .get_tartalom()
+            .contains("Fókusz"));
+        billentyu(&mut p, Key::RightArrow);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(), "text");
+        p.kattint(192.0, 486.0);
+        // Érintetlen betűtípusnév Alkalmaz után is Arial marad, és csak
+        // a text/textactive kulcs változik.
+        panelt_nyit(&mut p)?;
+        p.kattint(88.0, 486.0);
+        p.varj("arial megmarad", |_p| {
+            std::fs::read_to_string(&ini)
+                .map(|s| {
+                    s.contains("Első;Arial;")
+                        && s.contains("filters=regi-lanc")
+                        && s.contains("ismeretlen=marad")
+                })
+                .unwrap_or(false)
+        })?;
+        panelt_nyit(&mut p)?;
         // Új helyre kattintva új blokk készül, a régiek megmaradnak.
         p.kattint(600.0, 300.0);
         gepel(&mut p, "Új");
@@ -261,6 +312,41 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
         );
         p.kattint(192.0, 486.0);
         assert_eq!(std::fs::read(&ini).map_err(|h| h.to_string())?, mentett_ini);
+        // Összes törlése után kattintás, gépelés és feliratátvétel sem
+        // hozza vissza a régi blokkokat; Alkalmaz után csak az új marad.
+        // Máshová kattintva a begépelt szöveg átköltözik, nem tűnik el.
+        panelt_nyit(&mut p)?;
+        p.kattint(140.0, 520.0);
+        p.kattint(600.0, 300.0);
+        gepel(&mut p, "Csak");
+        p.kattint(500.0, 350.0);
+        assert_eq!(
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom()
+                .as_str(),
+            "Csak"
+        );
+        assert_eq!(
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_blokkok()
+                .row_count(),
+            0
+        );
+        p.kattint(88.0, 486.0);
+        p.varj("csak az uj blokk", |_p| {
+            std::fs::read_to_string(&ini)
+                .map(|s| {
+                    s.contains("text=1;")
+                        && s.contains("Csak")
+                        && !s.contains("Első")
+                        && !s.contains("Második")
+                        && s.contains("filters=regi-lanc")
+                        && s.contains("caption=Nyári kirándulás")
+                })
+                .unwrap_or(false)
+        })?;
         Ok(())
     })
     .join()
@@ -427,6 +513,7 @@ fn szoveg_csak_korvonal_a_korvonal_szinevel_es_alahuzassal_latszik() -> Result<(
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
 
+#[cfg(unix)]
 #[test]
 fn szoveg_ini_hibanal_az_elozo_felirat_nem_marad() -> Result<(), String> {
     use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};

@@ -38,6 +38,8 @@ struct Piszkozat {
     kijelolt: Option<usize>,
     van_hely: bool,
     torolve: bool,
+    regiek_torolve: bool,
+    betutipus_valtozott: bool,
 }
 
 impl Default for Piszkozat {
@@ -60,6 +62,8 @@ impl Default for Piszkozat {
             kijelolt: None,
             van_hely: false,
             torolve: false,
+            regiek_torolve: false,
+            betutipus_valtozott: false,
         }
     }
 }
@@ -68,7 +72,7 @@ impl Piszkozat {
     fn blokkbol(blokk: &SzovegBlokk, index: usize) -> Self {
         Self {
             tartalom: blokk.tartalom.clone(),
-            betutipus: blokk.rajzolt_betutipus().to_owned(),
+            betutipus: blokk.betutipus.clone(),
             x: blokk.x,
             y: blokk.y,
             meret: blokk.meret * 360.0,
@@ -84,6 +88,8 @@ impl Piszkozat {
             kijelolt: Some(index),
             van_hely: true,
             torolve: false,
+            regiek_torolve: false,
+            betutipus_valtozott: false,
         }
     }
 
@@ -94,7 +100,9 @@ impl Piszkozat {
             .cloned()
             .unwrap_or_else(|| SzovegBlokk::uj(self.tartalom.clone(), self.x, self.y));
         blokk.tartalom = self.tartalom.clone();
-        blokk.betutipus = self.betutipus.clone();
+        if self.betutipus_valtozott || regi.is_none() {
+            blokk.betutipus = self.betutipus.clone();
+        }
         blokk.x = self.x;
         blokk.y = self.y;
         blokk.meret = self.meret / 360.0;
@@ -125,7 +133,7 @@ struct SzovegAllapotRust {
     felirat: String,
     piszkozat: Piszkozat,
     kezdeti: Piszkozat,
-    fuggoben: Option<(PathBuf, Vec<SzovegBlokk>)>,
+    fuggoben: Option<(PathBuf, u64, Vec<SzovegBlokk>)>,
 }
 
 thread_local! {
@@ -166,10 +174,13 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
         globalis.set_csak_korvonal(p.csak_korvonal);
         globalis.set_atlatszosag(p.atlatszosag as f32);
         let lathato: Vec<SzovegBlokkAdat> =
-            if (p.torolve && panel_nyitva) || (!a.aktiv && !panel_nyitva) {
+            if ((p.torolve || p.regiek_torolve) && panel_nyitva) || (!a.aktiv && !panel_nyitva) {
                 Vec::new()
             } else {
-                a.blokkok
+                a.fuggoben
+                    .as_ref()
+                    .filter(|(ut, _, _)| Some(ut.as_path()) == a.foto.as_deref())
+                    .map_or(&a.blokkok, |(_, _, blokkok)| blokkok)
                     .iter()
                     .enumerate()
                     .filter(|(index, _)| !(panel_nyitva && p.kijelolt == Some(*index)))
@@ -198,12 +209,20 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
 pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
     SZOVEG.with(|allapot| {
         let mut a = allapot.borrow_mut();
+        let fuggoben = a.fuggoben.take();
+        let sajat_fuggo = fuggoben
+            .as_ref()
+            .filter(|(ut, _, _)| ut.as_path() == foto)
+            .map(|(_, _, blokkok)| blokkok.clone());
         *a = SzovegAllapotRust {
             foto: Some(foto.to_path_buf()),
-            blokkok: betoltes.blokkok,
-            aktiv: betoltes.aktiv,
+            blokkok: sajat_fuggo.clone().unwrap_or(betoltes.blokkok),
+            aktiv: sajat_fuggo
+                .as_ref()
+                .map_or(betoltes.aktiv, |blokkok| !blokkok.is_empty()),
             hibas: betoltes.hibas,
             felirat: betoltes.felirat,
+            fuggoben,
             ..SzovegAllapotRust::default()
         };
     });
@@ -217,12 +236,14 @@ pub(crate) fn kep_bezarva(app: &AppWindow) {
 }
 
 /// Sikeres ini-írás után a mentett jelző és a blokklista frissül.
-pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sikeres: bool) {
+pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sorszam: u64, sikeres: bool) {
     let panel_nyitva = app.get_szerkeszto_allapot().aktiv_eszkoz == "text";
     SZOVEG.with(|allapot| {
         let mut a = allapot.borrow_mut();
-        if let Some((ut, blokkok)) = a.fuggoben.take() {
-            if ut == foto && sikeres {
+        if let Some((ut, fuggo_sorszam, blokkok)) = a.fuggoben.take() {
+            if fuggo_sorszam != sorszam {
+                a.fuggoben = Some((ut, fuggo_sorszam, blokkok));
+            } else if ut == foto && sikeres {
                 a.aktiv = !blokkok.is_empty();
                 a.blokkok = blokkok;
                 if a.foto.as_deref() == Some(foto) && !panel_nyitva {
@@ -232,8 +253,12 @@ pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sikeres: bool) {
                     };
                     a.kezdeti = a.piszkozat.clone();
                 }
-            } else if ut != foto {
-                a.fuggoben = Some((ut, blokkok));
+            } else if ut == foto && !sikeres && a.foto.as_deref() == Some(foto) {
+                a.piszkozat = match a.blokkok.first() {
+                    Some(blokk) => Piszkozat::blokkbol(blokk, 0),
+                    None => Piszkozat::default(),
+                };
+                a.kezdeti = a.piszkozat.clone();
             }
         }
     });
@@ -255,12 +280,19 @@ pub(super) fn esemeny(
             SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 if a.foto != foto {
+                    let fuggoben = a.fuggoben.take();
                     *a = SzovegAllapotRust {
                         foto,
+                        fuggoben,
                         ..SzovegAllapotRust::default()
                     };
                 }
-                a.piszkozat = match a.blokkok.first() {
+                let forras = a
+                    .fuggoben
+                    .as_ref()
+                    .filter(|(ut, _, _)| Some(ut.as_path()) == a.foto.as_deref())
+                    .map_or_else(|| a.blokkok.clone(), |(_, _, blokkok)| blokkok.clone());
+                a.piszkozat = match forras.first() {
                     Some(blokk) if !blokk.tartalom.is_empty() => Piszkozat::blokkbol(blokk, 0),
                     _ => Piszkozat::default(),
                 };
@@ -272,6 +304,24 @@ pub(super) fn esemeny(
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             drop(sz);
             szinkron(app, true);
+            let globalis = app.global::<SzovegAllapot>();
+            globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+            Some(false)
+        }
+        "text-lapozas" => {
+            SZOVEG.with(|allapot| {
+                let mut a = allapot.borrow_mut();
+                let fuggoben = a.fuggoben.take();
+                *a = SzovegAllapotRust {
+                    fuggoben,
+                    ..SzovegAllapotRust::default()
+                };
+            });
+            let mut sz = szerkeszto.borrow_mut();
+            sz.set_aktiv_eszkoz("");
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            drop(sz);
+            szinkron(app, false);
             Some(false)
         }
         "text-cancel" => {
@@ -311,6 +361,8 @@ pub(super) fn esemeny(
                     let mut a = allapot.borrow_mut();
                     let uj_blokkok = if a.piszkozat.torolve {
                         Vec::new()
+                    } else if a.piszkozat.regiek_torolve {
+                        vec![a.piszkozat.blokk(None)]
                     } else {
                         let mut blokkok = a.blokkok.clone();
                         let regi = a
@@ -324,7 +376,7 @@ pub(super) fn esemeny(
                         }
                         blokkok
                     };
-                    a.fuggoben = Some((foto.ut.clone(), uj_blokkok));
+                    a.fuggoben = Some((foto.ut.clone(), sorszam, uj_blokkok));
                     a.piszkozat.clone()
                 });
                 munkas.mentes_szoveggel(
@@ -350,8 +402,10 @@ pub(super) fn esemeny(
                 let p = &mut a.piszkozat;
                 match muvelet {
                     "text-hely-x" => {
+                        if p.kijelolt.is_some() {
+                            p.tartalom.clear();
+                        }
                         p.kijelolt = None;
-                        p.tartalom.clear();
                         p.van_hely = true;
                         p.torolve = false;
                         p.x = ertek.clamp(0.0, 1.0);
@@ -361,6 +415,7 @@ pub(super) fn esemeny(
                     "text-betutipus" => {
                         if let Some(nev) = VALASZTHATO_BETUTIPUSOK.get(ertek as usize) {
                             p.betutipus = (*nev).to_owned();
+                            p.betutipus_valtozott = true;
                         }
                     }
                     "text-meret" => {
@@ -377,6 +432,7 @@ pub(super) fn esemeny(
                     "text-csak-korvonal" => p.csak_korvonal = ertek > 0.5,
                     "text-atlatszosag" => p.atlatszosag = ertek.clamp(0.0, 1.0),
                     "text-torles" => {
+                        p.regiek_torolve = true;
                         p.torolve = true;
                         p.tartalom.clear();
                         p.van_hely = false;
@@ -400,6 +456,7 @@ pub(super) fn esemeny(
                             p.tartalom = tartalom.to_owned();
                             if !tartalom.is_empty() {
                                 p.torolve = false;
+                                p.van_hely = true;
                             }
                         }
                     }
@@ -442,6 +499,8 @@ fn szoveg_mentese(ini: &Path, szakasz: &str, p: &Piszkozat) -> std::io::Result<(
         };
         if p.torolve {
             blokkok.clear();
+        } else if p.regiek_torolve {
+            blokkok = vec![p.blokk(None)];
         } else {
             let regi_blokk = p.kijelolt.and_then(|index| blokkok.get(index).cloned());
             let blokk = p.blokk(regi_blokk.as_ref());

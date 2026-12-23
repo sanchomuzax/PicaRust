@@ -565,9 +565,17 @@ fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Resu
         .map(|nev| nev.to_string_lossy().into_owned());
     match (ini, szakasz) {
         (Some(ini), Some(szakasz)) => {
-            crate::szerkeszto::filters_mentese(&ini, &szakasz, &munka.lanc, munka.crop.as_deref())
-                .and_then(|()| szoveg.map_or(Ok(()), |f| f(&ini, &szakasz)))
-                .map_err(|hiba| hiba.to_string())
+            // A Szöveg Alkalmaz csak a text és textactive kulcshoz nyúl.
+            match szoveg {
+                Some(f) => f(&ini, &szakasz),
+                None => crate::szerkeszto::filters_mentese(
+                    &ini,
+                    &szakasz,
+                    &munka.lanc,
+                    munka.crop.as_deref(),
+                ),
+            }
+            .map_err(|hiba| hiba.to_string())
         }
         _ => Err("a kép elérési útjából nem állítható elő az ini-szakasz".to_owned()),
     }
