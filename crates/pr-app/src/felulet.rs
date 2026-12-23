@@ -44,8 +44,10 @@ mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
 mod athelyezes_felulet;
 #[path = "felulet_indulo.rs"]
-mod felulet_indulo;
-use felulet_indulo::{InduloAllapot, UtemezettMappa};
+pub(crate) mod felulet_indulo;
+#[path = "importalas_felulet.rs"]
+pub(crate) mod importalas_felulet;
+use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 
@@ -60,18 +62,18 @@ pub(crate) struct Kezelo {
     pub(crate) rejtett_jelszo: Rc<RefCell<crate::gyujtemeny_jelszo::GyujtemenyAllapot>>,
     pub(crate) rejtett_parbeszed: Option<crate::gyujtemeny_jelszo::JelszoParbeszed>,
     pub(crate) rejtett_beallitas_betoltve: bool,
-    modell: Rc<RacsModell>,
+    pub(crate) modell: Rc<RacsModell>,
     oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
     eredmeny_ki: Sender<Eredmeny>,
-    munkak: Arc<Sorban<Munka>>,
+    pub(crate) munkak: Arc<Sorban<Munka>>,
     gyoker: PathBuf,
     gyorstar: Option<PathBuf>,
     /// Az induló kérdés, amíg a beolvasás el nem indult.
     elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,
     /// Parancssori gyökérnél csak az olvasódik, a mentett figyelt mappák nem (PicasaPy).
     csak_gyoker: bool,
-    indulo: InduloAllapot,
+    pub(crate) indulo: InduloAllapot,
     mappa_sor: VecDeque<UtemezettMappa>,
     arc_ki: Sender<Foto>,
     arc_szamlalo: Arc<ArcSzamlalo>,
@@ -79,6 +81,7 @@ pub(crate) struct Kezelo {
     kijeloles: Kijeloles,
     pub(crate) szerkeszto: Rc<RefCell<crate::szerkeszto::Szerkeszto>>,
     pub(crate) szerkeszto_munkas: Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
+    meretfigyelo: nezo_felulet::NezoMeretFigyelo,
     felulet_ki: Sender<FeluletiEsemeny>,
     felulet_be: Receiver<FeluletiEsemeny>,
     figyelot_indito_mappak: Option<Vec<Mappa>>,
@@ -90,6 +93,8 @@ pub(crate) struct Kezelo {
     diavetites: Rc<RefCell<crate::diavetites_felulet::DiavetitesKezelo>>,
     leiras_iro: munkasok::LeirasIro,
     athelyezes: athelyezes_felulet::AthelyezesKezelo,
+    pub(crate) importalas: importalas_felulet::ImportalasKezelo,
+    pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
 }
 
 impl Kezelo {
@@ -160,6 +165,15 @@ impl Kezelo {
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
+        let importalas = importalas_felulet::ImportalasKezelo::uj(
+            app,
+            gyoker.clone(),
+            gyorstar.clone(),
+            oldalsav_kezelo.borrow().iro.clone(),
+            Rc::clone(&allapot),
+            Rc::clone(&oldalsav_kezelo),
+            felulet_ki.clone(),
+        );
         Self {
             allapot,
             rejtett_jelszo: Rc::default(),
@@ -182,6 +196,7 @@ impl Kezelo {
             kijeloles: Kijeloles::uj(),
             szerkeszto,
             szerkeszto_munkas,
+            meretfigyelo: Default::default(),
             felulet_ki,
             felulet_be,
             figyelot_indito_mappak: None,
@@ -192,6 +207,8 @@ impl Kezelo {
             diavetites,
             leiras_iro,
             athelyezes: Default::default(),
+            importalas,
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
         }
     }
 
@@ -308,6 +325,7 @@ impl Kezelo {
     pub(crate) fn utem(&mut self, app: &AppWindow) {
         self.elso_inditas_utem(app);
         self.eredmenyek(app);
+        self.importalas.utem(app);
         self.feluleti_esemenyek(app);
         if let Some(munkas) = &self.szerkeszto_munkas {
             crate::effekt_csempek::utem(app, &self.szerkeszto, &self.allapot, &munkas.csempek);
@@ -317,6 +335,7 @@ impl Kezelo {
             self.felvesz(app, ut_mappak);
         }
         self.figyelot_indit();
+        self.duplikatum_utem(app);
         // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
         if let Some((az, nev)) = self.athelyezes.utem(app) {
             self.kereses_torlese(app);
@@ -329,6 +348,7 @@ impl Kezelo {
         }
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
+        nezo_felulet::meretfigyelo_utem(self, app);
     }
 
     fn eredmenyek(&mut self, app: &AppWindow) {
@@ -566,8 +586,9 @@ impl Kezelo {
     /// Az induló beolvasást a választott gyökerekkel indítja; a lemezt a háttérszál olvassa. A
     /// figyelt gyökerek egyetlen forrása a mentett lista (`watchedfolders.txt`, #360), az első
     /// választott mappa a fő gyökér; gyökér nélkül (Esc) üres a képtár.
-    fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
+    pub(crate) fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
         self.gyoker = gyokerek.first().cloned().unwrap_or_default();
+        self.importalas.gyokeret_beallit(&self.gyoker);
         self.csak_gyoker = csak_gyoker;
         munkasok::indit_indulo_beolvasas_csak_gyokerrel(
             self.gyoker.clone(),
@@ -577,37 +598,6 @@ impl Kezelo {
             csak_gyoker,
         );
     }
-}
-
-fn kovetkezo_mappa_utem(mappak: &mut VecDeque<UtemezettMappa>) -> Vec<UtemezettMappa> {
-    let mut utem = Vec::new();
-    let mut kep_db = 0;
-    while utem.len() < MAX_MAPPANKENTI_UTEM {
-        let Some(mut kovetkezo) = mappak.pop_front() else {
-            break;
-        };
-        let hatralevo = kovetkezo.mappa.fotok.len();
-        let szabad = MAX_KEPENKENTI_UTEM.saturating_sub(kep_db);
-        if hatralevo > szabad && szabad > 0 {
-            let folytatas = kovetkezo.mappa.fotok.split_off(szabad);
-            mappak.push_front(UtemezettMappa {
-                mappa: Mappa {
-                    ut: kovetkezo.mappa.ut.clone(),
-                    nev: kovetkezo.mappa.nev.clone(),
-                    fotok: folytatas,
-                },
-                teljes_kep_db: kovetkezo.teljes_kep_db,
-            });
-            utem.push(kovetkezo);
-            break;
-        }
-        kep_db += hatralevo;
-        utem.push(kovetkezo);
-        if kep_db >= MAX_KEPENKENTI_UTEM {
-            break;
-        }
-    }
-    utem
 }
 
 pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
@@ -749,19 +739,12 @@ fn visszahivasok(
 }
 
 #[cfg(test)]
-impl Kezelo {
-    pub(crate) fn bekot_nezet_menut(&self, app: &AppWindow) {
-        racs_felulet::bekot_nezet_menu(app, &self.allapot, &self.oldalsav_kezelo, &self.felulet_ki);
-    }
-}
-
-#[cfg(test)]
 #[path = "felulet_ures_racs_tesztek.rs"]
 mod ures_racs_tesztek;
 
 #[cfg(test)]
 #[path = "felulet_racs_tesztek.rs"]
-mod racs_tesztek;
+pub(crate) mod racs_tesztek;
 
 #[cfg(test)]
 #[path = "talca_csuszka_tesztek.rs"]

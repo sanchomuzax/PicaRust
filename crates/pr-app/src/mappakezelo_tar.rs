@@ -14,7 +14,7 @@ use crate::mappakezelo_megerosites::{
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::Mappa;
 
-use super::gyokerek::{rendszer_gyokerek, FaGyoker, IsmertGyoker};
+use super::gyokerek::{rendszer_gyokerek, FaGyoker, IsmertGyoker, MeghajtoGyoker};
 
 const FIGYELT_FAJL: &str = "watchedfolders.txt";
 const ARCKIZARAS_FAJL: &str = "frexcludefolders.txt";
@@ -192,7 +192,7 @@ fn rendszer_fa_gyokerek() -> Vec<FaGyoker> {
     rendszer_gyokerek(&rendszer, fajlrendszer_gyokerek())
 }
 
-fn fajlrendszer_gyokerek() -> Vec<PathBuf> {
+fn fajlrendszer_gyokerek() -> Vec<MeghajtoGyoker> {
     let mut utak = Vec::new();
 
     #[cfg(windows)]
@@ -200,12 +200,18 @@ fn fajlrendszer_gyokerek() -> Vec<PathBuf> {
 
     #[cfg(unix)]
     {
-        utak.push(PathBuf::from("/"));
+        utak.push(MeghajtoGyoker {
+            ut: PathBuf::from("/"),
+            halozati: false,
+        });
         if let Some(felhasznalo) = std::env::var_os("USER") {
             for szulo in ["/media", "/run/media"] {
                 let ut = Path::new(szulo).join(&felhasznalo);
                 if ut.is_dir() {
-                    utak.push(ut);
+                    utak.push(MeghajtoGyoker {
+                        ut,
+                        halozati: false,
+                    });
                 }
             }
         }

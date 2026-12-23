@@ -4,12 +4,13 @@
 
 use std::path::Path;
 
+use image::metadata::Orientation;
 use image::{Rgb, RgbImage};
 
-use crate::belyegkep::dekodol_bajtokbol;
+use crate::belyegkep::{dekodol_bajtokbol, dekodol_bajtokbol_tajolva};
 
-/// A PicasaPy akkor kicsinyít, ha az eredmény hosszabb éle még legalább ennyi (`goal` x 2).
-const LEGKISEBB_HOSSZABB_EL: u32 = 2 * 128;
+/// A PicasaPy akkor kicsinyít, ha az eredmény hosszabb éle még legalább kétszerese a célnak.
+const KERESO_CEL: u32 = 128;
 /// A választható kicsinyítések, a legerősebbtől.
 const OSZTOK: [u32; 3] = [8, 4, 2];
 /// A bilineáris súly törtrészének felbontása (a `cv2` 8 bites fixpontja).
@@ -30,19 +31,20 @@ pub enum RaszterHiba {
 pub fn kep_rasztere(ut: &Path) -> Result<RgbImage, RaszterHiba> {
     let bajtok = std::fs::read(ut).map_err(RaszterHiba::Olvasas)?;
     let kep = dekodol_bajtokbol(&bajtok).map_err(|hiba| RaszterHiba::Tartalom(hiba.to_string()))?;
-    let hanyad = oszto(kep.width().max(kep.height()));
+    Ok(kicsinyit_celra(kep, &bajtok, KERESO_CEL))
+}
+
+/// A `reduced_color_flag` csökkentése tetszőleges `cel` hosszabb élhez.
+pub(crate) fn kicsinyit_celra(kep: RgbImage, bajtok: &[u8], cel: u32) -> RgbImage {
+    let hanyad = oszto(kep.width().max(kep.height()), cel);
     if hanyad == 1 {
-        return Ok(kep);
+        return kep;
     }
     if bajtok.starts_with(&JPEG_KEZDET) {
-        return Ok(blokkatlag(&kep, hanyad));
+        return blokkatlag(&kep, hanyad);
     }
     let kicsi = |oldal: u32| (oldal / hanyad).max(1);
-    Ok(bilinearis_kicsinyites(
-        &kep,
-        kicsi(kep.width()),
-        kicsi(kep.height()),
-    ))
+    bilinearis_kicsinyites(&kep, kicsi(kep.width()), kicsi(kep.height()))
 }
 
 /// A nyers fájl besorolási rasztere: a legnagyobb beágyazott JPEG teljes méretben. A PicasaPy
@@ -59,6 +61,11 @@ pub fn nyers_rasztere(ut: &Path) -> Result<RgbImage, RaszterHiba> {
 /// A tárolók formátumonként eltérnek, ezért nem a szerkezetüket olvassuk, hanem a
 /// JPEG-kezdeteket keressük; a LibRaw is a legnagyobb előnézetet adja.
 fn beagyazott_elonezet(bajtok: &[u8]) -> Option<RgbImage> {
+    beagyazott_elonezet_tajolva(bajtok).map(|(kep, _)| kep)
+}
+
+/// A nyers fájl legnagyobb beágyazott előnézete az EXIF-tájolásával.
+pub(crate) fn beagyazott_elonezet_tajolva(bajtok: &[u8]) -> Option<(RgbImage, Orientation)> {
     let mut jeloltek: Vec<(u32, usize)> = bajtok
         .windows(JPEG_KEZDET.len())
         .enumerate()
@@ -69,7 +76,7 @@ fn beagyazott_elonezet(bajtok: &[u8]) -> Option<RgbImage> {
     jeloltek
         .into_iter()
         .rev()
-        .find_map(|(_, hely)| dekodol_bajtokbol(bajtok.get(hely..)?).ok())
+        .find_map(|(_, hely)| dekodol_bajtokbol_tajolva(bajtok.get(hely..)?).ok())
 }
 
 /// A JPEG képpontszáma a fejlécéből; `None`, ha a fejléc nem értelmezhető.
@@ -82,10 +89,10 @@ fn keppontok(jpeg: &[u8]) -> Option<u32> {
 
 /// A `reduced_color_flag` szabálya: a legerősebb kicsinyítés, amely után a hosszabb él még
 /// elég nagy.
-fn oszto(hosszabb_el: u32) -> u32 {
+fn oszto(hosszabb_el: u32, cel: u32) -> u32 {
     OSZTOK
         .into_iter()
-        .find(|oszto| hosszabb_el / oszto >= LEGKISEBB_HOSSZABB_EL)
+        .find(|oszto| hosszabb_el / oszto >= 2 * cel)
         .unwrap_or(1)
 }
 
@@ -124,7 +131,7 @@ fn tengely(forras: u32, cel: u32) -> Vec<(u32, u32, u32)> {
 }
 
 /// A `cv2.resize(..., INTER_LINEAR_EXACT)` mása: így kicsinyíti a `cv2` a nem JPEG képeket.
-fn bilinearis_kicsinyites(kep: &RgbImage, szel: u32, mag: u32) -> RgbImage {
+pub(crate) fn bilinearis_kicsinyites(kep: &RgbImage, szel: u32, mag: u32) -> RgbImage {
     let oszlopok = tengely(kep.width(), szel);
     let sorok = tengely(kep.height(), mag);
     let kever = |a: u32, b: u32, suly: u32| a * (EGESZ - suly) + b * suly;

@@ -18,6 +18,10 @@ use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
 use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 
+#[path = "nezo_meret_figyelo.rs"]
+mod meret_figyelo;
+pub(super) use meret_figyelo::NezoMeretFigyelo;
+
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
 #[path = "kepalairas_felulet.rs"]
@@ -42,6 +46,34 @@ mod param_spektrum;
 mod szin_mru;
 #[path = "vagas_arany_felulet.rs"]
 mod vagas_arany_felulet;
+
+pub(super) fn meretfigyelo_utem(kezel: &mut super::Kezelo, app: &AppWindow) {
+    kezel.meretfigyelo.ellenoriz(
+        app,
+        &kezel.allapot,
+        &kezel.szerkeszto,
+        kezel.szerkeszto_munkas.as_ref(),
+    );
+}
+
+/// A háttérválasz csak a még nézett kép legutóbbi megnyitásához tartozhat. Visszaadja a kép
+/// mostani sorszámát, amely mappaváltozás után eltérhet a kéréskoritól.
+fn nezett_megnyitas(
+    allapot: &Allapot,
+    foto: &Foto,
+    megnyitas_sorszam: u64,
+    keres_id: usize,
+) -> Option<usize> {
+    let id = allapot.nezett.filter(|&id| {
+        allapot.fotok.get(id) == Some(foto) && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+    })?;
+    if id != keres_id {
+        naplo(&format!(
+            "nagy kép sorszáma mappaváltozás miatt eltolódott: {keres_id} -> {id}"
+        ));
+    }
+    Some(id)
+}
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -135,15 +167,7 @@ pub(super) fn feldolgoz_eredmenyt(
             eredeti,
         } => {
             let allapot = allapot.borrow();
-            if let Some(aktualis_id) = allapot.nezett.filter(|&aktualis_id| {
-                allapot.fotok.get(aktualis_id) == Some(&foto)
-                    && allapot.nagy_kep_sorszam() == megnyitas_sorszam
-            }) {
-                if aktualis_id != id {
-                    naplo(&format!(
-                        "nagy kép sorszáma mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
-                    ));
-                }
+            if let Some(aktualis_id) = nezett_megnyitas(&allapot, &foto, megnyitas_sorszam, id) {
                 match filters_hiba {
                     Some(hiba) => app
                         .global::<HibasavAllapot>()

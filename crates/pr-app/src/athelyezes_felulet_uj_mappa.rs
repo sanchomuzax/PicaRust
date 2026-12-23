@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 
 use pr_ini::tulajdonsag::MappaTulajdonsagok;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
 use super::{bezar, AthelyezesKezelo, Szakasz};
@@ -20,6 +20,8 @@ use crate::{
 
 /// A PicasaPy `untitledFolderName`.
 const NEVTELEN: &str = "Névtelen";
+/// A PicasaPy `createEmptyAlbum` hibája a magyar fordítás szerint (`picasapy_hu.ts`).
+const ALBUM_MAPPA_HIBA: &str = "Albumot csak indexelt képmappába lehet menteni.";
 
 /// A zenefájl választása: a cserélhető választó és a nyitva lévő ablak eredménye.
 pub(super) struct ZeneValasztas {
@@ -69,6 +71,63 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     });
 }
 
+impl super::super::Kezelo {
+    /// Fájl > Áthelyezés új mappába: az ablak a kijelölt képekkel, a kijelölés sorrendjében (az
+    /// új mappa az első kép mappájában jön létre), a dátuma a fókuszban lévő képé. Az `album`
+    /// kérés a Fájl > Új album (#602).
+    pub(in super::super) fn uj_mappaba(&mut self, app: &AppWindow, album: bool) {
+        let (utak, fokusz, felvetel) = {
+            let allapot = self.allapot.borrow();
+            let ut = |id: &usize| allapot.fotok.get(*id).map(|foto| foto.ut.clone());
+            let utak: Vec<PathBuf> = self.kijeloles.kijelolt().iter().filter_map(ut).collect();
+            let fokusz = self.kijeloles.kurzor().as_ref().and_then(ut);
+            let felvetel = fokusz.as_ref().or_else(|| utak.first()).and_then(|ut| {
+                let adat = allapot.felirat_adatok().get(ut.as_os_str())?;
+                adat.felveteli_ido.clone()
+            });
+            (utak, fokusz, felvetel)
+        };
+        let (eltolas, megnyitott) = {
+            let oldalsav = self.oldalsav_kezelo.borrow();
+            (
+                oldalsav.albumok.albumlista.helyi_eltolas_mp(),
+                oldalsav.modell.aktiv_ut().map(PathBuf::from),
+            )
+        };
+        let ma = mai_nap(eltolas);
+        if album {
+            let mappa = album_celmappa(megnyitott, utak.first().or(fokusz.as_ref()));
+            self.athelyezes.uj_album_nyitas(app, mappa, &ma);
+        } else {
+            self.athelyezes
+                .uj_mappa_nyitas(app, utak, felvetel.as_deref(), &ma);
+        }
+    }
+}
+
+/// A mai nap ISO alakban, a helyi idő UTC-eltérésével.
+fn mai_nap(eltolas_mp: i64) -> String {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|ido| i64::try_from(ido.as_secs()).ok())
+        .and_then(|mp| crate::oldalsav::naptar_datum(mp.saturating_add(eltolas_mp)))
+        .map_or_else(String::new, |(ev, ho, nap)| {
+            format!("{ev:04}-{ho:02}-{nap:02}")
+        })
+}
+
+/// Az üres album mappája a PicasaPy mérése szerint: a legutóbb megnyitott mappa (`currentFolder`,
+/// album-nézetben is megmarad), enélkül a kijelölt vagy a fókuszban lévő kép mappája
+/// (`newAlbumFolderPath`).
+fn album_celmappa(megnyitott: Option<PathBuf>, kep: Option<&PathBuf>) -> Option<PathBuf> {
+    megnyitott.or_else(|| {
+        kep.and_then(|ut| ut.parent())
+            .filter(|mappa| !mappa.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+    })
+}
+
 impl AthelyezesKezelo {
     /// Az ablak a PicasaPy `openFor` kezdőértékeivel; kijelölés nélkül nem nyílik. A `felvetel` a
     /// fókuszban lévő kép ideje, a `ma` a mai nap ISO alakban.
@@ -79,27 +138,35 @@ impl AthelyezesKezelo {
         felvetel: Option<&str>,
         ma: &str,
     ) {
-        let mezok = app.global::<UjMappaAllapot>();
-        let album = mezok.get_album_mod();
-        if !matches!(self.szakasz, Szakasz::Nyugalom) || (!album && utak.is_empty()) {
+        if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
             return;
         }
-        // album módban a kijelölés nem számít (PicasaPy-mérés): a cél az
-        // aktuális mappa ini-je, a dátum a mai nap
-        let utak = if album {
-            aktualis_mappa(app)
-                .map(|mappa| vec![mappa.join(".picasa.ini")])
-                .unwrap_or_default()
-        } else {
-            utak
-        };
+        self.ablakot_nyit(app, false, &uj_mappa::kezdo_datum(felvetel, ma), ma);
+        self.szakasz = Szakasz::UjMappa(utak);
+    }
+
+    /// Az „Album tulajdonságai” ablak (PicasaPy `openNewAlbum`): a kijelölés nem számít, a dátum
+    /// a mai nap, a `mappa` az a mappa, amelyhez az üres album tartozik. Nyitott párbeszéd
+    /// mellett a kérés hatástalan, a nyitott ablak módját sem állítja át.
+    pub(in super::super) fn uj_album_nyitas(
+        &mut self,
+        app: &AppWindow,
+        mappa: Option<PathBuf>,
+        ma: &str,
+    ) {
+        if !matches!(self.szakasz, Szakasz::Nyugalom) {
+            return;
+        }
+        self.ablakot_nyit(app, true, ma, ma);
+        self.szakasz = Szakasz::UjAlbumAblak(mappa);
+    }
+
+    /// A mezők kezdőértékei és az ablak megjelenítése; a módot csak a sikeres nyitás állítja.
+    fn ablakot_nyit(&mut self, app: &AppWindow, album: bool, datum: &str, ma: &str) {
+        let mezok = app.global::<UjMappaAllapot>();
+        mezok.set_album_mod(album);
         mezok.set_nev(NEVTELEN.into());
-        let datum = if album {
-            ma.to_owned()
-        } else {
-            uj_mappa::kezdo_datum(felvetel, ma)
-        };
-        mezok.set_datum(uj_mappa::datum_mezo(&datum).into());
+        mezok.set_datum(uj_mappa::datum_mezo(datum).into());
         mezok.set_zene_be(false);
         mezok.set_zene(Default::default());
         mezok.set_zene_hiba(Default::default());
@@ -111,13 +178,12 @@ impl AthelyezesKezelo {
         mezok.set_ma(ma.into());
         app.global::<AthelyezesAllapot>()
             .set_lap(AthelyezesLap::UjMappa);
-        self.szakasz = Szakasz::UjMappa(utak);
     }
 
     /// A `Tallózás…`: csak bejelölt zenénél, egyszerre egy választóval, külön szálon.
     pub(in super::super) fn zene_tallozas(&mut self, app: &AppWindow) {
         let mezok = app.global::<UjMappaAllapot>();
-        let nyitva = matches!(self.szakasz, Szakasz::UjMappa(_));
+        let nyitva = matches!(self.szakasz, Szakasz::UjMappa(_) | Szakasz::UjAlbumAblak(_));
         if !nyitva || !mezok.get_zene_be() || self.zene.fut.is_some() {
             return;
         }
@@ -152,10 +218,6 @@ impl AthelyezesKezelo {
 
     /// OK vagy Enter: a mappa az első kép mappájában jön létre, a képek oda kerülnek.
     pub(super) fn uj_mappa_valasz(&mut self, app: &AppWindow, utak: Vec<PathBuf>, kod: i32) {
-        if app.global::<UjMappaAllapot>().get_album_mod() {
-            self.uj_album_valasz(app, utak, kod);
-            return;
-        }
         bezar(app);
         self.zene.fut = None;
         if kod == 0 {
@@ -189,7 +251,15 @@ impl AthelyezesKezelo {
         self.szakasz = Szakasz::UjMappaElokeszites(be);
     }
 
-    fn uj_album_valasz(&mut self, app: &AppWindow, utak: Vec<PathBuf>, kod: i32) {
+    /// OK vagy Enter az „Album tulajdonságai” ablakon: az üres album a profil-indexbe kerül.
+    /// Célmappa vagy index nélkül a PicasaPy hibája jelenik meg, és a nézet marad.
+    pub(super) fn uj_album_valasz(
+        &mut self,
+        app: &AppWindow,
+        mappa: Option<PathBuf>,
+        kod: i32,
+        gyorstar: Option<&Path>,
+    ) {
         bezar(app);
         self.zene.fut = None;
         if kod == 0 {
@@ -199,9 +269,9 @@ impl AthelyezesKezelo {
         let Some(datum) = uj_mappa::datum_iso(&mezok.get_datum()) else {
             return;
         };
-        let Some(mappa) = utak.first().and_then(|ut| ut.parent()).map(PathBuf::from) else {
+        let (Some(mappa), Some(gyorstar)) = (mappa, gyorstar) else {
             app.global::<HibasavAllapot>()
-                .set_szoveg("Az albumot indexelt képmappába kell menteni.".into());
+                .set_szoveg(ALBUM_MAPPA_HIBA.into());
             return;
         };
         let album = AlbumMezok {
@@ -212,11 +282,13 @@ impl AthelyezesKezelo {
             hely: mezok.get_hely().into(),
             leiras: mezok.get_leiras().into(),
         };
-        // az ini fájl írása külön szálon fut; siker után az album megnyílik (#602)
+        // A PicasaPy a tag nélküli albumot a profil-indexbe menti (#602).
         let nev = album_mezo(&album.nev);
+        let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = ki.send(albumot_ir(&mappa, &album).map(|azonosito| (azonosito, nev)));
+            let _ =
+                ki.send(albumot_ir(&index_ut, &mappa, &album).map(|azonosito| (azonosito, nev)));
         });
         self.szakasz = Szakasz::UjAlbum(be);
     }
@@ -229,20 +301,6 @@ struct AlbumMezok {
     zene: String,
     hely: String,
     leiras: String,
-}
-
-fn aktualis_mappa(app: &AppWindow) -> Option<PathBuf> {
-    let mappak = app.get_mappak();
-    let sor = usize::try_from(app.get_aktiv_mappa()).ok();
-    let elem = sor
-        .and_then(|i| mappak.row_data(i))
-        .filter(|e| e.fajta == "folder" && !e.ut.is_empty())
-        .or_else(|| {
-            (0..mappak.row_count())
-                .filter_map(|i| mappak.row_data(i))
-                .find(|e| e.fajta == "folder" && !e.ut.is_empty())
-        })?;
-    Some(PathBuf::from(elem.ut.as_str()))
 }
 
 fn album_token() -> String {
@@ -266,38 +324,28 @@ fn album_mezo(ertek: &str) -> Option<String> {
     (!vagott.is_empty()).then(|| vagott.to_owned())
 }
 
-/// Az üres album definíciója a mappa `.picasa.ini`-jébe, a PicasaPy
-/// `ensure_album` + `with_album_fields` alakjában és kulcssorrendjében:
-/// `name`, `token`, `description`, `location`, `date`, majd a zene kulcsai.
-/// A PicasaPy a tag nélküli albumot az indexében tartja az első tagságig;
-/// itt a definíció azonnal az ini-be kerül, így mindkét program látja.
-fn albumot_ir(mappa: &Path, album: &AlbumMezok) -> Result<String, String> {
+/// A PicasaPy módjára az üres album mezőit a profil-indexbe menti.
+fn albumot_ir(index_ut: &Path, mappa: &Path, album: &AlbumMezok) -> Result<String, String> {
     let token = album_token();
-    let szakasz = format!(".album:{token}");
-    // A név kulcs üresen is bekerül: csak az azonosító kulcsot tartalmazó
-    // szakaszt az olvasó törölt albumnak veszi, és kiszűri (#602).
-    let mezok: [(&str, Option<String>); 6] = [
-        ("name", Some(album_mezo(&album.nev).unwrap_or_default())),
-        ("token", Some(token.clone())),
-        ("description", album_mezo(&album.leiras)),
-        ("location", album_mezo(&album.hely)),
-        ("date", album_mezo(&album.datum)),
-        ("usemusic", album.zene_be.then(|| "1".to_owned())),
-    ];
-    let zene = album_mezo(&album.zene);
-    pr_ini::iras::dokumentum_frissit(&mappa.join(".picasa.ini"), true, |dokumentum| {
-        let mut uj = dokumentum.clone();
-        for (kulcs, ertek) in &mezok {
-            if let Some(ertek) = ertek {
-                uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
-            }
-        }
-        if let Some(zene) = &zene {
-            uj = uj.ertek_beallitva(&szakasz, "music", zene)?;
-        }
-        Ok(uj)
-    })
-    .map_err(|hiba| format!("Az albumot nem sikerült menteni: {hiba}"))?;
+    let adat = pr_index::IndexUresAlbum {
+        token: token.clone(),
+        mappa: mappa.to_path_buf(),
+        nev: album_mezo(&album.nev),
+        datum: album.datum.clone(),
+        hely: album.hely.clone(),
+        leiras: album.leiras.clone(),
+        zene_be: album.zene_be,
+        zene: album.zene.clone(),
+    };
+    let _sor = crate::index_sor::sorra_var(index_ut);
+    let mut index = pr_index::Index::megnyit(index_ut)
+        .map_err(|hiba| format!("Az albumot nem sikerült menteni: {hiba}"))?;
+    let indexelt = index
+        .ures_albumot_ment(&adat)
+        .map_err(|hiba| format!("Az albumot nem sikerült menteni: {hiba}"))?;
+    if !indexelt {
+        return Err(ALBUM_MAPPA_HIBA.to_owned());
+    }
     Ok(token)
 }
 
@@ -305,27 +353,54 @@ fn albumot_ir(mappa: &Path, album: &AlbumMezok) -> Result<String, String> {
 mod tesztek {
     use super::super::super::racs_tesztek::Proba;
     use super::*;
-    use crate::felulet_generalt::KeresoAllapot;
-    use crate::{MappaElem, MenuAllapot};
-    use slint::platform::{Key, PointerEventButton, WindowEvent};
-    use slint::{LogicalPosition, ModelRc, SharedString, VecModel};
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{LogicalPosition, SharedString};
 
-    fn ideiglenes_mappa(nev: &str) -> Result<PathBuf, String> {
-        let ut = std::env::temp_dir().join(format!("pr-602-{nev}-{}", std::process::id()));
+    struct IdeiglenesMappa(PathBuf);
+
+    impl std::ops::Deref for IdeiglenesMappa {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for IdeiglenesMappa {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn ideiglenes_mappa(nev: &str) -> Result<IdeiglenesMappa, String> {
+        let ut = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or("nem található a munkafa gyökere")?
+            .join(".tmp")
+            .join(format!("pr-602-{nev}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&ut);
         std::fs::create_dir_all(&ut).map_err(|h| h.to_string())?;
-        std::fs::write(ut.join(".picasa.ini"), "[b.jpg]\r\nstar=yes\r\n")
-            .map_err(|h| h.to_string())?;
-        Ok(ut)
+        std::fs::write(
+            ut.join(".picasa.ini"),
+            "[.album:regi]\r\nname=Regi album\r\ntoken=regi\r\n[b.jpg]\r\nstar=yes\r\n",
+        )
+        .map_err(|h| h.to_string())?;
+        Ok(IdeiglenesMappa(ut))
     }
 
     fn rajzol(proba: &Proba) -> Vec<slint::Rgb8Pixel> {
         proba.ablak.request_redraw();
-        let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+        let magassag = proba.ablak.size().height as usize;
+        let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magassag];
         proba.ablak.draw_if_needed(|rajzolo| {
             rajzolo.render(&mut puffer, 1000);
         });
         puffer
+    }
+
+    fn parbeszed_elmozdulas(magassag: u32) -> f32 {
+        ((magassag as f32 - 315.0) / 2.0).round() - 183.0
     }
 
     fn kattint(proba: &mut Proba, x: f32, y: f32) {
@@ -363,326 +438,6 @@ mod tesztek {
         proba.kezelo.utem(&proba.app);
     }
 
-    #[test]
-    fn a_fajl_menu_uj_albumja_ures_albumot_ir_az_inibe() -> Result<(), String> {
-        let mappa = ideiglenes_mappa("ui")?;
-        let mut proba = Proba::uj(680)?;
-        proba
-            .app
-            .set_mappak(ModelRc::new(VecModel::from(vec![MappaElem {
-                nev: "mappa".into(),
-                db: 1,
-                fajta: "folder".into(),
-                ut: mappa.to_string_lossy().as_ref().into(),
-                ..MappaElem::default()
-            }])));
-        proba.app.set_aktiv_mappa(0);
-        // az albumok listája is az ablakhoz kötve, ahogy induláskor
-        proba.app.set_albumok(ModelRc::from(std::rc::Rc::clone(
-            &proba.kezelo.oldalsav_kezelo.borrow().albumok.lista,
-        )));
-        crate::menusor_felulet::bekot(&proba.app);
-        // aktív keresés mellett készül az album: megnyitáskor törlődik
-        proba.kezelo.keress(&proba.app, "nyár");
-        rajzol(&proba);
-
-        proba
-            .app
-            .global::<MenuAllapot>()
-            .invoke_valaszt("menuFileNewAlbum".into());
-        proba.kezelo.utem(&proba.app);
-        rajzol(&proba);
-        proba.kezelo.utem(&proba.app);
-        {
-            let mezok = proba.app.global::<UjMappaAllapot>();
-            assert_eq!(
-                proba.app.global::<AthelyezesAllapot>().get_lap(),
-                AthelyezesLap::UjMappa
-            );
-            assert!(mezok.get_album_mod());
-            assert_eq!(mezok.get_nev(), "Névtelen");
-            assert!(uj_mappa::datum_iso(&mezok.get_datum()).is_some_and(|iso| !iso.is_empty()));
-        }
-
-        kattint(&mut proba, 614.0, 264.0);
-        assert_eq!(proba.app.global::<UjMappaAllapot>().get_datum(), "");
-        proba
-            .app
-            .global::<UjMappaAllapot>()
-            .set_datum("2026. 12. 19.".into());
-
-        kattint(&mut proba, 606.0, 231.0);
-        let ctrl: SharedString = Key::Control.into();
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
-        gepel(&mut proba, "a");
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyReleased { text: ctrl });
-        gepel(&mut proba, "Teszt album");
-        kattint(&mut proba, 606.0, 350.0);
-        gepel(&mut proba, "Budapest");
-        kattint(&mut proba, 606.0, 402.0);
-        gepel(&mut proba, "Proba leiras");
-        kattint(&mut proba, 644.0, 472.0);
-
-        let ini_ut = mappa.join(".picasa.ini");
-        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let ini = loop {
-            let ini = std::fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
-            if ini.contains("[.album:") {
-                break ini;
-            }
-            if std::time::Instant::now() > hatarido {
-                return Err(format!("az album nem irodott az inibe: {ini}"));
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            proba.kezelo.utem(&proba.app);
-        };
-        assert!(ini.contains("name=Teszt album"), "{ini}");
-        assert!(ini.contains("date=2026-12-19"), "{ini}");
-        assert!(ini.contains("location=Budapest"), "{ini}");
-        assert!(ini.contains("description=Proba leiras"), "{ini}");
-        assert!(!ini.contains("albums="), "{ini}");
-        assert!(ini.contains("[b.jpg]"), "{ini}");
-        let dokumentum = pr_ini::IniDocument::parse(ini.as_bytes()).map_err(|h| h.to_string())?;
-        let nevek: Vec<_> = pr_ini::mezok::albums(&dokumentum)
-            .filter_map(|album| album.name)
-            .collect();
-        assert_eq!(nevek, ["Teszt album"]);
-
-        // #602: az OK után az új album sora is látszik a bal oldalon, a
-        // csillagos képek sora után, nulla képpel, és megnyílik üres
-        // rácsban, kijelölés nélkül
-        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while proba.app.get_aktiv_album().is_empty() {
-            if std::time::Instant::now() > hatarido {
-                return Err("az új album nem nyílt meg".to_owned());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            proba.kezelo.utem(&proba.app);
-        }
-        rajzol(&proba);
-        let sorok: Vec<(String, i32)> = (0..proba.app.get_albumok().row_count())
-            .filter_map(|i| proba.app.get_albumok().row_data(i))
-            .map(|elem| (elem.nev.to_string(), elem.db))
-            .collect();
-        assert_eq!(
-            sorok,
-            [
-                ("Csillagozott képek".to_owned(), 0),
-                ("Teszt album".to_owned(), 0)
-            ]
-        );
-        let azonosito = proba
-            .app
-            .get_albumok()
-            .row_data(1)
-            .map(|elem| elem.token.to_string())
-            .unwrap_or_default();
-        assert_eq!(proba.app.get_aktiv_album().as_str(), azonosito);
-        assert!(ini.contains(&format!("[.album:{azonosito}]")), "{ini}");
-        assert!(proba.kezelo.allapot.borrow().fotok.is_empty());
-        assert!(!proba.app.get_van_kijeloles());
-        assert_eq!(
-            proba.app.global::<KeresoAllapot>().get_szoveg(),
-            "",
-            "az album megnyitása nem törölte a keresést"
-        );
-
-        proba
-            .app
-            .global::<MenuAllapot>()
-            .invoke_valaszt("menuFileNewAlbum".into());
-        proba.kezelo.utem(&proba.app);
-        rajzol(&proba);
-        let esc: SharedString = Key::Escape.into();
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyPressed { text: esc.clone() });
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyReleased { text: esc });
-        proba.kezelo.utem(&proba.app);
-        assert_eq!(
-            proba.app.global::<AthelyezesAllapot>().get_lap(),
-            AthelyezesLap::Nincs
-        );
-        let ini = std::fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
-        assert_eq!(ini.matches("[.album:").count(), 1, "{ini}");
-        // a Mégse (Esc) a nézetet sem változtatja: ugyanaz az album marad
-        // nyitva, és nem kerül új sor a bal oldalra
-        assert_eq!(proba.app.get_aktiv_album().as_str(), azonosito);
-        assert_eq!(proba.app.get_albumok().row_count(), 2);
-
-        // Üres névvel és üres dátummal is jön létre album: a sor neve
-        // "Album <azonosító eleje>", a sor a névvel bíró albumok után áll,
-        // és megnyílik. A sor az ini új olvasása után is megmarad.
-        proba
-            .app
-            .global::<MenuAllapot>()
-            .invoke_valaszt("menuFileNewAlbum".into());
-        proba.kezelo.utem(&proba.app);
-        rajzol(&proba);
-        kattint(&mut proba, 606.0, 231.0);
-        let ctrl: SharedString = Key::Control.into();
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
-        gepel(&mut proba, "a");
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyReleased { text: ctrl });
-        let torles: SharedString = Key::Backspace.into();
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyPressed { text: torles });
-        assert_eq!(proba.app.global::<UjMappaAllapot>().get_nev(), "");
-        kattint(&mut proba, 614.0, 264.0);
-        assert_eq!(proba.app.global::<UjMappaAllapot>().get_datum(), "");
-        kattint(&mut proba, 644.0, 472.0);
-        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while proba.app.get_albumok().row_count() < 3 {
-            if std::time::Instant::now() > hatarido {
-                return Err("az üres nevű album nem jelent meg".to_owned());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            proba.kezelo.utem(&proba.app);
-        }
-        let utolso = proba
-            .app
-            .get_albumok()
-            .row_data(2)
-            .ok_or("nincs harmadik sor")?;
-        assert!(utolso.nev.starts_with("Album "), "{}", utolso.nev);
-        assert_eq!(proba.app.get_aktiv_album().as_str(), utolso.token.as_str());
-        // Az ini új olvasása is látja a sort: üres név és üres dátum
-        // mellett sem tűnik el az album (#602).
-        let ini = std::fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
-        let dokumentum = pr_ini::IniDocument::parse(ini.as_bytes()).map_err(|h| h.to_string())?;
-        let azonositok: Vec<&str> = pr_ini::mezok::albums(&dokumentum)
-            .map(|album| album.token)
-            .collect();
-        assert!(
-            azonositok.contains(&utolso.token.as_str()),
-            "{azonositok:?}"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn az_uj_album_hibat_ad_ha_az_ini_nem_irhato() -> Result<(), String> {
-        // az ini helyén mappa áll, így az írás biztosan nem sikerül (#602)
-        let mappa = ideiglenes_mappa("hiba")?;
-        std::fs::remove_file(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
-        std::fs::create_dir(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
-        let mut proba = Proba::uj(680)?;
-        proba
-            .app
-            .set_mappak(ModelRc::new(VecModel::from(vec![MappaElem {
-                nev: "mappa".into(),
-                db: 1,
-                fajta: "folder".into(),
-                ut: mappa.to_string_lossy().as_ref().into(),
-                ..MappaElem::default()
-            }])));
-        proba.app.set_aktiv_mappa(0);
-        proba.app.set_albumok(ModelRc::from(std::rc::Rc::clone(
-            &proba.kezelo.oldalsav_kezelo.borrow().albumok.lista,
-        )));
-        crate::menusor_felulet::bekot(&proba.app);
-        rajzol(&proba);
-        let sorok_elotte = proba.app.get_albumok().row_count();
-
-        proba
-            .app
-            .global::<MenuAllapot>()
-            .invoke_valaszt("menuFileNewAlbum".into());
-        proba.kezelo.utem(&proba.app);
-        rajzol(&proba);
-        kattint(&mut proba, 644.0, 472.0);
-
-        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while proba.app.global::<HibasavAllapot>().get_szoveg().is_empty() {
-            if std::time::Instant::now() > hatarido {
-                return Err("nem jelent meg a hiba".to_owned());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            proba.kezelo.utem(&proba.app);
-        }
-        // a hiba látszik, új sor nem kerül a bal oldalra, album sem nyílik
-        assert!(
-            proba
-                .app
-                .global::<HibasavAllapot>()
-                .get_szoveg()
-                .starts_with("Az albumot nem sikerült menteni"),
-            "{}",
-            proba.app.global::<HibasavAllapot>().get_szoveg()
-        );
-        assert_eq!(proba.app.get_albumok().row_count(), sorok_elotte);
-        assert!(proba.app.get_aktiv_album().is_empty());
-        Ok(())
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn az_uj_album_ablaka_a_picasapy_kepevel_egyezik() -> Result<(), String> {
-        let proba = Proba::uj(680)?;
-        proba.app.global::<UjMappaAllapot>().set_album_mod(true);
-        AthelyezesKezelo::default().uj_mappa_nyitas(
-            &proba.app,
-            vec![PathBuf::from("/kepek/forras/kep-0.jpg")],
-            Some("2024-07-15T10:00:00"),
-            "2024-07-15",
-        );
-        rajzol(&proba);
-        slint::platform::update_timers_and_animations();
-        let puffer = rajzol(&proba);
-        let nyers = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
-        let kep = image::RgbImage::from_raw(1000, 680, nyers).ok_or("hibas puffer")?;
-        let minta_ut =
-            crate::kepernyokep::picasapy_referencia_fajl("picasapy-athelyezes/uj-mappa.png")?;
-        let minta = image::open(minta_ut)
-            .map_err(|h| h.to_string())?
-            .into_rgb8();
-        let mut hibak = String::new();
-        for (allapot, x, y, szel, mag) in [
-            ("uj-album-nev", 212, 218, 569, 26),
-            ("uj-album-datum", 212, 252, 120, 26),
-            ("uj-album-zene", 212, 286, 569, 46),
-            ("uj-album-hely", 212, 338, 569, 26),
-            ("uj-album-leiras", 312, 370, 469, 64),
-            ("uj-album-ok", 602, 460, 85, 24),
-            ("uj-album-megse", 694, 460, 85, 24),
-        ] {
-            let elteres = crate::kepernyokep::kepek_osszevetese(
-                &image::imageops::crop_imm(&kep, x, y, szel, mag).to_image(),
-                &image::imageops::crop_imm(&minta, x, y, szel, mag).to_image(),
-                64,
-            )?;
-            let sor = format!(
-                "FELULETHUSEG: {allapot} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
-                elteres.eltero_pixel, elteres.osszes_pixel
-            );
-            std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes())
-                .map_err(|h| h.to_string())?;
-            if elteres.eltero_pixel * 20 > elteres.osszes_pixel {
-                hibak.push_str(&sor);
-            }
-        }
-        if hibak.is_empty() {
-            Ok(())
-        } else {
-            Err(hibak)
-        }
-    }
+    #[path = "athelyezes_felulet_uj_mappa_602_tesztek.rs"]
+    mod album_602;
 }

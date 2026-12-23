@@ -1,0 +1,24 @@
+dhash	a1.jpg	0xffcf8fc7c1f1f1ff	18433109887965852159
+dhash	a2.jpg	0xffcf8fc7c1f1f1ff	18433109887965852159
+dhash	a3_kicsi.jpg	0xffcf8fc7c1f1f1ff	18433109887965852159
+dhash	b1.jpg	0x5aa5a55aa55a5aa5	6531808643310574245
+dhash	c1.png	0x00080c000040c000	2264993957462016
+dhash	c2_mod.jpg	0x0c0c0c0c0040c000	868082073859047424
+dist	a1.jpg	a2.jpg	0
+dist	a1.jpg	a3_kicsi.jpg	0
+dist	a1.jpg	b1.jpg	33
+dist	a1.jpg	c1.png	39
+dist	a1.jpg	c2_mod.jpg	36
+dist	a2.jpg	a3_kicsi.jpg	0
+dist	a2.jpg	b1.jpg	33
+dist	a2.jpg	c1.png	39
+dist	a2.jpg	c2_mod.jpg	36
+dist	a3_kicsi.jpg	b1.jpg	33
+dist	a3_kicsi.jpg	c1.png	39
+dist	a3_kicsi.jpg	c2_mod.jpg	36
+dist	b1.jpg	c1.png	32
+dist	b1.jpg	c2_mod.jpg	31
+dist	c1.png	c2_mod.jpg	5
+exact	c070e66c1d757b9733dcb78402e0315ca0929f21d7a19ae672b6058ca6ca916e	a1.jpg,a2.jpg
+similar	0	a1.jpg,a2.jpg,a3_kicsi.jpg
+similar	5	c1.png,c2_mod.jpg

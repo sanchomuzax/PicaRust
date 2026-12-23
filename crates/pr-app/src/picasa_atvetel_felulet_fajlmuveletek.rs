@@ -10,7 +10,7 @@ use super::TallozasiCel;
 
 /// A figyelt mappák mentésének eredménye: mi került a fájlba, és mit utasítottunk el, miért.
 #[derive(Debug, Default)]
-pub(super) struct MentesEredmeny {
+pub(crate) struct MentesEredmeny {
     /// A ténylegesen felvett (feloldott alakú) útvonalak.
     pub(super) felvett: Vec<String>,
     /// Az elutasított útvonalak az okkódjukkal (`ELUTASITAS_*`).
@@ -19,7 +19,7 @@ pub(super) struct MentesEredmeny {
 
 /// Felveszi az új figyelt mappákat. Ha egyik sem érvényes, a fájlhoz nem nyúl: a PicasaPy
 /// `addWatchedFolder` is csak az elfogadott mappát perzisztálja.
-pub(super) fn figyelt_mappak_mentese(
+pub(crate) fn figyelt_mappak_mentese(
     fo_gyoker: &Path,
     gyorstar: &Path,
     ujak: &[String],
@@ -198,17 +198,21 @@ pub(super) fn mappavalaszto_cime(cel: TallozasiCel) -> &'static str {
     }
 }
 
+/// A kezdőmappa környezeti változóban megy át, így az útvonal jelei nem kerülnek a parancsba.
+#[cfg(any(windows, test))]
+pub(super) const WINDOWS_KIINDULO_VALTOZO: &str = "PICARUST_KIINDULO";
+
 #[cfg(any(windows, test))]
 pub(super) fn windows_mappavalaszto_parancs(cim: &str) -> String {
     let cim = cim.replace('\'', "''");
     format!(
-        "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='{cim}'; if($d.ShowDialog() -eq 'OK'){{$d.SelectedPath}}"
+        "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='{cim}'; if($env:{WINDOWS_KIINDULO_VALTOZO}){{$d.SelectedPath=$env:{WINDOWS_KIINDULO_VALTOZO}}}; if($d.ShowDialog() -eq 'OK'){{$d.SelectedPath}}"
     )
 }
 
-pub(super) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathBuf>, String> {
-    // a kezdőmappát csak a linuxos választó használja
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
+pub(crate) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathBuf>, String> {
+    // a kezdőmappát a linuxos és a windowsos választó használja, a macOS-es nem
+    #[cfg(target_os = "macos")]
     let _ = kiindulo;
     #[cfg(target_os = "windows")]
     let kimenet = Command::new("powershell.exe")
@@ -218,6 +222,7 @@ pub(super) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathB
             "-Command",
             &windows_mappavalaszto_parancs(cim),
         ])
+        .env(WINDOWS_KIINDULO_VALTOZO, kiindulo)
         .output()
         .map_err(|hiba| hiba.to_string())?;
 

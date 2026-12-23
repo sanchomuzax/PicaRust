@@ -18,10 +18,13 @@ mod elrendezes;
 pub mod exportalas;
 mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
+mod duplikatum;
+mod duplikatum_felulet;
 mod elso_inditas;
 mod feladat;
 mod felulet;
 mod kepalairas_mentes;
+mod lomtar;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;
@@ -33,6 +36,9 @@ pub mod idobelyeg;
 pub mod idorend;
 pub mod idorend_bemenet;
 pub mod importalas;
+mod importalas_felulet_beallitas;
+mod importalas_felulet_eszkozok;
+mod importalas_felulet_munkas;
 pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;

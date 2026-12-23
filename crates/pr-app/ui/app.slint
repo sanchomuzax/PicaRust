@@ -1,7 +1,7 @@
 // PicaRust-próba: menüsor, rács, oldalsáv, keresősáv, nézetmenü és egyképes néző.
 // A 29 px-es menüsor után 35 px-es eszköztár, majd a keretezett rácsvászon következik.
 import {
-    Keptalcadoboz, Meretcsuszka, RejtettJelszoAllapot, RejtettJelszoReteg,
+    RejtettJelszoAllapot, RejtettJelszoReteg,
     Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
     MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
     AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu,
@@ -11,12 +11,14 @@ import {
     AthelyezesAllapot, AthelyezesLap, UjMappaAllapot, NaptarNap,
     ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
     ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot,
-    KeptalcaMuveletsor, KeptalcaMenuReteg, Eszkoztipp,
+    Eszkoztipp,
     NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, KepalairasAllapot,
+    VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, KepalairasAllapot,
+    DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
+import { AppAllapotSav } from "app_allapot_sav.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -24,7 +26,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -140,7 +142,10 @@ export component AppWindow inherits Window {
     out property <length> mappafejlec-y: MenuAllapot.magassag + 35px + oldalsav.mappak-teteje;
     // A PicasaPy törtszélességgel mér. A 16-szoros méretű rejtett másolat a Slint egész
     // képpontos preferred-width értékéből 1/16 px pontosságot ad.
-    out property <length> allapot-szoveg-szelesseg: allapot-szoveg-mertek.preferred-width / 16.0;
+    out property <length> allapot-szoveg-szelesseg: allapotsav.allapot-szoveg-szelesseg;
+    // A Duplikátum-kereső 10 px-es névmezőjének mérője (#630), 16-szoros méretben, mint fent.
+    in property <string> duplikatum-nev-minta;
+    out property <length> duplikatum-nev-szelesseg: allapotsav.duplikatum-nev-szelesseg;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
     out property <length> keresesi-opcio-gomb-x: keresosav.opciok-gomb-x;
@@ -292,9 +297,9 @@ export component AppWindow inherits Window {
     // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja; a
     // szövegmezők menüje nem: a mező a fókuszával és a kijelölésével együtt kell a parancsaihoz (#516)
     property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0 && !HelyiMenuAllapot.szoveg-menu;
-    changed fomenu-nyitva => { if (self.fomenu-nyitva) { talcaMuv.tovabbi-nyitva = false; KeresoAllapot.opciok-nyitva = false; billentyuk.focus(); } }
+    changed fomenu-nyitva => { if (self.fomenu-nyitva) { allapotsav.tovabbi-nyitva = false; KeresoAllapot.opciok-nyitva = false; billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
-    changed nezo-nyitva => { if (self.nezo-nyitva) { talcaMuv.tovabbi-nyitva = false; } billentyuk.focus(); }
+    changed nezo-nyitva => { if (self.nezo-nyitva) { allapotsav.tovabbi-nyitva = false; } billentyuk.focus(); }
     property <bool> idorend-nyitva: IdorendAllapot.nyitva;
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
@@ -312,6 +317,8 @@ export component AppWindow inherits Window {
             billentyuk.focus();
         }
     }
+    property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva;
+    changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
@@ -351,6 +358,8 @@ export component AppWindow inherits Window {
                 KeresoAllapot.opciok-nyitva = false;
                 return accept;
             }
+            // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
+            if (DuplikatumAllapot.nyitva) { return accept; }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
             if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva) {
                 if (AthelyezesAllapot.nyitva) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
@@ -375,8 +384,9 @@ export component AppWindow inherits Window {
                     event.modifiers.alt);
                 return accept;
             }
-            // amit a kereső- vagy leírásmező nem kér magának, az sem könyvtári parancs
-            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban) {
+            if (ImportalasAllapot.nyitva && ImportalasAllapot.billentyu(event.text, MenuAllapot.nyitott < 0, event.repeat)) { return accept; }
+            // amit a kereső- vagy leírásmező nem kér, az sem könyvtári parancs; a nyitott importpanel mögött egy sem él (az Alt a menüsoré)
+            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban || (ImportalasAllapot.nyitva && MenuAllapot.nyitott < 0 && !event.modifiers.alt)) {
                 return reject;
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
@@ -440,13 +450,7 @@ export component AppWindow inherits Window {
             width: parent.width;
             height: 35px;
             background: #f6f6f6;
-            Text {
-                x: 10px;
-                height: parent.height;
-                vertical-alignment: center;
-                text: "PicaRust-próba";
-                color: #202020;
-            }
+            import-gomb := ImportEszkoztarGomb { x: 6px; y: 9px; }
             nezetvalto := Nezetvalto {
                 x: 160px;
                 y: 9px;
@@ -562,89 +566,23 @@ export component AppWindow inherits Window {
             height: 35px;
         }
 
-        // Az alsó sáv a PicasaPy `TrayBar.qml` szerint 105 px magas: felül a 14 px-es állapotsor, alatta 1 px-es
-        // vonal, balra a 81 px-es képtálca doboza, jobbra horgonyozva a bélyegméret-csúszka (#415).
-        Rectangle {
+        // Az alsó sáv a PicasaPy `TrayBar.qml` szerint 105 px magas.
+        allapotsav := AppAllapotSav {
             x: 0px;
             y: parent.height - 105px;
             width: parent.width;
             height: 105px;
-            background: #f8f8f8;
-            // az osztópont: az ablakszélesség 0,365-szöröse, egész képpontra kerekítve
-            property <length> osztopont: round(self.width / 1px * 0.365) * 1px;
-
-            Rectangle {
-                // y nélkül a Slint a tálca közepére tenné
-                y: 0px;
-                width: parent.width;
-                height: 14px;
-                background: #568fb7;
-                allapot-szoveg := Text {
-                    x: 20px;
-                    width: parent.width - 40px;
-                    height: parent.height;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    text: root.allapot;
-                    color: #ffffff;
-                    font-size: 12px;
-                    font-weight: 700;
-                    overflow: clip;
-                }
-                allapot-szoveg-mertek := Text {
-                    visible: false;
-                    text: root.allapot;
-                    font-size: 192px;
-                    font-weight: 700;
-                }
-            }
-
-            Rectangle {
-                y: 14px;
-                width: parent.width;
-                height: 1px;
-                background: #d0d0c8;
-            }
-
-            Keptalcadoboz {
-                x: 5px;
-                y: 20px;
-                width: max(0px, parent.osztopont - 20px);
-            }
-
-            // A foglalat 402 px-re van a jobb szélétől, de keskeny ablakban sem csúszik a doboz alá.
-            Meretcsuszka {
-                x: max(parent.width - 402px, parent.osztopont);
-                y: 20px;
-                minimum: root.min-belyegmeret;
-                maximum: root.max-belyegmeret;
-                value <=> root.cella-meret;
-                changed(ertek) => { root.cella-meret-valtozott(ertek); }
-            }
-
-            talcaMuv := KeptalcaMuveletsor {
-                x: 0px;
-                y: 14px;
-                width: parent.width;
-                height: 91px;
-                ablak-magassag: root.height;
-            }
-        }
-
-        // a tálca „További...” menüje; a menüsor és a néző fölötte van
-        KeptalcaMenuReteg {
-            x: 0px;
-            y: 0px;
-            width: root.width;
-            height: root.height;
-            nyitva <=> talcaMuv.tovabbi-nyitva;
-            gomb-x: talcaMuv.tovabbi-gomb-x;
-            gomb-y: talcaMuv.tovabbi-gomb-y;
-            lathato: talcaMuv.lathato;
+            allapot: root.allapot;
+            duplikatum-nev-minta: root.duplikatum-nev-minta;
+            min-belyegmeret: root.min-belyegmeret;
+            max-belyegmeret: root.max-belyegmeret;
+            cella-meret <=> root.cella-meret;
+            ablak-magassag: root.height;
+            cella-meret-valtozott(ertek) => { root.cella-meret-valtozott(ertek); }
         }
 
         // A szerkesztőpanel és a nagy kép a menüsor alatt jelenik meg.
-        if root.nezo-nyitva: NezoSzerkeszto {
+        if root.nezo-nyitva && !ImportalasAllapot.nyitva: NezoSzerkeszto {
             x: 0px; y: MenuAllapot.magassag; width: root.width;
             height: root.height - MenuAllapot.magassag - 105px;
             kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
@@ -653,6 +591,8 @@ export component AppWindow inherits Window {
             esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
             vissza => { root.vissza(); } video: root.nezo-aktualis-video;
         }
+
+        if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
 
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
         MenuSor {
@@ -665,6 +605,9 @@ export component AppWindow inherits Window {
         // A nézetváltó elemleírása a gombok fölött, a menüsor sávjára is ráérve jelenik meg (a
         // PicasaPy-ban a gomb teteje y=38, a buborék teteje y=14), ezért a menüsor után rajzolódik.
         // Az ablakbeli y a nézetváltó tényleges helyéből jön: a menüsor alja + a nézetváltó y-ja.
+        if import-gomb.sugo-szoveg != "": Eszkoztipp {
+            x: clamp(import-gomb.x + import-gomb.width / 2 - self.width / 2, 4px, root.width - self.width);
+            y: MenuAllapot.magassag + import-gomb.y + import-gomb.height + 4px; szoveg: import-gomb.sugo-szoveg; }
         if nezetvalto.sugo-szoveg != "": Eszkoztipp {
             x: clamp(nezetvalto.x + nezetvalto.sugo-kozep - self.width / 2,
                 0px, root.width - self.width);
@@ -810,5 +753,7 @@ export component AppWindow inherits Window {
         modal-bezar => { root.mappakezelo-modal-bezar(); }
         hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
+    // csak nyitva létezik: az AppWindow felépítése így nem cipeli az ablak elemeit (#630)
+    if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

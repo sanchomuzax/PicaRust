@@ -238,9 +238,9 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     let (elo, pipalt) = engedelyezett_es_pipalt(&proba);
     let mut vart_elo = halmaz(&MAPPANEZET_ELO);
     vart_elo.extend(szavak_halmaza(concat!(
-        "select-all menuEditInvertSelection menuFileExit menuViewSlideshow ",
+        "select-all menuEditInvertSelection menuFileExit menuFileImportFrom menuViewSlideshow ",
         "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
-        "menuToolsFolderManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuToolsFolderManager menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsImportFromPicasa ",
         "menuViewHidden ",
@@ -249,6 +249,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuViewThumbCaptionResolution menuViewSmallThumbnails menuViewNormalThumbnails ",
         "menuFolderLocate"
     )));
+    // A PicasaPy az Új album sort sehol nem szürkíti: mappa nélkül az OK ad hibát (#602).
+    vart_elo.insert("menuFileNewAlbum".to_string());
     assert_eq!(elo, vart_elo, "könyvtárban");
     assert_eq!(
         pipalt,

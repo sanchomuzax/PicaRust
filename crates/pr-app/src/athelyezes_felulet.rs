@@ -3,7 +3,7 @@
 //! A felület szála itt sem nyúl a lemezhez: a bemenet beolvasása és a mozgatás is külön szálon
 //! fut. A rácsot és a képszámokat a mappafigyelő frissíti.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -15,7 +15,7 @@ use crate::fajlmuveletek::{
     hiba_parbeszed, osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny,
     MuveletFajta, ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
 };
-use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
+use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappaAllapot};
 
 use super::racs_felulet::FeluletiEsemeny;
 
@@ -84,8 +84,8 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         app.global::<AthelyezesAllapot>().set_cel_sor(sor);
     });
     let ki = felulet_ki.clone();
-    allapot.on_uj_mappa_kert(move || {
-        let _ = ki.send(FeluletiEsemeny::AthelyezesUjMappaba);
+    allapot.on_uj_mappa_kert(move |album| {
+        let _ = ki.send(FeluletiEsemeny::AthelyezesUjMappaba(album));
     });
     uj_mappa_ablak::bekot(app, felulet_ki);
     let gyenge = app.as_weak();
@@ -119,9 +119,11 @@ enum Szakasz {
     Kerdes(Box<FajlmuveletFolyamat>),
     /// Az „Áthelyezés új mappába” ablak a kijelölt képekkel.
     UjMappa(Vec<PathBuf>),
+    /// Az „Album tulajdonságai” ablak (#602) azzal a mappával, amelyhez az üres album tartozik.
+    UjAlbumAblak(Option<PathBuf>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
-    /// A külön szál az új üres albumot írja az ini fájlba (#602).
+    /// A külön szál az új üres albumot írja a profil-indexbe (#602).
     UjAlbum(Receiver<Result<(String, Option<String>), String>>),
     Vegrehajtas {
         jelentesek: Receiver<Jelentes>,
@@ -224,7 +226,15 @@ impl AthelyezesKezelo {
     }
 
     /// Válasz a látszó párbeszédre.
-    pub(super) fn valasz(&mut self, app: &AppWindow, kod: i32) {
+    pub(super) fn valasz(&mut self, app: &AppWindow, kod: i32, gyorstar: Option<&Path>) {
+        // hibás dátummal a tulajdonságok ablaka nyitva marad, a beírt mezők nem vesznek el
+        if kod != 0
+            && matches!(self.szakasz, Szakasz::UjMappa(_) | Szakasz::UjAlbumAblak(_))
+            && athelyezes::uj_mappa::datum_iso(&app.global::<UjMappaAllapot>().get_datum())
+                .is_none()
+        {
+            return;
+        }
         match std::mem::take(&mut self.szakasz) {
             Szakasz::Kerdes(mut folyamat) => {
                 if matches!(folyamat.allapot(), ParbeszedAllapot::Megerosites(_)) {
@@ -241,6 +251,7 @@ impl AthelyezesKezelo {
                 self.kovetkezo_lepes(app, folyamat);
             }
             Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod),
+            Szakasz::UjAlbumAblak(mappa) => self.uj_album_valasz(app, mappa, kod, gyorstar),
             Szakasz::Lezaras => bezar(app),
             egyeb => self.szakasz = egyeb,
         }

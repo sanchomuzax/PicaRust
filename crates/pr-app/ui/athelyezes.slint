@@ -6,6 +6,7 @@ import { UjMappaAllapot, UjMappaParbeszed } from "uj-mappa.slint";
 import { NaptarNap } from "naptar.slint";
 import { VagasAllapot } from "vagas.slint";
 import { VagasParbeszedReteg } from "vagas_parbeszedek.slint";
+import { ImportalasAllapot, ImportalasPopupReteg } from "importalas.slint";
 import { KepalairasAllapot, KepalairasKerdes } from "kepalairas.slint";
 
 export { TarsitasAllapot, UjMappaAllapot, NaptarNap }
@@ -13,8 +14,8 @@ export { TarsitasAllapot, UjMappaAllapot, NaptarNap }
 export enum AthelyezesLap { nincs, megerosites, utkozes, halad, osszegzes, hiba, uj-mappa }
 
 export global AthelyezesAllapot {
-    // Fájl > Áthelyezés új mappába, és ugyanez a kép helyi menüjéből
-    callback uj-mappa-kert();
+    // hamis: Fájl > Áthelyezés új mappába, és ugyanez a kép helyi menüjéből; igaz: Fájl > Új album
+    callback uj-mappa-kert(bool);
     // egérhúzás a rácsból a mappapanel egy sorára
     in-out property <bool> huzas;
     in property <int> cel-sor: -1;
@@ -216,6 +217,13 @@ export component AthelyezesReteg inherits Rectangle {
 
 // A főablak legfelső modális ablakai: a Társítás és az áthelyezés.
 export component ModalisRetegek inherits Rectangle {
+    // az importálás lenyílói és törlési kérdése (#629)
+    if ImportalasAllapot.nyitva: ImportalasPopupReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
     TarsitasReteg {
         x: 0px;
         y: 0px;

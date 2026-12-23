@@ -9,7 +9,9 @@ use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
-use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
+use crate::felulet_generalt::{
+    DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
+};
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::Cel;
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
@@ -64,6 +66,10 @@ pub enum Parancs {
     UjMappaba(bool),
     /// Fájl > Új album (#602): az Album tulajdonságai ablak.
     UjAlbum,
+    /// Fájl > Importálás forrása (#629).
+    Importalas,
+    /// Eszközök > Kísérleti > Másodpéldányok kezelése… (#630).
+    DuplikatumKezeles,
     LemezrolTorles,
     MentesMasolat(bool),
 }
@@ -74,7 +80,6 @@ struct ProgramAllapot {
     nezo_nyitva: bool,
     mappak: usize,
     aktiv_mappa_van_kep: bool,
-    van_aktualis_mappa: bool,
     van_kep: bool,
     van_kijeloles: bool,
     nezo_video: bool,
@@ -108,8 +113,6 @@ impl ProgramAllapot {
             nezo_nyitva,
             mappak: mappalista.row_count(),
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
-            van_aktualis_mappa: aktiv_mappa
-                .is_some_and(|mappa| mappa.fajta == "folder" && !mappa.ut.is_empty()),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
@@ -168,6 +171,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "contextMenuOpen" => Some(Parancs::MegjeloltKepMegnyitasa),
         "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
+        "menuFileImportFrom" => Some(Parancs::Importalas),
+        "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -237,12 +242,13 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Kilepes => true,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => !allapot.nezo_nyitva && (*helyi || allapot.van_kijeloles),
-        // aktuális mappa nélkül nincs hova menteni az albumot
-        Parancs::UjAlbum => allapot.van_aktualis_mappa,
+        // A PicasaPy mappa nélkül is megnyitja a párbeszédet, majd mentéskor jelez hibát.
+        Parancs::UjAlbum => true,
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
         Parancs::MentesMasolat(_) => allapot.van_kijeloles,
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::DuplikatumKezeles => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -275,6 +281,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a PicasaPy `folderLocateEnabled` szabálya
         Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
         Parancs::PicasaAdatImport => true,
+        Parancs::Importalas => true,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) => true,
         Parancs::SzinKereses(_) => true,
@@ -487,14 +494,11 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
-        Parancs::UjMappaba(_) => {
-            app.global::<crate::UjMappaAllapot>().set_album_mod(false);
-            app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert();
-        }
-        Parancs::UjAlbum => {
-            app.global::<crate::UjMappaAllapot>().set_album_mod(true);
-            app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert();
-        }
+        // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
+        Parancs::UjMappaba(_) => app
+            .global::<AthelyezesAllapot>()
+            .invoke_uj_mappa_kert(false),
+        Parancs::UjAlbum => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(true),
         Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
@@ -505,6 +509,9 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
+        Parancs::DuplikatumKezeles => {
+            app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
+        }
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),
@@ -517,6 +524,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Diavetites => app.global::<DiavetitesAllapot>().invoke_indits(),
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
         Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
+        Parancs::Importalas => app.global::<ImportalasAllapot>().invoke_nyitas_kerve(),
         Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),
         Parancs::TarsitasProgram(program) => {

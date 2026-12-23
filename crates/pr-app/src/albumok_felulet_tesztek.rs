@@ -194,7 +194,8 @@ impl Proba {
             gyorstar.join("arcok.tsv"),
             kezelo.eredmeny_kuldo().clone(),
         );
-        kezelo.varj_indulora(&app, Duration::from_secs(10))?;
+        // Windowson az első beolvasás a rendszermappák PowerShell-lekérdezésére is vár
+        kezelo.varj_indulora(&app, Duration::from_secs(60))?;
         kezelo.kepernyokep_utem(&app);
         rajz(&ablak);
         Ok(Self {
@@ -335,6 +336,34 @@ fn az_albumok_szakasz_sorai_egyeznek_a_modellel() -> Result<(), String> {
         p.kattint(x, y);
         assert_eq!(p.app.get_aktiv_album().as_str(), token);
         assert_eq!(p.racs_fotoutak(), tagok, "a(z) {token} album tagjai");
+    }
+    Ok(())
+}
+
+#[test]
+fn local_empty_album_602_bal_hasab_albumvalasztas_torli_a_keresest() -> Result<(), String> {
+    let mut p = Proba::uj("album-kereses-torles", 680)?;
+    for magassag in [675, 680, 685] {
+        p.ablak.set_size(PhysicalSize::new(1000, magassag));
+        p.kezelo.keress(&p.app, "nyár");
+        assert_eq!(
+            p.app
+                .global::<crate::felulet_generalt::KeresoAllapot>()
+                .get_szoveg(),
+            "nyár"
+        );
+
+        let (x, y) = p.album_pont("alb-alfa")?;
+        p.kattint(x, y);
+
+        assert_eq!(p.app.get_aktiv_album(), "alb-alfa");
+        assert_eq!(
+            p.app
+                .global::<crate::felulet_generalt::KeresoAllapot>()
+                .get_szoveg(),
+            "",
+            "{magassag}px ablakban az albumsorra kattintás nem törölte a keresést"
+        );
     }
     Ok(())
 }

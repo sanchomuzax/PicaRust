@@ -19,15 +19,12 @@ fn render_meretek(p: &Proba) -> Vec<(u32, u32)> {
 }
 
 fn kepterulet_meret(p: &Proba, elonezet: &crate::szerkeszto::Elonezet) -> (u32, u32) {
-    let ablak = p
-        .app
-        .window()
-        .size()
-        .to_logical(p.app.window().scale_factor());
-    elonezet.kepernyo_meret(
-        (ablak.width - 280.0).max(1.0) as u32,
-        (ablak.height - 46.0).max(1.0) as u32,
-    )
+    let doboz = crate::nezo_kijelzo::fizikai_doboz(
+        p.app.get_nezo_kepterulet_szel(),
+        p.app.get_nezo_kepterulet_mag(),
+        p.app.window().scale_factor(),
+    );
+    elonezet.kepernyo_meret(doboz.0, doboz.1)
 }
 
 fn preview_fuggoben(p: &Proba) -> bool {

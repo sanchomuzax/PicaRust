@@ -155,6 +155,11 @@ fn sha_bajtok(allapot: [u32; 8]) -> [u8; 32] {
     ki
 }
 
+/// SHA-256 kivonat egyetlen bájtszeletből.
+pub(super) fn sha256(adat: &[u8]) -> [u8; 32] {
+    sha_bajtok(sha_befejez(SHA_KEZDET, adat, 0))
+}
+
 /// SHA-256 egy olyan állapotból folytatva, amely már `elotte` bájtot (64 többszörösét) kapott.
 fn sha_befejez(allapot: [u32; 8], adat: &[u8], elotte: usize) -> [u32; 8] {
     kitoltve(adat, bitek(elotte + adat.len()).to_be_bytes())
@@ -205,6 +210,67 @@ pub(super) fn pbkdf2_sha256(jelszo: &[u8], so: &[u8], korok: u32) -> [u8; 32] {
 
 pub(super) fn hexa(adat: &[u8]) -> String {
     adat.iter().map(|bajt| format!("{bajt:02x}")).collect()
+}
+
+/// Darabokban érkező adat SHA-256 kivonata. Itt csak bájtok vannak: a fájlt a hívó olvassa.
+#[derive(Debug, Clone)]
+pub(crate) struct Sha256Folyam {
+    allapot: [u32; 8],
+    /// A már tömörített teljes blokkok hossza bájtban.
+    elotte: usize,
+    /// A még be nem telt blokk eleje.
+    maradek: Vec<u8>,
+}
+
+impl Sha256Folyam {
+    pub(crate) fn uj() -> Self {
+        Self {
+            allapot: SHA_KEZDET,
+            elotte: 0,
+            maradek: Vec::with_capacity(BLOKK),
+        }
+    }
+
+    /// Az eddigi adat az `adat` bájtjaival folytatva.
+    #[must_use]
+    pub(crate) fn bovitve(self, adat: &[u8]) -> Self {
+        let Self {
+            mut allapot,
+            mut elotte,
+            mut maradek,
+        } = self;
+        let mut szelet = adat;
+        if !maradek.is_empty() {
+            let atvesz = (BLOKK - maradek.len()).min(szelet.len());
+            maradek.extend_from_slice(&szelet[..atvesz]);
+            szelet = &szelet[atvesz..];
+            if let Ok(blokk) = <&[u8; BLOKK]>::try_from(maradek.as_slice()) {
+                allapot = sha_tomorit(allapot, sha_szavak(blokk));
+                elotte += BLOKK;
+                maradek.clear();
+            }
+        }
+        let (blokkok, vege) = szelet.as_chunks::<BLOKK>();
+        for blokk in blokkok {
+            allapot = sha_tomorit(allapot, sha_szavak(blokk));
+            elotte += BLOKK;
+        }
+        maradek.extend_from_slice(vege);
+        Self {
+            allapot,
+            elotte,
+            maradek,
+        }
+    }
+
+    /// A kivonat kisbetűs hexa alakban.
+    pub(crate) fn hexa(self) -> String {
+        hexa(&sha_bajtok(sha_befejez(
+            self.allapot,
+            &self.maradek,
+            self.elotte,
+        )))
+    }
 }
 
 pub(super) fn base64(adat: &[u8]) -> String {

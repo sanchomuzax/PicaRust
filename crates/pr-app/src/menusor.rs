@@ -117,6 +117,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileNewAlbum",
     "menuFileAddFolder",
+    "menuFileImportFrom",
     "menuFileMoveToNewFolder",
     "menuFileSaveAs",
     "menuFileSaveCopy",
@@ -153,6 +154,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFolderSlideshow",
     "menuFolderLocate",
     "menuToolsFolderManager",
+    "menuToolsDedupManager",
     "menuToolsSearchRed",
     "menuToolsSearchOrange",
     "menuToolsSearchYellow",
