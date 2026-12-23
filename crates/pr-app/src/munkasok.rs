@@ -187,8 +187,12 @@ pub struct InduloBeallitas {
     /// Az egyszerűsített fa rendszermappái a spec sorrendjében.
     pub fa_rendszermappak: Vec<String>,
     pub figyelt_gyokerek: Vec<String>,
-    /// A Mappakezelőben kizárt mappák: az oldalsáv ezeket és az alfáikat nem mutatja.
+    /// A Mappakezelőben kizárt mappák: az oldalsáv ezeket és az alfáikat nem mutatja, hacsak
+    /// nincs alattuk közelebbi befoglaló bejegyzés (#662).
     pub kizart_gyokerek: Vec<String>,
+    /// A láthatóság befoglaló bejegyzései feloldva: a képtár gyökere, a figyelt mappák és a
+    /// scanlist "Keresés mindig" és "Keresés egyszer" mappái (#662).
+    pub befoglalo_gyokerek: Vec<String>,
 }
 
 pub struct InduloAdat {
@@ -258,15 +262,21 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         let mut beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
         if csak_gyoker {
             beallitas.figyelt_gyokerek = vec![gyoker.to_string_lossy().into_owned()];
+            beallitas.befoglalo_gyokerek = figyelt_gyokerek::befoglalo_gyokerek(
+                &gyoker,
+                &[],
+                &pr_scan::scanlist::ScanList::default(),
+            );
         }
-        let (figyelt, kizart) = (
-            beallitas.figyelt_gyokerek.clone(),
+        // a gyökérjelöltek a befoglaló bejegyzések: a figyelt és a scanlistben befoglalt mappák
+        let (jeloltek, kizart) = (
+            beallitas.befoglalo_gyokerek.clone(),
             beallitas.kizart_gyokerek.clone(),
         );
         let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(beallitas));
 
         let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, &gyorstar);
-        let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
+        let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &jeloltek, &kizart);
         naplo(&format!(
             "beolvasas: {} mappa, {} kep",
             mappak.len(),
@@ -600,11 +610,13 @@ fn mappafigyelo_lepes_kizarasokkal(
     let gyoker = figyelt_gyokerek::feloldott_gyoker(gyoker);
     let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&gyoker, kizart);
     let mappak = mappak_egyesitese(elozo, bejaras);
-    let kizart_feloldva = kizart
-        .iter()
-        .map(|ut| figyelt_gyokerek::feloldott_utvonal(ut))
-        .collect::<Vec<_>>();
-    if figyelt_gyokerek::kizaras_kiuritene(elozo, &mappak, &kizart_feloldva) {
+    let szabaly = pr_scan::Lathatosag::uj(
+        [gyoker.clone()],
+        kizart
+            .iter()
+            .map(|ut| figyelt_gyokerek::feloldott_utvonal(ut)),
+    );
+    if figyelt_gyokerek::kizaras_kiuritene(elozo, &mappak, &szabaly) {
         return Some(false);
     }
     let valtozasok = pr_scan::kulonbseg(elozo, &mappak);

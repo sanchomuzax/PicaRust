@@ -1,0 +1,253 @@
+// A Mappakezelő jelei és ikonjai (#662). Mind saját rajz, képpontrácsra illesztett
+// téglalapokból (az állapotjelek és a fogantyú az `icons/mappakezelo-*.svg` fájlokban): nem függ
+// a betűkészlettől, és a szoftveres megjelenítő nem forgat. A jelentés és a szín az eredeti
+// Picasáé (picasa-mappakezelo.md, 3. szakasz), a rajz nem az övé.
+
+export component MappakezeloNyil inherits Rectangle {
+    in property <bool> nyitva;
+    in property <color> szin;
+    width: 12px;
+    height: 7px;
+    Rectangle {
+        visible: !root.nyitva;
+        x: 0px;
+        y: 0px;
+        width: 4px;
+        height: 7px;
+        for oszlop in 4: Rectangle {
+            x: oszlop * 1px;
+            y: oszlop * 1px;
+            width: 1px;
+            height: (7 - 2 * oszlop) * 1px;
+            background: root.szin;
+        }
+    }
+    Rectangle {
+        visible: root.nyitva;
+        x: 0px;
+        y: 1px;
+        width: 7px;
+        height: 4px;
+        for sor in 4: Rectangle {
+            x: sor * 1px;
+            y: sor * 1px;
+            width: (7 - 2 * sor) * 1px;
+            height: 1px;
+            background: root.szin;
+        }
+    }
+}
+
+// Az állapot jele: zöld pipa = Keresés egyszer, piros X = Eltávolítás, kék környíl = Keresés
+// mindig. A doboz 18 x 20 képpont; a jelek helye benne az eredeti rádiósoraié (a pipa 18 x 14,
+// az X 16 x 17, a környíl 17 x 18 képpont). A fában és a rádiógomboknál ugyanez a rajz áll.
+// Egyetlen kép: a soronkénti téglalapokból épített jel a fa minden sorában több tucat elemet
+// adott, a mindig látszó rádiósorokban pedig az ablak felépítésének vermét növelte.
+export component MappakezeloJel inherits Image {
+    in property <string> allapot;
+    width: 18px;
+    height: 20px;
+    visible: root.allapot == "once" || root.allapot == "none" || root.allapot == "always";
+    source: root.allapot == "none" ? @image-url("icons/mappakezelo-eltavolitas.svg")
+        : root.allapot == "always" ? @image-url("icons/mappakezelo-mindig.svg")
+        : @image-url("icons/mappakezelo-egyszer.svg");
+}
+
+// Az arcfelismerésből kizárt mappa jelvénye: áthúzott kör.
+export component MappakezeloArcJel inherits Rectangle {
+    in property <color> tint;
+    width: 11px;
+    height: 11px;
+    border-radius: 5.5px;
+    border-width: 1px;
+    border-color: root.tint;
+    for i in 9: Rectangle {
+        x: (8 - i) * 1px;
+        y: (1 + i) * 1px;
+        width: 2px;
+        height: 2px;
+        background: root.tint;
+    }
+}
+
+export component MappakezeloJelolo inherits Rectangle {
+    in property <bool> be;
+    width: 14px;
+    height: 14px;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    background: #ffffff;
+    Rectangle {
+        visible: root.be;
+        x: 1px;
+        y: 1px;
+        width: 12px;
+        height: 12px;
+        for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
+            x: (2 + i) * 1px;
+            y: magassag * 1px;
+            width: 1px;
+            height: 2px;
+            background: #83a7bd;
+        }
+    }
+}
+
+// A fa sorának ikonja 16 x 16 képponton: "asztal" (képernyő), "kepek" (kép), "dokumentumok"
+// (lap), "meghajto" (meghajtó), minden más a közönséges sárga mappa.
+export component MappakezeloMappaIkon inherits Rectangle {
+    in property <string> fajta;
+    width: 16px;
+    height: 16px;
+    Rectangle {
+        visible: root.fajta == "";
+        Rectangle {
+            x: 1px;
+            y: 2px;
+            width: 7px;
+            height: 4px;
+            border-radius: 1px;
+            background: #f4c63d;
+            border-width: 1px;
+            border-color: #c9951c;
+        }
+        Rectangle {
+            x: 1px;
+            y: 4px;
+            width: 14px;
+            height: 10px;
+            border-radius: 1px;
+            background: #fbdb6a;
+            border-width: 1px;
+            border-color: #c9951c;
+        }
+    }
+    Rectangle {
+        visible: root.fajta == "asztal";
+        Rectangle {
+            x: 1px;
+            y: 2px;
+            width: 14px;
+            height: 10px;
+            background: #39a7e8;
+            border-width: 1px;
+            border-color: #1f5f8f;
+        }
+        Rectangle {
+            x: 6px;
+            y: 12px;
+            width: 4px;
+            height: 2px;
+            background: #1f5f8f;
+        }
+        Rectangle {
+            x: 4px;
+            y: 14px;
+            width: 8px;
+            height: 1px;
+            background: #1f5f8f;
+        }
+    }
+    Rectangle {
+        visible: root.fajta == "kepek";
+        Rectangle {
+            x: 1px;
+            y: 2px;
+            width: 14px;
+            height: 12px;
+            background: #cfe9fb;
+            border-width: 1px;
+            border-color: #2a7fc0;
+        }
+        Rectangle {
+            x: 10px;
+            y: 4px;
+            width: 3px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: #f4c63d;
+        }
+        for lepcso in 4: Rectangle {
+            x: (6 - lepcso) * 1px;
+            y: (9 + lepcso) * 1px;
+            width: (2 + 2 * lepcso) * 1px;
+            height: 1px;
+            background: #3d9a45;
+        }
+    }
+    Rectangle {
+        visible: root.fajta == "dokumentumok";
+        Rectangle {
+            x: 3px;
+            y: 1px;
+            width: 10px;
+            height: 14px;
+            background: #ffffff;
+            border-width: 1px;
+            border-color: #7a8794;
+        }
+        for sor in 4: Rectangle {
+            x: 5px;
+            y: (4 + 2 * sor) * 1px;
+            width: 6px;
+            height: 1px;
+            background: #7a8794;
+        }
+    }
+    Rectangle {
+        visible: root.fajta == "meghajto";
+        Rectangle {
+            x: 1px;
+            y: 5px;
+            width: 14px;
+            height: 7px;
+            border-radius: 1px;
+            background: #d5d9dd;
+            border-width: 1px;
+            border-color: #6d747b;
+        }
+        Rectangle {
+            x: 11px;
+            y: 8px;
+            width: 2px;
+            height: 2px;
+            background: #3db53a;
+        }
+        Rectangle {
+            x: 3px;
+            y: 8px;
+            width: 5px;
+            height: 1px;
+            background: #6d747b;
+        }
+    }
+}
+
+// A nem létező vagy épp nem elérhető figyelt mappa jele: piros korong fehér felkiáltójellel.
+export component MappakezeloHianyJel inherits Rectangle {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: #d93025;
+    Rectangle {
+        x: 5px;
+        y: 2px;
+        width: 2px;
+        height: 5px;
+        background: #ffffff;
+    }
+    Rectangle {
+        x: 5px;
+        y: 8px;
+        width: 2px;
+        height: 2px;
+        background: #ffffff;
+    }
+}
+
+// Az átméretező fogantyú a jobb alsó sarokban: három átlós pontsor.
+export component MappakezeloFogantyu inherits Image {
+    width: 12px;
+    height: 12px;
+    source: @image-url("icons/mappakezelo-fogantyu.svg");
+}

@@ -22,6 +22,7 @@ use crate::mappalista_nezet::{
     KULCS_FA_NEZET, KULCS_FORDITOTT, KULCS_GYOKER, KULCS_RENDEZES,
 };
 use crate::naplo;
+use crate::rendszermappak_windows::ValodiMappak;
 
 /// A nézetbeállításokat tároló INI-fájl neve a felhasználói adatmappában.
 pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
@@ -384,12 +385,26 @@ fn sajat_mappa() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Egy XDG-kulcs beállított értéke: környezeti változó, ennek híján `user-dirs.dirs`.
+/// Egy XDG-kulcs beállított értéke: környezeti változó, ennek híján Windowson a rendszer valódi
+/// (például a OneDrive-ra átirányított) mappája, máshol a `user-dirs.dirs` (#662).
 fn xdg_beallitasok(home: Option<&Path>) -> impl Fn(&str) -> Option<PathBuf> {
-    let fajlbol = xdg_felhasznaloi_mappak(home);
+    forrasok_sorrendben(
+        |kulcs| std::env::var_os(kulcs).map(PathBuf::from),
+        crate::rendszermappak_windows::rendszer().clone(),
+        xdg_felhasznaloi_mappak(home),
+    )
+}
+
+/// A rendszermappa forrásai sorrendben: környezeti változó, a rendszer valódi mappája, végül a
+/// `user-dirs.dirs` bejegyzése.
+fn forrasok_sorrendben(
+    kornyezet: impl Fn(&str) -> Option<PathBuf>,
+    valodi: ValodiMappak,
+    fajlbol: HashMap<String, PathBuf>,
+) -> impl Fn(&str) -> Option<PathBuf> {
     move |kulcs| {
-        std::env::var_os(kulcs)
-            .map(PathBuf::from)
+        kornyezet(kulcs)
+            .or_else(|| valodi.xdg_kulcsra(kulcs))
             .or_else(|| fajlbol.get(kulcs).cloned())
     }
 }
@@ -399,19 +414,24 @@ fn rendszermappa(
     beallitott: &impl Fn(&str) -> Option<PathBuf>,
     (kulcs, alapnev): (&str, &str),
 ) -> Option<PathBuf> {
-    beallitott(kulcs)
-        .or_else(|| home.map(|sajat| sajat.join(alapnev)))
-        .filter(|ut| ut.is_dir())
+    beallitott(kulcs).filter(|ut| ut.is_dir()).or_else(|| {
+        home.map(|sajat| sajat.join(alapnev))
+            .filter(|ut| ut.is_dir())
+    })
 }
 
 /// Feloldja a létező rendszermappákat (`Desktop`, `Documents`, `Pictures`). Háttérszálon hívandó.
 pub fn rendszermappak_feloldasa() -> RendszerMappak {
     let home = sajat_mappa();
-    let beallitott = xdg_beallitasok(home.as_deref());
-    let feloldott = |mappa| {
-        rendszermappa(home.as_deref(), &beallitott, mappa)
-            .map(|ut| ut.to_string_lossy().into_owned())
-    };
+    rendszermappak_ebbol(home.as_deref(), xdg_beallitasok(home.as_deref()))
+}
+
+fn rendszermappak_ebbol(
+    home: Option<&Path>,
+    beallitott: impl Fn(&str) -> Option<PathBuf>,
+) -> RendszerMappak {
+    let feloldott =
+        |mappa| rendszermappa(home, &beallitott, mappa).map(|ut| ut.to_string_lossy().into_owned());
     RendszerMappak {
         desktop: feloldott(("XDG_DESKTOP_DIR", "Desktop")),
         mydocs: feloldott(("XDG_DOCUMENTS_DIR", "Documents")),
@@ -560,6 +580,76 @@ mod tesztek {
             .collect();
         let _ = std::fs::remove_dir_all(&sajat);
         assert_eq!(kapott, vart);
+        Ok(())
+    }
+
+    /// Windowson a Képek és az Asztal a rendszer valódi, a OneDrive-ra átirányított mappája, nem
+    /// a saját mappa alatti `Pictures` és `Desktop` (#662); amit a rendszer nem ad meg, az marad
+    /// a saját mappa alatt.
+    #[test]
+    fn az_atiranyitott_rendszermappa_megelozi_a_sajat_mappa_alattit_662() -> Result<(), String> {
+        let sajat = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!("pr-662-atiranyitas-{}", std::process::id()));
+        let felho = sajat.join("OneDrive");
+        let (kepek, asztal) = (felho.join("Képek"), felho.join("Asztal"));
+        let regi = ["Pictures", "Documents", "Desktop"].map(|nev| sajat.join(nev));
+        for mappa in regi.iter().chain([&kepek, &asztal]) {
+            std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+        }
+        let valodi = ValodiMappak {
+            kepek: Some(kepek.clone()),
+            asztal: Some(asztal.clone()),
+            ..ValodiMappak::default()
+        };
+        let forrasok = || forrasok_sorrendben(|_| None, valodi.clone(), HashMap::new());
+
+        let rendszer = rendszermappak_ebbol(Some(&sajat), forrasok());
+        let fa = fa_rendszermappak_ebbol(Some(&sajat), forrasok());
+        // a környezeti változó a rendszer mappájánál is erősebb
+        let felulirt = rendszermappak_ebbol(
+            Some(&sajat),
+            forrasok_sorrendben(
+                |kulcs| (kulcs == "XDG_PICTURES_DIR").then(|| regi[0].clone()),
+                valodi.clone(),
+                HashMap::new(),
+            ),
+        );
+        let _ = std::fs::remove_dir_all(&sajat);
+
+        let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+        assert_eq!(rendszer.mypics, Some(szoveg(&kepek)));
+        assert_eq!(rendszer.desktop, Some(szoveg(&asztal)));
+        assert_eq!(rendszer.mydocs, Some(szoveg(&regi[1])));
+        assert_eq!(fa, [&kepek, &regi[1], &asztal].map(|ut| szoveg(ut)));
+        assert_eq!(felulirt.mypics, Some(szoveg(&regi[0])));
+        Ok(())
+    }
+
+    /// Ha a Windows által visszaadott, átirányított Képek mappa már nem létezik, az indulás a
+    /// felhasználói mappa alatti Pictures könyvtárat használja tartalékként.
+    #[test]
+    fn a_nem_letezo_atiranyitott_kepek_mappanal_a_sajat_mappa_alatti_a_tartalek_662(
+    ) -> Result<(), String> {
+        let sajat = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!("pr-662-hianyzo-atiranyitas-{}", std::process::id()));
+        let vart = sajat.join("Pictures");
+        let hianyzo = sajat.join("OneDrive").join("Képek");
+        std::fs::create_dir_all(&vart).map_err(|hiba| hiba.to_string())?;
+
+        let kapott = rendszermappak_ebbol(Some(&sajat), |kulcs| {
+            (kulcs == "XDG_PICTURES_DIR").then(|| hianyzo.clone())
+        });
+        let _ = std::fs::remove_dir_all(&sajat);
+
+        assert_eq!(kapott.mypics, Some(vart.to_string_lossy().into_owned()));
         Ok(())
     }
 
