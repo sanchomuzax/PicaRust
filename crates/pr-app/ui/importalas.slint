@@ -502,7 +502,7 @@ export component ImportalasPanel inherits Rectangle {
                                         ImportalasAllapot.kezi-mappanev-valtozott(self.text);
                                     }
                                     accepted => {
-                                        ImportalasAllapot.import-enter-kerve();
+                                        if (ImportalasAllapot.nyitott-menu == 0) { ImportalasAllapot.import-enter-kerve(); }
                                     }
                                     key-pressed(esemeny) => {
                                         if (MenuAllapot.helyi-nyitva) {

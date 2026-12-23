@@ -82,7 +82,7 @@ fn a_beolvasott_datum_szerint_keszulnek_az_almappak() -> Eredmeny {
     let m = Mappa::uj("datum-vegig")?;
     let forras = m.0.join("forras");
     ir(&forras.join("exifes.jpg"), &datumos_jpeg()?)?;
-    ir(&forras.join("sima.jpg"), b"nincs benne keszitesi ido")?;
+    ir(&forras.join("sima.jpg"), b"nincs benne adat")?;
     // 2020-05-06 12:00:00 UTC
     idot_allit(&forras.join("exifes.jpg"), 1_588_766_400)?;
     idot_allit(&forras.join("sima.jpg"), 1_588_766_400)?;

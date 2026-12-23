@@ -115,8 +115,10 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let mut b = belso.borrow_mut();
             // a szűrő nem tárolt beállítás (PicasaPy `mediaFilter`)
             b.szuro = MediaSzuro::indexbol(idx);
-            if !matches!(b.panel.forras(), Forras::Nincs) {
-                b.indit_beolvasast();
+            let forras = b.panel.forras().clone();
+            if !matches!(forras, Forras::Nincs) {
+                // a régi szűrő képei az új beolvasás alatt sem importálhatók
+                b.forrast_valaszt(forras);
             }
             b.tukroz(&app);
         });

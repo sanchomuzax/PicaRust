@@ -423,7 +423,7 @@ mod tesztek {
             assert_eq!(
                 (kep.width(), kep.height()),
                 (800, 480),
-                "{kiterjesztes}: a kép nem kicsinyült"
+                "{kiterjesztes}: a kép mérete nem csökkent"
             );
         }
         Ok(())

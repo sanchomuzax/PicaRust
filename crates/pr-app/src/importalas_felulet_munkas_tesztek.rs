@@ -152,9 +152,10 @@ fn a_szuro_altal_kihagyott_film_nem_kerul_a_torlendok_koze() -> Eredmeny {
         .collect();
     torlendo.sort();
 
-    // a törlendők csak a beolvasott médiajelöltek; az idegen fájl csak a figyelmeztetésben számít
+    // a törlendők csak a beolvasott médiajelöltek; az idegen fájl és a kihagyott film csak a
+    // figyelmeztetésben számít (PicasaPy `SourceScan.unrecognized`)
     assert_eq!(torlendo, ["kep.jpg"]);
-    assert_eq!(eredmeny.idegen, 1);
+    assert_eq!(eredmeny.idegen, 2);
     Ok(())
 }
 
@@ -173,6 +174,8 @@ fn a_mindent_torol_az_idegen_fajlt_es_a_kihagyott_filmet_a_forrason_hagyja() -> 
         0,
         &HashMap::new(),
     )?;
+    // a figyelmeztetés a kihagyott filmet is beszámítja
+    assert_eq!(beolvasott.idegen, 2);
     let tetelek = beolvasott
         .tetelek
         .iter()
@@ -625,7 +628,7 @@ fn a_film_datumat_a_modositasi_ido_adja_a_tartalom_beolvasasa_nelkul() -> Eredme
     Ok(())
 }
 
-/// Ha a csillag vagy a forgatás nem írható be a cél inijébe, az érintett képek hibásnak
+/// Ha a csillag vagy a forgatás nem írható be a célmappa ini-fájljába, az érintett képek hibásnak
 /// számítanak, nem másoltnak: a két szám együtt sosem több az összesnél.
 #[test]
 fn az_ini_mentes_hibaja_utan_a_masolt_es_a_hibas_egyutt_nem_tobb_az_osszesnel() -> Eredmeny {

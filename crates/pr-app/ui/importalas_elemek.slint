@@ -120,6 +120,10 @@ export global ImportalasAllapot {
             self.nyitott-menu = 0;
             return true;
         }
+        // nyitott legördülőnél az Enter nem indít importot a lista mögött
+        if (self.nyitott-menu != 0 && szoveg == Key.Return) {
+            return true;
+        }
         // a letiltott mező fókuszban maradhat, de billentyűt nem kap: akkor nem a mezőé a leütés
         let mezoben = self.kezi-mezo-fokuszban && self.elnevezes-mod == 0;
         if (self.nyitva && menu-zarva) {

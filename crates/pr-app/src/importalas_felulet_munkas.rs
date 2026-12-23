@@ -325,15 +325,15 @@ pub(crate) fn beolvas_forrast(
             for mappa in &bejaras.mappak {
                 let mut media_nevek = HashSet::new();
                 for foto in &mappa.fotok {
+                    if !szuro_elfogad(&foto.ut, szuro) {
+                        continue;
+                    }
                     if let Some(nev) = foto
                         .ut
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                     {
                         media_nevek.insert(nev);
-                    }
-                    if !szuro_elfogad(&foto.ut, szuro) {
-                        continue;
                     }
                     let masodpeldany = azonos_tartalmu_fajl(
                         &foto.ut,
@@ -349,14 +349,15 @@ pub(crate) fn beolvas_forrast(
                         masodpeldany,
                     });
                 }
-                // az idegen fájlokat csak megszámolja (a figyelmeztetéshez): törölni nem szabad őket
+                // az idegen és a szűrő által kihagyott fájlokat csak megszámolja (a figyelmeztetéshez,
+                // PicasaPy `scan_source_detailed`): törölni nem szabad őket
                 if let Ok(bejar) = fs::read_dir(&mappa.ut) {
                     for bejegyzes in bejar.filter_map(Result::ok) {
                         if !bejegyzes.file_type().is_ok_and(|t| t.is_file()) {
                             continue;
                         }
                         let nev = bejegyzes.file_name().to_string_lossy().into_owned();
-                        if !media_nevek.contains(&nev) && media_fajta(&bejegyzes.path()).is_none() {
+                        if !media_nevek.contains(&nev) {
                             idegen += 1;
                         }
                     }

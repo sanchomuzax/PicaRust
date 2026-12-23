@@ -19,7 +19,7 @@ use slint::{ComponentHandle, Model, SharedString};
 use crate::beallitas_tar::BeallitasIro;
 use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::ImportalasAllapot;
-use crate::importalas::Meghajto;
+use crate::importalas::{Forras, Meghajto};
 use crate::MenuAllapot;
 
 use super::lelet_tesztek::{gepel, megnyit};
@@ -415,5 +415,45 @@ fn a_bezaras_gomb_zar_es_nem_indit_ujabb_meghajtofelderitest() -> Eredmeny {
 
     megnyit(&mut proba)?;
     varj(&mut proba, "az újranyitás felderítése", felderitesek(2))?;
+    Ok(())
+}
+
+/// Szűrőváltáskor a régi szűrő képei azonnal eltűnnek, és amíg az új beolvasás tart, nem
+/// importálhatók; nyitott legördülőnél az Enter nem indít importot a lista mögött.
+#[test]
+fn szurovaltaskor_urul_az_elonezet_es_nyitott_listanal_az_enter_nem_importal() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("szurovaltas")?;
+    let forras = tar.0.join("forras");
+    ment_jpg(&forras.join("a.jpg"), 200, 150, [20, 120, 200])?;
+    fs::write(forras.join("film.mp4"), b"film").map_err(|e| e.to_string())?;
+    megnyit(&mut proba)?;
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Mappa(forras.to_string_lossy().into_owned()),
+        None,
+    );
+    varj(&mut proba, "a kép és a film beolvasva", |p| {
+        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 2
+    })?;
+
+    // a "Képfájlok" szűrő: az eredmény feldolgozása előtt már üres az előnézet
+    imp(&proba).invoke_szuro_valasztva(1);
+    assert_eq!(imp(&proba).get_talalt_db(), 0, "a régi előnézet megmaradt");
+    assert!(imp(&proba).get_beolvasas_fut());
+    varj(&mut proba, "csak a kép maradt", |p| {
+        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 1
+    })?;
+
+    ide_kattint(&mut proba, KEZI_MEZO);
+    gepel(&mut proba, "Nyaralas");
+    for menu in [6, 7] {
+        imp(&proba).set_nyitott_menu(menu);
+        billentyu(&mut proba, Key::Return, false);
+        assert!(
+            !imp(&proba).get_importalas_fut() && imp(&proba).get_nyitva(),
+            "nyitott listánál az Enter importot indított"
+        );
+        assert!(!imp(&proba).get_van_hiba());
+    }
     Ok(())
 }
