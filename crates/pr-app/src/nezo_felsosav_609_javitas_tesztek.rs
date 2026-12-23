@@ -180,11 +180,38 @@ fn az_azonos_foto_regi_azonositoju_belyegkepe_frissiti_a_filmszalagot() -> Resul
             })
             .map_err(|hiba| hiba.to_string())?;
         pad.proba.kezelo.utem(&pad.proba.app);
-        assert_ne!(
-            regi,
-            pad.proba.app.get_nezo_filmszalag(),
+        let uj = pad.proba.app.get_nezo_filmszalag();
+        let cella = (0..uj.row_count())
+            .filter_map(|i| uj.row_data(i))
+            .find(|cella| cella.id == 3)
+            .ok_or("nincs meg a kép cellája")?;
+        let kep = cella.kep.to_rgb8().ok_or("nincs bélyegkép a cellában")?;
+        assert!(
+            cella.van && kep.as_bytes().starts_with(&[220, 30, 40]),
             "a háttérből késve érkező bélyegkép a fotó új azonosítójú celláját frissítse",
         );
+        // ugyanakkora, de más tartalmú kép is lecseréli a régit
+        pad.proba
+            .kezelo
+            .eredmeny_kuldo()
+            .send(Eredmeny::Belyegkep {
+                id: 3,
+                foto: pad.fotok[4].clone(),
+                kep: Some(Pixelek {
+                    szel: 8,
+                    mag: 8,
+                    rgb: [10, 200, 90].repeat(64),
+                }),
+                szerkesztett: false,
+            })
+            .map_err(|hiba| hiba.to_string())?;
+        pad.proba.kezelo.utem(&pad.proba.app);
+        let csere = (0..uj.row_count())
+            .filter_map(|i| uj.row_data(i))
+            .find(|cella| cella.id == 3)
+            .and_then(|cella| cella.kep.to_rgb8())
+            .ok_or("a csere után nincs bélyegkép a cellában")?;
+        assert!(csere.as_bytes().starts_with(&[10, 200, 90]));
         Ok(())
     })
 }
