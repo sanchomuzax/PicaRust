@@ -6,6 +6,22 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.80.0] - 2026-12-23
+
+- A Fájl > Új album üres albumot hoz létre, és a PicaRust saját indexébe menti; a mappa `.picasa.ini` fájlja változatlan marad, ahogy a PicasaPy-ban (#602).
+- Az Új album a legutóbb megnyitott mappához menti az albumot, albumnézetből indítva is; ha még nem volt megnyitott mappa, a kijelölt kép mappájához (#602).
+- Az Új album sor mappa nélkül is él: a párbeszéd megnyílik, és az OK után a PicasaPy üzenete jelenik meg: "Albumot csak indexelt képmappába lehet menteni." (#602).
+- Nyitott "Áthelyezés új mappába" ablak mellett az Új album parancs nem alakítja át az ablakot (#602).
+- A bal hasáb albumsorára kattintás törli a keresést, így az album teljes tartalma látszik (#602).
+- Az Eszközök menü Duplikátum-keresője azonos és hasonló képeket keres, áthelyezés vagy törlés után frissíti a rácsot, és megőrzi a csoport utolsó példányát; a csoportok feloldása nem szakítja meg a futó keresést, az eltűnt fájl hibát ad, a hosszú fájlnév pedig középen rövidül (#630).
+
+## [0.79.0] - 2026-12-23
+
+- Sok egymásra rakott szerkesztés után is rákerül a képre minden effekt, és a szerkesztő nem akad meg: egy új effekt már csak a saját lépését számolja, nem az egész láncot, a Visszavonás és az Újra pedig azonnal a kész képet adja (#658)
+- Ha közben újabb effektre kattintasz, a régi, feleslegessé vált számolás leáll, és a legutóbbi kérés képe készül el (#658)
+- Ha egy effekt, egy hibás vagy üres vágás, vagy a kiegyenesítés nem tud a képre kerülni, a program megnevezi, melyik maradt ki és miért, a kép pedig a többi lépéssel elkészül; az üzenet a következő hibátlan kép után eltűnik. Egy hibás lépés többé nem állítja le az előnézetet, az effektcsempéket, a pipettát, a mentést, a vörösszem-keresést és a vágási javaslatokat (#658)
+- Amíg az előnézet számolása tart, az állapotsor kiírja: "Szerkesztési előnézet készítése" (#658)
+
 ## [0.78.0] - 2026-12-23
 
 - A diavetítés a lista végi nagyításkor és a skálázó átmenetekben (`circleout`, `rect`, `kenburns`) is simítva rajzol (#666).

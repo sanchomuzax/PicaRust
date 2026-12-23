@@ -269,7 +269,7 @@ fn konyvtarat_gyujt(index: &Index, masodpeldanyokkal: bool) -> Result<Konyvtar, 
 }
 
 /// A Picasa `originfast` kulcsa legfeljebb 33 672 fájlbájtot olvas, a keresőszálon.
-fn picasa_gyorskulcs(ut: &Path) -> Option<u64> {
+pub(crate) fn picasa_gyorskulcs(ut: &Path) -> Option<u64> {
     const FEJ_MERET: u64 = 16_834;
     const FAROK_HATAR: u64 = 33_668;
     let meret = std::fs::metadata(ut).ok()?.len();

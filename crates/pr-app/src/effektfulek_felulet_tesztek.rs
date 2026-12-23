@@ -8,6 +8,8 @@ use super::*;
 use crate::effekt_csempek::{erkezett, Csempekep};
 use crate::{EffektAllapot, EffektCsempeAdat};
 
+#[path = "szerkeszto_terheles_felulet_tesztek.rs"]
+mod terheles;
 #[path = "effektfulek_zaras_tesztek.rs"]
 mod zaras;
 

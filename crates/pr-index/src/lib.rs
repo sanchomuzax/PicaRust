@@ -1,9 +1,6 @@
-//! A PicaRust saját SQLite indexe.
-//!
-//! Az SQLite sémát kizárólag ez a csomag hozza létre és módosítja; a többi csomag csak a nyilvános
-//! lekérdezéseit hívja. Az index bármikor újraépíthető a képtárból, a képtárba nem ír.
-//! Az útvonalak tárolása és összehasonlítása bájtra pontos; a hívónak ugyanazt az alakot kell
-//! átadnia, amelyet a bejárás adott.
+//! A PicaRust saját SQLite indexe. A sémát kizárólag ez a csomag hozza létre és módosítja; a
+//! többi csomag csak a nyilvános lekérdezéseit hívja. Az index újraépíthető, a képtárba nem ír.
+//! Az útvonalak bájtra pontosak: a hívó ugyanazt az alakot adja át, amelyet a bejárás adott.
 #![forbid(unsafe_code)]
 
 use std::error::Error;
@@ -19,8 +16,10 @@ pub mod albumok;
 mod allapot_adat;
 mod arc;
 mod casefold;
+pub mod duplikatum_gyorsitar;
 mod felretetes;
 pub mod idorend;
+mod index_albumok;
 mod kepek;
 pub mod kepsorrend;
 mod keresesi_szoveg;
@@ -71,6 +70,7 @@ mod szintokenek_tesztek;
 
 pub use albumok::{
     album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
+    IndexUresAlbum,
 };
 pub use casefold::casefold;
 use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
@@ -402,12 +402,6 @@ impl Index {
     /// A csillaggal jelölt képek útvonalát adja vissza.
     pub fn csillagos_kepek(&self) -> Result<Vec<PathBuf>, Hiba> {
         kepek::csillagos_kepek(&self.kapcsolat)
-    }
-
-    /// A mappák képei (a rejtett mappákkal és a rejtett képekkel együtt) és az albumdefiníciók
-    /// az Albumok szakaszhoz.
-    pub fn album_mappa_adatok(&self, mappak: &[Mappa]) -> Result<Vec<IndexAlbumMappaAdat>, Hiba> {
-        albumok::album_mappa_adatok(&self.kapcsolat, mappak)
     }
 
     /// A mappák képeinek ideje az Időrendhez.

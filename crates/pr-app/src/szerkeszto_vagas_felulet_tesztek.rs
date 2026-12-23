@@ -146,6 +146,7 @@ impl VagasProba {
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             athelyezes: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
             &app,
@@ -745,6 +746,7 @@ fn tdd552_exif6_nyitott_vagassal_hatterben_renderel_tajolt_merettel() -> Result<
         lanc: "crop64=1,40004000c000ffff;".to_owned(),
         crop: Some("rect64(40004000c000ffff)".to_owned()),
         filters_hiba: None,
+        figyelmeztetes: None,
         eredeti: Some(elonezet),
     };
     let _ = super::feldolgoz_eredmenyt(

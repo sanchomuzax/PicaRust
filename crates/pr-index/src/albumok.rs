@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use pr_ini::mezok::{albums as ini_albumok, photo_fields};
 use pr_ini::IniDocument;
 use pr_scan::Mappa;
-use rusqlite::Connection;
+use rusqlite::{params, Connection, TransactionBehavior};
 
 use crate::mappa_lista::ini_beolvas;
 use crate::{lekerdezesi_hiba, ut_betoltes, Hiba};
@@ -16,6 +16,19 @@ use crate::{lekerdezesi_hiba, ut_betoltes, Hiba};
 pub struct IndexAlbumDefinicio {
     pub token: String,
     pub nev: Option<String>,
+}
+
+/// A PicasaPy módjára, tagság előtt az indexben tárolt üres album mezői.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexUresAlbum {
+    pub token: String,
+    pub mappa: PathBuf,
+    pub nev: Option<String>,
+    pub datum: String,
+    pub hely: String,
+    pub leiras: String,
+    pub zene_be: bool,
+    pub zene: String,
 }
 
 /// Egy kép albumlista-építéshez szükséges, indexből és `.picasa.ini`-ből kiolvasott adatai.
@@ -61,6 +74,96 @@ fn ini_album_definiciok(dokumentum: Option<&IniDocument>) -> Vec<IndexAlbumDefin
             nev: album.name.map(str::to_owned),
         })
         .collect()
+}
+
+pub(crate) fn ures_albumot_ment(
+    kapcsolat: &mut Connection,
+    album: &IndexUresAlbum,
+) -> Result<bool, Hiba> {
+    let mappa_szal = album.mappa.to_string_lossy();
+    let tx = kapcsolat
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(lekerdezesi_hiba)?;
+    let indexelt = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM mappak WHERE ut = ?1)",
+            [crate::ut_bajtok(&album.mappa)],
+            |sor| sor.get::<_, bool>(0),
+        )
+        .map_err(lekerdezesi_hiba)?;
+    if !indexelt {
+        return Ok(false);
+    }
+    tx.execute(
+        "INSERT INTO local_empty_albums
+         (token, folder_path, name, date, location, description, use_music, music_file)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            album.token,
+            mappa_szal.as_ref(),
+            album.nev,
+            album.datum,
+            album.hely,
+            album.leiras,
+            album.zene_be,
+            album.zene,
+        ],
+    )
+    .map_err(lekerdezesi_hiba)?;
+    tx.commit().map_err(lekerdezesi_hiba)?;
+    Ok(true)
+}
+
+/// Az indexben tárolt üres albumok minden mezője, a mentés sorrendjében.
+pub(crate) fn ures_albumok(kapcsolat: &Connection) -> Result<Vec<IndexUresAlbum>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare(
+            "SELECT token, folder_path, name, date, location, description, use_music, music_file
+             FROM local_empty_albums ORDER BY rowid",
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| {
+            Ok(IndexUresAlbum {
+                token: sor.get(0)?,
+                mappa: PathBuf::from(sor.get::<_, String>(1)?),
+                nev: sor.get(2)?,
+                datum: sor.get(3)?,
+                hely: sor.get(4)?,
+                leiras: sor.get(5)?,
+                zene_be: sor.get(6)?,
+                zene: sor.get(7)?,
+            })
+        })
+        .map_err(lekerdezesi_hiba)?;
+    sorok
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(lekerdezesi_hiba)
+}
+
+fn helyi_ures_album_definiciok(
+    kapcsolat: &Connection,
+) -> Result<HashMap<String, Vec<IndexAlbumDefinicio>>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare("SELECT folder_path, token, name FROM local_empty_albums ORDER BY rowid")
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| {
+            Ok((
+                sor.get::<_, String>(0)?,
+                IndexAlbumDefinicio {
+                    token: sor.get(1)?,
+                    nev: sor.get(2)?,
+                },
+            ))
+        })
+        .map_err(lekerdezesi_hiba)?;
+    let mut albumok = HashMap::new();
+    for sor in sorok {
+        let (mappa, album) = sor.map_err(lekerdezesi_hiba)?;
+        albumok.entry(mappa).or_insert_with(Vec::new).push(album);
+    }
+    Ok(albumok)
 }
 
 fn ini_kep_albumok(
@@ -141,11 +244,17 @@ pub(crate) fn album_mappa_adatok_es_index_sorrend(
     mappak: &[Mappa],
 ) -> Result<(Vec<IndexAlbumMappaAdat>, Vec<PathBuf>), Hiba> {
     let (mut kepek, index_sorrend) = mappak_kepei(kapcsolat)?;
+    let mut helyi_albumok = helyi_ures_album_definiciok(kapcsolat)?;
     let mut eredmeny = Vec::new();
     for mappa in mappak {
         let ini = ini_beolvas(&mappa.ut);
         let doc = ini.dokumentum.as_ref();
-        let albumok = ini_album_definiciok(doc);
+        let mut albumok = ini_album_definiciok(doc);
+        albumok.extend(
+            helyi_albumok
+                .remove(mappa.ut.to_string_lossy().as_ref())
+                .unwrap_or_default(),
+        );
         let fotok = kepek
             .remove(&mappa.ut)
             .unwrap_or_default()

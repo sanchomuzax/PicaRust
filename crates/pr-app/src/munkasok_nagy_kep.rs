@@ -54,26 +54,17 @@ pub fn nagy_kep(
         };
         let forras = dekodolt_forras(&foto.ut, cel)
             .map_err(|hiba| naplo(&format!("képnyitási hiba: {hiba}")));
-        let (kep, eredeti) = match forras {
+        let (kep, eredeti, figyelmeztetes) = match forras {
             Ok(elonezet) => {
-                let megjelenitett = if filters_hiba.is_none() {
-                    crate::szerkeszto::render_vagassal(
-                        &elonezet.kep,
-                        &lanc,
-                        crop.as_deref(),
-                        elonezet.arany,
-                    )
-                    .unwrap_or_else(|hiba| {
-                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
-                        (*elonezet.kep).clone()
-                    })
+                let (megjelenitett, figyelmeztetes) = if filters_hiba.is_none() {
+                    crate::szerkeszto_tar::megnyitott_kep(&elonezet, &lanc, crop.as_deref())
                 } else {
-                    (*elonezet.kep).clone()
+                    ((*elonezet.kep).clone(), None)
                 };
                 let eredeti = filters_hiba.is_none().then_some(elonezet);
-                (Some(megjelenitett.into()), eredeti)
+                (Some(megjelenitett.into()), eredeti, figyelmeztetes)
             }
-            Err(()) => (None, None),
+            Err(()) => (None, None, None),
         };
         // ha a program közben bezárult, nincs kinek küldeni
         let _ = ki.send(Eredmeny::Nagy {
@@ -84,6 +75,7 @@ pub fn nagy_kep(
             lanc,
             crop,
             filters_hiba,
+            figyelmeztetes,
             eredeti,
         });
     });

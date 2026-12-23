@@ -46,6 +46,12 @@ impl Proba {
         Self::uj_beallitassal(magassag, None)
     }
 
+    pub(crate) fn uj_gyorstarral(magassag: u32, gyorstar: PathBuf) -> Result<Self, String> {
+        let mut proba = Self::uj(magassag)?;
+        proba.kezelo.gyorstar = Some(gyorstar);
+        Ok(proba)
+    }
+
     pub(super) fn uj_beallitassal(
         magassag: u32,
         iro: Option<crate::beallitas_tar::BeallitasIro>,
@@ -138,6 +144,7 @@ impl Proba {
             szerkeszto_munkas: None,
             meretfigyelo: Default::default(),
             athelyezes: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
             &app,
@@ -247,7 +254,7 @@ impl Proba {
         Ok(())
     }
 
-    fn ctrl_a(&mut self) {
+    pub(super) fn ctrl_a(&mut self) {
         let ablak = self.app.window();
         ablak.dispatch_event(WindowEvent::KeyPressed {
             text: Key::Control.into(),
@@ -264,7 +271,7 @@ impl Proba {
         self.kezelo.utem(&self.app);
     }
 
-    fn billentyu(&mut self, billentyu: Key) {
+    pub(super) fn billentyu(&mut self, billentyu: Key) {
         let ablak = self.app.window();
         let text: SharedString = billentyu.into();
         ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });

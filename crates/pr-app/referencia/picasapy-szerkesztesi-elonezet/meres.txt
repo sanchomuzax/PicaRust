@@ -1,0 +1,10 @@
+szal=picasapy-editpreview busy=True tabla_felirat='Szerkesztési előnézet készítése' allapotsor_jelez=igen
+szal=picasapy-redeye-auto busy=False tabla_felirat='Szerkesztési előnézet készítése' allapotsor_jelez=nem
+szal=picasapy-sync-dirty busy=True tabla_felirat='Módosult mappák szinkronizálása' allapotsor_jelez=igen
+szal=picasapy-watched-root-check busy=True tabla_felirat='Mappamódosítások ellenőrzése' allapotsor_jelez=igen
+szal=picasapy-startup-maintenance busy=True tabla_felirat='Indításkori karbantartás' allapotsor_jelez=igen
+szal=picasapy-face-scan busy=False tabla_felirat='Arcok keresése' allapotsor_jelez=nem
+szal=picasapy-editpreview busy=True tabla_felirat='Szerkesztési előnézet készítése' allapotsor_jelez=igen
+szal=picasapy-face-embed busy=True tabla_felirat='Arcok keresése' allapotsor_jelez=igen
+begin_feliratok=['Szerkesztési előnézet készítése', 'Módosult mappák szinkronizálása', 'Mappamódosítások ellenőrzése', 'Indításkori karbantartás', 'Arcok keresése', 'Szerkesztési előnézet készítése', 'Bélyegképek készítése', 'Arcok keresése']
+elonezet_felirat='Szerkesztési előnézet készítése'

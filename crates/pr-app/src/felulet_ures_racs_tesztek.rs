@@ -103,6 +103,7 @@ impl Proba {
             szerkeszto_munkas: None,
             meretfigyelo: Default::default(),
             athelyezes: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         Ok(Self {
             kezelo,

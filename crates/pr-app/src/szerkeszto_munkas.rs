@@ -3,15 +3,14 @@
 use crate::effekt_csempek::CsempeMunkas;
 use crate::munkasok::{Eredmeny, Foto};
 use crate::szerkeszto::Elonezet;
+use crate::szerkeszto_tar;
 use image::RgbImage;
-use pr_thumbs::belyegkep::Pixelek;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-#[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(test)]
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 #[path = "szerkeszto_munkas_keresek.rs"]
@@ -21,15 +20,11 @@ pub(crate) use keresek::{JavaslatKeres, MintaKeres, UtolsoElonezet};
 mod vorosszem_munkas;
 pub(crate) use vorosszem_munkas::*;
 
-#[derive(Clone)]
-struct RenderMunka {
-    id: usize,
-    verzio: u64,
-    eredeti: Elonezet,
-    lanc: String,
-    crop: Option<String>,
-    kepernyo_meret: Option<(u32, u32)>,
-}
+#[path = "szerkeszto_render.rs"]
+mod render_szalak;
+#[cfg(test)]
+pub(crate) use render_szalak::RenderBefejezve;
+use render_szalak::{RenderFogantyu, RenderMunka, RenderSor};
 
 struct RenderKepernyoKulcs {
     id: usize,
@@ -53,69 +48,6 @@ impl PartialEq for RenderKepernyoKulcs {
 
 impl Eq for RenderKepernyoKulcs {}
 
-#[derive(Default)]
-struct KepernyoMeretCache {
-    bejegyzes: Mutex<Option<Arc<KepernyoCacheElem>>>,
-    #[cfg(test)]
-    kicsinyitesek: AtomicUsize,
-}
-
-struct KepernyoCacheElem {
-    forras: Arc<RgbImage>,
-    celmeret: (u32, u32),
-    kicsinyitett: OnceLock<Elonezet>,
-}
-
-impl KepernyoMeretCache {
-    fn kicsinyitett(&self, eredeti: &Elonezet, celmeret: (u32, u32)) -> Elonezet {
-        self.kicsinyitett_muvelettel(eredeti, celmeret, || {
-            eredeti.kepernyo_mereture(celmeret.0, celmeret.1)
-        })
-    }
-
-    fn kicsinyitett_muvelettel(
-        &self,
-        eredeti: &Elonezet,
-        celmeret: (u32, u32),
-        kicsinyit: impl FnOnce() -> Elonezet,
-    ) -> Elonezet {
-        if celmeret == eredeti.kep.dimensions() {
-            return eredeti.clone();
-        }
-        let elem = if let Ok(mut cache) = self.bejegyzes.lock() {
-            if let Some(elem) = cache
-                .as_ref()
-                .filter(|elem| elem.celmeret == celmeret && Arc::ptr_eq(&elem.forras, &eredeti.kep))
-            {
-                Arc::clone(elem)
-            } else {
-                let elem = Arc::new(KepernyoCacheElem {
-                    forras: Arc::clone(&eredeti.kep),
-                    celmeret,
-                    kicsinyitett: OnceLock::new(),
-                });
-                *cache = Some(Arc::clone(&elem));
-                elem
-            }
-        } else {
-            return eredeti.kepernyo_mereture(celmeret.0, celmeret.1);
-        };
-
-        elem.kicsinyitett
-            .get_or_init(|| {
-                #[cfg(test)]
-                self.kicsinyitesek.fetch_add(1, Ordering::Relaxed);
-                kicsinyit()
-            })
-            .clone()
-    }
-
-    #[cfg(test)]
-    fn kicsinyitesek(&self) -> usize {
-        self.kicsinyitesek.load(Ordering::Relaxed)
-    }
-}
-
 struct MentesMunka {
     id: usize,
     foto: PathBuf,
@@ -124,29 +56,21 @@ struct MentesMunka {
     crop: Option<String>,
 }
 
+/// Próbához: az ilyen nevű fotó vágási javaslatainak számolása összeomlik.
+#[cfg(test)]
+pub(crate) const TESZT_OSSZEOMLO_FOTO: &str = "teszt-osszeomlas.png";
+
 #[cfg(test)]
 type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 #[cfg(test)]
 type RenderTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
-#[cfg(test)]
-pub(crate) type RenderMeret = (u32, u32);
-#[cfg(test)]
-#[derive(Clone, Debug)]
-pub(crate) struct RenderBefejezve {
-    pub(crate) verzio: u64,
-    pub(crate) meret: Option<RenderMeret>,
-}
-#[cfg(test)]
-type RenderElkeszult = Arc<Mutex<Vec<RenderBefejezve>>>;
 
 /// A mozgó csúszka renderelési kérései egy háttérszálon, mentések külön sorban futnak.
 #[derive(Clone)]
 pub(crate) struct SzerkesztoMunkas {
-    render: Sender<RenderMunka>,
+    render: Arc<RenderFogantyu>,
     pub(crate) utolso_elonezet: UtolsoElonezet,
     render_kepernyo_kulcs: Arc<Mutex<Option<RenderKepernyoKulcs>>>,
-    #[cfg(test)]
-    kepernyo_meret_cache: Arc<KepernyoMeretCache>,
     mentes: Sender<MentesMunka>,
     minta: Sender<MintaKeres>,
     javaslat: Sender<JavaslatKeres>,
@@ -159,11 +83,7 @@ pub(crate) struct SzerkesztoMunkas {
     #[cfg(test)]
     mentes_kapu: MentesTesztKapu,
     #[cfg(test)]
-    render_kapu: RenderTesztKapu,
-    #[cfg(test)]
     render_meretek: Arc<Mutex<Vec<(u32, u32)>>>,
-    #[cfg(test)]
-    render_elkeszult: RenderElkeszult,
 }
 
 #[derive(Default)]
@@ -183,23 +103,35 @@ impl MentesSzamlalo {
 
 impl SzerkesztoMunkas {
     pub(crate) fn indit(eredmeny_ki: Sender<Eredmeny>) -> Self {
-        let (render_ki, render_be) = mpsc::channel::<RenderMunka>();
+        Self::indit_tarakkal(
+            eredmeny_ki,
+            szerkeszto_tar::teljes(),
+            szerkeszto_tar::kepernyo(),
+        )
+    }
+
+    /// Saját részeredmény-tárakkal indul; a program a közös tárakat adja át.
+    pub(crate) fn indit_tarakkal(
+        eredmeny_ki: Sender<Eredmeny>,
+        tar_teljes: Arc<pr_render::reszeredmeny::Reszeredmenyek>,
+        tar_kepernyo: Arc<pr_render::reszeredmeny::Reszeredmenyek>,
+    ) -> Self {
         let (mentes_ki, mentes_be) = mpsc::channel::<MentesMunka>();
         #[cfg(test)]
         let mentes_kapu: MentesTesztKapu = Arc::new(Mutex::new(None));
         #[cfg(test)]
         let mentes_kapu_szalu = Arc::clone(&mentes_kapu);
         #[cfg(test)]
-        let render_kapu: RenderTesztKapu = Arc::new(Mutex::new(None));
-        #[cfg(test)]
         let render_meretek = Arc::new(Mutex::new(Vec::new()));
-        #[cfg(test)]
-        let render_elkeszult = Arc::new(Mutex::new(Vec::new()));
         let render_kepernyo_kulcs = Arc::new(Mutex::new(None));
-        let kepernyo_meret_cache = Arc::new(KepernyoMeretCache::default());
+        let minta_tar = Arc::clone(&tar_teljes);
+        let render = Arc::new(RenderFogantyu(RenderSor::uj(
+            eredmeny_ki.clone(),
+            tar_teljes,
+            tar_kepernyo,
+        )));
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
-        let render_eredmeny = eredmeny_ki.clone();
         let (minta_ki, minta_be) = mpsc::channel::<MintaKeres>();
         let minta_eredmeny = eredmeny_ki.clone();
         let csempek = CsempeMunkas::indit(eredmeny_ki.clone());
@@ -212,7 +144,12 @@ impl SzerkesztoMunkas {
                 while let Ok(uj) = javaslat_be.try_recv() {
                     munka = uj;
                 }
-                let javaslatok = javaslatok_szamitasa(&munka);
+                // az összeomló számolás üres javaslatlistát ad, a szál tovább él (#658)
+                let javaslatok = catch_unwind(AssertUnwindSafe(|| javaslatok_szamitasa(&munka)))
+                    .unwrap_or_else(|_| {
+                        crate::naplo("a vágási javaslatok számolása váratlanul leállt");
+                        Vec::new()
+                    });
                 let kuldve = javaslat_eredmeny.send(Eredmeny::VagasJavaslatok {
                     id: munka.id,
                     foto: munka.foto,
@@ -227,13 +164,21 @@ impl SzerkesztoMunkas {
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(munka) = minta_be.recv() {
-                let minta = crate::finomhangolas_minta::minta_szin(
-                    &munka.eredeti,
-                    &munka.alap,
-                    munka.crop.as_deref(),
-                    munka.nx,
-                    munka.ny,
-                );
+                // az összeomló számolás mintát nem ad, de a szál tovább él (#658)
+                let minta = catch_unwind(AssertUnwindSafe(|| {
+                    crate::finomhangolas_minta::minta_szin_tarbol(
+                        &minta_tar,
+                        &munka.eredeti,
+                        &munka.alap,
+                        munka.crop.as_deref(),
+                        munka.nx,
+                        munka.ny,
+                    )
+                }))
+                .unwrap_or_else(|_| {
+                    crate::naplo("a pipetta mintavétele váratlanul leállt");
+                    None
+                });
                 let kuldve = minta_eredmeny.send(Eredmeny::SzerkesztoMinta {
                     id: munka.id,
                     foto: munka.foto,
@@ -277,21 +222,30 @@ impl SzerkesztoMunkas {
                 let modell_ut = modell_szalu
                     .lock()
                     .map_or_else(|_| alapertelmezett_modell(), |modell| modell.clone());
-                if detektor
-                    .as_ref()
-                    .is_none_or(|(betoltott, _)| *betoltott != modell_ut)
-                {
-                    detektor = Some((
-                        modell_ut.clone(),
-                        pr_faces::arc::Detektor::betolt(&modell_ut).ok(),
-                    ));
-                }
-                let eredmeny = vorosszem_szamitas(
-                    &munka,
-                    detektor
-                        .as_mut()
-                        .and_then(|(_, detektor)| detektor.as_mut()),
-                );
+                // a modell betöltése és a keresés együtt védett: az összeomlás találat nélküli
+                // eredményt ad, a szál tovább él, a detektor pedig újratöltődik (#658)
+                let szamitas = catch_unwind(AssertUnwindSafe(|| {
+                    if detektor
+                        .as_ref()
+                        .is_none_or(|(betoltott, _)| *betoltott != modell_ut)
+                    {
+                        detektor = Some((
+                            modell_ut.clone(),
+                            pr_faces::arc::Detektor::betolt(&modell_ut).ok(),
+                        ));
+                    }
+                    vorosszem_szamitas(
+                        &munka,
+                        detektor
+                            .as_mut()
+                            .and_then(|(_, detektor)| detektor.as_mut()),
+                    )
+                }));
+                let eredmeny = szamitas.unwrap_or_else(|_| {
+                    crate::naplo("a vörösszem-keresés váratlanul leállt");
+                    detektor = None;
+                    talalat_nelkul(&munka)
+                });
                 let kuldve = vorosszem_eredmeny.send(Eredmeny::VorosszemAuto {
                     id: munka.id,
                     foto: munka.foto,
@@ -303,71 +257,6 @@ impl SzerkesztoMunkas {
                 }
             }
         });
-        let render_be = Arc::new(Mutex::new(render_be));
-        for _ in 0..2 {
-            let render_be = Arc::clone(&render_be);
-            let render_eredmeny = render_eredmeny.clone();
-            #[cfg(test)]
-            let render_kapu_szalu = Arc::clone(&render_kapu);
-            #[cfg(test)]
-            let render_elkeszult_szalu = Arc::clone(&render_elkeszult);
-            let kepernyo_meret_cache = Arc::clone(&kepernyo_meret_cache);
-            std::thread::spawn(move || {
-                crate::prioritas::sajat_szal(crate::prioritas::ELONEZET);
-                loop {
-                    let fogadott = render_be.lock().ok().and_then(|be| be.recv().ok());
-                    let Some(mut munka) = fogadott else { break };
-                    // A másik renderelő a recv() alatt a zárat tartja; ne várjunk rá, mert
-                    // akkor egyetlen függő kérésnél egyik szál sem jut el a renderelésig.
-                    if let Ok(be) = render_be.try_lock() {
-                        while let Ok(uj) = be.try_recv() {
-                            munka = uj;
-                        }
-                    }
-                    #[cfg(test)]
-                    if let Some((feloldas, elert)) = render_kapu_szalu
-                        .lock()
-                        .ok()
-                        .and_then(|mut kapu| kapu.take())
-                    {
-                        let _ = elert.send(());
-                        let _ = feloldas.recv();
-                    }
-                    let RenderMunka {
-                        id,
-                        verzio,
-                        eredeti,
-                        lanc,
-                        crop,
-                        kepernyo_meret,
-                    } = munka;
-                    let eredeti = kepernyo_meret.map_or_else(
-                        || eredeti.clone(),
-                        |meret| kepernyo_meret_cache.kicsinyitett(&eredeti, meret),
-                    );
-                    let kep = crate::szerkeszto::render_vagassal(
-                        &eredeti.kep,
-                        &lanc,
-                        crop.as_deref(),
-                        eredeti.arany,
-                    )
-                    .map(Pixelek::from);
-                    #[cfg(test)]
-                    if let Ok(mut elkeszult) = render_elkeszult_szalu.lock() {
-                        elkeszult.push(RenderBefejezve {
-                            verzio,
-                            meret: kep.as_ref().ok().map(|kep| (kep.szel, kep.mag)),
-                        });
-                    }
-                    if render_eredmeny
-                        .send(Eredmeny::SzerkesztoKep { id, verzio, kep })
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-            });
-        }
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(munka) = mentes_be.recv() {
@@ -380,21 +269,9 @@ impl SzerkesztoMunkas {
                     let _ = elert.send(());
                     let _ = feloldas.recv();
                 }
-                let ini = munka.foto.parent().map(|mappa| mappa.join(".picasa.ini"));
-                let szakasz = munka
-                    .foto
-                    .file_name()
-                    .map(|nev| nev.to_string_lossy().into_owned());
-                let eredmeny = match (ini, szakasz) {
-                    (Some(ini), Some(szakasz)) => crate::szerkeszto::filters_mentese(
-                        &ini,
-                        &szakasz,
-                        &munka.lanc,
-                        munka.crop.as_deref(),
-                    )
-                    .map_err(|hiba| hiba.to_string()),
-                    _ => Err("a kép elérési útjából nem állítható elő az ini-szakasz".to_owned()),
-                };
+                // az összeomló mentés hibaként jelenik meg, a szál tovább él (#658)
+                let eredmeny = catch_unwind(AssertUnwindSafe(|| mentes_vegrehajtasa(&munka)))
+                    .unwrap_or_else(|_| Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()));
                 let ini = munka.foto.parent().map_or_else(
                     || PathBuf::from(".picasa.ini"),
                     |mappa| mappa.join(".picasa.ini"),
@@ -415,7 +292,7 @@ impl SzerkesztoMunkas {
             }
         });
         Self {
-            render: render_ki,
+            render,
             utolso_elonezet: UtolsoElonezet::default(),
             mentes: mentes_ki,
             minta: minta_ki,
@@ -429,14 +306,8 @@ impl SzerkesztoMunkas {
             #[cfg(test)]
             mentes_kapu,
             #[cfg(test)]
-            render_kapu,
-            #[cfg(test)]
             render_meretek,
-            #[cfg(test)]
-            render_elkeszult,
             render_kepernyo_kulcs,
-            #[cfg(test)]
-            kepernyo_meret_cache,
         }
     }
 
@@ -495,7 +366,7 @@ impl SzerkesztoMunkas {
         }
         self.utolso_elonezet
             .feljegyez(&eredeti, &lanc, crop.as_deref(), kepernyo_meret.is_some());
-        let _ = self.render.send(RenderMunka {
+        self.render.0.kuld(RenderMunka {
             id,
             verzio,
             eredeti,
@@ -503,6 +374,12 @@ impl SzerkesztoMunkas {
             crop,
             kepernyo_meret,
         });
+    }
+
+    /// Igaz, amíg egy előnézet számolása vár vagy fut; az elavult, még le nem állt számolás is
+    /// számít. Az állapotsor ebből jelzi a munkát, ahogy a PicasaPy (#658).
+    pub(crate) fn render_fut(&self) -> bool {
+        !self.render.0.tetlen()
     }
 
     #[cfg(test)]
@@ -514,14 +391,12 @@ impl SzerkesztoMunkas {
 
     #[cfg(test)]
     pub(crate) fn render_elkeszult(&self) -> Vec<RenderBefejezve> {
-        self.render_elkeszult
-            .lock()
-            .map_or_else(|_| Vec::new(), |elkeszult| elkeszult.clone())
+        self.render.0.elkeszult()
     }
 
     #[cfg(test)]
     pub(crate) fn render_kicsinyitesek(&self) -> usize {
-        self.kepernyo_meret_cache.kicsinyitesek()
+        self.render.0.kepernyo_meret_cache.kicsinyitesek()
     }
 
     /// A vágási javaslatok számítása a háttérszálon; a választ `Eredmeny::VagasJavaslatok` hozza.
@@ -621,9 +496,7 @@ impl SzerkesztoMunkas {
 
     #[cfg(test)]
     pub(crate) fn teszt_render_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
-        if let Ok(mut kapu) = self.render_kapu.lock() {
-            *kapu = Some((feloldas, elert));
-        }
+        self.render.0.teszt_kaput_beallit(feloldas, elert);
     }
 
     #[cfg(test)]
@@ -634,132 +507,13 @@ impl SzerkesztoMunkas {
     }
 }
 
-#[test]
-fn tdd550_az_uj_renderkeres_nem_var_a_mar_futo_renderre() -> Result<(), String> {
-    let (eredmeny_ki, eredmeny_be) = mpsc::channel();
-    let munkas = SzerkesztoMunkas::indit(eredmeny_ki);
-    let (feloldas_ki, feloldas_be) = mpsc::channel();
-    let (elert_ki, elert_be) = mpsc::channel();
-    munkas.teszt_render_kaput_beallit(feloldas_be, elert_ki);
-    munkas.render(
-        0,
-        1,
-        Elonezet::from(Arc::new(image::RgbImage::from_pixel(
-            8,
-            8,
-            image::Rgb([20, 40, 60]),
-        ))),
-        String::new(),
-        None,
-    );
-    elert_be
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|hiba| format!("az első render nem ért a tesztkapuhoz: {hiba}"))?;
-    munkas.render(
-        0,
-        2,
-        Elonezet::from(Arc::new(image::RgbImage::from_pixel(
-            8,
-            8,
-            image::Rgb([60, 40, 20]),
-        ))),
-        String::new(),
-        None,
-    );
-    let legfrissebb = eredmeny_be.recv_timeout(Duration::from_millis(750));
-    let _ = feloldas_ki.send(());
-    match legfrissebb {
-        Ok(Eredmeny::SzerkesztoKep { verzio: 2, .. }) => Ok(()),
-        Ok(Eredmeny::SzerkesztoKep { verzio, .. }) => Err(format!(
-            "a futó render megelőzte a frissebb {verzio} verziót"
-        )),
-        Ok(_) => Err("nem a szerkesztő renderének eredménye érkezett".to_owned()),
-        Err(hiba) => Err(format!(
-            "a friss render megvárta a futó render végét: {hiba}"
-        )),
-    }
-}
-
-#[test]
-fn tdd550_a_kepernyomeret_cache_azonos_kepre_es_meretre_egyszer_kicsinyit() {
-    let cache = KepernyoMeretCache::default();
-    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(
-        32,
-        24,
-        image::Rgb([1, 2, 3]),
-    )));
-    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(
-        32,
-        24,
-        image::Rgb([4, 5, 6]),
-    )));
-
-    let kicsi = cache.kicsinyitett(&elso, (16, 12));
-    let ujra = cache.kicsinyitett(&elso, (16, 12));
-    assert!(Arc::ptr_eq(&kicsi.kep, &ujra.kep));
-    assert_eq!(cache.kicsinyitesek(), 1);
-
-    let mas_meret = cache.kicsinyitett(&elso, (12, 9));
-    assert_eq!(mas_meret.kep.dimensions(), (12, 9));
-    assert_eq!(cache.kicsinyitesek(), 2);
-
-    let mas_kep = cache.kicsinyitett(&masodik, (12, 9));
-    assert_eq!(mas_kep.kep.dimensions(), (12, 9));
-    assert_eq!(cache.kicsinyitesek(), 3);
-}
-
-#[test]
-fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), String> {
-    let cache = Arc::new(KepernyoMeretCache::default());
-    let elso = Elonezet::from(Arc::new(RgbImage::from_pixel(
-        32,
-        24,
-        image::Rgb([1, 2, 3]),
-    )));
-    let masodik = Elonezet::from(Arc::new(RgbImage::from_pixel(
-        32,
-        24,
-        image::Rgb([4, 5, 6]),
-    )));
-    let (indult_ki, indult_be) = mpsc::channel();
-    let (feloldas_ki, feloldas_be) = mpsc::channel();
-    let elso_cache = Arc::clone(&cache);
-    let elso_szal = std::thread::spawn(move || {
-        elso_cache.kicsinyitett_muvelettel(&elso, (16, 12), || {
-            let _ = indult_ki.send(());
-            let _ = feloldas_be.recv();
-            elso.kepernyo_mereture(16, 12)
-        })
-    });
-    indult_be
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|hiba| format!("az első kicsinyítés nem indult el: {hiba}"))?;
-
-    let masik_cache = Arc::clone(&cache);
-    let (kesz_ki, kesz_be) = mpsc::channel();
-    let masik_szal = std::thread::spawn(move || {
-        let kep = masik_cache
-            .kicsinyitett_muvelettel(&masodik, (12, 9), || masodik.kepernyo_mereture(12, 9));
-        let _ = kesz_ki.send(kep.kep.dimensions());
-    });
-    let eredmeny = kesz_be.recv_timeout(Duration::from_millis(500));
-    let _ = feloldas_ki.send(());
-    elso_szal
-        .join()
-        .map_err(|_| "az első kicsinyítés szála pánikolt".to_owned())?;
-    masik_szal
-        .join()
-        .map_err(|_| "a frissebb kicsinyítés szála pánikolt".to_owned())?;
-    assert_eq!(
-        eredmeny
-            .map_err(|hiba| format!("a frissebb képkérés a régi kicsinyítésre várt: {hiba}"))?,
-        (12, 9)
-    );
-    Ok(())
-}
-
 /// A három javaslat téglalapja a fotó mentett arcaival, a PicasaPy sorrendjében.
 fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::VagasKeret> {
+    #[cfg(test)]
+    assert!(
+        munka.foto.file_name().and_then(|nev| nev.to_str()) != Some(TESZT_OSSZEOMLO_FOTO),
+        "próbához kért összeomlás"
+    );
     let arcok = munka
         .foto
         .parent()
@@ -778,3 +532,28 @@ fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::V
         .map(|javaslat| javaslat.keret)
         .collect()
 }
+
+/// A lánc és a vágás kiírása a kép `.picasa.ini` szakaszába.
+fn mentes_vegrehajtasa(munka: &MentesMunka) -> Result<(), String> {
+    #[cfg(test)]
+    assert!(
+        !munka.lanc.contains(szerkeszto_tar::TESZT_OSSZEOMLAS),
+        "próbához kért összeomlás"
+    );
+    let ini = munka.foto.parent().map(|mappa| mappa.join(".picasa.ini"));
+    let szakasz = munka
+        .foto
+        .file_name()
+        .map(|nev| nev.to_string_lossy().into_owned());
+    match (ini, szakasz) {
+        (Some(ini), Some(szakasz)) => {
+            crate::szerkeszto::filters_mentese(&ini, &szakasz, &munka.lanc, munka.crop.as_deref())
+                .map_err(|hiba| hiba.to_string())
+        }
+        _ => Err("a kép elérési útjából nem állítható elő az ini-szakasz".to_owned()),
+    }
+}
+
+#[cfg(test)]
+#[path = "szerkeszto_munkas_tesztek.rs"]
+mod tesztek;

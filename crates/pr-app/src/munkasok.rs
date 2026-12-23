@@ -30,6 +30,7 @@ pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
+pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub(crate) use nagy_kep_munkas::dekodolt_forras;
 pub use nagy_kep_munkas::nagy_kep;
@@ -69,13 +70,17 @@ pub enum Eredmeny {
         lanc: String,
         crop: Option<String>,
         filters_hiba: Option<String>,
+        /// A mentett lánc képre nem került lépései; nem olvasási hiba (#658).
+        figyelmeztetes: Option<String>,
         eredeti: Option<crate::szerkeszto::Elonezet>,
     },
-    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
+    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri. A
+    /// `figyelmeztetes` a kész kép képre nem került lépéseit nevezi meg (#658).
     SzerkesztoKep {
         id: usize,
         verzio: u64,
         kep: Result<Pixelek, String>,
+        figyelmeztetes: Option<String>,
     },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {

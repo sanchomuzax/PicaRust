@@ -19,6 +19,7 @@ pub(super) enum Hattermunka {
     Belyegkepek,
     Arckereses,
     Szinindexeles,
+    SzerkesztesiElonezet,
 }
 
 impl Hattermunka {
@@ -30,6 +31,8 @@ impl Hattermunka {
             Self::Arckereses => "Arcok keresése",
             // a PicasaPy-nak a színindex szálára nincs saját neve: az alap munkanév
             Self::Szinindexeles => "Háttérmunka folyamatban",
+            // a PicasaPy `picasapy-editpreview` szálának neve (`Rendering edit preview`)
+            Self::SzerkesztesiElonezet => "Szerkesztési előnézet készítése",
         }
     }
 }
@@ -48,6 +51,8 @@ pub(super) struct MunkaHelyzet {
     pub(super) arckereses: bool,
     /// A színbesorolás munkása fut.
     pub(super) szinindexeles: bool,
+    /// A szerkesztő előnézetének számolása vár vagy fut (#658).
+    pub(super) szerkesztesi_elonezet: bool,
     pub(super) nezo_nyitva: bool,
 }
 
@@ -120,6 +125,11 @@ impl Hatterjelzo {
             (Hattermunka::Arckereses, helyzet.arckereses && csendben),
             // a besorolást a felhasználó kérte, bevitel közben is látszik
             (Hattermunka::Szinindexeles, helyzet.szinindexeles),
+            // a felhasználó a képre vár: a nézőben és bevitel közben is látszik
+            (
+                Hattermunka::SzerkesztesiElonezet,
+                helyzet.szerkesztesi_elonezet,
+            ),
         ] {
             if !fut {
                 self.futok.retain(|&futo| futo != munka);
