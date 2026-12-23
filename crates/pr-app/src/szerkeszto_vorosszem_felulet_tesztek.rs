@@ -405,24 +405,21 @@ fn lapozas_kozben_erkezo_eredmeny_elodobodik() -> Result<(), String> {
         elert_be
             .recv_timeout(Duration::from_secs(5))
             .map_err(|h| format!("a keresés nem ért a tesztkapuhoz: {h}"))?;
-        // Lapozás a második képre: az eszköz bezárul, a puffer eldobódik.
+        // Lapozás a második képre: az eszköz nyitva marad, a puffer eldobódik.
         p.jobb_nyil();
+        assert_eq!(p.app.global::<VorosszemAllapot>().get_talalt(), -1);
         p.varj("lapozott kép betöltve", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
-                && p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+                && p.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
         })?;
+        assert_eq!(
+            p.app.global::<VorosszemAllapot>().get_talalt(),
+            -1,
+            "az előző kép eredménye nem maradhat kint"
+        );
         let _ = feloldas_ki.send(());
-        for _ in 0..50 {
-            p.kezelo.utem(&p.app);
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let globalis = p.app.global::<VorosszemAllapot>();
-        assert_eq!(globalis.get_talalt(), -1, "az elavult eredmény nem írhat");
-        assert_eq!(globalis.get_regiok().row_count(), 0);
-        assert!(!ini.exists(), "az elavult eredmény nem írhat inibe");
-        // A második képen az eszköz újra nyílik és találat nélkül zár:
-        // modell híján a tartalék miatt az Alaphelyzet él, mint a PicasaPyban.
-        p.kattint(221.0, 152.0);
+        // A második képen az új keresés találat nélkül zár: modell híján a
+        // tartalék miatt az Alaphelyzet él, mint a PicasaPyban.
         p.varj("vörösszem a második képen", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
                 && p.app.global::<VorosszemAllapot>().get_talalt() == 0
@@ -431,6 +428,11 @@ fn lapozas_kozben_erkezo_eredmeny_elodobodik() -> Result<(), String> {
             .app
             .global::<VorosszemAllapot>()
             .get_alaphelyzet_elerheto());
+        assert_eq!(
+            p.app.global::<VorosszemAllapot>().get_regiok().row_count(),
+            0
+        );
+        assert!(!ini.exists(), "az elavult eredmény nem írhat inibe");
         Ok(())
     })
     .join()

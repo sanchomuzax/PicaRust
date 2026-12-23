@@ -315,6 +315,7 @@ fn megnyitas_frissitessel(
         filmszalag_frissites(app, allapot);
         szerkeszto.borrow_mut().betoltes_kezdese(id);
         frissit_effekt_param_panel(app, &szerkeszto.borrow());
+        nezo_vagas_felulet::vorosszem_szinkron(app, &szerkeszto.borrow());
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         allapotsor::esemenykori_frissites(app, &allapot.borrow(), prioritas, &[]);
         app.global::<KepalairasAllapot>().invoke_kep_valtott();
@@ -694,6 +695,9 @@ pub(super) fn bekot_visszahivasok(
             }
         };
         let Some(eredeti) = eredeti_ellenorzott else {
+            if muvelet.ends_with("-cancel") {
+                nezo_vagas_felulet::forras_nelkuli_megse(&app, &mut szerkeszto.borrow_mut());
+            }
             return;
         };
         let vagas_valasz = nezo_vagas_felulet::esemeny_kezelese(

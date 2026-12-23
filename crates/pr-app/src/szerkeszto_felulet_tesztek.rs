@@ -247,10 +247,14 @@ impl Proba {
     }
 
     fn jobb_nyil(&mut self) {
+        self.billentyu(Key::RightArrow);
+    }
+
+    fn billentyu(&mut self, billentyu: Key) {
         let w = self.app.window();
-        let jobb = slint::SharedString::from(Key::RightArrow);
-        w.dispatch_event(WindowEvent::KeyPressed { text: jobb.clone() });
-        w.dispatch_event(WindowEvent::KeyReleased { text: jobb });
+        let text = slint::SharedString::from(billentyu);
+        w.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        w.dispatch_event(WindowEvent::KeyReleased { text });
         self.kezelo.utem(&self.app);
     }
 }
