@@ -672,7 +672,7 @@ mod tesztek {
             }
         }
         // a ritkítás tényleg szűr: 600 000 képpontnál csak a páros sorok és oszlopok
-        // vörös binjei maradnak, a páratlanoké üres
+        // vörös sávjai maradnak, a páratlanoké üres
         let ritkitott = Hisztogram::szamol(&ritkitas_minta(1000, 600));
         assert!(ritkitott.voros[10] > 0.0 && ritkitott.voros[42] > 0.0);
         assert_eq!(ritkitott.voros[26], 0.0);
