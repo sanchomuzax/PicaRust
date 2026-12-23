@@ -1,13 +1,15 @@
 use std::fs;
-use std::io::Write;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::{
-    freedesktop_kukaba, freedesktop_visszaallit, kep_elobb_kukaba, kep_kukaba,
-    kep_kukaba_sorrenddel, tranzakcios_kukaba,
+    freedesktop_kukaba, freedesktop_visszaallit, freedesktop_visszaallit_muveletekkel,
+    kep_elobb_kukaba, kep_kukaba, kep_kukaba_sorrenddel, masik_fajlrendszerre_atmasol,
+    tranzakcios_kukaba,
 };
+use crate::athelyezes::Muveletek;
 
 struct TesztMappa(PathBuf);
 
@@ -274,6 +276,9 @@ fn sikertelen_visszaallitas_megnevezi_a_ket_helyet_es_a_mentesi_figyelmeztetest(
     assert!(hiba.contains("fotok/Originals/kep.jpg"), "{hiba}");
     assert!(hiba.contains("kuka/files/kep.jpg"), "{hiba}");
     assert!(hiba.contains("ne mentsd újra a képet"), "{hiba}");
+    // az indok is kell: az újramentés a szerkesztett állapotot tenné eredetivé
+    assert!(hiba.contains("szerkesztett állapot"), "{hiba}");
+    assert!(hiba.contains("elveszne"), "{hiba}");
     Ok(())
 }
 
@@ -304,25 +309,80 @@ fn visszaallitaskor_utkozes_nem_irja_felul_a_celfajlt() -> Result<(), String> {
     Ok(())
 }
 
+/// Kemény link nélküli fájlrendszer (FAT, exFAT) és eszközhatár: a link lépés mindig hibázik.
+fn link_nelkul() -> Muveletek {
+    Muveletek {
+        kot: |_, _| Err(std::io::Error::from(std::io::ErrorKind::Unsupported)),
+        ..Muveletek::valodi()
+    }
+}
+
+/// Csak a lomtár és a kép közötti fájlrendszer-határ: a célmappán belüli link sikerül.
+fn eszkozhatar() -> Muveletek {
+    Muveletek {
+        kot: |forras, cel| {
+            if lomtarbeli_e(forras) {
+                return Err(std::io::Error::from(std::io::ErrorKind::CrossesDevices));
+            }
+            fs::hard_link(forras, cel)
+        },
+        ..Muveletek::valodi()
+    }
+}
+
+fn lomtarbeli_e(ut: &Path) -> bool {
+    ut.parent().and_then(Path::file_name) == Some(std::ffi::OsStr::new("files"))
+}
+
+/// Lomtárbeli példány egy próbakukában, a hozzá tartozó `.trashinfo` fájllal.
+fn kukazott_fajl(alap: &Path, tartalom: &[u8]) -> Result<PathBuf, String> {
+    let files = alap.join("Kuka").join("files");
+    let info = alap.join("Kuka").join("info");
+    fs::create_dir_all(&files).map_err(|h| h.to_string())?;
+    fs::create_dir_all(&info).map_err(|h| h.to_string())?;
+    let fajl = files.join("kep.jpg");
+    fs::write(&fajl, tartalom).map_err(|h| h.to_string())?;
+    fs::write(info.join("kep.jpg.trashinfo"), b"info").map_err(|h| h.to_string())?;
+    Ok(fajl)
+}
+
+/// Jól felismerhető, régi módosítási időt állít be, és visszaadja.
+fn regi_idot_allit(ut: &Path) -> Result<SystemTime, String> {
+    let ido = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(ut)
+        .and_then(|fajl| fajl.set_modified(ido))
+        .map_err(|h| h.to_string())?;
+    Ok(ido)
+}
+
+fn modositva(ut: &Path) -> Result<SystemTime, String> {
+    fs::metadata(ut)
+        .and_then(|adat| adat.modified())
+        .map_err(|h| h.to_string())
+}
+
+fn elemszam(mappa: &Path) -> Result<usize, String> {
+    Ok(fs::read_dir(mappa).map_err(|h| h.to_string())?.count())
+}
+
 #[test]
 fn visszaallitas_masolas_hibajanak_csonk_resze_nem_kerul_a_celnev_alatt() -> Result<(), String> {
     let alap = TesztMappa::uj("visszaallitas-csonk-masolas")?;
-    let forras = alap.join("kuka.jpg");
-    let cel = alap.join("cel.jpg");
-    fs::write(&forras, b"teljes-eredeti").map_err(|h| h.to_string())?;
-
-    let eredmeny = super::visszaallit_masolo_biztosan(
-        &forras,
-        &cel,
-        |_, _| Err(std::io::Error::from(std::io::ErrorKind::CrossesDevices)),
-        |_, ideiglenes| {
-            ideiglenes.write_all(b"csonk-masolat")?;
+    let forras = kukazott_fajl(&alap, b"teljes-eredeti")?;
+    let cel = alap.join("vissza").join("cel.jpg");
+    let muveletek = Muveletek {
+        masol: |_, cel| {
+            fs::write(cel, b"csonk-masolat")?;
             Err(std::io::Error::other("szimulált másolási hiba"))
         },
-    );
+        ..link_nelkul()
+    };
 
-    assert!(eredmeny.is_err());
+    assert!(freedesktop_visszaallit_muveletekkel(&cel, &forras, &muveletek).is_err());
     assert!(!cel.exists(), "a csonka másolat a végleges néven maradt");
+    assert_eq!(elemszam(&alap.join("vissza"))?, 0, "ideiglenes fájl maradt");
     assert_eq!(
         fs::read(&forras).map_err(|h| h.to_string())?,
         b"teljes-eredeti"
@@ -333,50 +393,86 @@ fn visszaallitas_masolas_hibajanak_csonk_resze_nem_kerul_a_celnev_alatt() -> Res
 #[test]
 fn kemeny_link_nelkuli_meghajton_is_visszakerul_a_fajl() -> Result<(), String> {
     let alap = TesztMappa::uj("visszaallitas-link-nelkul")?;
-    let forras = alap.join("kuka.jpg");
+    let forras = kukazott_fajl(&alap, b"teljes-eredeti")?;
     let cel = alap.join("vissza").join("cel.jpg");
-    fs::write(&forras, b"teljes-eredeti").map_err(|h| h.to_string())?;
 
-    super::visszaallit_masolo_biztosan(
-        &forras,
-        &cel,
-        |_, _| Err(std::io::Error::from(std::io::ErrorKind::Unsupported)),
-        |forras, ideiglenes| ideiglenes.write_all(&fs::read(forras)?),
-    )
-    .map_err(|h| h.to_string())?;
+    freedesktop_visszaallit_muveletekkel(&cel, &forras, &link_nelkul())
+        .map_err(|h| h.to_string())?;
 
     assert_eq!(
         fs::read(&cel).map_err(|h| h.to_string())?,
         b"teljes-eredeti"
     );
     assert!(!forras.exists(), "a lomtárbeli példány megmaradt");
-    let maradt = fs::read_dir(alap.join("vissza"))
-        .map_err(|h| h.to_string())?
-        .count();
-    assert_eq!(maradt, 1, "az ideiglenes fájl megmaradt");
+    assert_eq!(elemszam(&alap.join("vissza"))?, 1, "ideiglenes fájl maradt");
+    assert_eq!(elemszam(&alap.join("Kuka").join("info"))?, 0);
     Ok(())
 }
 
 #[test]
 fn ha_a_lomtarbeli_peldany_nem_torolheto_a_cel_visszavonodik() -> Result<(), String> {
-    let alap = TesztMappa::uj("visszaallitas-visszavonas")?;
-    let forras = alap.join("kuka.jpg");
+    // a linkes és a másolásos úton is
+    for (sorszam, alapmuveletek) in [Muveletek::valodi(), link_nelkul()].into_iter().enumerate() {
+        let alap = TesztMappa::uj(&format!("visszaallitas-visszavonas-{sorszam}"))?;
+        let forras = kukazott_fajl(&alap, b"eredeti")?;
+        let cel = alap.join("vissza").join("cel.jpg");
+        let muveletek = Muveletek {
+            torol: |ut| {
+                if lomtarbeli_e(ut) {
+                    return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+                }
+                fs::remove_file(ut)
+            },
+            ..alapmuveletek
+        };
+
+        assert!(freedesktop_visszaallit_muveletekkel(&cel, &forras, &muveletek).is_err());
+        assert!(!cel.exists(), "{sorszam}: a cél a hiba ellenére megmaradt");
+        assert_eq!(fs::read(&forras).map_err(|h| h.to_string())?, b"eredeti");
+        assert_eq!(elemszam(&alap.join("Kuka").join("info"))?, 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_masolassal_visszaallitott_fajl_megorzi_az_idejet_es_a_jogait() -> Result<(), String> {
+    let alap = TesztMappa::uj("visszaallitas-metaadat")?;
+    let forras = kukazott_fajl(&alap, b"eredeti")?;
+    let ido = regi_idot_allit(&forras)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&forras, fs::Permissions::from_mode(0o640))
+            .map_err(|h| h.to_string())?;
+    }
     let cel = alap.join("cel.jpg");
+
+    freedesktop_visszaallit_muveletekkel(&cel, &forras, &eszkozhatar())
+        .map_err(|h| h.to_string())?;
+
+    assert_eq!(modositva(&cel)?, ido);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let adat = fs::metadata(&cel).map_err(|h| h.to_string())?;
+        assert_eq!(adat.permissions().mode() & 0o777, 0o640);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_masik_fajlrendszerre_vitt_peldany_megorzi_az_idot() -> Result<(), String> {
+    let alap = TesztMappa::uj("kukaba-metaadat")?;
+    let forras = alap.join("kep.jpg");
+    let cel = alap.join("kuka.jpg");
     fs::write(&forras, b"eredeti").map_err(|h| h.to_string())?;
+    let ido = regi_idot_allit(&forras)?;
 
-    // a link után a forrás helyére mappa kerül, azt a fájltörlés nem viszi el
-    let eredmeny = super::visszaallit_masolo_biztosan(
-        &forras,
-        &cel,
-        |forras, cel| {
-            fs::rename(forras, cel)?;
-            fs::create_dir(forras)
-        },
-        |_, _| Ok(()),
-    );
+    masik_fajlrendszerre_atmasol(&forras, &cel).map_err(|h| h.to_string())?;
 
-    assert!(eredmeny.is_err());
-    assert!(!cel.exists(), "a cél a hiba ellenére a helyén maradt");
+    assert!(!forras.exists());
+    assert_eq!(fs::read(&cel).map_err(|h| h.to_string())?, b"eredeti");
+    assert_eq!(modositva(&cel)?, ido);
     Ok(())
 }
 
@@ -490,20 +586,29 @@ fn a_kep_elobb_sorrend_kephibanal_a_kiserokhoz_nem_nyul() {
 }
 
 #[test]
-fn a_kep_elobb_sorrend_megnevezi_az_ott_maradt_kiserot() {
+fn a_kep_elobb_sorrend_megnevezi_az_ott_maradt_kiserot() -> Result<(), String> {
     let kep = PathBuf::from("kep.jpg");
     let kiserok = [PathBuf::from("a.jpg"), PathBuf::from("b.jpg")];
     let mut probaltak = Vec::new();
-    let eredmeny = kep_elobb_kukaba(&kep, &kiserok, |forras| {
+    let ((), elvitt, hibak) = kep_elobb_kukaba(&kep, &kiserok, |forras| {
         probaltak.push(forras.to_path_buf());
         if forras == kiserok[0].as_path() {
             return Err("szimulált kísérőhiba".to_owned());
         }
         Ok(())
-    });
-    let hibak = vec!["a.jpg: szimulált kísérőhiba".to_owned()];
-    assert_eq!(eredmeny, Ok(((), vec![kiserok[1].clone()], hibak)));
+    })?;
+    assert_eq!(elvitt, vec![kiserok[1].clone()]);
     assert_eq!(probaltak, vec![kep, kiserok[0].clone(), kiserok[1].clone()]);
+    assert_eq!(hibak.len(), 1);
+    for vart in [
+        "a.jpg: szimulált kísérőhiba",
+        "A kép törlődött",
+        "idegen kép",
+        "kézzel törölni",
+    ] {
+        assert!(hibak[0].contains(vart), "{vart}: {}", hibak[0]);
+    }
+    Ok(())
 }
 
 #[test]

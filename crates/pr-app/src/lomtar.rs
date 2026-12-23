@@ -4,97 +4,16 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pr_ini::iras::{dokumentum_frissit, van_szakasz};
 
-use crate::athelyezes::kisero;
+use crate::athelyezes::{biztos_athelyezes, kisero, Muveletek};
 use crate::fajlmuveletek::nev_bontas;
 use crate::oldalsav::iso_datum_ns;
 
 fn visszaallithato_sorrend(teszt_kuka: bool, windows: bool) -> bool {
     teszt_kuka || !windows
-}
-
-static VISSZAALLITASI_SORSZAM: AtomicU64 = AtomicU64::new(0);
-
-fn visszaallit_masolo_biztosan(
-    forras: &Path,
-    cel: &Path,
-    mut link: impl FnMut(&Path, &Path) -> io::Result<()>,
-    mut masol: impl FnMut(&Path, &mut File) -> io::Result<()>,
-) -> io::Result<()> {
-    match link(forras, cel) {
-        Ok(()) => forrast_torol(forras, cel),
-        Err(hiba) if hiba.kind() == io::ErrorKind::AlreadyExists => Err(hiba),
-        Err(_) => {
-            let szulo = cel.parent().filter(|ut| !ut.as_os_str().is_empty());
-            if let Some(szulo) = szulo {
-                fs::create_dir_all(szulo)?;
-            }
-            let nev = cel
-                .file_name()
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó célfájlnév"))?;
-            let (ideiglenes_ut, mut ideiglenes) = ideiglenes_visszaallitasi_fajl(szulo, nev)?;
-            let masolas = masol(forras, &mut ideiglenes).and_then(|()| ideiglenes.sync_all());
-            drop(ideiglenes);
-            if let Err(hiba) = masolas {
-                let _ = fs::remove_file(&ideiglenes_ut);
-                return Err(hiba);
-            }
-            // kemény link híján (például FAT) átnevezés, de csak ha a cél még szabad
-            let veglegesites = link(&ideiglenes_ut, cel).or_else(|hiba| {
-                if hiba.kind() != io::ErrorKind::AlreadyExists && cel.symlink_metadata().is_err() {
-                    fs::rename(&ideiglenes_ut, cel)
-                } else {
-                    Err(hiba)
-                }
-            });
-            let _ = fs::remove_file(&ideiglenes_ut);
-            veglegesites?;
-            forrast_torol(forras, cel)
-        }
-    }
-}
-
-/// A visszatett fájl lomtárbeli példányát törli. Ha ez nem sikerül, a célt vonja vissza, így a
-/// "lomtárban maradt" üzenet igaz (`safe_move.py`).
-fn forrast_torol(forras: &Path, cel: &Path) -> io::Result<()> {
-    fs::remove_file(forras).inspect_err(|_| {
-        let _ = fs::remove_file(cel);
-    })
-}
-
-fn ideiglenes_visszaallitasi_fajl(
-    szulo: Option<&Path>,
-    nev: &std::ffi::OsStr,
-) -> io::Result<(PathBuf, File)> {
-    for _ in 0..100 {
-        let sorszam = VISSZAALLITASI_SORSZAM.fetch_add(1, Ordering::Relaxed);
-        let ideiglenes_nev = format!(
-            ".{}.picarust-visszaallitas-{}-{sorszam}.tmp",
-            nev.to_string_lossy(),
-            std::process::id()
-        );
-        let ideiglenes_ut = szulo.map_or_else(
-            || PathBuf::from(&ideiglenes_nev),
-            |mappa| mappa.join(&ideiglenes_nev),
-        );
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&ideiglenes_ut)
-        {
-            Ok(fajl) => return Ok((ideiglenes_ut, fajl)),
-            Err(hiba) if hiba.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(hiba) => return Err(hiba),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "nem található szabad visszaállítási ideiglenes fájlnév",
-    ))
 }
 
 /// A kuka-törlés eredménye.
@@ -239,7 +158,9 @@ fn visszagorget<T: AsRef<Path>>(
             visszaallit(eredeti, hely).err().map(|hiba| {
                 format!(
                     "{}: a visszaállítás sikertelen ({hiba}). A fájl a lomtárban maradt: {}. \
-                         Tedd vissza ide: {}. Addig ne mentsd újra a képet.",
+                         Tedd vissza ide: {}. Addig ne mentsd újra a képet, mert a mostani, \
+                         szerkesztett állapot lenne az eredeti, az érintetlen változat pedig \
+                         véglegesen elveszne.",
                     eredeti.display(),
                     hely.as_ref().display(),
                     eredeti.display()
@@ -382,6 +303,17 @@ fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
 }
 
 fn freedesktop_visszaallit(eredeti: &Path, kuka_ut: &Path) -> io::Result<()> {
+    freedesktop_visszaallit_muveletekkel(eredeti, kuka_ut, &Muveletek::valodi())
+}
+
+/// A lomtárbeli példány visszahelyezése a `safe_move.py` szabályaival: hardlink nélküli meghajtón
+/// (FAT, exFAT) `O_EXCL` másolat, az idő és a jogok a fájllal mennek, és ha a lomtárbeli példány
+/// nem törölhető, a cél visszavonódik.
+fn freedesktop_visszaallit_muveletekkel(
+    eredeti: &Path,
+    kuka_ut: &Path,
+    muveletek: &Muveletek,
+) -> io::Result<()> {
     let nev = kuka_ut
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó lomtárfájlnév"))?;
@@ -392,22 +324,7 @@ fn freedesktop_visszaallit(eredeti: &Path, kuka_ut: &Path) -> io::Result<()> {
     if let Some(szulo) = eredeti.parent().filter(|ut| !ut.as_os_str().is_empty()) {
         fs::create_dir_all(szulo)?;
     }
-    visszaallit_masolo_biztosan(
-        kuka_ut,
-        eredeti,
-        |forras, cel| fs::hard_link(forras, cel),
-        |forras, cel| {
-            let mut forras = File::open(forras)?;
-            let adatok = forras.metadata()?;
-            io::copy(&mut forras, cel)?;
-            // a másolat megőrzi az időt és a jogokat; ahol a fájlrendszer nem tudja, ott elmarad
-            let _ = cel.set_permissions(adatok.permissions());
-            if let Ok(ido) = adatok.modified() {
-                let _ = cel.set_modified(ido);
-            }
-            Ok(())
-        },
-    )?;
+    biztos_athelyezes(kuka_ut, eredeti, muveletek)?;
     let _ = fs::remove_file(
         kuka.join("info")
             .join(format!("{}.trashinfo", nev.to_string_lossy())),
@@ -458,16 +375,25 @@ fn egyedi_kuka_hely(
 fn fajl_athelyezes_kuka(forras: &Path, cel: &Path) -> io::Result<()> {
     match fs::rename(forras, cel) {
         Ok(()) => Ok(()),
-        Err(hiba) if masik_fajlrendszer_e(&hiba) => {
-            fs::copy(forras, cel)?;
-            if let Err(torles_hiba) = fs::remove_file(forras) {
-                let _ = fs::remove_file(cel);
-                return Err(torles_hiba);
-            }
-            Ok(())
-        }
+        Err(hiba) if masik_fajlrendszer_e(&hiba) => masik_fajlrendszerre_atmasol(forras, cel),
         Err(hiba) => Err(hiba),
     }
+}
+
+/// Más fájlrendszerre nincs átnevezés: másolat, majd a forrás törlése. A módosítási idő is
+/// átmegy (`copy2`), mert a visszaállítás ezt a példányt másolja vissza.
+fn masik_fajlrendszerre_atmasol(forras: &Path, cel: &Path) -> io::Result<()> {
+    let ido = fs::metadata(forras).and_then(|adat| adat.modified());
+    fs::copy(forras, cel)?;
+    if let Ok(ido) = ido {
+        // ahol a fájlrendszer nem tudja, ott elmarad; Windowson a másolás maga viszi át
+        let _ = File::open(cel).and_then(|fajl| fajl.set_modified(ido));
+    }
+    if let Err(torles_hiba) = fs::remove_file(forras) {
+        let _ = fs::remove_file(cel);
+        return Err(torles_hiba);
+    }
+    Ok(())
 }
 
 fn masik_fajlrendszer_e(hiba: &io::Error) -> bool {
