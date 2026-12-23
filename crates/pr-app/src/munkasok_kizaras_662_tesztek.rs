@@ -462,3 +462,39 @@ fn a_keptar_folotti_egyszeri_mappa_sajat_kepei_megmaradnak_662() -> Result<(), S
     }
     Ok(())
 }
+
+/// A külső egyszeri mappába mentett kép a következő figyelt változás után is a képtárban marad.
+#[test]
+fn a_kulso_egyszeri_mappaba_mentett_kep_a_kovetkezo_valtozasnal_megmarad_662() -> Result<(), String>
+{
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let egyszeri = e
+        .gyoker
+        .parent()
+        .ok_or("nincs képtárszülő")?
+        .join("egyszeri-mentes");
+    let regi = egyszeri.join("regi.jpg");
+    iras(&regi, b"regi")?;
+    let figyelt = figyeltet_ir(&e)?;
+    scanlista_allapot(&e, std::slice::from_ref(&egyszeri), &[], &[])?;
+    let gyokerek = [figyelt[0].clone(), szoveg(&egyszeri)];
+    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &gyokerek, &[]);
+    let (ki, _be) = mpsc::channel();
+
+    let masolat = egyszeri.join("masolat.jpg");
+    iras(&masolat, b"masolat")?;
+    iras(&regi, b"felulirt tartalom")?;
+    let kulso = e.kulso.join("valtozas.jpg");
+    iras(&kulso, b"kulso")?;
+    let kepek = valtozo_kor(&e, &mut elozo, &ki)?;
+    assert!(kepek.contains(&kulso) && kepek.contains(&regi));
+    assert!(kepek.contains(&masolat), "a mentett másolat eltűnt");
+    let meret = elozo
+        .iter()
+        .flat_map(|mappa| &mappa.fotok)
+        .find(|foto| foto.ut == regi)
+        .map(|foto| foto.meret);
+    assert_eq!(meret, Some(17), "a felülírt kép adatai elavultak");
+    Ok(())
+}

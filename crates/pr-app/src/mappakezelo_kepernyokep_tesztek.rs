@@ -5,8 +5,8 @@
 //! lista kijelölése kizárja egymást (picasa-mappakezelo.md 14.4), ezért a két állapot útvonala
 //! különbözik: a PicasaPy QML ugyanazt az útvonalat mindkét oldalon kiemelné.
 //!
-//! A fa és az állapotpanel területe is összevetődik a PicasaPy-referenciával. A két
-//! megvalósítás saját állapotjelei miatt ezeknél 5% eltérő képpont engedélyezett (#662).
+//! A fa területe is összevetődik a PicasaPy-referenciával, mért határral. Az állapotpanel jelei
+//! az eredeti Picasát követik (#662), ezért ott a jelek helyét és színét a `JELEK` tábla méri.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -436,10 +436,9 @@ const CIMSOR: u32 = 28;
 const TARTALOM_X: u32 = (ABLAK_SZEL - SZEL) / 2;
 const TARTALOM_Y: u32 = (ABLAK_MAG - MAG - CIMSOR) / 2 + CIMSOR;
 
-/// A parancssori kép dinamikus útvonalát a modell ellenőrzi. A CLI képen a fa első, 24 pixeles
-/// sora Linuxon a `/` gyökér, a Windowsos PicasaPy-referencián meghajtógyökér; ezt a sort a
-/// platformkülönbség miatt maszkoljuk, a fa további részét külön, mért határral vetjük össze.
-const CLI_HATAROK: [Hatar; 4] = [
+/// A parancssori kép dinamikus útvonalát a modell ellenőrzi. A fa itt a futtató gép valódi
+/// meghajtóit és mappáit mutatja, ezért nem vethető a mintához; a fát a `fa` állapot méri.
+const CLI_HATAROK: [Hatar; 3] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
     maszkolt_hatar(
         "figyelt_lista",
@@ -454,13 +453,6 @@ const CLI_HATAROK: [Hatar; 4] = [
         600,
         429,
         &[[272, 5, 32, 25], [372, 5, 48, 25], [476, 5, 48, 25]],
-    ),
-    maszkolt_hatar(
-        "fa",
-        [0, 0, 274, 414],
-        1_800,
-        600,
-        &[[4, 0, 70, 20], [0, 24, 274, 24]],
     ),
 ];
 
