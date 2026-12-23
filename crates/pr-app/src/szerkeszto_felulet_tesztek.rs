@@ -126,6 +126,7 @@ impl Proba {
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             athelyezes: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
             &app,
@@ -564,6 +565,7 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
             id: 0,
             verzio: verzio_regi,
             kep: Ok(RgbImage::from_pixel(40, 30, Rgb([250, 250, 250])).into()),
+            figyelmeztetes: None,
         };
         assert!(crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
             &p.app,

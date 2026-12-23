@@ -137,6 +137,7 @@ impl Proba {
             szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
             szerkeszto_munkas: None,
             athelyezes: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
             &app,
@@ -246,7 +247,7 @@ impl Proba {
         Ok(())
     }
 
-    fn ctrl_a(&mut self) {
+    pub(super) fn ctrl_a(&mut self) {
         let ablak = self.app.window();
         ablak.dispatch_event(WindowEvent::KeyPressed {
             text: Key::Control.into(),
@@ -263,7 +264,7 @@ impl Proba {
         self.kezelo.utem(&self.app);
     }
 
-    fn billentyu(&mut self, billentyu: Key) {
+    pub(super) fn billentyu(&mut self, billentyu: Key) {
         let ablak = self.app.window();
         let text: SharedString = billentyu.into();
         ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });

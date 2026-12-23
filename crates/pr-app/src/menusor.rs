@@ -153,6 +153,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFolderSlideshow",
     "menuFolderLocate",
     "menuToolsFolderManager",
+    "menuToolsDedupManager",
     "menuToolsSearchRed",
     "menuToolsSearchOrange",
     "menuToolsSearchYellow",
