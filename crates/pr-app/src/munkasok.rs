@@ -32,8 +32,8 @@ pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
 pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
-pub(crate) use nagy_kep_munkas::dekodolt_forras;
 pub use nagy_kep_munkas::nagy_kep;
+pub(crate) use nagy_kep_munkas::{dekodolt_forras, forras_doboz};
 pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
 mod allapot;
@@ -70,6 +70,8 @@ pub enum Eredmeny {
         lanc: String,
         crop: Option<String>,
         filters_hiba: Option<String>,
+        /// A `rotate=` sor negyedfordulatai; a `kep` a forgatás előtti kép (#683).
+        forgatas: u8,
         /// A mentett lánc képre nem került lépései; nem olvasási hiba (#658).
         figyelmeztetes: Option<String>,
         eredeti: Option<crate::szerkeszto::Elonezet>,
@@ -396,11 +398,16 @@ pub fn indit_belyegkep_szalak(
     }
 }
 
-/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon.
+/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon. A kép a
+/// `rotate=` sor szerint áll; a vetítés kézi forgatása ehhez adódik (#683).
 pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
+        let forgatas = Szerkesztesek::uj().olvas(&ut).forgatas();
         let kep: Option<Pixelek> = belyegkep::dekodol(&ut, 1920)
-            .map(|k| belyegkep::kicsinyit(k, 2560, 2560).into())
+            .map(|k| {
+                let kicsi: Pixelek = belyegkep::kicsinyit(k, 2560, 2560).into();
+                belyeg_szerkesztes::forgat_es_tukroz(kicsi, forgatas.into(), 0)
+            })
             .map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}")))
             .ok();
         let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });

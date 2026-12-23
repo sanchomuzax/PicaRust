@@ -11,6 +11,7 @@ use image::RgbImage;
 use pr_thumbs::belyegkep::Pixelek;
 use slint::Image;
 
+use crate::belyeg_szerkesztes::forgat_es_tukroz;
 use crate::racsmodell::kep_slintbe;
 use crate::AppWindow;
 
@@ -44,21 +45,29 @@ pub(crate) fn elkeszit(forras: &RgbImage, doboz: (u32, u32)) -> RgbImage {
 
 /// A felület a rajzoláskor innen kapja a kirajzolt képet. Kötésként hívja, ezért új
 /// képnél, ablakméretnél és méretaránynál magától újraszámol, és a képernyőn soha nem
-/// marad a szerkesztés előtti vagy az előző fotóhoz tartozó kép.
+/// marad a szerkesztés előtti vagy az előző fotóhoz tartozó kép. A `rotate=` negyedfordulat
+/// a megjelenítés utolsó lépése: a `nezo-kep` a forgatás előtti képet tartja (#683).
 pub(crate) fn bekot(app: &AppWindow) {
-    app.on_nezo_kijelzo_keszit(|kep, szel, mag, scale_factor| {
-        kijelzo_kep(&kep, fizikai_doboz(szel, mag, scale_factor)).unwrap_or_default()
+    app.on_nezo_kijelzo_keszit(|kep, szel, mag, scale_factor, forgatas| {
+        let doboz = fizikai_doboz(szel, mag, scale_factor);
+        kijelzo_kep(&kep, doboz, forgatas.rem_euclid(4).unsigned_abs()).unwrap_or_default()
     });
 }
 
 /// A kirajzolt kép, vagy semmi, ha nincs kép vagy nincs hely neki.
-fn kijelzo_kep(kep: &Image, doboz: (u32, u32)) -> Option<Image> {
+fn kijelzo_kep(kep: &Image, doboz: (u32, u32), forgatas: u32) -> Option<Image> {
     let meret = kep.size();
     if [doboz.0, doboz.1, meret.width, meret.height].contains(&0) {
         return None;
     }
     let kep = kep.to_rgb8()?;
-    let forras = RgbImage::from_raw(kep.width(), kep.height(), kep.as_bytes().to_vec())?;
+    let pixelek = Pixelek {
+        szel: kep.width(),
+        mag: kep.height(),
+        rgb: kep.as_bytes().to_vec(),
+    };
+    let allo = forgat_es_tukroz(pixelek, forgatas, 0);
+    let forras = RgbImage::from_raw(allo.szel, allo.mag, allo.rgb)?;
     Some(kep_slintbe(&Pixelek::from(elkeszit(&forras, doboz))))
 }
 

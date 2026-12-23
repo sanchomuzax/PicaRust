@@ -1,0 +1,280 @@
+// A Vágás eszköz kép fölötti interaktív kijelölő-rétege (#552). A `sel-*` koordináták a forgatás
+// előtti képhez tartoznak (#683).
+import { KepForgatas } from "kep_forgatas.slint";
+import { VagasAllapot } from "vagas.slint";
+
+export component CropOverlay inherits Rectangle {
+    in-out property <float> sel-bal: 0.0;
+    in-out property <float> sel-felso: 0.0;
+    in-out property <float> sel-szel: 0.0;
+    in-out property <float> sel-mag: 0.0;
+    in-out property <bool> sel-van: false;
+    in property <float> aktiv-arany: 0.0;
+    in property <bool> elonezet-tartva: false;
+    // A `sel-*` mindig a forgatás előtti kép kijelölése; az átfedő a látott (forgatott) képen
+    // ül, ezért a rajz és a húzás a `lat-*` értékekkel dolgozik (#683).
+    in property <int> lepes: 0;
+    property <bool> allo: mod(root.lepes, 2) == 1;
+    property <float> lat-bal: min(
+        KepForgatas.latott-x(root.lepes, root.sel-bal, root.sel-felso),
+        KepForgatas.latott-x(root.lepes, root.sel-bal + root.sel-szel, root.sel-felso + root.sel-mag));
+    property <float> lat-felso: min(
+        KepForgatas.latott-y(root.lepes, root.sel-bal, root.sel-felso),
+        KepForgatas.latott-y(root.lepes, root.sel-bal + root.sel-szel, root.sel-felso + root.sel-mag));
+    property <float> lat-szel: root.allo ? root.sel-mag : root.sel-szel;
+    property <float> lat-mag: root.allo ? root.sel-szel : root.sel-mag;
+    // a forráskép arányából a látott kép aránya
+    property <float> lat-arany: root.allo && root.aktiv-arany > 0.0 ? 1.0 / root.aktiv-arany : root.aktiv-arany;
+    // a néző háttere előnézet-tartáskor (PicasaPy Theme.viewerBg, #608)
+    in property <color> nezo-hatter: #808080;
+
+    property <string> huzas-mod: "";
+    property <length> nyomas-x: 0px;
+    property <length> nyomas-y: 0px;
+    property <float> alap-bal: 0.0;
+    property <float> alap-felso: 0.0;
+    property <float> alap-jobb: 0.0;
+    property <float> alap-also: 0.0;
+    property <float> pillanat-arany: 0.0;
+    // A PicasaPy `minSelectionPx`-e: a kijelölés mindkét oldala legalább ennyi képpont. Új
+    // kijelölésnél a kisebb felengedéskor eltűnik, átméretezésnél a fogantyú nem szoríthatja alá.
+    property <length> minimum: 24px;
+
+    property <length> px-x: root.lat-bal * root.width;
+    property <length> px-y: root.lat-felso * root.height;
+    property <length> px-w: root.lat-szel * root.width;
+    property <length> px-h: root.lat-mag * root.height;
+    // Előnézet tartásakor a külső rész a néző háttere (PicasaPy CropOverlay: Theme.viewerBg).
+    property <color> kulso-szin: root.elonezet-tartva ? root.nezo-hatter : #2f2f2f8f;
+
+    // a látott képen megadott kijelölés beírása a forráskép koordinátáiba
+    function beallit(bal: float, felso: float, szel: float, mag: float) {
+        let x = min(KepForgatas.forras-x(root.lepes, bal, felso),
+            KepForgatas.forras-x(root.lepes, bal + szel, felso + mag));
+        let y = min(KepForgatas.forras-y(root.lepes, bal, felso),
+            KepForgatas.forras-y(root.lepes, bal + szel, felso + mag));
+        root.sel-bal = x;
+        root.sel-felso = y;
+        root.sel-szel = root.allo ? mag : szel;
+        root.sel-mag = root.allo ? szel : mag;
+    }
+
+    function uj-huzas-igazit(x1: length, y1: length, x2: length, y2: length, arany: float) {
+        let ow = max(1px, root.width);
+        let oh = max(1px, root.height);
+        let ax1 = clamp(x1, 0px, ow);
+        let ay1 = clamp(y1, 0px, oh);
+        let cx2 = clamp(x2, 0px, ow);
+        let cy2 = clamp(y2, 0px, oh);
+        let raw-w = abs(cx2 - ax1);
+        let raw-h = abs(cy2 - ay1);
+        let max-w = cx2 < ax1 ? ax1 : (ow - ax1);
+        let max-h = cy2 < ay1 ? ay1 : (oh - ay1);
+        let w1 = min(raw-w, max-w);
+        let h1 = arany > 0.0 ? min(w1 / arany, max-h) : min(raw-h, max-h);
+        let vegso-w = arany > 0.0 ? min(w1, h1 * arany) : w1;
+        let vegso-h = arany > 0.0 ? vegso-w / arany : h1;
+        let bx = cx2 < ax1 ? ax1 - vegso-w : ax1;
+        let by = cy2 < ay1 ? ay1 - vegso-h : ay1;
+        root.beallit(bx / ow, by / oh, vegso-w / ow, vegso-h / oh);
+        root.sel-van = vegso-w > 0px && vegso-h > 0px;
+    }
+
+    function fogantyu-atmeretez(mx: length, my: length) {
+        let ow = max(1px, root.width);
+        let oh = max(1px, root.height);
+        let rx = clamp(mx / ow, 0.0, 1.0);
+        let ry = clamp(my / oh, 0.0, 1.0);
+        let kotel-arany = root.lat-arany;
+        let norm-arany = kotel-arany > 0.0 ? kotel-arany / (ow / oh) : 1.0;
+        // kötött aránynál a rövidebb oldal is legalább 24 képpont marad
+        let min-x = root.minimum / ow;
+        let min-y = root.minimum / oh;
+        let min-w = kotel-arany > 0.0 ? max(min-x, min-y * norm-arany) : min-x;
+        let min-h = kotel-arany > 0.0 ? max(min-y, min-x / norm-arany) : min-y;
+        let nb = (root.huzas-mod == "nw" || root.huzas-mod == "w" || root.huzas-mod == "sw")
+            ? min(rx, root.alap-jobb - min-w) : root.alap-bal;
+        let nj = (root.huzas-mod == "ne" || root.huzas-mod == "e" || root.huzas-mod == "se")
+            ? max(rx, root.alap-bal + min-w) : root.alap-jobb;
+        let nf = (root.huzas-mod == "nw" || root.huzas-mod == "n" || root.huzas-mod == "ne")
+            ? min(ry, root.alap-also - min-h) : root.alap-felso;
+        let na = (root.huzas-mod == "sw" || root.huzas-mod == "s" || root.huzas-mod == "se")
+            ? max(ry, root.alap-felso + min-h) : root.alap-also;
+        let cw = max(min-w, nj - nb);
+        let ch = max(min-h, na - nf);
+        if (kotel-arany > 0.0) {
+            if (root.huzas-mod == "n" || root.huzas-mod == "s") {
+                let adj-w = min(ch * norm-arany, 1.0);
+                let cx = clamp((nb + nj) / 2.0, adj-w / 2.0, 1.0 - adj-w / 2.0);
+                root.beallit(cx - adj-w / 2.0, root.huzas-mod == "n" ? na - adj-w / norm-arany : nf,
+                    adj-w, adj-w / norm-arany);
+            } else {
+                let target-h = min(cw / norm-arany, nf == root.alap-felso ? (1.0 - nf) : root.alap-also);
+                let adj-w = target-h * norm-arany;
+                root.beallit(nb == root.alap-bal ? nb : nj - adj-w,
+                    nf == root.alap-felso ? nf : na - target-h, adj-w, target-h);
+            }
+        } else {
+            root.beallit(nb, nf, cw, ch);
+        }
+        root.sel-van = true;
+    }
+
+    background: transparent;
+
+    // 4 sötétítő sáv a kijelölésen kívül
+    if root.sel-van: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: root.px-y;
+        background: root.kulso-szin;
+    }
+    if root.sel-van: Rectangle {
+        x: 0px; y: root.px-y + root.px-h; width: parent.width;
+        height: max(0px, parent.height - root.px-y - root.px-h);
+        background: root.kulso-szin;
+    }
+    if root.sel-van: Rectangle {
+        x: 0px; y: root.px-y; width: root.px-x; height: root.px-h;
+        background: root.kulso-szin;
+    }
+    if root.sel-van: Rectangle {
+        x: root.px-x + root.px-w; y: root.px-y;
+        width: max(0px, parent.width - root.px-x - root.px-w); height: root.px-h;
+        background: root.kulso-szin;
+    }
+
+    // Fehér kijelölőkeret
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x;
+        y: root.px-y;
+        width: root.px-w;
+        height: root.px-h;
+        background: transparent;
+        border-width: 2px;
+        border-color: #ffffff;
+    }
+
+    // 8 átméretező fogantyú (10x10 fehér kör)
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x - 5px; y: root.px-y - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x + root.px-w / 2 - 5px; y: root.px-y - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x + root.px-w - 5px; y: root.px-y - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x - 5px; y: root.px-y + root.px-h / 2 - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x + root.px-w - 5px; y: root.px-y + root.px-h / 2 - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x - 5px; y: root.px-y + root.px-h - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x + root.px-w / 2 - 5px; y: root.px-y + root.px-h - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+    if root.sel-van && !root.elonezet-tartva: Rectangle {
+        x: root.px-x + root.px-w - 5px; y: root.px-y + root.px-h - 5px;
+        width: 10px; height: 10px; border-radius: 5px;
+        background: #ffffff; border-width: 1px; border-color: #333333;
+    }
+
+    overlay-ta := TouchArea {
+        mouse-cursor: crosshair;
+        pointer-event(esemeny) => {
+            let zaras-kattintas = VagasAllapot.lista-nyitva && esemeny.kind == PointerEventKind.down;
+            if (zaras-kattintas) {
+                VagasAllapot.lista-nyitva = false;
+            }
+            if (!zaras-kattintas && esemeny.kind == PointerEventKind.move && root.huzas-mod == "new") {
+                let szorzo = esemeny.modifiers.alt ? 1.5
+                    : esemeny.modifiers.control ? (4.0 / 3.0)
+                    : esemeny.modifiers.shift ? 1.0 : 0.0;
+                // a PicasaPy a forráskép keretében szoroz: negyedfordulatnál a látott arány fordul
+                root.pillanat-arany = szorzo > 0.0
+                    ? ((max(1px, root.width) / max(1px, root.height)) * (root.allo ? 1.0 / szorzo : szorzo))
+                    : 0.0;
+            }
+            if (!zaras-kattintas && esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+                let mx = self.mouse-x;
+                let my = self.mouse-y;
+                root.nyomas-x = mx;
+                root.nyomas-y = my;
+                root.alap-bal = root.lat-bal;
+                root.alap-felso = root.lat-felso;
+                root.alap-jobb = root.lat-bal + root.lat-szel;
+                root.alap-also = root.lat-felso + root.lat-mag;
+                root.pillanat-arany = 0.0;
+
+                let tol = 9px;
+                if (root.sel-van && abs(mx - root.px-x) <= tol && abs(my - root.px-y) <= tol) {
+                    root.huzas-mod = "nw";
+                } else if (root.sel-van && abs(mx - (root.px-x + root.px-w / 2)) <= tol && abs(my - root.px-y) <= tol) {
+                    root.huzas-mod = "n";
+                } else if (root.sel-van && abs(mx - (root.px-x + root.px-w)) <= tol && abs(my - root.px-y) <= tol) {
+                    root.huzas-mod = "ne";
+                } else if (root.sel-van && abs(mx - root.px-x) <= tol && abs(my - (root.px-y + root.px-h / 2)) <= tol) {
+                    root.huzas-mod = "w";
+                } else if (root.sel-van && abs(mx - (root.px-x + root.px-w)) <= tol && abs(my - (root.px-y + root.px-h / 2)) <= tol) {
+                    root.huzas-mod = "e";
+                } else if (root.sel-van && abs(mx - root.px-x) <= tol && abs(my - (root.px-y + root.px-h)) <= tol) {
+                    root.huzas-mod = "sw";
+                } else if (root.sel-van && abs(mx - (root.px-x + root.px-w / 2)) <= tol && abs(my - (root.px-y + root.px-h)) <= tol) {
+                    root.huzas-mod = "s";
+                } else if (root.sel-van && abs(mx - (root.px-x + root.px-w)) <= tol && abs(my - (root.px-y + root.px-h)) <= tol) {
+                    root.huzas-mod = "se";
+                } else if (root.sel-van && mx >= root.px-x && mx <= root.px-x + root.px-w
+                    && my >= root.px-y && my <= root.px-y + root.px-h) {
+                    root.huzas-mod = "move";
+                } else {
+                    root.huzas-mod = "new";
+                    let szorzo = esemeny.modifiers.alt ? 1.5
+                        : esemeny.modifiers.control ? (4.0 / 3.0)
+                        : esemeny.modifiers.shift ? 1.0 : 0.0;
+                    root.pillanat-arany = szorzo > 0.0
+                        ? ((max(1px, root.width) / max(1px, root.height)) * (root.allo ? 1.0 / szorzo : szorzo))
+                        : 0.0;
+                    root.uj-huzas-igazit(mx, my, mx, my, root.pillanat-arany > 0.0 ? root.pillanat-arany : root.lat-arany);
+                }
+            } else if (!zaras-kattintas && esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
+                if (root.huzas-mod == "new" && (root.px-w < root.minimum || root.px-h < root.minimum)) {
+                    VagasAllapot.torol-kijelolest();
+                }
+                root.huzas-mod = "";
+                root.pillanat-arany = 0.0;
+            }
+        }
+        moved => {
+            if (self.pressed && root.huzas-mod != "") {
+                if (root.huzas-mod == "move") {
+                    let dx = (self.mouse-x - root.nyomas-x) / max(1px, root.width);
+                    let dy = (self.mouse-y - root.nyomas-y) / max(1px, root.height);
+                    root.beallit(clamp(root.alap-bal + dx, 0.0, max(0.0, 1.0 - root.lat-szel)),
+                        clamp(root.alap-felso + dy, 0.0, max(0.0, 1.0 - root.lat-mag)),
+                        root.lat-szel, root.lat-mag);
+                } else if (root.huzas-mod == "new") {
+                    let arany = root.pillanat-arany > 0.0 ? root.pillanat-arany : root.lat-arany;
+                    root.uj-huzas-igazit(root.nyomas-x, root.nyomas-y, self.mouse-x, self.mouse-y, arany);
+                } else {
+                    root.fogantyu-atmeretez(self.mouse-x, self.mouse-y);
+                }
+            }
+        }
+    }
+}

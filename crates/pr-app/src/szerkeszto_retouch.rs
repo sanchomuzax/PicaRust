@@ -219,7 +219,7 @@ impl Szerkeszto {
     }
 
     /// A nézet nagyítása az ablakból (#608 margóival, vágott képre is).
-    pub(crate) fn retouch_ablak_merete(&mut self, ablak_szel: f64, ablak_mag: f64) {
+    pub(crate) fn retouch_ablak_merete(&mut self, ablak_szel: f64, ablak_mag: f64, forgatas: i32) {
         let (forras_szel, forras_mag) = (
             f64::from(self.forras_meret.0.max(1)),
             f64::from(self.forras_meret.1.max(1)),
@@ -231,8 +231,12 @@ impl Szerkeszto {
             ),
             None => (forras_szel, forras_mag),
         };
-        let terulet_szel = (ablak_szel - 308.0).max(1.0);
-        let terulet_mag = (ablak_mag - 224.0).max(1.0);
+        let mut terulet_szel = (ablak_szel - 308.0).max(1.0);
+        let mut terulet_mag = (ablak_mag - 224.0).max(1.0);
+        // negyedfordulatnál a látott kép oldalai cserélve illeszkednek a területre (#683)
+        if forgatas.rem_euclid(2) == 1 {
+            (terulet_szel, terulet_mag) = (terulet_mag, terulet_szel);
+        }
         let skala = (terulet_szel / festett_szel).min(terulet_mag / festett_mag);
         let nagyitas = (festett_szel * skala).round() / festett_szel;
         self.retouch_piszkozat.nagyitas = if nagyitas.is_finite() && nagyitas > 0.0 {
@@ -551,7 +555,7 @@ mod tesztek {
         // 200x100-ban jelenik meg, nagyítás 0,5, a minimum 6 képpont.
         let mut szerkeszto = nyitott();
         szerkeszto.retouch_csuszka_allitasa(0.0);
-        szerkeszto.retouch_ablak_merete(508.0, 424.0);
+        szerkeszto.retouch_ablak_merete(508.0, 424.0, 0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto
             .retouch_kattintas(0.25, 0.5)
@@ -559,7 +563,7 @@ mod tesztek {
         // sugár 6 képpont, a 200-as rövidebb oldalhoz mérve 0,03 = 0x07ae
         assert_eq!(elonezet, "retouch=2,800080004000800007ae;");
         // 708x424-es ablak, 400x200-as képterület: 1:1, minimum 3.
-        szerkeszto.retouch_ablak_merete(708.0, 424.0);
+        szerkeszto.retouch_ablak_merete(708.0, 424.0, 0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto
             .retouch_kattintas(0.25, 0.5)
@@ -572,7 +576,7 @@ mod tesztek {
         vagott.crop = Some("rect64(000000008000ffff)".to_owned());
         vagott.retouch_megnyitasa();
         vagott.retouch_csuszka_allitasa(0.0);
-        vagott.retouch_ablak_merete(508.0, 424.0);
+        vagott.retouch_ablak_merete(508.0, 424.0, 0);
         assert_eq!(vagott.retouch_kattintas(0.5, 0.5), None);
         let elonezet = vagott
             .retouch_kattintas(0.25, 0.5)
@@ -580,7 +584,7 @@ mod tesztek {
         assert!(elonezet.ends_with("03d7;"), "sugár 3 képpont: {elonezet}");
         // Magasságra korlátozott nézet: 508x324-es ablak, 200x100-as
         // képterület, a 400x200-as kép 200x100-ban, nagyítás 0,5.
-        szerkeszto.retouch_ablak_merete(508.0, 324.0);
+        szerkeszto.retouch_ablak_merete(508.0, 324.0, 0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto.retouch_kattintas(0.25, 0.5).ok_or("folt")?;
         assert!(elonezet.ends_with("07ae;"), "sugár 6 képpont: {elonezet}");

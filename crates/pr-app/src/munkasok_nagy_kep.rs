@@ -1,10 +1,20 @@
 //! A néző nagy képének háttérben történő dekódolása.
 
 use super::{belyegkep, kepterulet, Eredmeny, Foto};
+use crate::belyeg_szerkesztes::Szerkesztesek;
 use crate::naplo;
 use crate::szerkeszto::Elonezet;
 use std::path::Path;
 use std::sync::mpsc::Sender;
+
+/// A forgatás előtti kép doboza: negyedfordulatnál a képterület oldalai cserélve (#683).
+pub(crate) fn forras_doboz(kepterulet: (u32, u32), forgatas: u8) -> (u32, u32) {
+    if forgatas % 2 == 1 {
+        (kepterulet.1, kepterulet.0)
+    } else {
+        kepterulet
+    }
+}
 
 /// A kép a megadott fizikai képterülethez igazítva dekódolva. A megnyitás és az átméretezés
 /// utáni újradekódolás (#676) közös útja, ezért ugyanakkora ablakban ugyanazt a képet adja.
@@ -52,7 +62,8 @@ pub fn nagy_kep(
                 (String::new(), None, Some(hiba.to_string()))
             }
         };
-        let forras = dekodolt_forras(&foto.ut, cel)
+        let forgatas = Szerkesztesek::uj().olvas(&foto.ut).forgatas();
+        let forras = dekodolt_forras(&foto.ut, forras_doboz(cel, forgatas))
             .map_err(|hiba| naplo(&format!("képnyitási hiba: {hiba}")));
         let (kep, eredeti, figyelmeztetes) = match forras {
             Ok(elonezet) => {
@@ -75,6 +86,7 @@ pub fn nagy_kep(
             lanc,
             crop,
             filters_hiba,
+            forgatas,
             figyelmeztetes,
             eredeti,
         });
