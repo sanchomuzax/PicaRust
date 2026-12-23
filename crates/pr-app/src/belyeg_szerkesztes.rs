@@ -68,6 +68,11 @@ impl Szerkesztes {
         &self.kulcs
     }
 
+    /// A `rotate=` sor negyedfordulatai (0..3), a bélyegkép forgatásával azonos irányban.
+    pub(crate) fn forgatas(&self) -> u8 {
+        (self.forgatas % 4) as u8
+    }
+
     /// Van-e a képen Picasa-szerkesztés a sarokjelhez (`filters=` nem üres, PicasaPy `_has_edits`).
     pub(crate) fn van_szerkesztese(&self) -> bool {
         self.van_szerkesztese
@@ -332,8 +337,9 @@ pub(crate) fn belyegkep_szerkesztve(
 }
 
 /// A PicasaPy `thumbnail_provider_render._render` sorrendje szerint előbb a 90 fokos
-/// forgatások, utána a vízszintes/függőleges tükrözés a kész kis bélyegképen.
-fn forgat_es_tukroz(kep: Pixelek, forgatas: u32, tukrozes: u8) -> Pixelek {
+/// forgatások, utána a vízszintes/függőleges tükrözés a kész kis bélyegképen. A néző és a
+/// diavetítés tükrözés nélkül ugyanezt használja (#683).
+pub(crate) fn forgat_es_tukroz(kep: Pixelek, forgatas: u32, tukrozes: u8) -> Pixelek {
     let forgatas = forgatas % 4;
     let tukrozes = tukrozes & 0b11;
     if forgatas == 0 && tukrozes == 0 {
