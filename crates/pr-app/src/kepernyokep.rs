@@ -685,6 +685,9 @@ pub fn png_osszevetese(
 #[path = "duplikatum_kepernyokep_tesztek.rs"]
 mod duplikatum_tesztek;
 #[cfg(test)]
+#[path = "importalas_kepernyokep_tesztek.rs"]
+mod importalas_meres_tesztek;
+#[cfg(test)]
 #[path = "oldalsav_olvasatlan_kepernyokep_tesztek.rs"]
 mod oldalsav_olvasatlan_tesztek;
 #[cfg(test)]

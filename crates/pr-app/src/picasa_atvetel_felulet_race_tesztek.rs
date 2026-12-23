@@ -327,6 +327,17 @@ fn a_windows_mappavalaszto_parancs_betolti_a_winforms_tipust() {
     assert!(parancs.contains("Válassza ki a Picasa2-adatmappát"));
 }
 
+/// A windowsos mappaválasztó a kapott kezdőmappából indul; az útvonal környezeti változóban
+/// megy át, a parancs szövegébe nem kerül.
+#[test]
+fn a_windows_mappavalaszto_a_kornyezeti_valtozoban_kapott_mappabol_indul() {
+    let parancs = windows_mappavalaszto_parancs("Célmappa kiválasztása…");
+    let beallitas = "if($env:PICARUST_KIINDULO){$d.SelectedPath=$env:PICARUST_KIINDULO};";
+    let helye = parancs.find(beallitas);
+    assert!(helye.is_some(), "{parancs}");
+    assert!(helye < parancs.find("$d.ShowDialog()"), "{parancs}");
+}
+
 #[test]
 fn indulasi_kereses_eredmenye_nem_csereli_le_a_menu_adatablakot() -> Result<(), String> {
     let (_ablak, app) = probaablak()?;
