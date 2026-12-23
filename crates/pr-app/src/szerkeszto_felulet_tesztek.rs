@@ -33,6 +33,8 @@ mod effektfulek;
 mod finomhangolas;
 #[path = "szerkeszto_hatter_tesztek.rs"]
 mod hatter;
+#[path = "nezo_felsosav_609_tesztek.rs"]
+mod nezo_felsosav_609;
 #[path = "nezo_forgatas_tesztek.rs"]
 mod nezo_forgatas;
 #[path = "szerkeszto_param_felulet_tesztek.rs"]

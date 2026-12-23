@@ -1,5 +1,6 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
-import { PhotoViewerTopBar, PhotoViewerEditorPanel, SzerkesztoAllapot, RetouchAllapot } from "szerkeszto.slint";
+import { PhotoViewerTopBar } from "nezo_felsosav.slint";
+import { PhotoViewerEditorPanel, SzerkesztoAllapot, NezoFilmszalagCella, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
 import { EffektFokuszPont } from "effekt_param_panel.slint";
 import { VagasAllapot } from "vagas.slint";
@@ -16,6 +17,10 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
     in property <string> cim;
     in property <SzerkesztoAllapot> allapot;
+    in property <[NezoFilmszalagCella]> filmszalag;
+    out property <string> eszkoz-sugo-szoveg: felso-sav.eszkoz-sugo-szoveg;
+    out property <length> eszkoz-sugo-kozep: felso-sav.eszkoz-sugo-kozep;
+    out property <length> eszkoz-sugo-tete: felso-sav.eszkoz-sugo-tete;
     // a képterület méretére kész kép és maga a képterület (#627); a méret egyetlen
     // forrása az ablak, hogy a kirajzolt kép képpontra annyi legyen, amennyit kap
     in property <image> kijelzo;
@@ -26,6 +31,10 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <bool> video;
     callback esemeny(string, float);
     callback vissza();
+    callback lapozas(int);
+    callback tartott-irany(int);
+    callback filmszalag-kep-megnyitva(int);
+    callback diavetites-indit();
 
     // A PicasaPy Theme.viewerBg színe (#608): világos témán #808080, sötét témán
     // #1a1a1a. Saját téma-kapcsoló még nincs, ezért a rendszer színsémája dönt.
@@ -45,7 +54,12 @@ export component NezoSzerkeszto inherits Rectangle {
     felso-sav := PhotoViewerTopBar {
         x: 0px; y: 0px; width: parent.width;
         ablak-szel: parent.width;
+        filmszalag: root.filmszalag;
         vissza => { root.vissza(); }
+        lapozas(irany) => { root.lapozas(irany); }
+        tartott-irany(irany) => { root.tartott-irany(irany); }
+        filmszalag-kep-megnyitva(id) => { root.filmszalag-kep-megnyitva(id); }
+        diavetites-indit => { root.diavetites-indit(); }
     }
 
     if VagasAllapot.lista-nyitva: TouchArea {

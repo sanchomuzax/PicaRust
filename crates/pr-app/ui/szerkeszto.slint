@@ -39,83 +39,11 @@ export struct SzerkesztoAllapot {
     retouch_alaphelyzet: bool,
 }
 
-export component PhotoViewerTopBar inherits Rectangle {
-    in property <length> ablak-szel;
-    out property <string> sugo-szoveg: vissza-gomb.kesleltetes && vissza-ta.has-hover
-        ? "Vissza a rendezett indexképekhez" : "";
-    callback vissza();
-
-    height: 46px;
-    background: #e2e2e2;
-
-    vissza-gomb := Rectangle {
-        property <bool> kesleltetes: false;
-        x: 8px;
-        y: 6px;
-        width: 118px;
-        height: 34px;
-        border-width: 1px;
-        border-color: #bbbbbb;
-        border-radius: 2.5px;
-        background: vissza-ta.pressed
-            ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
-            : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
-
-        if vissza-ta.has-hover && !vissza-ta.pressed: Rectangle {
-            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
-            background: #d6d6d6;
-        }
-        if vissza-ta.has-hover && !vissza-ta.pressed: Rectangle {
-            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
-            background: #d6d6d6;
-        }
-
-        Image {
-            x: 7px;
-            y: 9px;
-            width: 17px;
-            height: 15px;
-            source: @image-url("icons/viewer-back-arrow.svg");
-        }
-
-        Text {
-            x: 30px;
-            y: 5px;
-            width: parent.width - 35px;
-            height: 14px;
-            text: "Vissza a";
-            color: #1c1b19cc;
-            font-size: 12px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        Text {
-            x: 30px;
-            y: 19px;
-            width: parent.width - 35px;
-            height: 14px;
-            text: "könyvtárhoz";
-            color: #1c1b19cc;
-            font-size: 12px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-
-        vissza-ta := TouchArea {
-            clicked => { root.vissza(); }
-            changed has-hover => {
-                if (!self.has-hover) {
-                    vissza-gomb.kesleltetes = false;
-                }
-            }
-        }
-
-        Timer {
-            interval: 600ms;
-            running: vissza-ta.has-hover && !vissza-gomb.kesleltetes;
-            triggered => { vissza-gomb.kesleltetes = true; }
-        }
-    }
+export struct NezoFilmszalagCella {
+    id: int,
+    kep: image,
+    van: bool,
+    aktualis: bool,
 }
 
 component ToolTile inherits Rectangle {
