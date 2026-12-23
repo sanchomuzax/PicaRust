@@ -615,7 +615,6 @@ fn a_nezobol_inditott_uj_album_utan_a_nezo_nyitva_marad_es_alatta_az_uj_album_al
 }
 
 /// A PicasaPy `geometria.txt` egy sora: x, y, szélesség, magasság.
-#[cfg(unix)]
 fn geometria(nev: &str) -> Result<(u32, u32, u32, u32), String> {
     let ut =
         crate::kepernyokep::picasapy_referencia_fajl("picasapy-album-tulajdonsagok/geometria.txt")?;
