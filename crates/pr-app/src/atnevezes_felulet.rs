@@ -325,7 +325,7 @@ impl Kezelo {
 
     /// Az áthelyezés üteme, a jelölők mentésével és a kijelölés visszaállításával.
     pub(crate) fn atnevezes_utem(&mut self, app: &AppWindow) {
-        // az athelyezes.utem ütemenként egyszer, a felulet.utem hívja, az új albumot nem dobja el
+        // az áthelyezés ütemét ütemenként egyszer a felület hívja, így az új album nem vész el
         // kapcsoláskor mentődik, háttérszálon, mint a PicasaPy QSettings-írása
         if self
             .athelyezes
@@ -499,7 +499,7 @@ mod tesztek {
         p.kezelo.varj_indulora(&p.app, Duration::from_secs(20))?;
         utemek(&mut p, 3);
         rajzol(&p);
-        // az új album eredményét az atnevezes_utem nem dobja el, egy hívás ütemenként
+        // az új album eredményét az átnevezés üteme nem dobja el, egy hívás ütemenként
         let (ki, be) = mpsc::channel();
         let _ = ki.send(Ok(("album-az".to_owned(), Some("Album".to_owned()))));
         p.kezelo.athelyezes.szakasz = Szakasz::UjAlbum(be);
