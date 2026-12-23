@@ -311,12 +311,14 @@ impl AlbumForras {
                     tetel
                 })
                 .collect::<Vec<_>>();
-            if let Err(hiba) =
-                crate::olvasatlan_torles::fuggoben_olvasott_torol(&self.index_ut, &feldolgozott)
-            {
-                naplo(&format!(
-                    "a feldolgozott függő olvasott mappák törlése nem sikerült: {hiba}"
-                ));
+            if !feldolgozott.is_empty() {
+                if let Err(hiba) =
+                    crate::olvasatlan_torles::fuggoben_olvasott_torol(&self.index_ut, &feldolgozott)
+                {
+                    naplo(&format!(
+                        "a feldolgozott függő olvasott mappák törlése nem sikerült: {hiba}"
+                    ));
+                }
             }
         }
         if let Some(hiba) = olvasottra_hiba {

@@ -708,7 +708,7 @@ pub(super) fn varj_kilepeskor(
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
     let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
-    let _ = varakozas.map(OlvasatlanTorlesVarakozas::kilepo_munkat_indit);
+    let varakozas = varakozas.filter(|varakozas| varakozas.kilepo_munkat_indit());
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
@@ -716,8 +716,8 @@ pub(super) fn varj_kilepeskor(
         let _ = munkas.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
     if let Some(varakozas) = varakozas {
-        let _ =
-            varakozas.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
+        let _ = varakozas
+            .kilepo_munkat_varakozas(hatar.saturating_duration_since(std::time::Instant::now()));
     }
 }
 

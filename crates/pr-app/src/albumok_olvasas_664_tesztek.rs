@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pr_index::Index;
 
@@ -8,17 +9,17 @@ use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 
 struct Gyoker(PathBuf);
 
+static GYOKER_SORSZAM: AtomicU64 = AtomicU64::new(0);
+
 impl Gyoker {
     fn uj() -> Result<Self, String> {
+        let sorszam = GYOKER_SORSZAM.fetch_add(1, Ordering::Relaxed);
         let ut = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
             .ok_or("nem található a munkafa gyökere")?
             .join(".tmp")
-            .join(format!("pr-664-albumok-{}", std::process::id()));
-        if ut.exists() {
-            std::fs::remove_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
-        }
+            .join(format!("pr-664-albumok-{}-{sorszam}", std::process::id()));
         std::fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
         Ok(Self(ut))
     }
@@ -91,6 +92,45 @@ fn az_olvasottra_hiba_utan_a_tobbi_fuggo_mappa_feldolgozodik_664() -> Result<(),
             .collect::<HashSet<_>>(),
         HashSet::from([mappak[0].ut.clone()]),
         "a sikeres mappa TSV-bejegyzése törlődik, a hibásé megmarad"
+    );
+    Ok(())
+}
+
+#[test]
+fn ures_feldolgozott_kotegnel_az_albumindexeles_nem_irja_ujra_a_tsvt_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mappa = gyoker.mappa("csak-hibas")?;
+    let mappak = [mappa.clone()];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    let mut albumok = AlbumForras::uj(&gyorstar);
+    albumok.olvas(&mappak);
+
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasatlanra_allit(&mappa.ut)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+    crate::olvasatlan_torles::tesztek::teszt_fuggoben_olvasott_ir(
+        &index_ut,
+        &[(
+            mappa.ut.clone(),
+            mappa.fotok.iter().map(|foto| foto.ut.clone()).collect(),
+        )],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let tsv = index_ut.with_file_name("fuggoben_olvasott.tsv");
+    let mut tartalom = std::fs::read(&tsv).map_err(|hiba| hiba.to_string())?;
+    tartalom.extend_from_slice(b"csonka-sor\n");
+    std::fs::write(&tsv, &tartalom).map_err(|hiba| hiba.to_string())?;
+
+    crate::albumok_olvasas::teszt_olvasottra_hiba_egyszer();
+    albumok.olvas(&mappak);
+
+    assert_eq!(
+        std::fs::read(&tsv).map_err(|hiba| hiba.to_string())?,
+        tartalom,
+        "ha egy mappa sem állt sikeresen olvasottra, az albumindexelés ne írja át a TSV-t"
     );
     Ok(())
 }

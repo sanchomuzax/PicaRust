@@ -119,10 +119,18 @@ impl OlvasatlanTorlesVarakozas {
         }
     }
 
-    /// A még ki nem írt olvasottságmentés indítása a többi kilépési várakozás előtt.
-    pub(crate) fn kilepo_munkat_indit(&self) {
+    /// Egyszer indít kilépési mentést; későbbi híváskor az új munka csak a TSV-be kerül.
+    pub(crate) fn kilepo_munkat_indit(&self) -> bool {
+        if self
+            .kilepesi_varakozas_elindult
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            self.kilepo_munkat_ment();
+            return false;
+        }
         if !self.varando.swap(false, Ordering::AcqRel) {
-            return;
+            return true;
         }
         let mut hatralevo = self
             .ujratorlendo
@@ -140,6 +148,30 @@ impl OlvasatlanTorlesVarakozas {
         let hatralevo: Vec<(PathBuf, Vec<PathBuf>)> = hatralevo.into_values().collect();
         if !hatralevo.is_empty() {
             self.inditsd_kilepo_torlest(&hatralevo);
+        }
+        true
+    }
+
+    /// A második kilépési körben érkező munkát lemezre teszi, de nem indít új háttérszálat.
+    fn kilepo_munkat_ment(&self) {
+        let mut hatralevo = self
+            .ujratorlendo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        hatralevo.extend(
+            self.indexben_torlesre_varo
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
+        );
+        let hatralevo: Vec<(PathBuf, Vec<PathBuf>)> = hatralevo.into_values().collect();
+        if !hatralevo.is_empty() {
+            if let Err(hiba) = fuggoben_olvasott_ir(&self.index_ut, &hatralevo) {
+                naplo(&format!(
+                    "a második kilépési kör függő olvasásmentése nem sikerült: {hiba}"
+                ));
+            }
         }
     }
 
@@ -163,20 +195,19 @@ impl OlvasatlanTorlesVarakozas {
     }
 
     /// Kilépéskor megvárja a futó és a függő újratörléseket, legfeljebb a megadott időtartamig.
+    #[cfg(test)]
     pub(crate) fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
-        if self
-            .kilepesi_varakozas_elindult
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
+        if !self.kilepo_munkat_indit() {
             return None;
         }
-        self.kilepo_munkat_indit();
+        self.kilepo_munkat_varakozas(hatarido)
+    }
+
+    /// Az egyszer elindított kilépési munkát megvárja a közös határidő végéig.
+    pub(crate) fn kilepo_munkat_varakozas(&self, hatarido: Duration) -> Option<bool> {
         let (aktiv, kesz) = &*self.aktiv;
         let mut aktiv = aktiv.lock().unwrap_or_else(PoisonError::into_inner);
         if *aktiv == 0 {
-            self.kilepesi_varakozas_elindult
-                .store(false, Ordering::Release);
             return None;
         }
         let hatar = Instant::now() + hatarido;
@@ -544,8 +575,7 @@ fn fuggoben_olvasott_ir(
     fuggoben_olvasott_ment_zar_nelkul(index_ut, &mappankent_osszevon(meglevo))
 }
 
-/// Mappánként egy bejegyzés marad: a képek egyesítve, és ha bármelyik bejegyzésnél volt újabb
-/// kép, az összevont mappa is jelölt, vagyis olvasatlan marad.
+/// Mappánként egy bejegyzés marad: a képek egyesítve, az újabb bejegyzés jelzője érvényes.
 fn mappankent_osszevon(tetelek: Vec<FuggobenOlvasott>) -> Vec<FuggobenOlvasott> {
     let mut eredmeny: Vec<FuggobenOlvasott> = Vec::new();
     for tetel in tetelek {
@@ -553,7 +583,7 @@ fn mappankent_osszevon(tetelek: Vec<FuggobenOlvasott>) -> Vec<FuggobenOlvasott> 
             eredmeny.push(tetel);
             continue;
         };
-        meglevo.ujabb_kep |= tetel.ujabb_kep;
+        meglevo.ujabb_kep = tetel.ujabb_kep;
         for kep in tetel.kepek {
             if !meglevo.kepek.contains(&kep) {
                 meglevo.kepek.push(kep);
@@ -779,6 +809,10 @@ pub(crate) fn fuggoben_olvasott_torol(
     let _zar = fuggoben_fajl_zar();
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
     for tetel in tetelek {
+        if tetel.kepek.is_empty() {
+            meglevo.retain(|elem| elem.mappa != tetel.mappa);
+            continue;
+        }
         for elem in meglevo.iter_mut().filter(|elem| elem.mappa == tetel.mappa) {
             elem.kepek.retain(|kep| !tetel.kepek.contains(kep));
         }
