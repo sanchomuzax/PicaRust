@@ -278,6 +278,9 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
     vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));
     vart_elo.insert("menuFileDelete".to_string());
+    // a Nézőben az Átnevezés mindkét tétele a mutatott képre él (#599)
+    vart_elo.insert("menuFileRename".to_string());
+    vart_elo.insert("menuBatchRename".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
         pipalt,

@@ -344,6 +344,7 @@ impl Kezelo {
         if valtozott {
             self.modell.ujraepit();
             self.kijeloles_frissites(app);
+            super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
         }
     }
 
@@ -522,6 +523,9 @@ impl Kezelo {
                 app.set_nezo_cim(String::new().into());
                 app.set_nezo_kep(Image::default());
             }
+        }
+        if app.get_nezo_nyitva() {
+            super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
         }
     }
 

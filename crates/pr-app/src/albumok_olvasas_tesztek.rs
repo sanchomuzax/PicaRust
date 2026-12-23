@@ -633,11 +633,9 @@ fn az_olvasottra_hiba_utan_mas_szal_altal_indexelt_uj_kep_mappaja_olvasatlan_mar
     Ok(())
 }
 
-/// A lelet 1.5 pontja a forrás felől: ugyanarra a mappára két függő bejegyzés van, az egyik
-/// újabb képpel jelölve. A feldolgozás mindkettőt elfogyasztja, a mappa olvasatlan marad.
+/// A #664 pontja: a régi U sor után érkező újabb megnyitás a saját képlistájával felülírja a jelzőt.
 #[test]
-fn az_azonos_mappa_vegyes_fuggo_bejegyzesei_utan_a_mappa_olvasatlan_marad_538() -> Result<(), String>
-{
+fn az_azonos_mappa_ujabb_megnyitasa_felulirja_a_regi_u_jelzot_664() -> Result<(), String> {
     let gyoker = Gyoker::uj("fuggo-vegyes-bejegyzesek-538")?;
     let mut mappak = [gyoker.mappa("[a.jpg]\n")?];
     let gyorstar = gyoker.0.join("gyorstar");
@@ -649,7 +647,7 @@ fn az_azonos_mappa_vegyes_fuggo_bejegyzesei_utan_a_mappa_olvasatlan_marad_538() 
     let uj_kep = mappak[0].ut.join("b.jpg");
     std::fs::write(&uj_kep, b"b").map_err(|hiba| hiba.to_string())?;
     mappak[0].fotok.push(Foto {
-        ut: uj_kep,
+        ut: uj_kep.clone(),
         meret: 1,
         mtime_ns: 2,
     });
@@ -657,8 +655,7 @@ fn az_azonos_mappa_vegyes_fuggo_bejegyzesei_utan_a_mappa_olvasatlan_marad_538() 
     index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
     drop(index);
 
-    // két kilépés bejegyzése ugyanarra a mappára: az elsőnél már újabb kép jelző áll, a második
-    // jelöletlen, és más képlistával jött
+    // a régi U jelző után az új munkamenet mindkét képet megnyitotta és jelöletlenül menti
     let hex = |ut: &Path| -> String {
         ut.to_string_lossy()
             .as_bytes()
@@ -667,21 +664,22 @@ fn az_azonos_mappa_vegyes_fuggo_bejegyzesei_utan_a_mappa_olvasatlan_marad_538() 
             .collect()
     };
     let tartalom = format!(
-        "M\t{mappa}\tU\nK\t{kep}\nM\t{mappa}\n",
+        "M\t{mappa}\tU\nK\t{regi}\nM\t{mappa}\nK\t{uj}\n",
         mappa = hex(&mappak[0].ut),
-        kep = hex(&regi_kep),
+        regi = hex(&regi_kep),
+        uj = hex(&uj_kep),
     );
     std::fs::write(index_ut.with_file_name("fuggoben_olvasott.tsv"), tartalom)
         .map_err(|hiba| hiba.to_string())?;
 
-    // az első feldolgozás után a következő indexolvasás sem állíthatja olvasottra a mappát
+    // a friss megnyitás az összes képet tartalmazza, ezért a mappa olvasott lesz
     let mut forras = AlbumForras::uj(&gyorstar);
     forras.olvas(&mappak);
     assert!(forras.frissites(&mappak, true).is_some());
     assert_eq!(
         forras.indulo_olvasatlan(),
-        &HashSet::from([mappak[0].ut.clone()]),
-        "ha bármelyik bejegyzésnél van újabb kép, a mappa olvasatlan marad"
+        &HashSet::new(),
+        "a frissebb megnyitás jelzője felülírja a régi U jelzőt"
     );
     assert!(
         crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),

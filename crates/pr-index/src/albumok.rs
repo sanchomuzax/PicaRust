@@ -80,6 +80,11 @@ pub(crate) fn ures_albumot_ment(
     kapcsolat: &mut Connection,
     album: &IndexUresAlbum,
 ) -> Result<bool, Hiba> {
+    // A lemezről már törölt mappába nem mentünk albumot, akkor sem, ha az
+    // indexben még szerepel (PicasaPy `is_dir` vizsgálat, #687).
+    if !album.mappa.is_dir() {
+        return Ok(false);
+    }
     let mappa_szal = album.mappa.to_string_lossy();
     let tx = kapcsolat
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -139,6 +144,48 @@ pub(crate) fn ures_albumok(kapcsolat: &Connection) -> Result<Vec<IndexUresAlbum>
     sorok
         .collect::<Result<Vec<_>, _>>()
         .map_err(lekerdezesi_hiba)
+}
+
+/// A félretett index üres albumai, ha olvashatók: ezek máshol
+/// nincsenek meg, ezért az új indexbe átkerülnek (#687).
+/// Olvashatatlan régi indexnél üres lista jön vissza, hiba nélkül.
+pub(crate) fn atvett_ures_albumok(
+    fajl: &Path,
+    kapcsolat: Option<&Connection>,
+) -> Vec<IndexUresAlbum> {
+    if let Some(kapcsolat) = kapcsolat {
+        return ures_albumok(kapcsolat).unwrap_or_default();
+    }
+    let nyitott = Connection::open_with_flags(
+        fajl,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    );
+    nyitott
+        .ok()
+        .and_then(|kapcsolat| ures_albumok(&kapcsolat).ok())
+        .unwrap_or_default()
+}
+
+/// Az átvett üres albumok beírása az új indexbe. A már meglévő token
+/// sora marad, hiba mellett is megnyílik az index.
+pub(crate) fn ures_albumokat_atvesz(kapcsolat: &Connection, albumok: &[IndexUresAlbum]) {
+    for album in albumok {
+        let _ = kapcsolat.execute(
+            "INSERT OR IGNORE INTO local_empty_albums
+             (token, folder_path, name, date, location, description, use_music, music_file)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                album.token,
+                album.mappa.to_string_lossy().as_ref(),
+                album.nev,
+                album.datum,
+                album.hely,
+                album.leiras,
+                album.zene_be,
+                album.zene,
+            ],
+        );
+    }
 }
 
 fn helyi_ures_album_definiciok(
@@ -274,6 +321,18 @@ pub(crate) fn album_mappa_adatok_es_index_sorrend(
             })
             .collect();
         eredmeny.push(IndexAlbumMappaAdat { albumok, fotok });
+    }
+    // A helyi üres album mappától függetlenül megjelenik: a mappa
+    // átnevezése vagy áthelyezése után, a könyvtárból kikerült mappával is
+    // marad a bal hasábban (PicasaPy `index/albums.py` `albums_in_index`,
+    // #687). A maradék sorok külön, kép nélküli csoportban mennek ki.
+    let mut maradek: Vec<IndexAlbumDefinicio> = helyi_albumok.into_values().flatten().collect();
+    if !maradek.is_empty() {
+        maradek.sort_by(|bal, jobb| bal.token.cmp(&jobb.token));
+        eredmeny.push(IndexAlbumMappaAdat {
+            albumok: maradek,
+            fotok: Vec::new(),
+        });
     }
     Ok((eredmeny, index_sorrend))
 }
@@ -459,6 +518,100 @@ mod tesztek {
         assert!(indexelt[0].fotok[0].csillagos);
         assert_eq!(indexelt[0].fotok[0].album_tokenek, vec!["nyar".to_string()]);
         assert_eq!(indexelt[0].fotok[0].albumorder.as_deref(), Some("nyar:1.5"));
+        Ok(())
+    }
+
+    fn ures_album(token: &str, mappa: PathBuf) -> IndexUresAlbum {
+        IndexUresAlbum {
+            token: token.to_string(),
+            mappa,
+            nev: Some("Üres".to_string()),
+            datum: String::new(),
+            hely: String::new(),
+            leiras: String::new(),
+            zene_be: false,
+            zene: String::new(),
+        }
+    }
+
+    fn index_mappaval(gyoker: &Path) -> Result<(Index, PathBuf), String> {
+        let mappa = gyoker.join("01-Alfa");
+        fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+        let mut index = Index::megnyit(&gyoker.join("index.sqlite")).map_err(|h| h.to_string())?;
+        index
+            .frissit(&[Mappa {
+                ut: mappa.clone(),
+                nev: "01-Alfa".to_string(),
+                fotok: Vec::new(),
+            }])
+            .map_err(|h| h.to_string())?;
+        Ok((index, mappa))
+    }
+
+    #[test]
+    fn az_ures_album_mappa_nelkul_is_listazodik_ujrainditas_utan_is() -> Result<(), String> {
+        let gyoker = TesztGyoker::uj()?;
+        let (mut index, mappa) = index_mappaval(&gyoker.0)?;
+        assert!(index
+            .ures_albumot_ment(&ures_album("ures1", mappa.clone()))
+            .map_err(|h| h.to_string())?);
+        // A mappa átnevezve és a könyvtárból kivéve: a bejárás már nem
+        // hozza, az album sora mégis megmarad (#687).
+        fs::rename(&mappa, gyoker.0.join("02-Atnevezett")).map_err(|h| h.to_string())?;
+        let adatok = index.album_mappa_adatok(&[]).map_err(|h| h.to_string())?;
+        let tokenek: Vec<&str> = adatok
+            .iter()
+            .flat_map(|adat| &adat.albumok)
+            .map(|album| album.token.as_str())
+            .collect();
+        assert_eq!(tokenek, ["ures1"]);
+        // Újraindítás után, kattintás nélkül is megvan a hasábban.
+        drop(index);
+        let index = Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        let adatok = index.album_mappa_adatok(&[]).map_err(|h| h.to_string())?;
+        let nevek: Vec<Option<&str>> = adatok
+            .iter()
+            .flat_map(|adat| &adat.albumok)
+            .map(|album| album.nev.as_deref())
+            .collect();
+        assert_eq!(nevek, [Some("Üres")]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_lemezen_mar_nem_letezo_mappaba_nem_mentunk_albumot() -> Result<(), String> {
+        let gyoker = TesztGyoker::uj()?;
+        let (mut index, mappa) = index_mappaval(&gyoker.0)?;
+        // A mappa az indexben még szerepel, a lemezről viszont eltűnt.
+        fs::remove_dir_all(&mappa).map_err(|h| h.to_string())?;
+        assert!(!index
+            .ures_albumot_ment(&ures_album("ures1", mappa))
+            .map_err(|h| h.to_string())?);
+        assert!(index.ures_albumok().map_err(|h| h.to_string())?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn ismeretlen_sema_cserejekor_az_ures_album_atkerul_az_uj_indexbe() -> Result<(), String> {
+        let gyoker = TesztGyoker::uj()?;
+        let (mut index, mappa) = index_mappaval(&gyoker.0)?;
+        assert!(index
+            .ures_albumot_ment(&ures_album("ures1", mappa))
+            .map_err(|h| h.to_string())?);
+        drop(index);
+        // Ismeretlen séma: az index félreteszi magát, az üres album
+        // viszont máshol nincs meg, ezért átkerül az új indexbe (#687).
+        let kapcsolat =
+            Connection::open(gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        kapcsolat
+            .pragma_update(None, "user_version", 3)
+            .map_err(|h| h.to_string())?;
+        drop(kapcsolat);
+        let index = Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        let albumok = index.ures_albumok().map_err(|h| h.to_string())?;
+        assert_eq!(albumok.len(), 1);
+        assert_eq!(albumok[0].token, "ures1");
+        assert_eq!(albumok[0].nev.as_deref(), Some("Üres"));
         Ok(())
     }
 }
