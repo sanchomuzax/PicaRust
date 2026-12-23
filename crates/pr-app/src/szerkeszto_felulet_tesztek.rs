@@ -121,6 +121,7 @@ impl Proba {
             kijeloles: Kijeloles::uj(),
             szerkeszto,
             szerkeszto_munkas,
+            meretfigyelo: Default::default(),
             felulet_ki: felulet_ki.clone(),
             felulet_be,
             figyelot_indito_mappak: None,

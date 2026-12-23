@@ -132,11 +132,17 @@ fn tdd546_0_1_0_ujranyitas_a_sorban_allo_mentes_lancat_es_cropjat_lassa() -> Res
             0,
             p.kezelo.eredmeny_kuldo(),
         ));
-        let betoltes = p
-            .kezelo
-            .be
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|h| format!("a képbetöltés nem érkezett meg: {h}"))?;
+        // a kameraadat külön szálon jön, és megelőzheti a képet
+        let betoltes = loop {
+            let eredmeny = p
+                .kezelo
+                .be
+                .recv_timeout(Duration::from_secs(5))
+                .map_err(|h| format!("a képbetöltés nem érkezett meg: {h}"))?;
+            if !matches!(eredmeny, Eredmeny::KameraAdat { .. }) {
+                break eredmeny;
+            }
+        };
         let _ = felold_ki.send(());
         let mentes = loop {
             let eredmeny = p

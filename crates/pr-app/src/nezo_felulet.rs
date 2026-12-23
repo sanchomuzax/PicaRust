@@ -18,6 +18,11 @@ use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
 use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 
+#[path = "nezo_meret_figyelo.rs"]
+mod meret_figyelo;
+use meret_figyelo::nezett_megnyitas;
+pub(super) use meret_figyelo::{meretfigyelo_utem, NezoMeretFigyelo};
+
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
 #[path = "kepalairas_felulet.rs"]
@@ -78,8 +83,9 @@ impl Kezelo {
                 .map_err(|h| format!("a megnyitott nagy kép nem érkezett meg: {h}"))?;
             let nagy_erkezett = matches!(eredmeny, Eredmeny::Nagy { .. });
             self.egy_eredmeny(app, eredmeny);
-            self.kepernyokep_utem(app);
             if nagy_erkezett {
+                // az ütem a teljes sort kiüríti: előbb hívva a várt képet is elvinné
+                self.kepernyokep_utem(app);
                 return Ok(());
             }
         }
@@ -135,15 +141,7 @@ pub(super) fn feldolgoz_eredmenyt(
             eredeti,
         } => {
             let allapot = allapot.borrow();
-            if let Some(aktualis_id) = allapot.nezett.filter(|&aktualis_id| {
-                allapot.fotok.get(aktualis_id) == Some(&foto)
-                    && allapot.nagy_kep_sorszam() == megnyitas_sorszam
-            }) {
-                if aktualis_id != id {
-                    naplo(&format!(
-                        "nagy kép sorszáma mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
-                    ));
-                }
+            if let Some(aktualis_id) = nezett_megnyitas(&allapot, &foto, megnyitas_sorszam, id) {
                 match filters_hiba {
                     Some(hiba) => app
                         .global::<HibasavAllapot>()
