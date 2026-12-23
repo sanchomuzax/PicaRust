@@ -279,10 +279,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuViewLibraryView".to_string());
     // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
     vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));
-    // Windowson a lemezről törlés a rendszer lomtárának bekötéséig tiltott (#600)
-    if !cfg!(windows) {
-        vart_elo.insert("menuFileDelete".to_string());
-    }
+    vart_elo.insert("menuFileDelete".to_string());
     // a Nézőben az Átnevezés mindkét tétele a mutatott képre él (#599)
     vart_elo.insert("menuFileRename".to_string());
     vart_elo.insert("menuBatchRename".to_string());

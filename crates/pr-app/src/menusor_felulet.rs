@@ -237,8 +237,8 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     }
 }
 
-fn torles_engedelyezett(windows: bool, album: bool, nezo: bool, kijeloles: bool) -> bool {
-    !windows && !album && (nezo || kijeloles)
+fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
+    !album && (nezo || kijeloles)
 }
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
@@ -279,7 +279,6 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::LemezenKereses(Cel::HelyiMappa) => !allapot.nezo_nyitva,
         Parancs::LemezenKereses(Cel::Kepek) => allapot.nezo_nyitva || allapot.van_kijeloles,
         Parancs::LemezrolTorles => torles_engedelyezett(
-            cfg!(windows),
             allapot.album_nezet,
             allapot.nezo_nyitva,
             allapot.van_kijeloles,
@@ -307,7 +306,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
 pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
     if matches!(azonosito, "contextMenuDelete" | "viewerMenuDelete") {
         let allapot = ProgramAllapot::olvas(app);
-        return torles_engedelyezett(cfg!(windows), allapot.album_nezet, true, true);
+        return torles_engedelyezett(allapot.album_nezet, true, true);
     }
     tetel_parancsa(azonosito)
         .is_some_and(|parancs| engedelyezett(&parancs, &ProgramAllapot::olvas(app)))

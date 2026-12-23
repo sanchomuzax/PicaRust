@@ -159,8 +159,8 @@ fn a_kiserok_es_ini_szakaszaik_a_keppel_egyutt_mennek() -> Result<(), String> {
     assert!(ini.contains("[mas.jpg]"), "{ini}");
     let fo_ini = String::from_utf8_lossy(&olvas(&gyoker.join(".picasa.ini"))?).into_owned();
     assert!(
-        !fo_ini.contains("[a.jpg]") && fo_ini.contains("[mas.jpg]"),
-        "a fő kép szakasza maradt: {fo_ini}"
+        fo_ini.contains("[a.jpg]") && fo_ini.contains("[mas.jpg]"),
+        "a kép saját szakasza elveszett: {fo_ini}"
     );
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
