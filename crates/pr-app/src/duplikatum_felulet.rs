@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
@@ -97,6 +98,8 @@ pub(crate) struct DuplikatumKezelo {
     hatter_ki: Sender<HatterUzenet>,
     hatter_be: Receiver<HatterUzenet>,
     csoportok: Vec<CsoportAllapot>,
+    /// Állandó csoportmodell: helyben frissül, így a sorok görgetése megmarad.
+    slint_csoportok: Rc<VecModel<DuplikatumCsoport>>,
     belyegek: HashMap<PathBuf, Image>,
     /// A futó keresés alatt feloldott képek: a keresés még láthatta őket, az eredményéből
     /// kimaradnak.
@@ -114,6 +117,9 @@ impl DuplikatumKezelo {
         let (esemeny_ki, esemeny_be) = mpsc::channel();
         bekot(app, &esemeny_ki);
         let (hatter_ki, hatter_be) = mpsc::channel();
+        let slint_csoportok = Rc::new(VecModel::default());
+        app.global::<DuplikatumAllapot>()
+            .set_csoportok(ModelRc::from(Rc::clone(&slint_csoportok)));
         Self {
             generacio: 0,
             keres_folyamatban: false,
@@ -125,6 +131,7 @@ impl DuplikatumKezelo {
             hatter_ki,
             hatter_be,
             csoportok: Vec::new(),
+            slint_csoportok,
             belyegek: HashMap::new(),
             kereses_alatt_feloldott: HashSet::new(),
             rovid_nevek: RovidNevek::default(),
@@ -212,13 +219,14 @@ impl DuplikatumKezelo {
                     hasonlo,
                     megszakitva,
                     hiba,
-                    belyegek,
                 } => {
                     if generacio != self.generacio {
                         continue;
                     }
                     self.keres_folyamatban = false;
-                    self.megszakit = None;
+                    if hiba.is_some() || megszakitva || (pontos.is_empty() && hasonlo.is_empty()) {
+                        self.megszakit = None;
+                    }
                     let kozben_feloldott = std::mem::take(&mut self.kereses_alatt_feloldott);
                     let g = app.global::<DuplikatumAllapot>();
                     g.set_keres_folyamatban(false);
@@ -233,16 +241,29 @@ impl DuplikatumKezelo {
                         continue;
                     }
 
-                    self.belyegek = belyegek
-                        .into_iter()
-                        .map(|(ut, px)| (ut, kep_slintbe(&px)))
-                        .collect();
+                    // a bélyegképek adagokban érkeznek a csoportok után
+                    self.belyegek.clear();
                     // a meglévő fájlokra a háttérszál szűrt; itt csak a memória dönt
                     self.csoportok = csoportok_osszeallitasa(pontos, hasonlo);
                     if !kozben_feloldott.is_empty() {
                         self.feloldottak_kivetele(&kozben_feloldott);
                     }
                     self.slint_csoportok_frissit(app);
+                    // a bélyegkép nélküli találat ebben a körben látható marad
+                    break;
+                }
+                HatterUzenet::Belyegek {
+                    generacio,
+                    belyegek,
+                } => {
+                    if generacio != self.generacio {
+                        continue;
+                    }
+                    for (ut, px) in belyegek {
+                        self.belyegek.insert(ut, kep_slintbe(&px));
+                    }
+                    self.slint_csoportok_frissit(app);
+                    break;
                 }
                 HatterUzenet::MuveletKesz {
                     feloldott,
@@ -260,7 +281,8 @@ impl DuplikatumKezelo {
                         self.slint_csoportok_frissit(app);
                         // a futó keresés még a feloldás előtti állapotot láthatta
                         if self.keres_folyamatban {
-                            self.kereses_alatt_feloldott.extend(feloldott);
+                            self.kereses_alatt_feloldott
+                                .extend(feloldott.iter().cloned());
                         }
                     }
                     // a hiba közben indított új keresés alatt is kiíródik, ahogy a PicasaPy
@@ -269,8 +291,18 @@ impl DuplikatumKezelo {
                         app.global::<DuplikatumAllapot>()
                             .set_hiba_szoveg(utolso_hiba.clone().into());
                     }
-                    if let Some(kerelem) = self.varakozo_muveletek.pop_front() {
+                    // átfedő csoportok esetén a sorban álló kérést az előző művelet már
+                    // részben feloldhatta: az elvitt utak nem adnak hamis hibát
+                    while let Some(mut kerelem) = self.varakozo_muveletek.pop_front() {
+                        if feloldott.contains(&kerelem.megtartando) {
+                            continue;
+                        }
+                        kerelem.torlendok.retain(|ut| !feloldott.contains(ut));
+                        if kerelem.torlendok.is_empty() {
+                            continue;
+                        }
                         self.muvelet_szal_inditasa(app, kerelem);
+                        break;
                     }
                 }
             }
@@ -292,15 +324,9 @@ impl DuplikatumKezelo {
         self.belyegek.clear();
 
         let kijelolt_db = kijelolt_fotok(allapot, kijeloles).count();
-        let felirat = if kijelolt_db >= 2 {
-            format!("Kijelölt képek ({kijelolt_db})")
-        } else {
-            "Kijelölt képek (nincs)".to_owned()
-        };
         let kezdo_hatokor = if kijelolt_db >= 2 { 0 } else { 1 };
 
         let g = app.global::<DuplikatumAllapot>();
-        g.set_kijeloles_felirat(felirat.into());
         g.set_hatokor_index(kezdo_hatokor);
         g.set_keres_folyamatban(false);
         g.set_haladas_szoveg(SharedString::default());
@@ -308,6 +334,24 @@ impl DuplikatumKezelo {
         g.set_hiba_szoveg(SharedString::default());
         self.slint_csoportok_frissit(app);
         g.set_nyitva(true);
+        self.felirat_frissitese(app, allapot, kijeloles);
+    }
+
+    /// A kijelölés felirata a rács mai kijelölését követi, nem csak megnyitáskor.
+    pub(crate) fn felirat_frissitese(
+        &self,
+        app: &AppWindow,
+        allapot: &Allapot,
+        kijeloles: &Kijeloles,
+    ) {
+        let g = app.global::<DuplikatumAllapot>();
+        if !g.get_nyitva() {
+            return;
+        }
+        let felirat = kijeloles_felirata(kijelolt_fotok(allapot, kijeloles).count());
+        if g.get_kijeloles_felirat().as_str() != felirat {
+            g.set_kijeloles_felirat(felirat.into());
+        }
     }
 
     /// Hatókör-váltás kezelése.
@@ -345,6 +389,10 @@ impl DuplikatumKezelo {
                 HatokorCel::Mappa(mappa, allapot_kepek)
             }
         };
+        // az előző találatok bélyegképei nem töltődnek tovább az új keresés alatt
+        if let Some(regi) = self.megszakit.take() {
+            regi.store(true, Ordering::SeqCst);
+        }
         self.generacio = self.generacio.wrapping_add(1);
         let generacio = self.generacio;
         let stop = Arc::new(AtomicBool::new(false));
@@ -599,8 +647,39 @@ impl DuplikatumKezelo {
                 }
             })
             .collect();
-        app.global::<DuplikatumAllapot>()
-            .set_csoportok(ModelRc::new(VecModel::from(slint_csoportok)));
+        // helyben frissül: a modell cseréje után a sorok görgetése is visszaugrik
+        let modell = &self.slint_csoportok;
+        while modell.row_count() > slint_csoportok.len() {
+            modell.remove(modell.row_count() - 1);
+        }
+        for (index, csoport) in slint_csoportok.into_iter().enumerate() {
+            match modell.row_data(index) {
+                None => modell.push(csoport),
+                Some(regi) if !csoport_azonos(&regi, &csoport) => {
+                    modell.set_row_data(index, csoport)
+                }
+                Some(_) => {}
+            }
+        }
+    }
+}
+
+/// Igaz, ha a sor látható tartalma nem változott: ilyenkor a sor érintetlen marad.
+fn csoport_azonos(regi: &DuplikatumCsoport, uj: &DuplikatumCsoport) -> bool {
+    let mut kepek = regi.kepek.iter().zip(uj.kepek.iter());
+    regi.cim == uj.cim
+        && regi.kivalasztott == uj.kivalasztott
+        && regi.kepek.row_count() == uj.kepek.row_count()
+        && kepek.all(|(a, b)| {
+            a.ut == b.ut && a.nev == b.nev && a.belyegkep.size() == b.belyegkep.size()
+        })
+}
+
+fn kijeloles_felirata(db: usize) -> String {
+    if db >= 2 {
+        format!("Kijelölt képek ({db})")
+    } else {
+        "Kijelölt képek (nincs)".to_owned()
     }
 }
 

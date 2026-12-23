@@ -14,7 +14,7 @@ use slint::{ComponentHandle, Model};
 use super::belso_tesztek::MunkaMappa;
 use super::hatter::letezo_csoportok;
 use super::nev::{nev_kozepen_roviditve, NEV_HELY};
-use super::{CsoportAllapot, DuplikatumKezelo, HatterUzenet};
+use super::{kijeloles_felirata, CsoportAllapot, DuplikatumKezelo, HatterUzenet, MuveletKerelem};
 use crate::duplikatum::{HasonloCsoport, PontosCsoport};
 use crate::feladat::Sorban;
 use crate::felulet_generalt::DuplikatumAllapot;
@@ -44,7 +44,6 @@ fn kereses_kesz(generacio: u64, csoportok: Vec<Vec<PathBuf>>) -> HatterUzenet {
         hasonlo: Vec::new(),
         megszakitva: false,
         hiba: None,
-        belyegek: HashMap::new(),
     }
 }
 
@@ -565,4 +564,178 @@ fn a_mappalinken_at_latott_megtartando_fajl_nem_kerul_a_kukaba_630() -> Result<(
 #[test]
 fn a_mappalinken_at_latott_megtartando_fajl_nem_kerul_at_mas_mappaba_630() -> Result<(), String> {
     mappalinkes_feloldas(false)
+}
+
+#[test]
+fn a_csoport_belyegkep_nelkul_is_latszik_majd_a_belyegkep_beepul() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.generacio = 3;
+    let utak = vec![PathBuf::from("egyik.jpg"), PathBuf::from("masik.jpg")];
+    // mindkét üzenet már a sorban áll: egy ütem csak a találatot dolgozza fel
+    kezelo
+        .hatter_ki
+        .send(kereses_kesz(3, vec![utak.clone()]))
+        .map_err(|h| h.to_string())?;
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::Belyegek {
+            generacio: 3,
+            belyegek: HashMap::from([(
+                utak[0].clone(),
+                pr_thumbs::belyegkep::Pixelek {
+                    szel: 2,
+                    mag: 1,
+                    rgb: vec![255, 0, 0, 0, 255, 0],
+                },
+            )]),
+        })
+        .map_err(|h| h.to_string())?;
+    let elso_kep = |app: &AppWindow| {
+        let csoportok = app.global::<DuplikatumAllapot>().get_csoportok();
+        csoportok.row_data(0).and_then(|c| c.kepek.row_data(0))
+    };
+    kezelo.utem(&app);
+    let kep = elso_kep(&app).ok_or("nincs kép a csoportban")?;
+    assert_eq!(
+        kep.belyegkep.size().width,
+        0,
+        "a köztes állapot nem látszott"
+    );
+    kezelo.utem(&app);
+    let kep = elso_kep(&app).ok_or("nincs kép a csoportban")?;
+    assert_eq!(kep.belyegkep.size().width, 2, "a bélyegkép nem épült be");
+    Ok(())
+}
+
+#[test]
+fn a_sorban_allo_atfedo_keres_nem_ad_hamis_hibat() -> Result<(), String> {
+    let munka = MunkaMappa::uj("atfedo-keres")?;
+    let (marad, masik) = (munka.0.join("marad.jpg"), munka.0.join("masik.jpg"));
+    ir(&marad, b"kep")?;
+    ir(&masik, b"kep")?;
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.muvelet_folyamatban = true;
+    kezelo.varakozo_muveletek.push_back(MuveletKerelem {
+        megtartando: marad,
+        torlendok: vec![PathBuf::from("kozos.jpg"), masik.clone()],
+        kukaba: false,
+        gyorstar: None,
+    });
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::MuveletKesz {
+            feloldott: HashSet::from([PathBuf::from("kozos.jpg")]),
+            hibak: Vec::new(),
+            frissek: Vec::new(),
+        })
+        .map_err(|h| h.to_string())?;
+    kezelo.utem(&app);
+    muveletre_var(&mut kezelo, &app)?;
+    assert!(!masik.exists(), "a másik törlendő nem került át");
+    assert!(
+        app.global::<DuplikatumAllapot>()
+            .get_hiba_szoveg()
+            .is_empty(),
+        "hamis hiba"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_felig_sikerult_athelyezes_is_frissit() -> Result<(), String> {
+    // a kép átkerül, de a szakasz átvétele ini-hiba miatt bukik: a frissítés nem maradhat el
+    let munka = MunkaMappa::uj("felig-athelyezes")?;
+    let (marad, mozgo) = (munka.0.join("marad.jpg"), munka.0.join("mozgo.jpg"));
+    ir(&marad, b"kep")?;
+    ir(&mozgo, b"kep")?;
+    ir(&munka.0.join(".picasa.ini"), b"[mozgo.jpg]\nstar=yes\n")?;
+    let cel_mappa = munka.0.join("Duplikátumok");
+    fs::create_dir_all(cel_mappa.join(".picasa.ini.bak")).map_err(|h| h.to_string())?;
+    ir(&cel_mappa.join(".picasa.ini"), b"")?;
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.csoportok = vec![pontos_csoport(vec![marad, mozgo.clone()])];
+    kezelo.duplikatumok_mappaba(&app, 0, None);
+    muveletre_var(&mut kezelo, &app)?;
+    assert!(cel_mappa.join("mozgo.jpg").is_file(), "a kép nem került át");
+    assert!(
+        !app.global::<DuplikatumAllapot>()
+            .get_hiba_szoveg()
+            .is_empty(),
+        "nincs ini-hiba"
+    );
+    assert!(kezelo.csoportok.is_empty(), "a csoport a listában maradt");
+    let friss: Vec<_> = kezelo.frissek.iter().map(|(ut, _)| ut.clone()).collect();
+    assert!(
+        friss.contains(&munka.0) && friss.contains(&cel_mappa),
+        "a forrás- és célmappa nem frissül: {friss:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kijeloles_felirata_a_darabszamot_koveti() {
+    assert_eq!(kijeloles_felirata(0), "Kijelölt képek (nincs)");
+    assert_eq!(kijeloles_felirata(1), "Kijelölt képek (nincs)");
+    assert_eq!(kijeloles_felirata(2), "Kijelölt képek (2)");
+    assert_eq!(kijeloles_felirata(3), "Kijelölt képek (3)");
+}
+
+#[test]
+fn a_megtartando_kattintas_a_gorgetett_sort_nem_ugratja_vissza() -> Result<(), String> {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{LogicalPosition, Rgb8Pixel};
+    let (ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let utak = (0..12)
+        .map(|i| PathBuf::from(format!("kep{i}.jpg")))
+        .collect();
+    kezelo.csoportok = vec![pontos_csoport(utak)];
+    kezelo.slint_csoportok_frissit(&app);
+    let g = app.global::<DuplikatumAllapot>();
+    g.set_hatokor_index(1);
+    g.set_nyitva(true);
+    let rajz = |ablak: &slint::platform::software_renderer::MinimalSoftwareWindow| {
+        slint::platform::update_timers_and_animations();
+        let mut puffer = vec![Rgb8Pixel::default(); 1000 * 680];
+        ablak.request_redraw();
+        ablak.draw_if_needed(|r| {
+            r.render(&mut puffer, 1000);
+        });
+        puffer
+    };
+    let esemenyt = |x: f32, fajta: u8| {
+        let position = LogicalPosition::new(x, 250.0);
+        let button = PointerEventButton::Left;
+        app.window().dispatch_event(match fajta {
+            0 => WindowEvent::PointerPressed { position, button },
+            1 => WindowEvent::PointerMoved { position },
+            _ => WindowEvent::PointerReleased { position, button },
+        });
+        slint::platform::update_timers_and_animations();
+    };
+    rajz(&ablak);
+    esemenyt(700.0, 0);
+    for x in [650.0, 600.0, 550.0, 500.0, 450.0, 400.0] {
+        esemenyt(x, 1);
+    }
+    esemenyt(400.0, 2);
+    let gorgetett = rajz(&ablak);
+    esemenyt(230.0, 0);
+    esemenyt(230.0, 2);
+    let Some(super::DuplikatumEsemeny::Megtartando(ci, ki)) = kezelo.kovetkezo_esemeny() else {
+        return Err("a kattintás nem választott megtartandó képet".to_owned());
+    };
+    assert!(ki > 0, "a sor nem mozdult el, a {ki}. kép jött");
+    kezelo.megtartando(&app, ci, ki);
+    assert_eq!(kezelo.csoportok[0].kivalasztott, ki as usize);
+    let kattintott = rajz(&ablak);
+    let eltero = (220..300)
+        .flat_map(|y| (330..790).map(move |x| y * 1000 + x))
+        .filter(|&i| gorgetett[i] != kattintott[i])
+        .count();
+    assert_eq!(eltero, 0, "a sor elmozdult a kattintásra");
+    Ok(())
 }

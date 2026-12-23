@@ -113,14 +113,68 @@ fn a_gyorstar_kulcsa_a_fajl_mai_allapota_nem_az_index_regi_adata() -> Result<(),
 fn a_megse_a_belyegkep_keszites_alatt_is_megszakit() -> Result<(), String> {
     let utak = HashSet::from([minta("a1.jpg")?, minta("b1.jpg")?, minta("c1.png")?]);
     let mut hivas = 0;
-    let megszakitott = belyegkepek_keszitese(&utak, &HashMap::new(), None, || {
-        hivas += 1;
-        hivas > 1
-    });
-    assert!(megszakitott.is_none());
+    let mut kapott = 0;
+    let teljes = belyegkepek_keszitese(
+        &utak,
+        &HashMap::new(),
+        None,
+        || {
+            hivas += 1;
+            hivas > 1
+        },
+        |adag| kapott += adag.len(),
+    );
+    assert!(!teljes);
     assert_eq!(hivas, 2, "a megszakítás után is készült bélyegkép");
-    let teljes = belyegkepek_keszitese(&utak, &HashMap::new(), None, || false);
-    assert_eq!(teljes.map(|b| b.len()), Some(3));
+    assert_eq!(kapott, 1, "a kész bélyegkép nem ment ki adagban");
+    let mut kapott = 0;
+    let teljes = belyegkepek_keszitese(
+        &utak,
+        &HashMap::new(),
+        None,
+        || false,
+        |adag| kapott += adag.len(),
+    );
+    assert!(teljes);
+    assert_eq!(kapott, 3);
+    Ok(())
+}
+
+#[test]
+fn a_talalatok_a_belyegkepek_elott_erkeznek_es_azok_utolag_tolodnek() -> Result<(), String> {
+    let munka = MunkaMappa::uj("azonnali-talalat")?;
+    let mappa = munka.0.join("Mappa");
+    fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    let mut kepek = Vec::new();
+    for nev in ["egyik.jpg", "masik.jpg"] {
+        let ut = mappa.join(nev);
+        let meret = fs::copy(minta("a1.jpg")?, &ut).map_err(|h| h.to_string())?;
+        kepek.push(KepAdat {
+            ut,
+            mtime_ns: 1,
+            meret,
+        });
+    }
+    let (ki, be) = mpsc::channel();
+    let cel = HatokorCel::TeljesKonyvtar(kepek);
+    keres_hatterszalon(7, cel, false, None, Arc::new(AtomicBool::new(false)), ki);
+    let mut sorrend = String::new();
+    let mut belyeg_db = 0;
+    for uzenet in be.try_iter() {
+        match uzenet {
+            HatterUzenet::KeresesKesz { pontos, .. } => {
+                assert_eq!(pontos.len(), 1, "nem érkezett pontos csoport");
+                sorrend.push('t');
+            }
+            HatterUzenet::Belyegek { belyegek, .. } => {
+                belyeg_db += belyegek.len();
+                sorrend.push('b');
+            }
+            _ => {}
+        }
+    }
+    assert!(sorrend.starts_with('t'), "sorrend: {sorrend}");
+    assert_eq!(belyeg_db, 2, "nem töltődött be mindkét bélyegkép");
     Ok(())
 }
 
@@ -351,7 +405,6 @@ fn a_megszakitott_uj_kereses_megtartja_a_korabbi_talalatokat() -> Result<(), Str
             hasonlo: Vec::new(),
             megszakitva: true,
             hiba: None,
-            belyegek: HashMap::new(),
         })
         .map_err(|h| h.to_string())?;
     kezelo.utem(&app);
@@ -466,7 +519,6 @@ fn tdd630_a_regi_kereses_nem_hozza_vissza_a_mar_feloldott_kepet() -> Result<(), 
             hasonlo: Vec::new(),
             megszakitva: false,
             hiba: None,
-            belyegek: HashMap::new(),
         })
         .map_err(|h| h.to_string())?;
 
@@ -567,14 +619,15 @@ fn tdd630_a_duplikatum_belyegkep_a_picasa_szerkesztesevel_keszul() -> Result<(),
     let szerkesztes = szerkesztesek.olvas(&ut);
     let elvart =
         crate::belyeg_szerkesztes::belyegkep_szerkesztve(&foto, &gyorstar, &szerkesztes, |_| {})?;
-    let kapott = belyegkepek_keszitese(
+    let mut kapott = None;
+    belyegkepek_keszitese(
         &HashSet::from([ut.clone()]),
         &HashMap::from([(ut.clone(), (foto.mtime_ns, foto.meret))]),
         Some(&gyorstar),
         || false,
-    )
-    .and_then(|mut belyegek| belyegek.remove(&ut))
-    .ok_or("nem készült bélyegkép")?;
+        |mut adag| kapott = adag.remove(&ut),
+    );
+    let kapott = kapott.ok_or("nem készült bélyegkép")?;
 
     assert_eq!(
         (kapott.szel, kapott.mag),
