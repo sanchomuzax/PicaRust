@@ -46,6 +46,12 @@ impl Proba {
         Self::uj_beallitassal(magassag, None)
     }
 
+    pub(crate) fn uj_gyorstarral(magassag: u32, gyorstar: PathBuf) -> Result<Self, String> {
+        let mut proba = Self::uj(magassag)?;
+        proba.kezelo.gyorstar = Some(gyorstar);
+        Ok(proba)
+    }
+
     pub(super) fn uj_beallitassal(
         magassag: u32,
         iro: Option<crate::beallitas_tar::BeallitasIro>,
