@@ -405,9 +405,15 @@ fn csak_a_filmszalag_helyen_allo_belyegkep_eredmenye_epiti_ujra_a_sort() -> Resu
             .map_err(|hiba| hiba.to_string())?;
         pad.proba.kezelo.utem(&pad.proba.app);
         let cellan_beluli = pad.proba.app.get_nezo_filmszalag();
-        assert_ne!(
+        // A frissítés a meglévő sort írja át, nem cseréli le a modellt:
+        // így a lenyomás közben érkező bélyegkép sem viszi el a kattintást.
+        assert_eq!(
             kulso, cellan_beluli,
-            "a hét cella egyikének bélyegképe frissüljön"
+            "a hét cella egyikének bélyegképe a meglévő sorban frissüljön"
+        );
+        assert!(
+            cellan_beluli.row_data(3).is_some_and(|cella| cella.van),
+            "a megérkezett bélyegkép látszódjon a cellában"
         );
         Ok(())
     })
@@ -492,6 +498,110 @@ fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), Str
         for (x, y) in [(513.0, 52.0), (850.0, 60.0), (888.0, 60.0)] {
             tiltott_sugo_nem_jelenik_meg(&mut pad.proba, x, y)?;
         }
+        Ok(())
+    })
+}
+
+#[test]
+fn a_belyegkepsor_kattintasa_nem_vesz_el_kozben_erkezo_belyegkepnel() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-filmszalag-kattintas")?;
+        // Lenyomás a következő kép celláján (640 a középső, 671 a következő).
+        let pos = slint::LogicalPosition::new(671.0, 52.0);
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved { position: pos });
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerPressed {
+                position: pos,
+                button: slint::platform::PointerEventButton::Left,
+            });
+        // A lenyomás és a felengedés között megérkezik a cella bélyegképe.
+        pad.proba
+            .kezelo
+            .eredmeny_kuldo()
+            .send(belyegkep_eredmeny(&pad, 1))
+            .map_err(|hiba| hiba.to_string())?;
+        pad.proba.kezelo.utem(&pad.proba.app);
+        let _ = pad.proba.rajzol();
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                position: pos,
+                button: slint::platform::PointerEventButton::Left,
+            });
+        pad.proba.varj("a bélyegképsor kattintása lapoz", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(1)
+        })
+    })
+}
+
+#[test]
+fn a_vorosszem_lapozas_utan_is_nyitva_marad() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-vorosszem-lapozas")?;
+        if let Some(munkas) = &pad.proba.kezelo.szerkeszto_munkas {
+            munkas.modell_beallitasa(pad._alap.0.join("nincs-ilyen-modell.onnx"));
+        }
+        // A Vörösszem csempe valódi kattintással nyit; az automatika lefut.
+        pad.proba.kattint(221.0, 152.0);
+        pad.proba.varj("vörösszem megnyitása", |proba| {
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
+                && proba.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
+        })?;
+        // Lapozás a nyíllal: az eszköz nyitva marad, kijelölés nélkül,
+        // és az automatikus keresés az új képen is lefut.
+        pad.kovetkezo(1)?;
+        pad.proba.varj("vörösszem a nyíl után", |proba| {
+            let g = proba.app.global::<crate::VorosszemAllapot>();
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
+                && proba.app.get_szerkeszto_allapot().szerkesztheto
+                && g.get_talalt() >= 0
+                && g.get_regiok().row_count() == 0
+        })?;
+        // Lapozás billentyűvel.
+        pad.proba.jobb_nyil();
+        pad.proba.varj("vörösszem a billentyű után", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(2)
+                && proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
+                && proba.app.get_szerkeszto_allapot().szerkesztheto
+                && proba.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
+        })?;
+        // Lapozás bélyegképre kattintással: a következő cella a 3. kép.
+        pad.proba.kattint(671.0, 52.0);
+        pad.proba.varj("vörösszem a bélyegképsor után", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(3)
+                && proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
+                && proba.app.get_szerkeszto_allapot().szerkesztheto
+                && proba.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
+        })?;
+        // Az Előnézet állása lapozáskor megmarad, és olvashatatlan képen az Esc
+        // előbb az eszközt, aztán a nézőt zárja be.
+        pad.proba
+            .app
+            .invoke_szerkeszto_esemeny("redeye-preview".into(), 0.0);
+        let rejtve = |proba: &Proba| {
+            proba
+                .app
+                .global::<crate::VorosszemAllapot>()
+                .get_keretek_rejtve()
+        };
+        assert!(rejtve(&pad.proba), "az Előnézet nem kapcsolt át");
+        std::fs::write(&pad.fotok[4].ut, b"nem kep").map_err(|hiba| hiba.to_string())?;
+        pad.proba.jobb_nyil();
+        pad.proba.varj("lapozás az olvashatatlan képre", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(4)
+        })?;
+        assert!(rejtve(&pad.proba), "az Előnézet állása elveszett");
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "");
+        assert!(pad.proba.app.get_nezo_nyitva());
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(!pad.proba.app.get_nezo_nyitva(), "az Esc beragadt");
         Ok(())
     })
 }

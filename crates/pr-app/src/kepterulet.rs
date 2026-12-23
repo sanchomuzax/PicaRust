@@ -56,9 +56,69 @@ pub(crate) fn dekodolasi_cel(meret: (u32, u32)) -> (u16, u32, u32) {
     (legalabb, szel, mag)
 }
 
+/// A vágás miatt felnagyított doboz hosszabb oldalának korlátja (PicasaPy `_MAX_PREVIEW_EDGE`).
+const VAGOTT_OLDAL_MAX: u32 = 2560;
+
+/// A vágatlan forráskép doboza: a vágás a képnek csak egy részét hagyja meg, ezért a
+/// kivágott rész akkor tölti ki a képterületet, ha a teljes kép ugyanennyivel nagyobb
+/// (#627). Vágás nélkül vagy hibás téglalapnál a doboz változatlan.
+pub(crate) fn vagott_doboz(doboz: (u32, u32), lanc: &str, crop: Option<&str>) -> (u32, u32) {
+    let keret = pr_render::vagas::tenyleges_lepesek(lanc, crop)
+        .iter()
+        .rev()
+        .find(|lepes| lepes.nev == "crop64")
+        .and_then(|lepes| lepes.parameterek.first())
+        .and_then(|nyers| crate::szerkeszto_vagas::rect64_dekodol(nyers));
+    let Some(keret) = keret else {
+        return doboz;
+    };
+    let nagyobb = |oldal: u32, resz: f64| {
+        let teljes = (f64::from(oldal) / resz.clamp(f64::EPSILON, 1.0)).ceil();
+        (teljes.min(f64::from(VAGOTT_OLDAL_MAX)) as u32).max(oldal)
+    };
+    (
+        nagyobb(doboz.0, keret.jobb - keret.bal),
+        nagyobb(doboz.1, keret.also - keret.felso),
+    )
+}
+
 #[cfg(test)]
 mod tesztek {
-    use super::{beallit, dekodolasi_cel, fizikai, utolso};
+    use super::{beallit, dekodolasi_cel, fizikai, utolso, vagott_doboz};
+
+    /// A középső negyed: mindkét irányban a kép fele.
+    const FEL: &str = "rect64(40004000c000c000)";
+
+    #[test]
+    fn a_vagas_aranyaban_no_a_forraskep_doboza() {
+        let lanc = "crop64=1,40004000c000c000;";
+        assert_eq!(vagott_doboz((692, 456), lanc, Some(FEL)), (1384, 912));
+        assert_eq!(
+            vagott_doboz((692, 456), lanc, Some("rect64(00000000ffff8000)")),
+            (693, 912),
+            "csak a vágott irányban"
+        );
+    }
+
+    #[test]
+    fn vagas_nelkul_es_hibas_teglalapnal_a_doboz_valtozatlan() {
+        let lanc = "crop64=1,40004000c000c000;";
+        assert_eq!(vagott_doboz((692, 456), "", None), (692, 456));
+        // a crop kulcs nélküli lépés nem vág, csak előzmény
+        assert_eq!(vagott_doboz((692, 456), lanc, None), (692, 456));
+        assert_eq!(
+            vagott_doboz((692, 456), lanc, Some("rect64(c000c00040004000)")),
+            (692, 456)
+        );
+    }
+
+    #[test]
+    fn apro_vagasnal_a_doboz_legfeljebb_2560_de_a_kepteruletnel_nem_kisebb() {
+        let lanc = "crop64=1,1000100011001100;";
+        let apro = Some("rect64(1000100011001100)");
+        assert_eq!(vagott_doboz((692, 456), lanc, apro), (2560, 2560));
+        assert_eq!(vagott_doboz((3280, 2068), lanc, apro), (3280, 2560));
+    }
 
     #[test]
     fn kettes_scale_factor_mellett_a_fizikai_meret_a_logikai_ketszerese() {

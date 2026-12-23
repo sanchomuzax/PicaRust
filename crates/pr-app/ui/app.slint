@@ -376,7 +376,12 @@ export component AppWindow inherits Window {
                 return accept;
             }
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
-            if (DuplikatumAllapot.nyitva) { return accept; }
+            if (DuplikatumAllapot.nyitva) {
+                if (event.text == Key.Escape && DuplikatumAllapot.hatokor-lenyitva) {
+                    DuplikatumAllapot.hatokor-lenyitva = false;
+                }
+                return accept;
+            }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
             if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) {
                 if (AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }

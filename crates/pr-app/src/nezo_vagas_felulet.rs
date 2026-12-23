@@ -55,6 +55,21 @@ pub(super) fn vagas_allapot_szinkron(
         szerkeszto.javaslat_kerese();
         vagas.set_javaslatok(Rc::new(VecModel::default()).into());
     }
+    // Lapozás után a nyitva maradt Vörösszem az új képen indul újra,
+    // ahogy a PicasaPy enterRedeyeTool hívása képváltáskor: a mentett
+    // kézi régiók a pufferbe kerülnek, az automatikus keresés lefut,
+    // ini nem íródik. Más hívóknál az eszköz nem Vörösszem, így ez
+    // csak a képbetöltés utáni szinkronban fut le.
+    if szerkeszto.aktiv_eszkoz() == "redeye" {
+        let keres = szerkeszto.vorosszem_nyitas();
+        let lanc = szerkeszto.lanc().to_owned();
+        match (munkas, szerkeszto.kep_id(), szerkeszto.elonezet()) {
+            (Some(munkas), Some(id), Some(eredeti)) => {
+                vorosszem_keres_inditasa(app, szerkeszto, munkas, id, eredeti, keres, lanc);
+            }
+            _ => vorosszem_szinkron(app, szerkeszto),
+        }
+    }
 }
 
 /// A PicasaPy-hoz hasonlóan a régi javaslatok eltűnnek, és az új a háttérből érkezik: a nyers
@@ -109,6 +124,13 @@ pub(super) fn javaslatok_erkeztek(
         .collect();
     app.global::<VagasAllapot>()
         .set_javaslatok(Rc::new(VecModel::from(lista)).into());
+}
+
+/// Szerkeszthető forrás nélküli képen (videó, olvashatatlan fájl) bezárja a nyitott eszközt.
+pub(super) fn forras_nelkuli_megse(app: &AppWindow, szerkeszto: &mut Szerkeszto) {
+    szerkeszto.eszkoz_bezarasa_forras_nelkul();
+    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+    vorosszem_szinkron(app, szerkeszto);
 }
 
 /// A Vörösszem puffer állapotát a Slint globális objektumba másolja: a panel

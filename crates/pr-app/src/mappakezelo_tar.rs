@@ -377,77 +377,10 @@ pub(super) fn ujakat_beolvas(
 /// A kért mappa a képtár útvonala alatt van. Külön függvény, hogy a Windows mentett alakjainak
 /// összevetése fájlrendszer nélkül is próbálható legyen.
 fn keptar_gyoker_alatt(ut: &Path, gyoker: &Path) -> bool {
-    if cfg!(windows) || windows_alaku(ut) || windows_alaku(gyoker) {
-        let (Some((ut_gyoker, ut_reszek)), Some((gyoker_gyoker, gyoker_reszek))) =
-            (windows_utvonal(ut), windows_utvonal(gyoker))
-        else {
-            return false;
-        };
-        ut_gyoker == gyoker_gyoker
-            && gyoker_reszek.len() <= ut_reszek.len()
-            && gyoker_reszek
-                .iter()
-                .zip(&ut_reszek)
-                .all(|(gyoker_resz, ut_resz)| gyoker_resz == ut_resz)
-    } else {
-        ut.starts_with(gyoker)
-    }
-}
-
-fn windows_alaku(ut: &Path) -> bool {
-    let szoveg = ut.to_string_lossy();
-    szoveg.contains('\\') || szoveg.as_bytes().get(1).is_some_and(|jel| *jel == b':')
-}
-
-/// A Windows gyökér-előtagja és komponensei egységesen kisbetűs, elválasztótól független alakban.
-fn windows_utvonal(ut: &Path) -> Option<(String, Vec<String>)> {
-    let szoveg = ut.to_string_lossy().replace('/', "\\");
-    let szoveg = if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
-        format!(r"\\{maradek}")
-    } else if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
-        maradek.to_owned()
-    } else {
-        szoveg
-    };
-
-    let (gyoker, komponensek) = if let Some(maradek) = szoveg.strip_prefix(r"\\") {
-        let mut reszek = maradek.split('\\').filter(|resz| !resz.is_empty());
-        let gep = reszek.next()?;
-        let megosztas = reszek.next()?;
-        (
-            format!(r"\\{}\{}\", gep.to_lowercase(), megosztas.to_lowercase()),
-            reszek.collect::<Vec<_>>(),
-        )
-    } else if szoveg.as_bytes().get(1) == Some(&b':') {
-        let meghajto = szoveg[..2].to_lowercase();
-        let maradek = &szoveg[2..];
-        if let Some(maradek) = maradek.strip_prefix('\\') {
-            (format!(r"{meghajto}\"), maradek.split('\\').collect())
-        } else {
-            (meghajto, maradek.split('\\').collect())
-        }
-    } else if let Some(maradek) = szoveg.strip_prefix('\\') {
-        ("\\".to_owned(), maradek.split('\\').collect())
-    } else {
-        (String::new(), szoveg.split('\\').collect())
-    };
-
-    let mut reszek: Vec<String> = Vec::new();
-    for resz in komponensek
-        .into_iter()
-        .filter(|resz| !resz.is_empty() && *resz != ".")
-    {
-        if resz == ".." {
-            if reszek.last().is_some_and(|utolso| utolso != "..") {
-                reszek.pop();
-            } else if gyoker.is_empty() {
-                reszek.push("..".to_owned());
-            }
-        } else {
-            reszek.push(resz.to_lowercase());
-        }
-    }
-    Some((gyoker, reszek))
+    let ut = ut.to_string_lossy();
+    let gyoker = gyoker.to_string_lossy();
+    crate::mappakezelo_utvonalak::windows_alatt(&ut, &gyoker)
+        .unwrap_or_else(|| Path::new(ut.as_ref()).starts_with(Path::new(gyoker.as_ref())))
 }
 
 pub(super) fn mentes_vegrehajtasa(

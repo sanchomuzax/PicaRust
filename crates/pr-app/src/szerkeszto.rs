@@ -109,7 +109,7 @@ impl Szerkeszto {
         self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         self.vorosszem_puffer_torlese();
         self.finom_latogatas_lezar();
-        if self.aktiv_eszkoz != "crop" && self.aktiv_eszkoz != "retouch" {
+        if !matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
             self.aktiv_eszkoz.clear();
         }
         self.forras_meret = (1, 1);
@@ -169,7 +169,7 @@ impl Szerkeszto {
         }
         let eredeti: Elonezet = eredeti.into();
         let verzio = self.verzio;
-        let aktiv = if self.aktiv_eszkoz == "crop" || self.aktiv_eszkoz == "retouch" {
+        let aktiv = if matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
             self.aktiv_eszkoz.clone()
         } else {
             String::new()
@@ -179,7 +179,10 @@ impl Szerkeszto {
         let minta_generacio = self.minta_generacio.wrapping_add(1);
         let javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         let (retouch_csuszka, retouch_ecset) = (self.retouch_csuszka, self.retouch_ecset);
+        let vorosszem = std::mem::take(&mut self.vorosszem);
         *self = Self::betolt(kep_id, lanc);
+        self.vorosszem = vorosszem;
+        self.vorosszem_puffer_torlese();
         self.retouch_csuszka = retouch_csuszka;
         self.retouch_ecset = retouch_ecset;
         self.minta_generacio = minta_generacio;
@@ -424,7 +427,7 @@ impl Szerkeszto {
             .deritofeny_latogatas_alap
             .as_deref()
             .unwrap_or(&self.lanc);
-        fill_lanc(alap, ertek)
+        fill_lanc(alap, &ertek)
     }
 
     /// Egérfelengedéskor rögzíti az új réteget; a látogatás későbbi húzásai azt frissítik.
@@ -432,23 +435,25 @@ impl Szerkeszto {
         let ertek = normalizalt_fill(ertek);
         let ertek_szam = ertek.parse().unwrap_or(0.0);
         let uj_lanc = if ertek_szam == 0.0 {
-            fill_lanc(&self.lanc, ertek)
+            fill_lanc(&self.lanc, &ertek)
         } else {
             let alap = self
                 .deritofeny_latogatas_alap
                 .as_deref()
                 .unwrap_or(&self.lanc);
-            fill_lanc(alap, ertek)
+            fill_lanc(alap, &ertek)
         };
         if uj_lanc == self.lanc {
-            self.deritofeny_elonezet = None;
+            let mas = self.deritofeny_elonezet.take();
+            if mas.is_some_and(|elozo| normalizalt_fill(elozo) != ertek) {
+                self.verzio = self.verzio.wrapping_add(1);
+            }
             self.deritofeny_megszakitas_elotti = None;
             self.deritofeny_csuszka = if self.deritofeny_latogatas_alap.is_some() {
                 fill_ertek(&self.lanc).unwrap_or(0.0)
             } else {
                 0.0
             };
-            self.verzio = self.verzio.wrapping_add(1);
             return false;
         }
         if ertek_szam == 0.0 || self.deritofeny_latogatas_alap.is_none() {
@@ -585,7 +590,7 @@ fn normalizalt_fill(ertek: f64) -> String {
     format!("{ertek:.6}")
 }
 
-fn fill_lanc(lanc: &str, ertek: String) -> String {
+fn fill_lanc(lanc: &str, ertek: &str) -> String {
     if ertek.parse::<f64>().unwrap_or(0.0) == 0.0 {
         return lanc
             .split_inclusive(';')

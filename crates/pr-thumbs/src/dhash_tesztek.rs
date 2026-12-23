@@ -76,6 +76,37 @@ fn a_nagy_es_elforgatott_jpeg_dhash_egyezik_a_picasapy_merteivel() -> Result<(),
     Ok(())
 }
 
+/// A PicasaPy `compute_dhash` mért értéke a `c1.png` mintára és annak BMP, GIF, TIFF
+/// és WebP alakjára is ugyanaz (mérve a PicasaPy futtatásával, #681).
+#[test]
+fn a_bmp_gif_tiff_es_webp_dhash_egyezik_a_picasapy_mertevel() -> Result<(), String> {
+    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let tmp = munkafa
+        .join(".tmp")
+        .join(format!("dhash-formatumok-{}", std::process::id()));
+    if tmp.exists() {
+        std::fs::remove_dir_all(&tmp).map_err(|h| h.to_string())?;
+    }
+    std::fs::create_dir_all(&tmp).map_err(|h| h.to_string())?;
+    let forras = picasapy_minta_mappa()?.join("minta/c1.png");
+    let kep = image::open(&forras).map_err(|h| h.to_string())?.into_rgb8();
+    let vart = 2_264_993_957_462_016_u64;
+    let mut eredmenyek = Vec::new();
+    for nev in ["c1.bmp", "c1.gif", "c1.tif", "c1.webp"] {
+        let ut = tmp.join(nev);
+        kep.save(&ut).map_err(|h| h.to_string())?;
+        eredmenyek.push((nev, compute_dhash(&ut)));
+    }
+    std::fs::remove_dir_all(&tmp).map_err(|h| h.to_string())?;
+    for (nev, kapott) in eredmenyek {
+        assert_eq!(kapott, Some(vart), "eltérő dHash: {nev}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_nem_letezo_vagy_ures_fajl_none_dhasht_ad() -> Result<(), String> {
     let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
