@@ -242,7 +242,12 @@ export component EffektParamPanel inherits Rectangle {
     callback param-spektrum(int, float, float);
     callback alkalmaz();
     callback megse();
-    width: 280px; background: #e2e2e2;
+    // A tartalom látható magassága: a PicasaPyban a hisztogramdoboz takarja a panel alját,
+    // itt a tartalom a doboz tetejénél ér véget, és az egérkerék görgeti. A színválasztó
+    // a panel teljes magasságában, a doboz fölött is látszik.
+    in property <length> latszo-magassag: self.height;
+    width: 280px;
+    background: #00000000;
     // a mutató alatt bezárt előző panel súgója nem maradhat kint
     init => { EffektAllapot.param-sugo = ""; }
     property <int> aktiv-szin: -1;
@@ -297,7 +302,7 @@ export component EffektParamPanel inherits Rectangle {
     }
 
     Flickable {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        x: 0px; y: 0px; width: parent.width; height: min(parent.height, root.latszo-magassag);
         viewport-width: self.width; viewport-height: content.preferred-height; interactive: false;
         content := VerticalLayout {
             x: 0px; y: 0px; width: parent.width;

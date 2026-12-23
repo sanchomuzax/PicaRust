@@ -1,0 +1,140 @@
+// A képnéző alsó hisztogram- és fényképezőgép-adat doboza (#611).
+export struct KameraInfoSor {
+    bal: string,
+    jobb: string,
+}
+
+// A kameraadat olvasásának állapota: megnyitáskor hamis, a háttérszál válaszára igaz. A
+// "Nincs elérhető EXIF-adat." csak lezárult olvasás után látszik, betöltés közben nem (a
+// PicasaPy az EXIF-et megnyitáskor azonnal olvassa, ott nincs köztes állapot).
+export global HisztogramAllapot {
+    in property <bool> kamera-olvasva: false;
+}
+
+// A kamerasáv egy cellája. A PicasaPy Qt-je a 10 px-es betűt a képpontrácshoz igazítva
+// függőlegesen megnyújtja (a kisbetű 5,35 helyett 6, a nagybetű 7,1 helyett 8 képpont magas),
+// a sor szélességét viszont a 10 px-es méret adja. A Slint csak arányosan nagyít, ezért a
+// látható szöveg 11 px-es, a betűköze pedig annyival szűkebb, hogy a sor a 10 px-es mérő
+// szélességéhez igazodjon. A 0,095-ös szorzó a PicasaPy képéhez mért legkisebb eltérésé
+// (referencia/picasapy-hisztogram-exif). A cella magasságát és a tördelést az átlátszó,
+// 10 px-es mérő adja, ahogy a PicasaPy sorai is 14 képpontosak.
+component KameraCella inherits Text {
+    in property <bool> tordel;
+
+    min-height: 14px;
+    max-height: 28px;
+    font-size: 10px;
+    color: transparent;
+    wrap: root.tordel ? word-wrap : no-wrap;
+    overflow: elide;
+    horizontal-alignment: left;
+    vertical-alignment: top;
+
+    Text {
+        x: 0px;
+        // a 11 px-es sor alapvonala így esik a mért 10 px-es sor alapvonalára
+        y: -1px;
+        width: parent.width;
+        // egy 11 px-es sor 15 képpont magas: a 14 képpontos cellába csak így fér ki
+        height: parent.height * 15 / 14 + 1px;
+        text: root.text;
+        font-size: 11px;
+        letter-spacing: -0.095 * root.preferred-width / max(1, root.text.character-count);
+        color: #1c1b19;
+        wrap: root.wrap;
+        overflow: elide;
+        horizontal-alignment: left;
+        vertical-alignment: top;
+    }
+}
+
+export component HistogramBox inherits Rectangle {
+    in property <image> kep;
+    in property <string> kamera-bal;
+    in property <string> kamera-jobb;
+    in property <[KameraInfoSor]> kamera-sorok;
+    // Az effektfülön a doboz elnyeli a kattintást és a rámutatást: az alá került, takart csempe
+    // nem érhető el rajta keresztül (#611). Más eszköznél a doboz alatti vezérlő elérhető marad.
+    in property <bool> elnyel;
+
+    width: 238px;
+    height: 144px;
+    background: #e2e2e2;
+    border-width: 1px;
+    border-color: #b5b5b5;
+    border-radius: 3px;
+
+    TouchArea { enabled: root.elnyel; }
+
+    // A PicasaPy címe a 13,4 → 226,15 dobozban függőlegesen középen áll, és a sora kilóg
+    // belőle. Itt a doboz a teljes sort befogja, levágás nélkül: 11 px-es dobozban,
+    // levágással a Slint egyetlen sort sem rajzol ki. A középre igazított Slint-szöveg
+    // 1 képponttal feljebb ül a Qt-énál, ezért a doboz 1 képponttal lejjebb kezdődik:
+    // így a betűk a PicasaPy mért sorain (a doboz 4-14. során) állnak.
+    Text {
+        x: 13px;
+        y: 3px;
+        width: 213px;
+        height: 15px;
+        text: "Hisztogram és fényképezőgép-adatok";
+        font-size: 11px;
+        color: #1c1b19;
+        vertical-alignment: center;
+    }
+
+    Image {
+        x: 13px;
+        y: 25px;
+        width: 213px;
+        height: 59px;
+        source: root.kep;
+        image-fit: fill;
+    }
+
+    Rectangle {
+        x: 13px;
+        y: 82px;
+        width: 213px;
+        height: 41px;
+        clip: true;
+        background: transparent;
+
+        if HisztogramAllapot.kamera-olvasva && root.kamera-bal == "" && root.kamera-jobb == "": Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: "Nincs elérhető EXIF-adat.";
+            font-size: 10px;
+            font-italic: true;
+            color: #1c1b19;
+            horizontal-alignment: left;
+            vertical-alignment: top;
+        }
+
+        if root.kamera-bal != "" || root.kamera-jobb != "": VerticalLayout {
+            x: 0px;
+            y: 1px;
+            width: parent.width;
+            spacing: 1px;
+
+            for sor in root.kamera-sorok: HorizontalLayout {
+                width: parent.width;
+                spacing: 6px;
+
+                KameraCella {
+                    width: 138px;
+                    text: sor.bal;
+                    tordel: true;
+                }
+
+                KameraCella {
+                    width: 69px;
+                    text: sor.jobb;
+                    // a PicasaPy jobb oszlopa nem tördel, csak a végén rövidül
+                    tordel: false;
+                }
+            }
+        }
+    }
+}

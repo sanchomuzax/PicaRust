@@ -267,6 +267,13 @@ impl Szerkeszto {
         self.kirajzolt_verzio = self.kirajzolt_verzio.max(verzio);
     }
 
+    /// Igaz, ha a betöltés óta már kirajzolódott szerkesztett előnézet: a késve érkező nyitási
+    /// görbe ekkor már nem a látható képé. A puszta renderkérés ehhez kevés: ha az a render
+    /// hibát ad, továbbra is a nyitási kép látszik, és a görbéje nem veszhet el.
+    pub(crate) fn szerkesztett_kep_latszik(&self) -> bool {
+        self.kirajzolt_verzio > self.betoltes_verzio
+    }
+
     pub(crate) fn feluleti_allapot(&self) -> SzerkesztoAllapot {
         let fill = self.deritofeny_elonezet.unwrap_or(self.deritofeny_csuszka);
         let finom = self.finom_csuszkak();
@@ -326,6 +333,12 @@ impl Szerkeszto {
     #[cfg(test)]
     pub(crate) fn render_kesz(&self) -> bool {
         self.kirajzolt_verzio >= self.verzio
+    }
+
+    /// Próbák hibaüzenetéhez: a legutóbbi, a betöltéskori és a kirajzolt render-sorszám.
+    #[cfg(test)]
+    pub(crate) fn verziok(&self) -> (u64, u64, u64) {
+        (self.verzio, self.betoltes_verzio, self.kirajzolt_verzio)
     }
 
     pub(crate) fn vagatlan_lanc(&self) -> String {

@@ -269,14 +269,7 @@ impl RenderSor {
             )
         }));
         let kuld = |kep, figyelmeztetes| {
-            self.eredmeny_ki
-                .send(Eredmeny::SzerkesztoKep {
-                    id,
-                    verzio,
-                    kep,
-                    figyelmeztetes,
-                })
-                .is_ok()
+            crate::hisztogram::elonezet_kuldese(&self.eredmeny_ki, id, verzio, kep, figyelmeztetes)
         };
         match szamolas {
             // elavult: az újabb kérés képe jön helyette

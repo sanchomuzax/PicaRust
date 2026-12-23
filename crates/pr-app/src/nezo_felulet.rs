@@ -14,7 +14,7 @@ use super::{
     Kezelo,
 };
 use crate::beallitas_tar::BeallitasIro;
-use crate::munkasok::{Eredmeny, Foto};
+use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
@@ -22,7 +22,8 @@ use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 
 #[path = "nezo_meret_figyelo.rs"]
 mod meret_figyelo;
-pub(super) use meret_figyelo::NezoMeretFigyelo;
+use meret_figyelo::nezett_megnyitas;
+pub(super) use meret_figyelo::{meretfigyelo_utem, NezoMeretFigyelo};
 
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
@@ -56,34 +57,6 @@ pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa
 pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
-
-pub(super) fn meretfigyelo_utem(kezel: &mut super::Kezelo, app: &AppWindow) {
-    kezel.meretfigyelo.ellenoriz(
-        app,
-        &kezel.allapot,
-        &kezel.szerkeszto,
-        kezel.szerkeszto_munkas.as_ref(),
-    );
-}
-
-/// A háttérválasz csak a még nézett kép legutóbbi megnyitásához tartozhat. Visszaadja a kép
-/// mostani sorszámát, amely mappaváltozás után eltérhet a kéréskoritól.
-fn nezett_megnyitas(
-    allapot: &Allapot,
-    foto: &Foto,
-    megnyitas_sorszam: u64,
-    keres_id: usize,
-) -> Option<usize> {
-    let id = allapot.nezett.filter(|&id| {
-        allapot.fotok.get(id) == Some(foto) && allapot.nagy_kep_sorszam() == megnyitas_sorszam
-    })?;
-    if id != keres_id {
-        naplo(&format!(
-            "nagy kép sorszáma mappaváltozás miatt eltolódott: {keres_id} -> {id}"
-        ));
-    }
-    Some(id)
-}
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -120,8 +93,9 @@ impl Kezelo {
                 .map_err(|h| format!("a megnyitott nagy kép nem érkezett meg: {h}"))?;
             let nagy_erkezett = matches!(eredmeny, Eredmeny::Nagy { .. });
             self.egy_eredmeny(app, eredmeny);
-            self.kepernyokep_utem(app);
             if nagy_erkezett {
+                // az ütem a teljes sort kiüríti: előbb hívva a várt képet is elvinné
+                self.kepernyokep_utem(app);
                 return Ok(());
             }
         }
@@ -203,17 +177,52 @@ pub(super) fn feldolgoz_eredmenyt(
             verzio,
             kep,
             figyelmeztetes,
+            hisztogram,
         } => {
             if szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
                 match kep {
                     Ok(kep) => {
                         szerkeszto.borrow_mut().kep_kirajzolva(verzio);
                         app.set_nezo_kep(kep_slintbe(&kep));
+                        if let Some(gorbe) = hisztogram {
+                            app.set_hisztogram_kep(kep_slintbe(&gorbe));
+                        }
                         szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes);
                     }
                     Err(hiba) => szerkeszto_mentes::elonezet_uzenet(app, Some(hiba)),
                 }
             }
+            None
+        }
+        Eredmeny::NagyHisztogram {
+            megnyitas_sorszam,
+            foto,
+            kep,
+        } => {
+            crate::hisztogram::nyitasi_gorbe_erkezett(
+                app,
+                &allapot.borrow(),
+                &szerkeszto.borrow(),
+                megnyitas_sorszam,
+                &foto,
+                &kep,
+            );
+            None
+        }
+        Eredmeny::KameraAdat {
+            megnyitas_sorszam,
+            foto,
+            bal,
+            jobb,
+        } => {
+            crate::hisztogram::kamera_adat_erkezett(
+                app,
+                &allapot.borrow(),
+                megnyitas_sorszam,
+                &foto,
+                &bal,
+                &jobb,
+            );
             None
         }
         Eredmeny::SzerkesztoMentes {
@@ -305,6 +314,7 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        crate::hisztogram::doboz_uritese(app);
         filmszalag_frissites(app, allapot);
         szerkeszto.borrow_mut().betoltes_kezdese(id);
         frissit_effekt_param_panel(app, &szerkeszto.borrow());

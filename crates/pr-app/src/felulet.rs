@@ -482,7 +482,9 @@ impl Kezelo {
                 nezo_felulet::kepalairas::mentes_kesz(app, &self.allapot, mentes),
             ),
             Eredmeny::Nagy { .. }
+            | Eredmeny::NagyHisztogram { .. }
             | Eredmeny::SzerkesztoKep { .. }
+            | Eredmeny::KameraAdat { .. }
             | Eredmeny::SzerkesztoMentes { .. }
             | Eredmeny::VagasJavaslatok { .. }
             | Eredmeny::VorosszemAuto { .. }

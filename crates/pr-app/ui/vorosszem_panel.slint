@@ -242,6 +242,32 @@ export component VorosszemPanel inherits Rectangle {
     }
 }
 
+// A panel vágott, görgethető kerete: a fülsáv aljától a hisztogramdoboz tetejéig tart, így a
+// hosszabb szövegállapot gombjai nem a doboz alá kerülnek, hanem az egérkerékkel érhetők el.
+export component VorosszemKeret inherits Flickable {
+    in property <bool> aktiv;
+    callback esemeny(string, float);
+
+    visible: root.aktiv;
+    viewport-width: self.width;
+    viewport-height: max(self.height, panel.y + panel.height);
+    interactive: false;
+    // rövidebb szövegállapot vagy magasabb ablak után a görgetés a határok közé tér vissza
+    changed viewport-height => {
+        self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+    }
+    changed height => {
+        self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+    }
+    // az eszköz minden megnyitása a panel tetejéről indul
+    changed aktiv => { self.viewport-y = 0px; }
+
+    panel := VorosszemPanel {
+        y: 10px;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+}
+
 // A képen húzott kijelölés és a rögzített keretek. A puszta kattintás a
 // kereten törlés, kívül néma no-op; a húzás új régiót ad.
 export component VorosszemRegey inherits Rectangle {

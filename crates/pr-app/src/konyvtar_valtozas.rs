@@ -500,13 +500,14 @@ impl Kezelo {
                     drop(szerkeszto);
                     app.set_nezo_cim(foto.ut.display().to_string().into());
                     app.set_nezo_kep(Image::default());
+                    crate::hisztogram::doboz_uritese(app);
                     let (sorszam, szerkesztes) = {
                         let mut allapot = self.allapot.borrow_mut();
                         let sorszam = allapot.nagy_kep_sorszam_novel();
                         let szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
                         (sorszam, szerkesztes)
                     };
-                    munkasok::nagy_kep(
+                    crate::hisztogram::megnyitott_kep_betoltese(
                         *id,
                         sorszam,
                         foto.clone(),
@@ -522,6 +523,7 @@ impl Kezelo {
                 drop(szerkeszto);
                 app.set_nezo_cim(String::new().into());
                 app.set_nezo_kep(Image::default());
+                crate::hisztogram::doboz_uritese(app);
             }
         }
         if app.get_nezo_nyitva() {

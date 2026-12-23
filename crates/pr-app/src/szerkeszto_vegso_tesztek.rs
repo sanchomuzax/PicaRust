@@ -8,7 +8,7 @@ use pr_scan::Valtozasok;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 
-use super::{foto_iras, Proba, VARAKOZAS};
+use super::{foto_iras, kovetkezo, Proba, VARAKOZAS};
 use crate::felulet::{oldalsav_felulet, racs_felulet};
 use crate::munkasok::{Eredmeny, Mappa};
 use crate::MenuAllapot;
@@ -133,17 +133,14 @@ fn tdd546_0_1_0_ujranyitas_a_sorban_allo_mentes_lancat_es_cropjat_lassa() -> Res
             0,
             p.kezelo.eredmeny_kuldo(),
         ));
-        let betoltes = p
-            .kezelo
-            .be
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|h| format!("a képbetöltés nem érkezett meg: {h}"))?;
+        // a kameraadat külön szálon jön, és megelőzheti a képet
+        let betoltes = kovetkezo(&p, "a képbetöltés", |e| {
+            !matches!(e, Eredmeny::KameraAdat { .. })
+        })?;
         let _ = felold_ki.send(());
-        let mentes = p
-            .kezelo
-            .be
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|h| format!("a felszabadított mentés nem érkezett meg: {h}"))?;
+        let mentes = kovetkezo(&p, "a felszabadított mentés", |e| {
+            matches!(e, Eredmeny::SzerkesztoMentes { .. })
+        })?;
         assert!(
             matches!(
                 mentes,

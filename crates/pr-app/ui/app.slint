@@ -18,6 +18,7 @@ import {
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
+import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
@@ -26,14 +27,14 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
+export { AlbumElem, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
     preferred-width: 1000px;
     preferred-height: 680px;
     min-width: 400px;
-    min-height: 300px;
+    min-height: root.ablak-min-magassag;
     background: #ffffff;
     default-font-family: "Open Sans";
     default-font-size: 12px;
@@ -54,11 +55,18 @@ export component AppWindow inherits Window {
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
     in property <bool> nezo-nyitva;
+    // Nyitott nézőnél az ablak nem mehet a szerkesztőpanel igénye alá, mint a PicasaPyban
+    // (`Main.qml` `minimumHeight`: a néző `requiredHeight`-je, mérve 400 px, és a menüsor).
+    out property <length> ablak-min-magassag: root.nezo-nyitva ? 400px + MenuAllapot.magassag : 300px;
     in property <bool> nezo-egy-kattintas-kilepes: false;
     in property <bool> nezo-aktualis-video: false;
     in property <bool> nezo-rovid-allapot: false;
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
+    in property <image> hisztogram-kep;
+    in property <string> kamera-adat-bal;
+    in property <string> kamera-adat-jobb;
+    in property <[KameraInfoSor]> kamera-adat-sorok;
     // a nézett kép `rotate=` negyedfordulatai (#683); a `nezo-kep` a forgatás előtti kép
     in property <int> nezo-forgatas: 0;
     // a néző kirajzolt képe és képterülete (#627): a kép e terület fizikai méretére
@@ -594,6 +602,8 @@ export component AppWindow inherits Window {
             nezo-szerkeszto := NezoSzerkeszto {
                 x: 0px; y: MenuAllapot.magassag; width: root.width;
                 height: root.height - MenuAllapot.magassag - 105px; kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
+                hisztogram-kep: root.hisztogram-kep; kamera-adat-bal: root.kamera-adat-bal;
+                kamera-adat-jobb: root.kamera-adat-jobb; kamera-adat-sorok: root.kamera-adat-sorok;
                 filmszalag: root.nezo-filmszalag; kijelzo: root.nezo-kijelzo; forgatas: root.nezo-forgatas;
                 kepterulet-szel: root.nezo-kepterulet-szel; kepterulet-mag: root.nezo-kepterulet-mag;
                 esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }

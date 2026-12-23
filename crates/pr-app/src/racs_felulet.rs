@@ -294,7 +294,7 @@ pub(crate) fn kep_megnyitasa(
     if !app.get_nezo_nyitva() {
         app.set_nezo_nyitva(true);
     }
-    munkasok::nagy_kep(
+    crate::hisztogram::megnyitott_kep_betoltese(
         id,
         megnyitas_sorszam,
         foto,

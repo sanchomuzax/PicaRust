@@ -92,7 +92,7 @@ impl NezoMeretFigyelo {
             eredeti.kep.dimensions(),
             self.kepterulet,
         ) {
-            let sorszam = allapot.borrow_mut().nagy_kep_sorszam_novel();
+            let sorszam = allapot.borrow_mut().nagy_kep.nagyobb_felbontas();
             self.megnyitas_sorszam = Some(sorszam);
             dekodolas_hatterben(id, sorszam, foto, self.kepterulet, self.ki.clone());
         }
@@ -129,7 +129,7 @@ impl NezoMeretFigyelo {
         munkas: Option<&SzerkesztoMunkas>,
     ) {
         while let Ok(valasz) = self.be.try_recv() {
-            let aktualis = super::nezett_megnyitas(
+            let aktualis = nezett_megnyitas(
                 &allapot.borrow(),
                 &valasz.foto,
                 valasz.megnyitas_sorszam,
@@ -173,6 +173,35 @@ fn betoltott_forras(
         return None;
     }
     Some((id, foto.clone(), szerkeszto.elonezet()?))
+}
+
+/// A főhurok üteme a képterület méretének követéséhez.
+pub(in crate::felulet) fn meretfigyelo_utem(kezelo: &mut crate::felulet::Kezelo, app: &AppWindow) {
+    kezelo.meretfigyelo.ellenoriz(
+        app,
+        &kezelo.allapot,
+        &kezelo.szerkeszto,
+        kezelo.szerkeszto_munkas.as_ref(),
+    );
+}
+
+/// A háttérválasz csak a még nézett kép legutóbbi megnyitásához tartozhat. Visszaadja a kép
+/// mostani sorszámát, amely mappaváltozás után eltérhet a kéréskoritól.
+pub(super) fn nezett_megnyitas(
+    allapot: &Allapot,
+    foto: &Foto,
+    megnyitas_sorszam: u64,
+    keres_id: usize,
+) -> Option<usize> {
+    let id = allapot.nezett.filter(|&id| {
+        allapot.fotok.get(id) == Some(foto) && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+    })?;
+    if id != keres_id {
+        naplo(&format!(
+            "nagy kép sorszáma mappaváltozás miatt eltolódott: {keres_id} -> {id}"
+        ));
+    }
+    Some(id)
 }
 
 fn dekodolas_hatterben(

@@ -6,23 +6,55 @@ use crate::HibasavAllapot;
 
 /// Egy lépés képére ennyit vár: a részeredmény-tárral minden lépés egyetlen effekt számolása.
 const LEPES_VARAKOZAS: Duration = Duration::from_secs(60);
-/// A Visszavonás és az Újra gombja a szerkesztőpanel alján, a tizenkét csempés füleken.
-const VISSZAVONAS: (f32, f32) = (73.0, 507.0);
-const UJRA: (f32, f32) = (210.0, 507.0);
+/// A Visszavonás és az Újra gombja a hisztogramdoboz (#611) fölött, a tizenkét csempés füleken.
+const VISSZAVONAS: (f32, f32) = (73.0, 404.0);
+const UJRA: (f32, f32) = (210.0, 404.0);
 
 /// Vár, amíg a nagy kép kirajzolt részlete megfelel a feltételnek, és visszaadja.
 fn var_nagy_kepre(p: &mut Proba, feltetel: impl Fn(&[u8]) -> bool) -> Option<Vec<u8>> {
     let hatarido = Instant::now() + LEPES_VARAKOZAS;
     while Instant::now() < hatarido {
         slint::platform::update_timers_and_animations();
+        // a panel előnézete és az Alkalmaz két külön kép: csak a legutolsó kérésé számít
+        let szamol = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .is_some_and(|munkas| munkas.render_fut());
         p.kezelo.utem(&p.app);
         let reszlet = nagy_reszlet(&p.rajzol());
-        if feltetel(&reszlet) {
+        if !szamol && feltetel(&reszlet) {
             return Some(reszlet);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
     None
+}
+
+/// Kattintás, majd az egér elhagyja az ablakot: a gombon maradó egér súgója a kép fölé érne.
+fn gombra_kattint(p: &mut Proba, (x, y): (f32, f32)) {
+    p.kattint(x, y);
+    p.app.window().dispatch_event(WindowEvent::PointerExited);
+    slint::platform::update_timers_and_animations();
+}
+
+/// Két képrészlet eltérése egy bukás üzenetéhez: az eltérő bájtok száma, helye és nagysága.
+fn elteres(mostani: &[u8], vart: &[u8]) -> String {
+    let elterok: Vec<(usize, u8)> = mostani
+        .iter()
+        .zip(vart)
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(i, (a, b))| (i, a.abs_diff(*b)))
+        .collect();
+    let legnagyobb = elterok.iter().map(|(_, d)| *d).max().unwrap_or(0);
+    format!(
+        "{} eltérő bájt {} közül, az első és az utolsó helye {:?} és {:?}, a legnagyobb eltérés {legnagyobb}",
+        elterok.len(),
+        vart.len(),
+        elterok.first().map(|(i, _)| i),
+        elterok.last().map(|(i, _)| i),
+    )
 }
 
 /// A csempe valódi kattintása. A paraméteres effekt panelje az alapértékekkel, az Alkalmaz gomb
@@ -84,7 +116,7 @@ fn terheles_harmincnal_tobb_effekt_valodi_csempekattintassal_es_visszavonassal_6
                     elozo = uj;
                     continue;
                 }
-                p.kattint(VISSZAVONAS.0, VISSZAVONAS.1);
+                gombra_kattint(&mut p, VISSZAVONAS);
                 visszavonasok += 1;
                 if lanc(&p) != lanc_elotte
                     || var_nagy_kepre(&mut p, |kep| kep == elozo.as_slice()).is_none()
@@ -95,12 +127,20 @@ fn terheles_harmincnal_tobb_effekt_valodi_csempekattintassal_es_visszavonassal_6
                     // a visszavont lépés visszavonva marad: a következő effekt a helyére kerül
                     continue;
                 }
-                p.kattint(UJRA.0, UJRA.1);
+                gombra_kattint(&mut p, UJRA);
                 ujrak += 1;
                 if lanc(&p) != lanc_utana
                     || var_nagy_kepre(&mut p, |kep| kep == uj.as_slice()).is_none()
                 {
-                    hibak.push(format!("{nev}: az Újra nem az effektes képet adta"));
+                    hibak.push(format!(
+                        "{nev}: az Újra nem az effektes képet adta (a lánc {}; {})",
+                        if lanc(&p) == lanc_utana {
+                            "jó"
+                        } else {
+                            "más"
+                        },
+                        elteres(&nagy_reszlet(&p.rajzol()), &uj),
+                    ));
                 }
                 elozo = uj;
             }
@@ -143,6 +183,7 @@ fn elonezet_erkezik(p: &Proba, kep: Result<RgbImage, String>, figyelmeztetes: Op
         verzio,
         kep: kep.map(Into::into),
         figyelmeztetes: figyelmeztetes.map(str::to_owned),
+        hisztogram: None,
     };
     let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
         &p.app,
