@@ -23,6 +23,7 @@ mod duplikatum_felulet;
 mod elso_inditas;
 mod feladat;
 mod felulet;
+mod hisztogram;
 mod kepalairas_mentes;
 mod lomtar;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
@@ -104,6 +105,9 @@ pub mod mentes_keszlet;
 // A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
 pub mod mentes_masolat;
 mod munkasok;
+mod nagy_kep_sorszam;
+// A néző képváltáshoz tartozó eszközlezárása és a késve érkező bélyegkép (#609).
+mod nezo_eszkuz;
 // A néző kirajzolt képe a képterület fizikai méretében (#627).
 mod nezo_kijelzo;
 pub mod picasa_atvetel;
@@ -174,11 +178,11 @@ mod felulet_generalt {
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
-    HelyiMenuAllapot, HibasavAllapot, IdorendAllapot, IdorendPont, KepalairasAllapot, MappaElem,
-    MappakezeloFigyelt, MappakezeloSor, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap,
-    NezetMenuAllapot, PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot,
-    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
-    VorosszemAllapot, VorosszemRegio,
+    HelyiMenuAllapot, HibasavAllapot, HisztogramAllapot, IdorendAllapot, IdorendPont,
+    KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MenuAllapot,
+    MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
+    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot,
+    UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

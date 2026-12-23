@@ -566,10 +566,11 @@ pub(super) fn bekot_visszahivasok(
     let iro = oldalsav_kezelo.borrow().iro.clone();
     let olvasatlan_varakozas = oldalsav_kezelo.borrow().olvasatlan_torles_varakozas();
     app.window().on_close_requested(move || {
-        varj_kilepeskor(
+        kilepesi_kor(
             iro.as_deref(),
             olvasatlan_varakozas.as_ref(),
             szerkeszto_munkas.as_ref(),
+            true,
         );
         slint::CloseRequestResponse::HideWindow
     });
@@ -701,14 +702,28 @@ pub(super) fn kuldd_borito_munkakat(
     }
 }
 
-/// A bezárás közös két másodperces határidejű háttérmentése.
+/// A bezárás utolsó köre, az eseményhurok után.
 pub(super) fn varj_kilepeskor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
+    kilepesi_kor(iro, varakozas, szerkeszto_munkas, false);
+}
+
+/// Egy bezárási kör. A beállításíró és a szerkesztőmunkás körönként friss keretet kap; az
+/// olvasatlan-törlés körei egy közös határidőn osztoznak, a bezárási esemény köre ebből tartalékot
+/// hagy a következőnek.
+fn kilepesi_kor(
+    iro: Option<&BeallitasIro>,
+    varakozas: Option<&OlvasatlanTorlesVarakozas>,
+    szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
+    jon_meg_kor: bool,
+) {
     let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
-    let _ = varakozas.map(OlvasatlanTorlesVarakozas::kilepo_munkat_indit);
+    if let Some(varakozas) = varakozas {
+        varakozas.kilepo_munkat_indit();
+    }
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
@@ -716,8 +731,8 @@ pub(super) fn varj_kilepeskor(
         let _ = munkas.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
     if let Some(varakozas) = varakozas {
-        let _ =
-            varakozas.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
+        let torles_hatar = varakozas.kozos_kilepesi_hatar(hatar);
+        let _ = varakozas.kilepo_munkat_varakozas_hatarig(torles_hatar, jon_meg_kor);
     }
 }
 

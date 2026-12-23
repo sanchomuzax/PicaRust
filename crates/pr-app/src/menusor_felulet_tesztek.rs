@@ -27,6 +27,8 @@ mod modell;
 mod probapad;
 #[path = "rejtett_kepek_felulet_tesztek.rs"]
 mod rejtett_kepek;
+#[path = "menusor_sajat_tesztek.rs"]
+mod sajat;
 #[path = "menusor_szin_tesztek.rs"]
 mod szinkeres;
 #[path = "szovegmenu_felulet_tesztek.rs"]
@@ -281,6 +283,9 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     if !cfg!(windows) {
         vart_elo.insert("menuFileDelete".to_string());
     }
+    // a Nézőben az Átnevezés mindkét tétele a mutatott képre él (#599)
+    vart_elo.insert("menuFileRename".to_string());
+    vart_elo.insert("menuBatchRename".to_string());
     assert_eq!(elo, vart_elo, "nézőben");
     assert_eq!(
         pipalt,

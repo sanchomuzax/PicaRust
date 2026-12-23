@@ -2,6 +2,7 @@
 
 use super::{belyegkep, kepterulet, Eredmeny, Foto};
 use crate::belyeg_szerkesztes::Szerkesztesek;
+use crate::hisztogram::nagy_hisztogram_kuldese;
 use crate::naplo;
 use crate::szerkeszto::Elonezet;
 use std::path::Path;
@@ -77,18 +78,28 @@ pub fn nagy_kep(
             }
             Err(()) => (None, None, None),
         };
+        let hisztogram = kep
+            .as_ref()
+            .map(crate::hisztogram::Hisztogram::szamol)
+            .map(|hisztogram| hisztogram.kep());
+        let hisztogram_foto = foto.clone();
         // ha a program közben bezárult, nincs kinek küldeni
-        let _ = ki.send(Eredmeny::Nagy {
-            id,
-            megnyitas_sorszam,
-            foto,
-            kep,
-            lanc,
-            crop,
-            filters_hiba,
-            forgatas,
-            figyelmeztetes,
-            eredeti,
-        });
+        let elment = ki
+            .send(Eredmeny::Nagy {
+                id,
+                megnyitas_sorszam,
+                foto,
+                kep,
+                lanc,
+                crop,
+                filters_hiba,
+                forgatas,
+                figyelmeztetes,
+                eredeti,
+            })
+            .is_ok();
+        if let Some(kep) = hisztogram.filter(|_| elment) {
+            nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, hisztogram_foto, kep);
+        }
     });
 }

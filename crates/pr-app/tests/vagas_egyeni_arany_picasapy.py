@@ -3,6 +3,7 @@
 Felépíti a futó PicasaPy főablakát kijelző nélkül, megnyitja az első fotót a nézőben, a Vágás
 eszközben felvesz két egyéni képarányt, és menti:
 - `picasapy-szerkeszto-vagas-egyeni-lista.png`: a képarány-lista kinyitva, két egyéni tétellel;
+- `picasapy-szerkeszto-vagas-egyeni-lista-888x{631,636,641}.png`: ugyanaz a lista a rövid ablakmagasságokon, a hisztogramdobozzal együtt;
 - `picasapy-szerkeszto-vagas-egyeni-kijelolve.png`: az első egyéni arány kiválasztva (a kuka él);
 - `picasapy-szerkeszto-vagas-egyeni-hozzaad.png`: a Méretarány hozzáadása párbeszéd kitöltve;
 - `picasapy-szerkeszto-vagas-egyeni-torles.png`: a törlés megerősítése;
@@ -121,6 +122,18 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         vagas._kattint_elem(qt_app, ablak, "cropAspectCombo")
         lista = racs._var_allando_kepre(qt_app, ablak)
         lista.save(str(kimenet / "picasapy-szerkeszto-vagas-egyeni-lista.png"))
+        magas_ablak_szel = round(ablak.width())
+        magas_ablak_mag = round(ablak.height())
+        for rovid_mag in (631, 636, 641):
+            ablak.setProperty("minimumWidth", 888)
+            ablak.resize(888, rovid_mag)
+            rovid_lista = racs._var_allando_kepre(qt_app, ablak)
+            rovid_lista.save(
+                str(kimenet / f"picasapy-szerkeszto-vagas-egyeni-lista-888x{rovid_mag}.png")
+            )
+        ablak.setProperty("minimumWidth", magas_ablak_szel)
+        ablak.resize(magas_ablak_szel, magas_ablak_mag)
+        racs._var_allando_kepre(qt_app, ablak)
         for nev in ("cropAspectList", "cropAspectColumn", "cropAspectAddRow", "cropAspectCustomHeading"):
             rogzit(nev, szerk._elem_geometria(ablak, nev))
 

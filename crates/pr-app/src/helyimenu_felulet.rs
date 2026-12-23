@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::helyimenu::{self, Fajta, Tetel};
 use crate::megnyitas_ezzel::Program;
-use crate::menusor_felulet::{elerheto, mnemonik_nelkul};
+use crate::menusor_felulet::{elerheto, menu_sugo, mnemonik_nelkul};
 use crate::szovegmenu_felulet;
 use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, TarsitasAllapot};
 
@@ -205,6 +205,8 @@ fn menu_eleme(
         gyorsbillentyu: billentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !elerheto(app, tetel.azonosito),
+        sajat: tetel.sajat,
+        sugo: menu_sugo(tetel.sajat).into(),
         kapcsolhato: tetel.kapcsolhato,
         pipalt: pipalt(tetel.azonosito),
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)

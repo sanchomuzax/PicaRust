@@ -4,6 +4,7 @@ Felépíti a futó PicasaPy főablakát kijelző nélkül (`1000x680`, magyar fe
 Open Sans betűvel), megnyitja az első fotót a szerkesztőben, és menti:
 
 - `picasapy-effektful-<3..6>.png`: a négy effektfül képe (az alapfotón, 1000x680);
+- `picasapy-effektful-6-alul.png`: a 6. fül az alsó görgetési végén, 1000x680-as ablakban;
 - `picasapy-effektful-<3..6>-magas.png`: ugyanaz 1000x900-as ablakban, ahol a
   rács egésze látszik;
 - `minta.jpg`: a közös mintafotó (a Rust-próba ugyanezt a fájlt olvassa);
@@ -27,6 +28,8 @@ Használat:
         --picasapy $HOME/.local/share/picarust-merce/picasapy \
         --munka .tmp/picasapy-effektfulek \
         --kimenet crates/pr-app/referencia/picasapy-effektfulek
+
+Csak a 6. fül alsó állapotának méréséhez add meg a `--csak-hatodik-alul` kapcsolót.
 """
 
 from __future__ import annotations
@@ -267,6 +270,31 @@ def _letiltott_kep(qt_app, ablak, panel, cel: Path) -> None:
     qt_app.processEvents()
 
 
+def _hatodik_ful_alja(qt_app, ablak, panel, cel: Path) -> None:
+    """A 6. effektfül aljára görgetett állapota a látható Autokontraszt csempével."""
+    panel.setProperty("activeTab", 5)
+    regi_min_szel = ablak.property("minimumWidth")
+    regi_szel, regi_mag = ablak.width(), ablak.height()
+    # A PicasaPy aktív 6. füllel 1013 px-re emeli a minimumot; a próba 1000 px.
+    # Az egyéni képarány mérője is így kényszeríti a teljes ablakot a tesztméretre.
+    ablak.setProperty("minimumWidth", racs.SZELES)
+    ablak.resize(racs.SZELES, racs.MAGAS)
+    racs._var_allando_kepre(qt_app, ablak)
+    viewport = _elem(ablak, "effectsGrid4Viewport")
+    if viewport is None:
+        raise RuntimeError("a 6. fül görgetőnézete nem található")
+    max_scroll = max(
+        0.0,
+        float(viewport.property("contentHeight")) - float(viewport.property("height")),
+    )
+    viewport.setProperty("contentY", max_scroll)
+    _varj(qt_app, lambda: _betoltott(ablak, "legacyEffect_autocontrast"), 60.0)
+    racs._var_allando_kepre(qt_app, ablak).save(str(cel))
+    ablak.setProperty("minimumWidth", regi_min_szel)
+    ablak.resize(regi_szel, regi_mag)
+    qt_app.processEvents()
+
+
 def nevtar_kiir(cel: Path) -> None:
     """A Visszavonás felirat teljes névtára a futó (magyar) felület fordítójával."""
     from picasapy.app.edit_action_names import ACTION_LABELS, action_label
@@ -314,7 +342,9 @@ def minta_keszit(cel: Path) -> None:
     os.utime(cel, (racs.ALAP_IDO, racs.ALAP_IDO))
 
 
-def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+def kepeket_keszit(
+    picasapy: Path, munka: Path, kimenet: Path, csak_hatos_alul: bool = False
+) -> None:
     kimenet.mkdir(parents=True, exist_ok=True)
     minta = kimenet / "minta.jpg"
     minta_keszit(minta)
@@ -351,6 +381,11 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             edit.beginEdit(modell.idAt(0), modell.filePathAt(0))
         _varj(qt_app, lambda: bool(edit._photo_id))
         panel = ablak.findChild(QObject, "viewerEditorPanel")
+        if csak_hatos_alul:
+            _hatodik_ful_alja(
+                qt_app, ablak, panel, kimenet / "picasapy-effektful-6-alul.png"
+            )
+            return
 
         sorok: list[str] = []
         geometria: list[str] = []
@@ -370,6 +405,13 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
                 print(f"bélyegkép nélkül maradt ({ful + 1}. fül): {hianyzik}")
             kep = racs._var_allando_kepre(qt_app, ablak)
             kep.save(str(kimenet / f"picasapy-effektful-{ful + 1}.png"))
+            if ful == 5:
+                _hatodik_ful_alja(
+                    qt_app, ablak, panel, kimenet / "picasapy-effektful-6-alul.png"
+                )
+                viewport = _elem(ablak, "effectsGrid4Viewport")
+                viewport.setProperty("contentY", 0)
+                racs._var_allando_kepre(qt_app, ablak)
             geometria.extend(_elrendezes(ablak, ful, 680))
             ablak.resize(racs.SZELES, MAGAS_ABLAK)
             racs._var_allando_kepre(qt_app, ablak)
@@ -493,6 +535,7 @@ def main() -> int:
         else Path.home() / ".local" / "share" / "picarust-merce" / "picasapy",
     )
     parser.add_argument("--munka", required=True, type=Path)
+    parser.add_argument("--csak-hatodik-alul", action="store_true")
     parser.add_argument(
         "--kimenet",
         type=Path,
@@ -505,6 +548,7 @@ def main() -> int:
         args.picasapy.expanduser().resolve(),
         args.munka.resolve(),
         args.kimenet.resolve(),
+        args.csak_hatodik_alul,
     )
     return 0
 

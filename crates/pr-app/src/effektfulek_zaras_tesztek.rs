@@ -81,7 +81,7 @@ fn effekt_a_csempe_es_a_nagy_kep_vagasa_mentes_elott_is_ugyanaz() -> Result<(), 
             .as_ref()
             .ok_or("nincs szerkesztő munkás")?
             .teszt_mentes_kaput_beallit(kapu, elert);
-        p.kattint(73.0, 507.0);
+        p.kattint(73.0, super::undo_sor_kozep(&p));
         assert_eq!(lanc(&p), format!("crop64=1,{jobb_fel};"));
         var_eddig(&mut p, "a nagy kép a jobb fél", |p| {
             nagy_kepe(p).is_some_and(|k| k.dimensions() == (160, 200))
@@ -168,6 +168,34 @@ fn felirat_sotetje(kep: &RgbImage) -> u8 {
         .map(|(x, y)| kep.get_pixel(x, y).0[0])
         .min()
         .unwrap_or(u8::MAX)
+}
+
+/// A kép előtt érkező más háttéreredmény (például a kameraadat) után is megvan a várt kép (#611).
+#[test]
+fn a_varakozas_a_kep_elott_erkezo_eredmeny_utan_is_megkapja_a_kepet_611() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("611-sorrend")?;
+    let album = alap.0.join("album");
+    let jo = foto_iras(&album.join("jo.png"), &minta(), ImageFormat::Png)?;
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, std::slice::from_ref(&jo))?;
+        p.kezelo
+            .eredmeny_kuldo()
+            .send(crate::munkasok::Eredmeny::KameraAdat {
+                megnyitas_sorszam: 0,
+                foto: jo,
+                bal: String::new(),
+                jobb: String::new(),
+            })
+            .map_err(|hiba| hiba.to_string())?;
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        // a dekódolt kép is a sorban van, mire a várakozás indul
+        std::thread::sleep(Duration::from_secs(2));
+        p.kezelo.varj_nagy_kepre(&p.app, Duration::from_secs(10))?;
+        assert!(p.app.get_szerkeszto_allapot().szerkesztheto);
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
 
 #[test]

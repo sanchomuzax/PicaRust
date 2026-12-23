@@ -33,6 +33,10 @@ mod effektfulek;
 mod finomhangolas;
 #[path = "szerkeszto_hatter_tesztek.rs"]
 mod hatter;
+#[path = "hisztogram_felulet_tesztek.rs"]
+mod hisztogram;
+#[path = "nezo_felsosav_609_tesztek.rs"]
+mod nezo_felsosav_609;
 #[path = "nezo_forgatas_tesztek.rs"]
 mod nezo_forgatas;
 #[path = "szerkeszto_param_felulet_tesztek.rs"]
@@ -57,6 +61,17 @@ struct Proba {
     app: AppWindow,
     kezelo: Kezelo,
     _arc_be: mpsc::Receiver<Foto>,
+}
+
+/// A következő, a feltételnek megfelelő háttéreredmény; a többit eldobja.
+fn kovetkezo(p: &Proba, nev: &str, jo: impl Fn(&Eredmeny) -> bool) -> Result<Eredmeny, String> {
+    loop {
+        let eredmeny = p.kezelo.be.recv_timeout(Duration::from_secs(5));
+        let eredmeny = eredmeny.map_err(|h| format!("{nev} nem érkezett meg: {h}"))?;
+        if jo(&eredmeny) {
+            return Ok(eredmeny);
+        }
+    }
 }
 
 impl Proba {
@@ -573,6 +588,7 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
             verzio: verzio_regi,
             kep: Ok(RgbImage::from_pixel(40, 30, Rgb([250, 250, 250])).into()),
             figyelmeztetes: None,
+            hisztogram: None,
         };
         assert!(crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
             &p.app,
@@ -582,8 +598,7 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
             elavult,
         )
         .is_none());
-        let nezo_kep = p.app.get_nezo_kep();
-        let buffer = nezo_kep.to_rgb8().ok_or("hiányzó puffer")?;
+        let buffer = p.app.get_nezo_kep().to_rgb8().ok_or("hiányzó puffer")?;
         let px = buffer.as_slice()[0];
         assert_eq!([px.r, px.g, px.b], [10, 200, 10]);
         Ok(())

@@ -8,6 +8,10 @@ use super::*;
 use crate::effekt_csempek::{erkezett, Csempekep};
 use crate::{EffektAllapot, EffektCsempeAdat};
 
+#[path = "effektfulek_diagnosztika_tesztek.rs"]
+mod diagnosztika;
+#[path = "effektfulek_takart_csempe_tesztek.rs"]
+mod takart_csempe;
 #[path = "szerkeszto_terheles_felulet_tesztek.rs"]
 mod terheles;
 #[path = "effektfulek_zaras_tesztek.rs"]
@@ -29,6 +33,38 @@ fn csempe_sarok(sorszam: u32) -> (u32, u32) {
 fn csempe_kozep(sorszam: u32) -> (f32, f32) {
     let (x, y) = csempe_sarok(sorszam);
     (x as f32 + 43.0, y as f32 + 45.0)
+}
+
+fn undo_sor_kozep(p: &Proba) -> f32 {
+    p.ablak.size().height as f32 - 276.0
+}
+
+fn felulethuseg_sor(
+    nev: &str,
+    picasapy: &RgbImage,
+    rust: &RgbImage,
+    x: u32,
+    y: u32,
+    szel: u32,
+    mag: u32,
+) -> Result<(), String> {
+    let py = image::imageops::crop_imm(picasapy, x, y, szel, mag).to_image();
+    let pr = image::imageops::crop_imm(rust, x, y, szel, mag).to_image();
+    let elteres = kepek_osszevetese(&pr, &py, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: {nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
+    if elteres.eltero_arany() >= 0.05 {
+        return Err(format!(
+            "{nev}: {} / {} eltérő képpont",
+            elteres.eltero_pixel, elteres.osszes_pixel
+        ));
+    }
+    Ok(())
 }
 
 /// A csempe bélyegképének közepe a kirajzolt ablakon.
@@ -69,6 +105,21 @@ fn mind_kesz(p: &Proba) -> bool {
         && csempek
             .iter()
             .all(|a| a.kep.size().width > 0 && (!a.van_shift || a.shift_kep.size().width > 0))
+}
+
+fn varj_also_csempere(p: &mut Proba, ablakmagassag: u32) -> Result<(), String> {
+    let csempe_teteje = ablakmagassag.saturating_sub(387);
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < hatarido {
+        slint::platform::update_timers_and_animations();
+        p.kezelo.utem(&p.app);
+        let kep = p.rajzol();
+        if kep.get_pixel(11, csempe_teteje).0 == [0xcd, 0xcd, 0xcd] {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err("a 25. csempe nem ért a PicasaPy szerinti alsó helyre".to_owned())
 }
 
 /// Vár a feltételre; a várakozás maga nem rajzol, hogy a háttérszálak haladjanak.
@@ -121,6 +172,17 @@ fn shift(p: &mut Proba, lenyomva: bool) {
     };
     p.app.window().dispatch_event(esemeny);
     p.kezelo.utem(&p.app);
+}
+
+/// A főhurok a buboréksúgók 600 ms-os késleltetésén túl jár: ami az egér alatt súgót kap, az
+/// ezután már látszik.
+fn sugo_kesleltetesen_tul(p: &mut Proba) {
+    for _ in 0..18 {
+        slint::platform::update_timers_and_animations();
+        p.kezelo.utem(&p.app);
+        let _ = p.rajzol();
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// A nagy kép területe (692x456, a címsor alatt) a megadott sarokból kivágva.
@@ -222,16 +284,35 @@ fn effekt_csempe_shift_visszavonas_ujra_es_ujranyitas() -> Result<(), String> {
             // az ismételt kattintás is új réteg; Visszavonás és Újra valódi kattintással
             kattint_csempe(&mut p, 1);
             assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
-            p.kattint(73.0, 507.0);
-            assert_eq!(lanc(&p), "sepia=1;grain=1;");
-            p.kattint(210.0, 507.0);
-            assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
-            let teljes = vart_reszlet("sepia=1;grain=1;sepia=1;")?;
-            var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
+            for magassag in [675, 680, 685] {
+                p.ablak.set_size(PhysicalSize::new(1000, magassag));
+                let _ = p.rajzol();
+                let undo_y = undo_sor_kozep(&p);
+                p.kattint(73.0, undo_y);
+                assert_eq!(lanc(&p), "sepia=1;grain=1;");
+                p.kattint(210.0, undo_y);
+                assert_eq!(lanc(&p), "sepia=1;grain=1;sepia=1;");
+            }
+            // A képrészlet mérése a 1000x680-as nézőterülethez tartozik.
+            p.ablak.set_size(PhysicalSize::new(1000, 680));
+            let _ = p.rajzol();
+            // Az Újra gomb a kattintás után letilt, az egér rajta marad. A gomb mögötti, takart
+            // 12. csempe súgója régen 600 ms után rálógott a mért képterületre (#611). A mérés
+            // ezért a súgó késleltetésén túl történik: nem az időzítésen múlik, hogy a kép
+            // vagy egy súgó ér-e oda előbb, és a takart csempe súgója itt is megbuktatja.
+            sugo_kesleltetesen_tul(&mut p);
+            let teljes_lanc = "sepia=1;grain=1;sepia=1;";
+            let teljes = vart_reszlet(teljes_lanc)?;
+            if let Err(hiba) = var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
                 nagy_reszlet(&p.rajzol()) == teljes
                     && std::fs::read_to_string(&ini1)
                         .is_ok_and(|s| s.contains("filters=sepia=1;grain=1;sepia=1;"))
-            })?;
+            }) {
+                // a hibaüzenet megmondja, mi látszik a várt kép helyett
+                let leiras = diagnosztika::nagy_kep_leirasa(&mut p, teljes_lanc);
+                let ini = std::fs::read_to_string(&ini1).unwrap_or_default();
+                return Err(format!("{hiba}; ini={ini:?}; {leiras}"));
+            }
 
             // a Gyakori javítások fülre visszaváltva a régi csempék élnek
             let (x, y) = ful_kozep(0);
@@ -361,7 +442,7 @@ fn effekt_elavult_csempekep_eldobva_lapozaskor_es_fulvaltaskor() -> Result<(), S
 
 #[test]
 fn effekt_hatodik_ful_gorgetheto_es_a_masodik_a_finomhangolas() -> Result<(), String> {
-    let (alap, foto) = egy_kepes_album("547-gorgetes")?;
+    let (alap, foto) = minta_album("547-gorgetes")?;
     let album = alap.0.join("album");
     let kepek = vec![foto];
     std::thread::spawn(move || -> Result<(), String> {
@@ -380,21 +461,40 @@ fn effekt_hatodik_ful_gorgetheto_es_a_masodik_a_finomhangolas() -> Result<(), St
 
         fulre(&mut p, 5)?;
         assert_eq!(csempek(&p).len(), 25);
-        p.app.window().dispatch_event(WindowEvent::PointerScrolled {
-            position: LogicalPosition::new(140.0, 300.0),
-            delta_x: 0.0,
-            delta_y: -2000.0,
-        });
-        // a görgetés animációja lefut
-        for _ in 0..40 {
-            slint::platform::update_timers_and_animations();
-            p.kezelo.utem(&p.app);
+        let picasapy_alul = image::open(picasapy_referencia_fajl(
+            "picasapy-effektfulek/picasapy-effektful-6-alul.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        for magassag in [675, 680, 685] {
+            p.ablak.set_size(PhysicalSize::new(1000, magassag));
             let _ = p.rajzol();
-            std::thread::sleep(Duration::from_millis(15));
+            p.app.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(140.0, 300.0),
+                delta_x: 0.0,
+                delta_y: -2000.0,
+            });
+            varj_also_csempere(&mut p, magassag)?;
+            // A PicasaPyban a 25. csempe közepe 1000x680-nál (51,338); a rövid ablak magassága
+            // ugyanennyivel tolja a görgetési végpontot.
+            if magassag == 680 {
+                let rust = p.rajzol();
+                felulethuseg_sor(
+                    "effekt6-visszavonas-sor",
+                    &picasapy_alul,
+                    &rust,
+                    7,
+                    391,
+                    269,
+                    26,
+                )?;
+                felulethuseg_sor("effekt6-25-csempe", &picasapy_alul, &rust, 8, 293, 86, 90)?;
+            }
+            p.kattint(51.0, magassag as f32 - 342.0);
+            assert_eq!(lanc(&p), "autocontrast=1;");
+            p.kattint(73.0, undo_sor_kozep(&p));
+            assert_eq!(lanc(&p), "");
         }
-        // a 25. csempe (autocontrast) a lista alján: 110 + 10 + 8*92 - (836 - 423)
-        p.kattint(51.0, 488.0);
-        assert_eq!(lanc(&p), "autocontrast=1;");
         Ok(())
     })
     .join()
