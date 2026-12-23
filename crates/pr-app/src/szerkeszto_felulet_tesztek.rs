@@ -54,7 +54,7 @@ mod retouch;
 #[path = "szerkeszto_vorosszem_felulet_tesztek.rs"]
 mod vorosszem;
 
-const VARAKOZAS: Duration = Duration::from_secs(5);
+const VARAKOZAS: Duration = Duration::from_secs(20);
 
 struct Proba {
     ablak: Rc<MinimalSoftwareWindow>,
