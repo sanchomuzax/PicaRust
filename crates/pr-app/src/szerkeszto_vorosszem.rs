@@ -381,6 +381,8 @@ impl Szerkeszto {
         self.vorosszem = VorosszemPuffer {
             regiok: mentett_regiok(&self.lanc),
             keres_sorszam: sorszam,
+            // az Előnézet állását csak a gombja írja, mint a PicasaPy redeyeHideOutlines értékét
+            keretek_rejtve: self.vorosszem.keretek_rejtve,
             ..VorosszemPuffer::default()
         };
         self.verzio = self.verzio.wrapping_add(1);
@@ -544,8 +546,16 @@ impl Szerkeszto {
         let sorszam = self.vorosszem.keres_sorszam.wrapping_add(1);
         self.vorosszem = VorosszemPuffer {
             keres_sorszam: sorszam,
+            keretek_rejtve: self.vorosszem.keretek_rejtve,
             ..VorosszemPuffer::default()
         };
+    }
+
+    /// Videón és olvashatatlan képen nincs mit szerkeszteni: a lapozáskor nyitva hagyott eszközt a
+    /// Mégse és az Esc ilyenkor is bezárja.
+    pub(crate) fn eszkoz_bezarasa_forras_nelkul(&mut self) {
+        self.vorosszem_megse();
+        self.aktiv_eszkoz.clear();
     }
 }
 

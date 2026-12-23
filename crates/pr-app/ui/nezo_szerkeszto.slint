@@ -471,17 +471,17 @@ export component NezoSzerkeszto inherits Rectangle {
                 font-size: parent.betu; color: parent.szin;
                 horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
             if blokk.dolt: Rectangle { width: parent.width; height: parent.height; clip: true;
-                for szelet in 8: Rectangle { clip: true;
+                for szelet in 8: szelet-sav := Rectangle { clip: true;
                     y: szelet * parent.height / 8; height: parent.height / 8 + 1px;
                     width: parent.width;
                     if blokk.felkover: Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03 + 1px;
-                        y: -szelet * parent.height / 8;
+                        y: -szelet-sav.y;
                         width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
                         text: blokk.tartalom; font-family: blokk.betutipus;
                         font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
                         horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
                     Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03;
-                        y: -szelet * parent.height / 8;
+                        y: -szelet-sav.y;
                         width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
                         text: blokk.tartalom; font-family: blokk.betutipus;
                         font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
