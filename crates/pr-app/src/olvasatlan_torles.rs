@@ -135,15 +135,14 @@ impl OlvasatlanTorlesVarakozas {
         }
     }
 
-    /// Egyszer indít kilépési mentést; későbbi híváskor az új munka csak a TSV-be kerül.
+    /// Egyszer indít kilépési indexmunkát; új késői kérelemnél a TSV-mentést is háttérszálon indítja.
     pub(crate) fn kilepo_munkat_indit(&self) -> bool {
         if self
             .kilepesi_varakozas_elindult
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            self.kilepo_munkat_ment();
-            return false;
+            return self.kilepo_munkat_ment();
         }
         if !self.varando.swap(false, Ordering::AcqRel) {
             return true;
@@ -168,25 +167,49 @@ impl OlvasatlanTorlesVarakozas {
         true
     }
 
-    /// A második kilépési körben érkező munkát lemezre teszi, de nem indít új háttérszálat.
-    fn kilepo_munkat_ment(&self) {
-        let mut hatralevo = self
+    /// A második kilépési kör új kérelmeit háttérszálon menti, az első kör indexmunkáját nem írja
+    /// vissza, és az aktív számlálóval a közös kilépési határidőn belül megvárható.
+    fn kilepo_munkat_ment(&self) -> bool {
+        if !self.varando.swap(false, Ordering::AcqRel) {
+            return false;
+        }
+        let hatralevo: Vec<(PathBuf, Vec<PathBuf>)> = self
             .ujratorlendo
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        hatralevo.extend(
-            self.indexben_torlesre_varo
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone(),
-        );
-        let hatralevo: Vec<(PathBuf, Vec<PathBuf>)> = hatralevo.into_values().collect();
+            .drain()
+            .map(|(_, adat)| adat)
+            .collect();
         if !hatralevo.is_empty() {
-            if let Err(hiba) = fuggoben_olvasott_ir(&self.index_ut, &hatralevo) {
+            return self.inditsd_kilepo_mentest(&hatralevo);
+        }
+        false
+    }
+
+    fn inditsd_kilepo_mentest(&self, hatralevo: &[(PathBuf, Vec<PathBuf>)]) -> bool {
+        self.aktiv_novel();
+        let varakozas = self.clone();
+        let index_ut = self.index_ut.clone();
+        let szal_hatralevo = hatralevo.to_vec();
+        let inditas = std::thread::Builder::new()
+            .name("picarust-olvasottra-kilepes".to_owned())
+            .spawn(move || {
+                let _befejezo = OlvasatlanTorlesBefejezo(varakozas);
+                prioritas::sajat_szal(prioritas::HATTER);
+                if let Err(hiba) = fuggoben_olvasott_ir(&index_ut, &szal_hatralevo) {
+                    naplo(&format!(
+                        "a második kilépési kör függő olvasásmentése nem sikerült: {hiba}"
+                    ));
+                }
+            });
+        match inditas {
+            Ok(_) => true,
+            Err(hiba) => {
+                self.munka_kesz();
                 naplo(&format!(
-                    "a második kilépési kör függő olvasásmentése nem sikerült: {hiba}"
+                    "a második kilépési kör függő mentése nem indult el: {hiba}"
                 ));
+                false
             }
         }
     }
@@ -540,6 +563,19 @@ fn kilepo_torles_vegrehajt(
                         kepek: uj_kepek.clone(),
                         ujabb_kep: false,
                     });
+                    let kulcs = oldalsav::osszehasonlito_alak(&mappa.to_string_lossy());
+                    let mut indexben_torlesre_varo = varakozas
+                        .indexben_torlesre_varo
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    let ugyanaz_a_keres = indexben_torlesre_varo.get(&kulcs).is_some_and(
+                        |(aktualis_mappa, aktualis_kepek)| {
+                            aktualis_mappa == mappa && aktualis_kepek == uj_kepek
+                        },
+                    );
+                    if ugyanaz_a_keres {
+                        indexben_torlesre_varo.remove(&kulcs);
+                    }
                 }
             }
         }

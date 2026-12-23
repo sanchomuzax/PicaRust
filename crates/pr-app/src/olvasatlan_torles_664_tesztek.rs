@@ -149,7 +149,7 @@ fn olvasatlan_ujabb_megnyitas_kilep_ujraindul_es_az_indexben_olvasott_marad_664(
 }
 
 #[test]
-fn olvasatlan_torles_az_osszevont_bejegyzesbol_csak_a_feldolgozott_kepeket_veszi_ki_664(
+fn olvasatlan_torles_az_osszevont_mappasor_minden_regi_kepevel_egyutt_kikerul_664(
 ) -> Result<(), String> {
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
@@ -170,14 +170,77 @@ fn olvasatlan_torles_az_osszevont_bejegyzesbol_csak_a_feldolgozott_kepeket_veszi
         }],
     )
     .map_err(|hiba| hiba.to_string())?;
+    assert!(
+        fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a teljesen olvasottra állított mappa összes korábbi összevont sora kikerül a TSV-ből"
+    );
+    Ok(())
+}
+
+#[test]
+fn olvasatlan_ujabb_kep_jeloles_megnyitas_utan_megmarad_664() -> Result<(), String> {
+    use crate::munkasok::{Foto, Mappa};
+
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa = konyvtar.0.join("uj_kep_utan_is_olvasatlan");
+    let kep = mappa.join("a.jpg");
+    std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(&kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    let mappa_adat = Mappa {
+        ut: mappa.clone(),
+        nev: "uj_kep_utan_is_olvasatlan".to_owned(),
+        fotok: vec![Foto {
+            ut: kep.clone(),
+            meret: 8,
+            mtime_ns: 1,
+        }],
+    };
+    let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(std::slice::from_ref(&mappa_adat))
+        .map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasatlanra_allit(&mappa)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+
+    // A megnyitás mentése jelöletlen, majd az utána érkező kép U jelzést tesz rá.
+    fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![kep.clone()])])
+        .map_err(|hiba| hiba.to_string())?;
+    fuggoben_olvasott_ujabb_kep_jelol(
+        &index_ut,
+        &[FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![kep.clone()],
+            ujabb_kep: true,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    fuggoben_olvasott_torol(
+        &index_ut,
+        &[FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![kep],
+            ujabb_kep: false,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),
         vec![FuggobenOlvasott {
-            mappa,
-            kepek: vec![elso_kep],
-            ujabb_kep: false,
+            mappa: mappa.clone(),
+            kepek: vec![mappa.join("a.jpg")],
+            ujabb_kep: true,
         }],
-        "a feldolgozott kép törlődik az összevont sorból, a még függő kép megmarad"
+        "a később érkező U jelzés felülírja a megnyitás törlését"
+    );
+    let mut albumok = crate::albumok_olvasas::AlbumForras::uj(&konyvtar.0);
+    albumok.olvas(&[mappa_adat]);
+    assert!(
+        albumok.indulo_olvasatlan().contains(&mappa),
+        "a jelöletlen megnyitás után érkező új kép újra olvasatlanná teszi a mappát"
     );
     Ok(())
 }
@@ -210,7 +273,7 @@ fn olvasatlan_ures_keplista_torli_a_regi_mappasort_664() -> Result<(), String> {
 }
 
 #[test]
-fn olvasatlan_kilepo_munkat_indit_ketszer_nem_indit_masodik_szalat_664() -> Result<(), String> {
+fn olvasatlan_kilepo_munkat_indit_ketszer_a_keso_mentest_megvarja_664() -> Result<(), String> {
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
     let elso_mappa = konyvtar.0.join("elso-mappa");
@@ -244,7 +307,12 @@ fn olvasatlan_kilepo_munkat_indit_ketszer_nem_indit_masodik_szalat_664() -> Resu
             (masodik_mappa.clone(), vec![masodik_kep.clone()]),
         );
     varakozas.varando.store(true, Ordering::Release);
-    assert!(!varakozas.kilepo_munkat_indit());
+    let kilepo_torlesek_elotte = varakozas.teszt_kilepo_munkak_szama();
+    assert_eq!(
+        varakozas.varj_kilepeskor(Duration::from_secs(2)),
+        Some(false),
+        "a második kör megvárja a késői mentést, de az első indexsor-feladat kifut a határidőből"
+    );
     let aktiv = *varakozas
         .aktiv
         .0
@@ -253,7 +321,12 @@ fn olvasatlan_kilepo_munkat_indit_ketszer_nem_indit_masodik_szalat_664() -> Resu
 
     assert_eq!(
         aktiv, 1,
-        "a közvetlen második indítás nem hozhat létre megváratlan szálat"
+        "a késői mentőszál befejeződött, az első indexmunkát továbbra is várjuk"
+    );
+    assert_eq!(
+        varakozas.teszt_kilepo_munkak_szama(),
+        kilepo_torlesek_elotte,
+        "a második kör nem indít új kilépési indexmunkát"
     );
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),
@@ -288,28 +361,14 @@ fn olvasatlan_kilepesi_varakozas_masodik_hivasa_nem_indit_munkat_664() -> Result
         Some(false),
         "az első kilépési várakozás kifutott"
     );
-    let mappa = konyvtar.0.join("megnyitott mappa");
-    varakozas
-        .ujratorlendo
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(
-            "mappa".to_owned(),
-            (mappa.clone(), vec![mappa.join("a.jpg")]),
-        );
-    varakozas.varando.store(true, Ordering::Release);
-
-    let sor = index_sor::sorra_var(&index_ut);
+    varakozas.munka_kesz();
     assert_eq!(varakozas.varj_kilepeskor(Duration::ZERO), None);
     let aktiv = *varakozas
         .aktiv
         .0
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    drop(sor);
-    varakozas.munka_kesz();
-    varakozas.kivar();
-    assert_eq!(aktiv, 1, "a második hívás nem indíthat kilépő szálat");
+    assert_eq!(aktiv, 0, "üres második körben nem indul háttérmunka");
     Ok(())
 }
 
@@ -355,9 +414,20 @@ fn olvasatlan_kilepesi_varakozas_utan_uj_munka_a_tsvben_marad_664() -> Result<()
 
     let sor = index_sor::sorra_var(&index_ut);
     assert_eq!(
-        varakozas.varj_kilepeskor(Duration::ZERO),
-        None,
-        "a második kilépési kör nem indíthat új indexmunkát"
+        varakozas.varj_kilepeskor(Duration::from_secs(2)),
+        Some(true),
+        "a második kör a háttérben ment, és a zárási várakozás megvárta"
+    );
+    let iro_szal = FUGGOBEN_IRAS_SZALAK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&fuggoben_olvasott_ut(&index_ut))
+        .cloned();
+    assert_eq!(
+        iro_szal.as_deref(),
+        Some("picarust-olvasottra-kilepes"),
+        "a második kör TSV-írása is kilépő háttérszálon fut"
     );
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),

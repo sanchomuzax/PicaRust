@@ -488,8 +488,7 @@ fn az_ures_kilepesi_keplista_valodi_bezaraskor_kiuriti_a_regi_u_bejegyzest_664(
 }
 
 #[test]
-fn az_osszevont_regi_u_sor_valodi_bezaras_utan_az_uj_megnyitassal_felulirodik_664(
-) -> Result<(), String> {
+fn az_osszevont_mappasor_valodi_bezaras_utan_teljesen_kikerul_a_tsvbol_664() -> Result<(), String> {
     let gyorstar = TesztGyorstar::uj("olvasatlan-664-osszevont-regi-u")?;
     let gyoker = gyorstar.0.join("keptar");
     let mappa = gyoker.join("mappa");
@@ -579,18 +578,93 @@ fn az_osszevont_regi_u_sor_valodi_bezaras_utan_az_uj_megnyitassal_felulirodik_66
     }
 
     let feldolgozas_utan = olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
-    let reszleges_sor_helyes = feldolgozas_utan
-        == vec![FuggobenOlvasott {
-            mappa: mappa.clone(),
-            kepek: vec![kep],
-            ujabb_kep: false,
-        }];
+    let mappasor_teljesen_torolodott = feldolgozas_utan.is_empty();
     drop(kezelo);
     let ujraindult = inditas(&app, &gyorstar.0, &gyoker)?;
     let ujrainditas_utan_olvasott = !olvasatlan(&ujraindult, &mappa)?;
     assert!(
-        reszleges_sor_helyes && ujrainditas_utan_olvasott,
-        "a bezárás a feldolgozott képet kiveszi az összevont sorból, a frissebb megnyitás törli a régi U jelzőt; megmaradt TSV: {feldolgozas_utan:?}, újraindítás után olvasott: {ujrainditas_utan_olvasott}"
+        mappasor_teljesen_torolodott && ujrainditas_utan_olvasott,
+        "a teljesen megnyitott mappa összes korábbi összevont sora kikerül a TSV-ből; megmaradt TSV: {feldolgozas_utan:?}, újraindítás után olvasott: {ujrainditas_utan_olvasott}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_valodi_bezaras_eltavolitja_a_sikeres_mappat_a_fuggo_indexlistabol_is_664() -> Result<(), String>
+{
+    let gyorstar = TesztGyorstar::uj("olvasatlan-664-sikeres-bezaras-lista")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    let (_ablak, app) = probaablak()?;
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+
+    let elso_kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    let mut index = pr_index::Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasatlanra_allit(&mappa)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+    drop(elso_kezelo);
+    let kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+
+    // Az első megnyitási törlés az indexsorra vár, majd a próba az index útját ideiglenesen
+    // könyvtárra cseréli, hogy biztosan hibával térjen vissza és újrapróbálható maradjon.
+    let (felold_ki, felold_be) = std::sync::mpsc::channel::<()>();
+    let (zarva_ki, zarva_be) = std::sync::mpsc::channel::<()>();
+    let zarolo_index_ut = index_ut.clone();
+    let zarolo = std::thread::spawn(move || {
+        let _sor = crate::index_sor::sorra_var(&zarolo_index_ut);
+        let _ = zarva_ki.send(());
+        let _ = felold_be.recv();
+    });
+    zarva_be
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("az indexsor zárolása nem indult el: {hiba}"))?;
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa.to_string_lossy());
+
+    let mentett_index = gyorstar.0.join("index.sqlite.664-bak");
+    std::fs::rename(&index_ut, &mentett_index).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    let _ = felold_ki.send(());
+    zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szála pánikolt")?;
+    if let Some(varakozas) = kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .olvasatlan_torles_varakozas()
+    {
+        varakozas.kivar();
+    }
+    std::fs::remove_dir(&index_ut).map_err(|hiba| hiba.to_string())?;
+    std::fs::rename(&mentett_index, &index_ut).map_err(|hiba| hiba.to_string())?;
+    assert!(
+        index_olvasatlan(&gyorstar.0)?.contains(&mappa),
+        "a szimulált megnyitási törlési hiba után az index mappája olvasatlan marad"
+    );
+
+    // A bezárási esemény valódi Slint CloseRequested, majd a program eseményhurok utáni köre.
+    let (iro, torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    app.window().dispatch_event(WindowEvent::CloseRequested);
+    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), torles.as_ref(), None)
+        .map_err(|hiba| hiba.to_string())?;
+    if let Some(varakozas) = torles {
+        varakozas.kivar();
+    }
+    let tsv = index_ut.with_file_name("fuggoben_olvasott.tsv");
+    assert!(
+        !tsv.exists() || olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "a sikeres kilépési feldolgozás és a második bezárási kör nem írja vissza a TSV-sort"
+    );
+    drop(kezelo);
+    let ujraindult = inditas(&app, &gyorstar.0, &gyoker)?;
+    assert!(
+        !olvasatlan(&ujraindult, &mappa)?,
+        "újraindítás után a sikeresen megnyitott mappa olvasott"
     );
     Ok(())
 }

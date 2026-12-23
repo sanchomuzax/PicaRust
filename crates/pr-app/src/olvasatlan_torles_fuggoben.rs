@@ -259,8 +259,7 @@ pub(crate) fn teszt_fuggoben_iras_hiba_egyszer(index_ut: &Path) {
         .insert(index_ut.to_path_buf(), true);
 }
 
-/// A sikeresen feldolgozott képeket veszi ki, az időközben hozzáírtakat megtartja. Az újabb kép
-/// jelzője nem számít: a feldolgozott képek akkor is kivehetők, ha a jelölés nem jutott lemezre.
+/// A teljesen feldolgozott mappa régi sorait kiveszi, a pillanatfelvétel után írt `U`-t megtartja.
 pub(crate) fn fuggoben_olvasott_torol(
     index_ut: &Path,
     tetelek: &[FuggobenOlvasott],
@@ -268,14 +267,13 @@ pub(crate) fn fuggoben_olvasott_torol(
     let _zar = fuggoben_fajl_zar();
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
     for tetel in tetelek {
-        if tetel.kepek.is_empty() {
+        if tetel.ujabb_kep {
+            // Az indexfrissítés ezt az U jelölést már tartósan feldolgozta.
             meglevo.retain(|elem| elem.mappa != tetel.mappa);
             continue;
         }
-        for elem in meglevo.iter_mut().filter(|elem| elem.mappa == tetel.mappa) {
-            elem.kepek.retain(|kep| !tetel.kepek.contains(kep));
-        }
-        meglevo.retain(|elem| elem.mappa != tetel.mappa || !elem.kepek.is_empty());
+        // A mostani megnyitás után érkezhetett új képjelölés, amely még nincs a pillanatfelvételben.
+        meglevo.retain(|elem| elem.mappa != tetel.mappa || elem.ujabb_kep);
     }
     fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)
 }
