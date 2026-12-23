@@ -91,6 +91,9 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
         format!("{ho}-{nap}-{ev:04}")
     } else if nyelv.starts_with("de") {
         format!("{nap:02}.{ho:02}.{ev:04}")
+    } else if nyelv.starts_with("fi") {
+        // a finn rövid dátum alakja: d.M.yyyy
+        format!("{nap}.{ho}.{ev:04}")
     } else {
         format!("{ev:04}-{ho:02}-{nap:02}")
     };
@@ -107,6 +110,9 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
                     _ => (ora - 12, "PM"),
                 };
                 format!("{ora12}-{perc:02}-{mp:02} {napszak}")
+            } else if nyelv.starts_with("fi") {
+                // a finn rövid idő alakja pontokkal: H.mm.ss
+                format!("{ora}.{perc:02}.{mp:02}")
             } else {
                 format!("{ora:02}-{perc:02}-{mp:02}")
             };
@@ -123,12 +129,48 @@ fn biztonsagos(szoveg: &str) -> String {
         .to_owned()
 }
 
-/// A rendszer területi beállítása a környezetből, mint a QLocale.system().
-fn rendszer_nyelv() -> String {
-    ["LC_TIME", "LC_ALL", "LANG"]
-        .iter()
-        .find_map(|kulcs| std::env::var(kulcs).ok().filter(|ertek| !ertek.is_empty()))
+/// A területi beállítás választása: az LC_ALL előzi az LC_TIME és a LANG
+/// értékét, Windowson a rendszer beállítása jön utána, mint a QLocale.system().
+fn nyelv_valasztas(kornyezet: [Option<String>; 3], rendszer: Option<String>) -> String {
+    kornyezet
+        .into_iter()
+        .chain([rendszer])
+        .flatten()
+        .find(|ertek| !ertek.trim().is_empty())
+        .map(|ertek| ertek.trim().replace('-', "_"))
         .unwrap_or_else(|| "hu".to_owned())
+}
+
+/// Windowson nincs LC_TIME és LANG, a felhasználó területi beállítását a
+/// rendszer adja, kötőjeles alakban, például hu-HU.
+#[cfg(windows)]
+fn rendszer_beallitas() -> Option<String> {
+    let mut parancs = std::process::Command::new("powershell.exe");
+    parancs.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "[Globalization.CultureInfo]::CurrentCulture.Name",
+    ]);
+    std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
+    let kimenet = parancs.output().ok().filter(|k| k.status.success())?;
+    Some(String::from_utf8_lossy(&kimenet.stdout).trim().to_owned())
+}
+
+#[cfg(not(windows))]
+fn rendszer_beallitas() -> Option<String> {
+    None
+}
+
+fn rendszer_nyelv() -> String {
+    nyelv_valasztas(
+        [
+            std::env::var("LC_ALL").ok(),
+            std::env::var("LC_TIME").ok(),
+            std::env::var("LANG").ok(),
+        ],
+        rendszer_beallitas(),
+    )
 }
 
 /// Az alapnév a jelölők utótagjaival; hiányzó metaadatnál az utótag kimarad.
@@ -154,7 +196,13 @@ fn cel_nev(
         .extension()
         .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
     let nev = |torzs: &str| format!("{torzs}{ext}");
-    if ut.with_file_name(nev(alap)) == *ut || szabad(&ut.with_file_name(nev(alap)))? {
+    // csak kis- és nagybetűs változásnál Windowson a cél maga a forrás,
+    // ezért nem jár sorszám-utótag; máshol a külön létező cél foglalt
+    #[cfg(windows)]
+    let csak_betu = nev(alap).to_lowercase() == fajlnev(ut).to_lowercase();
+    #[cfg(not(windows))]
+    let csak_betu = nev(alap) == fajlnev(ut);
+    if csak_betu || szabad(&ut.with_file_name(nev(alap)))? {
         return Ok(nev(alap));
     }
     let (gyoker, elso) = alap
@@ -194,7 +242,13 @@ fn vegrehajt(
         let ut = &kep.ut;
         let nev = match cel_nev(&torzs(alap, kep, jelolok, &nyelv), ut, &szabad) {
             Ok(nev) => nev,
-            Err(hiba) => return (Some(hiba), celok),
+            // a cél ellenőrzésének hibája csak ezt a fájlt hagyja ki, a
+            // köteg a következő fájllal folytatódik
+            Err(hiba) => {
+                crate::naplo(&format!("atnevezes: {}: {hiba}", ut.display()));
+                kihagyott.push(fajlnev(ut));
+                continue;
+            }
         };
         let cel = ut.with_file_name(&nev);
         if cel == *ut {
@@ -445,6 +499,7 @@ mod tesztek {
             ("2004-08-01T09:30:45", "de_DE", "01.08.2004 09-30-45"),
             ("2004-08-01T09:30:45", "en_US", "8-1-2004 9-30-45 AM"),
             ("2004-08-01T09:30:45", "en_GB", "01-08-2004 09-30-45"),
+            ("2004-08-01T14:30:45", "fi_FI", "1.8.2004 14.30.45"),
         ] {
             assert_eq!(datum_utotag(iso, nyelv), vart);
         }
@@ -458,10 +513,76 @@ mod tesztek {
             "nyar 2004. 08. 01. 14-30-45 640x480"
         );
         assert_eq!(torzs("nyar", &kep, (false, false), "hu_HU"), "nyar");
+        // az LC_ALL előzi az LC_TIME értékét, Windowson a rendszeré jön
+        assert_eq!(
+            nyelv_valasztas(
+                [Some("fi_FI".into()), Some("de_DE".into()), None],
+                Some("hu-HU".into())
+            ),
+            "fi_FI"
+        );
+        assert_eq!(
+            nyelv_valasztas([None, None, None], Some("hu-HU".into())),
+            "hu_HU"
+        );
+        // csak kis- és nagybetűs változásnál Windowson nincs sorszám-utótag,
+        // máshol a külön létező cél foglalt, ezért sorszám jár
+        #[cfg(windows)]
+        let vart_betu = "A.jpg";
+        #[cfg(not(windows))]
+        let vart_betu = "A-001.jpg";
+        assert_eq!(
+            cel_nev("A", &a, &|ut| Ok(!ut.ends_with("A.jpg")))
+                .ok()
+                .as_deref(),
+            Some(vart_betu)
+        );
         assert_eq!(
             minta("a", (true, true)),
             "Példa: a 08-01-2004 2-30-45 PM 640x480.jpg"
         );
+    }
+    #[test]
+    fn a_koteg_hibas_fajl_utan_is_folytatodik() -> Result<(), String> {
+        let tar = Tar::uj("atnevezes-koteg")?;
+        let mappa = tar.mappa("kepek")?;
+        ir(&mappa.join("akadaly"), b"x")?;
+        ir(&mappa.join("b.jpg"), b"ketto")?;
+        // az első út ellenőrzése nem NotFound hibát ad, a második átneveződik
+        let kepek = vec![
+            Atnevezendo {
+                ut: mappa.join("akadaly").join("a.jpg"),
+                datum: None,
+                meret: None,
+            },
+            Atnevezendo {
+                ut: mappa.join("b.jpg"),
+                datum: None,
+                meret: None,
+            },
+        ];
+        let (uzenet, celok) = vegrehajt(&kepek, "nyar", (false, false));
+        assert_eq!(uzenet.as_deref(), Some("Kihagyva: a.jpg"));
+        assert_eq!(celok, [mappa.join("nyar.jpg")]);
+        assert!(mappa.join("nyar.jpg").exists());
+        Ok(())
+    }
+    #[test]
+    fn a_sorszamozas_a_bejovo_sorrendet_koveti() -> Result<(), String> {
+        let tar = Tar::uj("atnevezes-sorrend")?;
+        let mappa = tar.mappa("kepek")?;
+        ir(&mappa.join("c.jpg"), b"c")?;
+        ir(&mappa.join("a.jpg"), b"a")?;
+        // a rács látható sorrendje c, a: az első kapja a sorszám nélküli nevet
+        let kep = |nev: &str| Atnevezendo {
+            ut: mappa.join(nev),
+            datum: None,
+            meret: None,
+        };
+        let (uzenet, celok) = vegrehajt(&[kep("c.jpg"), kep("a.jpg")], "kep", (false, false));
+        assert_eq!(uzenet, None);
+        assert_eq!(celok, [mappa.join("kep.jpg"), mappa.join("kep-001.jpg")]);
+        Ok(())
     }
     fn utemek(p: &mut Proba, db: usize) {
         for _ in 0..db {
