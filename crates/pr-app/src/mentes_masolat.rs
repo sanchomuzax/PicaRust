@@ -5,7 +5,7 @@
 //! `<tő>-001.<kit>` (ütközésnél `-002`, legfeljebb `-4095`), a Mentés másként
 //! fájlválasztója ugyanezt ajánlja fel a kép mappájában, a JPEG-minőség 95, az
 //! ini-be semmi nem kerül. A forrás adatai nem kerülnek át: a kimenetre saját
-//! EXIF és XMP aláírás kerül ("PicasaPy", módosítási idő, eredeti idő), EXIF
+//! EXIF és XMP aláírás kerül ("PicaRust", módosítási idő, eredeti idő), EXIF
 //! nélküli forrásnál is. A mentés és a fájlválasztó háttérszálon fut.
 
 use std::fs;
@@ -191,7 +191,7 @@ fn alairas(forras: &Path, bajtok: Vec<u8>) -> Vec<u8> {
             "    xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n",
             "    xmlns:exif=\"http://ns.adobe.com/exif/1.0/\"\n",
             "    xmp:ModifyDate=\"{most_xmp}\"{eredeti}>\n",
-            "   <dc:creator><rdf:Seq><rdf:li>PicasaPy</rdf:li></rdf:Seq></dc:creator>\n",
+            "   <dc:creator><rdf:Seq><rdf:li>PicaRust</rdf:li></rdf:Seq></dc:creator>\n",
             "  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n",
             "<?xpacket end=\"w\"?>"
         ),
@@ -347,7 +347,7 @@ fn exif_blokk(most_xmp: &str, felvetel: Option<&str>) -> Vec<u8> {
         szovegek.push(0);
         (szoveg.len() + 1, hely)
     };
-    let (nev_darab, nev_hely) = szoveg_hely("PicasaPy");
+    let (nev_darab, nev_hely) = szoveg_hely("PicaRust");
     let (most_darab, most_hely) = szoveg_hely(&most);
     let felvetel_hely = felvetel.map(&mut szoveg_hely);
     let bejegyzes = |jel: u16, tipus: u16, darab: usize, ertek: usize| {

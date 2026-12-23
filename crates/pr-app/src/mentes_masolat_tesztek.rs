@@ -210,7 +210,7 @@ fn a_masolat_sajat_alairast_kap_es_a_tajolas_beeg() -> Eredmeny {
     let cel = jo(masolat_mentese(&forras, None))?;
     let kapott = jo(fs::read(&cel))?;
     let szoveg = String::from_utf8_lossy(&kapott);
-    assert!(szoveg.contains("PicasaPy"), "nincs aláírás");
+    assert!(szoveg.contains("PicaRust"), "nincs aláírás");
     assert!(
         szoveg.contains("2020:01:02 03:04:05"),
         "a felvételi idő elveszett"
@@ -242,7 +242,7 @@ fn exif_nelkuli_forrasnal_is_van_alairas() -> Eredmeny {
     jo(RgbImage::from_pixel(8, 8, image::Rgb([10, 20, 30])).save(&forras))?;
     let cel = jo(masolat_mentese(&forras, None))?;
     let szoveg = String::from_utf8_lossy(&jo(fs::read(&cel))?).into_owned();
-    assert!(szoveg.contains("PicasaPy"), "nincs aláírás");
+    assert!(szoveg.contains("PicaRust"), "nincs aláírás");
     assert!(
         szoveg.contains("exif:DateTimeOriginal=\"20"),
         "a fájl ideje nem került be: {szoveg}"
