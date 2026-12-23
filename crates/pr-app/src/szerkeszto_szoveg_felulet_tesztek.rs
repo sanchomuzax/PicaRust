@@ -513,7 +513,7 @@ fn szoveg_csak_korvonal_a_korvonal_szinevel_es_alahuzassal_latszik() -> Result<(
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn szoveg_ini_hibanal_az_elozo_felirat_nem_marad() -> Result<(), String> {
     use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};
@@ -531,15 +531,9 @@ fn szoveg_ini_hibanal_az_elozo_felirat_nem_marad() -> Result<(), String> {
     .map_err(|h| h.to_string())?;
     let ketto = alap.0.join("ketto");
     let foto2 = foto_iras(&ketto.join("kep.png"), &minta, ImageFormat::Png)?;
-    // Olvashatatlan ini: a fájlra nincs olvasási jog.
-    let ini2 = ketto.join(".picasa.ini");
-    std::fs::write(&ini2, "[kep.png]\ncaption=Másik\n").map_err(|h| h.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&ini2, std::fs::Permissions::from_mode(0o000))
-            .map_err(|h| h.to_string())?;
-    }
+    // Olvashatatlan ini rendszergazdának is: a folyamat memóriájának eleje nem olvasható.
+    std::os::unix::fs::symlink("/proc/self/mem", ketto.join(".picasa.ini"))
+        .map_err(|h| h.to_string())?;
     std::thread::spawn(move || -> Result<(), String> {
         let mut p = Proba::uj(&egy, &[foto1, foto2])?;
         let _ = p.rajzol();

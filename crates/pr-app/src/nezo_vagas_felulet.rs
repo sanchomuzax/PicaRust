@@ -114,6 +114,28 @@ pub(super) fn javaslatok_erkeztek(
         .set_javaslatok(Rc::new(VecModel::from(lista)).into());
 }
 
+/// Az automatikus vörösszem-keresés eredménye: új lánc esetén újrarajzolja a képet.
+pub(super) fn vorosszem_auto_kesz(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    munkas: Option<&SzerkesztoMunkas>,
+    sorszam: u64,
+    eredmeny: crate::szerkeszto_munkas::VorosszemAutoEredmeny,
+) {
+    let Some(lanc) = szerkeszto.vorosszem_auto_eredmeny(sorszam, eredmeny) else {
+        return;
+    };
+    if let (Some(munkas), Some(id), Some(elonezet)) =
+        (munkas, szerkeszto.kep_id(), szerkeszto.elonezet())
+    {
+        let verzio = szerkeszto.verzio();
+        let crop = szerkeszto.crop().map(str::to_owned);
+        app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+        vorosszem_szinkron(app, szerkeszto);
+        munkas.render(id, verzio, elonezet, lanc, crop);
+    }
+}
+
 /// A Vörösszem puffer állapotát a Slint globális objektumba másolja: a panel
 /// és a kijelölő réteg ebből rajzol.
 pub(super) fn vorosszem_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto) {

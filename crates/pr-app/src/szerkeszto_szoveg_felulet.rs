@@ -204,6 +204,19 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
     });
 }
 
+/// A háttérben beolvasott blokkok átvétele, ha még mindig ezt a képet nézik.
+pub(crate) fn nezett_betoltve(
+    app: &AppWindow,
+    allapot: &Allapot,
+    foto: &Path,
+    betoltes: SzovegBetoltes,
+) {
+    let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
+    if nezett.is_some_and(|kep| kep.ut == foto) {
+        betoltve(app, foto, betoltes);
+    }
+}
+
 /// A képnyitás háttérszála hozza a mentett blokkokat és a képaláírást.
 /// Más képre érkező válasz nem írja felül az aktuális állapotot.
 pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {

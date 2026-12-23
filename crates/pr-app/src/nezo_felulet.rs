@@ -173,13 +173,7 @@ pub(super) fn feldolgoz_eredmenyt(
             None
         }
         Eredmeny::SzovegBetoltes { foto, betoltes } => {
-            let aktualis = allapot
-                .borrow()
-                .nezett
-                .and_then(|id| allapot.borrow().fotok.get(id).map(|f| f.ut.clone()));
-            if aktualis.as_deref() == Some(foto.as_path()) {
-                nezo_vagas_felulet::szoveg::betoltve(app, &foto, betoltes);
-            }
+            nezo_vagas_felulet::szoveg::nezett_betoltve(app, &allapot.borrow(), &foto, betoltes);
             None
         }
         Eredmeny::SzerkesztoKep {
@@ -283,15 +277,7 @@ pub(super) fn feldolgoz_eredmenyt(
         } => {
             let mut sz = szerkeszto.borrow_mut();
             if sz.kep_id() == Some(id) && sz.foto_ut() == Some(foto.as_path()) {
-                if let Some(lanc) = sz.vorosszem_auto_eredmeny(sorszam, eredmeny) {
-                    if let (Some(munkas), Some(elonezet)) = (munkas, sz.elonezet()) {
-                        let verzio = sz.verzio();
-                        let crop = sz.crop().map(str::to_owned);
-                        app.set_szerkeszto_allapot(sz.feluleti_allapot());
-                        nezo_vagas_felulet::vorosszem_szinkron(app, &sz);
-                        munkas.render(id, verzio, elonezet, lanc, crop);
-                    }
-                }
+                nezo_vagas_felulet::vorosszem_auto_kesz(app, &mut sz, munkas, sorszam, eredmeny);
             }
             None
         }
