@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -243,6 +244,33 @@ pub(super) fn letezo_csoportok(
 fn meglevo_utak(utak: Vec<PathBuf>) -> Option<Vec<PathBuf>> {
     let maradt: Vec<PathBuf> = utak.into_iter().filter(|ut| ut.is_file()).collect();
     (maradt.len() >= 2).then_some(maradt)
+}
+
+/// Az összeomló keresés is választ ad: enélkül a folyamatjelző bezárásig futna.
+pub(super) fn vedett_kereses(generacio: u64, kuldo: &Sender<HatterUzenet>, kereses: impl FnOnce()) {
+    if catch_unwind(AssertUnwindSafe(kereses)).is_err() {
+        crate::naplo("a duplikátumkeresés váratlanul leállt");
+        let _ = kuldo.send(HatterUzenet::KeresesKesz {
+            generacio,
+            pontos: Vec::new(),
+            hasonlo: Vec::new(),
+            megszakitva: false,
+            hiba: Some("A keresés váratlanul leállt.".to_owned()),
+            belyegek: HashMap::new(),
+        });
+    }
+}
+
+/// Az összeomló művelet is választ ad: enélkül a következő művelet soha nem indulna el.
+pub(super) fn vedett_muvelet(kuldo: &Sender<HatterUzenet>, muvelet: impl FnOnce()) {
+    if catch_unwind(AssertUnwindSafe(muvelet)).is_err() {
+        crate::naplo("a duplikátumok áthelyezése vagy törlése váratlanul leállt");
+        let _ = kuldo.send(HatterUzenet::MuveletKesz {
+            feloldott: HashSet::new(),
+            hibak: vec!["A művelet váratlanul leállt.".to_owned()],
+            frissek: Vec::new(),
+        });
+    }
 }
 
 pub(super) fn keres_hatterszalon(

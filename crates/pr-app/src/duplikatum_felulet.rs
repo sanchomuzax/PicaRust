@@ -25,7 +25,8 @@ mod hatter;
 #[path = "duplikatum_nev.rs"]
 mod nev;
 use hatter::{
-    keres_hatterszalon, muvelet_hatterszalon, HatokorCel, HatterUzenet, KepAdat, MuveletMunka,
+    keres_hatterszalon, muvelet_hatterszalon, vedett_kereses, vedett_muvelet, HatokorCel,
+    HatterUzenet, KepAdat, MuveletMunka,
 };
 pub(crate) use hatter::{mappak_csereje, FrissMappa};
 use nev::RovidNevek;
@@ -366,7 +367,10 @@ impl DuplikatumKezelo {
         let inditas = thread::Builder::new()
             .name("picarust-duplikatum-kereso".to_owned())
             .spawn(move || {
-                keres_hatterszalon(generacio, cel, rejtettek, gyorstar, stop, kuldo);
+                let vege = kuldo.clone();
+                vedett_kereses(generacio, &vege, || {
+                    keres_hatterszalon(generacio, cel, rejtettek, gyorstar, stop, kuldo);
+                });
             });
         if let Err(hiba) = inditas {
             self.keresoszal_nem_indult(app, &hiba);
@@ -401,6 +405,14 @@ impl DuplikatumKezelo {
         let (Ok(ci), Ok(ki)) = (usize::try_from(csoport_idx), usize::try_from(kep_idx)) else {
             return;
         };
+        // az elindított kérés a régi választással fut le: közben a keret sem ugorhat át
+        if self
+            .csoportok
+            .get(ci)
+            .is_none_or(|csoport| self.mar_kert(csoport))
+        {
+            return;
+        }
         let Some(csoport) = self.csoportok.get_mut(ci) else {
             return;
         };
@@ -451,6 +463,14 @@ impl DuplikatumKezelo {
         self.kereses_alatt_feloldott.clear();
     }
 
+    /// Igaz, ha a csoport művelete már fut vagy sorban áll.
+    fn mar_kert(&self, csoport: &CsoportAllapot) -> bool {
+        self.futo_muvelet
+            .iter()
+            .chain(&self.varakozo_muveletek)
+            .any(|kerelem| kerelem.ugyanaz_a_csoport(&csoport.utak))
+    }
+
     fn muvelet_inditasa(
         &mut self,
         app: &AppWindow,
@@ -468,12 +488,7 @@ impl DuplikatumKezelo {
             return;
         };
         // a csoport a művelet végéig a listában áll: az ismételt kattintás nem új kérés
-        let mar_kert = self
-            .futo_muvelet
-            .iter()
-            .chain(&self.varakozo_muveletek)
-            .any(|kerelem| kerelem.ugyanaz_a_csoport(&csoport.utak));
-        if mar_kert {
+        if self.mar_kert(csoport) {
             return;
         }
         let torlendok: Vec<PathBuf> = csoport
@@ -519,13 +534,16 @@ impl DuplikatumKezelo {
                 let teszt_kuka = teszt_kuka;
                 #[cfg(not(test))]
                 let teszt_kuka: Option<PathBuf> = None;
-                muvelet_hatterszalon(MuveletMunka {
-                    megtartando,
-                    torlendok,
-                    kukaba,
-                    teszt_kuka,
-                    gyorstar,
-                    kuldo,
+                let vege = kuldo.clone();
+                vedett_muvelet(&vege, || {
+                    muvelet_hatterszalon(MuveletMunka {
+                        megtartando,
+                        torlendok,
+                        kukaba,
+                        teszt_kuka,
+                        gyorstar,
+                        kuldo,
+                    });
                 });
             });
         if let Err(hiba) = inditas {
@@ -536,9 +554,14 @@ impl DuplikatumKezelo {
     fn feloldottak_kivetele(&mut self, feloldott: &HashSet<PathBuf>) {
         let mut marado = Vec::with_capacity(self.csoportok.len());
         for mut csoport in std::mem::take(&mut self.csoportok) {
+            let valasztott = csoport.utak.get(csoport.kivalasztott).cloned();
             csoport.utak.retain(|ut| !feloldott.contains(ut));
             if csoport.utak.len() >= 2 {
-                csoport.kivalasztott = 0;
+                // a művelet alatt kiválasztott megtartandó kép a helyén marad: a többi törlése
+                // különben épp azt vinné el
+                csoport.kivalasztott = valasztott
+                    .and_then(|valasztott| csoport.utak.iter().position(|ut| *ut == valasztott))
+                    .unwrap_or(0);
                 marado.push(csoport);
             }
         }

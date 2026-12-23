@@ -455,6 +455,67 @@ fn a_dupla_kattintas_egy_muvelet_es_nem_ad_hamis_hibat_630() -> Result<(), Strin
     Ok(())
 }
 
+/// A művelet alatt másik csoportban választott megtartandó kép a művelet végén is az marad, a
+/// kért csoport választása pedig nem állítható át a futó kérés alatt.
+#[test]
+fn a_megtartando_valasztas_tuleli_a_masik_csoport_muveletet_630() -> Result<(), String> {
+    let munka = MunkaMappa::uj("valasztas")?;
+    let ut = |nev: &str| munka.0.join(nev);
+    for nev in ["a1.jpg", "a2.jpg", "b1.jpg", "b2.jpg", "b3.jpg"] {
+        ir(&ut(nev), b"kep")?;
+    }
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.csoportok = vec![
+        pontos_csoport(vec![ut("a1.jpg"), ut("a2.jpg")]),
+        pontos_csoport(vec![ut("b1.jpg"), ut("b2.jpg"), ut("b3.jpg")]),
+    ];
+    kezelo.duplikatumok_mappaba(&app, 0, None);
+    kezelo.megtartando(&app, 0, 1);
+    assert_eq!(
+        kezelo.csoportok[0].kivalasztott, 0,
+        "a futó kérés csoportjában átugrott a választás"
+    );
+    kezelo.megtartando(&app, 1, 2);
+    muveletre_var(&mut kezelo, &app)?;
+
+    assert_eq!(kezelo.csoportok.len(), 1);
+    assert_eq!(
+        kezelo.csoportok[0].kivalasztott, 2,
+        "a választás visszaugrott az első képre"
+    );
+    kezelo.duplikatumok_mappaba(&app, 0, None);
+    muveletre_var(&mut kezelo, &app)?;
+    assert!(ut("b3.jpg").is_file(), "a megtartani kívánt kép került el");
+    assert!(!ut("b1.jpg").exists() && !ut("b2.jpg").exists());
+    Ok(())
+}
+
+/// Az összeomló háttérszál után a jelzők visszaállnak, és hibaüzenet látszik.
+#[test]
+fn az_osszeomlo_hatterszal_utan_a_kereso_ujra_hasznalhato_630() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let g = app.global::<DuplikatumAllapot>();
+    kezelo.keres_folyamatban = true;
+    g.set_keres_folyamatban(true);
+    super::hatter::vedett_kereses(kezelo.generacio, &kezelo.hatter_ki, || {
+        std::panic::resume_unwind(Box::new("tesztpanik"))
+    });
+    kezelo.utem(&app);
+    assert!(!kezelo.keres_folyamatban && !g.get_keres_folyamatban());
+    assert_eq!(g.get_hiba_szoveg(), "A keresés váratlanul leállt.");
+
+    kezelo.muvelet_folyamatban = true;
+    super::hatter::vedett_muvelet(&kezelo.hatter_ki, || {
+        std::panic::resume_unwind(Box::new("tesztpanik"))
+    });
+    kezelo.utem(&app);
+    assert!(!kezelo.muvelet_folyamatban, "a művelet jelzője beragadt");
+    assert!(g.get_hiba_szoveg().contains("A művelet váratlanul leállt."));
+    Ok(())
+}
+
 /// Ugyanaz a fájl két mappanéven: a feloldás nem viheti el az egyetlen példányt.
 #[cfg(unix)]
 fn mappalinkes_feloldas(kukaba: bool) -> Result<(), String> {
