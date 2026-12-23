@@ -662,17 +662,15 @@ mod tesztek {
         }
     }
 
-    /// Próba a valódi modellel, mért számokkal (2026-12-20); a modell fájl
-    /// útja az ARC_MODELL változóban van, nélküle a próba kimarad. A minta
-    /// képek szabadon használhatók: 1 első, 2 második, 3 harmadik menetben
-    /// talál, a 4. képen nincs arc.
+    /// Próba a valódi modellel, mért számokkal. A modell fájl a
+    /// modell/yunet.onnx. Ha a fájl vagy a könyvtár hiányzik, a próba
+    /// hibával áll meg. Az 1. kép az első, a 2. a második, a 3. a
+    /// harmadik menetben talál, a 4. képen nincs arc. A mérés parancsa
+    /// és kimenete a meres.md fájlban van.
     #[test]
     fn valodi_modell_a_mert_szamok_szerint() -> Result<(), String> {
-        let Ok(modell) = std::env::var("ARC_MODELL") else {
-            eprintln!("kihagyva: nincs ARC_MODELL");
-            return Ok(());
-        };
-        let mut detektor = Detektor::betolt(Path::new(&modell))?;
+        let modell = Path::new(env!("CARGO_MANIFEST_DIR")).join("modell/yunet.onnx");
+        let mut detektor = Detektor::betolt(&modell)?;
         let mintak = [
             include_bytes!("../mintak/minta-1.jpg").as_slice(),
             include_bytes!("../mintak/minta-2.jpg").as_slice(),
@@ -705,6 +703,9 @@ mod tesztek {
             assert!(sorszam != 1 || !masodik.is_empty(), "masodik, {sorszam}");
             assert!(sorszam < 2 || masodik.is_empty(), "masodik, {sorszam}");
             let arcok = detektor.arcok(&kep)?;
+            if sorszam == 0 {
+                assert_eq!(arcok, elso, "az elso menet talalata marad");
+            }
             eprintln!("arcok: {arcok:?}");
             let ut = std::env::temp_dir().join(format!("minta-{sorszam}.jpg"));
             std::fs::write(&ut, bajtok).map_err(szoveg)?;
@@ -732,6 +733,29 @@ mod tesztek {
                 assert!((kor.y - vart_pont.1).abs() <= 3.0, "szemkor {kor:?}");
                 assert!((kor.sugar - sugar).abs() <= 2.0, "sugar {kor:?}");
             }
+        }
+        // Nagy minta: az 1. kép minden képpontja nyolcszor ismételve,
+        // 1392x1872. A hosszabb oldal 960 képpontra kicsinyül, az első
+        // menet üres, a második talál. A szem körök számai a mért
+        // számok körül vannak (meres.md).
+        let kep = image::load_from_memory(include_bytes!("../mintak/minta-1.jpg").as_slice())
+            .map_err(szoveg)?
+            .into_rgb8();
+        let nagy = RgbImage::from_fn(kep.width() * 8, kep.height() * 8, |x, y| {
+            *kep.get_pixel(x / 8, y / 8)
+        });
+        let kicsi = hatarra(nagy.clone());
+        assert_eq!((kicsi.width(), kicsi.height()), (714, 960));
+        let Detektor::YuNet(munkamenet) = &mut detektor;
+        assert!(kovetkeztet(munkamenet, tensor_adat(&kicsi), PONTSZAM_KUSZOB)?.is_empty());
+        assert!(!masodik(munkamenet, &kicsi, PONTSZAM_KUSZOB)?.is_empty());
+        let korok = detektor.szemkorok(&nagy)?;
+        assert_eq!(korok.len(), 2);
+        let vart = [(415.84, 764.83), (936.75, 791.30)];
+        for (kor, vart_pont) in korok.iter().zip(vart) {
+            assert!((kor.x - vart_pont.0).abs() <= 12.0, "nagy szemkor {kor:?}");
+            assert!((kor.y - vart_pont.1).abs() <= 12.0, "nagy szemkor {kor:?}");
+            assert!((kor.sugar - 104.32).abs() <= 8.0, "nagy sugar {kor:?}");
         }
         Ok(())
     }
