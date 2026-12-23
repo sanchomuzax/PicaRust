@@ -671,7 +671,10 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     VorosszemKeret {
         aktiv: root.allapot.aktiv_eszkoz == "redeye";
         x: 0px; y: 35px; width: parent.width;
-        height: max(0px, parent.height - root.also-tartalek - 35px);
+        // Eszköz módban a hisztogramdoboz helye nem tartalék (#716): a PicasaPy
+        // `EditorUndoRow.qml` sora ilyenkor a panel aljára kerül, a doboz helyét
+        // nem vonja le, ezért a keret a panel aljáig tart.
+        height: max(0px, parent.height - 35px);
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
@@ -719,7 +722,6 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         x: 20px;
         y: max(0px, parent.height - 148px);
         kep: root.hisztogram-kep;
-        elnyel: effektek.visible;
         kamera-bal: root.kamera-adat-bal;
         kamera-jobb: root.kamera-adat-jobb;
         kamera-sorok: root.kamera-adat-sorok;
