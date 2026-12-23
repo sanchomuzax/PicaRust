@@ -328,6 +328,9 @@ impl ImportalasBelso {
     }
 
     pub(super) fn nyitas(&mut self, app: &AppWindow) {
+        if app.global::<ImportalasAllapot>().get_nyitva() {
+            return;
+        }
         app.global::<ImportalasAllapot>().set_nyitva(true);
         self.beallitas_betoltve = false;
         // Megnyitáskor a cél az alapértelmezett helyre áll vissza (PicasaPy `open()`); a tárolt
@@ -447,8 +450,14 @@ impl ImportalasBelso {
         if self.nagy_kep_ut.as_ref() == Some(&(ut.clone(), forgatas)) && self.nagy_kep.is_some() {
             return;
         }
+        let ugyanaz_a_kep = self
+            .nagy_kep_ut
+            .as_ref()
+            .is_some_and(|(elozo_ut, _)| elozo_ut == &ut);
         self.nagy_kep_ut = Some((ut.clone(), forgatas));
-        self.nagy_kep = None;
+        if !ugyanaz_a_kep {
+            self.nagy_kep = None;
+        }
         let gen = self.dekod_gen;
         let ki = self.ki.clone();
         // gyors lapozásnál csak a legutóbbi kép számít

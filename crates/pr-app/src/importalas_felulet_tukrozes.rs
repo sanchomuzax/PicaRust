@@ -68,7 +68,13 @@ impl ImportalasBelso {
             .iter()
             .map(|k| {
                 let kulcs = format!("{}@{}", k.utvonal(), k.forgatas() % 4);
-                let belyeg = self.belyegek.get(&kulcs).cloned();
+                let belyeg = self.belyegek.get(&kulcs).cloned().or_else(|| {
+                    (0..4).find_map(|forgatas| {
+                        self.belyegek
+                            .get(&format!("{}@{forgatas}", k.utvonal()))
+                            .cloned()
+                    })
+                });
                 ImportElonezetElem {
                     utvonal: k.utvonal().into(),
                     van_belyeg: belyeg.is_some(),
@@ -93,7 +99,7 @@ impl ImportalasBelso {
                 .filter(|_| {
                     self.nagy_kep_ut
                         .as_ref()
-                        .is_some_and(|(u, f)| u == aktualis.utvonal() && *f == aktualis.forgatas())
+                        .is_some_and(|(u, _)| u == aktualis.utvonal())
                 })
                 .or_else(|| self.belyegek.get(&kulcs))
                 .cloned();

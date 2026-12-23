@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG};
-use crate::felulet_generalt::KeresoAllapot;
+use crate::felulet_generalt::{ImportalasAllapot, KeresoAllapot};
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::figyelt_gyokerek::lathatosag;
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
@@ -565,7 +565,18 @@ pub(super) fn bekot_visszahivasok(
 
     let iro = oldalsav_kezelo.borrow().iro.clone();
     let olvasatlan_varakozas = oldalsav_kezelo.borrow().olvasatlan_torles_varakozas();
+    let app_gyenge = app.as_weak();
     app.window().on_close_requested(move || {
+        if let Some(app) = app_gyenge.upgrade() {
+            let importalas = app.global::<ImportalasAllapot>();
+            if importalas.get_foablak_bezaras_jovahagyva() {
+                importalas.set_foablak_bezaras_jovahagyva(false);
+                importalas.set_foablak_bezaras_kerdes(false);
+            } else if importalas.get_importalas_fut() {
+                importalas.set_foablak_bezaras_kerdes(true);
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
+        }
         varj_kilepeskor(
             iro.as_deref(),
             olvasatlan_varakozas.as_ref(),

@@ -276,6 +276,20 @@ def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     kep_kijelolt = ablak.grabWindow()
     kep_kijelolt.save(str(kimenet / "picasapy-importalas-kijelolt.png"))
 
+    # Folyó háttérmunka melletti bezárási kérdés (#685): a PicasaPy valódi
+    # `MainWindowCommands.kilepes` párbeszédét nyitjuk meg, és csak magát a
+    # párbeszéd 332x134 képpontos területét mentjük. A főablak mögötte gépútvonalat
+    # is mutat, ezért a teljes kép nem kerül a referenciák közé.
+    exit_loader = next(
+        e for e in _bejar(ablak.contentItem()) if e.objectName() == "exitConfirmDialogLoader"
+    )
+    exit_loader.askExit()
+    _varj_feltetelre(qt_app, lambda: exit_loader.property("item") is not None, 5.0)
+    _var(qt_app, 5)
+    ablak.grabWindow().copy(341, 334, 332, 134).save(
+        str(kimenet / "picasapy-import-bezaras.png")
+    )
+
     szoveg = ["# toolbar (1000x680)"] + geometria_toolbar
     szoveg += ["", f"# ures ({kep_ures.width()}x{kep_ures.height()})"] + geometria_ures
     szoveg += ["", f"# forras ({kep_forras.width()}x{kep_forras.height()})"] + geometria_forras

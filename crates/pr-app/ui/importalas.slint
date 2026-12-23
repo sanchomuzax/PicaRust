@@ -691,3 +691,59 @@ export component ImportalasPanel inherits Rectangle {
         }
     }
 }
+
+export component ImportalasBezarasKerdes inherits Rectangle {
+    background: #00000044;
+
+    TouchArea {}
+
+    Rectangle {
+        width: 332px;
+        height: 134px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        Text {
+            x: 6px;
+            y: 6px;
+            font-size: 13px;
+            font-weight: 700;
+            text: "Kilépés a PicaRustból";
+            color: #1c1b19;
+        }
+        Text {
+            x: 6px;
+            y: 30px;
+            width: parent.width - 12px;
+            height: 58px;
+            wrap: word-wrap;
+            text: "Még fut az importálás. Ha most kilép, a másolás megszakad, és nem folytatódik.";
+            color: #1c1b19;
+        }
+        HorizontalLayout {
+            x: 6px;
+            y: parent.height - 36px;
+            width: parent.width - 12px;
+            height: 29px;
+            spacing: 8px;
+
+            Rectangle { horizontal-stretch: 1; }
+            PicasaGomb {
+                width: 92px;
+                height: 29px;
+                felirat: "Kilépés most";
+                kattintva => { ImportalasAllapot.foablak-bezaras-elfogadva(); }
+            }
+            PicasaGomb {
+                width: 70px;
+                height: 29px;
+                felirat: "Folytatás";
+                kattintva => { ImportalasAllapot.foablak-bezaras-folytatasa(); }
+            }
+        }
+    }
+}

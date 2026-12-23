@@ -14,7 +14,7 @@ import {
     Eszkoztipp,
     NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, KepalairasAllapot,
+    VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
@@ -356,6 +356,14 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
+            if ImportalasAllapot.foablak-bezaras-kerdes {
+                if (event.text == Key.Escape) {
+                    ImportalasAllapot.foablak-bezaras-folytatasa();
+                } else if (event.text == Key.Return) {
+                    ImportalasAllapot.foablak-bezaras-elfogadva();
+                }
+                return accept;
+            }
             // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) {
                 KeresoAllapot.opciok-nyitva = false;
@@ -597,7 +605,6 @@ export component AppWindow inherits Window {
         }
 
         if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
-
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
         MenuSor {
             x: 0px;
@@ -715,6 +722,12 @@ export component AppWindow inherits Window {
 
         // az első indítás párbeszéde mindennél feljebb (#410)
         ElsoInditasReteg {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+        }
+        if ImportalasAllapot.foablak-bezaras-kerdes: ImportalasBezarasKerdes {
             x: 0px;
             y: 0px;
             width: root.width;

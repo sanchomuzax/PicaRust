@@ -15,6 +15,8 @@ export struct ImportElonezetElem {
 
 export global ImportalasAllapot {
     in-out property <bool> nyitva: false;
+    in-out property <bool> foablak-bezaras-kerdes: false;
+    in-out property <bool> foablak-bezaras-jovahagyva: false;
 
     in property <string> forras-utvonal: "(nincs kiválasztva)";
     in property <bool> van-forras: false;
@@ -81,6 +83,8 @@ export global ImportalasAllapot {
 
     callback nyitas-kerve();
     callback bezaras-kerve();
+    callback foablak-bezaras-folytatasa();
+    callback foablak-bezaras-elfogadva();
     callback forras-tallozas-mappa();
     callback forras-tallozas-fajlok();
     callback forras-elozmeny-valasztva(int);

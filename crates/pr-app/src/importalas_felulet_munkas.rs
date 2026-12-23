@@ -220,6 +220,15 @@ fn azonos_tartalmu_fajl(
 }
 
 fn kep_datum_mappa(ut: &Path, mtime_ns: i128, helyi_eltolas_mp: i64) -> String {
+    kep_datum_mappa_eltolassal(ut, mtime_ns, helyi_eltolas_mp, pr_index::helyi_eltolas)
+}
+
+fn kep_datum_mappa_eltolassal(
+    ut: &Path,
+    mtime_ns: i128,
+    helyi_eltolas_mp: i64,
+    zona_eltolasa: impl Fn(i64) -> Option<i32>,
+) -> String {
     // A filmben nincs olvasható készítési idő: a több gigabájtos fájlt nem olvassa be, a dátumot
     // a módosítási idő adja.
     let film = media_fajta(ut) == Some(Fajta::Video);
@@ -234,7 +243,12 @@ fn kep_datum_mappa(ut: &Path, mtime_ns: i128, helyi_eltolas_mp: i64) -> String {
     if mtime_ns > 0 {
         let mp = (mtime_ns / 1_000_000_000) as u64;
         if let Some(ido) = UNIX_EPOCH.checked_add(Duration::from_secs(mp)) {
-            if let Some(datum) = crate::idorend_kartyak::helyi_most(ido, helyi_eltolas_mp) {
+            let eltolas = i64::try_from(mp)
+                .ok()
+                .and_then(zona_eltolasa)
+                .map(i64::from)
+                .unwrap_or(helyi_eltolas_mp);
+            if let Some(datum) = crate::idorend_kartyak::helyi_most(ido, eltolas) {
                 return format!("{:04}-{:02}-{:02}", datum.ev(), datum.ho(), datum.nap());
             }
         }
@@ -390,8 +404,11 @@ pub(crate) fn dekodol_kep_dobozba(
     max_oldal: u32,
     forgatas: u8,
 ) -> Option<(u32, u32, Vec<u8>)> {
-    let mut kep = dekodol_tajolva(ut, max_oldal.min(u32::from(u16::MAX)) as u16).ok()?;
-    kep = kicsinyit(kep, max_oldal, max_oldal);
+    let kep = dekodol_tajolva(ut, max_oldal.min(u32::from(u16::MAX)) as u16)
+        .ok()
+        .map(|kep| kicsinyit(kep, max_oldal, max_oldal))
+        .or_else(|| media_tartalek_kep(ut, max_oldal).ok())?;
+    let mut kep = kep;
     kep = match forgatas % 4 {
         1 => image::imageops::rotate90(&kep),
         2 => image::imageops::rotate180(&kep),
@@ -400,6 +417,56 @@ pub(crate) fn dekodol_kep_dobozba(
     };
     let (szel, mag) = kep.dimensions();
     Some((szel, mag, kep.into_raw()))
+}
+
+fn media_tartalek_kep(ut: &Path, max_oldal: u32) -> Result<image::RgbImage, String> {
+    use image::{Rgb, RgbImage};
+
+    let fajta = media_fajta(ut);
+    if !matches!(fajta, Some(Fajta::Nyers | Fajta::Video)) {
+        return Err("a fájl nem videó vagy RAW".to_owned());
+    }
+    let oldal = max_oldal.clamp(48, 144);
+    let mut kep = RgbImage::from_pixel(
+        oldal,
+        oldal,
+        Rgb(if fajta == Some(Fajta::Video) {
+            [52, 59, 66]
+        } else {
+            [232, 232, 232]
+        }),
+    );
+    let szel = oldal * 3 / 4;
+    let mag = oldal / 2;
+    let bal = (oldal - szel) / 2;
+    let felso = (oldal - mag) / 2;
+    for y in felso..felso + mag {
+        for x in bal..bal + szel {
+            let keret = x == bal || x + 1 == bal + szel || y == felso || y + 1 == felso + mag;
+            let szin = if fajta == Some(Fajta::Video) {
+                if keret { [205, 211, 216] } else { [27, 35, 43] }
+            } else if keret {
+                [116, 121, 126]
+            } else if (x + y) % 2 == 0 {
+                [76, 130, 170]
+            } else {
+                [91, 150, 112]
+            };
+            kep.put_pixel(x, y, Rgb(szin));
+        }
+    }
+    if fajta == Some(Fajta::Video) {
+        let csucs = bal + szel / 3;
+        let kozep_y = felso + mag / 2;
+        for y in felso + mag / 4..felso + mag * 3 / 4 {
+            let elteres = y.abs_diff(kozep_y);
+            let jobb = csucs + elteres;
+            for x in csucs..=jobb.min(bal + szel - 1) {
+                kep.put_pixel(x, y, Rgb([244, 246, 248]));
+            }
+        }
+    }
+    Ok(kep)
 }
 
 fn ini_beallitasok_mentese(

@@ -46,6 +46,28 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
         });
     }
     {
+        let app_weak = app.as_weak();
+        allapot.on_foablak_bezaras_folytatasa(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            app.global::<ImportalasAllapot>()
+                .set_foablak_bezaras_kerdes(false);
+        });
+    }
+    {
+        let app_weak = app.as_weak();
+        allapot.on_foablak_bezaras_elfogadva(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            app.global::<ImportalasAllapot>()
+                .set_foablak_bezaras_jovahagyva(true);
+            app.window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        });
+    }
+    {
         let belso = Rc::clone(belso);
         allapot.on_forras_tallozas_mappa(move || {
             let b = belso.borrow();
@@ -258,8 +280,8 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
         allapot.on_cel_tallozas(move || {
             let b = belso.borrow();
             let valaszto = Arc::clone(&b.cel_mappa_valaszto);
-            // a választó a mostani célmappából indul (PicasaPy `destFolderDialog.currentFolder`)
-            let kiindulo = mappa_belseje(&b.cel);
+            // A célválasztó minden megnyitáskor az alapértelmezett célmappából indul.
+            let kiindulo = mappa_belseje(&b.beallitas.alap_cel);
             let ki = b.ki.clone();
             std::thread::spawn(move || {
                 let eredmeny = valaszto(&kiindulo, "Célmappa kiválasztása…");

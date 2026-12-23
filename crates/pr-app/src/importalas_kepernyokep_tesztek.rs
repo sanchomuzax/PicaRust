@@ -371,6 +371,25 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         merj_teruletet(nev, &py_kijelolt, &rust_kijelolt, terulet, &mut bukasok)?;
     }
 
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_foablak_bezaras_kerdes(true);
+    let rust_bezaras = rajzol(&mut proba, 1013, 800)?;
+    let rust_bezaras = image::imageops::crop_imm(&rust_bezaras, 341, 334, 332, 134).to_image();
+    let py_bezaras = image::open(picasapy_referencia_fajl(
+        "picasapy-importalas/picasapy-import-bezaras.png",
+    )?)
+    .map_err(|e| e.to_string())?
+    .to_rgb8();
+    merj_teruletet(
+        "futo-import-bezaras",
+        &py_bezaras,
+        &rust_bezaras,
+        (0, 0, 332, 134),
+        &mut bukasok,
+    )?;
+
     assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())
 }
