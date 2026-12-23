@@ -96,9 +96,10 @@ pub fn nagy_kep(
             }
             Err(()) => (None, None, None),
         };
-        let gorbehez = kep
-            .clone()
-            .map(|lathato| (foto.clone(), lanc.clone(), crop.clone(), lathato));
+        let gorbehez = kep.as_ref().map(|lathato| {
+            let tartalek = crate::hisztogram::Hisztogram::szamol(lathato).kep();
+            (foto.clone(), lanc.clone(), crop.clone(), tartalek)
+        });
         let ep_lanc = filters_hiba.is_none();
         // ha a program közben bezárult, nincs kinek küldeni
         let elment = ki
@@ -118,12 +119,13 @@ pub fn nagy_kep(
         // A görbe a legfeljebb 2560 képpontos előnézetből készül (#716), nem a képterülethez
         // igazított képből, és csak a kép után: a látvány nem vár rá. Ha ez a dekódolás nem
         // sikerül, a látható kép görbéje megy.
-        if let Some((foto, lanc, crop, lathato)) = gorbehez.filter(|_| elment) {
-            let forras = ep_lanc
+        if let Some((foto, lanc, crop, tartalek)) = gorbehez.filter(|_| elment) {
+            let kep = ep_lanc
                 .then(|| hisztogram_forras(&foto.ut, &lanc, crop.as_deref(), forgatas).ok())
                 .flatten()
-                .map_or(lathato, belyegkep::Pixelek::from);
-            let kep = crate::hisztogram::Hisztogram::szamol(&forras).kep();
+                .map_or(tartalek, |forras| {
+                    crate::hisztogram::Hisztogram::szamol(&belyegkep::Pixelek::from(forras)).kep()
+                });
             nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, foto, kep);
         }
     });
