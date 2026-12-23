@@ -279,6 +279,59 @@ fn az_ures_exif_felirata_csak_lezarult_olvasas_utan_latszik() -> Result<(), Stri
     .map_err(|_| "az üres EXIF próbájának szála pánikolt".to_owned())?
 }
 
+/// Lassú olvasásnál az EXIF az ablak átméretezése után is megérkezhet: ugyanannak a képnek a
+/// kameraadata és nyitási görbéje ilyenkor is a dobozba kerül.
+#[test]
+fn az_atmeretezes_utan_erkezo_kameraadat_es_nyitasi_gorbe_megjelenik() -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let olvasva = |p: &Proba| p.app.global::<HisztogramAllapot>().get_kamera_olvasva();
+        let alap = TesztMappa::uj("611-atmeretezes-kozben")?;
+        let album = alap.0.join("album");
+        let nagy = RgbImage::from_pixel(2400, 1600, Rgb([90, 120, 150]));
+        let foto = foto_iras(&album.join("nagy.png"), &nagy, ImageFormat::Png)?;
+        let mut proba = Proba::uj(&album, &[foto])?;
+        let _ = proba.rajzol();
+        kepernyo_megnyitasa(&mut proba)?;
+        proba.varj("a megnyitás háttérmunkái lezárulnak", |p| {
+            olvasva(p) && p.app.get_hisztogram_kep().to_rgb8().is_some()
+        })?;
+        let (_, foto, megnyitas) = megnyitott_foto(&proba)?;
+
+        proba.ablak.set_size(slint::PhysicalSize::new(1920, 1200));
+        proba.varj("az átméretezés nagyobb forrást kér", |p| {
+            megnyitott_foto(p).is_ok_and(|(.., sorszam)| sorszam != megnyitas)
+        })?;
+        crate::hisztogram::doboz_uritese(&proba.app);
+
+        erkezik(
+            &proba,
+            Eredmeny::KameraAdat {
+                megnyitas_sorszam: megnyitas,
+                foto: foto.clone(),
+                bal: "NIKON D850".to_owned(),
+                jobb: String::new(),
+            },
+        );
+        assert!(olvasva(&proba), "az olvasás az átméretezés után is lezárul");
+        assert_eq!(proba.app.get_kamera_adat_bal().as_str(), "NIKON D850");
+
+        let gorbe = |megnyitas_sorszam, szin| Eredmeny::NagyHisztogram {
+            megnyitas_sorszam,
+            foto: foto.clone(),
+            kep: szines_hisztogram(Rgb(szin)),
+        };
+        erkezik(&proba, gorbe(megnyitas, [10, 20, 30]));
+        assert_eq!(hisztogram_elso_pixel(&proba)?, [10, 20, 30]);
+
+        // a kép korábbi megnyitásának késői válasza továbbra sem jelenik meg
+        erkezik(&proba, gorbe(megnyitas.wrapping_sub(1), [200, 20, 30]));
+        assert_eq!(hisztogram_elso_pixel(&proba)?, [10, 20, 30]);
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az átméretezés közbeni olvasás próbájának szála pánikolt".to_owned())?
+}
+
 /// A PicasaPy főablakának mért minimális magassága a megadott állapotban.
 fn picasapy_ablak_minimum(allapot: &str) -> Result<f32, String> {
     let ut = picasapy_referencia_fajl("picasapy-hisztogram/ablak-minimum.txt")?;

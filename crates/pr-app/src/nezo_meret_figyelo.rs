@@ -92,7 +92,7 @@ impl NezoMeretFigyelo {
             eredeti.kep.dimensions(),
             self.kepterulet,
         ) {
-            let sorszam = allapot.borrow_mut().nagy_kep_sorszam_novel();
+            let sorszam = allapot.borrow_mut().nagy_kep.nagyobb_felbontas();
             self.megnyitas_sorszam = Some(sorszam);
             dekodolas_hatterben(id, sorszam, foto, self.kepterulet, self.ki.clone());
         }

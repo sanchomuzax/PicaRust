@@ -1,5 +1,10 @@
 //! A fényképezőgép-összefoglalóhoz szükséges EXIF-adatok.
 
+pub use crate::kamera_folyam::olvas_folyambol;
+
+/// Az EXIF IFD olvasott mezői: záridő, rekesz, ISO, fókusztávolság és a 35 mm-es egyenérték.
+pub(crate) const EXIF_CIMKEK: [u16; 5] = [0x829a, 0x829d, 0x8827, 0x920a, 0xa405];
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct KameraAdatok {
     pub nev: Option<String>,
@@ -17,10 +22,18 @@ pub fn olvas(bajtok: &[u8]) -> KameraAdatok {
     let Some(tiff) = crate::Tiff::uj_kep(&tiff_bajtok) else {
         return KameraAdatok::default();
     };
-    let make = ascii_mezo(&tiff, tiff.elso_ifd, 0x010f);
-    let model = ascii_mezo(&tiff, tiff.elso_ifd, 0x0110);
+    osszesit(&tiff, tiff.ifd_mutato().map(|exif_ifd| (&tiff, exif_ifd)))
+}
+
+/// Az adatok az első IFD-ből és, ha van, az EXIF IFD-ből; a kettő külön kivonatban is állhat.
+pub(crate) fn osszesit(
+    elso: &crate::Tiff<'_>,
+    exif: Option<(&crate::Tiff<'_>, usize)>,
+) -> KameraAdatok {
+    let make = ascii_mezo(elso, elso.elso_ifd, 0x010f);
+    let model = ascii_mezo(elso, elso.elso_ifd, 0x0110);
     let nev = kamera_nev(make, model);
-    let Some(exif_ifd) = tiff.ifd_mutato() else {
+    let Some((tiff, exif_ifd)) = exif else {
         return KameraAdatok {
             nev,
             ..KameraAdatok::default()
@@ -28,7 +41,7 @@ pub fn olvas(bajtok: &[u8]) -> KameraAdatok {
     };
     let szam = |tag| {
         tiff.bejegyzes(exif_ifd, tag)
-            .and_then(|mezo| szamertek(&tiff, &mezo))
+            .and_then(|mezo| szamertek(tiff, &mezo))
     };
     // Többértékű ISO-nál az első érték számít (a gépek egy része kettőt ír); a PicasaPy
     // (Pillow) a többértékűt sorozatként kapja és kihagyja, itt az első érték jelenik meg.
@@ -161,7 +174,15 @@ fn szamertek(tiff: &crate::Tiff<'_>, mezo: &crate::Bejegyzes) -> Option<f64> {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{kamera_nev, olvas};
+    use super::{kamera_nev, KameraAdatok};
+
+    /// A teljes fájlból és a darabjaiból olvasott adat minden esetben ugyanaz.
+    fn olvas(bajtok: &[u8]) -> KameraAdatok {
+        let adat = super::olvas(bajtok);
+        let folyambol = super::olvas_folyambol(std::io::Cursor::new(bajtok));
+        assert_eq!(folyambol, adat);
+        adat
+    }
 
     #[test]
     fn a_fenykepezogep_nevet_a_tiff_make_es_model_mezoje_adja() {

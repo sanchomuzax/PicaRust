@@ -7,6 +7,7 @@ mod formatumok;
 pub mod gps;
 pub mod iptc;
 pub mod kamera;
+mod kamera_folyam;
 pub mod objektiv;
 pub mod video;
 pub mod xmp;

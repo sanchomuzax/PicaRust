@@ -106,6 +106,7 @@ pub mod mentes_keszlet;
 pub mod mentes_masolat;
 mod munkasok;
 // A néző kirajzolt képe a képterület fizikai méretében (#627).
+mod nagy_kep_sorszam;
 mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;

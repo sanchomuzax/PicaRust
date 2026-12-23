@@ -78,7 +78,7 @@ pub struct Allapot {
     /// A képlista és a szűrés változásszámlálója; az állapotsor ebből látja, mikor számoljon.
     valtozat: u64,
     /// A néző legutóbbi nagy képbetöltésének sorszáma.
-    nagy_kep_sorszam: u64,
+    pub(crate) nagy_kep: crate::nagy_kep_sorszam::NagyKepSorszam,
     /// Sorban álló szerkesztési mentések, amelyeket újranyitáskor előbb kell figyelembe venni.
     fuggoben_szerkesztesek: HashMap<PathBuf, (u64, String, Option<String>)>,
     szerkesztes_mentes_sorszam: u64,
@@ -112,7 +112,7 @@ impl Allapot {
             munkak,
             szures: racs_szuro::Szures::default(),
             valtozat: 0,
-            nagy_kep_sorszam: 0,
+            nagy_kep: Default::default(),
             fuggoben_szerkesztesek: HashMap::new(),
             szerkesztes_mentes_sorszam: 0,
             datumok: HashMap::new(),
@@ -475,12 +475,11 @@ impl Allapot {
     }
 
     pub(crate) fn nagy_kep_sorszam_novel(&mut self) -> u64 {
-        self.nagy_kep_sorszam = self.nagy_kep_sorszam.wrapping_add(1);
-        self.nagy_kep_sorszam
+        self.nagy_kep.uj_megnyitas()
     }
 
     pub(crate) fn nagy_kep_sorszam(&self) -> u64 {
-        self.nagy_kep_sorszam
+        self.nagy_kep.legutobbi()
     }
 
     pub(crate) fn szerkesztes_mentese_kerve(

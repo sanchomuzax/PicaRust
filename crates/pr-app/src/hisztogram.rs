@@ -228,9 +228,9 @@ pub(crate) fn megnyitott_kep_betoltese(
 /// kameraadata is megérkezik.
 fn kamera_adat_olvasasa(megnyitas_sorszam: u64, foto: Foto, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
-        let kamera = std::fs::read(&foto.ut)
+        let kamera = std::fs::File::open(&foto.ut)
             .ok()
-            .map(|bajtok| pr_meta::kamera::olvas(&bajtok))
+            .map(pr_meta::kamera::olvas_folyambol)
             .unwrap_or_default();
         let (bal, jobb) = kamera_oszlopok(&kamera);
         // ha a program közben bezárult, nincs kinek küldeni
@@ -258,9 +258,10 @@ pub(crate) fn nagy_hisztogram_kuldese(
     });
 }
 
-/// Igaz, ha az eredmény a most nyitott kép mostani megnyitásához tartozik.
+/// Igaz, ha az eredmény a most nyitott kép mostani megnyitásához tartozik. Az ablak közbeni
+/// átméretezése nem új megnyitás.
 fn nyitott_kepe(allapot: &Allapot, megnyitas_sorszam: u64, foto: &Foto) -> bool {
-    allapot.nagy_kep_sorszam() == megnyitas_sorszam
+    allapot.nagy_kep.megnyitas() == megnyitas_sorszam
         && allapot
             .nezett
             .is_some_and(|id| allapot.fotok.get(id) == Some(foto))
@@ -583,7 +584,10 @@ mod tesztek {
             let [nev, picasapy_bal, picasapy_jobb, hexa] = mezok[..] else {
                 return Err(format!("hibás kameraadat-mérés: {sor}"));
             };
-            let adat = pr_meta::kamera::olvas(&hexa_bajtok(hexa)?);
+            let bajtok = hexa_bajtok(hexa)?;
+            let adat = pr_meta::kamera::olvas(&bajtok);
+            let folyambol = pr_meta::kamera::olvas_folyambol(std::io::Cursor::new(&bajtok));
+            assert_eq!(folyambol, adat, "a(z) {nev} a fájl darabjaiból olvasva");
             let (bal, jobb) = super::kamera_oszlopok(&adat);
             let elteres = SZANDEKOS_ELTERESEK.iter().find(|(eset, ..)| *eset == nev);
             let (vart_bal, vart_jobb) = match elteres {
