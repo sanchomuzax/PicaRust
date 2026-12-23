@@ -396,6 +396,10 @@ fn lapozas_az_ujradekodolas_kozben_az_uj_kepet_hagyja_a_nezoben() -> Result<(), 
         let ujradekodolas = p.sorszam();
         p.app.invoke_nezo_lapozas(1);
         p.varj_forrasra(&fotok[1])?;
+        // a második kép először a kis ablakhoz előkészített méretben is megérkezhet
+        p.varj_sokaig("a második kép nagy forrása", |p| {
+            p.forras() == Some((1034, 1034)) && p.render_kesz()
+        })?;
         let masodik = p.nezo_kep()?;
         assert_eq!(masodik.dimensions(), (1034, 1034));
 
