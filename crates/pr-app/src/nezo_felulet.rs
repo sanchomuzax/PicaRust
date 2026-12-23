@@ -97,6 +97,23 @@ pub(super) fn indit_szerkesztot(
     (szerkeszto, munkas)
 }
 
+/// Az előnézet üzeneteinek előtagja a hibasávon.
+const ELONEZET_ELOTAG: &str = "Szerkesztési előnézet: ";
+
+/// Az előnézet üzenete a hibasávon: a képre nem került lépés vagy a leállt számolás. Üzenet
+/// nélkül, vagyis sikeres új kép után a korábbi előnézeti üzenet lekerül a sávról; más hiba
+/// (mentés, olvasás) szövege a helyén marad (#658).
+fn elonezet_uzenet(app: &AppWindow, uzenet: Option<String>) {
+    let hibasav = app.global::<HibasavAllapot>();
+    match uzenet {
+        Some(szoveg) => hibasav.set_szoveg(format!("{ELONEZET_ELOTAG}{szoveg}").into()),
+        None if hibasav.get_szoveg().starts_with(ELONEZET_ELOTAG) => {
+            hibasav.set_szoveg("".into());
+        }
+        None => {}
+    }
+}
+
 /// Feldolgozza a nézőhöz és a szerkesztőhöz tartozó háttéreredményeket; a többit visszaadja.
 pub(super) fn feldolgoz_eredmenyt(
     app: &AppWindow,
@@ -114,6 +131,7 @@ pub(super) fn feldolgoz_eredmenyt(
             lanc,
             crop,
             filters_hiba,
+            figyelmeztetes,
             eredeti,
         } => {
             let allapot = allapot.borrow();
@@ -126,9 +144,12 @@ pub(super) fn feldolgoz_eredmenyt(
                         "nagy kép sorszáma mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
                     ));
                 }
-                if let Some(hiba) = filters_hiba {
-                    app.global::<HibasavAllapot>()
-                        .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into());
+                match filters_hiba {
+                    Some(hiba) => app
+                        .global::<HibasavAllapot>()
+                        .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into()),
+                    // a képre nem került lépés nem olvasási hiba: előnézeti üzenet (#658)
+                    None => elonezet_uzenet(app, figyelmeztetes),
                 }
                 if let Some(eredeti) = eredeti {
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
@@ -157,16 +178,20 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
-        Eredmeny::SzerkesztoKep { id, verzio, kep } => {
+        Eredmeny::SzerkesztoKep {
+            id,
+            verzio,
+            kep,
+            figyelmeztetes,
+        } => {
             if szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
                 match kep {
                     Ok(kep) => {
                         szerkeszto.borrow_mut().kep_kirajzolva(verzio);
                         app.set_nezo_kep(kep_slintbe(&kep));
+                        elonezet_uzenet(app, figyelmeztetes);
                     }
-                    Err(hiba) => app
-                        .global::<HibasavAllapot>()
-                        .set_szoveg(format!("Szerkesztési előnézet: {hiba}").into()),
+                    Err(hiba) => elonezet_uzenet(app, Some(hiba)),
                 }
             }
             None
