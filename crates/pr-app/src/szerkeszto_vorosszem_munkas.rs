@@ -57,6 +57,14 @@ pub(crate) fn vorosszem_szamitas(
     munka: &VorosszemMunka,
     detektor: Option<&mut pr_faces::arc::Detektor>,
 ) -> VorosszemAutoEredmeny {
+    #[cfg(test)]
+    assert!(
+        !munka
+            .keres
+            .lanc
+            .contains(crate::szerkeszto_tar::TESZT_OSSZEOMLAS),
+        "próbához kért összeomlás"
+    );
     let lepesek =
         pr_render::vagas::tenyleges_lepesek(&munka.keres.lanc, munka.keres.crop.as_deref());
     let helyzet =
@@ -91,5 +99,18 @@ pub(crate) fn vorosszem_szamitas(
         felismeresi_meret: helyzet.felismeresi_meret,
         megjelenesi_meret: helyzet.megjelenesi_meret,
         szem_megjelenes: helyzet.szem_megjelenes,
+    }
+}
+
+/// Az összeomlott keresés eredménye: nincs találat, a kép változatlan. A PicasaPy vörösszem-szála
+/// a kivétel után ugyanígy nulla találatot és üres körlistát ad (`edit_controller_redeye_mixin.py`).
+pub(crate) fn talalat_nelkul(munka: &VorosszemMunka) -> VorosszemAutoEredmeny {
+    let meret = munka.eredeti.kep.dimensions();
+    VorosszemAutoEredmeny {
+        talalt: 0,
+        korok: Some(Vec::new()),
+        felismeresi_meret: meret,
+        megjelenesi_meret: meret,
+        szem_megjelenes: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
     }
 }
