@@ -383,10 +383,23 @@ fn menusor_eleme(
         gyorsbillentyu: tetel.gyorsbillentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !mukodik,
+        sajat: tetel.sajat,
+        sugo: menu_sugo(tetel.sajat).into(),
         kapcsolhato: tetel.kapcsolhato,
         pipalt: pipalt(tetel.azonosito, allapot),
         felkover: false,
         almenu,
+    }
+}
+
+/// A PicasaPy saját menütételének súgója PicaRust névvel.
+pub(crate) fn menu_sugo(sajat: bool) -> String {
+    if sajat {
+        crate::programnev::felirat(
+            "Ez a PicasaPy kiegészítése - az eredeti Picasában nem volt ilyen.",
+        )
+    } else {
+        String::new()
     }
 }
 

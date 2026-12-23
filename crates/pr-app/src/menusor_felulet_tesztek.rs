@@ -27,6 +27,8 @@ mod modell;
 mod probapad;
 #[path = "rejtett_kepek_felulet_tesztek.rs"]
 mod rejtett_kepek;
+#[path = "menusor_sajat_tesztek.rs"]
+mod sajat;
 #[path = "menusor_szin_tesztek.rs"]
 mod szinkeres;
 #[path = "szovegmenu_felulet_tesztek.rs"]

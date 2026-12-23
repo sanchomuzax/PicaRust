@@ -2,6 +2,7 @@
 // tiltást és a pipát a menusor_felulet.rs adja a menusor.rs modellből; itt csak megjelenítés
 // és eseménytovábbítás van. A lenyíló panelt, az almenüket és a MenuAllapot-ot a helyi menü
 // (helyimenu.slint, #357) is használja.
+import { Eszkoztipp } from "eszkoztipp.slint";
 //
 // Saját elem a Slint beépített MenuBar helyett: az 1.14.1 MenuItem-je nem tud
 // gyorsbillentyű-feliratot mutatni. A méretek és a színek a PicasaPy menüsoráról mértek.
@@ -12,6 +13,8 @@ export struct MenuTetel {
     gyorsbillentyu: string,
     elvalaszto: bool,
     tiltott: bool,
+    sajat: bool,
+    sugo: string,
     kapcsolhato: bool,
     pipalt: bool,
     // az alapértelmezett művelet (a helyi menü első tétele)
@@ -48,6 +51,12 @@ export global MenuAllapot {
     in-out property <int> helyi-jel: 1000;
     // igaz, ha a nyitott menü a helyi menü
     out property <bool> helyi-nyitva: self.nyitott == self.helyi-jel;
+    // a saját menütételre mutatás után megjelenő buboréksúgó
+    in-out property <bool> sajat-sugo-lathato: false;
+    in-out property <string> sajat-sugo-szoveg: "";
+    in-out property <string> sajat-sugo-azonosito: "";
+    in-out property <length> sajat-sugo-x: 0px;
+    in-out property <length> sajat-sugo-y: 0px;
     // a kinyitott almenü és al-almenü paneljának sorszáma, vagy -1
     in-out property <int> al1: -1;
     in-out property <MenuHely> al1-hely;
@@ -68,11 +77,14 @@ export global MenuAllapot {
 
     public function nyisd(sorszam: int) {
         self.frissites();
+        self.sajat-sugo-lathato = false;
         self.al1 = -1;
         self.al2 = -1;
         self.nyitott = sorszam;
     }
     public function zarj() {
+        self.sajat-sugo-lathato = false;
+        self.sajat-sugo-azonosito = "";
         self.al1 = -1;
         self.al2 = -1;
         self.nyitott = -1;
@@ -114,7 +126,9 @@ component MenuElemSor inherits Rectangle {
             ? root.aktualis == root.sorszam
             : (ta.has-hover
                 || (root.tetel.almenu >= 0 && root.nyitott-almenu == root.tetel.almenu)));
-    property <color> szin: root.tetel.tiltott ? #7a776f : root.kiemelt ? #ffffff : #1c1b19;
+    property <color> szin: root.tetel.tiltott
+        ? #7a776f
+        : root.tetel.sajat ? #1a0dab : root.kiemelt ? #ffffff : #1c1b19;
     // A főpanel kapcsolható sorának szövege a PicasaPy-n 1 px-szel lejjebb és 2 px-szel jobbra
     // ül (#528); az almenüket nem mértük, azok maradnak.
     property <bool> mert-sor: root.szint == 1 && root.tetel.kapcsolhato;
@@ -244,6 +258,26 @@ component MenuElemSor inherits Rectangle {
                 && (root.gyermek-almenu < 0 || root.gyermek-almenu == root.tetel.almenu)) {
                 root.aktualissa-valik();
             }
+            if (self.has-hover && root.tetel.sajat) {
+                MenuAllapot.sajat-sugo-lathato = false;
+                MenuAllapot.sajat-sugo-azonosito = root.tetel.azonosito;
+                MenuAllapot.sajat-sugo-szoveg = root.tetel.sugo;
+                MenuAllapot.sajat-sugo-x = root.absolute-position.x + root.width / 2;
+                MenuAllapot.sajat-sugo-y = root.absolute-position.y;
+            } else if (!self.has-hover
+                && MenuAllapot.sajat-sugo-azonosito == root.tetel.azonosito) {
+                MenuAllapot.sajat-sugo-lathato = false;
+                MenuAllapot.sajat-sugo-azonosito = "";
+            }
+        }
+    }
+
+    // A PicasaPy `Theme.tooltipDelay` értéke; a súgó csak a saját tételnél indul el.
+    Timer {
+        interval: 600ms;
+        running: ta.has-hover && root.tetel.sajat && !MenuAllapot.sajat-sugo-lathato;
+        triggered => {
+            MenuAllapot.sajat-sugo-lathato = true;
         }
     }
 
@@ -489,5 +523,11 @@ export component MenuSor inherits Rectangle {
         y: 0px;
         width: root.width;
         height: root.height;
+    }
+
+    if MenuAllapot.sajat-sugo-lathato: Eszkoztipp {
+        x: clamp(MenuAllapot.sajat-sugo-x - self.width / 2, 0px, root.width - self.width);
+        y: max(0px, MenuAllapot.sajat-sugo-y - self.height - 4px);
+        szoveg: MenuAllapot.sajat-sugo-szoveg;
     }
 }
