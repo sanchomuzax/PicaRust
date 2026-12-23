@@ -16,6 +16,9 @@ use crate::albumlista::{self, AlbumDefinicio, AlbumFotoAdat, AlbumLista, AlbumMa
 use crate::munkasok::{Mappa, INDEX_FAJL};
 use crate::{index_sor, naplo, oldalsav};
 
+#[path = "albumok_olvasas_feldolgozott.rs"]
+mod feldolgozott;
+
 #[cfg(test)]
 std::thread_local! {
     static TESZT_OLVASOTTRA_HIBA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -24,6 +27,37 @@ std::thread_local! {
 #[cfg(test)]
 pub(crate) fn teszt_olvasottra_hiba_egyszer() {
     TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.set(true));
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static TESZT_KOZBENI_IRAS: std::cell::RefCell<Vec<(PathBuf, Vec<PathBuf>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A próba a függő fájl beolvasása és törlése közé ír új megnyitást.
+#[cfg(test)]
+pub(crate) fn teszt_kozbeni_iras(tetelek: Vec<(PathBuf, Vec<PathBuf>)>) {
+    TESZT_KOZBENI_IRAS.with(|iras| iras.replace(tetelek));
+}
+
+#[cfg(test)]
+fn teszt_kozbeni_irast_vegrehajt(index_ut: &Path) {
+    let tetelek = TESZT_KOZBENI_IRAS.with(std::cell::RefCell::take);
+    if !tetelek.is_empty() {
+        // a sikertelen írást a próba elvárása mutatja meg
+        let _ = crate::olvasatlan_torles::tesztek::teszt_fuggoben_olvasott_ir(index_ut, &tetelek);
+    }
+}
+
+fn indexbeli_olvasottra_allitas(index: &mut Index, mappa: &Path) -> Result<bool, Hiba> {
+    #[cfg(test)]
+    if TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.replace(false)) {
+        return Err(Hiba::Lekerdezes(
+            "szimulált olvasottra állítási hiba".to_owned(),
+        ));
+    }
+    index.olvasottra_allit(mappa)
 }
 
 /// A mappák ini-fájljai a bejárás szerint (`pr_scan`, `pr_index`).
@@ -230,8 +264,8 @@ impl AlbumForras {
         // az őr az index lezárása után enged tovább
         let _sor = index_sor::sorra_var(&self.index_ut);
         let mut index = Index::megnyit(&self.index_ut)?;
-        let mut fuggoben_olvasott =
-            crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&self.index_ut);
+        let (mut fuggoben_olvasott, pillanat) =
+            crate::olvasatlan_torles::fuggoben_olvasott_pillanatfelvetel(&self.index_ut);
         let fuggoben_mappak: HashSet<PathBuf> = fuggoben_olvasott
             .iter()
             .map(|tetel| tetel.mappa.clone())
@@ -267,35 +301,51 @@ impl AlbumForras {
             let _ = self.ujabb_kepet_jelol(&ujabb_kepek);
         }
         frissites?;
+        let mut sikeres_olvasottra_mappak = HashSet::new();
+        let mut olvasottra_hiba = None;
         for mappa in &utolag_olvasottra {
-            #[cfg(test)]
-            if TESZT_OLVASOTTRA_HIBA.with(|hiba| hiba.replace(false)) {
-                return Err(Hiba::Lekerdezes(
-                    "szimulált olvasottra állítási hiba".to_owned(),
-                ));
+            match indexbeli_olvasottra_allitas(&mut index, mappa) {
+                Ok(_) => {
+                    sikeres_olvasottra_mappak.insert(mappa.clone());
+                }
+                Err(hiba) => {
+                    naplo(&format!(
+                        "a függő olvasott mappa indexbeli törlése nem sikerült: {hiba}"
+                    ));
+                    if olvasottra_hiba.is_none() {
+                        olvasottra_hiba = Some(hiba);
+                    }
+                }
             }
-            index.olvasottra_allit(mappa)?;
         }
+        let volt_olvasottra_hiba = olvasottra_hiba.is_some();
+        #[cfg(test)]
+        teszt_kozbeni_irast_vegrehajt(&self.index_ut);
         if !fuggoben_olvasott.is_empty() {
             let ujabb_mappak: HashSet<PathBuf> = ujabb_kepek
                 .iter()
                 .map(|tetel| tetel.mappa.clone())
                 .collect();
-            let feldolgozott = fuggoben_olvasott
-                .iter()
-                .cloned()
-                .map(|mut tetel| {
-                    tetel.ujabb_kep |= ujabb_mappak.contains(&tetel.mappa);
-                    tetel
-                })
-                .collect::<Vec<_>>();
-            if let Err(hiba) =
-                crate::olvasatlan_torles::fuggoben_olvasott_torol(&self.index_ut, &feldolgozott)
-            {
-                naplo(&format!(
-                    "a feldolgozott függő olvasott mappák törlése nem sikerült: {hiba}"
-                ));
+            let sorra_kerulok = fuggoben_olvasott.iter().filter(|tetel| {
+                !volt_olvasottra_hiba || sikeres_olvasottra_mappak.contains(&tetel.mappa)
+            });
+            let (feldolgozott, kepek_hiba) =
+                feldolgozott::feldolgozott_tetelek(&index, sorra_kerulok, &ujabb_mappak);
+            olvasottra_hiba = olvasottra_hiba.or(kepek_hiba);
+            if !feldolgozott.is_empty() {
+                if let Err(hiba) = crate::olvasatlan_torles::fuggoben_olvasott_torol(
+                    &self.index_ut,
+                    &feldolgozott,
+                    pillanat,
+                ) {
+                    naplo(&format!(
+                        "a feldolgozott függő olvasott mappák törlése nem sikerült: {hiba}"
+                    ));
+                }
             }
+        }
+        if let Some(hiba) = olvasottra_hiba {
+            return Err(hiba);
         }
         // a jelölést a frissítés írja (új kép), ezért csak utána olvasható; a keresőszál is
         // frissít, így a jelölés az indexben él, nem az induló összevetésben
@@ -691,3 +741,7 @@ pub(crate) fn albumlista_beolvas(
 #[cfg(test)]
 #[path = "albumok_olvasas_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "albumok_olvasas_664_tesztek.rs"]
+mod tesztek_664;

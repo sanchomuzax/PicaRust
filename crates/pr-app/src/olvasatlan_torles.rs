@@ -5,21 +5,41 @@
 //! Ugyanígy tesz a PicasaPy (`_clear_unread`).
 
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use pr_index::Index;
 
+#[path = "olvasatlan_torles_fuggoben.rs"]
+mod fuggoben;
+
+use fuggoben::fuggoben_olvasott_ir;
+#[cfg(test)]
+use fuggoben::{
+    atomi_fajlba_ir, fuggoben_olvasott_ut, hexbe, mappankent_osszevon, FUGGOBEN_IRAS_SZALAK,
+};
+#[cfg(test)]
+pub(crate) use fuggoben::{fuggoben_olvasott_beolvas, teszt_fuggoben_iras_hiba_egyszer};
+pub(crate) use fuggoben::{
+    fuggoben_olvasott_pillanatfelvetel, fuggoben_olvasott_torol, fuggoben_olvasott_ujabb_kep_jelol,
+    FuggobenOlvasott,
+};
+
 use crate::munkasok::Eredmeny;
 use crate::{index_sor, naplo, oldalsav, prioritas};
 
-const FUGGOBEN_OLVASOTT_FAJL: &str = "fuggoben_olvasott.tsv";
-
 type UjratorlendoLista = HashMap<String, (PathBuf, Vec<PathBuf>)>;
+
+/// Ennyit hagy meg a bezárási esemény köre a közös határidőből, hogy a két kör között érkező
+/// megnyitás mentése (lemezre ürítéssel együtt) még lefusson.
+const MASODIK_KILEPESI_KOR_TARTALEK: Duration = Duration::from_millis(500);
+
+#[cfg(test)]
+static KILEPO_INDÍTÁS_DB: std::sync::OnceLock<Mutex<HashMap<PathBuf, usize>>> =
+    std::sync::OnceLock::new();
 
 /// Egy elindított háttértörlés adatai. A sorszám az indításkori visszavonásszám: ha közben új
 /// kép érkezik a mappába, a szám nő, és a szál ebből tudja, hogy a kérése elavult.
@@ -37,6 +57,8 @@ pub(crate) struct OlvasatlanTorlesVarakozas {
     aktiv: Arc<(Mutex<usize>, Condvar)>,
     varando: Arc<AtomicBool>,
     kilepesi_varakozas_elindult: Arc<AtomicBool>,
+    /// Az olvasatlan-törlésre a bezárás minden köre ugyanezen a határidőn osztozik.
+    kilepesi_hatar: Arc<OnceLock<Instant>>,
     ujratorlendo: Arc<Mutex<UjratorlendoLista>>,
     indexben_torlesre_varo: Arc<Mutex<UjratorlendoLista>>,
     /// Mappánként hányszor vonta vissza új kép a függő törlést. Zárolási sorrend: előbb az
@@ -51,6 +73,7 @@ impl OlvasatlanTorlesVarakozas {
             aktiv: Arc::new((Mutex::new(0), Condvar::new())),
             varando: Arc::new(AtomicBool::new(false)),
             kilepesi_varakozas_elindult: Arc::new(AtomicBool::new(false)),
+            kilepesi_hatar: Arc::new(OnceLock::new()),
             ujratorlendo: Arc::new(Mutex::new(HashMap::new())),
             indexben_torlesre_varo: Arc::new(Mutex::new(HashMap::new())),
             visszavonasok: Arc::new(Mutex::new(HashMap::new())),
@@ -104,6 +127,21 @@ impl OlvasatlanTorlesVarakozas {
         self.varando.store(true, Ordering::Release);
     }
 
+    /// A sikeresen feldolgozott kérés lekerül a függő indexmunkákról, ha nem jött helyette újabb.
+    fn indexben_torlest_lezar(&self, mappa: &Path, kepek: &[PathBuf]) {
+        let kulcs = oldalsav::osszehasonlito_alak(&mappa.to_string_lossy());
+        let mut varo = self
+            .indexben_torlesre_varo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if varo
+            .get(&kulcs)
+            .is_some_and(|(aktualis_mappa, aktualis)| aktualis_mappa == mappa && aktualis == kepek)
+        {
+            varo.remove(&kulcs);
+        }
+    }
+
     fn aktiv_novel(&self) {
         let (aktiv, _) = &*self.aktiv;
         let mut aktiv = aktiv.lock().unwrap_or_else(PoisonError::into_inner);
@@ -119,11 +157,29 @@ impl OlvasatlanTorlesVarakozas {
         }
     }
 
-    /// A még ki nem írt olvasottságmentés indítása a többi kilépési várakozás előtt.
-    pub(crate) fn kilepo_munkat_indit(&self) {
-        if !self.varando.swap(false, Ordering::AcqRel) {
-            return;
+    /// Egyszer indít kilépési indexmunkát; a további körök csak a függő fájlba mentenek,
+    /// háttérszálon. Igaz, ha ez volt az első kör.
+    pub(crate) fn kilepo_munkat_indit(&self) -> bool {
+        if self
+            .kilepesi_varakozas_elindult
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            self.kilepo_munkat_ment();
+            return false;
         }
+        if !self.varando.swap(false, Ordering::AcqRel) {
+            return true;
+        }
+        let hatralevo = self.hatralevo_munkak();
+        if !hatralevo.is_empty() {
+            self.inditsd_kilepo_torlest(&hatralevo);
+        }
+        true
+    }
+
+    /// Az újrapróbálandó és a még folyamatban lévő törlések, mappánként egy tételként.
+    fn hatralevo_munkak(&self) -> Vec<(PathBuf, Vec<PathBuf>)> {
         let mut hatralevo = self
             .ujratorlendo
             .lock()
@@ -137,9 +193,40 @@ impl OlvasatlanTorlesVarakozas {
                 .iter()
                 .map(|(kulcs, adat)| (kulcs.clone(), adat.clone())),
         );
-        let hatralevo: Vec<(PathBuf, Vec<PathBuf>)> = hatralevo.into_values().collect();
+        hatralevo.into_values().collect()
+    }
+
+    /// Egy későbbi kilépési kör az előző óta érkezett megnyitásokat menti; indexmunkát nem indít.
+    fn kilepo_munkat_ment(&self) {
+        if !self.varando.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let hatralevo = self.hatralevo_munkak();
         if !hatralevo.is_empty() {
-            self.inditsd_kilepo_torlest(&hatralevo);
+            self.inditsd_kilepo_mentest(hatralevo);
+        }
+    }
+
+    fn inditsd_kilepo_mentest(&self, hatralevo: Vec<(PathBuf, Vec<PathBuf>)>) {
+        self.aktiv_novel();
+        let varakozas = self.clone();
+        let index_ut = self.index_ut.clone();
+        let inditas = std::thread::Builder::new()
+            .name("picarust-olvasottra-kilepes".to_owned())
+            .spawn(move || {
+                let _befejezo = OlvasatlanTorlesBefejezo(varakozas);
+                prioritas::sajat_szal(prioritas::HATTER);
+                if let Err(hiba) = fuggoben_olvasott_ir(&index_ut, &hatralevo) {
+                    naplo(&format!(
+                        "a második kilépési kör függő olvasásmentése nem sikerült: {hiba}"
+                    ));
+                }
+            });
+        if let Err(hiba) = inditas {
+            self.munka_kesz();
+            naplo(&format!(
+                "a második kilépési kör függő mentése nem indult el: {hiba}"
+            ));
         }
     }
 
@@ -163,17 +250,38 @@ impl OlvasatlanTorlesVarakozas {
     }
 
     /// Kilépéskor megvárja a futó és a függő újratörléseket, legfeljebb a megadott időtartamig.
+    #[cfg(test)]
     pub(crate) fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
         self.kilepo_munkat_indit();
+        self.kilepo_munkat_varakozas(hatarido)
+    }
+
+    /// Az olvasatlan-törlés közös határideje: az első hívás javaslata marad érvényben.
+    pub(crate) fn kozos_kilepesi_hatar(&self, javasolt: Instant) -> Instant {
+        *self.kilepesi_hatar.get_or_init(|| javasolt)
+    }
+
+    /// A kilépési munkát a közös határidőig várja; ha még jön egy kör, tartalékot hagy a közben
+    /// érkező megnyitás mentésére.
+    pub(crate) fn kilepo_munkat_varakozas_hatarig(
+        &self,
+        hatar: Instant,
+        jon_meg_kor: bool,
+    ) -> Option<bool> {
+        let tartalek = if jon_meg_kor {
+            MASODIK_KILEPESI_KOR_TARTALEK
+        } else {
+            Duration::ZERO
+        };
+        let marad = hatar.saturating_duration_since(Instant::now());
+        self.kilepo_munkat_varakozas(marad.saturating_sub(tartalek))
+    }
+
+    /// A futó munkákat legfeljebb a megadott ideig várja.
+    fn kilepo_munkat_varakozas(&self, hatarido: Duration) -> Option<bool> {
         let (aktiv, kesz) = &*self.aktiv;
         let mut aktiv = aktiv.lock().unwrap_or_else(PoisonError::into_inner);
         if *aktiv == 0 {
-            return None;
-        }
-        if self
-            .kilepesi_varakozas_elindult
-            .swap(true, Ordering::AcqRel)
-        {
             return None;
         }
         let hatar = Instant::now() + hatarido;
@@ -195,6 +303,15 @@ impl OlvasatlanTorlesVarakozas {
     }
 
     fn inditsd_kilepo_torlest(&self, hatralevo: &[(PathBuf, Vec<PathBuf>)]) {
+        #[cfg(test)]
+        {
+            *KILEPO_INDÍTÁS_DB
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(self.index_ut.clone())
+                .or_default() += 1;
+        }
         self.aktiv_novel();
         let varakozas = self.clone();
         let szal_hatralevo = hatralevo.to_vec();
@@ -373,6 +490,24 @@ impl OlvasatlanTorlesVarakozas {
             aktiv = kesz.wait(aktiv).unwrap_or_else(PoisonError::into_inner);
         }
     }
+
+    /// A kilépési próbák az új szál indítását ellenőrzik ezzel a pillanatfelvétellel.
+    #[cfg(test)]
+    pub(crate) fn aktiv_munkak_szama(&self) -> usize {
+        *self.aktiv.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A zárási próba a kilépő szálak indítását akkor is számolja, ha azok gyorsan befejeződnek.
+    #[cfg(test)]
+    pub(crate) fn teszt_kilepo_munkak_szama(&self) -> usize {
+        KILEPO_INDÍTÁS_DB
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&self.index_ut)
+            .copied()
+            .unwrap_or_default()
+    }
 }
 
 struct OlvasatlanTorlesBefejezo(OlvasatlanTorlesVarakozas);
@@ -417,27 +552,33 @@ fn kilepo_torles_vegrehajt(
         let _ = jelzo.send(Instant::now());
     }
     let _sor = index_sor::sorra_var(&varakozas.index_ut);
-    let mut minden_torolheto = true;
+    // ami eddig a függő fájlba került, azt a most következő olvasottra állítás még lefedi
+    let (pillanatkep, pillanat) = fuggoben_olvasott_pillanatfelvetel(&varakozas.index_ut);
+    let mut feldolgozott = Vec::new();
     match Index::megnyit(&varakozas.index_ut) {
         Ok(mut index) => {
             for (mappa, uj_kepek) in hatralevo {
-                let torles_sikeres = match index.olvasottra_allit(mappa) {
-                    Ok(_) => true,
-                    Err(hiba) => {
-                        minden_torolheto = false;
-                        naplo(&format!(
-                            "az olvasatlan jelölés kilépéskori törlése nem sikerült: {hiba}"
-                        ));
-                        false
-                    }
+                #[cfg(test)]
+                let torles =
+                    tesztek::kilepo_olvasottra_allit(&mut index, &varakozas.index_ut, mappa);
+                #[cfg(not(test))]
+                let torles = index
+                    .olvasottra_allit(mappa)
+                    .map_err(|hiba| hiba.to_string());
+                let Some(indexelt) = indexelt_kepek_torles_utan(&index, mappa, torles) else {
+                    continue;
                 };
-                let mind_indexelt = index.kepek(mappa).is_ok_and(|kepek| {
-                    let ismert: std::collections::HashSet<PathBuf> =
-                        kepek.into_iter().map(|kep| kep.ut).collect();
-                    uj_kepek.iter().all(|kep| ismert.contains(kep))
-                });
-                if !torles_sikeres || !mind_indexelt {
-                    minden_torolheto = false;
+                feldolgozott.extend(
+                    pillanatkep
+                        .iter()
+                        .filter(|tetel| tetel.mappa == *mappa)
+                        .map(|tetel| FuggobenOlvasott {
+                            ujabb_kep: false,
+                            ..tetel.csak_ezekkel(&indexelt)
+                        }),
+                );
+                if uj_kepek.iter().all(|kep| indexelt.contains(kep)) {
+                    varakozas.indexben_torlest_lezar(mappa, uj_kepek);
                 }
             }
         }
@@ -445,187 +586,34 @@ fn kilepo_torles_vegrehajt(
             naplo(&format!(
                 "az index megnyitása kilépéskor nem sikerült: {hiba}"
             ));
-            minden_torolheto = false;
         }
     }
-    if minden_torolheto {
-        let feldolgozott: Vec<FuggobenOlvasott> = hatralevo
-            .iter()
-            .map(|(mappa, kepek)| FuggobenOlvasott {
-                mappa: mappa.clone(),
-                kepek: kepek.clone(),
-                ujabb_kep: false,
-            })
-            .collect();
-        let _ = fuggoben_olvasott_torol(&varakozas.index_ut, &feldolgozott);
-    }
-}
-
-fn fuggoben_olvasott_ut(index_ut: &Path) -> PathBuf {
-    index_ut.with_file_name(FUGGOBEN_OLVASOTT_FAJL)
-}
-
-/// Az út a függő fájlban: Unixon a nyers bájtok, mert az index is bájtokkal azonosít, és a nem
-/// UTF-8 nevű mappa útja másképp nem egyezne a visszaolvasás után.
-fn hexbe(ut: &Path) -> String {
-    #[cfg(unix)]
-    let bajtok = std::os::unix::ffi::OsStrExt::as_bytes(ut.as_os_str());
-    #[cfg(not(unix))]
-    let szoveg = ut.to_string_lossy();
-    #[cfg(not(unix))]
-    let bajtok = szoveg.as_bytes();
-    let mut ki = String::with_capacity(bajtok.len() * 2);
-    for bajt in bajtok {
-        ki.push_str(&format!("{bajt:02x}"));
-    }
-    ki
-}
-
-fn hexbol(hexa: &str) -> Option<PathBuf> {
-    let (parok, maradek) = hexa.as_bytes().as_chunks::<2>();
-    if !maradek.is_empty() {
-        return None;
-    }
-    let mut bajtok = Vec::with_capacity(parok.len());
-    for darab in parok {
-        let resz = std::str::from_utf8(darab).ok()?;
-        bajtok.push(u8::from_str_radix(resz, 16).ok()?);
-    }
-    #[cfg(unix)]
-    let ut = <std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(bajtok);
-    #[cfg(not(unix))]
-    let ut = std::ffi::OsString::from(String::from_utf8(bajtok).ok()?);
-    Some(PathBuf::from(ut))
-}
-
-/// A kilépéskor elmentett megnyitott képek és az első indexfrissítés döntése.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct FuggobenOlvasott {
-    pub(crate) mappa: PathBuf,
-    pub(crate) kepek: Vec<PathBuf>,
-    /// Igaz, ha a mentés után újabb kép érkezett, ezért a mappát olvasatlanul kell hagyni.
-    pub(crate) ujabb_kep: bool,
-}
-
-static FUGGOBEN_FAJL_ZAR: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
-
-fn fuggoben_fajl_zar() -> std::sync::MutexGuard<'static, ()> {
-    FUGGOBEN_FAJL_ZAR
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-}
-
-fn fuggoben_olvasott_ir(
-    index_ut: &Path,
-    tetelek: &[(PathBuf, Vec<PathBuf>)],
-) -> std::io::Result<()> {
-    let _zar = fuggoben_fajl_zar();
-    let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
-    meglevo.extend(tetelek.iter().map(|(mappa, kepek)| FuggobenOlvasott {
-        mappa: mappa.clone(),
-        kepek: kepek.clone(),
-        ujabb_kep: false,
-    }));
-    fuggoben_olvasott_ment_zar_nelkul(index_ut, &mappankent_osszevon(meglevo))
-}
-
-/// Mappánként egy bejegyzés marad: a képek egyesítve, és ha bármelyik bejegyzésnél volt újabb
-/// kép, az összevont mappa is jelölt, vagyis olvasatlan marad.
-fn mappankent_osszevon(tetelek: Vec<FuggobenOlvasott>) -> Vec<FuggobenOlvasott> {
-    let mut eredmeny: Vec<FuggobenOlvasott> = Vec::new();
-    for tetel in tetelek {
-        let Some(meglevo) = eredmeny.iter_mut().find(|elem| elem.mappa == tetel.mappa) else {
-            eredmeny.push(tetel);
-            continue;
-        };
-        meglevo.ujabb_kep |= tetel.ujabb_kep;
-        for kep in tetel.kepek {
-            if !meglevo.kepek.contains(&kep) {
-                meglevo.kepek.push(kep);
-            }
+    if !feldolgozott.is_empty() {
+        if let Err(hiba) = fuggoben_olvasott_torol(&varakozas.index_ut, &feldolgozott, pillanat) {
+            naplo(&format!(
+                "a sikeresen feldolgozott kilépési jelölések TSV-törlése nem sikerült: {hiba}"
+            ));
         }
     }
-    eredmeny
 }
 
-fn fuggoben_olvasott_ment_zar_nelkul(
-    index_ut: &Path,
-    tetelek: &[FuggobenOlvasott],
-) -> std::io::Result<()> {
-    let cel = fuggoben_olvasott_ut(index_ut);
-    if tetelek.is_empty() {
-        match std::fs::remove_file(cel) {
-            Ok(()) => return Ok(()),
-            Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(hiba) => return Err(hiba),
+/// A mappa indexelt képei, ha az olvasottra állítás sikerült; hibánál naplóz, és `None`.
+fn indexelt_kepek_torles_utan(
+    index: &Index,
+    mappa: &Path,
+    torles: Result<bool, String>,
+) -> Option<HashSet<PathBuf>> {
+    let kepek = torles.and_then(|_| index.kepek(mappa).map_err(|hiba| hiba.to_string()));
+    match kepek {
+        Ok(kepek) => Some(kepek.into_iter().map(|kep| kep.ut).collect()),
+        Err(hiba) => {
+            naplo(&format!(
+                "az olvasatlan jelölés kilépéskori törlése nem sikerült: {hiba}"
+            ));
+            None
         }
     }
-    let mut tartalom = String::new();
-    for tetel in tetelek {
-        tartalom.push_str("M\t");
-        tartalom.push_str(&hexbe(&tetel.mappa));
-        if tetel.ujabb_kep {
-            tartalom.push_str("\tU");
-        }
-        tartalom.push('\n');
-        for kep in &tetel.kepek {
-            tartalom.push_str("K\t");
-            tartalom.push_str(&hexbe(kep));
-            tartalom.push('\n');
-        }
-    }
-    #[cfg(test)]
-    FUGGOBEN_IRAS_SZALAK
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(
-            cel.clone(),
-            std::thread::current().name().unwrap_or("").to_owned(),
-        );
-    let eredmeny = atomi_fajlba_ir(&cel, |ut| {
-        let mut fajl = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(ut)?;
-        fajl.write_all(tartalom.as_bytes())?;
-        fajl.sync_all()
-    });
-    if let Err(hiba) = &eredmeny {
-        naplo(&format!(
-            "a függőben lévő olvasott mappák mentése nem sikerült: {hiba}"
-        ));
-    }
-    eredmeny
 }
-
-fn atomi_fajlba_ir(
-    cel: &Path,
-    iras: impl FnOnce(&Path) -> std::io::Result<()>,
-) -> std::io::Result<()> {
-    static SORSZAM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let nev = cel
-        .file_name()
-        .unwrap_or_else(|| std::ffi::OsStr::new(FUGGOBEN_OLVASOTT_FAJL));
-    let mut ideiglenes_nev = std::ffi::OsString::from(".");
-    ideiglenes_nev.push(nev);
-    ideiglenes_nev.push(format!(
-        ".{}.{}.tmp",
-        std::process::id(),
-        SORSZAM.fetch_add(1, Ordering::Relaxed)
-    ));
-    let ideiglenes = cel.with_file_name(ideiglenes_nev);
-    let eredmeny = iras(&ideiglenes).and_then(|()| std::fs::rename(&ideiglenes, cel));
-    if eredmeny.is_err() {
-        let _ = std::fs::remove_file(ideiglenes);
-    }
-    eredmeny
-}
-
-#[cfg(test)]
-static FUGGOBEN_IRAS_SZALAK: std::sync::OnceLock<Mutex<HashMap<PathBuf, String>>> =
-    std::sync::OnceLock::new();
 
 #[cfg(test)]
 type TorlesMegallito = (Sender<()>, std::sync::mpsc::Receiver<()>);
@@ -680,104 +668,14 @@ pub(crate) fn teszt_kilepo_iras_jelzo(index_ut: &Path) -> std::sync::mpsc::Recei
     be
 }
 
-pub(crate) fn fuggoben_olvasott_beolvas(index_ut: &Path) -> Vec<FuggobenOlvasott> {
-    let _zar = fuggoben_fajl_zar();
-    fuggoben_olvasott_beolvas_zar_nelkul(index_ut)
-}
-
-fn fuggoben_olvasott_beolvas_zar_nelkul(index_ut: &Path) -> Vec<FuggobenOlvasott> {
-    let Ok(tartalom) = std::fs::read_to_string(fuggoben_olvasott_ut(index_ut)) else {
-        return Vec::new();
-    };
-    let mut eredmeny: Vec<FuggobenOlvasott> = Vec::new();
-    // csak a sorvéggel lezárt sor teljes: a csonka utolsó sor útja rövidebb lenne a valódinál
-    let teljes_sorok = tartalom.rsplit_once('\n').map_or("", |(teljes, _)| teljes);
-    for sor in teljes_sorok.lines() {
-        if let Some(adat) = sor.strip_prefix("M\t") {
-            let (hexa, jelolo) = adat.split_once('\t').unwrap_or((adat, ""));
-            if let Some(ut) = hexbol(hexa) {
-                eredmeny.push(FuggobenOlvasott {
-                    mappa: ut,
-                    kepek: Vec::new(),
-                    ujabb_kep: jelolo == "U",
-                });
-            }
-        } else if let Some(hexa) = sor.strip_prefix("K\t") {
-            if let (Some(ut), Some(tetel)) = (hexbol(hexa), eredmeny.last_mut()) {
-                tetel.kepek.push(ut);
-            }
-        }
-    }
-    mappankent_osszevon(eredmeny)
-}
-
-/// Azt, hogy érkezett-e újabb kép, a képfájl frissítése előtt lemezre írja.
-pub(crate) fn fuggoben_olvasott_ujabb_kep_jelol(
-    index_ut: &Path,
-    tetelek: &[FuggobenOlvasott],
-) -> std::io::Result<()> {
-    let _zar = fuggoben_fajl_zar();
-    let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
-    let mut valtozott = false;
-    for tetel in tetelek.iter().filter(|tetel| tetel.ujabb_kep) {
-        let mut keresett = tetel.clone();
-        keresett.ujabb_kep = false;
-        if let Some(talalat) = meglevo.iter_mut().find(|elem| **elem == keresett) {
-            talalat.ujabb_kep = true;
-            valtozott = true;
-        }
-    }
-    if valtozott {
-        #[cfg(test)]
-        if FUGGOBEN_IRAS_HIBA_EGYSZER
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(index_ut)
-            .unwrap_or(false)
-        {
-            return Err(std::io::Error::other("szimulált függőfájl-írási hiba"));
-        }
-        fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)?;
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-static FUGGOBEN_IRAS_HIBA_EGYSZER: std::sync::OnceLock<Mutex<HashMap<PathBuf, bool>>> =
-    std::sync::OnceLock::new();
-
-#[cfg(test)]
-pub(crate) fn teszt_fuggoben_iras_hiba_egyszer(index_ut: &Path) {
-    FUGGOBEN_IRAS_HIBA_EGYSZER
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(index_ut.to_path_buf(), true);
-}
-
-/// A sikeresen feldolgozott pillanatképeket veszi ki, az időközben hozzáírtakat megtartja. Az
-/// újabb kép jelzője nem számít: a bejegyzés akkor is kész, ha a jelölése nem jutott lemezre.
-pub(crate) fn fuggoben_olvasott_torol(
-    index_ut: &Path,
-    tetelek: &[FuggobenOlvasott],
-) -> std::io::Result<()> {
-    let _zar = fuggoben_fajl_zar();
-    let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
-    for tetel in tetelek {
-        let egyezik =
-            |elem: &FuggobenOlvasott| elem.mappa == tetel.mappa && elem.kepek == tetel.kepek;
-        if let Some(hely) = meglevo.iter().position(egyezik) {
-            meglevo.remove(hely);
-        }
-    }
-    fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)
-}
-
 #[cfg(test)]
 #[path = "olvasatlan_torles_tesztek.rs"]
-mod tesztek;
+pub(crate) mod tesztek;
 
 #[cfg(test)]
 #[path = "olvasatlan_torles_538_tesztek.rs"]
 mod torles_538_tesztek;
+
+#[cfg(test)]
+#[path = "olvasatlan_torles_664_tesztek.rs"]
+mod tesztek_664;
