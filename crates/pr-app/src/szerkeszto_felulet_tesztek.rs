@@ -317,7 +317,6 @@ fn valodi_egeresemenyes_szerkeszto_munkafolyamat_es_kattintaselnyeles() -> Resul
         p.kattint(600.0, 320.0);
         assert!(p.app.get_nezo_nyitva(), "a kattintás ne zárja be a nézőt");
         assert_eq!(p.kezelo.kijeloles.kijelolt(), kijeloles_elotte.as_slice());
-        p.kattint(192.0, 486.0); // Mégse, ha a Szöveg panel megnyílt
 
         // 3. Automatikus szín csempe valódi egérkattintással (181..261, 184..248).
         p.kattint(221.0, 216.0);
@@ -616,10 +615,18 @@ mod vegso_tesztek;
 #[test]
 fn a_szerkeszto_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
     let py_kep_ut = picasapy_referencia_fajl("picasapy-szerkeszto/picasapy-szerkeszto-alap.png")?;
-    let py_kep = image::open(&py_kep_ut)
+    let mut py_kep = image::open(&py_kep_ut)
         .map_err(|h| h.to_string())?
         .into_rgb8();
-    // Minden csempe aktív, ahogy a mérce képén is (Szöveg: #597).
+    // A Szöveg csempe a #724-ig nem elérhető, ezért 0,4-es áttetszőséggel halványított, míg a
+    // mérce képén aktív: az összevetés előtt a panel (226, 226, 226) hátteréhez keverjük.
+    for y in 248..312 {
+        for x in 100..180 {
+            let p = py_kep.get_pixel_mut(x, y);
+            p.0 =
+                p.0.map(|c| (0.4_f32 * f32::from(c) + 0.6_f32 * 226.0).round() as u8);
+        }
+    }
 
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("546-felulethuseg")?;
     let keptar = alap.0.join("keptar");
