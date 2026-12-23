@@ -154,3 +154,100 @@ fn a_vagas_es_a_tukrozes_is_beeg() -> Eredmeny {
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
+
+/// Egy APP-szegmens a forráshoz: jelölő, hossz, törzs.
+fn szegmens(jelolo: u8, torzs: &[u8]) -> Vec<u8> {
+    let hossz = torzs.len() + 2;
+    let mut ki = vec![0xFF, jelolo, (hossz >> 8) as u8, hossz as u8];
+    ki.extend_from_slice(torzs);
+    ki
+}
+
+#[test]
+fn a_masolat_sajat_alairast_kap_es_a_tajolas_beeg() -> Eredmeny {
+    let mappa = probamappa("alairas")?;
+    let kep = RgbImage::from_fn(32, 16, |x, y| {
+        image::Rgb([(x * 8) as u8, (y * 16) as u8, 128])
+    });
+    let forras = mappa.join("kep.jpg");
+    jo(kep.save(&forras))?;
+    // EXIF 6-os tájolással és régi felvételi idővel, XMP szóval a forráshoz
+    let mut torzs = b"II*\0\x08\0\0\0".to_vec();
+    torzs.extend_from_slice(&2u16.to_le_bytes());
+    torzs.extend_from_slice(&0x0112u16.to_le_bytes());
+    torzs.extend_from_slice(&3u16.to_le_bytes());
+    torzs.extend_from_slice(&1u32.to_le_bytes());
+    torzs.extend_from_slice(&6u16.to_le_bytes());
+    torzs.extend_from_slice(&[0, 0]);
+    torzs.extend_from_slice(&0x8769u16.to_le_bytes());
+    torzs.extend_from_slice(&4u16.to_le_bytes());
+    torzs.extend_from_slice(&1u32.to_le_bytes());
+    torzs.extend_from_slice(&38u32.to_le_bytes());
+    torzs.extend_from_slice(&0u32.to_le_bytes());
+    torzs.extend_from_slice(&1u16.to_le_bytes());
+    torzs.extend_from_slice(&0x9003u16.to_le_bytes());
+    torzs.extend_from_slice(&2u16.to_le_bytes());
+    torzs.extend_from_slice(&20u32.to_le_bytes());
+    torzs.extend_from_slice(&56u32.to_le_bytes());
+    torzs.extend_from_slice(&0u32.to_le_bytes());
+    torzs.extend_from_slice(b"2020:01:02 03:04:05\0");
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &torzs].concat());
+    let xmp = szegmens(
+        0xE1,
+        &[
+            b"http://ns.adobe.com/xap/1.0/\0".as_slice(),
+            b"<rdf:Description><dc:subject>macska</dc:subject></rdf:Description>".as_slice(),
+        ]
+        .concat(),
+    );
+    let eredeti = jo(fs::read(&forras))?;
+    let mut uj = eredeti[..2].to_vec();
+    uj.extend_from_slice(&exif);
+    uj.extend_from_slice(&xmp);
+    uj.extend_from_slice(&eredeti[2..]);
+    jo(fs::write(&forras, &uj))?;
+
+    let cel = jo(masolat_mentese(&forras, None))?;
+    let kapott = jo(fs::read(&cel))?;
+    let szoveg = String::from_utf8_lossy(&kapott);
+    assert!(szoveg.contains("PicaRust"), "nincs aláírás");
+    assert!(
+        szoveg.contains("2020:01:02 03:04:05"),
+        "a felvételi idő elveszett"
+    );
+    assert!(
+        szoveg.contains("exif:DateTimeOriginal=\"2020-01-02T03:04:05"),
+        "{szoveg}"
+    );
+    assert!(szoveg.contains("<dc:creator>"), "nincs dc:creator");
+    assert!(szoveg.contains("xmp:ModifyDate=\"20"), "nincs ModifyDate");
+    assert!(!szoveg.contains("macska"), "a forrás adata átkerült");
+    // a tájolás beégett: 32x16 helyett 16x32, a bal felső sarok a forrás bal alsó sarka
+    let kep = jo(image::open(&cel))?.to_rgb8();
+    assert_eq!(kep.dimensions(), (16, 32));
+    let sarok = kep.get_pixel(0, 0).0;
+    assert!(
+        sarok[0] < 40 && sarok[1] > 200,
+        "a tájolás nem égett be: {sarok:?}"
+    );
+    assert_eq!(jo(fs::read(&forras))?, uj, "a forrás változott");
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn exif_nelkuli_forrasnal_is_van_alairas() -> Eredmeny {
+    let mappa = probamappa("alairas-nincs-exif")?;
+    let forras = mappa.join("kep.jpg");
+    jo(RgbImage::from_pixel(8, 8, image::Rgb([10, 20, 30])).save(&forras))?;
+    let cel = jo(masolat_mentese(&forras, None))?;
+    let szoveg = String::from_utf8_lossy(&jo(fs::read(&cel))?).into_owned();
+    assert!(szoveg.contains("PicaRust"), "nincs aláírás");
+    assert!(
+        szoveg.contains("exif:DateTimeOriginal=\"20"),
+        "a fájl ideje nem került be: {szoveg}"
+    );
+    assert!(szoveg.contains("xmp:ModifyDate=\"20"), "nincs ModifyDate");
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}

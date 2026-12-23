@@ -4,9 +4,9 @@
 //! `metadata/copy_signature.py` modulja, futtatva mérve: a másolat neve
 //! `<tő>-001.<kit>` (ütközésnél `-002`, legfeljebb `-4095`), a Mentés másként
 //! fájlválasztója ugyanezt ajánlja fel a kép mappájában, a JPEG-minőség 95, az
-//! ini-be semmi nem kerül. A kimenet EXIF- és XMP-aláírása ("PicasaPy", módosítási
-//! idő, a forrás eredeti ideje) külön szelet; a menübeli bekötés lent van, a mentés
-//! és a fájlválasztó háttérszálon fut, a felület szála csak a célpontot olvassa ki.
+//! ini-be semmi nem kerül. A forrás adatai nem kerülnek át: a kimenetre saját
+//! EXIF és XMP aláírás kerül ("PicaRust", módosítási idő, eredeti idő), EXIF
+//! nélküli forrásnál is. A mentés és a fájlválasztó háttérszálon fut.
 
 use std::fs;
 use std::io::{self, Cursor, Write};
@@ -76,7 +76,7 @@ pub fn masolat_mentese(forras: &Path, cel: Option<&Path>) -> Result<PathBuf, Men
     if cel.exists() {
         return Err(MentesHiba::Utkozes);
     }
-    let bajtok = kodolt(&cel, &renderelt(forras)?)?;
+    let bajtok = alairas(forras, kodolt(&cel, &renderelt(forras)?)?);
     atomikusan_ir(&cel, &bajtok)?;
     Ok(cel)
 }
@@ -94,12 +94,11 @@ fn azonos_ut(forras: &Path, cel: &Path) -> bool {
 }
 
 /// A kép a szerkesztésekkel beégetve, a PicasaPy sorrendjében: tükrözés, forgatás,
-/// majd a `filters=` lánc a `crop=` kulccsal. EXIF-tájolást egyik program sem alkalmaz.
+/// majd a `filters=` lánc a `crop=` kulccsal. A dekódolás az EXIF-tájolást alkalmazza.
 fn renderelt(forras: &Path) -> Result<RgbImage, MentesHiba> {
     let (lanc, crop, forgatas, tukrozes) = szerkesztes(forras);
-    let mut kep = image::open(forras)
-        .map_err(|_| MentesHiba::Formatum)?
-        .to_rgb8();
+    let mut kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)
+        .map_err(|_| MentesHiba::Formatum)?;
     if tukrozes & 1 != 0 {
         imageops::flip_horizontal_in_place(&mut kep);
     }
@@ -163,6 +162,218 @@ fn kodolt(cel: &Path, kep: &RgbImage) -> Result<Vec<u8>, MentesHiba> {
     };
     eredmeny.map_err(|_| MentesHiba::Formatum)?;
     Ok(bajtok)
+}
+
+/// A kész JPEG saját aláírása a PicasaPy `copy_signature.py` szerint: a forrásból
+/// csak a felvételi idő marad meg, nem JPEG kimenetnél a bájtok változatlanok.
+fn alairas(forras: &Path, bajtok: Vec<u8>) -> Vec<u8> {
+    use crate::exportalas::metaadat::{datum_szoveg, helyi_eltolas};
+    if !bajtok.starts_with(b"\xff\xd8") {
+        return bajtok;
+    }
+    let most = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    let most_xmp = datum_szoveg(most, helyi_eltolas(most));
+    let felvetel = felveteli_ido(forras);
+    let exif = exif_blokk(&most_xmp, felvetel.as_deref());
+    let eredeti = felvetel
+        .as_deref()
+        .map(|ido| format!("\n    exif:DateTimeOriginal=\"{}\"", xmp_ido(ido)))
+        .unwrap_or_default();
+    let csomag = format!(
+        concat!(
+            "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n",
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n",
+            " <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n",
+            "  <rdf:Description rdf:about=\"\"\n",
+            "    xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"\n",
+            "    xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n",
+            "    xmlns:exif=\"http://ns.adobe.com/exif/1.0/\"\n",
+            "    xmp:ModifyDate=\"{most_xmp}\"{eredeti}>\n",
+            "   <dc:creator><rdf:Seq><rdf:li>PicaRust</rdf:li></rdf:Seq></dc:creator>\n",
+            "  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n",
+            "<?xpacket end=\"w\"?>"
+        ),
+        most_xmp = most_xmp,
+        eredeti = eredeti
+    );
+    let mut ki = bajtok[..2].to_vec();
+    for (azonosito, torzs) in [
+        (b"Exif\0\0".as_slice(), exif.as_slice()),
+        (
+            b"http://ns.adobe.com/xap/1.0/\0".as_slice(),
+            csomag.as_bytes(),
+        ),
+    ] {
+        let hossz = 2 + azonosito.len() + torzs.len();
+        ki.extend_from_slice(&[0xFF, 0xE1]);
+        ki.extend_from_slice(&(hossz as u16).to_be_bytes());
+        ki.extend_from_slice(azonosito);
+        ki.extend_from_slice(torzs);
+    }
+    ki.extend_from_slice(&bajtok[2..]);
+    ki
+}
+
+/// EXIF alakú idő (`ÉÉÉÉ:HH:NN ÓÓ:PP:MM`) XMP alakban, helyi eltéréssel.
+fn xmp_ido(exif_ido: &str) -> String {
+    use crate::exportalas::metaadat::{datum_szoveg, helyi_eltolas};
+    let szam = |hely: usize| {
+        exif_ido
+            .get(hely..hely + 2)
+            .and_then(|s| s.parse::<i64>().ok())
+    };
+    let (Some(ev), Some(ho), Some(nap)) = (
+        exif_ido.get(..4).and_then(|s| s.parse::<i64>().ok()),
+        szam(5),
+        szam(8),
+    ) else {
+        return exif_ido.to_owned();
+    };
+    let (o, p, m) = (
+        szam(11).unwrap_or(0),
+        szam(14).unwrap_or(0),
+        szam(17).unwrap_or(0),
+    );
+    // a napok száma 1970 óta, a polgári naptár képletével
+    let (ev2, ho2) = if ho <= 2 { (ev - 1, ho + 12) } else { (ev, ho) };
+    let napok =
+        365 * ev2 + ev2 / 4 - ev2 / 100 + ev2 / 400 + (153 * (ho2 - 3) + 2) / 5 + nap - 719_469;
+    let helyi = napok * 86_400 + o * 3600 + p * 60 + m;
+    let eltolas = helyi_eltolas(helyi);
+    datum_szoveg(helyi - eltolas, eltolas)
+}
+
+/// A forrás felvételi ideje EXIF alakban: a DateTimeOriginal, ha van, különben
+/// a fájl módosítási ideje, ahogy a PicasaPy mért viselkedése.
+fn felveteli_ido(forras: &Path) -> Option<String> {
+    use crate::exportalas::metaadat::{datum_szoveg, helyi_eltolas};
+    if let Some(ido) = fs::read(forras).ok().and_then(|b| exif_felvetel(&b)) {
+        return Some(ido);
+    }
+    let mp = fs::metadata(forras)
+        .and_then(|m| m.modified())
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let mp = i64::try_from(mp.as_secs()).ok()?;
+    let iso = datum_szoveg(mp, helyi_eltolas(mp));
+    Some(format!(
+        "{}:{}:{} {}",
+        &iso[..4],
+        &iso[5..7],
+        &iso[8..10],
+        &iso[11..19]
+    ))
+}
+
+/// A DateTimeOriginal értéke a forrás EXIF részéből, ha olvasható.
+fn exif_felvetel(adat: &[u8]) -> Option<String> {
+    if !adat.starts_with(b"\xff\xd8") {
+        return None;
+    }
+    let szegmens = crate::exportalas::metaadat::szegmensek(adat)
+        .into_iter()
+        .find(|(m, s)| *m == 0xE1 && s[4..].starts_with(b"Exif\0\0"))?
+        .1;
+    let tiff = &szegmens[10..];
+    let kicsi = match tiff.get(..2)? {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let u16le = |h: usize| -> Option<u16> {
+        let b = tiff.get(h..h + 2)?;
+        Some(if kicsi {
+            u16::from_le_bytes([b[0], b[1]])
+        } else {
+            u16::from_be_bytes([b[0], b[1]])
+        })
+    };
+    let u32le = |h: usize| -> Option<usize> {
+        let b = tiff.get(h..h + 4)?;
+        let ertek = if kicsi {
+            u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+        } else {
+            u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+        };
+        usize::try_from(ertek).ok()
+    };
+    // egy lista bejegyzései: (jel, típus, darab, érték helye)
+    let bejegyzesek = |hely: usize| -> Option<Vec<(u16, u16, usize, usize)>> {
+        let darab = usize::from(u16le(hely)?);
+        (0..darab)
+            .map(|i| {
+                let e = hely + 2 + i * 12;
+                Some((u16le(e)?, u16le(e + 2)?, u32le(e + 4)?, e + 8))
+            })
+            .collect()
+    };
+    let elso = bejegyzesek(u32le(4)?)?;
+    let exif_hely = elso
+        .iter()
+        .find(|(jel, ..)| *jel == 0x8769)
+        .and_then(|(_, _, _, hely)| u32le(*hely))?;
+    let (_, tipus, darab, hely) = bejegyzesek(exif_hely)?
+        .into_iter()
+        .find(|(jel, ..)| *jel == 0x9003)?;
+    if tipus != 2 || darab == 0 {
+        return None;
+    }
+    let kezdet = if darab <= 4 { hely } else { u32le(hely)? };
+    let nyers = tiff.get(kezdet..kezdet + darab)?;
+    let szoveg = String::from_utf8_lossy(nyers)
+        .trim_matches(['\0', ' '])
+        .to_owned();
+    (szoveg.len() == 19).then_some(szoveg)
+}
+
+/// A Software, Artist, DateTime és DateTimeOriginal mezők TIFF törzse.
+fn exif_blokk(most_xmp: &str, felvetel: Option<&str>) -> Vec<u8> {
+    let most = format!(
+        "{}:{}:{} {}",
+        &most_xmp[..4],
+        &most_xmp[5..7],
+        &most_xmp[8..10],
+        &most_xmp[11..19]
+    );
+    // a szövegek helye a listák után: fejléc 8, első lista 54, második 18
+    let szoveg_kezdet = 8 + 54 + 18;
+    let mut szovegek: Vec<u8> = Vec::new();
+    let mut szoveg_hely = |szoveg: &str| {
+        let hely = szoveg_kezdet + szovegek.len();
+        szovegek.extend_from_slice(szoveg.as_bytes());
+        szovegek.push(0);
+        (szoveg.len() + 1, hely)
+    };
+    let (nev_darab, nev_hely) = szoveg_hely("PicaRust");
+    let (most_darab, most_hely) = szoveg_hely(&most);
+    let felvetel_hely = felvetel.map(&mut szoveg_hely);
+    let bejegyzes = |jel: u16, tipus: u16, darab: usize, ertek: usize| {
+        let mut ki = Vec::new();
+        ki.extend_from_slice(&jel.to_le_bytes());
+        ki.extend_from_slice(&tipus.to_le_bytes());
+        ki.extend_from_slice(&(darab as u32).to_le_bytes());
+        ki.extend_from_slice(&(ertek as u32).to_le_bytes());
+        ki
+    };
+    let mut ki = b"II*\0\x08\0\0\0".to_vec();
+    ki.extend_from_slice(&4u16.to_le_bytes());
+    ki.extend_from_slice(&bejegyzes(0x0131, 2, nev_darab, nev_hely));
+    ki.extend_from_slice(&bejegyzes(0x0132, 2, most_darab, most_hely));
+    ki.extend_from_slice(&bejegyzes(0x013B, 2, nev_darab, nev_hely));
+    ki.extend_from_slice(&bejegyzes(0x8769, 4, 1, 8 + 54));
+    ki.extend_from_slice(&0u32.to_le_bytes());
+    ki.extend_from_slice(&u16::from(felvetel_hely.is_some()).to_le_bytes());
+    if let Some((darab, hely)) = felvetel_hely {
+        ki.extend_from_slice(&bejegyzes(0x9003, 2, darab, hely));
+    } else {
+        ki.extend_from_slice(&[0; 12]);
+    }
+    ki.extend_from_slice(&0u32.to_le_bytes());
+    ki.extend_from_slice(&szovegek);
+    ki
 }
 
 /// Kiírás ideiglenes fájlon át, a cél felülírása nélkül: a kemény link létrehozása
