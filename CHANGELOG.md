@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.81.1] - 2026-12-23
+
+- Az elforgatott kép a képnézőben és a diavetítésben is elforgatva jelenik meg, a vágás, a retusálás, a vörösszem és a pipetta pedig a látott helyen dolgozik (#683).
+- A letölthető Windows-csomag (telepítő és zip) már tartalmazza az arckeresőt, így a telepített programban is működik a háttérben futó arckeresés és a Vörösszem eszköz Automatikus gombja. (#704)
+
 ## [0.81.0] - 2026-12-23
 
 - Az eszköztár és a Fájl menü Importálás parancsa megnyitja az importálás panelt: forrás- és célválasztás, előnézet bélyegképekkel, és a képek bemásolása a célmappába. (#629)
