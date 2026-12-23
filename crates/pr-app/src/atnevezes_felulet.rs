@@ -10,7 +10,11 @@ use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
 use slint::ComponentHandle;
-use std::{io::ErrorKind, path::PathBuf, sync::mpsc};
+use std::{
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::mpsc,
+};
 
 /// A jelölők tárolt állásának kulcsai, a PicasaPy QSettings-kulcsaival egyezően.
 const KULCS_DATUM: &str = "RenameUseDate";
@@ -113,7 +117,10 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
 }
 
 fn biztonsagos(szoveg: &str) -> String {
-    szoveg.replace(|c| "\\/:*?\"<>|".contains(c), "-").trim().to_owned()
+    szoveg
+        .replace(|c| "\\/:*?\"<>|".contains(c), "-")
+        .trim()
+        .to_owned()
 }
 
 /// A rendszer területi beállítása a környezetből, mint a QLocale.system().
@@ -163,8 +170,11 @@ fn cel_nev(
     Err("a névkeresés kimerítette a 4096 próbálkozásos keretet".to_owned())
 }
 
-fn fajlnev(ut: &PathBuf) -> String {
-    ut.file_name().unwrap_or_default().to_string_lossy().into_owned()
+fn fajlnev(ut: &Path) -> String {
+    ut.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 /// Végrehajtás háttérszálon; visszaadja a kihagyottak üzenetét és a célutakat.
 fn vegrehajt(
@@ -226,7 +236,12 @@ fn vegrehajt(
 pub(super) fn ablak(app: &AppWindow, kezelo: &mut AthelyezesKezelo, kepek: Vec<Atnevezendo>) {
     let f = app.global::<AthelyezesAllapot>();
     let nev = match kepek.as_slice() {
-        [egy] => egy.ut.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        [egy] => egy
+            .ut
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
         _ => String::new(),
     };
     f.set_atnevezes_nyitott_nev(nev.clone().into());
@@ -249,7 +264,11 @@ pub(super) fn valasz(
     let alap = f.get_atnevezes_nev().trim().to_owned();
     match kod {
         4 | 5 => {
-            if kod == 4 { kezelo.jelolok.0 = !kezelo.jelolok.0; } else { kezelo.jelolok.1 = !kezelo.jelolok.1; }
+            if kod == 4 {
+                kezelo.jelolok.0 = !kezelo.jelolok.0;
+            } else {
+                kezelo.jelolok.1 = !kezelo.jelolok.1;
+            }
             jelolok_frissit(app, kezelo.jelolok);
             kezelo.szakasz = Szakasz::Atnevezes(kepek);
         }
@@ -373,7 +392,12 @@ impl Kezelo {
             }
             self.kijeloles_frissites(app);
             if app.get_nezo_nyitva() {
-                if let Some(Ok(id)) = self.kijeloles.kijelolt().first().map(|id| i32::try_from(*id)) {
+                if let Some(Ok(id)) = self
+                    .kijeloles
+                    .kijelolt()
+                    .first()
+                    .map(|id| i32::try_from(*id))
+                {
                     app.invoke_kep_megnyitva(id);
                 }
             }
