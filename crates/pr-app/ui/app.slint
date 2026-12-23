@@ -116,6 +116,10 @@ export component AppWindow inherits Window {
     in-out property <length> racs-tartalom <=> racs.tartalom;
     // az Esc ebből tudja, hogy a szűrés előtt a kijelölést kell törölnie
     in property <bool> van-kijeloles;
+    // a mentési menük csak képet tartalmazó kijelölésnél élnek
+    in-out property <bool> van-foto-kijeloles: root.van-kijeloles;
+    // a rács fókuszában lévő képet veszi célba a mentés
+    in-out property <int> fokuszalt-kep: -1;
     in-out property <bool> picasa-dialog-open: false;
     in-out property <string> picasa-dialog-mode: "adat";
     in-out property <string> picasa-source-folder;
@@ -742,6 +746,7 @@ export component AppWindow inherits Window {
         // a hibasáv az összes ablak fölött látszik (#414, PicasaPy `MainErrorBanner.qml`)
         Hibasav {
             ablak-szelesseg: root.width;
+            ablak-magassag: root.height;
         }
 
         // az első indítás párbeszéde mindennél feljebb (#410)

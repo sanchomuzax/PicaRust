@@ -8,11 +8,57 @@ import { MenuAllapot } from "menusor.slint";
 export global HibasavAllapot {
     // A megjelenített hibaüzenet; üres szövegnél a sáv nem látszik.
     in-out property <string> szoveg;
+    // A sikeres mentés rövid visszajelzése a rácsban.
+    in-out property <string> mentesi-ertesites;
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
     // Fut a besorolás: látszik a Leállítás gomb.
     in-out property <bool> szinindex-aktiv;
     callback szinindex-leallitasa();
+}
+
+component MentesiErtesito inherits Rectangle {
+    in property <length> ablak-szel;
+    in property <length> ablak-mag;
+
+    visible: HibasavAllapot.mentesi-ertesites != "";
+    x: max(0px, root.ablak-szel - 247px);
+    y: max(0px, root.ablak-mag - 144px);
+    width: 247px;
+    height: 45px;
+    background: #e2e2e2;
+    border-width: 1px;
+    border-color: #cdcdcd;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 13px;
+        height: parent.height;
+        background: #3b8f00;
+    }
+
+    Text {
+        x: 21px;
+        y: 6px;
+        width: 202px;
+        height: 32px;
+        vertical-alignment: center;
+        text: HibasavAllapot.mentesi-ertesites;
+        color: #1c1b19;
+        font-size: 12px;
+        font-weight: 700;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+
+    Timer {
+        interval: 6s;
+        running: HibasavAllapot.mentesi-ertesites != "";
+        triggered => {
+            HibasavAllapot.mentesi-ertesites = "";
+        }
+    }
 }
 
 component HibaPanel inherits Rectangle {
@@ -126,6 +172,7 @@ component SzinindexPanel inherits Rectangle {
 // A sávok az ablak teljes területén belül helyezkednek el; maga a keret nem fog egeret.
 export component Hibasav inherits Rectangle {
     in property <length> ablak-szelesseg;
+    in property <length> ablak-magassag;
 
     HibaPanel {
         ablak-szelesseg: root.ablak-szelesseg;
@@ -133,5 +180,10 @@ export component Hibasav inherits Rectangle {
 
     SzinindexPanel {
         ablak-szelesseg: root.ablak-szelesseg;
+    }
+
+    MentesiErtesito {
+        ablak-szel: root.ablak-szelesseg;
+        ablak-mag: root.ablak-magassag;
     }
 }

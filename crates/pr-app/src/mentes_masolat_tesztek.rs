@@ -12,7 +12,9 @@ fn jo<T, E: Debug>(eredmeny: Result<T, E>) -> Result<T, String> {
 
 fn probamappa(nev: &str) -> Result<PathBuf, String> {
     static SORSZAM: AtomicUsize = AtomicUsize::new(0);
-    let mappa = std::env::temp_dir().join(format!(
+    let tmp = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp");
+    jo(fs::create_dir_all(&tmp))?;
+    let mappa = tmp.join(format!(
         "picarust-601-{nev}-{}-{}",
         std::process::id(),
         SORSZAM.fetch_add(1, Ordering::Relaxed)
@@ -112,6 +114,73 @@ fn megadott_cel_es_a_hibaagak() -> Eredmeny {
     assert!(MentesHiba::Lemez.uzenet().contains("írásvédett"));
     drop(fs::remove_dir_all(&mappa));
     Ok(())
+}
+
+#[test]
+fn a_renderelesi_hiba_megelozi_a_foglalt_cel_hibat() -> Eredmeny {
+    let mappa = probamappa("hiba-sorrend")?;
+    let forras = mappa.join("hibas.jpg");
+    let cel = mappa.join("foglalt.jpg");
+    jo(fs::write(&forras, b"nem dekodolhato kep"))?;
+    jo(fs::write(&cel, b"a cel mar foglalt"))?;
+
+    assert_eq!(
+        masolat_mentese(&forras, Some(&cel)),
+        Err(MentesHiba::Formatum),
+        "a PicasaPy előbb renderel, és csak utána ellenőrzi a célütközést"
+    );
+    assert_eq!(jo(fs::read(&cel))?, b"a cel mar foglalt");
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn a_tartalek_ag_versenyben_sem_irja_felul_a_celt() -> Eredmeny {
+    let mappa = probamappa("tartalek-verseny")?;
+    let cel = mappa.join("foglalt.jpg");
+    let eredmeny = atomikusan_ir_hard_linkkel(&cel, b"uj masolat", |_, cel| {
+        fs::write(cel, b"a kozben erkezo fajl")?;
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    });
+
+    assert_eq!(eredmeny, Err(MentesHiba::Utkozes));
+    assert_eq!(jo(fs::read(&cel))?, b"a kozben erkezo fajl");
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn a_video_kijeloles_nem_szamit_foto_kijelolesnek() {
+    use crate::feladat::Sorban;
+    use crate::munkasok::{Foto, Mappa};
+    use std::sync::Arc;
+
+    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/picarust-601-video-kijeloles");
+    let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
+    allapot.hozzaad(
+        Mappa {
+            ut: gyoker.clone(),
+            nev: "proba".into(),
+            fotok: vec![
+                Foto {
+                    ut: gyoker.join("film.mp4"),
+                    meret: 1,
+                    mtime_ns: 0,
+                },
+                Foto {
+                    ut: gyoker.join("foto.jpg"),
+                    meret: 1,
+                    mtime_ns: 0,
+                },
+            ],
+        },
+        1,
+    );
+
+    allapot.kijeloles_frissit(&[0]);
+    assert!(!van_foto_kijeloles(&allapot), "csak videó van kijelölve");
+    allapot.kijeloles_frissit(&[0, 1]);
+    assert!(van_foto_kijeloles(&allapot), "vegyes kijelölésben van fotó");
 }
 
 #[test]
