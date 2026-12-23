@@ -46,7 +46,7 @@ pub(super) fn atvisz(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
 }
 
 /// A SOI utáni szegmensek `(marker, nyers bájtok)` párjai az SOS-ig.
-pub(super) fn szegmensek(adat: &[u8]) -> Vec<(u8, &[u8])> {
+pub(crate) fn szegmensek(adat: &[u8]) -> Vec<(u8, &[u8])> {
     let mut ki = Vec::new();
     let mut hely = 2;
     while hely + 4 <= adat.len() && adat[hely] == 0xFF {
@@ -90,7 +90,7 @@ fn beszur(kodolt: Vec<u8>, szegmensek: &[Vec<u8>]) -> Vec<u8> {
 }
 
 /// XMP-dátum helyi időben, az UTC-től való eltéréssel (ISO 8601).
-fn datum_szoveg(unix_mp: i64, eltolas_mp: i64) -> String {
+pub(crate) fn datum_szoveg(unix_mp: i64, eltolas_mp: i64) -> String {
     let helyi = unix_mp + eltolas_mp;
     let (ev, ho, nap) = crate::oldalsav::naptar_datum(helyi).unwrap_or((1970, 1, 1));
     let (mp, elt) = (helyi.rem_euclid(86_400), eltolas_mp.abs());
@@ -106,7 +106,7 @@ fn datum_szoveg(unix_mp: i64, eltolas_mp: i64) -> String {
 }
 
 /// A helyi eltérés az UTC-től, a rendszer időzóna-állományából.
-fn helyi_eltolas(unix_mp: i64) -> i64 {
+pub(crate) fn helyi_eltolas(unix_mp: i64) -> i64 {
     std::fs::read("/etc/localtime")
         .ok()
         .and_then(|adat| tzif_eltolas(&adat, unix_mp))
