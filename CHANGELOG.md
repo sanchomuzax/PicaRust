@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.78.0] - 2026-12-23
+
+- A diavetítés a lista végi nagyításkor és a skálázó átmenetekben (`circleout`, `rect`, `kenburns`) is simítva rajzol (#666).
+
 ## [0.77.0] - 2026-12-22
 
 - A figyelt mappák képei akkor is látszanak a bal sávban és a rácsban, ha a szülőmappájuk el van távolítva a Mappakezelőben: mindig a mappához legközelebbi beállítás érvényes, induláskor, mentés után és a háttérfigyelésnél is; a korábban emiatt üresnek látszó képtár magától helyreáll (#662)
