@@ -445,7 +445,8 @@ const fn tartalom_y(ablak_mag: u32) -> u32 {
 /// meghajtóit és mappáit mutatja, ezért nem vethető a mintához; a fát a `fa` állapot méri.
 const CLI_HATAROK: [Hatar; 3] = [
     hatar("leiras", [274, 0, 276, 93], 4_100, 1_900),
-    hatar("figyelt_lista", [274, 311, 276, 103], 1_600, 1_100),
+    // a listában a futtató gép útvonala áll: Linuxon legfeljebb 1600/1030, Windowson 1608/1047 mérve
+    hatar("figyelt_lista", [274, 311, 276, 103], 1_700, 1_100),
     hatar("gombsor", [0, 414, SZEL, 36], 1_200, 429),
 ];
 
