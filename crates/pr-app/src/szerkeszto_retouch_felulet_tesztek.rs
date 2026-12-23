@@ -139,11 +139,12 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
 
         // Egérmozgatás a tiszta forrásterületre kattintás nélkül: élő
         // előnézet javítja a foltot, de a folt még nem végleges.
+        // A közép a PicasaPy futtatásával 167 (25 képpontos sugár).
         p.eger_mozgatas(548.705, 317.0);
         p.varj("élő előnézet mozgatásra", |p| {
             p.app.get_szerkeszto_allapot().retouch_cel_van
                 && !p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 317).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 150
         })?;
 
         // Második kattintás véglegesít. A folt pereme: a körön belül a
@@ -153,7 +154,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.varj("folt véglegesítve", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
                 && !p.app.get_szerkeszto_allapot().retouch_cel_van
-                && p.rajzol().get_pixel(640, 317).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 150
         })?;
         let kep = p.rajzol();
         // Valódi perempróba a fekete sávon: a kör középpontja (640, 317),
@@ -191,7 +192,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.kattint(202.0, 350.0);
         p.varj("folt újra", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 317).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 150
         })?;
 
         // Alaphelyzet (80..198, 306..334): a piszkozat kiürül, de a Folt
@@ -205,7 +206,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.kattint(77.0, 350.0);
         p.varj("alaphelyzet visszavonva", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 317).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 150
         })?;
 
         // Az ecsetméret-csúszka (74..201, 271..298) húzása állítja az
@@ -264,7 +265,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.kattint(77.0, 350.0);
         p.varj("mentett folt visszahozva", |p| {
             p.app.get_szerkeszto_allapot().retouch_alkalmazhato
-                && p.rajzol().get_pixel(640, 317).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 150
         })?;
 
         // Mégse függő kijelölésnél a PicasaPy mért viselkedése szerint csak
@@ -320,7 +321,7 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.kezelo.nyiss_nezot(&p.app, 0);
         p.varj("újranyitás retusáltan", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
-                && p.rajzol().get_pixel(640, 317).0[0] > 170
+                && p.rajzol().get_pixel(640, 317).0[0] > 150
         })?;
         assert!(p
             .kezelo
@@ -481,6 +482,15 @@ fn a_megnyitott_retusalas_panel_kepe_a_picasapyval_egyezik() -> Result<(), Strin
     Ok(())
 }
 
+/// A képterület közepének (a javított pont környékének) legnagyobb eltérése két rajz között.
+fn kozep_elterese(egyik: &RgbImage, masik: &RgbImage) -> u8 {
+    (313..322)
+        .flat_map(|y| (636..645).map(move |x| (x, y)))
+        .map(|(x, y)| egyik.get_pixel(x, y).0[0].abs_diff(masik.get_pixel(x, y).0[0]))
+        .max()
+        .unwrap_or(0)
+}
+
 #[test]
 fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -> Result<(), String>
 {
@@ -489,9 +499,11 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
     let album = alap.0.join("album");
     let ini = album.join(".picasa.ini");
     let mut minta = RgbImage::from_pixel(1440, 1000, Rgb([180, 180, 180]));
-    // A négyzet kisebb a folt körénél, így a javítás látszik.
-    for y in 494..507 {
-        for x in 714..727 {
+    // 5 képpontos pont: a dekódolt képen (1024x711, 5 képpontos ecset) a
+    // PicasaPy is javít rajta, 60..82 árnyalatnyit; a 13 képpontos folt ott
+    // sem változik.
+    for y in 498..503 {
+        for x in 718..723 {
             minta.put_pixel(x, y, Rgb([0, 0, 0]));
         }
     }
@@ -504,7 +516,8 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
         p.dupla_kattint(272.0 + cella_szel / 2.0, 306.0);
         assert!(p.app.get_nezo_nyitva(), "dupla kattintásra nyíljon a néző");
         p.varj("nagy kép betöltés", |p| {
-            p.app.get_szerkeszto_allapot().szerkesztheto && p.rajzol().get_pixel(640, 317).0[0] < 50
+            p.app.get_szerkeszto_allapot().szerkesztheto
+                && p.rajzol().get_pixel(640, 317).0[0] < 150
         })?;
         let ini_elotte = std::fs::read_to_string(&ini).unwrap_or_default();
 
@@ -523,7 +536,11 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
         assert!(p.app.get_szerkeszto_allapot().retouch_alkalmazhato);
         // A folt Mégse előtt már látszik.
         p.varj("lerakott folt látszik Mégse előtt", |p| {
-            p.rajzol().get_pixel(640, 317).0[0] > 100
+            kozep_elterese(&p.rajzol(), &kep_elotte) > 15
+        })
+        .map_err(|hiba| {
+            let elteres = kozep_elterese(&p.rajzol(), &kep_elotte);
+            format!("{hiba}; eltérés: {elteres}")
         })?;
 
         // Mégse (144..262, 378..407): a lerakott folt elvész, az eszköz
@@ -531,7 +548,7 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
         p.kattint(203.0, 393.0);
         assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "");
         p.varj("kép visszaállt Mégse után", |p| {
-            p.rajzol().get_pixel(640, 317).0[0] < 50
+            kozep_elterese(&p.rajzol(), &kep_elotte) == 0
         })?;
         assert_eq!(
             std::fs::read_to_string(&ini).unwrap_or_default(),
@@ -542,7 +559,7 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
         p.kattint(59.0, 280.0);
         assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "retouch");
         p.varj("kép visszaállt panel újranyitásakor", |p| {
-            p.rajzol().get_pixel(640, 317).0[0] < 50
+            kozep_elterese(&p.rajzol(), &kep_elotte) == 0
         })?;
         let kep_utana = p.rajzol();
         // csak a képterület (a feliratsáv 555-nél kezdődik): alatta az állapotsor a számolás

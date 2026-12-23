@@ -151,12 +151,9 @@ fn folt_alkalmazasa(kep: &image::RgbImage, folt: &Folt) -> image::RgbImage {
     // Megoldott pont: a körüli 7x7-es négyzet teljes körben van, ez a
     // mért geometria; levágott maszkon mérve rosszabb (2,70 és 2,28).
     let megoldott = |x: i64, y: i64| -> bool {
-        (-3..=3).all(|dy| {
-            (-3..=3).all(|dx| {
-                let (px, py) = (x + dx - cel.0, y + dy - cel.1);
-                px * px + py * py <= sugar * sugar
-            })
-        })
+        // Elég a négyzet legtávolabbi sarka.
+        let (px, py) = ((x - cel.0).abs() + 3, (y - cel.1).abs() + 3);
+        px * px + py * py <= sugar * sugar
     };
     let (mut x0, mut x1, mut y0, mut y1) = (
         tx0 + eltolas.0,
