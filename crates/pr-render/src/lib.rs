@@ -14,11 +14,13 @@
 //! Effektelvárás képpontértéke kizárólag a PicasaPy futtatott kimenetéből vagy
 //! rögzített elvárásokból származhat; levezetésből nem szabad elvárt értéket írni.
 
+mod doboz;
 mod geometria;
 mod kanonikus_adatok;
 pub mod kepernyo_meret;
 pub mod lanc;
 mod redeye;
+pub mod reszeredmeny;
 mod retouch;
 mod szin_besorolas;
 pub mod vagas;

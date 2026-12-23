@@ -382,3 +382,57 @@ fn a_nezo_bezarasa_kijeloli_a_jelenleg_nezett_kepet() -> Result<(), String> {
     assert_eq!(sav(&proba), mert_egy("felulet_4")?);
     Ok(())
 }
+
+/// Amíg a szerkesztő előnézete számolódik, az állapotsor a PicasaPy munkanevét írja ki
+/// (`busy_activity.py`: `picasapy-editpreview`, magyarul "Szerkesztési előnézet készítése"), a
+/// PicasaPy 300 ezredmásodperces küszöbével; a kész kép után a néző sora áll vissza (#658).
+#[test]
+fn a_szerkesztesi_elonezet_szamolasa_alatt_az_allapotsor_jelzi_a_munkat_658() -> Result<(), String>
+{
+    use pr_render::reszeredmeny::Reszeredmenyek;
+    use std::sync::{mpsc, Arc};
+
+    let mut proba = proba()?;
+    let (eredmeny_ki, _eredmenyek) = mpsc::channel();
+    let munkas = crate::szerkeszto_munkas::SzerkesztoMunkas::indit_tarakkal(
+        eredmeny_ki,
+        Arc::new(Reszeredmenyek::uj(1 << 20)),
+        Arc::new(Reszeredmenyek::uj(1 << 20)),
+    );
+    proba.kezelo.szerkeszto_munkas = Some(munkas.clone());
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
+    let most = Instant::now();
+    utem_ekkor(&mut proba, most);
+    let nezo_sora = sav(&proba);
+    assert_eq!(nezo_sora, mert_nezo("keptar_0")?);
+
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.teszt_render_kaput_beallit(feloldas_be, elert_ki);
+    let kep = crate::szerkeszto::Elonezet::from(Arc::new(image::RgbImage::new(8, 8)));
+    munkas.render(0, 1, kep, "Invert=1;".to_owned(), None);
+    elert_be
+        .recv_timeout(VARAKOZAS)
+        .map_err(|hiba| format!("a render nem ért a kapuhoz: {hiba}"))?;
+    utem_ekkor(&mut proba, most + Duration::from_millis(100));
+    utem_ekkor(&mut proba, most + Duration::from_millis(399));
+    assert_eq!(
+        sav(&proba),
+        nezo_sora,
+        "a küszöbnél rövidebb számolás nem villan fel"
+    );
+    utem_ekkor(&mut proba, most + Duration::from_millis(400));
+    assert_eq!(sav(&proba), "Szerkesztési előnézet készítése");
+
+    let _ = feloldas_ki.send(());
+    let hatarido = Instant::now() + VARAKOZAS;
+    while munkas.render_fut() {
+        if Instant::now() > hatarido {
+            return Err("a számolás nem fejeződött be".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    utem_ekkor(&mut proba, most + Duration::from_secs(2));
+    assert_eq!(sav(&proba), nezo_sora, "a kész kép után a felirat eltűnik");
+    Ok(())
+}
