@@ -432,7 +432,7 @@ fn nevutkozes_proba(nev: &str, gomb: (f32, f32), atnevezve: bool) -> Eredmeny {
     if atnevezve {
         k.var("átnevezve átkerül", |_| cel.join("b-1.jpg").is_file())?;
         k.var("bezár", |k| k.lap() == AthelyezesLap::Nincs)?;
-        assert!(!forras.join("b.jpg").exists());
+        k.var("a forrás eltűnik", |_| !forras.join("b.jpg").exists())?;
     } else {
         k.var("összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
         assert_eq!(k.sorok()[0], "0 fájl kész.");

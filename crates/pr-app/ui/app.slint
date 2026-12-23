@@ -12,12 +12,13 @@ import {
     ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
     ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot,
     Eszkoztipp,
-    NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
+    NezoSzerkeszto, SzerkesztoAllapot, NezoFilmszalagCella, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
+import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
@@ -26,14 +27,14 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
+export { AlbumElem, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
     preferred-width: 1000px;
     preferred-height: 680px;
     min-width: 400px;
-    min-height: 300px;
+    min-height: root.ablak-min-magassag;
     background: #ffffff;
     default-font-family: "Open Sans";
     default-font-size: 12px;
@@ -54,11 +55,18 @@ export component AppWindow inherits Window {
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
     in property <bool> nezo-nyitva;
+    // Nyitott nézőnél az ablak nem mehet a szerkesztőpanel igénye alá, mint a PicasaPyban
+    // (`Main.qml` `minimumHeight`: a néző `requiredHeight`-je, mérve 400 px, és a menüsor).
+    out property <length> ablak-min-magassag: root.nezo-nyitva ? 400px + MenuAllapot.magassag : 300px;
     in property <bool> nezo-egy-kattintas-kilepes: false;
     in property <bool> nezo-aktualis-video: false;
     in property <bool> nezo-rovid-allapot: false;
     in property <bool> kollazs-keszul: false;
     in property <image> nezo-kep;
+    in property <image> hisztogram-kep;
+    in property <string> kamera-adat-bal;
+    in property <string> kamera-adat-jobb;
+    in property <[KameraInfoSor]> kamera-adat-sorok;
     // a nézett kép `rotate=` negyedfordulatai (#683); a `nezo-kep` a forgatás előtti kép
     in property <int> nezo-forgatas: 0;
     // a néző kirajzolt képe és képterülete (#627): a kép e terület fizikai méretére
@@ -72,6 +80,7 @@ export component AppWindow inherits Window {
         root.nezo-kep, root.nezo-kepterulet-szel, root.nezo-kepterulet-mag, 1px / 1phx,
         root.nezo-forgatas);
     in property <string> nezo-cim;
+    in property <[NezoFilmszalagCella]> nezo-filmszalag;
     in property <SzerkesztoAllapot> szerkeszto-allapot;
     in property <string> mappafejlec: "Alapértelmezett nézet";
     in property <int> mappa-db;
@@ -214,9 +223,10 @@ export component AppWindow inherits Window {
     callback fa-ag-kapcsol(int);
     callback mappafejlec-kapcsol();
     callback nezet-menu-valasztva(string);
-    callback kep-megnyitva(int);
+    callback kep-megnyitva(int); callback nezo-filmszalag-kep-megnyitva(int);
     callback szerkeszto-esemeny(string, float);
     callback nezo-lapozas(int);
+    callback nezo-nyil-tartott(int);
     callback kep-kattintas(int, bool, bool);
     callback minden-kijeloles();
     callback kijeloles-torles();
@@ -307,7 +317,7 @@ export component AppWindow inherits Window {
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
-    property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
+    property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
     changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }
     // a néző Entere (billentyűről és a képaláírás mezőjéből): állóképről visszalép; eszköz alatt, videón, egykattintásos kilépésnél (#533) és effektpanelnél (#584) lapoz
     property <int> kepalairas-enter: KepalairasAllapot.enter-kerelem; changed kepalairas-enter => { billentyuk.focus(); root.nezo-enter(); }
@@ -372,8 +382,8 @@ export component AppWindow inherits Window {
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
             if (DuplikatumAllapot.nyitva) { return accept; }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
-            if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva) {
-                if (AthelyezesAllapot.nyitva) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
+            if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) {
+                if (AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
                 return accept;
             }
             // a nyitott Mappakezelőnél csak az Esc számít (#360)
@@ -593,20 +603,42 @@ export component AppWindow inherits Window {
         }
 
         // A szerkesztőpanel és a nagy kép a menüsor alatt jelenik meg.
-        if root.nezo-nyitva && !ImportalasAllapot.nyitva: NezoSzerkeszto {
-            x: 0px; y: MenuAllapot.magassag; width: root.width;
-            height: root.height - MenuAllapot.magassag - 105px;
-            kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
-            kijelzo: root.nezo-kijelzo;
-            forgatas: root.nezo-forgatas;
-            kepterulet-szel: root.nezo-kepterulet-szel; kepterulet-mag: root.nezo-kepterulet-mag;
-            esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
-            vissza => { root.vissza(); } video: root.nezo-aktualis-video;
+        if root.nezo-nyitva && !ImportalasAllapot.nyitva: nezo-nezet := Rectangle {
+            x: 0px; y: 0px; width: root.width; height: root.height;
+            background: #00000000;
+
+            nezo-szerkeszto := NezoSzerkeszto {
+                x: 0px; y: MenuAllapot.magassag; width: root.width;
+                height: root.height - MenuAllapot.magassag - 105px; kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
+                hisztogram-kep: root.hisztogram-kep; kamera-adat-bal: root.kamera-adat-bal;
+                kamera-adat-jobb: root.kamera-adat-jobb; kamera-adat-sorok: root.kamera-adat-sorok;
+                filmszalag: root.nezo-filmszalag; kijelzo: root.nezo-kijelzo; forgatas: root.nezo-forgatas;
+                kepterulet-szel: root.nezo-kepterulet-szel; kepterulet-mag: root.nezo-kepterulet-mag;
+                esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
+                vissza => { root.vissza(); } video: root.nezo-aktualis-video;
+                lapozas(irany) => { root.nezo-lapozas(irany); } filmszalag-kep-megnyitva(id) => { root.nezo-filmszalag-kep-megnyitva(id); }
+                tartott-irany(irany) => { root.nezo-nyil-tartott(irany); }
+                diavetites-indit => { DiavetitesAllapot.indits(); }
+            }
+
+            MenuSor {
+                x: 0px;
+                y: 0px;
+                width: root.width;
+                height: root.height;
+            }
+            if nezo-szerkeszto.eszkoz-sugo-szoveg != "": Eszkoztipp {
+                x: clamp(nezo-szerkeszto.eszkoz-sugo-kozep - self.width / 2,
+                    0px, root.width - self.width);
+                y: nezo-szerkeszto.y + nezo-szerkeszto.eszkoz-sugo-tete - self.height - 4px;
+                szoveg: nezo-szerkeszto.eszkoz-sugo-szoveg;
+            }
         }
 
         if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
-        // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
-        MenuSor {
+
+        // A gyökér menüsora a rácsban és az importálásnál van jelen; nézőben a réteg saját sora rajzol.
+        if !root.nezo-nyitva || ImportalasAllapot.nyitva: MenuSor {
             x: 0px;
             y: 0px;
             width: root.width;

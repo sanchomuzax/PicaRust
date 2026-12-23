@@ -5,8 +5,9 @@ import { EffektParamPanel } from "effekt_param_panel.slint";
 import { VagasPanel } from "vagas_panel.slint";
 import { EditorRetouchPanel, RetouchAllapot } from "retouch_panel.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
-import { VorosszemPanel } from "vorosszem_panel.slint";
-export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot }
+import { HistogramBox, KameraInfoSor } from "hisztogram.slint";
+import { VorosszemKeret } from "vorosszem_panel.slint";
+export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, KameraInfoSor, RetouchAllapot }
 
 export struct SzerkesztoAllapot {
     visszavonas: string,
@@ -39,83 +40,11 @@ export struct SzerkesztoAllapot {
     retouch_alaphelyzet: bool,
 }
 
-export component PhotoViewerTopBar inherits Rectangle {
-    in property <length> ablak-szel;
-    out property <string> sugo-szoveg: vissza-gomb.kesleltetes && vissza-ta.has-hover
-        ? "Vissza a rendezett indexképekhez" : "";
-    callback vissza();
-
-    height: 46px;
-    background: #e2e2e2;
-
-    vissza-gomb := Rectangle {
-        property <bool> kesleltetes: false;
-        x: 8px;
-        y: 6px;
-        width: 118px;
-        height: 34px;
-        border-width: 1px;
-        border-color: #bbbbbb;
-        border-radius: 2.5px;
-        background: vissza-ta.pressed
-            ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
-            : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
-
-        if vissza-ta.has-hover && !vissza-ta.pressed: Rectangle {
-            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
-            background: #d6d6d6;
-        }
-        if vissza-ta.has-hover && !vissza-ta.pressed: Rectangle {
-            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
-            background: #d6d6d6;
-        }
-
-        Image {
-            x: 7px;
-            y: 9px;
-            width: 17px;
-            height: 15px;
-            source: @image-url("icons/viewer-back-arrow.svg");
-        }
-
-        Text {
-            x: 30px;
-            y: 5px;
-            width: parent.width - 35px;
-            height: 14px;
-            text: "Vissza a";
-            color: #1c1b19cc;
-            font-size: 12px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        Text {
-            x: 30px;
-            y: 19px;
-            width: parent.width - 35px;
-            height: 14px;
-            text: "könyvtárhoz";
-            color: #1c1b19cc;
-            font-size: 12px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-
-        vissza-ta := TouchArea {
-            clicked => { root.vissza(); }
-            changed has-hover => {
-                if (!self.has-hover) {
-                    vissza-gomb.kesleltetes = false;
-                }
-            }
-        }
-
-        Timer {
-            interval: 600ms;
-            running: vissza-ta.has-hover && !vissza-gomb.kesleltetes;
-            triggered => { vissza-gomb.kesleltetes = true; }
-        }
-    }
+export struct NezoFilmszalagCella {
+    id: int,
+    kep: image,
+    van: bool,
+    aktualis: bool,
 }
 
 component ToolTile inherits Rectangle {
@@ -534,6 +463,8 @@ component MuveletGomb inherits Rectangle {
         vertical-alignment: center;
     }
 
+    // A letiltott gomb is elnyeli az egeret: a mögé került, takart csempe nem érhető el (#611).
+    TouchArea { }
     ta := TouchArea {
         enabled: root.engedelyezett;
         clicked => { root.kattintva(); }
@@ -584,6 +515,10 @@ export component EditorUndoRow inherits Rectangle {
 export component PhotoViewerEditorPanel inherits Rectangle {
     in property <SzerkesztoAllapot> allapot;
     in property <image> kep;
+    in property <image> hisztogram-kep;
+    in property <string> kamera-adat-bal;
+    in property <string> kamera-adat-jobb;
+    in property <[KameraInfoSor]> kamera-adat-sorok;
     out property <string> sugo-szoveg:
         root.allapot.aktiv_eszkoz != "" ? "" :
         fulsav.sugo-szoveg != "" ? fulsav.sugo-szoveg :
@@ -629,8 +564,9 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     }
 
     // a 6. fül görgethető, a magassága a panelhez igazodik (PicasaPy)
+    property <length> also-tartalek: 148px;
     property <length> effekt-tartalom: EffektAllapot.ful == 5
-        ? 10px + max(92px, min(414px, root.height - 79px)) : 376px;
+        ? max(92px, min(424px, root.height - root.also-tartalek - 79px)) : 376px;
 
     gyakori := EditorTabCommonFixes {
         visible: root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye"
@@ -663,15 +599,19 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
-        height: max(0px, min(root.effekt-tartalom, undo-sor.y - 41px));
+        // A hisztogram a normál effektrács alsó részére rajzolódik. A PicasaPy
+        // itt csak a Visszavonás/Újra sort tolja feljebb, a rácsot nem vágja le.
+        height: root.effekt-tartalom;
     }
 
     if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
         && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye": EffektParamPanel {
+        z: 1;
         x: 0px;
         y: 35px;
         width: 280px;
         height: max(0px, min(root.height - 70px, undo-sor.y - 35px));
+        latszo-magassag: max(0px, root.height - root.also-tartalek - 35px);
         adatok: EffektAllapot.parameterek;
         cim: EffektAllapot.param-panel-cim;
         param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
@@ -699,9 +639,12 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         // vágás és kiegyenesítés közben a PicasaPy elrejti a Visszavonás és Újra sort
         visible: root.allapot.aktiv_eszkoz == "";
         x: 7px;
-        y: min(parent.height - 36px,
-            EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
-                : EffektAllapot.ful == 1 ? 316px : 297px);
+        y: max(0px, min(parent.height - 36px,
+            EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
+                ? parent.height - 36px
+                : min(parent.height - root.also-tartalek - 36px,
+                    EffektAllapot.ful >= 2 ? 43px + root.effekt-tartalom
+                        : EffektAllapot.ful == 1 ? 316px : 297px)));
         allapot: root.allapot;
         felfuggesztve: EffektAllapot.param-panel-nyitva || EffektAllapot.param-panel-felfuggesztve;
         opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
@@ -725,18 +668,61 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
-    VorosszemPanel {
-        visible: root.allapot.aktiv_eszkoz == "redeye";
+    VorosszemKeret {
+        aktiv: root.allapot.aktiv_eszkoz == "redeye";
+        x: 0px; y: 35px; width: parent.width;
+        height: max(0px, parent.height - root.also-tartalek - 35px);
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
-    vagas-panel := VagasPanel {
+    // A PicasaPy mód-eszközeinek vágott, görgethető kerete (`EditorModeTools.qml`): a fülsáv
+    // aljától a Visszavonás sor helye fölött 6 képponttal ér véget, és az egérkerék görgeti.
+    // A kinyitott lista ott lejjebb tolja a tartalmat: 888x631-nél a mért tartalom 675 képpont.
+    vagas-keret := Flickable {
         visible: root.allapot.aktiv_eszkoz == "crop";
-        kep: root.kep;
-        forras-szel: root.allapot.forras_szel;
-        forras-mag: root.allapot.forras_mag;
-        van-mentett-vagas: root.allapot.van_mentett_vagas;
-        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        x: 0px;
+        y: 35px;
+        width: parent.width;
+        height: max(0px, parent.height - 77px);
+        viewport-width: self.width;
+        viewport-height: max(self.height,
+            333px + (VagasAllapot.lista-nyitva ? vagas-panel.lista-magassag : 0px));
+        interactive: false;
+        // a lista bezárása vagy az ablak nyújtása után a görgetés a határok közé tér vissza
+        changed viewport-height => {
+            self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+        }
+        changed height => {
+            self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+        }
+        vagas-panel := VagasPanel {
+            y: 10px;
+            kep: root.kep;
+            forras-szel: root.allapot.forras_szel;
+            forras-mag: root.allapot.forras_mag;
+            van-mentett-vagas: root.allapot.van_mentett_vagas;
+            esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        }
+    }
+
+    // a PicasaPy `PicasaScrollBar` hüvelykje: csak akkor látszik, ha a tartalom nem fér ki
+    if vagas-keret.visible && vagas-keret.viewport-height > vagas-keret.height: Rectangle {
+        x: 270px;
+        y: vagas-keret.y + vagas-keret.height * (-vagas-keret.viewport-y / vagas-keret.viewport-height);
+        width: 10px;
+        height: vagas-keret.height * (vagas-keret.height / vagas-keret.viewport-height);
+        border-radius: 5px;
+        background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
+    }
+
+    HistogramBox {
+        x: 20px;
+        y: max(0px, parent.height - 148px);
+        kep: root.hisztogram-kep;
+        elnyel: effektek.visible;
+        kamera-bal: root.kamera-adat-bal;
+        kamera-jobb: root.kamera-adat-jobb;
+        kamera-sorok: root.kamera-adat-sorok;
     }
 }
 

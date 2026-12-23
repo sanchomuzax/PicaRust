@@ -87,6 +87,18 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_uj_mappa_kert(move |album| {
         let _ = ki.send(FeluletiEsemeny::AthelyezesUjMappaba(album));
     });
+    let ki = felulet_ki.clone();
+    allapot.on_atnevezes_kert(move || {
+        let _ = ki.send(FeluletiEsemeny::AtnevezesKerelem);
+    });
+    let gyenge = app.as_weak();
+    allapot.on_atnevezes_szures(move |uj, regi| {
+        let szurt = atnevezes::szures(&uj, &regi);
+        let _ = gyenge
+            .upgrade()
+            .map(|a| atnevezes::allapot_frissit(&a, &szurt));
+        szurt.into()
+    });
     uj_mappa_ablak::bekot(app, felulet_ki);
     let gyenge = app.as_weak();
     let ki = felulet_ki.clone();
@@ -121,6 +133,8 @@ enum Szakasz {
     UjMappa(Vec<PathBuf>),
     /// Az „Album tulajdonságai” ablak (#602) azzal a mappával, amelyhez az üres album tartozik.
     UjAlbumAblak(Option<PathBuf>),
+    Atnevezes(Vec<atnevezes::Atnevezendo>),
+    AtnevezesVegrehajtas(Receiver<(Option<String>, Vec<PathBuf>)>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
     /// A külön szál az új üres albumot írja a profil-indexbe (#602).
@@ -140,6 +154,13 @@ pub(super) struct AthelyezesKezelo {
     szal: Option<JoinHandle<()>>,
     /// Az új mappa ablakának zeneválasztója (#562).
     zene: uj_mappa_ablak::ZeneValasztas,
+    /// Az átnevezés dátum- és képméret-jelölője, a tárolt állásukkal (#599).
+    jelolok: (bool, bool),
+    jelolo_mentett: Option<(bool, bool)>,
+    jelolo_betoltes: Option<Receiver<(bool, bool)>>,
+    /// Átnevezés után visszaállítandó kijelölés célútjai, határidővel.
+    kijeloles_celok: Vec<PathBuf>,
+    kijeloles_hatarido: Option<Instant>,
 }
 
 impl Drop for AthelyezesKezelo {
@@ -178,6 +199,17 @@ impl AthelyezesKezelo {
     pub(super) fn utem(&mut self, app: &AppWindow) -> Option<(String, Option<String>)> {
         self.zene_utem(app);
         let mut uj_album = None;
+        if let Some(be) = self.jelolo_betoltes.take() {
+            match be.try_recv() {
+                Ok(jelolok) => {
+                    self.jelolok = jelolok;
+                    self.jelolo_mentett = Some(jelolok);
+                    atnevezes::jelolok_frissit(app, jelolok);
+                }
+                Err(TryRecvError::Empty) => self.jelolo_betoltes = Some(be),
+                Err(TryRecvError::Disconnected) => self.jelolo_mentett = Some(self.jelolok),
+            }
+        }
         match std::mem::take(&mut self.szakasz) {
             Szakasz::Elokeszites(be) => match be.try_recv() {
                 Ok(Ok(Some(bemenet))) => {
@@ -220,6 +252,21 @@ impl AthelyezesKezelo {
                 }
             },
             Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
+            Szakasz::AtnevezesVegrehajtas(be) => match be.try_recv() {
+                Ok((hiba, celok)) => {
+                    self.kijeloles_celok = celok;
+                    self.kijeloles_hatarido =
+                        Some(Instant::now() + std::time::Duration::from_secs(10));
+                    match hiba {
+                        Some(hiba) => self.hiba(app, hiba),
+                        None => bezar(app),
+                    }
+                }
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::AtnevezesVegrehajtas(be),
+                Err(TryRecvError::Disconnected) => {
+                    self.hiba(app, "az átnevezés váratlanul megszakadt".to_owned())
+                }
+            },
             egyeb => self.szakasz = egyeb,
         }
         uj_album
@@ -252,6 +299,7 @@ impl AthelyezesKezelo {
             }
             Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod),
             Szakasz::UjAlbumAblak(mappa) => self.uj_album_valasz(app, mappa, kod, gyorstar),
+            Szakasz::Atnevezes(utak) => atnevezes::valasz(self, app, utak, kod),
             Szakasz::Lezaras => bezar(app),
             egyeb => self.szakasz = egyeb,
         }
@@ -396,6 +444,9 @@ fn szamlalo(kesz: usize, osszes: usize, bajt_per_mp: f64) -> SharedString {
         alap.into()
     }
 }
+
+#[path = "atnevezes_felulet.rs"]
+mod atnevezes;
 
 #[cfg(test)]
 #[path = "athelyezes_felulet_tesztek.rs"]

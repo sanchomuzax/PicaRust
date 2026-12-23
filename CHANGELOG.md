@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.82.0] - 2026-12-23
+
+- A bezárás teljes mappára törli a régi olvasatlan mentést, és megőrzi az utána érkező új képet (#664).
+- Az üres album a mappa átnevezése után is megmarad a bal hasábban, és sérült index cseréjekor is átkerül az új indexbe. (#687)
+
 ## [0.81.1] - 2026-12-23
 
 - Az elforgatott kép a képnézőben és a diavetítésben is elforgatva jelenik meg, a vágás, a retusálás, a vörösszem és a pipetta pedig a látott helyen dolgozik (#683).

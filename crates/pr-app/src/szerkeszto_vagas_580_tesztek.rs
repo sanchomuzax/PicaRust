@@ -544,12 +544,14 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
     p.varj("a lista újra kinyílt", |p| {
         p.app.global::<VagasAllapot>().get_lista_nyitva()
     })?;
+    // a Shift lenyomása előtt görget: a Shift a kereket vízszintes görgetéssé tenné
+    let feljebb = p.lista_gorget();
     let shift: SharedString = Key::Shift.into();
     p.app.window().dispatch_event(WindowEvent::KeyPressed {
         text: shift.clone(),
     });
     assert!(p.app.global::<EffektAllapot>().get_shift());
-    p.kattint(131.0, LISTA_ELSO_SOR + 20.0 * 14.0);
+    p.kattint(131.0, LISTA_ELSO_SOR + 20.0 * 14.0 - feljebb);
     p.varj("az egyéni arány párbeszéde megnyílt", |p| {
         p.app.global::<VagasAllapot>().get_parbeszed() == 1
     })?;
@@ -688,6 +690,9 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
         "az egyéni aránylista megnyílt a fejlécméréshez",
         |p| p.app.global::<VagasAllapot>().get_lista_nyitva(),
     )?;
+    // A cím ott mérhető, ahol a PicasaPyban is látszik: magas ablakban a hisztogramdoboz és
+    // az eszközterület alsó vágása is alatta marad.
+    ablakmagassag_allit(&mut p, 880)?;
     meres(
         &mut p,
         "crop-egyeni-aranyok-fejlec",
@@ -697,6 +702,21 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
         260,
         20,
     )?;
+    // Rövid ablakban a PicasaPy a listát a panel alja fölött 42 képponttal levágja: a cím nem
+    // látszik, a lista nem rajzol a hisztogramdoboz alá és a kék sávra. A sáv az ablak aljához
+    // igazodik: a doboz alsó széle, a panel alja és a kék sáv első két sora van benne.
+    for magassag in [631, 636, 641] {
+        ablakmagassag_allit(&mut p, magassag)?;
+        meres(
+            &mut p,
+            &format!("crop-lista-also-vagas-{magassag}"),
+            &format!("picasapy-szerkeszto-vagas-egyeni-lista-888x{magassag}.png"),
+            10,
+            magassag - 123,
+            260,
+            20,
+        )?;
+    }
     Ok(())
 }
 

@@ -194,7 +194,7 @@ export component EditorCropPanel inherits Rectangle {
     ];
 
     // a beépített és az egyéni tételek együtt; törlés után a kiválasztás a lista végére szorul
-    property <int> osszes: root.tetelek.length + root.egyeni-aranyok.length;
+    out property <int> osszes: root.tetelek.length + root.egyeni-aranyok.length;
     property <int> kivalasztott: clamp(root.arany-index, 0, root.osszes - 1);
     property <bool> torolheto: root.kivalasztott >= root.tetelek.length;
 

@@ -83,6 +83,21 @@ pub enum Eredmeny {
         verzio: u64,
         kep: Result<Pixelek, String>,
         figyelmeztetes: Option<String>,
+        /// A kép görbéje: egy üzenetben jár a képpel, így a doboz mindig a látható képét mutatja.
+        hisztogram: Option<Pixelek>,
+    },
+    /// A megnyitott kép hisztogramja.
+    NagyHisztogram {
+        megnyitas_sorszam: u64,
+        foto: Foto,
+        kep: Pixelek,
+    },
+    /// A megnyitott kép EXIF-összefoglalójának két oszlopa; a képdekódolástól függetlenül érkezik.
+    KameraAdat {
+        megnyitas_sorszam: u64,
+        foto: Foto,
+        bal: String,
+        jobb: String,
     },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
