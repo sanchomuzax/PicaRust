@@ -189,13 +189,12 @@ pub(crate) fn kotet_azonosito(ut: &Path) -> Option<u64> {
     };
     let gyoker = if ut.as_bytes().get(1) == Some(&b':') {
         format!(r"{}\", &ut[..2])
-    } else if let Some(maradek) = ut.strip_prefix(r"\\") {
+    } else {
+        let maradek = ut.strip_prefix(r"\\")?;
         let mut reszek = maradek.split('\\').filter(|resz| !resz.is_empty());
         let gep = reszek.next()?;
         let megosztas = reszek.next()?;
         format!(r"\\{gep}\{megosztas}")
-    } else {
-        return None;
     };
     if !Path::new(&gyoker).is_dir() {
         return None;
