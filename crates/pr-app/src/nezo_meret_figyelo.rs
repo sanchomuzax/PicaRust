@@ -74,7 +74,7 @@ impl NezoMeretFigyelo {
             .kovet(app, betoltott.as_ref().map(|(_, foto, _)| foto.ut.clone()));
         self.meretet_kovet(app, allapot.borrow().nagy_kep_sorszam());
         if !app.get_nezo_nyitva()
-            || !nagyobb_meret(self.kepterulet, self.kezelt_meret)
+            || self.kepterulet == self.kezelt_meret
             || self
                 .meret_valtozas
                 .is_none_or(|valtozas| valtozas.elapsed() < ATMERETEZES_VARAKOZAS)
@@ -95,6 +95,18 @@ impl NezoMeretFigyelo {
             let sorszam = allapot.borrow_mut().nagy_kep_sorszam_novel();
             self.megnyitas_sorszam = Some(sorszam);
             dekodolas_hatterben(id, sorszam, foto, self.kepterulet, self.ki.clone());
+        } else if let Some(munkas) = munkas {
+            // újradekódolás nélkül is az új képterületre készül a nyitott
+            // effektpanel előnézete, például méretarány-váltás után (#694)
+            let regi = szerkeszto.borrow().eredeti();
+            if let Some(kert) = regi.and_then(|regi| munkas.utolso_elonezet.ebbol(&regi)) {
+                if kert.kepernyomeretu {
+                    let verzio = szerkeszto.borrow().verzio();
+                    let meret = super::param_elonezet::meret(app);
+                    munkas
+                        .render_kepernyomerettel(id, verzio, eredeti, kert.lanc, kert.crop, meret);
+                }
+            }
         }
     }
 
@@ -226,10 +238,6 @@ fn atvesz(
     } else {
         munkas.render(id, verzio, eredeti, lanc, crop);
     }
-}
-
-fn nagyobb_meret(uj: (u32, u32), regi: (u32, u32)) -> bool {
-    uj.0 > regi.0 || uj.1 > regi.1
 }
 
 /// A dekódolt kép kisebb-e a képterülethez várt méretnél. Egy képpont eltérés a két

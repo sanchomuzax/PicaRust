@@ -7,9 +7,11 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Az oldalpanel logikai szélessége, a képterület ennyivel keskenyebb az ablaknál.
+/// Az oldalpanel logikai szélessége a dekódolási doboz számításához. A
+/// kirajzolt képterület pontos méretét a felület jelenti, ez csak a
+/// háttérdekódolás célmérete, nem a rajzolás mérete.
 const OLDALPANEL: f32 = 280.0;
-/// A felső sáv logikai magassága, a képterület ennyivel alacsonyabb az ablaknál.
+/// A felső sáv logikai magassága a dekódolási doboz számításához.
 const FELSO_SAV: f32 = 46.0;
 
 /// Az utoljára ismert fizikai képterület, egy u64-be csomagolva.
@@ -29,9 +31,10 @@ pub(crate) fn fizikai(ablak_szel: f32, ablak_mag: f32, scale_factor: f32) -> (u3
     (szel.max(1), mag.max(1))
 }
 
-/// A felület minden megnyitásnál és előnézetnél jelenti az aktuális méretet,
-/// így átméretezés vagy másik kijelzőre húzás után a következő kép már az
-/// új méretben dekódolódik.
+/// A felület megnyitáskor és az effekt-előnézet kérése esetén jelenti az
+/// aktuális méretet, így átméretezés vagy másik kijelzőre húzás után a
+/// következő kép már az új méretben dekódolódik. A nyitott kép
+/// újra dekódolását a méret figyelő indítja, nem ez az érték.
 pub(crate) fn beallit(meret: (u32, u32)) {
     UTOLSO.store(
         (u64::from(meret.0) << 32) | u64::from(meret.1),
