@@ -64,7 +64,8 @@ pub fn nagy_kep(
             }
         };
         let forgatas = Szerkesztesek::uj().olvas(&foto.ut).forgatas();
-        let forras = dekodolt_forras(&foto.ut, forras_doboz(cel, forgatas))
+        let doboz = kepterulet::vagott_doboz(forras_doboz(cel, forgatas), &lanc, crop.as_deref());
+        let forras = dekodolt_forras(&foto.ut, doboz)
             .map_err(|hiba| naplo(&format!("képnyitási hiba: {hiba}")));
         let (kep, eredeti, figyelmeztetes) = match forras {
             Ok(elonezet) => {

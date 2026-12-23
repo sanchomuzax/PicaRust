@@ -335,7 +335,7 @@ fn a_megszakitott_uj_kereses_megtartja_a_korabbi_talalatokat() -> Result<(), Str
     let g = app.global::<DuplikatumAllapot>();
 
     g.set_hatokor_index(2);
-    kezelo.kereses_inditasa(&app, &allapot, &kijeloles, None);
+    kezelo.kereses_inditasa(&app, &allapot, &kijeloles, None, None);
     assert!(g.get_keres_folyamatban(), "nem indult keresés");
     assert_eq!(g.get_csoportok().row_count(), 1, "az indítás kiürítette");
 
@@ -368,7 +368,7 @@ fn kivalasztott_mappa_nelkul_a_mappa_hatokor_uzenetet_ad() -> Result<(), String>
     let g = app.global::<DuplikatumAllapot>();
     app.set_aktiv_mappa(-1);
     g.set_hatokor_index(1);
-    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None);
+    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None, None);
     assert!(!g.get_keres_folyamatban(), "elindult a keresés");
     assert_eq!(
         g.get_hiba_szoveg().as_str(),
@@ -653,7 +653,7 @@ fn tdd630_a_hiba_scopevaltaskor_megmarad_es_uj_keresesnel_torlodik() -> Result<(
     kezelo.hatokor_valtozott(&app, 2);
     assert_eq!(g.get_hiba_szoveg().as_str(), "korábbi hiba");
 
-    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None);
+    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None, None);
     assert!(
         g.get_hiba_szoveg().is_empty(),
         "az új keresés nem törölte a hibát"
@@ -669,7 +669,7 @@ fn tdd630_az_elso_kereses_felirata_kereses() -> Result<(), String> {
     let allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
     app.global::<DuplikatumAllapot>().set_hatokor_index(2);
 
-    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None);
+    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None, None);
     assert_eq!(
         app.global::<DuplikatumAllapot>()
             .get_haladas_szoveg()

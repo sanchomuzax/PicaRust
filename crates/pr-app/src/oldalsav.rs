@@ -355,6 +355,12 @@ impl OldalsavModell {
         self.aktiv_ut.as_deref()
     }
 
+    /// Az elrejtett vagy a képtárból kivett aktív mappát elengedi (#660).
+    pub(crate) fn aktivat_elenged(&mut self) {
+        self.aktiv_ut = None;
+        self.aktiv_sor = None;
+    }
+
     /// Az aktív mappa sorindexe a jelenlegi listában, vagy -1, ha nincs.
     pub fn aktiv_sor_index(&self) -> i32 {
         let Some(aktiv) = self.aktiv_ut.as_deref() else {
