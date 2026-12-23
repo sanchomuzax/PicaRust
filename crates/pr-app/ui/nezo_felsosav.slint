@@ -23,13 +23,6 @@ component PhotoViewerTopBarTool inherits Rectangle {
     background: #00000000;
 
     terulet := TouchArea {
-        moved => {
-            if root.autorepeat && self.pressed
-                && (self.mouse-x < 0px || self.mouse-x >= self.width
-                    || self.mouse-y < 0px || self.mouse-y >= self.height) {
-                root.tartott-irany(0);
-            }
-        }
         pointer-event(esemeny) => {
             if esemeny.button == PointerEventButton.left
                 && esemeny.kind == PointerEventKind.down {
@@ -208,18 +201,9 @@ export component PhotoViewerTopBar inherits Rectangle {
 
     Rectangle {
         x: root.navigacio-x + 88px; y: 7px; width: 30px; height: 31px;
-        background: root.elozo-elerheto
-            ? (elozo.eger-lenyomva ? #b6b6b6 : #dcdcdc) : #00000000;
+        background: elozo.eger-lenyomva && root.elozo-elerheto ? #b6b6b6 : #00000000;
         border-radius: 15px;
         opacity: root.elozo-elerheto ? 1.0 : 0.25;
-        if elozo.eger-felette && root.elozo-elerheto && !elozo.eger-lenyomva: Rectangle {
-            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
-            background: #d6d6d6;
-        }
-        if elozo.eger-felette && root.elozo-elerheto && !elozo.eger-lenyomva: Rectangle {
-            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
-            background: #d6d6d6;
-        }
         Image {
             x: 0px; y: 0px; width: 30px; height: 31px;
             source: @image-url("icons/nezo-nyil-bal.svg");
@@ -258,27 +242,22 @@ export component PhotoViewerTopBar inherits Rectangle {
                     background: #00000000;
                 }
             }
-        TouchArea {
+        cella-eger := TouchArea {
             enabled: cell.id >= 0;
             clicked => { root.filmszalag-kep-megnyitva(cell.id); }
-            }
+        }
+        if cella-eger.pressed: Rectangle {
+            x: 0px; y: 0px; width: 28px; height: 28px;
+            background: #00000026;
+        }
         }
     }
 
     Rectangle {
         x: root.navigacio-x + 342px; y: 7px; width: 30px; height: 31px;
-        background: root.kovetkezo-elerheto
-            ? (kovetkezo.eger-lenyomva ? #b6b6b6 : #dcdcdc) : #00000000;
+        background: kovetkezo.eger-lenyomva && root.kovetkezo-elerheto ? #b6b6b6 : #00000000;
         border-radius: 15px;
         opacity: root.kovetkezo-elerheto ? 1.0 : 0.25;
-        if kovetkezo.eger-felette && root.kovetkezo-elerheto && !kovetkezo.eger-lenyomva: Rectangle {
-            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
-            background: #d6d6d6;
-        }
-        if kovetkezo.eger-felette && root.kovetkezo-elerheto && !kovetkezo.eger-lenyomva: Rectangle {
-            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
-            background: #d6d6d6;
-        }
         Image {
             x: 0px; y: 0px; width: 30px; height: 31px;
             source: @image-url("icons/nezo-nyil-jobb.svg");
@@ -316,7 +295,7 @@ export component PhotoViewerTopBar inherits Rectangle {
             }
             if egykep.eger-lenyomva: Rectangle {
                 width: parent.width; height: parent.height;
-                background: #26000000;
+                background: #00000026;
             }
         }
         Rectangle {

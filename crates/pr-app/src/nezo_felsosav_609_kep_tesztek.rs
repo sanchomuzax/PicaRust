@@ -15,9 +15,8 @@ fn referencia(szel: u32) -> Result<RgbImage, String> {
 }
 
 fn referencia_resz(nev: &str) -> Result<RgbImage, String> {
-    let ut = crate::kepernyokep::picasapy_referencia_fajl(&format!(
-        "picasapy-nezo-felsosav-609/{nev}"
-    ))?;
+    let ut =
+        crate::kepernyokep::picasapy_referencia_fajl(&format!("picasapy-nezo-felsosav-609/{nev}"))?;
     image::open(ut)
         .map_err(|hiba| hiba.to_string())
         .map(|kep| kep.into_rgb8())
@@ -156,8 +155,7 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                         referencia_resz(fajl)?
                     } else {
                         let (py_x, py_y, _, _) = py_terulet;
-                        image::imageops::crop_imm(&py, py_x, py_y, resz_szel, resz_mag)
-                            .to_image()
+                        image::imageops::crop_imm(&py, py_x, py_y, resz_szel, resz_mag).to_image()
                     };
                     let pr_resz =
                         image::imageops::crop_imm(&pr, x, y, resz_szel, resz_mag).to_image();
@@ -190,11 +188,11 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                     }
                     let rontott_resz =
                         image::imageops::crop_imm(&rontott, x, y, resz_szel, resz_mag).to_image();
-                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, 16)?;
+                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, 64)?;
                     kimenet
                         .write_all(
                             format!(
-                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob=16 eltero={}/{}\n",
+                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob=64 eltero={}/{}\n",
                                 rontas.eltero_pixel, rontas.osszes_pixel
                             )
                             .as_bytes(),
@@ -207,9 +205,19 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                         ));
                     }
                 }
-                let ab = image::imageops::crop_imm(&pr, 831, 48, 38, 22).to_image();
-                let aa = image::imageops::crop_imm(&pr, 869, 48, 38, 22).to_image();
-                if kepek_osszevetese(&ab, &aa, 64)?.eltero_pixel == 0 {
+                let ab = image::imageops::crop_imm(&pr, 831, 41, 38, 22).to_image();
+                let aa = image::imageops::crop_imm(&pr, 869, 41, 38, 22).to_image();
+                let ab_aa = kepek_osszevetese(&ab, &aa, 64)?;
+                kimenet
+                    .write_all(
+                        format!(
+                            "FELULETHUSEG: nezo-felsosav-nezet-ab-aa terulet=831,41,38x22 kuszob=64 eltero={}/{}\n",
+                            ab_aa.eltero_pixel, ab_aa.osszes_pixel
+                        )
+                        .as_bytes(),
+                    )
+                    .map_err(|hiba| hiba.to_string())?;
+                if ab_aa.eltero_pixel == 0 {
                     hibak.push("az AB és az AA jelölés nem különböztethető meg".to_owned());
                 }
 
@@ -244,24 +252,20 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                     if nev == "kovetkezo" {
                         let ikon = (x + 8, y + 8, 14, 15);
                         let (ikon_x, ikon_y, ikon_szel, ikon_mag) = ikon;
-                        let py_ikon =
-                            image::imageops::crop_imm(&py, ikon_x, ikon_y, ikon_szel, ikon_mag)
-                                .to_image();
                         let mut rontott = pr.clone();
                         for py in ikon_y..ikon_y + ikon_mag {
                             for px in ikon_x..ikon_x + ikon_szel {
                                 rontott.put_pixel(px, py, Rgb([226, 226, 226]));
                             }
                         }
-                        let rontott_ikon = image::imageops::crop_imm(
-                            &rontott, ikon_x, ikon_y, ikon_szel, ikon_mag,
-                        )
-                        .to_image();
-                        let rontas = kepek_osszevetese(&rontott_ikon, &py_ikon, 64)?;
+                        let rontott_nyil =
+                            image::imageops::crop_imm(&rontott, x, y, resz_szel, resz_mag)
+                                .to_image();
+                        let rontas = kepek_osszevetese(&rontott_nyil, &py_resz, 64)?;
                         kimenet
                             .write_all(
                                 format!(
-                                    "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} terulet={ikon_x},{ikon_y},{ikon_szel}x{ikon_mag} kuszob=64 eltero={}/{}\n",
+                                    "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} terulet={x},{y},{resz_szel}x{resz_mag} kuszob=64 eltero={}/{}\n",
                                     rontas.eltero_pixel, rontas.osszes_pixel
                                 )
                                 .as_bytes(),
@@ -275,24 +279,13 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                         }
                     }
                     if nev == "elozo" {
-                        let (ikon_x, ikon_y, ikon_szel, ikon_mag) =
-                            (x + 8, y + 8, 14, 15);
-                        let py_ikon = image::imageops::crop_imm(
-                            &py,
-                            ikon_x,
-                            ikon_y,
-                            ikon_szel,
-                            ikon_mag,
-                        )
-                        .to_image();
-                        let pr_ikon = image::imageops::crop_imm(
-                            &pr,
-                            ikon_x,
-                            ikon_y,
-                            ikon_szel,
-                            ikon_mag,
-                        )
-                        .to_image();
+                        let (ikon_x, ikon_y, ikon_szel, ikon_mag) = (x + 8, y + 8, 14, 15);
+                        let py_ikon =
+                            image::imageops::crop_imm(&py, ikon_x, ikon_y, ikon_szel, ikon_mag)
+                                .to_image();
+                        let pr_ikon =
+                            image::imageops::crop_imm(&pr, ikon_x, ikon_y, ikon_szel, ikon_mag)
+                                .to_image();
                         let szigoru = kepek_osszevetese(&pr_ikon, &py_ikon, 16)?;
                         kimenet
                             .write_all(
@@ -350,19 +343,18 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
     }
     let ikon_x = 506;
     let ikon_y = 44;
-    let py_ikon = image::imageops::crop_imm(&elozo_py, 8, 8, 14, 15).to_image();
     let mut rontott = proba.rajzol();
     for y in ikon_y..ikon_y + 15 {
         for x in ikon_x..ikon_x + 14 {
             rontott.put_pixel(x, y, Rgb([226, 226, 226]));
         }
     }
-    let rontott_ikon = image::imageops::crop_imm(&rontott, ikon_x, ikon_y, 14, 15).to_image();
-    let rontas = kepek_osszevetese(&rontott_ikon, &py_ikon, 64)?;
+    let rontott_nyil = image::imageops::crop_imm(&rontott, 498, 36, 30, 31).to_image();
+    let rontas = kepek_osszevetese(&rontott_nyil, &elozo_py, 64)?;
     kimenet
         .write_all(
             format!(
-                "FELULETHUSEG-RONTAS: nezo-felsosav-elozo terulet={ikon_x},{ikon_y},14x15 kuszob=64 eltero={}/{}\n",
+                "FELULETHUSEG-RONTAS: nezo-felsosav-elozo terulet=498,36,30x31 kuszob=64 eltero={}/{}\n",
                 rontas.eltero_pixel, rontas.osszes_pixel
             )
             .as_bytes(),
@@ -425,7 +417,6 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
     }
 }
 
-
 #[test]
 fn tdd609_a_nezo_felsosavja_a_picasapy_kepehez_egyezik() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("609-felsosav")?;
@@ -467,7 +458,8 @@ fn a_felsosav_aktiv_gombjai_picasapy_hover_es_pressed_visszajelzest_adnak() -> R
         let mut pad = FelsosavProba::uj("609-gomb-visszajelzes")?;
         pad.proba.ablak.set_size(PhysicalSize::new(1000, 675));
         let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
-        let nav_x = 410.0;
+        let ablak_szel = pad.proba.ablak.size().width as f32;
+        let nav_x = (ablak_szel / 2.0 - 90.0).min(ablak_szel - 505.0).max(138.0);
         let gomb_y = menu_y + 22.0;
 
         let letiltott_elozo_pixel = *pad
@@ -489,13 +481,15 @@ fn a_felsosav_aktiv_gombjai_picasapy_hover_es_pressed_visszajelzest_adnak() -> R
         egeret_mozgat(&pad.proba, nav_x + 41.0, gomb_y);
         let hover = pad.proba.rajzol();
         assert_eq!(
-            *hover.get_pixel(415, (menu_y + 9.0) as u32),
+            *hover.get_pixel((nav_x + 5.0) as u32, (menu_y + 9.0) as u32),
             Rgb([214, 214, 214]),
             "a Lejátszás felső hover-sora a PicasaPy #d6d6d6 árnyéka",
         );
         egeret_lenyom(&pad.proba, nav_x + 41.0, gomb_y);
         let nyomva = pad.proba.rajzol();
-        let meleg = nyomva.get_pixel(415, (menu_y + 17.0) as u32).0;
+        let meleg = nyomva
+            .get_pixel((nav_x + 5.0) as u32, (menu_y + 17.0) as u32)
+            .0;
         assert!(
             meleg[0] > meleg[2] + 4,
             "a Lejátszás lenyomott gradiense meleg, PicasaPy-színű legyen: {meleg:?}",
@@ -507,49 +501,67 @@ fn a_felsosav_aktiv_gombjai_picasapy_hover_es_pressed_visszajelzest_adnak() -> R
             .invoke_kilepes();
 
         pad.kovetkezo(1)?;
+        egeret_mozgat(&pad.proba, 10.0, 100.0);
+        let kovetkezo_sark_alap = *pad
+            .proba
+            .rajzol()
+            .get_pixel((nav_x + 350.0) as u32, (menu_y + 8.0) as u32);
         egeret_mozgat(&pad.proba, nav_x + 350.0, gomb_y);
         let kovetkezo_hover = pad.proba.rajzol();
         assert_eq!(
-            *kovetkezo_hover.get_pixel(760, (menu_y + 8.0) as u32),
-            Rgb([214, 214, 214]),
-            "a következő nyíl rámutatáskor a PicasaPy belső hover-árnyékát kapja",
+            *kovetkezo_hover.get_pixel((nav_x + 350.0) as u32, (menu_y + 8.0) as u32),
+            kovetkezo_sark_alap,
+            "a következő nyíl rámutatáskor ne kapjon PicasaPy-tól eltérő hover-sávot",
         );
+        let kovetkezo_korong =
+            *kovetkezo_hover.get_pixel((nav_x + 367.0) as u32, (menu_y + 22.0) as u32);
         egeret_lenyom(&pad.proba, nav_x + 357.0, gomb_y);
         assert_eq!(
             pad.proba.kezelo.allapot.borrow().nezett,
             Some(2),
             "a következő nyíl lenyomása azonnal a következő képre lépjen",
         );
+        let kovetkezo_korong_nyomva = *pad
+            .proba
+            .rajzol()
+            .get_pixel((nav_x + 367.0) as u32, (menu_y + 22.0) as u32);
+        assert_eq!(kovetkezo_korong, Rgb([220, 220, 220]));
+        assert_eq!(
+            kovetkezo_korong_nyomva, kovetkezo_korong,
+            "a PicasaPy nyílkorong lenyomáskor se sötétedjen",
+        );
         egeret_felenged(&pad.proba, nav_x + 357.0, gomb_y);
 
+        egeret_mozgat(&pad.proba, 10.0, 100.0);
+        let elozo_sark_alap = *pad
+            .proba
+            .rajzol()
+            .get_pixel((nav_x + 96.0) as u32, (menu_y + 8.0) as u32);
         egeret_mozgat(&pad.proba, nav_x + 103.0, gomb_y);
         let elozo_hover = pad.proba.rajzol();
         assert_eq!(
-            *elozo_hover.get_pixel(506, (menu_y + 8.0) as u32),
-            Rgb([214, 214, 214]),
-            "az előző nyíl rámutatáskor a PicasaPy belső hover-árnyékát kapja",
+            *elozo_hover.get_pixel((nav_x + 96.0) as u32, (menu_y + 8.0) as u32),
+            elozo_sark_alap,
+            "az előző nyíl rámutatáskor ne kapjon PicasaPy-tól eltérő hover-sávot",
         );
+        let elozo_korong = *elozo_hover.get_pixel((nav_x + 93.0) as u32, (menu_y + 22.0) as u32);
         egeret_lenyom(&pad.proba, nav_x + 103.0, gomb_y);
-        let elozo = pad.proba.rajzol();
-        let elozo_hatter = elozo.get_pixel(500, (menu_y + 22.0) as u32).0;
-        assert!(
-            elozo_hatter[0] < 210,
-            "a lenyomott előző nyíl kör alakú háttere sötétedjen: {elozo_hatter:?}",
+        let elozo_korong_nyomva = *pad
+            .proba
+            .rajzol()
+            .get_pixel((nav_x + 93.0) as u32, (menu_y + 22.0) as u32);
+        assert_eq!(elozo_korong, Rgb([220, 220, 220]));
+        assert_eq!(
+            elozo_korong_nyomva, elozo_korong,
+            "a PicasaPy előző nyílkorongja lenyomáskor se sötétedjen",
         );
         egeret_felenged(&pad.proba, nav_x + 103.0, gomb_y);
 
-        egeret_lenyom(&pad.proba, nav_x + 402.0, menu_y + 23.0);
-        let egykep = pad.proba.rajzol();
-        let egykep_hatter = egykep.get_pixel(797, (menu_y + 23.0) as u32).0;
-        assert!(
-            egykep_hatter[0] < 240,
-            "az egyképes gomb lenyomott állapota sötétedjen: {egykep_hatter:?}",
-        );
-        egeret_felenged(&pad.proba, nav_x + 402.0, menu_y + 23.0);
-
         egeret_mozgat(&pad.proba, nav_x + 440.0, menu_y + 23.0);
         let tiltott_hover = pad.proba.rajzol();
-        let tiltott_hatter = tiltott_hover.get_pixel(832, (menu_y + 23.0) as u32).0;
+        let tiltott_hatter = tiltott_hover
+            .get_pixel((nav_x + 422.0) as u32, (menu_y + 23.0) as u32)
+            .0;
         assert!(
             tiltott_hatter[0] < 226,
             "a letiltott AB gomb rámutatáskor a PicasaPy szegmenshátterét mutassa: {tiltott_hatter:?}",
@@ -562,6 +574,24 @@ fn a_felsosav_aktiv_gombjai_picasapy_hover_es_pressed_visszajelzest_adnak() -> R
             kep_index,
             "a letiltott kétképes mód kattintása ne lapozzon",
         );
+        for magassag in [675, 680, 685] {
+            pad.proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+            let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
+            let nyugalmi = *pad
+                .proba
+                .rajzol()
+                .get_pixel((nav_x + 387.0) as u32, (menu_y + 23.0) as u32);
+            egeret_lenyom(&pad.proba, nav_x + 402.0, menu_y + 23.0);
+            let lenyomott = *pad
+                .proba
+                .rajzol()
+                .get_pixel((nav_x + 387.0) as u32, (menu_y + 23.0) as u32);
+            assert!(
+                lenyomott[0] + 20 < nyugalmi[0],
+                "{magassag}px magas ablakban az egyképes gomb nyomott rétege sötétítsen: nyugalmi={nyugalmi:?}, lenyomott={lenyomott:?}",
+            );
+            egeret_felenged(&pad.proba, nav_x + 402.0, menu_y + 23.0);
+        }
         Ok(())
     })
 }

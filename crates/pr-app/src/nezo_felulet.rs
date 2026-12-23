@@ -8,17 +8,17 @@ use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode};
 
-use super::allapotsor::{self, StatusPrioritas};
-use super::racs_felulet::{self, FeluletiEsemeny};
-use super::Kezelo;
+use super::{
+    allapotsor::{self, StatusPrioritas},
+    racs_felulet::{self, FeluletiEsemeny},
+    Kezelo,
+};
 use crate::beallitas_tar::BeallitasIro;
 use crate::munkasok::{Eredmeny, Foto};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
-use crate::{
-    naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot,
-};
+use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 
 #[path = "nezo_meret_figyelo.rs"]
 mod meret_figyelo;
@@ -40,6 +40,10 @@ mod param_panel;
 use param_panel::param_recent_szin;
 use param_panel::{effekt_param_esemeny, frissit_effekt_param_panel, EffektParamEsemeny};
 pub(crate) use param_panel::{param_minta_erkezett, param_recent_szin_beallit};
+#[path = "nezo_felulet_beallitas.rs"]
+mod beallitas;
+#[path = "nezo_felulet_filmszalag.rs"]
+mod filmszalag;
 #[path = "nezo_felulet_param_puck.rs"]
 mod param_puck;
 #[path = "nezo_felulet_param_spektrum.rs"]
@@ -48,8 +52,7 @@ mod param_spektrum;
 mod szin_mru;
 #[path = "vagas_arany_felulet.rs"]
 mod vagas_arany_felulet;
-#[path = "nezo_felulet_filmszalag.rs"]
-mod filmszalag;
+pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa, foto_video_e};
 pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
@@ -136,23 +139,6 @@ pub(super) fn indit_szerkesztot(
     (szerkeszto, munkas)
 }
 
-/// Az előnézet üzeneteinek előtagja a hibasávon.
-const ELONEZET_ELOTAG: &str = "Szerkesztési előnézet: ";
-
-/// Az előnézet üzenete a hibasávon: a képre nem került lépés vagy a leállt számolás. Üzenet
-/// nélkül, vagyis sikeres új kép után a korábbi előnézeti üzenet lekerül a sávról; más hiba
-/// (mentés, olvasás) szövege a helyén marad (#658).
-fn elonezet_uzenet(app: &AppWindow, uzenet: Option<String>) {
-    let hibasav = app.global::<HibasavAllapot>();
-    match uzenet {
-        Some(szoveg) => hibasav.set_szoveg(format!("{ELONEZET_ELOTAG}{szoveg}").into()),
-        None if hibasav.get_szoveg().starts_with(ELONEZET_ELOTAG) => {
-            hibasav.set_szoveg("".into());
-        }
-        None => {}
-    }
-}
-
 /// Feldolgozza a nézőhöz és a szerkesztőhöz tartozó háttéreredményeket; a többit visszaadja.
 pub(super) fn feldolgoz_eredmenyt(
     app: &AppWindow,
@@ -181,7 +167,7 @@ pub(super) fn feldolgoz_eredmenyt(
                         .global::<HibasavAllapot>()
                         .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into()),
                     // a képre nem került lépés nem olvasási hiba: előnézeti üzenet (#658)
-                    None => elonezet_uzenet(app, figyelmeztetes),
+                    None => szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes),
                 }
                 if let Some(eredeti) = eredeti {
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
@@ -223,9 +209,9 @@ pub(super) fn feldolgoz_eredmenyt(
                     Ok(kep) => {
                         szerkeszto.borrow_mut().kep_kirajzolva(verzio);
                         app.set_nezo_kep(kep_slintbe(&kep));
-                        elonezet_uzenet(app, figyelmeztetes);
+                        szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes);
                     }
-                    Err(hiba) => elonezet_uzenet(app, Some(hiba)),
+                    Err(hiba) => szerkeszto_mentes::elonezet_uzenet(app, Some(hiba)),
                 }
             }
             None
@@ -327,34 +313,6 @@ fn megnyitas_frissitessel(
         app.global::<KepalairasAllapot>().invoke_kep_valtott();
     }
     megnyitotta
-}
-
-/// Háttérszálon beolvassa a Vágás panel egyéni képarányait a beállításfájlból.
-pub(super) fn egyeni_aranyok_betoltese(gyorstar: std::path::PathBuf, ki: Sender<Eredmeny>) {
-    vagas_arany_felulet::betoltes_inditasa(gyorstar, ki);
-}
-
-pub(super) fn foto_video_e(foto: &Foto) -> bool {
-    pr_scan::fajltipusok::media_fajta(&foto.ut) == Some(pr_scan::fajltipusok::Fajta::Video)
-}
-
-pub(super) fn enter_beallitas_alkalmazasa(
-    app: &AppWindow,
-    indulo: &crate::munkasok::InduloBeallitas,
-) {
-    let egy_kattintasos_kilepes = indulo
-        .tarolt
-        .single_click_exit
-        .as_deref()
-        .is_some_and(|ertek| ertek.eq_ignore_ascii_case("true") || ertek == "1");
-    app.set_nezo_egy_kattintas_kilepes(egy_kattintasos_kilepes);
-    let sav_rejtve = indulo
-        .tarolt
-        .caption_visible
-        .as_deref()
-        .is_some_and(|ertek| ertek.eq_ignore_ascii_case("false") || ertek == "0");
-    app.global::<KepalairasAllapot>()
-        .set_sav_latszik(!sav_rejtve);
 }
 
 /// A kép megnyitása (kattintás), a lapozás (nyilak) és a bezárás (Esc) visszahívásai.
@@ -779,7 +737,14 @@ pub(super) fn bekot_visszahivasok(
                     }
                     "fill-preview" => {
                         let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
-                        szerkeszto_mentes::elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
+                        szerkeszto_mentes::elonezet_kuldese(
+                            &app,
+                            &szerkeszto,
+                            munkas,
+                            id,
+                            eredeti,
+                            lanc,
+                        );
                         return;
                     }
                     "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),

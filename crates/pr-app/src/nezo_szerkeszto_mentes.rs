@@ -7,7 +7,24 @@ use crate::munkasok::Foto;
 use crate::racsmodell::Allapot;
 use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::AppWindow;
+use crate::{AppWindow, HibasavAllapot};
+
+/// Az előnézet üzeneteinek előtagja a hibasávon.
+const ELONEZET_ELOTAG: &str = "Szerkesztési előnézet: ";
+
+/// Az előnézet üzenete a hibasávon: a képre nem került lépés vagy a leállt számolás. Üzenet
+/// nélkül, vagyis sikeres új kép után a korábbi előnézeti üzenet lekerül a sávról; más hiba
+/// (mentés, olvasás) szövege a helyén marad (#658).
+pub(super) fn elonezet_uzenet(app: &AppWindow, uzenet: Option<String>) {
+    let hibasav = app.global::<HibasavAllapot>();
+    match uzenet {
+        Some(szoveg) => hibasav.set_szoveg(format!("{ELONEZET_ELOTAG}{szoveg}").into()),
+        None if hibasav.get_szoveg().starts_with(ELONEZET_ELOTAG) => {
+            hibasav.set_szoveg("".into());
+        }
+        None => {}
+    }
+}
 
 /// A húzás közbeni előnézetet rendereli a lánc mentése nélkül.
 pub(super) fn elonezet_kuldese(

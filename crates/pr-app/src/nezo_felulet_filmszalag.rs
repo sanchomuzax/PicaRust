@@ -69,7 +69,8 @@ fn mappa_index(allapot: &Allapot, id: usize) -> Option<usize> {
 }
 
 pub(super) fn azonos_mappaban(allapot: &Allapot, elso: usize, masodik: usize) -> bool {
-    mappa_index(allapot, elso).is_some() && mappa_index(allapot, elso) == mappa_index(allapot, masodik)
+    mappa_index(allapot, elso).is_some()
+        && mappa_index(allapot, elso) == mappa_index(allapot, masodik)
 }
 
 pub(crate) fn filmszalag_tartalmazza(app: &AppWindow, id: usize) -> bool {

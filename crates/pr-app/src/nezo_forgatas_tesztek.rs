@@ -137,6 +137,73 @@ fn a_nezo_a_negy_forgatas_szerint_mutatja_a_kepet_683() -> Result<(), String> {
 }
 
 #[test]
+fn a_forgatott_nezo_felsosavja_es_importalasi_retege_helyes_609() -> Result<(), String> {
+    let (alap, fotok) = forgatas_album(
+        "609-forgatott-nezo-reteg",
+        &negyedes(60, 40),
+        &["rotate=rotate(0)\r\n", "rotate=rotate(1)\r\n"],
+    )?;
+    let mut proba = Proba::uj(&alap.0.join("album"), &fotok)?;
+    megnyit(&mut proba, 1)?;
+    assert_eq!(proba.app.get_nezo_forgatas(), 1);
+
+    let ablak_szel = proba.ablak.size().width as f32;
+    let nav_x = (ablak_szel / 2.0 - 90.0).min(ablak_szel - 505.0).max(138.0);
+    for magassag in [675, 680, 685] {
+        proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(1000, magassag));
+        let filmszalag = proba.app.get_nezo_filmszalag();
+        let aktualis = filmszalag
+            .row_data(3)
+            .ok_or("a középső filmszalagcella hiányzik")?;
+        assert_eq!(aktualis.id, 1);
+        assert!(aktualis.aktualis);
+        let kep = proba.rajzol();
+        let menu_y = proba.app.global::<crate::MenuAllapot>().get_magassag() as u32;
+        let keret_x = nav_x as u32 + 123 + 3 * 31;
+        let keret_y = menu_y + 9;
+        assert!(
+            (keret_x..keret_x + 28).any(|x| *kep.get_pixel(x, keret_y) == Rgb([0, 158, 255])),
+            "{magassag}px magas ablakban a forgatott nézett fotó kék kerete a középső cellán marad",
+        );
+    }
+    proba.ablak.set_size(slint::PhysicalSize::new(1000, 680));
+    let _ = proba.rajzol();
+
+    let menu_cimek = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let gyujto = std::rc::Rc::clone(&menu_cimek);
+    let menu = proba.app.global::<crate::MenuAllapot>();
+    menu.on_megjelent(
+        move |panel, sorszam, _szoveg, _bill, _x, _y, _szel, _magas| {
+            if panel == -1 {
+                gyujto.borrow_mut().push(sorszam);
+            }
+        },
+    );
+    menu.set_jelentsen(true);
+    let importalas = proba
+        .app
+        .global::<crate::felulet_generalt::ImportalasAllapot>();
+    importalas.set_nyitva(true);
+    assert!(importalas.get_nyitva(), "az importálási panel megnyílik");
+    let import_kepernyo = proba.rajzol();
+    assert!(
+        !menu_cimek.borrow().is_empty(),
+        "nyitott importálás panel mellett a felső menüsor is kirajzolódik",
+    );
+
+    proba.app.set_nezo_nyitva(false);
+    let nezo_nelkul = proba.rajzol();
+    let elteres = crate::kepernyokep::kepek_osszevetese(&import_kepernyo, &nezo_nelkul, 64)?;
+    assert_eq!(
+        elteres.eltero_pixel, 0,
+        "importáláskor a néző rétege nem rajzolhat a panel fölé",
+    );
+    Ok(())
+}
+
+#[test]
 fn a_kovetkezo_kep_elonezete_nem_orokli_a_forgatast_683() -> Result<(), String> {
     let (alap, fotok) = forgatas_album(
         "683-elonezet",

@@ -17,16 +17,17 @@ pub(super) fn feldolgoz(
     szerkesztett: bool,
     erintett: &mut BTreeSet<usize>,
 ) -> bool {
-    let aktualis_id = crate::nezo_eszkuz::aktualis_foto_id(&kezelo.allapot.borrow().fotok, id, &foto);
+    let aktualis_id =
+        crate::nezo_eszkuz::aktualis_foto_id(&kezelo.allapot.borrow().fotok, id, &foto);
     let filmszalagban = app.get_nezo_nyitva()
-        && aktualis_id.is_some_and(|aktualis_id| {
-            nezo_felulet::filmszalag_tartalmazza(app, aktualis_id)
-        });
-    erintett.extend(kezelo.allapot.borrow_mut().szerkesztett_erkezett(
-        id,
-        &foto,
-        szerkesztett,
-    ));
+        && aktualis_id
+            .is_some_and(|aktualis_id| nezo_felulet::filmszalag_tartalmazza(app, aktualis_id));
+    erintett.extend(
+        kezelo
+            .allapot
+            .borrow_mut()
+            .szerkesztett_erkezett(id, &foto, szerkesztett),
+    );
     let (sor, borito) = oldalsav_felulet::belyegkep_erkezett(
         &kezelo.allapot,
         &kezelo.oldalsav_kezelo,

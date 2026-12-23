@@ -4,11 +4,7 @@ use super::*;
 use std::collections::HashMap;
 
 fn eszkoz_csempe_kattint(pad: &mut FelsosavProba, sor_y: f32) {
-    let menumagassag = pad
-        .proba
-        .app
-        .global::<crate::MenuAllapot>()
-        .get_magassag();
+    let menumagassag = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
     let y = menumagassag + 46.0 + 45.0 + sor_y + 32.0;
     pad.proba.kattint(59.0, y);
 }
@@ -23,30 +19,132 @@ fn diavetites_vezerlokkel_lep(pad: &mut FelsosavProba) -> Result<(), String> {
             .insert(nev.to_string(), (x, y, szel, magas));
     });
     pad.proba.kattint(451.0, 52.0);
-    pad.proba.varj("a Lejátszás megnyitja a diavetítést", |proba| {
-        proba
-            .app
-            .global::<crate::DiavetitesAllapot>()
-            .get_nyitva()
-            && helyek.borrow().contains_key("slideshowNextButton")
-            && helyek.borrow().contains_key("slideshowExitButton")
-    })?;
+    pad.proba
+        .varj("a Lejátszás megnyitja a diavetítést", |proba| {
+            proba.app.global::<crate::DiavetitesAllapot>().get_nyitva()
+                && helyek.borrow().contains_key("slideshowNextButton")
+                && helyek.borrow().contains_key("slideshowExitButton")
+        })?;
     let (x, y, szel, magas) = helyek.borrow()["slideshowNextButton"];
     pad.proba.kattint(x + szel / 2.0, y + magas / 2.0);
-    pad.proba.varj("a diavetítés következő gombja lapoz", |proba| {
-        proba
-            .app
-            .global::<crate::DiavetitesAllapot>()
-            .get_aktualis_index()
-            == 1
-    })?;
+    pad.proba
+        .varj("a diavetítés következő gombja lapoz", |proba| {
+            proba
+                .app
+                .global::<crate::DiavetitesAllapot>()
+                .get_aktualis_index()
+                == 1
+        })?;
     let (x, y, szel, magas) = helyek.borrow()["slideshowExitButton"];
     pad.proba.kattint(x + szel / 2.0, y + magas / 2.0);
     pad.proba.varj("a kilépés visszatér a képnézőbe", |proba| {
-        !proba
-            .app
-            .global::<crate::DiavetitesAllapot>()
-            .get_nyitva()
+        !proba.app.global::<crate::DiavetitesAllapot>().get_nyitva()
+    })
+}
+
+fn filmszalag_belyegkepek_betoltese(pad: &FelsosavProba) -> Result<(), String> {
+    for (id, foto) in pad.fotok.iter().enumerate() {
+        pad.proba
+            .kezelo
+            .eredmeny_kuldo()
+            .send(Eredmeny::Belyegkep {
+                id,
+                foto: foto.clone(),
+                kep: Some(Pixelek {
+                    szel: 8,
+                    mag: 8,
+                    rgb: [90, 130, 170].repeat(64),
+                }),
+                szerkesztett: false,
+            })
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_nezett_kep_kek_kerete_a_kozepso_filmszalagcellan_latszik() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("609-filmszalag-kek-keret")?;
+        let ablak_szel = pad.proba.ablak.size().width as f32;
+        let nav_x = (ablak_szel / 2.0 - 90.0).min(ablak_szel - 505.0).max(138.0);
+        let kek = Rgb([0, 158, 255]);
+        for magassag in [675, 680, 685] {
+            pad.proba
+                .ablak
+                .set_size(slint::PhysicalSize::new(1000, magassag));
+            let kep = pad.proba.rajzol();
+            let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag() as u32;
+            let szalag_x = nav_x as u32 + 123;
+            let aktualis_x = szalag_x + 3 * 31;
+            let keret_y = menu_y + 9;
+            let aktualis_kek = (aktualis_x..aktualis_x + 28)
+                .filter(|&x| *kep.get_pixel(x, keret_y) == kek)
+                .count();
+            let szomszed_kek = (szalag_x + 2 * 31..szalag_x + 2 * 31 + 28)
+                .filter(|&x| *kep.get_pixel(x, keret_y) == kek)
+                .count();
+            assert!(
+                aktualis_kek >= 20,
+                "{magassag}px magas ablakban a kék keret a nézett kép középső cellájának felső élén legyen: {aktualis_kek} pixel",
+            );
+            assert_eq!(
+                szomszed_kek, 0,
+                "{magassag}px magas ablakban a szomszédos cella ne kapja meg a keretet",
+            );
+
+            if magassag == 680 {
+                let cel = image::imageops::crop_imm(&kep, aktualis_x, keret_y, 28, 28).to_image();
+                let mut keret_nelkul = cel.clone();
+                for pixel in keret_nelkul.pixels_mut() {
+                    if *pixel == kek || *pixel == Rgb([212, 212, 212]) {
+                        *pixel = Rgb([226, 226, 226]);
+                    }
+                }
+                let rontas = crate::kepernyokep::kepek_osszevetese(&keret_nelkul, &cel, 64)?;
+                assert!(
+                    rontas.eltero_arany() >= 0.05,
+                    "a kék keret törlése azonos 64-es küszöbbel és teljes cellaterülettel legyen piros: {}/{}",
+                    rontas.eltero_pixel,
+                    rontas.osszes_pixel,
+                );
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn a_filmszalag_belyegkepe_lenyomaskor_picasapy_szerint_sotetedik() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("609-filmszalag-nyomas")?;
+        pad.kovetkezo(1)?;
+        filmszalag_belyegkepek_betoltese(&pad)?;
+        pad.proba.varj("a filmszalag képei betöltődnek", |proba| {
+            let cellak = proba.app.get_nezo_filmszalag();
+            (0..cellak.row_count()).all(|i| {
+                cellak
+                    .row_data(i)
+                    .is_some_and(|cella| cella.id < 0 || cella.van)
+            })
+        })?;
+
+        let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
+        let x = 410.0 + 123.0 + 4.0 * 31.0 + 14.0;
+        let y = menu_y + 23.0;
+        let nyugalmi = *pad.proba.rajzol().get_pixel(x as u32, y as u32);
+        egeret_lenyom(&pad.proba, x, y);
+        let lenyomott = *pad.proba.rajzol().get_pixel(x as u32, y as u32);
+        assert!(
+            lenyomott
+                .0
+                .iter()
+                .zip(nyugalmi.0)
+                .all(|(utana, elotte)| utana + 10 < elotte),
+            "a bélyegkép nyomott rétege sötétítsen: nyugalmi={nyugalmi:?}, lenyomott={lenyomott:?}",
+        );
+        egeret_felenged(&pad.proba, x, y);
+        Ok(())
     })
 }
 
@@ -97,11 +195,13 @@ fn a_nezo_megnyitasakor_a_fomenu_cimei_egyszer_jeleznek() -> Result<(), String> 
         let jelentett = Rc::new(std::cell::RefCell::new(Vec::new()));
         let cel = Rc::clone(&jelentett);
         let menu = pad.proba.app.global::<crate::MenuAllapot>();
-        menu.on_megjelent(move |panel, sorszam, _szoveg, _bill, _x, _y, _szel, _magas| {
-            if panel == -1 {
-                cel.borrow_mut().push(sorszam);
-            }
-        });
+        menu.on_megjelent(
+            move |panel, sorszam, _szoveg, _bill, _x, _y, _szel, _magas| {
+                if panel == -1 {
+                    cel.borrow_mut().push(sorszam);
+                }
+            },
+        );
         let vart = menu.get_cimek().row_count();
         menu.set_jelentsen(true);
         let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(3);
@@ -177,7 +277,7 @@ fn fokozatos_mappabetolteskor_az_utolso_filmszalagcella_es_a_kovetkezo_nyil_fris
     })
 }
 #[test]
-fn megszakitott_nyillenytartas_utan_leall_az_ismetles() -> Result<(), String> {
+fn nyomva_tartott_nyil_lecsusztatva_ismetel() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("609-filmszalag-megszakitas")?;
         let album = pad._alap.0.join("keptar/2024-nyar");
@@ -232,10 +332,9 @@ fn megszakitott_nyillenytartas_utan_leall_az_ismetles() -> Result<(), String> {
                 position: slint::LogicalPosition::new(700.0, 52.0),
             });
         pad.idofuttatas(std::time::Duration::from_millis(450));
-        assert_eq!(
-            pad.proba.kezelo.allapot.borrow().nezett,
-            Some(1),
-            "a gombról lenyomva lecsúszó mutató állítsa le a nyíl ismétlését",
+        assert!(
+            pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) > 1,
+            "a gombról lenyomva lecsúszó mutató mellett is ismételjen a PicasaPy szerint",
         );
         Ok(())
     })
@@ -246,13 +345,15 @@ fn lapozas_fuggo_retuscelpont_utan_a_retus_nyitva_marad() -> Result<(), String> 
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("609-retus-lapozas")?;
         eszkoz_csempe_kattint(&mut pad, 128.0);
-        pad.proba.varj("a Retusálás felületi gombja megnyit", |proba| {
-            proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() == "retouch"
-        })?;
+        pad.proba
+            .varj("a Retusálás felületi gombja megnyit", |proba| {
+                proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() == "retouch"
+            })?;
         pad.proba.kattint(500.0, 300.0);
-        pad.proba.varj("a retusálási célpont megjelölése", |proba| {
-            proba.app.get_szerkeszto_allapot().retouch_cel_van
-        })?;
+        pad.proba
+            .varj("a retusálási célpont megjelölése", |proba| {
+                proba.app.get_szerkeszto_allapot().retouch_cel_van
+            })?;
         pad.kovetkezo(1)?;
         pad.proba.varj(
             "az új kép retusálási állapotának betöltése",
@@ -319,10 +420,7 @@ fn diavetites_utan_a_vagaseszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), Str
         }
         diavetites_vezerlokkel_lep(&mut pad)?;
         assert!(
-            !pad.proba
-                .app
-                .global::<crate::VagasAllapot>()
-                .get_sel_van(),
+            !pad.proba.app.global::<crate::VagasAllapot>().get_sel_van(),
             "a diavetítésből kilépés a Vágás kijelölését azonnal ürítse",
         );
         pad.proba
@@ -344,22 +442,26 @@ fn diavetites_utan_a_retusaleszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), S
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("609-vetites-eszkoz-retusalas")?;
         eszkoz_csempe_kattint(&mut pad, 128.0);
-        pad.proba.varj("a Retusálás felületi gombja megnyit", |proba| {
-            proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() == "retouch"
-        })?;
+        pad.proba
+            .varj("a Retusálás felületi gombja megnyit", |proba| {
+                proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() == "retouch"
+            })?;
         foto_iras(
             &pad.fotok[1].ut,
             &RgbImage::from_pixel(800, 600, Rgb([120, 80, 40])),
             ImageFormat::Jpeg,
         )?;
         diavetites_vezerlokkel_lep(&mut pad)?;
-        pad.proba.varj("az új kép retusálási nagyítása betöltődik", |proba| {
-            let allapot = proba.app.get_szerkeszto_allapot();
-            proba.kezelo.allapot.borrow().nezett == Some(1)
-                && allapot.szerkesztheto
-                && allapot.forras_szel == 800
-                && allapot.forras_mag == 600
-        })?;
+        pad.proba.varj(
+            "az új kép retusálási nagyítása betöltődik",
+            |proba| {
+                let allapot = proba.app.get_szerkeszto_allapot();
+                proba.kezelo.allapot.borrow().nezett == Some(1)
+                    && allapot.szerkesztheto
+                    && allapot.forras_szel == 800
+                    && allapot.forras_mag == 600
+            },
+        )?;
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
