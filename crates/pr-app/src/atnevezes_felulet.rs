@@ -19,6 +19,8 @@ use std::{
 /// A jelölők tárolt állásának kulcsai, a PicasaPy QSettings-kulcsaival egyezően.
 const KULCS_DATUM: &str = "RenameUseDate";
 const KULCS_MERET: &str = "RenameUseSize";
+/// Ennél a hibánál a köteg leáll, mert a többi kép neve sem lenne megtalálható (rename.py).
+const KERET_HIBA: &str = "a névkeresés kimerítette a 4096 próbálkozásos keretet";
 
 /// Egy átnevezendő kép a dátum- és méretutótaghoz ismert metaadatokkal.
 pub(super) struct Atnevezendo {
@@ -91,7 +93,7 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
         format!("{ho}-{nap}-{ev:04}")
     } else if nyelv.starts_with("de") {
         format!("{nap:02}.{ho:02}.{ev:04}")
-    } else if nyelv.starts_with("fi") {
+    } else if finn(nyelv) {
         // a finn rövid dátum alakja: d.M.yyyy
         format!("{nap}.{ho}.{ev:04}")
     } else {
@@ -110,7 +112,7 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
                     _ => (ora - 12, "PM"),
                 };
                 format!("{ora12}-{perc:02}-{mp:02} {napszak}")
-            } else if nyelv.starts_with("fi") {
+            } else if finn(nyelv) {
                 // a finn rövid idő alakja pontokkal: H.mm.ss
                 format!("{ora}.{perc:02}.{mp:02}")
             } else {
@@ -120,6 +122,11 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
         }
         _ => biztonsagos(&datum),
     }
+}
+
+/// A filippínó `fil_PH` nem finn.
+fn finn(nyelv: &str) -> bool {
+    nyelv == "fi" || nyelv.starts_with("fi_")
 }
 
 fn biztonsagos(szoveg: &str) -> String {
@@ -145,16 +152,10 @@ fn nyelv_valasztas(kornyezet: [Option<String>; 3], rendszer: Option<String>) -> 
 /// rendszer adja, kötőjeles alakban, például hu-HU.
 #[cfg(windows)]
 fn rendszer_beallitas() -> Option<String> {
-    let mut parancs = std::process::Command::new("powershell.exe");
-    parancs.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "[Globalization.CultureInfo]::CurrentCulture.Name",
-    ]);
-    std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
-    let kimenet = parancs.output().ok().filter(|k| k.status.success())?;
-    Some(String::from_utf8_lossy(&kimenet.stdout).trim().to_owned())
+    use crate::elso_inditas::meghajtok::powershell_kimenet;
+    powershell_kimenet("[Globalization.CultureInfo]::CurrentCulture.Name")
+        .ok()
+        .map(|kimenet| String::from_utf8_lossy(&kimenet).trim().to_owned())
 }
 
 #[cfg(not(windows))]
@@ -189,8 +190,8 @@ fn torzs(alap: &str, kep: &Atnevezendo, jelolok: (bool, bool), nyelv: &str) -> S
 
 fn cel_nev(
     alap: &str,
-    ut: &PathBuf,
-    szabad: &dyn Fn(&PathBuf) -> Result<bool, String>,
+    ut: &Path,
+    szabad: &dyn Fn(&Path) -> Result<bool, String>,
 ) -> Result<String, String> {
     let ext = ut
         .extension()
@@ -215,7 +216,7 @@ fn cel_nev(
             return Ok(nev(&jelolt));
         }
     }
-    Err("a névkeresés kimerítette a 4096 próbálkozásos keretet".to_owned())
+    Err(KERET_HIBA.to_owned())
 }
 
 fn fajlnev(ut: &Path) -> String {
@@ -230,15 +231,20 @@ fn vegrehajt(
     alap: &str,
     jelolok: (bool, bool),
 ) -> (Option<String>, Vec<PathBuf>) {
-    let szabad = |ut: &PathBuf| match ut.symlink_metadata() {
+    let szabad = |ut: &Path| match ut.symlink_metadata() {
         Ok(_) => Ok(false),
         Err(hiba) if hiba.kind() == ErrorKind::NotFound => Ok(true),
         Err(hiba) => Err(format!("{}: {hiba}", ut.display())),
     };
-    let nyelv = rendszer_nyelv();
+    // a területi beállítás csak a dátumhoz kell, Windowson folyamatot indít
+    let nyelv = if jelolok.0 {
+        rendszer_nyelv()
+    } else {
+        String::new()
+    };
     let mut kihagyott = Vec::new();
     let mut celok = Vec::new();
-    for kep in kepek {
+    for (sorszam, kep) in kepek.iter().enumerate() {
         let ut = &kep.ut;
         let nev = match cel_nev(&torzs(alap, kep, jelolok, &nyelv), ut, &szabad) {
             Ok(nev) => nev,
@@ -246,7 +252,11 @@ fn vegrehajt(
             // köteg a következő fájllal folytatódik
             Err(hiba) => {
                 crate::naplo(&format!("atnevezes: {}: {hiba}", ut.display()));
-                kihagyott.push(fajlnev(ut));
+                if hiba == KERET_HIBA {
+                    kihagyott.extend(kepek[sorszam..].iter().map(|kep| &kep.ut));
+                    break;
+                }
+                kihagyott.push(ut);
                 continue;
             }
         };
@@ -257,7 +267,7 @@ fn vegrehajt(
         }
         // árva ini-szakasz célja elutasítva, az idegen adat nem kerül a képre (rename.py:73)
         if pr_ini::iras::van_szakasz(&cel.with_file_name(".picasa.ini"), &nev).unwrap_or(true) {
-            kihagyott.push(fajlnev(ut));
+            kihagyott.push(ut);
             continue;
         }
         let terv = VegrehajtasiTerv {
@@ -280,10 +290,15 @@ fn vegrehajt(
             for (forras, hiba) in &eredmeny.hibas {
                 crate::naplo(&format!("atnevezes: {}: {hiba}", forras.display()));
             }
-            kihagyott.push(fajlnev(ut));
+            kihagyott.push(ut);
         }
     }
-    let uzenet = (!kihagyott.is_empty()).then(|| format!("Kihagyva: {}", kihagyott.join(", ")));
+    let nevek: Vec<String> = kihagyott.iter().map(|ut| fajlnev(ut)).collect();
+    let uzenet = (!nevek.is_empty()).then(|| format!("Kihagyva: {}", nevek.join(", ")));
+    // a kihagyott képek is kijelölve maradnak, csak az átnevezettek cserélődnek
+    if !celok.is_empty() {
+        celok.extend(kihagyott.into_iter().cloned());
+    }
     (uzenet, celok)
 }
 
@@ -441,356 +456,32 @@ impl Kezelo {
         };
         if let Some(idk) = idk {
             self.athelyezes.kijeloles_celok.clear();
+            if app.get_nezo_nyitva() {
+                self.nezett_atnevezve(app, &idk);
+                return;
+            }
             for (i, id) in idk.into_iter().enumerate() {
                 self.kijeloles.kattintas(id, i > 0, false, None);
             }
             self.kijeloles_frissites(app);
-            if app.get_nezo_nyitva() {
-                if let Some(Ok(id)) = self
-                    .kijeloles
-                    .kijelolt()
-                    .first()
-                    .map(|id| i32::try_from(*id))
-                {
-                    app.invoke_kep_megnyitva(id);
-                }
-            }
+        }
+    }
+
+    /// A nézőben átnevezett kép nyitva marad, a rács többi kijelölése megmarad.
+    fn nezett_atnevezve(&mut self, app: &AppWindow, idk: &[usize]) {
+        let Some(&id) = idk.first() else {
+            return;
+        };
+        if !self.kijeloles.kijelolt().contains(&id) {
+            self.kijeloles.kattintas(id, true, false, None);
+        }
+        self.kijeloles_frissites(app);
+        if let Ok(id) = i32::try_from(id) {
+            app.invoke_kep_megnyitva(id);
         }
     }
 }
 
 #[cfg(test)]
-mod tesztek {
-    use super::*;
-    use crate::athelyezes::tesztek::{ir, Tar};
-    use crate::felulet::racs_tesztek::Proba;
-    use crate::racsmodell::Allapot;
-    use slint::platform::{Key, WindowEvent};
-    use slint::{ComponentHandle, SharedString};
-    use std::time::Duration;
-    #[test]
-    fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
-        let foglalt = ["nyaralas.jpg", "nyaralas-001.jpg", "kep-2.jpg"];
-        let szabad = |ut: &PathBuf| {
-            let nev = ut.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            Ok(!foglalt.contains(&nev))
-        };
-        let a = PathBuf::from("/kepek/a.jpg");
-        for (alap, vart) in [("nyaralas", "nyaralas-002.jpg"), ("kep-2", "kep-003.jpg")] {
-            assert_eq!(cel_nev(alap, &a, &szabad).ok().as_deref(), Some(vart));
-        }
-        assert!(matches!(cel_nev("b", &a, &|_| Ok(false)), Err(h) if h.contains("4096")));
-        assert!(cel_nev("b", &a, &|_| Err("hiba".to_owned())).is_err());
-        assert_eq!(szures("a/b", "regi"), "regi");
-        assert_eq!(szures(&"x".repeat(201), "").chars().count(), 200);
-        assert!(
-            !engedelyezett("   ", "", (true, true))
-                && !engedelyezett("a", "a", (false, false))
-                && engedelyezett("a", "a", (true, false))
-                && engedelyezett("b", "a", (false, false))
-        );
-        // területi dátumforma 14 és 9 órakor, a PicasaPy mérése szerint
-        for (iso, nyelv, vart) in [
-            ("2004-08-01T14:30:45", "hu_HU", "2004. 08. 01. 14-30-45"),
-            ("2004-08-01T14:30:45", "en_US", "8-1-2004 2-30-45 PM"),
-            ("2004-08-01T14:30:45", "de_DE", "01.08.2004 14-30-45"),
-            ("2004-08-01", "hu_HU", "2004. 08. 01."),
-            ("2004-08-01T09:30:45", "hu_HU", "2004. 08. 01. 9-30-45"),
-            ("2004-08-01T09:30:45", "de_DE", "01.08.2004 09-30-45"),
-            ("2004-08-01T09:30:45", "en_US", "8-1-2004 9-30-45 AM"),
-            ("2004-08-01T09:30:45", "en_GB", "01-08-2004 09-30-45"),
-            ("2004-08-01T14:30:45", "fi_FI", "1.8.2004 14.30.45"),
-        ] {
-            assert_eq!(datum_utotag(iso, nyelv), vart);
-        }
-        let kep = Atnevezendo {
-            ut: a.clone(),
-            datum: Some("2004-08-01T14:30:45".to_owned()),
-            meret: Some((640, 480)),
-        };
-        assert_eq!(
-            torzs("nyar", &kep, (true, true), "hu_HU"),
-            "nyar 2004. 08. 01. 14-30-45 640x480"
-        );
-        assert_eq!(torzs("nyar", &kep, (false, false), "hu_HU"), "nyar");
-        // az LC_ALL előzi az LC_TIME értékét, Windowson a rendszeré jön
-        assert_eq!(
-            nyelv_valasztas(
-                [Some("fi_FI".into()), Some("de_DE".into()), None],
-                Some("hu-HU".into())
-            ),
-            "fi_FI"
-        );
-        assert_eq!(
-            nyelv_valasztas([None, None, None], Some("hu-HU".into())),
-            "hu_HU"
-        );
-        // csak kis- és nagybetűs változásnál Windowson nincs sorszám-utótag,
-        // máshol a külön létező cél foglalt, ezért sorszám jár
-        #[cfg(windows)]
-        let vart_betu = "A.jpg";
-        #[cfg(not(windows))]
-        let vart_betu = "A-001.jpg";
-        assert_eq!(
-            cel_nev("A", &a, &|ut| Ok(!ut.ends_with("A.jpg")))
-                .ok()
-                .as_deref(),
-            Some(vart_betu)
-        );
-        assert_eq!(
-            minta("a", (true, true)),
-            "Példa: a 08-01-2004 2-30-45 PM 640x480.jpg"
-        );
-    }
-    #[test]
-    fn a_koteg_hibas_fajl_utan_is_folytatodik() -> Result<(), String> {
-        let tar = Tar::uj("atnevezes-koteg")?;
-        let mappa = tar.mappa("kepek")?;
-        ir(&mappa.join("akadaly"), b"x")?;
-        ir(&mappa.join("b.jpg"), b"ketto")?;
-        // az első út ellenőrzése nem NotFound hibát ad, a második átneveződik
-        let kepek = vec![
-            Atnevezendo {
-                ut: mappa.join("akadaly").join("a.jpg"),
-                datum: None,
-                meret: None,
-            },
-            Atnevezendo {
-                ut: mappa.join("b.jpg"),
-                datum: None,
-                meret: None,
-            },
-        ];
-        let (uzenet, celok) = vegrehajt(&kepek, "nyar", (false, false));
-        assert_eq!(uzenet.as_deref(), Some("Kihagyva: a.jpg"));
-        assert_eq!(celok, [mappa.join("nyar.jpg")]);
-        assert!(mappa.join("nyar.jpg").exists());
-        Ok(())
-    }
-    #[test]
-    fn a_sorszamozas_a_bejovo_sorrendet_koveti() -> Result<(), String> {
-        let tar = Tar::uj("atnevezes-sorrend")?;
-        let mappa = tar.mappa("kepek")?;
-        ir(&mappa.join("c.jpg"), b"c")?;
-        ir(&mappa.join("a.jpg"), b"a")?;
-        // a rács látható sorrendje c, a: az első kapja a sorszám nélküli nevet
-        let kep = |nev: &str| Atnevezendo {
-            ut: mappa.join(nev),
-            datum: None,
-            meret: None,
-        };
-        let (uzenet, celok) = vegrehajt(&[kep("c.jpg"), kep("a.jpg")], "kep", (false, false));
-        assert_eq!(uzenet, None);
-        assert_eq!(celok, [mappa.join("kep.jpg"), mappa.join("kep-001.jpg")]);
-        Ok(())
-    }
-    fn utemek(p: &mut Proba, db: usize) {
-        for _ in 0..db {
-            slint::platform::update_timers_and_animations();
-            p.kezelo.utem(&p.app);
-        }
-    }
-    fn rajzol(p: &Proba) {
-        let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
-        p.ablak.request_redraw();
-        let _ = p.ablak.draw_if_needed(|r| {
-            r.render(&mut puffer, 1000);
-        });
-    }
-    fn var(p: &mut Proba, mit: &str, f: impl Fn(&Proba) -> bool) -> Result<(), String> {
-        for _ in 0..1000 {
-            if f(p) {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(20));
-            utemek(p, 1);
-        }
-        Err(format!("nem következett be: {mit}"))
-    }
-    fn f(p: &Proba) -> AthelyezesAllapot<'_> {
-        p.app.global()
-    }
-    fn lap_var(p: &mut Proba, vart: AthelyezesLap) -> Result<(), String> {
-        var(p, "a lap", |p| f(p).get_lap() == vart)
-    }
-    fn billentyu(p: &mut Proba, szoveg: SharedString) {
-        let ablak = p.app.window();
-        ablak.dispatch_event(WindowEvent::KeyPressed {
-            text: szoveg.clone(),
-        });
-        ablak.dispatch_event(WindowEvent::KeyReleased { text: szoveg });
-        utemek(p, 2);
-        rajzol(p);
-    }
-    #[test]
-    fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), String> {
-        let tar = Tar::uj("atnevezes-felulet")?;
-        let (lib, gyorstar) = (tar.mappa("Képtár")?, tar.mappa("gyorstar")?);
-        let forras = lib.join("Nyári képek");
-        ir(&forras.join("a.jpg"), b"egy")?;
-        ir(&forras.join("b.jpg"), b"ketto")?;
-        ir(
-            &forras.join(".picasa.ini"),
-            "[a.jpg]\r\ncaption=Tópart\r\n[bnyar.jpg]\r\ncaption=Idegen\r\n".as_bytes(),
-        )?;
-        let lap = |p: &Proba| p.app.global::<AthelyezesAllapot>().get_lap();
-        let mut p = Proba::uj(680)?;
-        let munkak = std::sync::Arc::clone(&p.kezelo.munkak);
-        *p.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
-        p.kezelo.modell.ujraepit();
-        p.kezelo.indulo = super::super::super::InduloAllapot::default();
-        p.kezelo.gyorstar = Some(gyorstar.clone());
-        p.kezelo.olvasd_be(&gyorstar, &[lib], true);
-        p.kezelo.varj_indulora(&p.app, Duration::from_secs(20))?;
-        utemek(&mut p, 3);
-        rajzol(&p);
-        // az új album eredményét az átnevezés üteme nem dobja el, egy hívás ütemenként
-        let (ki, be) = mpsc::channel();
-        let _ = ki.send(Ok(("album-az".to_owned(), Some("Album".to_owned()))));
-        p.kezelo.athelyezes.szakasz = Szakasz::UjAlbum(be);
-        p.kezelo.atnevezes_utem(&p.app);
-        assert!(matches!(p.kezelo.athelyezes.szakasz, Szakasz::UjAlbum(_)));
-        assert_eq!(
-            p.kezelo
-                .athelyezes
-                .utem(&p.app)
-                .map(|(az, _)| az)
-                .as_deref(),
-            Some("album-az")
-        );
-        let id = |p: &Proba, nev: &str| {
-            let allapot = p.kezelo.allapot.borrow();
-            allapot
-                .fotok
-                .iter()
-                .position(|foto| foto.ut == forras.join(nev))
-                .ok_or_else(|| format!("nincs a rácsban: {nev}"))
-        };
-        p.kep_kattintas(id(&p, "a.jpg")?, &[])?;
-        utemek(&mut p, 2);
-        billentyu(&mut p, Key::F2.into());
-        lap_var(&mut p, AthelyezesLap::Atnevezes)?;
-        assert_eq!(f(&p).get_atnevezes_nev(), "a");
-        assert!(!f(&p).get_atnevezes_engedelyezett());
-        for karakter in ["x", "/", "y"] {
-            billentyu(&mut p, karakter.into());
-        }
-        assert_eq!(f(&p).get_atnevezes_nev(), "xy");
-        assert!(f(&p).get_atnevezes_engedelyezett());
-        p.kattint(524.0, 427.0, &[]);
-        assert!(
-            p.kezelo.athelyezes.szal.is_some(),
-            "a szál fogantyúja megmarad"
-        );
-        var(&mut p, "az átnevezett fájl", |_| {
-            forras.join("xy.jpg").exists()
-        })?;
-        assert!(!forras.join("a.jpg").exists());
-        // Windowson az ini írása a fájl megjelenése után érkezhet: megvárjuk a szakaszt is
-        var(&mut p, "az ini új szakasza", |_| {
-            std::fs::read_to_string(forras.join(".picasa.ini"))
-                .is_ok_and(|ini| ini.contains("[xy.jpg]"))
-        })?;
-        let ini = std::fs::read_to_string(forras.join(".picasa.ini")).map_err(|h| h.to_string())?;
-        assert!(
-            ini.contains("[xy.jpg]") && ini.contains("caption=Tópart"),
-            "{ini}"
-        );
-        var(&mut p, "a rács frissülése", |p| {
-            p.kezelo
-                .allapot
-                .borrow()
-                .fotok
-                .iter()
-                .any(|foto| foto.ut == forras.join("xy.jpg"))
-        })?;
-        // a kijelölés az átnevezett képre áll vissza, kattintás nélkül
-        var(&mut p, "a kijelölés visszaállítása", |p| {
-            id(p, "xy.jpg").is_ok_and(|id| p.kezelo.kijeloles.kijelolt() == [id])
-        })?;
-        billentyu(&mut p, Key::F2.into());
-        lap_var(&mut p, AthelyezesLap::Atnevezes)?;
-        // Dátum jelölő: minta és engedélyezés azonos névnél is, mentéssel
-        p.kattint(486.0, 349.0, &[]);
-        utemek(&mut p, 2);
-        assert!(f(&p).get_atnevezes_datum() && f(&p).get_atnevezes_engedelyezett());
-        assert_eq!(
-            f(&p).get_atnevezes_minta(),
-            "Példa: xy 08-01-2004 2-30-45 PM.jpg"
-        );
-        var(&mut p, "a jelölő mentése", |_| {
-            std::fs::read_to_string(gyorstar.join("beallitasok.ini"))
-                .is_ok_and(|tartalom| tartalom.contains("RenameUseDate=true"))
-        })?;
-        // újraindítás után a tárolt állás töltődik vissza
-        billentyu(&mut p, Key::Escape.into());
-        lap_var(&mut p, AthelyezesLap::Nincs)?;
-        p.kezelo.athelyezes.jelolok = (false, false);
-        p.kezelo.athelyezes.jelolo_mentett = None;
-        billentyu(&mut p, Key::F2.into());
-        var(&mut p, "a jelölő visszatöltése", |p| {
-            lap(p) == AthelyezesLap::Atnevezes && f(p).get_atnevezes_datum()
-        })?;
-        p.kattint(486.0, 349.0, &[]);
-        utemek(&mut p, 2);
-        assert!(!f(&p).get_atnevezes_datum() && !f(&p).get_atnevezes_engedelyezett());
-        billentyu(&mut p, " ".into());
-        assert!(!f(&p).get_atnevezes_engedelyezett());
-        p.kattint(524.0, 427.0, &[]);
-        utemek(&mut p, 2);
-        assert_eq!(lap(&p), AthelyezesLap::Atnevezes);
-        billentyu(&mut p, Key::Escape.into());
-        lap_var(&mut p, AthelyezesLap::Nincs)?;
-        p.app
-            .invoke_kep_megnyitva(i32::try_from(id(&p, "xy.jpg")?).unwrap_or(0));
-        utemek(&mut p, 3);
-        billentyu(&mut p, Key::F2.into());
-        lap_var(&mut p, AthelyezesLap::Atnevezes)?;
-        assert_eq!(
-            (f(&p).get_atnevezes_db(), f(&p).get_atnevezes_nev().as_str()),
-            (1, "xy")
-        );
-        // nézőben végrehajtva a néző az átnevezett képet mutatja tovább
-        billentyu(&mut p, "a".into());
-        billentyu(&mut p, "a".into());
-        assert_eq!(f(&p).get_atnevezes_nev(), "aa");
-        p.kattint(524.0, 427.0, &[]);
-        var(&mut p, "a nézőben átnevezett fájl", |_| {
-            forras.join("aa.jpg").exists()
-        })?;
-        var(&mut p, "a néző az átnevezett képen", |p| {
-            let allapot = p.kezelo.allapot.borrow();
-            allapot
-                .nezett
-                .and_then(|id| allapot.fotok.get(id))
-                .is_some_and(|foto| foto.ut == forras.join("aa.jpg"))
-        })?;
-        p.app.global::<crate::DiavetitesAllapot>().set_nyitva(true);
-        billentyu(&mut p, Key::F2.into());
-        utemek(&mut p, 3);
-        assert_eq!(lap(&p), AthelyezesLap::Nincs);
-        p.app.global::<crate::DiavetitesAllapot>().set_nyitva(false);
-        // árva [bnyar.jpg] szakasz: a szakasz nélküli b.jpg átnevezése elutasítva
-        p.app.set_nezo_nyitva(false);
-        p.kep_kattintas(id(&p, "b.jpg")?, &[])?;
-        utemek(&mut p, 2);
-        billentyu(&mut p, Key::F2.into());
-        lap_var(&mut p, AthelyezesLap::Atnevezes)?;
-        // a megnyíló mezőben a régi név ki van jelölve, a gépelés felülírja
-        for karakter in ["b", "n", "y", "a", "r"] {
-            billentyu(&mut p, karakter.into());
-        }
-        assert_eq!(f(&p).get_atnevezes_nev(), "bnyar");
-        p.kattint(524.0, 427.0, &[]);
-        lap_var(&mut p, AthelyezesLap::Hiba)?;
-        assert!(forras.join("b.jpg").exists() && !forras.join("bnyar.jpg").exists());
-        let ini = std::fs::read_to_string(forras.join(".picasa.ini")).map_err(|h| h.to_string())?;
-        assert!(
-            ini.contains("[bnyar.jpg]")
-                && ini.contains("caption=Idegen")
-                && !ini.contains("[b.jpg]"),
-            "{ini}"
-        );
-        Ok(())
-    }
-}
+#[path = "atnevezes_felulet_tesztek.rs"]
+mod tesztek;
