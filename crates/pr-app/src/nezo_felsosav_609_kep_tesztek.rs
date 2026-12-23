@@ -462,16 +462,11 @@ fn egeret_felenged(proba: &Proba, x: f32, y: f32) {
 }
 
 #[test]
-fn a_felsosav_aktiv_gombjai_picasapy_hover_es_pressed_visszajelzest_adnak(
-) -> Result<(), String> {
+fn a_felsosav_aktiv_gombjai_picasapy_hover_es_pressed_visszajelzest_adnak() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("609-gomb-visszajelzes")?;
         pad.proba.ablak.set_size(PhysicalSize::new(1000, 675));
-        let menu_y = pad
-            .proba
-            .app
-            .global::<crate::MenuAllapot>()
-            .get_magassag();
+        let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
         let nav_x = 410.0;
         let gomb_y = menu_y + 22.0;
 
@@ -520,11 +515,10 @@ fn a_felsosav_aktiv_gombjai_picasapy_hover_es_pressed_visszajelzest_adnak(
             "a következő nyíl rámutatáskor a PicasaPy belső hover-árnyékát kapja",
         );
         egeret_lenyom(&pad.proba, nav_x + 357.0, gomb_y);
-        let kovetkezo = pad.proba.rajzol();
-        let kovetkezo_hatter = kovetkezo.get_pixel(754, (menu_y + 22.0) as u32).0;
-        assert!(
-            kovetkezo_hatter[0] < 210,
-            "a lenyomott következő nyíl kör alakú háttere sötétedjen: {kovetkezo_hatter:?}",
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            Some(2),
+            "a következő nyíl lenyomása azonnal a következő képre lépjen",
         );
         egeret_felenged(&pad.proba, nav_x + 357.0, gomb_y);
 

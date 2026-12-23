@@ -122,6 +122,26 @@ fn sugo_felulet_doboz(proba: &mut Proba) -> Option<(u32, u32, u32, u32)> {
     doboz.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0 + 1, y1 - y0 + 1))
 }
 
+fn tiltott_sugo_nem_jelenik_meg(proba: &mut Proba, x: f32, y: f32) -> Result<(), String> {
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(x, y),
+        });
+    // A buborék 600 ms után jelenhetne meg; 50 ms-os mintavétellel figyeljük végig a határidőt.
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_millis(650);
+    while std::time::Instant::now() < hatarido {
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+        let _ = proba.rajzol();
+        if sugo_felulet_pixel_db(proba) > 0 {
+            return Err(format!("tiltott eszköz fölött megjelent a súgó: {x},{y}"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Ok(())
+}
 
 #[test]
 fn a_filmszalag_a_lathato_fotoket_mutatja_es_mappahataron_megall() -> Result<(), String> {
@@ -426,67 +446,51 @@ fn a_felsosav_szuk_ablakban_sem_csuszik_a_vissza_gombra() -> Result<(), String> 
 fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("609-filmszalag-sugok")?;
-        pad.proba
-            .app
-            .window()
-            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
-                position: slint::LogicalPosition::new(513.0, 52.0),
-            });
-        pad.idofuttatas(std::time::Duration::from_millis(650));
-        assert_eq!(
-            sugo_felulet_pixel_db(&mut pad.proba),
-            0,
-            "a letiltott előző nyíl fölött nem jelenhet meg súgó",
-        );
+        pad.proba.ablak.set_size(PhysicalSize::new(1000, 675));
+        tiltott_sugo_nem_jelenik_meg(&mut pad.proba, 513.0, 52.0)?;
 
-        let menu_y = pad
-            .proba
-            .app
-            .global::<crate::MenuAllapot>()
-            .get_magassag();
-        for (x, y, gomb_tete) in [
-            (451.0, menu_y + 22.0, 8.0),
-            (767.0, menu_y + 22.0, 7.0),
-            (812.0, menu_y + 23.0, 12.0),
-        ] {
-            pad.proba
-                .app
-                .window()
-                .dispatch_event(slint::platform::WindowEvent::PointerMoved {
-                    position: slint::LogicalPosition::new(x, y),
-                });
-            pad.proba
-                .varj(&format!("a felső sáv súgója ({x},{y})"), |proba| {
-                    sugo_felulet_pixel_db(proba) > 0
-                })?;
-            let (sugo_x, sugo_y, sugo_szel, sugo_mag) =
-                sugo_felulet_doboz(&mut pad.proba).ok_or("nem rajzolódik ki a felső sáv súgója")?;
-            let vart_sugo_y = (menu_y + gomb_tete - 24.0) as u32;
-            assert!(
-                sugo_y.abs_diff(vart_sugo_y) <= 3,
-                "a buborék teljes magasságában a gomb fölött legyen ±3 px-en belül: {} != {}",
-                sugo_y,
-                vart_sugo_y
-            );
-            assert_eq!(sugo_mag, 20, "a súgóbuborék ne legyen levágva");
-            assert!(
-                (sugo_x as f32 + sugo_szel as f32 / 2.0 - x).abs() <= 2.0,
-                "a buborék közepe a vezérlőhöz igazodjon: x={x}, súgó={sugo_x},{sugo_szel}"
-            );
+        let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
+        for magassag in [675, 680, 685] {
+            pad.proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+            for (x, y, gomb_tete) in [
+                (451.0, menu_y + 22.0, 8.0),
+                (767.0, menu_y + 22.0, 7.0),
+                (812.0, menu_y + 23.0, 12.0),
+            ] {
+                pad.proba
+                    .app
+                    .window()
+                    .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                        position: slint::LogicalPosition::new(x, y),
+                    });
+                pad.proba
+                    .varj(&format!("a felső sáv súgója ({x},{y})"), |proba| {
+                        sugo_felulet_pixel_db(proba) > 0
+                    })?;
+                let (sugo_x, sugo_y, sugo_szel, sugo_mag) = sugo_felulet_doboz(&mut pad.proba)
+                    .ok_or("nem rajzolódik ki a felső sáv súgója")?;
+                let vart_sugo_y = (menu_y + gomb_tete - 24.0) as u32;
+                // A buborék és a gomb fele magassága tört képpontra eshet; a képernyőkép
+                // egész pixelekre kerekítése legfeljebb 1 px eltérést indokol.
+                assert!(
+                    sugo_y.abs_diff(vart_sugo_y) <= 1,
+                    "a buborék teljes magasságában 1 px-en belül a gomb fölött legyen: {} != {}",
+                    sugo_y,
+                    vart_sugo_y
+                );
+                // A 20 px-es buborék 1 px-es kerete miatt a pontos krémszínű belső kitöltés 18 px.
+                assert_eq!(
+                    sugo_mag, 18,
+                    "a súgóbuborék belső kitöltése ne legyen levágva"
+                );
+                assert!(
+                    (sugo_x as f32 + sugo_szel as f32 / 2.0 - x).abs() <= 2.0,
+                    "a buborék közepe a vezérlőhöz igazodjon: x={x}, súgó={sugo_x},{sugo_szel}"
+                );
+            }
         }
         for (x, y) in [(513.0, 52.0), (850.0, 60.0), (888.0, 60.0)] {
-            pad.proba
-                .app
-                .window()
-                .dispatch_event(slint::platform::WindowEvent::PointerMoved {
-                    position: slint::LogicalPosition::new(x, y),
-                });
-            pad.idofuttatas(std::time::Duration::from_millis(650));
-            assert_eq!(
-                sugo_felulet_pixel_db(&mut pad.proba),
-                0,
-                "tiltott eszköz fölött ne jelenjen meg súgó: {x},{y}",
-            );
+            tiltott_sugo_nem_jelenik_meg(&mut pad.proba, x, y)?;
         }
         Ok(())
     })
