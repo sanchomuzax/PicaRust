@@ -370,7 +370,7 @@ fn exif_uj(
     let ifd0_h = usize::try_from(szam(&buf, 4, 4, k)?).ok()?;
     let (ifd0, ifd1_h) = ifd_olvas(&buf, ifd0_h, k)?;
     let ifd1 = (ifd1_h >= 8)
-        .then(|| ifd1_h as usize)
+        .then_some(ifd1_h as usize)
         .and_then(|h| ifd_olvas(&buf, h, k).map(|(e, _)| (h, e)));
     let mutato = ifd0.iter().find(|b| b.0 == 0x8769);
     let (exif_h, exif, exif_kov) = match mutato {
