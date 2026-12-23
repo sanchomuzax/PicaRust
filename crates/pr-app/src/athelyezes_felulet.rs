@@ -257,9 +257,9 @@ impl AthelyezesKezelo {
                     self.kijeloles_celok = celok;
                     self.kijeloles_hatarido =
                         Some(Instant::now() + std::time::Duration::from_secs(10));
-                    match hiba {
-                        Some(hiba) => self.hiba(app, hiba),
-                        None => bezar(app),
+                    bezar(app);
+                    if let Some(hiba) = hiba {
+                        app.global::<HibasavAllapot>().set_szoveg(hiba.into());
                     }
                 }
                 Err(TryRecvError::Empty) => self.szakasz = Szakasz::AtnevezesVegrehajtas(be),

@@ -109,7 +109,7 @@ impl Szerkeszto {
         self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         self.vorosszem_puffer_torlese();
         self.finom_latogatas_lezar();
-        if self.aktiv_eszkoz != "crop" && self.aktiv_eszkoz != "retouch" {
+        if !matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
             self.aktiv_eszkoz.clear();
         }
         self.forras_meret = (1, 1);
@@ -169,7 +169,7 @@ impl Szerkeszto {
         }
         let eredeti: Elonezet = eredeti.into();
         let verzio = self.verzio;
-        let aktiv = if self.aktiv_eszkoz == "crop" || self.aktiv_eszkoz == "retouch" {
+        let aktiv = if matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
             self.aktiv_eszkoz.clone()
         } else {
             String::new()
@@ -179,7 +179,10 @@ impl Szerkeszto {
         let minta_generacio = self.minta_generacio.wrapping_add(1);
         let javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         let (retouch_csuszka, retouch_ecset) = (self.retouch_csuszka, self.retouch_ecset);
+        let vorosszem = std::mem::take(&mut self.vorosszem);
         *self = Self::betolt(kep_id, lanc);
+        self.vorosszem = vorosszem;
+        self.vorosszem_puffer_torlese();
         self.retouch_csuszka = retouch_csuszka;
         self.retouch_ecset = retouch_ecset;
         self.minta_generacio = minta_generacio;

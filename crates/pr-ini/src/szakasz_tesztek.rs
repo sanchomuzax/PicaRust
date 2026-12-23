@@ -181,3 +181,20 @@ fn a_regi_picasa_ini_mindket_oldalon_valtozatlan_es_uj_picasa_ini_keszul() -> st
     assert_eq!(fs::read_to_string(&cel_regi)?, cel_tartalom);
     Ok(())
 }
+
+#[test]
+fn az_atnevezett_szakasz_a_helyen_marad_es_a_bak_az_eredeti() -> std::io::Result<()> {
+    let m = Mappak::uj("helyben")?;
+    let eredeti = "[a.jpg]\r\nstar=yes\r\n[b.jpg]\r\nrotate=rotate(1)\r\n";
+    fs::write(&m.forras, eredeti)?;
+    assert!(szakasz_atvitel(&m.forras, &m.forras, "a.jpg", "nyár.jpg").is_ok_and(|volt| volt));
+    assert_eq!(
+        fs::read_to_string(&m.forras)?,
+        "[nyár.jpg]\r\nstar=yes\r\n[b.jpg]\r\nrotate=rotate(1)\r\n"
+    );
+    assert_eq!(
+        fs::read_to_string(m.forras.with_file_name(".picasa.ini.bak"))?,
+        eredeti
+    );
+    Ok(())
+}
