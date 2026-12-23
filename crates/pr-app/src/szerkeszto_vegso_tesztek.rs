@@ -8,7 +8,7 @@ use pr_scan::Valtozasok;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 
-use super::{foto_iras, Proba, VARAKOZAS};
+use super::{foto_iras, kovetkezo, Proba, VARAKOZAS};
 use crate::felulet::{oldalsav_felulet, racs_felulet};
 use crate::munkasok::{Eredmeny, Mappa};
 use crate::MenuAllapot;
@@ -134,27 +134,13 @@ fn tdd546_0_1_0_ujranyitas_a_sorban_allo_mentes_lancat_es_cropjat_lassa() -> Res
             p.kezelo.eredmeny_kuldo(),
         ));
         // a kameraadat külön szálon jön, és megelőzheti a képet
-        let betoltes = loop {
-            let eredmeny = p
-                .kezelo
-                .be
-                .recv_timeout(Duration::from_secs(5))
-                .map_err(|h| format!("a képbetöltés nem érkezett meg: {h}"))?;
-            if !matches!(eredmeny, Eredmeny::KameraAdat { .. }) {
-                break eredmeny;
-            }
-        };
+        let betoltes = kovetkezo(&p, "a képbetöltés", |e| {
+            !matches!(e, Eredmeny::KameraAdat { .. })
+        })?;
         let _ = felold_ki.send(());
-        let mentes = loop {
-            let eredmeny = p
-                .kezelo
-                .be
-                .recv_timeout(Duration::from_secs(5))
-                .map_err(|h| format!("a felszabadított mentés nem érkezett meg: {h}"))?;
-            if matches!(eredmeny, Eredmeny::SzerkesztoMentes { .. }) {
-                break eredmeny;
-            }
-        };
+        let mentes = kovetkezo(&p, "a felszabadított mentés", |e| {
+            matches!(e, Eredmeny::SzerkesztoMentes { .. })
+        })?;
         assert!(
             matches!(
                 mentes,
@@ -177,6 +163,65 @@ fn tdd546_0_1_0_ujranyitas_a_sorban_allo_mentes_lancat_es_cropjat_lassa() -> Res
             crop.as_deref(),
             Some("rect64(5000600070008000)"),
             "az újranyitás a mentés utáni crop értéket olvassa"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
+/// #664, lelet 1.2: ha az első kilépési kör elhasználta az olvasatlan-törlés keretét, a két kör
+/// között induló szerkesztőmentés (#610) a második körben akkor is lefut.
+#[test]
+fn a_masodik_kilepesi_kor_friss_kerettel_varja_a_szerkeszto_menteset_664() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("664-kilepes-masodik-kor")?;
+    let album = alap.0.join("album");
+    let foto = foto_iras(
+        &album.join("kep.png"),
+        &RgbImage::from_pixel(40, 30, Rgb([180, 60, 40])),
+        ImageFormat::Png,
+    )?;
+    let album_klon = album.clone();
+    let index_ut = alap.0.join(crate::munkasok::INDEX_FAJL);
+
+    std::thread::spawn(move || -> Result<(), String> {
+        let p = Proba::uj(&album_klon, std::slice::from_ref(&foto))?;
+        let munkas = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("hiányzó szerkesztő munkás")?;
+        let (ki, _be) = mpsc::channel();
+        let varakozas = crate::olvasatlan_torles::OlvasatlanTorlo::uj(index_ut, ki).varakozas();
+        // az első kör elhasználta az olvasatlan-törlés keretét
+        varakozas.kozos_kilepesi_hatar(Instant::now());
+        let (felold_ki, felold_be) = mpsc::channel();
+        let (elert_ki, elert_be) = mpsc::channel();
+        munkas.teszt_mentes_kaput_beallit(felold_be, elert_ki);
+        let lanc = "autocolor=1;".to_owned();
+        let mentes_sorszam =
+            p.kezelo
+                .allapot
+                .borrow_mut()
+                .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), None);
+        munkas.mentes(0, &foto, mentes_sorszam, lanc, None);
+        elert_be
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|h| format!("a mentőszál nem ért a tesztkapuhoz: {h}"))?;
+        let feloldo = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(650));
+            let _ = felold_ki.send(());
+        });
+
+        oldalsav_felulet::varj_kilepeskor(None, Some(&varakozas), Some(munkas));
+        let maradt = munkas.varj_kilepeskor(Duration::ZERO);
+        feloldo
+            .join()
+            .map_err(|_| "a kaput feloldó szál pánikolt")?;
+
+        assert_eq!(
+            maradt, None,
+            "a második kör nem várta meg a szerkesztő mentését"
         );
         Ok(())
     })

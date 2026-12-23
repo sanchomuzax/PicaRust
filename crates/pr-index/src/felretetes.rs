@@ -69,6 +69,13 @@ pub(super) fn felretett_regiek_torol(fajl: &Path) -> Result<(), Hiba> {
     }
 }
 
+pub(super) fn takaritas_figyelmeztetes(eredmeny: Result<(), Hiba>) -> Vec<String> {
+    match eredmeny {
+        Ok(()) => Vec::new(),
+        Err(hiba) => vec![format!("A régi indexek takarítása hibázott: {hiba}")],
+    }
+}
+
 pub(super) fn felretett_regiek_torol_szukseg_eseten(fajl: &Path) -> Result<(), Hiba> {
     if felretett_verziok(fajl)?.len() <= 3 {
         return Ok(());

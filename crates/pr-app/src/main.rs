@@ -105,8 +105,10 @@ pub mod mentes_keszlet;
 // A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
 pub mod mentes_masolat;
 mod munkasok;
-// A néző kirajzolt képe a képterület fizikai méretében (#627).
 mod nagy_kep_sorszam;
+// A néző képváltáshoz tartozó eszközlezárása és a késve érkező bélyegkép (#609).
+mod nezo_eszkuz;
+// A néző kirajzolt képe a képterület fizikai méretében (#627).
 mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;
@@ -178,9 +180,9 @@ use felulet_generalt::{
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
     HelyiMenuAllapot, HibasavAllapot, HisztogramAllapot, IdorendAllapot, IdorendPont,
     KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MenuAllapot,
-    MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, PicasaMappaAjanlat, RetouchAllapot,
-    Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
+    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot,
+    UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

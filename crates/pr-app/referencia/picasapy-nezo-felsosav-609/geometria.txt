@@ -1,0 +1,26 @@
+megnyitas racsbol dupla kattintassal
+fotok=7
+800 viewerTopBar 0.0 29.0 800.0 46.0
+800 viewerBackButton 8.0 35.0 118.0 34.0
+800 viewerPlayButton 295.0 37.0 83.0 29.0
+800 viewerPrevButton 383.0 36.0 30.0 31.0
+800 viewerFilmstrip 418.0 38.0 214.0 28.0
+800 viewerNextButton 637.0 36.0 30.0 31.0
+800 viewerLayoutGroup 678.0 41.0 114.0 22.0
+800 navigacios-csoport 295.0 36.0 497.0 31.0
+1000 viewerTopBar 0.0 29.0 1000.0 46.0
+1000 viewerBackButton 8.0 35.0 118.0 34.0
+1000 viewerPlayButton 410.0 37.0 83.0 29.0
+1000 viewerPrevButton 498.0 36.0 30.0 31.0
+1000 viewerFilmstrip 533.0 38.0 214.0 28.0
+1000 viewerNextButton 752.0 36.0 30.0 31.0
+1000 viewerLayoutGroup 793.0 41.0 114.0 22.0
+1000 navigacios-csoport 410.0 36.0 497.0 31.0
+1280 viewerTopBar 0.0 29.0 1280.0 46.0
+1280 viewerBackButton 8.0 35.0 118.0 34.0
+1280 viewerPlayButton 550.0 37.0 83.0 29.0
+1280 viewerPrevButton 638.0 36.0 30.0 31.0
+1280 viewerFilmstrip 673.0 38.0 214.0 28.0
+1280 viewerNextButton 892.0 36.0 30.0 31.0
+1280 viewerLayoutGroup 933.0 41.0 114.0 22.0
+1280 navigacios-csoport 550.0 36.0 497.0 31.0

@@ -35,6 +35,8 @@ mod finomhangolas;
 mod hatter;
 #[path = "hisztogram_felulet_tesztek.rs"]
 mod hisztogram;
+#[path = "nezo_felsosav_609_tesztek.rs"]
+mod nezo_felsosav_609;
 #[path = "nezo_forgatas_tesztek.rs"]
 mod nezo_forgatas;
 #[path = "szerkeszto_param_felulet_tesztek.rs"]
@@ -59,6 +61,17 @@ struct Proba {
     app: AppWindow,
     kezelo: Kezelo,
     _arc_be: mpsc::Receiver<Foto>,
+}
+
+/// A következő, a feltételnek megfelelő háttéreredmény; a többit eldobja.
+fn kovetkezo(p: &Proba, nev: &str, jo: impl Fn(&Eredmeny) -> bool) -> Result<Eredmeny, String> {
+    loop {
+        let eredmeny = p.kezelo.be.recv_timeout(Duration::from_secs(5));
+        let eredmeny = eredmeny.map_err(|h| format!("{nev} nem érkezett meg: {h}"))?;
+        if jo(&eredmeny) {
+            return Ok(eredmeny);
+        }
+    }
 }
 
 impl Proba {

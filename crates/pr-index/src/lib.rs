@@ -73,7 +73,10 @@ pub use albumok::{
     IndexUresAlbum,
 };
 pub use casefold::casefold;
-use felretetes::{felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz};
+use felretetes::{
+    felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz,
+    takaritas_figyelmeztetes,
+};
 pub use schema::SHEMA_VERZIO;
 use schema::{
     schema_allapot, schema_letrehoz, schema_migral, sqlite_szerint_serult, SchemaAllapot,
@@ -477,9 +480,10 @@ fn helyreallit(
                     .ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string()))?;
                 let application_id = alkalmazas_azonosito(&kapcsolat)?;
                 if ujraepites_azonosito == Some(application_id) {
+                    let atvenni = albumok::atvett_ures_albumok(fajl, Some(&kapcsolat));
                     drop(kapcsolat);
                     regi_felretesz(fajl)?;
-                    uj_indexet_letrehoz(fajl)
+                    uj_indexet_letrehoz(fajl, atvenni)
                 } else {
                     Ok((kapcsolat, Vec::new()))
                 }
@@ -489,10 +493,11 @@ fn helyreallit(
                 .ok_or_else(|| Hiba::Megnyitas("az index nem nyitható meg".to_string())),
             SchemaAllapot::Jovobeli(verzio) => Err(ujabb_schema_hiba(verzio)),
             SchemaAllapot::Ures => {
+                let atvenni = albumok::atvett_ures_albumok(fajl, kapcsolat.as_ref());
                 drop(kapcsolat);
                 if ujraepites_azonosito.is_some() {
                     regi_felretesz(fajl)?;
-                    uj_indexet_letrehoz(fajl)
+                    uj_indexet_letrehoz(fajl, atvenni)
                 } else {
                     let mut kapcsolat =
                         Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
@@ -505,20 +510,25 @@ fn helyreallit(
                 }
             }
             SchemaAllapot::Ismeretlen | SchemaAllapot::AdatbazisSerult => {
+                let atvenni = albumok::atvett_ures_albumok(fajl, kapcsolat.as_ref());
                 drop(kapcsolat);
                 regi_felretesz(fajl)?;
-                uj_indexet_letrehoz(fajl)
+                uj_indexet_letrehoz(fajl, atvenni)
             }
         }
     })
 }
 
-fn uj_indexet_letrehoz(fajl: &Path) -> Result<(Connection, Vec<String>), Hiba> {
+fn uj_indexet_letrehoz(
+    fajl: &Path,
+    atvenni: Vec<albumok::IndexUresAlbum>,
+) -> Result<(Connection, Vec<String>), Hiba> {
     let mut kapcsolat = Connection::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
     kapcsolat
         .busy_timeout(Duration::from_secs(3))
         .map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
     schema_letrehoz(&mut kapcsolat)?;
+    albumok::ures_albumokat_atvesz(&kapcsolat, &atvenni);
     let figyelmeztetesek = takaritas_figyelmeztetes(felretett_regiek_torol(fajl));
     Ok((kapcsolat, figyelmeztetesek))
 }
@@ -538,13 +548,6 @@ fn index_letrehozasa(
         application_id,
         figyelmeztetesek,
     })
-}
-
-fn takaritas_figyelmeztetes(eredmeny: Result<(), Hiba>) -> Vec<String> {
-    match eredmeny {
-        Ok(()) => Vec::new(),
-        Err(hiba) => vec![format!("A régi indexek takarítása hibázott: {hiba}")],
-    }
 }
 
 fn takaritas_kapcsolat_elengedese_utan<T, R>(
