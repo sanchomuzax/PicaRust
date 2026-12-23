@@ -645,6 +645,10 @@ impl Kezelo {
             hatter_belyegkepek: self.munkak.van_hatterben(),
             arckereses: arc.kesz.load(Ordering::SeqCst) < arc.osszes.load(Ordering::SeqCst),
             szinindexeles: self.kereses.borrow().szinindex_fut(),
+            szerkesztesi_elonezet: self
+                .szerkeszto_munkas
+                .as_ref()
+                .is_some_and(crate::szerkeszto_munkas::SzerkesztoMunkas::render_fut),
             nezo_nyitva: app.get_nezo_nyitva(),
         }
     }

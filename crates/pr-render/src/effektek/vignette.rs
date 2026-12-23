@@ -355,40 +355,21 @@ fn doboz_menet(
     vizszintes: bool,
 ) -> Vec<u8> {
     let egyutthatok = doboz_egyutthatok(blur.min((if vizszintes { szelesseg } else { magassag }) as f64 * 0.5));
-    let belso_suly = 1_u32 << egyutthatok.k;
-    let tavolsag = i64::from(egyutthatok.tavolsag);
-    let mintavetel = |x: i64, y: i64| -> u32 {
-        if x < 0 || y < 0 || x >= szelesseg as i64 || y >= magassag as i64 {
-            255
-        } else {
-            u32::from(bemenet[y as usize * szelesseg + x as usize])
-        }
-    };
-    let mut kimenet = vec![0; bemenet.len()];
-    for y in 0..magassag {
-        for x in 0..szelesseg {
-            let x = x as i64;
-            let y = y as i64;
-            let (kozep_x, kozep_y) = (x, y);
-            let (elso_x, elso_y, masodik_x, masodik_y) = if vizszintes {
-                (kozep_x - tavolsag, kozep_y, kozep_x + tavolsag, kozep_y)
-            } else {
-                (kozep_x, kozep_y - tavolsag, kozep_x, kozep_y + tavolsag)
-            };
-            let mut osszeg = egyutthatok.szelso_suly
-                * (mintavetel(elso_x, elso_y) + mintavetel(masodik_x, masodik_y));
-            for eltolassal in (-egyutthatok.tavolsag + 1)..egyutthatok.tavolsag {
-                let (minta_x, minta_y) = if vizszintes {
-                    (kozep_x + i64::from(eltolassal), kozep_y)
-                } else {
-                    (kozep_x, kozep_y + i64::from(eltolassal))
-                };
-                osszeg += belso_suly * mintavetel(minta_x, minta_y);
-            }
-            kimenet[y as usize * szelesseg + x as usize] = (osszeg / egyutthatok.oszto) as u8;
-        }
-    }
-    kimenet
+    // a maszkon kívüli terület teljes fedésű; a futó összeges menet képpontra a korábbi (#658)
+    crate::doboz::menet(
+        bemenet,
+        szelesseg,
+        magassag,
+        1,
+        vizszintes,
+        crate::doboz::Doboz {
+            tavolsag: usize::try_from(egyutthatok.tavolsag).unwrap_or(1),
+            szelso_suly: egyutthatok.szelso_suly,
+            belso_suly: 1_u32 << egyutthatok.k,
+            oszto: egyutthatok.oszto,
+        },
+        crate::doboz::Szel::Allando(255),
+    )
 }
 
 fn ragyogas_suly(maszk: &[u8], erosseg: f64) -> Vec<u8> {

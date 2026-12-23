@@ -100,7 +100,23 @@ pub(crate) fn szin_becsles(kep: &RgbImage) -> [u8; 3] {
 }
 
 /// A látogatás ELŐTTI lánc képe a kattintott ponton: ugyanaz az út és ugyanaz a vágás, mint a
-/// megjelenített képé, így a normált pont ugyanarra a képpontra esik.
+/// megjelenített képé, így a normált pont ugyanarra a képpontra esik. A kép a `tar`
+/// részeredményeiből készül: a megjelenített lánc után nem számol újra (#658).
+pub(crate) fn minta_szin_tarbol(
+    tar: &pr_render::reszeredmeny::Reszeredmenyek,
+    eredeti: &Elonezet,
+    alap_lanc: &str,
+    crop: Option<&str>,
+    nx: f64,
+    ny: f64,
+) -> Option<[u8; 3]> {
+    let szamolt =
+        crate::szerkeszto_tar::szamol_vegig(tar, &eredeti.kep, alap_lanc, crop, eredeti.arany)?;
+    teruletatlag(&szamolt.kep, nx, ny, mintaablak_oldala(eredeti.arany))
+}
+
+/// Ugyanez tár nélkül, a teljes lánc újraszámolásával.
+#[cfg(test)]
 pub(crate) fn minta_szin(
     eredeti: &Elonezet,
     alap_lanc: &str,
@@ -108,7 +124,6 @@ pub(crate) fn minta_szin(
     nx: f64,
     ny: f64,
 ) -> Option<[u8; 3]> {
-    let kep =
-        crate::szerkeszto::render_vagassal(&eredeti.kep, alap_lanc, crop, eredeti.arany).ok()?;
-    teruletatlag(&kep, nx, ny, mintaablak_oldala(eredeti.arany))
+    let tar = pr_render::reszeredmeny::Reszeredmenyek::uj(0);
+    minta_szin_tarbol(&tar, eredeti, alap_lanc, crop, nx, ny)
 }
