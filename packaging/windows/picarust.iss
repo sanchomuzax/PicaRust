@@ -4,7 +4,8 @@
 ; Letöltésekből fut, így ott is elindul, ahol a gép szabálya a letöltött exe-t tiltja.
 ;     iscc /DMyAppVersion=0.2.0 packaging\windows\picarust.iss
 ;
-; Bemenet: target\release\picarust.exe. Kimenet: packaging\dist\PicaRust-Setup-<verzió>.exe
+; Bemenet: target\release\picarust.exe és a packaging\dist\mellekletek mappa (a kiadás
+; munkafolyamata tölti fel). Kimenet: packaging\dist\PicaRust-Setup-<verzió>.exe
 
 #ifndef MyAppVersion
   #error A verziot a build adja at: iscc /DMyAppVersion=x.y.z
@@ -44,6 +45,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; \
 [Files]
 Source: "..\..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+; az arckeresés (#704): a yunet.onnx modell és az ONNX Runtime a program mellé, a licenceikkel a
+; licencek mappába; a mappa tartalma a zipével azonos
+Source: "..\dist\mellekletek\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 ; az Open Sans betű licence (SIL OFL 1.1): a betű a programba van ágyazva, a szöveg mellé kerül
 Source: "..\..\crates\pr-app\ui\fonts\OFL.txt"; DestDir: "{app}\licencek"; DestName: "OpenSans-OFL.txt"; Flags: ignoreversion
 ; az eszköztipp Liberation Sans betűjének licence (SIL OFL 1.1)

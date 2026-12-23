@@ -1,12 +1,11 @@
 //! Arckeresés a PicasaPy YuNet-modelljével, ONNX Runtime-mal. Üres első
 //! menet után a második, majd a harmadik fut. A modell bemenetét a
-//! yunet_dinamikus.py teszi tetszőleges méretűvé.
+//! modell/yunet_dinamikus.py teszi tetszőleges méretűvé.
 
 use image::RgbImage;
-use ort::session::{builder::GraphOptimizationLevel, Session};
+use ort::session::Session;
 use ort::value::Tensor;
 
-use std::any::Any;
 use std::path::Path;
 
 use pr_thumbs::belyegkep;
@@ -50,7 +49,7 @@ pub enum Detektor {
 
 impl Detektor {
     pub fn betolt(modell: &Path) -> Result<Self, String> {
-        munkamenet(modell).map(Detektor::YuNet)
+        crate::munkamenet::betolt(modell).map(Detektor::YuNet)
     }
 
     pub fn arcok_szama(&mut self, kep: &Path) -> Result<usize, String> {
@@ -286,58 +285,6 @@ fn ervenyes_szemkor(kor: &Szemkor, szel: u32, mag: u32) -> bool {
 
 fn szoveg<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
-}
-
-/// Egy szálon fut (a hívó szálán), így annak alacsony prioritása érvényes rá.
-fn munkamenet(modell: &Path) -> Result<Session, String> {
-    if !modell.is_file() {
-        return Err(format!("nincs modellfájl: {}", modell.display()));
-    }
-    if let Ok(dll) = std::env::var("ORT_DYLIB_PATH") {
-        let dll_ut = Path::new(&dll);
-        if dll_ut.components().count() > 1 && !dll_ut.is_file() {
-            return Err(ort_hiba(format!(
-                "a megadott DLL útvonal nem található: {dll}"
-            )));
-        }
-    }
-    let betoltes = std::panic::catch_unwind(|| {
-        Session::builder()
-            .map_err(szoveg)?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
-            .map_err(szoveg)?
-            .with_intra_threads(1)
-            .map_err(szoveg)?
-            .commit_from_file(modell)
-            .map_err(szoveg)
-    });
-    match betoltes {
-        Ok(Ok(munkamenet)) => Ok(munkamenet),
-        Ok(Err(hiba)) => Err(format!(
-            "az ONNX Runtime munkamenet nem tölthető be: {hiba}"
-        )),
-        Err(hiba) => Err(ort_hiba(panik_szoveg(hiba.as_ref()).to_string())),
-    }
-}
-
-fn panik_szoveg(hiba: &(dyn Any + Send)) -> &str {
-    if let Some(szoveg) = hiba.downcast_ref::<String>() {
-        szoveg.as_str()
-    } else if let Some(szoveg) = hiba.downcast_ref::<&str>() {
-        szoveg
-    } else {
-        "ismeretlen ONNX Runtime hiba"
-    }
-}
-
-fn ort_hiba<E: std::fmt::Display>(hiba: E) -> String {
-    let dll = match std::env::var("ORT_DYLIB_PATH") {
-        Ok(ut) => ut,
-        Err(_) => "az alapértelmezett hely".to_string(),
-    };
-    format!(
-        "az ONNX Runtime DLL nem tölthető be ({dll}); ellenőrizd az ORT_DYLIB_PATH beállítását: {hiba}"
-    )
 }
 
 /// BGR sorrendű NCHW-tömb, jobbra és lent 32 többszörösére nullákkal kiegészítve.
