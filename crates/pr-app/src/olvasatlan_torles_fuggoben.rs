@@ -1,8 +1,6 @@
 //! A függő olvasott mappák kilépési fájljának olvasása és írása.
 
-#[cfg(test)]
-use std::collections::HashMap;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -58,9 +56,38 @@ pub(crate) struct FuggobenOlvasott {
     pub(crate) ujabb_kep: bool,
 }
 
-static FUGGOBEN_FAJL_ZAR: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
+impl FuggobenOlvasott {
+    /// A tétel a megadott képekre szűkítve: a törlés csak ezeket veszi ki a függő fájlból.
+    pub(crate) fn csak_ezekkel(&self, kepek: &HashSet<PathBuf>) -> Self {
+        Self {
+            mappa: self.mappa.clone(),
+            kepek: self
+                .kepek
+                .iter()
+                .filter(|kep| kepek.contains(*kep))
+                .cloned()
+                .collect(),
+            ujabb_kep: self.ujabb_kep,
+        }
+    }
+}
 
-fn fuggoben_fajl_zar() -> std::sync::MutexGuard<'static, ()> {
+/// A függő fájl zára alatt vezetett nyilvántartás. A fájlban a mappasorok összeolvadnak, ezért
+/// ebből látszik, hogy egy mappát a pillanatfelvétel óta mentettek-e újra.
+#[derive(Default)]
+struct Mentesek {
+    sorszam: u64,
+    /// Függő fájlonként és mappánként az utolsó mentés sorszáma.
+    utolso: HashMap<(PathBuf, PathBuf), u64>,
+}
+
+/// A beolvasás helye a mentések sorában.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pillanat(u64);
+
+static FUGGOBEN_FAJL_ZAR: std::sync::OnceLock<Mutex<Mentesek>> = std::sync::OnceLock::new();
+
+fn fuggoben_fajl_zar() -> std::sync::MutexGuard<'static, Mentesek> {
     FUGGOBEN_FAJL_ZAR
         .get_or_init(Default::default)
         .lock()
@@ -71,7 +98,14 @@ pub(super) fn fuggoben_olvasott_ir(
     index_ut: &Path,
     tetelek: &[(PathBuf, Vec<PathBuf>)],
 ) -> std::io::Result<()> {
-    let _zar = fuggoben_fajl_zar();
+    let mut mentesek = fuggoben_fajl_zar();
+    mentesek.sorszam += 1;
+    let sorszam = mentesek.sorszam;
+    mentesek.utolso.extend(
+        tetelek
+            .iter()
+            .map(|(mappa, _)| ((index_ut.to_path_buf(), mappa.clone()), sorszam)),
+    );
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
     let friss_mappak: HashSet<PathBuf> = tetelek.iter().map(|(mappa, _)| mappa.clone()).collect();
     for tetel in &mut meglevo {
@@ -183,9 +217,20 @@ pub(super) fn atomi_fajlba_ir(
 pub(super) static FUGGOBEN_IRAS_SZALAK: std::sync::OnceLock<Mutex<HashMap<PathBuf, String>>> =
     std::sync::OnceLock::new();
 
+/// A függő tételek és az a pillanat, amelyhez a törlés a későbbi mentéseket méri.
+pub(crate) fn fuggoben_olvasott_pillanatfelvetel(
+    index_ut: &Path,
+) -> (Vec<FuggobenOlvasott>, Pillanat) {
+    let mentesek = fuggoben_fajl_zar();
+    (
+        fuggoben_olvasott_beolvas_zar_nelkul(index_ut),
+        Pillanat(mentesek.sorszam),
+    )
+}
+
+#[cfg(test)]
 pub(crate) fn fuggoben_olvasott_beolvas(index_ut: &Path) -> Vec<FuggobenOlvasott> {
-    let _zar = fuggoben_fajl_zar();
-    fuggoben_olvasott_beolvas_zar_nelkul(index_ut)
+    fuggoben_olvasott_pillanatfelvetel(index_ut).0
 }
 
 fn fuggoben_olvasott_beolvas_zar_nelkul(index_ut: &Path) -> Vec<FuggobenOlvasott> {
@@ -259,21 +304,55 @@ pub(crate) fn teszt_fuggoben_iras_hiba_egyszer(index_ut: &Path) {
         .insert(index_ut.to_path_buf(), true);
 }
 
-/// A teljesen feldolgozott mappa régi sorait kiveszi, a pillanatfelvétel után írt `U`-t megtartja.
+/// A feldolgozott tételek képeit veszi ki a függő fájlból. A mappa sora csak akkor tűnik el, ha
+/// nem maradt benne kép, és a pillanatfelvétel óta nem mentették újra.
 pub(crate) fn fuggoben_olvasott_torol(
     index_ut: &Path,
     tetelek: &[FuggobenOlvasott],
+    pillanat: Pillanat,
 ) -> std::io::Result<()> {
-    let _zar = fuggoben_fajl_zar();
+    let mentesek = fuggoben_fajl_zar();
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
     for tetel in tetelek {
-        if tetel.ujabb_kep {
-            // Az indexfrissítés ezt az U jelölést már tartósan feldolgozta.
-            meglevo.retain(|elem| elem.mappa != tetel.mappa);
-            continue;
-        }
-        // A mostani megnyitás után érkezhetett új képjelölés, amely még nincs a pillanatfelvételben.
-        meglevo.retain(|elem| elem.mappa != tetel.mappa || elem.ujabb_kep);
+        let ujra_mentett = mentesek
+            .utolso
+            .get(&(index_ut.to_path_buf(), tetel.mappa.clone()))
+            .is_some_and(|sorszam| *sorszam > pillanat.0);
+        meglevo = meglevo
+            .into_iter()
+            .filter_map(|elem| sor_a_feldolgozas_utan(elem, tetel, ujra_mentett))
+            .collect();
     }
     fuggoben_olvasott_ment_zar_nelkul(index_ut, &meglevo)
+}
+
+/// A függő sor maradéka a tétel feldolgozása után; `None`, ha a sor elhagyható.
+fn sor_a_feldolgozas_utan(
+    elem: FuggobenOlvasott,
+    tetel: &FuggobenOlvasott,
+    ujra_mentett: bool,
+) -> Option<FuggobenOlvasott> {
+    if elem.mappa != tetel.mappa {
+        return Some(elem);
+    }
+    // a pillanatfelvétel óta érkezett `U`: a sort a következő indulás dolgozza fel
+    if !ujra_mentett && elem.ujabb_kep && !tetel.ujabb_kep {
+        return Some(elem);
+    }
+    let feldolgozott: HashSet<&PathBuf> = tetel.kepek.iter().collect();
+    let kepek: Vec<PathBuf> = elem
+        .kepek
+        .into_iter()
+        .filter(|kep| !feldolgozott.contains(kep))
+        .collect();
+    // az újra mentett mappa sora maga a friss megnyitás, ezért képek nélkül is megmarad
+    if kepek.is_empty() && !ujra_mentett {
+        return None;
+    }
+    Some(FuggobenOlvasott {
+        // a maradék sor nem felejtheti el, hogy a mappába újabb kép érkezett
+        ujabb_kep: elem.ujabb_kep || (!ujra_mentett && tetel.ujabb_kep),
+        mappa: elem.mappa,
+        kepek,
+    })
 }

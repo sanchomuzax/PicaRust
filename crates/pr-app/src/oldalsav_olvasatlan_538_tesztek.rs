@@ -595,15 +595,19 @@ fn a_valodi_bezaras_eltavolitja_a_sikeres_mappat_a_fuggo_indexlistabol_is_664() 
     let gyorstar = TesztGyorstar::uj("olvasatlan-664-sikeres-bezaras-lista")?;
     let gyoker = gyorstar.0.join("keptar");
     let mappa = gyoker.join("mappa");
+    let masodik_mappa = gyoker.join("masodik-mappa");
     kep_ir(&mappa, 70)?;
+    kep_ir(&masodik_mappa, 100)?;
     let (_ablak, app) = probaablak()?;
     let index_ut = gyorstar.0.join(INDEX_FAJL);
 
     let elso_kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
     let mut index = pr_index::Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
-    index
-        .olvasatlanra_allit(&mappa)
-        .map_err(|hiba| hiba.to_string())?;
+    for mappa in [&mappa, &masodik_mappa] {
+        index
+            .olvasatlanra_allit(mappa)
+            .map_err(|hiba| hiba.to_string())?;
+    }
     drop(index);
     drop(elso_kezelo);
     let kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
@@ -649,23 +653,49 @@ fn a_valodi_bezaras_eltavolitja_a_sikeres_mappat_a_fuggo_indexlistabol_is_664() 
 
     // A bezárási esemény valódi Slint CloseRequested, majd a program eseményhurok utáni köre.
     let (iro, torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let varakozas = torles.ok_or("nincs olvasatlan-törlési várakozás")?;
     app.window().dispatch_event(WindowEvent::CloseRequested);
-    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), torles.as_ref(), None)
+    varakozas.kivar();
+    // A két kör között megnyitott mappa miatt a második kör a teljes függő listát menti.
+    let (felold_ki, felold_be) = std::sync::mpsc::channel::<()>();
+    let (zarva_ki, zarva_be) = std::sync::mpsc::channel::<()>();
+    let zarolo_index_ut = index_ut.clone();
+    let zarolo = std::thread::spawn(move || {
+        let _sor = crate::index_sor::sorra_var(&zarolo_index_ut);
+        let _ = zarva_ki.send(());
+        let _ = felold_be.recv();
+    });
+    zarva_be
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("az indexsor zárolása nem indult el: {hiba}"))?;
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&masodik_mappa.to_string_lossy());
+    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), Some(&varakozas), None)
         .map_err(|hiba| hiba.to_string())?;
-    if let Some(varakozas) = torles {
-        varakozas.kivar();
-    }
-    let tsv = index_ut.with_file_name("fuggoben_olvasott.tsv");
-    assert!(
-        !tsv.exists() || olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
-        "a sikeres kilépési feldolgozás és a második bezárási kör nem írja vissza a TSV-sort"
+    let _ = felold_ki.send(());
+    zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szál pánikolt")?;
+    varakozas.kivar();
+    assert_eq!(
+        olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa: masodik_mappa.clone(),
+            kepek: Vec::new(),
+            ujabb_kep: false,
+        }],
+        "a második kör a késői megnyitást menti, a sikeresen feldolgozott sort nem írja vissza"
     );
     drop(kezelo);
     let ujraindult = inditas(&app, &gyorstar.0, &gyoker)?;
-    assert!(
-        !olvasatlan(&ujraindult, &mappa)?,
-        "újraindítás után a sikeresen megnyitott mappa olvasott"
-    );
+    for mappa in [&mappa, &masodik_mappa] {
+        assert!(
+            !olvasatlan(&ujraindult, mappa)?,
+            "újraindítás után a megnyitott mappa olvasott"
+        );
+    }
     Ok(())
 }
 
@@ -711,19 +741,15 @@ fn a_valodi_bezaras_utani_esemenyhurok_nem_indit_masodik_kilepo_szalat_664() -> 
         .borrow_mut()
         .olvasatlan_torlese(&elso_mappa.to_string_lossy());
     app.window().dispatch_event(WindowEvent::CloseRequested);
-    // A bezárási esemény után közvetlenül is ugyanaz a közös várakozás fut, mint az eseményhurok végén.
-    oldalsav_felulet::varj_kilepeskor(iro.as_deref(), Some(&varakozas), None);
     kiirva
         .recv_timeout(Duration::from_secs(5))
         .map_err(|hiba| format!("az első bezárás nem indította el a mentést: {hiba}"))?;
 
-    // Az első zárási várakozás és az eseményhurok visszatérése közti újrapróbálható munka.
-    let masodik_kep = masodik_mappa.join("kep.png");
-    varakozas.teszt_ujratorlendo_felvesz(
-        "masodik-mappa".to_owned(),
-        masodik_mappa.clone(),
-        vec![masodik_kep],
-    );
+    // Az első zárási várakozás és az eseményhurok visszatérése közti, kép nélküli megnyitás.
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&masodik_mappa.to_string_lossy());
     let aktiv_elotte = varakozas.aktiv_munkak_szama();
     let inditasok_elotte = varakozas.teszt_kilepo_munkak_szama();
     oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), Some(&varakozas), None)
@@ -737,6 +763,12 @@ fn a_valodi_bezaras_utani_esemenyhurok_nem_indit_masodik_kilepo_szalat_664() -> 
         varakozas.teszt_kilepo_munkak_szama(),
         inditasok_elotte,
         "a második valódi kilépési kör nem indít új kilépő munkát akkor sem, ha gyorsan lefutna"
+    );
+    assert!(
+        olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut)
+            .iter()
+            .any(|tetel| tetel.mappa == masodik_mappa),
+        "a két kör között megnyitott mappa a bezárás végére a függő fájlban van"
     );
 
     let _ = felold_ki.send(());

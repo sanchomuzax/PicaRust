@@ -257,3 +257,92 @@ fn a_fuggoben_olvasatlan_mentese_a_beallitas_varakozasa_alatt_elindul_538() -> R
     );
     Ok(())
 }
+
+/// #664: a Kilépés menüpont bezárási esemény nélkül lép ki, ezért a hurok utáni egyetlen kör a
+/// teljes határidőt kivárja, nem hagy tartalékot egy nem létező következő körnek.
+#[test]
+fn a_bezarasi_esemeny_nelkuli_kilepes_a_teljes_hataridot_kivarja_664() -> Result<(), String> {
+    let p = Proba::uj("kilepes_menupont_teljes_hatarido", alap_mappak(), &[])?;
+    let mappa = PathBuf::from("/teszt/keptar/zeta");
+    olvasatlan_mappa_elokeszites(&p, &mappa)?;
+    let (iro, varakozas) = p.kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+    let (felold_ki, index_zarolo) = index_zarolasa(&index_ut)?;
+    p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa.to_string_lossy());
+
+    let kezdet = Instant::now();
+    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), varakozas.as_ref(), None)
+        .map_err(|hiba| hiba.to_string())?;
+    let osszesen = kezdet.elapsed();
+
+    let _ = felold_ki.send(());
+    index_zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szál pánikolt")?;
+    if let Some(varakozas) = varakozas {
+        varakozas.kivar();
+    }
+
+    assert!(
+        osszesen >= Duration::from_millis(1900),
+        "a menüpontos kilépés nem várta ki a határidőt: {osszesen:?}"
+    );
+    assert!(
+        osszesen <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO,
+        "a menüpontos kilépés túllépte a határidőt: {osszesen:?}"
+    );
+    Ok(())
+}
+
+/// #664, lelet 1.4: a bezárási esemény és az eseményhurok utáni kör együtt sem vár tovább a
+/// határidőnél, akkor sem, ha a kettő között új megnyitás érkezik.
+#[test]
+fn a_ket_kilepesi_kor_egyutt_sem_var_tovabb_a_hataridonel_664() -> Result<(), String> {
+    let p = Proba::uj("kilepes_ket_kor_kozos_hatarido", alap_mappak(), &[])?;
+    let elso = PathBuf::from("/teszt/keptar/zeta");
+    let masodik = PathBuf::from("/teszt/Kepek/nyar");
+    let kep = masodik.join("kesoi.jpg");
+    olvasatlan_mappa_elokeszites(&p, &elso)?;
+    olvasatlan_mappa_elokeszites(&p, &masodik)?;
+    let (iro, varakozas) = p.kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+    let (felold_ki, index_zarolo) = index_zarolasa(&index_ut)?;
+    p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&elso.to_string_lossy());
+
+    let kezdet = Instant::now();
+    p.app.window().dispatch_event(WindowEvent::CloseRequested);
+    {
+        let mut oldalsav = p.kezelo.oldalsav_kezelo.borrow_mut();
+        oldalsav.uj_kepek_erkeztek(std::slice::from_ref(&kep));
+        oldalsav.olvasatlan_torlese(&masodik.to_string_lossy());
+    }
+    oldalsav_felulet::varj_kilepeskor(iro.as_deref(), varakozas.as_ref(), None);
+    let osszesen = kezdet.elapsed();
+    let mentett = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
+
+    let _ = felold_ki.send(());
+    index_zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szál pánikolt")?;
+    if let Some(varakozas) = varakozas {
+        varakozas.kivar();
+    }
+
+    assert!(
+        osszesen <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO,
+        "a két kör külön határidőt kapott: {osszesen:?}"
+    );
+    assert!(
+        mentett
+            .iter()
+            .any(|tetel| tetel.mappa == masodik && tetel.kepek == [kep.clone()]),
+        "a két kör között érkezett megnyitás a bezárás végére a függő fájlban van: {mentett:?}"
+    );
+    Ok(())
+}

@@ -2,6 +2,9 @@
 
 use super::*;
 
+#[path = "olvasatlan_torles_664_sorok_tesztek.rs"]
+mod sorok;
+
 struct TesztKonyvtar(PathBuf);
 
 impl TesztKonyvtar {
@@ -25,6 +28,21 @@ impl Drop for TesztKonyvtar {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// A függő fájl egy mappájának feldolgozása a mostani pillanatfelvétellel.
+fn feldolgoz(index_ut: &Path, mappa: &Path, kepek: Vec<PathBuf>) -> Result<(), String> {
+    let (_, pillanat) = fuggoben_olvasott_pillanatfelvetel(index_ut);
+    fuggoben_olvasott_torol(
+        index_ut,
+        &[FuggobenOlvasott {
+            mappa: mappa.to_path_buf(),
+            kepek,
+            ujabb_kep: false,
+        }],
+        pillanat,
+    )
+    .map_err(|hiba| hiba.to_string())
 }
 
 #[test]
@@ -149,7 +167,7 @@ fn olvasatlan_ujabb_megnyitas_kilep_ujraindul_es_az_indexben_olvasott_marad_664(
 }
 
 #[test]
-fn olvasatlan_torles_az_osszevont_mappasor_minden_regi_kepevel_egyutt_kikerul_664(
+fn olvasatlan_torles_az_osszevont_mappasorbol_csak_a_feldolgozott_kepet_veszi_ki_664(
 ) -> Result<(), String> {
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
@@ -161,18 +179,20 @@ fn olvasatlan_torles_az_osszevont_mappasor_minden_regi_kepevel_egyutt_kikerul_66
     fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![masodik_kep.clone()])])
         .map_err(|hiba| hiba.to_string())?;
 
-    fuggoben_olvasott_torol(
-        &index_ut,
-        &[FuggobenOlvasott {
+    feldolgoz(&index_ut, &mappa, vec![masodik_kep])?;
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
             mappa: mappa.clone(),
-            kepek: vec![masodik_kep],
+            kepek: vec![elso_kep.clone()],
             ujabb_kep: false,
         }],
-    )
-    .map_err(|hiba| hiba.to_string())?;
+        "a még fel nem dolgozott kép sora megmarad"
+    );
+    feldolgoz(&index_ut, &mappa, vec![elso_kep])?;
     assert!(
-        fuggoben_olvasott_beolvas(&index_ut).is_empty(),
-        "a teljesen olvasottra állított mappa összes korábbi összevont sora kikerül a TSV-ből"
+        !fuggoben_olvasott_ut(&index_ut).exists(),
+        "ha minden kép feldolgozott, a mappa sora kikerül"
     );
     Ok(())
 }
@@ -185,17 +205,23 @@ fn olvasatlan_ujabb_kep_jeloles_megnyitas_utan_megmarad_664() -> Result<(), Stri
     let index_ut = konyvtar.0.join("index.sqlite");
     let mappa = konyvtar.0.join("uj_kep_utan_is_olvasatlan");
     let kep = mappa.join("a.jpg");
+    let uj_kep = mappa.join("b.jpg");
     std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
     std::fs::write(&kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    std::fs::write(&uj_kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
     let mappa_adat = Mappa {
         ut: mappa.clone(),
         nev: "uj_kep_utan_is_olvasatlan".to_owned(),
-        fotok: vec![Foto {
-            ut: kep.clone(),
-            meret: 8,
-            mtime_ns: 1,
-        }],
+        fotok: [&kep, &uj_kep]
+            .into_iter()
+            .map(|ut| Foto {
+                ut: ut.clone(),
+                meret: 8,
+                mtime_ns: 1,
+            })
+            .collect(),
     };
+    // az új képet a figyelő már beindexelte: újraindításkor csak az `U` jelző védi a mappát
     let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
     index
         .frissit(std::slice::from_ref(&mappa_adat))
@@ -205,70 +231,65 @@ fn olvasatlan_ujabb_kep_jeloles_megnyitas_utan_megmarad_664() -> Result<(), Stri
         .map_err(|hiba| hiba.to_string())?;
     drop(index);
 
-    // A megnyitás mentése jelöletlen, majd az utána érkező kép U jelzést tesz rá.
+    // a megnyitás mentése jelöletlen, a pillanatfelvétel után érkező kép `U` jelzést tesz rá
     fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![kep.clone()])])
         .map_err(|hiba| hiba.to_string())?;
-    fuggoben_olvasott_ujabb_kep_jelol(
-        &index_ut,
-        &[FuggobenOlvasott {
-            mappa: mappa.clone(),
-            kepek: vec![kep.clone()],
-            ujabb_kep: true,
-        }],
-    )
-    .map_err(|hiba| hiba.to_string())?;
-    fuggoben_olvasott_torol(
-        &index_ut,
-        &[FuggobenOlvasott {
-            mappa: mappa.clone(),
-            kepek: vec![kep],
-            ujabb_kep: false,
-        }],
-    )
-    .map_err(|hiba| hiba.to_string())?;
+    let (_, pillanat) = fuggoben_olvasott_pillanatfelvetel(&index_ut);
+    let megnyitas = FuggobenOlvasott {
+        mappa: mappa.clone(),
+        kepek: vec![kep],
+        ujabb_kep: false,
+    };
+    let jelolt = FuggobenOlvasott {
+        ujabb_kep: true,
+        ..megnyitas.clone()
+    };
+    fuggoben_olvasott_ujabb_kep_jelol(&index_ut, std::slice::from_ref(&jelolt))
+        .map_err(|hiba| hiba.to_string())?;
+    fuggoben_olvasott_torol(&index_ut, &[megnyitas], pillanat).map_err(|hiba| hiba.to_string())?;
 
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),
-        vec![FuggobenOlvasott {
-            mappa: mappa.clone(),
-            kepek: vec![mappa.join("a.jpg")],
-            ujabb_kep: true,
-        }],
-        "a később érkező U jelzés felülírja a megnyitás törlését"
+        vec![jelolt],
+        "a később érkező U jelzést a megnyitás törlése nem viheti el"
     );
     let mut albumok = crate::albumok_olvasas::AlbumForras::uj(&konyvtar.0);
     albumok.olvas(&[mappa_adat]);
     assert!(
         albumok.indulo_olvasatlan().contains(&mappa),
-        "a jelöletlen megnyitás után érkező új kép újra olvasatlanná teszi a mappát"
+        "a jelölt mappa a már beindexelt új kép mellett is olvasatlan marad"
     );
     Ok(())
 }
 
 #[test]
-fn olvasatlan_ures_keplista_torli_a_regi_mappasort_664() -> Result<(), String> {
+fn olvasatlan_ures_feldolgozas_csak_a_kep_nelkuli_sort_torli_664() -> Result<(), String> {
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
-    let mappa = konyvtar.0.join("megnyitott mappa");
-    let regi_kep = mappa.join("a.jpg");
-    fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![regi_kep])])
-        .map_err(|hiba| hiba.to_string())?;
-
-    fuggoben_olvasott_torol(
+    let kepes = konyvtar.0.join("kepes mappa");
+    let kep_nelkuli = konyvtar.0.join("kep nelkul megnyitott mappa");
+    let regi_kep = kepes.join("a.jpg");
+    fuggoben_olvasott_ir(
         &index_ut,
-        &[FuggobenOlvasott {
-            mappa: mappa.clone(),
-            kepek: Vec::new(),
-            ujabb_kep: false,
-        }],
+        &[
+            (kepes.clone(), vec![regi_kep.clone()]),
+            (kep_nelkuli.clone(), Vec::new()),
+        ],
     )
     .map_err(|hiba| hiba.to_string())?;
 
-    assert!(
-        !fuggoben_olvasott_ut(&index_ut).exists(),
-        "az üres képlistával feldolgozott mappa régi bejegyzése is törlődik"
+    feldolgoz(&index_ut, &kep_nelkuli, Vec::new())?;
+    feldolgoz(&index_ut, &kepes, Vec::new())?;
+
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa: kepes,
+            kepek: vec![regi_kep],
+            ujabb_kep: false,
+        }],
+        "az üres feldolgozás a még fel nem dolgozott képet nem dobhatja el"
     );
-    assert!(fuggoben_olvasott_beolvas(&index_ut).is_empty());
     Ok(())
 }
 
@@ -350,25 +371,47 @@ fn olvasatlan_kilepo_munkat_indit_ketszer_a_keso_mentest_megvarja_664() -> Resul
     Ok(())
 }
 
+/// Lelet 1.3: a második kör a valódi `torol_mappat` úton érkező, kép nélküli megnyitást is menti,
+/// a még futó törlőszálat megvárja, és nem indít új indexmunkát.
 #[test]
-fn olvasatlan_kilepesi_varakozas_masodik_hivasa_nem_indit_munkat_664() -> Result<(), String> {
+fn olvasatlan_masodik_kilepesi_kor_a_kep_nelkuli_megnyitast_menti_es_a_szalat_megvarja_664(
+) -> Result<(), String> {
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
-    let varakozas = OlvasatlanTorlesVarakozas::uj(index_ut.clone());
-    varakozas.aktiv_novel();
+    let mappa = konyvtar.0.join("keson-megnyitott");
+    let (ki, _be) = std::sync::mpsc::channel();
+    let mut torlo = OlvasatlanTorlo::uj(index_ut.clone(), ki);
+    let varakozas = torlo.varakozas();
     assert_eq!(
         varakozas.varj_kilepeskor(Duration::ZERO),
-        Some(false),
-        "az első kilépési várakozás kifutott"
+        None,
+        "az első körben nincs munka"
     );
-    varakozas.munka_kesz();
-    assert_eq!(varakozas.varj_kilepeskor(Duration::ZERO), None);
-    let aktiv = *varakozas
-        .aktiv
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    assert_eq!(aktiv, 0, "üres második körben nem indul háttérmunka");
+
+    let sor = index_sor::sorra_var(&index_ut);
+    torlo.torol(mappa.clone());
+    let indexmunkak = varakozas.teszt_kilepo_munkak_szama();
+    assert_eq!(
+        varakozas.varj_kilepeskor(Duration::from_secs(2)),
+        Some(false),
+        "a második kör a még futó törlőszálat megvárja"
+    );
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa,
+            kepek: Vec::new(),
+            ujabb_kep: false,
+        }],
+        "a kép nélküli késői megnyitás a függő fájlba kerül"
+    );
+    assert_eq!(
+        varakozas.teszt_kilepo_munkak_szama(),
+        indexmunkak,
+        "a második kör nem indít új kilépő indexmunkát"
+    );
+    drop(sor);
+    varakozas.kivar();
     Ok(())
 }
 
@@ -608,46 +651,64 @@ fn olvasatlan_kilepeskor_a_nem_indexelt_mappa_megmarad_a_sikeres_mellett_664() -
 fn olvasatlan_torles_a_bent_marado_mappa_u_jelzojet_megtartja_664() -> Result<(), String> {
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
-    let feldolgozott = konyvtar.0.join("feldolgozott");
-    let bent_marado = konyvtar.0.join("bent-marado");
-    let feldolgozott_kep = feldolgozott.join("a.jpg");
-    let bent_marado_kep = bent_marado.join("b.jpg");
+    let kesobb_jelolt = konyvtar.0.join("a-kesobb-jelolt");
+    let reszben = konyvtar.0.join("b-reszben-indexelt");
+    let kesobbi = [kesobb_jelolt.join("a.jpg"), kesobb_jelolt.join("b.jpg")];
+    let reszleges = [reszben.join("c.jpg"), reszben.join("d.jpg")];
     fuggoben_olvasott_ir(
         &index_ut,
         &[
-            (feldolgozott.clone(), vec![feldolgozott_kep.clone()]),
-            (bent_marado.clone(), vec![bent_marado_kep.clone()]),
+            (kesobb_jelolt.clone(), kesobbi.to_vec()),
+            (reszben.clone(), reszleges.to_vec()),
         ],
     )
     .map_err(|hiba| hiba.to_string())?;
+    let (_, pillanat) = fuggoben_olvasott_pillanatfelvetel(&index_ut);
+    // ugyanarra a mappára a pillanatfelvétel után érkezik `U`
     fuggoben_olvasott_ujabb_kep_jelol(
         &index_ut,
         &[FuggobenOlvasott {
-            mappa: bent_marado.clone(),
-            kepek: vec![bent_marado_kep.clone()],
+            mappa: kesobb_jelolt.clone(),
+            kepek: kesobbi.to_vec(),
             ujabb_kep: true,
         }],
     )
     .map_err(|hiba| hiba.to_string())?;
 
+    // az egyik tétel jelöletlen megnyitás, a másiknál a feldolgozás talált újabb képet
     fuggoben_olvasott_torol(
         &index_ut,
-        &[FuggobenOlvasott {
-            mappa: feldolgozott,
-            kepek: vec![feldolgozott_kep],
-            ujabb_kep: false,
-        }],
+        &[
+            FuggobenOlvasott {
+                mappa: kesobb_jelolt.clone(),
+                kepek: vec![kesobbi[0].clone()],
+                ujabb_kep: false,
+            },
+            FuggobenOlvasott {
+                mappa: reszben.clone(),
+                kepek: vec![reszleges[0].clone()],
+                ujabb_kep: true,
+            },
+        ],
+        pillanat,
     )
     .map_err(|hiba| hiba.to_string())?;
 
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),
-        vec![FuggobenOlvasott {
-            mappa: bent_marado,
-            kepek: vec![bent_marado_kep],
-            ujabb_kep: true,
-        }],
-        "a feldolgozott másik mappa eltűnik, a bent maradó kép U jelzője megmarad"
+        vec![
+            FuggobenOlvasott {
+                mappa: kesobb_jelolt,
+                kepek: kesobbi.to_vec(),
+                ujabb_kep: true,
+            },
+            FuggobenOlvasott {
+                mappa: reszben,
+                kepek: vec![reszleges[1].clone()],
+                ujabb_kep: true,
+            },
+        ],
+        "a később jelölt mappa sora érintetlen, a maradék sor megtartja az U jelzőt"
     );
     Ok(())
 }

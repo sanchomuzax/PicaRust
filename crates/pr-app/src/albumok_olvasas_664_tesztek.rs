@@ -149,3 +149,95 @@ fn ures_feldolgozott_kotegnel_az_albumindexeles_nem_irja_ujra_a_tsvt_664() -> Re
     );
     Ok(())
 }
+
+/// A függő fájl mappák szerint rendezve, a mappa, a képek és az `U` jelző hármasaként.
+fn fuggo_sorok(index_ut: &std::path::Path) -> Vec<(PathBuf, Vec<PathBuf>, bool)> {
+    let mut sorok: Vec<_> = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(index_ut)
+        .into_iter()
+        .map(|tetel| (tetel.mappa, tetel.kepek, tetel.ujabb_kep))
+        .collect();
+    sorok.sort();
+    sorok
+}
+
+/// Lelet 1.1: az indexolvasás sem dobja el a még nem indexelt kép sorát.
+#[test]
+fn az_indexolvasas_a_meg_nem_indexelt_kepet_a_sorban_hagyja_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mappa = gyoker.mappa("mappa")?;
+    let mappak = [mappa.clone()];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    let mut albumok = AlbumForras::uj(&gyorstar);
+    albumok.olvas(&mappak);
+    let indexelt = mappa.fotok[0].ut.clone();
+    let nem_indexelt = mappa.ut.join("z.jpg");
+    crate::olvasatlan_torles::tesztek::teszt_fuggoben_olvasott_ir(
+        &index_ut,
+        &[(mappa.ut.clone(), vec![indexelt, nem_indexelt.clone()])],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    albumok.olvas(&mappak);
+
+    assert_eq!(
+        fuggo_sorok(&index_ut),
+        vec![(mappa.ut, vec![nem_indexelt], false)]
+    );
+    Ok(())
+}
+
+/// Lelet 1.2: a beolvasás és a törlés között hozzáírt kép és megnyitás megmarad, a régi `U`
+/// jelzős mappánál is.
+#[test]
+fn az_indexolvasas_kozben_hozzairt_kep_es_megnyitas_megmarad_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mut kepes = gyoker.mappa("a-kepes")?;
+    let jelolt = gyoker.mappa("b-jelolt")?;
+    let kesoi = kepes.ut.join("b.jpg");
+    std::fs::write(&kesoi, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    kepes.fotok.push(Foto {
+        ut: kesoi.clone(),
+        meret: 8,
+        mtime_ns: 2,
+    });
+    let mappak = [kepes.clone(), jelolt.clone()];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    let mut albumok = AlbumForras::uj(&gyorstar);
+    albumok.olvas(&mappak);
+    let jelolt_kepek: Vec<PathBuf> = jelolt.fotok.iter().map(|foto| foto.ut.clone()).collect();
+    crate::olvasatlan_torles::tesztek::teszt_fuggoben_olvasott_ir(
+        &index_ut,
+        &[
+            (kepes.ut.clone(), vec![kepes.fotok[0].ut.clone()]),
+            (jelolt.ut.clone(), jelolt_kepek.clone()),
+        ],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
+        &index_ut,
+        &[crate::olvasatlan_torles::FuggobenOlvasott {
+            mappa: jelolt.ut.clone(),
+            kepek: jelolt_kepek,
+            ujabb_kep: true,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    crate::albumok_olvasas::teszt_kozbeni_iras(vec![
+        (kepes.ut.clone(), vec![kesoi.clone()]),
+        (jelolt.ut.clone(), Vec::new()),
+    ]);
+    albumok.olvas(&mappak);
+
+    assert_eq!(
+        fuggo_sorok(&index_ut),
+        vec![
+            (kepes.ut, vec![kesoi], false),
+            (jelolt.ut, Vec::new(), false),
+        ],
+        "csak a beolvasáskor látott rész kerül ki, a közben írt megnyitás marad"
+    );
+    Ok(())
+}
