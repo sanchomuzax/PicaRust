@@ -45,6 +45,8 @@ mod parbeszed;
 #[path = "gyujtemeny_jelszo_szovegek.rs"]
 mod szovegek;
 
+pub(crate) use hash::Sha256Folyam;
+
 pub use ajanlat::{
     AjanlatElem, AjanlatLezaras, AjanlatValasz, JelszoAjanlat, MappaParancs,
     AJANLAT_BEALLITAS_KULCS, AJANLAT_NEMITO_ERTEK,

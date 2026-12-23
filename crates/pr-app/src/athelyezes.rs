@@ -332,6 +332,11 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
     Ok(())
 }
 
+/// Egy kép áthelyezése a kísérőivel és az ini-szakaszával, valódi lemezműveletekkel.
+pub(crate) fn kep_athelyezese_fajl(forras: &Path, cel: &Path) -> Result<(), String> {
+    kep_athelyezese(forras, cel, &Muveletek::valodi())
+}
+
 #[cfg(test)]
 #[path = "athelyezes_tesztek.rs"]
 pub(crate) mod tesztek;

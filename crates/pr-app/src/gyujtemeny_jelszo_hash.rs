@@ -212,6 +212,67 @@ pub(super) fn hexa(adat: &[u8]) -> String {
     adat.iter().map(|bajt| format!("{bajt:02x}")).collect()
 }
 
+/// Darabokban érkező adat SHA-256 kivonata. Itt csak bájtok vannak: a fájlt a hívó olvassa.
+#[derive(Debug, Clone)]
+pub(crate) struct Sha256Folyam {
+    allapot: [u32; 8],
+    /// A már tömörített teljes blokkok hossza bájtban.
+    elotte: usize,
+    /// A még be nem telt blokk eleje.
+    maradek: Vec<u8>,
+}
+
+impl Sha256Folyam {
+    pub(crate) fn uj() -> Self {
+        Self {
+            allapot: SHA_KEZDET,
+            elotte: 0,
+            maradek: Vec::with_capacity(BLOKK),
+        }
+    }
+
+    /// Az eddigi adat az `adat` bájtjaival folytatva.
+    #[must_use]
+    pub(crate) fn bovitve(self, adat: &[u8]) -> Self {
+        let Self {
+            mut allapot,
+            mut elotte,
+            mut maradek,
+        } = self;
+        let mut szelet = adat;
+        if !maradek.is_empty() {
+            let atvesz = (BLOKK - maradek.len()).min(szelet.len());
+            maradek.extend_from_slice(&szelet[..atvesz]);
+            szelet = &szelet[atvesz..];
+            if let Ok(blokk) = <&[u8; BLOKK]>::try_from(maradek.as_slice()) {
+                allapot = sha_tomorit(allapot, sha_szavak(blokk));
+                elotte += BLOKK;
+                maradek.clear();
+            }
+        }
+        let (blokkok, vege) = szelet.as_chunks::<BLOKK>();
+        for blokk in blokkok {
+            allapot = sha_tomorit(allapot, sha_szavak(blokk));
+            elotte += BLOKK;
+        }
+        maradek.extend_from_slice(vege);
+        Self {
+            allapot,
+            elotte,
+            maradek,
+        }
+    }
+
+    /// A kivonat kisbetűs hexa alakban.
+    pub(crate) fn hexa(self) -> String {
+        hexa(&sha_bajtok(sha_befejez(
+            self.allapot,
+            &self.maradek,
+            self.elotte,
+        )))
+    }
+}
+
 pub(super) fn base64(adat: &[u8]) -> String {
     let mut ki = String::with_capacity(adat.len().div_ceil(3) * 4);
     for harmas in adat.chunks(3) {

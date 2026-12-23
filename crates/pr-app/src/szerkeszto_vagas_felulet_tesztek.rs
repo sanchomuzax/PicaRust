@@ -148,6 +148,7 @@ impl VagasProba {
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             athelyezes: Default::default(),
             importalas,
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
             &app,

@@ -682,6 +682,9 @@ pub fn png_osszevetese(
 }
 
 #[cfg(test)]
+#[path = "duplikatum_kepernyokep_tesztek.rs"]
+mod duplikatum_tesztek;
+#[cfg(test)]
 #[path = "importalas_kepernyokep_tesztek.rs"]
 mod importalas_meres_tesztek;
 #[cfg(test)]

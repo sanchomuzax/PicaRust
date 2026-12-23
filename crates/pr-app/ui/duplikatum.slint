@@ -1,0 +1,520 @@
+// A Duplikátum-kereső párbeszéd (#630, PicasaPy `DedupDialog.qml`).
+
+import { PicasaGomb } from "parbeszed-elemek.slint";
+
+export struct DuplikatumKep {
+    ut: string,
+    nev: string,
+    belyegkep: image,
+}
+
+export struct DuplikatumCsoport {
+    cim: string,
+    kivalasztott: int,
+    kepek: [DuplikatumKep],
+}
+
+export global DuplikatumAllapot {
+    in-out property <bool> nyitva: false;
+    in-out property <int> hatokor-index: 1;
+    in property <string> kijeloles-felirat: "Kijelölt képek (nincs)";
+    in property <bool> keres-folyamatban: false;
+    in property <string> haladas-szoveg: "";
+    in property <float> haladas-arany: 0.0;
+    in property <string> hiba-szoveg: "";
+    // a PicasaPy feltétele: nem fut keresés, és nincs csoport (`DedupDialog.qml`)
+    out property <bool> nincs-talalat: !self.keres-folyamatban && self.csoportok.length == 0;
+    in property <[DuplikatumCsoport]> csoportok;
+
+    callback nyitas-kerve();
+    callback hatokor-valtozott(int);
+    callback kereses-kerve();
+    callback megse-kerve();
+    callback megtartando-kivalasztva(int, int);
+    callback duplikatumok-mappaba-kerve(int);
+    callback lomtari-torles-kerve(int);
+    callback bezaras-kerve();
+}
+
+component DuplikatumValaszto inherits Rectangle {
+    in property <string> kijelolt-szoveg;
+    in property <bool> engedelyezett: true;
+    in-out property <bool> lenyitva: false;
+    callback valasztva(int);
+
+    height: 21px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: root.engedelyezett ? #ababab : #c9c9c9;
+    background: root.engedelyezett
+        ? @linear-gradient(180deg, #fefefe 0%, #efefef 100%)
+        : @linear-gradient(180deg, #f3f3f3 0%, #ececec 100%);
+
+    Text {
+        x: 7px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 24px;
+        text: root.kijelolt-szoveg;
+        font-size: 11px;
+        color: root.engedelyezett ? #1c1b19 : #9a9894;
+        overflow: elide;
+    }
+
+    Image {
+        x: parent.width - 14px;
+        y: (parent.height - self.height) / 2;
+        width: 7px;
+        height: 4px;
+        source: @image-url("nyil-le.svg");
+        colorize: root.engedelyezett ? #444444 : #9a9894;
+    }
+
+    TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.lenyitva = !root.lenyitva; }
+    }
+}
+
+component DuplikatumGorgetsav inherits Rectangle {
+    in property <length> tartalom;
+    in property <length> lathato;
+    in-out property <length> gorgetes;
+
+    private property <length> huvelyk: root.tartalom > 0px
+        ? min(root.height, max(24px, root.height * (root.lathato / root.tartalom)))
+        : root.height;
+    private property <length> legtobb: max(1px, root.tartalom - root.lathato);
+    private property <float> arany: clamp(-root.gorgetes / root.legtobb, 0, 1);
+
+    width: 10px;
+    background: #dcdcdc;
+
+    TouchArea {
+        clicked => {
+            root.gorgetes = self.mouse-y < thumb.y
+                ? min(0px, root.gorgetes + root.lathato)
+                : max(-root.legtobb, root.gorgetes - root.lathato);
+        }
+    }
+
+    thumb := Rectangle {
+        x: 0px;
+        y: (root.height - root.huvelyk) * root.arany;
+        width: 10px;
+        height: root.huvelyk;
+        border-radius: 5px;
+        background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
+
+        TouchArea {
+            moved => {
+                if (self.pressed && root.height > root.huvelyk) {
+                    root.gorgetes = clamp(
+                        root.gorgetes - (self.mouse-y - self.pressed-y)
+                            * (root.legtobb / (root.height - root.huvelyk)),
+                        -root.legtobb,
+                        0px
+                    );
+                }
+            }
+        }
+    }
+}
+
+export component DuplikatumParbeszed inherits Rectangle {
+    private property <bool> hatokor-lenyitva: false;
+
+    function aktualis-hatokor-szoveg() -> string {
+        if (DuplikatumAllapot.hatokor-index == 0) {
+            return DuplikatumAllapot.kijeloles-felirat;
+        }
+        if (DuplikatumAllapot.hatokor-index == 2) {
+            return "Teljes könyvtár";
+        }
+        return "Ez a mappa és az almappái";
+    }
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+        TouchArea {
+            scroll-event(esemeny) => {
+                accept
+            }
+        }
+    }
+
+    panel := Rectangle {
+        x: floor((parent.width - self.width) / 2px) * 1px;
+        y: floor((parent.height - self.height) / 2px) * 1px;
+        width: min(parent.width - 24px, 640px);
+        height: min(parent.height - 24px, 548px);
+        background: #eaeaea;
+
+        Text {
+            x: 8px;
+            y: 0px;
+            width: parent.width - 16px;
+            height: 28px;
+            vertical-alignment: center;
+            text: "Duplikátum-kereső";
+            font-weight: 700;
+            color: #1c1b19;
+        }
+
+        Rectangle {
+            x: 0px;
+            y: 27px;
+            width: parent.width;
+            height: 1px;
+            background: #cdcdcd;
+        }
+
+        tartalom := Rectangle {
+            x: 0px;
+            y: 28px;
+            width: parent.width;
+            height: parent.height - 28px;
+
+            private property <length> figyelmeztetes-alatti-y: DuplikatumAllapot.hatokor-index == 2 ? 127px : 89px;
+            private property <length> folyamat-alatti-y: DuplikatumAllapot.keres-folyamatban ? self.figyelmeztetes-alatti-y + 49px : self.figyelmeztetes-alatti-y;
+            private property <length> hiba-alatti-y: DuplikatumAllapot.hiba-szoveg != "" ? self.folyamat-alatti-y + hiba-szoveg-elem.height + 8px : self.folyamat-alatti-y;
+            private property <length> lista-teteje-y: DuplikatumAllapot.nincs-talalat ? self.hiba-alatti-y + 25px : self.hiba-alatti-y;
+
+            // Nyitó magyarázó szöveg
+            Text {
+                x: 10px;
+                y: 10px;
+                width: parent.width - 20px;
+                text: "Duplikált és hasonló képek csoportjai. Válaszd ki csoportonként, melyiket tartod meg; a többi áthelyezhető a \"Duplikátumok\" mappába, vagy törölhető.";
+                font-size: 12px;
+                color: #7a776f;
+                wrap: word-wrap;
+            }
+
+            // Hatókör és Keresés sor
+            Text {
+                x: 10px;
+                y: 52px;
+                height: 29px;
+                vertical-alignment: center;
+                text: "Keresés helye:";
+                font-size: 12px;
+                color: #1c1b19;
+            }
+
+            hatokor-mezo := DuplikatumValaszto {
+                x: 98px;
+                y: 56px;
+                width: 260px;
+                kijelolt-szoveg: root.aktualis-hatokor-szoveg();
+                engedelyezett: !DuplikatumAllapot.keres-folyamatban;
+                lenyitva <=> root.hatokor-lenyitva;
+            }
+
+            kereses-gomb := PicasaGomb {
+                x: parent.width - 10px - self.width;
+                y: 52px;
+                width: DuplikatumAllapot.keres-folyamatban ? 147px : 152px;
+                height: 29px;
+                felirat: DuplikatumAllapot.keres-folyamatban
+                    ? "Keresés folyamatban…"
+                    : "Duplikátumok keresése";
+                engedelyezett: !DuplikatumAllapot.keres-folyamatban;
+                kattintva => {
+                    root.hatokor-lenyitva = false;
+                    DuplikatumAllapot.kereses-kerve();
+                }
+            }
+
+            // Teljes könyvtár figyelmeztetés
+            Text {
+                visible: DuplikatumAllapot.hatokor-index == 2;
+                x: 10px;
+                y: 89px;
+                width: parent.width - 20px;
+                text: "A teljes könyvtár átvizsgálása minden képet beolvas - több tízezer fotónál ez sokáig is tarthat. Bármikor megszakítható, és a következő keresés a már elemzett képeknél folytatódik.";
+                font-size: 11px;
+                color: #5a5750;
+                wrap: word-wrap;
+            }
+
+            // Folyamatjelző sáv és Mégse gomb
+            folyamat-sav := Rectangle {
+                visible: DuplikatumAllapot.keres-folyamatban;
+                x: 10px;
+                y: tartalom.figyelmeztetes-alatti-y;
+                width: parent.width - 20px;
+                height: 41px;
+                background: transparent;
+
+                Text {
+                    x: 0px;
+                    y: 6px;
+                    width: parent.width - 65px;
+                    height: 17px;
+                    vertical-alignment: center;
+                    text: DuplikatumAllapot.haladas-szoveg;
+                    font-size: 12px;
+                    color: #7a776f;
+                    overflow: elide;
+                }
+
+                megse-gomb := PicasaGomb {
+                    x: parent.width - self.width;
+                    y: 0px;
+                    width: 57px;
+                    height: 29px;
+                    felirat: "Mégse";
+                    kattintva => { DuplikatumAllapot.megse-kerve(); }
+                }
+
+                Rectangle {
+                    x: 0px;
+                    y: 33px;
+                    width: parent.width;
+                    height: 8px;
+                    border-radius: 4px;
+                    border-width: 1px;
+                    border-color: #cdcdcd;
+                    background: #dddddd;
+                    clip: true;
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        height: parent.height;
+                        width: parent.width * clamp(DuplikatumAllapot.haladas-arany, 0.0, 1.0);
+                        border-radius: 4px;
+                        background: #3b8f00;
+                    }
+                }
+            }
+
+            // Hibaüzenet
+            hiba-szoveg-elem := Text {
+                visible: DuplikatumAllapot.hiba-szoveg != "";
+                x: 10px;
+                y: tartalom.folyamat-alatti-y;
+                width: parent.width - 20px;
+                text: DuplikatumAllapot.hiba-szoveg;
+                font-size: 12px;
+                color: #e04a3f;
+                wrap: word-wrap;
+            }
+
+            // Üres találati üzenet
+            Text {
+                visible: DuplikatumAllapot.nincs-talalat;
+                x: 10px;
+                y: tartalom.hiba-alatti-y;
+                width: parent.width - 20px;
+                text: "Nincs talált duplikátum.";
+                font-size: 12px;
+                color: #7a776f;
+            }
+
+            // Csoportok listája görgetéssel
+            csoport-flick := Rectangle {
+                x: 10px;
+                y: tartalom.lista-teteje-y;
+                width: parent.width - 20px;
+                height: parent.height - 47px - self.y;
+                clip: true;
+                background: transparent;
+
+                flick := Flickable {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    viewport-height: DuplikatumAllapot.csoportok.length * 172px - (DuplikatumAllapot.csoportok.length > 0 ? 10px : 0px);
+                    interactive: true;
+
+                    // a Flickable csak egérműveletnél igazít a határhoz: rövidülő listánál kézzel kell
+                    function hatarhoz() {
+                        self.viewport-y = clamp(self.viewport-y, min(0px, self.height - self.viewport-height), 0px);
+                    }
+                    changed viewport-height => { self.hatarhoz(); }
+                    changed height => { self.hatarhoz(); }
+
+                    for csoport[csoport-index] in DuplikatumAllapot.csoportok: Rectangle {
+                        x: 0px;
+                        y: csoport-index * 172px;
+                        width: flick.width;
+                        height: 162px;
+                        background: #ffffff;
+                        border-width: 1px;
+                        border-color: #cdcdcd;
+                        border-radius: 3px;
+
+                        Text {
+                            x: 8px;
+                            y: 8px;
+                            width: parent.width - 16px;
+                            height: 17px;
+                            vertical-alignment: center;
+                            text: csoport.cim;
+                            font-size: 12px;
+                            color: #1c1b19;
+                        }
+
+                        // Bélyegképek sorban (legfeljebb az elférő darabok, vízszintes elrendezésben)
+                        Flickable {
+                            x: 8px;
+                            y: 31px;
+                            width: parent.width - 16px;
+                            height: 88px;
+                            viewport-width: csoport.kepek.length * 78px - (csoport.kepek.length > 0 ? 6px : 0px);
+
+                            for kep[kep-index] in csoport.kepek: Rectangle {
+                                x: kep-index * 78px;
+                                y: 0px;
+                                width: 72px;
+                                height: 88px;
+                                background: transparent;
+
+                                Rectangle {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: 72px;
+                                    height: 72px;
+                                    background: #ffffff;
+                                    border-width: kep-index == csoport.kivalasztott ? 3px : 1px;
+                                    border-color: kep-index == csoport.kivalasztott ? #009eff : #d9d9d9;
+
+                                    Image {
+                                        x: 3px;
+                                        y: 3px;
+                                        width: parent.width - 6px;
+                                        height: parent.height - 6px;
+                                        source: kep.belyegkep;
+                                        image-fit: contain;
+                                    }
+
+                                    TouchArea {
+                                        clicked => {
+                                            DuplikatumAllapot.megtartando-kivalasztva(csoport-index, kep-index);
+                                        }
+                                    }
+                                }
+
+                                // A PicasaPy névmezője 72 px. A Slint a betűk helyét lefelé vágja, a Qt
+                                // kerekít: az 1 px-szel szélesebb mező fél képpontot tol a szövegen, így
+                                // a vágás kerekítéssé válik. A szöveg 1 px-szel lejjebb ül, mint a Slint
+                                // alaphelyzete. A mért képen így esik egybe a PicasaPy-val.
+                                Text {
+                                    x: 0px;
+                                    y: 75px;
+                                    width: 73px;
+                                    height: 13px;
+                                    // a hosszú nevet a Rust már középen rövidítette (`ElideMiddle`)
+                                    text: kep.nev;
+                                    font-size: 10px;
+                                    color: #7a776f;
+                                    horizontal-alignment: center;
+                                    overflow: clip;
+                                }
+                            }
+                        }
+
+                        PicasaGomb {
+                            x: 8px;
+                            y: 125px;
+                            width: 278px;
+                            height: 29px;
+                            felirat: "Többi áthelyezése a \"Duplikátumok\" mappába";
+                            kattintva => {
+                                DuplikatumAllapot.duplikatumok-mappaba-kerve(csoport-index);
+                            }
+                        }
+
+                        PicasaGomb {
+                            x: 294px;
+                            y: 125px;
+                            width: 148px;
+                            height: 29px;
+                            felirat: "Többi törlése a Kukába";
+                            kattintva => {
+                                DuplikatumAllapot.lomtari-torles-kerve(csoport-index);
+                            }
+                        }
+                    }
+                }
+
+                DuplikatumGorgetsav {
+                    visible: flick.viewport-height > csoport-flick.height;
+                    x: parent.width - 10px;
+                    y: 0px;
+                    height: parent.height;
+                    tartalom: flick.viewport-height;
+                    lathato: csoport-flick.height;
+                    gorgetes <=> flick.viewport-y;
+                }
+            }
+
+            // Bezárás gomb jobb alul
+            bezaras-gomb := PicasaGomb {
+                x: parent.width - 10px - self.width;
+                y: parent.height - 10px - self.height;
+                width: 65px;
+                height: 29px;
+                felirat: "Bezárás";
+                kattintva => {
+                    root.hatokor-lenyitva = false;
+                    DuplikatumAllapot.bezaras-kerve();
+                }
+            }
+
+            // Nyitott listánál a mellé kattintás csak a listát zárja, a mögötte levő gomb nem hat
+            if root.hatokor-lenyitva: TouchArea {
+                clicked => { root.hatokor-lenyitva = false; }
+                scroll-event(esemeny) => { accept }
+            }
+
+            // Lenyíló hatókör-lista (legfelül a tartalmon belül)
+            if root.hatokor-lenyitva: Rectangle {
+                x: hatokor-mezo.x;
+                y: hatokor-mezo.y + hatokor-mezo.height + 1px;
+                width: hatokor-mezo.width;
+                height: 68px;
+                background: #ffffff;
+                border-width: 1px;
+                border-color: #ababab;
+                border-radius: 2px;
+
+                for opcio[idx] in [
+                    DuplikatumAllapot.kijeloles-felirat,
+                    "Ez a mappa és az almappái",
+                    "Teljes könyvtár",
+                ]: Rectangle {
+                    x: 1px;
+                    y: 1px + idx * 22px;
+                    width: parent.width - 2px;
+                    height: 22px;
+                    background: elem-ta.has-hover
+                        ? #d9eaf7
+                        : idx == DuplikatumAllapot.hatokor-index ? #eef5fb : #ffffff;
+
+                    Text {
+                        x: 6px;
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width - 12px;
+                        text: opcio;
+                        font-size: 11px;
+                        color: #1c1b19;
+                        overflow: elide;
+                    }
+
+                    elem-ta := TouchArea {
+                        clicked => {
+                            DuplikatumAllapot.hatokor-index = idx;
+                            root.hatokor-lenyitva = false;
+                            DuplikatumAllapot.hatokor-valtozott(idx);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

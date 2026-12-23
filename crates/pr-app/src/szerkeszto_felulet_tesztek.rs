@@ -14,9 +14,8 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, ModelRc, PhysicalSize, Rgb8Pixel, VecModel};
 
 use crate::feladat::Sorban;
-use crate::felulet::importalas_felulet::ImportalasKezelo;
-use crate::felulet::kereses_felulet::KeresesKezelo;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
+use crate::felulet::{importalas_felulet::ImportalasKezelo, kereses_felulet::KeresesKezelo};
 use crate::felulet::{racs_felulet, visszahivasok, InduloAllapot, Kezelo};
 use crate::kepernyokep::{kepek_osszevetese, keszit, picasapy_referencia_fajl, KepernyokepCel};
 use crate::kijeloles::Kijeloles;
@@ -127,6 +126,7 @@ impl Proba {
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             athelyezes: Default::default(),
             importalas,
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
         visszahivasok(
             &app,
