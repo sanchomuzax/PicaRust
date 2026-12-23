@@ -38,6 +38,7 @@ pub(crate) fn rejtett_szerint<'a>(
 impl OldalsavKezelo {
     #[cfg(test)]
     pub(crate) fn rejtett_mappak_beallit(&mut self, app: &AppWindow, mappak: HashSet<PathBuf>) {
+        self.aktiv_elrejtesnel(&mappak);
         self.rejtett_mappak = mappak;
         self.frissit_adatok();
         self.szinkronizal(app);
@@ -49,6 +50,7 @@ impl OldalsavKezelo {
         mappak: HashSet<PathBuf>,
         kepek: HashSet<PathBuf>,
     ) {
+        self.aktiv_elrejtesnel(&mappak);
         self.rejtett_mappak = mappak;
         self.rejtett_kepek = kepek;
         self.frissit_adatok();

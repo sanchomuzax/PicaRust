@@ -24,6 +24,8 @@ const NAGY: (u32, u32) = (1920, 1080);
 const KICSI_FORRAS_SZEL: u32 = 1024;
 /// A próbakép (2400x1600) mérete a nagy ablak képterületére dekódolva.
 const NAGY_FORRAS: (u32, u32) = (1551, 1034);
+/// A felére vágott próbakép forrása a nagy ablakban: a fájl teljes mérete (#627).
+const VAGOTT_FORRAS: (u32, u32) = (2400, 1600);
 /// A tesztfordítás lassú képműveletei miatt bőkezű határidő.
 const TURELEM: Duration = Duration::from_secs(60);
 /// Ennyi ideig fut a felület ütemezője, amíg "semmi nem történhet".
@@ -245,7 +247,7 @@ fn nyitott_vagasnal_a_vagatlan_kep_marad_a_keret_alatt_es_a_vagas_a_helyere_keru
     })?;
     assert_eq!(
         vagatlan.dimensions(),
-        NAGY_FORRAS,
+        VAGOTT_FORRAS,
         "nyitott Vágásnál a teljes kép látszik"
     );
 
@@ -262,7 +264,12 @@ fn nyitott_vagasnal_a_vagatlan_kep_marad_a_keret_alatt_es_a_vagas_a_helyere_keru
         vagas.set_sel_van(true);
 
         p.atmeretez(NAGY);
-        p.varj_nagy_nezore(&vagatlan)?;
+        p.varj_sokaig("a vágott kép nagy forrása", |p| {
+            let nezo = p.app.get_nezo_kep().size();
+            p.forras() == Some(VAGOTT_FORRAS)
+                && p.render_kesz()
+                && (nezo.width, nezo.height) == VAGOTT_FORRAS
+        })?;
         assert!(
             p.nezo_kep()? == vagatlan,
             "a keret alatt nem a vágatlan kép van"
@@ -303,6 +310,82 @@ fn nyitott_vagasnal_a_vagatlan_kep_marad_a_keret_alatt_es_a_vagas_a_helyere_keru
             assert!((kapott - vart).abs() < 0.001, "{kapott} != {vart}: {hex}");
         }
         Ok(())
+    })
+}
+
+/// A képterület mérete a nézőben, és ebben a kép illesztett mérete.
+fn kitoltott(p: &VagasProba, kep: (u32, u32)) -> (u32, u32) {
+    let terulet = crate::nezo_kijelzo::fizikai_doboz(
+        p.app.get_nezo_kepterulet_szel(),
+        p.app.get_nezo_kepterulet_mag(),
+        1.0,
+    );
+    crate::nezo_kijelzo::illesztett(kep, terulet)
+}
+
+#[test]
+fn vagott_kep_nyitaskor_kitolti_a_kepteruletet() -> Result<(), String> {
+    let album = album("627-vagott")?;
+    let fotok = [album.foto("kep.jpg", &minta())?];
+    std::fs::write(
+        album.mappa.join(".picasa.ini"),
+        b"[kep.jpg]\r\nfilters=crop64=1,40004000c000c000;\r\ncrop=rect64(40004000c000c000)\r\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let mappa = album.mappa.clone();
+    kulon_szalon(move || {
+        let p = nyit(&mappa, &fotok, KICSI, 0)?;
+        let kep = p.nezo_kep()?.dimensions();
+        let kell = kitoltott(&p, kep);
+        assert!(
+            kep.0 >= kell.0 && kep.1 >= kell.1,
+            "a vágott képet nagyítani kellene: {kep:?} < {kell:?}"
+        );
+
+        // a húzás közbeni, képernyőméretű előnézet is a vágás arányában nagyobb képből készül
+        let (lanc, crop, verzio, eredeti) = {
+            let szerkeszto = p.kezelo.szerkeszto.borrow();
+            (
+                szerkeszto.lanc().to_owned(),
+                szerkeszto.crop().map(str::to_owned),
+                szerkeszto.verzio(),
+                szerkeszto.elonezet().ok_or("nincs forráskép")?,
+            )
+        };
+        let munkas = p.kezelo.szerkeszto_munkas.as_ref().ok_or("nincs munkás")?;
+        munkas.render_kepernyomerettel(0, verzio, eredeti, lanc, crop, (692, 456));
+        assert_eq!(munkas.render_meretek().last(), Some(&(1368, 912)));
+        Ok(())
+    })
+}
+
+#[test]
+fn elfogadott_vagas_utan_nagyobb_forras_toltodik_be() -> Result<(), String> {
+    let album = album("627-elfogadott")?;
+    let fotok = [album.foto("kep.jpg", &minta())?];
+    let mappa = album.mappa.clone();
+    kulon_szalon(move || {
+        let mut p = nyit(&mappa, &fotok, NAGY, 0)?;
+        p.varj_sokaig("a vágatlan kép forrása", |p| {
+            p.forras() == Some(NAGY_FORRAS)
+        })?;
+        p.szerkeszt("crop-enter", 0.0);
+        p.varj_renderre()?;
+        let vagas = p.app.global::<VagasAllapot>();
+        vagas.set_sel_bal(0.25);
+        vagas.set_sel_felso(0.25);
+        vagas.set_sel_szel(0.5);
+        vagas.set_sel_mag(0.5);
+        vagas.set_sel_van(true);
+        // a panel "Alkalmaz" gombja
+        p.kattint(88.0, 413.0);
+        p.varj_sokaig("a vágás nagyobb forrása", |p| {
+            let nezo = p.app.get_nezo_kep().size();
+            p.forras() == Some(VAGOTT_FORRAS)
+                && p.render_kesz()
+                && nezo.width.abs_diff(1200) <= 1
+                && nezo.height.abs_diff(800) <= 1
+        })
     })
 }
 

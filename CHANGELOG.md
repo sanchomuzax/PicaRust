@@ -6,6 +6,18 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.84.0] - 2026-12-23
+
+- Windowson is elérhető a Törlés lemezről: a kép a rendszer Lomtárba kerül, ahonnan visszaállítható. (#600)
+- A saját menüsor-tételek kék feliratot és PicaRust súgóbuborékot kapnak (#680).
+
+## [0.83.0] - 2026-12-23
+
+- Az Átnevezés (F2) párbeszéde egyszerre több képet is átnevez, kérésre a dátummal és a képmérettel a névben (#599).
+- A Mentés másként és a Másolat mentése saját EXIF- és XMP-aláírást ír a másolatba, a forrás felvételi idejével, és a kép tájolása beleég a másolatba (#601).
+- A képnéző felső sávjában megjelenik a Lejátszás, a lapozás és a nézetváltás, a bélyegképsor pedig követi a látható képeket (#609).
+- A szerkesztő bal paneljén a szerkesztett kép RGB-hisztogramja és a fényképezőgép adatai jelennek meg (#611).
+
 ## [0.82.0] - 2026-12-23
 
 - A bezárás teljes mappára törli a régi olvasatlan mentést, és megőrzi az utána érkező új képet (#664).

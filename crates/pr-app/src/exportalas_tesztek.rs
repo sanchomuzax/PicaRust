@@ -220,6 +220,19 @@ fn bejegyzes(tag: u16, tipus: u16, darab: u32, ertek: &[u8]) -> Vec<u8> {
     ki.resize(12, 0);
     ki
 }
+fn tiff_szm(tiff: &[u8], h: usize, n: usize) -> u32 {
+    let mut e = 0;
+    for x in tiff[h..h + n].iter().rev() {
+        e = (e << 8) | u32::from(*x);
+    }
+    e
+}
+fn mezo_hely(tiff: &[u8], ifd: usize, tag: u32) -> Option<usize> {
+    (0..tiff_szm(tiff, ifd, 2) as usize).find_map(|i| {
+        let h = ifd + 2 + i * 12;
+        (tiff_szm(tiff, h, 2) == tag).then_some(h + 8)
+    })
+}
 /// EXIF: Make, tájolás, DateTime az IFD0-ban, tájolás az IFD1-ben (82. bájt).
 fn exif_szegmens(tajolas: u16) -> Vec<u8> {
     let torzs = [
@@ -240,7 +253,7 @@ fn exif_szegmens(tajolas: u16) -> Vec<u8> {
 }
 #[test]
 fn metaadat_atvitel_tajolas_xmp_iptc() -> Result<(), String> {
-    // A várt alak a PicasaPy futtatásából mérve.
+    // A várt alak a PicasaPy export_metadata.py leírása szerint.
     let tar = Tar::uj("metaadat")?;
     kep(&tar.f("alap.jpg"), 640, 480)?;
     let xmp = concat!(
@@ -273,11 +286,27 @@ fn metaadat_atvitel_tajolas_xmp_iptc() -> Result<(), String> {
     let szegmensek = super::metaadat::szegmensek(&kapott);
     let markerek: Vec<u8> = szegmensek.iter().take(5).map(|(m, _)| *m).collect();
     assert_eq!(markerek, [0xE0, 0xE1, 0xE1, 0xED, 0xE1]);
-    // az EXIF tájolása 1, az IFD-lánc elvágva: a forrás bélyegképe (IFD1,
-    // a 82. bájt) nem érhető el, ahogy a PicasaPy sem viszi át
-    let mut vart_exif = exif_szegmens(1);
-    vart_exif[4 + 6 + 46..4 + 6 + 50].fill(0);
-    assert_eq!(szegmensek[1].1, vart_exif.as_slice());
+    // az EXIF tájolása 1, a mezők frissülnek, a Make megmarad, bélyegkép nem megy át
+    let exif = String::from_utf8_lossy(szegmensek[1].1);
+    assert!(
+        exif.contains("TesztKamera") && exif.contains("PicaRust"),
+        "{exif}"
+    );
+    assert!(exif.contains("0220"), "{exif}");
+    let tiff = &szegmensek[1].1[10..];
+    let ifd0 = tiff_szm(tiff, 4, 4) as usize;
+    let darab = tiff_szm(tiff, ifd0, 2) as usize;
+    assert_eq!(tiff_szm(tiff, ifd0 + 2 + darab * 12, 4), 0);
+    let mezo = |tag| mezo_hely(tiff, ifd0, tag);
+    assert_eq!(mezo(0x0112).map(|h| tiff_szm(tiff, h, 2)), Some(1));
+    let d = mezo(0x0132)
+        .map(|h| tiff_szm(tiff, h, 4) as usize)
+        .ok_or("dátum")?;
+    let datum = String::from_utf8_lossy(&tiff[d..d + 19]);
+    assert!(
+        datum.starts_with("20") && !datum.starts_with("2020"),
+        "{datum}"
+    );
     let kapott_xmp = String::from_utf8_lossy(szegmensek[2].1);
     assert!(!kapott_xmp.contains("2020-01-02T03:04:05"), "{kapott_xmp}");
     assert!(kapott_xmp.contains("xmp:ModifyDate=\"20"), "{kapott_xmp}");
@@ -337,5 +366,99 @@ fn metaadat_hibanal_bajtmasolas_es_nem_jpeg_forras() -> Result<(), String> {
         assert!(!friss.contains("2020-01-02"), "{friss}");
         assert_eq!(friss.matches("2026-12-20T07:30:00+01:00").count(), regi.matches("2020-01-02").count());
     }
+    Ok(())
+}
+#[test]
+fn metaadat_hianyzo_exif_letrejon() -> Result<(), String> {
+    let tar = Tar::uj("metaadat-uj")?;
+    kep(&tar.f("alap.jpg"), 640, 480)?;
+    // Csak XMP van, előtte rövid APP1: az új EXIF beszúrása nem tolhatja el az XMP-t
+    let xmp = "<x:xmpmeta><rdf:RDF><rdf:Description xmp:ModifyDate=\"2020-01-02\"/></rdf:RDF></x:xmpmeta>";
+    let xmp_t = [b"http://ns.adobe.com/xap/1.0/\0".as_slice(), xmp.as_bytes()].concat();
+    let xmp_sz = szegmens(0xE1, &xmp_t);
+    let forras = szegmensekkel(
+        &bajtok(&tar.f("alap.jpg"))?,
+        &[szegmens(0xE1, b"Rovid"), xmp_sz],
+    );
+    fs::write(tar.f("ures.jpg"), &forras).map_err(|e| e.to_string())?;
+    let j = fut(&tar, &["ures.jpg"], &tar.cel(), &merettel(320));
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    let ures = bajtok(&tar.cel().join("ures.jpg"))?;
+    let sz = super::metaadat::szegmensek(&ures);
+    let exif = String::from_utf8_lossy(sz[1].1);
+    assert!(exif.contains("PicaRust") && exif.contains("0220"), "{exif}");
+    let tiff = &sz[1].1[10..];
+    let ifd0 = tiff_szm(tiff, 4, 4) as usize;
+    assert!(mezo_hely(tiff, ifd0, 0x0132).is_some());
+    let kapott_xmp = String::from_utf8_lossy(sz[3].1);
+    assert!(!kapott_xmp.contains("2020-01-02"), "{kapott_xmp}");
+    Ok(())
+}
+#[test]
+fn metaadat_mutato_makernote_belyeg_es_megosztott_ertek() -> Result<(), String> {
+    // Valódi Exif IFD, Artist nélkül: mindkét IFD újraépül, a MakerNote a helyén marad.
+    let tar = Tar::uj("metaadat-mutato")?;
+    kep(&tar.f("alap.jpg"), 640, 480)?;
+    let mut mezok = vec![(0x010F, 2, 12, 74), (0x010E, 2, 20, 86), (0x0112, 3, 1, 1)];
+    mezok.extend([
+        (0x0132, 2, 20, 86),
+        (0x8769, 4, 1, 106),
+        (0xA002, 3, 1, 9999),
+    ]);
+    mezok.extend([
+        (0xA003, 3, 1, 8888),
+        (0x9003, 2, 20, 160),
+        (0x927C, 7, 16, 180),
+    ]);
+    mezok.extend([
+        (0x0201, 4, 1, 238),
+        (0x0202, 4, 1, 18),
+        (0x9999, 13, 1, 0x1234),
+    ]);
+    let tabla = |mezok: &[(u16, u16, u32, u32)], kov: u32| {
+        let mut ki = (mezok.len() as u16).to_le_bytes().to_vec();
+        for (tag, tipus, db, ertek) in mezok {
+            ki.extend(bejegyzes(*tag, *tipus, *db, &ertek.to_le_bytes()));
+        }
+        ki.extend(kov.to_le_bytes());
+        ki
+    };
+    let torzs = [
+        b"II*\0\x08\0\0\0".as_slice(),
+        &tabla(&mezok[..5], 196),
+        b"TesztKamera\0".as_slice(),
+        b"2020:01:02 03:04:05\0".as_slice(),
+        &tabla(&mezok[5..9], 0),
+        b"2019:05:06 07:08:09\0".as_slice(),
+        b"MAKERNOTE-BAJTOK".as_slice(),
+        &tabla(&mezok[9..], 0),
+        b"BELYEGBAJTOK-12345".as_slice(),
+    ]
+    .concat();
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &torzs].concat());
+    fs::write(
+        tar.f("kep.jpg"),
+        szegmensekkel(&bajtok(&tar.f("alap.jpg"))?, &[exif]),
+    )
+    .map_err(|e| e.to_string())?;
+    let j = fut(&tar, &["kep.jpg"], &tar.cel(), &merettel(320));
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    let kapott = bajtok(&tar.cel().join("kep.jpg"))?;
+    let sz = super::metaadat::szegmensek(&kapott);
+    let tiff = &sz[1].1[10..];
+    let sz = String::from_utf8_lossy(tiff);
+    assert!(sz.contains("PicaRust") && sz.contains("0220"), "{sz}");
+    assert!(!sz.contains("BELYEGBAJTOK"), "{sz}");
+    assert_eq!(&tiff[180..196], b"MAKERNOTE-BAJTOK");
+    assert_eq!(&tiff[86..105], b"2020:01:02 03:04:05");
+    assert_eq!(&tiff[160..179], b"2019:05:06 07:08:09");
+    let ifd0 = tiff_szm(tiff, 4, 4) as usize;
+    let ei = mezo_hely(tiff, ifd0, 0x8769)
+        .map(|h| tiff_szm(tiff, h, 4) as usize)
+        .ok_or("mutató")?;
+    let ertek = |tag| mezo_hely(tiff, ei, tag).map(|h| tiff_szm(tiff, h, 4));
+    assert_eq!((ertek(0xA002), ertek(0xA003)), (Some(320), Some(240)));
+    assert_eq!(ertek(0x927C), Some(180));
+    assert!(mezo_hely(tiff, ifd0, 0x013B).is_some());
     Ok(())
 }
