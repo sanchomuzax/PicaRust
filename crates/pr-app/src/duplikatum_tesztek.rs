@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use pr_thumbs::dhash::compute_dhash;
 
 use super::{
-    athelyezes_duplikatumok_mappaba, duplikatumok_gyujtomappa_e, keres_duplikatumokat,
+    athelyezes_duplikatumok_mappaba, duplikatumok_gyujtomappa_e, keres_duplikatumokat, sha256_fajl,
     KeresesFazis, ALAP_PHASH_KUSZOB, DUPLIKATUMOK_ALMAPPA, MAR_DUPLIKATUMOK_MAPPABAN_HIBA,
 };
 use crate::gyujtemeny_jelszo::md5;
@@ -330,5 +330,36 @@ fn a_video_csak_bajtra_azonos_masolatkent_kerul_elo() -> Result<(), String> {
     assert_eq!(jelentes.pontos_csoportok.len(), 1);
     assert_eq!(jelentes.pontos_csoportok[0].utak, utak[..2]);
     assert!(jelentes.hasonlo_csoportok.is_empty());
+    Ok(())
+}
+
+/// A fájl tartalomkivonata a lemezről olvasva: a FIPS 180-4 mintái, egy több olvasási darabból
+/// álló fájl (a várt érték a Python `hashlib.sha256` eredménye), és a nem olvasható fájl.
+#[test]
+fn a_fajl_sha256_kivonata_a_tartalombol_szamol() -> Result<(), String> {
+    let mappa = TesztMappa::uj("sha256")?;
+    let ures = mappa.join("ures.bin");
+    let abc = mappa.join("abc.bin");
+    let nagy = mappa.join("nagy.bin");
+    let minta: Vec<u8> = (0..200_000_u32)
+        .map(|i| u8::try_from(i % 251).unwrap_or_default())
+        .collect();
+    fs::write(&ures, b"").map_err(|h| h.to_string())?;
+    fs::write(&abc, b"abc").map_err(|h| h.to_string())?;
+    fs::write(&nagy, &minta).map_err(|h| h.to_string())?;
+
+    assert_eq!(
+        sha256_fajl(&ures).as_deref(),
+        Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    );
+    assert_eq!(
+        sha256_fajl(&abc).as_deref(),
+        Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    );
+    assert_eq!(
+        sha256_fajl(&nagy).as_deref(),
+        Some("e24bc62381f1224fbbb74688663f8f9743b9680b193edd666835e97b06e730eb")
+    );
+    assert_eq!(sha256_fajl(&mappa.join("nincs.bin")), None);
     Ok(())
 }

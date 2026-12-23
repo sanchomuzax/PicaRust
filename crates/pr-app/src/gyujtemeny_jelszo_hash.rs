@@ -207,18 +207,34 @@ pub(super) fn hexa(adat: &[u8]) -> String {
     adat.iter().map(|bajt| format!("{bajt:02x}")).collect()
 }
 
-/// Fájlból vagy adatfolyamból számolt kisbetűs hexa SHA-256 kivonat.
-pub(super) fn sha256_olvasobol<R: std::io::Read>(mut olvaso: R) -> std::io::Result<String> {
-    let mut allapot = SHA_KEZDET;
-    let mut elotte = 0usize;
-    let mut puffer = [0u8; 8192];
-    let mut maradek = Vec::with_capacity(BLOKK);
-    loop {
-        let olvasott = olvaso.read(&mut puffer)?;
-        if olvasott == 0 {
-            break;
+/// Darabokban érkező adat SHA-256 kivonata. Itt csak bájtok vannak: a fájlt a hívó olvassa.
+#[derive(Debug, Clone)]
+pub(crate) struct Sha256Folyam {
+    allapot: [u32; 8],
+    /// A már tömörített teljes blokkok hossza bájtban.
+    elotte: usize,
+    /// A még be nem telt blokk eleje.
+    maradek: Vec<u8>,
+}
+
+impl Sha256Folyam {
+    pub(crate) fn uj() -> Self {
+        Self {
+            allapot: SHA_KEZDET,
+            elotte: 0,
+            maradek: Vec::with_capacity(BLOKK),
         }
-        let mut szelet = &puffer[..olvasott];
+    }
+
+    /// Az eddigi adat az `adat` bájtjaival folytatva.
+    #[must_use]
+    pub(crate) fn bovitve(self, adat: &[u8]) -> Self {
+        let Self {
+            mut allapot,
+            mut elotte,
+            mut maradek,
+        } = self;
+        let mut szelet = adat;
         if !maradek.is_empty() {
             let atvesz = (BLOKK - maradek.len()).min(szelet.len());
             maradek.extend_from_slice(&szelet[..atvesz]);
@@ -235,8 +251,21 @@ pub(super) fn sha256_olvasobol<R: std::io::Read>(mut olvaso: R) -> std::io::Resu
             elotte += BLOKK;
         }
         maradek.extend_from_slice(vege);
+        Self {
+            allapot,
+            elotte,
+            maradek,
+        }
     }
-    Ok(hexa(&sha_bajtok(sha_befejez(allapot, &maradek, elotte))))
+
+    /// A kivonat kisbetűs hexa alakban.
+    pub(crate) fn hexa(self) -> String {
+        hexa(&sha_bajtok(sha_befejez(
+            self.allapot,
+            &self.maradek,
+            self.elotte,
+        )))
+    }
 }
 
 pub(super) fn base64(adat: &[u8]) -> String {

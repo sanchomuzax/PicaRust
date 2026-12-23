@@ -142,6 +142,9 @@ export component AppWindow inherits Window {
     // A PicasaPy törtszélességgel mér. A 16-szoros méretű rejtett másolat a Slint egész
     // képpontos preferred-width értékéből 1/16 px pontosságot ad.
     out property <length> allapot-szoveg-szelesseg: allapot-szoveg-mertek.preferred-width / 16.0;
+    // A Duplikátum-kereső 10 px-es névmezőjének mérője (#630), 16-szoros méretben, mint fent.
+    in property <string> duplikatum-nev-minta;
+    out property <length> duplikatum-nev-szelesseg: duplikatum-nev-mertek.preferred-width / 16.0;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
     out property <length> keresesi-opcio-gomb-x: keresosav.opciok-gomb-x;
@@ -602,6 +605,7 @@ export component AppWindow inherits Window {
                     font-size: 192px;
                     font-weight: 700;
                 }
+                duplikatum-nev-mertek := Text { visible: false; text: root.duplikatum-nev-minta; font-size: 160px; }
             }
 
             Rectangle {

@@ -3,12 +3,13 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use pr_thumbs::dhash::hamming_distance;
 
 use crate::athelyezes::kep_athelyezese_fajl;
-use crate::gyujtemeny_jelszo::sha256_fajl;
+use crate::gyujtemeny_jelszo::Sha256Folyam;
 
 /// Alapértelmezett Hamming-távolság küszöb (`dedup/similar.py::DEFAULT_PHASH_THRESHOLD`).
 pub(crate) const ALAP_PHASH_KUSZOB: u32 = 10;
@@ -22,6 +23,8 @@ pub(crate) const MAR_DUPLIKATUMOK_MAPPABAN_HIBA: &str = "Ez a kép már a „Dup
 const HALADAS_LEPES: usize = 25;
 const HASH_BITEK: u32 = 64;
 const MAX_PONTOS_TAVOLSAG_TAG: usize = 64;
+/// Ekkora darabokban olvassa a fájlt a tartalomkivonat.
+const OLVASO_PUFFER: usize = 64 * 1024;
 
 /// A haladásjelzés két szakasza (`PHASE_EXACT`, `PHASE_HASH`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +90,22 @@ where
 
 fn ut_kulcs(ut: &Path) -> String {
     ut.to_string_lossy().into_owned()
+}
+
+/// A fájl teljes SHA-256 lenyomata kisbetűs hexa alakban; `None`, ha a fájl nem olvasható.
+/// A lemezt ez a modul olvassa, a kivonatoló (a jelszómodell része) csak bájtokat kap.
+fn sha256_fajl(ut: &Path) -> Option<String> {
+    let mut fajl = fs::File::open(ut).ok()?;
+    let mut puffer = vec![0_u8; OLVASO_PUFFER];
+    let mut folyam = Sha256Folyam::uj();
+    loop {
+        match fajl.read(&mut puffer) {
+            Ok(0) => return Some(folyam.hexa()),
+            Ok(olvasott) => folyam = folyam.bovitve(&puffer[..olvasott]),
+            Err(hiba) if hiba.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
 }
 
 /// Teljes duplikátum- és hasonlóság-keresés gyorsítótárazható hash-forrásokkal.

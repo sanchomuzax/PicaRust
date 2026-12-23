@@ -51,7 +51,6 @@ pub(super) enum HatterUzenet {
         belyegek: HashMap<PathBuf, Pixelek>,
     },
     MuveletKesz {
-        generacio: u64,
         feloldott: HashSet<PathBuf>,
         hibak: Vec<String>,
         frissek: Vec<FrissMappa>,
@@ -59,7 +58,6 @@ pub(super) enum HatterUzenet {
 }
 
 pub(super) struct MuveletMunka {
-    pub(super) generacio: u64,
     pub(super) megtartando: PathBuf,
     pub(super) torlendok: Vec<PathBuf>,
     pub(super) kukaba: bool,
@@ -218,6 +216,35 @@ pub(super) fn belyegkepek_keszitese(
     Some(belyegek)
 }
 
+/// A keresés végén is meglévő fájlok csoportjai; a kettőnél kevesebb képre fogyott csoport
+/// kiesik. Ez a háttérszál dolga: a felület szála a kész eredményt már nem veti össze a lemezzel.
+pub(super) fn letezo_csoportok(
+    pontos: Vec<PontosCsoport>,
+    hasonlo: Vec<HasonloCsoport>,
+) -> (Vec<PontosCsoport>, Vec<HasonloCsoport>) {
+    let pontos = pontos
+        .into_iter()
+        .filter_map(|csoport| {
+            let utak = meglevo_utak(csoport.utak)?;
+            Some(PontosCsoport { utak, ..csoport })
+        })
+        .collect();
+    let hasonlo = hasonlo
+        .into_iter()
+        .filter_map(|csoport| {
+            let utak = meglevo_utak(csoport.utak)?;
+            Some(HasonloCsoport { utak, ..csoport })
+        })
+        .collect();
+    (pontos, hasonlo)
+}
+
+/// A csoport ma is meglévő fájljai; `None`, ha kettőnél kevesebb maradt.
+fn meglevo_utak(utak: Vec<PathBuf>) -> Option<Vec<PathBuf>> {
+    let maradt: Vec<PathBuf> = utak.into_iter().filter(|ut| ut.is_file()).collect();
+    (maradt.len() >= 2).then_some(maradt)
+}
+
 pub(super) fn keres_hatterszalon(
     generacio: u64,
     cel: HatokorCel,
@@ -321,14 +348,16 @@ pub(super) fn keres_hatterszalon(
 
     cache.borrow_mut().urit();
 
-    let belyegek = if jelentes.megszakitva {
+    let megszakitva = jelentes.megszakitva;
+    let (pontos, hasonlo) = letezo_csoportok(jelentes.pontos_csoportok, jelentes.hasonlo_csoportok);
+    let belyegek = if megszakitva {
         None
     } else {
         let mut szukseges = HashSet::new();
-        for g in &jelentes.pontos_csoportok {
+        for g in &pontos {
             szukseges.extend(g.utak.iter().cloned());
         }
-        for g in &jelentes.hasonlo_csoportok {
+        for g in &hasonlo {
             szukseges.extend(g.utak.iter().cloned());
         }
         belyegkepek_keszitese(&szukseges, &kulcs_terkep, gyorstar.as_deref(), || {
@@ -338,8 +367,8 @@ pub(super) fn keres_hatterszalon(
 
     let _ = kuldo.send(HatterUzenet::KeresesKesz {
         generacio,
-        pontos: jelentes.pontos_csoportok,
-        hasonlo: jelentes.hasonlo_csoportok,
+        pontos,
+        hasonlo,
         megszakitva: belyegek.is_none(),
         hiba: None,
         belyegek: belyegek.unwrap_or_default(),
@@ -405,7 +434,6 @@ fn indexet_frissit(gyorstar: &Path, frissek: &[FrissMappa]) -> Result<(), pr_ind
 
 pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
     let MuveletMunka {
-        generacio,
         megtartando,
         torlendok,
         kukaba,
@@ -426,11 +454,9 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
                 ));
                 break;
             }
+            // a PicasaPy `move_photo` és a kukába törlés is hibát ad, a kép a listában marad
             if !ut.is_file() {
-                if let Some(mappa) = ut.parent() {
-                    erintett.insert(mappa.to_path_buf());
-                }
-                feloldott.insert(ut);
+                hibak.push(format!("A fájl nem létezik: {}", ut.display()));
                 continue;
             }
             let eredmeny = if kukaba {
@@ -481,7 +507,6 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
     }
 
     let _ = kuldo.send(HatterUzenet::MuveletKesz {
-        generacio,
         feloldott,
         hibak,
         frissek,

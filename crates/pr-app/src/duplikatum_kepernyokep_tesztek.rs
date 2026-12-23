@@ -69,8 +69,12 @@ fn varj(
     }
 }
 
-/// A párbeszéd törzsét a PicasaPy képéhez méri, és kiírja a `FELULETHUSEG:` sort.
-fn merj(all: &ElokeszitettAblak, cel: &KepernyokepCel, nev: &str) -> Result<(), String> {
+/// A párbeszéd törzse (640x520) a mostani rajzból és a PicasaPy `nev` állapotú képéből.
+fn torzsek(
+    all: &ElokeszitettAblak,
+    cel: &KepernyokepCel,
+    nev: &str,
+) -> Result<(RgbImage, RgbImage), String> {
     slint::platform::update_timers_and_animations();
     let _ = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
     let puffer = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
@@ -83,10 +87,23 @@ fn merj(all: &ElokeszitettAblak, cel: &KepernyokepCel, nev: &str) -> Result<(), 
     let ref_kep = image::open(&ref_ut)
         .map_err(|h| format!("{} nem olvasható: {h}", ref_ut.display()))?
         .into_rgb8();
+    Ok((ref_kep, sajat))
+}
 
-    let elteres = kepek_osszevetese(&ref_kep, &sajat, 64)?;
+/// A törzs egy területét méri a PicasaPy képéhez, és kiírja a `FELULETHUSEG:` sort.
+fn merj_teruleten(
+    kepek: &(RgbImage, RgbImage),
+    nev: &str,
+    (x, y, szel, mag): (u32, u32, u32, u32),
+) -> Result<(), String> {
+    let (ref_kep, sajat) = kepek;
+    let elteres = kepek_osszevetese(
+        &imageops::crop_imm(ref_kep, x, y, szel, mag).to_image(),
+        &imageops::crop_imm(sajat, x, y, szel, mag).to_image(),
+        64,
+    )?;
     let sor = format!(
-        "FELULETHUSEG: duplikatum_{nev} terulet=0,0,{}x{} kuszob=64 eltero={}/{}\n",
+        "FELULETHUSEG: duplikatum_{nev} terulet={x},{y},{}x{} kuszob=64 eltero={}/{}\n",
         elteres.szelesseg, elteres.magassag, elteres.eltero_pixel, elteres.osszes_pixel
     );
     std::io::stdout()
@@ -100,6 +117,11 @@ fn merj(all: &ElokeszitettAblak, cel: &KepernyokepCel, nev: &str) -> Result<(), 
         elteres.osszes_pixel
     );
     Ok(())
+}
+
+/// A párbeszéd teljes törzsét a PicasaPy képéhez méri.
+fn merj(all: &ElokeszitettAblak, cel: &KepernyokepCel, nev: &str) -> Result<(), String> {
+    merj_teruleten(&torzsek(all, cel, nev)?, nev, (0, 0, 640, 520))
 }
 
 fn mappa_sorszama(all: &ElokeszitettAblak, nev: &str) -> Result<usize, String> {
@@ -201,4 +223,79 @@ fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), S
     d.set_hiba_szoveg("".into());
     d.set_csoportok(ModelRc::default());
     merj(&all, &cel, "kereses")
+}
+
+/// A `hosszunev` állapot fájlnevei (`tests/dedup_meres_picasapy.py`, `HOSSZU_NEVEK`).
+const HOSSZU_NEVEK: [&str; 3] = [
+    "IMG_20240102_123456 (1).jpg",
+    "IMG_20240102_123456 (2).jpg",
+    "nyaralas_balaton_2024_vegleges_masolat.jpeg",
+];
+
+/// A 72 képpontos névmező a PicasaPy `ElideMiddle` szabálya szerint rövidít: valódi keresés
+/// három bájtra azonos, hosszú nevű képen, a nevek sora és a képcellák a PicasaPy képéhez mérve.
+#[test]
+fn a_hosszu_fajlnev_kozepen_rovidul_mint_a_picasapyban() -> Result<(), String> {
+    let munka = MunkaMappa::uj()?;
+    let gyorstar = munka.0.join("gyorstar");
+    let keptar = munka.0.join("Minta");
+    let hosszu = keptar.join("Hosszu");
+    for mappa in [&gyorstar, &hosszu] {
+        fs::create_dir_all(mappa).map_err(|h| h.to_string())?;
+    }
+    let minta = picasapy_referencia_fajl("picasapy-dedup/minta/a1.jpg")?;
+    for nev in HOSSZU_NEVEK {
+        fs::copy(&minta, hosszu.join(nev)).map_err(|h| h.to_string())?;
+    }
+
+    let cel = KepernyokepCel {
+        gyoker: keptar.clone(),
+        gyorstar: gyorstar.clone(),
+        kimenet: munka.0.join("ki.png"),
+        szelesseg: 1000,
+        magassag: 680,
+        aktiv_mappa: None,
+        allapot: None,
+        nezo_id: None,
+        kereses: None,
+        kijelolt: None,
+        cella_meret: 144,
+        felirat_mod: "none".to_owned(),
+    };
+    let mut all = elokeszit_ablakot(&cel, false)?;
+    let _ = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
+    surgos_belyegkepeket_tolt(
+        &all.ablak,
+        &all.app,
+        &mut all.kezelo,
+        &all.munkak,
+        &gyorstar,
+        cel.szelesseg,
+        cel.magassag,
+    );
+
+    let hosszu_mappa = mappa_sorszama(&all, "Hosszu")?;
+    all.kezelo.valassz_mappat(&all.app, hosszu_mappa);
+    all.app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
+    varj(&mut all, "keresés a hosszú nevű képeken", |d| {
+        d.get_nyitva() && !d.get_keres_folyamatban() && d.get_csoportok().row_count() == 1
+    })?;
+
+    let csoport = all
+        .app
+        .global::<DuplikatumAllapot>()
+        .get_csoportok()
+        .row_data(0)
+        .ok_or("nincs csoport")?;
+    let nevek: Vec<String> = csoport
+        .kepek
+        .iter()
+        .map(|kep| kep.nev.to_string())
+        .collect();
+    assert_eq!(nevek, ["IMG_20…1).jpg", "IMG_20…2).jpg", "nyaral…t.jpeg"]);
+
+    let kepek = torzsek(&all, &cel, "hosszunev")?;
+    // a három képcella a nevével, majd külön a nevek sora
+    merj_teruleten(&kepek, "hosszunev", (18, 120, 228, 88))?;
+    merj_teruleten(&kepek, "hosszunev_nevsor", (18, 194, 228, 14))
 }

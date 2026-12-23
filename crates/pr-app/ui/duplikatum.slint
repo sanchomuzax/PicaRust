@@ -399,16 +399,21 @@ export component DuplikatumParbeszed inherits Rectangle {
                                     }
                                 }
 
+                                // A PicasaPy névmezője 72 px. A Slint a betűk helyét lefelé vágja, a Qt
+                                // kerekít: az 1 px-szel szélesebb mező fél képpontot tol a szövegen, így
+                                // a vágás kerekítéssé válik. A szöveg 1 px-szel lejjebb ül, mint a Slint
+                                // alaphelyzete. A mért képen így esik egybe a PicasaPy-val.
                                 Text {
                                     x: 0px;
-                                    y: 74px;
-                                    width: 72px;
-                                    height: 14px;
+                                    y: 75px;
+                                    width: 73px;
+                                    height: 13px;
+                                    // a hosszú nevet a Rust már középen rövidítette (`ElideMiddle`)
                                     text: kep.nev;
                                     font-size: 10px;
                                     color: #7a776f;
                                     horizontal-alignment: center;
-                                    overflow: elide;
+                                    overflow: clip;
                                 }
                             }
                         }

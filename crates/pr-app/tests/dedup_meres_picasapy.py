@@ -4,7 +4,7 @@
    módosított-hasonló és eltérő képek), lefuttatja rajta a PicasaPy `find_duplicates`
    motorját és kiírja a pontos dHash-eket, csoportokat és távolságokat (`meres.txt`).
 2. A PicasaPy `DedupDialog.qml` ablakát (640x520) magyar felülettel és Open Sans betűvel
-   kirajzolja több állapotban (`ures`, `figyelmeztetes`, `kereses`, `talalatok`, `hiba`),
+   kirajzolja több állapotban (`ures`, `figyelmeztetes`, `kereses`, `talalatok`, `hiba`, `hosszunev`),
    és kiírja az elemek pontos geometriáját (`geometria.txt`).
 
 Használat (a repó gyökeréből):
@@ -54,6 +54,13 @@ GEOMETRIA_ELEMEK = (
     "dedupGroup:2",
     "dedupGroupLabel:2",
     "dedupCloseButton",
+)
+
+# A `hosszunev` állapot három fájlneve; a Rust-próba ugyanezekkel a nevekkel dolgozik.
+HOSSZU_NEVEK = (
+    "IMG_20240102_123456 (1).jpg",
+    "IMG_20240102_123456 (2).jpg",
+    "nyaralas_balaton_2024_vegleges_masolat.jpeg",
 )
 
 
@@ -330,6 +337,24 @@ def kepet_keszit(picasapy: Path, kimenet: Path) -> None:
         'Ez a kép már a „Duplikátumok” mappában van; helyben hagyva, nehogy a mappa önmagába ágyazódjon.',
     )
     mentes("hiba", geom)
+
+    # 6. Hosszú fájlnevek: a 72 képpontos névmező középen rövidít (`ElideMiddle`)
+    hosszu_kep = f"image://thumbs/{path_to_id[str(utak[0])]}"
+    ablak.setProperty("lastError", "")
+    ablak.setProperty(
+        "groups",
+        [
+            {
+                "kind": "exact",
+                "maxDistance": -1,
+                "items": [
+                    {"path": str(minta_mappa / nev), "thumbUrl": hosszu_kep}
+                    for nev in HOSSZU_NEVEK
+                ],
+            }
+        ],
+    )
+    mentes("hosszunev")
 
     (kimenet / "geometria.txt").write_text("\n".join(geom) + "\n", encoding="utf-8")
     ablak.setProperty("visible", False)

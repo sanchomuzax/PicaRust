@@ -45,6 +45,8 @@ mod parbeszed;
 #[path = "gyujtemeny_jelszo_szovegek.rs"]
 mod szovegek;
 
+pub(crate) use hash::Sha256Folyam;
+
 pub use ajanlat::{
     AjanlatElem, AjanlatLezaras, AjanlatValasz, JelszoAjanlat, MappaParancs,
     AJANLAT_BEALLITAS_KULCS, AJANLAT_NEMITO_ERTEK,
@@ -60,12 +62,6 @@ pub use szovegek::{
 /// A Picasa gyors másodpéldány-kulcsához használt MD5.
 pub(crate) fn md5(adat: &[u8]) -> [u8; 16] {
     hash::md5(adat)
-}
-
-/// Fájl teljes SHA-256 lenyomata kisbetűs hexa alakban.
-pub(crate) fn sha256_fajl(ut: &std::path::Path) -> Option<String> {
-    let fajl = std::fs::File::open(ut).ok()?;
-    hash::sha256_olvasobol(fajl).ok()
 }
 
 /// Amit a jelszó kapuz.

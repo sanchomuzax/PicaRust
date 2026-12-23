@@ -26,10 +26,10 @@ use crate::munkasok::INDEX_FAJL;
 use crate::racsmodell::Allapot;
 use crate::ures_allapot::tesztek::probaablak;
 
-struct MunkaMappa(PathBuf);
+pub(super) struct MunkaMappa(pub(super) PathBuf);
 
 impl MunkaMappa {
-    fn uj(nev: &str) -> Result<Self, String> {
+    pub(super) fn uj(nev: &str) -> Result<Self, String> {
         let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
@@ -314,7 +314,6 @@ fn a_reszben_feloldott_csoport_felirata_a_maradek_darabszamot_mutatja() -> Resul
     kezelo
         .hatter_ki
         .send(HatterUzenet::MuveletKesz {
-            generacio: 6,
             feloldott: HashSet::from([PathBuf::from("b.jpg")]),
             hibak: Vec::new(),
             frissek: Vec::new(),
@@ -624,7 +623,6 @@ fn tdd630_a_masodik_muveletkeres_a_futo_utan_is_elindul() -> Result<(), String> 
     kezelo
         .hatter_ki
         .send(HatterUzenet::MuveletKesz {
-            generacio: kezelo.generacio,
             feloldott: HashSet::new(),
             hibak: Vec::new(),
             frissek: Vec::new(),
