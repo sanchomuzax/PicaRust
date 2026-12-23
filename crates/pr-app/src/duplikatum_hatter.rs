@@ -432,6 +432,23 @@ fn indexet_frissit(gyorstar: &Path, frissek: &[FrissMappa]) -> Result<(), pr_ind
     Ok(())
 }
 
+/// Hibát ad, ha a két út ugyanarra a lemezen levő fájlra mutat (mappalink, betűváltás). A bejárás
+/// a mappalinkeket is követi, így egy fájl kétszer is a csoportba kerülhet; ilyenkor a "másolat"
+/// törlése az egyetlen példányt vinné el. Feloldhatatlan útnál is hiba: bizonytalanul nem törlünk.
+fn kulon_fajlok(megtartando: &Path, torlendo: &Path) -> Result<(), String> {
+    match (megtartando.canonicalize(), torlendo.canonicalize()) {
+        (Ok(egyik), Ok(masik)) if egyik != masik => Ok(()),
+        (Ok(_), Ok(_)) => Err(format!(
+            "Ez maga a megtartandó fájl, más útvonalon elérve, ezért a helyén maradt: {}",
+            torlendo.display()
+        )),
+        (Err(hiba), _) | (_, Err(hiba)) => Err(format!(
+            "Nem ellenőrizhető, hogy valóban másolat-e, ezért a helyén maradt: {} ({hiba})",
+            torlendo.display()
+        )),
+    }
+}
+
 pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
     let MuveletMunka {
         megtartando,
@@ -457,6 +474,10 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
             // a PicasaPy `move_photo` és a kukába törlés is hibát ad, a kép a listában marad
             if !ut.is_file() {
                 hibak.push(format!("A fájl nem létezik: {}", ut.display()));
+                continue;
+            }
+            if let Err(hiba) = kulon_fajlok(&megtartando, &ut) {
+                hibak.push(hiba);
                 continue;
             }
             let eredmeny = if kukaba {

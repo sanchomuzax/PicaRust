@@ -431,3 +431,54 @@ fn a_parbeszed_a_hosszu_fajlnevet_a_picasapy_szerint_roviditi() -> Result<(), St
         .any(|kep| kep.ut.ends_with("IMG_20240102_123456 (1).jpg")));
     Ok(())
 }
+
+/// Ugyanaz a fájl két mappanéven: a feloldás nem viheti el az egyetlen példányt.
+#[cfg(unix)]
+fn mappalinkes_feloldas(kukaba: bool) -> Result<(), String> {
+    let munka = MunkaMappa::uj(&format!("mappalink-{kukaba}"))?;
+    let mappa = munka.0.join("kepek");
+    let link = munka.0.join("masik-nev");
+    fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    std::os::unix::fs::symlink(&mappa, &link).map_err(|h| h.to_string())?;
+    let kep = mappa.join("egyetlen.jpg");
+    let masolat = mappa.join("masolat.jpg");
+    fs::write(&kep, b"az egyetlen peldany").map_err(|h| h.to_string())?;
+    fs::write(&masolat, b"az egyetlen peldany").map_err(|h| h.to_string())?;
+
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.teszt_kuka_beallit(Some(munka.0.join("Kuka")));
+    kezelo.csoportok = vec![pontos_csoport(vec![
+        kep.clone(),
+        link.join("egyetlen.jpg"),
+        masolat.clone(),
+    ])];
+    if kukaba {
+        kezelo.lomtarba(&app, 0, None);
+    } else {
+        kezelo.duplikatumok_mappaba(&app, 0, None);
+    }
+    muveletre_var(&mut kezelo, &app)?;
+
+    assert!(kep.is_file(), "az egyetlen példány eltűnt");
+    assert!(!masolat.exists(), "a valódi másolat a helyén maradt");
+    assert!(
+        app.global::<DuplikatumAllapot>()
+            .get_hiba_szoveg()
+            .contains("maga a megtartandó fájl"),
+        "a kihagyott útról nem jelent meg üzenet"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_mappalinken_at_latott_megtartando_fajl_nem_kerul_a_kukaba_630() -> Result<(), String> {
+    mappalinkes_feloldas(true)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_mappalinken_at_latott_megtartando_fajl_nem_kerul_at_mas_mappaba_630() -> Result<(), String> {
+    mappalinkes_feloldas(false)
+}
