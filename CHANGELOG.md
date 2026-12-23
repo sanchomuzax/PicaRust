@@ -6,7 +6,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
-## [0.85.0] - 2026-12-23
+## [0.85.0] - 2026-12-24
 
 - Az Exportálás az EXIF mezőit frissíti, a hiányzó EXIF létrejön (#603).
 - A Retusálás a kép szélénél és kis ecsettel is a PicasaPy eredményét közelíti, látható ugrás nélkül. (#615)
@@ -14,9 +14,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 - A duplikátumkereső hatókörlistája Esc-re és bárhová kattintva bezárul, a kinézete a PicasaPy listájáé. A „mappa” hatókör a legutóbb megnyitott mappát vizsgálja; az elrejtett vagy eltávolított mappa már nem számít annak, az átnevezett az új helyén igen (#660).
 - A Derítőfény csúszkát 0-ra visszahúzva és felengedve a hisztogram a tényleges (szerkesztetlen) kép görbéjére frissül (#672).
 - A hisztogramdoboz kiürül a néző bezárásakor, és a diavetítésből másik képre kilépve sem marad kint az előző kép görbéje (#673).
+- Képtörléskor a kísérőket a rendszer lomtárának helyreállítási lehetőségéhez igazodó sorrendben kezeli, a hibás fájlt megnevezi, a sikertelen visszaállításnál pedig megadja a lomtárbeli helyet és a teendőt. A visszaállítás külső meghajtón és memóriakártyán (FAT, exFAT) is működik, és megtartja a fájl idejét (#679).
 - A Másodpéldányok kezelése a találatokat azonnal kiírja, a bélyegképek utána töltődnek be; a kijelölt képek száma a nyitott ablakban is követi a kijelölést. (#690)
 - Méretarány-váltáskor a nyitott effektpanel előnézete az új képterületre készül. (#694)
 - A Mappakezelő az egyszer beolvasott mappa almappáit is a képtárnak megfelelő ikonnal mutatja, és a külső egyszeri mappák képei a figyelő változásai után is megmaradnak (#695).
+- Átnevezéskor a dátum utótagja Windowson is a rendszer területi beállítását követi, a kihagyott képekről a felső sáv szól, és ezek kijelölve maradnak. (#702)
+- A Vörösszem eszköz lapozás után is nyitva marad, a bélyegképsor kattintása nem vész el, és olvashatatlan képen vagy videón az Esc ilyenkor is bezárja az eszközt. (#715)
 
 ## [0.84.0] - 2026-12-23
 
