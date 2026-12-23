@@ -253,7 +253,7 @@ impl Szerkeszto {
         let nagyitas = self.retouch_piszkozat.nagyitas;
         let nagyitas = if nagyitas > 0.0 { nagyitas } else { 1.0 };
         let kepernyo_sugar = (100.0 * self.retouch_ecset() * nagyitas).max(3.0);
-        let sugar = (kepernyo_sugar / nagyitas / rovidebb).min(0.5);
+        let sugar = (kepernyo_sugar / nagyitas / rovidebb).min(1.0);
         RetouchFolt { cel, forras, sugar }
     }
 
@@ -588,6 +588,12 @@ mod tesztek {
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto.retouch_kattintas(0.25, 0.5).ok_or("folt")?;
         assert!(elonezet.ends_with("07ae;"), "sugár 6 képpont: {elonezet}");
+        // Legnagyobb ecset kicsinyítve: sugárkorlát 1,0 (0xffff).
+        szerkeszto.retouch_csuszka_allitasa(1.0);
+        szerkeszto.retouch_ablak_merete(312.0, 228.0, 0);
+        assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
+        let elonezet = szerkeszto.retouch_kattintas(0.25, 0.5).ok_or("folt")?;
+        assert!(elonezet.ends_with("ffff;"), "sugárkorlát 1,0: {elonezet}");
         Ok(())
     }
 }

@@ -117,7 +117,7 @@ fn a_vagas_utani_retusfolt_az_eredeti_koordinatakra_javit() {
         mezo(10.0 / 20.0),
         mezo(36.0 / 40.0),
         mezo(10.0 / 20.0),
-        mezo(4.0 / 20.0),
+        mezo(8.0 / 20.0),
     ]
     .iter()
     .map(|ertek| format!("{ertek:04x}"))
@@ -129,6 +129,8 @@ fn a_vagas_utani_retusfolt_az_eredeti_koordinatakra_javit() {
         1.0,
     );
     assert_eq!(ki.dimensions(), (20, 20));
+    // Vágás után más a geometria, mint a PicasaPy vágás nélküli
+    // 138-as értéke mellett; nálunk 200.
     assert!(
         ki.get_pixel(10, 10).0[0] > 180,
         "a vágott képen is a folt helye javul: {:?}",
