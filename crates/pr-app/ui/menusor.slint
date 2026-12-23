@@ -2,10 +2,11 @@
 // tiltást és a pipát a menusor_felulet.rs adja a menusor.rs modellből; itt csak megjelenítés
 // és eseménytovábbítás van. A lenyíló panelt, az almenüket és a MenuAllapot-ot a helyi menü
 // (helyimenu.slint, #357) is használja.
-import { Eszkoztipp } from "eszkoztipp.slint";
 //
 // Saját elem a Slint beépített MenuBar helyett: az 1.14.1 MenuItem-je nem tud
 // gyorsbillentyű-feliratot mutatni. A méretek és a színek a PicasaPy menüsoráról mértek.
+
+import { Eszkoztipp } from "eszkoztipp.slint";
 
 export struct MenuTetel {
     azonosito: string,
@@ -126,9 +127,10 @@ component MenuElemSor inherits Rectangle {
             ? root.aktualis == root.sorszam
             : (ta.has-hover
                 || (root.tetel.almenu >= 0 && root.nyitott-almenu == root.tetel.almenu)));
-    property <color> szin: root.tetel.tiltott
-        ? #7a776f
-        : root.tetel.sajat ? #1a0dab : root.kiemelt ? #ffffff : #1c1b19;
+    // a sor szokásos szövegszíne; a pipa mindig ezt kapja (PicasaStyle/MenuItem.qml)
+    property <color> szovegszin: root.tetel.tiltott ? #7a776f : root.kiemelt ? #ffffff : #1c1b19;
+    // a saját tétel felirata linkkék, kijelölve is; letiltva szürke
+    property <color> szin: !root.tetel.tiltott && root.tetel.sajat ? #1a0dab : root.szovegszin;
     // A főpanel kapcsolható sorának szövege a PicasaPy-n 1 px-szel lejjebb és 2 px-szel jobbra
     // ül (#528); az almenüket nem mértük, azok maradnak.
     property <bool> mert-sor: root.szint == 1 && root.tetel.kapcsolhato;
@@ -226,7 +228,7 @@ component MenuElemSor inherits Rectangle {
             y: vonas.sor * 1px;
             width: vonas.hossz * 1px;
             height: 1px;
-            background: root.szin;
+            background: root.szovegszin;
         }
     }
     if root.tetel.almenu >= 0: Rectangle {

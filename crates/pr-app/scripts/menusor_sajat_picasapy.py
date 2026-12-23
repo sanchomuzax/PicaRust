@@ -54,7 +54,11 @@ MENUTETEL_FELVETELE = '''            sorra_kattint(
             from PySide6.QtQml import QQmlComponent, QQmlContext, qmlEngine
 
             context = QQmlContext(qmlContext(sajat_tetel))
-            context.setContextProperty("referenciaSugo", str(sajat_tetel.property("sajatSugo")))
+            # A PicaRust a saját nevét írja ki, gondolatjel helyett kötőjellel. A dobozok
+            # csak azonos szöveggel vethetők össze képpontra, ezért a replika is ezt kapja.
+            szoveg = str(sajat_tetel.property("sajatSugo"))
+            szoveg = szoveg.replace("PicasaPy", "PicaRust").replace(chr(0x2014), "-")
+            context.setContextProperty("referenciaSugo", szoveg)
             context.setContextProperty("referenciaSugoX", helyi.x())
             context.setContextProperty("referenciaSugoY", helyi.y())
             buborek = QQmlComponent(qmlEngine(sajat_tetel))
