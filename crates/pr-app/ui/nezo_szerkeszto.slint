@@ -2,13 +2,15 @@
 import { PhotoViewerTopBar, PhotoViewerEditorPanel, SzerkesztoAllapot, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
 import { EffektFokuszPont } from "effekt_param_panel.slint";
-import { CropOverlay, VagasAllapot } from "vagas.slint";
+import { VagasAllapot } from "vagas.slint";
+import { CropOverlay } from "vagas_atfedo.slint";
 import { EditorTiltToolBar, StraightenGridOverlay } from "kiegyenesites.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
 import { FinomAllapot } from "finomhangolas.slint";
 import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
 import { Palette } from "std-widgets.slint";
 import { KepalairasSav } from "kepalairas.slint";
+import { KepForgatas } from "kep_forgatas.slint";
 
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
@@ -17,6 +19,8 @@ export component NezoSzerkeszto inherits Rectangle {
     // a képterület méretére kész kép és maga a képterület (#627); a méret egyetlen
     // forrása az ablak, hogy a kirajzolt kép képpontra annyi legyen, amennyit kap
     in property <image> kijelzo;
+    // a `rotate=` sor negyedfordulatai (#683); a `kep` a forgatás előtti kép
+    in property <int> forgatas: 0;
     in property <length> kepterulet-szel;
     in property <length> kepterulet-mag;
     in property <bool> video;
@@ -63,8 +67,11 @@ export component NezoSzerkeszto inherits Rectangle {
         x: 294px; y: 60px; width: root.kepterulet-szel; height: root.kepterulet-mag;
         background: root.nezo-hatter;
 
-        property <float> kw: max(1, root.kep.width);
-        property <float> kh: max(1, root.kep.height);
+        // a látott kép oldalai: negyedfordulatnál a forráskép oldalai cserélve (#683)
+        property <int> lepes: mod(root.forgatas, 4);
+        property <bool> allo: mod(root.forgatas, 2) == 1;
+        property <float> kw: max(1, self.allo ? root.kep.height : root.kep.width);
+        property <float> kh: max(1, self.allo ? root.kep.width : root.kep.height);
         property <float> cw: max(1px, self.width) / 1px;
         property <float> ch: max(1px, self.height) / 1px;
         property <float> skala: min(cw / kw, ch / kh);
@@ -106,6 +113,7 @@ export component NezoSzerkeszto inherits Rectangle {
             && root.allapot.aktiv_eszkoz != "crop": EffektFokuszPont {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             kep: root.kep;
+            lepes: kep-terulet.lepes;
             effekt-kulcs: EffektAllapot.param-panel-kulcs;
             adatok: EffektAllapot.parameterek;
             param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
@@ -121,17 +129,19 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             mouse-cursor: MouseCursor.crosshair;
             clicked => {
-                let kep-szel = root.kep.width * 1px;
-                let kep-mag = root.kep.height * 1px;
+                let kep-szel = kep-terulet.kw * 1px;
+                let kep-mag = kep-terulet.kh * 1px;
                 let skala = min(self.width / kep-szel, self.height / kep-mag);
                 let rajz-szel = kep-szel * skala;
                 let rajz-mag = kep-mag * skala;
-                let nx = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
-                let ny = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
-                if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+                let u = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
+                let v = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
+                if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
                     let index = EffektAllapot.param-pipetta-cel;
                     EffektAllapot.param-pipetta-cel = -1;
-                    EffektAllapot.param-minta(index, nx, ny);
+                    EffektAllapot.param-minta(index,
+                        KepForgatas.forras-x(kep-terulet.lepes, u, v),
+                        KepForgatas.forras-y(kep-terulet.lepes, u, v));
                 }
             }
         }
@@ -146,11 +156,13 @@ export component NezoSzerkeszto inherits Rectangle {
             sel-mag <=> VagasAllapot.sel-mag;
             sel-van <=> VagasAllapot.sel-van;
             aktiv-arany: panel.vagas-aktiv-arany;
+            lepes: kep-terulet.lepes;
             elonezet-tartva: panel.vagas-elonezet-tartva;
             nezo-hatter: root.nezo-hatter;
         }
 
         if root.allapot.aktiv_eszkoz == "redeye": VorosszemRegey {
+            lepes: kep-terulet.lepes;
             x: kep-terulet.festett-x;
             y: kep-terulet.festett-y;
             width: kep-terulet.festett-szel;
@@ -206,7 +218,10 @@ export component NezoSzerkeszto inherits Rectangle {
                 // cél után a lebegő egérmozgatás a csereterület élő előnézete
                 if (esemeny.kind == PointerEventKind.move && !self.ctrl-pasztaz
                     && !self.pressed && root.allapot.retouch_cel_van) {
-                    RetouchAllapot.mozgatas(self.mouse-x / self.width, self.mouse-y / self.height);
+                    let u = self.mouse-x / self.width;
+                    let v = self.mouse-y / self.height;
+                    RetouchAllapot.mozgatas(KepForgatas.forras-x(kep-terulet.lepes, u, v),
+                        KepForgatas.forras-y(kep-terulet.lepes, u, v));
                 }
             }
             moved => {
@@ -223,15 +238,20 @@ export component NezoSzerkeszto inherits Rectangle {
             clicked => {
                 // Ctrl melletti kattintás nem jelöl ki foltot
                 if (!self.ctrl-volt) {
-                    RetouchAllapot.kattintas(self.mouse-x / self.width, self.mouse-y / self.height);
+                    let u = self.mouse-x / self.width;
+                    let v = self.mouse-y / self.height;
+                    RetouchAllapot.kattintas(KepForgatas.forras-x(kep-terulet.lepes, u, v),
+                        KepForgatas.forras-y(kep-terulet.lepes, u, v));
                 }
                 self.ctrl-volt = false;
             }
         }
         if root.allapot.aktiv_eszkoz == "retouch" && root.allapot.retouch_cel_van: Rectangle {
-            x: kep-terulet.festett-x + root.allapot.retouch_cel_x * kep-terulet.festett-szel
+            x: kep-terulet.festett-x + KepForgatas.latott-x(kep-terulet.lepes,
+                    root.allapot.retouch_cel_x, root.allapot.retouch_cel_y) * kep-terulet.festett-szel
                 - kep-terulet.retouch-sugar - 1px;
-            y: kep-terulet.festett-y + root.allapot.retouch_cel_y * kep-terulet.festett-mag
+            y: kep-terulet.festett-y + KepForgatas.latott-y(kep-terulet.lepes,
+                    root.allapot.retouch_cel_x, root.allapot.retouch_cel_y) * kep-terulet.festett-mag
                 - kep-terulet.retouch-sugar - 1px;
             width: kep-terulet.retouch-sugar * 2 + 2px;
             height: kep-terulet.retouch-sugar * 2 + 2px;
@@ -275,15 +295,16 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             mouse-cursor: MouseCursor.crosshair;
             clicked => {
-                let kep-szel = root.kep.width * 1px;
-                let kep-mag = root.kep.height * 1px;
+                let kep-szel = kep-terulet.kw * 1px;
+                let kep-mag = kep-terulet.kh * 1px;
                 let skala = min(self.width / kep-szel, self.height / kep-mag);
                 let rajz-szel = kep-szel * skala;
                 let rajz-mag = kep-mag * skala;
-                let nx = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
-                let ny = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
-                if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
-                    FinomAllapot.minta(nx, ny);
+                let u = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
+                let v = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
+                if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+                    FinomAllapot.minta(KepForgatas.forras-x(kep-terulet.lepes, u, v),
+                        KepForgatas.forras-y(kep-terulet.lepes, u, v));
                     FinomAllapot.pipetta-aktiv = false;
                 }
             }

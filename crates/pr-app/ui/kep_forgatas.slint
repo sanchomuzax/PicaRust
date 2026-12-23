@@ -1,0 +1,19 @@
+// A forgatott kép látott pontjai és a forgatás előtti kép pontjai közti átváltás (#683).
+// A `lepes` az óramutató járásával megegyező negyedfordulatok száma (0..3), ahogy a `rotate=`
+// sor és a bélyegkép forgatása számolja; a pontok a kép szélességéhez és magasságához mértek
+// (0..1). A PicasaPy átfedői a forgatott kép gyerekei, ezért a `.picasa.ini` koordinátái a
+// forgatás előtti képhez tartoznak; a PicaRust átfedői a látott képen ülnek, és itt váltanak át.
+export global KepForgatas {
+    public pure function forras-x(lepes: int, u: float, v: float) -> float {
+        return lepes == 1 ? v : lepes == 2 ? 1 - u : lepes == 3 ? 1 - v : u;
+    }
+    public pure function forras-y(lepes: int, u: float, v: float) -> float {
+        return lepes == 1 ? 1 - u : lepes == 2 ? 1 - v : lepes == 3 ? u : v;
+    }
+    public pure function latott-x(lepes: int, x: float, y: float) -> float {
+        return lepes == 1 ? 1 - y : lepes == 2 ? 1 - x : lepes == 3 ? y : x;
+    }
+    public pure function latott-y(lepes: int, x: float, y: float) -> float {
+        return lepes == 1 ? x : lepes == 2 ? 1 - y : lepes == 3 ? 1 - x : y;
+    }
+}
