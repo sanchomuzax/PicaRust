@@ -109,16 +109,17 @@ const fn maszkolt_hatar(
 
 /// A leírás prózáján a PicasaPy és a Slint betűrajza 3941 (16-os), illetve 1795 (64-es)
 /// eltérő képpontot ad; ezért kap külön, mért határt. A figyelt sor és a gombok feliratai is a
-/// vizsgált terület részei (#695).
+/// vizsgált terület részei (#695). Mért 16-os / 64-es értékek: a figyelt lista 775 / 315 és
+/// 722 / 219, a gombsor 1182 / 429, a maszkolt fa 365 / 334.
 const HATAROK: [Hatar; 4] = [
-    hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
+    hatar("leiras", [274, 0, 276, 93], 4_100, 1_900),
     hatar("figyelt_lista", [274, 311, 276, 103], 800, 340),
     hatar("gombsor", [0, 414, SZEL, 36], 1_200, 429),
     maszkolt_hatar(
         "fa",
         [0, 0, 274, 414],
-        1_800,
-        600,
+        450,
+        380,
         &[[4, 0, 70, 20], [58, 24, 76, 24]],
     ),
 ];
@@ -443,7 +444,7 @@ const fn tartalom_y(ablak_mag: u32) -> u32 {
 /// A parancssori kép dinamikus útvonalát a modell ellenőrzi. A fa itt a futtató gép valódi
 /// meghajtóit és mappáit mutatja, ezért nem vethető a mintához; a fát a `fa` állapot méri.
 const CLI_HATAROK: [Hatar; 3] = [
-    hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
+    hatar("leiras", [274, 0, 276, 93], 4_100, 1_900),
     hatar("figyelt_lista", [274, 311, 276, 103], 1_600, 1_100),
     hatar("gombsor", [0, 414, SZEL, 36], 1_200, 429),
 ];

@@ -3,7 +3,8 @@
 //! „mindig" (`+`) és az „egyszer" (előtag nélküli) állapot nem szűr, ahogy a PicasaPy bejárója
 //! sem használja őket. A kizárás a képtáron kívüli figyelt gyökérre is érvényes.
 
-use std::collections::{HashMap, HashSet};
+use crate::munkasok::egyszeri::FigyeloEmlek;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -174,16 +175,16 @@ fn az_egyszeri_mappa_almappai_bekerulnek_de_az_uj_kepeit_nem_figyeli_662() -> Re
     );
 
     let (ki, be) = mpsc::channel();
-    let mut ismert = HashMap::new();
+    let mut emlek = FigyeloEmlek::default();
     assert_eq!(
-        figyelt_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        figyelt_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki),
         Some(false)
     );
 
     let uj_kep = egyszer.join("kesobbi.jpg");
     iras(&uj_kep, b"kesobbi")?;
     assert_eq!(
-        figyelt_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        figyelt_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki),
         Some(false)
     );
     assert!(!elozo
@@ -335,9 +336,9 @@ fn a_parancssori_gyoker_figyeloje_nem_veszi_vissza_a_scanlist_kizart_agat() -> R
     scanlistat_ir(&e, std::slice::from_ref(&kizart))?;
 
     let (ki, be) = mpsc::channel();
-    let mut ismert = HashSet::new();
+    let mut emlek = FigyeloEmlek::default();
     let valtozott =
-        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki);
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki);
     assert_eq!(valtozott, Some(true), "a kizárás nem hozott változást");
     let Eredmeny::Valtozasok { valtozasok, mappak } = be
         .try_recv()
@@ -363,7 +364,7 @@ fn a_parancssori_gyoker_figyeloje_nem_veszi_vissza_a_scanlist_kizart_agat() -> R
 
     // a következő kör már nem talál változást: a kizárt ág nem tér vissza
     assert_eq!(
-        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki),
         Some(false)
     );
     assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
@@ -389,9 +390,9 @@ fn a_parancssori_figyelo_megtartja_a_kepeket_ha_a_kizaras_utan_nem_marad_kep() -
     scanlistat_ir(&e, std::slice::from_ref(&kizart))?;
 
     let (ki, be) = mpsc::channel();
-    let mut ismert = HashSet::new();
+    let mut emlek = FigyeloEmlek::default();
     assert_eq!(
-        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki),
         Some(false),
         "az üres bejárás kiürítette a képtárat"
     );
@@ -402,152 +403,6 @@ fn a_parancssori_figyelo_megtartja_a_kepeket_ha_a_kizaras_utan_nem_marad_kep() -
             .any(|mappa| mappa.ut == kizart && !mappa.fotok.is_empty()),
         "a korábbi állapot nem maradt meg"
     );
-    Ok(())
-}
-
-/// A parancssori figyelő főgyökér-változása nem dobhatja el a korábbi egyszeri külső beolvasást.
-#[test]
-fn a_parancssori_figyelo_megtartja_a_kulso_egyszeri_kepeket_uj_valtozaskor_695(
-) -> Result<(), String> {
-    let temp = TesztMappa::uj()?;
-    let e = elrendezes(&temp)?;
-    let egyszer = e.gyoker.with_file_name("egyszer");
-    let foto = egyszer.join("kep.jpg");
-    iras(&foto, b"kep")?;
-    scanlista_allapot(&e, std::slice::from_ref(&egyszer), &[], &[])?;
-    let egyszer_ut = szoveg(&egyszer);
-    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &[egyszer_ut], &[]);
-    assert!(elozo
-        .iter()
-        .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
-
-    let uj = e.gyoker.join("marad/uj.jpg");
-    iras(&uj, b"uj")?;
-    let (ki, be) = mpsc::channel();
-    assert_eq!(
-        mappafigyelo_lepes_gyorstarral(
-            &e.gyoker,
-            &e.gyorstar,
-            &mut elozo,
-            &mut HashSet::new(),
-            &ki
-        ),
-        Some(true)
-    );
-    assert!(
-        elozo
-            .iter()
-            .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)),
-        "a gyökér változása után elveszett az egyszer beolvasott külső kép"
-    );
-    let Eredmeny::Valtozasok { valtozasok, .. } = be.try_recv().map_err(|hiba| hiba.to_string())?
-    else {
-        return Err("a gyökér változása nem mappaváltozást küldött".to_owned());
-    };
-    assert!(valtozasok.uj_kepek.contains(&uj));
-    Ok(())
-}
-
-/// Az egyszer már beolvasott, leválasztott külső mappa képei a csatolási pont visszatéréséig maradnak.
-#[test]
-fn a_levallt_kulso_egyszeri_mappa_kepei_visszateresig_megmaradnak_695() -> Result<(), String> {
-    let temp = TesztMappa::uj()?;
-    let e = elrendezes(&temp)?;
-    let egyszer = e.gyoker.with_file_name("egyszer");
-    let foto = egyszer.join("kep.jpg");
-    iras(&foto, b"kep")?;
-    scanlista_allapot(&e, std::slice::from_ref(&egyszer), &[], &[])?;
-    let egyszer_ut = szoveg(&egyszer);
-    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &[egyszer_ut], &[]);
-    let (ki, _be) = mpsc::channel();
-    let mut ismert = HashMap::new();
-    assert_eq!(
-        crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
-            &e.gyoker,
-            &e.gyorstar,
-            &mut elozo,
-            &mut ismert,
-            &ki,
-        ),
-        Some(false)
-    );
-    ismert.insert(egyszer.clone(), Some(u64::MAX));
-    let offline = egyszer.with_file_name("levallt-meghajto");
-    std::fs::rename(&egyszer, &offline).map_err(|hiba| hiba.to_string())?;
-    let uj = e.gyoker.join("marad/uj.jpg");
-    iras(&uj, b"uj")?;
-
-    assert_eq!(
-        crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
-            &e.gyoker,
-            &e.gyorstar,
-            &mut elozo,
-            &mut ismert,
-            &ki,
-        ),
-        Some(true)
-    );
-    assert!(elozo
-        .iter()
-        .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
-
-    std::fs::rename(&offline, &egyszer).map_err(|hiba| hiba.to_string())?;
-    assert_eq!(
-        crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
-            &e.gyoker,
-            &e.gyorstar,
-            &mut elozo,
-            &mut ismert,
-            &ki,
-        ),
-        Some(false)
-    );
-    assert!(elozo
-        .iter()
-        .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
-    Ok(())
-}
-
-/// Az üres, egyszer beolvasott gyökér egyetlen próba után nem kerül újra bejárásra.
-#[test]
-fn az_ures_egyszeri_mappat_a_figyelo_csak_egyszer_jarja_be_695() -> Result<(), String> {
-    let temp = TesztMappa::uj()?;
-    let e = elrendezes(&temp)?;
-    let egyszer = e.gyoker.with_file_name("ures-egyszer");
-    std::fs::create_dir_all(&egyszer).map_err(|hiba| hiba.to_string())?;
-    scanlista_allapot(&e, std::slice::from_ref(&egyszer), &[], &[])?;
-    let egyszer_ut = szoveg(&egyszer);
-    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &[egyszer_ut], &[]);
-    let (ki, be) = mpsc::channel();
-    let mut ismert = HashMap::new();
-    assert_eq!(
-        crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
-            &e.gyoker,
-            &e.gyorstar,
-            &mut elozo,
-            &mut ismert,
-            &ki,
-        ),
-        Some(false)
-    );
-
-    let kesobbi = egyszer.join("kesobbi.jpg");
-    iras(&kesobbi, b"kesobbi")?;
-    assert_eq!(
-        crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
-            &e.gyoker,
-            &e.gyorstar,
-            &mut elozo,
-            &mut ismert,
-            &ki,
-        ),
-        Some(false),
-        "az üres egyszeri gyökér a következő körben ismét bejáródott"
-    );
-    assert!(!elozo
-        .iter()
-        .any(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kesobbi)));
-    assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
     Ok(())
 }
 
@@ -593,9 +448,9 @@ fn a_linkkent_mentett_gyoker_nem_olvasodik_be_masodszor_a_figyeloben() -> Result
         "az induló beolvasás nem a feloldott úton járt"
     );
     let (ki, be) = mpsc::channel();
-    let mut ismert = HashMap::new();
+    let mut emlek = FigyeloEmlek::default();
     assert_eq!(
-        figyelt_lepes(&link, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        figyelt_lepes(&link, &e.gyorstar, &mut elozo, &mut emlek, &ki),
         Some(false),
         "a link nevén mentett gyökér másodszor is beolvasódott"
     );
@@ -685,9 +540,9 @@ fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hoz
     assert_eq!(nevek(&e, &indulo)?, vart, "az induló beolvasás mást talált");
 
     let (ki, be) = mpsc::channel();
-    let (mut elozo, mut ismert) = (indulo, HashMap::new());
+    let (mut elozo, mut emlek) = (indulo, FigyeloEmlek::default());
     assert_eq!(
-        mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki),
         Some(false),
         "a változatlan egyszeri mappa nem okozott új beolvasási eseményt"
     );
@@ -697,7 +552,7 @@ fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hoz
     let uj_kep = e.gyoker.join("mindig/uj.jpg");
     iras(&uj_kep, b"uj")?;
     assert_eq!(
-        mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki),
         Some(true),
         "a kizárt gyökér alatti befoglalt mappa új képe nem váltott ki frissítést"
     );
@@ -717,3 +572,6 @@ fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hoz
 
 #[path = "munkasok_kizaras_662_tesztek.rs"]
 mod uj_662;
+
+#[path = "munkasok_egyszeri_695_tesztek.rs"]
+mod egyszeri_695;

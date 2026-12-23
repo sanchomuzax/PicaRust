@@ -1,7 +1,7 @@
 //! Az útvonalak szöveges szabályai a Mappakezelőben (#335): teljes meghajtó, öröklődés, szülő.
 //! Mindkét elválasztó (`/` és `\`) érvényes, a fájlrendszerhez egyik sem nyúl.
 
-use crate::mappakezelo_utvonalak::{windows_alatt, windows_azonos, windows_melyseg};
+use crate::mappakezelo_utvonalak::{windows_alatt, windows_melyseg};
 
 const ELVALASZTOK: [char; 2] = ['/', '\\'];
 
@@ -32,12 +32,6 @@ pub(super) fn alatta(utvonal: &str, gyoker: &str) -> bool {
     utvonal.strip_prefix(torzs).is_some_and(|maradek| {
         maradek.starts_with(ELVALASZTOK) || (maradek.is_empty() && torzs.len() < gyoker.len())
     }) || utvonal == gyoker
-}
-
-/// Két útvonal azonos, Windowson a kis- és nagybetűt, valamint a perjel irányát figyelmen kívül
-/// hagyva.
-pub(super) fn azonos(egyik: &str, masik: &str) -> bool {
-    windows_azonos(egyik, masik).unwrap_or(egyik == masik)
 }
 
 /// Egy ős mélysége: minél hosszabb a gyökér a záró elválasztó nélkül, annál közelebbi.

@@ -1,0 +1,219 @@
+//! A képtáron kívüli "egyszer" mappák közös szabálya a két figyelőben (#695): mit kell
+//! beolvasni, és a kihagyott mappából mi maradhat a képtárban.
+
+use super::figyelt_gyokerek::feloldott_utvonal;
+use super::Mappa;
+use pr_scan::Lathatosag;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+/// A figyelő két köre között megőrzött emlék.
+#[derive(Debug, Default)]
+pub(crate) struct FigyeloEmlek {
+    /// A már naplózott mappák.
+    pub(crate) ismert: HashSet<PathBuf>,
+    /// A képtáron kívüli, már beolvasott "egyszer" mappák.
+    pub(crate) egyszeri: HashMap<PathBuf, Egyszeri>,
+}
+
+/// Egy beolvasott "egyszer" mappa emléke.
+#[derive(Debug, Default)]
+pub(crate) struct Egyszeri {
+    /// A mappa kötete, amíg elérhető volt.
+    pub(crate) kotet: Option<u64>,
+    /// A kép nélkül maradt, de meglévő mappák a bejegyzéseik nevével.
+    kiurultek: HashMap<PathBuf, BTreeSet<OsString>>,
+}
+
+/// Egy kör döntése a képtáron kívüli egyszeri mappákról.
+pub(crate) struct Terv {
+    /// Nem olvasott mappák: a korábbi állapotuk marad.
+    pub(crate) kihagyott: Vec<PathBuf>,
+    /// A kihagyottak közül a leválasztott köteten ülők.
+    pub(crate) levaltak: Vec<PathBuf>,
+    /// Most beolvasandó mappák.
+    pub(crate) olvasando: Vec<PathBuf>,
+}
+
+impl FigyeloEmlek {
+    pub(crate) fn uj(ismert: HashSet<PathBuf>) -> Self {
+        Self {
+            ismert,
+            ..Self::default()
+        }
+    }
+
+    /// Változatlan körben a már beolvasott mappa kimarad. `ujraolvas` körben, amikor a felület
+    /// teljes listát kap, minden elérhető mappa beolvasódik, hogy a benne mentett és átnevezett
+    /// kép is a listában legyen.
+    pub(crate) fn terv(
+        &self,
+        egyszeri: &[PathBuf],
+        elozo: &[Mappa],
+        ujraolvas: bool,
+        a_listaban: impl Fn(&Path) -> bool,
+    ) -> Terv {
+        let levaltak = self.levaltak(egyszeri, elozo);
+        let kihagyott = egyszeri
+            .iter()
+            .filter(|ut| {
+                levaltak.contains(ut)
+                    || (!ujraolvas
+                        && (a_listaban(ut) || self.egyszeri.contains_key(*ut))
+                        && !self.visszatoltheto(ut))
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        let olvasando = egyszeri
+            .iter()
+            .filter(|ut| !kihagyott.contains(ut) && ut.is_dir())
+            .cloned()
+            .collect();
+        Terv {
+            kihagyott,
+            levaltak,
+            olvasando,
+        }
+    }
+
+    /// Azok a mappák, amelyeknek a kötete levált.
+    pub(crate) fn levaltak(&self, egyszeri: &[PathBuf], elozo: &[Mappa]) -> Vec<PathBuf> {
+        egyszeri
+            .iter()
+            .filter(|ut| {
+                self.egyszeri
+                    .get(*ut)
+                    .and_then(|emlek| emlek.kotet)
+                    .is_some_and(|kotet| levallt_kotet(ut, elozo, kotet))
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Igaz, ha egy kiürült mappájában azóta megváltoztak a bejegyzések.
+    fn visszatoltheto(&self, ut: &Path) -> bool {
+        self.egyszeri.get(ut).is_some_and(|emlek| {
+            emlek
+                .kiurultek
+                .iter()
+                .any(|(mappa, nevek)| bejegyzesek(mappa).is_some_and(|most| most != *nevek))
+        })
+    }
+
+    /// A kör végén: a listáról lekerült és a törölt mappát elfelejti, hogy újra felvéve
+    /// beolvasódjon; a többinek a kötetét és a most kiürült mappáit jegyzi fel. A leválasztott
+    /// köteten ülő mappa emléke nem változik.
+    pub(crate) fn feljegyez(&mut self, egyszeri: &[PathBuf], elozo: &[Mappa], mappak: &[Mappa]) {
+        let levaltak = self.levaltak(egyszeri, elozo);
+        self.egyszeri.retain(|ut, _| egyszeri.contains(ut));
+        let kepes: HashSet<&Path> = mappak.iter().map(|mappa| mappa.ut.as_path()).collect();
+        for ut in egyszeri.iter().filter(|ut| !levaltak.contains(ut)) {
+            if !ut.is_dir() {
+                self.egyszeri.remove(ut);
+                continue;
+            }
+            let emlek = self.egyszeri.entry(ut.clone()).or_default();
+            emlek.kotet = kotet_azonosito(ut);
+            emlek.kiurultek = elozo
+                .iter()
+                .map(|mappa| mappa.ut.as_path())
+                .filter(|mappa| mappa.starts_with(ut))
+                .chain(emlek.kiurultek.keys().map(PathBuf::as_path))
+                .filter(|mappa| !kepes.contains(mappa))
+                .filter_map(|mappa| bejegyzesek(mappa).map(|nevek| (mappa.to_path_buf(), nevek)))
+                .collect();
+        }
+    }
+}
+
+/// A mappa közvetlen bejegyzéseinek nevei; bejárás nélkül, egyetlen listázás.
+fn bejegyzesek(mappa: &Path) -> Option<BTreeSet<OsString>> {
+    std::fs::read_dir(mappa).ok().map(|tartalom| {
+        tartalom
+            .filter_map(Result::ok)
+            .map(|bejegyzes| bejegyzes.file_name())
+            .collect()
+    })
+}
+
+/// A kihagyott egyszeri mappák korábbi állapota: a leválasztott köteten ülő változatlanul, a
+/// többiből csak a meglévő mappák meglévő képei. A `lathato` a kizárt és a külön bejárt ágakat
+/// szűri ki.
+pub(crate) fn maradek(elozo: &[Mappa], terv: &Terv, lathato: &Lathatosag) -> Vec<Mappa> {
+    let alatta = |ut: &Path, gyokerek: &[PathBuf]| gyokerek.iter().any(|gy| ut.starts_with(gy));
+    elozo
+        .iter()
+        .filter(|regi| alatta(&regi.ut, &terv.kihagyott))
+        .filter(|regi| lathato.latszik(&feloldott_utvonal(&regi.ut)))
+        .filter_map(|regi| {
+            if alatta(&regi.ut, &terv.levaltak) {
+                return Some(regi.clone());
+            }
+            if !regi.ut.is_dir() {
+                return None;
+            }
+            let mut mappa = regi.clone();
+            mappa.fotok.retain(|foto| foto.ut.is_file());
+            // a kiürült mappa kimarad, mint a rendes bejárásból
+            (!mappa.fotok.is_empty()).then_some(mappa)
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+pub(crate) fn kotet_azonosito(ut: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+
+    let mut jelolt = Some(ut);
+    while let Some(ut) = jelolt {
+        if let Ok(metaadat) = std::fs::metadata(ut) {
+            return Some(metaadat.dev());
+        }
+        jelolt = ut.parent();
+    }
+    None
+}
+
+#[cfg(windows)]
+pub(crate) fn kotet_azonosito(ut: &Path) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+
+    let ut = ut.to_string_lossy();
+    let ut = if let Some(maradek) = ut.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{maradek}")
+    } else if let Some(maradek) = ut.strip_prefix(r"\\?\") {
+        maradek.to_owned()
+    } else {
+        ut.into_owned()
+    };
+    let gyoker = if ut.as_bytes().get(1) == Some(&b':') {
+        format!(r"{}\", &ut[..2])
+    } else if let Some(maradek) = ut.strip_prefix(r"\\") {
+        let mut reszek = maradek.split('\\').filter(|resz| !resz.is_empty());
+        let gep = reszek.next()?;
+        let megosztas = reszek.next()?;
+        format!(r"\\{gep}\{megosztas}")
+    } else {
+        return None;
+    };
+    if !Path::new(&gyoker).is_dir() {
+        return None;
+    }
+    let mut kivonat = std::collections::hash_map::DefaultHasher::new();
+    gyoker.to_lowercase().hash(&mut kivonat);
+    Some(kivonat.finish())
+}
+
+/// Levált a kötet, ha más van a mappa helyén, volt benne kép, és egy sincs meg.
+fn levallt_kotet(ut: &Path, elozo: &[Mappa], regi_kotet: u64) -> bool {
+    if kotet_azonosito(ut) == Some(regi_kotet) {
+        return false;
+    }
+    let mut kepek = elozo
+        .iter()
+        .filter(|mappa| mappa.ut.starts_with(ut))
+        .flat_map(|mappa| &mappa.fotok)
+        .peekable();
+    kepek.peek().is_some() && !kepek.any(|foto| foto.ut.is_file())
+}

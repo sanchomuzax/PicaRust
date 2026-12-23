@@ -1,9 +1,9 @@
 //! A képtáron kívüli, mentett figyelt mappák induló olvasása és figyelése.
 
+use super::egyszeri::{maradek, FigyeloEmlek};
 use super::*;
 use pr_scan::scanlist::ScanList;
 use pr_scan::Lathatosag;
-use std::collections::HashMap;
 
 /// A bal oldalsáv induló környezete: a mentett nézet, a rendszermappák, a figyelt gyökerek és a
 /// Mappakezelőben kizárt mappák. Háttérszálon hívandó.
@@ -214,15 +214,9 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     ki: Sender<Eredmeny>,
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
-    let mut ismert: HashMap<PathBuf, Option<u64>> = ismert
-        .into_iter()
-        .map(|ut| {
-            let kotet = kotet_azonosito(&ut);
-            (ut, kotet)
-        })
-        .collect();
+    let mut emlek = FigyeloEmlek::uj(ismert);
     indit_figyeloszalat(move || {
-        let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut ismert, &ki)?;
+        let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         let frissites = albumok.as_mut().and_then(|forras| {
             forras.frissites(&elozo, valtozott).map(|lista| {
                 (
@@ -250,7 +244,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
 
 /// Az "egyszer" mappák közül azok, amelyeket egyik figyelt gyökér bejárása sem ér el. A figyelt
 /// gyökér alattit a rendes bejárás követi: a PicasaPy is csak a gyökereken kívül olvas egyszer.
-fn kulso_egyszeriek(
+pub(crate) fn kulso_egyszeriek(
     gyoker: &Path,
     figyelt: &[String],
     egyszeri: &[String],
@@ -285,127 +279,14 @@ fn mar_beolvasott(egyszeri: &Path, elozo: &[Mappa], befoglalok: &[PathBuf]) -> b
     })
 }
 
-fn sajat_kepe_van(egyszeri: &Path, elozo: &[Mappa]) -> bool {
-    elozo
-        .iter()
-        .any(|mappa| mappa.ut == egyszeri && !mappa.fotok.is_empty())
-}
-
-#[cfg(unix)]
-fn kotet_azonosito(ut: &Path) -> Option<u64> {
-    use std::os::unix::fs::MetadataExt;
-
-    let mut jelolt = Some(ut);
-    while let Some(ut) = jelolt {
-        if let Ok(metaadat) = std::fs::metadata(ut) {
-            return Some(metaadat.dev());
-        }
-        jelolt = ut.parent();
-    }
-    None
-}
-
-#[cfg(windows)]
-fn kotet_azonosito(ut: &Path) -> Option<u64> {
-    use std::hash::{Hash, Hasher};
-
-    let ut = ut.to_string_lossy();
-    let ut = if let Some(maradek) = ut.strip_prefix(r"\\?\UNC\") {
-        format!(r"\\{maradek}")
-    } else if let Some(maradek) = ut.strip_prefix(r"\\?\") {
-        maradek.to_owned()
-    } else {
-        ut.into_owned()
-    };
-    let gyoker = if ut.as_bytes().get(1) == Some(&b':') {
-        format!(r"{}\", &ut[..2])
-    } else if let Some(maradek) = ut.strip_prefix(r"\\") {
-        let mut reszek = maradek.split('\\').filter(|resz| !resz.is_empty());
-        let gep = reszek.next()?;
-        let megosztas = reszek.next()?;
-        format!(r"\\{gep}\{megosztas}")
-    } else {
-        return None;
-    };
-    if !Path::new(&gyoker).is_dir() {
-        return None;
-    }
-    let mut kivonat = std::collections::hash_map::DefaultHasher::new();
-    gyoker.to_lowercase().hash(&mut kivonat);
-    Some(kivonat.finish())
-}
-
-fn levallt_kotet(ut: &Path, elozo: &[Mappa], regi_kotet: u64) -> bool {
-    if kotet_azonosito(ut) == Some(regi_kotet) {
-        return false;
-    }
-    !elozo
-        .iter()
-        .filter(|mappa| mappa.ut.starts_with(ut))
-        .flat_map(|mappa| &mappa.fotok)
-        .any(|foto| foto.ut.is_file())
-}
-
-/// Egy figyelőkör bejárásának eredménye.
-struct BejartAllapot {
-    gyokerek: Vec<PathBuf>,
-    mappak: Vec<Mappa>,
-    szabaly: Lathatosag,
-    /// Az első próbálkozás is jelölődik akkor, ha a mappa még üres.
-    egyszeri_olvasva: Vec<PathBuf>,
-}
-
-/// A képtár mappái és a változatlan, külső egyszeri gyökerek korábbi képei.
-fn bejart_allapot(
-    gyoker: &Path,
-    gyorstar: &Path,
-    elozo: &[Mappa],
-    ismert: &HashMap<PathBuf, Option<u64>>,
-) -> BejartAllapot {
-    // a Mappakezelő mentése a következő lépésben már érvényesül
-    let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
-    let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar))
-        .iter()
-        .map(|ut| feloldott_utvonal(ut))
-        .collect::<Vec<_>>();
-    let mut jeloltek = gyokerjeloltek(
-        &beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
-        &scanlista,
-    );
-    let egyszeri = kulso_egyszeriek(gyoker, &jeloltek, &scanlista.scanned, &kizart);
-    let bejarasi_kizarasok = kizart
-        .iter()
-        .cloned()
-        .chain(egyszeri.iter().cloned())
-        .collect::<Vec<_>>();
-    let befoglalok = jeloltek
-        .iter()
-        .map(|ut| feloldott_utvonal(Path::new(ut)))
-        .chain(egyszeri.iter().cloned())
-        .chain((!gyoker.as_os_str().is_empty()).then(|| feloldott_utvonal(gyoker)))
-        .collect::<Vec<_>>();
-    let kihagyott_egyszeriek = egyszeri
-        .iter()
-        .filter(|ut| {
-            let mar_olvasott = mar_beolvasott(ut, elozo, &befoglalok) || ismert.contains_key(*ut);
-            let regi_kotet = ismert.get(*ut).copied().flatten();
-            regi_kotet.is_some_and(|kotet| levallt_kotet(ut, elozo, kotet))
-                || (mar_olvasott && !sajat_kepe_van(ut, elozo))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let olvasando = egyszeri
-        .iter()
-        .filter(|ut| ut.is_dir() && !kihagyott_egyszeriek.contains(*ut))
-        .cloned()
-        .collect::<Vec<_>>();
-    let egyszeri_olvasva = olvasando.clone();
-    jeloltek.extend(olvasando.iter().map(|ut| ut.to_string_lossy().into_owned()));
-    let mut gyokerek = vec![gyoker.to_path_buf()];
-    gyokerek.retain(|ut| !ut.as_os_str().is_empty());
-    gyokerek.extend(kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok));
+/// A gyökerek bejárása; a részfák kizárásai a saját gyökerükre szűkítve.
+fn gyokerek_bejarasa(
+    gyokerek: &[PathBuf],
+    bejarasi_kizarasok: &[PathBuf],
+    egyszeri: &[PathBuf],
+) -> Bejaras {
     let mut bejaras = Bejaras::default();
-    for ut in &gyokerek {
+    for ut in gyokerek {
         let feloldott_gyoker = feloldott_utvonal(ut);
         let resz_kizarasok = bejarasi_kizarasok
             .iter()
@@ -429,20 +310,84 @@ fn bejart_allapot(
             .extend(resz.olvashatatlan_mappak);
         bejaras.olvashatatlan_kepek.extend(resz.olvashatatlan_kepek);
     }
+    bejaras
+}
+
+/// A kihagyott egyszeri mappákból az látszik, amit sem kizárás, sem külön bejárt mélyebb gyökér
+/// nem vesz el.
+fn kihagyottak_lathatosaga(
+    kihagyott: &[PathBuf],
+    befoglalok: &[PathBuf],
+    kizart: &[PathBuf],
+) -> Lathatosag {
+    let kulon_bejart = befoglalok
+        .iter()
+        .filter(|belso| {
+            !kihagyott.contains(belso) && kihagyott.iter().any(|ut| belso.starts_with(ut))
+        })
+        .cloned();
+    Lathatosag::uj(
+        kihagyott.iter().cloned(),
+        kizart.iter().cloned().chain(kulon_bejart),
+    )
+}
+
+/// Egy figyelőkör bejárásának eredménye.
+struct BejartAllapot {
+    gyokerek: Vec<PathBuf>,
+    mappak: Vec<Mappa>,
+    szabaly: Lathatosag,
+    /// A képtáron kívüli egyszeri mappák.
+    egyszeri: Vec<PathBuf>,
+    /// Maradt elérhető egyszeri mappa, amelyet a kör nem olvasott be.
+    egyszeri_kihagyva: bool,
+}
+
+/// A képtár mostani mappái. A már beolvasott "egyszer" mappát csak az `ujraolvas` kör olvassa
+/// újra, különben a korábbi állapota marad meg, a törölt képei nélkül.
+fn bejart_allapot(
+    gyoker: &Path,
+    gyorstar: &Path,
+    elozo: &[Mappa],
+    emlek: &FigyeloEmlek,
+    ujraolvas: bool,
+) -> BejartAllapot {
+    // a Mappakezelő mentése a következő lépésben már érvényesül
+    let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
+    let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar))
+        .iter()
+        .map(|ut| feloldott_utvonal(ut))
+        .collect::<Vec<_>>();
+    let mut jeloltek = gyokerjeloltek(
+        &beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
+        &scanlista,
+    );
+    let egyszeri = kulso_egyszeriek(gyoker, &jeloltek, &scanlista.scanned, &kizart);
+    let bejarasi_kizarasok = kizart
+        .iter()
+        .cloned()
+        .chain(egyszeri.iter().cloned())
+        .collect::<Vec<_>>();
+    let befoglalok = jeloltek
+        .iter()
+        .map(|ut| feloldott_utvonal(Path::new(ut)))
+        .chain(egyszeri.iter().cloned())
+        .chain((!gyoker.as_os_str().is_empty()).then(|| feloldott_utvonal(gyoker)))
+        .collect::<Vec<_>>();
+    let terv = emlek.terv(&egyszeri, elozo, ujraolvas, |ut| {
+        mar_beolvasott(ut, elozo, &befoglalok)
+    });
+    jeloltek.extend(
+        terv.olvasando
+            .iter()
+            .map(|ut| ut.to_string_lossy().into_owned()),
+    );
+    let mut gyokerek = vec![gyoker.to_path_buf()];
+    gyokerek.retain(|ut| !ut.as_os_str().is_empty());
+    gyokerek.extend(kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok));
+    let bejaras = gyokerek_bejarasa(&gyokerek, &bejarasi_kizarasok, &egyszeri);
     let mut mappak = mappak_egyesitese(elozo, bejaras);
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
-    mappak.retain(|mappa| {
-        !egyszeri.iter().any(|egyszeri_ut| {
-            if !mappa.ut.starts_with(egyszeri_ut) || egyszeri_ut.is_dir() {
-                return false;
-            }
-            !ismert
-                .get(egyszeri_ut)
-                .copied()
-                .flatten()
-                .is_some_and(|kotet| levallt_kotet(egyszeri_ut, elozo, kotet))
-        })
-    });
     let szabaly = Lathatosag::uj(
         gyokerek
             .iter()
@@ -450,57 +395,24 @@ fn bejart_allapot(
             .chain(egyszeri.iter().cloned()),
         kizart.iter().cloned(),
     );
-    let kihagyott_belso_gyokerek = befoglalok
-        .iter()
-        .filter(|belso| {
-            kihagyott_egyszeriek
-                .iter()
-                .any(|egyszeri_ut| *belso != egyszeri_ut && belso.starts_with(egyszeri_ut))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let kihagyott_kizarasok = kizart
-        .iter()
-        .cloned()
-        .chain(kihagyott_belso_gyokerek)
-        .collect::<Vec<_>>();
-    let kihagyott_egyszeri_szabaly = Lathatosag::uj(
-        kihagyott_egyszeriek.iter().cloned(),
-        kihagyott_kizarasok.iter().cloned(),
-    );
+    let lathato = kihagyottak_lathatosaga(&terv.kihagyott, &befoglalok, &kizart);
     let talalt: HashSet<PathBuf> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
     mappak.extend(
-        elozo
-            .iter()
-            .filter(|regi| {
-                (!kihagyott_egyszeriek.is_empty()
-                    && kihagyott_egyszeriek
-                        .iter()
-                        .any(|egyszeri_ut| regi.ut.starts_with(egyszeri_ut))
-                    && kihagyott_egyszeri_szabaly.latszik(&feloldott_utvonal(&regi.ut)))
-                    || (!egyszeri
-                        .iter()
-                        .any(|egyszeri_ut| regi.ut.starts_with(egyszeri_ut))
-                        && szabaly.latszik(&feloldott_utvonal(&regi.ut))
-                        && regi.ut.is_dir())
-            })
-            .filter(|regi| !talalt.contains(&regi.ut))
-            .map(|regi| {
-                let mut mappa = regi.clone();
-                if !kihagyott_egyszeri_szabaly.latszik(&mappa.ut) {
-                    mappa.fotok.retain(|foto| foto.ut.is_file());
-                }
-                mappa
-            })
-            // a kiürült mappa kimarad, mint a rendes bejárásból
-            .filter(|mappa| !mappa.fotok.is_empty()),
+        maradek(elozo, &terv, &lathato)
+            .into_iter()
+            .filter(|mappa| !talalt.contains(&mappa.ut)),
     );
     mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+    let egyszeri_kihagyva = terv
+        .kihagyott
+        .iter()
+        .any(|ut| !terv.levaltak.contains(ut) && ut.is_dir());
     BejartAllapot {
         gyokerek,
         mappak,
         szabaly,
-        egyszeri_olvasva,
+        egyszeri,
+        egyszeri_kihagyva,
     }
 }
 
@@ -508,7 +420,7 @@ pub(crate) fn mappafigyelo_lepes(
     gyoker: &Path,
     gyorstar: &Path,
     elozo: &mut Vec<Mappa>,
-    ismert: &mut HashMap<PathBuf, Option<u64>>,
+    emlek: &mut FigyeloEmlek,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
     let gyoker = feloldott_gyoker(gyoker);
@@ -518,24 +430,24 @@ pub(crate) fn mappafigyelo_lepes(
         }
         Some(pr_scan::kulonbseg(elozo, &allapot.mappak)).filter(|valtozasok| !valtozasok.ures())
     };
-    let allapot = bejart_allapot(&gyoker, gyorstar, elozo, ismert);
-    for ut in &allapot.egyszeri_olvasva {
-        ismert
-            .entry(ut.clone())
-            .or_insert_with(|| kotet_azonosito(ut));
+    let mut allapot = bejart_allapot(&gyoker, gyorstar, elozo, emlek, false);
+    let mut valtozasok = valtozas(&allapot);
+    // a felület a teljes listát cseréli: az "egyszer" mappába közben mentett, átnevezett vagy
+    // módosított kép csak akkor marad meg benne, ha a mappa ilyenkor újraolvasódik
+    if valtozasok.is_some() && allapot.egyszeri_kihagyva {
+        allapot = bejart_allapot(&gyoker, gyorstar, elozo, emlek, true);
+        valtozasok = valtozas(&allapot);
     }
-    let Some(valtozasok) = valtozas(&allapot) else {
+    emlek.feljegyez(&allapot.egyszeri, elozo, &allapot.mappak);
+    let Some(valtozasok) = valtozasok else {
         return Some(false);
     };
-    // a már egyszer beolvasott külső gyökér a korábbi képeivel marad a listában;
-    // a háttérfigyelő nem járja be újra, ha egy másik gyökér változik.
     let BejartAllapot {
         gyokerek, mappak, ..
     } = allapot;
     for ut in &gyokerek {
         for al in konyvtar::almappak(ut) {
-            if !ismert.contains_key(&al) {
-                ismert.insert(al.clone(), kotet_azonosito(&al));
+            if emlek.ismert.insert(al.clone()) {
                 naplo(&format!("uj figyelt mappa: {}", al.display()));
             }
         }

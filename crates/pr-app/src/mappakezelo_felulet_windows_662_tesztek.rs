@@ -102,6 +102,15 @@ fn a_windowsos_egyszeri_almappa_ikonja_kattintassal_latszik_695() -> Result<(), 
         "a képtárban szereplő almappa ne piros X-szel induljon"
     );
 
+    // a kattintás előtt kizárt: az "egyszer" állapotot csak a kattintás állíthatja vissza
+    {
+        let mut kezelo = kezelo.borrow_mut();
+        kezelo.munkamenet =
+            Some(Munkamenet::nyit(&[], &[], &[]).valassz(almappa, ScanAllapot::Kizar));
+        kezelo.frissit_felulet(&app);
+    }
+    assert_eq!(app.get_mappakezelo_kijelolt_allapot(), "none");
+
     let hely = LogicalPosition::new(
         app.get_mappakezelo_egyszer_x(),
         app.get_mappakezelo_egyszer_y(),

@@ -1,7 +1,8 @@
 //! A #502 elfogadási útja az alkalmazás szintjén: valódi kattintás, lemezen lévő index, és a
 //! program újraindítása (új `Kezelo` ugyanazon az indexfájlon).
 
-use std::collections::{HashMap, HashSet};
+use crate::munkasok::egyszeri::FigyeloEmlek;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -318,14 +319,14 @@ fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_figyelt_gyokerek
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
     let mut albumok = AlbumForras::uj(&gyorstar.0);
     albumok.olvas(&elozo);
-    let mut ismert = HashMap::new();
+    let mut emlek = FigyeloEmlek::default();
 
     masodik_kep_ir(&mappa, 100)?;
     let valtozott = crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
         &gyoker,
         &gyorstar.0,
         &mut elozo,
-        &mut ismert,
+        &mut emlek,
         kezelo.eredmeny_kuldo(),
     );
     assert_eq!(valtozott, Some(true));
@@ -431,14 +432,14 @@ fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_parancssori_gyok
     let mut elozo_k = pr_scan::fa_beolvas(&gyoker_k);
     let mut albumok_k = AlbumForras::uj(&gyorstar_k.0);
     albumok_k.olvas(&elozo_k);
-    let mut ismert_k = HashSet::new();
+    let mut emlek_k = FigyeloEmlek::default();
     masodik_kep_ir(&mappa_k, 120)?;
     assert_eq!(
         crate::munkasok::mappafigyelo_lepes_gyorstarral(
             &gyoker_k,
             &gyorstar_k.0,
             &mut elozo_k,
-            &mut ismert_k,
+            &mut emlek_k,
             kezelo_k.eredmeny_kuldo(),
         ),
         Some(true)
@@ -522,7 +523,7 @@ fn a_megnyitas_utani_ujabb_kep_olvasatlan_marad() -> Result<(), String> {
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
     let mut albumok = AlbumForras::uj(&gyorstar.0);
     albumok.olvas(&elozo);
-    let mut ismert = HashMap::new();
+    let mut emlek = FigyeloEmlek::default();
 
     // első új kép -> megnyitás az indexfrissítés előtt
     masodik_kep_ir(&mappa, 100)?;
@@ -531,7 +532,7 @@ fn a_megnyitas_utani_ujabb_kep_olvasatlan_marad() -> Result<(), String> {
             &gyoker,
             &gyorstar.0,
             &mut elozo,
-            &mut ismert,
+            &mut emlek,
             kezelo.eredmeny_kuldo(),
         ),
         Some(true)
@@ -552,7 +553,7 @@ fn a_megnyitas_utani_ujabb_kep_olvasatlan_marad() -> Result<(), String> {
             &gyoker,
             &gyorstar.0,
             &mut elozo,
-            &mut ismert,
+            &mut emlek,
             kezelo.eredmeny_kuldo(),
         ),
         Some(true)

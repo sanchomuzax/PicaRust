@@ -373,6 +373,21 @@ fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
     }
 }
 
+/// A PicasaPy `folderManagerStateFor` szerint a tárolt „mindig” az almappákra is érvényes (#695).
+#[test]
+fn a_tarolt_mindig_allapot_oroklodik_almappara_695() {
+    let tarolt = Some(Tarolt {
+        gyoker: "/kepek",
+        allapot: ScanAllapot::Mindig,
+    });
+    let munkamenet = Munkamenet::nyit(&[], &[], &[]);
+
+    for ut in ["/kepek", "/kepek/al", "/kepek/al/mely"] {
+        assert_eq!(munkamenet.allapot(ut, tarolt), ScanAllapot::Mindig, "{ut}");
+    }
+    assert_eq!(munkamenet.allapot("/kepek2", tarolt), ScanAllapot::Kizar);
+}
+
 #[test]
 /// A már képtárba került „egyszer” mappa almappáinak is az egyszeri ikonja van (#695).
 fn a_tarolt_egyszer_allapot_ikonja_latszik_almappan() {
@@ -595,7 +610,7 @@ const MENTESI_MODELL: &str =
     "use pr_scan::mappakezelo::{MappakezeloMentesiTerv, MappakezeloPiszkozat, ScanAllapot};";
 /// A tiszta Windows-útvonal összevetést a közös, fájlrendszert nem elérő segéd végzi.
 const WINDOWS_UTVONALAK: &str =
-    "use crate::mappakezelo_utvonalak::{windows_alatt, windows_azonos, windows_melyseg};";
+    "use crate::mappakezelo_utvonalak::{windows_alatt, windows_melyseg};";
 
 #[test]
 fn a_modell_nem_ir_lemezre_mert_nem_er_el_fajlkezelest() {

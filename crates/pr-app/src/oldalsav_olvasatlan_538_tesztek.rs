@@ -1,6 +1,6 @@
 //! A #538 három ritkább eset elfogadási tesztjei: az olvasatlan jelölés visszatérése.
 
-use std::collections::{HashMap, HashSet};
+use crate::munkasok::egyszeri::FigyeloEmlek;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -60,7 +60,7 @@ fn a_felulet_ertesitese_elotti_kilepes_utan_sem_olvasatlan_es_max_ket_mp() -> Re
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
     let mut albumok = AlbumForras::uj(&gyorstar.0);
     albumok.olvas(&elozo);
-    let mut ismert = HashSet::new();
+    let mut emlek = FigyeloEmlek::default();
 
     masodik_kep_ir(&mappa, 100)?;
     assert_eq!(
@@ -68,7 +68,7 @@ fn a_felulet_ertesitese_elotti_kilepes_utan_sem_olvasatlan_es_max_ket_mp() -> Re
             &gyoker,
             &gyorstar.0,
             &mut elozo,
-            &mut ismert,
+            &mut emlek,
             kezelo.eredmeny_kuldo(),
         ),
         Some(true)
@@ -127,14 +127,14 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
     let mut kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
     megnyit_kattintassal(&ablak, &app, &mut kezelo, &mappa)?;
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
-    let mut ismert = HashSet::new();
+    let mut emlek = FigyeloEmlek::default();
     masodik_kep_ir(&mappa, 100)?;
     assert_eq!(
         crate::munkasok::mappafigyelo_lepes_gyorstarral(
             &gyoker,
             &gyorstar.0,
             &mut elozo,
-            &mut ismert,
+            &mut emlek,
             kezelo.eredmeny_kuldo(),
         ),
         Some(true)
@@ -204,7 +204,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
     let mut albumok = AlbumForras::uj(&gyorstar.0);
     albumok.olvas(&elozo);
-    let mut ismert = HashMap::new();
+    let mut emlek = FigyeloEmlek::default();
 
     masodik_kep_ir(&mappa, 100)?;
     assert_eq!(
@@ -212,7 +212,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
             &gyoker,
             &gyorstar.0,
             &mut elozo,
-            &mut ismert,
+            &mut emlek,
             kezelo.eredmeny_kuldo(),
         ),
         Some(true)
@@ -241,7 +241,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
     let _jelzo = crate::munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
         gyoker.clone(),
         gyorstar.0.clone(),
-        ismert.into_keys().collect::<HashSet<_>>(),
+        emlek.ismert,
         elozo,
         figyelo_ki,
         Some(albumok),
