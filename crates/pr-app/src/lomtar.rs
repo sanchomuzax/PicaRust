@@ -21,6 +21,11 @@ pub(crate) struct KepTorlesEredmeny {
     pub utolagos_hiba: Option<String>,
 }
 
+enum KukabaHelyezes {
+    Freedesktop(PathBuf),
+    Rendszer,
+}
+
 /// Egy képet és kísérőit a kukába helyezi, majd törli a kísérők `.picasa.ini` szakaszait. A kép
 /// saját szakasza megmarad: visszaállításkor a csillag, a felirat és a szerkesztés is visszatér.
 pub(crate) fn kep_kukaba(
@@ -36,26 +41,24 @@ pub(crate) fn kep_kukaba(
         .map(|(_, kisero_ut)| kisero_ut)
         .collect();
 
-    let kuka_ut = if let Some(kuka) = teszt_kuka {
-        Some(freedesktop_kukaba(ut, kuka).map_err(|h| h.to_string())?)
-    } else {
-        rendszer_kukaba(ut)?
-    };
+    let helyezes = tranzakcios_kukaba(
+        ut,
+        &kiserok,
+        |fajl| {
+            if let Some(kuka) = teszt_kuka {
+                freedesktop_kukaba(fajl, kuka)
+                    .map(KukabaHelyezes::Freedesktop)
+                    .map_err(|h| h.to_string())
+            } else {
+                rendszer_kukaba(fajl)
+            }
+        },
+        |fajl, hely| kukabol_visszaallit(fajl, hely),
+    )?;
 
     let mut utolagos_hibak = Vec::new();
     for kisero in &kiserok {
-        let eredmeny = if let Some(kuka) = teszt_kuka {
-            freedesktop_kukaba(kisero, kuka).map(|_| ())
-        } else {
-            rendszer_kukaba(kisero)
-                .map(|_| ())
-                .map_err(io::Error::other)
-        };
-        if let Err(hiba) = eredmeny {
-            utolagos_hibak.push(format!("{}: {hiba}", kisero.display()));
-        } else {
-            ini_szakasz_torles_gyujt(kisero, &mut utolagos_hibak);
-        }
+        ini_szakasz_torles_gyujt(kisero, &mut utolagos_hibak);
     }
 
     let utolagos_hiba = if utolagos_hibak.is_empty() {
@@ -64,9 +67,56 @@ pub(crate) fn kep_kukaba(
         Some(utolagos_hibak.join("; "))
     };
     Ok(KepTorlesEredmeny {
-        kuka_ut,
+        kuka_ut: match helyezes {
+            KukabaHelyezes::Freedesktop(ut) => Some(ut),
+            KukabaHelyezes::Rendszer => None,
+        },
         utolagos_hiba,
     })
+}
+
+fn tranzakcios_kukaba<T>(
+    kep: &Path,
+    kiserok: &[PathBuf],
+    mut kukaba: impl FnMut(&Path) -> Result<T, String>,
+    mut visszaallit: impl FnMut(&Path, &T) -> Result<(), String>,
+) -> Result<T, String> {
+    let mut elhelyezett = Vec::new();
+    for kisero in kiserok {
+        match kukaba(kisero) {
+            Ok(hely) => elhelyezett.push((kisero.as_path(), hely)),
+            Err(hiba) => return Err(visszagorget(hiba, &elhelyezett, &mut visszaallit)),
+        }
+    }
+
+    match kukaba(kep) {
+        Ok(hely) => Ok(hely),
+        Err(hiba) => Err(visszagorget(hiba, &elhelyezett, &mut visszaallit)),
+    }
+}
+
+fn visszagorget<T>(
+    eredeti_hiba: String,
+    elhelyezett: &[(&Path, T)],
+    visszaallit: &mut impl FnMut(&Path, &T) -> Result<(), String>,
+) -> String {
+    let visszaallitasi_hibak: Vec<String> = elhelyezett
+        .iter()
+        .rev()
+        .filter_map(|(eredeti, hely)| {
+            visszaallit(eredeti, hely)
+                .err()
+                .map(|hiba| format!("{}: {hiba}", eredeti.display()))
+        })
+        .collect();
+    if visszaallitasi_hibak.is_empty() {
+        eredeti_hiba
+    } else {
+        format!(
+            "{eredeti_hiba}; a kísérők visszaállítása is hibás: {}",
+            visszaallitasi_hibak.join("; ")
+        )
+    }
 }
 
 fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
@@ -93,21 +143,42 @@ fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
     }
 }
 
-fn rendszer_kukaba(ut: &Path) -> Result<Option<PathBuf>, String> {
+fn rendszer_kukaba(ut: &Path) -> Result<KukabaHelyezes, String> {
     #[cfg(unix)]
     {
         let kuka = freedesktop_kuka_mappa()?;
         let cel = freedesktop_kukaba(ut, &kuka).map_err(|h| h.to_string())?;
-        Ok(Some(cel))
+        Ok(KukabaHelyezes::Freedesktop(cel))
     }
     #[cfg(windows)]
     {
         windows_lomtarba(ut)?;
-        Ok(None)
+        Ok(KukabaHelyezes::Rendszer)
     }
     #[cfg(not(any(unix, windows)))]
     {
         Err("a lomtár ezen a rendszeren nem támogatott".to_owned())
+    }
+}
+
+fn kukabol_visszaallit(ut: &Path, hely: &KukabaHelyezes) -> Result<(), String> {
+    match hely {
+        KukabaHelyezes::Freedesktop(kuka_ut) => {
+            freedesktop_visszaallit(ut, kuka_ut).map_err(|h| h.to_string())
+        }
+        KukabaHelyezes::Rendszer => {
+            #[cfg(windows)]
+            {
+                windows_visszaallit(ut)
+            }
+            #[cfg(not(windows))]
+            {
+                Err(
+                    "a rendszer-lomtárból való visszaállítás ezen a rendszeren nem támogatott"
+                        .to_owned(),
+                )
+            }
+        }
     }
 }
 
@@ -150,6 +221,41 @@ fn windows_lomtarba(ut: &Path) -> Result<(), String> {
     }
 }
 
+#[cfg(windows)]
+fn windows_visszaallit(ut: &Path) -> Result<(), String> {
+    // a Lomtár elemét az eredeti mappája és neve azonosítja, a legújabb egyezés a frissen törölt
+    let teljes = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
+    let allapot = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$ErrorActionPreference = 'Stop'; \
+             $shell = New-Object -ComObject Shell.Application; \
+             $bin = $shell.Namespace(10); \
+             $ut = [IO.Path]::GetFullPath($env:PICARUST_TRASH_UT); \
+             $mappa = [IO.Path]::GetDirectoryName($ut); \
+             $nev = [IO.Path]::GetFileName($ut); \
+             $talalat = @($bin.Items() | Where-Object { \
+               $_.Name -eq $nev -and \
+               $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq $mappa \
+             } | Sort-Object { $_.ExtendedProperty('System.Recycle.DateDeleted') } -Descending); \
+             if ($talalat.Count -lt 1) { throw 'A visszaállítandó elem nem található a Lomtárban' }; \
+             $talalat[0].InvokeVerb('undelete'); \
+             if (-not (Test-Path -LiteralPath $ut)) { throw 'A fájl nem állt vissza az eredeti helyére' }",
+        ])
+        .env("PICARUST_TRASH_UT", &teljes)
+        .status()
+        .map_err(|h| format!("a Windows Lomtár nem indítható: {h}"))?;
+    if allapot.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "a Windows Lomtárból való visszaállítás sikertelen ({allapot})"
+        ))
+    }
+}
+
 fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
     let files = kuka_mappa.join("files");
     let info = kuka_mappa.join("info");
@@ -174,6 +280,21 @@ fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
         return Err(hiba);
     }
     Ok(cel_fajl)
+}
+
+fn freedesktop_visszaallit(eredeti: &Path, kuka_ut: &Path) -> io::Result<()> {
+    let nev = kuka_ut
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó lomtárfájlnév"))?;
+    let kuka = kuka_ut
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hibás lomtárútvonal"))?;
+    fajl_athelyezes_kuka(kuka_ut, eredeti)?;
+    fs::remove_file(
+        kuka.join("info")
+            .join(format!("{}.trashinfo", nev.to_string_lossy())),
+    )
 }
 
 fn egyedi_kuka_hely(

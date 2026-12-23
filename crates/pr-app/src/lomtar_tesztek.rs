@@ -3,7 +3,7 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::kep_kukaba;
+use super::{freedesktop_kukaba, freedesktop_visszaallit, kep_kukaba, tranzakcios_kukaba};
 
 struct TesztMappa(PathBuf);
 
@@ -139,6 +139,55 @@ fn a_hianyzo_kep_torlese_hibat_ad_es_nem_hagy_trashinfot() -> Result<(), String>
                 .count(),
             0
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn kiserohiba_eseten_a_kep_es_minden_kisero_a_helyen_marad() -> Result<(), String> {
+    let alap = TesztMappa::uj("kisero-hiba")?;
+    let kep = alap.join("kep.jpg");
+    let kiserok = [
+        alap.join("a-eredeti.jpg"),
+        alap.join("b-eredeti.jpg"),
+        alap.join("c-eredeti.jpg"),
+    ];
+    let kuka = alap.join("Kuka");
+    fs::create_dir_all(&kuka).map_err(|h| h.to_string())?;
+    fs::write(&kep, b"kep").map_err(|h| h.to_string())?;
+    for (sorszam, kisero) in kiserok.iter().enumerate() {
+        fs::write(kisero, format!("kisero-{sorszam}")).map_err(|h| h.to_string())?;
+    }
+
+    let mut probaltak = Vec::new();
+    let eredmeny = tranzakcios_kukaba(
+        &kep,
+        &kiserok,
+        |forras| {
+            probaltak.push(forras.to_path_buf());
+            if forras == kiserok[1].as_path() {
+                return Err("szimulált kísérőhiba".to_owned());
+            }
+            freedesktop_kukaba(forras, &kuka).map_err(|h| h.to_string())
+        },
+        |forras, kuka_ut| freedesktop_visszaallit(forras, kuka_ut).map_err(|h| h.to_string()),
+    );
+
+    assert!(
+        eredmeny.is_err(),
+        "a szimulált kísérőhiba sikeres törlés lett"
+    );
+    assert_eq!(probaltak, kiserok[..2].to_vec());
+    assert!(kep.is_file(), "a fő kép a kukába került");
+    for kisero in &kiserok {
+        assert!(
+            kisero.is_file(),
+            "a kísérő nem állt vissza: {}",
+            kisero.display()
+        );
+    }
+    for mappa in [kuka.join("files"), kuka.join("info")] {
+        assert_eq!(fs::read_dir(mappa).map_err(|h| h.to_string())?.count(), 0);
     }
     Ok(())
 }
