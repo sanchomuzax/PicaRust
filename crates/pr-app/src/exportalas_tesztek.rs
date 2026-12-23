@@ -462,3 +462,102 @@ fn metaadat_mutato_makernote_belyeg_es_megosztott_ertek() -> Result<(), String> 
     assert!(mezo_hely(tiff, ifd0, 0x013B).is_some());
     Ok(())
 }
+
+fn felezett(ut: &Path) -> Result<(), String> {
+    // Bal fél piros, jobb fél kék, alsó negyed zöld: a forgatás és a
+    // tükrözés iránya is leolvasható róla.
+    let kep = RgbImage::from_fn(64, 48, |x, y| {
+        if y >= 36 {
+            image::Rgb([0, 255, 0])
+        } else if x < 32 {
+            image::Rgb([255, 0, 0])
+        } else {
+            image::Rgb([0, 0, 255])
+        }
+    });
+    kep.save(ut).map_err(|e| e.to_string())
+}
+fn ini(tar: &Tar, tartalom: &str) -> Result<(), String> {
+    fs::write(tar.f(".picasa.ini"), tartalom).map_err(|e| e.to_string())
+}
+fn minta(ut: &Path, x: u32, y: u32) -> Result<[u8; 3], String> {
+    let kep = image::open(ut).map_err(|e| e.to_string())?.to_rgb8();
+    Ok(kep.get_pixel(x, y).0)
+}
+#[test]
+fn szerkesztesek_beleegnek_az_exportba() -> Result<(), String> {
+    // Várt alak a PicasaPy export_photos tényleges futásából mérve (#737):
+    // forgatásnál a méret felcserélődik, tükrözés után a kék fél kerül balra,
+    // a crop= kulcs a láncbeli crop64 helyén érvényesül.
+    let tar = Tar::uj("szerkesztes")?;
+    felezett(&tar.f("forgatott.jpg"))?;
+    felezett(&tar.f("tukrozott.jpg"))?;
+    felezett(&tar.f("vagott.jpg"))?;
+    felezett(&tar.f("szepia.jpg"))?;
+    felezett(&tar.f("erintetlen.jpg"))?;
+    felezett(&tar.f("hibas-lanc.jpg"))?;
+    ini(
+        &tar,
+        "[forgatott.jpg]\nrotate=rotate(1)\n\
+         [tukrozott.jpg]\nflipped=flipped(1)\n\
+         [vagott.jpg]\ncrop=rect64(000000008000ffff)\nfilters=crop64=1,00000000ffffffff;\n\
+         [szepia.jpg]\nfilters=sepia=1;\n\
+         [erintetlen.jpg]\nstar=yes\n\
+         [hibas-lanc.jpg]\nfilters=ismeretlen=1;\n",
+    )?;
+    let nevek = [
+        "forgatott.jpg",
+        "tukrozott.jpg",
+        "vagott.jpg",
+        "szepia.jpg",
+        "erintetlen.jpg",
+        "hibas-lanc.jpg",
+    ];
+    let j = fut(&tar, &nevek, &tar.cel(), &alap());
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    // negyedfordulat: 48x64, felül a piros fél, alul a kék
+    assert_eq!(meret(&tar.cel().join("forgatott.jpg"))?, (48, 64));
+    let [r, _, b] = minta(&tar.cel().join("forgatott.jpg"), 24, 8)?;
+    assert!(r > 200 && b < 60, "forgatott felül: {r} {b}");
+    let [r, _, b] = minta(&tar.cel().join("forgatott.jpg"), 24, 56)?;
+    assert!(b > 200 && r < 60, "forgatott alul: {r} {b}");
+    // vízszintes tükrözés: balra a kék, jobbra a piros
+    assert_eq!(meret(&tar.cel().join("tukrozott.jpg"))?, (64, 48));
+    let [r, _, b] = minta(&tar.cel().join("tukrozott.jpg"), 16, 12)?;
+    assert!(b > 200 && r < 60, "tükrözött bal: {r} {b}");
+    let [r, _, b] = minta(&tar.cel().join("tukrozott.jpg"), 48, 12)?;
+    assert!(r > 200 && b < 60, "tükrözött jobb: {r} {b}");
+    // a crop= kulcs a bal felet tartja meg, a láncbeli teljes vágás helyett
+    assert_eq!(meret(&tar.cel().join("vagott.jpg"))?, (32, 48));
+    let [r, _, b] = minta(&tar.cel().join("vagott.jpg"), 16, 12)?;
+    assert!(r > 200 && b < 60, "vágott: {r} {b}");
+    // szépia a piros félen: a csatornák sorrendje r>g>b, nem az eredeti piros
+    let [r, g, b] = minta(&tar.cel().join("szepia.jpg"), 16, 12)?;
+    assert!(r > g && g > b && r < 200, "szépia: {r} {g} {b}");
+    // szerkesztés nélküli kép ini-szakasszal is bájthű másolat
+    assert_eq!(
+        bajtok(&tar.cel().join("erintetlen.jpg"))?,
+        bajtok(&tar.f("erintetlen.jpg"))?
+    );
+    // nem üres, de kihagyott tagú lánc is újrakódol, nem másol
+    assert_ne!(
+        bajtok(&tar.cel().join("hibas-lanc.jpg"))?,
+        bajtok(&tar.f("hibas-lanc.jpg"))?
+    );
+    Ok(())
+}
+#[test]
+fn tukrozes_es_forgatas_sorrendje() -> Result<(), String> {
+    // Mért sorrend: előbb tükrözés, utána forgatás. Negyedekkel a két
+    // sorrend eltérő sarkot ad a bal felső helyre.
+    let tar = Tar::uj("sorrend")?;
+    felezett(&tar.f("kep.jpg"))?;
+    ini(&tar, "[kep.jpg]\nflipped=flipped(1)\nrotate=rotate(1)\n")?;
+    let j = fut(&tar, &["kep.jpg"], &tar.cel(), &alap());
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    assert_eq!(meret(&tar.cel().join("kep.jpg"))?, (48, 64));
+    // tükrözve balra kerül a kék, forgatva felülre: bal felül kék
+    let [r, _, b] = minta(&tar.cel().join("kep.jpg"), 12, 8)?;
+    assert!(b > 200 && r < 60, "bal felül: {r} {b}");
+    Ok(())
+}
