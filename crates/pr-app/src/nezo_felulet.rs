@@ -711,12 +711,6 @@ pub(super) fn bekot_visszahivasok(
 
         let eredeti = {
             let mut szerkeszto = szerkeszto.borrow_mut();
-            if muvelet == "fill-cancel" {
-                let _ = szerkeszto.deritofeny_megszakitasa();
-                let lanc = szerkeszto.lanc().to_owned();
-                szerkeszto_mentes::elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
-                return;
-            }
             if muvelet == "fill-close" {
                 szerkeszto.deritofeny_latogatas_lezar();
                 let _ = szerkeszto.effekt_piszkozat_megse();
@@ -740,24 +734,24 @@ pub(super) fn bekot_visszahivasok(
             }
             let mentes = if let Some(vagas_mentes) = vagas_valasz {
                 vagas_mentes
+            } else if let Some(fill_mentes) = szerkeszto_mentes::fill_esemeny(
+                &app,
+                &mut szerkeszto,
+                munkas,
+                id,
+                &eredeti,
+                muvelet.as_str(),
+                f64::from(ertek),
+            ) {
+                if !fill_mentes {
+                    return;
+                }
+                true
             } else {
                 match muvelet.as_str() {
                     "enhance" | "autolight" | "autocolor" => {
                         szerkeszto.effekt_alkalmazasa(muvelet.as_str())
                     }
-                    "fill-preview" => {
-                        let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
-                        szerkeszto_mentes::elonezet_kuldese(
-                            &app,
-                            &szerkeszto,
-                            munkas,
-                            id,
-                            eredeti,
-                            lanc,
-                        );
-                        return;
-                    }
-                    "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
                     "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
                     "finom-szin-palca" => szerkeszto.finom_szin_palca(),
                     "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(

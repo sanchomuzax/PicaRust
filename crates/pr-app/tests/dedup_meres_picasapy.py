@@ -4,7 +4,8 @@
    módosított-hasonló és eltérő képek), lefuttatja rajta a PicasaPy `find_duplicates`
    motorját és kiírja a pontos dHash-eket, csoportokat és távolságokat (`meres.txt`).
 2. A PicasaPy `DedupDialog.qml` ablakát (640x520) magyar felülettel és Open Sans betűvel
-   kirajzolja több állapotban (`ures`, `figyelmeztetes`, `kereses`, `talalatok`, `hiba`, `hosszunev`),
+   kirajzolja több állapotban (`ures`, `figyelmeztetes`, `kereses`, `talalatok`, `hiba`, `hosszunev`,
+   `lenyitva`),
    és kiírja az elemek pontos geometriáját (`geometria.txt`).
 
 Használat (a repó gyökeréből):
@@ -178,10 +179,11 @@ def kepet_keszit(picasapy: Path, kimenet: Path) -> None:
     jelentes = eredmeny["jelentes"]
 
     from picasapy.app import application as app_mod
-    from PySide6.QtCore import Property, QObject, QPointF, Qt, QUrl, Signal, Slot
+    from PySide6.QtCore import Property, QObject, QPoint, QPointF, Qt, QUrl, Signal, Slot
     from PySide6.QtGui import QGuiApplication, QImage
     from PySide6.QtQml import QQmlComponent, QQmlEngine
     from PySide6.QtQuick import QQuickImageProvider
+    from PySide6.QtTest import QTest
 
     class MintaThumbProvider(QQuickImageProvider):
         def __init__(self, kepek: dict[str, Path]) -> None:
@@ -355,6 +357,19 @@ def kepet_keszit(picasapy: Path, kimenet: Path) -> None:
         ],
     )
     mentes("hosszunev")
+
+    # 7. Lenyitott hatókörlista az üres állapot fölött. A végén áll, hogy a lenyitás után megmaradó
+    # fókusz a többi képet ne változtassa. Valódi kattintás nyitja, mert a programozott `open()`
+    # nem jelöl ki sort.
+    ablak.setProperty("groups", [])
+    ablak.setProperty("scopeIndex", 1)
+    porog(0.4)
+    elemek = {e.objectName(): e for e in _bejar(ablak.contentItem()) if e.objectName()}
+    doboz = elemek["dedupScopeBox"]
+    kozep = doboz.mapToScene(QPointF(doboz.width() / 2, doboz.height() / 2))
+    pont = QPoint(round(kozep.x()), round(kozep.y()))
+    QTest.mouseClick(ablak, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pont)
+    mentes("lenyitva")
 
     (kimenet / "geometria.txt").write_text("\n".join(geom) + "\n", encoding="utf-8")
     ablak.setProperty("visible", False)

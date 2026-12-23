@@ -787,5 +787,8 @@ fn album_nezetben_a_mappa_hatokor_a_korabban_valasztott_mappat_keresi() -> Resul
     Ok(())
 }
 
+#[path = "duplikatum_felulet_660_tesztek.rs"]
+mod jegy_660;
+
 #[path = "duplikatum_lenyilo_tesztek.rs"]
 mod lenyilo;

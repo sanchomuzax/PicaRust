@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
 
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::duplikatum::{HasonloCsoport, KeresesFazis, PontosCsoport};
 use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
@@ -392,6 +392,7 @@ impl DuplikatumKezelo {
         app: &AppWindow,
         allapot: &Allapot,
         kijeloles: &Kijeloles,
+        utolso_mappa: Option<&Path>,
         gyorstar: Option<&Path>,
     ) {
         if self.keres_folyamatban {
@@ -412,11 +413,11 @@ impl DuplikatumKezelo {
             0 => HatokorCel::Kijeloles(kijelolt_fotok(allapot, kijeloles).map(kepadat).collect()),
             2 => HatokorCel::TeljesKonyvtar(allapot_kepek),
             _ => {
-                let Some(mappa) = aktiv_mappa_ut(app) else {
+                let Some(mappa) = utolso_mappa.filter(|mappa| !mappa.as_os_str().is_empty()) else {
                     g.set_hiba_szoveg(NINCS_MAPPA.into());
                     return;
                 };
-                HatokorCel::Mappa(mappa, allapot_kepek)
+                HatokorCel::Mappa(mappa.to_path_buf(), allapot_kepek)
             }
         };
         if let Some(regi) = self.belyeg_megszakit.take() {
@@ -703,14 +704,6 @@ fn kepadat(foto: &Foto) -> KepAdat {
         mtime_ns: foto.mtime_ns,
         meret: foto.meret,
     }
-}
-
-/// A mappa-hatókör a bal hasábon kiválasztott mappa; album-nézetben is a korábban választott
-/// marad, ahogy a PicasaPy `showAlbum` is megtartja a `currentFolder`-t.
-fn aktiv_mappa_ut(app: &AppWindow) -> Option<PathBuf> {
-    let index = usize::try_from(app.get_aktiv_mappa()).ok()?;
-    let elem = app.get_mappak().row_data(index)?;
-    (elem.fajta == "folder" && !elem.ut.is_empty()).then(|| PathBuf::from(elem.ut.as_str()))
 }
 
 fn haladas_felirat(fazis: KeresesFazis, kesz: usize, osszes: usize) -> String {

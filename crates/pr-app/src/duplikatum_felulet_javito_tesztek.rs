@@ -6,19 +6,21 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
+use pr_index::Index;
 use slint::{ComponentHandle, Model};
 
 use super::belso_tesztek::MunkaMappa;
-use super::hatter::letezo_csoportok;
+use super::hatter::{letezo_csoportok, KepAdat};
 use super::nev::{nev_kozepen_roviditve, NEV_HELY};
-use super::{CsoportAllapot, DuplikatumKezelo, HatterUzenet};
+use super::{keres_hatterszalon, CsoportAllapot, DuplikatumKezelo, HatokorCel, HatterUzenet};
 use crate::duplikatum::{HasonloCsoport, PontosCsoport};
 use crate::feladat::Sorban;
 use crate::felulet_generalt::DuplikatumAllapot;
 use crate::kijeloles::Kijeloles;
+use crate::munkasok::INDEX_FAJL;
 use crate::racsmodell::Allapot;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::AppWindow;
@@ -80,24 +82,38 @@ fn ir(ut: &Path, tartalom: &[u8]) -> Result<(), String> {
     fs::write(ut, tartalom).map_err(|h| h.to_string())
 }
 
-/// A 2. lelet: a kész eredményt a felület úgy mutatja, ahogy kapta. A próba útvonalai nem
-/// léteznek, így ha a felület szála a lemezt kérdezné, a csoport eltűnne.
+/// A 2. lelet: a kész eredményt a felület úgy mutatja, ahogy kapta, a pontos és a hasonló
+/// csoportot is. A próba útvonalai nem léteznek, így ha a felület szála a lemezt kérdezné, a
+/// csoportok eltűnnének.
 #[test]
 fn a_felulet_a_kesz_eredmenyt_lemezolvasas_nelkul_mutatja() -> Result<(), String> {
     let (_ablak, app) = probaablak()?;
     let mut kezelo = DuplikatumKezelo::uj(&app);
-    let utak = vec![
-        PathBuf::from("nincs-ilyen-mappa/a.jpg"),
-        PathBuf::from("nincs-ilyen-mappa/b.jpg"),
-    ];
+    let utak = |nevek: [&str; 2]| nevek.map(|nev| PathBuf::from("nincs-ilyen-mappa").join(nev));
     kezelo
         .hatter_ki
-        .send(kereses_kesz(kezelo.generacio, vec![utak]))
+        .send(HatterUzenet::KeresesKesz {
+            generacio: kezelo.generacio,
+            pontos: vec![PontosCsoport {
+                tartalom_hash: "proba".to_owned(),
+                utak: utak(["a.jpg", "b.jpg"]).to_vec(),
+            }],
+            hasonlo: vec![HasonloCsoport {
+                utak: utak(["c.jpg", "d.jpg"]).to_vec(),
+                max_tavolsag: 2,
+            }],
+            megszakitva: false,
+            hiba: None,
+            belyegek: HashMap::new(),
+        })
         .map_err(|h| h.to_string())?;
     kezelo.utem(&app);
     assert_eq!(
         kiirt_nevek(&app),
-        vec![vec!["a.jpg".to_owned(), "b.jpg".to_owned()]],
+        vec![
+            vec!["a.jpg".to_owned(), "b.jpg".to_owned()],
+            vec!["c.jpg".to_owned(), "d.jpg".to_owned()],
+        ],
         "a felület szála megszűrte a háttérszál kész eredményét"
     );
     Ok(())
@@ -148,6 +164,58 @@ fn a_hatterszal_csak_a_meglevo_fajlokat_adja_at() -> Result<(), String> {
             max_tavolsag: 3,
         }]
     );
+    Ok(())
+}
+
+/// A tárolt lenyomat fájlolvasás nélkül is érvényes, ezért az eltűnt kép bekerülne a hasonló
+/// csoportba: a háttérszál a küldés előtt kiveszi.
+#[test]
+fn a_hatterszal_kereses_a_nem_letezo_fajlt_kiveszi_a_talalatbol() -> Result<(), String> {
+    let munka = MunkaMappa::uj("hatterszal-szures")?;
+    let [a, b, eltunt] = ["a.jpg", "b.jpg", "eltunt.jpg"].map(|nev| munka.0.join(nev));
+    ir(&a, b"aa")?;
+    ir(&b, b"bbb")?;
+    let mut kepek = Vec::new();
+    for ut in [&a, &b] {
+        let adat = fs::metadata(ut).map_err(|h| h.to_string())?;
+        kepek.push(KepAdat {
+            ut: ut.clone(),
+            mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+            meret: adat.len(),
+        });
+    }
+    kepek.push(KepAdat {
+        ut: eltunt,
+        mtime_ns: 1,
+        meret: 1,
+    });
+    let lenyomatok: Vec<_> = kepek
+        .iter()
+        .map(|kep| ((kep.ut.clone(), kep.mtime_ns, kep.meret), 0x1234_u64))
+        .collect();
+    let mut index = Index::megnyit(&munka.0.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
+    index
+        .dhashek_mentese(&lenyomatok)
+        .map_err(|h| h.to_string())?;
+    drop(index);
+
+    let (ki, be) = mpsc::channel();
+    keres_hatterszalon(
+        1,
+        HatokorCel::Kijeloles(kepek),
+        false,
+        Some(munka.0.clone()),
+        Arc::new(AtomicBool::new(false)),
+        ki,
+    );
+    let hasonlo = loop {
+        match be.try_recv().map_err(|h| h.to_string())? {
+            HatterUzenet::KeresesKesz { hasonlo, .. } => break hasonlo,
+            _ => continue,
+        }
+    };
+    let utak: Vec<Vec<PathBuf>> = hasonlo.into_iter().map(|csoport| csoport.utak).collect();
+    assert_eq!(utak, vec![vec![a, b]]);
     Ok(())
 }
 
@@ -284,7 +352,7 @@ fn a_muvelet_hibaja_uj_kereses_alatt_is_megjelenik() -> Result<(), String> {
     // fut egy művelet, közben a felhasználó új keresést indít
     kezelo.muvelet_folyamatban = true;
     g.set_hatokor_index(2);
-    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None);
+    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None, None);
     assert!(g.get_hiba_szoveg().is_empty());
 
     kezelo

@@ -73,3 +73,43 @@ pub(super) fn mentes_kuldese(
             .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
     munkas.mentes(id, foto, mentes_sorszam, lanc, crop);
 }
+
+/// A Derítőfény csúszka előnézeti, megszakítási és véglegesítési eseményei.
+/// `None` = nem a Derítőfény eseménye; `Some(true)` = a lánc mentendő; `Some(false)` = kész.
+pub(super) fn fill_esemeny(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    munkas: &SzerkesztoMunkas,
+    id: usize,
+    eredeti: &Elonezet,
+    muvelet: &str,
+    ertek: f64,
+) -> Option<bool> {
+    match muvelet {
+        "fill-preview" => {
+            let lanc = szerkeszto.deritofeny_elonezet(ertek);
+            elonezet_kuldese(app, szerkeszto, munkas, id, eredeti.clone(), lanc);
+            Some(false)
+        }
+        "fill-cancel" => {
+            let _ = szerkeszto.deritofeny_megszakitasa();
+            let lanc = szerkeszto.lanc().to_owned();
+            elonezet_kuldese(app, szerkeszto, munkas, id, eredeti.clone(), lanc);
+            Some(false)
+        }
+        "fill-commit" => {
+            let verzio_elotte = szerkeszto.verzio();
+            if szerkeszto.deritofeny_veglegesitese(ertek) {
+                return Some(true);
+            }
+            if szerkeszto.verzio() != verzio_elotte {
+                let lanc = szerkeszto.lanc().to_owned();
+                elonezet_kuldese(app, szerkeszto, munkas, id, eredeti.clone(), lanc);
+            } else {
+                app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+            }
+            Some(false)
+        }
+        _ => None,
+    }
+}
