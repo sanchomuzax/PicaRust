@@ -35,6 +35,8 @@ mod finomhangolas;
 mod hatter;
 #[path = "hisztogram_felulet_tesztek.rs"]
 mod hisztogram;
+#[path = "nezo_forgatas_tesztek.rs"]
+mod nezo_forgatas;
 #[path = "szerkeszto_param_felulet_tesztek.rs"]
 mod param_panel;
 #[path = "szerkeszto_param_idozites_tesztek.rs"]

@@ -286,6 +286,8 @@ pub(crate) fn kep_megnyitasa(
         (foto, elonezet, megnyitas_sorszam, fuggoben_levo_szerkesztes)
     };
     app.set_nezo_cim(foto.ut.display().to_string().into());
+    // az előnézet a rács már elforgatott bélyegképe: a forgatás a nagy képpel jön (#683)
+    app.set_nezo_forgatas(0);
     app.set_nezo_kep(elonezet.unwrap_or_default());
     app.set_nezo_aktualis_video(super::nezo_felulet::foto_video_e(&foto));
     app.set_nezo_nyitva(true);

@@ -137,6 +137,7 @@ pub(super) fn feldolgoz_eredmenyt(
             lanc,
             crop,
             filters_hiba,
+            forgatas,
             figyelmeztetes,
             eredeti,
         } => {
@@ -171,6 +172,7 @@ pub(super) fn feldolgoz_eredmenyt(
                     }
                 }
                 if let Some(kep) = kep {
+                    app.set_nezo_forgatas(forgatas.into());
                     app.set_nezo_kep(kep_slintbe(&kep));
                 }
             }

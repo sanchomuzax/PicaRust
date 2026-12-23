@@ -13,7 +13,7 @@ use super::TesztMappa;
 #[cfg(unix)]
 use crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes as figyelt_lepes;
 use crate::munkasok::figyelt_gyokerek::{
-    fa_beolvas_figyelt_gyokerekkel, indit_mappafigyelot_figyelt_gyokerekkel,
+    fa_beolvas_figyelt_gyokerekkel, indit_mappafigyelot_figyelt_gyokerekkel, mappafigyelo_lepes,
 };
 use crate::munkasok::{indit_indulo_beolvasas_nezetre, Eredmeny, Mappa};
 
@@ -59,11 +59,25 @@ fn szoveg(ut: &Path) -> String {
 
 /// A scanlist: a kizártak `-`, a `keptar/mindig` `+`, a `keptar/egyszer` előtag nélkül.
 fn scanlistat_ir(e: &Elrendezes, kizart: &[PathBuf]) -> Result<(), String> {
-    let kizart: Vec<String> = kizart.iter().map(|ut| szoveg(ut)).collect();
+    scanlista_allapot(
+        e,
+        &[e.gyoker.join("egyszer")],
+        kizart,
+        &[e.gyoker.join("mindig")],
+    )
+}
+
+fn scanlista_allapot(
+    e: &Elrendezes,
+    egyszer: &[PathBuf],
+    kizart: &[PathBuf],
+    mindig: &[PathBuf],
+) -> Result<(), String> {
+    let szovegge = |utak: &[PathBuf]| utak.iter().map(|ut| szoveg(ut)).collect::<Vec<_>>();
     let bajtok = pr_scan::scanlist::write_scan_list(
-        &[szoveg(&e.gyoker.join("egyszer"))],
-        &kizart,
-        &[szoveg(&e.gyoker.join("mindig"))],
+        &szovegge(egyszer),
+        &szovegge(kizart),
+        &szovegge(mindig),
     );
     iras(&e.gyorstar.join("scanlist.txt"), &bajtok)
 }
@@ -114,6 +128,68 @@ fn a_kizart_mappa_kepei_nem_kerulnek_be_a_kep_es_albumadatba() -> Result<(), Str
         ],
         "a kizárt mappa, az alfái, vagy a mindig/egyszer állapotú mappa rossz helyen szerepel"
     );
+    Ok(())
+}
+
+/// A scan once gyökerének almappái bekerülnek az induló képtárba, utána viszont nem követi őket
+/// a háttérfigyelő.
+#[test]
+#[cfg(unix)]
+fn az_egyszeri_mappa_almappai_bekerulnek_de_az_uj_kepeit_nem_figyeli_662() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let egyszer = e
+        .gyoker
+        .parent()
+        .ok_or("nincs a képtár mellett egyszeri mappa")?
+        .join("egyszer")
+        .join("ev")
+        .join("nyaralas");
+    let elso_kep = egyszer.join("elso.jpg");
+    iras(&elso_kep, b"elso")?;
+    let egyszer_gyoker = egyszer
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("nincs egyszeri gyökér")?
+        .to_path_buf();
+    let figyelt = figyeltet_ir(&e)?;
+    iras(
+        &e.gyorstar.join("scanlist.txt"),
+        &pr_scan::scanlist::write_scan_list(&[szoveg(&egyszer_gyoker)], &[], &[]),
+    )?;
+
+    let gyokerek = [figyelt[0].clone(), szoveg(&egyszer_gyoker)];
+    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &gyokerek, &[]);
+    let kezdeti = elozo
+        .iter()
+        .find(|mappa| mappa.ut == egyszer)
+        .ok_or("az egyszeri mappa almappája nem került a képtárba")?;
+    assert_eq!(
+        kezdeti
+            .fotok
+            .iter()
+            .map(|foto| &foto.ut)
+            .collect::<Vec<_>>(),
+        [&elso_kep]
+    );
+
+    let (ki, be) = mpsc::channel();
+    let mut ismert = HashSet::new();
+    assert_eq!(
+        figyelt_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        Some(false)
+    );
+
+    let uj_kep = egyszer.join("kesobbi.jpg");
+    iras(&uj_kep, b"kesobbi")?;
+    assert_eq!(
+        figyelt_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        Some(false)
+    );
+    assert!(!elozo
+        .iter()
+        .any(|mappa| mappa.fotok.iter().any(|foto| foto.ut == uj_kep)));
+    assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
     Ok(())
 }
 
@@ -437,9 +513,8 @@ fn a_relativ_gyoker_nem_olvasodik_be_masodszor_a_figyelt_utak_miatt() -> Result<
     Ok(())
 }
 
-/// A közös szabály a bejárásban (#662): a kizárt képtárgyökér alatt a figyelt, a "Keresés mindig"
-/// és a "Keresés egyszer" mappa is beolvasódik, induláskor és a figyelő körében is; a bejegyzés
-/// nélküli mappák nem.
+/// A kizárt képtárgyökér alatt a figyelt és a "Keresés mindig" mappa a háttérfigyelő gyökere,
+/// a "Keresés egyszer" pedig az induló képtárban marad. Változatlan tartalomnál nincs új esemény.
 #[test]
 fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hozza_662(
 ) -> Result<(), String> {
@@ -464,16 +539,35 @@ fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hoz
     assert_eq!(nevek(&e, &indulo)?, vart, "az induló beolvasás mást talált");
 
     let (ki, be) = mpsc::channel();
-    let (mut elozo, mut ismert) = (Vec::new(), HashSet::new());
+    let (mut elozo, mut ismert) = (indulo, HashSet::new());
+    assert_eq!(
+        mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
+        Some(false),
+        "a változatlan egyszeri mappa nem okozott új beolvasási eseményt"
+    );
+    assert_eq!(nevek(&e, &elozo)?, vart, "a figyelő köre mást talált");
+    assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+    let uj_kep = e.gyoker.join("mindig/uj.jpg");
+    iras(&uj_kep, b"uj")?;
     assert_eq!(
         mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
         Some(true),
-        "a figyelő köre nem jelzett változást"
+        "a kizárt gyökér alatti befoglalt mappa új képe nem váltott ki frissítést"
     );
-    assert_eq!(nevek(&e, &elozo)?, vart, "a figyelő köre mást talált");
-    let Ok(Eredmeny::Valtozasok { mappak, .. }) = be.try_recv() else {
-        return Err("a figyelő köre nem küldött változást".to_owned());
+    let Eredmeny::Valtozasok { valtozasok, .. } = be
+        .try_recv()
+        .map_err(|hiba| format!("a befoglalt mappa változása hiányzik: {hiba}"))?
+    else {
+        return Err("a figyelő nem mappaváltozást küldött".to_owned());
     };
-    assert_eq!(nevek(&e, &mappak)?, vart);
+    assert!(
+        valtozasok.uj_kepek.contains(&uj_kep),
+        "a befoglalt mappa új képe nincs a változások között: {:?}",
+        valtozasok.uj_kepek
+    );
     Ok(())
 }
+
+#[path = "munkasok_kizaras_662_tesztek.rs"]
+mod uj_662;

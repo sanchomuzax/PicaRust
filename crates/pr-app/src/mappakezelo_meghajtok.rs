@@ -8,6 +8,8 @@
 
 use std::path::PathBuf;
 
+use super::gyokerek::MeghajtoGyoker;
+
 /// A `GetDriveType` visszatérési értékei, amelyeket a Mappakezelő felvesz.
 const CSERELHETO: u32 = 2;
 const FIX: u32 = 3;
@@ -15,10 +17,19 @@ const TAVOLI: u32 = 4;
 
 /// A fa meghajtó-gyökerei C:-től Z:-ig; a `tipus` a betűjelhez a meghajtó típusát adja, `None`,
 /// ha nincs ilyen meghajtó.
-pub(super) fn meghajto_gyokerek(tipus: impl Fn(char) -> Option<u32>) -> Vec<PathBuf> {
+pub(super) fn meghajto_gyokerek(tipus: impl Fn(char) -> Option<u32>) -> Vec<MeghajtoGyoker> {
     ('C'..='Z')
-        .filter(|betu| matches!(tipus(*betu), Some(CSERELHETO | FIX | TAVOLI)))
-        .map(|betu| PathBuf::from(format!("{betu}:\\")))
+        .filter_map(|betu| match tipus(betu) {
+            Some(CSERELHETO | FIX) => Some(MeghajtoGyoker {
+                ut: PathBuf::from(format!("{betu}:\\")),
+                halozati: false,
+            }),
+            Some(TAVOLI) => Some(MeghajtoGyoker {
+                ut: PathBuf::from(format!("{betu}:\\")),
+                halozati: true,
+            }),
+            _ => None,
+        })
         .collect()
 }
 
@@ -60,7 +71,7 @@ fn tipusok_lekerdezese() -> Option<std::collections::HashMap<char, u32>> {
 /// A Windows gyökerei a valódi meghajtótípusokkal. Ha a lekérdezés nem sikerült, a típus
 /// ismeretlen: ilyenkor a létező `X:\` könyvtárak maradnak (a korábbi viselkedés), és a napló jelzi.
 #[cfg(windows)]
-pub(super) fn windows_gyokerek() -> Vec<PathBuf> {
+pub(super) fn windows_gyokerek() -> Vec<MeghajtoGyoker> {
     match tipusok_lekerdezese() {
         Some(tipusok) => meghajto_gyokerek(|betu| tipusok.get(&betu).copied()),
         None => {
@@ -81,7 +92,7 @@ mod tesztek {
         let terkep: HashMap<char, u32> = tipusok.iter().copied().collect();
         meghajto_gyokerek(|betu| terkep.get(&betu).copied())
             .iter()
-            .map(|ut| ut.to_string_lossy().into_owned())
+            .map(|meghajto| meghajto.ut.to_string_lossy().into_owned())
             .collect()
     }
 
@@ -97,6 +108,14 @@ mod tesztek {
             ('I', 0), // ismeretlen
         ];
         assert_eq!(gyokerek(&tipusok), ["C:\\", "E:\\", "F:\\"]);
+        let terkep: HashMap<char, u32> = tipusok.into_iter().collect();
+        let meghajtok = meghajto_gyokerek(|betu| terkep.get(&betu).copied());
+        assert!(meghajtok
+            .iter()
+            .any(|meghajto| { meghajto.ut.to_str() == Some("F:\\") && meghajto.halozati }));
+        assert!(meghajtok
+            .iter()
+            .any(|meghajto| { meghajto.ut.to_str() == Some("C:\\") && !meghajto.halozati }));
     }
 
     #[test]
@@ -114,7 +133,7 @@ mod tesztek {
             "C-től Z-ig 24 betű"
         );
         assert_eq!(
-            meghajto_gyokerek(|_| Some(3)).first(),
+            meghajto_gyokerek(|_| Some(3)).first().map(|m| &m.ut),
             Some(&PathBuf::from("C:\\"))
         );
     }

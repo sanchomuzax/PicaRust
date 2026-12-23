@@ -14,6 +14,11 @@ use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{naplo, AppWindow};
 
+#[path = "nezo_forgatas_figyelo.rs"]
+mod forgatas_figyelo;
+
+use forgatas_figyelo::ForgatasFigyelo;
+
 const ATMERETEZES_VARAKOZAS: Duration = Duration::from_millis(160);
 
 /// A háttérszál válasza egy újradekódolási kérésre.
@@ -33,6 +38,8 @@ pub(in crate::felulet) struct NezoMeretFigyelo {
     kezelt_meret: (u32, u32),
     ki: Sender<Nagyobb>,
     be: Receiver<Nagyobb>,
+    /// A nézett kép `rotate=` sorának követése (#683).
+    forgatas: ForgatasFigyelo,
 }
 
 impl Default for NezoMeretFigyelo {
@@ -45,6 +52,7 @@ impl Default for NezoMeretFigyelo {
             kezelt_meret: (0, 0),
             ki,
             be,
+            forgatas: ForgatasFigyelo::default(),
         }
     }
 }
@@ -58,6 +66,12 @@ impl NezoMeretFigyelo {
         munkas: Option<&SzerkesztoMunkas>,
     ) {
         self.valaszok(app, allapot, szerkeszto, munkas);
+        let betoltott = app
+            .get_nezo_nyitva()
+            .then(|| betoltott_forras(allapot, szerkeszto))
+            .flatten();
+        self.forgatas
+            .kovet(app, betoltott.as_ref().map(|(_, foto, _)| foto.ut.clone()));
         self.meretet_kovet(app, allapot.borrow().nagy_kep_sorszam());
         if !app.get_nezo_nyitva()
             || !nagyobb_meret(self.kepterulet, self.kezelt_meret)
@@ -69,7 +83,7 @@ impl NezoMeretFigyelo {
         }
         // Csak a már betöltött forrásról dönthető el, kell-e nagyobb: betöltés alatt várunk,
         // olvashatatlan fájlnak (videónak) nincs forrása, azt az átméretezés nem tölti újra.
-        let Some((id, foto, eredeti)) = betoltott_forras(allapot, szerkeszto) else {
+        let Some((id, foto, eredeti)) = betoltott else {
             return;
         };
         self.kezelt_meret = self.kepterulet;
@@ -88,8 +102,14 @@ impl NezoMeretFigyelo {
     fn meretet_kovet(&mut self, app: &AppWindow, sorszam: u64) {
         let ablak = app.window();
         let meret = ablak.size().to_logical(ablak.scale_factor());
-        // a közös `kepterulet` értéket a figyelő nem írja, a méretet a dekódolás kapja meg
-        let kepterulet = kepterulet::fizikai(meret.width, meret.height, ablak.scale_factor());
+        // a közös `kepterulet` értéket a figyelő nem írja, a méretet a dekódolás kapja meg;
+        // negyedfordulatnál a forráskép doboza cserélt oldalú, ezért a forgatás változása is
+        // méretváltozás (#683)
+        let forgatas = app.get_nezo_forgatas().rem_euclid(4) as u8;
+        let kepterulet = crate::munkasok::forras_doboz(
+            kepterulet::fizikai(meret.width, meret.height, ablak.scale_factor()),
+            forgatas,
+        );
         let uj_megnyitas = self.megnyitas_sorszam != Some(sorszam);
         if uj_megnyitas {
             self.megnyitas_sorszam = Some(sorszam);
