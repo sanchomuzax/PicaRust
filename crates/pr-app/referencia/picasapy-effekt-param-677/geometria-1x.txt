@@ -1,0 +1,1 @@
+1x dpr=1 ablak=1013x680 viewerImage=342,89,608x456

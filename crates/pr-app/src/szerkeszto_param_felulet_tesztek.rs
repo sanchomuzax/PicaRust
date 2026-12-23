@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::felulet::nezo_felulet;
+use crate::szerkeszto::Elonezet;
 use crate::EffektAllapot;
 use slint::Model;
 use std::io::Write;
@@ -64,6 +65,16 @@ fn varj_csempekepekre(p: &mut Proba) -> Result<(), String> {
 
 fn kimeneti_pont(kep: &RgbImage, x: u32, y: u32) -> [u8; 3] {
     kep.get_pixel(x, y).0
+}
+
+fn elonezeti_param_render(p: &Proba, forras: &Elonezet, lanc: &str) -> Result<RgbImage, String> {
+    let doboz = crate::nezo_kijelzo::fizikai_doboz(
+        p.app.get_nezo_kepterulet_szel(),
+        p.app.get_nezo_kepterulet_mag(),
+        p.app.window().scale_factor(),
+    );
+    let kicsinyitett = forras.kepernyo_mereture(doboz.0, doboz.1);
+    crate::szerkeszto::render_vagassal(&kicsinyitett.kep, lanc, None, kicsinyitett.arany)
 }
 
 fn puffer_egyezik(actual: &slint::SharedPixelBuffer<Rgb8Pixel>, vart: &RgbImage) -> bool {
@@ -296,11 +307,10 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
             p.app.global::<EffektAllapot>().get_param_panel_nyitva()
         })?;
         assert_eq!(param_ertekek(&p), [70.0, 30.0, 0.0]);
-        let vart_kezdo = crate::szerkeszto::render_vagassal(
-            &elonezet.kep,
+        let vart_kezdo = elonezeti_param_render(
+            &p,
+            &elonezet,
             "Holga=1,70.000000,30.000000,0.000000;",
-            None,
-            elonezet.arany,
         )?;
         if let Err(hiba) = varj_hosszu(&mut p, "a kezdő Holga előnézet", |p| {
             p.app
@@ -348,7 +358,12 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
         valos_huzas_tobb_lepesben(&mut p, &[(s0_x0, s0_y), (s0_xm, s0_y), (s0_x1, s0_y)]);
         assert!((param_ertekek(&p)[0] - 90.0).abs() < 0.01);
         let elonezeti_lanc = "Holga=1,90.000000,30.000000,0.000000;";
-        let vart_elonezet = crate::szerkeszto::render_vagassal(
+        let vart_elonezet = elonezeti_param_render(
+            &p,
+            &elonezet,
+            elonezeti_lanc,
+        )?;
+        let vart_teljes = crate::szerkeszto::render_vagassal(
             &elonezet.kep,
             elonezeti_lanc,
             None,
@@ -452,7 +467,7 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
                 && p.app
                     .get_nezo_kep()
                     .to_rgb8()
-                    .is_some_and(|actual| puffer_egyezik(&actual, &vart_elonezet))
+                    .is_some_and(|actual| puffer_egyezik(&actual, &vart_teljes))
         })?;
 
         // Második, tiszta fotón a Lágy fókusz panelt, a fókuszpont jelölőjének egérhúzását,
@@ -481,11 +496,10 @@ fn tdd550_parampanel_elonezet_alkalmazas_megse_fokusz_es_ujranyitas() -> Result<
                     .ok_or("nincs Radblur-előnézet")?,
             )
         };
-        let vart_radblur = crate::szerkeszto::render_vagassal(
-            &radblur_elonezet.kep,
+        let vart_radblur = elonezeti_param_render(
+            &p,
+            &radblur_elonezet,
             &radblur_lanc,
-            None,
-            radblur_elonezet.arany,
         )?;
         varj_hosszu(&mut p, "a kezdő Lágy fókusz előnézet", |p| {
             p.app

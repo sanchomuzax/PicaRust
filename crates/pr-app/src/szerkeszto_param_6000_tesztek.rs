@@ -76,21 +76,18 @@ fn render_elkeszult(p: &Proba) -> Vec<crate::szerkeszto_munkas::RenderBefejezve>
 }
 
 fn kepterulet_meret(p: &Proba) -> Result<(u32, u32), String> {
-    let ablak = p
-        .app
-        .window()
-        .size()
-        .to_logical(p.app.window().scale_factor());
+    let doboz = crate::nezo_kijelzo::fizikai_doboz(
+        p.app.get_nezo_kepterulet_szel(),
+        p.app.get_nezo_kepterulet_mag(),
+        p.app.window().scale_factor(),
+    );
     let elonezet = p
         .kezelo
         .szerkeszto
         .borrow()
         .elonezet()
         .ok_or("nincs renderelendő előnézet")?;
-    Ok(elonezet.kepernyo_meret(
-        (ablak.width - 280.0).max(1.0) as u32,
-        (ablak.height - 46.0).max(1.0) as u32,
-    ))
+    Ok(elonezet.kepernyo_meret(doboz.0, doboz.1))
 }
 
 fn kep_pont(p: &Proba, nx: f32, ny: f32) -> Result<(f32, f32), String> {
