@@ -120,6 +120,10 @@ fn tintadoboz_egyezik(
     }
 }
 
+/// A teljes párbeszéd a PicasaPy `importSourceDialog` eleme szerint (`geometria.txt`): a kiragadott
+/// területek mellett ez is 5 százalék alatt marad, így a kimaradt részek sem térhetnek el.
+const TELJES_PARBESZED: (u32, u32, u32, u32) = (0, 64, 1013, 631);
+
 fn merj_teruletet(
     allapot: &str,
     alap: &image::RgbImage,
@@ -292,6 +296,7 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         ("import-ures-cel-utvonal", (473, 274, 110, 17)),
         ("import-ures-elnevezes", (473, 323, 400, 106)),
         ("import-ures-masolas-utan", (473, 494, 250, 131)),
+        ("import-ures-teljes", TELJES_PARBESZED),
     ] {
         merj_teruletet(nev, &py_ures, &rust_ures, terulet, &mut bukasok)?;
     }
@@ -338,6 +343,7 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         ("import-forras-cel-listak", (583, 317, 338, 21)),
         ("import-forras-elnevezes", (473, 379, 400, 106)),
         ("import-forras-masolas-utan", (473, 529, 250, 116)),
+        ("import-forras-teljes", TELJES_PARBESZED),
     ] {
         merj_teruletet(nev, &py_forras, &rust_forras, terulet, &mut bukasok)?;
     }
@@ -360,6 +366,7 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     for (nev, terulet) in [
         ("import-kijelolt-belyeg-2", (92, 320, 72, 72)),
         ("import-kijelolt-nagykep", (195, 360, 260, 290)),
+        ("import-kijelolt-teljes", TELJES_PARBESZED),
     ] {
         merj_teruletet(nev, &py_kijelolt, &rust_kijelolt, terulet, &mut bukasok)?;
     }

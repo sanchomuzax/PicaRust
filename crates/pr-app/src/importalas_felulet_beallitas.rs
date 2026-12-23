@@ -329,4 +329,173 @@ mod tesztek {
         assert_eq!(beallitas.alap_cel, "sajat-cel");
         Ok(())
     }
+
+    /// A listák egy sorban tárolódnak: az elemben álló elválasztójel és százalékjel sértetlenül
+    /// jön vissza, az üres szöveg üres lista.
+    #[test]
+    fn a_lista_kodolasa_az_elvalasztot_es_a_szazalekjelet_is_megorzi() {
+        let elemek = vec![
+            "sima/mappa".to_owned(),
+            "fura|nev".to_owned(),
+            "50%-os".to_owned(),
+            "mar%7Ckodolt".to_owned(),
+            "%25|%".to_owned(),
+        ];
+
+        let kodolt = lista_kodol(&elemek);
+
+        assert_eq!(kodolt.matches('|').count(), elemek.len() - 1, "{kodolt}");
+        assert_eq!(lista_dekodol(&kodolt), elemek);
+        assert!(lista_dekodol("").is_empty());
+        assert_eq!(lista_kodol(&[]), "");
+    }
+
+    fn utak(elotag: &str, darab: usize) -> Vec<String> {
+        (0..darab)
+            .map(|sorszam| format!("{elotag}{sorszam}"))
+            .collect()
+    }
+
+    /// A korábbi forrásokból nyolc, a korábbi célokból öt marad meg, a legutóbbi elöl; a már
+    /// szereplő útvonal nem kettőződik, hanem előre kerül.
+    #[test]
+    fn a_korabbi_forrasokbol_nyolc_a_celokbol_ot_marad_a_legutobbi_elol() {
+        let mut beallitas = ImportBeallitasok::default();
+        for ut in utak("forras", 10) {
+            beallitas.jegyez_forrast(&ut, None);
+        }
+        for ut in utak("cel", 7) {
+            beallitas.jegyez_celt(&ut, None);
+        }
+        let forditva = |elotag: &str, tol: usize, ig: usize| -> Vec<String> {
+            (tol..ig)
+                .rev()
+                .map(|sorszam| format!("{elotag}{sorszam}"))
+                .collect()
+        };
+        assert_eq!(beallitas.elozmeny_forrasok, forditva("forras", 2, 10));
+        assert_eq!(beallitas.elozmeny_celok, forditva("cel", 2, 7));
+
+        beallitas.jegyez_forrast("forras5", None);
+        beallitas.jegyez_forrast("", None);
+        assert_eq!(beallitas.elozmeny_forrasok.len(), 8);
+        assert_eq!(beallitas.elozmeny_forrasok[0], "forras5");
+        assert_eq!(
+            beallitas
+                .elozmeny_forrasok
+                .iter()
+                .filter(|ut| *ut == "forras5")
+                .count(),
+            1
+        );
+    }
+
+    /// A túl hosszan tárolt lista beolvasáskor is a korlátra rövidül.
+    #[test]
+    fn a_tul_hosszu_tarolt_lista_beolvasaskor_a_korlatra_rovidul() -> Result<(), String> {
+        let gyorstar = Gyorstar::uj("hosszu-lista")?;
+        beallitas_tar::kiir(
+            &gyorstar.0,
+            &[
+                (
+                    KULCS_ELOZMENY_FORRASOK,
+                    TaroltErtek::Szoveg(lista_kodol(&utak("forras", 12))),
+                ),
+                (
+                    KULCS_ELOZMENY_CELOK,
+                    TaroltErtek::Szoveg(lista_kodol(&utak("cel", 12))),
+                ),
+            ],
+        )?;
+
+        let beallitas = ImportBeallitasok::beolvas(&gyorstar.0, &kepek_mappaval(Some("kepek")));
+
+        assert_eq!(beallitas.elozmeny_forrasok, utak("forras", 8));
+        assert_eq!(beallitas.elozmeny_celok, utak("cel", 5));
+        Ok(())
+    }
+
+    /// Amit a panel a háttéríróval elment, azt a következő megnyitás ugyanúgy olvassa vissza: a
+    /// korábbi forrást és célt (elválasztó- és százalékjellel a nevében is), az elnevezést, a
+    /// másolás utáni módot, a kizárást és a méretkorlátot.
+    #[test]
+    fn a_mentett_beallitasok_ugyanugy_olvashatok_vissza() -> Result<(), String> {
+        let gyorstar = Gyorstar::uj("mentes-visszaolvasas")?;
+        let cel = gyorstar.0.join("cel mappa 100%");
+        std::fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+        let cel = cel.to_string_lossy().into_owned();
+        let iro = Rc::new(BeallitasIro::indit(gyorstar.0.clone()));
+
+        let mut beallitas = ImportBeallitasok::default();
+        beallitas.jegyez_forrast("kartya/DCIM 100%", Some(&iro));
+        beallitas.jegyez_forrast("masik|forras", Some(&iro));
+        beallitas.jegyez_celt(&cel, Some(&iro));
+        beallitas.ment_valasztasokat(Elnevezes::Datum, MasolasUtan::MasoltTorlese, Some(&iro));
+        iro.ment(vec![
+            (KULCS_AUTO_KIZARAS, TaroltErtek::Logikai(false)),
+            (
+                KULCS_ATMERETEZES_HATAR,
+                TaroltErtek::Szoveg("1600".to_owned()),
+            ),
+        ]);
+        iro.kivar();
+
+        let olvasott = ImportBeallitasok::beolvas(&gyorstar.0, &kepek_mappaval(Some("kepek")));
+
+        assert_eq!(
+            olvasott.elozmeny_forrasok,
+            ["masik|forras", "kartya/DCIM 100%"]
+        );
+        assert_eq!(olvasott.elozmeny_celok, std::slice::from_ref(&cel));
+        assert!(olvasott.hianyzo_celok.is_empty());
+        assert_eq!(olvasott.cel_lista(), [cel, "kepek".to_owned()]);
+        assert_eq!(olvasott.elnevezes, Elnevezes::Datum);
+        assert_eq!(olvasott.masolas_utan, MasolasUtan::MasoltTorlese);
+        assert!(!olvasott.auto_kizaras);
+        assert_eq!(olvasott.atmeretezes_hatar, 1600);
+        assert_eq!(olvasott.meret_index(), 2);
+        Ok(())
+    }
+
+    /// A tárolt "minden törlése" magától nem tér vissza: helyette a másoltak törlése áll be. Az
+    /// ismeretlen elnevezés és a nem felkínált méretkorlát az alapállásra esik.
+    #[test]
+    fn a_minden_torlese_nem_ter_vissza_a_hibas_ertek_alapra_esik() -> Result<(), String> {
+        let gyorstar = Gyorstar::uj("visszalepes")?;
+        beallitas_tar::kiir(
+            &gyorstar.0,
+            &[
+                (
+                    KULCS_MASOLAS_UTAN,
+                    TaroltErtek::Szoveg(MasolasUtan::MindTorlese.azonosito().to_owned()),
+                ),
+                (
+                    KULCS_ELNEVEZES_MOD,
+                    TaroltErtek::Szoveg("nincs-ilyen-mod".to_owned()),
+                ),
+                (
+                    KULCS_ATMERETEZES_HATAR,
+                    TaroltErtek::Szoveg("1234".to_owned()),
+                ),
+            ],
+        )?;
+
+        let beallitas = ImportBeallitasok::beolvas(&gyorstar.0, &kepek_mappaval(Some("kepek")));
+
+        assert_eq!(beallitas.masolas_utan, MasolasUtan::MasoltTorlese);
+        assert_eq!(beallitas.elnevezes, Elnevezes::default());
+        assert_eq!(beallitas.atmeretezes_hatar, 0);
+        assert_eq!(beallitas.meret_index(), 0);
+
+        beallitas_tar::kiir(
+            &gyorstar.0,
+            &[(
+                KULCS_ATMERETEZES_HATAR,
+                TaroltErtek::Szoveg("nem-szam".to_owned()),
+            )],
+        )?;
+        let beallitas = ImportBeallitasok::beolvas(&gyorstar.0, &kepek_mappaval(Some("kepek")));
+        assert_eq!(beallitas.atmeretezes_hatar, 0);
+        Ok(())
+    }
 }

@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use crate::importalas::Meghajto;
 
-/// Külső mappa-választó függvény típusa (a tesztekben felülírható).
-pub(crate) type MappaValaszto = Arc<dyn Fn(&str) -> Result<Option<PathBuf>, String> + Send + Sync>;
+/// Külső mappa-választó függvény típusa (a tesztekben felülírható): `(kiinduló mappa, cím)`.
+pub(crate) type MappaValaszto = crate::picasa_atvetel_felulet::MappaValaszto;
 
 /// Külső több-fájlos választó függvény típusa (a tesztekben felülírható).
 pub(crate) type TobbFajlValaszto = Arc<dyn Fn() -> Result<Vec<PathBuf>, String> + Send + Sync>;
@@ -118,23 +118,33 @@ fn macos_meghajtok() -> Vec<Meghajto> {
     let Ok(bejar) = fs::read_dir("/Volumes") else {
         return Vec::new();
     };
-    let mut eredmeny = Vec::new();
-    for bejegyzes in bejar.filter_map(Result::ok) {
-        let ut = bejegyzes.path();
-        if bejegyzes.file_type().is_ok_and(|t| t.is_symlink()) || !ut.is_dir() {
-            continue;
-        }
-        let nev = bejegyzes.file_name().to_string_lossy().into_owned();
-        let dcim = van_dcim_mappa(&ut);
-        eredmeny.push(Meghajto::uj(ut.to_string_lossy(), nev, dcim));
-    }
-    eredmeny.sort_by(|a, b| a.utvonal().cmp(b.utvonal()));
-    eredmeny
+    let mut kotetek: Vec<(PathBuf, String)> = bejar
+        .filter_map(Result::ok)
+        .filter(|bejegyzes| {
+            !bejegyzes.file_type().is_ok_and(|t| t.is_symlink()) && bejegyzes.path().is_dir()
+        })
+        .map(|bejegyzes| {
+            (
+                bejegyzes.path(),
+                bejegyzes.file_name().to_string_lossy().into_owned(),
+            )
+        })
+        .collect();
+    kotetek.sort();
+    kotetek
+        .iter()
+        .map(|(ut, nev)| Meghajto::uj(&ut.to_string_lossy(), nev, van_dcim_mappa(ut)))
+        .collect()
 }
 
 #[cfg(target_os = "windows")]
 fn windows_meghajtok() -> Vec<Meghajto> {
-    let parancs = "[IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Removable' -and $_.IsReady } | ForEach-Object { \"$($_.Name)|$($_.VolumeLabel)\" }";
+    // A hálózati meghajtó a típusa alapján marad ki, még a készültség lekérdezése előtt (PicasaPy
+    // `discover_windows_mounted_sources`); a kötetcímke ékezetei UTF-8-ban érkeznek.
+    let parancs = "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; \
+        [IO.DriveInfo]::GetDrives() | \
+        Where-Object { $_.DriveType -ne 'Network' -and $_.IsReady } | \
+        ForEach-Object { \"$($_.Name)|$($_.DriveType)|$($_.VolumeLabel)\" }";
     let mut cmd = Command::new("powershell.exe");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", parancs]);
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
@@ -144,20 +154,29 @@ fn windows_meghajtok() -> Vec<Meghajto> {
     if !ki.status.success() {
         return Vec::new();
     }
-    String::from_utf8_lossy(&ki.stdout)
+    windows_meghajto_sorok(&String::from_utf8_lossy(&ki.stdout), van_dcim_mappa)
+}
+
+/// A meghajtólista `útvonal|típus|címke` soraiból a források: a cserélhető meghajtók, és a többi
+/// helyi kötet közül az, amelynek a gyökerében `DCIM` mappa áll (PicasaPy
+/// `discover_windows_mounted_sources`).
+#[cfg(any(windows, test))]
+pub(crate) fn windows_meghajto_sorok(kimenet: &str, van_dcim: fn(&Path) -> bool) -> Vec<Meghajto> {
+    kimenet
         .lines()
         .filter_map(|sor| {
-            let (ut, cimke) = sor.split_once('|')?;
-            let ut = ut.trim();
+            let mut mezok = sor.splitn(3, '|');
+            let ut = mezok.next()?.trim();
+            let tipus = mezok.next()?.trim();
+            let cimke = mezok.next().unwrap_or_default().trim();
             if ut.is_empty() {
                 return None;
             }
-            let nev = if cimke.trim().is_empty() {
-                ut.to_owned()
-            } else {
-                cimke.trim().to_owned()
-            };
-            let dcim = van_dcim_mappa(Path::new(ut));
+            let dcim = van_dcim(Path::new(ut));
+            if tipus != "Removable" && !dcim {
+                return None;
+            }
+            let nev = if cimke.is_empty() { ut } else { cimke };
             Some(Meghajto::uj(ut, nev, dcim))
         })
         .collect()
@@ -245,3 +264,7 @@ pub(crate) fn rendszer_tobb_fajl_valaszto() -> Result<Vec<PathBuf>, String> {
             .collect())
     }
 }
+
+#[cfg(test)]
+#[path = "importalas_felulet_eszkozok_tesztek.rs"]
+mod tesztek;

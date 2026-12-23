@@ -7,12 +7,12 @@ use std::time::{Duration, SystemTime};
 
 use super::*;
 
-type Eredmeny = Result<(), String>;
+pub(super) type Eredmeny = Result<(), String>;
 
-struct Mappa(PathBuf);
+pub(super) struct Mappa(pub(super) PathBuf);
 
 impl Mappa {
-    fn uj(nev: &str) -> Result<Self, String> {
+    pub(super) fn uj(nev: &str) -> Result<Self, String> {
         let egyedi = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_err(|e| e.to_string())?
@@ -29,14 +29,14 @@ impl Drop for Mappa {
     }
 }
 
-fn ir(ut: &Path, tartalom: &[u8]) -> Eredmeny {
+pub(super) fn ir(ut: &Path, tartalom: &[u8]) -> Eredmeny {
     if let Some(szulo) = ut.parent() {
         fs::create_dir_all(szulo).map_err(|e| e.to_string())?;
     }
     fs::write(ut, tartalom).map_err(|e| e.to_string())
 }
 
-fn tetel(ut: &Path) -> ImportMasolando {
+pub(super) fn tetel(ut: &Path) -> ImportMasolando {
     ImportMasolando {
         forras: ut.to_path_buf(),
         datum_mappa: "2020-01-02".to_owned(),
@@ -45,7 +45,7 @@ fn tetel(ut: &Path) -> ImportMasolando {
     }
 }
 
-fn kerelem(
+pub(super) fn kerelem(
     gyoker: &Path,
     masolas_utan: MasolasUtan,
     tetelek: Vec<ImportMasolando>,
@@ -69,7 +69,7 @@ fn kerelem(
 }
 
 /// A célmappa bejegyzései név szerint; hiányzó mappa üres lista.
-fn nevek(mappa: &Path) -> Vec<String> {
+pub(super) fn nevek(mappa: &Path) -> Vec<String> {
     let mut nevek: Vec<String> = fs::read_dir(mappa)
         .into_iter()
         .flatten()
@@ -80,7 +80,9 @@ fn nevek(mappa: &Path) -> Vec<String> {
     nevek
 }
 
-fn futtat(kerelem: &ImportVegrehajtasiKerelem) -> Result<(usize, usize, Vec<String>), String> {
+pub(super) fn futtat(
+    kerelem: &ImportVegrehajtasiKerelem,
+) -> Result<(usize, usize, Vec<String>), String> {
     let (ki, be) = mpsc::channel();
     vegrehajt_importot(kerelem, &ki);
     drop(ki);
@@ -575,7 +577,7 @@ fn a_nem_letezo_forrasmappa_hiba() -> Eredmeny {
 }
 
 /// Kis JPEG, amelynek az EXIF-je 2001-02-03-i készítést mond.
-fn datumos_jpeg() -> Result<Vec<u8>, String> {
+pub(super) fn datumos_jpeg() -> Result<Vec<u8>, String> {
     let mut kodolt = Vec::new();
     image::RgbImage::from_pixel(16, 16, image::Rgb([90, 120, 150]))
         .write_with_encoder(image::codecs::jpeg::JpegEncoder::new(&mut kodolt))
@@ -588,7 +590,7 @@ fn datumos_jpeg() -> Result<Vec<u8>, String> {
     Ok([&kodolt[..2], &szegmens, &kodolt[2..]].concat())
 }
 
-fn idot_allit(ut: &Path, masodperc: u64) -> Eredmeny {
+pub(super) fn idot_allit(ut: &Path, masodperc: u64) -> Eredmeny {
     fs::File::options()
         .write(true)
         .open(ut)

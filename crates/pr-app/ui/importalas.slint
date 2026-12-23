@@ -510,6 +510,16 @@ export component ImportalasPanel inherits Rectangle {
                                                 esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
                                             return accept;
                                         }
+                                        // a megerősítő ablak modális: nyitva minden leütés az övé, a mező semmit sem kap
+                                        if (ImportalasAllapot.megerosites-nyitva) {
+                                            ImportalasAllapot.billentyu(esemeny.text, true, esemeny.repeat);
+                                            return accept;
+                                        }
+                                        // az Alt+betű a menüsoré (az AltGr Ctrl+Alt-ként érkezik, az karaktert ír)
+                                        if (esemeny.modifiers.alt && !esemeny.modifiers.control) {
+                                            MenuAllapot.billentyu(esemeny.text, false, esemeny.modifiers.shift, true, esemeny.modifiers.meta);
+                                            return accept;
+                                        }
                                         SzovegMenuAllapot.mezo-kurzor(2, self.text, self.cursor-position-byte-offset);
                                         if (SzovegMenuAllapot.visszavonas-billentyu(esemeny.text, esemeny.modifiers.control, esemeny.modifiers.shift)) {
                                             if (SzovegMenuAllapot.mezo-visszavonas(2)) {

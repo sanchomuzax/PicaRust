@@ -149,8 +149,9 @@ fn a_fajl_menu_importalas_parancsa_bekotott() {
 #[test]
 fn az_eszkoztar_gomb_a_menupont_es_ctrl_m_megnyitja_esc_es_megse_bezarja() -> Eredmeny {
     let (_tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("nyitas-zaras")?;
-    let imp = proba.app.global::<ImportalasAllapot>();
-    assert!(!imp.get_nyitva());
+    // a gombok helye az 1013 képpont széles ablakra szól (`geometria.txt`)
+    proba.ablak.set_size(slint::PhysicalSize::new(1013, 800));
+    assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
 
     // Eszköztár Importálás gomb: x=6..117, y=38..60
     kattint(&mut proba, 61.0, 49.0);
@@ -177,13 +178,8 @@ fn az_eszkoztar_gomb_a_menupont_es_ctrl_m_megnyitja_esc_es_megse_bezarja() -> Er
     proba.kezelo.utem(&proba.app);
     assert!(proba.app.global::<ImportalasAllapot>().get_nyitva());
 
-    // A Bezárás gomb bezárja a panelt
-    proba
-        .app
-        .global::<ImportalasAllapot>()
-        .invoke_bezaras_kerve();
-    slint::platform::update_timers_and_animations();
-    proba.kezelo.utem(&proba.app);
+    // A kirajzolt Bezárás gomb (üres panelen 938,652 65x29) bezárja a panelt
+    kattint(&mut proba, 970.0, 666.0);
     assert!(!proba.app.global::<ImportalasAllapot>().get_nyitva());
 
     // A Ctrl+M a könyvtárnézetben nyitja meg; a nézőben nem él (`Hatokor::Racs`).
@@ -223,20 +219,21 @@ fn forras_beolvasas_belyegkepek_lapozas_es_kizaras_valodi_fajlokon() -> Eredmeny
     proba.kezelo.importalas.teszthez_beallit(
         keptar,
         Some(gyorstar),
-        Some(Arc::new(move |_| Ok(Some(forras_val.clone())))),
+        Some(Arc::new(move |_, _| Ok(Some(forras_val.clone())))),
         None,
-        Some(Arc::new(move |_| Ok(Some(cel_val.clone())))),
+        Some(Arc::new(move |_, _| Ok(Some(cel_val.clone())))),
         Some(Arc::new(Vec::new)),
     );
 
+    // a gombok helye az 1013 képpont széles ablakra szól (`geometria.txt`)
+    proba.ablak.set_size(slint::PhysicalSize::new(1013, 800));
     kattint(&mut proba, 61.0, 49.0);
     varj(&mut proba, "importalas nyitas betoltve", |p| {
         p.app.global::<ImportalasAllapot>().get_nyitva()
     })?;
-    proba
-        .app
-        .global::<ImportalasAllapot>()
-        .invoke_forras_tallozas_mappa();
+    // a forrás "Tallózás…" gombja (929,99 74x29), majd a menü "Mappa…" sora
+    kattint(&mut proba, 966.0, 113.0);
+    kattint(&mut proba, 939.0, 142.0);
     varj(&mut proba, "forras beolvasva belyegkepekkel", |p| {
         let g = p.app.global::<ImportalasAllapot>();
         !g.get_beolvasas_fut()
@@ -250,22 +247,22 @@ fn forras_beolvasas_belyegkepek_lapozas_es_kizaras_valodi_fajlokon() -> Eredmeny
     assert_eq!(imp.get_bevont_db(), 2);
     assert_eq!(imp.get_aktualis_index(), 0);
 
-    // Lapozás ‹ és › között
-    imp.invoke_lapozas(1);
+    // Lapozás a kirajzolt › (979,275 24x29) és ‹ (947,275 24x29) gombbal
+    kattint(&mut proba, 991.0, 289.0);
     assert_eq!(
         proba.app.global::<ImportalasAllapot>().get_aktualis_index(),
         1
     );
-    imp.invoke_lapozas(-1);
+    kattint(&mut proba, 959.0, 289.0);
     assert_eq!(
         proba.app.global::<ImportalasAllapot>().get_aktualis_index(),
         0
     );
 
-    // Összes bevonása / Összes kizárása
-    imp.invoke_osszes_bevonasa();
+    // Összes bevonása (126,275 116x29) / Összes kizárása (10,275 108x29)
+    kattint(&mut proba, 184.0, 289.0);
     assert_eq!(proba.app.global::<ImportalasAllapot>().get_bevont_db(), 3);
-    imp.invoke_osszes_kizarasa();
+    kattint(&mut proba, 64.0, 289.0);
     assert_eq!(proba.app.global::<ImportalasAllapot>().get_bevont_db(), 0);
     Ok(())
 }
@@ -464,9 +461,17 @@ fn kartyatorles_megerosites_modell_felirattal_es_tenyleges_torlessel() -> Eredme
             "Importált fájlok eltávolítása"
         );
         assert!(!imp.get_importalas_fut());
-        // Megerosites elfogadasa utan masol es torli a forrast
-        imp.invoke_megerosites_elfogadva();
     }
+    // Az igen-gombra kattintva (a 440x210-es ablak az 1000x800-as ablak közepén, a gomb jobb
+    // széle a "Mégse" előtt x=620-nál, y=468..493) másol és törli a forrást
+    kattint(&mut proba, 560.0, 480.0);
+    assert!(
+        !proba
+            .app
+            .global::<ImportalasAllapot>()
+            .get_megerosites_nyitva(),
+        "az igen-gomb nem fogadta el a megerősítést"
+    );
     varj(&mut proba, "kartyatorleses import kesz", |p| {
         let g = p.app.global::<ImportalasAllapot>();
         !g.get_importalas_fut() && g.get_utolso_masolt() == 1

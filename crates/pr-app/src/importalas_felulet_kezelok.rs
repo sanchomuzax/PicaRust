@@ -43,7 +43,6 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             globalis.set_nyitott_menu(0);
             globalis.set_megerosites_nyitva(false);
             globalis.set_nyitva(false);
-            b.meghajtok_frissitese();
         });
     }
     {
@@ -53,7 +52,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let valaszto = Arc::clone(&b.forras_mappa_valaszto);
             let ki = b.ki.clone();
             std::thread::spawn(move || {
-                let eredmeny = valaszto("Forrásmappa kiválasztása…");
+                let eredmeny = valaszto("", "Forrásmappa kiválasztása…");
                 let _ = ki.send(ImportMunkaEsemeny::TallozottForrasMappa(eredmeny));
             });
         });
@@ -257,9 +256,11 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
         allapot.on_cel_tallozas(move || {
             let b = belso.borrow();
             let valaszto = Arc::clone(&b.cel_mappa_valaszto);
+            // a választó a mostani célmappából indul (PicasaPy `destFolderDialog.currentFolder`)
+            let kiindulo = mappa_belseje(&b.cel);
             let ki = b.ki.clone();
             std::thread::spawn(move || {
-                let eredmeny = valaszto("Célmappa kiválasztása…");
+                let eredmeny = valaszto(&kiindulo, "Célmappa kiválasztása…");
                 let _ = ki.send(ImportMunkaEsemeny::TallozottCelMappa(eredmeny));
             });
         });
@@ -417,5 +418,15 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 .set_megerosites_nyitva(false);
             b.tukroz(&app);
         });
+    }
+}
+
+/// A mappa útvonala záró elválasztóval: a rendszer választója így a mappa tartalmát mutatja, nem
+/// a szülőjét a mappával kijelölve. Az üres útvonal üres marad.
+fn mappa_belseje(mappa: &str) -> String {
+    if mappa.is_empty() || mappa.ends_with(std::path::is_separator) {
+        mappa.to_owned()
+    } else {
+        format!("{mappa}{}", std::path::MAIN_SEPARATOR)
     }
 }

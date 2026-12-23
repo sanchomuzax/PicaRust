@@ -106,11 +106,12 @@ export global ImportalasAllapot {
     callback megerosites-elfogadva();
     callback megerosites-megse();
 
-    public function billentyu(szoveg: string, menu-zarva: bool) -> bool {
+    // `ismetelt`: a nyomva tartott billentyű önismétlése; törlést megerősíteni csak új leütés tud.
+    public function billentyu(szoveg: string, menu-zarva: bool, ismetelt: bool) -> bool {
         if (self.megerosites-nyitva) {
             if (szoveg == Key.Escape) {
                 self.megerosites-megse();
-            } else if (szoveg == Key.Return) {
+            } else if (szoveg == Key.Return && !ismetelt) {
                 self.megerosites-elfogadva();
             }
             return true;
@@ -119,17 +120,19 @@ export global ImportalasAllapot {
             self.nyitott-menu = 0;
             return true;
         }
+        // a letiltott mező fókuszban maradhat, de billentyűt nem kap: akkor nem a mezőé a leütés
+        let mezoben = self.kezi-mezo-fokuszban && self.elnevezes-mod == 0;
         if (self.nyitva && menu-zarva) {
             if (szoveg == Key.Escape) {
                 self.bezaras-kerve();
                 return true;
             }
-            if (szoveg == Key.Return && !self.kezi-mezo-fokuszban) {
+            if (szoveg == Key.Return && !mezoben) {
                 self.import-enter-kerve();
                 return true;
             }
         }
-        return self.kezi-mezo-fokuszban;
+        return mezoben;
     }
 }
 

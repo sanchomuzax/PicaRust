@@ -184,15 +184,14 @@ fn azonos_tartalmu_fajl(
     let Some(azonos_meretuek) = konyvtar_meretek.get(&uj_meret) else {
         return false;
     };
-    let Some(forras_gyors) = crate::munkasok::kereso_szal::picasa_gyorskulcs(uj) else {
-        return false;
-    };
+    // a 0 bájtos fájlnak nincs gyorskulcsa: a PicasaPy ekkor is összeveti, a teljes hash dönt
+    let forras_gyors = crate::munkasok::kereso_szal::picasa_gyorskulcs(uj);
     let mut forras_sha: Option<Option<[u8; 32]>> = None;
     for jelolt in azonos_meretuek {
         let cel_gyors = *konyvtar_gyors
             .entry(jelolt.clone())
             .or_insert_with(|| crate::munkasok::kereso_szal::picasa_gyorskulcs(jelolt));
-        if cel_gyors != Some(forras_gyors) {
+        if cel_gyors != forras_gyors {
             continue;
         }
         let uj_sha = *forras_sha.get_or_insert_with(|| {
@@ -555,6 +554,9 @@ pub(crate) fn vegrehajt_importot(
     });
 }
 
+#[cfg(test)]
+#[path = "importalas_felulet_munkas_lelet_tesztek.rs"]
+mod lelet_tesztek;
 #[cfg(test)]
 #[path = "importalas_felulet_munkas_tesztek.rs"]
 mod tesztek;

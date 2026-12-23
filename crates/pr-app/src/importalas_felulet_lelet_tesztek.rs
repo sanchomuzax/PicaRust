@@ -24,6 +24,9 @@ const MAG: u32 = 800;
 const KIJELOLO_KEK: [u8; 3] = [0x83, 0xa7, 0xbd];
 /// A bélyegképrács helye betöltött forrásnál: bal, felső, szélesség, magasság.
 const RACS: (u32, u32, u32, u32) = (14, 316, 168, 365);
+/// A válogatósor "‹" (947,275 24x29) és "›" (979,275 24x29) gombjának közepe.
+const ELOZO: (f32, f32) = (959.0, 289.0);
+const KOVETKEZO: (f32, f32) = (991.0, 289.0);
 
 fn rajzol(proba: &mut Proba) -> Result<image::RgbImage, String> {
     slint::platform::update_timers_and_animations();
@@ -48,7 +51,7 @@ fn szamol(
         .count()
 }
 
-fn megnyit(proba: &mut Proba) -> Eredmeny {
+pub(super) fn megnyit(proba: &mut Proba) -> Eredmeny {
     proba.ablak.set_size(PhysicalSize::new(SZEL, MAG));
     // az eszköztár Importálás gombja: x=6..117, y=38..60
     kattint(proba, 61.0, 49.0);
@@ -257,7 +260,12 @@ fn lapozaskor_a_belyegkepracs_az_aktualis_kephez_gordul() -> Eredmeny {
     let keret = |kep: &image::RgbImage| szamol(kep, RACS, |szin| szin == KIJELOLO_KEK);
 
     // a 0. kép kizárt másodpéldány (halvány), ezért a mérés az 1. képtől indul
-    proba.app.global::<ImportalasAllapot>().invoke_lapozas(1);
+    kattint(&mut proba, KOVETKEZO.0, KOVETKEZO.1);
+    assert_eq!(
+        proba.app.global::<ImportalasAllapot>().get_aktualis_index(),
+        1,
+        "a › gomb nem lapozott"
+    );
     let kezdet = rajzol(&mut proba)?;
     assert!(
         keret(&kezdet) >= 540,
@@ -266,7 +274,7 @@ fn lapozaskor_a_belyegkepracs_az_aktualis_kephez_gordul() -> Eredmeny {
     );
 
     for _ in 0..11 {
-        proba.app.global::<ImportalasAllapot>().invoke_lapozas(1);
+        kattint(&mut proba, KOVETKEZO.0, KOVETKEZO.1);
     }
     assert_eq!(
         proba.app.global::<ImportalasAllapot>().get_aktualis_index(),
@@ -280,8 +288,13 @@ fn lapozaskor_a_belyegkepracs_az_aktualis_kephez_gordul() -> Eredmeny {
     );
 
     for _ in 0..11 {
-        proba.app.global::<ImportalasAllapot>().invoke_lapozas(-1);
+        kattint(&mut proba, ELOZO.0, ELOZO.1);
     }
+    assert_eq!(
+        proba.app.global::<ImportalasAllapot>().get_aktualis_index(),
+        1,
+        "a ‹ gomb nem lapozott vissza"
+    );
     let vissza = rajzol(&mut proba)?;
     assert!(
         keret(&vissza) >= 540,
@@ -291,7 +304,7 @@ fn lapozaskor_a_belyegkepracs_az_aktualis_kephez_gordul() -> Eredmeny {
     Ok(())
 }
 
-fn gepel(proba: &mut Proba, szoveg: &str) {
+pub(super) fn gepel(proba: &mut Proba, szoveg: &str) {
     for jel in szoveg.chars() {
         let text: slint::SharedString = jel.to_string().into();
         proba
@@ -327,9 +340,9 @@ fn importalas_vegig_a_kirajzolt_gombokon_at_a_racsig() -> Eredmeny {
     proba.kezelo.importalas.teszthez_beallit(
         keptar,
         Some(gyorstar),
-        Some(Arc::new(move |_| Ok(Some(forras_val.clone())))),
+        Some(Arc::new(move |_, _| Ok(Some(forras_val.clone())))),
         None,
-        Some(Arc::new(move |_| Ok(Some(cel_val.clone())))),
+        Some(Arc::new(move |_, _| Ok(Some(cel_val.clone())))),
         Some(Arc::new(Vec::new)),
     );
     megnyit(&mut proba)?;

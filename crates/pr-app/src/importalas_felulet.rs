@@ -15,8 +15,7 @@ use slint::{ComponentHandle, Image};
 use crate::beallitas_tar::BeallitasIro;
 use crate::felulet_generalt::ImportalasAllapot;
 use crate::importalas::{
-    Elnevezes, Forras, ForrasLista, ImportMod, ImportPanel, ImportParancs, Keres, MasolasUtan,
-    Meghajto,
+    Elnevezes, Forras, ImportMod, ImportPanel, ImportParancs, Keres, MasolasUtan, Meghajto,
 };
 use crate::importalas_felulet_beallitas::{
     format_sebesseg, mai_datum_szoveg, ImportBeallitasok, MediaSzuro,
@@ -44,6 +43,9 @@ use tukrozes::rgb_bol_kep;
 #[path = "importalas_felulet_kezelok.rs"]
 mod kezelok;
 
+#[cfg(test)]
+#[path = "importalas_felulet_billentyu_tesztek.rs"]
+mod billentyu_tesztek;
 #[cfg(test)]
 #[path = "importalas_felulet_lelet_tesztek.rs"]
 mod lelet_tesztek;
@@ -89,7 +91,6 @@ pub(super) struct ImportalasBelso {
     pub(super) szuro: MediaSzuro,
     pub(super) erintett: Erintett,
     pub(super) meghajtok: Vec<Meghajto>,
-    pub(super) forras_lista: ForrasLista,
     pub(super) datum_mappak: HashMap<String, String>,
     pub(super) torlendo_fajlok: Vec<PathBuf>,
     pub(super) belyegek: HashMap<String, Image>,
@@ -138,8 +139,8 @@ impl ImportalasKezelo {
         felulet_ki: Sender<FeluletiEsemeny>,
     ) -> Rc<RefCell<ImportalasBelso>> {
         let (ki, be) = mpsc::channel();
-        let forras_mappa_valaszto: MappaValaszto = Arc::new(|cim| konyvtarvalaszto("", cim));
-        let cel_mappa_valaszto: MappaValaszto = Arc::new(|cim| konyvtarvalaszto("", cim));
+        let forras_mappa_valaszto: MappaValaszto = Arc::new(konyvtarvalaszto);
+        let cel_mappa_valaszto: MappaValaszto = Arc::new(konyvtarvalaszto);
         let forras_fajl_valaszto: TobbFajlValaszto = Arc::new(rendszer_tobb_fajl_valaszto);
         let meghajto_felderito: MeghajtoFelderito = Arc::new(rendszer_meghajtok);
 
@@ -161,7 +162,6 @@ impl ImportalasKezelo {
             szuro: MediaSzuro::KepekEsFilmek,
             erintett: Erintett::default(),
             meghajtok: Vec::new(),
-            forras_lista: ForrasLista::uj(&[], &[], &[]),
             datum_mappak: HashMap::new(),
             torlendo_fajlok: Vec::new(),
             belyegek: HashMap::new(),
@@ -246,6 +246,11 @@ impl ImportalasKezelo {
         if let Some(v) = meghajto_felderito {
             b.meghajto_felderito = v;
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszthez_irot_beallit(&self, iro: &Rc<BeallitasIro>) {
+        self.belso.borrow_mut().iro = Some(Rc::clone(iro));
     }
 
     #[cfg(test)]
@@ -338,15 +343,6 @@ impl ImportalasBelso {
             });
         });
         self.tukroz(app);
-    }
-
-    pub(super) fn meghajtok_frissitese(&self) {
-        let ki = self.ki.clone();
-        let felderito = Arc::clone(&self.meghajto_felderito);
-        std::thread::spawn(move || {
-            let meghajtok = felderito();
-            let _ = ki.send(ImportMunkaEsemeny::MeghajtokFrissitve { meghajtok });
-        });
     }
 
     pub(super) fn forrast_valaszt(&mut self, forras: Forras) {
@@ -533,7 +529,6 @@ impl ImportalasBelso {
             } => {
                 self.beallitas_betoltve = true;
                 self.meghajtok = meghajtok;
-                self.forras_lista = ForrasLista::uj(&self.meghajtok, &[], &[]);
                 // Amit a felhasználó a betöltés alatt maga választott, azt a későn érkező mentett
                 // érték nem írja felül.
                 let mut beallitas = beallitas;
@@ -573,7 +568,6 @@ impl ImportalasBelso {
             }
             ImportMunkaEsemeny::MeghajtokFrissitve { meghajtok } => {
                 self.meghajtok = meghajtok;
-                self.forras_lista = ForrasLista::uj(&self.meghajtok, &[], &[]);
             }
             ImportMunkaEsemeny::BeolvasasKesz {
                 generacio,
