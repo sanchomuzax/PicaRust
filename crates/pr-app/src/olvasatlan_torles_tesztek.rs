@@ -4,6 +4,66 @@ use super::*;
 
 struct TesztKonyvtar(PathBuf);
 
+static KILEPO_OLVASOTTRA_HIBAK: std::sync::OnceLock<Mutex<HashSet<(PathBuf, PathBuf)>>> =
+    std::sync::OnceLock::new();
+
+type KozbeniIrasok = HashMap<(PathBuf, PathBuf), Vec<PathBuf>>;
+
+static KILEPO_KOZBENI_IRASOK: std::sync::OnceLock<Mutex<KozbeniIrasok>> =
+    std::sync::OnceLock::new();
+
+/// A kilépő szál a mappa olvasottra állítása előtt ezt a megnyitást írja a függő fájlba: így a
+/// próba alvás nélkül tud a feldolgozás közben hozzáírni.
+pub(super) fn teszt_kilepo_kozbeni_iras(index_ut: &Path, mappa: &Path, kepek: Vec<PathBuf>) {
+    KILEPO_KOZBENI_IRASOK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert((index_ut.to_path_buf(), mappa.to_path_buf()), kepek);
+}
+
+pub(super) fn kilepo_olvasottra_allit(
+    index: &mut Index,
+    index_ut: &Path,
+    mappa: &Path,
+) -> Result<bool, String> {
+    let kozbeni = KILEPO_KOZBENI_IRASOK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(index_ut.to_path_buf(), mappa.to_path_buf()));
+    if let Some(kepek) = kozbeni {
+        super::fuggoben_olvasott_ir(index_ut, &[(mappa.to_path_buf(), kepek)])
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    if KILEPO_OLVASOTTRA_HIBAK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(index_ut.to_path_buf(), mappa.to_path_buf()))
+    {
+        return Err("szimulált kilépéskori olvasottra állítási hiba".to_owned());
+    }
+    index
+        .olvasottra_allit(mappa)
+        .map_err(|hiba| hiba.to_string())
+}
+
+pub(super) fn teszt_kilepo_olvasottra_hiba_egyszer(index_ut: &Path, mappa: &Path) {
+    KILEPO_OLVASOTTRA_HIBAK
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert((index_ut.to_path_buf(), mappa.to_path_buf()));
+}
+
+pub(crate) fn teszt_fuggoben_olvasott_ir(
+    index_ut: &Path,
+    tetelek: &[(PathBuf, Vec<PathBuf>)],
+) -> std::io::Result<()> {
+    super::fuggoben_olvasott_ir(index_ut, tetelek)
+}
+
 impl TesztKonyvtar {
     fn uj() -> Result<Self, String> {
         static SORSZAM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -150,7 +210,9 @@ fn ket_kilepes_fuggo_bejegyzesei_zart_indexnel_osszeadodnak_538() -> Result<(), 
         elso_feldolgozva,
         "a frissítés utáni törlési hiba döntését lemezre kell tenni"
     );
-    fuggoben_olvasott_torol(&index_ut, &[elso_feldolgozva]).map_err(|hiba| hiba.to_string())?;
+    let (_, pillanat) = fuggoben_olvasott_pillanatfelvetel(&index_ut);
+    fuggoben_olvasott_torol(&index_ut, &[elso_feldolgozva], pillanat)
+        .map_err(|hiba| hiba.to_string())?;
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),
         vec![FuggobenOlvasott {
@@ -160,6 +222,7 @@ fn ket_kilepes_fuggo_bejegyzesei_zart_indexnel_osszeadodnak_538() -> Result<(), 
         }],
         "csak a sikeresen feldolgozott bejegyzés távolítható el"
     );
+    let (_, pillanat) = fuggoben_olvasott_pillanatfelvetel(&index_ut);
     fuggoben_olvasott_torol(
         &index_ut,
         &[FuggobenOlvasott {
@@ -167,6 +230,7 @@ fn ket_kilepes_fuggo_bejegyzesei_zart_indexnel_osszeadodnak_538() -> Result<(), 
             kepek: vec![masodik_kep],
             ujabb_kep: false,
         }],
+        pillanat,
     )
     .map_err(|hiba| hiba.to_string())?;
     assert!(
@@ -203,11 +267,10 @@ fn nem_utf8_nevu_mappa_a_fuggo_fajlbol_bajtra_pontosan_jon_vissza_538() -> Resul
     Ok(())
 }
 
-/// A lelet 1.5 pontja: ugyanahhoz a mappához egyetlen bejegyzés íródik, és az újabb kép jelzője
-/// az összevonás után is megmarad.
+/// A friss kilépési mentés egyesíti a képeket, de felülírja az előző munkamenet jelzőjét.
 #[test]
-fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megmarad_538(
-) -> Result<(), String> {
+fn azonos_mappa_kovetkezo_kilepesi_mentese_torli_a_regi_ujabb_kep_jelzot_538() -> Result<(), String>
+{
     let konyvtar = TesztKonyvtar::uj()?;
     let index_ut = konyvtar.0.join("index.sqlite");
     let mappa = konyvtar.0.join("közös mappa");
@@ -216,7 +279,7 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
     let masik_mappa = konyvtar.0.join("másik mappa");
     let masik_kep = masik_mappa.join("c.jpg");
 
-    // az első kilépés bejegyzése mellé a következő indulás újabb képet jegyzett fel
+    // a korábbi kilépés után újabb kép érkezett a mappába
     fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![elso_kep.clone()])])
         .map_err(|hiba| hiba.to_string())?;
     fuggoben_olvasott_ujabb_kep_jelol(
@@ -228,7 +291,7 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
         }],
     )
     .map_err(|hiba| hiba.to_string())?;
-    // a második kilépés ugyanarra a mappára ír, az első képet megismételve
+    // az új megnyitás után a második kilépés mindkét megnyitott képet írja
     fuggoben_olvasott_ir(
         &index_ut,
         &[
@@ -241,15 +304,14 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
     let nyers = std::fs::read_to_string(fuggoben_olvasott_ut(&index_ut))
         .map_err(|hiba| hiba.to_string())?;
     let mappa_sor = format!("M\t{}", hexbe(&mappa));
-    let jelolt_sor = format!("{mappa_sor}\tU");
     let mappasorok: Vec<&str> = nyers
         .lines()
         .filter(|sor| sor.starts_with(&mappa_sor))
         .collect();
     assert_eq!(
         mappasorok,
-        vec![jelolt_sor.as_str()],
-        "ugyanahhoz a mappához egyetlen, újabb képpel jelölt sor tartozzon a fájlban"
+        vec![mappa_sor.as_str()],
+        "az új megnyitás után a korábbi U jelző nem maradhat meg"
     );
     assert_eq!(
         fuggoben_olvasott_beolvas(&index_ut),
@@ -257,7 +319,7 @@ fn azonos_mappa_fuggo_bejegyzesei_osszevonva_irodnak_es_az_ujabb_kep_jelzo_megma
             FuggobenOlvasott {
                 mappa,
                 kepek: vec![elso_kep, masodik_kep],
-                ujabb_kep: true,
+                ujabb_kep: false,
             },
             FuggobenOlvasott {
                 mappa: masik_mappa,

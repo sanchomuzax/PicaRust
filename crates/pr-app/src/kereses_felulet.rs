@@ -278,6 +278,7 @@ impl KeresesKezelo {
         let teljes = utak.is_none();
         self.allapot.borrow_mut().szurd(utak);
         self.modell.ujraepit();
+        super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
         if teljes {
             // A teljes rács magasságát a következő rácsütem írja be, addig a görgetés a régi,
             // rövidebb tartalom határai közé szorulna. A nullázott magasság jelzi, hogy a

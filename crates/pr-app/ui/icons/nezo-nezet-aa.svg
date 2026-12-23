@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 27 15" width="27" height="15">
+  <!-- a betűk a Liberation Sans Bold (Arial méretű) 8 képpontos körvonalai, mint a PicasaPy rajzán -->
+  <rect x="1" y="1.5" width="12" height="12" rx="1.5" fill="none" stroke="#5D5D5D" stroke-width="1.2"/>
+  <rect x="14" y="1.5" width="12" height="12" rx="1.5" fill="none" stroke="#5D5D5D" stroke-width="1.2"/>
+  <path fill="#3d3d3d" d="M8.54 11 8.05 9.59H5.95L5.46 11H4.31L6.32 5.5H7.68L9.68 11ZM7 6.34 6.97 6.43Q6.94 6.57 6.88 6.75Q6.83 6.93 6.21 8.73H7.79L7.25 7.14L7.08 6.61ZM21.54 11 21.05 9.59H18.95L18.46 11H17.31L19.32 5.5H20.68L22.68 11ZM20 6.34 19.97 6.43Q19.94 6.57 19.88 6.75Q19.83 6.93 19.21 8.73H20.79L20.25 7.14L20.08 6.61Z"/>
+</svg>

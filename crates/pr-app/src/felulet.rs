@@ -48,6 +48,8 @@ pub(crate) mod felulet_indulo;
 #[path = "importalas_felulet.rs"]
 pub(crate) mod importalas_felulet;
 use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
+#[path = "belyegkep_felulet.rs"]
+mod belyegkep_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 
@@ -292,6 +294,7 @@ impl Kezelo {
         let felvetel = self
             .indulo
             .regisztral_mappakat(&mut self.allapot.borrow_mut(), mappak);
+        nezo_felulet::filmszalag_frissites(app, &self.allapot);
         let _ = &felvetel.uj_fejlecek;
         for foto in felvetel.arcra_kuldo {
             self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
@@ -410,20 +413,15 @@ impl Kezelo {
                 kep,
                 szerkesztett,
             } => {
-                erintett.extend(self.allapot.borrow_mut().szerkesztett_erkezett(
+                return belyegkep_felulet::feldolgoz(
+                    self,
+                    app,
                     id,
-                    &foto,
-                    szerkesztett,
-                ));
-                let (sor, borito) = oldalsav_felulet::belyegkep_erkezett(
-                    &self.allapot,
-                    &self.oldalsav_kezelo,
-                    id,
-                    &foto,
+                    foto,
                     kep,
+                    szerkesztett,
+                    erintett,
                 );
-                erintett.extend(sor);
-                return borito;
             }
             Eredmeny::InduloBeallitas(indulo) => {
                 racs_felulet::alkalmaz_indulo_beallitas(self, app, indulo);
