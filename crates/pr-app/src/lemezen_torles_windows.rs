@@ -131,13 +131,29 @@ mod tesztek {
             "a lomtárba helyezés sikerül: {eredmeny:?}"
         );
         assert!(!fajl.exists(), "a fájl eltűnt a helyéről");
-        let hely = mappa.to_string_lossy().to_string();
-        let sajat = lomtar_elemei()?
-            .into_iter()
-            .find(|(elem_nev, elem_hely, _)| elem_nev == &nev && elem_hely == &hely);
-        let (_, _, lomtar_ut) =
-            sajat.ok_or("a fájl nincs a Lomtár elemei között, eredeti hellyel")?;
-        sajat_elem_torlese(&lomtar_ut)?;
+        // a Lomtár a rövid mappanevet hosszan írja ki, az ismert kiterjesztést pedig elrejtheti
+        let elemek = lomtar_elemei()?;
+        let jeloles = nev.trim_end_matches(".jpg");
+        let (_, elem_hely, lomtar_ut) = elemek
+            .iter()
+            .find(|(elem_nev, _, _)| elem_nev.trim_end_matches(".jpg") == jeloles)
+            .ok_or_else(|| {
+                format!(
+                    "a fájl nincs a Lomtár {} eleme között: {:?}",
+                    elemek.len(),
+                    elemek.iter().rev().take(5).collect::<Vec<_>>()
+                )
+            })?;
+        let valodi = |ut: &std::path::Path| std::fs::canonicalize(ut).map_err(|h| h.to_string());
+        assert_eq!(
+            valodi(std::path::Path::new(elem_hely))?,
+            valodi(&mappa)?,
+            "az eredeti hely"
+        );
+        // a tartalom is megvan: a kép visszaállítható, nem végleg törlődött
+        let tartalom = std::fs::read(lomtar_ut).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(tartalom, b"proba", "a lomtári fájl tartalma");
+        sajat_elem_torlese(lomtar_ut)?;
         let _ = std::fs::remove_dir(&mappa);
         // nem létező út hibát ad, fájl nem keletkezik
         let hianyzo = mappa.join("nincs ilyen fájl.jpg");
