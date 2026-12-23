@@ -18,10 +18,13 @@ mod elrendezes;
 pub mod exportalas;
 mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
+mod duplikatum;
+mod duplikatum_felulet;
 mod elso_inditas;
 mod feladat;
 mod felulet;
 mod kepalairas_mentes;
+mod lomtar;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;
@@ -106,6 +109,9 @@ mod racsmodell;
 mod szerkeszto;
 mod nezo_eszkuz;
 mod szerkeszto_munkas;
+mod szerkeszto_tar;
+#[cfg(test)]
+mod szerkeszto_terheles_tesztek;
 mod szerkeszto_vagas;
 mod vagas_arany;
 mod vagas_javaslat;

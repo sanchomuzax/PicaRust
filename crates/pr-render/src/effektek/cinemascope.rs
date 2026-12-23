@@ -87,31 +87,37 @@ fn resize_vertical_box(kep: &image::RgbImage, magassag: u32) -> image::RgbImage 
     }
     let cel_forras = magassag as f32 / kep.height() as f32;
     let forras_cel = 1.0_f32 / cel_forras;
-    image::RgbImage::from_fn(kep.width(), magassag, |x, y| {
-        let kozep = (y as f32 + 0.5_f32) * forras_cel;
-        let mut forras_sorok: Vec<u32> = (0..kep.height())
-            .filter(|forras_y| {
-                let tap_kozep = *forras_y as f32 + 0.5_f32;
-                let tavolsag = (tap_kozep - kozep) * cel_forras;
-                tavolsag.abs() < 0.5_f32
-            })
-            .collect();
-        if forras_sorok.is_empty() {
-            forras_sorok.push((kozep as u32).min(kep.height() - 1));
-        }
-        let resz = 16_383_i64 / forras_sorok.len() as i64;
-        let maradek = 16_383_i64 - resz * forras_sorok.len() as i64;
-        let cel = (kozep.trunc() as u32)
-            .clamp(*forras_sorok.first().unwrap_or(&0), *forras_sorok.last().unwrap_or(&0));
-        let sulyok: Vec<i64> = forras_sorok
-            .iter()
-            .map(|forras_y| resz + i64::from(*forras_y == cel) * maradek)
-            .collect();
-        let kerekitese = if x < (kep.width() & !3) { 255 } else { 0 };
-        image::Rgb(std::array::from_fn(|csatorna| {
-            let osszeg = forras_sorok
+    // a forrássorok és a súlyaik csak a kimeneti sortól függnek: soronként egyszer készülnek,
+    // nem képpontonként (#658); a képpontok számolása változatlan
+    let sorsulyok: Vec<Vec<(u32, i64)>> = (0..magassag)
+        .map(|y| {
+            let kozep = (y as f32 + 0.5_f32) * forras_cel;
+            let mut forras_sorok: Vec<u32> = (0..kep.height())
+                .filter(|forras_y| {
+                    let tap_kozep = *forras_y as f32 + 0.5_f32;
+                    let tavolsag = (tap_kozep - kozep) * cel_forras;
+                    tavolsag.abs() < 0.5_f32
+                })
+                .collect();
+            if forras_sorok.is_empty() {
+                forras_sorok.push((kozep as u32).min(kep.height() - 1));
+            }
+            let resz = 16_383_i64 / forras_sorok.len() as i64;
+            let maradek = 16_383_i64 - resz * forras_sorok.len() as i64;
+            let cel = (kozep.trunc() as u32)
+                .clamp(*forras_sorok.first().unwrap_or(&0), *forras_sorok.last().unwrap_or(&0));
+            forras_sorok
                 .iter()
-                .zip(&sulyok)
+                .map(|forras_y| (*forras_y, resz + i64::from(*forras_y == cel) * maradek))
+                .collect()
+        })
+        .collect();
+    image::RgbImage::from_fn(kep.width(), magassag, |x, y| {
+        let kerekitese = if x < (kep.width() & !3) { 255 } else { 0 };
+        let sulyok = sorsulyok.get(y as usize).map_or(&[][..], Vec::as_slice);
+        image::Rgb(std::array::from_fn(|csatorna| {
+            let osszeg = sulyok
+                .iter()
                 .map(|(forras_y, suly)| {
                     i64::from(kep.get_pixel(x, *forras_y)[csatorna]) * suly
                 })

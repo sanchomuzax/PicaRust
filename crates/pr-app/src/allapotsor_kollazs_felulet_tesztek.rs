@@ -244,3 +244,123 @@ fn a_kollazs_varakozas_savja_egyezik_a_picasapyvel() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// A szerkesztési előnézet munkaneve a nyitott néző állapotsorán, a futtatott PicasaPy sávképével
+/// összevetve (#658). A referencia a PicasaPy `picasapy-editpreview` munkája alatt készült, a
+/// néző 1013 képpont széles ablakában; a PicaRust ablaka ugyanilyen széles, a számolást a próba
+/// kapuja tartja a megjelenési küszöbnél tovább.
+#[test]
+fn a_szerkesztesi_elonezet_savja_egyezik_a_picasapyvel_658() -> Result<(), String> {
+    use pr_render::reszeredmeny::Reszeredmenyek;
+    use std::sync::{mpsc, Arc};
+
+    const KESZLET: &str = "picasapy-szerkesztesi-elonezet/picasapy-szerkesztesi-elonezet-sav";
+    let varakozas = Duration::from_secs(15);
+    let py_ut = crate::kepernyokep::picasapy_referencia_fajl(&format!("{KESZLET}.png"))?;
+    let py_szoveg = crate::kepernyokep::picasapy_referencia_fajl(&format!("{KESZLET}.txt"))
+        .and_then(|ut| std::fs::read_to_string(ut).map_err(|hiba| hiba.to_string()))?;
+    let (szelesseg, _) = image::image_dimensions(&py_ut).map_err(|hiba| hiba.to_string())?;
+    let py_sorok = png_sorok(&py_ut, szelesseg)?;
+
+    let mut proba = proba()?;
+    let magassag = proba.ablak.size().height;
+    proba.ablak.set_size(PhysicalSize::new(szelesseg, magassag));
+    let (eredmeny_ki, _eredmenyek) = mpsc::channel();
+    let munkas = crate::szerkeszto_munkas::SzerkesztoMunkas::indit_tarakkal(
+        eredmeny_ki,
+        Arc::new(Reszeredmenyek::uj(1 << 20)),
+        Arc::new(Reszeredmenyek::uj(1 << 20)),
+    );
+    proba.kezelo.szerkeszto_munkas = Some(munkas.clone());
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
+    let most = Instant::now();
+    utem_ekkor(&mut proba, most);
+    let nezo_sora = sav(&proba);
+
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.teszt_render_kaput_beallit(feloldas_be, elert_ki);
+    let kep = crate::szerkeszto::Elonezet::from(Arc::new(image::RgbImage::new(8, 8)));
+    munkas.render(0, 1, kep, "Invert=1;".to_owned(), None);
+    elert_be
+        .recv_timeout(varakozas)
+        .map_err(|hiba| format!("a render nem ért a kapuhoz: {hiba}"))?;
+    utem_ekkor(&mut proba, most + Duration::from_millis(100));
+    utem_ekkor(&mut proba, most + Duration::from_millis(400));
+    assert_eq!(sav(&proba), py_szoveg.trim_end());
+
+    let meres = sav_meres(&py_sorok, &savkep(&proba))?;
+    let sav_teteje = (proba.ablak.size().height as usize).saturating_sub(TALCA_MAGASSAG);
+    let (x, y, szel, mag) = meres.terulet;
+    let mut ki = std::io::stdout();
+    writeln!(
+        ki,
+        "FELULETHUSEG: szerkesztesi_elonezet terulet={x},{},{szel}x{mag} kuszob=64 eltero={}/{}",
+        sav_teteje + y,
+        meres.eltero,
+        meres.osszes
+    )
+    .map_err(|h| h.to_string())?;
+    writeln!(
+        ki,
+        "FELULETHUSEG-NYERS: szerkesztesi_elonezet kuszob=64 eltero={}/{}",
+        meres.nyers_eltero, meres.nyers_osszes
+    )
+    .map_err(|h| h.to_string())?;
+    writeln!(
+        ki,
+        "FELULETHUSEG-SZEL: szerkesztesi_elonezet picasapy={}..{} picarust={}..{} elteres_px={} kuszob_px=1",
+        meres.py_szel.0,
+        meres.py_szel.1,
+        meres.pr_szel.0,
+        meres.pr_szel.1,
+        meres.szel_elteres()
+    )
+    .map_err(|h| h.to_string())?;
+
+    // Rontás-próba ugyanazon a sávon, még a számolás alatt: más munkanévvel a mérés átlépi a
+    // korlátot, vagyis a lenti 5%-os ellenőrzés egy rossz feliratot nem engedne át.
+    proba.app.set_allapot("Bélyegképek készítése".into());
+    let rontott = sav_meres(&py_sorok, &savkep(&proba))?;
+    writeln!(
+        ki,
+        "FELULETHUSEG-RONTAS: szerkesztesi_elonezet-mas-munkanev px_eltero={}/{}",
+        rontott.eltero, rontott.osszes
+    )
+    .map_err(|h| h.to_string())?;
+
+    // a kapu a mérés után nyílik: a kész kép után a néző sora áll vissza
+    let _ = feloldas_ki.send(());
+    let hatarido = Instant::now() + varakozas;
+    while munkas.render_fut() {
+        if Instant::now() > hatarido {
+            return Err("a számolás nem fejeződött be".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    utem_ekkor(&mut proba, most + Duration::from_secs(2));
+    assert_eq!(sav(&proba), nezo_sora, "a kész kép után a felirat eltűnik");
+
+    assert!(
+        meres.szel_elteres() <= 1,
+        "az előnézet feliratának tintaszéle több mint 1 px-cel eltér: PicasaPy={}..{}, PicaRust={}..{}",
+        meres.py_szel.0,
+        meres.py_szel.1,
+        meres.pr_szel.0,
+        meres.pr_szel.1
+    );
+    assert!(
+        meres.arany() < KORLAT,
+        "az előnézet felirata túl nagy eltérést mutat: {}/{} ({:.2}%)",
+        meres.eltero,
+        meres.osszes,
+        meres.arany() * 100.0
+    );
+    assert!(
+        rontott.arany() >= KORLAT,
+        "az elrontott felirat nem lépte át az 5%-os metrikát: {}/{}",
+        rontott.eltero,
+        rontott.osszes
+    );
+    Ok(())
+}

@@ -440,6 +440,35 @@ fn a_jelszo_es_a_lenyomat_nem_szivarog_a_hibakeresesi_kiiratasba() -> Result<(),
     Ok(())
 }
 
+/// A fájlok kivonatát a duplikátumkereső kéri, de a lemezt ő olvassa: a modell darabokban
+/// kapja a bájtokat, és a darabolás nem változtat az eredményen. A minták a FIPS 180-4 üres és
+/// `abc` üzenete, a hosszú a Python `hashlib.sha256` értéke.
+#[test]
+fn a_sha256_folyam_a_darabolastol_fuggetlen() {
+    assert_eq!(
+        Sha256Folyam::uj().hexa(),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        Sha256Folyam::uj().bovitve(b"abc").hexa(),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    let adat: Vec<u8> = (0..20_000_u32)
+        .map(|i| u8::try_from(i % 251).unwrap_or_default())
+        .collect();
+    let egyben = Sha256Folyam::uj().bovitve(&adat).hexa();
+    assert_eq!(
+        egyben,
+        "93a6015a3874a774dd59fdd5db19414b301525381eb5ddcc265cdcc68bb9d350"
+    );
+    for darab in [1, 7, 63, 64, 65, 8192] {
+        let folyam = adat
+            .chunks(darab)
+            .fold(Sha256Folyam::uj(), Sha256Folyam::bovitve);
+        assert_eq!(folyam.hexa(), egyben, "{darab} bájtos darabokkal");
+    }
+}
+
 /// A modell forrásfájljai; új almodul ide is felkerül (a teszt ellenőrzi).
 const MODELL_FORRASOK: [(&str, &str); 6] = [
     ("gyujtemeny_jelszo.rs", include_str!("gyujtemeny_jelszo.rs")),

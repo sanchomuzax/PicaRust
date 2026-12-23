@@ -1,0 +1,138 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use super::{compute_dhash, hamming_distance};
+
+fn picasapy_minta_mappa() -> Result<PathBuf, String> {
+    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    Ok(gyoker.join("crates/pr-app/referencia/picasapy-dedup"))
+}
+
+fn picasapy_dhashek(mappa: &Path) -> Result<HashMap<String, u64>, String> {
+    let szoveg = std::fs::read_to_string(mappa.join("meres.txt"))
+        .map_err(|hiba| format!("meres.txt olvasási hiba: {hiba}"))?;
+    let mut eredmeny = HashMap::new();
+    for sor in szoveg.lines() {
+        let mezok: Vec<&str> = sor.split('\t').collect();
+        if mezok.first() == Some(&"dhash") && mezok.len() >= 4 {
+            let ertek: u64 = mezok[3]
+                .parse()
+                .map_err(|hiba| format!("hibás dhash érték: {hiba}"))?;
+            eredmeny.insert(mezok[1].to_string(), ertek);
+        }
+    }
+    Ok(eredmeny)
+}
+
+#[test]
+fn a_dhash_egyezik_a_picasapy_mert_ujjlenyomataival() -> Result<(), String> {
+    let alap = picasapy_minta_mappa()?;
+    let elvart = picasapy_dhashek(&alap)?;
+    assert!(
+        !elvart.is_empty(),
+        "hiányoznak a dhash sorok a meres.txt-ből"
+    );
+    let minta = alap.join("minta");
+    for (nev, vart_hash) in &elvart {
+        let kapott = compute_dhash(&minta.join(nev))
+            .ok_or_else(|| format!("a(z) {nev} dhash számítása None lett"))?;
+        assert_eq!(
+            kapott, *vart_hash,
+            "eltérő dHash {nev}: kapott={kapott:#018x}, várt={vart_hash:#018x}"
+        );
+    }
+    let a1 = elvart["a1.jpg"];
+    let c1 = elvart["c1.png"];
+    let c2 = elvart["c2_mod.jpg"];
+    assert_eq!(hamming_distance(c1, c2), 5);
+    assert!(hamming_distance(a1, c1) > 10);
+    Ok(())
+}
+
+#[test]
+fn a_nagy_es_elforgatott_jpeg_dhash_egyezik_a_picasapy_merteivel() -> Result<(), String> {
+    let mappa = picasapy_minta_mappa()?.with_file_name("picasapy-dedup-nagy");
+    let szoveg = std::fs::read_to_string(mappa.join("meres.txt"))
+        .map_err(|hiba| format!("meres.txt olvasási hiba: {hiba}"))?;
+    let mut elteresek = Vec::new();
+    let mut darab = 0_usize;
+    for sor in szoveg.lines() {
+        let (nev, ertek) = sor.split_once('\t').ok_or("hibás sor a meres.txt-ben")?;
+        let vart: u64 = ertek
+            .parse()
+            .map_err(|hiba| format!("hibás dhash érték: {hiba}"))?;
+        let kapott = compute_dhash(&mappa.join(nev))
+            .ok_or_else(|| format!("a(z) {nev} dhash számítása None lett"))?;
+        darab += 1;
+        if kapott != vart {
+            elteresek.push(format!("{nev}: kapott={kapott:#018x}, várt={vart:#018x}"));
+        }
+    }
+    assert_eq!(darab, 4, "a meres.txt négy mintát ír le");
+    assert!(elteresek.is_empty(), "eltérő dHash: {elteresek:?}");
+    Ok(())
+}
+
+#[test]
+fn a_nem_letezo_vagy_ures_fajl_none_dhasht_ad() -> Result<(), String> {
+    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let tmp = munkafa
+        .join(".tmp")
+        .join(format!("dhash-ures-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).map_err(|h| h.to_string())?;
+    let ures = tmp.join("ures.jpg");
+    std::fs::write(&ures, []).map_err(|h| h.to_string())?;
+    assert_eq!(compute_dhash(&ures), None);
+    assert_eq!(compute_dhash(&tmp.join("hianyzo.jpg")), None);
+    let _ = std::fs::remove_dir_all(&tmp);
+    Ok(())
+}
+
+#[test]
+fn a_beagyazott_jpeg_csak_nyers_fajlbol_ad_dhasht() -> Result<(), String> {
+    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let tmp = munkafa
+        .join(".tmp")
+        .join(format!("dhash-beagyazott-{}", std::process::id()));
+    if tmp.exists() {
+        std::fs::remove_dir_all(&tmp).map_err(|h| h.to_string())?;
+    }
+    std::fs::create_dir_all(&tmp).map_err(|h| h.to_string())?;
+    let jpeg =
+        std::fs::read(picasapy_minta_mappa()?.join("minta/a1.jpg")).map_err(|h| h.to_string())?;
+    let mut tarolo = b"nem dekodolhato tarolo".to_vec();
+    tarolo.extend_from_slice(&jpeg);
+
+    let nyers = tmp.join("nyers.cr2");
+    let video = tmp.join("video.mp4");
+    let serult = tmp.join("serult.jpg");
+    std::fs::write(&nyers, &tarolo).map_err(|h| h.to_string())?;
+    std::fs::write(&video, &tarolo).map_err(|h| h.to_string())?;
+    std::fs::write(&serult, &tarolo).map_err(|h| h.to_string())?;
+
+    assert!(
+        compute_dhash(&nyers).is_some(),
+        "RAW bélyegképét nem használta"
+    );
+    assert_eq!(
+        compute_dhash(&video),
+        None,
+        "a videó beágyazott JPEG-je bekerült"
+    );
+    assert_eq!(
+        compute_dhash(&serult),
+        None,
+        "a sérült JPEG előnézete bekerült"
+    );
+    std::fs::remove_dir_all(tmp).map_err(|h| h.to_string())?;
+    Ok(())
+}

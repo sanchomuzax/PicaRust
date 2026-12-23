@@ -28,6 +28,7 @@ pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
+pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
@@ -65,13 +66,17 @@ pub enum Eredmeny {
         lanc: String,
         crop: Option<String>,
         filters_hiba: Option<String>,
+        /// A mentett lánc képre nem került lépései; nem olvasási hiba (#658).
+        figyelmeztetes: Option<String>,
         eredeti: Option<crate::szerkeszto::Elonezet>,
     },
-    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri.
+    /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri. A
+    /// `figyelmeztetes` a kész kép képre nem került lépéseit nevezi meg (#658).
     SzerkesztoKep {
         id: usize,
         verzio: u64,
         kep: Result<Pixelek, String>,
+        figyelmeztetes: Option<String>,
     },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
@@ -436,27 +441,18 @@ pub fn nagy_kep(
         let nyers = belyegkep::dekodol_tajolva(&foto.ut, legalabb)
             .map(|k| belyegkep::kicsinyit(k, cel_szel, cel_mag))
             .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
-        let (kep, eredeti) = match nyers {
+        let (kep, eredeti, figyelmeztetes) = match nyers {
             Ok(nyers) => {
                 let elonezet = crate::szerkeszto::Elonezet::uj(nyers, &foto.ut);
-                let megjelenitett = if filters_hiba.is_none() {
-                    crate::szerkeszto::render_vagassal(
-                        &elonezet.kep,
-                        &lanc,
-                        crop.as_deref(),
-                        elonezet.arany,
-                    )
-                    .unwrap_or_else(|hiba| {
-                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
-                        (*elonezet.kep).clone()
-                    })
+                let (megjelenitett, figyelmeztetes) = if filters_hiba.is_none() {
+                    crate::szerkeszto_tar::megnyitott_kep(&elonezet, &lanc, crop.as_deref())
                 } else {
-                    (*elonezet.kep).clone()
+                    ((*elonezet.kep).clone(), None)
                 };
                 let eredeti = filters_hiba.is_none().then_some(elonezet);
-                (Some(megjelenitett.into()), eredeti)
+                (Some(megjelenitett.into()), eredeti, figyelmeztetes)
             }
-            Err(_) => (None, None),
+            Err(_) => (None, None, None),
         };
         // ha a program közben bezárult, nincs kinek küldeni
         let _ = ki.send(Eredmeny::Nagy {
@@ -467,6 +463,7 @@ pub fn nagy_kep(
             lanc,
             crop,
             filters_hiba,
+            figyelmeztetes,
             eredeti,
         });
     });

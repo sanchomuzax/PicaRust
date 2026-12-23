@@ -524,7 +524,7 @@ impl Szerkeszto {
     }
 }
 
-fn muvelet_neve(kulcs: &str) -> String {
+pub(crate) fn muvelet_neve(kulcs: &str) -> String {
     match kulcs.to_ascii_lowercase().as_str() {
         "enhance" => "Jó napom van".to_owned(),
         "autolight" | "autocontrast" => "Automatikus kontraszt".to_owned(),
@@ -591,7 +591,10 @@ pub(crate) fn render(kep: &RgbImage, lanc: &str) -> Result<RgbImage, String> {
     pr_render::alkalmaz(lanc, kep).map_err(|hiba| hiba.to_string())
 }
 
-/// A filters láncot a külön `crop=` kulccsal együtt jeleníti meg.
+/// A filters láncot a külön `crop=` kulccsal együtt jeleníti meg, a teljes lánc újraszámolásával.
+/// A program a [`crate::szerkeszto_tar::szamol`] részeredményes útját használja; ez a próbák
+/// összehasonlítási alapja.
+#[cfg(test)]
 pub(crate) fn render_vagassal(
     kep: &RgbImage,
     lanc: &str,

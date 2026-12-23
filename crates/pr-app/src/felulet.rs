@@ -92,6 +92,7 @@ pub(crate) struct Kezelo {
     diavetites: Rc<RefCell<crate::diavetites_felulet::DiavetitesKezelo>>,
     leiras_iro: munkasok::LeirasIro,
     athelyezes: athelyezes_felulet::AthelyezesKezelo,
+    pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
 }
 
 impl Kezelo {
@@ -194,6 +195,7 @@ impl Kezelo {
             diavetites,
             leiras_iro,
             athelyezes: Default::default(),
+            duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
         }
     }
 
@@ -320,6 +322,7 @@ impl Kezelo {
             self.felvesz(app, ut_mappak);
         }
         self.figyelot_indit();
+        self.duplikatum_utem(app);
         // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
         if let Some((az, nev)) = self.athelyezes.utem(app) {
             self.kereses_torlese(app);
@@ -744,13 +747,6 @@ fn visszahivasok(
         &prioritas,
         (szerkeszto, szerkeszto_munkas, iro),
     );
-}
-
-#[cfg(test)]
-impl Kezelo {
-    pub(crate) fn bekot_nezet_menut(&self, app: &AppWindow) {
-        racs_felulet::bekot_nezet_menu(app, &self.allapot, &self.oldalsav_kezelo, &self.felulet_ki);
-    }
 }
 
 #[cfg(test)]
