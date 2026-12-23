@@ -165,6 +165,29 @@ mod tesztek {
         Ok(())
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_torles_a_lomtarat_valasztja_es_a_kep_szakasza_megmarad() -> Result<(), String> {
+        let mappa =
+            std::env::temp_dir().join(format!("picarust-lomtar-szakasz-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        let kep = mappa.join("kep.jpg");
+        let ini = mappa.join(".picasa.ini");
+        std::fs::write(&kep, b"proba").map_err(|hiba| hiba.to_string())?;
+        std::fs::write(&ini, b"[kep.jpg]\r\nstar=yes\r\n").map_err(|hiba| hiba.to_string())?;
+        assert!(
+            super::super::lomtarba_kerulhet(&kep, false),
+            "végleges törlést kérne"
+        );
+        let (toroltek, hibak) = super::super::torles_vegrehajt(vec![kep.clone()], true, None);
+        assert_eq!((toroltek, hibak), (vec![kep.clone()], Vec::new()));
+        assert!(!kep.exists(), "a kép a helyén maradt");
+        let szoveg = std::fs::read_to_string(&ini).map_err(|hiba| hiba.to_string())?;
+        assert!(szoveg.contains("[kep.jpg]"), "{szoveg}");
+        drop(std::fs::remove_dir_all(&mappa));
+        Ok(())
+    }
+
     #[test]
     fn a_parancs_a_rendszer_lomtaraba_torol() {
         let szoveg = parancs_szovege();
