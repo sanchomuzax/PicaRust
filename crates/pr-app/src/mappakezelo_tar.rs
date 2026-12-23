@@ -14,6 +14,8 @@ use crate::mappakezelo_megerosites::{
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::Mappa;
 
+use super::gyokerek::{rendszer_gyokerek, FaGyoker, IsmertGyoker};
+
 const FIGYELT_FAJL: &str = "watchedfolders.txt";
 const ARCKIZARAS_FAJL: &str = "frexcludefolders.txt";
 const SIRKOVEK_FAJL: &str = "mappakezelo_sirkovek.txt";
@@ -24,10 +26,16 @@ pub(super) struct BetoltottAdat {
     pub(super) arckizart: Vec<String>,
     pub(super) scanlista: ScanList,
     pub(super) kizart_gyokerek: Vec<String>,
+    /// A láthatóság befoglaló bejegyzései feloldva (#662).
+    pub(super) befoglalo_gyokerek: Vec<String>,
     pub(super) sirkovek: Vec<String>,
     pub(super) elnemitott: Vec<Kulcs>,
     pub(super) sorok: Vec<SorAdat>,
     pub(super) arcos_mappak: Vec<String>,
+    /// A névvel megjelenő gyökerek: alattuk a figyelt mappa rövid úton látszik (#662).
+    pub(super) ismert_gyokerek: Vec<IsmertGyoker>,
+    /// A betöltéskor nem létező vagy épp nem elérhető figyelt mappák (#662).
+    pub(super) hianyzo_figyelt: Vec<String>,
     /// A betöltés utáni kijelölés: az első figyelt mappa, ennek híján a képtár gyökere.
     pub(super) kezdo_kijeloles: String,
 }
@@ -36,6 +44,8 @@ pub(super) struct BetoltottAdat {
 pub(super) struct SorAdat {
     pub(super) nev: String,
     pub(super) ut: String,
+    /// A sor ikonja a felületen; az üres érték a közönséges mappa.
+    pub(super) ikon: &'static str,
     pub(super) melyseg: i32,
     pub(super) van_gyerek: bool,
     pub(super) nyitva: bool,
@@ -49,10 +59,28 @@ pub(super) struct MentesUtan {
     pub(super) arckizart: Vec<String>,
     pub(super) scanlista: ScanList,
     pub(super) kizart_gyokerek: Vec<String>,
+    /// A láthatóság befoglaló bejegyzései feloldva; a mentés szála tölti ki a képtár gyökerével
+    /// (#662).
+    pub(super) befoglalo_gyokerek: Vec<String>,
     pub(super) sirkovek: Vec<String>,
     pub(super) elnemitott: Vec<Kulcs>,
     /// A mentés közben elutasított figyelési és keresési kérések.
     pub(super) elutasitasok: Vec<Elutasitas>,
+}
+
+impl MentesUtan {
+    /// A mentett állapot a befoglaló bejegyzésekkel. Háttérszálon hívandó.
+    pub(super) fn befoglalokkal(self, gyoker: &Path) -> Self {
+        let befoglalo_gyokerek = crate::munkasok::figyelt_gyokerek::befoglalo_gyokerek(
+            gyoker,
+            &self.figyelt,
+            &self.scanlista,
+        );
+        Self {
+            befoglalo_gyokerek,
+            ..self
+        }
+    }
 }
 
 pub(super) fn betolt(
@@ -79,24 +107,46 @@ pub(super) fn betolt(
     let scanlista = scanlista_beolvas(gyorstar);
     let kizart_gyokerek =
         crate::munkasok::figyelt_gyokerek::feloldott_kizarasok(&scanlista.excluded);
+    let befoglalo_gyokerek =
+        crate::munkasok::figyelt_gyokerek::befoglalo_gyokerek(gyoker, &figyelt, &scanlista);
     let sirkovek = listat_olvas(&gyorstar.join(SIRKOVEK_FAJL));
     let elnemitott = listat_olvas(&gyorstar.join(ELMENITES_FAJL))
         .iter()
         .filter_map(|nev| Kulcs::azonositobol(nev))
         .collect();
-    let alap = fa_gyokerek.map_or_else(rendszer_fa_gyokerek, <[PathBuf]>::to_vec);
+    let alap = fa_gyokerek.map_or_else(rendszer_fa_gyokerek, |utak| {
+        utak.iter().cloned().map(FaGyoker::mappa).collect()
+    });
     let gyokerek = figyelt_utakkal(alap, gyoker, &figyelt);
-    let sorok = gyokerek.iter().map(|ut| sor_adat(ut, 0)).collect();
+    let sorok: Vec<SorAdat> = gyokerek.iter().map(gyoker_sor).collect();
+    let ismert_gyokerek = gyokerek
+        .iter()
+        .zip(&sorok)
+        .filter_map(|(gyoker, sor)| {
+            gyoker.nev.map(|nev| IsmertGyoker {
+                nev: nev.to_owned(),
+                ut: sor.ut.clone(),
+            })
+        })
+        .collect();
+    let hianyzo_figyelt = figyelt
+        .iter()
+        .filter(|ut| !Path::new(ut).is_dir())
+        .cloned()
+        .collect();
     let arcos_mappak = arcos_mappak_keresese(gyoker, &figyelt);
     Ok(BetoltottAdat {
         figyelt,
         arckizart,
         scanlista,
         kizart_gyokerek,
+        befoglalo_gyokerek,
         sirkovek,
         elnemitott,
         sorok,
         arcos_mappak,
+        ismert_gyokerek,
+        hianyzo_figyelt,
         kezdo_kijeloles,
     })
 }
@@ -135,16 +185,15 @@ pub(super) fn gyerek_sorok(ut: &Path, melyseg: i32) -> Vec<SorAdat> {
         .collect()
 }
 
-/// A PicasaPy gyökereinek sorrendjét adja: rendszermappák, majd fájlrendszergyökerek.
-fn rendszer_fa_gyokerek() -> Vec<PathBuf> {
+/// Az eredeti gyökereinek sorrendjét adja: rendszermappák a rendszer valódi helyén, majd a
+/// fájlrendszergyökerek (picasa-mappakezelo.md 4.1).
+fn rendszer_fa_gyokerek() -> Vec<FaGyoker> {
     let rendszer = crate::beallitas_tar::rendszermappak_feloldasa();
+    rendszer_gyokerek(&rendszer, fajlrendszer_gyokerek())
+}
+
+fn fajlrendszer_gyokerek() -> Vec<PathBuf> {
     let mut utak = Vec::new();
-    for ut in [rendszer.desktop, rendszer.mypics, rendszer.mydocs]
-        .into_iter()
-        .flatten()
-    {
-        utak.push(PathBuf::from(ut));
-    }
 
     #[cfg(windows)]
     utak.extend(super::meghajtok::windows_gyokerek());
@@ -167,11 +216,11 @@ fn rendszer_fa_gyokerek() -> Vec<PathBuf> {
 
 /// A gyökerek ismétlés nélkül, utánuk azok a mentett figyelt utak (és a képtár), amelyeket
 /// egyik gyökér sem fed le.
-fn figyelt_utakkal(alap: Vec<PathBuf>, gyoker: &Path, figyelt: &[String]) -> Vec<PathBuf> {
+fn figyelt_utakkal(alap: Vec<FaGyoker>, gyoker: &Path, figyelt: &[String]) -> Vec<FaGyoker> {
     let mut utak = alap;
     let mut latott = HashSet::new();
-    utak.retain(|ut| {
-        let normal = feloldott_utvonal(ut);
+    utak.retain(|elem| {
+        let normal = feloldott_utvonal(&elem.ut);
         let kulcs = utvonal_kulcs(&normal);
         latott.insert(kulcs)
     });
@@ -181,11 +230,11 @@ fn figyelt_utakkal(alap: Vec<PathBuf>, gyoker: &Path, figyelt: &[String]) -> Vec
         .chain([gyoker.to_path_buf()])
     {
         let normal = feloldott_utvonal(&ut);
-        if !normal.is_dir() || utak.iter().any(|gyoker| normal.starts_with(gyoker)) {
+        if !normal.is_dir() || utak.iter().any(|gyoker| normal.starts_with(&gyoker.ut)) {
             continue;
         }
         if latott.insert(utvonal_kulcs(&normal)) {
-            utak.push(normal);
+            utak.push(FaGyoker::mappa(normal));
         }
     }
     utak
@@ -225,6 +274,16 @@ fn utvonal_kulcs(ut: &Path) -> String {
     }
 }
 
+/// A gyökér sora: a rendszermappa a magyar nevén, a meghajtó az útvonalán látszik.
+fn gyoker_sor(gyoker: &FaGyoker) -> SorAdat {
+    let sor = sor_adat(&gyoker.ut, 0);
+    SorAdat {
+        nev: gyoker.nev.map_or_else(|| sor.nev.clone(), str::to_owned),
+        ikon: gyoker.ikon,
+        ..sor
+    }
+}
+
 fn sor_adat(ut: &Path, melyseg: i32) -> SorAdat {
     let normal = feloldott_utvonal(ut);
     let nev = normal
@@ -236,6 +295,7 @@ fn sor_adat(ut: &Path, melyseg: i32) -> SorAdat {
     SorAdat {
         nev,
         ut: normal.to_string_lossy().into_owned(),
+        ikon: "",
         melyseg,
         van_gyerek,
         nyitva: false,
@@ -264,25 +324,124 @@ fn kerelmek_elbiralasa(kerelmek: &[(Kerelem, String)]) -> Vec<Elutasitas> {
         .collect()
 }
 
-/// Az elfogadott, a képtáron kívüli kérések mappáinak beolvasása; a képtárat az induló
-/// beolvasás már ismeri. A mentett scanlist kizárt mappái és a fájuk kimaradnak.
+/// Az elfogadott kérések mappáinak beolvasása, ha a képtár bejárása nem éri el őket: a képtáron
+/// kívüliek, és a képtár alattiak közül azok, amelyek fölött kizárt mappa áll (#662). A többit
+/// az induló beolvasás már ismeri. A mentett scanlist kizárt mappái és a fájuk kimaradnak.
 pub(super) fn ujakat_beolvas(
     kerelmek: &[(Kerelem, String)],
     elutasitasok: &[Elutasitas],
     gyoker: &Path,
     kizart: &[String],
+    korabban_kizart: &[String],
 ) -> Vec<Mappa> {
     let kizart: Vec<PathBuf> = kizart.iter().map(PathBuf::from).collect();
+    let szabaly = pr_scan::Lathatosag::uj(
+        Vec::<PathBuf>::new(),
+        kizart.iter().map(|ut| feloldott_utvonal(ut)),
+    );
+    let gyoker_feloldva = feloldott_utvonal(gyoker);
+    let keptar_eleri = |ut: &str| {
+        let nyers = Path::new(ut);
+        let normal = feloldott_utvonal(nyers);
+        (keptar_gyoker_alatt(nyers, gyoker) || keptar_gyoker_alatt(&normal, &gyoker_feloldva))
+            && szabaly.bejaras_eleri(&gyoker_feloldva, &normal)
+    };
     let mut mappak: Vec<Mappa> = kerelmek
         .iter()
         .map(|(_, ut)| ut)
         .filter(|ut| !elutasitasok.iter().any(|elem| elem.utvonal == **ut))
-        .filter(|ut| !Path::new(ut).starts_with(gyoker))
+        .filter(|ut| !keptar_eleri(ut))
         .flat_map(|ut| pr_scan::fa_beolvas_kizarasokkal(Path::new(ut), &kizart))
         .collect();
+    // A most már járható régi kizárás alatti fa hiányzott az előző képtár-beolvasásból. Az OK-ra
+    // indított teljes gyökérfrissítés csak a következő figyelőkörben futna, ezért ezeket a
+    // feloldott gyökereket itt azonnal újra be kell olvasni.
+    for ut in korabban_kizart
+        .iter()
+        .map(|ut| feloldott_utvonal(Path::new(ut)))
+        .filter(|ut| szabaly.bejaras_eleri(&gyoker_feloldva, ut))
+    {
+        mappak.extend(pr_scan::fa_beolvas_kizarasokkal(&ut, &kizart));
+    }
     mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
     mappak
+}
+
+/// A kért mappa a képtár útvonala alatt van. Külön függvény, hogy a Windows mentett alakjainak
+/// összevetése fájlrendszer nélkül is próbálható legyen.
+fn keptar_gyoker_alatt(ut: &Path, gyoker: &Path) -> bool {
+    if cfg!(windows) || windows_alaku(ut) || windows_alaku(gyoker) {
+        let (Some((ut_gyoker, ut_reszek)), Some((gyoker_gyoker, gyoker_reszek))) =
+            (windows_utvonal(ut), windows_utvonal(gyoker))
+        else {
+            return false;
+        };
+        ut_gyoker == gyoker_gyoker
+            && gyoker_reszek.len() <= ut_reszek.len()
+            && gyoker_reszek
+                .iter()
+                .zip(&ut_reszek)
+                .all(|(gyoker_resz, ut_resz)| gyoker_resz == ut_resz)
+    } else {
+        ut.starts_with(gyoker)
+    }
+}
+
+fn windows_alaku(ut: &Path) -> bool {
+    let szoveg = ut.to_string_lossy();
+    szoveg.contains('\\') || szoveg.as_bytes().get(1).is_some_and(|jel| *jel == b':')
+}
+
+/// A Windows gyökér-előtagja és komponensei egységesen kisbetűs, elválasztótól független alakban.
+fn windows_utvonal(ut: &Path) -> Option<(String, Vec<String>)> {
+    let szoveg = ut.to_string_lossy().replace('/', "\\");
+    let szoveg = if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{maradek}")
+    } else if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
+        maradek.to_owned()
+    } else {
+        szoveg
+    };
+
+    let (gyoker, komponensek) = if let Some(maradek) = szoveg.strip_prefix(r"\\") {
+        let mut reszek = maradek.split('\\').filter(|resz| !resz.is_empty());
+        let gep = reszek.next()?;
+        let megosztas = reszek.next()?;
+        (
+            format!(r"\\{}\{}\", gep.to_lowercase(), megosztas.to_lowercase()),
+            reszek.collect::<Vec<_>>(),
+        )
+    } else if szoveg.as_bytes().get(1) == Some(&b':') {
+        let meghajto = szoveg[..2].to_lowercase();
+        let maradek = &szoveg[2..];
+        if let Some(maradek) = maradek.strip_prefix('\\') {
+            (format!(r"{meghajto}\"), maradek.split('\\').collect())
+        } else {
+            (meghajto, maradek.split('\\').collect())
+        }
+    } else if let Some(maradek) = szoveg.strip_prefix('\\') {
+        ("\\".to_owned(), maradek.split('\\').collect())
+    } else {
+        (String::new(), szoveg.split('\\').collect())
+    };
+
+    let mut reszek: Vec<String> = Vec::new();
+    for resz in komponensek
+        .into_iter()
+        .filter(|resz| !resz.is_empty() && *resz != ".")
+    {
+        if resz == ".." {
+            if reszek.last().is_some_and(|utolso| utolso != "..") {
+                reszek.pop();
+            } else if gyoker.is_empty() {
+                reszek.push("..".to_owned());
+            }
+        } else {
+            reszek.push(resz.to_lowercase());
+        }
+    }
+    Some((gyoker, reszek))
 }
 
 pub(super) fn mentes_vegrehajtasa(
@@ -351,6 +510,7 @@ pub(super) fn mentes_vegrehajtasa(
         arckizart: terv.faces_excluded,
         scanlista,
         kizart_gyokerek,
+        befoglalo_gyokerek: Vec::new(),
         sirkovek: vegso_sirkovek,
         elnemitott,
         elutasitasok,
@@ -501,6 +661,43 @@ mod tesztek {
             .collect();
         vart.sort();
         assert_eq!(kapott, vart);
+        Ok(())
+    }
+
+    /// A már nem létező figyelt mappa a listán marad, de jelzést kap; a névvel megjelenő gyökér
+    /// a magyar nevén és a saját ikonjával áll a fában, és ismert gyökérként a figyelt lista
+    /// rövid útjait adja (#662).
+    #[test]
+    fn a_betoltes_jelzi_a_hianyzo_figyelt_mappat_662() -> Result<(), String> {
+        let alap = ideiglenes("662-hianyzo")?;
+        let adatmappa = alap.join("adatok");
+        let keptar = alap.join("keptar");
+        fs::create_dir_all(keptar.join("megvan")).map_err(|hiba| hiba.to_string())?;
+        fs::create_dir_all(&adatmappa).map_err(|hiba| hiba.to_string())?;
+        let keptar = feloldott_utvonal(&keptar);
+        let megvan = keptar.join("megvan").to_string_lossy().into_owned();
+        let eltunt = keptar.join("eltunt").to_string_lossy().into_owned();
+        fs::write(
+            adatmappa.join(FIGYELT_FAJL),
+            pr_scan::watched::write_watched_folders(&[megvan.clone(), eltunt.clone()]),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        let adat = betolt(&keptar, &adatmappa, Some(std::slice::from_ref(&keptar)));
+        let sor = gyoker_sor(&FaGyoker {
+            ut: keptar.clone(),
+            nev: Some("Képek"),
+            ikon: super::super::gyokerek::IKON_KEPEK,
+        });
+        let _ = fs::remove_dir_all(&alap);
+
+        let adat = adat?;
+        assert_eq!(adat.figyelt, vec![megvan, eltunt.clone()]);
+        assert_eq!(adat.hianyzo_figyelt, vec![eltunt]);
+        // a próbagyökér közönséges mappa: nincs neve, ezért rövid utat sem ad
+        assert!(adat.ismert_gyokerek.is_empty());
+        assert_eq!((sor.nev.as_str(), sor.ikon), ("Képek", "kepek"));
+        assert_eq!(sor.ut, keptar.to_string_lossy());
         Ok(())
     }
 }

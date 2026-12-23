@@ -4,16 +4,21 @@
 //! (`fa`), és a figyelt lista sora kijelölve (`lista`). A két
 //! lista kijelölése kizárja egymást (picasa-mappakezelo.md 14.4), ezért a két állapot útvonala
 //! különbözik: a PicasaPy QML ugyanazt az útvonalat mindkét oldalon kiemelné.
+//!
+//! A fa és az állapotválasztó az eredeti Picasát követi, nem a PicasaPy-t (#662): az állapotjelek
+//! színe, jelentése és helye az eredetié, ezért ezeken a területeken a PicasaPy-kép nem mérce.
+//! Helyette a jelek mért helyét és színét a `JELEK` tábla ellenőrzi; az eredeti képe személyes
+//! adatot tartalmaz, a repóba nem kerülhet.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use slint::{ModelRc, PhysicalSize, Rgb8Pixel, SharedString, VecModel};
+use slint::{ModelRc, PhysicalSize, Rgb8Pixel, VecModel};
 
 use crate::beallitas::Beallitas;
 use crate::kepernyokep::{kepek_osszevetese, png_osszevetese};
-use crate::MappakezeloSor;
+use crate::{MappakezeloFigyelt, MappakezeloSor};
 
 const ABLAK_SZEL: u32 = 1000;
 const ABLAK_MAG: u32 = 680;
@@ -89,23 +94,55 @@ const fn hatar(nev: &'static str, terulet: [u32; 4], kuszob_16: usize, kuszob_64
 /// A mért maradék a betűrajzolás (Slint és Qt) és a terméknév eltérése, kb. negyedrésznyi
 /// ráhagyással. Egy elcsúszott felirat vagy vezérlő a saját területén átlépi a határt.
 /// Határt lazítani nem szabad: nagyobb eltérésnél az elrendezés a hibás.
-const HATAROK: [Hatar; 6] = [
-    hatar("egesz", [0, 0, SZEL, MAG], 10_000, 4_700),
-    hatar("fa", [0, 0, 274, 414], 560, 220),
+const HATAROK: [Hatar; 3] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    hatar("allapot", [274, 93, 276, 218], 3_300, 1_700),
     hatar("figyelt", [274, 311, 276, 103], 800, 300),
     hatar("gombsor", [0, 414, SZEL, 36], 520, 220),
 ];
 
+const ZOLD: [u8; 3] = [0x3d, 0xb5, 0x3a];
+const PIROS: [u8; 3] = [0xf2, 0x23, 0x23];
+const KEK: [u8; 3] = [0x02, 0x8a, 0xe3];
+
+/// Az állapotjelek 18 x 20-as doboza a tartalomban, a jel színe és a saját rajz ilyen színű
+/// képpontjainak száma. A fa első sora eltávolított (piros X); a rádiósorok jele a gomb bal
+/// szélétől 30 képpontra áll, ahogy az eredetiben (picasa-mappakezelo.md 1.2 és 3): zöld pipa a
+/// Keresés egyszer, piros X az Eltávolítás, kék környíl a Keresés mindig.
+const JELEK: [(&str, [u32; 2], [u8; 3], usize); 4] = [
+    ("a fa sora", [20, 25], PIROS, 142),
+    ("Keresés egyszer", [318, 161], ZOLD, 78),
+    ("Eltávolítás", [318, 194], PIROS, 142),
+    ("Keresés mindig", [318, 227], KEK, 114),
+];
+
+/// A jelek a mért helyükön, a saját színükben állnak: a kijelölt soron is, és a fában ugyanaz a
+/// rajz, mint a rádiógomboknál.
+fn jelek_ellenorzese(kep: &image::RgbImage, allapot: &str) -> Result<(), String> {
+    for (nev, [x, y], szin, vart) in JELEK {
+        let kapott = image::imageops::crop_imm(kep, x, y, 18, 20)
+            .to_image()
+            .pixels()
+            .filter(|pont| pont.0 == szin)
+            .count();
+        if kapott != vart {
+            return Err(format!(
+                "{nev} jele ({allapot}): {kapott} képpont a várt {vart} helyett a {szin:?} színből"
+            ));
+        }
+    }
+    // a közönséges mappa ikonja sárga, a jel és a név között áll
+    let mappa = kep.get_pixel(50, 37).0;
+    if mappa != [0xfb, 0xdb, 0x6a] {
+        return Err(format!("a mappaikon színe ({allapot}): {mappa:?}"));
+    }
+    Ok(())
+}
+
 /// A fa-állapot határai: a figyelt lista kijelöletlen sora fekete szöveg fehér alapon, ezért a
 /// betűrajzolás (Slint és Qt) eltérése itt valamivel nagyobb a 64-es küszöbön (mérve 315); a
 /// többi terület határa a kijelölt-állapotéval azonos.
-const FA_HATAROK: [Hatar; 6] = [
-    hatar("egesz", [0, 0, SZEL, MAG], 10_000, 4_700),
-    hatar("fa", [0, 0, 274, 414], 560, 220),
+const FA_HATAROK: [Hatar; 3] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    hatar("allapot", [274, 93, 276, 218], 3_300, 1_700),
     hatar("figyelt", [274, 311, 276, 103], 800, 340),
     hatar("gombsor", [0, 414, SZEL, 36], 520, 220),
 ];
@@ -120,9 +157,13 @@ fn mappakezelo_kepet_ment(cel: &Path, allapot: &Allapot) -> Result<(), String> {
         van_gyerek: true,
         ..MappakezeloSor::default()
     }])));
-    app.set_mappakezelo_figyelt(ModelRc::new(VecModel::from(vec![SharedString::from(
-        FIGYELT,
-    )])));
+    // a felirat egy darabban áll, mint a PicasaPy listájában; a rövid utat és a záró
+    // elválasztót a `mappakezelo_gyokerek.rs` próbái nézik
+    app.set_mappakezelo_figyelt(ModelRc::new(VecModel::from(vec![MappakezeloFigyelt {
+        ut: FIGYELT.into(),
+        vege: FIGYELT.into(),
+        ..MappakezeloFigyelt::default()
+    }])));
     app.set_mappakezelo_kijelolt_utvonal(allapot.kijelolt.into());
     app.set_mappakezelo_kijelolt_a_listaban(allapot.kijelolt_a_listaban);
     app.set_mappakezelo_kijelolt_allapot(allapot.allapot.into());
@@ -270,6 +311,7 @@ fn allapot_kepe_a_picasapy_szerint(mappa: &Path, allapot: &Allapot) -> Result<()
             allapot.nev
         );
     }
+    jelek_ellenorzese(&kep, allapot.nev)?;
 
     let mappa = crate::kepernyokep::picasapy_referencia_mappa(
         "picasapy-mappakezelo",
@@ -338,12 +380,11 @@ const CIMSOR: u32 = 28;
 const TARTALOM_X: u32 = (ABLAK_SZEL - SZEL) / 2;
 const TARTALOM_Y: u32 = (ABLAK_MAG - MAG - CIMSOR) / 2 + CIMSOR;
 
-/// A parancssori képen az adatfüggetlen területek: a leírás szövege, a választó panel (az útvonal
-/// címsora nélkül) és a gombsor. A fa és a figyelt lista a gép adatait mutatja, azok nem
-/// vethetők a mintához.
-const CLI_HATAROK: [Hatar; 3] = [
+/// A parancssori képen az adatfüggetlen, a PicasaPy-val közös területek: a leírás szövege és a
+/// gombsor. A fa és a figyelt lista a gép adatait mutatja, a választó panel jelei pedig az
+/// eredeti Picasáéi (#662), ezek nem vethetők a PicasaPy-mintához.
+const CLI_HATAROK: [Hatar; 2] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    hatar("valasztok", [274, 116, 276, 195], 3_000, 1_500),
     hatar("gombsor", [0, 414, SZEL, 36], 520, 220),
 ];
 

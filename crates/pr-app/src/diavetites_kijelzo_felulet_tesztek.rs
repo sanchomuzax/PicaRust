@@ -171,12 +171,13 @@ fn kepvaltas_utan_mar_az_elso_kepkocka_az_uj_simitott_kep() -> Result<(), String
     assert!(!pad.dia().get_atmenet_fut());
     ezt_mutatja(&pad, &kepek[1], ABLAK).map_err(|h| format!("az átúsztatás vége: {h}"))?;
 
-    // forgatás után az elforgatott kép áll, az első képkockán az is simítva
+    // forgatás után az elforgatott kép áll, az első képkockán az is simítva (csak a helyes irány)
     pad.dia().invoke_forgatas(1);
-    let jobbra = ezt_mutatja(&pad, &rotate90(&kepek[1]), ABLAK);
-    let balra = ezt_mutatja(&pad, &rotate270(&kepek[1]), ABLAK);
-    let forgatva = jobbra.is_ok() || balra.is_ok();
-    assert!(forgatva, "forgatás: {jobbra:?}, {balra:?}");
+    ezt_mutatja(&pad, &rotate90(&kepek[1]), ABLAK).map_err(|h| format!("forgatás: {h}"))?;
+    assert!(
+        ezt_mutatja(&pad, &rotate270(&kepek[1]), ABLAK).is_err(),
+        "a fordított (270 fokos) forgatás is átment"
+    );
     Ok(())
 }
 
@@ -289,6 +290,207 @@ fn a_vetitett_foto_simitva_a_picasapy_helyen_all() -> Result<(), String> {
     assert!(
         szigoru.eltero_pixel < szigoru_kontroll.eltero_pixel,
         "a simított kép nincs közelebb a PicasaPyhoz: {sorok}"
+    );
+    Ok(())
+}
+
+/// A kezelősáv feletti teljes nézetterület: nagyításkor és kenburns alatt ide is fotó kerül.
+const TELJES_TERULET: (u32, u32, u32, u32) = (0, 0, 1000, 600);
+
+fn meresi_sor_terulet(
+    nev: &str,
+    terulet: (u32, u32, u32, u32),
+    kuszob: u8,
+    uj: &KepElteres,
+    nyers: &KepElteres,
+) -> String {
+    let (x, y, szel, mag) = terulet;
+    let (uj, nyers) = (szam(uj), szam(nyers));
+    let hely = format!("terulet={x},{y},{szel}x{mag} kuszob={kuszob}");
+    format!("FELULETHUSEG: {nev} {hely} eltero={uj} (simitas nelkul {nyers})\n")
+}
+
+fn referencia_666(fajl: &str) -> Result<RgbImage, String> {
+    let ut = picasapy_referencia_fajl(&format!("picasapy-diavetites-666/{fajl}"))?;
+    Ok(image::open(ut).map_err(|h| h.to_string())?.into_rgb8())
+}
+
+/// A lista végi nagyítás a PicasaPy-jal összevetve: simítva, a valódi képarány alapján nagyít (#666).
+#[test]
+fn a_lista_vegi_nagyitas_simitva_a_picasapyval_egyezik() -> Result<(), String> {
+    let (x, y, szel, mag) = TELJES_TERULET;
+    let kivag = |kep: &RgbImage| crop_imm(kep, x, y, szel, mag).to_image();
+    let minta = referencia("minta.jpg")?;
+    let picasapy = kivag(&referencia_666("picasapy-diavetites-nagyitas.png")?);
+    let pad = vetito(&[minta.clone(), minta.clone(), minta.clone()])?;
+    pad.dia().invoke_atmenet_valasztva(0);
+    pad.dia().invoke_kovetkezo();
+    pad.dia().invoke_kovetkezo();
+    assert!(pad.dia().get_lista_vegen(), "nem ért a lista végére");
+    pad.dia().set_nagyitas_ertek(0.75);
+    let uj = kivag(&kirajzol(&pad.proba.ablak));
+
+    pad.dia().on_kijelzo_keszit(|_, _, _, _| Image::default());
+    pad.dia()
+        .on_kijelzo_nagyitva(|_, _, _, _, _| Image::default());
+    kepet_ad(&pad, 2, &minta);
+    let nyers = kivag(&kirajzol(&pad.proba.ablak));
+
+    let elteres = kepek_osszevetese(&uj, &picasapy, 64)?;
+    let kontroll = kepek_osszevetese(&nyers, &picasapy, 64)?;
+    let szigoru = kepek_osszevetese(&uj, &picasapy, 8)?;
+    let szigoru_kontroll = kepek_osszevetese(&nyers, &picasapy, 8)?;
+    let sor = meresi_sor_terulet(
+        "diavetites-nagyitas",
+        TELJES_TERULET,
+        64,
+        &elteres,
+        &kontroll,
+    );
+    let szigoru_sor = meresi_sor_terulet(
+        "diavetites-nagyitas-szigoru",
+        TELJES_TERULET,
+        8,
+        &szigoru,
+        &szigoru_kontroll,
+    );
+    let sorok = format!("{sor}{szigoru_sor}");
+    std::io::Write::write_all(&mut std::io::stdout(), sorok.as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(
+        elteres.egyezik(0.01),
+        "a nagyított dia eltér a PicasaPytól: {sorok}"
+    );
+    assert!(
+        szigoru.eltero_pixel < szigoru_kontroll.eltero_pixel,
+        "a simított nagyítás nincs közelebb a PicasaPyhoz: {sorok}"
+    );
+    Ok(())
+}
+
+/// A kenburns átmenet skálázott képkockája a PicasaPy-jal összevetve (#666).
+#[test]
+fn a_kenburns_kepkocka_simitva_a_picasapyval_egyezik() -> Result<(), String> {
+    let (x, y, szel, mag) = TELJES_TERULET;
+    let kivag = |kep: &RgbImage| crop_imm(kep, x, y, szel, mag).to_image();
+    let minta = referencia("minta.jpg")?;
+    let picasapy = kivag(&referencia_666("picasapy-diavetites-kenburns.png")?);
+    let pad = vetito(&[minta.clone(), minta.clone()])?;
+    pad.dia().invoke_atmenet_valasztva(1);
+    pad.dia().invoke_kovetkezo();
+    assert!(pad.dia().get_atmenet_fut());
+    crate::diavetites_atmenet::ora::leptet(2.999);
+    pad.dia().invoke_atmenet_utem();
+    assert!(pad.dia().get_atmenet_fut());
+    let uj = kivag(&kirajzol(&pad.proba.ablak));
+
+    pad.dia().on_kijelzo_keszit(|_, _, _, _| Image::default());
+    pad.dia()
+        .on_kijelzo_nagyitva(|_, _, _, _, _| Image::default());
+    kepet_ad(&pad, 1, &minta);
+    let nyers = kivag(&kirajzol(&pad.proba.ablak));
+
+    let elteres = kepek_osszevetese(&uj, &picasapy, 64)?;
+    let kontroll = kepek_osszevetese(&nyers, &picasapy, 64)?;
+    let szigoru = kepek_osszevetese(&uj, &picasapy, 8)?;
+    let szigoru_kontroll = kepek_osszevetese(&nyers, &picasapy, 8)?;
+    let sor = meresi_sor_terulet(
+        "diavetites-kenburns",
+        TELJES_TERULET,
+        64,
+        &elteres,
+        &kontroll,
+    );
+    let szigoru_sor = meresi_sor_terulet(
+        "diavetites-kenburns-szigoru",
+        TELJES_TERULET,
+        8,
+        &szigoru,
+        &szigoru_kontroll,
+    );
+    let sorok = format!("{sor}{szigoru_sor}");
+    std::io::Write::write_all(&mut std::io::stdout(), sorok.as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(
+        elteres.egyezik(0.01),
+        "a kenburns képkocka eltér a PicasaPytól: {sorok}"
+    );
+    assert!(
+        szigoru.eltero_pixel < szigoru_kontroll.eltero_pixel,
+        "a simított kenburns nincs közelebb a PicasaPyhoz: {sorok}"
+    );
+    Ok(())
+}
+
+/// A circleout, rect és kenburns átmenetek animált képkockáin is simítva rajzol (#666).
+#[test]
+fn a_skalazo_atmenetek_kozben_is_simitva_rajzolodik_a_dia() -> Result<(), String> {
+    let fekete = RgbImage::from_pixel(100, 100, FEKETE);
+    let minta = finom_minta(2560, 1700);
+    let pad = vetito(&[fekete, minta.clone()])?;
+    for (nev, atmenet_idx, eltelt, skala) in [
+        ("circleout", 4_i32, 0.25_f64, 0.59_f32),
+        ("rect", 6_i32, 0.25_f64, 0.86_f32),
+    ] {
+        pad.dia().invoke_atmenet_valasztva(atmenet_idx);
+        pad.dia().invoke_kovetkezo();
+        assert!(pad.dia().get_atmenet_fut(), "{nev}: nem indult");
+        crate::diavetites_atmenet::ora::leptet(eltelt);
+        pad.dia().invoke_atmenet_utem();
+        let (_, kapott) = festett(&pad)?;
+        let doboz = (
+            (f32::from(SZELES as u16) * skala).round() as u32,
+            (f32::from(MAGAS as u16) * skala).round() as u32,
+        );
+        let kesz = elkeszit(&minta, doboz);
+        assert_eq!(
+            kapott.dimensions(),
+            kesz.dimensions(),
+            "{nev}: méreteltérés"
+        );
+        // A fekete kimenő kép felett kep_opacitas = 0.5 -> minden csatorna kb. a fele.
+        let vart = RgbImage::from_fn(kesz.width(), kesz.height(), |x, y| {
+            let p = kesz.get_pixel(x, y).0;
+            Rgb([p[0] / 2, p[1] / 2, p[2] / 2])
+        });
+        let elteres = kepek_osszevetese(&kapott, &vart, 4)?;
+        assert!(
+            elteres.egyezik(0.01),
+            "{nev}: a skálázott képkocka nem simított ({}/{})",
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        );
+        // Befejezzük az átmenetet, és Kivágással visszaugrunk az első (fekete) diára.
+        crate::diavetites_atmenet::ora::leptet(1.0);
+        pad.dia().invoke_atmenet_utem();
+        pad.dia().invoke_atmenet_valasztva(0);
+        pad.dia().invoke_elozo();
+    }
+
+    // Kenburns félidőben: 1.06x-os nagyítás, kep_opacitas = 1.0, simítva az egész ablakon.
+    pad.dia().invoke_atmenet_valasztva(1);
+    pad.dia().invoke_kovetkezo();
+    crate::diavetites_atmenet::ora::leptet(1.5);
+    pad.dia().invoke_atmenet_utem();
+    assert!(pad.dia().get_atmenet_fut(), "kenburns: nem fut");
+    let kapott = kirajzol(&pad.proba.ablak);
+    let vart_rgba = crate::diavetites_kijelzo::nagyitott_vaszonra(&minta, ABLAK, 1.06);
+    let vart = RgbImage::from_fn(ABLAK.0, ABLAK.1, |x, y| {
+        let p = vart_rgba.get_pixel(x, y).0;
+        Rgb([p[0], p[1], p[2]])
+    });
+    assert!(
+        elteres_arany(&kapott, &vart) == 0.0,
+        "kenburns: nem pontosan a simított kép látszik"
+    );
+    pad.dia().on_kijelzo_keszit(|_, _, _, _| Image::default());
+    pad.dia()
+        .on_kijelzo_nagyitva(|_, _, _, _, _| Image::default());
+    kepet_ad(&pad, 1, &minta);
+    let nyers = kirajzol(&pad.proba.ablak);
+    assert!(
+        elteres_arany(&nyers, &vart) > 0.2,
+        "kenburns kontroll nem különbözik"
     );
     Ok(())
 }
