@@ -26,7 +26,13 @@ pub(super) fn windows_azonos(egyik: &str, masik: &str) -> Option<bool> {
 /// Egy Windows-útvonal komponenseinek száma.
 pub(super) fn windows_melyseg(ut: &str) -> Option<usize> {
     let ut = windows_utvonal(ut)?;
-    Some(ut.gyoker.split('\\').filter(|resz| !resz.is_empty()).count() + ut.reszek.len())
+    Some(
+        ut.gyoker
+            .split('\\')
+            .filter(|resz| !resz.is_empty())
+            .count()
+            + ut.reszek.len(),
+    )
 }
 
 fn windowsos_alak(ut: &str) -> bool {
@@ -67,7 +73,11 @@ fn windows_utvonal(ut: &str) -> Option<WindowsUtvonal> {
         let meghajto = ut[..2].to_lowercase();
         let maradek = &ut[2..];
         if let Some(maradek) = maradek.strip_prefix('\\') {
-            (format!(r"{meghajto}\"), maradek.split('\\').collect::<Vec<_>>(), 0)
+            (
+                format!(r"{meghajto}\"),
+                maradek.split('\\').collect::<Vec<_>>(),
+                0,
+            )
         } else {
             (meghajto, maradek.split('\\').collect::<Vec<_>>(), 1)
         }

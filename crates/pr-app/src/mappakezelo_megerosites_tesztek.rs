@@ -383,7 +383,10 @@ fn a_tarolt_egyszer_allapot_ikonja_latszik_almappan() {
     let munkamenet = Munkamenet::nyit(&[], &[], &[]);
 
     assert_eq!(munkamenet.allapot("/kepek", tarolt), ScanAllapot::Egyszer);
-    assert_eq!(munkamenet.allapot("/kepek/al", tarolt), ScanAllapot::Egyszer);
+    assert_eq!(
+        munkamenet.allapot("/kepek/al", tarolt),
+        ScanAllapot::Egyszer
+    );
 }
 
 #[test]
@@ -590,6 +593,9 @@ const MODELL_FORRASOK: [(&str, &str); 4] = [
 /// Az egyetlen megengedett külső behozatal: a #236 mentési modelljének tiszta típusai.
 const MENTESI_MODELL: &str =
     "use pr_scan::mappakezelo::{MappakezeloMentesiTerv, MappakezeloPiszkozat, ScanAllapot};";
+/// A tiszta Windows-útvonal összevetést a közös, fájlrendszert nem elérő segéd végzi.
+const WINDOWS_UTVONALAK: &str =
+    "use crate::mappakezelo_utvonalak::{windows_alatt, windows_azonos, windows_melyseg};";
 
 #[test]
 fn a_modell_nem_ir_lemezre_mert_nem_er_el_fajlkezelest() {
@@ -598,11 +604,19 @@ fn a_modell_nem_ir_lemezre_mert_nem_er_el_fajlkezelest() {
         .map(|(_, forras)| forras.matches(MENTESI_MODELL).count())
         .sum();
     assert_eq!(behozatalok, 1);
+    assert_eq!(
+        MODELL_FORRASOK
+            .iter()
+            .map(|(_, forras)| forras.matches(WINDOWS_UTVONALAK).count())
+            .sum::<usize>(),
+        1
+    );
     for (nev, forras) in MODELL_FORRASOK {
         let kod: String = forras
             .lines()
             .filter(|sor| !sor.trim_start().starts_with("//"))
             .filter(|sor| *sor != MENTESI_MODELL)
+            .filter(|sor| *sor != WINDOWS_UTVONALAK)
             .collect::<Vec<_>>()
             .join("\n");
         // a főfájlból a `super::` a program gyökeréig érne; az almodul csak a szövegeket éri el vele

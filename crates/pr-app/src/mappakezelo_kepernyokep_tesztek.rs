@@ -113,7 +113,7 @@ const fn maszkolt_hatar(
 const HATAROK: [Hatar; 4] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
     hatar("figyelt_lista", [274, 311, 276, 103], 800, 340),
-    hatar("gombsor", [0, 414, SZEL, 36], 600, 429),
+    hatar("gombsor", [0, 414, SZEL, 36], 1_200, 429),
     maszkolt_hatar(
         "fa",
         [0, 0, 274, 414],
@@ -161,9 +161,9 @@ fn jelek_ellenorzese(kep: &image::RgbImage, allapot: &str) -> Result<(), String>
     Ok(())
 }
 
-fn mappakezelo_kepet_ment(cel: &Path, allapot: &Allapot) -> Result<(), String> {
+fn mappakezelo_kepet_ment(cel: &Path, allapot: &Allapot, ablak_mag: u32) -> Result<(), String> {
     let (ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
-    ablak.set_size(PhysicalSize::new(ABLAK_SZEL, ABLAK_MAG));
+    ablak.set_size(PhysicalSize::new(ABLAK_SZEL, ablak_mag));
     app.set_mappakezelo_sorok(ModelRc::new(VecModel::from(vec![MappakezeloSor {
         nev: "keptar".into(),
         ut: UT.into(),
@@ -186,7 +186,7 @@ fn mappakezelo_kepet_ment(cel: &Path, allapot: &Allapot) -> Result<(), String> {
     app.set_mappakezelo_nyitva(true);
 
     let szel = ABLAK_SZEL as usize;
-    let mut puffer = vec![Rgb8Pixel::default(); szel * ABLAK_MAG as usize];
+    let mut puffer = vec![Rgb8Pixel::default(); szel * ablak_mag as usize];
     // két rajz: a ListView sorai az elsőnél jönnek létre
     for _ in 0..2 {
         slint::platform::update_timers_and_animations();
@@ -227,9 +227,9 @@ fn felulethuseget_mer(
     kep: &Path,
     minta: &Path,
     allapot: &Allapot,
+    nev: &str,
     ki: &mut impl Write,
 ) -> Result<(), String> {
-    let nev = allapot.nev;
     if !minta.is_file() {
         return Err(format!(
             "Hiányzik a PicasaPy-referencia 'picasapy-mappakezelo/{}': {}. Előállítás: crates/pr-app/tests/mappakezelo_kep_picasapy.py",
@@ -241,7 +241,7 @@ fn felulethuseget_mer(
         let elteres = png_osszevetese(kep, minta, kuszob)?;
         writeln!(
             ki,
-            "FELULETHUSEG: mappakezelo-{nev} kuszob={kuszob} eltero={}/{}",
+            "FELULETHUSEG: mappakezelo-{nev} terulet=0,0,{SZEL}x{MAG} kuszob={kuszob} eltero={}/{}",
             elteres.eltero_pixel, elteres.osszes_pixel
         )
         .map_err(|hiba| hiba.to_string())?;
@@ -291,14 +291,14 @@ fn teruletek_merese(
             if maszkolt_pixel == 0 {
                 writeln!(
                     ki,
-                    "FELULETHUSEG: mappakezelo-{nev}-{} kuszob={kuszob} eltero={}/{}",
+                    "FELULETHUSEG: mappakezelo-{nev}-{} terulet={x},{y},{szel}x{mag} kuszob={kuszob} eltero={}/{}",
                     hatar.nev, elteres.eltero_pixel, mert_pixel
                 )
                 .map_err(|hiba| hiba.to_string())?;
             } else {
                 writeln!(
                     ki,
-                    "FELULETHUSEG: mappakezelo-{nev}-{} kuszob={kuszob} eltero={}/{} maszkolt_pixel={maszkolt_pixel}",
+                    "FELULETHUSEG: mappakezelo-{nev}-{} terulet={x},{y},{szel}x{mag} kuszob={kuszob} eltero={}/{} maszkolt_pixel={maszkolt_pixel}",
                     hatar.nev, elteres.eltero_pixel, mert_pixel
                 )
                 .map_err(|hiba| hiba.to_string())?;
@@ -324,18 +324,26 @@ fn teruletek_merese(
 #[test]
 fn a_mappakezelo_kepe_a_picasapy_elrendezeset_koveti() -> Result<(), String> {
     let mappa = ideiglenes_mappa("kep")?;
-    let eredmeny = ALLAPOTOK
-        .iter()
-        .try_for_each(|allapot| allapot_kepe_a_picasapy_szerint(&mappa, allapot));
+    let eredmeny = [-5_i32, 0, 5].into_iter().try_for_each(|eltolas| {
+        let ablak_mag = (ABLAK_MAG as i32 + eltolas) as u32;
+        ALLAPOTOK
+            .iter()
+            .try_for_each(|allapot| allapot_kepe_a_picasapy_szerint(&mappa, allapot, ablak_mag))
+    });
     std::fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
     eredmeny
 }
 
-fn allapot_kepe_a_picasapy_szerint(mappa: &Path, allapot: &Allapot) -> Result<(), String> {
-    let cel = mappa.join(format!("picarust-mappakezelo-{}.png", allapot.nev));
+fn allapot_kepe_a_picasapy_szerint(
+    mappa: &Path,
+    allapot: &Allapot,
+    ablak_mag: u32,
+) -> Result<(), String> {
+    let nev = format!("{}-{ablak_mag}", allapot.nev);
+    let cel = mappa.join(format!("picarust-mappakezelo-{nev}.png"));
     let ut = cel.clone();
     let rajzolt = *allapot;
-    thread::spawn(move || mappakezelo_kepet_ment(&ut, &rajzolt))
+    thread::spawn(move || mappakezelo_kepet_ment(&ut, &rajzolt, ablak_mag))
         .join()
         .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())??;
     let kep = image::open(&cel)
@@ -358,14 +366,14 @@ fn allapot_kepe_a_picasapy_szerint(mappa: &Path, allapot: &Allapot) -> Result<()
         "mappakezelo_kep_picasapy.py",
         None,
     )?;
-    let nev = format!("picasapy-mappakezelo-{}.png", allapot.nev);
+    let referencia_nev = format!("picasapy-mappakezelo-{}.png", allapot.nev);
     let minta = crate::kepernyokep::referencia_mappabol(
         &mappa,
         "picasapy-mappakezelo",
-        &nev,
+        &referencia_nev,
         "mappakezelo_kep_picasapy.py",
     )?;
-    felulethuseget_mer(&cel, &minta, allapot, &mut std::io::stdout())
+    felulethuseget_mer(&cel, &minta, allapot, &nev, &mut std::io::stdout())
 }
 
 #[test]
@@ -376,6 +384,7 @@ fn a_hianyzo_referencia_nem_szamit_mert_sornak() -> Result<(), String> {
         Path::new("nincs-ilyen-kep.png"),
         &minta,
         &ALLAPOTOK[0],
+        ALLAPOTOK[0].nev,
         &mut ki,
     );
     let hiba = match eredmeny {
@@ -405,7 +414,13 @@ fn a_referenciatol_eltero_kep_elbukik() -> Result<(), String> {
     .save(&kep)
     .map_err(|hiba| hiba.to_string())?;
 
-    let eredmeny = felulethuseget_mer(&kep, &minta, &ALLAPOTOK[0], &mut Vec::new());
+    let eredmeny = felulethuseget_mer(
+        &kep,
+        &minta,
+        &ALLAPOTOK[0],
+        ALLAPOTOK[0].nev,
+        &mut Vec::new(),
+    );
     std::fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
 
     let hiba = eredmeny.err().ok_or("az eltérő kép átment a határon")?;
@@ -429,8 +444,8 @@ const fn tartalom_y(ablak_mag: u32) -> u32 {
 /// meghajtóit és mappáit mutatja, ezért nem vethető a mintához; a fát a `fa` állapot méri.
 const CLI_HATAROK: [Hatar; 3] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    hatar("figyelt_lista", [274, 311, 276, 103], 800, 340),
-    hatar("gombsor", [0, 414, SZEL, 36], 600, 429),
+    hatar("figyelt_lista", [274, 311, 276, 103], 1_600, 1_100),
+    hatar("gombsor", [0, 414, SZEL, 36], 1_200, 429),
 ];
 
 /// A figyelt lista első sorának belseje: a betöltött képtár útvonala rajzolódik ide.
@@ -446,7 +461,11 @@ fn parancssoros_kep(
 ) -> Result<image::RgbImage, String> {
     let kimenet = alap.join(format!(
         "{}-{ablak_mag}.png",
-        if mappakezelo { "mappakezelo" } else { "foablak" }
+        if mappakezelo {
+            "mappakezelo"
+        } else {
+            "foablak"
+        }
     ));
     let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
     let mut argumentumok = vec![

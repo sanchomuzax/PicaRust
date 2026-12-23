@@ -85,5 +85,16 @@ pub(super) fn legmelyebb<'a, T>(jeloltek: impl IntoIterator<Item = (&'a str, T)>
 pub(super) fn szulo(utvonal: &str) -> Option<&str> {
     let torzs = utvonal.trim_end_matches(ELVALASZTOK);
     let hely = torzs.rfind(ELVALASZTOK)?;
-    torzs.get(..hely.max(1))
+    let vege = if hely == 2
+        && torzs
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+        && torzs.as_bytes().get(1) == Some(&b':')
+    {
+        hely + 1
+    } else {
+        hely.max(1)
+    };
+    torzs.get(..vege)
 }

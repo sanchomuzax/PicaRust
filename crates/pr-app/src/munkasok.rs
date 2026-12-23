@@ -552,7 +552,8 @@ fn mappafigyelo_lepes_kizarasokkal(
     let gyoker = figyelt_gyokerek::feloldott_gyoker(gyoker);
     let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&gyoker, kizart);
     let mut mappak = mappak_egyesitese(elozo, bejaras);
-    let egyszeri_szabaly = pr_scan::Lathatosag::uj(egyszeriek.iter().cloned(), kizart.iter().cloned());
+    let egyszeri_szabaly =
+        pr_scan::Lathatosag::uj(egyszeriek.iter().cloned(), kizart.iter().cloned());
     let talalt: HashSet<PathBuf> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
     mappak.extend(
         elozo
@@ -563,7 +564,7 @@ fn mappafigyelo_lepes_kizarasokkal(
     );
     mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
     let szabaly = pr_scan::Lathatosag::uj(
-        [gyoker.clone()],
+        [figyelt_gyokerek::feloldott_utvonal(&gyoker)],
         kizart
             .iter()
             .map(|ut| figyelt_gyokerek::feloldott_utvonal(ut)),

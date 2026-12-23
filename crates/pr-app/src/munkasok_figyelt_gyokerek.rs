@@ -1,9 +1,9 @@
 //! A képtáron kívüli, mentett figyelt mappák induló olvasása és figyelése.
 
 use super::*;
-use std::collections::HashMap;
 use pr_scan::scanlist::ScanList;
 use pr_scan::Lathatosag;
+use std::collections::HashMap;
 
 /// A bal oldalsáv induló környezete: a mentett nézet, a rendszermappák, a figyelt gyökerek és a
 /// Mappakezelőben kizárt mappák. Háttérszálon hívandó.
@@ -135,7 +135,7 @@ pub(crate) fn kizaras_kiuritene(elozo: &[Mappa], uj: &[Mappa], szabaly: &Lathato
         && elozo
             .iter()
             .filter(|mappa| kepes(mappa))
-            .any(|mappa| !szabaly.latszik(&mappa.ut))
+            .any(|mappa| !szabaly.latszik(&feloldott_utvonal(&mappa.ut)))
 }
 
 /// A fő gyökér mellett külön bejárandó gyökerek feloldva, ismétlés nélkül: azok a jelöltek,
@@ -431,11 +431,25 @@ fn bejart_allapot(
     }
     let mut mappak = mappak_egyesitese(elozo, bejaras);
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
+    mappak.retain(|mappa| {
+        !egyszeri.iter().any(|egyszeri_ut| {
+            if !mappa.ut.starts_with(egyszeri_ut) || egyszeri_ut.is_dir() {
+                return false;
+            }
+            !ismert
+                .get(egyszeri_ut)
+                .copied()
+                .flatten()
+                .is_some_and(|kotet| levallt_kotet(egyszeri_ut, elozo, kotet))
+        })
+    });
     let szabaly = Lathatosag::uj(
-        gyokerek.iter().cloned().chain(egyszeri.iter().cloned()),
+        gyokerek
+            .iter()
+            .map(|ut| feloldott_utvonal(ut))
+            .chain(egyszeri.iter().cloned()),
         kizart.iter().cloned(),
     );
-    let egyszeri_szabaly = Lathatosag::uj(Vec::<PathBuf>::new(), egyszeri.iter().cloned());
     let kihagyott_belso_gyokerek = befoglalok
         .iter()
         .filter(|belso| {
@@ -459,9 +473,15 @@ fn bejart_allapot(
         elozo
             .iter()
             .filter(|regi| {
-                kihagyott_egyszeri_szabaly.latszik(&regi.ut)
-                    || (!egyszeri_szabaly.latszik(&regi.ut)
-                        && szabaly.latszik(&regi.ut)
+                (!kihagyott_egyszeriek.is_empty()
+                    && kihagyott_egyszeriek
+                        .iter()
+                        .any(|egyszeri_ut| regi.ut.starts_with(egyszeri_ut))
+                    && kihagyott_egyszeri_szabaly.latszik(&feloldott_utvonal(&regi.ut)))
+                    || (!egyszeri
+                        .iter()
+                        .any(|egyszeri_ut| regi.ut.starts_with(egyszeri_ut))
+                        && szabaly.latszik(&feloldott_utvonal(&regi.ut))
                         && regi.ut.is_dir())
             })
             .filter(|regi| !talalt.contains(&regi.ut))
@@ -500,7 +520,9 @@ pub(crate) fn mappafigyelo_lepes(
     };
     let allapot = bejart_allapot(&gyoker, gyorstar, elozo, ismert);
     for ut in &allapot.egyszeri_olvasva {
-        ismert.entry(ut.clone()).or_insert_with(|| kotet_azonosito(ut));
+        ismert
+            .entry(ut.clone())
+            .or_insert_with(|| kotet_azonosito(ut));
     }
     let Some(valtozasok) = valtozas(&allapot) else {
         return Some(false);

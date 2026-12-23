@@ -68,12 +68,8 @@ fn a_windowsos_egyszeri_almappa_ikonja_kattintassal_latszik_695() -> Result<(), 
     let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
     let gyoker = r"C:\Users\Felhasználó\Pictures\Egyszer";
     let almappa = r"c:/users/felhasználó/pictures/egyszer/Almappa";
-    let kezelo = Kezelo::bekot_tesztgyokerekkel(
-        &app,
-        PathBuf::from(gyoker),
-        PathBuf::new(),
-        Vec::new(),
-    );
+    let kezelo =
+        Kezelo::bekot_tesztgyokerekkel(&app, PathBuf::from(gyoker), PathBuf::new(), Vec::new());
     {
         let mut kezelo = kezelo.borrow_mut();
         kezelo.scanlista = ScanList {

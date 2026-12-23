@@ -417,20 +417,31 @@ fn a_parancssori_figyelo_megtartja_a_kulso_egyszeri_kepeket_uj_valtozaskor_695(
     scanlista_allapot(&e, std::slice::from_ref(&egyszer), &[], &[])?;
     let egyszer_ut = szoveg(&egyszer);
     let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &[egyszer_ut], &[]);
-    assert!(elozo.iter().any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
+    assert!(elozo
+        .iter()
+        .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
 
     let uj = e.gyoker.join("marad/uj.jpg");
     iras(&uj, b"uj")?;
     let (ki, be) = mpsc::channel();
     assert_eq!(
-        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, &mut elozo, &mut HashSet::new(), &ki),
+        mappafigyelo_lepes_gyorstarral(
+            &e.gyoker,
+            &e.gyorstar,
+            &mut elozo,
+            &mut HashSet::new(),
+            &ki
+        ),
         Some(true)
     );
     assert!(
-        elozo.iter().any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)),
+        elozo
+            .iter()
+            .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)),
         "a gyökér változása után elveszett az egyszer beolvasott külső kép"
     );
-    let Eredmeny::Valtozasok { valtozasok, .. } = be.try_recv().map_err(|hiba| hiba.to_string())? else {
+    let Eredmeny::Valtozasok { valtozasok, .. } = be.try_recv().map_err(|hiba| hiba.to_string())?
+    else {
         return Err("a gyökér változása nem mappaváltozást küldött".to_owned());
     };
     assert!(valtozasok.uj_kepek.contains(&uj));
@@ -439,8 +450,7 @@ fn a_parancssori_figyelo_megtartja_a_kulso_egyszeri_kepeket_uj_valtozaskor_695(
 
 /// Az egyszer már beolvasott, leválasztott külső mappa képei a csatolási pont visszatéréséig maradnak.
 #[test]
-fn a_levallt_kulso_egyszeri_mappa_kepei_visszateresig_megmaradnak_695(
-) -> Result<(), String> {
+fn a_levallt_kulso_egyszeri_mappa_kepei_visszateresig_megmaradnak_695() -> Result<(), String> {
     let temp = TesztMappa::uj()?;
     let e = elrendezes(&temp)?;
     let egyszer = e.gyoker.with_file_name("egyszer");
@@ -477,7 +487,9 @@ fn a_levallt_kulso_egyszeri_mappa_kepei_visszateresig_megmaradnak_695(
         ),
         Some(true)
     );
-    assert!(elozo.iter().any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
+    assert!(elozo
+        .iter()
+        .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
 
     std::fs::rename(&offline, &egyszer).map_err(|hiba| hiba.to_string())?;
     assert_eq!(
@@ -490,7 +502,9 @@ fn a_levallt_kulso_egyszeri_mappa_kepei_visszateresig_megmaradnak_695(
         ),
         Some(false)
     );
-    assert!(elozo.iter().any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
+    assert!(elozo
+        .iter()
+        .any(|mappa| mappa.fotok.iter().any(|kep| kep.ut == foto)));
     Ok(())
 }
 
@@ -530,7 +544,9 @@ fn az_ures_egyszeri_mappat_a_figyelo_csak_egyszer_jarja_be_695() -> Result<(), S
         Some(false),
         "az üres egyszeri gyökér a következő körben ismét bejáródott"
     );
-    assert!(!elozo.iter().any(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kesobbi)));
+    assert!(!elozo
+        .iter()
+        .any(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kesobbi)));
     assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
     Ok(())
 }
