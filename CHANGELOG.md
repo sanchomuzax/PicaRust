@@ -6,6 +6,13 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.79.0] - 2026-12-23
+
+- Sok egymásra rakott szerkesztés után is rákerül a képre minden effekt, és a szerkesztő nem akad meg: egy új effekt már csak a saját lépését számolja, nem az egész láncot, a Visszavonás és az Újra pedig azonnal a kész képet adja (#658)
+- Ha közben újabb effektre kattintasz, a régi, feleslegessé vált számolás leáll, és a legutóbbi kérés képe készül el (#658)
+- Ha egy effekt, egy hibás vagy üres vágás, vagy a kiegyenesítés nem tud a képre kerülni, a program megnevezi, melyik maradt ki és miért, a kép pedig a többi lépéssel elkészül; az üzenet a következő hibátlan kép után eltűnik. Egy hibás lépés többé nem állítja le az előnézetet, az effektcsempéket, a pipettát, a mentést, a vörösszem-keresést és a vágási javaslatokat (#658)
+- Amíg az előnézet számolása tart, az állapotsor kiírja: "Szerkesztési előnézet készítése" (#658)
+
 ## [0.78.0] - 2026-12-23
 
 - A diavetítés a lista végi nagyításkor és a skálázó átmenetekben (`circleout`, `rect`, `kenburns`) is simítva rajzol (#666).
