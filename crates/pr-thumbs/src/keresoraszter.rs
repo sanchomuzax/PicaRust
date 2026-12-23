@@ -89,7 +89,7 @@ fn keppontok(jpeg: &[u8]) -> Option<u32> {
 
 /// A `reduced_color_flag` szabálya: a legerősebb kicsinyítés, amely után a hosszabb él még
 /// elég nagy.
-pub(crate) fn oszto(hosszabb_el: u32, cel: u32) -> u32 {
+fn oszto(hosszabb_el: u32, cel: u32) -> u32 {
     OSZTOK
         .into_iter()
         .find(|oszto| hosszabb_el / oszto >= 2 * cel)

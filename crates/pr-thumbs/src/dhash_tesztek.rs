@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::{compute_dhash, hamming_distance, jpeg_csokkentve, NAGY_JPEG_OLDAL};
+use super::{compute_dhash, hamming_distance};
 
 fn picasapy_minta_mappa() -> Result<PathBuf, String> {
     let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -104,18 +104,6 @@ fn a_bmp_gif_tiff_es_webp_dhash_egyezik_a_picasapy_mertevel() -> Result<(), Stri
     for (nev, kapott) in eredmenyek {
         assert_eq!(kapott, Some(vart), "eltérő dHash: {nev}");
     }
-    Ok(())
-}
-
-/// A csökkentett dekódolás a PicasaPy osztójával (itt nyolcad) ad képet, a küszöb
-/// alatti JPEG-et nem veszi át a teljes dekódolástól.
-#[test]
-fn a_nagy_jpeg_csokkentve_dekodolodik() -> Result<(), String> {
-    let mappa = picasapy_minta_mappa()?.with_file_name("picasapy-dedup-nagy");
-    let bajtok = std::fs::read(mappa.join("nagy.jpg")).map_err(|h| h.to_string())?;
-    let (kep, _) = jpeg_csokkentve(&bajtok, 0).ok_or("nincs csökkentett kép")?;
-    assert_eq!(kep.dimensions(), (202, 151));
-    assert!(jpeg_csokkentve(&bajtok, NAGY_JPEG_OLDAL).is_none());
     Ok(())
 }
 

@@ -2,23 +2,15 @@
 
 use std::path::Path;
 
-use image::metadata::Orientation;
 use image::{Rgb, RgbImage};
 
 use crate::belyegkep::{dekodol_bajtokbol_tajolva, forgat};
-use crate::keresoraszter::{
-    beagyazott_elonezet_tajolva, bilinearis_kicsinyites, kicsinyit_celra, oszto,
-};
+use crate::keresoraszter::{beagyazott_elonezet_tajolva, bilinearis_kicsinyites, kicsinyit_celra};
 
 /// A `dedup/phash.py` konstansa: 8x8 = 64 bites hash (`9x8` rácsból).
 const HASH_MERET: u32 = 8;
 /// A `dedup/phash.py` redukált dekódolási célja (`_DECODE_GOAL`).
 const DEKODOLASI_CEL: u32 = 32;
-/// Ettől a hosszabb oldalt elérve a JPEG már csökkentve dekódolódik: a teljes
-/// felbontás képpontjai ekkor sok helyet foglalnak, a 9x8-as rácshoz feleslegesen.
-/// Kisebb képen a teljes dekódolás utáni blokkátlag adja a PicasaPy mért értékét
-/// pontosan, a meglévő `jpeg-decoder` léptékezése attól mért 1-2 bittel eltér (#681).
-const NAGY_JPEG_OLDAL: u32 = 4000;
 
 /// A kép 64 bites dHash ujjlenyomata; `None`, ha a fájl nem olvasható vagy nem dekódolható.
 pub fn compute_dhash(ut: &Path) -> Option<u64> {
@@ -26,22 +18,16 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
     if bajtok.is_empty() {
         return None;
     }
-    let kep = if let Some((kep, tajolas)) = jpeg_csokkentve(&bajtok, NAGY_JPEG_OLDAL) {
-        // a csökkentett dekódolás már a célméret közelébe hozta a képet, ahogy a
-        // PicasaPy `reduced_color_flag` útja: további kicsinyítés nem kell
-        forgat(kep, tajolas)
-    } else {
-        match dekodol_bajtokbol_tajolva(&bajtok) {
-            Ok((kep, tajolas)) => {
-                let kicsinyitett = kicsinyit_celra(kep, &bajtok, DEKODOLASI_CEL);
-                forgat(kicsinyitett, tajolas)
-            }
-            Err(_) if nyers_fajl(ut) => {
-                let (kep, tajolas) = beagyazott_elonezet_tajolva(&bajtok)?;
-                forgat(kep, tajolas)
-            }
-            Err(_) => return None,
+    let kep = match dekodol_bajtokbol_tajolva(&bajtok) {
+        Ok((kep, tajolas)) => {
+            let kicsinyitett = kicsinyit_celra(kep, &bajtok, DEKODOLASI_CEL);
+            forgat(kicsinyitett, tajolas)
         }
+        Err(_) if nyers_fajl(ut) => {
+            let (kep, tajolas) = beagyazott_elonezet_tajolva(&bajtok)?;
+            forgat(kep, tajolas)
+        }
+        Err(_) => return None,
     };
     let szurke = szurkearnyalatos(&kep);
     let racs = area_kicsinyites(
@@ -61,44 +47,6 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
         }
     }
     Some(hash)
-}
-
-/// Nagy JPEG csökkentett dekódolása a meglévő `jpeg-decoder` léptékezése útján, ahogy a
-/// PicasaPy a `reduced_color_flag` osztójával (fele, negyed, nyolcad) olvassa be: a
-/// 9x8-as rácshoz nem kell a teljes felbontás. `None`, ha nem JPEG, ha a hosszabb oldal
-/// a küszöb alatt van, ha az osztó 1, vagy ha nem sima RGB a kép: azt a teljes
-/// dekódolás adja.
-fn jpeg_csokkentve(bajtok: &[u8], legkisebb_oldal: u32) -> Option<(RgbImage, Orientation)> {
-    if !bajtok.starts_with(&[0xff, 0xd8, 0xff]) {
-        return None;
-    }
-    let mut dekoder = jpeg_decoder::Decoder::new(bajtok);
-    dekoder.read_info().ok()?;
-    let info = dekoder.info()?;
-    let hosszabb = u32::from(info.width).max(u32::from(info.height));
-    if hosszabb < legkisebb_oldal {
-        return None;
-    }
-    let osztas = oszto(hosszabb, DEKODOLASI_CEL);
-    if osztas == 1 {
-        return None;
-    }
-    let kert = |oldal: u16| {
-        u16::try_from(u32::from(oldal).div_ceil(osztas))
-            .unwrap_or(u16::MAX)
-            .max(1)
-    };
-    let (szel, mag) = dekoder.scale(kert(info.width), kert(info.height)).ok()?;
-    let adat = dekoder.decode().ok()?;
-    if adat.len() != usize::from(szel) * usize::from(mag) * 3 {
-        return None;
-    }
-    let tajolas = dekoder
-        .exif_data()
-        .and_then(Orientation::from_exif_chunk)
-        .unwrap_or(Orientation::NoTransforms);
-    let kep = RgbImage::from_raw(u32::from(szel), u32::from(mag), adat)?;
-    Some((kep, tajolas))
 }
 
 /// A PicasaPy csak RAW fájlnál veszi elő a tárolóba ágyazott JPEG-et.
