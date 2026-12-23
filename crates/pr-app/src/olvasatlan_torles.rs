@@ -229,6 +229,15 @@ impl OlvasatlanTorlesVarakozas {
     }
 
     fn inditsd_kilepo_torlest(&self, hatralevo: &[(PathBuf, Vec<PathBuf>)]) {
+        #[cfg(test)]
+        {
+            *KILEPO_INDÍTÁS_DB
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(self.index_ut.clone())
+                .or_default() += 1;
+        }
         self.aktiv_novel();
         let varakozas = self.clone();
         let szal_hatralevo = hatralevo.to_vec();
@@ -407,6 +416,39 @@ impl OlvasatlanTorlesVarakozas {
             aktiv = kesz.wait(aktiv).unwrap_or_else(PoisonError::into_inner);
         }
     }
+
+    /// A kilépési próbák az új szál indítását ellenőrzik ezzel a pillanatfelvétellel.
+    #[cfg(test)]
+    pub(crate) fn aktiv_munkak_szama(&self) -> usize {
+        *self.aktiv.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A zárási próba a kilépő szálak indítását akkor is számolja, ha azok gyorsan befejeződnek.
+    #[cfg(test)]
+    pub(crate) fn teszt_kilepo_munkak_szama(&self) -> usize {
+        KILEPO_INDÍTÁS_DB
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&self.index_ut)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// A zárási teszt az első mentés után érkező újrapróbálható kérést teszi sorba.
+    #[cfg(test)]
+    pub(crate) fn teszt_ujratorlendo_felvesz(
+        &self,
+        kulcs: String,
+        mappa: PathBuf,
+        kepek: Vec<PathBuf>,
+    ) {
+        self.ujratorlendo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(kulcs, (mappa, kepek));
+        self.varando.store(true, Ordering::Release);
+    }
 }
 
 struct OlvasatlanTorlesBefejezo(OlvasatlanTorlesVarakozas);
@@ -547,6 +589,10 @@ pub(crate) struct FuggobenOlvasott {
 }
 
 static FUGGOBEN_FAJL_ZAR: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
+
+#[cfg(test)]
+static KILEPO_INDÍTÁS_DB: std::sync::OnceLock<Mutex<HashMap<PathBuf, usize>>> =
+    std::sync::OnceLock::new();
 
 fn fuggoben_fajl_zar() -> std::sync::MutexGuard<'static, ()> {
     FUGGOBEN_FAJL_ZAR

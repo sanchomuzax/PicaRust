@@ -486,3 +486,199 @@ fn az_ures_kilepesi_keplista_valodi_bezaraskor_kiuriti_a_regi_u_bejegyzest_664(
     );
     Ok(())
 }
+
+#[test]
+fn az_osszevont_regi_u_sor_valodi_bezaras_utan_az_uj_megnyitassal_felulirodik_664(
+) -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-664-osszevont-regi-u")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let mappa = gyoker.join("mappa");
+    kep_ir(&mappa, 70)?;
+    masodik_kep_ir(&mappa, 100)?;
+    let (_ablak, app) = probaablak()?;
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+
+    let elso_kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    let mut index = pr_index::Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    index
+        .olvasatlanra_allit(&mappa)
+        .map_err(|hiba| hiba.to_string())?;
+    drop(index);
+    drop(elso_kezelo);
+    let kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    assert!(
+        olvasatlan(&kezelo, &mappa)?,
+        "a mappa olvasatlan induláskor"
+    );
+
+    let hex = |ut: &Path| {
+        ut.to_string_lossy()
+            .as_bytes()
+            .iter()
+            .map(|baj| format!("{baj:02x}"))
+            .collect::<String>()
+    };
+    let kep = mappa.join("kep.png");
+    let uj_kep = mappa.join("masodik.png");
+    let regi_tsv = format!(
+        "M\t{mappa}\nK\t{kep}\nM\t{mappa}\tU\nK\t{uj_kep}\n",
+        mappa = hex(&mappa),
+        kep = hex(&kep),
+        uj_kep = hex(&uj_kep),
+    );
+    std::fs::write(index_ut.with_file_name("fuggoben_olvasott.tsv"), regi_tsv)
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![kep.clone(), uj_kep.clone()],
+            ujabb_kep: true,
+        }],
+        "a korábbi munkamenet két sora egy U jelzős bejegyzéssé olvad"
+    );
+
+    // A friss képet az indulás utáni értesítés adja a megnyitási mentéshez.
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .uj_kepek_erkeztek(std::slice::from_ref(&uj_kep));
+    let (felold_ki, felold_be) = std::sync::mpsc::channel::<()>();
+    let (zarva_ki, zarva_be) = std::sync::mpsc::channel::<()>();
+    let zarolo_index_ut = index_ut.clone();
+    let zarolo = std::thread::spawn(move || {
+        let _sor = crate::index_sor::sorra_var(&zarolo_index_ut);
+        let _ = zarva_ki.send(());
+        let _ = felold_be.recv();
+    });
+    zarva_be
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("az indexsor zárolása nem indult el: {hiba}"))?;
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa.to_string_lossy());
+
+    let kiirva = olvasatlan_torles::teszt_kilepo_iras_jelzo(&index_ut);
+    let feloldo = std::thread::spawn(move || {
+        let _ = kiirva.recv_timeout(Duration::from_secs(15));
+        let _ = felold_ki.send(());
+    });
+    app.window().dispatch_event(WindowEvent::CloseRequested);
+    let (iro, torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), torles.as_ref(), None)
+        .map_err(|hiba| hiba.to_string())?;
+    feloldo
+        .join()
+        .map_err(|_| "az indexsor feloldó szála pánikolt")?;
+    zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szála pánikolt")?;
+    if let Some(torles) = &torles {
+        torles.kivar();
+    }
+
+    let feldolgozas_utan = olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
+    let reszleges_sor_helyes = feldolgozas_utan
+        == vec![FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![kep],
+            ujabb_kep: false,
+        }];
+    drop(kezelo);
+    let ujraindult = inditas(&app, &gyorstar.0, &gyoker)?;
+    let ujrainditas_utan_olvasott = !olvasatlan(&ujraindult, &mappa)?;
+    assert!(
+        reszleges_sor_helyes && ujrainditas_utan_olvasott,
+        "a bezárás a feldolgozott képet kiveszi az összevont sorból, a frissebb megnyitás törli a régi U jelzőt; megmaradt TSV: {feldolgozas_utan:?}, újraindítás után olvasott: {ujrainditas_utan_olvasott}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_valodi_bezaras_utani_esemenyhurok_nem_indit_masodik_kilepo_szalat_664() -> Result<(), String> {
+    let gyorstar = TesztGyorstar::uj("olvasatlan-664-ketszeri-kilepes")?;
+    let gyoker = gyorstar.0.join("keptar");
+    let elso_mappa = gyoker.join("elso-mappa");
+    let masodik_mappa = gyoker.join("masodik-mappa");
+    kep_ir(&elso_mappa, 70)?;
+    kep_ir(&masodik_mappa, 100)?;
+    let (_ablak, app) = probaablak()?;
+    let index_ut = gyorstar.0.join(INDEX_FAJL);
+
+    let elso_kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    let mut index = pr_index::Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
+    for mappa in [&elso_mappa, &masodik_mappa] {
+        index
+            .olvasatlanra_allit(mappa)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    drop(index);
+    drop(elso_kezelo);
+    let kezelo = inditas(&app, &gyorstar.0, &gyoker)?;
+    let (iro, torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let varakozas = torles.ok_or("nincs olvasatlan-törlési várakozás")?;
+
+    let (felold_ki, felold_be) = std::sync::mpsc::channel::<()>();
+    let (zarva_ki, zarva_be) = std::sync::mpsc::channel::<()>();
+    let zarolo_index_ut = index_ut.clone();
+    let zarolo = std::thread::spawn(move || {
+        let _sor = crate::index_sor::sorra_var(&zarolo_index_ut);
+        let _ = zarva_ki.send(());
+        let _ = felold_be.recv();
+    });
+    zarva_be
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("az indexsor zárolása nem indult el: {hiba}"))?;
+
+    let kiirva = olvasatlan_torles::teszt_kilepo_iras_jelzo(&index_ut);
+    kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&elso_mappa.to_string_lossy());
+    app.window().dispatch_event(WindowEvent::CloseRequested);
+    // A bezárási esemény után közvetlenül is ugyanaz a közös várakozás fut, mint az eseményhurok végén.
+    oldalsav_felulet::varj_kilepeskor(iro.as_deref(), Some(&varakozas), None);
+    kiirva
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|hiba| format!("az első bezárás nem indította el a mentést: {hiba}"))?;
+
+    // Az első zárási várakozás és az eseményhurok visszatérése közti újrapróbálható munka.
+    let masodik_kep = masodik_mappa.join("kep.png");
+    varakozas.teszt_ujratorlendo_felvesz(
+        "masodik-mappa".to_owned(),
+        masodik_mappa.clone(),
+        vec![masodik_kep],
+    );
+    let aktiv_elotte = varakozas.aktiv_munkak_szama();
+    let inditasok_elotte = varakozas.teszt_kilepo_munkak_szama();
+    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), Some(&varakozas), None)
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        varakozas.aktiv_munkak_szama(),
+        aktiv_elotte,
+        "a második valódi kilépési kör nem indíthat új, megváratlan szálat"
+    );
+    assert_eq!(
+        varakozas.teszt_kilepo_munkak_szama(),
+        inditasok_elotte,
+        "a második valódi kilépési kör nem indít új kilépő munkát akkor sem, ha gyorsan lefutna"
+    );
+
+    let _ = felold_ki.send(());
+    zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szál pánikolt")?;
+    varakozas.kivar();
+    drop(kezelo);
+    let ujraindult = inditas(&app, &gyorstar.0, &gyoker)?;
+    assert!(
+        !olvasatlan(&ujraindult, &elso_mappa)?,
+        "az első mappa olvasott"
+    );
+    assert!(
+        !olvasatlan(&ujraindult, &masodik_mappa)?,
+        "a második körben megnyitott mappa mentése újraindításkor feldolgozódik"
+    );
+    Ok(())
+}

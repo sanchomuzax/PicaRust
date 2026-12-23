@@ -53,7 +53,8 @@ fn az_olvasottra_hiba_utan_a_tobbi_fuggo_mappa_feldolgozodik_664() -> Result<(),
     let mappak = [gyoker.mappa("a-hibas")?, gyoker.mappa("b-sikeres")?];
     let gyorstar = gyoker.0.join("gyorstar");
     let index_ut = gyorstar.join(INDEX_FAJL);
-    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let mut albumok = AlbumForras::uj(&gyorstar);
+    albumok.olvas(&mappak);
 
     let mut index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
     for mappa in &mappak {
@@ -77,7 +78,11 @@ fn az_olvasottra_hiba_utan_a_tobbi_fuggo_mappa_feldolgozodik_664() -> Result<(),
     .map_err(|hiba| hiba.to_string())?;
 
     crate::albumok_olvasas::teszt_olvasottra_hiba_egyszer();
-    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    albumok.olvas(&mappak);
+    assert!(
+        !albumok.utolso_index_frissult(),
+        "az induló indexolvasás hibás, ezért az albumlista tartalékból jött"
+    );
 
     let index = Index::megnyit(&index_ut).map_err(|hiba| hiba.to_string())?;
     assert_eq!(
@@ -92,6 +97,16 @@ fn az_olvasottra_hiba_utan_a_tobbi_fuggo_mappa_feldolgozodik_664() -> Result<(),
             .collect::<HashSet<_>>(),
         HashSet::from([mappak[0].ut.clone()]),
         "a sikeres mappa TSV-bejegyzése törlődik, a hibásé megmarad"
+    );
+    assert!(
+        albumok.frissites(&mappak, true).is_some(),
+        "az indexelés újrapróbálása friss listát ad"
+    );
+    assert!(albumok.utolso_index_frissult());
+    assert!(albumok.indulo_olvasatlan().is_empty());
+    assert!(
+        crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut).is_empty(),
+        "az újrapróbálás törli az első menetben hibásan maradt sort"
     );
     Ok(())
 }
