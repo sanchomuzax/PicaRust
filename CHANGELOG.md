@@ -6,6 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.80.0] - 2026-12-23
+
+- A Fájl > Új album üres albumot hoz létre, és a PicaRust saját indexébe menti; a mappa `.picasa.ini` fájlja változatlan marad, ahogy a PicasaPy-ban (#602).
+- Az Új album a legutóbb megnyitott mappához menti az albumot, albumnézetből indítva is; ha még nem volt megnyitott mappa, a kijelölt kép mappájához (#602).
+- Az Új album sor mappa nélkül is él: a párbeszéd megnyílik, és az OK után a PicasaPy üzenete jelenik meg: "Albumot csak indexelt képmappába lehet menteni." (#602).
+- Nyitott "Áthelyezés új mappába" ablak mellett az Új album parancs nem alakítja át az ablakot (#602).
+- A bal hasáb albumsorára kattintás törli a keresést, így az album teljes tartalma látszik (#602).
+- Az Eszközök menü Duplikátum-keresője azonos és hasonló képeket keres, áthelyezés vagy törlés után frissíti a rácsot, és megőrzi a csoport utolsó példányát; a csoportok feloldása nem szakítja meg a futó keresést, az eltűnt fájl hibát ad, a hosszú fájlnév pedig középen rövidül (#630).
+
 ## [0.79.0] - 2026-12-23
 
 - Sok egymásra rakott szerkesztés után is rákerül a képre minden effekt, és a szerkesztő nem akad meg: egy új effekt már csak a saját lépését számolja, nem az egész láncot, a Visszavonás és az Újra pedig azonnal a kész képet adja (#658)
