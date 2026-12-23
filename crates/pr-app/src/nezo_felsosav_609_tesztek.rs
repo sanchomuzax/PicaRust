@@ -578,7 +578,31 @@ fn a_vorosszem_lapozas_utan_is_nyitva_marad() -> Result<(), String> {
                 && proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
                 && proba.app.get_szerkeszto_allapot().szerkesztheto
                 && proba.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
-        })
+        })?;
+        // Az Előnézet állása lapozáskor megmarad, és olvashatatlan képen az Esc
+        // előbb az eszközt, aztán a nézőt zárja be.
+        pad.proba
+            .app
+            .invoke_szerkeszto_esemeny("redeye-preview".into(), 0.0);
+        let rejtve = |proba: &Proba| {
+            proba
+                .app
+                .global::<crate::VorosszemAllapot>()
+                .get_keretek_rejtve()
+        };
+        assert!(rejtve(&pad.proba), "az Előnézet nem kapcsolt át");
+        std::fs::write(&pad.fotok[4].ut, b"nem kep").map_err(|hiba| hiba.to_string())?;
+        pad.proba.jobb_nyil();
+        pad.proba.varj("lapozás az olvashatatlan képre", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(4)
+        })?;
+        assert!(rejtve(&pad.proba), "az Előnézet állása elveszett");
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "");
+        assert!(pad.proba.app.get_nezo_nyitva());
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(!pad.proba.app.get_nezo_nyitva(), "az Esc beragadt");
+        Ok(())
     })
 }
 

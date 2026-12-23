@@ -695,6 +695,9 @@ pub(super) fn bekot_visszahivasok(
             }
         };
         let Some(eredeti) = eredeti_ellenorzott else {
+            if muvelet.ends_with("-cancel") {
+                nezo_vagas_felulet::forras_nelkuli_megse(&app, &mut szerkeszto.borrow_mut());
+            }
             return;
         };
         let vagas_valasz = nezo_vagas_felulet::esemeny_kezelese(

@@ -126,6 +126,13 @@ pub(super) fn javaslatok_erkeztek(
         .set_javaslatok(Rc::new(VecModel::from(lista)).into());
 }
 
+/// Szerkeszthető forrás nélküli képen (videó, olvashatatlan fájl) bezárja a nyitott eszközt.
+pub(super) fn forras_nelkuli_megse(app: &AppWindow, szerkeszto: &mut Szerkeszto) {
+    szerkeszto.eszkoz_bezarasa_forras_nelkul();
+    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+    vorosszem_szinkron(app, szerkeszto);
+}
+
 /// A Vörösszem puffer állapotát a Slint globális objektumba másolja: a panel
 /// és a kijelölő réteg ebből rajzol.
 pub(super) fn vorosszem_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto) {
