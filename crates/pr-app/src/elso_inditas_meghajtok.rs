@@ -44,26 +44,29 @@ impl std::fmt::Debug for Meghajtolista {
 
 /// A futó Windows logikai meghajtói betűrendben, `C:\` alakban. Háttérszálon hívandó.
 pub(crate) fn logikai_meghajtok() -> Vec<String> {
-    let mut parancs = Command::new(powershell());
-    parancs.args(["-NoProfile", "-NonInteractive", "-Command", PARANCS]);
-    // CREATE_NO_WINDOW: az ablakos program mellett ne villanjon fel konzolablak
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
-    match parancs.output() {
-        Ok(ki) if ki.status.success() => meghajtok_a_kimenetbol(&ki.stdout),
-        Ok(ki) => {
-            naplo(&format!(
-                "elso inditas: a meghajtok nem kerhetok le: {}",
-                ki.status
-            ));
-            Vec::new()
-        }
+    match powershell_kimenet(PARANCS) {
+        Ok(kimenet) => meghajtok_a_kimenetbol(&kimenet),
         Err(hiba) => {
             naplo(&format!(
                 "elso inditas: a meghajtok nem kerhetok le: {hiba}"
             ));
             Vec::new()
         }
+    }
+}
+
+/// A rendszer PowerShelljével futtatott parancs szabványos kimenete; a sikertelen futás hiba.
+/// Háttérszálon hívandó: folyamatot indít.
+pub(crate) fn powershell_kimenet(parancs_szoveg: &str) -> Result<Vec<u8>, String> {
+    let mut parancs = Command::new(powershell());
+    parancs.args(["-NoProfile", "-NonInteractive", "-Command", parancs_szoveg]);
+    // CREATE_NO_WINDOW: az ablakos program mellett ne villanjon fel konzolablak
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
+    match parancs.output() {
+        Ok(ki) if ki.status.success() => Ok(ki.stdout),
+        Ok(ki) => Err(ki.status.to_string()),
+        Err(hiba) => Err(hiba.to_string()),
     }
 }
 

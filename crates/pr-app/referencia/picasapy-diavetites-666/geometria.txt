@@ -1,0 +1,4 @@
+painted 906.67 680.00
+zoomActualRatio 1.129412
+zoomScale_075 2.258824
+kenburns_scale 1.120000

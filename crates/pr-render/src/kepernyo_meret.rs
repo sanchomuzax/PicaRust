@@ -17,11 +17,11 @@ struct Sulyok {
     sulyok: Vec<f32>,
 }
 
-/// Az `image` csomag mintavételének súlyai egy tengelyen, a háromszögszűrővel.
-fn tengely(forras: u32, cel: u32) -> Vec<Sulyok> {
+/// Az `image` csomag mintavételének súlyai egy tengely egy tartományára, a háromszögszűrővel.
+fn tengely_resz(forras: u32, cel: u32, kezdet: u32, veg: u32) -> Vec<Sulyok> {
     let arany = forras as f32 / cel as f32;
     let skala = arany.max(1.0);
-    (0..cel)
+    (kezdet..veg)
         .map(|ki| {
             let kozep = (ki as f32 + 0.5) * arany;
             let elso = ((kozep - skala).floor() as i64).clamp(0, i64::from(forras) - 1);
@@ -81,16 +81,35 @@ fn sorokat_keszit(
 
 /// A képernyőterülethez méretezi a képet háromszögszűrővel, kicsinyítve vagy nagyítva.
 pub fn kicsinyit_triangle(kep: &RgbImage, szelesseg: u32, magassag: u32) -> RgbImage {
+    kicsinyit_triangle_resz(kep, szelesseg, magassag, 0, 0, szelesseg, magassag)
+}
+
+/// A képernyőterülethez méretezett kép egy kivágott részlete háromszögszűrővel.
+/// A kimenet képpontra megegyezik a `kicsinyit_triangle(kep, teljes_szel, teljes_mag)`
+/// `(x0, y0, szel, mag)` kivágásával, a kilógó részek számítása és tárolása nélkül.
+pub fn kicsinyit_triangle_resz(
+    kep: &RgbImage,
+    teljes_szel: u32,
+    teljes_mag: u32,
+    x0: u32,
+    y0: u32,
+    szel: u32,
+    mag: u32,
+) -> RgbImage {
     let (be_szel, be_mag) = kep.dimensions();
-    if (be_szel, be_mag) == (szelesseg, magassag) {
-        return kep.clone();
+    let x1 = x0.saturating_add(szel).min(teljes_szel);
+    let y1 = y0.saturating_add(mag).min(teljes_mag);
+    let ki_szel = x1.saturating_sub(x0);
+    let ki_mag = y1.saturating_sub(y0);
+    if [be_szel, be_mag, teljes_szel, teljes_mag, ki_szel, ki_mag].contains(&0) {
+        return RgbImage::new(ki_szel, ki_mag);
     }
-    let mut kesz = RgbImage::new(szelesseg, magassag);
-    if [be_szel, be_mag, szelesseg, magassag].contains(&0) {
-        return kesz;
+    if (be_szel, be_mag) == (teljes_szel, teljes_mag) {
+        return image::imageops::crop_imm(kep, x0, y0, ki_szel, ki_mag).to_image();
     }
-    let oszlopok = tengely(be_szel, szelesseg);
-    let sorok = tengely(be_mag, magassag);
+    let mut kesz = RgbImage::new(ki_szel, ki_mag);
+    let oszlopok = tengely_resz(be_szel, teljes_szel, x0, x1);
+    let sorok = tengely_resz(be_mag, teljes_mag, y0, y1);
     let sorhossz = be_szel as usize * CSATORNA;
     let ki_sorhossz = oszlopok.len() * CSATORNA;
     let magok = std::thread::available_parallelism().map_or(1, usize::from);
@@ -157,6 +176,15 @@ mod tesztek {
             RgbImage::new(3, 2)
         );
         assert_eq!(kicsinyit_triangle(&minta(4, 4), 0, 2).dimensions(), (0, 2));
+    }
+
+    #[test]
+    fn a_resz_kivagas_megegyezik_a_teljes_kicsinyites_kivagasaval() {
+        let forras = minta(120, 90);
+        let teljes = kicsinyit_triangle(&forras, 240, 180);
+        let resz = super::kicsinyit_triangle_resz(&forras, 240, 180, 37, 25, 110, 80);
+        let vart = imageops::crop_imm(&teljes, 37, 25, 110, 80).to_image();
+        assert!(resz == vart, "a részszűrés eltér a teljes kép kivágásától");
     }
 
     #[test]
