@@ -5,7 +5,7 @@ import {
     Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
     MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
     AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu,
-    Mappakezelo, MappakezeloSor, HelyiMenuAllapot, HelyiMenuReteg,
+    Mappakezelo, MappakezeloSor, MappakezeloFigyelt, HelyiMenuAllapot, HelyiMenuReteg,
     SzovegMenuAllapot, IdorendAllapot, IdorendHely, IdorendPont,
     PicasaAtvetelDialog, PicasaMappaAjanlat, TarsitasAllapot,
     AthelyezesAllapot, AthelyezesLap, UjMappaAllapot, NaptarNap,
@@ -24,7 +24,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, KepalairasAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -80,7 +80,7 @@ export component AppWindow inherits Window {
     in-out property <bool> gyorsbillentyu-almenu-nyitva: false;
     in-out property <bool> mappakezelo-nyitva: false;
     in property <[MappakezeloSor]> mappakezelo-sorok;
-    in property <[string]> mappakezelo-figyelt;
+    in property <[MappakezeloFigyelt]> mappakezelo-figyelt;
     in property <bool> mappakezelo-betoltes;
     in property <string> mappakezelo-varakozas-szoveg;
     in property <string> mappakezelo-mentesi-hiba;

@@ -139,3 +139,64 @@ fn a_bukott_csere_hibaja_megjelenik_es_nem_marad_ideiglenes_fajl() -> Result<(),
     }
     Ok(())
 }
+
+/// Az OK utáni beolvasás (#662): a képtár alatti kérés is beolvasódik, ha fölötte kizárt mappa
+/// áll, mert a képtár bejárása a kizárt mappánál megáll; a kizárás nélkül elérhető kérést a
+/// képtár már ismeri.
+#[test]
+fn az_ok_a_kizart_szulo_alatti_kerest_a_keptaron_belul_is_beolvassa_662() -> Result<(), String> {
+    use crate::mappakezelo_megerosites::Kerelem;
+    use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
+
+    let mappa = Adatmappa::uj("ujak-662")?;
+    let keptar = feloldott_utvonal(&mappa.0).join("keptar");
+    let szulo = keptar.join("szulo");
+    let (figyelt, egyszer, szabad) = (
+        szulo.join("figyelt"),
+        szulo.join("egyszer"),
+        keptar.join("szabad"),
+    );
+    for ut in [&figyelt, &egyszer, &szabad, &szulo.join("egyeb")] {
+        fs::create_dir_all(ut).map_err(|hiba| hiba.to_string())?;
+        fs::write(ut.join("kep.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
+    }
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    let kerelmek = [
+        (Kerelem::Figyeles, szoveg(&figyelt)),
+        (Kerelem::EgyszeriKereses, szoveg(&egyszer)),
+        (Kerelem::Figyeles, szoveg(&szabad)),
+    ];
+
+    let mappak = super::ujakat_beolvas(
+        &kerelmek,
+        &[],
+        &keptar,
+        &[szoveg(&szulo)],
+        &[szoveg(&szulo)],
+    );
+
+    let utak: Vec<PathBuf> = mappak.into_iter().map(|mappa| mappa.ut).collect();
+    assert_eq!(utak, [egyszer, figyelt]);
+    Ok(())
+}
+
+/// A Windows-on mentett útvonal és a bejárt út alakja eltérhet kisbetűben, perjelben vagy a
+/// `canonicalize` által adott `\\?\` előtagban. Ezek ugyanazt a képtár alatti mappát jelölik.
+#[test]
+fn a_keptar_utvonala_windows_alakban_is_azonos_662() {
+    use super::keptar_gyoker_alatt;
+
+    let gyoker = Path::new(r"c:/Users/user/OneDrive/Képek");
+    assert!(keptar_gyoker_alatt(
+        Path::new(r"C:\users\user\onedrive\képek\Nyaralás"),
+        gyoker
+    ));
+    assert!(keptar_gyoker_alatt(
+        Path::new(r"\\?\C:\Users\user\OneDrive\Képek\Nyaralás"),
+        gyoker
+    ));
+    assert!(!keptar_gyoker_alatt(
+        Path::new(r"C:\Users\user\OneDrive\Képek2\Nyaralás"),
+        gyoker
+    ));
+}

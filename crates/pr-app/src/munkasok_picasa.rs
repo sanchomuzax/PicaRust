@@ -14,7 +14,8 @@ pub fn indit_mappak_ujratoltes(gyoker: PathBuf, gyorstar: PathBuf, ki: Sender<Er
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
             let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
-            let figyelt = beallitas.figyelt_gyokerek.clone();
+            // a gyökérjelöltek a befoglaló bejegyzések, mint az induló beolvasásnál (#662)
+            let figyelt = beallitas.befoglalo_gyokerek.clone();
             let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
                 &beallitas.kizart_gyokerek,
                 &gyorstar,
@@ -50,15 +51,20 @@ pub fn indit_mappak_osszevetese(regiek: Vec<Mappa>, mappak: Vec<Mappa>, ki: Send
 pub struct KizartMappak {
     /// A kizárások, amelyekre az eredmény készült; közben módosított listánál elavult.
     pub kizart: Vec<String>,
-    /// A mentéskori képtár azon mappái, amelyek feloldva (linken át is) kizárt gyökér alá esnek.
+    /// A befoglaló bejegyzések, amelyekre az eredmény készült (#662).
+    pub befoglalo: Vec<String>,
+    /// A mentéskori képtár azon mappái, amelyek feloldva (linken át is) a közös szabály szerint
+    /// nem látszanak: kizárt gyökér alá esnek, és nincs fölöttük közelebbi befoglaló bejegyzés.
     pub mappak: HashSet<PathBuf>,
 }
 
-/// Kigyűjti a mentett kizárások alá eső mappákat. A fájlrendszer-útvonalak feloldása ezen a
-/// háttérszálon történik; a rács, az oldalsáv és az index módosítása a felület dolga.
+/// Kigyűjti a mentett bejegyzések szerint nem látszó mappákat: a közös szabály dönt, a
+/// legközelebbi bejegyzés nyer (#662). A fájlrendszer-útvonalak feloldása ezen a háttérszálon
+/// történik; a rács, az oldalsáv és az index módosítása a felület dolga.
 pub fn indit_kizaras_utani_frissites(
     mappak: Vec<Mappa>,
     kizart: Vec<String>,
+    befoglalo: Vec<String>,
     ki: Sender<Eredmeny>,
 ) {
     #[cfg(test)]
@@ -69,20 +75,23 @@ pub fn indit_kizaras_utani_frissites(
             prioritas::sajat_szal(prioritas::HATTER);
             #[cfg(test)]
             std::thread::sleep(keses);
-            let gyokerek = kizart
-                .iter()
-                .map(|ut| figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
-                .filter(|ut| !ut.as_os_str().is_empty())
-                .collect::<Vec<_>>();
+            let feloldva = |utak: &[String]| -> Vec<PathBuf> {
+                utak.iter()
+                    .filter(|ut| !ut.is_empty())
+                    .map(|ut| figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
+                    .collect()
+            };
+            let szabaly = pr_scan::Lathatosag::uj(feloldva(&befoglalo), feloldva(&kizart));
             let mappak = mappak
                 .into_iter()
-                .filter(|mappa| {
-                    let ut = figyelt_gyokerek::feloldott_utvonal(&mappa.ut);
-                    gyokerek.iter().any(|gyoker| ut.starts_with(gyoker))
-                })
+                .filter(|mappa| !szabaly.latszik(&figyelt_gyokerek::feloldott_utvonal(&mappa.ut)))
                 .map(|mappa| mappa.ut)
                 .collect();
-            let _ = ki.send(Eredmeny::Kizaras(KizartMappak { kizart, mappak }));
+            let _ = ki.send(Eredmeny::Kizaras(KizartMappak {
+                kizart,
+                befoglalo,
+                mappak,
+            }));
         });
     match inditas {
         #[cfg(test)]

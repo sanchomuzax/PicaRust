@@ -42,6 +42,22 @@ pub(crate) struct Kornyezet {
     pub windows_old: PathBuf,
 }
 
+/// Az XDG-változók (Dokumentumok, Képek, Asztal), a hiányzók helyén a rendszer valódi
+/// mappájával: Windowson a szűk keresés így a OneDrive-ra átirányított mappát kínálja, nem a
+/// `USERPROFILE` alattit (#662).
+fn xdg_valodi_mappakkal(
+    valtozok: [Option<String>; 3],
+    valodi: &crate::rendszermappak_windows::ValodiMappak,
+) -> [Option<String>; 3] {
+    let szoveg = |ut: &Option<PathBuf>| ut.as_ref().map(|ut| ut.to_string_lossy().into_owned());
+    let [dokumentumok, kepek, asztal] = valtozok;
+    [
+        dokumentumok.or_else(|| szoveg(&valodi.dokumentumok)),
+        kepek.or_else(|| szoveg(&valodi.kepek)),
+        asztal.or_else(|| szoveg(&valodi.asztal)),
+    ]
+}
+
 fn valtozo(nev: &str) -> Option<String> {
     std::env::var_os(nev).map(|ertek| ertek.to_string_lossy().into_owned())
 }
@@ -70,7 +86,10 @@ impl Kornyezet {
         Self {
             windows,
             username: valtozo("USERNAME"),
-            xdg: ["XDG_DOCUMENTS_DIR", "XDG_PICTURES_DIR", "XDG_DESKTOP_DIR"].map(valtozo),
+            xdg: xdg_valodi_mappakkal(
+                ["XDG_DOCUMENTS_DIR", "XDG_PICTURES_DIR", "XDG_DESKTOP_DIR"].map(valtozo),
+                crate::rendszermappak_windows::rendszer(),
+            ),
             meghajtok,
             csatolasok,
             wineprefix: nem_ures_ut("WINEPREFIX"),
