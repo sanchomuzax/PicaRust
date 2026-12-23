@@ -539,7 +539,9 @@ fn a_legkisebb_ecset_kicsinyitett_kepen_is_kepernyo_meret_es_a_megse_eldobja() -
             p.rajzol().get_pixel(640, 317).0[0] < 50
         })?;
         let kep_utana = p.rajzol();
-        let eltero = (46..kep_elotte.height())
+        // csak a képterület (a feliratsáv 555-nél kezdődik): alatta az állapotsor a számolás
+        // hosszától függően más szöveget mutat (#658)
+        let eltero = (46..555)
             .flat_map(|y| (280..kep_elotte.width()).map(move |x| (x, y)))
             .filter(|&(x, y)| kep_elotte.get_pixel(x, y) != kep_utana.get_pixel(x, y))
             .count();

@@ -175,3 +175,34 @@ fn a_lathato_belyegkep_bevitel_kozben_is_latszik_a_hatterbeli_nem() {
         felirat("Bélyegképek készítése")
     );
 }
+
+/// A szerkesztő előnézetének számolása a PicasaPy `picasapy-editpreview` munkaneve
+/// (`picasapy_hu.ts`: "Szerkesztési előnézet készítése"), a nyitott nézőben és bevitel közben is.
+#[test]
+fn a_szerkesztesi_elonezet_szamolasa_a_nezoben_is_latszik_658() {
+    let (mut jelzo, t) = (Hatterjelzo::default(), Instant::now());
+    let szamol = MunkaHelyzet {
+        szerkesztesi_elonezet: true,
+        nezo_nyitva: true,
+        ..MunkaHelyzet::default()
+    };
+    jelzo.bevitel(t);
+    // a küszöbnél rövidebb számolás nem villan fel
+    assert_eq!(utana(&mut jelzo, szamol, t), None);
+    assert_eq!(utana(&mut jelzo, szamol, ms(t, 299)), None);
+    assert_eq!(
+        utana(&mut jelzo, szamol, ms(t, 300)),
+        felirat("Szerkesztési előnézet készítése")
+    );
+    assert_eq!(
+        jelzo.nezo_felirat(),
+        felirat("Szerkesztési előnézet készítése")
+    );
+    // a kész kép után a felirat eltűnik
+    let kesz = MunkaHelyzet {
+        nezo_nyitva: true,
+        ..MunkaHelyzet::default()
+    };
+    assert_eq!(utana(&mut jelzo, kesz, ms(t, 5_000)), None);
+    assert_eq!(jelzo.nezo_felirat(), None);
+}

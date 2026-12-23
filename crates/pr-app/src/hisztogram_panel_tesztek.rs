@@ -449,6 +449,7 @@ fn az_azonositocsere_utan_a_futo_render_kepe_es_hisztogramja_egyutt_erkezik() ->
                 id: 0,
                 verzio,
                 kep: Ok(RgbImage::from_pixel(8, 6, Rgb([10, 20, 30])).into()),
+                figyelmeztetes: None,
             },
             Eredmeny::SzerkesztoHisztogram {
                 verzio,

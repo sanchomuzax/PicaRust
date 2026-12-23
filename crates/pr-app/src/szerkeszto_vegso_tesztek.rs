@@ -55,6 +55,7 @@ fn tdd546_0_1_0_lapozasnal_a_kesoi_elso_valasz_ervenytelen() -> Result<(), Strin
             lanc: "autocolor=1;".to_owned(),
             crop: Some("rect64(1000200030004000)".to_owned()),
             filters_hiba: None,
+            figyelmeztetes: None,
             eredeti: Some(Arc::new(regi_kep).into()),
         };
         let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(

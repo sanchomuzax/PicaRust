@@ -191,10 +191,16 @@ pub(crate) fn elonezet_kuldese(
     id: usize,
     verzio: u64,
     kep: Result<Pixelek, String>,
+    figyelmeztetes: Option<String>,
 ) -> bool {
     let hisztogram = kep.as_ref().ok().map(|kep| Hisztogram::szamol(kep).kep());
     if ki
-        .send(Eredmeny::SzerkesztoKep { id, verzio, kep })
+        .send(Eredmeny::SzerkesztoKep {
+            id,
+            verzio,
+            kep,
+            figyelmeztetes,
+        })
         .is_err()
     {
         return false;
