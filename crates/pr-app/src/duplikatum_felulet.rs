@@ -43,11 +43,22 @@ struct CsoportAllapot {
     utak: Vec<PathBuf>,
 }
 
+#[derive(Clone)]
 struct MuveletKerelem {
     megtartando: PathBuf,
     torlendok: Vec<PathBuf>,
     kukaba: bool,
     gyorstar: Option<PathBuf>,
+}
+
+impl MuveletKerelem {
+    /// Igaz, ha a kérés ugyanannak a csoportnak szól: a dupla kattintás második fele.
+    fn ugyanaz_a_csoport(&self, utak: &[PathBuf]) -> bool {
+        utak.len() == self.torlendok.len() + 1
+            && utak
+                .iter()
+                .all(|ut| *ut == self.megtartando || self.torlendok.contains(ut))
+    }
 }
 
 impl CsoportAllapot {
@@ -78,6 +89,7 @@ pub(crate) struct DuplikatumKezelo {
     generacio: u64,
     keres_folyamatban: bool,
     muvelet_folyamatban: bool,
+    futo_muvelet: Option<MuveletKerelem>,
     varakozo_muveletek: VecDeque<MuveletKerelem>,
     megszakit: Option<Arc<AtomicBool>>,
     esemeny_be: Receiver<DuplikatumEsemeny>,
@@ -105,6 +117,7 @@ impl DuplikatumKezelo {
             generacio: 0,
             keres_folyamatban: false,
             muvelet_folyamatban: false,
+            futo_muvelet: None,
             varakozo_muveletek: VecDeque::new(),
             megszakit: None,
             esemeny_be,
@@ -237,6 +250,7 @@ impl DuplikatumKezelo {
                 } => {
                     // a lemez már megváltozott: ez az ablak állapotától függetlenül érvényes
                     self.muvelet_folyamatban = false;
+                    self.futo_muvelet = None;
                     self.frissek
                         .retain(|(ut, _)| !frissek.iter().any(|(uj, _)| uj == ut));
                     self.frissek.extend(frissek);
@@ -370,6 +384,7 @@ impl DuplikatumKezelo {
 
     fn muveletszal_nem_indult(&mut self, app: &AppWindow, hiba: &std::io::Error) {
         self.muvelet_folyamatban = false;
+        self.futo_muvelet = None;
         app.global::<DuplikatumAllapot>()
             .set_hiba_szoveg(format!("A művelet nem indítható el: {hiba}").into());
     }
@@ -452,6 +467,15 @@ impl DuplikatumKezelo {
         let Some(megtartando) = csoport.utak.get(csoport.kivalasztott) else {
             return;
         };
+        // a csoport a művelet végéig a listában áll: az ismételt kattintás nem új kérés
+        let mar_kert = self
+            .futo_muvelet
+            .iter()
+            .chain(&self.varakozo_muveletek)
+            .any(|kerelem| kerelem.ugyanaz_a_csoport(&csoport.utak));
+        if mar_kert {
+            return;
+        }
         let torlendok: Vec<PathBuf> = csoport
             .utak
             .iter()
@@ -477,6 +501,7 @@ impl DuplikatumKezelo {
     /// A futó kereséshez nem nyúl: a PicasaPy `moveGroup` és `deleteGroup` sem állítja le.
     fn muvelet_szal_inditasa(&mut self, app: &AppWindow, kerelem: MuveletKerelem) {
         self.muvelet_folyamatban = true;
+        self.futo_muvelet = Some(kerelem.clone());
         let MuveletKerelem {
             megtartando,
             torlendok,

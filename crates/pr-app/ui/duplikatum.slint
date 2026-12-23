@@ -466,6 +466,12 @@ export component DuplikatumParbeszed inherits Rectangle {
                 }
             }
 
+            // Nyitott listánál a mellé kattintás csak a listát zárja, a mögötte levő gomb nem hat
+            if root.hatokor-lenyitva: TouchArea {
+                clicked => { root.hatokor-lenyitva = false; }
+                scroll-event(esemeny) => { accept }
+            }
+
             // Lenyíló hatókör-lista (legfelül a tartalmon belül)
             if root.hatokor-lenyitva: Rectangle {
                 x: hatokor-mezo.x;

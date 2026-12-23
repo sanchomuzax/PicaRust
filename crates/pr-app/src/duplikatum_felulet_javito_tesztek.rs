@@ -432,6 +432,29 @@ fn a_parbeszed_a_hosszu_fajlnevet_a_picasapy_szerint_roviditi() -> Result<(), St
     Ok(())
 }
 
+/// A művelet alatt a csoport még látszik: a dupla kattintás nem indít második, hibát adó műveletet.
+#[test]
+fn a_dupla_kattintas_egy_muvelet_es_nem_ad_hamis_hibat_630() -> Result<(), String> {
+    let munka = MunkaMappa::uj("dupla-kattintas")?;
+    let marad = munka.0.join("marad.jpg");
+    let mozgo = munka.0.join("mozgo.jpg");
+    ir(&marad, b"kep")?;
+    ir(&mozgo, b"kep")?;
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    kezelo.csoportok = vec![pontos_csoport(vec![marad.clone(), mozgo.clone()])];
+    kezelo.duplikatumok_mappaba(&app, 0, None);
+    kezelo.duplikatumok_mappaba(&app, 0, None);
+    assert!(
+        kezelo.varakozo_muveletek.is_empty(),
+        "a második kattintás is sorba állt"
+    );
+    muveletre_var(&mut kezelo, &app)?;
+    assert!(marad.is_file() && !mozgo.exists(), "az áthelyezés elmaradt");
+    assert_eq!(app.global::<DuplikatumAllapot>().get_hiba_szoveg(), "");
+    Ok(())
+}
+
 /// Ugyanaz a fájl két mappanéven: a feloldás nem viheti el az egyetlen példányt.
 #[cfg(unix)]
 fn mappalinkes_feloldas(kukaba: bool) -> Result<(), String> {

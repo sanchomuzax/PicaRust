@@ -786,3 +786,6 @@ fn album_nezetben_a_mappa_hatokor_a_korabban_valasztott_mappat_keresi() -> Resul
     );
     Ok(())
 }
+
+#[path = "duplikatum_lenyilo_tesztek.rs"]
+mod lenyilo;
