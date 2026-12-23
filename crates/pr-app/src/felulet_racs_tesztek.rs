@@ -32,17 +32,17 @@ type RajzoltMenupont = (i32, i32, f32, f32, f32, f32);
 const RACS_BAL: f32 = 272.0;
 const RACS_TETEJE: f32 = 90.0;
 
-pub(super) struct Proba {
-    pub(super) ablak: Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
-    pub(super) app: AppWindow,
-    pub(super) kezelo: Kezelo,
+pub(crate) struct Proba {
+    pub(crate) ablak: Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
+    pub(crate) app: AppWindow,
+    pub(crate) kezelo: Kezelo,
     felulet_ki: Sender<FeluletiEsemeny>,
     menupontok: Rc<RefCell<Vec<RajzoltMenupont>>>,
     _arc_be: Receiver<Foto>,
 }
 
 impl Proba {
-    pub(super) fn uj(magassag: u32) -> Result<Self, String> {
+    pub(crate) fn uj(magassag: u32) -> Result<Self, String> {
         Self::uj_beallitassal(magassag, None)
     }
 
@@ -112,6 +112,15 @@ impl Proba {
             rejtett_jelszo: Rc::default(),
             rejtett_parbeszed: None,
             rejtett_beallitas_betoltve: true,
+            importalas: importalas_felulet::ImportalasKezelo::uj(
+                &app,
+                PathBuf::from("album"),
+                None,
+                None,
+                Rc::clone(&allapot),
+                Rc::clone(&oldalsav_kezelo),
+                felulet_ki.clone(),
+            ),
             allapot,
             modell,
             oldalsav_kezelo,

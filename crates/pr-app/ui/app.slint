@@ -14,7 +14,7 @@ import {
     Eszkoztipp,
     NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, KepalairasAllapot,
+    VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
@@ -27,7 +27,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -392,8 +392,9 @@ export component AppWindow inherits Window {
                     event.modifiers.alt);
                 return accept;
             }
-            // amit a kereső- vagy leírásmező nem kér magának, az sem könyvtári parancs
-            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban) {
+            if (ImportalasAllapot.nyitva && ImportalasAllapot.billentyu(event.text, MenuAllapot.nyitott < 0, event.repeat)) { return accept; }
+            // amit a kereső- vagy leírásmező nem kér, az sem könyvtári parancs; a nyitott importpanel mögött egy sem él (az Alt a menüsoré)
+            if (keresosav.mezo-fokuszban || racs.szovegmezo-fokuszban || (ImportalasAllapot.nyitva && MenuAllapot.nyitott < 0 && !event.modifiers.alt)) {
                 return reject;
             } else if (root.nezet-menu-nyitva) {
                 // az oldalsáv nyitott nézetmenüjénél is csak az Esc számít
@@ -457,13 +458,7 @@ export component AppWindow inherits Window {
             width: parent.width;
             height: 35px;
             background: #f6f6f6;
-            Text {
-                x: 10px;
-                height: parent.height;
-                vertical-alignment: center;
-                text: "PicaRust-próba";
-                color: #202020;
-            }
+            import-gomb := ImportEszkoztarGomb { x: 6px; y: 9px; }
             nezetvalto := Nezetvalto {
                 x: 160px;
                 y: 9px;
@@ -595,7 +590,7 @@ export component AppWindow inherits Window {
         }
 
         // A szerkesztőpanel és a nagy kép a menüsor alatt jelenik meg.
-        if root.nezo-nyitva: NezoSzerkeszto {
+        if root.nezo-nyitva && !ImportalasAllapot.nyitva: NezoSzerkeszto {
             x: 0px; y: MenuAllapot.magassag; width: root.width;
             height: root.height - MenuAllapot.magassag - 105px;
             kep: root.nezo-kep; cim: root.nezo-cim; allapot: root.szerkeszto-allapot;
@@ -609,6 +604,8 @@ export component AppWindow inherits Window {
             vissza => { root.vissza(); } video: root.nezo-aktualis-video;
         }
 
+        if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
+
         // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
         MenuSor {
             x: 0px;
@@ -620,6 +617,9 @@ export component AppWindow inherits Window {
         // A nézetváltó elemleírása a gombok fölött, a menüsor sávjára is ráérve jelenik meg (a
         // PicasaPy-ban a gomb teteje y=38, a buborék teteje y=14), ezért a menüsor után rajzolódik.
         // Az ablakbeli y a nézetváltó tényleges helyéből jön: a menüsor alja + a nézetváltó y-ja.
+        if import-gomb.sugo-szoveg != "": Eszkoztipp {
+            x: clamp(import-gomb.x + import-gomb.width / 2 - self.width / 2, 4px, root.width - self.width);
+            y: MenuAllapot.magassag + import-gomb.y + import-gomb.height + 4px; szoveg: import-gomb.sugo-szoveg; }
         if nezetvalto.sugo-szoveg != "": Eszkoztipp {
             x: clamp(nezetvalto.x + nezetvalto.sugo-kozep - self.width / 2,
                 0px, root.width - self.width);

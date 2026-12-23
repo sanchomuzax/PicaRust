@@ -155,6 +155,11 @@ fn sha_bajtok(allapot: [u32; 8]) -> [u8; 32] {
     ki
 }
 
+/// SHA-256 kivonat egyetlen bájtszeletből.
+pub(super) fn sha256(adat: &[u8]) -> [u8; 32] {
+    sha_bajtok(sha_befejez(SHA_KEZDET, adat, 0))
+}
+
 /// SHA-256 egy olyan állapotból folytatva, amely már `elotte` bájtot (64 többszörösét) kapott.
 fn sha_befejez(allapot: [u32; 8], adat: &[u8], elotte: usize) -> [u32; 8] {
     kitoltve(adat, bitek(elotte + adat.len()).to_be_bytes())

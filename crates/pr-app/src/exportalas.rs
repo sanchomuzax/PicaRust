@@ -163,6 +163,12 @@ fn terulet_atmeretez(kep: &RgbImage, uj_szel: u32, uj_mag: u32) -> RgbImage {
     })
 }
 
+/// A kódolt JPEG a forrás fényképezőgép-adataival, 1-es tájolással (az importálás kicsinyített
+/// másolatához is).
+pub(crate) fn metaadat_atvitele(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
+    metaadat::atvisz(forras, kodolt)
+}
+
 /// Írás ütközésmentes ideiglenes fájlon át (`create_new`), kemény hivatkozással véglegesítve.
 fn atomikusan(cel: &Path, f: impl FnOnce(&mut File) -> Result<(), String>) -> Result<(), String> {
     static N: AtomicUsize = AtomicUsize::new(0);
