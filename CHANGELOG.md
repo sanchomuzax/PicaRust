@@ -20,6 +20,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 - A Mappakezelő az egyszer beolvasott mappa almappáit is a képtárnak megfelelő ikonnal mutatja, és a külső egyszeri mappák képei a figyelő változásai után is megmaradnak (#695).
 - Átnevezéskor a dátum utótagja Windowson is a rendszer területi beállítását követi, a kihagyott képekről a felső sáv szól, és ezek kijelölve maradnak. (#702)
 - A Vörösszem eszköz lapozás után is nyitva marad, a bélyegképsor kattintása nem vész el, és olvashatatlan képen vagy videón az Esc ilyenkor is bezárja az eszközt. (#715)
+A hisztogram görbéje a kameraadat szövege fölött rajzolódik a két képpontos átfedésben is, ahogy a PicasaPy.
 
 ## [0.84.0] - 2026-12-23
 
