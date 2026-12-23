@@ -24,13 +24,11 @@ use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 mod meret_figyelo;
 use meret_figyelo::nezett_megnyitas;
 pub(super) use meret_figyelo::{meretfigyelo_utem, NezoMeretFigyelo};
-
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
 #[path = "kepalairas_felulet.rs"]
 pub(super) mod kepalairas;
 pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
-
 #[path = "nezo_vagas_felulet.rs"]
 mod nezo_vagas_felulet;
 #[path = "nezo_felulet_param_elonezet.rs"]
@@ -57,7 +55,6 @@ pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa
 pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
-
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
         megnyitas_frissitessel(
@@ -486,6 +483,9 @@ pub(super) fn bekot_visszahivasok(
         // a félbehagyott feliratot még a nézett kép ismeretében kell lezárni
         app.global::<KepalairasAllapot>().invoke_lezaras();
         a.borrow_mut().nezett = None;
+        if nezo_nyitva {
+            crate::hisztogram::doboz_uritese(&app);
+        }
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
         app.set_nezo_aktualis_video(false);

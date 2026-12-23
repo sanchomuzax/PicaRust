@@ -12,9 +12,10 @@ use crate::hisztogram::Hisztogram;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::munkasok::Eredmeny;
-use crate::HisztogramAllapot;
+use crate::{DiavetitesAllapot, HisztogramAllapot};
 use image::{imageops, ImageFormat, Rgb, RgbImage};
 use pr_thumbs::belyegkep::Pixelek;
+use slint::platform::{Key, WindowEvent};
 use slint::ComponentHandle;
 use std::io::Write;
 
@@ -384,4 +385,95 @@ fn nyitott_nezonel_az_ablak_minimalis_magassaga_a_picasapybol_mert() -> Result<(
     })
     .join()
     .map_err(|_| "az ablakminimum próbájának szála pánikolt".to_owned())?
+}
+
+/// Egy billentyű valódi leütése a felület eseményein át.
+fn billentyu(proba: &Proba, szoveg: slint::SharedString) {
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: szoveg.clone(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: szoveg });
+}
+
+/// A doboz üres: nincs görbe, nincs kameraadat, az olvasás sem zárult le.
+fn doboz_ures(proba: &Proba) -> bool {
+    proba.app.get_hisztogram_kep().to_rgb8().is_none()
+        && proba.app.get_kamera_adat_bal().is_empty()
+        && proba.app.get_kamera_adat_jobb().is_empty()
+        && !proba.app.global::<HisztogramAllapot>().get_kamera_olvasva()
+}
+
+/// A nyitott nézőből indított diavetítésből másik képre kilépve és a néző bezárásakor a doboz
+/// azonnal kiürül: az előző kép görbéje nem maradhat kint az új kép adata helyén (#673).
+#[test]
+fn a_diavetitesbol_kilepve_es_a_nezot_bezarva_a_doboz_kiurul() -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let alap = TesztMappa::uj("673-doboz-urites")?;
+        let album = alap.0.join("album");
+        let elso = foto_iras(&album.join("elso.png"), &meresi_minta(), ImageFormat::Png)?;
+        let masodik_kep = RgbImage::from_pixel(512, 512, Rgb([200, 30, 30]));
+        let masodik = foto_iras(&album.join("masodik.png"), &masodik_kep, ImageFormat::Png)?;
+        let mut proba = Proba::uj(&album, &[elso, masodik])?;
+        let _ = proba.rajzol();
+        kepernyo_megnyitasa(&mut proba)?;
+        proba.varj(
+            "az első kép görbéje és kameraolvasása megérkezik",
+            |p| {
+                p.app.get_hisztogram_kep().to_rgb8().is_some()
+                    && p.app.global::<HisztogramAllapot>().get_kamera_olvasva()
+            },
+        )?;
+        let elso_gorbe = hisztogram_pixelei(&proba)?;
+
+        // diavetítés a nyitott nézőből (Ctrl+4), lapozás a második képre, kilépés Esc-cel
+        let vezerlo: slint::SharedString = Key::Control.into();
+        proba.app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: vezerlo.clone(),
+        });
+        billentyu(&proba, "4".into());
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::KeyReleased { text: vezerlo });
+        proba.varj("a diavetítés elindul", |p| {
+            p.app.global::<DiavetitesAllapot>().get_nyitva()
+        })?;
+        proba.jobb_nyil();
+        proba.varj("a diavetítés a második képre lép", |p| {
+            p.app.global::<DiavetitesAllapot>().get_aktualis_index() == 1
+        })?;
+        billentyu(&proba, Key::Escape.into());
+        assert!(
+            !proba.app.global::<DiavetitesAllapot>().get_nyitva(),
+            "az Esc kilép a diavetítésből"
+        );
+        assert!(proba.app.get_nezo_nyitva(), "a néző nyitva marad");
+        assert!(
+            doboz_ures(&proba),
+            "a másik képre kilépve a doboz azonnal üres, nem az előző kép görbéje látszik"
+        );
+
+        // az új kép adata megérkezik, és nem az előző kép görbéje
+        proba.varj("a második kép görbéje megérkezik", |p| {
+            p.app.get_hisztogram_kep().to_rgb8().is_some()
+                && p.app.global::<HisztogramAllapot>().get_kamera_olvasva()
+        })?;
+        assert_ne!(
+            hisztogram_pixelei(&proba)?,
+            elso_gorbe,
+            "a dobozban a második kép görbéje áll"
+        );
+
+        // a néző bezárása (Esc) szintén kiüríti a dobozt
+        billentyu(&proba, Key::Escape.into());
+        assert!(!proba.app.get_nezo_nyitva(), "az Esc bezárja a nézőt");
+        assert!(
+            doboz_ures(&proba),
+            "a néző bezárásakor a doboz kiürül, a bezárt kép görbéje nem marad kint"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a doboz ürítésének próbája pánikolt".to_owned())?
 }
