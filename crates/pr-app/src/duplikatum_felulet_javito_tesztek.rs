@@ -92,7 +92,17 @@ fn a_felulet_a_kesz_eredmenyt_lemezolvasas_nelkul_mutatja() -> Result<(), String
     ];
     kezelo
         .hatter_ki
-        .send(kereses_kesz(kezelo.generacio, vec![utak]))
+        .send(HatterUzenet::KeresesKesz {
+            generacio: kezelo.generacio,
+            pontos: Vec::new(),
+            hasonlo: vec![HasonloCsoport {
+                utak,
+                max_tavolsag: 2,
+            }],
+            megszakitva: false,
+            hiba: None,
+            belyegek: HashMap::new(),
+        })
         .map_err(|h| h.to_string())?;
     kezelo.utem(&app);
     assert_eq!(

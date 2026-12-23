@@ -41,11 +41,13 @@ fn a_mappa_hatokor_gyoker_es_ev_sorrol_is_a_legutobbi_mappat_keresi(
     proba.kezelo.utem(&proba.app);
 
     for sorfajta in ["root", "year"] {
-        proba.app.set_mappak(ModelRc::new(VecModel::from(vec![crate::MappaElem {
-            fajta: sorfajta.into(),
-            nev: "Próba sor".into(),
-            ..crate::MappaElem::default()
-        }])));
+        proba
+            .app
+            .set_mappak(ModelRc::new(VecModel::from(vec![crate::MappaElem {
+                fajta: sorfajta.into(),
+                nev: "Próba sor".into(),
+                ..crate::MappaElem::default()
+            }])));
         proba.app.set_aktiv_mappa(0);
         proba
             .app
