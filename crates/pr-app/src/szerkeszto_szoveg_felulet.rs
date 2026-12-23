@@ -1,0 +1,470 @@
+//! A Szöveg eszköz állapota és mentése (#597): a mentett blokkok
+//! betöltése, a piszkozat kezelése és az Alkalmaz ini-írása. A
+//! PicasaPy edit_controller_text_mixin.py viselkedését követi: a
+//! panel az első mentett blokkot jelöli ki, üres helyre kattintva új
+//! blokk készül, a Mégse és az Esc mindent elvet, a törlés csak
+//! Alkalmazkor íródik az inibe.
+
+use super::{Allapot, AppWindow, Szerkeszto, SzerkesztoMunkas};
+use crate::munkasok::SzovegBetoltes;
+use crate::{SzovegAllapot, SzovegBlokkAdat};
+use pr_render::lanc::szoveg::{sorosit, SzovegBlokk, SzovegErtek, VALASZTHATO_BETUTIPUSOK};
+use slint::{Color, ComponentHandle, VecModel};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+/// A PicasaPy 16 választható betűmérete.
+const MERETEK: [f64; 16] = [
+    8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 26.0, 30.0, 36.0, 48.0, 60.0, 72.0, 84.0, 96.0,
+];
+
+#[derive(Clone)]
+struct Piszkozat {
+    tartalom: String,
+    betutipus: String,
+    x: f64,
+    y: f64,
+    meret: f64,
+    felkover: bool,
+    dolt: bool,
+    alahuzott: bool,
+    igazitas: u32,
+    kitolto_rgb: u32,
+    korvonal_rgb: u32,
+    korvonal_vastagsag: f64,
+    csak_korvonal: bool,
+    atlatszosag: f64,
+    kijelolt: Option<usize>,
+    van_hely: bool,
+    torolve: bool,
+}
+
+impl Default for Piszkozat {
+    fn default() -> Self {
+        Self {
+            tartalom: String::new(),
+            betutipus: VALASZTHATO_BETUTIPUSOK[0].to_owned(),
+            x: 0.3,
+            y: 0.6,
+            meret: 12.0,
+            felkover: false,
+            dolt: false,
+            alahuzott: false,
+            igazitas: 0,
+            kitolto_rgb: 0xff_ffff,
+            korvonal_rgb: 0,
+            korvonal_vastagsag: 0.0,
+            csak_korvonal: false,
+            atlatszosag: 1.0,
+            kijelolt: None,
+            van_hely: false,
+            torolve: false,
+        }
+    }
+}
+
+impl Piszkozat {
+    fn blokkbol(blokk: &SzovegBlokk, index: usize) -> Self {
+        Self {
+            tartalom: blokk.tartalom.clone(),
+            betutipus: blokk.rajzolt_betutipus().to_owned(),
+            x: blokk.x,
+            y: blokk.y,
+            meret: blokk.meret * 360.0,
+            felkover: blokk.felkover(),
+            dolt: blokk.dolt(),
+            alahuzott: blokk.alahuzott(),
+            igazitas: blokk.igazitas(),
+            kitolto_rgb: blokk.kitolto_argb & 0xff_ffff,
+            korvonal_rgb: blokk.korvonal_argb & 0xff_ffff,
+            korvonal_vastagsag: blokk.korvonal_vastagsag,
+            csak_korvonal: blokk.elrendezes & 0xff == 1,
+            atlatszosag: 1.0,
+            kijelolt: Some(index),
+            van_hely: true,
+            torolve: false,
+        }
+    }
+
+    /// A piszkozat blokkja; kijelölt blokknál a régi blokk ismeretlen
+    /// mezői és bitjei megmaradnak.
+    fn blokk(&self, regi: Option<&SzovegBlokk>) -> SzovegBlokk {
+        let mut blokk = regi
+            .cloned()
+            .unwrap_or_else(|| SzovegBlokk::uj(self.tartalom.clone(), self.x, self.y));
+        blokk.tartalom = self.tartalom.clone();
+        blokk.betutipus = self.betutipus.clone();
+        blokk.x = self.x;
+        blokk.y = self.y;
+        blokk.meret = self.meret / 360.0;
+        blokk.kitolto_argb = (blokk.kitolto_argb & 0xff00_0000) | self.kitolto_rgb;
+        blokk.korvonal_argb = (blokk.korvonal_argb & 0xff00_0000) | self.korvonal_rgb;
+        blokk.korvonal_vastagsag = self.korvonal_vastagsag;
+        blokk.stilus_beallitasa(
+            self.felkover,
+            self.dolt,
+            self.alahuzott,
+            self.igazitas,
+            self.csak_korvonal,
+        );
+        blokk
+    }
+
+    fn alkalmazhato(&self) -> bool {
+        self.van_hely && !self.tartalom.trim().is_empty()
+    }
+}
+
+#[derive(Default)]
+struct SzovegAllapotRust {
+    foto: Option<PathBuf>,
+    blokkok: Vec<SzovegBlokk>,
+    aktiv: bool,
+    hibas: bool,
+    felirat: String,
+    piszkozat: Piszkozat,
+    kezdeti: Piszkozat,
+    fuggoben: Option<(PathBuf, Vec<SzovegBlokk>)>,
+}
+
+thread_local! {
+    static SZOVEG: RefCell<SzovegAllapotRust> = RefCell::new(SzovegAllapotRust::default());
+}
+
+fn szin(rgb: u32) -> Color {
+    Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+}
+
+/// A Rust állapot kiírása a felületre. A piszkozat csak nyitott
+/// panelnél vagy mentésre várva látszik, a mentett blokkok közül a
+/// kijelölt helyett a piszkozat rajzolódik.
+fn szinkron(app: &AppWindow, panel_nyitva: bool) {
+    SZOVEG.with(|allapot| {
+        let a = allapot.borrow();
+        let p = &a.piszkozat;
+        let globalis = app.global::<SzovegAllapot>();
+        globalis.set_tartalom(p.tartalom.clone().into());
+        globalis.set_betutipus(p.betutipus.clone().into());
+        globalis.set_van_hely(p.van_hely);
+        globalis.set_torolve(p.torolve);
+        globalis.set_mentett(a.aktiv && !a.blokkok.is_empty());
+        globalis.set_fuggoben(a.fuggoben.is_some());
+        globalis.set_hibas(a.hibas);
+        globalis.set_felirat_van(!a.felirat.trim().is_empty());
+        globalis.set_alkalmazhato(!a.hibas && p.alkalmazhato());
+        globalis.set_x(p.x as f32);
+        globalis.set_y(p.y as f32);
+        globalis.set_meret(p.meret.round() as i32);
+        globalis.set_felkover(p.felkover);
+        globalis.set_dolt(p.dolt);
+        globalis.set_alahuzott(p.alahuzott);
+        globalis.set_igazitas(p.igazitas as i32);
+        globalis.set_kitolto(szin(p.kitolto_rgb));
+        globalis.set_korvonal(szin(p.korvonal_rgb));
+        globalis.set_korvonal_vastagsag(p.korvonal_vastagsag as f32);
+        globalis.set_csak_korvonal(p.csak_korvonal);
+        globalis.set_atlatszosag(p.atlatszosag as f32);
+        let lathato: Vec<SzovegBlokkAdat> =
+            if (p.torolve && panel_nyitva) || (!a.aktiv && !panel_nyitva) {
+                Vec::new()
+            } else {
+                a.blokkok
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| !(panel_nyitva && p.kijelolt == Some(*index)))
+                    .map(|(_, blokk)| SzovegBlokkAdat {
+                        tartalom: blokk.tartalom.clone().into(),
+                        betutipus: blokk.rajzolt_betutipus().into(),
+                        x: blokk.x as f32,
+                        y: blokk.y as f32,
+                        meret: (blokk.meret * 360.0) as f32,
+                        felkover: blokk.felkover(),
+                        dolt: blokk.dolt(),
+                        alahuzott: blokk.alahuzott(),
+                        igazitas: blokk.igazitas() as i32,
+                        kitolto: szin(blokk.kitolto_argb & 0xff_ffff),
+                        korvonal: szin(blokk.korvonal_argb & 0xff_ffff),
+                        csak_korvonal: blokk.elrendezes & 0xff == 1,
+                    })
+                    .collect()
+            };
+        globalis.set_blokkok(Rc::new(VecModel::from(lathato)).into());
+    });
+}
+
+/// A képnyitás háttérszála hozza a mentett blokkokat és a képaláírást.
+/// Más képre érkező válasz nem írja felül az aktuális állapotot.
+pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
+    SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        *a = SzovegAllapotRust {
+            foto: Some(foto.to_path_buf()),
+            blokkok: betoltes.blokkok,
+            aktiv: betoltes.aktiv,
+            hibas: betoltes.hibas,
+            felirat: betoltes.felirat,
+            ..SzovegAllapotRust::default()
+        };
+    });
+    szinkron(app, false);
+}
+
+/// A néző bezárásakor a piszkozat és a betöltött blokkok is eldobódnak.
+pub(crate) fn kep_bezarva(app: &AppWindow) {
+    SZOVEG.with(|allapot| *allapot.borrow_mut() = SzovegAllapotRust::default());
+    szinkron(app, false);
+}
+
+/// Sikeres ini-írás után a mentett jelző és a blokklista frissül.
+pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sikeres: bool) {
+    let panel_nyitva = app.get_szerkeszto_allapot().aktiv_eszkoz == "text";
+    SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        if let Some((ut, blokkok)) = a.fuggoben.take() {
+            if ut == foto && sikeres {
+                a.aktiv = !blokkok.is_empty();
+                a.blokkok = blokkok;
+                if a.foto.as_deref() == Some(foto) && !panel_nyitva {
+                    a.piszkozat = match a.blokkok.first() {
+                        Some(blokk) => Piszkozat::blokkbol(blokk, 0),
+                        None => Piszkozat::default(),
+                    };
+                    a.kezdeti = a.piszkozat.clone();
+                }
+            } else if ut != foto {
+                a.fuggoben = Some((ut, blokkok));
+            }
+        }
+    });
+    szinkron(app, panel_nyitva);
+}
+
+pub(super) fn esemeny(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    szerkeszto: &RefCell<Szerkeszto>,
+    munkas: &SzerkesztoMunkas,
+    id: usize,
+    muvelet: &str,
+    ertek: f32,
+) -> Option<bool> {
+    match muvelet {
+        "text" => {
+            let foto = allapot.borrow().fotok.get(id).map(|foto| foto.ut.clone());
+            SZOVEG.with(|allapot| {
+                let mut a = allapot.borrow_mut();
+                if a.foto != foto {
+                    *a = SzovegAllapotRust {
+                        foto,
+                        ..SzovegAllapotRust::default()
+                    };
+                }
+                a.piszkozat = match a.blokkok.first() {
+                    Some(blokk) if !blokk.tartalom.is_empty() => Piszkozat::blokkbol(blokk, 0),
+                    _ => Piszkozat::default(),
+                };
+                a.kezdeti = a.piszkozat.clone();
+            });
+            let mut sz = szerkeszto.borrow_mut();
+            sz.deritofeny_latogatas_lezar();
+            sz.set_aktiv_eszkoz("text");
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            drop(sz);
+            szinkron(app, true);
+            Some(false)
+        }
+        "text-cancel" => {
+            SZOVEG.with(|allapot| {
+                let mut a = allapot.borrow_mut();
+                a.piszkozat = a.kezdeti.clone();
+            });
+            let mut sz = szerkeszto.borrow_mut();
+            sz.set_aktiv_eszkoz("");
+            app.set_szerkeszto_allapot(sz.feluleti_allapot());
+            drop(sz);
+            szinkron(app, false);
+            Some(false)
+        }
+        "text-apply" => {
+            let (alkalmazhato, torolve) = SZOVEG.with(|allapot| {
+                let a = allapot.borrow();
+                (!a.hibas && a.piszkozat.alkalmazhato(), a.piszkozat.torolve)
+            });
+            if !torolve && !alkalmazhato {
+                return Some(false);
+            }
+            let (lanc, crop) = {
+                let mut sz = szerkeszto.borrow_mut();
+                sz.set_aktiv_eszkoz("");
+                app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                (sz.lanc().to_owned(), sz.crop().map(str::to_owned))
+            };
+            let foto = allapot.borrow().fotok.get(id).cloned();
+            if let Some(foto) = foto {
+                let sorszam = allapot.borrow_mut().szerkesztes_mentese_kerve(
+                    &foto.ut,
+                    lanc.clone(),
+                    crop.clone(),
+                );
+                let piszkozat = SZOVEG.with(|allapot| {
+                    let mut a = allapot.borrow_mut();
+                    let uj_blokkok = if a.piszkozat.torolve {
+                        Vec::new()
+                    } else {
+                        let mut blokkok = a.blokkok.clone();
+                        let regi = a
+                            .piszkozat
+                            .kijelolt
+                            .and_then(|index| blokkok.get(index).cloned());
+                        let blokk = a.piszkozat.blokk(regi.as_ref());
+                        match a.piszkozat.kijelolt {
+                            Some(index) if index < blokkok.len() => blokkok[index] = blokk,
+                            _ => blokkok.push(blokk),
+                        }
+                        blokkok
+                    };
+                    a.fuggoben = Some((foto.ut.clone(), uj_blokkok));
+                    a.piszkozat.clone()
+                });
+                munkas.mentes_szoveggel(
+                    id,
+                    &foto,
+                    sorszam,
+                    lanc,
+                    crop,
+                    Some(Box::new(move |ini, szakasz| {
+                        szoveg_mentese(ini, szakasz, &piszkozat)
+                    })),
+                );
+            }
+            szinkron(app, false);
+            Some(false)
+        }
+        _ if muvelet.starts_with("text-") => {
+            let ertek = f64::from(ertek);
+            let mut tartalom_valtozott = false;
+            SZOVEG.with(|allapot| {
+                let mut a = allapot.borrow_mut();
+                let felirat = a.felirat.clone();
+                let p = &mut a.piszkozat;
+                match muvelet {
+                    "text-hely-x" => {
+                        p.kijelolt = None;
+                        p.tartalom.clear();
+                        p.van_hely = true;
+                        p.torolve = false;
+                        p.x = ertek.clamp(0.0, 1.0);
+                        tartalom_valtozott = true;
+                    }
+                    "text-hely-y" => p.y = ertek.clamp(0.0, 1.0),
+                    "text-betutipus" => {
+                        if let Some(nev) = VALASZTHATO_BETUTIPUSOK.get(ertek as usize) {
+                            p.betutipus = (*nev).to_owned();
+                        }
+                    }
+                    "text-meret" => {
+                        p.meret = MERETEK
+                            .iter()
+                            .min_by(|a, b| (*a - ertek).abs().total_cmp(&(*b - ertek).abs()))
+                            .copied()
+                            .unwrap_or(12.0)
+                    }
+                    "text-igazitas" => p.igazitas = ertek.clamp(0.0, 2.0) as u32,
+                    "text-kitolto-szin" => p.kitolto_rgb = ertek as u32,
+                    "text-korvonal-szin" => p.korvonal_rgb = ertek as u32,
+                    "text-korvonal-vastagsag" => p.korvonal_vastagsag = ertek.clamp(0.0, 1.0),
+                    "text-csak-korvonal" => p.csak_korvonal = ertek > 0.5,
+                    "text-atlatszosag" => p.atlatszosag = ertek.clamp(0.0, 1.0),
+                    "text-torles" => {
+                        p.torolve = true;
+                        p.tartalom.clear();
+                        p.van_hely = false;
+                        p.kijelolt = None;
+                    }
+                    "text-felirat" => {
+                        if !felirat.trim().is_empty() {
+                            p.tartalom = felirat;
+                            p.van_hely = true;
+                            p.torolve = false;
+                            tartalom_valtozott = true;
+                        }
+                    }
+                    "text-stilus" => match ertek as i32 {
+                        0 => p.felkover = !p.felkover,
+                        1 => p.dolt = !p.dolt,
+                        _ => p.alahuzott = !p.alahuzott,
+                    },
+                    _ => {
+                        if let Some(tartalom) = muvelet.strip_prefix("text-tartalom:") {
+                            p.tartalom = tartalom.to_owned();
+                            if !tartalom.is_empty() {
+                                p.torolve = false;
+                            }
+                        }
+                    }
+                }
+            });
+            if muvelet.starts_with("text-tartalom:") {
+                // A gépelés közben csak az Alkalmaz engedélye frissül, a
+                // mező tartalmát nem írjuk vissza, hogy a kurzor maradjon.
+                let alkalmazhato = SZOVEG.with(|allapot| {
+                    let a = allapot.borrow();
+                    !a.hibas && a.piszkozat.alkalmazhato()
+                });
+                app.global::<SzovegAllapot>().set_alkalmazhato(alkalmazhato);
+            } else if tartalom_valtozott || muvelet != "text-hely-y" {
+                szinkron(app, true);
+            }
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
+/// Az Alkalmaz ini-írása: csak a text és textactive kulcs változik, a
+/// blokklista a záráson belül frissen olvasott értékből készül, így a
+/// többi blokk és az ismeretlen mezők megmaradnak.
+fn szoveg_mentese(ini: &Path, szakasz: &str, p: &Piszkozat) -> std::io::Result<()> {
+    let hibas = std::cell::Cell::new(false);
+    let eredmeny = pr_ini::iras::dokumentum_frissit(ini, true, |dokumentum| {
+        let regi = dokumentum
+            .section(szakasz)
+            .and_then(|s| s.get("text"))
+            .map(SzovegErtek::ertelmez);
+        let mut blokkok = match regi {
+            Some(SzovegErtek::Blokkok(blokkok)) => blokkok,
+            Some(SzovegErtek::Hibas(_)) => {
+                hibas.set(true);
+                return Ok(dokumentum.clone());
+            }
+            None => Vec::new(),
+        };
+        if p.torolve {
+            blokkok.clear();
+        } else {
+            let regi_blokk = p.kijelolt.and_then(|index| blokkok.get(index).cloned());
+            let blokk = p.blokk(regi_blokk.as_ref());
+            match p.kijelolt {
+                Some(index) if index < blokkok.len() => blokkok[index] = blokk,
+                _ => blokkok.push(blokk),
+            }
+        }
+        if blokkok.is_empty() {
+            dokumentum
+                .kulcs_torolve(szakasz, "text")?
+                .kulcs_torolve(szakasz, "textactive")
+        } else {
+            dokumentum
+                .ertek_beallitva(szakasz, "text", &sorosit(&blokkok))?
+                .ertek_beallitva(szakasz, "textactive", "1")
+        }
+    });
+    if hibas.get() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "a mentett text érték hibás, nem írtam felül",
+        ));
+    }
+    eredmeny.map(|_| ())
+}

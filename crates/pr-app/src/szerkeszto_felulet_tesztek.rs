@@ -51,6 +51,8 @@ mod param_panel_nagy_kep;
 mod param_panel_zaro;
 #[path = "szerkeszto_retouch_felulet_tesztek.rs"]
 mod retouch;
+#[path = "szerkeszto_szoveg_felulet_tesztek.rs"]
+mod szoveg;
 #[path = "szerkeszto_vorosszem_felulet_tesztek.rs"]
 mod vorosszem;
 
@@ -315,6 +317,7 @@ fn valodi_egeresemenyes_szerkeszto_munkafolyamat_es_kattintaselnyeles() -> Resul
         p.kattint(600.0, 320.0);
         assert!(p.app.get_nezo_nyitva(), "a kattintás ne zárja be a nézőt");
         assert_eq!(p.kezelo.kijeloles.kijelolt(), kijeloles_elotte.as_slice());
+        p.kattint(192.0, 486.0); // Mégse, ha a Szöveg panel megnyílt
 
         // 3. Automatikus szín csempe valódi egérkattintással (181..261, 184..248).
         p.kattint(221.0, 216.0);
@@ -613,22 +616,10 @@ mod vegso_tesztek;
 #[test]
 fn a_szerkeszto_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
     let py_kep_ut = picasapy_referencia_fajl("picasapy-szerkeszto/picasapy-szerkeszto-alap.png")?;
-    let mut py_kep = image::open(&py_kep_ut)
+    let py_kep = image::open(&py_kep_ut)
         .map_err(|h| h.to_string())?
         .into_rgb8();
-    // Egy csempe (Szöveg) nálunk még nem elérhető,
-    // ezért 0,4-es áttetszőséggel halványított, míg a mérce képén aktív. A Vágás és
-    // a Kiegyenesítés a #552, a Retusálás a #596, a Vörösszem a #598 óta már aktív.
-    // Az összevetés előtt csak az inaktívat keverjük a panel (226, 226, 226) hátteréhez.
-    for (cx, cy) in [(100_u32, 248_u32)] {
-        for y in cy..cy + 64 {
-            for x in cx..cx + 80 {
-                let p = py_kep.get_pixel_mut(x, y);
-                p.0 =
-                    p.0.map(|c| (0.4_f32 * f32::from(c) + 0.6_f32 * 226.0).round() as u8);
-            }
-        }
-    }
+    // Minden csempe aktív, ahogy a mérce képén is (Szöveg: #597).
 
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("546-felulethuseg")?;
     let keptar = alap.0.join("keptar");

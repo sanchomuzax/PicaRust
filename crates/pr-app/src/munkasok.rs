@@ -55,6 +55,14 @@ pub struct Munka {
     pub mutat: bool,
 }
 
+/// A megnyitott kép mentett szövegblokkjai és képaláírása (#597).
+pub struct SzovegBetoltes {
+    pub blokkok: Vec<pr_render::lanc::szoveg::SzovegBlokk>,
+    pub aktiv: bool,
+    pub hibas: bool,
+    pub felirat: String,
+}
+
 pub enum Eredmeny {
     Belyegkep {
         id: usize,
@@ -75,6 +83,11 @@ pub enum Eredmeny {
         /// A mentett lánc képre nem került lépései; nem olvasási hiba (#658).
         figyelmeztetes: Option<String>,
         eredeti: Option<crate::szerkeszto::Elonezet>,
+    },
+    /// A megnyitott kép szövegblokkjai a háttérszálról (#597).
+    SzovegBetoltes {
+        foto: PathBuf,
+        betoltes: SzovegBetoltes,
     },
     /// A szerkesztési lánc új előnézete; a felület az id és a verzió alapján szűri. A
     /// `figyelmeztetes` a kész kép képre nem került lépéseit nevezi meg (#658).

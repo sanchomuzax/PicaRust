@@ -1,6 +1,6 @@
 //! A néző nagy képének háttérben történő dekódolása.
 
-use super::{belyegkep, kepterulet, Eredmeny, Foto};
+use super::{belyegkep, kepterulet, Eredmeny, Foto, SzovegBetoltes};
 use crate::belyeg_szerkesztes::Szerkesztesek;
 use crate::hisztogram::nagy_hisztogram_kuldese;
 use crate::naplo;
@@ -40,6 +40,7 @@ pub fn nagy_kep(
     // fel kisebb képet; a méretet még a hívó szálán olvassuk ki
     let cel = kepterulet::utolso();
     std::thread::spawn(move || {
+        let fuggoben_volt = fuggoben_levo_szerkesztes.is_some();
         let betoltes = if let Some(szerkesztes) = fuggoben_levo_szerkesztes {
             Ok(Some(szerkesztes))
         } else {
@@ -83,6 +84,49 @@ pub fn nagy_kep(
             .map(crate::hisztogram::Hisztogram::szamol)
             .map(|hisztogram| hisztogram.kep());
         let hisztogram_foto = foto.clone();
+        if !fuggoben_volt {
+            if let Some((mappa, nev)) = foto.ut.parent().zip(foto.ut.file_name()) {
+                let ini = mappa.join(".picasa.ini");
+                let nev = nev.to_string_lossy();
+                if let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&ini) {
+                    let szakasz = dokumentum.section(&nev);
+                    let ertek = szakasz
+                        .and_then(|s| s.get("text"))
+                        .map(pr_render::lanc::szoveg::SzovegErtek::ertelmez);
+                    let (blokkok, hibas) = match ertek {
+                        Some(pr_render::lanc::szoveg::SzovegErtek::Blokkok(b)) => (b, false),
+                        Some(pr_render::lanc::szoveg::SzovegErtek::Hibas(_)) => (Vec::new(), true),
+                        None => (Vec::new(), false),
+                    };
+                    let _ = ki.send(Eredmeny::SzovegBetoltes {
+                        foto: foto.ut.clone(),
+                        betoltes: SzovegBetoltes {
+                            blokkok,
+                            aktiv: pr_render::lanc::szoveg::aktiv_ertelmezese(
+                                szakasz.and_then(|s| s.get("textactive")),
+                            ),
+                            hibas,
+                            felirat: szakasz
+                                .and_then(|s| s.get("caption"))
+                                .unwrap_or_default()
+                                .to_owned(),
+                        },
+                    });
+                } else {
+                    // Olvashatatlan ini: az előző kép felirata és blokkjai
+                    // nem maradhatnak az új képen, az Alkalmaz tiltott.
+                    let _ = ki.send(Eredmeny::SzovegBetoltes {
+                        foto: foto.ut.clone(),
+                        betoltes: SzovegBetoltes {
+                            blokkok: Vec::new(),
+                            aktiv: false,
+                            hibas: true,
+                            felirat: String::new(),
+                        },
+                    });
+                }
+            }
+        }
         // ha a program közben bezárult, nincs kinek küldeni
         let elment = ki
             .send(Eredmeny::Nagy {

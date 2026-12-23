@@ -16,6 +16,9 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+#[path = "szerkeszto_szoveg_felulet.rs"]
+pub(super) mod szoveg;
+
 /// A panelen kiválasztott képarány a PicasaPy `currentAspect` képlete szerint; 0 a Kézi.
 pub(super) fn aktualis_arany(app: &AppWindow, szerkeszto: &Szerkeszto) -> f64 {
     let vagas = app.global::<VagasAllapot>();
@@ -415,6 +418,9 @@ pub(super) fn esemeny_kezelese(
             let lanc = sz.lanc().to_owned();
             vorosszem_elonezet(app, &sz, munkas, id, eredeti, lanc);
             Some(false)
+        }
+        _ if muvelet == "text" || muvelet.starts_with("text-") => {
+            szoveg::esemeny(app, a, szerkeszto, munkas, id, muvelet, ertek)
         }
         _ => None,
     }

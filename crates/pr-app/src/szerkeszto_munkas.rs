@@ -6,7 +6,7 @@ use crate::szerkeszto::Elonezet;
 use crate::szerkeszto_tar;
 use image::RgbImage;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::{self, Sender};
@@ -48,12 +48,15 @@ impl PartialEq for RenderKepernyoKulcs {
 
 impl Eq for RenderKepernyoKulcs {}
 
+type SzovegMunka = Box<dyn FnOnce(&Path, &str) -> std::io::Result<()> + Send>;
+
 struct MentesMunka {
     id: usize,
     foto: PathBuf,
     mentes_sorszam: u64,
     lanc: String,
     crop: Option<String>,
+    szoveg: Option<SzovegMunka>,
 }
 
 /// Próbához: az ilyen nevű fotó vágási javaslatainak számolása összeomlik.
@@ -259,7 +262,8 @@ impl SzerkesztoMunkas {
         });
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-            while let Ok(munka) = mentes_be.recv() {
+            while let Ok(mut munka) = mentes_be.recv() {
+                let szoveg = munka.szoveg.take();
                 #[cfg(test)]
                 if let Some((feloldas, elert)) = mentes_kapu_szalu
                     .lock()
@@ -270,8 +274,9 @@ impl SzerkesztoMunkas {
                     let _ = feloldas.recv();
                 }
                 // az összeomló mentés hibaként jelenik meg, a szál tovább él (#658)
-                let eredmeny = catch_unwind(AssertUnwindSafe(|| mentes_vegrehajtasa(&munka)))
-                    .unwrap_or_else(|_| Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()));
+                let eredmeny =
+                    catch_unwind(AssertUnwindSafe(|| mentes_vegrehajtasa(&munka, szoveg)))
+                        .unwrap_or_else(|_| Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()));
                 let ini = munka.foto.parent().map_or_else(
                     || PathBuf::from(".picasa.ini"),
                     |mappa| mappa.join(".picasa.ini"),
@@ -440,6 +445,18 @@ impl SzerkesztoMunkas {
         lanc: String,
         crop: Option<String>,
     ) {
+        self.mentes_szoveggel(id, foto, mentes_sorszam, lanc, crop, None);
+    }
+
+    pub(crate) fn mentes_szoveggel(
+        &self,
+        id: usize,
+        foto: &Foto,
+        mentes_sorszam: u64,
+        lanc: String,
+        crop: Option<String>,
+        szoveg: Option<SzovegMunka>,
+    ) {
         if let Ok(mut darab) = self.mentes_fuggoben.darab.lock() {
             *darab += 1;
         } else {
@@ -453,6 +470,7 @@ impl SzerkesztoMunkas {
                 mentes_sorszam,
                 lanc,
                 crop,
+                szoveg,
             })
             .is_err()
         {
@@ -534,7 +552,7 @@ fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::V
 }
 
 /// A lánc és a vágás kiírása a kép `.picasa.ini` szakaszába.
-fn mentes_vegrehajtasa(munka: &MentesMunka) -> Result<(), String> {
+fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Result<(), String> {
     #[cfg(test)]
     assert!(
         !munka.lanc.contains(szerkeszto_tar::TESZT_OSSZEOMLAS),
@@ -548,6 +566,7 @@ fn mentes_vegrehajtasa(munka: &MentesMunka) -> Result<(), String> {
     match (ini, szakasz) {
         (Some(ini), Some(szakasz)) => {
             crate::szerkeszto::filters_mentese(&ini, &szakasz, &munka.lanc, munka.crop.as_deref())
+                .and_then(|()| szoveg.map_or(Ok(()), |f| f(&ini, &szakasz)))
                 .map_err(|hiba| hiba.to_string())
         }
         _ => Err("a kép elérési útjából nem állítható elő az ini-szakasz".to_owned()),

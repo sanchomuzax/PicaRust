@@ -508,7 +508,7 @@ fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
             assert_eq!(*kep.get_pixel(141, 385), Rgb([226, 226, 226]));
             assert_eq!(*kep.get_pixel(149, 372), Rgb([205, 205, 205]));
 
-            // 4. Engedélyezett ("Vágás", x=37, y=120 és "Jó napom van", y=184) vs letiltott ("Szöveg", x=118, y=248; a Retusálás a #596 óta élő) csempeikon kontraszt (#552).
+            // 4. Engedélyezett csempék ikonkontrasztja ("Vágás", x=37, y=120; "Jó napom van", y=184; "Szöveg", x=118, y=248, a #597 óta élő).
             fn min_fenyero(kep: &image::RgbImage, x0: u32, y0: u32) -> u8 {
                 (y0..y0 + 30)
                     .flat_map(|y| (x0..x0 + 44).map(move |x| *kep.get_pixel(x, y)))
@@ -520,8 +520,8 @@ fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
             let jonap_min = min_fenyero(&kep, 37, 184);
             let szoveg_min = min_fenyero(&kep, 118, 248);
             assert!(
-                vagas_min + 30 < szoveg_min && jonap_min + 30 < szoveg_min,
-                "a letiltott csempe nem szürkébb: vágás={vagas_min}, jó napom van={jonap_min}, szöveg={szoveg_min}"
+                szoveg_min < vagas_min + 30 && szoveg_min < jonap_min + 30,
+                "a Szöveg csempe nem engedélyezett kontrasztú: vágás={vagas_min}, jó napom van={jonap_min}, szöveg={szoveg_min}"
             );
             Ok(())
         })

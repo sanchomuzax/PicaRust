@@ -172,6 +172,16 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
+        Eredmeny::SzovegBetoltes { foto, betoltes } => {
+            let aktualis = allapot
+                .borrow()
+                .nezett
+                .and_then(|id| allapot.borrow().fotok.get(id).map(|f| f.ut.clone()));
+            if aktualis.as_deref() == Some(foto.as_path()) {
+                nezo_vagas_felulet::szoveg::betoltve(app, &foto, betoltes);
+            }
+            None
+        }
         Eredmeny::SzerkesztoKep {
             id,
             verzio,
@@ -237,6 +247,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 mentes_sorszam,
                 eredmeny.is_ok(),
             );
+            nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, eredmeny.is_ok());
             if let Err(hiba) = eredmeny {
                 naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
                 app.global::<HibasavAllapot>()
@@ -492,6 +503,7 @@ pub(super) fn bekot_visszahivasok(
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
         esc_szerkeszto.borrow_mut().uresre();
+        nezo_vagas_felulet::szoveg::kep_bezarva(&app);
         frissit_effekt_param_panel(&app, &esc_szerkeszto.borrow());
         nezo_vagas_felulet::vagas_allapot_szinkron(&app, &mut esc_szerkeszto.borrow_mut(), None);
         app.set_szerkeszto_allapot(esc_szerkeszto.borrow().feluleti_allapot());
