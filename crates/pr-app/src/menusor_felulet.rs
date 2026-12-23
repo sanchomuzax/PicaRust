@@ -72,6 +72,7 @@ pub enum Parancs {
     DuplikatumKezeles,
     LemezrolTorles,
     MentesMasolat(bool),
+    Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -83,6 +84,7 @@ struct ProgramAllapot {
     van_kep: bool,
     van_kijeloles: bool,
     nezo_video: bool,
+    diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
     album_nezet: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
@@ -116,6 +118,7 @@ impl ProgramAllapot {
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
+            diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
@@ -156,6 +159,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
+        "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -247,6 +251,10 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
         Parancs::MentesMasolat(_) => allapot.van_kijeloles,
+        // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
+        Parancs::Atnevezes => {
+            !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
+        }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::DuplikatumKezeles => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
@@ -472,7 +480,7 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
         szovegmezo_fokuszban: false,
         keresomezo_fokuszban: false,
         kereses_aktiv: false,
-        diavetites_fut: false,
+        diavetites_fut: allapot.diavetites_fut,
         aktiv_konyvtari_mappa: true,
         van_nyitott_projektlap: false,
         aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
@@ -501,6 +509,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UjAlbum => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(true),
         Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
+        Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),

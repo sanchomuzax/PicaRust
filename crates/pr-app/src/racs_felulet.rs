@@ -173,6 +173,7 @@ pub(crate) enum FeluletiEsemeny {
     /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből; igaz értékkel
     /// Fájl > Új album (#602).
     AthelyezesUjMappaba(bool),
+    AtnevezesKerelem,
     /// Az új mappa ablakának zene `Tallózás…` gombja.
     AthelyezesZeneTallozas,
     RejtettKepekKapcsolo,
@@ -312,6 +313,7 @@ impl Kezelo {
     /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
     /// kijelölésjelzés és az oszlopszám.
     pub(super) fn racs_utem(&mut self, app: &AppWindow) {
+        self.atnevezes_utem(app);
         // a keresés utáni visszagörgetés erre a jelzőre vár
         app.set_racs_tartalom(self.allapot.borrow().teljes_magassag());
         self.kereso_utem(app);
@@ -472,6 +474,7 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
+                FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
