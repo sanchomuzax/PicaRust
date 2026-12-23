@@ -292,21 +292,28 @@ fn a_jobb_kameraoszlop_nem_tordel_csak_a_vegen_rovidul() -> Result<(), String> {
             p.app.get_hisztogram_kep().to_rgb8().is_some()
         })?;
 
-        let (id, foto, megnyitas_sorszam) = megnyitott_foto(&p)?;
-        let _ = feldolgoz_eredmenyt(
-            &p.app,
-            &p.kezelo.allapot,
-            &p.kezelo.szerkeszto,
-            p.kezelo.szerkeszto_munkas.as_ref(),
+        let (_, foto, megnyitas_sorszam) = megnyitott_foto(&p)?;
+        for eredmeny in [
             Eredmeny::NagyHisztogram {
-                id,
+                megnyitas_sorszam,
+                foto: foto.clone(),
+                kep: szines_hisztogram(HATTER),
+            },
+            Eredmeny::KameraAdat {
                 megnyitas_sorszam,
                 foto,
-                kep: szines_hisztogram(HATTER),
-                kamera_adat_bal: "NIKON D850\nFókusztávolság: 35.0 mm".to_owned(),
-                kamera_adat_jobb: "30.0 s nagyon hosszú záridő\nf/2.8".to_owned(),
+                bal: "NIKON D850\nFókusztávolság: 35.0 mm".to_owned(),
+                jobb: "30.0 s nagyon hosszú záridő\nf/2.8".to_owned(),
             },
-        );
+        ] {
+            let _ = feldolgoz_eredmenyt(
+                &p.app,
+                &p.kezelo.allapot,
+                &p.kezelo.szerkeszto,
+                p.kezelo.szerkeszto_munkas.as_ref(),
+                eredmeny,
+            );
+        }
         let kep = p.rajzol();
         // A kamerasáv a dobozban (13, 82)-nél kezdődik, a sorok 1 képponttal lejjebb, 15
         // képpontonként követik egymást: a második sor a sáv 16-29. sora.
@@ -442,28 +449,21 @@ fn az_azonositocsere_utan_a_futo_render_kepe_es_hisztogramja_egyutt_erkezik() ->
         assert_eq!(p.kezelo.allapot.borrow().nezett, Some(1));
         assert_eq!(p.kezelo.szerkeszto.borrow().kep_id(), Some(1));
 
-        // a render még a régi sorszámmal (0) válaszol: előbb a kép, utána a hisztogramja
+        // a render még a régi sorszámmal (0) válaszol: a kép a hisztogramjával egy üzenetben
         let szin = Rgb([30, 200, 60]);
-        for eredmeny in [
+        let _ = feldolgoz_eredmenyt(
+            &p.app,
+            &p.kezelo.allapot,
+            &p.kezelo.szerkeszto,
+            p.kezelo.szerkeszto_munkas.as_ref(),
             Eredmeny::SzerkesztoKep {
                 id: 0,
                 verzio,
                 kep: Ok(RgbImage::from_pixel(8, 6, Rgb([10, 20, 30])).into()),
                 figyelmeztetes: None,
+                hisztogram: Some(szines_hisztogram(szin)),
             },
-            Eredmeny::SzerkesztoHisztogram {
-                verzio,
-                kep: szines_hisztogram(szin),
-            },
-        ] {
-            let _ = feldolgoz_eredmenyt(
-                &p.app,
-                &p.kezelo.allapot,
-                &p.kezelo.szerkeszto,
-                p.kezelo.szerkeszto_munkas.as_ref(),
-                eredmeny,
-            );
-        }
+        );
         let nezo_kep = p.app.get_nezo_kep().size();
         assert_eq!(
             (nezo_kep.width, nezo_kep.height),

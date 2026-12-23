@@ -1,4 +1,4 @@
-cameraCellRight text='' lineCount=1 truncated=False height=14.0 implicitHeight=14.0
+cameraCellRight text='ISO: 100' lineCount=1 truncated=False height=14.0 implicitHeight=14.0
 cameraCellLeft text='(35 milliméteressel egyenértékű: 24 mm)' lineCount=2 truncated=False height=28.0 implicitHeight=28.0
 cameraCellRight text='f/2.8' lineCount=1 truncated=False height=14.0 implicitHeight=14.0
 cameraCellLeft text='Fókusztávolság: 35.0 mm' lineCount=1 truncated=False height=14.0 implicitHeight=14.0

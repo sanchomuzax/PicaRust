@@ -5,10 +5,12 @@ use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::munkasok::Eredmeny;
 use image::{imageops, ImageFormat, Rgb, RgbImage};
 use pr_thumbs::belyegkep::Pixelek;
-use slint::PhysicalSize;
-use std::cell::RefCell;
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use std::io::Write;
 
+#[path = "hisztogram_allapot_tesztek.rs"]
+mod allapot;
 #[path = "hisztogram_panel_tesztek.rs"]
 mod panel;
 
@@ -16,6 +18,8 @@ const ABLAKMAGASSAGOK: [u32; 3] = [675, 680, 685];
 const DOBOZ_SZELESSEG: u32 = 238;
 const DOBOZ_MAGASSAG: u32 = 144;
 const GEOMETRIA_TURES: u32 = 3;
+/// A doboz 1 képpontos keretének színe (`hisztogram.slint`).
+const KERETSZIN: [u8; 3] = [0xb5, 0xb5, 0xb5];
 /// A doboz fejlécsávja: a felső széltől a hisztogram tetejéig (25 képpont), a címmel és a
 /// környezetével. A hiányzó cím itt 10% körüli, az 1 képponttal elcsúszott 11% körüli eltérés;
 /// a betűk szűk sávja (213x15) azonos helyen is 5,7%, a Qt és a Slint betűsimítása miatt.
@@ -26,6 +30,72 @@ fn sotet_keppontok(kep: &RgbImage) -> usize {
     kep.pixels()
         .filter(|keppont| keppont.0.iter().all(|csatorna| *csatorna < 150))
         .count()
+}
+
+/// A leghosszabb összefüggő futás kezdete és hossza.
+fn leghosszabb_futas(jelek: impl Iterator<Item = bool>) -> (u32, u32) {
+    let (mut legjobb, mut kezdet, mut hossz) = ((0, 0), 0, 0);
+    for (hely, jel) in jelek.enumerate() {
+        if !jel {
+            hossz = 0;
+            continue;
+        }
+        if hossz == 0 {
+            kezdet = hely as u32;
+        }
+        hossz += 1;
+        if hossz > legjobb.1 {
+            legjobb = (kezdet, hossz);
+        }
+    }
+    legjobb
+}
+
+/// A hisztogramdoboz helye és mérete a kirajzolt képről mérve (x, y, szélesség, magasság): a
+/// 280 képpont széles szerkesztőpanelen a doboz keretszínű, hosszú vízszintes és függőleges
+/// élei adják. Így a doboz elcsúszása vagy átméretezése a mért értéken látszik.
+fn doboz_a_keprol(kep: &RgbImage) -> Result<(u32, u32, u32, u32), String> {
+    let keret = |x: u32, y: u32| kep.get_pixel(x, y).0 == KERETSZIN;
+    let panel_szel = kep.width().min(280);
+    let sorok = (0..kep.height())
+        .filter(|&y| leghosszabb_futas((0..panel_szel).map(|x| keret(x, y))).1 >= 200)
+        .collect::<Vec<_>>();
+    let oszlopok = (0..panel_szel)
+        .filter(|&x| leghosszabb_futas((0..kep.height()).map(|y| keret(x, y))).1 >= 100)
+        .collect::<Vec<_>>();
+    match (sorok.as_slice(), oszlopok.as_slice()) {
+        (&[teto, alj], &[bal, jobb]) => Ok((bal, teto, jobb - bal + 1, alj - teto + 1)),
+        _ => Err(format!(
+            "a hisztogramdoboz kerete nem mérhető a képről: élsorok {sorok:?}, éloszlopok {oszlopok:?}"
+        )),
+    }
+}
+
+/// A látható nagy képből számolt görbe: ennek kell a dobozban állnia.
+fn lathato_kep_gorbeje(proba: &Proba) -> Result<Vec<u8>, String> {
+    let kep = proba.app.get_nezo_kep();
+    let puffer = kep.to_rgb8().ok_or("nincs látható nagy kép")?;
+    let mut rgb = Vec::with_capacity(puffer.as_slice().len() * 3);
+    for pixel in puffer.as_slice() {
+        rgb.extend([pixel.r, pixel.g, pixel.b]);
+    }
+    let pixelek = Pixelek {
+        szel: puffer.width(),
+        mag: puffer.height(),
+        rgb,
+    };
+    Ok(crate::hisztogram::Hisztogram::szamol(&pixelek).kep().rgb)
+}
+
+/// Egy háttéreredmény a néző feldolgozóján át, ahogy a felület ütemében érkezne.
+fn erkezik(proba: &Proba, eredmeny: Eredmeny) {
+    let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
+        &proba.app,
+        &proba.kezelo.allapot,
+        &proba.kezelo.szerkeszto,
+        proba.kezelo.szerkeszto_munkas.as_ref(),
+        eredmeny,
+    );
 }
 
 fn picasapy_doboz_geometria(magassag: u32) -> Result<(u32, u32, u32, u32), String> {
@@ -171,9 +241,8 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
                 .map_err(|hiba| hiba.to_string())?
                 .into_rgb8();
             let picasapy = picasapy_doboz_geometria(magassag)?;
-            // A Slint-elrendezésből számított saját geometria: 20 px balról,
-            // a néző aljától 148 px, a néző pedig 105 px-re végződik az ablaktól.
-            let pica_rust = (20, magassag - 253, DOBOZ_SZELESSEG, DOBOZ_MAGASSAG);
+            // a PicaRust doboza a kirajzolt képről mérve, nem az elrendezés képletéből
+            let pica_rust = doboz_a_keprol(&kepernyo)?;
             if kepernyo.dimensions() != (1000, magassag)
                 || py_kepernyo.width() < picasapy.0 + picasapy.2
                 || py_kepernyo.height() < picasapy.1 + picasapy.3
@@ -200,8 +269,8 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
                 &kepernyo,
                 pica_rust.0,
                 pica_rust.1,
-                DOBOZ_SZELESSEG,
-                DOBOZ_MAGASSAG,
+                pica_rust.2,
+                pica_rust.3,
             )
             .to_image();
             let picasapy_doboz = imageops::crop_imm(
@@ -242,10 +311,13 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
             let arany = elteres.eltero_pixel as f64 / elteres.osszes_pixel as f64;
             writeln!(
                 std::io::stdout(),
-                "FELULETHUSEG: hisztogram_nezo_{magassag} terulet={},{},{DOBOZ_SZELESSEG}x{DOBOZ_MAGASSAG} kuszob=64 eltero={}/{}",
+                "FELULETHUSEG: hisztogram_nezo_{magassag} terulet={},{},{}x{} kuszob=64 eltero={}/{}",
                 pica_rust.0,
                 pica_rust.1,
-                elteres.eltero_pixel, elteres.osszes_pixel
+                pica_rust.2,
+                pica_rust.3,
+                elteres.eltero_pixel,
+                elteres.osszes_pixel
             )
             .map_err(|hiba| hiba.to_string())?;
             assert!(
@@ -261,55 +333,63 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
         proba.varj("visszaméretezés a szerkesztés próbájához", |p| {
             p.rajzol().dimensions() == (1000, 680)
         })?;
-        let elotte = hisztogram_pixelei(&proba)?;
-        proba.huz(109.0, 350.0, 165.0, 350.0);
+        assert_eq!(
+            hisztogram_pixelei(&proba)?,
+            lathato_kep_gorbeje(&proba)?,
+            "megnyitás után a doboz a látható kép görbéjét mutatja"
+        );
+
+        // Folyamatos húzás a Derítőfény csúszkán, lenyomva tartott gombbal: minden megállónál
+        // új közbenső kép jelenik meg, és a doboz görbéje ebből a képből számolt görbe.
+        let hely = |x: f32| LogicalPosition::new(x, 350.0);
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position: hely(109.0) });
+        proba.app.window().dispatch_event(WindowEvent::PointerPressed {
+            position: hely(109.0),
+            button: PointerEventButton::Left,
+        });
+        for x in [128.0, 147.0, 165.0] {
+            let elotte = hisztogram_pixelei(&proba)?;
+            proba
+                .app
+                .window()
+                .dispatch_event(WindowEvent::PointerMoved { position: hely(x) });
+            proba.kezelo.utem(&proba.app);
+            proba.varj("húzás közben a közbenső kép görbéje megérkezik", |p| {
+                hisztogram_pixelei(p).is_ok_and(|pixelek| pixelek != elotte)
+            })?;
+            assert_eq!(
+                hisztogram_pixelei(&proba)?,
+                lathato_kep_gorbeje(&proba)?,
+                "húzás közben ({x} px) a görbe a megjelenő közbenső képé"
+            );
+        }
+        proba.app.window().dispatch_event(WindowEvent::PointerReleased {
+            position: hely(165.0),
+            button: PointerEventButton::Left,
+        });
+        proba.kezelo.utem(&proba.app);
         proba.varj("a Derítőfény csúszka megváltozik", |p| {
             p.app.get_szerkeszto_allapot().deritofeny > 0.49
         })?;
-        let utana = RefCell::new(elotte.clone());
-        proba.varj("szerkesztés után frissül a hisztogram", |p| {
-            if let Ok(pixelek) = hisztogram_pixelei(p) {
-                if pixelek != elotte {
-                    *utana.borrow_mut() = pixelek;
-                    return true;
-                }
-            }
-            false
+        proba.varj("a húzás végén is a látható kép görbéje áll a dobozban", |p| {
+            hisztogram_pixelei(p).ok() == lathato_kep_gorbeje(p).ok()
         })?;
-        assert_ne!(
-            elotte,
-            utana.into_inner(),
-            "a szerkesztett kép új hisztogramot kapjon"
-        );
 
         let jelenlegi_gorbe = hisztogram_pixelei(&proba)?;
-        let (foto_id, foto, kep_sorszam) = {
-            let allapot = proba.kezelo.allapot.borrow();
-            let id = allapot.nezett.ok_or("nincs nyitott kép")?;
-            let foto = allapot
-                .fotok
-                .get(id)
-                .cloned()
-                .ok_or("a megnyitott kép hiányzik a modellből")?;
-            (id, foto, allapot.nagy_kep_sorszam())
-        };
+        let (_, foto, kep_sorszam) = megnyitott_foto(&proba)?;
         let regi_kep_sorszam = kep_sorszam
             .checked_sub(1)
             .ok_or("a megnyitás nem adott sorszámot a késői esemény próbájához")?;
-        let regi_keperedmeny = Eredmeny::NagyHisztogram {
-            id: foto_id,
-            megnyitas_sorszam: regi_kep_sorszam,
-            foto,
-            kep: hamis_hisztogram(),
-            kamera_adat_bal: String::new(),
-            kamera_adat_jobb: String::new(),
-        };
-        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
-            &proba.app,
-            &proba.kezelo.allapot,
-            &proba.kezelo.szerkeszto,
-            proba.kezelo.szerkeszto_munkas.as_ref(),
-            regi_keperedmeny,
+        erkezik(
+            &proba,
+            Eredmeny::NagyHisztogram {
+                megnyitas_sorszam: regi_kep_sorszam,
+                foto,
+                kep: hamis_hisztogram(),
+            },
         );
         assert_eq!(
             jelenlegi_gorbe,
@@ -317,30 +397,6 @@ fn a_hisztogram_a_valodi_megnyitasi_utban_es_harom_ablakmagassagnal_egyezik() ->
             "egy korábbi kép hisztogramja nem írhatja felül az aktuálist"
         );
 
-        let szerkeszto_verzio = {
-            let szerkeszto = proba.kezelo.szerkeszto.borrow();
-            szerkeszto.kep_id().ok_or("nincs aktív szerkesztőkép")?;
-            szerkeszto.verzio()
-        };
-        let regi_szerkeszto_verzio = szerkeszto_verzio
-            .checked_sub(1)
-            .ok_or("a szerkesztő nem adott verziót a késői esemény próbájához")?;
-        let regi_szerkeszto_eredmeny = Eredmeny::SzerkesztoHisztogram {
-            verzio: regi_szerkeszto_verzio,
-            kep: hamis_hisztogram(),
-        };
-        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
-            &proba.app,
-            &proba.kezelo.allapot,
-            &proba.kezelo.szerkeszto,
-            proba.kezelo.szerkeszto_munkas.as_ref(),
-            regi_szerkeszto_eredmeny,
-        );
-        assert_eq!(
-            jelenlegi_gorbe,
-            hisztogram_pixelei(&proba)?,
-            "egy korábbi szerkesztőverzió hisztogramja nem írhatja felül az aktuálist"
-        );
         Ok(())
     })
     .join()
@@ -411,7 +467,7 @@ fn a_picasapybol_mert_exif_adat_es_a_kameraoszlopok_megegyeznek() -> Result<(), 
             .map_err(|hiba| hiba.to_string())?
             .into_rgb8();
         let py_doboz = picasapy_doboz_geometria(680)?;
-        let rust_doboz = (20, 427, DOBOZ_SZELESSEG, DOBOZ_MAGASSAG);
+        let rust_doboz = doboz_a_keprol(&kepernyo)?;
         let rust_kamera =
             imageops::crop_imm(&kepernyo, rust_doboz.0 + 13, rust_doboz.1 + 82, 213, 41).to_image();
         let py_kamera =
@@ -457,19 +513,22 @@ fn a_nagy_hisztogram_es_a_kameraadat_eszkoznyitas_utan_is_megerkezik() -> Result
             .borrow_mut()
             .set_aktiv_eszkoz("crop");
 
-        let (id, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
-        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
-            &proba.app,
-            &proba.kezelo.allapot,
-            &proba.kezelo.szerkeszto,
-            proba.kezelo.szerkeszto_munkas.as_ref(),
+        let (_, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
+        erkezik(
+            &proba,
             Eredmeny::NagyHisztogram {
-                id,
+                megnyitas_sorszam,
+                foto: foto.clone(),
+                kep: szines_hisztogram(Rgb([20, 220, 40])),
+            },
+        );
+        erkezik(
+            &proba,
+            Eredmeny::KameraAdat {
                 megnyitas_sorszam,
                 foto,
-                kep: szines_hisztogram(Rgb([20, 220, 40])),
-                kamera_adat_bal: "NIKON D850".to_owned(),
-                kamera_adat_jobb: "1/2 s".to_owned(),
+                bal: "NIKON D850".to_owned(),
+                jobb: "1/2 s".to_owned(),
             },
         );
         assert_eq!(
@@ -483,91 +542,4 @@ fn a_nagy_hisztogram_es_a_kameraadat_eszkoznyitas_utan_is_megerkezik() -> Result
     })
     .join()
     .map_err(|_| "az eszköznyitási próba szála pánikolt".to_owned())?
-}
-
-#[test]
-fn a_kesve_erkezo_nyitasi_hisztogram_nem_ir_felul_frissebb_szerkesztesi_gorbet(
-) -> Result<(), String> {
-    std::thread::spawn(|| -> Result<(), String> {
-        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("611-hisztogram-sorrend")?;
-        let album = alap.0.join("album");
-        let kep = meresi_minta();
-        let foto = foto_iras(&album.join("minta.png"), &kep, ImageFormat::Png)?;
-        let mut proba = Proba::uj(&album, &[foto])?;
-        let _ = proba.rajzol();
-        kepernyo_megnyitasa(&mut proba)?;
-        proba.varj("a nyitási hisztogram megérkezik", |p| {
-            p.app.get_hisztogram_kep().to_rgb8().is_some()
-        })?;
-
-        let verzio = {
-            let mut szerkeszto = proba.kezelo.szerkeszto.borrow_mut();
-            if szerkeszto.kep_id().is_none() {
-                return Err("nincs aktív szerkesztőkép".to_owned());
-            }
-            szerkeszto.render_verzio_novelese()
-        };
-        let lathato_szerkesztett_szin = [220, 20, 40];
-        proba.app.set_hisztogram_kep(crate::racsmodell::kep_slintbe(
-            &szines_hisztogram(Rgb(lathato_szerkesztett_szin)),
-        ));
-
-        let (id, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
-        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
-            &proba.app,
-            &proba.kezelo.allapot,
-            &proba.kezelo.szerkeszto,
-            proba.kezelo.szerkeszto_munkas.as_ref(),
-            Eredmeny::NagyHisztogram {
-                id,
-                megnyitas_sorszam,
-                foto,
-                kep: szines_hisztogram(Rgb([20, 220, 40])),
-                kamera_adat_bal: "NIKON D850".to_owned(),
-                kamera_adat_jobb: "1/2 s".to_owned(),
-            },
-        );
-        assert_eq!(
-            hisztogram_elso_pixel(&proba)?,
-            lathato_szerkesztett_szin,
-            "a függő szerkesztési renderkérés mellett érkező nyitási görbe nem írhatja felül a képernyőn látható görbét"
-        );
-
-        let friss = szines_hisztogram(Rgb([220, 20, 40]));
-        let friss_szin = lathato_szerkesztett_szin;
-        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
-            &proba.app,
-            &proba.kezelo.allapot,
-            &proba.kezelo.szerkeszto,
-            proba.kezelo.szerkeszto_munkas.as_ref(),
-            Eredmeny::SzerkesztoHisztogram { verzio, kep: friss },
-        );
-        assert_eq!(hisztogram_elso_pixel(&proba)?, friss_szin);
-
-        let (id, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
-        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
-            &proba.app,
-            &proba.kezelo.allapot,
-            &proba.kezelo.szerkeszto,
-            proba.kezelo.szerkeszto_munkas.as_ref(),
-            Eredmeny::NagyHisztogram {
-                id,
-                megnyitas_sorszam,
-                foto,
-                kep: szines_hisztogram(Rgb([20, 220, 40])),
-                kamera_adat_bal: "NIKON D850".to_owned(),
-                kamera_adat_jobb: "1/2 s".to_owned(),
-            },
-        );
-        assert_eq!(
-            hisztogram_elso_pixel(&proba)?,
-            friss_szin,
-            "a késői nyitási görbe nem írhatja felül a frissebb szerkesztési görbét"
-        );
-        assert_eq!(proba.app.get_kamera_adat_bal().as_str(), "NIKON D850");
-        assert_eq!(proba.app.get_kamera_adat_jobb().as_str(), "1/2 s");
-        Ok(())
-    })
-    .join()
-    .map_err(|_| "a késői eredményt vizsgáló próba szála pánikolt".to_owned())?
 }

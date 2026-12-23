@@ -60,7 +60,8 @@ def keptar_keszit(gyoker: Path, _picasapy: Path):
         exif_ifd = exif.get_ifd(0x8769)
         exif_ifd[0x829A] = TiffImagePlugin.IFDRational(2, 5)
         exif_ifd[0x829D] = TiffImagePlugin.IFDRational(28, 10)
-        exif_ifd[0x8827] = (100, 200)
+        # egyértékű ISO: a többértékűt a PicasaPy kihagyja (ld. `kamera_exif_picasapy.py`)
+        exif_ifd[0x8827] = 100
         exif_ifd[0x920A] = TiffImagePlugin.IFDRational(35, 1)
         exif_ifd[0xA405] = 24
         exif[0x8769] = exif_ifd
@@ -69,6 +70,38 @@ def keptar_keszit(gyoker: Path, _picasapy: Path):
     ido = 1_700_000_000
     os.utime(ut, (ido, ido))
     return kepek
+
+
+#: A ritkítás mérőképei: 500 000 képpontig minden képpont számít, fölötte minden n-edik.
+RITKITAS_MERETEK = ((1000, 500), (1000, 600), (2000, 1500))
+
+
+def ritkitas_minta(szel: int, mag: int):
+    """Olyan kép, amelynek görbéjéből kiolvasható, mely képpontok számítanak: a vörös a
+    képpont 4-es maradékait, a zöld 64 oszlopsávot, a kék 80 sorsávot kódol. A sávok
+    binje nem telik be, ezért az értékük a mintavett képpontok számát is elárulja."""
+    import numpy as np
+
+    y, x = np.mgrid[0:mag, 0:szel]
+    kep = np.empty((mag, szel, 3), dtype=np.uint8)
+    kep[:, :, 0] = 10 + 16 * (x % 4) + 64 * (y % 4)
+    kep[:, :, 1] = 4 * (x * 64 // szel)
+    kep[:, :, 2] = 3 * (y * 80 // mag)
+    return kep
+
+
+def ritkitas_merese(kimenet: Path) -> None:
+    from picasapy.app.histogram_helper import compute_rgb_histogram
+
+    sorok = []
+    for szel, mag in RITKITAS_MERETEK:
+        meres = compute_rgb_histogram(ritkitas_minta(szel, mag))
+        for csatorna in ("r", "g", "b"):
+            for index, ertek in enumerate(meres[csatorna]):
+                if ertek:
+                    sorok.append(f"{szel}x{mag}\t{csatorna}\t{index}\t{ertek:.17g}\n")
+    (kimenet / "ritkitas-meres.tsv").write_text("".join(sorok), encoding="utf-8")
+    print(f"picasapy_ritkitas sorok={len(sorok)}")
 
 
 def varj(qt_app, feltetel, leiras: str, masodperc: float = 10.0):
@@ -125,8 +158,12 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         encoding="utf-8",
     )
 
+    ritkitas_merese(kimenet)
+
     racs.keptar_keszit = keptar_keszit
     app_mod, state, qt_app, ablak = talca._alkalmazas_felepit(picasapy, munka)
+    # az ablak minimális magassága a rácsban és nyitott nézővel (`Main.qml` `minimumHeight`)
+    minimumok = {"racs": {round(ablak.minimumHeight())}, "nezo": set()}
     if EXIF_MINTA:
         from picasapy.metadata.reader import _camera
 
@@ -205,6 +242,7 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             adat = doboz.property("histogramData")
             if not adat or len(adat.get("r", [])) != 256:
                 raise RuntimeError("a PicasaPy hisztogram nem töltődött be")
+            minimumok["nezo"].add(round(ablak.minimumHeight()))
 
             kep = racs._var_allando_kepre(qt_app, ablak)
             cel_kep = kimenet / f"picasapy-hisztogram-{magassag}.png"
@@ -255,6 +293,13 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
                 lambda: not bool(viewer.property("visible")),
                 "vissza a rácsba",
             )
+        if any(len(ertekek) != 1 for ertekek in minimumok.values()):
+            raise RuntimeError(f"az ablak minimális magassága nem állandó: {minimumok}")
+        (kimenet / "ablak-minimum.txt").write_text(
+            "".join(f"{nev} {min(ertekek)}\n" for nev, ertekek in minimumok.items()),
+            encoding="utf-8",
+        )
+        print(f"picasapy_ablak_minimum={minimumok}")
     finally:
         state.controller.shutdown()
         state.screen_capture_controller.shutdown()

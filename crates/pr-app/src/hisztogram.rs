@@ -3,10 +3,12 @@
 use std::sync::mpsc::Sender;
 
 use pr_thumbs::belyegkep::Pixelek;
-use slint::{Image, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, VecModel};
 
-use crate::munkasok::Eredmeny;
-use crate::{AppWindow, KameraInfoSor};
+use crate::munkasok::{Eredmeny, Foto};
+use crate::racsmodell::{kep_slintbe, Allapot};
+use crate::szerkeszto::Szerkeszto;
+use crate::{AppWindow, HisztogramAllapot, KameraInfoSor};
 
 const BIN_DB: usize = 256;
 const BELSO_MAG: usize = 70;
@@ -157,35 +159,40 @@ fn kever(maszk: usize) -> [u8; 3] {
     })
 }
 
+/// A kameraadat két oszlopa a PicasaPy `camera_summary_text` szabályai szerint. A PicasaPy a
+/// nullától különböző értéket írja ki, a negatívat is (mérve: `-6.7 mm`, `-0.0 s`, `f/-1.7`,
+/// `ISO: -100`); a záridő 0 és 1 másodperc között tört, egyébként egy tizedes.
 pub(crate) fn kamera_oszlopok(adat: &pr_meta::kamera::KameraAdatok) -> (String, String) {
     let mut bal = Vec::new();
     let mut jobb = Vec::new();
     if let Some(nev) = &adat.nev {
         bal.push(nev.clone());
     }
-    if let Some(mm) = adat.fokusztav_mm.filter(|ertek| *ertek > 0.0) {
+    if let Some(mm) = adat.fokusztav_mm.filter(|ertek| *ertek != 0.0) {
         bal.push(format!("Fókusztávolság: {mm:.1} mm"));
     }
     if let Some(mm) = adat.fokusztav_35mm {
         bal.push(format!("(35 milliméteressel egyenértékű: {mm} mm)"));
     }
-    if let Some(sec) = adat.expozicio_masodperc.filter(|ertek| *ertek > 0.0) {
-        jobb.push(if sec < 1.0 {
+    if let Some(sec) = adat.expozicio_masodperc.filter(|ertek| *ertek != 0.0) {
+        jobb.push(if sec > 0.0 && sec < 1.0 {
             format!("1/{} s", (1.0 / sec).round_ties_even() as u64)
         } else {
             format!("{sec:.1} s")
         });
     }
-    if let Some(f) = adat.rekesz.filter(|ertek| *ertek > 0.0) {
+    if let Some(f) = adat.rekesz.filter(|ertek| *ertek != 0.0) {
         jobb.push(format!("f/{f:.1}"));
     }
-    if let Some(iso) = adat.iso {
+    if let Some(iso) = adat.iso.filter(|ertek| *ertek != 0) {
         jobb.push(format!("ISO: {iso:2}"));
     }
     (bal.join("\n"), jobb.join("\n"))
 }
 
-/// Az elkészült előnézetet, utána a hisztogramját küldi el; hamis, ha a fogadó már bezárult.
+/// Az elkészült előnézet a görbéjével egy üzenetben megy ki, ahogy a PicasaPy is egy munkában
+/// adja a kettőt (`edit_preview.py`): amelyik kép megjelenik, annak a görbéje jelenik meg vele.
+/// Hamis, ha a fogadó már bezárult.
 pub(crate) fn elonezet_kuldese(
     ki: &Sender<Eredmeny>,
     id: usize,
@@ -194,46 +201,102 @@ pub(crate) fn elonezet_kuldese(
     figyelmeztetes: Option<String>,
 ) -> bool {
     let hisztogram = kep.as_ref().ok().map(|kep| Hisztogram::szamol(kep).kep());
-    if ki
-        .send(Eredmeny::SzerkesztoKep {
-            id,
-            verzio,
-            kep,
-            figyelmeztetes,
-        })
-        .is_err()
-    {
-        return false;
-    }
-    hisztogram.is_none_or(|kep| {
-        ki.send(Eredmeny::SzerkesztoHisztogram { verzio, kep })
-            .is_ok()
+    ki.send(Eredmeny::SzerkesztoKep {
+        id,
+        verzio,
+        kep,
+        figyelmeztetes,
+        hisztogram,
     })
+    .is_ok()
 }
 
-/// A megnyitott kép hisztogramja és EXIF-összefoglalója a felületnek. A fájl újraolvasása a kép
-/// elküldése után jön, hogy nagy fájlnál se késleltesse a megjelenést.
-pub(crate) fn nagy_hisztogram_kuldese(
-    ki: &Sender<Eredmeny>,
+/// A megnyitott kép háttérmunkái: a dekódolás és, attól függetlenül, az EXIF-összefoglaló.
+pub(crate) fn megnyitott_kep_betoltese(
     id: usize,
     megnyitas_sorszam: u64,
-    foto: crate::munkasok::Foto,
+    foto: Foto,
+    fuggoben_levo_szerkesztes: Option<(String, Option<String>)>,
+    ki: Sender<Eredmeny>,
+) {
+    kamera_adat_olvasasa(megnyitas_sorszam, foto.clone(), ki.clone());
+    crate::munkasok::nagy_kep(id, megnyitas_sorszam, foto, fuggoben_levo_szerkesztes, ki);
+}
+
+/// A megnyitott kép EXIF-összefoglalóját saját szálon olvassa be, mint a PicasaPy
+/// (`edit_controller_session_mixin.py`): nem vár a képdekódolásra, és a dekódolhatatlan fájl
+/// kameraadata is megérkezik.
+fn kamera_adat_olvasasa(megnyitas_sorszam: u64, foto: Foto, ki: Sender<Eredmeny>) {
+    std::thread::spawn(move || {
+        let kamera = std::fs::read(&foto.ut)
+            .ok()
+            .map(|bajtok| pr_meta::kamera::olvas(&bajtok))
+            .unwrap_or_default();
+        let (bal, jobb) = kamera_oszlopok(&kamera);
+        // ha a program közben bezárult, nincs kinek küldeni
+        let _ = ki.send(Eredmeny::KameraAdat {
+            megnyitas_sorszam,
+            foto,
+            bal,
+            jobb,
+        });
+    });
+}
+
+/// A megnyitott kép hisztogramját küldi a felületnek, a kép után.
+pub(crate) fn nagy_hisztogram_kuldese(
+    ki: &Sender<Eredmeny>,
+    megnyitas_sorszam: u64,
+    foto: Foto,
     kep: Pixelek,
 ) {
-    let kamera = std::fs::read(&foto.ut)
-        .ok()
-        .map(|bajtok| pr_meta::kamera::olvas(&bajtok))
-        .unwrap_or_default();
-    let (kamera_adat_bal, kamera_adat_jobb) = kamera_oszlopok(&kamera);
     // ha a program közben bezárult, nincs kinek küldeni
     let _ = ki.send(Eredmeny::NagyHisztogram {
-        id,
         megnyitas_sorszam,
         foto,
         kep,
-        kamera_adat_bal,
-        kamera_adat_jobb,
     });
+}
+
+/// Igaz, ha az eredmény a most nyitott kép mostani megnyitásához tartozik.
+fn nyitott_kepe(allapot: &Allapot, megnyitas_sorszam: u64, foto: &Foto) -> bool {
+    allapot.nagy_kep_sorszam() == megnyitas_sorszam
+        && allapot
+            .nezett
+            .is_some_and(|id| allapot.fotok.get(id) == Some(foto))
+}
+
+/// A nyitási görbe a felületre kerül, ha még a nyitott képé, és nem látszik már szerkesztett
+/// előnézet: annak a saját görbéje van kint.
+pub(crate) fn nyitasi_gorbe_erkezett(
+    app: &AppWindow,
+    allapot: &Allapot,
+    szerkeszto: &Szerkeszto,
+    megnyitas_sorszam: u64,
+    foto: &Foto,
+    kep: &Pixelek,
+) {
+    if nyitott_kepe(allapot, megnyitas_sorszam, foto) && !szerkeszto.szerkesztett_kep_latszik() {
+        app.set_hisztogram_kep(kep_slintbe(kep));
+    }
+}
+
+/// A beolvasott kameraadat a felületre kerül, ha még a nyitott képé. Az `kamera_olvasva`
+/// jelzi, hogy az olvasás lezárult: a "Nincs elérhető EXIF-adat." csak ezután látszik.
+pub(crate) fn kamera_adat_erkezett(
+    app: &AppWindow,
+    allapot: &Allapot,
+    megnyitas_sorszam: u64,
+    foto: &Foto,
+    bal: &str,
+    jobb: &str,
+) {
+    if nyitott_kepe(allapot, megnyitas_sorszam, foto) {
+        app.set_kamera_adat_sorok(kamera_sorok(bal, jobb));
+        app.set_kamera_adat_bal(bal.into());
+        app.set_kamera_adat_jobb(jobb.into());
+        app.global::<HisztogramAllapot>().set_kamera_olvasva(true);
+    }
 }
 
 /// A kameraadat két oszlopa soronként, a doboz sormodelljéhez.
@@ -250,17 +313,21 @@ pub(crate) fn kamera_sorok(bal: &str, jobb: &str) -> ModelRc<KameraInfoSor> {
 }
 
 /// Kiüríti a dobozt: új kép nyitásakor, a néző újratöltésekor és kiürítésekor az előző kép
-/// görbéje és kameraadata nem maradhat kint.
+/// görbéje és kameraadata nem maradhat kint. Az új kép kameraadatának megérkezéséig a doboz
+/// alja üres: a hiányt jelző felirat betöltés közben nem látszik.
 pub(crate) fn doboz_uritese(app: &AppWindow) {
     app.set_hisztogram_kep(Image::default());
     app.set_kamera_adat_sorok(kamera_sorok("", ""));
     app.set_kamera_adat_bal("".into());
     app.set_kamera_adat_jobb("".into());
+    app.global::<HisztogramAllapot>().set_kamera_olvasva(false);
 }
 
 #[cfg(test)]
 mod tesztek {
     use super::{Hisztogram, BIN_DB};
+    use crate::munkasok::{Eredmeny, Foto};
+    use pr_meta::kamera::KameraAdatok;
     use pr_thumbs::belyegkep::Pixelek;
 
     fn picasapy_meresi_minta() -> Pixelek {
@@ -436,11 +503,247 @@ mod tesztek {
 
     #[test]
     fn a_picasapy_zaridoje_python_fele_paros_kerekitest_hasznal() {
-        let adat = pr_meta::kamera::KameraAdatok {
-            expozicio_masodperc: Some(0.4),
-            ..pr_meta::kamera::KameraAdatok::default()
+        assert_eq!(zarido_felirata(0.4), "1/2 s");
+    }
+
+    fn zarido_felirata(masodperc: f64) -> String {
+        let adat = KameraAdatok {
+            expozicio_masodperc: Some(masodperc),
+            ..KameraAdatok::default()
+        };
+        super::kamera_oszlopok(&adat).1
+    }
+
+    // A várt feliratok a futó PicasaPy mérései (`referencia/picasapy-kamera-exif/meres.tsv`).
+    #[test]
+    fn az_egy_masodperces_es_hosszabb_zarido_egy_tizedessel_all() {
+        assert_eq!(zarido_felirata(1.0), "1.0 s");
+        assert_eq!(zarido_felirata(2.5), "2.5 s");
+        assert_eq!(zarido_felirata(30.0), "30.0 s");
+        assert_eq!(zarido_felirata(1.05), "1.1 s");
+        // 1 másodperc alatt tört marad, a határ közelében is
+        assert_eq!(zarido_felirata(0.999), "1/1 s");
+        assert_eq!(zarido_felirata(1.0 / 8000.0), "1/8000 s");
+    }
+
+    #[test]
+    fn az_iso_legalabb_ket_karakter_szeles_szokozzel_kitoltve() {
+        let iso_felirata = |iso| {
+            let adat = KameraAdatok {
+                iso: Some(iso),
+                ..KameraAdatok::default()
+            };
+            super::kamera_oszlopok(&adat).1
+        };
+        assert_eq!(iso_felirata(5), "ISO:  5");
+        assert_eq!(iso_felirata(100), "ISO: 100");
+        assert_eq!(iso_felirata(102_400), "ISO: 102400");
+        assert_eq!(iso_felirata(0), "", "a nulla ISO nem jelenik meg");
+    }
+
+    /// A mért esetek, amelyekben a PicaRust szándékosan eltér a PicasaPytól: a név után a
+    /// PicaRust bal és jobb oszlopa.
+    const SZANDEKOS_ELTERESEK: [(&str, &str, &str); 5] = [
+        // a többértékű mezőt a PicasaPy kihagyja, a PicaRust az első értékét mutatja
+        (
+            "tobb_racionalis",
+            "NIKON D850|Fókusztávolság: 35.0 mm",
+            "1/125 s|f/2.8",
+        ),
+        (
+            "tobb_egesz",
+            "NIKON D850|Fókusztávolság: 50.0 mm",
+            "2.0 s|f/8.0",
+        ),
+        ("tobb_iso", "NIKON D850", "ISO: 100"),
+        ("harom_iso", "NIKON D850", "ISO: 400"),
+        // a BYTE típust a Pillow bájtsorként adja, a PicasaPy az 50-es bájtot "2" szövegként
+        // olvasná számmá (`2.0 mm`); a PicaRust a BYTE típusú mezőt kihagyja
+        ("egesz_byte", "NIKON D850", ""),
+    ];
+
+    fn hexa_bajtok(hexa: &str) -> Result<Vec<u8>, String> {
+        (0..hexa.len())
+            .step_by(2)
+            .map(|hely| {
+                let par = hexa.get(hely..hely + 2).ok_or("csonka hexa bájt")?;
+                u8::from_str_radix(par, 16).map_err(|hiba| hiba.to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_picasapybol_mert_exif_tipusok_kameraoszlopai_egyeznek() -> Result<(), String> {
+        let ut = crate::kepernyokep::picasapy_referencia_fajl("picasapy-kamera-exif/meres.tsv")?;
+        let meres = std::fs::read_to_string(ut).map_err(|hiba| hiba.to_string())?;
+        let mut esetek = 0;
+        let mut elteresek = 0;
+        for sor in meres.lines() {
+            let mezok = sor.split('\t').collect::<Vec<_>>();
+            let [nev, picasapy_bal, picasapy_jobb, hexa] = mezok[..] else {
+                return Err(format!("hibás kameraadat-mérés: {sor}"));
+            };
+            let adat = pr_meta::kamera::olvas(&hexa_bajtok(hexa)?);
+            let (bal, jobb) = super::kamera_oszlopok(&adat);
+            let elteres = SZANDEKOS_ELTERESEK.iter().find(|(eset, ..)| *eset == nev);
+            let (vart_bal, vart_jobb) = match elteres {
+                Some((_, bal, jobb)) => {
+                    elteresek += 1;
+                    assert!(
+                        (*bal, *jobb) != (picasapy_bal, picasapy_jobb),
+                        "a(z) {nev} eset már nem tér el a PicasaPytól: vedd ki a listából"
+                    );
+                    (*bal, *jobb)
+                }
+                None => (picasapy_bal, picasapy_jobb),
+            };
+            assert_eq!(bal.replace('\n', "|"), vart_bal, "a(z) {nev} bal oszlopa");
+            assert_eq!(
+                jobb.replace('\n', "|"),
+                vart_jobb,
+                "a(z) {nev} jobb oszlopa"
+            );
+            esetek += 1;
+        }
+        assert_eq!(esetek, 28, "a mérés minden esete lefutott");
+        assert_eq!(elteresek, SZANDEKOS_ELTERESEK.len());
+        Ok(())
+    }
+
+    /// A `hisztogram_picasapy.py` `ritkitas_minta` képe.
+    fn ritkitas_minta(szel: u32, mag: u32) -> Pixelek {
+        let mut rgb = Vec::with_capacity((szel * mag * 3) as usize);
+        for y in 0..mag {
+            for x in 0..szel {
+                rgb.extend([
+                    (10 + 16 * (x % 4) + 64 * (y % 4)) as u8,
+                    (4 * (x * 64 / szel)) as u8,
+                    (3 * (y * 80 / mag)) as u8,
+                ]);
+            }
+        }
+        Pixelek { szel, mag, rgb }
+    }
+
+    #[test]
+    fn az_otszazezer_keppont_folotti_kep_ritkitva_szamol_mint_a_picasapy() -> Result<(), String> {
+        let ut =
+            crate::kepernyokep::picasapy_referencia_fajl("picasapy-hisztogram/ritkitas-meres.tsv")?;
+        let meres = std::fs::read_to_string(ut).map_err(|hiba| hiba.to_string())?;
+        // 500 000 képpontig minden képpont számít, 600 000-nél minden második, 3 milliónál
+        // minden harmadik sor és oszlop
+        for (szel, mag) in [(1000_u32, 500_u32), (1000, 600), (2000, 1500)] {
+            let mut vart = [[0.0_f64; BIN_DB]; 3];
+            let mut sorok = 0;
+            for sor in meres.lines() {
+                let mezok = sor.split('\t').collect::<Vec<_>>();
+                let [meret, csatorna, bin, ertek] = mezok[..] else {
+                    return Err(format!("hibás ritkításmérés: {sor}"));
+                };
+                if meret != format!("{szel}x{mag}") {
+                    continue;
+                }
+                let csatorna = match csatorna {
+                    "r" => 0,
+                    "g" => 1,
+                    "b" => 2,
+                    _ => return Err(format!("ismeretlen csatorna: {sor}")),
+                };
+                let bin = bin.parse::<usize>().map_err(|hiba| hiba.to_string())?;
+                let cel = vart[csatorna]
+                    .get_mut(bin)
+                    .ok_or_else(|| format!("hibás bin: {sor}"))?;
+                *cel = ertek.parse::<f64>().map_err(|hiba| hiba.to_string())?;
+                sorok += 1;
+            }
+            assert!(sorok > 0, "a {szel}x{mag} méret hiányzik a mérésből");
+
+            let hisztogram = Hisztogram::szamol(&ritkitas_minta(szel, mag));
+            let kapott = [hisztogram.voros, hisztogram.zold, hisztogram.kek];
+            for (csatorna, (kapott, vart)) in kapott.iter().zip(&vart).enumerate() {
+                for bin in 0..BIN_DB {
+                    assert!(
+                        (kapott[bin] - vart[bin]).abs() < 1e-12,
+                        "{szel}x{mag}, {csatorna}. csatorna, {bin}. bin: PicaRust={}, PicasaPy={}",
+                        kapott[bin],
+                        vart[bin]
+                    );
+                }
+            }
+        }
+        // a ritkítás tényleg szűr: 600 000 képpontnál csak a páros sorok és oszlopok
+        // vörös binjei maradnak, a páratlanoké üres
+        let ritkitott = Hisztogram::szamol(&ritkitas_minta(1000, 600));
+        assert!(ritkitott.voros[10] > 0.0 && ritkitott.voros[42] > 0.0);
+        assert_eq!(ritkitott.voros[26], 0.0);
+        assert_eq!(ritkitott.voros[74], 0.0);
+        Ok(())
+    }
+
+    /// A referenciaminta képe elrontott képadattal: a darabszerkezet és az EXIF ép, a kép
+    /// nem dekódolható.
+    fn dekodolhatatlan_exif_minta() -> Result<Vec<u8>, String> {
+        let ut = crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-hisztogram-exif/hisztogram-exif-minta.png",
+        )?;
+        let mut bajtok = std::fs::read(ut).map_err(|hiba| hiba.to_string())?;
+        let idat = bajtok
+            .windows(4)
+            .position(|ablak| ablak == b"IDAT")
+            .filter(|hely| *hely >= 4)
+            .ok_or("a mintában nincs IDAT darab")?;
+        let hossz: [u8; 4] = bajtok[idat - 4..idat]
+            .try_into()
+            .map_err(|_| "csonka IDAT-fejléc")?;
+        let adat = bajtok
+            .get_mut(idat + 4..idat + 4 + u32::from_be_bytes(hossz) as usize)
+            .ok_or("csonka IDAT darab")?;
+        adat.fill(0);
+        Ok(bajtok)
+    }
+
+    #[test]
+    fn a_dekodolhatatlan_kep_kameraadata_is_megerkezik() -> Result<(), String> {
+        let mappa = crate::kepernyokep::racs_tesztek::TesztMappa::uj("611-exif-dekodolas-nelkul")?;
+        let ut = mappa.0.join("minta.png");
+        let bajtok = dekodolhatatlan_exif_minta()?;
+        std::fs::write(&ut, &bajtok).map_err(|hiba| hiba.to_string())?;
+        let foto = Foto {
+            ut,
+            meret: bajtok.len() as u64,
+            mtime_ns: 1,
         };
 
-        assert_eq!(super::kamera_oszlopok(&adat).1, "1/2 s");
+        let (ki, be) = std::sync::mpsc::channel();
+        super::megnyitott_kep_betoltese(0, 7, foto.clone(), None, ki);
+        let mut nagy_kep_erkezett = false;
+        let mut kamera = None;
+        // a két szál küldői a munka végén megszűnnek: a csatorna ekkor lezárul
+        while let Ok(eredmeny) = be.recv_timeout(std::time::Duration::from_secs(60)) {
+            match eredmeny {
+                Eredmeny::Nagy { kep, .. } => {
+                    assert!(kep.is_none(), "az elrontott kép nem dekódolható");
+                    nagy_kep_erkezett = true;
+                }
+                Eredmeny::KameraAdat {
+                    megnyitas_sorszam,
+                    foto: kuldott,
+                    bal,
+                    jobb,
+                } => {
+                    assert_eq!((megnyitas_sorszam, &kuldott), (7, &foto));
+                    kamera = Some((bal, jobb));
+                }
+                _ => return Err("váratlan eredmény a megnyitásból".to_owned()),
+            }
+        }
+        assert!(nagy_kep_erkezett, "a dekódolás eredménye megérkezett");
+        let (bal, jobb) = kamera.ok_or("a kameraadat nem érkezett meg")?;
+        assert_eq!(
+            bal,
+            "NIKON D850\nFókusztávolság: 35.0 mm\n(35 milliméteressel egyenértékű: 24 mm)"
+        );
+        assert_eq!(jobb, "1/2 s\nf/2.8\nISO: 100");
+        Ok(())
     }
 }

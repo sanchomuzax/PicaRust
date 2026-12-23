@@ -58,7 +58,6 @@ pub(crate) struct Szerkeszto {
     verzio: u64,
     betoltes_verzio: u64,
     kirajzolt_verzio: u64,
-    hisztogram_verzio: u64,
 }
 
 impl Szerkeszto {
@@ -118,7 +117,6 @@ impl Szerkeszto {
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
-        self.hisztogram_verzio = self.verzio;
     }
 
     pub(crate) fn uresre(&mut self) {
@@ -145,7 +143,6 @@ impl Szerkeszto {
         self.verzio = self.verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
-        self.hisztogram_verzio = self.verzio;
     }
 
     /// A háttérszálon feldolgozott kép kerül a szerkesztési munkák alapjául.
@@ -196,7 +193,6 @@ impl Szerkeszto {
         self.verzio = verzio.wrapping_add(1);
         self.betoltes_verzio = self.verzio;
         self.kirajzolt_verzio = self.verzio;
-        self.hisztogram_verzio = self.verzio;
         true
     }
 
@@ -246,22 +242,15 @@ impl Szerkeszto {
         self.kep_id.is_some() && verzio > self.betoltes_verzio && verzio > self.kirajzolt_verzio
     }
 
-    /// A render hisztogramja a képével együtt érvényes: a legfrissebb kérésé, a betöltés utáni.
-    /// A képazonosító itt sem számít, mert mappaváltozás után a futó render még a régit küldi.
-    pub(crate) fn hisztogram_ervenyes(&self, verzio: u64) -> bool {
-        self.kep_id.is_some() && verzio == self.verzio && verzio > self.betoltes_verzio
-    }
-
     pub(crate) fn kep_kirajzolva(&mut self, verzio: u64) {
         self.kirajzolt_verzio = self.kirajzolt_verzio.max(verzio);
     }
 
-    pub(crate) fn van_frissebb_hisztogram(&self) -> bool {
-        self.verzio > self.betoltes_verzio
-    }
-
-    pub(crate) fn hisztogram_kirajzolva(&mut self, verzio: u64) {
-        self.hisztogram_verzio = self.hisztogram_verzio.max(verzio);
+    /// Igaz, ha a betöltés óta már kirajzolódott szerkesztett előnézet: a késve érkező nyitási
+    /// görbe ekkor már nem a látható képé. A puszta renderkérés ehhez kevés: ha az a render
+    /// hibát ad, továbbra is a nyitási kép látszik, és a görbéje nem veszhet el.
+    pub(crate) fn szerkesztett_kep_latszik(&self) -> bool {
+        self.kirajzolt_verzio > self.betoltes_verzio
     }
 
     pub(crate) fn feluleti_allapot(&self) -> SzerkesztoAllapot {

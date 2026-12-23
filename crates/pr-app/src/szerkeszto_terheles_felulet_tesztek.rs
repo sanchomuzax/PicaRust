@@ -183,6 +183,7 @@ fn elonezet_erkezik(p: &Proba, kep: Result<RgbImage, String>, figyelmeztetes: Op
         verzio,
         kep: kep.map(Into::into),
         figyelmeztetes: figyelmeztetes.map(str::to_owned),
+        hisztogram: None,
     };
     let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
         &p.app,

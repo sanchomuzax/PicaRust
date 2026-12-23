@@ -77,20 +77,21 @@ pub enum Eredmeny {
         verzio: u64,
         kep: Result<Pixelek, String>,
         figyelmeztetes: Option<String>,
+        /// A kép görbéje: egy üzenetben jár a képpel, így a doboz mindig a látható képét mutatja.
+        hisztogram: Option<Pixelek>,
     },
-    /// A megnyitott kép hisztogramja és EXIF-összefoglalója.
+    /// A megnyitott kép hisztogramja.
     NagyHisztogram {
-        id: usize,
         megnyitas_sorszam: u64,
         foto: Foto,
         kep: Pixelek,
-        kamera_adat_bal: String,
-        kamera_adat_jobb: String,
     },
-    /// A háttér-render eredményéhez tartozó hisztogram; a képével azonos verzió azonosítja.
-    SzerkesztoHisztogram {
-        verzio: u64,
-        kep: Pixelek,
+    /// A megnyitott kép EXIF-összefoglalójának két oszlopa; a képdekódolástól függetlenül érkezik.
+    KameraAdat {
+        megnyitas_sorszam: u64,
+        foto: Foto,
+        bal: String,
+        jobb: String,
     },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
@@ -489,7 +490,7 @@ pub fn nagy_kep(
             .is_ok()
         {
             if let Some(kep) = hisztogram {
-                nagy_hisztogram_kuldese(&ki, id, megnyitas_sorszam, histogram_foto, kep);
+                nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, histogram_foto, kep);
             }
         }
     });

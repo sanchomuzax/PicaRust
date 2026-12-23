@@ -183,12 +183,17 @@ pub(super) fn feldolgoz_eredmenyt(
             verzio,
             kep,
             figyelmeztetes,
+            hisztogram,
         } => {
             if szerkeszto.borrow().eredmeny_ervenyes(id, verzio) {
                 match kep {
                     Ok(kep) => {
                         szerkeszto.borrow_mut().kep_kirajzolva(verzio);
                         app.set_nezo_kep(kep_slintbe(&kep));
+                        // a görbe a képével együtt jelenik meg: húzás közben a közbenső képé is
+                        if let Some(gorbe) = hisztogram {
+                            app.set_hisztogram_kep(kep_slintbe(&gorbe));
+                        }
                         elonezet_uzenet(app, figyelmeztetes);
                     }
                     Err(hiba) => elonezet_uzenet(app, Some(hiba)),
@@ -197,49 +202,35 @@ pub(super) fn feldolgoz_eredmenyt(
             None
         }
         Eredmeny::NagyHisztogram {
-            id,
             megnyitas_sorszam,
             foto,
             kep,
-            kamera_adat_bal,
-            kamera_adat_jobb,
         } => {
-            let allapot = allapot.borrow();
-            let aktualis = allapot.nezett.filter(|&aktualis_id| {
-                allapot.fotok.get(aktualis_id) == Some(&foto)
-                    && allapot.nagy_kep_sorszam() == megnyitas_sorszam
-            });
-            if let Some(aktualis_id) = aktualis.filter(|&aktualis_id| aktualis_id != id) {
-                naplo(&format!(
-                    "hisztogram képazonosítója mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
-                ));
-            }
-            if aktualis.is_some() {
-                let szerkeszto_frissebb = {
-                    let szerkeszto = szerkeszto.borrow();
-                    aktualis.is_some_and(|aktualis_id| {
-                        szerkeszto.kep_id() == Some(aktualis_id)
-                            && szerkeszto.van_frissebb_hisztogram()
-                    })
-                };
-                if !szerkeszto_frissebb {
-                    app.set_hisztogram_kep(kep_slintbe(&kep));
-                }
-                app.set_kamera_adat_sorok(crate::hisztogram::kamera_sorok(
-                    &kamera_adat_bal,
-                    &kamera_adat_jobb,
-                ));
-                app.set_kamera_adat_bal(kamera_adat_bal.into());
-                app.set_kamera_adat_jobb(kamera_adat_jobb.into());
-            }
+            crate::hisztogram::nyitasi_gorbe_erkezett(
+                app,
+                &allapot.borrow(),
+                &szerkeszto.borrow(),
+                megnyitas_sorszam,
+                &foto,
+                &kep,
+            );
             None
         }
-        Eredmeny::SzerkesztoHisztogram { verzio, kep } => {
-            let mut szerkeszto = szerkeszto.borrow_mut();
-            if szerkeszto.hisztogram_ervenyes(verzio) {
-                szerkeszto.hisztogram_kirajzolva(verzio);
-                app.set_hisztogram_kep(kep_slintbe(&kep));
-            }
+        Eredmeny::KameraAdat {
+            megnyitas_sorszam,
+            foto,
+            bal,
+            jobb,
+        } => {
+            let allapot = allapot.borrow();
+            crate::hisztogram::kamera_adat_erkezett(
+                app,
+                &allapot,
+                megnyitas_sorszam,
+                &foto,
+                &bal,
+                &jobb,
+            );
             None
         }
         Eredmeny::SzerkesztoMentes {

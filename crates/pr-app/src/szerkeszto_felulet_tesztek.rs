@@ -566,6 +566,7 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
             verzio: verzio_regi,
             kep: Ok(RgbImage::from_pixel(40, 30, Rgb([250, 250, 250])).into()),
             figyelmeztetes: None,
+            hisztogram: None,
         };
         assert!(crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
             &p.app,
@@ -575,8 +576,7 @@ fn tdd546_elavult_hattereredmeny_eldobodik() -> Result<(), String> {
             elavult,
         )
         .is_none());
-        let nezo_kep = p.app.get_nezo_kep();
-        let buffer = nezo_kep.to_rgb8().ok_or("hiányzó puffer")?;
+        let buffer = p.app.get_nezo_kep().to_rgb8().ok_or("hiányzó puffer")?;
         let px = buffer.as_slice()[0];
         assert_eq!([px.r, px.g, px.b], [10, 200, 10]);
         Ok(())

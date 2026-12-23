@@ -469,7 +469,7 @@ impl Kezelo {
             Eredmeny::Nagy { .. }
             | Eredmeny::NagyHisztogram { .. }
             | Eredmeny::SzerkesztoKep { .. }
-            | Eredmeny::SzerkesztoHisztogram { .. }
+            | Eredmeny::KameraAdat { .. }
             | Eredmeny::SzerkesztoMentes { .. }
             | Eredmeny::VagasJavaslatok { .. }
             | Eredmeny::VorosszemAuto { .. }

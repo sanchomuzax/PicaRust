@@ -506,7 +506,7 @@ impl Kezelo {
                         let szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
                         (sorszam, szerkesztes)
                     };
-                    munkasok::nagy_kep(
+                    crate::hisztogram::megnyitott_kep_betoltese(
                         *id,
                         sorszam,
                         foto.clone(),

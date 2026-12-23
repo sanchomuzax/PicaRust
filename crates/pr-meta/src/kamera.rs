@@ -7,7 +7,7 @@ pub struct KameraAdatok {
     pub fokusztav_35mm: Option<u32>,
     pub expozicio_masodperc: Option<f64>,
     pub rekesz: Option<f64>,
-    pub iso: Option<u32>,
+    pub iso: Option<i64>,
 }
 
 pub fn olvas(bajtok: &[u8]) -> KameraAdatok {
@@ -26,16 +26,17 @@ pub fn olvas(bajtok: &[u8]) -> KameraAdatok {
             ..KameraAdatok::default()
         };
     };
-    let racional = |tag| {
+    let szam = |tag| {
         tiff.bejegyzes(exif_ifd, tag)
-            .and_then(|mezo| racionalis(&tiff, &mezo))
+            .and_then(|mezo| szamertek(&tiff, &mezo))
     };
+    // Többértékű ISO-nál az első érték számít (a gépek egy része kettőt ír); a PicasaPy
+    // (Pillow) a többértékűt sorozatként kapja és kihagyja, itt az első érték jelenik meg.
+    // A nem egész típusú ISO a PicasaPyban sem jelenik meg.
     let iso = tiff
         .bejegyzes(exif_ifd, 0x8827)
-        .filter(|mezo| mezo.darab == 1)
         .and_then(|mezo| tiff.egesz(&mezo))
-        .and_then(|ertek| u32::try_from(ertek).ok())
-        .filter(|ertek| *ertek > 0);
+        .filter(|ertek| *ertek != 0);
     // a többértékű tagot a PicasaPy (Pillow) sorozatként kapja, és nem veszi figyelembe
     let fokusztav_35mm = tiff
         .bejegyzes(exif_ifd, 0xa405)
@@ -46,10 +47,10 @@ pub fn olvas(bajtok: &[u8]) -> KameraAdatok {
 
     KameraAdatok {
         nev,
-        fokusztav_mm: racional(0x920a),
+        fokusztav_mm: szam(0x920a),
         fokusztav_35mm,
-        expozicio_masodperc: racional(0x829a),
-        rekesz: racional(0x829d),
+        expozicio_masodperc: szam(0x829a),
+        rekesz: szam(0x829d),
         iso,
     }
 }
@@ -104,22 +105,57 @@ fn kamera_nev(make: Option<String>, model: Option<String>) -> Option<String> {
     }
 }
 
-fn racionalis(tiff: &crate::Tiff<'_>, mezo: &crate::Bejegyzes) -> Option<f64> {
-    if mezo.tipus != 5 || mezo.darab == 0 {
-        return None;
-    }
-    let adat = tiff.nyers_adat(mezo)?;
-    let szamlalo: [u8; 4] = adat.get(..4)?.try_into().ok()?;
-    let nevezo: [u8; 4] = adat.get(4..8)?.try_into().ok()?;
-    let u32_bajtok = |bajtok: [u8; 4]| match tiff.sorrend {
-        crate::Bajsorrend::Kis => u32::from_le_bytes(bajtok),
-        crate::Bajsorrend::Nagy => u32::from_be_bytes(bajtok),
+/// A fókusztávolság, a záridő és a rekesz értéke. A PicasaPy `float(value)`-val olvassa
+/// (`reader.py` `_rational`), ezért mérve nemcsak az előjel nélküli racionális, hanem az
+/// előjeles racionális, az egész és a lebegőpontos típus is megjelenik; a nulla nevező
+/// nem ad értéket. Többértékű mezőnél az első érték számít. A BYTE típus kimarad: azt a
+/// Pillow bájtsorként adja, a PicasaPy pedig szövegként olvasná számmá.
+fn szamertek(tiff: &crate::Tiff<'_>, mezo: &crate::Bejegyzes) -> Option<f64> {
+    let ertek = match mezo.tipus {
+        5 | 10 => {
+            let adat = tiff.nyers_adat(mezo)?;
+            let szamlalo: [u8; 4] = adat.get(..4)?.try_into().ok()?;
+            let nevezo: [u8; 4] = adat.get(4..8)?.try_into().ok()?;
+            let (szamlalo, nevezo) = match (mezo.tipus, tiff.sorrend) {
+                (5, crate::Bajsorrend::Kis) => (
+                    f64::from(u32::from_le_bytes(szamlalo)),
+                    f64::from(u32::from_le_bytes(nevezo)),
+                ),
+                (5, crate::Bajsorrend::Nagy) => (
+                    f64::from(u32::from_be_bytes(szamlalo)),
+                    f64::from(u32::from_be_bytes(nevezo)),
+                ),
+                (_, crate::Bajsorrend::Kis) => (
+                    f64::from(i32::from_le_bytes(szamlalo)),
+                    f64::from(i32::from_le_bytes(nevezo)),
+                ),
+                (_, crate::Bajsorrend::Nagy) => (
+                    f64::from(i32::from_be_bytes(szamlalo)),
+                    f64::from(i32::from_be_bytes(nevezo)),
+                ),
+            };
+            if nevezo == 0.0 {
+                return None;
+            }
+            szamlalo / nevezo
+        }
+        11 => {
+            let bajtok: [u8; 4] = tiff.nyers_adat(mezo)?.get(..4)?.try_into().ok()?;
+            f64::from(match tiff.sorrend {
+                crate::Bajsorrend::Kis => f32::from_le_bytes(bajtok),
+                crate::Bajsorrend::Nagy => f32::from_be_bytes(bajtok),
+            })
+        }
+        12 => {
+            let bajtok: [u8; 8] = tiff.nyers_adat(mezo)?.get(..8)?.try_into().ok()?;
+            match tiff.sorrend {
+                crate::Bajsorrend::Kis => f64::from_le_bytes(bajtok),
+                crate::Bajsorrend::Nagy => f64::from_be_bytes(bajtok),
+            }
+        }
+        3 | 4 | 6 | 8 | 9 => tiff.egesz(mezo)? as f64,
+        _ => return None,
     };
-    let nevezo = u32_bajtok(nevezo);
-    if nevezo == 0 {
-        return None;
-    }
-    let ertek = f64::from(u32_bajtok(szamlalo)) / f64::from(nevezo);
     ertek.is_finite().then_some(ertek)
 }
 
@@ -222,6 +258,149 @@ mod tesztek {
             olvas(&minta_tiff(b"Canon\0", b"EOS R\0", &[24])).fokusztav_35mm,
             Some(24)
         );
+    }
+
+    /// Kis endián TIFF, amelynek EXIF IFD-jében a megadott mezők állnak: tag, típus, darab és
+    /// az érték bájtjai. A négy bájtnál hosszabb érték az IFD utáni adatterületre kerül.
+    fn exif_mezos_tiff(mezok: &[(u16, u16, u32, Vec<u8>)]) -> Vec<u8> {
+        const EXIF_HELY: usize = 26;
+        let mut tiff = Vec::from(*b"II*\0");
+        tiff.extend(8_u32.to_le_bytes());
+        tiff.extend(1_u16.to_le_bytes());
+        tiff.extend(0x8769_u16.to_le_bytes());
+        tiff.extend(4_u16.to_le_bytes());
+        tiff.extend(1_u32.to_le_bytes());
+        tiff.extend((EXIF_HELY as u32).to_le_bytes());
+        tiff.extend(0_u32.to_le_bytes());
+        let mut adat_hely = EXIF_HELY + 2 + 12 * mezok.len() + 4;
+        let mut adatok: Vec<u8> = Vec::new();
+        tiff.extend((mezok.len() as u16).to_le_bytes());
+        for (tag, tipus, darab, bajtok) in mezok {
+            tiff.extend(tag.to_le_bytes());
+            tiff.extend(tipus.to_le_bytes());
+            tiff.extend(darab.to_le_bytes());
+            if bajtok.len() <= 4 {
+                let mut helyben = bajtok.clone();
+                helyben.resize(4, 0);
+                tiff.extend(helyben);
+            } else {
+                tiff.extend((adat_hely as u32).to_le_bytes());
+                adat_hely += bajtok.len();
+                adatok.extend(bajtok);
+            }
+        }
+        tiff.extend(0_u32.to_le_bytes());
+        tiff.extend(adatok);
+        tiff
+    }
+
+    fn racionalis(ertekek: &[(u32, u32)]) -> Vec<u8> {
+        ertekek
+            .iter()
+            .flat_map(|(szamlalo, nevezo)| [szamlalo.to_le_bytes(), nevezo.to_le_bytes()])
+            .flatten()
+            .collect()
+    }
+
+    fn elojeles_racionalis(ertekek: &[(i32, i32)]) -> Vec<u8> {
+        ertekek
+            .iter()
+            .flat_map(|(szamlalo, nevezo)| [szamlalo.to_le_bytes(), nevezo.to_le_bytes()])
+            .flatten()
+            .collect()
+    }
+
+    fn rovidek(ertekek: &[u16]) -> Vec<u8> {
+        ertekek
+            .iter()
+            .flat_map(|ertek| ertek.to_le_bytes())
+            .collect()
+    }
+
+    const FOKUSZ: u16 = 0x920a;
+    const ZARIDO: u16 = 0x829a;
+    const REKESZ: u16 = 0x829d;
+    const ISO: u16 = 0x8827;
+
+    // A várt értékek a futó PicasaPy mérései (Pillow 12.3, `kamera_exif_picasapy.py`); a
+    // teljes táblát a `pr-app` hisztogrampróbája veti össze a `meres.tsv`-vel.
+    #[test]
+    fn az_elojeles_racionalis_mezo_is_erteket_ad_mint_a_picasapyban() {
+        let adat = olvas(&exif_mezos_tiff(&[
+            (FOKUSZ, 10, 1, elojeles_racionalis(&[(67, 10)])),
+            (ZARIDO, 10, 1, elojeles_racionalis(&[(1, 60)])),
+            (REKESZ, 10, 1, elojeles_racionalis(&[(17, 10)])),
+        ]));
+        assert_eq!(adat.fokusztav_mm, Some(6.7));
+        assert_eq!(adat.expozicio_masodperc, Some(1.0 / 60.0));
+        assert_eq!(adat.rekesz, Some(1.7));
+
+        // a negatív érték sem vész el: a PicasaPy `-6.7 mm`-t és `f/-1.7`-et ír ki
+        let negativ = olvas(&exif_mezos_tiff(&[
+            (FOKUSZ, 10, 1, elojeles_racionalis(&[(-67, 10)])),
+            (ZARIDO, 10, 1, elojeles_racionalis(&[(5, -2)])),
+        ]));
+        assert_eq!(negativ.fokusztav_mm, Some(-6.7));
+        assert_eq!(negativ.expozicio_masodperc, Some(-2.5));
+    }
+
+    #[test]
+    fn az_egesz_es_a_lebegopontos_mezo_is_erteket_ad_mint_a_picasapyban() {
+        let egesz = olvas(&exif_mezos_tiff(&[
+            (FOKUSZ, 3, 1, rovidek(&[50])),
+            (ZARIDO, 4, 1, 30_u32.to_le_bytes().to_vec()),
+            (REKESZ, 9, 1, (-4_i32).to_le_bytes().to_vec()),
+        ]));
+        assert_eq!(egesz.fokusztav_mm, Some(50.0));
+        assert_eq!(egesz.expozicio_masodperc, Some(30.0));
+        assert_eq!(egesz.rekesz, Some(-4.0));
+
+        let lebego = olvas(&exif_mezos_tiff(&[
+            (FOKUSZ, 11, 1, 6.5_f32.to_le_bytes().to_vec()),
+            (ZARIDO, 12, 1, 0.25_f64.to_le_bytes().to_vec()),
+            (REKESZ, 6, 1, vec![4]),
+        ]));
+        assert_eq!(lebego.fokusztav_mm, Some(6.5));
+        assert_eq!(lebego.expozicio_masodperc, Some(0.25));
+        assert_eq!(lebego.rekesz, Some(4.0));
+    }
+
+    #[test]
+    fn a_nulla_nevezoju_es_a_byte_tipusu_mezo_nem_ad_erteket() {
+        let adat = olvas(&exif_mezos_tiff(&[
+            (FOKUSZ, 5, 1, racionalis(&[(35, 0)])),
+            (ZARIDO, 10, 1, elojeles_racionalis(&[(1, 0)])),
+            // a BYTE típust a Pillow bájtsorként adja: nem szám
+            (REKESZ, 1, 1, vec![8]),
+        ]));
+        assert_eq!(adat.fokusztav_mm, None);
+        assert_eq!(adat.expozicio_masodperc, None);
+        assert_eq!(adat.rekesz, None);
+    }
+
+    #[test]
+    fn a_tobberteku_racionalis_mezo_elso_erteke_szamit() {
+        // a PicasaPy a többértékű mezőt kihagyja; a PicaRust az első értéket mutatja
+        let adat = olvas(&exif_mezos_tiff(&[
+            (FOKUSZ, 5, 2, racionalis(&[(35, 1), (70, 1)])),
+            (ZARIDO, 3, 2, rovidek(&[2, 4])),
+        ]));
+        assert_eq!(adat.fokusztav_mm, Some(35.0));
+        assert_eq!(adat.expozicio_masodperc, Some(2.0));
+    }
+
+    #[test]
+    fn a_tobberteku_iso_az_elso_ertekkel_jelenik_meg() {
+        let iso =
+            |tipus, darab, bajtok| olvas(&exif_mezos_tiff(&[(ISO, tipus, darab, bajtok)])).iso;
+        assert_eq!(iso(3, 1, rovidek(&[100])), Some(100));
+        // a PicasaPy a többértékű ISO-t kihagyja; a PicaRust az első értéket mutatja
+        assert_eq!(iso(3, 2, rovidek(&[100, 200])), Some(100));
+        assert_eq!(iso(3, 3, rovidek(&[400, 400, 800])), Some(400));
+        assert_eq!(iso(4, 1, 102_400_u32.to_le_bytes().to_vec()), Some(102_400));
+        // mérve: a nulla és a racionális ISO a PicasaPyban sem jelenik meg
+        assert_eq!(iso(3, 1, rovidek(&[0])), None);
+        assert_eq!(iso(5, 1, racionalis(&[(100, 1)])), None);
     }
 
     #[test]

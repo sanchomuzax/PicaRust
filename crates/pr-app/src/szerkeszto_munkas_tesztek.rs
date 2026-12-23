@@ -36,10 +36,8 @@ fn sajat_munkas() -> (SzerkesztoMunkas, Receiver<Eredmeny>, Arc<Reszeredmenyek>)
 type RenderUzenet = (u64, Result<RgbImage, String>, Option<String>);
 
 /// A következő renderüzenet: a verzió, a kép vagy a hibaszöveg, és a képhez tartozó üzenet.
-/// Az előző kép utána érkező hisztogramját (#611) átlépi.
 fn kovetkezo_uzenet(be: &Receiver<Eredmeny>) -> Result<RenderUzenet, String> {
     match be.recv_timeout(VARAKOZAS) {
-        Ok(Eredmeny::SzerkesztoHisztogram { .. }) => kovetkezo_uzenet(be),
         Ok(Eredmeny::SzerkesztoKep {
             verzio,
             kep,
