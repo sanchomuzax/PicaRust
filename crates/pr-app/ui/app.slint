@@ -655,7 +655,6 @@ export component AppWindow inherits Window {
                 diavetites-indit => { DiavetitesAllapot.indits(); }
             }
 
-            // A menü marad a néző fölött; a buborék viszont utána rajzolódik.
             MenuSor {
                 x: 0px;
                 y: 0px;
@@ -670,13 +669,12 @@ export component AppWindow inherits Window {
             }
         }
 
-        // a nézet fölött, hogy a lenyíló menük minden más fölött legyenek
-        MenuSor {
+        // A gyökér menüsora csak a rácsban van jelen; nézőben a réteg saját sora rajzol.
+        if !root.nezo-nyitva: MenuSor {
             x: 0px;
             y: 0px;
             width: root.width;
             height: root.height;
-            visible: !root.nezo-nyitva;
         }
 
         // A nézetváltó elemleírása a gombok fölött, a menüsor sávjára is ráérve jelenik meg (a

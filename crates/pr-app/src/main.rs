@@ -104,6 +104,7 @@ pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
 mod szerkeszto;
+mod nezo_eszkuz;
 mod szerkeszto_munkas;
 mod szerkeszto_vagas;
 mod vagas_arany;

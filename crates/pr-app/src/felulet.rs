@@ -48,6 +48,8 @@ mod felulet_indulo;
 use felulet_indulo::{InduloAllapot, UtemezettMappa};
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
+#[path = "belyegkep_felulet.rs"]
+mod belyegkep_felulet;
 
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
@@ -391,25 +393,15 @@ impl Kezelo {
                 kep,
                 szerkesztett,
             } => {
-                let filmszalagban = app.get_nezo_nyitva()
-                    && nezo_felulet::filmszalag_tartalmazza(app, id);
-                erintett.extend(self.allapot.borrow_mut().szerkesztett_erkezett(
+                return belyegkep_felulet::feldolgoz(
+                    self,
+                    app,
                     id,
-                    &foto,
-                    szerkesztett,
-                ));
-                let (sor, borito) = oldalsav_felulet::belyegkep_erkezett(
-                    &self.allapot,
-                    &self.oldalsav_kezelo,
-                    id,
-                    &foto,
+                    foto,
                     kep,
+                    szerkesztett,
+                    erintett,
                 );
-                erintett.extend(sor);
-                if filmszalagban {
-                    nezo_felulet::filmszalag_frissites(app, &self.allapot);
-                }
-                return borito;
             }
             Eredmeny::InduloBeallitas(indulo) => {
                 racs_felulet::alkalmaz_indulo_beallitas(self, app, indulo);

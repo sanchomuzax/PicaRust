@@ -80,6 +80,27 @@ def _geometria(elem) -> tuple[float, float, float, float]:
     )
 
 
+def _ment_kivagas(kep, elem, cel: Path) -> None:
+    x, y, szel, magas = _geometria(elem)
+    kivagas = kep.copy(round(x), round(y), round(szel), round(magas))
+    if not kivagas.save(str(cel), "PNG"):
+        raise RuntimeError(f"A képrészlet nem menthető: {cel}")
+
+
+def _kepnezo_kattintas(alkalmazas, ablak, elem) -> None:
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    x, y, szel, magas = _geometria(elem)
+    QTest.mouseClick(
+        ablak,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPointF(x + szel / 2, y + magas / 2).toPoint(),
+    )
+    alkalmazas.processEvents()
+
+
 def _nyit_racs_dupla_kattintassal(alkalmazas, ablak, vezerlo, allapot) -> None:
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtTest import QTest
@@ -124,12 +145,28 @@ def _nyit_racs_dupla_kattintassal(alkalmazas, ablak, vezerlo, allapot) -> None:
 
 
 def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
-    from PySide6.QtCore import QObject
-
     kimenet.mkdir(parents=True, exist_ok=True)
     app_mod, allapot, alkalmazas, ablak = talca._alkalmazas_felepit(picasapy, munka)
     try:
         _nyit_racs_dupla_kattintassal(alkalmazas, ablak, allapot.controller, allapot)
+        ablak.resize(1000, ABLAK_MAGASSAG)
+        _varj_feltetelre(
+            alkalmazas,
+            lambda: ablak.width() == 1000 and ablak.height() == ABLAK_MAGASSAG,
+            "a 1000 képpontos mérőablak",
+        )
+        layout_ab = _elem(ablak, "viewerLayoutAb")
+        layout_aa = _elem(ablak, "viewerLayoutAa")
+        if layout_ab is None or layout_aa is None:
+            raise RuntimeError("A kétképes nézet gombja nem található")
+        layout_ab.setEnabled(False)
+        layout_aa.setEnabled(False)
+        kep = racs._var_allando_kepre(alkalmazas, ablak)
+        _ment_kivagas(kep, layout_ab, kimenet / "picasapy-nezo-nezet-ab-letiltva.png")
+        _ment_kivagas(kep, layout_aa, kimenet / "picasapy-nezo-nezet-aa-letiltva.png")
+        layout_ab.setEnabled(True)
+        layout_aa.setEnabled(True)
+
         sorok = ["megnyitas racsbol dupla kattintassal", "fotok=7"]
         for szelesseg in ABLAK_SZELESSEGEK:
             ablak.resize(szelesseg, ABLAK_MAGASSAG)
@@ -160,6 +197,26 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             y1 = max(mertek[nev][1] + mertek[nev][3] for nev in NAVIGACIOS_ELEMEK)
             sorok.append(f"{szelesseg} navigacios-csoport {x0:.1f} {y0:.1f} {x1-x0:.1f} {y1-y0:.1f}")
             print(f"picasapy néző: {szelesseg}x{ABLAK_MAGASSAG}")
+
+        # Az első állapot teljes képei a kezdő képről készülnek. Az engedélyezett
+        # előző nyíl külön referencia, amit csak ezek után, valódi kattintással mérünk.
+        ablak.resize(1000, ABLAK_MAGASSAG)
+        _varj_feltetelre(
+            alkalmazas,
+            lambda: ablak.width() == 1000 and ablak.height() == ABLAK_MAGASSAG,
+            "a 1000 képpontos mérőablak visszaállítása",
+        )
+        elozo = _elem(ablak, "viewerPrevButton")
+        kovetkezo = _elem(ablak, "viewerNextButton")
+        _kepnezo_kattintas(alkalmazas, ablak, kovetkezo)
+        nezo = _elem(ablak, "photoViewer")
+        _varj_feltetelre(
+            alkalmazas,
+            lambda: nezo is not None and int(nezo.property("currentIndex")) == 1,
+            "a második kép megnyitása az engedélyezett előző nyíl méréséhez",
+        )
+        kep = racs._var_allando_kepre(alkalmazas, ablak)
+        _ment_kivagas(kep, elozo, kimenet / "picasapy-nezo-elozo-engedelyezett.png")
 
         (kimenet / "geometria.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
         print("\n".join(sorok))

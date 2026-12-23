@@ -301,7 +301,7 @@ impl DiavetitesKezelo {
                         .try_borrow()
                         .is_ok_and(|allapot| allapot.nezett == Some(id));
                     if !mar_kiadott {
-                        app.invoke_kep_megnyitva(id as i32);
+                        crate::nezo_eszkuz::diavetitesbol_kep_megnyitva(&app, id);
                     }
                 } else {
                     app.invoke_kep_kattintas(id as i32, false, false);

@@ -110,5 +110,5 @@ pub(crate) fn minta_erkezett(
         }
         eredeti
     };
-    super::mentes_kuldese(app, allapot, szerkeszto, munkas, valasz.id, &foto, eredeti);
+    super::szerkeszto_mentes::mentes_kuldese(app, allapot, szerkeszto, munkas, valasz.id, &foto, eredeti);
 }

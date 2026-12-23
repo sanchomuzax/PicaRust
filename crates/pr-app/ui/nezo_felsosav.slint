@@ -1,0 +1,362 @@
+import { NezoFilmszalagCella } from "szerkeszto.slint";
+
+// A képnéző felső navigációs sávja.
+component PhotoViewerTopBarTool inherits Rectangle {
+    in property <string> sugo;
+    in property <bool> engedelyezett: true;
+    in property <bool> lenyomasra: false;
+    in property <bool> autorepeat: false;
+    in property <int> ismetles-irany: 0;
+    in property <length> sugo-eltolas: 0px;
+    in property <length> sugo-y-eltolas: 0px;
+    out property <bool> eger-felette: terulet.has-hover;
+    out property <bool> eger-lenyomva: terulet.pressed;
+    out property <string> aktiv-sugo: root.engedelyezett && sugo-kesz && terulet.has-hover
+        ? root.sugo : "";
+    out property <length> sugo-kozep: root.x + root.width / 2 + root.sugo-eltolas;
+    out property <length> sugo-tete: root.y + root.sugo-y-eltolas;
+    callback muvelet();
+    callback tartott-irany(int);
+
+    private property <bool> sugo-kesz: false;
+
+    background: #00000000;
+
+    terulet := TouchArea {
+        moved => {
+            if root.autorepeat && self.pressed
+                && (self.mouse-x < 0px || self.mouse-x >= self.width
+                    || self.mouse-y < 0px || self.mouse-y >= self.height) {
+                root.tartott-irany(0);
+            }
+        }
+        pointer-event(esemeny) => {
+            if esemeny.button == PointerEventButton.left
+                && esemeny.kind == PointerEventKind.down {
+                if root.autorepeat && root.engedelyezett {
+                    root.tartott-irany(root.ismetles-irany);
+                }
+                if root.engedelyezett && root.lenyomasra {
+                    root.muvelet();
+                }
+            } else if esemeny.button == PointerEventButton.left
+                && esemeny.kind == PointerEventKind.up {
+                if root.autorepeat {
+                    root.tartott-irany(0);
+                }
+            } else if esemeny.kind == PointerEventKind.cancel && root.autorepeat {
+                root.tartott-irany(0);
+            }
+        }
+        clicked => {
+            if root.engedelyezett && !root.lenyomasra {
+                root.muvelet();
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.sugo-kesz = false;
+            }
+        }
+    }
+
+    Timer {
+        interval: 600ms;
+        running: root.engedelyezett && terulet.has-hover && !root.sugo-kesz;
+        triggered => { root.sugo-kesz = true; }
+    }
+
+}
+
+export component PhotoViewerTopBar inherits Rectangle {
+    in property <length> ablak-szel;
+    in property <[NezoFilmszalagCella]> filmszalag;
+    out property <string> sugo-szoveg: vissza-gomb.kesleltetes && vissza-ta.has-hover
+        ? "Vissza a rendezett indexképekhez" : "";
+    out property <string> eszkoz-sugo-szoveg:
+        lejatszas.aktiv-sugo != "" ? lejatszas.aktiv-sugo :
+        elozo.aktiv-sugo != "" ? elozo.aktiv-sugo :
+        kovetkezo.aktiv-sugo != "" ? kovetkezo.aktiv-sugo :
+        egykep.aktiv-sugo != "" ? egykep.aktiv-sugo :
+        ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.aktiv-sugo : ketazonos.aktiv-sugo;
+    out property <length> eszkoz-sugo-kozep:
+        lejatszas.aktiv-sugo != "" ? lejatszas.sugo-kozep :
+        elozo.aktiv-sugo != "" ? elozo.sugo-kozep :
+        kovetkezo.aktiv-sugo != "" ? kovetkezo.sugo-kozep :
+        egykep.aktiv-sugo != "" ? egykep.sugo-kozep :
+        ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.sugo-kozep : ketazonos.sugo-kozep;
+    out property <length> eszkoz-sugo-tete:
+        lejatszas.aktiv-sugo != "" ? lejatszas.sugo-tete :
+        elozo.aktiv-sugo != "" ? elozo.sugo-tete :
+        kovetkezo.aktiv-sugo != "" ? kovetkezo.sugo-tete :
+        egykep.aktiv-sugo != "" ? egykep.sugo-tete :
+        ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.sugo-tete : ketazonos.sugo-tete;
+    callback vissza();
+    callback lapozas(int);
+    callback tartott-irany(int);
+    callback filmszalag-kep-megnyitva(int);
+    callback diavetites-indit();
+
+    private property <length> navigacio-x:
+        max(138px, min(root.ablak-szel / 2 - 90px, root.ablak-szel - 505px));
+    private property <bool> elozo-elerheto:
+        root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
+    private property <bool> kovetkezo-elerheto:
+        root.filmszalag.length >= 7 && root.filmszalag[4].id >= 0;
+    height: 46px;
+    background: #e2e2e2;
+
+    vissza-gomb := Rectangle {
+        property <bool> kesleltetes: false;
+        x: 8px;
+        y: 6px;
+        width: 118px;
+        height: 34px;
+        border-width: 1px;
+        border-color: #bbbbbb;
+        border-radius: 2.5px;
+        background: vissza-ta.pressed
+            ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+            : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+        if vissza-ta.has-hover && !vissza-ta.pressed: Rectangle {
+            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
+            background: #d6d6d6;
+        }
+        if vissza-ta.has-hover && !vissza-ta.pressed: Rectangle {
+            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
+            background: #d6d6d6;
+        }
+
+        Image {
+            x: 7px;
+            y: 9px;
+            width: 17px;
+            height: 15px;
+            source: @image-url("icons/viewer-back-arrow.svg");
+        }
+
+        Text {
+            x: 30px;
+            y: 5px;
+            width: parent.width - 35px;
+            height: 14px;
+            text: "Vissza a";
+            color: #1c1b19cc;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            x: 30px;
+            y: 19px;
+            width: parent.width - 35px;
+            height: 14px;
+            text: "könyvtárhoz";
+            color: #1c1b19cc;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        vissza-ta := TouchArea {
+            clicked => { root.vissza(); }
+            changed has-hover => {
+                if (!self.has-hover) {
+                    vissza-gomb.kesleltetes = false;
+                }
+            }
+        }
+
+        Timer {
+            interval: 600ms;
+            running: vissza-ta.has-hover && !vissza-gomb.kesleltetes;
+            triggered => { vissza-gomb.kesleltetes = true; }
+        }
+    }
+
+    Rectangle {
+        x: root.navigacio-x; y: 8px; width: 83px; height: 29px;
+        border-width: 1px; border-color: #bbbbbb; border-radius: 2.5px;
+        background: lejatszas.eger-lenyomva
+            ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+            : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+        if lejatszas.eger-felette && !lejatszas.eger-lenyomva: Rectangle {
+            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
+            background: #d6d6d6;
+        }
+        if lejatszas.eger-felette && !lejatszas.eger-lenyomva: Rectangle {
+            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
+            background: #d6d6d6;
+        }
+        Text {
+            x: 4px; y: 0px; width: parent.width - 8px; height: parent.height;
+            text: "▶ Lejátszás"; color: #1c1b19cc; font-size: 12px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        Image {
+            x: 10px; y: 12px; width: 8px; height: 8px;
+            source: @image-url("icons/nezo-lejatszas.svg");
+        }
+        lejatszas := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x; sugo-y-eltolas: 8px;
+            sugo: "Állítson össze és nézzen diavetítést ezekből a fotókból";
+            muvelet => { root.diavetites-indit(); }
+        }
+    }
+
+    Rectangle {
+        x: root.navigacio-x + 88px; y: 7px; width: 30px; height: 31px;
+        background: root.elozo-elerheto
+            ? (elozo.eger-lenyomva ? #b6b6b6 : #dcdcdc) : #00000000;
+        border-radius: 15px;
+        opacity: root.elozo-elerheto ? 1.0 : 0.25;
+        if elozo.eger-felette && root.elozo-elerheto && !elozo.eger-lenyomva: Rectangle {
+            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
+            background: #d6d6d6;
+        }
+        if elozo.eger-felette && root.elozo-elerheto && !elozo.eger-lenyomva: Rectangle {
+            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
+            background: #d6d6d6;
+        }
+        Image {
+            x: 0px; y: 0px; width: 30px; height: 31px;
+            source: @image-url("icons/nezo-nyil-bal.svg");
+        }
+        elozo := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x + 88px; sugo-y-eltolas: 7px;
+            sugo: "Előző fotó";
+            engedelyezett: root.elozo-elerheto;
+            lenyomasra: true;
+            autorepeat: true;
+            ismetles-irany: -1;
+            tartott-irany(irany) => { root.tartott-irany(irany); }
+            muvelet => { root.lapozas(-1); }
+        }
+    }
+
+    Rectangle {
+        x: root.navigacio-x + 123px; y: 9px; width: 214px; height: 28px;
+        clip: true;
+        for cell[idx] in root.filmszalag: Rectangle {
+            x: idx * 31px; y: 0px; width: 31px; height: 28px;
+            background: #00000000;
+
+            if cell.van: Image {
+                x: 0px; y: 0px; width: 28px; height: 28px;
+                source: cell.kep; image-fit: cover;
+            }
+            if cell.aktualis: Rectangle {
+                x: 0px; y: 0px; width: 28px; height: 28px;
+                border-width: 1px; border-color: #009eff;
+                background: #00000000;
+                Rectangle {
+                    x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+                    border-width: 1px; border-color: #d4d4d4;
+                    background: #00000000;
+                }
+            }
+        TouchArea {
+            enabled: cell.id >= 0;
+            clicked => { root.filmszalag-kep-megnyitva(cell.id); }
+            }
+        }
+    }
+
+    Rectangle {
+        x: root.navigacio-x + 342px; y: 7px; width: 30px; height: 31px;
+        background: root.kovetkezo-elerheto
+            ? (kovetkezo.eger-lenyomva ? #b6b6b6 : #dcdcdc) : #00000000;
+        border-radius: 15px;
+        opacity: root.kovetkezo-elerheto ? 1.0 : 0.25;
+        if kovetkezo.eger-felette && root.kovetkezo-elerheto && !kovetkezo.eger-lenyomva: Rectangle {
+            x: 1px; y: 1px; width: parent.width - 2px; height: 2px;
+            background: #d6d6d6;
+        }
+        if kovetkezo.eger-felette && root.kovetkezo-elerheto && !kovetkezo.eger-lenyomva: Rectangle {
+            x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
+            background: #d6d6d6;
+        }
+        Image {
+            x: 0px; y: 0px; width: 30px; height: 31px;
+            source: @image-url("icons/nezo-nyil-jobb.svg");
+        }
+        kovetkezo := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x + 342px; sugo-y-eltolas: 7px;
+            sugo: "Következő fotó";
+            engedelyezett: root.kovetkezo-elerheto;
+            lenyomasra: true;
+            autorepeat: true;
+            ismetles-irany: 1;
+            tartott-irany(irany) => { root.tartott-irany(irany); }
+            muvelet => { root.lapozas(1); }
+        }
+    }
+
+    Rectangle {
+        x: root.navigacio-x + 383px; y: 12px; width: 114px; height: 22px;
+        Rectangle {
+            x: 0px; y: 0px; width: 38px; height: 22px;
+            border-width: 1px; border-color: #c39b62; border-radius: 2px;
+            background: #e8e8e8;
+            egykep := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 383px; sugo-y-eltolas: 12px;
+                sugo: "Csak egy kép megjelenítése";
+                muvelet => { }
+            }
+            Image {
+                x: 9px; y: 2.5px;
+                width: 20px; height: 15px;
+                source: @image-url("icons/nezo-nezet-egy.svg");
+                image-fit: contain;
+            }
+            if egykep.eger-lenyomva: Rectangle {
+                width: parent.width; height: parent.height;
+                background: #26000000;
+            }
+        }
+        Rectangle {
+            x: 38px; y: 0px; width: 38px; height: 22px;
+            border-width: 0px;
+            background: ketkulonbozo.eger-felette ? #cdcdcd : #00000000;
+            opacity: 0.45;
+            Image {
+                x: 5.5px; y: 3.5px;
+                width: 27px; height: 15px;
+                source: @image-url("icons/nezo-nezet-ab.svg");
+                image-fit: contain;
+            }
+            ketkulonbozo := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 421px; sugo-y-eltolas: 12px;
+                sugo: "Két különböző kép megjelenítése";
+                engedelyezett: false;
+                muvelet => { }
+            }
+        }
+        Rectangle {
+            x: 76px; y: 0px; width: 38px; height: 22px;
+            border-width: 0px;
+            background: ketazonos.eger-felette ? #cdcdcd : #00000000;
+            opacity: 0.45;
+            Image {
+                x: 5.5px; y: 3.5px;
+                width: 27px; height: 15px;
+                source: @image-url("icons/nezo-nezet-aa.svg");
+                image-fit: contain;
+            }
+            ketazonos := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 459px; sugo-y-eltolas: 12px;
+                sugo: "Ugyanazon kép megjelenítése kétszer";
+                engedelyezett: false;
+                muvelet => { }
+            }
+        }
+    }
+}
+
