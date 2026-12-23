@@ -8,6 +8,10 @@ use super::*;
 use crate::effekt_csempek::{erkezett, Csempekep};
 use crate::{EffektAllapot, EffektCsempeAdat};
 
+#[path = "effektfulek_diagnosztika_tesztek.rs"]
+mod diagnosztika;
+#[path = "effektfulek_takart_csempe_tesztek.rs"]
+mod takart_csempe;
 #[path = "szerkeszto_terheles_felulet_tesztek.rs"]
 mod terheles;
 #[path = "effektfulek_zaras_tesztek.rs"]
@@ -170,6 +174,17 @@ fn shift(p: &mut Proba, lenyomva: bool) {
     p.kezelo.utem(&p.app);
 }
 
+/// A főhurok a buboréksúgók 600 ms-os késleltetésén túl jár: ami az egér alatt súgót kap, az
+/// ezután már látszik.
+fn sugo_kesleltetesen_tul(p: &mut Proba) {
+    for _ in 0..18 {
+        slint::platform::update_timers_and_animations();
+        p.kezelo.utem(&p.app);
+        let _ = p.rajzol();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// A nagy kép területe (692x456, a címsor alatt) a megadott sarokból kivágva.
 fn kivagas(kep: &RgbImage, x0: u32, y0: u32) -> Vec<u8> {
     image::imageops::crop_imm(kep, x0, y0 + 30, 692, 426)
@@ -281,18 +296,22 @@ fn effekt_csempe_shift_visszavonas_ujra_es_ujranyitas() -> Result<(), String> {
             // A képrészlet mérése a 1000x680-as nézőterülethez tartozik.
             p.ablak.set_size(PhysicalSize::new(1000, 680));
             let _ = p.rajzol();
-            let teljes = vart_reszlet("sepia=1;grain=1;sepia=1;")?;
+            // Az Újra gomb a kattintás után letilt, az egér rajta marad. A gomb mögötti, takart
+            // 12. csempe súgója régen 600 ms után rálógott a mért képterületre (#611). A mérés
+            // ezért a súgó késleltetésén túl történik: nem az időzítésen múlik, hogy a kép
+            // vagy egy súgó ér-e oda előbb, és a takart csempe súgója itt is megbuktatja.
+            sugo_kesleltetesen_tul(&mut p);
+            let teljes_lanc = "sepia=1;grain=1;sepia=1;";
+            let teljes = vart_reszlet(teljes_lanc)?;
             if let Err(hiba) = var_csempere(&mut p, "a lánc kirajzolva és mentve", |p| {
                 nagy_reszlet(&p.rajzol()) == teljes
                     && std::fs::read_to_string(&ini1)
                         .is_ok_and(|s| s.contains("filters=sepia=1;grain=1;sepia=1;"))
             }) {
-                let tenyleges = nagy_reszlet(&p.rajzol());
+                // a hibaüzenet megmondja, mi látszik a várt kép helyett
+                let leiras = diagnosztika::nagy_kep_leirasa(&mut p, teljes_lanc);
                 let ini = std::fs::read_to_string(&ini1).unwrap_or_default();
-                return Err(format!(
-                    "{hiba}; render-egyezés={}, ini={ini:?}",
-                    tenyleges == teljes
-                ));
+                return Err(format!("{hiba}; ini={ini:?}; {leiras}"));
             }
 
             // a Gyakori javítások fülre visszaváltva a régi csempék élnek

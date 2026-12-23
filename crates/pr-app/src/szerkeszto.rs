@@ -332,6 +332,12 @@ impl Szerkeszto {
         self.kirajzolt_verzio >= self.verzio
     }
 
+    /// Próbák hibaüzenetéhez: a legutóbbi, a betöltéskori és a kirajzolt render-sorszám.
+    #[cfg(test)]
+    pub(crate) fn verziok(&self) -> (u64, u64, u64) {
+        (self.verzio, self.betoltes_verzio, self.kirajzolt_verzio)
+    }
+
     pub(crate) fn vagatlan_lanc(&self) -> String {
         crate::szerkeszto_vagas::vagatlan_lanc(&self.lanc)
     }

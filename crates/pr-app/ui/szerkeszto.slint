@@ -535,6 +535,8 @@ component MuveletGomb inherits Rectangle {
         vertical-alignment: center;
     }
 
+    // A letiltott gomb is elnyeli az egeret: a mögé került, takart csempe nem érhető el (#611).
+    TouchArea { }
     ta := TouchArea {
         enabled: root.engedelyezett;
         clicked => { root.kattintva(); }
@@ -789,6 +791,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         x: 20px;
         y: max(0px, parent.height - 148px);
         kep: root.hisztogram-kep;
+        elnyel: effektek.visible;
         kamera-bal: root.kamera-adat-bal;
         kamera-jobb: root.kamera-adat-jobb;
         kamera-sorok: root.kamera-adat-sorok;
