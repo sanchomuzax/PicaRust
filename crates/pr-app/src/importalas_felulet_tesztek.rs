@@ -15,6 +15,7 @@ use crate::felulet_generalt::ImportalasAllapot;
 use crate::importalas::{Elnevezes, Forras, MasolasUtan, Meghajto};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::menusor_felulet::{tetel_parancsa, Parancs};
+use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::racsmodell::Allapot;
 use crate::MenuAllapot;
 
@@ -30,7 +31,8 @@ impl IdeiglenesMappa {
             .as_nanos();
         let gyoker = std::env::temp_dir().join(format!("picarust-imp-{nev}-{egyedi}"));
         fs::create_dir_all(&gyoker).map_err(|e| e.to_string())?;
-        Ok(Self(gyoker))
+        // a könyvtár a feloldott utakat adja; a Windows ideiglenes mappája lehet rövid nevű
+        Ok(Self(feloldott_utvonal(&gyoker)))
     }
 }
 
