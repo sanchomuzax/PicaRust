@@ -402,9 +402,10 @@ fn az_osszeomlo_mintavetel_es_mentes_utan_a_szal_tovabb_dolgozik_658() -> Result
     assert_eq!(mentes("Invert=1;", 2)?, Ok(()), "a mentés szála tovább él");
     let ini = std::fs::read_to_string(mappa.0.join(".picasa.ini")).map_err(|h| h.to_string())?;
     assert!(ini.contains("filters=Invert=1;"), "{ini}");
-    assert_eq!(
-        munkas.varj_kilepeskor(Duration::from_secs(1)),
-        None,
+    // a szál a válasz elküldése után csökkenti a számlálót: `Some(true)` is lezárt mentés
+    assert_ne!(
+        munkas.varj_kilepeskor(VARAKOZAS),
+        Some(false),
         "az összeomlott mentés sem marad függőben"
     );
     Ok(())
