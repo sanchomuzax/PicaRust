@@ -56,10 +56,12 @@ export component HistogramBox inherits Rectangle {
     // Az effektfülön a doboz elnyeli a kattintást és a rámutatást: az alá került, takart csempe
     // nem érhető el rajta keresztül (#611). Más eszköznél a doboz alatti vezérlő elérhető marad.
     in property <bool> elnyel;
+    // A doboz és a görbe területének közös színe, ahogy a PicasaPy a doboz színére hivatkozik.
+    property <color> doboz-szin: #e2e2e2;
 
     width: 238px;
     height: 144px;
-    background: #e2e2e2;
+    background: root.doboz-szin;
     border-width: 1px;
     border-color: #b5b5b5;
     border-radius: 3px;
@@ -80,15 +82,6 @@ export component HistogramBox inherits Rectangle {
         font-size: 11px;
         color: #1c1b19;
         vertical-alignment: center;
-    }
-
-    Image {
-        x: 13px;
-        y: 25px;
-        width: 213px;
-        height: 59px;
-        source: root.kep;
-        image-fit: fill;
     }
 
     Rectangle {
@@ -135,6 +128,25 @@ export component HistogramBox inherits Rectangle {
                     tordel: false;
                 }
             }
+        }
+    }
+
+    // A görbe területe a szöveg fölött rajzolódik, ahogy a PicasaPy: a kameraadat
+    // 82-nél kezdődik, a görbe 84-ig ér, a két képpontos átfedésben a görbe takar.
+    // A terület háttere tömör, a doboz színe, így a szöveg akkor sem üt át, ha a
+    // görbe képe még nem érkezett meg.
+    Rectangle {
+        x: 13px;
+        y: 25px;
+        width: 213px;
+        height: 59px;
+        background: root.doboz-szin;
+
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.kep;
+            image-fit: fill;
         }
     }
 }
