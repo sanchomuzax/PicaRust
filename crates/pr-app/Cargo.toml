@@ -20,7 +20,6 @@ pr-ini = { path = "../pr-ini" }
 pr-meta = { path = "../pr-meta" }
 pr-thumbs = { path = "../pr-thumbs" }
 pr-scan = { path = "../pr-scan" }
-pr-meta = { path = "../pr-meta" }
 
 [build-dependencies]
 slint-build.workspace = true
