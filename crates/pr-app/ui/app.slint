@@ -309,7 +309,7 @@ export component AppWindow inherits Window {
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
-    property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
+    property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
     changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }
     // a néző Entere (billentyűről és a képaláírás mezőjéből): állóképről visszalép; eszköz alatt, videón, egykattintásos kilépésnél (#533) és effektpanelnél (#584) lapoz
     property <int> kepalairas-enter: KepalairasAllapot.enter-kerelem; changed kepalairas-enter => { billentyuk.focus(); root.nezo-enter(); }
@@ -366,8 +366,8 @@ export component AppWindow inherits Window {
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
             if (DuplikatumAllapot.nyitva) { return accept; }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
-            if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva) {
-                if (AthelyezesAllapot.nyitva) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
+            if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) {
+                if (AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
                 return accept;
             }
             // a nyitott Mappakezelőnél csak az Esc számít (#360)
