@@ -183,7 +183,7 @@ impl Kezelo {
             app,
             &self.allapot.borrow(),
             &self.kijeloles,
-            oldalsav.modell.aktiv_ut().map(|ut| Path::new(ut)),
+            oldalsav.modell.aktiv_ut().map(Path::new),
             self.gyorstar.as_deref(),
         );
     }

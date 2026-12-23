@@ -16,6 +16,7 @@ export struct DuplikatumCsoport {
 
 export global DuplikatumAllapot {
     in-out property <bool> nyitva: false;
+    in-out property <bool> hatokor-lenyitva: false;
     in-out property <int> hatokor-index: 1;
     in property <string> kijeloles-felirat: "Kijelölt képek (nincs)";
     in property <bool> keres-folyamatban: false;
@@ -121,7 +122,7 @@ component DuplikatumGorgetsav inherits Rectangle {
 }
 
 export component DuplikatumParbeszed inherits Rectangle {
-    private property <bool> hatokor-lenyitva: false;
+    init => { DuplikatumAllapot.hatokor-lenyitva = false; }
 
     function aktualis-hatokor-szoveg() -> string {
         if (DuplikatumAllapot.hatokor-index == 0) {
@@ -209,7 +210,7 @@ export component DuplikatumParbeszed inherits Rectangle {
                 width: 260px;
                 kijelolt-szoveg: root.aktualis-hatokor-szoveg();
                 engedelyezett: !DuplikatumAllapot.keres-folyamatban;
-                lenyitva <=> root.hatokor-lenyitva;
+                lenyitva <=> DuplikatumAllapot.hatokor-lenyitva;
             }
 
             kereses-gomb := PicasaGomb {
@@ -222,7 +223,7 @@ export component DuplikatumParbeszed inherits Rectangle {
                     : "Duplikátumok keresése";
                 engedelyezett: !DuplikatumAllapot.keres-folyamatban;
                 kattintva => {
-                    root.hatokor-lenyitva = false;
+                    DuplikatumAllapot.hatokor-lenyitva = false;
                     DuplikatumAllapot.kereses-kerve();
                 }
             }
@@ -461,30 +462,23 @@ export component DuplikatumParbeszed inherits Rectangle {
                 height: 29px;
                 felirat: "Bezárás";
                 kattintva => {
-                    root.hatokor-lenyitva = false;
+                    DuplikatumAllapot.hatokor-lenyitva = false;
                     DuplikatumAllapot.bezaras-kerve();
                 }
             }
 
             // Nyitott listánál a mellé kattintás csak a listát zárja, a mögötte levő gomb nem hat
-            if root.hatokor-lenyitva: TouchArea {
-                clicked => { root.hatokor-lenyitva = false; }
+            if DuplikatumAllapot.hatokor-lenyitva: TouchArea {
+                clicked => { DuplikatumAllapot.hatokor-lenyitva = false; }
                 scroll-event(esemeny) => { accept }
             }
 
             // Lenyíló hatókör-lista (legfelül a tartalmon belül)
-            if root.hatokor-lenyitva: FocusScope {
+            if DuplikatumAllapot.hatokor-lenyitva: Rectangle {
                 x: hatokor-mezo.x;
                 y: hatokor-mezo.y + hatokor-mezo.height + 1px;
                 width: hatokor-mezo.width;
                 height: 68px;
-                init => { self.focus(); }
-                key-pressed(esemeny) => {
-                    if (esemeny.text == Key.Escape) {
-                        root.hatokor-lenyitva = false;
-                    }
-                    accept
-                }
 
                 Rectangle {
                     width: parent.width;
@@ -520,7 +514,7 @@ export component DuplikatumParbeszed inherits Rectangle {
                         elem-ta := TouchArea {
                             clicked => {
                                 DuplikatumAllapot.hatokor-index = idx;
-                                root.hatokor-lenyitva = false;
+                                DuplikatumAllapot.hatokor-lenyitva = false;
                                 DuplikatumAllapot.hatokor-valtozott(idx);
                             }
                         }
