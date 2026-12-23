@@ -18,11 +18,28 @@ pub(crate) fn forras_doboz(kepterulet: (u32, u32), forgatas: u8) -> (u32, u32) {
 
 /// A kép a megadott fizikai képterülethez igazítva dekódolva. A megnyitás és az átméretezés
 /// utáni újradekódolás (#676) közös útja, ezért ugyanakkora ablakban ugyanazt a képet adja.
-pub(crate) fn dekodolt_forras(ut: &Path, cel: (u32, u32)) -> Result<Elonezet, String> {
-    let (legalabb, cel_szel, cel_mag) = kepterulet::dekodolasi_cel(cel);
-    let kep = belyegkep::dekodol_tajolva(ut, legalabb)?;
+pub(crate) fn dekodolt_forras(
+    ut: &Path,
+    cel: (u32, u32),
+    crop: Option<&str>,
+) -> Result<Elonezet, String> {
+    // a forrás mérete a fejlécből olvasható, dekódolás nélkül; ebből a
+    // vágott doboz és a dekódolási kérés pontosan számolható
+    let forras = image::image_dimensions(ut).unwrap_or(cel);
+    let legalabb = kepterulet::dekodolasi_legalabb(cel, forras, crop);
+    let mut kep = belyegkep::dekodol_tajolva(ut, legalabb)?;
+    let doboz = kepterulet::vagott_cel(cel, kep.dimensions(), crop);
+    // a fejléc mérete tájolás előtti: negyedfordulatos képnél a kérés
+    // kicsi lehet, ilyenkor a tájolt méretből számolt dobozzal újra kell
+    let uj = doboz.0.max(doboz.1).min(u32::from(u16::MAX)) as u16;
+    if uj > legalabb
+        && (kep.width() < doboz.0 || kep.height() < doboz.1)
+        && forras.0.max(forras.1) > kep.width().max(kep.height())
+    {
+        kep = belyegkep::dekodol_tajolva(ut, uj)?;
+    }
     Ok(Elonezet::uj(
-        belyegkep::kicsinyit(kep, cel_szel, cel_mag),
+        belyegkep::kicsinyit(kep, doboz.0, doboz.1),
         ut,
     ))
 }
@@ -63,7 +80,7 @@ pub fn nagy_kep(
             }
         };
         let forgatas = Szerkesztesek::uj().olvas(&foto.ut).forgatas();
-        let forras = dekodolt_forras(&foto.ut, forras_doboz(cel, forgatas))
+        let forras = dekodolt_forras(&foto.ut, forras_doboz(cel, forgatas), crop.as_deref())
             .map_err(|hiba| naplo(&format!("képnyitási hiba: {hiba}")));
         let (kep, eredeti, figyelmeztetes) = match forras {
             Ok(elonezet) => {
@@ -91,4 +108,30 @@ pub fn nagy_kep(
             eredeti,
         });
     });
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::dekodolt_forras;
+
+    #[test]
+    fn a_vagott_kep_forrasa_a_vagott_reszhez_keszul() -> Result<(), String> {
+        // a megnyitás valódi útja: fájlból dekódolva a vágott rész tölti ki
+        // a területet, ezért a teljes forrás nagyobb a terület méreténél
+        let mappa = std::env::temp_dir().join("picarust-627-vagott");
+        std::fs::create_dir_all(&mappa).map_err(|e| e.to_string())?;
+        let ut = mappa.join("vagott.jpg");
+        image::RgbImage::from_fn(4000, 3000, |x, y| {
+            image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8])
+        })
+        .save(&ut)
+        .map_err(|e| e.to_string())?;
+        let crop = Some("rect64(20002000e000e000)");
+        let kesz = dekodolt_forras(&ut, (1640, 1034), crop)?;
+        assert_eq!(kesz.kep.dimensions(), (1838, 1379));
+        // vágás nélkül ugyanaz a fájl a terület dobozába illeszkedik
+        let kesz = dekodolt_forras(&ut, (1640, 1034), None)?;
+        assert_eq!(kesz.kep.dimensions(), (1379, 1034));
+        Ok(())
+    }
 }

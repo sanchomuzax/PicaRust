@@ -23,7 +23,7 @@ const NAGY: (u32, u32) = (1920, 1080);
 /// Kis ablakban a dekódolás 1024x768-as dobozba illeszt, ennél szélesebb forrás már a nagy.
 const KICSI_FORRAS_SZEL: u32 = 1024;
 /// A próbakép (2400x1600) mérete a nagy ablak képterületére dekódolva.
-const NAGY_FORRAS: (u32, u32) = (1551, 1034);
+const NAGY_FORRAS: (u32, u32) = (1284, 856);
 /// A tesztfordítás lassú képműveletei miatt bőkezű határidő.
 const TURELEM: Duration = Duration::from_secs(60);
 /// Ennyi ideig fut a felület ütemezője, amíg "semmi nem történhet".
@@ -398,14 +398,14 @@ fn lapozas_az_ujradekodolas_kozben_az_uj_kepet_hagyja_a_nezoben() -> Result<(), 
         p.varj_forrasra(&fotok[1])?;
         // a második kép először a kis ablakhoz előkészített méretben is megérkezhet
         p.varj_sokaig("a második kép nagy forrása", |p| {
-            p.forras() == Some((1034, 1034)) && p.render_kesz()
+            p.forras() == Some((856, 856)) && p.render_kesz()
         })?;
         let masodik = p.nezo_kep()?;
-        assert_eq!(masodik.dimensions(), (1034, 1034));
+        assert_eq!(masodik.dimensions(), (856, 856));
 
         // az előző kép késve érkező eredménye sem írhatja felül
         let keso = Elonezet::uj(
-            RgbImage::from_pixel(1551, 1034, Rgb([250, 0, 0])),
+            RgbImage::from_pixel(1284, 856, Rgb([250, 0, 0])),
             &fotok[0].ut,
         );
         p.kezelo.meretfigyelo.bead(Nagyobb {
@@ -420,7 +420,7 @@ fn lapozas_az_ujradekodolas_kozben_az_uj_kepet_hagyja_a_nezoben() -> Result<(), 
             p.kezelo.szerkeszto.borrow().foto_ut(),
             Some(fotok[1].ut.as_path())
         );
-        assert_eq!(p.forras(), Some((1034, 1034)));
+        assert_eq!(p.forras(), Some((856, 856)));
         Ok(())
     })
 }

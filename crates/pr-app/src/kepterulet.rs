@@ -7,27 +7,13 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Az oldalpanel logikai szélessége, a képterület ennyivel keskenyebb az ablaknál.
-const OLDALPANEL: f32 = 280.0;
-/// A felső sáv logikai magassága, a képterület ennyivel alacsonyabb az ablaknál.
-const FELSO_SAV: f32 = 46.0;
-
 /// Az utoljára ismert fizikai képterület, egy u64-be csomagolva.
 /// Amíg a felület nem jelentett méretet, a régi alapméret érvényes.
 static UTOLSO: AtomicU64 = AtomicU64::new((1024 << 32) | 768);
 
-/// A képterület fizikai mérete a logikai ablakméretből és a méretarányból:
-/// a panel és a felső sáv levonása után a `scale_factor` szoroz.
-pub(crate) fn fizikai(ablak_szel: f32, ablak_mag: f32, scale_factor: f32) -> (u32, u32) {
-    let arany = if scale_factor.is_finite() && scale_factor > 0.0 {
-        scale_factor
-    } else {
-        1.0
-    };
-    let szel = ((ablak_szel - OLDALPANEL).max(1.0) * arany).ceil() as u32;
-    let mag = ((ablak_mag - FELSO_SAV).max(1.0) * arany).ceil() as u32;
-    (szel.max(1), mag.max(1))
-}
+// A képterület méretét minden út a felület jelentett méretéből veszi
+// (`nezo_kijelzo::fizikai_doboz`), nem ablakméretből számolva,
+// hogy a dekódolás, az előnézet és a kirajzolás ugyanazt a méretet lássa.
 
 /// A felület minden megnyitásnál és előnézetnél jelenti az aktuális méretet,
 /// így átméretezés vagy másik kijelzőre húzás után a következő kép már az
@@ -56,31 +42,100 @@ pub(crate) fn dekodolasi_cel(meret: (u32, u32)) -> (u16, u32, u32) {
     (legalabb, szel, mag)
 }
 
+/// A vágás téglalapja a `crop=` értékéből, ha olvasható. Ugyanazokat az
+/// alakokat fogadja el, mint a meglévő `rect64_dekodol`: `rect64(...)`,
+/// `1,<hex>` és nyers hex; a fordított érték hibás.
+fn vagasi_rect(crop: Option<&str>) -> Option<[f64; 4]> {
+    let nyers = crop?.trim();
+    let belso = nyers
+        .strip_prefix("rect64(")
+        .and_then(|b| b.strip_suffix(')'))
+        .unwrap_or(nyers);
+    let hex = belso.split(',').next_back()?.trim();
+    if hex.is_empty() || hex.len() > 16 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let ertek = u64::from_str_radix(hex, 16).ok()?;
+    let [b, f, j, l] = [48, 32, 16, 0].map(|e| ((ertek >> e) & 0xffff) as f64 / 65536.0);
+    (j > b && l > f).then_some([b, f, j, l])
+}
+
+/// A kicsinyítés doboza: a vágott rész tölti ki a területet (#627), ezért a
+/// teljes kép doboza a vágás arányával nagyobb. Vágás nélkül a terület doboza.
+pub(crate) fn vagott_cel(cel: (u32, u32), kep: (u32, u32), crop: Option<&str>) -> (u32, u32) {
+    let (_, szel, mag) = dekodolasi_cel(cel);
+    let Some([b, f, j, l]) = vagasi_rect(crop) else {
+        return (szel, mag);
+    };
+    let a = (f64::from(szel) / ((j - b) * f64::from(kep.0.max(1))))
+        .min(f64::from(mag) / ((l - f) * f64::from(kep.1.max(1))));
+    let oldal = |x: u32| ((f64::from(x) * a).round() as u32).max(1);
+    (oldal(kep.0), oldal(kep.1))
+}
+
+/// A dekódolás kérése: a forrás méretéből számolt vágott doboz hosszabbik
+/// oldala, hogy a kérés ne legyen nagyobb a kellő méretnél (#627).
+pub(crate) fn dekodolasi_legalabb(cel: (u32, u32), kep: (u32, u32), crop: Option<&str>) -> u16 {
+    let doboz = vagott_cel(cel, kep, crop);
+    doboz.0.max(doboz.1).min(u32::from(u16::MAX)) as u16
+}
+
 #[cfg(test)]
 mod tesztek {
-    use super::{beallit, dekodolasi_cel, fizikai, utolso};
+    use super::{beallit, dekodolasi_cel, dekodolasi_legalabb, utolso, vagott_cel};
+    use crate::nezo_kijelzo::fizikai_doboz;
 
     #[test]
     fn kettes_scale_factor_mellett_a_fizikai_meret_a_logikai_ketszerese() {
-        // 1920x1080 logikai ablak 2-es méretaránnyal: a képterület fizikailag
-        // (1920-280)*2 x (1080-46)*2, nem a régi 1024x768.
-        assert_eq!(fizikai(1920.0, 1080.0, 2.0), (3280, 2068));
-        assert_eq!(fizikai(1920.0, 1080.0, 1.0), (1640, 1034));
-        assert_eq!(fizikai(1280.0, 800.0, 1.5), (1500, 1131));
+        // a felület jelentett képterülete 1640x1034 logikai méret, 2-es
+        // méretaránnyal fizikailag a kétszerese, nem a régi 1024x768
+        assert_eq!(fizikai_doboz(1640.0, 1034.0, 2.0), (3280, 2068));
+        assert_eq!(fizikai_doboz(1640.0, 1034.0, 1.0), (1640, 1034));
+        assert_eq!(fizikai_doboz(1000.0, 754.0, 1.5), (1500, 1131));
     }
 
     #[test]
     fn hibas_scale_factor_es_kis_ablak_sem_ad_nullat() {
-        assert_eq!(fizikai(1920.0, 1080.0, 0.0), (1640, 1034));
-        assert_eq!(fizikai(200.0, 30.0, 2.0), (2, 2));
+        assert_eq!(fizikai_doboz(1640.0, 1034.0, 0.0), (1640, 1034));
+        assert_eq!(fizikai_doboz(1.0, 1.0, 2.0), (2, 2));
     }
 
     #[test]
     fn a_jelentett_meret_a_dekodolas_celja() {
-        beallit(fizikai(1920.0, 1080.0, 2.0));
+        beallit((3280, 2068));
         assert_eq!(utolso(), (3280, 2068));
         assert_eq!(dekodolasi_cel(utolso()), (3280, 3280, 2068));
         beallit((1024, 768));
+    }
+
+    #[test]
+    fn vagott_kep_celja_a_vagott_reszt_tolti_ki() {
+        let crop = Some("rect64(20002000e000e000)");
+        // a doboz a 1024x768 alsó korláttal: a vágott rész 1024x768 lesz
+        assert_eq!(vagott_cel((692, 456), (2000, 1500), crop), (1365, 1024));
+        assert_eq!(vagott_cel((692, 456), (2000, 1500), None), (1024, 768));
+        // az `1,<hex>` alak ugyanazt adja, a fordított érték hibás
+        assert_eq!(
+            vagott_cel((692, 456), (2000, 1500), Some("1,20002000e000e000")),
+            (1365, 1024)
+        );
+        assert_eq!(
+            vagott_cel((692, 456), (2000, 1500), Some("rect64(e000e00020002000)")),
+            (1024, 768)
+        );
+        assert_eq!(
+            vagott_cel((692, 456), (2000, 1500), Some("hibas")),
+            (1024, 768)
+        );
+    }
+
+    #[test]
+    fn a_dekodolasi_keres_nem_nagyobb_a_kellonel() {
+        // 0,95 széles és 0,2 magas vágás 4:3-as forráson, 1024x768 célra:
+        // a vágott rész szélessége szabja meg a kérést, nem a magassága
+        let crop = Some("rect64(00000000f3333333)");
+        assert_eq!(dekodolasi_legalabb((1024, 768), (4000, 3000), crop), 1078);
+        assert_eq!(dekodolasi_legalabb((1640, 1034), (4000, 3000), None), 1640);
     }
 
     #[test]
@@ -94,15 +149,11 @@ mod tesztek {
             image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8])
         });
         kep.save(&ut).map_err(|e| e.to_string())?;
-        let (legalabb, szel, mag) = dekodolasi_cel(fizikai(1920.0, 1080.0, 2.0));
+        let (legalabb, szel, mag) = dekodolasi_cel((3280, 2068));
         let dekodolt = pr_thumbs::belyegkep::dekodol_tajolva(&ut, legalabb)?;
         let kesz = pr_thumbs::belyegkep::kicsinyit(dekodolt, szel, mag);
-        assert!(
-            kesz.width() > 1024 && kesz.height() > 768,
-            "{:?}",
-            kesz.dimensions()
-        );
-        assert!(kesz.width() <= szel && kesz.height() <= mag);
+        // pontosan a dobozba illesztett méret, nem csak nagyobb a régi méretnél
+        assert_eq!(kesz.dimensions(), (2757, 2068));
         // kisebb forrásképet a dekódolás nem nagyít fel
         let kicsi_ut = mappa.join("kicsi.jpg");
         image::RgbImage::from_pixel(320, 240, image::Rgb([9, 9, 9]))
