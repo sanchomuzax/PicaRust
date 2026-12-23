@@ -501,8 +501,11 @@ fn az_uj_album_ablaka_a_picasapy_kepevel_egyezik() -> Result<(), String> {
         let dialog_y = ((magassag as f32 - 315.0) / 2.0).round() as i32;
         let eltol = dialog_y - 183;
         for (allapot, x, y, szel, mag) in [
+            // a cím és a dátumsor teljes szélességben: a felirat, a mező, a naptárikon és az
+            // Automatikus dátum gomb is a mért területben van
+            ("uj-album-cim", 209, 186, 200, 22),
             ("uj-album-nev", 212, 218, 569, 26),
-            ("uj-album-datum", 212, 252, 120, 26),
+            ("uj-album-datum", 212, 252, 569, 26),
             ("uj-album-zene", 212, 286, 569, 46),
             ("uj-album-hely", 212, 338, 569, 26),
             ("uj-album-leiras", 312, 370, 469, 64),
