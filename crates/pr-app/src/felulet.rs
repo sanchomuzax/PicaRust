@@ -582,6 +582,7 @@ impl Kezelo {
     /// választott mappa a fő gyökér; gyökér nélkül (Esc) üres a képtár.
     pub(crate) fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
         self.gyoker = gyokerek.first().cloned().unwrap_or_default();
+        self.importalas.gyokeret_beallit(&self.gyoker);
         self.csak_gyoker = csak_gyoker;
         munkasok::indit_indulo_beolvasas_csak_gyokerrel(
             self.gyoker.clone(),

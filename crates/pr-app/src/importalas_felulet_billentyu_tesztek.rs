@@ -180,6 +180,21 @@ fn a_kezi_mezobol_inditott_torles_megerositese_billentyurol_mukodik() -> Eredmen
     assert!(!kartya.join("DCIM").join("a.jpg").exists());
     // a kizárt másodpéldány nem másolódott, ezért a kártyán marad
     assert!(kartya.join("DCIM").join("dup1.jpg").is_file());
+
+    // a beolvasott meghajtó is a korábbi források közé kerül, és új forrásnál eltűnik az eredménysor
+    let forrasok = imp(&proba).get_elozmeny_forrasok();
+    assert_eq!(forrasok.row_count(), 1);
+    assert_eq!(
+        forrasok.row_data(0).unwrap_or_default().as_str(),
+        kartya.to_string_lossy()
+    );
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Mappa(kartya.join("DCIM").to_string_lossy().into_owned()),
+        None,
+    );
+    assert_eq!(imp(&proba).get_utolso_masolt(), -1);
+    assert_eq!(imp(&proba).get_utolso_hibas(), -1);
     Ok(())
 }
 

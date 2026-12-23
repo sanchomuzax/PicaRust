@@ -42,6 +42,8 @@ use tukrozes::rgb_bol_kep;
 
 #[path = "importalas_felulet_kezelok.rs"]
 mod kezelok;
+#[path = "importalas_felulet_munkasor.rs"]
+mod munkasor;
 
 #[cfg(test)]
 #[path = "importalas_felulet_billentyu_tesztek.rs"]
@@ -55,6 +57,8 @@ mod tesztek;
 
 const BELYEG_DOBOZ: u32 = 144;
 const NAGY_KEP_DOBOZ: u32 = 800;
+/// Ennyi bélyegkép dekódolása futhat egyszerre.
+const BELYEG_SZALAK: usize = 3;
 /// A törlés megerősítésének címe a PicasaPy paneljén (`ImportSourceDialog.qml` `removeConfirm`).
 const MEGEROSITES_CIME: &str = "Importálás forrásból";
 
@@ -101,6 +105,8 @@ pub(super) struct ImportalasBelso {
     pub(super) importalas_fut: bool,
     pub(super) beolvasas_gen: u64,
     pub(super) dekod_gen: u64,
+    belyeg_sor: munkasor::Munkasor,
+    nagy_kep_sor: munkasor::Munkasor,
     pub(super) import_gen: u64,
     pub(super) kesz_db: usize,
     pub(super) osszes_db: usize,
@@ -172,6 +178,8 @@ impl ImportalasKezelo {
             importalas_fut: false,
             beolvasas_gen: 0,
             dekod_gen: 0,
+            belyeg_sor: munkasor::Munkasor::uj(BELYEG_SZALAK),
+            nagy_kep_sor: munkasor::Munkasor::uj(1),
             import_gen: 0,
             kesz_db: 0,
             osszes_db: 0,
@@ -185,6 +193,11 @@ impl ImportalasKezelo {
             cel_mappa_valaszto,
             meghajto_felderito,
         }))
+    }
+
+    /// Az induló beolvasás főgyökere: a célmappa figyelése ehhez a képtárhoz íródik.
+    pub(crate) fn gyokeret_beallit(&self, gyoker: &Path) {
+        self.belso.borrow_mut().gyoker = gyoker.to_path_buf();
     }
 
     pub(crate) fn utem(&self, app: &AppWindow) {
@@ -352,6 +365,9 @@ impl ImportalasBelso {
         self.datum_mappak.clear();
         self.torlendo_fajlok.clear();
         self.hiba_szoveg.clear();
+        // az előző importálás eredménysora nem maradhat az új forrás mellett (PicasaPy)
+        self.utolso_masolt = -1;
+        self.utolso_hibas = -1;
 
         self.panel = self.panel.with_forras(forras.clone());
         self.beolvasas_fut = !matches!(forras, Forras::Nincs);
@@ -363,6 +379,8 @@ impl ImportalasBelso {
     pub(super) fn indit_beolvasast(&mut self) {
         self.beolvasas_gen = self.beolvasas_gen.wrapping_add(1);
         self.dekod_gen = self.dekod_gen.wrapping_add(1);
+        self.belyeg_sor.urit();
+        self.nagy_kep_sor.urit();
         let gen = self.beolvasas_gen;
         let forras = self.panel.forras().clone();
         if matches!(forras, Forras::Nincs) {
@@ -400,7 +418,7 @@ impl ImportalasBelso {
         }
         let gen = self.dekod_gen;
         let ki = self.ki.clone();
-        std::thread::spawn(move || {
+        self.belyeg_sor.hozzaad(move || {
             if let Some((szel, mag, rgb)) =
                 dekodol_kep_dobozba(Path::new(&ut), BELYEG_DOBOZ, forgatas)
             {
@@ -431,7 +449,9 @@ impl ImportalasBelso {
         self.nagy_kep = None;
         let gen = self.dekod_gen;
         let ki = self.ki.clone();
-        std::thread::spawn(move || {
+        // gyors lapozásnál csak a legutóbbi kép számít
+        self.nagy_kep_sor.urit();
+        self.nagy_kep_sor.hozzaad(move || {
             if let Some((szel, mag, rgb)) =
                 dekodol_kep_dobozba(Path::new(&ut), NAGY_KEP_DOBOZ, forgatas)
             {
@@ -601,8 +621,12 @@ impl ImportalasBelso {
                         self.torlendo_fajlok = torlendo_fajlok;
                         // a forrás csak sikeres beolvasás után kerül a korábbi források közé
                         // (PicasaPy `_apply_scan`), a hibás mappa nem
-                        if let Forras::Mappa(ut) | Forras::Elozmeny(ut) = self.panel.forras() {
-                            let ut = ut.clone();
+                        let forras_ut = match self.panel.forras() {
+                            Forras::Mappa(ut) | Forras::Elozmeny(ut) => Some(ut.clone()),
+                            meghajto @ Forras::Meghajto(_) => meghajto.utvonal_szoveg(),
+                            _ => None,
+                        };
+                        if let Some(ut) = forras_ut {
                             self.beallitas.jegyez_forrast(&ut, self.iro.as_ref());
                         }
                         self.panel = self.panel.with_beolvasas(&jeloltek, idegen);
