@@ -124,7 +124,7 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
     let masolhato = (kiterj == "jpg" || kiterj == "jpeg")
         && b.max_meret.is_none()
         && szerkesztes.lanc.is_empty()
-        && szerkesztes.forgatas % 4 == 0
+        && szerkesztes.forgatas.is_multiple_of(4)
         && szerkesztes.tukrozes & 0b11 == 0;
     if masolhato {
         // a sérült forrás így is hibás lesz, de a célba az eredeti bájtok mennek
