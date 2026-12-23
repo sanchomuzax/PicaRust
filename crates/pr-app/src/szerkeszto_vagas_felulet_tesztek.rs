@@ -51,6 +51,9 @@ mod enter_584;
 #[path = "kepalairas_felulet_tesztek.rs"]
 mod kepalairas;
 
+#[path = "nezo_felulet_676_tesztek.rs"]
+mod meretvaltozas_676;
+
 struct VagasProba {
     ablak: Rc<MinimalSoftwareWindow>,
     app: AppWindow,
@@ -137,6 +140,7 @@ impl VagasProba {
             kijeloles: Kijeloles::uj(),
             szerkeszto,
             szerkeszto_munkas,
+            meretfigyelo: Default::default(),
             felulet_ki: felulet_ki.clone(),
             felulet_be,
             figyelot_indito_mappak: None,

@@ -196,6 +196,24 @@ impl Szerkeszto {
         true
     }
 
+    /// Nagyobb képterületre érkezett forrást vesz át; a szerkesztés állapota (lánc, nyitott
+    /// eszköz, piszkozatok) nem változik. A visszaadott sorszámmal kell az előnézetet újra kérni.
+    pub(crate) fn nagyobb_felbontas_erkezett(
+        &mut self,
+        kep_id: usize,
+        foto: &Path,
+        eredeti: Elonezet,
+    ) -> Option<u64> {
+        if self.kep_id != Some(kep_id) || self.foto_ut.as_deref() != Some(foto) {
+            return None;
+        }
+        self.forras_meret = eredeti.forras_meret;
+        self.eredeti = Some(eredeti);
+        // a közben készülő, kisebb előnézet ne írhassa felül az újat
+        self.kirajzolt_verzio = self.render_verzio_novelese();
+        Some(self.render_verzio_novelese())
+    }
+
     pub(crate) fn kep_id(&self) -> Option<usize> {
         self.kep_id
     }

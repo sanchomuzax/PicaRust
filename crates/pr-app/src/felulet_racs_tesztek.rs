@@ -151,6 +151,7 @@ impl Proba {
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
             szerkeszto_munkas: None,
+            meretfigyelo: Default::default(),
             athelyezes: Default::default(),
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
