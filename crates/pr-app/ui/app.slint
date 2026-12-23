@@ -15,6 +15,7 @@ import {
     NezoSzerkeszto, SzerkesztoAllapot, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, KepalairasAllapot,
+    DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
@@ -25,7 +26,7 @@ import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
 
-export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot }
+export { AlbumElem, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -142,6 +143,9 @@ export component AppWindow inherits Window {
     // A PicasaPy törtszélességgel mér. A 16-szoros méretű rejtett másolat a Slint egész
     // képpontos preferred-width értékéből 1/16 px pontosságot ad.
     out property <length> allapot-szoveg-szelesseg: allapotsav.allapot-szoveg-szelesseg;
+    // A Duplikátum-kereső 10 px-es névmezőjének mérője (#630), 16-szoros méretben, mint fent.
+    in property <string> duplikatum-nev-minta;
+    out property <length> duplikatum-nev-szelesseg: allapotsav.duplikatum-nev-szelesseg;
     out property <length> racs-szelesseg: racs.racs-szelesseg;
     out property <length> racs-magassag: racs.racs-magassag;
     out property <length> keresesi-opcio-gomb-x: keresosav.opciok-gomb-x;
@@ -313,6 +317,8 @@ export component AppWindow inherits Window {
             billentyuk.focus();
         }
     }
+    property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva;
+    changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
@@ -352,6 +358,8 @@ export component AppWindow inherits Window {
                 KeresoAllapot.opciok-nyitva = false;
                 return accept;
             }
+            // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
+            if (DuplikatumAllapot.nyitva) { return accept; }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
             if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva) {
                 if (AthelyezesAllapot.nyitva) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
@@ -570,6 +578,7 @@ export component AppWindow inherits Window {
             width: parent.width;
             height: 105px;
             allapot: root.allapot;
+            duplikatum-nev-minta: root.duplikatum-nev-minta;
             min-belyegmeret: root.min-belyegmeret;
             max-belyegmeret: root.max-belyegmeret;
             cella-meret <=> root.cella-meret;
@@ -744,5 +753,7 @@ export component AppWindow inherits Window {
         modal-bezar => { root.mappakezelo-modal-bezar(); }
         hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
+    // csak nyitva létezik: az AppWindow felépítése így nem cipeli az ablak elemeit (#630)
+    if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }
