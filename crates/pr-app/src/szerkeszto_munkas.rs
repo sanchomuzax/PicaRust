@@ -336,6 +336,8 @@ impl SzerkesztoMunkas {
         crop: Option<String>,
         meret: (u32, u32),
     ) {
+        // a kicsinyítés a vágás előtt fut, ezért a vágás arányában nagyobb kép kell (#627)
+        let meret = crate::munkasok::kepterulet::vagott_doboz(meret, &lanc, crop.as_deref());
         let kulcs = RenderKepernyoKulcs {
             id,
             verzio,

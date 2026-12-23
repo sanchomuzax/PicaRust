@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use image::{imageops, RgbImage};
-use slint::{ComponentHandle, Model, ModelRc, Rgb8Pixel};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, Rgb8Pixel};
 
 use super::{
     elokeszit_ablakot, kepek_osszevetese, picasapy_referencia_fajl, rajzol_pufferbe,
@@ -124,6 +125,57 @@ fn merj(all: &ElokeszitettAblak, cel: &KepernyokepCel, nev: &str) -> Result<(), 
     merj_teruleten(&torzsek(all, cel, nev)?, nev, (0, 0, 640, 520))
 }
 
+/// A mutatót a megadott helyre viszi, majd a program ütemét futtatja.
+fn mutasd(all: &mut ElokeszitettAblak, (x, y): (f32, f32)) {
+    let position = LogicalPosition::new(x, y);
+    all.app
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    all.kezelo.utem(&all.app);
+}
+
+fn kattint(all: &mut ElokeszitettAblak, (x, y): (f32, f32)) {
+    mutasd(all, (x, y));
+    let position = LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    let ablak = all.app.window();
+    ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+    ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+    all.kezelo.utem(&all.app);
+}
+
+/// A lenyitott hatókörlista az üres állapot fölött (a #660 L4 lelete): a teljes törzs, a lista
+/// maga, és a PicasaPy kiemelése, amely nyitáskor az aktuális soron áll, majd a mutatót követi.
+fn merj_lenyitott_listat(all: &mut ElokeszitettAblak, cel: &KepernyokepCel) -> Result<(), String> {
+    let elhelyezes = Elhelyezes::az_ablakban(cel.szelesseg, cel.magassag);
+    kattint(all, elhelyezes.hatokor());
+    let lenyitva =
+        |all: &ElokeszitettAblak| all.app.global::<DuplikatumAllapot>().get_hatokor_lenyitva();
+    assert!(lenyitva(all), "a hatókörlista nem nyílt ki");
+    let kepek = torzsek(all, cel, "lenyitva")?;
+    merj_teruleten(&kepek, "lenyitva", (0, 0, 640, 520))?;
+    merj_teruleten(&kepek, "lenyitva_lista", (98, 77, 260, 64))?;
+
+    mutasd(all, elhelyezes.opcio(0));
+    let (_, sajat) = torzsek(all, cel, "lenyitva")?;
+    assert_eq!(
+        sajat.get_pixel(300, 89).0,
+        [0x83, 0xa7, 0xbd],
+        "a kiemelés nem követi a mutatót"
+    );
+
+    let ablak = all.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Escape.into(),
+    });
+    all.kezelo.utem(&all.app);
+    assert!(!lenyitva(all), "az Esc nem zárta be a hatókörlistát");
+    Ok(())
+}
+
 fn mappa_sorszama(all: &ElokeszitettAblak, nev: &str) -> Result<usize, String> {
     let allapot = all.kezelo.allapot.borrow();
     (0..allapot.mappak.len())
@@ -190,6 +242,7 @@ fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), S
         d.get_nyitva() && !d.get_keres_folyamatban() && d.get_nincs_talalat()
     })?;
     merj(&all, &cel, "ures")?;
+    merj_lenyitott_listat(&mut all, &cel)?;
 
     let d = all.app.global::<DuplikatumAllapot>();
     d.set_hatokor_index(2);
@@ -204,7 +257,11 @@ fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), S
     d.invoke_hatokor_valtozott(1);
     d.invoke_kereses_kerve();
     varj(&mut all, "keresés", |d| {
-        !d.get_keres_folyamatban() && d.get_csoportok().row_count() == 3
+        !d.get_keres_folyamatban()
+            && d.get_csoportok().row_count() == 3
+            && d.get_csoportok()
+                .iter()
+                .all(|cs| cs.kepek.iter().all(|k| k.belyegkep.size().width > 0))
     })?;
     merj(&all, &cel, "talalatok")?;
 
@@ -278,7 +335,12 @@ fn a_hosszu_fajlnev_kozepen_rovidul_mint_a_picasapyban() -> Result<(), String> {
     all.kezelo.valassz_mappat(&all.app, hosszu_mappa);
     all.app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
     varj(&mut all, "keresés a hosszú nevű képeken", |d| {
-        d.get_nyitva() && !d.get_keres_folyamatban() && d.get_csoportok().row_count() == 1
+        d.get_nyitva()
+            && !d.get_keres_folyamatban()
+            && d.get_csoportok().row_count() == 1
+            && d.get_csoportok()
+                .iter()
+                .all(|cs| cs.kepek.iter().all(|k| k.belyegkep.size().width > 0))
     })?;
 
     let csoport = all

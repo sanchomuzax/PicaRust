@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::mappakezelo_utvonalak::{windows_alatt, windows_azonos, windows_melyseg};
 use crate::mappalista_nezet::RendszerMappak;
 use crate::MappakezeloFigyelt;
 
@@ -69,34 +70,13 @@ pub(super) fn rendszer_gyokerek(
         .collect()
 }
 
-fn windowsos_alak(ut: &str) -> bool {
-    let bajtok = ut.as_bytes();
-    (bajtok.len() >= 2 && bajtok[0].is_ascii_alphabetic() && bajtok[1] == b':')
-        || ut.starts_with(r"\\")
-        || ut.starts_with("//")
-}
-
 /// A Windows útvonal előtagja kis- és nagybetűtől, valamint perjel irányától független.
 pub(super) fn utvonal_alatt(ut: &str, gyoker: &str) -> bool {
-    if windowsos_alak(ut) && windowsos_alak(gyoker) {
-        let ut_reszei = reszek(ut, '\\');
-        let gyoker_reszei = reszek(gyoker, '\\');
-        gyoker_reszei.len() <= ut_reszei.len()
-            && gyoker_reszei
-                .iter()
-                .zip(ut_reszei.iter())
-                .all(|(bal, jobb)| azonos_resz(bal, jobb, '\\'))
-    } else {
-        Path::new(ut).starts_with(gyoker)
-    }
+    windows_alatt(ut, gyoker).unwrap_or_else(|| Path::new(ut).starts_with(gyoker))
 }
 
 pub(super) fn utvonal_melyseg(ut: &str) -> usize {
-    if windowsos_alak(ut) {
-        reszek(ut, '\\').len()
-    } else {
-        Path::new(ut).components().count()
-    }
+    windows_melyseg(ut).unwrap_or_else(|| Path::new(ut).components().count())
 }
 
 /// Egy névvel megjelenő gyökér: a figyelt mappák listája az alatta lévő mappát rövid úton
@@ -126,6 +106,21 @@ fn azonos_resz(bal: &str, jobb: &str, elvalaszto: char) -> bool {
     }
 }
 
+/// Az útvonal hány eleme esik a Windows-gyökérre. A gyökér `\\?\`, `.` és `..` eleme miatt ez
+/// eltérhet a gyökér nyers elemeinek számától, ezért az útvonal elejeit vetjük össze vele.
+fn fedett_reszek(ut: &str, ut_reszei: &[&str], gyoker: &str) -> Option<usize> {
+    let mut eddig = 0;
+    ut_reszei
+        .iter()
+        .map(|resz| {
+            let kezdet = eddig + ut[eddig..].find(resz).unwrap_or(0);
+            eddig = kezdet + resz.len();
+            kezdet
+        })
+        .chain(std::iter::once(ut.len()))
+        .position(|veg| windows_azonos(&ut[..veg], gyoker) == Some(true))
+}
+
 /// A figyelt mappa felirata két részben: az eleje rövidíthető, a vége (a megkülönböztető utolsó
 /// mappanév) mindig látszik. Ismert gyökér alatt a gyökér nevével kezdődő rövid út
 /// (`Képek\AI\`), máshol a teljes út; mindkettő záró elválasztóval, mint az eredetiben.
@@ -139,13 +134,18 @@ pub(super) fn figyelt_felirat(
         .iter()
         .filter_map(|gyoker| {
             let gyoker_reszei = reszek(&gyoker.ut, elvalaszto);
-            let alatta = !gyoker_reszei.is_empty()
-                && gyoker_reszei.len() <= ut_reszei.len()
-                && gyoker_reszei
-                    .iter()
-                    .zip(&ut_reszei)
-                    .all(|(bal, jobb)| azonos_resz(bal, jobb, elvalaszto));
-            alatta.then_some((gyoker_reszei.len(), gyoker.nev.as_str()))
+            let hossz = match windows_alatt(ut, &gyoker.ut) {
+                Some(true) => fedett_reszek(ut, &ut_reszei, &gyoker.ut),
+                Some(false) => None,
+                None => (!gyoker_reszei.is_empty()
+                    && gyoker_reszei.len() <= ut_reszei.len()
+                    && gyoker_reszei
+                        .iter()
+                        .zip(&ut_reszei)
+                        .all(|(bal, jobb)| azonos_resz(bal, jobb, elvalaszto)))
+                .then_some(gyoker_reszei.len()),
+            };
+            hossz.map(|hossz| (hossz, gyoker.nev.as_str()))
         })
         .max_by_key(|(hossz, _)| *hossz);
     let (elotag, tagok): (String, Vec<&str>) = match rovid {
@@ -297,6 +297,31 @@ mod tesztek {
             felirat(r"C:\Users\user\OneDrive\Képek2\AI"),
             r"C:\Users\user\OneDrive\Képek2\|AI\"
         );
+    }
+
+    /// Az ismert gyökér `\\?\`, `.` és `..` elemmel is ugyanaz a hely, mint a puszta alakja.
+    #[test]
+    fn a_ponttal_vagy_elotaggal_irt_ismert_gyoker_nem_omlaszt_ossze_695() {
+        for gyoker in [
+            r"\\?\C:\Users\user\Képek",
+            r"C:\Users\user\.\Képek",
+            r"C:\Users\user\masik\..\Képek",
+        ] {
+            let ismert = vec![IsmertGyoker {
+                nev: "Képek".to_owned(),
+                ut: gyoker.to_owned(),
+            }];
+            let felirat = |ut: &str| {
+                let (eleje, vege) = figyelt_felirat(ut, &ismert, '\\');
+                format!("{eleje}|{vege}")
+            };
+            assert_eq!(felirat(r"C:\Users\user\Képek"), r"|Képek\", "{gyoker}");
+            assert_eq!(
+                felirat(r"C:\Users\user\Képek\AI"),
+                r"Képek\|AI\",
+                "{gyoker}"
+            );
+        }
     }
 
     #[test]

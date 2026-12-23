@@ -27,6 +27,16 @@ impl Elhelyezes {
         (self.x, self.y)
     }
 
+    /// A párbeszéd címsorának közepe.
+    pub(crate) fn cimsor(&self) -> (f32, f32) {
+        (self.x + self.szelesseg / 2.0, self.y - 14.0)
+    }
+
+    /// Egy pont a panel bal oldalán, a sötétített részen.
+    pub(crate) fn panelen_kivul(&self) -> (f32, f32) {
+        (self.x / 2.0, self.y)
+    }
+
     /// A hatókör-választó közepe.
     pub(crate) fn hatokor(&self) -> (f32, f32) {
         (self.x + 228.0, self.y + 66.5)
@@ -34,7 +44,7 @@ impl Elhelyezes {
 
     /// A lenyíló hatókör-lista `index`. tétele.
     pub(crate) fn opcio(&self, index: i32) -> (f32, f32) {
-        (self.x + 228.0, self.y + 90.0 + 22.0 * index as f32)
+        (self.x + 228.0, self.y + 89.0 + 20.0 * index as f32)
     }
 
     pub(crate) fn kereses_gomb(&self) -> (f32, f32) {

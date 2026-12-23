@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+#[path = "munkasok_egyszeri.rs"]
+pub(crate) mod egyszeri;
 #[path = "munkasok_figyelt_gyokerek.rs"]
 pub(crate) mod figyelt_gyokerek;
 #[path = "kepterulet.rs"]
@@ -566,25 +568,48 @@ fn mappafigyelo_lepes(
     ismert: &mut HashSet<PathBuf>,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
-    mappafigyelo_lepes_kizarasokkal(gyoker, &[], elozo, ismert, ki)
+    let mut emlek = egyszeri::FigyeloEmlek::uj(std::mem::take(ismert));
+    let eredmeny = mappafigyelo_lepes_kizarasokkal(gyoker, &[], &[], elozo, &mut emlek, ki);
+    *ismert = emlek.ismert;
+    eredmeny
 }
 
+/// A gyökéren kívüli `egyszeriek` nem olvasódnak újra: a korábbi állapotuk marad a törölt képek
+/// és mappák nélkül, a leválasztott köteté változatlanul.
 fn mappafigyelo_lepes_kizarasokkal(
     gyoker: &std::path::Path,
     kizart: &[PathBuf],
+    egyszeriek: &[PathBuf],
     elozo: &mut Vec<Mappa>,
-    ismert: &mut HashSet<PathBuf>,
+    emlek: &mut egyszeri::FigyeloEmlek,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
     let gyoker = figyelt_gyokerek::feloldott_gyoker(gyoker);
     let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&gyoker, kizart);
-    let mappak = mappak_egyesitese(elozo, bejaras);
-    let szabaly = pr_scan::Lathatosag::uj(
-        [gyoker.clone()],
-        kizart
-            .iter()
-            .map(|ut| figyelt_gyokerek::feloldott_utvonal(ut)),
+    let mut mappak = mappak_egyesitese(elozo, bejaras);
+    let kizart = kizart
+        .iter()
+        .map(|ut| figyelt_gyokerek::feloldott_utvonal(ut))
+        .collect::<Vec<_>>();
+    let feloldott = figyelt_gyokerek::feloldott_utvonal(&gyoker);
+    let terv = egyszeri::Terv {
+        kihagyott: egyszeriek.to_vec(),
+        levaltak: emlek.levaltak(egyszeriek, elozo),
+        olvasando: Vec::new(),
+    };
+    let lathato = pr_scan::Lathatosag::uj(
+        egyszeriek.iter().cloned(),
+        kizart.iter().cloned().chain([feloldott.clone()]),
     );
+    let talalt: HashSet<PathBuf> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
+    mappak.extend(
+        egyszeri::maradek(elozo, &terv, &lathato)
+            .into_iter()
+            .filter(|mappa| !talalt.contains(&mappa.ut)),
+    );
+    mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+    emlek.feljegyez(egyszeriek, elozo, &mappak);
+    let szabaly = pr_scan::Lathatosag::uj([feloldott], kizart);
     if figyelt_gyokerek::kizaras_kiuritene(elozo, &mappak, &szabaly) {
         return Some(false);
     }
@@ -593,7 +618,7 @@ fn mappafigyelo_lepes_kizarasokkal(
         return Some(false);
     }
     for al in konyvtar::almappak(&gyoker) {
-        if ismert.insert(al.clone()) {
+        if emlek.ismert.insert(al.clone()) {
             let kep_db = mappak
                 .iter()
                 .filter(|mappa| mappa.ut.starts_with(&al))
@@ -620,13 +645,22 @@ pub(crate) fn mappafigyelo_lepes_gyorstarral(
     gyoker: &std::path::Path,
     gyorstar: &std::path::Path,
     elozo: &mut Vec<Mappa>,
-    ismert: &mut HashSet<PathBuf>,
+    emlek: &mut egyszeri::FigyeloEmlek,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
-    let kizart = beallitas_tar::scanlista_beolvas(gyorstar).excluded;
-    let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, gyorstar);
+    let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
+    let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar);
     let kizart = kizart.into_iter().map(PathBuf::from).collect::<Vec<_>>();
-    mappafigyelo_lepes_kizarasokkal(gyoker, &kizart, elozo, ismert, ki)
+    let egyszeriek = figyelt_gyokerek::kulso_egyszeriek(
+        &figyelt_gyokerek::feloldott_gyoker(gyoker),
+        &[],
+        &scanlista.scanned,
+        &kizart
+            .iter()
+            .map(|ut| figyelt_gyokerek::feloldott_utvonal(ut))
+            .collect::<Vec<_>>(),
+    );
+    mappafigyelo_lepes_kizarasokkal(gyoker, &kizart, &egyszeriek, elozo, emlek, ki)
 }
 
 fn mappafigyelo_futas(
@@ -670,17 +704,18 @@ pub(crate) fn indit_mappafigyelot_gyorstarral(
 fn indit_mappafigyelot(
     gyoker: PathBuf,
     gyorstar: Option<PathBuf>,
-    mut ismert: HashSet<PathBuf>,
+    ismert: HashSet<PathBuf>,
     mut elozo: Vec<Mappa>,
     ki: Sender<Eredmeny>,
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
+    let mut emlek = egyszeri::FigyeloEmlek::uj(ismert);
     indit_figyeloszalat(move || {
         let valtozott = match gyorstar.as_deref() {
             Some(gyorstar) => {
-                mappafigyelo_lepes_gyorstarral(&gyoker, gyorstar, &mut elozo, &mut ismert, &ki)?
+                mappafigyelo_lepes_gyorstarral(&gyoker, gyorstar, &mut elozo, &mut emlek, &ki)?
             }
-            None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut ismert, &ki)?,
+            None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut emlek.ismert, &ki)?,
         };
         let frissites = albumok.as_mut().and_then(|forras| {
             forras.frissites(&elozo, valtozott).map(|lista| {

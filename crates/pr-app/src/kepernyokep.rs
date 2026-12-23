@@ -71,6 +71,8 @@ thread_local! {
 
 #[cfg(test)]
 static TESZT_ALLAPOT_SZOVEGEK: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
+#[cfg(test)]
+static TESZT_MAPPAKEZELO_UTVONALAK: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
 #[cfg(test)]
 fn teszt_allapotszoveg(kimenet: &Path) -> Option<String> {
@@ -79,6 +81,15 @@ fn teszt_allapotszoveg(kimenet: &Path) -> Option<String> {
         .unwrap_or_else(|hiba| hiba.into_inner());
     let index = szovegek.iter().position(|(ut, _)| ut == kimenet)?;
     Some(szovegek.swap_remove(index).1)
+}
+
+#[cfg(test)]
+pub(crate) fn teszt_mappakezelo_utvonal(kimenet: &Path) -> Option<String> {
+    let mut utak = TESZT_MAPPAKEZELO_UTVONALAK
+        .lock()
+        .unwrap_or_else(|hiba| hiba.into_inner());
+    let index = utak.iter().position(|(ut, _)| ut == kimenet)?;
+    Some(utak.swap_remove(index).1)
 }
 
 struct KepernyokepPlatform;
@@ -532,6 +543,14 @@ fn keszit_menuvel_belso(
         if app.get_mappakezelo_betoltes() {
             return Err("a Mappakezelő adatainak betöltése időtúllépéssel leállt".to_owned());
         }
+        #[cfg(test)]
+        TESZT_MAPPAKEZELO_UTVONALAK
+            .lock()
+            .unwrap_or_else(|hiba| hiba.into_inner())
+            .push((
+                cel.kimenet.clone(),
+                app.get_mappakezelo_kijelolt_utvonal().to_string(),
+            ));
         Some(kezelo)
     } else {
         None

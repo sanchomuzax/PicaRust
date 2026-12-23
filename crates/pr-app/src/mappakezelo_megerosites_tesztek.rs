@@ -348,8 +348,8 @@ fn a_figyelt_os_alatti_mindig_a_szulo_eltavolitasa_utan_is_megmarad() -> Result<
     Ok(())
 }
 
-/// Spec 4.3, 5.4 és 11.3: a gyerek tárolt bejegyzése felülírja a szülő függő választását, de a
-/// tárolt `Egyszer` mappaállapot nem öröklődik; azonos mappán a függő választás az erősebb.
+/// Spec 4.3 és 5.4: a gyerek tárolt bejegyzése felülírja a szülő függő választását; a tárolt
+/// `Egyszer` az almappára is érvényes (#695), azonos mappán a függő választás az erősebb.
 #[test]
 fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
     let szulo = nyitott().valassz(FIGYELT, ScanAllapot::Mindig);
@@ -359,12 +359,7 @@ fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
             allapot,
         });
         assert_eq!(szulo.allapot("/kepek/ki", tarolt), allapot);
-        let allapot_almappan = if allapot == ScanAllapot::Egyszer {
-            ScanAllapot::Mindig
-        } else {
-            allapot
-        };
-        assert_eq!(szulo.allapot("/kepek/ki/al", tarolt), allapot_almappan);
+        assert_eq!(szulo.allapot("/kepek/ki/al", tarolt), allapot);
         // más ágon álló tárolt bejegyzés nem hat
         assert_eq!(szulo.allapot("/kepek/kint", tarolt), ScanAllapot::Mindig);
         let gyerek = szulo.valassz("/kepek/ki", ScanAllapot::Mindig);
@@ -378,9 +373,24 @@ fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
     }
 }
 
+/// A PicasaPy `folderManagerStateFor` szerint a tárolt „mindig” az almappákra is érvényes (#695).
 #[test]
-/// Spec 11.3: a scanlist előtag nélküli sora egy mappát jelöl, nem öröklődő gyökeret.
-fn a_tarolt_egyszer_allapot_nem_oroklodik_almappaba() {
+fn a_tarolt_mindig_allapot_oroklodik_almappara_695() {
+    let tarolt = Some(Tarolt {
+        gyoker: "/kepek",
+        allapot: ScanAllapot::Mindig,
+    });
+    let munkamenet = Munkamenet::nyit(&[], &[], &[]);
+
+    for ut in ["/kepek", "/kepek/al", "/kepek/al/mely"] {
+        assert_eq!(munkamenet.allapot(ut, tarolt), ScanAllapot::Mindig, "{ut}");
+    }
+    assert_eq!(munkamenet.allapot("/kepek2", tarolt), ScanAllapot::Kizar);
+}
+
+#[test]
+/// A már képtárba került „egyszer” mappa almappáinak is az egyszeri ikonja van (#695).
+fn a_tarolt_egyszer_allapot_ikonja_latszik_almappan() {
     let tarolt = Some(Tarolt {
         gyoker: "/kepek",
         allapot: ScanAllapot::Egyszer,
@@ -388,7 +398,10 @@ fn a_tarolt_egyszer_allapot_nem_oroklodik_almappaba() {
     let munkamenet = Munkamenet::nyit(&[], &[], &[]);
 
     assert_eq!(munkamenet.allapot("/kepek", tarolt), ScanAllapot::Egyszer);
-    assert_eq!(munkamenet.allapot("/kepek/al", tarolt), ScanAllapot::Kizar);
+    assert_eq!(
+        munkamenet.allapot("/kepek/al", tarolt),
+        ScanAllapot::Egyszer
+    );
 }
 
 #[test]
@@ -595,6 +608,9 @@ const MODELL_FORRASOK: [(&str, &str); 4] = [
 /// Az egyetlen megengedett külső behozatal: a #236 mentési modelljének tiszta típusai.
 const MENTESI_MODELL: &str =
     "use pr_scan::mappakezelo::{MappakezeloMentesiTerv, MappakezeloPiszkozat, ScanAllapot};";
+/// A tiszta Windows-útvonal összevetést a közös, fájlrendszert nem elérő segéd végzi.
+const WINDOWS_UTVONALAK: &str =
+    "use crate::mappakezelo_utvonalak::{windows_alatt, windows_melyseg};";
 
 #[test]
 fn a_modell_nem_ir_lemezre_mert_nem_er_el_fajlkezelest() {
@@ -603,11 +619,19 @@ fn a_modell_nem_ir_lemezre_mert_nem_er_el_fajlkezelest() {
         .map(|(_, forras)| forras.matches(MENTESI_MODELL).count())
         .sum();
     assert_eq!(behozatalok, 1);
+    assert_eq!(
+        MODELL_FORRASOK
+            .iter()
+            .map(|(_, forras)| forras.matches(WINDOWS_UTVONALAK).count())
+            .sum::<usize>(),
+        1
+    );
     for (nev, forras) in MODELL_FORRASOK {
         let kod: String = forras
             .lines()
             .filter(|sor| !sor.trim_start().starts_with("//"))
             .filter(|sor| *sor != MENTESI_MODELL)
+            .filter(|sor| *sor != WINDOWS_UTVONALAK)
             .collect::<Vec<_>>()
             .join("\n");
         // a főfájlból a `super::` a program gyökeréig érne; az almodul csak a szövegeket éri el vele

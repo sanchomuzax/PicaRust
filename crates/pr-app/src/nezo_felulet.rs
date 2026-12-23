@@ -24,13 +24,11 @@ use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 mod meret_figyelo;
 use meret_figyelo::nezett_megnyitas;
 pub(super) use meret_figyelo::{meretfigyelo_utem, NezoMeretFigyelo};
-
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
 #[path = "kepalairas_felulet.rs"]
 pub(super) mod kepalairas;
 pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
-
 #[path = "nezo_vagas_felulet.rs"]
 mod nezo_vagas_felulet;
 #[path = "nezo_felulet_param_elonezet.rs"]
@@ -57,7 +55,6 @@ pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa
 pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
-
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
         megnyitas_frissitessel(
@@ -483,6 +480,9 @@ pub(super) fn bekot_visszahivasok(
         // a félbehagyott feliratot még a nézett kép ismeretében kell lezárni
         app.global::<KepalairasAllapot>().invoke_lezaras();
         a.borrow_mut().nezett = None;
+        if nezo_nyitva {
+            crate::hisztogram::doboz_uritese(&app);
+        }
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
         app.set_nezo_aktualis_video(false);
@@ -709,12 +709,6 @@ pub(super) fn bekot_visszahivasok(
 
         let eredeti = {
             let mut szerkeszto = szerkeszto.borrow_mut();
-            if muvelet == "fill-cancel" {
-                let _ = szerkeszto.deritofeny_megszakitasa();
-                let lanc = szerkeszto.lanc().to_owned();
-                szerkeszto_mentes::elonezet_kuldese(&app, &szerkeszto, munkas, id, eredeti, lanc);
-                return;
-            }
             if muvelet == "fill-close" {
                 szerkeszto.deritofeny_latogatas_lezar();
                 let _ = szerkeszto.effekt_piszkozat_megse();
@@ -738,24 +732,24 @@ pub(super) fn bekot_visszahivasok(
             }
             let mentes = if let Some(vagas_mentes) = vagas_valasz {
                 vagas_mentes
+            } else if let Some(fill_mentes) = szerkeszto_mentes::fill_esemeny(
+                &app,
+                &mut szerkeszto,
+                munkas,
+                id,
+                &eredeti,
+                muvelet.as_str(),
+                f64::from(ertek),
+            ) {
+                if !fill_mentes {
+                    return;
+                }
+                true
             } else {
                 match muvelet.as_str() {
                     "enhance" | "autolight" | "autocolor" => {
                         szerkeszto.effekt_alkalmazasa(muvelet.as_str())
                     }
-                    "fill-preview" => {
-                        let lanc = szerkeszto.deritofeny_elonezet(f64::from(ertek));
-                        szerkeszto_mentes::elonezet_kuldese(
-                            &app,
-                            &szerkeszto,
-                            munkas,
-                            id,
-                            eredeti,
-                            lanc,
-                        );
-                        return;
-                    }
-                    "fill-commit" => szerkeszto.deritofeny_veglegesitese(f64::from(ertek)),
                     "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
                     "finom-szin-palca" => szerkeszto.finom_szin_palca(),
                     "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
