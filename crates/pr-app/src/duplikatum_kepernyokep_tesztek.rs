@@ -204,7 +204,11 @@ fn a_duplikatum_kereso_minden_allapota_felulethu_a_picasapyhoz() -> Result<(), S
     d.invoke_hatokor_valtozott(1);
     d.invoke_kereses_kerve();
     varj(&mut all, "keresés", |d| {
-        !d.get_keres_folyamatban() && d.get_csoportok().row_count() == 3
+        !d.get_keres_folyamatban()
+            && d.get_csoportok().row_count() == 3
+            && d.get_csoportok()
+                .iter()
+                .all(|cs| cs.kepek.iter().all(|k| k.belyegkep.size().width > 0))
     })?;
     merj(&all, &cel, "talalatok")?;
 
@@ -278,7 +282,12 @@ fn a_hosszu_fajlnev_kozepen_rovidul_mint_a_picasapyban() -> Result<(), String> {
     all.kezelo.valassz_mappat(&all.app, hosszu_mappa);
     all.app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
     varj(&mut all, "keresés a hosszú nevű képeken", |d| {
-        d.get_nyitva() && !d.get_keres_folyamatban() && d.get_csoportok().row_count() == 1
+        d.get_nyitva()
+            && !d.get_keres_folyamatban()
+            && d.get_csoportok().row_count() == 1
+            && d.get_csoportok()
+                .iter()
+                .all(|cs| cs.kepek.iter().all(|k| k.belyegkep.size().width > 0))
     })?;
 
     let csoport = all

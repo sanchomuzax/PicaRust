@@ -25,8 +25,8 @@ mod hatter;
 #[path = "duplikatum_nev.rs"]
 mod nev;
 use hatter::{
-    keres_hatterszalon, muvelet_hatterszalon, vedett_kereses, vedett_muvelet, HatokorCel,
-    HatterUzenet, KepAdat, MuveletMunka,
+    belyegkepek_adagokban, keres_hatterszalon, muvelet_hatterszalon, vedett_belyegek,
+    vedett_kereses, vedett_muvelet, HatokorCel, HatterUzenet, KepAdat, MuveletMunka,
 };
 pub(crate) use hatter::{mappak_csereje, FrissMappa};
 use nev::RovidNevek;
@@ -93,6 +93,9 @@ pub(crate) struct DuplikatumKezelo {
     futo_muvelet: Option<MuveletKerelem>,
     varakozo_muveletek: VecDeque<MuveletKerelem>,
     megszakit: Option<Arc<AtomicBool>>,
+    belyeg_megszakit: Option<Arc<AtomicBool>>,
+    gyorstar: Option<PathBuf>,
+    kulcsok: HashMap<PathBuf, (i128, u64)>,
     esemeny_be: Receiver<DuplikatumEsemeny>,
     hatter_ki: Sender<HatterUzenet>,
     hatter_be: Receiver<HatterUzenet>,
@@ -121,6 +124,9 @@ impl DuplikatumKezelo {
             futo_muvelet: None,
             varakozo_muveletek: VecDeque::new(),
             megszakit: None,
+            belyeg_megszakit: None,
+            gyorstar: None,
+            kulcsok: HashMap::new(),
             esemeny_be,
             hatter_ki,
             hatter_be,
@@ -227,9 +233,11 @@ impl DuplikatumKezelo {
 
                     if let Some(szoveg) = hiba {
                         g.set_hiba_szoveg(szoveg.into());
+                        self.hianyzo_belyegek_inditasa();
                         continue;
                     }
                     if megszakitva {
+                        self.hianyzo_belyegek_inditasa();
                         continue;
                     }
 
@@ -243,6 +251,20 @@ impl DuplikatumKezelo {
                         self.feloldottak_kivetele(&kozben_feloldott);
                     }
                     self.slint_csoportok_frissit(app);
+                    break;
+                }
+                HatterUzenet::Belyegek {
+                    generacio,
+                    belyegek,
+                } => {
+                    if generacio != self.generacio {
+                        continue;
+                    }
+                    for (ut, px) in belyegek {
+                        self.belyegek.insert(ut, kep_slintbe(&px));
+                    }
+                    self.slint_csoportok_frissit(app);
+                    break;
                 }
                 HatterUzenet::MuveletKesz {
                     feloldott,
@@ -260,7 +282,8 @@ impl DuplikatumKezelo {
                         self.slint_csoportok_frissit(app);
                         // a futó keresés még a feloldás előtti állapotot láthatta
                         if self.keres_folyamatban {
-                            self.kereses_alatt_feloldott.extend(feloldott);
+                            self.kereses_alatt_feloldott
+                                .extend(feloldott.iter().cloned());
                         }
                     }
                     // a hiba közben indított új keresés alatt is kiíródik, ahogy a PicasaPy
@@ -269,12 +292,59 @@ impl DuplikatumKezelo {
                         app.global::<DuplikatumAllapot>()
                             .set_hiba_szoveg(utolso_hiba.clone().into());
                     }
+                    let mut eltunt = None;
+                    self.varakozo_muveletek.retain_mut(|kerelem| {
+                        kerelem.torlendok.retain(|ut| !feloldott.contains(ut));
+                        if feloldott.contains(&kerelem.megtartando) {
+                            eltunt = Some(kerelem.megtartando.clone());
+                            return false;
+                        }
+                        !kerelem.torlendok.is_empty()
+                    });
+                    if let Some(ut) = eltunt {
+                        app.global::<DuplikatumAllapot>().set_hiba_szoveg(
+                            format!("A fájl nem létezik: {}", ut.display()).into(),
+                        );
+                    }
                     if let Some(kerelem) = self.varakozo_muveletek.pop_front() {
                         self.muvelet_szal_inditasa(app, kerelem);
                     }
                 }
             }
         }
+    }
+
+    fn hianyzo_belyegek_inditasa(&mut self) {
+        let utak: Vec<PathBuf> = self
+            .csoportok
+            .iter()
+            .flat_map(|c| &c.utak)
+            .filter(|ut| !self.belyegek.contains_key(*ut))
+            .cloned()
+            .collect();
+        if utak.is_empty() {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        self.belyeg_megszakit = Some(Arc::clone(&stop));
+        let (generacio, kuldo) = (self.generacio, self.hatter_ki.clone());
+        let (gyorstar, kulcsok) = (self.gyorstar.clone(), self.kulcsok.clone());
+        let _ = thread::spawn(move || {
+            vedett_belyegek(|| {
+                belyegkepek_adagokban(
+                    &utak,
+                    &kulcsok,
+                    gyorstar.as_deref(),
+                    || stop.load(Ordering::Relaxed),
+                    |belyegek| {
+                        let _ = kuldo.send(HatterUzenet::Belyegek {
+                            generacio,
+                            belyegek,
+                        });
+                    },
+                );
+            });
+        });
     }
 
     /// A feloldás óta még át nem vett mappák.
@@ -334,6 +404,10 @@ impl DuplikatumKezelo {
             return;
         }
         let allapot_kepek: Vec<KepAdat> = allapot.fotok.iter().map(kepadat).collect();
+        self.kulcsok = allapot_kepek
+            .iter()
+            .map(|k| (k.ut.clone(), (k.mtime_ns, k.meret)))
+            .collect();
         let cel = match hatokor_idx {
             0 => HatokorCel::Kijeloles(kijelolt_fotok(allapot, kijeloles).map(kepadat).collect()),
             2 => HatokorCel::TeljesKonyvtar(allapot_kepek),
@@ -345,10 +419,15 @@ impl DuplikatumKezelo {
                 HatokorCel::Mappa(mappa, allapot_kepek)
             }
         };
+        if let Some(regi) = self.belyeg_megszakit.take() {
+            regi.store(true, Ordering::SeqCst);
+        }
+        self.gyorstar = gyorstar.map(Path::to_path_buf);
         self.generacio = self.generacio.wrapping_add(1);
         let generacio = self.generacio;
         let stop = Arc::new(AtomicBool::new(false));
         self.megszakit = Some(Arc::clone(&stop));
+        self.belyeg_megszakit = Some(Arc::clone(&stop));
         self.kereses_alatt_feloldott.clear();
         // a korábbi találatok az új eredményig maradnak, a Mégse így nem veszti el őket
         self.keres_folyamatban = true;
@@ -395,8 +474,10 @@ impl DuplikatumKezelo {
 
     /// Futó keresés megszakítása.
     pub(crate) fn megse(&mut self) {
-        if let Some(stop) = &self.megszakit {
-            stop.store(true, Ordering::SeqCst);
+        if self.keres_folyamatban {
+            if let Some(stop) = &self.megszakit {
+                stop.store(true, Ordering::SeqCst);
+            }
         }
     }
 
@@ -456,7 +537,10 @@ impl DuplikatumKezelo {
     }
 
     fn leallit(&mut self) {
-        if let Some(stop) = self.megszakit.take() {
+        for stop in [self.megszakit.take(), self.belyeg_megszakit.take()]
+            .into_iter()
+            .flatten()
+        {
             stop.store(true, Ordering::SeqCst);
         }
         self.keres_folyamatban = false;
@@ -603,7 +687,6 @@ impl DuplikatumKezelo {
             .set_csoportok(ModelRc::new(VecModel::from(slint_csoportok)));
     }
 }
-
 fn kijelolt_fotok<'a>(
     allapot: &'a Allapot,
     kijeloles: &'a Kijeloles,
@@ -673,3 +756,6 @@ pub(crate) mod elhelyezes;
 #[cfg(test)]
 #[path = "duplikatum_felulet_javito_tesztek.rs"]
 mod javito_tesztek;
+#[cfg(test)]
+#[path = "duplikatum_690_tesztek.rs"]
+mod tesztek_690;

@@ -51,6 +51,10 @@ pub(super) enum HatterUzenet {
         hiba: Option<String>,
         belyegek: HashMap<PathBuf, Pixelek>,
     },
+    Belyegek {
+        generacio: u64,
+        belyegek: HashMap<PathBuf, Pixelek>,
+    },
     MuveletKesz {
         feloldott: HashSet<PathBuf>,
         hibak: Vec<String>,
@@ -140,17 +144,29 @@ struct GyorstarFolyamat {
 }
 
 impl GyorstarFolyamat {
-    fn urit(&mut self) {
+    fn urit(&mut self) -> Vec<String> {
+        let mut hibak = Vec::new();
         let Some(idx) = self.index.as_mut() else {
-            return;
+            return hibak;
         };
         if !self.uj_dhash.is_empty() {
             let k = std::mem::take(&mut self.uj_dhash);
-            let _ = idx.dhashek_mentese(&k);
+            if let Err(hiba) = idx.dhashek_mentese(&k) {
+                hibak.push(format!("a lenyomatok mentése sikertelen: {hiba}"));
+            }
         }
         if !self.uj_gyorskulcs.is_empty() {
             let k = std::mem::take(&mut self.uj_gyorskulcs);
-            let _ = idx.gyorskulcsok_mentese(&k);
+            if let Err(hiba) = idx.gyorskulcsok_mentese(&k) {
+                hibak.push(format!("a gyorskulcsok mentése sikertelen: {hiba}"));
+            }
+        }
+        hibak
+    }
+
+    fn urit_naplozva(&mut self) {
+        for hiba in self.urit() {
+            crate::naplo(&hiba);
         }
     }
 
@@ -163,7 +179,7 @@ impl GyorstarFolyamat {
             self.uj_dhash
                 .push(((ut.to_path_buf(), mtime_ns, meret), ertek));
             if self.uj_dhash.len() >= HASH_FLUSHLIMIT {
-                self.urit();
+                self.urit_naplozva();
             }
         }
         Some(ertek)
@@ -178,7 +194,7 @@ impl GyorstarFolyamat {
             self.uj_gyorskulcs
                 .push(((ut.to_path_buf(), mtime_ns, meret), ertek));
             if self.uj_gyorskulcs.len() >= HASH_FLUSHLIMIT {
-                self.urit();
+                self.urit_naplozva();
             }
         }
         Some(ertek)
@@ -186,17 +202,36 @@ impl GyorstarFolyamat {
 }
 
 /// A találatok bélyegképei; `None`, ha közben megszakították.
+#[cfg(test)]
 pub(super) fn belyegkepek_keszitese(
     utak: &HashSet<PathBuf>,
     kulcsok: &HashMap<PathBuf, (i128, u64)>,
     gyorstar: Option<&Path>,
-    mut megszakit: impl FnMut() -> bool,
+    megszakit: impl FnMut() -> bool,
 ) -> Option<HashMap<PathBuf, Pixelek>> {
+    let mut osszes = HashMap::new();
+    let teljes = belyegkepek_adagokban(utak, kulcsok, gyorstar, megszakit, |adag| {
+        osszes.extend(adag)
+    });
+    teljes.then_some(osszes)
+}
+
+/// A találatok bélyegképei adagokban, a kapott sorrendben; `false`, ha megszakították.
+pub(super) fn belyegkepek_adagokban<'a>(
+    utak: impl IntoIterator<Item = &'a PathBuf>,
+    kulcsok: &HashMap<PathBuf, (i128, u64)>,
+    gyorstar: Option<&Path>,
+    mut megszakit: impl FnMut() -> bool,
+    mut adag: impl FnMut(HashMap<PathBuf, Pixelek>),
+) -> bool {
     let mut belyegek = HashMap::new();
     let szerkesztesek = Szerkesztesek::uj();
     for ut in utak {
         if megszakit() {
-            return None;
+            if !belyegek.is_empty() {
+                adag(belyegek);
+            }
+            return false;
         }
         let betoltott = match (gyorstar, kulcsok.get(ut)) {
             (Some(g), Some(&(mtime_ns, meret))) => {
@@ -213,8 +248,14 @@ pub(super) fn belyegkepek_keszitese(
         if let Ok(px) = betoltott {
             belyegek.insert(ut.clone(), px);
         }
+        if belyegek.len() >= 8 {
+            adag(std::mem::take(&mut belyegek));
+        }
     }
-    Some(belyegek)
+    if !belyegek.is_empty() {
+        adag(belyegek);
+    }
+    true
 }
 
 /// A keresés végén is meglévő fájlok csoportjai; a kettőnél kevesebb képre fogyott csoport
@@ -258,6 +299,12 @@ pub(super) fn vedett_kereses(generacio: u64, kuldo: &Sender<HatterUzenet>, keres
             hiba: Some("A keresés váratlanul leállt.".to_owned()),
             belyegek: HashMap::new(),
         });
+    }
+}
+
+pub(super) fn vedett_belyegek(munka: impl FnOnce()) {
+    if catch_unwind(AssertUnwindSafe(munka)).is_err() {
+        crate::naplo("a bélyegképek készítése váratlanul leállt");
     }
 }
 
@@ -374,33 +421,44 @@ pub(super) fn keres_hatterszalon(
         |ut| cache.borrow_mut().gyorskulcs(ut),
     );
 
-    cache.borrow_mut().urit();
+    cache.borrow_mut().urit_naplozva();
 
     let megszakitva = jelentes.megszakitva;
     let (pontos, hasonlo) = letezo_csoportok(jelentes.pontos_csoportok, jelentes.hasonlo_csoportok);
-    let belyegek = if megszakitva {
-        None
-    } else {
-        let mut szukseges = HashSet::new();
-        for g in &pontos {
-            szukseges.extend(g.utak.iter().cloned());
-        }
-        for g in &hasonlo {
-            szukseges.extend(g.utak.iter().cloned());
-        }
-        belyegkepek_keszitese(&szukseges, &kulcs_terkep, gyorstar.as_deref(), || {
-            stop.load(Ordering::Relaxed)
-        })
-    };
-
+    let mut latott = HashSet::new();
+    let szukseges: Vec<PathBuf> = pontos
+        .iter()
+        .flat_map(|g| &g.utak)
+        .chain(hasonlo.iter().flat_map(|g| &g.utak))
+        .filter(|ut| latott.insert((*ut).clone()))
+        .cloned()
+        .collect();
     let _ = kuldo.send(HatterUzenet::KeresesKesz {
         generacio,
         pontos,
         hasonlo,
-        megszakitva: belyegek.is_none(),
+        megszakitva,
         hiba: None,
-        belyegek: belyegek.unwrap_or_default(),
+        belyegek: HashMap::new(),
     });
+    if !megszakitva && !szukseges.is_empty() {
+        // a Mégse jelzője a kész találat bélyegképeit nem állítja le
+        stop.store(false, Ordering::SeqCst);
+        vedett_belyegek(|| {
+            belyegkepek_adagokban(
+                &szukseges,
+                &kulcs_terkep,
+                gyorstar.as_deref(),
+                || stop.load(Ordering::Relaxed),
+                |belyegek| {
+                    let _ = kuldo.send(HatterUzenet::Belyegek {
+                        generacio,
+                        belyegek,
+                    });
+                },
+            );
+        });
+    }
 }
 
 /// Az `erintett` mappák mai saját képei, az almappák nélkül (a PicasaPy `resyncOutputFolder`-e).
@@ -551,7 +609,7 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
     let frissek = mappak_ujraolvasasa(&erintett, &kizart);
     if let Some(g) = gyorstar.as_deref().filter(|_| !frissek.is_empty()) {
         if let Err(hiba) = indexet_frissit(g, &frissek) {
-            crate::naplo(&format!("index-frissitesi hiba a duplikatumoknal: {hiba}"));
+            crate::naplo(&format!("index-frissítési hiba: {hiba}"));
         }
     }
 
@@ -560,4 +618,31 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
         hibak,
         frissek,
     });
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    #[test]
+    fn a_mentesi_hiba_naplosort_ad() -> Result<(), String> {
+        let mappa = std::env::temp_dir().join(format!("pr-690-mentes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mappa);
+        std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+        let index = Index::megnyit(&mappa.join("index.db")).map_err(|h| h.to_string())?;
+        let mut folyamat = GyorstarFolyamat {
+            index: Some(index),
+            kulcsok: HashMap::new(),
+            elozetes_dhash: HashMap::new(),
+            elozetes_gyorskulcs: HashMap::new(),
+            uj_dhash: vec![((PathBuf::from("kep.jpg"), i128::MAX, 1), 7)],
+            uj_gyorskulcs: Vec::new(),
+        };
+        let hibak = folyamat.urit();
+        assert!(
+            hibak.iter().any(|h| h.contains("mentése sikertelen")),
+            "{hibak:?}"
+        );
+        Ok(())
+    }
 }
