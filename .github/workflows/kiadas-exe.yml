@@ -1,12 +1,21 @@
 # A kiadás mellé felkerül a letölthető Windows-program (#271).
 # Minden vX.Y.Z tag létrehozásakor (a GitHub-kiadás hozza létre) lefordítja a `picarust.exe`-t a
-# tagről, tömöríti, és feltölti a kiadás mellékleteként. A botos kiadás közzététele nem indít
+# tagről, tömöríti, és feltölti a kiadás mellékleteként. A zip és a telepítő viszi az arckereső
+# modellt és az ONNX Runtime-ot is; ha a kész csomag nem talál arcot, nem kerül fel semmi (#704).
+# A botos kiadás közzététele nem indít
 # munkafolyamatot, a tag létrehozása igen (mérve 2026-12-03). Kézzel is indítható a tag nevével.
 name: Kiadási exe
 
 on:
   push:
     tags: ["v*.*.*"]
+  # A csomagolást érintő változásnál próbacsomag készül, feltöltés nélkül (#704).
+  pull_request:
+    paths:
+      - ".github/workflows/kiadas-exe.yml"
+      - "packaging/**"
+      - "crates/pr-faces/modell/**"
+      - "crates/pr-faces/src/munkamenet.rs"
   workflow_dispatch:
     inputs:
       tag:
@@ -20,7 +29,13 @@ env:
   CARGO_TERM_COLOR: always
   # Ugyanaz a verzió, mint a rust-toolchain.toml-ban.
   RUSTUP_TOOLCHAIN: "1.100.0"
-  TAG: ${{ inputs.tag || github.ref_name }}
+  TAG: ${{ github.event_name == 'pull_request' && 'v0.0.0' || inputs.tag || github.ref_name }}
+  # Az arckereső futtatókönyvtára; az `ort` csomag 1.22-es könyvtárat vár. Az összeg a hivatalos
+  # kiadás letöltött fájljáról való (2026-12-23).
+  ORT_VERZIO: "1.22.0"
+  ORT_WINDOWS_SHA256: "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da"
+  # A tárbeli modell összege, lásd crates/pr-faces/modell/README.md.
+  MODELL_SHA256: "dd43881986a2e5dc6974ad789fe588592ea3d7ae6e2c9de507156ee4398d19f0"
 
 jobs:
   exe:
@@ -29,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.event_name == 'pull_request' && github.ref || env.TAG }}
           persist-credentials: false
 
       - name: Rust eszközlánc
@@ -53,12 +68,40 @@ jobs:
         shell: bash
         run: cargo build --release -p pr-app --locked
 
+      # A programon kívüli fájlok egy mappába: a zip és a telepítő is innen veszi őket.
+      - name: Arckereső modell és ONNX Runtime (rögzített összeggel)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $modell = 'crates/pr-faces/modell/yunet.onnx'
+          if ((Get-FileHash $modell -Algorithm SHA256).Hash -ne $env:MODELL_SHA256) { throw 'A yunet.onnx ellenőrzőösszege eltér.' }
+          $nev = "onnxruntime-win-x64-$env:ORT_VERZIO"
+          $zip = Join-Path $env:RUNNER_TEMP 'ort.zip'
+          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERZIO/$nev.zip" -OutFile $zip -MaximumRetryCount 3
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:ORT_WINDOWS_SHA256) { throw 'Az ONNX Runtime ellenőrzőösszege eltér.' }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $ort = Join-Path $env:RUNNER_TEMP $nev
+          $cel = 'packaging/dist/mellekletek'
+          [void](New-Item -ItemType Directory -Force -Path "$cel/licencek")
+          Copy-Item $modell "$cel/yunet.onnx"
+          Copy-Item "$ort/lib/onnxruntime.dll" "$cel/onnxruntime.dll"
+          # az onnxruntime.dll a Visual C++ futtatókönyvtárát kéri, ez tiszta gépen nincs meg
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw 'nincs meg a Visual C++ futtatókönyvtár mappája' }
+          foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item (Join-Path $crt.FullName $dll) $cel
+          }
+          Copy-Item crates/pr-faces/modell/LICENSE "$cel/licencek/YuNet-MIT.txt"
+          Copy-Item "$ort/LICENSE" "$cel/licencek/ONNXRuntime-MIT.txt"
+          Copy-Item "$ort/ThirdPartyNotices.txt" "$cel/licencek/ONNXRuntime-ThirdPartyNotices.txt"
+
       - name: Tömörítés
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $nev = "picarust-$env:TAG-windows-x64.zip"
-          Compress-Archive -Path target/release/picarust.exe, LICENSE, README.md -DestinationPath $nev
+          Compress-Archive -Path target/release/picarust.exe, LICENSE, README.md, packaging/dist/mellekletek/* -DestinationPath $nev
           "CSOMAG=$nev" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # Telepítő (#274): a PicasaPy mintájára a Programok mappába telepít, mert sok gép (céges
@@ -80,8 +123,38 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "a telepítő hibával lépett ki: $($p.ExitCode)"; exit 1 }
           if (-not (Test-Path (Join-Path $cel 'picarust.exe'))) { Write-Error "a telepítés után nincs picarust.exe"; exit 1 }
           "SETUP=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TELEPITVE=$cel" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # A telepített és a kicsomagolt program is a saját mappájából tölti a modellt és a könyvtárat
+      # (#704). A gép rendszermappájában régebbi onnxruntime.dll van, ezért ez a próba azt is méri,
+      # hogy az nem kerül elé. A program ablakos (windows_subsystem = "windows"), a kilépési kódot
+      # ezért a Start-Process adja: 0 rendben, 3 nincs modell vagy könyvtár, 4 nincs arc.
+      - name: Csomagpróba, arckeresés a telepített és a kicsomagolt programmal
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:ORT_DYLIB_PATH -ErrorAction SilentlyContinue
+          $kep = (Resolve-Path 'crates/pr-faces/mintak/minta-1.jpg').Path
+          $kicsomagolt = Join-Path $env:RUNNER_TEMP 'PicaRust-zip'
+          Expand-Archive -Path $env:CSOMAG -DestinationPath $kicsomagolt
+          foreach ($mappa in @($env:TELEPITVE, $kicsomagolt)) {
+            foreach ($fajl in 'YuNet-MIT.txt', 'ONNXRuntime-MIT.txt', 'ONNXRuntime-ThirdPartyNotices.txt') {
+              if (-not (Test-Path (Join-Path $mappa "licencek/$fajl"))) { throw "hiányzik a licenc ($mappa): $fajl" }
+            }
+            foreach ($fajl in 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+              if (-not (Test-Path (Join-Path $mappa $fajl))) { throw "hiányzik a futtatókönyvtár ($mappa): $fajl" }
+            }
+            $ki = Join-Path $env:RUNNER_TEMP 'onteszt.txt'
+            $hibak = Join-Path $env:RUNNER_TEMP 'onteszt-hibak.txt'
+            $p = Start-Process -FilePath (Join-Path $mappa 'picarust.exe') -ArgumentList '--onteszt', "`"$kep`"" `
+              -WorkingDirectory $mappa -RedirectStandardOutput $ki -RedirectStandardError $hibak -Wait -PassThru
+            Get-Content $ki, $hibak
+            if ($p.ExitCode -ne 0) { throw "az arckeresés próbája elbukott ($mappa), kilépési kód: $($p.ExitCode)" }
+          }
 
       - name: Feltöltés a kiadás mellé
+        if: ${{ github.event_name != 'pull_request' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

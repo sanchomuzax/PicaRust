@@ -20,6 +20,8 @@ token*.json
 target/
 *.pdb
 *.onnx
+# a program mellé csomagolt arckereső modell (#704); forrás és összegek: a mappa README.md fájlja
+!crates/pr-faces/modell/yunet.onnx
 models/
 
 # Ellenőrző sor, munkás- és ideiglenes állapot
