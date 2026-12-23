@@ -1,6 +1,6 @@
 //! A #538 három ritkább eset elfogadási tesztjei: az olvasatlan jelölés visszatérése.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -203,7 +203,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
     let mut albumok = AlbumForras::uj(&gyorstar.0);
     albumok.olvas(&elozo);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
 
     masodik_kep_ir(&mappa, 100)?;
     assert_eq!(
@@ -240,7 +240,7 @@ fn harom_indexhiba_utan_az_index_nelkuli_lista_nem_uriti_a_fuggo_torlest() -> Re
     let _jelzo = crate::munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
         gyoker.clone(),
         gyorstar.0.clone(),
-        ismert,
+        ismert.into_keys().collect::<HashSet<_>>(),
         elozo,
         figyelo_ki,
         Some(albumok),

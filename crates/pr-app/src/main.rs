@@ -43,6 +43,7 @@ pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
 pub mod mappakezelo_megerosites;
+mod mappakezelo_utvonalak;
 // A mappalista nézetmenüjének felület és lemez nélküli modellje (#324).
 pub mod mappalista_nezet;
 pub mod mappapanel_megerosites;

@@ -15,7 +15,7 @@ fn a_figyelo_utan_egyszerire_allitott_mappa_megmarad_masik_valtozasnal_662() -> 
     iras(&egyszeri_kep, b"egyszeri")?;
     let figyelt = figyeltet_ir(&e)?;
     let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &figyelt, &[]);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
     let (ki, be) = mpsc::channel();
     assert_eq!(
         mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
@@ -61,7 +61,7 @@ fn a_kizarasbol_egyszerire_visszatett_mappa_megmarad_662() -> Result<(), String>
     let figyelt = figyeltet_ir(&e)?;
     scanlista_allapot(&e, &[], std::slice::from_ref(&egyszer), &[])?;
     let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &figyelt, &[szoveg(&egyszer)]);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
     let (ki, be) = mpsc::channel();
     assert_eq!(
         mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
@@ -105,7 +105,7 @@ fn a_programbol_torolt_egyszeri_kep_nem_ter_vissza_a_figyelokorben_662() -> Resu
     scanlista_allapot(&e, std::slice::from_ref(&egyszer), &[], &[])?;
     let gyokerek = [figyelt[0].clone(), szoveg(&egyszer)];
     let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &gyokerek, &[]);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
     let (ki, be) = mpsc::channel();
     assert_eq!(
         mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
@@ -153,7 +153,7 @@ fn az_egyszeri_mappa_torlese_es_atnevezese_nem_tartja_meg_a_regi_utakat_662() ->
     scanlista_allapot(&e, &[atnevezett.clone(), torlendo.clone()], &[], &[])?;
     let gyokerek = [figyelt[0].clone(), szoveg(&atnevezett), szoveg(&torlendo)];
     let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &gyokerek, &[]);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
     let (ki, be) = mpsc::channel();
     assert_eq!(
         mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
@@ -219,7 +219,7 @@ fn az_egyszeri_szulo_alatti_figyelt_es_mindig_mappa_koveti_a_torleseket_662() ->
     )?;
     let gyokerek = [figyelt[0].clone(), szoveg(&mindig_mappa), szoveg(&egyszeri)];
     let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &gyokerek, &[]);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
     let (ki, be) = mpsc::channel();
     assert_eq!(
         mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut ismert, &ki),
@@ -287,7 +287,7 @@ fn a_relativ_gyoker_figyeloje_megtartja_a_kizarasokat_662() -> Result<(), String
         "a kizárt mappa benne van a próba induló képében"
     );
     scanlista_allapot(&e, &[], std::slice::from_ref(&e.gyoker.join("kizart")), &[])?;
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
     let (ki, be) = mpsc::channel();
 
     assert_eq!(
@@ -309,7 +309,7 @@ fn valtozo_kor(
     elozo: &mut Vec<Mappa>,
     ki: &mpsc::Sender<Eredmeny>,
 ) -> Result<HashSet<PathBuf>, String> {
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
     if mappafigyelo_lepes(&e.gyoker, &e.gyorstar, elozo, &mut ismert, ki) != Some(true) {
         return Err("a figyelő nem vett észre változást".to_owned());
     }

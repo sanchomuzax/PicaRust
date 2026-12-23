@@ -24,8 +24,8 @@
 //! - a tárolt `Mindig` scanlist-bejegyzést a PicasaPy `stateFor` nem mutatja, ha a mappa nincs a
 //!   látható figyelt listában; ez a modell a spec legközelebbi saját bejegyzést választó szabályát
 //!   követi (4.3, 5.4).
-//! - a tárolt `Egyszer` bejegyzés csak a pontos mappaútvonalra érvényes, almappára nem: a scanlist
-//!   előtag nélküli elemei konkrét mappákat sorolnak fel (11.3), nem öröklődő gyökerek.
+//! - a tárolt `Egyszer` bejegyzés a már beolvasott mappa almappáin is látszik, hogy a képtárban
+//!   szereplő képek mellett ne piros X jelenjen meg (#695).
 //!
 //! Ahol a modell szándékosan a spec eredeti viselkedése helyett a PicasaPy-t követi:
 //!
@@ -351,8 +351,9 @@ impl Munkamenet {
 
     /// A mappa látható állapota. A legközelebbi bejegyzés dönt (spec 4.3, 5.4): a függő választás,
     /// a vezérlő tárolt bejegyzése és a látható figyelt lista (4.4/b) közül a legmélyebb gyökerű;
-    /// a tárolt `Egyszer` csak a pontos útvonalon érvényes (spec 11.3), mert a scanlist konkrét
-    /// mappákat sorol fel. Azonos mappán a függő választás erősebb, ahogy a PicasaPy `stateFor`-ban.
+    /// a tárolt `Egyszer` a beolvasott mappa almappáira is érvényes, mert a képeik már a képtárban
+    /// vannak (#695). A `Kizar` eddig is öröklődött; a `Mindig` pontos útvonalú marad. Azonos
+    /// mappán a függő választás erősebb, ahogy a PicasaPy `stateFor`-ban.
     #[must_use]
     pub fn allapot(&self, utvonal: &str, tarolt: Option<Tarolt<'_>>) -> ScanAllapot {
         if utvonal.is_empty() {
@@ -361,9 +362,11 @@ impl Munkamenet {
         let fuggo = utak::legkozelebbi(&self.allapotok, utvonal);
         let tarolt = tarolt
             .filter(|bejegyzes| {
-                utak::alatta(utvonal, bejegyzes.gyoker)
-                    && (bejegyzes.allapot != ScanAllapot::Egyszer
-                        || utak::azonos(bejegyzes.gyoker, utvonal))
+                if bejegyzes.allapot == ScanAllapot::Mindig {
+                    utak::azonos(utvonal, bejegyzes.gyoker)
+                } else {
+                    utak::alatta(utvonal, bejegyzes.gyoker)
+                }
             })
             .map(|bejegyzes| (bejegyzes.gyoker, bejegyzes.allapot));
         let figyelt = utak::legkozelebbi_gyoker(&self.lathato, utvonal)

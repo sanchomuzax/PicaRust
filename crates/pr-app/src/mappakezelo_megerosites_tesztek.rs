@@ -348,8 +348,8 @@ fn a_figyelt_os_alatti_mindig_a_szulo_eltavolitasa_utan_is_megmarad() -> Result<
     Ok(())
 }
 
-/// Spec 4.3, 5.4 és 11.3: a gyerek tárolt bejegyzése felülírja a szülő függő választását, de a
-/// tárolt `Egyszer` mappaállapot nem öröklődik; azonos mappán a függő választás az erősebb.
+/// Spec 4.3 és 5.4: a gyerek tárolt bejegyzése felülírja a szülő függő választását; a tárolt
+/// `Egyszer` az almappára is érvényes (#695), azonos mappán a függő választás az erősebb.
 #[test]
 fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
     let szulo = nyitott().valassz(FIGYELT, ScanAllapot::Mindig);
@@ -359,12 +359,7 @@ fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
             allapot,
         });
         assert_eq!(szulo.allapot("/kepek/ki", tarolt), allapot);
-        let allapot_almappan = if allapot == ScanAllapot::Egyszer {
-            ScanAllapot::Mindig
-        } else {
-            allapot
-        };
-        assert_eq!(szulo.allapot("/kepek/ki/al", tarolt), allapot_almappan);
+        assert_eq!(szulo.allapot("/kepek/ki/al", tarolt), allapot);
         // más ágon álló tárolt bejegyzés nem hat
         assert_eq!(szulo.allapot("/kepek/kint", tarolt), ScanAllapot::Mindig);
         let gyerek = szulo.valassz("/kepek/ki", ScanAllapot::Mindig);
@@ -379,8 +374,8 @@ fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
 }
 
 #[test]
-/// Spec 11.3: a scanlist előtag nélküli sora egy mappát jelöl, nem öröklődő gyökeret.
-fn a_tarolt_egyszer_allapot_nem_oroklodik_almappaba() {
+/// A már képtárba került „egyszer” mappa almappáinak is az egyszeri ikonja van (#695).
+fn a_tarolt_egyszer_allapot_ikonja_latszik_almappan() {
     let tarolt = Some(Tarolt {
         gyoker: "/kepek",
         allapot: ScanAllapot::Egyszer,
@@ -388,7 +383,7 @@ fn a_tarolt_egyszer_allapot_nem_oroklodik_almappaba() {
     let munkamenet = Munkamenet::nyit(&[], &[], &[]);
 
     assert_eq!(munkamenet.allapot("/kepek", tarolt), ScanAllapot::Egyszer);
-    assert_eq!(munkamenet.allapot("/kepek/al", tarolt), ScanAllapot::Kizar);
+    assert_eq!(munkamenet.allapot("/kepek/al", tarolt), ScanAllapot::Egyszer);
 }
 
 #[test]

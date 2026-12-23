@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::mappalista_nezet::RendszerMappak;
+use crate::mappakezelo_utvonalak::{windows_alatt, windows_melyseg};
 use crate::MappakezeloFigyelt;
 
 /// A fa sorának ikonja a felületen; az üres érték a közönséges mappa.
@@ -69,34 +70,13 @@ pub(super) fn rendszer_gyokerek(
         .collect()
 }
 
-fn windowsos_alak(ut: &str) -> bool {
-    let bajtok = ut.as_bytes();
-    (bajtok.len() >= 2 && bajtok[0].is_ascii_alphabetic() && bajtok[1] == b':')
-        || ut.starts_with(r"\\")
-        || ut.starts_with("//")
-}
-
 /// A Windows útvonal előtagja kis- és nagybetűtől, valamint perjel irányától független.
 pub(super) fn utvonal_alatt(ut: &str, gyoker: &str) -> bool {
-    if windowsos_alak(ut) && windowsos_alak(gyoker) {
-        let ut_reszei = reszek(ut, '\\');
-        let gyoker_reszei = reszek(gyoker, '\\');
-        gyoker_reszei.len() <= ut_reszei.len()
-            && gyoker_reszei
-                .iter()
-                .zip(ut_reszei.iter())
-                .all(|(bal, jobb)| azonos_resz(bal, jobb, '\\'))
-    } else {
-        Path::new(ut).starts_with(gyoker)
-    }
+    windows_alatt(ut, gyoker).unwrap_or_else(|| Path::new(ut).starts_with(gyoker))
 }
 
 pub(super) fn utvonal_melyseg(ut: &str) -> usize {
-    if windowsos_alak(ut) {
-        reszek(ut, '\\').len()
-    } else {
-        Path::new(ut).components().count()
-    }
+    windows_melyseg(ut).unwrap_or_else(|| Path::new(ut).components().count())
 }
 
 /// Egy névvel megjelenő gyökér: a figyelt mappák listája az alatta lévő mappát rövid úton
@@ -139,12 +119,14 @@ pub(super) fn figyelt_felirat(
         .iter()
         .filter_map(|gyoker| {
             let gyoker_reszei = reszek(&gyoker.ut, elvalaszto);
-            let alatta = !gyoker_reszei.is_empty()
-                && gyoker_reszei.len() <= ut_reszei.len()
-                && gyoker_reszei
-                    .iter()
-                    .zip(&ut_reszei)
-                    .all(|(bal, jobb)| azonos_resz(bal, jobb, elvalaszto));
+            let alatta = windows_alatt(ut, &gyoker.ut).unwrap_or_else(|| {
+                !gyoker_reszei.is_empty()
+                    && gyoker_reszei.len() <= ut_reszei.len()
+                    && gyoker_reszei
+                        .iter()
+                        .zip(&ut_reszei)
+                        .all(|(bal, jobb)| azonos_resz(bal, jobb, elvalaszto))
+            });
             alatta.then_some((gyoker_reszei.len(), gyoker.nev.as_str()))
         })
         .max_by_key(|(hossz, _)| *hossz);

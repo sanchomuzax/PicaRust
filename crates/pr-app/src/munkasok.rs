@@ -538,19 +538,30 @@ fn mappafigyelo_lepes(
     ismert: &mut HashSet<PathBuf>,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
-    mappafigyelo_lepes_kizarasokkal(gyoker, &[], elozo, ismert, ki)
+    mappafigyelo_lepes_kizarasokkal(gyoker, &[], &[], elozo, ismert, ki)
 }
 
 fn mappafigyelo_lepes_kizarasokkal(
     gyoker: &std::path::Path,
     kizart: &[PathBuf],
+    egyszeriek: &[PathBuf],
     elozo: &mut Vec<Mappa>,
     ismert: &mut HashSet<PathBuf>,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
     let gyoker = figyelt_gyokerek::feloldott_gyoker(gyoker);
     let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&gyoker, kizart);
-    let mappak = mappak_egyesitese(elozo, bejaras);
+    let mut mappak = mappak_egyesitese(elozo, bejaras);
+    let egyszeri_szabaly = pr_scan::Lathatosag::uj(egyszeriek.iter().cloned(), kizart.iter().cloned());
+    let talalt: HashSet<PathBuf> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
+    mappak.extend(
+        elozo
+            .iter()
+            .filter(|regi| egyszeri_szabaly.latszik(&regi.ut))
+            .filter(|regi| !talalt.contains(&regi.ut))
+            .cloned(),
+    );
+    mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
     let szabaly = pr_scan::Lathatosag::uj(
         [gyoker.clone()],
         kizart
@@ -595,10 +606,15 @@ pub(crate) fn mappafigyelo_lepes_gyorstarral(
     ismert: &mut HashSet<PathBuf>,
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
-    let kizart = beallitas_tar::scanlista_beolvas(gyorstar).excluded;
-    let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, gyorstar);
+    let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
+    let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar);
     let kizart = kizart.into_iter().map(PathBuf::from).collect::<Vec<_>>();
-    mappafigyelo_lepes_kizarasokkal(gyoker, &kizart, elozo, ismert, ki)
+    let egyszeriek = scanlista
+        .scanned
+        .iter()
+        .map(|ut| figyelt_gyokerek::feloldott_utvonal(std::path::Path::new(ut)))
+        .collect::<Vec<_>>();
+    mappafigyelo_lepes_kizarasokkal(gyoker, &kizart, &egyszeriek, elozo, ismert, ki)
 }
 
 fn mappafigyelo_futas(

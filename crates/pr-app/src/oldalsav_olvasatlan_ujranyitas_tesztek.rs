@@ -1,7 +1,7 @@
 //! A #502 elfogadási útja az alkalmazás szintjén: valódi kattintás, lemezen lévő index, és a
 //! program újraindítása (új `Kezelo` ugyanazon az indexfájlon).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -318,7 +318,7 @@ fn a_frissites_elotti_megnyitas_ujrainditas_utan_sem_olvasatlan_figyelt_gyokerek
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
     let mut albumok = AlbumForras::uj(&gyorstar.0);
     albumok.olvas(&elozo);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
 
     masodik_kep_ir(&mappa, 100)?;
     let valtozott = crate::munkasok::figyelt_gyokerek::mappafigyelo_lepes(
@@ -522,7 +522,7 @@ fn a_megnyitas_utani_ujabb_kep_olvasatlan_marad() -> Result<(), String> {
     let mut elozo = pr_scan::fa_beolvas(&gyoker);
     let mut albumok = AlbumForras::uj(&gyorstar.0);
     albumok.olvas(&elozo);
-    let mut ismert = HashSet::new();
+    let mut ismert = HashMap::new();
 
     // első új kép -> megnyitás az indexfrissítés előtt
     masodik_kep_ir(&mappa, 100)?;

@@ -108,25 +108,12 @@ const fn maszkolt_hatar(
 }
 
 /// A leírás prózáján a PicasaPy és a Slint betűrajza 3941 (16-os), illetve 1795 (64-es)
-/// eltérő képpontot ad; ezért kap külön, mért határt. A listaútvonalat és a gombfeliratokat
-/// maszkoljuk, mert a betűk helyi képpontja nem hordoz elrendezési hibát. A gombsor 64-es
-/// küszöbön mért, szöveg nélküli eltérése 429 képpont.
+/// eltérő képpontot ad; ezért kap külön, mért határt. A figyelt sor és a gombok feliratai is a
+/// vizsgált terület részei (#695).
 const HATAROK: [Hatar; 4] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    maszkolt_hatar(
-        "figyelt_lista",
-        [274, 311, 276, 103],
-        800,
-        340,
-        &[[10, 22, 264, 20]],
-    ),
-    maszkolt_hatar(
-        "gombsor",
-        [0, 414, SZEL, 36],
-        600,
-        429,
-        &[[272, 5, 32, 25], [372, 5, 48, 25], [476, 5, 48, 25]],
-    ),
+    hatar("figyelt_lista", [274, 311, 276, 103], 800, 340),
+    hatar("gombsor", [0, 414, SZEL, 36], 600, 429),
     maszkolt_hatar(
         "fa",
         [0, 0, 274, 414],
@@ -434,26 +421,16 @@ fn a_referenciatol_eltero_kep_elbukik() -> Result<(), String> {
 /// és a tartalom a 28 képpontos címsor alatt kezdődik (`mappakezelo.slint`, `panel`).
 const CIMSOR: u32 = 28;
 const TARTALOM_X: u32 = (ABLAK_SZEL - SZEL) / 2;
-const TARTALOM_Y: u32 = (ABLAK_MAG - MAG - CIMSOR) / 2 + CIMSOR;
+const fn tartalom_y(ablak_mag: u32) -> u32 {
+    (ablak_mag - MAG - CIMSOR) / 2 + CIMSOR
+}
 
 /// A parancssori kép dinamikus útvonalát a modell ellenőrzi. A fa itt a futtató gép valódi
 /// meghajtóit és mappáit mutatja, ezért nem vethető a mintához; a fát a `fa` állapot méri.
 const CLI_HATAROK: [Hatar; 3] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    maszkolt_hatar(
-        "figyelt_lista",
-        [274, 311, 276, 103],
-        800,
-        340,
-        &[[10, 22, 264, 20]],
-    ),
-    maszkolt_hatar(
-        "gombsor",
-        [0, 414, SZEL, 36],
-        600,
-        429,
-        &[[272, 5, 32, 25], [372, 5, 48, 25], [476, 5, 48, 25]],
-    ),
+    hatar("figyelt_lista", [274, 311, 276, 103], 800, 340),
+    hatar("gombsor", [0, 414, SZEL, 36], 600, 429),
 ];
 
 /// A figyelt lista első sorának belseje: a betöltött képtár útvonala rajzolódik ide.
@@ -462,18 +439,21 @@ const LISTA_ELSO_SOR: [u32; 4] = [283, 336, 258, 14];
 const JELENLEGI_MAPPASOR: [u32; 4] = [283, 93, 258, 20];
 
 /// A valódi parancssori beállítás (`--kepernyokep ... [--mappakezelo]`) képe a `futtat` hívással.
-fn parancssoros_kep(alap: &Path, mappakezelo: bool) -> Result<image::RgbImage, String> {
-    let kimenet = alap.join(if mappakezelo {
-        "mappakezelo.png"
-    } else {
-        "foablak.png"
-    });
+fn parancssoros_kep(
+    alap: &Path,
+    mappakezelo: bool,
+    ablak_mag: u32,
+) -> Result<image::RgbImage, String> {
+    let kimenet = alap.join(format!(
+        "{}-{ablak_mag}.png",
+        if mappakezelo { "mappakezelo" } else { "foablak" }
+    ));
     let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
     let mut argumentumok = vec![
         "--kepernyokep".to_owned(),
         szoveg(&kimenet),
         "--meret".to_owned(),
-        format!("{ABLAK_SZEL}x{ABLAK_MAG}"),
+        format!("{ABLAK_SZEL}x{ablak_mag}"),
         "--kepek".to_owned(),
         szoveg(&alap.join("keptar")),
         "--gyorstar".to_owned(),
@@ -498,27 +478,7 @@ fn parancssoros_kep(alap: &Path, mappakezelo: bool) -> Result<image::RgbImage, S
         .map_err(|hiba| hiba.to_string())
 }
 
-/// A CLI-hez azonos beállításokból épített párbeszéd kiválasztott útvonala a tényleges Slint
-/// modellből jön, nem a képpontok jelenlétéből.
-fn parancssoros_modell_utvonal(alap: &Path) -> Result<String, String> {
-    let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
-    let gyoker = alap.join("keptar");
-    let kezelo = super::MappakezeloKezelo::bekot(&app, gyoker.clone(), alap.join("gyorstar"));
-    app.invoke_mappakezelo_kerve();
-    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while app.get_mappakezelo_betoltes() && std::time::Instant::now() < hatarido {
-        slint::platform::update_timers_and_animations();
-        let _ = kezelo.borrow_mut().utem(&app);
-        thread::sleep(std::time::Duration::from_millis(5));
-    }
-    if app.get_mappakezelo_betoltes() {
-        return Err("a CLI útvonalsorának modellje nem töltődött be".to_owned());
-    }
-    let kijelolt = app.get_mappakezelo_kijelolt_utvonal().to_string();
-    Ok(kijelolt)
-}
-
-fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
+fn parancssoros_kep_ellenorzese(alap: &Path, ablak_mag: u32) -> Result<(), String> {
     let io_hiba = |hiba: std::io::Error| hiba.to_string();
     std::fs::create_dir_all(alap.join("keptar")).map_err(io_hiba)?;
     std::fs::create_dir_all(alap.join("gyorstar")).map_err(io_hiba)?;
@@ -526,15 +486,17 @@ fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
     let scanlista = pr_scan::scanlist::write_scan_list(&[], &[gyoker], &[]);
     std::fs::write(alap.join("gyorstar").join("scanlist.txt"), scanlista).map_err(io_hiba)?;
     let vart_utvonal = alap.join("keptar").to_string_lossy().into_owned();
-    let modell_utvonal = parancssoros_modell_utvonal(alap)?;
-    if modell_utvonal != vart_utvonal {
+    let foablak = parancssoros_kep(alap, false, ablak_mag)?;
+    let kep = parancssoros_kep(alap, true, ablak_mag)?;
+    let kepfajl = alap.join(format!("mappakezelo-{ablak_mag}.png"));
+    let kep_utvonala = crate::kepernyokep::teszt_mappakezelo_utvonal(&kepfajl)
+        .ok_or("a lefényképezett CLI ablak Mappakezelő-útvonala nem került rögzítésre")?;
+    if kep_utvonala != vart_utvonal {
         return Err(format!(
-            "a CLI útvonalsor modellje: {modell_utvonal:?}, várt: {vart_utvonal:?}"
+            "a lefényképezett CLI ablak útvonalsora: {kep_utvonala:?}, várt: {vart_utvonal:?}"
         ));
     }
-    let foablak = parancssoros_kep(alap, false)?;
-    let kep = parancssoros_kep(alap, true)?;
-    if kep.dimensions() != (ABLAK_SZEL, ABLAK_MAG) {
+    if kep.dimensions() != (ABLAK_SZEL, ablak_mag) {
         return Err(format!("a rögzített kép mérete: {:?}", kep.dimensions()));
     }
     // megnyílt: a főablak elsötétül a párbeszéd mögött, a kapcsoló nélküli képen ez nincs
@@ -555,11 +517,13 @@ fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
     let minta = image::open(&minta)
         .map_err(|h| format!("hiányzik a PicasaPy-referencia: {}: {h}", minta.display()))?
         .into_rgb8();
-    let tartalom = image::imageops::crop_imm(&kep, TARTALOM_X, TARTALOM_Y, SZEL, MAG).to_image();
+    let tartalom =
+        image::imageops::crop_imm(&kep, TARTALOM_X, tartalom_y(ablak_mag), SZEL, MAG).to_image();
+    let nev = format!("cli-{ablak_mag}");
     teruletek_merese(
         &tartalom,
         &minta,
-        "cli",
+        &nev,
         &CLI_HATAROK,
         &mut std::io::stdout(),
     )?;
@@ -587,7 +551,10 @@ fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
 fn a_kepernyokep_mappakezelo_utvonala_megnyitja_betolti_es_rogziti_a_parbeszedet(
 ) -> Result<(), String> {
     let alap = ideiglenes_mappa("cli")?;
-    let eredmeny = parancssoros_kep_ellenorzese(&alap);
+    let eredmeny = [-5_i32, 0, 5].into_iter().try_for_each(|eltolas| {
+        let ablak_mag = (ABLAK_MAG as i32 + eltolas) as u32;
+        parancssoros_kep_ellenorzese(&alap, ablak_mag)
+    });
     std::fs::remove_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
     eredmeny
 }
