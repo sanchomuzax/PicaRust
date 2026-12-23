@@ -26,7 +26,7 @@ fn visszaallit_masolo_biztosan(
     mut masol: impl FnMut(&Path, &mut File) -> io::Result<()>,
 ) -> io::Result<()> {
     match link(forras, cel) {
-        Ok(()) => fs::remove_file(forras),
+        Ok(()) => forrast_torol(forras, cel),
         Err(hiba) if hiba.kind() == io::ErrorKind::AlreadyExists => Err(hiba),
         Err(_) => {
             let szulo = cel.parent().filter(|ut| !ut.as_os_str().is_empty());
@@ -43,14 +43,27 @@ fn visszaallit_masolo_biztosan(
                 let _ = fs::remove_file(&ideiglenes_ut);
                 return Err(hiba);
             }
-            if let Err(hiba) = fs::hard_link(&ideiglenes_ut, cel) {
-                let _ = fs::remove_file(&ideiglenes_ut);
-                return Err(hiba);
-            }
-            fs::remove_file(&ideiglenes_ut)?;
-            fs::remove_file(forras)
+            // kemény link híján (például FAT) átnevezés, de csak ha a cél még szabad
+            let veglegesites = link(&ideiglenes_ut, cel).or_else(|hiba| {
+                if hiba.kind() != io::ErrorKind::AlreadyExists && cel.symlink_metadata().is_err() {
+                    fs::rename(&ideiglenes_ut, cel)
+                } else {
+                    Err(hiba)
+                }
+            });
+            let _ = fs::remove_file(&ideiglenes_ut);
+            veglegesites?;
+            forrast_torol(forras, cel)
         }
     }
+}
+
+/// A visszatett fájl lomtárbeli példányát törli. Ha ez nem sikerül, a célt vonja vissza, így a
+/// "lomtárban maradt" üzenet igaz (`safe_move.py`).
+fn forrast_torol(forras: &Path, cel: &Path) -> io::Result<()> {
+    fs::remove_file(forras).inspect_err(|_| {
+        let _ = fs::remove_file(cel);
+    })
 }
 
 fn ideiglenes_visszaallitasi_fajl(
@@ -175,7 +188,12 @@ fn kep_elobb_kukaba<T>(
     for kisero in kiserok {
         match kukaba(kisero) {
             Ok(_) => elvitt.push(kisero.clone()),
-            Err(hiba) => hibak.push(format!("{}: {hiba}", kisero.display())),
+            Err(hiba) => hibak.push(format!(
+                "{}: {hiba}. A kép törlődött, de ez a megőrzött változata a helyén maradt. Ha \
+                 ugyanezen a néven új kép kerül a mappába, a visszaállítás egy idegen kép \
+                 változatát adná vissza, ezért érdemes kézzel törölni.",
+                kisero.display()
+            )),
         }
     }
     Ok((hely, elvitt, hibak))
@@ -380,7 +398,13 @@ fn freedesktop_visszaallit(eredeti: &Path, kuka_ut: &Path) -> io::Result<()> {
         |forras, cel| fs::hard_link(forras, cel),
         |forras, cel| {
             let mut forras = File::open(forras)?;
+            let adatok = forras.metadata()?;
             io::copy(&mut forras, cel)?;
+            // a másolat megőrzi az időt és a jogokat; ahol a fájlrendszer nem tudja, ott elmarad
+            let _ = cel.set_permissions(adatok.permissions());
+            if let Ok(ido) = adatok.modified() {
+                let _ = cel.set_modified(ido);
+            }
             Ok(())
         },
     )?;

@@ -331,6 +331,56 @@ fn visszaallitas_masolas_hibajanak_csonk_resze_nem_kerul_a_celnev_alatt() -> Res
 }
 
 #[test]
+fn kemeny_link_nelkuli_meghajton_is_visszakerul_a_fajl() -> Result<(), String> {
+    let alap = TesztMappa::uj("visszaallitas-link-nelkul")?;
+    let forras = alap.join("kuka.jpg");
+    let cel = alap.join("vissza").join("cel.jpg");
+    fs::write(&forras, b"teljes-eredeti").map_err(|h| h.to_string())?;
+
+    super::visszaallit_masolo_biztosan(
+        &forras,
+        &cel,
+        |_, _| Err(std::io::Error::from(std::io::ErrorKind::Unsupported)),
+        |forras, ideiglenes| ideiglenes.write_all(&fs::read(forras)?),
+    )
+    .map_err(|h| h.to_string())?;
+
+    assert_eq!(
+        fs::read(&cel).map_err(|h| h.to_string())?,
+        b"teljes-eredeti"
+    );
+    assert!(!forras.exists(), "a lomtárbeli példány megmaradt");
+    let maradt = fs::read_dir(alap.join("vissza"))
+        .map_err(|h| h.to_string())?
+        .count();
+    assert_eq!(maradt, 1, "az ideiglenes fájl megmaradt");
+    Ok(())
+}
+
+#[test]
+fn ha_a_lomtarbeli_peldany_nem_torolheto_a_cel_visszavonodik() -> Result<(), String> {
+    let alap = TesztMappa::uj("visszaallitas-visszavonas")?;
+    let forras = alap.join("kuka.jpg");
+    let cel = alap.join("cel.jpg");
+    fs::write(&forras, b"eredeti").map_err(|h| h.to_string())?;
+
+    // a link után a forrás helyére mappa kerül, azt a fájltörlés nem viszi el
+    let eredmeny = super::visszaallit_masolo_biztosan(
+        &forras,
+        &cel,
+        |forras, cel| {
+            fs::rename(forras, cel)?;
+            fs::create_dir(forras)
+        },
+        |_, _| Ok(()),
+    );
+
+    assert!(eredmeny.is_err());
+    assert!(!cel.exists(), "a cél a hiba ellenére a helyén maradt");
+    Ok(())
+}
+
+#[test]
 fn visszaallitas_letrehozza_a_hianyzova_valt_szulo_mappat() -> Result<(), String> {
     let alap = TesztMappa::uj("visszaallitas-hianyzo-szulo")?;
     let kuka = alap.join("Kuka");
