@@ -205,6 +205,31 @@ pub(crate) fn elonezet_kuldese(
     })
 }
 
+/// A megnyitott kép hisztogramja és EXIF-összefoglalója a felületnek. A fájl újraolvasása a kép
+/// elküldése után jön, hogy nagy fájlnál se késleltesse a megjelenést.
+pub(crate) fn nagy_hisztogram_kuldese(
+    ki: &Sender<Eredmeny>,
+    id: usize,
+    megnyitas_sorszam: u64,
+    foto: crate::munkasok::Foto,
+    kep: Pixelek,
+) {
+    let kamera = std::fs::read(&foto.ut)
+        .ok()
+        .map(|bajtok| pr_meta::kamera::olvas(&bajtok))
+        .unwrap_or_default();
+    let (kamera_adat_bal, kamera_adat_jobb) = kamera_oszlopok(&kamera);
+    // ha a program közben bezárult, nincs kinek küldeni
+    let _ = ki.send(Eredmeny::NagyHisztogram {
+        id,
+        megnyitas_sorszam,
+        foto,
+        kep,
+        kamera_adat_bal,
+        kamera_adat_jobb,
+    });
+}
+
 /// A kameraadat két oszlopa soronként, a doboz sormodelljéhez.
 pub(crate) fn kamera_sorok(bal: &str, jobb: &str) -> ModelRc<KameraInfoSor> {
     let bal = bal.lines().collect::<Vec<_>>();

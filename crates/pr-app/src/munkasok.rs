@@ -7,7 +7,7 @@ use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::OlvasasJelzo;
-use crate::{naplo, prioritas};
+use crate::{hisztogram::nagy_hisztogram_kuldese, naplo, prioritas};
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -492,21 +492,7 @@ pub fn nagy_kep(
             .is_ok()
         {
             if let Some(kep) = hisztogram {
-                // a fájl újraolvasása a kép elküldése után jön, hogy nagy fájlnál se késleltesse a megjelenést
-                let kamera = std::fs::read(&histogram_foto.ut)
-                    .ok()
-                    .map(|bajtok| pr_meta::kamera::olvas(&bajtok))
-                    .unwrap_or_default();
-                let (kamera_adat_bal, kamera_adat_jobb) =
-                    crate::hisztogram::kamera_oszlopok(&kamera);
-                let _ = ki.send(Eredmeny::NagyHisztogram {
-                    id,
-                    megnyitas_sorszam,
-                    foto: histogram_foto,
-                    kep,
-                    kamera_adat_bal,
-                    kamera_adat_jobb,
-                });
+                nagy_hisztogram_kuldese(&ki, id, megnyitas_sorszam, histogram_foto, kep);
             }
         }
     });
