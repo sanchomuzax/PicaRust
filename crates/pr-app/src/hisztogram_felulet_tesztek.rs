@@ -543,3 +543,150 @@ fn a_nagy_hisztogram_es_a_kameraadat_eszkoznyitas_utan_is_megerkezik() -> Result
     .join()
     .map_err(|_| "az eszköznyitási próba szála pánikolt".to_owned())?
 }
+
+#[test]
+fn a_deritofeny_nullara_visszahuzva_felengedes_utan_a_szerkesztetlen_kep_gorbejet_mutatja(
+) -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("672-deritofeny-nulla")?;
+        let album = alap.0.join("album");
+        let foto = foto_iras(&album.join("minta.png"), &meresi_minta(), ImageFormat::Png)?;
+        let mut proba = Proba::uj(&album, &[foto])?;
+        let _ = proba.rajzol();
+        kepernyo_megnyitasa(&mut proba)?;
+        proba.varj("a nyitási hisztogram megérkezik", |p| {
+            p.app.get_hisztogram_kep().to_rgb8().is_some()
+        })?;
+        let eredeti_gorbe = hisztogram_pixelei(&proba)?;
+        assert_eq!(eredeti_gorbe, lathato_kep_gorbeje(&proba)?);
+
+        // 1. Húzás 0.5-re, majd visszahúzás 0-ra és felengedés: a görbe visszaáll az eredetire.
+        let hely = |x: f32| LogicalPosition::new(x, 350.0);
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved {
+                position: hely(109.0),
+            });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerPressed {
+                position: hely(109.0),
+                button: PointerEventButton::Left,
+            });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved {
+                position: hely(165.0),
+            });
+        proba.kezelo.utem(&proba.app);
+        proba.varj(
+            "a közbenső derítőfény-előnézet görbéje megérkezik",
+            |p| hisztogram_pixelei(p).is_ok_and(|pixelek| pixelek != eredeti_gorbe),
+        )?;
+        assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
+
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved {
+                position: hely(109.0),
+            });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased {
+                position: hely(109.0),
+                button: PointerEventButton::Left,
+            });
+        proba.kezelo.utem(&proba.app);
+        proba.varj(
+            "a 0-ra visszahúzott Derítőfény előnézete befejeződik",
+            |p| p.kezelo.szerkeszto.borrow().render_kesz(),
+        )?;
+        assert!(proba.app.get_szerkeszto_allapot().deritofeny < 0.001);
+        assert!(!proba.app.get_szerkeszto_allapot().visszavonhato);
+        assert!(proba.kezelo.szerkeszto.borrow().lanc().is_empty());
+        assert_eq!(hisztogram_pixelei(&proba)?, eredeti_gorbe);
+        assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
+
+        // 2. Ugyanez köztes PointerMoved nélkül, közvetlenül 0-n felengedve.
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved {
+                position: hely(109.0),
+            });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerPressed {
+                position: hely(109.0),
+                button: PointerEventButton::Left,
+            });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved {
+                position: hely(165.0),
+            });
+        proba.kezelo.utem(&proba.app);
+        proba.varj(
+            "a második közbenső előnézet görbéje megérkezik",
+            |p| hisztogram_pixelei(p).is_ok_and(|pixelek| pixelek != eredeti_gorbe),
+        )?;
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased {
+                position: hely(109.0),
+                button: PointerEventButton::Left,
+            });
+        proba.kezelo.utem(&proba.app);
+        proba.varj(
+            "a közvetlenül 0-n felengedett Derítőfény renderelése befejeződik",
+            |p| p.kezelo.szerkeszto.borrow().render_kesz(),
+        )?;
+        assert_eq!(hisztogram_pixelei(&proba)?, eredeti_gorbe);
+        assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
+
+        // 3. Külön felengedés 0.5-nél (mentett fill), majd visszahúzás 0-ra.
+        proba.huz(109.0, 350.0, 165.0, 350.0);
+        proba.varj("a mentett derítőfény görbéje megérkezik", |p| {
+            p.kezelo.szerkeszto.borrow().render_kesz()
+                && hisztogram_pixelei(p).is_ok_and(|pixelek| pixelek != eredeti_gorbe)
+        })?;
+        proba.huz(165.0, 350.0, 109.0, 350.0);
+        proba.varj("a mentett derítőfény 0-ra visszahúzva frissül", |p| {
+            p.kezelo.szerkeszto.borrow().render_kesz()
+                && hisztogram_pixelei(p).as_ref() == Ok(&eredeti_gorbe)
+        })?;
+        assert!(proba.kezelo.szerkeszto.borrow().lanc().is_empty());
+        assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
+
+        // 4. Ha a felület közvetlenül fill-commit(0)-t kap fill-preview(0) nélkül is visszaáll.
+        proba
+            .app
+            .invoke_szerkeszto_esemeny("fill-preview".into(), 0.5);
+        proba.varj("a közvetlen fill-preview görbéje megérkezik", |p| {
+            p.kezelo.szerkeszto.borrow().render_kesz()
+                && hisztogram_pixelei(p).is_ok_and(|pixelek| pixelek != eredeti_gorbe)
+        })?;
+        proba
+            .app
+            .invoke_szerkeszto_esemeny("fill-commit".into(), 0.0);
+        proba.varj(
+            "a közvetlen fill-commit(0) visszaállítja a görbét",
+            |p| {
+                p.kezelo.szerkeszto.borrow().render_kesz()
+                    && hisztogram_pixelei(p).as_ref() == Ok(&eredeti_gorbe)
+            },
+        )?;
+        assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a derítőfény 0-ra húzási próba szála pánikolt".to_owned())?
+}

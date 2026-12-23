@@ -717,3 +717,29 @@ fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<()
     assert_eq!(ujranyitott.lanc(), szerkeszto.lanc());
     Ok(())
 }
+
+#[test]
+fn tdd672_deritofeny_nullara_veglegesitese_elonezet_utan_nem_ad_fantom_verziot() {
+    let mut szerkeszto = Szerkeszto::default();
+    szerkeszto.betoltes_kezdese(1);
+    assert!(szerkeszto.kep_betoltve(1, String::new(), std::sync::Arc::new(RgbImage::new(2, 2))));
+
+    assert_eq!(szerkeszto.deritofeny_elonezet(0.5), "fill=1,0.500000;");
+    assert_eq!(szerkeszto.deritofeny_elonezet(0.0), "");
+    let elonezet_verzio = szerkeszto.verzio();
+    assert!(!szerkeszto.deritofeny_veglegesitese(0.0));
+    assert_eq!(szerkeszto.verzio(), elonezet_verzio);
+    assert!(szerkeszto.eredmeny_ervenyes(1, elonezet_verzio));
+    szerkeszto.kep_kirajzolva(elonezet_verzio);
+    assert!(szerkeszto.render_kesz());
+
+    assert_eq!(szerkeszto.deritofeny_elonezet(0.5), "fill=1,0.500000;");
+    let korabbi_verzio = szerkeszto.verzio();
+    assert!(!szerkeszto.deritofeny_veglegesitese(0.0));
+    let uj_verzio = szerkeszto.verzio();
+    assert!(uj_verzio > korabbi_verzio);
+    assert!(szerkeszto.eredmeny_ervenyes(1, uj_verzio));
+    szerkeszto.kep_kirajzolva(uj_verzio);
+    assert!(!szerkeszto.eredmeny_ervenyes(1, korabbi_verzio));
+    assert!(szerkeszto.render_kesz());
+}
