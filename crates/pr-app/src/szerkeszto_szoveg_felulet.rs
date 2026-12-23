@@ -173,14 +173,19 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
         globalis.set_korvonal_vastagsag(p.korvonal_vastagsag as f32);
         globalis.set_csak_korvonal(p.csak_korvonal);
         globalis.set_atlatszosag(p.atlatszosag as f32);
+        // a mentésre váró felirat az ini-írás visszajelzéséig is látszik
+        let fuggo = a
+            .fuggoben
+            .as_ref()
+            .filter(|(ut, _, _)| Some(ut.as_path()) == a.foto.as_deref())
+            .map(|(_, _, blokkok)| blokkok);
+        let aktiv = a.aktiv || fuggo.is_some();
         let lathato: Vec<SzovegBlokkAdat> =
-            if ((p.torolve || p.regiek_torolve) && panel_nyitva) || (!a.aktiv && !panel_nyitva) {
+            if ((p.torolve || p.regiek_torolve) && panel_nyitva) || (!aktiv && !panel_nyitva) {
                 Vec::new()
             } else {
-                a.fuggoben
-                    .as_ref()
-                    .filter(|(ut, _, _)| Some(ut.as_path()) == a.foto.as_deref())
-                    .map_or(&a.blokkok, |(_, _, blokkok)| blokkok)
+                fuggo
+                    .unwrap_or(&a.blokkok)
                     .iter()
                     .enumerate()
                     .filter(|(index, _)| !(panel_nyitva && p.kijelolt == Some(*index)))
