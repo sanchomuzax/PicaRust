@@ -561,10 +561,10 @@ mod tesztek {
             p.kezelo.athelyezes.szal.is_some(),
             "a szál fogantyúja megmarad"
         );
+        // az átnevezés előbb létrehozza az új nevet, a régi csak utána tűnik el
         var(&mut p, "az átnevezett fájl", |_| {
-            forras.join("xy.jpg").exists()
+            forras.join("xy.jpg").exists() && !forras.join("a.jpg").exists()
         })?;
-        assert!(!forras.join("a.jpg").exists());
         // Windowson az ini írása a fájl megjelenése után érkezhet: megvárjuk a szakaszt is
         var(&mut p, "az ini új szakasza", |_| {
             std::fs::read_to_string(forras.join(".picasa.ini"))
