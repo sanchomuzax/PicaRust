@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.84.0] - 2026-12-23
+
+- Windowson is elérhető a Törlés lemezről: a kép a rendszer Lomtárba kerül, ahonnan visszaállítható. (#600)
+- A saját menüsor-tételek kék feliratot és PicaRust súgóbuborékot kapnak (#680).
+
 ## [0.83.0] - 2026-12-23
 
 - Az Átnevezés (F2) párbeszéde egyszerre több képet is átnevez, kérésre a dátummal és a képmérettel a névben (#599).
