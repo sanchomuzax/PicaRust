@@ -88,6 +88,9 @@ fn a_koteg_hibas_fajl_utan_is_folytatodik() -> Result<(), String> {
     let mappa = tar.mappa("kepek")?;
     ir(&mappa.join("akadaly"), b"x")?;
     ir(&mappa.join("b.jpg"), b"ketto")?;
+    ir(&mappa.join("c.jpg"), b"harom")?;
+    // árva szakasz foglalja a harmadik kép új nevét, ezért az kimarad
+    ir(&mappa.join(".picasa.ini"), b"[nyar-001.jpg]\ncaption=x\n")?;
     // az első út ellenőrzése nem NotFound hibát ad, a második átneveződik
     let kepek = vec![
         Atnevezendo {
@@ -100,14 +103,16 @@ fn a_koteg_hibas_fajl_utan_is_folytatodik() -> Result<(), String> {
             datum: None,
             meret: None,
         },
+        Atnevezendo {
+            ut: mappa.join("c.jpg"),
+            datum: None,
+            meret: None,
+        },
     ];
     let (uzenet, celok) = vegrehajt(&kepek, "nyar", (false, false));
-    assert_eq!(uzenet.as_deref(), Some("Kihagyva: a.jpg"));
-    // a hibás kép is kijelölve marad
-    assert_eq!(
-        celok,
-        [mappa.join("nyar.jpg"), mappa.join("akadaly").join("a.jpg")]
-    );
+    assert_eq!(uzenet.as_deref(), Some("Kihagyva: a.jpg, c.jpg"));
+    // a kihagyott, de meglévő kép kijelölve marad, az eltűnt nem
+    assert_eq!(celok, [mappa.join("nyar.jpg"), mappa.join("c.jpg")]);
     assert!(mappa.join("nyar.jpg").exists());
     Ok(())
 }

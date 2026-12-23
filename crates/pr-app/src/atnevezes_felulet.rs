@@ -295,9 +295,10 @@ fn vegrehajt(
     }
     let nevek: Vec<String> = kihagyott.iter().map(|ut| fajlnev(ut)).collect();
     let uzenet = (!nevek.is_empty()).then(|| format!("Kihagyva: {}", nevek.join(", ")));
-    // a kihagyott képek is kijelölve maradnak, csak az átnevezettek cserélődnek
+    // a kihagyott képek is kijelölve maradnak, csak az átnevezettek cserélődnek; az eltűnt
+    // fájl kimarad, mert a rácsban már nem lesz meg
     if !celok.is_empty() {
-        celok.extend(kihagyott.into_iter().cloned());
+        celok.extend(kihagyott.into_iter().filter(|ut| ut.exists()).cloned());
     }
     (uzenet, celok)
 }
