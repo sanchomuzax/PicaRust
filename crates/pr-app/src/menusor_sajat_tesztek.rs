@@ -71,7 +71,7 @@ fn a_sajat_menu_magassagnal(proba: &Proba, magassag: u32) -> Result<(), String> 
     );
     assert!(
         (menualapot.get_sajat_sugo_y() - sajat.y).abs() < 1.0,
-        "a buborék a sor fölé horgonyzódik"
+        "a buborék a sor felső széléhez igazodik"
     );
 
     let kep = proba.rajz();
