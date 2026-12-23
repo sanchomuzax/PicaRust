@@ -24,12 +24,15 @@ use crate::AppWindow;
 mod hatter;
 #[path = "duplikatum_nev.rs"]
 mod nev;
+#[path = "duplikatum_sorok.rs"]
+mod sorok;
 use hatter::{
     belyegkepek_adagokban, keres_hatterszalon, muvelet_hatterszalon, vedett_belyegek,
     vedett_kereses, vedett_muvelet, HatokorCel, HatterUzenet, KepAdat, MuveletMunka,
 };
 pub(crate) use hatter::{mappak_csereje, FrissMappa};
 use nev::RovidNevek;
+use sorok::kijeloles_felirata;
 
 /// A PicasaPy figyelmeztetése kettőnél kevesebb kijelölt képnél (`DedupDialog.qml`).
 const KEVES_KIJELOLT: &str = "Jelölj ki legalább két képet a rácsban, vagy válassz másik hatókört.";
@@ -260,11 +263,12 @@ impl DuplikatumKezelo {
                     if generacio != self.generacio {
                         continue;
                     }
-                    for (ut, px) in belyegek {
-                        self.belyegek.insert(ut, kep_slintbe(&px));
-                    }
-                    self.slint_csoportok_frissit(app);
-                    break;
+                    let ujak: HashMap<PathBuf, Image> = belyegek
+                        .into_iter()
+                        .map(|(ut, px)| (ut, kep_slintbe(&px)))
+                        .collect();
+                    self.belyegek_beirasa(app, &ujak);
+                    self.belyegek.extend(ujak);
                 }
                 HatterUzenet::MuveletKesz {
                     feloldott,
@@ -301,9 +305,14 @@ impl DuplikatumKezelo {
                         }
                         !kerelem.torlendok.is_empty()
                     });
-                    if let Some(ut) = eltunt {
+                    // a most lezárult művelet saját hibája fontosabb
+                    if let Some(ut) = eltunt.filter(|_| hibak.is_empty()) {
                         app.global::<DuplikatumAllapot>().set_hiba_szoveg(
-                            format!("A fájl nem létezik: {}", ut.display()).into(),
+                            format!(
+                                "A megtartandó fájl nem található, a csoport változatlan maradt: {}",
+                                ut.display()
+                            )
+                            .into(),
                         );
                     }
                     if let Some(kerelem) = self.varakozo_muveletek.pop_front() {
@@ -362,15 +371,10 @@ impl DuplikatumKezelo {
         self.belyegek.clear();
 
         let kijelolt_db = kijelolt_fotok(allapot, kijeloles).count();
-        let felirat = if kijelolt_db >= 2 {
-            format!("Kijelölt képek ({kijelolt_db})")
-        } else {
-            "Kijelölt képek (nincs)".to_owned()
-        };
         let kezdo_hatokor = if kijelolt_db >= 2 { 0 } else { 1 };
 
         let g = app.global::<DuplikatumAllapot>();
-        g.set_kijeloles_felirat(felirat.into());
+        g.set_kijeloles_felirat(kijeloles_felirata(kijelolt_db).into());
         g.set_hatokor_index(kezdo_hatokor);
         g.set_keres_folyamatban(false);
         g.set_haladas_szoveg(SharedString::default());
@@ -428,7 +432,12 @@ impl DuplikatumKezelo {
         let generacio = self.generacio;
         let stop = Arc::new(AtomicBool::new(false));
         self.megszakit = Some(Arc::clone(&stop));
-        self.belyeg_megszakit = Some(Arc::clone(&stop));
+        let belyeg_stop = Arc::new(AtomicBool::new(false));
+        self.belyeg_megszakit = Some(Arc::clone(&belyeg_stop));
+        let leallitok = hatter::Leallitok {
+            kereses: stop,
+            belyegek: belyeg_stop,
+        };
         self.kereses_alatt_feloldott.clear();
         // a korábbi találatok az új eredményig maradnak, a Mégse így nem veszti el őket
         self.keres_folyamatban = true;
@@ -449,7 +458,7 @@ impl DuplikatumKezelo {
             .spawn(move || {
                 let vege = kuldo.clone();
                 vedett_kereses(generacio, &vege, || {
-                    keres_hatterszalon(generacio, cel, rejtettek, gyorstar, stop, kuldo);
+                    keres_hatterszalon(generacio, cel, rejtettek, gyorstar, leallitok, kuldo);
                 });
             });
         if let Err(hiba) = inditas {

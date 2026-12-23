@@ -19,7 +19,7 @@ use pr_thumbs::dhash::compute_dhash;
 use crate::belyeg_szerkesztes::{belyegkep_szerkesztve, Szerkesztesek};
 use crate::duplikatum::{
     athelyezes_duplikatumok_mappaba, keres_duplikatumokat, HasonloCsoport, KeresesFazis,
-    PontosCsoport, ALAP_PHASH_KUSZOB,
+    PontosCsoport, ALAP_PHASH_KUSZOB, DUPLIKATUMOK_ALMAPPA,
 };
 use crate::lomtar::kep_kukaba;
 use crate::munkasok::{figyelt_gyokerek, picasa_gyorskulcs, INDEX_FAJL};
@@ -320,14 +320,34 @@ pub(super) fn vedett_muvelet(kuldo: &Sender<HatterUzenet>, muvelet: impl FnOnce(
     }
 }
 
+/// A keresés és a kész találat bélyegképei külön állíthatók le: a Mégse csak a keresést állítja
+/// meg, a bezárás és az új keresés mindkettőt.
+pub(super) struct Leallitok {
+    pub(super) kereses: Arc<AtomicBool>,
+    pub(super) belyegek: Arc<AtomicBool>,
+}
+
+impl From<Arc<AtomicBool>> for Leallitok {
+    fn from(kereses: Arc<AtomicBool>) -> Self {
+        Self {
+            kereses,
+            belyegek: Arc::new(AtomicBool::new(false)),
+        }
+    }
+}
+
 pub(super) fn keres_hatterszalon(
     generacio: u64,
     cel: HatokorCel,
     rejtettek: bool,
     gyorstar: Option<PathBuf>,
-    stop: Arc<AtomicBool>,
+    leallitok: impl Into<Leallitok>,
     kuldo: Sender<HatterUzenet>,
 ) {
+    let Leallitok {
+        kereses: stop,
+        belyegek: belyeg_stop,
+    } = leallitok.into();
     let index = match gyorstar.as_deref() {
         Some(g) => match Index::megnyit(&g.join(INDEX_FAJL)) {
             Ok(index) => Some(index),
@@ -442,14 +462,12 @@ pub(super) fn keres_hatterszalon(
         belyegek: HashMap::new(),
     });
     if !megszakitva && !szukseges.is_empty() {
-        // a Mégse jelzője a kész találat bélyegképeit nem állítja le
-        stop.store(false, Ordering::SeqCst);
         vedett_belyegek(|| {
             belyegkepek_adagokban(
                 &szukseges,
                 &kulcs_terkep,
                 gyorstar.as_deref(),
-                || stop.load(Ordering::Relaxed),
+                || belyeg_stop.load(Ordering::Relaxed),
                 |belyegek| {
                     let _ = kuldo.send(HatterUzenet::Belyegek {
                         generacio,
@@ -586,7 +604,17 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
                     );
                     feloldott.insert(ut);
                 }
-                Err(hiba) => hibak.push(hiba),
+                Err(hiba) => {
+                    // félig sikerült áthelyezés: a kép már átkerült, csak az adatai nem
+                    if !ut.exists() {
+                        if let Some(mappa) = ut.parent() {
+                            erintett.insert(mappa.to_path_buf());
+                            erintett.insert(mappa.join(DUPLIKATUMOK_ALMAPPA));
+                        }
+                        feloldott.insert(ut);
+                    }
+                    hibak.push(hiba);
+                }
             }
         }
     } else {
