@@ -711,18 +711,16 @@ pub(super) fn varj_kilepeskor(
     kilepesi_kor(iro, varakozas, szerkeszto_munkas, false);
 }
 
-/// Egy kör a bezárás közös két másodperces határidején belül. A bezárási esemény köre után még
-/// jön egy kör, ezért az tartalékot hagy neki.
+/// Egy bezárási kör. A beállításíró és a szerkesztőmunkás körönként friss keretet kap; az
+/// olvasatlan-törlés körei egy közös határidőn osztoznak, a bezárási esemény köre ebből tartalékot
+/// hagy a következőnek.
 fn kilepesi_kor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
     jon_meg_kor: bool,
 ) {
-    let javasolt = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
-    let hatar = varakozas.map_or(javasolt, |varakozas| {
-        varakozas.kozos_kilepesi_hatar(javasolt)
-    });
+    let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
     if let Some(varakozas) = varakozas {
         varakozas.kilepo_munkat_indit();
     }
@@ -733,7 +731,8 @@ fn kilepesi_kor(
         let _ = munkas.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
     if let Some(varakozas) = varakozas {
-        let _ = varakozas.kilepo_munkat_varakozas_hatarig(hatar, jon_meg_kor);
+        let torles_hatar = varakozas.kozos_kilepesi_hatar(hatar);
+        let _ = varakozas.kilepo_munkat_varakozas_hatarig(torles_hatar, jon_meg_kor);
     }
 }
 

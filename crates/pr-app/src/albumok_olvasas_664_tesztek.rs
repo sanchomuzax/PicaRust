@@ -171,7 +171,9 @@ fn az_indexolvasas_a_meg_nem_indexelt_kepet_a_sorban_hagyja_664() -> Result<(), 
     let mut albumok = AlbumForras::uj(&gyorstar);
     albumok.olvas(&mappak);
     let indexelt = mappa.fotok[0].ut.clone();
+    // a lemezen ott van, de az index még nem látta
     let nem_indexelt = mappa.ut.join("z.jpg");
+    std::fs::write(&nem_indexelt, b"tesztkep").map_err(|hiba| hiba.to_string())?;
     crate::olvasatlan_torles::tesztek::teszt_fuggoben_olvasott_ir(
         &index_ut,
         &[(mappa.ut.clone(), vec![indexelt, nem_indexelt.clone()])],
@@ -238,6 +240,215 @@ fn az_indexolvasas_kozben_hozzairt_kep_es_megnyitas_megmarad_664() -> Result<(),
             (jelolt.ut, Vec::new(), false),
         ],
         "csak a beolvasáskor látott rész kerül ki, a közben írt megnyitás marad"
+    );
+    Ok(())
+}
+
+fn fuggoben_ir(
+    index_ut: &std::path::Path,
+    tetelek: &[(PathBuf, Vec<PathBuf>)],
+) -> Result<(), String> {
+    crate::olvasatlan_torles::tesztek::teszt_fuggoben_olvasott_ir(index_ut, tetelek)
+        .map_err(|hiba| hiba.to_string())
+}
+
+fn jelol_ujabb_kepet(
+    index_ut: &std::path::Path,
+    mappa: &std::path::Path,
+    kepek: Vec<PathBuf>,
+) -> Result<(), String> {
+    crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
+        index_ut,
+        &[crate::olvasatlan_torles::FuggobenOlvasott {
+            mappa: mappa.to_path_buf(),
+            kepek,
+            ujabb_kep: true,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())
+}
+
+/// Még egy kép a mappában, a lemezen és a beolvasott listában is.
+fn masodik_kep(mappa: &mut Mappa) -> Result<PathBuf, String> {
+    let ut = mappa.ut.join("b.jpg");
+    std::fs::write(&ut, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    mappa.fotok.push(Foto {
+        ut: ut.clone(),
+        meret: 8,
+        mtime_ns: 2,
+    });
+    Ok(ut)
+}
+
+/// Lelet 1.1: a törölt kép sora a következő induláskor kikerül, `U` jelzővel is.
+#[test]
+fn a_torolt_kep_sora_a_kovetkezo_indulaskor_kikerul_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mut mappak = [gyoker.mappa("sima")?, gyoker.mappa("u-jelolt")?];
+    let torolt = [masodik_kep(&mut mappak[0])?, masodik_kep(&mut mappak[1])?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (mappak[0].ut.clone(), vec![torolt[0].clone()]),
+            (mappak[1].ut.clone(), vec![torolt[1].clone()]),
+        ],
+    )?;
+    jelol_ujabb_kepet(&index_ut, &mappak[1].ut, vec![torolt[1].clone()])?;
+
+    for (mappa, kep) in mappak.iter_mut().zip(&torolt) {
+        std::fs::remove_file(kep).map_err(|hiba| hiba.to_string())?;
+        mappa.fotok.retain(|foto| foto.ut != *kep);
+    }
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    assert_eq!(fuggo_sorok(&index_ut), Vec::new());
+    Ok(())
+}
+
+/// Lelet 1.1: az átnevezett kép régi neve alatt sem marad sor.
+#[test]
+fn az_atnevezett_kep_sora_a_kovetkezo_indulaskor_kikerul_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mut mappak = [gyoker.mappa("mappa")?];
+    let regi = mappak[0].fotok[0].ut.clone();
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    fuggoben_ir(&index_ut, &[(mappak[0].ut.clone(), vec![regi.clone()])])?;
+
+    let uj = mappak[0].ut.join("atnevezett.jpg");
+    std::fs::rename(&regi, &uj).map_err(|hiba| hiba.to_string())?;
+    mappak[0].fotok[0].ut = uj;
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    assert_eq!(fuggo_sorok(&index_ut), Vec::new());
+    Ok(())
+}
+
+/// Lelet 1.1: a törölt mappa (olvasható szülővel) minden sora kikerül, `U` jelzővel is.
+#[test]
+fn a_torolt_mappa_sora_a_kovetkezo_indulaskor_kikerul_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let torolt = [gyoker.mappa("torolt")?, gyoker.mappa("torolt-u")?];
+    let megmarado = gyoker.mappa("megmarado")?;
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&[torolt[0].clone(), torolt[1].clone(), megmarado.clone()]);
+    let kepek = |mappa: &Mappa| vec![mappa.fotok[0].ut.clone(), mappa.ut.join("z.jpg")];
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (torolt[0].ut.clone(), kepek(&torolt[0])),
+            (torolt[1].ut.clone(), kepek(&torolt[1])),
+        ],
+    )?;
+    jelol_ujabb_kepet(&index_ut, &torolt[1].ut, kepek(&torolt[1]))?;
+
+    for mappa in &torolt {
+        std::fs::remove_dir_all(&mappa.ut).map_err(|hiba| hiba.to_string())?;
+    }
+    AlbumForras::uj(&gyorstar).olvas(&[megmarado]);
+
+    assert_eq!(fuggo_sorok(&index_ut), Vec::new());
+    Ok(())
+}
+
+/// Lelet 1.1: ha a szülő sem érhető el (leválasztott meghajtó), a sor marad.
+#[test]
+fn elerhetetlen_szulonel_a_fuggo_sor_marad_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mappak = [gyoker.mappa("mappa")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let meghajto = gyoker.0.join("levalasztott");
+    let (sima, jelolt) = (meghajto.join("a-sima"), meghajto.join("b-u"));
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (sima.clone(), vec![sima.join("z.jpg")]),
+            (jelolt.clone(), vec![jelolt.join("z.jpg")]),
+        ],
+    )?;
+    jelol_ujabb_kepet(&index_ut, &jelolt, vec![jelolt.join("z.jpg")])?;
+
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    assert_eq!(
+        fuggo_sorok(&index_ut),
+        vec![
+            (sima.clone(), vec![sima.join("z.jpg")], false),
+            (jelolt.clone(), vec![jelolt.join("z.jpg")], true),
+        ]
+    );
+    Ok(())
+}
+
+/// Lelet 1.1: az olvasási hiba nem hiány. A túl hosszú név és a mappa helyén álló fájl nem
+/// "nem található" hibát ad, ezért a sor marad.
+#[cfg(unix)]
+#[test]
+fn az_olvasasi_hiba_nem_hiany_a_fuggo_sor_marad_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mappak = [gyoker.mappa("mappa")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+    let hosszu = mappak[0].ut.join("h".repeat(300));
+    let fajl = gyoker.0.join("nem-mappa");
+    std::fs::write(&fajl, b"x").map_err(|hiba| hiba.to_string())?;
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (mappak[0].ut.clone(), vec![hosszu.clone()]),
+            (fajl.clone(), vec![fajl.join("z.jpg")]),
+        ],
+    )?;
+
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    assert_eq!(
+        fuggo_sorok(&index_ut),
+        vec![
+            (mappak[0].ut.clone(), vec![hosszu], false),
+            (fajl.clone(), vec![fajl.join("z.jpg")], false),
+        ]
+    );
+    Ok(())
+}
+
+/// Lelet 1.3: egy mappa sikertelen képolvasása nem dobja el a többi mappa takarítását, a hiba
+/// pedig utánuk visszamegy.
+#[test]
+fn egy_mappa_kepolvasasi_hibaja_nem_allitja_meg_a_tobbi_takaritasat_664() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mappak = [gyoker.mappa("a-hibas")?, gyoker.mappa("b-sikeres")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    let mut albumok = AlbumForras::uj(&gyorstar);
+    albumok.olvas(&mappak);
+    let kepek = |mappa: &Mappa| vec![mappa.fotok[0].ut.clone()];
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (mappak[0].ut.clone(), kepek(&mappak[0])),
+            (mappak[1].ut.clone(), kepek(&mappak[1])),
+        ],
+    )?;
+
+    super::feldolgozott::teszt_kepek_hiba_egyszer(&mappak[0].ut);
+    albumok.olvas(&mappak);
+
+    assert!(
+        !albumok.utolso_index_frissult(),
+        "a képolvasási hiba visszamegy a hívónak"
+    );
+    assert_eq!(
+        fuggo_sorok(&index_ut),
+        vec![(mappak[0].ut.clone(), kepek(&mappak[0]), false)]
     );
     Ok(())
 }

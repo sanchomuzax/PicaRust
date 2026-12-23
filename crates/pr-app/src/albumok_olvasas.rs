@@ -16,6 +16,9 @@ use crate::albumlista::{self, AlbumDefinicio, AlbumFotoAdat, AlbumLista, AlbumMa
 use crate::munkasok::{Mappa, INDEX_FAJL};
 use crate::{index_sor, naplo, oldalsav};
 
+#[path = "albumok_olvasas_feldolgozott.rs"]
+mod feldolgozott;
+
 #[cfg(test)]
 std::thread_local! {
     static TESZT_OLVASOTTRA_HIBA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -323,13 +326,12 @@ impl AlbumForras {
                 .iter()
                 .map(|tetel| tetel.mappa.clone())
                 .collect();
-            let feldolgozott = fuggoben_olvasott
-                .iter()
-                .filter(|tetel| {
-                    !volt_olvasottra_hiba || sikeres_olvasottra_mappak.contains(&tetel.mappa)
-                })
-                .map(|tetel| feldolgozott_tetel(&index, tetel, ujabb_mappak.contains(&tetel.mappa)))
-                .collect::<Result<Vec<_>, Hiba>>()?;
+            let sorra_kerulok = fuggoben_olvasott.iter().filter(|tetel| {
+                !volt_olvasottra_hiba || sikeres_olvasottra_mappak.contains(&tetel.mappa)
+            });
+            let (feldolgozott, kepek_hiba) =
+                feldolgozott::feldolgozott_tetelek(&index, sorra_kerulok, &ujabb_mappak);
+            olvasottra_hiba = olvasottra_hiba.or(kepek_hiba);
             if !feldolgozott.is_empty() {
                 if let Err(hiba) = crate::olvasatlan_torles::fuggoben_olvasott_torol(
                     &self.index_ut,
@@ -416,23 +418,6 @@ impl AlbumForras {
             }
         }
     }
-}
-
-/// A feldolgozott tétel: a függő fájlból csak az indexben már meglévő kép kerülhet ki.
-fn feldolgozott_tetel(
-    index: &Index,
-    tetel: &crate::olvasatlan_torles::FuggobenOlvasott,
-    ujabb_kep: bool,
-) -> Result<crate::olvasatlan_torles::FuggobenOlvasott, Hiba> {
-    let indexelt = index
-        .kepek(&tetel.mappa)?
-        .into_iter()
-        .map(|kep| kep.ut)
-        .collect();
-    Ok(crate::olvasatlan_torles::FuggobenOlvasott {
-        ujabb_kep: tetel.ujabb_kep || ujabb_kep,
-        ..tetel.csak_ezekkel(&indexelt)
-    })
 }
 
 fn utolag_olvasottra_mappak(

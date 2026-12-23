@@ -297,8 +297,8 @@ fn a_bezarasi_esemeny_nelkuli_kilepes_a_teljes_hataridot_kivarja_664() -> Result
     Ok(())
 }
 
-/// #664, lelet 1.4: a bezárási esemény és az eseményhurok utáni kör együtt sem vár tovább a
-/// határidőnél, akkor sem, ha a kettő között új megnyitás érkezik.
+/// #664, lelet 1.4: az olvasatlan-törlésre a bezárási esemény és az eseményhurok utáni kör együtt
+/// sem vár tovább a határidőnél, akkor sem, ha a kettő között új megnyitás érkezik.
 #[test]
 fn a_ket_kilepesi_kor_egyutt_sem_var_tovabb_a_hataridonel_664() -> Result<(), String> {
     let p = Proba::uj("kilepes_ket_kor_kozos_hatarido", alap_mappak(), &[])?;
@@ -343,6 +343,35 @@ fn a_ket_kilepesi_kor_egyutt_sem_var_tovabb_a_hataridonel_664() -> Result<(), St
             .iter()
             .any(|tetel| tetel.mappa == masodik && tetel.kepek == [kep.clone()]),
         "a két kör között érkezett megnyitás a bezárás végére a függő fájlban van: {mentett:?}"
+    );
+    Ok(())
+}
+
+/// #664, lelet 1.2: a közös határidő csak az olvasatlan-törlésé. Ha az első kör elhasználta, a
+/// beállításíró a második körben akkor is friss keretet kap.
+#[test]
+fn a_masodik_kor_friss_kerettel_varja_a_beallitasmentest_664() -> Result<(), String> {
+    let p = Proba::uj("kilepes_masodik_kor_beallitas", alap_mappak(), &[])?;
+    let (iro, varakozas) = p.kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let iro = iro.ok_or("nincs beállításíró")?;
+    let varakozas = varakozas.ok_or("nincs olvasatlan-törlési várakozás")?;
+    // az első kör elhasználta az olvasatlan-törlés keretét
+    varakozas.kozos_kilepesi_hatar(Instant::now());
+    let kesleltetes = Duration::from_millis(700);
+
+    let kezdet = Instant::now();
+    iro.kesleltet(kesleltetes);
+    iro.ment(vec![(
+        crate::beallitas_tar::KULCS_OLDALSAV_SZELESSEG,
+        crate::mappalista_nezet::TaroltErtek::Szoveg("300".to_owned()),
+    )]);
+    oldalsav_felulet::varj_kilepeskor(Some(&iro), Some(&varakozas), None);
+    let eltelt = kezdet.elapsed();
+    iro.kivar();
+
+    assert!(
+        eltelt >= kesleltetes,
+        "a második kör nem várta meg a beállításmentést: {eltelt:?}"
     );
     Ok(())
 }

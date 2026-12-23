@@ -57,7 +57,7 @@ pub(crate) struct OlvasatlanTorlesVarakozas {
     aktiv: Arc<(Mutex<usize>, Condvar)>,
     varando: Arc<AtomicBool>,
     kilepesi_varakozas_elindult: Arc<AtomicBool>,
-    /// A bezárás minden köre ugyanezen a határidőn osztozik.
+    /// Az olvasatlan-törlésre a bezárás minden köre ugyanezen a határidőn osztozik.
     kilepesi_hatar: Arc<OnceLock<Instant>>,
     ujratorlendo: Arc<Mutex<UjratorlendoLista>>,
     indexben_torlesre_varo: Arc<Mutex<UjratorlendoLista>>,
@@ -256,7 +256,7 @@ impl OlvasatlanTorlesVarakozas {
         self.kilepo_munkat_varakozas(hatarido)
     }
 
-    /// A bezárás közös határideje: az első hívás javaslata marad érvényben.
+    /// Az olvasatlan-törlés közös határideje: az első hívás javaslata marad érvényben.
     pub(crate) fn kozos_kilepesi_hatar(&self, javasolt: Instant) -> Instant {
         *self.kilepesi_hatar.get_or_init(|| javasolt)
     }
