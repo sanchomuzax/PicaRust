@@ -281,7 +281,8 @@ pub(super) fn esemeny_kezelese(
             let lanc = sz.retouch_megnyitasa();
             // az ecsetkör nagyítása már megnyitáskor a vágott képhez álljon
             let ablak = app.window().size().to_logical(app.window().scale_factor());
-            sz.retouch_ablak_merete(f64::from(ablak.width), f64::from(ablak.height));
+            let forgatas = app.get_nezo_forgatas();
+            sz.retouch_ablak_merete(f64::from(ablak.width), f64::from(ablak.height), forgatas);
             let verzio = sz.render_verzio_novelese();
             let crop = sz.crop().map(str::to_owned);
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
@@ -456,7 +457,12 @@ pub(super) fn bekot_vagas_visszahivasok(
             };
             // A legkisebb ecset képernyő képpontban értendő (#615).
             let ablak = app.window().size().to_logical(app.window().scale_factor());
-            szerkeszto.retouch_ablak_merete(f64::from(ablak.width), f64::from(ablak.height));
+            let forgatas = app.get_nezo_forgatas();
+            szerkeszto.retouch_ablak_merete(
+                f64::from(ablak.width),
+                f64::from(ablak.height),
+                forgatas,
+            );
             let elonezet = if mozgatas {
                 szerkeszto.retouch_elonezet_mozgatas(f64::from(nx), f64::from(ny))
             } else {

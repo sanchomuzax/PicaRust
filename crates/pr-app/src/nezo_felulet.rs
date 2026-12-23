@@ -20,6 +20,10 @@ use crate::{
     naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot,
 };
 
+#[path = "nezo_meret_figyelo.rs"]
+mod meret_figyelo;
+pub(super) use meret_figyelo::NezoMeretFigyelo;
+
 #[path = "finomhangolas_felulet.rs"]
 mod finomhangolas;
 #[path = "kepalairas_felulet.rs"]
@@ -49,6 +53,34 @@ mod filmszalag;
 pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
+
+pub(super) fn meretfigyelo_utem(kezel: &mut super::Kezelo, app: &AppWindow) {
+    kezel.meretfigyelo.ellenoriz(
+        app,
+        &kezel.allapot,
+        &kezel.szerkeszto,
+        kezel.szerkeszto_munkas.as_ref(),
+    );
+}
+
+/// A háttérválasz csak a még nézett kép legutóbbi megnyitásához tartozhat. Visszaadja a kép
+/// mostani sorszámát, amely mappaváltozás után eltérhet a kéréskoritól.
+fn nezett_megnyitas(
+    allapot: &Allapot,
+    foto: &Foto,
+    megnyitas_sorszam: u64,
+    keres_id: usize,
+) -> Option<usize> {
+    let id = allapot.nezett.filter(|&id| {
+        allapot.fotok.get(id) == Some(foto) && allapot.nagy_kep_sorszam() == megnyitas_sorszam
+    })?;
+    if id != keres_id {
+        naplo(&format!(
+            "nagy kép sorszáma mappaváltozás miatt eltolódott: {keres_id} -> {id}"
+        ));
+    }
+    Some(id)
+}
 
 impl Kezelo {
     pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
@@ -138,19 +170,12 @@ pub(super) fn feldolgoz_eredmenyt(
             lanc,
             crop,
             filters_hiba,
+            forgatas,
             figyelmeztetes,
             eredeti,
         } => {
             let allapot = allapot.borrow();
-            if let Some(aktualis_id) = allapot.nezett.filter(|&aktualis_id| {
-                allapot.fotok.get(aktualis_id) == Some(&foto)
-                    && allapot.nagy_kep_sorszam() == megnyitas_sorszam
-            }) {
-                if aktualis_id != id {
-                    naplo(&format!(
-                        "nagy kép sorszáma mappaváltozás miatt eltolódott: {id} -> {aktualis_id}"
-                    ));
-                }
+            if let Some(aktualis_id) = nezett_megnyitas(&allapot, &foto, megnyitas_sorszam, id) {
                 match filters_hiba {
                     Some(hiba) => app
                         .global::<HibasavAllapot>()
@@ -168,7 +193,7 @@ pub(super) fn feldolgoz_eredmenyt(
                     );
                     let mut sz = szerkeszto.borrow_mut();
                     nezo_vagas_felulet::vagas_allapot_szinkron(app, &mut sz, munkas);
-                    crate::nezo_eszkuz::retouch_ablak_merete(app, &mut sz);
+                    crate::nezo_eszkuz::retouch_ablak_merete(app, &mut sz, forgatas.into());
                     app.set_szerkeszto_allapot(sz.feluleti_allapot());
                     if sz.aktiv_eszkoz() == "crop" {
                         let vagatlan = sz.vagatlan_lanc();
@@ -181,6 +206,7 @@ pub(super) fn feldolgoz_eredmenyt(
                     }
                 }
                 if let Some(kep) = kep {
+                    app.set_nezo_forgatas(forgatas.into());
                     app.set_nezo_kep(kep_slintbe(&kep));
                 }
             }

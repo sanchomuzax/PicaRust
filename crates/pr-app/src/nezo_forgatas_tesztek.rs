@@ -1,0 +1,226 @@
+//! A forgatott kép a nézőben (#683): a `rotate=` sor szerint áll, a `flipped=` sor a PicasaPy
+//! nézőjéhez hasonlóan nem tükrözi. Az átméretezés és a diavetítés is megtartja az állást.
+
+use super::*;
+use crate::DiavetitesAllapot;
+
+#[path = "nezo_forgatas_eszkoz_tesztek.rs"]
+mod eszkozok;
+#[path = "nezo_forgatas_huseg_tesztek.rs"]
+mod huseg;
+
+const PIROS: Rgb<u8> = Rgb([230, 20, 20]);
+const ZOLD: Rgb<u8> = Rgb([20, 200, 20]);
+const KEK: Rgb<u8> = Rgb([20, 20, 230]);
+const SARGA: Rgb<u8> = Rgb([230, 220, 20]);
+const SZINEK: [Rgb<u8>; 4] = [PIROS, ZOLD, KEK, SARGA];
+
+/// A képterület az 1000x680-as ablakban: bal, fent, szélesség, magasság.
+const TERULET: (u32, u32, u32, u32) = (294, 89, 692, 456);
+/// Ugyanez 1920x1200-as ablakban.
+const NAGY_TERULET: (u32, u32, u32, u32) = (294, 89, 1612, 976);
+
+/// A negyedek színsorrendje (bal felső, jobb felső, bal alsó, jobb alsó) a lépésszám szerint.
+const NEGYEDEK: [[usize; 4]; 4] = [[0, 1, 2, 3], [2, 0, 3, 1], [3, 2, 1, 0], [1, 3, 0, 2]];
+
+/// Négy eltérő színű negyedből álló kép.
+fn negyedes(szel: u32, mag: u32) -> RgbImage {
+    RgbImage::from_fn(szel, mag, |x, y| {
+        SZINEK[usize::from(x >= szel / 2) + 2 * usize::from(y >= mag / 2)]
+    })
+}
+
+fn szin_sorszama(keppont: &Rgb<u8>) -> Option<usize> {
+    SZINEK.iter().position(|szin| {
+        szin.0
+            .iter()
+            .zip(keppont.0)
+            .all(|(vart, kapott)| vart.abs_diff(kapott) <= 40)
+    })
+}
+
+/// A festett fotó befoglaló téglalapja a képterületen: bal, fent, szélesség, magasság.
+fn festett(kep: &RgbImage, terulet: (u32, u32, u32, u32)) -> Option<(u32, u32, u32, u32)> {
+    let (tx, ty, szel, mag) = terulet;
+    let mut hatar: Option<(u32, u32, u32, u32)> = None;
+    for y in ty..ty + mag {
+        for x in tx..tx + szel {
+            if szin_sorszama(kep.get_pixel(x, y)).is_some() {
+                let (x0, y0, x1, y1) = hatar.unwrap_or((x, y, x, y));
+                hatar = Some((x0.min(x), y0.min(y), x1.max(x), y1.max(y)));
+            }
+        }
+    }
+    hatar.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+}
+
+/// Az elvárt állás: a látott kép mérete és a négy negyed színe.
+fn allas(
+    kep: &RgbImage,
+    terulet: (u32, u32, u32, u32),
+    meret: (u32, u32),
+    lepes: usize,
+    hol: &str,
+) -> Result<(), String> {
+    let (x, y, szel, mag) =
+        festett(kep, terulet).ok_or_else(|| format!("{hol}: a képterületen nincs fotó"))?;
+    if szel.abs_diff(meret.0) > 2 || mag.abs_diff(meret.1) > 2 {
+        return Err(format!("{hol}: a méret {:?}, várt: {meret:?}", (szel, mag)));
+    }
+    let negyed =
+        |nx: u32, ny: u32| szin_sorszama(kep.get_pixel(x + szel * nx / 4, y + mag * ny / 4));
+    let kapott = [negyed(1, 1), negyed(3, 1), negyed(1, 3), negyed(3, 3)];
+    let vart = NEGYEDEK[lepes];
+    if kapott != vart.map(Some) {
+        return Err(format!("{hol}: a negyedek {kapott:?}, várt: {vart:?}"));
+    }
+    Ok(())
+}
+
+/// Egy mappa a megadott mintából készült képekkel; `sorok[i]` az i. kép ini-szakasza.
+fn forgatas_album(
+    nev: &str,
+    minta: &RgbImage,
+    sorok: &[&str],
+) -> Result<(crate::kepernyokep::racs_tesztek::TesztMappa, Vec<Foto>), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(nev)?;
+    let album = alap.0.join("album");
+    let mut fotok = Vec::new();
+    let mut ini = String::new();
+    for (i, sor) in sorok.iter().enumerate() {
+        fotok.push(foto_iras(
+            &album.join(format!("k{i}.png")),
+            minta,
+            ImageFormat::Png,
+        )?);
+        ini.push_str(&format!("[k{i}.png]\r\n{sor}"));
+    }
+    std::fs::write(album.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
+    Ok((alap, fotok))
+}
+
+/// Megnyitja az `id` képet, és megvárja, amíg a nagy kép szerkeszthető.
+fn megnyit(p: &mut Proba, id: usize) -> Result<(), String> {
+    p.kezelo.nyiss_nezot(&p.app, id);
+    p.varj("nagy kép betöltés", |p| {
+        p.app.get_szerkeszto_allapot().szerkesztheto
+            && p.kezelo.szerkeszto.borrow().kep_id() == Some(id)
+    })
+}
+
+#[test]
+fn a_nezo_a_negy_forgatas_szerint_mutatja_a_kepet_683() -> Result<(), String> {
+    let (alap, fotok) = forgatas_album(
+        "683-negy-forgatas",
+        &negyedes(60, 40),
+        &[
+            "rotate=rotate(0)\r\n",
+            "rotate=rotate(1)\r\n",
+            "rotate=rotate(2)\r\n",
+            "rotate=rotate(3)\r\n",
+            // a PicasaPy nézője a `flipped=` sort nem veszi figyelembe
+            "rotate=rotate(1)\r\nflipped=flipped(1)\r\n",
+        ],
+    )?;
+    let mut p = Proba::uj(&alap.0.join("album"), &fotok)?;
+    for (id, lepes) in [(0, 0), (1, 1), (2, 2), (3, 3), (4, 1)] {
+        megnyit(&mut p, id)?;
+        // a 60x40-es kép a 692x456-os területen 684x456, elforgatva 304x456
+        let meret = if lepes % 2 == 0 {
+            (684, 456)
+        } else {
+            (304, 456)
+        };
+        allas(&p.rajzol(), TERULET, meret, lepes, &format!("{id}. kép"))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_kovetkezo_kep_elonezete_nem_orokli_a_forgatast_683() -> Result<(), String> {
+    let (alap, fotok) = forgatas_album(
+        "683-elonezet",
+        &negyedes(60, 40),
+        &["rotate=rotate(1)\r\n", ""],
+    )?;
+    let mut p = Proba::uj(&alap.0.join("album"), &fotok)?;
+    megnyit(&mut p, 0)?;
+    assert_eq!(p.app.get_nezo_forgatas(), 1);
+    p.kezelo.nyiss_nezot(&p.app, 1);
+    // a rácsbélyeg már forgatva érkezik: az előnézetet nem szabad még egyszer forgatni
+    assert_eq!(p.app.get_nezo_forgatas(), 0);
+    Ok(())
+}
+
+#[test]
+fn az_atmeretezes_es_az_ini_valtozasa_utan_is_jo_az_allas_683() -> Result<(), String> {
+    let (alap, fotok) = forgatas_album(
+        "683-atmeretez",
+        &negyedes(1600, 2400),
+        &["rotate=rotate(1)\r\n"],
+    )?;
+    let ini = alap.0.join("album").join(".picasa.ini");
+    let mut p = Proba::uj(&alap.0.join("album"), &fotok)?;
+    megnyit(&mut p, 0)?;
+    allas(&p.rajzol(), TERULET, (684, 456), 1, "indulás")?;
+
+    p.ablak.set_size(PhysicalSize::new(1920, 1200));
+    // a forrás a cserélt oldalú dobozba dekódolódik: 976x1464, nem 651x976
+    p.varj("nagyobb dekódolás", |p| {
+        p.kezelo
+            .szerkeszto
+            .borrow()
+            .eredeti()
+            .is_some_and(|kep| kep.height() >= 1400)
+    })?;
+    allas(&p.rajzol(), NAGY_TERULET, (1464, 976), 1, "nagy ablak")?;
+
+    std::fs::write(&ini, "[k0.png]\r\nrotate=rotate(2)\r\n").map_err(|h| h.to_string())?;
+    p.varj("az ini új állása", |p| {
+        allas(&p.rajzol(), NAGY_TERULET, (651, 976), 2, "új állás").is_ok()
+    })
+}
+
+/// A vetített dia négy negyedének ellenőrzése.
+fn dia_allasa(p: &Proba, lepes: usize) -> Result<(), String> {
+    let kep = p
+        .app
+        .global::<DiavetitesAllapot>()
+        .get_kep()
+        .to_rgb8()
+        .ok_or("a diának nincs képpontja")?;
+    let (szel, mag) = (kep.width(), kep.height());
+    let negyed = |nx: u32, ny: u32| {
+        let pont = kep.as_slice()[(mag * ny / 4 * szel + szel * nx / 4) as usize];
+        szin_sorszama(&Rgb([pont.r, pont.g, pont.b]))
+    };
+    let kapott = [negyed(1, 1), negyed(3, 1), negyed(1, 3), negyed(3, 3)];
+    if kapott != NEGYEDEK[lepes].map(Some) {
+        return Err(format!("a dia negyedei {kapott:?}, lépés: {lepes}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_diavetites_a_forgatott_allassal_indul_683() -> Result<(), String> {
+    let (alap, fotok) = forgatas_album(
+        "683-diavetites",
+        &negyedes(600, 400),
+        &["rotate=rotate(1)\r\n"],
+    )?;
+    let mut p = Proba::uj(&alap.0.join("album"), &fotok)?;
+    megnyit(&mut p, 0)?;
+    p.app.global::<DiavetitesAllapot>().invoke_indits();
+    p.varj("a dia dekódolása", |p| {
+        let meret = p.app.global::<DiavetitesAllapot>().get_kep().size();
+        (meret.width, meret.height) == (400, 600)
+    })?;
+    dia_allasa(&p, 1)?;
+    // a kézi forgatás az ini forgatásához adódik
+    p.app.global::<DiavetitesAllapot>().invoke_forgatas(1);
+    p.varj("a kézi forgatás", |p| {
+        let meret = p.app.global::<DiavetitesAllapot>().get_kep().size();
+        (meret.width, meret.height) == (600, 400)
+    })?;
+    dia_allasa(&p, 2)
+}

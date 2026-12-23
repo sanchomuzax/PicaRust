@@ -23,6 +23,11 @@ env:
   GITLEAKS_VERZIO: "8.30.1"
   # A hivatalos kiadás ellenőrzőösszege (gitleaks_8.30.1_checksums.txt, linux_x64).
   GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  # Az arckereső próbája a valódi modellel fut (#617); az `ort` csomag 1.22-es könyvtárat vár.
+  # Az összegek a hivatalos kiadás letöltött fájljairól valók (2026-12-23).
+  ORT_VERZIO: "1.22.0"
+  ORT_LINUX_SHA256: "8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3"
+  ORT_WINDOWS_SHA256: "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da"
 
 jobs:
   teszt:
@@ -60,6 +65,15 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: ONNX Runtime (rögzített verzió)
+        run: |
+          set -euo pipefail
+          nev="onnxruntime-linux-x64-${ORT_VERZIO}"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ort.tgz" "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERZIO}/${nev}.tgz"
+          echo "${ORT_LINUX_SHA256}  $RUNNER_TEMP/ort.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
+          echo "ORT_DYLIB_PATH=$RUNNER_TEMP/${nev}/lib/libonnxruntime.so" >> "$GITHUB_ENV"
 
       - name: Tesztek
         run: cargo test --workspace --locked
@@ -130,6 +144,17 @@ jobs:
           start=$(date +%s)
           cargo clippy --workspace --all-targets --locked -- -D warnings
           echo "CLIPPY_MP=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: ONNX Runtime (rögzített verzió)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nev = "onnxruntime-win-x64-$env:ORT_VERZIO"
+          $zip = Join-Path $env:RUNNER_TEMP 'ort.zip'
+          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERZIO/$nev.zip" -OutFile $zip -MaximumRetryCount 3
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:ORT_WINDOWS_SHA256) { throw 'Az ONNX Runtime ellenőrzőösszege eltér.' }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          "ORT_DYLIB_PATH=$(Join-Path $env:RUNNER_TEMP "$nev\lib\onnxruntime.dll")" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Tesztek (idő mérve)
         shell: bash

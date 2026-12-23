@@ -2,6 +2,7 @@
 //! mozgatható és átméretezhető, a fa és a lista vele nő, a gyökerek saját ikont kapnak, a figyelt
 //! mappa megkülönböztető vége mindig látszik, a nem elérhető mappa jelet kap.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::thread;
 
@@ -193,6 +194,7 @@ fn a_fa_gyokerei_sajat_ikont_kapnak_662() -> Result<(), String> {
                 sor("Képek", "kepek", "always"),
                 sor("Dokumentumok", "dokumentumok", "once"),
                 sor("C:", "meghajto", "none"),
+                sor("P:", "halozat", "none"),
                 sor("mappa", "", "once"),
             ],
             Vec::new(),
@@ -210,7 +212,65 @@ fn a_fa_gyokerei_sajat_ikont_kapnak_662() -> Result<(), String> {
         assert_eq!(ikon(1, 3, 4), [0xcf, 0xe9, 0xfb], "Képek: kép");
         assert_eq!(ikon(2, 3, 5), [0x7a, 0x87, 0x94], "Dokumentumok: lap");
         assert_eq!(ikon(3, 5, 7), [0xd5, 0xd9, 0xdd], "meghajtó");
-        assert_eq!(ikon(4, 7, 9), [0xfb, 0xdb, 0x6a], "közönséges mappa");
+        assert_eq!(
+            ikon(4, 8, 8),
+            [0x2b, 0x5b, 0x7d],
+            "hálózati meghajtó saját rajza"
+        );
+        assert_eq!(ikon(5, 7, 9), [0xfb, 0xdb, 0x6a], "közönséges mappa");
+        Ok(())
+    })
+}
+
+#[test]
+fn a_minimalis_meretnel_a_gombsor_picasapy_helyen_all_es_a_sugo_elerheto() -> Result<(), String> {
+    szalon(|| {
+        let proba = Ablak::nyit(vec![sor("keptar", "", "once")], Vec::new())?;
+        let sugo_kattintva = Rc::new(Cell::new(false));
+        let jelzo = Rc::clone(&sugo_kattintva);
+        proba.app.on_mappakezelo_sugo(move || jelzo.set(true));
+
+        // A kiinduló panel 550 x 478; a jobb alsó fogantyúval 490 x 420-ra húzzuk.
+        proba.huz((770.0, 574.0), (710.0, 516.0));
+        assert_eq!(proba.app.get_mappakezelo_fa_szel(), 234.0);
+        assert_eq!(
+            proba.app.get_mappakezelo_ok_x(),
+            444.0,
+            "OK: 12 px jobb margó"
+        );
+        assert_eq!(proba.app.get_mappakezelo_megse_x(), 549.0, "7 px gombköz");
+
+        let kep = proba.rajz();
+        // A Súgó gomb eredeti jobb széle a fogantyú kezdete; a fölötte levő sorban már csak a
+        // párbeszéd háttere állhat.
+        let jobb_res = 225 + 490 - 5;
+        let gomb_feletti_sor = 129 + 392 - 30;
+        assert_eq!(
+            kep.get_pixel(jobb_res, gomb_feletti_sor).0,
+            [0xea; 3],
+            "a Súgó nem nyúlik a jobb alsó fogantyú alá"
+        );
+
+        proba.ablak.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(225.0 + 490.0 - 61.0, 129.0 + 392.0 - 18.0),
+        });
+        let hely = LogicalPosition::new(225.0 + 490.0 - 61.0, 129.0 + 392.0 - 18.0);
+        for esemeny in [
+            WindowEvent::PointerPressed {
+                position: hely,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position: hely,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            proba.ablak.dispatch_event(esemeny);
+        }
+        assert!(
+            sugo_kattintva.get(),
+            "a Súgó gomb valódi kattintással elérhető"
+        );
         Ok(())
     })
 }

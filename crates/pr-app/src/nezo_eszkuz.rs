@@ -13,10 +13,14 @@ pub(crate) fn aktualis_foto_id(fotok: &[Foto], id: usize, foto: &Foto) -> Option
 }
 
 /// Képváltás után újraszámolja a nyitva maradt Retusálás nagyítását.
-pub(crate) fn retouch_ablak_merete(app: &AppWindow, szerkeszto: &mut Szerkeszto) {
+pub(crate) fn retouch_ablak_merete(app: &AppWindow, szerkeszto: &mut Szerkeszto, forgatas: i32) {
     if szerkeszto.aktiv_eszkoz() == "retouch" {
         let ablak = app.window().size().to_logical(app.window().scale_factor());
-        szerkeszto.retouch_ablak_merete(f64::from(ablak.width), f64::from(ablak.height));
+        szerkeszto.retouch_ablak_merete(
+            f64::from(ablak.width),
+            f64::from(ablak.height),
+            forgatas,
+        );
     }
 }
 

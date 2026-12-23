@@ -20,9 +20,11 @@ pub(crate) mod figyelt_gyokerek;
 #[path = "kepterulet.rs"]
 pub(crate) mod kepterulet;
 #[path = "kereso_szal.rs"]
-mod kereso_szal;
+pub(crate) mod kereso_szal;
 #[path = "konyvtar.rs"]
 mod konyvtar;
+#[path = "munkasok_nagy_kep.rs"]
+mod nagy_kep_munkas;
 #[path = "munkasok_picasa.rs"]
 pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
@@ -30,6 +32,8 @@ pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
 pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
+pub use nagy_kep_munkas::nagy_kep;
+pub(crate) use nagy_kep_munkas::{dekodolt_forras, forras_doboz};
 pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
 mod allapot;
@@ -66,6 +70,8 @@ pub enum Eredmeny {
         lanc: String,
         crop: Option<String>,
         filters_hiba: Option<String>,
+        /// A `rotate=` sor negyedfordulatai; a `kep` a forgatás előtti kép (#683).
+        forgatas: u8,
         /// A mentett lánc képre nem került lépései; nem olvasási hiba (#658).
         figyelmeztetes: Option<String>,
         eredeti: Option<crate::szerkeszto::Elonezet>,
@@ -392,80 +398,19 @@ pub fn indit_belyegkep_szalak(
     }
 }
 
-/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon.
+/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon. A kép a
+/// `rotate=` sor szerint áll; a vetítés kézi forgatása ehhez adódik (#683).
 pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
+        let forgatas = Szerkesztesek::uj().olvas(&ut).forgatas();
         let kep: Option<Pixelek> = belyegkep::dekodol(&ut, 1920)
-            .map(|k| belyegkep::kicsinyit(k, 2560, 2560).into())
+            .map(|k| {
+                let kicsi: Pixelek = belyegkep::kicsinyit(k, 2560, 2560).into();
+                belyeg_szerkesztes::forgat_es_tukroz(kicsi, forgatas.into(), 0)
+            })
             .map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}")))
             .ok();
         let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });
-    });
-}
-
-/// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
-pub fn nagy_kep(
-    id: usize,
-    megnyitas_sorszam: u64,
-    foto: Foto,
-    fuggoben_levo_szerkesztes: Option<(String, Option<String>)>,
-    ki: Sender<Eredmeny>,
-) {
-    std::thread::spawn(move || {
-        let betoltes = if let Some(szerkesztes) = fuggoben_levo_szerkesztes {
-            Ok(Some(szerkesztes))
-        } else {
-            foto.ut
-                .parent()
-                .zip(foto.ut.file_name())
-                .map(|(mappa, nev)| {
-                    let ini = mappa.join(".picasa.ini");
-                    let nev = nev.to_string_lossy();
-                    let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev)?;
-                    let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev)?;
-                    Ok::<_, std::io::Error>((lanc, crop))
-                })
-                .transpose()
-        };
-        let (lanc, crop, filters_hiba) = match betoltes {
-            Ok(Some((lanc, crop))) => (lanc, crop, None),
-            Ok(None) => (String::new(), None, None),
-            Err(hiba) => {
-                naplo(&format!("szerkesztési lánc olvasási hiba: {hiba}"));
-                (String::new(), None, Some(hiba.to_string()))
-            }
-        };
-        // a dekódolás a képterület fizikai méretéhez igazodik (#627), hogy a
-        // felület ne nyújtson fel kisebb képet a nézőben és a szerkesztőben
-        let (legalabb, cel_szel, cel_mag) = kepterulet::dekodolasi_cel(kepterulet::utolso());
-        let nyers = belyegkep::dekodol_tajolva(&foto.ut, legalabb)
-            .map(|k| belyegkep::kicsinyit(k, cel_szel, cel_mag))
-            .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
-        let (kep, eredeti, figyelmeztetes) = match nyers {
-            Ok(nyers) => {
-                let elonezet = crate::szerkeszto::Elonezet::uj(nyers, &foto.ut);
-                let (megjelenitett, figyelmeztetes) = if filters_hiba.is_none() {
-                    crate::szerkeszto_tar::megnyitott_kep(&elonezet, &lanc, crop.as_deref())
-                } else {
-                    ((*elonezet.kep).clone(), None)
-                };
-                let eredeti = filters_hiba.is_none().then_some(elonezet);
-                (Some(megjelenitett.into()), eredeti, figyelmeztetes)
-            }
-            Err(_) => (None, None, None),
-        };
-        // ha a program közben bezárult, nincs kinek küldeni
-        let _ = ki.send(Eredmeny::Nagy {
-            id,
-            megnyitas_sorszam,
-            foto,
-            kep,
-            lanc,
-            crop,
-            filters_hiba,
-            figyelmeztetes,
-            eredeti,
-        });
     });
 }
 
