@@ -148,21 +148,87 @@ pub enum ScanAllapot {
 ///
 /// A `path` legyen már normalizált, ahogy a PicasaPy vezérlője a
 /// `setFolderManagerState` hívás előtt előállítja. A megadott út minden
-/// korábbi, pontos egyezését eltávolítja a három listából, majd az új
-/// állapotnak megfelelő listához fűzi. Üres út esetén a listát nem módosítja,
+/// korábbi egyezését eltávolítja a három listából (Windowson a perjel és a betűméret eltérését is),
+/// majd az új állapotnak megfelelő listához fűzi. Üres út esetén a listát nem módosítja,
 /// és a jelenlegi listák bájtjait adja vissza.
 #[must_use]
 pub fn set_scan_state(scanlist: &mut ScanList, path: &str, state: ScanAllapot) -> Vec<u8> {
     if path.is_empty() {
         return write_scan_list(&scanlist.scanned, &scanlist.excluded, &scanlist.included);
     }
-    scanlist.scanned.retain(|item| item != path);
-    scanlist.excluded.retain(|item| item != path);
-    scanlist.included.retain(|item| item != path);
+    scanlist.scanned.retain(|item| !azonos_utvonal(item, path));
+    scanlist.excluded.retain(|item| !azonos_utvonal(item, path));
+    scanlist.included.retain(|item| !azonos_utvonal(item, path));
     match state {
         ScanAllapot::Mindig => scanlist.included.push(path.to_owned()),
         ScanAllapot::Egyszer => scanlist.scanned.push(path.to_owned()),
         ScanAllapot::Kizar => scanlist.excluded.push(path.to_owned()),
     }
     write_scan_list(&scanlist.scanned, &scanlist.excluded, &scanlist.included)
+}
+
+fn windowsos_utvonal(ut: &str) -> bool {
+    let bajtok = ut.as_bytes();
+    (bajtok.len() >= 2 && bajtok[0].is_ascii_alphabetic() && bajtok[1] == b':')
+        || ut.starts_with(r"\\")
+        || ut.starts_with("//")
+}
+
+/// Az eredeti Picasa záró perjellel tárolja a mappát, a program anélkül: a kettő ugyanaz.
+fn windowsos_alak(ut: &str) -> String {
+    let egyseges = ut.replace('\\', "/").to_lowercase();
+    egyseges.trim_end_matches('/').to_owned()
+}
+
+fn azonos_utvonal(bal: &str, jobb: &str) -> bool {
+    if windowsos_utvonal(bal) && windowsos_utvonal(jobb) {
+        windowsos_alak(bal) == windowsos_alak(jobb)
+    } else {
+        bal == jobb
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::{set_scan_state, ScanAllapot};
+    use crate::scanlist::ScanList;
+
+    #[test]
+    fn windowsos_utvonalvaltaskor_az_iras_a_regi_alakot_is_kiveszi() {
+        let mut scanlista = ScanList {
+            scanned: vec![r"C:\Users\Felhasznalo\Pictures\Trip".to_owned()],
+            excluded: vec![r"c:/users/felhasznalo/pictures/trip".to_owned()],
+            included: Vec::new(),
+        };
+
+        let bajtok = set_scan_state(
+            &mut scanlista,
+            r"c:/USERS/felhasznalo/Pictures/TRIP",
+            ScanAllapot::Mindig,
+        );
+
+        assert!(scanlista.scanned.is_empty());
+        assert!(scanlista.excluded.is_empty());
+        assert_eq!(scanlista.included, [r"c:/USERS/felhasznalo/Pictures/TRIP"]);
+        assert_eq!(
+            crate::scanlist::read_scan_list(&bajtok),
+            Ok(scanlista),
+            "a kiírt scanlista is csak az új állapotot tartalmazza"
+        );
+    }
+
+    #[test]
+    fn a_picasa_zaro_perjeles_bejegyzese_is_ugyanaz_a_mappa_662() {
+        let mut scanlista = ScanList {
+            scanned: Vec::new(),
+            excluded: vec![r"C:\Kepek\Nyar\".to_owned(), r"C:\Kepek\Nyar2".to_owned()],
+            included: Vec::new(),
+        };
+
+        let bajtok = set_scan_state(&mut scanlista, r"C:\Kepek\Nyar", ScanAllapot::Mindig);
+
+        assert_eq!(scanlista.excluded, [r"C:\Kepek\Nyar2"]);
+        assert_eq!(scanlista.included, [r"C:\Kepek\Nyar"]);
+        assert_eq!(crate::scanlist::read_scan_list(&bajtok), Ok(scanlista));
+    }
 }

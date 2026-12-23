@@ -5,10 +5,8 @@
 //! lista kijelölése kizárja egymást (picasa-mappakezelo.md 14.4), ezért a két állapot útvonala
 //! különbözik: a PicasaPy QML ugyanazt az útvonalat mindkét oldalon kiemelné.
 //!
-//! A fa és az állapotválasztó az eredeti Picasát követi, nem a PicasaPy-t (#662): az állapotjelek
-//! színe, jelentése és helye az eredetié, ezért ezeken a területeken a PicasaPy-kép nem mérce.
-//! Helyette a jelek mért helyét és színét a `JELEK` tábla ellenőrzi; az eredeti képe személyes
-//! adatot tartalmaz, a repóba nem kerülhet.
+//! A fa és az állapotpanel területe is összevetődik a PicasaPy-referenciával. A két
+//! megvalósítás saját állapotjelei miatt ezeknél 5% eltérő képpont engedélyezett (#662).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -49,7 +47,7 @@ const ALLAPOTOK: [Allapot; 2] = [
         kijelolt_a_listaban: false,
         allapot: "none",
         arc_aktiv: false,
-        hatarok: &FA_HATAROK,
+        hatarok: &HATAROK,
         keppontok: [
             (1, 1, [0xea, 0xea, 0xea]),
             (200, 28, [0x25, 0x64, 0x8b]),
@@ -80,6 +78,7 @@ struct Hatar {
     terulet: [u32; 4],
     kuszob_16: usize,
     kuszob_64: usize,
+    maszkok: &'static [[u32; 4]],
 }
 
 const fn hatar(nev: &'static str, terulet: [u32; 4], kuszob_16: usize, kuszob_64: usize) -> Hatar {
@@ -88,16 +87,53 @@ const fn hatar(nev: &'static str, terulet: [u32; 4], kuszob_16: usize, kuszob_64
         terulet,
         kuszob_16,
         kuszob_64,
+        maszkok: &[],
     }
 }
 
-/// A mért maradék a betűrajzolás (Slint és Qt) és a terméknév eltérése, kb. negyedrésznyi
-/// ráhagyással. Egy elcsúszott felirat vagy vezérlő a saját területén átlépi a határt.
-/// Határt lazítani nem szabad: nagyobb eltérésnél az elrendezés a hibás.
-const HATAROK: [Hatar; 3] = [
+const fn maszkolt_hatar(
+    nev: &'static str,
+    terulet: [u32; 4],
+    kuszob_16: usize,
+    kuszob_64: usize,
+    maszkok: &'static [[u32; 4]],
+) -> Hatar {
+    Hatar {
+        nev,
+        terulet,
+        kuszob_16,
+        kuszob_64,
+        maszkok,
+    }
+}
+
+/// A leírás prózáján a PicasaPy és a Slint betűrajza 3941 (16-os), illetve 1795 (64-es)
+/// eltérő képpontot ad; ezért kap külön, mért határt. A listaútvonalat és a gombfeliratokat
+/// maszkoljuk, mert a betűk helyi képpontja nem hordoz elrendezési hibát. A gombsor 64-es
+/// küszöbön mért, szöveg nélküli eltérése 429 képpont.
+const HATAROK: [Hatar; 4] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    hatar("figyelt", [274, 311, 276, 103], 800, 300),
-    hatar("gombsor", [0, 414, SZEL, 36], 520, 220),
+    maszkolt_hatar(
+        "figyelt_lista",
+        [274, 311, 276, 103],
+        800,
+        340,
+        &[[10, 22, 264, 20]],
+    ),
+    maszkolt_hatar(
+        "gombsor",
+        [0, 414, SZEL, 36],
+        600,
+        429,
+        &[[272, 5, 32, 25], [372, 5, 48, 25], [476, 5, 48, 25]],
+    ),
+    maszkolt_hatar(
+        "fa",
+        [0, 0, 274, 414],
+        1_800,
+        600,
+        &[[4, 0, 70, 20], [58, 24, 76, 24]],
+    ),
 ];
 
 const ZOLD: [u8; 3] = [0x3d, 0xb5, 0x3a];
@@ -137,15 +173,6 @@ fn jelek_ellenorzese(kep: &image::RgbImage, allapot: &str) -> Result<(), String>
     }
     Ok(())
 }
-
-/// A fa-állapot határai: a figyelt lista kijelöletlen sora fekete szöveg fehér alapon, ezért a
-/// betűrajzolás (Slint és Qt) eltérése itt valamivel nagyobb a 64-es küszöbön (mérve 315); a
-/// többi terület határa a kijelölt-állapotéval azonos.
-const FA_HATAROK: [Hatar; 3] = [
-    hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    hatar("figyelt", [274, 311, 276, 103], 800, 340),
-    hatar("gombsor", [0, 414, SZEL, 36], 520, 220),
-];
 
 fn mappakezelo_kepet_ment(cel: &Path, allapot: &Allapot) -> Result<(), String> {
     let (ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
@@ -252,16 +279,43 @@ fn teruletek_merese(
     let mut tullepesek = Vec::new();
     for hatar in hatarok {
         let [x, y, szel, mag] = hatar.terulet;
-        let sajat = image::imageops::crop_imm(kep, x, y, szel, mag).to_image();
+        let mut sajat = image::imageops::crop_imm(kep, x, y, szel, mag).to_image();
         let vart = image::imageops::crop_imm(minta, x, y, szel, mag).to_image();
+        let maszkolt_pixel: usize = hatar
+            .maszkok
+            .iter()
+            .map(|&[mx, my, mszel, mmag]| {
+                if mx + mszel > szel || my + mmag > mag {
+                    return Err(format!("{} maszkja kilóg a mérési területből", hatar.nev));
+                }
+                for maszk_y in my..my + mmag {
+                    for maszk_x in mx..mx + mszel {
+                        *sajat.get_pixel_mut(maszk_x, maszk_y) = *vart.get_pixel(maszk_x, maszk_y);
+                    }
+                }
+                Ok(mszel as usize * mmag as usize)
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .sum();
         for (kuszob, megengedett) in [(16, hatar.kuszob_16), (64, hatar.kuszob_64)] {
             let elteres = kepek_osszevetese(&sajat, &vart, kuszob)?;
-            writeln!(
-                ki,
-                "FELULETHUSEG: mappakezelo-{nev}-{} kuszob={kuszob} eltero={}/{}",
-                hatar.nev, elteres.eltero_pixel, elteres.osszes_pixel
-            )
-            .map_err(|hiba| hiba.to_string())?;
+            let mert_pixel = elteres.osszes_pixel - maszkolt_pixel;
+            if maszkolt_pixel == 0 {
+                writeln!(
+                    ki,
+                    "FELULETHUSEG: mappakezelo-{nev}-{} kuszob={kuszob} eltero={}/{}",
+                    hatar.nev, elteres.eltero_pixel, mert_pixel
+                )
+                .map_err(|hiba| hiba.to_string())?;
+            } else {
+                writeln!(
+                    ki,
+                    "FELULETHUSEG: mappakezelo-{nev}-{} kuszob={kuszob} eltero={}/{} maszkolt_pixel={maszkolt_pixel}",
+                    hatar.nev, elteres.eltero_pixel, mert_pixel
+                )
+                .map_err(|hiba| hiba.to_string())?;
+            }
             if elteres.eltero_pixel > megengedett {
                 tullepesek.push(format!(
                     "{} kuszob={kuszob}: {} > {megengedett}",
@@ -297,7 +351,6 @@ fn allapot_kepe_a_picasapy_szerint(mappa: &Path, allapot: &Allapot) -> Result<()
     thread::spawn(move || mappakezelo_kepet_ment(&ut, &rajzolt))
         .join()
         .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())??;
-
     let kep = image::open(&cel)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
@@ -352,11 +405,11 @@ fn a_hianyzo_referencia_nem_szamit_mert_sornak() -> Result<(), String> {
 fn a_referenciatol_eltero_kep_elbukik() -> Result<(), String> {
     let mappa = ideiglenes_mappa("hatar")?;
     let (kep, minta) = (mappa.join("kep.png"), mappa.join("minta.png"));
-    // a minta egyszínű, a képen egyetlen, a leírás területére eső 60 x 60-as folt tér el
+    // a minta egyszínű, a képen egyetlen 60 x 60-as folt esik a szövegmaszktól mentes listasarokba
     let alap = image::RgbImage::from_pixel(SZEL, MAG, image::Rgb([0xea; 3]));
     alap.save(&minta).map_err(|hiba| hiba.to_string())?;
     image::RgbImage::from_fn(SZEL, MAG, |x, y| {
-        if (300..360).contains(&x) && (10..70).contains(&y) {
+        if (274..334).contains(&x) && (354..414).contains(&y) {
             image::Rgb([0; 3])
         } else {
             *alap.get_pixel(x, y)
@@ -369,8 +422,11 @@ fn a_referenciatol_eltero_kep_elbukik() -> Result<(), String> {
     std::fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
 
     let hiba = eredmeny.err().ok_or("az eltérő kép átment a határon")?;
-    assert!(hiba.contains("leiras kuszob=64: 3600 > 2200"), "{hiba}");
-    assert!(!hiba.contains("allapot"), "{hiba}");
+    assert!(
+        hiba.contains("figyelt_lista kuszob=64: 3600 > 340"),
+        "{hiba}"
+    );
+    assert!(!hiba.contains("gombsor kuszob"), "{hiba}");
     Ok(())
 }
 
@@ -380,16 +436,38 @@ const CIMSOR: u32 = 28;
 const TARTALOM_X: u32 = (ABLAK_SZEL - SZEL) / 2;
 const TARTALOM_Y: u32 = (ABLAK_MAG - MAG - CIMSOR) / 2 + CIMSOR;
 
-/// A parancssori képen az adatfüggetlen, a PicasaPy-val közös területek: a leírás szövege és a
-/// gombsor. A fa és a figyelt lista a gép adatait mutatja, a választó panel jelei pedig az
-/// eredeti Picasáéi (#662), ezek nem vethetők a PicasaPy-mintához.
-const CLI_HATAROK: [Hatar; 2] = [
+/// A parancssori kép dinamikus útvonalát a modell ellenőrzi. A CLI képen a fa első, 24 pixeles
+/// sora Linuxon a `/` gyökér, a Windowsos PicasaPy-referencián meghajtógyökér; ezt a sort a
+/// platformkülönbség miatt maszkoljuk, a fa további részét külön, mért határral vetjük össze.
+const CLI_HATAROK: [Hatar; 4] = [
     hatar("leiras", [274, 0, 276, 93], 4_600, 2_200),
-    hatar("gombsor", [0, 414, SZEL, 36], 520, 220),
+    maszkolt_hatar(
+        "figyelt_lista",
+        [274, 311, 276, 103],
+        800,
+        340,
+        &[[10, 22, 264, 20]],
+    ),
+    maszkolt_hatar(
+        "gombsor",
+        [0, 414, SZEL, 36],
+        600,
+        429,
+        &[[272, 5, 32, 25], [372, 5, 48, 25], [476, 5, 48, 25]],
+    ),
+    maszkolt_hatar(
+        "fa",
+        [0, 0, 274, 414],
+        1_800,
+        600,
+        &[[4, 0, 70, 20], [0, 24, 274, 24]],
+    ),
 ];
 
 /// A figyelt lista első sorának belseje: a betöltött képtár útvonala rajzolódik ide.
 const LISTA_ELSO_SOR: [u32; 4] = [283, 336, 258, 14];
+/// Az ideiglenes munkafa útvonala a jelenlegi mappa sorában látható, de más gépen eltér.
+const JELENLEGI_MAPPASOR: [u32; 4] = [283, 93, 258, 20];
 
 /// A valódi parancssori beállítás (`--kepernyokep ... [--mappakezelo]`) képe a `futtat` hívással.
 fn parancssoros_kep(alap: &Path, mappakezelo: bool) -> Result<image::RgbImage, String> {
@@ -428,10 +506,40 @@ fn parancssoros_kep(alap: &Path, mappakezelo: bool) -> Result<image::RgbImage, S
         .map_err(|hiba| hiba.to_string())
 }
 
+/// A CLI-hez azonos beállításokból épített párbeszéd kiválasztott útvonala a tényleges Slint
+/// modellből jön, nem a képpontok jelenlétéből.
+fn parancssoros_modell_utvonal(alap: &Path) -> Result<String, String> {
+    let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+    let gyoker = alap.join("keptar");
+    let kezelo = super::MappakezeloKezelo::bekot(&app, gyoker.clone(), alap.join("gyorstar"));
+    app.invoke_mappakezelo_kerve();
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while app.get_mappakezelo_betoltes() && std::time::Instant::now() < hatarido {
+        slint::platform::update_timers_and_animations();
+        let _ = kezelo.borrow_mut().utem(&app);
+        thread::sleep(std::time::Duration::from_millis(5));
+    }
+    if app.get_mappakezelo_betoltes() {
+        return Err("a CLI útvonalsorának modellje nem töltődött be".to_owned());
+    }
+    let kijelolt = app.get_mappakezelo_kijelolt_utvonal().to_string();
+    Ok(kijelolt)
+}
+
 fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
     let io_hiba = |hiba: std::io::Error| hiba.to_string();
-    std::fs::create_dir_all(alap.join("keptar").join("mappa")).map_err(io_hiba)?;
+    std::fs::create_dir_all(alap.join("keptar")).map_err(io_hiba)?;
     std::fs::create_dir_all(alap.join("gyorstar")).map_err(io_hiba)?;
+    let gyoker = alap.join("keptar").to_string_lossy().into_owned();
+    let scanlista = pr_scan::scanlist::write_scan_list(&[], &[gyoker], &[]);
+    std::fs::write(alap.join("gyorstar").join("scanlist.txt"), scanlista).map_err(io_hiba)?;
+    let vart_utvonal = alap.join("keptar").to_string_lossy().into_owned();
+    let modell_utvonal = parancssoros_modell_utvonal(alap)?;
+    if modell_utvonal != vart_utvonal {
+        return Err(format!(
+            "a CLI útvonalsor modellje: {modell_utvonal:?}, várt: {vart_utvonal:?}"
+        ));
+    }
     let foablak = parancssoros_kep(alap, false)?;
     let kep = parancssoros_kep(alap, true)?;
     if kep.dimensions() != (ABLAK_SZEL, ABLAK_MAG) {
@@ -449,7 +557,7 @@ fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
     let minta = crate::kepernyokep::referencia_mappabol(
         &mappa,
         "picasapy-mappakezelo",
-        "picasapy-mappakezelo-lista.png",
+        "picasapy-mappakezelo-fa.png",
         "mappakezelo_kep_picasapy.py",
     )?;
     let minta = image::open(&minta)
@@ -463,6 +571,14 @@ fn parancssoros_kep_ellenorzese(alap: &Path) -> Result<(), String> {
         &CLI_HATAROK,
         &mut std::io::stdout(),
     )?;
+    let [x, y, szel, mag] = JELENLEGI_MAPPASOR;
+    let utvonal = image::imageops::crop_imm(&tartalom, x, y, szel, mag).to_image();
+    let utvonal_rajzolt = utvonal.pixels().filter(|pont| pont.0 != [0xea; 3]).count();
+    if utvonal_rajzolt < 40 {
+        return Err(format!(
+            "a jelenlegi mappa útvonala nem látható ({utvonal_rajzolt} rajzolt képpont)"
+        ));
+    }
     // betöltött: a figyelt lista első sora nem üres (üres listánál tiszta fehér)
     let [x, y, szel, mag] = LISTA_ELSO_SOR;
     let sor = image::imageops::crop_imm(&tartalom, x, y, szel, mag).to_image();

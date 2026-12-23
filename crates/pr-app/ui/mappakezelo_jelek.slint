@@ -94,7 +94,7 @@ export component MappakezeloJelolo inherits Rectangle {
 }
 
 // A fa sorának ikonja 16 x 16 képponton: "asztal" (képernyő), "kepek" (kép), "dokumentumok"
-// (lap), "meghajto" (meghajtó), minden más a közönséges sárga mappa.
+// (lap), "meghajto" (helyi meghajtó), "halozat" (hálózati meghajtó), minden más közönséges mappa.
 export component MappakezeloMappaIkon inherits Rectangle {
     in property <string> fajta;
     width: 16px;
@@ -219,6 +219,53 @@ export component MappakezeloMappaIkon inherits Rectangle {
             width: 5px;
             height: 1px;
             background: #6d747b;
+        }
+    }
+    Rectangle {
+        visible: root.fajta == "halozat";
+        Rectangle {
+            x: 5px;
+            y: 5px;
+            width: 6px;
+            height: 6px;
+            border-width: 1px;
+            border-color: #2b5b7d;
+            background: #d7e8f4;
+        }
+        Rectangle {
+            x: 7px;
+            y: 7px;
+            width: 2px;
+            height: 2px;
+            background: #2b5b7d;
+        }
+        Rectangle {
+            x: 7px;
+            y: 1px;
+            width: 2px;
+            height: 4px;
+            background: #2b5b7d;
+        }
+        Rectangle {
+            x: 7px;
+            y: 11px;
+            width: 2px;
+            height: 4px;
+            background: #2b5b7d;
+        }
+        Rectangle {
+            x: 1px;
+            y: 7px;
+            width: 4px;
+            height: 2px;
+            background: #2b5b7d;
+        }
+        Rectangle {
+            x: 11px;
+            y: 7px;
+            width: 4px;
+            height: 2px;
+            background: #2b5b7d;
         }
     }
 }

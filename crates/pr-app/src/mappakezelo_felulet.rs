@@ -2,7 +2,7 @@
 //! `mappakezelo_tar.rs` fájlban vannak, és háttérszálon futnak.
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -763,7 +763,11 @@ fn tarolt_allapot(
                 .map(|gyoker| (gyoker, ScanAllapot::Kizar)),
         );
     bejegyzesek
-        .filter(|(gyoker, _)| Path::new(ut).starts_with(gyoker))
-        .max_by_key(|(gyoker, _)| Path::new(gyoker).components().count())
+        .filter(|(gyoker, _)| gyokerek::utvonal_alatt(ut, gyoker))
+        .max_by_key(|(gyoker, _)| gyokerek::utvonal_melyseg(gyoker))
         .map(|(gyoker, allapot)| (gyoker.clone(), allapot))
 }
+
+#[cfg(test)]
+#[path = "mappakezelo_felulet_windows_662_tesztek.rs"]
+mod windows_662_tesztek;
