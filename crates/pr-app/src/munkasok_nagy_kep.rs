@@ -1,0 +1,90 @@
+//! A néző nagy képének háttérben történő dekódolása.
+
+use super::{belyegkep, kepterulet, Eredmeny, Foto};
+use crate::naplo;
+use crate::szerkeszto::Elonezet;
+use std::path::Path;
+use std::sync::mpsc::Sender;
+
+/// A kép a megadott fizikai képterülethez igazítva dekódolva. A megnyitás és az átméretezés
+/// utáni újradekódolás (#676) közös útja, ezért ugyanakkora ablakban ugyanazt a képet adja.
+pub(crate) fn dekodolt_forras(ut: &Path, cel: (u32, u32)) -> Result<Elonezet, String> {
+    let (legalabb, cel_szel, cel_mag) = kepterulet::dekodolasi_cel(cel);
+    let kep = belyegkep::dekodol_tajolva(ut, legalabb)?;
+    Ok(Elonezet::uj(
+        belyegkep::kicsinyit(kep, cel_szel, cel_mag),
+        ut,
+    ))
+}
+
+/// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
+pub fn nagy_kep(
+    id: usize,
+    megnyitas_sorszam: u64,
+    foto: Foto,
+    fuggoben_levo_szerkesztes: Option<(String, Option<String>)>,
+    ki: Sender<Eredmeny>,
+) {
+    // a dekódolás a képterület fizikai méretéhez igazodik (#627), hogy a felület ne nyújtson
+    // fel kisebb képet; a méretet még a hívó szálán olvassuk ki
+    let cel = kepterulet::utolso();
+    std::thread::spawn(move || {
+        let betoltes = if let Some(szerkesztes) = fuggoben_levo_szerkesztes {
+            Ok(Some(szerkesztes))
+        } else {
+            foto.ut
+                .parent()
+                .zip(foto.ut.file_name())
+                .map(|(mappa, nev)| {
+                    let ini = mappa.join(".picasa.ini");
+                    let nev = nev.to_string_lossy();
+                    let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev)?;
+                    let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev)?;
+                    Ok::<_, std::io::Error>((lanc, crop))
+                })
+                .transpose()
+        };
+        let (lanc, crop, filters_hiba) = match betoltes {
+            Ok(Some((lanc, crop))) => (lanc, crop, None),
+            Ok(None) => (String::new(), None, None),
+            Err(hiba) => {
+                naplo(&format!("szerkesztési lánc olvasási hiba: {hiba}"));
+                (String::new(), None, Some(hiba.to_string()))
+            }
+        };
+        let forras = dekodolt_forras(&foto.ut, cel)
+            .map_err(|hiba| naplo(&format!("képnyitási hiba: {hiba}")));
+        let (kep, eredeti) = match forras {
+            Ok(elonezet) => {
+                let megjelenitett = if filters_hiba.is_none() {
+                    crate::szerkeszto::render_vagassal(
+                        &elonezet.kep,
+                        &lanc,
+                        crop.as_deref(),
+                        elonezet.arany,
+                    )
+                    .unwrap_or_else(|hiba| {
+                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
+                        (*elonezet.kep).clone()
+                    })
+                } else {
+                    (*elonezet.kep).clone()
+                };
+                let eredeti = filters_hiba.is_none().then_some(elonezet);
+                (Some(megjelenitett.into()), eredeti)
+            }
+            Err(()) => (None, None),
+        };
+        // ha a program közben bezárult, nincs kinek küldeni
+        let _ = ki.send(Eredmeny::Nagy {
+            id,
+            megnyitas_sorszam,
+            foto,
+            kep,
+            lanc,
+            crop,
+            filters_hiba,
+            eredeti,
+        });
+    });
+}

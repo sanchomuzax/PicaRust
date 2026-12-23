@@ -14,6 +14,9 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+#[path = "szerkeszto_munkas_keresek.rs"]
+mod keresek;
+pub(crate) use keresek::{JavaslatKeres, MintaKeres, UtolsoElonezet};
 #[path = "szerkeszto_vorosszem_munkas.rs"]
 mod vorosszem_munkas;
 pub(crate) use vorosszem_munkas::*;
@@ -121,32 +124,6 @@ struct MentesMunka {
     crop: Option<String>,
 }
 
-/// A pipetta mintavétele: a látogatás előtti lánc képén a normált pont területátlaga (#551).
-pub(crate) struct MintaKeres {
-    pub(crate) id: usize,
-    pub(crate) foto: PathBuf,
-    pub(crate) alap: String,
-    /// A szerkesztő mintagenerációja a kéréskor; a válasz csak ezzel együtt érvényes.
-    pub(crate) generacio: u64,
-    pub(crate) eredeti: Elonezet,
-    pub(crate) crop: Option<String>,
-    pub(crate) nx: f64,
-    pub(crate) ny: f64,
-    pub(crate) param_index: Option<usize>,
-}
-
-/// A vágási javaslatok háttérkérése: a nyers forráskép és a fotó útvonala; az arcokat a háttérszál
-/// olvassa a `.picasa.ini`-ből, hogy a felület szála ne végezzen lemezműveletet.
-pub(crate) struct JavaslatKeres {
-    pub(crate) id: usize,
-    pub(crate) foto: PathBuf,
-    /// A szerkesztő javaslat-sorszáma a kéréskor; a válasz csak ezzel együtt érvényes.
-    pub(crate) sorszam: u64,
-    pub(crate) kep: Arc<RgbImage>,
-    /// A kért képarány; 0 vagy kisebb esetén a forráskép aránya.
-    pub(crate) arany: f64,
-}
-
 #[cfg(test)]
 type MentesTesztKapu = Arc<Mutex<Option<(Receiver<()>, Sender<()>)>>>;
 #[cfg(test)]
@@ -166,6 +143,7 @@ type RenderElkeszult = Arc<Mutex<Vec<RenderBefejezve>>>;
 #[derive(Clone)]
 pub(crate) struct SzerkesztoMunkas {
     render: Sender<RenderMunka>,
+    pub(crate) utolso_elonezet: UtolsoElonezet,
     render_kepernyo_kulcs: Arc<Mutex<Option<RenderKepernyoKulcs>>>,
     #[cfg(test)]
     kepernyo_meret_cache: Arc<KepernyoMeretCache>,
@@ -438,6 +416,7 @@ impl SzerkesztoMunkas {
         });
         Self {
             render: render_ki,
+            utolso_elonezet: UtolsoElonezet::default(),
             mentes: mentes_ki,
             minta: minta_ki,
             javaslat: javaslat_ki,
@@ -514,6 +493,8 @@ impl SzerkesztoMunkas {
                 |(szel, mag)| eredeti.kepernyo_meret(szel, mag),
             ));
         }
+        self.utolso_elonezet
+            .feljegyez(&eredeti, &lanc, crop.as_deref(), kepernyo_meret.is_some());
         let _ = self.render.send(RenderMunka {
             id,
             verzio,

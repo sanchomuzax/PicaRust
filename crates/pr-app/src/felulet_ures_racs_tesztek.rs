@@ -101,6 +101,7 @@ impl Proba {
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki),
             szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
             szerkeszto_munkas: None,
+            meretfigyelo: Default::default(),
             athelyezes: Default::default(),
         };
         Ok(Self {

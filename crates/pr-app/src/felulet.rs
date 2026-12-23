@@ -79,6 +79,7 @@ pub(crate) struct Kezelo {
     kijeloles: Kijeloles,
     pub(crate) szerkeszto: Rc<RefCell<crate::szerkeszto::Szerkeszto>>,
     pub(crate) szerkeszto_munkas: Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
+    meretfigyelo: nezo_felulet::NezoMeretFigyelo,
     felulet_ki: Sender<FeluletiEsemeny>,
     felulet_be: Receiver<FeluletiEsemeny>,
     figyelot_indito_mappak: Option<Vec<Mappa>>,
@@ -182,6 +183,7 @@ impl Kezelo {
             kijeloles: Kijeloles::uj(),
             szerkeszto,
             szerkeszto_munkas,
+            meretfigyelo: Default::default(),
             felulet_ki,
             felulet_be,
             figyelot_indito_mappak: None,
@@ -329,6 +331,7 @@ impl Kezelo {
         }
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
+        nezo_felulet::meretfigyelo_utem(self, app);
     }
 
     fn eredmenyek(&mut self, app: &AppWindow) {

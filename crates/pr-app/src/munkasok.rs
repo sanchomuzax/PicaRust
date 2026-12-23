@@ -23,12 +23,16 @@ pub(crate) mod kepterulet;
 mod kereso_szal;
 #[path = "konyvtar.rs"]
 mod konyvtar;
+#[path = "munkasok_nagy_kep.rs"]
+mod nagy_kep_munkas;
 #[path = "munkasok_picasa.rs"]
 pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
 pub use kereso_szal::{indit_kereso, KeresoKeres};
+pub(crate) use nagy_kep_munkas::dekodolt_forras;
+pub use nagy_kep_munkas::nagy_kep;
 pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
 mod allapot;
@@ -395,80 +399,6 @@ pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
             .map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}")))
             .ok();
         let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });
-    });
-}
-
-/// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
-pub fn nagy_kep(
-    id: usize,
-    megnyitas_sorszam: u64,
-    foto: Foto,
-    fuggoben_levo_szerkesztes: Option<(String, Option<String>)>,
-    ki: Sender<Eredmeny>,
-) {
-    std::thread::spawn(move || {
-        let betoltes = if let Some(szerkesztes) = fuggoben_levo_szerkesztes {
-            Ok(Some(szerkesztes))
-        } else {
-            foto.ut
-                .parent()
-                .zip(foto.ut.file_name())
-                .map(|(mappa, nev)| {
-                    let ini = mappa.join(".picasa.ini");
-                    let nev = nev.to_string_lossy();
-                    let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev)?;
-                    let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev)?;
-                    Ok::<_, std::io::Error>((lanc, crop))
-                })
-                .transpose()
-        };
-        let (lanc, crop, filters_hiba) = match betoltes {
-            Ok(Some((lanc, crop))) => (lanc, crop, None),
-            Ok(None) => (String::new(), None, None),
-            Err(hiba) => {
-                naplo(&format!("szerkesztési lánc olvasási hiba: {hiba}"));
-                (String::new(), None, Some(hiba.to_string()))
-            }
-        };
-        // a dekódolás a képterület fizikai méretéhez igazodik (#627), hogy a
-        // felület ne nyújtson fel kisebb képet a nézőben és a szerkesztőben
-        let (legalabb, cel_szel, cel_mag) = kepterulet::dekodolasi_cel(kepterulet::utolso());
-        let nyers = belyegkep::dekodol_tajolva(&foto.ut, legalabb)
-            .map(|k| belyegkep::kicsinyit(k, cel_szel, cel_mag))
-            .map_err(|e| naplo(&format!("képnyitási hiba: {e}")));
-        let (kep, eredeti) = match nyers {
-            Ok(nyers) => {
-                let elonezet = crate::szerkeszto::Elonezet::uj(nyers, &foto.ut);
-                let megjelenitett = if filters_hiba.is_none() {
-                    crate::szerkeszto::render_vagassal(
-                        &elonezet.kep,
-                        &lanc,
-                        crop.as_deref(),
-                        elonezet.arany,
-                    )
-                    .unwrap_or_else(|hiba| {
-                        naplo(&format!("szerkesztési előnézet hiba: {hiba}"));
-                        (*elonezet.kep).clone()
-                    })
-                } else {
-                    (*elonezet.kep).clone()
-                };
-                let eredeti = filters_hiba.is_none().then_some(elonezet);
-                (Some(megjelenitett.into()), eredeti)
-            }
-            Err(_) => (None, None),
-        };
-        // ha a program közben bezárult, nincs kinek küldeni
-        let _ = ki.send(Eredmeny::Nagy {
-            id,
-            megnyitas_sorszam,
-            foto,
-            kep,
-            lanc,
-            crop,
-            filters_hiba,
-            eredeti,
-        });
     });
 }
 
