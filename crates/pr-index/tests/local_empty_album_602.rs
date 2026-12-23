@@ -153,17 +153,27 @@ fn local_empty_album_602_az_indexben_marad_es_a_regi_ini_album_is_latszik() -> R
     index
         .frissit(std::slice::from_ref(&mappa))
         .map_err(|hiba| hiba.to_string())?;
+    let mentett = IndexUresAlbum {
+        token: "uj-token".to_owned(),
+        mappa: folder.clone(),
+        nev: Some("Uj album".to_owned()),
+        datum: "2026-12-22".to_owned(),
+        hely: "Budapest".to_owned(),
+        leiras: "Leiras".to_owned(),
+        zene_be: true,
+        zene: "zene.mp3".to_owned(),
+    };
     assert!(index
-        .ures_albumot_ment(&IndexUresAlbum {
-            token: "uj-token".to_owned(),
-            mappa: folder.clone(),
-            nev: Some("Uj album".to_owned()),
-            datum: "2026-12-22".to_owned(),
-            hely: "Budapest".to_owned(),
-            leiras: "Leiras".to_owned(),
-            zene_be: true,
-            zene: "zene.mp3".to_owned(),
-        })
+        .ures_albumot_ment(&mentett)
+        .map_err(|hiba| hiba.to_string())?);
+    // nem indexelt mappába nem ment, és sort sem ír
+    let idegen = IndexUresAlbum {
+        token: "idegen-token".to_owned(),
+        mappa: gyoker.0.join("nincs-az-indexben"),
+        ..mentett.clone()
+    };
+    assert!(!index
+        .ures_albumot_ment(&idegen)
         .map_err(|hiba| hiba.to_string())?);
     drop(index);
 
@@ -172,6 +182,11 @@ fn local_empty_album_602_az_indexben_marad_es_a_regi_ini_album_is_latszik() -> R
         ini
     );
     let index = Index::megnyit(&fajl).map_err(|hiba| hiba.to_string())?;
+    // az újranyitott index a mentett album minden mezőjét visszaadja, az elutasítottat nem
+    assert_eq!(
+        index.ures_albumok().map_err(|hiba| hiba.to_string())?,
+        [mentett]
+    );
     let adatok = index
         .album_mappa_adatok(&[mappa])
         .map_err(|hiba| hiba.to_string())?;

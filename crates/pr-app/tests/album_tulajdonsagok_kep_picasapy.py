@@ -1,5 +1,8 @@
 """A PicasaPy Album tulajdonságai ablakának offscreen referenciaképe (#602).
 
+Az ablakot a valódi Ctrl+N nyitja (Fájl > Új album); a dátummező szövege rögzített, hogy a kép
+ne függjön a futtatás napjától. A `geometria.txt` első sora a párbeszéd helye az ablakban.
+
 Használat a PicaRust gyökeréből:
 
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
@@ -17,6 +20,9 @@ from pathlib import Path
 
 import athelyezes_kep_picasapy as ath
 
+#: A kép rögzített dátuma, a mező magyar alakjában.
+DATUM_MEZO = "2026. 12. 22."
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -31,12 +37,17 @@ def main() -> None:
     )
     args = parser.parse_args()
     args.kimenet.mkdir(parents=True, exist_ok=True)
-    qt_app, _state, ablak, _keptar = ath._indit(
+    qt_app, state, ablak, _keptar = ath._indit(
         args.picasapy.expanduser().resolve(), args.munka.resolve()
     )
+    # a rácsmérő lépése: ha az indulás végére a rács még üres, újratöltjük
+    if state.controller.photos.rowCount() == 0:
+        state.controller._reload()
+        ath._var(qt_app, 20)
 
-    from PySide6.QtCore import QObject, QPoint
+    from PySide6.QtCore import QObject, Qt
     from PySide6.QtQml import QQmlExpression, qmlContext
+    from PySide6.QtTest import QTest
 
     def kifejezes(targy: QObject, forras: str):
         kifejezes = QQmlExpression(qmlContext(targy), targy, forras)
@@ -45,12 +56,21 @@ def main() -> None:
             raise RuntimeError(kifejezes.error().toString())
         return ertek[0] if isinstance(ertek, tuple) else ertek
 
-    dialogs = kifejezes(ablak, "fileOpsDialogs.ensure()")
-    kifejezes(dialogs, "openNewAlbum()")
+    QTest.keyClick(ablak, Qt.Key.Key_N, Qt.KeyboardModifier.ControlModifier)
     ath._var(qt_app, 30)
-    d = dialogs.findChild(QObject, "toolbarNewAlbumPropertiesDialog")
+    d = ablak.findChild(QObject, "toolbarNewAlbumPropertiesDialog")
     if d is None or not d.property("visible"):
-        raise RuntimeError("az Album tulajdonságai ablak nem nyílt meg")
+        raise RuntimeError("az Album tulajdonságai ablak nem nyílt meg a Ctrl+N-re")
+    datum = d.findChild(QObject, "folderPropertiesDateField")
+    if datum is None:
+        raise RuntimeError("hiányzó Album tulajdonságai elem: album-datum")
+    datum.setProperty("text", DATUM_MEZO)
+    # a villogó szövegkurzor a kép készítésének pillanatától függne: a kijelölés marad
+    nev_mezo = d.findChild(QObject, "folderPropertiesNameField")
+    if nev_mezo is None:
+        raise RuntimeError("hiányzó Album tulajdonságai elem: album-nev")
+    nev_mezo.setProperty("cursorVisible", False)
+    ath._var(qt_app, 10)
 
     nev = "folderPropertiesNameField"
     elemek = [
@@ -68,8 +88,10 @@ def main() -> None:
     for nev, elem in elemek:
         if elem is None:
             raise RuntimeError(f"hiányzó Album tulajdonságai elem: {nev}")
-        x = kifejezes(elem, "mapToItem(null, 0, 0).x")
-        y = kifejezes(elem, "mapToItem(null, 0, 0).y")
+        # a párbeszéd `Popup`, nem `Item`: a helyét a tartalmát tartó elem adja
+        hely = "contentItem.parent.mapToItem" if elem is d else "mapToItem"
+        x = kifejezes(elem, f"{hely}(null, 0, 0).x")
+        y = kifejezes(elem, f"{hely}(null, 0, 0).y")
         sz = elem.property("width")
         mag = elem.property("height")
         sorok.append(f"{nev} {x:.0f} {y:.0f} {sz:.0f} {mag:.0f}")

@@ -349,6 +349,12 @@ impl OldalsavModell {
         }
     }
 
+    /// A legutóbb megnyitott mappa útja; album-nézetben és becsukott ág mellett is megmarad
+    /// (PicasaPy `currentFolder`).
+    pub fn aktiv_ut(&self) -> Option<&str> {
+        self.aktiv_ut.as_deref()
+    }
+
     /// Az aktív mappa sorindexe a jelenlegi listában, vagy -1, ha nincs.
     pub fn aktiv_sor_index(&self) -> i32 {
         let Some(aktiv) = self.aktiv_ut.as_deref() else {

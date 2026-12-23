@@ -15,4 +15,9 @@ impl Index {
     pub fn ures_albumot_ment(&mut self, album: &IndexUresAlbum) -> Result<bool, Hiba> {
         albumok::ures_albumot_ment(&mut self.kapcsolat, album)
     }
+
+    /// Az indexben tárolt, tag nélküli albumok a mentett mezőikkel, a mentés sorrendjében.
+    pub fn ures_albumok(&self) -> Result<Vec<IndexUresAlbum>, Hiba> {
+        albumok::ures_albumok(&self.kapcsolat)
+    }
 }

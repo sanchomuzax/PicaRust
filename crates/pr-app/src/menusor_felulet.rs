@@ -484,14 +484,11 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
-        Parancs::UjMappaba(_) => {
-            app.global::<crate::UjMappaAllapot>().set_album_mod(false);
-            app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert();
-        }
-        Parancs::UjAlbum => {
-            app.global::<crate::UjMappaAllapot>().set_album_mod(true);
-            app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert();
-        }
+        // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
+        Parancs::UjMappaba(_) => app
+            .global::<AthelyezesAllapot>()
+            .invoke_uj_mappa_kert(false),
+        Parancs::UjAlbum => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(true),
         Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),

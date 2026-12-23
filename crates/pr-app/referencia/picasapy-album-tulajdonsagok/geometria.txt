@@ -1,4 +1,4 @@
-album-parbeszed 0 64 585 315
+album-parbeszed 208 182 585 315
 album-nev 432 218 347 26
 album-datum 432 252 104 26
 album-automatikus-datum 544 252 139 26

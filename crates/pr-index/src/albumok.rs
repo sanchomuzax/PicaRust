@@ -114,6 +114,33 @@ pub(crate) fn ures_albumot_ment(
     Ok(true)
 }
 
+/// Az indexben tárolt üres albumok minden mezője, a mentés sorrendjében.
+pub(crate) fn ures_albumok(kapcsolat: &Connection) -> Result<Vec<IndexUresAlbum>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare(
+            "SELECT token, folder_path, name, date, location, description, use_music, music_file
+             FROM local_empty_albums ORDER BY rowid",
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| {
+            Ok(IndexUresAlbum {
+                token: sor.get(0)?,
+                mappa: PathBuf::from(sor.get::<_, String>(1)?),
+                nev: sor.get(2)?,
+                datum: sor.get(3)?,
+                hely: sor.get(4)?,
+                leiras: sor.get(5)?,
+                zene_be: sor.get(6)?,
+                zene: sor.get(7)?,
+            })
+        })
+        .map_err(lekerdezesi_hiba)?;
+    sorok
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(lekerdezesi_hiba)
+}
+
 fn helyi_ures_album_definiciok(
     kapcsolat: &Connection,
 ) -> Result<HashMap<String, Vec<IndexAlbumDefinicio>>, Hiba> {
