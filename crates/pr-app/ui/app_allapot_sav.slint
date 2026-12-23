@@ -1,0 +1,86 @@
+// Az alkalmazás alsó állapotsora és képtálcája, a rejtett szövegmérővel együtt.
+import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
+import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
+
+export component AppAllapotSav inherits Rectangle {
+    in property <string> allapot;
+    in property <float> min-belyegmeret;
+    in property <float> max-belyegmeret;
+    in-out property <float> cella-meret;
+    in property <length> ablak-magassag;
+    out property <length> allapot-szoveg-szelesseg: allapot-szoveg-mertek.preferred-width / 16.0;
+    in-out property <bool> tovabbi-nyitva <=> talcaMuv.tovabbi-nyitva;
+    callback cella-meret-valtozott(float);
+
+    background: #f8f8f8;
+    // az osztópont: az ablakszélesség 0,365-szöröse, egész képpontra kerekítve
+    property <length> osztopont: round(self.width / 1px * 0.365) * 1px;
+
+    Rectangle {
+        // y nélkül a Slint a tálca közepére tenné
+        y: 0px;
+        width: parent.width;
+        height: 14px;
+        background: #568fb7;
+        allapot-szoveg := Text {
+            x: 20px;
+            width: parent.width - 40px;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: root.allapot;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+            overflow: clip;
+        }
+        allapot-szoveg-mertek := Text {
+            visible: false;
+            text: root.allapot;
+            font-size: 192px;
+            font-weight: 700;
+        }
+    }
+
+    Rectangle {
+        y: 14px;
+        width: parent.width;
+        height: 1px;
+        background: #d0d0c8;
+    }
+
+    Keptalcadoboz {
+        x: 5px;
+        y: 20px;
+        width: max(0px, parent.osztopont - 20px);
+    }
+
+    // A foglalat 402 px-re van a jobb szélétől, de keskeny ablakban sem csúszik a doboz alá.
+    Meretcsuszka {
+        x: max(parent.width - 402px, parent.osztopont);
+        y: 20px;
+        minimum: root.min-belyegmeret;
+        maximum: root.max-belyegmeret;
+        value <=> root.cella-meret;
+        changed(ertek) => { root.cella-meret-valtozott(ertek); }
+    }
+
+    talcaMuv := KeptalcaMuveletsor {
+        x: 0px;
+        y: 14px;
+        width: parent.width;
+        height: 91px;
+        ablak-magassag: root.ablak-magassag;
+    }
+
+    KeptalcaMenuReteg {
+        x: 0px;
+        y: root.height - root.ablak-magassag;
+        width: root.width;
+        height: root.ablak-magassag;
+        nyitva <=> root.tovabbi-nyitva;
+        gomb-x: talcaMuv.tovabbi-gomb-x;
+        gomb-y: talcaMuv.tovabbi-gomb-y;
+        lathato: talcaMuv.lathato;
+    }
+}
