@@ -3,7 +3,9 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{freedesktop_kukaba, freedesktop_visszaallit, kep_kukaba, tranzakcios_kukaba};
+use super::{
+    freedesktop_kukaba, freedesktop_visszaallit, kep_elobb_kukaba, kep_kukaba, tranzakcios_kukaba,
+};
 
 struct TesztMappa(PathBuf);
 
@@ -190,4 +192,35 @@ fn kiserohiba_eseten_a_kep_es_minden_kisero_a_helyen_marad() -> Result<(), Strin
         assert_eq!(fs::read_dir(mappa).map_err(|h| h.to_string())?.count(), 0);
     }
     Ok(())
+}
+
+/// A windowsos sorrend: onnan nincs visszaállítás, ezért a bukott kép kísérőihez nem nyúlhat.
+#[test]
+fn a_kep_elobb_sorrend_kephibanal_a_kiserokhoz_nem_nyul() {
+    let kep = PathBuf::from("kep.jpg");
+    let kiserok = [PathBuf::from("a.jpg"), PathBuf::from("b.jpg")];
+    let mut probaltak = Vec::new();
+    let eredmeny = kep_elobb_kukaba(&kep, &kiserok, |forras| {
+        probaltak.push(forras.to_path_buf());
+        Err::<(), _>("szimulált képhiba".to_owned())
+    });
+    assert_eq!(eredmeny, Err("szimulált képhiba".to_owned()));
+    assert_eq!(probaltak, vec![kep]);
+}
+
+#[test]
+fn a_kep_elobb_sorrend_megnevezi_az_ott_maradt_kiserot() {
+    let kep = PathBuf::from("kep.jpg");
+    let kiserok = [PathBuf::from("a.jpg"), PathBuf::from("b.jpg")];
+    let mut probaltak = Vec::new();
+    let eredmeny = kep_elobb_kukaba(&kep, &kiserok, |forras| {
+        probaltak.push(forras.to_path_buf());
+        if forras == kiserok[0].as_path() {
+            return Err("szimulált kísérőhiba".to_owned());
+        }
+        Ok(())
+    });
+    let hibak = vec!["a.jpg: szimulált kísérőhiba".to_owned()];
+    assert_eq!(eredmeny, Ok(((), vec![kiserok[1].clone()], hibak)));
+    assert_eq!(probaltak, vec![kep, kiserok[0].clone(), kiserok[1].clone()]);
 }

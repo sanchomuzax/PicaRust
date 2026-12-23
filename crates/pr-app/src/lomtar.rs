@@ -21,11 +21,6 @@ pub(crate) struct KepTorlesEredmeny {
     pub utolagos_hiba: Option<String>,
 }
 
-enum KukabaHelyezes {
-    Freedesktop(PathBuf),
-    Rendszer,
-}
-
 /// Egy képet és kísérőit a kukába helyezi, majd törli a kísérők `.picasa.ini` szakaszait. A kép
 /// saját szakasza megmarad: visszaállításkor a csillag, a felirat és a szerkesztés is visszatér.
 pub(crate) fn kep_kukaba(
@@ -41,23 +36,23 @@ pub(crate) fn kep_kukaba(
         .map(|(_, kisero_ut)| kisero_ut)
         .collect();
 
-    let helyezes = tranzakcios_kukaba(
-        ut,
-        &kiserok,
-        |fajl| {
-            if let Some(kuka) = teszt_kuka {
-                freedesktop_kukaba(fajl, kuka)
-                    .map(KukabaHelyezes::Freedesktop)
-                    .map_err(|h| h.to_string())
-            } else {
-                rendszer_kukaba(fajl)
-            }
-        },
-        |fajl, hely| kukabol_visszaallit(fajl, hely),
-    )?;
+    let kukaba = |fajl: &Path| match teszt_kuka {
+        Some(kuka) => freedesktop_kukaba(fajl, kuka)
+            .map(Some)
+            .map_err(|h| h.to_string()),
+        None => rendszer_kukaba(fajl),
+    };
+    // A Windows Lomtárából programból nem hozható vissza a fájl, ezért ott a kép megy előbb
+    // (`photo_delete.py`, `_rendszer_lomtaraba`).
+    let visszaallithato = teszt_kuka.is_some() || !cfg!(windows);
+    let (kuka_ut, elvitt, mut utolagos_hibak) = if visszaallithato {
+        let kuka_ut = tranzakcios_kukaba(ut, &kiserok, kukaba, kukabol_visszaallit)?;
+        (kuka_ut, kiserok, Vec::new())
+    } else {
+        kep_elobb_kukaba(ut, &kiserok, kukaba)?
+    };
 
-    let mut utolagos_hibak = Vec::new();
-    for kisero in &kiserok {
+    for kisero in &elvitt {
         ini_szakasz_torles_gyujt(kisero, &mut utolagos_hibak);
     }
 
@@ -67,14 +62,31 @@ pub(crate) fn kep_kukaba(
         Some(utolagos_hibak.join("; "))
     };
     Ok(KepTorlesEredmeny {
-        kuka_ut: match helyezes {
-            KukabaHelyezes::Freedesktop(ut) => Some(ut),
-            KukabaHelyezes::Rendszer => None,
-        },
+        kuka_ut,
         utolagos_hiba,
     })
 }
 
+/// A kép megy előbb, a kísérők utána. Ha a kép nem törölhető, a kísérőkhöz nem nyúl; az ott maradt
+/// kísérő hibája az eredményben jön. Visszaadja a kép helyét, az elvitt kísérőket és a hibákat.
+fn kep_elobb_kukaba<T>(
+    kep: &Path,
+    kiserok: &[PathBuf],
+    mut kukaba: impl FnMut(&Path) -> Result<T, String>,
+) -> Result<(T, Vec<PathBuf>, Vec<String>), String> {
+    let hely = kukaba(kep)?;
+    let mut elvitt = Vec::new();
+    let mut hibak = Vec::new();
+    for kisero in kiserok {
+        match kukaba(kisero) {
+            Ok(_) => elvitt.push(kisero.clone()),
+            Err(hiba) => hibak.push(format!("{}: {hiba}", kisero.display())),
+        }
+    }
+    Ok((hely, elvitt, hibak))
+}
+
+/// A kísérők mennek előbb, a kép utánuk; bármelyik hibájánál a már elvitt kísérők visszakerülnek.
 fn tranzakcios_kukaba<T>(
     kep: &Path,
     kiserok: &[PathBuf],
@@ -143,17 +155,17 @@ fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
     }
 }
 
-fn rendszer_kukaba(ut: &Path) -> Result<KukabaHelyezes, String> {
+fn rendszer_kukaba(ut: &Path) -> Result<Option<PathBuf>, String> {
     #[cfg(unix)]
     {
         let kuka = freedesktop_kuka_mappa()?;
         let cel = freedesktop_kukaba(ut, &kuka).map_err(|h| h.to_string())?;
-        Ok(KukabaHelyezes::Freedesktop(cel))
+        Ok(Some(cel))
     }
     #[cfg(windows)]
     {
         windows_lomtarba(ut)?;
-        Ok(KukabaHelyezes::Rendszer)
+        Ok(None)
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -161,25 +173,11 @@ fn rendszer_kukaba(ut: &Path) -> Result<KukabaHelyezes, String> {
     }
 }
 
-fn kukabol_visszaallit(ut: &Path, hely: &KukabaHelyezes) -> Result<(), String> {
-    match hely {
-        KukabaHelyezes::Freedesktop(kuka_ut) => {
-            freedesktop_visszaallit(ut, kuka_ut).map_err(|h| h.to_string())
-        }
-        KukabaHelyezes::Rendszer => {
-            #[cfg(windows)]
-            {
-                windows_visszaallit(ut)
-            }
-            #[cfg(not(windows))]
-            {
-                Err(
-                    "a rendszer-lomtárból való visszaállítás ezen a rendszeren nem támogatott"
-                        .to_owned(),
-                )
-            }
-        }
-    }
+fn kukabol_visszaallit(ut: &Path, kuka_ut: &Option<PathBuf>) -> Result<(), String> {
+    let kuka_ut = kuka_ut
+        .as_deref()
+        .ok_or_else(|| "a lomtárbeli hely nem ismert".to_owned())?;
+    freedesktop_visszaallit(ut, kuka_ut).map_err(|h| h.to_string())
 }
 
 #[cfg(unix)]
@@ -217,41 +215,6 @@ fn windows_lomtarba(ut: &Path) -> Result<(), String> {
     } else {
         Err(format!(
             "a Windows lomtárba helyezés sikertelen ({allapot})"
-        ))
-    }
-}
-
-#[cfg(windows)]
-fn windows_visszaallit(ut: &Path) -> Result<(), String> {
-    // a Lomtár elemét az eredeti mappája és neve azonosítja, a legújabb egyezés a frissen törölt
-    let teljes = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
-    let allapot = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "$ErrorActionPreference = 'Stop'; \
-             $shell = New-Object -ComObject Shell.Application; \
-             $bin = $shell.Namespace(10); \
-             $ut = [IO.Path]::GetFullPath($env:PICARUST_TRASH_UT); \
-             $mappa = [IO.Path]::GetDirectoryName($ut); \
-             $nev = [IO.Path]::GetFileName($ut); \
-             $talalat = @($bin.Items() | Where-Object { \
-               $_.Name -eq $nev -and \
-               $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq $mappa \
-             } | Sort-Object { $_.ExtendedProperty('System.Recycle.DateDeleted') } -Descending); \
-             if ($talalat.Count -lt 1) { throw 'A visszaállítandó elem nem található a Lomtárban' }; \
-             $talalat[0].InvokeVerb('undelete'); \
-             if (-not (Test-Path -LiteralPath $ut)) { throw 'A fájl nem állt vissza az eredeti helyére' }",
-        ])
-        .env("PICARUST_TRASH_UT", &teljes)
-        .status()
-        .map_err(|h| format!("a Windows Lomtár nem indítható: {h}"))?;
-    if allapot.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "a Windows Lomtárból való visszaállítás sikertelen ({allapot})"
         ))
     }
 }
