@@ -284,7 +284,7 @@ fn a_muvelet_hibaja_uj_kereses_alatt_is_megjelenik() -> Result<(), String> {
     // fut egy művelet, közben a felhasználó új keresést indít
     kezelo.muvelet_folyamatban = true;
     g.set_hatokor_index(2);
-    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None);
+    kezelo.kereses_inditasa(&app, &allapot, &Kijeloles::uj(), None, None);
     assert!(g.get_hiba_szoveg().is_empty());
 
     kezelo

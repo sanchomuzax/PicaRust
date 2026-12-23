@@ -178,10 +178,12 @@ impl Kezelo {
     }
 
     fn duplikatum_keresese(&mut self, app: &AppWindow) {
+        let oldalsav = self.oldalsav_kezelo.borrow();
         self.duplikatum.kereses_inditasa(
             app,
             &self.allapot.borrow(),
             &self.kijeloles,
+            oldalsav.modell.aktiv_ut().map(|ut| Path::new(ut)),
             self.gyorstar.as_deref(),
         );
     }

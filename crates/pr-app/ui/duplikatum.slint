@@ -473,44 +473,56 @@ export component DuplikatumParbeszed inherits Rectangle {
             }
 
             // Lenyíló hatókör-lista (legfelül a tartalmon belül)
-            if root.hatokor-lenyitva: Rectangle {
+            if root.hatokor-lenyitva: FocusScope {
                 x: hatokor-mezo.x;
                 y: hatokor-mezo.y + hatokor-mezo.height + 1px;
                 width: hatokor-mezo.width;
                 height: 68px;
-                background: #ffffff;
-                border-width: 1px;
-                border-color: #ababab;
-                border-radius: 2px;
-
-                for opcio[idx] in [
-                    DuplikatumAllapot.kijeloles-felirat,
-                    "Ez a mappa és az almappái",
-                    "Teljes könyvtár",
-                ]: Rectangle {
-                    x: 1px;
-                    y: 1px + idx * 22px;
-                    width: parent.width - 2px;
-                    height: 22px;
-                    background: elem-ta.has-hover
-                        ? #d9eaf7
-                        : idx == DuplikatumAllapot.hatokor-index ? #eef5fb : #ffffff;
-
-                    Text {
-                        x: 6px;
-                        y: (parent.height - self.height) / 2;
-                        width: parent.width - 12px;
-                        text: opcio;
-                        font-size: 11px;
-                        color: #1c1b19;
-                        overflow: elide;
+                init => { self.focus(); }
+                key-pressed(esemeny) => {
+                    if (esemeny.text == Key.Escape) {
+                        root.hatokor-lenyitva = false;
                     }
+                    accept
+                }
 
-                    elem-ta := TouchArea {
-                        clicked => {
-                            DuplikatumAllapot.hatokor-index = idx;
-                            root.hatokor-lenyitva = false;
-                            DuplikatumAllapot.hatokor-valtozott(idx);
+                Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                    background: #ffffff;
+                    border-width: 1px;
+                    border-color: #ababab;
+                    border-radius: 2px;
+
+                    for opcio[idx] in [
+                        DuplikatumAllapot.kijeloles-felirat,
+                        "Ez a mappa és az almappái",
+                        "Teljes könyvtár",
+                    ]: Rectangle {
+                        x: 1px;
+                        y: 1px + idx * 22px;
+                        width: parent.width - 2px;
+                        height: 22px;
+                        background: elem-ta.has-hover
+                            ? #d9eaf7
+                            : idx == DuplikatumAllapot.hatokor-index ? #eef5fb : #ffffff;
+
+                        Text {
+                            x: 6px;
+                            y: (parent.height - self.height) / 2;
+                            width: parent.width - 12px;
+                            text: opcio;
+                            font-size: 11px;
+                            color: #1c1b19;
+                            overflow: elide;
+                        }
+
+                        elem-ta := TouchArea {
+                            clicked => {
+                                DuplikatumAllapot.hatokor-index = idx;
+                                root.hatokor-lenyitva = false;
+                                DuplikatumAllapot.hatokor-valtozott(idx);
+                            }
                         }
                     }
                 }

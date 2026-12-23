@@ -322,6 +322,7 @@ impl DuplikatumKezelo {
         app: &AppWindow,
         allapot: &Allapot,
         kijeloles: &Kijeloles,
+        utolso_mappa: Option<&Path>,
         gyorstar: Option<&Path>,
     ) {
         if self.keres_folyamatban {
@@ -338,7 +339,7 @@ impl DuplikatumKezelo {
             0 => HatokorCel::Kijeloles(kijelolt_fotok(allapot, kijeloles).map(kepadat).collect()),
             2 => HatokorCel::TeljesKonyvtar(allapot_kepek),
             _ => {
-                let Some(mappa) = aktiv_mappa_ut(app) else {
+                let Some(mappa) = aktiv_mappa_ut(app, utolso_mappa) else {
                     g.set_hiba_szoveg(NINCS_MAPPA.into());
                     return;
                 };
@@ -622,12 +623,19 @@ fn kepadat(foto: &Foto) -> KepAdat {
     }
 }
 
-/// A mappa-hatókör a bal hasábon kiválasztott mappa; album-nézetben is a korábban választott
-/// marad, ahogy a PicasaPy `showAlbum` is megtartja a `currentFolder`-t.
-fn aktiv_mappa_ut(app: &AppWindow) -> Option<PathBuf> {
-    let index = usize::try_from(app.get_aktiv_mappa()).ok()?;
-    let elem = app.get_mappak().row_data(index)?;
-    (elem.fajta == "folder" && !elem.ut.is_empty()).then(|| PathBuf::from(elem.ut.as_str()))
+/// A PicasaPy `currentFolder`-jének megfelelő legutóbbi mappa marad érvényes; ha ilyen nincs,
+/// egy aktív mappasor adhat útvonalat.
+fn aktiv_mappa_ut(app: &AppWindow, utolso_mappa: Option<&Path>) -> Option<PathBuf> {
+    let utolso = utolso_mappa
+        .filter(|mappa| !mappa.as_os_str().is_empty())
+        .map(Path::to_path_buf);
+    utolso.or_else(|| {
+        usize::try_from(app.get_aktiv_mappa())
+            .ok()
+            .and_then(|index| app.get_mappak().row_data(index))
+            .filter(|elem| elem.fajta == "folder" && !elem.ut.is_empty())
+            .map(|elem| PathBuf::from(elem.ut.as_str()))
+    })
 }
 
 fn haladas_felirat(fazis: KeresesFazis, kesz: usize, osszes: usize) -> String {

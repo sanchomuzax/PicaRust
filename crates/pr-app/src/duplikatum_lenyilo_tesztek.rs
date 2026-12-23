@@ -29,3 +29,44 @@ fn a_nyitott_hatokorlista_melle_kattintas_csak_a_listat_zarja() -> Result<(), St
     );
     Ok(())
 }
+
+/// A PicasaPy lenyíló listája Esc-re zárul, a párbeszéd pedig nyitva marad.
+#[test]
+fn a_nyitott_hatokorlista_esc_re_bezarul_675_680_685() -> Result<(), String> {
+    for magassag in [675, 680, 685] {
+        let alap = TesztKonyvtar::uj(&format!("esc-{magassag}"))?;
+        let (mut proba, _lib, _gyorstar) = betolt_keptar(magassag, &alap, None)?;
+        valodi_eszközok_duplikatum_menu(&mut proba)?;
+        varj_a_keresesre(&mut proba)?;
+
+        let (x, y) = hely(&proba).hatokor();
+        proba.kattint(x, y, &[]);
+        rajzol(&proba);
+        proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                text: slint::platform::Key::Escape.into(),
+            });
+        proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::KeyReleased {
+                text: slint::platform::Key::Escape.into(),
+            });
+        proba.kezelo.utem(&proba.app);
+        rajzol(&proba);
+
+        assert!(
+            proba.app.global::<DuplikatumAllapot>().get_nyitva(),
+            "az Esc bezárta a párbeszédet {magassag} px magasságnál"
+        );
+        kattints_a_keresesre(&mut proba);
+        assert!(
+            proba.app.global::<DuplikatumAllapot>().get_keres_folyamatban(),
+            "az Esc után a keresés gomb kattintását még a nyitott lista fogta el {magassag} px magasságnál"
+        );
+        varj_a_keresesre(&mut proba)?;
+    }
+    Ok(())
+}
