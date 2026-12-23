@@ -1,7 +1,7 @@
 //! A Mappakezelő fagyökerei és a figyelt mappák megjelenített alakja (#662,
 //! picasa-mappakezelo.md 4.1 és 8). Tiszta logika: lemezhez nem nyúl.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::mappalista_nezet::RendszerMappak;
 use crate::MappakezeloFigyelt;
@@ -11,9 +11,16 @@ pub(super) const IKON_ASZTAL: &str = "asztal";
 pub(super) const IKON_KEPEK: &str = "kepek";
 pub(super) const IKON_DOKUMENTUMOK: &str = "dokumentumok";
 pub(super) const IKON_MEGHAJTO: &str = "meghajto";
+pub(super) const IKON_HALOZAT: &str = "halozat";
 
-/// A fa egy gyökere. A rendszermappa magyar nevet és saját ikont kap, a meghajtó az útvonalát
-/// mutatja meghajtóikonnal; a többi gyökér közönséges mappa.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct MeghajtoGyoker {
+    pub(super) ut: PathBuf,
+    pub(super) halozati: bool,
+}
+
+/// A fa egy gyökere. A rendszermappa magyar nevet és saját ikont kap, a helyi és hálózati
+/// meghajtó külön ikont kap; a többi gyökér közönséges mappa.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct FaGyoker {
     pub(super) ut: PathBuf,
@@ -34,7 +41,7 @@ impl FaGyoker {
 /// A gyökerek az eredeti sorrendjében: Asztal, Képek, Dokumentumok, majd a meghajtók.
 pub(super) fn rendszer_gyokerek(
     rendszer: &RendszerMappak,
-    meghajtok: Vec<PathBuf>,
+    meghajtok: Vec<MeghajtoGyoker>,
 ) -> Vec<FaGyoker> {
     let nevesitett = [
         (&rendszer.desktop, "Asztal", IKON_ASZTAL),
@@ -50,12 +57,46 @@ pub(super) fn rendszer_gyokerek(
                 ikon,
             })
         })
-        .chain(meghajtok.into_iter().map(|ut| FaGyoker {
-            ut,
+        .chain(meghajtok.into_iter().map(|meghajto| FaGyoker {
+            ut: meghajto.ut,
             nev: None,
-            ikon: IKON_MEGHAJTO,
+            ikon: if meghajto.halozati {
+                IKON_HALOZAT
+            } else {
+                IKON_MEGHAJTO
+            },
         }))
         .collect()
+}
+
+fn windowsos_alak(ut: &str) -> bool {
+    let bajtok = ut.as_bytes();
+    (bajtok.len() >= 2 && bajtok[0].is_ascii_alphabetic() && bajtok[1] == b':')
+        || ut.starts_with(r"\\")
+        || ut.starts_with("//")
+}
+
+/// A Windows útvonal előtagja kis- és nagybetűtől, valamint perjel irányától független.
+pub(super) fn utvonal_alatt(ut: &str, gyoker: &str) -> bool {
+    if windowsos_alak(ut) && windowsos_alak(gyoker) {
+        let ut_reszei = reszek(ut, '\\');
+        let gyoker_reszei = reszek(gyoker, '\\');
+        gyoker_reszei.len() <= ut_reszei.len()
+            && gyoker_reszei
+                .iter()
+                .zip(ut_reszei.iter())
+                .all(|(bal, jobb)| azonos_resz(bal, jobb, '\\'))
+    } else {
+        Path::new(ut).starts_with(gyoker)
+    }
+}
+
+pub(super) fn utvonal_melyseg(ut: &str) -> usize {
+    if windowsos_alak(ut) {
+        reszek(ut, '\\').len()
+    } else {
+        Path::new(ut).components().count()
+    }
 }
 
 /// Egy névvel megjelenő gyökér: a figyelt mappák listája az alatta lévő mappát rövid úton
@@ -176,7 +217,13 @@ mod tesztek {
             mydocs: Some("/minta/Documents".to_owned()),
             mypics: Some("/minta/Pictures".to_owned()),
         };
-        let gyokerek = rendszer_gyokerek(&rendszer, vec![PathBuf::from("/")]);
+        let gyokerek = rendszer_gyokerek(
+            &rendszer,
+            vec![MeghajtoGyoker {
+                ut: PathBuf::from("/"),
+                halozati: false,
+            }],
+        );
         let kapott: Vec<(Option<&str>, &str, &str)> = gyokerek
             .iter()
             .map(|gyoker| (gyoker.nev, gyoker.ikon, gyoker.ut.to_str().unwrap_or("")))
@@ -202,6 +249,18 @@ mod tesztek {
         let gyokerek = rendszer_gyokerek(&rendszer, Vec::new());
         assert_eq!(gyokerek.len(), 1);
         assert_eq!(gyokerek[0].nev, Some("Képek"));
+    }
+
+    #[test]
+    fn a_tavoli_meghajto_halozati_ikont_kap() {
+        let gyokerek = rendszer_gyokerek(
+            &RendszerMappak::default(),
+            vec![MeghajtoGyoker {
+                ut: PathBuf::from("P:\\"),
+                halozati: true,
+            }],
+        );
+        assert_eq!(gyokerek[0].ikon, IKON_HALOZAT);
     }
 
     #[test]

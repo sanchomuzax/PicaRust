@@ -55,7 +55,10 @@ fn huzas_kozbeni_kep(p: &mut Proba, cel_x: f32) -> Result<(u32, u32, image::RgbI
         )
     };
     p.varj("a húzás közbeni kép elkészülése", |p| {
+        // lassú gépen a panel nyitóképe még a képernyőn lehet: a mért előnézet kirajzolását várja
+        let latszo = p.app.get_nezo_kep().size();
         !p.kezelo.szerkeszto.borrow().eredmeny_ervenyes(id, verzio)
+            && (latszo.width, latszo.height) == (meret.0, meret.1)
     })?;
     let puffer = p
         .app

@@ -362,7 +362,8 @@ impl Munkamenet {
         let tarolt = tarolt
             .filter(|bejegyzes| {
                 utak::alatta(utvonal, bejegyzes.gyoker)
-                    && (bejegyzes.allapot != ScanAllapot::Egyszer || bejegyzes.gyoker == utvonal)
+                    && (bejegyzes.allapot != ScanAllapot::Egyszer
+                        || utak::azonos(bejegyzes.gyoker, utvonal))
             })
             .map(|bejegyzes| (bejegyzes.gyoker, bejegyzes.allapot));
         let figyelt = utak::legkozelebbi_gyoker(&self.lathato, utvonal)
