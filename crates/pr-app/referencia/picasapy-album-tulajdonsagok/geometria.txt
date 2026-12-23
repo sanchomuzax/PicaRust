@@ -1,0 +1,9 @@
+album-parbeszed 208 182 585 315
+album-nev 432 218 347 26
+album-datum 432 252 104 26
+album-automatikus-datum 544 252 139 26
+album-zene-jelolo 426 286 354 18
+album-hely 432 338 347 26
+album-leiras 432 370 347 64
+album-ok 602 460 85 24
+album-megse 694 460 85 24

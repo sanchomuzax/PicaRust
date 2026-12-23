@@ -210,9 +210,10 @@ export component UjMappaParbeszed inherits FocusScope {
         }
     }
     if !root.datum-jo: Text {
-        x: UjMappaAllapot.album-mod ? 225px : 337px;
-        y: UjMappaAllapot.album-mod ? 96px : 74px;
-        height: 17px;
+        // album módban a gomb foglalja a mező melletti helyet: a mező és a Zene sora közé fér
+        x: UjMappaAllapot.album-mod ? 243px : 337px;
+        y: UjMappaAllapot.album-mod ? 93px : 74px;
+        height: UjMappaAllapot.album-mod ? 12px : 17px;
         vertical-alignment: center;
         text: "A dátumot így adja meg: 2026. 01. 01.";
         font-size: 11px;

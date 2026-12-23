@@ -13,8 +13,8 @@ export { TarsitasAllapot, UjMappaAllapot, NaptarNap }
 export enum AthelyezesLap { nincs, megerosites, utkozes, halad, osszegzes, hiba, uj-mappa }
 
 export global AthelyezesAllapot {
-    // Fájl > Áthelyezés új mappába, és ugyanez a kép helyi menüjéből
-    callback uj-mappa-kert();
+    // hamis: Fájl > Áthelyezés új mappába, és ugyanez a kép helyi menüjéből; igaz: Fájl > Új album
+    callback uj-mappa-kert(bool);
     // egérhúzás a rácsból a mappapanel egy sorára
     in-out property <bool> huzas;
     in property <int> cel-sor: -1;
