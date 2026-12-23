@@ -179,7 +179,10 @@ impl Szerkeszto {
         let minta_generacio = self.minta_generacio.wrapping_add(1);
         let javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);
         let (retouch_csuszka, retouch_ecset) = (self.retouch_csuszka, self.retouch_ecset);
+        let vorosszem = std::mem::take(&mut self.vorosszem);
         *self = Self::betolt(kep_id, lanc);
+        self.vorosszem = vorosszem;
+        self.vorosszem_puffer_torlese();
         self.retouch_csuszka = retouch_csuszka;
         self.retouch_ecset = retouch_ecset;
         self.minta_generacio = minta_generacio;

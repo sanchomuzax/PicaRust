@@ -71,13 +71,7 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
     match helyben {
         Some(modell) => {
             for (sor, cella) in cellak.into_iter().enumerate() {
-                let valtozatlan = modell.row_data(sor).is_some_and(|regi| {
-                    regi.id == cella.id
-                        && regi.van == cella.van
-                        && regi.aktualis == cella.aktualis
-                        && regi.kep.size() == cella.kep.size()
-                });
-                if !valtozatlan {
+                if modell.row_data(sor).as_ref() != Some(&cella) {
                     modell.set_row_data(sor, cella);
                 }
             }

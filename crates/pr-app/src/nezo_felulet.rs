@@ -318,6 +318,7 @@ fn megnyitas_frissitessel(
         filmszalag_frissites(app, allapot);
         szerkeszto.borrow_mut().betoltes_kezdese(id);
         frissit_effekt_param_panel(app, &szerkeszto.borrow());
+        nezo_vagas_felulet::vorosszem_szinkron(app, &szerkeszto.borrow());
         app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
         allapotsor::esemenykori_frissites(app, &allapot.borrow(), prioritas, &[]);
         app.global::<KepalairasAllapot>().invoke_kep_valtott();
