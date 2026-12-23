@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
 
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::duplikatum::{HasonloCsoport, KeresesFazis, PontosCsoport};
 use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
@@ -339,11 +339,11 @@ impl DuplikatumKezelo {
             0 => HatokorCel::Kijeloles(kijelolt_fotok(allapot, kijeloles).map(kepadat).collect()),
             2 => HatokorCel::TeljesKonyvtar(allapot_kepek),
             _ => {
-                let Some(mappa) = aktiv_mappa_ut(app, utolso_mappa) else {
+                let Some(mappa) = utolso_mappa.filter(|mappa| !mappa.as_os_str().is_empty()) else {
                     g.set_hiba_szoveg(NINCS_MAPPA.into());
                     return;
                 };
-                HatokorCel::Mappa(mappa, allapot_kepek)
+                HatokorCel::Mappa(mappa.to_path_buf(), allapot_kepek)
             }
         };
         self.generacio = self.generacio.wrapping_add(1);
@@ -621,21 +621,6 @@ fn kepadat(foto: &Foto) -> KepAdat {
         mtime_ns: foto.mtime_ns,
         meret: foto.meret,
     }
-}
-
-/// A PicasaPy `currentFolder`-jének megfelelő legutóbbi mappa marad érvényes; ha ilyen nincs,
-/// egy aktív mappasor adhat útvonalat.
-fn aktiv_mappa_ut(app: &AppWindow, utolso_mappa: Option<&Path>) -> Option<PathBuf> {
-    let utolso = utolso_mappa
-        .filter(|mappa| !mappa.as_os_str().is_empty())
-        .map(Path::to_path_buf);
-    utolso.or_else(|| {
-        usize::try_from(app.get_aktiv_mappa())
-            .ok()
-            .and_then(|index| app.get_mappak().row_data(index))
-            .filter(|elem| elem.fajta == "folder" && !elem.ut.is_empty())
-            .map(|elem| PathBuf::from(elem.ut.as_str()))
-    })
 }
 
 fn haladas_felirat(fazis: KeresesFazis, kesz: usize, osszes: usize) -> String {

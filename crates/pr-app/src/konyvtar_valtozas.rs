@@ -262,6 +262,9 @@ impl Kezelo {
             return;
         }
         let betoltott = szuro.mappak_nelkul(betoltott);
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .aktiv_kivetelnel(|ut| szuro.erinti(ut));
         self.konyvtarat_cserel(app, &Valtozasok::default(), maradt, Some(&betoltott));
     }
 
@@ -314,8 +317,17 @@ impl Kezelo {
         betoltott: Option<&[Mappa]>,
     ) {
         let racsba = betoltott.unwrap_or(&teljes);
+        // az átnevezés felismeréséhez a csere előtti képtár kell, de csak ha az aktív mappa eltűnt
+        let regi = self
+            .oldalsav_kezelo
+            .borrow()
+            .aktiv_eltunhetett(valtozasok)
+            .then(|| self.teljes_konyvtar());
         let nezet = {
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            if let Some(regi) = &regi {
+                oldalsav.aktiv_a_valtozas_utan(valtozasok, regi, &teljes);
+            }
             oldalsav.uj_kepek_erkeztek(&valtozasok.uj_kepek);
             oldalsav.alkalmaz_mappak(app, &teljes);
             oldalsav.albumok.konyvtar_valtozott(racsba);

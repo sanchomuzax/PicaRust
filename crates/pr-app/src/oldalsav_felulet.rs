@@ -22,6 +22,8 @@ use crate::olvasatlan_torles::{OlvasatlanTorlesVarakozas, OlvasatlanTorlo};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, MappaElem};
 
+#[path = "oldalsav_aktiv.rs"]
+mod aktiv;
 #[path = "oldalsav_rejtett.rs"]
 mod rejtett;
 pub(crate) use rejtett::rejtett_szerint;
@@ -342,6 +344,7 @@ impl OldalsavKezelo {
             || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
         self.kizart_gyokerek = kizart;
         self.befoglalo_gyokerek = befoglalo;
+        self.aktiv_kizaras_utan();
         self.frissit_adatok();
         self.szinkronizal(app);
         valtozott
