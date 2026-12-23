@@ -119,6 +119,193 @@ fn kizaras_utan(proba: &mut Proba) -> Result<(), String> {
     Ok(())
 }
 
+/// A már mentett kizárás feloldása után a mappa a képtáron belül marad. A változásnak az OK
+/// után, újraindítás nélkül kell visszahoznia a konkrét képet. A választható állapotot valódi
+/// egérkattintás állítja be.
+fn kizart_keptar_mappa_visszahozasa(allapot: &'static str) -> Result<(), String> {
+    kulon_szalon(move |proba| {
+        let cel = proba.kizarando.clone();
+        let kep = cel.join("kizarando-visszahozott.png");
+        let testver_kep = proba.megse_mappa.join("testver-kep.png");
+        image::RgbImage::from_pixel(16, 12, image::Rgb([37, 91, 143]))
+            .save(&kep)
+            .map_err(|hiba| hiba.to_string())?;
+        image::RgbImage::from_pixel(16, 12, image::Rgb([143, 91, 37]))
+            .save(&testver_kep)
+            .map_err(|hiba| hiba.to_string())?;
+        let cel_szoveg = cel.to_string_lossy().into_owned();
+        fs::write(
+            proba.adatmappa.join("watchedfolders.txt"),
+            pr_scan::watched::write_watched_folders(std::slice::from_ref(&cel_szoveg)),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        fs::write(
+            proba.adatmappa.join("scanlist.txt"),
+            pr_scan::scanlist::write_scan_list(&[], &[], &[]),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        let mappa = |ut: PathBuf, kep: PathBuf| Mappa {
+            nev: ut
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            ut,
+            fotok: vec![Foto {
+                ut: kep,
+                meret: 0,
+                mtime_ns: 0,
+            }],
+        };
+        proba.racs.mappakezelo_valtozas(
+            &proba.app,
+            Valtozas::BeolvasottMappak(vec![
+                mappa(cel.clone(), kep.clone()),
+                mappa(proba.megse_mappa.clone(), testver_kep),
+            ]),
+        );
+        kell(
+            racsban_van(proba, &cel) && oldalsav_alatt(proba, &cel),
+            "a figyelt almappa nem látszott az eltávolítás előtt",
+        )?;
+
+        // A mappa valódi, mentett Keresés mindig állapotból indul. Eltávolítás után ugyanabban az
+        // alkalmazásban nyitjuk újra a párbeszédet, majd a beállított keresési móddal mentünk.
+        proba.menubol_megnyit(6, "menuToolsFolderManager")?;
+        proba.varj("a mappafa betöltésére", |proba| {
+            !proba.app.get_mappakezelo_betoltes()
+        })?;
+        viselkedes::kattints_fasorra(proba, &cel)?;
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == "always",
+            "a mentett Keresés mindig állapot nem jelent meg induláskor",
+        )?;
+        proba.kattint_allapot("none");
+        proba.varj("az Eltávolítás megerősítésére", |proba| {
+            proba.app.get_mappakezelo_modal_tipus() != 0
+        })?;
+        proba.kattint(
+            proba.app.get_mappakezelo_modal_igen_x(),
+            proba.app.get_mappakezelo_modal_igen_y(),
+        );
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == "none",
+            "az eltávolítás megerősítése nem állította kizártra a mappát",
+        )?;
+        proba.kattint(
+            proba.app.get_mappakezelo_ok_x(),
+            proba.app.get_mappakezelo_ok_y(),
+        );
+        proba.varj("az Eltávolítás mentésére", |proba| {
+            !proba.app.get_mappakezelo_nyitva()
+                && !racsban_van(proba, &cel)
+                && !oldalsav_alatt(proba, &cel)
+        })?;
+
+        proba.menubol_megnyit(6, "menuToolsFolderManager")?;
+        proba.varj(
+            "az eltávolított mappa állapotának betöltésére",
+            |proba| !proba.app.get_mappakezelo_betoltes(),
+        )?;
+        viselkedes::kattints_fasorra(proba, &cel)?;
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == "none",
+            "az eltávolítás után a mappa nem a Keresés egyszer állapotból indul",
+        )?;
+        proba.kattint_allapot(allapot);
+        kell(
+            proba.app.get_mappakezelo_kijelolt_allapot() == allapot,
+            "az állapotválasztó egérkattintása nem érvényesült",
+        )?;
+        proba.kattint(
+            proba.app.get_mappakezelo_ok_x(),
+            proba.app.get_mappakezelo_ok_y(),
+        );
+        proba.varj("a Mappakezelő mentésére", |proba| {
+            !proba.app.get_mappakezelo_nyitva()
+        })?;
+
+        let hatar = Instant::now() + Duration::from_millis(700);
+        while Instant::now() < hatar {
+            proba.utem();
+            if racsban_van(proba, &cel) && oldalsav_alatt(proba, &cel) {
+                let fotok = proba.racs.allapot.borrow().fotok.clone();
+                if fotok.iter().any(|foto| foto.ut == kep) {
+                    return ismetelt_beolvasas_nem_kettoz(proba, &cel, &kep);
+                }
+            }
+            thread::yield_now();
+        }
+        Err(format!(
+            "az OK után nem jött vissza {} és a képe {} állapotban",
+            cel.display(),
+            allapot
+        ))
+    })
+}
+
+/// A visszavett szülő beolvasása a már látható almappát is hozza: a rácsban egyszer maradjon.
+fn ismetelt_beolvasas_nem_kettoz(proba: &mut Proba, cel: &Path, kep: &Path) -> Result<(), String> {
+    let ismetelt = |ut: &Path, kep: &Path| Mappa {
+        nev: "ismetelt".to_owned(),
+        ut: ut.to_path_buf(),
+        fotok: vec![Foto {
+            ut: kep.to_path_buf(),
+            meret: 0,
+            mtime_ns: 0,
+        }],
+    };
+    let testver = proba.megse_mappa.clone();
+    let testver_kep = testver.join("testver-kep.png");
+    proba.racs.mappakezelo_valtozas(
+        &proba.app,
+        Valtozas::BeolvasottMappak(vec![ismetelt(&testver, &testver_kep), ismetelt(cel, kep)]),
+    );
+    let fotok = proba.racs.allapot.borrow().fotok.clone();
+    for ut in [kep, testver_kep.as_path()] {
+        let db = fotok.iter().filter(|foto| foto.ut == ut).count();
+        kell(
+            db == 1,
+            "az ismételt beolvasás után a kép nem egyszer áll a rácsban",
+        )?;
+    }
+    Ok(())
+}
+
+/// A párbeszéd betöltése csak olvassa a mentett figyelési és kizárási gyökereket; önmagában nem
+/// írja át azokat.
+#[test]
+fn a_mappakezelo_puszta_megnyitasa_nem_valtoztatja_meg_a_gyokereket_662() -> Result<(), String> {
+    kulon_szalon(|proba| {
+        let figyelt_ut = proba.adatmappa.join("watchedfolders.txt");
+        let scanlista_ut = proba.adatmappa.join("scanlist.txt");
+        let figyelt_elotte = fs::read(&figyelt_ut).map_err(|hiba| hiba.to_string())?;
+        let scanlista_elotte = fs::read(&scanlista_ut).ok();
+
+        proba.menubol_megnyit(6, "menuToolsFolderManager")?;
+        proba.varj("a mappafa betöltésére", |proba| {
+            !proba.app.get_mappakezelo_betoltes()
+        })?;
+
+        let figyelt_utana = fs::read(&figyelt_ut).map_err(|hiba| hiba.to_string())?;
+        let scanlista_utana = fs::read(&scanlista_ut).ok();
+        kell(
+            figyelt_utana == figyelt_elotte && scanlista_utana == scanlista_elotte,
+            "a párbeszéd megnyitása módosította a mentett gyökereket",
+        )
+    })
+}
+
+#[test]
+fn a_kizart_keptaron_beluli_figyelt_mappa_mindig_allapottal_visszajon_662() -> Result<(), String> {
+    kizart_keptar_mappa_visszahozasa("always")
+}
+
+#[test]
+fn a_kizart_keptaron_beluli_figyelt_mappa_egyszer_allapottal_visszajon_662() -> Result<(), String> {
+    kizart_keptar_mappa_visszahozasa("once")
+}
+
 /// Az újraindított program rácsa, keresési találatai és az index tartalma a kizárt névre.
 fn ujrainditas_utan(
     gyoker: PathBuf,

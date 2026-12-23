@@ -25,6 +25,10 @@ mod ugras;
 #[path = "mappakezelo_viselkedes_tesztek.rs"]
 mod viselkedes;
 
+#[path = "mappakezelo_ablak_662_tesztek.rs"]
+mod ablak_662;
+#[path = "mappakezelo_figyelt_662_tesztek.rs"]
+mod figyelt_662;
 #[path = "mappakezelo_kizaras_tesztek.rs"]
 mod kizaras;
 #[cfg(unix)]
