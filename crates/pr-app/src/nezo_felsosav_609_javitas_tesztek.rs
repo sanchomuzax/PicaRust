@@ -478,7 +478,7 @@ fn diavetites_utan_a_retusaleszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), S
         let zoom = f64::from(pad.proba.app.get_szerkeszto_allapot().retouch_nagyitas);
         assert!(
             (zoom - 451.0 / 600.0).abs() < 0.01,
-            "a 800x600-as új képhez a Retusálás zoomját újra kell mérni: {zoom}",
+            "a 800x600-as új képhez a Retusálás nagyítását újra kell mérni: {zoom}",
         );
         Ok(())
     })
