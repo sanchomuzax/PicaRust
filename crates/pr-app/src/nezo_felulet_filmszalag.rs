@@ -59,7 +59,31 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
             })
             .collect::<Vec<_>>()
     };
-    app.set_nezo_filmszalag(ModelRc::new(VecModel::from(cellak)));
+    // A meglévő sort írjuk át, nem cseréljük le: ha a bélyegkép a
+    // lenyomás és a felengedés között érkezik meg, a cella érintő
+    // területe megmarad, és a kattintás nem vész el. A változatlan
+    // cella sora marad.
+    let meglevo = app.get_nezo_filmszalag();
+    let helyben = meglevo
+        .as_any()
+        .downcast_ref::<VecModel<NezoFilmszalagCella>>()
+        .filter(|modell| modell.row_count() == cellak.len());
+    match helyben {
+        Some(modell) => {
+            for (sor, cella) in cellak.into_iter().enumerate() {
+                let valtozatlan = modell.row_data(sor).is_some_and(|regi| {
+                    regi.id == cella.id
+                        && regi.van == cella.van
+                        && regi.aktualis == cella.aktualis
+                        && regi.kep.size() == cella.kep.size()
+                });
+                if !valtozatlan {
+                    modell.set_row_data(sor, cella);
+                }
+            }
+        }
+        None => app.set_nezo_filmszalag(ModelRc::new(VecModel::from(cellak))),
+    }
 }
 
 fn mappa_index(allapot: &Allapot, id: usize) -> Option<usize> {
