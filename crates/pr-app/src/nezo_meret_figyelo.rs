@@ -72,7 +72,11 @@ impl NezoMeretFigyelo {
             .flatten();
         self.forgatas
             .kovet(app, betoltott.as_ref().map(|(_, foto, _)| foto.ut.clone()));
-        self.meretet_kovet(app, allapot.borrow().nagy_kep_sorszam());
+        self.meretet_kovet(
+            app,
+            allapot.borrow().nagy_kep_sorszam(),
+            &szerkeszto.borrow(),
+        );
         if !app.get_nezo_nyitva()
             || !nagyobb_meret(self.kepterulet, self.kezelt_meret)
             || self
@@ -99,7 +103,7 @@ impl NezoMeretFigyelo {
     }
 
     /// A képterület és a megnyitott kép követése; a változás indítja a várakozást.
-    fn meretet_kovet(&mut self, app: &AppWindow, sorszam: u64) {
+    fn meretet_kovet(&mut self, app: &AppWindow, sorszam: u64, szerkeszto: &Szerkeszto) {
         let ablak = app.window();
         let meret = ablak.size().to_logical(ablak.scale_factor());
         // a közös `kepterulet` értéket a figyelő nem írja, a méretet a dekódolás kapja meg;
@@ -110,6 +114,9 @@ impl NezoMeretFigyelo {
             kepterulet::fizikai(meret.width, meret.height, ablak.scale_factor()),
             forgatas,
         );
+        // az elfogadott vagy visszavont vágás is méretváltozás: szűkebb vágáshoz nagyobb forrás
+        // kell (#627)
+        let kepterulet = kepterulet::vagott_doboz(kepterulet, szerkeszto.lanc(), szerkeszto.crop());
         let uj_megnyitas = self.megnyitas_sorszam != Some(sorszam);
         if uj_megnyitas {
             self.megnyitas_sorszam = Some(sorszam);

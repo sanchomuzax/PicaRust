@@ -424,7 +424,7 @@ impl Szerkeszto {
             .deritofeny_latogatas_alap
             .as_deref()
             .unwrap_or(&self.lanc);
-        fill_lanc(alap, ertek)
+        fill_lanc(alap, &ertek)
     }
 
     /// Egérfelengedéskor rögzíti az új réteget; a látogatás későbbi húzásai azt frissítik.
@@ -432,23 +432,25 @@ impl Szerkeszto {
         let ertek = normalizalt_fill(ertek);
         let ertek_szam = ertek.parse().unwrap_or(0.0);
         let uj_lanc = if ertek_szam == 0.0 {
-            fill_lanc(&self.lanc, ertek)
+            fill_lanc(&self.lanc, &ertek)
         } else {
             let alap = self
                 .deritofeny_latogatas_alap
                 .as_deref()
                 .unwrap_or(&self.lanc);
-            fill_lanc(alap, ertek)
+            fill_lanc(alap, &ertek)
         };
         if uj_lanc == self.lanc {
-            self.deritofeny_elonezet = None;
+            let mas = self.deritofeny_elonezet.take();
+            if mas.is_some_and(|elozo| normalizalt_fill(elozo) != ertek) {
+                self.verzio = self.verzio.wrapping_add(1);
+            }
             self.deritofeny_megszakitas_elotti = None;
             self.deritofeny_csuszka = if self.deritofeny_latogatas_alap.is_some() {
                 fill_ertek(&self.lanc).unwrap_or(0.0)
             } else {
                 0.0
             };
-            self.verzio = self.verzio.wrapping_add(1);
             return false;
         }
         if ertek_szam == 0.0 || self.deritofeny_latogatas_alap.is_none() {
@@ -585,7 +587,7 @@ fn normalizalt_fill(ertek: f64) -> String {
     format!("{ertek:.6}")
 }
 
-fn fill_lanc(lanc: &str, ertek: String) -> String {
+fn fill_lanc(lanc: &str, ertek: &str) -> String {
     if ertek.parse::<f64>().unwrap_or(0.0) == 0.0 {
         return lanc
             .split_inclusive(';')
