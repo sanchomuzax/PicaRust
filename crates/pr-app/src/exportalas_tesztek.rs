@@ -561,3 +561,49 @@ fn tukrozes_es_forgatas_sorrendje() -> Result<(), String> {
     assert!(b > 200 && r < 60, "bal felül: {r} {b}");
     Ok(())
 }
+#[test]
+fn olvashatatlan_ini_mellett_a_kep_hibas_es_nem_szerkesztetlen_masolat() -> Result<(), String> {
+    let tar = Tar::uj("olvashatatlan-ini")?;
+    felezett(&tar.f("kep.jpg"))?;
+    // a mappa rendszergazdaként és Windowson sem olvasható fájlként
+    fs::create_dir(tar.f(".picasa.ini")).map_err(|e| e.to_string())?;
+    let j = fut(&tar, &["kep.jpg"], &tar.cel(), &alap());
+    assert_eq!(j.hibas, vec![tar.f("kep.jpg")]);
+    assert!(
+        j.okok[0].contains("szerkesztései nem olvashatók"),
+        "{:?}",
+        j.okok
+    );
+    assert!(!tar.cel().join("kep.jpg").exists());
+    Ok(())
+}
+#[test]
+fn felfordulat_haromnegyed_fordulat_es_fuggoleges_tukrozes() -> Result<(), String> {
+    let tar = Tar::uj("fordulatok")?;
+    for nev in ["r2.jpg", "r3.jpg", "f2.jpg", "f3.jpg"] {
+        felezett(&tar.f(nev))?;
+    }
+    ini(
+        &tar,
+        "[r2.jpg]\nrotate=rotate(2)\n[r3.jpg]\nrotate=rotate(3)\n\
+         [f2.jpg]\nflipped=flipped(2)\n[f3.jpg]\nflipped=flipped(3)\n",
+    )?;
+    let j = fut(
+        &tar,
+        &["r2.jpg", "r3.jpg", "f2.jpg", "f3.jpg"],
+        &tar.cel(),
+        &alap(),
+    );
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    // a bal fél piros, a jobb kék: félfordulat után felcserélődnek
+    let bal_kek = |nev: &str| -> Result<bool, String> {
+        let [r, _, b] = minta(&tar.cel().join(nev), 16, 12)?;
+        Ok(b > 200 && r < 60)
+    };
+    assert!(bal_kek("r2.jpg")? && !bal_kek("f2.jpg")? && bal_kek("f3.jpg")?);
+    // háromnegyed fordulat: felül a kék, alul a piros
+    assert_eq!(meret(&tar.cel().join("r3.jpg"))?, (48, 64));
+    let [r, _, b] = minta(&tar.cel().join("r3.jpg"), 24, 8)?;
+    assert!(b > 200 && r < 60, "r3 felül: {r} {b}");
+    Ok(())
+}

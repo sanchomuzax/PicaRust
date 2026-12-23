@@ -116,7 +116,7 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
         .extension()
         .map(|k| k.to_string_lossy().to_lowercase());
     let kiterj = kiterj.unwrap_or_default();
-    let szerkesztes = szerkesztes(forras);
+    let szerkesztes = szerkesztes(forras)?;
     // Nincs mit beégetni (se lánc, se forgatás, se tükrözés, se átméretezés,
     // se vízjel): a PicasaPy `_is_noop_copy` ága bájthűen másol, az EXIF-et
     // sem frissíti. Nem üres nyers láncnál akkor is újrakódol, ha a
@@ -163,42 +163,40 @@ struct Szerkesztes {
     crop: Option<String>,
     forgatas: u32,
     tukrozes: u8,
-    ini_olvashato: bool,
 }
 
-/// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt, olvashatatlan
-/// ini-nél a lánc változatlanul marad (a PicasaPy ilyenkor sem ejti el a
-/// láncbeli `crop64` tagot).
-fn szerkesztes(forras: &Path) -> Szerkesztes {
+/// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
+/// ini-nél a kép hibás lesz, mert a szerkesztések nélkül kiírt másolat
+/// némán mást adna, mint amit a felhasználó lát.
+fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
     let ures = Szerkesztes {
         lanc: String::new(),
         crop: None,
         forgatas: 0,
         tukrozes: 0,
-        ini_olvashato: true,
     };
     let (Some(mappa), Some(nev)) = (forras.parent(), forras.file_name().and_then(|n| n.to_str()))
     else {
-        return ures;
+        return Ok(ures);
     };
     let ini_ut = [".picasa.ini", "Picasa.ini"]
         .iter()
         .map(|n| mappa.join(n))
-        .find(|ut| ut.is_file());
+        .find(|ut| ut.exists());
     let Some(ini_ut) = ini_ut else {
-        return ures;
+        return Ok(ures);
     };
     let dokumentum = std::fs::read(&ini_ut)
-        .ok()
-        .and_then(|bajtok| IniDocument::parse(&bajtok).ok());
-    let Some(dokumentum) = dokumentum else {
-        return Szerkesztes {
-            ini_olvashato: false,
-            ..ures
-        };
-    };
+        .map_err(|e| e.to_string())
+        .and_then(|bajtok| IniDocument::parse(&bajtok).map_err(|e| e.to_string()))
+        .map_err(|e| {
+            format!(
+                "a kép szerkesztései nem olvashatók ({}): {e}",
+                ini_ut.display()
+            )
+        })?;
     let mezok = photo_fields(&dokumentum, nev);
-    Szerkesztes {
+    Ok(Szerkesztes {
         lanc: mezok.filters.unwrap_or_default().to_owned(),
         crop: dokumentum
             .section(nev)
@@ -206,8 +204,7 @@ fn szerkesztes(forras: &Path) -> Szerkesztes {
             .map(str::to_owned),
         forgatas: mezok.rotate_steps,
         tukrozes: mezok.flip_flags,
-        ini_olvashato: true,
-    }
+    })
 }
 
 /// A szerkesztések beégetése a PicasaPy `render_photo_pixels` sorrendjében:
@@ -216,11 +213,7 @@ fn szerkesztes(forras: &Path) -> Szerkesztes {
 /// EXIF-tájolást alkalmazza. Hibás lánctag kimarad, az export nem áll le.
 fn renderelt(forras: &Path, szerkesztes: &Szerkesztes) -> Result<RgbImage, String> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
-    let lepesek = if szerkesztes.ini_olvashato {
-        tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref())
-    } else {
-        pr_render::lanc::ertelmez(&szerkesztes.lanc).lepesek
-    };
+    let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
     let mut kep = alkalmaz_vagassal(&lepesek, &kep, 1.0);
     if szerkesztes.tukrozes & 1 != 0 {
         imageops::flip_horizontal_in_place(&mut kep);
