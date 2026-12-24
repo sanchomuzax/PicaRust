@@ -34,7 +34,7 @@ pub use crate::tipusok::{Foto, Mappa};
 pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub use nagy_kep_munkas::nagy_kep;
-pub(crate) use nagy_kep_munkas::{dekodolt_forras, forras_doboz};
+pub(crate) use nagy_kep_munkas::{dekodolt_forras, forras_doboz, gorbe_doboz};
 pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
 mod allapot;
@@ -97,8 +97,16 @@ pub enum Eredmeny {
         verzio: u64,
         kep: Result<Pixelek, String>,
         figyelmeztetes: Option<String>,
-        /// A kép görbéje: egy üzenetben jár a képpel, így a doboz mindig a látható képét mutatja.
+        /// A képpel együtt érkező görbe. A render szál mindig külön küldi (#716), ezt ma csak
+        /// próbák töltik ki.
         hisztogram: Option<Pixelek>,
+    },
+    /// A szerkesztett kép görbéje külön eredményben, a kép után (#716): a felület
+    /// akkor fogadja el, ha az azonosító egyezik, és a verzió a kirajzolt képé.
+    SzerkesztettGorbe {
+        id: usize,
+        verzio: u64,
+        gorbe: Pixelek,
     },
     /// A megnyitott kép hisztogramja.
     NagyHisztogram {

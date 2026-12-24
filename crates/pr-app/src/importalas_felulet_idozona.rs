@@ -46,8 +46,8 @@ pub(super) fn eltolasok(
 }
 
 /// Egy PowerShell-folyamat az összes időpontra (Windows); másutt a zónafájl az egyetlen forrás.
-pub(super) fn rendszer_eltolasok(idok: &[i64]) -> Vec<Option<i32>> {
-    if !cfg!(windows) {
+pub(crate) fn rendszer_eltolasok(idok: &[i64]) -> Vec<Option<i32>> {
+    if !cfg!(windows) || idok.is_empty() {
         return vec![None; idok.len()];
     }
     let bemenet = idok

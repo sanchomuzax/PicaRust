@@ -1,17 +1,20 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
 //! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség
-//! a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC átvitel, a
-//! szerkesztések beégetése (#737), vízjel (#785). Következő: párbeszéd, mezőfrissítés.
+//! és mintavételezés a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC
+//! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785). Következő:
+//! párbeszéd.
 
-use image::{codecs::jpeg::JpegEncoder, imageops, RgbImage};
+use image::{imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
-use pr_ini::IniDocument;
+use pr_ini::{Encoding, IniDocument};
 use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "exportalas_jpeg.rs"]
+mod jpeg;
 #[path = "exportalas_metaadat.rs"]
 pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
@@ -54,9 +57,10 @@ impl Beallitasok {
         }
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Elem {
     pub forras: PathBuf,
+    pub taken_at_override: Option<String>,
 }
 #[derive(Debug, Default)]
 pub struct Jelentes {
@@ -76,6 +80,16 @@ fn egyedi_cel(cel: &Path, torzs: &str, kiterjesztes: &str) -> PathBuf {
 }
 
 pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
+    exportal_idozonaval(elemek, cel, b, metaadat::koteg_idozona_lekerdezes)
+}
+
+pub(crate) fn exportal_idozonaval(
+    elemek: &[Elem],
+    cel: &Path,
+    b: &Beallitasok,
+    kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
+) -> Jelentes {
+    let mut idozona = metaadat::IdozonaGyorsitar::uj(elemek, kulso);
     let mut jelentes = Jelentes::default();
     let hiba = b.ellenoriz().err().map(|ok| ("write", ok)).or_else(|| {
         std::fs::create_dir_all(cel)
@@ -94,7 +108,7 @@ pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
             true => format!("{:0szelesseg$}-", index + 1),
             false => String::new(),
         };
-        match egy_elem(elem, cel, b, &elotag) {
+        match egy_elem(elem, cel, b, &elotag, &mut idozona) {
             Ok(ut) => jelentes.kesz.push(ut),
             Err(ok) => {
                 jelentes.hibas.push(elem.forras.clone());
@@ -107,7 +121,13 @@ pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
     }
     jelentes
 }
-fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<PathBuf, String> {
+fn egy_elem(
+    elem: &Elem,
+    cel: &Path,
+    b: &Beallitasok,
+    elotag: &str,
+    idozona: &mut metaadat::IdozonaGyorsitar<'_>,
+) -> Result<PathBuf, String> {
     let van_vizjel = b.vizjel.as_deref().is_some_and(|szoveg| !szoveg.is_empty());
     let forras = &elem.forras;
     let nev = forras.file_stem().map(|n| n.to_string_lossy());
@@ -117,16 +137,24 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
         .map(|k| k.to_string_lossy().to_lowercase());
     let kiterj = kiterj.unwrap_or_default();
     let szerkesztes = szerkesztes(forras)?;
+    let taken_at_override = elem
+        .taken_at_override
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(exif_feluliras_datum)
+        .transpose()?;
     // Nincs mit beégetni (se lánc, se forgatás, se tükrözés, se átméretezés,
-    // se vízjel): a PicasaPy `_is_noop_copy` ága bájthűen másol, az EXIF-et
-    // sem frissíti. Nem üres nyers láncnál akkor is újrakódol, ha a
-    // renderelés minden tagot kihagy.
+    // se vízjel, se dátumfelülírás): a PicasaPy `_is_noop_copy` ága bájthűen
+    // másol, az EXIF-et sem frissíti. Nem üres nyers láncnál akkor is
+    // újrakódol, ha a renderelés minden tagot kihagy.
     let masolhato = (kiterj == "jpg" || kiterj == "jpeg")
         && b.max_meret.is_none()
         && !van_vizjel
         && szerkesztes.lanc.is_empty()
         && szerkesztes.forgatas.is_multiple_of(4)
-        && szerkesztes.tukrozes & 0b11 == 0;
+        && szerkesztes.tukrozes & 0b11 == 0
+        && taken_at_override.is_none();
     if masolhato {
         // a sérült forrás így is hibás lesz, de a célba az eredeti bájtok mennek
         pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
@@ -145,21 +173,55 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
         }
     }
     vizjel::alkalmaz(&mut kep, b.vizjel.as_deref());
-    // Automatikus fokozatban a forrás táblái döntenek, ahogy a PicasaPy
-    // `_encode_jpeg` ága; tábla nélkül a 85 a visszaesés.
-    let minoseg = match b.fokozat {
-        MinosegFokozat::Automatikus => forras_minoseg(forras).unwrap_or(85),
-        fokozat => fokozat.minoseg(),
+    // Automatikus fokozatban a forrás táblái és mintavételezése döntenek,
+    // ahogy a PicasaPy `_encode_jpeg` ága; hiba vagy nem támogatott minta
+    // (pl. 4:4:0, 4:1:1) esetén a 85 és a 4:2:0 a visszaesés.
+    let parameterek = match b.fokozat {
+        MinosegFokozat::Automatikus => jpeg::forras_parameterek(forras)
+            .unwrap_or_else(|| jpeg::szabvanyos_parameterek(85, jpeg::Mintavetel::Y420)),
+        MinosegFokozat::Normal => jpeg::szabvanyos_parameterek(85, jpeg::Mintavetel::Y420),
+        MinosegFokozat::Maximalis => jpeg::szabvanyos_parameterek(93, jpeg::Mintavetel::Y444),
+        MinosegFokozat::Minimalis => jpeg::szabvanyos_parameterek(65, jpeg::Mintavetel::Y420),
+        MinosegFokozat::Egyeni(ertek) => {
+            jpeg::szabvanyos_parameterek(ertek.max(1), jpeg::Mintavetel::Y420)
+        }
     };
-    let mut puffer = Vec::new();
-    let mut kodo = JpegEncoder::new_with_quality(&mut puffer, minoseg);
-    kodo.encode_image(&kep).map_err(|e| e.to_string())?;
-    let puffer = metaadat::atvisz(forras, puffer, true);
+    let puffer = jpeg::kodol(&kep, &parameterek)?;
+    let puffer =
+        metaadat::atvisz_idozonaval(forras, puffer, true, taken_at_override.as_deref(), idozona);
     let cel_ut = egyedi_cel(cel, &torzs, "jpg");
     atomikusan(&cel_ut, |fajl| {
         fajl.write_all(&puffer).map_err(|e| e.to_string())
     })?;
     Ok(cel_ut)
+}
+
+fn exif_feluliras_datum(nyers: &str) -> Result<String, String> {
+    let mut alap = nyers.trim();
+    if let Some(csonk) = alap.strip_suffix('Z') {
+        alap = csonk;
+    } else if let Some(ido) = alap.find(['T', ' ']) {
+        // az időzóna `+01`, `+0100` és `+01:00` alakban is jöhet, ahogy a `fromisoformat` fogadja
+        if let Some(pos) = alap[ido..].rfind(['+', '-']) {
+            let farok = alap[ido + pos + 1..].replacen(':', "", 1);
+            if matches!(farok.len(), 2 | 4) && farok.bytes().all(|b| b.is_ascii_digit()) {
+                alap = &alap[..ido + pos];
+            }
+        }
+    }
+    let idopont = crate::idobelyeg::Idopont::elemez(alap)
+        .ok_or_else(|| format!("érvénytelen dátumfelülírás: {nyers}"))?;
+    let nap = idopont.nap();
+    let mp = idopont.napi_masodperc();
+    Ok(format!(
+        "{:04}:{:02}:{:02} {:02}:{:02}:{:02}",
+        nap.ev(),
+        nap.honap(),
+        nap.nap(),
+        mp / 3600,
+        mp % 3600 / 60,
+        mp % 60
+    ))
 }
 
 /// A kép ini-beli szerkesztése: nyers `filters=` lánc, `crop=` kulcs,
@@ -183,8 +245,7 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         forgatas: 0,
         tukrozes: 0,
     };
-    let (Some(mappa), Some(nev)) = (forras.parent(), forras.file_name().and_then(|n| n.to_str()))
-    else {
+    let (Some(mappa), Some(nev_os)) = (forras.parent(), forras.file_name()) else {
         return Ok(ures);
     };
     let ini_ut = [".picasa.ini", "Picasa.ini"]
@@ -203,16 +264,43 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
                 ini_ut.display()
             )
         })?;
-    let mezok = photo_fields(&dokumentum, nev);
+    let szakasz = match nev_os.to_str() {
+        Some(nev) => dokumentum.section(nev),
+        None => nem_utf8_szakasz(&dokumentum, nev_os),
+    };
+    let Some(szakasz) = szakasz else {
+        return Ok(ures);
+    };
+    let mezok = photo_fields(&dokumentum, szakasz.name());
     Ok(Szerkesztes {
         lanc: mezok.filters.unwrap_or_default().to_owned(),
-        crop: dokumentum
-            .section(nev)
-            .and_then(|s| s.get("crop"))
-            .map(str::to_owned),
+        crop: szakasz.get("crop").map(str::to_owned),
         forgatas: mezok.rotate_steps,
         tukrozes: mezok.flip_flags,
     })
+}
+
+fn nem_utf8_szakasz<'a>(
+    dokumentum: &'a IniDocument,
+    nev_os: &std::ffi::OsStr,
+) -> Option<pr_ini::IniSection<'a>> {
+    let lossy = nev_os.to_string_lossy();
+    #[cfg(unix)]
+    let latin1_buf: String = {
+        use std::os::unix::ffi::OsStrExt;
+        nev_os.as_bytes().iter().map(|&b| char::from(b)).collect()
+    };
+    #[cfg(unix)]
+    let latin1 = latin1_buf.as_str();
+    #[cfg(not(unix))]
+    let latin1 = lossy.as_ref();
+
+    let jeloltek: [&str; 2] = match dokumentum.encoding() {
+        Encoding::Latin1 => [latin1, lossy.as_ref()],
+        Encoding::Utf8 => [lossy.as_ref(), latin1],
+    };
+    let talalat = jeloltek.into_iter().find_map(|nev| dokumentum.section(nev));
+    talalat
 }
 
 /// A szerkesztések beégetése a PicasaPy `render_photo_pixels` sorrendjében:
@@ -284,6 +372,7 @@ const ATLOS: [usize; 64] = [
 /// pontosan a forrás táblái lesznek, ahogy a PicasaPy exportjában. Egyedi
 /// táblánál a legközelebbi minőség áll elő. Nem JPEG vagy olvashatatlan
 /// forrásnál nincs érték, a hívó visszaesik.
+#[cfg(test)]
 fn forras_minoseg(forras: &Path) -> Option<u8> {
     let bajtok = std::fs::read(forras).ok()?;
     let tablak = jpeg_tablak(&bajtok)?;
@@ -313,6 +402,7 @@ fn forras_minoseg(forras: &Path) -> Option<u8> {
 
 /// A JPEG első két táblája átlós sorrendben, ahogy a fájlban állnak.
 /// Csak a fejlécet járja be, a kép adatait nem.
+#[cfg(test)]
 fn jpeg_tablak(bajtok: &[u8]) -> Option<[Option<[u8; 64]>; 2]> {
     if bajtok.get(..2)? != [0xFF, 0xD8] {
         return None;
@@ -390,5 +480,11 @@ fn masol(forras: &Path, cel: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[path = "exportalas_minoseg_tesztek.rs"]
+mod minoseg_tesztek;
+#[cfg(test)]
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "exportalas_787_tesztek.rs"]
+mod tesztek_787;
