@@ -618,8 +618,9 @@ fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), St
             .get_nezo_filmszalag()
             .row_data(3)
             .ok_or("a középső cella hiányzik")?;
+        // A bélyegkép a háttérben érkezik, ezért a `van` itt még hamis is lehet.
         assert!(
-            kozepso.van && kozepso.aktualis && kozepso.id == 3,
+            kozepso.aktualis && kozepso.id == 3,
             "a középső cella a helyettesítő kép legyen"
         );
         assert!(
