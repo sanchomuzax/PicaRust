@@ -183,6 +183,8 @@ fn olvasatlan_regi_megnyitas_nem_torli_az_ujabb_kep_jelzojet_719() -> Result<(),
 
     let (ki, _be) = std::sync::mpsc::channel();
     let mut torlo = OlvasatlanTorlo::uj(index_ut.clone(), ki);
+    // az indexsor már a megnyitáskor foglalt, különben a törlő szál a kilépés előtt végezhet
+    let indexsor = index_sor::sorra_var(&index_ut);
     // a megnyitás a jelzés előtt történt, a kilépési mentés mégis utána fut
     torlo.torol(mappa.clone());
     fuggoben_olvasott_ujabb_kep_jelol(
@@ -195,7 +197,6 @@ fn olvasatlan_regi_megnyitas_nem_torli_az_ujabb_kep_jelzojet_719() -> Result<(),
     )
     .map_err(|hiba| hiba.to_string())?;
     let varakozas = torlo.varakozas();
-    let indexsor = index_sor::sorra_var(&index_ut);
     assert_eq!(varakozas.varj_kilepeskor(Duration::ZERO), Some(false));
     drop(indexsor);
     varakozas.kivar();
