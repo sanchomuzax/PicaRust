@@ -372,3 +372,61 @@ fn az_uj_mappa_ablaka_a_picasapy_kepevel_egyezik() -> Eredmeny {
         Err(hibak)
     }
 }
+
+// a dátummező közepe 1000x680-ban (referencia/picasapy-athelyezes/geometria.txt)
+const UJ_DATUM_MEZO: (f32, f32) = (470.0, 265.0);
+
+#[test]
+fn hibas_datumnal_az_ok_letiltott_a_honapneves_datum_elfogadott() -> Eredmeny {
+    let mut k = menus_kepernyo("uj-honapnev")?;
+    let forras = k.forras.clone();
+    let pont = k.cella(&forras.join("b.jpg"))?;
+    k.kattint(pont, &[]);
+    k.menubol("menuFileMoveToNewFolder");
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa);
+    k.gepel("Honapneves");
+
+    // érvényes dátumnál az OK felirata sötét, hibás dátumnál halvány: a letiltás látszik is
+    let sotet = |k: &mut Kepernyo| {
+        k.rajzol()
+            .iter()
+            .enumerate()
+            .filter(|(hely, keppont)| {
+                let (x, y) = (hely % 1000, hely / 1000);
+                (602..687).contains(&x) && (460..484).contains(&y) && keppont.r < 100
+            })
+            .count()
+    };
+    assert!(
+        sotet(&mut k) > 0,
+        "érvényes dátumnál az OK felirata nem sötét"
+    );
+
+    // hibás dátum gépelve: az OK kattintásra sem zárja be az ablakot
+    k.valaszol(UJ_DATUM_MEZO);
+    k.ctrl("a");
+    k.gepel("2024. 02. 30.");
+    assert_eq!(k.mezok().get_datum(), "2024. 02. 30.");
+    assert_eq!(sotet(&mut k), 0, "hibás dátumnál az OK nem halványult el");
+    k.valaszol(UJ_OK_GOMB);
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa, "hibás dátumnál az OK élt");
+    assert!(
+        forras.join("b.jpg").is_file(),
+        "hibás dátumnál mozgott a kép"
+    );
+
+    // hónap névvel írt dátum: az OK elfogadja, a mappa a dátummal jön létre
+    k.valaszol(UJ_DATUM_MEZO);
+    k.ctrl("a");
+    k.gepel("2024. július 5.");
+    assert_eq!(k.mezok().get_datum(), "2024. július 5.");
+    k.valaszol(UJ_OK_GOMB);
+    let uj = forras.join("Honapneves");
+    k.var("a kép átkerült a hónapneves dátumú mappába", |_| {
+        uj.join("b.jpg").is_file() && !forras.join("b.jpg").exists()
+    })?;
+    k.var("az ablak bezár", |k| k.lap() == AthelyezesLap::Nincs)?;
+    let ini = szoveg(&uj.join(".picasa.ini"))?;
+    assert!(ini.starts_with("[Picasa]\r\ndate=2024-07-05"), "{ini}");
+    Ok(())
+}
