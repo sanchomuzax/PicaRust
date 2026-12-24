@@ -1,6 +1,7 @@
 use super::{
-    bekot_inditoval, fs, lomtarba, torles_csoportok, torles_szovege, torles_vegrehajt, Indito,
-    Platform,
+    bekot_inditoval, bekot_lomtarral, fs, lomtarba, torles_csoportok, torles_szovege,
+    torles_vegrehajt, torles_vegrehajt_azonnalival, FeluletiEsemeny, Indito, LomtarFuggveny,
+    Platform, TorlesHiba,
 };
 use crate::feladat::Sorban;
 use crate::munkasok::Foto;
@@ -258,25 +259,59 @@ fn parbeszed_proba(
     ),
     String,
 > {
+    let kepek = [kep.to_path_buf()];
+    parbeszed_proba_lomtarral(gyoker, &kepek, gyorstar, iro, None, None)
+}
+fn parbeszed_proba_lomtarral(
+    gyoker: &Path,
+    kepek: &[PathBuf],
+    gyorstar: Option<PathBuf>,
+    iro: Option<Rc<crate::beallitas_tar::BeallitasIro>>,
+    lomtar_fuggveny: Option<LomtarFuggveny>,
+    felulet_ki: Option<std::sync::mpsc::Sender<FeluletiEsemeny>>,
+) -> Result<
+    (
+        Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
+        crate::AppWindow,
+        super::Orzo,
+    ),
+    String,
+> {
     let (ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
     ablak.set_size(PhysicalSize::new(1000, 680));
     let allapot = Rc::new(RefCell::new(Allapot::uj(4, Arc::new(Sorban::uj()))));
-    allapot.borrow_mut().fotok.push(Foto {
-        ut: kep.to_path_buf(),
-        meret: 4,
-        mtime_ns: 0,
-    });
-    allapot.borrow_mut().kijeloles_frissit(&[0]);
-    let (felulet_ki, _felulet_be) = std::sync::mpsc::channel();
-    let orzo = bekot_inditoval(
-        &app,
-        &allapot,
-        Platform::futo(),
-        Arc::new(SosemIndit),
-        felulet_ki,
-        Some(gyoker.join("Trash")),
-        (gyorstar, iro),
-    );
+    for kep in kepek {
+        allapot.borrow_mut().fotok.push(Foto {
+            ut: kep.clone(),
+            meret: 4,
+            mtime_ns: 0,
+        });
+    }
+    let kijeloles: Vec<usize> = (0..kepek.len()).collect();
+    allapot.borrow_mut().kijeloles_frissit(&kijeloles);
+    let (sajat_ki, _felulet_be) = std::sync::mpsc::channel();
+    let felulet_ki = felulet_ki.unwrap_or(sajat_ki);
+    let orzo = match lomtar_fuggveny {
+        Some(fuggveny) => bekot_lomtarral(
+            &app,
+            &allapot,
+            Platform::futo(),
+            Arc::new(SosemIndit),
+            felulet_ki,
+            Some(gyoker.join("Trash")),
+            (gyorstar, iro),
+            fuggveny,
+        ),
+        None => bekot_inditoval(
+            &app,
+            &allapot,
+            Platform::futo(),
+            Arc::new(SosemIndit),
+            felulet_ki,
+            Some(gyoker.join("Trash")),
+            (gyorstar, iro),
+        ),
+    };
     Ok((ablak, app, orzo))
 }
 fn varj_a_parbeszedre(app: &crate::AppWindow) {
@@ -450,6 +485,297 @@ fn a_hibaagak_es_kisero_szabalyok() -> Result<(), String> {
     assert_eq!(csoportok.len(), 2);
     assert!(csoportok[0].1 && csoportok[0].0.len() == 2);
     assert_eq!(csoportok[1], (vec![PathBuf::from("/b.jpg")], false));
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
+fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Result<(), String> {
+    let gyoker = proba_mappa("azonnali")?;
+    let kep = gyoker.join("a.jpg");
+    ir(&kep, b"jpeg")?;
+    ir(
+        &gyoker.join(".picasa.ini"),
+        b"[a.jpg]\nstar=yes\n[mas.jpg]\nstar=yes\n",
+    )?;
+    let eredetiek = gyoker.join("Originals");
+    fs::create_dir_all(&eredetiek).map_err(|e| e.to_string())?;
+    ir(&eredetiek.join("a.jpg"), b"eredeti")?;
+    ir(&eredetiek.join(".picasa.ini"), b"[a.jpg]\nstar=yes\n")?;
+    // a 15-ös válasz saját hiba: a kép nem kerülhet a lomtárba, érintetlen marad
+    let tizenot: LomtarFuggveny = Arc::new(|_, _| Err(TorlesHiba::Azonnali));
+    let (toroltek, hibak, azonnali) =
+        torles_vegrehajt_azonnalival(vec![kep.clone()], true, None, &*tizenot);
+    assert!(toroltek.is_empty() && hibak.is_empty(), "{hibak:?}");
+    assert_eq!(azonnali, [kep.clone()]);
+    assert!(kep.exists(), "a kép a kérdés előtt eltűnt");
+    // más hiba nem indít végleges törlést
+    let mas_hiba: LomtarFuggveny =
+        Arc::new(|_, _| Err(TorlesHiba::Uzenet("a lomtár nem elérhető".into())));
+    let (_, hibak, azonnali) =
+        torles_vegrehajt_azonnalival(vec![kep.clone()], true, None, &*mas_hiba);
+    assert_eq!(hibak.len(), 1);
+    assert!(azonnali.is_empty() && kep.exists());
+    let (felulet_ki, felulet_be) = std::sync::mpsc::channel();
+    let (ablak, app, _orzo) = parbeszed_proba_lomtarral(
+        &gyoker,
+        std::slice::from_ref(&kep),
+        None,
+        None,
+        Some(tizenot),
+        Some(felulet_ki),
+    )?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    let kattint = |x: f32, y: f32| {
+        let hely = LogicalPosition::new(x, y);
+        for esemeny in [
+            WindowEvent::PointerMoved { position: hely },
+            WindowEvent::PointerPressed {
+                position: hely,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position: hely,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            app.window().dispatch_event(esemeny);
+        }
+    };
+    // Esc és Enter is Mégse a külön kérdésnél
+    for billentyu in [slint::platform::Key::Escape, slint::platform::Key::Return] {
+        felulet.invoke_torles_kert();
+        varj_a_parbeszedre(&app);
+        felulet.invoke_torles_valasz(1);
+        varj_amig(|| !felulet.get_torles_azonnali());
+        assert!(
+            felulet.get_torles_azonnali(),
+            "a külön kérdés nem nyílt meg"
+        );
+        // a Mégse látható kezdeti fókusza: kék keret a gomb szélén
+        slint::platform::update_timers_and_animations();
+        ablak.request_redraw();
+        let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+        ablak.draw_if_needed(|rajzolo| {
+            rajzolo.render(&mut puffer, 1000);
+        });
+        let pixel = puffer[358 * 1000 + 603];
+        assert!(
+            pixel.b > 100 && u16::from(pixel.b) > u16::from(pixel.r) + 40,
+            "a Mégse fókusz kerete nem látszik: {pixel:?}"
+        );
+        app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: billentyu.into(),
+        });
+        app.window().dispatch_event(WindowEvent::KeyReleased {
+            text: billentyu.into(),
+        });
+        assert_eq!(
+            felulet.get_lap(),
+            AthelyezesLap::Nincs,
+            "{billentyu:?} nem zárt"
+        );
+        assert!(
+            !felulet.get_torles_azonnali() && kep.exists(),
+            "{billentyu:?} törölt"
+        );
+    }
+    for jovahagyas in [false, true] {
+        felulet.invoke_torles_kert();
+        varj_a_parbeszedre(&app);
+        felulet.invoke_torles_valasz(1);
+        varj_amig(|| !felulet.get_torles_azonnali());
+        assert!(
+            felulet.get_torles_azonnali(),
+            "a külön kérdés nem nyílt meg"
+        );
+        assert_eq!(felulet.get_cim().as_str(), "Elemek törlése");
+        assert_eq!(felulet.get_gomb().as_str(), "Törlés");
+        assert_eq!(
+            felulet.get_szoveg().as_str(),
+            "A fájl nem helyezhető át a Kukába, a program azonnal törölni fogja. Biztosan folytatja a műveletet?"
+        );
+        assert!(
+            !felulet.get_torles_emlekezo(),
+            "ne kérdezzen jelölő látszik"
+        );
+        assert!(kep.exists(), "a kép a válasz előtt eltűnt");
+        // a Mégse, illetve a Törlés gomb valódi kattintással
+        if jovahagyas {
+            kattint(553.0, 358.0);
+        } else {
+            kattint(631.0, 358.0);
+        }
+        varj_amig(|| felulet.get_lap() != AthelyezesLap::Nincs);
+        assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+        assert!(!felulet.get_torles_azonnali() && !felulet.get_torles_jelolo());
+        if jovahagyas {
+            // a jelzés a törlés legvégén jön, addigra a kísérők is rendben vannak
+            let mut kesz = Vec::new();
+            varj_amig(|| {
+                while let Ok(jel) = felulet_be.try_recv() {
+                    if let FeluletiEsemeny::TorlesKesz(utak) = jel {
+                        kesz.extend(utak);
+                    }
+                }
+                kesz.is_empty()
+            });
+            assert_eq!(kesz, [kep.clone()], "a TorlesKesz jelzés hiányzik");
+            assert!(!kep.exists(), "elfogadás után a kép nem törlődött");
+            // a kísérő törlődik, a kép saját szakasza megmarad, ahogy a PicasaPyban
+            assert!(!eredetiek.join("a.jpg").exists(), "a kísérő ott maradt");
+            let kisero_ini =
+                String::from_utf8_lossy(&olvas(&eredetiek.join(".picasa.ini"))?).into_owned();
+            assert!(!kisero_ini.contains("[a.jpg]"), "{kisero_ini}");
+            let ini = String::from_utf8_lossy(&olvas(&gyoker.join(".picasa.ini"))?).into_owned();
+            assert!(
+                ini.contains("[a.jpg]") && ini.contains("[mas.jpg]"),
+                "{ini}"
+            );
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            slint::platform::update_timers_and_animations();
+            assert!(kep.exists(), "Mégse után a kép eltűnt");
+        }
+    }
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
+fn a_dupla_kattintas_es_az_idegen_bezaras_nem_torol_veglegesen() -> Result<(), String> {
+    let gyoker = proba_mappa("azonnali-dupla")?;
+    let (a, b) = (gyoker.join("a.jpg"), gyoker.join("b.jpg"));
+    ir(&a, b"jpeg")?;
+    ir(&b, b"jpeg")?;
+    // kapcsolható lomtár: előbb 15-ös válasz, utána siker mozgatás nélkül
+    let mukodik = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let kapcsol = Arc::clone(&mukodik);
+    let lomtar: LomtarFuggveny = Arc::new(move |ut, _| {
+        if kapcsol.load(std::sync::atomic::Ordering::SeqCst) {
+            Ok(ut.to_path_buf())
+        } else {
+            Err(TorlesHiba::Azonnali)
+        }
+    });
+    let kepek = [a.clone(), b.clone()];
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, &kepek, None, None, Some(lomtar), None)?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    let kattint = |x: f32, y: f32| {
+        let hely = LogicalPosition::new(x, y);
+        for esemeny in [
+            WindowEvent::PointerMoved { position: hely },
+            WindowEvent::PointerPressed {
+                position: hely,
+                button: PointerEventButton::Left,
+            },
+            WindowEvent::PointerReleased {
+                position: hely,
+                button: PointerEventButton::Left,
+            },
+        ] {
+            app.window().dispatch_event(esemeny);
+        }
+    };
+    let kulon_kerdes = |felulet: &AthelyezesAllapot<'_>| {
+        felulet.invoke_torles_kert();
+        varj_a_parbeszedre(&app);
+        felulet.invoke_torles_valasz(1);
+        varj_amig(|| !felulet.get_torles_azonnali());
+        assert!(
+            felulet.get_torles_azonnali(),
+            "a külön kérdés nem nyílt meg"
+        );
+    };
+    kulon_kerdes(&felulet);
+    // dupla kattintás a Törlés gombra: csak az első kép törlődhet
+    kattint(553.0, 358.0);
+    kattint(553.0, 358.0);
+    varj_amig(|| a.exists());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    slint::platform::update_timers_and_animations();
+    assert!(!a.exists(), "az első kép nem törlődött");
+    assert!(b.exists(), "a dupla kattintás a második képet is törölte");
+    assert!(felulet.get_torles_azonnali(), "a második kérdés bezárult");
+    // idegen bezárás, majd új törlés működő lomtárral: sima kérdés, nem végleges ág
+    felulet.set_lap(AthelyezesLap::Nincs);
+    felulet.set_torles_jelolo(false);
+    mukodik.store(true, std::sync::atomic::Ordering::SeqCst);
+    felulet.invoke_torles_kert();
+    varj_a_parbeszedre(&app);
+    assert!(
+        !felulet.get_torles_azonnali(),
+        "a beragadt jelző a sima kérdést a végleges ágra vitte"
+    );
+    felulet.invoke_torles_valasz(1);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    slint::platform::update_timers_and_animations();
+    assert!(b.exists(), "a sima elfogadás végleg törölte a képet");
+    // másik párbeszéd alatt a külön kérdés vár, bezárása után nyílik
+    mukodik.store(false, std::sync::atomic::Ordering::SeqCst);
+    felulet.invoke_torles_kert();
+    varj_a_parbeszedre(&app);
+    felulet.invoke_torles_valasz(1);
+    felulet.set_lap(AthelyezesLap::Osszegzes);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    slint::platform::update_timers_and_animations();
+    assert!(
+        !felulet.get_torles_azonnali() && felulet.get_lap() == AthelyezesLap::Osszegzes,
+        "a külön kérdés másik párbeszédre nyílt"
+    );
+    assert!(b.exists(), "a kép a kérdés előtt eltűnt");
+    felulet.set_lap(AthelyezesLap::Nincs);
+    varj_amig(|| !felulet.get_torles_azonnali());
+    assert!(
+        felulet.get_torles_azonnali(),
+        "a külön kérdés a bezárás után sem nyílt meg"
+    );
+    kattint(631.0, 358.0);
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+    assert!(b.exists(), "Mégse után a kép eltűnt");
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
+fn a_kiszoritott_kulon_kerdes_ujra_megnyilik_es_az_exportra_var() -> Result<(), String> {
+    let gyoker = proba_mappa("azonnali-kiszoritva")?;
+    let kep = gyoker.join("a.jpg");
+    ir(&kep, b"jpeg")?;
+    let lomtar: LomtarFuggveny = Arc::new(|_, _| Err(TorlesHiba::Azonnali));
+    let kepek = std::slice::from_ref(&kep);
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, kepek, None, None, Some(lomtar), None)?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    // nyitott Exportálás ablak alatt a kérdés vár
+    felulet.invoke_torles_kert();
+    varj_a_parbeszedre(&app);
+    felulet.set_export_nyitva(true);
+    felulet.invoke_torles_valasz(1);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    slint::platform::update_timers_and_animations();
+    assert!(!felulet.get_torles_azonnali(), "az Exportálás alatt nyílt");
+    felulet.set_export_nyitva(false);
+    varj_amig(|| !felulet.get_torles_azonnali());
+    assert!(
+        felulet.get_torles_azonnali(),
+        "az Exportálás után nem nyílt"
+    );
+    // másik párbeszéd kiszorítja, majd bezárul: ugyanaz a kérdés jön vissza
+    felulet.set_torles_jelolo(false);
+    felulet.set_lap(AthelyezesLap::Osszegzes);
+    varj_amig(|| felulet.get_torles_azonnali());
+    assert!(!felulet.get_torles_azonnali(), "a jelző beragadt");
+    felulet.set_lap(AthelyezesLap::Nincs);
+    varj_amig(|| !felulet.get_torles_azonnali());
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Megerosites);
+    // Mégse után a törlés újra kérhető, a kép megvan
+    felulet.invoke_torles_valasz(0);
+    assert!(kep.exists() && felulet.get_lap() == AthelyezesLap::Nincs);
+    felulet.invoke_torles_kert();
+    varj_a_parbeszedre(&app);
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Megerosites);
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }

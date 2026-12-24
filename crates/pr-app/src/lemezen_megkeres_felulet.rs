@@ -1,6 +1,5 @@
 //! A lemezen keresés bekötése: a menüpontok és a Ctrl+Enter célpontjai, a fájlkezelő
 //! indítása háttérszálon, és a hiba a Társítás hibaablakában.
-
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::lemezen_megkeres::{
     futtat, mappankent_az_elso, Argumentumok, Celpont, Indito, Parancssor, Platform, Varakozas,
@@ -19,11 +18,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
-
+use std::time::{Duration, Instant};
 /// Milyen sűrűn nézzük meg, jött-e hiba a háttérszálról.
 const UTEM: Duration = Duration::from_millis(30);
-
 /// Amire a menüpont vagy a billentyű vonatkozik.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cel {
@@ -36,10 +33,8 @@ pub enum Cel {
     /// A jobb kattintott mappa.
     HelyiMappa,
 }
-
 impl Cel {
     const MIND: [Self; 4] = [Self::Kepek, Self::HelyiKepek, Self::Mappa, Self::HelyiMappa];
-
     /// A `MenuAllapot.lemezen-kerve` visszahívás paramétere.
     pub fn azonosito(self) -> &'static str {
         match self {
@@ -50,10 +45,8 @@ impl Cel {
         }
     }
 }
-
 /// A rendszer fájlkezelőjét elindító indító.
 struct ValodiIndito;
-
 impl Indito for ValodiIndito {
     fn indit(&self, parancs: &Parancssor) -> io::Result<Varakozas> {
         let mut folyamat = Command::new(parancs.program);
@@ -71,19 +64,16 @@ impl Indito for ValodiIndito {
         Ok(Box::new(move || gyerek.wait().map(kilepesi_kod)))
     }
 }
-
 /// Idézés nélkül adja át a sort: a szabványos idézéssel az Intéző rossz mappát nyit.
 #[cfg(windows)]
 fn nyersen(folyamat: &mut Command, sor: &OsStr) {
     use std::os::windows::process::CommandExt;
     folyamat.raw_arg(sor);
 }
-
 #[cfg(not(windows))]
 fn nyersen(folyamat: &mut Command, sor: &OsStr) {
     folyamat.arg(sor);
 }
-
 /// Jelzéssel megölt folyamatnál a jelzés ellentettje, mint a PicasaPy-ban.
 #[cfg(unix)]
 fn kilepesi_kod(allapot: ExitStatus) -> i32 {
@@ -93,17 +83,14 @@ fn kilepesi_kod(allapot: ExitStatus) -> i32 {
         .or_else(|| allapot.signal().map(|jelzes| -jelzes))
         .unwrap_or(-1)
 }
-
 #[cfg(not(unix))]
 fn kilepesi_kod(allapot: ExitStatus) -> i32 {
     allapot.code().unwrap_or(-1)
 }
-
 /// A bekötés élettartamát tartó érték: a hibákat átvevő időzítő.
 pub struct Orzo {
     _idozito: Timer,
 }
-
 pub fn bekot(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -121,7 +108,12 @@ pub fn bekot(
         (Some(gyorstar), iro),
     )
 }
-
+pub type LomtarFuggveny =
+    Arc<dyn Fn(&Path, Option<&Path>) -> Result<PathBuf, TorlesHiba> + Send + Sync>;
+type Tarolas = (
+    Option<PathBuf>,
+    Option<Rc<crate::beallitas_tar::BeallitasIro>>,
+);
 pub fn bekot_inditoval(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -129,10 +121,28 @@ pub fn bekot_inditoval(
     indito: Arc<dyn Indito>,
     felulet_ki: mpsc::Sender<FeluletiEsemeny>,
     mero_lomtar: Option<PathBuf>,
-    tarolas: (
-        Option<PathBuf>,
-        Option<Rc<crate::beallitas_tar::BeallitasIro>>,
-    ),
+    tarolas: Tarolas,
+) -> Orzo {
+    bekot_lomtarral(
+        app,
+        allapot,
+        platform,
+        indito,
+        felulet_ki,
+        mero_lomtar,
+        tarolas,
+        Arc::new(lomtarba),
+    )
+}
+pub fn bekot_lomtarral(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    platform: Platform,
+    indito: Arc<dyn Indito>,
+    felulet_ki: mpsc::Sender<FeluletiEsemeny>,
+    mero_lomtar: Option<PathBuf>,
+    tarolas: Tarolas,
+    lomtar_fuggveny: LomtarFuggveny,
 ) -> Orzo {
     let (gyorstar, iro) = tarolas;
     let (hiba_ki, hiba_be) = mpsc::channel::<String>();
@@ -165,7 +175,6 @@ pub fn bekot_inditoval(
                 mutasd_a_hibat(&app, &hiba.to_string());
             }
         });
-
     // az ablak gombja; az éles programban a Társítás ugyanezt köti be
     let gyenge = app.as_weak();
     app.global::<TarsitasAllapot>().on_hiba_bezar(move || {
@@ -174,16 +183,18 @@ pub fn bekot_inditoval(
                 .set_hiba(SharedString::default());
         }
     });
-
     let (torles_ki, torles_be) = mpsc::channel::<TorlesJel>();
     let fuggoben = Rc::new(RefCell::new(None::<TorlesCsoportok>));
     let folyamatban = Rc::new(Cell::new(false));
+    let azonnali_sor = Rc::new(RefCell::new((Vec::<PathBuf>::new(), None::<Instant>)));
     let mero_lomtar = Rc::new(mero_lomtar);
     let (gyenge, allapot_torles, ki) = (app.as_weak(), Rc::clone(allapot), torles_ki.clone());
     let mero_lomtar_kert = Rc::clone(&mero_lomtar);
     let gyorstar = Rc::new(gyorstar);
     let gyorstar_kert = Rc::clone(&gyorstar);
     let folyamatban_kert = Rc::clone(&folyamatban);
+    let azonnali_kert = Rc::clone(&azonnali_sor);
+    let lomtar_kert = Arc::clone(&lomtar_fuggveny);
     app.global::<AthelyezesAllapot>().on_torles_kert(move || {
         let Some(app) = gyenge.upgrade() else { return };
         if folyamatban_kert.get()
@@ -194,6 +205,8 @@ pub fn bekot_inditoval(
         let Ok(allapot) = allapot_torles.try_borrow() else {
             return;
         };
+        app.global::<AthelyezesAllapot>().set_torles_azonnali(false);
+        *azonnali_kert.borrow_mut() = (Vec::new(), None);
         let mut utak = allapot.kijelolt_utak();
         if app.get_nezo_nyitva() {
             let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
@@ -202,15 +215,21 @@ pub fn bekot_inditoval(
         let ki = ki.clone();
         let mero_lomtar = (*mero_lomtar_kert).clone();
         let gyorstar = (*gyorstar_kert).clone();
+        let lomtar_fuggveny = Arc::clone(&lomtar_kert);
         if !utak.is_empty() {
             folyamatban_kert.set(true);
             std::thread::spawn(move || {
-                let csoportok =
-                    torles_csoportok(utak, |ut| lomtarba_kerulhet(ut, mero_lomtar.is_some()));
+                let csoportok = torles_windows::torles_csoportok(utak, |ut| {
+                    lomtarba_kerulhet(ut, mero_lomtar.is_some())
+                });
                 let (mut kerdesek, mut jovahagyott) = (Vec::new(), Vec::new());
                 for csoport in csoportok {
                     let elnyomva = gyorstar.as_deref().is_some_and(|gyorstar| {
-                        crate::beallitas_tar::ertek(gyorstar, torles_kulcs(csoport.1)).as_deref()
+                        crate::beallitas_tar::ertek(
+                            gyorstar,
+                            torles_windows::torles_kulcs(csoport.1),
+                        )
+                        .as_deref()
                             == Some("true")
                     });
                     if elnyomva {
@@ -220,7 +239,7 @@ pub fn bekot_inditoval(
                     }
                 }
                 if kerdesek.is_empty() {
-                    torlest_indit(jovahagyott, mero_lomtar, ki);
+                    torles_windows::torlest_indit(jovahagyott, mero_lomtar, ki, &lomtar_fuggveny);
                 } else {
                     drop(ki.send(TorlesJel::Kerdes((kerdesek, jovahagyott))));
                 }
@@ -230,10 +249,41 @@ pub fn bekot_inditoval(
     let (gyenge, fuggoben_valasz, ki) = (app.as_weak(), Rc::clone(&fuggoben), torles_ki.clone());
     let mero_lomtar_valasz = Rc::clone(&mero_lomtar);
     let folyamatban_valasz = Rc::clone(&folyamatban);
+    let azonnali_valasz = Rc::clone(&azonnali_sor);
+    let lomtar_valasz = Arc::clone(&lomtar_fuggveny);
     let felulet = app.global::<AthelyezesAllapot>();
     felulet.on_torles_valasz(move |kod| {
         let Some(app) = gyenge.upgrade() else { return };
         let felulet = app.global::<AthelyezesAllapot>();
+        if felulet.get_torles_azonnali() {
+            let mut allapot = azonnali_valasz.borrow_mut();
+            if kod == 1
+                && allapot
+                    .1
+                    .is_some_and(|i| i.elapsed() < Duration::from_millis(400))
+            {
+                return;
+            }
+            let sor = &mut allapot.0;
+            if !sor.is_empty() {
+                let ut = sor.remove(0);
+                if kod == 1 {
+                    torles_windows::azonnali_torlest_indit(ut, ki.clone());
+                }
+                if sor.is_empty() {
+                    felulet.set_torles_azonnali(false);
+                    felulet.set_torles_jelolo(false);
+                    felulet.set_lap(AthelyezesLap::Nincs);
+                    if kod != 1 {
+                        folyamatban_valasz.set(false);
+                    }
+                } else {
+                    torles_windows::azonnali_kerdes_mutat(&felulet);
+                    allapot.1 = Some(Instant::now());
+                }
+            }
+            return;
+        }
         let fuggoben = fuggoben_valasz.borrow_mut().take();
         if let Some((mut kerdesek, mut jovahagyott)) = fuggoben {
             let (utak, lomtar) = kerdesek.remove(0);
@@ -241,7 +291,7 @@ pub fn bekot_inditoval(
                 if felulet.get_torles_ne_kerdezzen() {
                     if let Some(iro) = &iro {
                         iro.ment(vec![(
-                            torles_kulcs(lomtar),
+                            torles_windows::torles_kulcs(lomtar),
                             crate::mappalista_nezet::TaroltErtek::Logikai(true),
                         )]);
                     }
@@ -250,16 +300,22 @@ pub fn bekot_inditoval(
             }
             felulet.set_torles_ne_kerdezzen(false);
             if let Some((utak, lomtar)) = kerdesek.first() {
-                kerdes_mutat(&felulet, utak.len(), *lomtar);
+                torles_windows::kerdes_mutat(&felulet, utak.len(), *lomtar);
                 *fuggoben_valasz.borrow_mut() = Some((kerdesek, jovahagyott));
                 return;
             }
+            felulet.set_torles_azonnali(false);
             felulet.set_torles_jelolo(false);
             felulet.set_lap(AthelyezesLap::Nincs);
             if jovahagyott.is_empty() {
                 folyamatban_valasz.set(false);
             } else {
-                torlest_indit(jovahagyott, (*mero_lomtar_valasz).clone(), ki.clone());
+                torles_windows::torlest_indit(
+                    jovahagyott,
+                    (*mero_lomtar_valasz).clone(),
+                    ki.clone(),
+                    &lomtar_valasz,
+                );
             }
         }
     });
@@ -273,35 +329,45 @@ pub fn bekot_inditoval(
         }
         while let Ok(jel) = torles_be.try_recv() {
             match jel {
-                TorlesJel::Kesz(toroltek, uzenet) => {
-                    folyamatban_idozito.set(false);
+                TorlesJel::Kesz(toroltek, uzenet, azonnali) => {
                     if !toroltek.is_empty() {
                         drop(felulet_ki.send(FeluletiEsemeny::TorlesKesz(toroltek)));
                     }
                     uzenet.iter().for_each(|u| mutasd_a_hibat(&app, u));
+                    if azonnali.is_empty() {
+                        folyamatban_idozito.set(false);
+                    } else {
+                        // képenként külön kérdés; másik párbeszéd alatt vár a bezárásáig
+                        azonnali_sor.borrow_mut().0.extend(azonnali);
+                    }
                 }
                 TorlesJel::Kerdes(csoportok) => {
                     let (utak, lomtar) = &csoportok.0[0];
                     let f = app.global::<AthelyezesAllapot>();
                     if f.get_lap() != AthelyezesLap::Nincs {
+                        f.set_torles_azonnali(false);
+                        f.set_torles_jelolo(false);
                         folyamatban_idozito.set(false);
                         continue;
                     }
-                    kerdes_mutat(&f, utak.len(), *lomtar);
+                    torles_windows::kerdes_mutat(&f, utak.len(), *lomtar);
                     *fuggoben.borrow_mut() = Some(csoportok);
                 }
             }
         }
+        let f = app.global::<AthelyezesAllapot>();
+        if torles_windows::azonnali_kerdes_nyilhat(&f) && !azonnali_sor.borrow().0.is_empty() {
+            torles_windows::azonnali_kerdes_mutat(&f);
+            azonnali_sor.borrow_mut().1 = None;
+        }
     });
     Orzo { _idozito: idozito }
 }
-
 fn mutasd_a_hibat(app: &AppWindow, uzenet: &str) {
     let ablak = app.global::<TarsitasAllapot>();
     ablak.set_hiba_cim(HIBAABLAK_CIM.magyar.into());
     ablak.set_hiba(uzenet.into());
 }
-
 fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<Celpont> {
     let Ok(allapot) = allapot.try_borrow() else {
         return Vec::new();
@@ -319,7 +385,6 @@ fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<C
     };
     mappa.into_iter().map(Celpont::Mappa).collect()
 }
-
 /// A nézőben a mutatott kép, különben a kijelöltek; mappánként az első.
 fn kepek(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<Celpont> {
     let ut = |id: usize| allapot.fotok.get(id).map(|foto| foto.ut.clone());
@@ -336,7 +401,6 @@ fn kepek(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<C
         .map(Celpont::Kep)
         .collect()
 }
-
 /// Az oldalsáv aktív mappasora.
 fn megnyitott_mappa(app: &AppWindow) -> Option<PathBuf> {
     let sor = usize::try_from(app.get_aktiv_mappa()).ok()?;
@@ -345,68 +409,10 @@ fn megnyitott_mappa(app: &AppWindow) -> Option<PathBuf> {
         .filter(|elem| elem.fajta == "folder")
         .map(|elem| PathBuf::from(elem.ut.as_str()))
 }
-pub fn torles_szovege(db: usize, lomtar: bool) -> (&'static str, String, &'static str) {
-    let (uzenet, gomb) = match (lomtar, db <= 1) {
-        (true, true) => ("Biztosan a Kukába szeretné küldeni a kijelölt fájlt? (Így az összes olyan albumból is el fog tűnni, amelyben eddig látható volt.)".into(), "Kép törlése"),
-        (true, false) => (format!("Biztosan a Kukába szeretné küldeni a(z) {db} kijelölt elemet?\n(Így az összes olyan albumból is el fognak tűnni, amelyben eddig láthatók voltak.)"), "Elemek törlése"),
-        (false, true) => ("Biztosan végleg törli a kijelölt fájlt? (A művelet nem vonható vissza.)".into(), "Fájl törlése"),
-        (false, false) => (format!("Biztosan törli a kijelölt {db} fájlt? (A művelet nem vonható vissza.)"), "Fájlok törlése"),
-    };
-    ("Elemek törlése", uzenet, gomb)
-}
 type TorlesCsoportok = (Vec<(Vec<PathBuf>, bool)>, Vec<(Vec<PathBuf>, bool)>);
 enum TorlesJel {
     Kerdes(TorlesCsoportok),
-    Kesz(Vec<PathBuf>, Option<String>),
-}
-fn torles_csoportok(
-    utak: Vec<PathBuf>,
-    van_lomtar: impl Fn(&Path) -> bool,
-) -> Vec<(Vec<PathBuf>, bool)> {
-    let (mut lomtaros, mut vegleges) = (Vec::new(), Vec::new());
-    for ut in utak {
-        if van_lomtar(&ut) {
-            lomtaros.push(ut)
-        } else {
-            vegleges.push(ut)
-        }
-    }
-    [(lomtaros, true), (vegleges, false)]
-        .into_iter()
-        .filter(|(u, _)| !u.is_empty())
-        .collect()
-}
-fn kerdes_mutat(f: &AthelyezesAllapot<'_>, db: usize, lomtar: bool) {
-    let (cim, uzenet, gomb) = torles_szovege(db, lomtar);
-    f.set_cim(cim.into());
-    f.set_szoveg(uzenet.into());
-    f.set_gomb(gomb.into());
-    f.set_torles_ne_kerdezzen(false);
-    f.set_torles_jelolo(true);
-    f.set_lap(AthelyezesLap::Megerosites);
-}
-fn torles_kulcs(lomtar: bool) -> &'static str {
-    if lomtar {
-        "confirm/delete/remember"
-    } else {
-        "confirm/deletePermanently/remember"
-    }
-}
-fn torlest_indit(
-    csoportok: Vec<(Vec<PathBuf>, bool)>,
-    gyoker: Option<PathBuf>,
-    ki: mpsc::Sender<TorlesJel>,
-) {
-    std::thread::spawn(move || {
-        let (mut toroltek, mut hibak) = (Vec::new(), Vec::new());
-        for (utak, lomtar) in csoportok {
-            let (t, h) = torles_vegrehajt(utak, lomtar, gyoker.clone());
-            toroltek.extend(t);
-            hibak.extend(h);
-        }
-        let uzenet = (!hibak.is_empty()).then(|| hibak.join("\n"));
-        drop(ki.send(TorlesJel::Kesz(toroltek, uzenet)));
-    });
+    Kesz(Vec<PathBuf>, Option<String>, Vec<PathBuf>),
 }
 #[cfg(unix)]
 fn nev_bajtok(nev: &OsStr) -> Vec<u8> {
@@ -528,14 +534,19 @@ fn lomtarba_kerulhet(ut: &Path, mero_lomtar: bool) -> bool {
     mero_lomtar || cfg!(windows) || lomtar_gyoker(ut).is_some()
 }
 /// A kép saját `.picasa.ini` szakasza megmarad (PicasaPy): visszaállításkor a csillag is visszatér.
-fn kep_torlese(ut: &Path, lomtar: bool, gyoker: Option<&Path>) -> Result<Option<String>, String> {
+fn kep_torlese(
+    ut: &Path,
+    lomtar: bool,
+    gyoker: Option<&Path>,
+    lomtar_fuggveny: &dyn Fn(&Path, Option<&Path>) -> Result<PathBuf, TorlesHiba>,
+) -> Result<Option<String>, TorlesHiba> {
     let kiserok = kiserok(ut);
     if lomtar && gyoker.is_none() && cfg!(windows) {
         // a rendszer lomtárból nincs visszaút: előbb a kép, utána a kísérők
-        lomtarba(ut, None).map_err(|hiba| hiba.to_string())?;
+        lomtar_fuggveny(ut, None)?;
         let (maradtak, elmentek): (Vec<PathBuf>, Vec<PathBuf>) = kiserok
             .into_iter()
-            .partition(|k| lomtarba(k, None).is_err());
+            .partition(|k| lomtar_fuggveny(k, None).is_err());
         ini_szakaszok_torlese(&elmentek);
         ures_mappak_takaritasa(&[maradtak.clone(), elmentek].concat());
         return Ok((!maradtak.is_empty()).then(|| ott_maradt_uzenet(&maradtak)));
@@ -544,7 +555,7 @@ fn kep_torlese(ut: &Path, lomtar: bool, gyoker: Option<&Path>) -> Result<Option<
         let mut elvittek: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut eredmeny = Ok(());
         for kisero in &kiserok {
-            match lomtarba(kisero, gyoker) {
+            match lomtar_fuggveny(kisero, gyoker) {
                 Ok(cel) => elvittek.push((kisero.clone(), cel)),
                 Err(hiba) => {
                     eredmeny = Err(hiba);
@@ -553,7 +564,7 @@ fn kep_torlese(ut: &Path, lomtar: bool, gyoker: Option<&Path>) -> Result<Option<
             }
         }
         if eredmeny.is_ok() {
-            eredmeny = lomtarba(ut, gyoker).map(|_| ());
+            eredmeny = lomtar_fuggveny(ut, gyoker).map(|_| ());
         }
         if let Err(hiba) = eredmeny {
             let mut maradtak = Vec::new();
@@ -573,7 +584,7 @@ fn kep_torlese(ut: &Path, lomtar: bool, gyoker: Option<&Path>) -> Result<Option<
                 }
             }
             if maradtak.is_empty() {
-                return Err(hiba.to_string());
+                return Err(hiba);
             }
             let hol: Vec<String> = maradtak
                 .iter()
@@ -583,17 +594,17 @@ fn kep_torlese(ut: &Path, lomtar: bool, gyoker: Option<&Path>) -> Result<Option<
                 .iter()
                 .map(|(e, _)| e.display().to_string())
                 .collect();
-            return Err(format!(
+            return Err(TorlesHiba::Uzenet(format!(
                 "{hiba} FIGYELEM: a kép nem került a lomtárba, a hozzá tartozó megőrzött változatot viszont már nem sikerült onnan visszahozni. A lomtárban maradt: {}. Amíg nincs a kép mellett, a „Vissza az eredetihez” nem talál semmit, és ha ÚJRA MENTI a képet, a program a mostani, szerkesztett állapotot fogja eredetinek tekinteni - az érintetlen változat véglegesen elveszne. Ne mentse újra a képet, amíg ezt a fájlt a lomtárból vissza nem állította ide: {}.",
                 hol.join(", "),
                 honnan.join(", ")
-            ));
+            )));
         }
         ini_szakaszok_torlese(&kiserok);
         ures_mappak_takaritasa(&kiserok);
         return Ok(None);
     }
-    fs::remove_file(ut).map_err(|hiba| format!("{}: {hiba}", ut.display()))?;
+    fs::remove_file(ut).map_err(|hiba| TorlesHiba::Uzenet(format!("{}: {hiba}", ut.display())))?;
     let maradtak: Vec<PathBuf> = kiserok
         .iter()
         .filter(|kisero| fs::remove_file(kisero).is_err())
@@ -607,28 +618,6 @@ fn kep_torlese(ut: &Path, lomtar: bool, gyoker: Option<&Path>) -> Result<Option<
     ini_szakaszok_torlese(&elmentek);
     ures_mappak_takaritasa(&kiserok);
     Ok((!maradtak.is_empty()).then(|| ott_maradt_uzenet(&maradtak)))
-}
-pub fn torles_vegrehajt(
-    utak: Vec<PathBuf>,
-    lomtar: bool,
-    gyoker: Option<PathBuf>,
-) -> (Vec<PathBuf>, Vec<String>) {
-    let mut toroltek = Vec::new();
-    let mut hibak = Vec::new();
-    for ut in &utak {
-        if !ut.exists() {
-            hibak.push(format!("A fájl nem létezik: {}", ut.display()));
-            continue;
-        }
-        match kep_torlese(ut, lomtar, gyoker.as_deref()) {
-            Ok(uzenet) => {
-                toroltek.push(ut.clone());
-                hibak.extend(uzenet);
-            }
-            Err(uzenet) => hibak.push(uzenet),
-        }
-    }
-    (toroltek, hibak)
 }
 #[cfg(unix)]
 fn eszkoz(ut: &Path) -> Option<u64> {
@@ -733,9 +722,9 @@ fn torles_datuma() -> String {
     let (ora, perc, masodperc) = (n / 3600, (n % 3600) / 60, n % 60);
     format!("{ev:04}-{honap:02}-{nap:02}T{ora:02}:{perc:02}:{masodperc:02}")
 }
-pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> io::Result<PathBuf> {
+pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> Result<PathBuf, TorlesHiba> {
     if !ut.exists() {
-        return Err(io::ErrorKind::NotFound.into());
+        return Err(io::Error::from(io::ErrorKind::NotFound).into());
     }
     #[cfg(windows)]
     if gyoker.is_none() {
@@ -743,12 +732,13 @@ pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> io::Result<PathBuf> {
     }
     let lomtar = match gyoker {
         Some(gyoker) => gyoker.to_path_buf(),
-        None => lomtar_gyoker(ut)
-            .ok_or_else(|| io::Error::other(format!("Nincs elérhető lomtár: {}", ut.display())))?,
+        None => lomtar_gyoker(ut).ok_or_else(|| {
+            TorlesHiba::Uzenet(format!("Nincs elérhető lomtár: {}", ut.display()))
+        })?,
     };
     let (fajlok, info_mappa) = (lomtar.join("files"), lomtar.join("info"));
-    fs::create_dir_all(&fajlok)?;
-    fs::create_dir_all(&info_mappa)?;
+    fs::create_dir_all(&fajlok).map_err(TorlesHiba::from)?;
+    fs::create_dir_all(&info_mappa).map_err(TorlesHiba::from)?;
     let nev_os = ut.file_name().unwrap_or_default();
     let nev = nev_os.to_string_lossy().into_owned();
     let abszolut = ut.canonicalize().unwrap_or_else(|_| ut.to_path_buf());
@@ -779,7 +769,7 @@ pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> io::Result<PathBuf> {
         match letrehozas {
             Ok(()) => break (cel, info),
             Err(hiba) if hiba.kind() == io::ErrorKind::AlreadyExists => sorszam += 1,
-            Err(hiba) => return Err(hiba),
+            Err(hiba) => return Err(hiba.into()),
         }
     };
     let mozgatas = mozgat(ut, &cel);
@@ -788,7 +778,7 @@ pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> io::Result<PathBuf> {
     }
     if let Err(hiba) = mozgatas {
         let _ = fs::remove_file(&info);
-        return Err(hiba);
+        return Err(hiba.into());
     }
     Ok(cel)
 }
@@ -797,3 +787,8 @@ pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> io::Result<PathBuf> {
 mod torles_tesztek;
 #[path = "lemezen_torles_windows.rs"]
 mod torles_windows;
+use torles_windows::TorlesHiba;
+#[cfg(test)]
+use torles_windows::{
+    torles_csoportok, torles_szovege, torles_vegrehajt, torles_vegrehajt_azonnalival,
+};
