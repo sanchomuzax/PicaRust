@@ -265,12 +265,14 @@ export component SzovegReteg inherits Rectangle {
             property <length> eltolas-x: SzovegAllapot.forgatas != 0 ? 0px
                 : SzovegAllapot.igazitas == 1 ? -root.rajz.doboz-szel * 0.5px
                 : SzovegAllapot.igazitas == 2 ? -root.rajz.doboz-szel * 1px : 0px;
-            // elforgatva az álló mező nem fogja a kattintást (a képen kívül
-            // áll), a billentyűzet viszont továbbra is ide ír
-            x: root.forgatott ? -10000px : root.horgony-x + self.eltolas-x - root.festett-x;
-            y: root.horgony-y - root.festett-y;
-            width: max(2px, root.rajz.doboz-szel * 1px + 4px);
-            height: max(self.betu * 1.4, root.rajz.doboz-mag * 1px + 4px);
+            // elforgatva az álló mező nem fogja a kattintást: a kép sarkának
+            // egyetlen képpontja. Kívülre nem tehető, mert a Slint a nem
+            // látszó mezőtől elveszi a billentyűzetet.
+            x: root.forgatott ? 0px : root.horgony-x + self.eltolas-x - root.festett-x;
+            y: root.forgatott ? 0px : root.horgony-y - root.festett-y;
+            width: root.forgatott ? 1px : max(2px, root.rajz.doboz-szel * 1px + 4px);
+            height: root.forgatott ? 1px
+                : max(self.betu * 1.4, root.rajz.doboz-mag * 1px + 4px);
             single-line: false;
             wrap: no-wrap;
             text <=> SzovegAllapot.tartalom;

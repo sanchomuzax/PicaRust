@@ -285,6 +285,63 @@ fn tdd725_fogantyuval_forgatas_tapadassal_az_inibe_es_ujratoltve_ugyanott() -> R
 }
 
 #[test]
+fn tdd725_forgatott_felirat_gepelheto_huzhato_es_visszaforgatva_ujra_allo() -> Result<(), String> {
+    let m = minta("725-vissza", &[blokk("Forgatas", 0.4, 0.3, 48.0)])?;
+    let (album, ini, fotok) = (m.album.clone(), m.ini.clone(), m.fotok.clone());
+    futtat(move || {
+        let (mut p, _) = nyit(&album, &fotok)?;
+        let kozep = kek_keret(&p.rajzol())?.kozep();
+        forgat(&mut p, kozep, 0.0, 90.0);
+
+        // Forgatva a széle húzható: a felirat vele megy, a szöge marad.
+        let keret = kek_keret(&p.rajzol())?;
+        let (_, _, x, y, _) = allapot(&p);
+        let szele = (keret.bal + 3.0, keret.kozep().1 + 60.0);
+        let utvonal = [
+            szele,
+            (szele.0 + 20.0, szele.1 + 10.0),
+            (szele.0 + 40.0, szele.1 + 20.0),
+        ];
+        huzas_gombbal(&mut p, &utvonal, PointerEventButton::Left);
+        let (_, kijelolt, x2, y2, szog) = allapot(&p);
+        assert!(
+            kijelolt && x2 > x && y2 > y,
+            "a húzás elvitte: {x},{y} -> {x2},{y2}"
+        );
+        kozel(szog, std::f32::consts::FRAC_PI_2, 1e-4, "a szög marad");
+        let uj = kek_keret(&p.rajzol())?;
+        kozel(
+            uj.kozep().0,
+            keret.kozep().0 + 40.0,
+            1.5,
+            "elhúzott keret x",
+        );
+        kozel(
+            uj.kozep().1,
+            keret.kozep().1 + 20.0,
+            1.5,
+            "elhúzott keret y",
+        );
+
+        // Forgatva is ide ír a billentyűzet.
+        super::szoveg_751::gepel(&mut p, "ZZ");
+        let (tartalom, ..) = allapot(&p);
+        assert!(
+            tartalom.contains("ZZ") && tartalom.len() == 10,
+            "{tartalom}"
+        );
+
+        // Kicsit túlhúzva az egyenesnél: a szög nulla, nem teljes fordulat.
+        let kozep = kek_keret(&p.rajzol())?.kozep();
+        forgat(&mut p, kozep, 90.0, -1.0);
+        assert_eq!(allapot(&p).4, 0.0, "a visszaforgatott felirat álló");
+        alkalmaz(&mut p)?;
+        assert_eq!(ini_blokkok(&ini)?[0].forgatas, 0.0);
+        Ok(())
+    })
+}
+
+#[test]
 fn tdd725_jobb_gombbal_nem_forog_ugyanott_bal_gombbal_igen() -> Result<(), String> {
     let m = minta("725-gombok", &[blokk("Forgatas", 0.4, 0.3, 48.0)])?;
     let (album, fotok) = (m.album.clone(), m.fotok.clone());

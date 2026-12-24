@@ -31,9 +31,16 @@ fn puha_tapadas(fok: f64, periodus: f64, turessel: f64) -> f64 {
     tobbszoros * periodus + atmenet.clamp(0.0, periodus)
 }
 
-/// A húzás nyers szöge (radián) a PicasaPy két egymás utáni tapadásával.
+/// A húzás nyers szöge (radián) a PicasaPy két egymás utáni tapadásával. A
+/// teljes fordulat nulla: az egyenesbe visszaforgatott felirat újra álló.
 fn huzas_szoge(nyers: f64) -> f64 {
-    puha_tapadas(puha_tapadas(nyers.to_degrees(), 45.0, 7.0), 15.0, 3.0).to_radians()
+    let fok = puha_tapadas(puha_tapadas(nyers.to_degrees(), 45.0, 7.0), 15.0, 3.0);
+    let fordulat = fok.rem_euclid(360.0);
+    if fordulat.min(360.0 - fordulat) < 1e-6 {
+        0.0
+    } else {
+        fok.to_radians()
+    }
 }
 
 /// Egy felirat doboza a kirajzolt kép képpontjaiban.
@@ -243,6 +250,9 @@ mod tesztek {
             (88.0, 90.0),
             (-90.0, 270.0),
             (400.0, 405.0),
+            // teljes fordulat: a PicasaPy 360-at tárol, nálunk ez az álló felirat
+            (-0.5, 0.0),
+            (359.0, 0.0),
         ] {
             let kapott = huzas_szoge(f64::to_radians(nyers)).to_degrees();
             assert!((kapott - vart).abs() < 1e-9, "{nyers}: {kapott}");
