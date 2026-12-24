@@ -200,6 +200,51 @@ fn minosegfokozatok_es_hibaagak() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+fn automatikus_minoseg_a_forras_tablait_koveti() -> Result<(), String> {
+    // A PicasaPy futtatásával mérve: Automatikus fokozatban átméretezéskor
+    // is a forrás táblái kerülnek a kimenetre, 50-es és 95-ös forrásnál
+    // is. Normál fokozatban a 85 táblái állnak elő, PNG forrásnál az
+    // Automatikus is a 85-re esik vissza.
+    let tar = Tar::uj("automatikus")?;
+    let mut mag = 11u32;
+    let zaj = RgbImage::from_fn(640, 480, |_, _| {
+        mag = mag.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        image::Rgb([(mag >> 24) as u8, (mag >> 16) as u8, (mag >> 8) as u8])
+    });
+    for minoseg in [50u8, 95] {
+        let nev = format!("forras{minoseg}.jpg");
+        let mut forras_bajtok = Vec::new();
+        JpegEncoder::new_with_quality(&mut forras_bajtok, minoseg)
+            .encode_image(&zaj)
+            .map_err(|e| e.to_string())?;
+        fs::write(tar.f(&nev), &forras_bajtok).map_err(|e| e.to_string())?;
+        let cel = tar.0.join(format!("cel{minoseg}"));
+        let j = fut(&tar, &[&nev], &cel, &merettel(320));
+        assert!(j.hibas.is_empty(), "{:?}", j.okok);
+        let ki = bajtok(&cel.join(&nev))?;
+        assert_eq!(meret(&cel.join(&nev))?, (320, 240));
+        assert_eq!(jpeg_tablak(&ki), jpeg_tablak(&forras_bajtok), "{minoseg}");
+        assert_eq!(forras_minoseg(&tar.f(&nev)), Some(minoseg));
+    }
+    let mut b = merettel(320);
+    b.fokozat = Normal;
+    let cel = tar.0.join("cel-normal");
+    fut(&tar, &["forras50.jpg"], &cel, &b);
+    let ki = bajtok(&cel.join("forras50.jpg"))?;
+    assert_ne!(
+        jpeg_tablak(&ki),
+        jpeg_tablak(&bajtok(&tar.f("forras50.jpg"))?)
+    );
+    zaj.save(tar.f("zaj.png")).map_err(|e| e.to_string())?;
+    assert_eq!(forras_minoseg(&tar.f("zaj.png")), None);
+    let cel = tar.0.join("cel-png");
+    fut(&tar, &["zaj.png"], &cel, &merettel(320));
+    let png_ki = bajtok(&cel.join("zaj.jpg"))?;
+    assert_eq!(jpeg_tablak(&png_ki), jpeg_tablak(&ki));
+    Ok(())
+}
+
 fn szegmens(marker: u8, torzs: &[u8]) -> Vec<u8> {
     let mut ki = vec![0xFF, marker];
     ki.extend_from_slice(&u16::try_from(torzs.len() + 2).unwrap_or(0).to_be_bytes());
