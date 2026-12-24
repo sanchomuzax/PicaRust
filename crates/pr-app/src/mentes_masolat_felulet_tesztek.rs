@@ -366,6 +366,40 @@ fn a_bezaro_x_eltunteti_az_ertesitot_es_nem_ugrik() -> Result<(), String> {
     assert!(nyito.borrow().mutatott.is_empty(), "az X mappát is váltott");
     Ok(())
 }
+
+#[test]
+fn a_zold_savra_kattintva_az_ertesito_marad_es_a_racs_nem_valtozik() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, _) = proba("zold-sav", valaszto)?;
+    let nyito = Rc::new(RefCell::new(Mappanyito::default()));
+    bekot_megnyitas(&proba.1, &proba.4, &nyito);
+    ertesitot_ker(&proba)?;
+    let elotte = (
+        proba.1.get_fokuszalt_kep(),
+        proba.1.get_van_foto_kijeloles(),
+    );
+
+    // a zöld sáv és a fogantyú alatti üres rész nem vezérlő, de a kattintást elnyeli
+    kattint_a_cellan(&proba, 6.0, 22.0);
+    kattint_a_cellan(&proba, 236.0, 38.0);
+
+    let ertesito = proba.1.global::<HibasavAllapot>();
+    assert!(
+        !ertesito.get_mentesi_ertesites().is_empty(),
+        "a nem kattintható rész bezárta az értesítőt"
+    );
+    assert!(
+        nyito.borrow().mutatott.is_empty(),
+        "a zöld sáv mappát váltott"
+    );
+    let utana = (
+        proba.1.get_fokuszalt_kep(),
+        proba.1.get_van_foto_kijeloles(),
+    );
+    assert_eq!(elotte, utana, "a kattintás átment az alatta lévő rácsra");
+    Ok(())
+}
+
 #[test]
 fn a_mentes_maskent_a_felkinallt_nevet_adja_es_a_valasztott_celba_ment() -> Result<(), String> {
     let latott: Arc<Mutex<Vec<(PathBuf, ThreadId)>>> = Arc::default();
