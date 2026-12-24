@@ -38,6 +38,8 @@ pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
 pub(crate) const KULCS_CELLA_MERET: &str = "view/thumbScale";
 /// A rejtett gyűjtemény tárolt jelszólenyomata.
 pub(crate) const KULCS_REJTETT_JELSZO: &str = "view/hiddenPasswordHash";
+/// A legutóbb megnyitott mappa kulcsa (PicasaPy `session/lastFolder`, #735).
+pub(crate) const KULCS_UTOLSO_MAPPA: &str = "session/lastFolder";
 /// A színválasztó öt legutóbbi színének QSettings-kulcsai.
 pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
     "picker/mru_0",
@@ -64,6 +66,7 @@ pub struct TaroltMappalistaAdat {
     pub(crate) rejtett_jelszo_lenyomat: Option<String>,
     pub(crate) cella_meret: Option<String>,
     pub(crate) szin_mru: [Option<String>; 5],
+    pub(crate) utolso_mappa: Option<String>,
 }
 
 impl TaroltMappalistaAdat {
@@ -157,6 +160,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_REJTETT_KEPEK => adat.rejtettek_latszanak = Some(ertek),
             KULCS_REJTETT_JELSZO => adat.rejtett_jelszo_lenyomat = Some(ertek),
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
+            KULCS_UTOLSO_MAPPA => adat.utolso_mappa = Some(ertek),
             _ => {}
         }
     }

@@ -349,6 +349,9 @@ impl Kezelo {
             drop((a, ok));
             self.kijeloles_kozzetetele(app);
         }
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .visszaallitas(app, &self.allapot, self.kesz_az_indulas());
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
