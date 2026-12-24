@@ -547,6 +547,9 @@ fn masol(forras: &Path, cel: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[path = "exportalas_felirat_tesztek.rs"]
+mod felirat_tesztek;
+#[cfg(test)]
 #[path = "exportalas_lanc_tesztek.rs"]
 mod lanc_tesztek;
 #[cfg(test)]
