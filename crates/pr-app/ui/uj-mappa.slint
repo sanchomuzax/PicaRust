@@ -351,6 +351,8 @@ export component UjMappaParbeszed inherits FocusScope {
         height: 24px;
         felirat: "OK";
         szoveg-lejjebb: 1px;
+        // hibás dátumnál letiltva, ahogy a PicasaPy `enabled: root._dateValid` kötése
+        engedelyezett: root.datum-jo;
         kattintva => { root.ok(); }
     }
     Gomb {
