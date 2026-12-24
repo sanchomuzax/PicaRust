@@ -562,3 +562,162 @@ fn szoveg_ini_hibanal_az_elozo_felirat_nem_marad() -> Result<(), String> {
     .join()
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
+
+#[test]
+fn szoveg_felirat_kattintassal_kijelolheto_es_huzassal_mozgathato() -> Result<(), String> {
+    use pr_render::lanc::szoveg::{sorosit, SzovegBlokk, SzovegErtek};
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("725-kijeloles")?;
+    let album = alap.0.join("album");
+    let ini = album.join(".picasa.ini");
+    let minta = RgbImage::from_pixel(720, 500, Rgb([40, 80, 120]));
+    let foto = foto_iras(&album.join("kep-0.png"), &minta, ImageFormat::Png)?;
+    let mut masodik = SzovegBlokk::uj("Második".to_owned(), 0.5, 0.3);
+    masodik.meret = 48.0 / 360.0;
+    let mut elso = SzovegBlokk::uj("Első".to_owned(), 0.3, 0.6);
+    elso.meret = 48.0 / 360.0;
+    std::fs::write(
+        &ini,
+        format!(
+            "[kep-0.png]\ntext={}\ntextactive=1\n",
+            sorosit(&[elso, masodik])
+        ),
+    )
+    .map_err(|h| h.to_string())?;
+    let eredeti_ini = std::fs::read(&ini).map_err(|h| h.to_string())?;
+    let album_klon = album.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album_klon, &[foto])?;
+        let _ = p.rajzol();
+        let cella = crate::elrendezes::cella_kiosztott_szelesseg(722.0, 144.0);
+        p.dupla_kattint(272.0 + cella / 2.0, 306.0);
+        p.varj("nagy kép", |p| {
+            p.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        panelt_nyit(&mut p)?;
+        assert_eq!(
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom()
+                .as_str(),
+            "Első"
+        );
+        // A felső, fehér felirat képpontjaira kattintva a második blokk
+        // lesz a kijelölt, nem új felirat készül.
+        let kep = p.rajzol();
+        let felso = kep
+            .enumerate_pixels()
+            .filter(|(x, y, szin)| *x > 300 && *y < 340 && szin.0 == [255, 255, 255])
+            .map(|(x, y, _)| (x as f32, y as f32))
+            .fold((0.0f32, 0.0f32, 0.0f32), |(sx, sy, n), (x, y)| {
+                (sx + x, sy + y, n + 1.0)
+            });
+        assert!(felso.2 > 20.0, "a második felirat fehér képpontjai");
+        let (cx, cy) = (felso.0 / felso.2, felso.1 / felso.2);
+        p.kattint(cx, cy);
+        let globalis = p.app.global::<crate::SzovegAllapot>();
+        assert_eq!(globalis.get_tartalom().as_str(), "Második");
+        assert!((globalis.get_x() - 0.5).abs() < 0.01);
+        assert!((globalis.get_y() - 0.3).abs() < 0.01);
+        // A keret felső sávjából indulva húzva mozgatható, több egymás utáni
+        // mozgás eseménnyel: a teljes elmozdulás jár, nem a fele.
+        // A Mégse a mozgatást is visszavonja.
+        let kep = p.rajzol();
+        let keret: Vec<(f32, f32)> = kep
+            .enumerate_pixels()
+            .filter(|(_, _, szin)| szin.0 == [74, 144, 226])
+            .map(|(x, y, _)| (x as f32, y as f32))
+            .collect();
+        assert!(!keret.is_empty(), "a kijelölt felirat kerete látszik");
+        let felso_y = keret.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+        let sav_x = keret
+            .iter()
+            .filter(|p| p.1 == felso_y)
+            .map(|p| p.0)
+            .sum::<f32>()
+            / keret.iter().filter(|p| p.1 == felso_y).count() as f32;
+        let w = p.app.window();
+        let kezdo = LogicalPosition::new(sav_x, felso_y + 2.0);
+        w.dispatch_event(WindowEvent::PointerMoved { position: kezdo });
+        w.dispatch_event(WindowEvent::PointerPressed {
+            position: kezdo,
+            button: PointerEventButton::Left,
+        });
+        for lepes in [10.0f32, 20.0, 30.0, 40.0] {
+            w.dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(sav_x + lepes, felso_y + 2.0 + lepes),
+            });
+            p.kezelo.utem(&p.app);
+        }
+        w.dispatch_event(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(sav_x + 40.0, felso_y + 42.0),
+            button: PointerEventButton::Left,
+        });
+        p.kezelo.utem(&p.app);
+        let mozgatott = p.app.global::<crate::SzovegAllapot>();
+        assert!(
+            mozgatott.get_x() > 0.55 && mozgatott.get_x() < 0.59,
+            "40 képpont húzás teljes elmozdulást ad: {}",
+            mozgatott.get_x()
+        );
+        assert!(mozgatott.get_y() > 0.35);
+        p.kattint(192.0, 486.0);
+        assert_eq!(std::fs::read(&ini).map_err(|h| h.to_string())?, eredeti_ini);
+        // Újra kijelölve és húzva az Alkalmaz az új helyzetet menti,
+        // a másik blokk változatlan marad.
+        panelt_nyit(&mut p)?;
+        let kep = p.rajzol();
+        let felso = kep
+            .enumerate_pixels()
+            .filter(|(x, y, szin)| *x > 300 && *y < 340 && szin.0 == [255, 255, 255])
+            .map(|(x, y, _)| (x as f32, y as f32))
+            .fold((0.0f32, 0.0f32, 0.0f32), |(sx, sy, n), (x, y)| {
+                (sx + x, sy + y, n + 1.0)
+            });
+        let (cx, cy) = (felso.0 / felso.2, felso.1 / felso.2);
+        p.kattint(cx, cy);
+        assert_eq!(
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom()
+                .as_str(),
+            "Második"
+        );
+        let kep = p.rajzol();
+        let keret: Vec<(f32, f32)> = kep
+            .enumerate_pixels()
+            .filter(|(_, _, szin)| szin.0 == [74, 144, 226])
+            .map(|(x, y, _)| (x as f32, y as f32))
+            .collect();
+        let felso_y = keret.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+        let sav_x = keret
+            .iter()
+            .filter(|p| p.1 == felso_y)
+            .map(|p| p.0)
+            .sum::<f32>()
+            / keret.iter().filter(|p| p.1 == felso_y).count() as f32;
+        p.huz(sav_x, felso_y + 2.0, sav_x + 60.0, felso_y + 42.0);
+        p.kattint(88.0, 486.0);
+        p.varj("mozgatás mentése", |_p| {
+            std::fs::read_to_string(&ini)
+                .map(|s| {
+                    let ertek = s
+                        .lines()
+                        .find_map(|sor| sor.strip_prefix("text="))
+                        .unwrap_or("");
+                    match SzovegErtek::ertelmez(ertek) {
+                        SzovegErtek::Blokkok(blokkok) => {
+                            blokkok.len() == 2
+                                && (blokkok[0].x - 0.3).abs() < 0.001
+                                && blokkok[1].x > 0.55
+                                && blokkok[1].y > 0.35
+                        }
+                        SzovegErtek::Hibas(_) => false,
+                    }
+                })
+                .unwrap_or(false)
+        })?;
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
