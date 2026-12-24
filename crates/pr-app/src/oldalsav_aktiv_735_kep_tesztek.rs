@@ -1,5 +1,6 @@
 //! A #735 valódi indulása (háttérszálas beolvasás, valódi bélyegképek) a rácsmérés
-//! mintaképtárán; az oldalsáv mappasorai a PicasaPy indulási képéhez mérve.
+//! mintaképtárán; az oldalsáv mappasorai a PicasaPy indulási és gyökéreltávolítás utáni képéhez
+//! mérve.
 
 use crate::elrendezes;
 use crate::felulet::mappalista_felulet_tesztek::rajz;
@@ -19,6 +20,10 @@ use std::time::{Duration, Instant};
 const PICARUST_Y: u32 = 133;
 const PICASAPY_Y: u32 = 217;
 const SZELESSEG: u32 = 230;
+// ugyanez a két sor a 2024-nyar gyökér eltávolítása után (2023-osz, 2025-tel)
+const PICARUST_UTANA_Y: u32 = 152;
+const PICASAPY_UTANA_Y: u32 = 214;
+const PICASAPY_ELTAVOLITAS: &str = "oldalsav-gyoker-eltavolitas-picasapy.png";
 const MAGASSAG: u32 = 44;
 // a rács képei a mappafejléc alatt: x, y, szélesség, magasság (mindkét képen ugyanott)
 const RACS: (u32, u32, u32, u32) = (276, 225, 700, 310);
@@ -35,9 +40,24 @@ struct Indulas {
 
 impl Indulas {
     fn uj(nev: &str, mentett: Option<&str>) -> Result<Self, String> {
+        Self::uj_masolattal(nev, mentett, None)
+    }
+
+    /// A `masolat` (forrás, cél) képe a beolvasás előtt kerül a mintaképtárba.
+    fn uj_masolattal(
+        nev: &str,
+        mentett: Option<&str>,
+        masolat: Option<(&str, &str)>,
+    ) -> Result<Self, String> {
         let munka = TesztMappa::uj(nev)?;
         let (keptar, gyorstar) = (munka.0.join("keptar"), munka.0.join("gyorstar"));
         keptar_ir(&keptar, &gyorstar)?;
+        if let Some((forras, cel)) = masolat {
+            let cel = keptar.join(cel);
+            let mappa = cel.parent().ok_or("nincs szülőmappa")?;
+            std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+            std::fs::copy(keptar.join(forras), &cel).map_err(|hiba| hiba.to_string())?;
+        }
         if let Some(mappa) = mentett {
             let ut = super::utvonal_kodol(&keptar.join(mappa).to_string_lossy());
             let parok = [(
@@ -190,5 +210,62 @@ fn a_mentett_mappa_valodi_indulaskor_visszaall_735() -> Result<(), String> {
         (eltero, osszes),
     );
     assert!(eltero * 100 > osszes * 5, "{eltero}/{osszes}");
+    Ok(())
+}
+
+/// Figyelt gyökér eltávolítása: a PicasaPy a mentett mappát állítja vissza, nem a névsor elsőjét.
+#[test]
+fn gyoker_eltavolitasa_utan_a_mappasorok_a_picasapyhez_merhetok_735() -> Result<(), String> {
+    use crate::mappakezelo_felulet::Valtozas;
+    let masolat = Some(("2025-tel/tel-1.jpg", "2023-osz/osz.jpg"));
+    let mut indulas = Indulas::uj_masolattal("gyoker-735", Some("2025-tel"), masolat)?;
+    let [osz, nyar, tel] = ["2023-osz", "2024-nyar", "2025-tel"]
+        .map(|nev| indulas.keptar.join(nev).to_string_lossy().into_owned());
+    let harom = vec![osz.clone(), nyar.clone(), tel.clone()];
+    indulas.kezelo.mappakezelo_valtozas(
+        &indulas.app,
+        Valtozas::Beallitasok(harom.clone(), Vec::new(), harom),
+    );
+    // a rácsbeli fókusz a 2024-nyar mappán, a mentett a 2025-tel (PicasaPy `focusFolder`)
+    indulas
+        .kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .kijelol(&indulas.app, &nyar);
+    assert_eq!(indulas.aktiv(), Some(PathBuf::from(&nyar)));
+
+    let ketto = vec![osz, tel.clone()];
+    indulas.kezelo.mappakezelo_valtozas(
+        &indulas.app,
+        Valtozas::Beallitasok(ketto.clone(), vec![nyar], ketto),
+    );
+    crate::munkasok::picasa::kizaras_szalak::bevar()?;
+    indulas.megvar()?;
+    assert_eq!(indulas.aktiv(), Some(PathBuf::from(tel)));
+
+    let ut = crate::kepernyokep::picasapy_referencia_fajl(PICASAPY_ELTAVOLITAS)?;
+    let picasapy = image::open(ut)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    let (egyik, masik) = (
+        indulas.munka.0.join("rust.png"),
+        indulas.munka.0.join("py.png"),
+    );
+    vag(&indulas.kep()?, (0, PICARUST_UTANA_Y, SZELESSEG, MAGASSAG))
+        .save(&egyik)
+        .map_err(|hiba| hiba.to_string())?;
+    vag(&picasapy, (0, PICASAPY_UTANA_Y, SZELESSEG, MAGASSAG))
+        .save(&masik)
+        .map_err(|hiba| hiba.to_string())?;
+    let (eltero, osszes) =
+        crate::kepernyokep::oldalsav_olvasatlan_tesztek::elteres_ketiranyu(&egyik, &masik)?;
+    let terulet = format!("0,{PICARUST_UTANA_Y},{SZELESSEG}x{MAGASSAG}");
+    meresi_sor(
+        "FELULETHUSEG",
+        "gyoker-eltavolitas-mappasorok",
+        &terulet,
+        (eltero, osszes),
+    );
+    assert!(eltero * 100 <= osszes * 5, "{eltero}/{osszes}");
     Ok(())
 }

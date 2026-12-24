@@ -593,7 +593,7 @@ fn a_mappa_kattintasa_menti_a_legutobbat_es_indulaskor_visszaall_735() -> Result
     k.borrow_mut()
         .alkalmaz_mappakezelo(&app, vec!["keptar".into()], vec![], vec![]);
     k.borrow_mut()
-        .alkalmaz_mappakezelo(&app, vec![], vec!["keptar".into()], vec![]);
+        .alkalmaz_mappakezelo(&app, vec![], vec![], vec![]);
     assert_eq!(aktiv_ut(&k), None);
     let _ = std::fs::remove_dir_all(&gyorstar);
     Ok(())

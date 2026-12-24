@@ -214,9 +214,10 @@ fn az_elrejtett_aktiv_mappan_nem_indul_kereses_660() -> Result<(), String> {
     nincs_aktiv_mappa(&mut k.proba, "elrejtés")
 }
 
-/// PicasaPy `removeWatchedFolder`: az eltávolított (vagy a lemezről eltűnt) mappa elenged.
+/// PicasaPy: a nem figyelt gyökérként kizárt aktív mappa a `currentFolder` marad (#735), a
+/// lemezről eltűnt mappa elenged.
 #[test]
-fn az_eltavolitott_es_az_eltunt_aktiv_mappa_kiurul_660() -> Result<(), String> {
+fn a_kizart_aktiv_mappa_marad_735_a_lemezrol_torolt_kiurul_660() -> Result<(), String> {
     // az E mappa végig megmarad: a teljesen kiürülő képtár helyett a program a korábbit tartja meg
     let mut k = kornyezet("eltavolitas", &["B", "C", "D", "E"])?;
     let [b, c, d] = ["B", "C", "D"].map(|nev| k.lib.join(nev));
@@ -239,8 +240,18 @@ fn az_eltavolitott_es_az_eltunt_aktiv_mappa_kiurul_660() -> Result<(), String> {
     kizaras(&mut k, &[&c])?;
     csak_itt_keres(&mut k.proba, &b, "más mappa eltávolítása")?;
     kizaras(&mut k, &[&c, &b])?;
-    // #735: figyelt/kizárt mappa eltávolítása után a PicasaPy az első látható mappát választja
-    csak_itt_keres(&mut k.proba, &d, "eltávolítás után az első látható mappa")?;
+    // PicasaPy `removeFolder` nem figyelt gyökérnél (mérve, #735): a `currentFolder` marad
+    let aktiv = k
+        .proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .modell
+        .aktiv_ut()
+        .map(PathBuf::from);
+    assert_eq!(aktiv, Some(b.clone()), "kizárás után");
+    // a kizárt mappa képeit a keresés nem veszi elő
+    nincs_aktiv_mappa(&mut k.proba, "kizárás után")?;
 
     valassz(&mut k.proba, &d)?;
     let regi = pr_scan::fa_beolvas(&k.lib);

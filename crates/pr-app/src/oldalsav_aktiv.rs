@@ -1,6 +1,6 @@
-//! A legutóbb megnyitott mappa (PicasaPy `currentFolder`) karbantartása: elrejtéskor és
-//! eltávolításkor elenged, átnevezéskor az új útra áll (a #660 L1 lelete). A fa ágának becsukása
-//! vagy a nézet váltása nem nyúl hozzá. Induláskor visszaáll (#735).
+//! A legutóbb megnyitott mappa (PicasaPy `currentFolder`) karbantartása: elrejtéskor elenged,
+//! átnevezéskor az új útra áll (a #660 L1 lelete), kizáráskor marad. A fa ágának becsukása vagy a
+//! nézet váltása nem nyúl hozzá. Induláskor és figyelt gyökér eltávolítása után visszaáll (#735).
 
 use super::{OldalsavKezelo, OLDALSAV_SOR};
 use crate::beallitas_tar::KULCS_UTOLSO_MAPPA;
@@ -54,11 +54,6 @@ impl OldalsavKezelo {
             self.modell.aktivat_elenged();
         }
     }
-    /// A Mappakezelő mentése után: a láthatóságból kiesett aktív mappa elenged.
-    pub(super) fn aktiv_kizaras_utan(&mut self) {
-        let szabaly = self.lathatosag();
-        self.aktiv_kivetelnel(|ut| !szabaly.latszik(ut));
-    }
     /// Ha a korábban kiürült aktív mappa közben eltűnt a lemezről, elengedi.
     pub(crate) fn aktiv_ha_meg_az_elenged(&mut self, app: &AppWindow, ut: &Path) {
         if self.aktiv_mappa() == Some(ut) {
@@ -66,35 +61,15 @@ impl OldalsavKezelo {
             self.szinkronizal(app);
         }
     }
-    /// Ha a figyelt mappa eltávolítása után nincs aktív mappa, a PicasaPy `removeWatchedFolder`
-    /// -> `_reload` -> `restoreSession` útja szerint az első látható mappát választja (#735).
-    pub(crate) fn elso_lathatora_all(&mut self, app: &AppWindow) {
-        let szabaly = self.lathatosag();
-        let elso = self
-            .nezet_sorok
-            .iter()
-            .filter(|sor| {
-                let ut = Path::new(&sor.ut);
-                szabaly.latszik(ut)
-                    && (self.rejtettek_latszanak || !self.rejtett_mappak.contains(ut))
-            })
-            .min_by(|a, b| a.ut.cmp(&b.ut))
-            .map(|sor| sor.ut.clone());
-        if let Some(elso) = elso {
-            self.modell.kijelol_utat(&elso);
-            self.olvasatlan_torlese(&elso);
-            self.utolso_mappat_ment(&elso);
+    /// A Mappakezelő mentése után. Ha figyelt gyökér vitte el az aktív mappát, a munkamenet áll
+    /// vissza (PicasaPy `removeWatchedFolder` -> `restoreSession`). A kizárás nem vált mappát: a
+    /// PicasaPy `removeFolder` nem figyelt gyökérnél a `currentFolder`-t meghagyja (#735).
+    pub(super) fn mappakezelo_utan(&mut self, app: &AppWindow, kivett: Option<Vec<PathBuf>>) {
+        self.frissit_adatok();
+        if let Some((cel, _)) = kivett.and_then(|kivett| self.visszaallitando_mappa(&kivett)) {
+            self.visszaallitottat_jelol(&cel);
         }
         self.szinkronizal(app);
-    }
-    pub(super) fn mappakezelo_utan(&mut self, app: &AppWindow, volt_aktiv: bool) {
-        self.aktiv_kizaras_utan();
-        self.frissit_adatok();
-        if volt_aktiv && self.modell.aktiv_ut().is_none() {
-            self.elso_lathatora_all(app);
-        } else {
-            self.szinkronizal(app);
-        }
     }
     /// Igaz, ha a változás az aktív mappát vagy egy alatta levőt érinthet.
     pub(crate) fn aktiv_eltunhetett(&self, valtozasok: &Valtozasok) -> bool {
@@ -132,7 +107,9 @@ impl OldalsavKezelo {
             _ => self.modell.aktivat_elenged(),
         }
     }
-    pub(super) fn figyelt_valtas(&mut self, figyelt: &[String]) {
+    /// A figyelt lista átvétele. Ha a kivett gyökér vitte el az aktív mappát, az elenged, és a
+    /// visszatérés a kivett gyökerek: alóluk a visszaállítás nem választhat (#735).
+    pub(super) fn figyelt_valtas(&mut self, figyelt: &[String]) -> Option<Vec<PathBuf>> {
         let regi = &self.utolso.figyelt_gyokerek;
         let kivett: Vec<PathBuf> = regi
             .iter()
@@ -140,7 +117,9 @@ impl OldalsavKezelo {
             .map(PathBuf::from)
             .collect();
         self.utolso.figyelt_gyokerek = figyelt.to_vec();
+        let volt_aktiv = self.modell.aktiv_ut().is_some();
         self.aktiv_kivetelnel(|ut| kivett.iter().any(|gyoker| ut.starts_with(gyoker)));
+        (volt_aktiv && self.modell.aktiv_ut().is_none()).then_some(kivett)
     }
     pub(crate) fn utolso_mappat_ment(&mut self, ut: &str) {
         if self.utolso.mentett.as_deref() != Some(ut) {
@@ -195,12 +174,10 @@ impl OldalsavKezelo {
                 return;
             }
         }
-        let Some((cel, cel_kepes)) = self.visszaallitando_mappa() else {
+        let Some((cel, cel_kepes)) = self.visszaallitando_mappa(&[]) else {
             return;
         };
-        self.modell.kijelol_utat(&cel);
-        self.olvasatlan_torlese(&cel);
-        self.utolso_mappat_ment(&cel);
+        self.visszaallitottat_jelol(&cel);
         self.szinkronizal(app);
         // indulás óta görgetett a felhasználó: kijelölés van, ugrás nincs
         if !app.get_racs_felhasznalo_gorgetett() && app.get_gorgetes() == 0.0 {
@@ -212,12 +189,20 @@ impl OldalsavKezelo {
             }
         }
     }
-    /// A mentett mappa, ha látszik, különben az első látható; mellette, hogy van-e benne kép.
-    fn visszaallitando_mappa(&self) -> Option<(String, bool)> {
+    fn visszaallitottat_jelol(&mut self, ut: &str) {
+        self.modell.kijelol_utat(ut);
+        self.olvasatlan_torlese(ut);
+        self.utolso_mappat_ment(ut);
+    }
+    /// A mentett mappa, ha látszik, különben az első látható; mellette, hogy van-e benne kép. A
+    /// `kivett` gyökerek alatti mappa nem jön szóba.
+    fn visszaallitando_mappa(&self, kivett: &[PathBuf]) -> Option<(String, bool)> {
         let szabaly = self.lathatosag();
         let latszik = |ut: &str| {
             let ut = Path::new(ut);
-            szabaly.latszik(ut) && (self.rejtettek_latszanak || !self.rejtett_mappak.contains(ut))
+            !kivett.iter().any(|gyoker| ut.starts_with(gyoker))
+                && szabaly.latszik(ut)
+                && (self.rejtettek_latszanak || !self.rejtett_mappak.contains(ut))
         };
         let jeloltek: BTreeMap<&str, u64> = self
             .nezet_sorok
@@ -225,8 +210,9 @@ impl OldalsavKezelo {
             .filter(|sor| latszik(&sor.ut))
             .map(|sor| (sor.ut.as_str(), sor.kep_db))
             .collect();
-        // csak az indexben szereplő mappa áll vissza
-        let mentett = self.utolso.tarolt.as_deref();
+        // csak az indexben szereplő mappa áll vissza; futás közben a legutóbb mentett számít
+        let utolso = &self.utolso;
+        let mentett = utolso.mentett.as_deref().or(utolso.tarolt.as_deref());
         let (ut, db) = mentett
             .and_then(|ut| jeloltek.get_key_value(ut))
             .or_else(|| jeloltek.first_key_value())?;

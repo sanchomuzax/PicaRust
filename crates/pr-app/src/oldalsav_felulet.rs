@@ -346,14 +346,13 @@ impl OldalsavKezelo {
         kizart: Vec<String>,
         befoglalo: Vec<String>,
     ) -> bool {
-        let volt_aktiv = self.modell.aktiv_ut().is_some();
-        self.figyelt_valtas(&figyelt);
+        let kivett = self.figyelt_valtas(&figyelt);
         self.modell.frissit_figyelt_gyokerek(figyelt);
         let valtozott = self.kizart_gyokerek != kizart
             || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
         self.kizart_gyokerek = kizart;
         self.befoglalo_gyokerek = befoglalo;
-        self.mappakezelo_utan(app, volt_aktiv);
+        self.mappakezelo_utan(app, kivett);
         valtozott
     }
 

@@ -163,53 +163,99 @@ fn valodi_mappafigyelo_gyorstarral_735() -> Result<(), String> {
     valodi_mappafigyelo_proba(false)
 }
 
-#[test]
-fn figyelt_mappa_eltavolitasa_utan_az_elso_lathato_mappa_lesz_aktiv_735() -> Result<(), String> {
-    let mut p = Inditas::uj("eltavolit-elso", None)?;
-    let [a, b, c] = ["A", "B", "C"].map(|nev| p.gyok.join(nev));
-    let mappak = vec![kepes_mappa(&a, 1), kepes_mappa(&b, 1), kepes_mappa(&c, 1)];
+/// A Mappakezelő mentése: a figyelt gyökerek és a kizárt mappák.
+fn mappakezelo(p: &mut Inditas, figyelt: &[&Path], kizart: &[&Path]) -> Result<(), String> {
+    let szoveg = |utak: &[&Path]| -> Vec<String> {
+        utak.iter()
+            .map(|ut| ut.to_string_lossy().into_owned())
+            .collect()
+    };
+    let valtozas = Valtozas::Beallitasok(szoveg(figyelt), szoveg(kizart), szoveg(figyelt));
+    p.k.mappakezelo_valtozas(&p.app, valtozas);
+    // háttérfrissítés csak kizárás mellett indul
+    if !kizart.is_empty() {
+        crate::munkasok::picasa::kizaras_szalak::bevar()?;
+    }
+    p.utem();
+    Ok(())
+}
+
+/// Az A, B és C mappa egy-egy képpel, beolvasva.
+fn harom_mappa(nev: &str) -> Result<(Inditas, [PathBuf; 3]), String> {
+    let mut p = Inditas::uj(nev, None)?;
+    p.ablak.set_size(slint::PhysicalSize::new(1000, 900));
+    let utak = ["A", "B", "C"].map(|nev| p.gyok.join(nev));
+    let mappak: Vec<_> = utak.iter().map(|ut| kepes_mappa(ut, 1)).collect();
     p.nezet(&mappak);
     p.indulo_erkezik(mappak);
     p.vegig();
+    Ok((p, utak))
+}
 
-    valassz_ut(&mut p.k, &p.app, &c)?;
-    let (a_ut, b_ut, c_ut) = (
-        a.to_string_lossy().into_owned(),
-        b.to_string_lossy().into_owned(),
-        c.to_string_lossy().into_owned(),
-    );
-    assert_eq!(p.aktiv().as_deref(), Some(c_ut.as_str()));
+fn mint_aktiv(ut: &Path) -> Option<String> {
+    Some(ut.to_string_lossy().into_owned())
+}
 
-    p.k.mappakezelo_valtozas(
-        &p.app,
-        Valtozas::Beallitasok(
-            vec![a_ut.clone(), b_ut.clone()],
-            vec![c_ut.clone()],
-            vec![a_ut.clone(), b_ut.clone()],
-        ),
-    );
-    crate::munkasok::picasa::kizaras_szalak::bevar()?;
-    p.utem();
-    assert_eq!(p.aktiv().as_deref(), Some(a_ut.as_str()));
-    assert_eq!(p.mentett()?.as_deref(), Some(a_ut.as_str()));
-
-    // Linken kizárt mappa esetén a kizaras_erkezett után is az első látható marad aktív
+#[test]
+fn gyoker_eltavolitasa_utan_a_mentett_mappa_all_vissza_735() -> Result<(), String> {
+    let (mut p, [a, b, c]) = harom_mappa("eltavolit-mentett")?;
+    mappakezelo(&mut p, &[&a, &b, &c], &[])?;
     valassz_ut(&mut p.k, &p.app, &b)?;
+    p.kep_kattintas(2)?;
+    assert_eq!(p.aktiv(), mint_aktiv(&c), "a rácsbeli kattintás fókuszál");
+    assert_eq!(p.mentett()?, mint_aktiv(&b), "a fókusz nem ment");
+
+    mappakezelo(&mut p, &[&a, &b], &[&c])?;
+    assert_eq!(p.aktiv(), mint_aktiv(&b), "a mentett mappa, nem az első");
+    assert_eq!(p.mentett()?, mint_aktiv(&b));
+    Ok(())
+}
+
+#[test]
+fn a_mentett_mappat_vivo_gyoker_utan_az_elso_maradek_mappa_jon_735() -> Result<(), String> {
+    let (mut p, [a, b, c]) = harom_mappa("eltavolit-elso")?;
+    mappakezelo(&mut p, &[&a, &b, &c], &[])?;
+    valassz_ut(&mut p.k, &p.app, &a)?;
+
+    // kizárás nélkül kerül ki: a kivett gyökér mappája akkor sem jöhet, ha a névsorban első
+    mappakezelo(&mut p, &[&b, &c], &[])?;
+    assert_eq!(p.aktiv(), mint_aktiv(&b));
+    assert_eq!(p.mentett()?, mint_aktiv(&b));
+    Ok(())
+}
+
+#[test]
+fn almappa_kizarasa_nem_valt_mappat_735() -> Result<(), String> {
+    let (mut p, [_, b, c]) = harom_mappa("almappa-kizaras")?;
+    let gyok = p.gyok.clone();
+    mappakezelo(&mut p, &[&gyok], &[])?;
+    valassz_ut(&mut p.k, &p.app, &b)?;
+
+    mappakezelo(&mut p, &[&gyok], &[&b])?;
+    let b_sora = p.k.allapot.borrow().mappa_index_ut(&b.to_string_lossy());
+    assert_eq!(b_sora, None, "a kizárt mappa kikerül a rácsból");
+    assert_eq!(p.aktiv(), mint_aktiv(&b), "a kizárás nem vált mappát");
+    assert_eq!(p.mentett()?, mint_aktiv(&b));
+
+    // a linken át kizárt mappa a háttérszál eredményével jön, ez sem vált mappát
+    valassz_ut(&mut p.k, &p.app, &c)?;
+    let [gyok_szoveg, b_szoveg] = [&gyok, &b].map(|ut| ut.to_string_lossy().into_owned());
     p.k.kizaras_erkezett(
         &p.app,
         KizartMappak {
-            kizart: vec![c_ut],
-            befoglalo: vec![a_ut.clone(), b_ut],
-            mappak: HashSet::from([b.clone()]),
+            kizart: vec![b_szoveg],
+            befoglalo: vec![gyok_szoveg],
+            mappak: HashSet::from([c.clone()]),
         },
     );
-    assert_eq!(p.aktiv().as_deref(), Some(a_ut.as_str()));
-    assert_eq!(p.mentett()?.as_deref(), Some(a_ut.as_str()));
+    let c_sora = p.k.allapot.borrow().mappa_index_ut(&c.to_string_lossy());
+    assert_eq!(c_sora, None, "a linken kizárt mappa kikerül a rácsból");
+    assert_eq!(p.aktiv(), mint_aktiv(&c));
 
-    // Mappa elrejtése (PicasaPy toggleFolderHidden): nem választ másikat, elengedi
+    // elrejtés (PicasaPy `toggleFolderHidden`): elenged, másikat nem választ
     p.k.oldalsav_kezelo
         .borrow_mut()
-        .rejtett_mappak_beallit(&p.app, HashSet::from([a]));
+        .rejtett_mappak_beallit(&p.app, HashSet::from([c]));
     assert_eq!(p.aktiv(), None);
     Ok(())
 }

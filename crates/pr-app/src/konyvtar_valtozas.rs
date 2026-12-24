@@ -201,12 +201,15 @@ impl Kezelo {
     }
 
     fn duplikatum_keresese(&mut self, app: &AppWindow) {
+        // a kizárt mappa aktív maradhat (#735), de a képeit a keresés nem veheti elő az indexből
+        let szuro = self.kizaras_szuro();
         let oldalsav = self.oldalsav_kezelo.borrow();
+        let aktiv = oldalsav.modell.aktiv_ut().map(Path::new);
         self.duplikatum.kereses_inditasa(
             app,
             &self.allapot.borrow(),
             &self.kijeloles,
-            oldalsav.modell.aktiv_ut().map(Path::new),
+            aktiv.filter(|ut| !szuro.erinti(ut)),
             self.gyorstar.as_deref(),
         );
     }
@@ -263,7 +266,7 @@ impl Kezelo {
     }
 
     /// A kizárás háttérszálon feloldott eredménye. Az éppen látható képtárból veszi ki a kizárt
-    /// mappákat, ezért a mentés óta érkezett kép megmarad (#535).
+    /// mappákat, ezért a mentés óta érkezett kép megmarad (#535). Az aktív mappa nem vált (#735).
     pub(super) fn kizaras_erkezett(&mut self, app: &AppWindow, eredmeny: KizartMappak) {
         {
             let oldalsav = self.oldalsav_kezelo.borrow();
@@ -285,15 +288,7 @@ impl Kezelo {
             return;
         }
         let betoltott = szuro.mappak_nelkul(betoltott);
-        let volt_aktiv = self.oldalsav_kezelo.borrow().modell.aktiv_ut().is_some();
-        self.oldalsav_kezelo
-            .borrow_mut()
-            .aktiv_kivetelnel(|ut| szuro.erinti(ut));
         self.konyvtarat_cserel(app, &Valtozasok::default(), maradt, Some(&betoltott));
-        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
-        if volt_aktiv && oldalsav.modell.aktiv_ut().is_none() {
-            oldalsav.elso_lathatora_all(app);
-        }
     }
 
     /// A betöltés sorában álló mappadarabok nélkül a lista még nem a teljes képtár.
