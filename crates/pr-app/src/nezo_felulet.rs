@@ -52,7 +52,7 @@ mod szin_mru;
 #[path = "vagas_arany_felulet.rs"]
 mod vagas_arany_felulet;
 pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa, foto_video_e};
-pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
+pub(super) use filmszalag::{filmszalag_tartalmazza, helyettes_frissites as filmszalag_frissites};
 pub(super) use nezo_vagas_felulet::vorosszem_szinkron;
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
@@ -310,7 +310,7 @@ fn megnyitas_frissitessel(
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
         crate::hisztogram::doboz_uritese(app);
-        filmszalag_frissites(app, allapot);
+        filmszalag::filmszalag_frissites(app, allapot);
         szerkeszto.borrow_mut().betoltes_kezdese(id);
         frissit_effekt_param_panel(app, &szerkeszto.borrow());
         nezo_vagas_felulet::vorosszem_szinkron(app, &szerkeszto.borrow());
@@ -371,7 +371,7 @@ pub(super) fn bekot_visszahivasok(
         }
         let allapot = a.borrow();
         if allapot.nezett == Some(id)
-            || (allapot.foto_helye(id).is_none() && !filmszalag_tartalmazza(&app, id))
+            || allapot.foto_helye(id).is_none()
             || !allapot
                 .nezett
                 .is_some_and(|aktualis| filmszalag::azonos_mappaban(&allapot, aktualis, id))
@@ -446,7 +446,11 @@ pub(super) fn bekot_visszahivasok(
             let Some(app) = gyenge.upgrade() else { return };
             let irany = irany_allapot.get();
             let van_szomszed = a.borrow().nezo_szomszed(irany).is_some();
-            if irany != 0 && app.get_nezo_nyitva() && van_szomszed {
+            if irany != 0
+                && app.get_nezo_nyitva()
+                && van_szomszed
+                && !app.global::<crate::DiavetitesAllapot>().get_nyitva()
+            {
                 app.invoke_nezo_lapozas(irany);
             } else {
                 irany_allapot.set(0);
