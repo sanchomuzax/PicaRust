@@ -118,11 +118,33 @@ pub(crate) fn kezi_datumok_betoltese(
 
 /// A kijelölt képek exportja az index kézi dátumaival (#787): a teljes út egy helyen, a felület
 /// háttérszála csak ezt hívja.
+#[cfg(test)]
 pub(crate) fn exportal_indexbol(
     utak: Vec<PathBuf>,
     gyorstar: Option<&Path>,
     cel: &Path,
     b: &Beallitasok,
+    figyelmeztet: impl FnMut(&str),
+) -> Jelentes {
+    exportal_indexbol_haladassal(
+        utak,
+        gyorstar,
+        cel,
+        b,
+        (false, false),
+        &mut |_, _| {},
+        figyelmeztet,
+    )
+}
+
+/// Ugyanaz képenkénti haladás jelzésével és ürítéssel (#738).
+pub(crate) fn exportal_indexbol_haladassal(
+    utak: Vec<PathBuf>,
+    gyorstar: Option<&Path>,
+    cel: &Path,
+    b: &Beallitasok,
+    urites: (bool, bool),
+    haladas: &mut dyn FnMut(usize, usize),
     figyelmeztet: impl FnMut(&str),
 ) -> Jelentes {
     let kezi_datumok = kezi_datumok_betoltese(gyorstar, figyelmeztet);
@@ -136,11 +158,65 @@ pub(crate) fn exportal_indexbol(
             }
         })
         .collect();
-    exportal(&elemek, cel, b)
+    exportal_belso(
+        &elemek,
+        cel,
+        b,
+        urites.0,
+        urites.1,
+        haladas,
+        metaadat::koteg_idozona_lekerdezes,
+    )
 }
 
 pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
     exportal_idozonaval(elemek, cel, b, metaadat::koteg_idozona_lekerdezes)
+}
+
+fn hibas_jelentes(elemek: &[Elem], fajta: &'static str, ok: String) -> Jelentes {
+    let hibas = elemek.iter().map(|e| e.forras.clone()).collect();
+    Jelentes {
+        kesz: Vec::new(),
+        hiba_fajta: fajta,
+        hibas,
+        okok: vec![ok; elemek.len()],
+    }
+}
+
+/// A célmappa tartalmának törlése, a hiba fajtája szerint (`scan`, `remove`, `delete`).
+fn cel_uritese(cel: &Path, elemek: &[Elem], nev_ures: bool) -> Result<(), (&'static str, String)> {
+    // Szándékos eltérés a PicasaPy-tól: az Igen sem törölhet forrásképet.
+    let cel_kanon = cel.canonicalize().ok();
+    let bent = elemek.iter().any(|e| {
+        e.forras
+            .canonicalize()
+            .ok()
+            .zip(cel_kanon.as_ref())
+            .is_some_and(|(f, c)| f.starts_with(c))
+    });
+    if nev_ures {
+        return Err((
+            "ures-nev",
+            "üres névnél a célmappa tartalma nem törölhető".to_owned(),
+        ));
+    }
+    if bent {
+        return Err(("forras", "a célmappa forrásképet tartalmaz".to_owned()));
+    }
+    if !cel.is_dir() {
+        return Ok(());
+    }
+    let hiba = |fajta: &'static str, e: std::io::Error| (fajta, e.to_string());
+    for bejegyzes in std::fs::read_dir(cel).map_err(|e| hiba("scan", e))? {
+        let bejegyzes = bejegyzes.map_err(|e| hiba("scan", e))?;
+        let ut = bejegyzes.path();
+        if bejegyzes.file_type().map_err(|e| hiba("scan", e))?.is_dir() {
+            std::fs::remove_dir_all(&ut).map_err(|e| hiba("remove", e))?;
+        } else {
+            std::fs::remove_file(&ut).map_err(|e| hiba("delete", e))?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn exportal_idozonaval(
@@ -149,18 +225,35 @@ pub(crate) fn exportal_idozonaval(
     b: &Beallitasok,
     kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
 ) -> Jelentes {
+    exportal_belso(elemek, cel, b, false, false, &mut |_, _| {}, kulso)
+}
+
+fn exportal_belso(
+    elemek: &[Elem],
+    cel: &Path,
+    b: &Beallitasok,
+    urites: bool,
+    nev_ures: bool,
+    haladas: &mut dyn FnMut(usize, usize),
+    kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
+) -> Jelentes {
     let mut idozona = metaadat::IdozonaGyorsitar::uj(elemek, kulso);
     let mut jelentes = Jelentes::default();
-    let hiba = b.ellenoriz().err().map(|ok| ("write", ok)).or_else(|| {
-        std::fs::create_dir_all(cel)
-            .err()
-            .map(|e| ("destdir", format!("célmappa nem hozható létre: {e}")))
-    });
+    let urites_hiba = urites
+        .then(|| cel_uritese(cel, elemek, nev_ures).err())
+        .flatten();
+    let hiba = b
+        .ellenoriz()
+        .err()
+        .map(|ok| ("write", ok))
+        .or(urites_hiba)
+        .or_else(|| {
+            std::fs::create_dir_all(cel)
+                .err()
+                .map(|e| ("destdir", format!("célmappa nem hozható létre: {e}")))
+        });
     if let Some((fajta, ok)) = hiba {
-        jelentes.hiba_fajta = fajta;
-        jelentes.hibas = elemek.iter().map(|e| e.forras.clone()).collect();
-        jelentes.okok = vec![ok; elemek.len()];
-        return jelentes;
+        return hibas_jelentes(elemek, fajta, ok);
     }
     let szelesseg = elemek.len().to_string().len();
     let mut szemcsek = 0usize;
@@ -176,6 +269,7 @@ pub(crate) fn exportal_idozonaval(
                 jelentes.okok.push(ok);
             }
         }
+        haladas(index + 1, elemek.len());
     }
     if !jelentes.hibas.is_empty() {
         jelentes.hiba_fajta = "write";

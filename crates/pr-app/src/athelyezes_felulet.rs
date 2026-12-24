@@ -19,8 +19,11 @@ use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappa
 
 use super::racs_felulet::FeluletiEsemeny;
 
+#[path = "exportalas_felulet.rs"]
+mod export_felulet;
 #[path = "exportalas_beallitas.rs"]
 pub(crate) mod exportalas_beallitas;
+use export_felulet::{ExportInditas, ExportUzenet};
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
 use exportalas_beallitas::ExportBeallitasok;
@@ -149,8 +152,12 @@ enum Szakasz {
     /// Az Exportálás mappába párbeszéd a kijelölt képekkel (#738).
     Exportalas(Vec<PathBuf>),
     ExportalasBetoltes(Vec<PathBuf>, Receiver<ExportBeallitasok>),
-    /// A háttérszál exportál, az eredménye itt érkezik.
-    ExportalasVegrehajtas(Receiver<crate::exportalas::Jelentes>),
+    /// A célmappa vizsgálata az elfogadás után (#738).
+    ExportalasEllenorzes(Box<ExportInditas>, Receiver<Result<bool, String>>),
+    /// A meglévő célmappa felülírás kérdése (#738).
+    ExportalasKerdes(Box<ExportInditas>),
+    /// A háttérszál exportál, a haladása és az eredménye itt érkezik.
+    ExportalasVegrehajtas(Receiver<ExportUzenet>),
     AtnevezesVegrehajtas(Receiver<(Option<String>, Vec<PathBuf>)>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
@@ -181,6 +188,9 @@ pub(super) struct AthelyezesKezelo {
     export_beallitas: Option<ExportBeallitasok>,
     export_gyorstar: Option<PathBuf>,
     export_iro: Option<std::rc::Rc<crate::beallitas_tar::BeallitasIro>>,
+    /// A Tallózás mappaválasztója; a próbák cserélik (#738).
+    export_mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
+    export_tallozas_fut: Option<Receiver<Result<Option<PathBuf>, String>>>,
 }
 
 impl Drop for AthelyezesKezelo {
@@ -218,6 +228,7 @@ impl AthelyezesKezelo {
     /// sikerül, hiba jelenik meg, és a nézet marad.
     pub(super) fn utem(&mut self, app: &AppWindow) -> Option<(String, Option<String>)> {
         self.zene_utem(app);
+        self.export_tallozas_utem(app);
         let mut uj_album = None;
         if let Some(be) = self.jelolo_betoltes.take() {
             match be.try_recv() {
@@ -294,13 +305,10 @@ impl AthelyezesKezelo {
                     self.export_parbeszed_nyit(app, utak, ExportBeallitasok::default())
                 }
             },
-            Szakasz::ExportalasVegrehajtas(be) => match be.try_recv() {
-                Ok(jelentes) => self.export_eredmeny(app, jelentes),
-                Err(TryRecvError::Empty) => self.szakasz = Szakasz::ExportalasVegrehajtas(be),
-                Err(TryRecvError::Disconnected) => {
-                    self.hiba(app, "az exportálás váratlanul megszakadt".to_owned())
-                }
-            },
+            Szakasz::ExportalasEllenorzes(inditas, be) => {
+                self.export_ellenorzes_utem(app, inditas, be)
+            }
+            Szakasz::ExportalasVegrehajtas(be) => self.export_haladas_utem(app, be),
             egyeb => self.szakasz = egyeb,
         }
         uj_album
@@ -334,6 +342,7 @@ impl AthelyezesKezelo {
             Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod),
             Szakasz::UjAlbumAblak(mappa) => self.uj_album_valasz(app, mappa, kod, gyorstar),
             Szakasz::Atnevezes(utak) => atnevezes::valasz(self, app, utak, kod),
+            Szakasz::ExportalasKerdes(inditas) => self.export_kerdes_valasz(app, inditas, kod),
             Szakasz::Lezaras => bezar(app),
             egyeb => self.szakasz = egyeb,
         }
@@ -550,18 +559,24 @@ impl AthelyezesKezelo {
 }
 
 impl AthelyezesKezelo {
-    /// Válasz az export párbeszédére: 0 Mégse, 1 Exportálás, 2 Tallózás (későbbi szelet).
+    /// Válasz az export párbeszédére: 0 Mégse, 1 Exportálás, 2 Tallózás.
     pub(super) fn export_valasz(&mut self, app: &AppWindow, kod: i32, gyorstar: Option<&Path>) {
         let Szakasz::Exportalas(utak) = std::mem::take(&mut self.szakasz) else {
             return;
         };
         if kod == 2 {
+            self.export_tallozas(app);
             self.szakasz = Szakasz::Exportalas(utak);
             return;
         }
+        self.export_tallozas_fut = None; // késve érkező választás nem ír a következő párbeszédbe
         let f = app.global::<AthelyezesAllapot>();
         if kod != 1 {
-            // Mégse: semmi nem íródik
+            // Mégse: semmi nem íródik, de a Tallózással választott hely
+            // ugyanabban a futásban megmarad (ExportDialogs.qml onOpened)
+            if let Some(b) = &mut self.export_beallitas {
+                b.hely = f.get_export_hely().to_string();
+            }
             f.set_export_nyitva(false);
             return;
         }
@@ -593,8 +608,15 @@ impl AthelyezesKezelo {
             vizjel: f.get_export_vizjel(),
             vizjel_szoveg: f.get_export_vizjel_szoveg().to_string(),
         };
-        tarolt.ment(self.export_iro.as_ref(), self.export_gyorstar.as_deref());
-        self.export_beallitas = Some(tarolt);
+        // a kilenc beállítás elfogadáskor mentődik, a hely csak induláskor
+        let mut mentett = tarolt.clone();
+        mentett.hely = self
+            .export_beallitas
+            .as_ref()
+            .map(|b| b.hely.clone())
+            .unwrap_or_default();
+        mentett.ment(self.export_iro.as_ref(), self.export_gyorstar.as_deref());
+        self.export_beallitas = Some(mentett);
         use crate::exportalas::{Beallitasok, MinosegFokozat};
         let beallitasok = Beallitasok {
             max_meret: f
@@ -616,56 +638,17 @@ impl AthelyezesKezelo {
                 .then(|| f.get_export_vizjel_szoveg().to_string()),
             film_teljes: f.get_export_film_teljes(),
         };
-        f.set_cim("Exportálás mappába".into());
-        f.set_cel_szoveg(format!("Exportálás ide: {}", cel.display()).into());
-        f.set_szamlalo(format!("{} kép exportálása", utak.len()).into());
-        f.set_arany(0.0);
-        f.set_torles_jelolo(false);
-        f.set_lap(AthelyezesLap::Halad);
-        let (ki, be) = mpsc::channel();
-        let gyorstar = gyorstar.map(Path::to_path_buf);
-        std::thread::spawn(move || {
-            let _ = ki.send(crate::exportalas::exportal_indexbol(
-                utak,
-                gyorstar.as_deref(),
-                &cel,
-                &beallitasok,
-                crate::naplo,
-            ));
-        });
-        self.szakasz = Szakasz::ExportalasVegrehajtas(be);
-    }
-
-    fn export_eredmeny(&mut self, app: &AppWindow, jelentes: crate::exportalas::Jelentes) {
-        let f = app.global::<AthelyezesAllapot>();
-        let mut szoveg = if jelentes.hibas.is_empty() {
-            format!("{} kép exportálva.", jelentes.kesz.len())
-        } else {
-            format!(
-                "{} kép exportálva, {} sikertelen.",
-                jelentes.kesz.len(),
-                jelentes.hibas.len()
-            )
-        };
-        for (ut, ok) in jelentes.hibas.iter().zip(&jelentes.okok) {
-            szoveg.push_str(&format!("\n{}: {ok}", ut.display()));
-        }
-        f.set_cim(
-            if jelentes.hibas.is_empty() {
-                "Exportálás"
-            } else {
-                "Hiba"
-            }
-            .into(),
-        );
-        f.set_szoveg(szoveg.into());
-        f.set_torles_jelolo(false);
-        f.set_lap(if jelentes.hibas.is_empty() {
-            AthelyezesLap::Osszegzes
-        } else {
-            AthelyezesLap::Hiba
-        });
-        self.szakasz = Szakasz::Lezaras;
+        // a meglévő célmappára kérdés jön, az export csak utána indul (#738)
+        let nev = exportalas_beallitas::szures(&f.get_export_nev(), false);
+        let nev_ures = matches!(nev.trim(), "" | "." | "..");
+        self.export_ellenorzes(ExportInditas(
+            utak,
+            cel,
+            beallitasok,
+            gyorstar.map(Path::to_path_buf),
+            nev_ures,
+            tarolt,
+        ));
     }
 }
 

@@ -272,13 +272,15 @@ mod tesztek {
         p.kattint(642.0, 653.0, &[]); // másodszor a tálca Exportálás gombjával
         nyitasra_var(&mut p)?;
         assert!(f(&p).get_export_sorszamozas());
-        f(&p).set_export_hely(gyoker.to_string_lossy().into_owned().into());
+        let ures = gyoker.join("ures"); // üres névnél a cél maga az üres hely
+        std::fs::create_dir_all(&ures).map_err(|h| h.to_string())?;
+        f(&p).set_export_hely(ures.to_string_lossy().into_owned().into());
         f(&p).set_export_atmeretez(true);
         f(&p).set_export_meret("0".into()); // 800-ként tárolódik
         f(&p).set_export_nev("".into()); // üres név: közvetlenül a helyre
         p.kattint(666.0, 552.0, &[]);
         var(&mut p, |p| f(p).get_lap() == AthelyezesLap::Osszegzes)?;
-        let exportalt = gyoker.join("1-0.jpg"); // a sorszám a fájlnéven látszik
+        let exportalt = ures.join("1-0.jpg"); // a sorszám a fájlnéven látszik
         assert!(exportalt.is_file());
         let kep = image::open(&exportalt)
             .map_err(|h| h.to_string())?
@@ -294,7 +296,7 @@ mod tesztek {
             .ok_or("nincs kvantálási tábla")?;
         assert_eq!(bajtok[dqt + 5], 10, "a 70-es minőség táblája"); // 16*60/100 kerekítve
         let elfogadott = ExportBeallitasok {
-            hely: gyoker.to_string_lossy().into_owned(),
+            hely: ures.to_string_lossy().into_owned(),
             sajat_meret: 800,
             atmeretezes: true,
             ..tarolt

@@ -45,7 +45,7 @@ export global AthelyezesAllapot {
     callback torles-kert(); callback torles-valasz(int);
     // Fájl > Kép exportálása mappába és a tálca Exportálás gombja (#738)
     callback export-kert(); callback export-valasz(int); pure callback export-nev-szures(string, bool) -> string;
-    in property <bool> export-nyitva; in property <bool> export-engedelyezett; in property <bool> export-van-film;
+    in property <bool> export-nyitva; in property <bool> export-kerdes; in property <bool> export-engedelyezett; in property <bool> export-van-film;
     in-out property <string> export-hely; in-out property <string> export-nev; in-out property <string> export-meret: "800";
     in-out property <bool> export-sorszamozas; in-out property <bool> export-atmeretez: true; in-out property <bool> export-film-teljes;
     in-out property <bool> export-vizjel; in-out property <string> export-vizjel-szoveg;
@@ -147,13 +147,14 @@ component ExportCimke inherits Text { x: 0px; width: 149px; height: 17px;
 component ExportMezo inherits Rectangle {
     forward-focus: bevitel;
     in-out property <string> szoveg <=> bevitel.text; in property <bool> engedelyezett: true;
+    in property <bool> csak-olvashato;
     in property <bool> szurni; in property <bool> csak-szam; property <string> szurt; property <int> kurzor;
     public function fokusz-es-kijeloles() { bevitel.focus(); bevitel.select-all(); }
     height: 25px; background: #ffffff; border-width: 1px; border-radius: 2px;
     border-color: bevitel.has-focus ? #698697 : root.engedelyezett ? #a7a7a7 : #cdcdcd;
     bevitel := TextInput {
         x: 4px; y: 4px; width: parent.width - 8px; height: 17px; single-line: true; color: #1c1b19;
-        enabled: root.engedelyezett;
+        enabled: root.engedelyezett; read-only: root.csak-olvashato;
         edited => { if (root.szurni || root.csak-szam) {
             root.szurt = AthelyezesAllapot.export-nev-szures(self.text, root.csak-szam);
             if (root.szurt != self.text) {
@@ -231,7 +232,7 @@ component ExportParbeszed inherits FocusScope {
     Text { x: 6px; y: 7px; height: 16px; vertical-alignment: center;
         text: "Exportálás mappába"; font-weight: 700; color: #1c1b19; }
     ExportCimke { y: 41px; text: "Exportálási hely:"; }
-    ExportMezo { x: 156px; y: 37px; width: 357px; szoveg <=> AthelyezesAllapot.export-hely; }
+    ExportMezo { x: 156px; y: 37px; width: 357px; csak-olvashato: true; szoveg <=> AthelyezesAllapot.export-hely; }
     Gomb { x: 519px; y: 35px; szelesseg: 74px; magassag: 29px; felirat: "Tallózás...";
         kattintva => { root.valasz(2); } }
     ExportCimke { y: 76px; text: "Az exportált mappa neve:"; }
@@ -380,7 +381,7 @@ export component AthelyezesReteg inherits Rectangle {
             y: parent.height - (AthelyezesAllapot.torles-emlekezo ? 35px : 31px);
             magassag: AthelyezesAllapot.torles-emlekezo ? 29px : 25px;
             szelesseg: AthelyezesAllapot.torles-jelolo ? 57px : 0px;
-            felirat: "Mégse";
+            felirat: AthelyezesAllapot.export-kerdes ? "Nem" : "Mégse";
             kattintva => { if (AthelyezesAllapot.torles-jelolo) { AthelyezesAllapot.torles-valasz(0); } else { AthelyezesAllapot.valasz(0); } }
         }
         // a végleges törlés kérdésén a Mégse kapja a látható kezdeti fókuszt
