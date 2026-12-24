@@ -137,6 +137,8 @@ fn alpha_allapot_kontextusban<T>(allapot: u8, fut: impl FnOnce() -> T) -> T {
 #[cfg(test)]
 mod alpha_tabla_tesztek;
 #[cfg(test)]
+mod retouch_maradek_tesztek;
+#[cfg(test)]
 mod retouch_meres_tesztek;
 #[cfg(test)]
 mod szintokenek_tesztek;

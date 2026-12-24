@@ -709,7 +709,7 @@ mod duplikatum_tesztek;
 mod importalas_meres_tesztek;
 #[cfg(test)]
 #[path = "oldalsav_olvasatlan_kepernyokep_tesztek.rs"]
-mod oldalsav_olvasatlan_tesztek;
+pub(crate) mod oldalsav_olvasatlan_tesztek;
 #[cfg(test)]
 #[path = "picasa_atvetel_kepernyokep_tesztek.rs"]
 mod picasa_atvetel_meres_tesztek;

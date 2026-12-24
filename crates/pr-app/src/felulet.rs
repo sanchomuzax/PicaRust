@@ -247,7 +247,7 @@ impl Kezelo {
         let Some(ut) = self.allapot.borrow().mappa_utja(mappa) else {
             return;
         };
-        self.oldalsav_kezelo.borrow_mut().kijelol(app, &ut);
+        self.oldalsav_kezelo.borrow_mut().mappat_nyit(app, &ut);
         racs_felulet::mappa_valasztasa(app, &self.allapot, mappa);
     }
 
@@ -350,6 +350,11 @@ impl Kezelo {
             self.kijeloles_kozzetetele(app);
         }
         self.racs_utem(app);
+        // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
+        let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .visszaallitas(app, &allapot, betoltes_kesz);
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
         crate::szoveg_betuk::utem(app);

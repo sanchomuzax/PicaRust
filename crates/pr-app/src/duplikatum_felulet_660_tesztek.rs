@@ -281,6 +281,31 @@ fn az_atnevezett_aktiv_mappa_az_uj_uton_keresheto_660() -> Result<(), String> {
     csak_itt_keres(&mut k.proba, &a2.join("C"), "az ős átnevezése")
 }
 
+/// A feloldás a megmaradt képet a másik mappában hagyja; a kiürült, meglevő mappa kijelölt marad.
+#[test]
+fn a_feloldassal_kiurult_aktiv_mappa_kijelolt_marad_735() -> Result<(), String> {
+    let alap = TesztKonyvtar::uj("feloldas-735")?;
+    let kuka = alap.mappa("Kuka")?;
+    let (mut proba, lib, _gyorstar) = betolt(680, &alap, Some(kuka), |lib| {
+        masol_minta("a1.jpg", &lib.join("A").join("egyik.jpg"))?;
+        masol_minta("a1.jpg", &lib.join("B").join("masik.jpg"))
+    })?;
+    let b = lib.join("B");
+    valassz(&mut proba, &b)?;
+    valodi_eszközok_duplikatum_menu(&mut proba)?;
+    keresd_a_teljes_konyvtarat(&mut proba, 1)?;
+    let (lx, ly) = lista_hely(&proba);
+    proba.kattint(lx + 294.0 + 74.0, ly + 125.0 + 14.5, &[]);
+    varj_feltetelre(&mut proba, |p| p.kezelo.allapot.borrow().fotok.len() == 1)?;
+    for _ in 0..4 {
+        proba.kezelo.utem(&proba.app);
+    }
+    assert!(b.is_dir() && !b.join("masik.jpg").exists());
+    let ok = proba.kezelo.oldalsav_kezelo.borrow();
+    assert_eq!(ok.modell.aktiv_ut(), Some(b.to_string_lossy().as_ref()));
+    Ok(())
+}
+
 /// A fa ágának becsukása a sort elrejti, a mappát nem engedi el.
 #[test]
 fn a_fa_aganak_becsukasa_utan_a_mappa_megmarad_660() -> Result<(), String> {
