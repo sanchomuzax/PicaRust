@@ -131,3 +131,83 @@ fn olvasatlan_kilepeskor_a_feldolgozas_kozben_hozzairt_kep_es_megnyitas_megmarad
     );
     Ok(())
 }
+
+/// #719: a közös határidő lejárta után a záró kör saját kerettel vár a mentő szálra, nem
+/// nulla ideig. A várakozás a tartalék mérve áll, nem rögzített tartalék.
+#[test]
+fn olvasatlan_zaro_kor_sajat_kerettel_var_a_mentoszalra_719() -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa = konyvtar.0.join("mappa");
+    let kep = mappa.join("a.jpg");
+    olvasatlan_index(&index_ut, &[(&mappa, &[&kep])])?;
+    let (ki, _be) = std::sync::mpsc::channel();
+    let mut torlo = OlvasatlanTorlo::uj(index_ut.clone(), ki);
+    let indexsor = index_sor::sorra_var(&index_ut);
+    torlo.torol(mappa.clone());
+    let varakozas = torlo.varakozas();
+    varakozas.kilepo_munkat_indit();
+
+    let kezdet = Instant::now();
+    let eredmeny = varakozas.kilepo_munkat_varakozas_hatarig(Instant::now(), false);
+    let eltelt = kezdet.elapsed();
+    drop(indexsor);
+    varakozas.kivar();
+
+    assert_eq!(
+        eredmeny,
+        Some(false),
+        "a foglalt indexsor miatt nem készült el"
+    );
+    assert!(
+        eltelt >= MASODIK_KILEPESI_KOR_TARTALEK,
+        "a záró kör a tartalék ideje alatt vár: {eltelt:?}"
+    );
+    assert!(
+        eltelt < MASODIK_KILEPESI_KOR_TARTALEK * 4,
+        "a záró kör kerete a tartalék mérve áll: {eltelt:?}"
+    );
+    Ok(())
+}
+
+/// #719: a jelzés régebbi megnyitás kilépési mentése nem törli az újabb kép jelzőjét.
+#[test]
+fn olvasatlan_regi_megnyitas_nem_torli_az_ujabb_kep_jelzojet_719() -> Result<(), String> {
+    let konyvtar = TesztKonyvtar::uj()?;
+    let index_ut = konyvtar.0.join("index.sqlite");
+    let mappa = konyvtar.0.join("mappa");
+    let kep = mappa.join("a.jpg");
+    olvasatlan_index(&index_ut, &[(&mappa, &[&kep])])?;
+    fuggoben_olvasott_ir(&index_ut, &[(mappa.clone(), vec![kep.clone()])])
+        .map_err(|hiba| hiba.to_string())?;
+
+    let (ki, _be) = std::sync::mpsc::channel();
+    let mut torlo = OlvasatlanTorlo::uj(index_ut.clone(), ki);
+    // a megnyitás a jelzés előtt történt, a kilépési mentés mégis utána fut
+    torlo.torol(mappa.clone());
+    fuggoben_olvasott_ujabb_kep_jelol(
+        &index_ut,
+        &[FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![kep.clone()],
+            ujabb_kep: true,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let varakozas = torlo.varakozas();
+    let indexsor = index_sor::sorra_var(&index_ut);
+    assert_eq!(varakozas.varj_kilepeskor(Duration::ZERO), Some(false));
+    drop(indexsor);
+    varakozas.kivar();
+
+    assert_eq!(
+        fuggoben_olvasott_beolvas(&index_ut),
+        vec![FuggobenOlvasott {
+            mappa,
+            kepek: vec![kep],
+            ujabb_kep: true,
+        }],
+        "a régi megnyitás után érkezett kép jelzője megmarad"
+    );
+    Ok(())
+}
