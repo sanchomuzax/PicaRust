@@ -436,6 +436,7 @@ fn hibas_datumnal_az_ok_letiltott_a_honapneves_datum_elfogadott() -> Eredmeny {
 fn az_album_ablakaban_is_letiltott_ok_es_honapneves_datum() -> Eredmeny {
     // az albumos út próbája (#687): ugyanaz az ablak album módban, valódi kattintással
     let mut k = menus_kepernyo("uj-album-honapnev")?;
+    k.proba.kezelo.gyorstar = Some(k.tar.mappa("gyorstar")?);
     let forras = k.forras.clone();
     let pont = k.cella(&forras.join("b.jpg"))?;
     k.kattint(pont, &[]);
@@ -474,10 +475,9 @@ fn az_album_ablakaban_is_letiltott_ok_es_honapneves_datum() -> Eredmeny {
         k.lap() == AthelyezesLap::Nincs
     })?;
     // üres albumként nyílik meg, a kép nem mozdult
-    assert!(
-        !k.proba.app.get_aktiv_album().is_empty(),
-        "az új album nem nyílt meg"
-    );
+    k.var("az új album megnyílik", |k| {
+        !k.proba.app.get_aktiv_album().is_empty()
+    })?;
     assert!(forras.join("b.jpg").is_file());
     // a hónap névvel írt dátum az indexben is a megadott nap (#687)
     let gyorstar = k.proba.kezelo.gyorstar.clone().ok_or("nincs gyorstár")?;

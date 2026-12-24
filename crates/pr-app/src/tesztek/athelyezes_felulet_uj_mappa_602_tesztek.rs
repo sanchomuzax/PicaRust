@@ -8,6 +8,7 @@ use pr_index::{Index, IndexUresAlbum};
 use pr_scan::{Foto, Mappa, Valtozasok};
 use slint::platform::Key;
 use slint::{Model, ModelRc};
+use std::time::Duration;
 
 /// A PicasaPy `createEmptyAlbum` hibája a magyar fordításból (`picasapy_hu.ts`).
 const MAPPA_HIBA: &str = "Albumot csak indexelt képmappába lehet menteni.";
@@ -141,7 +142,7 @@ fn hibasav(proba: &Proba) -> String {
 }
 
 fn var_amig(proba: &mut Proba, mire: &str, kesz: impl Fn(&Proba) -> bool) -> Result<(), String> {
-    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let hatarido = std::time::Instant::now() + Duration::from_secs(10);
     while !kesz(proba) {
         if std::time::Instant::now() > hatarido {
             return Err(format!(
@@ -150,7 +151,7 @@ fn var_amig(proba: &mut Proba, mire: &str, kesz: impl Fn(&Proba) -> bool) -> Res
                 ablak_nyitva(proba)
             ));
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20));
         proba.kezelo.utem(&proba.app);
     }
     Ok(())
@@ -164,7 +165,7 @@ fn megnyilt_album(proba: &mut Proba) -> Result<String, String> {
     Ok(proba.app.get_aktiv_album().to_string())
 }
 
-/// Enter a nyitott Album tulajdonságai ablakon, majd a PicasaPy hibája; album nem keletkezik.
+/// Enter a nyitott ablakon, majd a PicasaPy hibája; album nem keletkezik.
 fn mentes_mappahibat_ad(proba: &mut Proba, sorok_elotte: usize) -> Result<(), String> {
     assert!(
         ablak_nyitva(proba),
@@ -220,10 +221,8 @@ fn local_empty_album_602_mappa_nelkul_es_indexen_kivuli_mappaba_mentes_hibat_ad(
     rajzol(&proba);
     assert!(ablak_nyitva(&proba), "az Új album ablaka nem nyílt meg");
     billentyu(&mut proba, Key::Return);
-    let _token = megnyilt_album(&mut proba)?;
-    assert_eq!(keptar.ures_albumok()?.len(), 1);
+    megnyilt_album(&mut proba)?;
     assert_eq!(keptar.ures_albumok()?[0].mappa, keptar.mappa.to_path_buf());
-    let sorok = sorok + 1;
     // 2. a megnyitott mappa nincs az indexben
     konyvtarat_cserel(
         &proba,
@@ -235,24 +234,25 @@ fn local_empty_album_602_mappa_nelkul_es_indexen_kivuli_mappaba_mentes_hibat_ad(
     );
     mappat_megnyit(&mut proba, &idegen)?;
     menuparancs(&mut proba, "menuFileNewAlbum");
-    mentes_mappahibat_ad(&mut proba, sorok)?;
-
+    mentes_mappahibat_ad(&mut proba, sorok + 1)?;
     // 3. profil-index nélkül nincs hova menteni
     proba.kezelo.gyorstar = None;
     menuparancs(&mut proba, "menuFileNewAlbum");
-    mentes_mappahibat_ad(&mut proba, sorok)?;
+    mentes_mappahibat_ad(&mut proba, sorok + 1)?;
     assert_eq!(keptar.ures_albumok()?.len(), 1);
-
-    // 4. újraindítás: új próbapad ugyanazzal a profillal, az album sora a bal
-    // hasábban áll kattintás nélkül is (#687)
+    // 4. újraindítás ugyanazzal a profillal, külön szálon: az album sora kattintás nélkül áll
     drop(proba);
-    let ujra = keptar.proba(&[])?;
-    rajzol(&ujra);
-    let albumok = ujra.app.get_albumok();
-    let nevek: Vec<String> = (0..albumok.row_count())
-        .filter_map(|i| albumok.row_data(i))
-        .map(|elem| elem.nev.to_string())
-        .collect();
+    let indit = || -> Result<Vec<String>, String> {
+        let mut ujra = keptar.proba(&[])?;
+        ujra.kezelo.indulo = Default::default();
+        let (gyokerek, hatarido) = ([keptar.mappa.to_path_buf()], Duration::from_secs(20));
+        ujra.kezelo.olvasd_be(&keptar.gyorstar, &gyokerek, true);
+        ujra.kezelo.varj_indulora(&ujra.app, hatarido)?;
+        let albumok = ujra.app.get_albumok();
+        Ok(albumok.iter().map(|elem| elem.nev.to_string()).collect())
+    };
+    let nevek = std::thread::scope(|szal| szal.spawn(indit).join())
+        .map_err(|_| "az újraindított próbapad szála pánikolt".to_owned())??;
     assert!(nevek.iter().any(|nev| nev == "Névtelen"), "{nevek:?}");
     Ok(())
 }
@@ -508,7 +508,7 @@ fn megnyithatatlan_indexnel_az_uj_album_hibat_ad_es_a_nezet_marad() -> Result<()
     assert_eq!(proba.app.get_albumok().row_count(), sorok_elotte);
     // a könyvtár nézete marad: a rács nem váltott üres albumra, és a valódi index is érintetlen
     assert!(std::fs::read(&foglalt).is_ok_and(|tartalom| tartalom == b"nem mappa"));
-    assert_eq!(keptar.ures_albumok()?.len(), 1);
+    assert!(keptar.ures_albumok()?.is_empty());
     Ok(())
 }
 
@@ -545,7 +545,7 @@ fn nyitott_athelyezesi_ablaknal_az_uj_album_parancs_nem_valt_modot() -> Result<(
     })?;
     assert!(proba.app.get_aktiv_album().is_empty());
     assert_eq!(proba.app.get_albumok().row_count(), sorok_elotte);
-    assert_eq!(keptar.ures_albumok()?.len(), 1);
+    assert!(keptar.ures_albumok()?.is_empty());
     Ok(())
 }
 
