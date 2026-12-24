@@ -44,6 +44,7 @@ use tukrozes::rgb_bol_kep;
 mod kezelok;
 #[path = "importalas_felulet_munkasor.rs"]
 mod munkasor;
+pub(crate) use kezelok::bezarast_visszatart;
 
 #[cfg(test)]
 #[path = "importalas_felulet_billentyu_tesztek.rs"]
@@ -54,6 +55,9 @@ mod lelet_tesztek;
 #[cfg(test)]
 #[path = "importalas_felulet_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "importalas_felulet_zaro_tesztek.rs"]
+mod zaro_tesztek;
 
 const BELYEG_DOBOZ: u32 = 144;
 const NAGY_KEP_DOBOZ: u32 = 800;
@@ -729,7 +733,7 @@ impl ImportalasBelso {
                     if let Some(ref gyorstar) = self.gyorstar {
                         let _ = self
                             .felulet_ki
-                            .send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar.clone()));
+                            .send(FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar.clone()));
                     }
                 }
             }

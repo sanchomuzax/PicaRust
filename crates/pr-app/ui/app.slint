@@ -366,14 +366,7 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
-            if ImportalasAllapot.foablak-bezaras-kerdes {
-                if (event.text == Key.Escape) {
-                    ImportalasAllapot.foablak-bezaras-folytatasa();
-                } else if (event.text == Key.Return) {
-                    ImportalasAllapot.foablak-bezaras-elfogadva();
-                }
-                return accept;
-            }
+            if (ImportalasAllapot.foablak-bezaras-kerdes && ImportalasAllapot.billentyu(event.text, true, event.repeat)) { return accept; }
             // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) {
                 KeresoAllapot.opciok-nyitva = false;
@@ -759,12 +752,7 @@ export component AppWindow inherits Window {
             width: root.width;
             height: root.height;
         }
-        if ImportalasAllapot.foablak-bezaras-kerdes: ImportalasBezarasKerdes {
-            x: 0px;
-            y: 0px;
-            width: root.width;
-            height: root.height;
-        }
+        if ImportalasAllapot.foablak-bezaras-kerdes: ImportalasBezarasKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
     }
 
     mappakezelo-ablak := Mappakezelo {

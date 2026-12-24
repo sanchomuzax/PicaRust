@@ -17,6 +17,25 @@ use crate::AppWindow;
 
 use super::ImportalasBelso;
 
+/// A főablak bezárási kérése futó import alatt: igaz, ha az ablaknak nyitva kell maradnia, mert
+/// a kérdés megjelent. A "Kilépés most" egyszer átengedi a következő kérést.
+pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
+    let Some(app) = app.upgrade() else {
+        return false;
+    };
+    let importalas = app.global::<ImportalasAllapot>();
+    if importalas.get_foablak_bezaras_jovahagyva() {
+        importalas.set_foablak_bezaras_jovahagyva(false);
+        importalas.set_foablak_bezaras_kerdes(false);
+        false
+    } else if importalas.get_importalas_fut() {
+        importalas.set_foablak_bezaras_kerdes(true);
+        true
+    } else {
+        false
+    }
+}
+
 pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<ImportalasBelso>>) {
     let allapot = app.global::<ImportalasAllapot>();
 

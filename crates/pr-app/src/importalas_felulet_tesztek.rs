@@ -272,6 +272,8 @@ fn forras_beolvasas_belyegkepek_lapozas_es_kizaras_valodi_fajlokon() -> Eredmeny
 #[test]
 fn valodi_import_all_es_selected_masol_atmeretez_es_frissiti_a_konyvtarat() -> Eredmeny {
     let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("import-vegrehajt")?;
+    // paraméter nélküli indítás: az import utáni újraolvasás a mentett figyelt mappákat tölti
+    proba.kezelo.csak_gyoker = false;
     let forras = tar.0.join("forras");
     let cel = tar.0.join("cel");
     fs::create_dir_all(&forras).map_err(|e| e.to_string())?;

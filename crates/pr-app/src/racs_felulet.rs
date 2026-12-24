@@ -163,6 +163,8 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesTorlese,
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
+    /// Importálás utáni újraolvasás: parancssori gyökérnél csak a megadott mappát tölti (#685).
+    ImportUtaniUjratoltes(PathBuf),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
@@ -458,6 +460,15 @@ impl Kezelo {
                         self.gyoker.clone(),
                         gyorstar,
                         self.eredmeny_ki.clone(),
+                        false,
+                    );
+                }
+                FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar) => {
+                    munkasok::picasa::indit_mappak_ujratoltes(
+                        self.gyoker.clone(),
+                        gyorstar,
+                        self.eredmeny_ki.clone(),
+                        self.csak_gyoker,
                     );
                 }
                 FeluletiEsemeny::LeirasSzerkesztve(mappa, szoveg) => {

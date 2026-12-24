@@ -7,6 +7,11 @@ Magyar főablak:
   kézi mappanévvel (`Nyaralas`) és előnézettel;
 - `picasapy-importalas-kijelolt.png` (1013x800): ugyanez, miután a második kép (`uj1.jpg`) ki lett
   jelölve; az offscreen Open Sans a pipa jelét nem rajzolja ki, csak a kijelölő keret látszik;
+- `picasapy-import-bezaras.png`: a futó háttérmunka melletti kilépési kérdés (#685);
+- `picasapy-import-sugo-opciok.png` és `picasapy-import-gorgetosav.png`: az "Opciók" buboréksúgója
+  és 14 képnél a bélyegrács görgetősávja (#685);
+- `picasapy-import-video-raw.png` (`--csak-video-raw` kapcsolóval, külön indítás): nem dekódolható
+  videó és előnézet nélküli RAW a rácsban (#685);
 - `geometria.txt`: a mért vezérlők `név x y szélesség magasság` sorai.
 
 Használat:
@@ -15,6 +20,8 @@ Használat:
         --picasapy "$PICASAPY_ROOT" \
         --munka .tmp/picasapy-importalas \
         --kimenet crates/pr-app/referencia/picasapy-importalas
+
+A videó/RAW képhez ugyanez a parancs a `--csak-video-raw` kapcsolóval még egyszer.
 """
 
 from __future__ import annotations
@@ -115,7 +122,90 @@ def _geometria_sorok(ablak, elemek_nevei: tuple[str, ...]) -> list[str]:
     return sorok
 
 
-def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+def _elem(ablak, nev: str):
+    return next(e for e in _bejar(ablak.contentItem()) if e.objectName() == nev)
+
+
+def _sugo_es_gorgetosav(qt_app, ablak, dialog, munka: Path, kimenet: Path) -> list[str]:
+    """Az "Opciók" gomb buboréksúgója és 14 képnél a bélyegrács görgetősávja (#685).
+
+    Az offscreen platform nem ad rámutatást, ezért a súgót a gomb csatolt
+    `ToolTip.show` hívása nyitja meg, a saját `helpText` feliratával.
+    """
+    from PySide6.QtCore import QPointF
+    from PySide6.QtQml import QQmlExpression, qmlContext
+
+    sorok: list[str] = []
+
+    gomb = _elem(ablak, "importSourceOptionsButton")
+    kifejezes = QQmlExpression(qmlContext(gomb), gomb, "ToolTip.show(helpText, 100000)")
+    kifejezes.evaluate()
+    if kifejezes.hasError():
+        raise RuntimeError(kifejezes.error().toString())
+    _var(qt_app, 40)
+    hatter = _elem(ablak, "picasaToolTipHatter")
+    sarok = hatter.mapToScene(QPointF(0, 0))
+    hely = (round(sarok.x()), round(sarok.y()), round(hatter.width()), round(hatter.height()))
+    ablak.grabWindow().copy(*hely).save(str(kimenet / "picasapy-import-sugo-opciok.png"))
+    sorok.append("sugo-opciok {} {} {} {}".format(*hely))
+    QQmlExpression(qmlContext(gomb), gomb, "ToolTip.hide()").evaluate()
+    _var(qt_app, 20)
+
+    forras = munka / "forras14"
+    _ment_jpg(forras / "dup1.jpg", (240, 180), (40, 100, 170))
+    for sorszam in range(13):
+        _ment_jpg(forras / f"uj{sorszam:02}.jpg", (240, 180), (10 + sorszam * 15, 80, 120))
+    dialog.useSourceFolder(str(forras), False)
+    _varj_feltetelre(
+        qt_app,
+        lambda: not bool(dialog.property("scanning"))
+        and int(dialog.property("previewCount")) == 14,
+        20.0,
+    )
+    _var(qt_app, 45)
+    racs = _elem(ablak, "importSourcePreviewGrid")
+    sarok = racs.mapToScene(QPointF(0, 0))
+    hely = (
+        round(sarok.x() + racs.width()) - 10,
+        round(sarok.y()),
+        10,
+        round(racs.height()),
+    )
+    ablak.grabWindow().copy(*hely).save(str(kimenet / "picasapy-import-gorgetosav.png"))
+    sorok.append("gorgetosav {} {} {} {}".format(*hely))
+
+    return sorok
+
+
+def _video_raw(qt_app, ablak, dialog, munka: Path, kimenet: Path) -> None:
+    """Nem dekódolható videó és előnézet nélküli RAW a rácsban: a PicasaPy helykitöltője (#685).
+
+    Külön indításban fut: ugyanabban a folyamatban a bélyegkép-szolgáltató az azonos URL-ű korábbi
+    forrás képeit adná vissza.
+    """
+    from PySide6.QtCore import QPointF
+
+    forras = munka / "forras_video"
+    forras.mkdir(parents=True, exist_ok=True)
+    (forras / "minta.mp4").write_bytes(b"video without a frame")
+    (forras / "minta.nef").write_bytes(b"raw without a preview")
+    dialog.useSourceFolder(str(forras), False)
+    _varj_feltetelre(
+        qt_app,
+        lambda: not bool(dialog.property("scanning"))
+        and int(dialog.property("previewCount")) == 2,
+        20.0,
+    )
+    _var(qt_app, 150)
+    racs = _elem(ablak, "importSourcePreviewGrid")
+    sarok = racs.mapToScene(QPointF(0, 0))
+    hely = (round(sarok.x()) + 2, round(sarok.y()) + 4, 152, 72)
+    kimenet.mkdir(parents=True, exist_ok=True)
+    ablak.grabWindow().copy(*hely).save(str(kimenet / "picasapy-import-video-raw.png"))
+    print("video-raw {} {} {} {}".format(*hely))
+
+
+def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path, csak_video_raw: bool) -> None:
     sys.path.insert(0, str(racs._picasapy_src(picasapy)))
     for kulcs, ertek in (
         ("QT_QPA_PLATFORM", "offscreen"),
@@ -241,6 +331,11 @@ def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     dialog = next(
         e for e in _bejar(ablak.contentItem()) if e.objectName() == "importSourceDialog"
     )
+    if csak_video_raw:
+        _video_raw(qt_app, ablak, dialog, munka, kimenet)
+        ablak.setProperty("visible", False)
+        _var(qt_app, 5)
+        return
     dialog.setProperty("destFolder", "")
     _var(qt_app, 25)
     kep_ures = ablak.grabWindow()
@@ -289,10 +384,15 @@ def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
     ablak.grabWindow().copy(341, 334, 332, 134).save(
         str(kimenet / "picasapy-import-bezaras.png")
     )
+    QTest.keyClick(ablak, Qt.Key.Key_Escape)
+    _var(qt_app, 15)
+
+    geometria_685 = _sugo_es_gorgetosav(qt_app, ablak, dialog, munka, kimenet)
 
     szoveg = ["# toolbar (1000x680)"] + geometria_toolbar
     szoveg += ["", f"# ures ({kep_ures.width()}x{kep_ures.height()})"] + geometria_ures
     szoveg += ["", f"# forras ({kep_forras.width()}x{kep_forras.height()})"] + geometria_forras
+    szoveg += ["", "# sugo es gorgetosav (#685), kivagas: x y szelesseg magassag"] + geometria_685
     (kimenet / "geometria.txt").write_text("\n".join(szoveg) + "\n", encoding="utf-8")
 
     ablak.setProperty("visible", False)
@@ -314,11 +414,17 @@ def main() -> int:
         default=Path(__file__).resolve().parents[1] / "referencia" / "picasapy-importalas",
         help="kimeneti referenciamappa",
     )
+    parser.add_argument(
+        "--csak-video-raw",
+        action="store_true",
+        help="csak a videó és az előnézet nélküli RAW rácsképe (külön indítás)",
+    )
     args = parser.parse_args()
     kepet_keszit(
         args.picasapy.expanduser().resolve(),
         args.munka,
         args.kimenet.resolve(),
+        args.csak_video_raw,
     )
     return 0
 

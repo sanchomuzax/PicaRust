@@ -80,17 +80,45 @@ pub(super) fn nevek(mappa: &Path) -> Vec<String> {
     nevek
 }
 
+/// A videó és az előnézet nélküli RAW a PicasaPy helykitöltőjét kapja (#e8e8e8), a sérült fotó
+/// nem kap bélyegképet.
+#[test]
+fn a_video_es_az_elonezet_nelkuli_raw_a_picasapy_helykitoltojet_kapja_685() -> Eredmeny {
+    let tar = Mappa::uj("helykitolto")?;
+    for nev in ["film.mp4", "nyers.nef", "serult.jpg"] {
+        ir(&tar.0.join(nev), b"nem kep")?;
+    }
+    for nev in ["film.mp4", "nyers.nef"] {
+        let (szel, mag, adat) = dekodol_kep_dobozba(&tar.0.join(nev), 144, 1)
+            .ok_or_else(|| format!("{nev}: nincs bélyegkép"))?;
+        assert_eq!((szel, mag), (144, 144), "{nev}");
+        assert!(adat.iter().all(|b| *b == 0xe8), "{nev}: nem egyszínű");
+    }
+    assert!(dekodol_kep_dobozba(&tar.0.join("serult.jpg"), 144, 0).is_none());
+    Ok(())
+}
+
 #[test]
 fn datum_mappa_a_fajl_nyari_es_teli_eltereset_hasznalja() {
     let teli = 1_736_980_200_i64;
     let nyari = 1_752_618_600_i64;
     let zona = |mp| Some(if mp == teli { 3_600 } else { 7_200 });
     assert_eq!(
-        kep_datum_mappa_eltolassal(Path::new("teli.mp4"), i128::from(teli) * 1_000_000_000, 3_600, zona),
+        kep_datum_mappa_eltolassal(
+            Path::new("teli.mp4"),
+            i128::from(teli) * 1_000_000_000,
+            3_600,
+            zona
+        ),
         "2025-01-15"
     );
     assert_eq!(
-        kep_datum_mappa_eltolassal(Path::new("nyari.mp4"), i128::from(nyari) * 1_000_000_000, 3_600, zona),
+        kep_datum_mappa_eltolassal(
+            Path::new("nyari.mp4"),
+            i128::from(nyari) * 1_000_000_000,
+            3_600,
+            zona
+        ),
         "2025-07-16"
     );
 }

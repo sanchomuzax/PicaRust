@@ -284,15 +284,12 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
 ) {
     let beallitas_ki = ki.clone();
     indit_indulo_beolvasassal(ki, move || {
-        let mut beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
-        if csak_gyoker {
-            beallitas.figyelt_gyokerek = vec![gyoker.to_string_lossy().into_owned()];
-            beallitas.befoglalo_gyokerek = figyelt_gyokerek::befoglalo_gyokerek(
-                &gyoker,
-                &[],
-                &pr_scan::scanlist::ScanList::default(),
-            );
-        }
+        let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+        let beallitas = if csak_gyoker {
+            figyelt_gyokerek::csak_a_gyokerre(beallitas, &gyoker)
+        } else {
+            beallitas
+        };
         // a gyökérjelöltek a befoglaló bejegyzések: a figyelt és a scanlistben befoglalt mappák
         let (jeloltek, kizart) = (
             beallitas.befoglalo_gyokerek.clone(),
