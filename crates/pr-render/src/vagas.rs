@@ -60,9 +60,9 @@ pub fn alkalmaz_vagassal(lepesek: &[Lepes], kep: &RgbImage, arany: f64) -> RgbIm
     alkalmaz_vagassal_folyamban(lepesek, kep, arany, &mut szemcsek)
 }
 
-/// Mint az [`alkalmaz_vagassal`], de a szemcsék CRT-véletlenfolyamát a
-/// `szemcsek` számlálón keresztül viszi tovább a képek között (a PicasaPy
-/// export `_grain_rand_stream` folyamához igazodva).
+/// Mint az [`alkalmaz_vagassal`], de a filmszemcsék véletlen számsora a
+/// képek között folytatódik, a `szemcsek` számlálóval (a PicasaPy exportjának
+/// `_grain_rand_stream` működése szerint).
 pub fn alkalmaz_vagassal_folyamban(
     lepesek: &[Lepes],
     kep: &RgbImage,
