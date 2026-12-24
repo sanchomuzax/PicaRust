@@ -43,10 +43,11 @@ export global AthelyezesAllapot {
     callback valasz(int);
     callback torles-kert(); callback torles-valasz(int);
     // Fájl > Kép exportálása mappába és a tálca Exportálás gombja (#738)
-    callback export-kert(); callback export-valasz(int);
-    in property <bool> export-nyitva; in property <bool> export-engedelyezett; in property <bool> export-van-film;
+    callback export-kert(); callback export-valasz(int); pure callback export-nev-szures(string) -> string;
+    in property <bool> export-nyitva; in property <bool> export-engedelyezett; in property <bool> export-van-film; in property <string> export-hiba;
     in-out property <string> export-hely; in-out property <string> export-nev; in-out property <string> export-meret: "800";
     in-out property <bool> export-sorszamozas; in-out property <bool> export-atmeretez: true; in-out property <bool> export-film-teljes;
+    in-out property <bool> export-vizjel; in-out property <string> export-vizjel-szoveg;
     in-out property <int> export-meret-index: 3; in-out property <int> export-minoseg; in-out property <int> export-egyeni: 85;
     in property <bool> torles-jelolo;
     // a végleges törlés külön kérdése: ne kérdezzen jelölő nélkül
@@ -145,12 +146,19 @@ component ExportCimke inherits Text { x: 0px; width: 149px; height: 17px;
 component ExportMezo inherits Rectangle {
     forward-focus: bevitel;
     in-out property <string> szoveg <=> bevitel.text; in property <bool> engedelyezett: true;
+    in property <bool> szurni; property <string> szurt;
     public function fokusz-es-kijeloles() { bevitel.focus(); bevitel.select-all(); }
     height: 25px; background: #ffffff; border-width: 1px; border-radius: 2px;
     border-color: bevitel.has-focus ? #698697 : root.engedelyezett ? #a7a7a7 : #cdcdcd;
     bevitel := TextInput {
         x: 4px; y: 4px; width: parent.width - 8px; height: 17px; single-line: true; color: #1c1b19;
         enabled: root.engedelyezett;
+        edited => {
+            if (root.szurni) {
+                root.szurt = AthelyezesAllapot.export-nev-szures(self.text);
+                if (root.szurt != self.text) { self.text = root.szurt; }
+            }
+        }
         key-pressed(event) => { if (event.text == Key.Escape) { AthelyezesAllapot.export-valasz(0); accept }
             else if (event.text == Key.Return) { AthelyezesAllapot.export-valasz(1); accept } else { reject } }
         selection-background-color: #83a7bd; selection-foreground-color: #ffffff;
@@ -223,7 +231,7 @@ component ExportParbeszed inherits FocusScope {
     Gomb { x: 519px; y: 35px; szelesseg: 74px; magassag: 29px; felirat: "Tallózás...";
         kattintva => { root.valasz(2); } }
     ExportCimke { y: 76px; text: "Az exportált mappa neve:"; }
-    nev-mezo := ExportMezo { x: 156px; y: 72px; width: 448px; szoveg <=> AthelyezesAllapot.export-nev; }
+    nev-mezo := ExportMezo { x: 156px; y: 72px; width: 448px; szurni: true; szoveg <=> AthelyezesAllapot.export-nev; }
     ExportJelolo { x: 156px; y: 105px; be <=> AthelyezesAllapot.export-sorszamozas;
         felirat: "Számok hozzáadása a fájlnevekhez a sorrend megőrzése érdekében"; }
     ExportCimke { y: 148px; text: "Képméret:"; }
@@ -265,11 +273,13 @@ component ExportParbeszed inherits FocusScope {
         engedelyezett: AthelyezesAllapot.export-van-film;
         kattintva => { AthelyezesAllapot.export-film-teljes = true; } }
     ExportCimke { y: 345px; text: "Vízjel:"; }
-    // a vízjel kimenete külön jegy (#737): a mező addig letiltva marad
-    ExportJelolo { x: 156px; y: 339px; felirat: "Vízjel hozzáadása"; engedelyezett: false; }
-    ExportMezo { x: 156px; y: 372px; width: 448px; engedelyezett: false; }
-    Text { x: 156px; y: 401px; width: 448px; height: 30px; wrap: word-wrap; font-size: 11px; color: #7a776f;
+    ExportJelolo { x: 156px; y: 339px; felirat: "Vízjel hozzáadása"; be <=> AthelyezesAllapot.export-vizjel; }
+    ExportMezo { x: 156px; y: 372px; width: 448px; szoveg <=> AthelyezesAllapot.export-vizjel-szoveg;
+        engedelyezett: AthelyezesAllapot.export-vizjel; }
+    if AthelyezesAllapot.export-hiba == "": Text { x: 156px; y: 401px; width: 448px; height: 30px; wrap: word-wrap; font-size: 11px; color: #7a776f;
         text: "A fotókra rábélyegezheti saját nevét, egy internetes domain nevét vagy egy szerzői jogi közleményt."; }
+    if AthelyezesAllapot.export-hiba != "": Text { x: 156px; y: 401px; width: 448px; height: 30px; wrap: word-wrap; font-size: 11px; color: #b00020;
+        text: AthelyezesAllapot.export-hiba; }
     Gomb { x: 438px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Exportálás";
         kattintva => { root.valasz(1); } }
     Gomb { x: 524px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Mégse";
