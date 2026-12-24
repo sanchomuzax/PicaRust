@@ -5,7 +5,6 @@ use crate::album_nezet::FelretettKonyvtar;
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::duplikatum_felulet::DuplikatumEsemeny;
-use crate::mappakezelo_felulet::Valtozas;
 use crate::munkasok::picasa::KizartMappak;
 use crate::munkasok::{self, Mappa, Munka};
 use crate::valtozas_alkalmaz::{self, NezoEredmeny, NezoTeendo};
@@ -16,9 +15,13 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+
+#[path = "konyvtar_valtozas_mappakezelo.rs"]
+mod mappakezelo;
 /// A mentett kizárás szűrője: a közös láthatósági szabály (#662), és a háttérben (linken át)
 /// nem látszónak talált mappák (#535).
-struct KizarasSzuro {
+#[derive(Clone)]
+pub(crate) struct KizarasSzuro {
     szabaly: Lathatosag,
     mappak: HashSet<PathBuf>,
 }
@@ -26,7 +29,7 @@ struct KizarasSzuro {
 impl KizarasSzuro {
     /// Igaz, ha a mappa nem látszik: a legközelebbi bejegyzése kizárás, vagy a háttérben
     /// kizártnak talált ős alatt áll, és nincs annál mélyebb befoglaló bejegyzése.
-    fn erinti(&self, ut: &Path) -> bool {
+    pub(crate) fn erinti(&self, ut: &Path) -> bool {
         !self.szabaly.latszik(ut)
             || ut
                 .ancestors()
@@ -71,45 +74,6 @@ fn van_kep(mappak: &[Mappa]) -> bool {
 }
 
 impl Kezelo {
-    /// A Mappakezelő eredményének átvétele: az oldalsáv azonnal követi a beállításokat, a
-    /// frissen beolvasott mappák pedig a rácsba is bekerülnek.
-    pub(crate) fn mappakezelo_valtozas(&mut self, app: &AppWindow, valtozas: Valtozas) {
-        match valtozas {
-            Valtozas::Beallitasok(figyelt, kizart, befoglalo) => {
-                let valtozott = self
-                    .oldalsav_kezelo
-                    .borrow_mut()
-                    .alkalmaz_mappakezelo(app, figyelt, kizart, befoglalo);
-                if valtozott && self.gyorstar.is_some() {
-                    let (kizart, befoglalo) = {
-                        let oldalsav = self.oldalsav_kezelo.borrow();
-                        (
-                            oldalsav.kizart_gyokerek.clone(),
-                            oldalsav.befoglalo_gyokerek.clone(),
-                        )
-                    };
-                    let mappak = self.teljes_konyvtar();
-                    munkasok::picasa::indit_kizaras_utani_frissites(
-                        mappak,
-                        kizart,
-                        befoglalo,
-                        self.eredmeny_ki.clone(),
-                    );
-                }
-            }
-            Valtozas::BeolvasottMappak(mut mappak) => {
-                // a visszavett szülő beolvasása a már látható almappáit is hozza (#662)
-                let ismert: HashSet<PathBuf> =
-                    self.teljes_konyvtar().into_iter().map(|m| m.ut).collect();
-                mappak.retain(|mappa| !ismert.contains(&mappa.ut));
-                self.oldalsav_kezelo
-                    .borrow_mut()
-                    .hozzaad_mappak(app, &mappak);
-                self.felvesz(app, mappak.into_iter().map(UtemezettMappa::uj).collect());
-            }
-        }
-    }
-
     /// A háttérből újratöltött képtár összevetése a jelenlegivel.
     pub(super) fn mappak_ujratoltese(&self, mappak: Vec<Mappa>) {
         let regiek = self.teljes_konyvtar();
@@ -201,15 +165,16 @@ impl Kezelo {
     }
 
     fn duplikatum_keresese(&mut self, app: &AppWindow) {
-        // a kizárt mappa aktív maradhat (#735), de a képeit a keresés nem veheti elő az indexből
+        // a kizárt mappa aktív maradhat (#735), a keresés üres eredményt ad rá, nem hibát
         let szuro = self.kizaras_szuro();
         let oldalsav = self.oldalsav_kezelo.borrow();
         let aktiv = oldalsav.modell.aktiv_ut().map(Path::new);
-        self.duplikatum.kereses_inditasa(
+        self.duplikatum.kereses_inditasa_szurovel(
             app,
             &self.allapot.borrow(),
             &self.kijeloles,
-            aktiv.filter(|ut| !szuro.erinti(ut)),
+            aktiv,
+            Some(szuro),
             self.gyorstar.as_deref(),
         );
     }
@@ -363,6 +328,7 @@ impl Kezelo {
         self.hatterbe_kuld(munkak);
         // album-nézetben a rácson kívüli változás is adhat új borítót, ezért mindig kér (#352)
         self.kuldd_borito_munkakat();
+        self.mappakezelo_gorgetes_frissites(app);
         self.kereses.borrow_mut().mappak_valtoztak(teljes);
     }
 

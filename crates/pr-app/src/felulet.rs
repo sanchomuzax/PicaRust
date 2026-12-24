@@ -35,7 +35,7 @@ use kereses_felulet::KeresesKezelo;
 #[path = "felulet_diavetites_varas.rs"]
 mod diavetites_varas;
 #[path = "konyvtar_valtozas.rs"]
-mod konyvtar_valtozas;
+pub(crate) mod konyvtar_valtozas;
 #[path = "rejtett_kepek_felulet.rs"]
 pub(crate) mod rejtett_kepek_felulet;
 

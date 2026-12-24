@@ -93,10 +93,19 @@ impl KeresesKezelo {
         self.ervenyesit(app);
     }
 
-    fn torles(&mut self, app: &AppWindow) {
+    pub(super) fn szuro_aktiv(&self) -> bool {
+        self.szuro.nezet() != Nezet::Konyvtar
+    }
+
+    pub(super) fn torles(&mut self, app: &AppWindow) {
         self.szuro = self.szuro.mindent_torol();
         app.global::<KeresoAllapot>().set_szoveg("".into());
         self.ervenyesit(app);
+    }
+
+    pub(super) fn torles_gorgetes_nelkul(&mut self, app: &AppWindow) {
+        self.torles(app);
+        self.visszaallitando = None;
     }
 
     /// A gombok azonnal váltanak; a rács a teljes képtárra azonnal, a találatokra a háttérszál

@@ -437,7 +437,7 @@ impl OldalsavModell {
             .or_else(|| self.lapos_sorok.first().map(|s| s.ut.clone()))
     }
 
-    fn reveal_path_belso(&mut self, cel_ut: &str) {
+    pub(crate) fn reveal_path_belso(&mut self, cel_ut: &str) {
         self.kibontott.insert(mappafa::ROOT_PATH.to_owned());
         if let MappalistaKimenet::Fa { fa, .. } = self.kimenet() {
             for jelolt in mappafa::expandable_paths(&fa) {
@@ -457,7 +457,7 @@ impl OldalsavModell {
         )
     }
 
-    fn ujraepit(&mut self) {
+    pub(crate) fn ujraepit(&mut self) {
         self.utolso_sorok = match self.kimenet() {
             MappalistaKimenet::Lapos { sorok, .. } => {
                 let (lathato, rejtett): (Vec<_>, Vec<_>) = sorok
