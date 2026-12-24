@@ -313,6 +313,10 @@ fn a_kimeneti_gombok_kijelolessel_is_tiltottak_maradnak() -> Result<(), String> 
         1,
         "a próba nem jelölt ki képet"
     );
+    // az Exportálás gombja kijelöléssel élne (#738); a többi kimeneti gomb tiltott marad
+    let export = proba.app.global::<crate::AthelyezesAllapot>();
+    assert!(export.get_export_engedelyezett());
+    export.set_export_engedelyezett(false);
     mutato(&proba, 5.0, 100.0);
     assert!(
         elotte == sav(&rajz(&proba, 1200)?),

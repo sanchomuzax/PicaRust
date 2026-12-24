@@ -348,8 +348,8 @@ fn a_figyelt_os_alatti_mindig_a_szulo_eltavolitasa_utan_is_megmarad() -> Result<
     Ok(())
 }
 
-/// Spec 4.3 és 5.4: a gyerek tárolt bejegyzése felülírja a szülő függő választását; a tárolt
-/// `Egyszer` az almappára is érvényes (#695), azonos mappán a függő választás az erősebb.
+/// Spec 4.3 és 5.4: a gyerek tárolt bejegyzése felülírja a szülő függő választását; az
+/// örökölt `Egyszer` nem (#747), azonos mappán a függő választás az erősebb.
 #[test]
 fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
     let szulo = nyitott().valassz(FIGYELT, ScanAllapot::Mindig);
@@ -359,7 +359,13 @@ fn a_melyebb_tarolt_bejegyzes_a_szulo_fuggo_valasztasat_felulirja() {
             allapot,
         });
         assert_eq!(szulo.allapot("/kepek/ki", tarolt), allapot);
-        assert_eq!(szulo.allapot("/kepek/ki/al", tarolt), allapot);
+        // az örökölt „egyszer" alatt a figyelt szülő állapota látszik (#747)
+        let almappa = if allapot == ScanAllapot::Egyszer {
+            ScanAllapot::Mindig
+        } else {
+            allapot
+        };
+        assert_eq!(szulo.allapot("/kepek/ki/al", tarolt), almappa);
         // más ágon álló tárolt bejegyzés nem hat
         assert_eq!(szulo.allapot("/kepek/kint", tarolt), ScanAllapot::Mindig);
         let gyerek = szulo.valassz("/kepek/ki", ScanAllapot::Mindig);
@@ -400,6 +406,38 @@ fn a_tarolt_egyszer_allapot_ikonja_latszik_almappan() {
     assert_eq!(munkamenet.allapot("/kepek", tarolt), ScanAllapot::Egyszer);
     assert_eq!(
         munkamenet.allapot("/kepek/al", tarolt),
+        ScanAllapot::Egyszer
+    );
+}
+
+/// A PicasaPy futtatása (#747): figyelt `/a` és tárolt „egyszer" `/a/b` mellett az `/a/b`
+/// „egyszer", az `/a/b/c` „mindig"; függő „Eltávolítás" `/a`-n az `/a/b/c` is „eltávolítás".
+#[test]
+fn a_figyelt_mappa_egyszeri_almappajanak_almappaja_figyelt_747() {
+    let tarolt = Some(Tarolt {
+        gyoker: "/a/b",
+        allapot: ScanAllapot::Egyszer,
+    });
+    let figyelt = Munkamenet::nyit(&lista(&["/a"]), &[], &[]);
+    assert_eq!(figyelt.allapot("/a/b", tarolt), ScanAllapot::Egyszer);
+    assert_eq!(figyelt.allapot("/a/b/c", tarolt), ScanAllapot::Mindig);
+    let eltavolitva = figyelt
+        .valassz("/a", ScanAllapot::Kizar)
+        .valaszol(Valasz::Igen, false)
+        .munkamenet;
+    assert_eq!(eltavolitva.allapot("/a/b/c", tarolt), ScanAllapot::Kizar);
+    // függő „mindig" a szülőn ugyanígy erősebb, mint a tárolt „egyszer" almappa
+    let ujra_figyelt = Munkamenet::nyit(&[], &[], &[]).valassz("/a", ScanAllapot::Mindig);
+    assert_eq!(ujra_figyelt.allapot("/a/b/c", tarolt), ScanAllapot::Mindig);
+    // közbeeső tárolt kizárás alatt az örökölt „egyszer" nem ad „mindig"-et (#747)
+    let kizart = Some(Tarolt {
+        gyoker: "/a/x",
+        allapot: ScanAllapot::Kizar,
+    });
+    assert_eq!(figyelt.allapot("/a/x/y/z", kizart), ScanAllapot::Kizar);
+    // figyelt szülő nélkül az almappa a #695 szerint „egyszer" marad
+    assert_eq!(
+        Munkamenet::nyit(&[], &[], &[]).allapot("/a/b/c", tarolt),
         ScanAllapot::Egyszer
     );
 }
