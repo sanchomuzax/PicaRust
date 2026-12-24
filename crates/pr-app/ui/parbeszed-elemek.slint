@@ -10,6 +10,7 @@ export component PicasaGomb inherits Rectangle {
 
     property <bool> lenyomva: root.engedelyezett && terulet.pressed;
     property <bool> felette: root.engedelyezett && terulet.has-hover && !root.lenyomva;
+    out property <bool> ramutatva: terulet.has-hover;
 
     border-width: 1px;
     border-radius: 2.5px;

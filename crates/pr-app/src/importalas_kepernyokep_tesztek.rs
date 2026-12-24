@@ -64,12 +64,14 @@ fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Resu
 /// vízszintesen egész képpontra tesz. Tömör, sötét feliraton ez 7-13% a 64-es küszöbön. Külön
 /// százalékos küszöb nincs rájuk: a próba kiírja a mért arányt, a felirat helyét és kiterjedését
 /// pedig a tintadoboz egyezése őrzi; az ok a jegyen áll (#629).
-const TINTADOBOZOS: [&str; 4] = [
+const TINTADOBOZOS: [&str; 5] = [
     "import-forras-forras-felirat",
     "import-ures-forras-utvonal",
     // ugyanaz a „(nincs kiválasztva)” szöveg, mint a forrásnál: az eltérő képpontok száma is egyezik
     "import-ures-cel-utvonal",
     "import-forras-tipp",
+    // a buboréksúgó teljes területe egyetlen 12 képpontos, sötét felirat (#685)
+    "import-opciok-buboreksugo",
 ];
 
 /// A területen belüli sötét (betű) képpontok befoglaló doboza: bal, felső, jobb, alsó.
@@ -150,6 +152,164 @@ fn merj_teruletet(
         ));
     }
     Ok(())
+}
+
+/// A PicasaPy-ról csak kivágásként mentett referencia mérése: a kivágás a saját helyére kerül egy
+/// üres vászonra, így a mérés sora a valódi képernyőhelyet mutatja.
+fn merj_kivagast(
+    allapot: &str,
+    referencia: &str,
+    rust: &RgbImage,
+    (x, y, szel, mag): (u32, u32, u32, u32),
+    bukasok: &mut Vec<String>,
+) -> Result<(), String> {
+    let kivagas = image::open(picasapy_referencia_fajl(referencia)?)
+        .map_err(|e| e.to_string())?
+        .to_rgb8();
+    if kivagas.dimensions() != (szel, mag) {
+        return Err(format!(
+            "{allapot}: a referencia mérete {:?}",
+            kivagas.dimensions()
+        ));
+    }
+    let mut vaszon = RgbImage::new(rust.width(), rust.height());
+    image::imageops::replace(&mut vaszon, &kivagas, i64::from(x), i64::from(y));
+    merj_teruletet(allapot, &vaszon, rust, (x, y, szel, mag), bukasok)
+}
+
+/// Beállít egy forrásmappát, és megvárja, amíg mind a `darab` bélyegkép megérkezik.
+fn forras_belyegekkel(
+    proba: &mut Proba,
+    forras: &Path,
+    cel: &Path,
+    darab: usize,
+) -> Result<(), String> {
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Mappa(forras.to_string_lossy().into_owned()),
+        Some(&cel.to_string_lossy()),
+    );
+    varj(proba, "a forrás minden bélyegképe", |p| {
+        let g = p.app.global::<ImportalasAllapot>();
+        let kepek = g.get_kepek();
+        !g.get_beolvasas_fut()
+            && kepek.row_count() == darab
+            && (0..darab).all(|i| kepek.row_data(i).is_some_and(|e| e.van_belyeg))
+    })
+}
+
+fn mutato(proba: &Proba, x: f32, y: f32) {
+    proba
+        .ablak
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(x, y),
+        });
+}
+
+/// Az elem meglétét pontos színnel nézi: a 64-es küszöbű összevetés egy halvány elem hiányát nem
+/// veszi észre (a fehér háttértől csak 17-36 értékkel tér el).
+fn szin_ellenorzes(
+    elem: &str,
+    kep: &RgbImage,
+    pontok: &[(u32, u32)],
+    vart: u8,
+    turas: u8,
+    bukasok: &mut Vec<String>,
+) {
+    for &(x, y) in pontok {
+        let szin = kep.get_pixel(x, y).0;
+        if szin.iter().any(|csatorna| csatorna.abs_diff(vart) > turas) {
+            bukasok.push(format!(
+                "{elem}: a ({x}, {y}) képpont {szin:?}, a várt szürke {vart} (±{turas})"
+            ));
+        }
+    }
+}
+
+/// Az "Opciók" gomb buboréksúgója, a bélyegrács görgetősávja és a videó/RAW helykitöltő (#685).
+fn kiegeszito_merese(
+    proba: &mut Proba,
+    ideiglenes: &Path,
+    cel: &Path,
+    bukasok: &mut Vec<String>,
+) -> Result<(), String> {
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_foablak_bezaras_kerdes(false);
+    mutato(proba, 973.0, 179.0);
+    slint::platform::update_timers_and_animations();
+    std::thread::sleep(Duration::from_millis(700));
+    let rust_sugo = rajzol(proba, 1013, 800)?;
+    merj_kivagast(
+        "import-opciok-buboreksugo",
+        "picasapy-importalas/picasapy-import-sugo-opciok.png",
+        &rust_sugo,
+        (927, 141, 86, 20),
+        bukasok,
+    )?;
+    mutato(proba, 5.0, 400.0);
+
+    let tizennegy = ideiglenes.join("forras14");
+    ment_jpg(&tizennegy.join("dup1.jpg"), 240, 180, [40, 100, 170])?;
+    for sorszam in 0..13_u8 {
+        ment_jpg(
+            &tizennegy.join(format!("uj{sorszam:02}.jpg")),
+            240,
+            180,
+            [10 + sorszam * 15, 80, 120],
+        )?;
+    }
+    forras_belyegekkel(proba, &tizennegy, cel, 14)?;
+    let rust_racs = rajzol(proba, 1013, 800)?;
+    merj_kivagast(
+        "import-belyegracs-gorgetosav",
+        "picasapy-importalas/picasapy-import-gorgetosav.png",
+        &rust_racs,
+        (172, 316, 10, 365),
+        bukasok,
+    )?;
+    // a fogantyú közepe és a sín a fogantyú alatt
+    let fogantyu = [(177, 336), (177, 416)];
+    szin_ellenorzes(
+        "görgetősáv fogantyúja",
+        &rust_racs,
+        &fogantyu,
+        219,
+        3,
+        bukasok,
+    );
+    szin_ellenorzes(
+        "görgetősáv sínje",
+        &rust_racs,
+        &[(177, 636)],
+        238,
+        1,
+        bukasok,
+    );
+    let video = ideiglenes.join("forras-video");
+    fs::create_dir_all(&video).map_err(|e| e.to_string())?;
+    fs::write(video.join("minta.mp4"), b"video without a frame").map_err(|e| e.to_string())?;
+    fs::write(video.join("minta.nef"), b"raw without a preview").map_err(|e| e.to_string())?;
+    forras_belyegekkel(proba, &video, cel, 2)?;
+    let rust_video = rajzol(proba, 1013, 800)?;
+    // a két cella helykitöltője
+    let helykitolto = [(36, 331), (116, 331)];
+    szin_ellenorzes(
+        "videó és RAW helykitöltője",
+        &rust_video,
+        &helykitolto,
+        232,
+        0,
+        bukasok,
+    );
+    merj_kivagast(
+        "import-video-raw-helykitolto",
+        "picasapy-importalas/picasapy-import-video-raw.png",
+        &rust_video,
+        (16, 295, 152, 72),
+        bukasok,
+    )
 }
 
 #[test]
@@ -370,6 +530,26 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     ] {
         merj_teruletet(nev, &py_kijelolt, &rust_kijelolt, terulet, &mut bukasok)?;
     }
+
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_foablak_bezaras_kerdes(true);
+    let rust_bezaras = rajzol(&mut proba, 1013, 800)?;
+    let rust_bezaras = image::imageops::crop_imm(&rust_bezaras, 341, 334, 332, 134).to_image();
+    let py_bezaras = image::open(picasapy_referencia_fajl(
+        "picasapy-importalas/picasapy-import-bezaras.png",
+    )?)
+    .map_err(|e| e.to_string())?
+    .to_rgb8();
+    merj_teruletet(
+        "futo-import-bezaras",
+        &py_bezaras,
+        &rust_bezaras,
+        (0, 0, 332, 134),
+        &mut bukasok,
+    )?;
+    kiegeszito_merese(&mut proba, &ideiglenes, &cel, &mut bukasok)?;
 
     assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())

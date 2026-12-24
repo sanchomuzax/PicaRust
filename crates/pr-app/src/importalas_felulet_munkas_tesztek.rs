@@ -80,6 +80,24 @@ pub(super) fn nevek(mappa: &Path) -> Vec<String> {
     nevek
 }
 
+/// A videó és az előnézet nélküli RAW a PicasaPy helykitöltőjét kapja (#e8e8e8), a sérült fotó
+/// nem kap bélyegképet.
+#[test]
+fn a_video_es_az_elonezet_nelkuli_raw_a_picasapy_helykitoltojet_kapja_685() -> Eredmeny {
+    let tar = Mappa::uj("helykitolto")?;
+    for nev in ["film.mp4", "nyers.nef", "serult.jpg"] {
+        ir(&tar.0.join(nev), b"nem kep")?;
+    }
+    for nev in ["film.mp4", "nyers.nef"] {
+        let (szel, mag, adat) = dekodol_kep_dobozba(&tar.0.join(nev), 144, 1)
+            .ok_or_else(|| format!("{nev}: nincs bélyegkép"))?;
+        assert_eq!((szel, mag), (144, 144), "{nev}");
+        assert!(adat.iter().all(|b| *b == 0xe8), "{nev}: nem egyszínű");
+    }
+    assert!(dekodol_kep_dobozba(&tar.0.join("serult.jpg"), 144, 0).is_none());
+    Ok(())
+}
+
 pub(super) fn futtat(
     kerelem: &ImportVegrehajtasiKerelem,
 ) -> Result<(usize, usize, Vec<String>), String> {

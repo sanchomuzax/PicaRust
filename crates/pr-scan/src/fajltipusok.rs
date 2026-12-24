@@ -91,6 +91,17 @@ fn csoport_kiterjesztesek(csoport: Csoport) -> &'static [&'static str] {
     }
 }
 
+/// A fájltallózó szűrőinek kiterjesztései pont nélkül, ábécésorrendben: (képek, filmek). A nyers
+/// formátum a képek része, ahogy a PicasaPy `pictureGlobs` listájában.
+pub fn tallozo_kiterjesztesek() -> (Vec<&'static str>, Vec<&'static str>) {
+    let mut kepek: Vec<&str> = JPEG.iter().chain(FOTO.iter()).copied().collect();
+    kepek.sort_unstable();
+    kepek.extend(NYERS);
+    let mut filmek: Vec<&str> = FILMEK.iter().chain(QUICKTIME.iter()).copied().collect();
+    filmek.sort_unstable();
+    (kepek, filmek)
+}
+
 /// A kikapcsolt csoportok ponttal kezdődő kiterjesztései, rendezve.
 pub fn kikapcsolt_kiterjesztesek(kikapcsolt: &[Csoport]) -> Vec<String> {
     let mut kiterjesztesek: Vec<String> = CSOPORTOK

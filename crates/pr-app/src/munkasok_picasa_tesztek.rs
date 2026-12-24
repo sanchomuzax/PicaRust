@@ -105,7 +105,7 @@ fn ujratoltes_a_mentett_watchedfolders_gyokereit_olvassa() -> Result<(), String>
     .map_err(|hiba| hiba.to_string())?;
 
     let (ki, be) = mpsc::channel();
-    indit_mappak_ujratoltes(minta.gyoker.clone(), gyorstar, ki);
+    indit_mappak_ujratoltes(minta.gyoker.clone(), gyorstar, ki, false);
     let indulo = be
         .recv_timeout(Duration::from_secs(3))
         .map_err(|hiba| format!("nem érkezett meg az új gyökérlista: {hiba}"))?;
@@ -194,7 +194,7 @@ fn ujratoltes_a_kizart_szulo_alatti_figyelt_mappat_is_hozza_662() -> Result<(), 
     .map_err(|hiba| hiba.to_string())?;
 
     let (ki, be) = mpsc::channel();
-    indit_mappak_ujratoltes(alap, gyorstar, ki);
+    indit_mappak_ujratoltes(alap, gyorstar, ki, false);
     let mappak = loop {
         let eredmeny = be
             .recv_timeout(Duration::from_secs(3))

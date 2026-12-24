@@ -87,6 +87,197 @@ fn idot_allit(ut: &Path, masodperc: u64) -> Eredmeny {
         .map_err(|e| e.to_string())
 }
 
+/// A már nyitott panel Importálás gombja nem tölti újra és nem írja felül a kézzel választott
+/// elnevezést és célmappát, ha a felhasználó ismét megnyomja. A próba a beállítások betöltését is
+/// megvárja: az újratöltő kód a későn érkező mentett értékekkel írná felül a választást.
+#[test]
+fn a_nyitott_importpanel_ujranyomasa_megtartja_a_valasztasokat() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("ujranyomas-valasztas")?;
+    proba.ablak.set_size(slint::PhysicalSize::new(1013, 800));
+
+    ide_kattint(&mut proba, (61.0, 49.0));
+    varj(&mut proba, "az importpanel beállításai", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
+    assert!(imp(&proba).get_nyitva());
+
+    ide_kattint(&mut proba, URES_KEZI_MEZO);
+    gepel(&mut proba, "Csaladi");
+    ide_kattint(&mut proba, URES_DATUM_RADIO);
+    let sajat_cel = tar.0.join("sajat-cel").to_string_lossy().into_owned();
+    proba
+        .kezelo
+        .importalas
+        .teszthez_celt_beallit(&proba.app, &sajat_cel);
+    let elnevezes = imp(&proba).get_elnevezes_mod();
+    let mappanev = imp(&proba).get_kezi_mappanev().to_string();
+
+    ide_kattint(&mut proba, (61.0, 49.0));
+    varj(&mut proba, "a beállítások az újranyomás után", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
+    assert!(imp(&proba).get_nyitva());
+    assert_eq!(imp(&proba).get_cel_utvonal().as_str(), sajat_cel);
+    assert_eq!(imp(&proba).get_elnevezes_mod(), elnevezes);
+    assert_eq!(imp(&proba).get_kezi_mappanev().as_str(), mappanev);
+    Ok(())
+}
+
+/// Videó és előnézet nélküli RAW is kap bélyegképet. Forgatás közben a nagy kép addig látható,
+/// amíg az új forgatású változat elkészül.
+#[test]
+fn video_es_elonezet_nelkuli_raw_belyegkepet_kap_es_forgataskor_latszik() -> Eredmeny {
+    let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("video-raw-belyeg")?;
+    let video = tar.0.join("forras/minta.mp4");
+    let raw = tar.0.join("forras/minta.nef");
+    fs::create_dir_all(video.parent().ok_or("a videó szülőmappája hiányzik")?)
+        .map_err(|e| e.to_string())?;
+    fs::write(&video, b"video without a frame").map_err(|e| e.to_string())?;
+    fs::write(&raw, b"raw without a preview").map_err(|e| e.to_string())?;
+    let valasztott = vec![video.clone(), raw.clone()];
+    proba.kezelo.importalas.teszthez_beallit(
+        keptar,
+        Some(gyorstar),
+        None,
+        Some(Arc::new(move || Ok(valasztott.clone()))),
+        None,
+        Some(Arc::new(Vec::new)),
+    );
+    megnyit(&mut proba)?;
+    ide_kattint(&mut proba, FORRAS_TALLOZAS);
+    ide_kattint(&mut proba, TALLOZAS_FAJLOK);
+    varj(&mut proba, "a videó és a RAW beolvasása", |p| {
+        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 2
+    })?;
+    varj(&mut proba, "a két bélyegkép", |p| {
+        let kepek = imp(p).get_kepek();
+        kepek.row_count() == 2
+            && kepek.row_data(0).is_some_and(|kep| kep.van_belyeg)
+            && kepek.row_data(1).is_some_and(|kep| kep.van_belyeg)
+    })?;
+
+    varj(&mut proba, "a videó nagy előnézete", |p| {
+        imp(p).get_van_nagy_kep()
+    })?;
+    // Balra forgatás a nagy előnézet tényleges gombján. A két elemnél a rács teteje y=291.
+    let hely = slint::LogicalPosition::new(264.0, 312.0);
+    proba
+        .ablak
+        .dispatch_event(WindowEvent::PointerMoved { position: hely });
+    proba.ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: hely,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    proba.ablak.dispatch_event(WindowEvent::PointerReleased {
+        position: hely,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    assert_eq!(
+        imp(&proba).get_kepek().row_data(0).map(|kep| kep.forgatas),
+        Some(3),
+        "a nagy előnézet gombja balra forgatta a kiválasztott képet"
+    );
+    assert!(
+        imp(&proba).get_van_nagy_kep(),
+        "a forgatás közben eltűnt az előnézet"
+    );
+    Ok(())
+}
+
+/// A futó import alatt a főablak bezárási kérése megállítja a bezárást és kérdést mutat. Mint a
+/// PicasaPy kérdésén, az Enter nem lép ki, az Esc folytat, a kilépés csak a "Kilépés most" gomb.
+#[test]
+fn a_futo_import_kozbeni_ablakbezaras_megerositest_ker() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("fut-import-bezaras")?;
+    let forras = tar.0.join("forras");
+    let cel = tar.0.join("cel");
+    ment_jpg(&forras.join("a.jpg"), 240, 180, [70, 120, 200])?;
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    megnyit(&mut proba)?;
+    proba.kezelo.importalas.teszthez_forrast_beallit(
+        &proba.app,
+        Forras::Mappa(forras.to_string_lossy().into_owned()),
+        Some(&cel.to_string_lossy()),
+    );
+    varj(&mut proba, "a forrás beolvasása", |p| {
+        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 1
+    })?;
+    // Duplikátum nélküli forrásnál a rádiósort a kihagyott duplikátumsorral feljebb rajzolja.
+    ide_kattint(&mut proba, (DATUM_RADIO.0, DATUM_RADIO.1 - 17.0));
+    assert_eq!(
+        imp(&proba).get_elnevezes_mod(),
+        1,
+        "a dátum szerinti rádiót választotta"
+    );
+    assert!(
+        imp(&proba).get_all_engedelyezett(),
+        "az importgomb nincs engedélyezve"
+    );
+    // Az események közben nincs `utem`: a munkaszál kész jelzése nem dolgozódik fel, a panel
+    // számára az import végig fut.
+    let ablak_esemeny = |proba: &mut Proba, esemeny: WindowEvent| {
+        proba.ablak.dispatch_event(esemeny);
+        slint::platform::update_timers_and_animations();
+    };
+    let kattintas = |proba: &mut Proba, (x, y): (f32, f32)| {
+        let position = slint::LogicalPosition::new(x, y);
+        let button = slint::platform::PointerEventButton::Left;
+        for esemeny in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ablak_esemeny(proba, esemeny);
+        }
+    };
+    let leutes = |proba: &mut Proba, gomb: Key| {
+        let text: SharedString = gomb.into();
+        ablak_esemeny(proba, WindowEvent::KeyPressed { text: text.clone() });
+        ablak_esemeny(proba, WindowEvent::KeyReleased { text });
+    };
+    let bezarast_ker = |proba: &mut Proba| {
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::CloseRequested);
+    };
+    let kerdes = |proba: &Proba| imp(proba).get_foablak_bezaras_kerdes();
+
+    kattintas(&mut proba, OSSZES_IMPORTALASA);
+    assert!(imp(&proba).get_importalas_fut(), "az import nem indult el");
+
+    bezarast_ker(&mut proba);
+    assert!(
+        proba.app.window().is_visible(),
+        "az ablak bezárult kérdés nélkül"
+    );
+    assert!(
+        kerdes(&proba),
+        "nem jelent meg a bezárást megerősítő kérdés"
+    );
+    leutes(&mut proba, Key::Return);
+    assert!(proba.app.window().is_visible(), "az Enter kiléptetett");
+    assert!(kerdes(&proba), "az Enter eltüntette a kérdést");
+    leutes(&mut proba, Key::Escape);
+    assert!(proba.app.window().is_visible());
+    assert!(!kerdes(&proba), "az Esc nem folytatta a munkát");
+    assert!(imp(&proba).get_nyitva(), "az Esc a panelt is bezárta");
+
+    // "Folytatás" és "Kilépés most": a középre tett 332x134-es párbeszéd alsó gombsora
+    bezarast_ker(&mut proba);
+    kattintas(&mut proba, (631.0, 445.0));
+    assert!(!kerdes(&proba), "a Folytatás nem zárta be a kérdést");
+    assert!(proba.app.window().is_visible());
+    bezarast_ker(&mut proba);
+    kattintas(&mut proba, (542.0, 445.0));
+    assert!(
+        !proba.app.window().is_visible(),
+        "a Kilépés most nem lépett ki"
+    );
+    assert!(!kerdes(&proba));
+    Ok(())
+}
+
 /// A kézi mappanév mezőjéből Enterrel indított, törléssel járó importálás megerősítő ablaka
 /// billentyűről működik (a lelet 1.3 pontja): a gépelés nem jut a mögötte álló mezőbe, az Esc és a
 /// "Mégse" elveti, az Enter elfogadja. A lenyomva tartott Enter ismétlése nem fogad el.
@@ -255,13 +446,20 @@ fn fajlok_tallozasa_datum_szerinti_importalas_es_a_beallitasok_visszaolvasasa() 
     )?;
     ment_jpg(&forras.join("uj1.jpg"), 240, 180, [190, 45, 45])?;
     ment_jpg(&forras.join("uj2.jpg"), 180, 240, [45, 160, 65])?;
+    ment_jpg(&forras.join("teli.jpg"), 160, 120, [80, 90, 190])?;
+    ment_jpg(&forras.join("nyari.jpg"), 160, 120, [90, 180, 100])?;
     ment_jpg(&forras.join("kimarad.jpg"), 200, 200, [90, 90, 200])?;
     // 2020-05-06 és 2021-03-04, déli 12 óra (UTC): a helyi időeltolás a napot nem váltja át
     idot_allit(&forras.join("uj1.jpg"), 1_588_766_400)?;
     idot_allit(&forras.join("uj2.jpg"), 1_614_859_200)?;
+    // 22:30 UTC-n az időzóna téli és nyári eltérése eltérő dátummappát ad.
+    idot_allit(&forras.join("teli.jpg"), 1_736_980_200)?;
+    idot_allit(&forras.join("nyari.jpg"), 1_752_618_600)?;
     let kijelolt = vec![
         forras.join("uj2.jpg"),
+        forras.join("nyari.jpg"),
         forras.join("dup1.jpg"),
+        forras.join("teli.jpg"),
         forras.join("uj1.jpg"),
     ];
     let cel_val = cel.clone();
@@ -281,12 +479,12 @@ fn fajlok_tallozasa_datum_szerinti_importalas_es_a_beallitasok_visszaolvasasa() 
     assert_eq!(imp(&proba).get_nyitott_menu(), 3);
     ide_kattint(&mut proba, TALLOZAS_FAJLOK);
     varj(&mut proba, "a kijelölt fájlok beolvasva", |p| {
-        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 3
+        !imp(p).get_beolvasas_fut() && imp(p).get_talalt_db() == 5
     })?;
     assert_eq!(imp(&proba).get_masodpeldany_db(), 1);
     assert_eq!(
         imp(&proba).get_forras_utvonal().as_str(),
-        format!("{} (+2)", forras.join("uj2.jpg").to_string_lossy())
+        format!("{} (+4)", forras.join("uj2.jpg").to_string_lossy())
     );
 
     ide_kattint(&mut proba, CEL_TALLOZAS);
@@ -305,13 +503,30 @@ fn fajlok_tallozasa_datum_szerinti_importalas_es_a_beallitasok_visszaolvasasa() 
 
     ide_kattint(&mut proba, OSSZES_IMPORTALASA);
     varj(&mut proba, "a dátum szerinti importálás kész", |p| {
-        !imp(p).get_importalas_fut() && imp(p).get_utolso_masolt() == 2
+        !imp(p).get_importalas_fut() && imp(p).get_utolso_masolt() == 4
     })?;
     assert_eq!(imp(&proba).get_utolso_hibas(), 0);
     assert!(cel.join("2020-05-06").join("uj1.jpg").is_file());
     assert!(cel.join("2021-03-04").join("uj2.jpg").is_file());
+    let helyi_mappanev = |utc_mp: u64| {
+        let eltolas = pr_index::helyi_eltolas(utc_mp as i64)
+            .map(i64::from)
+            .unwrap_or(0);
+        let ido = SystemTime::UNIX_EPOCH + Duration::from_secs(utc_mp);
+        crate::idorend_kartyak::helyi_most(ido, eltolas)
+            .map(|datum| format!("{:04}-{:02}-{:02}", datum.ev(), datum.ho(), datum.nap()))
+            .unwrap_or_default()
+    };
+    assert!(cel
+        .join(helyi_mappanev(1_736_980_200))
+        .join("teli.jpg")
+        .is_file());
+    assert!(cel
+        .join(helyi_mappanev(1_752_618_600))
+        .join("nyari.jpg")
+        .is_file());
     let mappak = fs::read_dir(&cel).map_err(|e| e.to_string())?.count();
-    assert_eq!(mappak, 2, "csak a két dátummappa jött létre");
+    assert_eq!(mappak, 4, "csak a fájlok helyi dátummappái jöttek létre");
 
     // bezárás billentyűről, majd újranyitás: a tárolt választások jönnek vissza
     iro.kivar();
@@ -329,14 +544,23 @@ fn fajlok_tallozasa_datum_szerinti_importalas_es_a_beallitasok_visszaolvasasa() 
     Ok(())
 }
 
-/// A célmappa-választó a mostani célmappából indul (a lelet 1.8 pontja).
+/// A célmappa-választó az alapértelmezett célmappából indul, akkor is, ha másik cél lett kiválasztva.
 #[test]
-fn a_celmappa_valaszto_a_mostani_celmappabol_indul() -> Eredmeny {
+fn a_celmappa_valaszto_az_alapertelmezett_celmappabol_indul() -> Eredmeny {
     let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("cel-kiindulas")?;
+    let alap = tar.0.join("alap-cel");
     let elso = tar.0.join("elso-cel");
     let masodik = tar.0.join("masodik-cel");
+    fs::create_dir_all(&alap).map_err(|e| e.to_string())?;
     fs::create_dir_all(&elso).map_err(|e| e.to_string())?;
     fs::create_dir_all(&masodik).map_err(|e| e.to_string())?;
+    crate::beallitas_tar::kiir(
+        &gyorstar,
+        &[(
+            crate::importalas_felulet_beallitas::KULCS_ALAP_CEL,
+            crate::mappalista_nezet::TaroltErtek::Szoveg(alap.to_string_lossy().into_owned()),
+        )],
+    )?;
     let kiindulok = Arc::new(Mutex::new(Vec::<String>::new()));
     let (naplo, valasztott) = (Arc::clone(&kiindulok), masodik.clone());
     proba.kezelo.importalas.teszthez_beallit(
@@ -354,6 +578,7 @@ fn a_celmappa_valaszto_a_mostani_celmappabol_indul() -> Eredmeny {
         Some(Arc::new(Vec::new)),
     );
     megnyit(&mut proba)?;
+    let alap_szoveg = alap.to_string_lossy().into_owned();
     let elso_szoveg = elso.to_string_lossy().into_owned();
     let masodik_szoveg = masodik.to_string_lossy().into_owned();
     proba
@@ -374,14 +599,14 @@ fn a_celmappa_valaszto_a_mostani_celmappabol_indul() -> Eredmeny {
     ide_kattint(&mut proba, URES_CEL_TALLOZAS);
     varj(&mut proba, "a második tallózás", hivasok(2))?;
 
-    // a választó a mappa belsejéből indul: az útvonal záró elválasztóval érkezik
+    // Mindkét valódi Tallózás… kattintás az alapértelmezett mappát adja a rendszer-választónak.
     let latott = kiindulok.lock().map_err(|e| e.to_string())?.clone();
     let elvalaszto = std::path::MAIN_SEPARATOR;
     assert_eq!(
         latott,
         [
-            format!("{elso_szoveg}{elvalaszto}"),
-            format!("{masodik_szoveg}{elvalaszto}"),
+            format!("{alap_szoveg}{elvalaszto}"),
+            format!("{alap_szoveg}{elvalaszto}"),
         ]
     );
     Ok(())

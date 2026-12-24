@@ -15,6 +15,8 @@ export struct ImportElonezetElem {
 
 export global ImportalasAllapot {
     in-out property <bool> nyitva: false;
+    in-out property <bool> foablak-bezaras-kerdes: false;
+    in-out property <bool> foablak-bezaras-jovahagyva: false;
 
     in property <string> forras-utvonal: "(nincs kiválasztva)";
     in property <bool> van-forras: false;
@@ -81,6 +83,9 @@ export global ImportalasAllapot {
 
     callback nyitas-kerve();
     callback bezaras-kerve();
+    callback foablak-bezaras-folytatasa();
+    callback foablak-bezaras-elfogadva();
+    callback foablak-kilepes();
     callback forras-tallozas-mappa();
     callback forras-tallozas-fajlok();
     callback forras-elozmeny-valasztva(int);
@@ -108,6 +113,14 @@ export global ImportalasAllapot {
 
     // `ismetelt`: a nyomva tartott billentyű önismétlése; törlést megerősíteni csak új leütés tud.
     public function billentyu(szoveg: string, menu-zarva: bool, ismetelt: bool) -> bool {
+        // a főablak bezárási kérdése (PicasaPy `exit` kérdés): egyik gombon sincs fókusz,
+        // ezért az Enter nem lép ki, az Esc a folytatás
+        if (self.foablak-bezaras-kerdes) {
+            if (szoveg == Key.Escape) {
+                self.foablak-bezaras-folytatasa();
+            }
+            return true;
+        }
         if (self.megerosites-nyitva) {
             if (szoveg == Key.Escape) {
                 self.megerosites-megse();
@@ -194,6 +207,8 @@ export component ImportEszkoztarGomb inherits Rectangle {
 export component PicasaZoldGomb inherits Rectangle {
     in property <string> felirat;
     in property <bool> engedelyezett: true;
+    // vízszintes finomhangolás, ahol a Qt törtszélességű szövege 1 képponttal odébb ül (#685)
+    in property <length> felirat-eltolas: 0px;
     callback kattintva();
 
     property <bool> lenyomva: root.engedelyezett && terulet.pressed;
@@ -209,7 +224,7 @@ export component PicasaZoldGomb inherits Rectangle {
             : @linear-gradient(180deg, #4ab300 0%, #3b8f00 100%);
 
     Text {
-        x: (parent.width - self.width) / 2;
+        x: (parent.width - self.width) / 2 + root.felirat-eltolas;
         y: (parent.height - self.height) / 2 + 1px;
         text: root.felirat;
         color: root.engedelyezett ? #ffffff : #9cb192;
@@ -273,6 +288,8 @@ export component PipaDoboz inherits Rectangle {
     in property <bool> pipalt;
     in property <bool> engedelyezett: true;
     callback valtva(bool);
+    // a letiltott jelölő fölött is él: a buboréksúgója ettől még megjelenik (#685)
+    out property <bool> ramutatva: terulet.has-hover;
 
     height: 29px;
     width: szoveg.preferred-width + 32px;
@@ -303,9 +320,12 @@ export component PipaDoboz inherits Rectangle {
         text: root.felirat;
         color: root.engedelyezett ? #1c1b19 : #7a776f;
     }
-    TouchArea {
-        enabled: root.engedelyezett;
-        clicked => { root.valtva(!root.pipalt); }
+    terulet := TouchArea {
+        clicked => {
+            if (root.engedelyezett) {
+                root.valtva(!root.pipalt);
+            }
+        }
     }
 }
 

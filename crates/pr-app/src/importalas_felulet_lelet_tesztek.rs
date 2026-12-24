@@ -324,6 +324,8 @@ pub(super) fn gepel(proba: &mut Proba, szoveg: &str) {
 #[test]
 fn importalas_vegig_a_kirajzolt_gombokon_at_a_racsig() -> Eredmeny {
     let (tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("vegig-gombokon")?;
+    // paraméter nélküli indítás: az import utáni újraolvasás a mentett figyelt mappákat tölti
+    proba.kezelo.csak_gyoker = false;
     let forras = tar.0.join("forras");
     let cel = tar.0.join("cel");
     fs::create_dir_all(&forras).map_err(|e| e.to_string())?;

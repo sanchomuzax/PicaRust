@@ -14,7 +14,7 @@ import {
     Eszkoztipp,
     NezoSzerkeszto, SzerkesztoAllapot, NezoFilmszalagCella, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, KepalairasAllapot,
+    VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegCsempe,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
@@ -319,7 +319,8 @@ export component AppWindow inherits Window {
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
-    property <int> modalis-allapot: AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
+    // a bezárási kérdés is modális: a mögötte álló mező sem kaphat billentyűt (#685)
+    property <int> modalis-allapot: ImportalasAllapot.foablak-bezaras-kerdes ? 3 : AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
     changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }
     // a néző Entere (billentyűről és a képaláírás mezőjéből): állóképről visszalép; eszköz alatt, videón, egykattintásos kilépésnél (#533) és effektpanelnél (#584) lapoz
     property <int> kepalairas-enter: KepalairasAllapot.enter-kerelem; changed kepalairas-enter => { billentyuk.focus(); root.nezo-enter(); }
@@ -368,6 +369,7 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
+            if (ImportalasAllapot.foablak-bezaras-kerdes && ImportalasAllapot.billentyu(event.text, true, event.repeat)) { return accept; }
             // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) {
                 KeresoAllapot.opciok-nyitva = false;
@@ -750,12 +752,8 @@ export component AppWindow inherits Window {
         }
 
         // az első indítás párbeszéde mindennél feljebb (#410)
-        ElsoInditasReteg {
-            x: 0px;
-            y: 0px;
-            width: root.width;
-            height: root.height;
-        }
+        ElsoInditasReteg { x: 0px; y: 0px; width: root.width; height: root.height; }
+        if ImportalasAllapot.foablak-bezaras-kerdes: ImportalasBezarasKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
     }
 
     mappakezelo-ablak := Mappakezelo {

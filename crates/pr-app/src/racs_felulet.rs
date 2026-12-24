@@ -20,7 +20,7 @@ use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
-use csoport::{csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
+use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -106,20 +106,6 @@ pub(super) fn bekot_visszahivasok(
     });
 }
 
-/// A görgetősáv album-ugró gombja: a rácsot a szomszédos mappa fejlécéhez viszi.
-fn album_ugras(app: &AppWindow, allapot: &RefCell<Allapot>, lefele: bool) {
-    let (gorgetes, magassag) = (app.get_gorgetes(), app.get_racs_magassag());
-    let cel = {
-        let a = allapot.borrow();
-        let kepsor = a.sor_magassag();
-        elrendezes::album_ugras_sora(&a.sorok, gorgetes, kepsor, lefele)
-            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, kepsor))
-    };
-    if let Some(y) = cel {
-        app.set_gorgetes(y);
-    }
-}
-
 /// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.
 pub(super) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
     let magassag = app.get_racs_magassag();
@@ -163,6 +149,8 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesTorlese,
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
+    /// Importálás utáni újraolvasás: parancssori gyökérnél csak a megadott mappát tölti (#685).
+    ImportUtaniUjratoltes(PathBuf),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
@@ -467,6 +455,15 @@ impl Kezelo {
                         self.gyoker.clone(),
                         gyorstar,
                         self.eredmeny_ki.clone(),
+                        false,
+                    );
+                }
+                FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar) => {
+                    munkasok::picasa::indit_mappak_ujratoltes(
+                        self.gyoker.clone(),
+                        gyorstar,
+                        self.eredmeny_ki.clone(),
+                        self.csak_gyoker,
                     );
                 }
                 FeluletiEsemeny::LeirasSzerkesztve(mappa, szoveg) => {
