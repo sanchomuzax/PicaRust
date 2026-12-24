@@ -47,6 +47,7 @@ fn hibas_kep() -> Image {
     })
 }
 
+#[derive(Clone)]
 pub struct MappaAdat {
     ut: std::path::PathBuf,
     pub nev: String,

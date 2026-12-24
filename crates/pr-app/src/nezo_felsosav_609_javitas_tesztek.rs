@@ -370,6 +370,59 @@ fn nyomva_tartott_nyil_lecsusztatva_ismetel() -> Result<(), String> {
             pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) > 1,
             "a gombról lenyomva lecsúszó mutató mellett is ismételjen a PicasaPy szerint",
         );
+        // A gomb területén kívül felengedve az ismétlés megáll.
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                position: slint::LogicalPosition::new(700.0, 52.0),
+                button: slint::platform::PointerEventButton::Left,
+            });
+        pad.idofuttatas(std::time::Duration::from_millis(150));
+        let felengedeskori = pad.proba.kezelo.allapot.borrow().nezett;
+        pad.idofuttatas(std::time::Duration::from_millis(400));
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            felengedeskori,
+            "a területen kívül felengedett nyíl ismétlése álljon meg",
+        );
+        // Diavetítés nyitásakor elveszett felengedés sem lapoz tovább.
+        let lenyomas_elott = pad.proba.kezelo.allapot.borrow().nezett;
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerPressed {
+                position: pont,
+                button: slint::platform::PointerEventButton::Left,
+            });
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            lenyomas_elott.map(|id| id + 1),
+            "a nyíl a lenyomásra lépjen, még a diavetítés nyitása előtt",
+        );
+        // Valódi Ctrl+4 billentyű nyitja a diavetítést.
+        let ablak = pad.proba.app.window();
+        let ctrl: slint::SharedString = slint::platform::Key::Control.into();
+        ablak.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: ctrl.clone() });
+        ablak.dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: slint::SharedString::from("4"),
+        });
+        ablak.dispatch_event(slint::platform::WindowEvent::KeyReleased {
+            text: slint::SharedString::from("4"),
+        });
+        ablak.dispatch_event(slint::platform::WindowEvent::KeyReleased { text: ctrl });
+        pad.proba.kezelo.utem(&pad.proba.app);
+        pad.proba
+            .varj("a diavetítés megnyitása billentyűvel", |proba| {
+                proba.app.global::<crate::DiavetitesAllapot>().get_nyitva()
+            })?;
+        let nyitaskori = pad.proba.kezelo.allapot.borrow().nezett;
+        pad.idofuttatas(std::time::Duration::from_millis(600));
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            nyitaskori,
+            "diavetítés alatt a tartott nyíl ne lapozzon tovább",
+        );
         Ok(())
     })
 }
@@ -507,6 +560,108 @@ fn diavetites_utan_a_retusaleszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), S
             (zoom - 451.0 / 600.0).abs() < 0.01,
             "a 800x600-as új képhez a Retusálás nagyítását újra kell mérni: {zoom}",
         );
+        Ok(())
+    })
+}
+
+#[test]
+fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-rejtett-nezett")?;
+        pad.kovetkezo(1)?;
+        pad.kovetkezo(2)?;
+        // Két mappa: az első három kép az első, a többi a második
+        // mappában áll, így a második kép az első mappa utolsó képe.
+        {
+            let mut allapot = pad.proba.kezelo.allapot.borrow_mut();
+            let mut masodik = allapot.mappak[0].clone();
+            allapot.mappak[0].tartomany.db = 3;
+            masodik.tartomany.elso = 3;
+            masodik.tartomany.db = 2;
+            allapot.mappak.push(masodik);
+        }
+        // Lapozás után a csempe csak a betöltött képen kattintható.
+        pad.proba.varj("a lapozott kép szerkesztője", |proba| {
+            proba.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        // Nyitott Vágás mellett a helyettes megnyitása a lapozás
+        // eszközlezárásával történik.
+        eszkoz_csempe_kattint(&mut pad, 0.0);
+        pad.proba.varj("a Vágás megnyitása", |proba| {
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() == "crop"
+        })?;
+        pad.proba
+            .app
+            .global::<crate::VagasAllapot>()
+            .set_sel_van(true);
+        {
+            let mut allapot = pad.proba.kezelo.allapot.borrow_mut();
+            allapot.rejtettek_beallit([pad.fotok[2].ut.clone()].into_iter().collect());
+        }
+        crate::felulet::nezo_felulet::filmszalag_frissites(
+            &pad.proba.app,
+            &pad.proba.kezelo.allapot,
+        );
+        // Futó PicasaPy mérése: a sorszám marad, így mappa végén a
+        // következő mappa első képe kerül a nézőbe.
+        pad.proba.varj("a helyettesítő kép megnyitása", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(3)
+        })?;
+        assert_eq!(
+            pad.cella_idk(),
+            vec![-1, -1, -1, 3, 4, -1, -1],
+            "a helyettesítő kép középen álljon, a második mappa képeivel",
+        );
+        let kozepso = pad
+            .proba
+            .app
+            .get_nezo_filmszalag()
+            .row_data(3)
+            .ok_or("a középső cella hiányzik")?;
+        // A bélyegkép a háttérben érkezik, ezért a `van` itt még hamis is lehet.
+        assert!(
+            kozepso.aktualis && kozepso.id == 3,
+            "a középső cella a helyettesítő kép legyen"
+        );
+        assert!(
+            !pad.proba.app.global::<crate::VagasAllapot>().get_sel_van(),
+            "a helyettes megnyitása ürítse a Vágás kijelölését",
+        );
+        // A szerkesztő az új képet kapja, nem a régit.
+        let uj_ut = pad.fotok[3].ut.clone();
+        pad.proba.varj("a szerkesztő az új képet kapja", |proba| {
+            proba.kezelo.szerkeszto.borrow().foto_ut() == Some(uj_ut.as_path())
+        })?;
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1), None);
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(1), Some(4));
+        // Az utolsó kép elrejtése után a mérés szerint a sorszám a
+        // tartományon kívül marad: a nagy kép marad, a sáv üres.
+        pad.kovetkezo(4)?;
+        {
+            let mut allapot = pad.proba.kezelo.allapot.borrow_mut();
+            allapot.rejtettek_beallit(
+                [pad.fotok[2].ut.clone(), pad.fotok[4].ut.clone()]
+                    .into_iter()
+                    .collect(),
+            );
+        }
+        crate::felulet::nezo_felulet::filmszalag_frissites(
+            &pad.proba.app,
+            &pad.proba.kezelo.allapot,
+        );
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(4));
+        assert_eq!(
+            pad.cella_idk(),
+            vec![-1, -1, -1, -1, -1, -1, -1],
+            "az utolsó kép elrejtése után a sáv üres legyen",
+        );
+        // A PicasaPy a tartományon kívüli sorszámról egyik irányba sem lép.
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1),
+            None,
+            "eltűnt utolsó képről balra sem lehet lépni"
+        );
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(1), None);
         Ok(())
     })
 }
