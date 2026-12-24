@@ -8,11 +8,126 @@ import { MenuAllapot } from "menusor.slint";
 export global HibasavAllapot {
     // A megjelenített hibaüzenet; üres szövegnél a sáv nem látszik.
     in-out property <string> szoveg;
+    // A sikeres mentés rövid visszajelzése a rácsban.
+    in-out property <string> mentesi-ertesites;
+    // A mentett kép mappája; az értesítőre kattintva ide lép a program.
+    in-out property <string> mentesi-mappa;
+    callback mentes-megnyitva(string);
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
     // Fut a besorolás: látszik a Leállítás gomb.
     in-out property <bool> szinindex-aktiv;
     callback szinindex-leallitasa();
+}
+
+// A PicasaPy `NotifierCell`: 247x45, a zöld sáv 13 képpont, jobbra a bezáró és a fogantyú.
+component MentesiErtesito inherits Rectangle {
+    in property <length> ablak-szel;
+    in property <length> ablak-mag;
+
+    visible: HibasavAllapot.mentesi-ertesites != "";
+    x: max(0px, root.ablak-szel - 247px);
+    y: max(0px, root.ablak-mag - 144px);
+    width: 247px;
+    height: 45px;
+    background: #e2e2e2;
+    border-width: 1px;
+    border-color: #cdcdcd;
+
+    function bezar() {
+        HibasavAllapot.mentesi-ertesites = "";
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 13px;
+        height: parent.height;
+        background: #3b8f00;
+    }
+
+    // a zöld sáv és a vezérlősáv közötti rész a mentett kép mappájára visz
+    TouchArea {
+        x: 13px;
+        width: 213px;
+        height: parent.height;
+        mouse-cursor: pointer;
+        clicked => {
+            HibasavAllapot.mentes-megnyitva(HibasavAllapot.mentesi-mappa);
+            root.bezar();
+        }
+    }
+
+    // a mért PicasaPy-alapvonal (19) és szélesség: a Slint 1 képponttal feljebb és keskenyebben raszterez
+    Text {
+        x: 21px;
+        y: 7px;
+        width: 201px;
+        height: 17px;
+        text: HibasavAllapot.mentesi-ertesites;
+        color: #1c1b19;
+        font-size: 12px;
+        letter-spacing: 0.05px;
+        font-weight: 700;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+
+    // 13 px-es betű szűkített közzel: a Qt 7 képpontos kisbetűjéhez ez áll legközelebb
+    megtekintes := Text {
+        x: 21px;
+        y: 25px;
+        width: 201px;
+        // 17 képpontba a 13 px-es sor nem fér el, és az elide ilyenkor az egész sort elhagyja
+        height: 19px;
+        text: "a megtekintéshez kattintson ide";
+        color: #1a0dab;
+        font-size: 13px;
+        letter-spacing: -0.48px;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+
+    // a Slint szövegnek nincs aláhúzása, ezért vonal a felirat alatt
+    Rectangle {
+        x: 21px;
+        y: 38px;
+        width: min(megtekintes.preferred-width, megtekintes.width);
+        height: 1px;
+        background: #1a0dab;
+    }
+
+    Image {
+        x: 231px;
+        y: 4px;
+        width: 11px;
+        height: 11px;
+        source: @image-url("ertesito_bezar.svg");
+
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.bezar();
+            }
+        }
+    }
+
+    // a fogantyú rajz, nem vezérlő (PicasaPy #2133)
+    for sor in [20, 22, 24]: Rectangle {
+        x: 233px;
+        y: sor * 1px;
+        width: 7px;
+        height: 1px;
+        background: #1c1b19.with-alpha(55%);
+    }
+
+    Timer {
+        interval: 6s;
+        running: HibasavAllapot.mentesi-ertesites != "";
+        triggered => {
+            root.bezar();
+        }
+    }
 }
 
 component HibaPanel inherits Rectangle {
@@ -133,5 +248,10 @@ export component Hibasav inherits Rectangle {
 
     SzinindexPanel {
         ablak-szelesseg: root.ablak-szelesseg;
+    }
+
+    MentesiErtesito {
+        ablak-szel: root.ablak-szelesseg;
+        ablak-mag: root.height;
     }
 }
