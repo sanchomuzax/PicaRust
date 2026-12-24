@@ -1,7 +1,7 @@
 //! A szerkesztő előnézeti képe, aránya és eredeti mérete.
 
 use image::{ImageDecoder, RgbImage};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// A néző kicsinyített forrásképe és a teljes képhez mért aránya.
@@ -10,6 +10,9 @@ pub(crate) struct Elonezet {
     pub(crate) kep: Arc<RgbImage>,
     pub(crate) arany: f64,
     pub(crate) forras_meret: (u32, u32),
+    /// A fotó útja, ha fájlból jött: a hisztogram görbéje forrása innen
+    /// dekódolódik legfeljebb 2560 képpontos méretre, az ablak méretétől függetlenül (#716).
+    pub(crate) foto: Option<PathBuf>,
 }
 
 impl Elonezet {
@@ -21,6 +24,7 @@ impl Elonezet {
             kep: Arc::new(kep),
             arany,
             forras_meret,
+            foto: Some(foto.to_owned()),
         }
     }
 
@@ -50,6 +54,7 @@ impl Elonezet {
             kep: Arc::new(kep),
             arany: self.arany * arany,
             forras_meret: self.forras_meret,
+            foto: self.foto.clone(),
         }
     }
 }
@@ -85,6 +90,17 @@ impl From<Arc<RgbImage>> for Elonezet {
             kep,
             arany: 1.0,
             forras_meret,
+            foto: None,
         }
+    }
+}
+
+impl super::Szerkeszto {
+    /// A külön érkező görbe a nyitott kép egy már kirajzolt verziójáé lehet; a görbék növekvő
+    /// verzióval jönnek, így húzás közben a doboz a képet követi. Más kép görbéjét a betöltés
+    /// verziója zárja ki: a rácssorszám mappaváltozáskor a futó számolás alatt is módosulhat,
+    /// ezért itt sem számít, ahogy a képnél (#716).
+    pub(crate) fn gorbe_ervenyes(&self, _kep_id: usize, verzio: u64) -> bool {
+        self.kep_id.is_some() && verzio > self.betoltes_verzio && verzio <= self.kirajzolt_verzio
     }
 }
