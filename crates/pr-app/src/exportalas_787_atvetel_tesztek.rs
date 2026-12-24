@@ -1,5 +1,6 @@
 //! A #787 átvételi leletének próbái: a bélyegkép dekódolt képpontjai, a nem frissíthető XMP és a
-//! hibás Photoshop-blokk bélyegképe, az importálás változatlan másolata.
+//! hibás Photoshop-blokk bélyegképe, a nem vágható és az idegen névterű XMP megőrzése, az
+//! importálás változatlan másolata.
 
 use super::merce::{atlagos_elteres, belyegkep_bajtok, dekodol};
 use super::*;
@@ -131,23 +132,7 @@ fn tdd787_j4_nem_frissitheto_xmp_belyegkepe_sem_marad_bent() -> Result<(), Strin
     assert!(!tartalmazza(&ki, TITOK), "nem UTF-8");
     assert!(tartalmazza(&ki, b"utazas"), "nem UTF-8 mellett a kulcsszó");
 
-    // 3) csonka csomag: a bélyegkép határa nem található, az egész XMP elmarad
-    let csonka =
-        format!("{META_KEZDET}{RDF_KEZDET}<xmp:Thumbnails><xmpGImg:image>BELYEGKEP_TITOK_787");
-    let ki = exportalt(&tar, "csonka.jpg", &[xmp_blokk(csonka.as_bytes())])?;
-    assert!(!tartalmazza(&ki, TITOK), "csonka csomag");
-    assert!(xmp_szegmens_a_kimenetbol(&ki).is_none(), "csonka csomag");
-
-    // 4) UTF-16: a bélyegkép bájtonként nem vágható ki, az egész XMP elmarad
-    let utf16: Vec<u8> = format!("{META_KEZDET}{torzs}{META_VEG}")
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    let ki = exportalt(&tar, "utf16.jpg", &[xmp_blokk(&utf16)])?;
-    let titok16: Vec<u8> = TITOK.iter().flat_map(|&b| [b, 0]).collect();
-    assert!(!tartalmazza(&ki, &titok16), "UTF-16");
-
-    // 5) második XMP-szegmens, attribútumos bélyegképpel és idegen előtaggal
+    // 3) második XMP-szegmens, attribútumos bélyegképpel és idegen előtaggal
     let elso = format!("{META_KEZDET}{RDF_KEZDET}{KULCSSZO}{RDF_VEG}{META_VEG}");
     let masodik = concat!(
         "<r:RDF xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">",
@@ -161,6 +146,75 @@ fn tdd787_j4_nem_frissitheto_xmp_belyegkepe_sem_marad_bent() -> Result<(), Strin
     )?;
     assert!(!tartalmazza(&ki, TITOK), "második XMP");
     assert!(tartalmazza(&ki, b"utazas"), "az első XMP megmarad");
+    Ok(())
+}
+
+#[test]
+fn tdd787_j4_biztonsagosan_nem_vaghato_xmp_bajtra_valtozatlanul_megy() -> Result<(), String> {
+    let tar = Tar::uj("xmp-nem-vaghato")?;
+    // csonka elem: a bélyegkép határa nem található, a kulcsszó viszont nem veszhet el
+    let csonka = format!(
+        "{META_KEZDET}{RDF_KEZDET}{KULCSSZO}<xmp:Thumbnails><xmpGImg:image>BELYEGKEP_TITOK_787"
+    );
+    // UTF-16: bájtonként nem vágható
+    let teljes = format!("{META_KEZDET}{RDF_KEZDET}{KULCSSZO}{BELYEGKEPEK}{RDF_VEG}{META_VEG}");
+    let le: Vec<u8> = teljes.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let be: Vec<u8> = teljes.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    for (nev, csomag) in [
+        ("csonka", csonka.into_bytes()),
+        ("utf16le", le),
+        ("utf16be", be),
+    ] {
+        let blokk = xmp_blokk(&csomag);
+        let ki = exportalt(&tar, &format!("{nev}.jpg"), std::slice::from_ref(&blokk))?;
+        assert!(
+            tartalmazza(&ki, &blokk),
+            "{nev}: az XMP megváltozott vagy elveszett"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn tdd787_j4_mas_nevter_thumbnails_eleme_es_attributuma_megmarad() -> Result<(), String> {
+    let tar = Tar::uj("xmp-nevter")?;
+    // idegen előtag, idegen alapértelmezett névtér, előtag nélküli attribútum
+    let idegen = concat!(
+        "<v:Thumbnails xmlns:v=\"urn:masik\" v:Thumbnails=\"MARAD_ATTR\">MARAD_ELEM</v:Thumbnails>",
+        "<Thumbnails xmlns=\"urn:masik\">MARAD_ALAP</Thumbnails>",
+        "<dc:source Thumbnails=\"MARAD_CSUPASZ\">x</dc:source>"
+    );
+    let torzs = format!("{RDF_KEZDET}{KULCSSZO}{BELYEGKEPEK}{idegen}{RDF_VEG}");
+    for (nev, csomag) in [
+        ("frissul", format!("{META_KEZDET}{torzs}{META_VEG}")),
+        ("nem_frissul", torzs.clone()),
+    ] {
+        let blokk = xmp_blokk(csomag.as_bytes());
+        let ki = exportalt(&tar, &format!("{nev}.jpg"), &[blokk])?;
+        assert!(!tartalmazza(&ki, TITOK), "{nev}: a bélyegkép bent maradt");
+        for minta in ["MARAD_ATTR", "MARAD_ELEM", "MARAD_ALAP", "MARAD_CSUPASZ"] {
+            assert!(
+                tartalmazza(&ki, minta.as_bytes()),
+                "{nev}: {minta} elveszett"
+            );
+        }
+    }
+    // az XMP-névtér saját előtaggal és alapértelmezett névtérként is bélyegkép
+    for (nev, elem) in [
+        (
+            "sajat_elotag",
+            "<a:Thumbnails xmlns:a=\"http://ns.adobe.com/xap/1.0/\">BELYEGKEP_TITOK_787</a:Thumbnails>",
+        ),
+        (
+            "alapertelmezett",
+            "<Thumbnails xmlns=\"http://ns.adobe.com/xap/1.0/\">BELYEGKEP_TITOK_787</Thumbnails>",
+        ),
+    ] {
+        let blokk = xmp_blokk(format!("{RDF_KEZDET}{KULCSSZO}{elem}{RDF_VEG}").as_bytes());
+        let ki = exportalt(&tar, &format!("{nev}.jpg"), &[blokk])?;
+        assert!(!tartalmazza(&ki, TITOK), "{nev}: a bélyegkép bent maradt");
+        assert!(tartalmazza(&ki, b"utazas"), "{nev}: a kulcsszó elveszett");
+    }
     Ok(())
 }
 
@@ -209,36 +263,52 @@ fn eroforras(kod: u16, hossz: u32, adat: &[u8]) -> Vec<u8> {
 fn tdd787_j4_csonka_es_hibas_photoshop_blokk_belyegkepe_sem_marad_bent() -> Result<(), String> {
     let tar = Tar::uj("ps-hibaag")?;
     let iptc = eroforras(0x0404, 12, b"MintaFelirat");
+    // páratlan hossz kitöltő bájt nélkül: a mögötte álló `8BIM` egy bájtja sem veszhet el
+    let iptc_paratlan = eroforras(0x0404, 11, b"MintaFelira");
     let ep = eroforras(0x040C, TITOK.len() as u32 + 1, &[TITOK, b"!"].concat());
+    let ep_paratlan = eroforras(0x040C, TITOK.len() as u32, TITOK);
     let esetek = [
-        ("csonka", [iptc.clone(), eroforras(0x040C, 65_536, TITOK)]),
-        ("csonka_0409", [iptc.clone(), eroforras(0x0409, 999, TITOK)]),
+        (
+            "csonka",
+            &iptc,
+            [iptc.clone(), eroforras(0x040C, 65_536, TITOK)].concat(),
+        ),
+        (
+            "csonka_0409",
+            &iptc,
+            [iptc.clone(), eroforras(0x0409, 999, TITOK)].concat(),
+        ),
         (
             "szemet",
-            [iptc.clone(), [b"SZEMET".as_slice(), &ep].concat()],
+            &iptc,
+            [iptc.clone(), b"SZEMET".to_vec(), ep.clone()].concat(),
         ),
         (
             "hibas_elotte",
-            [
-                iptc.clone(),
-                [eroforras(0x0420, 65_536, b"x"), ep.clone()].concat(),
-            ],
+            &iptc,
+            [iptc.clone(), eroforras(0x0420, 65_536, b"x"), ep.clone()].concat(),
         ),
         (
             "kitoltes_nelkul",
-            [iptc.clone(), eroforras(0x040C, TITOK.len() as u32, TITOK)],
+            &iptc_paratlan,
+            [iptc_paratlan.clone(), ep.clone()].concat(),
+        ),
+        (
+            "belyegkep_kitoltes_nelkul",
+            &iptc,
+            [ep_paratlan, iptc.clone()].concat(),
         ),
     ];
-    for (nev, reszek) in esetek {
-        let blokk = szegmens(
-            0xED,
-            &[b"Photoshop 3.0\0".as_slice(), &reszek.concat()].concat(),
-        );
+    for (nev, megmarad, torzs) in &esetek {
+        let blokk = szegmens(0xED, &[b"Photoshop 3.0\0".as_slice(), torzs].concat());
         let ki = exportalt(&tar, &format!("{nev}.jpg"), &[blokk])?;
         assert!(!tartalmazza(&ki, TITOK), "{nev}: a bélyegkép bent maradt");
+        for fej in [b"8BIM\x04\x09".as_slice(), b"8BIM\x04\x0C"] {
+            assert!(!tartalmazza(&ki, fej), "{nev}: bélyegkép-erőforrás maradt");
+        }
         assert!(
-            tartalmazza(&ki, b"MintaFelirat"),
-            "{nev}: az IPTC elveszett"
+            tartalmazza(&ki, megmarad),
+            "{nev}: az IPTC elveszett vagy megsérült"
         );
     }
     Ok(())

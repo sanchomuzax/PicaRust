@@ -1,6 +1,7 @@
 //! A forrás bélyegképének eltávolítása az átmenő APP13 (Photoshop) és XMP blokkokból (#787).
-//! Csak az újrakódoló export hívja, amely a bélyegképet is cseréli. A hibás vagy csonka blokkból
-//! is kikerül a bélyegkép; ahol nincs bélyegkép, a blokk bájtra változatlan.
+//! Csak az újrakódoló export hívja, amely a bélyegképet is cseréli. A hibás vagy csonka
+//! Photoshop-blokkból is kikerül a bélyegkép; a biztosan nem vágható XMP viszont a mezőivel együtt
+//! változatlan marad. Ahol nincs bélyegkép, a blokk bájtra változatlan.
 
 use std::ops::Range;
 
@@ -8,6 +9,7 @@ use super::{app1, MAX_SZEGMENS, XMP_ID};
 
 const FOTOSHOP_ID: &[u8] = b"Photoshop 3.0\0";
 const BELYEG_FEJEK: [&[u8]; 2] = [b"8BIM\x04\x09", b"8BIM\x04\x0C"];
+const XMP_URI: &[u8] = b"http://ns.adobe.com/xap/1.0/";
 const GIMG_URI: &[u8] = b"http://ns.adobe.com/xap/1.0/g/img/";
 
 fn fotoshop_e(szegmens: &[u8]) -> bool {
@@ -69,7 +71,11 @@ fn eroforras_hossz(b: &[u8]) -> Option<usize> {
     let nev_veg = 7 + nev_hossz + usize::from((nev_hossz + 1) % 2 == 1);
     let meret = u32::from_be_bytes(b.get(nev_veg..nev_veg + 4)?.try_into().ok()?) as usize;
     let adat_veg = (nev_veg + 4).checked_add(meret)?;
-    (adat_veg <= b.len()).then(|| (adat_veg + meret % 2).min(b.len()))
+    let utana = b.get(adat_veg..)?;
+    // Páratlan hossz után kitöltő bájt jár, de ha a helyén már a következő `8BIM` áll, az író
+    // kihagyta.
+    let kitoltes = meret % 2 == 1 && !utana.starts_with(b"8BIM");
+    Some((adat_veg + usize::from(kitoltes)).min(b.len()))
 }
 
 fn kovetkezo_eroforras(b: &[u8]) -> usize {
@@ -79,14 +85,21 @@ fn kovetkezo_eroforras(b: &[u8]) -> usize {
         .map_or(b.len(), |i| i + 1)
 }
 
-/// Az XMP-szegmens bélyegkép nélkül. `None`, ha a bélyegkép nem vágható ki biztosan (csonka elem,
-/// nem bájtonkénti kódolás): ekkor az egész XMP elmarad.
-pub(super) fn xmp_belyegkep_nelkul(szegmens: &[u8]) -> Option<Vec<u8>> {
+/// Az XMP-szegmens bélyegkép nélkül. Ha a bélyegkép nem vágható ki biztosan (csonka elem, nem
+/// bájtonkénti kódolás), a szegmens bájtra változatlan, ahogy a PicasaPy-ban: a forrás mezői nem
+/// veszhetnek el.
+pub(super) fn xmp_belyegkep_nelkul(szegmens: Vec<u8>) -> Vec<u8> {
+    vagott_xmp(&szegmens).unwrap_or(szegmens)
+}
+
+/// A bélyegkép nélkül újra összerakott szegmens; `None`, ha nincs mit, vagy nem lehet biztosan
+/// kivágni.
+fn vagott_xmp(szegmens: &[u8]) -> Option<Vec<u8>> {
     let csomag = szegmens.get(4 + XMP_ID.len()..)?;
     let nullmentes: Vec<u8> = csomag.iter().copied().filter(|&b| b != 0).collect();
-    let elotagok = kep_elotagok(&nullmentes);
+    let elotagok = Elotagok::uj(&nullmentes);
     if !van_belyegkep(&nullmentes, &elotagok) {
-        return Some(szegmens.to_vec());
+        return None;
     }
     let vege = csomag.iter().rposition(|&b| b != 0)? + 1;
     if csomag[..vege].contains(&0) {
@@ -99,28 +112,61 @@ pub(super) fn xmp_belyegkep_nelkul(szegmens: &[u8]) -> Option<Vec<u8>> {
     app1(XMP_ID, &tiszta)
 }
 
-/// A bélyegkép-névtér előtagjai: a szokásos kettő és a csomagban deklaráltak.
-fn kep_elotagok(b: &[u8]) -> Vec<&[u8]> {
-    let mut ki: Vec<&[u8]> = vec![b"xmpGImg", b"xapGImg"];
-    for (i, _) in b.windows(6).enumerate().filter(|(_, w)| *w == b"xmlns:") {
-        let maradek = &b[i + 6..];
-        let Some(egyenlo) = maradek.iter().position(|&c| c == b'=') else {
-            continue;
-        };
-        let ertek = maradek[egyenlo + 1..].trim_ascii_start();
-        if ertek.get(1..).is_some_and(|e| e.starts_with(GIMG_URI)) {
-            ki.push(maradek[..egyenlo].trim_ascii());
-        }
-    }
-    ki
+/// A két érintett névtér előtagjai: a szokásosak és a csomagban deklaráltak. Az XMP-nél az üres
+/// előtag a deklarált alapértelmezett névtér.
+struct Elotagok<'a> {
+    xmp: Vec<&'a [u8]>,
+    kep: Vec<&'a [u8]>,
 }
 
-/// Egy `xmp:Thumbnails` elem, vagy a bélyegkép-névtér eleme, attribútuma.
-fn belyeg_nev(nev: &[u8], elotagok: &[&[u8]]) -> bool {
-    match nev.iter().position(|&c| c == b':') {
-        Some(i) => &nev[i + 1..] == b"Thumbnails" || elotagok.contains(&&nev[..i]),
-        None => nev == b"Thumbnails",
+impl<'a> Elotagok<'a> {
+    fn uj(b: &'a [u8]) -> Self {
+        let mut ki = Self {
+            xmp: vec![b"xmp", b"xap"],
+            kep: vec![b"xmpGImg", b"xapGImg"],
+        };
+        let deklaraciok = b
+            .windows(5)
+            .enumerate()
+            .filter(|(_, w)| *w == b"xmlns")
+            .filter_map(|(i, _)| deklaracio(&b[i + 5..]));
+        for (elotag, uri) in deklaraciok {
+            if uri == XMP_URI {
+                ki.xmp.push(elotag);
+            } else if uri == GIMG_URI && !elotag.is_empty() {
+                ki.kep.push(elotag);
+            }
+        }
+        ki
     }
+
+    /// Egy `Thumbnails` az XMP névteréből, vagy bármi a bélyegkép-névtérből. Előtag nélkül csak
+    /// elemnév tartozhat névtérhez, attribútumnév nem.
+    fn belyeg_nev(&self, nev: &[u8], elem: bool) -> bool {
+        let (elotag, helyi) = match nev.iter().position(|&c| c == b':') {
+            Some(i) => (&nev[..i], &nev[i + 1..]),
+            None if elem => (&nev[..0], nev),
+            None => return false,
+        };
+        self.kep.contains(&elotag) || (helyi == b"Thumbnails" && self.xmp.contains(&elotag))
+    }
+}
+
+/// Az `xmlns` utáni `[:előtag]="uri"` rész előtagja és URI-ja.
+fn deklaracio(b: &[u8]) -> Option<(&[u8], &[u8])> {
+    let egyenlo = b.iter().position(|&c| c == b'=')?;
+    let nev = b[..egyenlo].trim_ascii_end();
+    let elotag = match nev.split_first() {
+        Some((b':', elotag)) => elotag,
+        Some(_) => return None,
+        None => nev,
+    };
+    let (&idezo, ertek) = b[egyenlo + 1..].trim_ascii_start().split_first()?;
+    if !matches!(idezo, b'"' | b'\'') {
+        return None;
+    }
+    let veg = ertek.iter().position(|&c| c == idezo)?;
+    Some((elotag, &ertek[..veg]))
 }
 
 /// Egy nyitó címke; csonka címkénél `teljes` hamis, a `hossz` nulla.
@@ -133,12 +179,12 @@ struct Cimke<'a> {
 }
 
 impl Cimke<'_> {
-    fn belyeges(&self, elotagok: &[&[u8]]) -> bool {
-        belyeg_nev(self.nev, elotagok)
+    fn belyeges(&self, elotagok: &Elotagok) -> bool {
+        elotagok.belyeg_nev(self.nev, true)
             || self
                 .attributumok
                 .iter()
-                .any(|(nev, _)| belyeg_nev(nev, elotagok))
+                .any(|(nev, _)| elotagok.belyeg_nev(nev, false))
     }
 }
 
@@ -202,7 +248,7 @@ fn cimke(b: &[u8]) -> Option<Cimke<'_>> {
     }
 }
 
-fn van_belyegkep(b: &[u8], elotagok: &[&[u8]]) -> bool {
+fn van_belyegkep(b: &[u8], elotagok: &Elotagok) -> bool {
     (0..b.len())
         .filter(|&i| b[i] == b'<')
         .filter_map(|i| cimke(&b[i..]))
@@ -210,7 +256,7 @@ fn van_belyegkep(b: &[u8], elotagok: &[&[u8]]) -> bool {
 }
 
 /// A csomag a bélyegkép elemei és attribútumai nélkül; `None`, ha egy bélyegkép-elem csonka.
-fn kivag(b: &[u8], elotagok: &[&[u8]]) -> Option<Vec<u8>> {
+fn kivag(b: &[u8], elotagok: &Elotagok) -> Option<Vec<u8>> {
     let mut ki = Vec::with_capacity(b.len());
     let mut hely = 0;
     while hely < b.len() {
@@ -228,7 +274,7 @@ fn kivag(b: &[u8], elotagok: &[&[u8]]) -> Option<Vec<u8>> {
             hely += 1;
             continue;
         }
-        if belyeg_nev(c.nev, elotagok) {
+        if elotagok.belyeg_nev(c.nev, true) {
             hely += match c.onzaro {
                 true => c.hossz,
                 false => elem_vege(&b[hely..], c.nev)?,
@@ -239,7 +285,7 @@ fn kivag(b: &[u8], elotagok: &[&[u8]]) -> Option<Vec<u8>> {
         for (_, tartomany) in c
             .attributumok
             .iter()
-            .filter(|(nev, _)| belyeg_nev(nev, elotagok))
+            .filter(|(nev, _)| elotagok.belyeg_nev(nev, false))
         {
             ki.extend_from_slice(&b[hely + eddig..hely + tartomany.start]);
             eddig = tartomany.end;

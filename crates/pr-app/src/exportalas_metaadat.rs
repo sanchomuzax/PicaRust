@@ -1,8 +1,9 @@
 //! Az exportált JPEG adatai (#603, #787), a PicasaPy `export_metadata.py` és
 //! `tiff_iras.py` szerint: a forrás APP1 és APP13 blokkjai átkerülnek, a
-//! tájolás 1, a forrás bélyegképe sosem marad bent (300 px fölött új
-//! bélyegkép készül), az EXIF és Interop mezői frissülnek, a hiányzó EXIF
-//! és XMP létrejön, a meglévő XMP `exif:` mezői szűrődnek.
+//! tájolás 1, a forrás bélyegképe kikerül (300 px fölött új bélyegkép
+//! készül; a biztosan nem vágható XMP változatlan marad), az EXIF és Interop
+//! mezői frissülnek, a hiányzó EXIF és XMP létrejön, a meglévő XMP `exif:`
+//! mezői szűrődnek.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -212,12 +213,13 @@ pub(super) fn atvisz_idozonaval(
         }
     }
 
-    // A nem frissíthető XMP a forrás bájtjaival maradt: a bélyegkép abból is kikerül.
+    // A nem frissíthető XMP a forrás bájtjaival maradt: a bélyegkép abból is kikerül, ha biztosan
+    // kivágható.
     let kimenet_szegmensek: Vec<Vec<u8>> = kimenet_szegmensek
         .into_iter()
-        .filter_map(|s| match app1_e(&s, XMP_ID) {
-            true => belyeg_szures::xmp_belyegkep_nelkul(&s),
-            false => Some(s),
+        .map(|s| match app1_e(&s, XMP_ID) {
+            true => belyeg_szures::xmp_belyegkep_nelkul(s),
+            false => s,
         })
         .collect();
 
