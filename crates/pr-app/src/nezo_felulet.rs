@@ -1,5 +1,4 @@
-//! A néző (nagy nézet) eseménykezelőinek bekötése: megnyitás, lapozás és bezárás (#391).
-//! A megnyitás és a lapozás után az állapotsor azonnal a néző sorát írja.
+//! A néző eseménykezelőinek bekötése: megnyitás, lapozás, bezárás (#391); az állapotsor azonnal frissül.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -53,6 +52,7 @@ mod szin_mru;
 mod vagas_arany_felulet;
 pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa, foto_video_e};
 pub(super) use filmszalag::{filmszalag_tartalmazza, helyettes_frissites as filmszalag_frissites};
+pub(super) use nezo_vagas_felulet::vorosszem_szinkron;
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
 impl Kezelo {
@@ -192,6 +192,12 @@ pub(super) fn feldolgoz_eredmenyt(
                     }
                     Err(hiba) => szerkeszto_mentes::elonezet_uzenet(app, Some(hiba)),
                 }
+            }
+            None
+        }
+        Eredmeny::SzerkesztettGorbe { id, verzio, gorbe } => {
+            if szerkeszto.borrow().gorbe_ervenyes(id, verzio) {
+                app.set_hisztogram_kep(kep_slintbe(&gorbe));
             }
             None
         }
@@ -365,7 +371,7 @@ pub(super) fn bekot_visszahivasok(
     app.on_nezo_filmszalag_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
         let Ok(id) = usize::try_from(id) else { return };
-        if !app.get_nezo_nyitva() || !filmszalag_tartalmazza(&app, id) {
+        if !app.get_nezo_nyitva() {
             return;
         }
         let allapot = a.borrow();
@@ -754,22 +760,7 @@ pub(super) fn bekot_visszahivasok(
                 }
                 true
             } else {
-                match muvelet.as_str() {
-                    "enhance" | "autolight" | "autocolor" => {
-                        szerkeszto.effekt_alkalmazasa(muvelet.as_str())
-                    }
-                    "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
-                    "finom-szin-palca" => szerkeszto.finom_szin_palca(),
-                    "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
-                        &mut szerkeszto,
-                        app.global::<EffektAllapot>().get_ful(),
-                        ertek as i32,
-                        muvelet == "effekt-shift",
-                    ),
-                    "undo" => szerkeszto.visszavonas(),
-                    "redo" => szerkeszto.ujra(),
-                    _ => false,
-                }
+                szerkeszto_mentes::csempe_muvelet(&app, &mut szerkeszto, muvelet.as_str(), ertek)
             };
             if szerkeszto.effekt_piszkozat_aktiv() {
                 // a beállítópanel piszkozata csak előnézet, a lánc mentése az Alkalmazáskor jön (#550)

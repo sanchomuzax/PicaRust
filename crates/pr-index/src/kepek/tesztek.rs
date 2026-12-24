@@ -242,3 +242,37 @@ fn tizenhat_megabajtnal_nagyobb_jpeg_elotag_ures_metaadatot_ad() -> Result<(), S
     assert_eq!(pr_meta::olvas(&elotag), pr_meta::Metaadat::default());
     Ok(())
 }
+
+#[test]
+fn kezi_datumok_visszaadja_a_beallitott_felulirasokat() -> Result<(), String> {
+    let mappa_ut = std::env::temp_dir().join(format!("pr-idx-kezi-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&mappa_ut);
+    std::fs::create_dir_all(&mappa_ut).map_err(|e| e.to_string())?;
+    let fajl = mappa_ut.join("index.sqlite");
+    let album = mappa_ut.join("album");
+    let mut index = crate::Index::megnyit(&fajl).map_err(|e| e.to_string())?;
+    index
+        .frissit(&[crate::Mappa {
+            ut: album.clone(),
+            nev: "album".to_owned(),
+            fotok: vec![pr_scan::Foto {
+                ut: album.join("a.jpg"),
+                meret: 12,
+                mtime_ns: 34,
+            }],
+        }])
+        .map_err(|e| e.to_string())?;
+    let db = rusqlite::Connection::open(&fajl).map_err(|e| e.to_string())?;
+    db.execute(
+        "UPDATE kepek SET taken_at_override = '2024-11-12T13:14:15'",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    let kapott = index.kezi_datumok().map_err(|e| e.to_string())?;
+    assert_eq!(
+        kapott,
+        vec![(album.join("a.jpg"), "2024-11-12T13:14:15".to_owned())]
+    );
+    let _ = std::fs::remove_dir_all(&mappa_ut);
+    Ok(())
+}

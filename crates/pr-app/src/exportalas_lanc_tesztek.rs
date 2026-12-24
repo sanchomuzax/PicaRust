@@ -38,7 +38,10 @@ impl Drop for Tar {
 fn fut(tar: &Tar, nevek: &[&str], cel: &Path, b: &Beallitasok) -> Jelentes {
     let elemek: Vec<Elem> = nevek
         .iter()
-        .map(|nev| Elem { forras: tar.f(nev) })
+        .map(|nev| Elem {
+            forras: tar.f(nev),
+            taken_at_override: None,
+        })
         .collect();
     exportal(&elemek, cel, b)
 }
