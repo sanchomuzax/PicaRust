@@ -1,7 +1,7 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
-//! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség,
-//! EXIF/XMP/IPTC átvitel, a szerkesztések beégetése (#737). Következő: vízjel,
-//! párbeszéd, mezőfrissítés.
+//! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség
+//! a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC átvitel, a
+//! szerkesztések beégetése (#737). Következő: vízjel, párbeszéd, mezőfrissítés.
 
 use image::{codecs::jpeg::JpegEncoder, imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
@@ -143,8 +143,14 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
             kep = terulet_atmeretez(&kep, uj(szel), uj(mag));
         }
     }
+    // Automatikus fokozatban a forrás táblái döntenek, ahogy a PicasaPy
+    // `_encode_jpeg` ága; tábla nélkül a 85 a visszaesés.
+    let minoseg = match b.fokozat {
+        MinosegFokozat::Automatikus => forras_minoseg(forras).unwrap_or(85),
+        fokozat => fokozat.minoseg(),
+    };
     let mut puffer = Vec::new();
-    let mut kodo = JpegEncoder::new_with_quality(&mut puffer, b.fokozat.minoseg());
+    let mut kodo = JpegEncoder::new_with_quality(&mut puffer, minoseg);
     kodo.encode_image(&kep).map_err(|e| e.to_string())?;
     let puffer = metaadat::atvisz(forras, puffer, true);
     let cel_ut = egyedi_cel(cel, &torzs, "jpg");
@@ -249,6 +255,100 @@ fn terulet_atmeretez(kep: &RgbImage, uj_szel: u32, uj_mag: u32) -> RgbImage {
         }
         image::Rgb(osszeg.map(|v| (v / (ax * ay)).round() as u8))
     })
+}
+
+/// A szabványos táblák soronként, a kódoló méretezése előtt.
+const ALAP_TABLAK: [[u8; 64]; 2] = [
+    [
+        16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69,
+        56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81,
+        104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+    ],
+    [
+        17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99,
+        99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+        99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+    ],
+];
+/// A tábla helyei átlós sorrendben, ahogy a fájlban állnak.
+const ATLOS: [usize; 64] = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+];
+
+/// A forrás tábláiból visszafejtett minőség. A kódoló a szabványos
+/// táblákat méretezi, ezért szabványos forrásnál a kimenet táblái
+/// pontosan a forrás táblái lesznek, ahogy a PicasaPy exportjában. Egyedi
+/// táblánál a legközelebbi minőség áll elő. Nem JPEG vagy olvashatatlan
+/// forrásnál nincs érték, a hívó visszaesik.
+fn forras_minoseg(forras: &Path) -> Option<u8> {
+    let bajtok = std::fs::read(forras).ok()?;
+    let tablak = jpeg_tablak(&bajtok)?;
+    let tav = |minoseg: u32| {
+        let mertek = if minoseg < 50 {
+            5000 / minoseg
+        } else {
+            200 - minoseg * 2
+        };
+        tablak
+            .iter()
+            .enumerate()
+            .filter_map(|(sorszam, tabla)| tabla.as_ref().map(|t| (sorszam, t)))
+            .flat_map(|(sorszam, tabla)| {
+                tabla.iter().enumerate().map(move |(hely, ertek)| {
+                    let alap = u32::from(ALAP_TABLAK[sorszam][ATLOS[hely]]);
+                    let vart = ((alap * mertek + 50) / 100).clamp(1, 255);
+                    vart.abs_diff(u32::from(*ertek))
+                })
+            })
+            .sum::<u32>()
+    };
+    (1..=100)
+        .min_by_key(|minoseg| tav(*minoseg))
+        .map(|m| m as u8)
+}
+
+/// A JPEG első két táblája átlós sorrendben, ahogy a fájlban állnak.
+/// Csak a fejlécet járja be, a kép adatait nem.
+fn jpeg_tablak(bajtok: &[u8]) -> Option<[Option<[u8; 64]>; 2]> {
+    if bajtok.get(..2)? != [0xFF, 0xD8] {
+        return None;
+    }
+    let mut tablak: [Option<[u8; 64]>; 2] = [None, None];
+    let mut hely = 2;
+    loop {
+        if *bajtok.get(hely)? != 0xFF {
+            return None;
+        }
+        let jel = *bajtok.get(hely + 1)?;
+        if jel == 0xDA || jel == 0xD9 {
+            break;
+        }
+        let hossz = usize::from(u16::from_be_bytes([
+            *bajtok.get(hely + 2)?,
+            *bajtok.get(hely + 3)?,
+        ]));
+        if hossz < 2 || hely + 2 + hossz > bajtok.len() {
+            return None;
+        }
+        if jel == 0xDB {
+            let mut belul = hely + 4;
+            while belul < hely + 2 + hossz {
+                let fej = *bajtok.get(belul)?;
+                if fej >> 4 != 0 {
+                    return None;
+                }
+                let tabla: [u8; 64] = bajtok.get(belul + 1..belul + 65)?.try_into().ok()?;
+                if let Some(helye) = tablak.get_mut(usize::from(fej & 0x0F)) {
+                    *helye = Some(tabla);
+                }
+                belul += 65;
+            }
+        }
+        hely += 2 + hossz;
+    }
+    tablak[0].map(|_| tablak)
 }
 
 /// A kódolt JPEG a forrás fényképezőgép-adataival, 1-es tájolással (az importálás kicsinyített
