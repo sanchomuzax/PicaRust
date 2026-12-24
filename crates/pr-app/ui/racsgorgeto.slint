@@ -25,6 +25,8 @@ export component RacsGorgeto inherits Rectangle {
     in property <length> lathato;
     in-out property <length> gorgetes;
     callback album-ugras(bool);
+    // a sínre kattintás és a hüvelyk húzása felhasználói görgetés
+    callback felhasznalo-gorgetett();
 
     private property <length> sin: max(0px, root.height - 48px);
     private property <length> huvelyk: root.tartalom > 0px
@@ -39,6 +41,7 @@ export component RacsGorgeto inherits Rectangle {
     // sínre kattintva egy képernyőnyit lép
     TouchArea {
         clicked => {
+            root.felhasznalo-gorgetett();
             root.gorgetes = self.mouse-y < thumb.y
                 ? min(0px, root.gorgetes + root.lathato)
                 : max(-root.legtobb, root.gorgetes - root.lathato);
@@ -54,6 +57,7 @@ export component RacsGorgeto inherits Rectangle {
         TouchArea {
             moved => {
                 if (self.pressed && root.sin > root.huvelyk) {
+                    root.felhasznalo-gorgetett();
                     root.gorgetes = clamp(
                         root.gorgetes - (self.mouse-y - self.pressed-y)
                             * (root.legtobb / (root.sin - root.huvelyk)),

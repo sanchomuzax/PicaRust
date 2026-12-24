@@ -1,21 +1,43 @@
 //! A legutóbb megnyitott mappa (PicasaPy `currentFolder`) karbantartása: elrejtéskor és
 //! eltávolításkor elenged, átnevezéskor az új útra áll (a #660 L1 lelete). A fa ágának becsukása
-//! vagy a nézet váltása nem nyúl hozzá.
+//! vagy a nézet váltása nem nyúl hozzá. Induláskor visszaáll (#735).
 
-use std::collections::{BTreeSet, HashSet};
+use super::{OldalsavKezelo, OLDALSAV_SOR};
+use crate::beallitas_tar::KULCS_UTOLSO_MAPPA;
+use crate::elrendezes;
+use crate::mappalista_nezet::TaroltErtek;
+use crate::munkasok::{InduloBeallitas, Mappa};
+use crate::racsmodell::Allapot;
+use crate::AppWindow;
+use pr_scan::Valtozasok;
+use slint::{ComponentHandle, Model};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use pr_scan::Valtozasok;
-
-use super::OldalsavKezelo;
-use crate::munkasok::Mappa;
-
+#[derive(Default)]
+pub(super) struct UtolsoMappa {
+    pub(super) tarolt: Option<String>,
+    pub(super) mentett: Option<String>,
+    /// A visszaállított mappa, amelynek a fejléce még nem ért a rács tetejére.
+    pub(super) gorgetendo: Option<String>,
+    /// Igaz, ha a mappalista az induló képtárból épült (indexadat nélkül).
+    pub(super) indulasi_lista: bool,
+    pub(super) figyelt_gyokerek: Vec<String>,
+}
+impl UtolsoMappa {
+    /// A tárolt mappa és a figyelt gyökerek az induló beállításból.
+    pub(super) fn indulo_beallitas(&mut self, indulo: &InduloBeallitas) {
+        self.tarolt.clone_from(&indulo.tarolt.utolso_mappa);
+        self.figyelt_gyokerek.clone_from(&indulo.figyelt_gyokerek);
+    }
+}
 impl OldalsavKezelo {
     fn aktiv_mappa(&self) -> Option<&Path> {
         self.modell.aktiv_ut().map(Path::new)
     }
-
     /// PicasaPy `toggleFolderHidden`: az újonnan elrejtett aktív mappa elenged, ha a rejtettek nem
     /// látszanak. A rejtettek megjelenítésének kapcsolása magában nem ürít.
     pub(super) fn aktiv_elrejtesnel(&mut self, uj_rejtettek: &HashSet<PathBuf>) {
@@ -26,20 +48,17 @@ impl OldalsavKezelo {
             self.modell.aktivat_elenged();
         }
     }
-
     /// PicasaPy `removeWatchedFolder`: a `kiveve` alá eső aktív mappa elenged.
     pub(crate) fn aktiv_kivetelnel(&mut self, kiveve: impl Fn(&Path) -> bool) {
         if self.aktiv_mappa().is_some_and(kiveve) {
             self.modell.aktivat_elenged();
         }
     }
-
     /// A Mappakezelő mentése után: a láthatóságból kiesett aktív mappa elenged.
     pub(super) fn aktiv_kizaras_utan(&mut self) {
         let szabaly = self.lathatosag();
         self.aktiv_kivetelnel(|ut| !szabaly.latszik(ut));
     }
-
     /// Igaz, ha a változás az aktív mappát vagy egy alatta levőt érinthet.
     pub(crate) fn aktiv_eltunhetett(&self, valtozasok: &Valtozasok) -> bool {
         self.aktiv_mappa().is_some_and(|aktiv| {
@@ -49,7 +68,6 @@ impl OldalsavKezelo {
                 .any(|ut| ut.starts_with(aktiv))
         })
     }
-
     /// A mappafigyelő változása után: ha az új képtárban az aktív mappa alatt nincs semmi, az
     /// átnevezett helyére áll (PicasaPy `renameFolder`), különben elenged.
     pub(crate) fn aktiv_a_valtozas_utan(
@@ -64,10 +82,172 @@ impl OldalsavKezelo {
         if uj.iter().any(|mappa| mappa.ut.starts_with(&aktiv)) {
             return;
         }
+        // a kiürült, de meglevő aktív mappa kijelölt marad (#735); a háttérszál jelzi,
+        // megvan-e. Ha csak a betűk térnek el, az új út akkor is érvényes.
+        let letezik = valtozasok.letezo_megszunt_mappak.contains(&aktiv);
         match atnevezett_ut(&aktiv, valtozasok, regi, uj) {
-            Some(uj_ut) => self.modell.kijelol_utat(&uj_ut.to_string_lossy()),
-            None => self.modell.aktivat_elenged(),
+            Some(uj_ut) if !letezik || (cfg!(windows) && csak_betut_valt(&aktiv, &uj_ut)) => {
+                let uj_ut = uj_ut.to_string_lossy().into_owned();
+                self.modell.kijelol_utat(&uj_ut);
+                self.utolso_mappat_ment(&uj_ut);
+            }
+            _ if letezik => {}
+            _ => self.modell.aktivat_elenged(),
         }
+    }
+    pub(super) fn figyelt_valtas(&mut self, figyelt: &[String]) {
+        let regi = &self.utolso.figyelt_gyokerek;
+        let kivett: Vec<PathBuf> = regi
+            .iter()
+            .filter(|g| !figyelt.contains(g))
+            .map(PathBuf::from)
+            .collect();
+        self.utolso.figyelt_gyokerek = figyelt.to_vec();
+        self.aktiv_kivetelnel(|ut| kivett.iter().any(|gyoker| ut.starts_with(gyoker)));
+    }
+    pub(crate) fn utolso_mappat_ment(&mut self, ut: &str) {
+        if self.utolso.mentett.as_deref() != Some(ut) {
+            self.utolso.mentett = Some(ut.to_owned());
+            if let Some(iro) = &self.iro {
+                iro.ment(vec![(
+                    KULCS_UTOLSO_MAPPA,
+                    TaroltErtek::Szoveg(utvonal_kodol(ut)),
+                )]);
+            }
+        }
+    }
+    /// PicasaPy `focusFolder`: csak sima mappanézetben követi a rács fókuszát.
+    pub(super) fn fokusz_tiltott(&self, app: &AppWindow) -> bool {
+        let k = app.global::<crate::felulet_generalt::KeresoAllapot>();
+        self.albumok.aktiv_e()
+            || !k.get_szoveg().trim().is_empty()
+            || k.get_csillag_aktiv()
+            || k.get_arc_aktiv()
+            || k.get_video_aktiv()
+            || k.get_dupe_aktiv()
+    }
+    /// Mappa megnyitása (PicasaPy `selectFolder`): a mappa kijelölt lesz és mentődik, bekapcsolt
+    /// szűrőgomb mellett is. A rácsbeli képkattintás csak fókuszál (`focusFolder`), az nem ment.
+    pub(crate) fn mappat_nyit(&mut self, app: &AppWindow, ut: &str) {
+        if !self.albumok.aktiv_e() && !super::kereses_aktiv(app) {
+            self.utolso_mappat_ment(ut);
+            self.modell.kijelol_utat(ut);
+            self.szinkronizal(app);
+        }
+    }
+    /// PicasaPy `restoreSession`: az első mappaadatra kijelöli a mentett (vagy az első látható)
+    /// mappát, és a rácsot a fejlécéhez viszi, amint a tartalom engedi (#735).
+    pub(crate) fn visszaallitas(
+        &mut self,
+        app: &AppWindow,
+        allapot: &Rc<RefCell<Allapot>>,
+        betoltes_kesz: bool,
+    ) {
+        if let Some(ut) = self.utolso.gorgetendo.clone() {
+            self.gorgetes_folytatasa(app, allapot, &ut, betoltes_kesz);
+            return;
+        }
+        let van_adat = self.volt_nezet_adat || self.utolso.indulasi_lista;
+        if self.utolso.mentett.is_some() || !van_adat {
+            return;
+        }
+        if let Some(ut) = self.modell.aktiv_ut().map(str::to_owned) {
+            // a tárolt gyorsmappa-gyökér kijelölése nem kézi választás: a mentett mappa áll vissza
+            if !self.modell.rendszer_gyoker_valasztva() {
+                self.utolso_mappat_ment(&ut);
+                return;
+            }
+        }
+        let Some((cel, cel_kepes)) = self.visszaallitando_mappa() else {
+            return;
+        };
+        self.modell.kijelol_utat(&cel);
+        self.olvasatlan_torlese(&cel);
+        self.utolso_mappat_ment(&cel);
+        self.szinkronizal(app);
+        // indulás óta görgetett a felhasználó: kijelölés van, ugrás nincs
+        if !app.get_racs_felhasznalo_gorgetett() && app.get_gorgetes() == 0.0 {
+            aktiv_sorhoz_gorget(app);
+            // a kiürült mappa nincs a rácsban, arra nem kell várni
+            if cel_kepes {
+                self.utolso.gorgetendo = Some(cel.clone());
+                self.gorgetes_folytatasa(app, allapot, &cel, betoltes_kesz);
+            }
+        }
+    }
+    /// A mentett mappa, ha látszik, különben az első látható; mellette, hogy van-e benne kép.
+    fn visszaallitando_mappa(&self) -> Option<(String, bool)> {
+        let szabaly = self.lathatosag();
+        let latszik = |ut: &str| {
+            let ut = Path::new(ut);
+            szabaly.latszik(ut) && (self.rejtettek_latszanak || !self.rejtett_mappak.contains(ut))
+        };
+        let jeloltek: BTreeMap<&str, u64> = self
+            .nezet_sorok
+            .iter()
+            .filter(|sor| latszik(&sor.ut))
+            .map(|sor| (sor.ut.as_str(), sor.kep_db))
+            .collect();
+        // csak az indexben szereplő mappa áll vissza
+        let mentett = self.utolso.tarolt.as_deref();
+        let (ut, db) = mentett
+            .and_then(|ut| jeloltek.get_key_value(ut))
+            .or_else(|| jeloltek.first_key_value())?;
+        Some(((*ut).to_owned(), *db > 0))
+    }
+    /// Amíg a beolvasás tart, a rács minden ütemben a fejléchez igazodik, mert alatta még nőhet
+    /// a tartalom. Vége, ha a fejléc a rács tetejére ért, a beolvasás befejeződött, a felhasználó
+    /// görgetett vagy mást választott, vagy a mappa kiürült.
+    fn gorgetes_folytatasa(
+        &mut self,
+        app: &AppWindow,
+        allapot: &Rc<RefCell<Allapot>>,
+        ut: &str,
+        betoltes_kesz: bool,
+    ) {
+        let elengedi = app.get_racs_felhasznalo_gorgetett()
+            || self.fokusz_tiltott(app)
+            || self.modell.aktiv_ut() != Some(ut)
+            || self
+                .nezet_sorok
+                .iter()
+                .any(|sor| sor.ut == ut && sor.kep_db == 0);
+        if !elengedi {
+            super::gorgetes_mappara(app, allapot, ut);
+        }
+        if elengedi || betoltes_kesz || fejlec_felul(app, &allapot.borrow(), ut) {
+            self.utolso.gorgetendo = None;
+        }
+    }
+}
+/// Igaz, ha a mappa fejléce a rács tetején áll.
+fn fejlec_felul(app: &AppWindow, allapot: &Allapot, ut: &str) -> bool {
+    let mappa = allapot.mappa_index_ut(ut);
+    let sor = mappa.and_then(|mappa| elrendezes::mappa_sora(&allapot.sorok, mappa));
+    sor.is_some_and(|sor| {
+        let teteje = elrendezes::sor_teteje(&allapot.sorok, sor, allapot.sor_magassag());
+        app.get_racs_magassag() > 0.0 && (app.get_gorgetes() + teteje).abs() < 0.5
+    })
+}
+fn csak_betut_valt(regi: &Path, uj: &Path) -> bool {
+    regi != uj && regi.to_string_lossy().to_lowercase() == uj.to_string_lossy().to_lowercase()
+}
+fn utvonal_kodol(ut: &str) -> String {
+    [('%', "%25"), ('\n', "%0A"), ('\r', "%0D"), (' ', "%20")]
+        .iter()
+        .fold(ut.to_owned(), |s, (a, b)| s.replace(*a, b))
+}
+pub(super) fn aktiv_sorhoz_gorget(app: &AppWindow) {
+    let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
+        return;
+    };
+    let (teteje, magassag) = (f32::from(index) * OLDALSAV_SOR, app.get_oldalsav_magassag());
+    let most = -app.get_oldalsav_gorgetes();
+    if teteje < most || teteje + OLDALSAV_SOR > most + magassag {
+        let sorok = app.get_mappak().row_count() as f32;
+        let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
+        let kozepre = teteje - (magassag - OLDALSAV_SOR) / 2.0;
+        app.set_oldalsav_gorgetes(-kozepre.clamp(0.0, legalul));
     }
 }
 
@@ -79,7 +259,6 @@ fn tartalom(mappa: &Mappa) -> BTreeSet<(Option<&OsStr>, u64, i128)> {
         .map(|foto| (foto.ut.file_name(), foto.meret, foto.mtime_ns))
         .collect()
 }
-
 /// Az átnevezett aktív mappa új útja. Minden alatta eltűnt mappához azonos tartalmú, azonos belső
 /// helyű új mappa kell; `None`, ha ezek nem pontosan egy új helyet adnak.
 fn atnevezett_ut(
@@ -109,7 +288,6 @@ fn atnevezett_ut(
     let elso = helyek.next()?;
     helyek.next().is_none().then_some(elso)
 }
-
 /// A `belso` végű útvonal eleje; `None`, ha az útvonal nem így végződik.
 fn eleje(ut: &Path, belso: &Path) -> Option<PathBuf> {
     let melyseg = belso.components().count();
@@ -121,7 +299,6 @@ fn eleje(ut: &Path, belso: &Path) -> Option<PathBuf> {
 mod tesztek {
     use super::*;
     use crate::munkasok::Foto;
-
     fn mappa(ut: &str, meret: u64) -> Mappa {
         Mappa {
             ut: PathBuf::from(ut),
@@ -133,7 +310,6 @@ mod tesztek {
             }],
         }
     }
-
     fn uj_helye(aktiv: &str, regi: &[Mappa], uj: &[Mappa]) -> Option<PathBuf> {
         let utak = |mappak: &[Mappa]| mappak.iter().map(|m| m.ut.clone()).collect();
         let valtozasok = Valtozasok {
@@ -143,28 +319,24 @@ mod tesztek {
         };
         atnevezett_ut(Path::new(aktiv), &valtozasok, regi, uj)
     }
-
     #[test]
     fn egyertelmu_atnevezesnel_az_uj_hely_adodik_660() {
         let regi = [mappa("t/A/B", 1), mappa("t/A/C/D", 2)];
         let uj = [mappa("t/Z/B", 1), mappa("t/Z/C/D", 2)];
         assert_eq!(uj_helye("t/A", &regi, &uj), Some(PathBuf::from("t/Z")));
     }
-
     #[test]
     fn ket_egyforma_jelolt_kozul_egyiket_sem_valasztja_660() {
         let regi = [mappa("t/A", 1)];
         let uj = [mappa("t/Y", 1), mappa("t/Z", 1)];
         assert_eq!(uj_helye("t/A", &regi, &uj), None);
     }
-
     #[test]
     fn mas_tartalmu_uj_mappa_nem_atnevezes_660() {
         let regi = [mappa("t/A", 1)];
         let uj = [mappa("t/Z", 2)];
         assert_eq!(uj_helye("t/A", &regi, &uj), None);
     }
-
     #[test]
     fn a_reszben_athelyezett_mappa_nem_atnevezes_660() {
         let regi = [mappa("t/A/B", 1), mappa("t/A/C", 2)];
@@ -172,3 +344,10 @@ mod tesztek {
         assert_eq!(uj_helye("t/A", &regi, &uj), None);
     }
 }
+
+#[cfg(test)]
+#[path = "oldalsav_aktiv_735_kep_tesztek.rs"]
+mod kep_735;
+#[cfg(test)]
+#[path = "oldalsav_aktiv_735_tesztek.rs"]
+mod tesztek_735;
