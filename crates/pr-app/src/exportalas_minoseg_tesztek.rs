@@ -151,6 +151,7 @@ fn export_egy(
     let j = exportal(
         &[Elem {
             forras: tar.forras(nev),
+            taken_at_override: None,
         }],
         &cel,
         &beall,
@@ -342,6 +343,7 @@ fn tizenhat_bites_dqt_es_nem_oszthato_meret_es_serult_forras() -> Result<(), Str
     let j = exportal(
         &[Elem {
             forras: tar.forras("odd16.jpg"),
+            taken_at_override: None,
         }],
         &cel,
         &beall,
