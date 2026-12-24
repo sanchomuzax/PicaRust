@@ -11,6 +11,8 @@ import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
 
 export global KeresoAllapot {
     in-out property <string> szoveg;
+    // a mező szövege megmaradt, de a keresést elhagytuk (PicasaPy `selectFolder`)
+    in-out property <bool> mezo-elhagyva;
     in-out property <bool> opciok-nyitva;
     in property <string> opciok-szoveg;
     in property <bool> csillag-aktiv;

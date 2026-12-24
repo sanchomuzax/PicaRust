@@ -5,16 +5,23 @@
 import { FejlecGomb } from "racsfejlec.slint";
 import { MenuAllapot } from "menusor.slint";
 
+// Egy mentés értesítő-cellája.
+export struct MentesiCella {
+    azonosito: int,
+    szoveg: string,
+    // a mentett kép mappája; a cellára kattintva ide lép a program
+    mappa: string,
+}
+
 export global HibasavAllapot {
     // A megjelenített hibaüzenet; üres szövegnél a sáv nem látszik.
     in-out property <string> szoveg;
-    // A sikeres mentés rövid visszajelzése a rácsban.
-    in-out property <string> mentesi-ertesites;
-    // A mentett kép mappája; az értesítőre kattintva ide lép a program.
-    in-out property <string> mentesi-mappa;
-    // Minden sikeres mentés növeli: az értesítő 6 másodperce az utolsó mentéstől számít.
-    in-out property <int> mentesi-sorszam;
-    callback mentes-megnyitva(string);
+    // A sikeres mentések cellái, a legrégebbi legfelül.
+    in-out property <[MentesiCella]> mentesi-cellak;
+    // A lejárt vagy bezárt cella a kicsúszása végén kéri a törlését.
+    callback mentes-eltavolitas(int);
+    // Az utoljára kattintott cella mappája; a program üteme nyitja meg és üríti ki.
+    in-out property <string> megnyitando-mappa;
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
     // Fut a besorolás: látszik a Leállítás gomb.
@@ -23,33 +30,40 @@ export global HibasavAllapot {
 }
 
 // A PicasaPy `NotifierCell`: 247x45, a zöld sáv 13 képpont, jobbra a bezáró és a fogantyú.
-component MentesiErtesito inherits Rectangle {
-    in property <length> ablak-szel;
-    in property <length> ablak-mag;
+// Jobbról csúszik be (600 ms), a saját 6 másodperce után ki (300 ms), aztán törlődik.
+component MentesiCellaElem inherits Rectangle {
+    in property <MentesiCella> cella;
+    in property <int> sorszam;
 
-    visible: HibasavAllapot.mentesi-ertesites != "";
-    x: max(0px, root.ablak-szel - 247px);
-    y: max(0px, root.ablak-mag - 144px);
+    property <bool> bent;
+    property <bool> kifele;
+
+    x: root.bent ? 0px : 247px;
+    y: root.sorszam * 45px;
     width: 247px;
     height: 45px;
     background: #e2e2e2;
     border-width: 1px;
     border-color: #cdcdcd;
 
-    function bezar() {
-        HibasavAllapot.mentesi-ertesites = "";
+    animate x {
+        duration: root.kifele ? 300ms : 600ms;
+        easing: ease-out-expo;
     }
+    // a fölötte lejárt cella helyére lép
+    animate y { duration: 600ms; easing: ease-out-expo; }
 
-    property <int> sorszam: HibasavAllapot.mentesi-sorszam;
-
-    changed sorszam => {
-        if (idozito.running) {
-            idozito.restart();
+    // az `x` első kiértékelése nem animál: előbb ki kell értékelni a kinti helyet
+    init => {
+        if (self.x > 0px) {
+            self.bent = true;
         }
     }
 
-    // a cella egésze elnyeli az egeret, hogy a kattintás ne jusson át az alatta lévő rácsra
-    TouchArea { }
+    function zar() {
+        root.kifele = true;
+        root.bent = false;
+    }
 
     Rectangle {
         x: 0px;
@@ -66,8 +80,8 @@ component MentesiErtesito inherits Rectangle {
         height: parent.height;
         mouse-cursor: pointer;
         clicked => {
-            HibasavAllapot.mentes-megnyitva(HibasavAllapot.mentesi-mappa);
-            root.bezar();
+            HibasavAllapot.megnyitando-mappa = root.cella.mappa;
+            root.zar();
         }
     }
 
@@ -77,7 +91,7 @@ component MentesiErtesito inherits Rectangle {
         y: 7px;
         width: 201px;
         height: 17px;
-        text: HibasavAllapot.mentesi-ertesites;
+        text: root.cella.szoveg;
         color: #1c1b19;
         font-size: 12px;
         letter-spacing: 0.05px;
@@ -120,7 +134,7 @@ component MentesiErtesito inherits Rectangle {
         TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                root.bezar();
+                root.zar();
             }
         }
     }
@@ -134,11 +148,55 @@ component MentesiErtesito inherits Rectangle {
         background: #1c1b19.with-alpha(55%);
     }
 
-    idozito := Timer {
+    Timer {
         interval: 6s;
-        running: HibasavAllapot.mentesi-ertesites != "";
+        running: !root.kifele;
         triggered => {
-            root.bezar();
+            root.zar();
+        }
+    }
+    Timer {
+        interval: 300ms;
+        running: root.kifele;
+        triggered => {
+            HibasavAllapot.mentes-eltavolitas(root.cella.azonosito);
+        }
+    }
+}
+
+// A PicasaPy `PicasaNotifier`: a cellák egymás alatt, a jobb szélen; a háttér azonnal megjelenik,
+// a tartalom halványodik. A halványulás ideje a futó PicasaPy mérése (be 500 ms, ki 250 ms).
+component MentesiErtesito inherits Rectangle {
+    in property <length> ablak-szel;
+    in property <length> ablak-mag;
+
+    property <int> db: HibasavAllapot.mentesi-cellak.length;
+    // értékadás animál biztosan: egy kötés első kiértékelése nem
+    property <float> atlatszatlansag: 0;
+    changed db => { self.atlatszatlansag = self.db > 0 ? 1 : 0; }
+    animate atlatszatlansag { duration: root.db > 0 ? 500ms : 250ms; }
+
+    visible: root.db > 0 || root.atlatszatlansag > 0;
+    x: max(0px, root.ablak-szel - 247px);
+    y: max(0px, root.ablak-mag - 144px);
+    width: 247px;
+    height: max(1, root.db) * 45px;
+    background: #e2e2e2;
+    clip: true;
+
+    // a cellák egésze elnyeli az egeret, hogy a kattintás ne jusson át az alatta lévő rácsra
+    TouchArea { }
+
+    tartalom := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.atlatszatlansag;
+
+        for cella[i] in HibasavAllapot.mentesi-cellak: MentesiCellaElem {
+            cella: cella;
+            sorszam: i;
         }
     }
 }

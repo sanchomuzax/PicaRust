@@ -1,15 +1,12 @@
 use super::*;
-use crate::albumlista::AlbumLista;
 use crate::feladat::Sorban;
-use crate::idorend_felulet::Mappaforras;
 use crate::munkasok::{Foto, Mappa};
 use crate::ures_allapot::tesztek::probaablak;
 use crate::HibasavAllapot;
-use pr_index::mappa_rendezes::MappaRendezesiSor;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{PointerEventButton::Left, WindowEvent::*};
 use slint::{LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
-use std::{sync::Mutex, thread::ThreadId};
+use std::{sync::Mutex, thread::ThreadId, time::Instant};
 type Pont = (i32, i32, f32, f32, f32, f32);
 type Proba = (
     Rc<MinimalSoftwareWindow>,
@@ -192,6 +189,41 @@ fn csak_video_kijelolesnel_a_ket_mentesi_tetel_szurke() -> Result<(), String> {
     mentesi_tetelek_szurkek(&proba, "csak videó kijelölésnél")
 }
 
+/// PicasaPy `photoActionIndex`: a fókuszban lévő kijelölt tétel a célpont, akkor is, ha videó
+/// (mérve: a videó renderelése formátumhibát ad).
+#[test]
+fn vegyes_kijelolesben_a_fokuszalt_video_a_celpont_es_formatumhibat_ad() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, mappa) = proba("vegyes-video", valaszto)?;
+    let video = mappa.join("film.mp4");
+    jo(fs::write(&video, b"video"))?;
+    proba.4.borrow_mut().fotok.push(Foto {
+        ut: video,
+        meret: 1,
+        mtime_ns: 0,
+    });
+    proba.4.borrow_mut().kijeloles_frissit(&[0, 1]);
+    proba.1.set_van_kijeloles(true);
+    proba.1.set_van_foto_kijeloles(true);
+    proba.1.set_fokuszalt_kep(1);
+
+    menupont(&proba, "menuFileSaveCopy")?;
+
+    let ablak = proba.1.global::<TarsitasAllapot>();
+    assert!(var_amig(|| !ablak.get_hiba().is_empty()), "nincs hibaablak");
+    assert_eq!(ablak.get_hiba_cim().as_str(), "Hiba");
+    assert_eq!(
+        ablak.get_hiba().as_str(),
+        "Fájlformázási hiba miatt a fájl nem menthető."
+    );
+    assert!(
+        !mappa.join("kep-001.jpg").exists(),
+        "a fókuszált videó helyett a fotó készült el"
+    );
+    assert_eq!(cellak(&proba), 0, "hibás mentés után értesítő jelent meg");
+    Ok(())
+}
+
 /// A rács üteme a kijelölést a fotójelző frissítése nélkül is törölheti.
 #[test]
 fn torolt_kijelolesnel_a_ket_mentesi_tetel_szurke() -> Result<(), String> {
@@ -230,29 +262,6 @@ const ERTESITO_RESZEK: [(&str, u32, u32, u32, u32); 6] = [
     ("fogantyu", 233, 19, 7, 7),
 ];
 
-/// A mentés utáni ugrás célját jegyzi fel az oldalsáv helyett.
-#[derive(Default)]
-struct Mappanyito {
-    albumok: AlbumLista,
-    mutatott: Vec<String>,
-}
-
-impl Mappaforras for Mappanyito {
-    fn mappa_sorok(&self) -> &[MappaRendezesiSor] {
-        &[]
-    }
-
-    fn albumlista(&self) -> &AlbumLista {
-        &self.albumok
-    }
-
-    fn mappa_megnyitva(&mut self, _app: &AppWindow, _ut: &str) {}
-
-    fn mappat_mutat(&mut self, _app: &AppWindow, _allapot: &Rc<RefCell<Allapot>>, ut: &str) {
-        self.mutatott.push(ut.to_string());
-    }
-}
-
 fn kiir(sor: &str) -> Result<(), String> {
     use std::io::Write;
     std::io::stdout()
@@ -260,14 +269,31 @@ fn kiir(sor: &str) -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())
 }
 
-/// Másolatot ment a menüből, és megvárja az értesítőt.
-fn ertesitot_ker(proba: &Proba) -> Result<(), String> {
+fn cellak(proba: &Proba) -> usize {
+    proba
+        .1
+        .global::<HibasavAllapot>()
+        .get_mentesi_cellak()
+        .row_count()
+}
+
+/// Rajzolva vár a megadott ideig: a cellák csúszása és halványulása lefut.
+fn var_rajzolva(proba: &Proba, ido: Duration) {
+    let kezdet = Instant::now();
+    rajzol(proba);
+    while kezdet.elapsed() < ido {
+        std::thread::sleep(Duration::from_millis(20));
+        rajzol(proba);
+    }
+}
+
+/// Másolatot ment a menüből, és megvárja, hogy a `db`-edik értesítő becsússzon.
+fn ertesitot_ker(proba: &Proba, db: usize) -> Result<(), String> {
     menupont(proba, "menuFileSaveCopy")?;
-    let ertesito = proba.1.global::<HibasavAllapot>();
-    if !var_amig(|| !ertesito.get_mentesi_ertesites().is_empty()) {
+    if !var_amig(|| cellak(proba) == db) {
         return Err("a kész értesítés nem jutott ki a felületre".into());
     }
-    rajzol(proba);
+    var_rajzolva(proba, Duration::from_millis(700));
     Ok(())
 }
 
@@ -282,12 +308,14 @@ fn kattint_a_cellan(proba: &Proba, x: f32, y: f32) {
 fn sikeres_mentesnel_megjelenik_a_kesz_ertesites() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
     let (proba, _) = proba("ertesites", valaszto)?;
-    ertesitot_ker(&proba)?;
-    let ertesito = proba.1.global::<HibasavAllapot>();
-    assert_eq!(
-        ertesito.get_mentesi_ertesites().as_str(),
-        "A másolat mentve"
-    );
+    ertesitot_ker(&proba, 1)?;
+    let cella = proba
+        .1
+        .global::<HibasavAllapot>()
+        .get_mentesi_cellak()
+        .row_data(0)
+        .ok_or("nincs cella")?;
+    assert_eq!(cella.szoveg.as_str(), "A másolat mentve");
 
     let referencia =
         crate::kepernyokep::picasapy_referencia_fajl("picasapy-mentes-masolat-601/ertesito.png")?;
@@ -327,24 +355,49 @@ fn sikeres_mentesnel_megjelenik_a_kesz_ertesites() -> Result<(), String> {
     Ok(())
 }
 
+/// Két mentés: a PicasaPy-ban a második cella az első alatt jelenik meg.
 #[test]
-fn az_ertesitore_kattintva_a_mentett_kep_mappajara_lep() -> Result<(), String> {
+fn ket_ertesito_egymas_alatt_a_picasapy_kepe_szerint() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, _) = proba("ketto", valaszto)?;
+    ertesitot_ker(&proba, 1)?;
+    ertesitot_ker(&proba, 2)?;
+
+    let referencia =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-ertesito-760/ketto_cella.png")?;
+    let referencia = jo(image::open(&referencia))?.into_rgb8();
+    assert_eq!(referencia.dimensions(), (247, 90));
+    let teljes = kepernyokep(&proba);
+    let (x, y) = (teljes.width() - 247, teljes.height() - 144);
+    let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 90).to_image();
+    let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
+    kiir(&format!(
+        "FELULETHUSEG: mentes-ertesito-ket-cella terulet={x},{y},247x90 kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    ))?;
+    assert!(
+        elteres.eltero_arany() <= 0.05,
+        "a két cella eltér a PicasaPy képétől: {}/{}",
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
+    );
+    Ok(())
+}
+
+#[test]
+fn az_ertesitore_kattintva_a_mentett_kep_mappajat_keri() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
     let (proba, mappa) = proba("kattintas", valaszto)?;
-    let nyito = Rc::new(RefCell::new(Mappanyito::default()));
-    bekot_megnyitas(&proba.1, &proba.4, &nyito);
-    ertesitot_ker(&proba)?;
+    ertesitot_ker(&proba, 1)?;
 
     // a megtekintés-sor közepe
     kattint_a_cellan(&proba, 100.0, 32.0);
 
     let cel = mappa.to_str().ok_or("a próbamappa útja nem szöveg")?;
-    assert_eq!(nyito.borrow().mutatott, [cel]);
     let ertesito = proba.1.global::<HibasavAllapot>();
-    assert!(
-        ertesito.get_mentesi_ertesites().is_empty(),
-        "a kattintás után az értesítő ott maradt"
-    );
+    assert_eq!(ertesito.get_megnyitando_mappa().as_str(), cel);
+    var_rajzolva(&proba, Duration::from_millis(500));
+    assert_eq!(cellak(&proba), 0, "a kattintás után az értesítő ott maradt");
     Ok(())
 }
 
@@ -352,18 +405,17 @@ fn az_ertesitore_kattintva_a_mentett_kep_mappajara_lep() -> Result<(), String> {
 fn a_bezaro_x_eltunteti_az_ertesitot_es_nem_ugrik() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
     let (proba, _) = proba("bezaro", valaszto)?;
-    let nyito = Rc::new(RefCell::new(Mappanyito::default()));
-    bekot_megnyitas(&proba.1, &proba.4, &nyito);
-    ertesitot_ker(&proba)?;
+    ertesitot_ker(&proba, 1)?;
 
     kattint_a_cellan(&proba, 236.0, 9.0);
+    var_rajzolva(&proba, Duration::from_millis(500));
 
+    assert_eq!(cellak(&proba), 0, "az X nem zárta be az értesítőt");
     let ertesito = proba.1.global::<HibasavAllapot>();
     assert!(
-        ertesito.get_mentesi_ertesites().is_empty(),
-        "az X nem zárta be az értesítőt"
+        ertesito.get_megnyitando_mappa().is_empty(),
+        "az X mappát is váltott"
     );
-    assert!(nyito.borrow().mutatott.is_empty(), "az X mappát is váltott");
     Ok(())
 }
 
@@ -371,9 +423,7 @@ fn a_bezaro_x_eltunteti_az_ertesitot_es_nem_ugrik() -> Result<(), String> {
 fn a_zold_savra_kattintva_az_ertesito_marad_es_a_racs_nem_valtozik() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
     let (proba, _) = proba("zold-sav", valaszto)?;
-    let nyito = Rc::new(RefCell::new(Mappanyito::default()));
-    bekot_megnyitas(&proba.1, &proba.4, &nyito);
-    ertesitot_ker(&proba)?;
+    ertesitot_ker(&proba, 1)?;
     let elotte = (
         proba.1.get_fokuszalt_kep(),
         proba.1.get_van_foto_kijeloles(),
@@ -382,14 +432,16 @@ fn a_zold_savra_kattintva_az_ertesito_marad_es_a_racs_nem_valtozik() -> Result<(
     // a zöld sáv és a fogantyú alatti üres rész nem vezérlő, de a kattintást elnyeli
     kattint_a_cellan(&proba, 6.0, 22.0);
     kattint_a_cellan(&proba, 236.0, 38.0);
+    var_rajzolva(&proba, Duration::from_millis(500));
 
-    let ertesito = proba.1.global::<HibasavAllapot>();
-    assert!(
-        !ertesito.get_mentesi_ertesites().is_empty(),
+    assert_eq!(
+        cellak(&proba),
+        1,
         "a nem kattintható rész bezárta az értesítőt"
     );
+    let ertesito = proba.1.global::<HibasavAllapot>();
     assert!(
-        nyito.borrow().mutatott.is_empty(),
+        ertesito.get_megnyitando_mappa().is_empty(),
         "a zöld sáv mappát váltott"
     );
     let utana = (
@@ -459,13 +511,6 @@ fn a_megse_nem_ment_es_nem_mutat_hibat() -> Result<(), String> {
         proba.1.global::<TarsitasAllapot>().get_hiba().is_empty(),
         "hibaablak"
     );
-    assert!(
-        proba
-            .1
-            .global::<HibasavAllapot>()
-            .get_mentesi_ertesites()
-            .is_empty(),
-        "Mégse után kész értesítés jelent meg"
-    );
+    assert_eq!(cellak(&proba), 0, "Mégse után kész értesítés jelent meg");
     Ok(())
 }
