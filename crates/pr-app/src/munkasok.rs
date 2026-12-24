@@ -425,20 +425,40 @@ pub fn indit_belyegkep_szalak(
     }
 }
 
-/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon. A kép a
-/// `rotate=` sor szerint áll; a vetítés kézi forgatása ehhez adódik (#683).
+/// A diavetítés képét dekódolja háttérszálon, a néző képfeldolgozását kapja (#724):
+/// a mentett lánc és vágás is rákerül, a kép a `rotate=` sor szerint áll.
 pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
-        let forgatas = Szerkesztesek::uj().olvas(&ut).forgatas();
-        let kep: Option<Pixelek> = belyegkep::dekodol(&ut, 1920)
-            .map(|k| {
-                let kicsi: Pixelek = belyegkep::kicsinyit(k, 2560, 2560).into();
-                belyeg_szerkesztes::forgat_es_tukroz(kicsi, forgatas.into(), 0)
-            })
+        let kep = dia_kep(&ut)
             .map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}")))
             .ok();
         let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });
     });
+}
+
+/// A dia képe a néző útján, legfeljebb 2560 képpontos hosszabb oldallal (#724).
+fn dia_kep(ut: &Path) -> Result<Pixelek, String> {
+    let (lanc, crop) = ut
+        .parent()
+        .zip(ut.file_name())
+        .and_then(|(mappa, nev)| {
+            let ini = mappa.join(".picasa.ini");
+            let nev = nev.to_string_lossy();
+            let lanc = crate::szerkeszto::filters_olvasasa(&ini, &nev).ok()?;
+            let crop = crate::szerkeszto::crop_olvasasa(&ini, &nev).ok()?;
+            Some((lanc, crop))
+        })
+        .unwrap_or_default();
+    let forgatas = Szerkesztesek::uj().olvas(ut).forgatas();
+    let doboz =
+        kepterulet::vagott_doboz(forras_doboz((2560, 2560), forgatas), &lanc, crop.as_deref());
+    let elonezet = dekodolt_forras(ut, doboz)?;
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&elonezet, &lanc, crop.as_deref());
+    Ok(belyeg_szerkesztes::forgat_es_tukroz(
+        kep.into(),
+        forgatas.into(),
+        0,
+    ))
 }
 
 fn betolt_naplozva(modell: &std::path::Path) -> Result<Detektor, String> {

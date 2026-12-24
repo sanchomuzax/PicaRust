@@ -21,9 +21,9 @@ use crate::diavetites_ikonok;
 use crate::diavetites_kijelzo::{self, KiadottKep};
 use crate::felulet::kereses_felulet::ikonok as kereses_ikonok;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
-use crate::munkasok::{self, Eredmeny};
+use crate::munkasok::{self, Eredmeny, SzovegBetoltes};
 use crate::racsmodell::{kep_slintbe, Allapot};
-use crate::{AppWindow, DiavetitesAllapot, IdorendAllapot};
+use crate::{AppWindow, DiavetitesAllapot, IdorendAllapot, SzovegBlokkAdat};
 use pr_thumbs::belyegkep::Pixelek;
 
 /// Ennyi nagy felbontású kép marad a vetítő memóriájában.
@@ -40,6 +40,8 @@ pub(crate) struct DiavetitesKezelo {
     modell: DiavetitesModell,
     volt_teljes_kepernyo: bool,
     kepek: HashMap<PathBuf, Pixelek>,
+    /// A képek mentett feliratblokkjai útvonal szerint (#724).
+    blokkok: HashMap<PathBuf, Vec<SzovegBlokkAdat>>,
     kep_sorrend: VecDeque<PathBuf>,
     kiadott: KiadottKep,
     kert: HashSet<PathBuf>,
@@ -64,6 +66,7 @@ impl DiavetitesKezelo {
             modell: DiavetitesModell::uj(),
             volt_teljes_kepernyo: false,
             kepek: HashMap::new(),
+            blokkok: HashMap::new(),
             kep_sorrend: VecDeque::new(),
             kiadott: KiadottKep::default(),
             kert: HashSet::new(),
@@ -105,45 +108,66 @@ impl DiavetitesKezelo {
         }
     }
 
+    /// A dia mentett feliratblokkjai a háttérszálról (#724).
+    pub(crate) fn szoveg_erkezett(&mut self, app: &AppWindow, ut: &Path, betoltes: SzovegBetoltes) {
+        self.blokkok
+            .insert(ut.to_path_buf(), blokk_adatok(&betoltes));
+        if self.modell.aktualis_dia().is_some_and(|d| d.ut == ut) {
+            self.blokkok_kiir(app, ut);
+        }
+    }
+
+    pub(crate) fn nyitva(&self) -> bool {
+        self.modell.nyitva()
+    }
+
+    fn blokkok_kiir(&self, app: &AppWindow, ut: &Path) {
+        let blokkok = self.blokkok.get(ut).cloned().unwrap_or_default();
+        app.global::<DiavetitesAllapot>()
+            .set_blokkok(ModelRc::new(VecModel::from(blokkok)));
+    }
+
+    fn app(&self) -> Option<AppWindow> {
+        self.app.upgrade()
+    }
+
     fn indits_normal(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         if self.modell.nyitva() {
             return;
         }
         let (diak, kezdo) = self.konyvtari_diak(&app);
-        if diak.is_empty() {
-            return;
-        }
-        self.volt_teljes_kepernyo = app.window().is_fullscreen();
-        app.window().set_fullscreen(true);
-        if !self.modell.indit(diak, kezdo, false, false, String::new()) {
-            app.window().set_fullscreen(self.volt_teljes_kepernyo);
-            return;
-        }
-        self.atmenet = None;
-        self.elozo_mozgas = None;
-        self.felulet_szinkronizal(&app, true);
+        let volt = app.window().is_fullscreen();
+        self.indit(&app, diak, kezdo, false, String::new(), volt);
     }
 
     fn indits_idorendbol(&mut self, azonosito: &str, nev: &str, volt_teljes_kepernyo: bool) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         let diak = self.gyujtemeny_diai(azonosito);
+        self.indit(&app, diak, 0, true, nev.to_string(), volt_teljes_kepernyo);
+    }
+
+    fn indit(
+        &mut self,
+        app: &AppWindow,
+        diak: Vec<DiaElem>,
+        kezdo: usize,
+        idorendbol: bool,
+        nev: String,
+        volt: bool,
+    ) {
         if diak.is_empty() {
             return;
         }
-        self.volt_teljes_kepernyo = volt_teljes_kepernyo;
+        self.volt_teljes_kepernyo = volt;
         app.window().set_fullscreen(true);
-        if !self.modell.indit(diak, 0, true, true, nev.to_string()) {
-            app.window().set_fullscreen(volt_teljes_kepernyo);
+        if !self.modell.indit(diak, kezdo, idorendbol, idorendbol, nev) {
+            app.window().set_fullscreen(volt);
             return;
         }
         self.atmenet = None;
         self.elozo_mozgas = None;
-        self.felulet_szinkronizal(&app, true);
+        self.felulet_szinkronizal(app, true);
     }
 
     fn konyvtari_diak(&self, app: &AppWindow) -> (Vec<DiaElem>, usize) {
@@ -171,12 +195,7 @@ impl DiavetitesKezelo {
                 if Some(id) == kivalasztott_id {
                     kezdo = poz;
                 }
-                Some(DiaElem {
-                    grid_id: Some(id),
-                    ut: foto.ut.clone(),
-                    felirat: allapot.felirat_utja(&foto.ut),
-                    forgatas: 0,
-                })
+                Some(dia_elem(&allapot, Some(id), foto.ut.clone()))
             })
             .collect();
         (diak, kezdo)
@@ -203,55 +222,37 @@ impl DiavetitesKezelo {
                 return (m.tartomany.elso..m.tartomany.elso + m.tartomany.db)
                     .filter_map(|id| {
                         let foto = allapot.fotok.get(id)?;
-                        (!self.rejtett_e(&foto.ut)).then(|| DiaElem {
-                            grid_id: Some(id),
-                            ut: foto.ut.clone(),
-                            felirat: allapot.felirat_utja(&foto.ut),
-                            forgatas: 0,
-                        })
+                        (!self.rejtett_e(&foto.ut))
+                            .then(|| dia_elem(&allapot, Some(id), foto.ut.clone()))
                     })
                     .collect();
             }
-            if let Some(oldalsav) = &self.oldalsav {
-                if let Ok(ok) = oldalsav.try_borrow() {
-                    if let Some(felretett) = ok.albumok.felretett() {
-                        let latszanak = ok.albumok.rejtettek_latszanak_e();
-                        return felretett
-                            .mappa_fotok(Path::new(ut))
-                            .into_iter()
-                            .filter(|foto| {
-                                !ok.albumok
-                                    .albumlista
-                                    .rejtett_idorendben(&foto.ut, latszanak)
-                            })
-                            .map(|foto| DiaElem {
-                                grid_id: None,
-                                felirat: allapot.felirat_utja(&foto.ut),
-                                ut: foto.ut,
-                                forgatas: 0,
-                            })
-                            .collect();
-                    }
+            if let Some(ok) = self.oldalsav.as_ref().and_then(|o| o.try_borrow().ok()) {
+                if let Some(felretett) = ok.albumok.felretett() {
+                    let latszanak = ok.albumok.rejtettek_latszanak_e();
+                    return felretett
+                        .mappa_fotok(Path::new(ut))
+                        .into_iter()
+                        .filter(|foto| {
+                            !ok.albumok
+                                .albumlista
+                                .rejtett_idorendben(&foto.ut, latszanak)
+                        })
+                        .map(|foto| dia_elem(&allapot, None, foto.ut))
+                        .collect();
                 }
             }
         } else if let Some(token) = azonosito.strip_prefix("album:") {
-            if let Some(oldalsav) = &self.oldalsav {
-                if let Ok(ok) = oldalsav.try_borrow() {
-                    let latszanak = ok.albumok.rejtettek_latszanak_e();
-                    return ok
-                        .albumok
-                        .albumlista
-                        .tagok(token, latszanak)
-                        .into_iter()
-                        .filter(|ut| !ok.albumok.albumlista.rejtett_idorendben(ut, latszanak))
-                        .map(|ut| DiaElem {
-                            grid_id: allapot.fotok.iter().position(|f| f.ut == ut),
-                            felirat: allapot.felirat_utja(&ut),
-                            ut,
-                            forgatas: 0,
-                        })
-                        .collect();
-                }
+            if let Some(ok) = self.oldalsav.as_ref().and_then(|o| o.try_borrow().ok()) {
+                let latszanak = ok.albumok.rejtettek_latszanak_e();
+                return ok
+                    .albumok
+                    .albumlista
+                    .tagok(token, latszanak)
+                    .into_iter()
+                    .filter(|ut| !ok.albumok.albumlista.rejtett_idorendben(ut, latszanak))
+                    .map(|ut| dia_elem(&allapot, allapot.fotok.iter().position(|f| f.ut == ut), ut))
+                    .collect();
             }
         }
         Vec::new()
@@ -261,9 +262,7 @@ impl DiavetitesKezelo {
         if !self.modell.nyitva() {
             return;
         }
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         let idorendbol = self.modell.idorendbol();
         let grid_id = self.modell.aktualis_dia().and_then(|d| d.grid_id);
         self.modell.leallit();
@@ -352,6 +351,12 @@ impl DiavetitesKezelo {
     fn kepet_ker(&mut self, ut: &Path) {
         if !self.hibas.contains(ut) && self.kert.insert(ut.to_path_buf()) {
             munkasok::diavetites_kep(ut.to_path_buf(), self.eredmeny_ki.clone());
+            // A mentett felirat blokkjai külön szálon jönnek (#724).
+            let (ut, ki) = (ut.to_path_buf(), self.eredmeny_ki.clone());
+            std::thread::spawn(move || {
+                let betoltes = dia_szoveg(&ut);
+                let _ = ki.send(Eredmeny::SzovegBetoltes { foto: ut, betoltes });
+            });
         }
     }
 
@@ -381,6 +386,7 @@ impl DiavetitesKezelo {
             .retain(|ut| *ut == dia.ut || Some(ut) == kovetkezo.as_ref());
         let kep = self.dia_kep(&dia).unwrap_or_default();
         app.global::<DiavetitesAllapot>().set_kep(kep);
+        self.blokkok_kiir(app, &dia.ut);
         self.elobetolt();
     }
 
@@ -405,8 +411,7 @@ impl DiavetitesKezelo {
         let csillagos = self
             .modell
             .aktualis_dia()
-            .and_then(|d| self.allapot.try_borrow().ok().map(|a| a.csillag_e(&d.ut)))
-            .unwrap_or(false);
+            .is_some_and(|d| self.allapot.try_borrow().is_ok_and(|a| a.csillag_e(&d.ut)));
         felulet.set_csillagos(csillagos);
 
         if elrejtes_ujraindit
@@ -439,9 +444,7 @@ impl DiavetitesKezelo {
     }
 
     fn atmenet_utem(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         let Some(allapot) = self.atmenet.as_ref() else {
             app.global::<DiavetitesAllapot>().set_atmenet_fut(false);
             return;
@@ -456,9 +459,7 @@ impl DiavetitesKezelo {
     }
 
     fn lepes_idozito(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         if !self.modell.nyitva() || !self.modell.lejatszik() {
             return;
         }
@@ -468,38 +469,26 @@ impl DiavetitesKezelo {
                 self.felulet_szinkronizal(&app, false);
                 self.atmenetet_indit(&app, elozo_kep, false);
             }
-            LepesEredmeny::ListaVege => {
-                self.felulet_szinkronizal(&app, false);
-            }
-            LepesEredmeny::Leallt => {
-                self.kilepes();
-            }
+            LepesEredmeny::ListaVege => self.felulet_szinkronizal(&app, false),
+            LepesEredmeny::Leallt => self.kilepes(),
         }
     }
 
     fn elozo(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
-        if !self.modell.nyitva() {
-            return;
-        }
-        let elozo_kep = app.global::<DiavetitesAllapot>().get_kep();
-        if self.modell.leptet_kezileg(-1).is_some() {
-            self.felulet_szinkronizal(&app, false);
-            self.atmenetet_indit(&app, elozo_kep, false);
-        }
+        self.leptet(-1)
     }
 
     fn kovetkezo(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        self.leptet(1)
+    }
+
+    fn leptet(&mut self, irany: isize) {
+        let Some(app) = self.app() else { return };
         if !self.modell.nyitva() {
             return;
         }
         let elozo_kep = app.global::<DiavetitesAllapot>().get_kep();
-        if self.modell.leptet_kezileg(1).is_some() {
+        if self.modell.leptet_kezileg(irany).is_some() {
             self.felulet_szinkronizal(&app, false);
             self.atmenetet_indit(&app, elozo_kep, false);
         }
@@ -525,9 +514,7 @@ impl DiavetitesKezelo {
     }
 
     fn lejatszas_kapcsol(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         if !self.modell.nyitva() {
             return;
         }
@@ -552,52 +539,34 @@ impl DiavetitesKezelo {
                 self.felulet_szinkronizal(&app, false);
                 self.atmenetet_indit(&app, elozo_kep, false);
             }
-            KapcsolasEredmeny::Folytatva(LepesEredmeny::Leallt) => {
-                self.kilepes();
-            }
+            KapcsolasEredmeny::Folytatva(LepesEredmeny::Leallt) => self.kilepes(),
             KapcsolasEredmeny::Folytatva(LepesEredmeny::ListaVege)
-            | KapcsolasEredmeny::AllapotValtozott => {
-                self.felulet_szinkronizal(&app, false);
-            }
+            | KapcsolasEredmeny::AllapotValtozott => self.felulet_szinkronizal(&app, false),
         }
     }
 
     fn ido_valtozott(&mut self, mp: i32) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
-        let Ok(mp_u8) = u8::try_from(mp) else {
-            return;
-        };
-        if self.modell.ido_beallit(mp_u8) {
+        let Some(app) = self.app() else { return };
+        if u8::try_from(mp).is_ok_and(|mp| self.modell.ido_beallit(mp)) {
             self.felulet_szinkronizal(&app, false);
         }
     }
 
     fn atmenet_valasztva(&mut self, index: i32) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
-        let Ok(idx) = usize::try_from(index) else {
-            return;
-        };
-        if self.modell.atmenet_valaszt(idx) {
+        let Some(app) = self.app() else { return };
+        if usize::try_from(index).is_ok_and(|idx| self.modell.atmenet_valaszt(idx)) {
             self.felulet_szinkronizal(&app, false);
         }
     }
 
     fn felirat_mod_leptet(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         self.modell.felirat_mod_leptet();
         self.felulet_szinkronizal(&app, false);
     }
 
     fn csillag_kapcsol(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         let Some(ut) = self.modell.aktualis_dia().map(|d| d.ut.clone()) else {
             return;
         };
@@ -608,18 +577,14 @@ impl DiavetitesKezelo {
     }
 
     fn forgatas(&mut self, delta: i32) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         if self.modell.forgat_aktualis(delta).is_some() {
             self.aktualis_kep_frissit(&app);
         }
     }
 
     fn eger_mozdult(&mut self, x: f32, y: f32) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         if !self.modell.nyitva() {
             return;
         }
@@ -653,9 +618,7 @@ impl DiavetitesKezelo {
     }
 
     fn elrejtes_lejart(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         if self.modell.space_szunet_vezerlok() {
             return;
         }
@@ -666,9 +629,7 @@ impl DiavetitesKezelo {
     }
 
     fn elrejtes_ujraindit(&mut self) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
+        let Some(app) = self.app() else { return };
         if self.modell.vezerlok_latszanak() && !self.modell.space_szunet_vezerlok() {
             let felulet = app.global::<DiavetitesAllapot>();
             felulet.set_elrejtes_idozito_fut(false);
@@ -681,18 +642,14 @@ impl DiavetitesKezelo {
         let egy = |k: Key| SharedString::from(k).as_str() == szoveg;
         if egy(Key::Escape) {
             self.kilepes();
-        } else if szoveg == " " {
-            if !ctrl && !alt {
-                self.lejatszas_kapcsol();
-            }
+        } else if szoveg == " " && !ctrl && !alt {
+            self.lejatszas_kapcsol();
         } else if egy(Key::RightArrow) || egy(Key::DownArrow) {
             self.kovetkezo();
         } else if egy(Key::LeftArrow) || egy(Key::UpArrow) {
             self.elozo();
-        } else if egy(Key::Pause) {
-            if self.modell.lejatszik() {
-                self.lejatszas_kapcsol();
-            }
+        } else if egy(Key::Pause) && self.modell.lejatszik() {
+            self.lejatszas_kapcsol();
         } else if !ctrl && !alt {
             let mut chars = szoveg.chars();
             if let (Some(c), None) = (chars.next(), chars.next()) {
@@ -706,6 +663,15 @@ impl DiavetitesKezelo {
 }
 
 /// Beköti a diavetítés visszahívásait és ikonjait a főablakba.
+fn dia_elem(allapot: &Allapot, grid_id: Option<usize>, ut: PathBuf) -> DiaElem {
+    DiaElem {
+        grid_id,
+        felirat: allapot.felirat_utja(&ut),
+        ut,
+        forgatas: 0,
+    }
+}
+
 pub(crate) fn bekot(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -736,64 +702,98 @@ pub(crate) fn bekot(
         eredmeny_ki.clone(),
     )));
 
-    let k = Rc::clone(&kezelo);
-    felulet.on_indits(move || k.borrow_mut().indits_normal());
-
+    macro_rules! kot {
+        ($on:ident, $met:ident) => {{
+            let k = Rc::clone(&kezelo);
+            felulet.$on(move || k.borrow_mut().$met());
+        }};
+    }
+    macro_rules! kot1 {
+        ($on:ident, $met:ident) => {{
+            let k = Rc::clone(&kezelo);
+            felulet.$on(move |ertek| k.borrow_mut().$met(ertek));
+        }};
+    }
+    kot!(on_indits, indits_normal);
     let k = Rc::clone(&kezelo);
     felulet.on_idorend_indits(move |azonosito, nev, volt_teljes| {
         k.borrow_mut()
             .indits_idorendbol(&azonosito, &nev, volt_teljes);
     });
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_kilepes(move || k.borrow_mut().kilepes());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_lejatszas_kapcsol(move || k.borrow_mut().lejatszas_kapcsol());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_kep_kattintva(move || k.borrow_mut().lejatszas_kapcsol());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_elozo(move || k.borrow_mut().elozo());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_kovetkezo(move || k.borrow_mut().kovetkezo());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_ido_valtozott(move |mp| k.borrow_mut().ido_valtozott(mp));
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_atmenet_valasztva(move |idx| k.borrow_mut().atmenet_valasztva(idx));
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_felirat_mod_leptet(move || k.borrow_mut().felirat_mod_leptet());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_csillag_kapcsol(move || k.borrow_mut().csillag_kapcsol());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_forgatas(move |delta| k.borrow_mut().forgatas(delta));
-
+    kot!(on_kilepes, kilepes);
+    kot!(on_lejatszas_kapcsol, lejatszas_kapcsol);
+    kot!(on_kep_kattintva, lejatszas_kapcsol);
+    kot!(on_elozo, elozo);
+    kot!(on_kovetkezo, kovetkezo);
+    kot1!(on_ido_valtozott, ido_valtozott);
+    kot1!(on_atmenet_valasztva, atmenet_valasztva);
+    kot!(on_felirat_mod_leptet, felirat_mod_leptet);
+    kot!(on_csillag_kapcsol, csillag_kapcsol);
+    kot1!(on_forgatas, forgatas);
     let k = Rc::clone(&kezelo);
     felulet.on_eger_mozdult(move |x, y| k.borrow_mut().eger_mozdult(x, y));
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_lepes_idozito(move || k.borrow_mut().lepes_idozito());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_elrejtes_lejart(move || k.borrow_mut().elrejtes_lejart());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_elrejtes_ujraindit(move || k.borrow_mut().elrejtes_ujraindit());
-
-    let k = Rc::clone(&kezelo);
-    felulet.on_atmenet_utem(move || k.borrow_mut().atmenet_utem());
-
+    kot!(on_lepes_idozito, lepes_idozito);
+    kot!(on_elrejtes_lejart, elrejtes_lejart);
+    kot!(on_elrejtes_ujraindit, elrejtes_ujraindit);
+    kot!(on_atmenet_utem, atmenet_utem);
     let k = Rc::clone(&kezelo);
     felulet.on_billentyu(move |szoveg, ctrl, shift, alt| {
         k.borrow_mut().billentyu(&szoveg, ctrl, shift, alt);
     });
 
     kezelo
+}
+
+/// A dia mentett feliratblokkjai az ini-ből, háttérszálról (#724).
+fn dia_szoveg(ut: &Path) -> SzovegBetoltes {
+    use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegErtek};
+    let mut b = SzovegBetoltes {
+        blokkok: Vec::new(),
+        aktiv: false,
+        hibas: false,
+        felirat: String::new(),
+    };
+    let Some((mappa, nev)) = ut.parent().zip(ut.file_name()) else {
+        return b;
+    };
+    let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")) else {
+        b.hibas = true;
+        return b;
+    };
+    let Some(szakasz) = dokumentum.section(&nev.to_string_lossy()) else {
+        return b;
+    };
+    match szakasz.get("text").map(SzovegErtek::ertelmez) {
+        Some(SzovegErtek::Blokkok(blokkok)) => b.blokkok = blokkok,
+        Some(SzovegErtek::Hibas(_)) => b.hibas = true,
+        None => {}
+    }
+    b.aktiv = aktiv_ertelmezese(szakasz.get("textactive"));
+    b.felirat = szakasz.get("caption").unwrap_or_default().to_owned();
+    b
+}
+
+fn blokk_adatok(betoltes: &SzovegBetoltes) -> Vec<SzovegBlokkAdat> {
+    if !betoltes.aktiv {
+        return Vec::new();
+    }
+    let szin = |rgb: u32| slint::Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+    betoltes
+        .blokkok
+        .iter()
+        .map(|blokk| SzovegBlokkAdat {
+            tartalom: blokk.tartalom.clone().into(),
+            betutipus: blokk.rajzolt_betutipus().into(),
+            x: blokk.x as f32,
+            y: blokk.y as f32,
+            meret: (blokk.meret * 360.0) as f32,
+            felkover: blokk.felkover(),
+            dolt: blokk.dolt(),
+            alahuzott: blokk.alahuzott(),
+            igazitas: blokk.igazitas() as i32,
+            kitolto: szin(blokk.kitolto_argb & 0xff_ffff),
+            korvonal: szin(blokk.korvonal_argb & 0xff_ffff),
+            csak_korvonal: blokk.elrendezes & 0xff == 1,
+        })
+        .collect()
 }

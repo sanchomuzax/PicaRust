@@ -159,10 +159,17 @@ impl DiaPad {
     fn pumpal_kepeket(&self) {
         let _ = self.var();
         while let Ok(eredmeny) = self.be.try_recv() {
-            if let Eredmeny::DiavetitesKep { ut, kep } = eredmeny {
-                self.kezelo
+            match eredmeny {
+                Eredmeny::DiavetitesKep { ut, kep } => {
+                    self.kezelo
+                        .borrow_mut()
+                        .kep_erkezett(&self.proba.app, &ut, kep)
+                }
+                Eredmeny::SzovegBetoltes { foto, betoltes } => self
+                    .kezelo
                     .borrow_mut()
-                    .kep_erkezett(&self.proba.app, &ut, kep);
+                    .szoveg_erkezett(&self.proba.app, &foto, betoltes),
+                _ => {}
             }
         }
     }
@@ -670,6 +677,114 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
         return Err(hibak.join("; "));
     }
 
+    let _ = std::fs::remove_dir_all(&alap);
+    Ok(())
+}
+
+/// A mentett felirat a dián is látszik (#724): valódi `.picasa.ini` fájlból,
+/// vágott és forgatott képen is a festett képhez mért helyen, valódi billentyűvel.
+#[test]
+fn a_mentett_felirat_a_diavetitesten_is_latszik() -> Result<(), String> {
+    use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};
+    let alap = std::env::temp_dir().join(format!("picarust-724-dia-{}", std::process::id()));
+    let mappa = alap.join("nyar");
+    std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    // Bal fele piros, jobb fele kék: a vágás után csak a kék látszhat.
+    let kepek = [
+        image::RgbImage::from_fn(600, 400, |x, _| {
+            image::Rgb(if x < 300 { [170, 60, 50] } else { [40, 80, 160] })
+        }),
+        image::RgbImage::from_pixel(600, 400, image::Rgb([60, 140, 90])),
+        image::RgbImage::from_pixel(600, 400, image::Rgb([120, 120, 120])),
+    ];
+    for (id, kep) in kepek.iter().enumerate() {
+        kep.save(mappa.join(format!("kep-{id}.png"))).map_err(|h| h.to_string())?;
+    }
+    let mut blokk = SzovegBlokk::uj("Nyári emlék".to_owned(), 0.1, 0.1);
+    blokk.meret = 96.0 / 360.0;
+    let szoveg = sorosit(&[blokk]);
+    std::fs::write(
+        mappa.join(".picasa.ini"),
+        format!(
+            "[kep-0.png]
+crop=rect64(80000000ffffffff)
+text={szoveg}
+textactive=1
+\
+             [kep-1.png]
+rotate=rotate(1)
+text={szoveg}
+textactive=1
+"
+        ),
+    )
+    .map_err(|h| h.to_string())?;
+
+    let pad = DiaPad::uj(3)?;
+    for (id, foto) in pad.allapot.borrow_mut().fotok.iter_mut().enumerate() {
+        foto.ut = mappa.join(format!("kep-{id}.png"));
+    }
+    // A fehér felirat képpontjainak közepe a dia felső részén.
+    let sulypont = |kep: &[Rgb8Pixel]| {
+        let feher: Vec<(usize, usize)> = (0..250)
+            .flat_map(|y| (200..800).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                let p = kep[y * SZELES + x];
+                p.r > 240 && p.g > 240 && p.b > 240
+            })
+            .collect();
+        let db = feher.len();
+        let atlag = |f: fn(&(usize, usize)) -> usize| {
+            feher.iter().map(f).sum::<usize>().checked_div(db)
+        };
+        (db, atlag(|p| p.0), atlag(|p| p.1))
+    };
+    let varj_feliratot = |pad: &DiaPad| {
+        let mut kep = pad.var();
+        for _ in 0..40 {
+            pad.pumpal_kepeket();
+            kep = pad.var();
+            if sulypont(&kep).0 > 200 {
+                break;
+            }
+        }
+        kep
+    };
+
+    pad.gyors_billentyu("Ctrl+4")?;
+    let kep = varj_feliratot(&pad);
+    let (db, cx, cy) = sulypont(&kep);
+    assert!(db > 200, "a felirat fehér képpontjai: {db}");
+    // Vágott kép: 300x400 arány, festett szélesség 510, bal szél 245 körül;
+    // a felirat a vágott kép bal felső részén áll, nem a vágatlan helyén.
+    assert!(
+        cx.is_some_and(|x| (280..460).contains(&x)) && cy.is_some_and(|y| (40..160).contains(&y)),
+        "vágott dián a felirat közepe: {cx:?},{cy:?}"
+    );
+    // A vágás miatt a bal oldalon is a kék fél látszik, piros nem marad.
+    let bal = kep[340 * SZELES + 260];
+    assert!(bal.b > 100 && bal.r < 90, "vágott dia bal széle: {bal:?}");
+
+    pad.gyors_billentyu("Right")?;
+    let kep = varj_feliratot(&pad);
+    let (db, cx, cy) = sulypont(&kep);
+    assert!(db > 200, "forgatott dián a felirat képpontjai: {db}");
+    // Forgatott kép: 400x600 arány, festett szélesség 453, bal szél 273 körül.
+    assert!(
+        cx.is_some_and(|x| (300..480).contains(&x)) && cy.is_some_and(|y| (40..160).contains(&y)),
+        "forgatott dián a felirat közepe: {cx:?},{cy:?}"
+    );
+    let bal = kep[340 * SZELES + 260];
+    assert!(
+        bal.r < 40 && bal.g < 40 && bal.b < 40,
+        "forgatott dia bal széle: {bal:?}"
+    );
+
+    pad.gyors_billentyu("Right")?;
+    pad.pumpal_kepeket();
+    let _ = pad.var();
+    let (db, _, _) = sulypont(&pad.var());
+    assert!(db < 50, "felirat nélküli dián fehér képpont: {db}");
     let _ = std::fs::remove_dir_all(&alap);
     Ok(())
 }
