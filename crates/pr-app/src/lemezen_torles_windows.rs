@@ -367,7 +367,7 @@ mod tesztek {
         assert!(szoveg.contains("[char]0 + [char]0"));
         assert!(szoveg.contains("SHFileOperationW"));
         assert!(szoveg.contains("$env:PICARUST_TORLES_UT"));
-        assert!(szoveg.contains("exit 15"));
+        assert!(szoveg.contains("if ($eredmeny -eq 15) { exit 15 }"));
     }
 }
 
