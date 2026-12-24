@@ -291,9 +291,8 @@ fn parbeszed_proba_lomtarral(
             Platform::futo(),
             Arc::new(SosemIndit),
             felulet_ki,
-            Some(gyoker.join("Trash")),
+            (Some(gyoker.join("Trash")), fuggveny),
             (gyorstar, iro),
-            fuggveny,
         ),
         None => bekot_inditoval(
             &app,
@@ -496,7 +495,7 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
     let (toroltek, hibak, azonnali) =
         torles_vegrehajt_azonnalival(vec![kep.clone()], true, None, &*tizenot);
     assert!(toroltek.is_empty() && hibak.is_empty(), "{hibak:?}");
-    assert_eq!(azonnali, [kep.clone()]);
+    assert_eq!(azonnali, std::slice::from_ref(&kep));
     assert!(kep.exists(), "a kép a kérdés előtt eltűnt");
     // más hiba nem indít végleges törlést
     let mas_hiba: LomtarFuggveny =

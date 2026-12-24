@@ -137,9 +137,8 @@ pub fn bekot_inditoval(
         platform,
         indito,
         felulet_ki,
-        mero_lomtar,
+        (mero_lomtar, Arc::new(lomtarba)),
         tarolas,
-        Arc::new(lomtarba),
     )
 }
 pub fn bekot_lomtarral(
@@ -148,13 +147,13 @@ pub fn bekot_lomtarral(
     platform: Platform,
     indito: Arc<dyn Indito>,
     felulet_ki: mpsc::Sender<FeluletiEsemeny>,
-    mero_lomtar: Option<PathBuf>,
+    lomtar: (Option<PathBuf>, LomtarFuggveny),
     tarolas: (
         Option<PathBuf>,
         Option<Rc<crate::beallitas_tar::BeallitasIro>>,
     ),
-    lomtar_fuggveny: LomtarFuggveny,
 ) -> Orzo {
+    let (mero_lomtar, lomtar_fuggveny) = lomtar;
     let (gyorstar, iro) = tarolas;
     let (hiba_ki, hiba_be) = mpsc::channel::<String>();
     let gyenge = app.as_weak();
