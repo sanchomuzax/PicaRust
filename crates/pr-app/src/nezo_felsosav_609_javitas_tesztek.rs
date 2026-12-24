@@ -650,7 +650,12 @@ fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), St
             vec![-1, -1, -1, -1, -1, -1, -1],
             "az utolsó kép elrejtése után a sáv üres legyen",
         );
-        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1), Some(3));
+        // A PicasaPy a tartományon kívüli sorszámról egyik irányba sem lép.
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1),
+            None,
+            "eltűnt utolsó képről balra sem lehet lépni"
+        );
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(1), None);
         Ok(())
     })

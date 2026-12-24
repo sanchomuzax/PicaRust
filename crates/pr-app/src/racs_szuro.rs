@@ -146,7 +146,7 @@ impl Allapot {
     }
 
     /// A kép helye a látható listában, kiszűrt képnél a beszúrási helye:
-    /// a szomszédai így rejtett nézett képnél is megtalálhatók.
+    /// ott az a kép áll, amely a kiszűrt kép sorszámát örökli.
     pub(crate) fn beszurasi_hely(&self, id: usize) -> usize {
         if self.racs_szurt() {
             match self.szures.lathato.binary_search(&id) {

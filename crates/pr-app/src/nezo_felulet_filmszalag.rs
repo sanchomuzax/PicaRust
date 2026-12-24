@@ -15,36 +15,23 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
     let cellak = {
         let mut allapot = allapot.borrow_mut();
         let aktualis = allapot.nezett;
-        let hely = aktualis.map(|id| allapot.beszurasi_hely(id));
-        let lathato = aktualis.is_some_and(|id| allapot.foto_helye(id).is_some());
+        let hely = aktualis.and_then(|id| allapot.foto_helye(id));
         let mappa = aktualis.and_then(|id| mappa_index(&allapot, id));
         let elozo = allapot.nezo_szomszed(-1);
         let kovetkezo = allapot.nezo_szomszed(1);
         (-3_i32..=3)
             .map(|eltolas| {
                 let id = match (hely, mappa) {
-                    // Helyettes nélkül, az utolsó kép elrejtése után a
-                    // PicasaPy sávja üres, a nagy kép marad.
-                    (Some(_), Some(_)) if !lathato => None,
                     (Some(hely), Some(mappa)) => {
                         if eltolas == -1 {
                             elozo
                         } else if eltolas == 1 {
                             kovetkezo
-                        } else if eltolas == 0 {
-                            aktualis
                         } else {
-                            // Rejtett nézett képnél a középső cella a nézett
-                            // kép, körülötte a látható szomszédok állnak.
-                            let lepes = if lathato || eltolas < 0 {
-                                eltolas
+                            let cel_hely = if eltolas < 0 {
+                                hely.checked_sub((-eltolas) as usize)
                             } else {
-                                eltolas - 1
-                            };
-                            let cel_hely = if lepes < 0 {
-                                hely.checked_sub((-lepes) as usize)
-                            } else {
-                                hely.checked_add(lepes as usize)
+                                hely.checked_add(eltolas as usize)
                             };
                             cel_hely
                                 .and_then(|cel_hely| allapot.foto_a_helyen(cel_hely))
@@ -95,10 +82,13 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
 
 /// A szűrés vagy elrejtés változása után a helyettes képet a megnyitás
 /// előtt választjuk ki, és a lapozás eszköz lezárásával nyitjuk meg, így
-/// a szerkesztő az új képet kapja, nem a régit.
+/// a szerkesztő az új képet kapja, nem a régit. A néző modulján kívülről
+/// `filmszalag_frissites` néven ez hívódik.
 pub(crate) fn helyettes_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) {
     if app.get_nezo_nyitva() {
-        if let Some(id) = helyettes_kep(&allapot.borrow()) {
+        // külön utasításban, hogy a kölcsönzés a kép megnyitása előtt véget érjen
+        let helyettes = helyettes_kep(&allapot.borrow());
+        if let Some(id) = helyettes {
             crate::nezo_eszkuz::eszkoz_lapozas_elott(app);
             app.invoke_kep_megnyitva(id as i32);
             return;
