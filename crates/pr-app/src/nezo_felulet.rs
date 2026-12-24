@@ -34,6 +34,7 @@ mod nezo_vagas_felulet;
 mod param_elonezet;
 #[path = "nezo_felulet_param_panel.rs"]
 mod param_panel;
+pub(crate) use nezo_vagas_felulet::szoveg::felirat_atvetel_kihagyva_beallit;
 #[cfg(test)]
 use param_panel::param_recent_szin;
 use param_panel::{effekt_param_esemeny, frissit_effekt_param_panel, EffektParamEsemeny};
@@ -780,7 +781,6 @@ pub(super) fn bekot_visszahivasok(
         szerkeszto_mentes::mentes_kuldese(&app, &a, &szerkeszto, munkas, id, &foto, eredeti);
     });
 }
-
 #[cfg(test)]
 #[path = "szerkeszto_felulet_tesztek.rs"]
 mod felulet_tesztek;

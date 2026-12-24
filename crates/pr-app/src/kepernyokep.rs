@@ -348,6 +348,7 @@ fn elokeszit_ablakot(
     }
     // a néző képe itt is a képterület méretére készül, ahogy a programban (#627)
     crate::nezo_kijelzo::bekot(&app);
+    crate::szoveg_betuk::bekot_rajzolo(&app);
     let tarsitas =
         crate::megnyitas_ezzel_felulet::bekot_kepernyokephez(&app, &kezelo.allapot, &cel.gyorstar);
     kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
@@ -708,7 +709,7 @@ mod duplikatum_tesztek;
 mod importalas_meres_tesztek;
 #[cfg(test)]
 #[path = "oldalsav_olvasatlan_kepernyokep_tesztek.rs"]
-mod oldalsav_olvasatlan_tesztek;
+pub(crate) mod oldalsav_olvasatlan_tesztek;
 #[cfg(test)]
 #[path = "picasa_atvetel_kepernyokep_tesztek.rs"]
 mod picasa_atvetel_meres_tesztek;

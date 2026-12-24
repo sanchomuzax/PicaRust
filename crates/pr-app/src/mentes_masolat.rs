@@ -102,8 +102,10 @@ fn azonos_ut(forras: &Path, cel: &Path) -> bool {
     feloldott(forras) == feloldott(cel)
 }
 
-/// A kép a szerkesztésekkel beégetve, a PicasaPy sorrendjében: tükrözés, forgatás,
-/// majd a `filters=` lánc a `crop=` kulccsal. A dekódolás az EXIF-tájolást alkalmazza.
+/// A kép a szerkesztésekkel beégetve, a PicasaPy `save_render._render_for_save`
+/// sorrendjében (#788 mérve: az export `render_photo_pixels`-ével szemben itt
+/// előbb tükrözés és forgatás fut, majd a `filters=` lánc a `crop=` kulccsal).
+/// A dekódolás az EXIF-tájolást alkalmazza.
 fn renderelt(forras: &Path) -> Result<RgbImage, MentesHiba> {
     let (lanc, crop, forgatas, tukrozes) = szerkesztes(forras);
     let mut kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)

@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+#[path = "munkasok_dia.rs"]
+mod dia;
 #[path = "munkasok_egyszeri.rs"]
 pub(crate) mod egyszeri;
 #[path = "munkasok_figyelt_gyokerek.rs"]
@@ -32,6 +34,7 @@ pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
+pub use dia::diavetites_kep;
 pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub use nagy_kep_munkas::nagy_kep;
@@ -168,6 +171,7 @@ pub enum Eredmeny {
     },
     DiavetitesKep {
         ut: PathBuf,
+        generacio: u64,
         kep: Option<Pixelek>,
     },
     Indulo(Result<InduloAdat, String>),
@@ -433,22 +437,6 @@ pub fn indit_belyegkep_szalak(
     }
 }
 
-/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon. A kép a
-/// `rotate=` sor szerint áll; a vetítés kézi forgatása ehhez adódik (#683).
-pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
-    std::thread::spawn(move || {
-        let forgatas = Szerkesztesek::uj().olvas(&ut).forgatas();
-        let kep: Option<Pixelek> = belyegkep::dekodol(&ut, 1920)
-            .map(|k| {
-                let kicsi: Pixelek = belyegkep::kicsinyit(k, 2560, 2560).into();
-                belyeg_szerkesztes::forgat_es_tukroz(kicsi, forgatas.into(), 0)
-            })
-            .map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}")))
-            .ok();
-        let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });
-    });
-}
-
 fn betolt_naplozva(modell: &std::path::Path) -> Result<Detektor, String> {
     match Detektor::betolt(modell) {
         Ok(detektor) => {
@@ -629,7 +617,7 @@ fn mappafigyelo_lepes_kizarasokkal(
         }
     }
     emlek.feljegyez(egyszeriek, elozo, &mappak);
-    let valtozasok = pr_scan::kulonbseg(elozo, &mappak);
+    let valtozasok = pr_scan::kulonbseg(elozo, &mappak).meglet_ellenorzessel();
     if valtozasok.ures() {
         return Some(false);
     }

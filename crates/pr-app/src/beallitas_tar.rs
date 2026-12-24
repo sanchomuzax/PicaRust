@@ -38,6 +38,7 @@ pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
 pub(crate) const KULCS_CELLA_MERET: &str = "view/thumbScale";
 /// A rejtett gyűjtemény tárolt jelszólenyomata.
 pub(crate) const KULCS_REJTETT_JELSZO: &str = "view/hiddenPasswordHash";
+pub(crate) const KULCS_UTOLSO_MAPPA: &str = "session/lastFolder";
 /// A színválasztó öt legutóbbi színének QSettings-kulcsai.
 pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
     "picker/mru_0",
@@ -46,6 +47,8 @@ pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
     "picker/mru_3",
     "picker/mru_4",
 ];
+/// A felirat átvételének "Ne kérdezze meg újra" jelölője (`ConfirmDialog`).
+pub(crate) const KULCS_FELIRAT_ATVETEL_KIHAGYASA: &str = "confirm/copyCaptionOverwrite/remember";
 
 /// A tartós tárolóból beolvasott, birtokolt beállításértékek.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -64,6 +67,8 @@ pub struct TaroltMappalistaAdat {
     pub(crate) rejtett_jelszo_lenyomat: Option<String>,
     pub(crate) cella_meret: Option<String>,
     pub(crate) szin_mru: [Option<String>; 5],
+    pub(crate) felirat_atvetel_kihagyva: Option<String>,
+    pub(crate) utolso_mappa: Option<String>,
 }
 
 impl TaroltMappalistaAdat {
@@ -124,6 +129,12 @@ pub(crate) fn kerekitett_cella_meret(meret: f32) -> u16 {
     meret.round().clamp(f32::from(min), f32::from(max)) as u16
 }
 
+fn utvonal_dekodol(ertek: &str) -> String {
+    let parok = [("%0A", "\n"), ("%0D", "\r"), ("%20", " "), ("%25", "%")];
+    parok
+        .iter()
+        .fold(ertek.to_owned(), |s, (a, b)| s.replace(a, b))
+}
 fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
     let mut adat = TaroltMappalistaAdat::default();
     for sor in tartalom.lines() {
@@ -157,6 +168,8 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_REJTETT_KEPEK => adat.rejtettek_latszanak = Some(ertek),
             KULCS_REJTETT_JELSZO => adat.rejtett_jelszo_lenyomat = Some(ertek),
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
+            KULCS_FELIRAT_ATVETEL_KIHAGYASA => adat.felirat_atvetel_kihagyva = Some(ertek),
+            KULCS_UTOLSO_MAPPA => adat.utolso_mappa = Some(utvonal_dekodol(&ertek)),
             _ => {}
         }
     }

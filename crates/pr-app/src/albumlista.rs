@@ -18,6 +18,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const NS_PER_MP: i128 = 1_000_000_000;
 const FRISS_ELETKOR_NS: i128 = 7 * 86_400 * NS_PER_MP;
@@ -128,13 +129,14 @@ pub struct AlbumLista {
     rejtettek: HashSet<PathBuf>,
     sajat_rejtettek: HashSet<PathBuf>,
     rejtett_mappak: HashSet<PathBuf>,
-    /// Dobozban, hogy a szálak közt küldött lista kicsi maradjon.
-    kepidok: Box<Kepidok>,
+    /// Megosztva, hogy a szálak közt küldött lista kicsi maradjon, és a háttérforrás másolás
+    /// nélkül megtarthassa.
+    kepidok: Arc<Kepidok>,
 }
 
 /// A képek ideje az Időrendhez (#380) és a helyi idő UTC-eltérése.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct Kepidok {
+pub(crate) struct Kepidok {
     idok: HashMap<PathBuf, String>,
     helyi_eltolas_mp: i64,
     /// Tokenenként az első tagságkor rögzített Időrend-dátum (#404).
@@ -271,7 +273,7 @@ impl AlbumLista {
     /// Ugyanez a lista a képek idejével és a helyi idő UTC-eltérésével.
     pub fn idokkal(self, idok: Vec<(PathBuf, String)>, helyi_eltolas_mp: i64) -> Self {
         Self {
-            kepidok: Box::new(Kepidok {
+            kepidok: Arc::new(Kepidok {
                 idok: idok.into_iter().collect(),
                 helyi_eltolas_mp,
                 albumdatumok: HashMap::new(),
@@ -283,9 +285,36 @@ impl AlbumLista {
     /// Ugyanez a lista az albumok rögzített Időrend-dátumaival.
     pub(crate) fn albumdatumokkal(self, albumdatumok: Vec<(String, String)>) -> Self {
         Self {
-            kepidok: Box::new(Kepidok {
+            kepidok: Arc::new(Kepidok {
                 albumdatumok: albumdatumok.into_iter().collect(),
-                ..*self.kepidok
+                ..Arc::unwrap_or_clone(self.kepidok)
+            }),
+            ..self
+        }
+    }
+
+    /// Az időadatok, későbbi index nélküli visszaeséshez.
+    pub(crate) fn kepidok(&self) -> Arc<Kepidok> {
+        Arc::clone(&self.kepidok)
+    }
+
+    /// Ugyanez a lista egy korábbi indexolvasás időadataival: ezek csak az indexben élnek,
+    /// nélkülük az Időrend albumkártyája a lista végére kerül (#772). Csak a `maradt` képek
+    /// ideje megy tovább, hogy a törölt kép ne nyújtsa a dátumsávot.
+    pub(crate) fn korabbi_idokkal<'a>(
+        self,
+        korabbi: &Kepidok,
+        maradt: impl Iterator<Item = &'a Path>,
+    ) -> Self {
+        let idok = maradt
+            .filter_map(|ut| korabbi.idok.get_key_value(ut))
+            .map(|(ut, ido)| (ut.clone(), ido.clone()))
+            .collect();
+        Self {
+            kepidok: Arc::new(Kepidok {
+                idok,
+                helyi_eltolas_mp: korabbi.helyi_eltolas_mp,
+                albumdatumok: korabbi.albumdatumok.clone(),
             }),
             ..self
         }
@@ -557,7 +586,7 @@ fn album_sorrend(bal: &AlbumSor, jobb: &AlbumSor) -> Ordering {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{AlbumLista, AlbumSor, AlbumSorTipus, Kepidok};
+    use super::{AlbumLista, AlbumSor, AlbumSorTipus};
     use std::collections::HashSet;
 
     fn sor(azonosito: &str, nev: &str) -> AlbumSor {
@@ -578,7 +607,7 @@ mod tesztek {
             rejtettek: HashSet::new(),
             sajat_rejtettek: HashSet::new(),
             rejtett_mappak: HashSet::new(),
-            kepidok: Box::new(Kepidok::default()),
+            kepidok: std::sync::Arc::default(),
         };
         lista.uj_ures_album("k1".to_owned(), Some("Közép".to_owned()));
         let nevek: Vec<&str> = lista

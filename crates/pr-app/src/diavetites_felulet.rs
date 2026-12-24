@@ -21,15 +21,16 @@ use crate::diavetites_ikonok;
 use crate::diavetites_kijelzo::{self, KiadottKep};
 use crate::felulet::kereses_felulet::ikonok as kereses_ikonok;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
-use crate::munkasok::{self, Eredmeny};
+use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, DiavetitesAllapot, IdorendAllapot};
 use pr_thumbs::belyegkep::Pixelek;
 
-/// Ennyi nagy felbontású kép marad a vetítő memóriájában.
-const MAX_DIA_GYORSTAR: usize = 16;
 const EGER_KUSZOB_NEGYZET: f32 = 2500.0;
 const EGER_RESET_MP: f64 = 0.5;
+
+#[path = "diavetites_kepek.rs"]
+mod kepek;
 
 /// A diavetítés Slint-vezérlője.
 pub(crate) struct DiavetitesKezelo {
@@ -43,6 +44,8 @@ pub(crate) struct DiavetitesKezelo {
     kep_sorrend: VecDeque<PathBuf>,
     kiadott: KiadottKep,
     kert: HashSet<PathBuf>,
+    /// A vetítés sorszáma: a korábbi vetítés későn érkező képe eldobható (#724).
+    generacio: u64,
     /// Nem dekódolható képek: amíg a dia az aktuális vagy a következő, nem kérjük újra (#441).
     hibas: HashSet<PathBuf>,
     atmenet: Option<AtmenetAllapot>,
@@ -67,6 +70,7 @@ impl DiavetitesKezelo {
             kep_sorrend: VecDeque::new(),
             kiadott: KiadottKep::default(),
             kert: HashSet::new(),
+            generacio: 0,
             hibas: HashSet::new(),
             atmenet: None,
             elozo_mozgas: None,
@@ -77,32 +81,6 @@ impl DiavetitesKezelo {
     #[cfg(test)]
     pub(crate) fn dekodolas_folyamatban(&self) -> bool {
         !self.kert.is_empty()
-    }
-
-    /// A háttérszálról megérkezett teljes felbontású kép átvétele.
-    pub(crate) fn kep_erkezett(&mut self, app: &AppWindow, ut: &Path, kep: Option<Pixelek>) {
-        self.kert.remove(ut);
-        if kep.is_none() && self.modell.nyitva() {
-            self.hibas.insert(ut.to_path_buf());
-        }
-        if let Some(pixelek) = kep {
-            self.kiadott.elavult(ut);
-            if !self.kepek.contains_key(ut) {
-                self.kep_sorrend.push_back(ut.to_path_buf());
-            }
-            self.kepek.insert(ut.to_path_buf(), pixelek);
-            while self.kep_sorrend.len() > MAX_DIA_GYORSTAR {
-                if let Some(regi) = self.kep_sorrend.pop_front() {
-                    self.kepek.remove(&regi);
-                }
-            }
-        }
-        if !self.modell.nyitva() {
-            return;
-        }
-        if self.modell.aktualis_dia().is_some_and(|d| d.ut == ut) {
-            self.aktualis_kep_frissit(app);
-        }
     }
 
     fn indits_normal(&mut self) {
@@ -122,8 +100,8 @@ impl DiavetitesKezelo {
             app.window().set_fullscreen(self.volt_teljes_kepernyo);
             return;
         }
-        self.atmenet = None;
-        self.elozo_mozgas = None;
+        self.generacio = self.generacio.wrapping_add(1);
+        (self.atmenet, self.elozo_mozgas) = (None, None);
         self.felulet_szinkronizal(&app, true);
     }
 
@@ -141,8 +119,8 @@ impl DiavetitesKezelo {
             app.window().set_fullscreen(volt_teljes_kepernyo);
             return;
         }
-        self.atmenet = None;
-        self.elozo_mozgas = None;
+        self.generacio = self.generacio.wrapping_add(1);
+        (self.atmenet, self.elozo_mozgas) = (None, None);
         self.felulet_szinkronizal(&app, true);
     }
 
@@ -267,12 +245,13 @@ impl DiavetitesKezelo {
         let idorendbol = self.modell.idorendbol();
         let grid_id = self.modell.aktualis_dia().and_then(|d| d.grid_id);
         self.modell.leallit();
-        self.atmenet = None;
-        self.elozo_mozgas = None;
+        (self.atmenet, self.elozo_mozgas) = (None, None);
         // a következő indítás a sérült képeket is újra megpróbálja
         self.hibas.clear();
         self.kiadott.torol();
-
+        // szerkesztés után a régi dia ne a gyorstárból jöjjön (#724)
+        (self.kepek, self.kep_sorrend, self.kert) = Default::default();
+        self.generacio = self.generacio.wrapping_add(1);
         let idorend = app.global::<IdorendAllapot>();
         idorend.set_zarodik(false);
         idorend.set_jelenet(Image::default());
@@ -346,28 +325,6 @@ impl DiavetitesKezelo {
             rgb: rgb.as_bytes().to_vec(),
         };
         Some(kep_slintbe(&forgatott_pixelek(&pix, dia.forgatas)))
-    }
-
-    /// Egy képet egyszerre egyszer kérünk, a sikertelent pedig nem kérjük újra.
-    fn kepet_ker(&mut self, ut: &Path) {
-        if !self.hibas.contains(ut) && self.kert.insert(ut.to_path_buf()) {
-            munkasok::diavetites_kep(ut.to_path_buf(), self.eredmeny_ki.clone());
-        }
-    }
-
-    fn kovetkezo_ut(&self) -> Option<PathBuf> {
-        let most = self.modell.aktualis_index()?;
-        let kov = self.modell.kovetkezo_index(most, 1)?;
-        self.modell.diak_ut(kov).map(PathBuf::from)
-    }
-
-    fn elobetolt(&mut self) {
-        let Some(ut) = self.kovetkezo_ut() else {
-            return;
-        };
-        if !self.kepek.contains_key(&ut) {
-            self.kepet_ker(&ut);
-        }
     }
 
     fn aktualis_kep_frissit(&mut self, app: &AppWindow) {
