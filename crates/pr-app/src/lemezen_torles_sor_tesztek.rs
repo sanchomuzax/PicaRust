@@ -76,6 +76,7 @@ fn kulon_kerdesig(app: &AppWindow) {
         felulet.get_torles_azonnali(),
         "a külön kérdés nem nyílt meg"
     );
+    std::thread::sleep(DUPLA_KATTINTAS_UTAN);
 }
 
 /// A kész törlések jelzésében érkezett utak; az első jelzésig vár.

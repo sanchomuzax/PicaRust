@@ -563,7 +563,6 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
             text: billentyu.into(),
         });
         varj_amig(|| felulet.get_torles_azonnali());
-        // a törlés külön szálon futna: a téves jóváhagyás csak később látszana
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(
             !felulet.get_torles_azonnali() && kep.exists(),
@@ -592,6 +591,7 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
         assert!(kep.exists(), "a kép a válasz előtt eltűnt");
         // a Mégse, illetve a Törlés gomb valódi kattintással
         if jovahagyas {
+            std::thread::sleep(std::time::Duration::from_millis(450));
             kattint(567.0, 377.0);
         } else {
             kattint(631.0, 377.0);
@@ -682,6 +682,10 @@ fn a_dupla_kattintas_es_az_idegen_bezaras_nem_torol_veglegesen() -> Result<(), S
         );
     };
     kulon_kerdes(&felulet);
+    // a nyíláskor még úton lévő kattintás semmit nem töröl
+    kattint(567.0, 377.0);
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    assert!(a.exists() && felulet.get_torles_azonnali());
     // dupla kattintás a Törlés gombra: csak az első kép törlődhet
     kattint(567.0, 377.0);
     kattint(567.0, 377.0);
@@ -691,8 +695,7 @@ fn a_dupla_kattintas_es_az_idegen_bezaras_nem_torol_veglegesen() -> Result<(), S
     assert!(!a.exists(), "az első kép nem törlődött");
     assert!(b.exists(), "a dupla kattintás a második képet is törölte");
     assert!(felulet.get_torles_azonnali(), "a második kérdés bezárult");
-    // másik párbeszéd szorítja ki, bezárul, és rögtön új törléskérés jön: a várakozó kép
-    // kérdése jön vissza, új törlés nem indul
+    // a kiszorított kérdés jön vissza a rögtön kért új törlés helyett
     felulet.set_lap(AthelyezesLap::Osszegzes);
     varj_amig(|| felulet.get_torles_azonnali());
     felulet.set_lap(AthelyezesLap::Nincs);

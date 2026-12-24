@@ -353,7 +353,8 @@ pub fn bekot_lomtarral(
         }
         if torles_windows::azonnali_kerdes_nyilhat(&app) && !azonnali_sor.borrow().0.is_empty() {
             torles_windows::azonnali_kerdes_mutat(&app.global::<AthelyezesAllapot>());
-            azonnali_sor.borrow_mut().1 = None;
+            // az előző ablakra szánt dupla kattintás ne törölhessen véglegesen
+            azonnali_sor.borrow_mut().1 = Some(Instant::now());
         }
     });
     Orzo { _idozito: idozito }
