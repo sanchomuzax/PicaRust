@@ -30,7 +30,7 @@ fn osszeg(a: f32, b: f32, c: f32, d: f32) -> f32 {
     a.mul_add(b, c * d)
 }
 
-// Négyes alapú lépés a bitfordított négyes blokkokon (`negyed` a
+// Négyes alapú lépés a fordított bitsorrendbe rakott négyes blokkokon (`negyed` a
 // pontköz, a forgatótényező lépése `forgato_lepes`).
 fn negyes_lepes(adat: &mut [Komplex], forgato: &[Komplex], negyed: usize, forgato_lepes: usize) {
     for blokk in adat.chunks_exact_mut(4 * negyed) {
@@ -117,7 +117,7 @@ fn harmas_lepes(adat: &mut [Komplex], forgato: &[Komplex], harmad: usize, forgat
     }
 }
 
-// Az OpenCV sorrendje a valós bemenet bitfordításához.
+// Az OpenCV sorrendje a valós bemenet fordított bitsorrendjéhez.
 fn sorrend(hossz: usize) -> &'static [usize] {
     match hossz {
         4 => &[0, 2, 1, 3],
