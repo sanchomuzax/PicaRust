@@ -15,6 +15,9 @@ pub(crate) struct FigyeloEmlek {
     pub(crate) ismert: HashSet<PathBuf>,
     /// A képtáron kívüli, már beolvasott "egyszer" mappák.
     pub(crate) egyszeri: HashMap<PathBuf, Egyszeri>,
+    /// A parancssori induláskor már tárolt "egyszer" bejegyzések: ezeket a parancssori
+    /// figyelő nem olvassa be, csak a futás közben hozzáadottat (#747).
+    parancssori_regiek: Option<HashSet<PathBuf>>,
 }
 
 /// Egy beolvasott "egyszer" mappa emléke.
@@ -101,6 +104,16 @@ impl FigyeloEmlek {
         })
     }
 
+    /// A parancssori induláskor már tárolt bejegyzések; a listáról lekerült elfelejtődik,
+    /// így futás közben visszakerülve új bejegyzésnek számít (#747).
+    pub(crate) fn parancssori_regiek(&mut self, egyszeriek: &[PathBuf]) -> HashSet<PathBuf> {
+        let regiek = self
+            .parancssori_regiek
+            .get_or_insert_with(|| egyszeriek.iter().cloned().collect());
+        regiek.retain(|ut| egyszeriek.contains(ut));
+        regiek.clone()
+    }
+
     /// A kör végén: a listáról lekerült és a törölt mappát elfelejti, hogy újra felvéve
     /// beolvasódjon; a többinek a kötetét és a most kiürült mappáit jegyzi fel. A leválasztott
     /// köteten ülő mappa emléke nem változik.
@@ -135,6 +148,81 @@ fn bejegyzesek(mappa: &Path) -> Option<BTreeSet<OsString>> {
             .map(|bejegyzes| bejegyzes.file_name())
             .collect()
     })
+}
+
+/// Az "egyszer" mappa saját tartalma már a képtárban van. A mélyebb, külön befoglalt mappák
+/// (a képtár, figyelt, "mindig" vagy másik "egyszer") képei nem számítanak bele: a gyökér fölött
+/// vagy egymásba ágyazva beállított mappa így nem látszik beolvasottnak a mélyebb mappa miatt
+/// (#747).
+pub(crate) fn mar_beolvasott(egyszeri: &Path, elozo: &[Mappa], befoglalok: &[PathBuf]) -> bool {
+    let melyebbek = befoglalok
+        .iter()
+        .filter(|ut| ut.as_path() != egyszeri && ut.starts_with(egyszeri))
+        .collect::<Vec<_>>();
+    elozo.iter().any(|mappa| {
+        mappa.ut.starts_with(egyszeri) && !melyebbek.iter().any(|ut| mappa.ut.starts_with(ut))
+    })
+}
+
+/// Egy kör egyszeri mappáinak képtár-részlete a parancssori figyelőben: a még be nem olvasott
+/// mappa bejárva, a kihagyott mappa a korábbi állapotából. A második érték igaz, ha maradt elérhető
+/// kihagyott mappa, amelyet változáskor újra kell olvasni, hogy a közben mentett kép is
+/// megjelenjen (#747).
+pub(crate) fn egyszeri_reszlet(
+    emlek: &FigyeloEmlek,
+    egyszeriek: &[PathBuf],
+    regiek: &HashSet<PathBuf>,
+    elozo: &[Mappa],
+    ujraolvas: bool,
+    gyoker: &Path,
+    kizart: &[PathBuf],
+) -> (Vec<Mappa>, bool) {
+    let befoglalok = egyszeriek
+        .iter()
+        .cloned()
+        .chain([gyoker.to_path_buf()])
+        .collect::<Vec<_>>();
+    // az induláskor már tárolt bejegyzés nem olvasódik be (#747)
+    let mut terv = emlek.terv(egyszeriek, elozo, ujraolvas, |ut| {
+        mar_beolvasott(ut, elozo, &befoglalok)
+    });
+    terv.olvasando.retain(|ut| !regiek.contains(ut));
+    for ut in egyszeriek.iter().filter(|ut| regiek.contains(*ut)) {
+        if !terv.kihagyott.contains(ut) {
+            terv.kihagyott.push(ut.clone());
+        }
+    }
+    let mut mappak = Vec::new();
+    for ut in &terv.olvasando {
+        let resz_kizarasok = kizart
+            .iter()
+            .filter(|kizaras| kizaras.starts_with(ut))
+            .cloned()
+            .collect::<Vec<_>>();
+        let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(ut, &resz_kizarasok);
+        // az olvashatatlan almappa és kép korábbi állapota marad, mint a rendes bejárásban
+        let resz_elozo = elozo
+            .iter()
+            .filter(|mappa| mappa.ut.starts_with(ut))
+            .cloned()
+            .collect::<Vec<_>>();
+        mappak.extend(super::mappak_egyesitese(&resz_elozo, bejaras));
+    }
+    let lathato = Lathatosag::uj(
+        egyszeriek.iter().cloned(),
+        kizart.iter().cloned().chain([gyoker.to_path_buf()]),
+    );
+    let talalt: HashSet<PathBuf> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
+    mappak.extend(
+        maradek(elozo, &terv, &lathato)
+            .into_iter()
+            .filter(|mappa| !talalt.contains(&mappa.ut)),
+    );
+    let kihagyva = terv
+        .kihagyott
+        .iter()
+        .any(|ut| !regiek.contains(ut) && !terv.levaltak.contains(ut) && ut.is_dir());
+    (mappak, kihagyva)
 }
 
 /// A kihagyott egyszeri mappák korábbi állapota: a leválasztott köteten ülő változatlanul, a
