@@ -348,15 +348,13 @@ impl OldalsavKezelo {
         kizart: Vec<String>,
         befoglalo: Vec<String>,
     ) -> bool {
-        self.figyelt_valtas(&figyelt);
+        let kivett = self.figyelt_valtas(&figyelt);
         self.modell.frissit_figyelt_gyokerek(figyelt);
         let valtozott = self.kizart_gyokerek != kizart
             || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
         self.kizart_gyokerek = kizart;
         self.befoglalo_gyokerek = befoglalo;
-        self.aktiv_kizaras_utan();
-        self.frissit_adatok();
-        self.szinkronizal(app);
+        self.mappakezelo_utan(app, kivett);
         valtozott
     }
 
@@ -377,7 +375,7 @@ impl OldalsavKezelo {
         self.szinkronizal(app);
     }
 
-    fn frissit_adatok(&mut self) {
+    pub(super) fn frissit_adatok(&mut self) {
         let szabaly = self.lathatosag();
         let sorok = self
             .nezet_sorok

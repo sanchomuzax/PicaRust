@@ -55,17 +55,53 @@ pub fn indit_mappak_ujratoltes_gyokerekkel(
 }
 
 /// A felületnek szánt új mappafa összevetése a jelenlegi pillanatképpel háttérszálon.
-pub fn indit_mappak_osszevetese(regiek: Vec<Mappa>, mappak: Vec<Mappa>, ki: Sender<Eredmeny>) {
+pub fn indit_mappak_osszevetese(
+    regiek: Vec<Mappa>,
+    mappak: Vec<Mappa>,
+    aktiv: Option<PathBuf>,
+    ki: Sender<Eredmeny>,
+) {
     let inditas = std::thread::Builder::new()
         .name("picarust-mappak-osszevetese".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
-            let valtozasok = kulonbseg(&regiek, &mappak).meglet_ellenorzessel();
+            let mut valtozasok = kulonbseg(&regiek, &mappak).meglet_ellenorzessel();
+            if let Some(aktiv) = aktiv.filter(|ut| {
+                !regiek.iter().any(|m| m.ut.starts_with(ut))
+                    && !mappak.iter().any(|m| m.ut.starts_with(ut))
+                    && !ut.is_dir()
+                    && !pr_scan::levalasztottnak_latszik(ut)
+            }) {
+                valtozasok.megszunt_mappak.push(aktiv);
+            }
             let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
         });
     if let Err(hiba) = inditas {
         crate::naplo(&format!("a mappafa összevetése nem indult el: {hiba}"));
     }
+}
+
+/// Ha a már korábban kiürült aktív mappa közben törlődött vagy átneveződött a lemezen,
+/// értesíti a felületet, hogy ne maradjon a nem létező mappán kijelölés (#735).
+pub(crate) fn ures_aktiv_ellenorzese(
+    jelzo: &crate::ures_allapot::OlvasasJelzo,
+    volt_aktiv_a_listaban: bool,
+    aktualis: &[Mappa],
+    ki: &Sender<Eredmeny>,
+) -> Option<()> {
+    if volt_aktiv_a_listaban {
+        return Some(());
+    }
+    let Some(aktiv) = jelzo.aktiv_mappa() else {
+        return Some(());
+    };
+    if aktualis.iter().any(|m| m.ut.starts_with(&aktiv)) {
+        return Some(());
+    }
+    if !aktiv.is_dir() && !pr_scan::levalasztottnak_latszik(&aktiv) {
+        ki.send(Eredmeny::AktivMappaEltunt(aktiv)).ok()?;
+    }
+    Some(())
 }
 
 /// A mentett kizárás háttérszálon feloldott eredménye (#535). Nem képtárlista: a felület az éppen

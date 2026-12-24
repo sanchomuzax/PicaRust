@@ -212,6 +212,7 @@ pub enum Eredmeny {
         valtozasok: Valtozasok,
         mappak: Vec<Mappa>,
     },
+    AktivMappaEltunt(PathBuf),
     MappakUjratoltes(Vec<Mappa>),
     /// A Mappakezelőben mentett kizárás feloldott mappái (#535).
     Kizaras(picasa::KizartMappak),
@@ -714,13 +715,17 @@ fn indit_mappafigyelot(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = egyszeri::FigyeloEmlek::uj(ismert);
-    indit_figyeloszalat(move || {
+    indit_figyeloszalat_jelzovel(move |jelzo| {
+        let volt_aktiv = jelzo
+            .aktiv_mappa()
+            .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
         let valtozott = match gyorstar.as_deref() {
             Some(gyorstar) => {
                 mappafigyelo_lepes_gyorstarral(&gyoker, gyorstar, &mut elozo, &mut emlek, &ki)?
             }
             None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut emlek.ismert, &ki)?,
         };
+        picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
         let frissites = albumok.as_mut().and_then(|forras| {
             forras.frissites(&elozo, valtozott).map(|lista| {
                 (
@@ -753,8 +758,16 @@ fn indit_mappafigyelot(
 }
 
 /// A figyelő szála: minden lépése alatt, az eredmény elküldéséig, olvasást jelez.
+#[cfg(test)]
 pub fn indit_figyeloszalat(
     mut lepes: impl FnMut() -> Option<bool> + Send + 'static,
+) -> Arc<OlvasasJelzo> {
+    indit_figyeloszalat_jelzovel(move |_| lepes())
+}
+
+/// A lépés paraméterként kapja a jelzőt, így arra csak a hívó és a szál hivatkozik.
+pub(crate) fn indit_figyeloszalat_jelzovel(
+    mut lepes: impl FnMut(&OlvasasJelzo) -> Option<bool> + Send + 'static,
 ) -> Arc<OlvasasJelzo> {
     let jelzo = Arc::new(OlvasasJelzo::default());
     let sajat = Arc::clone(&jelzo);
@@ -764,7 +777,7 @@ pub fn indit_figyeloszalat(
             std::thread::sleep,
             || {
                 let _olvasas = sajat.indul(Instant::now());
-                lepes()
+                lepes(&sajat)
             },
         );
         sajat.figyelo_leallit();
