@@ -553,6 +553,16 @@ fn kulon_fajlok(megtartando: &Path, torlendo: &Path) -> Result<(), String> {
     }
 }
 
+/// Igaz, ha a kép igazoltan átkerült: a forrás eltűnt, a célfájl megvan. Leszakadt
+/// meghajtónál a cél sem látszik, így a kép a listában marad.
+pub(super) fn igazoltan_atkerult(ut: &Path, kukaba: bool) -> bool {
+    let cel = ut
+        .parent()
+        .zip(ut.file_name())
+        .map(|(szulo, nev)| szulo.join(DUPLIKATUMOK_ALMAPPA).join(nev));
+    !kukaba && !ut.is_file() && cel.as_deref().is_some_and(Path::is_file)
+}
+
 pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
     let MuveletMunka {
         megtartando,
@@ -605,8 +615,9 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
                     feloldott.insert(ut);
                 }
                 Err(hiba) => {
-                    // félig sikerült áthelyezés: a kép már átkerült, csak az adatai nem
-                    if !ut.exists() {
+                    // félig sikerült áthelyezés: a kép már átkerült, csak az adatai nem;
+                    // bizonyíték nélkül a kép a listában marad
+                    if igazoltan_atkerult(&ut, kukaba) {
                         if let Some(mappa) = ut.parent() {
                             erintett.insert(mappa.to_path_buf());
                             erintett.insert(mappa.join(DUPLIKATUMOK_ALMAPPA));

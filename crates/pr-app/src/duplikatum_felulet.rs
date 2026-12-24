@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
@@ -14,7 +15,7 @@ use std::thread;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::duplikatum::{HasonloCsoport, KeresesFazis, PontosCsoport};
-use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
+use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport};
 use crate::kijeloles::Kijeloles;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::tipusok::Foto;
@@ -103,6 +104,9 @@ pub(crate) struct DuplikatumKezelo {
     hatter_ki: Sender<HatterUzenet>,
     hatter_be: Receiver<HatterUzenet>,
     csoportok: Vec<CsoportAllapot>,
+    /// A felület csoportok listája helyben frissül: a modell cseréje a sorok görgetését is
+    /// visszaugrana az elejére.
+    slint_csoportok: Rc<VecModel<DuplikatumCsoport>>,
     belyegek: HashMap<PathBuf, Image>,
     /// A futó keresés alatt feloldott képek: a keresés még láthatta őket, az eredményéből
     /// kimaradnak.
@@ -120,6 +124,9 @@ impl DuplikatumKezelo {
         let (esemeny_ki, esemeny_be) = mpsc::channel();
         bekot(app, &esemeny_ki);
         let (hatter_ki, hatter_be) = mpsc::channel();
+        let slint_csoportok = Rc::new(VecModel::default());
+        app.global::<DuplikatumAllapot>()
+            .set_csoportok(ModelRc::from(Rc::clone(&slint_csoportok)));
         Self {
             generacio: 0,
             keres_folyamatban: false,
@@ -134,6 +141,7 @@ impl DuplikatumKezelo {
             hatter_ki,
             hatter_be,
             csoportok: Vec::new(),
+            slint_csoportok,
             belyegek: HashMap::new(),
             kereses_alatt_feloldott: HashSet::new(),
             rovid_nevek: RovidNevek::default(),
@@ -660,41 +668,6 @@ impl DuplikatumKezelo {
             }
         }
         self.csoportok = marado;
-    }
-
-    fn slint_csoportok_frissit(&mut self, app: &AppWindow) {
-        let belyegek = &self.belyegek;
-        let rovid_nevek = &mut self.rovid_nevek;
-        let slint_csoportok: Vec<DuplikatumCsoport> = self
-            .csoportok
-            .iter()
-            .map(|csoport| {
-                let kepek: Vec<DuplikatumKep> = csoport
-                    .utak
-                    .iter()
-                    .map(|ut| {
-                        let nev = ut
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        let belyegkep = belyegek.get(ut).cloned().unwrap_or_default();
-                        DuplikatumKep {
-                            ut: ut.to_string_lossy().into_owned().into(),
-                            // a hosszú név középen rövidül, mint a PicasaPy `ElideMiddle`-je
-                            nev: rovid_nevek.rovid(app, &nev).into(),
-                            belyegkep,
-                        }
-                    })
-                    .collect();
-                DuplikatumCsoport {
-                    cim: csoport.cim().into(),
-                    kivalasztott: i32::try_from(csoport.kivalasztott).unwrap_or(0),
-                    kepek: ModelRc::new(VecModel::from(kepek)),
-                }
-            })
-            .collect();
-        app.global::<DuplikatumAllapot>()
-            .set_csoportok(ModelRc::new(VecModel::from(slint_csoportok)));
     }
 }
 fn kijelolt_fotok<'a>(
