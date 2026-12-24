@@ -363,6 +363,8 @@ fn a_muvelet_hibaja_uj_kereses_alatt_is_megjelenik() -> Result<(), String> {
             frissek: Vec::new(),
         })
         .map_err(|h| h.to_string())?;
+    // ha a keresés eredménye előbb ért ide, az első ütem csak azt dolgozza fel
+    kezelo.utem(&app);
     kezelo.utem(&app);
     kezelo.megse();
     assert_eq!(

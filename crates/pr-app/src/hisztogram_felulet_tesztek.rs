@@ -488,6 +488,64 @@ fn a_picasapybol_mert_exif_adat_es_a_kameraoszlopok_megegyeznek() -> Result<(), 
             "az EXIF-adatos kameraoszlop eltérése {:.2}% (küszöb 5%)",
             arany * 100.0
         );
+
+        // A görbe teljes területe a PicasaPy képéhez mérve, az átfedő alsó sávval együtt.
+        let rust_gorbe =
+            imageops::crop_imm(&kepernyo, rust_doboz.0 + 13, rust_doboz.1 + 25, 213, 59).to_image();
+        let py_gorbe =
+            imageops::crop_imm(&py, py_doboz.0 + 13, py_doboz.1 + 25, 213, 59).to_image();
+        let gorbe_elteres = kepek_osszevetese(&rust_gorbe, &py_gorbe, 64)?;
+        let gorbe_arany = gorbe_elteres.eltero_pixel as f64 / gorbe_elteres.osszes_pixel as f64;
+        writeln!(
+            std::io::stdout(),
+            "FELULETHUSEG: hisztogram_gorbe terulet={},{},213x59 kuszob=64 eltero={}/{}",
+            rust_doboz.0 + 13,
+            rust_doboz.1 + 25,
+            gorbe_elteres.eltero_pixel,
+            gorbe_elteres.osszes_pixel
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        assert!(
+            gorbe_arany <= 0.05,
+            "a görbe területének eltérése {:.2}% (küszöb 5%)",
+            gorbe_arany * 100.0
+        );
+
+        // A görbe és a kameraadat két képpontos átfedése (a doboz 82. és 83. sora):
+        // itt a görbe takar, ahogy a PicasaPy, a szöveg nem üt át rajta. Az ékezetes
+        // nagybetűk tintája biztosan eléri a sávot, így a próba a régi sorrenddel bukik.
+        let (_, foto, megnyitas_sorszam) = megnyitott_foto(&proba)?;
+        erkezik(
+            &proba,
+            Eredmeny::KameraAdat {
+                megnyitas_sorszam,
+                foto,
+                bal: "ÁÉŐ ÁÉŐ ÁÉŐ".to_owned(),
+                jobb: "ÁÉŐ".to_owned(),
+            },
+        );
+        let kepernyo = proba.rajzol();
+        let rust_sav =
+            imageops::crop_imm(&kepernyo, rust_doboz.0 + 13, rust_doboz.1 + 82, 213, 2).to_image();
+        let gorbe = hisztogram_pixelei(&proba)?;
+        let gorbe_alja = &gorbe[gorbe.len() - 213 * 2 * 3..];
+        assert_eq!(
+            rust_sav.as_raw().as_slice(),
+            gorbe_alja,
+            "az átfedésben a görbe alsó két sora látszik, a szöveg nem takarja"
+        );
+
+        // A görbe képe nélkül a terület tömör háttere takarja a szöveget az átfedésben.
+        proba.app.set_hisztogram_kep(slint::Image::default());
+        let kepernyo = proba.rajzol();
+        let ures_sav =
+            imageops::crop_imm(&kepernyo, rust_doboz.0 + 13, rust_doboz.1 + 82, 213, 2).to_image();
+        assert!(
+            ures_sav
+                .pixels()
+                .all(|keppont| keppont.0 == [0xe2, 0xe2, 0xe2]),
+            "a görbe képe nélkül is a doboz színe látszik az átfedésben, a szöveg nem üt át"
+        );
         Ok(())
     })
     .join()

@@ -13,6 +13,14 @@ use super::{mai_datum_szoveg, AppWindow, ImportalasBelso};
 const NINCS_KIVALASZTVA: &str = "(nincs kiválasztva)";
 
 impl ImportalasBelso {
+    /// A rács bélyegképe: a mostani forgatásé, amíg az nincs kész, a forgatás előtt látott.
+    pub(super) fn kirajzolt_belyeg(&self, ut: &str, forgatas: u8) -> Option<Image> {
+        self.belyegek
+            .get(&format!("{ut}@{}", forgatas % 4))
+            .or_else(|| self.elozo_belyegek.get(ut))
+            .cloned()
+    }
+
     pub(super) fn tukroz(&self, app: &AppWindow) {
         let allapot = app.global::<ImportalasAllapot>();
         let van_forras = !matches!(self.panel.forras(), Forras::Nincs);
@@ -67,8 +75,7 @@ impl ImportalasBelso {
         let elemek: Vec<ImportElonezetElem> = kepek
             .iter()
             .map(|k| {
-                let kulcs = format!("{}@{}", k.utvonal(), k.forgatas() % 4);
-                let belyeg = self.belyegek.get(&kulcs).cloned();
+                let belyeg = self.kirajzolt_belyeg(k.utvonal(), k.forgatas());
                 ImportElonezetElem {
                     utvonal: k.utvonal().into(),
                     van_belyeg: belyeg.is_some(),
@@ -86,17 +93,17 @@ impl ImportalasBelso {
         let aktualis_index = self.panel.elonezet().aktualis_sorszam();
         allapot.set_aktualis_index(aktualis_index as i32);
         if let Some(aktualis) = self.panel.elonezet().aktualis() {
-            let kulcs = format!("{}@{}", aktualis.utvonal(), aktualis.forgatas() % 4);
+            // A nagy kép elkészültéig a bélyegkép látszik, forgatás után a forgatás előtti.
             let nagy = self
                 .nagy_kep
                 .as_ref()
                 .filter(|_| {
                     self.nagy_kep_ut
                         .as_ref()
-                        .is_some_and(|(u, f)| u == aktualis.utvonal() && *f == aktualis.forgatas())
+                        .is_some_and(|(u, _)| u == aktualis.utvonal())
                 })
-                .or_else(|| self.belyegek.get(&kulcs))
-                .cloned();
+                .cloned()
+                .or_else(|| self.kirajzolt_belyeg(aktualis.utvonal(), aktualis.forgatas()));
             allapot.set_van_nagy_kep(nagy.is_some());
             allapot.set_nagy_kep(nagy.unwrap_or_default());
             allapot.set_nagy_forgatas(i32::from(aktualis.forgatas()));

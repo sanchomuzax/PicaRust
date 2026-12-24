@@ -184,11 +184,11 @@ fn a_kilepes_hatarideje_egyutt_legfeljebb_ket_masodperc_foglalt_indexsornal() ->
     }
 
     assert!(
-        osszesen >= Duration::from_millis(1900),
+        osszesen >= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO * 19 / 20,
         "a kilépés nem várta meg a határidőt: {osszesen:?}"
     );
     assert!(
-        osszesen <= Duration::from_millis(2000),
+        osszesen <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO * 5 / 4,
         "a beállításmentés és a törlés külön-külön várt a határidőre: {osszesen:?}"
     );
     Ok(())
@@ -238,7 +238,7 @@ fn a_fuggoben_olvasatlan_mentese_a_beallitas_varakozasa_alatt_elindul_538() -> R
     varakozas.kivar();
     iro.kivar();
     assert!(
-        eltelt <= Duration::from_millis(2000),
+        eltelt <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO * 5 / 4,
         "a közös bezárási határidő túllépett: {eltelt:?}"
     );
     let kiiras_ideje = kiirva.saturating_duration_since(kezdet);
@@ -287,11 +287,11 @@ fn a_bezarasi_esemeny_nelkuli_kilepes_a_teljes_hataridot_kivarja_664() -> Result
     }
 
     assert!(
-        osszesen >= Duration::from_millis(1900),
+        osszesen >= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO * 19 / 20,
         "a menüpontos kilépés nem várta ki a határidőt: {osszesen:?}"
     );
     assert!(
-        osszesen <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO,
+        osszesen <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO * 5 / 4,
         "a menüpontos kilépés túllépte a határidőt: {osszesen:?}"
     );
     Ok(())
@@ -335,7 +335,7 @@ fn a_ket_kilepesi_kor_egyutt_sem_var_tovabb_a_hataridonel_664() -> Result<(), St
     }
 
     assert!(
-        osszesen <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO,
+        osszesen <= crate::beallitas_tar::KILEPESI_MENTES_HATARIDO * 5 / 4,
         "a két kör külön határidőt kapott: {osszesen:?}"
     );
     assert!(

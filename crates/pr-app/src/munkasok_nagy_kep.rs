@@ -1,10 +1,11 @@
 //! A néző nagy képének háttérben történő dekódolása.
 
-use super::{belyegkep, kepterulet, Eredmeny, Foto};
+use super::{belyegkep, kepterulet, Eredmeny, Foto, SzovegBetoltes};
 use crate::belyeg_szerkesztes::Szerkesztesek;
 use crate::hisztogram::nagy_hisztogram_kuldese;
 use crate::naplo;
 use crate::szerkeszto::Elonezet;
+use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegErtek};
 use std::path::Path;
 use std::sync::mpsc::Sender;
 
@@ -26,6 +27,54 @@ pub(crate) fn dekodolt_forras(ut: &Path, cel: (u32, u32)) -> Result<Elonezet, St
         belyegkep::kicsinyit(kep, cel_szel, cel_mag),
         ut,
     ))
+}
+
+/// A hisztogram forrásának leghosszabb éle, ahogy a PicasaPy élő előnézete
+/// (`edit_preview_source.py`): a görbe így nem függ az ablak méretétől (#716).
+const HISZTOGRAM_EL: u32 = 2560;
+
+/// A nyitási hisztogram forrása: a kép legfeljebb 2560 képpont a hosszabb oldala,
+/// így dekódolva, a mentett szerkesztéssel együtt, az ablak méretétől függetlenül.
+fn hisztogram_forras(
+    ut: &Path,
+    lanc: &str,
+    crop: Option<&str>,
+    forgatas: u8,
+) -> Result<image::RgbImage, String> {
+    let elonezet = dekodolt_forras(ut, forras_doboz((HISZTOGRAM_EL, HISZTOGRAM_EL), forgatas))?;
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&elonezet, lanc, crop);
+    Ok(kep)
+}
+
+/// A kép mentett szövegblokkjai és képaláírása. Olvashatatlan ini-nél üres és hibás: az Alkalmaz
+/// ilyenkor tiltott.
+fn szoveg_betoltes(ut: &Path) -> SzovegBetoltes {
+    let ures = |hibas| SzovegBetoltes {
+        blokkok: Vec::new(),
+        aktiv: false,
+        hibas,
+        felirat: String::new(),
+    };
+    let Some((mappa, nev)) = ut.parent().zip(ut.file_name()) else {
+        return ures(false);
+    };
+    let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")) else {
+        return ures(true);
+    };
+    let Some(szakasz) = dokumentum.section(&nev.to_string_lossy()) else {
+        return ures(false);
+    };
+    let (blokkok, hibas) = match szakasz.get("text").map(SzovegErtek::ertelmez) {
+        Some(SzovegErtek::Blokkok(blokkok)) => (blokkok, false),
+        Some(SzovegErtek::Hibas(_)) => (Vec::new(), true),
+        None => (Vec::new(), false),
+    };
+    SzovegBetoltes {
+        blokkok,
+        aktiv: aktiv_ertelmezese(szakasz.get("textactive")),
+        hibas,
+        felirat: szakasz.get("caption").unwrap_or_default().to_owned(),
+    }
 }
 
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
@@ -79,11 +128,16 @@ pub fn nagy_kep(
             }
             Err(()) => (None, None, None),
         };
-        let hisztogram = kep
-            .as_ref()
-            .map(crate::hisztogram::Hisztogram::szamol)
-            .map(|hisztogram| hisztogram.kep());
-        let hisztogram_foto = foto.clone();
+        let gorbehez = kep.as_ref().map(|lathato| {
+            let tartalek = crate::hisztogram::Hisztogram::szamol(lathato).kep();
+            (foto.clone(), lanc.clone(), crop.clone(), tartalek)
+        });
+        let ep_lanc = filters_hiba.is_none();
+        // a függő szerkesztés-mentés a feliratot nem érinti: az előző képé soha nem maradhat kint
+        let _ = ki.send(Eredmeny::SzovegBetoltes {
+            foto: foto.ut.clone(),
+            betoltes: szoveg_betoltes(&foto.ut),
+        });
         // ha a program közben bezárult, nincs kinek küldeni
         let elment = ki
             .send(Eredmeny::Nagy {
@@ -99,8 +153,52 @@ pub fn nagy_kep(
                 eredeti,
             })
             .is_ok();
-        if let Some(kep) = hisztogram.filter(|_| elment) {
-            nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, hisztogram_foto, kep);
+        // A görbe a legfeljebb 2560 képpontos előnézetből készül (#716), nem a képterülethez
+        // igazított képből, és csak a kép után: a látvány nem vár rá. Ha ez a dekódolás nem
+        // sikerül, a látható kép görbéje megy.
+        if let Some((foto, lanc, crop, tartalek)) = gorbehez.filter(|_| elment) {
+            let kep = ep_lanc
+                .then(|| hisztogram_forras(&foto.ut, &lanc, crop.as_deref(), forgatas).ok())
+                .flatten()
+                .map_or(tartalek, |forras| {
+                    crate::hisztogram::Hisztogram::szamol(&belyegkep::Pixelek::from(forras)).kep()
+                });
+            nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, foto, kep);
         }
     });
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::hisztogram_forras;
+
+    /// Nagy fotón a görbe forrása legfeljebb 2560 képpontos hosszabb oldalú (#716),
+    /// az ablak méretétől függetlenül: a forrás nem a képterülethez igazodik.
+    #[test]
+    fn a_hisztogram_forrasa_legfeljebb_2560_keppontos() -> Result<(), String> {
+        let mappa =
+            std::env::temp_dir().join(format!("picarust-716-hisztogram-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        let ut = mappa.join("nagy.png");
+        let kep = image::RgbImage::from_fn(4000, 3000, |x, _y| {
+            if x < 80 {
+                image::Rgb([255, 255, 255])
+            } else {
+                image::Rgb([40, 80, 120])
+            }
+        });
+        kep.save(&ut).map_err(|hiba| hiba.to_string())?;
+        let forras = hisztogram_forras(&ut, "", None, 0)?;
+        assert_eq!(forras.dimensions(), (2560, 1920));
+        let gorbe = crate::hisztogram::Hisztogram::szamol(&forras.into());
+        // A fehér foltok aránya a 2560-as forráson is megmarad: a 255-ös bin
+        // magassága a PicasaPy mért értékéhez közeli, nem az ablakhoz igazított képé.
+        assert!(
+            gorbe.voros[255] > 0.0,
+            "a fehér bin üres: {:?}",
+            gorbe.voros[255]
+        );
+        let _ = std::fs::remove_dir_all(&mappa);
+        Ok(())
+    }
 }

@@ -6,6 +6,52 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.88.0] - 2026-12-24
+
+- Az olvasatlan jelölés kilépési mentése lassú beállítás mentésekor sem vész el, és a megnyitás után érkezett kép jelölése megmarad. (#719)
+- A mentés értesítője minden új mentésnél újra a teljes ideig látszik, és a rákattintás nem jut át az alatta lévő képre (#760).
+
+## [0.87.0] - 2026-12-24
+
+- A másodpéldányok lomtárba helyezése hiba esetén visszaállítja a kísérőket, és a megmaradt fájlokról egyértelmű üzenetet ad (#679).
+- A hasonló képek ujjlenyomata TIFF-tárolós RAW fájlnál a legnagyobb beágyazott előnézetből készül (#681).
+- Az importálás a videókhoz és az előnézet nélküli RAW fájlokhoz is mutat helyet a bélyegrácsban, és forgatáskor sem tűnik el a kép (#685).
+- Az Importálás gomb újbóli megnyomása megtartja a nyitott panelen beállított választásokat (#685).
+- Futó importálás közben az ablak bezárása és a Fájl menü Kilépés parancsa előbb rákérdez (#685).
+- A második forgatásnál a bélyegkép nem villan vissza az eredeti állásba, és a nyitott panel Importálás gombja az újonnan bedugott kártyát is megmutatja (#685).
+- A Feltöltés, az Opciók és a lapozógombok buboréksúgót kaptak, a bélyegrácsnak látható görgetősávja van, a felső leírás keskeny ablakban tördelődik (#685).
+- A célmappa-választó az alapértelmezett célmappából indul, a Windows fájlválasztója pedig minden támogatott kép- és videoformátumot mutat (#685).
+- A felvételi adat nélküli képek dátummappája a kép idejének megfelelő nyári vagy téli időszámítást használja (#685).
+- Parancssorban megadott mappával indítva az importálás utáni újraolvasás is csak azt a mappát tölti be (#685).
+- A Másodpéldányok keresésében a megtartandó kép kiválasztása nem ugratja vissza a görgetett sort, és hiba után csak az igazoltan átkerült kép kerül ki a listából (#690).
+- Az Átnevezés a már nem létező képek visszamaradt bejegyzéseit is kiveszi a `.picasa.ini`-ből (#702).
+- A Retusálás a kép szélénél nagy ecsettel is a PicasaPy eredményét adja.
+
+## [0.86.0] - 2026-12-24
+
+- Előkészület a Szöveg eszközhöz: a panelje elkészült, a gombja akkor kapcsol be, amikor a felirat az exportált képen is megjelenik (#597).
+- A képnéző hisztogramja a kép megnyitásakor nem függ az ablak méretétől. (#716)
+- A Mentés másként és a Másolat mentése a fókuszban lévő fotót menti, videóknál inaktív, és a sikeres mentést kattintható értesítő jelzi (#601).
+- A Mappakezelő a figyelt mappa egyszer beolvasott almappáját figyeltként mutatja (#747).
+- Az új mappa és az album ablakában a dátum a hónap nevével is megadható, hibás dátumnál az OK gomb letiltott. (#687)
+- Előkészület az Exportáláshoz: a háttérben futó rész már beégeti a szerkesztéseket (vágás, forgatás, tükrözés, effektek); a párbeszéd még készül (#737).
+
+## [0.85.0] - 2026-12-24
+
+- Az Exportálás az EXIF mezőit frissíti, a hiányzó EXIF létrejön (#603).
+- A Retusálás a kép szélénél és kis ecsettel is a PicasaPy eredményét közelíti, látható ugrás nélkül. (#615)
+- A vágott kép a képnézőben és a szerkesztőben éles marad: a program a vágáshoz nagyobb forrásképet tölt be. (#627)
+- A duplikátumkereső hatókörlistája Esc-re és bárhová kattintva bezárul, a kinézete a PicasaPy listájáé. A „mappa” hatókör a legutóbb megnyitott mappát vizsgálja; az elrejtett vagy eltávolított mappa már nem számít annak, az átnevezett az új helyén igen (#660).
+- A Derítőfény csúszkát 0-ra visszahúzva és felengedve a hisztogram a tényleges (szerkesztetlen) kép görbéjére frissül (#672).
+- A hisztogramdoboz kiürül a néző bezárásakor, és a diavetítésből másik képre kilépve sem marad kint az előző kép görbéje (#673).
+- Képtörléskor a kísérőket a rendszer lomtárának helyreállítási lehetőségéhez igazodó sorrendben kezeli, a hibás fájlt megnevezi, a sikertelen visszaállításnál pedig megadja a lomtárbeli helyet és a teendőt. A visszaállítás külső meghajtón és memóriakártyán (FAT, exFAT) is működik, és megtartja a fájl idejét (#679).
+- A Másodpéldányok kezelése a találatokat azonnal kiírja, a bélyegképek utána töltődnek be; a kijelölt képek száma a nyitott ablakban is követi a kijelölést. (#690)
+- Méretarány-váltáskor a nyitott effektpanel előnézete az új képterületre készül. (#694)
+- A Mappakezelő az egyszer beolvasott mappa almappáit is a képtárnak megfelelő ikonnal mutatja, és a külső egyszeri mappák képei a figyelő változásai után is megmaradnak (#695).
+- Átnevezéskor a dátum utótagja Windowson is a rendszer területi beállítását követi, a kihagyott képekről a felső sáv szól, és ezek kijelölve maradnak. (#702)
+- A Vörösszem eszköz lapozás után is nyitva marad, a bélyegképsor kattintása nem vész el, és olvashatatlan képen vagy videón az Esc ilyenkor is bezárja az eszközt. (#715)
+A hisztogram görbéje a kameraadat szövege fölött rajzolódik a két képpontos átfedésben is, ahogy a PicasaPy.
+
 ## [0.84.0] - 2026-12-23
 
 - Windowson is elérhető a Törlés lemezről: a kép a rendszer Lomtárba kerül, ahonnan visszaállítható. (#600)

@@ -183,20 +183,41 @@ pub(crate) fn windows_meghajto_sorok(kimenet: &str, van_dcim: fn(&Path) -> bool)
         .collect()
 }
 
+/// A Windows `OpenFileDialog.Filter` szövege a PicasaPy három szűrőjével (`ImportSourceDialog.qml`
+/// `nameFilters`), a közös kiterjesztéslistából.
+#[cfg(any(windows, test))]
+pub(crate) fn windows_fajlszuro() -> String {
+    let (kepek, filmek) = pr_scan::fajltipusok::tallozo_kiterjesztesek();
+    let mintak = |lista: &[&str]| {
+        lista
+            .iter()
+            .map(|k| format!("*.{k}"))
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    let (kep, film) = (mintak(&kepek), mintak(&filmek));
+    format!("Kép- és filmfájlok|{kep};{film}|Képfájlok|{kep}|Minden fájl (*.*)|*.*")
+}
+
 /// Több fájl kiválasztása a rendszer párbeszédével (háttérszálon hívandó).
 pub(crate) fn rendszer_tobb_fajl_valaszto() -> Result<Vec<PathBuf>, String> {
     #[cfg(windows)]
     {
-        let parancs = "$ErrorActionPreference='Stop'; \
+        let parancs = [
+            "$ErrorActionPreference='Stop'; \
             [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false; \
             Add-Type -AssemblyName System.Windows.Forms; \
             $d=New-Object System.Windows.Forms.OpenFileDialog; \
             $d.Multiselect=$true; \
             $d.Title='Fájlok/mappa importálása'; \
-            $d.Filter='Kép- és filmfájlok|*.bmp;*.gif;*.jpe;*.jpeg;*.jpg;*.png;*.tif;*.tiff;*.webp;*.mov;*.mp4;*.avi;*.mkv|Minden fájl (*.*)|*.*'; \
-            if($d.ShowDialog() -eq 'OK'){ foreach($f in $d.FileNames){ [Console]::Out.WriteLine($f) } }";
+            $d.Filter='",
+            &windows_fajlszuro(),
+            "'; \
+            if($d.ShowDialog() -eq 'OK'){ foreach($f in $d.FileNames){ [Console]::Out.WriteLine($f) } }",
+        ]
+        .concat();
         let mut cmd = Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-STA", "-Command", parancs]);
+        cmd.args(["-NoProfile", "-STA", "-Command", &parancs]);
         std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
         let kimenet = cmd.output().map_err(|e| e.to_string())?;
         if !kimenet.status.success() {

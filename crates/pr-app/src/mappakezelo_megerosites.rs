@@ -25,7 +25,10 @@
 //!   látható figyelt listában; ez a modell a spec legközelebbi saját bejegyzést választó szabályát
 //!   követi (4.3, 5.4).
 //! - a tárolt `Egyszer` bejegyzés a már beolvasott mappa almappáin is látszik, hogy a képtárban
-//!   szereplő képek mellett ne piros X jelenjen meg (#695).
+//!   szereplő képek mellett ne piros X jelenjen meg (#695), de csak akkor, ha nincs figyelt vagy
+//!   függő választással bíró ős: a PicasaPy futtatása szerint figyelt szülő alatt az almappa
+//!   „mindig", függő „Eltávolítás" alatt „eltávolítás" (#747). Ilyen ős nélkül az almappa is
+//!   „egyszer", a PicasaPy „none" értékétől eltérve, a #695 döntése szerint.
 //!
 //! Ahol a modell szándékosan a spec eredeti viselkedése helyett a PicasaPy-t követi:
 //!
@@ -353,8 +356,10 @@ impl Munkamenet {
     /// a vezérlő tárolt bejegyzése és a látható figyelt lista (4.4/b) közül a legmélyebb gyökerű.
     /// Mindhárom az almappákra is érvényes: a `Mindig` és a `Kizar` a PicasaPy
     /// `folderManagerStateFor` szerint, az `Egyszer` azért, mert a beolvasott mappa almappáinak
-    /// képei már a képtárban vannak (#695). Azonos mappán a függő választás erősebb, ahogy a
-    /// PicasaPy `stateFor`-ban.
+    /// képei már a képtárban vannak (#695). Az örökölt `Egyszer` a leggyengébb: figyelt vagy
+    /// függő választással bíró ős alatt az ős állapota látszik, ahogy a PicasaPy futtatása mutatja
+    /// (#747); a pontosan erre a mappára szóló `Egyszer` a legközelebbi bejegyzésként dönt.
+    /// Azonos mappán a függő választás erősebb, ahogy a PicasaPy `stateFor`-ban.
     #[must_use]
     pub fn allapot(&self, utvonal: &str, tarolt: Option<Tarolt<'_>>) -> ScanAllapot {
         if utvonal.is_empty() {
@@ -366,6 +371,15 @@ impl Munkamenet {
             .map(|bejegyzes| (bejegyzes.gyoker, bejegyzes.allapot));
         let figyelt = utak::legkozelebbi_gyoker(&self.lathato, utvonal)
             .map(|gyoker| (gyoker, ScanAllapot::Mindig));
+        let orokolt_egyszer = tarolt.is_some_and(|(gyoker, allapot)| {
+            allapot == ScanAllapot::Egyszer && !utak::alatta(gyoker, utvonal)
+        });
+        if orokolt_egyszer {
+            if let Some(allapot) = utak::legmelyebb([fuggo, figyelt].into_iter().flatten()) {
+                return allapot;
+            }
+            return ScanAllapot::Egyszer;
+        }
         utak::legmelyebb([fuggo, tarolt, figyelt].into_iter().flatten())
             .unwrap_or(ScanAllapot::Kizar)
     }

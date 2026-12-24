@@ -8,9 +8,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use pr_ini::iras::{dokumentum_frissit, van_szakasz};
 
-use crate::athelyezes::kisero;
+use crate::athelyezes::{biztos_athelyezes, kisero, Muveletek};
 use crate::fajlmuveletek::nev_bontas;
 use crate::oldalsav::iso_datum_ns;
+
+fn visszaallithato_sorrend(teszt_kuka: bool, windows: bool) -> bool {
+    teszt_kuka || !windows
+}
 
 /// A kuka-törlés eredménye.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,37 +40,139 @@ pub(crate) fn kep_kukaba(
         .map(|(_, kisero_ut)| kisero_ut)
         .collect();
 
-    let kuka_ut = if let Some(kuka) = teszt_kuka {
-        Some(freedesktop_kukaba(ut, kuka).map_err(|h| h.to_string())?)
-    } else {
-        rendszer_kukaba(ut)?
-    };
+    // A Windows Lomtárából programból nem hozható vissza a fájl, ezért ott a kép megy előbb
+    // (`photo_delete.py`, `_rendszer_lomtaraba`).
+    let visszaallithato = visszaallithato_sorrend(teszt_kuka.is_some(), cfg!(windows));
+    let (kuka_ut, elvitt, mut utolagos_hibak) = kep_kukaba_sorrenddel(
+        ut,
+        &kiserok,
+        visszaallithato,
+        |fajl| match teszt_kuka {
+            Some(kuka) => freedesktop_kukaba(fajl, kuka)
+                .map(Some)
+                .map_err(|h| h.to_string()),
+            None => rendszer_kukaba(fajl),
+        },
+        kukabol_visszaallit,
+    )?;
 
-    let mut utolagos_hibak = Vec::new();
-    for kisero in &kiserok {
-        let eredmeny = if let Some(kuka) = teszt_kuka {
-            freedesktop_kukaba(kisero, kuka).map(|_| ())
-        } else {
-            rendszer_kukaba(kisero)
-                .map(|_| ())
-                .map_err(io::Error::other)
+    Ok(KepTorlesEredmeny {
+        kuka_ut,
+        utolagos_hiba: kiserok_kukazas_utan(ut, &elvitt, &mut utolagos_hibak),
+    })
+}
+
+type KepKukabaSorrendEredmeny = (Option<PathBuf>, Vec<PathBuf>, Vec<String>);
+
+fn kep_kukaba_sorrenddel(
+    kep: &Path,
+    kiserok: &[PathBuf],
+    visszaallithato: bool,
+    mut kukaba: impl FnMut(&Path) -> Result<Option<PathBuf>, String>,
+    mut visszaallit: impl FnMut(&Path, &Path) -> Result<(), String>,
+) -> Result<KepKukabaSorrendEredmeny, String> {
+    if visszaallithato {
+        let egy_kukaba = |fajl: &Path| {
+            kukaba(fajl)?.ok_or_else(|| "a rendszerkuka útvonala nem ismert".to_owned())
         };
-        if let Err(hiba) = eredmeny {
-            utolagos_hibak.push(format!("{}: {hiba}", kisero.display()));
-        } else {
-            ini_szakasz_torles_gyujt(kisero, &mut utolagos_hibak);
+        let kuka_ut = tranzakcios_kukaba(kep, kiserok, egy_kukaba, |eredeti, hely| {
+            visszaallit(eredeti, hely)
+        })?;
+        Ok((Some(kuka_ut), kiserok.to_vec(), Vec::new()))
+    } else {
+        kep_elobb_kukaba(kep, kiserok, |fajl| kukaba(fajl))
+    }
+}
+
+/// A kép megy előbb, a kísérők utána. Ha a kép nem törölhető, a kísérőkhöz nem nyúl; az ott maradt
+/// kísérő hibája az eredményben jön. Visszaadja a kép helyét, az elvitt kísérőket és a hibákat.
+fn kep_elobb_kukaba<T>(
+    kep: &Path,
+    kiserok: &[PathBuf],
+    mut kukaba: impl FnMut(&Path) -> Result<T, String>,
+) -> Result<(T, Vec<PathBuf>, Vec<String>), String> {
+    let hely = kukaba(kep).map_err(|hiba| format!("{}: {hiba}", kep.display()))?;
+    let mut elvitt = Vec::new();
+    let mut maradtak = Vec::new();
+    for kisero in kiserok {
+        match kukaba(kisero) {
+            Ok(_) => elvitt.push(kisero.clone()),
+            Err(hiba) => maradtak.push(format!("{} ({hiba})", kisero.display())),
+        }
+    }
+    let hibak = if maradtak.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!(
+            "{}: A kép törlődött, de ezek a megőrzött változatai a helyükön maradtak: {}. \
+             A fájlokat kézzel kell törölni. Ha ugyanezen a néven új kép kerül a mappába, a \
+             visszaállítás egy idegen kép változatát adná vissza.",
+            kep.display(),
+            maradtak.join("; ")
+        )]
+    };
+    Ok((hely, elvitt, hibak))
+}
+
+/// A kísérők mennek előbb, a kép utánuk; bármelyik hibájánál a már elvitt kísérők visszakerülnek.
+fn tranzakcios_kukaba<T: AsRef<Path>>(
+    kep: &Path,
+    kiserok: &[PathBuf],
+    mut kukaba: impl FnMut(&Path) -> Result<T, String>,
+    mut visszaallit: impl FnMut(&Path, &T) -> Result<(), String>,
+) -> Result<T, String> {
+    let mut elhelyezett = Vec::new();
+    for kisero in kiserok {
+        match kukaba(kisero) {
+            Ok(hely) => elhelyezett.push((kisero.as_path(), hely)),
+            Err(hiba) => {
+                let hiba = format!("{}: {hiba}", kisero.display());
+                return Err(visszagorget(hiba, &elhelyezett, &mut visszaallit));
+            }
         }
     }
 
-    let utolagos_hiba = if utolagos_hibak.is_empty() {
-        None
+    match kukaba(kep) {
+        Ok(hely) => Ok(hely),
+        Err(hiba) => Err(visszagorget(
+            format!("{}: {hiba}", kep.display()),
+            &elhelyezett,
+            &mut visszaallit,
+        )),
+    }
+}
+
+fn visszagorget<T: AsRef<Path>>(
+    eredeti_hiba: String,
+    elhelyezett: &[(&Path, T)],
+    visszaallit: &mut impl FnMut(&Path, &T) -> Result<(), String>,
+) -> String {
+    let visszaallitasi_hibak: Vec<String> = elhelyezett
+        .iter()
+        .rev()
+        .filter_map(|(eredeti, hely)| {
+            visszaallit(eredeti, hely).err().map(|hiba| {
+                format!(
+                    "{}: a visszaállítás sikertelen ({hiba}). A fájl a lomtárban maradt: {}. \
+                         Tedd vissza ide: {}. Addig ne mentsd újra a képet, mert a mostani, \
+                         szerkesztett állapot lenne az eredeti, az érintetlen változat pedig \
+                         véglegesen elveszne.",
+                    eredeti.display(),
+                    hely.as_ref().display(),
+                    eredeti.display()
+                )
+            })
+        })
+        .collect();
+    let kep_hiba = format!("{eredeti_hiba}. A kép nem került a lomtárba.");
+    if visszaallitasi_hibak.is_empty() {
+        kep_hiba
     } else {
-        Some(utolagos_hibak.join("; "))
-    };
-    Ok(KepTorlesEredmeny {
-        kuka_ut,
-        utolagos_hiba,
-    })
+        format!(
+            "{kep_hiba} A kísérők visszaállítása is hibás: {}",
+            visszaallitasi_hibak.join("; ")
+        )
+    }
 }
 
 fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
@@ -93,6 +199,31 @@ fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
     }
 }
 
+fn kiserok_kukazas_utan(
+    kep: &Path,
+    elvitt: &[PathBuf],
+    utolagos_hibak: &mut Vec<String>,
+) -> Option<String> {
+    ures_kisero_mappakat_torol(kep, elvitt);
+    for kisero in elvitt {
+        ini_szakasz_torles_gyujt(kisero, utolagos_hibak);
+    }
+    (!utolagos_hibak.is_empty()).then(|| utolagos_hibak.join("; "))
+}
+
+fn ures_kisero_mappakat_torol(kep: &Path, kiserok: &[PathBuf]) {
+    let kep_mappa = kep.parent();
+    for kisero in kiserok {
+        let mut mappa = kisero.parent();
+        while let Some(aktualis) = mappa {
+            if Some(aktualis) == kep_mappa || fs::remove_dir(aktualis).is_err() {
+                break;
+            }
+            mappa = aktualis.parent();
+        }
+    }
+}
+
 fn rendszer_kukaba(ut: &Path) -> Result<Option<PathBuf>, String> {
     #[cfg(unix)]
     {
@@ -109,6 +240,10 @@ fn rendszer_kukaba(ut: &Path) -> Result<Option<PathBuf>, String> {
     {
         Err("a lomtár ezen a rendszeren nem támogatott".to_owned())
     }
+}
+
+fn kukabol_visszaallit(ut: &Path, kuka_ut: &Path) -> Result<(), String> {
+    freedesktop_visszaallit(ut, kuka_ut).map_err(|h| h.to_string())
 }
 
 #[cfg(unix)]
@@ -176,6 +311,36 @@ fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
     Ok(cel_fajl)
 }
 
+fn freedesktop_visszaallit(eredeti: &Path, kuka_ut: &Path) -> io::Result<()> {
+    freedesktop_visszaallit_muveletekkel(eredeti, kuka_ut, &Muveletek::valodi())
+}
+
+/// A lomtárbeli példány visszahelyezése a `safe_move.py` szabályaival: hardlink nélküli meghajtón
+/// (FAT, exFAT) `O_EXCL` másolat, az idő és a jogok a fájllal mennek, és ha a lomtárbeli példány
+/// nem törölhető, a cél visszavonódik.
+fn freedesktop_visszaallit_muveletekkel(
+    eredeti: &Path,
+    kuka_ut: &Path,
+    muveletek: &Muveletek,
+) -> io::Result<()> {
+    let nev = kuka_ut
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó lomtárfájlnév"))?;
+    let kuka = kuka_ut
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hibás lomtárútvonal"))?;
+    if let Some(szulo) = eredeti.parent().filter(|ut| !ut.as_os_str().is_empty()) {
+        fs::create_dir_all(szulo)?;
+    }
+    biztos_athelyezes(kuka_ut, eredeti, muveletek)?;
+    let _ = fs::remove_file(
+        kuka.join("info")
+            .join(format!("{}.trashinfo", nev.to_string_lossy())),
+    );
+    Ok(())
+}
+
 fn egyedi_kuka_hely(
     files: &Path,
     info: &Path,
@@ -219,16 +384,37 @@ fn egyedi_kuka_hely(
 fn fajl_athelyezes_kuka(forras: &Path, cel: &Path) -> io::Result<()> {
     match fs::rename(forras, cel) {
         Ok(()) => Ok(()),
-        Err(hiba) if masik_fajlrendszer_e(&hiba) => {
-            fs::copy(forras, cel)?;
-            if let Err(torles_hiba) = fs::remove_file(forras) {
-                let _ = fs::remove_file(cel);
-                return Err(torles_hiba);
-            }
-            Ok(())
-        }
+        Err(hiba) if masik_fajlrendszer_e(&hiba) => masik_fajlrendszerre_atmasol(forras, cel),
         Err(hiba) => Err(hiba),
     }
+}
+
+/// Más fájlrendszerre nincs átnevezés: másolat, majd a forrás törlése. A módosítási idő is
+/// átmegy (`copy2`), mert a visszaállítás ezt a példányt másolja vissza.
+fn masik_fajlrendszerre_atmasol(forras: &Path, cel: &Path) -> io::Result<()> {
+    masik_fajlrendszerre_atmasol_muveletekkel(forras, cel, &Muveletek::valodi())
+}
+
+fn masik_fajlrendszerre_atmasol_muveletekkel(
+    forras: &Path,
+    cel: &Path,
+    muveletek: &Muveletek,
+) -> io::Result<()> {
+    if cel.symlink_metadata().is_ok() {
+        return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+    }
+    if let Err(hiba) = (muveletek.masol)(forras, cel) {
+        // A másolás kizárólagosan nyit; AlreadyExists esetén a cél egy másik fájl lehet.
+        if hiba.kind() != io::ErrorKind::AlreadyExists {
+            let _ = (muveletek.torol)(cel);
+        }
+        return Err(hiba);
+    }
+    if let Err(hiba) = (muveletek.torol)(forras) {
+        let _ = (muveletek.torol)(cel);
+        return Err(hiba);
+    }
+    Ok(())
 }
 
 fn masik_fajlrendszer_e(hiba: &io::Error) -> bool {

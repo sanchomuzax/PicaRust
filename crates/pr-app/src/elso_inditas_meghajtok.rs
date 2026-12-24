@@ -7,8 +7,9 @@
 //! `[IO.Directory]::GetLogicalDrives()` ugyanezt a Win32-hívást adja. Hiba esetén a lista üres,
 //! ahogy a PicasaPyban is.
 
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
 
 use crate::naplo;
@@ -58,12 +59,43 @@ pub(crate) fn logikai_meghajtok() -> Vec<String> {
 /// A rendszer PowerShelljével futtatott parancs szabványos kimenete; a sikertelen futás hiba.
 /// Háttérszálon hívandó: folyamatot indít.
 pub(crate) fn powershell_kimenet(parancs_szoveg: &str) -> Result<Vec<u8>, String> {
+    sikeres_kimenet(powershell_parancs(parancs_szoveg).output())
+}
+
+/// Mint a `powershell_kimenet`, de az adatot a szabványos bemeneten adja át: a parancssor hossza
+/// így nem függ az adat mennyiségétől.
+pub(crate) fn powershell_kimenet_bemenettel(
+    parancs_szoveg: &str,
+    bemenet: String,
+) -> Result<Vec<u8>, String> {
+    let mut folyamat = powershell_parancs(parancs_szoveg)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|hiba| hiba.to_string())?;
+    let cso = folyamat.stdin.take();
+    // külön szálon ír: a megtelt kimenő cső különben mindkét oldalt megállítaná
+    let iro =
+        std::thread::spawn(move || cso.map_or(Ok(()), |mut cso| cso.write_all(bemenet.as_bytes())));
+    let kimenet = sikeres_kimenet(folyamat.wait_with_output())?;
+    iro.join()
+        .map_err(|_| "a bemenet írása megszakadt".to_owned())?
+        .map_err(|hiba| hiba.to_string())?;
+    Ok(kimenet)
+}
+
+fn powershell_parancs(parancs_szoveg: &str) -> Command {
     let mut parancs = Command::new(powershell());
     parancs.args(["-NoProfile", "-NonInteractive", "-Command", parancs_szoveg]);
     // CREATE_NO_WINDOW: az ablakos program mellett ne villanjon fel konzolablak
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
-    match parancs.output() {
+    parancs
+}
+
+fn sikeres_kimenet(eredmeny: std::io::Result<Output>) -> Result<Vec<u8>, String> {
+    match eredmeny {
         Ok(ki) if ki.status.success() => Ok(ki.stdout),
         Ok(ki) => Err(ki.status.to_string()),
         Err(hiba) => Err(hiba.to_string()),

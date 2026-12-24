@@ -31,7 +31,12 @@ pub(crate) fn eszkoz_lapozas_elott(app: &AppWindow) {
             app.invoke_szerkeszto_esemeny("retouch-cancel".into(), 0.0)
         }
         "retouch" => {}
-        "redeye" => app.invoke_szerkeszto_esemeny("redeye-cancel".into(), 0.0),
+        // A Vörösszem lapozás után is nyitva marad, ahogy a PicasaPy
+        // (PhotoViewerEditWorkflow.qml onCurrentIndexChanged): a nem
+        // alkalmazott kijelölést a képbetöltés dobja el, az új képen az
+        // eszköz kijelölés nélküli kezdőállapotból indul újra.
+        "redeye" => {}
+        "text" => app.invoke_szerkeszto_esemeny("text-lapozas".into(), 0.0),
         _ => {}
     }
 }

@@ -26,7 +26,7 @@ pub mod naptar;
 #[path = "athelyezes_uj_mappa.rs"]
 pub mod uj_mappa;
 
-use fajl::biztos_athelyezes;
+pub(crate) use fajl::biztos_athelyezes;
 pub use fajl::Muveletek;
 
 const INI: &str = ".picasa.ini";

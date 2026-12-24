@@ -36,8 +36,47 @@ fn a_datummezo_iso_es_magyar_alakot_is_elfogad() {
         ("2024. 02. 30.", None),
         ("24. 07. 05.", None),
         ("tavaly", None),
+        // a hónap nevét is elfogadja, hosszú és rövid alakban, kis- és nagybetűvel
+        ("2024. július 5.", Some("2024-07-05")),
+        (concat!("2024. jú", "l. 5."), Some("2024-07-05")),
+        ("2024. Július 5.", Some("2024-07-05")),
+        ("2024. január 31.", Some("2024-01-31")),
+        ("2024. december 24.", Some("2024-12-24")),
+        ("2024. febr. 29.", Some("2024-02-29")),
+        ("2024. február 30.", None),
+        ("július 5.", None),
+        ("2024. július", None),
+        ("2024. 07. július 5.", None),
     ] {
         assert_eq!(datum_iso(mezo).as_deref(), iso, "{mezo}");
+    }
+    // minden hónap hosszú és rövid alakja a saját sorszámát adja
+    for (hely, (hosszu, rovid)) in [
+        ("január", "jan"),
+        ("február", "febr"),
+        ("március", concat!("má", "rc")),
+        ("április", concat!("á", "pr")),
+        ("május", "máj"),
+        ("június", concat!("jú", "n")),
+        ("július", concat!("jú", "l")),
+        ("augusztus", "aug"),
+        ("szeptember", "szept"),
+        ("október", "okt"),
+        ("november", "nov"),
+        ("december", "dec"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let iso = format!("2024-{:02}-05", hely + 1);
+        for nev in [hosszu, rovid] {
+            let mezo = format!("2024. {nev} 5.");
+            assert_eq!(datum_iso(&mezo).as_deref(), Some(iso.as_str()), "{mezo}");
+        }
+    }
+    // ékezet nélküli alak és betűvel hosszabb alak sem hónapnév
+    for hibas in ["2024. januar 5.", "2024. julius 5.", "2024. decxyz 5."] {
+        assert_eq!(datum_iso(hibas), None, "{hibas}");
     }
     assert_eq!(datum_mezo("2024-07-05"), "2024. 07. 05.");
     assert_eq!(datum_mezo(""), "");

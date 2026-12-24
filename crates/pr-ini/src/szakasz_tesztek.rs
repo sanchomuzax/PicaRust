@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::iras::{szakasz_atvitel, van_szakasz, SzakaszHiba};
+use crate::iras::{szakasz_atvitel, szakasz_atvitel_vagy_semmi, van_szakasz, SzakaszHiba};
 
 struct Mappak {
     gyoker: PathBuf,
@@ -179,5 +179,37 @@ fn a_regi_picasa_ini_mindket_oldalon_valtozatlan_es_uj_picasa_ini_keszul() -> st
     );
     assert_eq!(fs::read_to_string(&forras_regi)?, forras_tartalom);
     assert_eq!(fs::read_to_string(&cel_regi)?, cel_tartalom);
+    Ok(())
+}
+
+#[test]
+fn az_atnevezett_szakasz_a_helyen_marad_es_a_bak_az_eredeti() -> std::io::Result<()> {
+    let m = Mappak::uj("helyben")?;
+    let eredeti = "[a.jpg]\r\nstar=yes\r\n[b.jpg]\r\nrotate=rotate(1)\r\n";
+    fs::write(&m.forras, eredeti)?;
+    assert!(szakasz_atvitel(&m.forras, &m.forras, "a.jpg", "nyár.jpg").is_ok_and(|volt| volt));
+    assert_eq!(
+        fs::read_to_string(&m.forras)?,
+        "[nyár.jpg]\r\nstar=yes\r\n[b.jpg]\r\nrotate=rotate(1)\r\n"
+    );
+    assert_eq!(
+        fs::read_to_string(m.forras.with_file_name(".picasa.ini.bak"))?,
+        eredeti
+    );
+    // a cél néven álló másik szakasz ütközést jelez, nem esik ki csendben,
+    // a kis- és nagybetűs alak is ütközik
+    fs::write(&m.forras, eredeti)?;
+    assert!(szakasz_atvitel(&m.forras, &m.forras, "a.jpg", "B.JPG").is_err());
+    assert_eq!(fs::read_to_string(&m.forras)?, eredeti);
+    // a megőrzött eredetik ini-jében a célnéven álló árva szakasz kiesik, az átnevezés megtörténik
+    assert!(
+        szakasz_atvitel_vagy_semmi(&m.forras, &m.forras, "a.jpg", "b.jpg").is_ok_and(|volt| volt)
+    );
+    assert_eq!(fs::read_to_string(&m.forras)?, "[b.jpg]\r\nstar=yes\r\n");
+    // a saját szakasz kis- és nagybetűs átírása nem árva
+    assert!(
+        szakasz_atvitel_vagy_semmi(&m.forras, &m.forras, "b.jpg", "B.jpg").is_ok_and(|volt| volt)
+    );
+    assert_eq!(fs::read_to_string(&m.forras)?, "[B.jpg]\r\nstar=yes\r\n");
     Ok(())
 }

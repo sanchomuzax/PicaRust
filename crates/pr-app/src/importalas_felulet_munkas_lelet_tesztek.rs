@@ -246,3 +246,86 @@ fn az_albumon_kivuli_kep_masodpeldanya_is_felismerheto() -> Eredmeny {
     assert_eq!(jelek, [true]);
     Ok(())
 }
+
+/// 2025-01-15 23:30 UTC: +01:00 mellett már január 16.
+const TELI_MP: u64 = 1_736_983_800;
+/// 2025-07-15 22:30 UTC: +02:00 mellett már július 16.
+const NYARI_MP: u64 = 1_752_618_600;
+
+fn ket_evszak_datum_mappai(
+    forras: &Path,
+    zona: impl Fn(i64) -> Option<i32>,
+    kulso: impl FnOnce(&[i64]) -> Vec<Option<i32>>,
+) -> Result<Vec<String>, String> {
+    // EXIF nélküli fájlok: a dátumot a módosítási idő adja
+    for (nev, mp) in [
+        ("a-teli.jpg", TELI_MP),
+        ("b-nyari.jpg", NYARI_MP),
+        ("c-nyari.jpg", NYARI_MP),
+    ] {
+        ir(&forras.join(nev), nev.as_bytes())?;
+        idot_allit(&forras.join(nev), mp)?;
+    }
+    let eredmeny = beolvas_forrast_zonaval(
+        &Forras::Mappa(forras.to_string_lossy().into_owned()),
+        MediaSzuro::KepekEsFilmek,
+        0,
+        &HashMap::new(),
+        zona,
+        kulso,
+    )?;
+    Ok(eredmeny
+        .tetelek
+        .into_iter()
+        .map(|t| t.datum_mappa)
+        .collect())
+}
+
+fn evszak_eltolas(mp: i64) -> i32 {
+    if mp == TELI_MP as i64 {
+        3_600
+    } else {
+        7_200
+    }
+}
+
+/// Windowson a zónafájl nem felel: a fájlok saját dátumához tartozó eltolást egyetlen külső kérdés
+/// adja az egész importra.
+#[test]
+fn zonafajl_nelkul_egyetlen_kulso_kerdes_adja_a_nyari_es_teli_eltolast_lelet685() -> Eredmeny {
+    let m = Mappa::uj("windows-eltolas")?;
+    let kerdesek = std::cell::RefCell::new(Vec::<Vec<i64>>::new());
+    let mappak = ket_evszak_datum_mappai(
+        &m.0.join("forras"),
+        |_| None,
+        |idok| {
+            kerdesek.borrow_mut().push(idok.to_vec());
+            idok.iter().map(|&mp| Some(evszak_eltolas(mp))).collect()
+        },
+    )?;
+    assert_eq!(mappak, ["2025-01-16", "2025-07-16", "2025-07-16"]);
+    assert_eq!(
+        *kerdesek.borrow(),
+        [vec![TELI_MP as i64, NYARI_MP as i64]],
+        "egy kérdés, minden időpont egyszer"
+    );
+    Ok(())
+}
+
+/// Ahol a zónafájl felel (Linux), nem indul külső folyamat.
+#[test]
+fn a_zonafajl_valasza_mellett_nincs_kulso_kerdes_lelet685() -> Eredmeny {
+    let m = Mappa::uj("zonafajl-eltolas")?;
+    let kerdesek = std::cell::Cell::new(0);
+    let mappak = ket_evszak_datum_mappai(
+        &m.0.join("forras"),
+        |mp| Some(evszak_eltolas(mp)),
+        |idok| {
+            kerdesek.set(kerdesek.get() + 1);
+            vec![None; idok.len()]
+        },
+    )?;
+    assert_eq!(mappak, ["2025-01-16", "2025-07-16", "2025-07-16"]);
+    assert_eq!(kerdesek.get(), 0);
+    Ok(())
+}

@@ -1,0 +1,48 @@
+// Az importpanel buboréksúgói és a tördelt leírása (#685): a PicasaPy `ImportSourcePickerPanel`
+// csatolt ToolTipje (`Theme.tooltipDelay`, 600 ms) és a `wrapMode: Text.WordWrap` leírás.
+
+import { Eszkoztipp } from "eszkoztipp.slint";
+
+// A gomb fölött, középen nyíló súgó; a panel jobb szélén belül marad. A gomb gyereke (a gombot
+// tölti ki), a gomb egéreseményeit nem veszi el.
+export component GombSugo inherits Rectangle {
+    in property <bool> ramutatva;
+    in property <string> szoveg;
+    in property <length> panel-szeles;
+    property <bool> letelt: false;
+
+    changed ramutatva => {
+        if (!root.ramutatva) {
+            root.letelt = false;
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: root.ramutatva && !root.letelt;
+        triggered => { root.letelt = true; }
+    }
+    if root.letelt: Eszkoztipp {
+        x: min((root.width - self.width) / 2,
+            root.panel-szeles - root.absolute-position.x - self.width);
+        y: -self.height - 4px;
+        szoveg: root.szoveg;
+    }
+}
+
+// Egysoros magasságban a PicasaPy sorszövegével azonos, keskeny ablakban tördelődik.
+export component TordeltFelirat inherits Rectangle {
+    in property <string> szoveg;
+
+    height: max(17px, t.preferred-height);
+    t := Text {
+        x: 0px;
+        y: 1px;
+        width: parent.width;
+        height: parent.height;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        font-size: 12px;
+        color: #7a776f;
+        text: root.szoveg;
+    }
+}

@@ -96,6 +96,8 @@ fn a_parancsos_tetelek_a_modell_mukodo_listaja() {
         .iter()
         .map(|hely| hely.tetel.azonosito)
         .filter(|azonosito| tetel_parancsa(azonosito).is_some())
+        // az Exportálás a kiadásban még zárva van (`exportalas_elerheto`, #738)
+        .filter(|azonosito| *azonosito != "menuFileExport")
         .collect();
     assert_eq!(parancsos, MUKODO_TETELEK);
 }

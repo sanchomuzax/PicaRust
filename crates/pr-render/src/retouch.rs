@@ -6,9 +6,8 @@
 //! négyjegyű, 65536-odokban mért mező - a célpont x és y koordinátája, a
 //! forráspont x és y koordinátája, végül a sugár a kép rövidebb oldalához
 //! mérve. Egy bejegyzésben több folt is állhat, vesszővel elválasztva.
-//! A folt Poisson-keverés a PicasaPy mért geometriájával (#615): a
-//! megoldás a befoglaló mellett két képponttal beljebb álló téglalapon
-//! fut rögzített peremmel, a forrás átmenete a megoldott éleken megy át.
+//! A folt Poisson-keverés a PicasaPy seamlessClone hívásának
+//! geometriájával (#615, #740).
 
 struct Folt {
     cel: (f64, f64),
@@ -47,25 +46,26 @@ fn dekodol(nyers: &str) -> Option<Folt> {
     })
 }
 
+// Tükrözött hely a képen kívülről, ahogy a PicasaPy pereme
+// (a szélső képpont nem ismétlődik, a sorrend megfordul).
+fn tukor(ertek: i64, meret: i64) -> i64 {
+    if meret <= 1 {
+        return 0;
+    }
+    let kor = 2 * meret - 2;
+    let maradek = ertek.rem_euclid(kor);
+    if maradek < meret {
+        maradek
+    } else {
+        kor - maradek
+    }
+}
+
 fn minta(kep: &image::RgbImage, x: i64, y: i64) -> [f64; 3] {
-    // Tükrözött minta a képen kívülről, ahogy a PicasaPy pereme
-    // (a szélső képpont nem ismétlődik, a sorrend megfordul).
-    let tukor = |ertek: i64, meret: i64| -> u32 {
-        if meret <= 1 {
-            return 0;
-        }
-        let kör = 2 * meret - 2;
-        let maradek = ertek.rem_euclid(kör);
-        if maradek < meret {
-            maradek as u32
-        } else {
-            (kör - maradek) as u32
-        }
-    };
     let pixel = kep
         .get_pixel(
-            tukor(x, i64::from(kep.width())),
-            tukor(y, i64::from(kep.height())),
+            tukor(x, i64::from(kep.width())) as u32,
+            tukor(y, i64::from(kep.height())) as u32,
         )
         .0;
     [
@@ -91,7 +91,6 @@ fn folt_alkalmazasa(kep: &image::RgbImage, folt: &Folt) -> image::RgbImage {
         (folt.forras.0 * szel as f64).round_ties_even() as i64,
         (folt.forras.1 * mag as f64).round_ties_even() as i64,
     );
-    let eltol = (forras.0 - cel.0, forras.1 - cel.1);
     // Egy képpont sugarú körnél a PicasaPy közvetlenül a diszkrét
     // Poisson-egyenletet oldja a középpontra, a négy cél-szomszédot
     // rögzítve; a képszélen ilyenkor semmi nem változik.
@@ -116,135 +115,132 @@ fn folt_alkalmazasa(kep: &image::RgbImage, folt: &Folt) -> image::RgbImage {
         }
         return eredmeny;
     }
-    // Befoglaló téglalap: a kör képen belüli forrású pontjai (#615).
+    // A maszk a kör képen belüli forrású pontjai, a folt szélső
+    // sora és oszlopa nélkül, ahogy a seamlessClone vágja (#740).
+    let maszk_pont = |dx: i64, dy: i64| -> bool {
+        dx.abs() < sugar
+            && dy.abs() < sugar
+            && dx * dx + dy * dy <= sugar * sugar
+            && (0..szel).contains(&(forras.0 + dx))
+            && (0..mag).contains(&(forras.1 + dy))
+    };
     let (mut bx0, mut bx1, mut by0, mut by1) = (i64::MAX, i64::MIN, i64::MAX, i64::MIN);
-    for y in cel.1 - sugar..=cel.1 + sugar {
-        for x in cel.0 - sugar..=cel.0 + sugar {
-            let (dx, dy) = (x - cel.0, y - cel.1);
-            if dx * dx + dy * dy <= sugar * sugar
-                && (0..szel).contains(&(x + eltol.0))
-                && (0..mag).contains(&(y + eltol.1))
-            {
-                bx0 = bx0.min(x);
-                bx1 = bx1.max(x);
-                by0 = by0.min(y);
-                by1 = by1.max(y);
+    for dy in -sugar..=sugar {
+        for dx in -sugar..=sugar {
+            if maszk_pont(dx, dy) {
+                bx0 = bx0.min(dx);
+                bx1 = bx1.max(dx);
+                by0 = by0.min(dy);
+                by1 = by1.max(dy);
             }
         }
     }
-    if bx1 < bx0 || bx1 - bx0 <= sugar || by1 - by0 <= sugar {
-        // Fél maszk: a forrás pontosan a képszélen áll, a mért kimenet
-        // változatlan (egy képponttal beljebb már javít).
+    if bx1 < bx0 || bx1 - bx0 < 2 || by1 - by0 < 2 {
         return kep.clone();
     }
-    // Írott téglalap: a befoglaló mellett két képponttal beljebb, a cél
-    // közepére igazítva; páros befoglaló mellett egy képponttal szélesebb.
-    let eltolas = (
-        (2 * cel.0 - bx0 - bx1).div_euclid(2),
-        (2 * cel.1 - by0 - by1).div_euclid(2),
-    );
-    let tx1 = bx1 - 2 + (bx1 - bx0) % 2;
-    let (tx0, ty0, ty1) = (bx0 + 2, by0 + 2, by1 - 2 + (by1 - by0) % 2);
-    if tx1 - tx0 < 1 || ty1 - ty0 < 1 {
-        return kep.clone();
-    }
-    // Megoldott pont: a körüli 7x7-es négyzet teljes körben van, ez a
-    // mért geometria; levágott maszkon mérve rosszabb (2,70 és 2,28).
-    let megoldott = |x: i64, y: i64| -> bool {
-        // Elég a négyzet legtávolabbi sarka.
-        let (px, py) = ((x - cel.0).abs() + 3, (y - cel.1).abs() + 3);
-        px * px + py * py <= sugar * sugar
-    };
-    let (mut x0, mut x1, mut y0, mut y1) = (
-        tx0 + eltolas.0,
-        tx1 + eltolas.0,
-        ty0 + eltolas.1,
-        ty1 + eltolas.1,
-    );
-    // Levágott oldalon páros befoglaló mellett egy oszlop vagy sor
-    // hiányozna a mért befoglaló területből, ott szélesebb a téglalap.
-    x0 -= i64::from(bx0 > cel.0 - sugar && (bx1 - bx0) % 2 == 0);
-    x1 += i64::from(bx1 < cel.0 + sugar && (bx1 - bx0) % 2 == 0);
-    y0 -= i64::from(by0 > cel.1 - sugar && (by1 - by0) % 2 == 0);
-    y1 += i64::from(by1 < cel.1 + sugar && (by1 - by0) % 2 == 0);
-    let doboz_szel = (x1 - x0 + 1).max(0) as usize;
-    let mut sorszam = vec![-1_i64; doboz_szel * (y1 - y0 + 1).max(0) as usize];
-    let mut pontok: Vec<(i64, i64)> = Vec::new();
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            if (0..szel).contains(&x) && (0..mag).contains(&y) {
-                sorszam[(y - y0) as usize * doboz_szel + (x - x0) as usize] = pontok.len() as i64;
-                pontok.push((x, y));
-            }
-        }
-    }
-    let szomszed_sorszam = |x: i64, y: i64| -> i64 {
-        if x < x0 || x > x1 || y < y0 || y > y1 {
-            -1
-        } else {
-            sorszam[(y - y0) as usize * doboz_szel + (x - x0) as usize]
-        }
-    };
-    // Jobb oldal: a forrás átmenete, ha az él mindkét vége megoldott,
-    // különben a cél saját átmenete; kívül a rögzített perem.
-    let forras_minta = |x: i64, y: i64| minta(kep, x + eltol.0, y + eltol.1);
-    // A képen kívüli forrású pont átmenete nem kerül át, a maszk sem
-    // tartalmazza a PicasaPyban (#615).
-    let forras_belul =
-        |x: i64, y: i64| (0..szel).contains(&(x + eltol.0)) && (0..mag).contains(&(y + eltol.1));
-    let mut ertekek: Vec<[f64; 3]> = Vec::with_capacity(pontok.len());
-    let mut jobb_oldal: Vec<[f64; 3]> = Vec::with_capacity(pontok.len());
-    for &(x, y) in &pontok {
-        ertekek.push(minta(kep, x, y));
-        let mut osszeg = [0.0; 3];
-        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            let (qx, qy) = (x + dx, y + dy);
-            let atmenet = if megoldott(x, y)
-                && megoldott(qx, qy)
-                && forras_belul(x, y)
-                && forras_belul(qx, qy)
-            {
-                let a = forras_minta(x, y);
-                let b = forras_minta(qx, qy);
-                [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    let (roi_szel, roi_mag) = ((bx1 - bx0 + 1) as usize, (by1 - by0 + 1) as usize);
+    // A téglalap a cél közepére igazodik, tükrözött folytatással.
+    let (vagas_x0, vagas_y0) = ((cel.0 - sugar).max(0), (cel.1 - sugar).max(0));
+    let (vagas_x1, vagas_y1) = ((cel.0 + sugar + 1).min(szel), (cel.1 + sugar + 1).min(mag));
+    let parna = sugar + 4;
+    let roi_x0 = cel.0 - vagas_x0 + parna - (roi_szel as i64) / 2;
+    let roi_y0 = cel.1 - vagas_y0 + parna - (roi_mag as i64) / 2;
+    let mut cel_ertekek: Vec<[f64; 3]> = Vec::with_capacity(roi_szel * roi_mag);
+    let mut forras_ertekek: Vec<[f64; 3]> = Vec::with_capacity(roi_szel * roi_mag);
+    let mut maszk: Vec<bool> = Vec::with_capacity(roi_szel * roi_mag);
+    for j in 0..roi_mag as i64 {
+        for i in 0..roi_szel as i64 {
+            let (dx, dy) = (bx0 + i, by0 + j);
+            let bent = maszk_pont(dx, dy);
+            maszk.push(bent);
+            forras_ertekek.push(if bent {
+                minta(kep, forras.0 + dx, forras.1 + dy)
             } else {
-                let a = minta(kep, x, y);
-                let b = minta(kep, qx, qy);
-                [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+                [0.0; 3]
+            });
+            let vagas_x = tukor(roi_x0 + i - parna, vagas_x1 - vagas_x0);
+            let vagas_y = tukor(roi_y0 + j - parna, vagas_y1 - vagas_y0);
+            cel_ertekek.push(minta(kep, vagas_x0 + vagas_x, vagas_y0 + vagas_y));
+        }
+    }
+    // A maszk háromszoros szűkítése: a pont körül a 7x7-es négyzet
+    // minden pontja maszk, a téglalapon kívül nem az.
+    let szukitett = |i: i64, j: i64| -> bool {
+        (-3..=3).all(|dy| {
+            (-3..=3).all(|dx| {
+                let (x, y) = (i + dx, j + dy);
+                x >= 0
+                    && y >= 0
+                    && (x as usize) < roi_szel
+                    && (y as usize) < roi_mag
+                    && maszk[y as usize * roi_szel + x as usize]
+            })
+        })
+    };
+    // Átmenet minden élen: szűkített pontból a forrásé.
+    let mut atmenet_x: Vec<[f64; 3]> = Vec::with_capacity(roi_szel * roi_mag);
+    let mut atmenet_y: Vec<[f64; 3]> = Vec::with_capacity(roi_szel * roi_mag);
+    for j in 0..roi_mag {
+        for i in 0..roi_szel {
+            let ertekek = if szukitett(i as i64, j as i64) {
+                &forras_ertekek
+            } else {
+                &cel_ertekek
             };
+            let a = ertekek[j * roi_szel + i];
+            let b = ertekek[j * roi_szel + tukor(i as i64 + 1, roi_szel as i64) as usize];
+            let c = ertekek[tukor(j as i64 + 1, roi_mag as i64) as usize * roi_szel + i];
+            atmenet_x.push([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+            atmenet_y.push([c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+        }
+    }
+    // Megoldott pont a téglalap belseje, a perem a cél értéke.
+    let (belso_szel, belso_mag) = (roi_szel - 2, roi_mag - 2);
+    let mut ertekek: Vec<[f64; 3]> = Vec::with_capacity(belso_szel * belso_mag);
+    let mut jobb_oldal: Vec<[f64; 3]> = Vec::with_capacity(belso_szel * belso_mag);
+    for j in 1..roi_mag - 1 {
+        for i in 1..roi_szel - 1 {
+            ertekek.push(cel_ertekek[j * roi_szel + i]);
+            let mut osszeg = [0.0; 3];
             for csatorna in 0..3 {
-                osszeg[csatorna] += atmenet[csatorna];
+                osszeg[csatorna] = -(atmenet_x[j * roi_szel + i][csatorna]
+                    - atmenet_x[j * roi_szel + i - 1][csatorna]
+                    + atmenet_y[j * roi_szel + i][csatorna]
+                    - atmenet_y[(j - 1) * roi_szel + i][csatorna]);
             }
-            if szomszed_sorszam(qx, qy) < 0 {
-                let hatar = minta(kep, qx, qy);
-                for csatorna in 0..3 {
-                    osszeg[csatorna] += hatar[csatorna];
+            for (dx, dy) in [(1_i64, 0_i64), (-1, 0), (0, 1), (0, -1)] {
+                let (x, y) = (i as i64 + dx, j as i64 + dy);
+                if x == 0 || y == 0 || x as usize == roi_szel - 1 || y as usize == roi_mag - 1 {
+                    let hatar = cel_ertekek[y as usize * roi_szel + x as usize];
+                    for csatorna in 0..3 {
+                        osszeg[csatorna] += hatar[csatorna];
+                    }
                 }
             }
+            jobb_oldal.push(osszeg);
         }
-        jobb_oldal.push(osszeg);
     }
     // Túlrelaxált Gauss-Seidel iteráció, váltakozó bejárási iránnyal.
-    let omega =
-        (2.0 / (1.0 + (std::f64::consts::PI / (2.0 * sugar as f64 + 1.0)).sin())).clamp(1.0, 1.95);
-    let max_iteracio = (60_000_000_usize / pontok.len().max(1)).clamp(50, 3000);
+    let nagyobb = roi_szel.max(roi_mag) as f64;
+    let omega = (2.0 / (1.0 + (std::f64::consts::PI / nagyobb).sin())).clamp(1.0, 1.95);
+    let max_iteracio = (60_000_000_usize / ertekek.len().max(1)).clamp(50, 5000);
     for iteracio in 0..max_iteracio {
         let mut legnagyobb_valtozas = 0.0_f64;
         let forditva = iteracio % 2 == 1;
-        for lepes in 0..pontok.len() {
+        for lepes in 0..ertekek.len() {
             let index = if forditva {
-                pontok.len() - 1 - lepes
+                ertekek.len() - 1 - lepes
             } else {
                 lepes
             };
-            let (x, y) = pontok[index];
+            let (i, j) = (index % belso_szel, index / belso_szel);
             let mut osszeg = jobb_oldal[index];
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let szomszed = szomszed_sorszam(x + dx, y + dy);
-                if szomszed >= 0 {
-                    let szomszed_ertek = ertekek[szomszed as usize];
+            for (dx, dy) in [(1_i64, 0_i64), (-1, 0), (0, 1), (0, -1)] {
+                let (x, y) = (i as i64 + dx, j as i64 + dy);
+                if x >= 0 && y >= 0 && (x as usize) < belso_szel && (y as usize) < belso_mag {
+                    let szomszed = ertekek[y as usize * belso_szel + x as usize];
                     for csatorna in 0..3 {
-                        osszeg[csatorna] += szomszed_ertek[csatorna];
+                        osszeg[csatorna] += szomszed[csatorna];
                     }
                 }
             }
@@ -255,18 +251,30 @@ fn folt_alkalmazasa(kep: &image::RgbImage, folt: &Folt) -> image::RgbImage {
                 legnagyobb_valtozas = legnagyobb_valtozas.max(valtozas.abs());
             }
         }
-        if legnagyobb_valtozas < 0.02 {
+        if legnagyobb_valtozas < 0.002 {
             break;
         }
     }
-    // Csak a megoldott téglalap íródik, a megoldás értékeivel.
+    // Csak a kivágott rész pontja íródik, csonkolt értékkel.
     let mut eredmeny = kep.clone();
-    for (index, &(x, y)) in pontok.iter().enumerate() {
-        // A mért kimenet a megoldást csonkolja: ahol a megoldás a cél
-        // eredeti értéke, ott eggyel kisebb érték íródik.
-        let pixel =
-            ertekek[index].map(|csatorna| (csatorna - 0.001).trunc().clamp(0.0, 255.0) as u8);
-        eredmeny.put_pixel(x as u32, y as u32, image::Rgb(pixel));
+    for j in 0..belso_mag {
+        for i in 0..belso_szel {
+            let vagas_x = roi_x0 + i as i64 + 1 - parna;
+            let vagas_y = roi_y0 + j as i64 + 1 - parna;
+            if vagas_x >= 0
+                && vagas_y >= 0
+                && vagas_x < vagas_x1 - vagas_x0
+                && vagas_y < vagas_y1 - vagas_y0
+            {
+                let pixel = ertekek[j * belso_szel + i]
+                    .map(|csatorna| csatorna.trunc().clamp(0.0, 255.0) as u8);
+                eredmeny.put_pixel(
+                    (vagas_x0 + vagas_x) as u32,
+                    (vagas_y0 + vagas_y) as u32,
+                    image::Rgb(pixel),
+                );
+            }
+        }
     }
     eredmeny
 }
@@ -409,14 +417,16 @@ mod tesztek {
         }
         let mezo = |ertek: f64| (ertek * 65536.0).round() as u32;
         // (cél, forrás, sugár, középpont, megváltozott, összeg)
+        // A hármas és négyes sugárnál a PicasaPy képpontjai
+        // 1 szinttel térnek el az eredetitől (#740).
         type Eset = ((i32, i32), (i32, i32), i32, [i32; 3], i32, i64);
         let esetek: [Eset; 13] = [
             ((48, 36), (25, 30), 12, [96, 174, 72], 438, 2_227_608),
             ((4, 36), (47, 30), 12, [79, 159, 90], 314, 2_228_330),
             ((60, 36), (5, 30), 12, [96, 167, 57], 309, 2_226_540),
             ((48, 36), (25, 30), 6, [97, 186, 63], 81, 2_227_625),
-            ((48, 36), (25, 30), 3, [82, 173, 79], 9, 2_227_714),
-            ((48, 36), (25, 30), 4, [81, 173, 79], 21, 2_227_688),
+            ((48, 36), (25, 30), 3, [82, 173, 79], 0, 2_227_714),
+            ((48, 36), (25, 30), 4, [81, 173, 79], 0, 2_227_688),
             ((48, 36), (25, 30), 2, [82, 174, 80], 0, 2_227_732),
             ((2, 2), (40, 40), 5, [96, 140, 83], 36, 2_227_668),
             ((95, 71), (50, 30), 8, [70, 141, 88], 49, 2_227_755),
@@ -551,9 +561,9 @@ mod tesztek {
             }
         }
         let atlag = osszeg as f64 / 135.0;
-        // Mért érték: legnagyobb 12, átlag 2,46 szint.
-        assert!(legnagyobb <= 13, "legnagyobb eltérés: {legnagyobb}");
-        assert!(atlag <= 2.6, "átlagos eltérés: {atlag}");
+        // Mért érték: legnagyobb 0, átlag 0 szint (#740).
+        assert!(legnagyobb <= 2, "legnagyobb eltérés: {legnagyobb}");
+        assert!(atlag <= 0.2, "átlagos eltérés: {atlag}");
         // A felső sorban legalább öt képpont változik, ahogy a PicasaPyban
         // nyolc; a soron kívül a befoglalón túl semmi nem változik.
         let felso = (0..96_u32)
@@ -566,10 +576,8 @@ mod tesztek {
     #[test]
     fn a_negy_eset_kepepontonkent_a_picasapy_kimenetehez_kozeli() -> Result<(), String> {
         // Esetek PicasaPyval mérve (OpenCV 5.1.0). A PicaRust és a
-        // PicasaPy mért eltérése (legnagyobb és átlag): közép 5 és
-        // 1,01; szel_cel 9 és 1,55; szel_forras 13 és 2,28;
-        // kis_ecset 6 és 1,32; nagy_forras_szel 18 és 3,69. A határ
-        // minden esetben a mért érték fölött, szűken áll.
+        // PicasaPy mért eltérése legfeljebb 1 szint minden esetben,
+        // a határ ehhez szűkül (#740).
         fn tri(i: i32, p: i32) -> i32 {
             ((i % p) - p / 2).abs()
         }
@@ -768,16 +776,8 @@ mod tesztek {
                 atlag < erintetlen_atlag,
                 "{nev}: átlag {atlag:.2}, érintetlen {erintetlen_atlag:.2}, legnagyobb {legnagyobb}"
             );
-            // Nagy sugarú forrásszél érintetlen átlaga 4,19.
-            let (max_hatar, atlag_hatar) = match nev {
-                "közép" => (6, 1.2),
-                "szel_cel" => (10, 1.8),
-                "szel_forras" => (14, 2.5),
-                "kis_ecset" => (7, 1.5),
-                _ => (19, 3.8),
-            };
             assert!(
-                legnagyobb <= max_hatar && atlag <= atlag_hatar,
+                legnagyobb <= 2 && atlag <= 0.2,
                 "{nev}: legnagyobb eltérés {legnagyobb}, átlag {atlag:.2}"
             );
             // A befoglalón kívül semmi nem változik.

@@ -137,6 +137,8 @@ impl Kezelo {
             self.duplikatum_esemeny(app, esemeny);
         }
         self.duplikatum.utem(app);
+        self.duplikatum
+            .kijeloles_kovetese(app, &self.allapot.borrow(), &self.kijeloles);
         // az induló betöltés közben a csere eldobná a még sorban álló mappákat
         if !self.mappa_sor.is_empty() {
             return;

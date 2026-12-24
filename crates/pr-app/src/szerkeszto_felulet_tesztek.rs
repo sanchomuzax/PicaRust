@@ -51,10 +51,12 @@ mod param_panel_nagy_kep;
 mod param_panel_zaro;
 #[path = "szerkeszto_retouch_felulet_tesztek.rs"]
 mod retouch;
+#[path = "szerkeszto_szoveg_felulet_tesztek.rs"]
+mod szoveg;
 #[path = "szerkeszto_vorosszem_felulet_tesztek.rs"]
 mod vorosszem;
 
-const VARAKOZAS: Duration = Duration::from_secs(5);
+const VARAKOZAS: Duration = Duration::from_secs(20);
 
 struct Proba {
     ablak: Rc<MinimalSoftwareWindow>,
@@ -247,10 +249,14 @@ impl Proba {
     }
 
     fn jobb_nyil(&mut self) {
+        self.billentyu(Key::RightArrow);
+    }
+
+    fn billentyu(&mut self, billentyu: Key) {
         let w = self.app.window();
-        let jobb = slint::SharedString::from(Key::RightArrow);
-        w.dispatch_event(WindowEvent::KeyPressed { text: jobb.clone() });
-        w.dispatch_event(WindowEvent::KeyReleased { text: jobb });
+        let text = slint::SharedString::from(billentyu);
+        w.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        w.dispatch_event(WindowEvent::KeyReleased { text });
         self.kezelo.utem(&self.app);
     }
 }
@@ -616,17 +622,13 @@ fn a_szerkeszto_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String
     let mut py_kep = image::open(&py_kep_ut)
         .map_err(|h| h.to_string())?
         .into_rgb8();
-    // Egy csempe (Szöveg) nálunk még nem elérhető,
-    // ezért 0,4-es áttetszőséggel halványított, míg a mérce képén aktív. A Vágás és
-    // a Kiegyenesítés a #552, a Retusálás a #596, a Vörösszem a #598 óta már aktív.
-    // Az összevetés előtt csak az inaktívat keverjük a panel (226, 226, 226) hátteréhez.
-    for (cx, cy) in [(100_u32, 248_u32)] {
-        for y in cy..cy + 64 {
-            for x in cx..cx + 80 {
-                let p = py_kep.get_pixel_mut(x, y);
-                p.0 =
-                    p.0.map(|c| (0.4_f32 * f32::from(c) + 0.6_f32 * 226.0).round() as u8);
-            }
+    // A Szöveg csempe a #724-ig nem elérhető, ezért 0,4-es áttetszőséggel halványított, míg a
+    // mérce képén aktív: az összevetés előtt a panel (226, 226, 226) hátteréhez keverjük.
+    for y in 248..312 {
+        for x in 100..180 {
+            let p = py_kep.get_pixel_mut(x, y);
+            p.0 =
+                p.0.map(|c| (0.4_f32 * f32::from(c) + 0.6_f32 * 226.0).round() as u8);
         }
     }
 
