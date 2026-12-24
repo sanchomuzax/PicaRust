@@ -44,6 +44,7 @@ pub mod kijeloles;
 // A modell nyilvános, felülettől független API-ja a következő bekötő munkához kell.
 pub mod mappafa;
 pub mod mappakezelo_megerosites;
+mod mappakezelo_utvonalak;
 // A mappalista nézetmenüjének felület és lemez nélküli modellje (#324).
 pub mod mappalista_nezet;
 pub mod mappapanel_megerosites;
@@ -175,14 +176,17 @@ mod felulet_generalt {
     slint::include_modules!();
 }
 
+#[cfg(test)]
+use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
     HelyiMenuAllapot, HibasavAllapot, HisztogramAllapot, IdorendAllapot, IdorendPont,
     KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MenuAllapot,
     MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
-    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegMenuAllapot, TarsitasAllapot,
-    UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat,
+    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
+    VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

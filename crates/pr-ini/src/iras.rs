@@ -264,6 +264,21 @@ impl IniDocument {
         dokumentum_ujraepit(self.encoding, self.bom, bevezeto, szakaszok)
     }
 
+    /// Új dokumentum, amelyben a `regi` szakasz a helyén, a soraival együtt az `uj` nevet kapja
+    /// (PicasaPy `document.py`, `with_renamed_section`). Ha nincs ilyen szakasz, változatlan; az
+    /// `uj` néven korábban álló másik szakasz kiesik.
+    pub fn szakasz_atnevezve(&self, regi: &str, uj: &str) -> Result<Self, IniError> {
+        let Some(index) = self.szakasz_indexe(regi) else {
+            return Ok(self.clone());
+        };
+        let mut szakaszok = szakaszok_gyujtese(self);
+        szakaszok[index].fejlec_szoveg = format!("[{uj}]");
+        if let Some(masik) = self.szakasz_indexe(uj).filter(|masik| *masik != index) {
+            szakaszok.remove(masik);
+        }
+        dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
+    }
+
     /// Új dokumentum a megnevezett szakasz nélkül; ha nincs ilyen, változatlan.
     pub fn szakasz_torolve(&self, nev: &str) -> Result<Self, IniError> {
         let Some(index) = self.szakasz_indexe(nev) else {
@@ -511,6 +526,14 @@ pub fn szakasz_atvitel(
 ) -> Result<bool, SzakaszHiba> {
     if !van_szakasz(forras_ini, forras_nev).map_err(SzakaszHiba::CelIras)? {
         return Ok(false);
+    }
+    if forras_ini == cel_ini {
+        // átnevezés ugyanabban a mappában: egyetlen írás, így a `.bak` az eredeti állapot
+        dokumentum_frissit(cel_ini, true, |ini| {
+            ini.szakasz_atnevezve(forras_nev, cel_nev)
+        })
+        .map_err(SzakaszHiba::CelIras)?;
+        return Ok(true);
     }
     dokumentum_frissit(cel_ini, true, |cel| {
         // minden próbálkozásnál frissen olvasva: a párhuzamos író módosítása is átmegy

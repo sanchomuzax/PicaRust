@@ -1,9 +1,11 @@
 //! Windows-útvonalas tárolt állapot-keresés (#662).
 
-use super::{tarolt_allapot, Kezelo};
+use super::{tar::SorAdat, tarolt_allapot, Kezelo};
 use crate::mappakezelo_megerosites::{Munkamenet, Tarolt};
 use pr_scan::mappakezelo::ScanAllapot;
 use pr_scan::scanlist::ScanList;
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model};
 use std::path::PathBuf;
 
 #[test]
@@ -57,5 +59,74 @@ fn a_windowsos_tarolt_allapot_a_feluleten_es_az_arc_kapcsolon_is_megtalalhato_66
         ScanAllapot::Egyszer,
         "az egyszeri tárolt útvonal alakja a Windowsos felületi úttal egyezzen"
     );
+    Ok(())
+}
+
+/// A Windows-alakú, kis- és nagybetűben/perjelben eltérő egyszeri gyökér almappája valódi UI-kattintással is egyszeri marad.
+#[test]
+fn a_windowsos_egyszeri_almappa_ikonja_kattintassal_latszik_695() -> Result<(), String> {
+    let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+    let gyoker = r"C:\Users\Felhasználó\Pictures\Egyszer";
+    let almappa = r"c:/users/felhasználó/pictures/egyszer/Almappa";
+    let kezelo =
+        Kezelo::bekot_tesztgyokerekkel(&app, PathBuf::from(gyoker), PathBuf::new(), Vec::new());
+    {
+        let mut kezelo = kezelo.borrow_mut();
+        kezelo.scanlista = ScanList {
+            scanned: vec![gyoker.to_owned()],
+            excluded: Vec::new(),
+            included: Vec::new(),
+        };
+        kezelo.munkamenet = Some(Munkamenet::nyit(&[], &[], &[]));
+        kezelo.sorok = vec![SorAdat {
+            nev: "Almappa".to_owned(),
+            ut: almappa.to_owned(),
+            ikon: "",
+            melyseg: 1,
+            van_gyerek: false,
+            nyitva: false,
+            gyerekek_betoltve: true,
+            betoltes: false,
+            gyerekek: Vec::new(),
+        }];
+        kezelo.kijelolt = almappa.to_owned();
+        kezelo.nyitva = true;
+        kezelo.frissit_felulet(&app);
+    }
+    assert_eq!(
+        app.get_mappakezelo_sorok()
+            .row_data(0)
+            .ok_or("hiányzik a Windows-alakú almappa sora")?
+            .allapot,
+        "once",
+        "a képtárban szereplő almappa ne piros X-szel induljon"
+    );
+
+    // a kattintás előtt kizárt: az "egyszer" állapotot csak a kattintás állíthatja vissza
+    {
+        let mut kezelo = kezelo.borrow_mut();
+        kezelo.munkamenet =
+            Some(Munkamenet::nyit(&[], &[], &[]).valassz(almappa, ScanAllapot::Kizar));
+        kezelo.frissit_felulet(&app);
+    }
+    assert_eq!(app.get_mappakezelo_kijelolt_allapot(), "none");
+
+    let hely = LogicalPosition::new(
+        app.get_mappakezelo_egyszer_x(),
+        app.get_mappakezelo_egyszer_y(),
+    );
+    let gomb = PointerEventButton::Left;
+    app.window()
+        .dispatch_event(WindowEvent::PointerMoved { position: hely });
+    app.window().dispatch_event(WindowEvent::PointerPressed {
+        position: hely,
+        button: gomb,
+    });
+    app.window().dispatch_event(WindowEvent::PointerReleased {
+        position: hely,
+        button: gomb,
+    });
+    slint::platform::update_timers_and_animations();
+    assert_eq!(app.get_mappakezelo_kijelolt_allapot(), "once");
     Ok(())
 }

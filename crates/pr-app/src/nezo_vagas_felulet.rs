@@ -16,6 +16,9 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+#[path = "szerkeszto_szoveg_felulet.rs"]
+pub(super) mod szoveg;
+
 /// A panelen kiválasztott képarány a PicasaPy `currentAspect` képlete szerint; 0 a Kézi.
 pub(super) fn aktualis_arany(app: &AppWindow, szerkeszto: &Szerkeszto) -> f64 {
     let vagas = app.global::<VagasAllapot>();
@@ -54,6 +57,21 @@ pub(super) fn vagas_allapot_szinkron(
     } else {
         szerkeszto.javaslat_kerese();
         vagas.set_javaslatok(Rc::new(VecModel::default()).into());
+    }
+    // Lapozás után a nyitva maradt Vörösszem az új képen indul újra,
+    // ahogy a PicasaPy enterRedeyeTool hívása képváltáskor: a mentett
+    // kézi régiók a pufferbe kerülnek, az automatikus keresés lefut,
+    // ini nem íródik. Más hívóknál az eszköz nem Vörösszem, így ez
+    // csak a képbetöltés utáni szinkronban fut le.
+    if szerkeszto.aktiv_eszkoz() == "redeye" {
+        let keres = szerkeszto.vorosszem_nyitas();
+        let lanc = szerkeszto.lanc().to_owned();
+        match (munkas, szerkeszto.kep_id(), szerkeszto.elonezet()) {
+            (Some(munkas), Some(id), Some(eredeti)) => {
+                vorosszem_keres_inditasa(app, szerkeszto, munkas, id, eredeti, keres, lanc);
+            }
+            _ => vorosszem_szinkron(app, szerkeszto),
+        }
     }
 }
 
@@ -109,6 +127,35 @@ pub(super) fn javaslatok_erkeztek(
         .collect();
     app.global::<VagasAllapot>()
         .set_javaslatok(Rc::new(VecModel::from(lista)).into());
+}
+
+/// Az automatikus vörösszem-keresés eredménye: új lánc esetén újrarajzolja a képet.
+pub(super) fn vorosszem_auto_kesz(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    munkas: Option<&SzerkesztoMunkas>,
+    sorszam: u64,
+    eredmeny: crate::szerkeszto_munkas::VorosszemAutoEredmeny,
+) {
+    let Some(lanc) = szerkeszto.vorosszem_auto_eredmeny(sorszam, eredmeny) else {
+        return;
+    };
+    if let (Some(munkas), Some(id), Some(elonezet)) =
+        (munkas, szerkeszto.kep_id(), szerkeszto.elonezet())
+    {
+        let verzio = szerkeszto.verzio();
+        let crop = szerkeszto.crop().map(str::to_owned);
+        app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+        vorosszem_szinkron(app, szerkeszto);
+        munkas.render(id, verzio, elonezet, lanc, crop);
+    }
+}
+
+/// Szerkeszthető forrás nélküli képen (videó, olvashatatlan fájl) bezárja a nyitott eszközt.
+pub(super) fn forras_nelkuli_megse(app: &AppWindow, szerkeszto: &mut Szerkeszto) {
+    szerkeszto.eszkoz_bezarasa_forras_nelkul();
+    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+    vorosszem_szinkron(app, szerkeszto);
 }
 
 /// A Vörösszem puffer állapotát a Slint globális objektumba másolja: a panel
@@ -415,6 +462,9 @@ pub(super) fn esemeny_kezelese(
             let lanc = sz.lanc().to_owned();
             vorosszem_elonezet(app, &sz, munkas, id, eredeti, lanc);
             Some(false)
+        }
+        _ if muvelet == "text" || muvelet.starts_with("text-") => {
+            szoveg::esemeny(app, a, szerkeszto, munkas, id, muvelet, ertek)
         }
         _ => None,
     }

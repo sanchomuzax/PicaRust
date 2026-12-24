@@ -1,8 +1,12 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
 //! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség,
-//! EXIF/XMP/IPTC átvitel. Következő: beleégetés, vízjel, párbeszéd, mezőfrissítés.
+//! EXIF/XMP/IPTC átvitel, a szerkesztések beégetése (#737). Következő: vízjel,
+//! párbeszéd, mezőfrissítés.
 
-use image::{codecs::jpeg::JpegEncoder, RgbImage};
+use image::{codecs::jpeg::JpegEncoder, imageops, RgbImage};
+use pr_ini::mezok::photo_fields;
+use pr_ini::IniDocument;
+use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -112,7 +116,16 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
         .extension()
         .map(|k| k.to_string_lossy().to_lowercase());
     let kiterj = kiterj.unwrap_or_default();
-    let masolhato = (kiterj == "jpg" || kiterj == "jpeg") && b.max_meret.is_none();
+    let szerkesztes = szerkesztes(forras)?;
+    // Nincs mit beégetni (se lánc, se forgatás, se tükrözés, se átméretezés,
+    // se vízjel): a PicasaPy `_is_noop_copy` ága bájthűen másol, az EXIF-et
+    // sem frissíti. Nem üres nyers láncnál akkor is újrakódol, ha a
+    // renderelés minden tagot kihagy.
+    let masolhato = (kiterj == "jpg" || kiterj == "jpeg")
+        && b.max_meret.is_none()
+        && szerkesztes.lanc.is_empty()
+        && szerkesztes.forgatas.is_multiple_of(4)
+        && szerkesztes.tukrozes & 0b11 == 0;
     if masolhato {
         // a sérült forrás így is hibás lesz, de a célba az eredeti bájtok mennek
         pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
@@ -120,7 +133,7 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
         masol(forras, &cel_ut)?;
         return Ok(cel_ut);
     }
-    let mut kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+    let mut kep = renderelt(forras, &szerkesztes)?;
     if let Some(max) = b.max_meret {
         let (szel, mag) = kep.dimensions();
         let leghosszabb = szel.max(mag);
@@ -133,12 +146,87 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
     let mut puffer = Vec::new();
     let mut kodo = JpegEncoder::new_with_quality(&mut puffer, b.fokozat.minoseg());
     kodo.encode_image(&kep).map_err(|e| e.to_string())?;
-    let puffer = metaadat::atvisz(forras, puffer);
+    let puffer = metaadat::atvisz(forras, puffer, true);
     let cel_ut = egyedi_cel(cel, &torzs, "jpg");
     atomikusan(&cel_ut, |fajl| {
         fajl.write_all(&puffer).map_err(|e| e.to_string())
     })?;
     Ok(cel_ut)
+}
+
+/// A kép ini-beli szerkesztése: nyers `filters=` lánc, `crop=` kulcs,
+/// forgatás negyedfordulatokban és tükrözés. A PicasaPy ezeket az
+/// indexből kapja elemenként, a `crop=` kulcsot az ini-ből olvassa; itt az
+/// ini az egyetlen forrás, mert a hívó még nem ad át mezőket.
+struct Szerkesztes {
+    lanc: String,
+    crop: Option<String>,
+    forgatas: u32,
+    tukrozes: u8,
+}
+
+/// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
+/// ini-nél a kép hibás lesz, mert a szerkesztések nélkül kiírt másolat
+/// némán mást adna, mint amit a felhasználó lát.
+fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
+    let ures = Szerkesztes {
+        lanc: String::new(),
+        crop: None,
+        forgatas: 0,
+        tukrozes: 0,
+    };
+    let (Some(mappa), Some(nev)) = (forras.parent(), forras.file_name().and_then(|n| n.to_str()))
+    else {
+        return Ok(ures);
+    };
+    let ini_ut = [".picasa.ini", "Picasa.ini"]
+        .iter()
+        .map(|n| mappa.join(n))
+        .find(|ut| ut.exists());
+    let Some(ini_ut) = ini_ut else {
+        return Ok(ures);
+    };
+    let dokumentum = std::fs::read(&ini_ut)
+        .map_err(|e| e.to_string())
+        .and_then(|bajtok| IniDocument::parse(&bajtok).map_err(|e| e.to_string()))
+        .map_err(|e| {
+            format!(
+                "a kép szerkesztései nem olvashatók ({}): {e}",
+                ini_ut.display()
+            )
+        })?;
+    let mezok = photo_fields(&dokumentum, nev);
+    Ok(Szerkesztes {
+        lanc: mezok.filters.unwrap_or_default().to_owned(),
+        crop: dokumentum
+            .section(nev)
+            .and_then(|s| s.get("crop"))
+            .map(str::to_owned),
+        forgatas: mezok.rotate_steps,
+        tukrozes: mezok.flip_flags,
+    })
+}
+
+/// A szerkesztések beégetése a PicasaPy `render_photo_pixels` sorrendjében:
+/// előbb a `filters=` lánc a `crop=` kulccsal, utána a
+/// tükrözés, végül a negyedfordulat. A dekódolás az
+/// EXIF-tájolást alkalmazza. Hibás lánctag kimarad, az export nem áll le.
+fn renderelt(forras: &Path, szerkesztes: &Szerkesztes) -> Result<RgbImage, String> {
+    let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+    let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
+    let mut kep = alkalmaz_vagassal(&lepesek, &kep, 1.0);
+    if szerkesztes.tukrozes & 1 != 0 {
+        imageops::flip_horizontal_in_place(&mut kep);
+    }
+    if szerkesztes.tukrozes & 2 != 0 {
+        imageops::flip_vertical_in_place(&mut kep);
+    }
+    Ok(match szerkesztes.forgatas % 4 {
+        1 => imageops::rotate90(&kep),
+        2 => imageops::rotate180(&kep),
+        3 => imageops::rotate270(&kep),
+        _ => kep,
+    })
 }
 
 /// Területátlagolásos kicsinyítés (cv2 `INTER_AREA`): területarányos átlag, nem egész arányra is.
@@ -166,7 +254,7 @@ fn terulet_atmeretez(kep: &RgbImage, uj_szel: u32, uj_mag: u32) -> RgbImage {
 /// A kódolt JPEG a forrás fényképezőgép-adataival, 1-es tájolással (az importálás kicsinyített
 /// másolatához is).
 pub(crate) fn metaadat_atvitele(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
-    metaadat::atvisz(forras, kodolt)
+    metaadat::atvisz(forras, kodolt, false)
 }
 
 /// Írás ütközésmentes ideiglenes fájlon át (`create_new`), kemény hivatkozással véglegesítve.

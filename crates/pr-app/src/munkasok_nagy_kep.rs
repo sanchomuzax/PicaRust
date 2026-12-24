@@ -1,10 +1,11 @@
 //! A néző nagy képének háttérben történő dekódolása.
 
-use super::{belyegkep, kepterulet, Eredmeny, Foto};
+use super::{belyegkep, kepterulet, Eredmeny, Foto, SzovegBetoltes};
 use crate::belyeg_szerkesztes::Szerkesztesek;
 use crate::hisztogram::nagy_hisztogram_kuldese;
 use crate::naplo;
 use crate::szerkeszto::Elonezet;
+use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegErtek};
 use std::path::Path;
 use std::sync::mpsc::Sender;
 
@@ -26,6 +27,37 @@ pub(crate) fn dekodolt_forras(ut: &Path, cel: (u32, u32)) -> Result<Elonezet, St
         belyegkep::kicsinyit(kep, cel_szel, cel_mag),
         ut,
     ))
+}
+
+/// A kép mentett szövegblokkjai és képaláírása. Olvashatatlan ini-nél üres és hibás: az Alkalmaz
+/// ilyenkor tiltott.
+fn szoveg_betoltes(ut: &Path) -> SzovegBetoltes {
+    let ures = |hibas| SzovegBetoltes {
+        blokkok: Vec::new(),
+        aktiv: false,
+        hibas,
+        felirat: String::new(),
+    };
+    let Some((mappa, nev)) = ut.parent().zip(ut.file_name()) else {
+        return ures(false);
+    };
+    let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")) else {
+        return ures(true);
+    };
+    let Some(szakasz) = dokumentum.section(&nev.to_string_lossy()) else {
+        return ures(false);
+    };
+    let (blokkok, hibas) = match szakasz.get("text").map(SzovegErtek::ertelmez) {
+        Some(SzovegErtek::Blokkok(blokkok)) => (blokkok, false),
+        Some(SzovegErtek::Hibas(_)) => (Vec::new(), true),
+        None => (Vec::new(), false),
+    };
+    SzovegBetoltes {
+        blokkok,
+        aktiv: aktiv_ertelmezese(szakasz.get("textactive")),
+        hibas,
+        felirat: szakasz.get("caption").unwrap_or_default().to_owned(),
+    }
 }
 
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
@@ -64,7 +96,8 @@ pub fn nagy_kep(
             }
         };
         let forgatas = Szerkesztesek::uj().olvas(&foto.ut).forgatas();
-        let forras = dekodolt_forras(&foto.ut, forras_doboz(cel, forgatas))
+        let doboz = kepterulet::vagott_doboz(forras_doboz(cel, forgatas), &lanc, crop.as_deref());
+        let forras = dekodolt_forras(&foto.ut, doboz)
             .map_err(|hiba| naplo(&format!("képnyitási hiba: {hiba}")));
         let (kep, eredeti, figyelmeztetes) = match forras {
             Ok(elonezet) => {
@@ -83,6 +116,11 @@ pub fn nagy_kep(
             .map(crate::hisztogram::Hisztogram::szamol)
             .map(|hisztogram| hisztogram.kep());
         let hisztogram_foto = foto.clone();
+        // a függő szerkesztés-mentés a feliratot nem érinti: az előző képé soha nem maradhat kint
+        let _ = ki.send(Eredmeny::SzovegBetoltes {
+            foto: foto.ut.clone(),
+            betoltes: szoveg_betoltes(&foto.ut),
+        });
         // ha a program közben bezárult, nincs kinek küldeni
         let elment = ki
             .send(Eredmeny::Nagy {
