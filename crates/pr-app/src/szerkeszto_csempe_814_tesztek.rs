@@ -30,7 +30,7 @@ fn a_szoveg_csempe_alapbol_kattinthato_es_a_panelt_nyitja_814() -> Result<(), St
         std::io::stdout()
             .write_all(sor.as_bytes())
             .map_err(|h| h.to_string())?;
-        // ellenpróba: a kikapcsolt (40%-os, panelszürkébe mosott) csempe messzebb van a mérétől
+        // ellenpróba: a kikapcsolt, a panel szürkéjébe halványított csempe távolabb áll a mércétől
         let halvany = RgbImage::from_fn(80, 64, |x, y| {
             let p = merce.get_pixel(x, y);
             Rgb(p
