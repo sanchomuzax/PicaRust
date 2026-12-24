@@ -159,10 +159,17 @@ impl DiaPad {
     fn pumpal_kepeket(&self) {
         let _ = self.var();
         while let Ok(eredmeny) = self.be.try_recv() {
-            if let Eredmeny::DiavetitesKep { ut, kep } = eredmeny {
-                self.kezelo
+            match eredmeny {
+                Eredmeny::DiavetitesKep { ut, kep } => {
+                    self.kezelo
+                        .borrow_mut()
+                        .kep_erkezett(&self.proba.app, &ut, kep)
+                }
+                Eredmeny::SzovegBetoltes { foto, betoltes } => self
+                    .kezelo
                     .borrow_mut()
-                    .kep_erkezett(&self.proba.app, &ut, kep);
+                    .szoveg_erkezett(&self.proba.app, &foto, betoltes),
+                _ => {}
             }
         }
     }
@@ -670,6 +677,112 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
         return Err(hibak.join("; "));
     }
 
+    let _ = std::fs::remove_dir_all(&alap);
+    Ok(())
+}
+
+/// A mentett felirat a dián is látszik (#724), valódi ini-fájlból, valódi billentyűvel.
+#[test]
+fn a_mentett_felirat_a_diavetitesten_is_latszik() -> Result<(), String> {
+    use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};
+    let alap = std::env::temp_dir().join(format!("picarust-724-dia-{}", std::process::id()));
+    let mappa = alap.join("nyar");
+    std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    // Bal fele piros, jobb fele kék: a vágás után csak a kék látszhat.
+    let kepek = [
+        image::RgbImage::from_fn(600, 400, |x, _| {
+            image::Rgb(if x < 300 { [170, 60, 90] } else { [40, 80, 90] })
+        }),
+        image::RgbImage::from_pixel(600, 400, image::Rgb([60, 140, 90])),
+        image::RgbImage::from_pixel(600, 400, image::Rgb([120, 120, 120])),
+    ];
+    for (id, kep) in kepek.iter().enumerate() {
+        kep.save(mappa.join(format!("kep-{id}.png")))
+            .map_err(|h| h.to_string())?;
+    }
+    let mut blokk = SzovegBlokk::uj("Nyári emlék".into(), 0.1, 0.1);
+    blokk.meret = 96.0 / 360.0;
+    let szoveg = sorosit(&[blokk]);
+    // Elforgatott, piros körvonal felirat a harmadik diára.
+    let forgatott = sorosit(&[SzovegBlokk {
+        meret: 48.0 / 360.0,
+        forgatas: std::f64::consts::FRAC_PI_2,
+        korvonal_argb: 0xffff_0000,
+        korvonal_vastagsag: 1.0,
+        ..SzovegBlokk::uj("Nyári".into(), 0.45, 0.35)
+    }]);
+    let ini = format!("[kep-0.png]\ncrop=rect64(80000000ffffffff)\ntext={szoveg}\ntextactive=1\n[kep-1.png]\nrotate=rotate(1)\ntext={szoveg}\ntextactive=1\n[kep-2.png]\ntext={forgatott}\ntextactive=1\n");
+    std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
+    let pad = DiaPad::uj(3)?;
+    for (id, foto) in pad.allapot.borrow_mut().fotok.iter_mut().enumerate() {
+        foto.ut = mappa.join(format!("kep-{id}.png"));
+    }
+    let sulypont = |kep: &[Rgb8Pixel]| {
+        let feher: Vec<(usize, usize)> = (0..250)
+            .flat_map(|y| (200..800).map(move |x| (x, y)))
+            .filter(|&(x, y)| kep[y * SZELES + x].r > 240 && kep[y * SZELES + x].g > 240)
+            .collect();
+        let atlag = |f: fn(&(usize, usize)) -> usize| {
+            feher.iter().map(f).sum::<usize>() / feher.len().max(1)
+        };
+        (feher.len(), atlag(|p| p.0), atlag(|p| p.1))
+    };
+    let varj = |pad: &DiaPad, kesz: &dyn Fn(&[Rgb8Pixel]) -> bool| {
+        let mut kep = pad.var();
+        let mut kor = 0;
+        while !kesz(&kep) && kor < 40 {
+            kor += 1;
+            pad.pumpal_kepeket();
+            kep = pad.var();
+        }
+        kep
+    };
+    pad.gyors_billentyu("Ctrl+4")?;
+    let kep = varj(&pad, &|k| sulypont(k).0 > 200);
+    let (db, cx, cy) = sulypont(&kep);
+    assert!(
+        db > 200 && (280..460).contains(&cx) && (40..160).contains(&cy),
+        "vágott dia: {db}, {cx},{cy}"
+    );
+    let bal = kep[340 * SZELES + 260];
+    assert!(bal.b > 60 && bal.r < 90, "vágott dia bal széle: {bal:?}");
+    pad.gyors_billentyu("Right")?;
+    let kep = varj(&pad, &|k| sulypont(k).0 > 200);
+    let (db, cx, cy) = sulypont(&kep);
+    assert!(
+        db > 200 && (300..480).contains(&cx) && (40..160).contains(&cy),
+        "forgatott dia: {db}, {cx},{cy}"
+    );
+    let bal = kep[340 * SZELES + 260];
+    assert!(
+        bal.r < 40 && bal.g < 40 && bal.b < 40,
+        "forgatott dia bal széle: {bal:?}"
+    );
+    // A blokk forgatása és körvonal vastagsága is eljut a diára.
+    pad.gyors_billentyu("Right")?;
+    let piros_e = |p: &Rgb8Pixel| p.r > 240 && p.g < 60 && p.b < 60;
+    let kep = varj(&pad, &|k| k.iter().filter(|p| piros_e(p)).count() > 100);
+    let pontok: Vec<(usize, usize, bool)> = (0..MAGAS)
+        .flat_map(|y| (0..SZELES).map(move |x| (x, y)))
+        .filter_map(|(x, y)| {
+            let p = kep[y * SZELES + x];
+            (piros_e(&p) || (p.r > 240 && p.g > 240)).then_some((x, y, piros_e(&p)))
+        })
+        .collect();
+    let piros = pontok.iter().filter(|p| p.2).count();
+    assert!(piros > 100, "a körvonal piros képpontjai: {piros}");
+    let hatar = |f: fn(&(usize, usize, bool)) -> usize, g: fn(usize, usize) -> usize| {
+        pontok.iter().map(f).reduce(g).unwrap_or(0)
+    };
+    let (x0, x1) = (hatar(|p| p.0, usize::min), hatar(|p| p.0, usize::max));
+    let (y0, y1) = (hatar(|p| p.1, usize::min), hatar(|p| p.1, usize::max));
+    assert!(y1 - y0 > x1 - x0 + 80, "befoglaló: {}x{}", x1 - x0, y1 - y0);
+    assert!(
+        (300..700).contains(&((x0 + x1) / 2)) && (150..550).contains(&((y0 + y1) / 2)),
+        "közép: {},{}",
+        (x0 + x1) / 2,
+        (y0 + y1) / 2
+    );
     let _ = std::fs::remove_dir_all(&alap);
     Ok(())
 }

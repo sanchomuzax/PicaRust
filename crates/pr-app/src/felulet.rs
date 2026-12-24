@@ -397,6 +397,15 @@ impl Kezelo {
         erintett: &mut BTreeSet<usize>,
         uj_mappak: &mut Vec<Mappa>,
     ) -> bool {
+        // Diavetítés közben a mentett felirat a diára íródik (#724).
+        if self.diavetites.borrow().nyitva() {
+            if let Eredmeny::SzovegBetoltes { foto, betoltes } = eredmeny {
+                self.diavetites
+                    .borrow_mut()
+                    .szoveg_erkezett(app, &foto, betoltes);
+                return false;
+            }
+        }
         let Some(eredmeny) = nezo_felulet::feldolgoz_eredmenyt(
             app,
             &self.allapot,
