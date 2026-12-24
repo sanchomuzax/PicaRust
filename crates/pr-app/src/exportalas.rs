@@ -126,24 +126,16 @@ pub(crate) fn exportal_indexbol(
     b: &Beallitasok,
     figyelmeztet: impl FnMut(&str),
 ) -> Jelentes {
-    exportal_indexbol_haladassal(
-        utak,
-        gyorstar,
-        cel,
-        b,
-        (false, false),
-        &mut |_, _| {},
-        figyelmeztet,
-    )
+    exportal_indexbol_haladassal(utak, gyorstar, cel, b, false, &mut |_, _| {}, figyelmeztet)
 }
 
-/// Ugyanaz képenkénti haladás jelzésével és ürítéssel (#738).
+/// Ugyanaz képenkénti haladás jelzésével; `urites` a célmappa tartalmát is törli (#738).
 pub(crate) fn exportal_indexbol_haladassal(
     utak: Vec<PathBuf>,
     gyorstar: Option<&Path>,
     cel: &Path,
     b: &Beallitasok,
-    urites: (bool, bool),
+    urites: bool,
     haladas: &mut dyn FnMut(usize, usize),
     figyelmeztet: impl FnMut(&str),
 ) -> Jelentes {
@@ -162,8 +154,7 @@ pub(crate) fn exportal_indexbol_haladassal(
         &elemek,
         cel,
         b,
-        urites.0,
-        urites.1,
+        urites,
         haladas,
         metaadat::koteg_idozona_lekerdezes,
     )
@@ -184,7 +175,7 @@ fn hibas_jelentes(elemek: &[Elem], fajta: &'static str, ok: String) -> Jelentes 
 }
 
 /// A célmappa tartalmának törlése, a hiba fajtája szerint (`scan`, `remove`, `delete`).
-fn cel_uritese(cel: &Path, elemek: &[Elem], nev_ures: bool) -> Result<(), (&'static str, String)> {
+fn cel_uritese(cel: &Path, elemek: &[Elem]) -> Result<(), (&'static str, String)> {
     // Szándékos eltérés a PicasaPy-tól: az Igen sem törölhet forrásképet.
     let cel_kanon = cel.canonicalize().ok();
     let bent = elemek.iter().any(|e| {
@@ -194,12 +185,6 @@ fn cel_uritese(cel: &Path, elemek: &[Elem], nev_ures: bool) -> Result<(), (&'sta
             .zip(cel_kanon.as_ref())
             .is_some_and(|(f, c)| f.starts_with(c))
     });
-    if nev_ures {
-        return Err((
-            "ures-nev",
-            "üres névnél a célmappa tartalma nem törölhető".to_owned(),
-        ));
-    }
     if bent {
         return Err(("forras", "a célmappa forrásképet tartalmaz".to_owned()));
     }
@@ -225,7 +210,7 @@ pub(crate) fn exportal_idozonaval(
     b: &Beallitasok,
     kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
 ) -> Jelentes {
-    exportal_belso(elemek, cel, b, false, false, &mut |_, _| {}, kulso)
+    exportal_belso(elemek, cel, b, false, &mut |_, _| {}, kulso)
 }
 
 fn exportal_belso(
@@ -233,20 +218,17 @@ fn exportal_belso(
     cel: &Path,
     b: &Beallitasok,
     urites: bool,
-    nev_ures: bool,
     haladas: &mut dyn FnMut(usize, usize),
     kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
 ) -> Jelentes {
     let mut idozona = metaadat::IdozonaGyorsitar::uj(elemek, kulso);
     let mut jelentes = Jelentes::default();
-    let urites_hiba = urites
-        .then(|| cel_uritese(cel, elemek, nev_ures).err())
-        .flatten();
+    // az ürítés csak a beállítások sikeres ellenőrzése után jöhet, különben a cél érintetlen (#738)
     let hiba = b
         .ellenoriz()
         .err()
         .map(|ok| ("write", ok))
-        .or(urites_hiba)
+        .or_else(|| urites.then(|| cel_uritese(cel, elemek).err()).flatten())
         .or_else(|| {
             std::fs::create_dir_all(cel)
                 .err()
@@ -649,6 +631,10 @@ mod minoseg_tesztek;
 #[cfg(test)]
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
+
 #[cfg(test)]
 #[path = "exportalas_787_tesztek.rs"]
 mod tesztek_787;
+#[cfg(test)]
+#[path = "exportalas_urites_tesztek.rs"]
+mod urites_tesztek;

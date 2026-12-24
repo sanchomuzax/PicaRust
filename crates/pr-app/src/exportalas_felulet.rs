@@ -7,24 +7,23 @@ use std::sync::Arc;
 
 use slint::ComponentHandle;
 
-use super::exportalas_beallitas::ExportBeallitasok;
 use super::{bezar, AthelyezesKezelo, Szakasz};
 use crate::exportalas::{Beallitasok, Jelentes};
-use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
+use crate::lemezen_megkeres::{futtat, Celpont, Platform};
+use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
 
-/// Utak, cél, beállítások, gyorstár, üres név, mentendő beállítások.
-pub(super) struct ExportInditas(
-    pub(super) Vec<PathBuf>,
-    pub(super) PathBuf,
-    pub(super) Beallitasok,
-    pub(super) Option<PathBuf>,
-    pub(super) bool,
-    pub(super) ExportBeallitasok,
-);
+/// Az elfogadott export: amit a célmappa vizsgálata és a kérdés után indítunk.
+pub(super) struct ExportInditas {
+    pub(super) utak: Vec<PathBuf>,
+    pub(super) cel: PathBuf,
+    pub(super) beallitasok: Beallitasok,
+    pub(super) gyorstar: Option<PathBuf>,
+}
 
 pub(super) enum ExportUzenet {
     Halad(usize, usize),
-    Kesz(Jelentes),
+    /// Az eredmény és a célmappa, amelyet siker esetén meg kell nyitni.
+    Kesz(Jelentes, PathBuf),
 }
 
 fn cel_tartalma(cel: &Path) -> Result<bool, String> {
@@ -97,7 +96,7 @@ impl AthelyezesKezelo {
     }
 
     pub(super) fn export_ellenorzes(&mut self, inditas: ExportInditas) {
-        let cel = inditas.1.clone();
+        let cel = inditas.cel.clone();
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
             let _ = ki.send(cel_tartalma(&cel));
@@ -145,10 +144,12 @@ impl AthelyezesKezelo {
     }
 
     fn export_indit(&mut self, app: &AppWindow, inditas: ExportInditas, urites: bool) {
-        let ExportInditas(utak, cel, b, gyorstar, nev_ures, tarolt) = inditas;
-        // a hely csak az export indításakor mentődik, a Nem válasz után nem
-        tarolt.ment(self.export_iro.as_ref(), gyorstar.as_deref());
-        self.export_beallitas = Some(tarolt);
+        let ExportInditas {
+            utak,
+            cel,
+            beallitasok: b,
+            gyorstar,
+        } = inditas;
         let f = app.global::<AthelyezesAllapot>();
         f.set_cim("Exportálás mappába".into());
         f.set_cel_szoveg(format!("Exportálás ide: {}", cel.display()).into());
@@ -166,11 +167,11 @@ impl AthelyezesKezelo {
                 gyorstar.as_deref(),
                 &cel,
                 &b,
-                (urites, nev_ures),
+                urites,
                 &mut haladas,
                 crate::naplo,
             );
-            let _ = ki.send(ExportUzenet::Kesz(jelentes));
+            let _ = ki.send(ExportUzenet::Kesz(jelentes, cel));
         });
         self.szakasz = Szakasz::ExportalasVegrehajtas(be);
     }
@@ -183,8 +184,12 @@ impl AthelyezesKezelo {
                     f.set_szamlalo(format!("{kesz} / {osszes} kép exportálása").into());
                     f.set_arany(kesz as f32 / osszes.max(1) as f32);
                 }
-                Ok(ExportUzenet::Kesz(jelentes)) => {
+                Ok(ExportUzenet::Kesz(jelentes, cel)) => {
                     let hibas = !jelentes.hibas.is_empty();
+                    if !hibas && !jelentes.kesz.is_empty() {
+                        self.export_cel_megnyitas(cel);
+                    }
+                    f.set_export_eredmeny(true);
                     f.set_cim(if hibas { "Hiba" } else { "Exportálás" }.into());
                     f.set_szoveg(eredmeny_szoveg(&jelentes).into());
                     f.set_torles_jelolo(false);
@@ -206,7 +211,43 @@ impl AthelyezesKezelo {
         }
         self.szakasz = Szakasz::ExportalasVegrehajtas(be);
     }
+
+    /// A kész célmappa megnyitása a fájlkezelőben (a leírás 13.2 pontja), háttérszálon.
+    fn export_cel_megnyitas(&mut self, cel: PathBuf) {
+        let Some(indito) = self.export_mappa_nyito.clone() else {
+            return;
+        };
+        let (ki, be) = mpsc::channel();
+        std::thread::spawn(move || {
+            let jelent = |uzenet| {
+                let _ = ki.send(uzenet);
+            };
+            futtat(
+                Platform::futo(),
+                &[Celpont::Mappa(cel)],
+                indito.as_ref(),
+                &jelent,
+            );
+        });
+        self.export_nyitas_hiba = Some(be);
+    }
+
+    /// A megnyitás hibája a hibasávba kerül.
+    pub(super) fn export_nyitas_utem(&mut self, app: &AppWindow) {
+        let Some(be) = &self.export_nyitas_hiba else {
+            return;
+        };
+        match be.try_recv() {
+            Ok(uzenet) => app.global::<HibasavAllapot>().set_szoveg(uzenet.into()),
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => self.export_nyitas_hiba = None,
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "exportalas_felulet_tesztek.rs"]
+mod felulet_tesztek;
 
 #[cfg(test)]
 mod tesztek {

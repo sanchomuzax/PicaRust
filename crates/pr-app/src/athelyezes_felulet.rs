@@ -191,6 +191,10 @@ pub(super) struct AthelyezesKezelo {
     /// A Tallózás mappaválasztója; a próbák cserélik (#738).
     export_mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
     export_tallozas_fut: Option<Receiver<Result<Option<PathBuf>, String>>>,
+    /// A célmappa megnyitója: a program indításakor a valódi, a próbákban hamis (#738).
+    export_mappa_nyito: Option<std::sync::Arc<dyn crate::lemezen_megkeres::Indito>>,
+    /// A megnyitás hibája a háttérszálról.
+    export_nyitas_hiba: Option<Receiver<String>>,
 }
 
 impl Drop for AthelyezesKezelo {
@@ -203,6 +207,16 @@ impl Drop for AthelyezesKezelo {
 }
 
 impl AthelyezesKezelo {
+    /// A program kezelője: a célmappát a rendszer fájlkezelője nyitja meg.
+    pub(super) fn valodi() -> Self {
+        // a `Drop` miatt a struktúra-kiterjesztés (`..default()`) nem használható
+        let mut kezelo = Self::default();
+        kezelo.export_mappa_nyito = Some(std::sync::Arc::new(
+            crate::lemezen_megkeres_felulet::ValodiIndito,
+        ));
+        kezelo
+    }
+
     /// Új kérés a húzásból; a saját mappájára ejtett képekkel nincs teendő.
     pub(super) fn kerelem(&mut self, utak: Vec<PathBuf>, cel: PathBuf) {
         if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
@@ -229,6 +243,7 @@ impl AthelyezesKezelo {
     pub(super) fn utem(&mut self, app: &AppWindow) -> Option<(String, Option<String>)> {
         self.zene_utem(app);
         self.export_tallozas_utem(app);
+        self.export_nyitas_utem(app);
         let mut uj_album = None;
         if let Some(be) = self.jelolo_betoltes.take() {
             match be.try_recv() {
@@ -474,6 +489,7 @@ impl AthelyezesKezelo {
 
 fn bezar(app: &AppWindow) {
     app.global::<AthelyezesAllapot>().set_torles_jelolo(false);
+    app.global::<AthelyezesAllapot>().set_export_eredmeny(false);
     app.global::<AthelyezesAllapot>()
         .set_lap(AthelyezesLap::Nincs);
 }
@@ -547,7 +563,7 @@ impl AthelyezesKezelo {
             .and_then(|mappa| mappa.file_name())
             .map(|nev| exportalas_beallitas::szures(&nev.to_string_lossy(), false))
             .filter(|nev| !nev.is_empty())
-            .unwrap_or_else(|| "exportálás".to_owned());
+            .unwrap_or_else(|| exportalas_beallitas::ALAP_MAPPANEV.to_owned());
         f.set_export_nev(nev.into());
         f.set_export_van_film(utak.iter().any(|ut| {
             pr_scan::fajltipusok::media_fajta(ut) == Some(pr_scan::fajltipusok::Fajta::Video)
@@ -580,7 +596,7 @@ impl AthelyezesKezelo {
             f.set_export_nyitva(false);
             return;
         }
-        // üres helynél a gomb tiltott; üres névnél a cél maga a hely (PicasaPy)
+        // üres helynél a gomb tiltott; üres névnél a cél a hely alatti `exportálás` mappa
         let Some(cel) = exportalas_beallitas::celmappa(
             &PathBuf::from(f.get_export_hely().as_str()),
             &f.get_export_nev(),
@@ -589,7 +605,7 @@ impl AthelyezesKezelo {
             return;
         };
         f.set_export_nyitva(false);
-        // elfogadáskor a kilenc beállítás és a célhely mentődik (#738)
+        // elfogadáskor a kilenc beállítás és a célhely mentődik, a kérdésre adott Nem után is (#738)
         // a PicasaPy szerint a 0 és az üres mező 800-ként tárolódik (az export eredeti méretű)
         let meret = f.get_export_meret().trim().parse::<u32>();
         let meret = meret
@@ -608,15 +624,8 @@ impl AthelyezesKezelo {
             vizjel: f.get_export_vizjel(),
             vizjel_szoveg: f.get_export_vizjel_szoveg().to_string(),
         };
-        // a kilenc beállítás elfogadáskor mentődik, a hely csak induláskor
-        let mut mentett = tarolt.clone();
-        mentett.hely = self
-            .export_beallitas
-            .as_ref()
-            .map(|b| b.hely.clone())
-            .unwrap_or_default();
-        mentett.ment(self.export_iro.as_ref(), self.export_gyorstar.as_deref());
-        self.export_beallitas = Some(mentett);
+        tarolt.ment(self.export_iro.as_ref(), self.export_gyorstar.as_deref());
+        self.export_beallitas = Some(tarolt);
         use crate::exportalas::{Beallitasok, MinosegFokozat};
         let beallitasok = Beallitasok {
             max_meret: f
@@ -634,21 +643,20 @@ impl AthelyezesKezelo {
                 _ => MinosegFokozat::Automatikus,
             },
             sorszamozas: f.get_export_sorszamozas(),
-            vizjel: (f.get_export_vizjel() && !f.get_export_vizjel_szoveg().is_empty())
-                .then(|| f.get_export_vizjel_szoveg().to_string()),
+            // tiltott vezérlőknél a tárolt jelölő sem hat
+            vizjel: (f.get_export_vizjel_engedelyezett()
+                && f.get_export_vizjel()
+                && !f.get_export_vizjel_szoveg().is_empty())
+            .then(|| f.get_export_vizjel_szoveg().to_string()),
             film_teljes: f.get_export_film_teljes(),
         };
         // a meglévő célmappára kérdés jön, az export csak utána indul (#738)
-        let nev = exportalas_beallitas::szures(&f.get_export_nev(), false);
-        let nev_ures = matches!(nev.trim(), "" | "." | "..");
-        self.export_ellenorzes(ExportInditas(
+        self.export_ellenorzes(ExportInditas {
             utak,
             cel,
             beallitasok,
-            gyorstar.map(Path::to_path_buf),
-            nev_ures,
-            tarolt,
-        ));
+            gyorstar: gyorstar.map(Path::to_path_buf),
+        });
     }
 }
 
@@ -702,7 +710,7 @@ mod export_tesztek {
         assert!(f(&p).get_export_nyitva(), "a tálca gombja nem nyitotta meg");
         f(&p).set_export_hely(gyoker.to_string_lossy().into_owned().into());
         f(&p).set_export_nev("cel".into());
-        p.kattint(666.0, 552.0, &[]);
+        p.kattint(666.0, 532.0, &[]);
         for _ in 0..200 {
             p.kezelo.utem(&p.app);
             if f(&p).get_lap() == AthelyezesLap::Osszegzes {
