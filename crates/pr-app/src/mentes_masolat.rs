@@ -536,18 +536,11 @@ fn ment(forras: &Path, mas_kent: bool, valaszto: &Valaszto) -> Result<PathBuf, (
 }
 fn celpont(app: &AppWindow, allapot: &AllapotRc) -> Option<PathBuf> {
     let allapot = allapot.try_borrow().ok()?;
-    let video = |ut: &Path| {
-        pr_scan::fajltipusok::media_fajta(ut) == Some(pr_scan::fajltipusok::Fajta::Video)
-    };
+    // PicasaPy `photoActionIndex`: nézőben a látott tétel, a rácsban a fókuszban lévő kijelölt,
+    // különben az első kijelölt. Videónál a mentés formátumhibát ad, nem marad néma.
     if app.get_nezo_nyitva() {
-        return allapot
-            .fotok
-            .get(allapot.nezett?)
-            .map(|f| f.ut.clone())
-            .filter(|ut| !video(ut));
+        return allapot.fotok.get(allapot.nezett?).map(|f| f.ut.clone());
     }
-    // PicasaPy `photoActionIndex`: a fókuszban lévő kijelölt tétel, különben az első kijelölt;
-    // videónál a mentés ott is formátumhibát ad
     let kijeloltek = allapot.kijelolt_utak();
     let fokusz = usize::try_from(app.get_fokuszalt_kep())
         .ok()

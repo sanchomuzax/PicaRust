@@ -1,7 +1,7 @@
 use super::*;
 use crate::feladat::Sorban;
 use crate::munkasok::{Foto, Mappa};
-use crate::ures_allapot::tesztek::probaablak;
+use crate::ures_allapot::tesztek::{probaablak, ProbaOra};
 use crate::HibasavAllapot;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{PointerEventButton::Left, WindowEvent::*};
@@ -381,6 +381,117 @@ fn ket_ertesito_egymas_alatt_a_picasapy_kepe_szerint() -> Result<(), String> {
         elteres.eltero_pixel,
         elteres.osszes_pixel
     );
+    // a második cella külön: a teljes kép küszöbe egy hiányzó zöld sávot még átengedne
+    cella_reszei(&teljes, &referencia, (x, y), "masodik", 45)
+}
+
+/// Egy alsó cella zöld sávja és felirata a PicasaPy képéhez mérve, soronként 5%-os korláttal.
+fn cella_reszei(
+    teljes: &RgbImage,
+    referencia: &RgbImage,
+    (x, y): (u32, u32),
+    cella: &str,
+    teteje: u32,
+) -> Result<(), String> {
+    for (nev, rx, ry, szel, mag) in [("zold-sav", 0, 0, 13, 45), ("felirat", 21, 5, 150, 18)] {
+        let ry = teteje + ry;
+        let sajat = image::imageops::crop_imm(teljes, x + rx, y + ry, szel, mag).to_image();
+        let minta = image::imageops::crop_imm(referencia, rx, ry, szel, mag).to_image();
+        let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &minta, 64)?;
+        kiir(&format!(
+            "FELULETHUSEG: mentes-ertesito-{cella}-{nev} terulet={},{},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+            x + rx,
+            y + ry,
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        ))?;
+        assert!(
+            elteres.eltero_arany() <= 0.05,
+            "a(z) {cella} cella {nev} része eltér: {}/{}",
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        );
+    }
+    Ok(())
+}
+
+/// Négy egyidejű értesítőnél a PicasaPy sávja a munkaterület alá lóg; nálunk az ablakon kívülre
+/// nem lehet rajzolni, ezért a doboz fölfelé nő, és a negyedik cella is egészben látszik.
+#[test]
+fn negy_ertesitonel_a_doboz_folfele_no_es_a_legfrissebb_is_latszik() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, mappa) = proba("negy", valaszto)?;
+    // a próbaóra áll, és csak a `lep` viszi: a négy mentés valódi ideje nem fogy a cellák 6 s-ából
+    let lep = |ms: u64| {
+        ProbaOra::megallit().leptet(Duration::from_millis(ms));
+        std::mem::forget(ProbaOra::megallit());
+    };
+    lep(0);
+    for db in 1..=4 {
+        // a menü álló óránál nem rajzolódik ki, ezért a tétel kérése közvetlenül megy
+        proba.1.global::<MenuAllapot>().invoke_mentes_kerve(false);
+        let cel = mappa.join(format!("kep-{db:03}.jpg"));
+        assert!(var_amig(|| cel.is_file()), "nem készült el: {db}. másolat");
+        let megjott = var_amig(|| {
+            lep(30);
+            cellak(&proba) == db
+        });
+        assert!(megjott, "nincs {db}. értesítés");
+    }
+    // a becsúszás és a doboz emelkedése 600 ms
+    for _ in 0..8 {
+        lep(100);
+        rajzol(&proba);
+    }
+    assert_eq!(cellak(&proba), 4);
+
+    let referencia =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-ertesito-760/negy_cella.png")?;
+    let referencia = jo(image::open(&referencia))?.into_rgb8();
+    assert_eq!(referencia.dimensions(), (247, 180));
+    let teljes = kepernyokep(&proba);
+    let (x, y) = (teljes.width() - 247, teljes.height() - 180);
+    let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 180).to_image();
+    let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
+    kiir(&format!(
+        "FELULETHUSEG: mentes-ertesito-negy-cella terulet={x},{y},247x180 kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    ))?;
+    assert!(
+        elteres.eltero_arany() <= 0.05,
+        "a négy cella eltér a PicasaPy képétől: {}/{}",
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
+    );
+    cella_reszei(&teljes, &referencia, (x, y), "negyedik", 135)
+}
+
+/// A nézőben a videó mentése a menüben szürke; ha a kérés mégis megérkezik, ugyanazt a
+/// formátumhibát adja, mint a rácsból, nem marad néma.
+#[test]
+fn nezoben_a_videora_erkezo_mentes_formatumhibat_ad() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, mappa) = proba("nezo-video", valaszto)?;
+    let video = mappa.join("film.mp4");
+    jo(fs::write(&video, b"video"))?;
+    proba.4.borrow_mut().fotok.push(Foto {
+        ut: video,
+        meret: 1,
+        mtime_ns: 0,
+    });
+    proba.4.borrow_mut().nezett = Some(1);
+    proba.1.set_nezo_nyitva(true);
+
+    proba.1.global::<MenuAllapot>().invoke_mentes_kerve(false);
+
+    let ablak = proba.1.global::<TarsitasAllapot>();
+    assert!(var_amig(|| !ablak.get_hiba().is_empty()), "nincs hibaablak");
+    assert_eq!(ablak.get_hiba_cim().as_str(), "Hiba");
+    assert_eq!(
+        ablak.get_hiba().as_str(),
+        "Fájlformázási hiba miatt a fájl nem menthető."
+    );
+    assert_eq!(cellak(&proba), 0, "hibás mentés után értesítő jelent meg");
     Ok(())
 }
 

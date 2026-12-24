@@ -176,16 +176,23 @@ component MentesiErtesito inherits Rectangle {
     changed db => { self.atlatszatlansag = self.db > 0 ? 1 : 0; }
     animate atlatszatlansag { duration: root.db > 0 ? 500ms : 250ms; }
 
+    // A PicasaPy sávja a 4. cellától a munkaterület alá lóg (800 magas képernyőn 36 képpont), ott
+    // a tálca fölé még kiér. Az ablakunkon kívülre nem rajzolhatunk, ezért a doboz fölfelé nő.
+    property <length> emeles: max(0px, root.db * 45px - 144px);
+    animate emeles { duration: 600ms; easing: ease-out-expo; }
+
     visible: root.db > 0 || root.atlatszatlansag > 0;
     x: max(0px, root.ablak-szel - 247px);
-    y: max(0px, root.ablak-mag - 144px);
+    y: max(0px, root.ablak-mag - 144px) - root.emeles;
     width: 247px;
     height: max(1, root.db) * 45px;
     background: #e2e2e2;
     clip: true;
 
-    // a cellák egésze elnyeli az egeret, hogy a kattintás ne jusson át az alatta lévő rácsra
-    TouchArea { }
+    // a cellák egésze elnyeli az egeret, hogy a kattintás és a görgő ne jusson át a rácsra
+    TouchArea {
+        scroll-event(esemeny) => { accept }
+    }
 
     tartalom := Rectangle {
         x: 0px;

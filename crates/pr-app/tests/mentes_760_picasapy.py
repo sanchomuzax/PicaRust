@@ -4,6 +4,8 @@ mért mintái, valamint a „Másolat mentése” kimenete ugyanarra a szerkeszt
 A kimeneti mappába kerül:
 
 * ``ketto_cella.png``: a lebegő sáv ablaka két mentés után (247x90),
+* ``negy_cella.png`` és ``negy_meres.txt``: négy egyidejű értesítés képe (247x180) és a sáv
+  ablakának helye a képernyőhöz képest (``--csak-negy``: csak ez készül el),
 * ``meres.txt``: a be- és kicsúszás, a halványulás mintái (idő, hely, átlátszóság),
 * ``eset-<név>/``: ``forras.jpg``, ``picasa.ini`` és a PicasaPy ``mentett.jpg``-je.
 """
@@ -84,12 +86,11 @@ def mentesek(gyoker: Path, kimenet: Path) -> None:
         print(f"eset {nev}: {kep.shape[1]}x{kep.shape[0]}")
 
 
-def ertesito(gyoker: Path, kimenet: Path) -> None:
-    """A valódi ``PicasaNotifier`` két értesítővel, mintavétellel és képpel."""
-    from PySide6.QtCore import Q_ARG, QElapsedTimer, QMetaObject, Qt, QUrl
+def sav_epitese(gyoker: Path):
+    """A valódi ``PicasaNotifier``, a program betűjével és stílusával."""
+    from PySide6.QtCore import QUrl
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlComponent, QQmlEngine
-    from PySide6.QtTest import QTest
 
     import picasapy.app.application as alkalmazas
 
@@ -106,6 +107,60 @@ def ertesito(gyoker: Path, kimenet: Path) -> None:
     sav = komponens.create()
     if sav is None:
         raise RuntimeError("A PicasaNotifier nem épült fel: " + komponens.errorString())
+    # a komponens nélkül a Python a sáv C++ objektumát is eldobja
+    sav.komponens = komponens
+    return qt_app, motor, sav
+
+
+def ertesit(sav) -> None:
+    from PySide6.QtCore import Q_ARG, QMetaObject, Qt
+
+    QMetaObject.invokeMethod(
+        sav,
+        "notify",
+        Qt.DirectConnection,
+        Q_ARG("QVariant", "save-copy"),
+        Q_ARG("QVariant", CIM),
+        Q_ARG("QVariant", TIPP),
+        Q_ARG("QVariant", "/tmp/kep-001.jpg"),
+    )
+
+
+def negy_cella(gyoker: Path, kimenet: Path) -> None:
+    """Négy egyidejű értesítés: hol áll a sáv ablaka, és mennyi látszik a negyedikből."""
+    from PySide6.QtTest import QTest
+
+    qt_app, motor, sav = sav_epitese(gyoker)
+    for _ in range(4):
+        ertesit(sav)
+    QTest.qWait(1200)
+    kep = sav.grabWindow()
+    if kep.isNull() or not kep.save(str(kimenet / "negy_cella.png")):
+        raise RuntimeError("A PicasaPy négy értesítőjének képe nem menthető")
+    kepernyo = sav.screen().geometry()
+    munka = sav.screen().availableGeometry()
+    ablak_alja = sav.y() + sav.height()
+    negyedik_teteje = sav.y() + 3 * 45
+    sorok = [
+        f"kepernyo={kepernyo.width()}x{kepernyo.height()}",
+        f"munkaterulet={munka.width()}x{munka.height()}",
+        f"ablak x={sav.x()} y={sav.y()} szel={sav.width()} mag={sav.height()}",
+        f"ablak_alja={ablak_alja} negyedik_cella_y={negyedik_teteje}..{negyedik_teteje + 45}",
+        f"kepernyon_kivul={max(0, ablak_alja - kepernyo.height())}",
+    ]
+    (kimenet / "negy_meres.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
+    print("\n".join(sorok))
+    sav.close()
+    motor.deleteLater()
+    qt_app.processEvents()
+
+
+def ertesito(gyoker: Path, kimenet: Path) -> None:
+    """A valódi ``PicasaNotifier`` két értesítővel, mintavétellel és képpel."""
+    from PySide6.QtCore import QElapsedTimer
+    from PySide6.QtTest import QTest
+
+    qt_app, motor, sav = sav_epitese(gyoker)
 
     def oszlop():
         return next(
@@ -135,21 +190,10 @@ def ertesito(gyoker: Path, kimenet: Path) -> None:
             )
         return sorok
 
-    def ertesit():
-        QMetaObject.invokeMethod(
-            sav,
-            "notify",
-            Qt.DirectConnection,
-            Q_ARG("QVariant", "save-copy"),
-            Q_ARG("QVariant", CIM),
-            Q_ARG("QVariant", TIPP),
-            Q_ARG("QVariant", "/tmp/kep-001.jpg"),
-        )
-
     meres = []
-    ertesit()
+    ertesit(sav)
     meres += mintak("be1", 700)
-    ertesit()
+    ertesit(sav)
     meres += mintak("be2", 700)
     kep = sav.grabWindow()
     if kep.isNull() or not kep.save(str(kimenet / "ketto_cella.png")):
@@ -167,12 +211,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--picasapy", type=Path, required=True)
     parser.add_argument("--kimenet", type=Path, required=True)
+    parser.add_argument("--csak-negy", action="store_true")
     args = parser.parse_args()
     gyoker = args.picasapy.resolve()
     sys.path.insert(0, str(gyoker / "src"))
     args.kimenet.mkdir(parents=True, exist_ok=True)
-    ertesito(gyoker, args.kimenet)
-    mentesek(gyoker, args.kimenet)
+    if not args.csak_negy:
+        ertesito(gyoker, args.kimenet)
+        mentesek(gyoker, args.kimenet)
+    negy_cella(gyoker, args.kimenet)
 
 
 if __name__ == "__main__":

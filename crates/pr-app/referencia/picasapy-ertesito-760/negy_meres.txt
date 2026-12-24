@@ -1,0 +1,5 @@
+kepernyo=800x800
+munkaterulet=800x800
+ablak x=553 y=656 szel=247 mag=180
+ablak_alja=836 negyedik_cella_y=791..836
+kepernyon_kivul=36
