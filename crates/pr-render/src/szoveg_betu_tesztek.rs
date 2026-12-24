@@ -254,3 +254,47 @@ fn tdd751_a_semibold_nem_felkover_valtozat() {
         );
     }
 }
+
+/// Az `I` négyzet közepének képpontja, kitöltéssel vagy csak körvonallal.
+fn negyzet_kozepe(csak_korvonal: bool) -> Option<[u8; 4]> {
+    let betu = proba_betu("Proba", "Regular", 400);
+    let kep = szoveg_rendereles(&SzovegRajzolasParam {
+        tartalom: "I",
+        betu_bajtok: &betu,
+        subfont: 0,
+        betu_px: 100.0,
+        szintetikus_felkover: false,
+        szintetikus_dolt: false,
+        alahuzott: false,
+        igazitas: 0,
+        kitolto_rgb: 0xff_ffff,
+        korvonal_rgb: 0xff_0000,
+        korvonal_vastagsag: 1.0,
+        csak_korvonal,
+        atlatszosag: 1.0,
+        forgatas: 0.0,
+        kurzor: None,
+    })
+    .kep?;
+    let lathato: Vec<(u32, u32)> = kep
+        .enumerate_pixels()
+        .filter(|(_, _, p)| p.0[3] > 127)
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let (x0, x1) = (
+        lathato.iter().map(|p| p.0).min()?,
+        lathato.iter().map(|p| p.0).max()?,
+    );
+    let (y0, y1) = (
+        lathato.iter().map(|p| p.1).min()?,
+        lathato.iter().map(|p| p.1).max()?,
+    );
+    kep.get_pixel_checked((x0 + x1) / 2, (y0 + y1) / 2)
+        .map(|p| p.0)
+}
+
+#[test]
+fn tdd751_csak_korvonalnal_a_betu_belseje_atlatszo() {
+    assert_eq!(negyzet_kozepe(false), Some([255, 255, 255, 255]));
+    assert_eq!(negyzet_kozepe(true).map(|p| p[3]), Some(0));
+}

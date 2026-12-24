@@ -576,10 +576,10 @@ export component FeliratAtvetelKerdes inherits Rectangle {
 
     FocusScope {
         key-pressed(esemeny) => {
+            // A PicasaPy itt egyik gombra sem tesz fókuszt: az Enter és a
+            // szóköz nem fogadja el a felülírást (mérve).
             if (esemeny.text == Key.Escape) {
                 root.elutasit();
-            } else if (esemeny.text == Key.Return || esemeny.text == " ") {
-                root.igen();
             }
             accept
         }

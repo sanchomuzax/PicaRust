@@ -266,7 +266,7 @@ impl<'a> TtfForras<'a> {
                     break;
                 };
                 if cp >= kezdet && cp <= veg {
-                    return (elso_gid + (cp - kezdet)) as u16;
+                    return elso_gid.wrapping_add(cp - kezdet) as u16;
                 }
             }
             return 0;

@@ -80,9 +80,10 @@ fn tdd751_korvonal_csuszka_es_ures_belso_csak_korvonalnal() -> Result<(), String
         assert!(p.app.global::<crate::SzovegAllapot>().get_csak_korvonal());
         // Piros körvonal szín: jobb paletta 3. elem (index 2) x=10+133+2*19+8=189, y=29+91+182+8=310.
         p.kattint(189.0, 310.0);
-        // Elhelyezés és egy telt 'O' betű begépelése.
+        // Elhelyezés és egy telt négyzet begépelése: ennek a közepe csak akkor
+        // háttérszínű, ha a kitöltés tényleg elmarad.
         p.kattint(460.0, 220.0);
-        gepel(&mut p, "O");
+        gepel(&mut p, "■");
         let kep = p.rajzol();
         let piros_db = (200..360)
             .flat_map(|yy| (440..580).map(move |xx| (xx, yy)))
@@ -92,7 +93,7 @@ fn tdd751_korvonal_csuszka_es_ures_belso_csak_korvonalnal() -> Result<(), String
             })
             .count();
         assert!(piros_db > 50, "a körvonalnak látszania kell: {piros_db}");
-        // A 'O' betű belső közepe maradjon háttérszínű (ne tömör betű).
+        // A négyzet közepe maradjon háttérszínű (ne tömör jel).
         let mut talalt_belso_hatter = false;
         let mut min_x = u32::MAX;
         let mut max_x = 0;
@@ -120,6 +121,17 @@ fn tdd751_korvonal_csuszka_es_ures_belso_csak_korvonalnal() -> Result<(), String
         assert!(
             talalt_belso_hatter,
             "a csak körvonal nem adhat tömör betűt ({min_x}..{max_x}, {min_y}..{max_y})"
+        );
+        // Ellenpróba: a jelölő levétele után ugyanott a fehér kitöltés látszik.
+        p.kattint(10.0 + 9.0, 359.0);
+        assert!(!p.app.global::<crate::SzovegAllapot>().get_csak_korvonal());
+        let kozep = p
+            .rajzol()
+            .get_pixel((min_x + max_x) / 2, (min_y + max_y) / 2)
+            .0;
+        assert!(
+            kozep[..3].iter().all(|c| *c > 230),
+            "kitöltéssel a négyzet közepe fehér: {kozep:?}"
         );
         Ok(())
     })
@@ -226,6 +238,17 @@ fn tdd751_gepeles_elhelyezes_elott_tiltott_sav_kattinthato_es_felirat_rakerdez(
                 .get_felirat_kerdes_nyitva(),
             "rákérdezésnek kell megjelennie"
         );
+        // Az Enter és a szóköz nem írhatja felül véletlenül a beírt szöveget.
+        for jel in [
+            slint::SharedString::from(slint::platform::Key::Return),
+            slint::SharedString::from(" "),
+        ] {
+            gepel(&mut p, &jel);
+            assert!(p
+                .app
+                .global::<crate::SzovegAllapot>()
+                .get_felirat_kerdes_nyitva());
+        }
         assert_eq!(
             p.app
                 .global::<crate::SzovegAllapot>()
