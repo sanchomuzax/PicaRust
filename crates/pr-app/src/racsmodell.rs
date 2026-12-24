@@ -522,10 +522,12 @@ impl Allapot {
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
         let id = self.nezett?;
-        let hely = self.foto_helye(id)?;
-        let cel_hely = match irany {
-            -1 => hely.checked_sub(1)?,
-            1 => hely.checked_add(1)?,
+        let hely = self.beszurasi_hely(id);
+        let lathato = self.foto_helye(id).is_some();
+        let cel_hely = match (irany, lathato) {
+            (-1, _) => hely.checked_sub(1)?,
+            (1, true) => hely.checked_add(1)?,
+            (1, false) => hely,
             _ => return None,
         };
         let cel = self.foto_a_helyen(cel_hely)?;

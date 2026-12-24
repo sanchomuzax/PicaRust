@@ -12,26 +12,58 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
     if !app.get_nezo_nyitva() {
         return;
     }
+    // A futó PicasaPy mérése (#718): a nézett kép elrejtése után a régi
+    // helyen álló látható kép kerül a nézőbe. Ha ilyen nincs, mert az
+    // utolsó kép tűnt el, a nézett kép marad, a sáv viszont üres.
+    let helyettes = {
+        let allapot = allapot.borrow();
+        allapot.nezett.and_then(|id| {
+            if allapot.foto_helye(id).is_some() {
+                return None;
+            }
+            let hely = allapot.beszurasi_hely(id);
+            allapot
+                .foto_a_helyen(hely)
+                .filter(|&uj| azonos_mappaban(&allapot, id, uj))
+        })
+    };
+    if let Some(id) = helyettes {
+        app.invoke_kep_megnyitva(id as i32);
+        return;
+    }
     let cellak = {
         let mut allapot = allapot.borrow_mut();
         let aktualis = allapot.nezett;
-        let hely = aktualis.and_then(|id| allapot.foto_helye(id));
+        let hely = aktualis.map(|id| allapot.beszurasi_hely(id));
+        let lathato = aktualis.is_some_and(|id| allapot.foto_helye(id).is_some());
         let mappa = aktualis.and_then(|id| mappa_index(&allapot, id));
         let elozo = allapot.nezo_szomszed(-1);
         let kovetkezo = allapot.nezo_szomszed(1);
         (-3_i32..=3)
             .map(|eltolas| {
                 let id = match (hely, mappa) {
+                    // Helyettes nélkül, az utolsó kép elrejtése után a
+                    // PicasaPy sávja üres, a nagy kép marad.
+                    (Some(_), Some(_)) if !lathato => None,
                     (Some(hely), Some(mappa)) => {
                         if eltolas == -1 {
                             elozo
                         } else if eltolas == 1 {
                             kovetkezo
+                        } else if eltolas == 0 {
+                            aktualis
                         } else {
-                            let cel_hely = if eltolas < 0 {
-                                hely.checked_sub((-eltolas) as usize)
+                            // Rejtett nézett képnél a középső cella a nézett
+                            // kép, körülötte a látható szomszédok állnak.
+                            let lepes = if lathato || eltolas < 0 {
+                                eltolas
                             } else {
-                                hely.checked_add(eltolas as usize)
+                                eltolas - 1
+                            };
+                            let cel_hely = if lepes < 0 {
+                                hely.checked_sub((-lepes) as usize)
+                            } else {
+                                hely.checked_add(lepes as usize)
                             };
                             cel_hely
                                 .and_then(|cel_hely| allapot.foto_a_helyen(cel_hely))
