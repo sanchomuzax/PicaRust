@@ -352,6 +352,7 @@ impl Kezelo {
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
+        crate::szoveg_betuk::utem(app);
     }
 
     fn eredmenyek(&mut self, app: &AppWindow) {

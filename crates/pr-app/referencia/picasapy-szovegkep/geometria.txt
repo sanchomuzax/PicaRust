@@ -1,0 +1,8 @@
+piszkozat='Felirat'
+kijelolt=0
+hely={'x': 0.3, 'y': 0.3}
+listazott_blokkok=1
+textPhotoOverlay 318 89 657 456 lathato=True
+textContentField 515 226 171 69 lathato=True
+textBoxFrame 483 194 235 133 lathato=True
+textOverlaySelector_0 nincs
