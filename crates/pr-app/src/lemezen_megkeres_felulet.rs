@@ -332,12 +332,10 @@ pub fn bekot_lomtarral(
                         drop(felulet_ki.send(FeluletiEsemeny::TorlesKesz(toroltek)));
                     }
                     uzenet.iter().for_each(|u| mutasd_a_hibat(&app, u));
-                    if azonnali.is_empty() {
-                        folyamatban_idozito.set(false);
-                    } else {
-                        // képenként külön kérdés; másik párbeszéd alatt vár a bezárásáig
-                        azonnali_sor.borrow_mut().0.extend(azonnali);
-                    }
+                    // képenként külön kérdés; amíg kép vár rá, a törlés nem kérhető újra
+                    let sor = &mut azonnali_sor.borrow_mut().0;
+                    sor.extend(azonnali);
+                    folyamatban_idozito.set(!sor.is_empty());
                 }
                 TorlesJel::Kerdes(csoportok) => {
                     let (utak, lomtar) = &csoportok.0[0];
@@ -353,9 +351,8 @@ pub fn bekot_lomtarral(
                 }
             }
         }
-        let f = app.global::<AthelyezesAllapot>();
-        if torles_windows::azonnali_kerdes_nyilhat(&f) && !azonnali_sor.borrow().0.is_empty() {
-            torles_windows::azonnali_kerdes_mutat(&f);
+        if torles_windows::azonnali_kerdes_nyilhat(&app) && !azonnali_sor.borrow().0.is_empty() {
+            torles_windows::azonnali_kerdes_mutat(&app.global::<AthelyezesAllapot>());
             azonnali_sor.borrow_mut().1 = None;
         }
     });
