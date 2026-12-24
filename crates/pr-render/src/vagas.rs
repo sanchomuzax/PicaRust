@@ -56,9 +56,24 @@ pub fn tenyleges_lepesek(lanc: &str, crop: Option<&str>) -> Vec<Lepes> {
 /// eredeti képre vonatkozik, és a lefutott lépések leképezésével számolódik át. Az `arany` a `kep`
 /// és a teljes felbontású fotó aránya: a képpontban megadott keretvastagságok ezzel kicsinyülnek.
 pub fn alkalmaz_vagassal(lepesek: &[Lepes], kep: &RgbImage, arany: f64) -> RgbImage {
+    let mut szemcsek = 0;
+    alkalmaz_vagassal_folyamban(lepesek, kep, arany, &mut szemcsek)
+}
+
+/// Mint az [`alkalmaz_vagassal`], de a filmszemcsék véletlen számsora a
+/// képek között folytatódik, a `szemcsek` számlálóval (a PicasaPy exportjának
+/// `_grain_rand_stream` működése szerint).
+pub fn alkalmaz_vagassal_folyamban(
+    lepesek: &[Lepes],
+    kep: &RgbImage,
+    arany: f64,
+    szemcsek: &mut usize,
+) -> RgbImage {
     let hatalyos = lepesek.iter().rposition(|l| l.nev == VAGAS);
     let mut futas = Futas::uj(kep);
+    futas.szemcsek = *szemcsek;
     futas.fut(lepesek, 0, hatalyos, arany);
+    *szemcsek = futas.szemcsek;
     futas.kepet_kiad()
 }
 

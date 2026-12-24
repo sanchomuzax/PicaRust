@@ -1,0 +1,66 @@
+//! A vetítő képeinek kérése és átvétele; a dekódolás háttérszálon fut (#403, #724).
+
+use super::DiavetitesKezelo;
+use crate::munkasok;
+use crate::AppWindow;
+use pr_thumbs::belyegkep::Pixelek;
+use std::path::{Path, PathBuf};
+
+/// Ennyi nagy felbontású kép marad a vetítő memóriájában.
+const MAX_DIA_GYORSTAR: usize = 16;
+
+impl DiavetitesKezelo {
+    /// A háttérszálról megérkezett teljes felbontású kép átvétele. Csak a nyitott, aktuális
+    /// vetítés képe kerül a tárba, a korábbi vetítésé elavult lehet (#724).
+    pub(crate) fn kep_erkezett(
+        &mut self,
+        app: &AppWindow,
+        ut: &Path,
+        generacio: u64,
+        kep: Option<Pixelek>,
+    ) {
+        if !self.modell.nyitva() || generacio != self.generacio {
+            return;
+        }
+        self.kert.remove(ut);
+        if let Some(pixelek) = kep {
+            self.kiadott.elavult(ut);
+            if !self.kepek.contains_key(ut) {
+                self.kep_sorrend.push_back(ut.to_path_buf());
+            }
+            self.kepek.insert(ut.to_path_buf(), pixelek);
+            while self.kep_sorrend.len() > MAX_DIA_GYORSTAR {
+                if let Some(regi) = self.kep_sorrend.pop_front() {
+                    self.kepek.remove(&regi);
+                }
+            }
+        } else {
+            self.hibas.insert(ut.to_path_buf());
+        }
+        if self.modell.aktualis_dia().is_some_and(|d| d.ut == ut) {
+            self.aktualis_kep_frissit(app);
+        }
+    }
+
+    /// Egy képet egyszerre egyszer kérünk, a sikertelent pedig nem kérjük újra.
+    pub(super) fn kepet_ker(&mut self, ut: &Path) {
+        if !self.hibas.contains(ut) && self.kert.insert(ut.to_path_buf()) {
+            munkasok::diavetites_kep(ut.to_path_buf(), self.generacio, self.eredmeny_ki.clone());
+        }
+    }
+
+    pub(super) fn kovetkezo_ut(&self) -> Option<PathBuf> {
+        let most = self.modell.aktualis_index()?;
+        let kov = self.modell.kovetkezo_index(most, 1)?;
+        self.modell.diak_ut(kov).map(PathBuf::from)
+    }
+
+    pub(super) fn elobetolt(&mut self) {
+        let Some(ut) = self.kovetkezo_ut() else {
+            return;
+        };
+        if !self.kepek.contains_key(&ut) {
+            self.kepet_ker(&ut);
+        }
+    }
+}
