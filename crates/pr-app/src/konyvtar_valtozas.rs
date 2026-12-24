@@ -149,7 +149,16 @@ impl Kezelo {
         }
         let regiek = self.teljes_konyvtar();
         let mappak = crate::duplikatum_felulet::mappak_csereje(&regiek, &frissek);
-        let valtozasok = pr_scan::kulonbseg(&regiek, &mappak);
+        // a feloldás háttérszála csak olvasható mappát ad vissza: ezek és őseik megvannak a
+        // lemezen, így a felület szála nem olvas lemezt (#735)
+        let valtozasok = Valtozasok {
+            letezo_megszunt_mappak: frissek
+                .iter()
+                .flat_map(|(ut, _)| ut.ancestors())
+                .map(Path::to_path_buf)
+                .collect(),
+            ..pr_scan::kulonbseg(&regiek, &mappak)
+        };
         self.valtozasok_erkeztek(app, valtozasok, mappak);
     }
 

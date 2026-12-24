@@ -438,7 +438,9 @@ pub(crate) fn mappafigyelo_lepes(
         if kizaras_kiuritene(elozo, &allapot.mappak, &allapot.szabaly) {
             return None;
         }
-        Some(pr_scan::kulonbseg(elozo, &allapot.mappak)).filter(|valtozasok| !valtozasok.ures())
+        Some(pr_scan::kulonbseg(elozo, &allapot.mappak))
+            .filter(|valtozasok| !valtozasok.ures())
+            .map(Valtozasok::meglet_ellenorzessel)
     };
     let mut allapot = bejart_allapot(&gyoker, gyorstar, elozo, emlek, false);
     let mut valtozasok = valtozas(&allapot);

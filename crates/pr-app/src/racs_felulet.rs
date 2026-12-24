@@ -87,6 +87,7 @@ pub(super) fn bekot_visszahivasok(
     let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));
     app.on_konyvtar_szele(move |vegere| {
         let Some(app) = gyenge.upgrade() else { return };
+        app.set_racs_felhasznalo_gorgetett(true);
         konyvtar_szelere(&app, &a, vegere);
     });
     let (gyenge, a) = (app.as_weak(), Rc::clone(allapot));

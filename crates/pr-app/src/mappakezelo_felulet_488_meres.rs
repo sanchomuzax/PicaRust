@@ -159,6 +159,9 @@ fn oldalsav_kizaras_utan_picasapy_keppel_osszevetheto() -> Result<(), String> {
             !proba.app.get_mappakezelo_nyitva()
         })?;
 
+        // induláskor már van jelenlegi mappa (#735); a PicasaPy-referencia készítője törli a
+        // sajátját, ezért a próba is ugyanazt az állapotot méri
+        proba.racs.teszt_aktiv_mappa_elengedese(&proba.app);
         let kep = kep_keszit(&proba);
         let referencia = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCIA);
         if !referencia.is_file() {

@@ -610,7 +610,7 @@ fn mappafigyelo_lepes_kizarasokkal(
     if figyelt_gyokerek::kizaras_kiuritene(elozo, &mappak, &szabaly) {
         return Some(false);
     }
-    let valtozasok = pr_scan::kulonbseg(elozo, &mappak);
+    let valtozasok = pr_scan::kulonbseg(elozo, &mappak).meglet_ellenorzessel();
     if valtozasok.ures() {
         return Some(false);
     }

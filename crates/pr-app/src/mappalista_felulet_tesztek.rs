@@ -145,6 +145,13 @@ impl Kezelo {
         Rc::clone(&self.oldalsav_kezelo.borrow().lista)
     }
 
+    /// Elengedi a jelenlegi mappát, ahogy a PicasaPy-referenciát készítő szkript is (#735).
+    pub(crate) fn teszt_aktiv_mappa_elengedese(&self, app: &AppWindow) {
+        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+        oldalsav.aktiv_kivetelnel(|_| true);
+        oldalsav.szinkronizal(app);
+    }
+
     pub(crate) fn teszt_kijelolt(&self) -> Vec<usize> {
         self.kijeloles.kijelolt().to_vec()
     }
