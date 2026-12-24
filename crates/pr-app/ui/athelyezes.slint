@@ -30,7 +30,7 @@ export global AthelyezesAllapot {
 
     in property <AthelyezesLap> lap: AthelyezesLap.nincs;
     // az átnevező ablak névmezejéé a billentyűzet, nem a közös billentyűút viszi
-    out property <bool> nyitva: self.lap != AthelyezesLap.nincs && self.lap != AthelyezesLap.atnevezes;
+    out property <bool> nyitva: self.export-nyitva || (self.lap != AthelyezesLap.nincs && self.lap != AthelyezesLap.atnevezes);
     in property <string> cim;
     // a párbeszéd szövege, a sorok új sor jellel elválasztva
     in property <string> szoveg;
@@ -42,10 +42,18 @@ export global AthelyezesAllapot {
     // 0: Mégse, 1: elfogadás (ütközésnél átnevezés), 2: kihagyás, 3: Enter
     callback valasz(int);
     callback torles-kert(); callback torles-valasz(int);
+    // Fájl > Kép exportálása mappába és a tálca Exportálás gombja (#738)
+    callback export-kert(); callback export-valasz(int);
+    in property <bool> export-nyitva; in property <bool> export-engedelyezett; in property <bool> export-van-film;
+    in-out property <string> export-hely; in-out property <string> export-nev; in-out property <string> export-meret: "800";
+    in-out property <bool> export-sorszamozas; in-out property <bool> export-atmeretez: true; in-out property <bool> export-film-teljes;
+    in-out property <int> export-meret-index: 3; in-out property <int> export-minoseg; in-out property <int> export-egyeni: 85;
     in property <bool> torles-jelolo;
     in-out property <bool> torles-ne-kerdezzen;
     public function billentyu(szoveg: string) {
-        if (self.torles-jelolo && (szoveg == Key.Escape || szoveg == Key.Return)) { self.torles-valasz(0); }
+        if (self.export-nyitva && szoveg == Key.Escape) { self.export-valasz(0); }
+        else if (self.export-nyitva && szoveg == Key.Return) { self.export-valasz(1); }
+        else if (self.torles-jelolo && (szoveg == Key.Escape || szoveg == Key.Return)) { self.torles-valasz(0); }
         else if (!self.torles-jelolo && szoveg == Key.Escape) { self.valasz(0); }
         else if (!self.torles-jelolo && szoveg == Key.Return) { self.valasz(3); }
     }
@@ -126,6 +134,155 @@ component AtnevezesParbeszed inherits FocusScope {
             color: gomb.kod == 0 || AthelyezesAllapot.atnevezes-engedelyezett ? #1c1b19 : #c1c1c1; }
         TouchArea { clicked => {
             if (gomb.kod == 0 || AthelyezesAllapot.atnevezes-engedelyezett) { root.valasz(gomb.kod); } } } }
+}
+
+// Az Exportálás mappába párbeszéd (#738): 610x474, felirat jobb széle 149, vezérlő bal széle 156.
+component ExportCimke inherits Text { x: 0px; width: 149px; height: 17px;
+    horizontal-alignment: right; vertical-alignment: center; color: #1c1b19; }
+component ExportMezo inherits Rectangle {
+    forward-focus: bevitel;
+    in-out property <string> szoveg <=> bevitel.text; in property <bool> engedelyezett: true;
+    public function fokusz-es-kijeloles() { bevitel.focus(); bevitel.select-all(); }
+    height: 25px; background: #ffffff; border-width: 1px; border-radius: 2px;
+    border-color: bevitel.has-focus ? #698697 : root.engedelyezett ? #a7a7a7 : #cdcdcd;
+    bevitel := TextInput {
+        x: 4px; y: 4px; width: parent.width - 8px; height: 17px; single-line: true; color: #1c1b19;
+        enabled: root.engedelyezett;
+        key-pressed(event) => { if (event.text == Key.Escape) { AthelyezesAllapot.export-valasz(0); accept }
+            else if (event.text == Key.Return) { AthelyezesAllapot.export-valasz(1); accept } else { reject } }
+        selection-background-color: #83a7bd; selection-foreground-color: #ffffff;
+    }
+}
+component ExportJelolo inherits Rectangle {
+    in property <string> felirat; in-out property <bool> be; in property <bool> engedelyezett: true;
+    width: 448px; height: 29px;
+    Rectangle {
+        x: 0px; y: 7px; width: 14px; height: 14px; background: #ffffff;
+        border-width: 1px; border-color: #bcbcbc; border-radius: 2px;
+        if root.be: Image { width: 14px; height: 14px; source: @image-url("pipa.svg"); }
+    }
+    Text { x: 20px; height: 29px; vertical-alignment: center; text: root.felirat;
+        color: root.engedelyezett ? #1c1b19 : #8a8a8a; }
+    TouchArea { clicked => { if (root.engedelyezett) { root.be = !root.be; } } }
+}
+component ExportRadio inherits Rectangle {
+    in property <string> felirat; in property <bool> be; in property <bool> engedelyezett: true;
+    callback kattintva(); width: 320px; height: 29px;
+    Rectangle {
+        x: 0px; y: 7px; width: 14px; height: 14px; background: #ffffff;
+        border-width: 1px; border-color: #bcbcbc; border-radius: 7px;
+        if root.be: Rectangle { x: 4px; y: 4px; width: 6px; height: 6px;
+            border-radius: 3px; background: root.engedelyezett ? #1c1b19 : #8a8a8a; }
+    }
+    Text { x: 20px; height: 29px; vertical-alignment: center; text: root.felirat;
+        color: root.engedelyezett ? #1c1b19 : #8a8a8a; }
+    TouchArea { clicked => { if (root.engedelyezett) { root.kattintva(); } } }
+}
+component ExportCsuszka inherits Rectangle {
+    in property <int> lepesek; in-out property <int> allas; in property <bool> engedelyezett: true;
+    callback valtozott(int); height: 14px; property <length> ut: root.width - 14px;
+    Rectangle { x: 7px; y: 6px; width: parent.width - 14px; height: 2px;
+        background: root.engedelyezett ? #b8b8b8 : #d0d0d0; }
+    Rectangle {
+        x: root.ut * root.allas / max(1, root.lepesek - 1); y: 0px; width: 14px; height: 14px;
+        border-radius: 7px; border-width: 1px; border-color: #a7a7a7;
+        background: @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
+    }
+    TouchArea {
+        clicked => {
+            if (root.engedelyezett) {
+                root.allas = clamp(round((self.mouse-x - 7px) / root.ut * (root.lepesek - 1)), 0, root.lepesek - 1);
+                root.valtozott(root.allas);
+            }
+        }
+    }
+}
+
+component ExportParbeszed inherits FocusScope {
+    callback valasz(int); property <bool> lenyilo-nyitva;
+    property <[string]> meretek: ["320", "480", "640", "800", "1024", "1200", "1600"];
+    property <[string]> minosegek: ["Automatikus", "Normál", "Maximum", "Minimum", "Egyéni (" + AthelyezesAllapot.export-egyeni + ")"];
+    property <[string]> magyarazatok: ["Megőrzi az eredeti képminőséget", "A minőség és méret megfelelő egyensúlya",
+        "Nagyon nagy méretű fájl, az apró részleteket is megőrzi", "Legkisebb fájlméret, némi minőségvesztés", ""];
+    width: 610px; height: 474px; forward-focus: nev-mezo;
+    init => { nev-mezo.fokusz-es-kijeloles(); }
+    key-pressed(event) => {
+        if (event.text == Key.Escape) { root.valasz(0); }
+        else if (event.text == Key.Return) { root.valasz(1); }
+        accept
+    }
+    Rectangle { width: 100%; height: 100%; background: #eaeaea;
+        border-width: 1px; border-color: #cdcdcd; border-radius: 2px; TouchArea { } }
+    Text { x: 6px; y: 7px; height: 16px; vertical-alignment: center;
+        text: "Exportálás mappába"; font-weight: 700; color: #1c1b19; }
+    ExportCimke { y: 41px; text: "Exportálási hely:"; }
+    ExportMezo { x: 156px; y: 37px; width: 357px; szoveg <=> AthelyezesAllapot.export-hely; }
+    Gomb { x: 519px; y: 35px; szelesseg: 74px; magassag: 29px; felirat: "Tallózás...";
+        kattintva => { root.valasz(2); } }
+    ExportCimke { y: 76px; text: "Az exportált mappa neve:"; }
+    nev-mezo := ExportMezo { x: 156px; y: 72px; width: 448px; szoveg <=> AthelyezesAllapot.export-nev; }
+    ExportJelolo { x: 156px; y: 105px; be <=> AthelyezesAllapot.export-sorszamozas;
+        felirat: "Számok hozzáadása a fájlnevekhez a sorrend megőrzése érdekében"; }
+    ExportCimke { y: 148px; text: "Képméret:"; }
+    ExportRadio { x: 156px; y: 142px; felirat: "Eredeti méret használata"; be: !AthelyezesAllapot.export-atmeretez;
+        kattintva => { AthelyezesAllapot.export-atmeretez = false; } }
+    ExportRadio { x: 156px; y: 173px; felirat: "Átméretezés:"; be: AthelyezesAllapot.export-atmeretez;
+        kattintva => { AthelyezesAllapot.export-atmeretez = true; } }
+    ExportMezo { x: 176px; y: 204px; width: 72px; szoveg <=> AthelyezesAllapot.export-meret;
+        engedelyezett: AthelyezesAllapot.export-atmeretez; }
+    Text { x: 256px; y: 208px; height: 17px; vertical-alignment: center; text: "képpont";
+        color: AthelyezesAllapot.export-atmeretez ? #1c1b19 : #8a8a8a; }
+    ExportCsuszka { x: 311px; y: 210px; width: 293px; lepesek: 7; allas <=> AthelyezesAllapot.export-meret-index;
+        engedelyezett: AthelyezesAllapot.export-atmeretez;
+        valtozott(index) => { AthelyezesAllapot.export-meret = root.meretek[index]; } }
+    ExportCimke { y: 242px; text: "Képminőség:"; }
+    Rectangle {
+        x: 156px; y: 240px; width: 153px; height: 21px; background: #ffffff; border-width: 1px;
+        border-radius: 2px; border-color: #a7a7a7;
+        Text { x: 4px; height: 21px; vertical-alignment: center; color: #1c1b19;
+            text: root.minosegek[AthelyezesAllapot.export-minoseg]; }
+        Text { x: parent.width - 16px; height: 21px; vertical-alignment: center;
+            text: "▾"; color: #1c1b19; }
+        TouchArea { clicked => { root.lenyilo-nyitva = !root.lenyilo-nyitva; } }
+    }
+    if AthelyezesAllapot.export-minoseg < 4: Text {
+        x: 317px; y: 242px; width: 287px; height: 17px; vertical-alignment: center;
+        overflow: elide; color: #1c1b19;
+        text: root.magyarazatok[AthelyezesAllapot.export-minoseg]; }
+    if AthelyezesAllapot.export-minoseg == 4: ExportCsuszka {
+        x: 317px; y: 244px; width: 287px; lepesek: 21;
+        allas: AthelyezesAllapot.export-egyeni / 5;
+        valtozott(index) => { AthelyezesAllapot.export-egyeni = index * 5; } }
+    ExportCimke { y: 277px; text: "Filmek exportálása:";
+        color: AthelyezesAllapot.export-van-film ? #1c1b19 : #8a8a8a; }
+    ExportRadio { x: 156px; y: 271px; felirat: "Első képkocka"; be: !AthelyezesAllapot.export-film-teljes;
+        engedelyezett: AthelyezesAllapot.export-van-film;
+        kattintva => { AthelyezesAllapot.export-film-teljes = false; } }
+    ExportRadio { x: 156px; y: 302px; felirat: "Teljes film (nincs átméretezés)"; be: AthelyezesAllapot.export-film-teljes;
+        engedelyezett: AthelyezesAllapot.export-van-film;
+        kattintva => { AthelyezesAllapot.export-film-teljes = true; } }
+    ExportCimke { y: 345px; text: "Vízjel:"; }
+    // a vízjel kimenete külön jegy (#737): a mező addig letiltva marad
+    ExportJelolo { x: 156px; y: 339px; felirat: "Vízjel hozzáadása"; engedelyezett: false; }
+    ExportMezo { x: 156px; y: 372px; width: 448px; engedelyezett: false; }
+    Text { x: 156px; y: 401px; width: 448px; height: 30px; wrap: word-wrap; font-size: 11px; color: #7a776f;
+        text: "A fotókra rábélyegezheti saját nevét, egy internetes domain nevét vagy egy szerzői jogi közleményt."; }
+    Gomb { x: 438px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Exportálás";
+        kattintva => { root.valasz(1); } }
+    Gomb { x: 524px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Mégse";
+        kattintva => { root.valasz(0); } }
+    if root.lenyilo-nyitva: Rectangle {
+        x: 156px; y: 261px; width: 153px; height: 105px; background: #ffffff;
+        border-width: 1px; border-color: #a7a7a7;
+        for felirat[index] in root.minosegek: Rectangle {
+            y: index * 21px; width: 153px; height: 21px;
+            background: index == AthelyezesAllapot.export-minoseg ? #d6e4f0 : #ffffff;
+            Text { x: 4px; height: 21px; vertical-alignment: center; color: #1c1b19;
+                text: felirat; }
+            TouchArea { clicked => {
+                AthelyezesAllapot.export-minoseg = index; root.lenyilo-nyitva = false; } }
+        }
+    }
 }
 
 export component AthelyezesReteg inherits Rectangle {
@@ -313,6 +470,15 @@ export component ModalisRetegek inherits Rectangle {
         y: 0px;
         width: root.width;
         height: root.height;
+    }
+    if AthelyezesAllapot.export-nyitva: Rectangle {
+        background: #00000012;
+        TouchArea { }
+        ExportParbeszed {
+            x: round((root.width - self.width) / 2 / 1px) * 1px;
+            y: round((root.height - self.height) / 2 / 1px) * 1px;
+            valasz(kod) => { AthelyezesAllapot.export-valasz(kod); }
+        }
     }
     // a képaláírás törlésének megerősítése (#610)
     if KepalairasAllapot.kerdes-nyitva: KepalairasKerdes {
