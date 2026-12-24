@@ -132,6 +132,9 @@ impl Kezelo {
     /// A Duplikátum-kereső háttérüzenetei. Feloldás után a rács csak az érintett mappákat veszi
     /// át újra, a PicasaPy `resyncOutputFolder`-e szerint.
     pub(super) fn duplikatum_utem(&mut self, app: &AppWindow) {
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .visszaallitas(app, &self.allapot);
         while let Some(esemeny) = self.duplikatum.kovetkezo_esemeny() {
             self.sav.bevitel(Instant::now());
             self.duplikatum_esemeny(app, esemeny);
@@ -149,8 +152,7 @@ impl Kezelo {
         }
         let regiek = self.teljes_konyvtar();
         let mappak = crate::duplikatum_felulet::mappak_csereje(&regiek, &frissek);
-        let valtozasok = pr_scan::kulonbseg(&regiek, &mappak);
-        self.valtozasok_erkeztek(app, valtozasok, mappak);
+        munkasok::picasa::indit_mappak_osszevetese(regiek, mappak, self.eredmeny_ki.clone());
     }
 
     fn duplikatum_esemeny(&mut self, app: &AppWindow, esemeny: DuplikatumEsemeny) {

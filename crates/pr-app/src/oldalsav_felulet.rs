@@ -130,6 +130,7 @@ pub(crate) struct OldalsavKezelo {
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
     /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák és az új képek útvonalai.
     fuggoben_uj_kep_mappak: HashMap<String, Vec<PathBuf>>,
+    utolso: aktiv::UtolsoMappa,
 }
 
 impl OldalsavKezelo {
@@ -141,7 +142,7 @@ impl OldalsavKezelo {
         iro: Option<BeallitasIro>,
     ) -> Self {
         Self {
-            modell: OldalsavModell::uj(tarolt, rendszer_mappak, figyelt_gyokerek),
+            modell: OldalsavModell::uj(tarolt, rendszer_mappak, figyelt_gyokerek.clone()),
             lista,
             albumok: AlbumokKezelo::default(),
             boritok: HashMap::new(),
@@ -159,6 +160,10 @@ impl OldalsavKezelo {
             felirat_mod_felhasznaloi_valtas: false,
             olvasatlan_torlo: None,
             fuggoben_uj_kep_mappak: HashMap::new(),
+            utolso: aktiv::UtolsoMappa {
+                figyelt_gyokerek,
+                ..Default::default()
+            },
         }
     }
 
@@ -206,6 +211,9 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn alkalmaz_indulo_beallitas(&mut self, app: &AppWindow, indulo: InduloBeallitas) {
+        self.utolso.tarolt = indulo.tarolt.utolso_mappa.clone();
+        self.utolso.tarolt_letezik = indulo.tarolt.utolso_mappa_letezik;
+        self.utolso.figyelt_gyokerek = indulo.figyelt_gyokerek.clone();
         self.modell.frissit_kornyezet(
             indulo.rendszer_mappak,
             indulo.fa_rendszermappak,
@@ -237,7 +245,7 @@ impl OldalsavKezelo {
         self.szinkronizal(app);
         // a tárolt gyorsmappa célsora induláskor is látszik
         if elso && self.modell.rendszer_gyoker_valasztva() {
-            aktiv_sorhoz_gorget(app);
+            aktiv::aktiv_sorhoz_gorget(app);
         }
     }
 
@@ -339,6 +347,7 @@ impl OldalsavKezelo {
         kizart: Vec<String>,
         befoglalo: Vec<String>,
     ) -> bool {
+        self.figyelt_valtas(&figyelt);
         self.modell.frissit_figyelt_gyokerek(figyelt);
         let valtozott = self.kizart_gyokerek != kizart
             || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
@@ -388,6 +397,10 @@ impl OldalsavKezelo {
 
     /// Kívülről (a képernyőkép-módból) kért mappakijelölés.
     pub(super) fn kijelol(&mut self, app: &AppWindow, ut: &str) {
+        if self.albumok.aktiv_e() || kereses_aktiv(app) {
+            return;
+        } // #735
+        self.utolso_mappat_ment(ut);
         self.modell.kijelol_utat(ut);
         self.szinkronizal(app);
     }
@@ -510,9 +523,12 @@ pub(super) fn bekot_visszahivasok(
         let ut = {
             let mut ok = ok.borrow_mut();
             let valasztott = ok.modell.sor_kattintas(idx);
-            // aktív keresésnél a PicasaPy `selectFolderKeepSearch`-t hív, az nem töröl
-            if let Some(ut) = valasztott.as_deref().filter(|_| !kereses_aktiv(&app)) {
-                ok.olvasatlan_torlese(ut);
+            if let Some(ut) = valasztott.as_deref() {
+                ok.utolso_mappat_ment(ut);
+                // aktív keresésnél a PicasaPy `selectFolderKeepSearch`-t hív, az nem töröl
+                if !kereses_aktiv(&app) {
+                    ok.olvasatlan_torlese(ut);
+                }
             }
             ok.szinkronizal(&app);
             valasztott
@@ -585,23 +601,6 @@ fn kereses_aktiv(app: &AppWindow) -> bool {
     !app.global::<KeresoAllapot>().get_szoveg().trim().is_empty()
 }
 
-/// A kijelölt sort a mappalista látható részébe görgeti.
-fn aktiv_sorhoz_gorget(app: &AppWindow) {
-    let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
-        return;
-    };
-    let sorok = u16::try_from(app.get_mappak().row_count()).unwrap_or(u16::MAX);
-    let teteje = f32::from(index) * OLDALSAV_SOR;
-    let magassag = app.get_oldalsav_magassag();
-    let most = -app.get_oldalsav_gorgetes();
-    if teteje >= most && teteje + OLDALSAV_SOR <= most + magassag {
-        return;
-    }
-    let legalul = (f32::from(sorok) * OLDALSAV_SOR - magassag).max(0.0);
-    let kozepre = teteje - (magassag - OLDALSAV_SOR) / 2.0;
-    app.set_oldalsav_gorgetes(-kozepre.clamp(0.0, legalul));
-}
-
 /// Végrehajtja egy Nézet ▸ Mappanézet menütétel választását és a beállítás mentését.
 /// Görgetni csak akkor görget, ha a tétel egy mappát fed fel; a többi váltás a
 /// görgetést megőrzi (`picasa-mappanezet.md` 4.4).
@@ -619,6 +618,7 @@ pub(super) fn nezet_menu_valasztas(
         ok.volt_felhasznaloi_valtas = true;
         if let Some(ut) = &eredmeny.felfedendo_ut {
             // a gyorsmappa-ugrás mappát nyit meg (PicasaPy `onRootFolderRevealed`)
+            ok.utolso_mappat_ment(ut);
             ok.olvasatlan_torlese(ut);
         }
         if let Some(iro) = &ok.iro {
@@ -629,7 +629,7 @@ pub(super) fn nezet_menu_valasztas(
     };
     if let Some(ut) = felfedett {
         gorgetes_mappara(app, allapot, &ut);
-        aktiv_sorhoz_gorget(app);
+        aktiv::aktiv_sorhoz_gorget(app);
     }
     kuldd_borito_munkakat(allapot, oldalsav_kezelo);
 }

@@ -10,6 +10,7 @@ use crate::Mappa;
 pub struct Valtozasok {
     pub uj_mappak: Vec<PathBuf>,
     pub megszunt_mappak: Vec<PathBuf>,
+    pub letezo_megszunt_mappak: Vec<PathBuf>,
     pub uj_kepek: Vec<PathBuf>,
     pub megszunt_kepek: Vec<PathBuf>,
     pub modosult_kepek: Vec<PathBuf>,
@@ -29,8 +30,7 @@ impl Valtozasok {
 
 /// Összeveti a régi és az új bejárás eredményét.
 ///
-/// Tiszta függvény: kizárólag a kapott memóriabeli szeletekből dolgozik,
-/// sem lemezolvasást, sem lemezírást nem végez.
+/// A listák memóriából készülnek; a megszűnt mappák meglétét lemezen nézi, háttérszálon.
 /// Azonos képútvonal többszöri előfordulásakor mindkét bejárásban az utolsó
 /// `Foto` adatai érvényesek. Különböző útvonalak bemeneti sorrendje nem
 /// befolyásolja az eredményt; a kimeneti listák növekvő `PathBuf` sorrendűek.
@@ -60,7 +60,7 @@ pub fn kulonbseg(regi: &[Mappa], uj: &[Mappa]) -> Valtozasok {
         .cloned()
         .collect();
 
-    let megszunt_mappak = regi_mappak
+    let megszunt_mappak: Vec<PathBuf> = regi_mappak
         .difference(&uj_mappak_halmaz)
         .copied()
         .cloned()
@@ -91,6 +91,11 @@ pub fn kulonbseg(regi: &[Mappa], uj: &[Mappa]) -> Valtozasok {
 
     Valtozasok {
         uj_mappak,
+        letezo_megszunt_mappak: megszunt_mappak
+            .iter()
+            .filter(|ut| ut.is_dir())
+            .cloned()
+            .collect(),
         megszunt_mappak,
         uj_kepek,
         megszunt_kepek,
