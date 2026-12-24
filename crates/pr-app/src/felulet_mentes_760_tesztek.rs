@@ -207,7 +207,7 @@ impl Pad {
         self.proba.app.get_gorgetes()
     }
 
-    /// A sorszámadik cella zöld sávjának közepe.
+    /// Az adott sorszámú cella zöld sávjának közepe.
     fn zold_sav(&self, sorszam: u32) -> [u8; 3] {
         self.pixel(CELLA_X + 6, CELLA_Y + sorszam * CELLA_MAGAS + 22)
     }
