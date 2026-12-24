@@ -609,11 +609,13 @@ fn racskattintas_utan_a_fokuszalt_kep_menti_es_az_uj_fajl_a_racsba_kerul() -> Re
 
     assert!(!mappa.join("a-001.jpg").exists(), "nem a fókuszált kép");
     let uj = mappa.join("b-001.jpg");
+    assert!(uj.is_file(), "nem készült el a másolat");
     pad.var("az új fájl a rácsban", |pad| {
         let a = pad.proba.kezelo.allapot.borrow();
         a.fotok
             .iter()
-            .position(|f| f.ut == uj)
+            // Windowson a bejárás a `\\?\` előtag nélkül adja vissza az utat
+            .position(|f| f.ut.file_name() == uj.file_name())
             .is_some_and(|id| a.foto_helye(id).is_some())
     })
 }
