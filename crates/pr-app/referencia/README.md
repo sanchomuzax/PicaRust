@@ -5,6 +5,7 @@ A PicaRust felületi összevető tesztjeinek offscreen PicasaPy-referenciaképei
 | készlet | tartalom | előállítás |
 |---|---|---|
 | `allapotsor-roviditett` | A 14 px-es kék állapotsor 1920, 960 és 680 px-es ablaknál. | `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=<PicasaPy>/src python3 crates/pr-app/tests/allapotsor_picasapy.py --picasapy <PicasaPy> --munka .tmp/allapotsor-picasapy --kimenet crates/pr-app/referencia/allapotsor-roviditett` |
+| `picasa-felirat-belyegkep` | Az eredeti Picasa 3.9 rácsának 144x36-os bélyegképéből a (4; 4) ponttól 137x26 képpont, a kijelölés kerete nélkül: ugyanaz az 1024x256-os szürke átmenet `text=` sorral (`felirattal.png`, a sor a `picasa.ini`-ben) és előtte (`felirat-nelkul.png`). A felirat a kivágás x=0-79, y=4-7 sávjában legfeljebb 64 fokozattal világosít (#813). | Az eredeti program felvétele (picasa-colab-jobs #968), a repóból nem állítható elő újra. |
 | `picasapy-racs-unread/` | 1000x680-as PicasaPy-kép, a `megse-mappa` olvasatlan, a `masik-mappa` kijelölt állapotával. | `racs_kep_picasapy.py --olvasatlan-mappa` |
 | `picasapy-allapotsor` | `picasapy-kollazs-varakozas-sav.png` | `PICASAPY_ROOT=/ut/a/picasapy python3 crates/pr-app/tests/allapotsor_meres.py --kep-kimenet crates/pr-app/referencia/picasapy-allapotsor` |
 | `mappakezelo-kizaras-utan-picasapy.png` | A főablak oldalsávja a Mappakezelőben kizárt mappa után (#488); egyetlen kép, külön mappa nélkül. | `crates/pr-app/tests/mappakezelo_kizaras_utan_picasapy.py`, a kapcsolók a szkript fejlécében |
