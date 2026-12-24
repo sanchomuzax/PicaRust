@@ -15,7 +15,7 @@ import { HistogramBox } from "hisztogram.slint";
 import { KepForgatas } from "kep_forgatas.slint";
 
 
-export struct SzovegBlokkAdat { tartalom: string, betutipus: string, x: float, y: float, meret: float,
+export struct SzovegBlokkAdat { index: int, tartalom: string, betutipus: string, x: float, y: float, meret: float,
     felkover: bool, dolt: bool, alahuzott: bool, igazitas: int, kitolto: color, korvonal: color, csak-korvonal: bool }
 export global SzovegAllapot {
     in-out property <string> tartalom: ""; in-out property <string> betutipus: "Liberation Sans"; in-out property <bool> van-hely: false;
@@ -491,7 +491,12 @@ export component NezoSzerkeszto inherits Rectangle {
                 x: blokk.igazitas == 1 ? (320px - self.szel) / 2
                     : blokk.igazitas == 2 ? 320px - self.szel : 0px;
                 y: parent.betu * 1.15; width: self.szel;
-                height: max(1px, parent.betu / 12); background: parent.szin; } }
+                height: max(1px, parent.betu / 12); background: parent.szin; }
+            // A mentett feliratra kattintva az lesz a kijelölt, ahogy a
+            // PicasaPy találati területe; új felirat nem készül.
+            if root.allapot.aktiv_eszkoz == "text": TouchArea { width: parent.width; height: parent.height;
+                mouse-cursor: MouseCursor.text;
+                clicked => { root.esemeny("text-kijeloles", blokk.index); bevitel.focus(); } } }
         if SzovegAllapot.felkover && !SzovegAllapot.dolt && SzovegAllapot.van-hely && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Text { x: bevitel.x + 1px; y: bevitel.y;
             width: 320px; height: bevitel.height; text: SzovegAllapot.tartalom; font-family: SzovegAllapot.betutipus; font-size: bevitel.betu;
             font-italic: SzovegAllapot.dolt; color: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto;
@@ -505,6 +510,25 @@ export component NezoSzerkeszto inherits Rectangle {
             font-family: SzovegAllapot.betutipus; font-size: self.betu; font-weight: SzovegAllapot.felkover ? 700 : 400; font-italic: SzovegAllapot.dolt;
             color: #00000000; horizontal-alignment: SzovegAllapot.igazitas == 1 ? center
                 : SzovegAllapot.igazitas == 2 ? right : left; opacity: SzovegAllapot.atlatszosag; changed text => { root.esemeny("text-tartalom:" + self.text, 0); } }
+        // A kijelölt felirat kerete a PicasaPy színével, húzással
+        // mozgatható; az új helyzet az Alkalmaz után íródik az inibe,
+        // a Mégse a mozgatást is visszavonja.
+        if SzovegAllapot.van-hely && root.allapot.aktiv_eszkoz == "text": Rectangle {
+            property <length> szel: max(16px, SzovegAllapot.tartalom.character-count * bevitel.betu * 0.55 + 12px);
+            x: bevitel.x + (SzovegAllapot.igazitas == 1 ? (320px - self.szel) / 2
+                : SzovegAllapot.igazitas == 2 ? 320px - self.szel : 0px) - 6px;
+            y: bevitel.y - 6px; width: self.szel; height: bevitel.height + 12px;
+            border-width: 1px; border-color: #4a90e2; background: #00000000;
+            TouchArea { property <float> kezdo-x: 0; property <float> kezdo-y: 0;
+                mouse-cursor: MouseCursor.move;
+                pointer-event(event) => { if (event.kind == PointerEventKind.down) {
+                    self.kezdo-x = SzovegAllapot.x; self.kezdo-y = SzovegAllapot.y; } }
+                moved => { if (self.pressed) {
+                    root.esemeny("text-mozgatas-x", self.kezdo-x
+                        + (self.mouse-x - self.pressed-x) / kep-terulet.festett-szel);
+                    root.esemeny("text-mozgatas-y", self.kezdo-y
+                        + (self.mouse-y - self.pressed-y) / kep-terulet.festett-mag); } }
+                clicked => { bevitel.focus(); } } }
         if SzovegAllapot.alahuzott && SzovegAllapot.van-hely && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Rectangle { property <length> betu: bevitel.betu;
             property <length> szel: SzovegAllapot.tartalom.character-count * self.betu * 0.55; x: bevitel.x + (SzovegAllapot.igazitas == 1 ? (320px - self.szel) / 2
                 : SzovegAllapot.igazitas == 2 ? 320px - self.szel : 0px); y: bevitel.y + self.betu * 1.15; width: self.szel;

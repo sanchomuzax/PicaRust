@@ -189,7 +189,8 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
                     .iter()
                     .enumerate()
                     .filter(|(index, _)| !(panel_nyitva && p.kijelolt == Some(*index)))
-                    .map(|(_, blokk)| SzovegBlokkAdat {
+                    .map(|(index, blokk)| SzovegBlokkAdat {
+                        index: index as i32,
                         tartalom: blokk.tartalom.clone().into(),
                         betutipus: blokk.rajzolt_betutipus().into(),
                         x: blokk.x as f32,
@@ -417,8 +418,22 @@ pub(super) fn esemeny(
             SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 let felirat = a.felirat.clone();
+                if muvelet == "text-kijeloles" {
+                    let index = ertek as usize;
+                    if let Some(blokk) = a.blokkok.get(index).cloned() {
+                        a.piszkozat = Piszkozat::blokkbol(&blokk, index);
+                    }
+                    tartalom_valtozott = true;
+                }
                 let p = &mut a.piszkozat;
                 match muvelet {
+                    "text-kijeloles" => {}
+                    "text-mozgatas-x" => {
+                        p.van_hely = true;
+                        p.torolve = false;
+                        p.x = ertek.clamp(0.0, 1.0);
+                    }
+                    "text-mozgatas-y" => p.y = ertek.clamp(0.0, 1.0),
                     "text-hely-x" => {
                         if p.kijelolt.is_some() {
                             p.tartalom.clear();
