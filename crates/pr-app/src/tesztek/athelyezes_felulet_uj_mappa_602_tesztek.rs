@@ -8,6 +8,7 @@ use pr_index::{Index, IndexUresAlbum};
 use pr_scan::{Foto, Mappa, Valtozasok};
 use slint::platform::Key;
 use slint::{Model, ModelRc};
+use std::time::Duration;
 
 /// A PicasaPy `createEmptyAlbum` hibája a magyar fordításból (`picasapy_hu.ts`).
 const MAPPA_HIBA: &str = "Albumot csak indexelt képmappába lehet menteni.";
@@ -26,9 +27,8 @@ impl Keptar {
             gyorstar: ideiglenes_mappa(&format!("{nev}-profil"))?,
         };
         let mut index = Index::megnyit(&keptar.index_ut()).map_err(|hiba| hiba.to_string())?;
-        index
-            .frissit(&[keptar.index_mappa(&[])])
-            .map_err(|hiba| hiba.to_string())?;
+        let mappa = keptar.index_mappa(&[]);
+        index.frissit(&[mappa]).map_err(|h| h.to_string())?;
         Ok(keptar)
     }
 
@@ -73,16 +73,11 @@ impl Keptar {
 }
 
 fn konyvtarat_cserel(proba: &Proba, mappak: &[Mappa]) {
-    proba
-        .kezelo
-        .oldalsav_kezelo
-        .borrow_mut()
-        .alkalmaz_mappak(&proba.app, mappak);
-    let _ = proba
-        .kezelo
-        .allapot
-        .borrow_mut()
-        .alkalmaz_valtozasok(mappak, &Valtozasok::default());
+    let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+    oldalsav.alkalmaz_mappak(&proba.app, mappak);
+    drop(oldalsav);
+    let mut allapot = proba.kezelo.allapot.borrow_mut();
+    let _ = allapot.alkalmaz_valtozasok(mappak, &Valtozasok::default());
     proba.kezelo.modell.ujraepit();
 }
 
@@ -96,9 +91,8 @@ fn mappat_megnyit(proba: &mut Proba, mappa: &Path) -> Result<(), String> {
         .iter()
         .position(|elem| elem.fajta == "folder" && elem.ut.as_str() == ut)
         .ok_or("a mappa sora nincs az oldalsávban")?;
-    proba
-        .app
-        .invoke_mappa_valasztva(i32::try_from(sor).map_err(|hiba| hiba.to_string())?);
+    let sor = i32::try_from(sor).map_err(|h| h.to_string())?;
+    proba.app.invoke_mappa_valasztva(sor);
     proba.kezelo.utem(&proba.app);
     let megnyitott = proba.kezelo.oldalsav_kezelo.borrow();
     assert_eq!(megnyitott.modell.aktiv_ut(), Some(ut.as_str()));
@@ -107,14 +101,9 @@ fn mappat_megnyit(proba: &mut Proba, mappa: &Path) -> Result<(), String> {
 
 fn billentyu(proba: &mut Proba, jel: impl Into<SharedString>) {
     let text: SharedString = jel.into();
-    proba
-        .app
-        .window()
-        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-    proba
-        .app
-        .window()
-        .dispatch_event(WindowEvent::KeyReleased { text });
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text });
     proba.kezelo.utem(&proba.app);
 }
 
@@ -134,10 +123,8 @@ fn ctrl(proba: &mut Proba, betu: &str) {
 
 /// A menüsor parancsa az azonosítójával: ugyanaz az út, amelyet a menütétel kattintása jár.
 fn menuparancs(proba: &mut Proba, azonosito: &str) {
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_valaszt(azonosito.into());
+    let menu = proba.app.global::<MenuAllapot>();
+    menu.invoke_valaszt(azonosito.into());
     proba.kezelo.utem(&proba.app);
     rajzol(proba);
 }
@@ -155,7 +142,7 @@ fn hibasav(proba: &Proba) -> String {
 }
 
 fn var_amig(proba: &mut Proba, mire: &str, kesz: impl Fn(&Proba) -> bool) -> Result<(), String> {
-    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let hatarido = std::time::Instant::now() + Duration::from_secs(10);
     while !kesz(proba) {
         if std::time::Instant::now() > hatarido {
             return Err(format!(
@@ -164,7 +151,7 @@ fn var_amig(proba: &mut Proba, mire: &str, kesz: impl Fn(&Proba) -> bool) -> Res
                 ablak_nyitva(proba)
             ));
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20));
         proba.kezelo.utem(&proba.app);
     }
     Ok(())
@@ -178,7 +165,7 @@ fn megnyilt_album(proba: &mut Proba) -> Result<String, String> {
     Ok(proba.app.get_aktiv_album().to_string())
 }
 
-/// Enter a nyitott Album tulajdonságai ablakon, majd a PicasaPy hibája; album nem keletkezik.
+/// Enter a nyitott ablakon, majd a PicasaPy hibája; album nem keletkezik.
 fn mentes_mappahibat_ad(proba: &mut Proba, sorok_elotte: usize) -> Result<(), String> {
     assert!(
         ablak_nyitva(proba),
@@ -192,10 +179,8 @@ fn mentes_mappahibat_ad(proba: &mut Proba, sorok_elotte: usize) -> Result<(), St
     assert!(!ablak_nyitva(proba));
     assert!(proba.app.get_aktiv_album().is_empty());
     assert_eq!(proba.app.get_albumok().row_count(), sorok_elotte);
-    proba
-        .app
-        .global::<HibasavAllapot>()
-        .set_szoveg(Default::default());
+    let hibasav = proba.app.global::<HibasavAllapot>();
+    hibasav.set_szoveg(Default::default());
     Ok(())
 }
 
@@ -203,17 +188,23 @@ fn mentes_mappahibat_ad(proba: &mut Proba, sorok_elotte: usize) -> Result<(), St
 fn az_album_celmappaja_a_megnyitott_mappa_enelkul_a_kep_mappaja() {
     let megnyitott = PathBuf::from("kepek/nyar");
     let kep = PathBuf::from("kepek/tel/a.jpg");
+    let elso = PathBuf::from("kepek/elso");
     assert_eq!(
-        album_celmappa(Some(megnyitott.clone()), Some(&kep)),
+        album_celmappa(Some(megnyitott.clone()), Some(&kep), Some(elso.clone())),
         Some(megnyitott)
     );
     assert_eq!(
-        album_celmappa(None, Some(&kep)),
+        album_celmappa(None, Some(&kep), Some(elso.clone())),
         Some(PathBuf::from("kepek/tel"))
     );
-    // mappa nélküli képútból és kép nélkül nincs célmappa
-    assert_eq!(album_celmappa(None, Some(&PathBuf::from("a.jpg"))), None);
-    assert_eq!(album_celmappa(None, None), None);
+    // friss indítás után, kattintás és kijelölés nélkül a könyvtár első mappája a cél (#687)
+    assert_eq!(album_celmappa(None, None, Some(elso.clone())), Some(elso));
+    // mappa nélküli képútból és könyvtár nélkül nincs célmappa
+    assert_eq!(
+        album_celmappa(None, Some(&PathBuf::from("a.jpg")), None),
+        None
+    );
+    assert_eq!(album_celmappa(None, None, None), None);
 }
 
 #[test]
@@ -224,12 +215,14 @@ fn local_empty_album_602_mappa_nelkul_es_indexen_kivuli_mappaba_mentes_hibat_ad(
     let mut proba = keptar.proba(&[])?;
     let sorok = proba.app.get_albumok().row_count();
     rajzol(&proba);
-
-    // 1. van mappa a könyvtárban, de egyik sincs megnyitva, és kép sincs kijelölve; Ctrl+N
+    // 1. friss indítás után kattintás nélkül: nincs megnyitott mappa és kijelölés sem,
+    // az album a könyvtár első mappájába mentődik (#687)
     ctrl(&mut proba, "n");
     rajzol(&proba);
-    mentes_mappahibat_ad(&mut proba, sorok)?;
-
+    assert!(ablak_nyitva(&proba), "az Új album ablaka nem nyílt meg");
+    billentyu(&mut proba, Key::Return);
+    megnyilt_album(&mut proba)?;
+    assert_eq!(keptar.ures_albumok()?[0].mappa, keptar.mappa.to_path_buf());
     // 2. a megnyitott mappa nincs az indexben
     konyvtarat_cserel(
         &proba,
@@ -241,13 +234,26 @@ fn local_empty_album_602_mappa_nelkul_es_indexen_kivuli_mappaba_mentes_hibat_ad(
     );
     mappat_megnyit(&mut proba, &idegen)?;
     menuparancs(&mut proba, "menuFileNewAlbum");
-    mentes_mappahibat_ad(&mut proba, sorok)?;
-
+    mentes_mappahibat_ad(&mut proba, sorok + 1)?;
     // 3. profil-index nélkül nincs hova menteni
     proba.kezelo.gyorstar = None;
     menuparancs(&mut proba, "menuFileNewAlbum");
-    mentes_mappahibat_ad(&mut proba, sorok)?;
-    assert!(keptar.ures_albumok()?.is_empty());
+    mentes_mappahibat_ad(&mut proba, sorok + 1)?;
+    assert_eq!(keptar.ures_albumok()?.len(), 1);
+    // 4. újraindítás ugyanazzal a profillal, külön szálon: az album sora kattintás nélkül áll
+    drop(proba);
+    let indit = || -> Result<Vec<String>, String> {
+        let mut ujra = keptar.proba(&[])?;
+        ujra.kezelo.indulo = Default::default();
+        let (gyokerek, hatarido) = ([keptar.mappa.to_path_buf()], Duration::from_secs(20));
+        ujra.kezelo.olvasd_be(&keptar.gyorstar, &gyokerek, true);
+        ujra.kezelo.varj_indulora(&ujra.app, hatarido)?;
+        let albumok = ujra.app.get_albumok();
+        Ok(albumok.iter().map(|elem| elem.nev.to_string()).collect())
+    };
+    let nevek = std::thread::scope(|szal| szal.spawn(indit).join())
+        .map_err(|_| "az újraindított próbapad szála pánikolt".to_owned())??;
+    assert!(nevek.iter().any(|nev| nev == "Névtelen"), "{nevek:?}");
     Ok(())
 }
 

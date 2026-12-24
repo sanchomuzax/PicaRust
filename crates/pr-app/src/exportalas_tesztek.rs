@@ -178,17 +178,22 @@ fn minosegfokozatok_es_hibaagak() -> Result<(), String> {
     assert_eq!((j.hibas.len(), j.hiba_fajta), (1, "destdir"));
     assert!(j.okok[0].starts_with("célmappa nem hozható létre: "));
     assert!(j.okok[0].len() > 32);
-    // kért vízjel csendben vízjel nélküli kép helyett elemhiba okkal, fájl nélkül
+    // nem üres vízjel sikeresen exportál és újrakódol, az üres változatlanul másol (#785)
     let mut b = alap();
     b.vizjel = Some("szoveg".to_owned());
     let cel2 = tar.0.join("cel-vizjel");
     let j = fut(&tar, &["jo.jpg"], &cel2, &b);
-    assert_eq!((j.kesz.len(), j.hibas.len(), j.hiba_fajta), (0, 1, "write"));
-    assert!(j.okok[0].contains("vízjel"), "{:?}", j.okok);
-    assert_eq!(darab(&cel2)?, 0);
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    assert_eq!(j.kesz.len(), 1);
+    assert_ne!(bajtok(&cel2.join("jo.jpg"))?, bajtok(&tar.f("jo.jpg"))?);
     let mut b = alap();
     b.vizjel = Some(String::new());
-    assert_eq!(fut(&tar, &["jo.jpg"], &cel2, &b).kesz.len(), 1);
+    let cel_ures_vizjel = tar.0.join("cel-ures-vizjel");
+    assert_eq!(fut(&tar, &["jo.jpg"], &cel_ures_vizjel, &b).kesz.len(), 1);
+    assert_eq!(
+        bajtok(&cel_ures_vizjel.join("jo.jpg"))?,
+        bajtok(&tar.f("jo.jpg"))?
+    );
     // a PicasaPy ExportSettings elutasítja a 0 méretkorlátot és a 100 fölötti minőséget
     let mut rossz = [merettel(0), alap()];
     rossz[1].fokozat = Egyeni(101);
@@ -653,5 +658,133 @@ fn felfordulat_haromnegyed_fordulat_es_fuggoleges_tukrozes() -> Result<(), Strin
     assert_eq!(meret(&tar.cel().join("r3.jpg"))?, (48, 64));
     let [r, _, b] = minta(&tar.cel().join("r3.jpg"), 24, 8)?;
     assert!(b > 200 && r < 60, "r3 felül: {r} {b}");
+    Ok(())
+}
+
+fn vilagos_db(kep: &RgbImage, [x, y, szel, mag]: [u32; 4]) -> usize {
+    image::imageops::crop_imm(kep, x, y, szel, mag)
+        .to_image()
+        .pixels()
+        .filter(|p| p.0[0] > 180 && p.0[1] > 180 && p.0[2] > 180)
+        .count()
+}
+
+#[test]
+fn vizjel_a_picasapy_exportjaval_osszevetve() -> Result<(), String> {
+    use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+    use std::io::Write;
+
+    let tar = Tar::uj("vizjel-picasapy")?;
+    let forras_ref = picasapy_referencia_fajl("picasapy-vizjel/forras.png")?;
+    let alacsony_ref = picasapy_referencia_fajl("picasapy-vizjel/forras_alacsony.png")?;
+    let eredeti_ref = picasapy_referencia_fajl("picasapy-vizjel/eredeti.jpg")?;
+    let atmeretezett_ref = picasapy_referencia_fajl("picasapy-vizjel/atmeretezett.jpg")?;
+    let alacsony_ki_ref = picasapy_referencia_fajl("picasapy-vizjel/alacsony.jpg")?;
+    fs::copy(&forras_ref, tar.f("forras.png")).map_err(|e| e.to_string())?;
+    fs::copy(&alacsony_ref, tar.f("alacsony.png")).map_err(|e| e.to_string())?;
+
+    let mut b_eredeti = alap();
+    b_eredeti.fokozat = Normal;
+    b_eredeti.vizjel = Some("PicaPy 2026".to_owned());
+
+    let mut b_atmeretezett = b_eredeti.clone();
+    b_atmeretezett.max_meret = Some(400);
+
+    let cel_eredeti = tar.0.join("eredeti");
+    let j1 = fut(&tar, &["forras.png"], &cel_eredeti, &b_eredeti);
+    assert!(j1.hibas.is_empty(), "eredeti vizjel hiba: {:?}", j1.okok);
+
+    let cel_atmeretezett = tar.0.join("atmeretezett");
+    let j2 = fut(&tar, &["forras.png"], &cel_atmeretezett, &b_atmeretezett);
+    assert!(
+        j2.hibas.is_empty(),
+        "atmeretezett vizjel hiba: {:?}",
+        j2.okok
+    );
+
+    let cel_alacsony = tar.0.join("alacsony");
+    let j3 = fut(&tar, &["alacsony.png"], &cel_alacsony, &b_eredeti);
+    assert!(j3.hibas.is_empty(), "alacsony vizjel hiba: {:?}", j3.okok);
+
+    let esetek: [(&str, PathBuf, PathBuf, [u32; 4], usize); 2] = [
+        (
+            "eredeti",
+            cel_eredeti.join("forras.jpg"),
+            eredeti_ref,
+            [860, 706, 124, 28],
+            300,
+        ),
+        (
+            "atmeretezett",
+            cel_atmeretezett.join("forras.jpg"),
+            atmeretezett_ref,
+            [316, 272, 76, 18],
+            100,
+        ),
+    ];
+
+    for (nev, rust_ut, py_ut, doboz, min_vilagos) in esetek {
+        let rust_kep = image::open(&rust_ut)
+            .map_err(|e| e.to_string())?
+            .into_rgb8();
+        let py_kep = image::open(&py_ut).map_err(|e| e.to_string())?.into_rgb8();
+        let teljes = kepek_osszevetese(&rust_kep, &py_kep, 64)?;
+        assert!(
+            teljes.eltero_arany() <= 0.005,
+            "{nev} teljes eltérés: {teljes:?}"
+        );
+        let [dx, dy, dsz, dm] = doboz;
+        let rust_doboz = image::imageops::crop_imm(&rust_kep, dx, dy, dsz, dm).to_image();
+        let py_doboz = image::imageops::crop_imm(&py_kep, dx, dy, dsz, dm).to_image();
+        let szoros = kepek_osszevetese(&rust_doboz, &py_doboz, 64)?;
+        let sor = format!(
+            "FELULETHUSEG: vizjel-{nev} terulet={dx},{dy},{dsz}x{dm} kuszob=64 eltero={}/{}\n",
+            szoros.eltero_pixel, szoros.osszes_pixel
+        );
+        let _ = std::io::stdout().write_all(sor.as_bytes());
+        let vilagos = vilagos_db(&rust_kep, doboz);
+        assert!(
+            vilagos >= min_vilagos,
+            "{nev}: túl kevés világos vízjel-képpont ({vilagos} < {min_vilagos})"
+        );
+        let hatar = if cfg!(windows) { 0.35 } else { 0.05 };
+        assert!(
+            szoros.eltero_arany() <= hatar,
+            "{nev} vízjel-terület eltérés ({:.2}% > {:.2}%): {szoros:?}",
+            szoros.eltero_arany() * 100.0,
+            hatar * 100.0
+        );
+    }
+
+    let rust_alacsony = image::open(cel_alacsony.join("alacsony.jpg"))
+        .map_err(|e| e.to_string())?
+        .into_rgb8();
+    let py_alacsony = image::open(alacsony_ki_ref)
+        .map_err(|e| e.to_string())?
+        .into_rgb8();
+    let alacsony_e = kepek_osszevetese(&rust_alacsony, &py_alacsony, 16)?;
+    assert!(
+        alacsony_e.eltero_arany() <= 0.005,
+        "alacsony kép eltérés: {alacsony_e:?}"
+    );
+    assert_eq!(vilagos_db(&rust_alacsony, [0, 0, 200, 24]), 0);
+
+    // JPEG forráson vízjellel nem másolhat bájthűen
+    fs::copy(cel_alacsony.join("alacsony.jpg"), tar.f("alap.jpg")).map_err(|e| e.to_string())?;
+    let cel_noop = tar.0.join("noop-tiltva");
+    b_eredeti.fokozat = Automatikus;
+    let j_jpg = fut(&tar, &["forras.png"], &cel_noop, &b_eredeti);
+    assert!(j_jpg.hibas.is_empty(), "{:?}", j_jpg.okok);
+    let forras_jpg = cel_noop.join("forras.jpg");
+    fs::copy(&forras_jpg, tar.f("tiszta.jpg")).map_err(|e| e.to_string())?;
+    let cel_jpg2 = tar.0.join("jpg2");
+    let mut b_uj = alap();
+    b_uj.vizjel = Some("Masik".to_owned());
+    let j_jpg2 = fut(&tar, &["tiszta.jpg"], &cel_jpg2, &b_uj);
+    assert!(j_jpg2.hibas.is_empty(), "{:?}", j_jpg2.okok);
+    assert_ne!(
+        bajtok(&cel_jpg2.join("tiszta.jpg"))?,
+        bajtok(&tar.f("tiszta.jpg"))?
+    );
     Ok(())
 }
