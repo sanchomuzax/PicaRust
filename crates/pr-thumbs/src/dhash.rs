@@ -18,16 +18,17 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
     if bajtok.is_empty() {
         return None;
     }
-    let kep = match dekodol_bajtokbol_tajolva(&bajtok) {
-        Ok((kep, tajolas)) => {
-            let kicsinyitett = kicsinyit_celra(kep, &bajtok, DEKODOLASI_CEL);
-            forgat(kicsinyitett, tajolas)
+    let kep = if nyers_fajl(ut) {
+        beagyazott_elonezet_tajolva(&bajtok)
+    } else {
+        None
+    };
+    let kep = match kep {
+        Some((kep, tajolas)) => forgat(kep, tajolas),
+        None => {
+            let (kep, tajolas) = dekodol_bajtokbol_tajolva(&bajtok).ok()?;
+            forgat(kicsinyit_celra(kep, &bajtok, DEKODOLASI_CEL), tajolas)
         }
-        Err(_) if nyers_fajl(ut) => {
-            let (kep, tajolas) = beagyazott_elonezet_tajolva(&bajtok)?;
-            forgat(kep, tajolas)
-        }
-        Err(_) => return None,
     };
     let szurke = szurkearnyalatos(&kep);
     let racs = area_kicsinyites(

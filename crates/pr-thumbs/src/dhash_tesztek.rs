@@ -167,3 +167,41 @@ fn a_beagyazott_jpeg_csak_nyers_fajlbol_ad_dhasht() -> Result<(), String> {
     std::fs::remove_dir_all(tmp).map_err(|h| h.to_string())?;
     Ok(())
 }
+
+#[test]
+fn a_tiff_tarolos_nyers_dhasha_a_legnagyobb_elonezetet_hasznalja() -> Result<(), String> {
+    let minta = picasapy_minta_mappa()?;
+    let elvart = picasapy_dhashek(&minta)?;
+    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let tmp = munkafa
+        .join(".tmp")
+        .join(format!("dhash-tiff-raw-{}", std::process::id()));
+    if tmp.exists() {
+        std::fs::remove_dir_all(&tmp).map_err(|h| h.to_string())?;
+    }
+    std::fs::create_dir_all(&tmp).map_err(|h| h.to_string())?;
+
+    let tiff = tmp.join("elso.tif");
+    image::open(minta.join("minta/c1.png"))
+        .map_err(|h| h.to_string())?
+        .save(&tiff)
+        .map_err(|h| h.to_string())?;
+    assert_eq!(compute_dhash(&tiff), Some(elvart["c1.png"]));
+
+    let mut tarolo = std::fs::read(&tiff).map_err(|h| h.to_string())?;
+    let elonezet = std::fs::read(minta.join("minta/a1.jpg")).map_err(|h| h.to_string())?;
+    tarolo.extend_from_slice(&elonezet);
+    let nyers = tmp.join("beagyazott.dng");
+    std::fs::write(&nyers, tarolo).map_err(|h| h.to_string())?;
+
+    assert_eq!(
+        compute_dhash(&nyers),
+        Some(elvart["a1.jpg"]),
+        "a TIFF-tárolós RAW dHash-e a legnagyobb beágyazott előnézetet kövesse"
+    );
+    std::fs::remove_dir_all(tmp).map_err(|h| h.to_string())?;
+    Ok(())
+}
