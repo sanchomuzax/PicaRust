@@ -42,7 +42,7 @@ pub(crate) mod rejtett_kepek_felulet;
 #[path = "allapotsor.rs"]
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
-pub(crate) mod athelyezes_felulet;
+mod athelyezes_felulet;
 #[path = "felulet_indulo.rs"]
 pub(crate) mod felulet_indulo;
 #[path = "importalas_felulet.rs"]

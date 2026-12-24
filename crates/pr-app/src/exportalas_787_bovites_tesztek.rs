@@ -101,43 +101,12 @@ fn tdd787_k1_belyegkep_420_tomorites_es_64k_hatar() -> Result<(), String> {
         .to_rgb8();
     assert_eq!(dekodolt.dimensions(), (160, 120));
 
-    // 64 KiB határ közelében (60 500 bájtos MakerNote): 4:2:0 q70-nel elfér, 4:4:4 lejjebb esne
-    let mn_len = 60_500usize;
-    let mn_off = 8 + 54 + 10 + 20 + 54; // 146
-    let ifd0 = tabla(
-        &[
-            (0x0131, 2, 9, 62),
-            (0x0132, 2, 20, 72),
-            (0x013B, 2, 9, 62),
-            (0x8769, 4, 1, 92),
-        ],
-        0,
-    );
-    let exif_ifd = tabla(
-        &[
-            (0x9000, 7, 4, u32::from_le_bytes(*b"0220")),
-            (0x927C, 7, mn_len as u32, mn_off as u32),
-            (0xA002, 4, 1, 640),
-            (0xA003, 4, 1, 480),
-        ],
-        0,
-    );
-    let mut torzs = b"II*\0\x08\0\0\0".to_vec();
-    torzs.extend_from_slice(&ifd0);
-    torzs.extend_from_slice(b"PicaTest\0\0");
-    torzs.extend_from_slice(b"2020:01:02 03:04:05\0");
-    torzs.extend_from_slice(&exif_ifd);
-    torzs.resize(torzs.len() + mn_len, b'M');
-    let exif_hatar = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &torzs].concat());
-    fs::write(
-        tar.f("hatar64k.jpg"),
-        szegmensekkel(&bajtok(&tar.f("zajos.jpg"))?, &[exif_hatar]),
-    )
-    .map_err(|e| e.to_string())?;
+    // 64 KiB határ közelében (60 500 bájtos MakerNote): a minőségfokozat a PicasaPy mércéje
+    let forras = super::merce::forrasmasolat(&tar, "hatar64k.jpg")?;
     let cel_64k = tar.0.join("cel-64k");
     let j2 = exportal(
         &[Elem {
-            forras: tar.f("hatar64k.jpg"),
+            forras,
             taken_at_override: None,
         }],
         &cel_64k,
@@ -145,22 +114,14 @@ fn tdd787_k1_belyegkep_420_tomorites_es_64k_hatar() -> Result<(), String> {
     );
     assert!(j2.hibas.is_empty(), "{:?}", j2.okok);
     let ki2 = bajtok(&cel_64k.join("hatar64k.jpg"))?;
-    let exif2 = exif_szegmens_a_kimenetbol(&ki2).ok_or("hiányzik a 64k-közeli EXIF")?;
-    let tiff2 = &exif2[10..];
-    let h0 = tiff_szm(tiff2, 4, 4) as usize;
-    let d0 = tiff_szm(tiff2, h0, 2) as usize;
-    let h1 = tiff_szm(tiff2, h0 + 2 + d0 * 12, 4) as usize;
-    let ifd1_2 = ifd_bejegyzesek(tiff2, h1);
-    let off2 = ifd1_2.iter().find(|b| b.0 == 0x0201).ok_or("0x0201")?.3 as usize;
-    let len2 = ifd1_2.iter().find(|b| b.0 == 0x0202).ok_or("0x0202")?.3 as usize;
-    let thumb2 = &tiff2[off2..off2 + len2];
-    // q=70 IJG luminancia tábla első két zig-zag eleme: scale = 60 -> (16*60+50)/100 = 10, (11*60+50)/100 = 7
-    assert_eq!(
-        dqt_luminancia_elso_ket_bajt(thumb2),
-        Some((10, 7)),
-        "64 KiB határ közelében q=70 minőségnek kell maradnia"
+    let mercefajl = bajtok(&super::merce::merce_fajl("merce/hatar64k.jpg")?)?;
+    let merce_belyeg = super::merce::belyegkep_bajtok(&mercefajl).ok_or("mérce bélyegkép")?;
+    assert_ne!(
+        dqt_luminancia_elso_ket_bajt(merce_belyeg),
+        dqt_luminancia_elso_ket_bajt(thumb),
+        "a mérce ebben az esetben visszalép a legjobb fokozatról"
     );
-    Ok(())
+    super::merce::belyegkep_egyezik(&ki2, &mercefajl, "hatar64k.jpg")
 }
 
 #[test]
@@ -428,15 +389,14 @@ fn tdd787_k3_konyvtarindex_hiba_figyelmeztet_es_kezi_datum_teljes_ut() -> Result
     drop(index);
 
     let mut figyelmeztetesek = Vec::new();
-    let kezi = crate::felulet::athelyezes_felulet::kezi_datumok_betoltese(Some(&gyorstar), |sz| {
-        figyelmeztetesek.push(sz.to_owned());
-    });
+    let j = crate::exportalas::exportal_indexbol(
+        vec![tar.f("foto.jpg")],
+        Some(&gyorstar),
+        &tar.cel(),
+        &Beallitasok::default(),
+        |sz| figyelmeztetesek.push(sz.to_owned()),
+    );
     assert!(figyelmeztetesek.is_empty(), "{figyelmeztetesek:?}");
-    let elem = Elem {
-        forras: tar.f("foto.jpg"),
-        taken_at_override: kezi.get(&tar.f("foto.jpg")).cloned(),
-    };
-    let j = exportal(&[elem], &tar.cel(), &Beallitasok::default());
     assert!(j.hibas.is_empty(), "{:?}", j.okok);
     let ki = bajtok(&tar.cel().join("foto.jpg"))?;
     let exif = exif_szegmens_a_kimenetbol(&ki).ok_or("nincs EXIF")?;
@@ -451,7 +411,7 @@ fn tdd787_k3_konyvtarindex_hiba_figyelmeztet_es_kezi_datum_teljes_ut() -> Result
     let rossz_tar = tar.0.join("rossz_cache");
     fs::create_dir_all(rossz_tar.join(crate::munkasok::INDEX_FAJL)).map_err(|e| e.to_string())?;
     let mut rossz_figy = Vec::new();
-    let ures = crate::felulet::athelyezes_felulet::kezi_datumok_betoltese(Some(&rossz_tar), |sz| {
+    let ures = crate::exportalas::kezi_datumok_betoltese(Some(&rossz_tar), |sz| {
         rossz_figy.push(sz.to_owned());
     });
     assert!(ures.is_empty());
@@ -459,6 +419,12 @@ fn tdd787_k3_konyvtarindex_hiba_figyelmeztet_es_kezi_datum_teljes_ut() -> Result
         !rossz_figy.is_empty(),
         "megnyithatatlan könyvtárindexnél figyelmeztetni kell"
     );
+
+    // 3) Index nélkül is szól
+    let mut nincs_figy = Vec::new();
+    let ures = crate::exportalas::kezi_datumok_betoltese(None, |sz| nincs_figy.push(sz.to_owned()));
+    assert!(ures.is_empty());
+    assert_eq!(nincs_figy.len(), 1, "{nincs_figy:?}");
     Ok(())
 }
 
@@ -584,44 +550,10 @@ fn tdd787_k6_eros_gps_lanczos_es_idozona_probak() -> Result<(), String> {
     let tiff = &exif[10..];
     assert_eq!(&tiff[104..128], gps_lat.as_slice(), "GPSLatitude sérült");
 
-    // 2) Lanczos-3 nem-2-hatvány méreteken (ahol lanczos3_meretez tényleg fut!)
-    for (w, h, vart) in [
-        (
-            500u32,
-            375u32,
-            [
-                (0u32, 0u32, [220u8, 13, 0]),
-                (1, 0, [220, 15, 0]),
-                (37, 71, [64, 167, 150]),
-                (159, 119, [220, 128, 251]),
-            ],
-        ),
-        (
-            401,
-            301,
-            [
-                (0, 0, [220, 9, 0]),
-                (1, 0, [220, 10, 0]),
-                (37, 71, [22, 172, 149]),
-                (159, 119, [40, 133, 251]),
-            ],
-        ),
-    ] {
-        let minta = RgbImage::from_fn(w, h, |x, y| {
-            let r = if (x / 32 + y / 32).is_multiple_of(2) {
-                220
-            } else {
-                40
-            };
-            let g = ((x * x / 7 + y * 13) % 256) as u8;
-            let b = (y * 255 / h) as u8;
-            image::Rgb([r, g, b])
-        });
-        let kicsi = super::metaadat::belyegkep::kicsinyitett(minta);
-        assert_eq!(kicsi.dimensions(), (160, 120));
-        for (x, y, px) in vart {
-            assert_eq!(kicsi.get_pixel(x, y).0, px, "{w}x{h} ({x},{y})");
-        }
+    // 2) Lanczos-3 nem-2-hatvány méreteken: minden képpont a PicasaPy kimenete szerint
+    for (w, h) in [(500u32, 375u32), (401, 301)] {
+        let minta = super::merce::kockas_minta(w, h);
+        super::merce::lanczos_egyezik(minta, &format!("kockas_{w}x{h}"))?;
     }
 
     // 3) Időzóna eltolások valódi megjelenése XMP-ben és EXIF-ben (eltérő mtime és most eltolással)

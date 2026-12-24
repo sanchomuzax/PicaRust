@@ -520,7 +520,7 @@ impl AthelyezesKezelo {
         if kod != 1 {
             return;
         }
-        use crate::exportalas::{Beallitasok, Elem, MinosegFokozat};
+        use crate::exportalas::{Beallitasok, MinosegFokozat};
         let beallitasok = Beallitasok {
             max_meret: f
                 .get_export_atmeretez()
@@ -555,18 +555,13 @@ impl AthelyezesKezelo {
         let (ki, be) = mpsc::channel();
         let gyorstar = gyorstar.map(Path::to_path_buf);
         std::thread::spawn(move || {
-            let kezi_datumok = kezi_datumok_betoltese(gyorstar.as_deref(), crate::naplo);
-            let elemek: Vec<Elem> = utak
-                .into_iter()
-                .map(|forras| {
-                    let taken_at_override = kezi_datumok.get(&forras).cloned();
-                    Elem {
-                        forras,
-                        taken_at_override,
-                    }
-                })
-                .collect();
-            let _ = ki.send(crate::exportalas::exportal(&elemek, &cel, &beallitasok));
+            let _ = ki.send(crate::exportalas::exportal_indexbol(
+                utak,
+                gyorstar.as_deref(),
+                &cel,
+                &beallitasok,
+                crate::naplo,
+            ));
         });
         self.szakasz = Szakasz::ExportalasVegrehajtas(be);
     }
@@ -601,40 +596,6 @@ impl AthelyezesKezelo {
             AthelyezesLap::Hiba
         });
         self.szakasz = Szakasz::Lezaras;
-    }
-}
-
-pub(crate) fn kezi_datumok_betoltese(
-    gyorstar: Option<&Path>,
-    mut figyelmeztet: impl FnMut(&str),
-) -> std::collections::HashMap<PathBuf, String> {
-    let Some(mappa) = gyorstar else {
-        figyelmeztet("export: nincs könyvtárindex, a kézi dátumok kimaradnak");
-        return std::collections::HashMap::new();
-    };
-    let ut = mappa.join(crate::munkasok::INDEX_FAJL);
-    let index = match pr_index::Index::megnyit(&ut) {
-        Ok(index) => index,
-        Err(hiba) => {
-            figyelmeztet(&format!(
-                "export: a könyvtár indexe nem nyitható meg ({}): {hiba}",
-                ut.display()
-            ));
-            return std::collections::HashMap::new();
-        }
-    };
-    for figyelmeztetes in index.figyelmeztetesek() {
-        figyelmeztet(&format!("export: index figyelmeztetés: {figyelmeztetes}"));
-    }
-    match index.kezi_datumok() {
-        Ok(sorok) => sorok.into_iter().collect(),
-        Err(hiba) => {
-            figyelmeztet(&format!(
-                "export: a kézi dátumok nem olvashatók az indexből ({}): {hiba}",
-                ut.display()
-            ));
-            std::collections::HashMap::new()
-        }
     }
 }
 
