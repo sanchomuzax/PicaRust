@@ -642,7 +642,7 @@ pub(crate) fn vegrehajt_importot(
 }
 
 #[path = "importalas_felulet_idozona.rs"]
-mod idozona;
+pub(crate) mod idozona;
 
 #[cfg(test)]
 #[path = "importalas_felulet_munkas_lelet_tesztek.rs"]
