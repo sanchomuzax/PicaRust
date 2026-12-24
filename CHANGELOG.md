@@ -6,6 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.86.0] - 2026-12-24
+
+- Előkészület a Szöveg eszközhöz: a panelje elkészült, a gombja akkor kapcsol be, amikor a felirat az exportált képen is megjelenik (#597).
+- A képnéző hisztogramja a kép megnyitásakor nem függ az ablak méretétől. (#716)
+- A Mentés másként és a Másolat mentése a fókuszban lévő fotót menti, videóknál inaktív, és a sikeres mentést kattintható értesítő jelzi (#601).
+- A Mappakezelő a figyelt mappa egyszer beolvasott almappáját figyeltként mutatja (#747).
+- Az új mappa és az album ablakában a dátum a hónap nevével is megadható, hibás dátumnál az OK gomb letiltott. (#687)
+- Előkészület az Exportáláshoz: a háttérben futó rész már beégeti a szerkesztéseket (vágás, forgatás, tükrözés, effektek); a párbeszéd még készül (#737).
+
 ## [0.85.0] - 2026-12-24
 
 - Az Exportálás az EXIF mezőit frissíti, a hiányzó EXIF létrejön (#603).
