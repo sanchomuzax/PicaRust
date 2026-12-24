@@ -53,8 +53,8 @@ struct Olvasat {
 /// Egy kép érvényes szerkesztése. Üres kulcs: nincs szerkesztés.
 pub(crate) struct Szerkesztes {
     lepesek: Vec<Lepes>,
-    /// A lemezes gyorstár kulcsa: az effekt- és vágáslánc (`filters=` + `crop=`), látható
-    /// feliratnál a teljes `kulcs`, mert a felirat helye a forgatástól is függ.
+    /// A lemezes gyorstár kulcsa: az effekt- és vágáslánc (`filters=` + `crop=`) és a látható
+    /// felirat; a forgatás és a tükrözés a kész bélyegképen fut.
     gyorstar_kulcs: String,
     felirat: Felirat,
     forgatas: u32,
@@ -116,11 +116,7 @@ impl Szerkesztes {
             kulcs.push_str(&format!("fl={tukrozes};"));
         }
         kulcs.push_str(felirat.kulcs());
-        let gyorstar_kulcs = if felirat.kulcs().is_empty() {
-            lanc_kulcs
-        } else {
-            kulcs.clone()
-        };
+        let gyorstar_kulcs = lanc_kulcs + felirat.kulcs();
         Self {
             lepesek,
             gyorstar_kulcs,
@@ -336,11 +332,9 @@ pub(crate) fn belyegkep_szerkesztve(
         |kep, arany| {
             catch_unwind(AssertUnwindSafe(|| {
                 let kep = alkalmaz_vagassal(&szerkesztes.lepesek, &kep, arany);
-                let felirat = &szerkesztes.felirat;
-                felirat.rajzol(kep, szerkesztes.forgatas, szerkesztes.tukrozes)
+                szerkesztes.felirat.rajzol(kep)
             }))
             .ok()
-            .flatten()
         },
         cache_hiba,
     )?;

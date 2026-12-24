@@ -2,7 +2,7 @@
 //! rács bélyegképére; a `referencia/picasa-felirat-belyegkep/` az eredeti program kivágása. A PicasaPy
 //! rácsa nem rajzolja: itt szándékosan az eredeti a mérce.
 
-use super::{belyegkep_szerkesztve, gyorstar_ut, Szerkesztesek};
+use super::{belyegkep_szerkesztve, forgat_es_tukroz, gyorstar_ut, Szerkesztesek};
 use crate::feladat::Sorban;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::munkasok::{indit_belyegkep_szalak, Eredmeny, Foto, Munka};
@@ -321,41 +321,36 @@ fn elteres_doboza(vele: &RgbImage, nelkule: &RgbImage) -> Option<(u32, u32, u32,
 }
 
 #[test]
-fn forgatott_es_vagott_kepen_a_felirat_a_szerkesztoben_latott_helyen_all_813() -> Result<(), String>
-{
+fn forgatott_es_vagott_kepen_a_felirat_a_keppel_egyutt_fordul_813() -> Result<(), String> {
     let mappa = Mappa::uj("forgatott")?;
     let foto = mappa.kep("a.jpg", &sotet_kep())?;
     let mut blokk = SzovegBlokk::uj("FELIRAT".to_owned(), 0.1, 0.2);
     blokk.meret = 0.12;
     let felirat = format!("text={}\r\ntextactive=1\r\n", sorosit(&[blokk]));
     let vagas = "filters=crop64=1,40004000c000c000;\r\ncrop=rect64(40004000c000c000)\r\n";
-    for (nev, sorok, meret) in [
-        ("sima", "".to_owned(), (144, 108)),
-        ("forgatott", "rotate=rotate(1)\r\n".to_owned(), (108, 144)),
-        (
-            "forgatott-tukrozott",
-            "rotate=rotate(3)\r\nflipped=flipped(1)\r\n".to_owned(),
-            (108, 144),
-        ),
-        ("vagott", vagas.to_owned(), (144, 108)),
-        (
-            "vagott-forgatott",
-            format!("{vagas}rotate=rotate(1)\r\n"),
-            (108, 144),
-        ),
+    for (nev, vagas, forgatas, tukrozes) in [
+        ("sima", "", 0, 0),
+        ("forgatott", "", 1, 0),
+        ("forgatott-tukrozott", "", 3, 1),
+        ("vagott", vagas, 0, 0),
+        ("vagott-forgatott", vagas, 1, 0),
     ] {
+        let sorok = format!("{vagas}rotate=rotate({forgatas})\r\nflipped=flipped({tukrozes})\r\n");
         mappa.ini(&format!("[a.jpg]\r\n{sorok}"))?;
         let nelkule = mappa.belyeg(&foto, &format!("{nev}-nelkul"))?;
         mappa.ini(&format!("[a.jpg]\r\n{sorok}{felirat}"))?;
         let vele = mappa.belyeg(&foto, &format!("{nev}-vele"))?;
-        assert_eq!(vele.dimensions(), meret, "{nev}");
+        // visszafordítva a felirat a forgatás előtti kép (x; y) arányos pontján, vízszintesen áll
+        let vissza = |kep: RgbImage| {
+            let tukrozetlen = forgat_es_tukroz(kep.into(), 0, tukrozes);
+            rgb(forgat_es_tukroz(tukrozetlen, 4 - forgatas, 0))
+        };
+        let (vele, nelkule) = (vissza(vele)?, vissza(nelkule)?);
+        assert_eq!(vele.dimensions(), (144, 108), "{nev}");
         let (x, y, szel, mag) =
             elteres_doboza(&vele, &nelkule).ok_or_else(|| format!("{nev}: nincs felirat"))?;
-        // A szerkesztő a látott kép (x; y) arányos pontjától, a látott magassághoz mért
-        // betűmérettel rajzol.
-        let (bal, teto) = (0.1 * f64::from(meret.0), 0.2 * f64::from(meret.1));
-        let betu = 0.12 * f64::from(meret.1);
-        let hely = format!("{nev}: {x},{y},{szel}x{mag} vart={bal:.1},{teto:.1} betu={betu:.1}");
+        let (bal, teto, betu) = (14.4, 21.6, 0.12 * 108.0);
+        let hely = format!("{nev}: {x},{y},{szel}x{mag}");
         assert!((bal - 2.0..=bal + 4.0).contains(&f64::from(x)), "{hely}");
         assert!(
             (teto - 1.0..=teto + 0.5 * betu).contains(&f64::from(y)),
@@ -364,6 +359,30 @@ fn forgatott_es_vagott_kepen_a_felirat_a_szerkesztoben_latott_helyen_all_813() -
         assert!(szel > 2 * mag, "nem vízszintes: {hely}");
         assert!(f64::from(mag) <= 1.3 * betu, "{hely}");
     }
+    Ok(())
+}
+
+/// Az eredeti Picasában elforgatott képre írt, majd még egyszer elforgatott felirat
+/// (picasa-colab-jobs #969): a `text=` sora -90 fokot tárol, a bélyegképen fentről lefelé fut.
+#[test]
+fn a_forgatott_kepre_irt_felirat_az_eredeti_picasa_helyen_all_813() -> Result<(), String> {
+    let mappa = Mappa::uj("forgatott-eredeti")?;
+    let foto = mappa.kep("a.jpg", &RgbImage::from_pixel(768, 512, Rgb([40, 40, 60])))?;
+    mappa.ini("[a.jpg]\r\nrotate=rotate(2)\r\n")?;
+    let nelkule = mappa.belyeg(&foto, "nelkul")?;
+    let text = "text=1;133;11;FELIRAT abc;Times;0.451823,0.658203,0.050000,-1.570796;v1,\
+                4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;";
+    mappa.ini(&format!(
+        "[a.jpg]\r\nrotate=rotate(2)\r\n{text}\r\ntextactive=1\r\n"
+    ))?;
+    let vele = mappa.belyeg(&foto, "vele")?;
+    assert_eq!(vele.dimensions(), (144, 96));
+    let (x, y, szel, mag) = elteres_doboza(&vele, &nelkule).ok_or("nincs felirat")?;
+    let hely = format!("{x},{y},{szel}x{mag}");
+    // az eredeti kivágásán a felirat a 73-77. oszlopban, a 33-61. sorban áll; a betűtípus más
+    assert!((71..=76).contains(&x) && x + szel <= 81, "{hely}");
+    assert!((31..=36).contains(&y), "{hely}");
+    assert!((22..=36).contains(&mag) && mag > 2 * szel, "{hely}");
     Ok(())
 }
 
