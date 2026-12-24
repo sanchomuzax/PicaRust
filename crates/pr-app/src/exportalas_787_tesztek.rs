@@ -318,7 +318,7 @@ fn tdd787_3_gps_es_interop_tabla_vedett_es_interop_letrejon() -> Result<(), Stri
     let ifd0 = tabla(
         &[
             (0x0131, 2, 9, 128),
-            (0x0132, 2, 18, gps_h as u32), // átfed a GPS-táblával!
+            (0x0132, 2, 20, gps_h as u32), // átfed a GPS-táblával! (legalább 20 bájt)
             (0x013B, 2, 9, 128),
             (0x8769, 4, 1, exif_h),
             (0x8825, 4, 1, gps_h as u32),
@@ -518,53 +518,41 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
         "a forrás bélyegképének bájtjainak a tartalék úton is el kell tűnniük"
     );
 
-    // 4) Lanczos-3 kicsinyített pixelek pontos egyezése a PicasaPy futtatott értékeivel
+    // 4) Lanczos-3 kicsinyített képpontok: a PicasaPy kimenetével pontosan egyeznek
     let minta_640 = RgbImage::from_fn(640, 480, |x, y| {
         image::Rgb([(x * 255 / 640) as u8, (y * 255 / 480) as u8, 128])
     });
-    let kicsi_640 = super::metaadat::belyegkep::kicsinyitett(minta_640);
-    assert_eq!(kicsi_640.dimensions(), (160, 120));
-    for (x, y, vart) in [
-        (0u32, 0u32, [0u8, 0, 128]),
-        (159, 0, [253, 0, 128]),
-        (0, 119, [0, 252, 128]),
-        (159, 119, [253, 252, 128]),
-        (80, 60, [127, 127, 128]),
-        (37, 71, [58, 150, 128]),
-    ] {
-        assert_eq!(kicsi_640.get_pixel(x, y).0, vart, "pixel ({x}, {y})");
-    }
+    merce::lanczos_egyezik(minta_640, "atmenet_640x480")?;
 
-    // 5) Túlméretes EXIF (> 64 KiB q=10-zel is): az EXIF elmarad, forrásbélyegkép nem maradhat
-    let nagy_makernote = vec![b'M'; 64_500];
-    let mn_off = 8 + 2 + 12 + 4 + 2 + 12 + 4; // IFD0 (18) + Exif (18) = 44
-    let mut torzs_nagy = b"II*\0\x08\0\0\0".to_vec();
-    torzs_nagy.extend_from_slice(&tabla(&[(0x8769, 4, 1, 26)], 0));
-    torzs_nagy.extend_from_slice(&tabla(
-        &[(0x927C, 7, nagy_makernote.len() as u32, mn_off)],
-        0,
-    ));
-    torzs_nagy.extend_from_slice(&nagy_makernote);
-    let exif_nagy = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &torzs_nagy].concat());
-    fs::write(
-        tar.f("tulmeretes.jpg"),
-        szegmensekkel(&bajtok(&tar.f("nagy.jpg"))?, &[exif_nagy]),
-    )
-    .map_err(|e| e.to_string())?;
+    // 5) A 64 KiB-os APP1-határ két oldala a PicasaPy exportja szerint; forrásbélyegkép
+    // egyik oldalon sem maradhat
+    let nevek = ["befer_64500.jpg", "tulmeretes_65100.jpg"];
+    let elemek = nevek
+        .iter()
+        .map(|nev| {
+            Ok(Elem {
+                forras: merce::forrasmasolat(&tar, nev)?,
+                taken_at_override: None,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let cel_nagy = tar.0.join("cel-tulmeretes");
-    exportal(
-        &[Elem {
-            forras: tar.f("tulmeretes.jpg"),
-            taken_at_override: None,
-        }],
-        &cel_nagy,
-        &merettel(480),
-    );
-    let ki_nagy = bajtok(&cel_nagy.join("tulmeretes.jpg"))?;
-    assert!(
-        exif_szegmens_a_kimenetbol(&ki_nagy).is_none(),
-        "a q=10-zel sem férő EXIF-nek el kell maradnia"
-    );
+    let j = exportal(&elemek, &cel_nagy, &merettel(480));
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    let mut exif_van = Vec::new();
+    for nev in nevek {
+        let ki = bajtok(&cel_nagy.join(nev))?;
+        let mercefajl = bajtok(&merce::merce_fajl(&format!("merce/{nev}"))?)?;
+        let van = exif_szegmens_a_kimenetbol(&mercefajl).is_some();
+        assert_eq!(
+            exif_szegmens_a_kimenetbol(&ki).is_some(),
+            van,
+            "{nev}: EXIF"
+        );
+        merce::belyegkep_egyezik(&ki, &mercefajl, nev)?;
+        exif_van.push(van);
+    }
+    assert_ne!(exif_van[0], exif_van[1], "a két eset a határ két oldala");
     Ok(())
 }
 
@@ -785,5 +773,11 @@ fn tdd787_8_egy_exportban_egyszer_fut_az_idozona_lekerdezes() -> Result<(), Stri
     Ok(())
 }
 
+#[path = "exportalas_787_atvetel_tesztek.rs"]
+mod atvetel;
+#[path = "exportalas_787_bovites_tesztek.rs"]
+mod bovites;
+#[path = "exportalas_787_merce_tesztek.rs"]
+mod merce;
 #[path = "exportalas_787_osszevetes_tesztek.rs"]
 mod osszevetes;

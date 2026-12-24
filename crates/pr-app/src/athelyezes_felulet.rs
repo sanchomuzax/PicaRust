@@ -595,7 +595,7 @@ impl AthelyezesKezelo {
         };
         tarolt.ment(self.export_iro.as_ref(), self.export_gyorstar.as_deref());
         self.export_beallitas = Some(tarolt);
-        use crate::exportalas::{Beallitasok, Elem, MinosegFokozat};
+        use crate::exportalas::{Beallitasok, MinosegFokozat};
         let beallitasok = Beallitasok {
             max_meret: f
                 .get_export_atmeretez()
@@ -625,24 +625,13 @@ impl AthelyezesKezelo {
         let (ki, be) = mpsc::channel();
         let gyorstar = gyorstar.map(Path::to_path_buf);
         std::thread::spawn(move || {
-            let kezi_datumok: std::collections::HashMap<PathBuf, String> = gyorstar
-                .and_then(|mappa| {
-                    pr_index::Index::megnyit(&mappa.join(crate::munkasok::INDEX_FAJL)).ok()
-                })
-                .and_then(|index| index.kezi_datumok().ok())
-                .map(|sorok| sorok.into_iter().collect())
-                .unwrap_or_default();
-            let elemek: Vec<Elem> = utak
-                .into_iter()
-                .map(|forras| {
-                    let taken_at_override = kezi_datumok.get(&forras).cloned();
-                    Elem {
-                        forras,
-                        taken_at_override,
-                    }
-                })
-                .collect();
-            let _ = ki.send(crate::exportalas::exportal(&elemek, &cel, &beallitasok));
+            let _ = ki.send(crate::exportalas::exportal_indexbol(
+                utak,
+                gyorstar.as_deref(),
+                &cel,
+                &beallitasok,
+                crate::naplo,
+            ));
         });
         self.szakasz = Szakasz::ExportalasVegrehajtas(be);
     }

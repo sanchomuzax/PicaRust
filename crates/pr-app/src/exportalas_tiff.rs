@@ -108,9 +108,7 @@ fn fogl_hozzaad(
             }
         }
     }
-    if let Some(elonezet) = elonezet_tartomany(buf, lista, orig_len, k) {
-        fogl.push(elonezet);
-    }
+    fogl.extend(elonezet_tartomanyok(buf, lista, orig_len, k));
 }
 
 fn mutatott_ifd(
@@ -161,21 +159,79 @@ fn interop_ifd(
     Some((Some(m), tagek, kov))
 }
 
-fn elonezet_tartomany(
+fn egesz_lista(buf: &[u8], b: &Bej, orig_len: usize, k: bool) -> Option<Vec<usize>> {
+    let elem_szel: usize = match b.tipus {
+        SHORT => 2,
+        LONG | 13 => 4,
+        _ => return None,
+    };
+    let db = usize::try_from(b.darab).ok()?;
+    let ossz = elem_szel.checked_mul(db)?;
+    if db == 0 {
+        return None;
+    }
+    let alap = if ossz <= 4 {
+        b.hely + 8
+    } else {
+        let off = usize::try_from(szam(buf, b.hely + 8, 4, k)?).ok()?;
+        if off.checked_add(ossz).is_none_or(|veg| veg > orig_len) {
+            return None;
+        }
+        off
+    };
+    let mut ki = Vec::with_capacity(db);
+    for i in 0..db {
+        ki.push(usize::try_from(szam(buf, alap + i * elem_szel, elem_szel, k)?).ok()?);
+    }
+    Some(ki)
+}
+
+fn elonezet_tartomanyok(
     buf: &[u8],
     ifd1: &[Bej],
     orig_len: usize,
     k: bool,
-) -> Option<(usize, usize, usize)> {
-    let hely = ifd1.iter().find(|b| b.tag == 0x0201)?;
-    let hossz = ifd1.iter().find(|b| b.tag == 0x0202)?;
-    if hely.tipus != LONG || hossz.tipus != LONG || hely.darab != 1 || hossz.darab != 1 {
-        return None;
+) -> Vec<(usize, usize, usize)> {
+    let mut ki = Vec::new();
+    if let (Some(hely), Some(hossz)) = (
+        ifd1.iter().find(|b| b.tag == 0x0201),
+        ifd1.iter().find(|b| b.tag == 0x0202),
+    ) {
+        if hely.darab == 1 && hossz.darab == 1 {
+            if let (Some(k_lista), Some(m_lista)) = (
+                egesz_lista(buf, hely, orig_len, k),
+                egesz_lista(buf, hossz, orig_len, k),
+            ) {
+                if let (Some(&kezdet), Some(&meret)) = (k_lista.first(), m_lista.first()) {
+                    if let Some(veg) = kezdet.checked_add(meret) {
+                        if kezdet < veg && veg <= orig_len {
+                            ki.push((kezdet, veg, hely.hely));
+                        }
+                    }
+                }
+            }
+        }
     }
-    let kezdet = szam(buf, hely.hely + 8, 4, k)? as usize;
-    let meret = szam(buf, hossz.hely + 8, 4, k)? as usize;
-    let veg = kezdet.checked_add(meret)?;
-    (kezdet < veg && veg <= orig_len).then_some((kezdet, veg, hely.hely))
+    if let (Some(hely), Some(hossz)) = (
+        ifd1.iter().find(|b| b.tag == 0x0111),
+        ifd1.iter().find(|b| b.tag == 0x0117),
+    ) {
+        if hely.darab >= 1 && hely.darab == hossz.darab {
+            if let (Some(k_lista), Some(m_lista)) = (
+                egesz_lista(buf, hely, orig_len, k),
+                egesz_lista(buf, hossz, orig_len, k),
+            ) {
+                for (kezdet, meret) in k_lista.into_iter().zip(m_lista) {
+                    if let Some(veg) = kezdet.checked_add(meret) {
+                        if kezdet < veg && veg <= orig_len {
+                            ki.push((kezdet, veg, hely.hely + 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ki
 }
 
 fn cel_szabad(
@@ -202,29 +258,19 @@ fn regi_elonezet_torlese(
     fogl: &[(usize, usize, usize)],
     k: bool,
 ) {
-    let Some(hely) = ifd1.iter().find(|b| b.tag == 0x0201) else {
-        return;
-    };
-    let Some(hossz) = ifd1.iter().find(|b| b.tag == 0x0202) else {
-        return;
-    };
-    if hely.tipus != LONG || hossz.tipus != LONG || hely.darab != 1 || hossz.darab != 1 {
-        return;
-    }
-    let Some(kezdet) = szam(buf, hely.hely + 8, 4, k).map(|v| v as usize) else {
-        return;
-    };
-    let Some(meret) = szam(buf, hossz.hely + 8, 4, k).map(|v| v as usize) else {
-        return;
-    };
-    if meret == 0 || !cel_szabad(kezdet, meret, hely.hely, *orig_len, fogl) {
-        return;
-    }
-    if kezdet + meret == *orig_len && *orig_len == buf.len() {
-        buf.truncate(kezdet);
-        *orig_len = kezdet;
-    } else {
-        buf[kezdet..kezdet + meret].fill(0);
+    let mut tartomanyok = elonezet_tartomanyok(buf, ifd1, *orig_len, k);
+    tartomanyok.sort_by_key(|a| std::cmp::Reverse(a.0));
+    for (kezdet, veg, kulcs) in tartomanyok {
+        let meret = veg - kezdet;
+        if meret == 0 || !cel_szabad(kezdet, meret, kulcs, *orig_len, fogl) {
+            continue;
+        }
+        if veg == *orig_len && *orig_len == buf.len() {
+            buf.truncate(kezdet);
+            *orig_len = kezdet;
+        } else {
+            buf[kezdet..veg].fill(0);
+        }
     }
 }
 

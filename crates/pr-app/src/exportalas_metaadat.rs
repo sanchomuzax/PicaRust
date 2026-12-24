@@ -1,13 +1,16 @@
 //! Az exportált JPEG adatai (#603, #787), a PicasaPy `export_metadata.py` és
 //! `tiff_iras.py` szerint: a forrás APP1 és APP13 blokkjai átkerülnek, a
-//! tájolás 1, a forrás bélyegképe sosem marad bent (300 px fölött új
-//! bélyegkép készül), az EXIF és Interop mezői frissülnek, a hiányzó EXIF
-//! és XMP létrejön, a meglévő XMP `exif:` mezői szűrődnek.
+//! tájolás 1, a forrás bélyegképe kikerül (300 px fölött új bélyegkép
+//! készül; a biztosan nem vágható XMP változatlan marad), az EXIF és Interop
+//! mezői frissülnek, a hiányzó EXIF és XMP létrejön, a meglévő XMP `exif:`
+//! mezői szűrődnek.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "exportalas_belyeg_szures.rs"]
+mod belyeg_szures;
 #[path = "exportalas_belyegkep.rs"]
 pub(super) mod belyegkep;
 #[path = "exportalas_tiff.rs"]
@@ -160,6 +163,8 @@ fn atvisz_belso(
         return beszur(kodolt, &kimenet_szegmensek);
     }
 
+    // Csak az újrakódoló export cseréli a bélyegképet: az importált másolat blokkjai érintetlenek.
+    let mut kimenet_szegmensek = belyeg_szures::photoshop_belyegkep_nelkul(kimenet_szegmensek);
     let most = rendszer_unix_mp(SystemTime::now());
     let elt = idozona.eltolas(most);
     let most_xmp = datum_szoveg(most, elt);
@@ -233,13 +238,25 @@ fn atvisz_belso(
         }
     }
 
+    // A nem frissíthető XMP a forrás bájtjaival maradt: a bélyegkép abból is kikerül, ha biztosan
+    // kivágható.
+    let kimenet_szegmensek: Vec<Vec<u8>> = kimenet_szegmensek
+        .into_iter()
+        .map(|s| match app1_e(&s, XMP_ID) {
+            true => belyeg_szures::xmp_belyegkep_nelkul(s),
+            false => s,
+        })
+        .collect();
+
     beszur(kodolt, &kimenet_szegmensek)
 }
 
+fn app1_e(szegmens: &[u8], azonosito: &[u8]) -> bool {
+    szegmens.get(1) == Some(&0xE1) && szegmens.get(4..).is_some_and(|t| t.starts_with(azonosito))
+}
+
 fn elso_szegmens(szegmensek: &[Vec<u8>], azonosito: &[u8]) -> Option<usize> {
-    szegmensek.iter().position(|s| {
-        s.get(1) == Some(&0xE1) && s.get(4..).is_some_and(|t| t.starts_with(azonosito))
-    })
+    szegmensek.iter().position(|s| app1_e(s, azonosito))
 }
 
 fn forras_jpeg_meret(adat: &[u8]) -> Option<(u32, u32)> {
@@ -350,6 +367,12 @@ pub(crate) fn helyi_eltolas(unix_mp: i64) -> i64 {
         .ok()
         .and_then(|adat| tzif_eltolas(&adat, unix_mp))
         .unwrap_or(0)
+}
+
+/// A helyi eltérés az UTC-től, a rendszer időzóna-állományából.
+#[cfg(test)]
+pub(super) fn tzif_eltolas_proba(adat: &[u8], unix_mp: i64) -> Option<i64> {
+    tzif_eltolas(adat, unix_mp)
 }
 
 fn tzif_eltolas(adat: &[u8], unix_mp: i64) -> Option<i64> {
