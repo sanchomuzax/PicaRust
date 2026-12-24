@@ -73,6 +73,8 @@ pub enum Parancs {
     LemezrolTorles,
     MentesMasolat(bool),
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
+    /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
+    Exportalas,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -83,6 +85,7 @@ struct ProgramAllapot {
     aktiv_mappa_van_kep: bool,
     van_kep: bool,
     van_kijeloles: bool,
+    van_foto_kijeloles: bool,
     nezo_video: bool,
     diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
@@ -117,6 +120,8 @@ impl ProgramAllapot {
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
+            // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
+            van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
@@ -160,6 +165,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
         "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
+        "menuFileExport" => Some(Parancs::Exportalas),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -241,6 +247,12 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
     !album && (nezo || kijeloles)
 }
 
+/// Az Exportálás addig csak a próbákból nyílik, amíg a mappaválasztója, a megőrzött beállításai
+/// és a meglévő célmappa kérdése el nem készül (#738): félkész párbeszéd nem kerül kiadásba.
+pub(crate) const fn exportalas_elerheto() -> bool {
+    cfg!(test)
+}
+
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
@@ -250,10 +262,14 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::UjAlbum => true,
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
-        Parancs::MentesMasolat(_) => allapot.van_kijeloles,
+        Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
         // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
         Parancs::Atnevezes => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
+        }
+        // a PicasaPy kijelölés nélkül tiltja (gyorsbillentyű-tábla: KepCel)
+        Parancs::Exportalas => {
+            exportalas_elerheto() && !allapot.nezo_nyitva && allapot.van_kijeloles
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::DuplikatumKezeles => true,
@@ -522,6 +538,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
         Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
+        Parancs::Exportalas => app.global::<AthelyezesAllapot>().invoke_export_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),

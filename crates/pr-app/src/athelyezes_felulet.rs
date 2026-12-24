@@ -91,6 +91,14 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_atnevezes_kert(move || {
         let _ = ki.send(FeluletiEsemeny::AtnevezesKerelem);
     });
+    let ki = felulet_ki.clone();
+    allapot.on_export_kert(move || {
+        let _ = ki.send(FeluletiEsemeny::ExportalasKerelem);
+    });
+    let ki = felulet_ki.clone();
+    allapot.on_export_valasz(move |kod| {
+        let _ = ki.send(FeluletiEsemeny::ExportalasValasz(kod));
+    });
     let gyenge = app.as_weak();
     allapot.on_atnevezes_szures(move |uj, regi| {
         let szurt = atnevezes::szures(&uj, &regi);
@@ -134,6 +142,10 @@ enum Szakasz {
     /// Az „Album tulajdonságai” ablak (#602) azzal a mappával, amelyhez az üres album tartozik.
     UjAlbumAblak(Option<PathBuf>),
     Atnevezes(Vec<atnevezes::Atnevezendo>),
+    /// Az Exportálás mappába párbeszéd a kijelölt képekkel (#738).
+    Exportalas(Vec<PathBuf>),
+    /// A háttérszál exportál, az eredménye itt érkezik.
+    ExportalasVegrehajtas(Receiver<crate::exportalas::Jelentes>),
     AtnevezesVegrehajtas(Receiver<(Option<String>, Vec<PathBuf>)>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
@@ -265,6 +277,13 @@ impl AthelyezesKezelo {
                 Err(TryRecvError::Empty) => self.szakasz = Szakasz::AtnevezesVegrehajtas(be),
                 Err(TryRecvError::Disconnected) => {
                     self.hiba(app, "az átnevezés váratlanul megszakadt".to_owned())
+                }
+            },
+            Szakasz::ExportalasVegrehajtas(be) => match be.try_recv() {
+                Ok(jelentes) => self.export_eredmeny(app, jelentes),
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::ExportalasVegrehajtas(be),
+                Err(TryRecvError::Disconnected) => {
+                    self.hiba(app, "az exportálás váratlanul megszakadt".to_owned())
                 }
             },
             egyeb => self.szakasz = egyeb,
@@ -445,9 +464,200 @@ fn szamlalo(kesz: usize, osszes: usize, bajt_per_mp: f64) -> SharedString {
     }
 }
 
+impl super::Kezelo {
+    /// Az Exportálás párbeszéd nyitása a kijelölésre (#738), PicasaPy-alapértékekkel.
+    pub(super) fn exportalas_nyitas(&mut self, app: &AppWindow) {
+        if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
+            return;
+        }
+        let utak = self.allapot.borrow().kijelolt_utak();
+        if utak.is_empty() {
+            return;
+        }
+        let f = app.global::<AthelyezesAllapot>();
+        if f.get_export_hely().is_empty() {
+            let kepek = std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join("Pictures");
+            f.set_export_hely(
+                kepek
+                    .join("Picasa")
+                    .join("Exportálások")
+                    .to_string_lossy()
+                    .into_owned()
+                    .into(),
+            );
+        }
+        let nev = utak[0]
+            .parent()
+            .and_then(|mappa| mappa.file_name())
+            .map(|nev| nev.to_string_lossy().into_owned())
+            .filter(|nev| !nev.is_empty())
+            .unwrap_or_else(|| "exportálás".to_owned());
+        f.set_export_nev(nev.into());
+        f.set_export_van_film(utak.iter().any(|ut| {
+            pr_scan::fajltipusok::media_fajta(ut) == Some(pr_scan::fajltipusok::Fajta::Video)
+        }));
+        f.set_export_nyitva(true);
+        self.athelyezes.szakasz = Szakasz::Exportalas(utak);
+    }
+}
+
+impl AthelyezesKezelo {
+    /// Válasz az export párbeszédére: 0 Mégse, 1 Exportálás, 2 Tallózás (későbbi szelet).
+    pub(super) fn export_valasz(&mut self, app: &AppWindow, kod: i32) {
+        let Szakasz::Exportalas(utak) = std::mem::take(&mut self.szakasz) else {
+            return;
+        };
+        if kod == 2 {
+            self.szakasz = Szakasz::Exportalas(utak);
+            return;
+        }
+        let f = app.global::<AthelyezesAllapot>();
+        f.set_export_nyitva(false);
+        if kod != 1 {
+            return;
+        }
+        use crate::exportalas::{Beallitasok, Elem, MinosegFokozat};
+        let beallitasok = Beallitasok {
+            max_meret: f
+                .get_export_atmeretez()
+                .then(|| f.get_export_meret().trim().parse::<u32>().ok())
+                .flatten()
+                .filter(|meret| *meret > 0),
+            fokozat: match f.get_export_minoseg() {
+                1 => MinosegFokozat::Normal,
+                2 => MinosegFokozat::Maximalis,
+                3 => MinosegFokozat::Minimalis,
+                4 => MinosegFokozat::Egyeni(
+                    u8::try_from(f.get_export_egyeni().clamp(0, 100)).unwrap_or(85),
+                ),
+                _ => MinosegFokozat::Automatikus,
+            },
+            sorszamozas: f.get_export_sorszamozas(),
+            vizjel: None, // a vízjel kimenete külön jegy (#737)
+            film_teljes: f.get_export_film_teljes(),
+        };
+        let nev = f.get_export_nev().trim().to_owned();
+        let cel = if nev.is_empty() {
+            PathBuf::from(f.get_export_hely().as_str())
+        } else {
+            PathBuf::from(f.get_export_hely().as_str()).join(nev)
+        };
+        f.set_cim("Exportálás mappába".into());
+        f.set_cel_szoveg(format!("Exportálás ide: {}", cel.display()).into());
+        f.set_szamlalo(format!("{} kép exportálása", utak.len()).into());
+        f.set_arany(0.0);
+        f.set_torles_jelolo(false);
+        f.set_lap(AthelyezesLap::Halad);
+        let (ki, be) = mpsc::channel();
+        std::thread::spawn(move || {
+            let elemek: Vec<Elem> = utak.into_iter().map(|forras| Elem { forras }).collect();
+            let _ = ki.send(crate::exportalas::exportal(&elemek, &cel, &beallitasok));
+        });
+        self.szakasz = Szakasz::ExportalasVegrehajtas(be);
+    }
+
+    fn export_eredmeny(&mut self, app: &AppWindow, jelentes: crate::exportalas::Jelentes) {
+        let f = app.global::<AthelyezesAllapot>();
+        let mut szoveg = if jelentes.hibas.is_empty() {
+            format!("{} kép exportálva.", jelentes.kesz.len())
+        } else {
+            format!(
+                "{} kép exportálva, {} sikertelen.",
+                jelentes.kesz.len(),
+                jelentes.hibas.len()
+            )
+        };
+        for (ut, ok) in jelentes.hibas.iter().zip(&jelentes.okok) {
+            szoveg.push_str(&format!("\n{}: {ok}", ut.display()));
+        }
+        f.set_cim(
+            if jelentes.hibas.is_empty() {
+                "Exportálás"
+            } else {
+                "Hiba"
+            }
+            .into(),
+        );
+        f.set_szoveg(szoveg.into());
+        f.set_torles_jelolo(false);
+        f.set_lap(if jelentes.hibas.is_empty() {
+            AthelyezesLap::Osszegzes
+        } else {
+            AthelyezesLap::Hiba
+        });
+        self.szakasz = Szakasz::Lezaras;
+    }
+}
+
 #[path = "atnevezes_felulet.rs"]
 mod atnevezes;
 
 #[cfg(test)]
 #[path = "athelyezes_felulet_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+mod export_tesztek {
+    use crate::felulet::racs_tesztek::Proba;
+    use crate::{AthelyezesAllapot, AthelyezesLap};
+    use slint::platform::{Key, WindowEvent};
+    use slint::ComponentHandle;
+
+    fn f(p: &Proba) -> AthelyezesAllapot<'_> {
+        p.app.global()
+    }
+    #[test]
+    fn a_menu_es_a_talca_megnyitja_az_export_parbeszedet_es_exportal() -> Result<(), String> {
+        let mut p = Proba::uj(680)?;
+        // valódi forráskép lemezen, hogy az export eredménye is mérhető legyen
+        let gyoker = std::env::temp_dir().join(format!("pr-export-738-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&gyoker);
+        let forras = gyoker.join("album").join("0.jpg");
+        std::fs::create_dir_all(gyoker.join("album")).map_err(|h| h.to_string())?;
+        image::RgbImage::from_pixel(64, 48, image::Rgb([200, 30, 30]))
+            .save(&forras)
+            .map_err(|h| h.to_string())?;
+        p.kezelo.allapot.borrow_mut().fotok[0].ut = forras;
+        p.kep_kattintas(0, &[])?;
+        p.kezelo.utem(&p.app);
+        assert!(f(&p).get_export_engedelyezett());
+        p.menupont_kattintas("menuFile", "menuFileExport")?;
+        p.kezelo.utem(&p.app);
+        assert!(f(&p).get_export_nyitva());
+        assert_eq!(f(&p).get_export_nev(), "album");
+        assert!(f(&p).get_export_hely().ends_with("Exportálások"));
+        assert!(!f(&p).get_export_van_film());
+        p.app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Escape.into(),
+        });
+        p.kezelo.utem(&p.app);
+        assert!(!f(&p).get_export_nyitva());
+        p.kattint(642.0, 653.0, &[]);
+        p.kezelo.utem(&p.app);
+        assert!(f(&p).get_export_nyitva(), "a tálca gombja nem nyitotta meg");
+        f(&p).set_export_hely(gyoker.to_string_lossy().into_owned().into());
+        f(&p).set_export_nev("cel".into());
+        p.kattint(666.0, 552.0, &[]);
+        for _ in 0..200 {
+            p.kezelo.utem(&p.app);
+            if f(&p).get_lap() == AthelyezesLap::Osszegzes {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(f(&p).get_lap(), AthelyezesLap::Osszegzes);
+        assert!(f(&p).get_szoveg().contains("1 kép exportálva."));
+        let kesz = gyoker.join("cel").join("0.jpg");
+        assert!(kesz.is_file(), "az exportált kép nincs a célmappában");
+        assert_eq!(
+            image::image_dimensions(&kesz).map_err(|h| h.to_string())?,
+            (64, 48)
+        );
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+}
