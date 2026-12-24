@@ -1,9 +1,10 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
 //! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség
-//! a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC átvitel, a
-//! szerkesztések beégetése (#737). Következő: vízjel, párbeszéd, mezőfrissítés.
+//! és mintavételezés a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC
+//! átvitel, a szerkesztések beégetése (#737, #786). Következő: vízjel,
+//! párbeszéd, mezőfrissítés.
 
-use image::{codecs::jpeg::JpegEncoder, imageops, RgbImage};
+use image::{imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
 use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
@@ -12,6 +13,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "exportalas_jpeg.rs"]
+mod jpeg;
 #[path = "exportalas_metaadat.rs"]
 pub(crate) mod metaadat;
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
@@ -143,15 +146,20 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
             kep = terulet_atmeretez(&kep, uj(szel), uj(mag));
         }
     }
-    // Automatikus fokozatban a forrás táblái döntenek, ahogy a PicasaPy
-    // `_encode_jpeg` ága; tábla nélkül a 85 a visszaesés.
-    let minoseg = match b.fokozat {
-        MinosegFokozat::Automatikus => forras_minoseg(forras).unwrap_or(85),
-        fokozat => fokozat.minoseg(),
+    // Automatikus fokozatban a forrás táblái és mintavételezése döntenek,
+    // ahogy a PicasaPy `_encode_jpeg` ága; hiba vagy nem támogatott minta
+    // (pl. 4:4:0, 4:1:1) esetén a 85 és a 4:2:0 a visszaesés.
+    let parameterek = match b.fokozat {
+        MinosegFokozat::Automatikus => jpeg::forras_parameterek(forras)
+            .unwrap_or_else(|| jpeg::szabvanyos_parameterek(85, jpeg::Mintavetel::Y420)),
+        MinosegFokozat::Normal => jpeg::szabvanyos_parameterek(85, jpeg::Mintavetel::Y420),
+        MinosegFokozat::Maximalis => jpeg::szabvanyos_parameterek(93, jpeg::Mintavetel::Y444),
+        MinosegFokozat::Minimalis => jpeg::szabvanyos_parameterek(65, jpeg::Mintavetel::Y420),
+        MinosegFokozat::Egyeni(ertek) => {
+            jpeg::szabvanyos_parameterek(ertek.max(1), jpeg::Mintavetel::Y420)
+        }
     };
-    let mut puffer = Vec::new();
-    let mut kodo = JpegEncoder::new_with_quality(&mut puffer, minoseg);
-    kodo.encode_image(&kep).map_err(|e| e.to_string())?;
+    let puffer = jpeg::kodol(&kep, &parameterek)?;
     let puffer = metaadat::atvisz(forras, puffer, true);
     let cel_ut = egyedi_cel(cel, &torzs, "jpg");
     atomikusan(&cel_ut, |fajl| {
@@ -282,6 +290,7 @@ const ATLOS: [usize; 64] = [
 /// pontosan a forrás táblái lesznek, ahogy a PicasaPy exportjában. Egyedi
 /// táblánál a legközelebbi minőség áll elő. Nem JPEG vagy olvashatatlan
 /// forrásnál nincs érték, a hívó visszaesik.
+#[cfg(test)]
 fn forras_minoseg(forras: &Path) -> Option<u8> {
     let bajtok = std::fs::read(forras).ok()?;
     let tablak = jpeg_tablak(&bajtok)?;
@@ -311,6 +320,7 @@ fn forras_minoseg(forras: &Path) -> Option<u8> {
 
 /// A JPEG első két táblája átlós sorrendben, ahogy a fájlban állnak.
 /// Csak a fejlécet járja be, a kép adatait nem.
+#[cfg(test)]
 fn jpeg_tablak(bajtok: &[u8]) -> Option<[Option<[u8; 64]>; 2]> {
     if bajtok.get(..2)? != [0xFF, 0xD8] {
         return None;
@@ -387,6 +397,9 @@ fn masol(forras: &Path, cel: &Path) -> Result<(), String> {
     })
 }
 
+#[cfg(test)]
+#[path = "exportalas_minoseg_tesztek.rs"]
+mod minoseg_tesztek;
 #[cfg(test)]
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
