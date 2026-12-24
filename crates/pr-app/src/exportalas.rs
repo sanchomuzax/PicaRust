@@ -8,6 +8,7 @@ use image::{imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
 use pr_render::vagas::{alkalmaz_vagassal_folyamban, tenyleges_lepesek};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,65 @@ fn egyedi_cel(cel: &Path, torzs: &str, kiterjesztes: &str) -> PathBuf {
         sorszam += 1;
     }
     jelolt
+}
+
+/// A könyvtárindex kézi dátumai útvonalanként. Index nélkül, vagy ha az nem olvasható, az export
+/// dátumfelülírás nélkül megy tovább, de a `figyelmeztet` mindig megkapja az okot.
+pub(crate) fn kezi_datumok_betoltese(
+    gyorstar: Option<&Path>,
+    mut figyelmeztet: impl FnMut(&str),
+) -> HashMap<PathBuf, String> {
+    let Some(mappa) = gyorstar else {
+        figyelmeztet("export: nincs könyvtárindex, a kézi dátumok kimaradnak");
+        return HashMap::new();
+    };
+    let ut = mappa.join(crate::munkasok::INDEX_FAJL);
+    let index = match pr_index::Index::megnyit(&ut) {
+        Ok(index) => index,
+        Err(hiba) => {
+            figyelmeztet(&format!(
+                "export: a könyvtár indexe nem nyitható meg ({}): {hiba}",
+                ut.display()
+            ));
+            return HashMap::new();
+        }
+    };
+    for figyelmeztetes in index.figyelmeztetesek() {
+        figyelmeztet(&format!("export: index figyelmeztetés: {figyelmeztetes}"));
+    }
+    match index.kezi_datumok() {
+        Ok(sorok) => sorok.into_iter().collect(),
+        Err(hiba) => {
+            figyelmeztet(&format!(
+                "export: a kézi dátumok nem olvashatók az indexből ({}): {hiba}",
+                ut.display()
+            ));
+            HashMap::new()
+        }
+    }
+}
+
+/// A kijelölt képek exportja az index kézi dátumaival (#787): a teljes út egy helyen, a felület
+/// háttérszála csak ezt hívja.
+pub(crate) fn exportal_indexbol(
+    utak: Vec<PathBuf>,
+    gyorstar: Option<&Path>,
+    cel: &Path,
+    b: &Beallitasok,
+    figyelmeztet: impl FnMut(&str),
+) -> Jelentes {
+    let kezi_datumok = kezi_datumok_betoltese(gyorstar, figyelmeztet);
+    let elemek: Vec<Elem> = utak
+        .into_iter()
+        .map(|forras| {
+            let taken_at_override = kezi_datumok.get(&forras).cloned();
+            Elem {
+                forras,
+                taken_at_override,
+            }
+        })
+        .collect();
+    exportal(&elemek, cel, b)
 }
 
 pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
@@ -355,7 +415,7 @@ fn terulet_atmeretez(kep: &RgbImage, uj_szel: u32, uj_mag: u32) -> RgbImage {
 }
 
 /// A szabványos táblák soronként, a kódoló méretezése előtt.
-const ALAP_TABLAK: [[u8; 64]; 2] = [
+pub(super) const ALAP_TABLAK: [[u8; 64]; 2] = [
     [
         16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69,
         56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81,
@@ -368,7 +428,7 @@ const ALAP_TABLAK: [[u8; 64]; 2] = [
     ],
 ];
 /// A tábla helyei átlós sorrendben, ahogy a fájlban állnak.
-const ATLOS: [usize; 64] = [
+pub(super) const ATLOS: [usize; 64] = [
     0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
     13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
@@ -450,10 +510,10 @@ fn jpeg_tablak(bajtok: &[u8]) -> Option<[Option<[u8; 64]>; 2]> {
     tablak[0].map(|_| tablak)
 }
 
-/// A kódolt JPEG a forrás fényképezőgép-adataival, 1-es tájolással (az importálás kicsinyített
-/// másolatához is).
+/// A kódolt JPEG a forrás fényképezőgép-adataival, 1-es tájolással és ICC-színprofiljával
+/// (az importálás kicsinyített másolatához, #777).
 pub(crate) fn metaadat_atvitele(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
-    metaadat::atvisz(forras, kodolt, false)
+    metaadat::atvisz_icc(forras, kodolt)
 }
 
 /// Írás ütközésmentes ideiglenes fájlon át (`create_new`), kemény hivatkozással véglegesítve.

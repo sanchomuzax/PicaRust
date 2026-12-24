@@ -7,18 +7,171 @@ use slint::{
 use crate::felulet_generalt::{ImportElonezetElem, ImportalasAllapot};
 use crate::importalas::{Elnevezes, Forras, MasolasUtan};
 
-use super::{mai_datum_szoveg, AppWindow, ImportalasBelso};
+use super::{
+    dekodol_kep_dobozba, mai_datum_szoveg, AppWindow, ImportMunkaEsemeny, ImportalasBelso,
+    BELYEG_DOBOZ, NAGY_KEP_DOBOZ,
+};
 
 /// A még ki nem választott forrás és cél helyén álló szöveg (PicasaPy `(none selected)`).
 const NINCS_KIVALASZTVA: &str = "(nincs kiválasztva)";
 
+pub(super) fn forgatott_rgb(kep: &image::RgbImage, forgatas: u8) -> image::RgbImage {
+    match forgatas % 4 {
+        1 => image::imageops::rotate90(kep),
+        2 => image::imageops::rotate180(kep),
+        3 => image::imageops::rotate270(kep),
+        _ => kep.clone(),
+    }
+}
+
+pub(super) fn rgb_im_bol(kep: &image::RgbImage) -> Option<Image> {
+    let (szel, mag) = kep.dimensions();
+    rgb_bol_kep(szel, mag, kep.as_raw())
+}
+
 impl ImportalasBelso {
+    pub(super) fn belyeg_dekodolast_indit(&mut self, ut: String, _forgatas: u8) {
+        if self.belyegek_alap.contains_key(&ut) {
+            return;
+        }
+        let gen = self.dekod_gen;
+        let ki = self.ki.clone();
+        self.belyeg_sor.hozzaad(move || {
+            if let Some((szel, mag, rgb)) =
+                dekodol_kep_dobozba(std::path::Path::new(&ut), BELYEG_DOBOZ, 0)
+            {
+                let _ = ki.send(ImportMunkaEsemeny::BelyegDekodolva {
+                    generacio: gen,
+                    utvonal: ut,
+                    szel,
+                    mag,
+                    rgb,
+                });
+            }
+        });
+    }
+
+    pub(super) fn nagy_kep_dekodolast_indit(&mut self) {
+        let Some(kep) = self.panel.elonezet().aktualis() else {
+            self.nagy_kep_kerve = None;
+            self.nagy_kep_ut = None;
+            self.nagy_kep = None;
+            return;
+        };
+        let ut = kep.utvonal().to_owned();
+        let forgatas = kep.forgatas();
+        self.nagy_kep_ut = Some((ut.clone(), forgatas));
+        if let Some((ref nagy_ut, ref alap)) = self.nagy_kep_alap {
+            if nagy_ut == &ut {
+                self.nagy_kep = rgb_im_bol(&forgatott_rgb(alap, forgatas));
+                // a közben kért másik kép eredményét eldobjuk, ezért azt újra kell majd kérni
+                self.nagy_kep_kerve = None;
+                return;
+            }
+        }
+        if self.nagy_kep_kerve.as_deref() == Some(ut.as_str()) {
+            return;
+        }
+        self.nagy_kep = None;
+        self.nagy_kep_kerve = Some(ut.clone());
+        let gen = self.dekod_gen;
+        let ki = self.ki.clone();
+        // gyors lapozásnál csak a legutóbbi kép számít
+        self.nagy_kep_sor.urit();
+        self.nagy_kep_sor.hozzaad(move || {
+            if let Some((szel, mag, rgb)) =
+                dekodol_kep_dobozba(std::path::Path::new(&ut), NAGY_KEP_DOBOZ, 0)
+            {
+                let _ = ki.send(ImportMunkaEsemeny::NagyKepDekodolva {
+                    generacio: gen,
+                    utvonal: ut,
+                    szel,
+                    mag,
+                    rgb,
+                });
+            }
+        });
+    }
+
+    pub(super) fn belyeg_erkezett(
+        &mut self,
+        generacio: u64,
+        utvonal: String,
+        szel: u32,
+        mag: u32,
+        rgb: Vec<u8>,
+    ) {
+        if generacio != self.dekod_gen {
+            return;
+        }
+        if let Some(alap) = image::RgbImage::from_raw(szel, mag, rgb) {
+            self.belyegek_alap.insert(utvonal.clone(), alap);
+            let forg = self
+                .panel
+                .elonezet()
+                .kepek()
+                .iter()
+                .find(|k| k.utvonal() == utvonal)
+                .map_or(0, |k| k.forgatas());
+            self.forgatott_kepek_frissitese(&utvonal, forg);
+        }
+    }
+
+    pub(super) fn nagy_kep_erkezett(
+        &mut self,
+        generacio: u64,
+        utvonal: String,
+        szel: u32,
+        mag: u32,
+        rgb: Vec<u8>,
+    ) {
+        if generacio != self.dekod_gen
+            || !self
+                .nagy_kep_ut
+                .as_ref()
+                .is_some_and(|(u, _)| u == &utvonal)
+        {
+            return;
+        }
+        if let Some(alap) = image::RgbImage::from_raw(szel, mag, rgb) {
+            self.nagy_kep_alap = Some((utvonal.clone(), alap));
+            let forg = self
+                .panel
+                .elonezet()
+                .aktualis()
+                .filter(|k| k.utvonal() == utvonal)
+                .map_or(0, |k| k.forgatas());
+            self.forgatott_kepek_frissitese(&utvonal, forg);
+        }
+    }
+
+    /// Az aktuális bélyegkép és (ha van) nagy előnézet azonnali elforgatása az alappixelekből.
+    pub(super) fn forgatott_kepek_frissitese(&mut self, ut: &str, forgatas: u8) {
+        let forg = forgatas % 4;
+        if let Some(alap) = self.belyegek_alap.get(ut) {
+            if let Some(kep) = rgb_im_bol(&forgatott_rgb(alap, forg)) {
+                self.belyegek.insert(format!("{ut}@{forg}"), kep);
+            }
+        }
+        if let Some((ref nagy_ut, ref alap)) = self.nagy_kep_alap {
+            if nagy_ut == ut {
+                self.nagy_kep = rgb_im_bol(&forgatott_rgb(alap, forg));
+            }
+        }
+    }
+
     /// A rács bélyegképe: a mostani forgatásé, amíg az nincs kész, a forgatás előtt látott.
     pub(super) fn kirajzolt_belyeg(&self, ut: &str, forgatas: u8) -> Option<Image> {
+        let forg = forgatas % 4;
         self.belyegek
-            .get(&format!("{ut}@{}", forgatas % 4))
-            .or_else(|| self.elozo_belyegek.get(ut))
+            .get(&format!("{ut}@{forg}"))
             .cloned()
+            .or_else(|| {
+                self.belyegek_alap
+                    .get(ut)
+                    .and_then(|alap| rgb_im_bol(&forgatott_rgb(alap, forg)))
+            })
+            .or_else(|| self.elozo_belyegek.get(ut).cloned())
     }
 
     pub(super) fn tukroz(&self, app: &AppWindow) {

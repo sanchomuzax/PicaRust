@@ -53,9 +53,9 @@ export component HistogramBox inherits Rectangle {
     in property <string> kamera-bal;
     in property <string> kamera-jobb;
     in property <[KameraInfoSor]> kamera-sorok;
-    // Az effektfülön a doboz elnyeli a kattintást és a rámutatást: az alá került, takart csempe
-    // nem érhető el rajta keresztül (#611). Más eszköznél a doboz alatti vezérlő elérhető marad.
-    in property <bool> elnyel;
+    // A doboznak nincs egér területe, ahogy a PicasaPy dobozának sincs: a kattintás és a
+    // rámutatás átmegy rajta az alatta álló vezérlőre (#800). A takart csempe a
+    // rács vágása miatt nem érhető el, nem a doboz miatt.
     // A doboz és a görbe területének közös színe, ahogy a PicasaPy a doboz színére hivatkozik.
     property <color> doboz-szin: #e2e2e2;
 
@@ -65,8 +65,6 @@ export component HistogramBox inherits Rectangle {
     border-width: 1px;
     border-color: #b5b5b5;
     border-radius: 3px;
-
-    TouchArea { enabled: root.elnyel; }
 
     // A PicasaPy címe a 13,4 → 226,15 dobozban függőlegesen középen áll, és a sora kilóg
     // belőle. Itt a doboz a teljes sort befogja, levágás nélkül: 11 px-es dobozban,

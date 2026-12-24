@@ -6,6 +6,14 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.93.0] - 2026-12-24
+
+- Előkészület az Exportáláshoz (a párbeszéd még nem nyitható meg): megőrzi a beállításait, a név mezője fókuszban nyílik, és nem fogad tiltott jelet. (#738)
+- A Retusálás nagy ecsetének és képszéli foltjainak PicasaPy-egyezését mostantól valódi fotón, a teljes foltterületen mért próba őrzi. (#740)
+- Az importálás panelen a videók és a RAW fájlok is bélyegképet kapnak (a videókhoz `ffmpeg` kell a gépen), az átméretezett JPEG megőrzi az RGB színprofilt, a forgatás és a görgetősáv-ugrás azonnali. Bezárás előtt a program rákérdez a még nem importált képekre, a megszakított import pedig nem töröl a forrásról. (#777)
+- Az exportálás a nem frissíthető XMP-ből és a hibás Photoshop-blokkból is eltávolítja a forráskép régi bélyegképét, ha az biztonságosan kivágható; a nem vágható (UTF-16-os vagy csonka) XMP a kulcsszavakkal együtt változatlan marad. Az importált másolat XMP és Photoshop adatai változatlanok. (#787)
+- A hisztogramdoboz alatt álló csempék és a Vörösszem panel gombjai a dobozon át is kattinthatók, a Vörösszem panel az ablak aljáig ér. (#800)
+
 ## [0.92.0] - 2026-12-24
 
 - A képre írt, mentett felirat a diavetítésben is látszik, a vágás és a képjavítások után is a helyén. (#724)

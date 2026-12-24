@@ -5,8 +5,9 @@ Futtatás a repó gyökeréből:
 PYTHONPATH=<picasapy>/src <picasapy venv>/bin/python \
     crates/pr-app/referencia/picasapy-retouch/maradek_merese.py
 
-Kimenet: `maradek_vart.txt` (soronként egy eset) és a futásidők a
-szabványos kimeneten. A fotó a `picasapy-nezo-627/minta.jpg` 400x300-as
+Kimenet: `maradek_vart.txt` (soronként egy eset), a fotós foltok teljes
+PicasaPy-kimenete PNG-ben, valamint a futásidők a szabványos kimeneten. A
+fotó a `picasapy-nezo-627/minta.jpg` 400x300-as
 kivágása (`foto_400x300.png`), a próba és ez a program ugyanazzal az
 egész számos nagyítással 1600x1200-ra nagyítja."""
 
@@ -98,7 +99,20 @@ def eset(kep, nev, fajta, cel, forras, sugar, lepes, hatar) -> str:
     mintak = eredmeny[y0 : y1 + 1 : lepes, x0 : x1 + 1 : lepes]
     valtozott = int(np.any(eredmeny != kep, axis=2).sum())
     print(f"{nev}: PicasaPy futásidő {ido:.2f} s, változott képpont {valtozott}")
-    hexa = "".join(f"{v:02x}" for v in mintak.ravel())
+    if fajta == "foto":
+        reszek = np.array_split(mintak, 2, axis=0) if nev == "foto_r600" else (mintak,)
+        for index, resz in enumerate(reszek):
+            suffix = f"_{index}" if len(reszek) > 1 else ""
+            utvonal = MAPPA / f"{nev}{suffix}_picasapy.png"
+            if not cv2.imwrite(
+                str(utvonal),
+                cv2.cvtColor(resz, cv2.COLOR_RGB2BGR),
+                [cv2.IMWRITE_PNG_COMPRESSION, 9],
+            ):
+                raise OSError(f"nem írható a PicasaPy-fotóreferencia: {utvonal}")
+        hexa = "png2" if len(reszek) > 1 else "png"
+    else:
+        hexa = "".join(f"{v:02x}" for v in mintak.ravel())
     mezo_hexa = "".join(f"{v:04x}" for v in mezok)
     return f"{fajta} {nev} {mezo_hexa} {x0} {y0} {x1} {y1} {lepes} {hatar} {hexa}"
 
@@ -115,10 +129,12 @@ def main() -> None:
         eset(minta, "keskeny_r3_forras_x95", "minta", (48, 36), (95, 30), 3, 1, 0),
         eset(minta, "sugar_3", "minta", (48, 36), (25, 30), 3, 1, 0),
         eset(minta, "sugar_4", "minta", (48, 36), (25, 30), 4, 1, 0),
-        eset(foto, "foto_r100", "foto", (800, 600), (420, 380), 100, 9, 2),
-        eset(foto, "foto_r300", "foto", (800, 600), (1150, 700), 300, 25, 2),
-        eset(foto, "foto_r600", "foto", (800, 600), (600, 500), 600, 49, 2),
-        eset(foto, "foto_r300_jobb_szel", "foto", (1590, 600), (700, 500), 300, 25, 2),
+        eset(foto, "foto_r100", "foto", (800, 600), (420, 380), 100, 1, 2),
+        eset(foto, "foto_r300", "foto", (800, 600), (1150, 700), 300, 1, 2),
+        eset(foto, "foto_r600", "foto", (800, 600), (600, 500), 600, 1, 2),
+        eset(foto, "foto_r300_jobb_szel", "foto", (1590, 600), (700, 500), 300, 1, 2),
+        eset(foto, "foto_r100_forras_szel", "foto", (800, 600), (0, 600), 100, 1, 2),
+        eset(foto, "foto_r300_forras_szel", "foto", (800, 600), (0, 600), 300, 1, 2),
     ]
     (MAPPA / "maradek_vart.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
 

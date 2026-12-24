@@ -1,13 +1,16 @@
 //! Az exportált JPEG adatai (#603, #787), a PicasaPy `export_metadata.py` és
 //! `tiff_iras.py` szerint: a forrás APP1 és APP13 blokkjai átkerülnek, a
-//! tájolás 1, a forrás bélyegképe sosem marad bent (300 px fölött új
-//! bélyegkép készül), az EXIF és Interop mezői frissülnek, a hiányzó EXIF
-//! és XMP létrejön, a meglévő XMP `exif:` mezői szűrődnek.
+//! tájolás 1, a forrás bélyegképe kikerül (300 px fölött új bélyegkép
+//! készül; a biztosan nem vágható XMP változatlan marad), az EXIF és Interop
+//! mezői frissülnek, a hiányzó EXIF és XMP létrejön, a meglévő XMP `exif:`
+//! mezői szűrődnek.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "exportalas_belyeg_szures.rs"]
+mod belyeg_szures;
 #[path = "exportalas_belyegkep.rs"]
 pub(super) mod belyegkep;
 #[path = "exportalas_tiff.rs"]
@@ -101,10 +104,10 @@ fn rendszer_unix_mp(ido: SystemTime) -> i64 {
     }
 }
 
-/// A kódolt JPEG a forrás adataival; csak a tájolás-tisztításhoz használható (`frissit = false`).
-pub(super) fn atvisz(forras: &Path, kodolt: Vec<u8>, frissit: bool) -> Vec<u8> {
+/// A kódolt JPEG a forrás adataival és ICC színprofillal (átméretezett importhoz, #777).
+pub(super) fn atvisz_icc(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
     let mut gyors = IdozonaGyorsitar::uj(&[], koteg_idozona_lekerdezes);
-    atvisz_idozonaval(forras, kodolt, frissit, None, &mut gyors)
+    atvisz_belso(forras, kodolt, false, None, &mut gyors, true)
 }
 
 /// A kódolt JPEG a forrás adataival; a mezők frissítése és az időzóna eltárolt eltolása.
@@ -115,15 +118,40 @@ pub(super) fn atvisz_idozonaval(
     taken_at_override: Option<&str>,
     idozona: &mut IdozonaGyorsitar<'_>,
 ) -> Vec<u8> {
+    atvisz_belso(forras, kodolt, frissit, taken_at_override, idozona, false)
+}
+
+fn icc_szegmens(jelolo: u8, szegmens: &[u8]) -> bool {
+    jelolo == 0xE2 && szegmens.get(4..16) == Some(b"ICC_PROFILE\0")
+}
+
+/// Az első ICC-rész fejléce szerint RGB-képhez való-e a profil. A kimenet mindig RGB: a szürke
+/// vagy CMYK profil elszínezné.
+fn rgb_szinprofil(szegmensek: &[(u8, &[u8])]) -> bool {
+    szegmensek.iter().any(|(m, s)| {
+        icc_szegmens(*m, s) && s.get(16) == Some(&1) && s.get(34..38) == Some(b"RGB ")
+    })
+}
+
+fn atvisz_belso(
+    forras: &Path,
+    kodolt: Vec<u8>,
+    frissit: bool,
+    taken_at_override: Option<&str>,
+    idozona: &mut IdozonaGyorsitar<'_>,
+    icc_vel: bool,
+) -> Vec<u8> {
     let Ok(forras_bajt) = std::fs::read(forras) else {
         return kodolt;
     };
     if !kodolt.starts_with(b"\xff\xd8") || !forras_bajt.starts_with(b"\xff\xd8") {
         return kodolt;
     }
-    let mut kimenet_szegmensek: Vec<Vec<u8>> = szegmensek(&forras_bajt)
+    let forras_szegmensek = szegmensek(&forras_bajt);
+    let icc_vel = icc_vel && rgb_szinprofil(&forras_szegmensek);
+    let mut kimenet_szegmensek: Vec<Vec<u8>> = forras_szegmensek
         .into_iter()
-        .filter(|(m, _)| *m == 0xE1 || *m == 0xED)
+        .filter(|(m, s)| *m == 0xE1 || *m == 0xED || (icc_vel && icc_szegmens(*m, s)))
         .map(|(_, s)| s.to_vec())
         .collect();
 
@@ -135,6 +163,8 @@ pub(super) fn atvisz_idozonaval(
         return beszur(kodolt, &kimenet_szegmensek);
     }
 
+    // Csak az újrakódoló export cseréli a bélyegképet: az importált másolat blokkjai érintetlenek.
+    let mut kimenet_szegmensek = belyeg_szures::photoshop_belyegkep_nelkul(kimenet_szegmensek);
     let most = rendszer_unix_mp(SystemTime::now());
     let elt = idozona.eltolas(most);
     let most_xmp = datum_szoveg(most, elt);
@@ -208,13 +238,25 @@ pub(super) fn atvisz_idozonaval(
         }
     }
 
+    // A nem frissíthető XMP a forrás bájtjaival maradt: a bélyegkép abból is kikerül, ha biztosan
+    // kivágható.
+    let kimenet_szegmensek: Vec<Vec<u8>> = kimenet_szegmensek
+        .into_iter()
+        .map(|s| match app1_e(&s, XMP_ID) {
+            true => belyeg_szures::xmp_belyegkep_nelkul(s),
+            false => s,
+        })
+        .collect();
+
     beszur(kodolt, &kimenet_szegmensek)
 }
 
+fn app1_e(szegmens: &[u8], azonosito: &[u8]) -> bool {
+    szegmens.get(1) == Some(&0xE1) && szegmens.get(4..).is_some_and(|t| t.starts_with(azonosito))
+}
+
 fn elso_szegmens(szegmensek: &[Vec<u8>], azonosito: &[u8]) -> Option<usize> {
-    szegmensek.iter().position(|s| {
-        s.get(1) == Some(&0xE1) && s.get(4..).is_some_and(|t| t.starts_with(azonosito))
-    })
+    szegmensek.iter().position(|s| app1_e(s, azonosito))
 }
 
 fn forras_jpeg_meret(adat: &[u8]) -> Option<(u32, u32)> {
@@ -325,6 +367,12 @@ pub(crate) fn helyi_eltolas(unix_mp: i64) -> i64 {
         .ok()
         .and_then(|adat| tzif_eltolas(&adat, unix_mp))
         .unwrap_or(0)
+}
+
+/// A helyi eltérés az UTC-től, a rendszer időzóna-állományából.
+#[cfg(test)]
+pub(super) fn tzif_eltolas_proba(adat: &[u8], unix_mp: i64) -> Option<i64> {
+    tzif_eltolas(adat, unix_mp)
 }
 
 fn tzif_eltolas(adat: &[u8], unix_mp: i64) -> Option<i64> {
