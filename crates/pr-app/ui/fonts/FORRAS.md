@@ -45,6 +45,8 @@ eredeti Picasából mért Arialt kéri; ahol az nincs telepítve, a Qt a metriku
 Liberation Sansszal rajzol. A Slint hiányzó családnál nem helyettesít rokonnal, ezért a
 PicaRust ezt a betűt a programba ágyazza.
 
+A félkövér, a dőlt és a félkövér dőlt változat a képre írt felirat (`text=`) rajzolásához kell (#724).
+
 ## Honnan
 
 A Debian `fonts-liberation` 1:2.1.5-3 csomagjából, bájtra változatlanul átmásolva
@@ -54,6 +56,9 @@ https://github.com/liberationfonts (a névtáblában: `Version 2.1.5`).
 | fájl | méret (bájt) | SHA-256 |
 |---|---|---|
 | `LiberationSans-Regular.ttf` | 410820 | `bade59d822652f76e6941aa87b40a87c13d1cc70db98ededb5011127efafd1d3` |
+| `LiberationSans-Bold.ttf` | 414568 | `1b5f2da6f4cadce4c05b9ecebe3a6fcd374eb95ae443605e799f4c3287978939` |
+| `LiberationSans-Italic.ttf` | 415920 | `93ff5260834141b6f9d8f2b846d427f3a5dc492dbdce8ebdad406e38a38f34bb` |
+| `LiberationSans-BoldItalic.ttf` | 409108 | `352e9dc2be89f210dbd3c0fd5dfaf97135de70e0beb5f22378601861462493a7` |
 | `OFL-Liberation.txt` | 4470 | `a0fd5cfba3c229577764b17de12f845663ee13021a138027218ebd905d2338f1` |
 
 ## Licenc
