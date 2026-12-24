@@ -6,8 +6,7 @@ use crate::beallitas_tar::{self, TaroltMappalistaAdat};
 use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
-use crate::ures_allapot::OlvasasJelzo;
-use crate::{naplo, prioritas};
+use crate::{naplo, prioritas, ures_allapot::OlvasasJelzo};
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -160,6 +159,7 @@ pub enum Eredmeny {
     },
     DiavetitesKep {
         ut: PathBuf,
+        generacio: u64,
         kep: Option<Pixelek>,
     },
     Indulo(Result<InduloAdat, String>),
@@ -288,8 +288,7 @@ pub fn indit_indulo_beolvasas_nezetre(
     indit_indulo_beolvasas_csak_gyokerrel(gyoker, gyorstar, arcnaplo_ut, ki, false);
 }
 
-/// Mint az előző; `csak_gyoker` esetén (parancssori gyökér, PicasaPy `_resolve_roots`) a mentett
-/// figyelt mappák nem olvasódnak a gyökér mellett.
+/// Mint az előző; `csak_gyoker` esetén a mentett figyelt mappák nem olvasódnak a gyökér mellett.
 pub fn indit_indulo_beolvasas_csak_gyokerrel(
     gyoker: PathBuf,
     gyorstar: PathBuf,
@@ -425,20 +424,35 @@ pub fn indit_belyegkep_szalak(
     }
 }
 
-/// A diavetítés egyetlen képét dekódolja teljes nézeti felbontásban a háttérszálon. A kép a
-/// `rotate=` sor szerint áll; a vetítés kézi forgatása ehhez adódik (#683).
-pub fn diavetites_kep(ut: PathBuf, ki: Sender<Eredmeny>) {
+/// A diavetítés képe háttérszálon (#724): mentett lánc, vágás, felirat, `rotate=` szerint áll.
+pub fn diavetites_kep(ut: PathBuf, generacio: u64, ki: Sender<Eredmeny>) {
     std::thread::spawn(move || {
-        let forgatas = Szerkesztesek::uj().olvas(&ut).forgatas();
-        let kep: Option<Pixelek> = belyegkep::dekodol(&ut, 1920)
-            .map(|k| {
-                let kicsi: Pixelek = belyegkep::kicsinyit(k, 2560, 2560).into();
-                belyeg_szerkesztes::forgat_es_tukroz(kicsi, forgatas.into(), 0)
-            })
-            .map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}")))
-            .ok();
-        let _ = ki.send(Eredmeny::DiavetitesKep { ut, kep });
+        let kep = dia_kep(&ut).map_err(|e| naplo(&format!("diavetítés: képnyitási hiba: {e}"))).ok();
+        let _ = ki.send(Eredmeny::DiavetitesKep { ut, generacio, kep });
     });
+}
+/// A dia képe; a felirat a lánc után, a `rotate=` előtt kerül a képbe (#724).
+fn dia_kep(ut: &Path) -> Result<Pixelek, String> {
+    use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegErtek};
+    let (mut lanc, mut crop, mut blokkok) = (String::new(), None, Vec::new());
+    if let (Some(m), Some(n)) = (ut.parent(), ut.file_name()) {
+        let ini = [".picasa.ini", "Picasa.ini"].iter().map(|n| m.join(n)).find(|u| u.is_file());
+        let d = ini.and_then(|ini| pr_ini::iras::betolt_vagy_ures(&ini)
+            .map_err(|e| naplo(&format!("diavetítés: olvashatatlan ini: {e}"))).ok());
+        if let Some(sz) = d.as_ref().and_then(|d| d.section(&n.to_string_lossy())) {
+            lanc = sz.get("filters").unwrap_or_default().to_owned();
+            crop = sz.get("crop").map(str::to_owned);
+            if aktiv_ertelmezese(sz.get("textactive")) {
+                if let Some(SzovegErtek::Blokkok(b)) = sz.get("text").map(SzovegErtek::ertelmez) { blokkok = b; }
+            }
+        }
+    }
+    let forgatas = Szerkesztesek::uj().olvas(ut).forgatas();
+    let doboz = kepterulet::vagott_doboz(forras_doboz((2560, 2560), forgatas), &lanc, crop.as_deref());
+    let e = dekodolt_forras(ut, doboz)?;
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&e, &lanc, crop.as_deref());
+    let kep = pr_render::szoveg_rajz::felirat_rajzolas(&kep, &blokkok);
+    Ok(belyeg_szerkesztes::forgat_es_tukroz(kep.into(), forgatas.into(), 0))
 }
 
 fn betolt_naplozva(modell: &std::path::Path) -> Result<Detektor, String> {
@@ -498,8 +512,7 @@ pub fn indit_arckereso(
 
 const MAPPAFIGYELO_UTEM: Duration = Duration::from_secs(1);
 
-/// A megtalált mappákat kiegészíti az olvashatatlan adatú képeik előző rekordjával, mint a
-/// PicasaPy fotótakarítása; az előzőleg nem látott hibás kép nem jelenik meg (#316).
+/// A megtalált mappákat kiegészíti az olvashatatlan adatú képeik előző rekordjával (#316).
 fn hibas_kepek_megtartasaval(
     mappak: Vec<Mappa>,
     elozo: &[Mappa],
@@ -533,9 +546,8 @@ fn hibas_kepek_megtartasaval(
         .collect()
 }
 
-/// A bejárásból kimaradt korábbi mappák közül az előző képtár-részlettel egészíti ki azokat,
-/// amelyek nem olvasható részfában vannak, vagy most leválasztottnak látszanak, mint a PicasaPy
-/// takarítása; a megtalált mappák hibás képeit a [`hibas_kepek_megtartasaval`] pótolja (#316).
+/// A kimaradt korábbi mappák közül az előző képtár-részlettel egészíti ki azokat, amelyek nem
+/// olvasható részfában vannak, vagy most leválasztottnak látszanak (#316).
 fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
     let mut mappak = hibas_kepek_megtartasaval(bejaras.mappak, elozo, &bejaras.olvashatatlan_kepek);
     let megtartott = {
@@ -685,8 +697,7 @@ fn mappafigyelo_futas(
     }
 }
 
-/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal, és a képek vagy az
-/// ini-fájlok változására friss albumlistát is küld; a visszaadott jelző mutatja, ha éppen olvas.
+/// Másodpercenként teljes bejárást hasonlít össze a legutóbbi állapottal.
 pub fn indit_mappafigyelo(
     gyoker: PathBuf,
     ismert: HashSet<PathBuf>,

@@ -159,10 +159,10 @@ impl DiaPad {
     fn pumpal_kepeket(&self) {
         let _ = self.var();
         while let Ok(eredmeny) = self.be.try_recv() {
-            if let Eredmeny::DiavetitesKep { ut, kep } = eredmeny {
+            if let Eredmeny::DiavetitesKep { ut, generacio, kep } = eredmeny {
                 self.kezelo
                     .borrow_mut()
-                    .kep_erkezett(&self.proba.app, &ut, kep);
+                    .kep_erkezett(&self.proba.app, &ut, generacio, kep);
             }
         }
     }
@@ -671,5 +671,69 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
     }
 
     let _ = std::fs::remove_dir_all(&alap);
+    Ok(())
+}
+
+/// Szerkesztés utáni újranyitásnál az új felirat látszik, a régi generáció
+/// későn érkező eredménye nem írja felül (#724).
+#[test]
+fn szerkesztes_utan_az_uj_felirat_latszik_a_dian_724() -> Result<(), String> {
+    use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};
+    let pad = DiaPad::uj(1)?;
+    let alap = std::env::temp_dir().join(format!("picarust-724-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&alap);
+    std::fs::create_dir_all(&alap).map_err(|h| h.to_string())?;
+    let kep_ut = alap.join("kep-0.png");
+    image::RgbImage::from_pixel(360, 360, image::Rgb([20, 20, 20]))
+        .save(&kep_ut)
+        .map_err(|h| h.to_string())?;
+    pad.allapot.borrow_mut().fotok[0].ut = kep_ut.clone();
+    let ini = alap.join(".picasa.ini");
+    let ir = |szin: u32| -> Result<(), String> {
+        let mut blokk = SzovegBlokk::uj("Felirat".to_owned(), 0.1, 0.1);
+        blokk.kitolto_argb = szin;
+        std::fs::write(
+            &ini,
+            format!("[kep-0.png]\ntext={}\ntextactive=1\n", sorosit(&[blokk])),
+        )
+        .map_err(|h| h.to_string())
+    };
+    let gyujt = |pad: &DiaPad| {
+        let mut valaszok = Vec::new();
+        for _ in 0..200 {
+            while let Ok(eredmeny) = pad.be.try_recv() {
+                if let Eredmeny::DiavetitesKep { ut, generacio, kep } = eredmeny {
+                    valaszok.push((ut, generacio, kep));
+                }
+            }
+            if !valaszok.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        valaszok
+    };
+    ir(0xffff_0000)?;
+    pad.gyors_billentyu("Ctrl+4")?;
+    let regi = gyujt(&pad);
+    assert_eq!(regi.len(), 1, "a régi válasz megérkezett");
+    pad.gyors_billentyu("Esc")?;
+    ir(0xff00_ff00)?;
+    pad.gyors_billentyu("Ctrl+4")?;
+    let uj = gyujt(&pad);
+    assert_eq!(uj.len(), 1, "az új válasz megérkezett");
+    // Az új előbb, a régi későn érkezik: a régi nem írhatja felül.
+    for (ut, generacio, kep) in uj.into_iter().chain(regi) {
+        pad.kezelo
+            .borrow_mut()
+            .kep_erkezett(&pad.proba.app, &ut, generacio, kep);
+    }
+    let _ = pad.var();
+    let kep = pad.dia().get_kep().to_rgb8().ok_or("a dia képe hiányzik")?;
+    let zold = kep.as_slice().iter().filter(|p| p.g > 128 && p.r < 128).count();
+    let piros = kep.as_slice().iter().filter(|p| p.r > 128 && p.g < 128).count();
+    let _ = std::fs::remove_dir_all(&alap);
+    assert!(zold > 0, "az új, zöld felirat látszik");
+    assert_eq!(piros, 0, "a régi, piros felirat nem látszik");
     Ok(())
 }

@@ -526,8 +526,10 @@ impl Kezelo {
                     );
                 }
             }
-            Eredmeny::DiavetitesKep { ut, kep } => {
-                self.diavetites.borrow_mut().kep_erkezett(app, &ut, kep);
+            Eredmeny::DiavetitesKep { ut, generacio, kep } => {
+                self.diavetites
+                    .borrow_mut()
+                    .kep_erkezett(app, &ut, generacio, kep);
             }
             Eredmeny::Indulo(eredmeny) => {
                 let teendok = self.indulo.kezeld(&self.gyoker, eredmeny);

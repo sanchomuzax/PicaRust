@@ -23,6 +23,7 @@ mod redeye;
 pub mod reszeredmeny;
 mod retouch;
 mod szin_besorolas;
+pub mod szoveg_rajz;
 pub mod vagas;
 
 pub use szin_besorolas::szintokenek;
