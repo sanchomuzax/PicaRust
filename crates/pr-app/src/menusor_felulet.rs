@@ -118,7 +118,8 @@ impl ProgramAllapot {
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
-            van_foto_kijeloles: app.get_van_foto_kijeloles(),
+            // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
+            van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),

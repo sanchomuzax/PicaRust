@@ -35,7 +35,8 @@ def main() -> None:
             visible: true; width: 247; height: 45; color: "transparent"
             NotifierCell {
                 anchors.fill: parent; bent: true; cellIndex: 0
-                title: "A m\xc3\xa1solat mentve"; hint: ""; payload: ""
+                title: "A m\xc3\xa1solat mentve"; payload: ""
+                hint: "a megtekint\xc3\xa9shez kattintson ide"
                 lifetimeMs: 6000
             }
         }''',

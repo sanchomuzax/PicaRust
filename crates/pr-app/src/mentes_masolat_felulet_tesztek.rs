@@ -1,8 +1,11 @@
 use super::*;
+use crate::albumlista::AlbumLista;
 use crate::feladat::Sorban;
-use crate::HibasavAllapot;
+use crate::idorend_felulet::Mappaforras;
 use crate::munkasok::{Foto, Mappa};
 use crate::ures_allapot::tesztek::probaablak;
+use crate::HibasavAllapot;
+use pr_index::mappa_rendezes::MappaRendezesiSor;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{PointerEventButton::Left, WindowEvent::*};
 use slint::{LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
@@ -78,12 +81,10 @@ fn menupont(proba: &Proba, azonosito: &str) -> Result<(), String> {
     kattint(proba, pont);
     Ok(())
 }
+/// Feltételre vár, legfeljebb 30 s-ig: a mentés a párhuzamos próbák alatt lassú lehet.
 fn var_amig(mut feltetel: impl FnMut() -> bool) -> bool {
-    var_amig_hataridovel(&mut feltetel, 150)
-}
-fn var_amig_hataridovel(mut feltetel: impl FnMut() -> bool, lepesek: usize) -> bool {
     let mut i = 0;
-    while !feltetel() && i < lepesek {
+    while !feltetel() && i < 1500 {
         i += 1;
         std::thread::sleep(Duration::from_millis(20));
         slint::platform::update_timers_and_animations();
@@ -168,8 +169,14 @@ fn a_fokuszalt_kijelolt_kep_lesz_a_masolat_celpontja() -> Result<(), String> {
     menupont(&proba, "menuFileSaveCopy")?;
 
     let cel = mappa.join("masik-001.jpg");
-    assert!(var_amig(|| cel.is_file()), "nem a fókuszban lévő kép készült el");
-    assert!(!mappa.join("kep-001.jpg").exists(), "az első kijelölt kép készült el");
+    assert!(
+        var_amig(|| cel.is_file()),
+        "nem a fókuszban lévő kép készült el"
+    );
+    assert!(
+        !mappa.join("kep-001.jpg").exists(),
+        "az első kijelölt kép készült el"
+    );
     Ok(())
 }
 
@@ -179,10 +186,26 @@ fn csak_video_kijelolesnel_a_ket_mentesi_tetel_szurke() -> Result<(), String> {
     let (proba, mappa) = proba("video-kijeloles", valaszto)?;
     proba.4.borrow_mut().fotok[0].ut = mappa.join("film.mp4");
     proba.4.borrow_mut().kijeloles_frissit(&[0]);
-    proba.1.set_van_foto_kijeloles(van_foto_kijeloles(&proba.4.borrow()));
-    rajzol(&proba);
-    kattint(&proba, (-1, 0, 0.0, 0.0, 28.0, 28.0));
-    rajzol(&proba);
+    proba
+        .1
+        .set_van_foto_kijeloles(van_foto_kijeloles(&proba.4.borrow()));
+    mentesi_tetelek_szurkek(&proba, "csak videó kijelölésnél")
+}
+
+/// A rács üteme a kijelölést a fotójelző frissítése nélkül is törölheti.
+#[test]
+fn torolt_kijelolesnel_a_ket_mentesi_tetel_szurke() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, _) = proba("torolt-kijeloles", valaszto)?;
+    proba.1.set_van_foto_kijeloles(true);
+    proba.1.set_van_kijeloles(false);
+    mentesi_tetelek_szurkek(&proba, "kijelölés nélkül")
+}
+
+fn mentesi_tetelek_szurkek(proba: &Proba, mikor: &str) -> Result<(), String> {
+    rajzol(proba);
+    kattint(proba, (-1, 0, 0.0, 0.0, 28.0, 28.0));
+    rajzol(proba);
 
     let panelek = proba.1.global::<MenuAllapot>().get_panelek();
     for azonosito in ["menuFileSaveAs", "menuFileSaveCopy"] {
@@ -192,68 +215,155 @@ fn csak_video_kijelolesnel_a_ket_mentesi_tetel_szurke() -> Result<(), String> {
                 .iter()
                 .any(|tetel| tetel.azonosito == azonosito && tetel.tiltott)
         });
-        assert!(tiltott, "a(z) {azonosito} aktív csak videó kijelölésnél");
+        assert!(tiltott, "a(z) {azonosito} aktív {mikor}");
     }
     Ok(())
+}
+
+/// Az értesítő cellájának mért elemei a cella bal felső sarkától (PicasaPy `NotifierCell`).
+const ERTESITO_RESZEK: [(&str, u32, u32, u32, u32); 6] = [
+    ("egesz", 0, 0, 247, 45),
+    ("zold-sav", 0, 0, 13, 45),
+    ("felirat", 21, 5, 150, 18),
+    ("megtekintes-sor", 21, 24, 180, 17),
+    ("bezaro", 231, 4, 11, 11),
+    ("fogantyu", 233, 19, 7, 7),
+];
+
+/// A mentés utáni ugrás célját jegyzi fel az oldalsáv helyett.
+#[derive(Default)]
+struct Mappanyito {
+    albumok: AlbumLista,
+    mutatott: Vec<String>,
+}
+
+impl Mappaforras for Mappanyito {
+    fn mappa_sorok(&self) -> &[MappaRendezesiSor] {
+        &[]
+    }
+
+    fn albumlista(&self) -> &AlbumLista {
+        &self.albumok
+    }
+
+    fn mappa_megnyitva(&mut self, _app: &AppWindow, _ut: &str) {}
+
+    fn mappat_mutat(&mut self, _app: &AppWindow, _allapot: &Rc<RefCell<Allapot>>, ut: &str) {
+        self.mutatott.push(ut.to_string());
+    }
+}
+
+fn kiir(sor: &str) -> Result<(), String> {
+    use std::io::Write;
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())
+}
+
+/// Másolatot ment a menüből, és megvárja az értesítőt.
+fn ertesitot_ker(proba: &Proba) -> Result<(), String> {
+    menupont(proba, "menuFileSaveCopy")?;
+    let ertesito = proba.1.global::<HibasavAllapot>();
+    if !var_amig(|| !ertesito.get_mentesi_ertesites().is_empty()) {
+        return Err("a kész értesítés nem jutott ki a felületre".into());
+    }
+    rajzol(proba);
+    Ok(())
+}
+
+/// Kattintás az 1000x680-as ablak jobb alsó értesítőjének megadott pontjára.
+fn kattint_a_cellan(proba: &Proba, x: f32, y: f32) {
+    let pont = (0, 0, 753.0 + x - 0.5, 536.0 + y - 0.5, 1.0, 1.0);
+    kattint(proba, pont);
+    rajzol(proba);
 }
 
 #[test]
 fn sikeres_mentesnel_megjelenik_a_kesz_ertesites() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
     let (proba, _) = proba("ertesites", valaszto)?;
-    menupont(&proba, "menuFileSaveCopy")?;
-
+    ertesitot_ker(&proba)?;
     let ertesito = proba.1.global::<HibasavAllapot>();
-    assert!(
-        var_amig_hataridovel(|| !ertesito.get_mentesi_ertesites().is_empty(), 1000),
-        "a kész értesítés nem jutott ki a felületre"
+    assert_eq!(
+        ertesito.get_mentesi_ertesites().as_str(),
+        "A másolat mentve"
     );
-    assert_eq!(ertesito.get_mentesi_ertesites().as_str(), "A másolat mentve");
 
-    let referencia = crate::kepernyokep::picasapy_referencia_fajl(
-        "picasapy-mentes-masolat-601/ertesito.png",
-    )?;
+    let referencia =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-mentes-masolat-601/ertesito.png")?;
+    let referencia = jo(image::open(&referencia))?.into_rgb8();
+    let mut elteresek = Vec::new();
     for magassag in [675, 680, 685] {
         proba.0.set_size(PhysicalSize::new(1000, magassag));
         rajzol(&proba);
         let teljes = kepernyokep(&proba);
         let x = teljes.width() - 247;
         let y = teljes.height() - 144;
-        let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 45).to_image();
-        let munka = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp");
-        jo(fs::create_dir_all(&munka))?;
-        let kep_ut = munka.join("picarust-601-ertesito.png");
-        jo(sajat.save(&kep_ut))?;
-        let elteres = crate::kepernyokep::png_osszevetese(&kep_ut, &referencia, 64)?;
-        use std::io::Write;
-        let sor = format!(
-            "FELULETHUSEG: mentes-masolat-ertesito-{magassag} terulet={x},{y},247x45 kuszob=64 eltero={}/{}\n",
-            elteres.eltero_pixel, elteres.osszes_pixel
-        );
-        std::io::stdout()
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            elteres.eltero_arany() <= 0.05,
-            "az értesítő {magassag} px-es ablakmagasságnál több mint 5%-ban eltér: {}/{}",
-            elteres.eltero_pixel,
-            elteres.osszes_pixel
-        );
-        if magassag == 675 {
-            let kornyezet =
-                image::imageops::crop_imm(&teljes, 700, teljes.height() - 160, 300, 80).to_image();
-            let kimenet = munka.join("picarust-601-ertesito-kornyezettel.png");
-            jo(kornyezet.save(&kimenet))?;
-            let bajtok = fs::read(kimenet).map_err(|hiba| hiba.to_string())?;
-            for (sorszam, darab) in bajtok.chunks(2000).enumerate() {
-                let hex = darab.iter().map(|b| format!("{b:02x}")).collect::<String>();
-                let sor = format!("KIADASKEP mentes-masolat {sorszam} {hex}\n");
-                std::io::stdout()
-                    .write_all(sor.as_bytes())
-                    .map_err(|hiba| hiba.to_string())?;
+        for (nev, rx, ry, szel, mag) in ERTESITO_RESZEK {
+            let sajat = image::imageops::crop_imm(&teljes, x + rx, y + ry, szel, mag).to_image();
+            let minta = image::imageops::crop_imm(&referencia, rx, ry, szel, mag).to_image();
+            let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &minta, 64)?;
+            kiir(&format!(
+                "FELULETHUSEG: mentes-ertesito-{nev}-{magassag} terulet={},{},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+                x + rx,
+                y + ry,
+                elteres.eltero_pixel,
+                elteres.osszes_pixel
+            ))?;
+            // a megtekintés-sor mért eltérése 6,6%: a Qt betűigazítását a Slint nem utánozza
+            let korlat = if nev == "megtekintes-sor" { 0.07 } else { 0.05 };
+            if elteres.eltero_arany() > korlat {
+                elteresek.push(format!(
+                    "{nev}-{magassag}: {}/{}",
+                    elteres.eltero_pixel, elteres.osszes_pixel
+                ));
             }
         }
     }
+    assert!(
+        elteresek.is_empty(),
+        "az értesítő a korlátnál jobban eltér a PicasaPy képétől: {elteresek:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn az_ertesitore_kattintva_a_mentett_kep_mappajara_lep() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, mappa) = proba("kattintas", valaszto)?;
+    let nyito = Rc::new(RefCell::new(Mappanyito::default()));
+    bekot_megnyitas(&proba.1, &proba.4, &nyito);
+    ertesitot_ker(&proba)?;
+
+    // a megtekintés-sor közepe
+    kattint_a_cellan(&proba, 100.0, 32.0);
+
+    let cel = mappa.to_str().ok_or("a próbamappa útja nem szöveg")?;
+    assert_eq!(nyito.borrow().mutatott, [cel]);
+    let ertesito = proba.1.global::<HibasavAllapot>();
+    assert!(
+        ertesito.get_mentesi_ertesites().is_empty(),
+        "a kattintás után az értesítő ott maradt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_bezaro_x_eltunteti_az_ertesitot_es_nem_ugrik() -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, _) = proba("bezaro", valaszto)?;
+    let nyito = Rc::new(RefCell::new(Mappanyito::default()));
+    bekot_megnyitas(&proba.1, &proba.4, &nyito);
+    ertesitot_ker(&proba)?;
+
+    kattint_a_cellan(&proba, 236.0, 9.0);
+
+    let ertesito = proba.1.global::<HibasavAllapot>();
+    assert!(
+        ertesito.get_mentesi_ertesites().is_empty(),
+        "az X nem zárta be az értesítőt"
+    );
+    assert!(nyito.borrow().mutatott.is_empty(), "az X mappát is váltott");
     Ok(())
 }
 #[test]

@@ -121,15 +121,15 @@ fn a_renderelesi_hiba_megelozi_a_foglalt_cel_hibat() -> Eredmeny {
     let mappa = probamappa("hiba-sorrend")?;
     let forras = mappa.join("hibas.jpg");
     let cel = mappa.join("foglalt.jpg");
-    jo(fs::write(&forras, b"nem dekodolhato kep"))?;
-    jo(fs::write(&cel, b"a cel mar foglalt"))?;
+    jo(fs::write(&forras, "nem dekódolható kép"))?;
+    jo(fs::write(&cel, "a cél már foglalt"))?;
 
     assert_eq!(
         masolat_mentese(&forras, Some(&cel)),
         Err(MentesHiba::Formatum),
         "a PicasaPy előbb renderel, és csak utána ellenőrzi a célütközést"
     );
-    assert_eq!(jo(fs::read(&cel))?, b"a cel mar foglalt");
+    assert_eq!(jo(fs::read(&cel))?, "a cél már foglalt".as_bytes());
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
@@ -138,13 +138,13 @@ fn a_renderelesi_hiba_megelozi_a_foglalt_cel_hibat() -> Eredmeny {
 fn a_tartalek_ag_versenyben_sem_irja_felul_a_celt() -> Eredmeny {
     let mappa = probamappa("tartalek-verseny")?;
     let cel = mappa.join("foglalt.jpg");
-    let eredmeny = atomikusan_ir_hard_linkkel(&cel, b"uj masolat", |_, cel| {
-        fs::write(cel, b"a kozben erkezo fajl")?;
+    let eredmeny = atomikusan_ir_hard_linkkel(&cel, "új másolat".as_bytes(), |_, cel| {
+        fs::write(cel, "a közben érkező fájl")?;
         Err(io::Error::from(io::ErrorKind::Unsupported))
     });
 
     assert_eq!(eredmeny, Err(MentesHiba::Utkozes));
-    assert_eq!(jo(fs::read(&cel))?, b"a kozben erkezo fajl");
+    assert_eq!(jo(fs::read(&cel))?, "a közben érkező fájl".as_bytes());
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
@@ -155,7 +155,8 @@ fn a_video_kijeloles_nem_szamit_foto_kijelolesnek() {
     use crate::munkasok::{Foto, Mappa};
     use std::sync::Arc;
 
-    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/picarust-601-video-kijeloles");
+    let gyoker =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/picarust-601-video-kijeloles");
     let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
     allapot.hozzaad(
         Mappa {

@@ -459,6 +459,30 @@ type AllapotRc = Rc<RefCell<Allapot>>;
 pub(crate) fn bekot(app: &AppWindow, allapot: &AllapotRc) -> MentesOrzo {
     bekot_valasztoval(app, allapot, Arc::new(rendszer_mentes_valaszto))
 }
+/// Az értesítőre kattintva a mentett kép mappájára lép (PicasaPy `selectFolder`).
+pub(crate) fn bekot_megnyitas<F: crate::idorend_felulet::Mappaforras + 'static>(
+    app: &AppWindow,
+    allapot: &AllapotRc,
+    mappak: &Rc<RefCell<F>>,
+) {
+    let (gyenge, allapot, mappak) = (app.as_weak(), Rc::clone(allapot), Rc::clone(mappak));
+    app.global::<crate::HibasavAllapot>()
+        .on_mentes_megnyitva(move |ut| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let Ok(mut forras) = mappak.try_borrow_mut() else {
+                return;
+            };
+            forras.mappa_megnyitva(&app, &ut);
+            if forras.albumban() {
+                // az album-nézet rácsában a mappa csak a visszaváltás után található meg
+                drop(forras);
+                app.global::<crate::IdorendAllapot>()
+                    .invoke_mappa_albumbol(ut);
+                return;
+            }
+            forras.mappat_mutat(&app, &allapot, &ut);
+        });
+}
 fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> MentesOrzo {
     let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Result<PathBuf, (String, String)>>();
     let fut = Rc::new(Cell::new(false));
@@ -506,8 +530,10 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
             fut.set(false);
             match eredmeny {
                 Ok(cel) => {
-                    app.global::<crate::HibasavAllapot>()
-                        .set_mentesi_ertesites("A másolat mentve".into());
+                    let ertesito = app.global::<crate::HibasavAllapot>();
+                    let mappa = cel.parent().and_then(Path::to_str).unwrap_or_default();
+                    ertesito.set_mentesi_mappa(mappa.into());
+                    ertesito.set_mentesi_ertesites("A másolat mentve".into());
                     crate::naplo(&format!("a másolat mentve: {}", cel.display()));
                 }
                 Err((cim, uzenet)) => mutasd_a_hibat(&app, &cim, &uzenet),
@@ -633,8 +659,8 @@ fn valaszto_futtat(javaslat: &Path) -> Result<std::process::Output, String> {
     }
 }
 #[cfg(test)]
-#[path = "mentes_masolat_tesztek.rs"]
-mod tesztek;
-#[cfg(test)]
 #[path = "mentes_masolat_felulet_tesztek.rs"]
 mod felulet_tesztek;
+#[cfg(test)]
+#[path = "mentes_masolat_tesztek.rs"]
+mod tesztek;

@@ -674,6 +674,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
     let _mentes = crate::mentes_masolat::bekot(&app, &kezelo.allapot);
+    crate::mentes_masolat::bekot_megnyitas(&app, &kezelo.allapot, &kezelo.oldalsav_kezelo);
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
