@@ -239,7 +239,8 @@ fn az_eltavolitott_es_az_eltunt_aktiv_mappa_kiurul_660() -> Result<(), String> {
     kizaras(&mut k, &[&c])?;
     csak_itt_keres(&mut k.proba, &b, "más mappa eltávolítása")?;
     kizaras(&mut k, &[&c, &b])?;
-    nincs_aktiv_mappa(&mut k.proba, "eltávolítás")?;
+    // #735: figyelt/kizárt mappa eltávolítása után a PicasaPy az első látható mappát választja
+    csak_itt_keres(&mut k.proba, &d, "eltávolítás után az első látható mappa")?;
 
     valassz(&mut k.proba, &d)?;
     let regi = pr_scan::fa_beolvas(&k.lib);

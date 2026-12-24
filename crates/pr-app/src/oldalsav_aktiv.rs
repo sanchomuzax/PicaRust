@@ -59,6 +59,43 @@ impl OldalsavKezelo {
         let szabaly = self.lathatosag();
         self.aktiv_kivetelnel(|ut| !szabaly.latszik(ut));
     }
+    /// Ha a korábban kiürült aktív mappa közben eltűnt a lemezről, elengedi.
+    pub(crate) fn aktiv_ha_meg_az_elenged(&mut self, app: &AppWindow, ut: &Path) {
+        if self.aktiv_mappa() == Some(ut) {
+            self.modell.aktivat_elenged();
+            self.szinkronizal(app);
+        }
+    }
+    /// Ha a figyelt mappa eltávolítása után nincs aktív mappa, a PicasaPy `removeWatchedFolder`
+    /// -> `_reload` -> `restoreSession` útja szerint az első látható mappát választja (#735).
+    pub(crate) fn elso_lathatora_all(&mut self, app: &AppWindow) {
+        let szabaly = self.lathatosag();
+        let elso = self
+            .nezet_sorok
+            .iter()
+            .filter(|sor| {
+                let ut = Path::new(&sor.ut);
+                szabaly.latszik(ut)
+                    && (self.rejtettek_latszanak || !self.rejtett_mappak.contains(ut))
+            })
+            .min_by(|a, b| a.ut.cmp(&b.ut))
+            .map(|sor| sor.ut.clone());
+        if let Some(elso) = elso {
+            self.modell.kijelol_utat(&elso);
+            self.olvasatlan_torlese(&elso);
+            self.utolso_mappat_ment(&elso);
+        }
+        self.szinkronizal(app);
+    }
+    pub(super) fn mappakezelo_utan(&mut self, app: &AppWindow, volt_aktiv: bool) {
+        self.aktiv_kizaras_utan();
+        self.frissit_adatok();
+        if volt_aktiv && self.modell.aktiv_ut().is_none() {
+            self.elso_lathatora_all(app);
+        } else {
+            self.szinkronizal(app);
+        }
+    }
     /// Igaz, ha a változás az aktív mappát vagy egy alatta levőt érinthet.
     pub(crate) fn aktiv_eltunhetett(&self, valtozasok: &Valtozasok) -> bool {
         self.aktiv_mappa().is_some_and(|aktiv| {
@@ -351,3 +388,6 @@ mod kep_735;
 #[cfg(test)]
 #[path = "oldalsav_aktiv_735_tesztek.rs"]
 mod tesztek_735;
+#[cfg(test)]
+#[path = "oldalsav_aktiv_735_folytatas_tesztek.rs"]
+mod tesztek_735_folytatas;

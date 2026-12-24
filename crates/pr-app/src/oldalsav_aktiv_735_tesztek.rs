@@ -38,7 +38,7 @@ fn mappa(ut: &str, meret: u64) -> Mappa {
 }
 
 /// Mappa `db` képpel; a fájlnevek, méretek és idők a tartalom ujjlenyomatát is adják.
-fn kepes_mappa(ut: impl AsRef<Path>, db: usize) -> Mappa {
+pub(super) fn kepes_mappa(ut: impl AsRef<Path>, db: usize) -> Mappa {
     let ut = ut.as_ref().to_path_buf();
     let fotok = (0..db)
         .map(|sorszam| Foto {
@@ -54,7 +54,7 @@ fn kepes_mappa(ut: impl AsRef<Path>, db: usize) -> Mappa {
     }
 }
 
-fn gyorstar(nev: &str) -> Result<PathBuf, String> {
+pub(super) fn gyorstar(nev: &str) -> Result<PathBuf, String> {
     let ut = std::env::temp_dir().join(format!("picarust-735-{nev}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ut);
     std::fs::create_dir_all(&ut).map_err(|h| h.to_string())?;
@@ -62,12 +62,12 @@ fn gyorstar(nev: &str) -> Result<PathBuf, String> {
 }
 
 /// A program indulása valódi `Kezelo`-val; az ütemeket és a háttérüzeneteket a próba adja.
-struct Inditas {
-    ablak: Rc<MinimalSoftwareWindow>,
-    app: AppWindow,
-    k: Kezelo,
-    gyok: PathBuf,
-    beallitas: PathBuf,
+pub(super) struct Inditas {
+    pub(super) ablak: Rc<MinimalSoftwareWindow>,
+    pub(super) app: AppWindow,
+    pub(super) k: Kezelo,
+    pub(super) gyok: PathBuf,
+    pub(super) beallitas: PathBuf,
 }
 
 impl Drop for Inditas {
@@ -77,7 +77,7 @@ impl Drop for Inditas {
 }
 
 impl Inditas {
-    fn uj(nev: &str, mentett: Option<&str>) -> Result<Self, String> {
+    pub(super) fn uj(nev: &str, mentett: Option<&str>) -> Result<Self, String> {
         let gyok = gyorstar(nev)?;
         let beallitas = gyok.join("beallitas");
         std::fs::create_dir_all(&beallitas).map_err(|h| h.to_string())?;
@@ -102,18 +102,18 @@ impl Inditas {
         })
     }
 
-    fn utem(&mut self) {
+    pub(super) fn utem(&mut self) {
         self.k.utem(&self.app);
     }
 
     /// Az index mappaadata, a képek előtt.
-    fn nezet(&mut self, mappak: &[Mappa]) {
+    pub(super) fn nezet(&mut self, mappak: &[Mappa]) {
         let rendezesi_sorok = crate::oldalsav::rendezesi_sorok_mappakbol(mappak);
         self.k
             .egy_eredmeny(&self.app, Eredmeny::NezetAdat { rendezesi_sorok });
     }
 
-    fn indulo_erkezik(&mut self, mappak: Vec<Mappa>) {
+    pub(super) fn indulo_erkezik(&mut self, mappak: Vec<Mappa>) {
         let adat = InduloAdat {
             mappak,
             arc_kesz_kulcsok: Default::default(),
@@ -123,37 +123,37 @@ impl Inditas {
     }
 
     /// Egy adag a rácsnak, a beolvasás vége nélkül.
-    fn adag(&mut self, mappak: Vec<Mappa>) {
+    pub(super) fn adag(&mut self, mappak: Vec<Mappa>) {
         self.k
             .mappa_sor
             .extend(mappak.into_iter().map(UtemezettMappa::uj));
         self.vegig();
     }
 
-    fn vegig(&mut self) {
+    pub(super) fn vegig(&mut self) {
         while !self.k.mappa_sor.is_empty() {
             self.utem();
         }
         self.utem();
     }
 
-    fn aktiv(&self) -> Option<String> {
+    pub(super) fn aktiv(&self) -> Option<String> {
         let ok = self.k.oldalsav_kezelo.borrow();
         ok.modell.aktiv_ut().map(str::to_owned)
     }
 
-    fn var_e(&self) -> bool {
+    pub(super) fn var_e(&self) -> bool {
         self.k.oldalsav_kezelo.borrow().utolso.gorgetendo.is_some()
     }
 
-    fn mentett(&self) -> Result<Option<String>, String> {
+    pub(super) fn mentett(&self) -> Result<Option<String>, String> {
         let ok = self.k.oldalsav_kezelo.borrow();
         ok.iro.as_ref().ok_or("nincs író")?.kivar();
         Ok(beallitas_tar::beolvas(&self.beallitas).utolso_mappa)
     }
 
     /// A görgetés, amelynél a mappa fejléce a rács tetején áll.
-    fn fejlec_fent(&self, ut: &str) -> Result<f32, String> {
+    pub(super) fn fejlec_fent(&self, ut: &str) -> Result<f32, String> {
         let a = self.k.allapot.borrow();
         let mappa = a.mappa_index_ut(ut).ok_or("a mappa nincs a rácsban")?;
         let sor = elrendezes::mappa_sora(&a.sorok, mappa).ok_or("nincs fejléc")?;
@@ -174,7 +174,7 @@ impl Inditas {
         });
     }
 
-    fn kep_kattintas(&mut self, foto: usize) -> Result<(), String> {
+    pub(super) fn kep_kattintas(&mut self, foto: usize) -> Result<(), String> {
         let _ = rajz(&self.ablak);
         let (x, y) = {
             let a = self.k.allapot.borrow();
@@ -196,7 +196,7 @@ impl Inditas {
     }
 
     /// Háttérszálon összevetett új képtár, ahogy a mappafigyelő és a duplikátumfeloldás adja.
-    fn ujratoltes(&mut self, mappak: Vec<Mappa>) -> Result<(), String> {
+    pub(super) fn ujratoltes(&mut self, mappak: Vec<Mappa>) -> Result<(), String> {
         self.k
             .egy_eredmeny(&self.app, Eredmeny::MappakUjratoltes(mappak));
         loop {
@@ -268,7 +268,7 @@ fn a_beolvasas_vegen_a_rovid_lista_aljan_is_veget_er_a_varakozas_735() -> Result
 }
 
 /// Várakozó görgetés: a mentett B alatt a beérkezett adagban nincs elég sor.
-fn varakozo_gorgetes(nev: &str) -> Result<Inditas, String> {
+pub(super) fn varakozo_gorgetes(nev: &str) -> Result<Inditas, String> {
     let mut p = Inditas::uj(nev, Some("t/B"))?;
     let (a, b) = (kepes_mappa("t/A", 255), kepes_mappa("t/B", 1));
     p.nezet(&[a.clone(), b.clone()]);
@@ -593,7 +593,7 @@ fn a_mappa_kattintasa_menti_a_legutobbat_es_indulaskor_visszaall_735() -> Result
     k.borrow_mut()
         .alkalmaz_mappakezelo(&app, vec!["keptar".into()], vec![], vec![]);
     k.borrow_mut()
-        .alkalmaz_mappakezelo(&app, vec![], vec![], vec![]);
+        .alkalmaz_mappakezelo(&app, vec![], vec!["keptar".into()], vec![]);
     assert_eq!(aktiv_ut(&k), None);
     let _ = std::fs::remove_dir_all(&gyorstar);
     Ok(())

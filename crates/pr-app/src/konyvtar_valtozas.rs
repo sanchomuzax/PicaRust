@@ -110,6 +110,18 @@ impl Kezelo {
         }
     }
 
+    /// A háttérből újratöltött képtár összevetése a jelenlegivel.
+    pub(super) fn mappak_ujratoltese(&self, mappak: Vec<Mappa>) {
+        let regiek = self.teljes_konyvtar();
+        let aktiv = self
+            .oldalsav_kezelo
+            .borrow()
+            .modell
+            .aktiv_ut()
+            .map(PathBuf::from);
+        munkasok::picasa::indit_mappak_osszevetese(regiek, mappak, aktiv, self.eredmeny_ki.clone());
+    }
+
     /// A mappafigyelő változása. Album-nézetben a rács a nézetet kapja, az oldalsáv és a
     /// keresés a teljes képtárat.
     pub(super) fn valtozasok_erkeztek(
@@ -273,10 +285,15 @@ impl Kezelo {
             return;
         }
         let betoltott = szuro.mappak_nelkul(betoltott);
+        let volt_aktiv = self.oldalsav_kezelo.borrow().modell.aktiv_ut().is_some();
         self.oldalsav_kezelo
             .borrow_mut()
             .aktiv_kivetelnel(|ut| szuro.erinti(ut));
         self.konyvtarat_cserel(app, &Valtozasok::default(), maradt, Some(&betoltott));
+        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+        if volt_aktiv && oldalsav.modell.aktiv_ut().is_none() {
+            oldalsav.elso_lathatora_all(app);
+        }
     }
 
     /// A betöltés sorában álló mappadarabok nélkül a lista még nem a teljes képtár.
