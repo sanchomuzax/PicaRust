@@ -146,6 +146,7 @@ impl Kezelo {
     }
 
     /// Elengedi a jelenlegi mappát, ahogy a PicasaPy-referenciát készítő szkript is (#735).
+    #[cfg(unix)]
     pub(crate) fn teszt_aktiv_mappa_elengedese(&self, app: &AppWindow) {
         let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
         oldalsav.aktiv_kivetelnel(|_| true);
