@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.93.0] - 2026-12-24
+
+- Előkészület az Exportáláshoz (a párbeszéd még nem nyitható meg): megőrzi a beállításait, a név mezője fókuszban nyílik, és nem fogad tiltott jelet. (#738)
+- Az importálás panelen a videók és a RAW fájlok is bélyegképet kapnak (a videókhoz `ffmpeg` kell a gépen), az átméretezett JPEG megőrzi az RGB színprofilt, a forgatás és a görgetősáv-ugrás azonnali. Bezárás előtt a program rákérdez a még nem importált képekre, a megszakított import pedig nem töröl a forrásról. (#777)
+
 ## [0.92.0] - 2026-12-24
 
 - A képre írt, mentett felirat a diavetítésben is látszik, a vágás és a képjavítások után is a helyén. (#724)
