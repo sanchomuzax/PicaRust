@@ -12,6 +12,8 @@ export global HibasavAllapot {
     in-out property <string> mentesi-ertesites;
     // A mentett kép mappája; az értesítőre kattintva ide lép a program.
     in-out property <string> mentesi-mappa;
+    // Minden sikeres mentés növeli: az értesítő 6 másodperce az utolsó mentéstől számít.
+    in-out property <int> mentesi-sorszam;
     callback mentes-megnyitva(string);
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
@@ -37,6 +39,17 @@ component MentesiErtesito inherits Rectangle {
     function bezar() {
         HibasavAllapot.mentesi-ertesites = "";
     }
+
+    property <int> sorszam: HibasavAllapot.mentesi-sorszam;
+
+    changed sorszam => {
+        if (idozito.running) {
+            idozito.restart();
+        }
+    }
+
+    // a cella egésze elnyeli az egeret, hogy a kattintás ne jusson át az alatta lévő rácsra
+    TouchArea { }
 
     Rectangle {
         x: 0px;
@@ -121,7 +134,7 @@ component MentesiErtesito inherits Rectangle {
         background: #1c1b19.with-alpha(55%);
     }
 
-    Timer {
+    idozito := Timer {
         interval: 6s;
         running: HibasavAllapot.mentesi-ertesites != "";
         triggered => {

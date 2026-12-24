@@ -534,6 +534,7 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
                     let mappa = cel.parent().and_then(Path::to_str).unwrap_or_default();
                     ertesito.set_mentesi_mappa(mappa.into());
                     ertesito.set_mentesi_ertesites("A másolat mentve".into());
+                    ertesito.set_mentesi_sorszam(ertesito.get_mentesi_sorszam().wrapping_add(1));
                     crate::naplo(&format!("a másolat mentve: {}", cel.display()));
                 }
                 Err((cim, uzenet)) => mutasd_a_hibat(&app, &cim, &uzenet),
