@@ -27,17 +27,18 @@ fn dia_utja(sorszam: usize) -> PathBuf {
 fn kepet_ad(pad: &DiaPad, sorszam: usize, kep: &RgbImage) {
     let (ut, kep) = (dia_utja(sorszam), Pixelek::from(kep.clone()));
     let mut kezelo = pad.kezelo.borrow_mut();
-    kezelo.kep_erkezett(&pad.proba.app, &ut, Some(kep));
+    // Friss próbapadon az első indítás generációja egy.
+    kezelo.kep_erkezett(&pad.proba.app, &ut, 1, Some(kep));
 }
 
 /// Vetítő a megadott diákkal, az első dián; a képek már az indulás előtt megvannak.
 fn vetito(kepek: &[RgbImage]) -> Result<DiaPad, String> {
     let pad = DiaPad::uj(3)?;
+    pad.gyors_billentyu("Ctrl+4")?;
+    assert!(pad.dia().get_nyitva(), "a vetítés nem indult el");
     for (sorszam, kep) in kepek.iter().enumerate() {
         kepet_ad(&pad, sorszam, kep);
     }
-    pad.gyors_billentyu("Ctrl+4")?;
-    assert!(pad.dia().get_nyitva(), "a vetítés nem indult el");
     Ok(pad)
 }
 

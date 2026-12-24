@@ -8,6 +8,7 @@ build = "build.rs"
 
 [dependencies]
 image.workspace = true
+ab_glyph.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
