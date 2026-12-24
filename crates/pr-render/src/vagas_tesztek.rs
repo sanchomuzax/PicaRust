@@ -129,10 +129,10 @@ fn a_vagas_utani_retusfolt_az_eredeti_koordinatakra_javit() {
         1.0,
     );
     assert_eq!(ki.dimensions(), (20, 20));
-    // Vágás után más a geometria, mint a PicasaPy vágás nélküli
-    // 138-as értéke mellett; nálunk 200.
+    // Ugyanez a folt vágás nélkül a futó PicasaPyban 138-at ad a célponton
+    // (render/chain.py, apply_filters); a vágott képen is ennek kell kijönnie.
     assert!(
-        ki.get_pixel(10, 10).0[0] > 180,
+        ki.get_pixel(10, 10).0[0].abs_diff(138) <= 2,
         "a vágott képen is a folt helye javul: {:?}",
         ki.get_pixel(10, 10)
     );

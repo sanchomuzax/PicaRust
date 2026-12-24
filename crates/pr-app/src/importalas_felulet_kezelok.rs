@@ -17,6 +17,37 @@ use crate::AppWindow;
 
 use super::ImportalasBelso;
 
+/// A főablak bezárási kérése futó import alatt: igaz, ha az ablaknak nyitva kell maradnia, mert
+/// a kérdés megjelent. A "Kilépés most" egyszer átengedi a következő kérést.
+pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
+    let Some(app) = app.upgrade() else {
+        return false;
+    };
+    let importalas = app.global::<ImportalasAllapot>();
+    if importalas.get_foablak_bezaras_jovahagyva() {
+        importalas.set_foablak_bezaras_jovahagyva(false);
+        importalas.set_foablak_bezaras_kerdes(false);
+        false
+    } else if importalas.get_importalas_fut() {
+        importalas.set_foablak_bezaras_kerdes(true);
+        true
+    } else {
+        false
+    }
+}
+
+/// Az ablak bezárási kérése: futó import alatt a kérdés jelenik meg, különben lefut a `kilepes`.
+pub(crate) fn bezarasi_keres(
+    app: &slint::Weak<AppWindow>,
+    kilepes: impl FnOnce(),
+) -> slint::CloseRequestResponse {
+    if bezarast_visszatart(app) {
+        return slint::CloseRequestResponse::KeepWindowShown;
+    }
+    kilepes();
+    slint::CloseRequestResponse::HideWindow
+}
+
 pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<ImportalasBelso>>) {
     let allapot = app.global::<ImportalasAllapot>();
 
@@ -43,6 +74,30 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             globalis.set_nyitott_menu(0);
             globalis.set_megerosites_nyitva(false);
             globalis.set_nyitva(false);
+        });
+    }
+    {
+        let app_weak = app.as_weak();
+        allapot.on_foablak_bezaras_folytatasa(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            app.global::<ImportalasAllapot>()
+                .set_foablak_bezaras_kerdes(false);
+        });
+    }
+    {
+        let app_weak = app.as_weak();
+        allapot.on_foablak_bezaras_elfogadva(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            app.global::<ImportalasAllapot>()
+                .set_foablak_bezaras_jovahagyva(true);
+            app.window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+            // a megerősített kérés a programot lépteti ki, nem csak az ablakot rejti (PicasaPy)
+            app.global::<ImportalasAllapot>().invoke_foablak_kilepes();
         });
     }
     {
@@ -207,6 +262,14 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             };
             let mut b = belso.borrow_mut();
             let ut_s = ut.to_string();
+            let kepek = b.panel.elonezet().kepek();
+            let latott = kepek
+                .iter()
+                .find(|k| k.utvonal() == ut_s)
+                .and_then(|k| b.kirajzolt_belyeg(&ut_s, k.forgatas()));
+            if let Some(kep) = latott {
+                b.elozo_belyegek.insert(ut_s.clone(), kep);
+            }
             let uj_elonezet = b.panel.elonezet().with_forgatas(&ut_s, i64::from(irany));
             b.panel = b.panel.with_elonezet(uj_elonezet);
             if let Some(kep) = b
@@ -258,8 +321,8 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
         allapot.on_cel_tallozas(move || {
             let b = belso.borrow();
             let valaszto = Arc::clone(&b.cel_mappa_valaszto);
-            // a választó a mostani célmappából indul (PicasaPy `destFolderDialog.currentFolder`)
-            let kiindulo = mappa_belseje(&b.cel);
+            // A célválasztó minden megnyitáskor az alapértelmezett célmappából indul.
+            let kiindulo = mappa_belseje(&b.beallitas.alap_cel);
             let ki = b.ki.clone();
             std::thread::spawn(move || {
                 let eredmeny = valaszto(&kiindulo, "Célmappa kiválasztása…");

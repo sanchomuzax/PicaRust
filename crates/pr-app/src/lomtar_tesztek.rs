@@ -255,26 +255,37 @@ fn a_kep_hibaja_utan_ket_kisero_tartalma_is_visszaall() -> Result<(), String> {
 fn sikertelen_visszaallitas_megnevezi_a_ket_helyet_es_a_mentesi_figyelmeztetest(
 ) -> Result<(), String> {
     let kep = PathBuf::from("fotok/kep.jpg");
-    let kisero = PathBuf::from("fotok/Originals/kep.jpg");
+    let visszaallithato = PathBuf::from("fotok/Originals/kep.jpg");
+    let visszaallitas_hibas = PathBuf::from("fotok/.picasaoriginals/kep.jpg");
     let kukahely = PathBuf::from("kuka/files/kep.jpg");
+    let kukahely_hibas = PathBuf::from("kuka/files/kep_1.jpg");
     let eredmeny = tranzakcios_kukaba(
         &kep,
-        std::slice::from_ref(&kisero),
+        &[visszaallithato.clone(), visszaallitas_hibas.clone()],
         |forras| {
             if forras == kep {
                 Err("szimulált képhiba".to_owned())
+            } else if forras == visszaallitas_hibas {
+                Ok(kukahely_hibas.clone())
             } else {
                 Ok(kukahely.clone())
             }
         },
-        |_, _| Err("szimulált visszaállítási hiba".to_owned()),
+        |eredeti, _| {
+            if eredeti == visszaallitas_hibas {
+                Err("szimulált visszaállítási hiba".to_owned())
+            } else {
+                Ok(())
+            }
+        },
     );
     let hiba = match eredmeny {
         Err(hiba) => hiba,
         Ok(_) => return Err("a visszaállítási hibát elnyelte".to_owned()),
     };
-    assert!(hiba.contains("fotok/Originals/kep.jpg"), "{hiba}");
-    assert!(hiba.contains("kuka/files/kep.jpg"), "{hiba}");
+    assert!(hiba.contains("fotok/.picasaoriginals/kep.jpg"), "{hiba}");
+    assert!(hiba.contains("kuka/files/kep_1.jpg"), "{hiba}");
+    assert!(hiba.contains("A kép nem került a lomtárba"), "{hiba}");
     assert!(hiba.contains("ne mentsd újra a képet"), "{hiba}");
     // az indok is kell: az újramentés a szerkesztett állapotot tenné eredetivé
     assert!(hiba.contains("szerkesztett állapot"), "{hiba}");
@@ -477,6 +488,29 @@ fn a_masik_fajlrendszerre_vitt_peldany_megorzi_az_idot() -> Result<(), String> {
 }
 
 #[test]
+fn a_lomtarba_masolas_hibaja_torli_a_felkesz_masolatot() -> Result<(), String> {
+    let alap = TesztMappa::uj("lomtar-felkesz-masolat")?;
+    let forras = alap.join("kep.jpg");
+    let cel = alap.join("kuka.jpg");
+    fs::write(&forras, b"kep-eredeti").map_err(|h| h.to_string())?;
+    let muveletek = Muveletek {
+        masol: |_, cel| {
+            fs::write(cel, b"felkesz-masolat")?;
+            Err(std::io::Error::other("szimulált megszakadó másolás"))
+        },
+        ..Muveletek::valodi()
+    };
+
+    assert!(super::masik_fajlrendszerre_atmasol_muveletekkel(&forras, &cel, &muveletek).is_err());
+    assert!(
+        forras.is_file(),
+        "a forrás a másolási hiba után is maradjon meg"
+    );
+    assert!(!cel.exists(), "a félkész lomtármásolat ott maradt");
+    Ok(())
+}
+
+#[test]
 fn visszaallitas_letrehozza_a_hianyzova_valt_szulo_mappat() -> Result<(), String> {
     let alap = TesztMappa::uj("visszaallitas-hianyzo-szulo")?;
     let kuka = alap.join("Kuka");
@@ -601,12 +635,109 @@ fn a_kep_elobb_sorrend_megnevezi_az_ott_maradt_kiserot() -> Result<(), String> {
     assert_eq!(probaltak, vec![kep, kiserok[0].clone(), kiserok[1].clone()]);
     assert_eq!(hibak.len(), 1);
     for vart in [
-        "a.jpg: szimulált kísérőhiba",
+        "a.jpg",
+        "szimulált kísérőhiba",
         "A kép törlődött",
         "idegen kép",
-        "kézzel törölni",
+        "kézzel kell törölni",
     ] {
         assert!(hibak[0].contains(vart), "{vart}: {}", hibak[0]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_windowsos_kiserohibak_egy_uzenetben_es_a_megmaradt_szakaszokkal_ternek_vissza(
+) -> Result<(), String> {
+    let alap = TesztMappa::uj("windows-kisero-uzenet")?;
+    let mappa = alap.join("fotok");
+    let eredetik = mappa.join("Originals");
+    fs::create_dir_all(&eredetik).map_err(|h| h.to_string())?;
+    let kep = mappa.join("kep.jpg");
+    let kiserok = [
+        eredetik.join("kep.jpg"),
+        eredetik.join("kep.1.jpg"),
+        eredetik.join("kep.2.jpg"),
+    ];
+    fs::write(&kep, b"kep").map_err(|h| h.to_string())?;
+    for (sorszam, kisero) in kiserok.iter().enumerate() {
+        fs::write(kisero, format!("kisero-{sorszam}")).map_err(|h| h.to_string())?;
+    }
+    let ini = eredetik.join(".picasa.ini");
+    fs::write(
+        &ini,
+        "[kep.jpg]\nstar=yes\n[kep.1.jpg]\ncaption=Elso\n[kep.2.jpg]\nrotate=90\n",
+    )
+    .map_err(|h| h.to_string())?;
+
+    let (_, elvitt, mut hibak) = kep_kukaba_sorrenddel(
+        &kep,
+        &kiserok,
+        false,
+        |forras| {
+            if forras == kep || forras == kiserok[2] {
+                fs::remove_file(forras).map_err(|h| h.to_string())?;
+                Ok(None)
+            } else {
+                Err("szimulált kísérőhiba".to_owned())
+            }
+        },
+        |_, _| Ok(()),
+    )?;
+    assert_eq!(elvitt, vec![kiserok[2].clone()]);
+    assert_eq!(
+        hibak.len(),
+        1,
+        "a felhasználó egy üzenetet kapjon: {hibak:?}"
+    );
+    let uzenet = super::kiserok_kukazas_utan(&kep, &elvitt, &mut hibak)
+        .ok_or("a megmaradt kísérőkről hiányzik a felhasználói üzenet")?;
+    assert!(uzenet.contains("kep.jpg"), "{uzenet}");
+    assert!(uzenet.contains("kep.1.jpg"), "{uzenet}");
+    assert!(uzenet.contains("kézzel kell törölni"), "{uzenet}");
+
+    assert!(kiserok[0].is_file());
+    assert!(kiserok[1].is_file());
+    assert!(!kiserok[2].exists());
+    let ini_tartalom = fs::read_to_string(ini).map_err(|h| h.to_string())?;
+    assert!(
+        ini_tartalom.contains("[kep.jpg]\nstar=yes"),
+        "{ini_tartalom}"
+    );
+    assert!(
+        ini_tartalom.contains("[kep.1.jpg]\ncaption=Elso"),
+        "{ini_tartalom}"
+    );
+    assert!(!ini_tartalom.contains("[kep.2.jpg]"), "{ini_tartalom}");
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn kep_kukaba_a_valodi_jogosultsagi_hibat_megnevezi_es_helyben_hagyja_a_kepet() -> Result<(), String>
+{
+    let alap = TesztMappa::uj("valodi-jogosultsagi-hiba")?;
+    let kuka = alap.join("Kuka");
+    fs::create_dir_all(&kuka).map_err(|h| h.to_string())?;
+    let kep = Path::new("/proc/self/mounts");
+    assert!(kep.is_file(), "a Linux jogosultsági próba forrása hiányzik");
+
+    let eredmeny = kep_kukaba(kep, Some(&kuka));
+
+    let hiba = match eredmeny {
+        Err(hiba) => hiba,
+        Ok(_) => return Err("a procfs-fájlt a lomtárba helyezte a program".to_owned()),
+    };
+    assert!(hiba.contains(&kep.display().to_string()), "{hiba}");
+    assert!(hiba.contains("A kép nem került a lomtárba"), "{hiba}");
+    assert!(
+        kep.is_file(),
+        "a forrás a jogosultsági hiba után is elérhető"
+    );
+    for mappa in [kuka.join("files"), kuka.join("info")] {
+        if mappa.exists() {
+            assert_eq!(elemszam(&mappa)?, 0, "{mappa:?}: félkész lomtárbejegyzés");
+        }
     }
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! Fájlok kukába helyezése (freedesktop.org Trash / Windows lomtár) a kísérőikkel és azok
 //! `.picasa.ini` szakaszaival együtt (`fileops/trash.py`, `fileops/photo_delete.py`).
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -56,19 +56,9 @@ pub(crate) fn kep_kukaba(
         kukabol_visszaallit,
     )?;
 
-    ures_kisero_mappakat_torol(ut, &elvitt);
-    for kisero in &elvitt {
-        ini_szakasz_torles_gyujt(kisero, &mut utolagos_hibak);
-    }
-
-    let utolagos_hiba = if utolagos_hibak.is_empty() {
-        None
-    } else {
-        Some(utolagos_hibak.join("; "))
-    };
     Ok(KepTorlesEredmeny {
         kuka_ut,
-        utolagos_hiba,
+        utolagos_hiba: kiserok_kukazas_utan(ut, &elvitt, &mut utolagos_hibak),
     })
 }
 
@@ -103,18 +93,24 @@ fn kep_elobb_kukaba<T>(
 ) -> Result<(T, Vec<PathBuf>, Vec<String>), String> {
     let hely = kukaba(kep).map_err(|hiba| format!("{}: {hiba}", kep.display()))?;
     let mut elvitt = Vec::new();
-    let mut hibak = Vec::new();
+    let mut maradtak = Vec::new();
     for kisero in kiserok {
         match kukaba(kisero) {
             Ok(_) => elvitt.push(kisero.clone()),
-            Err(hiba) => hibak.push(format!(
-                "{}: {hiba}. A kép törlődött, de ez a megőrzött változata a helyén maradt. Ha \
-                 ugyanezen a néven új kép kerül a mappába, a visszaállítás egy idegen kép \
-                 változatát adná vissza, ezért érdemes kézzel törölni.",
-                kisero.display()
-            )),
+            Err(hiba) => maradtak.push(format!("{} ({hiba})", kisero.display())),
         }
     }
+    let hibak = if maradtak.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!(
+            "{}: A kép törlődött, de ezek a megőrzött változatai a helyükön maradtak: {}. \
+             A fájlokat kézzel kell törölni. Ha ugyanezen a néven új kép kerül a mappába, a \
+             visszaállítás egy idegen kép változatát adná vissza.",
+            kep.display(),
+            maradtak.join("; ")
+        )]
+    };
     Ok((hely, elvitt, hibak))
 }
 
@@ -168,11 +164,12 @@ fn visszagorget<T: AsRef<Path>>(
             })
         })
         .collect();
+    let kep_hiba = format!("{eredeti_hiba}. A kép nem került a lomtárba.");
     if visszaallitasi_hibak.is_empty() {
-        eredeti_hiba
+        kep_hiba
     } else {
         format!(
-            "{eredeti_hiba}; a kísérők visszaállítása is hibás: {}",
+            "{kep_hiba} A kísérők visszaállítása is hibás: {}",
             visszaallitasi_hibak.join("; ")
         )
     }
@@ -200,6 +197,18 @@ fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
             Err(hiba) => hibak.push(format!("{}: {hiba}", ini.display())),
         }
     }
+}
+
+fn kiserok_kukazas_utan(
+    kep: &Path,
+    elvitt: &[PathBuf],
+    utolagos_hibak: &mut Vec<String>,
+) -> Option<String> {
+    ures_kisero_mappakat_torol(kep, elvitt);
+    for kisero in elvitt {
+        ini_szakasz_torles_gyujt(kisero, utolagos_hibak);
+    }
+    (!utolagos_hibak.is_empty()).then(|| utolagos_hibak.join("; "))
 }
 
 fn ures_kisero_mappakat_torol(kep: &Path, kiserok: &[PathBuf]) {
@@ -383,15 +392,27 @@ fn fajl_athelyezes_kuka(forras: &Path, cel: &Path) -> io::Result<()> {
 /// Más fájlrendszerre nincs átnevezés: másolat, majd a forrás törlése. A módosítási idő is
 /// átmegy (`copy2`), mert a visszaállítás ezt a példányt másolja vissza.
 fn masik_fajlrendszerre_atmasol(forras: &Path, cel: &Path) -> io::Result<()> {
-    let ido = fs::metadata(forras).and_then(|adat| adat.modified());
-    fs::copy(forras, cel)?;
-    if let Ok(ido) = ido {
-        // ahol a fájlrendszer nem tudja, ott elmarad; Windowson a másolás maga viszi át
-        let _ = File::open(cel).and_then(|fajl| fajl.set_modified(ido));
+    masik_fajlrendszerre_atmasol_muveletekkel(forras, cel, &Muveletek::valodi())
+}
+
+fn masik_fajlrendszerre_atmasol_muveletekkel(
+    forras: &Path,
+    cel: &Path,
+    muveletek: &Muveletek,
+) -> io::Result<()> {
+    if cel.symlink_metadata().is_ok() {
+        return Err(io::Error::from(io::ErrorKind::AlreadyExists));
     }
-    if let Err(torles_hiba) = fs::remove_file(forras) {
-        let _ = fs::remove_file(cel);
-        return Err(torles_hiba);
+    if let Err(hiba) = (muveletek.masol)(forras, cel) {
+        // A másolás kizárólagosan nyit; AlreadyExists esetén a cél egy másik fájl lehet.
+        if hiba.kind() != io::ErrorKind::AlreadyExists {
+            let _ = (muveletek.torol)(cel);
+        }
+        return Err(hiba);
+    }
+    if let Err(hiba) = (muveletek.torol)(forras) {
+        let _ = (muveletek.torol)(cel);
+        return Err(hiba);
     }
     Ok(())
 }

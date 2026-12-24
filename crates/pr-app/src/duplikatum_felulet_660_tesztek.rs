@@ -248,6 +248,20 @@ fn az_eltavolitott_es_az_eltunt_aktiv_mappa_kiurul_660() -> Result<(), String> {
     nincs_aktiv_mappa(&mut k.proba, "törlés a lemezről")
 }
 
+/// Mappa átnevezése. Windowson a háttérszál még nyitva tarthat egy képet a mappában, ilyenkor a
+/// rendszer elutasítja a kérést; a próba rövid ideig újra próbálja.
+fn mappat_atnevez(regi: &Path, uj: &Path) -> Result<(), String> {
+    for _ in 0..200 {
+        match fs::rename(regi, uj) {
+            Err(hiba) if hiba.kind() == std::io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            eredmeny => return eredmeny.map_err(|h| h.to_string()),
+        }
+    }
+    fs::rename(regi, uj).map_err(|h| h.to_string())
+}
+
 /// PicasaPy `renameFolder`: az aktív mappa (vagy egy őse) átnevezése után az új úton keres.
 #[test]
 fn az_atnevezett_aktiv_mappa_az_uj_uton_keresheto_660() -> Result<(), String> {
@@ -256,13 +270,13 @@ fn az_atnevezett_aktiv_mappa_az_uj_uton_keresheto_660() -> Result<(), String> {
     valassz(&mut k.proba, &a.join("B"))?;
 
     let regi = pr_scan::fa_beolvas(&k.lib);
-    fs::rename(a.join("B"), a.join("C")).map_err(|h| h.to_string())?;
+    mappat_atnevez(&a.join("B"), &a.join("C"))?;
     lemez_valtozott(&mut k, &regi)?;
     csak_itt_keres(&mut k.proba, &a.join("C"), "a mappa átnevezése")?;
 
     let regi = pr_scan::fa_beolvas(&k.lib);
     let a2 = k.lib.join("A2");
-    fs::rename(&a, &a2).map_err(|h| h.to_string())?;
+    mappat_atnevez(&a, &a2)?;
     lemez_valtozott(&mut k, &regi)?;
     csak_itt_keres(&mut k.proba, &a2.join("C"), "az ős átnevezése")
 }

@@ -6,6 +6,41 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.88.1] - 2026-12-24
+
+- Az importálás nagy előnézete akkor sem tűnik el forgatáskor, ha a nagy kép még nem készült el. (#685)
+- Előkészület a szövegíráshoz: a képre írt felirat kattintással kijelölhető és a keretéről húzva mozgatható. Az eszköz a kiadásban még zárva van. (#725)
+
+## [0.88.0] - 2026-12-24
+
+- Az olvasatlan jelölés kilépési mentése lassú beállítás mentésekor sem vész el, és a megnyitás után érkezett kép jelölése megmarad. (#719)
+- A mentés értesítője minden új mentésnél újra a teljes ideig látszik, és a rákattintás nem jut át az alatta lévő képre (#760).
+
+## [0.87.0] - 2026-12-24
+
+- A másodpéldányok lomtárba helyezése hiba esetén visszaállítja a kísérőket, és a megmaradt fájlokról egyértelmű üzenetet ad (#679).
+- A hasonló képek ujjlenyomata TIFF-tárolós RAW fájlnál a legnagyobb beágyazott előnézetből készül (#681).
+- Az importálás a videókhoz és az előnézet nélküli RAW fájlokhoz is mutat helyet a bélyegrácsban, és forgatáskor sem tűnik el a kép (#685).
+- Az Importálás gomb újbóli megnyomása megtartja a nyitott panelen beállított választásokat (#685).
+- Futó importálás közben az ablak bezárása és a Fájl menü Kilépés parancsa előbb rákérdez (#685).
+- A második forgatásnál a bélyegkép nem villan vissza az eredeti állásba, és a nyitott panel Importálás gombja az újonnan bedugott kártyát is megmutatja (#685).
+- A Feltöltés, az Opciók és a lapozógombok buboréksúgót kaptak, a bélyegrácsnak látható görgetősávja van, a felső leírás keskeny ablakban tördelődik (#685).
+- A célmappa-választó az alapértelmezett célmappából indul, a Windows fájlválasztója pedig minden támogatott kép- és videoformátumot mutat (#685).
+- A felvételi adat nélküli képek dátummappája a kép idejének megfelelő nyári vagy téli időszámítást használja (#685).
+- Parancssorban megadott mappával indítva az importálás utáni újraolvasás is csak azt a mappát tölti be (#685).
+- A Másodpéldányok keresésében a megtartandó kép kiválasztása nem ugratja vissza a görgetett sort, és hiba után csak az igazoltan átkerült kép kerül ki a listából (#690).
+- Az Átnevezés a már nem létező képek visszamaradt bejegyzéseit is kiveszi a `.picasa.ini`-ből (#702).
+- A Retusálás a kép szélénél nagy ecsettel is a PicasaPy eredményét adja.
+
+## [0.86.0] - 2026-12-24
+
+- Előkészület a Szöveg eszközhöz: a panelje elkészült, a gombja akkor kapcsol be, amikor a felirat az exportált képen is megjelenik (#597).
+- A képnéző hisztogramja a kép megnyitásakor nem függ az ablak méretétől. (#716)
+- A Mentés másként és a Másolat mentése a fókuszban lévő fotót menti, videóknál inaktív, és a sikeres mentést kattintható értesítő jelzi (#601).
+- A Mappakezelő a figyelt mappa egyszer beolvasott almappáját figyeltként mutatja (#747).
+- Az új mappa és az album ablakában a dátum a hónap nevével is megadható, hibás dátumnál az OK gomb letiltott. (#687)
+- Előkészület az Exportáláshoz: a háttérben futó rész már beégeti a szerkesztéseket (vágás, forgatás, tükrözés, effektek); a párbeszéd még készül (#737).
+
 ## [0.85.0] - 2026-12-24
 
 - Az Exportálás az EXIF mezőit frissíti, a hiányzó EXIF létrejön (#603).

@@ -661,6 +661,11 @@ fn tdd580_vagas_nyil_modalis_ful_lista_es_enter_viselkedes() -> Result<(), Strin
     p.varj("visszaváltott a Vágás fülre az ellenpróbához", |p| {
         p.app.global::<EffektAllapot>().get_ful() == 0
     })?;
+    // a csempe a lapozott kép betöltéséig letiltott, a korai kattintás elveszne
+    p.varj("a lapozott kép szerkeszthető", |p| {
+        p.app.get_szerkeszto_allapot().szerkesztheto
+            && p.kezelo.szerkeszto.borrow().foto_ut() == Some(fotok[1].ut.as_path())
+    })?;
     p.kattint(59.0, 152.0);
     p.varj("a Vágás megnyílt a fül ellenpróbájához", |p| {
         p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"

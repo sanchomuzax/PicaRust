@@ -20,7 +20,7 @@ use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
-use csoport::{csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
+use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -106,20 +106,6 @@ pub(super) fn bekot_visszahivasok(
     });
 }
 
-/// A görgetősáv album-ugró gombja: a rácsot a szomszédos mappa fejlécéhez viszi.
-fn album_ugras(app: &AppWindow, allapot: &RefCell<Allapot>, lefele: bool) {
-    let (gorgetes, magassag) = (app.get_gorgetes(), app.get_racs_magassag());
-    let cel = {
-        let a = allapot.borrow();
-        let kepsor = a.sor_magassag();
-        elrendezes::album_ugras_sora(&a.sorok, gorgetes, kepsor, lefele)
-            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, kepsor))
-    };
-    if let Some(y) = cel {
-        app.set_gorgetes(y);
-    }
-}
-
 /// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.
 pub(super) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
     let magassag = app.get_racs_magassag();
@@ -163,6 +149,8 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesTorlese,
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
+    /// Importálás utáni újraolvasás: parancssori gyökérnél csak a megadott mappát tölti (#685).
+    ImportUtaniUjratoltes(PathBuf),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
@@ -174,6 +162,10 @@ pub(crate) enum FeluletiEsemeny {
     /// Fájl > Új album (#602).
     AthelyezesUjMappaba(bool),
     AtnevezesKerelem,
+    /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
+    ExportalasKerelem,
+    /// Válasz az exportálás párbeszédére (0: Mégse, 1: Exportálás, 2: Tallózás).
+    ExportalasValasz(i32),
     /// Az új mappa ablakának zene `Tallózás…` gombja.
     AthelyezesZeneTallozas,
     RejtettKepekKapcsolo,
@@ -326,6 +318,11 @@ impl Kezelo {
             self.allapot.borrow().lathato_db(),
         ));
         app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
+        app.global::<crate::AthelyezesAllapot>()
+            .set_export_engedelyezett(
+                crate::menusor_felulet::exportalas_elerheto()
+                    && !self.kijeloles.kijelolt().is_empty(),
+            );
         self.atmeretezes(app);
     }
 
@@ -458,6 +455,15 @@ impl Kezelo {
                         self.gyoker.clone(),
                         gyorstar,
                         self.eredmeny_ki.clone(),
+                        false,
+                    );
+                }
+                FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar) => {
+                    munkasok::picasa::indit_mappak_ujratoltes(
+                        self.gyoker.clone(),
+                        gyorstar,
+                        self.eredmeny_ki.clone(),
+                        self.csak_gyoker,
                     );
                 }
                 FeluletiEsemeny::LeirasSzerkesztve(mappa, szoveg) => {
@@ -477,6 +483,8 @@ impl Kezelo {
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
+                FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
+                FeluletiEsemeny::ExportalasValasz(kod) => self.athelyezes.export_valasz(app, kod),
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
@@ -737,6 +745,15 @@ impl Kezelo {
         let helyi = app.global::<HelyiMenuAllapot>();
         helyi.set_kijelolt_db(kijelolt_db);
         helyi.set_elso_kijelolt(elso.unwrap_or(-1));
+        app.set_fokuszalt_kep(
+            self.kijeloles
+                .kurzor()
+                .and_then(|id| i32::try_from(id).ok())
+                .unwrap_or(-1),
+        );
+        app.set_van_foto_kijeloles(crate::mentes_masolat::van_foto_kijeloles(
+            &self.allapot.borrow(),
+        ));
         self.allapotsor(app);
     }
 

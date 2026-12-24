@@ -26,6 +26,37 @@ impl Drop for Mappa {
     }
 }
 
+/// A Windows tallózó mindhárom szűrője a PicasaPy-é; a "Kép- és filmfájlok" minden ismert
+/// nyers és videóformátumot mutat, a "Képfájlok" videót nem.
+#[test]
+fn a_windows_fajlszuro_minden_ismert_formatumot_mutat_685() {
+    let szuro = windows_fajlszuro();
+    let mezok: Vec<&str> = szuro.split('|').collect();
+    assert_eq!(mezok.len(), 6, "{szuro}");
+    assert_eq!(
+        [mezok[0], mezok[2], mezok[4]],
+        ["Kép- és filmfájlok", "Képfájlok", "Minden fájl (*.*)"]
+    );
+    let mintak: Vec<&str> = mezok[1].split(';').collect();
+    let csoportok =
+        pr_scan::fajltipusok::kikapcsolt_kiterjesztesek(&pr_scan::fajltipusok::CSOPORTOK);
+    for kiterjesztes in csoportok
+        .iter()
+        .map(String::as_str)
+        .chain([".jpg", ".jpeg", ".jpe"])
+    {
+        let minta = format!("*{kiterjesztes}");
+        assert!(
+            mintak.contains(&minta.as_str()),
+            "{minta} hiányzik: {szuro}"
+        );
+    }
+    let kepek: Vec<&str> = mezok[3].split(';').collect();
+    assert!(kepek.contains(&"*.nef") && kepek.contains(&"*.jpg"));
+    assert!(!kepek.contains(&"*.mp4") && !kepek.contains(&"*.mov"));
+    assert_eq!(mezok[5], "*.*");
+}
+
 /// A `DCIM` mappa neve kis- és nagybetűtől függetlenül számít; az ilyen nevű fájl nem mappa.
 #[test]
 fn a_dcim_mappa_kis_es_nagybetutol_fuggetlenul_szamit_a_fajl_nem() -> Result<(), String> {

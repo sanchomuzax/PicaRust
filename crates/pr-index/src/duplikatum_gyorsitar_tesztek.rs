@@ -94,6 +94,63 @@ fn a_dhash_es_gyorskulcs_gyorstar_tarol_es_ertekvaltaskor_nullaz() -> Result<(),
     Ok(())
 }
 
+/// A 0.85.0 `photo_hashes` táblájában nincs változat-oszlop, a benne tárolt RAW-lenyomat
+/// pedig más forrásból készült (#681): a mostani kód számoltassa újra.
+#[test]
+fn a_regi_taban_tarolt_dhash_nem_talalat_es_az_uj_ertek_jon_vissza() -> Result<(), String> {
+    let gy = TesztMappa::uj("dedup-regi-sor")?;
+    let db = gy.join("index.sqlite");
+    let mut index = Index::megnyit(&db).map_err(|h| h.to_string())?;
+    let kulcs = (gy.join("a.dng"), 1000_i128, 42_u64);
+    let regi = rusqlite::Connection::open(&db).map_err(|h| h.to_string())?;
+    regi.execute_batch(
+        "CREATE TABLE photo_hashes (
+            path BLOB PRIMARY KEY NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            size INTEGER NOT NULL,
+            dhash INTEGER,
+            originfast INTEGER
+         );",
+    )
+    .map_err(|h| h.to_string())?;
+    regi.execute(
+        "INSERT INTO photo_hashes (path, mtime_ns, size, dhash, originfast)
+         VALUES (?1, 1000, 42, 111, 222)",
+        rusqlite::params![crate::ut_bajtok(&kulcs.0)],
+    )
+    .map_err(|h| h.to_string())?;
+    drop(regi);
+    let dhash = |index: &Index| {
+        index
+            .dhashek_betoltese(std::slice::from_ref(&kulcs))
+            .map(|talalat| talalat.get(&kulcs.0).copied())
+            .map_err(|h| h.to_string())
+    };
+    let gyorskulcs = |index: &Index| {
+        index
+            .gyorskulcsok_betoltese(std::slice::from_ref(&kulcs))
+            .map(|talalat| talalat.get(&kulcs.0).copied())
+            .map_err(|h| h.to_string())
+    };
+
+    assert_eq!(dhash(&index)?, None, "a régi lenyomat találatnak számított");
+    // a gyorskulcs a fájl bájtjaiból készül, annak a régi értéke érvényes marad
+    assert_eq!(gyorskulcs(&index)?, Some(222));
+
+    // a gyorskulcs mentése megőrzi a régi dHasht, de nem teszi érvényessé
+    index
+        .gyorskulcsok_mentese(&[(kulcs.clone(), 223)])
+        .map_err(|h| h.to_string())?;
+    assert_eq!(dhash(&index)?, None);
+
+    index
+        .dhashek_mentese(&[(kulcs.clone(), 333)])
+        .map_err(|h| h.to_string())?;
+    assert_eq!(dhash(&index)?, Some(333));
+    assert_eq!(gyorskulcs(&index)?, Some(223));
+    Ok(())
+}
+
 #[test]
 fn a_hatokor_lekerdezese_csak_a_mappat_es_almappait_adja_a_szomszed_nelkul() -> Result<(), String> {
     let gy = TesztMappa::uj("dedup-scope")?;
