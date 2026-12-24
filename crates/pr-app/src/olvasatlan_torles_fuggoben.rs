@@ -79,6 +79,15 @@ struct Mentesek {
     sorszam: u64,
     /// Függő fájlonként és mappánként az utolsó mentés sorszáma.
     utolso: HashMap<(PathBuf, PathBuf), u64>,
+    /// Függő fájlonként és mappánként az újabb kép jelzésének sorszáma.
+    ujabb: HashMap<(PathBuf, PathBuf), u64>,
+}
+
+/// A megnyitás sorszáma ugyanabban a sorban, mint a mentések és a jelzések.
+pub(super) fn megnyitas_sorszam() -> u64 {
+    let mut mentesek = fuggoben_fajl_zar();
+    mentesek.sorszam += 1;
+    mentesek.sorszam
 }
 
 /// A beolvasás helye a mentések sorában.
@@ -94,9 +103,23 @@ fn fuggoben_fajl_zar() -> std::sync::MutexGuard<'static, Mentesek> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+#[cfg(test)]
 pub(super) fn fuggoben_olvasott_ir(
     index_ut: &Path,
     tetelek: &[(PathBuf, Vec<PathBuf>)],
+) -> std::io::Result<()> {
+    let tetelek: Vec<(PathBuf, Vec<PathBuf>, u64)> = tetelek
+        .iter()
+        .map(|(mappa, kepek)| (mappa.clone(), kepek.clone(), u64::MAX))
+        .collect();
+    fuggoben_olvasott_ir_sorszammal(index_ut, &tetelek)
+}
+
+/// A kilépési mentés a megnyitás sorszáma: az újabb kép jelzőjét csak a jelzés újabb
+/// megnyitás törli, a régebbi megnyitás a jelzőt meghagyja.
+pub(super) fn fuggoben_olvasott_ir_sorszammal(
+    index_ut: &Path,
+    tetelek: &[(PathBuf, Vec<PathBuf>, u64)],
 ) -> std::io::Result<()> {
     let mut mentesek = fuggoben_fajl_zar();
     mentesek.sorszam += 1;
@@ -104,19 +127,30 @@ pub(super) fn fuggoben_olvasott_ir(
     mentesek.utolso.extend(
         tetelek
             .iter()
-            .map(|(mappa, _)| ((index_ut.to_path_buf(), mappa.clone()), sorszam)),
+            .map(|(mappa, _, _)| ((index_ut.to_path_buf(), mappa.clone()), sorszam)),
     );
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
-    let friss_mappak: HashSet<PathBuf> = tetelek.iter().map(|(mappa, _)| mappa.clone()).collect();
+    let regi_megnyitas: HashSet<PathBuf> = tetelek
+        .iter()
+        .filter(|(mappa, _, megnyitas)| {
+            mentesek
+                .ujabb
+                .get(&(index_ut.to_path_buf(), mappa.clone()))
+                .is_some_and(|jelzes| megnyitas <= jelzes)
+        })
+        .map(|(mappa, _, _)| mappa.clone())
+        .collect();
     for tetel in &mut meglevo {
-        if friss_mappak.contains(&tetel.mappa) {
+        if tetelek.iter().any(|(mappa, _, _)| *mappa == tetel.mappa)
+            && !regi_megnyitas.contains(&tetel.mappa)
+        {
             tetel.ujabb_kep = false;
         }
     }
-    meglevo.extend(tetelek.iter().map(|(mappa, kepek)| FuggobenOlvasott {
+    meglevo.extend(tetelek.iter().map(|(mappa, kepek, _)| FuggobenOlvasott {
         mappa: mappa.clone(),
         kepek: kepek.clone(),
-        ujabb_kep: false,
+        ujabb_kep: regi_megnyitas.contains(mappa),
     }));
     fuggoben_olvasott_ment_zar_nelkul(index_ut, &mappankent_osszevon(meglevo))
 }
@@ -264,7 +298,7 @@ pub(crate) fn fuggoben_olvasott_ujabb_kep_jelol(
     index_ut: &Path,
     tetelek: &[FuggobenOlvasott],
 ) -> std::io::Result<()> {
-    let _zar = fuggoben_fajl_zar();
+    let mut mentesek = fuggoben_fajl_zar();
     let mut meglevo = fuggoben_olvasott_beolvas_zar_nelkul(index_ut);
     let mut valtozott = false;
     for tetel in tetelek.iter().filter(|tetel| tetel.ujabb_kep) {
@@ -273,6 +307,11 @@ pub(crate) fn fuggoben_olvasott_ujabb_kep_jelol(
         if let Some(talalat) = meglevo.iter_mut().find(|elem| **elem == keresett) {
             talalat.ujabb_kep = true;
             valtozott = true;
+            mentesek.sorszam += 1;
+            let sorszam = mentesek.sorszam;
+            mentesek
+                .ujabb
+                .insert((index_ut.to_path_buf(), tetel.mappa.clone()), sorszam);
         }
     }
     if valtozott {
