@@ -80,6 +80,35 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
     }
 }
 
+/// A szűrés vagy elrejtés változása után a helyettes képet a megnyitás
+/// előtt választjuk ki, és a lapozás eszköz lezárásával nyitjuk meg, így
+/// a szerkesztő az új képet kapja, nem a régit. A néző modulján kívülről
+/// `filmszalag_frissites` néven ez hívódik.
+pub(crate) fn helyettes_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) {
+    if app.get_nezo_nyitva() {
+        // külön utasításban, hogy a kölcsönzés a kép megnyitása előtt véget érjen
+        let helyettes = helyettes_kep(&allapot.borrow());
+        if let Some(id) = helyettes {
+            crate::nezo_eszkuz::eszkoz_lapozas_elott(app);
+            app.invoke_kep_megnyitva(id as i32);
+            return;
+        }
+    }
+    filmszalag_frissites(app, allapot);
+}
+
+/// A nézett kép helyett megnyitandó kép, ha a nézett kép ki van szűrve:
+/// a régi helyen álló látható kép. Mappa végén a sorszám marad, így a
+/// következő mappa első képe jön, ahogy a PicasaPy tartja a sorszámot.
+/// Ha ilyen kép nincs, mert az utolsó tűnt el, nincs helyettes.
+pub(crate) fn helyettes_kep(allapot: &Allapot) -> Option<usize> {
+    let id = allapot.nezett?;
+    if allapot.foto_helye(id).is_some() {
+        return None;
+    }
+    allapot.foto_a_helyen(allapot.beszurasi_hely(id))
+}
+
 fn mappa_index(allapot: &Allapot, id: usize) -> Option<usize> {
     allapot.mappak.iter().position(|mappa| {
         id >= mappa.tartomany.elso && id.saturating_sub(mappa.tartomany.elso) < mappa.tartomany.db
