@@ -515,7 +515,9 @@ impl AthelyezesKezelo {
                 .or_else(|| std::env::var_os("HOME"))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("."))
-                .join("Pictures/Picasa/Exportálások")
+                .join("Pictures")
+                .join("Picasa")
+                .join("Exportálások")
                 .to_string_lossy()
                 .into_owned()
         } else {
@@ -714,7 +716,9 @@ mod export_tesztek {
         p.kezelo.utem(&p.app);
         assert!(f(&p).get_export_nyitva());
         assert_eq!(f(&p).get_export_nev(), "album");
-        assert!(f(&p).get_export_hely().ends_with("Exportálások"));
+        // a rendszer saját elválasztóival, Windowson se keveredjen a kétféle perjel
+        let vege: std::path::PathBuf = ["Pictures", "Picasa", "Exportálások"].iter().collect();
+        assert!(f(&p).get_export_hely().ends_with(&*vege.to_string_lossy()));
         assert!(!f(&p).get_export_van_film());
         p.app.window().dispatch_event(WindowEvent::KeyPressed {
             text: Key::Escape.into(),
