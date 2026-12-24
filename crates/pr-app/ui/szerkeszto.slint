@@ -9,9 +9,9 @@ import { HistogramBox, KameraInfoSor } from "hisztogram.slint";
 import { VorosszemKeret } from "vorosszem_panel.slint";
 export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, KameraInfoSor, RetouchAllapot }
 
-// A Szöveg csempe egyetlen kapcsolója: kikapcsolva marad, amíg az
-// export nem rajzolja a szöveget; a próbák bekapcsolva futnak.
-export global SzovegCsempe { in-out property <bool> elerheto: false; }
+// A Szöveg csempe egyetlen kapcsolója: az export már ráírja a feliratot (#814),
+// ezért be van kapcsolva.
+export global SzovegCsempe { in-out property <bool> elerheto: true; }
 
 export struct SzerkesztoAllapot {
     visszavonas: string,

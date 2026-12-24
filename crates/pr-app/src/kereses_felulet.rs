@@ -84,6 +84,7 @@ impl KeresesKezelo {
     }
 
     fn gepeles(&mut self, app: &AppWindow, szoveg: &str) {
+        app.global::<KeresoAllapot>().set_mezo_elhagyva(false);
         self.szuro = self.szuro.kereses(szoveg);
         self.ervenyesit(app);
     }
@@ -100,12 +101,31 @@ impl KeresesKezelo {
     pub(super) fn torles(&mut self, app: &AppWindow) {
         self.szuro = self.szuro.mindent_torol();
         app.global::<KeresoAllapot>().set_szoveg("".into());
+        app.global::<KeresoAllapot>().set_mezo_elhagyva(false);
         self.ervenyesit(app);
     }
 
     pub(super) fn torles_gorgetes_nelkul(&mut self, app: &AppWindow) {
         self.torles(app);
         self.visszaallitando = None;
+    }
+
+    /// A keresés és a szűrőgomb elhagyása úgy, hogy a mező szövege megmarad (PicasaPy
+    /// `selectFolder`). Igaz, ha a rács addig szűrt volt.
+    pub(super) fn kilepes(&mut self, app: &AppWindow) -> bool {
+        let szurt_volt = self.allapot.borrow().szurt();
+        if self.szuro.nezet() == Nezet::Konyvtar && !szurt_volt {
+            return false;
+        }
+        self.szuro = self.szuro.mindent_torol();
+        self.ervenyesit(app);
+        app.global::<KeresoAllapot>().set_mezo_elhagyva(true);
+        szurt_volt
+    }
+
+    /// A szűrés megszűnése utáni görgetés: ide áll a teljes rács, amint kirajzolódott.
+    pub(super) fn teljes_racs_helye(&mut self, y: f32) {
+        self.visszaallitando = Some(y);
     }
 
     /// A gombok azonnal váltanak; a rács a teljes képtárra azonnal, a találatokra a háttérszál
@@ -358,6 +378,12 @@ fn masodpeldany_szoveg(allapot: &Allapot) -> String {
         ezres(mappak.len()),
         ezres(db),
     )
+}
+
+/// Van-e élő keresés (a PicasaPy `searchText` vizsgálata): az elhagyott mezőszöveg nem számít.
+pub(super) fn kereses_aktiv(app: &AppWindow) -> bool {
+    let mezo = app.global::<KeresoAllapot>();
+    !mezo.get_mezo_elhagyva() && !mezo.get_szoveg().trim().is_empty()
 }
 
 /// Ezres tagolás nem törő szóközzel, 1000-től (PicasaPy `group_digits`).

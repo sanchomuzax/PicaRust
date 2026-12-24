@@ -46,7 +46,7 @@ impl Cel {
     }
 }
 /// A rendszer fájlkezelőjét elindító indító.
-struct ValodiIndito;
+pub(crate) struct ValodiIndito;
 impl Indito for ValodiIndito {
     fn indit(&self, parancs: &Parancssor) -> io::Result<Varakozas> {
         let mut folyamat = Command::new(parancs.program);

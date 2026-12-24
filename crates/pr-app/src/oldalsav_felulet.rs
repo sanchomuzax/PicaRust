@@ -13,7 +13,6 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::{BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG};
-use crate::felulet_generalt::KeresoAllapot;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::figyelt_gyokerek::lathatosag;
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
@@ -21,6 +20,8 @@ use crate::oldalsav::{self, OldalsavModell};
 use crate::olvasatlan_torles::{OlvasatlanTorlesVarakozas, OlvasatlanTorlo};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, MappaElem};
+
+use super::kereses_felulet::kereses_aktiv;
 
 #[path = "oldalsav_aktiv.rs"]
 mod aktiv;
@@ -591,11 +592,6 @@ pub(super) fn bekot_visszahivasok(
             );
         })
     });
-}
-
-/// Van-e szöveg a keresőmezőben (a PicasaPy `searchText` vizsgálata).
-fn kereses_aktiv(app: &AppWindow) -> bool {
-    !app.global::<KeresoAllapot>().get_szoveg().trim().is_empty()
 }
 
 /// Végrehajtja egy Nézet ▸ Mappanézet menütétel választását és a beállítás mentését.

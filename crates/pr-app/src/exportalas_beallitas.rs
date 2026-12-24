@@ -113,16 +113,19 @@ pub fn szures(nev: &str, csak_szam: bool) -> String {
         })
         .collect()
 }
+/// Az üres mappanév helyett használt név (a leírás 12.1 pontja).
+pub const ALAP_MAPPANEV: &str = "exportálás";
+/// A hely alatti célmappa; üres helynél nincs cél. A csak pontokból és szóközökből álló név is
+/// üresnek számít: Windowson a helyre vagy a szülőjére mutatna, amit az ürítés letörölne.
 pub fn celmappa(hely: &Path, nev: &str) -> Option<PathBuf> {
     if hely.as_os_str().is_empty() {
         return None;
     }
     let szurt = szures(nev, false);
-    if szurt.trim().is_empty() || matches!(szurt.as_str(), "." | "..") {
-        Some(hely.to_path_buf())
-    } else {
-        Some(hely.join(szurt))
-    }
+    let ures = szurt
+        .trim_matches(|c: char| c.is_whitespace() || c == '.')
+        .is_empty();
+    Some(hely.join(if ures { ALAP_MAPPANEV } else { szurt.as_str() }))
 }
 #[cfg(test)]
 mod tesztek {
@@ -160,7 +163,8 @@ mod tesztek {
         Ok(())
     }
     fn var(p: &mut Proba, kesz: impl Fn(&Proba) -> bool) -> Result<(), String> {
-        for _ in 0..200 {
+        // legfeljebb 10 mp: a valódi export terhelt gépen egy másodpercnél tovább tart
+        for _ in 0..2000 {
             p.kezelo.utem(&p.app);
             if kesz(p) {
                 return Ok(());
@@ -169,8 +173,8 @@ mod tesztek {
         }
         Err("a várt állapot nem állt elő".to_owned())
     }
-    /// Új programpéldány ugyanazzal a beállításfájllal: a vízjel szövege megmaradt, a `..` a
-    /// célhelyre mutat, üres helynél az Exportálás tiltott.
+    /// Új programpéldány ugyanazzal a beállításfájllal: a vízjel szövege megmaradt, a `..` az
+    /// `exportálás` mappára mutat, üres helynél az Exportálás tiltott.
     fn ujrainditas_utan(hely: &Path, gyorstar: PathBuf, forras: PathBuf) -> Result<(), String> {
         let mut p = Proba::uj_gyorstarral(680, gyorstar)?;
         p.kezelo.allapot.borrow_mut().fotok[0].ut = forras;
@@ -180,9 +184,15 @@ mod tesztek {
         assert_eq!(f(&p).get_export_vizjel_szoveg(), " sajat nev ");
         gepel(&mut p, "..");
         assert_eq!(f(&p).get_export_nev(), "..");
-        assert_eq!(celmappa(hely, ".."), Some(hely.to_path_buf()));
+        for nev in ["..", "...", " . ", ""] {
+            assert_eq!(
+                celmappa(hely, nev),
+                Some(hely.join("exportálás")),
+                "{nev:?}"
+            );
+        }
         f(&p).set_export_hely("".into());
-        p.kattint(666.0, 552.0, &[]); // üres helynél az Exportálás tiltott
+        p.kattint(666.0, 532.0, &[]); // üres helynél az Exportálás tiltott
         assert!(f(&p).get_export_nyitva());
         billentyu(&mut p, Key::Escape.into());
         p.kezelo.utem(&p.app);
@@ -253,39 +263,55 @@ mod tesztek {
         billentyu(&mut p, Key::LeftArrow.into());
         gepel(&mut p, "/x"); // a kurzor helyben marad a tiltott jelnél
         assert_eq!(f(&p).get_export_nev(), "abxc");
-        p.kattint(407.0, 319.0, &[]); // eredeti méretnél a méretmező tiltott
+        p.kattint(407.0, 299.0, &[]); // eredeti méretnél a méretmező tiltott
         gepel(&mut p, "7");
         assert_eq!(f(&p).get_export_meret(), "640");
-        p.kattint(361.0, 290.0, &[]); // Átméretezés
-        p.kattint(407.0, 319.0, &[]); // a méretmező csak számjegyet fogad, a törlés működik
+        p.kattint(361.0, 270.0, &[]); // Átméretezés
+        p.kattint(407.0, 299.0, &[]); // a méretmező csak számjegyet fogad, a törlés működik
         gepel(&mut p, "a1b2");
         assert_eq!(f(&p).get_export_meret(), "64012");
         billentyu(&mut p, Key::Backspace.into());
         billentyu(&mut p, Key::Home.into());
         billentyu(&mut p, Key::Delete.into());
         assert_eq!(f(&p).get_export_meret(), "401");
-        p.kattint(358.0, 222.0, &[]); // a számok jelölője ki, majd Mégse
-        p.kattint(758.0, 552.0, &[]);
+        // a vízjel jelölője és mezője a jegy szerint tiltott (#738)
+        p.kattint(358.0, 436.0, &[]);
+        p.kattint(575.0, 467.0, &[]);
+        gepel(&mut p, "z");
+        assert!(f(&p).get_export_vizjel(), "a tiltott jelölő átváltott");
+        assert_eq!(f(&p).get_export_vizjel_szoveg(), " sajat nev ");
+        p.kattint(358.0, 202.0, &[]); // a számok jelölője ki, majd Mégse
+        p.kattint(758.0, 532.0, &[]);
         assert!(!f(&p).get_export_nyitva());
         std::thread::sleep(std::time::Duration::from_millis(50));
         assert_eq!(ExportBeallitasok::beolvas(&gyorstar), tarolt);
         p.kattint(642.0, 653.0, &[]); // másodszor a tálca Exportálás gombjával
         nyitasra_var(&mut p)?;
         assert!(f(&p).get_export_sorszamozas());
-        f(&p).set_export_hely(gyoker.to_string_lossy().into_owned().into());
+        let ures = gyoker.join("ures");
+        std::fs::create_dir_all(&ures).map_err(|h| h.to_string())?;
+        f(&p).set_export_hely(ures.to_string_lossy().into_owned().into());
         f(&p).set_export_atmeretez(true);
         f(&p).set_export_meret("0".into()); // 800-ként tárolódik
-        f(&p).set_export_nev("".into()); // üres név: közvetlenül a helyre
-        p.kattint(666.0, 552.0, &[]);
+
+        // üres név: a hely alatti `exportálás` mappa
+        f(&p).set_export_nev("".into());
+        // forgatás kell, különben a motor bájthűen másol, és a beállítás nem látszik a kimeneten
+        std::fs::write(
+            forras.with_file_name(".picasa.ini"),
+            "[0.jpg]\nrotate=rotate(1)\n",
+        )
+        .map_err(|h| h.to_string())?;
+        p.kattint(666.0, 532.0, &[]);
         var(&mut p, |p| f(p).get_lap() == AthelyezesLap::Osszegzes)?;
-        let exportalt = gyoker.join("1-0.jpg"); // a sorszám a fájlnéven látszik
+        let exportalt = ures.join("exportálás").join("1-0.jpg"); // a sorszám a fájlnéven látszik
         assert!(exportalt.is_file());
         let kep = image::open(&exportalt)
             .map_err(|h| h.to_string())?
             .to_rgb8();
         assert!(
-            kep.pixels().any(|px| px.0[1] > 120),
-            "a vízjel látszik a képen"
+            kep.pixels().all(|px| px.0[1] < 120),
+            "a tiltott vízjel nem kerülhet a képre"
         );
         let bajtok = std::fs::read(&exportalt).map_err(|h| h.to_string())?;
         let dqt = bajtok
@@ -294,7 +320,7 @@ mod tesztek {
             .ok_or("nincs kvantálási tábla")?;
         assert_eq!(bajtok[dqt + 5], 10, "a 70-es minőség táblája"); // 16*60/100 kerekítve
         let elfogadott = ExportBeallitasok {
-            hely: gyoker.to_string_lossy().into_owned(),
+            hely: ures.to_string_lossy().into_owned(),
             sajat_meret: 800,
             atmeretezes: true,
             ..tarolt

@@ -1,12 +1,14 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
 //! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség
 //! és mintavételezés a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC
-//! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785). Következő:
-//! párbeszéd.
+//! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785), a mentett
+//! felirat (#814). Következő: párbeszéd.
 
 use image::{imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
+use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
+use pr_render::szoveg_rajz::felirat_rajzolas_leptekkel;
 use pr_render::vagas::{alkalmaz_vagassal_folyamban, tenyleges_lepesek};
 use std::collections::HashMap;
 use std::fs::File;
@@ -21,6 +23,9 @@ pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
 mod vizjel;
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
+/// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
+/// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
+const SZERKESZTO_ELONEZET_EL: u32 = 2560;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
     #[default]
@@ -118,11 +123,25 @@ pub(crate) fn kezi_datumok_betoltese(
 
 /// A kijelölt képek exportja az index kézi dátumaival (#787): a teljes út egy helyen, a felület
 /// háttérszála csak ezt hívja.
+#[cfg(test)]
 pub(crate) fn exportal_indexbol(
     utak: Vec<PathBuf>,
     gyorstar: Option<&Path>,
     cel: &Path,
     b: &Beallitasok,
+    figyelmeztet: impl FnMut(&str),
+) -> Jelentes {
+    exportal_indexbol_haladassal(utak, gyorstar, cel, b, false, &mut |_, _| {}, figyelmeztet)
+}
+
+/// Ugyanaz képenkénti haladás jelzésével; `urites` a célmappa tartalmát is törli (#738).
+pub(crate) fn exportal_indexbol_haladassal(
+    utak: Vec<PathBuf>,
+    gyorstar: Option<&Path>,
+    cel: &Path,
+    b: &Beallitasok,
+    urites: bool,
+    haladas: &mut dyn FnMut(usize, usize),
     figyelmeztet: impl FnMut(&str),
 ) -> Jelentes {
     let kezi_datumok = kezi_datumok_betoltese(gyorstar, figyelmeztet);
@@ -136,11 +155,58 @@ pub(crate) fn exportal_indexbol(
             }
         })
         .collect();
-    exportal(&elemek, cel, b)
+    exportal_belso(
+        &elemek,
+        cel,
+        b,
+        urites,
+        haladas,
+        metaadat::koteg_idozona_lekerdezes,
+    )
 }
 
 pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
     exportal_idozonaval(elemek, cel, b, metaadat::koteg_idozona_lekerdezes)
+}
+
+fn hibas_jelentes(elemek: &[Elem], fajta: &'static str, ok: String) -> Jelentes {
+    let hibas = elemek.iter().map(|e| e.forras.clone()).collect();
+    Jelentes {
+        kesz: Vec::new(),
+        hiba_fajta: fajta,
+        hibas,
+        okok: vec![ok; elemek.len()],
+    }
+}
+
+/// A célmappa tartalmának törlése, a hiba fajtája szerint (`scan`, `remove`, `delete`).
+fn cel_uritese(cel: &Path, elemek: &[Elem]) -> Result<(), (&'static str, String)> {
+    // Szándékos eltérés a PicasaPy-tól: az Igen sem törölhet forrásképet.
+    let cel_kanon = cel.canonicalize().ok();
+    let bent = elemek.iter().any(|e| {
+        e.forras
+            .canonicalize()
+            .ok()
+            .zip(cel_kanon.as_ref())
+            .is_some_and(|(f, c)| f.starts_with(c))
+    });
+    if bent {
+        return Err(("forras", "a célmappa forrásképet tartalmaz".to_owned()));
+    }
+    if !cel.is_dir() {
+        return Ok(());
+    }
+    let hiba = |fajta: &'static str, e: std::io::Error| (fajta, e.to_string());
+    for bejegyzes in std::fs::read_dir(cel).map_err(|e| hiba("scan", e))? {
+        let bejegyzes = bejegyzes.map_err(|e| hiba("scan", e))?;
+        let ut = bejegyzes.path();
+        if bejegyzes.file_type().map_err(|e| hiba("scan", e))?.is_dir() {
+            std::fs::remove_dir_all(&ut).map_err(|e| hiba("remove", e))?;
+        } else {
+            std::fs::remove_file(&ut).map_err(|e| hiba("delete", e))?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn exportal_idozonaval(
@@ -149,18 +215,32 @@ pub(crate) fn exportal_idozonaval(
     b: &Beallitasok,
     kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
 ) -> Jelentes {
+    exportal_belso(elemek, cel, b, false, &mut |_, _| {}, kulso)
+}
+
+fn exportal_belso(
+    elemek: &[Elem],
+    cel: &Path,
+    b: &Beallitasok,
+    urites: bool,
+    haladas: &mut dyn FnMut(usize, usize),
+    kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
+) -> Jelentes {
     let mut idozona = metaadat::IdozonaGyorsitar::uj(elemek, kulso);
     let mut jelentes = Jelentes::default();
-    let hiba = b.ellenoriz().err().map(|ok| ("write", ok)).or_else(|| {
-        std::fs::create_dir_all(cel)
-            .err()
-            .map(|e| ("destdir", format!("célmappa nem hozható létre: {e}")))
-    });
+    // az ürítés csak a beállítások sikeres ellenőrzése után jöhet, különben a cél érintetlen (#738)
+    let hiba = b
+        .ellenoriz()
+        .err()
+        .map(|ok| ("write", ok))
+        .or_else(|| urites.then(|| cel_uritese(cel, elemek).err()).flatten())
+        .or_else(|| {
+            std::fs::create_dir_all(cel)
+                .err()
+                .map(|e| ("destdir", format!("célmappa nem hozható létre: {e}")))
+        });
     if let Some((fajta, ok)) = hiba {
-        jelentes.hiba_fajta = fajta;
-        jelentes.hibas = elemek.iter().map(|e| e.forras.clone()).collect();
-        jelentes.okok = vec![ok; elemek.len()];
-        return jelentes;
+        return hibas_jelentes(elemek, fajta, ok);
     }
     let szelesseg = elemek.len().to_string().len();
     let mut szemcsek = 0usize;
@@ -176,6 +256,7 @@ pub(crate) fn exportal_idozonaval(
                 jelentes.okok.push(ok);
             }
         }
+        haladas(index + 1, elemek.len());
     }
     if !jelentes.hibas.is_empty() {
         jelentes.hiba_fajta = "write";
@@ -206,9 +287,9 @@ fn egy_elem(
         .filter(|s| !s.is_empty())
         .map(exif_feluliras_datum)
         .transpose()?;
-    // Nincs mit beégetni (se lánc, se forgatás, se tükrözés, se átméretezés,
-    // se vízjel, se dátumfelülírás): a PicasaPy `_is_noop_copy` ága bájthűen
-    // másol, az EXIF-et sem frissíti. Nem üres nyers láncnál akkor is
+    // Nincs mit beégetni (se lánc, se forgatás, se tükrözés, se felirat, se
+    // átméretezés, se vízjel, se dátumfelülírás): a PicasaPy `_is_noop_copy` ága
+    // bájthűen másol, az EXIF-et sem frissíti. Nem üres nyers láncnál akkor is
     // újrakódol, ha a renderelés minden tagot kihagy.
     let masolhato = (kiterj == "jpg" || kiterj == "jpeg")
         && b.max_meret.is_none()
@@ -216,6 +297,7 @@ fn egy_elem(
         && szerkesztes.lanc.is_empty()
         && szerkesztes.forgatas.is_multiple_of(4)
         && szerkesztes.tukrozes & 0b11 == 0
+        && szerkesztes.feliratok.is_empty()
         && taken_at_override.is_none();
     if masolhato {
         // a sérült forrás így is hibás lesz, de a célba az eredeti bájtok mennek
@@ -287,7 +369,7 @@ fn exif_feluliras_datum(nyers: &str) -> Result<String, String> {
 }
 
 /// A kép ini-beli szerkesztése: nyers `filters=` lánc, `crop=` kulcs,
-/// forgatás negyedfordulatokban és tükrözés. A PicasaPy ezeket az
+/// forgatás negyedfordulatokban, tükrözés és bekapcsolt felirat. A PicasaPy ezeket az
 /// indexből kapja elemenként, a `crop=` kulcsot az ini-ből olvassa; itt az
 /// ini az egyetlen forrás, mert a hívó még nem ad át mezőket.
 struct Szerkesztes {
@@ -295,6 +377,7 @@ struct Szerkesztes {
     crop: Option<String>,
     forgatas: u32,
     tukrozes: u8,
+    feliratok: Vec<SzovegBlokk>,
 }
 
 /// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
@@ -306,6 +389,7 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         crop: None,
         forgatas: 0,
         tukrozes: 0,
+        feliratok: Vec::new(),
     };
     let (Some(mappa), Some(nev_os)) = (forras.parent(), forras.file_name()) else {
         return Ok(ures);
@@ -339,7 +423,19 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         crop: szakasz.get("crop").map(str::to_owned),
         forgatas: mezok.rotate_steps,
         tukrozes: mezok.flip_flags,
+        feliratok: bekapcsolt_feliratok(szakasz.get("text"), szakasz.get("textactive")),
     })
+}
+
+/// A `text=` blokkjai, ha a felirat nincs kikapcsolva (`textactive=0`); az üres tartalmúak nem.
+fn bekapcsolt_feliratok(text: Option<&str>, textactive: Option<&str>) -> Vec<SzovegBlokk> {
+    match text.map(SzovegErtek::ertelmez) {
+        Some(SzovegErtek::Blokkok(blokkok)) if aktiv_ertelmezese(textactive) => blokkok
+            .into_iter()
+            .filter(|b| !b.tartalom.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn nem_utf8_szakasz<'a>(
@@ -366,8 +462,8 @@ fn nem_utf8_szakasz<'a>(
 }
 
 /// A szerkesztések beégetése a PicasaPy `render_photo_pixels` sorrendjében:
-/// előbb a `filters=` lánc a `crop=` kulccsal, utána a
-/// tükrözés, végül a negyedfordulat. A dekódolás az
+/// előbb a `filters=` lánc a `crop=` kulccsal, utána a mentett felirat (mint a
+/// szerkesztő előnézetén és a diavetítésben), a tükrözés, végül a negyedfordulat. A dekódolás az
 /// EXIF-tájolást alkalmazza. Hibás lánctag kimarad, az export nem áll le.
 /// A `szemcsek` számláló a köteg képei között közös CRT-folyamot viszi tovább (#788).
 fn renderelt(
@@ -376,8 +472,14 @@ fn renderelt(
     szemcsek: &mut usize,
 ) -> Result<RgbImage, String> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+    // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
+    let hosszabb_el = kep.width().max(kep.height());
     let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
     let mut kep = alkalmaz_vagassal_folyamban(&lepesek, &kep, 1.0, szemcsek);
+    if !szerkesztes.feliratok.is_empty() {
+        let leptek = (hosszabb_el as f32 / SZERKESZTO_ELONEZET_EL as f32).max(1.0);
+        kep = felirat_rajzolas_leptekkel(&kep, &szerkesztes.feliratok, leptek);
+    }
     if szerkesztes.tukrozes & 1 != 0 {
         imageops::flip_horizontal_in_place(&mut kep);
     }
@@ -547,6 +649,9 @@ fn masol(forras: &Path, cel: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[path = "exportalas_felirat_tesztek.rs"]
+mod felirat_tesztek;
+#[cfg(test)]
 #[path = "exportalas_lanc_tesztek.rs"]
 mod lanc_tesztek;
 #[cfg(test)]
@@ -555,6 +660,10 @@ mod minoseg_tesztek;
 #[cfg(test)]
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
+
 #[cfg(test)]
 #[path = "exportalas_787_tesztek.rs"]
 mod tesztek_787;
+#[cfg(test)]
+#[path = "exportalas_urites_tesztek.rs"]
+mod urites_tesztek;

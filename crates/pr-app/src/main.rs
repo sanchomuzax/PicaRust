@@ -8,6 +8,8 @@ mod beallitas;
 mod beallitas_tar;
 // A rács bélyegképei a meglévő szerkesztésekkel (#549).
 mod belyeg_szerkesztes;
+// A mentett felirat a rács bélyegképén (#813).
+mod belyeg_szoveg;
 mod effekt_csempek;
 mod effekt_katalogus;
 mod effekt_parameterek;
@@ -102,6 +104,7 @@ pub mod helyek_megerosites;
 pub mod megnyitas_ezzel;
 // A Társítás (Megnyitás ezzel) bekötése a főablakba (#332).
 mod megnyitas_ezzel_felulet;
+mod mentes_ertesito;
 pub mod mentes_keszlet;
 // A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
 pub mod mentes_masolat;
@@ -183,8 +186,8 @@ use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
     HelyiMenuAllapot, HibasavAllapot, HisztogramAllapot, IdorendAllapot, IdorendPont,
-    KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MenuAllapot,
-    MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
+    KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesiCella,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
     PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat,
     SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, VorosszemRegio,

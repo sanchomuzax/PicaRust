@@ -50,6 +50,8 @@ pub(crate) mod importalas_felulet;
 use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 #[path = "belyegkep_felulet.rs"]
 mod belyegkep_felulet;
+#[path = "felulet_ertesito.rs"]
+mod felulet_ertesito;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 
@@ -209,7 +211,7 @@ impl Kezelo {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro,
-            athelyezes: Default::default(),
+            athelyezes: athelyezes_felulet::AthelyezesKezelo::valodi(),
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
         }
@@ -340,6 +342,7 @@ impl Kezelo {
         }
         self.figyelot_indit();
         self.duplikatum_utem(app);
+        self.ertesito_utem(app);
         // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
         if let Some((az, nev)) = self.athelyezes.utem(app) {
             self.kereses_torlese(app);
@@ -660,7 +663,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         Kornyezet::rendszer,
     );
 
-    visszahivasok(
+    let _mentes = visszahivasok(
         &app,
         &kezelo.allapot,
         &kezelo.oldalsav_kezelo,
@@ -689,8 +692,6 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
-    let _mentes = crate::mentes_masolat::bekot(&app, &kezelo.allapot);
-    crate::mentes_masolat::bekot_megnyitas(&app, &kezelo.allapot, &kezelo.oldalsav_kezelo);
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
 
@@ -735,7 +736,7 @@ fn visszahivasok(
         &Rc<RefCell<crate::szerkeszto::Szerkeszto>>,
         Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
     ),
-) {
+) -> crate::mentes_masolat::MentesOrzo {
     let (szerkeszto, szerkeszto_munkas) = szerkeszto;
     oldalsav_felulet::bekot_visszahivasok(
         app,
@@ -755,6 +756,7 @@ fn visszahivasok(
         &prioritas,
         (szerkeszto, szerkeszto_munkas, iro),
     );
+    crate::mentes_masolat::bekot(app, allapot)
 }
 
 #[cfg(test)]

@@ -14,9 +14,21 @@ const BETUK: [&[u8]; 6] = [
 ];
 /// A blokkok feliratát a képre rajzolja; hibás blokk nem rajzolódik.
 pub fn felirat_rajzolas(kep: &RgbImage, blokkok: &[SzovegBlokk]) -> RgbImage {
+    felirat_rajzolas_leptekkel(kep, blokkok, 1.0)
+}
+/// Mint a `felirat_rajzolas`, de a körvonal képpontban a tárolt érték `korvonal_leptek`-szerese
+/// (#814). A betűméret a képmagassághoz mért, a körvonal viszont a szerkesztő előnézetének 8
+/// képpontjához, ezért a nagyobb vászonra a hívó adja meg az arányt.
+pub fn felirat_rajzolas_leptekkel(
+    kep: &RgbImage,
+    blokkok: &[SzovegBlokk],
+    korvonal_leptek: f32,
+) -> RgbImage {
     catch_unwind(AssertUnwindSafe(|| {
         let mut ered = kep.clone();
-        blokkok.iter().for_each(|b| blokk_rajzolasa(&mut ered, b));
+        blokkok
+            .iter()
+            .for_each(|b| blokk_rajzolasa(&mut ered, b, korvonal_leptek));
         ered
     }))
     .unwrap_or_else(|_| kep.clone())
@@ -151,7 +163,7 @@ fn minta(m: &[f32], szel: usize, mag: usize, x: f32, y: f32) -> f32 {
 fn szin(argb: u32) -> [f32; 3] {
     [16, 8, 0].map(|e| ((argb >> e) & 0xff) as f32)
 }
-fn blokk_rajzolasa(kep: &mut RgbImage, b: &SzovegBlokk) {
+fn blokk_rajzolasa(kep: &mut RgbImage, b: &SzovegBlokk, korvonal_leptek: f32) {
     let (ks, km) = (kep.width() as f32, kep.height() as f32);
     let veges = |e: f64| {
         if e.is_finite() {
@@ -172,7 +184,7 @@ fn blokk_rajzolasa(kep: &mut RgbImage, b: &SzovegBlokk) {
     }
     let meret = meret as f32;
     // Körvonal képpontban (`_outline_px`), kívül a fele látszik.
-    let vast = (veges(b.korvonal_vastagsag) * 8.0).round() as f32;
+    let vast = ((veges(b.korvonal_vastagsag) * 8.0).round() as f32 * korvonal_leptek).round();
     let csak = b.elrendezes & 0xff == 1;
     if csak && vast <= 0.0 {
         return;
@@ -362,6 +374,19 @@ mod tesztek {
                 "{x},{y} vs {x0},{y0}"
             );
         }
+    }
+    #[test]
+    fn a_korvonal_leptek_csak_a_korvonalat_szelesiti_814() {
+        let mut b = SzovegBlokk::uj("Felirat".to_owned(), 0.2, 0.2);
+        (b.meret, b.korvonal_vastagsag, b.korvonal_argb) = (48.0 / 360.0, 1.0, 0xffff_0000);
+        b.kitolto_argb = 0xff00_ff00;
+        let blokkok = [b];
+        let egyszeres = felirat_rajzolas(&f(), &blokkok);
+        assert_eq!(felirat_rajzolas_leptekkel(&f(), &blokkok, 1.0), egyszeres);
+        let db = |k: &RgbImage, c: usize| k.pixels().filter(|p| p[c] > 128).count();
+        let dupla = felirat_rajzolas_leptekkel(&f(), &blokkok, 2.0);
+        assert!(db(&dupla, 0) > db(&egyszeres, 0) * 3 / 2, "körvonal");
+        assert_eq!(db(&dupla, 1), db(&egyszeres, 1), "kitöltés");
     }
     #[test]
     fn hibas_bemenet_nem_rajzol_724() {

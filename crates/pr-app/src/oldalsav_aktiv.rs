@@ -211,7 +211,7 @@ impl OldalsavKezelo {
     pub(super) fn fokusz_tiltott(&self, app: &AppWindow) -> bool {
         let k = app.global::<crate::felulet_generalt::KeresoAllapot>();
         self.albumok.aktiv_e()
-            || !k.get_szoveg().trim().is_empty()
+            || super::kereses_aktiv(app)
             || k.get_csillag_aktiv()
             || k.get_arc_aktiv()
             || k.get_video_aktiv()
