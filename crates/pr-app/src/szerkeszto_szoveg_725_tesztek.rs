@@ -131,7 +131,7 @@ fn szoveg_kijelolt_felirat_forgatogombbal_forgathato_es_ujranyithato() -> Result
             let forgatas = p.app.global::<crate::SzovegAllapot>().get_forgatas();
             assert!(
                 forgatott_keret.3 > forgatott_keret.2 * 1.5,
-                "{magassag}px-en a 90 fokos egérhúzás elforgatja a kijelölt keretet: {forgatott_keret:?}, forgatas={forgatas}, fogantyu={fogantyu:?}"
+                "{magassag}px-en a 90 fokos egérhúzás elforgatja a kijelölt keretet: {forgatott_keret:?}, forgatás: {forgatas}, fogantyú: {fogantyu:?}"
             );
             p.kattint(88.0, 486.0);
             p.varj("a forgatás mentése", |_p| {
