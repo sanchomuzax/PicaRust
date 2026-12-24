@@ -508,7 +508,7 @@ fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
             assert_eq!(*kep.get_pixel(141, 385), Rgb([226, 226, 226]));
             assert_eq!(*kep.get_pixel(149, 372), Rgb([205, 205, 205]));
 
-            // 4. Engedélyezett ("Vágás", x=37, y=120 és "Jó napom van", y=184) vs letiltott ("Szöveg", x=118, y=248; a Retusálás a #596 óta élő) csempeikon kontraszt (#552).
+            // 4. Engedélyezett ("Vágás", x=37, y=120 és "Jó napom van", y=184) és letiltott ("Szöveg", x=118, y=248, a #724-ig) csempék ikonkontrasztja (#552).
             fn min_fenyero(kep: &image::RgbImage, x0: u32, y0: u32) -> u8 {
                 (y0..y0 + 30)
                     .flat_map(|y| (x0..x0 + 44).map(move |x| *kep.get_pixel(x, y)))
@@ -590,6 +590,9 @@ fn tdd546_nagy_kep_exif_tajolassal_forgatva_nyilik_es_szerkesztheto() -> Result<
         None,
         ki,
     );
+    // a felirat betöltése megelőzi a képet
+    let szoveg = be.recv_timeout(Duration::from_secs(5))?;
+    assert!(matches!(szoveg, Eredmeny::SzovegBetoltes { .. }));
     let eredmeny = be.recv_timeout(Duration::from_secs(5))?;
     let Eredmeny::Nagy { kep, eredeti, .. } = eredmeny else {
         return Err("nem Nagy eredmény érkezett".into());

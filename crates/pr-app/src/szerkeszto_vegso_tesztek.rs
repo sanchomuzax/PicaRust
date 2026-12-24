@@ -133,9 +133,12 @@ fn tdd546_0_1_0_ujranyitas_a_sorban_allo_mentes_lancat_es_cropjat_lassa() -> Res
             0,
             p.kezelo.eredmeny_kuldo(),
         ));
-        // a kameraadat külön szálon jön, és megelőzheti a képet
+        // a kameraadat és a felirat megelőzheti a képet
         let betoltes = kovetkezo(&p, "a képbetöltés", |e| {
-            !matches!(e, Eredmeny::KameraAdat { .. })
+            !matches!(
+                e,
+                Eredmeny::KameraAdat { .. } | Eredmeny::SzovegBetoltes { .. }
+            )
         })?;
         let _ = felold_ki.send(());
         let mentes = kovetkezo(&p, "a felszabadított mentés", |e| {

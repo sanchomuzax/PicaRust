@@ -36,6 +36,7 @@ pub(crate) fn eszkoz_lapozas_elott(app: &AppWindow) {
         // alkalmazott kijelölést a képbetöltés dobja el, az új képen az
         // eszköz kijelölés nélküli kezdőállapotból indul újra.
         "redeye" => {}
+        "text" => app.invoke_szerkeszto_esemeny("text-lapozas".into(), 0.0),
         _ => {}
     }
 }

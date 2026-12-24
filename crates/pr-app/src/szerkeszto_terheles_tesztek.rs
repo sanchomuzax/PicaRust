@@ -714,6 +714,14 @@ fn a_teljes_hosszu_lanc_egyben_a_tarbol_es_ujraszamolva_keppontra_azonos_658() -
         None,
         ki,
     );
+    // a felirat betöltése megelőzi a képet
+    let szoveg = be
+        .recv_timeout(std::time::Duration::from_secs(120))
+        .map_err(|hiba| format!("a felirat nem érkezett meg: {hiba}"))?;
+    assert!(matches!(
+        szoveg,
+        crate::munkasok::Eredmeny::SzovegBetoltes { .. }
+    ));
     let megnyitas = be
         .recv_timeout(std::time::Duration::from_secs(120))
         .map_err(|hiba| format!("a megnyitás nem adott eredményt: {hiba}"))?;
