@@ -164,14 +164,23 @@ fn rendszer_beallitas() -> Option<String> {
 }
 
 fn rendszer_nyelv() -> String {
-    nyelv_valasztas(
-        [
-            std::env::var("LC_ALL").ok(),
-            std::env::var("LC_TIME").ok(),
-            std::env::var("LANG").ok(),
-        ],
-        rendszer_beallitas(),
-    )
+    let kornyezet = [
+        std::env::var("LC_ALL").ok(),
+        std::env::var("LC_TIME").ok(),
+        std::env::var("LANG").ok(),
+    ];
+    // a rendszer beállítása Windowson folyamatot indít, ezért csak akkor
+    // kérjük le, ha a környezeti változók üresek
+    let rendszer = kornyezet
+        .iter()
+        .all(|ertek| {
+            ertek
+                .as_deref()
+                .is_none_or(|szoveg| szoveg.trim().is_empty())
+        })
+        .then(rendszer_beallitas)
+        .flatten();
+    nyelv_valasztas(kornyezet, rendszer)
 }
 
 /// Az alapnév a jelölők utótagjaival; hiányzó metaadatnál az utótag kimarad.

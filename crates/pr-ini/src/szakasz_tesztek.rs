@@ -196,5 +196,10 @@ fn az_atnevezett_szakasz_a_helyen_marad_es_a_bak_az_eredeti() -> std::io::Result
         fs::read_to_string(m.forras.with_file_name(".picasa.ini.bak"))?,
         eredeti
     );
+    // a cél néven álló másik szakasz ütközést jelez, nem esik ki csendben,
+    // a kis- és nagybetűs alak is ütközik
+    fs::write(&m.forras, eredeti)?;
+    assert!(szakasz_atvitel(&m.forras, &m.forras, "a.jpg", "B.JPG").is_err());
+    assert_eq!(fs::read_to_string(&m.forras)?, eredeti);
     Ok(())
 }
