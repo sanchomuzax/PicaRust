@@ -16,7 +16,12 @@ fn vorosszem_kezi_regioval(nev: &str) -> Result<FelsosavProba, String> {
     })?;
     pad.proba.huz(564.0, 203.0, 640.0, 317.0);
     pad.proba.varj("a kézi kijelölés megjelenése", |proba| {
-        proba.app.global::<crate::VorosszemAllapot>().get_regiok().row_count() == 1
+        proba
+            .app
+            .global::<crate::VorosszemAllapot>()
+            .get_regiok()
+            .row_count()
+            == 1
     })?;
     Ok(pad)
 }
@@ -32,11 +37,17 @@ fn videon_a_vorosszem_reteg_rejtett_es_az_escape_a_nezot_zarja_be() -> Result<()
     nagy_vermu_proba(|| {
         let mut pad = vorosszem_kezi_regioval("715-vorosszem-video")?;
         let lathato_keret = keretpontok(&pad.proba.rajzol());
-        assert!(!lathato_keret.is_empty(), "a próbában látható keretpontot kell találnunk");
+        assert!(
+            !lathato_keret.is_empty(),
+            "a próbában látható keretpontot kell találnunk"
+        );
         pad.proba.kezelo.allapot.borrow_mut().fotok[1].ut =
             pad._alap.0.join("keptar/2024-nyar/video.mp4");
         pad.kovetkezo(1)?;
-        assert!(pad.proba.app.get_nezo_aktualis_video(), "a próbafájl videóként nyílt meg");
+        assert!(
+            pad.proba.app.get_nezo_aktualis_video(),
+            "a próbafájl videóként nyílt meg"
+        );
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
             "redeye",
@@ -77,7 +88,11 @@ fn kulso_fajlvaltozas_utan_azonnal_eltunnek_a_regi_vorosszem_keretek() -> Result
     nagy_vermu_proba(|| {
         let mut pad = vorosszem_kezi_regioval("715-vorosszem-kulso-valtozas")?;
         assert_eq!(
-            pad.proba.app.global::<crate::VorosszemAllapot>().get_regiok().row_count(),
+            pad.proba
+                .app
+                .global::<crate::VorosszemAllapot>()
+                .get_regiok()
+                .row_count(),
             1
         );
         let mut fotok = pad.fotok.clone();
@@ -97,11 +112,18 @@ fn kulso_fajlvaltozas_utan_azonnal_eltunnek_a_regi_vorosszem_keretek() -> Result
             }],
         );
         assert_eq!(
-            pad.proba.app.global::<crate::VorosszemAllapot>().get_regiok().row_count(),
+            pad.proba
+                .app
+                .global::<crate::VorosszemAllapot>()
+                .get_regiok()
+                .row_count(),
             0,
             "az újratöltés kezdésekor a régi keretek UI-állapota is ürüljön"
         );
-        assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "redeye");
+        assert_eq!(
+            pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+            "redeye"
+        );
         assert!(!pad.proba.app.get_szerkeszto_allapot().szerkesztheto);
         Ok(())
     })
@@ -132,9 +154,16 @@ fn olvashatatlan_kepen_a_vorosszem_nem_fogja_az_escape_billentyut_betoltes_utan(
             },
         );
         assert!(!pad.proba.app.get_szerkeszto_allapot().szerkesztheto);
-        assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "redeye");
         assert_eq!(
-            pad.proba.app.global::<crate::VorosszemAllapot>().get_regiok().row_count(),
+            pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+            "redeye"
+        );
+        assert_eq!(
+            pad.proba
+                .app
+                .global::<crate::VorosszemAllapot>()
+                .get_regiok()
+                .row_count(),
             0,
             "az olvashatatlan kép betöltése után sem térhet vissza az előző kézi kijelölés"
         );
@@ -148,7 +177,7 @@ fn olvashatatlan_kepen_a_vorosszem_nem_fogja_az_escape_billentyut_betoltes_utan(
 }
 
 #[test]
-fn a_filmszalag_eltolasakor_a_lenyomott_kepre_kattint() -> Result<(), String> {
+fn a_filmszalag_elcsuszasakor_a_koppintas_elvesz() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("715-filmszalag-eltolas")?;
         for vart in 1..=3 {
@@ -156,21 +185,33 @@ fn a_filmszalag_eltolasakor_a_lenyomott_kepre_kattint() -> Result<(), String> {
         }
         // A sor bal szélső cellája még az első kép. Lapozás után ez már kicsúszik a sorból.
         let pos = slint::LogicalPosition::new(547.0, 52.0);
-        pad.proba.app.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {
-            position: pos,
-        });
-        pad.proba.app.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {
-            position: pos,
-            button: slint::platform::PointerEventButton::Left,
-        });
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved { position: pos });
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerPressed {
+                position: pos,
+                button: slint::platform::PointerEventButton::Left,
+            });
         pad.proba.jobb_nyil();
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(4));
-        pad.proba.app.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {
-            position: pos,
-            button: slint::platform::PointerEventButton::Left,
-        });
-        pad.proba.varj("a lenyomáskor kijelölt bélyegkép megnyitása", |proba| {
-            proba.kezelo.allapot.borrow().nezett == Some(0)
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                position: pos,
+                button: slint::platform::PointerEventButton::Left,
+            });
+        // A futó PicasaPy mérése: a lenyomás közben elcsúszott sorban a felengedés
+        // semmit nem nyit meg, a lapozással elért kép marad.
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(4));
+        // A következő, nyugodt koppintás már a kurzor alatti képet nyitja meg.
+        pad.proba.kattint(547.0, 52.0);
+        pad.proba.varj("a nyugodt koppintás", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(1)
         })
     })
 }
