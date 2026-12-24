@@ -260,6 +260,8 @@ export component VorosszemKeret inherits Flickable {
     changed viewport-height => {
         self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
     }
+    // a changed a kezdeti értékre nem fut le, ezért megnyitáskor is át kell adni
+    init => { VorosszemAllapot.keret-magassag = root.height; }
     changed height => {
         VorosszemAllapot.keret-magassag = root.height;
         self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
