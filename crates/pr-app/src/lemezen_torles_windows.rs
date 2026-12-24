@@ -35,18 +35,20 @@ const PARANCS_ELEJE: &str = "$ErrorActionPreference='Stop'; try { \
 /// Az őr. A `FOF_NOCONFIRMATION` minden ablakra igent felel, így Lomtár nélkül a shell kérdés
 /// nélkül, véglegesen törölne: ezt a törlés ELŐTT kell észrevenni, 15-ös kilépéssel. Lomtár
 /// nélkülinek számít a hálózati út, a nem rögzített meghajtó, a `subst`, a kikapcsolt Lomtár
-/// és a Lomtár méreténél nagyobb fájl. Ismeretlen meghajtónál hiba jön, a fájl marad.
+/// és a Lomtár méreténél nagyobb fájl. Ismeretlen meghajtónál hiba jön, a fájl marad. A
+/// `subst` vizsgálata az első, mert ott a `GetVolumePathNameW` hibázhat (mérve a CI Windowsán;
+/// az őr nélkül a hálózati és a `subst` úton is kérdés nélkül, véglegesen törölt a shell).
 #[cfg(any(windows, test))]
 const PARANCS_ORZO: &str = "if ($ut.StartsWith('\\\\')) { exit 15 }; \
+     $cel = New-Object Text.StringBuilder 1024; \
+     if ($ut -match '^[A-Za-z]:' -and [Lomtar]::QueryDosDeviceW($Matches[0], $cel, 1024) -ne 0 \
+     -and $cel.ToString().StartsWith('\\??\\')) { exit 15 }; \
      $hely = New-Object Text.StringBuilder 1024; \
      if (-not [Lomtar]::GetVolumePathNameW($ut, $hely, 1024)) { \
      [Console]::Error.WriteLine('GetVolumePathNameW'); exit 2 }; \
      $gyoker = $hely.ToString(); $fajta = [Lomtar]::GetDriveTypeW($gyoker); \
      if ($fajta -lt 2) { [Console]::Error.WriteLine('GetDriveTypeW'); exit 2 }; \
      if ($fajta -ne 3) { exit 15 }; \
-     $cel = New-Object Text.StringBuilder 1024; \
-     if ([Lomtar]::QueryDosDeviceW($gyoker.TrimEnd('\\'), $cel, 1024) -ne 0 \
-     -and $cel.ToString().StartsWith('\\??\\')) { exit 15 }; \
      $szabaly = ':\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer'; \
      foreach ($fa in 'HKCU', 'HKLM') { $p = Get-ItemProperty -LiteralPath ($fa + $szabaly) \
      -ErrorAction SilentlyContinue; if ($p.NoRecycleFiles -eq 1) { exit 15 } }; \
