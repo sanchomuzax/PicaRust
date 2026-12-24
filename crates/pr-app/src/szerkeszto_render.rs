@@ -141,6 +141,16 @@ struct GorbeSor {
     varakozo: Option<GorbeKeres>,
 }
 
+/// Az üres görbe képe: olvashatatlan forrásnál és összeomlás esetén a PicasaPy is ezt adja (#716).
+fn ures_gorbe() -> Pixelek {
+    crate::hisztogram::Hisztogram::szamol(&Pixelek {
+        szel: 0,
+        mag: 0,
+        rgb: Vec::new(),
+    })
+    .kep()
+}
+
 /// A render szálak közös sora.
 pub(super) struct RenderSor {
     allapot: Mutex<SorAllapot>,
@@ -150,11 +160,13 @@ pub(super) struct RenderSor {
     eredmeny_ki: Sender<Eredmeny>,
     tar_teljes: Arc<Reszeredmenyek>,
     tar_kepernyo: Arc<Reszeredmenyek>,
-    /// A görbe saját tára (#716): a két előnézeti tárat nem üríti.
-    tar_gorbe: Arc<Reszeredmenyek>,
+    /// A görbe saját tára (#716): a két előnézeti tárat nem üríti, bezáráskor üresre cserélődik.
+    tar_gorbe: Mutex<Arc<Reszeredmenyek>>,
     pub(super) kepernyo_meret_cache: KepernyoMeretCache,
     /// A görbe fájlból dekódolt forrásának gyorstára (#716).
     gorbe_forras: Mutex<Option<(GorbeForrasKulcs, Elonezet)>>,
+    /// Az ürítések sorszáma: a bezárás előtt indult dekódolás nem írhatja vissza a forrást (#716).
+    gorbe_uritesek: AtomicU64,
     gorbe_sor: Mutex<GorbeSor>,
     #[cfg(test)]
     kapuk: Mutex<VecDeque<(Receiver<()>, Sender<()>)>>,
@@ -191,9 +203,10 @@ impl RenderSor {
             eredmeny_ki,
             tar_teljes,
             tar_kepernyo,
-            tar_gorbe: Arc::new(Reszeredmenyek::uj(128 * 1024 * 1024)),
+            tar_gorbe: Mutex::new(Arc::new(Reszeredmenyek::uj(128 * 1024 * 1024))),
             kepernyo_meret_cache: KepernyoMeretCache::default(),
             gorbe_forras: Mutex::new(None),
+            gorbe_uritesek: AtomicU64::new(0),
             gorbe_sor: Mutex::new(GorbeSor::default()),
             #[cfg(test)]
             kapuk: Mutex::new(VecDeque::new()),
@@ -419,7 +432,8 @@ impl RenderSor {
     /// előnézete minden `register` hívásnál (`edit_preview.py`). A forrása a fotó fájlból
     /// dekódolt, legfeljebb 2560 képpontos (`fullres` láncnál teljes) kép, nem a képterülethez
     /// kicsinyített eredeti, így az ablak méretétől független (#716). `None`, ha közben
-    /// másik kép jött vagy a számolás összeomlott: a szál ekkor is él tovább.
+    /// másik kép jött; összeomlás esetén üres görbe jár, naplóba írt sorral, hogy a dobozban ne a régi
+    /// görbe maradjon, és a szál ekkor is él tovább.
     fn gorbe(
         &self,
         eredeti: &Elonezet,
@@ -427,11 +441,36 @@ impl RenderSor {
         crop: Option<&str>,
         megszakit: &dyn Fn() -> bool,
     ) -> Option<Pixelek> {
-        catch_unwind(AssertUnwindSafe(|| {
+        match catch_unwind(AssertUnwindSafe(|| {
             self.gorbe_szamolasa(eredeti, lanc, crop, megszakit)
-        }))
-        .ok()
-        .flatten()
+        })) {
+            Ok(gorbe) => gorbe,
+            Err(_) => {
+                crate::naplo("a görbe számolása váratlanul leállt");
+                Some(ures_gorbe())
+            }
+        }
+    }
+
+    /// A néző bezárásakor a görbe forrása és saját tára is ürül (#716): a teljes
+    /// felbontású forrás nem marad a memóriában. A futó számolás a saját példányát tartja.
+    pub(super) fn gorbe_tar_uritese(&self) {
+        self.gorbe_uritesek.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut tarolt) = self.gorbe_forras.lock() {
+            *tarolt = None;
+        }
+        if let Ok(mut tar) = self.tar_gorbe.lock() {
+            *tar = Arc::new(Reszeredmenyek::uj(128 * 1024 * 1024));
+        }
+    }
+
+    /// Próbához: a görbe forrásának mérete, ha a gyorstárban áll (#716).
+    #[cfg(test)]
+    pub(super) fn gorbe_forras_merete(&self) -> Option<(u32, u32)> {
+        self.gorbe_forras
+            .lock()
+            .ok()
+            .and_then(|tarolt| tarolt.as_ref().map(|(_, forras)| forras.kep.dimensions()))
     }
 
     /// A lánc a görbe saját tárából fut, így a két előnézeti tár állapotait nem szorítja ki.
@@ -449,22 +488,17 @@ impl RenderSor {
         );
         let kep = match self.gorbe_forrasa(eredeti, lanc, crop) {
             Some(forras) => {
-                let szamolt = szerkeszto_tar::szamol(
-                    &self.tar_gorbe,
-                    &forras.kep,
-                    lanc,
-                    crop,
-                    forras.arany,
-                    megszakit,
-                )?;
+                let tar = self
+                    .tar_gorbe
+                    .lock()
+                    .map(|tar| Arc::clone(&tar))
+                    .unwrap_or_else(|hiba| Arc::clone(&hiba.into_inner()));
+                let szamolt =
+                    szerkeszto_tar::szamol(&tar, &forras.kep, lanc, crop, forras.arany, megszakit)?;
                 Pixelek::from((*szamolt.kep).clone())
             }
             // olvashatatlan forrásnál a PicasaPy üres görbét ad (`EMPTY_HISTOGRAM`)
-            None => Pixelek {
-                szel: 0,
-                mag: 0,
-                rgb: Vec::new(),
-            },
+            None => return Some(ures_gorbe()),
         };
         Some(crate::hisztogram::Hisztogram::szamol(&kep).kep())
     }
@@ -492,10 +526,13 @@ impl RenderSor {
                 return Some(forras.clone());
             }
         }
-        // a dekódolás nem a zár alatt fut
+        // a dekódolás nem a zár alatt fut; ha közben bezárás ürített, a forrás nem kerül vissza
+        let uritesek = self.gorbe_uritesek.load(Ordering::SeqCst);
         let forras = crate::munkasok::dekodolt_forras(foto, doboz).ok()?;
-        if let (Some(kulcs), Ok(mut tarolt)) = (kulcs, self.gorbe_forras.lock()) {
-            *tarolt = Some((kulcs, forras.clone()));
+        if self.gorbe_uritesek.load(Ordering::SeqCst) == uritesek {
+            if let (Some(kulcs), Ok(mut tarolt)) = (kulcs, self.gorbe_forras.lock()) {
+                *tarolt = Some((kulcs, forras.clone()));
+            }
         }
         Some(forras)
     }
