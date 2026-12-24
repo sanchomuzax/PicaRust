@@ -653,6 +653,26 @@ pub(crate) fn csillagos_kepek(kapcsolat: &Connection) -> Result<Vec<PathBuf>, Hi
         .collect()
 }
 
+pub(crate) fn kezi_datumok(kapcsolat: &Connection) -> Result<Vec<(PathBuf, String)>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare(
+            "SELECT ut, taken_at_override FROM kepek
+             WHERE taken_at_override IS NOT NULL AND taken_at_override != ''",
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| {
+            Ok((sor.get::<_, Vec<u8>>(0)?, sor.get::<_, String>(1)?))
+        })
+        .map_err(lekerdezesi_hiba)?;
+    let mut ki = Vec::new();
+    for sor in sorok {
+        let (ut, datum) = sor.map_err(lekerdezesi_hiba)?;
+        ki.push((ut_betoltes(&ut)?, datum));
+    }
+    Ok(ki)
+}
+
 fn reszletes_sor(sor: NyersKepSor) -> Result<KepBongeszesiSor, Hiba> {
     let meret = u64::try_from(sor.meret).map_err(|hiba| Hiba::Schema(hiba.to_string()))?;
     let rotate_steps =

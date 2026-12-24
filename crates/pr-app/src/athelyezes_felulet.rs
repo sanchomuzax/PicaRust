@@ -507,7 +507,7 @@ impl super::Kezelo {
 
 impl AthelyezesKezelo {
     /// Válasz az export párbeszédére: 0 Mégse, 1 Exportálás, 2 Tallózás (későbbi szelet).
-    pub(super) fn export_valasz(&mut self, app: &AppWindow, kod: i32) {
+    pub(super) fn export_valasz(&mut self, app: &AppWindow, kod: i32, gyorstar: Option<&Path>) {
         let Szakasz::Exportalas(utak) = std::mem::take(&mut self.szakasz) else {
             return;
         };
@@ -553,8 +553,25 @@ impl AthelyezesKezelo {
         f.set_torles_jelolo(false);
         f.set_lap(AthelyezesLap::Halad);
         let (ki, be) = mpsc::channel();
+        let gyorstar = gyorstar.map(Path::to_path_buf);
         std::thread::spawn(move || {
-            let elemek: Vec<Elem> = utak.into_iter().map(|forras| Elem { forras }).collect();
+            let kezi_datumok: std::collections::HashMap<PathBuf, String> = gyorstar
+                .and_then(|mappa| {
+                    pr_index::Index::megnyit(&mappa.join(crate::munkasok::INDEX_FAJL)).ok()
+                })
+                .and_then(|index| index.kezi_datumok().ok())
+                .map(|sorok| sorok.into_iter().collect())
+                .unwrap_or_default();
+            let elemek: Vec<Elem> = utak
+                .into_iter()
+                .map(|forras| {
+                    let taken_at_override = kezi_datumok.get(&forras).cloned();
+                    Elem {
+                        forras,
+                        taken_at_override,
+                    }
+                })
+                .collect();
             let _ = ki.send(crate::exportalas::exportal(&elemek, &cel, &beallitasok));
         });
         self.szakasz = Szakasz::ExportalasVegrehajtas(be);

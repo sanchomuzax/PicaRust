@@ -43,7 +43,10 @@ fn bajtok(ut: &Path) -> Result<Vec<u8>, String> {
 fn fut(tar: &Tar, nevek: &[&str], cel: &Path, b: &Beallitasok) -> Jelentes {
     let mut elemek = Vec::new();
     for nev in nevek {
-        elemek.push(Elem { forras: tar.f(nev) });
+        elemek.push(Elem {
+            forras: tar.f(nev),
+            taken_at_override: None,
+        });
     }
     exportal(&elemek, cel, b)
 }
