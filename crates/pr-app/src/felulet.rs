@@ -176,6 +176,7 @@ impl Kezelo {
             Rc::clone(&oldalsav_kezelo),
             felulet_ki.clone(),
         );
+        oldalsav_kezelo.borrow_mut().import_varakozas = Some(importalas.kilepo_varakozas());
         Self {
             allapot,
             rejtett_jelszo: Rc::default(),
@@ -687,9 +688,10 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
 
     let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
     let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
+    let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
-    oldalsav_felulet::esemenyhurokkal_kilepes(
+    importalas_felulet::kezelok::esemenyhurokkal_kilepes_importtal(
         // a bezáráskor még a mezőben álló képaláírás is lemezre megy (#610)
         || {
             app.run()
@@ -698,6 +700,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
         kilepo_szerkeszto_munkas.as_ref(),
+        Some(&kilepo_import_varakozas),
     )?;
     naplo("ablak bezarva");
     Ok(())

@@ -71,3 +71,4 @@ importSourceCloseButton 938.0 656.0 65.0 29.0
 sugo-opciok 927 141 86 20
 gorgetosav 172 316 10 365
 video-raw 16 295 152 72
+bezaras-elott 341 365 332 70

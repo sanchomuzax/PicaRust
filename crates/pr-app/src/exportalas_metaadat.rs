@@ -101,10 +101,10 @@ fn rendszer_unix_mp(ido: SystemTime) -> i64 {
     }
 }
 
-/// A kódolt JPEG a forrás adataival; csak a tájolás-tisztításhoz használható (`frissit = false`).
-pub(super) fn atvisz(forras: &Path, kodolt: Vec<u8>, frissit: bool) -> Vec<u8> {
+/// A kódolt JPEG a forrás adataival és ICC színprofillal (átméretezett importhoz, #777).
+pub(super) fn atvisz_icc(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
     let mut gyors = IdozonaGyorsitar::uj(&[], koteg_idozona_lekerdezes);
-    atvisz_idozonaval(forras, kodolt, frissit, None, &mut gyors)
+    atvisz_belso(forras, kodolt, false, None, &mut gyors, true)
 }
 
 /// A kódolt JPEG a forrás adataival; a mezők frissítése és az időzóna eltárolt eltolása.
@@ -115,6 +115,17 @@ pub(super) fn atvisz_idozonaval(
     taken_at_override: Option<&str>,
     idozona: &mut IdozonaGyorsitar<'_>,
 ) -> Vec<u8> {
+    atvisz_belso(forras, kodolt, frissit, taken_at_override, idozona, false)
+}
+
+fn atvisz_belso(
+    forras: &Path,
+    kodolt: Vec<u8>,
+    frissit: bool,
+    taken_at_override: Option<&str>,
+    idozona: &mut IdozonaGyorsitar<'_>,
+    icc_vel: bool,
+) -> Vec<u8> {
     let Ok(forras_bajt) = std::fs::read(forras) else {
         return kodolt;
     };
@@ -123,7 +134,11 @@ pub(super) fn atvisz_idozonaval(
     }
     let mut kimenet_szegmensek: Vec<Vec<u8>> = szegmensek(&forras_bajt)
         .into_iter()
-        .filter(|(m, _)| *m == 0xE1 || *m == 0xED)
+        .filter(|(m, s)| {
+            *m == 0xE1
+                || *m == 0xED
+                || (icc_vel && *m == 0xE2 && s.get(4..16) == Some(b"ICC_PROFILE\0"))
+        })
         .map(|(_, s)| s.to_vec())
         .collect();
 

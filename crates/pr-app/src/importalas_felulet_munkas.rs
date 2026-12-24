@@ -3,7 +3,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use pr_ini::iras::dokumentum_frissit;
@@ -55,6 +57,57 @@ impl BeolvasasiEredmeny {
     }
 }
 
+/// A futó importálás kilépéskori megvárása (#777): a PicasaPy `wait_for_all_background_workers`
+/// mintájára az aktuális fájl, az ini és a figyelt mappák kiírása megvárható kilépéskor.
+#[derive(Clone, Default)]
+pub(crate) struct ImportVarakozas(Arc<(Mutex<usize>, Condvar)>);
+
+pub(crate) struct ImportFutasiOr(ImportVarakozas);
+
+impl Drop for ImportFutasiOr {
+    fn drop(&mut self) {
+        let (zar, jelzo) = &*self.0 .0;
+        if let Ok(mut db) = zar.lock() {
+            *db = db.saturating_sub(1);
+            if *db == 0 {
+                jelzo.notify_all();
+            }
+        }
+    }
+}
+
+impl ImportVarakozas {
+    pub(crate) fn feliratkozik(&self) -> ImportFutasiOr {
+        let (zar, _) = &*self.0;
+        if let Ok(mut db) = zar.lock() {
+            *db += 1;
+        }
+        ImportFutasiOr(self.clone())
+    }
+
+    pub(crate) fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
+        let (zar, jelzo) = &*self.0;
+        let mut db = zar.lock().ok()?;
+        if *db == 0 {
+            return None;
+        }
+        let hatar = Instant::now() + hatarido;
+        loop {
+            if *db == 0 {
+                return Some(true);
+            }
+            let maradek = hatar.saturating_duration_since(Instant::now());
+            if maradek.is_zero() {
+                return Some(false);
+            }
+            let Ok((uj_db, _)) = jelzo.wait_timeout(db, maradek) else {
+                return Some(false);
+            };
+            db = uj_db;
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ImportMasolando {
     pub(crate) forras: PathBuf,
@@ -96,7 +149,6 @@ pub(crate) enum ImportMunkaEsemeny {
     BelyegDekodolva {
         generacio: u64,
         utvonal: String,
-        forgatas: u8,
         szel: u32,
         mag: u32,
         rgb: Vec<u8>,
@@ -104,7 +156,6 @@ pub(crate) enum ImportMunkaEsemeny {
     NagyKepDekodolva {
         generacio: u64,
         utvonal: String,
-        forgatas: u8,
         szel: u32,
         mag: u32,
         rgb: Vec<u8>,
@@ -117,6 +168,7 @@ pub(crate) enum ImportMunkaEsemeny {
     },
     ImportKesz {
         generacio: u64,
+        cel_gyoker: PathBuf,
         masolt: usize,
         hibas: usize,
         hiba_reszletek: Vec<String>,
@@ -471,7 +523,7 @@ pub(crate) fn dekodol_kep_dobozba(
 }
 
 /// Videóhoz és előnézet nélküli RAW-hoz a PicasaPy helykitöltője (`PLACEHOLDER_COLOR`,
-/// `#e8e8e8`): a PicaRust videót nem dekódol.
+/// `#e8e8e8`), ha nem dekódolható képkocka vagy beágyazott előnézet.
 fn helykitolto_kep(ut: &Path, max_oldal: u32) -> Option<image::RgbImage> {
     matches!(media_fajta(ut), Some(Fajta::Nyers | Fajta::Video)).then(|| {
         let oldal = max_oldal.clamp(48, 144);
@@ -509,14 +561,25 @@ fn ini_beallitasok_mentese(
 }
 
 /// Lefuttatja a tényleges másolást, átméretezést, INI-írást és opcionális kártyatörlést háttérszálon.
+#[cfg(test)]
 pub(crate) fn vegrehajt_importot(
     kerelem: &ImportVegrehajtasiKerelem,
     esemeny_ki: &Sender<ImportMunkaEsemeny>,
+) {
+    vegrehajt_importot_megszakithato(kerelem, esemeny_ki, &AtomicBool::new(false));
+}
+
+/// Ugyanaz, mint [`vegrehajt_importot`], de kilépési kérésre két fájl között tisztán leáll (#777).
+pub(crate) fn vegrehajt_importot_megszakithato(
+    kerelem: &ImportVegrehajtasiKerelem,
+    esemeny_ki: &Sender<ImportMunkaEsemeny>,
+    megszakit: &AtomicBool,
 ) {
     let forrasok = kerelem.tetelek.iter().map(|t| t.forras.as_path());
     if !fajlok::van_eleg_hely(forrasok, &kerelem.cel_gyoker, kerelem.szabad_hely) {
         let _ = esemeny_ki.send(ImportMunkaEsemeny::ImportKesz {
             generacio: kerelem.generacio,
+            cel_gyoker: kerelem.cel_gyoker.clone(),
             masolt: 0,
             hibas: kerelem.tetelek.len(),
             hiba_reszletek: vec![NINCS_ELEG_HELY.to_owned()],
@@ -534,6 +597,9 @@ pub(crate) fn vegrehajt_importot(
     let mut ini_mappankent: HashMap<PathBuf, Vec<(String, u8, bool)>> = HashMap::new();
 
     for (index, tetel) in kerelem.tetelek.iter().enumerate() {
+        if megszakit.load(Ordering::Relaxed) {
+            break;
+        }
         let almappa = match kerelem.elnevezes {
             Elnevezes::Kezi => kerelem.kezi_mappanev.trim(),
             Elnevezes::Ma => &kerelem.mai_datum,
@@ -593,10 +659,12 @@ pub(crate) fn vegrehajt_importot(
         }
     }
 
+    let megszakitva = megszakit.load(Ordering::Relaxed);
     let torlendok: &[PathBuf] = match kerelem.masolas_utan {
         MasolasUtan::Marad => &[],
         MasolasUtan::MasoltTorlese => &masolt_forrasok,
-        MasolasUtan::MindTorlese => &kerelem.torlendo_fajlok,
+        MasolasUtan::MindTorlese if !megszakitva => &kerelem.torlendo_fajlok,
+        MasolasUtan::MindTorlese => &[],
     };
     if kerelem.forras_torolheto && !torlendok.is_empty() {
         if hibas > 0 {
@@ -634,6 +702,7 @@ pub(crate) fn vegrehajt_importot(
     hiba_reszletek.truncate(HIBASOR_KORLAT);
     let _ = esemeny_ki.send(ImportMunkaEsemeny::ImportKesz {
         generacio: kerelem.generacio,
+        cel_gyoker: kerelem.cel_gyoker.clone(),
         masolt,
         hibas,
         hiba_reszletek,

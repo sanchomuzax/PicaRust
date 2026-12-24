@@ -329,3 +329,38 @@ fn a_zonafajl_valasza_mellett_nincs_kulso_kerdes_lelet685() -> Eredmeny {
     assert_eq!(kerdesek.get(), 0);
     Ok(())
 }
+
+/// A dátummappák képzése rögzített időzónával: az EXIF dátum független az eltolástól, a fájlidő
+/// viszont az időzóna szerint vált dátumot (PicasaPy `importsource` paritás, #777).
+#[test]
+fn a_datummappa_rogzitett_idozonaval_megegyezik_a_picasapyvel_777() -> Eredmeny {
+    // 2025-01-15 23:30:00 UTC -> +01:00 = 2025-01-16, 00:00 = 2025-01-15, -05:00 = 2025-01-15
+    const ESTI_UTC_MP: u64 = 1_736_983_800;
+    let m = Mappa::uj("rogzitett-idozona")?;
+    let forras = m.0.join("forras");
+    ir(&forras.join("a-exif.jpg"), &datumos_jpeg()?)?;
+    ir(&forras.join("b-mtime.jpg"), b"nincs exif")?;
+    idot_allit(&forras.join("a-exif.jpg"), ESTI_UTC_MP)?;
+    idot_allit(&forras.join("b-mtime.jpg"), ESTI_UTC_MP)?;
+
+    let futtat_zonaval = |eltolas: i32| -> Result<Vec<String>, String> {
+        let eredmeny = beolvas_forrast_zonaval(
+            &Forras::Mappa(forras.to_string_lossy().into_owned()),
+            MediaSzuro::KepekEsFilmek,
+            0,
+            &HashMap::new(),
+            |_| Some(eltolas),
+            |idok| vec![Some(eltolas); idok.len()],
+        )?;
+        Ok(eredmeny
+            .tetelek
+            .into_iter()
+            .map(|t| t.datum_mappa)
+            .collect())
+    };
+
+    assert_eq!(futtat_zonaval(3_600)?, ["2001-02-03", "2025-01-16"]);
+    assert_eq!(futtat_zonaval(0)?, ["2001-02-03", "2025-01-15"]);
+    assert_eq!(futtat_zonaval(-18_000)?, ["2001-02-03", "2025-01-15"]);
+    Ok(())
+}

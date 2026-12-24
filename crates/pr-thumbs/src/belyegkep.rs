@@ -93,7 +93,81 @@ fn dekodol_tajolassal(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation
             return Ok(eredmeny);
         }
     }
+    if crate::dhash::nyers_fajl(ut) {
+        if let Ok(bajtok) = std::fs::read(ut) {
+            if let Some(eredmeny) = crate::keresoraszter::beagyazott_elonezet_tajolva(&bajtok) {
+                return Ok(eredmeny);
+            }
+        }
+    }
+    if video_fajl(ut) {
+        return video_kocka(ut);
+    }
     teljes_meretben(ut).map_err(|e| format!("{}: {e}", ut.display()))
+}
+
+fn video_fajl(ut: &Path) -> bool {
+    const VIDEOK: [&str; 24] = [
+        "3g2", "3gp", "asf", "avi", "divx", "m2t", "m2ts", "m2v", "m4v", "mkv", "mmv", "mod",
+        "mov", "mp4", "mpeg", "mpg", "mts", "ogg", "ogv", "tod", "tp", "ts", "ty", "wmv",
+    ];
+    ut.extension()
+        .and_then(|k| k.to_str())
+        .is_some_and(|k| VIDEOK.iter().any(|v| k.eq_ignore_ascii_case(v)))
+}
+
+/// Az első videókocka kinyerése az `ffmpeg` paranccsal (ahogy a PicasaPy-ban).
+fn video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
+    let mut parancs = std::process::Command::new("ffmpeg");
+    parancs
+        .args(["-v", "error", "-nostdin", "-i"])
+        .arg(ut)
+        .args(["-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        parancs.creation_flags(0x0800_0000);
+    }
+    let mut gyerek = parancs
+        .spawn()
+        .map_err(|e| format!("{}: {e}", ut.display()))?;
+    let kimenet = gyerek
+        .stdout
+        .take()
+        .ok_or_else(|| format!("{}: nincs ffmpeg kimenet", ut.display()))?;
+    let olvaso = std::thread::spawn(move || -> Vec<u8> {
+        use std::io::Read;
+        let mut buf = Vec::new();
+        let mut csatorna = kimenet;
+        let _ = csatorna.read_to_end(&mut buf);
+        buf
+    });
+    let hatar = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let statusz = loop {
+        match gyerek.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if std::time::Instant::now() < hatar => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Ok(None) | Err(_) => {
+                let _ = gyerek.kill();
+                let _ = gyerek.wait();
+                let _ = olvaso.join();
+                return Err(format!("{}: ffmpeg időtúllépés", ut.display()));
+            }
+        }
+    };
+    let bajtok = olvaso.join().unwrap_or_default();
+    if !statusz.success() || bajtok.is_empty() {
+        return Err(format!("{}: nem dekódolható videó", ut.display()));
+    }
+    let kep = image::load_from_memory_with_format(&bajtok, image::ImageFormat::Png)
+        .map_err(|e| format!("{}: {e}", ut.display()))?
+        .to_rgb8();
+    Ok((kep, Orientation::NoTransforms))
 }
 
 /// Dekódolás az `image` crate-tel, ugyanazzal a memóriakorláttal, mint az `image::open`.
@@ -385,6 +459,96 @@ mod tesztek {
             .map(|f| f.map_err(|e| e.to_string()))
             .collect::<Result<Vec<_>, _>>()?;
         assert_eq!(keptar_fajlok.len(), 2);
+        let _ = std::fs::remove_dir_all(&gy);
+        Ok(())
+    }
+
+    fn jpeg_exif_rotate90(szel: u32, mag: u32, szin: [u8; 3]) -> Result<Vec<u8>, String> {
+        let kep = RgbImage::from_pixel(szel, mag, image::Rgb(szin));
+        let mut kodolt = Vec::new();
+        image::DynamicImage::ImageRgb8(kep)
+            .write_to(
+                &mut std::io::Cursor::new(&mut kodolt),
+                image::ImageFormat::Jpeg,
+            )
+            .map_err(|e| e.to_string())?;
+        // APP1 Exif fejlec Orientation=6 (Rotate90) ertekkel az SOI utan.
+        let app1: [u8; 36] = [
+            0xff, 0xe1, 0x00, 0x22, b'E', b'x', b'i', b'f', 0x00, 0x00, // Exif\0\0
+            b'I', b'I', 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, // TIFF LE + IFD0@8
+            0x01, 0x00, // 1 bejegyzes
+            0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00,
+            0x00, // Orientation=6
+            0x00, 0x00, 0x00, 0x00, // kovetkezo IFD = 0
+        ];
+        let mut kimenet = Vec::with_capacity(kodolt.len() + app1.len());
+        kimenet.extend_from_slice(&kodolt[..2]);
+        kimenet.extend_from_slice(&app1);
+        kimenet.extend_from_slice(&kodolt[2..]);
+        Ok(kimenet)
+    }
+
+    #[test]
+    fn beagyazott_elonezetes_raw_belyegkepet_ad_777() -> Result<(), String> {
+        let gy = std::env::temp_dir().join(format!("pr-thumbs-raw-preview-{}", std::process::id()));
+        if gy.exists() {
+            std::fs::remove_dir_all(&gy).map_err(|e| e.to_string())?;
+        }
+        std::fs::create_dir_all(&gy).map_err(|e| e.to_string())?;
+        let jpeg = jpeg_exif_rotate90(240, 180, [215, 45, 35])?;
+        let mut tarolo = b"CR2-ELONEZET-TAROLO".to_vec();
+        tarolo.extend_from_slice(&jpeg);
+
+        let raw = gy.join("minta.cr2");
+        let serult_jpg = gy.join("serult.jpg");
+        std::fs::write(&raw, &tarolo).map_err(|e| e.to_string())?;
+        std::fs::write(&serult_jpg, &tarolo).map_err(|e| e.to_string())?;
+
+        let kapott = dekodol_tajolva(&raw, 144)?;
+        assert_eq!(kapott.dimensions(), (180, 240));
+        let p = kapott.get_pixel(90, 120).0;
+        assert!(p[0] > 180 && p[1] < 70 && p[2] < 70, "váratlan szín: {p:?}");
+        assert!(
+            dekodol_tajolva(&serult_jpg, 144).is_err(),
+            "a sérült JPEG nem nyitható meg nyers előnézetként"
+        );
+        let _ = std::fs::remove_dir_all(&gy);
+        Ok(())
+    }
+
+    #[test]
+    fn a_valodi_videobol_az_elso_kockat_dekodolja_777() -> Result<(), String> {
+        let gy = std::env::temp_dir().join(format!("pr-thumbs-video-{}", std::process::id()));
+        if gy.exists() {
+            std::fs::remove_dir_all(&gy).map_err(|e| e.to_string())?;
+        }
+        std::fs::create_dir_all(&gy).map_err(|e| e.to_string())?;
+        let kocka = gy.join("forras.png");
+        RgbImage::from_pixel(240, 180, image::Rgb([220, 40, 35]))
+            .save(&kocka)
+            .map_err(|e| e.to_string())?;
+        let video = gy.join("minta.mp4");
+        let statusz = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-loop", "1", "-i"])
+            .arg(&kocka)
+            .args(["-t", "0.2", "-pix_fmt", "yuv420p"])
+            .arg(&video)
+            .status()
+            .map_err(|e| format!("ffmpeg indítási hiba: {e}"))?;
+        assert!(statusz.success(), "az ffmpeg tesztvideó készítése elbukott");
+
+        let kapott = dekodol_tajolva(&video, 144)?;
+        assert_eq!(kapott.dimensions(), (240, 180));
+        let p = kapott.get_pixel(120, 90).0;
+        assert!(
+            p[0] > 180 && p[1] < 70 && p[2] < 70,
+            "váratlan videószín: {p:?}"
+        );
+
+        let hibas = gy.join("hibas.mp4");
+        std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
+        assert!(dekodol_tajolva(&hibas, 144).is_err());
+
         let _ = std::fs::remove_dir_all(&gy);
         Ok(())
     }
