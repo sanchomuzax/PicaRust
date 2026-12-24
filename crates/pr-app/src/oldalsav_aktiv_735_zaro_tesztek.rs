@@ -83,7 +83,7 @@ fn figyelt_eltavolitasa_utan_a_racs_es_az_oldalsav_gorget_735() -> Result<(), St
     let _ = rajz(&p.ablak);
     assert!(
         p.app.get_oldalsav_gorgetes() < 0.0,
-        "az oldalsávnak is görgetnie kell: magassag={}, aktiv_mappa={}, gorgetes={}",
+        "az oldalsávnak is görgetnie kell: magasság {}, aktív mappa {}, görgetés {}",
         p.app.get_oldalsav_magassag(),
         p.app.get_aktiv_mappa(),
         p.app.get_oldalsav_gorgetes()
@@ -220,7 +220,7 @@ fn ures_kijelolesnel_a_mappakezelo_ok_utan_visszaall_a_mentett_mappa_735() -> Re
     assert_eq!(p.aktiv(), None, "törlés után üres a kijelölés");
     p.app.set_gorgetes(0.0);
 
-    // A Mappakezelő puszta megnyitása (Betoltve) még nem állít vissza üres kijelölésnél
+    // A Mappakezelő puszta megnyitása, a betöltés, még nem állít vissza üres kijelölésnél
     let egy = [a.as_path(), b.as_path()].map(|ut| ut.to_string_lossy().into_owned());
     p.k.mappakezelo_valtozas(
         &p.app,
@@ -309,10 +309,10 @@ fn levalasztott_meghajton_a_kiurult_aktiv_mappa_kijelolt_marad_735() -> Result<(
     assert!(!hurok_1.is_dir());
     assert!(
         pr_scan::levalasztottnak_latszik(&hurok_1),
-        "a szimlink-hurok leválasztottnak látszik"
+        "az önmagára mutató hivatkozás leválasztottnak látszik"
     );
 
-    // 1. ures_aktiv_ellenorzese nem küld AktivMappaEltunt-et
+    // 1. az aktív mappa ellenőrzése nem jelez eltűnést
     let (ki, be) = mpsc::channel();
     let jelzo = Arc::new(OlvasasJelzo::default());
     jelzo.aktiv_mappa_beallit(Some(hurok_1.clone()));
@@ -323,7 +323,7 @@ fn levalasztott_meghajton_a_kiurult_aktiv_mappa_kijelolt_marad_735() -> Result<(
         "leválasztott meghajtón nem küldhet AktivMappaEltunt-et"
     );
 
-    // 2. indit_mappak_osszevetese nem teszi megszunt_mappak-ba
+    // 2. a mappák összevetése nem sorolja a megszűntek közé
     let (ki, be) = mpsc::channel();
     crate::munkasok::picasa::indit_mappak_osszevetese(
         elozo.clone(),
@@ -339,7 +339,7 @@ fn levalasztott_meghajton_a_kiurult_aktiv_mappa_kijelolt_marad_735() -> Result<(
     };
     assert!(
         !valtozasok.megszunt_mappak.contains(&hurok_1),
-        "leválasztott aktív mappa nem kerülhet megszunt_mappak-ba"
+        "leválasztott aktív mappa nem kerülhet a megszűntek közé"
     );
 
     let _ = std::fs::remove_dir_all(&gyok);
