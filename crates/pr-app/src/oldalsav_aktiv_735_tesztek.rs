@@ -591,10 +591,18 @@ fn a_mappa_kattintasa_menti_a_legutobbat_es_indulaskor_visszaall_735() -> Result
     );
     k.borrow_mut().kijelol(&app, "keptar/B");
     assert_eq!(aktiv_ut(&k).as_deref(), Some("keptar/A"));
-    k.borrow_mut()
-        .alkalmaz_mappakezelo(&app, vec!["keptar".into()], vec![], vec![]);
-    k.borrow_mut()
-        .alkalmaz_mappakezelo(&app, vec![], vec![], vec![]);
+    // az éles út két lépése: a beállítás átvétele, aztán a visszaállítás
+    let atvesz = |figyelt| {
+        k.borrow_mut()
+            .mappakezelo_beallitas_atvetele(figyelt, vec![], vec![])
+    };
+    atvesz(vec!["keptar".into()]);
+    let (_, elengedte, kivett) = atvesz(vec![]);
+    assert!(elengedte, "a kivett gyökér elviszi az aktív mappát");
+    assert_eq!(
+        k.borrow_mut().mappakezelo_utan_visszaallit(&app, &kivett),
+        None
+    );
     assert_eq!(aktiv_ut(&k), None);
     let _ = std::fs::remove_dir_all(&gyorstar);
     Ok(())

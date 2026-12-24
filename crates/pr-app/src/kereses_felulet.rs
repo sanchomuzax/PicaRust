@@ -105,9 +105,11 @@ impl KeresesKezelo {
         self.ervenyesit(app);
     }
 
-    pub(super) fn torles_gorgetes_nelkul(&mut self, app: &AppWindow) {
-        self.torles(app);
-        self.visszaallitando = None;
+    /// A `kilepes` úgy, hogy a rács a szűrés előtti helyére sem ugrik vissza: a hívó görget.
+    pub(super) fn kilepes_gorgetes_nelkul(&mut self, app: &AppWindow) {
+        if self.kilepes(app) {
+            self.visszaallitando = None;
+        }
     }
 
     /// A keresés és a szűrőgomb elhagyása úgy, hogy a mező szövege megmarad (PicasaPy

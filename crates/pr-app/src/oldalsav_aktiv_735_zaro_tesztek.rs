@@ -176,8 +176,9 @@ fn keresesnezetbol_mappanezetbe_szuro_nelkul_vissza_735() -> Result<(), String> 
     mappakezelo(&mut p, &[&a, &b], &[&c])?;
     p.utem();
     assert!(
-        p.app.global::<KeresoAllapot>().get_szoveg().is_empty(),
-        "a keresőszövegnek ki kell törlődnie"
+        !p.app.global::<KeresoAllapot>().get_szoveg().is_empty()
+            && p.app.global::<KeresoAllapot>().get_mezo_elhagyva(),
+        "a mező szövege megmarad, de már nem szűr (PicasaPy `selectFolder`)"
     );
     assert!(
         !p.app.global::<KeresoAllapot>().get_csillag_aktiv(),
@@ -197,6 +198,8 @@ fn keresesnezetbol_mappanezetbe_szuro_nelkul_vissza_735() -> Result<(), String> 
 fn ures_kijelolesnel_a_mappakezelo_ok_utan_visszaall_a_mentett_mappa_735() -> Result<(), String> {
     let (mut p, [a, b, c]) = harom_mappa("ures-ok-utan")?;
     p.ablak.set_size(PhysicalSize::new(1000, 500));
+    let gyorstar_ut = p.beallitas.clone();
+    p.k.inditsd_a_keresot(&p.app, &gyorstar_ut);
     let _ = rajz(&p.ablak);
     let mappak = vec![
         kepes_mappa(&a, 20),
@@ -228,6 +231,13 @@ fn ures_kijelolesnel_a_mappakezelo_ok_utan_visszaall_a_mentett_mappa_735() -> Re
     );
     assert_eq!(p.aktiv(), None, "megnyitáskor marad üres a kijelölés");
 
+    // Szűrt nézetben az OK sem vált mappát (PicasaPy `_reload`)
+    p.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
+    assert!(p.app.global::<KeresoAllapot>().get_csillag_aktiv());
+    mappakezelo(&mut p, &[&a, &b], &[])?;
+    assert_eq!(p.aktiv(), None, "szűrt nézetben marad üres a kijelölés");
+    p.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
+
     // Mappakezelő OK után üres kijelölésnél is visszaáll B, és odagörget
     mappakezelo(&mut p, &[&a, &b], &[])?;
     assert_eq!(
@@ -236,6 +246,11 @@ fn ures_kijelolesnel_a_mappakezelo_ok_utan_visszaall_a_mentett_mappa_735() -> Re
         "üres kijelölésnél a mentett B álljon vissza OK után"
     );
     assert_eq!(p.app.get_gorgetes(), p.fejlec_fent(&b.to_string_lossy())?);
+
+    // a visszaállás lezárult: egy későbbi, független frissítés nem viszi vissza a rácsot (#735)
+    p.app.set_gorgetes(0.0);
+    p.ujratoltes(vec![kepes_mappa(&a, 21), kepes_mappa(&b, 20)])?;
+    assert_eq!(p.app.get_gorgetes(), 0.0, "a rács nem ugorhat el magától");
     Ok(())
 }
 

@@ -79,7 +79,7 @@ impl Kezelo {
                 if var_kizaras || var_racs || kivett_a_racsban {
                     self.oldalsav_kezelo
                         .borrow_mut()
-                        .mappakezelo_gorgetest_jegyez(cel);
+                        .mappakezelo_gorgetest_jegyez(cel, var_kizaras);
                 }
             }
         } else {
@@ -117,7 +117,7 @@ impl Kezelo {
         if album_volt {
             self.kijeloles_kozzetetele(app);
         }
-        self.kereses.borrow_mut().torles_gorgetes_nelkul(app);
+        self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
     }
 
     pub(super) fn mappakezelo_gorgetes_frissites(&self, app: &AppWindow) {

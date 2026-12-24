@@ -23,8 +23,9 @@ pub(super) struct UtolsoMappa {
     pub(super) mentett: Option<String>,
     /// A visszaállított mappa, amelynek a fejléce még nem ért a rács tetejére.
     pub(super) gorgetendo: Option<String>,
-    /// A Mappakezelő OK után még frissülő rácshoz tartozó visszaállított mappa.
-    pub(super) mappakezelo_gorgetendo: Option<String>,
+    /// A Mappakezelő OK után még frissülő rácshoz tartozó visszaállított mappa; mellette, hogy a
+    /// kizárás háttérszálon készülő eredménye még hátravan-e.
+    pub(super) mappakezelo_gorgetendo: Option<(String, bool)>,
     /// A Mappakezelő OK után ez a mappa vár arra, hogy az oldalsáv újra elrendeződjön.
     pub(super) oldalsav_gorgetendo: Option<String>,
     /// Igaz, ha a mappalista az induló képtárból épült (indexadat nélkül).
@@ -64,22 +65,6 @@ impl OldalsavKezelo {
             self.modell.aktivat_elenged();
             self.szinkronizal(app);
         }
-    }
-    /// A Mappakezelő mentése után. Ha figyelt gyökér vitte el az aktív mappát, a munkamenet áll
-    /// vissza (PicasaPy `removeWatchedFolder` -> `restoreSession`). A kizárás nem vált mappát: a
-    /// PicasaPy `removeFolder` nem figyelt gyökérnél a `currentFolder`-t meghagyja (#735).
-    #[cfg(test)]
-    pub(super) fn mappakezelo_utan(&mut self, app: &AppWindow, kivett: Option<Vec<PathBuf>>) {
-        self.frissit_adatok();
-        if let Some((cel, _)) = kivett.and_then(|kivett| self.visszaallitando_mappa(&kivett)) {
-            self.visszaallitottat_jelol(&cel);
-            if self.modell.fa_nezet() {
-                self.modell.reveal_path_belso(&cel);
-                self.modell.ujraepit();
-            }
-        }
-        self.szinkronizal(app);
-        aktiv_sorhoz_gorget(app);
     }
     /// A Mappakezelő OK mentésének átvétele: visszaadja, hogy változott-e a kizárás, elvitte-e
     /// kivett figyelt gyökér az aktív mappát, és mik a kivett gyökerek.
@@ -138,13 +123,27 @@ impl OldalsavKezelo {
         }
         eredmeny
     }
-    pub(crate) fn mappakezelo_gorgetest_jegyez(&mut self, ut: String) {
-        self.utolso.mappakezelo_gorgetendo = Some(ut);
+    pub(crate) fn mappakezelo_gorgetest_jegyez(&mut self, ut: String, var_kizaras: bool) {
+        self.utolso.mappakezelo_gorgetendo = Some((ut, var_kizaras));
     }
+    /// A kizárás eredménye megjött: a következő rácsfrissítés már az utolsó, amelyre várni kell.
+    pub(crate) fn mappakezelo_kizaras_megjott(&mut self) {
+        if let Some((_, var_kizaras)) = &mut self.utolso.mappakezelo_gorgetendo {
+            *var_kizaras = false;
+        }
+    }
+    /// A visszaállított mappa, ha a rácsnak most hozzá kell görgetnie. A jegyzés addig él, amíg a
+    /// mappa a rácsba kerül és a kizárás eredménye megjön, vagy amíg más mappa lesz az aktív.
     pub(crate) fn mappakezelo_gorgetes_atvetele(&mut self, allapot: &Allapot) -> Option<String> {
-        let ut = self.utolso.mappakezelo_gorgetendo.take()?;
-        (self.modell.aktiv_ut() == Some(ut.as_str()) && allapot.mappa_index_ut(&ut).is_some())
-            .then_some(ut)
+        let (ut, var_kizaras) = self.utolso.mappakezelo_gorgetendo.take()?;
+        if self.modell.aktiv_ut() != Some(ut.as_str()) {
+            return None;
+        }
+        let a_racsban = allapot.mappa_index_ut(&ut).is_some();
+        if var_kizaras || !a_racsban {
+            self.utolso.mappakezelo_gorgetendo = Some((ut.clone(), var_kizaras));
+        }
+        a_racsban.then_some(ut)
     }
     /// Igaz, ha a változás az aktív mappát vagy egy alatta levőt érinthet.
     pub(crate) fn aktiv_eltunhetett(&self, valtozasok: &Valtozasok) -> bool {

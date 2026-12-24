@@ -333,26 +333,6 @@ impl OldalsavKezelo {
         (self.iro.clone(), self.olvasatlan_torles_varakozas())
     }
 
-    /// A Mappakezelő mentett bejegyzéseinek átvétele. Igaz, ha a láthatóság szabálya úgy
-    /// változott, hogy a képtárból mappát kell kivenni.
-    #[cfg(test)]
-    pub(super) fn alkalmaz_mappakezelo(
-        &mut self,
-        app: &AppWindow,
-        figyelt: Vec<String>,
-        kizart: Vec<String>,
-        befoglalo: Vec<String>,
-    ) -> bool {
-        let (kivett, elengedte) = self.figyelt_valtas(&figyelt);
-        self.modell.frissit_figyelt_gyokerek(figyelt);
-        let valtozott = self.kizart_gyokerek != kizart
-            || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
-        self.kizart_gyokerek = kizart;
-        self.befoglalo_gyokerek = befoglalo;
-        self.mappakezelo_utan(app, elengedte.then_some(kivett));
-        valtozott
-    }
-
     /// A közös láthatósági szabály a mentett bejegyzésekből (#662).
     pub(super) fn lathatosag(&self) -> pr_scan::Lathatosag {
         lathatosag(&self.befoglalo_gyokerek, &self.kizart_gyokerek)

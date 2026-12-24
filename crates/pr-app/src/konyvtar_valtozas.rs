@@ -242,6 +242,9 @@ impl Kezelo {
             }
         }
         self.kizaras = Some(eredmeny);
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .mappakezelo_kizaras_megjott();
         let szuro = self.kizaras_szuro();
         let betoltott = self.teljes_konyvtar();
         let teljes = self.sorban_allokkal(betoltott.clone());
@@ -250,6 +253,8 @@ impl Kezelo {
         let maradt = szuro.mappak_nelkul(teljes);
         // nincs mit kivenni, vagy minden kizárt lenne: a korábbi állapot marad
         if maradt.len() == teljes_db || (volt_kep && !van_kep(&maradt)) {
+            // a rács nem változik, de a Mappakezelő utáni görgetés itt zárul le (#735)
+            self.mappakezelo_gorgetes_frissites(app);
             return;
         }
         let betoltott = szuro.mappak_nelkul(betoltott);
