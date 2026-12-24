@@ -211,7 +211,7 @@ impl Kezelo {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro,
-            athelyezes: Default::default(),
+            athelyezes: athelyezes_felulet::AthelyezesKezelo::valodi(),
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
         }
