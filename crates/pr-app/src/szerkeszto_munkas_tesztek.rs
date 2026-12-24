@@ -3,10 +3,13 @@
 
 use super::render_szalak::KepernyoMeretCache;
 use super::*;
+use crate::hisztogram::meresi_gorbe;
+use crate::kepernyokep::picasapy_referencia_fajl;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::szerkeszto_tar::{OSSZEOMLOTT, TESZT_OSSZEOMLAS};
 use image::Rgb;
 use pr_render::reszeredmeny::Reszeredmenyek;
+use pr_thumbs::belyegkep::Pixelek;
 use std::sync::mpsc::Receiver;
 
 const VARAKOZAS: Duration = Duration::from_secs(30);
@@ -37,22 +40,28 @@ type RenderUzenet = (u64, Result<RgbImage, String>, Option<String>);
 
 /// A következő renderüzenet: a verzió, a kép vagy a hibaszöveg, és a képhez tartozó üzenet.
 fn kovetkezo_uzenet(be: &Receiver<Eredmeny>) -> Result<RenderUzenet, String> {
-    match be.recv_timeout(VARAKOZAS) {
-        Ok(Eredmeny::SzerkesztoKep {
-            verzio,
-            kep,
-            figyelmeztetes,
-            ..
-        }) => Ok((
-            verzio,
-            kep.and_then(|kep| {
-                RgbImage::from_raw(kep.szel, kep.mag, kep.rgb)
-                    .ok_or_else(|| "hibás képpuffer".to_owned())
-            }),
-            figyelmeztetes,
-        )),
-        Ok(_) => Err("nem a szerkesztő renderének eredménye érkezett".to_owned()),
-        Err(hiba) => Err(format!("nem érkezett renderüzenet: {hiba}")),
+    // a görbe külön eredményben érkezik a kép után (#716): itt a képet várjuk
+    loop {
+        match be.recv_timeout(VARAKOZAS) {
+            Ok(Eredmeny::SzerkesztettGorbe { .. }) => continue,
+            Ok(Eredmeny::SzerkesztoKep {
+                verzio,
+                kep,
+                figyelmeztetes,
+                ..
+            }) => {
+                return Ok((
+                    verzio,
+                    kep.and_then(|kep| {
+                        RgbImage::from_raw(kep.szel, kep.mag, kep.rgb)
+                            .ok_or_else(|| "hibás képpuffer".to_owned())
+                    }),
+                    figyelmeztetes,
+                ));
+            }
+            Ok(_) => return Err("nem a szerkesztő renderének eredménye érkezett".to_owned()),
+            Err(hiba) => return Err(format!("nem érkezett renderüzenet: {hiba}")),
+        }
     }
 }
 
@@ -532,5 +541,219 @@ fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), Str
             .map_err(|hiba| format!("a frissebb képkérés a régi kicsinyítésre várt: {hiba}"))?,
         (12, 9)
     );
+    Ok(())
+}
+
+/// A következő görbeszámolás elé tett kapu: a küldő feloldja, a fogadó jelzi, hogy odaért.
+fn gorbe_kapu(munkas: &SzerkesztoMunkas) -> (mpsc::Sender<()>, Receiver<()>) {
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas
+        .render
+        .0
+        .teszt_gorbe_kaput_beallit(feloldas_be, elert_ki);
+    (feloldas_ki, elert_be)
+}
+
+/// A következő eredmény a kért verzió elkészült képe, görbe nélkül.
+fn kep_gorbe_nelkul(be: &Receiver<Eredmeny>, vart: u64) -> Result<(), String> {
+    match be.recv_timeout(VARAKOZAS) {
+        Ok(Eredmeny::SzerkesztoKep {
+            verzio,
+            kep: Ok(_),
+            hisztogram: None,
+            ..
+        }) if verzio == vart => Ok(()),
+        Ok(_) => Err(format!("nem a(z) {vart}. kép érkezett görbe nélkül")),
+        Err(hiba) => Err(format!("nem érkezett kép: {hiba}")),
+    }
+}
+
+/// A következő eredmény a kért verzió görbéje.
+fn kovetkezo_gorbe(be: &Receiver<Eredmeny>, vart: u64) -> Result<Pixelek, String> {
+    match be.recv_timeout(VARAKOZAS) {
+        Ok(Eredmeny::SzerkesztettGorbe { verzio, gorbe, .. }) if verzio == vart => Ok(gorbe),
+        Ok(_) => Err(format!("nem a(z) {vart}. görbe érkezett")),
+        Err(hiba) => Err(format!("nem érkezett görbe: {hiba}")),
+    }
+}
+
+/// A görbe a fotó legfeljebb 2560 képpontos forrásáé, két ablakméretnél is a PicasaPy ugyanezen a
+/// képen mért görbéje (`referencia/picasapy-hisztogram-nagy`), és a két előnézeti tárban a görbe
+/// számolása nem futtat lépést (#716).
+#[test]
+fn a_gorbe_a_2560_as_forrasbol_keszul_es_a_tarat_nem_uriti_716() -> Result<(), String> {
+    let (eredmeny_ki, be) = mpsc::channel();
+    let teljes = Arc::new(Reszeredmenyek::uj(1 << 26));
+    let kepernyo = Arc::new(Reszeredmenyek::uj(1 << 26));
+    let munkas =
+        SzerkesztoMunkas::indit_tarakkal(eredmeny_ki, Arc::clone(&teljes), Arc::clone(&kepernyo));
+    // 5120x2880-as fotó: a görbe forrása ennek a 2560-as dekódolása
+    let ut = picasapy_referencia_fajl("picasapy-hisztogram-nagy/minta.png")?;
+    let vart = meresi_gorbe("picasapy-hisztogram-nagy/gorbe-invert.tsv")?;
+
+    // két ablakméret: az eredeti a képterülethez kicsinyített kép, a kérés képernyőméretű
+    for (verzio, terulet) in [(1_u64, (692_u32, 456_u32)), (2, (1640, 1034))] {
+        let eredeti = crate::munkasok::dekodolt_forras(&ut, terulet)?;
+        let (feloldas, elert) = gorbe_kapu(&munkas);
+        munkas.render_kepernyomerettel(0, verzio, eredeti, "Invert=1;".to_owned(), None, terulet);
+        kep_gorbe_nelkul(&be, verzio)?;
+        elert
+            .recv_timeout(VARAKOZAS)
+            .map_err(|hiba| format!("a görbe nem ért a kapuhoz: {hiba}"))?;
+        // a kép már elkészült, a tárak innentől csak a görbe miatt változhatnának
+        let lepesek = (teljes.szamolt_lepesek(), kepernyo.szamolt_lepesek());
+        let _ = feloldas.send(());
+        assert_eq!(
+            kovetkezo_gorbe(&be, verzio)?.rgb,
+            vart.rgb,
+            "a görbe nem a PicasaPy 2560-as forrású görbéje ({terulet:?})"
+        );
+        assert_eq!(
+            (teljes.szamolt_lepesek(), kepernyo.szamolt_lepesek()),
+            lepesek,
+            "a görbe számolása az előnézeti tárban is lépést futtatott"
+        );
+    }
+    Ok(())
+}
+
+/// `fullres` jelzésű láncnál a görbe a teljes felbontású forrásé, ahogy a PicasaPy-ban (#716).
+#[test]
+fn a_fullres_lanc_gorbeje_a_teljes_felbontasu_forrasbol_keszul_716() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    // 4000 képpont széles, egy képpontos csíkok: minden kicsinyítés köztes értéket ad
+    let ut = picasapy_referencia_fajl("picasapy-hisztogram-nagy/fullres-minta.png")?;
+    let vart = meresi_gorbe("picasapy-hisztogram-nagy/gorbe-fullres.tsv")?;
+    let terulet = (692, 456);
+    let eredeti = crate::munkasok::dekodolt_forras(&ut, terulet)?;
+    let lanc = "unsharp2=1,0.000000;".to_owned();
+    munkas.render_kepernyomerettel(0, 1, eredeti, lanc, None, terulet);
+    kep_gorbe_nelkul(&be, 1)?;
+    assert_eq!(
+        kovetkezo_gorbe(&be, 1)?.rgb,
+        vart.rgb,
+        "a görbe nem a teljes felbontású forrásé"
+    );
+    Ok(())
+}
+
+/// Olvashatatlan forrásnál (eltűnt vagy sérült fájl) a görbe üres, mint a PicasaPy-ban, nem az
+/// ablakméret-függő eredetié (#716).
+#[test]
+fn olvashatatlan_forrasnal_a_gorbe_ures_716() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    let mappa = TesztMappa::uj("716-olvashatatlan")?;
+    let ut = mappa.0.join("kep.png");
+    RgbImage::from_pixel(64, 48, Rgb([200, 100, 50]))
+        .save(&ut)
+        .map_err(|hiba| hiba.to_string())?;
+    let eredeti = crate::munkasok::dekodolt_forras(&ut, (692, 456))?;
+    let ures = crate::hisztogram::Hisztogram::szamol(&Pixelek {
+        szel: 0,
+        mag: 0,
+        rgb: Vec::new(),
+    })
+    .kep();
+    // metaadat-hiba: a fájl eltűnt
+    std::fs::remove_file(&ut).map_err(|hiba| hiba.to_string())?;
+    munkas.render(0, 1, eredeti.clone(), "Invert=1;".to_owned(), None);
+    kep_gorbe_nelkul(&be, 1)?;
+    assert_eq!(kovetkezo_gorbe(&be, 1)?.rgb, ures.rgb, "eltűnt fájl");
+    // dekódolási hiba: a fájl sérült
+    std::fs::write(&ut, b"nem kep").map_err(|hiba| hiba.to_string())?;
+    munkas.render(0, 2, eredeti, "Invert=1;".to_owned(), None);
+    kep_gorbe_nelkul(&be, 2)?;
+    assert_eq!(kovetkezo_gorbe(&be, 2)?.rgb, ures.rgb, "sérült fájl");
+    Ok(())
+}
+
+/// A görbeág pánikja után a render szál él, és a következő kép és görbéje elkészül (#716).
+#[test]
+fn a_gorbe_panikja_utan_a_render_szal_el_es_a_kovetkezo_kep_elkeszul_716() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    munkas.render.0.teszt_gorbe_osszeomlast_ker();
+    munkas.render(0, 1, kep([20, 40, 60]), "Invert=1;".to_owned(), None);
+    kep_gorbe_nelkul(&be, 1)?;
+    // a halott szál sosem lenne tétlen, a sor nem állna le
+    varj_tetlenre(&munkas)?;
+    munkas.render(0, 2, kep([60, 40, 20]), "bw=1;".to_owned(), None);
+    kep_gorbe_nelkul(&be, 2)?;
+    kovetkezo_gorbe(&be, 2)?;
+    Ok(())
+}
+
+/// A kész kép nem vár a görbére, az újabb kérés pedig nem dobja el az elkezdett
+/// görbét: húzás közben a doboz követi a képet, a végén az utolsó görbéje marad (#716).
+#[test]
+fn a_kep_a_gorbe_elott_megy_ki_es_huzas_kozben_a_gorbe_nem_all_meg_716() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas
+        .render
+        .0
+        .teszt_gorbe_kaput_beallit(feloldas_be, elert_ki);
+    munkas.render(0, 1, kep([20, 40, 60]), "Invert=1;".to_owned(), None);
+    // a kép megérkezik, mielőtt a görbe számolása elindulna
+    match be.recv_timeout(VARAKOZAS) {
+        Ok(Eredmeny::SzerkesztoKep {
+            verzio: 1,
+            kep,
+            hisztogram: None,
+            ..
+        }) => assert!(kep.is_ok()),
+        Ok(_) => return Err("nem az első kép érkezett görbe nélkül".to_owned()),
+        Err(hiba) => return Err(format!("a kép a görbe miatt várt: {hiba}")),
+    }
+    elert_be
+        .recv_timeout(VARAKOZAS)
+        .map_err(|hiba| format!("a görbe nem ért a kapuhoz: {hiba}"))?;
+    // közben újabb kérés érkezik: a képe a még álló görbe mellett is megjön
+    munkas.render(0, 2, kep([60, 40, 20]), "bw=1;".to_owned(), None);
+    match be.recv_timeout(VARAKOZAS) {
+        Ok(Eredmeny::SzerkesztoKep {
+            verzio: 2,
+            hisztogram: None,
+            ..
+        }) => {}
+        Ok(_) => return Err("nem az új kép érkezett görbe nélkül".to_owned()),
+        Err(hiba) => return Err(format!("nem érkezett az új kép: {hiba}")),
+    }
+    let _ = feloldas_ki.send(());
+    // az elkezdett görbe is kimegy, és utána az utolsó képé
+    for vart in [1, 2] {
+        match be.recv_timeout(VARAKOZAS) {
+            Ok(Eredmeny::SzerkesztettGorbe { verzio, .. }) if verzio == vart => {}
+            Ok(_) => return Err(format!("nem a(z) {vart}. görbe érkezett")),
+            Err(hiba) => return Err(format!("nem érkezett a(z) {vart}. görbe: {hiba}")),
+        }
+    }
+    Ok(())
+}
+
+/// Az újabb után befejeződő régebbi kép görbéje nem írja felül az újabbét (#716).
+#[test]
+fn a_kesve_befejezodo_regi_kep_gorbeje_nem_irja_felul_az_ujat_716() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.render.0.teszt_kaput_beallit(feloldas_be, elert_ki);
+    munkas.render(0, 1, kep([20, 40, 60]), "Invert=1;".to_owned(), None);
+    elert_be
+        .recv_timeout(VARAKOZAS)
+        .map_err(|hiba| hiba.to_string())?;
+    munkas.render(0, 2, kep([60, 40, 20]), "bw=1;".to_owned(), None);
+    kep_gorbe_nelkul(&be, 2)?;
+    kovetkezo_gorbe(&be, 2)?;
+    // a régi kérés csak most fejeződik be: legfeljebb a képe jön, a görbéje nem
+    let _ = feloldas_ki.send(());
+    varj_tetlenre(&munkas)?;
+    while let Ok(eredmeny) = be.try_recv() {
+        assert!(
+            !matches!(eredmeny, Eredmeny::SzerkesztettGorbe { .. }),
+            "a régi görbe az új után érkezett"
+        );
+    }
     Ok(())
 }

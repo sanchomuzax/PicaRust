@@ -190,27 +190,6 @@ pub(crate) fn kamera_oszlopok(adat: &pr_meta::kamera::KameraAdatok) -> (String, 
     (bal.join("\n"), jobb.join("\n"))
 }
 
-/// Az elkészült előnézet a görbéjével egy üzenetben megy ki, ahogy a PicasaPy is egy munkában
-/// adja a kettőt (`edit_preview.py`): amelyik kép megjelenik, annak a görbéje jelenik meg vele.
-/// Hamis, ha a fogadó már bezárult.
-pub(crate) fn elonezet_kuldese(
-    ki: &Sender<Eredmeny>,
-    id: usize,
-    verzio: u64,
-    kep: Result<Pixelek, String>,
-    figyelmeztetes: Option<String>,
-) -> bool {
-    let hisztogram = kep.as_ref().ok().map(|kep| Hisztogram::szamol(kep).kep());
-    ki.send(Eredmeny::SzerkesztoKep {
-        id,
-        verzio,
-        kep,
-        figyelmeztetes,
-        hisztogram,
-    })
-    .is_ok()
-}
-
 /// A megnyitott kép háttérmunkái: a dekódolás és, attól függetlenül, az EXIF-összefoglaló.
 pub(crate) fn megnyitott_kep_betoltese(
     id: usize,
@@ -322,6 +301,34 @@ pub(crate) fn doboz_uritese(app: &AppWindow) {
     app.set_kamera_adat_bal("".into());
     app.set_kamera_adat_jobb("".into());
     app.global::<HisztogramAllapot>().set_kamera_olvasva(false);
+}
+
+/// Próbához: a doboz görbéje a PicasaPy-ban mért binekből (`csatorna<TAB>bin<TAB>érték` sorok;
+/// a hiányzó bin nulla).
+#[cfg(test)]
+pub(crate) fn meresi_gorbe(relativ: &str) -> Result<Pixelek, String> {
+    let ut = crate::kepernyokep::picasapy_referencia_fajl(relativ)?;
+    let meres = std::fs::read_to_string(ut).map_err(|hiba| hiba.to_string())?;
+    if meres.trim().is_empty() {
+        return Err(format!("üres görbemérés: {relativ}"));
+    }
+    let mut binek = [[0.0_f64; BIN_DB]; 3];
+    for sor in meres.lines() {
+        let hiba = || format!("hibás mérési sor: {sor}");
+        let mezok = sor.split('\t').collect::<Vec<_>>();
+        let [csatorna, bin, ertek] = mezok[..] else {
+            return Err(hiba());
+        };
+        let csatorna = ["r", "g", "b"]
+            .iter()
+            .position(|nev| *nev == csatorna)
+            .ok_or_else(hiba)?;
+        let bin = bin.parse::<usize>().map_err(|_| hiba())?;
+        let cel = binek[csatorna].get_mut(bin).ok_or_else(hiba)?;
+        *cel = ertek.parse().map_err(|_| hiba())?;
+    }
+    let [voros, zold, kek] = binek;
+    Ok(Hisztogram { voros, zold, kek }.kep())
 }
 
 #[cfg(test)]
