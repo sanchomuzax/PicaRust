@@ -350,3 +350,60 @@ fn a_masolat_mentese_a_picasapy_sorrendjet_koveti_forgatassal_vagassal_es_effekt
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
+
+/// A #760 6. pontja: ugyanarról a forrásról és ini-ről a PicasaPy `_render_for_save` és
+/// `save_copy` útja futott (`tests/mentes_760_picasapy.py`), a két mentett kép képpontjait
+/// mérjük. A PicasaPy 4:2:0, a PicaRust 4:4:4 színmintavétellel ír JPEG-et, ezért a színes
+/// éleken a három csatorna eltérhet; a fényesség viszont nem.
+#[test]
+fn a_mentett_kep_keppontjai_a_picasapy_mentesehez_merve() -> Eredmeny {
+    use std::io::Write;
+    let fenyesseg = |kep: &RgbImage| DynamicImage::ImageLuma8(imageops::grayscale(kep)).to_rgb8();
+    let mut elteresek = Vec::new();
+    for eset in [
+        "forgatott-szepia",
+        "tukrozott-fekete-feher",
+        "vagott-javitott",
+    ] {
+        let referencia = |fajl: &str| {
+            crate::kepernyokep::picasapy_referencia_fajl(&format!(
+                "picasapy-ertesito-760/eset-{eset}/{fajl}"
+            ))
+        };
+        let mappa = probamappa(eset)?;
+        let forras = mappa.join("forras.jpg");
+        jo(fs::copy(referencia("forras.jpg")?, &forras))?;
+        jo(fs::copy(
+            referencia("picasa.ini")?,
+            mappa.join(".picasa.ini"),
+        ))?;
+
+        let cel = jo(masolat_mentese(&forras, None))?;
+
+        let sajat = jo(image::open(&cel))?.to_rgb8();
+        let minta = jo(image::open(referencia("mentett.jpg")?))?.to_rgb8();
+        assert_eq!(sajat.dimensions(), minta.dimensions(), "{eset}");
+        let szines = crate::kepernyokep::kepek_osszevetese(&sajat, &minta, 8)?;
+        let luma =
+            crate::kepernyokep::kepek_osszevetese(&fenyesseg(&sajat), &fenyesseg(&minta), 8)?;
+        let sor = format!(
+            "MENTES-OSSZEVETES: {eset} kuszob=8 eltero={}/{} legnagyobb={} fenyesseg-eltero={} \
+             fenyesseg-legnagyobb={}\n",
+            szines.eltero_pixel,
+            szines.osszes_pixel,
+            szines.max_csatorna_kulonbseg,
+            luma.eltero_pixel,
+            luma.max_csatorna_kulonbseg
+        );
+        jo(std::io::stdout().write_all(sor.as_bytes()))?;
+        if szines.eltero_arany() > 0.05 || luma.eltero_arany() > 0.01 {
+            elteresek.push(sor);
+        }
+        drop(fs::remove_dir_all(&mappa));
+    }
+    assert!(
+        elteresek.is_empty(),
+        "a mentett kép eltér a PicasaPy mentésétől: {elteresek:?}"
+    );
+    Ok(())
+}

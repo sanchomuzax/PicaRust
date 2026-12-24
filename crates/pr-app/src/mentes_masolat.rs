@@ -461,30 +461,6 @@ type AllapotRc = Rc<RefCell<Allapot>>;
 pub(crate) fn bekot(app: &AppWindow, allapot: &AllapotRc) -> MentesOrzo {
     bekot_valasztoval(app, allapot, Arc::new(rendszer_mentes_valaszto))
 }
-/// Az értesítőre kattintva a mentett kép mappájára lép (PicasaPy `selectFolder`).
-pub(crate) fn bekot_megnyitas<F: crate::idorend_felulet::Mappaforras + 'static>(
-    app: &AppWindow,
-    allapot: &AllapotRc,
-    mappak: &Rc<RefCell<F>>,
-) {
-    let (gyenge, allapot, mappak) = (app.as_weak(), Rc::clone(allapot), Rc::clone(mappak));
-    app.global::<crate::HibasavAllapot>()
-        .on_mentes_megnyitva(move |ut| {
-            let Some(app) = gyenge.upgrade() else { return };
-            let Ok(mut forras) = mappak.try_borrow_mut() else {
-                return;
-            };
-            forras.mappa_megnyitva(&app, &ut);
-            if forras.albumban() {
-                // az album-nézet rácsában a mappa csak a visszaváltás után található meg
-                drop(forras);
-                app.global::<crate::IdorendAllapot>()
-                    .invoke_mappa_albumbol(ut);
-                return;
-            }
-            forras.mappat_mutat(&app, &allapot, &ut);
-        });
-}
 fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> MentesOrzo {
     let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Result<PathBuf, (String, String)>>();
     let fut = Rc::new(Cell::new(false));
@@ -520,6 +496,7 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
             }
         });
     let gyenge = app.as_weak();
+    let ertesito = crate::mentes_ertesito::Ertesito::bekot(app);
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, Duration::from_millis(30), move || {
         let Some(app) = gyenge.upgrade() else { return };
@@ -532,11 +509,7 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
             fut.set(false);
             match eredmeny {
                 Ok(cel) => {
-                    let ertesito = app.global::<crate::HibasavAllapot>();
-                    let mappa = cel.parent().and_then(Path::to_str).unwrap_or_default();
-                    ertesito.set_mentesi_mappa(mappa.into());
-                    ertesito.set_mentesi_ertesites("A másolat mentve".into());
-                    ertesito.set_mentesi_sorszam(ertesito.get_mentesi_sorszam().wrapping_add(1));
+                    ertesito.masolat_mentve(&cel);
                     crate::naplo(&format!("a másolat mentve: {}", cel.display()));
                 }
                 Err((cim, uzenet)) => mutasd_a_hibat(&app, &cim, &uzenet),
@@ -563,23 +536,18 @@ fn ment(forras: &Path, mas_kent: bool, valaszto: &Valaszto) -> Result<PathBuf, (
 }
 fn celpont(app: &AppWindow, allapot: &AllapotRc) -> Option<PathBuf> {
     let allapot = allapot.try_borrow().ok()?;
-    let video = |ut: &Path| {
-        pr_scan::fajltipusok::media_fajta(ut) == Some(pr_scan::fajltipusok::Fajta::Video)
-    };
+    // PicasaPy `photoActionIndex`: nézőben a látott tétel, a rácsban a fókuszban lévő kijelölt,
+    // különben az első kijelölt. Videónál a mentés formátumhibát ad, nem marad néma.
     if app.get_nezo_nyitva() {
-        return allapot
-            .fotok
-            .get(allapot.nezett?)
-            .map(|f| f.ut.clone())
-            .filter(|ut| !video(ut));
+        return allapot.fotok.get(allapot.nezett?).map(|f| f.ut.clone());
     }
     let kijeloltek = allapot.kijelolt_utak();
     let fokusz = usize::try_from(app.get_fokuszalt_kep())
         .ok()
         .and_then(|id| allapot.fotok.get(id))
         .map(|foto| foto.ut.clone())
-        .filter(|ut| kijeloltek.contains(ut) && !video(ut));
-    fokusz.or_else(|| kijeloltek.into_iter().find(|ut| !video(ut)))
+        .filter(|ut| kijeloltek.contains(ut));
+    fokusz.or_else(|| kijeloltek.into_iter().next())
 }
 fn mutasd_a_hibat(app: &AppWindow, cim: &str, uzenet: &str) {
     // üres üzenetnél (Mégse) a cím sem látszik, az időzítő visszaállítja

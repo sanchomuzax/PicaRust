@@ -37,8 +37,9 @@ pub(crate) struct Proba {
     pub(crate) app: AppWindow,
     pub(crate) kezelo: Kezelo,
     felulet_ki: Sender<FeluletiEsemeny>,
-    menupontok: Rc<RefCell<Vec<RajzoltMenupont>>>,
+    pub(super) menupontok: Rc<RefCell<Vec<RajzoltMenupont>>>,
     _arc_be: Receiver<Foto>,
+    _mentes: crate::mentes_masolat::MentesOrzo,
 }
 
 impl Proba {
@@ -155,7 +156,7 @@ impl Proba {
             athelyezes: Default::default(),
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
         };
-        visszahivasok(
+        let mentes = visszahivasok(
             &app,
             &kezelo.allapot,
             &kezelo.oldalsav_kezelo,
@@ -183,6 +184,7 @@ impl Proba {
             felulet_ki,
             menupontok,
             _arc_be: arc_be,
+            _mentes: mentes,
         })
     }
 
