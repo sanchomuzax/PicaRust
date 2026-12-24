@@ -1,10 +1,11 @@
 // A képtálca kimeneti gombsora (#445) a PicasaPy `TrayActionArea.qml`, `TrayActionCell.qml`,
 // `TrayActionButton.qml` és `TrayActionSeparator.qml` szerint; a számok a futó PicasaPy mérései
 // (`tests/keptalca_muveletsor_picasapy.py`). A cella 55 px széles, a gomb benne 53x36.
-// A PicaRust még nem nyomtat, nem küld, nem exportál, nem ment és nem tölt fel, ezért a
-// kimeneti gombok tiltottak; a „További lehetőségek...” gomb és a menü működik.
+// A PicaRust még nem nyomtat, nem küld, nem ment és nem tölt fel, ezért azok a kimeneti
+// gombok tiltottak; az Exportálás (#738) és a „További lehetőségek...” gomb működik.
 
 import { Eszkoztipp } from "eszkoztipp.slint";
+import { AthelyezesAllapot } from "athelyezes.slint";
 
 // a kimeneti gombok a PicasaPy sorrendjében: 0 nyomtatás, 1 e-mail, 2 exportálás, 3 kollázs, 4 film
 global Kimenet {
@@ -192,6 +193,8 @@ export component KeptalcaMuveletsor inherits Rectangle {
         felirat: Kimenet.felirat(sorszam);
         ikon: Kimenet.ikon(sorszam);
         sugo: Kimenet.sugo(sorszam);
+        engedelyezett: sorszam == 2 && AthelyezesAllapot.export-engedelyezett;
+        kattintva => { AthelyezesAllapot.export-kert(); }
     }
 
     // megszűnt szolgáltatás: papírképek rendelése
@@ -328,6 +331,8 @@ export component KeptalcaMenuReteg inherits Rectangle {
                 gomb-szel: 55px;
                 felirat: Kimenet.felirat(sorszam);
                 ikon: Kimenet.ikon(sorszam);
+                engedelyezett: sorszam == 2 && AthelyezesAllapot.export-engedelyezett;
+                kattintva => { AthelyezesAllapot.export-kert(); }
             }
         }
     }

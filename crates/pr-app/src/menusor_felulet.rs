@@ -73,6 +73,8 @@ pub enum Parancs {
     LemezrolTorles,
     MentesMasolat(bool),
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
+    /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
+    Exportalas,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -160,6 +162,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
         "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
+        "menuFileExport" => Some(Parancs::Exportalas),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -255,6 +258,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Atnevezes => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
+        // a PicasaPy kijelölés nélkül tiltja (gyorsbillentyű-tábla: KepCel)
+        Parancs::Exportalas => !allapot.nezo_nyitva && allapot.van_kijeloles,
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::DuplikatumKezeles => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
@@ -522,6 +527,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
         Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
+        Parancs::Exportalas => app.global::<AthelyezesAllapot>().invoke_export_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
