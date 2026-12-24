@@ -510,10 +510,10 @@ fn jpeg_tablak(bajtok: &[u8]) -> Option<[Option<[u8; 64]>; 2]> {
     tablak[0].map(|_| tablak)
 }
 
-/// A kódolt JPEG a forrás fényképezőgép-adataival, 1-es tájolással (az importálás kicsinyített
-/// másolatához is).
+/// A kódolt JPEG a forrás fényképezőgép-adataival, 1-es tájolással és ICC-színprofiljával
+/// (az importálás kicsinyített másolatához, #777).
 pub(crate) fn metaadat_atvitele(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
-    metaadat::atvisz(forras, kodolt, false)
+    metaadat::atvisz_icc(forras, kodolt)
 }
 
 /// Írás ütközésmentes ideiglenes fájlon át (`create_new`), kemény hivatkozással véglegesítve.

@@ -104,10 +104,10 @@ fn rendszer_unix_mp(ido: SystemTime) -> i64 {
     }
 }
 
-/// A kódolt JPEG a forrás adataival; csak a tájolás-tisztításhoz használható (`frissit = false`).
-pub(super) fn atvisz(forras: &Path, kodolt: Vec<u8>, frissit: bool) -> Vec<u8> {
+/// A kódolt JPEG a forrás adataival és ICC színprofillal (átméretezett importhoz, #777).
+pub(super) fn atvisz_icc(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
     let mut gyors = IdozonaGyorsitar::uj(&[], koteg_idozona_lekerdezes);
-    atvisz_idozonaval(forras, kodolt, frissit, None, &mut gyors)
+    atvisz_belso(forras, kodolt, false, None, &mut gyors, true)
 }
 
 /// A kódolt JPEG a forrás adataival; a mezők frissítése és az időzóna eltárolt eltolása.
@@ -118,15 +118,40 @@ pub(super) fn atvisz_idozonaval(
     taken_at_override: Option<&str>,
     idozona: &mut IdozonaGyorsitar<'_>,
 ) -> Vec<u8> {
+    atvisz_belso(forras, kodolt, frissit, taken_at_override, idozona, false)
+}
+
+fn icc_szegmens(jelolo: u8, szegmens: &[u8]) -> bool {
+    jelolo == 0xE2 && szegmens.get(4..16) == Some(b"ICC_PROFILE\0")
+}
+
+/// Az első ICC-rész fejléce szerint RGB-képhez való-e a profil. A kimenet mindig RGB: a szürke
+/// vagy CMYK profil elszínezné.
+fn rgb_szinprofil(szegmensek: &[(u8, &[u8])]) -> bool {
+    szegmensek.iter().any(|(m, s)| {
+        icc_szegmens(*m, s) && s.get(16) == Some(&1) && s.get(34..38) == Some(b"RGB ")
+    })
+}
+
+fn atvisz_belso(
+    forras: &Path,
+    kodolt: Vec<u8>,
+    frissit: bool,
+    taken_at_override: Option<&str>,
+    idozona: &mut IdozonaGyorsitar<'_>,
+    icc_vel: bool,
+) -> Vec<u8> {
     let Ok(forras_bajt) = std::fs::read(forras) else {
         return kodolt;
     };
     if !kodolt.starts_with(b"\xff\xd8") || !forras_bajt.starts_with(b"\xff\xd8") {
         return kodolt;
     }
-    let mut kimenet_szegmensek: Vec<Vec<u8>> = szegmensek(&forras_bajt)
+    let forras_szegmensek = szegmensek(&forras_bajt);
+    let icc_vel = icc_vel && rgb_szinprofil(&forras_szegmensek);
+    let mut kimenet_szegmensek: Vec<Vec<u8>> = forras_szegmensek
         .into_iter()
-        .filter(|(m, _)| *m == 0xE1 || *m == 0xED)
+        .filter(|(m, s)| *m == 0xE1 || *m == 0xED || (icc_vel && icc_szegmens(*m, s)))
         .map(|(_, s)| s.to_vec())
         .collect();
 

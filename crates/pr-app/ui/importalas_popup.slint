@@ -1,7 +1,7 @@
 // Az importálás panel lebegő menüi, helyi menüje és kártyatörlés-megerősítő ablaka (#629).
 
-import { Gomb } from "parbeszed-elemek.slint";
-import { ImportalasAllapot, PipaDoboz, PopupMenuSor } from "importalas_elemek.slint";
+import { Gomb, PicasaGomb } from "parbeszed-elemek.slint";
+import { ImportalasAllapot, PicasaZoldGomb, PipaDoboz, PopupMenuSor } from "importalas_elemek.slint";
 
 export component ImportalasPopupReteg inherits Rectangle {
     background: transparent;
@@ -220,6 +220,127 @@ export component ImportalasPopupReteg inherits Rectangle {
                     felirat: "Mégse";
                     kattintva => { ImportalasAllapot.megerosites-megse(); }
                 }
+            }
+        }
+    }
+}
+
+/// Főablak-bezárási megerősítő: futó importnál "Kilépés a PicaRustból", különben az importpanel
+/// nyitottsága melletti "A PicaRust bezárása előtt importálja a képeket?" kérdés (#685/#777).
+export component ImportalasBezarasKerdes inherits Rectangle {
+    background: #00000044;
+
+    TouchArea {}
+
+    if ImportalasAllapot.bezaras-elotti-kerdes: Rectangle {
+        width: 332px;
+        height: 70px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        Text {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            wrap: word-wrap;
+            letter-spacing: 0.04px;
+            text: "A PicaRust bezárása előtt importálja a képeket?";
+            color: #1c1b19;
+        }
+        HorizontalLayout {
+            x: 6px;
+            y: parent.height - 35px;
+            width: parent.width - 12px;
+            height: 29px;
+            spacing: 8px;
+
+            Rectangle { horizontal-stretch: 1; }
+            PicasaZoldGomb {
+                width: 125px;
+                height: 29px;
+                felirat: "Képek importálása";
+                felirat-eltolas: 1px;
+                kattintva => { ImportalasAllapot.bezaras-elotti-importalas(); }
+            }
+            PicasaGomb {
+                width: 60px;
+                height: 29px;
+                felirat: "Kilépés";
+                felirat-eltolas: 1px;
+                kattintva => { ImportalasAllapot.bezaras-elotti-kilepes(); }
+            }
+        }
+    }
+
+    if !ImportalasAllapot.bezaras-elotti-kerdes: Rectangle {
+        width: 332px;
+        height: 134px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        // A betűközök és a 3. sor 13 képpontos betűje a PicasaPy (Qt) sorait adja vissza a Slint
+        // rajzolásával: a Qt 17 képpontos sorközt ad, a kis betűt függőlegesen megnyújtja (#685).
+        Text {
+            x: 6px;
+            y: 6px;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: -0.06px;
+            text: "Kilépés a PicaRustból";
+            color: #1c1b19;
+        }
+        // futó importnál a PicasaPy is ezt az általános szöveget mutatja
+        Text {
+            x: 7px;
+            y: 36px;
+            letter-spacing: 0.006px;
+            text: "Még fut háttérmunka. Ha most kilép, az exportálás és a";
+            color: #1c1b19;
+        }
+        Text {
+            x: 7px;
+            y: 53px;
+            letter-spacing: 0.01px;
+            text: "webes exportálás megszakad, és nem folytatódik; az";
+            color: #1c1b19;
+        }
+        Text {
+            x: 7px;
+            y: 69px;
+            font-size: 13px;
+            letter-spacing: -0.448px;
+            text: "arckeresés a PicaRust következő indításakor folytatódik.";
+            color: #1c1b19;
+        }
+        HorizontalLayout {
+            x: 6px;
+            y: parent.height - 35px;
+            width: parent.width - 12px;
+            height: 29px;
+            spacing: 8px;
+
+            Rectangle { horizontal-stretch: 1; }
+            PicasaZoldGomb {
+                width: 92px;
+                height: 29px;
+                felirat: "Kilépés most";
+                felirat-eltolas: 1px;
+                kattintva => { ImportalasAllapot.foablak-bezaras-elfogadva(); }
+            }
+            PicasaGomb {
+                width: 70px;
+                height: 29px;
+                felirat: "Folytatás";
+                felirat-eltolas: 1px;
+                kattintva => { ImportalasAllapot.foablak-bezaras-folytatasa(); }
             }
         }
     }

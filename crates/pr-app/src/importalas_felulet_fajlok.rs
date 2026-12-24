@@ -525,4 +525,75 @@ mod tesztek {
         let cel = std::env::temp_dir().join("picarust-nincs-meg/almappa");
         assert!(szabad_bajt(&cel).is_some_and(|bajt| bajt > 0));
     }
+
+    fn app2_szegmens(azonosito_es_torzs: &[u8]) -> Vec<u8> {
+        let hossz = (2 + azonosito_es_torzs.len()) as u16;
+        let mut s = vec![0xFF, 0xE2];
+        s.extend_from_slice(&hossz.to_be_bytes());
+        s.extend_from_slice(azonosito_es_torzs);
+        s
+    }
+
+    #[test]
+    fn az_atmeretezett_jpeg_megorzi_az_icc_szinprofilt_777() -> Result<(), String> {
+        let (forras, kimenet) = atmeretezett_icc(b"RGB ")?;
+        assert_eq!(forras.len(), 2);
+        assert_eq!(kimenet, forras);
+        // a kimenet RGB, ezért a szürke és a CMYK profil nem kerülhet rá
+        assert!(atmeretezett_icc(b"GRAY")?.1.is_empty());
+        assert!(atmeretezett_icc(b"CMYK")?.1.is_empty());
+        Ok(())
+    }
+
+    type Szegmensek = Vec<Vec<u8>>;
+
+    /// Kétrészes, adott színterű profillal ellátott JPEG átméretezése: a forrás és a kimenet
+    /// ICC-szegmensei.
+    fn atmeretezett_icc(szinter: &[u8; 4]) -> Result<(Szegmensek, Szegmensek), String> {
+        let mappa = Mappa::uj("atmeretez-icc")?;
+        let forras = mappa.0.join("forras-icc.jpg");
+        let cel_resz = mappa.0.join("cel-icc.resz");
+
+        let mut nyers_jpg = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            320,
+            240,
+            image::Rgb([80, 140, 200]),
+        ))
+        .write_to(
+            &mut std::io::Cursor::new(&mut nyers_jpg),
+            image::ImageFormat::Jpeg,
+        )
+        .map_err(|e| e.to_string())?;
+
+        let mut elso = b"ICC_PROFILE\0\x01\x02".to_vec();
+        elso.extend_from_slice(&[0; 16]);
+        elso.extend_from_slice(szinter);
+        let icc_1 = app2_szegmens(&elso);
+        let icc_2 = app2_szegmens(b"ICC_PROFILE\0\x02\x02MASODIK-RESZ");
+        let idegen_app2 = app2_szegmens(b"MPF\0EGYEB");
+        let app0_vege = match nyers_jpg.get(2..6) {
+            Some(&[0xFF, 0xE0, hi, lo]) => 4 + usize::from(u16::from_be_bytes([hi, lo])),
+            _ => 2,
+        };
+        let mut forras_icc = nyers_jpg[..app0_vege].to_vec();
+        forras_icc.extend_from_slice(&icc_1);
+        forras_icc.extend_from_slice(&icc_2);
+        forras_icc.extend_from_slice(&idegen_app2);
+        forras_icc.extend_from_slice(&nyers_jpg[app0_vege..]);
+        std::fs::write(&forras, &forras_icc).map_err(|e| e.to_string())?;
+
+        masol_vagy_atmeretez(&forras, &cel_resz, 200, ment_atmeretezettet)?;
+
+        let kimenet = std::fs::read(&cel_resz).map_err(|e| e.to_string())?;
+        let dekodolt = image::load_from_memory(&kimenet).map_err(|e| e.to_string())?;
+        assert_eq!((dekodolt.width(), dekodolt.height()), (200, 150));
+
+        let talalt_icc = crate::exportalas::metaadat::szegmensek(&kimenet)
+            .into_iter()
+            .filter(|(m, seg)| *m == 0xE2 && seg.get(4..16) == Some(b"ICC_PROFILE\0"))
+            .map(|(_, seg)| seg.to_vec())
+            .collect();
+        Ok((vec![icc_1, icc_2], talalt_icc))
+    }
 }

@@ -103,10 +103,25 @@ mod tesztek {
     /// A valódi PowerShell-hívás; csak a Windows CI futtatja.
     #[cfg(windows)]
     #[test]
-    fn windowson_a_powershell_mindket_idopontra_felel_lelet685() {
+    fn windowson_a_powershell_mindket_idopontra_felel_lelet685() -> Result<(), String> {
         let kapott = rendszer_eltolasok(&[1_736_983_800, 1_752_618_600]);
 
         assert_eq!(kapott.len(), 2);
-        assert!(kapott.iter().all(Option::is_some), "{kapott:?}");
+        let (Some(teli), Some(nyari)) = (kapott[0], kapott[1]) else {
+            return Err(format!("hiányzó időzóna-eltolás: {kapott:?}"));
+        };
+        for eltolas in [teli, nyari] {
+            assert!(
+                (-43_200..=50_400).contains(&eltolas) && eltolas % 900 == 0,
+                "érvénytelen UTC eltolás: {eltolas}"
+            );
+        }
+        assert!(
+            (nyari - teli).abs() <= 3_600,
+            "váratlan évszakos eltérés: {teli} vs {nyari}"
+        );
+        let masnap = rendszer_eltolasok(&[1_736_983_800 + 86_400]);
+        assert_eq!(masnap, vec![Some(teli)]);
+        Ok(())
     }
 }

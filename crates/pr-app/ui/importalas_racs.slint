@@ -19,11 +19,15 @@ component ImportGorgetsav inherits Rectangle {
         opacity: 0.6;
     }
     TouchArea {
-        // a sínre kattintás egy lapot görget
+        // A sínre kattintás közvetlenül a kattintás helyére ugrik (a fogantyú közepét oda
+        // igazítja), ahogy a PicasaPy `PicasaScrollBar`-ja (#777).
         clicked => {
-            root.gorgetes = self.mouse-y < fogantyu.y
-                ? min(0px, root.gorgetes + root.height)
-                : max(-root.legtobb, root.gorgetes - root.height);
+            if (root.height > root.huvelyk) {
+                root.gorgetes = -root.legtobb * (
+                    clamp(self.mouse-y - root.huvelyk / 2, 0px, root.height - root.huvelyk)
+                        / (root.height - root.huvelyk)
+                );
+            }
         }
     }
     fogantyu := Rectangle {

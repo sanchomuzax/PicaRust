@@ -49,7 +49,7 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
 }
 
 /// A PicasaPy csak RAW fájlnál veszi elő a tárolóba ágyazott JPEG-et.
-fn nyers_fajl(ut: &Path) -> bool {
+pub(crate) fn nyers_fajl(ut: &Path) -> bool {
     const NYERS: [&str; 18] = [
         "3fr", "arw", "cr2", "crw", "dcr", "dng", "kdc", "mrw", "nef", "nrw", "orf", "pef", "raf",
         "raw", "rw2", "sr2", "srf", "x3f",
