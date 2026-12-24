@@ -247,7 +247,11 @@ impl Kezelo {
         let Some(ut) = self.allapot.borrow().mappa_utja(mappa) else {
             return;
         };
-        self.oldalsav_kezelo.borrow_mut().kijelol(app, &ut);
+        // az albumból nyitott mappa is legutóbb megnyitott mappa (#735)
+        let mut ok = self.oldalsav_kezelo.borrow_mut();
+        ok.utolso_mappat_ment(&ut);
+        ok.kijelol(app, &ut);
+        drop(ok);
         racs_felulet::mappa_valasztasa(app, &self.allapot, mappa);
     }
 
@@ -349,6 +353,9 @@ impl Kezelo {
             drop((a, ok));
             self.kijeloles_kozzetetele(app);
         }
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .visszaallitas(app, &self.allapot, self.kesz_az_indulas());
         self.racs_utem(app);
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
