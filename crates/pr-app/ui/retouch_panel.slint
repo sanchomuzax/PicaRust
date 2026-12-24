@@ -250,7 +250,10 @@ export component RetouchKeret inherits Flickable {
 
     visible: root.aktiv;
     viewport-width: self.width;
-    viewport-height: max(self.height, panel.y + panel.height + 6px);
+    // Pár képpontnyi túllógás a gombok alatti üres szegély: attól még nincs görgetés, ahogy a
+    // PicasaPyban sem (680 px-es ablak, kijelölt célpont).
+    viewport-height: panel.y + panel.height > self.height + 4px
+        ? panel.y + panel.height + 6px : self.height;
     interactive: false;
     changed viewport-height => {
         self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));

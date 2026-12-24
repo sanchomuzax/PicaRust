@@ -223,6 +223,10 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
         p.kezelo.utem(&p.app);
         let gorgetve = p.rajzol();
         let gorgetve_hely = doboz_a_keprol(&gorgetve)?;
+        assert_eq!(
+            gorgetve_hely, rust_hely,
+            "a panel görgetése nem mozdítja el a hisztogramdobozt"
+        );
         let cim_gorgetve = kepek_osszevetese(
             &cimsav_sarkok_nelkul(&doboz_kepbol(&gorgetve, gorgetve_hely)),
             &cim_elotte,
@@ -270,6 +274,11 @@ fn videonal_a_szerkesztopanel_rejtve_van_es_a_hisztogramdoboz_marad() -> Result<
         p.app.set_nezo_aktualis_video(true);
         let videonal = p.rajzol();
         let video_hely = doboz_a_keprol(&videonal)?;
+        assert_eq!(
+            video_hely,
+            doboz_a_keprol(&fotonal)?,
+            "videónál a hisztogramdoboz a helyén marad"
+        );
         assert_eq!(
             nem_hatter(&panel_resz(&videonal)),
             0,
@@ -322,6 +331,11 @@ fn a_jobb_kameraoszlop_nem_tordel_csak_a_vegen_rovidul() -> Result<(), String> {
         }
         let kep = p.rajzol();
         let doboz_hely = doboz_a_keprol(&kep)?;
+        let py_hely = picasapy_doboz_geometria(680)?;
+        assert!(
+            doboz_hely.0.abs_diff(py_hely.0) <= 3 && doboz_hely.1.abs_diff(py_hely.1) <= 3,
+            "a doboz mért helye {doboz_hely:?} egyezzen a PicasaPyval ({py_hely:?})"
+        );
         // A kamerasáv a dobozban (13, 82)-nél kezdődik, a sorok 1 képponttal lejjebb, 15
         // képpontonként követik egymást: a második sor a sáv 16-29. sora.
         let masodik_sor = |x: u32, szel: u32| {

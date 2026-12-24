@@ -3,7 +3,8 @@
 Használat:
 
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-      python3 crates/pr-app/tests/hisztogram_alacsony_picasapy.py \
+      "$HOME/Documents/PicasaPy/.venv/bin/python" \
+      crates/pr-app/tests/hisztogram_alacsony_picasapy.py \
       --picasapy "$HOME/.local/share/picarust-merce/picasapy" \
       --munka .tmp/hisztogram-alacsony-munka \
       --kimenet crates/pr-app/referencia/picasapy-hisztogram-alacsony
@@ -83,6 +84,18 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
                     f"{magassag} {round(sarok.x())} {round(sarok.y())} "
                     f"{round(doboz.property('width'))} {round(doboz.property('height'))}\n"
                 )
+
+        # A Retusálás kerete: alacsony ablakban üresen, magas ablakban kijelölt célpontnál.
+        panel.setProperty("activeTab", 0)
+        panel.setProperty("retouchActive", True)
+        for magassag, celpont in ((429, False), (500, False), (680, True)):
+            panel.setProperty("retouchPatchPending", celpont)
+            ablak.resize(1000, magassag)
+            hp.varj(qt_app, lambda m=magassag: round(ablak.height()) == m, f"magasság {magassag}")
+            kep = racs._var_allando_kepre(qt_app, ablak)
+            cel_kep = kimenet / f"picasapy-retusalas-{magassag}-{'celpont' if celpont else 'ures'}.png"
+            if not kep.save(str(cel_kep)):
+                raise RuntimeError(f"a kép nem menthető: {cel_kep}")
     finally:
         state.controller.shutdown()
         state.screen_capture_controller.shutdown()
