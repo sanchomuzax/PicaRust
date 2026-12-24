@@ -145,7 +145,7 @@ impl Pad {
         self.kep().get_pixel(x, y).0
     }
 
-    /// A sorszámadik cella mentett képének mappája.
+    /// Az adott sorszámú cella mentett képének mappája.
     fn cella_mappaja(&self, sorszam: usize) -> Result<String, String> {
         self.proba
             .app
