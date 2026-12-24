@@ -43,7 +43,10 @@ fn a_csuszka_huzasa_utan_a_doboz_gorbeje_frissul_716() -> Result<(), String> {
         let _ = feloldas_ki.send(());
         proba.varj("a húzás utáni görbe a dobozban frissül", |p| {
             p.kezelo.szerkeszto.borrow().render_kesz()
-                && hisztogram_pixelei(p).is_ok_and(|pixelek| pixelek != eredeti_gorbe)
+                && hisztogram_pixelei(p).is_ok_and(|pixelek| {
+                    pixelek != eredeti_gorbe
+                        && lathato_kep_gorbeje(p).is_ok_and(|vart| vart == pixelek)
+                })
         })?;
         assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
 

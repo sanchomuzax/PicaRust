@@ -122,6 +122,22 @@ struct SorAllapot {
     zarva: bool,
 }
 
+/// Egy görbe kérése: a kirajzolt kép fotója, verziója és lánca.
+struct GorbeKeres {
+    id: usize,
+    verzio: u64,
+    eredeti: Elonezet,
+    lanc: String,
+    crop: Option<String>,
+}
+
+/// Egyszerre egy görbe számolódik; mögötte csak a legfrissebb kérés vár (#716).
+#[derive(Default)]
+struct GorbeSor {
+    fut: bool,
+    varakozo: Option<GorbeKeres>,
+}
+
 /// A render szálak közös sora.
 pub(super) struct RenderSor {
     allapot: Mutex<SorAllapot>,
@@ -136,6 +152,7 @@ pub(super) struct RenderSor {
     pub(super) kepernyo_meret_cache: KepernyoMeretCache,
     /// A görbe fájlból dekódolt forrásának gyorstára (#716).
     gorbe_forras: Mutex<Option<(GorbeForrasKulcs, Elonezet)>>,
+    gorbe_sor: Mutex<GorbeSor>,
     #[cfg(test)]
     kapuk: Mutex<VecDeque<(Receiver<()>, Sender<()>)>>,
     /// A görbe számolása előtti tesztkapu (#716).
@@ -174,6 +191,7 @@ impl RenderSor {
             tar_gorbe: Arc::new(Reszeredmenyek::uj(128 * 1024 * 1024)),
             kepernyo_meret_cache: KepernyoMeretCache::default(),
             gorbe_forras: Mutex::new(None),
+            gorbe_sor: Mutex::new(GorbeSor::default()),
             #[cfg(test)]
             kapuk: Mutex::new(VecDeque::new()),
             #[cfg(test)]
@@ -316,43 +334,87 @@ impl RenderSor {
                     });
                 }
                 // a kész kép azonnal kimegy, hogy csúszka és korong húzásakor ne várjon a
-                // görbe forrásán futó láncra; az elavult görbét a felület eldobja (#716)
+                // görbe forrásán futó láncra (#716)
                 if !kuld(Ok(kep), figyelmeztetes) {
                     return false;
                 }
-                if megszakit() {
-                    return true;
-                }
-                #[cfg(test)]
-                if let Some((feloldas, elert)) = self
-                    .gorbe_kapuk
-                    .lock()
-                    .ok()
-                    .and_then(|mut kapuk| kapuk.pop_front())
-                {
-                    let _ = elert.send(());
-                    let _ = feloldas.recv();
-                }
-                if megszakit() {
-                    return true;
-                }
-                match self.gorbe(&eredeti, &lanc, crop.as_deref(), &megszakit) {
-                    Some(gorbe) if !megszakit() => self
-                        .eredmeny_ki
-                        .send(Eredmeny::SzerkesztettGorbe { id, verzio, gorbe })
-                        .is_ok(),
-                    _ => true,
-                }
+                self.gorbe_kerese(GorbeKeres {
+                    id,
+                    verzio,
+                    eredeti,
+                    lanc,
+                    crop,
+                })
             }
             Err(_) => kuld(Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()), None),
+        }
+    }
+
+    fn gorbe_zar(&self) -> MutexGuard<'_, GorbeSor> {
+        self.gorbe_sor
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A kirajzolt kép görbéje. Az elkezdett görbét az újabb húzási lépés nem szakítja meg, így a
+    /// doboz folyamatos húzásnál is követi a képet; utána a legfrissebb kérés következik, ezért a
+    /// végén mindig az utolsó kép görbéje marad. Hamis, ha már nincs kinek küldeni.
+    fn gorbe_kerese(&self, keres: GorbeKeres) -> bool {
+        {
+            let mut sor = self.gorbe_zar();
+            if sor.varakozo.as_ref().map_or(0, |regi| regi.verzio) < keres.verzio {
+                sor.varakozo = Some(keres);
+            }
+            if sor.fut {
+                return true;
+            }
+            sor.fut = true;
+        }
+        loop {
+            let keres = {
+                let mut sor = self.gorbe_zar();
+                let Some(keres) = sor.varakozo.take() else {
+                    sor.fut = false;
+                    return true;
+                };
+                keres
+            };
+            #[cfg(test)]
+            if let Some((feloldas, elert)) = self
+                .gorbe_kapuk
+                .lock()
+                .ok()
+                .and_then(|mut kapuk| kapuk.pop_front())
+            {
+                let _ = elert.send(());
+                let _ = feloldas.recv();
+            }
+            let GorbeKeres { id, verzio, .. } = keres;
+            // csak másik kép kérése teszi feleslegessé
+            let megszakit = || {
+                let sor = self.gorbe_zar();
+                sor.varakozo.as_ref().is_some_and(|uj| uj.id != id)
+            };
+            let gorbe = self.gorbe(
+                &keres.eredeti,
+                &keres.lanc,
+                keres.crop.as_deref(),
+                &megszakit,
+            );
+            let Some(gorbe) = gorbe else { continue };
+            let eredmeny = Eredmeny::SzerkesztettGorbe { id, verzio, gorbe };
+            if self.eredmeny_ki.send(eredmeny).is_err() {
+                self.gorbe_zar().fut = false;
+                return false;
+            }
         }
     }
 
     /// A hisztogram görbéje minden előnézeti kérésnél újraszámolódik, ahogy a PicasaPy élő
     /// előnézete minden `register` hívásnál (`edit_preview.py`). A forrása a fotó fájlból
     /// dekódolt, legfeljebb 2560 képpontos (`fullres` láncnál teljes) kép, nem a képterülethez
-    /// kicsinyített eredeti, így az ablak méretétől független (#716). `None`, ha a kérés közben
-    /// elavult vagy a számolás összeomlott: a szál ekkor is él tovább.
+    /// kicsinyített eredeti, így az ablak méretétől független (#716). `None`, ha közben
+    /// másik kép jött vagy a számolás összeomlott: a szál ekkor is él tovább.
     fn gorbe(
         &self,
         eredeti: &Elonezet,

@@ -96,10 +96,11 @@ impl From<Arc<RgbImage>> for Elonezet {
 }
 
 impl super::Szerkeszto {
-    /// A külön érkező görbe csak a nyitott kép legutóbb kirajzolt verziójáé lehet (#716).
+    /// A külön érkező görbe a nyitott kép egy már kirajzolt verziójáé lehet; a görbék sorrendben
+    /// jönnek, így húzás közben a doboz a képet követi (#716).
     pub(crate) fn gorbe_ervenyes(&self, kep_id: usize, verzio: u64) -> bool {
         self.kep_id == Some(kep_id)
             && verzio > self.betoltes_verzio
-            && verzio == self.kirajzolt_verzio
+            && verzio <= self.kirajzolt_verzio
     }
 }

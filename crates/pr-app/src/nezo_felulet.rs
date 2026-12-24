@@ -759,22 +759,7 @@ pub(super) fn bekot_visszahivasok(
                 }
                 true
             } else {
-                match muvelet.as_str() {
-                    "enhance" | "autolight" | "autocolor" => {
-                        szerkeszto.effekt_alkalmazasa(muvelet.as_str())
-                    }
-                    "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
-                    "finom-szin-palca" => szerkeszto.finom_szin_palca(),
-                    "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
-                        &mut szerkeszto,
-                        app.global::<EffektAllapot>().get_ful(),
-                        ertek as i32,
-                        muvelet == "effekt-shift",
-                    ),
-                    "undo" => szerkeszto.visszavonas(),
-                    "redo" => szerkeszto.ujra(),
-                    _ => false,
-                }
+                szerkeszto_mentes::csempe_muvelet(&app, &mut szerkeszto, muvelet.as_str(), ertek)
             };
             if szerkeszto.effekt_piszkozat_aktiv() {
                 // a beállítópanel piszkozata csak előnézet, a lánc mentése az Alkalmazáskor jön (#550)

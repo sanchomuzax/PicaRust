@@ -683,10 +683,10 @@ fn a_gorbe_panikja_utan_a_render_szal_el_es_a_kovetkezo_kep_elkeszul_716() -> Re
     Ok(())
 }
 
-/// A kész kép a görbe számolása előtt kimegy, és közben érkező újabb
-/// kérésnél a régi görbe nem jelenik meg (#716).
+/// A kész kép nem vár a görbére, az újabb kérés pedig nem dobja el az elkezdett
+/// görbét: húzás közben a doboz követi a képet, a végén az utolsó görbéje marad (#716).
 #[test]
-fn a_kep_a_gorbe_elott_megy_ki_es_a_regi_gorbe_nem_jelenik_meg_716() -> Result<(), String> {
+fn a_kep_a_gorbe_elott_megy_ki_es_huzas_kozben_a_gorbe_nem_all_meg_716() -> Result<(), String> {
     let (munkas, be, _tar) = sajat_munkas();
     let (feloldas_ki, feloldas_be) = mpsc::channel();
     let (elert_ki, elert_be) = mpsc::channel();
@@ -709,10 +709,8 @@ fn a_kep_a_gorbe_elott_megy_ki_es_a_regi_gorbe_nem_jelenik_meg_716() -> Result<(
     elert_be
         .recv_timeout(VARAKOZAS)
         .map_err(|hiba| format!("a görbe nem ért a kapuhoz: {hiba}"))?;
-    // közben újabb kérés érkezik, a régi görbe elavul
+    // közben újabb kérés érkezik: a képe a még álló görbe mellett is megjön
     munkas.render(0, 2, kep([60, 40, 20]), "bw=1;".to_owned(), None);
-    let _ = feloldas_ki.send(());
-    // a következő eredmények az új kérés képe és görbéje, régi görbe nélkül
     match be.recv_timeout(VARAKOZAS) {
         Ok(Eredmeny::SzerkesztoKep {
             verzio: 2,
@@ -722,10 +720,14 @@ fn a_kep_a_gorbe_elott_megy_ki_es_a_regi_gorbe_nem_jelenik_meg_716() -> Result<(
         Ok(_) => return Err("nem az új kép érkezett görbe nélkül".to_owned()),
         Err(hiba) => return Err(format!("nem érkezett az új kép: {hiba}")),
     }
-    match be.recv_timeout(VARAKOZAS) {
-        Ok(Eredmeny::SzerkesztettGorbe { verzio: 2, .. }) => {}
-        Ok(_) => return Err("a régi görbe vagy más eredmény érkezett".to_owned()),
-        Err(hiba) => return Err(format!("nem érkezett az új görbe: {hiba}")),
+    let _ = feloldas_ki.send(());
+    // az elkezdett görbe is kimegy, és utána az utolsó képé
+    for vart in [1, 2] {
+        match be.recv_timeout(VARAKOZAS) {
+            Ok(Eredmeny::SzerkesztettGorbe { verzio, .. }) if verzio == vart => {}
+            Ok(_) => return Err(format!("nem a(z) {vart}. görbe érkezett")),
+            Err(hiba) => return Err(format!("nem érkezett a(z) {vart}. görbe: {hiba}")),
+        }
     }
     Ok(())
 }
