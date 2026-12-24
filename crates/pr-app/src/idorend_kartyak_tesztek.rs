@@ -4,6 +4,7 @@
 //! mellette álló táblába; itt ugyanaz a képtár épül fel, és a PicaRust teljes útja olvassa be.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
@@ -88,6 +89,9 @@ fn hexabol(szoveg: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
+/// Példányonként más mappa: két próba azonos névvel se törölje egymás alól az indexet (#772).
+static SORSZAM: AtomicU64 = AtomicU64::new(0);
+
 /// A lemezre épített mintaképtár; eldobáskor törlődik.
 pub(crate) struct Mintakeptar {
     pub alap: PathBuf,
@@ -107,12 +111,13 @@ pub(crate) fn oldalsav_sorai(
 
 impl Mintakeptar {
     pub(crate) fn uj(nev: &str) -> Result<Self, String> {
+        let sorszam = SORSZAM.fetch_add(1, Ordering::Relaxed);
         let alap = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
             .ok_or("nem található a munkafa gyökere")?
             .join(".tmp")
-            .join(format!("pr-380-{nev}-{}", std::process::id()));
+            .join(format!("pr-380-{nev}-{}-{sorszam}", std::process::id()));
         if alap.exists() {
             std::fs::remove_dir_all(&alap).map_err(|h| h.to_string())?;
         }
@@ -285,6 +290,44 @@ fn az_index_datuma_a_kartyakbol_az_ini_datumot_es_a_rejtett_kepet_kihagyja() -> 
     assert_eq!(napja("a_nyaralas").as_deref(), Some("2025-06-14"));
     assert_eq!(napja("b_kert").as_deref(), Some("2024-03-02"));
     assert_eq!(napja("Nyári album").as_deref(), Some("2019-01-10"));
+    Ok(())
+}
+
+#[test]
+fn az_azonos_nevu_mintakeptarak_nem_osztoznak_a_mappan_772() -> Result<(), String> {
+    let elso = Mintakeptar::uj("egyutt")?;
+    let masodik = Mintakeptar::uj("egyutt")?;
+    assert_ne!(elso.alap, masodik.alap, "közös ideiglenes mappa");
+    drop(masodik);
+    assert!(
+        elso.gyoker.join("a_nyaralas").join("n1.jpg").is_file(),
+        "a másik próba takarítása elvitte a képtárat"
+    );
+    Ok(())
+}
+
+/// A jegy hibáját kiváltó helyzet: két szál egyszerre építi és törli az azonos nevű
+/// mintaképtárat. Közös mappánál az egyik törlése a másik indexmegnyitása alá esik
+/// (`disk I/O error`), és a lista az album rögzített dátuma nélkül jön (#772).
+#[test]
+fn parhuzamos_azonos_nevu_mintakeptarak_albumdatuma_megmarad_772() -> Result<(), String> {
+    let szalak: Vec<_> = (0..2)
+        .map(|szal| {
+            std::thread::spawn(move || -> Result<(), String> {
+                for kor in 0..50 {
+                    let minta = Mintakeptar::uj("parhuzamos")
+                        .map_err(|hiba| format!("{szal}. szál, {kor}. kör: {hiba}"))?;
+                    if minta.albumok.albumdatum("nyar").is_none() {
+                        return Err(format!("{szal}. szál, {kor}. kör: nincs albumdátum"));
+                    }
+                }
+                Ok(())
+            })
+        })
+        .collect();
+    for szal in szalak {
+        szal.join().map_err(|_| "a próbaszál pánikolt")??;
+    }
     Ok(())
 }
 

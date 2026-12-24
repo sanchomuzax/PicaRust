@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pr_index::{
@@ -18,6 +19,8 @@ use crate::{index_sor, naplo, oldalsav};
 
 #[path = "albumok_olvasas_feldolgozott.rs"]
 mod feldolgozott;
+#[path = "albumok_olvasas_megnyitas.rs"]
+mod megnyitas;
 
 #[cfg(test)]
 std::thread_local! {
@@ -90,6 +93,8 @@ pub(crate) struct AlbumForras {
     fuggoben: bool,
     sikertelen: u8,
     index_elmaradt: bool,
+    /// A legutóbbi sikeres indexolvasás időadatai: a tartaléklista ezeket viszi tovább.
+    utolso_idok: Arc<albumlista::Kepidok>,
     utolso_index_frissult: bool,
     olvasatlan_potlas_jelentendo: bool,
     fuggoben_ujabb_kep_mentes_elakadt: HashSet<PathBuf>,
@@ -113,6 +118,7 @@ impl AlbumForras {
             fuggoben: false,
             sikertelen: 0,
             index_elmaradt: false,
+            utolso_idok: Arc::default(),
             utolso_index_frissult: false,
             olvasatlan_potlas_jelentendo: false,
             fuggoben_ujabb_kep_mentes_elakadt: HashSet::new(),
@@ -144,6 +150,7 @@ impl AlbumForras {
                 naplo(&format!("index-frissitesi hiba, visszaeses: {hiba}"));
                 self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
                 let (lista, csillagos) = index_nelkul(mappak);
+                let lista = self.utolso_idokkal(lista, mappak);
                 (
                     IndexEredmeny {
                         sorok: oldalsav::rendezesi_sorok_mappakbol(mappak),
@@ -163,6 +170,9 @@ impl AlbumForras {
         } = eredmeny;
         self.index_elmaradt = !index_frissult;
         self.utolso_index_frissult = index_frissult;
+        if index_frissult {
+            self.utolso_idok = lista.kepidok();
+        }
         self.csillagos = csillagos.clone();
         self.rejtett_mappak = lista.rejtett_mappak().clone();
         self.indulo_olvasatlan = olvasatlan;
@@ -238,7 +248,7 @@ impl AlbumForras {
                 let mut rejtett = rejtett_mappak_az_ini_bol(mappak);
                 rejtett.extend(self.rejtett_mappak.intersection(&jelenlegi).cloned());
                 let (lista, csillagos) = index_nelkul_mappakkal(mappak, rejtett);
-                (lista, csillagos, false)
+                (self.utolso_idokkal(lista, mappak), csillagos, false)
             }
         };
         self.fuggoben = false;
@@ -246,6 +256,7 @@ impl AlbumForras {
         self.index_elmaradt = !index_frissult;
         self.utolso_index_frissult = index_frissult;
         if index_frissult {
+            self.utolso_idok = lista.kepidok();
             self.indexhiba_varakozas = INDEX_PROBA_VARAKOZAS_KEZDETI;
             self.kovetkezo_indexproba = None;
         } else {
@@ -256,6 +267,11 @@ impl AlbumForras {
         Some(lista)
     }
 
+    fn utolso_idokkal(&self, lista: AlbumLista, mappak: &[Mappa]) -> AlbumLista {
+        let kepek = mappak.iter().flat_map(|mappa| &mappa.fotok);
+        lista.korabbi_idokkal(&self.utolso_idok, kepek.map(|foto| foto.ut.as_path()))
+    }
+
     pub(crate) fn csillagos_kepek(&self) -> HashSet<PathBuf> {
         self.csillagos.clone()
     }
@@ -263,7 +279,7 @@ impl AlbumForras {
     fn indexbol(&mut self, mappak: &[Mappa]) -> Result<IndexEredmeny, Hiba> {
         // az őr az index lezárása után enged tovább
         let _sor = index_sor::sorra_var(&self.index_ut);
-        let mut index = Index::megnyit(&self.index_ut)?;
+        let mut index = megnyitas::megnyit(&self.index_ut)?;
         let (mut fuggoben_olvasott, pillanat) =
             crate::olvasatlan_torles::fuggoben_olvasott_pillanatfelvetel(&self.index_ut);
         let fuggoben_mappak: HashSet<PathBuf> = fuggoben_olvasott
@@ -745,3 +761,7 @@ mod tesztek;
 #[cfg(test)]
 #[path = "albumok_olvasas_664_tesztek.rs"]
 mod tesztek_664;
+
+#[cfg(test)]
+#[path = "albumok_olvasas_772_tesztek.rs"]
+mod tesztek_772;
