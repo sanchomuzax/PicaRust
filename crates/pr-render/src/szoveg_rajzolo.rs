@@ -101,6 +101,14 @@ fn fedezet_hozzaad(sor: &mut [f32], szel: usize, x0: f64, x1: f64, suly: f32) {
     }
 }
 
+/// A szakasz egyik tengely menti, `sugar`-ral bővített képpont-tartománya a képen
+/// belül; `None`, ha a szakasz ezen a tengelyen teljesen a képen kívül van.
+fn kepen_beluli(a: f64, b: f64, sugar: f64, meret: usize) -> Option<(usize, usize)> {
+    let min = ((a.min(b) - sugar).floor() as isize).max(0);
+    let max = ((a.max(b) + sugar).ceil() as isize).min(meret as isize - 1);
+    (min <= max).then_some((min as usize, max as usize))
+}
+
 fn korvonal_raszter(
     sokszogek: &[Vec<(f64, f64)>],
     szel: usize,
@@ -118,13 +126,14 @@ fn korvonal_raszter(
         for i in 0..n {
             let (ax, ay) = poli[i];
             let (bx, by) = poli[(i + 1) % n];
-            let min_x = ((ax.min(bx) - sugar).floor() as isize).max(0) as usize;
-            let max_x = ((ax.max(bx) + sugar).ceil() as isize).min(szel as isize - 1) as usize;
-            let min_y = ((ay.min(by) - sugar).floor() as isize).max(0) as usize;
-            let max_y = ((ay.max(by) + sugar).ceil() as isize).min(mag as isize - 1) as usize;
-            if min_x > max_x || min_y > max_y {
+            // A teljesen a képen kívüli szakasz tartománya üres; negatív határból előjel
+            // nélküli szám lenne, és a ciklus gyakorlatilag nem érne véget.
+            let Some((min_x, max_x)) = kepen_beluli(ax, bx, sugar, szel) else {
                 continue;
-            }
+            };
+            let Some((min_y, max_y)) = kepen_beluli(ay, by, sugar, mag) else {
+                continue;
+            };
             let dx = bx - ax;
             let dy = by - ay;
             let l2 = dx * dx + dy * dy;
@@ -450,5 +459,28 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         doboz_mag,
         forgatott_szel,
         forgatott_mag,
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::{kepen_beluli, korvonal_raszter};
+
+    #[test]
+    fn tdd751_a_kepen_kivuli_szakasz_tartomanya_ures() {
+        // a bal vagy a felső szél előtt: ebből lett a véget nem érő ciklus
+        assert_eq!(kepen_beluli(-30.0, -20.0, 1.5, 10), None);
+        assert_eq!(kepen_beluli(20.0, 30.0, 1.5, 10), None);
+        assert_eq!(kepen_beluli(-3.0, 2.0, 1.5, 10), Some((0, 4)));
+        assert_eq!(kepen_beluli(8.0, 30.0, 1.5, 10), Some((6, 9)));
+    }
+
+    #[test]
+    fn tdd751_a_kepen_tulnyulo_betu_korvonala_csak_a_belso_reszt_rajzolja() {
+        let kint = vec![(-30.0, -30.0), (-20.0, -30.0), (-20.0, -20.0)];
+        let bent = vec![(3.0, 3.0), (6.0, 3.0), (6.0, 6.0)];
+        let egyutt = korvonal_raszter(&[kint, bent.clone()], 10, 10, 0.5);
+        assert_eq!(egyutt, korvonal_raszter(&[bent], 10, 10, 0.5));
+        assert!(egyutt.iter().any(|alfa| *alfa > 0.0));
     }
 }

@@ -37,6 +37,18 @@ struct SzovegAllapotRust {
     felirat_atvetel_kihagyva: bool,
 }
 
+impl SzovegAllapotRust {
+    /// A fotó mostani blokkjai: az épp mentés alatt álló lista, ha ehhez a fotóhoz
+    /// van ilyen, különben a lemezről olvasott. A panel ebből nyílik, és az Alkalmaz
+    /// is ebbe ír, különben a mentés alatti második Alkalmaz megkettőzné a feliratot.
+    fn mostani_blokkok(&self) -> &[SzovegBlokk] {
+        match &self.fuggoben {
+            Some((ut, _, blokkok)) if Some(ut.as_path()) == self.foto.as_deref() => blokkok,
+            _ => &self.blokkok,
+        }
+    }
+}
+
 thread_local! {
     static SZOVEG: RefCell<SzovegAllapotRust> = RefCell::new(SzovegAllapotRust::default());
 }
@@ -349,12 +361,7 @@ pub(super) fn esemeny(
                         ..SzovegAllapotRust::default()
                     };
                 }
-                let sajat_fuggo = a
-                    .fuggoben
-                    .as_ref()
-                    .filter(|(ut, _, _)| Some(ut.as_path()) == a.foto.as_deref())
-                    .map(|(_, _, blokkok)| blokkok.clone());
-                let forras = sajat_fuggo.unwrap_or_else(|| a.blokkok.clone());
+                let forras = a.mostani_blokkok().to_vec();
                 // `textactive=0` mellett is az első blokk töltődik be, ahogy a
                 // PicasaPy teszi; az Alkalmaz ezt írja felül.
                 a.piszkozat = Piszkozat::elso_blokkbol(&forras);
@@ -437,7 +444,7 @@ pub(super) fn esemeny(
                 );
                 let piszkozat = SZOVEG.with(|allapot| {
                     let mut a = allapot.borrow_mut();
-                    let uj_blokkok = a.piszkozat.alkalmazva(&a.blokkok);
+                    let uj_blokkok = a.piszkozat.alkalmazva(a.mostani_blokkok());
                     a.fuggoben = Some((foto.ut.clone(), sorszam, uj_blokkok));
                     a.piszkozat.clone()
                 });
@@ -602,5 +609,30 @@ pub(super) fn esemeny(
             Some(false)
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    #[test]
+    fn tdd751_mentes_alatti_masodik_alkalmaz_nem_kettozi_meg_a_feliratot() {
+        let lemezen = SzovegBlokk::uj("Regi".to_owned(), 0.2, 0.2);
+        let fuggo = SzovegBlokk::uj("Elso".to_owned(), 0.2, 0.2);
+        let mut a = SzovegAllapotRust {
+            foto: Some(PathBuf::from("/kepek/a.png")),
+            blokkok: vec![lemezen.clone()],
+            fuggoben: Some((PathBuf::from("/kepek/a.png"), 1, vec![fuggo])),
+            ..SzovegAllapotRust::default()
+        };
+        a.piszkozat = Piszkozat::elso_blokkbol(a.mostani_blokkok());
+        a.piszkozat.tartalom = "Masodik".to_owned();
+        let uj = a.piszkozat.alkalmazva(a.mostani_blokkok());
+        let tartalmak: Vec<&str> = uj.iter().map(|b| b.tartalom.as_str()).collect();
+        assert_eq!(tartalmak, ["Masodik"]);
+        // másik fotó függő mentése nem számít
+        a.foto = Some(PathBuf::from("/kepek/b.png"));
+        assert_eq!(a.mostani_blokkok()[0].tartalom, lemezen.tartalom);
     }
 }
