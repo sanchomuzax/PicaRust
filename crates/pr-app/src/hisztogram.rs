@@ -738,6 +738,7 @@ mod tesztek {
                     assert_eq!((megnyitas_sorszam, &kuldott), (7, &foto));
                     kamera = Some((bal, jobb));
                 }
+                Eredmeny::SzovegBetoltes { .. } => {}
                 _ => return Err("váratlan eredmény a megnyitásból".to_owned()),
             }
         }
