@@ -281,7 +281,7 @@ fn a_kiurult_meglevo_mappa_a_figyelo_masodik_kore_utan_is_kijelolt_marad_735() -
         "a kiürült, meglévő mappa a figyelő második köre után is kijelölt marad"
     );
 
-    // Közvetlen egységpróba is a második körre: volt_aktiv=false mellett is tartja, ha is_dir()
+    // Közvetlen egységpróba is a második körre: korábban nem aktív mappánál is tartja, ha a mappa létezik
     let (ki, be) = mpsc::channel();
     let jelzo = Arc::new(OlvasasJelzo::default());
     jelzo.aktiv_mappa_beallit(Some(b.clone()));

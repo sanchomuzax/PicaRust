@@ -340,12 +340,24 @@ fn utvonal_kodol(ut: &str) -> String {
         .iter()
         .fold(ut.to_owned(), |s, (a, b)| s.replace(*a, b))
 }
+/// Helyben írja át az oldalsáv sorait. Ha egy megmaradó sor fajtája vagy a nézet (`uj_nezet`)
+/// változik, a sor más elemekből áll: ilyenkor teljes csere kell, mert a Slint 1.14 a rajzolás
+/// közben eldobott feltételes elemtől leáll ("RefCell already borrowed", #735).
 pub(super) fn lista_frissit(
     lista: &slint::VecModel<crate::MappaElem>,
     elemek: Vec<crate::MappaElem>,
+    uj_nezet: bool,
     ugyanaz: impl Fn(&crate::MappaElem, &crate::MappaElem) -> bool,
 ) {
     let kozos = elemek.len().min(lista.row_count());
+    let mas_felepites = elemek
+        .iter()
+        .zip(lista.iter())
+        .any(|(uj, regi)| uj.fajta != regi.fajta);
+    if uj_nezet || mas_felepites {
+        lista.set_vec(elemek);
+        return;
+    }
     for (index, elem) in elemek.iter().take(kozos).enumerate() {
         if !lista
             .row_data(index)

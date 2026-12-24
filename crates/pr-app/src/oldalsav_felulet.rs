@@ -189,7 +189,8 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn szinkronizal(&self, app: &AppWindow) {
-        self.lista_frissit(self.modell.slint_elemek(&self.boritok));
+        let uj_nezet = app.get_fa_nezet() != self.modell.fa_nezet();
+        self.lista_frissit(self.modell.slint_elemek(&self.boritok), uj_nezet);
         app.set_mappafejlec(SharedString::from(self.modell.fejlec_szoveg()));
         app.set_mappa_db(i32::try_from(self.modell.mappa_db()).unwrap_or(i32::MAX));
         app.set_fa_nezet(self.modell.fa_nezet());
@@ -199,10 +200,10 @@ impl OldalsavKezelo {
         self.albumok.szinkronizal(app);
     }
 
-    /// Azonos sorszámnál csak a megváltozott sorokat írja át: a teljes csere eldobná a
+    /// Csak a megváltozott sorokat írja át: a teljes csere eldobná a
     /// sorelemeket, és velük a folyamatban lévő dupla kattintást is.
-    fn lista_frissit(&self, elemek: Vec<MappaElem>) {
-        aktiv::lista_frissit(&self.lista, elemek, ugyanaz_a_sor);
+    fn lista_frissit(&self, elemek: Vec<MappaElem>, uj_nezet: bool) {
+        aktiv::lista_frissit(&self.lista, elemek, uj_nezet, ugyanaz_a_sor);
     }
 
     pub(super) fn alkalmaz_indulo_beallitas(&mut self, app: &AppWindow, indulo: InduloBeallitas) {
