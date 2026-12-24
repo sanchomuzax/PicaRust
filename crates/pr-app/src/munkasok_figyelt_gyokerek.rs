@@ -242,8 +242,12 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = FigyeloEmlek::uj(ismert);
-    indit_figyeloszalat(move || {
+    indit_figyeloszalat_jelzovel(move |jelzo| {
+        let volt_aktiv = jelzo
+            .aktiv_mappa()
+            .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
+        picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
         let frissites = albumok.as_mut().and_then(|forras| {
             forras.frissites(&elozo, valtozott).map(|lista| {
                 (

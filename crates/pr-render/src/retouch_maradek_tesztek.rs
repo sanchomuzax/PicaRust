@@ -1,5 +1,6 @@
 //! A Retusálás maradék esetei a futtatott PicasaPy kimenetéhez (#740):
-//! nagy ecset (100, 300, 600 képpont) valódi fotón futásidővel, nagy ecset
+//! nagy ecset (100, 300, 600 képpont) valódi fotón futásidővel, a teljes
+//! fotós foltterület pixelpontos összevetése, forrásszéli ecset, nagy ecset
 //! az oldalak közepén, két képpont széles befoglaló, hármas és négyes
 //! sugár. A várt értékeket és a fotót a
 //! `referencia/picasapy-retouch/maradek_merese.py` állítja elő.
@@ -59,6 +60,31 @@ struct Eset<'a> {
     vart: Vec<u8>,
 }
 
+fn foto_vart(nev: &str) -> Option<Vec<&'static [u8]>> {
+    Some(match nev {
+        "foto_r100" => vec![include_bytes!(
+            "../../pr-app/referencia/picasapy-retouch/foto_r100_picasapy.png"
+        )],
+        "foto_r300" => vec![include_bytes!(
+            "../../pr-app/referencia/picasapy-retouch/foto_r300_picasapy.png"
+        )],
+        "foto_r600" => vec![
+            include_bytes!("../../pr-app/referencia/picasapy-retouch/foto_r600_0_picasapy.png"),
+            include_bytes!("../../pr-app/referencia/picasapy-retouch/foto_r600_1_picasapy.png"),
+        ],
+        "foto_r300_jobb_szel" => vec![include_bytes!(
+            "../../pr-app/referencia/picasapy-retouch/foto_r300_jobb_szel_picasapy.png"
+        )],
+        "foto_r100_forras_szel" => vec![include_bytes!(
+            "../../pr-app/referencia/picasapy-retouch/foto_r100_forras_szel_picasapy.png"
+        )],
+        "foto_r300_forras_szel" => vec![include_bytes!(
+            "../../pr-app/referencia/picasapy-retouch/foto_r300_forras_szel_picasapy.png"
+        )],
+        _ => return None,
+    })
+}
+
 fn beolvas(sor: &str) -> Option<Eset<'_>> {
     let mut mezok = sor.split(' ');
     let foto = mezok.next()? == "foto";
@@ -71,9 +97,16 @@ fn beolvas(sor: &str) -> Option<Eset<'_>> {
     let lepes = mezok.next()?.parse().ok()?;
     let hatar = mezok.next()?.parse().ok()?;
     let hexa = mezok.next()?;
-    let vart = (0..hexa.len() / 2)
-        .map(|i| u8::from_str_radix(&hexa[2 * i..2 * i + 2], 16).ok())
-        .collect::<Option<Vec<u8>>>()?;
+    let vart = if foto {
+        if hexa != "png" && hexa != "png2" {
+            return None;
+        }
+        Vec::new()
+    } else {
+        (0..hexa.len() / 2)
+            .map(|i| u8::from_str_radix(&hexa[2 * i..2 * i + 2], 16).ok())
+            .collect::<Option<Vec<u8>>>()?
+    };
     Some(Eset {
         foto,
         nev,
@@ -92,7 +125,23 @@ fn merd(eset: &Eset<'_>, kep: &RgbImage) -> Result<Vec<String>, String> {
     let eredmeny = crate::alkalmaz(&lanc, kep).map_err(|hiba| format!("{hiba:?}"))?;
     let ido = kezdet.elapsed().as_secs_f64();
     let [x0, y0, x1, y1] = eset.doboz;
-    let mut vart = eset.vart.iter();
+    let vart_kep = if eset.foto {
+        let pngk = foto_vart(eset.nev)
+            .ok_or_else(|| format!("{}: hiányzó PicasaPy-fotóreferencia", eset.nev))?;
+        let mut vart = Vec::new();
+        for png in pngk {
+            vart.extend(
+                image::load_from_memory(png)
+                    .map_err(|hiba| format!("{}: hibás PicasaPy-fotóreferencia: {hiba}", eset.nev))?
+                    .to_rgb8()
+                    .into_raw(),
+            );
+        }
+        vart
+    } else {
+        eset.vart.clone()
+    };
+    let mut vart = vart_kep.iter();
     let (mut legnagyobb, mut osszeg, mut darab) = (0_u8, 0_u64, 0_u64);
     for y in (y0..=y1).step_by(eset.lepes) {
         for x in (x0..=x1).step_by(eset.lepes) {
@@ -155,7 +204,11 @@ fn futtat(fotok: bool) -> Result<(), String> {
             futott += 1;
         }
     }
-    assert!(futott >= 4, "kevés eset: {futott}");
+    let minimum = if fotok { 6 } else { 8 };
+    assert!(
+        futott >= minimum,
+        "kevés eset: {futott}, elvárt legalább {minimum}"
+    );
     assert!(hibak.is_empty(), "{}", hibak.join("\n"));
     Ok(())
 }

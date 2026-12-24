@@ -40,20 +40,46 @@ export component SzovegReteg inherits Rectangle {
     callback esemeny(string, float);
 
     // A Szöveg eszköz: kattintás a képre helyet ad, a gépelés élő
-    // előnézetként látszik; mentés után a felirat a nézőben marad.
+    // előnézetként látszik; mentés után a felirat a nézőben marad. A feliratra
+    // kattintva az lesz a kijelölt: a találat az elforgatott doboz szerint dől
+    // el, ezért itt a Rust keresi meg, nem feliratonkénti terület.
     if root.eszkoz-nyitva: TouchArea {
         x: root.festett-x;
         y: root.festett-y;
         width: root.festett-szel;
         height: root.festett-mag;
         mouse-cursor: MouseCursor.text;
+        property <int> talalt: -1;
+        property <float> kezdo-x: 0; property <float> kezdo-y: 0;
+        property <length> kezdo-eger-x: 0px; property <length> kezdo-eger-y: 0px;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.talalt = SzovegAllapot.talalat(self.mouse-x / 1px, self.mouse-y / 1px,
+                    self.width / 1px, self.height / 1px);
+                self.kezdo-x = SzovegAllapot.x; self.kezdo-y = SzovegAllapot.y;
+                self.kezdo-eger-x = self.mouse-x; self.kezdo-eger-y = self.mouse-y;
+            }
+        }
+        // elforgatott kijelölt feliratnál a széle innen húzható
+        moved => {
+            if (self.pressed && self.talalt == -3 && root.forgatott) {
+                root.esemeny("text-mozgatas-x",
+                    self.kezdo-x + (self.mouse-x - self.kezdo-eger-x) / self.width);
+                root.esemeny("text-mozgatas-y",
+                    self.kezdo-y + (self.mouse-y - self.kezdo-eger-y) / self.height);
+            }
+        }
         clicked => {
-            SzovegAllapot.x = self.mouse-x / self.width;
-            SzovegAllapot.y = self.mouse-y / self.height;
-            SzovegAllapot.van-hely = true;
-            SzovegAllapot.torolve = false;
-            root.esemeny("text-hely-y", SzovegAllapot.y);
-            root.esemeny("text-hely-x", SzovegAllapot.x);
+            if (self.talalt >= 0) {
+                root.esemeny("text-kijeloles", self.talalt);
+            } else if (self.talalt == -1) {
+                SzovegAllapot.x = self.mouse-x / self.width;
+                SzovegAllapot.y = self.mouse-y / self.height;
+                SzovegAllapot.van-hely = true;
+                SzovegAllapot.torolve = false;
+                root.esemeny("text-hely-y", SzovegAllapot.y);
+                root.esemeny("text-hely-x", SzovegAllapot.x);
+            }
             bevitel.focus();
         }
     }
@@ -114,18 +140,28 @@ export component SzovegReteg inherits Rectangle {
         ? self.horgony-y + (self.rajz.eltolas-y + self.rajz.kep.height * 0.5) * 1px
         : self.doboz-teto + self.doboz-mag * 0.5px;
 
-    // A vastag szerkesztőkeret a beírt szöveg körül (nem vágódik le, és nem
-    // fog kattintást).
-    if root.eszkoz-nyitva && SzovegAllapot.van-hely && SzovegAllapot.tartalom != "": Image {
-        source: SzovegAllapot.keret-render(root.doboz-szel, root.doboz-mag,
-            SzovegAllapot.forgatas,
-            SzovegAllapot.kijelolt && SzovegAllapot.mentett && root.forgatott);
-        x: root.kozep-x - self.width / 2;
-        y: root.kozep-y - self.height / 2;
-        width: self.source.width * 1px;
-        height: self.source.height * 1px;
+    // A PicasaPy kerete a kijelöléshez képest a felirat saját tengelyén egy
+    // képponttal arrébb van, és ez az eltolás a felirattal együtt fordul.
+    property <length> keret-elt-x: root.forgatott ? cos(SzovegAllapot.forgatas * 1rad) * 1px : 0px;
+    property <length> keret-elt-y: root.forgatott ? sin(SzovegAllapot.forgatas * 1rad) * 1px : 0px;
+    // Egész képpontra a PicasaPy rajzához mérve: vízszintesen lefelé,
+    // függőlegesen a legközelebbire (fél képpontnál lefelé).
+    pure function hely-x(hely: length) -> length {
+        return floor(hely / 1px + 0.01) * 1px;
     }
-    // A képre írt szöveg és a kattintási területe a kép szélén levágódik.
+    pure function hely-y(hely: length) -> length {
+        return floor(hely / 1px + 0.49) * 1px;
+    }
+    // Az állva rajzolt kijelölés és keret a szokásos kerekítést tartja.
+    pure function kepontra-x(hely: length) -> length {
+        return root.forgatott ? root.hely-x(hely) : round(hely / 1px) * 1px;
+    }
+    pure function kepontra-y(hely: length) -> length {
+        return root.forgatott ? root.hely-y(hely) : round(hely / 1px) * 1px;
+    }
+
+    // A mentett blokkok a nézőben és a panel mellett is látszanak; a kijelölt
+    // helyett a piszkozat rajzolódik (a Rust szűri). A kép szélén levágódnak.
     Rectangle {
         x: root.festett-x;
         y: root.festett-y;
@@ -133,18 +169,6 @@ export component SzovegReteg inherits Rectangle {
         height: root.festett-mag;
         clip: true;
 
-        // A piszkozat (forgatva is) látható betűire kattintva a beírás folytatódik,
-        // nem kerül máshová a felirat.
-        if root.eszkoz-nyitva && root.piszkozat-latszik && SzovegAllapot.tartalom != "": TouchArea {
-            x: root.kozep-x - self.width / 2 - root.festett-x;
-            y: root.kozep-y - self.height / 2 - root.festett-y;
-            width: max(16px, root.rajz.forgatott-szel * 1px + 12px);
-            height: max(16px, root.rajz.forgatott-mag * 1px + 12px);
-            mouse-cursor: MouseCursor.text;
-            clicked => { bevitel.focus(); }
-        }
-        // A mentett blokkok a nézőben és a panel mellett is látszanak;
-        // a kijelölt helyett a piszkozat rajzolódik (a Rust szűri).
         for blokk in SzovegAllapot.blokkok: Rectangle {
             property <float> betu-px: max(1.0, round(blokk.meret * (root.festett-mag / 1px) / 360.0));
             property <SzovegRenderEredmeny> rajz: SzovegAllapot.szoveg-render(
@@ -182,18 +206,41 @@ export component SzovegReteg inherits Rectangle {
                 height: parent.rajz.kep.height * 1px;
                 source: parent.rajz.kep;
             }
-            // A mentett feliratra kattintva az lesz a kijelölt, ahogy a
-            // PicasaPy találati területe; új felirat nem készül.
-            if root.eszkoz-nyitva && blokk.tartalom != "": TouchArea {
-                x: -6px; y: -6px;
-                width: max(16px, parent.width + 12px); height: parent.height + 12px;
-                mouse-cursor: MouseCursor.text;
-                clicked => {
-                    root.esemeny("text-kijeloles", blokk.index);
-                    bevitel.focus();
-                }
-            }
         }
+    }
+    property <bool> kijeloles-latszik: root.eszkoz-nyitva && SzovegAllapot.van-hely
+        && SzovegAllapot.kijelolt && SzovegAllapot.mentett;
+    // A PicasaPy a kijelölést, a korongot és a fogantyút a szöveg szélességéhez
+    // méretezi, a szerkesztőkeretnél 2 képponttal keskenyebbre.
+    property <float> szoveg-szel: max(0, root.doboz-szel - 2);
+    property <length> kijeloles-kozep-x: root.forgatott ? root.kozep-x
+        : root.doboz-bal + root.szoveg-szel * 0.5px;
+    // A felirat alatt a PicasaPy rétegei: kék kijelölés és forgatókorong,
+    // fölötte a vastag szerkesztőkeret (nem vágódik le, és nem fog kattintást).
+    // Egész képpontra téve: törtpontról a kép átméretezve rajzolódna.
+    if root.kijeloles-latszik: Image {
+        source: SzovegAllapot.kijeloles-render(root.szoveg-szel, root.doboz-mag,
+            SzovegAllapot.forgatas);
+        x: root.kepontra-x(root.kijeloles-kozep-x - self.width / 2);
+        y: root.kepontra-y(root.kozep-y - self.height / 2);
+        width: self.source.width * 1px;
+        height: self.source.height * 1px;
+    }
+    if root.eszkoz-nyitva && SzovegAllapot.van-hely && SzovegAllapot.tartalom != "": Image {
+        source: SzovegAllapot.keret-render(root.doboz-szel, root.doboz-mag,
+            SzovegAllapot.forgatas);
+        x: root.kepontra-x(root.kozep-x + root.keret-elt-x - self.width / 2);
+        y: root.kepontra-y(root.kozep-y + root.keret-elt-y - self.height / 2);
+        width: self.source.width * 1px;
+        height: self.source.height * 1px;
+    }
+    // A képre írt szöveg a kép szélén levágódik.
+    Rectangle {
+        x: root.festett-x;
+        y: root.festett-y;
+        width: root.festett-szel;
+        height: root.festett-mag;
+        clip: true;
 
         if root.piszkozat-latszik && root.rajz.kep.width > 0: Image {
             x: root.horgony-x + root.rajz.eltolas-x * 1px - root.festett-x;
@@ -218,10 +265,14 @@ export component SzovegReteg inherits Rectangle {
             property <length> eltolas-x: SzovegAllapot.forgatas != 0 ? 0px
                 : SzovegAllapot.igazitas == 1 ? -root.rajz.doboz-szel * 0.5px
                 : SzovegAllapot.igazitas == 2 ? -root.rajz.doboz-szel * 1px : 0px;
-            x: root.horgony-x + self.eltolas-x - root.festett-x;
-            y: root.horgony-y - root.festett-y;
-            width: max(2px, root.rajz.doboz-szel * 1px + 4px);
-            height: max(self.betu * 1.4, root.rajz.doboz-mag * 1px + 4px);
+            // elforgatva az álló mező nem fogja a kattintást: a kép sarkának
+            // egyetlen képpontja. Kívülre nem tehető, mert a Slint a nem
+            // látszó mezőtől elveszi a billentyűzetet.
+            x: root.forgatott ? 0px : root.horgony-x + self.eltolas-x - root.festett-x;
+            y: root.forgatott ? 0px : root.horgony-y - root.festett-y;
+            width: root.forgatott ? 1px : max(2px, root.rajz.doboz-szel * 1px + 4px);
+            height: root.forgatott ? 1px
+                : max(self.betu * 1.4, root.rajz.doboz-mag * 1px + 4px);
             single-line: false;
             wrap: no-wrap;
             text <=> SzovegAllapot.tartalom;
@@ -237,17 +288,15 @@ export component SzovegReteg inherits Rectangle {
             }
         }
     }
-    // A kijelölt felirat kerete a PicasaPy színével, húzással mozgatható; az új
-    // helyzet az Alkalmaz után íródik az inibe, a Mégse a mozgatást is visszavonja.
-    if SzovegAllapot.kijelolt && SzovegAllapot.van-hely && root.eszkoz-nyitva: Rectangle {
+    // Az álló kijelölt felirat széle húzással mozgatható; az új helyzet az
+    // Alkalmaz után íródik az inibe, a Mégse a mozgatást is visszavonja.
+    // (Elforgatva a fenti kattintási terület végzi a húzást.)
+    if SzovegAllapot.kijelolt && SzovegAllapot.van-hely && root.eszkoz-nyitva && !root.forgatott: Rectangle {
         x: root.doboz-bal - 6px;
         y: root.doboz-teto - 6px;
         width: max(16px, root.doboz-szel * 1px + 12px);
         height: root.doboz-mag * 1px + 12px;
-        // elforgatva a kék keret a szerkesztőkeret képével fordul; kikapcsolt
-        // feliratnál (`textactive=0`) a PicasaPy nem rajzol kijelölést
-        border-width: root.forgatott || !SzovegAllapot.mentett ? 0px : 1px;
-        border-color: #4a90e2; background: #00000000;
+        background: #00000000;
         KeretSav {
             x: 0px; y: 0px; width: parent.width; height: 6px;
             keret-x: parent.x; keret-y: parent.y;
@@ -271,6 +320,45 @@ export component SzovegReteg inherits Rectangle {
             keret-x: parent.x; keret-y: parent.y;
             festett-szel: root.festett-szel; festett-mag: root.festett-mag;
             esemeny(e, v) => { root.esemeny(e, v); }
+        }
+    }
+    // A PicasaPy forgatófogantyúja a kijelölt feliraton, 81 képpontra a
+    // közepétől a felirat irányában; legfelül, hogy semmi ne takarja.
+    if root.kijeloles-latszik: Image {
+        source: SzovegAllapot.fogantyu-kep(SzovegAllapot.forgatas);
+        x: root.hely-x(root.kijeloles-kozep-x - self.width / 2);
+        y: root.hely-y(root.kozep-y - self.height / 2);
+        width: self.source.width * 1px;
+        height: self.source.height * 1px;
+    }
+    if root.kijeloles-latszik: TouchArea {
+        width: 24px;
+        height: 24px;
+        x: root.kijeloles-kozep-x + 81px * cos(SzovegAllapot.forgatas * 1rad) - 12px;
+        y: root.kozep-y + 81px * sin(SzovegAllapot.forgatas * 1rad) - 12px;
+        mouse-cursor: MouseCursor.grab;
+        // a megfogáskori közép marad a forgatás középpontja
+        property <length> forgas-x: 0px; property <length> forgas-y: 0px;
+        property <float> kezdo-szog: 0; property <float> kezdo-forgatas: 0;
+        property <bool> forgat: false;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                self.forgat = event.button == PointerEventButton.left;
+                if (self.forgat) {
+                    self.forgas-x = root.kijeloles-kozep-x; self.forgas-y = root.kozep-y;
+                    self.kezdo-szog = atan2((self.y + self.mouse-y - self.forgas-y) / 1px,
+                        (self.x + self.mouse-x - self.forgas-x) / 1px) / 1rad;
+                    self.kezdo-forgatas = SzovegAllapot.forgatas;
+                    SzovegAllapot.forgatas-kezdet(root.festett-szel / 1px, root.festett-mag / 1px);
+                }
+            }
+        }
+        moved => {
+            if (self.pressed && self.forgat) {
+                SzovegAllapot.forgatas-huzas(self.kezdo-forgatas - self.kezdo-szog
+                    + atan2((self.y + self.mouse-y - self.forgas-y) / 1px,
+                        (self.x + self.mouse-x - self.forgas-x) / 1px) / 1rad);
+            }
         }
     }
 }
