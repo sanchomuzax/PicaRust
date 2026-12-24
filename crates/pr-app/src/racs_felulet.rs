@@ -20,7 +20,7 @@ use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
-use csoport::{csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
+use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -104,20 +104,6 @@ pub(super) fn bekot_visszahivasok(
     app.on_fejlec_csillagozottak(move || {
         let _ = csillag_ki.send(FeluletiEsemeny::CsillagozottakKijelolese);
     });
-}
-
-/// A görgetősáv album-ugró gombja: a rácsot a szomszédos mappa fejlécéhez viszi.
-fn album_ugras(app: &AppWindow, allapot: &RefCell<Allapot>, lefele: bool) {
-    let (gorgetes, magassag) = (app.get_gorgetes(), app.get_racs_magassag());
-    let cel = {
-        let a = allapot.borrow();
-        let kepsor = a.sor_magassag();
-        elrendezes::album_ugras_sora(&a.sorok, gorgetes, kepsor, lefele)
-            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, kepsor))
-    };
-    if let Some(y) = cel {
-        app.set_gorgetes(y);
-    }
 }
 
 /// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.

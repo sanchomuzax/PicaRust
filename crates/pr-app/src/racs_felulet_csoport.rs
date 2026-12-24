@@ -1,7 +1,25 @@
-//! A rács csoportjainak kép- és sorszámfeloldása.
+//! A rács csoportjainak kép- és sorszámfeloldása, és az ugrás közöttük.
 
+use std::cell::RefCell;
+
+use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::Allapot;
+use crate::AppWindow;
+
+/// A görgetősáv album-ugró gombja: a rácsot a szomszédos mappa fejlécéhez viszi.
+pub(super) fn album_ugras(app: &AppWindow, allapot: &RefCell<Allapot>, lefele: bool) {
+    let (gorgetes, magassag) = (app.get_gorgetes(), app.get_racs_magassag());
+    let cel = {
+        let a = allapot.borrow();
+        let kepsor = a.sor_magassag();
+        elrendezes::album_ugras_sora(&a.sorok, gorgetes, kepsor, lefele)
+            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, kepsor))
+    };
+    if let Some(y) = cel {
+        app.set_gorgetes(y);
+    }
+}
 
 /// A rács azon mappaszakasza, amelyben az adott sorszámú kép áll.
 pub(super) fn mappa_a_kepnel(allapot: &Allapot, id: usize) -> Option<usize> {
