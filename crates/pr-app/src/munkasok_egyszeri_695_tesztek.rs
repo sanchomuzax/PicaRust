@@ -389,3 +389,87 @@ fn az_ures_egyszeri_mappat_a_figyelo_csak_egyszer_jarja_be_695() -> Result<(), S
     assert!(matches!(be.try_recv(), Err(mpsc::TryRecvError::Empty)));
     Ok(())
 }
+
+/// 747 L2: a parancssori gyökér fölött futás közben egyszerre állított mappa saját képei is
+/// beolvasódnak, nem csak a gyökér már ismert képei számítanak.
+#[test]
+fn a_gyoker_folott_egyszerre_allitott_mappa_kepei_beolvasodnak_747() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let alap = e.gyoker.parent().ok_or("nincs szülő")?.to_path_buf();
+    let masik = alap.join("masik/kep.jpg");
+    iras(&masik, b"kep")?;
+    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &[], &[]);
+    scanlista_allapot(&e, std::slice::from_ref(&alap), &[], &[])?;
+
+    let (ki, _be) = mpsc::channel();
+    let mut emlek = FigyeloEmlek::default();
+    let kor = |elozo: &mut Vec<Mappa>, emlek: &mut FigyeloEmlek| {
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, elozo, emlek, &ki)
+    };
+    assert_eq!(kor(&mut elozo, &mut emlek), Some(true));
+    let kepek = kepek_utjai(&elozo);
+    assert!(kepek.contains(&masik), "a szülő saját képe hiányzik");
+    assert!(kepek.contains(&e.gyoker.join("marad/a.jpg")));
+    // a következő, változatlan kör nem olvassa újra
+    let kesobbi = alap.join("masik/kesobbi.jpg");
+    iras(&kesobbi, b"uj")?;
+    assert_eq!(kor(&mut elozo, &mut emlek), Some(false));
+    assert!(!kepek_utjai(&elozo).contains(&kesobbi));
+    Ok(())
+}
+
+/// 747 L2: a már beolvasott egyszeri mappa fölött később egyszerre állított mappa saját képei is
+/// beolvasódnak.
+#[test]
+fn az_egymasba_agyazott_egyszeri_mappa_sajat_kepei_beolvasodnak_747() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let belso = e.kulso.join("marad");
+    scanlista_allapot(&e, std::slice::from_ref(&belso), &[], &[])?;
+    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &[szoveg(&belso)], &[]);
+    let (ki, _be) = mpsc::channel();
+    let mut emlek = FigyeloEmlek::default();
+    let kor = |elozo: &mut Vec<Mappa>, emlek: &mut FigyeloEmlek| {
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, elozo, emlek, &ki)
+    };
+    assert_eq!(kor(&mut elozo, &mut emlek), Some(false));
+
+    scanlista_allapot(&e, &[e.kulso.clone(), belso], &[], &[])?;
+    assert_eq!(kor(&mut elozo, &mut emlek), Some(true));
+    let kepek = kepek_utjai(&elozo);
+    assert!(kepek.contains(&e.kulso.join("marad/f.jpg")));
+    assert!(
+        kepek.contains(&e.kulso.join("kizart/g.jpg")),
+        "a külső mappa saját képe hiányzik"
+    );
+    Ok(())
+}
+
+/// 747 L3 és L11: a csak mentett másolat önmagában nem indít újraolvasást, de a következő
+/// változás körében megjelenik, átnevezés nélkül is.
+#[test]
+fn a_csak_mentett_masolat_a_valtozas_koreben_megjelenik_747() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let (e, egyszeri, mut elozo) = egyszeri_elrendezes(&temp, &["regi.jpg"])?;
+    let (ki, _be) = mpsc::channel();
+    let mut emlek = FigyeloEmlek::default();
+    let kor = |elozo: &mut Vec<Mappa>, emlek: &mut FigyeloEmlek| {
+        mappafigyelo_lepes_gyorstarral(&e.gyoker, &e.gyorstar, elozo, emlek, &ki)
+    };
+    assert_eq!(kor(&mut elozo, &mut emlek), Some(false));
+
+    let masolat = egyszeri.join("regi-001.jpg");
+    iras(&masolat, b"masolat")?;
+    assert_eq!(kor(&mut elozo, &mut emlek), Some(false));
+    assert!(!kepek_utjai(&elozo).contains(&masolat));
+
+    iras(&e.gyoker.join("marad/uj.jpg"), b"uj")?;
+    assert_eq!(kor(&mut elozo, &mut emlek), Some(true));
+    assert!(
+        kepek_utjai(&elozo).contains(&masolat),
+        "a mentett másolat hiányzik"
+    );
+    assert!(kepek_utjai(&elozo).contains(&egyszeri.join("regi.jpg")));
+    Ok(())
+}
