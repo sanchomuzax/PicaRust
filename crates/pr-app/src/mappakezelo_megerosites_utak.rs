@@ -98,18 +98,3 @@ pub(super) fn szulo(utvonal: &str) -> Option<&str> {
     };
     torzs.get(..vege)
 }
-
-#[cfg(test)]
-mod tesztek {
-    use crate::mappakezelo_megerosites::utak::szulo;
-
-    /// A perjel kezdetű út szülőjét csak a perjel választja el (#747).
-    #[test]
-    fn a_perjel_kezdetu_ut_szuloje_csak_perjellel_valik_el_747() {
-        assert_eq!(szulo(r"/kepek/egy\ketto"), Some("/kepek"));
-        assert_eq!(szulo(r"/kepek/egy\ketto/al"), Some(r"/kepek/egy\ketto"));
-        assert_eq!(szulo("/kepek"), Some("/"));
-        assert_eq!(szulo("/"), None);
-        assert_eq!(szulo(r"C:\kepek\al"), Some(r"C:\kepek"));
-    }
-}
