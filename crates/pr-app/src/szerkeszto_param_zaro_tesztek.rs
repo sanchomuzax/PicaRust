@@ -123,6 +123,7 @@ fn kepmeretbol_szerkeszto() -> Szerkeszto {
         kep: Arc::new(RgbImage::from_pixel(800, 600, Rgb([120, 80, 40]))),
         arany: 4.0 / 3.0,
         forras_meret: (800, 600),
+        foto: None,
     };
     assert!(szerkeszto.kep_betoltve_vagassal(1, String::new(), None, None, eredeti,));
     szerkeszto

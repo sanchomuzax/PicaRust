@@ -6,6 +6,17 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.91.0] - 2026-12-24
+
+- A szerkesztett kép hisztogramja az ablak méretétől függetlenül ugyanaz, és a kép megjelenése nem vár rá. (#716)
+- Az exportálás Automatikus minősége a forrás egyedi kvantálási tábláit és színmintavételezését (4:4:4, 4:2:2, 4:2:0) is változatlanul viszi tovább, a Normál, Minimális és Egyéni fokozat 4:2:0-val exportál. (#786)
+- Az exportált képek metaadatai a PicasaPy szerint frissülnek, beleértve az XMP létrehozását és szűrését, a 300 képpont fölötti bélyegképet és a felhasználó által állított dátum átvitelét (#787).
+
+## [0.90.0] - 2026-12-24
+
+- A Vörösszem eszköz lapozás után nyitva marad, videón nem takarja a képet, fájlváltozáskor eltűnnek a régi kijelölések, és a lenyomás közben elcsúszó filmszalag nem nyit meg másik képet (#715).
+- Az exportált képre a vízjel a PicasaPy szerinti helyen, méretben és színnel kerül fel. (#785)
+
 ## [0.89.0] - 2026-12-24
 
 - Alacsony ablakban a Finomhangolás és a Retusálás vezérlői nem csúsznak a hisztogramdoboz alá, a Retusálás gombjai az egérkerékkel érhetők el. (#691)

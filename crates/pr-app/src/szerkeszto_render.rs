@@ -15,7 +15,7 @@ use pr_thumbs::belyegkep::Pixelek;
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 #[cfg(test)]
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(test)]
 use std::sync::mpsc::Receiver;
@@ -29,6 +29,9 @@ const ALAP_SZALAK: usize = 2;
 const LEGTOBB_SZAL: usize = 4;
 /// A többletszál ennyi tétlenség után kilép.
 const TOBBLET_TURELEM: Duration = Duration::from_secs(5);
+
+/// A görbe forrása gyorstár kulcsa: út, módosítás ideje, méret, teljes felbontás (#716).
+type GorbeForrasKulcs = (std::path::PathBuf, Option<std::time::SystemTime>, u64, bool);
 
 pub(super) struct RenderMunka {
     pub(super) id: usize,
@@ -119,6 +122,25 @@ struct SorAllapot {
     zarva: bool,
 }
 
+/// Egy görbe kérése: a kirajzolt kép fotója, verziója és lánca.
+struct GorbeKeres {
+    id: usize,
+    verzio: u64,
+    eredeti: Elonezet,
+    lanc: String,
+    crop: Option<String>,
+}
+
+/// Egyszerre egy görbe számolódik; mögötte csak a legfrissebb kérés vár (#716).
+#[derive(Default)]
+struct GorbeSor {
+    fut: bool,
+    /// A legnagyobb verzió, amelyre már kértek görbét: a késve befejeződő régebbi kép
+    /// görbéje nem írhatja felül az újabbét.
+    legutobb: u64,
+    varakozo: Option<GorbeKeres>,
+}
+
 /// A render szálak közös sora.
 pub(super) struct RenderSor {
     allapot: Mutex<SorAllapot>,
@@ -128,9 +150,20 @@ pub(super) struct RenderSor {
     eredmeny_ki: Sender<Eredmeny>,
     tar_teljes: Arc<Reszeredmenyek>,
     tar_kepernyo: Arc<Reszeredmenyek>,
+    /// A görbe saját tára (#716): a két előnézeti tárat nem üríti.
+    tar_gorbe: Arc<Reszeredmenyek>,
     pub(super) kepernyo_meret_cache: KepernyoMeretCache,
+    /// A görbe fájlból dekódolt forrásának gyorstára (#716).
+    gorbe_forras: Mutex<Option<(GorbeForrasKulcs, Elonezet)>>,
+    gorbe_sor: Mutex<GorbeSor>,
     #[cfg(test)]
     kapuk: Mutex<VecDeque<(Receiver<()>, Sender<()>)>>,
+    /// A görbe számolása előtti tesztkapu (#716).
+    #[cfg(test)]
+    gorbe_kapuk: Mutex<VecDeque<(Receiver<()>, Sender<()>)>>,
+    /// Próbához: a következő görbeszámolás összeomlik (#716).
+    #[cfg(test)]
+    gorbe_osszeomlas: AtomicBool,
     #[cfg(test)]
     elkeszult: Mutex<Vec<RenderBefejezve>>,
 }
@@ -158,9 +191,16 @@ impl RenderSor {
             eredmeny_ki,
             tar_teljes,
             tar_kepernyo,
+            tar_gorbe: Arc::new(Reszeredmenyek::uj(128 * 1024 * 1024)),
             kepernyo_meret_cache: KepernyoMeretCache::default(),
+            gorbe_forras: Mutex::new(None),
+            gorbe_sor: Mutex::new(GorbeSor::default()),
             #[cfg(test)]
             kapuk: Mutex::new(VecDeque::new()),
+            #[cfg(test)]
+            gorbe_kapuk: Mutex::new(VecDeque::new()),
+            #[cfg(test)]
+            gorbe_osszeomlas: AtomicBool::new(false),
             #[cfg(test)]
             elkeszult: Mutex::new(Vec::new()),
         })
@@ -268,8 +308,17 @@ impl RenderSor {
                 &megszakit,
             )
         }));
+        // a görbe nem jár a képpel: külön eredményben megy utána (#716)
         let kuld = |kep, figyelmeztetes| {
-            crate::hisztogram::elonezet_kuldese(&self.eredmeny_ki, id, verzio, kep, figyelmeztetes)
+            self.eredmeny_ki
+                .send(Eredmeny::SzerkesztoKep {
+                    id,
+                    verzio,
+                    kep,
+                    figyelmeztetes,
+                    hisztogram: None,
+                })
+                .is_ok()
         };
         match szamolas {
             // elavult: az újabb kérés képe jön helyette
@@ -287,12 +336,168 @@ impl RenderSor {
                         meret: Some((kep.szel, kep.mag)),
                     });
                 }
-                // a kép és a rá vonatkozó üzenet együtt megy: az üzenet nélküli, sikeres kép
-                // után a felület leveszi a korábbi előnézeti üzenetet a hibasávról
-                kuld(Ok(kep), figyelmeztetes)
+                // a kész kép azonnal kimegy, hogy csúszka és korong húzásakor ne várjon a
+                // görbe forrásán futó láncra (#716)
+                if !kuld(Ok(kep), figyelmeztetes) {
+                    return false;
+                }
+                self.gorbe_kerese(GorbeKeres {
+                    id,
+                    verzio,
+                    eredeti,
+                    lanc,
+                    crop,
+                })
             }
             Err(_) => kuld(Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()), None),
         }
+    }
+
+    fn gorbe_zar(&self) -> MutexGuard<'_, GorbeSor> {
+        self.gorbe_sor
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A kirajzolt kép görbéje. Az elkezdett görbét az újabb húzási lépés nem szakítja meg, így a
+    /// doboz folyamatos húzásnál is követi a képet; utána a legfrissebb kérés következik, ezért a
+    /// végén mindig az utolsó kép görbéje marad. Hamis, ha már nincs kinek küldeni.
+    fn gorbe_kerese(&self, keres: GorbeKeres) -> bool {
+        {
+            let mut sor = self.gorbe_zar();
+            if keres.verzio <= sor.legutobb {
+                return true;
+            }
+            sor.legutobb = keres.verzio;
+            sor.varakozo = Some(keres);
+            if sor.fut {
+                return true;
+            }
+            sor.fut = true;
+        }
+        loop {
+            let keres = {
+                let mut sor = self.gorbe_zar();
+                let Some(keres) = sor.varakozo.take() else {
+                    sor.fut = false;
+                    return true;
+                };
+                keres
+            };
+            #[cfg(test)]
+            if let Some((feloldas, elert)) = self
+                .gorbe_kapuk
+                .lock()
+                .ok()
+                .and_then(|mut kapuk| kapuk.pop_front())
+            {
+                let _ = elert.send(());
+                let _ = feloldas.recv();
+            }
+            let GorbeKeres { id, verzio, .. } = keres;
+            // csak másik kép kérése teszi feleslegessé
+            let megszakit = || {
+                let sor = self.gorbe_zar();
+                sor.varakozo.as_ref().is_some_and(|uj| uj.id != id)
+            };
+            let gorbe = self.gorbe(
+                &keres.eredeti,
+                &keres.lanc,
+                keres.crop.as_deref(),
+                &megszakit,
+            );
+            let Some(gorbe) = gorbe else { continue };
+            let eredmeny = Eredmeny::SzerkesztettGorbe { id, verzio, gorbe };
+            if self.eredmeny_ki.send(eredmeny).is_err() {
+                self.gorbe_zar().fut = false;
+                return false;
+            }
+        }
+    }
+
+    /// A hisztogram görbéje minden előnézeti kérésnél újraszámolódik, ahogy a PicasaPy élő
+    /// előnézete minden `register` hívásnál (`edit_preview.py`). A forrása a fotó fájlból
+    /// dekódolt, legfeljebb 2560 képpontos (`fullres` láncnál teljes) kép, nem a képterülethez
+    /// kicsinyített eredeti, így az ablak méretétől független (#716). `None`, ha közben
+    /// másik kép jött vagy a számolás összeomlott: a szál ekkor is él tovább.
+    fn gorbe(
+        &self,
+        eredeti: &Elonezet,
+        lanc: &str,
+        crop: Option<&str>,
+        megszakit: &dyn Fn() -> bool,
+    ) -> Option<Pixelek> {
+        catch_unwind(AssertUnwindSafe(|| {
+            self.gorbe_szamolasa(eredeti, lanc, crop, megszakit)
+        }))
+        .ok()
+        .flatten()
+    }
+
+    /// A lánc a görbe saját tárából fut, így a két előnézeti tár állapotait nem szorítja ki.
+    fn gorbe_szamolasa(
+        &self,
+        eredeti: &Elonezet,
+        lanc: &str,
+        crop: Option<&str>,
+        megszakit: &dyn Fn() -> bool,
+    ) -> Option<Pixelek> {
+        #[cfg(test)]
+        assert!(
+            !self.gorbe_osszeomlas.swap(false, Ordering::SeqCst),
+            "próbához kért összeomlás"
+        );
+        let kep = match self.gorbe_forrasa(eredeti, lanc, crop) {
+            Some(forras) => {
+                let szamolt = szerkeszto_tar::szamol(
+                    &self.tar_gorbe,
+                    &forras.kep,
+                    lanc,
+                    crop,
+                    forras.arany,
+                    megszakit,
+                )?;
+                Pixelek::from((*szamolt.kep).clone())
+            }
+            // olvashatatlan forrásnál a PicasaPy üres görbét ad (`EMPTY_HISTOGRAM`)
+            None => Pixelek {
+                szel: 0,
+                mag: 0,
+                rgb: Vec::new(),
+            },
+        };
+        Some(crate::hisztogram::Hisztogram::szamol(&kep).kep())
+    }
+
+    /// A görbe forrása; `None`, ha a fotó fájlja nem dekódolható. Fájl nélküli képnél az
+    /// eredeti a forrás.
+    fn gorbe_forrasa(
+        &self,
+        eredeti: &Elonezet,
+        lanc: &str,
+        crop: Option<&str>,
+    ) -> Option<Elonezet> {
+        let doboz = crate::munkasok::gorbe_doboz(lanc, crop);
+        let Some(foto) = &eredeti.foto else {
+            return Some(eredeti.kepernyo_mereture(doboz.0, doboz.1));
+        };
+        // a módosítás ideje és a méret is a kulcsban: ugyanarra az útra írt új kép nem kapja a
+        // régi forrás görbéjét; metaadat nélkül nincs gyorstár, csak dekódolás
+        let kulcs = std::fs::metadata(foto).ok().map(|adat| {
+            let teljes = doboz.0 == u32::MAX;
+            (foto.clone(), adat.modified().ok(), adat.len(), teljes)
+        });
+        if let (Some(kulcs), Ok(tarolt)) = (&kulcs, self.gorbe_forras.lock()) {
+            if let Some((_, forras)) = tarolt.as_ref().filter(|(regi, _)| regi == kulcs) {
+                return Some(forras.clone());
+            }
+        }
+        // a dekódolás nem a zár alatt fut
+        let forras = crate::munkasok::dekodolt_forras(foto, doboz).ok()?;
+        if let (Some(kulcs), Ok(mut tarolt)) = (kulcs, self.gorbe_forras.lock()) {
+            *tarolt = Some((kulcs, forras.clone()));
+        }
+        Some(forras)
     }
 
     #[cfg(test)]
@@ -300,6 +505,18 @@ impl RenderSor {
         if let Ok(mut kapuk) = self.kapuk.lock() {
             kapuk.push_back((feloldas, elert));
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn teszt_gorbe_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
+        if let Ok(mut kapuk) = self.gorbe_kapuk.lock() {
+            kapuk.push_back((feloldas, elert));
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn teszt_gorbe_osszeomlast_ker(&self) {
+        self.gorbe_osszeomlas.store(true, Ordering::SeqCst);
     }
 
     #[cfg(test)]
