@@ -4,10 +4,10 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use slint::{ComponentHandle, Image, Model};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use super::{kijelolt_fotok, DuplikatumKezelo};
-use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumKep};
+use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep};
 use crate::kijeloles::Kijeloles;
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
@@ -44,6 +44,75 @@ impl DuplikatumKezelo {
                     sor.kepek.set_row_data(j, uj);
                 }
             }
+        }
+    }
+
+    pub(super) fn slint_csoportok_frissit(&mut self, app: &AppWindow) {
+        let belyegek = &self.belyegek;
+        let rovid_nevek = &mut self.rovid_nevek;
+        let sorok: Vec<DuplikatumCsoport> = self
+            .csoportok
+            .iter()
+            .map(|csoport| {
+                let kepek: Vec<DuplikatumKep> = csoport
+                    .utak
+                    .iter()
+                    .map(|ut| {
+                        let nev = ut
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        let belyegkep = belyegek.get(ut).cloned().unwrap_or_default();
+                        DuplikatumKep {
+                            ut: ut.to_string_lossy().into_owned().into(),
+                            // a hosszú név középen rövidül, mint a PicasaPy `ElideMiddle`-je
+                            nev: rovid_nevek.rovid(app, &nev).into(),
+                            belyegkep,
+                        }
+                    })
+                    .collect();
+                DuplikatumCsoport {
+                    cim: csoport.cim().into(),
+                    kivalasztott: i32::try_from(csoport.kivalasztott).unwrap_or(0),
+                    kepek: ModelRc::new(VecModel::from(kepek)),
+                }
+            })
+            .collect();
+        // helyben frissül: ugyanazok a képek ugyanabban a sorban maradnak, így a sor
+        // görgetése és a kattintás helye sem ugrik vissza; más képeknél új sor készül,
+        // hogy a rövidebb sor ne örökölje az előző görgetését
+        for (i, sor) in sorok.into_iter().enumerate() {
+            let regi = self.slint_csoportok.row_data(i);
+            let ugyanaz = regi.as_ref().is_some_and(|regi| {
+                regi.kepek.row_count() == sor.kepek.row_count()
+                    && (0..sor.kepek.row_count()).all(|j| {
+                        regi.kepek.row_data(j).map(|kep| kep.ut)
+                            == sor.kepek.row_data(j).map(|kep| kep.ut)
+                    })
+            });
+            if ugyanaz {
+                let regi = regi.expect("az ellenőrzés megtalálta");
+                for j in 0..sor.kepek.row_count() {
+                    if let Some(kep) = sor.kepek.row_data(j) {
+                        regi.kepek.set_row_data(j, kep);
+                    }
+                }
+                self.slint_csoportok.set_row_data(
+                    i,
+                    DuplikatumCsoport {
+                        kepek: regi.kepek,
+                        ..sor
+                    },
+                );
+            } else if regi.is_some() {
+                self.slint_csoportok.set_row_data(i, sor);
+            } else {
+                self.slint_csoportok.push(sor);
+            }
+        }
+        while self.slint_csoportok.row_count() > self.csoportok.len() {
+            self.slint_csoportok
+                .remove(self.slint_csoportok.row_count() - 1);
         }
     }
 }
