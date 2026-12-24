@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.95.0] - 2026-12-24
+
+- Ha egy kép nem kerülhet a Lomtárba (például hálózati vagy cserélhető meghajtón), a program a törlés előtt rákérdez a végleges törlésre, a kérdés a hibaablak bezárása után jelenik meg, és amíg kép vár rá, a törlés nem indítható újra (#722)
+
 ## [0.94.0] - 2026-12-24
 
 - A képre írt felirat egérrel forgatható a PicasaPy fogantyújával, az elforgatott feliratra kattintva is kijelölve marad, és az Alkalmaz a helyét és a szögét is elmenti. (#725)
