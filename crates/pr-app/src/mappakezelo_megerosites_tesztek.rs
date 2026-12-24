@@ -769,3 +769,14 @@ fn kulso_almodulok(forras: &str) -> Vec<String> {
     }
     eredmeny
 }
+
+/// A perjel kezdetű út szülőjét csak a perjel választja el (#747).
+#[test]
+fn a_perjel_kezdetu_ut_szuloje_csak_perjellel_valik_el_747() {
+    use super::utak::szulo;
+    assert_eq!(szulo(r"/kepek/egy\ketto"), Some("/kepek"));
+    assert_eq!(szulo(r"/kepek/egy\ketto/al"), Some(r"/kepek/egy\ketto"));
+    assert_eq!(szulo("/kepek"), Some("/"));
+    assert_eq!(szulo("/"), None);
+    assert_eq!(szulo(r"C:\kepek\al"), Some(r"C:\kepek"));
+}

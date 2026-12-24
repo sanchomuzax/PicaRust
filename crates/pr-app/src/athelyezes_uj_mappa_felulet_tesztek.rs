@@ -431,3 +431,84 @@ fn hibas_datumnal_az_ok_letiltott_a_honapneves_datum_elfogadott() -> Eredmeny {
     assert!(ini.starts_with("[Picasa]\r\ndate=45478.000000"), "{ini}");
     Ok(())
 }
+
+#[test]
+fn az_album_ablakaban_is_letiltott_ok_es_honapneves_datum() -> Eredmeny {
+    // az albumos út próbája (#687): ugyanaz az ablak album módban, valódi kattintással
+    let mut k = menus_kepernyo("uj-album-honapnev")?;
+    k.proba.kezelo.gyorstar = Some(k.tar.mappa("gyorstar")?);
+    let forras = k.forras.clone();
+    let pont = k.cella(&forras.join("b.jpg"))?;
+    k.kattint(pont, &[]);
+    k.menubol("menuFileNewAlbum");
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa);
+    assert!(k.mezok().get_album_mod(), "nem album módban nyílt az ablak");
+    k.gepel("Album honapnevvel");
+
+    let sotet = |k: &mut Kepernyo| {
+        k.rajzol()
+            .iter()
+            .enumerate()
+            .filter(|(hely, keppont)| {
+                let (x, y) = (hely % 1000, hely / 1000);
+                (602..687).contains(&x) && (460..484).contains(&y) && keppont.r < 100
+            })
+            .count()
+    };
+    assert!(
+        sotet(&mut k) > 0,
+        "érvényes dátumnál az OK felirata nem sötét"
+    );
+
+    k.valaszol(UJ_DATUM_MEZO);
+    k.ctrl("a");
+    k.gepel("2024. 02. 30.");
+    assert_eq!(sotet(&mut k), 0, "hibás dátumnál az OK nem halványult el");
+    k.valaszol(UJ_OK_GOMB);
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa, "hibás dátumnál az OK élt");
+
+    k.valaszol(UJ_DATUM_MEZO);
+    k.ctrl("a");
+    k.gepel("2024. július 5.");
+    k.valaszol(UJ_OK_GOMB);
+    k.var("az album ablaka bezár", |k| {
+        k.lap() == AthelyezesLap::Nincs
+    })?;
+    // üres albumként nyílik meg, a kép nem mozdult
+    k.var("az új album megnyílik", |k| {
+        !k.proba.app.get_aktiv_album().is_empty()
+    })?;
+    assert!(forras.join("b.jpg").is_file());
+    // a hónap névvel írt dátum az indexben is a megadott nap (#687)
+    let gyorstar = k.proba.kezelo.gyorstar.clone().ok_or("nincs gyorstár")?;
+    let albumok = pr_index::Index::megnyit(&gyorstar.join(crate::munkasok::INDEX_FAJL))
+        .and_then(|index| index.ures_albumok())
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(albumok.len(), 1, "{albumok:?}");
+    assert_eq!(albumok[0].datum, "2024-07-05");
+    Ok(())
+}
+
+#[test]
+fn az_elso_lathato_mappa_a_rejtettet_kihagyja() -> Eredmeny {
+    // csak rejtett mappa esetén nincs tartalék cél, látható mellett az az első (#687)
+    let k = menus_kepernyo("uj-album-rejtett-cel")?;
+    let sor = |ut: &str| pr_index::mappa_rendezes::MappaRendezesiSor {
+        nev: ut.to_owned(),
+        ut: ut.to_owned(),
+        kep_db: 0,
+        datum: None,
+        osszmeret: 0,
+        utolso_valtozas: 0,
+    };
+    let mut kezelo = k.proba.kezelo.oldalsav_kezelo.borrow_mut();
+    kezelo
+        .modell
+        .frissit_adatok_csoporttal(Vec::new(), vec![sor("/keptar/rejtett")]);
+    assert_eq!(kezelo.modell.elso_lathato_mappa(), None);
+    kezelo
+        .modell
+        .frissit_adatok_csoporttal(vec![sor("/keptar/lathato")], vec![sor("/keptar/rejtett")]);
+    assert_eq!(kezelo.modell.elso_lathato_mappa(), Some("/keptar/lathato"));
+    Ok(())
+}

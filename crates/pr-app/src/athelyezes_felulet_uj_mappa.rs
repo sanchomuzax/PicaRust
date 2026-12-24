@@ -87,16 +87,17 @@ impl super::super::Kezelo {
             });
             (utak, fokusz, felvetel)
         };
-        let (eltolas, megnyitott) = {
+        let (eltolas, megnyitott, elso_mappa) = {
             let oldalsav = self.oldalsav_kezelo.borrow();
             (
                 oldalsav.albumok.albumlista.helyi_eltolas_mp(),
                 oldalsav.modell.aktiv_ut().map(PathBuf::from),
+                oldalsav.modell.elso_lathato_mappa().map(PathBuf::from),
             )
         };
         let ma = mai_nap(eltolas);
         if album {
-            let mappa = album_celmappa(megnyitott, utak.first().or(fokusz.as_ref()));
+            let mappa = album_celmappa(megnyitott, utak.first().or(fokusz.as_ref()), elso_mappa);
             self.athelyezes.uj_album_nyitas(app, mappa, &ma);
         } else {
             self.athelyezes
@@ -119,13 +120,20 @@ fn mai_nap(eltolas_mp: i64) -> String {
 
 /// Az üres album mappája a PicasaPy mérése szerint: a legutóbb megnyitott mappa (`currentFolder`,
 /// album-nézetben is megmarad), enélkül a kijelölt vagy a fókuszban lévő kép mappája
-/// (`newAlbumFolderPath`).
-fn album_celmappa(megnyitott: Option<PathBuf>, kep: Option<&PathBuf>) -> Option<PathBuf> {
-    megnyitott.or_else(|| {
-        kep.and_then(|ut| ut.parent())
-            .filter(|mappa| !mappa.as_os_str().is_empty())
-            .map(Path::to_path_buf)
-    })
+/// (`newAlbumFolderPath`). Friss indítás után, kattintás előtt egyik sincs meg: ilyenkor a
+/// könyvtár első látható mappája a cél, hogy az Új album kattintás nélkül is működik (#687).
+fn album_celmappa(
+    megnyitott: Option<PathBuf>,
+    kep: Option<&PathBuf>,
+    elso_mappa: Option<PathBuf>,
+) -> Option<PathBuf> {
+    megnyitott
+        .or_else(|| {
+            kep.and_then(|ut| ut.parent())
+                .filter(|mappa| !mappa.as_os_str().is_empty())
+                .map(Path::to_path_buf)
+        })
+        .or(elso_mappa)
 }
 
 impl AthelyezesKezelo {
