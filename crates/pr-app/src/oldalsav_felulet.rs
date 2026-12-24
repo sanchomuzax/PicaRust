@@ -566,20 +566,17 @@ pub(super) fn bekot_visszahivasok(
         ok.szinkronizal(&app);
     });
 
-    let iro = oldalsav_kezelo.borrow().iro.clone();
+    let (iro, app_gyenge) = (oldalsav_kezelo.borrow().iro.clone(), app.as_weak());
     let olvasatlan_varakozas = oldalsav_kezelo.borrow().olvasatlan_torles_varakozas();
-    let app_gyenge = app.as_weak();
     app.window().on_close_requested(move || {
-        if super::importalas_felulet::bezarast_visszatart(&app_gyenge) {
-            return slint::CloseRequestResponse::KeepWindowShown;
-        }
-        kilepesi_kor(
-            iro.as_deref(),
-            olvasatlan_varakozas.as_ref(),
-            szerkeszto_munkas.as_ref(),
-            true,
-        );
-        slint::CloseRequestResponse::HideWindow
+        super::importalas_felulet::bezarasi_keres(&app_gyenge, || {
+            kilepesi_kor(
+                iro.as_deref(),
+                olvasatlan_varakozas.as_ref(),
+                szerkeszto_munkas.as_ref(),
+                true,
+            );
+        })
     });
 }
 

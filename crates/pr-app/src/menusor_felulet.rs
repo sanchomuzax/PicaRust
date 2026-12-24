@@ -9,6 +9,7 @@ use slint::platform::Key;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
+use crate::felulet::importalas_felulet::bezarast_visszatart;
 use crate::felulet_generalt::{
     DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
 };
@@ -660,6 +661,16 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     });
 
     let kilep = Rc::new(kilep);
+    let azonnal = Rc::clone(&kilep);
+    app.global::<ImportalasAllapot>()
+        .on_foablak_kilepes(move || azonnal());
+    // futó import alatt a Kilépés is a bezárási kérdést teszi fel, mint az ablak X gombja (#685)
+    let gyenge = app.as_weak();
+    let kilep = Rc::new(move || {
+        if !bezarast_visszatart(&gyenge) {
+            kilep();
+        }
+    });
     let (gyenge, menubol) = (app.as_weak(), Rc::clone(&kilep));
     menu.on_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };

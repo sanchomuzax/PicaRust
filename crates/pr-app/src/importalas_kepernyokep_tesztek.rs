@@ -206,6 +206,26 @@ fn mutato(proba: &Proba, x: f32, y: f32) {
         });
 }
 
+/// Az elem meglétét pontos színnel nézi: a 64-es küszöbű összevetés egy halvány elem hiányát nem
+/// veszi észre (a fehér háttértől csak 17-36 értékkel tér el).
+fn szin_ellenorzes(
+    elem: &str,
+    kep: &RgbImage,
+    pontok: &[(u32, u32)],
+    vart: u8,
+    turas: u8,
+    bukasok: &mut Vec<String>,
+) {
+    for &(x, y) in pontok {
+        let szin = kep.get_pixel(x, y).0;
+        if szin.iter().any(|csatorna| csatorna.abs_diff(vart) > turas) {
+            bukasok.push(format!(
+                "{elem}: a ({x}, {y}) képpont {szin:?}, a várt szürke {vart} (±{turas})"
+            ));
+        }
+    }
+}
+
 /// Az "Opciók" gomb buboréksúgója, a bélyegrács görgetősávja és a videó/RAW helykitöltő (#685).
 fn kiegeszito_merese(
     proba: &mut Proba,
@@ -249,12 +269,40 @@ fn kiegeszito_merese(
         (172, 316, 10, 365),
         bukasok,
     )?;
+    // a fogantyú közepe és a sín a fogantyú alatt
+    let fogantyu = [(177, 336), (177, 416)];
+    szin_ellenorzes(
+        "görgetősáv fogantyúja",
+        &rust_racs,
+        &fogantyu,
+        219,
+        3,
+        bukasok,
+    );
+    szin_ellenorzes(
+        "görgetősáv sínje",
+        &rust_racs,
+        &[(177, 636)],
+        238,
+        1,
+        bukasok,
+    );
     let video = ideiglenes.join("forras-video");
     fs::create_dir_all(&video).map_err(|e| e.to_string())?;
     fs::write(video.join("minta.mp4"), b"video without a frame").map_err(|e| e.to_string())?;
     fs::write(video.join("minta.nef"), b"raw without a preview").map_err(|e| e.to_string())?;
     forras_belyegekkel(proba, &video, cel, 2)?;
     let rust_video = rajzol(proba, 1013, 800)?;
+    // a két cella helykitöltője
+    let helykitolto = [(36, 331), (116, 331)];
+    szin_ellenorzes(
+        "videó és RAW helykitöltője",
+        &rust_video,
+        &helykitolto,
+        232,
+        0,
+        bukasok,
+    );
     merj_kivagast(
         "import-video-raw-helykitolto",
         "picasapy-importalas/picasapy-import-video-raw.png",

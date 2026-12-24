@@ -36,6 +36,18 @@ pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
     }
 }
 
+/// Az ablak bezárási kérése: futó import alatt a kérdés jelenik meg, különben lefut a `kilepes`.
+pub(crate) fn bezarasi_keres(
+    app: &slint::Weak<AppWindow>,
+    kilepes: impl FnOnce(),
+) -> slint::CloseRequestResponse {
+    if bezarast_visszatart(app) {
+        return slint::CloseRequestResponse::KeepWindowShown;
+    }
+    kilepes();
+    slint::CloseRequestResponse::HideWindow
+}
+
 pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<ImportalasBelso>>) {
     let allapot = app.global::<ImportalasAllapot>();
 
@@ -84,6 +96,8 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 .set_foablak_bezaras_jovahagyva(true);
             app.window()
                 .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+            // a megerősített kérés a programot lépteti ki, nem csak az ablakot rejti (PicasaPy)
+            app.global::<ImportalasAllapot>().invoke_foablak_kilepes();
         });
     }
     {
@@ -248,6 +262,14 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             };
             let mut b = belso.borrow_mut();
             let ut_s = ut.to_string();
+            let kepek = b.panel.elonezet().kepek();
+            let latott = kepek
+                .iter()
+                .find(|k| k.utvonal() == ut_s)
+                .and_then(|k| b.kirajzolt_belyeg(&ut_s, k.forgatas()));
+            if let Some(kep) = latott {
+                b.elozo_belyegek.insert(ut_s.clone(), kep);
+            }
             let uj_elonezet = b.panel.elonezet().with_forgatas(&ut_s, i64::from(irany));
             b.panel = b.panel.with_elonezet(uj_elonezet);
             if let Some(kep) = b

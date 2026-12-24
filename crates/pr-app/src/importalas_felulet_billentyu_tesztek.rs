@@ -88,10 +88,11 @@ fn idot_allit(ut: &Path, masodperc: u64) -> Eredmeny {
 }
 
 /// A már nyitott panel Importálás gombja nem tölti újra és nem írja felül a kézzel választott
-/// elnevezést, ha a felhasználó ismét megnyomja.
+/// elnevezést és célmappát, ha a felhasználó ismét megnyomja. A próba a beállítások betöltését is
+/// megvárja: az újratöltő kód a későn érkező mentett értékekkel írná felül a választást.
 #[test]
 fn a_nyitott_importpanel_ujranyomasa_megtartja_a_valasztasokat() -> Eredmeny {
-    let (_tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("ujranyomas-valasztas")?;
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("ujranyomas-valasztas")?;
     proba.ablak.set_size(slint::PhysicalSize::new(1013, 800));
 
     ide_kattint(&mut proba, (61.0, 49.0));
@@ -103,11 +104,20 @@ fn a_nyitott_importpanel_ujranyomasa_megtartja_a_valasztasokat() -> Eredmeny {
     ide_kattint(&mut proba, URES_KEZI_MEZO);
     gepel(&mut proba, "Csaladi");
     ide_kattint(&mut proba, URES_DATUM_RADIO);
+    let sajat_cel = tar.0.join("sajat-cel").to_string_lossy().into_owned();
+    proba
+        .kezelo
+        .importalas
+        .teszthez_celt_beallit(&proba.app, &sajat_cel);
     let elnevezes = imp(&proba).get_elnevezes_mod();
     let mappanev = imp(&proba).get_kezi_mappanev().to_string();
 
     ide_kattint(&mut proba, (61.0, 49.0));
+    varj(&mut proba, "a beállítások az újranyomás után", |p| {
+        p.kezelo.importalas.teszthez_beallitas_betoltve()
+    })?;
     assert!(imp(&proba).get_nyitva());
+    assert_eq!(imp(&proba).get_cel_utvonal().as_str(), sajat_cel);
     assert_eq!(imp(&proba).get_elnevezes_mod(), elnevezes);
     assert_eq!(imp(&proba).get_kezi_mappanev().as_str(), mappanev);
     Ok(())

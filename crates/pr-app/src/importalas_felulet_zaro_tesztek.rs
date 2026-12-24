@@ -2,20 +2,26 @@
 //! mappák mentési hibája, az importált kép a rácsban, buboréksúgók, a leírás tördelése és a
 //! bélyegrács görgetősávja. Valódi egéreseménnyel, a kirajzolt képből olvasva.
 
+use std::cell::Cell;
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use image::RgbImage;
-use slint::platform::{PointerEventButton, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model};
 
 use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::ImportalasAllapot;
-use crate::importalas::Forras;
+use crate::importalas::{Forras, Meghajto};
 use crate::importalas_felulet_munkas::ImportMunkaEsemeny;
+use crate::MenuAllapot;
 
-use super::tesztek::{fajl_rendszer_proba, kattint, ment_jpg, varj, Eredmeny};
+use super::lelet_tesztek::{gepel, megnyit};
+use super::tesztek::{billentyu, fajl_rendszer_proba, kattint, ment_jpg, varj, Eredmeny};
 
 const SZELES: u32 = 1013;
 const MAGAS: u32 = 800;
@@ -429,6 +435,169 @@ fn a_belyegkepracs_gorgetosavja_latszik_es_huzhato_685() -> Eredmeny {
         imp(&proba).get_aktualis_index() >= 4,
         "a rács nem gördült: {}",
         imp(&proba).get_aktualis_index()
+    );
+    Ok(())
+}
+
+/// A kézi mappanév mezője egy kétszázszoros forrásnál, az egyetlen, nem másodpéldány képnél.
+const KEZI_MEZO: (f32, f32) = (700.0, 405.0);
+/// A bezárási kérdés "Kilépés most" gombja.
+const KILEPES_MOST: (f32, f32) = (542.0, 445.0);
+
+/// Egy kattintás `utem` nélkül: a munkaszál üzenetei nem dolgozódnak fel.
+fn utem_nelkul_kattint(proba: &mut Proba, (x, y): (f32, f32)) {
+    let position = LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    for esemeny in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        proba.ablak.dispatch_event(esemeny);
+        slint::platform::update_timers_and_animations();
+    }
+}
+
+/// Egy képes forrás és egy üres cél a `tar` alatt, a panelen kiválasztva.
+fn megnyit_egy_keppel(proba: &mut Proba, tar: &Path) -> Eredmeny {
+    let forras = tar.join("forras");
+    let cel = tar.join("cel");
+    ment_jpg(&forras.join("a.jpg"), 240, 180, PIROS)?;
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    megnyit_forrassal(proba, &forras, &cel, 1)
+}
+
+/// Futó import alatt a Fájl > Kilépés ugyanazt a kérdést teszi fel, mint az ablak X gombja, és
+/// csak a "Kilépés most" lép ki a programból.
+#[test]
+fn a_fajl_menu_kilepese_futo_import_alatt_kerdez_lelet685() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("menu-kilepes-import")?;
+    let kilepesek = Rc::new(Cell::new(0));
+    let szamlalo = Rc::clone(&kilepesek);
+    crate::menusor_felulet::bekot_kilepessel(&proba.app, move || szamlalo.set(szamlalo.get() + 1));
+    megnyit_egy_keppel(&mut proba, &tar.0)?;
+    utem_nelkul_kattint(&mut proba, OSSZES_IMPORTALASA);
+    assert!(imp(&proba).get_importalas_fut(), "az import nem indult el");
+
+    proba
+        .app
+        .global::<MenuAllapot>()
+        .invoke_valaszt("menuFileExit".into());
+    slint::platform::update_timers_and_animations();
+    assert_eq!(kilepesek.get(), 0, "a menü kérdés nélkül kilépett");
+    assert!(
+        imp(&proba).get_foablak_bezaras_kerdes(),
+        "nincs bezárási kérdés"
+    );
+
+    utem_nelkul_kattint(&mut proba, KILEPES_MOST);
+    assert_eq!(kilepesek.get(), 1, "a Kilépés most nem lépett ki");
+    assert!(!proba.app.window().is_visible());
+    Ok(())
+}
+
+/// A bezárási kérdés magához veszi a billentyűket: a mögötte álló mappanév mezője nem gépel, az
+/// Enter nem indít importot.
+#[test]
+fn a_bezarasi_kerdes_alatt_a_mappanev_mezo_nem_kap_billentyut_lelet685() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("kerdes-fokusz")?;
+    megnyit_egy_keppel(&mut proba, &tar.0)?;
+    kattint(&mut proba, KEZI_MEZO.0, KEZI_MEZO.1);
+    assert!(
+        imp(&proba).get_kezi_mezo_fokuszban(),
+        "a mező nem kapott fókuszt"
+    );
+    let mappanev = imp(&proba).get_kezi_mappanev();
+
+    imp(&proba).set_foablak_bezaras_kerdes(true);
+    slint::platform::update_timers_and_animations();
+    gepel(&mut proba, "xy");
+    assert_eq!(
+        imp(&proba).get_kezi_mappanev(),
+        mappanev,
+        "a gépelés a kérdés mögötti mezőbe jutott"
+    );
+    billentyu(&mut proba, Key::Return, false);
+    assert!(
+        !imp(&proba).get_importalas_fut(),
+        "az Enter importot indított a kérdés mögött"
+    );
+    billentyu(&mut proba, Key::Escape, false);
+    assert!(!imp(&proba).get_foablak_bezaras_kerdes());
+    Ok(())
+}
+
+/// A nyitott panel Importálás gombja a meghajtólistát frissíti (PicasaPy `open()`), a beírt
+/// mappanév megmarad.
+#[test]
+fn az_ujranyomas_frissiti_a_meghajtolistat_lelet685() -> Eredmeny {
+    let (_tar, keptar, gyorstar, mut proba) = fajl_rendszer_proba("ujranyomas-meghajtok")?;
+    let meghajtok = Arc::new(Mutex::new(Vec::<Meghajto>::new()));
+    let hivasok = Arc::new(AtomicUsize::new(0));
+    let (lista, szamlalo) = (Arc::clone(&meghajtok), Arc::clone(&hivasok));
+    proba.kezelo.importalas.teszthez_beallit(
+        keptar,
+        Some(gyorstar),
+        None,
+        None,
+        None,
+        Some(Arc::new(move || {
+            let most = lista.lock().map(|l| l.clone()).unwrap_or_default();
+            szamlalo.fetch_add(1, Ordering::SeqCst);
+            most
+        })),
+    );
+    megnyit(&mut proba)?;
+    varj(&mut proba, "az első felderítés", |_| {
+        hivasok.load(Ordering::SeqCst) == 1
+    })?;
+    imp(&proba).invoke_kezi_mappanev_valtozott("Sajat".into());
+
+    // a kártyát a panel megnyitása után dugják be
+    meghajtok
+        .lock()
+        .map_err(|e| e.to_string())?
+        .push(Meghajto::uj("/media/KARTYA", "KARTYA", true));
+    kattint(&mut proba, IMPORT_GOMB.0, IMPORT_GOMB.1);
+    varj(&mut proba, "a frissített meghajtólista", |p| {
+        imp(p).get_meghajto_feliratok().row_count() == 1
+    })?;
+    assert_eq!(imp(&proba).get_kezi_mappanev().as_str(), "Sajat");
+    Ok(())
+}
+
+/// Második forgatásnál a bélyegkép az előző állapotot mutatja, amíg az új elkészül: nem villan
+/// vissza a forgatatlan kép.
+#[test]
+fn masodik_forgatasnal_a_belyegkep_az_elozo_allapotot_mutatja_lelet685() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("forgatas-belyeg")?;
+    megnyit_egy_keppel(&mut proba, &tar.0)?;
+    // az álló (magasabb, mint széles) bélyegkép a negyed fordulat jele
+    let allo = |p: &Proba| {
+        imp(p).get_kepek().row_data(0).and_then(|kep| {
+            let meret = kep.belyeg.size();
+            kep.van_belyeg.then_some(meret.height > meret.width)
+        })
+    };
+    varj(&mut proba, "a forgatatlan bélyegkép", |p| {
+        allo(p) == Some(false)
+    })?;
+    let ut = imp(&proba)
+        .get_kepek()
+        .row_data(0)
+        .ok_or("nincs kép a rácsban")?
+        .utvonal;
+    imp(&proba).invoke_kep_forgatva(ut.clone(), 1);
+    varj(&mut proba, "az elforgatott bélyegkép", |p| {
+        allo(p) == Some(true)
+    })?;
+
+    // a második forgatás új képe még nem érkezhetett meg: nincs `utem`
+    imp(&proba).invoke_kep_forgatva(ut, 1);
+    assert_eq!(
+        allo(&proba),
+        Some(true),
+        "a forgatatlan bélyegkép villant vissza"
     );
     Ok(())
 }

@@ -219,41 +219,76 @@ fn azonos_tartalmu_fajl(
     false
 }
 
-fn kep_datum_mappa(ut: &Path, mtime_ns: i128, helyi_eltolas_mp: i64) -> String {
-    kep_datum_mappa_eltolassal(ut, mtime_ns, helyi_eltolas_mp, pr_index::helyi_eltolas)
+/// Egy beolvasott fájl a dátummappa megállapítása előtt.
+struct Talalat {
+    ut: PathBuf,
+    mtime_ns: i128,
+    masodpeldany: bool,
 }
 
-fn kep_datum_mappa_eltolassal(
-    ut: &Path,
-    mtime_ns: i128,
-    helyi_eltolas_mp: i64,
-    zona_eltolasa: impl Fn(i64) -> Option<i32>,
-) -> String {
-    // A filmben nincs olvasható készítési idő: a több gigabájtos fájlt nem olvassa be, a dátumot
-    // a módosítási idő adja.
+/// A felvétel napja a fájl tartalmából. A filmben nincs olvasható készítési idő: a több gigabájtos
+/// fájlt nem olvassa be.
+fn felveteli_nap(ut: &Path) -> Option<String> {
     let film = media_fajta(ut) == Some(Fajta::Video);
-    if let Some(bajtok) = (!film).then(|| fs::read(ut).ok()).flatten() {
-        let meta = pr_meta::olvas(&bajtok);
-        if let Some(ref keszitve) = meta.keszitve {
-            if let Some(nap) = datum_szovegbol(keszitve) {
-                return nap;
-            }
-        }
-    }
-    if mtime_ns > 0 {
-        let mp = (mtime_ns / 1_000_000_000) as u64;
-        if let Some(ido) = UNIX_EPOCH.checked_add(Duration::from_secs(mp)) {
-            let eltolas = i64::try_from(mp)
-                .ok()
-                .and_then(zona_eltolasa)
-                .map(i64::from)
-                .unwrap_or(helyi_eltolas_mp);
-            if let Some(datum) = crate::idorend_kartyak::helyi_most(ido, eltolas) {
-                return format!("{:04}-{:02}-{:02}", datum.ev(), datum.ho(), datum.nap());
-            }
-        }
-    }
-    "Ismeretlen dátum".to_owned()
+    let bajtok = (!film).then(|| fs::read(ut).ok()).flatten()?;
+    datum_szovegbol(pr_meta::olvas(&bajtok).keszitve.as_ref()?)
+}
+
+fn modositas_mp(mtime_ns: i128) -> Option<i64> {
+    (mtime_ns > 0)
+        .then(|| i64::try_from(mtime_ns / 1_000_000_000).ok())
+        .flatten()
+}
+
+fn napi_mappa(mp: i64, eltolas_mp: i64) -> Option<String> {
+    let ido = UNIX_EPOCH.checked_add(Duration::from_secs(u64::try_from(mp).ok()?))?;
+    let datum = crate::idorend_kartyak::helyi_most(ido, eltolas_mp)?;
+    Some(format!(
+        "{:04}-{:02}-{:02}",
+        datum.ev(),
+        datum.ho(),
+        datum.nap()
+    ))
+}
+
+/// A tételek a dátummappájukkal, útvonal szerint rendezve: a felvételi nap, különben a módosítási
+/// idő a fájl saját dátumához tartozó eltolással. A `kulso` legfeljebb egyszer fut.
+fn datumozott_tetelek(
+    talalatok: Vec<Talalat>,
+    helyi_eltolas_mp: i64,
+    zona: impl Fn(i64) -> Option<i32>,
+    kulso: impl FnOnce(&[i64]) -> Vec<Option<i32>>,
+) -> Vec<BeolvasottTetel> {
+    let napok: Vec<(Talalat, Option<String>)> = talalatok
+        .into_iter()
+        .map(|t| {
+            let nap = felveteli_nap(&t.ut);
+            (t, nap)
+        })
+        .collect();
+    let idok: Vec<i64> = napok
+        .iter()
+        .filter(|(_, nap)| nap.is_none())
+        .filter_map(|(t, _)| modositas_mp(t.mtime_ns))
+        .collect();
+    let eltolasok = idozona::eltolasok(&idok, zona, kulso);
+    let modositas_napja = |mtime_ns: i128| {
+        let mp = modositas_mp(mtime_ns)?;
+        let eltolas = eltolasok.get(&mp).map(|&e| i64::from(e));
+        napi_mappa(mp, eltolas.unwrap_or(helyi_eltolas_mp))
+    };
+    let mut tetelek: Vec<BeolvasottTetel> = napok
+        .into_iter()
+        .map(|(t, nap)| BeolvasottTetel {
+            datum_mappa: nap
+                .or_else(|| modositas_napja(t.mtime_ns))
+                .unwrap_or_else(|| "Ismeretlen dátum".to_owned()),
+            utvonal: t.ut,
+            masodpeldany: t.masodpeldany,
+        })
+        .collect();
+    tetelek.sort_by(|a, b| a.utvonal.cmp(&b.utvonal));
+    tetelek
 }
 
 fn datum_szovegbol(szoveg: &str) -> Option<String> {
@@ -277,6 +312,25 @@ pub(crate) fn beolvas_forrast(
     helyi_eltolas_mp: i64,
     konyvtar_meretek: &HashMap<u64, Vec<PathBuf>>,
 ) -> Result<BeolvasasiEredmeny, String> {
+    beolvas_forrast_zonaval(
+        forras,
+        szuro,
+        helyi_eltolas_mp,
+        konyvtar_meretek,
+        pr_index::helyi_eltolas,
+        idozona::rendszer_eltolasok,
+    )
+}
+
+/// A `beolvas_forrast` a zónafájl és a külső kérdés megadásával.
+fn beolvas_forrast_zonaval(
+    forras: &Forras,
+    szuro: MediaSzuro,
+    helyi_eltolas_mp: i64,
+    konyvtar_meretek: &HashMap<u64, Vec<PathBuf>>,
+    zona: impl Fn(i64) -> Option<i32>,
+    kulso: impl FnOnce(&[i64]) -> Vec<Option<i32>>,
+) -> Result<BeolvasasiEredmeny, String> {
     let mut konyvtar_gyors = HashMap::new();
     let mut konyvtar_sha = HashMap::new();
 
@@ -288,7 +342,7 @@ pub(crate) fn beolvas_forrast(
         }),
         Forras::Fajlok(utak) => {
             let mut latott = HashSet::new();
-            let mut tetelek = Vec::new();
+            let mut talalatok = Vec::new();
             for nyers in utak {
                 let ut = PathBuf::from(nyers);
                 if !latott.insert(ut.clone()) || !szuro_elfogad(&ut, szuro) {
@@ -307,14 +361,13 @@ pub(crate) fn beolvas_forrast(
                     &mut konyvtar_gyors,
                     &mut konyvtar_sha,
                 );
-                let datum_mappa = kep_datum_mappa(&ut, modositasi_ido_ns(&adat), helyi_eltolas_mp);
-                tetelek.push(BeolvasottTetel {
-                    utvonal: ut,
-                    datum_mappa,
+                talalatok.push(Talalat {
+                    mtime_ns: modositasi_ido_ns(&adat),
+                    ut,
                     masodpeldany,
                 });
             }
-            tetelek.sort_by(|a, b| a.utvonal.cmp(&b.utvonal));
+            let tetelek = datumozott_tetelek(talalatok, helyi_eltolas_mp, zona, kulso);
             let torlendo_fajlok = tetelek.iter().map(|t| t.utvonal.clone()).collect();
             Ok(BeolvasasiEredmeny {
                 tetelek,
@@ -341,7 +394,7 @@ pub(crate) fn beolvas_forrast(
             if bejaras.mappak.is_empty() && fs::read_dir(gyoker).is_err() {
                 return Err(format!("A forrásmappa nem olvasható: {}", gyoker.display()));
             }
-            let mut tetelek = Vec::new();
+            let mut talalatok = Vec::new();
             let mut idegen = 0usize;
 
             for mappa in &bejaras.mappak {
@@ -364,10 +417,9 @@ pub(crate) fn beolvas_forrast(
                         &mut konyvtar_gyors,
                         &mut konyvtar_sha,
                     );
-                    let datum_mappa = kep_datum_mappa(&foto.ut, foto.mtime_ns, helyi_eltolas_mp);
-                    tetelek.push(BeolvasottTetel {
-                        utvonal: foto.ut.clone(),
-                        datum_mappa,
+                    talalatok.push(Talalat {
+                        ut: foto.ut.clone(),
+                        mtime_ns: foto.mtime_ns,
                         masodpeldany,
                     });
                 }
@@ -385,7 +437,7 @@ pub(crate) fn beolvas_forrast(
                     }
                 }
             }
-            tetelek.sort_by(|a, b| a.utvonal.cmp(&b.utvonal));
+            let tetelek = datumozott_tetelek(talalatok, helyi_eltolas_mp, zona, kulso);
             // A „Mindent töröl a kártyáról” csak a beolvasott médiajelölteket viszi el (PicasaPy
             // `all_candidates`): sem az idegen fájlt, sem a szűrő által kihagyott filmet.
             let torlendo_fajlok = tetelek.iter().map(|t| t.utvonal.clone()).collect();
@@ -588,6 +640,9 @@ pub(crate) fn vegrehajt_importot(
         gyoker_frissitve,
     });
 }
+
+#[path = "importalas_felulet_idozona.rs"]
+mod idozona;
 
 #[cfg(test)]
 #[path = "importalas_felulet_munkas_lelet_tesztek.rs"]

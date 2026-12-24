@@ -98,31 +98,6 @@ fn a_video_es_az_elonezet_nelkuli_raw_a_picasapy_helykitoltojet_kapja_685() -> E
     Ok(())
 }
 
-#[test]
-fn datum_mappa_a_fajl_nyari_es_teli_eltereset_hasznalja() {
-    let teli = 1_736_980_200_i64;
-    let nyari = 1_752_618_600_i64;
-    let zona = |mp| Some(if mp == teli { 3_600 } else { 7_200 });
-    assert_eq!(
-        kep_datum_mappa_eltolassal(
-            Path::new("teli.mp4"),
-            i128::from(teli) * 1_000_000_000,
-            3_600,
-            zona
-        ),
-        "2025-01-15"
-    );
-    assert_eq!(
-        kep_datum_mappa_eltolassal(
-            Path::new("nyari.mp4"),
-            i128::from(nyari) * 1_000_000_000,
-            3_600,
-            zona
-        ),
-        "2025-07-16"
-    );
-}
-
 pub(super) fn futtat(
     kerelem: &ImportVegrehajtasiKerelem,
 ) -> Result<(usize, usize, Vec<String>), String> {

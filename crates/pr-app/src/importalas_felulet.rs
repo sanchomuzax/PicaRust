@@ -44,7 +44,7 @@ use tukrozes::rgb_bol_kep;
 mod kezelok;
 #[path = "importalas_felulet_munkasor.rs"]
 mod munkasor;
-pub(crate) use kezelok::bezarast_visszatart;
+pub(crate) use kezelok::{bezarasi_keres, bezarast_visszatart};
 
 #[cfg(test)]
 #[path = "importalas_felulet_billentyu_tesztek.rs"]
@@ -102,6 +102,8 @@ pub(super) struct ImportalasBelso {
     pub(super) datum_mappak: HashMap<String, String>,
     pub(super) torlendo_fajlok: Vec<PathBuf>,
     pub(super) belyegek: HashMap<String, Image>,
+    /// Útvonalanként a forgatás előtt látott bélyegkép, amíg az új forgatású elkészül.
+    pub(super) elozo_belyegek: HashMap<String, Image>,
     pub(super) nagy_kep_ut: Option<(String, u8)>,
     pub(super) nagy_kep: Option<Image>,
     pub(super) fuggo_parancs: Option<ImportParancs>,
@@ -175,6 +177,7 @@ impl ImportalasKezelo {
             datum_mappak: HashMap::new(),
             torlendo_fajlok: Vec::new(),
             belyegek: HashMap::new(),
+            elozo_belyegek: HashMap::new(),
             nagy_kep_ut: None,
             nagy_kep: None,
             fuggo_parancs: None,
@@ -332,7 +335,9 @@ impl ImportalasBelso {
     }
 
     pub(super) fn nyitas(&mut self, app: &AppWindow) {
+        // nyitott panelnél csak a meghajtólista frissül (PicasaPy `open()`), a beírt értékek maradnak
         if app.global::<ImportalasAllapot>().get_nyitva() {
+            self.meghajtok_frissitese();
             return;
         }
         app.global::<ImportalasAllapot>().set_nyitva(true);
@@ -365,10 +370,19 @@ impl ImportalasBelso {
         self.tukroz(app);
     }
 
+    fn meghajtok_frissitese(&self) {
+        let (ki, felderito) = (self.ki.clone(), Arc::clone(&self.meghajto_felderito));
+        std::thread::spawn(move || {
+            let meghajtok = felderito();
+            let _ = ki.send(ImportMunkaEsemeny::MeghajtokFrissitve { meghajtok });
+        });
+    }
+
     pub(super) fn forrast_valaszt(&mut self, forras: Forras) {
         // a nyitott megerősítés az előző forrás fájljaira szólt: az új forrásra nem fogadható el
         self.fuggo_parancs = None;
         self.belyegek.clear();
+        self.elozo_belyegek.clear();
         self.nagy_kep_ut = None;
         self.nagy_kep = None;
         self.datum_mappak.clear();

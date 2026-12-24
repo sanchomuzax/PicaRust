@@ -13,6 +13,14 @@ use super::{mai_datum_szoveg, AppWindow, ImportalasBelso};
 const NINCS_KIVALASZTVA: &str = "(nincs kiválasztva)";
 
 impl ImportalasBelso {
+    /// A rács bélyegképe: a mostani forgatásé, amíg az nincs kész, a forgatás előtt látott.
+    pub(super) fn kirajzolt_belyeg(&self, ut: &str, forgatas: u8) -> Option<Image> {
+        self.belyegek
+            .get(&format!("{ut}@{}", forgatas % 4))
+            .or_else(|| self.elozo_belyegek.get(ut))
+            .cloned()
+    }
+
     pub(super) fn tukroz(&self, app: &AppWindow) {
         let allapot = app.global::<ImportalasAllapot>();
         let van_forras = !matches!(self.panel.forras(), Forras::Nincs);
@@ -67,14 +75,7 @@ impl ImportalasBelso {
         let elemek: Vec<ImportElonezetElem> = kepek
             .iter()
             .map(|k| {
-                let kulcs = format!("{}@{}", k.utvonal(), k.forgatas() % 4);
-                let belyeg = self.belyegek.get(&kulcs).cloned().or_else(|| {
-                    (0..4).find_map(|forgatas| {
-                        self.belyegek
-                            .get(&format!("{}@{forgatas}", k.utvonal()))
-                            .cloned()
-                    })
-                });
+                let belyeg = self.kirajzolt_belyeg(k.utvonal(), k.forgatas());
                 ImportElonezetElem {
                     utvonal: k.utvonal().into(),
                     van_belyeg: belyeg.is_some(),
