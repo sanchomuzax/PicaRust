@@ -737,6 +737,15 @@ impl Kezelo {
         let helyi = app.global::<HelyiMenuAllapot>();
         helyi.set_kijelolt_db(kijelolt_db);
         helyi.set_elso_kijelolt(elso.unwrap_or(-1));
+        app.set_fokuszalt_kep(
+            self.kijeloles
+                .kurzor()
+                .and_then(|id| i32::try_from(id).ok())
+                .unwrap_or(-1),
+        );
+        app.set_van_foto_kijeloles(crate::mentes_masolat::van_foto_kijeloles(
+            &self.allapot.borrow(),
+        ));
         self.allapotsor(app);
     }
 
