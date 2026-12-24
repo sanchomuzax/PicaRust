@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.86.0] - 2026-12-24
+
+- A Szöveg eszköz panelje elkészült; a gombja akkor kapcsol be, amikor a felirat az exportált képen is megjelenik. (#597)
+- A képnéző hisztogramja a kép megnyitásakor nem függ az ablak méretétől. (#716)
+- Az exportált képen a szerkesztések is rajta vannak: vágás, forgatás, tükrözés és effektek (#737).
+
 ## [0.85.0] - 2026-12-24
 
 - Az Exportálás az EXIF mezőit frissíti, a hiányzó EXIF létrejön (#603).
