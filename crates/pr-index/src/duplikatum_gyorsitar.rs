@@ -4,12 +4,15 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, params_from_iter, Connection, TransactionBehavior};
+use rusqlite::{params, params_from_iter, Connection, Transaction, TransactionBehavior};
 
 use crate::{kep_lista, lekerdezesi_hiba, ut_bajtok, ut_betoltes, Hiba, Index, KepSor};
 
 /// SQLite paraméter-határ alatti kötegméret a táblalekérdezéshez.
 const KOTEGMERET: usize = 300;
+/// A tárolt dHash algoritmusának változata: emelni kell, ha ugyanabból a fájlból más érték
+/// számolódik (2: nyers fájlnál a beágyazott előnézet, #681). A régebbi sor nem találat.
+const DHASH_VALTOZAT: u8 = 2;
 
 /// A fájl azonossága a gyorsítótárban: `(útvonal, mtime_ns, méret)`.
 pub type HashKulcs = (PathBuf, i128, u64);
@@ -32,6 +35,14 @@ impl HashOszlop {
         match self {
             Self::Dhash => "originfast",
             Self::Gyorskulcs => "dhash",
+        }
+    }
+
+    /// Az algoritmus változata; a gyorskulcs a fájl bájtjaiból jön, annak nincs.
+    const fn valtozat(self) -> Option<u8> {
+        match self {
+            Self::Dhash => Some(DHASH_VALTOZAT),
+            Self::Gyorskulcs => None,
         }
     }
 }
@@ -79,9 +90,37 @@ fn tabla_biztositasa(kapcsolat: &Connection) -> Result<(), Hiba> {
                 mtime_ns INTEGER NOT NULL,
                 size INTEGER NOT NULL,
                 dhash INTEGER,
-                originfast INTEGER
+                originfast INTEGER,
+                dhash_valtozat INTEGER
              );",
         )
+        .map_err(lekerdezesi_hiba)?;
+    valtozat_oszlop_potlasa(kapcsolat)
+}
+
+/// A 0.85.0 táblájában még nincs változat-oszlop; a pótlás után a régi sorokban `NULL` áll.
+fn valtozat_oszlop_potlasa(kapcsolat: &Connection) -> Result<(), Hiba> {
+    if van_valtozat_oszlop(kapcsolat)? {
+        return Ok(());
+    }
+    let tx = Transaction::new_unchecked(kapcsolat, TransactionBehavior::Immediate)
+        .map_err(lekerdezesi_hiba)?;
+    // az írózár alatt újra: közben egy másik kapcsolat is pótolhatta
+    if !van_valtozat_oszlop(&tx)? {
+        tx.execute_batch("ALTER TABLE photo_hashes ADD COLUMN dhash_valtozat INTEGER;")
+            .map_err(lekerdezesi_hiba)?;
+    }
+    tx.commit().map_err(lekerdezesi_hiba)
+}
+
+fn van_valtozat_oszlop(kapcsolat: &Connection) -> Result<bool, Hiba> {
+    kapcsolat
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('photo_hashes') WHERE name = 'dhash_valtozat'",
+            [],
+            |sor| sor.get::<_, i64>(0),
+        )
+        .map(|darab| darab > 0)
         .map_err(lekerdezesi_hiba)
 }
 
@@ -106,6 +145,10 @@ fn betolt(
     tabla_biztositasa(kapcsolat)?;
     let mut eredmeny = HashMap::new();
     let nev = oszlop.oszlopnev();
+    let ervenyes = oszlop
+        .valtozat()
+        .map(|valtozat| format!(" AND dhash_valtozat = {valtozat}"))
+        .unwrap_or_default();
     for koteg in kulcsok.chunks(KOTEGMERET) {
         let mut elvart: HashMap<&Path, (i64, i64)> = HashMap::with_capacity(koteg.len());
         let mut ut_parameterek: Vec<Vec<u8>> = Vec::with_capacity(koteg.len());
@@ -117,7 +160,7 @@ fn betolt(
         let sql = format!(
             "SELECT path, mtime_ns, size, {nev}
              FROM photo_hashes
-             WHERE path IN ({kerdojelek}) AND {nev} IS NOT NULL"
+             WHERE path IN ({kerdojelek}) AND {nev} IS NOT NULL{ervenyes}"
         );
         let mut allitas = kapcsolat.prepare(&sql).map_err(lekerdezesi_hiba)?;
         let sorok = allitas
@@ -155,11 +198,20 @@ fn ment(
         .map_err(lekerdezesi_hiba)?;
     let cel = oszlop.oszlopnev();
     let masik = oszlop.par_oszlop();
+    let (valtozat_oszlop, valtozat_ertek, valtozat_frissites) = match oszlop.valtozat() {
+        Some(valtozat) => (
+            ", dhash_valtozat",
+            format!(", {valtozat}"),
+            "dhash_valtozat = excluded.dhash_valtozat,",
+        ),
+        None => ("", String::new(), ""),
+    };
     let sql = format!(
-        "INSERT INTO photo_hashes (path, mtime_ns, size, {cel}, {masik})
-         VALUES (?1, ?2, ?3, ?4, NULL)
+        "INSERT INTO photo_hashes (path, mtime_ns, size, {cel}, {masik}{valtozat_oszlop})
+         VALUES (?1, ?2, ?3, ?4, NULL{valtozat_ertek})
          ON CONFLICT(path) DO UPDATE SET
              {cel} = excluded.{cel},
+             {valtozat_frissites}
              {masik} = CASE
                  WHEN photo_hashes.mtime_ns = excluded.mtime_ns
                   AND photo_hashes.size = excluded.size
