@@ -20,6 +20,7 @@ import {
 import { Nezetvalto } from "nezetvalto.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
+import { KulonTorlesKerdes } from "torles_kulon_kerdes.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -320,7 +321,7 @@ export component AppWindow inherits Window {
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva;
     changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
     // a bezárási kérdés is modális: a mögötte álló mező sem kaphat billentyűt (#685/#777)
-    property <int> modalis-allapot: (ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) ? 3 : AthelyezesAllapot.export-nyitva || AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva ? 1 : 2;
+    property <int> modalis-allapot: (ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) ? 3 : AthelyezesAllapot.export-nyitva || AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva || AthelyezesAllapot.torles-azonnali ? 1 : 2;
     changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }
     // a néző Entere (billentyűről és a képaláírás mezőjéből): állóképről visszalép; eszköz alatt, videón, egykattintásos kilépésnél (#533) és effektpanelnél (#584) lapoz
     property <int> kepalairas-enter: KepalairasAllapot.enter-kerelem; changed kepalairas-enter => { billentyuk.focus(); root.nezo-enter(); }
@@ -382,6 +383,8 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
+            // a végleges törlés külön kérdésén a Mégse van fókuszban: az Esc, az Enter és a Szóköz azt nyomja (#722)
+            if (AthelyezesAllapot.torles-azonnali) { if (event.text == Key.Escape || event.text == Key.Return || event.text == Key.Space) { AthelyezesAllapot.torles-valasz(0); } return accept; }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
             if (TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) {
                 if (AthelyezesAllapot.nyitva || AthelyezesAllapot.lap == AthelyezesLap.atnevezes) { AthelyezesAllapot.billentyu(event.text); } else { TarsitasAllapot.billentyu(event.text, event.modifiers.control); }
@@ -713,12 +716,9 @@ export component AppWindow inherits Window {
         }
 
         // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
-        ModalisRetegek {
-            x: 0px;
-            y: 0px;
-            width: root.width;
-            height: root.height;
-        }
+        ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
+        // a végleges törlés külön kérdése (#722)
+        if AthelyezesAllapot.torles-azonnali: KulonTorlesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
 
         picasa-dialog := PicasaAtvetelDialog {
             visible: root.picasa-dialog-open;
