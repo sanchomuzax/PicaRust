@@ -237,11 +237,10 @@ pub(super) fn alkalmaz_indulo_beallitas(
         indulo.tarolt.rejtett_jelszo_lenyomat.clone(),
     );
     let szin_mru = indulo.tarolt.szin_mru.clone();
-    let felirat_atvetel_kihagyva =
-        indulo.tarolt.felirat_atvetel_kihagyva.as_deref() == Some("true");
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
     let cella_meret = tarolt_cella_meret(indulo.tarolt.cella_meret.as_deref());
     super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
+    super::nezo_felulet::felirat_atvetel_kihagyva_beallit(&indulo.tarolt);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
         .borrow()
@@ -251,7 +250,6 @@ pub(super) fn alkalmaz_indulo_beallitas(
         .borrow_mut()
         .alkalmaz_indulo_beallitas(app, indulo);
     super::nezo_felulet::param_recent_szin_beallit(app, &szin_mru);
-    super::nezo_felulet::felirat_atvetel_kihagyva_beallit(app, felirat_atvetel_kihagyva);
     if !felhasznaloi_valtas {
         if let Some(mod_ertek) = mod_ertek {
             kezelo.belyegfelirat_mod_beallit(app, &mod_ertek, false);

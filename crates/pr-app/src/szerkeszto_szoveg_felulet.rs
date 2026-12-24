@@ -54,8 +54,10 @@ fn rgb_hexbol(hex: &str) -> Option<u32> {
 }
 
 /// Az induló beállításokból érkező felirat-átvétel elnyomási jelzője.
-pub(crate) fn felirat_atvetel_kihagyva_beallit(app: &AppWindow, ertek: bool) {
-    let _ = app;
+pub(crate) fn felirat_atvetel_kihagyva_beallit(
+    tarolt: &crate::beallitas_tar::TaroltMappalistaAdat,
+) {
+    let ertek = tarolt.felirat_atvetel_kihagyva.as_deref() == Some("true");
     SZOVEG.with(|allapot| {
         allapot.borrow_mut().felirat_atvetel_kihagyva = ertek;
     });
