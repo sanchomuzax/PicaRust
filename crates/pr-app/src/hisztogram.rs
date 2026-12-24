@@ -190,17 +190,17 @@ pub(crate) fn kamera_oszlopok(adat: &pr_meta::kamera::KameraAdatok) -> (String, 
     (bal.join("\n"), jobb.join("\n"))
 }
 
-/// Az elkészült előnézet a görbéjével egy üzenetben megy ki, ahogy a PicasaPy is egy munkában
-/// adja a kettőt (`edit_preview.py`): amelyik kép megjelenik, annak a görbéje jelenik meg vele.
-/// Hamis, ha a fogadó már bezárult.
+/// Az elkészült előnézet a kész görbéjével egy üzenetben megy ki, ahogy a PicasaPy is egy
+/// munkában adja a kettőt (`edit_preview.py`). A görbe nélkül a felületen az előző görbe
+/// marad, ahogy csúszkahúzás közben kell (#716). Hamis, ha a fogadó már bezárult.
 pub(crate) fn elonezet_kuldese(
     ki: &Sender<Eredmeny>,
     id: usize,
     verzio: u64,
     kep: Result<Pixelek, String>,
     figyelmeztetes: Option<String>,
+    hisztogram: Option<Pixelek>,
 ) -> bool {
-    let hisztogram = kep.as_ref().ok().map(|kep| Hisztogram::szamol(kep).kep());
     ki.send(Eredmeny::SzerkesztoKep {
         id,
         verzio,

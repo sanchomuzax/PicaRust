@@ -534,3 +534,73 @@ fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), Str
     );
     Ok(())
 }
+
+/// A görbe a legfeljebb 2560 képpontos forrásból készül elengedett csúszka után, a
+/// lánc a csúszka lépésénél nem fut kétszer, és a görbe számolása a teljes előnézet
+/// tárát nem üríti (#716).
+#[test]
+fn a_gorbe_a_2560_as_forrasbol_keszul_es_a_tarat_nem_uriti_716() -> Result<(), String> {
+    let (munkas, be, tar) = sajat_munkas();
+    // 4000 képpont széles forrás: a görbe forrása 2560 képpontos méretre kicsinyül
+    let eredeti = Elonezet::from(Arc::new(RgbImage::from_fn(4000, 100, |x, _| {
+        let ertek = if x % 4 == 0 { 255 } else { 0 };
+        Rgb([ertek, ertek, ertek])
+    })));
+
+    // a csúszka lépése: képernyőméretű kép görbe nélkül, a teljes tár érintetlen
+    munkas.render_kepernyomerettel(
+        0,
+        1,
+        eredeti.clone(),
+        "Invert=1;".to_owned(),
+        None,
+        (692, 456),
+    );
+    match be.recv_timeout(VARAKOZAS) {
+        Ok(Eredmeny::SzerkesztoKep {
+            verzio: 1,
+            kep,
+            hisztogram,
+            ..
+        }) => {
+            assert!(kep.is_ok(), "a képernyőméretű kép nem készült el");
+            assert!(hisztogram.is_none(), "a csúszka lépésénél görbe is készült");
+        }
+        Ok(_) => return Err("nem a csúszka lépésének eredménye érkezett".to_owned()),
+        Err(hiba) => return Err(format!("nem érkezett eredmény: {hiba}")),
+    }
+    assert_eq!(tar.szamolt_lepesek(), 0, "a teljes tár lépést számolt");
+
+    // elengedés: a görbe a 2560 képpontos forrás fordított képéből készül, és a
+    // teljes tárban csak az előnézet egyetlen lépése fut le
+    munkas.render(0, 2, eredeti.clone(), "Invert=1;".to_owned(), None);
+    let vart_forras = eredeti.kepernyo_mereture(2560, 2560);
+    let mut vart_kep = (*vart_forras.kep).clone();
+    for keppont in vart_kep.pixels_mut() {
+        for csatorna in &mut keppont.0 {
+            *csatorna = 255 - *csatorna;
+        }
+    }
+    let vart_gorbe =
+        crate::hisztogram::Hisztogram::szamol(&pr_thumbs::belyegkep::Pixelek::from(vart_kep)).kep();
+    match be.recv_timeout(VARAKOZAS) {
+        Ok(Eredmeny::SzerkesztoKep {
+            verzio: 2,
+            kep,
+            hisztogram,
+            ..
+        }) => {
+            assert!(kep.is_ok(), "a teljes kép nem készült el");
+            let gorbe = hisztogram.ok_or("elengedés után nem érkezett görbe")?;
+            assert_eq!(gorbe.rgb, vart_gorbe.rgb, "a görbe nem a 2560-as forrásé");
+        }
+        Ok(_) => return Err("nem az elengedés eredménye érkezett".to_owned()),
+        Err(hiba) => return Err(format!("nem érkezett eredmény: {hiba}")),
+    }
+    assert_eq!(
+        tar.szamolt_lepesek(),
+        1,
+        "a görbe számolása a teljes tárban is lépést futtatott"
+    );
+    Ok(())
+}

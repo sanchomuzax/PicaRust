@@ -17,6 +17,8 @@ const TELJES_KORLAT: usize = 256 * MIB;
 const KEPERNYO_KORLAT: usize = 128 * MIB;
 /// A csempék 200 képpontos forrásból készülnek, egy állapot száz kilobájt körüli.
 const CSEMPE_KORLAT: usize = 16 * MIB;
+/// A görbe legfeljebb 2560 képpontos forrása egy állapotban nagyjából 15 MB.
+const GORBE_KORLAT: usize = 128 * MIB;
 
 /// Próbához: az ilyen tagot tartalmazó lánc számolása összeomlik.
 #[cfg(test)]
@@ -46,6 +48,13 @@ pub(crate) fn kepernyo() -> Arc<Reszeredmenyek> {
 pub(crate) fn csempe() -> Arc<Reszeredmenyek> {
     static TAR: OnceLock<Arc<Reszeredmenyek>> = OnceLock::new();
     tar(&TAR, CSEMPE_KORLAT)
+}
+
+/// A hisztogram görbe tára (#716): külön áll, hogy a görbe forrása ne szorítsa ki
+/// sem a teljes, sem a képernyőméretű előnézet tárolt állapotait.
+pub(crate) fn gorbe() -> Arc<Reszeredmenyek> {
+    static TAR: OnceLock<Arc<Reszeredmenyek>> = OnceLock::new();
+    tar(&TAR, GORBE_KORLAT)
 }
 
 /// Egy lánc kiszámolt előnézete.
