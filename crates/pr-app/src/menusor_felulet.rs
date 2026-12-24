@@ -83,6 +83,7 @@ struct ProgramAllapot {
     aktiv_mappa_van_kep: bool,
     van_kep: bool,
     van_kijeloles: bool,
+    van_foto_kijeloles: bool,
     nezo_video: bool,
     diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
@@ -117,6 +118,8 @@ impl ProgramAllapot {
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
+            // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
+            van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
@@ -250,7 +253,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::UjAlbum => true,
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
-        Parancs::MentesMasolat(_) => allapot.van_kijeloles,
+        Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
         // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
         Parancs::Atnevezes => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
