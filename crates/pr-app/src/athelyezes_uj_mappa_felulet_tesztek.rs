@@ -427,6 +427,7 @@ fn hibas_datumnal_az_ok_letiltott_a_honapneves_datum_elfogadott() -> Eredmeny {
     })?;
     k.var("az ablak bezár", |k| k.lap() == AthelyezesLap::Nincs)?;
     let ini = szoveg(&uj.join(".picasa.ini"))?;
-    assert!(ini.starts_with("[Picasa]\r\ndate=2024-07-05"), "{ini}");
+    // 2024-07-05 az ini OLE-dátumában
+    assert!(ini.starts_with("[Picasa]\r\ndate=45478.000000"), "{ini}");
     Ok(())
 }
