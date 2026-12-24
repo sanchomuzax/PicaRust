@@ -8,12 +8,23 @@ use super::{figyelt_gyokerek, prioritas, Eredmeny, Mappa};
 use pr_scan::kulonbseg;
 
 /// A mentés után frissíti a bal oldalsáv gyökereit és a teljes képtárat. `csak_gyoker` esetén
-/// (parancssori gyökér) csak a megadott mappát olvassa, mint az induló beolvasás.
+/// (parancssori gyökér) csak a megadott mappát (és az importálással felvett célokat) olvassa.
 pub fn indit_mappak_ujratoltes(
     gyoker: PathBuf,
     gyorstar: PathBuf,
     ki: Sender<Eredmeny>,
     csak_gyoker: bool,
+) {
+    indit_mappak_ujratoltes_gyokerekkel(gyoker, gyorstar, ki, csak_gyoker, Vec::new());
+}
+
+/// Ugyanaz, mint [`indit_mappak_ujratoltes`], az importálással felvett további gyökerekkel (#777).
+pub fn indit_mappak_ujratoltes_gyokerekkel(
+    gyoker: PathBuf,
+    gyorstar: PathBuf,
+    ki: Sender<Eredmeny>,
+    csak_gyoker: bool,
+    tovabbi_gyokerek: Vec<PathBuf>,
 ) {
     let inditas = std::thread::Builder::new()
         .name("picarust-mappak-ujratoltese".to_owned())
@@ -21,7 +32,7 @@ pub fn indit_mappak_ujratoltes(
             prioritas::sajat_szal(prioritas::HATTER);
             let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
             let beallitas = if csak_gyoker {
-                figyelt_gyokerek::csak_a_gyokerre(beallitas, &gyoker)
+                figyelt_gyokerek::csak_a_gyokerekre(beallitas, &gyoker, &tovabbi_gyokerek)
             } else {
                 beallitas
             };

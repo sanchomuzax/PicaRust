@@ -64,7 +64,7 @@ fn varj(proba: &mut Proba, mit: &str, feltetel: impl Fn(&Proba) -> bool) -> Resu
 /// vízszintesen egész képpontra tesz. Tömör, sötét feliraton ez 7-13% a 64-es küszöbön. Külön
 /// százalékos küszöb nincs rájuk: a próba kiírja a mért arányt, a felirat helyét és kiterjedését
 /// pedig a tintadoboz egyezése őrzi; az ok a jegyen áll (#629).
-const TINTADOBOZOS: [&str; 5] = [
+const TINTADOBOZOS: [&str; 6] = [
     "import-forras-forras-felirat",
     "import-ures-forras-utvonal",
     // ugyanaz a „(nincs kiválasztva)” szöveg, mint a forrásnál: az eltérő képpontok száma is egyezik
@@ -72,6 +72,8 @@ const TINTADOBOZOS: [&str; 5] = [
     "import-forras-tipp",
     // a buboréksúgó teljes területe egyetlen 12 képpontos, sötét felirat (#685)
     "import-opciok-buboreksugo",
+    // az import előtti kérdés egyetlen 12 képpontos sora (a gombok külön 5% alatt mérnek, #777)
+    "import-bezaras-elott-szoveg",
 ];
 
 /// A területen belüli sötét (betű) képpontok befoglaló doboza: bal, felső, jobb, alsó.
@@ -549,6 +551,42 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
         (0, 0, 332, 134),
         &mut bukasok,
     )?;
+
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_foablak_bezaras_kerdes(false);
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_bezaras_elotti_kerdes(true);
+    let rust_bezaras_elott = rajzol(&mut proba, 1013, 800)?;
+    let py_bezaras_elott = image::open(picasapy_referencia_fajl(
+        "picasapy-importalas/picasapy-import-bezaras-elott.png",
+    )?)
+    .map_err(|e| e.to_string())?
+    .to_rgb8();
+    let mut vaszon_elott = RgbImage::new(rust_bezaras_elott.width(), rust_bezaras_elott.height());
+    image::imageops::replace(&mut vaszon_elott, &py_bezaras_elott, 341, 365);
+    merj_teruletet(
+        "import-bezaras-elott-szoveg",
+        &vaszon_elott,
+        &rust_bezaras_elott,
+        (341, 365, 332, 30),
+        &mut bukasok,
+    )?;
+    merj_teruletet(
+        "import-bezaras-elott-gombok",
+        &vaszon_elott,
+        &rust_bezaras_elott,
+        (341, 395, 332, 40),
+        &mut bukasok,
+    )?;
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_bezaras_elotti_kerdes(false);
+
     kiegeszito_merese(&mut proba, &ideiglenes, &cel, &mut bukasok)?;
 
     assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
