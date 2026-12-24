@@ -6,6 +6,7 @@
 use crate::{AppWindow, SzovegAllapot, SzovegRenderEredmeny};
 use image::RgbaImage;
 use pr_render::lanc::szoveg::VALASZTHATO_BETUTIPUSOK;
+use pr_render::szoveg_forgato::{szoveg_fogantyu, szoveg_kijeloles};
 use pr_render::szoveg_keret::szoveg_keret;
 use pr_render::szoveg_rajzolo::{szoveg_rendereles, ttf_betuk_adat, BetuAdat, SzovegRajzolasParam};
 use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
@@ -489,14 +490,24 @@ pub(crate) fn bekot_rajzolo(app: &AppWindow) {
         },
     );
     app.global::<SzovegAllapot>()
-        .on_keret_render(|szel, mag, forgatas, kijelolo| {
+        .on_keret_render(|szel, mag, forgatas| {
             slint_kep(&szoveg_keret(
+                f64::from(szel.round()),
+                f64::from(mag.round()),
+                f64::from(forgatas),
+                false,
+            ))
+        });
+    app.global::<SzovegAllapot>()
+        .on_kijeloles_render(|szel, mag, forgatas| {
+            slint_kep(&szoveg_kijeloles(
                 f64::from(szel),
                 f64::from(mag),
                 f64::from(forgatas),
-                kijelolo,
             ))
         });
+    app.global::<SzovegAllapot>()
+        .on_fogantyu_kep(|forgatas| slint_kep(&szoveg_fogantyu(f64::from(forgatas))));
 }
 
 fn slint_kep(rgba: &RgbaImage) -> Image {
