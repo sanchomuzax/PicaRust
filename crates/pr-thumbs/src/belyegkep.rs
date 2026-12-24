@@ -516,6 +516,7 @@ mod tesztek {
         Ok(())
     }
 
+    /// `ffmpeg` nélkül (a GitHub futtatóin nincs) a videó hibát ad, vele az első képkockát.
     #[test]
     fn a_valodi_videobol_az_elso_kockat_dekodolja_777() -> Result<(), String> {
         let gy = std::env::temp_dir().join(format!("pr-thumbs-video-{}", std::process::id()));
@@ -533,17 +534,24 @@ mod tesztek {
             .arg(&kocka)
             .args(["-t", "0.2", "-pix_fmt", "yuv420p"])
             .arg(&video)
-            .status()
-            .map_err(|e| format!("ffmpeg indítási hiba: {e}"))?;
-        assert!(statusz.success(), "az ffmpeg tesztvideó készítése elbukott");
-
-        let kapott = dekodol_tajolva(&video, 144)?;
-        assert_eq!(kapott.dimensions(), (240, 180));
-        let p = kapott.get_pixel(120, 90).0;
-        assert!(
-            p[0] > 180 && p[1] < 70 && p[2] < 70,
-            "váratlan videószín: {p:?}"
-        );
+            .status();
+        match statusz {
+            Ok(statusz) => {
+                assert!(statusz.success(), "az ffmpeg tesztvideó készítése elbukott");
+                let kapott = dekodol_tajolva(&video, 144)?;
+                assert_eq!(kapott.dimensions(), (240, 180));
+                let p = kapott.get_pixel(120, 90).0;
+                assert!(
+                    p[0] > 180 && p[1] < 70 && p[2] < 70,
+                    "váratlan videószín: {p:?}"
+                );
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::write(&video, b"nincs dekoder").map_err(|e| e.to_string())?;
+                assert!(dekodol_tajolva(&video, 144).is_err());
+            }
+            Err(e) => return Err(format!("ffmpeg indítási hiba: {e}")),
+        }
 
         let hibas = gy.join("hibas.mp4");
         std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;

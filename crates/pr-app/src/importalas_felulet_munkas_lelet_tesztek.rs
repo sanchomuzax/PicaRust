@@ -378,3 +378,89 @@ fn megszakitott_import_nem_torol_forrast_777() -> Eredmeny {
     }
     Ok(())
 }
+
+/// `false`, ha a gépen nincs `ffmpeg` (a GitHub futtatóin nincs): ilyenkor a videó helye egy
+/// tetszőleges tartalmú fájlé.
+fn proba_video(kocka: &Path, video: &Path) -> Result<bool, String> {
+    match std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-loop", "1", "-i"])
+        .arg(kocka)
+        .args(["-t", "0.2", "-pix_fmt", "yuv420p"])
+        .arg(video)
+        .status()
+    {
+        Ok(statusz) if statusz.success() => Ok(true),
+        Ok(statusz) => Err(format!("a próbavideó nem készült el: {statusz}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::write(video, b"nincs dekoder").map_err(|e| e.to_string())?;
+            Ok(false)
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// A videó `ffmpeg` nélkül a helykitöltőt kapja, vele a képkockát.
+#[test]
+fn a_valodi_video_es_beagyazott_elonezetes_raw_belyegkepet_kap_777() -> Eredmeny {
+    let m = Mappa::uj("video-raw-valodi")?;
+    let forras = m.0.join("forras");
+    fs::create_dir_all(&forras).map_err(|e| e.to_string())?;
+
+    let kocka = m.0.join("kocka.png");
+    image::RgbImage::from_pixel(240, 180, image::Rgb([220, 40, 35]))
+        .save(&kocka)
+        .map_err(|e| e.to_string())?;
+    let video = forras.join("klip.mp4");
+    let van_ffmpeg = proba_video(&kocka, &video)?;
+
+    let mut kek_jpg = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        240,
+        180,
+        image::Rgb([30, 80, 220]),
+    ))
+    .write_to(
+        &mut std::io::Cursor::new(&mut kek_jpg),
+        image::ImageFormat::Jpeg,
+    )
+    .map_err(|e| e.to_string())?;
+    let mut raw_tarolo = b"CR2-RAW-PRELUDE".to_vec();
+    raw_tarolo.extend_from_slice(&kek_jpg);
+    let raw = forras.join("foto.cr2");
+    fs::write(&raw, &raw_tarolo).map_err(|e| e.to_string())?;
+
+    let hibas_video = forras.join("hibas.mp4");
+    let ures_raw = forras.join("ures.nef");
+    fs::write(&hibas_video, b"nem video").map_err(|e| e.to_string())?;
+    fs::write(&ures_raw, b"nincs elonezet").map_err(|e| e.to_string())?;
+
+    let mut helykitoltos = vec![hibas_video, ures_raw];
+    if van_ffmpeg {
+        let (v_szel, v_mag, v_rgb) =
+            dekodol_kep_dobozba(&video, 144, 0).ok_or("a videóból nem készült bélyegkép")?;
+        assert_eq!((v_szel, v_mag), (144, 108));
+        let v_kozep = &v_rgb[((54 * 144 + 72) * 3)..((54 * 144 + 72) * 3 + 3)];
+        assert!(
+            v_kozep[0] > 180 && v_kozep[2] < 70,
+            "váratlan videókocka: {v_kozep:?}"
+        );
+    } else {
+        helykitoltos.push(video);
+    }
+
+    let (r_szel, r_mag, r_rgb) =
+        dekodol_kep_dobozba(&raw, 144, 0).ok_or("a RAW-ból nem készült bélyegkép")?;
+    assert_eq!((r_szel, r_mag), (144, 108));
+    let r_kozep = &r_rgb[((54 * 144 + 72) * 3)..((54 * 144 + 72) * 3 + 3)];
+    assert!(
+        r_kozep[2] > 180 && r_kozep[0] < 70,
+        "váratlan RAW előnézet: {r_kozep:?}"
+    );
+
+    for ures in helykitoltos {
+        let (szel, mag, rgb) = dekodol_kep_dobozba(&ures, 144, 0).ok_or("hiányzó helykitöltő")?;
+        assert_eq!((szel, mag), (144, 144));
+        assert!(rgb.as_chunks::<3>().0.iter().all(|&p| p == [232, 232, 232]));
+    }
+    Ok(())
+}
