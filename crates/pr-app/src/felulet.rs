@@ -358,6 +358,7 @@ impl Kezelo {
             .visszaallitas(app, &allapot, betoltes_kesz);
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
+        crate::szoveg_betuk::utem(app);
     }
 
     fn eredmenyek(&mut self, app: &AppWindow) {
@@ -533,8 +534,10 @@ impl Kezelo {
                     );
                 }
             }
-            Eredmeny::DiavetitesKep { ut, kep } => {
-                self.diavetites.borrow_mut().kep_erkezett(app, &ut, kep);
+            Eredmeny::DiavetitesKep { ut, generacio, kep } => {
+                self.diavetites
+                    .borrow_mut()
+                    .kep_erkezett(app, &ut, generacio, kep);
             }
             Eredmeny::Indulo(eredmeny) => {
                 let teendok = self.indulo.kezeld(&self.gyoker, eredmeny);

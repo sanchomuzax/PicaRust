@@ -6,6 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.92.0] - 2026-12-24
+
+- A képre írt, mentett felirat a diavetítésben is látszik, a vágás és a képjavítások után is a helyén. (#724)
+- A program induláskor visszaállítja a legutóbb megnyitott mappát, és a kiürült mappát is megtartja. (#735)
+- A Retusálás nagy ecsettel (300 és 600 képpont) is a PicasaPy eredményét adja, a feltűnő színeltérés megszűnt, és a hármas és négyes ecset is egyezik vele. (#740)
+- A Szöveg eszközben működik a körvonal, a színkerék, a rendszer betűtípusai és a mentett feliratok kijelölése, látszik a szövegkurzor és a PicasaPy szerinti keret, a kép szélén túllógó szöveg levágódik, és az Alkalmaz nem ír felül másik feliratot (#751).
+- Az Időrendben az albumkártya akkor is a saját dátumánál marad, ha a képtár indexét egyszer nem sikerül megnyitni: a program röviden újrapróbálja, tartós hibánál pedig az utoljára beolvasott dátumokat tartja meg. (#772)
+- Az exportált képek filmszemcséje a PicasaPy közös exportfolyamát követi, így az egy kötegben exportált képek nem kapnak azonos zajmintát (#788).
+
 ## [0.91.0] - 2026-12-24
 
 - A szerkesztett kép hisztogramja az ablak méretétől függetlenül ugyanaz, és a kép megjelenése nem vár rá. (#716)

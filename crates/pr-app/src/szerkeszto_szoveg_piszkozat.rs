@@ -1,0 +1,265 @@
+//! A Szöveg eszköz piszkozata (#597, #751): a blokkból betöltött beállítások,
+//! a szerkesztett blokk megkeresése a listában, és az Alkalmaz ini-írása.
+
+use pr_render::lanc::szoveg::{sorosit, SzovegBlokk, SzovegErtek, VALASZTHATO_BETUTIPUSOK};
+use std::path::Path;
+
+#[derive(Clone, PartialEq)]
+pub(super) struct Piszkozat {
+    pub(super) tartalom: String,
+    pub(super) betutipus: String,
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) meret: f64,
+    pub(super) forgatas: f64,
+    pub(super) felkover: bool,
+    pub(super) dolt: bool,
+    pub(super) alahuzott: bool,
+    pub(super) igazitas: u32,
+    pub(super) kitolto_rgb: u32,
+    pub(super) korvonal_rgb: u32,
+    pub(super) korvonal_vastagsag: f64,
+    pub(super) csak_korvonal: bool,
+    pub(super) atlatszosag: f64,
+    pub(super) kijelolt: Option<usize>,
+    pub(super) van_hely: bool,
+    pub(super) torolve: bool,
+    pub(super) regiek_torolve: bool,
+    pub(super) betutipus_valtozott: bool,
+    /// A betöltött blokk, amelyet a piszkozat szerkeszt: ebből derül ki, hogy
+    /// a sorszám még ugyanarra a blokkra mutat-e.
+    pub(super) eredeti: Option<SzovegBlokk>,
+}
+
+impl Default for Piszkozat {
+    fn default() -> Self {
+        Self {
+            tartalom: String::new(),
+            betutipus: VALASZTHATO_BETUTIPUSOK[0].to_owned(),
+            x: 0.3,
+            y: 0.6,
+            meret: 12.0,
+            forgatas: 0.0,
+            felkover: false,
+            dolt: false,
+            alahuzott: false,
+            igazitas: 0,
+            kitolto_rgb: 0xff_ffff,
+            korvonal_rgb: 0,
+            korvonal_vastagsag: 0.0,
+            csak_korvonal: false,
+            atlatszosag: 1.0,
+            kijelolt: None,
+            van_hely: false,
+            torolve: false,
+            regiek_torolve: false,
+            betutipus_valtozott: false,
+            eredeti: None,
+        }
+    }
+}
+
+impl Piszkozat {
+    pub(super) fn blokkbol(blokk: &SzovegBlokk, index: usize) -> Self {
+        Self {
+            tartalom: blokk.tartalom.clone(),
+            betutipus: blokk.betutipus.clone(),
+            x: blokk.x,
+            y: blokk.y,
+            meret: blokk.meret * 360.0,
+            forgatas: blokk.forgatas,
+            felkover: blokk.felkover(),
+            dolt: blokk.dolt(),
+            alahuzott: blokk.alahuzott(),
+            igazitas: blokk.igazitas(),
+            kitolto_rgb: blokk.kitolto_argb & 0xff_ffff,
+            korvonal_rgb: blokk.korvonal_argb & 0xff_ffff,
+            korvonal_vastagsag: blokk.korvonal_vastagsag,
+            csak_korvonal: blokk.elrendezes & 0xff == 1,
+            atlatszosag: blokk.atlatszosag,
+            kijelolt: Some(index),
+            van_hely: true,
+            torolve: false,
+            regiek_torolve: false,
+            betutipus_valtozott: false,
+            eredeti: Some(blokk.clone()),
+        }
+    }
+
+    /// A piszkozat blokkja; kijelölt blokknál a régi blokk ismeretlen
+    /// mezői és bitjei megmaradnak.
+    fn blokk(&self, regi: Option<&SzovegBlokk>) -> SzovegBlokk {
+        let mut blokk = regi
+            .cloned()
+            .unwrap_or_else(|| SzovegBlokk::uj(self.tartalom.clone(), self.x, self.y));
+        blokk.tartalom = self.tartalom.clone();
+        if self.betutipus_valtozott || regi.is_none() {
+            blokk.betutipus = self.betutipus.clone();
+        }
+        blokk.x = self.x;
+        blokk.y = self.y;
+        blokk.meret = self.meret / 360.0;
+        blokk.forgatas = self.forgatas;
+        blokk.kitolto_argb = (blokk.kitolto_argb & 0xff00_0000) | self.kitolto_rgb;
+        blokk.korvonal_argb = (blokk.korvonal_argb & 0xff00_0000) | self.korvonal_rgb;
+        blokk.korvonal_vastagsag = self.korvonal_vastagsag;
+        blokk.atlatszosag = self.atlatszosag;
+        blokk.stilus_beallitasa(
+            self.felkover,
+            self.dolt,
+            self.alahuzott,
+            self.igazitas,
+            self.csak_korvonal,
+        );
+        blokk
+    }
+
+    pub(super) fn alkalmazhato(&self) -> bool {
+        self.van_hely && !self.tartalom.trim().is_empty()
+    }
+
+    /// A lista első nem üres blokkjából induló piszkozat.
+    pub(super) fn elso_blokkbol(blokkok: &[SzovegBlokk]) -> Self {
+        blokkok
+            .first()
+            .filter(|blokk| !blokk.tartalom.is_empty())
+            .map_or_else(Self::default, |blokk| Self::blokkbol(blokk, 0))
+    }
+
+    /// A szerkesztett blokk helye a listában: a saját sorszámán, ha még ott
+    /// van, különben az első vele azonos blokk; `None`, ha nem azonosítható.
+    fn helye(&self, blokkok: &[SzovegBlokk]) -> Option<usize> {
+        let (index, eredeti) = (self.kijelolt?, self.eredeti.as_ref()?);
+        if blokkok.get(index).is_some_and(|b| azonos(b, eredeti)) {
+            return Some(index);
+        }
+        blokkok.iter().position(|b| azonos(b, eredeti))
+    }
+
+    /// A piszkozat a kívülről újraolvasott lista mellett: a kijelölés a saját
+    /// blokkját követi. Ha az nem azonosítható, a kijelölés megszűnik; a még
+    /// nem módosított piszkozat üres lesz, a módosított új blokként menthető.
+    pub(super) fn ujratoltve(&self, blokkok: &[SzovegBlokk]) -> Self {
+        let Some(index) = self.kijelolt else {
+            return self.clone();
+        };
+        if let Some(hely) = self.helye(blokkok) {
+            return Self {
+                kijelolt: Some(hely),
+                ..self.clone()
+            };
+        }
+        let erintetlen = self
+            .eredeti
+            .as_ref()
+            .is_some_and(|eredeti| *self == Self::blokkbol(eredeti, index));
+        if erintetlen {
+            Self::default()
+        } else {
+            Self {
+                kijelolt: None,
+                ..self.clone()
+            }
+        }
+    }
+
+    /// Az Alkalmaz blokklistája a mostani listából: a saját blokk helyén ír,
+    /// különben a lista végére tesz, más blokkot soha nem ír felül.
+    pub(super) fn alkalmazva(&self, mostani: &[SzovegBlokk]) -> Vec<SzovegBlokk> {
+        if self.torolve {
+            return Vec::new();
+        }
+        if self.regiek_torolve {
+            return vec![self.blokk(None)];
+        }
+        let mut blokkok = mostani.to_vec();
+        match self.helye(mostani) {
+            Some(hely) => blokkok[hely] = self.blokk(mostani.get(hely)),
+            None => blokkok.push(self.blokk(self.eredeti.as_ref())),
+        }
+        blokkok
+    }
+}
+
+/// Azonos-e két blokk a mentett alakjában.
+fn azonos(a: &SzovegBlokk, b: &SzovegBlokk) -> bool {
+    sorosit(std::slice::from_ref(a)) == sorosit(std::slice::from_ref(b))
+}
+
+/// Az Alkalmaz ini-írása: csak a text és textactive kulcs változik, a
+/// blokklista a záráson belül frissen olvasott értékből készül, így a
+/// többi blokk és az ismeretlen mezők megmaradnak.
+pub(super) fn szoveg_mentese(ini: &Path, szakasz: &str, p: &Piszkozat) -> std::io::Result<()> {
+    let hibas = std::cell::Cell::new(false);
+    let eredmeny = pr_ini::iras::dokumentum_frissit(ini, true, |dokumentum| {
+        let regi = dokumentum
+            .section(szakasz)
+            .and_then(|s| s.get("text"))
+            .map(SzovegErtek::ertelmez);
+        let blokkok = match regi {
+            Some(SzovegErtek::Blokkok(blokkok)) => blokkok,
+            Some(SzovegErtek::Hibas(_)) => {
+                hibas.set(true);
+                return Ok(dokumentum.clone());
+            }
+            None => Vec::new(),
+        };
+        let blokkok = p.alkalmazva(&blokkok);
+        if blokkok.is_empty() {
+            dokumentum
+                .kulcs_torolve(szakasz, "text")?
+                .kulcs_torolve(szakasz, "textactive")
+        } else {
+            dokumentum
+                .ertek_beallitva(szakasz, "text", &sorosit(&blokkok))?
+                .ertek_beallitva(szakasz, "textactive", "1")
+        }
+    });
+    if hibas.get() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "a mentett text érték hibás, nem írtam felül",
+        ));
+    }
+    eredmeny.map(|_| ())
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    fn blokkok(nevek: &[&str]) -> Vec<SzovegBlokk> {
+        nevek
+            .iter()
+            .map(|nev| SzovegBlokk::uj((*nev).to_owned(), 0.2, 0.2))
+            .collect()
+    }
+
+    fn tartalmak(blokkok: &[SzovegBlokk]) -> Vec<&str> {
+        blokkok.iter().map(|b| b.tartalom.as_str()).collect()
+    }
+
+    #[test]
+    fn tdd751_az_alkalmaz_csak_a_sajat_blokkjat_irja_felul() {
+        let eredeti = blokkok(&["Elso", "Masodik"]);
+        let mut p = Piszkozat::elso_blokkbol(&eredeti);
+        p.tartalom = "Uj".to_owned();
+        for (lista, vart) in [
+            (&["Elso", "Masodik"][..], &["Uj", "Masodik"][..]),
+            (&["Harmadik", "Elso"], &["Harmadik", "Uj"]),
+            (&["Harmadik", "Masodik"], &["Harmadik", "Masodik", "Uj"]),
+            (&[], &["Uj"]),
+        ] {
+            assert_eq!(tartalmak(&p.alkalmazva(&blokkok(lista))), vart, "{lista:?}");
+        }
+    }
+
+    #[test]
+    fn tdd751_az_erintetlen_piszkozat_eltunt_blokknal_kiurul() {
+        let p = Piszkozat::elso_blokkbol(&blokkok(&["Elso"]));
+        let uj = p.ujratoltve(&blokkok(&["Harmadik"]));
+        assert!(uj.tartalom.is_empty() && uj.kijelolt.is_none());
+        let kovet = p.ujratoltve(&blokkok(&["Harmadik", "Elso"]));
+        assert_eq!(kovet.kijelolt, Some(1));
+    }
+}

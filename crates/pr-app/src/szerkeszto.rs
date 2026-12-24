@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Az új előnézet érkezésekor is nyitva maradó eszközök.
+const NYITVA_MARADO: [&str; 4] = ["crop", "retouch", "redeye", "text"];
 const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
 
 #[path = "szerkeszto_elonezet.rs"]
@@ -109,7 +111,7 @@ impl Szerkeszto {
         self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         self.vorosszem_puffer_torlese();
         self.finom_latogatas_lezar();
-        if !matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
+        if !NYITVA_MARADO.contains(&self.aktiv_eszkoz.as_str()) {
             self.aktiv_eszkoz.clear();
         }
         self.forras_meret = (1, 1);
@@ -169,7 +171,7 @@ impl Szerkeszto {
         }
         let eredeti: Elonezet = eredeti.into();
         let verzio = self.verzio;
-        let aktiv = if matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
+        let aktiv = if NYITVA_MARADO.contains(&self.aktiv_eszkoz.as_str()) {
             self.aktiv_eszkoz.clone()
         } else {
             String::new()
@@ -782,12 +784,10 @@ fn napok_szama(ev: u32, ho: u32, nap: u32) -> i64 {
 
 #[path = "szerkeszto_finomhangolas.rs"]
 mod finomhangolas;
-
-#[path = "szerkeszto_vagas_muveletek.rs"]
-mod vagas_muveletek;
-
 #[path = "szerkeszto_retouch.rs"]
 mod retouch;
+#[path = "szerkeszto_vagas_muveletek.rs"]
+mod vagas_muveletek;
 #[path = "szerkeszto_vorosszem.rs"]
 mod vorosszem;
 
