@@ -176,6 +176,10 @@ pub(crate) enum FeluletiEsemeny {
     /// Fájl > Új album (#602).
     AthelyezesUjMappaba(bool),
     AtnevezesKerelem,
+    /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
+    ExportalasKerelem,
+    /// Válasz az exportálás párbeszédére (0: Mégse, 1: Exportálás, 2: Tallózás).
+    ExportalasValasz(i32),
     /// Az új mappa ablakának zene `Tallózás…` gombja.
     AthelyezesZeneTallozas,
     RejtettKepekKapcsolo,
@@ -328,6 +332,11 @@ impl Kezelo {
             self.allapot.borrow().lathato_db(),
         ));
         app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
+        app.global::<crate::AthelyezesAllapot>()
+            .set_export_engedelyezett(
+                crate::menusor_felulet::exportalas_elerheto()
+                    && !self.kijeloles.kijelolt().is_empty(),
+            );
         self.atmeretezes(app);
     }
 
@@ -488,6 +497,8 @@ impl Kezelo {
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
+                FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
+                FeluletiEsemeny::ExportalasValasz(kod) => self.athelyezes.export_valasz(app, kod),
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
@@ -748,6 +759,15 @@ impl Kezelo {
         let helyi = app.global::<HelyiMenuAllapot>();
         helyi.set_kijelolt_db(kijelolt_db);
         helyi.set_elso_kijelolt(elso.unwrap_or(-1));
+        app.set_fokuszalt_kep(
+            self.kijeloles
+                .kurzor()
+                .and_then(|id| i32::try_from(id).ok())
+                .unwrap_or(-1),
+        );
+        app.set_van_foto_kijeloles(crate::mentes_masolat::van_foto_kijeloles(
+            &self.allapot.borrow(),
+        ));
         self.allapotsor(app);
     }
 

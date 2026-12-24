@@ -52,12 +52,68 @@ fn iso((ev, ho, nap): (u32, u32, u32)) -> String {
     format!("{ev:04}-{ho:02}-{nap:02}")
 }
 
+/// A hónapok magyar neve és rövid alakja januártól, ahogy a dátummező elfogadja.
+const HONAPNEVEK: [(&str, &str); 12] = [
+    ("január", "jan"),
+    ("február", "febr"),
+    ("március", concat!("má", "rc")),
+    ("április", concat!("á", "pr")),
+    ("május", "máj"),
+    ("június", concat!("jú", "n")),
+    ("július", concat!("jú", "l")),
+    ("augusztus", "aug"),
+    ("szeptember", "szept"),
+    ("október", "okt"),
+    ("november", "nov"),
+    ("december", "dec"),
+];
+
+/// A hónap sorszáma és a mező szövege a hónapnév nélkül, ha a név szerepel benne. A hosszú alak
+/// előbb kell keresni, mert a rövid a hosszú eleje is lehet.
+fn honapnev(mezo: &str) -> Option<(u32, String)> {
+    let kicsiben = mezo.to_lowercase();
+    let keres = |rovid: bool| {
+        HONAPNEVEK.iter().enumerate().find_map(|(hely, nevek)| {
+            let nev = if rovid { nevek.1 } else { nevek.0 };
+            // a név csak önálló szóként állhat: betű nem tapadhat hozzá egyik oldalról sem
+            let kezdet = kicsiben
+                .match_indices(nev)
+                .map(|(hely, _)| hely)
+                .find(|&kezdet| {
+                    let elotte = kicsiben[..kezdet].chars().next_back();
+                    let utana = kicsiben[kezdet + nev.len()..].chars().next();
+                    elotte.is_none_or(|c| !c.is_alphabetic())
+                        && utana.is_none_or(|c| !c.is_alphabetic())
+                })?;
+            // a maradék a kisbetűs szövegből jön, így a vágás helye nem csúszik el
+            let maradek = format!("{}{}", &kicsiben[..kezdet], &kicsiben[kezdet + nev.len()..]);
+            u32::try_from(hely + 1).ok().map(|ho| (ho, maradek))
+        })
+    };
+    keres(false).or_else(|| keres(true))
+}
+
 /// A dátummező ISO alakja: üres mezőre üres szöveg, hibásra `None`. Az ISO alak mellett a magyar
-/// sorrendet (év, hónap, nap) fogadja el.
+/// sorrendet (év, hónap, nap) fogadja el, a hónap nevét is (a PicasaPy `_fieldToIso`
+/// hónapnév-keresése szerint): ilyenkor az év és a nap száma marad a mezőben.
 pub fn datum_iso(mezo: &str) -> Option<String> {
     let mezo = mezo.trim();
     if mezo.is_empty() {
         return Some(String::new());
+    }
+    if let Some((ho, maradek)) = honapnev(mezo) {
+        // a hónap nevén kívül betű nem maradhat a mezőben
+        if maradek.chars().any(|c| c.is_alphabetic()) {
+            return None;
+        }
+        let reszek: Vec<&str> = maradek
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|resz| !resz.is_empty())
+            .collect();
+        return match reszek[..] {
+            [ev, n] => nap(ev, &ho.to_string(), n).map(iso),
+            _ => None,
+        };
     }
     let reszek: Vec<&str> = mezo
         .split(|c: char| !c.is_ascii_digit())
