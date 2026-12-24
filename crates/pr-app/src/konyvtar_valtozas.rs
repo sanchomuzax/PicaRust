@@ -522,6 +522,7 @@ impl Kezelo {
                     let mut szerkeszto = self.szerkeszto.borrow_mut();
                     szerkeszto.betoltes_kezdese(*id);
                     app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                    super::nezo_felulet::vorosszem_szinkron(app, &szerkeszto);
                     drop(szerkeszto);
                     app.set_nezo_cim(foto.ut.display().to_string().into());
                     app.set_nezo_kep(Image::default());

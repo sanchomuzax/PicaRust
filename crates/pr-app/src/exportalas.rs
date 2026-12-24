@@ -1,7 +1,7 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
 //! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség
 //! a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC átvitel, a
-//! szerkesztések beégetése (#737). Következő: vízjel, párbeszéd, mezőfrissítés.
+//! szerkesztések beégetése (#737), vízjel (#785). Következő: párbeszéd, mezőfrissítés.
 
 use image::{codecs::jpeg::JpegEncoder, imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[path = "exportalas_metaadat.rs"]
 pub(crate) mod metaadat;
+#[path = "exportalas_vizjel.rs"]
+mod vizjel;
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
@@ -106,9 +108,7 @@ pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
     jelentes
 }
 fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<PathBuf, String> {
-    if b.vizjel.as_deref().is_some_and(|szoveg| !szoveg.is_empty()) {
-        return Err("vízjel kérve, de a vízjel rajzolása még nincs kész".to_owned());
-    }
+    let van_vizjel = b.vizjel.as_deref().is_some_and(|szoveg| !szoveg.is_empty());
     let forras = &elem.forras;
     let nev = forras.file_stem().map(|n| n.to_string_lossy());
     let torzs = format!("{elotag}{}", nev.unwrap_or_default());
@@ -123,6 +123,7 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
     // renderelés minden tagot kihagy.
     let masolhato = (kiterj == "jpg" || kiterj == "jpeg")
         && b.max_meret.is_none()
+        && !van_vizjel
         && szerkesztes.lanc.is_empty()
         && szerkesztes.forgatas.is_multiple_of(4)
         && szerkesztes.tukrozes & 0b11 == 0;
@@ -143,6 +144,7 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
             kep = terulet_atmeretez(&kep, uj(szel), uj(mag));
         }
     }
+    vizjel::alkalmaz(&mut kep, b.vizjel.as_deref());
     // Automatikus fokozatban a forrás táblái döntenek, ahogy a PicasaPy
     // `_encode_jpeg` ága; tábla nélkül a 85 a visszaesés.
     let minoseg = match b.fokozat {

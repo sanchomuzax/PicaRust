@@ -332,7 +332,7 @@ export component NezoSzerkeszto inherits Rectangle {
             nezo-hatter: root.nezo-hatter;
         }
 
-        if root.allapot.aktiv_eszkoz == "redeye": VorosszemRegey {
+        if root.allapot.aktiv_eszkoz == "redeye" && root.allapot.szerkesztheto: VorosszemRegey {
             lepes: kep-terulet.lepes;
             x: kep-terulet.festett-x;
             y: kep-terulet.festett-y;

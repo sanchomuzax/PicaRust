@@ -553,6 +553,16 @@ fn a_vorosszem_lapozas_utan_is_nyitva_marad() -> Result<(), String> {
             proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
                 && proba.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
         })?;
+        // A kézzel húzott, még nem alkalmazott kijelölés is elvész lapozáskor.
+        pad.proba.huz(564.0, 203.0, 640.0, 317.0);
+        pad.proba.varj("kézi vörösszem-kijelölés", |proba| {
+            proba
+                .app
+                .global::<crate::VorosszemAllapot>()
+                .get_regiok()
+                .row_count()
+                == 1
+        })?;
         // Lapozás a nyíllal: az eszköz nyitva marad, kijelölés nélkül,
         // és az automatikus keresés az új képen is lefut.
         pad.kovetkezo(1)?;
@@ -579,8 +589,8 @@ fn a_vorosszem_lapozas_utan_is_nyitva_marad() -> Result<(), String> {
                 && proba.app.get_szerkeszto_allapot().szerkesztheto
                 && proba.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
         })?;
-        // Az Előnézet állása lapozáskor megmarad, és olvashatatlan képen az Esc
-        // előbb az eszközt, aztán a nézőt zárja be.
+        // Az Előnézet állása lapozáskor megmarad, és olvashatatlan képen az első Esc a
+        // nézőt zárja be, ahogy a futó PicasaPy-ban mérve (#715).
         pad.proba
             .app
             .invoke_szerkeszto_esemeny("redeye-preview".into(), 0.0);
@@ -598,9 +608,6 @@ fn a_vorosszem_lapozas_utan_is_nyitva_marad() -> Result<(), String> {
         })?;
         assert!(rejtve(&pad.proba), "az Előnézet állása elveszett");
         pad.proba.billentyu(slint::platform::Key::Escape);
-        assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "");
-        assert!(pad.proba.app.get_nezo_nyitva());
-        pad.proba.billentyu(slint::platform::Key::Escape);
         assert!(!pad.proba.app.get_nezo_nyitva(), "az Esc beragadt");
         Ok(())
     })
@@ -614,3 +621,6 @@ mod javitas;
 
 #[path = "nezo_felsosav_609_nyil_tesztek.rs"]
 mod nyil_tesztek;
+
+#[path = "nezo_felsosav_715_maradek_tesztek.rs"]
+mod maradek;

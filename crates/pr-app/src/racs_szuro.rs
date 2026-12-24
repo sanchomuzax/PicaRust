@@ -145,6 +145,18 @@ impl Allapot {
         }
     }
 
+    /// A kép helye a látható listában, kiszűrt képnél a beszúrási helye:
+    /// ott az a kép áll, amely a kiszűrt kép sorszámát örökli.
+    pub(crate) fn beszurasi_hely(&self, id: usize) -> usize {
+        if self.racs_szurt() {
+            match self.szures.lathato.binary_search(&id) {
+                Ok(hely) | Err(hely) => hely,
+            }
+        } else {
+            id
+        }
+    }
+
     /// A mappa fejlécébe írt képszám: szűrés közben a találatoké.
     pub(crate) fn fejlec_db(&self, mappa: usize) -> usize {
         let teljes = self.mappak.get(mappa).map_or(0, |m| m.teljes_db);
