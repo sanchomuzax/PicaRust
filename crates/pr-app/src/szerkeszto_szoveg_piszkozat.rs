@@ -136,6 +136,11 @@ impl Piszkozat {
         blokkok.iter().position(|b| azonos(b, eredeti))
     }
 
+    /// Megvan-e még a szerkesztett blokk a listában.
+    pub(super) fn helyen_van(&self, blokkok: &[SzovegBlokk]) -> bool {
+        self.helye(blokkok).is_some()
+    }
+
     /// A piszkozat a kívülről újraolvasott lista mellett: a kijelölés a saját
     /// blokkját követi. Ha az nem azonosítható, a kijelölés megszűnik; a még
     /// nem módosított piszkozat üres lesz, a módosított új blokként menthető.
@@ -181,6 +186,65 @@ impl Piszkozat {
     }
 }
 
+/// A kijelölés elhagyásakor a mozgatás és a forgatás a saját blokkjához kötve
+/// megmarad (a PicasaPy a forgatást azonnal a blokklistába írja). A betű és a
+/// stílus módosítása nem: azt váltáskor a PicasaPy is elveti.
+pub(super) fn felretesz(modositott: &[Piszkozat], p: &Piszkozat) -> Vec<Piszkozat> {
+    let (Some(index), Some(eredeti)) = (p.kijelolt, p.eredeti.as_ref()) else {
+        return modositott.to_vec();
+    };
+    let mut uj = nelkule(modositott, eredeti);
+    if (p.x, p.y, p.forgatas) != (eredeti.x, eredeti.y, eredeti.forgatas) {
+        uj.push(Piszkozat {
+            x: p.x,
+            y: p.y,
+            forgatas: p.forgatas,
+            ..Piszkozat::blokkbol(eredeti, index)
+        });
+    }
+    uj
+}
+
+/// A félretett módosítások a `blokk` nélkül.
+pub(super) fn nelkule(modositott: &[Piszkozat], blokk: &SzovegBlokk) -> Vec<Piszkozat> {
+    modositott
+        .iter()
+        .filter(|m| !m.eredeti.as_ref().is_some_and(|e| azonos(e, blokk)))
+        .cloned()
+        .collect()
+}
+
+/// A kijelölt blokk piszkozata a korábban félretett helyével és szögével.
+pub(super) fn visszahoz(modositott: &[Piszkozat], blokk: &SzovegBlokk, index: usize) -> Piszkozat {
+    let alap = Piszkozat::blokkbol(blokk, index);
+    modositott
+        .iter()
+        .find(|m| m.eredeti.as_ref().is_some_and(|e| azonos(e, blokk)))
+        .map_or_else(
+            || alap.clone(),
+            |m| Piszkozat {
+                x: m.x,
+                y: m.y,
+                forgatas: m.forgatas,
+                ..alap.clone()
+            },
+        )
+}
+
+/// A blokklista a félretett módosításokkal; eltűnt blokké kimarad.
+pub(super) fn modositasokkal(
+    blokkok: &[SzovegBlokk],
+    modositott: &[Piszkozat],
+) -> Vec<SzovegBlokk> {
+    modositott.iter().fold(blokkok.to_vec(), |lista, m| {
+        if m.helye(&lista).is_some() {
+            m.alkalmazva(&lista)
+        } else {
+            lista
+        }
+    })
+}
+
 /// Azonos-e két blokk a mentett alakjában.
 fn azonos(a: &SzovegBlokk, b: &SzovegBlokk) -> bool {
     sorosit(std::slice::from_ref(a)) == sorosit(std::slice::from_ref(b))
@@ -189,7 +253,12 @@ fn azonos(a: &SzovegBlokk, b: &SzovegBlokk) -> bool {
 /// Az Alkalmaz ini-írása: csak a text és textactive kulcs változik, a
 /// blokklista a záráson belül frissen olvasott értékből készül, így a
 /// többi blokk és az ismeretlen mezők megmaradnak.
-pub(super) fn szoveg_mentese(ini: &Path, szakasz: &str, p: &Piszkozat) -> std::io::Result<()> {
+pub(super) fn szoveg_mentese(
+    ini: &Path,
+    szakasz: &str,
+    p: &Piszkozat,
+    modositott: &[Piszkozat],
+) -> std::io::Result<()> {
     let hibas = std::cell::Cell::new(false);
     let eredmeny = pr_ini::iras::dokumentum_frissit(ini, true, |dokumentum| {
         let regi = dokumentum
@@ -204,7 +273,7 @@ pub(super) fn szoveg_mentese(ini: &Path, szakasz: &str, p: &Piszkozat) -> std::i
             }
             None => Vec::new(),
         };
-        let blokkok = p.alkalmazva(&blokkok);
+        let blokkok = p.alkalmazva(&modositasokkal(&blokkok, modositott));
         if blokkok.is_empty() {
             dokumentum
                 .kulcs_torolve(szakasz, "text")?
