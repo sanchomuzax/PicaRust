@@ -47,6 +47,8 @@ pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
     "picker/mru_3",
     "picker/mru_4",
 ];
+/// A felirat átvételének "Ne kérdezze meg újra" jelölője (`ConfirmDialog`).
+pub(crate) const KULCS_FELIRAT_ATVETEL_KIHAGYASA: &str = "confirm/copyCaptionOverwrite/remember";
 
 /// A tartós tárolóból beolvasott, birtokolt beállításértékek.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -65,6 +67,7 @@ pub struct TaroltMappalistaAdat {
     pub(crate) rejtett_jelszo_lenyomat: Option<String>,
     pub(crate) cella_meret: Option<String>,
     pub(crate) szin_mru: [Option<String>; 5],
+    pub(crate) felirat_atvetel_kihagyva: Option<String>,
     pub(crate) utolso_mappa: Option<String>,
 }
 
@@ -165,6 +168,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_REJTETT_KEPEK => adat.rejtettek_latszanak = Some(ertek),
             KULCS_REJTETT_JELSZO => adat.rejtett_jelszo_lenyomat = Some(ertek),
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
+            KULCS_FELIRAT_ATVETEL_KIHAGYASA => adat.felirat_atvetel_kihagyva = Some(ertek),
             KULCS_UTOLSO_MAPPA => adat.utolso_mappa = Some(utvonal_dekodol(&ertek)),
             _ => {}
         }

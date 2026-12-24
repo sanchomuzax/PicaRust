@@ -348,6 +348,7 @@ fn elokeszit_ablakot(
     }
     // a néző képe itt is a képterület méretére készül, ahogy a programban (#627)
     crate::nezo_kijelzo::bekot(&app);
+    crate::szoveg_betuk::bekot_rajzolo(&app);
     let tarsitas =
         crate::megnyitas_ezzel_felulet::bekot_kepernyokephez(&app, &kezelo.allapot, &cel.gyorstar);
     kezelo.inditsd_a_keresot(&app, &cel.gyorstar);

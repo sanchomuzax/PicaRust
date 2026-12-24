@@ -120,6 +120,7 @@ mod szerkeszto_tar;
 #[cfg(test)]
 mod szerkeszto_terheles_tesztek;
 mod szerkeszto_vagas;
+mod szoveg_betuk;
 mod vagas_arany;
 mod vagas_javaslat;
 // A keresősáv szűrőgombjainak felület nélküli modellje; a Slint-bekötés külön feladat.
@@ -185,8 +186,8 @@ use felulet_generalt::{
     KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MenuAllapot,
     MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
     PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat,
-    SzovegMenuAllapot, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
-    VorosszemAllapot, VorosszemRegio,
+    SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
+    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

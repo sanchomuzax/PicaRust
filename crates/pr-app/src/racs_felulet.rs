@@ -241,6 +241,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
     let cella_meret = tarolt_cella_meret(indulo.tarolt.cella_meret.as_deref());
     super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
+    super::nezo_felulet::felirat_atvetel_kihagyva_beallit(&indulo.tarolt);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
         .borrow()

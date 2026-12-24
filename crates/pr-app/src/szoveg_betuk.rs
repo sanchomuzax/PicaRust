@@ -1,0 +1,543 @@
+//! Rendszer-betűtípusok felderítése és betöltése háttérszálon (#751).
+//! A felületi szál nem végez lemezműveletet: a beágyazott Open Sans és
+//! Liberation Sans azonnal elérhető, a rendszer .ttf/.ttc fájljai a
+//! háttérből érkeznek.
+
+use crate::{AppWindow, SzovegAllapot, SzovegRenderEredmeny};
+use image::RgbaImage;
+use pr_render::lanc::szoveg::VALASZTHATO_BETUTIPUSOK;
+use pr_render::szoveg_keret::szoveg_keret;
+use pr_render::szoveg_rajzolo::{szoveg_rendereles, ttf_betuk_adat, BetuAdat, SzovegRajzolasParam};
+use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
+
+const OPEN_SANS_REGULAR: &[u8] = include_bytes!("../ui/fonts/OpenSans-Regular.ttf");
+const OPEN_SANS_BOLD: &[u8] = include_bytes!("../ui/fonts/OpenSans-Bold.ttf");
+const LIBERATION_REGULAR: &[u8] = include_bytes!("../ui/fonts/LiberationSans-Regular.ttf");
+
+#[derive(Clone)]
+enum BetuForras {
+    Beagyazott(&'static [u8]),
+    Fajl(PathBuf),
+}
+
+#[derive(Clone)]
+struct BetuVarians {
+    forras: BetuForras,
+    subfont: u32,
+    van_felkover: bool,
+    van_dolt: bool,
+    suly: u16,
+    szelesseg: u16,
+}
+
+impl BetuVarians {
+    /// Mennyire messze van a normál szélességtől és a kért súlytól.
+    fn tavolsag(&self) -> (u16, u16) {
+        let cel_suly = if self.van_felkover { 700 } else { 400 };
+        (self.szelesseg.abs_diff(5), self.suly.abs_diff(cel_suly))
+    }
+}
+
+#[derive(Clone)]
+struct BetuCsalad {
+    nev: String,
+    normal: Option<BetuVarians>,
+    felkover: Option<BetuVarians>,
+    dolt: Option<BetuVarians>,
+    felkover_dolt: Option<BetuVarians>,
+}
+
+impl BetuCsalad {
+    fn uj(nev: String) -> Self {
+        Self {
+            nev,
+            normal: None,
+            felkover: None,
+            dolt: None,
+            felkover_dolt: None,
+        }
+    }
+
+    fn hozzaad(&mut self, varians: BetuVarians) {
+        let cel = match (varians.van_felkover, varians.van_dolt) {
+            (false, false) => &mut self.normal,
+            (true, false) => &mut self.felkover,
+            (false, true) => &mut self.dolt,
+            (true, true) => &mut self.felkover_dolt,
+        };
+        // Egyező távolságnál az elsőként látott marad.
+        if cel
+            .as_ref()
+            .is_none_or(|regi| varians.tavolsag() < regi.tavolsag())
+        {
+            *cel = Some(varians);
+        }
+    }
+
+    fn valaszt(&self, felkover: bool, dolt: bool) -> Option<&BetuVarians> {
+        match (felkover, dolt) {
+            (true, true) => self
+                .felkover_dolt
+                .as_ref()
+                .or(self.felkover.as_ref())
+                .or(self.dolt.as_ref())
+                .or(self.normal.as_ref()),
+            (true, false) => self
+                .felkover
+                .as_ref()
+                .or(self.normal.as_ref())
+                .or(self.felkover_dolt.as_ref())
+                .or(self.dolt.as_ref()),
+            (false, true) => self
+                .dolt
+                .as_ref()
+                .or(self.normal.as_ref())
+                .or(self.felkover_dolt.as_ref())
+                .or(self.felkover.as_ref()),
+            (false, false) => self
+                .normal
+                .as_ref()
+                .or(self.felkover.as_ref())
+                .or(self.dolt.as_ref())
+                .or(self.felkover_dolt.as_ref()),
+        }
+    }
+}
+
+pub(crate) enum BetuBajtok {
+    Statikus(&'static [u8]),
+    Tarolt(Arc<Vec<u8>>),
+}
+
+impl BetuBajtok {
+    pub(crate) fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Statikus(b) => b,
+            Self::Tarolt(b) => b.as_slice(),
+        }
+    }
+}
+
+pub(crate) struct ValasztottBetu {
+    pub(crate) bajtok: BetuBajtok,
+    pub(crate) subfont: u32,
+    pub(crate) szintetikus_felkover: bool,
+    pub(crate) szintetikus_dolt: bool,
+}
+
+struct BetuTar {
+    kereses_elinditva: bool,
+    katalogus_kesz: bool,
+    csaladok: Vec<BetuCsalad>,
+    fajl_tar: HashMap<PathBuf, Arc<Vec<u8>>>,
+    toltes_alatt: HashSet<PathBuf>,
+    uj_eredmeny: bool,
+}
+
+impl BetuTar {
+    fn alap() -> Self {
+        let mut tar = BTreeMap::<String, BetuCsalad>::new();
+        beagyazottak_regisztralasa(&mut tar);
+        Self {
+            kereses_elinditva: false,
+            katalogus_kesz: false,
+            csaladok: rendezett_csaladok(tar),
+            fajl_tar: HashMap::new(),
+            toltes_alatt: HashSet::new(),
+            uj_eredmeny: false,
+        }
+    }
+}
+
+static TAR: OnceLock<Mutex<BetuTar>> = OnceLock::new();
+
+fn tar() -> &'static Mutex<BetuTar> {
+    TAR.get_or_init(|| Mutex::new(BetuTar::alap()))
+}
+
+fn beagyazottak_regisztralasa(gyujto: &mut BTreeMap<String, BetuCsalad>) {
+    for (nev, bajtok, felkover) in [
+        ("Liberation Sans", LIBERATION_REGULAR, false),
+        ("Open Sans", OPEN_SANS_REGULAR, false),
+        ("Open Sans", OPEN_SANS_BOLD, true),
+    ] {
+        let kulcs = nev.to_lowercase();
+        let csalad = gyujto
+            .entry(kulcs)
+            .or_insert_with(|| BetuCsalad::uj(nev.to_owned()));
+        csalad.hozzaad(BetuVarians {
+            forras: BetuForras::Beagyazott(bajtok),
+            subfont: 0,
+            van_felkover: felkover,
+            van_dolt: false,
+            suly: if felkover { 700 } else { 400 },
+            szelesseg: 5,
+        });
+    }
+}
+
+fn rendezett_csaladok(gyujto: BTreeMap<String, BetuCsalad>) -> Vec<BetuCsalad> {
+    let mut lista: Vec<BetuCsalad> = gyujto.into_values().collect();
+    lista.sort_by(|a, b| {
+        a.nev
+            .to_lowercase()
+            .cmp(&b.nev.to_lowercase())
+            .then_with(|| a.nev.cmp(&b.nev))
+    });
+    lista
+}
+
+fn betu_mappak() -> Vec<PathBuf> {
+    let mut mappak = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(win) = std::env::var_os("WINDIR") {
+            mappak.push(PathBuf::from(win).join("Fonts"));
+        } else {
+            mappak.push(PathBuf::from(r"C:\Windows\Fonts"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            mappak.push(PathBuf::from(local).join("Microsoft/Windows/Fonts"));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        mappak.push(PathBuf::from("/System/Library/Fonts"));
+        mappak.push(PathBuf::from("/Library/Fonts"));
+        if let Some(home) = std::env::var_os("HOME") {
+            mappak.push(PathBuf::from(home).join("Library/Fonts"));
+        }
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        mappak.push(PathBuf::from("/usr/share/fonts"));
+        mappak.push(PathBuf::from("/usr/local/share/fonts"));
+        if let Some(home) = std::env::var_os("HOME") {
+            let h = PathBuf::from(home);
+            mappak.push(h.join(".fonts"));
+            mappak.push(h.join(".local/share/fonts"));
+        }
+    }
+    mappak
+}
+
+fn fajlok_gyujtese(mappa: &Path, melyseg: u8, gyujto: &mut Vec<PathBuf>) {
+    if melyseg > 6 {
+        return;
+    }
+    let Ok(bejaras) = std::fs::read_dir(mappa) else {
+        return;
+    };
+    for elem in bejaras.flatten() {
+        let ut = elem.path();
+        let Ok(meta) = std::fs::metadata(&ut) else {
+            continue;
+        };
+        if meta.is_dir() {
+            fajlok_gyujtese(&ut, melyseg + 1, gyujto);
+        } else if meta.is_file() {
+            let ttf_e = ut
+                .extension()
+                .and_then(|k| k.to_str())
+                .is_some_and(|k| k.eq_ignore_ascii_case("ttf") || k.eq_ignore_ascii_case("ttc"));
+            if ttf_e {
+                gyujto.push(ut);
+            }
+        }
+    }
+}
+
+fn hatter_katalogus_epites() {
+    let mut fajlok = Vec::new();
+    for mappa in betu_mappak() {
+        if mappa.is_dir() {
+            // Rendezve: a könyvtárbejárás sorrendje nem dönthet a változatról.
+            let mut mappa_fajljai = Vec::new();
+            fajlok_gyujtese(&mappa, 0, &mut mappa_fajljai);
+            mappa_fajljai.sort();
+            fajlok.extend(mappa_fajljai);
+        }
+    }
+    let mut gyujto = BTreeMap::<String, BetuCsalad>::new();
+    for ut in fajlok {
+        let Ok(bajtok) = std::fs::read(&ut) else {
+            continue;
+        };
+        for adat in ttf_betuk_adat(&bajtok) {
+            adat_regisztralasa(&mut gyujto, &ut, adat);
+        }
+    }
+    // A beágyazott Open Sans és Liberation Sans maradnak tartaléknak is.
+    beagyazottak_regisztralasa(&mut gyujto);
+    let rendezett = rendezett_csaladok(gyujto);
+    if let Ok(mut zart) = tar().lock() {
+        zart.csaladok = rendezett;
+        zart.katalogus_kesz = true;
+        zart.uj_eredmeny = true;
+    }
+}
+
+fn adat_regisztralasa(gyujto: &mut BTreeMap<String, BetuCsalad>, ut: &Path, adat: BetuAdat) {
+    let kulcs = adat.csalad.to_lowercase();
+    let csalad = gyujto
+        .entry(kulcs)
+        .or_insert_with(|| BetuCsalad::uj(adat.csalad));
+    csalad.hozzaad(BetuVarians {
+        forras: BetuForras::Fajl(ut.to_path_buf()),
+        subfont: adat.subfont,
+        van_felkover: adat.felkover,
+        van_dolt: adat.dolt,
+        suly: adat.suly,
+        szelesseg: adat.szelesseg,
+    });
+}
+
+/// Elindítja a rendszer-betűtípusok egyszeri háttérbejárását.
+pub(crate) fn elokeszit() {
+    let indits = match tar().lock() {
+        Ok(mut zart) => {
+            if zart.kereses_elinditva {
+                false
+            } else {
+                zart.kereses_elinditva = true;
+                true
+            }
+        }
+        Err(_) => false,
+    };
+    if indits {
+        std::thread::spawn(hatter_katalogus_epites);
+    }
+}
+
+/// A jelenleg ismert rendezett betűcsalád-lista (nem érint lemezt).
+pub(crate) fn csalad_nevek() -> Vec<String> {
+    elokeszit();
+    tar().lock().map_or_else(
+        |_| {
+            VALASZTHATO_BETUTIPUSOK
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect()
+        },
+        |zart| zart.csaladok.iter().map(|c| c.nev.clone()).collect(),
+    )
+}
+
+/// Igaz, ha a háttérből új betűlista vagy betöltött betűfájl érkezett.
+pub(crate) fn uj_eredmeny_erkezett() -> bool {
+    tar().lock().is_ok_and(|mut zart| {
+        let volt = zart.uj_eredmeny;
+        zart.uj_eredmeny = false;
+        volt
+    })
+}
+
+fn tartalek_forras(felkover: bool, dolt: bool) -> ValasztottBetu {
+    ValasztottBetu {
+        bajtok: BetuBajtok::Statikus(LIBERATION_REGULAR),
+        subfont: 0,
+        szintetikus_felkover: felkover,
+        szintetikus_dolt: dolt,
+    }
+}
+
+/// A kért betűcsalád és stílus memóriában lévő adatát adja vissza; ha egy
+/// rendszerbetű fájlja még nincs beolvasva, háttérben kéri és addig tartalékkal rajzol.
+pub(crate) fn felold_betu(nev: &str, felkover: bool, dolt: bool) -> ValasztottBetu {
+    elokeszit();
+    let keresett = nev.trim().to_lowercase();
+    let mut betoltendo: Option<PathBuf> = None;
+    let eredmeny = if let Ok(mut zart) = tar().lock() {
+        let csalad = zart
+            .csaladok
+            .iter()
+            .find(|c| c.nev.to_lowercase() == keresett)
+            .or_else(|| {
+                zart.csaladok
+                    .iter()
+                    .find(|c| c.nev.eq_ignore_ascii_case("Liberation Sans"))
+            })
+            .cloned();
+        if let Some(csalad) = csalad {
+            if let Some(varians) = csalad.valaszt(felkover, dolt).cloned() {
+                let szintetikus_felkover = felkover && !varians.van_felkover;
+                let szintetikus_dolt = dolt && !varians.van_dolt;
+                match varians.forras {
+                    BetuForras::Beagyazott(bajtok) => Some(ValasztottBetu {
+                        bajtok: BetuBajtok::Statikus(bajtok),
+                        subfont: varians.subfont,
+                        szintetikus_felkover,
+                        szintetikus_dolt,
+                    }),
+                    BetuForras::Fajl(ut) => {
+                        if let Some(tarolt) = zart.fajl_tar.get(&ut).cloned() {
+                            Some(ValasztottBetu {
+                                bajtok: BetuBajtok::Tarolt(tarolt),
+                                subfont: varians.subfont,
+                                szintetikus_felkover,
+                                szintetikus_dolt,
+                            })
+                        } else {
+                            if zart.toltes_alatt.insert(ut.clone()) {
+                                betoltendo = Some(ut);
+                            }
+                            None
+                        }
+                    }
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    if let Some(ut) = betoltendo {
+        std::thread::spawn(move || {
+            let olvasott = std::fs::read(&ut).ok().map(Arc::new);
+            if let Ok(mut zart) = tar().lock() {
+                zart.toltes_alatt.remove(&ut);
+                if let Some(bajtok) = olvasott {
+                    zart.fajl_tar.insert(ut, bajtok);
+                    zart.uj_eredmeny = true;
+                }
+            }
+        });
+    }
+
+    eredmeny.unwrap_or_else(|| tartalek_forras(felkover, dolt))
+}
+
+fn rgb_szinbol(c: Color) -> u32 {
+    (u32::from(c.red()) << 16) | (u32::from(c.green()) << 8) | u32::from(c.blue())
+}
+
+pub(crate) fn betutipusok_szinkron(app: &AppWindow) {
+    let nevek: Vec<SharedString> = csalad_nevek().into_iter().map(SharedString::from).collect();
+    app.global::<SzovegAllapot>()
+        .set_betutipusok(Rc::new(VecModel::from(nevek)).into());
+}
+
+/// A háttérben felderített vagy betöltött betűtípusok átvétele az ütemből.
+pub(crate) fn utem(app: &AppWindow) {
+    if uj_eredmeny_erkezett() {
+        betutipusok_szinkron(app);
+        let globalis = app.global::<SzovegAllapot>();
+        globalis.set_betu_verzio(globalis.get_betu_verzio() + 1);
+    }
+}
+
+/// A Slint szövegrajzoló hívásának bekötése és a betűkeresés indítása.
+pub(crate) fn bekot_rajzolo(app: &AppWindow) {
+    elokeszit();
+    betutipusok_szinkron(app);
+    app.global::<SzovegAllapot>().on_szoveg_render(
+        |tartalom,
+         betutipus,
+         betu_px,
+         felkover,
+         dolt,
+         alahuzott,
+         igazitas,
+         kitolto,
+         korvonal,
+         korvonal_vastagsag,
+         csak_korvonal,
+         atlatszosag,
+         forgatas,
+         _betu_verzio,
+         kurzor| {
+            let valasztott = felold_betu(betutipus.as_str(), felkover, dolt);
+            let param = SzovegRajzolasParam {
+                tartalom: tartalom.as_str(),
+                betu_bajtok: valasztott.bajtok.as_slice(),
+                subfont: valasztott.subfont,
+                betu_px: f64::from(betu_px),
+                szintetikus_felkover: valasztott.szintetikus_felkover,
+                szintetikus_dolt: valasztott.szintetikus_dolt,
+                alahuzott,
+                igazitas: igazitas.max(0) as u32,
+                kitolto_rgb: rgb_szinbol(kitolto),
+                korvonal_rgb: rgb_szinbol(korvonal),
+                korvonal_vastagsag: f64::from(korvonal_vastagsag),
+                csak_korvonal,
+                atlatszosag: f64::from(atlatszosag),
+                forgatas: f64::from(forgatas),
+                kurzor: usize::try_from(kurzor).ok(),
+            };
+            let eredmeny = szoveg_rendereles(&param);
+            let kep = eredmeny
+                .kep
+                .map_or_else(Image::default, |rgba| slint_kep(&rgba));
+            SzovegRenderEredmeny {
+                kep,
+                eltolas_x: eredmeny.eltolas_x as f32,
+                eltolas_y: eredmeny.eltolas_y as f32,
+                doboz_szel: eredmeny.doboz_szel as f32,
+                doboz_mag: eredmeny.doboz_mag as f32,
+                forgatott_szel: eredmeny.forgatott_szel as f32,
+                forgatott_mag: eredmeny.forgatott_mag as f32,
+            }
+        },
+    );
+    app.global::<SzovegAllapot>()
+        .on_keret_render(|szel, mag, forgatas, kijelolo| {
+            slint_kep(&szoveg_keret(
+                f64::from(szel),
+                f64::from(mag),
+                f64::from(forgatas),
+                kijelolo,
+            ))
+        });
+}
+
+fn slint_kep(rgba: &RgbaImage) -> Image {
+    Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+        rgba.as_raw(),
+        rgba.width(),
+        rgba.height(),
+    ))
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    fn varians(suly: u16, szelesseg: u16, felkover: bool, subfont: u32) -> BetuVarians {
+        BetuVarians {
+            forras: BetuForras::Beagyazott(LIBERATION_REGULAR),
+            subfont,
+            van_felkover: felkover,
+            van_dolt: false,
+            suly,
+            szelesseg,
+        }
+    }
+
+    #[test]
+    fn tdd751_a_valtozat_sulyosztaly_es_szelesseg_szerint_valasztott() {
+        let mut csalad = BetuCsalad::uj("Proba".to_owned());
+        for (suly, szelesseg, felkover, subfont) in [
+            (300, 5, false, 1),
+            (500, 5, false, 2),
+            (400, 3, false, 3),
+            (400, 5, false, 4),
+            (400, 5, false, 5),
+            (900, 5, true, 6),
+            (700, 5, true, 7),
+            (800, 5, true, 8),
+        ] {
+            csalad.hozzaad(varians(suly, szelesseg, felkover, subfont));
+        }
+        assert_eq!(csalad.normal.map(|v| v.subfont), Some(4));
+        assert_eq!(csalad.felkover.map(|v| v.subfont), Some(7));
+    }
+}
