@@ -1,7 +1,7 @@
 //! Az exportmotor próbái (#603) a PicasaPy futtatásával mért viselkedésre.
 use super::MinosegFokozat::*;
 use super::*;
-use image::RgbImage;
+use image::{codecs::jpeg::JpegEncoder, RgbImage};
 use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
