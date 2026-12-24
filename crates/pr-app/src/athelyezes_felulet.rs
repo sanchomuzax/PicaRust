@@ -342,7 +342,7 @@ impl AthelyezesKezelo {
             Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod),
             Szakasz::UjAlbumAblak(mappa) => self.uj_album_valasz(app, mappa, kod, gyorstar),
             Szakasz::Atnevezes(utak) => atnevezes::valasz(self, app, utak, kod),
-            Szakasz::ExportalasKerdes(inditas) => self.export_kerdes_valasz(app, inditas, kod),
+            Szakasz::ExportalasKerdes(inditas) => self.export_kerdes_valasz(app, *inditas, kod),
             Szakasz::Lezaras => bezar(app),
             egyeb => self.szakasz = egyeb,
         }

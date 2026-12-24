@@ -132,13 +132,13 @@ impl AthelyezesKezelo {
     pub(super) fn export_kerdes_valasz(
         &mut self,
         app: &AppWindow,
-        inditas: Box<ExportInditas>,
+        inditas: ExportInditas,
         kod: i32,
     ) {
         app.global::<AthelyezesAllapot>().set_export_kerdes(false);
         // az Enter is Igen, az Escape és a Nem bezár
         if matches!(kod, 1 | 3) {
-            self.export_indit(app, *inditas, true)
+            self.export_indit(app, inditas, true)
         } else {
             bezar(app)
         }
@@ -232,7 +232,7 @@ mod tesztek {
         let hianyzo = std::env::temp_dir().join("pr-export-738-hianyzo-cel");
         assert_eq!(cel_tartalma(&hianyzo), Ok(false));
         let fajl = std::env::temp_dir().join(format!("pr-export-738-fajl-{}", std::process::id()));
-        std::fs::write(&fajl, "x").unwrap();
+        assert!(std::fs::write(&fajl, "x").is_ok());
         assert!(cel_tartalma(&fajl).is_err());
         let _ = std::fs::remove_file(&fajl);
     }
