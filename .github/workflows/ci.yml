@@ -103,7 +103,9 @@ jobs:
           tar -xzf "$mappa/gitleaks.tar.gz" -C "$mappa" gitleaks
           "$mappa/gitleaks" git --redact --no-banner --verbose .
 
+      # A teljes próbakészletet futtatja újra (17 perc), és semmit nem állít meg: PR-en kimarad (#835).
       - name: Lefedettség (csak mér, küszöb nélkül)
+        if: github.event_name != 'pull_request'
         run: |
           cargo llvm-cov --workspace --locked --summary-only | tee lefedettseg.txt
           {

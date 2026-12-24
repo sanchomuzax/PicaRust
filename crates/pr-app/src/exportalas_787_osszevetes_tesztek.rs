@@ -1,4 +1,4 @@
-//! A PicasaPy-val való mezőnkénti összevetés tesztje (#787).
+//! A PicasaPy-val való mezőnkénti összevetés tesztjei (#787).
 
 use super::*;
 
@@ -161,6 +161,60 @@ fn tdd787_picasapy_mezonkenti_osszevetes() -> Result<(), String> {
         "{xmp_ki}"
     );
     assert!(xmp_ki.contains("<rdf:li>taj</rdf:li>"), "{xmp_ki}");
+    Ok(())
+}
+
+/// Több forráskép a PicasaPy valódi exportjával, mezőnként (`referencia/picasapy-export-787/`).
+#[test]
+fn tdd787_picasapy_mezonkenti_osszevetes_tobb_forraskepen() -> Result<(), String> {
+    let tar = Tar::uj("picasapy-tobb-kep")?;
+    let nevek = [
+        "le_kamera.jpg",
+        "be_kamera.jpg",
+        "ures_meta.jpg",
+        "csak_exif.jpg",
+    ];
+    let elemek = nevek
+        .iter()
+        .map(|&nev| {
+            Ok(Elem {
+                forras: super::merce::forrasmasolat(&tar, nev)?,
+                taken_at_override: (nev == "be_kamera.jpg")
+                    .then(|| "2024-11-12T13:14:15".to_owned()),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    // a mérőszkript Europe/Budapest időzónában futott, a forrásfájlok téli időpontúak
+    let j = exportal_idozonaval(&elemek, &tar.cel(), &merettel(480), |idok| {
+        vec![Some(3600); idok.len()]
+    });
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+
+    for nev in nevek {
+        let ki = bajtok(&tar.cel().join(nev))?;
+        let mercefajl = super::merce::merce_fajl(&format!("merce/{nev}"))?;
+        assert_eq!(meret(&tar.cel().join(nev))?, meret(&mercefajl)?, "{nev}");
+        assert!(!ki.windows(16).any(|w| w == b"OLD_CAMERA_THUMB"), "{nev}");
+        let mezok = super::merce::kimenet_egyezik(&ki, nev)?;
+        // az összevetésből ezek nem maradhatnak ki: Software, Orientation, GPS 0x0000 és 0x0001
+        assert_eq!(
+            mezok.get(&("0", 0x0131)).map(|m| m.2.as_slice()),
+            Some(b"PicaRust\0".as_slice()),
+            "{nev}: Software"
+        );
+        assert_eq!(
+            mezok.contains_key(&("0", 0x0112)),
+            nev.ends_with("_kamera.jpg"),
+            "{nev}: Orientation"
+        );
+        for tag in [0x0000, 0x0001] {
+            assert_eq!(
+                mezok.contains_key(&("G", tag)),
+                nev == "le_kamera.jpg",
+                "{nev}: GPS {tag:#06x}"
+            );
+        }
+    }
     Ok(())
 }
 
