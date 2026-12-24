@@ -489,6 +489,7 @@ impl Kezelo {
             | Eredmeny::VagasJavaslatok { .. }
             | Eredmeny::VorosszemAuto { .. }
             | Eredmeny::VagasEgyeniAranyok { .. }
+            | Eredmeny::SzovegBetoltes { .. }
             | Eredmeny::EffektCsempe(_) => {}
             Eredmeny::SzerkesztoMinta {
                 id,

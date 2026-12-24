@@ -169,6 +169,10 @@ pub(super) fn feldolgoz_eredmenyt(
             }
             None
         }
+        Eredmeny::SzovegBetoltes { foto, betoltes } => {
+            nezo_vagas_felulet::szoveg::nezett_betoltve(app, &allapot.borrow(), &foto, betoltes);
+            None
+        }
         Eredmeny::SzerkesztoKep {
             id,
             verzio,
@@ -234,6 +238,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 mentes_sorszam,
                 eredmeny.is_ok(),
             );
+            nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, mentes_sorszam, eredmeny.is_ok());
             if let Err(hiba) = eredmeny {
                 naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
                 app.global::<HibasavAllapot>()
@@ -269,15 +274,7 @@ pub(super) fn feldolgoz_eredmenyt(
         } => {
             let mut sz = szerkeszto.borrow_mut();
             if sz.kep_id() == Some(id) && sz.foto_ut() == Some(foto.as_path()) {
-                if let Some(lanc) = sz.vorosszem_auto_eredmeny(sorszam, eredmeny) {
-                    if let (Some(munkas), Some(elonezet)) = (munkas, sz.elonezet()) {
-                        let verzio = sz.verzio();
-                        let crop = sz.crop().map(str::to_owned);
-                        app.set_szerkeszto_allapot(sz.feluleti_allapot());
-                        nezo_vagas_felulet::vorosszem_szinkron(app, &sz);
-                        munkas.render(id, verzio, elonezet, lanc, crop);
-                    }
-                }
+                nezo_vagas_felulet::vorosszem_auto_kesz(app, &mut sz, munkas, sorszam, eredmeny);
             }
             None
         }
@@ -493,6 +490,7 @@ pub(super) fn bekot_visszahivasok(
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
         esc_szerkeszto.borrow_mut().uresre();
+        nezo_vagas_felulet::szoveg::kep_bezarva(&app);
         frissit_effekt_param_panel(&app, &esc_szerkeszto.borrow());
         nezo_vagas_felulet::vagas_allapot_szinkron(&app, &mut esc_szerkeszto.borrow_mut(), None);
         app.set_szerkeszto_allapot(esc_szerkeszto.borrow().feluleti_allapot());
