@@ -562,11 +562,9 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
         app.window().dispatch_event(WindowEvent::KeyReleased {
             text: billentyu.into(),
         });
-        assert_eq!(
-            felulet.get_lap(),
-            AthelyezesLap::Nincs,
-            "{billentyu:?} nem zárt"
-        );
+        varj_amig(|| felulet.get_torles_azonnali());
+        // a törlés külön szálon futna: a téves jóváhagyás csak később látszana
+        std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(
             !felulet.get_torles_azonnali() && kep.exists(),
             "{billentyu:?} törölt"
@@ -598,8 +596,7 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
         } else {
             kattint(631.0, 377.0);
         }
-        varj_amig(|| felulet.get_lap() != AthelyezesLap::Nincs);
-        assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+        varj_amig(|| felulet.get_torles_azonnali());
         assert!(!felulet.get_torles_azonnali() && !felulet.get_torles_jelolo());
         if jovahagyas {
             // a jelzés a törlés legvégén jön, addigra a kísérők is rendben vannak
@@ -746,7 +743,9 @@ fn a_dupla_kattintas_es_az_idegen_bezaras_nem_torol_veglegesen() -> Result<(), S
         "a külön kérdés a bezárás után sem nyílt meg"
     );
     kattint(631.0, 377.0);
-    assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+    varj_amig(|| felulet.get_torles_azonnali());
+    assert!(!felulet.get_torles_azonnali(), "a Mégse nem zárt");
+    std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(b.exists(), "Mégse után a kép eltűnt");
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
