@@ -27,6 +27,8 @@ use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::{AppWindow, HibasavAllapot, MappaElem, VagasAllapot};
 
+#[path = "szerkeszto_csempe_814_tesztek.rs"]
+mod csempe_814;
 #[path = "effektfulek_felulet_tesztek.rs"]
 mod effektfulek;
 #[path = "finomhangolas_felulet_tesztek.rs"]
@@ -321,7 +323,8 @@ fn valodi_egeresemenyes_szerkeszto_munkafolyamat_es_kattintaselnyeles() -> Resul
 
         // 2. Kattintáselnyelés: a néző üres sávjai ne engedjék át az eseményt a könyvtárra.
         let kijeloles_elotte = p.kezelo.kijeloles.kijelolt().to_vec();
-        p.kattint(150.0, 310.0);
+        // a panel üres bal margója; a korábbi (150, 310) pont a Szöveg csempe, ami már él (#814)
+        p.kattint(10.0, 310.0);
         p.kattint(320.0, 50.0);
         p.kattint(272.0 + cella_szel * 1.5, 306.0);
         p.kattint(600.0, 320.0);
@@ -625,18 +628,9 @@ mod vegso_tesztek;
 #[test]
 fn a_szerkeszto_panel_felulethusege_egyezik_a_picasapyvel() -> Result<(), String> {
     let py_kep_ut = picasapy_referencia_fajl("picasapy-szerkeszto/picasapy-szerkeszto-alap.png")?;
-    let mut py_kep = image::open(&py_kep_ut)
+    let py_kep = image::open(&py_kep_ut)
         .map_err(|h| h.to_string())?
         .into_rgb8();
-    // A Szöveg csempe a #724-ig nem elérhető, ezért 0,4-es áttetszőséggel halványított, míg a
-    // mérce képén aktív: az összevetés előtt a panel (226, 226, 226) hátteréhez keverjük.
-    for y in 248..312 {
-        for x in 100..180 {
-            let p = py_kep.get_pixel_mut(x, y);
-            p.0 =
-                p.0.map(|c| (0.4_f32 * f32::from(c) + 0.6_f32 * 226.0).round() as u8);
-        }
-    }
 
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("546-felulethuseg")?;
     let keptar = alap.0.join("keptar");
