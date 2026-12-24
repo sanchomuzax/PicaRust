@@ -442,7 +442,7 @@ impl Proba {
             .is_some_and(|cella| cella.kijelolt)
     }
 
-    fn menut_rajzol(&self) {
+    pub(super) fn menut_rajzol(&self) {
         slint::platform::update_timers_and_animations();
         self.ablak.request_redraw();
         let mut puffer =

@@ -44,10 +44,11 @@ export global AthelyezesAllapot {
     callback valasz(int);
     callback torles-kert(); callback torles-valasz(int);
     // Fájl > Kép exportálása mappába és a tálca Exportálás gombja (#738)
-    callback export-kert(); callback export-valasz(int);
+    callback export-kert(); callback export-valasz(int); pure callback export-nev-szures(string, bool) -> string;
     in property <bool> export-nyitva; in property <bool> export-engedelyezett; in property <bool> export-van-film;
     in-out property <string> export-hely; in-out property <string> export-nev; in-out property <string> export-meret: "800";
     in-out property <bool> export-sorszamozas; in-out property <bool> export-atmeretez: true; in-out property <bool> export-film-teljes;
+    in-out property <bool> export-vizjel; in-out property <string> export-vizjel-szoveg;
     in-out property <int> export-meret-index: 3; in-out property <int> export-minoseg; in-out property <int> export-egyeni: 85;
     in property <bool> torles-jelolo;
     // a végleges törlés külön kérdése: ne kérdezzen jelölő nélkül
@@ -85,7 +86,7 @@ component Parbeszed inherits Rectangle {
 // A PicasaPy renameManyDialog-ja: 312 px széles, Példa sorral 212, anélkül 191 px magas.
 component AtnevezesParbeszed inherits FocusScope {
     callback valasz(int); property <string> elozo: AthelyezesAllapot.atnevezes-nev;
-    property <string> szurt; width: 312px;
+    property <string> szurt; property <int> kurzor; width: 312px;
     height: AthelyezesAllapot.atnevezes-minta != "" ? 212px : 191px; init => { mezo.focus(); mezo.select-all(); }
     key-pressed(event) => {
         if (event.text == Key.Escape) { root.valasz(0); }
@@ -146,14 +147,24 @@ component ExportCimke inherits Text { x: 0px; width: 149px; height: 17px;
 component ExportMezo inherits Rectangle {
     forward-focus: bevitel;
     in-out property <string> szoveg <=> bevitel.text; in property <bool> engedelyezett: true;
+    in property <bool> szurni; in property <bool> csak-szam; property <string> szurt; property <int> kurzor;
     public function fokusz-es-kijeloles() { bevitel.focus(); bevitel.select-all(); }
     height: 25px; background: #ffffff; border-width: 1px; border-radius: 2px;
     border-color: bevitel.has-focus ? #698697 : root.engedelyezett ? #a7a7a7 : #cdcdcd;
     bevitel := TextInput {
         x: 4px; y: 4px; width: parent.width - 8px; height: 17px; single-line: true; color: #1c1b19;
         enabled: root.engedelyezett;
+        edited => { if (root.szurni || root.csak-szam) {
+            root.szurt = AthelyezesAllapot.export-nev-szures(self.text, root.csak-szam);
+            if (root.szurt != self.text) {
+                root.kurzor = max(0, self.cursor-position-byte-offset
+                    - (self.text.character-count - root.szurt.character-count));
+                self.text = root.szurt; self.set-selection-offsets(root.kurzor, root.kurzor); } } }
         key-pressed(event) => { if (event.text == Key.Escape) { AthelyezesAllapot.export-valasz(0); accept }
-            else if (event.text == Key.Return) { AthelyezesAllapot.export-valasz(1); accept } else { reject } }
+            else if (event.text == Key.Return) { AthelyezesAllapot.export-valasz(1); accept }
+            else if (root.szurni && (event.text == "\\" || event.text == "/" || event.text == ":"
+                || event.text == "*" || event.text == "?" || event.text == "\"" || event.text == "<"
+                || event.text == ">" || event.text == "|")) { accept } else { reject } }
         selection-background-color: #83a7bd; selection-foreground-color: #ffffff;
     }
 }
@@ -224,7 +235,7 @@ component ExportParbeszed inherits FocusScope {
     Gomb { x: 519px; y: 35px; szelesseg: 74px; magassag: 29px; felirat: "Tallózás...";
         kattintva => { root.valasz(2); } }
     ExportCimke { y: 76px; text: "Az exportált mappa neve:"; }
-    nev-mezo := ExportMezo { x: 156px; y: 72px; width: 448px; szoveg <=> AthelyezesAllapot.export-nev; }
+    nev-mezo := ExportMezo { x: 156px; y: 72px; width: 448px; szurni: true; szoveg <=> AthelyezesAllapot.export-nev; }
     ExportJelolo { x: 156px; y: 105px; be <=> AthelyezesAllapot.export-sorszamozas;
         felirat: "Számok hozzáadása a fájlnevekhez a sorrend megőrzése érdekében"; }
     ExportCimke { y: 148px; text: "Képméret:"; }
@@ -232,7 +243,7 @@ component ExportParbeszed inherits FocusScope {
         kattintva => { AthelyezesAllapot.export-atmeretez = false; } }
     ExportRadio { x: 156px; y: 173px; felirat: "Átméretezés:"; be: AthelyezesAllapot.export-atmeretez;
         kattintva => { AthelyezesAllapot.export-atmeretez = true; } }
-    ExportMezo { x: 176px; y: 204px; width: 72px; szoveg <=> AthelyezesAllapot.export-meret;
+    ExportMezo { x: 176px; y: 204px; width: 72px; csak-szam: true; szoveg <=> AthelyezesAllapot.export-meret;
         engedelyezett: AthelyezesAllapot.export-atmeretez; }
     Text { x: 256px; y: 208px; height: 17px; vertical-alignment: center; text: "képpont";
         color: AthelyezesAllapot.export-atmeretez ? #1c1b19 : #8a8a8a; }
@@ -266,12 +277,11 @@ component ExportParbeszed inherits FocusScope {
         engedelyezett: AthelyezesAllapot.export-van-film;
         kattintva => { AthelyezesAllapot.export-film-teljes = true; } }
     ExportCimke { y: 345px; text: "Vízjel:"; }
-    // a vízjel kimenete külön jegy (#737): a mező addig letiltva marad
-    ExportJelolo { x: 156px; y: 339px; felirat: "Vízjel hozzáadása"; engedelyezett: false; }
-    ExportMezo { x: 156px; y: 372px; width: 448px; engedelyezett: false; }
+    ExportJelolo { x: 156px; y: 339px; felirat: "Vízjel hozzáadása"; be <=> AthelyezesAllapot.export-vizjel; }
+    ExportMezo { x: 156px; y: 372px; width: 448px; szoveg <=> AthelyezesAllapot.export-vizjel-szoveg; engedelyezett: AthelyezesAllapot.export-vizjel; }
     Text { x: 156px; y: 401px; width: 448px; height: 30px; wrap: word-wrap; font-size: 11px; color: #7a776f;
         text: "A fotókra rábélyegezheti saját nevét, egy internetes domain nevét vagy egy szerzői jogi közleményt."; }
-    Gomb { x: 438px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Exportálás";
+    Gomb { x: 438px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Exportálás"; engedelyezett: AthelyezesAllapot.export-hely != "";
         kattintva => { root.valasz(1); } }
     Gomb { x: 524px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Mégse";
         kattintva => { root.valasz(0); } }
