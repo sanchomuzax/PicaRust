@@ -620,8 +620,9 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
-        // A hisztogram a normál effektrács alsó részére rajzolódik. A PicasaPy
-        // itt csak a Visszavonás/Újra sort tolja feljebb, a rácsot nem vágja le.
+        // A hisztogram a normál effektrács alsó részére rajzolódik, a rács a doboz
+        // alatt is megmarad: a doboznak nincs egér területe, a kattintás átmegy rajta
+        // a takart csempére, ahogy a PicasaPyban (#800).
         height: root.effekt-tartalom;
     }
 
@@ -700,10 +701,13 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
     }
 
+    // A mód kerete a Visszavonás sor helyére tart, a hisztogramdoboz helyét nem
+    // tartja fenn, ahogy a PicasaPy közös mód kerete (#800): 680 képpontos ablakban
+    // a keret 423 képpont magas, a gombok a doboz mögött is kattinthatók.
     VorosszemKeret {
         aktiv: root.allapot.aktiv_eszkoz == "redeye";
         x: 0px; y: 35px; width: parent.width;
-        height: max(0px, parent.height - root.also-tartalek - 35px);
+        height: max(0px, parent.height - 77px);
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
@@ -751,7 +755,6 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         x: 20px;
         y: max(0px, parent.height - 148px);
         kep: root.hisztogram-kep;
-        elnyel: effektek.visible;
         kamera-bal: root.kamera-adat-bal;
         kamera-jobb: root.kamera-adat-jobb;
         kamera-sorok: root.kamera-adat-sorok;
