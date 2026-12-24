@@ -209,9 +209,13 @@ fn tdd550_6000x4000_jpegen_merve_a_csuszka_es_puck_huzasi_kesleltetes() -> Resul
             panel_render_alap + 1,
             "a panelnyitás egy renderkérést indít"
         );
+        // A megnyitás korábbi renderje terhelt gépen a panelnyitás után is befejeződhet.
         assert_eq!(
-            render_elkeszult(&p).len(),
-            panel_elkeszult_alap + 1,
+            render_elkeszult(&p)[panel_elkeszult_alap..]
+                .iter()
+                .filter(|kesz| kesz.verzio == panel_verzio)
+                .count(),
+            1,
             "a panelnyitás egy rendert fejez be"
         );
         let panel_befejezett = render_elkeszult(&p);

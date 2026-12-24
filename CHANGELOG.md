@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.88.1] - 2026-12-24
+
+- Az importálás nagy előnézete akkor sem tűnik el forgatáskor, ha a nagy kép még nem készült el. (#685)
+- Előkészület a szövegíráshoz: a képre írt felirat kattintással kijelölhető és a keretéről húzva mozgatható. Az eszköz a kiadásban még zárva van. (#725)
+
 ## [0.88.0] - 2026-12-24
 
 - Az olvasatlan jelölés kilépési mentése lassú beállítás mentésekor sem vész el, és a megnyitás után érkezett kép jelölése megmarad. (#719)
