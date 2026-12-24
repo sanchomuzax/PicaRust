@@ -579,8 +579,9 @@ fn mappafigyelo_lepes(
     eredmeny
 }
 
-/// A gyökéren kívüli `egyszeriek` nem olvasódnak újra: a korábbi állapotuk marad a törölt képek
-/// és mappák nélkül, a leválasztott köteté változatlanul.
+/// A gyökéren kívüli, még be nem olvasott `egyszeriek` beolvasódnak, a már beolvasottak korábbi
+/// állapota marad a törölt képek és mappák nélkül, a leválasztott köteté változatlanul; változáskor
+/// a beolvasottak is újra olvasódnak (#747).
 fn mappafigyelo_lepes_kizarasokkal(
     gyoker: &std::path::Path,
     kizart: &[PathBuf],
@@ -590,34 +591,44 @@ fn mappafigyelo_lepes_kizarasokkal(
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
     let gyoker = figyelt_gyokerek::feloldott_gyoker(gyoker);
-    let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&gyoker, kizart);
-    let mut mappak = mappak_egyesitese(elozo, bejaras);
     let kizart = kizart
         .iter()
         .map(|ut| figyelt_gyokerek::feloldott_utvonal(ut))
         .collect::<Vec<_>>();
     let feloldott = figyelt_gyokerek::feloldott_utvonal(&gyoker);
-    let terv = egyszeri::Terv {
-        kihagyott: egyszeriek.to_vec(),
-        levaltak: emlek.levaltak(egyszeriek, elozo),
-        olvasando: Vec::new(),
+    // a még be nem olvasott egyszeri mappa beolvasódik, a már beolvasott korábbi állapota marad;
+    // változáskor az utóbbi is újraolvasódik, hogy a közben mentett kép megjelenjen (#747)
+    let regiek = emlek.parancssori_regiek(egyszeriek);
+    let kor = |ujraolvas: bool| {
+        let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&gyoker, &kizart);
+        let mut mappak = mappak_egyesitese(elozo, bejaras);
+        let (reszlet, kihagyva) = egyszeri::egyszeri_reszlet(
+            emlek, egyszeriek, &regiek, elozo, ujraolvas, &feloldott, &kizart,
+        );
+        let talalt: HashSet<PathBuf> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
+        mappak.extend(
+            reszlet
+                .into_iter()
+                .filter(|mappa| !talalt.contains(&mappa.ut)),
+        );
+        mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+        mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
+        (mappak, kihagyva)
     };
-    let lathato = pr_scan::Lathatosag::uj(
-        egyszeriek.iter().cloned(),
-        kizart.iter().cloned().chain([feloldott.clone()]),
-    );
-    let talalt: HashSet<PathBuf> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
-    mappak.extend(
-        egyszeri::maradek(elozo, &terv, &lathato)
-            .into_iter()
-            .filter(|mappa| !talalt.contains(&mappa.ut)),
-    );
-    mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
-    emlek.feljegyez(egyszeriek, elozo, &mappak);
-    let szabaly = pr_scan::Lathatosag::uj([feloldott], kizart);
+    let (mut mappak, kihagyva) = kor(false);
+    let szabaly = pr_scan::Lathatosag::uj([feloldott.clone()], kizart.clone());
     if figyelt_gyokerek::kizaras_kiuritene(elozo, &mappak, &szabaly) {
+        emlek.feljegyez(egyszeriek, elozo, &mappak);
         return Some(false);
     }
+    if kihagyva && !pr_scan::kulonbseg(elozo, &mappak).ures() {
+        mappak = kor(true).0;
+        if figyelt_gyokerek::kizaras_kiuritene(elozo, &mappak, &szabaly) {
+            emlek.feljegyez(egyszeriek, elozo, &mappak);
+            return Some(false);
+        }
+    }
+    emlek.feljegyez(egyszeriek, elozo, &mappak);
     let valtozasok = pr_scan::kulonbseg(elozo, &mappak);
     if valtozasok.ures() {
         return Some(false);
