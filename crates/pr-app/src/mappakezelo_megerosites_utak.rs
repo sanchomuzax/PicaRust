@@ -77,6 +77,12 @@ pub(super) fn legmelyebb<'a, T>(jeloltek: impl IntoIterator<Item = (&'a str, T)>
 
 /// A szülőmappa; a gyökérnek és a meghajtónak nincs.
 pub(super) fn szulo(utvonal: &str) -> Option<&str> {
+    // a `/` kezdetű útban a fordított perjel a név része, nem elválasztó (#747)
+    if utvonal.starts_with('/') && !utvonal.starts_with("//") {
+        let torzs = utvonal.trim_end_matches('/');
+        let hely = torzs.rfind('/')?;
+        return torzs.get(..hely.max(1));
+    }
     let torzs = utvonal.trim_end_matches(ELVALASZTOK);
     let hely = torzs.rfind(ELVALASZTOK)?;
     let vege = if hely == 2
