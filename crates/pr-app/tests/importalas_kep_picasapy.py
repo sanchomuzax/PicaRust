@@ -387,7 +387,31 @@ def kepet_keszit(picasapy: Path, munka: Path, kimenet: Path, csak_video_raw: boo
     QTest.keyClick(ablak, Qt.Key.Key_Escape)
     _var(qt_app, 15)
 
+    # Import előtti bezárási kérdés (#777): nyitott panelnél, még nem importált képekkel.
+    bef_loader = _elem(ablak, "importBeforeCloseDialogLoader")
+    ablak.kilepes()
+    _varj_feltetelre(
+        qt_app,
+        lambda: bef_loader.property("item") is not None
+        and bool(bef_loader.property("item").property("visible")),
+        5.0,
+    )
+    _var(qt_app, 15)
+    igen_gomb = _elem(ablak, "importBeforeCloseYesButton")
+    dial_tartalom = igen_gomb.parentItem().parentItem().parentItem()
+    sarok = dial_tartalom.mapToScene(QPointF(0, 0))
+    dial_x = round(sarok.x()) - 6
+    dial_y = round(sarok.y()) - 6
+    dial_szel = round(dial_tartalom.width()) + 12
+    dial_mag = round(dial_tartalom.height()) + 12
+    ablak.grabWindow().copy(dial_x, dial_y, dial_szel, dial_mag).save(
+        str(kimenet / "picasapy-import-bezaras-elott.png")
+    )
+    QTest.keyClick(ablak, Qt.Key.Key_Escape)
+    _var(qt_app, 15)
+
     geometria_685 = _sugo_es_gorgetosav(qt_app, ablak, dialog, munka, kimenet)
+    geometria_685.append(f"bezaras-elott {dial_x} {dial_y} {dial_szel} {dial_mag}")
 
     szoveg = ["# toolbar (1000x680)"] + geometria_toolbar
     szoveg += ["", f"# ures ({kep_ures.width()}x{kep_ures.height()})"] + geometria_ures

@@ -27,7 +27,11 @@ pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
     if importalas.get_foablak_bezaras_jovahagyva() {
         importalas.set_foablak_bezaras_jovahagyva(false);
         importalas.set_foablak_bezaras_kerdes(false);
+        importalas.set_bezaras_elotti_kerdes(false);
         false
+    } else if importalas.get_nyitva() && importalas.get_all_engedelyezett() {
+        importalas.set_bezaras_elotti_kerdes(true);
+        true
     } else if importalas.get_importalas_fut() {
         importalas.set_foablak_bezaras_kerdes(true);
         true
@@ -46,6 +50,25 @@ pub(crate) fn bezarasi_keres(
     }
     kilepes();
     slint::CloseRequestResponse::HideWindow
+}
+
+/// Az eseményhurok után megvárja a futó háttérszálakat, köztük az aktív importálást (#777).
+pub(crate) fn esemenyhurokkal_kilepes_importtal(
+    esemenyhurok: impl FnOnce() -> Result<(), slint::PlatformError>,
+    iro: Option<&crate::beallitas_tar::BeallitasIro>,
+    varakozas: Option<&crate::olvasatlan_torles::OlvasatlanTorlesVarakozas>,
+    szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
+    import_varakozas: Option<&crate::importalas_felulet_munkas::ImportVarakozas>,
+) -> Result<(), slint::PlatformError> {
+    esemenyhurok()?;
+    crate::felulet::oldalsav_felulet::kilepesi_kor(
+        iro,
+        varakozas,
+        szerkeszto_munkas,
+        import_varakozas,
+        false,
+    );
+    Ok(())
 }
 
 pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<ImportalasBelso>>) {
@@ -70,6 +93,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             };
             let mut b = belso.borrow_mut();
             b.fuggo_parancs = None;
+            b.bezaras_import_utan = false;
             let globalis = app.global::<ImportalasAllapot>();
             globalis.set_nyitott_menu(0);
             globalis.set_megerosites_nyitva(false);
@@ -87,17 +111,63 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
         });
     }
     {
+        let belso = Rc::clone(belso);
         let app_weak = app.as_weak();
         allapot.on_foablak_bezaras_elfogadva(move || {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
+            if let Some(ref megszakit) = belso.borrow().import_megszakit {
+                megszakit.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             app.global::<ImportalasAllapot>()
                 .set_foablak_bezaras_jovahagyva(true);
             app.window()
                 .dispatch_event(slint::platform::WindowEvent::CloseRequested);
             // a megerősített kérés a programot lépteti ki, nem csak az ablakot rejti (PicasaPy)
             app.global::<ImportalasAllapot>().invoke_foablak_kilepes();
+        });
+    }
+    {
+        let app_weak = app.as_weak();
+        allapot.on_bezaras_elotti_megse(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            app.global::<ImportalasAllapot>()
+                .set_bezaras_elotti_kerdes(false);
+        });
+    }
+    {
+        let belso = Rc::clone(belso);
+        let app_weak = app.as_weak();
+        allapot.on_bezaras_elotti_kilepes(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            belso.borrow_mut().bezaras_import_utan = false;
+            let globalis = app.global::<ImportalasAllapot>();
+            globalis.set_bezaras_elotti_kerdes(false);
+            globalis.set_nyitva(false);
+            app.window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+            globalis.invoke_foablak_kilepes();
+        });
+    }
+    {
+        let belso = Rc::clone(belso);
+        let app_weak = app.as_weak();
+        allapot.on_bezaras_elotti_importalas(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            app.global::<ImportalasAllapot>()
+                .set_bezaras_elotti_kerdes(false);
+            let mut b = belso.borrow_mut();
+            b.bezaras_import_utan = true;
+            // kilépés előtt a kijelöléstől függetlenül minden képet importál (PicasaPy)
+            b.megerosites_mutat(ImportMod::Mind, &app);
+            b.tukroz(&app);
         });
     }
     {
@@ -280,6 +350,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 .find(|k| k.utvonal() == ut_s)
             {
                 let forg = kep.forgatas();
+                b.forgatott_kepek_frissitese(&ut_s, forg);
                 b.belyeg_dekodolast_indit(ut_s, forg);
             }
             b.nagy_kep_dekodolast_indit();
@@ -479,6 +550,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             };
             let mut b = belso.borrow_mut();
             b.fuggo_parancs = None;
+            b.bezaras_import_utan = false;
             app.global::<ImportalasAllapot>()
                 .set_megerosites_nyitva(false);
             b.tukroz(&app);

@@ -23,18 +23,18 @@ use crate::MenuAllapot;
 use super::lelet_tesztek::{gepel, megnyit};
 use super::tesztek::{billentyu, fajl_rendszer_proba, kattint, ment_jpg, varj, Eredmeny};
 
-const SZELES: u32 = 1013;
-const MAGAS: u32 = 800;
-const IMPORT_GOMB: (f32, f32) = (61.0, 49.0);
-const OSSZES_IMPORTALASA: (f32, f32) = (692.0, 670.0);
+pub(super) const SZELES: u32 = 1013;
+pub(super) const MAGAS: u32 = 800;
+pub(super) const IMPORT_GOMB: (f32, f32) = (61.0, 49.0);
+pub(super) const OSSZES_IMPORTALASA: (f32, f32) = (692.0, 670.0);
 const BEZARAS: (f32, f32) = (970.0, 670.0);
-const PIROS: [u8; 3] = [190, 45, 45];
+pub(super) const PIROS: [u8; 3] = [190, 45, 45];
 
-fn imp(proba: &Proba) -> ImportalasAllapot<'_> {
+pub(super) fn imp(proba: &Proba) -> ImportalasAllapot<'_> {
     proba.app.global::<ImportalasAllapot>()
 }
 
-fn rajzol(proba: &mut Proba, szel: u32, mag: u32) -> Result<RgbImage, String> {
+pub(super) fn rajzol(proba: &mut Proba, szel: u32, mag: u32) -> Result<RgbImage, String> {
     slint::platform::update_timers_and_animations();
     proba.ablak.request_redraw();
     let mut puffer = vec![slint::Rgb8Pixel::default(); (szel * mag) as usize];
@@ -46,7 +46,7 @@ fn rajzol(proba: &mut Proba, szel: u32, mag: u32) -> Result<RgbImage, String> {
 }
 
 /// Megnyitja a panelt, és a megadott forrással és céllal kitölti, a fájlok számát megvárva.
-fn megnyit_forrassal(proba: &mut Proba, forras: &Path, cel: &Path, db: i32) -> Eredmeny {
+pub(super) fn megnyit_forrassal(proba: &mut Proba, forras: &Path, cel: &Path, db: i32) -> Eredmeny {
     proba
         .ablak
         .set_size(slint::PhysicalSize::new(SZELES, MAGAS));
@@ -68,14 +68,14 @@ fn megnyit_forrassal(proba: &mut Proba, forras: &Path, cel: &Path, db: i32) -> E
     Ok(())
 }
 
-fn mutato(proba: &Proba, x: f32, y: f32) {
+pub(super) fn mutato(proba: &Proba, x: f32, y: f32) {
     proba.ablak.dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(x, y),
     });
     slint::platform::update_timers_and_animations();
 }
 
-fn mappanevek(proba: &Proba) -> Vec<String> {
+pub(super) fn mappanevek(proba: &Proba) -> Vec<String> {
     let mappak = proba.app.get_mappak();
     (0..mappak.row_count())
         .filter_map(|i| mappak.row_data(i))
@@ -83,8 +83,8 @@ fn mappanevek(proba: &Proba) -> Vec<String> {
         .collect()
 }
 
-/// Parancssori gyökérrel induló programnál az importálás utáni újraolvasás sem hozza be a mentett
-/// figyelt mappákat: csak a megadott mappa látszik (PicasaPy `_resolve_roots`).
+/// Parancssori gyökérrel induló programnál az importált célmappa is megjelenik a nézetben, míg
+/// a korábban mentett idegen figyelt mappák kizárva maradnak (PicasaPy mérés, #777).
 #[test]
 fn parancssori_gyokerrel_az_importalas_utani_ujraolvasas_csak_a_megadott_mappat_tolti_685(
 ) -> Eredmeny {
@@ -102,35 +102,47 @@ fn parancssori_gyokerrel_az_importalas_utani_ujraolvasas_csak_a_megadott_mappat_
     )
     .map_err(|e| e.to_string())?;
 
+    let elotte = mappanevek(&proba);
+    assert!(
+        !elotte.iter().any(|n| n == "masik" || n == "Nyaralas"),
+        "az importálás előtti mappalista váratlan mappát tartalmaz: {elotte:?}"
+    );
     megnyit_forrassal(&mut proba, &forras, &cel, 1)?;
     kattint(&mut proba, OSSZES_IMPORTALASA.0, OSSZES_IMPORTALASA.1);
-    varj(&mut proba, "az importálás kész", |p| {
-        !imp(p).get_importalas_fut() && imp(p).get_utolso_masolt() == 1
+    varj(&mut proba, "az importálás és újraolvasás kész", |p| {
+        !imp(p).get_importalas_fut()
+            && imp(p).get_utolso_masolt() == 1
+            && mappanevek(p).iter().any(|n| n == "Nyaralas")
     })?;
-    // az újraolvasás háttérszálon jön: a három apró képnyi mappát bőven bevárja
-    let veg = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < veg {
-        std::thread::sleep(Duration::from_millis(15));
-        slint::platform::update_timers_and_animations();
-        proba.kezelo.utem(&proba.app);
-    }
 
     let nevek = mappanevek(&proba);
     assert!(
-        !nevek.iter().any(|n| n == "masik" || n == "Nyaralas"),
-        "a parancssori gyökéren kívüli mappa bejött: {nevek:?}"
+        nevek.iter().any(|n| n == "Album1") && nevek.iter().any(|n| n == "Nyaralas"),
+        "a parancssori gyökér vagy az importált mappa hiányzik: {nevek:?}"
     );
-    let idegen: Vec<_> = proba
+    assert!(
+        !nevek.iter().any(|n| n == "masik"),
+        "a korábban mentett idegen figyelt mappa bejött: {nevek:?}"
+    );
+    let fotok: Vec<_> = proba
         .kezelo
         .allapot
         .borrow()
         .fotok
         .iter()
-        .filter(|f| !f.ut.starts_with(&keptar))
         .map(|f| f.ut.clone())
         .collect();
-    assert!(idegen.is_empty(), "a gyökéren kívüli képek: {idegen:?}");
-    assert!(cel.join("Nyaralas").join("uj.jpg").is_file());
+    assert!(
+        fotok
+            .iter()
+            .any(|ut| ut == &cel.join("Nyaralas").join("uj.jpg")),
+        "az importált kép nem jelent meg a nézetben: {fotok:?}"
+    );
+    assert!(
+        !fotok.iter().any(|ut| ut.starts_with(&masik)),
+        "az idegen mappa képe is bekerült: {fotok:?}"
+    );
+    let _ = keptar;
     Ok(())
 }
 
@@ -317,15 +329,45 @@ fn a_feltoltes_opciok_es_lapozo_gombok_buboreksugoja_megjelenik_685() -> Eredmen
     kattint(&mut proba, 991.0, 289.0);
     assert_eq!(imp(&proba).get_aktualis_index(), 1);
 
-    for (nev, kozep, teteje) in [
-        ("Feltöltés", 895.0_f32, 165_u32),
-        ("Opciók", 973.0, 165),
-        ("előző", 959.0, 275),
-        ("következő", 991.0, 275),
+    for (nev, kozep, teteje, vart_sugo) in [
+        (
+            "Feltöltés",
+            895.0_f32,
+            165_u32,
+            "Feltöltés a Picasa Webalbumokba…",
+        ),
+        ("Opciók", 973.0, 165, "Online opciók"),
+        ("előző", 959.0, 275, "Az előző fénykép megtekintése"),
+        ("következő", 991.0, 275, "A következő fénykép megtekintése"),
     ] {
         mutato(&proba, kozep, teteje as f32 + 14.0);
-        std::thread::sleep(Duration::from_millis(700));
-        let kep = rajzol(&mut proba, SZELES, MAGAS)?;
+        // 600 ms késleltetés előtt a buboréksúgó nem jelenhet meg.
+        std::thread::sleep(Duration::from_millis(120));
+        let koran = rajzol(&mut proba, SZELES, MAGAS)?;
+        assert!(
+            imp(&proba).get_aktiv_sugo_szoveg().is_empty()
+                && sugo_dobozai(&koran, teteje - 28, teteje - 1).is_none(),
+            "{nev}: a súgó 600 ms előtt megjelent"
+        );
+
+        let veg = Instant::now() + Duration::from_secs(3);
+        let kep = loop {
+            let akt = rajzol(&mut proba, SZELES, MAGAS)?;
+            if imp(&proba).get_aktiv_sugo_szoveg().as_str() == vart_sugo
+                && sugo_dobozai(&akt, teteje - 28, teteje - 1).is_some()
+            {
+                break akt;
+            }
+            if Instant::now() > veg {
+                return Err(format!(
+                    "{nev}: határidőn belül nem jelent meg a súgó (aktív: {:?})",
+                    imp(&proba).get_aktiv_sugo_szoveg()
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(25));
+            proba.kezelo.utem(&proba.app);
+        };
+        assert_eq!(imp(&proba).get_aktiv_sugo_szoveg().as_str(), vart_sugo);
         let (bal, _, jobb, lent) = sugo_dobozai(&kep, teteje - 28, teteje - 1)
             .ok_or_else(|| format!("{nev}: nincs buboréksúgó"))?;
         assert!(jobb - bal > 60, "{nev}: keskeny súgó {bal}..{jobb}");
@@ -338,6 +380,10 @@ fn a_feltoltes_opciok_es_lapozo_gombok_buboreksugoja_megjelenik_685() -> Eredmen
 
         mutato(&proba, 5.0, 400.0);
         let kep = rajzol(&mut proba, SZELES, MAGAS)?;
+        assert!(
+            imp(&proba).get_aktiv_sugo_szoveg().is_empty(),
+            "{nev}: az aktív súgó szövege nem törlődött"
+        );
         assert!(
             sugo_dobozai(&kep, teteje - 28, teteje - 1).is_none(),
             "{nev}: a súgó nem tűnt el"
@@ -442,10 +488,10 @@ fn a_belyegkepracs_gorgetosavja_latszik_es_huzhato_685() -> Eredmeny {
 /// A kézi mappanév mezője egy kétszázszoros forrásnál, az egyetlen, nem másodpéldány képnél.
 const KEZI_MEZO: (f32, f32) = (700.0, 405.0);
 /// A bezárási kérdés "Kilépés most" gombja.
-const KILEPES_MOST: (f32, f32) = (542.0, 445.0);
+pub(super) const KILEPES_MOST: (f32, f32) = (542.0, 445.0);
 
 /// Egy kattintás `utem` nélkül: a munkaszál üzenetei nem dolgozódnak fel.
-fn utem_nelkul_kattint(proba: &mut Proba, (x, y): (f32, f32)) {
+pub(super) fn utem_nelkul_kattint(proba: &mut Proba, (x, y): (f32, f32)) {
     let position = LogicalPosition::new(x, y);
     let button = PointerEventButton::Left;
     for esemeny in [
@@ -566,38 +612,51 @@ fn az_ujranyomas_frissiti_a_meghajtolistat_lelet685() -> Eredmeny {
     Ok(())
 }
 
-/// Második forgatásnál a bélyegkép az előző állapotot mutatja, amíg az új elkészül: nem villan
-/// vissza a forgatatlan kép.
+/// Forgatáskor a bélyegkép azonnal az új állásba fordul (ahogy a PicasaPy-ban, #777/#798),
+/// soha nem villan vissza a régi állásba és nem tűnik el a dekódolás előtt sem.
 #[test]
 fn masodik_forgatasnal_a_belyegkep_az_elozo_allapotot_mutatja_lelet685() -> Eredmeny {
     let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("forgatas-belyeg")?;
-    megnyit_egy_keppel(&mut proba, &tar.0)?;
-    // az álló (magasabb, mint széles) bélyegkép a negyed fordulat jele
-    let allo = |p: &Proba| {
-        imp(p).get_kepek().row_data(0).and_then(|kep| {
-            let meret = kep.belyeg.size();
-            kep.van_belyeg.then_some(meret.height > meret.width)
-        })
+    let forras = tar.0.join("forras");
+    let cel = tar.0.join("cel");
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    super::tesztek_777::kettszin_jpg(&forras.join("a.jpg"), 240, 180)?;
+    megnyit_forrassal(&mut proba, &forras, &cel, 1)?;
+    let meret = |p: &Proba| {
+        imp(p)
+            .get_kepek()
+            .row_data(0)
+            .and_then(|kep| kep.van_belyeg.then(|| kep.belyeg.size()))
     };
     varj(&mut proba, "a forgatatlan bélyegkép", |p| {
-        allo(p) == Some(false)
+        meret(p).is_some_and(|m| m.width > m.height)
     })?;
     let ut = imp(&proba)
         .get_kepek()
         .row_data(0)
         .ok_or("nincs kép a rácsban")?
         .utvonal;
-    imp(&proba).invoke_kep_forgatva(ut.clone(), 1);
-    varj(&mut proba, "az elforgatott bélyegkép", |p| {
-        allo(p) == Some(true)
-    })?;
 
-    // a második forgatás új képe még nem érkezhetett meg: nincs `utem`
+    // Azonnali elfordulás 0 -> 1 -> 2 -> 3 között külön háttérdekódolás és `utem` nélkül is.
+    imp(&proba).invoke_kep_forgatva(ut.clone(), 1);
+    let elso = meret(&proba).ok_or("az 1. forgatásnál eltűnt a bélyegkép")?;
+    assert!(
+        elso.height > elso.width,
+        "az 1. forgatás után nem álló: {elso:?}"
+    );
+
+    imp(&proba).invoke_kep_forgatva(ut.clone(), 1);
+    let masodik = meret(&proba).ok_or("a 2. forgatásnál eltűnt a bélyegkép")?;
+    assert!(
+        masodik.width > masodik.height,
+        "a 2. forgatás után nem fekvő: {masodik:?}"
+    );
+
     imp(&proba).invoke_kep_forgatva(ut, 1);
-    assert_eq!(
-        allo(&proba),
-        Some(true),
-        "a forgatatlan bélyegkép villant vissza"
+    let harmadik = meret(&proba).ok_or("a 3. forgatásnál eltűnt a bélyegkép")?;
+    assert!(
+        harmadik.height > harmadik.width,
+        "a 3. forgatás után nem álló: {harmadik:?}"
     );
     Ok(())
 }
