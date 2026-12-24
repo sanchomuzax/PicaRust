@@ -8,9 +8,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [0.86.0] - 2026-12-24
 
-- A Szöveg eszköz panelje elkészült; a gombja akkor kapcsol be, amikor a felirat az exportált képen is megjelenik. (#597)
+- Előkészület a Szöveg eszközhöz: a panelje elkészült, a gombja akkor kapcsol be, amikor a felirat az exportált képen is megjelenik (#597).
 - A képnéző hisztogramja a kép megnyitásakor nem függ az ablak méretétől. (#716)
-- Az exportált képen a szerkesztések is rajta vannak: vágás, forgatás, tükrözés és effektek (#737).
+- A Mentés másként és a Másolat mentése a fókuszban lévő fotót menti, videóknál inaktív, és a sikeres mentést kattintható értesítő jelzi (#601).
+- A Mappakezelő a figyelt mappa egyszer beolvasott almappáját figyeltként mutatja (#747).
+- Előkészület az Exportáláshoz: a háttérben futó rész már beégeti a szerkesztéseket (vágás, forgatás, tükrözés, effektek); a párbeszéd még készül (#737).
 
 ## [0.85.0] - 2026-12-24
 
