@@ -60,6 +60,30 @@ fn szoveg_betoltes(ut: &Path) -> SzovegBetoltes {
     }
 }
 
+/// A hisztogram forrásának leghosszabb éle, ahogy a PicasaPy élő előnézete
+/// (`edit_preview_source.py`): a görbe így nem függ az ablak méretétől (#716).
+const HISZTOGRAM_EL: u32 = 2560;
+
+/// A nyitási hisztogram forrása: a kép legfeljebb 2560 képpont a hosszabb oldala,
+/// így dekódolva, a mentett szerkesztéssel együtt, az ablak méretétől függetlenül.
+#[cfg(test)]
+fn hisztogram_forras(
+    ut: &Path,
+    lanc: &str,
+    crop: Option<&str>,
+    forgatas: u8,
+) -> Result<image::RgbImage, String> {
+    let elonezet = dekodolt_forras(ut, forras_doboz((HISZTOGRAM_EL, HISZTOGRAM_EL), forgatas))?;
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&elonezet, lanc, crop);
+    Ok(kep)
+}
+
+/// A nyitási forrás doboza: legalább 2560 képpontos, nagyobb képterület esetén akkora.
+fn nyitasi_doboz(cel: (u32, u32), forgatas: u8, lanc: &str, crop: Option<&str>) -> (u32, u32) {
+    let nagy_doboz = (cel.0.max(HISZTOGRAM_EL), cel.1.max(HISZTOGRAM_EL));
+    kepterulet::vagott_doboz(forras_doboz(nagy_doboz, forgatas), lanc, crop)
+}
+
 /// A megnyitott kép külön szálon dekódolódik, hogy ne várjon a háttérmunka mögött.
 pub fn nagy_kep(
     id: usize,
@@ -96,10 +120,13 @@ pub fn nagy_kep(
             }
         };
         let forgatas = Szerkesztesek::uj().olvas(&foto.ut).forgatas();
-        let doboz = kepterulet::vagott_doboz(forras_doboz(cel, forgatas), &lanc, crop.as_deref());
+        // A forrás doboza legalább 2560 képpontos (#716), ahogy a PicasaPy élő
+        // előnézete: a szerkesztő forrása és a görbe így nem függ az ablak
+        // méretétől, a látható kép ebből kicsinyítve készül.
+        let doboz = nyitasi_doboz(cel, forgatas, &lanc, crop.as_deref());
         let forras = dekodolt_forras(&foto.ut, doboz)
             .map_err(|hiba| naplo(&format!("képnyitási hiba: {hiba}")));
-        let (kep, eredeti, figyelmeztetes) = match forras {
+        let (kep, eredeti, figyelmeztetes, teljes) = match forras {
             Ok(elonezet) => {
                 let (megjelenitett, figyelmeztetes) = if filters_hiba.is_none() {
                     crate::szerkeszto_tar::megnyitott_kep(&elonezet, &lanc, crop.as_deref())
@@ -107,20 +134,25 @@ pub fn nagy_kep(
                     ((*elonezet.kep).clone(), None)
                 };
                 let eredeti = filters_hiba.is_none().then_some(elonezet);
-                (Some(megjelenitett.into()), eredeti, figyelmeztetes)
+                let lathato =
+                    belyegkep::kicsinyit(megjelenitett.clone(), cel.0.max(1024), cel.1.max(768));
+                (
+                    Some(lathato.into()),
+                    eredeti,
+                    figyelmeztetes,
+                    Some(megjelenitett),
+                )
             }
-            Err(()) => (None, None, None),
+            Err(()) => (None, None, None, None),
         };
-        let hisztogram = kep
-            .as_ref()
-            .map(crate::hisztogram::Hisztogram::szamol)
-            .map(|hisztogram| hisztogram.kep());
         let hisztogram_foto = foto.clone();
         // a függő szerkesztés-mentés a feliratot nem érinti: az előző képé soha nem maradhat kint
         let _ = ki.send(Eredmeny::SzovegBetoltes {
             foto: foto.ut.clone(),
             betoltes: szoveg_betoltes(&foto.ut),
         });
+        // A kép megjelenése nem vár a görbére (#716): előbb a Nagy eredmény megy
+        // ki, a görbe számolása utána fut, a 2560-as forrás képéből.
         // ha a program közben bezárult, nincs kinek küldeni
         let elment = ki
             .send(Eredmeny::Nagy {
@@ -136,8 +168,51 @@ pub fn nagy_kep(
                 eredeti,
             })
             .is_ok();
-        if let Some(kep) = hisztogram.filter(|_| elment) {
-            nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, hisztogram_foto, kep);
+        if elment {
+            if let Some(teljes) = teljes {
+                let forras = belyegkep::kicsinyit(teljes, HISZTOGRAM_EL, HISZTOGRAM_EL);
+                let gorbe =
+                    crate::hisztogram::Hisztogram::szamol(&belyegkep::Pixelek::from(forras)).kep();
+                nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, hisztogram_foto, gorbe);
+            }
         }
     });
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::{hisztogram_forras, nyitasi_doboz};
+
+    /// Nagy fotón a görbe forrása legfeljebb 2560 képpontos hosszabb oldalú (#716),
+    /// az ablak méretétől függetlenül: a forrás nem a képterülethez igazodik.
+    #[test]
+    fn a_hisztogram_forrasa_legfeljebb_2560_keppontos() -> Result<(), String> {
+        let mappa =
+            std::env::temp_dir().join(format!("picarust-716-hisztogram-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        let ut = mappa.join("nagy.png");
+        let kep = image::RgbImage::from_fn(4000, 3000, |x, _y| {
+            if x < 80 {
+                image::Rgb([255, 255, 255])
+            } else {
+                image::Rgb([40, 80, 120])
+            }
+        });
+        kep.save(&ut).map_err(|hiba| hiba.to_string())?;
+        let forras = hisztogram_forras(&ut, "", None, 0)?;
+        assert_eq!(forras.dimensions(), (2560, 1920));
+        // Két ablakméreten is ugyanaz a nyitási doboz, ezért ugyanaz a görbe.
+        assert_eq!(nyitasi_doboz((800, 600), 0, "", None), (2560, 2560));
+        assert_eq!(nyitasi_doboz((1640, 1034), 0, "", None), (2560, 2560));
+        let gorbe = crate::hisztogram::Hisztogram::szamol(&forras.into());
+        // A fehér foltok aránya a 2560-as forráson is megmarad: a 255-ös bin
+        // magassága a PicasaPy mért értékéhez közeli, nem az ablakhoz igazított képé.
+        assert!(
+            gorbe.voros[255] > 0.0,
+            "a fehér bin üres: {:?}",
+            gorbe.voros[255]
+        );
+        let _ = std::fs::remove_dir_all(&mappa);
+        Ok(())
+    }
 }

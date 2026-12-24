@@ -606,9 +606,10 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         szerkesztheto: root.allapot.szerkesztheto;
         x: 3px;
         y: 35px;
-        // A hisztogram a normál effektrács alsó részére rajzolódik. A PicasaPy
-        // itt csak a Visszavonás/Újra sort tolja feljebb, a rácsot nem vágja le.
-        height: root.effekt-tartalom;
+        // A rács a Visszavonás sor fölött vágódik le (#716), ahogy a PicasaPy
+        // panelje (`EditorPanel.qml`): a hisztogramdoboz mögött nem marad
+        // láthatatlan, de kattintható csempe.
+        height: min(root.effekt-tartalom, max(0px, undo-sor.y - 41px));
     }
 
     if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
@@ -618,7 +619,7 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         y: 35px;
         width: 280px;
         height: max(0px, min(root.height - 70px, undo-sor.y - 35px));
-        latszo-magassag: max(0px, root.height - root.also-tartalek - 35px);
+        latszo-magassag: max(0px, undo-sor.y - 41px);
         adatok: EffektAllapot.parameterek;
         cim: EffektAllapot.param-panel-cim;
         param-csuszka(index, ertek) => { EffektAllapot.param-csuszka(index, ertek); }
@@ -678,7 +679,9 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     VorosszemKeret {
         aktiv: root.allapot.aktiv_eszkoz == "redeye";
         x: 0px; y: 35px; width: parent.width;
-        height: max(0px, parent.height - root.also-tartalek - 35px);
+        // A keret a Visszavonás sor helye fölött ér véget, mint a vágásé (#716):
+        // a hisztogramdoboz mögött nem marad kattintható gomb.
+        height: max(0px, parent.height - 77px);
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 
@@ -726,7 +729,6 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         x: 20px;
         y: max(0px, parent.height - 148px);
         kep: root.hisztogram-kep;
-        elnyel: effektek.visible;
         kamera-bal: root.kamera-adat-bal;
         kamera-jobb: root.kamera-adat-jobb;
         kamera-sorok: root.kamera-adat-sorok;

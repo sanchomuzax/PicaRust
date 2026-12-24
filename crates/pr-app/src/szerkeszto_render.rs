@@ -287,9 +287,45 @@ impl RenderSor {
                         meret: Some((kep.szel, kep.mag)),
                     });
                 }
+                // A görbe minden szerkesztés és átméretezés után a teljes, legalább
+                // 2560 képpontos forrásból készül (#716), ahogy a PicasaPy élő
+                // előnézete (`edit_preview.py`), nem a képernyőméretű képből.
+                let gorbe_forras = if kepernyo_meret.is_some()
+                    || eredeti.kep.width().max(eredeti.kep.height()) > 2560
+                {
+                    // nagy ablakban is legfeljebb 2560 képpontos a görbe forrása
+                    let forras = eredeti.kepernyo_mereture(2560, 2560);
+                    catch_unwind(AssertUnwindSafe(|| {
+                        szerkeszto_tar::szamol(
+                            &self.tar_teljes,
+                            &forras.kep,
+                            &lanc,
+                            crop.as_deref(),
+                            forras.arany,
+                            &megszakit,
+                        )
+                    }))
+                    .ok()
+                    .flatten()
+                    .map(|szamolt| Pixelek::from((*szamolt.kep).clone()))
+                } else {
+                    None
+                };
+                let hisztogram = Some(
+                    crate::hisztogram::Hisztogram::szamol(gorbe_forras.as_ref().unwrap_or(&kep))
+                        .kep(),
+                );
                 // a kép és a rá vonatkozó üzenet együtt megy: az üzenet nélküli, sikeres kép
                 // után a felület leveszi a korábbi előnézeti üzenetet a hibasávról
-                kuld(Ok(kep), figyelmeztetes)
+                self.eredmeny_ki
+                    .send(Eredmeny::SzerkesztoKep {
+                        id,
+                        verzio,
+                        kep: Ok(kep),
+                        figyelmeztetes,
+                        hisztogram,
+                    })
+                    .is_ok()
             }
             Err(_) => kuld(Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()), None),
         }

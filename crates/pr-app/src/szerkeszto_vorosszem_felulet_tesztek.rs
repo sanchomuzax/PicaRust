@@ -92,21 +92,18 @@ fn vorosszem_gomb_megnyitja_a_panelt_es_alkalmaz_ini_bejegyzest_ir() -> Result<(
             p.app.global::<VorosszemAllapot>().get_regiok().row_count() == 1
         })?;
 
-        // Előnézet: a keretek elrejtése és visszahozása. A gombok a sikerüzenet alatt a
-        // hisztogramdoboz magasságában állnának, ezért a panel előbb a keret aljára gördül.
+        // Előnézet: a keretek elrejtése és visszahozása. A keret a Visszavonás sor
+        // helye fölött ér véget (#716), a gomb a hisztogramdoboz mögött is
+        // kattintható, görgetés nélkül.
         p.kattint(192.0, 479.0);
-        assert!(
-            !p.app.global::<VorosszemAllapot>().get_keretek_rejtve(),
-            "a hisztogramdoboz alatt nincs kattintható gomb"
-        );
-        panel_aljara(&mut p);
-        p.kattint(192.0, 341.0);
         assert!(p.app.global::<VorosszemAllapot>().get_keretek_rejtve());
-        p.kattint(192.0, 341.0);
+        p.kattint(192.0, 479.0);
         assert!(!p.app.global::<VorosszemAllapot>().get_keretek_rejtve());
+        panel_aljara(&mut p);
 
-        // Alkalmaz a sikerüzenet alatt (39..137, 395..423): a mért ini-alak, a panel bezárul.
-        p.kattint(88.0, 409.0);
+        // Alkalmaz a sikerüzenet alatt, görgetés után a keret alján: a mért
+        // ini-alak, a panel bezárul.
+        p.kattint(88.0, 515.0);
         p.varj("alkalmazás mentése", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
                 && filters_sor(&ini)
@@ -133,20 +130,20 @@ fn vorosszem_gomb_megnyitja_a_panelt_es_alkalmaz_ini_bejegyzest_ir() -> Result<(
                 && g.get_talalt() == 1
         })?;
         panel_aljara(&mut p);
-        p.kattint(140.0, 375.0);
+        p.kattint(140.0, 481.0);
         p.varj("alaphelyzet", |p| {
             let g = p.app.global::<VorosszemAllapot>();
             g.get_regiok().row_count() == 0 && g.get_auto_elerheto() && g.get_alaphelyzet_uzenet()
         })?;
-        // az alaphelyzet üzenete rövidebb: a keret aljáig 21 képpont a görgetés
+        // az alaphelyzet üzenete rövidebb, a gomb görgetés nélkül is a helyén áll
         panel_aljara(&mut p);
-        p.kattint(88.0, 341.0);
+        p.kattint(88.0, 362.0);
         p.varj("automatikus újra", |p| {
             let g = p.app.global::<VorosszemAllapot>();
             !g.get_auto_elerheto() && g.get_talalt() == 1
         })?;
         panel_aljara(&mut p);
-        p.kattint(192.0, 409.0);
+        p.kattint(192.0, 515.0);
         p.varj("mégse", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
         })?;
@@ -360,7 +357,7 @@ fn vagott_kepen_huzott_regio_a_felismeresi_helyere_kerul() -> Result<(), String>
             p.app.global::<VorosszemAllapot>().get_regiok().row_count() == 1
         })?;
         panel_aljara(&mut p);
-        p.kattint(88.0, 409.0);
+        p.kattint(88.0, 515.0);
         p.varj("alkalmazás mentése vágott képen", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
                 && filters_sor(&ini)
