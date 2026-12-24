@@ -99,7 +99,12 @@ fn erkezik(proba: &Proba, eredmeny: Eredmeny) {
 }
 
 fn picasapy_doboz_geometria(magassag: u32) -> Result<(u32, u32, u32, u32), String> {
-    let ut = picasapy_referencia_fajl("picasapy-hisztogram/geometria.txt")?;
+    picasapy_geometria("picasapy-hisztogram", magassag)
+}
+
+/// A doboz PicasaPyban mért helye és mérete a megadott referencia-mappából.
+fn picasapy_geometria(mappa: &str, magassag: u32) -> Result<(u32, u32, u32, u32), String> {
+    let ut = picasapy_referencia_fajl(&format!("{mappa}/geometria.txt"))?;
     let meres = std::fs::read_to_string(ut).map_err(|hiba| hiba.to_string())?;
     for (sorszam, sor) in meres.lines().enumerate() {
         let mezok = sor.split_whitespace().collect::<Vec<_>>();

@@ -5,18 +5,18 @@
 use super::super::{foto_iras, Proba};
 use super::{
     doboz_a_keprol, erkezik, hisztogram_elso_pixel, hisztogram_pixelei, kepernyo_megnyitasa,
-    lathato_kep_gorbeje, megnyitott_foto, meresi_minta, picasapy_doboz_geometria, sotet_keppontok,
-    szines_hisztogram,
+    lathato_kep_gorbeje, megnyitott_foto, meresi_minta, picasapy_doboz_geometria,
+    picasapy_geometria, sotet_keppontok, szines_hisztogram,
 };
 use crate::hisztogram::Hisztogram;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::munkasok::Eredmeny;
-use crate::{DiavetitesAllapot, HisztogramAllapot};
+use crate::{DiavetitesAllapot, EffektAllapot, FinomAllapot, HisztogramAllapot};
 use image::{imageops, ImageFormat, Rgb, RgbImage};
 use pr_thumbs::belyegkep::Pixelek;
 use slint::platform::{Key, WindowEvent};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use std::io::Write;
 
 /// Megnyitja a mérőképet, és megvárja a nyitási görbét.
@@ -476,4 +476,200 @@ fn a_diavetitesbol_kilepve_es_a_nezot_bezarva_a_doboz_kiurul() -> Result<(), Str
     })
     .join()
     .map_err(|_| "a doboz ürítésének próbája pánikolt".to_owned())?
+}
+
+/// Alacsony ablakban (500 és 429 px) a Finomhangolás fül tartalma a Visszavonás sor fölött
+/// vágódik: nem lóg rá a hisztogramdobozra, nem kattintható át rajta, és a PicasaPyval egyezik.
+#[test]
+fn alacsony_ablakban_a_finomhangolas_nem_log_a_hisztogramdobozra() -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let (_mappa, mut proba) = nyitott_proba("691-alacsony-finom")?;
+        proba.varj("a kameraolvasás lezárul", |p| {
+            p.app.global::<HisztogramAllapot>().get_kamera_olvasva()
+        })?;
+        // Finomhangolás fül (2. fül a fülsávban)
+        proba.kattint(72.0, 97.0);
+        assert_eq!(proba.app.global::<EffektAllapot>().get_ful(), 1);
+        // Kontroll: 680 px-es ablakban ugyanaz a pont valóban a pipetta gombja.
+        proba.kattint(140.0, 369.0);
+        assert!(
+            proba.app.global::<FinomAllapot>().get_pipetta_aktiv(),
+            "a (140, 369) pont a magas ablakban a pipetta"
+        );
+        proba.kattint(140.0, 369.0);
+        assert!(!proba.app.global::<FinomAllapot>().get_pipetta_aktiv());
+
+        for magassag in [500_u32, 429_u32] {
+            proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+            proba.varj("az alacsony ablak kirajzolódik", |p| {
+                p.rajzol().dimensions() == (1000, magassag)
+            })?;
+            let kepernyo = proba.rajzol();
+            let doboz = doboz_a_keprol(&kepernyo)?;
+            let py_doboz = picasapy_geometria("picasapy-hisztogram-alacsony", magassag)?;
+            assert!(
+                doboz.0.abs_diff(py_doboz.0) <= 3
+                    && doboz.1.abs_diff(py_doboz.1) <= 3
+                    && (doboz.2, doboz.3) == (py_doboz.2, py_doboz.3),
+                "{magassag} px-en a doboz helye {doboz:?}, a PicasaPyban {py_doboz:?}"
+            );
+
+            // a Visszavonás sor alatti 5 px-es rés a doboz teteje fölött tiszta: semmi nem lóg bele
+            let res = imageops::crop_imm(&kepernyo, 10, doboz.1 - 6, 260, 5).to_image();
+            assert_eq!(
+                sotet_keppontok(&res),
+                0,
+                "{magassag} px-es ablakban a Finomhangolás nem lóghat a doboz teteje fölé"
+            );
+
+            // PicasaPy-összevetés a bal panelről (a fülsáv tetejétől a doboz aljáig)
+            // A fülsáv és a Visszavonás sor közötti, levágott sávban a feliratok külön is
+            // megmaradnak: az egész panel aránya ezt a pár sort nem mutatná ki.
+            let py_ut = picasapy_referencia_fajl(&format!(
+                "picasapy-hisztogram-alacsony/picasapy-hisztogram-{magassag}-finom.png"
+            ))?;
+            let py_kep = image::open(py_ut)
+                .map_err(|hiba| hiba.to_string())?
+                .into_rgb8();
+            let panel_mag = doboz.1 + doboz.3 - 75;
+            let rust_panel = imageops::crop_imm(&kepernyo, 0, 75, 280, panel_mag).to_image();
+            let py_panel = imageops::crop_imm(&py_kep, 0, 75, 280, panel_mag).to_image();
+            let vagott_sav = |kep: &RgbImage| {
+                imageops::crop_imm(kep, 0, 110, 280, py_doboz.1 - 42 - 110).to_image()
+            };
+            let (rust_sotet, py_sotet) = (
+                sotet_keppontok(&vagott_sav(&kepernyo)),
+                sotet_keppontok(&vagott_sav(&py_kep)),
+            );
+            assert!(
+                rust_sotet * 2 >= py_sotet && rust_sotet <= py_sotet * 2,
+                "{magassag} px-en a levágott sáv sötét képpontjai: {rust_sotet}, a PicasaPyban {py_sotet}"
+            );
+            let elteres = kepek_osszevetese(&rust_panel, &py_panel, 64)?;
+            writeln!(
+                std::io::stdout(),
+                "FELULETHUSEG: hisztogram_alacsony_finom_{magassag} terulet=0,75,280x{panel_mag} kuszob=64 eltero={}/{}",
+                elteres.eltero_pixel,
+                elteres.osszes_pixel
+            )
+            .map_err(|hiba| hiba.to_string())?;
+            assert!(
+                elteres.eltero_arany() <= 0.05,
+                "{magassag} px-es ablakban a Finomhangolás panel eltérése {:.2}% (küszöb 5%)",
+                elteres.eltero_arany() * 100.0
+            );
+        }
+
+        // 500 px-es ablakban a pipetta eredeti helye (140, 369) a hisztogramdobozra esik: nem aktiválhatja
+        proba.ablak.set_size(PhysicalSize::new(1000, 500));
+        proba.varj("500 px-es ablak kirajzolódik", |p| {
+            p.rajzol().dimensions() == (1000, 500)
+        })?;
+        proba.kattint(140.0, 369.0);
+        assert!(
+            !proba.app.global::<FinomAllapot>().get_pipetta_aktiv(),
+            "a levágott pipetta gombra nem lehet a hisztogramdobozon át kattintani"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az alacsony Finomhangolás próbájának szála pánikolt".to_owned())?
+}
+
+/// Alacsony ablakban (500 és 429 px) a Retusálás panel a hisztogramdoboz fölött ér véget, és
+/// egérgörgetéssel a Mégse gomb a doboz fölé hozható és kattintható.
+#[test]
+fn alacsony_ablakban_a_retusalas_gorgetheto_a_hisztogramdoboz_folott() -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let (_mappa, mut proba) = nyitott_proba("691-alacsony-retouch")?;
+        // A görgetősáv helye a fülsáv alatt: háttértől eltérő képpontok az x = 272..278 sávban.
+        let gorgetosav = |kep: &RgbImage, also: u32| {
+            imageops::crop_imm(kep, 272, 112, 6, also - 112)
+                .to_image()
+                .pixels()
+                .filter(|keppont| keppont.0 != [226, 226, 226])
+                .count()
+        };
+        for magassag in [500_u32, 429_u32] {
+            proba.ablak.set_size(PhysicalSize::new(1000, 680));
+            let _ = proba.rajzol();
+            // Retusálás csempe
+            proba.kattint(59.0, 280.0);
+            assert_eq!(proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "retouch");
+
+            // 680 px-en kijelölt célpontnál sincs görgetősáv, mint a PicasaPyban
+            let mut allapot = proba.app.get_szerkeszto_allapot();
+            allapot.retouch_cel_van = true;
+            proba.app.set_szerkeszto_allapot(allapot);
+            let magas = proba.rajzol();
+            let py_magas = image::open(picasapy_referencia_fajl(
+                "picasapy-hisztogram-alacsony/picasapy-retusalas-680-celpont.png",
+            )?)
+            .map_err(|hiba| hiba.to_string())?
+            .into_rgb8();
+            assert_eq!(gorgetosav(&py_magas, 420), 0);
+            assert_eq!(
+                gorgetosav(&magas, 420),
+                0,
+                "680 px-en a Retusálás mellett nincs görgetősáv"
+            );
+            let mut allapot = proba.app.get_szerkeszto_allapot();
+            allapot.retouch_cel_van = false;
+            proba.app.set_szerkeszto_allapot(allapot);
+
+            proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+            proba.varj("alacsony Retusálás ablak kirajzolódik", |p| {
+                p.rajzol().dimensions() == (1000, magassag)
+            })?;
+            let kepernyo = proba.rajzol();
+            let doboz = doboz_a_keprol(&kepernyo)?;
+
+            // alacsony ablakban a PicasaPyhoz hasonlóan görgetősáv jelenik meg
+            let py_alacsony = image::open(picasapy_referencia_fajl(&format!(
+                "picasapy-hisztogram-alacsony/picasapy-retusalas-{magassag}-ures.png"
+            ))?)
+            .map_err(|hiba| hiba.to_string())?
+            .into_rgb8();
+            assert!(gorgetosav(&py_alacsony, doboz.1) > 0);
+            assert!(
+                gorgetosav(&kepernyo, doboz.1) > 0,
+                "{magassag} px-en a Retusálás mellett görgetősáv látszik"
+            );
+
+            // a Mégse eredeti helye 500 px-en a doboz mögé esik: ott nem kattintható
+            if magassag == 500 {
+                proba.kattint(203.0, 385.0);
+                assert_eq!(
+                    proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+                    "retouch",
+                    "a hisztogramdobozon át nem lehet a Mégse gombra kattintani"
+                );
+            }
+
+            // görgetés a legalsó gombokhoz (Mégse x=203), majd kattintás a doboz teteje fölött
+            for _ in 0..3 {
+                proba
+                    .app
+                    .window()
+                    .dispatch_event(WindowEvent::PointerScrolled {
+                        position: LogicalPosition::new(140.0, (doboz.1 - 20) as f32),
+                        delta_x: 0.0,
+                        delta_y: -300.0,
+                    });
+                slint::platform::update_timers_and_animations();
+                proba.kezelo.utem(&proba.app);
+            }
+            let _ = proba.rajzol();
+            let megse_y = doboz.1 as f32 - 21.0;
+            proba.kattint(203.0, megse_y);
+            assert_eq!(
+                proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+                "",
+                "{magassag} px-en a görgetett Mégse gomb kilép a Retusálásból"
+            );
+        }
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "az alacsony Retusálás próbájának szála pánikolt".to_owned())?
 }
