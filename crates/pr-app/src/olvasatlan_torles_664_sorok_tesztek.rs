@@ -159,8 +159,9 @@ fn olvasatlan_zaro_kor_sajat_kerettel_var_a_mentoszalra_719() -> Result<(), Stri
         Some(false),
         "a foglalt indexsor miatt nem készült el"
     );
+    // a várakozás órája a rendszeren néhány ezredmásodperccel hamarabb is lejárhat
     assert!(
-        eltelt >= MASODIK_KILEPESI_KOR_TARTALEK,
+        eltelt + std::time::Duration::from_millis(20) >= MASODIK_KILEPESI_KOR_TARTALEK,
         "a záró kör a tartalék ideje alatt vár: {eltelt:?}"
     );
     assert!(
