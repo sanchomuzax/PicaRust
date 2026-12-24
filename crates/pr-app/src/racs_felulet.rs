@@ -557,6 +557,8 @@ impl Kezelo {
         if id >= foto_db {
             return;
         }
+        // induláskor a képkattintás után a hátralévő tartalom már nem ugorhat a fejlécre (#735)
+        app.set_racs_felhasznalo_gorgetett(true);
         if !self.kijeloles.kijelolt().is_empty()
             && self.kijeloles.mappa_valtas_szukseges(kattintott_csoport)
         {
@@ -574,11 +576,7 @@ impl Kezelo {
                 kattintott_csoport
             },
         );
-        let aktiv_mappa = if shift {
-            horgony_mappa.or(mappa)
-        } else {
-            mappa
-        };
+        let aktiv_mappa = shift.then_some(horgony_mappa).flatten().or(mappa);
         if let Some(mappa) = aktiv_mappa {
             self.valassz_mappat_gorgetes_nelkul(app, mappa);
         }

@@ -4,6 +4,7 @@
 //! látszik, de csak befejezett betöltés után, mert addig a mondat hazudna. Betöltés az induló
 //! beolvasás, a rácsba még fel nem vett mappák sora és a mappafigyelő hosszabb olvasása.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -30,6 +31,7 @@ enum Olvasas {
 pub struct OlvasasJelzo {
     allapot: Mutex<Olvasas>,
     figyelo_leallt: AtomicBool,
+    aktiv_mappa: Mutex<Option<PathBuf>>,
 }
 
 /// Amíg él, a jelző olvasást mutat; pánikoló olvasás után sem ragad be.
@@ -64,6 +66,23 @@ impl OlvasasJelzo {
     fn zar(&self) -> MutexGuard<'_, Olvasas> {
         // a zár alatt csak értékadás történik, a mérgezett zár tartalma is érvényes
         self.allapot.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn aktiv_mappa_beallit(&self, ut: Option<PathBuf>) {
+        let mut aktiv = self
+            .aktiv_mappa
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if *aktiv != ut {
+            *aktiv = ut;
+        }
+    }
+
+    pub(crate) fn aktiv_mappa(&self) -> Option<PathBuf> {
+        self.aktiv_mappa
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(crate) fn figyelo_leallit(&self) {

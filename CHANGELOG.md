@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.94.0] - 2026-12-24
+
+- A képre írt felirat egérrel forgatható a PicasaPy fogantyújával, az elforgatott feliratra kattintva is kijelölve marad, és az Alkalmaz a helyét és a szögét is elmenti. (#725)
+- Figyelt mappa eltávolítása után a legutóbb megnyitott mappa marad kiválasztva, ha még látszik, különben a lista első mappája. (#735)
+
 ## [0.93.0] - 2026-12-24
 
 - Előkészület az Exportáláshoz (a párbeszéd még nem nyitható meg): megőrzi a beállításait, a név mezője fókuszban nyílik, és nem fogad tiltott jelet. (#738)

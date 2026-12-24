@@ -359,6 +359,13 @@ impl Kezelo {
         self.oldalsav_kezelo
             .borrow_mut()
             .visszaallitas(app, &allapot, betoltes_kesz);
+        let aktiv = self
+            .oldalsav_kezelo
+            .borrow()
+            .modell
+            .aktiv_ut()
+            .map(PathBuf::from);
+        self.figyelo_olvasas.aktiv_mappa_beallit(aktiv);
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
         crate::szoveg_betuk::utem(app);
@@ -556,14 +563,12 @@ impl Kezelo {
             Eredmeny::Valtozasok { valtozasok, mappak } => {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
-            Eredmeny::MappakUjratoltes(mappak) => {
-                let regiek = self.teljes_konyvtar();
-                munkasok::picasa::indit_mappak_osszevetese(
-                    regiek,
-                    mappak,
-                    self.eredmeny_ki.clone(),
-                );
+            Eredmeny::AktivMappaEltunt(ut) => {
+                self.oldalsav_kezelo
+                    .borrow_mut()
+                    .aktiv_ha_meg_az_elenged(app, &ut);
             }
+            Eredmeny::MappakUjratoltes(mappak) => self.mappak_ujratoltese(mappak),
             Eredmeny::Kizaras(kizaras) => self.kizaras_erkezett(app, kizaras),
             Eredmeny::OlvasottraAllitva(eredmeny) => {
                 self.oldalsav_kezelo

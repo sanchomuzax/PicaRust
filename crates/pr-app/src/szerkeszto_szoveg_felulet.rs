@@ -14,9 +14,11 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+#[path = "szerkeszto_szoveg_forgatas.rs"]
+mod forgatas;
 #[path = "szerkeszto_szoveg_piszkozat.rs"]
 mod piszkozat;
-use piszkozat::{szoveg_mentese, Piszkozat};
+use piszkozat::{felretesz, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat};
 
 /// A PicasaPy 16 választható betűmérete.
 const MERETEK: [f64; 16] = [
@@ -32,6 +34,8 @@ struct SzovegAllapotRust {
     felirat: String,
     piszkozat: Piszkozat,
     kezdeti: Piszkozat,
+    /// A kijelölésből elhagyott, de még nem mentett mozgatások és forgatások.
+    modositott: Vec<Piszkozat>,
     fuggoben: Option<(PathBuf, u64, Vec<SzovegBlokk>)>,
     iro: Option<Rc<BeallitasIro>>,
     felirat_atvetel_kihagyva: bool,
@@ -100,6 +104,8 @@ pub(super) fn bekot(app: &AppWindow, iro: Option<Rc<BeallitasIro>>) {
         allapot.borrow_mut().iro = iro;
     });
 
+    forgatas_bekotese(app);
+
     let gyenge = app.as_weak();
     app.global::<SzovegAllapot>()
         .on_szin_valasztva(move |korvonal, hex| {
@@ -160,6 +166,37 @@ pub(super) fn bekot(app: &AppWindow, iro: Option<Rc<BeallitasIro>>) {
         });
 }
 
+/// A képre kattintás találata és a forgatófogantyú húzása (#725).
+fn forgatas_bekotese(app: &AppWindow) {
+    let globalis = app.global::<SzovegAllapot>();
+    let gyenge = app.as_weak();
+    globalis.on_talalat(move |x, y, szel, mag| {
+        gyenge.upgrade().map_or(0, |app| {
+            let kep = (f64::from(szel), f64::from(mag));
+            forgatas::talalat(&app, (f64::from(x), f64::from(y)), kep)
+        })
+    });
+    let gyenge = app.as_weak();
+    globalis.on_forgatas_kezdet(move |szel, mag| {
+        let Some(app) = gyenge.upgrade() else { return };
+        forgatas::huzas_kezdet(&app, (f64::from(szel), f64::from(mag)));
+    });
+    let gyenge = app.as_weak();
+    globalis.on_forgatas_huzas(move |nyers| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let Some((x, y, szog)) = forgatas::huzas(&app, f64::from(nyers)) else {
+            return;
+        };
+        SZOVEG.with(|allapot| {
+            let mut a = allapot.borrow_mut();
+            a.piszkozat.x = x;
+            a.piszkozat.y = y;
+            a.piszkozat.forgatas = szog;
+        });
+        szinkron(&app, true);
+    });
+}
+
 /// A Rust állapot kiírása a felületre. A piszkozat csak nyitott
 /// panelnél vagy mentésre várva látszik, a mentett blokkok közül a
 /// kijelölt helyett a piszkozat rajzolódik. Kikapcsolt feliratnál
@@ -203,8 +240,7 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
             if ((p.torolve || p.regiek_torolve) && panel_nyitva) || !aktiv {
                 Vec::new()
             } else {
-                fuggo
-                    .unwrap_or(&a.blokkok)
+                modositasokkal(fuggo.unwrap_or(&a.blokkok), &a.modositott)
                     .iter()
                     .enumerate()
                     .filter(|(index, _)| !(panel_nyitva && p.kijelolt == Some(*index)))
@@ -262,6 +298,12 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
             .as_ref()
             .map_or(betoltes.aktiv, |blokkok| !blokkok.is_empty());
         if panel_nyitva && azonos_foto {
+            a.modositott = a
+                .modositott
+                .iter()
+                .filter(|m| m.helyen_van(&uj_blokkok))
+                .cloned()
+                .collect();
             a.piszkozat = a.piszkozat.ujratoltve(&uj_blokkok);
             a.blokkok = uj_blokkok;
             a.aktiv = uj_aktiv;
@@ -284,6 +326,7 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
             felirat: betoltes.felirat,
             piszkozat,
             kezdeti,
+            modositott: Vec::new(),
             fuggoben,
             iro: a.iro.clone(),
             felirat_atvetel_kihagyva: a.felirat_atvetel_kihagyva,
@@ -366,6 +409,7 @@ pub(super) fn esemeny(
                 // PicasaPy teszi; az Alkalmaz ezt írja felül.
                 a.piszkozat = Piszkozat::elso_blokkbol(&forras);
                 a.kezdeti = a.piszkozat.clone();
+                a.modositott.clear();
                 a.piszkozat.van_hely
             });
             let mut sz = szerkeszto.borrow_mut();
@@ -410,6 +454,7 @@ pub(super) fn esemeny(
             SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 a.piszkozat = a.kezdeti.clone();
+                a.modositott.clear();
             });
             let mut sz = szerkeszto.borrow_mut();
             sz.set_aktiv_eszkoz("");
@@ -442,11 +487,13 @@ pub(super) fn esemeny(
                     lanc.clone(),
                     crop.clone(),
                 );
-                let piszkozat = SZOVEG.with(|allapot| {
+                let (piszkozat, modositott) = SZOVEG.with(|allapot| {
                     let mut a = allapot.borrow_mut();
-                    let uj_blokkok = a.piszkozat.alkalmazva(a.mostani_blokkok());
+                    let modositott = std::mem::take(&mut a.modositott);
+                    let alap = modositasokkal(a.mostani_blokkok(), &modositott);
+                    let uj_blokkok = a.piszkozat.alkalmazva(&alap);
                     a.fuggoben = Some((foto.ut.clone(), sorszam, uj_blokkok));
-                    a.piszkozat.clone()
+                    (a.piszkozat.clone(), modositott)
                 });
                 munkas.mentes_szoveggel(
                     id,
@@ -455,7 +502,7 @@ pub(super) fn esemeny(
                     lanc,
                     crop,
                     Some(Box::new(move |ini, szakasz| {
-                        szoveg_mentese(ini, szakasz, &piszkozat)
+                        szoveg_mentese(ini, szakasz, &piszkozat, &modositott)
                     })),
                 );
             }
@@ -481,9 +528,13 @@ pub(super) fn esemeny(
                         let p = &mut a.piszkozat;
                         p.van_hely = true;
                         p.torolve = false;
-                        p.x = ertek.clamp(0.0, 1.0);
+                        // elforgatva a mentett sarok a képen kívül is lehet
+                        p.x = ertek.clamp(p.x.min(0.0), p.x.max(1.0));
                     }
-                    "text-mozgatas-y" => a.piszkozat.y = ertek.clamp(0.0, 1.0),
+                    "text-mozgatas-y" => {
+                        let p = &mut a.piszkozat;
+                        p.y = ertek.clamp(p.y.min(0.0), p.y.max(1.0));
+                    }
                     "text-hely-x" => {
                         let p = &mut a.piszkozat;
                         if p.kijelolt.is_some() {
@@ -498,7 +549,11 @@ pub(super) fn esemeny(
                         tartalom_valtozott = true;
                         fokusz_kell = true;
                     }
-                    "text-hely-y" => a.piszkozat.y = ertek.clamp(0.0, 1.0),
+                    // a hely előbb y-ként érkezik: a régi felirat itt tehető félre
+                    "text-hely-y" => {
+                        a.modositott = felretesz(&a.modositott, &a.piszkozat);
+                        a.piszkozat.y = ertek.clamp(0.0, 1.0);
+                    }
                     "text-kijeloles" => {
                         let index = ertek.max(0.0) as usize;
                         // Függő mentés alatt a látszó, függő listából olvasunk.
@@ -510,7 +565,9 @@ pub(super) fn esemeny(
                         let lathato = fuggo.or(aktiv.then_some(&a.blokkok));
                         let blokk = lathato.and_then(|blokkok| blokkok.get(index).cloned());
                         if let Some(blokk) = blokk.filter(|_| !a.piszkozat.regiek_torolve) {
-                            a.piszkozat = Piszkozat::blokkbol(&blokk, index);
+                            let felre = felretesz(&a.modositott, &a.piszkozat);
+                            a.piszkozat = visszahoz(&felre, &blokk, index);
+                            a.modositott = nelkule(&felre, &blokk);
                             tartalom_valtozott = true;
                             fokusz_kell = true;
                         }
@@ -554,6 +611,7 @@ pub(super) fn esemeny(
                         p.kijelolt = None;
                         p.eredeti = None;
                         p.forgatas = 0.0;
+                        a.modositott.clear();
                     }
                     "text-felirat" => {
                         if !felirat.trim().is_empty() {
