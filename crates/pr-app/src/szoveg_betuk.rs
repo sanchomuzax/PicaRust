@@ -346,7 +346,7 @@ fn tartalek_forras(felkover: bool, dolt: bool) -> ValasztottBetu {
     }
 }
 
-/// A kért betűcsalád és stílus memóriában lévő bájtait adja vissza; ha egy
+/// A kért betűcsalád és stílus memóriában lévő adatát adja vissza; ha egy
 /// rendszerbetű fájlja még nincs beolvasva, háttérben kéri és addig tartalékkal rajzol.
 pub(crate) fn felold_betu(nev: &str, felkover: bool, dolt: bool) -> ValasztottBetu {
     elokeszit();
@@ -435,7 +435,7 @@ pub(crate) fn utem(app: &AppWindow) {
     }
 }
 
-/// A Slint szövegrenderelő visszahívásának bekötése és a betűkeresés indítása.
+/// A Slint szövegrajzoló hívásának bekötése és a betűkeresés indítása.
 pub(crate) fn bekot_rajzolo(app: &AppWindow) {
     elokeszit();
     betutipusok_szinkron(app);

@@ -142,7 +142,7 @@ pub fn ttf_betuk_adat(bytes: &[u8]) -> Vec<BetuAdat> {
         let os2 = sfnt_tabla(bytes, sfnt_off, b"OS/2");
         let os2_sel = os2.and_then(|t| u16_be(t, 62)).unwrap_or(0);
         let os2_suly = os2.and_then(|t| u16_be(t, 4)).filter(|s| *s > 0);
-        // A Semibold és a Demibold nem foglalhatja el a félkövér helyet.
+        // A félig félkövér változat nem foglalhatja el a félkövér helyét.
         let felig = alcsalad.contains("semi") || alcsalad.contains("demi");
         let felkover = !felig
             && ((os2_sel & 0x20 != 0)

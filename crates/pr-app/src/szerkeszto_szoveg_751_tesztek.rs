@@ -287,7 +287,7 @@ fn tdd751_szinkerek_mru_hosszu_tobbsoros_es_alahuzas() -> Result<(), String> {
         let mut p = Proba::uj(&album, &[foto])?;
         nagy_kepet_nyit(&mut p)?;
         panelt_nyit(&mut p)?;
-        // Színkerék kattintása (fill swatches: x=10, y=302; wheel: +75..+87, +3..+15 -> 91, 311).
+        // Színkerék kattintása (a kitöltés színmezői: x=10, y=302; a kerék ehhez képest +75..+87, +3..+15).
         p.kattint(91.0, 311.0);
         // A spektrumválasztó 30 mintájának első darabja vagy a spektrumterület kattintása.
         // Színválasztó felugrik a panel fölé: kattintás a spektrumra (x=10+22+40=72, y=337+71+30=438).
