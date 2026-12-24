@@ -321,3 +321,32 @@ fn exif_nelkuli_forrasnal_is_van_alairas() -> Eredmeny {
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
+
+#[test]
+fn a_masolat_mentese_a_picasapy_sorrendjet_koveti_forgatassal_vagassal_es_effekttel() -> Eredmeny {
+    use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+
+    let mappa = probamappa("picasapy-sorrend")?;
+    let forras_ref = jo(picasapy_referencia_fajl(
+        "picasapy-export-lanc/forras_negyedes.png",
+    ))?;
+    let py_masolat_ref = jo(picasapy_referencia_fajl("picasapy-export-lanc/masolat.jpg"))?;
+    let ini_ref = jo(picasapy_referencia_fajl("picasapy-export-lanc/ini.txt"))?;
+    let forras = mappa.join("forras_negyedes.png");
+    jo(fs::copy(&forras_ref, &forras))?;
+    jo(fs::copy(&ini_ref, mappa.join(".picasa.ini")))?;
+
+    let cel = mappa.join("masolat-rust.jpg");
+    jo(masolat_mentese(&forras, Some(&cel)))?;
+
+    let rust_kep = jo(image::open(&cel))?.into_rgb8();
+    let py_kep = jo(image::open(&py_masolat_ref))?.into_rgb8();
+    assert_eq!(rust_kep.dimensions(), (24, 64));
+    let elteres = kepek_osszevetese(&rust_kep, &py_kep, 16)?;
+    assert!(
+        elteres.eltero_arany() <= 0.01,
+        "a másolat mentése eltér a PicasaPy _render_for_save kimenetétől: {elteres:?}"
+    );
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}

@@ -202,3 +202,24 @@ fn a_vorosszem_keret_a_dontes_es_keret_utan_vetitodik() {
     assert_eq!(helyzet.megjelenesi_meret, (52, 42));
     assert_eq!(helyzet.szem_megjelenes, [1.0, 0.0, 6.0, 0.0, 1.0, 6.0]);
 }
+
+#[test]
+fn a_szemcsefolyam_tovabbviszi_a_szamlalot_a_kepek_kozott() {
+    use super::alkalmaz_vagassal_folyamban;
+    let bemenet = mintakep();
+    let egy_grain = tenyleges_lepesek("grain=1;", None);
+    let ket_grain = tenyleges_lepesek("grain=1;grain2=1;", None);
+
+    let mut szemcsek = 0;
+    let elso = alkalmaz_vagassal_folyamban(&egy_grain, &bemenet, 1.0, &mut szemcsek);
+    assert_eq!(szemcsek, 1);
+    let masodik = alkalmaz_vagassal_folyamban(&egy_grain, &bemenet, 1.0, &mut szemcsek);
+    assert_eq!(szemcsek, 2);
+    assert_ne!(elso, masodik);
+
+    // a második kép közös folyamban ugyanazt a magot kapja, mint egy láncban a második szemcse
+    let masodik_egy_lancban = alkalmaz_vagassal(&ket_grain, &bemenet, 1.0);
+    let mut sorszam = 1;
+    let masodik_folyamban = alkalmaz_vagassal_folyamban(&egy_grain, &elso, 1.0, &mut sorszam);
+    assert_eq!(masodik_folyamban, masodik_egy_lancban);
+}
