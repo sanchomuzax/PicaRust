@@ -93,7 +93,7 @@ impl ImportalasBelso {
         let aktualis_index = self.panel.elonezet().aktualis_sorszam();
         allapot.set_aktualis_index(aktualis_index as i32);
         if let Some(aktualis) = self.panel.elonezet().aktualis() {
-            let kulcs = format!("{}@{}", aktualis.utvonal(), aktualis.forgatas() % 4);
+            // A nagy kép elkészültéig a bélyegkép látszik, forgatás után a forgatás előtti.
             let nagy = self
                 .nagy_kep
                 .as_ref()
@@ -102,8 +102,8 @@ impl ImportalasBelso {
                         .as_ref()
                         .is_some_and(|(u, _)| u == aktualis.utvonal())
                 })
-                .or_else(|| self.belyegek.get(&kulcs))
-                .cloned();
+                .cloned()
+                .or_else(|| self.kirajzolt_belyeg(aktualis.utvonal(), aktualis.forgatas()));
             allapot.set_van_nagy_kep(nagy.is_some());
             allapot.set_nagy_kep(nagy.unwrap_or_default());
             allapot.set_nagy_forgatas(i32::from(aktualis.forgatas()));
