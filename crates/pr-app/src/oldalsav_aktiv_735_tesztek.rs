@@ -106,7 +106,7 @@ impl Inditas {
         self.k.utem(&self.app);
     }
 
-    /// Az index mappaadata; a valódi indulásnál a képtár bejárása előtt érkezik.
+    /// Az index mappaadata, a képek előtt.
     fn nezet(&mut self, mappak: &[Mappa]) {
         let rendezesi_sorok = crate::oldalsav::rendezesi_sorok_mappakbol(mappak);
         self.k
@@ -570,6 +570,12 @@ fn a_mappa_kattintasa_menti_a_legutobbat_es_indulaskor_visszaall_735() -> Result
     app.global::<KeresoAllapot>().set_csillag_aktiv(true);
     k.borrow_mut().kijelol(&app, "keptar/B");
     assert_eq!(aktiv_ut(&k).as_deref(), Some("keptar/A"));
+    // a mappa megnyitása viszont a szűrőgomb mellett is kijelöl és ment
+    for ut in ["keptar/B", "keptar/A"] {
+        k.borrow_mut().mappat_nyit(&app, ut);
+        assert_eq!(aktiv_ut(&k).as_deref(), Some(ut));
+        assert_eq!(mentett_ut(&k, &gyorstar)?.as_deref(), Some(ut));
+    }
     app.global::<KeresoAllapot>().set_csillag_aktiv(false);
     // album nézetben sem
     k.borrow_mut().albumok.albumlista = crate::albumlista::osszeallit(&[], 0);

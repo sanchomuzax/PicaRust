@@ -130,10 +130,10 @@ mod tesztek {
         }
     }
     #[test]
-    fn a_letezo_szulo_is_jelentett_a_megszunt_almappa_mellett_735() {
+    fn a_letezo_szulo_is_jelentett_a_megszunt_almappa_mellett_735() -> std::io::Result<()> {
         let gyok = std::env::temp_dir().join(format!("picarust-735-scan-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&gyok);
-        std::fs::create_dir_all(gyok.join("szulo/almappa")).unwrap();
+        std::fs::create_dir_all(gyok.join("szulo/almappa"))?;
         let regi = [mappa(gyok.join("szulo/almappa")), mappa(gyok.join("nincs"))];
         let v = kulonbseg(&regi, &[]);
         assert!(
@@ -147,5 +147,6 @@ mod tesztek {
             .contains(&gyok.join("szulo/almappa")));
         assert!(!v.letezo_megszunt_mappak.contains(&gyok.join("nincs")));
         let _ = std::fs::remove_dir_all(&gyok);
+        Ok(())
     }
 }

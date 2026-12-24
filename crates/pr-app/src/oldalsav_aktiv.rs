@@ -116,8 +116,6 @@ impl OldalsavKezelo {
             }
         }
     }
-    /// Mappa megnyitása (PicasaPy `selectFolder`): a legutóbbi mappa mentődik.
-    /// A rácsbeli képkattintás csak fókuszál (`focusFolder`), az nem ment.
     /// PicasaPy `focusFolder`: csak sima mappanézetben követi a rács fókuszát.
     pub(super) fn fokusz_tiltott(&self, app: &AppWindow) -> bool {
         let k = app.global::<crate::felulet_generalt::KeresoAllapot>();
@@ -128,11 +126,14 @@ impl OldalsavKezelo {
             || k.get_video_aktiv()
             || k.get_dupe_aktiv()
     }
+    /// Mappa megnyitása (PicasaPy `selectFolder`): a mappa kijelölt lesz és mentődik, bekapcsolt
+    /// szűrőgomb mellett is. A rácsbeli képkattintás csak fókuszál (`focusFolder`), az nem ment.
     pub(crate) fn mappat_nyit(&mut self, app: &AppWindow, ut: &str) {
         if !self.albumok.aktiv_e() && !super::kereses_aktiv(app) {
             self.utolso_mappat_ment(ut);
+            self.modell.kijelol_utat(ut);
+            self.szinkronizal(app);
         }
-        self.kijelol(app, ut);
     }
     /// PicasaPy `restoreSession`: az első mappaadatra kijelöli a mentett (vagy az első látható)
     /// mappát, és a rácsot a fejlécéhez viszi, amint a tartalom engedi (#735).
