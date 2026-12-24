@@ -135,6 +135,9 @@ struct GorbeKeres {
 #[derive(Default)]
 struct GorbeSor {
     fut: bool,
+    /// A legnagyobb verzió, amelyre már kértek görbét: a késve befejeződő régebbi kép
+    /// görbéje nem írhatja felül az újabbét.
+    legutobb: u64,
     varakozo: Option<GorbeKeres>,
 }
 
@@ -362,9 +365,11 @@ impl RenderSor {
     fn gorbe_kerese(&self, keres: GorbeKeres) -> bool {
         {
             let mut sor = self.gorbe_zar();
-            if sor.varakozo.as_ref().map_or(0, |regi| regi.verzio) < keres.verzio {
-                sor.varakozo = Some(keres);
+            if keres.verzio <= sor.legutobb {
+                return true;
             }
+            sor.legutobb = keres.verzio;
+            sor.varakozo = Some(keres);
             if sor.fut {
                 return true;
             }

@@ -50,27 +50,28 @@ fn a_csuszka_huzasa_utan_a_doboz_gorbeje_frissul_716() -> Result<(), String> {
         })?;
         assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
 
-        // ugyanazzal a verzióval másik kép görbéje nem jelenik meg, a nyitott képé igen
-        let (kep_id, verzio) = {
+        // a megnyitás előttről maradt görbe nem jelenik meg, a nyitott képé a mappaváltozás
+        // miatt közben módosult sorszámmal is
+        let (kep_id, (_, betoltes, kirajzolt)) = {
             let szerkeszto = proba.kezelo.szerkeszto.borrow();
             (
                 szerkeszto.kep_id().ok_or("nincs nyitott kép")?,
-                szerkeszto.verziok().2,
+                szerkeszto.verziok(),
             )
         };
-        let gorbe = |id| Eredmeny::SzerkesztettGorbe {
+        let gorbe = |id, verzio| Eredmeny::SzerkesztettGorbe {
             id,
             verzio,
             gorbe: hamis_hisztogram(),
         };
         let elotte = hisztogram_pixelei(&proba)?;
-        erkezik(&proba, gorbe(kep_id + 1));
+        erkezik(&proba, gorbe(kep_id, betoltes));
         assert_eq!(
             hisztogram_pixelei(&proba)?,
             elotte,
-            "másik kép görbéje nem kerülhet a dobozba"
+            "a megnyitás előtti görbe nem kerülhet a dobozba"
         );
-        erkezik(&proba, gorbe(kep_id));
+        erkezik(&proba, gorbe(kep_id + 1, kirajzolt));
         assert_eq!(hisztogram_pixelei(&proba)?, hamis_hisztogram().rgb);
         Ok(())
     })

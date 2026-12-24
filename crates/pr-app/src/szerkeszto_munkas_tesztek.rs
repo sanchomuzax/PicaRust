@@ -731,3 +731,29 @@ fn a_kep_a_gorbe_elott_megy_ki_es_huzas_kozben_a_gorbe_nem_all_meg_716() -> Resu
     }
     Ok(())
 }
+
+/// Az újabb után befejeződő régebbi kép görbéje nem írja felül az újabbét (#716).
+#[test]
+fn a_kesve_befejezodo_regi_kep_gorbeje_nem_irja_felul_az_ujat_716() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    let (feloldas_ki, feloldas_be) = mpsc::channel();
+    let (elert_ki, elert_be) = mpsc::channel();
+    munkas.render.0.teszt_kaput_beallit(feloldas_be, elert_ki);
+    munkas.render(0, 1, kep([20, 40, 60]), "Invert=1;".to_owned(), None);
+    elert_be
+        .recv_timeout(VARAKOZAS)
+        .map_err(|hiba| hiba.to_string())?;
+    munkas.render(0, 2, kep([60, 40, 20]), "bw=1;".to_owned(), None);
+    kep_gorbe_nelkul(&be, 2)?;
+    kovetkezo_gorbe(&be, 2)?;
+    // a régi kérés csak most fejeződik be: legfeljebb a képe jön, a görbéje nem
+    let _ = feloldas_ki.send(());
+    varj_tetlenre(&munkas)?;
+    while let Ok(eredmeny) = be.try_recv() {
+        assert!(
+            !matches!(eredmeny, Eredmeny::SzerkesztettGorbe { .. }),
+            "a régi görbe az új után érkezett"
+        );
+    }
+    Ok(())
+}
