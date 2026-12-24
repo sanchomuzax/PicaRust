@@ -50,7 +50,7 @@ fn a_csuszka_huzasa_utan_a_doboz_gorbeje_frissul_716() -> Result<(), String> {
         })?;
         assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
 
-        // ugyanazzal a verzióval másik kép görbéje elutasul, a nyitott képé megjelenik
+        // ugyanazzal a verzióval másik kép görbéje nem jelenik meg, a nyitott képé igen
         let (kep_id, verzio) = {
             let szerkeszto = proba.kezelo.szerkeszto.borrow();
             (
