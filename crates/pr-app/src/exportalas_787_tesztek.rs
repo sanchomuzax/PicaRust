@@ -318,7 +318,7 @@ fn tdd787_3_gps_es_interop_tabla_vedett_es_interop_letrejon() -> Result<(), Stri
     let ifd0 = tabla(
         &[
             (0x0131, 2, 9, 128),
-            (0x0132, 2, 18, gps_h as u32), // átfed a GPS-táblával!
+            (0x0132, 2, 20, gps_h as u32), // átfed a GPS-táblával! (legalább 20 bájt)
             (0x013B, 2, 9, 128),
             (0x8769, 4, 1, exif_h),
             (0x8825, 4, 1, gps_h as u32),
@@ -536,7 +536,9 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
     }
 
     // 5) Túlméretes EXIF (> 64 KiB q=10-zel is): az EXIF elmarad, forrásbélyegkép nem maradhat
-    let nagy_makernote = vec![b'M'; 64_500];
+    // (4:2:0 optimalizált Huffman-kódolással a 64 500 bájtos MakerNote q=10-zel még befér
+    // a PicasaPy szerint; 65 100 bájtnál mindkettőben elfogy a 65 535 bájtos APP1-keret.)
+    let nagy_makernote = vec![b'M'; 65_100];
     let mn_off = 8 + 2 + 12 + 4 + 2 + 12 + 4; // IFD0 (18) + Exif (18) = 44
     let mut torzs_nagy = b"II*\0\x08\0\0\0".to_vec();
     torzs_nagy.extend_from_slice(&tabla(&[(0x8769, 4, 1, 26)], 0));
@@ -785,5 +787,7 @@ fn tdd787_8_egy_exportban_egyszer_fut_az_idozona_lekerdezes() -> Result<(), Stri
     Ok(())
 }
 
+#[path = "exportalas_787_bovites_tesztek.rs"]
+mod bovites;
 #[path = "exportalas_787_osszevetes_tesztek.rs"]
 mod osszevetes;

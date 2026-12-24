@@ -19,6 +19,7 @@ use tiff::{exif_uj, tajolas_egre, ExifBemenet, ExifEredmeny};
 
 const EXIF_ID: &[u8] = b"Exif\0\0";
 const XMP_ID: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+const FOTOSHOP_ID: &[u8] = b"Photoshop 3.0\0";
 const MAX_SZEGMENS: usize = 0xFFFF;
 
 type IdozonaLekerdezo<'a> = Box<dyn FnMut(&[i64]) -> Vec<Option<i64>> + 'a>;
@@ -126,6 +127,7 @@ pub(super) fn atvisz_idozonaval(
         .filter(|(m, _)| *m == 0xE1 || *m == 0xED)
         .map(|(_, s)| s.to_vec())
         .collect();
+    photoshop_belyegkep_szures(&mut kimenet_szegmensek);
 
     if !frissit {
         let exif_i = elso_szegmens(&kimenet_szegmensek, EXIF_ID);
@@ -215,6 +217,77 @@ fn elso_szegmens(szegmensek: &[Vec<u8>], azonosito: &[u8]) -> Option<usize> {
     szegmensek.iter().position(|s| {
         s.get(1) == Some(&0xE1) && s.get(4..).is_some_and(|t| t.starts_with(azonosito))
     })
+}
+
+/// Az APP13 (`Photoshop 3.0\0`) blokkokból eltávolítja a `0x0409`/`0x040C` bélyegképeket.
+fn photoshop_belyegkep_szures(szegmensek: &mut Vec<Vec<u8>>) {
+    let ps_indexek: Vec<usize> = szegmensek
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            (s.get(1) == Some(&0xED) && s.get(4..).is_some_and(|t| t.starts_with(FOTOSHOP_ID)))
+                .then_some(i)
+        })
+        .collect();
+    if ps_indexek.is_empty() {
+        return;
+    }
+    let mut ossz_torzs = Vec::new();
+    for &i in &ps_indexek {
+        ossz_torzs.extend_from_slice(&szegmensek[i][4 + FOTOSHOP_ID.len()..]);
+    }
+    let mut van_belyeg = false;
+    let mut tartott = Vec::new();
+    let mut hely = 0usize;
+    while let Some(fej) = ossz_torzs.get(hely..hely + 12) {
+        if !fej.starts_with(b"8BIM") {
+            break;
+        }
+        let kod = u16::from_be_bytes([fej[4], fej[5]]);
+        let nev_hossz = usize::from(fej[6]);
+        let nev_veg = hely + 7 + nev_hossz + usize::from((nev_hossz + 1) % 2 == 1);
+        let Some(meret_b) = ossz_torzs.get(nev_veg..nev_veg + 4) else {
+            break;
+        };
+        let Ok(meret_arr) = meret_b.try_into() else {
+            break;
+        };
+        let meret = u32::from_be_bytes(meret_arr) as usize;
+        let adat_kezd = nev_veg + 4;
+        let Some(adat_veg) = adat_kezd.checked_add(meret) else {
+            break;
+        };
+        let veg = adat_veg + (meret % 2);
+        if veg > ossz_torzs.len() {
+            break;
+        }
+        if matches!(kod, 0x0409 | 0x040C) {
+            van_belyeg = true;
+        } else {
+            tartott.extend_from_slice(&ossz_torzs[hely..veg]);
+        }
+        hely = veg;
+    }
+    if !van_belyeg {
+        return;
+    }
+    tartott.extend_from_slice(ossz_torzs.get(hely..).unwrap_or_default());
+    let elso = ps_indexek[0];
+    for &i in ps_indexek.iter().rev() {
+        szegmensek.remove(i);
+    }
+    if tartott.is_empty() {
+        return;
+    }
+    let max_darab = MAX_SZEGMENS - 2 - FOTOSHOP_ID.len();
+    for (k, darab) in tartott.chunks(max_darab).enumerate() {
+        let hossz = (2 + FOTOSHOP_ID.len() + darab.len()) as u16;
+        let mut seg = vec![0xFF, 0xED];
+        seg.extend_from_slice(&hossz.to_be_bytes());
+        seg.extend_from_slice(FOTOSHOP_ID);
+        seg.extend_from_slice(darab);
+        szegmensek.insert(elso + k, seg);
+    }
 }
 
 fn forras_jpeg_meret(adat: &[u8]) -> Option<(u32, u32)> {
@@ -325,6 +398,12 @@ pub(crate) fn helyi_eltolas(unix_mp: i64) -> i64 {
         .ok()
         .and_then(|adat| tzif_eltolas(&adat, unix_mp))
         .unwrap_or(0)
+}
+
+/// A helyi eltérés az UTC-től, a rendszer időzóna-állományából.
+#[cfg(test)]
+pub(super) fn tzif_eltolas_proba(adat: &[u8], unix_mp: i64) -> Option<i64> {
+    tzif_eltolas(adat, unix_mp)
 }
 
 fn tzif_eltolas(adat: &[u8], unix_mp: i64) -> Option<i64> {
