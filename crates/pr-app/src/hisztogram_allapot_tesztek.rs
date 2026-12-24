@@ -5,8 +5,8 @@
 use super::super::{foto_iras, Proba};
 use super::{
     doboz_a_keprol, erkezik, hisztogram_elso_pixel, hisztogram_pixelei, kepernyo_megnyitasa,
-    lathato_kep_gorbeje, megnyitott_foto, meresi_minta, picasapy_doboz_geometria, picasapy_geometria,
-    sotet_keppontok, szines_hisztogram,
+    lathato_kep_gorbeje, megnyitott_foto, meresi_minta, picasapy_doboz_geometria,
+    picasapy_geometria, sotet_keppontok, szines_hisztogram,
 };
 use crate::hisztogram::Hisztogram;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
