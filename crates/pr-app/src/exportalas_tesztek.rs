@@ -1,7 +1,7 @@
 //! Az exportmotor próbái (#603) a PicasaPy futtatásával mért viselkedésre.
 use super::MinosegFokozat::*;
 use super::*;
-use image::RgbImage;
+use image::{codecs::jpeg::JpegEncoder, RgbImage};
 use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
@@ -43,7 +43,10 @@ fn bajtok(ut: &Path) -> Result<Vec<u8>, String> {
 fn fut(tar: &Tar, nevek: &[&str], cel: &Path, b: &Beallitasok) -> Jelentes {
     let mut elemek = Vec::new();
     for nev in nevek {
-        elemek.push(Elem { forras: tar.f(nev) });
+        elemek.push(Elem {
+            forras: tar.f(nev),
+            taken_at_override: None,
+        });
     }
     exportal(&elemek, cel, b)
 }

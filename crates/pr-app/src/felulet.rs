@@ -489,6 +489,7 @@ impl Kezelo {
             Eredmeny::Nagy { .. }
             | Eredmeny::NagyHisztogram { .. }
             | Eredmeny::SzerkesztoKep { .. }
+            | Eredmeny::SzerkesztettGorbe { .. }
             | Eredmeny::KameraAdat { .. }
             | Eredmeny::SzerkesztoMentes { .. }
             | Eredmeny::VagasJavaslatok { .. }

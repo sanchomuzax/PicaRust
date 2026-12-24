@@ -1,6 +1,6 @@
 //! A képtáron kívüli, mentett figyelt mappák induló olvasása és figyelése.
 
-use super::egyszeri::{maradek, FigyeloEmlek};
+use super::egyszeri::{mar_beolvasott, maradek, FigyeloEmlek};
 use super::*;
 use pr_scan::scanlist::ScanList;
 use pr_scan::Lathatosag;
@@ -275,18 +275,6 @@ pub(crate) fn kulso_egyszeriek(
                 .any(|gyoker| szabaly.bejaras_eleri(gyoker, ut))
         })
         .collect()
-}
-
-/// Az "egyszer" mappa saját tartalma már a képtárban van. A mélyebb, külön befoglalt mappák
-/// (a képtár, figyelt, "mindig" vagy másik "egyszer") képei nem számítanak bele.
-fn mar_beolvasott(egyszeri: &Path, elozo: &[Mappa], befoglalok: &[PathBuf]) -> bool {
-    let melyebbek = befoglalok
-        .iter()
-        .filter(|ut| ut.as_path() != egyszeri && ut.starts_with(egyszeri))
-        .collect::<Vec<_>>();
-    elozo.iter().any(|mappa| {
-        mappa.ut.starts_with(egyszeri) && !melyebbek.iter().any(|ut| mappa.ut.starts_with(ut))
-    })
 }
 
 /// A gyökerek bejárása; a részfák kizárásai a saját gyökerükre szűkítve.

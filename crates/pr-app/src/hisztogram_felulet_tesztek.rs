@@ -11,6 +11,8 @@ use std::io::Write;
 
 #[path = "hisztogram_allapot_tesztek.rs"]
 mod allapot;
+#[path = "hisztogram_gorbe_tesztek.rs"]
+mod gorbe;
 #[path = "hisztogram_panel_tesztek.rs"]
 mod panel;
 
@@ -666,8 +668,11 @@ fn a_deritofeny_nullara_visszahuzva_felengedes_utan_a_szerkesztetlen_kep_gorbeje
             });
         proba.kezelo.utem(&proba.app);
         proba.varj(
-            "a 0-ra visszahúzott Derítőfény előnézete befejeződik",
-            |p| p.kezelo.szerkeszto.borrow().render_kesz(),
+            "a 0-ra visszahúzott Derítőfény görbéje visszaáll",
+            |p| {
+                p.kezelo.szerkeszto.borrow().render_kesz()
+                    && hisztogram_pixelei(p).as_ref() == Ok(&eredeti_gorbe)
+            },
         )?;
         assert!(proba.app.get_szerkeszto_allapot().deritofeny < 0.001);
         assert!(!proba.app.get_szerkeszto_allapot().visszavonhato);
@@ -709,8 +714,11 @@ fn a_deritofeny_nullara_visszahuzva_felengedes_utan_a_szerkesztetlen_kep_gorbeje
             });
         proba.kezelo.utem(&proba.app);
         proba.varj(
-            "a közvetlenül 0-n felengedett Derítőfény renderelése befejeződik",
-            |p| p.kezelo.szerkeszto.borrow().render_kesz(),
+            "a közvetlenül 0-n felengedett Derítőfény görbéje visszaáll",
+            |p| {
+                p.kezelo.szerkeszto.borrow().render_kesz()
+                    && hisztogram_pixelei(p).as_ref() == Ok(&eredeti_gorbe)
+            },
         )?;
         assert_eq!(hisztogram_pixelei(&proba)?, eredeti_gorbe);
         assert_eq!(hisztogram_pixelei(&proba)?, lathato_kep_gorbeje(&proba)?);
