@@ -24,6 +24,7 @@ ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "
 thread-priority = "=3.1.1"
 serde_json = "=1.0.157"
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
+ab_glyph = "=0.2.32"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

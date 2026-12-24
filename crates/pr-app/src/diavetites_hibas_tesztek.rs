@@ -96,14 +96,14 @@ fn dekodolasok(pad: &DiaPad, hibas: &std::path::Path) -> Result<usize, String> {
             .be
             .recv_timeout(veg.saturating_duration_since(Instant::now()))
             .map_err(|h| format!("a dekódolás válasza nem érkezett meg: {h}"))?;
-        if let Eredmeny::DiavetitesKep { ut, kep } = eredmeny {
+        if let Eredmeny::DiavetitesKep { ut, generacio, kep } = eredmeny {
             db += usize::from(ut == hibas);
             if db > 3 {
                 return Err(format!("ismétlődő dekódolás: {db} válasz a hibás képre"));
             }
             pad.kezelo
                 .borrow_mut()
-                .kep_erkezett(&pad.proba.app, &ut, kep);
+                .kep_erkezett(&pad.proba.app, &ut, generacio, kep);
         }
     }
     Ok(db)
