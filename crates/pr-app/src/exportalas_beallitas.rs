@@ -163,7 +163,8 @@ mod tesztek {
         Ok(())
     }
     fn var(p: &mut Proba, kesz: impl Fn(&Proba) -> bool) -> Result<(), String> {
-        for _ in 0..200 {
+        // legfeljebb 10 mp: a valódi export terhelt gépen egy másodpercnél tovább tart
+        for _ in 0..2000 {
             p.kezelo.utem(&p.app);
             if kesz(p) {
                 return Ok(());

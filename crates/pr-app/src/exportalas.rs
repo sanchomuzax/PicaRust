@@ -1,12 +1,14 @@
 //! Kijelölt képek exportja célmappába (#603), a PicasaPy `export/` csomagja szerint, csak
 //! háttérszálról. Kész: beállítások, fájlnevek, másolás, átméretezés, minőség
 //! és mintavételezés a forrás tábláival Automatikus fokozatban, EXIF/XMP/IPTC
-//! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785). Következő:
-//! párbeszéd.
+//! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785), a mentett
+//! felirat (#814). Következő: párbeszéd.
 
 use image::{imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
+use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
+use pr_render::szoveg_rajz::felirat_rajzolas_leptekkel;
 use pr_render::vagas::{alkalmaz_vagassal_folyamban, tenyleges_lepesek};
 use std::collections::HashMap;
 use std::fs::File;
@@ -21,6 +23,9 @@ pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
 mod vizjel;
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
+/// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
+/// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
+const SZERKESZTO_ELONEZET_EL: u32 = 2560;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
     #[default]
@@ -282,9 +287,9 @@ fn egy_elem(
         .filter(|s| !s.is_empty())
         .map(exif_feluliras_datum)
         .transpose()?;
-    // Nincs mit beégetni (se lánc, se forgatás, se tükrözés, se átméretezés,
-    // se vízjel, se dátumfelülírás): a PicasaPy `_is_noop_copy` ága bájthűen
-    // másol, az EXIF-et sem frissíti. Nem üres nyers láncnál akkor is
+    // Nincs mit beégetni (se lánc, se forgatás, se tükrözés, se felirat, se
+    // átméretezés, se vízjel, se dátumfelülírás): a PicasaPy `_is_noop_copy` ága
+    // bájthűen másol, az EXIF-et sem frissíti. Nem üres nyers láncnál akkor is
     // újrakódol, ha a renderelés minden tagot kihagy.
     let masolhato = (kiterj == "jpg" || kiterj == "jpeg")
         && b.max_meret.is_none()
@@ -292,6 +297,7 @@ fn egy_elem(
         && szerkesztes.lanc.is_empty()
         && szerkesztes.forgatas.is_multiple_of(4)
         && szerkesztes.tukrozes & 0b11 == 0
+        && szerkesztes.feliratok.is_empty()
         && taken_at_override.is_none();
     if masolhato {
         // a sérült forrás így is hibás lesz, de a célba az eredeti bájtok mennek
@@ -363,7 +369,7 @@ fn exif_feluliras_datum(nyers: &str) -> Result<String, String> {
 }
 
 /// A kép ini-beli szerkesztése: nyers `filters=` lánc, `crop=` kulcs,
-/// forgatás negyedfordulatokban és tükrözés. A PicasaPy ezeket az
+/// forgatás negyedfordulatokban, tükrözés és bekapcsolt felirat. A PicasaPy ezeket az
 /// indexből kapja elemenként, a `crop=` kulcsot az ini-ből olvassa; itt az
 /// ini az egyetlen forrás, mert a hívó még nem ad át mezőket.
 struct Szerkesztes {
@@ -371,6 +377,7 @@ struct Szerkesztes {
     crop: Option<String>,
     forgatas: u32,
     tukrozes: u8,
+    feliratok: Vec<SzovegBlokk>,
 }
 
 /// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
@@ -382,6 +389,7 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         crop: None,
         forgatas: 0,
         tukrozes: 0,
+        feliratok: Vec::new(),
     };
     let (Some(mappa), Some(nev_os)) = (forras.parent(), forras.file_name()) else {
         return Ok(ures);
@@ -415,7 +423,19 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         crop: szakasz.get("crop").map(str::to_owned),
         forgatas: mezok.rotate_steps,
         tukrozes: mezok.flip_flags,
+        feliratok: bekapcsolt_feliratok(szakasz.get("text"), szakasz.get("textactive")),
     })
+}
+
+/// A `text=` blokkjai, ha a felirat nincs kikapcsolva (`textactive=0`); az üres tartalmúak nem.
+fn bekapcsolt_feliratok(text: Option<&str>, textactive: Option<&str>) -> Vec<SzovegBlokk> {
+    match text.map(SzovegErtek::ertelmez) {
+        Some(SzovegErtek::Blokkok(blokkok)) if aktiv_ertelmezese(textactive) => blokkok
+            .into_iter()
+            .filter(|b| !b.tartalom.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn nem_utf8_szakasz<'a>(
@@ -442,8 +462,8 @@ fn nem_utf8_szakasz<'a>(
 }
 
 /// A szerkesztések beégetése a PicasaPy `render_photo_pixels` sorrendjében:
-/// előbb a `filters=` lánc a `crop=` kulccsal, utána a
-/// tükrözés, végül a negyedfordulat. A dekódolás az
+/// előbb a `filters=` lánc a `crop=` kulccsal, utána a mentett felirat (mint a
+/// szerkesztő előnézetén és a diavetítésben), a tükrözés, végül a negyedfordulat. A dekódolás az
 /// EXIF-tájolást alkalmazza. Hibás lánctag kimarad, az export nem áll le.
 /// A `szemcsek` számláló a köteg képei között közös CRT-folyamot viszi tovább (#788).
 fn renderelt(
@@ -452,8 +472,14 @@ fn renderelt(
     szemcsek: &mut usize,
 ) -> Result<RgbImage, String> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+    // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
+    let hosszabb_el = kep.width().max(kep.height());
     let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
     let mut kep = alkalmaz_vagassal_folyamban(&lepesek, &kep, 1.0, szemcsek);
+    if !szerkesztes.feliratok.is_empty() {
+        let leptek = (hosszabb_el as f32 / SZERKESZTO_ELONEZET_EL as f32).max(1.0);
+        kep = felirat_rajzolas_leptekkel(&kep, &szerkesztes.feliratok, leptek);
+    }
     if szerkesztes.tukrozes & 1 != 0 {
         imageops::flip_horizontal_in_place(&mut kep);
     }
@@ -622,6 +648,9 @@ fn masol(forras: &Path, cel: &Path) -> Result<(), String> {
     })
 }
 
+#[cfg(test)]
+#[path = "exportalas_felirat_tesztek.rs"]
+mod felirat_tesztek;
 #[cfg(test)]
 #[path = "exportalas_lanc_tesztek.rs"]
 mod lanc_tesztek;

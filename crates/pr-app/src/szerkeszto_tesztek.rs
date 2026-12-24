@@ -449,13 +449,15 @@ fn a_filters_mentes_biztonsagi_masolatot_keszit_es_megorzi_a_mas_sorokat(
 fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
 ) -> Result<(), Box<dyn Error>> {
     use crate::ures_allapot::tesztek::probaablak;
-    use slint::{PhysicalSize, Rgb8Pixel};
+    use slint::{ComponentHandle as _, PhysicalSize, Rgb8Pixel};
 
     for magassag in [675_u32, 680, 685] {
         let eredmeny: Result<(), String> = std::thread::spawn(move || {
             let (ablak, app) = probaablak()?;
             ablak.set_size(PhysicalSize::new(1000, magassag));
             app.set_nezo_nyitva(true);
+            // a letiltott csempe képének próbájához: a Szöveg csempe alapból él (#814)
+            app.global::<crate::SzovegCsempe>().set_elerheto(false);
             let mut sz = Szerkeszto::betolt(0, String::new());
             sz.kep_betoltve(0, String::new(), std::sync::Arc::new(RgbImage::new(32, 32)));
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
@@ -508,7 +510,7 @@ fn az_editor_panel_megtartja_a_kotelezo_mereteket_es_a_kattinthato_allapotokat(
             assert_eq!(*kep.get_pixel(141, 385), Rgb([226, 226, 226]));
             assert_eq!(*kep.get_pixel(149, 372), Rgb([205, 205, 205]));
 
-            // 4. Engedélyezett ("Vágás", x=37, y=120 és "Jó napom van", y=184) és letiltott ("Szöveg", x=118, y=248, a #724-ig) csempék ikonkontrasztja (#552).
+            // 4. Engedélyezett ("Vágás", x=37, y=120 és "Jó napom van", y=184) és a próbában letiltott ("Szöveg", x=118, y=248) csempék ikonkontrasztja (#552).
             fn min_fenyero(kep: &image::RgbImage, x0: u32, y0: u32) -> u8 {
                 (y0..y0 + 30)
                     .flat_map(|y| (x0..x0 + 44).map(move |x| *kep.get_pixel(x, y)))

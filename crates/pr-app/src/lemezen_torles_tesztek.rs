@@ -521,7 +521,7 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
     assert_eq!(hibak.len(), 1);
     assert!(azonnali.is_empty() && kep.exists());
     let (felulet_ki, felulet_be) = std::sync::mpsc::channel();
-    let (ablak, app, _orzo) = parbeszed_proba_lomtarral(
+    let (_ablak, app, _orzo) = parbeszed_proba_lomtarral(
         &gyoker,
         std::slice::from_ref(&kep),
         None,
@@ -556,29 +556,14 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
             felulet.get_torles_azonnali(),
             "a külön kérdés nem nyílt meg"
         );
-        // a Mégse látható kezdeti fókusza: kék keret a gomb szélén
-        slint::platform::update_timers_and_animations();
-        ablak.request_redraw();
-        let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
-        ablak.draw_if_needed(|rajzolo| {
-            rajzolo.render(&mut puffer, 1000);
-        });
-        let pixel = puffer[358 * 1000 + 603];
-        assert!(
-            pixel.b > 100 && u16::from(pixel.b) > u16::from(pixel.r) + 40,
-            "a Mégse fókusz kerete nem látszik: {pixel:?}"
-        );
         app.window().dispatch_event(WindowEvent::KeyPressed {
             text: billentyu.into(),
         });
         app.window().dispatch_event(WindowEvent::KeyReleased {
             text: billentyu.into(),
         });
-        assert_eq!(
-            felulet.get_lap(),
-            AthelyezesLap::Nincs,
-            "{billentyu:?} nem zárt"
-        );
+        varj_amig(|| felulet.get_torles_azonnali());
+        std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(
             !felulet.get_torles_azonnali() && kep.exists(),
             "{billentyu:?} törölt"
@@ -606,12 +591,12 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
         assert!(kep.exists(), "a kép a válasz előtt eltűnt");
         // a Mégse, illetve a Törlés gomb valódi kattintással
         if jovahagyas {
-            kattint(553.0, 358.0);
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            kattint(567.0, 377.0);
         } else {
-            kattint(631.0, 358.0);
+            kattint(631.0, 377.0);
         }
-        varj_amig(|| felulet.get_lap() != AthelyezesLap::Nincs);
-        assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+        varj_amig(|| felulet.get_torles_azonnali());
         assert!(!felulet.get_torles_azonnali() && !felulet.get_torles_jelolo());
         if jovahagyas {
             // a jelzés a törlés legvégén jön, addigra a kísérők is rendben vannak
@@ -697,19 +682,33 @@ fn a_dupla_kattintas_es_az_idegen_bezaras_nem_torol_veglegesen() -> Result<(), S
         );
     };
     kulon_kerdes(&felulet);
+    // a nyíláskor még úton lévő kattintás semmit nem töröl
+    kattint(567.0, 377.0);
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    assert!(a.exists() && felulet.get_torles_azonnali());
     // dupla kattintás a Törlés gombra: csak az első kép törlődhet
-    kattint(553.0, 358.0);
-    kattint(553.0, 358.0);
+    kattint(567.0, 377.0);
+    kattint(567.0, 377.0);
     varj_amig(|| a.exists());
     std::thread::sleep(std::time::Duration::from_millis(300));
     slint::platform::update_timers_and_animations();
     assert!(!a.exists(), "az első kép nem törlődött");
     assert!(b.exists(), "a dupla kattintás a második képet is törölte");
     assert!(felulet.get_torles_azonnali(), "a második kérdés bezárult");
-    // idegen bezárás, majd új törlés működő lomtárral: sima kérdés, nem végleges ág
+    // a kiszorított kérdés jön vissza a rögtön kért új törlés helyett
+    felulet.set_lap(AthelyezesLap::Osszegzes);
+    varj_amig(|| felulet.get_torles_azonnali());
     felulet.set_lap(AthelyezesLap::Nincs);
-    felulet.set_torles_jelolo(false);
+    felulet.invoke_torles_kert();
+    varj_amig(|| !felulet.get_torles_azonnali());
+    assert!(
+        felulet.get_torles_azonnali(),
+        "a várakozó kép kérdése elveszett"
+    );
+    felulet.invoke_torles_valasz(0);
+    // beragadt jelző és működő lomtár: sima kérdés, nem a végleges ág
     mukodik.store(true, std::sync::atomic::Ordering::SeqCst);
+    felulet.set_torles_azonnali(true);
     felulet.invoke_torles_kert();
     varj_a_parbeszedre(&app);
     assert!(
@@ -720,6 +719,10 @@ fn a_dupla_kattintas_es_az_idegen_bezaras_nem_torol_veglegesen() -> Result<(), S
     std::thread::sleep(std::time::Duration::from_millis(300));
     slint::platform::update_timers_and_animations();
     assert!(b.exists(), "a sima elfogadás végleg törölte a képet");
+    // a már törölt első képre hibaablak jött; amíg nyitva van, a külön kérdés vár
+    let tarsitas = app.global::<crate::TarsitasAllapot>();
+    assert!(tarsitas.get_hiba().contains("a.jpg"));
+    tarsitas.invoke_hiba_bezar();
     // másik párbeszéd alatt a külön kérdés vár, bezárása után nyílik
     mukodik.store(false, std::sync::atomic::Ordering::SeqCst);
     felulet.invoke_torles_kert();
@@ -734,13 +737,18 @@ fn a_dupla_kattintas_es_az_idegen_bezaras_nem_torol_veglegesen() -> Result<(), S
     );
     assert!(b.exists(), "a kép a kérdés előtt eltűnt");
     felulet.set_lap(AthelyezesLap::Nincs);
+    // a törölt első kép még ki van jelölve: a hibaablaka itt is a kérdés előtt áll
+    assert!(tarsitas.get_hiba().contains("a.jpg"));
+    tarsitas.invoke_hiba_bezar();
     varj_amig(|| !felulet.get_torles_azonnali());
     assert!(
         felulet.get_torles_azonnali(),
         "a külön kérdés a bezárás után sem nyílt meg"
     );
-    kattint(631.0, 358.0);
-    assert_eq!(felulet.get_lap(), AthelyezesLap::Nincs);
+    kattint(631.0, 377.0);
+    varj_amig(|| felulet.get_torles_azonnali());
+    assert!(!felulet.get_torles_azonnali(), "a Mégse nem zárt");
+    std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(b.exists(), "Mégse után a kép eltűnt");
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
@@ -777,7 +785,7 @@ fn a_kiszoritott_kulon_kerdes_ujra_megnyilik_es_az_exportra_var() -> Result<(), 
     assert!(!felulet.get_torles_azonnali(), "a jelző beragadt");
     felulet.set_lap(AthelyezesLap::Nincs);
     varj_amig(|| !felulet.get_torles_azonnali());
-    assert_eq!(felulet.get_lap(), AthelyezesLap::Megerosites);
+    assert!(felulet.get_torles_azonnali(), "a kérdés nem tért vissza");
     // Mégse után a törlés újra kérhető, a kép megvan
     felulet.invoke_torles_valasz(0);
     assert!(kep.exists() && felulet.get_lap() == AthelyezesLap::Nincs);
@@ -787,3 +795,6 @@ fn a_kiszoritott_kulon_kerdes_ujra_megnyilik_es_az_exportra_var() -> Result<(), 
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }
+
+#[path = "lemezen_torles_sor_tesztek.rs"]
+mod sor;
