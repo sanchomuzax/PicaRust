@@ -6,7 +6,7 @@
 use image::{codecs::jpeg::JpegEncoder, imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
-use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
+use pr_render::vagas::{alkalmaz_vagassal_folyamban, tenyleges_lepesek};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -89,12 +89,13 @@ pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
         return jelentes;
     }
     let szelesseg = elemek.len().to_string().len();
+    let mut szemcsek = 0usize;
     for (index, elem) in elemek.iter().enumerate() {
         let elotag = match b.sorszamozas {
             true => format!("{:0szelesseg$}-", index + 1),
             false => String::new(),
         };
-        match egy_elem(elem, cel, b, &elotag) {
+        match egy_elem(elem, cel, b, &elotag, &mut szemcsek) {
             Ok(ut) => jelentes.kesz.push(ut),
             Err(ok) => {
                 jelentes.hibas.push(elem.forras.clone());
@@ -107,7 +108,13 @@ pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
     }
     jelentes
 }
-fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<PathBuf, String> {
+fn egy_elem(
+    elem: &Elem,
+    cel: &Path,
+    b: &Beallitasok,
+    elotag: &str,
+    szemcsek: &mut usize,
+) -> Result<PathBuf, String> {
     let van_vizjel = b.vizjel.as_deref().is_some_and(|szoveg| !szoveg.is_empty());
     let forras = &elem.forras;
     let nev = forras.file_stem().map(|n| n.to_string_lossy());
@@ -134,7 +141,7 @@ fn egy_elem(elem: &Elem, cel: &Path, b: &Beallitasok, elotag: &str) -> Result<Pa
         masol(forras, &cel_ut)?;
         return Ok(cel_ut);
     }
-    let mut kep = renderelt(forras, &szerkesztes)?;
+    let mut kep = renderelt(forras, &szerkesztes, szemcsek)?;
     if let Some(max) = b.max_meret {
         let (szel, mag) = kep.dimensions();
         let leghosszabb = szel.max(mag);
@@ -219,10 +226,15 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
 /// előbb a `filters=` lánc a `crop=` kulccsal, utána a
 /// tükrözés, végül a negyedfordulat. A dekódolás az
 /// EXIF-tájolást alkalmazza. Hibás lánctag kimarad, az export nem áll le.
-fn renderelt(forras: &Path, szerkesztes: &Szerkesztes) -> Result<RgbImage, String> {
+/// A `szemcsek` számláló a köteg képei között közös CRT-folyamot viszi tovább (#788).
+fn renderelt(
+    forras: &Path,
+    szerkesztes: &Szerkesztes,
+    szemcsek: &mut usize,
+) -> Result<RgbImage, String> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
     let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
-    let mut kep = alkalmaz_vagassal(&lepesek, &kep, 1.0);
+    let mut kep = alkalmaz_vagassal_folyamban(&lepesek, &kep, 1.0, szemcsek);
     if szerkesztes.tukrozes & 1 != 0 {
         imageops::flip_horizontal_in_place(&mut kep);
     }
@@ -389,6 +401,9 @@ fn masol(forras: &Path, cel: &Path) -> Result<(), String> {
     })
 }
 
+#[cfg(test)]
+#[path = "exportalas_lanc_tesztek.rs"]
+mod lanc_tesztek;
 #[cfg(test)]
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
