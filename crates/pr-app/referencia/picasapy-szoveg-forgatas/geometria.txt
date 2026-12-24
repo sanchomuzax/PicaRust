@@ -1,0 +1,3 @@
+kijelolt-0.png=599,200,340x180
+kijelolt-90.png=679,120,180x340
+kozep=769,290
