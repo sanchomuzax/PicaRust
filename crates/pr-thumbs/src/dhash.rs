@@ -19,16 +19,14 @@ pub fn compute_dhash(ut: &Path) -> Option<u64> {
         return None;
     }
     let kep = if nyers_fajl(ut) {
-        beagyazott_elonezet_tajolva(&bajtok)
+        // Nyers fájlnál csak az előnézet számít: a PicasaPy `rawdecode.py` a célméretnél kisebbet
+        // eldobja és demozaikol. Arra itt nincs dekóder, az IFD0 bélyegképe pedig más képet adna.
+        let (kep, tajolas) = beagyazott_elonezet_tajolva(&bajtok)
+            .filter(|(kep, _)| kep.width().max(kep.height()) >= DEKODOLASI_CEL)?;
+        forgat(kep, tajolas)
     } else {
-        None
-    };
-    let kep = match kep {
-        Some((kep, tajolas)) => forgat(kep, tajolas),
-        None => {
-            let (kep, tajolas) = dekodol_bajtokbol_tajolva(&bajtok).ok()?;
-            forgat(kicsinyit_celra(kep, &bajtok, DEKODOLASI_CEL), tajolas)
-        }
+        let (kep, tajolas) = dekodol_bajtokbol_tajolva(&bajtok).ok()?;
+        forgat(kicsinyit_celra(kep, &bajtok, DEKODOLASI_CEL), tajolas)
     };
     let szurke = szurkearnyalatos(&kep);
     let racs = area_kicsinyites(
