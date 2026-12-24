@@ -580,6 +580,10 @@ fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), St
             masodik.tartomany.db = 2;
             allapot.mappak.push(masodik);
         }
+        // Lapozás után a csempe csak a betöltött képen kattintható.
+        pad.proba.varj("a lapozott kép szerkesztője", |proba| {
+            proba.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
         // Nyitott Vágás mellett a helyettes megnyitása a lapozás
         // eszközlezárásával történik.
         eszkoz_csempe_kattint(&mut pad, 0.0);
