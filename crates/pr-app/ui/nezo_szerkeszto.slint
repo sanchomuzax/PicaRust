@@ -346,6 +346,7 @@ export component NezoSzerkeszto inherits Rectangle {
             festett-szel: kep-terulet.festett-szel;
             festett-mag: kep-terulet.festett-mag;
             esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+            kivul-lenyomva() => { felirat-sav.elenged(); }
         }
 
         // A pipetta: a kattintás pontja a kirajzolt (már vágott) képhez normálva megy a mintavételre.

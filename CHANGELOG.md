@@ -6,12 +6,6 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
-## [0.96.0] - 2026-12-24
-
-- A mentés értesítője a PicasaPy-hoz igazodik: minden mentés külön cellát kap egymás alatt, a cellák be- és kicsúsznak, rájuk kattintva albumból és keresésből is a mentett kép mappája nyílik meg (képet nem jelöl ki), az értesítőn nem megy át sem a kattintás, sem a görgő, sok gyors mentésnél is látszik a legfrissebb, és vegyes kijelölésnél a fókuszban lévő tételről készül a másolat (videónál formátumhiba jelenik meg). (#760)
-- A képre írt felirat a rács bélyegképén is látszik, ahogy az eredeti Picasában: a felirat módosítása, törlése vagy elrejtése után a bélyegkép frissül (#813).
-- Az exportált képre mostantól rákerül a szerkesztőben elmentett felirat (forgatott, vágott és átméretezett képen is), és a Szöveg eszköz csempéje bekapcsolt a szerkesztőben. (#814)
-
 ## [0.95.0] - 2026-12-24
 
 - Ha egy kép nem kerülhet a Lomtárba (például hálózati vagy cserélhető meghajtón), a program a törlés előtt rákérdez a végleges törlésre, a kérdés a hibaablak bezárása után jelenik meg, és amíg kép vár rá, a törlés nem indítható újra (#722)

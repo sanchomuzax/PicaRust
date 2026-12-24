@@ -257,7 +257,7 @@ fn tdd751_gepeles_elhelyezes_elott_tiltott_sav_kattinthato_es_felirat_rakerdez(
             "Piszkozat"
         );
         // "Igen" gomb megerősíti az átvételt.
-        p.kattint(557.0, 373.0);
+        p.kattint(518.0, 383.0);
         assert!(!p
             .app
             .global::<crate::SzovegAllapot>()
@@ -277,8 +277,8 @@ fn tdd751_gepeles_elhelyezes_elott_tiltott_sav_kattinthato_es_felirat_rakerdez(
             .app
             .global::<crate::SzovegAllapot>()
             .get_felirat_kerdes_nyitva());
-        p.kattint(315.0, 330.0);
-        p.kattint(557.0, 373.0);
+        p.kattint(353.0, 343.0);
+        p.kattint(518.0, 383.0);
         p.kattint(600.0, 400.0);
         gepel(&mut p, "Masodik");
         p.kattint(140.0, 170.0);
@@ -566,7 +566,10 @@ fn tdd751_forgatott_mentett_stilusazonossag_es_textactive_nulla() -> Result<(), 
             "Rejtett"
         );
 
-        // Stílusazonosság: félkövér + dőlt + 50% átlátszóság gépeléskor vs Alkalmaz után.
+        // A PicasaPy az átlátszóságot csak előnézetben használja; Alkalmaz után
+        // a mentett felirat azonnal tömör, félkövér és dőlt marad.
+        // Az üres képrész kattintása új helyet kezd, a piszkozat tartalmát
+        // megtartja, az eredeti rejtett blokk pedig megmarad.
         p.kattint(450.0, 250.0);
         gepel(&mut p, "Stilus");
         // Félkövér (191, 231), Dőlt (214, 231), Átlátszóság csúszka félállás (140, 457).
@@ -605,8 +608,29 @@ fn tdd751_forgatott_mentett_stilusazonossag_es_textactive_nulla() -> Result<(), 
             }
         }
         assert!(
-            nagy_kulonbseg <= 20,
-            "Alkalmaz után a félkövér/dőlt/átlátszóság ugyanúgy nézzen ki: {nagy_kulonbseg} eltérő pixel"
+            nagy_kulonbseg > 20,
+            "Alkalmaz után a PicasaPy szerint a felirat tömör: {nagy_kulonbseg} eltérő pixel"
+        );
+        let alkalmazott = p.app.global::<crate::SzovegAllapot>().get_blokkok();
+        assert_eq!(alkalmazott.row_count(), 2);
+        assert_eq!(
+            alkalmazott
+                .row_data(0)
+                .map(|blokk| blokk.tartalom.to_string()),
+            Some("Rejtett".to_owned()),
+            "a rejtett blokk megmarad új elhelyezés indításakor"
+        );
+        assert_eq!(
+            alkalmazott
+                .row_data(1)
+                .map(|blokk| blokk.tartalom.to_string()),
+            Some("RejtettStilus".to_owned()),
+            "az új helyre a piszkozat szövege kerül"
+        );
+        assert_eq!(
+            alkalmazott.row_data(1).map(|blokk| blokk.atlatszosag),
+            Some(1.0),
+            "a mentett blokk előnézeti átlátszóság nélkül él tovább"
         );
         Ok(())
     })

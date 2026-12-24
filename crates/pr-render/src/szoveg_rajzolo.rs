@@ -6,6 +6,15 @@ use super::szoveg_betu_ttf::TtfForras;
 pub use super::szoveg_betu_ttf::{ttf_betuk_adat, BetuAdat};
 use image::{Rgba, RgbaImage};
 
+#[path = "szoveg_betukeszlet.rs"]
+mod betukeszlet;
+#[path = "szoveg_rajzolo_cff.rs"]
+mod cff;
+
+use betukeszlet::Keszlet;
+
+/// A hiányzó jelek tartalék betűje, mindkét rajzolási úton.
+const TARTALEK_BETU: &[u8] = include_bytes!("../../pr-app/ui/fonts/LiberationSans-Regular.ttf");
 const MAX_KEP_OLDAL: u32 = 4096;
 const AL_SOROK: usize = 4;
 
@@ -172,7 +181,7 @@ fn rgb_komponensek(rgb: u32) -> [f32; 3] {
 /// A sorok mért geometriája, a raszterizáláshoz és a találathoz közösen.
 struct Meres<'a> {
     betu_px: f64,
-    skala: f64,
+    keszlet: Keszlet<'a>,
     ascent: f64,
     sor_magassag: f64,
     sorok: Vec<&'a str>,
@@ -182,10 +191,11 @@ struct Meres<'a> {
     doboz_mag: f64,
 }
 
-fn meres<'a>(ttf: &TtfForras<'_>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
+fn meres<'a>(ttf: TtfForras<'a>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
     let betu_px = p.betu_px.max(1.0);
     let skala = betu_px / f64::from(ttf.units_per_em());
-    let (asc, desc, _, h_metrics) = ttf.metrikak();
+    let (asc, desc, _, _) = ttf.metrikak();
+    let keszlet = Keszlet::uj(p.betu_bajtok, p.subfont, ttf, betu_px);
     let ascent = f64::from(asc) * skala;
     // A Qt beviteli mezőjének sormagassága: az ascent és a descent külön
     // felfelé kerekítve (a PicasaPy kerete ehhez méretezett).
@@ -208,11 +218,7 @@ fn meres<'a>(ttf: &TtfForras<'_>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
     };
     let mut sor_szelessegek = Vec::with_capacity(sorok.len());
     for sor in &sorok {
-        let mut sz = 0.0_f64;
-        for ch in sor.chars() {
-            let gid = ttf.glifa_id(ch);
-            sz += f64::from(ttf.elorelepes(gid, h_metrics)) * skala;
-        }
+        let (_, mut sz) = keszlet.sor(sor);
         if sz > 0.0 {
             sz += felkover_eltolas;
         }
@@ -223,7 +229,7 @@ fn meres<'a>(ttf: &TtfForras<'_>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
     let doboz_mag = sor_magassag * sorok.len() as f64;
     Meres {
         betu_px,
-        skala,
+        keszlet,
         ascent,
         sor_magassag,
         sorok,
@@ -234,31 +240,30 @@ fn meres<'a>(ttf: &TtfForras<'_>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
     }
 }
 
+/// Az aláhúzás mélysége és vastagsága a betűméret hányadaként; a betű saját
+/// adata, ennek híján becslés.
+fn alahuzas_hanyadok(bajtok: &[u8], subfont: u32) -> (f64, f64) {
+    betukeszlet::alahuzas_meretek(bajtok, subfont).unwrap_or((0.10, 1.0 / 14.0))
+}
+
 /// A szövegdoboz (elforgatás előtti) szélessége és magassága, raszterizálás nélkül.
 pub fn szoveg_meret(p: &SzovegRajzolasParam<'_>) -> (f64, f64) {
-    TtfForras::betolt(p.betu_bajtok, p.subfont).map_or((0.0, p.betu_px * 1.2), |ttf| {
-        let m = meres(&ttf, p);
-        (m.doboz_szel, m.doboz_mag)
-    })
+    let Some(ttf) = TtfForras::betolt(p.betu_bajtok, p.subfont) else {
+        let rajz = cff::szoveg_rendereles(p);
+        return (rajz.doboz_szel, rajz.doboz_mag);
+    };
+    let m = meres(ttf, p);
+    (m.doboz_szel, m.doboz_mag)
 }
 
 /// Szövegblokk kirajzolása és mérése; üres vagy rajzolatlan állapotnál `kep: None`.
 pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
     let Some(ttf) = TtfForras::betolt(p.betu_bajtok, p.subfont) else {
-        return RendereltSzoveg {
-            kep: None,
-            eltolas_x: 0,
-            eltolas_y: 0,
-            doboz_szel: 0.0,
-            doboz_mag: p.betu_px * 1.2,
-            forgatott_szel: 0.0,
-            forgatott_mag: p.betu_px * 1.2,
-        };
+        return cff::szoveg_rendereles(p);
     };
-    let (_, _, _, h_metrics) = ttf.metrikak();
     let Meres {
         betu_px,
-        skala,
+        keszlet,
         ascent,
         sor_magassag,
         sorok,
@@ -266,7 +271,7 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         sor_szelessegek,
         doboz_szel,
         doboz_mag,
-    } = meres(&ttf, p);
+    } = meres(ttf, p);
     let cos_t = p.forgatas.cos();
     let sin_t = p.forgatas.sin();
     let forgatott_szel = doboz_szel * cos_t.abs() + doboz_mag * sin_t.abs();
@@ -300,6 +305,7 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
 
     let mut poli_lista = Vec::new();
     let mut alahuzas_lista = Vec::new();
+    let (alahuzas_le, alahuzas_vastag) = alahuzas_hanyadok(p.betu_bajtok, p.subfont);
     for (sor_idx, (sor, &sor_szel)) in sorok.iter().zip(&sor_szelessegek).enumerate() {
         let sor_x0 = match p.igazitas {
             1 => (doboz_szel - sor_szel) / 2.0,
@@ -308,12 +314,11 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         };
         // Az alapvonal egész képpontra esik, mint a Qt-ben.
         let alapvonal_y = sor_idx as f64 * sor_magassag + ascent.round();
-        let mut kurzor_x = sor_x0;
-        for ch in sor.chars() {
-            let gid = ttf.glifa_id(ch);
-            for mut kontur in ttf.konturok(gid, 0, skala) {
+        for jel in keszlet.sor(sor).0 {
+            let (konturok, skala) = keszlet.konturok(&jel);
+            for mut kontur in konturok {
                 for (kx, ky) in &mut kontur {
-                    let mut x = kurzor_x + *kx * skala;
+                    let mut x = sor_x0 + jel.x + *kx * skala;
                     let y = alapvonal_y - *ky * skala;
                     if p.szintetikus_dolt {
                         x += (alapvonal_y - y) * 0.20;
@@ -323,11 +328,10 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
                 }
                 poli_lista.push(kontur);
             }
-            kurzor_x += f64::from(ttf.elorelepes(gid, h_metrics)) * skala;
         }
         if p.alahuzott && sor_szel > 0.0 {
-            let v_vastag = (betu_px / 14.0).round().max(1.0);
-            let v_teto = alapvonal_y + (betu_px * 0.10).max(1.0);
+            let v_vastag = (betu_px * alahuzas_vastag).max(1.0);
+            let v_teto = alapvonal_y + (betu_px * alahuzas_le).max(1.0);
             alahuzas_lista.push(vec![
                 (sor_x0, v_teto),
                 (sor_x0 + sor_szel, v_teto),
@@ -366,11 +370,7 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
                 .unwrap_or(p.tartalom);
             let sor_idx = elotte.matches('\n').count().min(sorok.len() - 1);
             let sor_eleje = elotte.rfind('\n').map_or(0, |i| i + 1);
-            let elore: f64 = elotte[sor_eleje..]
-                .chars()
-                .filter(|&ch| ch != '\r')
-                .map(|ch| f64::from(ttf.elorelepes(ttf.glifa_id(ch), h_metrics)) * skala)
-                .sum();
+            let elore = keszlet.sor(elotte[sor_eleje..].trim_end_matches('\r')).1;
             let sor_x0 = match p.igazitas {
                 1 => (doboz_szel - sor_szelessegek[sor_idx]) / 2.0,
                 2 => doboz_szel - sor_szelessegek[sor_idx],
@@ -512,7 +512,38 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{kepen_beluli, korvonal_raszter};
+    use super::{kepen_beluli, korvonal_raszter, szoveg_rendereles, SzovegRajzolasParam};
+    use ab_glyph::{Font, FontRef};
+
+    fn szelesseg(betuk: &[u8], tartalom: &str) -> f64 {
+        szoveg_rendereles(&SzovegRajzolasParam {
+            tartalom,
+            betu_bajtok: betuk,
+            subfont: 0,
+            betu_px: 48.0,
+            szintetikus_felkover: false,
+            szintetikus_dolt: false,
+            alahuzott: false,
+            igazitas: 0,
+            kitolto_rgb: 0xffffff,
+            korvonal_rgb: 0,
+            korvonal_vastagsag: 0.0,
+            csak_korvonal: false,
+            atlatszosag: 1.0,
+            forgatas: 0.0,
+            kurzor: None,
+        })
+        .doboz_szel
+    }
+
+    #[test]
+    fn tdd751_az_alahuzas_a_betufajl_post_tablaja_szerint() {
+        assert_eq!(
+            super::betukeszlet::alahuzas_meretek(super::TARTALEK_BETU, 0),
+            Some((67.0 / 2048.0, 150.0 / 2048.0))
+        );
+        assert_eq!(super::betukeszlet::alahuzas_meretek(b"nem betu", 0), None);
+    }
 
     #[test]
     fn tdd751_a_kepen_kivuli_szakasz_tartomanya_ures() {
@@ -530,5 +561,78 @@ mod tesztek {
         let egyutt = korvonal_raszter(&[kint, bent.clone()], 10, 10, 0.5);
         assert_eq!(egyutt, korvonal_raszter(&[bent], 10, 10, 0.5));
         assert!(egyutt.iter().any(|alfa| *alfa > 0.0));
+    }
+
+    #[test]
+    fn tdd751_a_cff_otf_betutipus_lathato_feliratot_rajzol() {
+        let bajtok = include_bytes!("../testadatok/Cantarell-VF.otf");
+        let rajz = szoveg_rendereles(&SzovegRajzolasParam {
+            tartalom: "OTF",
+            betu_bajtok: bajtok,
+            subfont: 0,
+            betu_px: 32.0,
+            szintetikus_felkover: false,
+            szintetikus_dolt: false,
+            alahuzott: false,
+            igazitas: 0,
+            kitolto_rgb: 0xffffff,
+            korvonal_rgb: 0,
+            korvonal_vastagsag: 0.0,
+            csak_korvonal: false,
+            atlatszosag: 1.0,
+            forgatas: 0.0,
+            kurzor: None,
+        });
+        assert!(
+            rajz.kep.is_some(),
+            "a CFF kontúrú OTF-ből szöveg kirajzolható"
+        );
+    }
+
+    #[test]
+    fn tdd751_a_betukoz_az_em_merethez_igazodik() -> Result<(), String> {
+        let bajtok: &[u8] = include_bytes!("../../pr-app/ui/fonts/LiberationSans-Regular.ttf");
+        let betu = FontRef::try_from_slice(bajtok).map_err(|h| h.to_string())?;
+        let egyseg = betu.units_per_em().ok_or("nincs em-méret")?;
+        let (a, v) = (betu.glyph_id('A'), betu.glyph_id('V'));
+        let kern = betu.kern_unscaled(a, v);
+        assert!(kern < 0.0, "az AV pár összébb kerül: {kern}");
+        let vart = betu.h_advance_unscaled(a) + betu.h_advance_unscaled(v) + kern;
+        let vart = f64::from(vart) * 48.0 / f64::from(egyseg);
+        let kapott = szelesseg(bajtok, "AV");
+        assert!(
+            (kapott - vart).abs() < 0.001,
+            "{kapott} helyett {vart} várt"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn tdd751_a_hianyzo_jel_a_tartalek_betubol_jon_a_ttf_uton() {
+        // az Open Sansban nincs nyíl, a tartalék Liberation Sansban van
+        let open: &[u8] = include_bytes!("../../pr-app/ui/fonts/OpenSans-Regular.ttf");
+        let tartalek: &[u8] = include_bytes!("../../pr-app/ui/fonts/LiberationSans-Regular.ttf");
+        assert_eq!(szelesseg(open, "\u{2192}"), szelesseg(tartalek, "\u{2192}"));
+    }
+
+    #[test]
+    fn tdd751_a_cff_betu_merete_az_em_meret() -> Result<(), String> {
+        let bajtok: &[u8] = include_bytes!("../testadatok/Cantarell-VF.otf");
+        let betu = FontRef::try_from_slice(bajtok).map_err(|h| h.to_string())?;
+        let egyseg = betu.units_per_em().ok_or("nincs em-méret")?;
+        let vart = f64::from(betu.h_advance_unscaled(betu.glyph_id('O'))) * 48.0;
+        let vart = vart / f64::from(egyseg);
+        let kapott = szelesseg(bajtok, "O");
+        assert!((kapott - vart).abs() < 0.01, "{kapott} helyett {vart} várt");
+        Ok(())
+    }
+
+    #[test]
+    fn tdd751_a_kerneles_csokkenti_az_av_betukozet() {
+        let betuk = include_bytes!("../../pr-app/ui/fonts/LiberationSans-Regular.ttf");
+        assert!(
+            szelesseg(betuk, "AV") < szelesseg(betuk, "A") + szelesseg(betuk, "V"),
+            "a PicasaPy Qt mérése az AV betűpárt közelebb húzza"
+        );
     }
 }

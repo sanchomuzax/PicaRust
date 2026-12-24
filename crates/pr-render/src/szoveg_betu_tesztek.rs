@@ -60,17 +60,17 @@ fn forgatott_glifa() -> Vec<u8> {
     g
 }
 
-fn nev_tabla(csalad: &str, alcsalad: &str) -> Vec<u8> {
-    let szovegek: Vec<Vec<u8>> = [csalad, alcsalad]
+fn nev_tabla(nevek: &[(u16, &str)]) -> Vec<u8> {
+    let szovegek: Vec<Vec<u8>> = nevek
         .iter()
-        .map(|s| s.encode_utf16().flat_map(u16::to_be_bytes).collect())
+        .map(|(_, s)| s.encode_utf16().flat_map(u16::to_be_bytes).collect())
         .collect();
     let mut t = Vec::new();
     u16b(&mut t, 0);
-    u16b(&mut t, 2);
-    u16b(&mut t, 6 + 2 * 12);
+    u16b(&mut t, nevek.len() as u16);
+    u16b(&mut t, 6 + nevek.len() as u16 * 12);
     let mut eltolas = 0_u16;
-    for (id, szoveg) in [1_u16, 2].iter().zip(&szovegek) {
+    for ((id, _), szoveg) in nevek.iter().zip(&szovegek) {
         for v in [3, 1, 0x0409, *id, szoveg.len() as u16, eltolas] {
             u16b(&mut t, v);
         }
@@ -112,6 +112,10 @@ fn cmap_tabla() -> Vec<u8> {
 
 /// Teljes TTF a megadott névvel és `OS/2` súlyosztállyal.
 pub(crate) fn proba_betu(csalad: &str, alcsalad: &str, suly: u16) -> Vec<u8> {
+    proba_betu_nevekkel(&[(1, csalad), (2, alcsalad)], suly)
+}
+
+fn proba_betu_nevekkel(nevek: &[(u16, &str)], suly: u16) -> Vec<u8> {
     let glifak = [Vec::new(), negyzet_glifa(), forgatott_glifa()];
     let mut glyf = Vec::new();
     let mut loca = Vec::new();
@@ -146,7 +150,7 @@ pub(crate) fn proba_betu(csalad: &str, alcsalad: &str, suly: u16) -> Vec<u8> {
         (b"hmtx", hmtx),
         (b"loca", loca),
         (b"maxp", maxp),
-        (b"name", nev_tabla(csalad, alcsalad)),
+        (b"name", nev_tabla(nevek)),
     ];
     let mut ki = Vec::new();
     u32b(&mut ki, 0x0001_0000);
@@ -297,4 +301,25 @@ fn negyzet_kozepe(csak_korvonal: bool) -> Option<[u8; 4]> {
 fn tdd751_csak_korvonalnal_a_betu_belseje_atlatszo() {
     assert_eq!(negyzet_kozepe(false), Some([255, 255, 255, 255]));
     assert_eq!(negyzet_kozepe(true).map(|p| p[3]), Some(0));
+}
+
+#[test]
+fn tdd751_a_regi_csaladnev_is_feljegyzett_valtozat() {
+    let nevek = [
+        (1, "Proba Light"),
+        (2, "Regular"),
+        (16, "Proba"),
+        (17, "Light"),
+    ];
+    let adat: Vec<(String, bool, u16)> = ttf_betuk_adat(&proba_betu_nevekkel(&nevek, 300))
+        .into_iter()
+        .map(|a| (a.csalad, a.alnev, a.suly))
+        .collect();
+    assert_eq!(
+        adat,
+        vec![
+            ("Proba".to_owned(), false, 300),
+            ("Proba Light".to_owned(), true, 300)
+        ]
+    );
 }

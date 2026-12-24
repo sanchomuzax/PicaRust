@@ -16,8 +16,11 @@ use std::rc::Rc;
 
 #[path = "szerkeszto_szoveg_forgatas.rs"]
 mod forgatas;
+#[path = "szerkeszto_szoveg_kurzor.rs"]
+mod kurzor;
 #[path = "szerkeszto_szoveg_piszkozat.rs"]
 mod piszkozat;
+use kurzor::{fokusz_kerelem, kurzor_bajt};
 use piszkozat::{felretesz, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat};
 
 /// A PicasaPy 16 választható betűmérete.
@@ -39,6 +42,8 @@ struct SzovegAllapotRust {
     fuggoben: Option<(PathBuf, u64, Vec<SzovegBlokk>)>,
     iro: Option<Rc<BeallitasIro>>,
     felirat_atvetel_kihagyva: bool,
+    kurzor_x: Option<f64>,
+    kurzor_y: Option<f64>,
 }
 
 impl SzovegAllapotRust {
@@ -55,6 +60,15 @@ impl SzovegAllapotRust {
 
 thread_local! {
     static SZOVEG: RefCell<SzovegAllapotRust> = RefCell::new(SzovegAllapotRust::default());
+}
+
+/// A méretlistában a kért mérethez legközelebbi érték; egyenlő távolságnál a kisebb.
+fn legkozelebbi_meret(meret: f64) -> f64 {
+    MERETEK
+        .iter()
+        .min_by(|x, y| (*x - meret).abs().total_cmp(&(*y - meret).abs()))
+        .copied()
+        .unwrap_or(12.0)
 }
 
 fn szin(rgb: u32) -> Color {
@@ -149,7 +163,7 @@ pub(super) fn bekot(app: &AppWindow, iro: Option<Rc<BeallitasIro>>) {
             globalis.set_felirat_kerdes_nyitva(false);
             szinkron(&app, true);
             if van_hely {
-                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+                fokusz_kerelem(&globalis, None);
             }
         });
 
@@ -161,7 +175,7 @@ pub(super) fn bekot(app: &AppWindow, iro: Option<Rc<BeallitasIro>>) {
             let globalis = app.global::<SzovegAllapot>();
             globalis.set_felirat_kerdes_nyitva(false);
             if van_hely {
-                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+                fokusz_kerelem(&globalis, None);
             }
         });
 }
@@ -219,6 +233,8 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
         globalis.set_x(p.x as f32);
         globalis.set_y(p.y as f32);
         globalis.set_meret(p.meret.round() as i32);
+        // a lista a legközelebbi értéket mutatja, a rajz a mentett méretet követi
+        globalis.set_meret_lista(legkozelebbi_meret(p.meret) as i32);
         globalis.set_forgatas(p.forgatas as f32);
         globalis.set_felkover(p.felkover);
         globalis.set_dolt(p.dolt);
@@ -330,6 +346,8 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
             fuggoben,
             iro: a.iro.clone(),
             felirat_atvetel_kihagyva: a.felirat_atvetel_kihagyva,
+            kurzor_x: None,
+            kurzor_y: None,
         };
     });
     szinkron(app, panel_nyitva);
@@ -423,7 +441,7 @@ pub(super) fn esemeny(
             globalis.set_felirat_kerdes_nyitva(false);
             szinkron(app, true);
             if van_hely {
-                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+                fokusz_kerelem(&globalis, None);
             }
             Some(false)
         }
@@ -518,12 +536,20 @@ pub(super) fn esemeny(
             let mut fokusz_kell = false;
             let mut rakerdez = false;
             let mut szin_hex: Option<String> = None;
+            let mut kurzor_meres: Option<(Piszkozat, f64, f64, f64)> = None;
             let iro = SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 let felirat = a.felirat.clone();
                 let aktiv = a.aktiv;
                 let kihagyva = a.felirat_atvetel_kihagyva;
                 match muvelet {
+                    "text-kurzor-x" => a.kurzor_x = Some(ertek),
+                    "text-kurzor-y" => a.kurzor_y = Some(ertek),
+                    "text-kurzor-meret" => {
+                        if let (Some(x), Some(y)) = (a.kurzor_x, a.kurzor_y) {
+                            kurzor_meres = Some((a.piszkozat.clone(), x, y, ertek));
+                        }
+                    }
                     "text-mozgatas-x" => {
                         let p = &mut a.piszkozat;
                         p.van_hely = true;
@@ -537,9 +563,6 @@ pub(super) fn esemeny(
                     }
                     "text-hely-x" => {
                         let p = &mut a.piszkozat;
-                        if p.kijelolt.is_some() {
-                            p.tartalom.clear();
-                        }
                         p.kijelolt = None;
                         p.eredeti = None;
                         p.forgatas = 0.0;
@@ -579,13 +602,7 @@ pub(super) fn esemeny(
                             a.piszkozat.betutipus_valtozott = true;
                         }
                     }
-                    "text-meret" => {
-                        a.piszkozat.meret = MERETEK
-                            .iter()
-                            .min_by(|x, y| (*x - ertek).abs().total_cmp(&(*y - ertek).abs()))
-                            .copied()
-                            .unwrap_or(12.0);
-                    }
+                    "text-meret" => a.piszkozat.meret = legkozelebbi_meret(ertek),
                     "text-igazitas" => a.piszkozat.igazitas = ertek.clamp(0.0, 2.0) as u32,
                     "text-kitolto-szin" => {
                         let rgb = ertek as u32 & 0xff_ffff;
@@ -618,10 +635,8 @@ pub(super) fn esemeny(
                             let p = &mut a.piszkozat;
                             if p.tartalom.is_empty() || kihagyva {
                                 p.tartalom = felirat;
-                                p.van_hely = true;
                                 p.torolve = false;
                                 tartalom_valtozott = true;
-                                fokusz_kell = true;
                             } else {
                                 rakerdez = true;
                             }
@@ -646,7 +661,10 @@ pub(super) fn esemeny(
             if let Some(hex) = szin_hex {
                 super::super::szin_mru::frissit(app, &hex, iro.as_deref());
             }
-            if rakerdez {
+            if let Some((piszkozat, x, y, betu_px)) = kurzor_meres {
+                let offset = kurzor_bajt(app, &piszkozat, x, y, betu_px);
+                fokusz_kerelem(&app.global::<SzovegAllapot>(), Some(offset));
+            } else if rakerdez {
                 app.global::<SzovegAllapot>()
                     .set_felirat_kerdes_nyitva(true);
             } else if muvelet.starts_with("text-tartalom:") {
@@ -657,12 +675,17 @@ pub(super) fn esemeny(
                     !a.hibas && a.piszkozat.alkalmazhato()
                 });
                 app.global::<SzovegAllapot>().set_alkalmazhato(alkalmazhato);
-            } else if tartalom_valtozott || muvelet != "text-hely-y" {
+            } else if tartalom_valtozott
+                || !matches!(
+                    muvelet,
+                    "text-hely-y" | "text-kurzor-x" | "text-kurzor-y" | "text-kurzor-meret"
+                )
+            {
                 szinkron(app, true);
             }
             if fokusz_kell {
                 let globalis = app.global::<SzovegAllapot>();
-                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+                fokusz_kerelem(&globalis, None);
             }
             Some(false)
         }

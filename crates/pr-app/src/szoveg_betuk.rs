@@ -1,6 +1,6 @@
 //! Rendszer-betűtípusok felderítése és betöltése háttérszálon (#751).
 //! A felületi szál nem végez lemezműveletet: a beágyazott Open Sans és
-//! Liberation Sans azonnal elérhető, a rendszer .ttf/.ttc fájljai a
+//! Liberation Sans azonnal elérhető, a rendszer TTF/TTC/OTF fájljai a
 //! háttérből érkeznek.
 
 use crate::{AppWindow, SzovegAllapot, SzovegRenderEredmeny};
@@ -50,6 +50,8 @@ struct BetuCsalad {
     felkover: Option<BetuVarians>,
     dolt: Option<BetuVarians>,
     felkover_dolt: Option<BetuVarians>,
+    /// Csak régi családnéven ismert: feloldható, de a listában nem szerepel.
+    rejtett: bool,
 }
 
 impl BetuCsalad {
@@ -60,6 +62,7 @@ impl BetuCsalad {
             felkover: None,
             dolt: None,
             felkover_dolt: None,
+            rejtett: false,
         }
     }
 
@@ -162,6 +165,7 @@ fn tar() -> &'static Mutex<BetuTar> {
 
 fn beagyazottak_regisztralasa(gyujto: &mut BTreeMap<String, BetuCsalad>) {
     for (nev, bajtok, felkover) in [
+        ("Arial", LIBERATION_REGULAR, false),
         ("Liberation Sans", LIBERATION_REGULAR, false),
         ("Open Sans", OPEN_SANS_REGULAR, false),
         ("Open Sans", OPEN_SANS_BOLD, true),
@@ -170,6 +174,7 @@ fn beagyazottak_regisztralasa(gyujto: &mut BTreeMap<String, BetuCsalad>) {
         let csalad = gyujto
             .entry(kulcs)
             .or_insert_with(|| BetuCsalad::uj(nev.to_owned()));
+        csalad.rejtett = false;
         csalad.hozzaad(BetuVarians {
             forras: BetuForras::Beagyazott(bajtok),
             subfont: 0,
@@ -184,9 +189,15 @@ fn beagyazottak_regisztralasa(gyujto: &mut BTreeMap<String, BetuCsalad>) {
 fn rendezett_csaladok(gyujto: BTreeMap<String, BetuCsalad>) -> Vec<BetuCsalad> {
     let mut lista: Vec<BetuCsalad> = gyujto.into_values().collect();
     lista.sort_by(|a, b| {
-        a.nev
-            .to_lowercase()
-            .cmp(&b.nev.to_lowercase())
+        let rang = |nev: &str| match nev.to_ascii_lowercase().as_str() {
+            "arial" => 0,
+            "liberation sans" => 1,
+            "dejavu sans" => 2,
+            _ => 3,
+        };
+        rang(&a.nev)
+            .cmp(&rang(&b.nev))
+            .then_with(|| a.nev.to_lowercase().cmp(&b.nev.to_lowercase()))
             .then_with(|| a.nev.cmp(&b.nev))
     });
     lista
@@ -241,10 +252,11 @@ fn fajlok_gyujtese(mappa: &Path, melyseg: u8, gyujto: &mut Vec<PathBuf>) {
         if meta.is_dir() {
             fajlok_gyujtese(&ut, melyseg + 1, gyujto);
         } else if meta.is_file() {
-            let ttf_e = ut
-                .extension()
-                .and_then(|k| k.to_str())
-                .is_some_and(|k| k.eq_ignore_ascii_case("ttf") || k.eq_ignore_ascii_case("ttc"));
+            let ttf_e = ut.extension().and_then(|k| k.to_str()).is_some_and(|k| {
+                ["ttf", "ttc", "otf"]
+                    .iter()
+                    .any(|kiterjesztes| k.eq_ignore_ascii_case(kiterjesztes))
+            });
             if ttf_e {
                 gyujto.push(ut);
             }
@@ -284,9 +296,12 @@ fn hatter_katalogus_epites() {
 
 fn adat_regisztralasa(gyujto: &mut BTreeMap<String, BetuCsalad>, ut: &Path, adat: BetuAdat) {
     let kulcs = adat.csalad.to_lowercase();
-    let csalad = gyujto
-        .entry(kulcs)
-        .or_insert_with(|| BetuCsalad::uj(adat.csalad));
+    let alnev = adat.alnev;
+    let csalad = gyujto.entry(kulcs).or_insert_with(|| BetuCsalad {
+        rejtett: alnev,
+        ..BetuCsalad::uj(adat.csalad)
+    });
+    csalad.rejtett &= alnev;
     csalad.hozzaad(BetuVarians {
         forras: BetuForras::Fajl(ut.to_path_buf()),
         subfont: adat.subfont,
@@ -325,7 +340,13 @@ pub(crate) fn csalad_nevek() -> Vec<String> {
                 .map(|s| (*s).to_owned())
                 .collect()
         },
-        |zart| zart.csaladok.iter().map(|c| c.nev.clone()).collect(),
+        |zart| {
+            zart.csaladok
+                .iter()
+                .filter(|c| !c.rejtett)
+                .map(|c| c.nev.clone())
+                .collect()
+        },
     )
 }
 
@@ -521,6 +542,91 @@ fn slint_kep(rgba: &RgbaImage) -> Image {
 #[cfg(test)]
 mod tesztek {
     use super::*;
+
+    #[test]
+    fn tdd751_a_regi_csaladnev_rejtve_marad_a_valodi_mellett() {
+        let adat = |csalad: &str, alnev| BetuAdat {
+            csalad: csalad.to_owned(),
+            felkover: false,
+            dolt: false,
+            subfont: 0,
+            suly: 300,
+            szelesseg: 5,
+            alnev,
+        };
+        let mut gyujto = BTreeMap::new();
+        for (nev, alnev) in [("Proba", false), ("Proba Light", true), ("Proba", true)] {
+            adat_regisztralasa(&mut gyujto, Path::new("a.ttf"), adat(nev, alnev));
+        }
+        let rejtettek: Vec<(&str, bool)> = gyujto
+            .values()
+            .map(|c| (c.nev.as_str(), c.rejtett))
+            .collect();
+        assert_eq!(rejtettek, vec![("Proba", false), ("Proba Light", true)]);
+    }
+
+    #[test]
+    fn tdd751_az_otf_betufajl_a_rendszerkatalogusba_kerul() -> Result<(), String> {
+        let mappa = std::env::current_dir()
+            .map_err(|h| h.to_string())?
+            .join("../../.tmp")
+            .join(format!("751-otf-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+        let fajl = mappa.join("Proba.otf");
+        std::fs::write(&fajl, LIBERATION_REGULAR).map_err(|h| h.to_string())?;
+        let mut talalt = Vec::new();
+        fajlok_gyujtese(&mappa, 0, &mut talalt);
+        std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())?;
+        assert_eq!(
+            talalt,
+            [fajl],
+            "az OTF kiterjesztésű betűt beolvassa a katalógus"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn tdd751_a_lemezen_levo_betu_hatterben_betoltodik() -> Result<(), String> {
+        let varj = |feltetel: &dyn Fn() -> bool| {
+            for _ in 0..3000 {
+                if feltetel() {
+                    return Ok(());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err("időtúllépés a betű betöltésében".to_owned())
+        };
+        let mappa = std::env::current_dir()
+            .map_err(|h| h.to_string())?
+            .join("../../.tmp")
+            .join(format!("751-lemez-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+        let fajl = mappa.join("Lemez.ttf");
+        std::fs::write(&fajl, OPEN_SANS_REGULAR).map_err(|h| h.to_string())?;
+        elokeszit();
+        // a háttérbejárás a végén lecseréli a listát: előbb azt várjuk meg
+        varj(&|| tar().lock().is_ok_and(|zart| zart.katalogus_kesz))?;
+        let nev = "Lemez Proba 751";
+        let mut csalad = BetuCsalad::uj(nev.to_owned());
+        csalad.hozzaad(BetuVarians {
+            forras: BetuForras::Fajl(fajl),
+            subfont: 0,
+            van_felkover: false,
+            van_dolt: false,
+            suly: 400,
+            szelesseg: 5,
+        });
+        tar()
+            .lock()
+            .map_err(|_| "a betűtár zárja sérült".to_owned())?
+            .csaladok
+            .push(csalad);
+        // az első kérés még a tartalékkal felel, és háttérben olvas
+        let elso = felold_betu(nev, false, false);
+        assert!(elso.bajtok.as_slice() == LIBERATION_REGULAR, "tartalék");
+        varj(&|| felold_betu(nev, false, false).bajtok.as_slice() == OPEN_SANS_REGULAR)?;
+        std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+    }
 
     fn varians(suly: u16, szelesseg: u16, felkover: bool, subfont: u32) -> BetuVarians {
         BetuVarians {

@@ -103,7 +103,9 @@ impl Piszkozat {
         blokk.kitolto_argb = (blokk.kitolto_argb & 0xff00_0000) | self.kitolto_rgb;
         blokk.korvonal_argb = (blokk.korvonal_argb & 0xff00_0000) | self.korvonal_rgb;
         blokk.korvonal_vastagsag = self.korvonal_vastagsag;
-        blokk.atlatszosag = self.atlatszosag;
+        // Az átlátszóság csak a szerkesztő előnézete; a PicasaPy Alkalmaz
+        // után tömören jeleníti meg és menti a feliratot.
+        blokk.atlatszosag = 1.0;
         blokk.stilus_beallitasa(
             self.felkover,
             self.dolt,

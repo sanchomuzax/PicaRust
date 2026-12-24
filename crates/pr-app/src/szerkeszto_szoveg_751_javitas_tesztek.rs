@@ -127,6 +127,72 @@ fn tdd751_kikapcsolt_felirat_elso_blokkja_szerkesztheto_es_felulirodik() -> Resu
 }
 
 #[test]
+fn tdd751_felirat_atvetele_elhelyezes_elott_nem_ad_helyet() -> Result<(), String> {
+    let (_alap, album, foto) = proba_album("751-felirat-hely", &[], 0)?;
+    let ini = album.join(".picasa.ini");
+    std::fs::write(&ini, "[kep.png]\ncaption=Atvett felirat\n").map_err(|h| h.to_string())?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        nagy_kepet_nyit(&mut p)?;
+        panelt_nyit(&mut p)?;
+        p.kattint(140.0, 170.0);
+        {
+            let globalis = p.app.global::<crate::SzovegAllapot>();
+            assert_eq!(globalis.get_tartalom().as_str(), "Atvett felirat");
+            assert!(!globalis.get_van_hely(), "az átvétel kattintásra vár");
+            assert!(!globalis.get_alkalmazhato(), "hely nélkül nem alkalmazható");
+        }
+        p.kattint(850.0, 370.0);
+        let globalis = p.app.global::<crate::SzovegAllapot>();
+        assert!(globalis.get_van_hely());
+        assert_eq!(globalis.get_tartalom().as_str(), "Atvett felirat");
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_ures_kepre_kattintva_a_kijelolt_felirat_uj_helyre_kerul() -> Result<(), String> {
+    let mut regi = blokk("Atvitt szoveg", 0.2, 0.2, 24.0);
+    regi.kitolto_argb = 0xffff_ffff;
+    let (_alap, album, foto) = proba_album("751-atvitel", &[regi], 1)?;
+    let ini = album.join(".picasa.ini");
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        nagy_kepet_nyit(&mut p)?;
+        panelt_nyit(&mut p)?;
+        assert_eq!(tartalom(&p), "Atvitt szoveg");
+        p.kattint(900.0, 400.0);
+        let globalis = p.app.global::<crate::SzovegAllapot>();
+        assert_eq!(
+            tartalom(&p),
+            "Atvitt szoveg",
+            "az üres képre kattintás megőrzi a piszkozatot"
+        );
+        assert!(
+            !globalis.get_kijelolt(),
+            "az új hely már nem a régi blokk kijelölése"
+        );
+        p.kattint(ALKALMAZ.0, ALKALMAZ.1);
+        p.varj("áthelyezett szöveg mentése", |p| {
+            !p.app.global::<crate::SzovegAllapot>().get_fuggoben()
+        })?;
+        let tartalom = std::fs::read_to_string(&ini).map_err(|h| h.to_string())?;
+        let ertek = tartalom
+            .lines()
+            .find_map(|sor| sor.strip_prefix("text="))
+            .ok_or("text kulcs")?;
+        let SzovegErtek::Blokkok(blokkok) = SzovegErtek::ertelmez(ertek) else {
+            return Err("a mentett felirat értelmezhető".to_owned());
+        };
+        assert_eq!(blokkok.len(), 2, "a PicasaPy új helyre másolja a blokkot");
+        assert_eq!(blokkok[0].tartalom, "Atvitt szoveg");
+        assert_eq!(blokkok[1].tartalom, "Atvitt szoveg");
+        assert!(blokkok[1].x > 0.8 && blokkok[1].y > 0.6);
+        Ok(())
+    })
+}
+
+#[test]
 fn tdd751_forgatott_kijelolt_blokk_betuire_kattintva_a_szoveg_megmarad() -> Result<(), String> {
     let mut forgatott = blokk("Forgatott szoveg", 0.3, 0.2, 36.0);
     forgatott.forgatas = 0.6;
@@ -306,7 +372,7 @@ fn tdd751_esc_a_nyitott_szinvalasztot_zarja_be() -> Result<(), String> {
 }
 
 #[test]
-fn tdd751_a_szoveg_es_kattintasi_terulete_a_kep_szelen_levagodik() -> Result<(), String> {
+fn tdd751_a_hosszu_szoveg_a_kep_szelen_tul_is_latszik() -> Result<(), String> {
     let blokkok = [
         blokk("Elso", 0.1, 0.2, 24.0),
         blokk("WWWWWWWWWWWWWWWW", 0.7, 0.5, 48.0),
@@ -316,7 +382,7 @@ fn tdd751_a_szoveg_es_kattintasi_terulete_a_kep_szelen_levagodik() -> Result<(),
         let mut p = Proba::uj(&album, &[foto])?;
         nagy_kepet_nyit(&mut p)?;
         utem(&mut p);
-        // a festett kép jobb széle x = 969
+        // A PicasaPy hosszú felirata a festett kép x=969-es jobb széle után is látszik.
         let feher = |kep: &RgbImage, x0: u32, x1: u32| {
             (300..420)
                 .flat_map(|y| (x0..x1).map(move |x| (x, y)))
@@ -325,19 +391,44 @@ fn tdd751_a_szoveg_es_kattintasi_terulete_a_kep_szelen_levagodik() -> Result<(),
         };
         let nezo = p.rajzol();
         assert!(feher(&nezo, 780, 965) > 50, "a felirat a képen látszik");
-        assert_eq!(feher(&nezo, 970, 1000), 0, "a képen kívül nem (néző)");
+        assert!(
+            feher(&nezo, 970, 1000) > 0,
+            "a nézőben nem vágódik le a képszélen"
+        );
         panelt_nyit(&mut p)?;
         utem(&mut p);
         let eszkoz = p.rajzol();
-        assert_eq!(feher(&eszkoz, 970, 1000), 0, "a képen kívül nem (eszköz)");
+        assert!(
+            feher(&eszkoz, 970, 1000) > 0,
+            "a panel mellett sem vágódik le"
+        );
         assert_eq!(tartalom(&p), "Elso");
         p.kattint(975.0, 345.0);
         utem(&mut p);
         assert_eq!(
             tartalom(&p),
-            "Elso",
-            "a képen kívüli kattintás nem jelöli ki a kilógó feliratot"
+            "WWWWWWWWWWWWWWWW",
+            "a látható, kilógó felirat kattintással is kijelölhető"
         );
+        assert!(p.app.global::<crate::SzovegAllapot>().get_kijelolt());
+        utem(&mut p);
+        let kijelolve = p.rajzol();
+        assert!(
+            feher(&kijelolve, 970, 1000) > 0,
+            "a szerkesztett felirat sem vágódik le"
+        );
+        // a képen kívüli betűre kattintva a kurzor oda kerül, új hely nem készül
+        let hely = p.app.global::<crate::SzovegAllapot>().get_x();
+        p.kattint(975.0, 345.0);
+        utem(&mut p);
+        gepel(&mut p, "X");
+        let uj = tartalom(&p);
+        assert!(
+            uj.find('X')
+                .is_some_and(|index| index >= 1 && index < uj.len() - 1),
+            "a kurzor a kattintott betűnél, a szöveg belsejében: {uj}"
+        );
+        assert_eq!(p.app.global::<crate::SzovegAllapot>().get_x(), hely);
         Ok(())
     })
 }
@@ -394,6 +485,99 @@ fn tdd751_a_szovegkurzor_latszik_az_elhelyezett_uj_szovegnel() -> Result<(), Str
         assert!(
             (jobb as f32 - vege).abs() <= 2.0,
             "a kurzor a szöveg végén: {jobb} vs {vege}"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_a_kattintas_helyere_kerul_a_stilizalt_forgatott_tobbsoros_kurzor() -> Result<(), String> {
+    let mut felirat = blokk("ABCDEFGHIJ\nKLMNOPQRST", 0.2, 0.3, 36.0);
+    felirat.stilus_beallitasa(true, true, false, 0, false);
+    felirat.forgatas = std::f64::consts::FRAC_PI_2;
+    let (_alap, album, foto) = proba_album("751-kattintott-kurzor", &[felirat.clone()], 1)?;
+
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        nagy_kepet_nyit(&mut p)?;
+        panelt_nyit(&mut p)?;
+
+        utem(&mut p);
+        let kirajzolt = p.rajzol();
+        let mut hatar: Option<(u32, u32, u32, u32)> = None;
+        for (x, y, szin) in kirajzolt.enumerate_pixels() {
+            if x > 280 && szin.0 == [40, 80, 120] {
+                let (a, b, c, d) = hatar.unwrap_or((x, y, x, y));
+                hatar = Some((a.min(x), b.min(y), c.max(x), d.max(y)));
+            }
+        }
+        let (bal, felso, jobb, also) = hatar.ok_or("nincs a kirajzolt kép a nézőben")?;
+        let kep_szel = f64::from(jobb - bal + 1);
+        let kep_mag = f64::from(also - felso + 1);
+        let betu_px = (felirat.meret * kep_mag).round().max(1.0);
+        let (doboz_szel, doboz_mag) = {
+            let globalis = p.app.global::<crate::SzovegAllapot>();
+            let rajz = globalis.invoke_szoveg_render(
+                felirat.tartalom.clone().into(),
+                felirat.betutipus.clone().into(),
+                betu_px as f32,
+                felirat.felkover(),
+                felirat.dolt(),
+                false,
+                0,
+                globalis.get_kitolto(),
+                globalis.get_korvonal(),
+                0.0,
+                false,
+                1.0,
+                0.0,
+                0,
+                -1,
+            );
+            (f64::from(rajz.doboz_szel), f64::from(rajz.doboz_mag))
+        };
+        // negyedfordulatnál a befoglaló oldalai felcserélődnek (#725)
+        let kozep_x = f64::from(bal) + felirat.x * kep_szel + doboz_mag / 2.0;
+        let kozep_y = f64::from(felso) + felirat.y * kep_mag + doboz_szel / 2.0;
+        let elotag = {
+            let globalis = p.app.global::<crate::SzovegAllapot>();
+            let rajz = globalis.invoke_szoveg_render(
+                "KLMNO".into(),
+                felirat.betutipus.clone().into(),
+                betu_px as f32,
+                felirat.felkover(),
+                felirat.dolt(),
+                false,
+                0,
+                globalis.get_kitolto(),
+                globalis.get_korvonal(),
+                0.0,
+                false,
+                1.0,
+                0.0,
+                0,
+                -1,
+            );
+            f64::from(rajz.doboz_szel)
+        };
+        // a második sor ötödik betűje után: a sor közepe balra esik
+        let kattintas_x = kozep_x - doboz_mag / 4.0;
+        let kattintas_y = kozep_y - doboz_szel / 2.0 + elotag;
+        p.kattint(kattintas_x as f32, kattintas_y as f32);
+        let globalis = p.app.global::<crate::SzovegAllapot>();
+        assert!(
+            (f64::from(globalis.get_x()) - felirat.x).abs() < 0.0001
+                && (f64::from(globalis.get_y()) - felirat.y).abs() < 0.0001,
+            "a szövegmezőn belüli kattintás ne indítson új elhelyezést: {},{}",
+            globalis.get_x(),
+            globalis.get_y()
+        );
+        gepel(&mut p, "X");
+
+        assert_eq!(
+            tartalom(&p),
+            "ABCDEFGHIJ\nKLMNOXPQRST",
+            "a kurzor a kattintott helyre kerül"
         );
         Ok(())
     })
