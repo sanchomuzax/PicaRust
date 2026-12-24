@@ -58,7 +58,8 @@ pub(super) fn gyorstar(nev: &str) -> Result<PathBuf, String> {
     let ut = std::env::temp_dir().join(format!("picarust-735-{nev}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ut);
     std::fs::create_dir_all(&ut).map_err(|h| h.to_string())?;
-    Ok(ut)
+    // Windowson az ideiglenes mappa rövid nevű is lehet; a rács a feloldott útvonalat mutatja
+    Ok(crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&ut))
 }
 
 /// A program indulása valódi `Kezelo`-val; az ütemeket és a háttérüzeneteket a próba adja.

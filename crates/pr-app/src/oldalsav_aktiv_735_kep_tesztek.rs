@@ -21,7 +21,7 @@ const PICARUST_Y: u32 = 133;
 const PICASAPY_Y: u32 = 217;
 const SZELESSEG: u32 = 230;
 // ugyanez a két sor a 2024-nyar gyökér eltávolítása után (2023-osz, 2025-tel)
-const PICARUST_UTANA_Y: u32 = 152;
+const PICARUST_UTANA_Y: u32 = 130;
 const PICASAPY_UTANA_Y: u32 = 214;
 const PICASAPY_ELTAVOLITAS: &str = "oldalsav-gyoker-eltavolitas-picasapy.png";
 const MAGASSAG: u32 = 44;
@@ -56,7 +56,18 @@ impl Indulas {
             let cel = keptar.join(cel);
             let mappa = cel.parent().ok_or("nincs szülőmappa")?;
             std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
-            std::fs::copy(keptar.join(forras), &cel).map_err(|hiba| hiba.to_string())?;
+            let forras = keptar.join(forras);
+            std::fs::copy(&forras, &cel).map_err(|hiba| hiba.to_string())?;
+            // a dátumot csak a windowsos másolás őrzi meg; friss dátummal a „Legutóbb frissítve”
+            // album is megjelenne, és lejjebb tolná a mappasorokat
+            let datum = std::fs::metadata(&forras)
+                .and_then(|adat| adat.modified())
+                .map_err(|hiba| hiba.to_string())?;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&cel)
+                .and_then(|fajl| fajl.set_modified(datum))
+                .map_err(|hiba| hiba.to_string())?;
         }
         if let Some(mappa) = mentett {
             let ut = super::utvonal_kodol(&keptar.join(mappa).to_string_lossy());
