@@ -1,8 +1,8 @@
-//! Az exportalt JPEG adatai (#603, #787), a PicasaPy `export_metadata.py` es
-//! `tiff_iras.py` szerint: a forras APP1 es APP13 blokkjai atkerulnek, a
-//! tajolas 1, a forras belyegkepe sosem marad bent (300 px folott uj
-//! belyegkep keszul), az EXIF es Interop mezoi frissulnek, a hianyzo EXIF
-//! es XMP letrejon, a meglevo XMP `exif:` mezoi szurodnek.
+//! Az exportált JPEG adatai (#603, #787), a PicasaPy `export_metadata.py` és
+//! `tiff_iras.py` szerint: a forrás APP1 és APP13 blokkjai átkerülnek, a
+//! tájolás 1, a forrás bélyegképe sosem marad bent (300 px fölött új
+//! bélyegkép készül), az EXIF és Interop mezői frissülnek, a hiányzó EXIF
+//! és XMP létrejön, a meglévő XMP `exif:` mezői szűrődnek.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -23,7 +23,7 @@ const MAX_SZEGMENS: usize = 0xFFFF;
 
 type IdozonaLekerdezo<'a> = Box<dyn FnMut(&[i64]) -> Vec<Option<i64>> + 'a>;
 
-/// Egy exportkoteg soran legfeljebb egyszer kerdezi le az idozona-eltolasokat.
+/// Egy exportköteg során legfeljebb egyszer kérdezi le az időzóna-eltolásokat.
 pub(crate) struct IdozonaGyorsitar<'a> {
     most: i64,
     idopontok: Vec<i64>,
@@ -101,13 +101,13 @@ fn rendszer_unix_mp(ido: SystemTime) -> i64 {
     }
 }
 
-/// A kodolt JPEG a forras adataival; csak a tajolas-tisztitashoz hasznalhato (`frissit = false`).
+/// A kódolt JPEG a forrás adataival; csak a tájolás-tisztításhoz használható (`frissit = false`).
 pub(super) fn atvisz(forras: &Path, kodolt: Vec<u8>, frissit: bool) -> Vec<u8> {
     let mut gyors = IdozonaGyorsitar::uj(&[], koteg_idozona_lekerdezes);
     atvisz_idozonaval(forras, kodolt, frissit, None, &mut gyors)
 }
 
-/// A kodolt JPEG a forras adataival; a mezok frissitese es az idozona-gyorsitar hasznalata.
+/// A kódolt JPEG a forrás adataival; a mezők frissítése és az időzóna eltárolt eltolása.
 pub(super) fn atvisz_idozonaval(
     forras: &Path,
     kodolt: Vec<u8>,
@@ -245,7 +245,7 @@ fn forras_jpeg_meret(adat: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
-/// A SOI utani szegmensek `(marker, nyers bajtok)` parjai az SOS-ig.
+/// A SOI utáni szegmensek `(marker, nyers bajtok)` párjai az SOS-ig.
 pub(crate) fn szegmensek(adat: &[u8]) -> Vec<(u8, &[u8])> {
     let mut ki = Vec::new();
     let mut hely = 2;
@@ -279,7 +279,7 @@ fn app1(azonosito: &[u8], torzs: &[u8]) -> Option<Vec<u8>> {
     Some(ki)
 }
 
-/// A blokkok a vezeto APP0 utan, vagy az SOI utan.
+/// A blokkok a vezető APP0 után, vagy az SOI után.
 fn beszur(kodolt: Vec<u8>, szegmensek: &[Vec<u8>]) -> Vec<u8> {
     if szegmensek.is_empty() {
         return kodolt;
@@ -295,7 +295,7 @@ fn beszur(kodolt: Vec<u8>, szegmensek: &[Vec<u8>]) -> Vec<u8> {
     ki
 }
 
-/// XMP-datum helyi idoben, az UTC-tol valo elteressel (ISO 8601).
+/// XMP-dátum helyi időben, az UTC-től való eltéréssel (ISO 8601).
 pub(crate) fn datum_szoveg(unix_mp: i64, eltolas_mp: i64) -> String {
     let helyi = unix_mp + eltolas_mp;
     let (ev, ho, nap) = crate::oldalsav::naptar_datum(helyi).unwrap_or((1970, 1, 1));
@@ -311,7 +311,7 @@ pub(crate) fn datum_szoveg(unix_mp: i64, eltolas_mp: i64) -> String {
     format!("{ev:04}-{ho:02}-{nap:02}T{o:02}:{p:02}:{m:02}{jel}{eo:02}:{ep:02}")
 }
 
-/// A helyi elteres az UTC-tol, a rendszer idozona-allomanyabol.
+/// A helyi eltérés az UTC-től, a rendszer időzóna-állományából.
 pub(crate) fn helyi_eltolas(unix_mp: i64) -> i64 {
     #[cfg(windows)]
     {
@@ -370,7 +370,7 @@ fn tzif_eltolas(adat: &[u8], unix_mp: i64) -> Option<i64> {
     )))
 }
 
-/// Az XMP datuma az export idejere es az `exif:` mezok szurese.
+/// Az XMP dátuma az export idejére és az `exif:` mezők szűrése.
 #[cfg(test)]
 pub(super) fn frissitett_xmp(csomag: &[u8], most: &str) -> Option<Vec<u8>> {
     xmp::frissitett_xmp(csomag, most)

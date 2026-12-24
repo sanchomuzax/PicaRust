@@ -1,5 +1,5 @@
-//! Az exportalt JPEG TIFF/EXIF blokkjanak helyben irasa, atmeretezese,
-//! GPS/Interop vedelme es az IFD1 belyegkep ujraepitese (#787).
+//! Az exportált JPEG TIFF/EXIF blokkjának helyben írása, átméretezése,
+//! GPS/Interop védelme és az IFD1 bélyegkép újraépítése (#787).
 
 use std::collections::HashMap;
 
@@ -228,7 +228,7 @@ fn regi_elonezet_torlese(
     }
 }
 
-/// Az IFD0 tajolasa 1-re, az IFD-lanc elvagva es a forras belyegkepe torolve.
+/// Az IFD0 tájolása 1-re, az IFD-lánc elvágva és a forrás bélyegképe törölve.
 pub(super) fn tajolas_egre(szegmens: &[u8]) -> Vec<u8> {
     let mut buf = match szegmens.get(4 + EXIF_ID.len()..) {
         Some(torzs) => torzs.to_vec(),
@@ -366,8 +366,8 @@ fn nyers_ertek(ertek: &Ertek, k: bool) -> NyersErtek {
     }
 }
 
-/// Az IFD-bejegyzesek rendezese: ervenyesek tag szerint stabilan; az
-/// ervenytelen tipusuak a forrasbeli elozo ervenyes sor utan maradnak.
+/// Az IFD-bejegyzések rendezése: érvényesek tag szerint stabilan; az
+/// érvénytelen típusúak a forrásbeli előző érvényes sor után maradnak.
 fn rendez_ifd(sorok: Vec<(u16, u16, u32, Vec<u8>, bool)>) -> Vec<(u16, u16, u32, Vec<u8>, bool)> {
     if sorok.iter().all(|s| tmeret(s.1).is_some()) {
         let mut ki = sorok;

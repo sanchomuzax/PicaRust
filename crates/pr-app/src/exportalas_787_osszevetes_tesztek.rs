@@ -1,4 +1,4 @@
-//! A PicasaPy-val valo mezonkenti osszevetes tesztje (#787).
+//! A PicasaPy-val való mezőnkénti összevetés tesztje (#787).
 
 use super::*;
 

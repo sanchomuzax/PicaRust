@@ -1,4 +1,4 @@
-//! Az export metaadat-frissitesenek probai (#787) a PicasaPy futtatott mercejehez igazitva.
+//! Az export metaadat-frissítésének próbái (#787) a PicasaPy futtatott mércéjéhez igazítva.
 
 use super::*;
 use image::RgbImage;
@@ -187,7 +187,7 @@ fn tdd787_1_long_tipusu_meretmezo_helyben_irodik_tipustartassal() -> Result<(), 
     );
     assert!(j.hibas.is_empty(), "{:?}", j.okok);
     let ki = bajtok(&tar.cel().join("kep.jpg"))?;
-    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hianyzik az EXIF")?;
+    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hiányzik az EXIF")?;
     let tiff = &exif_ki[10..];
     let ifd0_be = ifd_bejegyzesek(tiff, tiff_szm(tiff, 4, 4) as usize);
     let exif_mut = ifd0_be
@@ -274,10 +274,10 @@ fn tdd787_2_dupla_nem_irando_mezo_nem_dobja_el_a_frissitest() -> Result<(), Stri
     );
     assert!(j.hibas.is_empty(), "{:?}", j.okok);
     let ki = bajtok(&tar.cel().join("kep.jpg"))?;
-    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hianyzik az EXIF")?;
+    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hiányzik az EXIF")?;
     let tiff = &exif_ki[10..];
     let ifd0_be = ifd_bejegyzesek(tiff, tiff_szm(tiff, 4, 4) as usize);
-    // DateTime frissult, a dupla Software megmaradt
+    // DateTime frissült, a dupla Software megmaradt
     let dt_pos = ifd0_be
         .iter()
         .find(|b| b.0 == 0x0132)
@@ -285,7 +285,7 @@ fn tdd787_2_dupla_nem_irando_mezo_nem_dobja_el_a_frissitest() -> Result<(), Stri
         .3 as usize;
     assert_ne!(&tiff[dt_pos..dt_pos + 19], b"2020:01:02 03:04:05");
     assert_eq!(ifd0_be.iter().filter(|b| b.0 == 0x0131).count(), 2);
-    // PixelXDimension / PixelYDimension frissult es a dupla 0x9003 megmaradt
+    // PixelXDimension / PixelYDimension frissült és a dupla 0x9003 megmaradt
     let exif_mut = ifd0_be
         .iter()
         .find(|b| b.0 == 0x8769)
@@ -308,8 +308,8 @@ fn tdd787_2_dupla_nem_irando_mezo_nem_dobja_el_a_frissitest() -> Result<(), Stri
 fn tdd787_3_gps_es_interop_tabla_vedett_es_interop_letrejon() -> Result<(), String> {
     let tar = Tar::uj("gps-interop")?;
     kep(&tar.f("alap.jpg"), 640, 480)?;
-    // IFD0-ban a DateTime (0x0132) eltolasa szandekosan a GPS-tablara mutat: helyben iras
-    // helyett at kell helyezni, igy a GPS es az Interop erintetlen marad.
+    // IFD0-ban a DateTime (0x0132) eltolása szándékosan a GPS-táblára mutat: helyben írás
+    // helyett át kell helyezni, így a GPS és az Interop érintetlen marad.
     let gps_h = 8 + 2 + 5 * 12 + 4; // 74
     let gps_ifd = tabla(&[(0x0000, 1, 4, u32::from_le_bytes([2, 3, 0, 0]))], 0); // 18 byte -> 92
     let exif_h = 92u32;
@@ -318,7 +318,7 @@ fn tdd787_3_gps_es_interop_tabla_vedett_es_interop_letrejon() -> Result<(), Stri
     let ifd0 = tabla(
         &[
             (0x0131, 2, 9, 128),
-            (0x0132, 2, 18, gps_h as u32), // atfed a GPS tablaval!
+            (0x0132, 2, 18, gps_h as u32), // átfed a GPS-táblával!
             (0x013B, 2, 9, 128),
             (0x8769, 4, 1, exif_h),
             (0x8825, 4, 1, gps_h as u32),
@@ -351,10 +351,10 @@ fn tdd787_3_gps_es_interop_tabla_vedett_es_interop_letrejon() -> Result<(), Stri
     );
     assert!(j.hibas.is_empty(), "{:?}", j.okok);
     let ki = bajtok(&tar.cel().join("kep.jpg"))?;
-    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hianyzik az EXIF")?;
+    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hiányzik az EXIF")?;
     let tiff = &exif_ki[10..];
     let ifd0_be = ifd_bejegyzesek(tiff, tiff_szm(tiff, 4, 4) as usize);
-    // A GPS tabla eredeti helyen erintetlen maradt
+    // A GPS-tábla eredeti helyén érintetlen maradt
     let gps_mut = ifd0_be.iter().find(|b| b.0 == 0x8825).ok_or("nincs GPS")?.3 as usize;
     assert_eq!(gps_mut, gps_h);
     let gps_be = ifd_bejegyzesek(tiff, gps_mut);
@@ -362,7 +362,7 @@ fn tdd787_3_gps_es_interop_tabla_vedett_es_interop_letrejon() -> Result<(), Stri
         gps_be.iter().find(|b| b.0 == 0x0000).map(|b| b.3),
         Some(u32::from_le_bytes([2, 3, 0, 0]))
     );
-    // Az Interop IFD megvan a regi taggel (0x0001) es az ujakkal (0x0002, 0x1001, 0x1002)
+    // Az Interop IFD megvan a régi (0x0001) és az új mezőkkel (0x0002, 0x1001, 0x1002)
     let exif_mut = ifd0_be
         .iter()
         .find(|b| b.0 == 0x8769)
@@ -405,7 +405,7 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
     let tar = Tar::uj("belyegkep")?;
     kep(&tar.f("nagy.jpg"), 640, 480)?;
     kep(&tar.f("hatar.jpg"), 400, 300)?;
-    // 1) 640x480 -> 480x360 (mindket oldal > 300): uj IFD1 160x120-as Lanczos-3 belyegkeppel
+    // 1) 640x480 -> 480x360 (mindkét oldal > 300): új IFD1 160x120-as Lanczos-3 bélyegképpel
     let j = exportal(
         &[Elem {
             forras: tar.f("nagy.jpg"),
@@ -416,12 +416,12 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
     );
     assert!(j.hibas.is_empty(), "{:?}", j.okok);
     let ki = bajtok(&tar.cel().join("nagy.jpg"))?;
-    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hianyzik az EXIF")?;
+    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hiányzik az EXIF")?;
     let tiff = &exif_ki[10..];
     let ifd0_h = tiff_szm(tiff, 4, 4) as usize;
     let ifd0_db = tiff_szm(tiff, ifd0_h, 2) as usize;
     let ifd1_h = tiff_szm(tiff, ifd0_h + 2 + ifd0_db * 12, 4) as usize;
-    assert_ne!(ifd1_h, 0, "300 keppont folott kell IFD1 belyegkep");
+    assert_ne!(ifd1_h, 0, "300 képpont fölött kell IFD1 bélyegkép");
     let ifd1_be = ifd_bejegyzesek(tiff, ifd1_h);
     let tagek: Vec<u16> = ifd1_be.iter().map(|b| b.0).collect();
     assert_eq!(tagek, [0x0103, 0x011A, 0x011B, 0x0128, 0x0201, 0x0202]);
@@ -442,7 +442,7 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
         &cel_hatar,
         &Beallitasok::default(),
     );
-    // masolhato=true ha nincs szerkesztes, ezert adjunk egy vagast hogy ujrakodoljon
+    // másolható=true ha nincs szerkesztés, ezért adjunk egy vágást hogy újrakódoljon
     fs::write(
         tar.f(".picasa.ini"),
         "[hatar.jpg]\ncrop=rect64(00000000ffffffff)\nfilters=crop64=1,00000000ffffffff;\n",
@@ -468,8 +468,8 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
         "300-nal nincs IFD1"
     );
 
-    // 3) Vagott kepnel dupla irando mezovel (0x0132 duplan -> tajolas_egre visszaeses)
-    // a forras belyegkepenek bajtjai semmilyen agon nem maradhatnak a kimenetben!
+    // 3) Vágott képnél dupla írandó mezővel (0x0132 duplán, a tájolás tartalék útja)
+    // a forrás bélyegképének bájtjai semmilyen ágon nem maradhatnak a kimenetben!
     let marker = b"FORRAS_BELYEGKEP_TITKOS_BAJTOK_9876543210";
     let dt_off = 8 + 2 + 2 * 12 + 4; // 38
     let ifd1_forras = dt_off + 20; // 58
@@ -515,10 +515,10 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
     let ki_vagott = bajtok(&cel_vagott.join("vagott.jpg"))?;
     assert!(
         !ki_vagott.windows(marker.len()).any(|w| w == marker),
-        "a forras belyegkepenek bajtjai tajolas_egre visszaesesnel is el kell tunjenek"
+        "a forrás bélyegképének bájtjainak a tartalék úton is el kell tűnniük"
     );
 
-    // 4) Lanczos-3 kicsinyitett pixelek pontos egyezese a PicasaPy futtatott ertekeivel
+    // 4) Lanczos-3 kicsinyített pixelek pontos egyezése a PicasaPy futtatott értékeivel
     let minta_640 = RgbImage::from_fn(640, 480, |x, y| {
         image::Rgb([(x * 255 / 640) as u8, (y * 255 / 480) as u8, 128])
     });
@@ -535,7 +535,7 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
         assert_eq!(kicsi_640.get_pixel(x, y).0, vart, "pixel ({x}, {y})");
     }
 
-    // 5) Tulmeretes EXIF (> 64 KiB q=10-zel is): az EXIF elmarad, forrasbelyegkep nem maradhat
+    // 5) Túlméretes EXIF (> 64 KiB q=10-zel is): az EXIF elmarad, forrásbélyegkép nem maradhat
     let nagy_makernote = vec![b'M'; 64_500];
     let mn_off = 8 + 2 + 12 + 4 + 2 + 12 + 4; // IFD0 (18) + Exif (18) = 44
     let mut torzs_nagy = b"II*\0\x08\0\0\0".to_vec();
@@ -563,7 +563,7 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
     let ki_nagy = bajtok(&cel_nagy.join("tulmeretes.jpg"))?;
     assert!(
         exif_szegmens_a_kimenetbol(&ki_nagy).is_none(),
-        "q=10-zel sem fero EXIF el kell maradjon"
+        "a q=10-zel sem férő EXIF-nek el kell maradnia"
     );
     Ok(())
 }
@@ -572,7 +572,7 @@ fn tdd787_4_uj_belyegkep_300_folott_es_vagott_forras_belyegkep_torlese() -> Resu
 fn tdd787_5_hianyzo_xmp_letrehozas_es_regi_exif_mezok_szurese() -> Result<(), String> {
     let tar = Tar::uj("xmp")?;
     kep(&tar.f("alap.jpg"), 640, 480)?;
-    // A) Sem EXIF, sem XMP nincs: letrejon a copy_signature XMP
+    // A) Sem EXIF, sem XMP nincs: létrejön a copy_signature XMP
     let j = exportal(
         &[Elem {
             forras: tar.f("alap.jpg"),
@@ -583,12 +583,12 @@ fn tdd787_5_hianyzo_xmp_letrehozas_es_regi_exif_mezok_szurese() -> Result<(), St
     );
     assert!(j.hibas.is_empty(), "{:?}", j.okok);
     let xmp_a = xmp_szegmens_a_kimenetbol(&bajtok(&tar.cel().join("alap.jpg"))?)
-        .ok_or("metaadat nelkuli forrasnal hianyzik az uj XMP")?;
+        .ok_or("metaadat nélküli forrásnál hiányzik az új XMP")?;
     assert!(xmp_a.contains("xmp:ModifyDate="), "{xmp_a}");
     assert!(xmp_a.contains("exif:DateTimeOriginal="), "{xmp_a}");
     assert!(xmp_a.contains("<dc:creator>"), "{xmp_a}");
 
-    // B) Van EXIF, nincs XMP: csak xmp:ModifyDate-es XMP jön letre
+    // B) Van EXIF, nincs XMP: csak xmp:ModifyDate-es XMP jön létre
     let exif = szegmens(
         0xE1,
         &[b"Exif\0\0".as_slice(), b"II*\0\x08\0\0\0\0\0\0\0\0\0"].concat(),
@@ -608,11 +608,11 @@ fn tdd787_5_hianyzo_xmp_letrehozas_es_regi_exif_mezok_szurese() -> Result<(), St
         &merettel(320),
     );
     let xmp_b = xmp_szegmens_a_kimenetbol(&bajtok(&cel_b.join("csak_exif.jpg"))?)
-        .ok_or("EXIF-es, XMP nelkuli forrasnal hianyzik az uj XMP")?;
+        .ok_or("EXIF-es, XMP nélküli forrásnál hiányzik az új XMP")?;
     assert!(xmp_b.contains("xmp:ModifyDate="), "{xmp_b}");
     assert!(!xmp_b.contains("dc:creator"), "{xmp_b}");
 
-    // C) Meglevo XMP: regi exif:* mezok (PixelXDimension stb.) torolve, a ket datum megmarad
+    // C) Meglévő XMP: régi exif:* mezők (PixelXDimension stb.) törölve, a két dátum megmarad
     let regi_xmp = concat!(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>",
         "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">",
@@ -652,7 +652,7 @@ fn tdd787_5_hianyzo_xmp_letrehozas_es_regi_exif_mezok_szurese() -> Result<(), St
         &merettel(320),
     );
     let xmp_c = xmp_szegmens_a_kimenetbol(&bajtok(&cel_c.join("xmp_szuro.jpg"))?)
-        .ok_or("hianyzik a frissitett XMP")?;
+        .ok_or("hiányzik a frissített XMP")?;
     assert!(!xmp_c.contains("PixelXDimension"), "{xmp_c}");
     assert!(!xmp_c.contains("PixelYDimension"), "{xmp_c}");
     assert!(!xmp_c.contains("exif:Make"), "{xmp_c}");
@@ -677,7 +677,7 @@ fn tdd787_6_felhasznalo_altal_allitott_datum_atvitele() -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
-    // Szerkesztes nelkul, alap() beallitassal is irodjon felul a 0x9003!
+    // Szerkesztés nélkül, alap() beállítással is íródjon felül a 0x9003!
     let j = exportal(
         &[Elem {
             forras: tar.f("kep.jpg"),
@@ -688,7 +688,7 @@ fn tdd787_6_felhasznalo_altal_allitott_datum_atvitele() -> Result<(), String> {
     );
     assert!(j.hibas.is_empty(), "{:?}", j.okok);
     let ki = bajtok(&tar.cel().join("kep.jpg"))?;
-    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hianyzik az EXIF")?;
+    let exif_ki = exif_szegmens_a_kimenetbol(&ki).ok_or("hiányzik az EXIF")?;
     let tiff = &exif_ki[10..];
     let ifd0_be = ifd_bejegyzesek(tiff, tiff_szm(tiff, 4, 4) as usize);
     let exif_mut = ifd0_be
@@ -770,10 +770,10 @@ fn tdd787_8_egy_exportban_egyszer_fut_az_idozona_lekerdezes() -> Result<(), Stri
     assert_eq!(
         hivasok.load(Ordering::Relaxed),
         1,
-        "egy exportban pontosan egyszer kerdezheti az idozonat"
+        "egy exportban pontosan egyszer kérdezheti az időzónát"
     );
 
-    // Masolhato (szerkesztes nelkuli) kepeknel egyaltalan nem kell idozona-lekerdezes
+    // Másolható (szerkesztés nélküli) képeknél egyáltalán nem kell időzóna-lekérdezés
     let hivasok_noop = AtomicUsize::new(0);
     let cel_noop = tar.0.join("cel-noop");
     let j2 = exportal_idozonaval(&elemek, &cel_noop, &Beallitasok::default(), |idok| {

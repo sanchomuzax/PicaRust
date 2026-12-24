@@ -1,8 +1,8 @@
-//! Az export XMP-csomagjainak letrehozasa es szurese a PicasaPy szerint:
-//! - Hianyzo XMP letrehozasa (metaadat nelkulinel teljes `copy_signature`,
-//!   EXIF-esnel csak `xmp:ModifyDate`).
-//! - Meglevo XMP frissitese: `xmp:ModifyDate`/`xap:ModifyDate` frissul, es az
-//!   `exif:` nevterbol csak a `DateTimeOriginal` es a `DateTimeDigitized` marad.
+//! Az export XMP-csomagjainak létrehozása és szűrése a PicasaPy szerint:
+//! - Hiányzó XMP létrehozása (metaadat nélkülinél teljes `copy_signature`,
+//!   EXIF-esnél csak `xmp:ModifyDate`).
+//! - Meglévő XMP frissítése: `xmp:ModifyDate`/`xap:ModifyDate` frissül, és az
+//!   `exif:` névtérből csak a `DateTimeOriginal` és a `DateTimeDigitized` marad.
 
 use std::collections::HashMap;
 
@@ -11,7 +11,7 @@ const NS_EXIF: &str = "http://ns.adobe.com/exif/1.0/";
 const XPACKET_KEZDET: &str = "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n";
 const XPACKET_VEG: &str = "\n<?xpacket end=\"w\"?>";
 
-/// Metaadat nelkuli (se EXIF, se XMP) forrashoz teljes XMP-csomag.
+/// Metaadat nélküli (se EXIF, se XMP) forráshoz teljes XMP-csomag.
 pub(super) fn uj_xmp_teljes(most_xmp: &str, felvetel_xmp: Option<&str>) -> Vec<u8> {
     let eredeti = felvetel_xmp
         .map(|ido| format!("\n    exif:DateTimeOriginal=\"{ido}\""))
@@ -32,7 +32,7 @@ pub(super) fn uj_xmp_teljes(most_xmp: &str, felvetel_xmp: Option<&str>) -> Vec<u
     .into_bytes()
 }
 
-/// EXIF-es, XMP nelkuli forrashoz minimal XMP-csomag csak `xmp:ModifyDate`-tel.
+/// EXIF-es, XMP nélküli forráshoz minimális XMP-csomag csak `xmp:ModifyDate`-tel.
 pub(super) fn uj_xmp_modositas(most_xmp: &str) -> Vec<u8> {
     format!(
         "{XPACKET_KEZDET}<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n \
@@ -46,8 +46,8 @@ pub(super) fn uj_xmp_modositas(most_xmp: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// A meglevo XMP frissitese es az `exif:` nevter szurese. Hibas vagy hianyos
-/// csomagnal `None` (a forras XMP-je valtozatlanul megy at).
+/// A meglévő XMP frissítése és az `exif:` névtér szűrése. Hibás vagy hiányos
+/// csomagnál `None` (a forrás XMP-je változatlanul megy át).
 pub(super) fn frissitett_xmp(csomag: &[u8], most: &str) -> Option<Vec<u8>> {
     let nyers = std::str::from_utf8(csomag).ok()?;
     let kezd = nyers.find("<x:xmpmeta")?;

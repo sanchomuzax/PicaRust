@@ -1,15 +1,15 @@
-//! Az export EXIF-belyegkepe a PicasaPy `exif_belyegkep.py` es `glimmer_resize_ops.py`
-//! szerint: mindket oldal > 300 eseten 160 px-es (8-ra kerekitett) elofelezett +
-//! fixpontos Lanczos-3 kep, q85..q10 minosegvisszalepessel.
+//! Az export EXIF-bélyegképe a PicasaPy `exif_belyegkep.py` és `glimmer_resize_ops.py`
+//! szerint: mindkét oldal > 300 esetén 160 px-es (8-ra kerekített) előfelezett +
+//! fixpontos Lanczos-3 kép, q85..q10 minőség-visszalépéssel.
 
 use image::codecs::jpeg::JpegEncoder;
 use image::RgbImage;
 
-/// A belyegkep kuszobe: mindket kimeneti oldal ennel szigoruan nagyobb.
+/// A bélyegkép küszöbe: mindkét kimeneti oldal ennél szigorúan nagyobb.
 pub(super) const KUSZOB: u32 = 300;
 const HOSSZU_OLDAL: f64 = 160.499;
 const EPSZILON: f64 = 1e-5;
-/// A PicasaPy altal hasznalt minoseglepcso: 85 -> 70 -> 55 -> 40 -> 25 -> 10.
+/// A PicasaPy által használt minőséglépcső: 85 -> 70 -> 55 -> 40 -> 25 -> 10.
 pub(super) const MINOSEGEK: [u8; 6] = [85, 70, 55, 40, 25, 10];
 
 const RESIZE_EGYSEG: f64 = 16383.0;
@@ -17,12 +17,12 @@ const RESIZE_ELTOLAS: i32 = 14;
 const RESIZE_KEREKITO: i32 = 255;
 const RESIZE_FELSO: i32 = 0x3F_FFFF;
 
-/// Igaz, ha a kimenet szelessege es magassaga is meghaladja a 300 keppontot.
+/// Igaz, ha a kimenet szélessége és magassága is meghaladja a 300 képpontot.
 pub(super) fn kell_belyegkep(szel: u32, mag: u32) -> bool {
     szel > KUSZOB && mag > KUSZOB
 }
 
-/// A belyegkep 8-cal oszthato `(szelesseg, magassag)` merete a PicasaPy szerint.
+/// A bélyegkép 8-cal osztható `(szelesseg, magassag)` mérete a PicasaPy szerint.
 pub(super) fn belyegkep_meret(szelesseg: u32, magassag: u32) -> (u32, u32) {
     let s = (HOSSZU_OLDAL / f64::from(szelesseg)).min(HOSSZU_OLDAL / f64::from(magassag));
     let kerekit = |oldal: u32| -> u32 {
@@ -33,7 +33,7 @@ pub(super) fn belyegkep_meret(szelesseg: u32, magassag: u32) -> (u32, u32) {
     (nyolcra(kerekit(szelesseg)), nyolcra(kerekit(magassag)))
 }
 
-/// A kodolt kimeneti JPEG-bol kicsinyitett belyegkep-pixelek, vagy `None`, ha nem kell.
+/// A kódolt kimeneti JPEG-ből kicsinyített bélyegkép-pixelek, vagy `None`, ha nem kell.
 pub(super) fn kicsinyitett_kodoltbol(kodolt: &[u8]) -> Option<RgbImage> {
     let kep = image::load_from_memory_with_format(kodolt, image::ImageFormat::Jpeg)
         .ok()?
@@ -41,7 +41,7 @@ pub(super) fn kicsinyitett_kodoltbol(kodolt: &[u8]) -> Option<RgbImage> {
     kell_belyegkep(kep.width(), kep.height()).then(|| kicsinyitett(kep))
 }
 
-/// Elofelezes (`floor((a+b+c+d)/4)`), majd fixpontos Lanczos-3 a `belyegkep_meret`-re.
+/// Előfelezés (`floor((a+b+c+d)/4)`), majd fixpontos Lanczos-3 a `belyegkep_meret`-re.
 pub(crate) fn kicsinyitett(mut kep: RgbImage) -> RgbImage {
     let (cel_szel, cel_mag) = belyegkep_meret(kep.width(), kep.height());
     while kep.width() >= 2 * cel_szel && kep.height() >= 2 * cel_mag {
@@ -50,7 +50,7 @@ pub(crate) fn kicsinyitett(mut kep: RgbImage) -> RgbImage {
     lanczos3_meretez(&kep, cel_szel, cel_mag)
 }
 
-/// A kicsinyitett belyegkep JPEG-kodolasa a megadott minoseggel.
+/// A kicsinyített bélyegkép JPEG-kódolása a megadott minőséggel.
 pub(super) fn kodol_belyegkep(kep: &RgbImage, minoseg: u8) -> Option<Vec<u8>> {
     let mut puffer = Vec::new();
     JpegEncoder::new_with_quality(&mut puffer, minoseg)
