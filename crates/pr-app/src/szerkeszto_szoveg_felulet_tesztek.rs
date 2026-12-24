@@ -291,9 +291,10 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
         })?;
         assert_eq!(std::fs::read(&ini).map_err(|h| h.to_string())?, mentett_ini);
-        // Csupa szóközre az Alkalmaz tiltott és nem ír.
+        // Csupa szóközre az Alkalmaz tiltott és nem ír. A hely üres: mentett
+        // feliratra kattintva a kijelölése jönne, nem új felirat.
         panelt_nyit(&mut p)?;
-        p.kattint(600.0, 300.0);
+        p.kattint(400.0, 200.0);
         gepel(&mut p, "   ");
         assert!(!p.app.global::<crate::SzovegAllapot>().get_alkalmazhato());
         p.kattint(88.0, 486.0);
