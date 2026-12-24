@@ -79,42 +79,52 @@ impl DuplikatumKezelo {
             })
             .collect();
         // helyben frissül: ugyanazok a képek ugyanabban a sorban maradnak, így a sor
-        // görgetése és a kattintás helye sem ugrik vissza; más képeknél új sor készül,
-        // hogy a rövidebb sor ne örökölje az előző görgetését
+        // görgetése és a kattintás helye sem ugrik vissza; más képeknél új sor készül
+        // (a `set_row_data` a régi elemet frissítené, a görgetésével együtt)
         for (i, sor) in sorok.into_iter().enumerate() {
-            let regi = self.slint_csoportok.row_data(i);
-            let ugyanaz = regi.as_ref().is_some_and(|regi| {
-                regi.kepek.row_count() == sor.kepek.row_count()
-                    && (0..sor.kepek.row_count()).all(|j| {
-                        regi.kepek.row_data(j).map(|kep| kep.ut)
-                            == sor.kepek.row_data(j).map(|kep| kep.ut)
-                    })
+            let helye = (i..self.slint_csoportok.row_count()).find(|&j| {
+                self.slint_csoportok
+                    .row_data(j)
+                    .is_some_and(|regi| ugyanazok_a_kepek(&regi, &sor))
             });
-            if ugyanaz {
-                let regi = regi.expect("az ellenőrzés megtalálta");
-                for j in 0..sor.kepek.row_count() {
-                    if let Some(kep) = sor.kepek.row_data(j) {
-                        regi.kepek.set_row_data(j, kep);
-                    }
-                }
-                self.slint_csoportok.set_row_data(
-                    i,
-                    DuplikatumCsoport {
-                        kepek: regi.kepek,
-                        ..sor
-                    },
-                );
-            } else if regi.is_some() {
-                self.slint_csoportok.set_row_data(i, sor);
-            } else {
-                self.slint_csoportok.push(sor);
+            let Some(helye) = helye else {
+                self.slint_csoportok.insert(i, sor);
+                continue;
+            };
+            for _ in i..helye {
+                self.slint_csoportok.remove(i);
             }
+            let Some(regi) = self.slint_csoportok.row_data(i) else {
+                continue;
+            };
+            for j in 0..sor.kepek.row_count() {
+                if let Some(kep) = sor.kepek.row_data(j) {
+                    regi.kepek.set_row_data(j, kep);
+                }
+            }
+            self.slint_csoportok.set_row_data(
+                i,
+                DuplikatumCsoport {
+                    kepek: regi.kepek,
+                    ..sor
+                },
+            );
         }
         while self.slint_csoportok.row_count() > self.csoportok.len() {
             self.slint_csoportok
                 .remove(self.slint_csoportok.row_count() - 1);
         }
     }
+}
+
+/// Igaz, ha a két sor ugyanazokat a képeket mutatja, ugyanabban a sorrendben.
+fn ugyanazok_a_kepek(egyik: &DuplikatumCsoport, masik: &DuplikatumCsoport) -> bool {
+    egyik.kepek.row_count() == masik.kepek.row_count()
+        && egyik
+            .kepek
+            .iter()
+            .zip(masik.kepek.iter())
+            .all(|(a, b)| a.ut == b.ut)
 }
 
 pub(super) fn kijeloles_felirata(darab: usize) -> String {

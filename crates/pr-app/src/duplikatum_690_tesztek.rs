@@ -368,18 +368,16 @@ fn a_megtartando_kattintas_a_gorgetett_sort_nem_ugratja_vissza() -> Result<(), S
         .filter(|&i| gorgetett[i] != kattintott[i])
         .count();
     assert_eq!(eltero, 0, "a sor elmozdult a kattintásra");
-    // eltűnt csoport után a következő, rövidebb sor nem örökli a görgetést
-    kezelo.csoportok = vec![csoport(vec![
-        PathBuf::from("ujegyik.jpg"),
-        PathBuf::from("ujmasik.jpg"),
-    ])];
+    // eltűnt csoport után a következő, ugyancsak hosszú sor az első képénél kezdődik
+    let uj_utak = (0..16).map(|i| PathBuf::from(format!("uj{i:02}.jpg")));
+    kezelo.csoportok = vec![csoport(uj_utak.collect())];
     kezelo.slint_csoportok_frissit(&app);
-    let uj = rajz(&ablak);
-    let hatter = uj[205 * 1000 + 200];
-    let lathato = (220..300)
-        .flat_map(|y| (185..400).map(move |x| y * 1000 + x))
-        .filter(|&i| uj[i] != hatter)
-        .count();
-    assert!(lathato > 100, "a rövidebb sor üresnek látszik: {lathato}");
+    rajz(&ablak);
+    esemenyt(230.0, 0);
+    esemenyt(230.0, 2);
+    let Some(super::DuplikatumEsemeny::Megtartando(ci, ki)) = kezelo.kovetkezo_esemeny() else {
+        return Err("az új soron a kattintás nem választott képet".to_owned());
+    };
+    assert_eq!((ci, ki), (0, 0), "az új sor örökölte az előző görgetését");
     Ok(())
 }
