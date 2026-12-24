@@ -169,19 +169,20 @@ fn rgb_komponensek(rgb: u32) -> [f32; 3] {
     ]
 }
 
-/// Szövegblokk kirajzolása és mérése; üres vagy rajzolatlan állapotnál `kep: None`.
-pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
-    let Some(ttf) = TtfForras::betolt(p.betu_bajtok, p.subfont) else {
-        return RendereltSzoveg {
-            kep: None,
-            eltolas_x: 0,
-            eltolas_y: 0,
-            doboz_szel: 0.0,
-            doboz_mag: p.betu_px * 1.2,
-            forgatott_szel: 0.0,
-            forgatott_mag: p.betu_px * 1.2,
-        };
-    };
+/// A sorok mért geometriája, a raszterizáláshoz és a találathoz közösen.
+struct Meres<'a> {
+    betu_px: f64,
+    skala: f64,
+    ascent: f64,
+    sor_magassag: f64,
+    sorok: Vec<&'a str>,
+    felkover_eltolas: f64,
+    sor_szelessegek: Vec<f64>,
+    doboz_szel: f64,
+    doboz_mag: f64,
+}
+
+fn meres<'a>(ttf: &TtfForras<'_>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
     let betu_px = p.betu_px.max(1.0);
     let skala = betu_px / f64::from(ttf.units_per_em());
     let (asc, desc, _, h_metrics) = ttf.metrikak();
@@ -191,10 +192,11 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
     let descent = -f64::from(desc) * skala;
     let sor_magassag = ascent.ceil() + descent.ceil();
 
-    let sorok: Vec<&str> = if p.tartalom.is_empty() {
+    let tartalom: &'a str = p.tartalom;
+    let sorok: Vec<&'a str> = if tartalom.is_empty() {
         vec![""]
     } else {
-        p.tartalom
+        tartalom
             .split('\n')
             .map(|s| s.strip_suffix('\r').unwrap_or(s))
             .collect()
@@ -219,6 +221,52 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
 
     let doboz_szel = sor_szelessegek.iter().copied().fold(0.0_f64, f64::max);
     let doboz_mag = sor_magassag * sorok.len() as f64;
+    Meres {
+        betu_px,
+        skala,
+        ascent,
+        sor_magassag,
+        sorok,
+        felkover_eltolas,
+        sor_szelessegek,
+        doboz_szel,
+        doboz_mag,
+    }
+}
+
+/// A szövegdoboz (elforgatás előtti) szélessége és magassága, raszterizálás nélkül.
+pub fn szoveg_meret(p: &SzovegRajzolasParam<'_>) -> (f64, f64) {
+    TtfForras::betolt(p.betu_bajtok, p.subfont).map_or((0.0, p.betu_px * 1.2), |ttf| {
+        let m = meres(&ttf, p);
+        (m.doboz_szel, m.doboz_mag)
+    })
+}
+
+/// Szövegblokk kirajzolása és mérése; üres vagy rajzolatlan állapotnál `kep: None`.
+pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
+    let Some(ttf) = TtfForras::betolt(p.betu_bajtok, p.subfont) else {
+        return RendereltSzoveg {
+            kep: None,
+            eltolas_x: 0,
+            eltolas_y: 0,
+            doboz_szel: 0.0,
+            doboz_mag: p.betu_px * 1.2,
+            forgatott_szel: 0.0,
+            forgatott_mag: p.betu_px * 1.2,
+        };
+    };
+    let (_, _, _, h_metrics) = ttf.metrikak();
+    let Meres {
+        betu_px,
+        skala,
+        ascent,
+        sor_magassag,
+        sorok,
+        felkover_eltolas,
+        sor_szelessegek,
+        doboz_szel,
+        doboz_mag,
+    } = meres(&ttf, p);
     let cos_t = p.forgatas.cos();
     let sin_t = p.forgatas.sin();
     let forgatott_szel = doboz_szel * cos_t.abs() + doboz_mag * sin_t.abs();

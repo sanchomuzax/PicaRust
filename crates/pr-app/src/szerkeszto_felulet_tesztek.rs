@@ -53,6 +53,8 @@ mod param_panel_zaro;
 mod retouch;
 #[path = "szerkeszto_szoveg_felulet_tesztek.rs"]
 mod szoveg;
+#[path = "szerkeszto_szoveg_725_tesztek.rs"]
+mod szoveg_725;
 #[path = "szerkeszto_szoveg_751_tesztek.rs"]
 mod szoveg_751;
 #[path = "szerkeszto_szoveg_751_javitas_tesztek.rs"]
