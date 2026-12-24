@@ -272,22 +272,32 @@ mod tesztek {
         (x / db, y / db)
     }
     #[test]
-    fn a_picasapy_merce_esetei_724() {
+    fn a_picasapy_merce_esetei_724() -> Result<(), String> {
+        let kep_be = |nev: &str| {
+            let ut = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/szoveg_rajz/");
+            image::open(format!("{ut}{nev}.png"))
+                .map(|k| k.to_rgb8())
+                .map_err(|h| format!("{nev}: {h}"))
+        };
         let ut = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/szoveg_rajz/");
-        let h = image::open(format!("{ut}hatter.png")).unwrap().to_rgb8();
-        let sorok = std::fs::read_to_string(format!("{ut}esetek.tsv")).unwrap();
+        let h = kep_be("hatter")?;
+        let sorok =
+            std::fs::read_to_string(format!("{ut}esetek.tsv")).map_err(|h| h.to_string())?;
         for sor in sorok.lines().skip(1) {
             let m: Vec<&str> = sor.split('\t').collect();
-            let n = |i: usize| m[i].parse::<f64>().unwrap();
+            let n = |i: usize| m[i].parse::<f64>().map_err(|h| format!("{sor}: {h}"));
             let sz = |i: usize| {
-                m[i].split(',')
-                    .fold(0xffu32, |a, v| (a << 8) | v.parse::<u32>().unwrap())
+                m[i].split(',').try_fold(0xffu32, |a, v| {
+                    v.parse::<u32>()
+                        .map(|v| (a << 8) | v)
+                        .map_err(|h| format!("{sor}: {h}"))
+                })
             };
-            let mut b = SzovegBlokk::uj(m[1].replace("\\n", "\n"), n(2), n(3));
-            (b.meret, b.forgatas, b.atlatszosag) = (n(4) / 360.0, n(5), n(14));
-            (b.kitolto_argb, b.korvonal_argb, b.korvonal_vastagsag) = (sz(6), sz(7), n(8) / 8.0);
+            let mut b = SzovegBlokk::uj(m[1].replace("\\n", "\n"), n(2)?, n(3)?);
+            (b.meret, b.forgatas, b.atlatszosag) = (n(4)? / 360.0, n(5)?, n(14)?);
+            (b.kitolto_argb, b.korvonal_argb, b.korvonal_vastagsag) = (sz(6)?, sz(7)?, n(8)? / 8.0);
             b.suly = if m[10] == "1" { 700 } else { 400 };
-            b.jelzok = (m[11] == "1") as u32 * 0x8 | (m[12] == "1") as u32;
+            b.jelzok = ((m[11] == "1") as u32 * 0x8) | (m[12] == "1") as u32;
             b.elrendezes = ([0, 1, 2][match m[13] {
                 "center" => 1,
                 "right" => 2,
@@ -295,7 +305,7 @@ mod tesztek {
             }] << 8)
                 | (m[9] != "1") as u32;
             let kep = felirat_rajzolas(&h, &[b]);
-            let v = image::open(format!("{ut}{}.png", m[0])).unwrap().to_rgb8();
+            let v = kep_be(m[0])?;
             // Mérés a felirat befoglaló területén, nem a teljes felületen.
             let (mut x0, mut y0, mut x1, mut y1, mut d) = (u32::MAX, u32::MAX, 0, 0, 0usize);
             for (x, y, p) in kep.enumerate_pixels() {
@@ -315,6 +325,12 @@ mod tesztek {
             );
             assert!(d * 20 <= t, "{} d={d}/{t}", m[0]);
         }
+        Ok(())
+    }
+    /// A legnagyobb és a legkisebb érték különbsége; üres sornál nulla.
+    fn kiterjedes(ertekek: impl Iterator<Item = u32> + Clone) -> u32 {
+        let min = ertekek.clone().min().unwrap_or(0);
+        ertekek.max().unwrap_or(0) - min
     }
     #[test]
     fn forgatott_felirat_fuggolegesen_all_724() {
@@ -327,8 +343,8 @@ mod tesztek {
             .filter(|(_, _, p)| p[0] > 128)
             .map(|(x, y, _)| (x, y))
             .collect();
-        let szel = p.iter().map(|p| p.0).max().unwrap() - p.iter().map(|p| p.0).min().unwrap();
-        let mag = p.iter().map(|p| p.1).max().unwrap() - p.iter().map(|p| p.1).min().unwrap();
+        let szel = kiterjedes(p.iter().map(|p| p.0));
+        let mag = kiterjedes(p.iter().map(|p| p.1));
         assert!(mag > szel, "szel={szel} mag={mag}");
         let kk: Vec<RgbImage> = [0, 1, 2]
             .iter()
