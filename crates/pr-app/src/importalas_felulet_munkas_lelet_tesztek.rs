@@ -364,3 +364,17 @@ fn a_datummappa_rogzitett_idozonaval_megegyezik_a_picasapyvel_777() -> Eredmeny 
     assert_eq!(futtat_zonaval(-18_000)?, ["2001-02-03", "2025-01-15"]);
     Ok(())
 }
+
+/// "Kilépés most" után a forrás egyik törléses módban sem törölhető (#777).
+#[test]
+fn megszakitott_import_nem_torol_forrast_777() -> Eredmeny {
+    let m = Mappa::uj("megszakitott-torles")?;
+    let a = m.0.join("a.jpg");
+    let masolt = [a.clone()];
+    for mod_ in [MasolasUtan::MasoltTorlese, MasolasUtan::MindTorlese] {
+        let k = kerelem(&m.0, mod_, vec![], vec![a.clone()]);
+        assert!(torlendo_forrasok(&k, true, &masolt).is_empty());
+        assert_eq!(torlendo_forrasok(&k, false, &masolt), &masolt);
+    }
+    Ok(())
+}

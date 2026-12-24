@@ -118,6 +118,18 @@ pub(super) fn atvisz_idozonaval(
     atvisz_belso(forras, kodolt, frissit, taken_at_override, idozona, false)
 }
 
+fn icc_szegmens(jelolo: u8, szegmens: &[u8]) -> bool {
+    jelolo == 0xE2 && szegmens.get(4..16) == Some(b"ICC_PROFILE\0")
+}
+
+/// Az első ICC-rész fejléce szerint RGB-képhez való-e a profil. A kimenet mindig RGB: a szürke
+/// vagy CMYK profil elszínezné.
+fn rgb_szinprofil(szegmensek: &[(u8, &[u8])]) -> bool {
+    szegmensek.iter().any(|(m, s)| {
+        icc_szegmens(*m, s) && s.get(16) == Some(&1) && s.get(34..38) == Some(b"RGB ")
+    })
+}
+
 fn atvisz_belso(
     forras: &Path,
     kodolt: Vec<u8>,
@@ -132,13 +144,11 @@ fn atvisz_belso(
     if !kodolt.starts_with(b"\xff\xd8") || !forras_bajt.starts_with(b"\xff\xd8") {
         return kodolt;
     }
-    let mut kimenet_szegmensek: Vec<Vec<u8>> = szegmensek(&forras_bajt)
+    let forras_szegmensek = szegmensek(&forras_bajt);
+    let icc_vel = icc_vel && rgb_szinprofil(&forras_szegmensek);
+    let mut kimenet_szegmensek: Vec<Vec<u8>> = forras_szegmensek
         .into_iter()
-        .filter(|(m, s)| {
-            *m == 0xE1
-                || *m == 0xED
-                || (icc_vel && *m == 0xE2 && s.get(4..16) == Some(b"ICC_PROFILE\0"))
-        })
+        .filter(|(m, s)| *m == 0xE1 || *m == 0xED || (icc_vel && icc_szegmens(*m, s)))
         .map(|(_, s)| s.to_vec())
         .collect();
 

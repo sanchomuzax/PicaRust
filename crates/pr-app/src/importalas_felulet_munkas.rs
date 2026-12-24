@@ -569,6 +569,21 @@ pub(crate) fn vegrehajt_importot(
     vegrehajt_importot_megszakithato(kerelem, esemeny_ki, &AtomicBool::new(false));
 }
 
+/// A másolás után törlendő források. Megszakított importnál egy sem: a PicasaPy is csak a teljes
+/// másolási ciklus után töröl.
+fn torlendo_forrasok<'a>(
+    kerelem: &'a ImportVegrehajtasiKerelem,
+    megszakitva: bool,
+    masolt_forrasok: &'a [PathBuf],
+) -> &'a [PathBuf] {
+    match kerelem.masolas_utan {
+        _ if megszakitva => &[],
+        MasolasUtan::Marad => &[],
+        MasolasUtan::MasoltTorlese => masolt_forrasok,
+        MasolasUtan::MindTorlese => &kerelem.torlendo_fajlok,
+    }
+}
+
 /// Ugyanaz, mint [`vegrehajt_importot`], de kilépési kérésre két fájl között tisztán leáll (#777).
 pub(crate) fn vegrehajt_importot_megszakithato(
     kerelem: &ImportVegrehajtasiKerelem,
@@ -660,12 +675,7 @@ pub(crate) fn vegrehajt_importot_megszakithato(
     }
 
     let megszakitva = megszakit.load(Ordering::Relaxed);
-    let torlendok: &[PathBuf] = match kerelem.masolas_utan {
-        MasolasUtan::Marad => &[],
-        MasolasUtan::MasoltTorlese => &masolt_forrasok,
-        MasolasUtan::MindTorlese if !megszakitva => &kerelem.torlendo_fajlok,
-        MasolasUtan::MindTorlese => &[],
-    };
+    let torlendok = torlendo_forrasok(kerelem, megszakitva, &masolt_forrasok);
     if kerelem.forras_torolheto && !torlendok.is_empty() {
         if hibas > 0 {
             // Bármelyik másolási hiba letiltja a teljes forrástörlést.

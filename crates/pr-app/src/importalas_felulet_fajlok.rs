@@ -536,6 +536,20 @@ mod tesztek {
 
     #[test]
     fn az_atmeretezett_jpeg_megorzi_az_icc_szinprofilt_777() -> Result<(), String> {
+        let (forras, kimenet) = atmeretezett_icc(b"RGB ")?;
+        assert_eq!(forras.len(), 2);
+        assert_eq!(kimenet, forras);
+        // a kimenet RGB, ezért a szürke és a CMYK profil nem kerülhet rá
+        assert!(atmeretezett_icc(b"GRAY")?.1.is_empty());
+        assert!(atmeretezett_icc(b"CMYK")?.1.is_empty());
+        Ok(())
+    }
+
+    type Szegmensek = Vec<Vec<u8>>;
+
+    /// Kétrészes, adott színterű profillal ellátott JPEG átméretezése: a forrás és a kimenet
+    /// ICC-szegmensei.
+    fn atmeretezett_icc(szinter: &[u8; 4]) -> Result<(Szegmensek, Szegmensek), String> {
         let mappa = Mappa::uj("atmeretez-icc")?;
         let forras = mappa.0.join("forras-icc.jpg");
         let cel_resz = mappa.0.join("cel-icc.resz");
@@ -552,7 +566,10 @@ mod tesztek {
         )
         .map_err(|e| e.to_string())?;
 
-        let icc_1 = app2_szegmens(b"ICC_PROFILE\0\x01\x02ELSO-RESZ");
+        let mut elso = b"ICC_PROFILE\0\x01\x02".to_vec();
+        elso.extend_from_slice(&[0; 16]);
+        elso.extend_from_slice(szinter);
+        let icc_1 = app2_szegmens(&elso);
         let icc_2 = app2_szegmens(b"ICC_PROFILE\0\x02\x02MASODIK-RESZ");
         let idegen_app2 = app2_szegmens(b"MPF\0EGYEB");
         let app0_vege = match nyers_jpg.get(2..6) {
@@ -572,12 +589,11 @@ mod tesztek {
         let dekodolt = image::load_from_memory(&kimenet).map_err(|e| e.to_string())?;
         assert_eq!((dekodolt.width(), dekodolt.height()), (200, 150));
 
-        let talalt_icc: Vec<&[u8]> = crate::exportalas::metaadat::szegmensek(&kimenet)
+        let talalt_icc = crate::exportalas::metaadat::szegmensek(&kimenet)
             .into_iter()
             .filter(|(m, seg)| *m == 0xE2 && seg.get(4..16) == Some(b"ICC_PROFILE\0"))
-            .map(|(_, seg)| seg)
+            .map(|(_, seg)| seg.to_vec())
             .collect();
-        assert_eq!(talalt_icc, vec![icc_1.as_slice(), icc_2.as_slice()]);
-        Ok(())
+        Ok((vec![icc_1, icc_2], talalt_icc))
     }
 }

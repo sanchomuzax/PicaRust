@@ -64,6 +64,8 @@ impl ImportalasBelso {
         if let Some((ref nagy_ut, ref alap)) = self.nagy_kep_alap {
             if nagy_ut == &ut {
                 self.nagy_kep = rgb_im_bol(&forgatott_rgb(alap, forgatas));
+                // a közben kért másik kép eredményét eldobjuk, ezért azt újra kell majd kérni
+                self.nagy_kep_kerve = None;
                 return;
             }
         }

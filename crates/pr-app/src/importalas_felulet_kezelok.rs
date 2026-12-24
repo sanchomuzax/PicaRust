@@ -165,8 +165,8 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
                 .set_bezaras_elotti_kerdes(false);
             let mut b = belso.borrow_mut();
             b.bezaras_import_utan = true;
-            let mod_ = b.panel.enter_gomb();
-            b.megerosites_mutat(mod_, &app);
+            // kilépés előtt a kijelöléstől függetlenül minden képet importál (PicasaPy)
+            b.megerosites_mutat(ImportMod::Mind, &app);
             b.tukroz(&app);
         });
     }

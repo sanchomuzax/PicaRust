@@ -177,6 +177,36 @@ fn forgatas_elore_vissza_lapozas_es_ujabb_forgatas_nagy_elonezete_777() -> Eredm
     Ok(())
 }
 
+/// Visszalapozás után a félbehagyott kép újra lekérődik, és nem az előző kép látszik a neve alatt.
+#[test]
+fn oda_vissza_lapozas_utan_a_masik_kep_a_sajat_kepet_mutatja_777() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("oda-vissza-lapozas")?;
+    let forras = tar.0.join("forras");
+    let cel = tar.0.join("cel");
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+    ment_jpg(&forras.join("a.jpg"), 640, 480, PIROS)?;
+    ment_jpg(&forras.join("b.jpg"), 640, 480, [30, 170, 60])?;
+    megnyit_forrassal(&mut proba, &forras, &cel, 2)?;
+    let nagy = |p: &crate::felulet::racs_tesztek::Proba| imp(p).get_nagy_kep().size().width > 144;
+    varj(&mut proba, "az első kép nagy előnézete", nagy)?;
+
+    imp(&proba).invoke_lapozas(1);
+    imp(&proba).invoke_lapozas(-1);
+    // a második kép kész dekódolása közben érkezik meg, és eldobódik
+    let veg = std::time::Instant::now() + std::time::Duration::from_millis(600);
+    varj(&mut proba, "a félbehagyott dekódolás", |_| {
+        std::time::Instant::now() > veg
+    })?;
+    imp(&proba).invoke_lapozas(1);
+    varj(&mut proba, "a második kép saját nagy előnézete", |p| {
+        nagy(p)
+            && imp(p).get_nagy_kep().to_rgb8().is_some_and(|k| {
+                let kozep = k.as_slice()[k.as_slice().len() / 2];
+                kozep.g > kozep.r + 60
+            })
+    })
+}
+
 /// Ha a forgatás megelőzi az első bélyegkép megérkezését, a lapozás után sem maradhat üres a
 /// nagy előnézet, és a kért forgatással kell megjelennie (#798/#777).
 #[test]
@@ -252,6 +282,14 @@ fn kilepes_most_bevarja_a_futo_importot_es_kiirja_az_init_777() -> Eredmeny {
     // Import indítása, majd azonnali Fájl > Kilépés -> "Kilépés most" és kilépési kör.
     utem_nelkul_kattint(&mut proba, OSSZES_IMPORTALASA);
     assert!(imp(&proba).get_importalas_fut(), "az import nem indult el");
+    // az első kép már a célban van, tehát a megszakítás másolás közben éri az importot
+    let veg = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !cel.join("Nyaralas").join("k00.jpg").is_file() {
+        if std::time::Instant::now() > veg {
+            return Err("az első kép nem készült el".to_owned());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
 
     proba
         .app
@@ -355,8 +393,21 @@ fn kilepes_elotti_import_kerdes_es_importalas_777() -> Eredmeny {
     let forras = tar.0.join("forras");
     let cel = tar.0.join("cel");
     fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
-    ment_jpg(&forras.join("b.jpg"), 240, 180, [40, 180, 90])?;
-    megnyit_forrassal(&mut proba, &forras, &cel, 1)?;
+    for (i, nev) in ["a.jpg", "b.jpg", "c.jpg"].iter().enumerate() {
+        ment_jpg(&forras.join(nev), 240, 180, [40 + i as u8 * 60, 180, 90])?;
+    }
+    megnyit_forrassal(&mut proba, &forras, &cel, 3)?;
+    // két kijelölt kép mellett is minden képet át kell másolnia
+    imp(&proba).invoke_kep_kattintva(0, false);
+    imp(&proba).invoke_kep_kattintva(1, true);
+    assert_eq!(
+        imp(&proba)
+            .get_kepek()
+            .iter()
+            .filter(|k| k.kijelolt)
+            .count(),
+        2
+    );
     let kilepesek = Rc::new(Cell::new(0usize));
     let szamlalo = Rc::clone(&kilepesek);
     crate::menusor_felulet::bekot_kilepessel(&proba.app, move || szamlalo.set(szamlalo.get() + 1));
@@ -370,6 +421,8 @@ fn kilepes_elotti_import_kerdes_es_importalas_777() -> Eredmeny {
         kilepesek.get() == 1
     })?;
     assert!(!imp(&proba).get_nyitva());
-    assert!(cel.join("Nyaralas").join("b.jpg").is_file());
+    for nev in ["a.jpg", "b.jpg", "c.jpg"] {
+        assert!(cel.join("Nyaralas").join(nev).is_file(), "hiányzik: {nev}");
+    }
     Ok(())
 }
