@@ -2,6 +2,7 @@
 // `SlideshowControls.qml` elrendezése, gombjai, feliratai és időzítői.
 
 import { MenuAllapot } from "menusor.slint";
+import { SzovegBlokkAdat } from "nezo_szerkeszto.slint";
 
 export global DiavetitesAllapot {
     in property <bool> nyitva;
@@ -30,6 +31,8 @@ export global DiavetitesAllapot {
     in-out property <float> nagyitas-ertek: 0;
 
     in property <image> kep;
+    // A dia mentett feliratblokkjai (#724), ahogy a nézőben.
+    in property <[SzovegBlokkAdat]> blokkok: [];
     in property <image> elozo-kep;
     in property <float> kep-opacitas: 1;
     in property <float> elozo-opacitas: 0;
@@ -295,6 +298,49 @@ export component DiavetitesReteg inherits Rectangle {
         image-fit: contain;
         opacity: DiavetitesAllapot.kep-opacitas;
     }
+
+
+    // A mentett felirat a dián is látszik (#724): ugyanaz a hely, méret és
+    // stílus, mint a nézőben, a festett képterülethez mérve.
+    for blokk in DiavetitesAllapot.blokkok: blokk-doboz := Rectangle {
+        property <length> festett-szel: root.kep-kijelzo.width > 0 ? root.kep-kijelzo.width * 1phx : root.kep-doboz-szel;
+        property <length> festett-mag: root.kep-kijelzo.width > 0 ? root.kep-kijelzo.height * 1phx : root.kep-doboz-mag;
+        property <length> betu: blokk.meret * self.festett-mag / 360;
+        property <color> szin: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
+        x: round(((root.width - self.festett-szel) / 2 + DiavetitesAllapot.kep-eltolas-x * root.width) / 1phx) * 1phx
+            + blokk.x * self.festett-szel
+            - (blokk.igazitas == 1 ? 160px : blokk.igazitas == 2 ? 320px : 0px);
+        y: round(((root.height - self.festett-mag) / 2) / 1phx) * 1phx + blokk.y * self.festett-mag;
+        width: 320px; height: self.betu * 1.4;
+        opacity: DiavetitesAllapot.kep-opacitas;
+        if blokk.felkover && !blokk.dolt: Text { x: 1px; width: parent.width; height: parent.height;
+            text: blokk.tartalom; font-family: blokk.betutipus;
+            font-size: parent.betu; color: parent.szin;
+            horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+        if !blokk.dolt: Text { width: parent.width; height: parent.height;
+            text: blokk.tartalom; font-family: blokk.betutipus;
+            font-size: parent.betu; color: parent.szin;
+            horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+        if blokk.dolt: Rectangle { width: parent.width; height: parent.height; clip: true;
+            for szelet in 8: szelet-sav := Rectangle { clip: true;
+                y: szelet * parent.height / 8; height: parent.height / 8 + 1px;
+                width: parent.width;
+                if blokk.felkover: Text { x: (7 - szelet) * blokk-doboz.betu * 0.03 + 1px;
+                    y: -szelet-sav.y; width: parent.width; height: blokk-doboz.betu * 1.4;
+                    text: blokk.tartalom; font-family: blokk.betutipus;
+                    font-size: blokk-doboz.betu; color: blokk-doboz.szin;
+                    horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+                Text { x: (7 - szelet) * blokk-doboz.betu * 0.03;
+                    y: -szelet-sav.y; width: parent.width; height: blokk-doboz.betu * 1.4;
+                    text: blokk.tartalom; font-family: blokk.betutipus;
+                    font-size: blokk-doboz.betu; color: blokk-doboz.szin;
+                    horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; } } }
+        if blokk.alahuzott: Rectangle {
+            property <length> szel: blokk.tartalom.character-count * parent.betu * 0.55;
+            x: blokk.igazitas == 1 ? (320px - self.szel) / 2
+                : blokk.igazitas == 2 ? 320px - self.szel : 0px;
+            y: parent.betu * 1.15; width: self.szel;
+            height: max(1px, parent.betu / 12); background: parent.szin; } }
 
     // Teljes képfelületi egérmozgás-figyelő, kattintás és felső 14 px-es sáv (`SlideshowControls.qml:17-84`)
     TouchArea {

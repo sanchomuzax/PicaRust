@@ -18,7 +18,7 @@ use super::probapad::{Proba, MAGAS, SZELES};
 use crate::diavetites::ATMENETEK;
 use crate::diavetites_felulet::{bekot, DiavetitesKezelo};
 use crate::feladat::Sorban;
-use crate::munkasok::Eredmeny;
+use crate::munkasok::{Eredmeny, SzovegBetoltes};
 use crate::racsmodell::Allapot;
 use crate::tipusok::{Foto, Mappa};
 use crate::{DiavetitesAllapot, MappaElem};
@@ -671,5 +671,46 @@ fn a_diavetites_kepernyokepe_a_picasapy_feluletevel_egyezik() -> Result<(), Stri
     }
 
     let _ = std::fs::remove_dir_all(&alap);
+    Ok(())
+}
+
+/// A mentett felirat a dián is látszik (#724), és a következő,
+/// felirat nélküli dián eltűnik. Valódi billentyű indítja és lépteti.
+#[test]
+fn a_mentett_felirat_a_diavetitesten_is_latszik() -> Result<(), String> {
+    let pad = DiaPad::uj(3)?;
+    let mut blokk = pr_render::lanc::szoveg::SzovegBlokk::uj("Nyári emlék".to_owned(), 0.3, 0.1);
+    blokk.meret = 96.0 / 360.0;
+    pad.kezelo.borrow_mut().szoveg_erkezett(
+        &pad.proba.app,
+        &PathBuf::from("keptar/nyar/kep-0.png"),
+        SzovegBetoltes {
+            blokkok: vec![blokk],
+            aktiv: true,
+            hibas: false,
+            felirat: String::new(),
+        },
+    );
+    let feher = |kep: &[Rgb8Pixel]| {
+        (0..250)
+            .flat_map(|y| (300..750).map(move |x| (x, y)))
+            .filter(|(x, y)| {
+                let p = kep[y * SZELES + x];
+                p.r > 240 && p.g > 240 && p.b > 240
+            })
+            .count()
+    };
+    pad.gyors_billentyu("Ctrl+4")?;
+    pad.pumpal_kepeket();
+    let elso = feher(&pad.var());
+    assert!(elso > 200, "a felirat fehér képpontjai: {elso}");
+    pad.gyors_billentyu("Right")?;
+    pad.pumpal_kepeket();
+    let _ = pad.var();
+    let masodik = feher(&pad.var());
+    assert!(
+        masodik < 50,
+        "felirat nélküli dián fehér képpont: {masodik}"
+    );
     Ok(())
 }

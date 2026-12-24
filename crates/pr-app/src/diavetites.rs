@@ -1,7 +1,7 @@
 //! A diavetítés felületfüggetlen modellje (#403), a PicasaPy `SlideshowView.qml`,
 //! `slideshow_transition.py` és `slideshow_label_card.py` viselkedése szerint.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use pr_thumbs::belyegkep::Pixelek;
 
@@ -455,3 +455,61 @@ impl DiavetitesModell {
 #[cfg(test)]
 #[path = "diavetites_tesztek.rs"]
 mod tesztek;
+
+/// A dia mentett feliratblokkjai az ini-ből; olvashatatlan ini-nél üres (#724).
+/// Háttérszálról hívható, a dia képével együtt érkezik.
+pub(crate) fn dia_szoveg(ut: &Path) -> crate::munkasok::SzovegBetoltes {
+    use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegErtek};
+    let mut b = crate::munkasok::SzovegBetoltes {
+        blokkok: Vec::new(),
+        aktiv: false,
+        hibas: false,
+        felirat: String::new(),
+    };
+    let Some((mappa, nev)) = ut.parent().zip(ut.file_name()) else {
+        return b;
+    };
+    let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")) else {
+        b.hibas = true;
+        return b;
+    };
+    let Some(szakasz) = dokumentum.section(&nev.to_string_lossy()) else {
+        return b;
+    };
+    match szakasz.get("text").map(SzovegErtek::ertelmez) {
+        Some(SzovegErtek::Blokkok(blokkok)) => b.blokkok = blokkok,
+        Some(SzovegErtek::Hibas(_)) => b.hibas = true,
+        None => {}
+    }
+    b.aktiv = aktiv_ertelmezese(szakasz.get("textactive"));
+    b.felirat = szakasz.get("caption").unwrap_or_default().to_owned();
+    b
+}
+
+/// A mentett blokkok felületi adata, ahogy a nézőben (#724).
+pub(crate) fn blokk_adatok(
+    betoltes: &crate::munkasok::SzovegBetoltes,
+) -> Vec<crate::SzovegBlokkAdat> {
+    if !betoltes.aktiv {
+        return Vec::new();
+    }
+    let szin = |rgb: u32| slint::Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+    betoltes
+        .blokkok
+        .iter()
+        .map(|blokk| crate::SzovegBlokkAdat {
+            tartalom: blokk.tartalom.clone().into(),
+            betutipus: blokk.rajzolt_betutipus().into(),
+            x: blokk.x as f32,
+            y: blokk.y as f32,
+            meret: (blokk.meret * 360.0) as f32,
+            felkover: blokk.felkover(),
+            dolt: blokk.dolt(),
+            alahuzott: blokk.alahuzott(),
+            igazitas: blokk.igazitas() as i32,
+            kitolto: szin(blokk.kitolto_argb & 0xff_ffff),
+            korvonal: szin(blokk.korvonal_argb & 0xff_ffff),
+            csak_korvonal: blokk.elrendezes & 0xff == 1,
+        })
+        .collect()
+}
