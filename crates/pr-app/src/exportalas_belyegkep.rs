@@ -2,8 +2,10 @@
 //! szerint: mindkét oldal > 300 esetén 160 px-es (8-ra kerekített) előfelezett +
 //! fixpontos Lanczos-3 kép, q85..q10 minőség-visszalépéssel.
 
-use image::codecs::jpeg::JpegEncoder;
 use image::RgbImage;
+
+#[path = "exportalas_jpeg420.rs"]
+mod jpeg420;
 
 /// A bélyegkép küszöbe: mindkét kimeneti oldal ennél szigorúan nagyobb.
 pub(super) const KUSZOB: u32 = 300;
@@ -50,13 +52,9 @@ pub(crate) fn kicsinyitett(mut kep: RgbImage) -> RgbImage {
     lanczos3_meretez(&kep, cel_szel, cel_mag)
 }
 
-/// A kicsinyített bélyegkép JPEG-kódolása a megadott minőséggel.
+/// A kicsinyített bélyegkép JPEG-kódolása a megadott minőséggel (4:2:0, optimalizált Huffman).
 pub(super) fn kodol_belyegkep(kep: &RgbImage, minoseg: u8) -> Option<Vec<u8>> {
-    let mut puffer = Vec::new();
-    JpegEncoder::new_with_quality(&mut puffer, minoseg)
-        .encode_image(kep)
-        .ok()?;
-    Some(puffer)
+    jpeg420::kodol_420(kep, minoseg)
 }
 
 fn felez(kep: &RgbImage) -> RgbImage {

@@ -20,7 +20,8 @@ use crate::felulet::Kezelo;
 use crate::munkasok::{self, Eredmeny, Munka};
 use crate::{naplo, AppWindow, DiavetitesAllapot, IdorendAllapot};
 
-const VARAKOZAS: Duration = Duration::from_secs(15);
+// a terhelt windowsos CI-gépen 15 másodperc kevés volt az induló képtárhoz
+const VARAKOZAS: Duration = Duration::from_secs(60);
 
 /// A PicasaPy felületi referenciájának mappája, környezeti felülírással.
 #[cfg(test)]

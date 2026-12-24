@@ -683,3 +683,62 @@ fn a_huzas_celsora_a_picasapy_kepevel_egyezik() -> Eredmeny {
 
 #[path = "athelyezes_uj_mappa_felulet_tesztek.rs"]
 mod uj_mappa;
+
+/// #787: a kézi dátum a könyvtárindexből a párbeszéd Exportálás gombján és a háttérszálon át
+/// az exportált fájlig ér.
+#[test]
+fn az_export_a_kezi_datumot_az_indextol_az_exportalt_fajlig_viszi_787() -> Eredmeny {
+    let tar = Tar::uj("export-kezi-datum")?;
+    let forras = tar.mappa("forras")?;
+    let gyorstar = tar.mappa("gyorstar")?;
+    let cel = tar.mappa("cel")?;
+    let foto = forras.join("foto.jpg");
+    image::RgbImage::from_pixel(64, 48, image::Rgb([10, 200, 30]))
+        .save(&foto)
+        .map_err(|e| e.to_string())?;
+    let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
+    let mut index = pr_index::Index::megnyit(&index_ut).map_err(|e| e.to_string())?;
+    index
+        .frissit(&[pr_scan::Mappa {
+            ut: forras.clone(),
+            nev: "forras".to_owned(),
+            fotok: vec![pr_scan::Foto {
+                ut: foto.clone(),
+                meret: 100,
+                mtime_ns: 200,
+            }],
+        }])
+        .map_err(|e| e.to_string())?;
+    let beirt = index
+        .videodatumokat_beir(&[(foto.clone(), "2024-11-12T13:14:15".to_owned())])
+        .map_err(|e| e.to_string())?;
+    assert_eq!(beirt, 1);
+    drop(index);
+
+    let mut proba = Proba::uj_gyorstarral(680, gyorstar)?;
+    let f = proba.app.global::<AthelyezesAllapot>();
+    f.set_export_hely(cel.to_string_lossy().into_owned().into());
+    f.set_export_nev("".into());
+    f.set_export_atmeretez(false);
+    f.set_export_minoseg(0);
+    f.set_export_sorszamozas(false);
+    proba.kezelo.athelyezes.szakasz = Szakasz::Exportalas(vec![foto]);
+    proba
+        .kezelo
+        .athelyezes
+        .export_valasz(&proba.app, 1, proba.kezelo.gyorstar.as_deref());
+    let hatarido = Instant::now() + Duration::from_secs(20);
+    while !matches!(proba.kezelo.athelyezes.szakasz, Szakasz::Lezaras) {
+        if Instant::now() > hatarido {
+            return Err("az export nem fejeződött be".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        proba.kezelo.utem(&proba.app);
+    }
+    let ki = fs::read(cel.join("foto.jpg")).map_err(|e| e.to_string())?;
+    assert!(
+        ki.windows(19).any(|w| w == b"2024:11:12 13:14:15"),
+        "az exportált fájlban az index kézi dátuma legyen"
+    );
+    Ok(())
+}

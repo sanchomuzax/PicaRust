@@ -20,6 +20,8 @@ export global VorosszemAllapot {
     in-out property <bool> alaphelyzet-uzenet: false;
     in-out property <bool> keretek-rejtve: false;
     in-out property <bool> figyelmeztetes: false;
+    // a görgethető keret mért magassága, a próba közvetlenül ellenőrzi (#800)
+    in-out property <length> keret-magassag;
     callback huzas-vege(float, float, float, float);
     callback keret-kattintas(float, float);
 }
@@ -242,8 +244,10 @@ export component VorosszemPanel inherits Rectangle {
     }
 }
 
-// A panel vágott, görgethető kerete: a fülsáv aljától a hisztogramdoboz tetejéig tart, így a
-// hosszabb szövegállapot gombjai nem a doboz alá kerülnek, hanem az egérkerékkel érhetők el.
+// A panel vágott, görgethető kerete: a fülsáv aljától a Visszavonás sor helyére tart, a
+// hisztogramdoboz helyét nem tartja fenn (#800). A hosszabb szövegállapot alsó gombjai a
+// doboz mögött állnak, és a dobozon át kattinthatók; ami a kereten túl van, egérkerékkel
+// hozható be.
 export component VorosszemKeret inherits Flickable {
     in property <bool> aktiv;
     callback esemeny(string, float);
@@ -256,7 +260,10 @@ export component VorosszemKeret inherits Flickable {
     changed viewport-height => {
         self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
     }
+    // a changed a kezdeti értékre nem fut le, ezért megnyitáskor is át kell adni
+    init => { VorosszemAllapot.keret-magassag = root.height; }
     changed height => {
+        VorosszemAllapot.keret-magassag = root.height;
         self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
     }
     // az eszköz minden megnyitása a panel tetejéről indul
