@@ -53,6 +53,7 @@ mod szin_mru;
 mod vagas_arany_felulet;
 pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa, foto_video_e};
 pub(super) use filmszalag::{filmszalag_tartalmazza, helyettes_frissites as filmszalag_frissites};
+pub(super) use nezo_vagas_felulet::vorosszem_szinkron;
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
 impl Kezelo {
@@ -365,7 +366,7 @@ pub(super) fn bekot_visszahivasok(
     app.on_nezo_filmszalag_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
         let Ok(id) = usize::try_from(id) else { return };
-        if !app.get_nezo_nyitva() || !filmszalag_tartalmazza(&app, id) {
+        if !app.get_nezo_nyitva() {
             return;
         }
         let allapot = a.borrow();

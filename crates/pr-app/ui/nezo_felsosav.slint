@@ -243,14 +243,43 @@ export component PhotoViewerTopBar inherits Rectangle {
                     background: #00000000;
                 }
             }
-        cella-eger := TouchArea {
-            enabled: cell.id >= 0;
-            clicked => { root.filmszalag-kep-megnyitva(cell.id); }
+            if filmszalag-eger.pressed && filmszalag-eger.fogott-index == idx && cell.id >= 0
+                && filmszalag-eger.fogott-id == cell.id: Rectangle {
+                x: 0px; y: 0px; width: 28px; height: 28px;
+                background: #00000026;
+            }
         }
-        if cella-eger.pressed: Rectangle {
-            x: 0px; y: 0px; width: 28px; height: 28px;
-            background: #00000026;
-        }
+        // Egy egérterület az egész sorra. Ha a sor lenyomás közben elcsúszik, a koppintás elvész,
+        // ahogy a futó PicasaPy-ban mérve; a közben megérkező bélyegkép viszont nem zavarja (#715).
+        filmszalag-eger := TouchArea {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            property <int> fogott-id: -1;
+            property <int> fogott-index: -1;
+
+            function cella-a-pontban() -> int {
+                let idx = floor(self.mouse-x / 31px);
+                return idx >= 0 && idx < root.filmszalag.length
+                    && self.mouse-y >= 0px && self.mouse-y < 28px ? idx : -1;
+            }
+
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    self.fogott-index = self.cella-a-pontban();
+                    self.fogott-id = self.fogott-index >= 0
+                        ? root.filmszalag[self.fogott-index].id : -1;
+                } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                    let id = self.fogott-id;
+                    let idx = self.cella-a-pontban();
+                    if (id >= 0 && idx >= 0 && idx == self.fogott-index && root.filmszalag[idx].id == id) {
+                        root.filmszalag-kep-megnyitva(id);
+                    }
+                    self.fogott-id = -1;
+                    self.fogott-index = -1;
+                } else if (event.kind == PointerEventKind.cancel) {
+                    self.fogott-id = -1;
+                    self.fogott-index = -1;
+                }
+            }
         }
     }
 
