@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.89.0] - 2026-12-24
+
+- Alacsony ablakban a Finomhangolás és a Retusálás vezérlői nem csúsznak a hisztogramdoboz alá, a Retusálás gombjai az egérkerékkel érhetők el. (#691)
+
 ## [0.88.1] - 2026-12-24
 
 - Az importálás nagy előnézete akkor sem tűnik el forgatáskor, ha a nagy kép még nem készült el. (#685)
