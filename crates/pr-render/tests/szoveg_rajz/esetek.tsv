@@ -1,0 +1,15 @@
+nev	tartalom	x	y	meret	forgatas	kitolto	korvonal	vastagsag	kitoltve	felkover	dolt	alahuzott	igazitas	atlatszosag
+bal	Nyári emlék	0.1	0.1	48.0	0.0	255,255,255	0,0,0	0	1	0	0	0	left	1.0
+kozep	Nyári emlék	0.5	0.4	48.0	0.0	255,255,255	0,0,0	0	1	0	0	0	center	1.0
+jobb	Nyári emlék	0.95	0.6	48.0	0.0	255,255,255	0,0,0	0	1	0	0	0	right	1.0
+nagy	Nyári emlék	0.1	0.1	96.0	0.0	255,255,255	0,0,0	0	1	0	0	0	left	1.0
+kicsi	Nyári emlék	0.1	0.1	12.0	0.0	255,220,40	0,0,0	0	1	0	0	0	left	1.0
+alahuzott	Nyári emlék	0.1	0.1	48.0	0.0	255,255,255	0,0,0	0	1	0	0	1	left	1.0
+felkover	Nyári emlék	0.1	0.1	48.0	0.0	255,255,255	0,0,0	0	1	1	0	0	left	1.0
+dolt	Nyári emlék	0.1	0.1	48.0	0.0	255,255,255	0,0,0	0	1	0	1	0	left	1.0
+korvonal	Nyári emlék	0.1	0.1	48.0	0.0	255,255,255	200,30,30	8	1	0	0	0	left	1.0
+csak-korvonal	Nyári emlék	0.1	0.1	48.0	0.0	255,255,255	255,0,0	4	0	0	0	0	left	1.0
+fuggoleges	Nyári emlék	0.1	0.1	48.0	1.5707963267948966	255,255,255	0,0,0	0	1	0	0	0	left	1.0
+ferde	Nyári emlék	0.1	0.3	48.0	0.3	255,255,255	0,0,0	0	1	0	0	0	left	1.0
+felig-atlatszo	Nyári emlék	0.1	0.1	48.0	0.0	255,255,255	0,0,0	0	1	0	0	0	left	0.5
+kilogo	Nyári emlék	0.7	0.8	48.0	0.0	255,255,255	0,0,0	0	1	0	0	0	left	1.0
