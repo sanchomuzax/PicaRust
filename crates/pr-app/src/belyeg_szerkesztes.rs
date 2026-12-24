@@ -393,3 +393,7 @@ pub(crate) fn indit_figyelo(figyelt: Weak<Szerkesztesek>, munkak: Arc<Sorban<Mun
 #[cfg(test)]
 #[path = "belyeg_szerkesztes_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "belyeg_felirat_813_tesztek.rs"]
+mod felirat_813;
