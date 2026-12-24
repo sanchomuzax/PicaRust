@@ -266,17 +266,27 @@ impl IniDocument {
 
     /// Új dokumentum, amelyben a `regi` szakasz a helyén, a soraival együtt az `uj` nevet kapja
     /// (PicasaPy `document.py`, `with_renamed_section`). Ha nincs ilyen szakasz, változatlan; az
-    /// `uj` néven korábban álló másik szakasz kiesik.
+    /// `uj` néven álló másik szakasz ütközést jelez, nem esik ki csendben. A saját szakasz
+    /// kis- és nagybetűs átírása nem ütközés.
     pub fn szakasz_atnevezve(&self, regi: &str, uj: &str) -> Result<Self, IniError> {
         let Some(index) = self.szakasz_indexe(regi) else {
             return Ok(self.clone());
         };
+        if self.szakasz_indexe(uj).is_some_and(|masik| masik != index) {
+            return Err(IniError::SectionCollision);
+        }
         let mut szakaszok = szakaszok_gyujtese(self);
         szakaszok[index].fejlec_szoveg = format!("[{uj}]");
-        if let Some(masik) = self.szakasz_indexe(uj).filter(|masik| *masik != index) {
-            szakaszok.remove(masik);
-        }
         dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
+    }
+
+    /// A `cel` néven álló, de nem a `forras` szakasszal azonos szakasz nélkül; ha nincs ilyen,
+    /// változatlan.
+    fn arva_nelkul(&self, forras: &str, cel: &str) -> Result<Self, IniError> {
+        match (self.szakasz_indexe(forras), self.szakasz_indexe(cel)) {
+            (Some(sajat), Some(arva)) if sajat != arva => self.szakasz_torolve(cel),
+            _ => Ok(self.clone()),
+        }
     }
 
     /// Új dokumentum a megnevezett szakasz nélkül; ha nincs ilyen, változatlan.
@@ -562,6 +572,19 @@ pub fn szakasz_atvitel_vagy_semmi(
 ) -> Result<bool, SzakaszHiba> {
     let cel_volt = cel_ini.is_file();
     let elotte = betolt_vagy_ures(cel_ini).map_err(SzakaszHiba::CelIras)?;
+    if forras_ini == cel_ini {
+        // a célnéven álló árva szakasz itt kiesik, mert a megőrzött eredetinek nincs hozzá fájlja
+        // (PicasaPy `original_ini.py`, `_dropped_stale`)
+        if elotte.section(forras_nev).is_none() {
+            return Ok(false);
+        }
+        dokumentum_frissit(cel_ini, true, |ini| {
+            ini.arva_nelkul(forras_nev, cel_nev)?
+                .szakasz_atnevezve(forras_nev, cel_nev)
+        })
+        .map_err(SzakaszHiba::CelIras)?;
+        return Ok(true);
+    }
     let eredmeny = szakasz_atvitel(forras_ini, cel_ini, forras_nev, cel_nev);
     if matches!(eredmeny, Err(SzakaszHiba::ForrasTorles(_))) {
         // a hívó a törlés hibáját kapja; ha a visszavétel is bukik, a szakasz a célban marad

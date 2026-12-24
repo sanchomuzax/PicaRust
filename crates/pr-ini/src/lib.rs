@@ -58,6 +58,7 @@ impl LineEnding {
 pub enum IniError {
     AllocationFailed,
     LengthOverflow,
+    SectionCollision,
 }
 
 impl fmt::Display for IniError {
@@ -65,6 +66,7 @@ impl fmt::Display for IniError {
         match self {
             Self::AllocationFailed => formatter.write_str("nem foglalható le az INI tárhelye"),
             Self::LengthOverflow => formatter.write_str("az INI mérete túl nagy"),
+            Self::SectionCollision => formatter.write_str("a cél szakasz már létezik"),
         }
     }
 }
