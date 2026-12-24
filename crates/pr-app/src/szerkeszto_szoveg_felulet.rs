@@ -1,12 +1,12 @@
-//! A Szöveg eszköz állapota és mentése (#597): a mentett blokkok
-//! betöltése, a piszkozat kezelése és az Alkalmaz ini-írása. A
-//! PicasaPy edit_controller_text_mixin.py viselkedését követi: a
-//! panel az első mentett blokkot jelöli ki, üres helyre kattintva új
-//! blokk készül, a Mégse és az Esc mindent elvet, a törlés csak
-//! Az Alkalmaz gombra íródik az inibe.
+//! A Szöveg eszköz állapota, rajzolása és mentése (#597, #751): a mentett
+//! blokkok betöltése, kattintásos kijelölése, piszkozatkezelés, színkerék/MRU,
+//! feliratátvétel rákérdezése, valamint az Alkalmaz ini-írása.
 
 use super::{Allapot, AppWindow, Szerkeszto, SzerkesztoMunkas};
+use crate::beallitas_tar::{BeallitasIro, KULCS_FELIRAT_ATVETEL_KIHAGYASA};
+use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::SzovegBetoltes;
+pub(crate) use crate::szoveg_betuk::{bekot_rajzolo, betutipusok_szinkron, utem};
 use crate::{SzovegAllapot, SzovegBlokkAdat};
 use pr_render::lanc::szoveg::{sorosit, SzovegBlokk, SzovegErtek, VALASZTHATO_BETUTIPUSOK};
 use slint::{Color, ComponentHandle, VecModel};
@@ -26,6 +26,7 @@ struct Piszkozat {
     x: f64,
     y: f64,
     meret: f64,
+    forgatas: f64,
     felkover: bool,
     dolt: bool,
     alahuzott: bool,
@@ -50,6 +51,7 @@ impl Default for Piszkozat {
             x: 0.3,
             y: 0.6,
             meret: 12.0,
+            forgatas: 0.0,
             felkover: false,
             dolt: false,
             alahuzott: false,
@@ -76,6 +78,7 @@ impl Piszkozat {
             x: blokk.x,
             y: blokk.y,
             meret: blokk.meret * 360.0,
+            forgatas: blokk.forgatas,
             felkover: blokk.felkover(),
             dolt: blokk.dolt(),
             alahuzott: blokk.alahuzott(),
@@ -84,7 +87,7 @@ impl Piszkozat {
             korvonal_rgb: blokk.korvonal_argb & 0xff_ffff,
             korvonal_vastagsag: blokk.korvonal_vastagsag,
             csak_korvonal: blokk.elrendezes & 0xff == 1,
-            atlatszosag: 1.0,
+            atlatszosag: blokk.atlatszosag,
             kijelolt: Some(index),
             van_hely: true,
             torolve: false,
@@ -106,9 +109,11 @@ impl Piszkozat {
         blokk.x = self.x;
         blokk.y = self.y;
         blokk.meret = self.meret / 360.0;
+        blokk.forgatas = self.forgatas;
         blokk.kitolto_argb = (blokk.kitolto_argb & 0xff00_0000) | self.kitolto_rgb;
         blokk.korvonal_argb = (blokk.korvonal_argb & 0xff00_0000) | self.korvonal_rgb;
         blokk.korvonal_vastagsag = self.korvonal_vastagsag;
+        blokk.atlatszosag = self.atlatszosag;
         blokk.stilus_beallitasa(
             self.felkover,
             self.dolt,
@@ -134,6 +139,8 @@ struct SzovegAllapotRust {
     piszkozat: Piszkozat,
     kezdeti: Piszkozat,
     fuggoben: Option<(PathBuf, u64, Vec<SzovegBlokk>)>,
+    iro: Option<Rc<BeallitasIro>>,
+    felirat_atvetel_kihagyva: bool,
 }
 
 thread_local! {
@@ -144,9 +151,111 @@ fn szin(rgb: u32) -> Color {
     Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
+fn rgb_hexbol(hex: &str) -> Option<u32> {
+    let tiszta = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
+    if tiszta.len() != 6 {
+        return None;
+    }
+    u32::from_str_radix(tiszta, 16).ok()
+}
+
+/// Az induló beállításokból érkező felirat-átvétel elnyomási jelzője.
+pub(crate) fn felirat_atvetel_kihagyva_beallit(app: &AppWindow, ertek: bool) {
+    let _ = app;
+    SZOVEG.with(|allapot| {
+        allapot.borrow_mut().felirat_atvetel_kihagyva = ertek;
+    });
+}
+
+fn szin_valasztasa(app: &AppWindow, korvonal: bool, hex: &str) {
+    let Some(rgb) = rgb_hexbol(hex) else {
+        return;
+    };
+    let iro = SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        if korvonal {
+            a.piszkozat.korvonal_rgb = rgb;
+        } else {
+            a.piszkozat.kitolto_rgb = rgb;
+        }
+        a.iro.clone()
+    });
+    super::super::szin_mru::frissit(app, hex, iro.as_deref());
+    let panel_nyitva = app.get_szerkeszto_allapot().aktiv_eszkoz == "text";
+    szinkron(app, panel_nyitva);
+}
+
+/// A színkerék, a legutóbbi színek és a felirat-átvétel megerősítésének bekötése.
+pub(super) fn bekot(app: &AppWindow, iro: Option<Rc<BeallitasIro>>) {
+    bekot_rajzolo(app);
+    SZOVEG.with(|allapot| {
+        allapot.borrow_mut().iro = iro;
+    });
+
+    let gyenge = app.as_weak();
+    app.global::<SzovegAllapot>()
+        .on_szin_valasztva(move |korvonal, hex| {
+            let Some(app) = gyenge.upgrade() else { return };
+            szin_valasztasa(&app, korvonal, hex.as_str());
+        });
+
+    let gyenge = app.as_weak();
+    app.global::<SzovegAllapot>()
+        .on_spektrum_valasztva(move |korvonal, x, y| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let hex = crate::effekt_szinpaletta::szin_at(x.max(0.0) as u32, y.max(0.0) as u32);
+            szin_valasztasa(&app, korvonal, &hex);
+        });
+
+    let gyenge = app.as_weak();
+    app.global::<SzovegAllapot>()
+        .on_felirat_megerositve(move |kihagy_ujra| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let (iro, van_hely) = SZOVEG.with(|allapot| {
+                let mut a = allapot.borrow_mut();
+                if kihagy_ujra {
+                    a.felirat_atvetel_kihagyva = true;
+                }
+                if !a.felirat.trim().is_empty() {
+                    a.piszkozat.tartalom = a.felirat.clone();
+                    a.piszkozat.van_hely = true;
+                    a.piszkozat.torolve = false;
+                }
+                (a.iro.clone(), a.piszkozat.van_hely)
+            });
+            if kihagy_ujra {
+                if let Some(iro) = iro {
+                    iro.ment(vec![(
+                        KULCS_FELIRAT_ATVETEL_KIHAGYASA,
+                        TaroltErtek::Logikai(true),
+                    )]);
+                }
+            }
+            let globalis = app.global::<SzovegAllapot>();
+            globalis.set_felirat_kerdes_nyitva(false);
+            szinkron(&app, true);
+            if van_hely {
+                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+            }
+        });
+
+    let gyenge = app.as_weak();
+    app.global::<SzovegAllapot>()
+        .on_felirat_elutasitva(move || {
+            let Some(app) = gyenge.upgrade() else { return };
+            let van_hely = SZOVEG.with(|allapot| allapot.borrow().piszkozat.van_hely);
+            let globalis = app.global::<SzovegAllapot>();
+            globalis.set_felirat_kerdes_nyitva(false);
+            if van_hely {
+                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+            }
+        });
+}
+
 /// A Rust állapot kiírása a felületre. A piszkozat csak nyitott
 /// panelnél vagy mentésre várva látszik, a mentett blokkok közül a
-/// kijelölt helyett a piszkozat rajzolódik.
+/// kijelölt helyett a piszkozat rajzolódik. Kikapcsolt feliratnál
+/// (`textactive=0`) a rejtett szövegek nyitott panelnél sem látszanak.
 fn szinkron(app: &AppWindow, panel_nyitva: bool) {
     SZOVEG.with(|allapot| {
         let a = allapot.borrow();
@@ -164,6 +273,7 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
         globalis.set_x(p.x as f32);
         globalis.set_y(p.y as f32);
         globalis.set_meret(p.meret.round() as i32);
+        globalis.set_forgatas(p.forgatas as f32);
         globalis.set_felkover(p.felkover);
         globalis.set_dolt(p.dolt);
         globalis.set_alahuzott(p.alahuzott);
@@ -181,7 +291,7 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
             .map(|(_, _, blokkok)| blokkok);
         let aktiv = a.aktiv || fuggo.is_some();
         let lathato: Vec<SzovegBlokkAdat> =
-            if ((p.torolve || p.regiek_torolve) && panel_nyitva) || (!aktiv && !panel_nyitva) {
+            if ((p.torolve || p.regiek_torolve) && panel_nyitva) || !aktiv {
                 Vec::new()
             } else {
                 fuggo
@@ -189,19 +299,23 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
                     .iter()
                     .enumerate()
                     .filter(|(index, _)| !(panel_nyitva && p.kijelolt == Some(*index)))
-                    .map(|(_, blokk)| SzovegBlokkAdat {
+                    .map(|(index, blokk)| SzovegBlokkAdat {
+                        index: index as i32,
                         tartalom: blokk.tartalom.clone().into(),
-                        betutipus: blokk.rajzolt_betutipus().into(),
+                        betutipus: blokk.betutipus.clone().into(),
                         x: blokk.x as f32,
                         y: blokk.y as f32,
                         meret: (blokk.meret * 360.0) as f32,
+                        forgatas: blokk.forgatas as f32,
                         felkover: blokk.felkover(),
                         dolt: blokk.dolt(),
                         alahuzott: blokk.alahuzott(),
                         igazitas: blokk.igazitas() as i32,
                         kitolto: szin(blokk.kitolto_argb & 0xff_ffff),
                         korvonal: szin(blokk.korvonal_argb & 0xff_ffff),
+                        korvonal_vastagsag: blokk.korvonal_vastagsag as f32,
                         csak_korvonal: blokk.elrendezes & 0xff == 1,
+                        atlatszosag: blokk.atlatszosag as f32,
                     })
                     .collect()
             };
@@ -223,37 +337,75 @@ pub(crate) fn nezett_betoltve(
 }
 
 /// A képnyitás háttérszála hozza a mentett blokkokat és a képaláírást.
-/// Más képre érkező válasz nem írja felül az aktuális állapotot.
+/// Azonos fotó fájlfigyelős újratöltésekor a nyitott panel piszkozata megmarad.
 pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
+    let panel_nyitva = app.get_szerkeszto_allapot().aktiv_eszkoz == "text";
     SZOVEG.with(|allapot| {
         let mut a = allapot.borrow_mut();
+        let azonos_foto = a.foto.as_deref() == Some(foto);
         let fuggoben = a.fuggoben.take();
         let sajat_fuggo = fuggoben
             .as_ref()
             .filter(|(ut, _, _)| ut.as_path() == foto)
             .map(|(_, _, blokkok)| blokkok.clone());
+        let uj_blokkok = sajat_fuggo.clone().unwrap_or(betoltes.blokkok);
+        let uj_aktiv = sajat_fuggo
+            .as_ref()
+            .map_or(betoltes.aktiv, |blokkok| !blokkok.is_empty());
+        if panel_nyitva && azonos_foto {
+            a.blokkok = uj_blokkok;
+            a.aktiv = uj_aktiv;
+            a.hibas = betoltes.hibas;
+            a.felirat = betoltes.felirat;
+            a.fuggoben = fuggoben;
+            if let Some(idx) = a.piszkozat.kijelolt {
+                if idx >= a.blokkok.len() {
+                    a.piszkozat.kijelolt = None;
+                }
+            }
+            return;
+        }
+        let mut piszkozat = Piszkozat::default();
+        if panel_nyitva && uj_aktiv {
+            if let Some(blokk) = uj_blokkok.first().filter(|b| !b.tartalom.is_empty()) {
+                piszkozat = Piszkozat::blokkbol(blokk, 0);
+            }
+        }
+        let kezdeti = piszkozat.clone();
         *a = SzovegAllapotRust {
             foto: Some(foto.to_path_buf()),
-            blokkok: sajat_fuggo.clone().unwrap_or(betoltes.blokkok),
-            aktiv: sajat_fuggo
-                .as_ref()
-                .map_or(betoltes.aktiv, |blokkok| !blokkok.is_empty()),
+            blokkok: uj_blokkok,
+            aktiv: uj_aktiv,
             hibas: betoltes.hibas,
             felirat: betoltes.felirat,
+            piszkozat,
+            kezdeti,
             fuggoben,
-            ..SzovegAllapotRust::default()
+            iro: a.iro.clone(),
+            felirat_atvetel_kihagyva: a.felirat_atvetel_kihagyva,
         };
     });
-    szinkron(app, false);
+    szinkron(app, panel_nyitva);
 }
 
 /// A néző bezárásakor a piszkozat és a betöltött blokkok is eldobódnak.
 pub(crate) fn kep_bezarva(app: &AppWindow) {
-    SZOVEG.with(|allapot| *allapot.borrow_mut() = SzovegAllapotRust::default());
+    SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        let iro = a.iro.clone();
+        let kihagyva = a.felirat_atvetel_kihagyva;
+        *a = SzovegAllapotRust {
+            iro,
+            felirat_atvetel_kihagyva: kihagyva,
+            ..SzovegAllapotRust::default()
+        };
+    });
+    app.global::<SzovegAllapot>()
+        .set_felirat_kerdes_nyitva(false);
     szinkron(app, false);
 }
 
-/// Sikeres ini-írás után a mentett jelző és a blokklista frissül.
+/// Sikeres ini-írás után a mentett jelző és a blokklista csak egyező fotónál frissül.
 pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sorszam: u64, sikeres: bool) {
     let panel_nyitva = app.get_szerkeszto_allapot().aktiv_eszkoz == "text";
     SZOVEG.with(|allapot| {
@@ -262,14 +414,16 @@ pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sorszam: u64, sikeres: b
             if fuggo_sorszam != sorszam {
                 a.fuggoben = Some((ut, fuggo_sorszam, blokkok));
             } else if ut == foto && sikeres {
-                a.aktiv = !blokkok.is_empty();
-                a.blokkok = blokkok;
-                if a.foto.as_deref() == Some(foto) && !panel_nyitva {
-                    a.piszkozat = match a.blokkok.first() {
-                        Some(blokk) => Piszkozat::blokkbol(blokk, 0),
-                        None => Piszkozat::default(),
-                    };
-                    a.kezdeti = a.piszkozat.clone();
+                if a.foto.as_deref() == Some(foto) {
+                    a.aktiv = !blokkok.is_empty();
+                    a.blokkok = blokkok;
+                    if !panel_nyitva {
+                        a.piszkozat = match a.blokkok.first() {
+                            Some(blokk) => Piszkozat::blokkbol(blokk, 0),
+                            None => Piszkozat::default(),
+                        };
+                        a.kezdeti = a.piszkozat.clone();
+                    }
                 }
             } else if ut == foto && !sikeres && a.foto.as_deref() == Some(foto) {
                 a.piszkozat = match a.blokkok.first() {
@@ -295,43 +449,63 @@ pub(super) fn esemeny(
     match muvelet {
         "text" => {
             let foto = allapot.borrow().fotok.get(id).map(|foto| foto.ut.clone());
-            SZOVEG.with(|allapot| {
+            let van_hely = SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 if a.foto != foto {
                     let fuggoben = a.fuggoben.take();
+                    let iro = a.iro.clone();
+                    let kihagyva = a.felirat_atvetel_kihagyva;
                     *a = SzovegAllapotRust {
                         foto,
                         fuggoben,
+                        iro,
+                        felirat_atvetel_kihagyva: kihagyva,
                         ..SzovegAllapotRust::default()
                     };
                 }
-                let forras = a
+                let sajat_fuggo = a
                     .fuggoben
                     .as_ref()
                     .filter(|(ut, _, _)| Some(ut.as_path()) == a.foto.as_deref())
-                    .map_or_else(|| a.blokkok.clone(), |(_, _, blokkok)| blokkok.clone());
-                a.piszkozat = match forras.first() {
-                    Some(blokk) if !blokk.tartalom.is_empty() => Piszkozat::blokkbol(blokk, 0),
-                    _ => Piszkozat::default(),
+                    .map(|(_, _, blokkok)| blokkok.clone());
+                let aktiv = a.aktiv || sajat_fuggo.is_some();
+                let forras = sajat_fuggo.unwrap_or_else(|| a.blokkok.clone());
+                a.piszkozat = if aktiv {
+                    match forras.first() {
+                        Some(blokk) if !blokk.tartalom.is_empty() => Piszkozat::blokkbol(blokk, 0),
+                        _ => Piszkozat::default(),
+                    }
+                } else {
+                    Piszkozat::default()
                 };
                 a.kezdeti = a.piszkozat.clone();
+                a.piszkozat.van_hely
             });
             let mut sz = szerkeszto.borrow_mut();
             sz.deritofeny_latogatas_lezar();
             sz.set_aktiv_eszkoz("text");
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             drop(sz);
-            szinkron(app, true);
+            betutipusok_szinkron(app);
             let globalis = app.global::<SzovegAllapot>();
-            globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+            globalis.set_szinvalaszto_nyitva(0);
+            globalis.set_felirat_kerdes_nyitva(false);
+            szinkron(app, true);
+            if van_hely {
+                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
+            }
             Some(false)
         }
         "text-lapozas" => {
             SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 let fuggoben = a.fuggoben.take();
+                let iro = a.iro.clone();
+                let kihagyva = a.felirat_atvetel_kihagyva;
                 *a = SzovegAllapotRust {
                     fuggoben,
+                    iro,
+                    felirat_atvetel_kihagyva: kihagyva,
                     ..SzovegAllapotRust::default()
                 };
             });
@@ -339,6 +513,9 @@ pub(super) fn esemeny(
             sz.set_aktiv_eszkoz("");
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             drop(sz);
+            let globalis = app.global::<SzovegAllapot>();
+            globalis.set_szinvalaszto_nyitva(0);
+            globalis.set_felirat_kerdes_nyitva(false);
             szinkron(app, false);
             Some(false)
         }
@@ -351,6 +528,9 @@ pub(super) fn esemeny(
             sz.set_aktiv_eszkoz("");
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             drop(sz);
+            let globalis = app.global::<SzovegAllapot>();
+            globalis.set_szinvalaszto_nyitva(0);
+            globalis.set_felirat_kerdes_nyitva(false);
             szinkron(app, false);
             Some(false)
         }
@@ -408,79 +588,124 @@ pub(super) fn esemeny(
                     })),
                 );
             }
+            let globalis = app.global::<SzovegAllapot>();
+            globalis.set_szinvalaszto_nyitva(0);
+            globalis.set_felirat_kerdes_nyitva(false);
             szinkron(app, false);
             Some(false)
         }
         _ if muvelet.starts_with("text-") => {
             let ertek = f64::from(ertek);
             let mut tartalom_valtozott = false;
-            SZOVEG.with(|allapot| {
+            let mut fokusz_kell = false;
+            let mut rakerdez = false;
+            let mut szin_hex: Option<String> = None;
+            let iro = SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 let felirat = a.felirat.clone();
-                let p = &mut a.piszkozat;
+                let aktiv = a.aktiv;
+                let kihagyva = a.felirat_atvetel_kihagyva;
                 match muvelet {
                     "text-hely-x" => {
+                        let p = &mut a.piszkozat;
                         if p.kijelolt.is_some() {
                             p.tartalom.clear();
                         }
                         p.kijelolt = None;
+                        p.forgatas = 0.0;
                         p.van_hely = true;
                         p.torolve = false;
                         p.x = ertek.clamp(0.0, 1.0);
                         tartalom_valtozott = true;
+                        fokusz_kell = true;
                     }
-                    "text-hely-y" => p.y = ertek.clamp(0.0, 1.0),
+                    "text-hely-y" => a.piszkozat.y = ertek.clamp(0.0, 1.0),
+                    "text-kijelol" => {
+                        let idx = ertek.max(0.0) as usize;
+                        if aktiv && !a.piszkozat.regiek_torolve {
+                            if let Some(blokk) = a.blokkok.get(idx).cloned() {
+                                a.piszkozat = Piszkozat::blokkbol(&blokk, idx);
+                                tartalom_valtozott = true;
+                                fokusz_kell = true;
+                            }
+                        }
+                    }
                     "text-betutipus" => {
-                        if let Some(nev) = VALASZTHATO_BETUTIPUSOK.get(ertek as usize) {
-                            p.betutipus = (*nev).to_owned();
-                            p.betutipus_valtozott = true;
+                        let nevek = crate::szoveg_betuk::csalad_nevek();
+                        if let Some(nev) = nevek.get(ertek.max(0.0) as usize) {
+                            a.piszkozat.betutipus = nev.clone();
+                            a.piszkozat.betutipus_valtozott = true;
                         }
                     }
                     "text-meret" => {
-                        p.meret = MERETEK
+                        a.piszkozat.meret = MERETEK
                             .iter()
-                            .min_by(|a, b| (*a - ertek).abs().total_cmp(&(*b - ertek).abs()))
+                            .min_by(|x, y| (*x - ertek).abs().total_cmp(&(*y - ertek).abs()))
                             .copied()
-                            .unwrap_or(12.0)
+                            .unwrap_or(12.0);
                     }
-                    "text-igazitas" => p.igazitas = ertek.clamp(0.0, 2.0) as u32,
-                    "text-kitolto-szin" => p.kitolto_rgb = ertek as u32,
-                    "text-korvonal-szin" => p.korvonal_rgb = ertek as u32,
-                    "text-korvonal-vastagsag" => p.korvonal_vastagsag = ertek.clamp(0.0, 1.0),
-                    "text-csak-korvonal" => p.csak_korvonal = ertek > 0.5,
-                    "text-atlatszosag" => p.atlatszosag = ertek.clamp(0.0, 1.0),
+                    "text-igazitas" => a.piszkozat.igazitas = ertek.clamp(0.0, 2.0) as u32,
+                    "text-kitolto-szin" => {
+                        let rgb = ertek as u32 & 0xff_ffff;
+                        a.piszkozat.kitolto_rgb = rgb;
+                        szin_hex = Some(format!("#{rgb:06x}"));
+                    }
+                    "text-korvonal-szin" => {
+                        let rgb = ertek as u32 & 0xff_ffff;
+                        a.piszkozat.korvonal_rgb = rgb;
+                        szin_hex = Some(format!("#{rgb:06x}"));
+                    }
+                    "text-korvonal-vastagsag" => {
+                        a.piszkozat.korvonal_vastagsag = ertek.clamp(0.0, 1.0);
+                    }
+                    "text-csak-korvonal" => a.piszkozat.csak_korvonal = ertek > 0.5,
+                    "text-atlatszosag" => a.piszkozat.atlatszosag = ertek.clamp(0.0, 1.0),
                     "text-torles" => {
+                        let p = &mut a.piszkozat;
                         p.regiek_torolve = true;
                         p.torolve = true;
                         p.tartalom.clear();
                         p.van_hely = false;
                         p.kijelolt = None;
+                        p.forgatas = 0.0;
                     }
                     "text-felirat" => {
                         if !felirat.trim().is_empty() {
-                            p.tartalom = felirat;
-                            p.van_hely = true;
-                            p.torolve = false;
-                            tartalom_valtozott = true;
+                            let p = &mut a.piszkozat;
+                            if p.tartalom.is_empty() || kihagyva {
+                                p.tartalom = felirat;
+                                p.van_hely = true;
+                                p.torolve = false;
+                                tartalom_valtozott = true;
+                                fokusz_kell = true;
+                            } else {
+                                rakerdez = true;
+                            }
                         }
                     }
                     "text-stilus" => match ertek as i32 {
-                        0 => p.felkover = !p.felkover,
-                        1 => p.dolt = !p.dolt,
-                        _ => p.alahuzott = !p.alahuzott,
+                        0 => a.piszkozat.felkover = !a.piszkozat.felkover,
+                        1 => a.piszkozat.dolt = !a.piszkozat.dolt,
+                        _ => a.piszkozat.alahuzott = !a.piszkozat.alahuzott,
                     },
                     _ => {
                         if let Some(tartalom) = muvelet.strip_prefix("text-tartalom:") {
-                            p.tartalom = tartalom.to_owned();
-                            if !tartalom.is_empty() {
-                                p.torolve = false;
-                                p.van_hely = true;
+                            let p = &mut a.piszkozat;
+                            if p.van_hely {
+                                p.tartalom = tartalom.to_owned();
                             }
                         }
                     }
                 }
+                a.iro.clone()
             });
-            if muvelet.starts_with("text-tartalom:") {
+            if let Some(hex) = szin_hex {
+                super::super::szin_mru::frissit(app, &hex, iro.as_deref());
+            }
+            if rakerdez {
+                app.global::<SzovegAllapot>()
+                    .set_felirat_kerdes_nyitva(true);
+            } else if muvelet.starts_with("text-tartalom:") {
                 // A gépelés közben csak az Alkalmaz engedélye frissül, a
                 // mező tartalmát nem írjuk vissza, hogy a kurzor maradjon.
                 let alkalmazhato = SZOVEG.with(|allapot| {
@@ -490,6 +715,10 @@ pub(super) fn esemeny(
                 app.global::<SzovegAllapot>().set_alkalmazhato(alkalmazhato);
             } else if tartalom_valtozott || muvelet != "text-hely-y" {
                 szinkron(app, true);
+            }
+            if fokusz_kell {
+                let globalis = app.global::<SzovegAllapot>();
+                globalis.set_fokusz_kerelem(globalis.get_fokusz_kerelem() + 1);
             }
             Some(false)
         }

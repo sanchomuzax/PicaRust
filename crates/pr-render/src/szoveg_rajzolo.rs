@@ -1,0 +1,413 @@
+//! Szövegraszterező memóriából: kitöltés, körvonal, csak körvonal,
+//! félkövér, dőlt, mért aláhúzás, többsoros igazítás, forgatás és
+//! átlátszóság (#751). A csomag nem végez lemezműveletet.
+
+use super::szoveg_betu_ttf::TtfForras;
+pub use super::szoveg_betu_ttf::{ttf_betuk_adat, BetuAdat};
+use image::{Rgba, RgbaImage};
+
+const MAX_KEP_OLDAL: u32 = 4096;
+const AL_SOROK: usize = 4;
+
+/// Szöveg rajzolási paraméterei memóriában lévő betűfájlhoz.
+pub struct SzovegRajzolasParam<'a> {
+    pub tartalom: &'a str,
+    pub betu_bajtok: &'a [u8],
+    pub subfont: u32,
+    pub betu_px: f64,
+    pub szintetikus_felkover: bool,
+    pub szintetikus_dolt: bool,
+    pub alahuzott: bool,
+    pub igazitas: u32,
+    pub kitolto_rgb: u32,
+    pub korvonal_rgb: u32,
+    pub korvonal_vastagsag: f64,
+    pub csak_korvonal: bool,
+    pub atlatszosag: f64,
+    pub forgatas: f64,
+}
+
+/// Kirenderelt szövegkép és az eredeti szövegdoboz mért geometriája.
+pub struct RendereltSzoveg {
+    pub kep: Option<RgbaImage>,
+    pub eltolas_x: i32,
+    pub eltolas_y: i32,
+    pub doboz_szel: f64,
+    pub doboz_mag: f64,
+    pub forgatott_szel: f64,
+    pub forgatott_mag: f64,
+}
+
+fn sokszog_kitoltes(sokszogek: &[Vec<(f64, f64)>], szel: usize, mag: usize) -> Vec<f32> {
+    let mut alfa = vec![0.0_f32; szel * mag];
+    let mut metszesek: Vec<(f64, i32)> = Vec::new();
+    for y in 0..mag {
+        for sub in 0..AL_SOROK {
+            let sy = y as f64 + (sub as f64 + 0.5) / AL_SOROK as f64;
+            metszesek.clear();
+            for poli in sokszogek {
+                let n = poli.len();
+                if n < 3 {
+                    continue;
+                }
+                for i in 0..n {
+                    let (x0, y0) = poli[i];
+                    let (x1, y1) = poli[(i + 1) % n];
+                    if (y0 <= sy && y1 > sy) || (y1 <= sy && y0 > sy) {
+                        let mx = x0 + (sy - y0) * (x1 - x0) / (y1 - y0);
+                        let irany = if y1 > y0 { 1 } else { -1 };
+                        metszesek.push((mx, irany));
+                    }
+                }
+            }
+            if metszesek.is_empty() {
+                continue;
+            }
+            metszesek.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut kanyar = 0_i32;
+            let mut szakasz_kezdet = 0.0_f64;
+            for &(mx, irany) in &metszesek {
+                let volt_bent = kanyar != 0;
+                kanyar += irany;
+                let most_bent = kanyar != 0;
+                if !volt_bent && most_bent {
+                    szakasz_kezdet = mx;
+                } else if volt_bent && !most_bent && mx > szakasz_kezdet {
+                    fedezet_hozzaad(
+                        &mut alfa[y * szel..(y + 1) * szel],
+                        szel,
+                        szakasz_kezdet,
+                        mx,
+                        1.0 / AL_SOROK as f32,
+                    );
+                }
+            }
+        }
+    }
+    alfa
+}
+
+fn fedezet_hozzaad(sor: &mut [f32], szel: usize, x0: f64, x1: f64, suly: f32) {
+    let bal = (x0.floor() as isize).max(0) as usize;
+    let jobb = (x1.ceil() as isize).min(szel as isize).max(0) as usize;
+    for (px, cella) in sor.iter_mut().enumerate().take(jobb).skip(bal) {
+        let lo = x0.max(px as f64);
+        let hi = x1.min((px + 1) as f64);
+        if hi > lo {
+            *cella = (*cella + (hi - lo) as f32 * suly).min(1.0);
+        }
+    }
+}
+
+fn korvonal_raszter(
+    sokszogek: &[Vec<(f64, f64)>],
+    szel: usize,
+    mag: usize,
+    fel_szel: f64,
+) -> Vec<f32> {
+    let mut alfa = vec![0.0_f32; szel * mag];
+    let sugar = fel_szel + 0.5;
+    let sugar_negyzet = sugar * sugar;
+    for poli in sokszogek {
+        let n = poli.len();
+        if n < 2 {
+            continue;
+        }
+        for i in 0..n {
+            let (ax, ay) = poli[i];
+            let (bx, by) = poli[(i + 1) % n];
+            let min_x = ((ax.min(bx) - sugar).floor() as isize).max(0) as usize;
+            let max_x = ((ax.max(bx) + sugar).ceil() as isize).min(szel as isize - 1) as usize;
+            let min_y = ((ay.min(by) - sugar).floor() as isize).max(0) as usize;
+            let max_y = ((ay.max(by) + sugar).ceil() as isize).min(mag as isize - 1) as usize;
+            if min_x > max_x || min_y > max_y {
+                continue;
+            }
+            let dx = bx - ax;
+            let dy = by - ay;
+            let l2 = dx * dx + dy * dy;
+            for py in min_y..=max_y {
+                let cy = py as f64 + 0.5;
+                for px in min_x..=max_x {
+                    let cx = px as f64 + 0.5;
+                    let t = if l2 <= 1e-12 {
+                        0.0
+                    } else {
+                        (((cx - ax) * dx + (cy - ay) * dy) / l2).clamp(0.0, 1.0)
+                    };
+                    let d2 = (cx - (ax + t * dx)).powi(2) + (cy - (ay + t * dy)).powi(2);
+                    if d2 <= sugar_negyzet {
+                        let cov = ((sugar - d2.sqrt()).clamp(0.0, 1.0)) as f32;
+                        let idx = py * szel + px;
+                        if cov > alfa[idx] {
+                            alfa[idx] = cov;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    alfa
+}
+
+fn rgb_komponensek(rgb: u32) -> [f32; 3] {
+    [
+        ((rgb >> 16) & 0xff) as f32,
+        ((rgb >> 8) & 0xff) as f32,
+        (rgb & 0xff) as f32,
+    ]
+}
+
+/// Szövegblokk kirajzolása és mérése; üres vagy rajzolatlan állapotnál `kep: None`.
+pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
+    let Some(ttf) = TtfForras::betolt(p.betu_bajtok, p.subfont) else {
+        return RendereltSzoveg {
+            kep: None,
+            eltolas_x: 0,
+            eltolas_y: 0,
+            doboz_szel: 0.0,
+            doboz_mag: p.betu_px * 1.2,
+            forgatott_szel: 0.0,
+            forgatott_mag: p.betu_px * 1.2,
+        };
+    };
+    let betu_px = p.betu_px.max(1.0);
+    let skala = betu_px / f64::from(ttf.units_per_em());
+    let (asc, desc, gap, h_metrics) = ttf.metrikak();
+    let ascent = f64::from(asc) * skala;
+    let sor_magassag =
+        ((f64::from(asc) - f64::from(desc) + f64::from(gap.max(0))) * skala).max(betu_px * 1.2);
+
+    let sorok: Vec<&str> = if p.tartalom.is_empty() {
+        vec![""]
+    } else {
+        p.tartalom
+            .split('\n')
+            .map(|s| s.strip_suffix('\r').unwrap_or(s))
+            .collect()
+    };
+    let felkover_eltolas = if p.szintetikus_felkover {
+        (betu_px * 0.045).max(0.8)
+    } else {
+        0.0
+    };
+    let mut sor_szelessegek = Vec::with_capacity(sorok.len());
+    for sor in &sorok {
+        let mut sz = 0.0_f64;
+        for ch in sor.chars() {
+            let gid = ttf.glifa_id(ch);
+            sz += f64::from(ttf.elorelepes(gid, h_metrics)) * skala;
+        }
+        if sz > 0.0 {
+            sz += felkover_eltolas;
+        }
+        sor_szelessegek.push(sz);
+    }
+
+    let doboz_szel = sor_szelessegek.iter().copied().fold(0.0_f64, f64::max);
+    let doboz_mag = sor_magassag * sorok.len() as f64;
+    let cos_t = p.forgatas.cos();
+    let sin_t = p.forgatas.sin();
+    let forgatott_szel = doboz_szel * cos_t.abs() + doboz_mag * sin_t.abs();
+    let forgatott_mag = doboz_szel * sin_t.abs() + doboz_mag * cos_t.abs();
+
+    let van_korvonal = p.korvonal_vastagsag > 0.0;
+    let kitoltes_lathato = !p.csak_korvonal;
+    if p.tartalom.is_empty() || doboz_szel <= 0.0 || (!kitoltes_lathato && !van_korvonal) {
+        let igazitas_eltolas = if p.forgatas != 0.0 {
+            0
+        } else if p.igazitas == 1 {
+            -(doboz_szel / 2.0).round() as i32
+        } else if p.igazitas == 2 {
+            -(doboz_szel.round() as i32)
+        } else {
+            0
+        };
+        return RendereltSzoveg {
+            kep: None,
+            eltolas_x: igazitas_eltolas,
+            eltolas_y: 0,
+            doboz_szel,
+            doboz_mag,
+            forgatott_szel,
+            forgatott_mag,
+        };
+    }
+
+    let mut poli_lista = Vec::new();
+    let mut alahuzas_lista = Vec::new();
+    for (sor_idx, (sor, &sor_szel)) in sorok.iter().zip(&sor_szelessegek).enumerate() {
+        let sor_x0 = match p.igazitas {
+            1 => (doboz_szel - sor_szel) / 2.0,
+            2 => doboz_szel - sor_szel,
+            _ => 0.0,
+        };
+        let alapvonal_y = sor_idx as f64 * sor_magassag + ascent;
+        let mut kurzor_x = sor_x0;
+        for ch in sor.chars() {
+            let gid = ttf.glifa_id(ch);
+            for mut kontur in ttf.konturok(gid, 0, skala) {
+                for (kx, ky) in &mut kontur {
+                    let mut x = kurzor_x + *kx * skala;
+                    let y = alapvonal_y - *ky * skala;
+                    if p.szintetikus_dolt {
+                        x += (alapvonal_y - y) * 0.20;
+                    }
+                    *kx = x;
+                    *ky = y;
+                }
+                poli_lista.push(kontur);
+            }
+            kurzor_x += f64::from(ttf.elorelepes(gid, h_metrics)) * skala;
+        }
+        if p.alahuzott && sor_szel > 0.0 {
+            let v_vastag = (betu_px / 14.0).round().max(1.0);
+            let v_teto = alapvonal_y + (betu_px * 0.10).max(1.0);
+            alahuzas_lista.push(vec![
+                (sor_x0, v_teto),
+                (sor_x0 + sor_szel, v_teto),
+                (sor_x0 + sor_szel, v_teto + v_vastag),
+                (sor_x0, v_teto + v_vastag),
+            ]);
+        }
+    }
+
+    let fel_korvonal = if van_korvonal {
+        let alap = (p.korvonal_vastagsag * 4.0).max(0.5);
+        if p.szintetikus_felkover && !kitoltes_lathato {
+            alap + (betu_px * 0.02).min(1.0)
+        } else {
+            alap
+        }
+    } else {
+        0.0
+    };
+    let dolt_tullepes = if p.szintetikus_dolt {
+        (ascent * 0.22).ceil() as i32
+    } else {
+        0
+    };
+    let pad = fel_korvonal.ceil() as i32 + dolt_tullepes + (felkover_eltolas.ceil() as i32) + 4;
+    let img_szel = ((forgatott_szel.ceil() as u32) + (pad as u32) * 2).clamp(1, MAX_KEP_OLDAL);
+    let img_mag = ((forgatott_mag.ceil() as u32) + (pad as u32) * 2).clamp(1, MAX_KEP_OLDAL);
+
+    let cx0 = doboz_szel / 2.0;
+    let cy0 = doboz_mag / 2.0;
+    let cel_cx = pad as f64 + forgatott_szel / 2.0;
+    let cel_cy = pad as f64 + forgatott_mag / 2.0;
+    let pont_atvisz = |(x, y): (f64, f64)| -> (f64, f64) {
+        let dx = x - cx0;
+        let dy = y - cy0;
+        (
+            cel_cx + dx * cos_t - dy * sin_t,
+            cel_cy + dx * sin_t + dy * cos_t,
+        )
+    };
+    for poli in &mut poli_lista {
+        for pont in poli {
+            *pont = pont_atvisz(*pont);
+        }
+    }
+    for poli in &mut alahuzas_lista {
+        for pont in poli {
+            *pont = pont_atvisz(*pont);
+        }
+    }
+
+    let (szel, mag) = (img_szel as usize, img_mag as usize);
+    let mut fill_alfa = if kitoltes_lathato {
+        sokszog_kitoltes(&poli_lista, szel, mag)
+    } else {
+        vec![0.0_f32; szel * mag]
+    };
+    if kitoltes_lathato && p.szintetikus_felkover {
+        let tol_x = felkover_eltolas * cos_t;
+        let tol_y = felkover_eltolas * sin_t;
+        let mut eltolt = poli_lista.clone();
+        for poli in &mut eltolt {
+            for (x, y) in poli {
+                *x += tol_x;
+                *y += tol_y;
+            }
+        }
+        let masodik = sokszog_kitoltes(&eltolt, szel, mag);
+        for (a, b) in fill_alfa.iter_mut().zip(masodik) {
+            if b > *a {
+                *a = b;
+            }
+        }
+    }
+    let stroke_alfa = if van_korvonal {
+        korvonal_raszter(&poli_lista, szel, mag, fel_korvonal)
+    } else {
+        vec![0.0_f32; szel * mag]
+    };
+    let alahuzas_alfa = if !alahuzas_lista.is_empty() {
+        sokszog_kitoltes(&alahuzas_lista, szel, mag)
+    } else {
+        vec![0.0_f32; szel * mag]
+    };
+
+    let kitolto = rgb_komponensek(p.kitolto_rgb);
+    let korvonal = rgb_komponensek(p.korvonal_rgb);
+    let alahuzas_szin = if kitoltes_lathato { kitolto } else { korvonal };
+    let global_alfa = p.atlatszosag.clamp(0.0, 1.0) as f32;
+    let mut kep = RgbaImage::new(img_szel, img_mag);
+    for (idx, pixel) in kep.pixels_mut().enumerate() {
+        let fa = fill_alfa[idx];
+        let sa = stroke_alfa[idx];
+        let ua = alahuzas_alfa[idx];
+        let alap_a = fa + sa * (1.0 - fa);
+        let (mut r, mut g, mut b, mut a) = if alap_a > 1e-6 {
+            let w_s = sa * (1.0 - fa);
+            (
+                (kitolto[0] * fa + korvonal[0] * w_s) / alap_a,
+                (kitolto[1] * fa + korvonal[1] * w_s) / alap_a,
+                (kitolto[2] * fa + korvonal[2] * w_s) / alap_a,
+                alap_a,
+            )
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        };
+        if ua > 1e-6 {
+            let uj_a = ua + a * (1.0 - ua);
+            if uj_a > 1e-6 {
+                let w_a = a * (1.0 - ua);
+                r = (alahuzas_szin[0] * ua + r * w_a) / uj_a;
+                g = (alahuzas_szin[1] * ua + g * w_a) / uj_a;
+                b = (alahuzas_szin[2] * ua + b * w_a) / uj_a;
+                a = uj_a;
+            }
+        }
+        let vegso_a = (a * global_alfa * 255.0).round().clamp(0.0, 255.0) as u8;
+        if vegso_a == 0 {
+            *pixel = Rgba([0, 0, 0, 0]);
+        } else {
+            *pixel = Rgba([
+                r.round().clamp(0.0, 255.0) as u8,
+                g.round().clamp(0.0, 255.0) as u8,
+                b.round().clamp(0.0, 255.0) as u8,
+                vegso_a,
+            ]);
+        }
+    }
+
+    let igazitas_eltolas = if p.forgatas != 0.0 {
+        0
+    } else if p.igazitas == 1 {
+        -(doboz_szel / 2.0).round() as i32
+    } else if p.igazitas == 2 {
+        -(doboz_szel.round() as i32)
+    } else {
+        0
+    };
+    RendereltSzoveg {
+        kep: Some(kep),
+        eltolas_x: igazitas_eltolas - pad,
+        eltolas_y: -pad,
+        doboz_szel,
+        doboz_mag,
+        forgatott_szel,
+        forgatott_mag,
+    }
+}

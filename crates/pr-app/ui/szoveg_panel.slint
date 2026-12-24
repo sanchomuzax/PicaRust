@@ -1,0 +1,640 @@
+// A Szöveg szerkesztőpanel, a színválasztó spektrum-előugró és a felirat-átvétel
+// megerősítő párbeszéde (#597, #751).
+import { EffektAllapot } from "effektfulek.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { ZoldGomb } from "vagas_parbeszedek.slint";
+
+export struct SzovegBlokkAdat {
+    index: int,
+    tartalom: string,
+    betutipus: string,
+    x: float,
+    y: float,
+    meret: float,
+    forgatas: float,
+    felkover: bool,
+    dolt: bool,
+    alahuzott: bool,
+    igazitas: int,
+    kitolto: color,
+    korvonal: color,
+    korvonal-vastagsag: float,
+    csak-korvonal: bool,
+    atlatszosag: float,
+}
+
+export struct SzovegRenderEredmeny {
+    kep: image,
+    eltolas-x: float,
+    eltolas-y: float,
+    doboz-szel: float,
+    doboz-mag: float,
+    forgatott-szel: float,
+    forgatott-mag: float,
+}
+
+export global SzovegAllapot {
+    in-out property <string> tartalom: "";
+    in-out property <string> betutipus: "Liberation Sans";
+    in-out property <[string]> betutipusok: ["Liberation Sans", "Open Sans"];
+    in-out property <int> betu-verzio: 0;
+    in-out property <bool> van-hely: false;
+    in-out property <bool> mentett: false;
+    in-out property <bool> fuggoben: false;
+    in-out property <bool> hibas: false;
+    in-out property <bool> felirat-van: false;
+    in-out property <bool> alkalmazhato: false;
+    in-out property <bool> torolve: false;
+    in-out property <float> x: 0.3;
+    in-out property <float> y: 0.6;
+    in-out property <int> meret: 12;
+    in-out property <float> forgatas: 0;
+    in-out property <bool> felkover: false;
+    in-out property <bool> dolt: false;
+    in-out property <bool> alahuzott: false;
+    in-out property <int> igazitas: 0;
+    in-out property <color> kitolto: #ffffff;
+    in-out property <color> korvonal: #000000;
+    in-out property <float> korvonal-vastagsag: 0;
+    in-out property <float> atlatszosag: 1;
+    in-out property <bool> csak-korvonal: false;
+    in-out property <[SzovegBlokkAdat]> blokkok: [];
+    in-out property <int> fokusz-kerelem: 0;
+    // 0: zárva, 1: kitöltőszín választó nyitva, 2: körvonalszín választó nyitva
+    in-out property <int> szinvalaszto-nyitva: 0;
+    in-out property <bool> felirat-kerdes-nyitva: false;
+
+    pure callback szoveg-render(
+        string, string, float, bool, bool, bool, int,
+        color, color, float, bool, float, float, int
+    ) -> SzovegRenderEredmeny;
+    callback szin-valasztva(bool, string);
+    callback spektrum-valasztva(bool, float, float);
+    callback felirat-megerositve(bool);
+    callback felirat-elutasitva();
+}
+
+component SzovegGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> engedelyezett: true;
+    in property <bool> aktiv: false;
+    in property <int> jelveny: -1;
+    callback kattintva();
+
+    border-width: 1px;
+    border-color: root.engedelyezett ? #c5c5c5 : #d5d5d5;
+    border-radius: 3px;
+    background: root.aktiv ? #b9cdd9 : gomb-ta.pressed ? #d8d8d8 : #e8e8e8;
+
+    Text {
+        x: 2px; y: 0px; width: parent.width - 4px; height: parent.height;
+        text: root.felirat;
+        font-size: 12px;
+        letter-spacing: root.felirat.character-count > 1 ? -1px : 0px;
+        color: root.engedelyezett ? #1c1b19 : #8a877f;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.jelveny == 0: Image {
+        x: parent.width - 27px; y: (parent.height - 20px) / 2; width: 20px; height: 20px;
+        source: @image-url("icons/vagas-pipa.svg");
+    }
+    if root.jelveny == 1: Image {
+        x: parent.width - 27px; y: (parent.height - 20px) / 2; width: 20px; height: 20px;
+        source: @image-url("icons/vagas-x.svg");
+    }
+    gomb-ta := TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
+}
+
+component SzovegCimke inherits Text {
+    font-size: 12px;
+    color: #1c1b19;
+    vertical-alignment: center;
+}
+
+component SzovegCsuszka inherits Rectangle {
+    in property <bool> engedelyezett: true;
+    opacity: root.engedelyezett ? 1 : 0.4;
+    in-out property <float> ertek;
+    callback valtozott(float);
+
+    height: 14px;
+    Rectangle {
+        x: 0px; y: 5px; width: parent.width; height: 4px;
+        background: #b9c9d6;
+        border-width: 1px;
+        border-color: #b9b9b9;
+        border-radius: 2px;
+    }
+    Rectangle {
+        x: clamp(root.ertek, 0, 1) * (parent.width - 14px); y: 0px;
+        width: 14px; height: 14px;
+        border-width: 1px;
+        border-color: #9a9a9a;
+        border-radius: 7px;
+        background: @linear-gradient(180deg, #ffffff 0%, #d8d8d8 100%);
+    }
+    TouchArea {
+        enabled: root.engedelyezett;
+        moved => {
+            if (self.pressed) {
+                root.ertek = clamp(self.mouse-x / self.width, 0, 1);
+                root.valtozott(root.ertek);
+            }
+        }
+        clicked => {
+            root.ertek = clamp(self.mouse-x / self.width, 0, 1);
+            root.valtozott(root.ertek);
+        }
+    }
+}
+
+component SzovegSzinek inherits Rectangle {
+    in property <bool> korvonal-e;
+    callback esemeny(string, float);
+
+    width: 115px;
+    height: 35px;
+
+    property <[color]> szinek: [#ffffff, #000000, #ff0000, #ffff00, #00a651, #0072bc, #ff7f27, #a349a4];
+    property <[int]> ertekek: [16777215, 0, 16711680, 16776960, 42577, 29244, 16744487, 10722212];
+    property <color> aktiv-szin: root.korvonal-e ? SzovegAllapot.korvonal : SzovegAllapot.kitolto;
+
+    for szin[index] in root.szinek: Rectangle {
+        x: mod(index, 4) * 19px;
+        y: floor(index / 4) * 19px;
+        width: 16px;
+        height: 16px;
+        background: szin;
+        border-color: root.aktiv-szin == szin ? #83a7bd : #cdcdcd;
+        border-width: root.aktiv-szin == szin ? 2px : 1px;
+        TouchArea {
+            clicked => {
+                if (root.korvonal-e) {
+                    SzovegAllapot.korvonal = szin;
+                    root.esemeny("text-korvonal-szin", root.ertekek[index]);
+                } else {
+                    SzovegAllapot.kitolto = szin;
+                    root.esemeny("text-kitolto-szin", root.ertekek[index]);
+                }
+            }
+        }
+    }
+
+    // A PicasaPy sűrített 3x2-es mini-rácsa: 0. hely a színkerék, 1..5. az MRU.
+    Rectangle {
+        x: 75px;
+        y: 3px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: #e2e2e2;
+        border-width: 1px;
+        border-color: #b9b9b9;
+        Rectangle {
+            x: 2px; y: 2px; width: 8px; height: 8px; border-radius: 4px; clip: true;
+            for sav[i] in [#ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff]: Rectangle {
+                x: i * 1.5px; y: 0px; width: 2px; height: 8px; background: sav;
+            }
+        }
+        TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                let cel = root.korvonal-e ? 2 : 1;
+                SzovegAllapot.szinvalaszto-nyitva =
+                    SzovegAllapot.szinvalaszto-nyitva == cel ? 0 : cel;
+            }
+        }
+    }
+
+    for i in 5: Rectangle {
+        property <string> hex: EffektAllapot.param-recent-hexek[i];
+        property <color> mru-szin: EffektAllapot.param-recent-szinek[i];
+        x: 75px + mod(i + 1, 3) * 14px;
+        y: 3px + floor((i + 1) / 3) * 16px;
+        width: 12px;
+        height: 12px;
+        background: self.hex != "" ? self.mru-szin : #00000000;
+        border-width: self.hex != "" && self.mru-szin == root.aktiv-szin ? 2px : 1px;
+        border-color: self.hex != "" && self.mru-szin == root.aktiv-szin ? #83a7bd : #cdcdcd;
+        TouchArea {
+            enabled: parent.hex != "";
+            mouse-cursor: parent.hex != "" ? MouseCursor.pointer : MouseCursor.default;
+            clicked => {
+                SzovegAllapot.szin-valasztva(root.korvonal-e, parent.hex);
+            }
+        }
+    }
+}
+
+component SzovegLegordulo inherits Rectangle {
+    in property <[string]> tetelek;
+    in property <string> ertek;
+    in property <int> sorok;
+    callback valasztva(int);
+    in-out property <bool> nyitva: false;
+
+    property <int> latszo-sorok: max(1, min(root.sorok, root.tetelek.length));
+
+    height: 21px;
+    background: #ffffff;
+    border-width: 1px;
+    border-color: #a8a8a8;
+    z: root.nyitva ? 30 : 1;
+
+    Text {
+        x: 5px; width: parent.width - 22px; height: 21px;
+        text: root.ertek; font-size: 11px; color: #1c1b19;
+        vertical-alignment: center; overflow: elide;
+    }
+    Text {
+        x: parent.width - 17px; width: 14px; height: 21px;
+        text: "▾"; font-size: 11px; color: #1c1b19;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        width: parent.width; height: 21px;
+        clicked => { root.nyitva = !root.nyitva; }
+    }
+    if root.nyitva: Rectangle {
+        y: 21px;
+        width: parent.width;
+        height: root.latszo-sorok * 21px;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: #a8a8a8;
+        clip: true;
+
+        Flickable {
+            x: 0px; y: 0px;
+            width: parent.width;
+            height: parent.height;
+            viewport-width: self.width;
+            viewport-height: root.tetelek.length * 21px;
+
+            for tetel[index] in root.tetelek: Rectangle {
+                x: 0px;
+                y: index * 21px;
+                width: parent.width;
+                height: 21px;
+                background: tetel == root.ertek ? #b9cdd9 : #ffffff;
+                Text {
+                    x: 5px; width: parent.width - 10px; height: 21px;
+                    text: tetel; font-size: 11px; color: #1c1b19;
+                    vertical-alignment: center; overflow: elide;
+                }
+                TouchArea {
+                    clicked => {
+                        root.nyitva = false;
+                        root.valasztva(index);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SzovegPanel inherits Rectangle {
+    callback esemeny(string, float);
+
+    width: 260px;
+    height: 412px;
+    background: #e2e2e2;
+
+    TouchArea { width: parent.width; height: parent.height; }
+
+    Rectangle {
+        x: 0px; y: 0px; width: 40px; height: 30px;
+        background: @linear-gradient(180deg, #7db3d9 0%, #cfe8f5 55%, #5d8f4e 56%, #3f6d33 100%);
+        Text {
+            width: parent.width; height: parent.height;
+            text: "ABC"; font-size: 13px; font-weight: 700; color: #ffffff;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    Text {
+        x: 46px; y: 4px; width: 214px; height: 22px;
+        text: "Szöveg szerkesztése"; font-size: 15px; color: #1c1b19;
+        vertical-alignment: center;
+    }
+    SzovegGomb {
+        x: 0px; y: 38px; width: 260px; height: 24px;
+        felirat: "Felirat átvétele";
+        engedelyezett: SzovegAllapot.felirat-van;
+        kattintva => { root.esemeny("text-felirat", 0); }
+    }
+    SzovegCimke {
+        x: 0px; y: 72px; width: 66px; height: 17px;
+        text: "Betűtípus:"; horizontal-alignment: right;
+    }
+    SzovegCimke {
+        x: 0px; y: 103px; width: 66px; height: 17px;
+        text: "Méret:"; horizontal-alignment: right;
+    }
+    SzovegCimke {
+        x: 122px; y: 103px; width: 46px; height: 17px;
+        text: "Stílus:"; horizontal-alignment: right;
+    }
+    SzovegGomb {
+        x: 172px; y: 99px; width: 19px; height: 24px;
+        felirat: "F"; aktiv: SzovegAllapot.felkover;
+        kattintva => { SzovegAllapot.felkover = !SzovegAllapot.felkover; root.esemeny("text-stilus", 0); }
+    }
+    SzovegGomb {
+        x: 195px; y: 99px; width: 19px; height: 24px;
+        felirat: "D"; aktiv: SzovegAllapot.dolt;
+        kattintva => { SzovegAllapot.dolt = !SzovegAllapot.dolt; root.esemeny("text-stilus", 1); }
+    }
+    SzovegGomb {
+        x: 218px; y: 99px; width: 19px; height: 24px;
+        felirat: "A"; aktiv: SzovegAllapot.alahuzott;
+        kattintva => { SzovegAllapot.alahuzott = !SzovegAllapot.alahuzott; root.esemeny("text-stilus", 2); }
+    }
+    SzovegCimke {
+        x: 70px; y: 135px; width: 94px; height: 17px;
+        text: "Igazítás:"; horizontal-alignment: right;
+    }
+    for i in 3: SzovegGomb {
+        x: 168px + i * 32px; y: 131px; width: 28px; height: 24px;
+        felirat: ""; aktiv: SzovegAllapot.igazitas == i;
+        kattintva => { SzovegAllapot.igazitas = i; root.esemeny("text-igazitas", i); }
+        for sor in 4: Rectangle {
+            y: 5px + sor * 4px;
+            width: sor == 1 || sor == 3 ? 12px : 18px;
+            height: 2px;
+            x: i == 0 ? 5px : i == 2 ? 23px - self.width : (28px - self.width) / 2;
+            background: #1c1b19;
+        }
+    }
+    SzovegCimke {
+        x: 0px; y: 165px; width: 115px; height: 15px;
+        text: "Szöveg színe"; font-size: 11px; color: #7a776f;
+    }
+    SzovegCimke {
+        x: 133px; y: 165px; width: 115px; height: 15px;
+        text: "Körvonal színe"; font-size: 11px; color: #7a776f;
+    }
+    SzovegSzinek {
+        x: 0px; y: 182px; korvonal-e: false;
+        esemeny(m, e) => { root.esemeny(m, e); }
+    }
+    SzovegSzinek {
+        x: 133px; y: 182px; korvonal-e: true;
+        esemeny(m, e) => { root.esemeny(m, e); }
+    }
+    Rectangle {
+        x: 0px; y: 225px; width: 260px; height: 29px;
+        Rectangle {
+            x: 2px; y: 7px; width: 14px; height: 14px;
+            background: #ffffff; border-width: 1px; border-color: #767676; border-radius: 2px;
+            Text {
+                width: parent.width; height: parent.height;
+                font-size: 11px; color: #1c1b19;
+                text: SzovegAllapot.csak-korvonal ? "✓" : "";
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+        Text {
+            x: 22px; y: 0px; width: 238px; height: 29px;
+            font-size: 12px; color: #1c1b19;
+            text: "Ne jelenjen meg a kitöltőszín (csak körvonal)";
+            vertical-alignment: center; overflow: elide;
+        }
+        TouchArea {
+            clicked => {
+                SzovegAllapot.csak-korvonal = !SzovegAllapot.csak-korvonal;
+                root.esemeny("text-csak-korvonal", SzovegAllapot.csak-korvonal ? 1 : 0);
+            }
+        }
+    }
+    SzovegCimke {
+        x: 0px; y: 262px; width: 260px; height: 15px;
+        text: "Körvonal vastagsága"; font-size: 11px; color: #7a776f;
+    }
+    SzovegCsuszka {
+        x: 0px; y: 285px; width: 260px;
+        engedelyezett: true;
+        ertek <=> SzovegAllapot.korvonal-vastagsag;
+        valtozott(e) => { root.esemeny("text-korvonal-vastagsag", e); }
+    }
+    SzovegCimke {
+        x: 0px; y: 307px; width: 260px; height: 15px;
+        text: "Átlátszóság"; font-size: 11px; color: #7a776f; horizontal-alignment: center;
+    }
+    SzovegCsuszka {
+        x: 0px; y: 330px; width: 260px;
+        ertek <=> SzovegAllapot.atlatszosag;
+        valtozott(e) => { root.esemeny("text-atlatszosag", e); }
+    }
+    SzovegGomb {
+        x: 29px; y: 352px; width: 98px; height: 28px;
+        felirat: "Alkalmaz"; jelveny: 0;
+        engedelyezett: !SzovegAllapot.hibas && (SzovegAllapot.torolve || SzovegAllapot.alkalmazhato);
+        kattintva => { root.esemeny("text-apply", 0); }
+    }
+    SzovegGomb {
+        x: 133px; y: 352px; width: 98px; height: 28px;
+        felirat: "Mégse"; jelveny: 1;
+        kattintva => { root.esemeny("text-cancel", 0); }
+    }
+    SzovegGomb {
+        x: 0px; y: 388px; width: 260px; height: 24px;
+        felirat: "Az összes törlése";
+        engedelyezett: SzovegAllapot.van-hely || SzovegAllapot.mentett;
+        kattintva => {
+            SzovegAllapot.torolve = true;
+            SzovegAllapot.tartalom = "";
+            SzovegAllapot.van-hely = false;
+            root.esemeny("text-torles", 0);
+        }
+    }
+    meret-legordulo := SzovegLegordulo {
+        x: 70px; y: 101px; width: 48px; sorok: 16;
+        ertek: SzovegAllapot.meret;
+        tetelek: ["8", "10", "12", "14", "16", "18", "20", "22", "26", "30", "36", "48", "60", "72", "84", "96"];
+        valasztva(i) => {
+            SzovegAllapot.meret = i == 0 ? 8 : i == 1 ? 10 : i == 2 ? 12 : i == 3 ? 14
+                : i == 4 ? 16 : i == 5 ? 18 : i == 6 ? 20 : i == 7 ? 22 : i == 8 ? 26 : i == 9 ? 30
+                : i == 10 ? 36 : i == 11 ? 48 : i == 12 ? 60 : i == 13 ? 72 : i == 14 ? 84 : 96;
+            root.esemeny("text-meret", SzovegAllapot.meret);
+        }
+    }
+    betu-legordulo := SzovegLegordulo {
+        x: 70px; y: 70px; width: 190px; sorok: 12;
+        ertek: SzovegAllapot.betutipus;
+        tetelek: SzovegAllapot.betutipusok;
+        valasztva(i) => {
+            meret-legordulo.nyitva = false;
+            root.esemeny("text-betutipus", i);
+        }
+    }
+}
+
+// A spektrum-előugró: a PicasaPy `ColorSpectrumPicker.qml` szerint 225x225 px.
+export component SzovegSzinvalaszto inherits Rectangle {
+    in property <bool> korvonal-e;
+    in property <length> doboz-x;
+    in property <length> doboz-y;
+
+    property <[color]> ures-mru: [#00b2bd, #87a2b0, #007bc4, #00727c, #692dac];
+    property <[color]> sample-szinek: [
+        #63001e, #b10039, #895227, #c47338, #d39815, #e9a518, #ffbd00, #ffd154, #c8c866, #e3e274,
+        #629c33, #85cd44, #8ab28d, #a8d8ab, #00727c, #00b2bd, #87a2b0, #a6c7d7, #a9d1e7, #cde7f6,
+        #007bc4, #0091e1, #002455, #004baa, #586695, #778cca, #38175a, #692dac, #c88dac, #e3a1c4,
+    ];
+    property <[string]> sample-hex: [
+        "#63001e", "#b10039", "#895227", "#c47338", "#d39815", "#e9a518", "#ffbd00", "#ffd154", "#c8c866", "#e3e274",
+        "#629c33", "#85cd44", "#8ab28d", "#a8d8ab", "#00727c", "#00b2bd", "#87a2b0", "#a6c7d7", "#a9d1e7", "#cde7f6",
+        "#007bc4", "#0091e1", "#002455", "#004baa", "#586695", "#778cca", "#38175a", "#692dac", "#c88dac", "#e3a1c4",
+    ];
+    property <color> aktiv-szin: root.korvonal-e ? SzovegAllapot.korvonal : SzovegAllapot.kitolto;
+
+    background: #00000000;
+
+    TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        clicked => { SzovegAllapot.szinvalaszto-nyitva = 0; }
+    }
+
+    Rectangle {
+        x: clamp(root.doboz-x, 0px, max(0px, root.width - self.width));
+        y: clamp(root.doboz-y, 0px, max(0px, root.height - self.height));
+        width: 225px;
+        height: 225px;
+        border-width: 1px;
+        border-color: #9b9b9b;
+        background: #f7f7f7;
+
+        TouchArea { }
+
+        Image {
+            x: 20px; y: 15px; width: 181px; height: 147px;
+            source: EffektAllapot.param-szinpaletta;
+        }
+        for index in 5: Rectangle {
+            property <string> hex: EffektAllapot.param-recent-hexek[index];
+            property <color> mru-szin: EffektAllapot.param-recent-szinek[index];
+            x: 51px + index * 31px; y: 15px; width: 26px; height: 26px;
+            background: hex != "" ? mru-szin : root.ures-mru[index];
+            border-width: hex != "" && mru-szin == root.aktiv-szin ? 2px : 1px;
+            border-color: hex != "" && mru-szin == root.aktiv-szin ? #83a7bd : #cdcdcd;
+            TouchArea {
+                enabled: parent.hex != "";
+                clicked => { SzovegAllapot.szin-valasztva(root.korvonal-e, parent.hex); }
+            }
+        }
+        for minta[i] in root.sample-szinek: Rectangle {
+            x: 21px + i * 6px; y: 43px;
+            width: 6px; height: 12px;
+            background: minta;
+            TouchArea {
+                clicked => { SzovegAllapot.szin-valasztva(root.korvonal-e, root.sample-hex[i]); }
+            }
+        }
+        TouchArea {
+            x: 22px; y: 71px; width: 178px; height: 89px;
+            moved => {
+                if (self.pressed) {
+                    SzovegAllapot.spektrum-valasztva(
+                        root.korvonal-e,
+                        max(2, min(179, floor(self.mouse-x / 1px) + 2)),
+                        max(56, min(144, floor(self.mouse-y / 1px) + 56))
+                    );
+                }
+            }
+            clicked => {
+                SzovegAllapot.spektrum-valasztva(
+                    root.korvonal-e,
+                    max(2, min(179, floor(self.mouse-x / 1px) + 2)),
+                    max(56, min(144, floor(self.mouse-y / 1px) + 56))
+                );
+            }
+        }
+    }
+}
+
+// A PicasaPy `copyCaptionConfirmDialog` megerősítése nem üres piszkozatnál.
+export component FeliratAtvetelKerdes inherits Rectangle {
+    property <bool> kihagy: false;
+
+    function igen() {
+        SzovegAllapot.felirat-megerositve(root.kihagy);
+    }
+    function elutasit() {
+        SzovegAllapot.felirat-elutasitva();
+    }
+
+    background: #c8c8c87d;
+    TouchArea { }
+
+    FocusScope {
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                root.elutasit();
+            } else if (esemeny.text == Key.Return || esemeny.text == " ") {
+                root.igen();
+            }
+            accept
+        }
+        init => { self.focus(); }
+    }
+
+    Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: floor((root.height - self.height) / 2 / 1px) * 1px;
+        width: 410px;
+        height: 118px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        TouchArea { }
+        Text {
+            x: 10px; y: 8px; width: 390px; height: 22px;
+            vertical-alignment: center;
+            text: "A felirat felülírja a beírt szöveget. (Ez a művelet nem vonható vissza.)";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+        Rectangle {
+            x: 12px; y: 42px; width: 14px; height: 14px;
+            border-width: 1px; border-color: #cdcdcd; background: #ffffff;
+            if root.kihagy: Rectangle {
+                x: 1px; y: 1px; width: 12px; height: 12px;
+                for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
+                    x: (2 + i) * 1px; y: magassag * 1px; width: 1px; height: 2px;
+                    background: #83a7bd;
+                }
+            }
+        }
+        Text {
+            x: 32px; y: 40px; height: 17px;
+            vertical-alignment: center;
+            text: "Ne kérdezze meg újra";
+            color: #1c1b19;
+        }
+        TouchArea {
+            x: 6px; y: 35px; width: 170px; height: 29px;
+            clicked => { root.kihagy = !root.kihagy; }
+        }
+        ZoldGomb {
+            x: 240px; y: 78px; width: 44px; height: 29px;
+            felirat: "Igen";
+            kattintva => { root.igen(); }
+        }
+        PicasaGomb {
+            x: 292px; y: 78px; width: 47px; height: 29px;
+            felirat: "Nem";
+            kattintva => { root.elutasit(); }
+        }
+        PicasaGomb {
+            x: 347px; y: 78px; width: 57px; height: 29px;
+            felirat: "Mégse";
+            kattintva => { root.elutasit(); }
+        }
+    }
+}

@@ -109,7 +109,10 @@ impl Szerkeszto {
         self.retouch_piszkozat = retouch::RetouchPiszkozat::default();
         self.vorosszem_puffer_torlese();
         self.finom_latogatas_lezar();
-        if !matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
+        if !matches!(
+            self.aktiv_eszkoz.as_str(),
+            "crop" | "retouch" | "redeye" | "text"
+        ) {
             self.aktiv_eszkoz.clear();
         }
         self.forras_meret = (1, 1);
@@ -169,7 +172,10 @@ impl Szerkeszto {
         }
         let eredeti: Elonezet = eredeti.into();
         let verzio = self.verzio;
-        let aktiv = if matches!(self.aktiv_eszkoz.as_str(), "crop" | "retouch" | "redeye") {
+        let aktiv = if matches!(
+            self.aktiv_eszkoz.as_str(),
+            "crop" | "retouch" | "redeye" | "text"
+        ) {
             self.aktiv_eszkoz.clone()
         } else {
             String::new()

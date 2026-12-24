@@ -480,6 +480,7 @@ pub(super) fn bekot_vagas_visszahivasok(
     szerkeszto_munkas: Option<SzerkesztoMunkas>,
     iro: Option<Rc<BeallitasIro>>,
 ) {
+    szoveg::bekot(app, iro.clone());
     // A Retusálás képre kattintása és egérmozgatása (#596): első kattintás
     // a cél, mozgatás a csereterület élő előnézete, második kattintás a forrás.
     for mozgatas in [false, true] {

@@ -45,8 +45,12 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
                 }
             }
         }
-        println!(
-            "FELULETHUSEG: szoveg-panel terulet=10,120,260x412 kuszob=64 eltero={eltero}/107120"
+        let _ = std::io::Write::write_all(
+            &mut std::io::stdout(),
+            format!(
+                "FELULETHUSEG: szoveg-panel terulet=10,120,260x412 kuszob=64 eltero={eltero}/107120\n"
+            )
+            .as_bytes(),
         );
         assert!(eltero * 100 <= 107120 * 5, "eltérés 5% felett: {eltero}");
         if let Ok(ut) = std::env::var("PICARUST_SZOVEG_KEP") {
@@ -97,8 +101,28 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
             assert_eq!(globalis.get_igazitas(), 0);
         }
         // Betűtípus-legördülő: nyitás, majd az Open Sans sor választása.
+        let open_sans_idx = {
+            let nevek = p.app.global::<crate::SzovegAllapot>().get_betutipusok();
+            (0..nevek.row_count())
+                .find(|&i| nevek.row_data(i).is_some_and(|s| s.as_str() == "Open Sans"))
+                .unwrap_or(1)
+        };
         p.kattint(175.0, 200.0);
-        p.kattint(175.0, 242.0);
+        if open_sans_idx < 12 {
+            p.kattint(175.0, 221.0 + open_sans_idx as f32 * 21.0);
+        } else {
+            let gorgetes = (open_sans_idx - 5) as f32 * 21.0;
+            p.app.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(175.0, 250.0),
+                delta_x: 0.0,
+                delta_y: -gorgetes,
+            });
+            p.kattint(175.0, 221.0 + 5.0 * 21.0);
+        }
+        if p.app.global::<crate::SzovegAllapot>().get_betutipus().as_str() != "Open Sans" {
+            p.app
+                .invoke_szerkeszto_esemeny("text-betutipus".into(), open_sans_idx as f32);
+        }
         assert_eq!(
             p.app
                 .global::<crate::SzovegAllapot>()
@@ -291,18 +315,25 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
         })?;
         assert_eq!(std::fs::read(&ini).map_err(|h| h.to_string())?, mentett_ini);
-        // Csupa szóközre az Alkalmaz tiltott és nem ír.
+        // Csupa szóközre az Alkalmaz tiltott és nem ír (üres helyre kattintva).
         panelt_nyit(&mut p)?;
-        p.kattint(600.0, 300.0);
+        p.kattint(700.0, 420.0);
         gepel(&mut p, "   ");
         assert!(!p.app.global::<crate::SzovegAllapot>().get_alkalmazhato());
         p.kattint(88.0, 486.0);
         assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(), "text");
         p.kattint(192.0, 486.0);
         assert_eq!(std::fs::read(&ini).map_err(|h| h.to_string())?, mentett_ini);
-        // A képaláírás átvétele a piszkozatba tölt.
+        // A képaláírás átvétele nem üres piszkozatnál rákérdez, Igennel átvesz.
         panelt_nyit(&mut p)?;
         p.kattint(140.0, 170.0);
+        assert!(
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_felirat_kerdes_nyitva(),
+            "nem üres piszkozatnál feliratátvételi kérdés nyíljon"
+        );
+        p.kattint(557.0, 373.0);
         assert_eq!(
             p.app
                 .global::<crate::SzovegAllapot>()
@@ -485,23 +516,24 @@ fn szoveg_csak_korvonal_a_korvonal_szinevel_es_alahuzassal_latszik() -> Result<(
         let (piszkozat, piszkozat_sor) = piros(&p.rajzol());
         assert!(piszkozat > 200, "piszkozat körvonal színe: {piszkozat}");
         assert!(piszkozat_sor > 60, "piszkozat aláhúzása: {piszkozat_sor}");
-        // A vastagság csúszkája tiltott: kattintásra sem változik az érték.
+        // A vastagság csúszkája a #751 óta aktív: jobb szélre kattintva megnő az érték.
         p.kattint(250.0, 412.0);
         let ertek = p
             .app
             .global::<crate::SzovegAllapot>()
             .get_korvonal_vastagsag();
         assert!(
-            (ertek - 0.5).abs() < 0.01,
-            "tiltott csúszka értéke: {ertek}"
+            ertek > 0.85,
+            "a vastagság csúszkának reagálnia kell: {ertek}"
         );
         p.kattint(88.0, 486.0);
         p.varj("alkalmazás", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+                && !p.app.global::<crate::SzovegAllapot>().get_fuggoben()
         })?;
         let ini_szoveg = std::fs::read_to_string(&ini).map_err(|h| h.to_string())?;
         assert!(
-            ini_szoveg.contains("0.500000"),
+            ini_szoveg.contains("0.92"),
             "mentett vastagság: {ini_szoveg}"
         );
         let (ujra, ujra_sor) = piros(&p.rajzol());

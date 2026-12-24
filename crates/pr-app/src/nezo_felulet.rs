@@ -39,6 +39,15 @@ mod param_panel;
 use param_panel::param_recent_szin;
 use param_panel::{effekt_param_esemeny, frissit_effekt_param_panel, EffektParamEsemeny};
 pub(crate) use param_panel::{param_minta_erkezett, param_recent_szin_beallit};
+pub(crate) fn szoveg_rajzolo_bekot(app: &AppWindow) {
+    nezo_vagas_felulet::szoveg::bekot_rajzolo(app);
+}
+pub(crate) fn szoveg_utem(app: &AppWindow) {
+    nezo_vagas_felulet::szoveg::utem(app);
+}
+pub(crate) fn felirat_atvetel_kihagyva_beallit(app: &AppWindow, ertek: bool) {
+    nezo_vagas_felulet::szoveg::felirat_atvetel_kihagyva_beallit(app, ertek);
+}
 #[path = "nezo_felulet_beallitas.rs"]
 mod beallitas;
 #[path = "nezo_felulet_filmszalag.rs"]
@@ -335,6 +344,7 @@ pub(super) fn bekot_visszahivasok(
 ) {
     let (szerkeszto, szerkeszto_munkas, iro) = szerkeszto;
     crate::nezo_kijelzo::bekot(app);
+    szoveg_rajzolo_bekot(app);
     app.global::<EffektAllapot>()
         .set_param_szinpaletta(crate::effekt_szinpaletta::kep());
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
