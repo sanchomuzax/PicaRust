@@ -1,0 +1,79 @@
+// A végleges törlés külön kérdése (#722): a PicasaPy `ImmediateDeleteDialog.qml` párja.
+// Akkor látszik, amikor a kép nem kerülhet a Kukába; a feliratot a törlés Rust-oldala adja.
+// A méretek és a színek a PicasaPy offscreen képéről mértek
+// (referencia/picasapy-torles/picasapy-torles-azonnali.png). A Mégse van fókuszban, keret nélkül,
+// ahogy a PicasaPy-ban: az Esc, az Enter és a Szóköz azt nyomja (app.slint).
+import { AthelyezesAllapot } from "athelyezes.slint";
+
+component KerdesGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> zold;
+    callback kattintva();
+
+    height: 29px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: root.zold ? #2d6e00 : #bbbbbb;
+    background: root.zold
+        ? @linear-gradient(180deg, #49b100 0%, #3c9100 100%)
+        : @linear-gradient(180deg, #f7f7f7 0%, #d2d2d2 100%);
+    Text {
+        x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
+        y: (parent.height - self.height) / 2 + (root.zold ? 0px : 1px);
+        text: root.felirat;
+        color: root.zold ? #ffffff : #1c1b19cc;
+    }
+    TouchArea { clicked => { root.kattintva(); } }
+}
+
+export component KulonTorlesKerdes inherits Rectangle {
+    background: #00000012;
+    // modális: a kattintás és a görgetés nem jut a háttérhez
+    TouchArea { scroll-event(esemeny) => { accept } }
+
+    lap := Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: ceil((root.height - self.height) / 2 / 1px) * 1px;
+        width: 332px;
+        height: max(116px, uzenet.preferred-height + 82px);
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        TouchArea { }
+        Text {
+            x: 6px;
+            y: 8px;
+            height: 16px;
+            vertical-alignment: center;
+            text: AthelyezesAllapot.cim;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        uzenet := Text {
+            x: 6px;
+            y: 36px;
+            width: 320px;
+            height: self.preferred-height;
+            wrap: word-wrap;
+            text: AthelyezesAllapot.szoveg;
+            color: #1c1b19;
+        }
+        KerdesGomb {
+            x: 206px;
+            y: lap.height - 35px;
+            width: 55px;
+            felirat: AthelyezesAllapot.gomb;
+            zold: true;
+            kattintva => { AthelyezesAllapot.torles-valasz(1); }
+        }
+        KerdesGomb {
+            x: 269px;
+            y: lap.height - 35px;
+            width: 57px;
+            felirat: "Mégse";
+            kattintva => { AthelyezesAllapot.torles-valasz(0); }
+        }
+    }
+}
