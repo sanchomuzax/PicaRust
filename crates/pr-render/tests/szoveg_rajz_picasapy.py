@@ -35,9 +35,11 @@ ESETEK = {
     "alahuzott": {"alahuzott": True},
     "felkover": {"felkover": True},
     "dolt": {"dolt": True},
+    "felkover-dolt": {"felkover": True, "dolt": True},
     "korvonal": {"korvonal": (200, 30, 30), "vastagsag": 8},
     "csak-korvonal": {"korvonal": (255, 0, 0), "vastagsag": 4, "kitoltve": False},
-    "fuggoleges": {"forgatas": math.pi / 2},
+    # Középen áll: a PicasaPy fektetve rajzol és utána forgat, a kép szélén levágná a szöveg elejét.
+    "fuggoleges": {"forgatas": math.pi / 2, "x": 0.5},
     "ferde": {"forgatas": 0.3, "y": 0.3},
     "felig-atlatszo": {"atlatszosag": 0.5},
     "kilogo": {"x": 0.7, "y": 0.8},
