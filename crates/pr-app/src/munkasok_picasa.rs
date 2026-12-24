@@ -49,7 +49,7 @@ pub fn indit_mappak_osszevetese(regiek: Vec<Mappa>, mappak: Vec<Mappa>, ki: Send
         .name("picarust-mappak-osszevetese".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
-            let valtozasok = kulonbseg(&regiek, &mappak);
+            let valtozasok = kulonbseg(&regiek, &mappak).meglet_ellenorzessel();
             let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
         });
     if let Err(hiba) = inditas {

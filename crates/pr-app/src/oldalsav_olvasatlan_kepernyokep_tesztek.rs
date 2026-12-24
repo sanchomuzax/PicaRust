@@ -95,7 +95,10 @@ fn van_egyezo_szomszed(kep: &image::RgbImage, x: u32, y: u32, minta: [u8; 3]) ->
 /// Kétirányú ±1 képpontos összevetés: egy pixel eltér, ha a referencia pixelének nincs párja a
 /// PicaRust-képen, VAGY a PicaRust-kép pixelének nincs párja a referencián. A többlet (például egy
 /// ott félkövér sor, ahol a referencián normál) így is eltérésnek számít.
-fn elteres_ketiranyu(elso_ut: &Path, masodik_ut: &Path) -> Result<(usize, usize), String> {
+pub(crate) fn elteres_ketiranyu(
+    elso_ut: &Path,
+    masodik_ut: &Path,
+) -> Result<(usize, usize), String> {
     let rust = image::open(elso_ut)
         .map_err(|hiba| format!("{} nem olvasható: {hiba}", elso_ut.display()))?
         .into_rgb8();
