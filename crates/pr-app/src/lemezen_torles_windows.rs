@@ -4,17 +4,15 @@
 //! aposztróf nem törheti ki. A visszaadott út maga a bemenő út: a fájl a
 //! rendszer lomtárban van, onnan a program nem tudja visszahozni.
 
+use slint::ComponentHandle;
 #[cfg(windows)]
 use std::path::{Path, PathBuf};
 
-/// A PowerShell parancs szövege. A jelzők a PicasaPy értékei: törlés
-/// visszavonható módon, kérdés és haladásjelzés nélkül. A shell 15-ös
-/// válasza külön kilépési kódot kap: ilyenkor a fájl nem kerülhet a
-/// lomtárba, és a parancs a fájlhoz nem nyúl.
+/// A parancs eleje: a rendszerhívások bejegyzése és a lemezről jövő út.
 #[cfg(any(windows, test))]
-fn parancs_szovege() -> &'static str {
-    "$ErrorActionPreference='Stop'; try { \
-     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; \
+const PARANCS_ELEJE: &str = "$ErrorActionPreference='Stop'; try { \
+     Add-Type -TypeDefinition 'using System; using System.Text; \
+     using System.Runtime.InteropServices; \
      public static class Lomtar { [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] \
      public struct Muvelet { public IntPtr hwnd; public uint wFunc; \
      [MarshalAs(UnmanagedType.LPWStr)] public string pFrom; \
@@ -22,15 +20,64 @@ fn parancs_szovege() -> &'static str {
      public bool fAnyOperationsAborted; public IntPtr hNameMappings; \
      [MarshalAs(UnmanagedType.LPWStr)] public string lpszProgressTitle; } \
      [DllImport(\"shell32.dll\", CharSet=CharSet.Unicode)] \
-     public static extern int SHFileOperationW(ref Muvelet muvelet); }'; \
-     $m = New-Object Lomtar+Muvelet; $m.wFunc = 3; \
-     $m.pFrom = $env:PICARUST_TORLES_UT + [char]0 + [char]0; \
+     public static extern int SHFileOperationW(ref Muvelet muvelet); \
+     [DllImport(\"kernel32.dll\", CharSet=CharSet.Unicode)] \
+     public static extern bool GetVolumePathNameW(string ut, StringBuilder hely, uint hossz); \
+     [DllImport(\"kernel32.dll\", CharSet=CharSet.Unicode)] \
+     public static extern uint GetDriveTypeW(string gyoker); \
+     [DllImport(\"kernel32.dll\", CharSet=CharSet.Unicode)] \
+     public static extern bool GetVolumeNameForVolumeMountPointW(string hely, \
+     StringBuilder nev, uint hossz); \
+     [DllImport(\"kernel32.dll\", CharSet=CharSet.Unicode)] \
+     public static extern uint QueryDosDeviceW(string nev, StringBuilder cel, uint hossz); }'; \
+     $ut = $env:PICARUST_TORLES_UT; ";
+
+/// Az őr. A `FOF_NOCONFIRMATION` minden ablakra igent felel, így Lomtár nélkül a shell kérdés
+/// nélkül, véglegesen törölne: ezt a törlés ELŐTT kell észrevenni, 15-ös kilépéssel. Lomtár
+/// nélkülinek számít a hálózati út, a nem rögzített meghajtó, a `subst`, a kikapcsolt Lomtár
+/// és a Lomtár méreténél nagyobb fájl. Ismeretlen meghajtónál hiba jön, a fájl marad. A
+/// `subst` vizsgálata az első, mert ott a `GetVolumePathNameW` hibázhat (mérve a CI Windowsán;
+/// az őr nélkül a hálózati és a `subst` úton is kérdés nélkül, véglegesen törölt a shell).
+#[cfg(any(windows, test))]
+const PARANCS_ORZO: &str = "if ($ut.StartsWith('\\\\')) { exit 15 }; \
+     $cel = New-Object Text.StringBuilder 1024; \
+     if ($ut -match '^[A-Za-z]:' -and [Lomtar]::QueryDosDeviceW($Matches[0], $cel, 1024) -ne 0 \
+     -and $cel.ToString().StartsWith('\\??\\')) { exit 15 }; \
+     $hely = New-Object Text.StringBuilder 1024; \
+     if (-not [Lomtar]::GetVolumePathNameW($ut, $hely, 1024)) { \
+     [Console]::Error.WriteLine('GetVolumePathNameW'); exit 2 }; \
+     $gyoker = $hely.ToString(); $fajta = [Lomtar]::GetDriveTypeW($gyoker); \
+     if ($fajta -lt 2) { [Console]::Error.WriteLine('GetDriveTypeW'); exit 2 }; \
+     if ($fajta -ne 3) { exit 15 }; \
+     $szabaly = ':\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer'; \
+     foreach ($fa in 'HKCU', 'HKLM') { $p = Get-ItemProperty -LiteralPath ($fa + $szabaly) \
+     -ErrorAction SilentlyContinue; if ($p.NoRecycleFiles -eq 1) { exit 15 } }; \
+     $kotet = New-Object Text.StringBuilder 64; \
+     if ([Lomtar]::GetVolumeNameForVolumeMountPointW($gyoker, $kotet, 64) \
+     -and $kotet.ToString() -match '\\{[^}]+\\}') { $b = Get-ItemProperty -LiteralPath \
+     ('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\' \
+     + $Matches[0]) -ErrorAction SilentlyContinue; \
+     if ($b.NukeOnDelete -eq 1) { exit 15 }; \
+     if ($null -ne $b.MaxCapacity -and \
+     (Get-Item -LiteralPath $ut -Force).Length -gt [int64]$b.MaxCapacity * 1MB) { exit 15 } }; ";
+
+/// Maga a törlés: a jelzők a PicasaPy értékei (visszavonható törlés, kérdés és haladásjelzés
+/// nélkül). A shell 15-ös válasza külön kilépési kódot kap.
+#[cfg(any(windows, test))]
+const PARANCS_TORLES: &str = "$m = New-Object Lomtar+Muvelet; $m.wFunc = 3; \
+     $m.pFrom = $ut + [char]0 + [char]0; \
      $m.fFlags = 0x0040 -bor 0x0010 -bor 0x0004; \
      $eredmeny = [Lomtar]::SHFileOperationW([ref]$m); \
      if ($eredmeny -eq 15) { exit 15 } \
      if ($eredmeny -ne 0 -or $m.fAnyOperationsAborted) { \
      [Console]::Error.WriteLine($eredmeny); exit 2 } \
-     } catch { [Console]::Error.WriteLine($_); exit 2 }"
+     } catch { [Console]::Error.WriteLine($_); exit 2 }";
+
+/// A PowerShell parancs szövege. A 15-ös kilépésnél a fájl nem kerülhet a lomtárba, és a
+/// parancs a fájlhoz nem nyúl.
+#[cfg(any(windows, test))]
+fn parancs_szovege() -> String {
+    [PARANCS_ELEJE, PARANCS_ORZO, PARANCS_TORLES].concat()
 }
 
 /// A fájl a rendszer lomtárába kerül; hiba esetén a fájl a helyén marad.
@@ -40,7 +87,7 @@ pub fn rendszer_lomtarba(ut: &Path) -> Result<PathBuf, TorlesHiba> {
     let abszolut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
     let mut folyamat = std::process::Command::new("powershell.exe");
     folyamat
-        .args(["-NoProfile", "-Command", parancs_szovege()])
+        .args(["-NoProfile", "-Command", &parancs_szovege()])
         .env("PICARUST_TORLES_UT", &abszolut);
     std::os::windows::process::CommandExt::creation_flags(&mut folyamat, 0x0800_0000);
     let kimenet = folyamat.output().map_err(TorlesHiba::from)?;
@@ -185,6 +232,132 @@ mod tesztek {
         Ok(())
     }
 
+    /// A mostani jelzőkkel, az őr NÉLKÜL futtatott törlés kilépési kódja: ezt méri a próba.
+    #[cfg(windows)]
+    fn nyers_torles(ut: &str) -> Result<Option<i32>, String> {
+        let parancs = [super::PARANCS_ELEJE, super::PARANCS_TORLES].concat();
+        let mut gyerek = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &parancs])
+            .env("PICARUST_TORLES_UT", ut)
+            .spawn()
+            .map_err(|hiba| format!("a nyers törlés nem indul: {hiba}"))?;
+        let kezdet = std::time::Instant::now();
+        while kezdet.elapsed() < std::time::Duration::from_secs(120) {
+            if let Some(allapot) = gyerek.try_wait().map_err(|hiba| hiba.to_string())? {
+                return Ok(allapot.code());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        drop(gyerek.kill());
+        Err("a nyers törlés 120 mp alatt nem ért véget (párbeszédre várhat)".to_string())
+    }
+
+    /// `subst` meghajtó a próba saját mappájára; eldobáskor leválik.
+    #[cfg(windows)]
+    struct Subst(String);
+
+    #[cfg(windows)]
+    impl Drop for Subst {
+        fn drop(&mut self) {
+            let parancs = [self.0.as_str(), "/D"];
+            drop(std::process::Command::new("subst").args(parancs).status());
+        }
+    }
+
+    #[cfg(windows)]
+    fn subst(mappa: &std::path::Path) -> Result<Subst, String> {
+        for betu in ('P'..='Z').rev() {
+            let meghajto = format!("{betu}:");
+            if std::path::Path::new(&format!("{meghajto}\\")).exists() {
+                continue;
+            }
+            let allapot = std::process::Command::new("subst")
+                .arg(&meghajto)
+                .arg(mappa)
+                .status()
+                .map_err(|hiba| format!("a subst nem indul: {hiba}"))?;
+            if allapot.success() {
+                return Ok(Subst(meghajto));
+            }
+        }
+        Err("nincs szabad meghajtóbetű a subst számára".to_string())
+    }
+
+    /// Lomtár nélküli úton (a saját ideiglenes mappa UNC-n és `subst` meghajtón) a kép a kérdés
+    /// előtt nem törlődhet. A `MERES 722` sorok azt is kiírják, mit tesz a Shell a mostani
+    /// jelzőkkel az őr nélkül: a kilépési kódot, és hogy a fájl megmaradt-e.
+    #[cfg(windows)]
+    #[test]
+    fn lomtar_nelkuli_uton_a_kep_a_helyen_marad_es_kerdest_ker() -> Result<(), String> {
+        let folyamat = std::process::id();
+        let mappa = std::env::temp_dir().join(format!("picarust-lomtar-nelkul-{folyamat}"));
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        let teljes = mappa.to_string_lossy().into_owned();
+        let (betu, maradek) = teljes
+            .split_once(":\\")
+            .ok_or("az ideiglenes mappa nem meghajtóbetűs")?;
+        let unc = format!("\\\\localhost\\{betu}$\\{maradek}");
+        let meghajto = subst(&mappa)?;
+        let utak = [("UNC", unc), ("subst", format!("{}\\", meghajto.0))];
+        for (fajta, gyoker) in utak {
+            let gyoker = gyoker.trim_end_matches('\\');
+            let nev = format!("picarust-nyers-{fajta}-{folyamat}.jpg");
+            std::fs::write(mappa.join(&nev), b"proba").map_err(|hiba| hiba.to_string())?;
+            let kod = nyers_torles(&format!("{gyoker}\\{nev}"))?;
+            let a_helyen = mappa.join(&nev).exists();
+            let jeloles = nev.trim_end_matches(".jpg");
+            let lomtarban = lomtar_elemei()?
+                .into_iter()
+                .find(|(elem, _, _)| elem.trim_end_matches(".jpg") == jeloles);
+            let sor = format!(
+                "MERES 722 őr nélkül, {fajta}: kilépési kód={kod:?}, a helyén={a_helyen}, \
+                 a Lomtárban={}\n",
+                lomtarban.is_some()
+            );
+            std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes())
+                .map_err(|hiba| hiba.to_string())?;
+            if let Some((_, _, lomtar_ut)) = lomtarban {
+                sajat_elem_torlese(&lomtar_ut)?;
+            }
+            // az őrrel: a kép marad, és a hívó külön kérdést kap
+            let nev = format!("picarust-orzott-{fajta}-{folyamat}.jpg");
+            std::fs::write(mappa.join(&nev), b"proba").map_err(|hiba| hiba.to_string())?;
+            let ut = std::path::PathBuf::from(format!("{gyoker}\\{nev}"));
+            let eredmeny = super::rendszer_lomtarba(&ut);
+            assert!(
+                matches!(eredmeny, Err(super::TorlesHiba::Azonnali)),
+                "{fajta}: {eredmeny:?}"
+            );
+            let tartalom = std::fs::read(mappa.join(&nev)).map_err(|hiba| hiba.to_string())?;
+            assert_eq!(tartalom, b"proba", "{fajta}: a kép a kérdés előtt eltűnt");
+        }
+        drop(meghajto);
+        drop(std::fs::remove_dir_all(&mappa));
+        Ok(())
+    }
+
+    #[test]
+    fn a_parancs_a_torles_elott_ellenorzi_hogy_van_e_lomtar() {
+        let szoveg = parancs_szovege();
+        let hivas = szoveg.find("::SHFileOperationW([ref]").unwrap_or(0);
+        assert!(hivas > 0, "nincs törlő hívás");
+        for ellenorzes in [
+            "$ut.StartsWith('\\\\')",
+            "::GetVolumePathNameW(",
+            "::GetDriveTypeW(",
+            "::QueryDosDeviceW(",
+            ".NoRecycleFiles",
+            ".NukeOnDelete",
+            ".MaxCapacity",
+            "exit 15",
+        ] {
+            assert!(
+                szoveg[..hivas].contains(ellenorzes),
+                "a törlés előtt hiányzik: {ellenorzes}"
+            );
+        }
+    }
+
     #[test]
     fn a_parancs_a_rendszer_lomtaraba_torol() {
         let szoveg = parancs_szovege();
@@ -196,7 +369,7 @@ mod tesztek {
         assert!(szoveg.contains("[char]0 + [char]0"));
         assert!(szoveg.contains("SHFileOperationW"));
         assert!(szoveg.contains("$env:PICARUST_TORLES_UT"));
-        assert!(szoveg.contains("exit 15"));
+        assert!(szoveg.contains("if ($eredmeny -eq 15) { exit 15 }"));
     }
 }
 
@@ -210,19 +383,22 @@ pub(super) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     );
     f.set_gomb("Törlés".into());
     f.set_torles_ne_kerdezzen(false);
+    // saját ablaka van (torles_kulon_kerdes.slint), a közös lapot nem foglalja
     f.set_torles_azonnali(true);
-    f.set_torles_jelolo(true);
-    f.set_lap(super::AthelyezesLap::Megerosites);
 }
 
-/// Nyílhat-e a végleges törlés külön kérdése. Ha a kérdést másik párbeszéd szorította ki, a
-/// jelzője itt törlődik, így a sorban álló kép kérdése a párbeszéd bezárása után újra megnyílik.
-pub(super) fn azonnali_kerdes_nyilhat(f: &super::AthelyezesAllapot<'_>) -> bool {
-    let lap = f.get_lap();
-    if lap != super::AthelyezesLap::Megerosites || !f.get_torles_jelolo() {
+/// Nyílhat-e a végleges törlés külön kérdése. Amíg hibaablak, másik párbeszéd vagy az
+/// Exportálás látszik, nem; a nyitott kérdés is félreáll előlük, a sorban álló kép kérdése
+/// pedig a bezárásuk után nyílik meg újra.
+pub(super) fn azonnali_kerdes_nyilhat(app: &crate::AppWindow) -> bool {
+    let f = app.global::<super::AthelyezesAllapot>();
+    let takarva = !app.global::<crate::TarsitasAllapot>().get_hiba().is_empty()
+        || f.get_lap() != super::AthelyezesLap::Nincs
+        || f.get_export_nyitva();
+    if takarva {
         f.set_torles_azonnali(false);
     }
-    lap == super::AthelyezesLap::Nincs && !f.get_torles_azonnali() && !f.get_export_nyitva()
+    !takarva && !f.get_torles_azonnali()
 }
 
 /// Jóváhagyás után a kép végleg törlődik; a saját szakasza megmarad, ahogy a PicasaPy
