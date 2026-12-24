@@ -23,9 +23,26 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
 /// Parancssori gyökérnél (PicasaPy `_resolve_roots`) a képtár csak a megadott mappát mutatja: a
 /// mentett figyelt mappák és a scanlist bejegyzései kimaradnak. Háttérszálon hívandó.
 pub(crate) fn csak_a_gyokerre(beallitas: InduloBeallitas, gyoker: &Path) -> InduloBeallitas {
+    csak_a_gyokerekre(beallitas, gyoker, &[])
+}
+
+pub(crate) fn csak_a_gyokerekre(
+    beallitas: InduloBeallitas,
+    gyoker: &Path,
+    tovabbiak: &[PathBuf],
+) -> InduloBeallitas {
+    let mut figyelt = vec![gyoker.to_string_lossy().into_owned()];
+    let mut extra_szoveg = Vec::new();
+    for ut in tovabbiak {
+        let sz = ut.to_string_lossy().into_owned();
+        if !figyelt.contains(&sz) {
+            figyelt.push(sz.clone());
+        }
+        extra_szoveg.push(sz);
+    }
     InduloBeallitas {
-        figyelt_gyokerek: vec![gyoker.to_string_lossy().into_owned()],
-        befoglalo_gyokerek: befoglalo_gyokerek(gyoker, &[], &ScanList::default()),
+        figyelt_gyokerek: figyelt,
+        befoglalo_gyokerek: befoglalo_gyokerek(gyoker, &extra_szoveg, &ScanList::default()),
         ..beallitas
     }
 }

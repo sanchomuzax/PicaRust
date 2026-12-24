@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 
@@ -26,8 +27,8 @@ use crate::importalas_felulet_eszkozok::{
 };
 use crate::importalas_felulet_munkas::{
     beolvas_forrast, dekodol_kep_dobozba, konyvtar_fajlok_meretbol, rendszermappak_alap,
-    szabad_bajt, vegrehajt_importot, BeolvasasiEredmeny, ImportMasolando, ImportMunkaEsemeny,
-    ImportVegrehajtasiKerelem,
+    szabad_bajt, vegrehajt_importot_megszakithato, BeolvasasiEredmeny, ImportMasolando,
+    ImportMunkaEsemeny, ImportVarakozas, ImportVegrehajtasiKerelem,
 };
 use crate::picasa_atvetel_felulet::konyvtarvalaszto;
 use crate::racsmodell::Allapot;
@@ -38,10 +39,9 @@ use super::oldalsav_felulet::OldalsavKezelo;
 #[path = "importalas_felulet_tukrozes.rs"]
 mod tukrozes;
 use super::racs_felulet::FeluletiEsemeny;
-use tukrozes::rgb_bol_kep;
 
 #[path = "importalas_felulet_kezelok.rs"]
-mod kezelok;
+pub(super) mod kezelok;
 #[path = "importalas_felulet_munkasor.rs"]
 mod munkasor;
 pub(crate) use kezelok::{bezarasi_keres, bezarast_visszatart};
@@ -55,6 +55,9 @@ mod lelet_tesztek;
 #[cfg(test)]
 #[path = "importalas_felulet_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "importalas_777_tesztek.rs"]
+mod tesztek_777;
 #[cfg(test)]
 #[path = "importalas_felulet_zaro_tesztek.rs"]
 mod zaro_tesztek;
@@ -101,11 +104,18 @@ pub(super) struct ImportalasBelso {
     pub(super) meghajtok: Vec<Meghajto>,
     pub(super) datum_mappak: HashMap<String, String>,
     pub(super) torlendo_fajlok: Vec<PathBuf>,
+    pub(super) belyegek_alap: HashMap<String, image::RgbImage>,
     pub(super) belyegek: HashMap<String, Image>,
-    /// Útvonalanként a forgatás előtt látott bélyegkép, amíg az új forgatású elkészül.
     pub(super) elozo_belyegek: HashMap<String, Image>,
+    pub(super) nagy_kep_alap: Option<(String, image::RgbImage)>,
+    pub(super) nagy_kep_kerve: Option<String>,
     pub(super) nagy_kep_ut: Option<(String, u8)>,
     pub(super) nagy_kep: Option<Image>,
+    pub(super) importalt_gyokerek: Vec<PathBuf>,
+    pub(super) import_varakozas: ImportVarakozas,
+    pub(super) import_megszakit: Option<Arc<AtomicBool>>,
+    pub(super) bezaras_import_utan: bool,
+    pub(super) bezaras_utan_kilep: bool,
     pub(super) fuggo_parancs: Option<ImportParancs>,
     pub(super) beolvasas_fut: bool,
     pub(super) importalas_fut: bool,
@@ -176,10 +186,18 @@ impl ImportalasKezelo {
             meghajtok: Vec::new(),
             datum_mappak: HashMap::new(),
             torlendo_fajlok: Vec::new(),
+            belyegek_alap: HashMap::new(),
             belyegek: HashMap::new(),
             elozo_belyegek: HashMap::new(),
+            nagy_kep_alap: None,
+            nagy_kep_kerve: None,
             nagy_kep_ut: None,
             nagy_kep: None,
+            importalt_gyokerek: Vec::new(),
+            import_varakozas: ImportVarakozas::default(),
+            import_megszakit: None,
+            bezaras_import_utan: false,
+            bezaras_utan_kilep: false,
             fuggo_parancs: None,
             beolvasas_fut: false,
             importalas_fut: false,
@@ -207,19 +225,30 @@ impl ImportalasKezelo {
         self.belso.borrow_mut().gyoker = gyoker.to_path_buf();
     }
 
+    pub(crate) fn kilepo_varakozas(&self) -> ImportVarakozas {
+        self.belso.borrow().import_varakozas.clone()
+    }
+
     pub(crate) fn utem(&self, app: &AppWindow) {
         let mut valtozott = false;
-        loop {
-            let esemeny = match self.belso.borrow().be.try_recv() {
-                Ok(e) => e,
-                Err(_) => break,
-            };
-            valtozott = true;
+        let kilep = {
             let mut b = self.belso.borrow_mut();
-            b.esemenyt_kezel(esemeny);
-        }
-        if valtozott {
-            self.belso.borrow().tukroz(app);
+            while let Ok(esemeny) = b.be.try_recv() {
+                valtozott = true;
+                b.esemenyt_kezel(esemeny);
+            }
+            if valtozott {
+                b.tukroz(app);
+            }
+            let kilep = b.bezaras_utan_kilep;
+            b.bezaras_utan_kilep = false;
+            kilep
+        };
+        if kilep {
+            app.global::<ImportalasAllapot>().set_nyitva(false);
+            app.window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+            app.global::<ImportalasAllapot>().invoke_foablak_kilepes();
         }
     }
 
@@ -381,8 +410,11 @@ impl ImportalasBelso {
     pub(super) fn forrast_valaszt(&mut self, forras: Forras) {
         // a nyitott megerősítés az előző forrás fájljaira szólt: az új forrásra nem fogadható el
         self.fuggo_parancs = None;
+        self.belyegek_alap.clear();
         self.belyegek.clear();
         self.elozo_belyegek.clear();
+        self.nagy_kep_alap = None;
+        self.nagy_kep_kerve = None;
         self.nagy_kep_ut = None;
         self.nagy_kep = None;
         self.datum_mappak.clear();
@@ -431,68 +463,6 @@ impl ImportalasBelso {
                 generacio: gen,
                 eredmeny,
             });
-        });
-    }
-
-    pub(super) fn belyeg_dekodolast_indit(&mut self, ut: String, forgatas: u8) {
-        let kulcs = format!("{ut}@{}", forgatas % 4);
-        if self.belyegek.contains_key(&kulcs) {
-            return;
-        }
-        let gen = self.dekod_gen;
-        let ki = self.ki.clone();
-        self.belyeg_sor.hozzaad(move || {
-            if let Some((szel, mag, rgb)) =
-                dekodol_kep_dobozba(Path::new(&ut), BELYEG_DOBOZ, forgatas)
-            {
-                let _ = ki.send(ImportMunkaEsemeny::BelyegDekodolva {
-                    generacio: gen,
-                    utvonal: ut,
-                    forgatas,
-                    szel,
-                    mag,
-                    rgb,
-                });
-            }
-        });
-    }
-
-    pub(super) fn nagy_kep_dekodolast_indit(&mut self) {
-        let Some(kep) = self.panel.elonezet().aktualis() else {
-            self.nagy_kep_ut = None;
-            self.nagy_kep = None;
-            return;
-        };
-        let ut = kep.utvonal().to_owned();
-        let forgatas = kep.forgatas();
-        if self.nagy_kep_ut.as_ref() == Some(&(ut.clone(), forgatas)) && self.nagy_kep.is_some() {
-            return;
-        }
-        let ugyanaz_a_kep = self
-            .nagy_kep_ut
-            .as_ref()
-            .is_some_and(|(elozo_ut, _)| elozo_ut == &ut);
-        self.nagy_kep_ut = Some((ut.clone(), forgatas));
-        if !ugyanaz_a_kep {
-            self.nagy_kep = None;
-        }
-        let gen = self.dekod_gen;
-        let ki = self.ki.clone();
-        // gyors lapozásnál csak a legutóbbi kép számít
-        self.nagy_kep_sor.urit();
-        self.nagy_kep_sor.hozzaad(move || {
-            if let Some((szel, mag, rgb)) =
-                dekodol_kep_dobozba(Path::new(&ut), NAGY_KEP_DOBOZ, forgatas)
-            {
-                let _ = ki.send(ImportMunkaEsemeny::NagyKepDekodolva {
-                    generacio: gen,
-                    utvonal: ut,
-                    forgatas,
-                    szel,
-                    mag,
-                    rgb,
-                });
-            }
         });
     }
 
@@ -546,8 +516,12 @@ impl ImportalasBelso {
             szabad_hely: szabad_bajt,
         };
         let ki = self.ki.clone();
+        let or = self.import_varakozas.feliratkozik();
+        let megszakit = Arc::new(AtomicBool::new(false));
+        self.import_megszakit = Some(Arc::clone(&megszakit));
         std::thread::spawn(move || {
-            vegrehajt_importot(&kerelem, &ki);
+            let _or = or;
+            vegrehajt_importot_megszakithato(&kerelem, &ki, &megszakit);
         });
     }
 
@@ -680,32 +654,17 @@ impl ImportalasBelso {
             ImportMunkaEsemeny::BelyegDekodolva {
                 generacio,
                 utvonal,
-                forgatas,
                 szel,
                 mag,
                 rgb,
-            } => {
-                if generacio == self.dekod_gen {
-                    if let Some(kep) = rgb_bol_kep(szel, mag, &rgb) {
-                        self.belyegek
-                            .insert(format!("{utvonal}@{}", forgatas % 4), kep);
-                    }
-                }
-            }
+            } => self.belyeg_erkezett(generacio, utvonal, szel, mag, rgb),
             ImportMunkaEsemeny::NagyKepDekodolva {
                 generacio,
                 utvonal,
-                forgatas,
                 szel,
                 mag,
                 rgb,
-            } => {
-                if generacio == self.dekod_gen
-                    && self.nagy_kep_ut.as_ref() == Some(&(utvonal, forgatas))
-                {
-                    self.nagy_kep = rgb_bol_kep(szel, mag, &rgb);
-                }
-            }
+            } => self.nagy_kep_erkezett(generacio, utvonal, szel, mag, rgb),
             ImportMunkaEsemeny::ImportHalad {
                 generacio,
                 kesz,
@@ -728,6 +687,7 @@ impl ImportalasBelso {
             }
             ImportMunkaEsemeny::ImportKesz {
                 generacio,
+                cel_gyoker,
                 masolt,
                 hibas,
                 hiba_reszletek,
@@ -737,18 +697,28 @@ impl ImportalasBelso {
                     return;
                 }
                 self.importalas_fut = false;
+                self.import_megszakit = None;
                 self.panel = self.panel.with_folyamatban(false);
                 self.utolso_masolt = masolt as i32;
                 self.utolso_hibas = hibas as i32;
                 if !hiba_reszletek.is_empty() {
                     self.hiba_szoveg = hiba_reszletek.join("\n");
                 }
+                if masolt > 0 && !self.importalt_gyokerek.contains(&cel_gyoker) {
+                    self.importalt_gyokerek.push(cel_gyoker);
+                }
                 if gyoker_frissitve {
                     if let Some(ref gyorstar) = self.gyorstar {
-                        let _ = self
-                            .felulet_ki
-                            .send(FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar.clone()));
+                        let _ = self.felulet_ki.send(FeluletiEsemeny::ImportUtaniUjratoltes(
+                            gyorstar.clone(),
+                            self.importalt_gyokerek.clone(),
+                        ));
                     }
+                }
+                let volt_keres = self.bezaras_import_utan;
+                self.bezaras_import_utan = false;
+                if volt_keres && masolt > 0 && hibas == 0 {
+                    self.bezaras_utan_kilep = true;
                 }
             }
             ImportMunkaEsemeny::TallozottForrasMappa(eredmeny) => match eredmeny {
