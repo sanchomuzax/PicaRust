@@ -16,7 +16,9 @@ export struct ImportElonezetElem {
 export global ImportalasAllapot {
     in-out property <bool> nyitva: false;
     in-out property <bool> foablak-bezaras-kerdes: false;
+    in-out property <bool> bezaras-elotti-kerdes: false;
     in-out property <bool> foablak-bezaras-jovahagyva: false;
+    in-out property <string> aktiv-sugo-szoveg: "";
 
     in property <string> forras-utvonal: "(nincs kiválasztva)";
     in property <bool> van-forras: false;
@@ -110,9 +112,18 @@ export global ImportalasAllapot {
     callback import-enter-kerve();
     callback megerosites-elfogadva();
     callback megerosites-megse();
+    callback bezaras-elotti-importalas();
+    callback bezaras-elotti-kilepes();
+    callback bezaras-elotti-megse();
 
     // `ismetelt`: a nyomva tartott billentyű önismétlése; törlést megerősíteni csak új leütés tud.
     public function billentyu(szoveg: string, menu-zarva: bool, ismetelt: bool) -> bool {
+        if (self.bezaras-elotti-kerdes) {
+            if (szoveg == Key.Escape) {
+                self.bezaras-elotti-megse();
+            }
+            return true;
+        }
         // a főablak bezárási kérdése (PicasaPy `exit` kérdés): egyik gombon sincs fókusz,
         // ezért az Enter nem lép ki, az Esc a folytatás
         if (self.foablak-bezaras-kerdes) {

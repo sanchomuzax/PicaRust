@@ -130,6 +130,7 @@ pub(crate) struct OldalsavKezelo {
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
     /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák és az új képek útvonalai.
     fuggoben_uj_kep_mappak: HashMap<String, Vec<PathBuf>>,
+    pub(super) import_varakozas: Option<crate::importalas_felulet_munkas::ImportVarakozas>,
     utolso: aktiv::UtolsoMappa,
 }
 
@@ -160,6 +161,7 @@ impl OldalsavKezelo {
             felirat_mod_felhasznaloi_valtas: false,
             olvasatlan_torlo: None,
             fuggoben_uj_kep_mappak: HashMap::new(),
+            import_varakozas: None,
             utolso: aktiv::UtolsoMappa {
                 figyelt_gyokerek,
                 ..Default::default()
@@ -583,13 +585,17 @@ pub(super) fn bekot_visszahivasok(
     });
 
     let (iro, app_gyenge) = (oldalsav_kezelo.borrow().iro.clone(), app.as_weak());
-    let olvasatlan_varakozas = oldalsav_kezelo.borrow().olvasatlan_torles_varakozas();
+    let (olvasatlan_varakozas, import_varakozas) = (
+        oldalsav_kezelo.borrow().olvasatlan_torles_varakozas(),
+        oldalsav_kezelo.borrow().import_varakozas.clone(),
+    );
     app.window().on_close_requested(move || {
         super::importalas_felulet::bezarasi_keres(&app_gyenge, || {
             kilepesi_kor(
                 iro.as_deref(),
                 olvasatlan_varakozas.as_ref(),
                 szerkeszto_munkas.as_ref(),
+                import_varakozas.as_ref(),
                 true,
             );
         })
@@ -707,26 +713,29 @@ pub(super) fn kuldd_borito_munkakat(
 }
 
 /// A bezárás utolsó köre, az eseményhurok után.
+#[cfg(test)]
 pub(super) fn varj_kilepeskor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) {
-    kilepesi_kor(iro, varakozas, szerkeszto_munkas, false);
+    kilepesi_kor(iro, varakozas, szerkeszto_munkas, None, false);
 }
 
-/// Egy bezárási kör. A beállításíró és a szerkesztőmunkás körönként friss keretet kap; az
-/// olvasatlan-törlés körei egy közös határidőn osztoznak, a bezárási esemény köre ebből tartalékot
-/// hagy a következőnek.
-fn kilepesi_kor(
+/// Egy bezárási kör: a beállításíró, a szerkesztőmunkás és a futó importálás közös határidőn osztozik.
+pub(super) fn kilepesi_kor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
+    import_varakozas: Option<&crate::importalas_felulet_munkas::ImportVarakozas>,
     jon_meg_kor: bool,
 ) {
     let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
     if let Some(varakozas) = varakozas {
         varakozas.kilepo_munkat_indit();
+    }
+    if let Some(import) = import_varakozas {
+        let _ = import.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
@@ -740,8 +749,8 @@ fn kilepesi_kor(
     }
 }
 
-/// A Kilépés menüpont bezárási esemény nélkül állítja le az eseményhurkot, ezért a hurok után
-/// futtatja a közös kilépési várakozást.
+/// A Kilépés menüpont bezárási esemény nélkül állítja le az eseményhurkot, ezért a hurok után várakozik.
+#[cfg(test)]
 pub(crate) fn esemenyhurokkal_kilepes(
     esemenyhurok: impl FnOnce() -> Result<(), slint::PlatformError>,
     iro: Option<&BeallitasIro>,
@@ -749,7 +758,7 @@ pub(crate) fn esemenyhurokkal_kilepes(
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,
 ) -> Result<(), slint::PlatformError> {
     esemenyhurok()?;
-    varj_kilepeskor(iro, varakozas, szerkeszto_munkas);
+    kilepesi_kor(iro, varakozas, szerkeszto_munkas, None, false);
     Ok(())
 }
 
@@ -764,37 +773,24 @@ mod oldalsav_szelesseg_tesztek {
 
     #[test]
     fn a_tarolt_szelesseg_a_picasapy_int_es_hatarait_koveti() {
-        for (ertek, vart) in [
-            (None, OLDALSAV_ALAP),
-            (Some("hibas"), OLDALSAV_ALAP),
-            (Some("420.5"), OLDALSAV_ALAP),
-            (Some("1e2"), OLDALSAV_ALAP),
-            (Some("4__20"), OLDALSAV_ALAP),
-            (Some("-240"), OLDALSAV_ALAP),
-            (Some("239"), OLDALSAV_ALAP),
-            (Some("240"), OLDALSAV_ALAP),
-            (Some("  +00420  "), 420.0),
-            (Some("4_000"), OLDALSAV_MAX),
-            (Some("4000"), OLDALSAV_MAX),
-            (Some("4001"), OLDALSAV_MAX),
-            (Some("999999999999999999999999999999"), OLDALSAV_MAX),
-            (Some("-999999999999999999999999999999"), OLDALSAV_ALAP),
-            // a futó PicasaPy `folderPaneWidth` olvasójával mérve (#432)
-            (Some(""), OLDALSAV_ALAP),
-            (Some("0"), OLDALSAV_ALAP),
-            (Some("-0"), OLDALSAV_ALAP),
-            (Some("+0"), OLDALSAV_ALAP),
-            (Some("_420"), OLDALSAV_ALAP),
-            (Some("420_"), OLDALSAV_ALAP),
-            (Some(" 420 "), 420.0),
-            // az ablakhoz a felület szorítja, az értelmezés nem
-            (Some("1500"), 1500.0),
-        ] {
-            assert_eq!(
-                ertelmezett_oldalsav_szelesseg(ertek),
-                vart,
-                "tárolt érték: {ertek:?}"
-            );
+        assert_eq!(ertelmezett_oldalsav_szelesseg(None), OLDALSAV_ALAP);
+        // a futó PicasaPy `folderPaneWidth` olvasójával mérve (#432)
+        for s in ["hibas", "420.5", "1e2", "4__20", "-240", "239", "240"] {
+            assert_eq!(ertelmezett_oldalsav_szelesseg(Some(s)), OLDALSAV_ALAP);
+        }
+        for s in ["", "0", "-0", "+0", "_420", "420_"] {
+            assert_eq!(ertelmezett_oldalsav_szelesseg(Some(s)), OLDALSAV_ALAP);
+        }
+        assert_eq!(
+            ertelmezett_oldalsav_szelesseg(Some("-999999999999999999999999999999")),
+            OLDALSAV_ALAP
+        );
+        for s in ["4_000", "4000", "4001", "999999999999999999999999999999"] {
+            assert_eq!(ertelmezett_oldalsav_szelesseg(Some(s)), OLDALSAV_MAX);
+        }
+        // az ablakhoz a felület szorítja, az értelmezés nem
+        for (s, vart) in [("  +00420  ", 420.0), (" 420 ", 420.0), ("1500", 1500.0)] {
+            assert_eq!(ertelmezett_oldalsav_szelesseg(Some(s)), vart);
         }
     }
 }
