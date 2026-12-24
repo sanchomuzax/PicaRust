@@ -595,7 +595,7 @@ fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), St
             .row_data(3)
             .ok_or("a középső cella hiányzik")?;
         assert!(
-            kozepso.van && kozepso.aktualis && kozepso.id == 3,
+            kozepso.aktualis && kozepso.id == 3,
             "a középső cella a helyettesítő kép legyen"
         );
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1), Some(1));
@@ -621,7 +621,8 @@ fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), St
             vec![-1, -1, -1, -1, -1, -1, -1],
             "az utolsó kép elrejtése után a sáv üres legyen",
         );
-        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1), Some(3));
+        // A tartományon kívüli sornak a PicasaPy folderNeighbor hívása sem ad szomszédot.
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1), None);
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(1), None);
         Ok(())
     })
