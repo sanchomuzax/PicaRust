@@ -1,5 +1,4 @@
-//! A néző (nagy nézet) eseménykezelőinek bekötése: megnyitás, lapozás és bezárás (#391).
-//! A megnyitás és a lapozás után az állapotsor azonnal a néző sorát írja.
+//! A néző eseménykezelőinek bekötése: megnyitás, lapozás, bezárás (#391); az állapotsor azonnal frissül.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -192,6 +191,12 @@ pub(super) fn feldolgoz_eredmenyt(
                     }
                     Err(hiba) => szerkeszto_mentes::elonezet_uzenet(app, Some(hiba)),
                 }
+            }
+            None
+        }
+        Eredmeny::SzerkesztettGorbe { id, verzio, gorbe } => {
+            if szerkeszto.borrow().gorbe_ervenyes(id, verzio) {
+                app.set_hisztogram_kep(kep_slintbe(&gorbe));
             }
             None
         }

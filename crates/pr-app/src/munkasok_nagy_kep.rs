@@ -33,15 +33,25 @@ pub(crate) fn dekodolt_forras(ut: &Path, cel: (u32, u32)) -> Result<Elonezet, St
 /// (`edit_preview_source.py`): a görbe így nem függ az ablak méretétől (#716).
 const HISZTOGRAM_EL: u32 = 2560;
 
-/// A nyitási hisztogram forrása: a kép legfeljebb 2560 képpont a hosszabb oldala,
-/// így dekódolva, a mentett szerkesztéssel együtt, az ablak méretétől függetlenül.
+/// A görbe forrásának doboza: `fullres` láncnál nincs korlát, ahogy a PicasaPy-ban.
+pub(crate) fn gorbe_doboz(lanc: &str, crop: Option<&str>) -> (u32, u32) {
+    let el = if crate::szerkeszto_tar::teljes_felbontast_ker(lanc, crop) {
+        u32::MAX
+    } else {
+        HISZTOGRAM_EL
+    };
+    (el, el)
+}
+
+/// A nyitási hisztogram forrása: a kép legfeljebb 2560 képpont a hosszabb oldala (`fullres`
+/// láncnál teljes), így dekódolva, a mentett szerkesztéssel együtt, az ablaktól függetlenül.
 fn hisztogram_forras(
     ut: &Path,
     lanc: &str,
     crop: Option<&str>,
     forgatas: u8,
 ) -> Result<image::RgbImage, String> {
-    let elonezet = dekodolt_forras(ut, forras_doboz((HISZTOGRAM_EL, HISZTOGRAM_EL), forgatas))?;
+    let elonezet = dekodolt_forras(ut, forras_doboz(gorbe_doboz(lanc, crop), forgatas))?;
     let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&elonezet, lanc, crop);
     Ok(kep)
 }
@@ -171,6 +181,21 @@ pub fn nagy_kep(
 #[cfg(test)]
 mod tesztek {
     use super::hisztogram_forras;
+
+    /// `fullres` láncnál a nyitási görbe forrása sincs 2560 képpontra kicsinyítve.
+    #[test]
+    fn fullres_lancnal_a_nyitasi_gorbe_forrasa_teljes_716() -> Result<(), String> {
+        let ut = crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-hisztogram-nagy/fullres-minta.png",
+        )?;
+        let forras = hisztogram_forras(&ut, "unsharp2=1,0.000000;", None, 0)?;
+        assert_eq!(forras.dimensions(), (4000, 100));
+        assert_eq!(
+            hisztogram_forras(&ut, "", None, 0)?.dimensions(),
+            (2560, 64)
+        );
+        Ok(())
+    }
 
     /// Nagy fotón a görbe forrása legfeljebb 2560 képpontos hosszabb oldalú (#716),
     /// az ablak méretétől függetlenül: a forrás nem a képterülethez igazodik.
