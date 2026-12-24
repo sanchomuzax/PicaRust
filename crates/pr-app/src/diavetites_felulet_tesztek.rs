@@ -730,8 +730,16 @@ fn szerkesztes_utan_az_uj_felirat_latszik_a_dian_724() -> Result<(), String> {
     }
     let _ = pad.var();
     let kep = pad.dia().get_kep().to_rgb8().ok_or("a dia képe hiányzik")?;
-    let zold = kep.as_slice().iter().filter(|p| p.g > 128 && p.r < 128).count();
-    let piros = kep.as_slice().iter().filter(|p| p.r > 128 && p.g < 128).count();
+    let zold = kep
+        .as_slice()
+        .iter()
+        .filter(|p| p.g > 128 && p.r < 128)
+        .count();
+    let piros = kep
+        .as_slice()
+        .iter()
+        .filter(|p| p.r > 128 && p.g < 128)
+        .count();
     let _ = std::fs::remove_dir_all(&alap);
     assert!(zold > 0, "az új, zöld felirat látszik");
     assert_eq!(piros, 0, "a régi, piros felirat nem látszik");

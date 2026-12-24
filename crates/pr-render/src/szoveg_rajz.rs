@@ -48,7 +48,10 @@ fn fedettseg(b: &SzovegBlokk, meret: f32, margo: usize) -> Option<Maszk> {
     let ss: Vec<&str> = tartalom.split('\n').collect();
     let szel = ss.iter().map(|s| sor_szel(&m, s)).fold(0.0f32, f32::max);
     // A sorok távolsága a betűméret, ahogy a PicasaPy méri.
-    let (sm, mag) = (meret * 0.98, m.height() + meret * 0.98 * (ss.len() - 1) as f32);
+    let (sm, mag) = (
+        meret * 0.98,
+        m.height() + meret * 0.98 * (ss.len() - 1) as f32,
+    );
     if !szel.is_finite() || !mag.is_finite() || szel <= 0.0 {
         return None;
     }
@@ -150,7 +153,13 @@ fn szin(argb: u32) -> [f32; 3] {
 }
 fn blokk_rajzolasa(kep: &mut RgbImage, b: &SzovegBlokk) {
     let (ks, km) = (kep.width() as f32, kep.height() as f32);
-    let veges = |e: f64| e.is_finite().then_some(e.clamp(0.0, 1.0)).unwrap_or(0.0);
+    let veges = |e: f64| {
+        if e.is_finite() {
+            e.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
     let alfa = veges(b.atlatszosag) as f32;
     let meret = (b.meret * km as f64).round();
     if b.tartalom.is_empty()
