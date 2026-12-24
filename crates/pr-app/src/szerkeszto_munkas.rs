@@ -520,6 +520,11 @@ impl SzerkesztoMunkas {
     }
 
     #[cfg(test)]
+    pub(crate) fn teszt_gorbe_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
+        self.render.0.teszt_gorbe_kaput_beallit(feloldas, elert);
+    }
+
+    #[cfg(test)]
     pub(crate) fn teszt_vorosszem_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
         if let Ok(mut kapu) = self.vorosszem_kapu.lock() {
             *kapu = Some((feloldas, elert));

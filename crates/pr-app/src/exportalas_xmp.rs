@@ -1,0 +1,377 @@
+//! Az export XMP-csomagjainak létrehozása és szűrése a PicasaPy szerint:
+//! - Hiányzó XMP létrehozása (metaadat nélkülinél teljes `copy_signature`,
+//!   EXIF-esnél csak `xmp:ModifyDate`).
+//! - Meglévő XMP frissítése: `xmp:ModifyDate`/`xap:ModifyDate` frissül, és az
+//!   `exif:` névtérből csak a `DateTimeOriginal` és a `DateTimeDigitized` marad.
+
+use std::collections::HashMap;
+
+const NS_XMP: &str = "http://ns.adobe.com/xap/1.0/";
+const NS_EXIF: &str = "http://ns.adobe.com/exif/1.0/";
+const XPACKET_KEZDET: &str = "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n";
+const XPACKET_VEG: &str = "\n<?xpacket end=\"w\"?>";
+
+/// Metaadat nélküli (se EXIF, se XMP) forráshoz teljes XMP-csomag.
+pub(super) fn uj_xmp_teljes(most_xmp: &str, felvetel_xmp: Option<&str>) -> Vec<u8> {
+    let eredeti = felvetel_xmp
+        .map(|ido| format!("\n    exif:DateTimeOriginal=\"{ido}\""))
+        .unwrap_or_default();
+    format!(
+        "{XPACKET_KEZDET}<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n \
+         <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  \
+         <rdf:Description rdf:about=\"\"\n    \
+         xmlns:xmp=\"{NS_XMP}\"\n    \
+         xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n    \
+         xmlns:exif=\"{NS_EXIF}\"\n    \
+         xmp:ModifyDate=\"{most_xmp}\"{eredeti}>\n   \
+         <dc:creator><rdf:Seq><rdf:li>PicaRust</rdf:li></rdf:Seq></dc:creator>\n  \
+         </rdf:Description>\n \
+         </rdf:RDF>\n\
+         </x:xmpmeta>{XPACKET_VEG}"
+    )
+    .into_bytes()
+}
+
+/// EXIF-es, XMP nélküli forráshoz minimális XMP-csomag csak `xmp:ModifyDate`-tel.
+pub(super) fn uj_xmp_modositas(most_xmp: &str) -> Vec<u8> {
+    format!(
+        "{XPACKET_KEZDET}<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n \
+         <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  \
+         <rdf:Description rdf:about=\"\"\n    \
+         xmlns:xmp=\"{NS_XMP}\"\n    \
+         xmp:ModifyDate=\"{most_xmp}\"/>\n \
+         </rdf:RDF>\n\
+         </x:xmpmeta>{XPACKET_VEG}"
+    )
+    .into_bytes()
+}
+
+/// A meglévő XMP frissítése és az `exif:` névtér szűrése. Hibás vagy hiányos
+/// csomagnál `None` (a forrás XMP-je változatlanul megy át).
+pub(super) fn frissitett_xmp(csomag: &[u8], most: &str) -> Option<Vec<u8>> {
+    let nyers = std::str::from_utf8(csomag).ok()?;
+    let kezd = nyers.find("<x:xmpmeta")?;
+    let zar = nyers.rfind("</x:xmpmeta>")?;
+    let veg = zar + "</x:xmpmeta>".len();
+    if kezd >= veg {
+        return None;
+    }
+    let torzs = &nyers[kezd..veg];
+    if !torzs.contains("<rdf:Description") || !torzs.contains("</rdf:RDF>") {
+        return None;
+    }
+    let mut allapot = XmpFeldolgozo::uj(most);
+    let feldolgozott = allapot.feldolgoz(torzs)?;
+    let mut kesz = feldolgozott;
+    if !allapot.modositva {
+        kesz = beszur_modify_date(&kesz, most)?;
+    }
+    Some(format!("{XPACKET_KEZDET}{kesz}{XPACKET_VEG}").into_bytes())
+}
+
+fn beszur_modify_date(szoveg: &str, most: &str) -> Option<String> {
+    let hely = szoveg.find("<rdf:Description")? + "<rdf:Description".len();
+    let tag_vege = szoveg[hely..].find('>')? + hely;
+    let nevter = if szoveg[..tag_vege].contains("xmlns:xmp=") {
+        ""
+    } else {
+        " xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\""
+    };
+    let mut ki = szoveg.to_owned();
+    ki.insert_str(hely, &format!("{nevter} xmp:ModifyDate=\"{most}\""));
+    Some(ki)
+}
+
+struct XmpFeldolgozo<'a> {
+    most: &'a str,
+    modositva: bool,
+    nevterek: Vec<HashMap<String, String>>,
+    elem_verem: Vec<ElemKontextus>,
+}
+
+#[derive(Clone)]
+struct ElemKontextus {
+    nev: String,
+    leiras_e: bool,
+}
+
+impl<'a> XmpFeldolgozo<'a> {
+    fn uj(most: &'a str) -> Self {
+        let mut alap = HashMap::new();
+        alap.insert("xmp".to_owned(), NS_XMP.to_owned());
+        alap.insert("xap".to_owned(), NS_XMP.to_owned());
+        alap.insert("exif".to_owned(), NS_EXIF.to_owned());
+        Self {
+            most,
+            modositva: false,
+            nevterek: vec![alap],
+            elem_verem: Vec::new(),
+        }
+    }
+
+    fn uri<'s, 'n>(&'s self, nev: &'n str) -> Option<(&'s str, &'n str)> {
+        let (elotag, helyi) = nev.split_once(':')?;
+        let uri = self
+            .nevterek
+            .iter()
+            .rev()
+            .find_map(|m| m.get(elotag))
+            .map(String::as_str)?;
+        Some((uri, helyi))
+    }
+
+    fn leiras_belul(&self) -> bool {
+        self.elem_verem.last().is_some_and(|e| e.leiras_e)
+    }
+
+    fn feldolgoz(&mut self, torzs: &str) -> Option<String> {
+        let mut ki = String::with_capacity(torzs.len());
+        let mut pos = 0usize;
+        let mut kihagy_melyseg: usize = 0;
+        let mut modify_elem_nyitva = false;
+
+        while pos < torzs.len() {
+            let rest = &torzs[pos..];
+            if !rest.starts_with('<') {
+                let kov = rest.find('<').unwrap_or(rest.len());
+                if kihagy_melyseg == 0 && !modify_elem_nyitva {
+                    ki.push_str(&rest[..kov]);
+                }
+                pos += kov;
+                continue;
+            }
+            if rest.starts_with("<!--") {
+                let veg = rest.find("-->")? + 3;
+                if kihagy_melyseg == 0 && !modify_elem_nyitva {
+                    ki.push_str(&rest[..veg]);
+                }
+                pos += veg;
+                continue;
+            }
+            if rest.starts_with("<![CDATA[") {
+                let veg = rest.find("]]>")? + 3;
+                if kihagy_melyseg == 0 && !modify_elem_nyitva {
+                    ki.push_str(&rest[..veg]);
+                }
+                pos += veg;
+                continue;
+            }
+            if rest.starts_with("<?") {
+                let veg = rest.find("?>")? + 2;
+                if kihagy_melyseg == 0 && !modify_elem_nyitva {
+                    ki.push_str(&rest[..veg]);
+                }
+                pos += veg;
+                continue;
+            }
+
+            let veg = tag_vege(rest)?;
+            let teljes_tag = &rest[..=veg];
+            pos += veg + 1;
+
+            if teljes_tag.starts_with("</") {
+                let nev = teljes_tag[2..teljes_tag.len() - 1].trim();
+                let utolso = self.elem_verem.pop()?;
+                if utolso.nev != nev {
+                    return None;
+                }
+                self.nevterek.pop();
+                if kihagy_melyseg > 0 {
+                    kihagy_melyseg -= 1;
+                    continue;
+                }
+                if modify_elem_nyitva {
+                    ki.push_str(self.most);
+                    self.modositva = true;
+                    modify_elem_nyitva = false;
+                }
+                ki.push_str(teljes_tag);
+                continue;
+            }
+
+            let onzaro = teljes_tag.ends_with("/>");
+            let belul = &teljes_tag[1..teljes_tag.len() - if onzaro { 2 } else { 1 }];
+            let (nev, attr_str) = bont_tag_nev(belul)?;
+            let ElemzettAttribok {
+                nevterek: uj_ns,
+                attribok,
+            } = elemez_attribok(attr_str)?;
+            self.nevterek.push(uj_ns);
+
+            if kihagy_melyseg > 0 {
+                if onzaro {
+                    self.nevterek.pop();
+                } else {
+                    kihagy_melyseg += 1;
+                    self.elem_verem.push(ElemKontextus {
+                        nev: nev.to_owned(),
+                        leiras_e: false,
+                    });
+                }
+                continue;
+            }
+
+            let szulo_leiras = self.leiras_belul();
+            if szulo_leiras {
+                let szurt_elem = if let Some((uri, helyi)) = self.uri(nev) {
+                    (uri == NS_EXIF && !matches!(helyi, "DateTimeOriginal" | "DateTimeDigitized"))
+                        .then_some(false)
+                        .or_else(|| {
+                            (!onzaro && uri == NS_XMP && helyi == "ModifyDate").then_some(true)
+                        })
+                } else {
+                    None
+                };
+                if let Some(false) = szurt_elem {
+                    if onzaro {
+                        self.nevterek.pop();
+                    } else {
+                        kihagy_melyseg = 1;
+                        self.elem_verem.push(ElemKontextus {
+                            nev: nev.to_owned(),
+                            leiras_e: false,
+                        });
+                    }
+                    continue;
+                }
+                if let Some(true) = szurt_elem {
+                    modify_elem_nyitva = true;
+                }
+            }
+
+            let leiras_e = nev == "rdf:Description";
+            ki.push('<');
+            ki.push_str(nev);
+            for (k, idezo, v) in attribok {
+                if leiras_e {
+                    let attr_akcio = self.uri(k).and_then(|(uri, helyi)| {
+                        if uri == NS_EXIF
+                            && !matches!(helyi, "DateTimeOriginal" | "DateTimeDigitized")
+                        {
+                            Some(false)
+                        } else if uri == NS_XMP && helyi == "ModifyDate" {
+                            Some(true)
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(false) = attr_akcio {
+                        continue;
+                    }
+                    if let Some(true) = attr_akcio {
+                        ki.push(' ');
+                        ki.push_str(k);
+                        ki.push('=');
+                        ki.push(idezo);
+                        ki.push_str(self.most);
+                        ki.push(idezo);
+                        self.modositva = true;
+                        continue;
+                    }
+                }
+                ki.push(' ');
+                ki.push_str(k);
+                ki.push('=');
+                ki.push(idezo);
+                ki.push_str(v);
+                ki.push(idezo);
+            }
+            if onzaro {
+                ki.push_str("/>");
+                self.nevterek.pop();
+            } else {
+                ki.push('>');
+                self.elem_verem.push(ElemKontextus {
+                    nev: nev.to_owned(),
+                    leiras_e,
+                });
+            }
+        }
+
+        if !self.elem_verem.is_empty() || kihagy_melyseg != 0 || modify_elem_nyitva {
+            return None;
+        }
+        Some(ki)
+    }
+}
+
+fn tag_vege(s: &str) -> Option<usize> {
+    let mut idezo: Option<char> = None;
+    for (i, ch) in s.char_indices() {
+        match idezo {
+            Some(q) if ch == q => idezo = None,
+            Some(_) => {}
+            None if ch == '"' || ch == '\'' => idezo = Some(ch),
+            None if ch == '>' => return Some(i),
+            None => {}
+        }
+    }
+    None
+}
+
+fn bont_tag_nev(s: &str) -> Option<(&str, &str)> {
+    let s = s.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let veg = s.find(|c: char| c.is_ascii_whitespace()).unwrap_or(s.len());
+    Some((&s[..veg], &s[veg..]))
+}
+
+struct ElemzettAttribok<'a> {
+    nevterek: HashMap<String, String>,
+    attribok: Vec<(&'a str, char, &'a str)>,
+}
+
+fn elemez_attribok(s: &str) -> Option<ElemzettAttribok<'_>> {
+    let mut ns = HashMap::new();
+    let mut attribok = Vec::new();
+    let mut pos = 0usize;
+    let b = s.as_bytes();
+    while pos < b.len() {
+        while pos < b.len() && b[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        if pos >= b.len() {
+            break;
+        }
+        let nev_kezd = pos;
+        while pos < b.len() && !b[pos].is_ascii_whitespace() && b[pos] != b'=' {
+            pos += 1;
+        }
+        let nev = s.get(nev_kezd..pos)?;
+        while pos < b.len() && b[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        if pos >= b.len() || b[pos] != b'=' {
+            return None;
+        }
+        pos += 1;
+        while pos < b.len() && b[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        let idezo = match b.get(pos) {
+            Some(b'"') => '"',
+            Some(b'\'') => '\'',
+            _ => return None,
+        };
+        pos += 1;
+        let ert_kezd = pos;
+        while pos < b.len() && b[pos] != idezo as u8 {
+            pos += 1;
+        }
+        if pos >= b.len() {
+            return None;
+        }
+        let ertek = s.get(ert_kezd..pos)?;
+        pos += 1;
+        if let Some(elotag) = nev.strip_prefix("xmlns:") {
+            ns.insert(elotag.to_owned(), ertek.to_owned());
+        }
+        attribok.push((nev, idezo, ertek));
+    }
+    Some(ElemzettAttribok {
+        nevterek: ns,
+        attribok,
+    })
+}

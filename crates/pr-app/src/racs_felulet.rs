@@ -487,7 +487,10 @@ impl Kezelo {
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
-                FeluletiEsemeny::ExportalasValasz(kod) => self.athelyezes.export_valasz(app, kod),
+                FeluletiEsemeny::ExportalasValasz(kod) => {
+                    self.athelyezes
+                        .export_valasz(app, kod, self.gyorstar.as_deref())
+                }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);

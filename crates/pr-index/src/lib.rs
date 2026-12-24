@@ -407,6 +407,11 @@ impl Index {
         kepek::csillagos_kepek(&self.kapcsolat)
     }
 
+    /// A kézzel beállított dátumok (`taken_at_override`) útvonal szerint.
+    pub fn kezi_datumok(&self) -> Result<Vec<(PathBuf, String)>, Hiba> {
+        kepek::kezi_datumok(&self.kapcsolat)
+    }
+
     /// A mappák képeinek ideje az Időrendhez.
     pub fn idorend_idok(&self) -> Result<idorend::IndexIdorendIdok, Hiba> {
         idorend::idok(&self.kapcsolat)
@@ -760,10 +765,7 @@ mod tranzakcio_tesztek {
             .join()
             .map_err(|_| "a frissítő munkaszál összeomlott".to_string())?;
 
-        assert!(
-            busy_esemeny.is_ok(),
-            "a frissítés nem jelzett zárra várást a tranzakció megkezdésekor"
-        );
+        assert!(busy_esemeny.is_ok(), "a frissítés nem jelzett zárra várást");
         zar_feloldasa.map_err(|hiba| hiba.to_string())?;
         let index = index?;
         let kepek = index.kepek(&album).map_err(|hiba| hiba.to_string())?;
@@ -781,9 +783,7 @@ mod tranzakcio_tesztek {
             EldobasJelzo(elengedve),
             || {
                 if !takaritas_ellenorzese.load(Ordering::SeqCst) {
-                    return Err(Hiba::Megnyitas(
-                        "a kapcsolat a takarítás alatt még él".to_string(),
-                    ));
+                    return Err(Hiba::Megnyitas("a kapcsolat még él".to_string()));
                 }
                 Ok(())
             },

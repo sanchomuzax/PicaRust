@@ -113,3 +113,26 @@ pub(super) fn fill_esemeny(
         _ => None,
     }
 }
+
+/// A csempék, a Finomhangolás és a visszavonás műveletei; igaz, ha a lánc változott és menteni kell.
+pub(super) fn csempe_muvelet(
+    app: &AppWindow,
+    szerkeszto: &mut Szerkeszto,
+    muvelet: &str,
+    ertek: f32,
+) -> bool {
+    match muvelet {
+        "enhance" | "autolight" | "autocolor" => szerkeszto.effekt_alkalmazasa(muvelet),
+        "finom-veglegesit" => szerkeszto.finom_veglegesitese(),
+        "finom-szin-palca" => szerkeszto.finom_szin_palca(),
+        "effekt" | "effekt-shift" => crate::effekt_csempek::kattintas(
+            szerkeszto,
+            app.global::<crate::EffektAllapot>().get_ful(),
+            ertek as i32,
+            muvelet == "effekt-shift",
+        ),
+        "undo" => szerkeszto.visszavonas(),
+        "redo" => szerkeszto.ujra(),
+        _ => false,
+    }
+}

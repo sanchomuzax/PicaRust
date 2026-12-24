@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.90.0] - 2026-12-24
+
+- A Vörösszem eszköz lapozás után nyitva marad, videón nem takarja a képet, fájlváltozáskor eltűnnek a régi kijelölések, és a lenyomás közben elcsúszó filmszalag nem nyit meg másik képet (#715).
+- Az exportált képre a vízjel a PicasaPy szerinti helyen, méretben és színnel kerül fel. (#785)
+
 ## [0.89.0] - 2026-12-24
 
 - Alacsony ablakban a Finomhangolás és a Retusálás vezérlői nem csúsznak a hisztogramdoboz alá, a Retusálás gombjai az egérkerékkel érhetők el. (#691)

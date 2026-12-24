@@ -48,6 +48,37 @@ pub(crate) fn csempe() -> Arc<Reszeredmenyek> {
     tar(&TAR, CSEMPE_KORLAT)
 }
 
+/// A PicasaPy regiszterének `fullres` jelzésű szűrői (`registry_data.py`): csak teljes
+/// felbontású forráson adnak helyes eredményt.
+const TELJES_FELBONTASU: [&str; 19] = [
+    "cinemascope",
+    "comicize",
+    "crossprocess",
+    "dropshadow",
+    "focalzoom",
+    "glow2",
+    "grain2",
+    "hdr",
+    "heatmap",
+    "holga",
+    "lomo",
+    "neon",
+    "orton",
+    "pencilsketch",
+    "picnikfocalpixelate",
+    "picnikgrain",
+    "pixelate",
+    "quantizepalette",
+    "unsharp2",
+];
+
+/// Igaz, ha a láncban `fullres` jelzésű lépés van: a görbe forrása ekkor teljes felbontású (#716).
+pub(crate) fn teljes_felbontast_ker(lanc: &str, crop: Option<&str>) -> bool {
+    pr_render::vagas::tenyleges_lepesek(lanc, crop)
+        .iter()
+        .any(|lepes| TELJES_FELBONTASU.contains(&lepes.nev.as_str()))
+}
+
 /// Egy lánc kiszámolt előnézete.
 pub(crate) struct Szamolt {
     pub(crate) kep: Arc<RgbImage>,
@@ -132,4 +163,44 @@ pub(crate) fn figyelmeztetes(kimaradt: &[Kimaradt], elvagva: Option<&str>) -> Op
         reszek.push(format!("a lánc vége nem került a képre, {ok}"));
     }
     (!reszek.is_empty()).then(|| reszek.join("; "))
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::teljes_felbontast_ker;
+
+    /// Mind a tizenkilenc `fullres` szűrő, a `.picasa.ini`-ben írt alakjában.
+    #[test]
+    fn a_teljes_felbontasu_szurok_lancat_ismeri_fel_716() {
+        for nev in [
+            "Cinemascope",
+            "Comicize",
+            "CrossProcess",
+            "DropShadow",
+            "FocalZoom",
+            "glow2",
+            "grain2",
+            "HDR",
+            "HeatMap",
+            "Holga",
+            "Lomo",
+            "Neon",
+            "Orton",
+            "PencilSketch",
+            "PicnikFocalPixelate",
+            "PicnikGrain",
+            "Pixelate",
+            "QuantizePalette",
+            "unsharp2",
+        ] {
+            assert!(
+                teljes_felbontast_ker(&format!("Invert=1;{nev}=1;"), None),
+                "{nev}"
+            );
+        }
+        assert!(!teljes_felbontast_ker(
+            "Invert=1;bw=1;fill=1,0.500000;",
+            None
+        ));
+    }
 }
