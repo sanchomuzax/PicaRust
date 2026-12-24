@@ -128,7 +128,14 @@ pub(super) struct RenderSor {
     eredmeny_ki: Sender<Eredmeny>,
     tar_teljes: Arc<Reszeredmenyek>,
     tar_kepernyo: Arc<Reszeredmenyek>,
+    /// A görbe saját tára (#716): a két előnézeti tárat nem üríti.
+    tar_gorbe: Arc<Reszeredmenyek>,
     pub(super) kepernyo_meret_cache: KepernyoMeretCache,
+    /// A görbe forrásának kicsinyítése külön gyorstárban áll, hogy ne szorítsa ki a
+    /// képernyőméretű előnézet forrását (#716).
+    gorbe_meret_cache: KepernyoMeretCache,
+    /// A fotó fájlból dekódolt, legfeljebb 2560 képpontos görbe forrása gyorstára (#716).
+    gorbe_forras: Mutex<Option<(std::path::PathBuf, Elonezet)>>,
     #[cfg(test)]
     kapuk: Mutex<VecDeque<(Receiver<()>, Sender<()>)>>,
     #[cfg(test)]
@@ -158,7 +165,10 @@ impl RenderSor {
             eredmeny_ki,
             tar_teljes,
             tar_kepernyo,
+            tar_gorbe: Arc::new(Reszeredmenyek::uj(128 * 1024 * 1024)),
             kepernyo_meret_cache: KepernyoMeretCache::default(),
+            gorbe_meret_cache: KepernyoMeretCache::default(),
+            gorbe_forras: Mutex::new(None),
             #[cfg(test)]
             kapuk: Mutex::new(VecDeque::new()),
             #[cfg(test)]
@@ -268,8 +278,18 @@ impl RenderSor {
                 &megszakit,
             )
         }));
-        let kuld = |kep, figyelmeztetes| {
-            crate::hisztogram::elonezet_kuldese(&self.eredmeny_ki, id, verzio, kep, figyelmeztetes)
+        // a kép a kész görbéjével egy üzenetben megy ki, ahogy a PicasaPy is
+        // egy munkában adja a kettőt (`edit_preview.py`)
+        let kuld = |kep, figyelmeztetes, hisztogram| {
+            self.eredmeny_ki
+                .send(Eredmeny::SzerkesztoKep {
+                    id,
+                    verzio,
+                    kep,
+                    figyelmeztetes,
+                    hisztogram,
+                })
+                .is_ok()
         };
         match szamolas {
             // elavult: az újabb kérés képe jön helyette
@@ -287,12 +307,67 @@ impl RenderSor {
                         meret: Some((kep.szel, kep.mag)),
                     });
                 }
+                let gorbe = self.gorbe(&eredeti, &lanc, crop.as_deref(), &megszakit);
                 // a kép és a rá vonatkozó üzenet együtt megy: az üzenet nélküli, sikeres kép
                 // után a felület leveszi a korábbi előnézeti üzenetet a hibasávról
-                kuld(Ok(kep), figyelmeztetes)
+                kuld(Ok(kep), figyelmeztetes, gorbe)
             }
-            Err(_) => kuld(Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()), None),
+            Err(_) => crate::hisztogram::elonezet_kuldese(
+                &self.eredmeny_ki,
+                id,
+                verzio,
+                Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()),
+                None,
+            ),
         }
+    }
+
+    /// A hisztogram görbéje minden előnézeti kérésnél újraszámolódik, ahogy a
+    /// PicasaPy élő előnézete minden `register` hívásnál (`edit_preview.py`):
+    /// panel nyitásakor, a korong és a csúszka húzásakor és elengedés után is.
+    /// A forrása a fotó fájlból dekódolt, legfeljebb 2560 képpontos kép, ahogy a
+    /// nyitási görbéje, nem a képterülethez kicsinyített eredeti, így a görbe
+    /// az ablak méretétől független (#716). A forrás dekódolása gyorstárban
+    /// áll, a lánc a görbe saját tárából fut, így a két előnézeti tár
+    /// állapotait nem szorítja ki. Fájl nélküli képnél az eredeti a forrás,
+    /// legfeljebb 2560 képpontos méretre kicsinyítve.
+    fn gorbe(
+        &self,
+        eredeti: &Elonezet,
+        lanc: &str,
+        crop: Option<&str>,
+        megszakit: &dyn Fn() -> bool,
+    ) -> Option<Pixelek> {
+        let forras = self.gorbe_forrasa(eredeti);
+        let szamolt = catch_unwind(AssertUnwindSafe(|| {
+            szerkeszto_tar::szamol(
+                &self.tar_gorbe,
+                &forras.kep,
+                lanc,
+                crop,
+                forras.arany,
+                megszakit,
+            )
+        }));
+        szamolt.ok().flatten().map(|szamolt| {
+            crate::hisztogram::Hisztogram::szamol(&Pixelek::from((*szamolt.kep).clone())).kep()
+        })
+    }
+
+    fn gorbe_forrasa(&self, eredeti: &Elonezet) -> Elonezet {
+        if let Some(foto) = &eredeti.foto {
+            if let Ok(mut tarolt) = self.gorbe_forras.lock() {
+                if let Some((ut, forras)) = tarolt.as_ref().filter(|(ut, _)| ut == foto) {
+                    let _ = ut;
+                    return forras.clone();
+                }
+                if let Ok(forras) = crate::munkasok::dekodolt_forras(foto, (2560, 2560)) {
+                    *tarolt = Some((foto.clone(), forras.clone()));
+                    return forras;
+                }
+            }
+        }
+        self.gorbe_meret_cache.kicsinyitett(eredeti, (2560, 2560))
     }
 
     #[cfg(test)]

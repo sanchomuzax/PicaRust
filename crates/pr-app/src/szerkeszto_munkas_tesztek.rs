@@ -534,3 +534,61 @@ fn tdd550_a_fuggo_kicsinyites_nem_tartja_fogva_a_cache_zarat() -> Result<(), Str
     );
     Ok(())
 }
+
+/// A görbe minden kérésnél újraszámolódik, a fotó fájlból vett legfeljebb 2560
+/// képpontos forrásból: két ablakméretnél is ugyanaz, panel nyitásakor és a
+/// korong húzásakor is, ahogy a PicasaPy élő előnézete (#716).
+#[test]
+fn a_gorbe_a_2560_as_forrasbol_keszul_es_a_tarat_nem_uriti_716() -> Result<(), String> {
+    let (munkas, be, tar) = sajat_munkas();
+    // 4000 képpont széles fotó fájlban: a görbe forrása ebből dekódolódik
+    let mappa = TesztMappa::uj("716-gorbe")?;
+    let ut = mappa.0.join("nagy.png");
+    RgbImage::from_fn(4000, 100, |x, _| {
+        let ertek = if x % 4 == 0 { 255 } else { 0 };
+        Rgb([ertek, ertek, ertek])
+    })
+    .save(&ut)
+    .map_err(|hiba| hiba.to_string())?;
+    // a várt görbe: a 2560 képpontos méretre dekódolt forrás fordított képe
+    let vart_forras = crate::munkasok::dekodolt_forras(&ut, (2560, 2560))?;
+    let mut vart_kep = (*vart_forras.kep).clone();
+    for keppont in vart_kep.pixels_mut() {
+        for csatorna in &mut keppont.0 {
+            *csatorna = 255 - *csatorna;
+        }
+    }
+    let vart_gorbe =
+        crate::hisztogram::Hisztogram::szamol(&pr_thumbs::belyegkep::Pixelek::from(vart_kep)).kep();
+
+    // két ablakméret: az eredeti a képterülethez kicsinyített dekód, a kérés
+    // képernyőméretű, ahogy panel nyitásakor és a korong húzásakor
+    for (verzio, terulet) in [(1_u64, (692_u32, 456_u32)), (2, (1640, 1034))] {
+        let eredeti = crate::munkasok::dekodolt_forras(&ut, terulet)?;
+        munkas.render_kepernyomerettel(0, verzio, eredeti, "Invert=1;".to_owned(), None, terulet);
+        match be.recv_timeout(VARAKOZAS) {
+            Ok(Eredmeny::SzerkesztoKep {
+                verzio: kapott,
+                kep,
+                hisztogram,
+                ..
+            }) => {
+                assert_eq!(kapott, verzio);
+                assert!(kep.is_ok(), "a képernyőméretű kép nem készült el");
+                let gorbe = hisztogram.ok_or("a kérésre nem érkezett görbe")?;
+                assert_eq!(
+                    gorbe.rgb, vart_gorbe.rgb,
+                    "a görbe nem a fotó fájlból vett 2560-as forrásé"
+                );
+            }
+            Ok(_) => return Err("nem a kérés eredménye érkezett".to_owned()),
+            Err(hiba) => return Err(format!("nem érkezett eredmény: {hiba}")),
+        }
+    }
+    assert_eq!(
+        tar.szamolt_lepesek(),
+        0,
+        "a görbe számolása a teljes tárban is lépést futtatott"
+    );
+    Ok(())
+}

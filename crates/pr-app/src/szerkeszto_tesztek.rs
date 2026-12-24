@@ -669,6 +669,7 @@ fn tdd550_ansel_kepmeret_tartomany_szines_jelolo_lanc_ujranyitasa() -> Result<()
         kep: std::sync::Arc::new(RgbImage::new(150, 100)),
         arany: 0.025,
         forras_meret: (6001, 4003),
+        foto: None,
     };
     let mentett_ansel = "Ansel=1,ff010203;ansel=1,ffabcdef;ansel=2,ff000000;ansel=1,invalid;";
     assert!(szerkeszto.kep_betoltve_vagassal(5, mentett_ansel.to_owned(), None, None, kep(),));
