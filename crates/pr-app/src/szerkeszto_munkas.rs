@@ -389,6 +389,11 @@ impl SzerkesztoMunkas {
         !self.render.0.tetlen()
     }
 
+    /// A néző bezárásakor a görbe forrása és saját tára ürül (#716).
+    pub(crate) fn gorbe_tar_uritese(&self) {
+        self.render.0.gorbe_tar_uritese();
+    }
+
     #[cfg(test)]
     pub(crate) fn render_meretek(&self) -> Vec<(u32, u32)> {
         self.render_meretek
