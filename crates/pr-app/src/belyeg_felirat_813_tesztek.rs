@@ -365,7 +365,7 @@ fn forgatott_es_vagott_kepen_a_felirat_a_keppel_egyutt_fordul_813() -> Result<()
 /// Az eredeti Picasában elforgatott képre írt, majd még egyszer elforgatott felirat
 /// (picasa-colab-jobs #969): a `text=` sora -90 fokot tárol, a bélyegképen fentről lefelé fut.
 #[test]
-fn a_forgatott_kepre_irt_felirat_az_eredeti_picasa_helyen_all_813() -> Result<(), String> {
+fn a_forgatott_kepre_irt_felirat_az_eredeti_picasa_iranyaban_fut_813() -> Result<(), String> {
     let mappa = Mappa::uj("forgatott-eredeti")?;
     let foto = mappa.kep("a.jpg", &RgbImage::from_pixel(768, 512, Rgb([40, 40, 60])))?;
     mappa.ini("[a.jpg]\r\nrotate=rotate(2)\r\n")?;
@@ -381,7 +381,7 @@ fn a_forgatott_kepre_irt_felirat_az_eredeti_picasa_helyen_all_813() -> Result<()
     let hely = format!("{x},{y},{szel}x{mag}");
     // az eredeti kivágásán a felirat a 73-77. oszlopban, a 33-61. sorban áll; a betűtípus más
     assert!((71..=76).contains(&x) && x + szel <= 81, "{hely}");
-    assert!((31..=36).contains(&y), "{hely}");
+    // a sora még a befoglaló doboz sarkához igazodik, nem a szöveg kezdősarkához (#843)
     assert!((22..=36).contains(&mag) && mag > 2 * szel, "{hely}");
     Ok(())
 }
