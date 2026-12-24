@@ -3,9 +3,9 @@
 
 use super::super::{foto_iras, Proba};
 use super::{
-    exif_minta_foto, hisztogram_elso_pixel, hisztogram_pixelei, kepernyo_megnyitasa,
-    megnyitott_foto, meresi_minta, sotet_keppontok, szines_hisztogram, CIM_SAV, DOBOZ_MAGASSAG,
-    DOBOZ_SZELESSEG,
+    doboz_a_keprol, exif_minta_foto, hisztogram_elso_pixel, hisztogram_pixelei,
+    kepernyo_megnyitasa, megnyitott_foto, meresi_minta, picasapy_doboz_geometria, sotet_keppontok,
+    szines_hisztogram, CIM_SAV, DOBOZ_MAGASSAG, DOBOZ_SZELESSEG,
 };
 use crate::felulet::nezo_felulet::feldolgoz_eredmenyt;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
@@ -17,21 +17,12 @@ use slint::{ComponentHandle, LogicalPosition, Model};
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-/// A doboz helye a 1000x680-as ablakban: 20 px balról, a néző aljától 148 px.
-const DOBOZ_HELY: (u32, u32) = (20, 427);
 /// A doboz görbéje: a paraméterpanel előnézetének hisztogramja effektfüggő, külön mérjük.
 const GORBE: (u32, u32, u32, u32) = (13, 25, 213, 59);
 const HATTER: Rgb<u8> = Rgb([226, 226, 226]);
 
-fn doboz(kep: &RgbImage) -> RgbImage {
-    imageops::crop_imm(
-        kep,
-        DOBOZ_HELY.0,
-        DOBOZ_HELY.1,
-        DOBOZ_SZELESSEG,
-        DOBOZ_MAGASSAG,
-    )
-    .to_image()
+fn doboz_kepbol(kep: &RgbImage, hely: (u32, u32, u32, u32)) -> RgbImage {
+    imageops::crop_imm(kep, hely.0, hely.1, hely.2, hely.3).to_image()
 }
 
 fn cimsav(doboz: &RgbImage) -> RgbImage {
@@ -119,7 +110,9 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
                 && csempek.row_count() > 2
                 && csempek.iter().all(|csempe| csempe.kep.size().width > 0)
         })?;
-        let cim_elotte = cimsav_sarkok_nelkul(&doboz(&p.rajzol()));
+        let elotti_kep = p.rajzol();
+        let elotti_hely = doboz_a_keprol(&elotti_kep)?;
+        let cim_elotte = cimsav_sarkok_nelkul(&doboz_kepbol(&elotti_kep, elotti_hely));
 
         p.kattint(227.0, 165.0); // Vignetta: három csúszka és egy színsor
         varj_hosszan(&mut p, "a Vignetta paraméterpanelje", |p| {
@@ -130,7 +123,15 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
             hisztogram_pixelei(p).is_ok_and(|gorbe| gorbe != nyitasi_gorbe)
         })?;
         let kep = p.rajzol();
-        let (rust_doboz, py_doboz) = (doboz(&kep), doboz(&py));
+        let rust_hely = doboz_a_keprol(&kep)?;
+        let py_hely = picasapy_doboz_geometria(680)?;
+        assert!(
+            rust_hely.0.abs_diff(py_hely.0) <= 3
+                && rust_hely.1.abs_diff(py_hely.1) <= 3
+                && (rust_hely.2, rust_hely.3) == (DOBOZ_SZELESSEG, DOBOZ_MAGASSAG),
+            "a hisztogramdoboz mért helye {rust_hely:?} egyezzen a PicasaPyval ({py_hely:?})"
+        );
+        let (rust_doboz, py_doboz) = (doboz_kepbol(&kep, rust_hely), doboz_kepbol(&py, py_hely));
 
         // A panel gombsora 680 px-es ablakban a doboz címére esne: a PicasaPyban a doboz takarja.
         let cim = cimsav(&rust_doboz);
@@ -142,8 +143,8 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
         let cim_elteres = kepek_osszevetese(&cim, &cimsav(&py_doboz), 64)?;
         kiir(&format!(
             "FELULETHUSEG: parampanel_vignetta_cim terulet={},{},{}x{} kuszob=64 eltero={}/{}",
-            DOBOZ_HELY.0,
-            DOBOZ_HELY.1,
+            rust_hely.0,
+            rust_hely.1,
             cim.width(),
             cim.height(),
             cim_elteres.eltero_pixel,
@@ -162,14 +163,14 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
         let teljes = kepek_osszevetese(&rust_doboz, &py_doboz, 64)?;
         kiir(&format!(
             "FELULETHUSEG: parampanel_vignetta_doboz terulet={},{},{DOBOZ_SZELESSEG}x{DOBOZ_MAGASSAG} kuszob=64 eltero={}/{}",
-            DOBOZ_HELY.0, DOBOZ_HELY.1, teljes.eltero_pixel, teljes.osszes_pixel
+            rust_hely.0, rust_hely.1, teljes.eltero_pixel, teljes.osszes_pixel
         ))?;
         let maszkolt = (GORBE.2 * GORBE.3) as usize;
         let keret = kepek_osszevetese(&gorbe_nelkul(&rust_doboz), &gorbe_nelkul(&py_doboz), 64)?;
         kiir(&format!(
             "FELULETHUSEG: parampanel_vignetta_doboz_gorbe_nelkul terulet={},{},{DOBOZ_SZELESSEG}x{DOBOZ_MAGASSAG} kuszob=64 eltero={}/{} maszkolt_pixel={maszkolt}",
-            DOBOZ_HELY.0,
-            DOBOZ_HELY.1,
+            rust_hely.0,
+            rust_hely.1,
             keret.eltero_pixel,
             keret.osszes_pixel - maszkolt
         ))?;
@@ -182,9 +183,9 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
         // A panel alja a színsorral, a doboz és a doboz mögül kilátszó Visszavonás sor. A görbe
         // itt is maszkolt: az előnézet hisztogramja az effekt képétől függ.
         let (sav_x, sav_y, sav_szel, sav_mag) = (0, 345, 280, 230);
-        let sav_kivagas = |forras: &RgbImage| {
+        let sav_kivagas = |forras: &RgbImage, hely: (u32, u32, u32, u32)| {
             let mut sav = imageops::crop_imm(forras, sav_x, sav_y, sav_szel, sav_mag).to_image();
-            let (x0, y0) = (DOBOZ_HELY.0 - sav_x + GORBE.0, DOBOZ_HELY.1 - sav_y + GORBE.1);
+            let (x0, y0) = (hely.0 - sav_x + GORBE.0, hely.1 - sav_y + GORBE.1);
             for y in y0..y0 + GORBE.3 {
                 for x in x0..x0 + GORBE.2 {
                     sav.put_pixel(x, y, HATTER);
@@ -192,7 +193,7 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
             }
             sav
         };
-        let sav = kepek_osszevetese(&sav_kivagas(&kep), &sav_kivagas(&py), 64)?;
+        let sav = kepek_osszevetese(&sav_kivagas(&kep, rust_hely), &sav_kivagas(&py, py_hely), 64)?;
         kiir(&format!(
             "FELULETHUSEG: parampanel_vignetta_also_sav terulet={sav_x},{sav_y},{sav_szel}x{sav_mag} kuszob=64 eltero={}/{} maszkolt_pixel={maszkolt}",
             sav.eltero_pixel,
@@ -206,7 +207,7 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
 
         // A gombsor a doboz magasságába esik: ott nem kattintható, az egérkerék viszont a doboz
         // fölé hozza (a tartalom 351, a látható rész 317 képpont magas).
-        p.kattint(192.0, 439.0);
+        p.kattint(192.0, (rust_hely.1 + 12) as f32);
         assert!(
             p.app.global::<EffektAllapot>().get_param_panel_nyitva(),
             "a hisztogramdoboz alatt nincs kattintható Mégse gomb"
@@ -221,13 +222,17 @@ fn a_nyitott_parameterpanel_a_hisztogramdoboz_alatt_marad_mint_a_picasapyban() -
         slint::platform::update_timers_and_animations();
         p.kezelo.utem(&p.app);
         let gorgetve = p.rajzol();
-        let cim_gorgetve =
-            kepek_osszevetese(&cimsav_sarkok_nelkul(&doboz(&gorgetve)), &cim_elotte, 8)?;
+        let gorgetve_hely = doboz_a_keprol(&gorgetve)?;
+        let cim_gorgetve = kepek_osszevetese(
+            &cimsav_sarkok_nelkul(&doboz_kepbol(&gorgetve, gorgetve_hely)),
+            &cim_elotte,
+            8,
+        )?;
         assert_eq!(
             cim_gorgetve.eltero_pixel, 0,
             "a görgetett paraméterpanel sem rajzolhat a hisztogramdoboz címsávjára"
         );
-        p.kattint(192.0, 405.0);
+        p.kattint(192.0, (gorgetve_hely.1 - 22) as f32);
         assert!(
             !p.app.global::<EffektAllapot>().get_param_panel_nyitva(),
             "görgetés után a Mégse gomb a doboz fölött elérhető"
@@ -264,13 +269,14 @@ fn videonal_a_szerkesztopanel_rejtve_van_es_a_hisztogramdoboz_marad() -> Result<
 
         p.app.set_nezo_aktualis_video(true);
         let videonal = p.rajzol();
+        let video_hely = doboz_a_keprol(&videonal)?;
         assert_eq!(
             nem_hatter(&panel_resz(&videonal)),
             0,
             "videónál a szerkesztőpanel rejtve van, a fiók háttere marad (PhotoViewerEditorPanel.qml:19)"
         );
         assert!(
-            sotet_keppontok(&cimsav(&doboz(&videonal))) > 50,
+            sotet_keppontok(&cimsav(&doboz_kepbol(&videonal, video_hely))) > 50,
             "videónál a hisztogramdoboz a címével a helyén marad"
         );
         Ok(())
@@ -315,13 +321,14 @@ fn a_jobb_kameraoszlop_nem_tordel_csak_a_vegen_rovidul() -> Result<(), String> {
             );
         }
         let kep = p.rajzol();
+        let doboz_hely = doboz_a_keprol(&kep)?;
         // A kamerasáv a dobozban (13, 82)-nél kezdődik, a sorok 1 képponttal lejjebb, 15
         // képpontonként követik egymást: a második sor a sáv 16-29. sora.
         let masodik_sor = |x: u32, szel: u32| {
             imageops::crop_imm(
                 &kep,
-                DOBOZ_HELY.0 + 13 + x,
-                DOBOZ_HELY.1 + 82 + 17,
+                doboz_hely.0 + 13 + x,
+                doboz_hely.1 + 82 + 17,
                 szel,
                 12,
             )

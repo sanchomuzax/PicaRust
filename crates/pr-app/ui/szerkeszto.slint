@@ -3,7 +3,7 @@ import { VagasAllapot } from "vagas.slint";
 import { EffektFul, EffektAllapot, EffektCsempeAdat, EffektParamAdat } from "effektfulek.slint";
 import { EffektParamPanel } from "effekt_param_panel.slint";
 import { VagasPanel } from "vagas_panel.slint";
-import { EditorRetouchPanel, RetouchAllapot } from "retouch_panel.slint";
+import { RetouchKeret, RetouchAllapot } from "retouch_panel.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
 import { HistogramBox, KameraInfoSor } from "hisztogram.slint";
 import { VorosszemKeret } from "vorosszem_panel.slint";
@@ -532,9 +532,9 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     out property <bool> csempe-sugo-aktiv: root.allapot.aktiv_eszkoz == "" && !root.ful-sugo-aktiv
         && (effektek.sugo-szoveg != "" || finom.sugo-szoveg != "");
     out property <length> csempe-sugo-kozep: finom.sugo-szoveg != ""
-        ? finom.x + finom.sugo-kozep : effektek.x + effektek.sugo-kozep;
+        ? ful-keret.x + finom.x + finom.sugo-kozep : effektek.x + effektek.sugo-kozep;
     out property <length> csempe-sugo-teto: finom.sugo-szoveg != ""
-        ? finom.y + finom.sugo-teto : effektek.y + effektek.sugo-teto;
+        ? ful-keret.y + finom.y + finom.sugo-teto : effektek.y + effektek.sugo-teto;
     callback esemeny(string, float);
 
     width: 280px;
@@ -568,28 +568,42 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     property <length> effekt-tartalom: EffektAllapot.ful == 5
         ? max(92px, min(424px, root.height - root.also-tartalek - 79px)) : 376px;
 
-    gyakori := EditorTabCommonFixes {
-        visible: root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye"
-            && (EffektAllapot.ful == 0 || EffektAllapot.param-panel-felfuggesztve);
+    // A 0. és 1. fül tartalma a Visszavonás sor fölött vágódik, hogy alacsony ablakban ne
+    // lógjon rá a gombsorra és a hisztogramdobozra (PicasaPy `EditorTabHost.qml`).
+    ful-keret := Rectangle {
+        visible: root.allapot.aktiv_eszkoz != "crop"
+            && root.allapot.aktiv_eszkoz != "retouch"
+            && root.allapot.aktiv_eszkoz != "redeye"
+            && (EffektAllapot.ful <= 1 || EffektAllapot.param-panel-felfuggesztve);
         x: 0px;
-        y: 45px;
-        allapot: root.allapot;
-        felfuggesztve: EffektAllapot.param-panel-felfuggesztve;
-        opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
-        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
-    }
+        y: 35px;
+        width: parent.width;
+        height: max(0px, undo-sor.y - 41px);
+        clip: true;
+        background: transparent;
 
-    finom := FinomhangolasFul {
-        visible: EffektAllapot.ful == 1 && root.allapot.aktiv_eszkoz != "crop" && root.allapot.aktiv_eszkoz != "retouch" && root.allapot.aktiv_eszkoz != "redeye";
-        x: 0px;
-        y: 45px;
-        szerkesztheto: root.allapot.szerkesztheto;
-        fill: root.allapot.finom_fill;
-        highlights: root.allapot.finom_highlights;
-        shadows: root.allapot.finom_shadows;
-        temperature: root.allapot.finom_temperature;
-        semleges: root.allapot.finom_semleges;
-        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        gyakori := EditorTabCommonFixes {
+            visible: EffektAllapot.ful == 0 || EffektAllapot.param-panel-felfuggesztve;
+            x: 0px;
+            y: 10px;
+            allapot: root.allapot;
+            felfuggesztve: EffektAllapot.param-panel-felfuggesztve;
+            opacity: root.allapot.aktiv_eszkoz == "tilt" ? 0.45 : 1.0;
+            esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        }
+
+        finom := FinomhangolasFul {
+            visible: EffektAllapot.ful == 1 && !EffektAllapot.param-panel-felfuggesztve;
+            x: 0px;
+            y: 10px;
+            szerkesztheto: root.allapot.szerkesztheto;
+            fill: root.allapot.finom_fill;
+            highlights: root.allapot.finom_highlights;
+            shadows: root.allapot.finom_shadows;
+            temperature: root.allapot.finom_temperature;
+            semleges: root.allapot.finom_semleges;
+            esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+        }
     }
 
     effektek := EffektFul {
@@ -655,10 +669,12 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         x: 0px; y: 45px; width: parent.width; height: parent.height - 45px;
     }
 
-    EditorRetouchPanel {
-        visible: root.allapot.aktiv_eszkoz == "retouch";
+    retouch-keret := RetouchKeret {
+        aktiv: root.allapot.aktiv_eszkoz == "retouch";
         x: 0px;
-        y: 45px;
+        y: 35px;
+        width: parent.width;
+        height: max(0px, parent.height - root.also-tartalek - 35px);
         csuszka: root.allapot.retouch_csuszka;
         alkalmazhato: root.allapot.retouch_alkalmazhato;
         visszavonhato: root.allapot.retouch_visszavonhato;
@@ -666,6 +682,15 @@ export component PhotoViewerEditorPanel inherits Rectangle {
         alaphelyzet-engedelyezett: root.allapot.retouch_alaphelyzet;
         finomitas: root.allapot.retouch_cel_van;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
+    }
+
+    if retouch-keret.visible && retouch-keret.gorgetheto: Rectangle {
+        x: 270px;
+        y: retouch-keret.y + retouch-keret.huvelyk-y;
+        width: 10px;
+        height: retouch-keret.huvelyk-mag;
+        border-radius: 5px;
+        background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
     }
 
     VorosszemKeret {

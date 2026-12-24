@@ -84,7 +84,7 @@ export component EditorRetouchPanel inherits Rectangle {
     property <bool> csuszka-nyomva: csuszka-ta.pressed;
 
     width: 276px;
-    height: 288px;
+    height: root.finomitas ? 310px : 288px;
     background: #00000000;
 
     // A panel semleges területére kattintás eldobja a függő kijelölést.
@@ -229,5 +229,46 @@ export component EditorRetouchPanel inherits Rectangle {
         engedelyezett: true;
         van-x: true;
         kattintva => { root.esemeny("retouch-cancel", 0); }
+    }
+}
+
+// A panel vágott, görgethető kerete: a fülsáv aljától a hisztogramdoboz tetejéig tart, így
+// alacsony ablakban az ecsetméret-csúszka és a gombok nem a doboz alá kerülnek, hanem
+// az egérkerékkel elérhetők.
+export component RetouchKeret inherits Flickable {
+    in property <bool> aktiv;
+    in property <float> csuszka: 0.5;
+    in property <bool> alkalmazhato: false;
+    in property <bool> visszavonhato: false;
+    in property <bool> ujranezheto: false;
+    in property <bool> alaphelyzet-engedelyezett: false;
+    in property <bool> finomitas: false;
+    out property <bool> gorgetheto: self.viewport-height > self.height;
+    out property <length> huvelyk-y: self.height * (-self.viewport-y / max(1px, self.viewport-height));
+    out property <length> huvelyk-mag: self.height * (self.height / max(1px, self.viewport-height));
+    callback esemeny(string, float);
+
+    visible: root.aktiv;
+    viewport-width: self.width;
+    viewport-height: max(self.height, panel.y + panel.height + 6px);
+    interactive: false;
+    changed viewport-height => {
+        self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+    }
+    changed height => {
+        self.viewport-y = min(0px, max(self.viewport-y, self.height - self.viewport-height));
+    }
+    changed aktiv => { self.viewport-y = 0px; }
+
+    panel := EditorRetouchPanel {
+        x: 0px;
+        y: 10px;
+        csuszka: root.csuszka;
+        alkalmazhato: root.alkalmazhato;
+        visszavonhato: root.visszavonhato;
+        ujranezheto: root.ujranezheto;
+        alaphelyzet-engedelyezett: root.alaphelyzet-engedelyezett;
+        finomitas: root.finomitas;
+        esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
     }
 }
