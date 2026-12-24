@@ -242,8 +242,10 @@ export component VorosszemPanel inherits Rectangle {
     }
 }
 
-// A panel vágott, görgethető kerete: a fülsáv aljától a hisztogramdoboz tetejéig tart, így a
-// hosszabb szövegállapot gombjai nem a doboz alá kerülnek, hanem az egérkerékkel érhetők el.
+// A panel vágott, görgethető kerete: a fülsáv aljától a Visszavonás sor helyére tart, a
+// hisztogramdoboz helyét nem tartja fenn (#800). A hosszabb szövegállapot alsó gombjai a
+// doboz mögött állnak, és a dobozon át kattinthatók; ami a kereten túl van, egérkerékkel
+// hozható be.
 export component VorosszemKeret inherits Flickable {
     in property <bool> aktiv;
     callback esemeny(string, float);

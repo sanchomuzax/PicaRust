@@ -34,9 +34,10 @@ fn modell_nelkul(p: &Proba, album: &Path) {
     }
 }
 
-/// A panel kerete a hisztogramdoboz tetejéig tart (#611), a hosszabb szövegállapot alsó
-/// gombjai ezért nem a doboz alatt állnak: az egérkerék a keret aljáig görgeti a panelt.
-/// A sikerüzenet alatt ez 138, az alaphelyzet üzeneténél 21 képpont (1000x680-as ablak).
+/// A panel kerete a Visszavonás sor helyére tart, a hisztogramdoboz helyét nem tartja
+/// fenn, ahogy a PicasaPy mód kerete (#800): 1000x680-as ablakban a keret 423 képpont
+/// magas, a sikerüzenet alatti utolsó gombsorhoz 32 képpont görgetés kell, és a gombok
+/// a doboz mögött is kattinthatók, mert a doboznak nincs egérterülete.
 fn panel_aljara(p: &mut Proba) {
     p.app.window().dispatch_event(WindowEvent::PointerScrolled {
         position: LogicalPosition::new(131.0, 300.0),
@@ -92,21 +93,18 @@ fn vorosszem_gomb_megnyitja_a_panelt_es_alkalmaz_ini_bejegyzest_ir() -> Result<(
             p.app.global::<VorosszemAllapot>().get_regiok().row_count() == 1
         })?;
 
-        // Előnézet: a keretek elrejtése és visszahozása. A gombok a sikerüzenet alatt a
-        // hisztogramdoboz magasságában állnának, ezért a panel előbb a keret aljára gördül.
+        // Előnézet görgetés nélkül: a gomb a sikerüzenet alatt, a hisztogramdoboz
+        // mögött áll (a doboz 427..571 képpont között van), a kattintás átmegy rajta,
+        // ahogy a PicasaPyban is (#800).
         p.kattint(192.0, 479.0);
-        assert!(
-            !p.app.global::<VorosszemAllapot>().get_keretek_rejtve(),
-            "a hisztogramdoboz alatt nincs kattintható gomb"
-        );
-        panel_aljara(&mut p);
-        p.kattint(192.0, 341.0);
         assert!(p.app.global::<VorosszemAllapot>().get_keretek_rejtve());
-        p.kattint(192.0, 341.0);
+        p.kattint(192.0, 479.0);
         assert!(!p.app.global::<VorosszemAllapot>().get_keretek_rejtve());
 
-        // Alkalmaz a sikerüzenet alatt (39..137, 395..423): a mért ini-alak, a panel bezárul.
-        p.kattint(88.0, 409.0);
+        // Alkalmaz a keret aljára görgetve, szintén a doboz mögött: a mért ini-alak,
+        // a panel bezárul.
+        panel_aljara(&mut p);
+        p.kattint(88.0, 515.0);
         p.varj("alkalmazás mentése", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
                 && filters_sor(&ini)
@@ -132,21 +130,20 @@ fn vorosszem_gomb_megnyitja_a_panelt_es_alkalmaz_ini_bejegyzest_ir() -> Result<(
                 && g.get_regiok().row_count() == 1
                 && g.get_talalt() == 1
         })?;
-        panel_aljara(&mut p);
-        p.kattint(140.0, 375.0);
+        // Alaphelyzet görgetés nélkül, a doboz mögött kattintható.
+        p.kattint(140.0, 513.0);
         p.varj("alaphelyzet", |p| {
             let g = p.app.global::<VorosszemAllapot>();
             g.get_regiok().row_count() == 0 && g.get_auto_elerheto() && g.get_alaphelyzet_uzenet()
         })?;
-        // az alaphelyzet üzenete rövidebb: a keret aljáig 21 képpont a görgetés
-        panel_aljara(&mut p);
-        p.kattint(88.0, 341.0);
+        // az alaphelyzet üzenete rövidebb, a gomb görgetés nélkül elérhető
+        p.kattint(88.0, 362.0);
         p.varj("automatikus újra", |p| {
             let g = p.app.global::<VorosszemAllapot>();
             !g.get_auto_elerheto() && g.get_talalt() == 1
         })?;
         panel_aljara(&mut p);
-        p.kattint(192.0, 409.0);
+        p.kattint(192.0, 515.0);
         p.varj("mégse", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
         })?;
