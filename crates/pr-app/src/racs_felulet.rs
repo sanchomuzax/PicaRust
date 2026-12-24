@@ -331,7 +331,10 @@ impl Kezelo {
         ));
         app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
         app.global::<crate::AthelyezesAllapot>()
-            .set_export_engedelyezett(!self.kijeloles.kijelolt().is_empty());
+            .set_export_engedelyezett(
+                crate::menusor_felulet::exportalas_elerheto()
+                    && !self.kijeloles.kijelolt().is_empty(),
+            );
         self.atmeretezes(app);
     }
 
