@@ -553,6 +553,11 @@ fn a_vorosszem_lapozas_utan_is_nyitva_marad() -> Result<(), String> {
             proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
                 && proba.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
         })?;
+        // A kézzel húzott, még nem alkalmazott kijelölés is elvész lapozáskor.
+        pad.proba.huz(564.0, 203.0, 640.0, 317.0);
+        pad.proba.varj("kézi vörösszem-kijelölés", |proba| {
+            proba.app.global::<crate::VorosszemAllapot>().get_regiok().row_count() == 1
+        })?;
         // Lapozás a nyíllal: az eszköz nyitva marad, kijelölés nélkül,
         // és az automatikus keresés az új képen is lefut.
         pad.kovetkezo(1)?;
@@ -614,3 +619,6 @@ mod javitas;
 
 #[path = "nezo_felsosav_609_nyil_tesztek.rs"]
 mod nyil_tesztek;
+
+#[path = "nezo_felsosav_715_maradek_tesztek.rs"]
+mod maradek;

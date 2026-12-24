@@ -243,14 +243,42 @@ export component PhotoViewerTopBar inherits Rectangle {
                     background: #00000000;
                 }
             }
-        cella-eger := TouchArea {
-            enabled: cell.id >= 0;
-            clicked => { root.filmszalag-kep-megnyitva(cell.id); }
-        }
-        if cella-eger.pressed: Rectangle {
+        if filmszalag-eger.pressed && filmszalag-eger.fogott-index == idx: Rectangle {
             x: 0px; y: 0px; width: 28px; height: 28px;
             background: #00000026;
         }
+        }
+        // Egy egérterület az egész sorra: a cella lenyomás és felengedés közben is változhat,
+        // ezért a képet a lenyomáskor rögzítjük, nem a felengedett sor aktuális elemét olvassuk.
+        filmszalag-eger := TouchArea {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            property <int> fogott-id: -1;
+            property <int> fogott-index: -1;
+
+            function cella-a-pontban() -> int {
+                let idx = floor(self.mouse-x / 31px);
+                return idx >= 0 && idx < root.filmszalag.length
+                    && self.mouse-y >= 0px && self.mouse-y < 28px ? idx : -1;
+            }
+
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    self.fogott-index = self.cella-a-pontban();
+                    self.fogott-id = self.fogott-index >= 0
+                        ? root.filmszalag[self.fogott-index].id : -1;
+                } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                    let id = self.fogott-id;
+                    let idx = self.cella-a-pontban();
+                    if (id >= 0 && idx == self.fogott-index) {
+                        root.filmszalag-kep-megnyitva(id);
+                    }
+                    self.fogott-id = -1;
+                    self.fogott-index = -1;
+                } else if (event.kind == PointerEventKind.cancel) {
+                    self.fogott-id = -1;
+                    self.fogott-index = -1;
+                }
+            }
         }
     }
 

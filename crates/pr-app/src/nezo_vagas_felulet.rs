@@ -160,7 +160,7 @@ pub(super) fn forras_nelkuli_megse(app: &AppWindow, szerkeszto: &mut Szerkeszto)
 
 /// A Vörösszem puffer állapotát a Slint globális objektumba másolja: a panel
 /// és a kijelölő réteg ebből rajzol.
-pub(super) fn vorosszem_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto) {
+pub(in crate::felulet) fn vorosszem_szinkron(app: &AppWindow, szerkeszto: &Szerkeszto) {
     let puffer = szerkeszto.vorosszem_puffer();
     let globalis = app.global::<VorosszemAllapot>();
     let regiok: Vec<VorosszemRegio> = puffer

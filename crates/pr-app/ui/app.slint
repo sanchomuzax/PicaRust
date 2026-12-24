@@ -413,7 +413,7 @@ export component AppWindow inherits Window {
                 // a kiegyenesítés-figyelmeztetés modális: Esc bezárja, a panel nem nyílik
                 if (event.text == Key.Escape) { root.szerkeszto-esemeny("redeye-info-cancel", 0); }
                 else if (event.text == Key.Return) { root.szerkeszto-esemeny("redeye-info-ok", 0); }
-            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && root.szerkeszto-allapot.aktiv_eszkoz != "" && !(event.text == Key.Return && event.modifiers.control)) {
+            } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && root.szerkeszto-allapot.aktiv_eszkoz != "" && root.szerkeszto-allapot.szerkesztheto && !(event.text == Key.Return && event.modifiers.control)) {
                 let eszkoz = root.szerkeszto-allapot.aktiv_eszkoz;
                 let nyil = (event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta;
                 if (event.text == Key.Escape) { root.szerkeszto-esemeny(eszkoz == "crop" ? "crop-cancel" : eszkoz == "retouch" ? "retouch-cancel" : eszkoz == "redeye" ? "redeye-cancel" : eszkoz == "text" ? "text-cancel" : "tilt-cancel", 0); }
