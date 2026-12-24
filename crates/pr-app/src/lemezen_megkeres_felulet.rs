@@ -108,8 +108,8 @@ pub fn bekot(
         (Some(gyorstar), iro),
     )
 }
-pub type LomtarFuggveny =
-    Arc<dyn Fn(&Path, Option<&Path>) -> Result<PathBuf, TorlesHiba> + Send + Sync>;
+pub type LomtarHivas = dyn Fn(&Path, Option<&Path>) -> Result<PathBuf, TorlesHiba> + Send + Sync;
+pub type LomtarFuggveny = Arc<LomtarHivas>;
 type Tarolas = (
     Option<PathBuf>,
     Option<Rc<crate::beallitas_tar::BeallitasIro>>,
@@ -129,9 +129,8 @@ pub fn bekot_inditoval(
         platform,
         indito,
         felulet_ki,
-        mero_lomtar,
+        (mero_lomtar, Arc::new(lomtarba)),
         tarolas,
-        Arc::new(lomtarba),
     )
 }
 pub fn bekot_lomtarral(
@@ -140,9 +139,8 @@ pub fn bekot_lomtarral(
     platform: Platform,
     indito: Arc<dyn Indito>,
     felulet_ki: mpsc::Sender<FeluletiEsemeny>,
-    mero_lomtar: Option<PathBuf>,
+    (mero_lomtar, lomtar_fuggveny): (Option<PathBuf>, LomtarFuggveny),
     tarolas: Tarolas,
-    lomtar_fuggveny: LomtarFuggveny,
 ) -> Orzo {
     let (gyorstar, iro) = tarolas;
     let (hiba_ki, hiba_be) = mpsc::channel::<String>();
@@ -538,7 +536,7 @@ fn kep_torlese(
     ut: &Path,
     lomtar: bool,
     gyoker: Option<&Path>,
-    lomtar_fuggveny: &dyn Fn(&Path, Option<&Path>) -> Result<PathBuf, TorlesHiba>,
+    lomtar_fuggveny: &LomtarHivas,
 ) -> Result<Option<String>, TorlesHiba> {
     let kiserok = kiserok(ut);
     if lomtar && gyoker.is_none() && cfg!(windows) {

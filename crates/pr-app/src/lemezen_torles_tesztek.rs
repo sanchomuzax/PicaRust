@@ -298,9 +298,8 @@ fn parbeszed_proba_lomtarral(
             Platform::futo(),
             Arc::new(SosemIndit),
             felulet_ki,
-            Some(gyoker.join("Trash")),
+            (Some(gyoker.join("Trash")), fuggveny),
             (gyorstar, iro),
-            fuggveny,
         ),
         None => bekot_inditoval(
             &app,
@@ -507,8 +506,13 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
     let (toroltek, hibak, azonnali) =
         torles_vegrehajt_azonnalival(vec![kep.clone()], true, None, &*tizenot);
     assert!(toroltek.is_empty() && hibak.is_empty(), "{hibak:?}");
-    assert_eq!(azonnali, [kep.clone()]);
+    assert_eq!(azonnali, std::slice::from_ref(&kep));
     assert!(kep.exists(), "a kép a kérdés előtt eltűnt");
+    // csak a parancs 15-ös kódja kér külön kérdést
+    let hiba = |kod| TorlesHiba::from((kod, "sikertelen".to_owned()));
+    assert!(matches!(hiba(Some(15)), TorlesHiba::Azonnali));
+    assert!(matches!(hiba(Some(2)), TorlesHiba::Uzenet(_)));
+    assert!(matches!(hiba(None), TorlesHiba::Uzenet(_)));
     // más hiba nem indít végleges törlést
     let mas_hiba: LomtarFuggveny =
         Arc::new(|_, _| Err(TorlesHiba::Uzenet("a lomtár nem elérhető".into())));
@@ -620,7 +624,11 @@ fn a_lomtar_nelkuli_kep_kulon_kerdest_kap_es_csak_jovahagyasra_torlodik() -> Res
                 }
                 kesz.is_empty()
             });
-            assert_eq!(kesz, [kep.clone()], "a TorlesKesz jelzés hiányzik");
+            assert_eq!(
+                kesz,
+                std::slice::from_ref(&kep),
+                "a TorlesKesz jelzés hiányzik"
+            );
             assert!(!kep.exists(), "elfogadás után a kép nem törlődött");
             // a kísérő törlődik, a kép saját szakasza megmarad, ahogy a PicasaPyban
             assert!(!eredetiek.join("a.jpg").exists(), "a kísérő ott maradt");

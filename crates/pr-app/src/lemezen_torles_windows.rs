@@ -46,13 +46,14 @@ pub fn rendszer_lomtarba(ut: &Path) -> Result<PathBuf, TorlesHiba> {
     let kimenet = folyamat.output().map_err(TorlesHiba::from)?;
     match kimenet.status.code() {
         Some(0) => Ok(ut.to_path_buf()),
-        // a 15-ös válasz saját hiba: a hívó külön kérdéssel kezeli, a fájl érintetlen
-        Some(15) => Err(TorlesHiba::Azonnali),
-        _kod => Err(TorlesHiba::Uzenet(format!(
-            "A Lomtárba helyezés nem sikerült (SHFileOperationW={}): {}",
-            String::from_utf8_lossy(&kimenet.stderr).trim(),
-            ut.display()
-        ))),
+        kod => {
+            let uzenet = format!(
+                "A Lomtárba helyezés nem sikerült (SHFileOperationW={}): {}",
+                String::from_utf8_lossy(&kimenet.stderr).trim(),
+                ut.display()
+            );
+            Err((kod, uzenet).into())
+        }
     }
 }
 
@@ -294,6 +295,17 @@ impl From<String> for TorlesHiba {
         Self::Uzenet(uzenet)
     }
 }
+/// A parancs kilépési kódja és hibaüzenete: a 15-ös válasznál a fájl érintetlen, és a hívó
+/// külön kérdést tesz fel.
+impl From<(Option<i32>, String)> for TorlesHiba {
+    fn from((kod, uzenet): (Option<i32>, String)) -> Self {
+        if kod == Some(15) {
+            Self::Azonnali
+        } else {
+            Self::Uzenet(uzenet)
+        }
+    }
+}
 impl From<std::io::Error> for TorlesHiba {
     fn from(hiba: std::io::Error) -> Self {
         Self::Uzenet(hiba.to_string())
@@ -322,10 +334,7 @@ pub(super) fn torles_vegrehajt_azonnalival(
     utak: Vec<std::path::PathBuf>,
     lomtar: bool,
     gyoker: Option<std::path::PathBuf>,
-    lomtar_fuggveny: &dyn Fn(
-        &std::path::Path,
-        Option<&std::path::Path>,
-    ) -> Result<std::path::PathBuf, TorlesHiba>,
+    lomtar_fuggveny: &super::LomtarHivas,
 ) -> (
     Vec<std::path::PathBuf>,
     Vec<String>,
