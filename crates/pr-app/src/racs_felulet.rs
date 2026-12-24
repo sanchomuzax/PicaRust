@@ -44,8 +44,7 @@ pub(super) fn modellt_beallit(
         })
     });
 }
-/// A rács eseményeit (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home és Ctrl+End)
-/// köti be.
+/// A rács eseményeit köti be (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home, Ctrl+End).
 pub(super) fn bekot_visszahivasok(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
@@ -150,8 +149,8 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesTorlese,
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
-    /// Importálás utáni újraolvasás: parancssori gyökérnél csak a megadott mappát tölti (#685).
-    ImportUtaniUjratoltes(PathBuf),
+    /// Importálás utáni újraolvasás: parancssori gyökérnél az importált célmappát is tölti (#777).
+    ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
@@ -460,12 +459,13 @@ impl Kezelo {
                         false,
                     );
                 }
-                FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar) => {
-                    munkasok::picasa::indit_mappak_ujratoltes(
+                FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, importalt_gyokerek) => {
+                    munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
                         self.gyoker.clone(),
                         gyorstar,
                         self.eredmeny_ki.clone(),
                         self.csak_gyoker,
+                        importalt_gyokerek,
                     );
                 }
                 FeluletiEsemeny::LeirasSzerkesztve(mappa, szoveg) => {

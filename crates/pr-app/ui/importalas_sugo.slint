@@ -2,6 +2,7 @@
 // csatolt ToolTipje (`Theme.tooltipDelay`, 600 ms) és a `wrapMode: Text.WordWrap` leírás.
 
 import { Eszkoztipp } from "eszkoztipp.slint";
+import { ImportalasAllapot } from "importalas_elemek.slint";
 
 // A gomb fölött, középen nyíló súgó; a panel jobb szélén belül marad. A gomb gyereke (a gombot
 // tölti ki), a gomb egéreseményeit nem veszi el.
@@ -13,13 +14,19 @@ export component GombSugo inherits Rectangle {
 
     changed ramutatva => {
         if (!root.ramutatva) {
+            if (root.letelt && ImportalasAllapot.aktiv-sugo-szoveg == root.szoveg) {
+                ImportalasAllapot.aktiv-sugo-szoveg = "";
+            }
             root.letelt = false;
         }
     }
     Timer {
         interval: 600ms;
         running: root.ramutatva && !root.letelt;
-        triggered => { root.letelt = true; }
+        triggered => {
+            root.letelt = true;
+            ImportalasAllapot.aktiv-sugo-szoveg = root.szoveg;
+        }
     }
     if root.letelt: Eszkoztipp {
         x: min((root.width - self.width) / 2,
