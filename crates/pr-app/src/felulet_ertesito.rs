@@ -46,3 +46,7 @@ impl Kezelo {
         self.kijeloles_kozzetetele(app);
     }
 }
+
+#[cfg(test)]
+#[path = "felulet_mentes_760_tesztek.rs"]
+mod mentes_760_tesztek;

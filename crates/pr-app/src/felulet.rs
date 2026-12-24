@@ -798,7 +798,3 @@ mod menusor_oldalsav_tesztek;
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]
 mod tesztek;
-
-#[cfg(test)]
-#[path = "felulet_mentes_760_tesztek.rs"]
-mod mentes_760_tesztek;

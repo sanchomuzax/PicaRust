@@ -1,8 +1,8 @@
 //! A #760 valódi utas próbái: a program saját bekötése (`visszahivasok`), lemezen lévő képek,
 //! valódi rácskattintás, menü, az értesítő kattintása és az üteme.
 
-use super::racs_tesztek::Proba;
-use super::*;
+use super::super::racs_tesztek::Proba;
+use super::super::*;
 use crate::munkasok::{Foto, Mappa};
 use crate::ures_allapot::tesztek::ProbaOra;
 use crate::{HibasavAllapot, MenuAllapot};
