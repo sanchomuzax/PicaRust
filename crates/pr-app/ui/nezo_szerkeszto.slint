@@ -15,14 +15,14 @@ import { HistogramBox } from "hisztogram.slint";
 import { KepForgatas } from "kep_forgatas.slint";
 
 
-export struct SzovegBlokkAdat { index: int, tartalom: string, betutipus: string, x: float, y: float, meret: float,
+export struct SzovegBlokkAdat { index: int, tartalom: string, betutipus: string, x: float, y: float, forgatas: float, meret: float,
     felkover: bool, dolt: bool, alahuzott: bool, igazitas: int, kitolto: color, korvonal: color, csak-korvonal: bool }
 export global SzovegAllapot {
     in-out property <string> tartalom: ""; in-out property <string> betutipus: "Liberation Sans"; in-out property <bool> van-hely: false;
     in-out property <bool> mentett: false; in-out property <bool> fuggoben: false;
     in-out property <bool> hibas: false; in-out property <bool> felirat-van: false;
     in-out property <bool> alkalmazhato: false; in-out property <bool> torolve: false;
-    in-out property <float> x: 0.3; in-out property <float> y: 0.6; in-out property <int> meret: 12;
+    in-out property <float> x: 0.3; in-out property <float> y: 0.6; in-out property <float> forgatas: 0; in-out property <int> meret: 12;
     in-out property <bool> felkover: false; in-out property <bool> dolt: false;
     in-out property <bool> alahuzott: false; in-out property <int> igazitas: 0;
     in-out property <color> kitolto: #ffffff; in-out property <color> korvonal: #000000;
@@ -49,13 +49,74 @@ component KeretSav inherits TouchArea {
     mouse-cursor: MouseCursor.move;
     pointer-event(event) => { if (event.kind == PointerEventKind.down) {
         self.kezdo-x = SzovegAllapot.x; self.kezdo-y = SzovegAllapot.y;
-        self.kezdo-eger-x = self.keret-x + self.x + self.mouse-x;
-        self.kezdo-eger-y = self.keret-y + self.y + self.mouse-y; } }
+        self.kezdo-eger-x = self.absolute-position.x + self.mouse-x;
+        self.kezdo-eger-y = self.absolute-position.y + self.mouse-y; } }
     moved => { if (self.pressed) {
         root.esemeny("text-mozgatas-x", self.kezdo-x
-            + (self.keret-x + self.x + self.mouse-x - self.kezdo-eger-x) / self.festett-szel);
+            + (self.absolute-position.x + self.mouse-x - self.kezdo-eger-x) / self.festett-szel);
         root.esemeny("text-mozgatas-y", self.kezdo-y
-            + (self.keret-y + self.y + self.mouse-y - self.kezdo-eger-y) / self.festett-mag); } } }
+            + (self.absolute-position.y + self.mouse-y - self.kezdo-eger-y) / self.festett-mag); } } }
+component SzovegForgatoKorong inherits Rectangle {
+    width: 180px; height: 180px; background: #00000000;
+    Rectangle { x: 24px; y: 24px; width: 132px; height: 132px; border-radius: 66px;
+        background: #bf555a64; border-width: 1px; border-color: #f5f7fa; }
+    for osztas in 24: Rectangle { width: parent.width; height: parent.height;
+        background: #00000000; transform-rotation: osztas * 15deg;
+        Rectangle { x: 89.5px; y: 34px; width: 1px; height: 6px; background: #f5f7fa; } }
+}
+component SzovegForgatoJelolo inherits Rectangle {
+    in property <float> szog; width: 180px; height: 180px; background: #00000000;
+    Rectangle { width: 180px; height: 180px; background: #00000000;
+        transform-rotation: root.szog * 1deg;
+        Rectangle { x: 156px; y: 89.25px; width: 10.5px; height: 1.5px; background: #f5f7fa; }
+        Rectangle { x: 57px; y: 86.25px; width: 10px; height: 1.5px; background: #f5f7fa;
+            transform-rotation: -36.87deg; }
+        Rectangle { x: 57px; y: 92.25px; width: 10px; height: 1.5px; background: #f5f7fa;
+            transform-rotation: 36.87deg; }
+        Rectangle { x: 166.25px; y: 85.25px; width: 9.5px; height: 9.5px; border-radius: 5px;
+            background: #f5f7fa; border-width: 1px; border-color: #ffffff;
+            Rectangle { x: 2.7px; y: 2.7px; width: 4px; height: 4px; border-radius: 2px; background: #f05a1e; } }
+    }
+}
+component SzovegForgatoFogantyu inherits TouchArea {
+    in property <float> szog;
+    in property <float> felirat-szel; in property <float> felirat-mag;
+    in property <float> kep-szel; in property <float> kep-mag;
+    callback esemeny(string, float);
+    property <float> kezdo-szog: 0; property <float> kezdo-forgatas: 0;
+    property <float> kozeppont-x: 0; property <float> kozeppont-y: 0;
+    property <length> forgatas-kozep-x: 0px; property <length> forgatas-kozep-y: 0px;
+    width: 24px; height: 24px; mouse-cursor: MouseCursor.grab;
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+            root.forgatas-kozep-x = self.absolute-position.x + 12px - 81px * cos(root.szog * 1deg);
+            root.forgatas-kozep-y = self.absolute-position.y + 12px - 81px * sin(root.szog * 1deg);
+            root.kezdo-szog = atan2((self.absolute-position.y + self.mouse-y - root.forgatas-kozep-y) / 1px,
+                (self.absolute-position.x + self.mouse-x - root.forgatas-kozep-x) / 1px) / 1deg;
+            root.kezdo-forgatas = SzovegAllapot.forgatas;
+            let szog = SzovegAllapot.forgatas * 57.2957795;
+            let c = abs(cos(szog * 1deg)); let s = abs(sin(szog * 1deg));
+            root.kozeppont-x = SzovegAllapot.x
+                + (root.felirat-szel * c + root.felirat-mag * s) / (2 * root.kep-szel);
+            root.kozeppont-y = SzovegAllapot.y
+                + (root.felirat-szel * s + root.felirat-mag * c) / (2 * root.kep-mag);
+        }
+    }
+    moved => { if (self.pressed) {
+        let szog = atan2((self.absolute-position.y + self.mouse-y - root.forgatas-kozep-y) / 1px,
+            (self.absolute-position.x + self.mouse-x - root.forgatas-kozep-x) / 1px) / 1deg;
+        let nyers-delta = szog - root.kezdo-szog;
+        let delta = nyers-delta > 180 ? nyers-delta - 360
+            : nyers-delta < -180 ? nyers-delta + 360 : nyers-delta;
+        root.esemeny("text-forgatas", root.kezdo-forgatas + delta * 0.0174532925);
+        let uj-szog = SzovegAllapot.forgatas * 57.2957795;
+        let c = abs(cos(uj-szog * 1deg)); let s = abs(sin(uj-szog * 1deg));
+        root.esemeny("text-mozgatas-x", root.kozeppont-x
+            - (root.felirat-szel * c + root.felirat-mag * s) / (2 * root.kep-szel));
+        root.esemeny("text-mozgatas-y", root.kozeppont-y
+            - (root.felirat-szel * s + root.felirat-mag * c) / (2 * root.kep-mag));
+    } }
+}
 component SzovegCimke inherits Text { font-size: 12px; color: #1c1b19; vertical-alignment: center; } component SzovegCsuszka inherits Rectangle {
     in property <bool> engedelyezett: true; opacity: root.engedelyezett ? 1 : 0.4;
     in-out property <float> ertek; callback valtozott(float); height: 14px; Rectangle { x: 0px; y: 5px; width: parent.width; height: 4px; background: #b9c9d6;
@@ -473,60 +534,76 @@ export component NezoSzerkeszto inherits Rectangle {
         // a kijelölt helyett a piszkozat rajzolódik (a Rust szűri).
         for blokk in SzovegAllapot.blokkok: Rectangle {
             property <length> betu: blokk.meret * kep-terulet.festett-mag / 360;
+            property <length> szoveg-mag: self.betu * 1.4;
             property <color> szin: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
             // A találati terület a valódi szövegszélesség, ahogy a
             // PicasaPy méri, nem rögzített doboz.
             property <length> szel: mero.preferred-width;
-            property <length> bal: blokk.igazitas == 1 ? (320px - self.szel) / 2
-                : blokk.igazitas == 2 ? 320px - self.szel : 0px;
+            property <length> bal: 0px;
+            property <float> szog: blokk.forgatas * 57.2957795;
+            property <length> forgatott-szel: self.szel * abs(cos(self.szog * 1deg))
+                + self.szoveg-mag * abs(sin(self.szog * 1deg));
+            property <length> forgatott-mag: self.szel * abs(sin(self.szog * 1deg))
+                + self.szoveg-mag * abs(cos(self.szog * 1deg));
             mero := Text { visible: false; text: blokk.tartalom;
                 font-family: blokk.betutipus; font-size: parent.betu;
                 font-weight: blokk.felkover ? 700 : 400; font-italic: blokk.dolt; }
             x: kep-terulet.festett-x + blokk.x * kep-terulet.festett-szel
-                - (blokk.igazitas == 1 ? 160px : blokk.igazitas == 2 ? 320px : 0px);
+                - (blokk.igazitas == 1 ? self.szel / 2 : blokk.igazitas == 2 ? self.szel : 0px);
             y: kep-terulet.festett-y + blokk.y * kep-terulet.festett-mag;
-            width: 320px; height: self.betu * 1.4;
-            // Félkövér: eltolt második réteg; dőlt: nyírt szeletek,
-            // mert a beágyazott betűknek nincs dőlt változata, és az
-            // Alkalmaz után is látszaniuk kell.
-            if blokk.felkover && !blokk.dolt: Text { x: 1px; width: parent.width; height: parent.height;
-                text: blokk.tartalom; font-family: blokk.betutipus;
-                font-size: parent.betu; color: parent.szin;
-                horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
-            if !blokk.dolt: Text { width: parent.width; height: parent.height;
-                text: blokk.tartalom; font-family: blokk.betutipus;
-                font-size: parent.betu; color: parent.szin;
-                horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
-            if blokk.dolt: Rectangle { width: parent.width; height: parent.height; clip: true;
-                for szelet in 8: szelet-sav := Rectangle { clip: true;
-                    y: szelet * parent.height / 8; height: parent.height / 8 + 1px;
-                    width: parent.width;
-                    if blokk.felkover: Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03 + 1px;
-                        y: -szelet-sav.y;
-                        width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
-                        text: blokk.tartalom; font-family: blokk.betutipus;
-                        font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
-                        horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
-                    Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03;
-                        y: -szelet-sav.y;
-                        width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
-                        text: blokk.tartalom; font-family: blokk.betutipus;
-                        font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
-                        horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; } } }
-            if blokk.alahuzott: Rectangle {
+            width: self.forgatott-szel; height: self.forgatott-mag;
+            Rectangle {
+                property <length> betu: parent.betu;
+                property <length> szoveg-mag: parent.szoveg-mag;
                 property <length> szel: parent.szel;
-                x: blokk.igazitas == 1 ? (320px - self.szel) / 2
-                    : blokk.igazitas == 2 ? 320px - self.szel : 0px;
-                y: parent.betu * 1.15; width: self.szel;
-                height: max(1px, parent.betu / 12); background: parent.szin; }
-            // A mentett feliratra kattintva az lesz a kijelölt, ahogy a
-            // PicasaPy találati területe; új felirat nem készül.
-            if root.allapot.aktiv_eszkoz == "text" && blokk.tartalom != "": TouchArea {
-                x: parent.bal - 6px; y: -6px;
-                width: max(16px, parent.szel + 12px); height: parent.height + 12px;
-                mouse-cursor: MouseCursor.text;
-                clicked => { root.esemeny("text-kijeloles", blokk.index); bevitel.focus(); } } }
-        if SzovegAllapot.felkover && !SzovegAllapot.dolt && SzovegAllapot.van-hely && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Text { x: bevitel.x + 1px; y: bevitel.y;
+                property <color> szin: parent.szin;
+                property <float> szog: parent.szog;
+                x: (parent.width - self.szel) / 2;
+                y: (parent.height - self.szoveg-mag) / 2;
+                width: self.szel; height: self.szoveg-mag;
+                transform-rotation: self.szog * 1deg;
+                // Félkövér: eltolt második réteg; dőlt: nyírt szeletek,
+                // mert a beágyazott betűknek nincs dőlt változata, és az
+                // Alkalmaz után is látszaniuk kell.
+                if blokk.felkover && !blokk.dolt: Text { x: 1px; width: parent.width; height: parent.height;
+                    text: blokk.tartalom; font-family: blokk.betutipus;
+                    font-size: parent.betu; color: parent.szin;
+                    horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+                if !blokk.dolt: Text { width: parent.width; height: parent.height;
+                    text: blokk.tartalom; font-family: blokk.betutipus;
+                    font-size: parent.betu; color: parent.szin;
+                    horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+                if blokk.dolt: Rectangle { width: parent.width; height: parent.height; clip: true;
+                    for szelet in 8: szelet-sav := Rectangle { clip: true;
+                        y: szelet * parent.height / 8; height: parent.height / 8 + 1px;
+                        width: parent.width;
+                        if blokk.felkover: Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03 + 1px;
+                            y: -szelet-sav.y;
+                            width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
+                            text: blokk.tartalom; font-family: blokk.betutipus;
+                            font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
+                            horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; }
+                        Text { x: (7 - szelet) * blokk.meret * kep-terulet.festett-mag / 360 * 0.03;
+                            y: -szelet-sav.y;
+                            width: parent.width; height: blokk.meret * kep-terulet.festett-mag / 360 * 1.4;
+                            text: blokk.tartalom; font-family: blokk.betutipus;
+                            font-size: blokk.meret * kep-terulet.festett-mag / 360; color: blokk.csak-korvonal ? blokk.korvonal : blokk.kitolto;
+                            horizontal-alignment: blokk.igazitas == 1 ? center : blokk.igazitas == 2 ? right : left; } } }
+                if blokk.alahuzott: Rectangle {
+                    property <length> szel: parent.szel;
+                    x: 0px;
+                    y: parent.betu * 1.15; width: self.szel;
+                    height: max(1px, parent.betu / 12); background: parent.szin; }
+                // A mentett feliratra kattintva az lesz a kijelölt, ahogy a
+                // PicasaPy találati területe; új felirat nem készül.
+                if root.allapot.aktiv_eszkoz == "text" && blokk.tartalom != "": TouchArea {
+                    x: -6px; y: -6px; width: max(16px, parent.szel + 12px);
+                    height: parent.height + 12px; mouse-cursor: MouseCursor.text;
+                    clicked => { root.esemeny("text-kijeloles", blokk.index); bevitel.focus(); } }
+            }
+        }
+        if SzovegAllapot.felkover && !SzovegAllapot.dolt && SzovegAllapot.van-hely
+            && SzovegAllapot.forgatas == 0 && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Text { x: bevitel.x + 1px; y: bevitel.y;
             width: 320px; height: bevitel.height; text: SzovegAllapot.tartalom; font-family: SzovegAllapot.betutipus; font-size: bevitel.betu;
             font-italic: SzovegAllapot.dolt; color: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto;
             horizontal-alignment: bevitel.horizontal-alignment; opacity: SzovegAllapot.atlatszosag; }
@@ -549,6 +626,22 @@ export component NezoSzerkeszto inherits Rectangle {
         if SzovegAllapot.kijelolt && SzovegAllapot.van-hely
             && root.allapot.aktiv_eszkoz == "text": Rectangle {
             property <length> szoveg-szel: bevitel-mero.preferred-width;
+            property <length> szoveg-mag: bevitel.height;
+            property <float> szog: SzovegAllapot.forgatas * 57.2957795;
+            property <length> forgatott-szel: self.szoveg-szel * abs(cos(self.szog * 1deg))
+                + self.szoveg-mag * abs(sin(self.szog * 1deg));
+            property <length> forgatott-mag: self.szoveg-szel * abs(sin(self.szog * 1deg))
+                + self.szoveg-mag * abs(cos(self.szog * 1deg));
+            x: kep-terulet.festett-x + (SzovegAllapot.x * kep-terulet.festett-szel)
+                + self.forgatott-szel / 2 - 90px;
+            y: kep-terulet.festett-y + (SzovegAllapot.y * kep-terulet.festett-mag)
+                + self.forgatott-mag / 2 - 90px;
+            width: 180px; height: 180px; background: #00000000;
+            SzovegForgatoKorong { x: 0px; y: 0px; }
+        }
+        if SzovegAllapot.kijelolt && SzovegAllapot.van-hely
+            && root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.forgatas == 0: Rectangle {
+            property <length> szoveg-szel: bevitel-mero.preferred-width;
             x: bevitel.x + (SzovegAllapot.igazitas == 1 ? (320px - self.szoveg-szel) / 2
                 : SzovegAllapot.igazitas == 2 ? 320px - self.szoveg-szel : 0px) - 6px;
             y: bevitel.y - 6px; width: max(16px, self.szoveg-szel + 12px);
@@ -570,16 +663,52 @@ export component NezoSzerkeszto inherits Rectangle {
                 keret-x: parent.x; keret-y: parent.y;
                 festett-szel: kep-terulet.festett-szel; festett-mag: kep-terulet.festett-mag;
                 esemeny(e, v) => { root.esemeny(e, v); } } }
-        if SzovegAllapot.alahuzott && SzovegAllapot.van-hely && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Rectangle { property <length> betu: bevitel.betu;
+        if SzovegAllapot.kijelolt && SzovegAllapot.van-hely
+            && root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.forgatas != 0: Rectangle {
+            property <length> szoveg-szel: bevitel-mero.preferred-width;
+            property <length> szoveg-mag: bevitel.height;
+            property <float> szog: SzovegAllapot.forgatas * 57.2957795;
+            property <length> forgatott-szel: self.szoveg-szel * abs(cos(self.szog * 1deg))
+                + self.szoveg-mag * abs(sin(self.szog * 1deg));
+            property <length> forgatott-mag: self.szoveg-szel * abs(sin(self.szog * 1deg))
+                + self.szoveg-mag * abs(cos(self.szog * 1deg));
+            x: kep-terulet.festett-x + SzovegAllapot.x * kep-terulet.festett-szel
+                + (self.forgatott-szel - self.szoveg-szel) / 2 - 6px;
+            y: kep-terulet.festett-y + SzovegAllapot.y * kep-terulet.festett-mag
+                + (self.forgatott-mag - self.szoveg-mag) / 2 - 6px;
+            width: self.szoveg-szel + 12px; height: self.szoveg-mag + 12px;
+            transform-rotation: self.szog * 1deg;
+            border-width: 1px; border-color: #4a90e2; background: #00000000;
+            KeretSav { x: 0px; y: 0px; width: parent.width; height: 6px;
+                keret-x: parent.x; keret-y: parent.y;
+                festett-szel: kep-terulet.festett-szel; festett-mag: kep-terulet.festett-mag;
+                esemeny(e, v) => { root.esemeny(e, v); } }
+            KeretSav { x: 0px; y: parent.height - 6px; width: parent.width; height: 6px;
+                keret-x: parent.x; keret-y: parent.y;
+                festett-szel: kep-terulet.festett-szel; festett-mag: kep-terulet.festett-mag;
+                esemeny(e, v) => { root.esemeny(e, v); } }
+            KeretSav { x: 0px; y: 0px; width: 6px; height: parent.height;
+                keret-x: parent.x; keret-y: parent.y;
+                festett-szel: kep-terulet.festett-szel; festett-mag: kep-terulet.festett-mag;
+                esemeny(e, v) => { root.esemeny(e, v); } }
+            KeretSav { x: parent.width - 6px; y: 0px; width: 6px; height: parent.height;
+                keret-x: parent.x; keret-y: parent.y;
+                festett-szel: kep-terulet.festett-szel; festett-mag: kep-terulet.festett-mag;
+                esemeny(e, v) => { root.esemeny(e, v); } }
+        }
+        if SzovegAllapot.alahuzott && SzovegAllapot.van-hely && SzovegAllapot.forgatas == 0
+            && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Rectangle { property <length> betu: bevitel.betu;
             property <length> szel: bevitel-mero.preferred-width; x: bevitel.x + (SzovegAllapot.igazitas == 1 ? (320px - self.szel) / 2
                 : SzovegAllapot.igazitas == 2 ? 320px - self.szel : 0px); y: bevitel.y + self.betu * 1.15; width: self.szel;
             height: max(1px, self.betu / 12);
             background: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto; opacity: SzovegAllapot.atlatszosag; }
-        if SzovegAllapot.van-hely && !SzovegAllapot.dolt && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Text { x: bevitel.x; y: bevitel.y; width: 320px; height: bevitel.height;
+        if SzovegAllapot.van-hely && !SzovegAllapot.dolt && SzovegAllapot.forgatas == 0
+            && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Text { x: bevitel.x; y: bevitel.y; width: 320px; height: bevitel.height;
             text: SzovegAllapot.tartalom; font-family: SzovegAllapot.betutipus; font-size: bevitel.betu; font-weight: SzovegAllapot.felkover ? 700 : 400; font-italic: SzovegAllapot.dolt;
             color: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto; horizontal-alignment: bevitel.horizontal-alignment; opacity: SzovegAllapot.atlatszosag; } 
         // A dőlt stílus nyírt szeletekkel rajzolódik (csak álló betűváltozat van).
-        if SzovegAllapot.dolt && SzovegAllapot.van-hely && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Rectangle {
+        if SzovegAllapot.dolt && SzovegAllapot.van-hely && SzovegAllapot.forgatas == 0
+            && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Rectangle {
             x: bevitel.x; y: bevitel.y; width: 326px; height: bevitel.height; for i in 4: Rectangle { x: 0px; y: i * bevitel.height / 4; width: 326px;
                 height: bevitel.height / 4; clip: true;
                 Text { x: (3 - i) * 2px; y: -i * bevitel.height / 4; width: 320px; height: bevitel.height; text: SzovegAllapot.tartalom;
@@ -589,6 +718,61 @@ export component NezoSzerkeszto inherits Rectangle {
                     text: SzovegAllapot.tartalom; font-family: SzovegAllapot.betutipus; font-size: bevitel.betu;
                     color: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto; horizontal-alignment: bevitel.horizontal-alignment;
                     opacity: SzovegAllapot.atlatszosag; } } }
+
+        if SzovegAllapot.van-hely && SzovegAllapot.forgatas != 0
+            && (root.allapot.aktiv_eszkoz == "text" || SzovegAllapot.fuggoben): Rectangle {
+            property <length> szoveg-szel: max(1px, bevitel-mero.preferred-width);
+            property <length> szoveg-mag: bevitel.height;
+            property <float> szog: SzovegAllapot.forgatas * 57.2957795;
+            property <length> forgatott-szel: self.szoveg-szel * abs(cos(self.szog * 1deg))
+                + self.szoveg-mag * abs(sin(self.szog * 1deg));
+            property <length> forgatott-mag: self.szoveg-szel * abs(sin(self.szog * 1deg))
+                + self.szoveg-mag * abs(cos(self.szog * 1deg));
+            x: kep-terulet.festett-x + SzovegAllapot.x * kep-terulet.festett-szel;
+            y: kep-terulet.festett-y + SzovegAllapot.y * kep-terulet.festett-mag;
+            width: self.forgatott-szel; height: self.forgatott-mag;
+            Rectangle {
+                x: (parent.width - parent.szoveg-szel) / 2;
+                y: (parent.height - parent.szoveg-mag) / 2;
+                width: parent.szoveg-szel; height: parent.szoveg-mag;
+                transform-rotation: parent.szog * 1deg;
+                Text { x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    text: SzovegAllapot.tartalom; font-family: SzovegAllapot.betutipus;
+                    font-size: bevitel.betu; font-weight: SzovegAllapot.felkover ? 700 : 400;
+                    font-italic: SzovegAllapot.dolt;
+                    color: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto;
+                    horizontal-alignment: left; opacity: SzovegAllapot.atlatszosag; }
+                if SzovegAllapot.alahuzott: Rectangle { x: 0px; y: parent.height * 1.15 / 1.4;
+                    width: parent.width; height: max(1px, bevitel.betu / 12);
+                    background: SzovegAllapot.csak-korvonal ? SzovegAllapot.korvonal : SzovegAllapot.kitolto; }
+            }
+        }
+        if SzovegAllapot.kijelolt && SzovegAllapot.van-hely
+            && root.allapot.aktiv_eszkoz == "text": Rectangle {
+            property <length> szoveg-szel: max(1px, bevitel-mero.preferred-width);
+            property <length> szoveg-mag: bevitel.height;
+            property <float> forgatas-fok: SzovegAllapot.forgatas * 57.2957795;
+            property <length> forgatott-szel: self.szoveg-szel * abs(cos(self.forgatas-fok * 1deg))
+                + self.szoveg-mag * abs(sin(self.forgatas-fok * 1deg));
+            property <length> forgatott-mag: self.szoveg-szel * abs(sin(self.forgatas-fok * 1deg))
+                + self.szoveg-mag * abs(cos(self.forgatas-fok * 1deg));
+            x: kep-terulet.festett-x + SzovegAllapot.x * kep-terulet.festett-szel
+                + self.forgatott-szel / 2 - 90px;
+            y: kep-terulet.festett-y + SzovegAllapot.y * kep-terulet.festett-mag
+                + self.forgatott-mag / 2 - 90px;
+            width: 180px; height: 180px; background: #00000000;
+            SzovegForgatoJelolo { x: 0px; y: 0px; szog: SzovegAllapot.forgatas * 57.2957795; }
+            SzovegForgatoFogantyu {
+                x: 90px + 81px * cos(parent.forgatas-fok * 1deg) - 12px;
+                y: 90px + 81px * sin(parent.forgatas-fok * 1deg) - 12px;
+                szog: parent.forgatas-fok;
+                felirat-szel: parent.szoveg-szel / 1px;
+                felirat-mag: parent.szoveg-mag / 1px;
+                kep-szel: kep-terulet.festett-szel / 1px;
+                kep-mag: kep-terulet.festett-mag / 1px;
+                esemeny(m, e) => { root.esemeny(m, e); }
+            }
+        }
 
         // A pipetta: a kattintás pontja a kirajzolt (már vágott) képhez normálva megy a mintavételre.
         if FinomAllapot.pipetta-aktiv && EffektAllapot.ful == 1 && root.allapot.szerkesztheto

@@ -5,6 +5,9 @@
 use super::*;
 use slint::Model as _;
 
+#[path = "szerkeszto_szoveg_725_tesztek.rs"]
+mod maradek_725;
+
 #[test]
 fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("597-szoveg")?;
@@ -717,6 +720,18 @@ fn szoveg_felirat_kattintassal_kijelolheto_es_huzassal_mozgathato() -> Result<()
                 })
                 .unwrap_or(false)
         })?;
+        // Az alkalmazott koordinátával újranyitva, valódi kattintásra a
+        // feliratot kell kijelölni; az előző, elvetett helyén már nincs ott.
+        panelt_nyit(&mut p)?;
+        p.kattint(cx + 60.0, cy + 40.0);
+        assert_eq!(
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom()
+                .as_str(),
+            "Második",
+            "Alkalmaz után az új helyen nyitható meg a mentett felirat"
+        );
         Ok(())
     })
     .join()

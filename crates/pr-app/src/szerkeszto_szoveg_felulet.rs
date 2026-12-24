@@ -25,6 +25,7 @@ struct Piszkozat {
     betutipus: String,
     x: f64,
     y: f64,
+    forgatas: f64,
     meret: f64,
     felkover: bool,
     dolt: bool,
@@ -49,6 +50,7 @@ impl Default for Piszkozat {
             betutipus: VALASZTHATO_BETUTIPUSOK[0].to_owned(),
             x: 0.3,
             y: 0.6,
+            forgatas: 0.0,
             meret: 12.0,
             felkover: false,
             dolt: false,
@@ -75,6 +77,7 @@ impl Piszkozat {
             betutipus: blokk.betutipus.clone(),
             x: blokk.x,
             y: blokk.y,
+            forgatas: blokk.forgatas,
             meret: blokk.meret * 360.0,
             felkover: blokk.felkover(),
             dolt: blokk.dolt(),
@@ -105,6 +108,7 @@ impl Piszkozat {
         }
         blokk.x = self.x;
         blokk.y = self.y;
+        blokk.forgatas = self.forgatas;
         blokk.meret = self.meret / 360.0;
         blokk.kitolto_argb = (blokk.kitolto_argb & 0xff00_0000) | self.kitolto_rgb;
         blokk.korvonal_argb = (blokk.korvonal_argb & 0xff00_0000) | self.korvonal_rgb;
@@ -144,6 +148,23 @@ fn szin(rgb: u32) -> Color {
     Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
+fn puha_forgatas_illesztes(fok: f64, periodus: f64, turessel: f64) -> f64 {
+    let fok = if fok < 0.0 { fok.rem_euclid(360.0) } else { fok };
+    let tobbszoros = (fok / periodus).floor();
+    let maradek = fok.rem_euclid(periodus);
+    let atmenet = (maradek - turessel) * periodus / (periodus - 2.0 * turessel);
+    tobbszoros * periodus + atmenet.clamp(0.0, periodus)
+}
+
+fn forgatas_illesztese(radian: f64) -> f64 {
+    puha_forgatas_illesztes(
+        puha_forgatas_illesztes(radian.to_degrees(), 45.0, 7.0),
+        15.0,
+        3.0,
+    )
+    .to_radians()
+}
+
 /// A Rust állapot kiírása a felületre. A piszkozat csak nyitott
 /// panelnél vagy mentésre várva látszik, a mentett blokkok közül a
 /// kijelölt helyett a piszkozat rajzolódik.
@@ -164,6 +185,7 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
         globalis.set_alkalmazhato(!a.hibas && p.alkalmazhato());
         globalis.set_x(p.x as f32);
         globalis.set_y(p.y as f32);
+        globalis.set_forgatas(p.forgatas as f32);
         globalis.set_meret(p.meret.round() as i32);
         globalis.set_felkover(p.felkover);
         globalis.set_dolt(p.dolt);
@@ -196,6 +218,7 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
                         betutipus: blokk.rajzolt_betutipus().into(),
                         x: blokk.x as f32,
                         y: blokk.y as f32,
+                        forgatas: blokk.forgatas as f32,
                         meret: (blokk.meret * 360.0) as f32,
                         felkover: blokk.felkover(),
                         dolt: blokk.dolt(),
@@ -442,6 +465,7 @@ pub(super) fn esemeny(
                         p.x = ertek.clamp(0.0, 1.0);
                     }
                     "text-mozgatas-y" => p.y = ertek.clamp(0.0, 1.0),
+                    "text-forgatas" => p.forgatas = forgatas_illesztese(ertek),
                     "text-hely-x" => {
                         if p.kijelolt.is_some() {
                             p.tartalom.clear();
