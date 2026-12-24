@@ -614,4 +614,28 @@ mod tesztek {
         assert_eq!(albumok[0].nev.as_deref(), Some("Üres"));
         Ok(())
     }
+
+    #[test]
+    fn serult_szerkezet_cserejekor_az_ures_album_atkerul_az_uj_indexbe() -> Result<(), String> {
+        let gyoker = TesztGyoker::uj()?;
+        let (mut index, mappa) = index_mappaval(&gyoker.0)?;
+        assert!(index
+            .ures_albumot_ment(&ures_album("ures1", mappa))
+            .map_err(|h| h.to_string())?);
+        drop(index);
+        // Sérült szerkezet: egy kötelező tábla hiányzik, az index félreteszi magát,
+        // az üres album táblája viszont olvasható, ezért az album átkerül (#687).
+        let kapcsolat =
+            Connection::open(gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        kapcsolat
+            .execute_batch("DROP TABLE mappak")
+            .map_err(|h| h.to_string())?;
+        drop(kapcsolat);
+        let index = Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        let albumok = index.ures_albumok().map_err(|h| h.to_string())?;
+        assert_eq!(albumok.len(), 1);
+        assert_eq!(albumok[0].token, "ures1");
+        assert_eq!(albumok[0].nev.as_deref(), Some("Üres"));
+        Ok(())
+    }
 }

@@ -140,6 +140,15 @@ impl OldalsavModell {
         &self.lapos_sorok
     }
 
+    /// A könyvtár első látható mappája: a rejtett sorok a látható sorok után állnak, és
+    /// csak rejtett mappa esetén nincs ilyen sor, mint a PicasaPy induló választása szerint (#687).
+    pub fn elso_lathato_mappa(&self) -> Option<&str> {
+        self.lapos_sorok
+            .iter()
+            .find(|sor| !self.rejtett_lapos_utak.contains(&sor.ut))
+            .map(|sor| sor.ut.as_str())
+    }
+
     /// Frissíti a mappalista forrásadatait a háttérből kapott rendezési sorokból.
     pub fn frissit_adatok(&mut self, lapos_sorok: Vec<MappaRendezesiSor>) {
         self.frissit_adatok_csoporttal(lapos_sorok, Vec::new());
