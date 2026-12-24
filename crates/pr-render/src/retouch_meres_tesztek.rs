@@ -32,7 +32,8 @@ fn a_nagy_sugar_a_sarok_es_a_kis_sugar_a_picasapy_kimenetehez_kozeli() -> Result
     let mezo = |ertek: f64| (ertek * 65536.0).round() as u32;
     // (név, cél, forrás, sugár, befoglaló, legnagyobb eltérés határa,
     // várt értékek). A hármas és négyes sugárnál a PicasaPy csak
-    // 1 szinttel mozdítja a képpontokat, ezért ott a határ 1 szint.
+    // 1 szinttel mozdítja a képpontokat; ezt bitre követjük, ezért ott
+    // a határ 0, és változatlan kimenet nem megy át.
     type Eset = (
         &'static str,
         (i32, i32),
@@ -282,11 +283,11 @@ fn a_nagy_sugar_a_sarok_es_a_kis_sugar_a_picasapy_kimenetehez_kozeli() -> Result
             93, 154, 73, 77, 141, 84, 72, 140, 84, 70, 141, 87, 81, 154, 79, 81, 154, 78,
             70, 141, 88,
         ]),
-        ("sugar 3", (48, 36), (25, 30), 3, [47, 35, 49, 37], 1, &[
+        ("sugar 3", (48, 36), (25, 30), 3, [47, 35, 49, 37], 0, &[
             78, 170, 83, 92, 184, 69, 94, 182, 67, 91, 184, 69, 81, 173, 79, 83, 172, 77,
             92, 182, 67, 82, 172, 77, 84, 170, 75,
         ]),
-        ("sugar 4", (48, 36), (25, 30), 4, [46, 34, 50, 38], 1, &[
+        ("sugar 4", (48, 36), (25, 30), 4, [46, 34, 50, 38], 0, &[
             76, 168, 88, 78, 169, 85, 91, 182, 72, 94, 180, 70, 84, 168, 80, 77, 170, 85,
             78, 170, 83, 92, 183, 69, 94, 182, 68, 85, 169, 77, 89, 184, 71, 91, 184, 69,
             81, 173, 79, 83, 172, 77, 98, 183, 63, 91, 182, 70, 92, 182, 67, 83, 171, 77,
@@ -319,8 +320,8 @@ fn a_nagy_sugar_a_sarok_es_a_kis_sugar_a_picasapy_kimenetehez_kozeli() -> Result
         let eredmeny = crate::alkalmaz(&lanc, &kep).map_err(|hiba| format!("{hiba:?}"))?;
         // A befoglaló minden pontján mérünk; az átlagos eltérésnek
         // kisebbnek kell lennie az érintetlen képénél, így a próba
-        // változatlan kimenettel nem lehet zöld, kivéve a kis
-        // sugarat, ahol a PicasaPy is csak 1 szintet mozdít.
+        // változatlan kimenettel nem lehet zöld (kis sugárnál a 0-s
+        // határ gondoskodik erről).
         let mut legnagyobb = 0_i32;
         let mut osszeg = 0_i64;
         let mut erintetlen_osszeg = 0_i64;
@@ -344,9 +345,6 @@ fn a_nagy_sugar_a_sarok_es_a_kis_sugar_a_picasapy_kimenetehez_kozeli() -> Result
         assert_eq!(index, vart.len(), "{nev}: a befoglaló mérete");
         let atlag = osszeg as f64 / darab as f64;
         let erintetlen_atlag = erintetlen_osszeg as f64 / darab as f64;
-        // Kis sugárnál a PicasaPy is csak 1 szintet mozdít, és a
-        // mi kimenetünk változatlan, ezért ott a legnagyobb
-        // eltérés 1 szint a mérce, átlag határ nélkül.
         println!(
             "{nev}: legnagyobb {legnagyobb}, átlag {atlag:.3}, \
              érintetlen átlag {erintetlen_atlag:.3}"

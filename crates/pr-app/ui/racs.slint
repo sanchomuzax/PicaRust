@@ -45,6 +45,9 @@ export component Racs inherits Rectangle {
     in property <length> racs-sor-magassag: 162px;
     in-out property <float> cella-meret: 144;
     in-out property <length> gorgetes <=> racs.viewport-y;
+    // igaz, ha a felhasználó görgetett (kerék, görgetősáv, Ctrl+Home és Ctrl+End); a program
+    // saját igazítása (átméretezés, növekvő tartalom) nem számít (#735)
+    in-out property <bool> felhasznalo-gorgetett;
     // a keresés jelzője: a visszagörgetés addig vár, amíg a rácsütem ide nem írja a magasságot
     in-out property <length> tartalom;
     out property <length> racs-szelesseg: racs.width;
@@ -86,6 +89,7 @@ export component Racs inherits Rectangle {
         viewport-height: root.lista-magassag(root.racs-sor-magassag, root.sorok.length);
         // egérhúzás nem görget, a kerék igen (mint a `ScrollView`-nál)
         interactive: false;
+        flicked => { root.felhasznalo-gorgetett = true; }
 
         for i in root.sor-ablak: Rectangle {
             private property <Sor> sor: root.sorok[root.elso-sor + i];
@@ -300,7 +304,11 @@ export component Racs inherits Rectangle {
         tartalom: racs.viewport-height;
         lathato: racs.height;
         gorgetes <=> racs.viewport-y;
-        album-ugras(lefele) => { root.album-ugras(lefele); }
+        felhasznalo-gorgetett => { root.felhasznalo-gorgetett = true; }
+        album-ugras(lefele) => {
+            root.felhasznalo-gorgetett = true;
+            root.album-ugras(lefele);
+        }
     }
 
     // üres rács: egy sor a rács közepén, 18 pontos betűvel (PicasaPy: gridEmptyText);

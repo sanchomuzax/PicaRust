@@ -629,7 +629,7 @@ fn mappafigyelo_lepes_kizarasokkal(
         }
     }
     emlek.feljegyez(egyszeriek, elozo, &mappak);
-    let valtozasok = pr_scan::kulonbseg(elozo, &mappak);
+    let valtozasok = pr_scan::kulonbseg(elozo, &mappak).meglet_ellenorzessel();
     if valtozasok.ures() {
         return Some(false);
     }
